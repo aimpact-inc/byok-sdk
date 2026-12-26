@@ -147,7 +147,7 @@ it('admits a new turn after large settled cards and questions fill the history',
       const reply = hash(['action_result', id]);
       state.turns[reply] = { id: reply, root: id, botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'action_result', request: 'old result', status: 'succeeded', conclusion: 'succeeded' };
       state.cards[id] = { id, turnId: id, state: 'confirmed', expiresAt: Date.now() + 86_400_000,
-        action: { action: 'send_message', summary: 'Send', draft: { text: '😀'.repeat(1000) } }, result: { sent: true }, decisionReported: true };
+        action: { action: 'send_message', summary: 'Send', draft: { text: '😀'.repeat(1000) } }, result: { sent: true } };
       state.questions[id] = { id, turnId: id, value: { question: 'x'.repeat(1000), answerKind: 'text' }, answer: 'x'.repeat(1000) };
     }
   });

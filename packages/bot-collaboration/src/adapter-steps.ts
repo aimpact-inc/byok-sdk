@@ -3,7 +3,7 @@ import { sealDueBatches, projectInputBatches, type CoalescePolicy } from './coal
 import { cleanReplyTokens, withholdStaged, type IntentConclusions } from './delivery-routing.js';
 import { projectInboundDispositions } from './inbound.js';
 import type { Publish } from './rules/turn.js';
-import { expireCardRuns, expireCards, expireQuestions } from './rules/commands.js';
+import { expireCardRuns, expireCards, expireQuestions, expireUnknownCards } from './rules/commands.js';
 import { dreamOf } from './dream.js';
 import type { CollaborationState } from './model.js';
 import type { CommandPorts } from './rules/commands.js';
@@ -73,11 +73,12 @@ export function botOutcomePorts({ taskId, routines, manage, resolveProvider, roo
   };
 }
 
-/** Seals due batches, expires cards/runs and answers overdue expiring questions before the sync freezes any new ContextPack. */
+/** Seals due batches, expires cards/runs/unknown-finds and answers overdue expiring questions before the sync freezes any new ContextPack. */
 export function syncHead(state: CollaborationState, coalesce: CoalescePolicy | undefined, now: number, emit: Publish): boolean {
   sealDueBatches(state, coalesce, now);
-  expireCards(state, now);
-  expireCardRuns(state, now);
+  expireCards(state, now, emit);
+  expireCardRuns(state, now, emit);
+  expireUnknownCards(state, now);
   return expireQuestions(state, now, emit).length > 0;
 }
 
@@ -92,5 +93,5 @@ export function syncTail(state: CollaborationState, conclusions: IntentConclusio
     cleanReplyTokens(conclusions, state, now);
   }
   projectInputBatches(state, emit);
-  projectInboundDispositions(state, emit);
+  projectInboundDispositions(state, emit, { skipProjected: true });
 }

@@ -53,17 +53,9 @@ async function work(): Promise<void> {
   const thread = await bot.openThread('main', { requestId: 'r1', title: 'First' });
   const first = await bot.input('k1', 'hello', { threadId: thread });
   await settled(first);
-  // ADR-057 D6: let `first`'s debounced mailbox report flush and settle on `main`, then push it out of `main`'s 1-turn window.
-  offset += 3_000;
-  await bot.drain();
-  const reportTurn = Object.values(bot.snapshot().turns).find(t => t.source === 'thread_report' && t.root === first)!;
-  await settled(reportTurn.id);
   // A closed thread keeps its last `contextTurnLimit` ended Turns for a reopen's digest (ADR-057 D4), so a later Turn moves `first` out.
   const second = await bot.input('k1b', 'again', { threadId: thread });
   await settled(second);
-  offset += 3_000;
-  await bot.drain();
-  await settled(Object.values(bot.snapshot().turns).find(t => t.source === 'thread_report' && t.root === second)!.id);
   const keep = await bot.input('k2', 'x'.repeat(220), { threadId: bot.mainThreadId() });
   await settled(keep);
   await bot.enqueueHostIntent(hostInput('host-1'), 'research');
@@ -78,8 +70,8 @@ async function work(): Promise<void> {
   await bot.drain();
   expect(await bot.retain({ acknowledgedRoots: [first], now: now(), retentionMs: MIN_TOMBSTONE_RETENTION_MS })).toMatchObject({ archivedRoots: 1 });
   await bot.core.flushProjections(async () => {});
-  expect(fixture!.ledger.compact({ acknowledgedIntentKeys: [first, reportTurn.id], now: now(), tombstoneRetentionMs: MIN_TOMBSTONE_RETENTION_MS }))
-    .toMatchObject({ compactedIntents: 2 });
+  expect(fixture!.ledger.compact({ acknowledgedIntentKeys: [first], now: now(), tombstoneRetentionMs: MIN_TOMBSTONE_RETENTION_MS }))
+    .toMatchObject({ compactedIntents: 1 });
 }
 /** Freezes and drains the device, uploads the projections and exports the domain. */
 async function exportDomain(exportedAt = now()): Promise<SwitchExport> {
@@ -99,7 +91,7 @@ it('exports a drained L domain and commits the old owner on its receipt', async 
   exported = await exportDomain();
   expect(verifySwitchExport(exported).digest).toBe(exported.manifest.digest);
   expect(exported).toMatchObject({ source: 'L', domain: fixture!.ledger.tenant, devices: [{ deviceId: device(), frozenRevision: 1 }] });
-  expect(exported.manifest.counts).toMatchObject({ intents: 5, routines: 2, occurrences: 1, outbox: 0 });
+  expect(exported.manifest.counts).toMatchObject({ intents: 4, routines: 2, occurrences: 1, outbox: 0 });
   expect(exported.archived.map(row => row.namespace)).toContain('turns');
   expect(exported.tombstones.map(row => row.kind)).toContain('intent');
   expect(exported.intents.find(row => row.key === 'host-1')).toMatchObject({ handler: 'research' });
@@ -299,4 +291,25 @@ it('refuses to open a ledger with a malformed export record', () => {
   expect(() => checkSwitchRecords({ ...state, switchExport: { digest: 'd', exportedAt: 1, devices: [{ deviceId: 'x', frozenRevision: 0 }] } }))
     .toThrow('Invalid switch export record');
   expect(() => checkSwitchRecords({ ...state, switchExport: { digest: 'd', exportedAt: 1, devices: [{ deviceId: 'x', frozenRevision: 1 }] } })).not.toThrow();
+});
+
+it('GK4B2-005: fails closed before sealing when Step 4 run, extension, or action rows exist', async () => {
+  await setup();
+  await bot.freezeForSwitch(device(), 0);
+  await bot.drain();
+  await bot.core.flushProjections(async () => {});
+  const exported = await bot.exportForSwitch([{ deviceId: device(), expectedRevision: 1 }]);
+  const base = fixture!.ledger.dumpForSwitch();
+  const tenant = fixture!.ledger.tenant;
+  const header = headerOf(exported);
+  const cases: readonly [string, Partial<typeof base>][] = [
+    ['runs', { runs: [{ id: 'r1', installation: 'd', agent: 'a', lane: '', queuedAt: null, wake: null, ended: null, body: '{}' }] }],
+    ['requests', { requests: [{ run: 'r1', body: '{}' }] }],
+    ['queues', { queues: [{ installation: 'd', agent: 'a', lane: '', revision: '1', last: '1', holder: null }] }],
+    ['extensionRows', { extensionRows: [{ area: 'bot', key: 'b1', revision: 1, wake: null, body: '{}', places: [] }] }],
+    ['actions', { actions: [{ key: 'act1', revision: 1, wake: null, body: '{}' }] }],
+  ];
+  for (const [label, extra] of cases) {
+    expect(() => switchContent({ ...base, ...extra }, tenant, header), label).toThrow(SwitchExportError);
+  }
 });

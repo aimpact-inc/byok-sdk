@@ -73,6 +73,16 @@ export function switchContent(dump: LedgerDump, tenant: string, header: SwitchHe
   if (s.memory && Object.values(s.memory).some(rows => rows && Object.keys(rows).length) || dump.memoryTombstones.length) {
     refuse('invalid', 'the domain has Agent memory state, which a switch does not move');
   }
+  // GK4B2-005: fail closed before sealing when unsupported Step 4 tenant-owned rows exist so nothing is silently dropped.
+  if (
+    dump.runs?.length ||
+    dump.requests?.length ||
+    dump.queues?.length ||
+    dump.extensionRows?.length ||
+    dump.actions?.length
+  ) {
+    refuse('invalid', 'the domain has Step 4 run, extension, or action rows, which a domain switch does not move');
+  }
   exact(s.application, ['collaboration'], [], 'The K4 application state');
   const state = stateOf(s.application);
   const handlers = state.hostIntents ?? {};

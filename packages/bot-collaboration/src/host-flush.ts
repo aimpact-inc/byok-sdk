@@ -9,16 +9,24 @@ import {
   type Json,
   type LedgerState,
 } from '@byok-sdk/server/execution-core';
-import { json, turnForIntent } from './rules/turn.js';
-import { inactive } from './rules/team.js';
-import { applyStandingRule } from './rules/standing-rules.js';
+import { json, THREAD_OPEN_ASKS_LIMIT, THREAD_QUEUE_LIMIT, threadQueueLoad, turnForIntent } from './rules/turn.js';
+import { botStoppedSince, inactive } from './rules/team.js';
+import {
+  confirmableActionDigest,
+  defaultActionDigest,
+  isValidActionDigest,
+  isValidStandingRuleTarget,
+  NO_ACCOUNT_TARGET,
+  resolveActiveStandingRuleId,
+} from './rules/standing-rules.js';
 import { stateOf, type Card, type CollaborationState, type Turn } from './model.js';
 import type { ThreadRuntimeFacts } from './rules/threads.js';
-import type { CheckedOffer } from './schema.js';
+import { confirmableSpecOf, outcomeOffer, type CheckedOffer } from './schema.js';
 import {
   cardRunning,
   CONNECTOR_OUTCOME_UNKNOWN,
   endCardRun,
+  recordCardLaterOutcome,
   settleCardCall,
   settleCardRun,
   type Command,
@@ -49,8 +57,28 @@ import {
   rememberInbound,
 } from './delivery-routing.js';
 import { dueQuotaReads, recordQuotaRead, type BotExecutionTemplate } from './providers.js';
-import { awaitsOffer } from './host-sync.js';
+import { awaitsOffer, type HostSyncContext } from './host-sync.js';
 import { turnOf } from './host-intents.js';
+import {
+  applyK8DeliveryReadback,
+  claimK8CardRunsInRows,
+  claimK8DeliveryInRows,
+  cleanK8ReplyTokensInRows,
+  deferK8DeliveryReadbacks,
+  hasMoreHostPassWorkFromRows,
+  hasOpenHostWorkFromRows,
+  hasPendingK8Homes,
+  readK8OpenDeliveriesForFlush,
+  readK8PendingCards,
+  readK8UnknownCards,
+  reapK8CardRuns,
+  receiveEchoInRows,
+  receiveFilteredInRows,
+  recordK8CardLaterOutcome,
+  settleK8CardInRows,
+  settleK8DeliveryInRows,
+  usesK8RowStore,
+} from './k8-row-ops.js';
 import type { BotOptions, MessageServer } from './host.js';
 
 export interface HostFlushContext {
@@ -71,7 +99,7 @@ export interface HostFlushContext {
     command: Command,
     extra?: (s: LedgerState, state: CollaborationState) => Partial<CommandPorts>,
   ) => CommitResult;
-  readonly deliverPort: (state: CollaborationState, taskId: string) => Pick<CommandPorts, 'deliver' | 'promote'>;
+  readonly deliverPort: (ledger: LedgerState, state: CollaborationState, taskId: string) => Pick<CommandPorts, 'deliver' | 'promote' | 'withholdStaged'>;
   readonly offer: () => CheckedOffer;
   readonly connectorStartTimeoutMs: number;
   readonly deliveryTimeoutMs: number;
@@ -85,6 +113,7 @@ export interface HostFlushContext {
   readonly reportIntentFailures: () => IntentOutcomeError | undefined;
   readonly mayFreeze: (s: LedgerState, state: CollaborationState, turn: Turn) => boolean;
   readonly process: () => Promise<void>;
+  readonly syncCtx: () => HostSyncContext;
 }
 
 export async function receiveInboundMessage(
@@ -95,11 +124,15 @@ export async function receiveInboundMessage(
   const kind = classifyInbound(message, ctx.owner.id, ctx.options.channel?.self), { channel, conversation, platformMessageId, sender } = message;
   if (kind === 'echo') {
     // A send can be waiting for this echo. Do not queue it behind that send.
-    ctx.write(s => {
-      const state = stateOf(s.application), matches = echoCandidates(state, message);
-      if (matches.length !== 1 || !acceptDeliveryEcho(matches[0]!, platformMessageId)) state.audit.push(`Delivery unmatched_echo: ${channel} ${platformMessageId}`.slice(0, 1024));
-      cleanReplyTokens(s, state, ctx.now());
-    });
+    if (usesK8RowStore(ctx.ledger)) {
+      receiveEchoInRows(ctx.ledger, message, ctx.now());
+    } else {
+      ctx.write(s => {
+        const state = stateOf(s.application), matches = echoCandidates(state, message);
+        if (matches.length !== 1 || !acceptDeliveryEcho(matches[0]!, platformMessageId)) state.audit.push(`Delivery unmatched_echo: ${channel} ${platformMessageId}`.slice(0, 1024));
+        cleanReplyTokens(s, state, ctx.now());
+      });
+    }
     return { kind };
   }
   if (kind === 'owner_input') return ctx.exclusive(async () => {
@@ -114,16 +147,32 @@ export async function receiveInboundMessage(
   const who = verified(sender) ? ` ${sender.kind}:${sender.id}` : '';
   // #1229 item 3: a refused human message gets a durable inbound row too, so it never lacks a destination.
   const filtered = kind === 'unverified_sender' || kind === 'not_owner' ? kind : undefined;
-  await ctx.exclusive(async () => ctx.write(s => {
-    const state = stateOf(s.application);
-    if (filtered) rememberFilteredInbound(state, message, filtered);
-    state.audit.push(`Inbound ${kind}: ${channel} ${conversation.kind}:${conversation.id} ${platformMessageId}${who}`.slice(0, 1024));
-  }));
+  const auditLine = `Inbound ${kind}: ${channel} ${conversation.kind}:${conversation.id} ${platformMessageId}${who}`.slice(0, 1024);
+  await ctx.exclusive(async () => {
+    if (usesK8RowStore(ctx.ledger)) {
+      receiveFilteredInRows(ctx.ledger, message, filtered, auditLine);
+      return;
+    }
+    ctx.write(s => {
+      const state = stateOf(s.application);
+      if (filtered) rememberFilteredInbound(state, message, filtered);
+      state.audit.push(auditLine);
+    });
+  });
   return { kind };
 }
 
 export async function refreshToolApprovals(ctx: HostFlushContext): Promise<void> {
   if (!ctx.server.tasks.get) return;
+  if (usesK8RowStore(ctx.ledger)) {
+    const readerIntents = ctx.ledger.openIntents().filter(
+      intent => intent.phase === 'inflight' && intent.execution.payload.homeAccess === 'memory-reader',
+    );
+    if (readerIntents.length === 0) {
+      if (ctx.syncCtx().approvals().size > 0) ctx.setApprovals(new Map());
+      return;
+    }
+  }
   const ledger = ctx.ledger.snapshot(), state = stateOf(ledger.application);
   const open = Object.values(ledger.intents).filter(intent => intent.phase === 'inflight'
     && intent.execution.payload.homeAccess === 'memory-reader' && turnForIntent(state.turns, intent.key) !== undefined);
@@ -158,7 +207,8 @@ export function reapCardRuns(runs: Map<string, AbortController>, snapshot: () =>
     const card = cards[id];
     if (card && cardRunning(card)) continue;
     runs.delete(id);
-    if (!card || card.runEnd) controller.abort(new Error(CONNECTOR_OUTCOME_UNKNOWN));
+    // Settled #13: a run deadline does not cancel the connector's in-flight work; only cancel/restart/timeout abort.
+    if (!card || (card.runEnd && card.runEnd !== 'deadline')) controller.abort(new Error(CONNECTOR_OUTCOME_UNKNOWN));
   }
 }
 
@@ -174,9 +224,12 @@ export function startHostCard(ctx: HostFlushContext, card: CardStart): void {
     if (!failure || ctx.isClosed()) return;
     return ctx.exclusive(async () => {
       ctx.write(s => {
-        const row = stateOf(s.application).cards[card.id];
+        const state = stateOf(s.application);
+        const row = state.cards[card.id];
         if (!row || !cardRunning(row)) return;
-        if ('end' in failure) endCardRun(row, failure.end); else settleCardCall(row, { error: failure.error });
+        const emit = (key: string, value: Json) => project(s, key, value);
+        if ('end' in failure) endCardRun(row, failure.end, ctx.now(), state, emit);
+        else settleCardCall(row, { error: failure.error }, state, emit);
       });
       // The start timeout commits before the abort, so a settle that the abort triggers finds the run ended and is refused.
       if ('end' in failure) controller.abort(new Error(CONNECTOR_OUTCOME_UNKNOWN));
@@ -185,12 +238,84 @@ export function startHostCard(ctx: HostFlushContext, card: CardStart): void {
   }).catch(() => {});
 }
 
+/** T31 + Settled #13: poll `connector.find` for open `unknown` cards and record the first learned outcome (no new Turn). */
+export async function findHostUnknownCards(ctx: HostFlushContext, ledger?: LedgerState): Promise<boolean> {
+  const connector = ctx.options.connector;
+  if (!connector.find) return false;
+  const candidates = usesK8RowStore(ctx.ledger)
+    ? readK8UnknownCards(ctx.ledger)
+    : Object.values(stateOf((ledger ?? ctx.ledger.snapshot()).application).cards).filter(
+      card => card.outcome?.kind === 'unknown' && card.outcome.later.kind === 'open',
+    );
+  if (candidates.length === 0) return false;
+  let touched = false;
+  for (const card of candidates) {
+    if (ctx.isClosed()) break;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<undefined>(resolve => {
+      timer = setTimeout(() => { controller.abort(); resolve(undefined); }, ctx.connectorStartTimeoutMs);
+    });
+    let learned: CardSettle | undefined;
+    try {
+      learned = await Promise.race([
+        Promise.resolve().then(() => connector.find!({ id: card.id, action: card.action.action, draft: card.action.draft }, controller.signal)),
+        deadline,
+      ]);
+    } catch {
+      learned = undefined;
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!learned || ctx.isClosed()) continue;
+    const recorded = usesK8RowStore(ctx.ledger)
+      ? recordK8CardLaterOutcome(ctx.ledger, card.id, learned, ctx.now())
+      : ctx.write(s => {
+        const state = stateOf(s.application);
+        const live = state.cards[card.id];
+        const ok = recordCardLaterOutcome(live, learned!, ctx.now());
+        // GK4B-009: distinct deterministic projection id (`:learned`) so late `find` never collides with `:confirmed`.
+        if (ok && live) project(s, `card:${live.id}:learned`, json(live));
+        return ok;
+      });
+    if (recorded) touched = true;
+  }
+  return touched;
+}
+
 export function flushHostCards(ctx: HostFlushContext, ledger?: LedgerState): boolean {
+  if (usesK8RowStore(ctx.ledger)) {
+    reapK8CardRuns(ctx.ledger, ctx.runs);
+    const starts = claimK8CardRunsInRows(
+      ctx.ledger,
+      ctx.offer(),
+      ctx.now(),
+      id => ctx.runs.has(id),
+      ctx.options.confirmableForBot,
+      {
+        owner: ctx.owner.id,
+        ...(ctx.options.matchStandingRule ? { matchStandingRule: ctx.options.matchStandingRule } : {}),
+      },
+    );
+    for (const card of starts) startHostCard(ctx, card);
+    return starts.length > 0;
+  }
   const current = ledger ?? ctx.ledger.snapshot();
   const state = stateOf(current.application);
   reapCardRuns(ctx.runs, () => state);
   if (!hasClaimableCardRun(state.cards, id => ctx.runs.has(id))) return false;
-  const starts = claimCardRuns(ctx.ledger, ctx.offer(), ctx.now(), id => ctx.runs.has(id), current, ctx.options.confirmableForBot);
+  const starts = claimCardRuns(
+    ctx.ledger,
+    ctx.offer(),
+    ctx.now(),
+    id => ctx.runs.has(id),
+    current,
+    ctx.options.confirmableForBot,
+    {
+      owner: ctx.owner.id,
+      ...(ctx.options.matchStandingRule ? { matchStandingRule: ctx.options.matchStandingRule } : {}),
+    },
+  );
   for (const card of starts) startHostCard(ctx, card);
   return true;
 }
@@ -206,8 +331,9 @@ export async function flushHostPendingCards(
   ledger?: LedgerState,
 ): Promise<{ touched: boolean; autoConfirmed: boolean }> {
   const prepare = ctx.options.connector.prepareCard;
-  const current = ledger ?? ctx.ledger.snapshot();
-  const pending = Object.values(stateOf(current.application).pendingCards ?? {});
+  const pending = usesK8RowStore(ctx.ledger)
+    ? readK8PendingCards(ctx.ledger)
+    : Object.values(stateOf((ledger ?? ctx.ledger.snapshot()).application).pendingCards ?? {});
   if (pending.length === 0) return { touched: false, autoConfirmed: false };
   const timeoutMs = ctx.options.cardPrepareTimeoutMs ?? DEFAULT_CARD_PREPARE_TIMEOUT_MS;
   let touched = false;
@@ -240,7 +366,8 @@ export async function flushHostPendingCards(
       if (Object.keys(state.pendingCards!).length === 0) delete state.pendingCards;
       const bot = state.team.bots[live.botId];
       const turn = state.turns[live.turnId];
-      if (!turn || inactive(bot)) return false;
+      // #648 (GK4B2-010): pre-stop pending preparations never revive after suspend/resume.
+      if (!turn || inactive(bot) || botStoppedSince(bot, turn.createdAt, turn.botEpoch)) return false;
       if (state.threads[live.threadId]?.state === 'closed') {
         state.rejected.push({ botId: live.botId, threadId: live.threadId, taskId: live.taskId, action: 'confirmable_action', reason: 'thread_closed' });
         return false;
@@ -249,19 +376,77 @@ export async function flushHostPendingCards(
         state.rejected.push({ botId: live.botId, threadId: live.threadId, taskId: live.taskId, action: 'confirmable_action', reason: outcome.reason });
         return false;
       }
+      // Defense-in-depth after releasing the pendingCard reservation: enforce both 16-ask and 64-slot thread limits (GK4B2-007).
+      const { openAsks, total } = threadQueueLoad(state, live.threadId);
+      if (openAsks >= THREAD_OPEN_ASKS_LIMIT) {
+        state.rejected.push({ botId: live.botId, threadId: live.threadId, taskId: live.taskId, action: 'confirmable_action', reason: 'open_asks_limit' });
+        return false;
+      }
+      if (total >= THREAD_QUEUE_LIMIT) {
+        state.rejected.push({ botId: live.botId, threadId: live.threadId, taskId: live.taskId, action: 'confirmable_action', reason: 'queue_full' });
+        return false;
+      }
       const now = ctx.now();
+      let actionDigest = live.actionDigest;
+      let target = live.target;
+      if (actionDigest === undefined || target === undefined) {
+        const baseOffer = ctx.offer();
+        const botOffer = ctx.options.confirmableForBot
+          ? outcomeOffer({
+              ...(baseOffer.actions ? { actions: baseOffer.actions } : {}),
+              ...(baseOffer.timeZones ? { timeZones: baseOffer.timeZones } : {}),
+              confirmable: ctx.options.confirmableForBot(live.botId, baseOffer.confirmable ?? []),
+            })
+          : baseOffer;
+        const spec = confirmableSpecOf(botOffer, live.action.action);
+        if (actionDigest === undefined) {
+          actionDigest = spec !== undefined ? confirmableActionDigest(spec) : defaultActionDigest(live.action.action);
+        }
+        if (target === undefined) {
+          target = spec?.target === undefined ? NO_ACCOUNT_TARGET : spec.target;
+        }
+      }
+      if (!isValidActionDigest(actionDigest) || !isValidStandingRuleTarget(target)) {
+        state.rejected.push({
+          botId: live.botId,
+          threadId: live.threadId,
+          taskId: live.taskId,
+          action: 'confirmable_action',
+          reason: 'invalid_card_contract',
+          detail: live.action.draft,
+          turnId: live.turnId,
+          at: now,
+        });
+        return false;
+      }
       const card: Card = {
         id: live.id,
         turnId: live.turnId,
         action: { action: live.action.action, summary: live.action.summary, draft: live.action.draft },
         state: 'pending',
         expiresAt: now + 86_400_000,
+        actionDigest,
+        target,
+        ...(bot?.stopEpoch === undefined ? {} : { botEpoch: bot.stopEpoch }),
       };
-      applyStandingRule(card, live.botId, ctx.options.matchStandingRule, now);
+      const matchedRuleId = resolveActiveStandingRuleId(state, {
+        owner: ctx.owner.id,
+        botId: live.botId,
+        action: live.action.action,
+        actionDigest,
+        target,
+        ...(ctx.options.matchStandingRule ? { matchStandingRule: ctx.options.matchStandingRule } : {}),
+      });
+      if (matchedRuleId !== undefined) {
+        card.state = 'confirmed';
+        card.decidedAt = now;
+        card.confirmedBy = 'rule';
+        card.confirmedRuleId = matchedRuleId;
+      }
       state.cards[card.id] = card;
       project(s, `card:${card.id}`, json(card));
       if (card.state === 'pending') {
-        ctx.deliverPort(state, live.taskId).deliver?.(turn, `card:${card.id}`, live.action.summary, false);
+        ctx.deliverPort(s, state, live.taskId).deliver?.(turn, `card:${card.id}`, live.action.summary, false);
       }
       return card.state === 'confirmed';
     });
@@ -272,7 +457,12 @@ export async function flushHostPendingCards(
 }
 
 export async function settleHostCard(ctx: HostFlushContext, cardId: string, outcome: CardSettle): Promise<CardSettleResult> {
-  const result = ctx.write(s => settleCardRun(stateOf(s.application).cards[cardId], outcome, ctx.now()));
+  const result = usesK8RowStore(ctx.ledger)
+    ? settleK8CardInRows(ctx.ledger, cardId, outcome, ctx.now())
+    : ctx.write(s => {
+      const state = stateOf(s.application);
+      return settleCardRun(state.cards[cardId], outcome, ctx.now(), state, (key, value) => project(s, key, value));
+    });
   await ctx.process();
   return result;
 }
@@ -291,6 +481,56 @@ function hasCleanableReplyToken(ledger: LedgerState, state: CollaborationState, 
 export async function flushHostDeliveries(ctx: HostFlushContext, ledger?: LedgerState): Promise<boolean> {
   const port = ctx.options.channel?.port;
   if (!port) return false;
+  if (usesK8RowStore(ctx.ledger) && ledger === undefined) {
+    const hasReadback = port.readback !== undefined;
+    let open = readK8OpenDeliveriesForFlush(ctx.ledger, { includeUnknown: hasReadback });
+    if (open.unknownToReadback.length === 0 && open.pendingDue.length === 0 && !open.hasActiveReplyTokens) {
+      return false;
+    }
+    let touched = false;
+    if (port.readback && open.unknownToReadback.length > 0) {
+      const deferred: Array<{ readonly id: string; readonly attempts: number }> = [];
+      for (const old of open.unknownToReadback) {
+        try {
+          const result = await port.readback(old.id);
+          if (result === 'unsupported') {
+            deferred.push({ id: old.id, attempts: old.attempts });
+          } else {
+            applyK8DeliveryReadback(ctx.ledger, old.id, old.attempts, result, ctx.now());
+            touched = true;
+          }
+        } catch {
+          deferred.push({ id: old.id, attempts: old.attempts });
+        }
+      }
+      // GK4B5-002: advance unresolved readback cursor in one atomic batch so consecutive flushes progress fairly.
+      if (deferred.length > 0) {
+        deferK8DeliveryReadbacks(ctx.ledger, deferred, ctx.now());
+      }
+    }
+    if (touched) open = readK8OpenDeliveriesForFlush(ctx.ledger, { includeUnknown: false });
+    for (const old of open.pendingDue) {
+      if ((old.nextAttemptAt ?? 0) > ctx.now()) continue;
+      const claim = claimK8DeliveryInRows(ctx.ledger, old.id, ctx.now());
+      touched = true;
+      if (!claim) continue;
+      const controller = new AbortController();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const deadline = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => { controller.abort(); reject(new Error('delivery_timeout')); }, ctx.deliveryTimeoutMs);
+      });
+      try {
+        const result = await Promise.race([
+          Promise.resolve().then(() => port.send({ deliveryId: claim.row.id, route: claim.route, body: claim.row.body }, controller.signal)), deadline,
+        ]);
+        settleK8DeliveryInRows(ctx.ledger, claim.row.id, claim.row.attempts, { result }, ctx.now());
+      } catch {
+        settleK8DeliveryInRows(ctx.ledger, claim.row.id, claim.row.attempts, { unknownCode: controller.signal.aborted ? 'send_timeout' : 'send_failed' }, ctx.now());
+      } finally { clearTimeout(timer); }
+    }
+    if (cleanK8ReplyTokensInRows(ctx.ledger, ctx.now())) touched = true;
+    return touched;
+  }
   let current = ledger ?? ctx.ledger.snapshot();
   let touched = false;
   const deliveries = stateOf(current.application).channel?.deliveries ?? {}, superseded = supersededDeliveryIds(deliveries);
@@ -345,7 +585,43 @@ export async function flushHostDeliveries(ctx: HostFlushContext, ledger?: Ledger
  * The pass does not repeat after it, and it rethrows the first drain error for the caller and the SDK hook.
  * Returns the latest ledger snapshot observed in the pass so `armTimer` can reuse it.
  */
-export async function runHostPass(ctx: HostFlushContext): Promise<LedgerState> {
+export async function runHostPass(ctx: HostFlushContext): Promise<LedgerState | undefined> {
+  const syncCtx = ctx.syncCtx();
+  const rowMode = usesK8RowStore(ctx.ledger) && !ctx.options.history && syncCtx.dreaming === undefined;
+  if (rowMode) {
+    const probe = hasOpenHostWorkFromRows(syncCtx, ctx.intentFailures.size, syncCtx.pendingTurnCancels.size, ctx.runs.size);
+    if (probe.exported || !probe.hasWork) return undefined;
+    ctx.unread.clear();
+    if (ctx.options.runtime?.accountUsage) await refreshAccountQuota(ctx);
+    let failure: { error: unknown } | undefined;
+    let more: boolean;
+    do {
+      await ctx.deliverTurnCancels().catch(() => true);
+      const admitted = await ctx.syncWithHistory();
+      if (ctx.options.runtime?.pinReaderSessions) ctx.pinThreadSessions();
+      if (hasPendingK8Homes(ctx.ledger)) await flushHomes(ctx.server, ctx.ledger, ctx.now);
+      ctx.intentFailures.clear();
+      try { await ctx.core.drain(); } catch (error) { failure ??= { error }; }
+      await refreshToolApprovals(ctx);
+      const refused = ctx.reportIntentFailures();
+      if (refused) failure ??= { error: refused };
+      await ctx.deliverTurnCancels().catch(() => {});
+      let materialized = await ctx.syncWithHistory();
+      let cardsTouched = flushHostCards(ctx);
+      await findHostUnknownCards(ctx);
+      const pendingResult = await flushHostPendingCards(ctx);
+      if (pendingResult.autoConfirmed) cardsTouched = flushHostCards(ctx) || cardsTouched;
+      if (cardsTouched || pendingResult.touched) {
+        materialized = await ctx.syncWithHistory() || materialized;
+      }
+      if (ctx.options.runtime?.pinReaderSessions) ctx.pinThreadSessions();
+      await flushHostDeliveries(ctx);
+      more = admitted || materialized || hasMoreHostPassWorkFromRows(syncCtx, ctx.mayFreeze);
+    } while (more && !failure);
+    if (failure) throw failure.error;
+    return undefined;
+  }
+
   let ledger = ctx.ledger.snapshot();
   // An exported domain runs nothing: no sync, send, expiry or K4 drain changes what it holds (#975).
   if (stateOf(ledger.application).switchExport) return ledger;
@@ -370,6 +646,7 @@ export async function runHostPass(ctx: HostFlushContext): Promise<LedgerState> {
     ledger = ctx.ledger.snapshot();
     let cardsTouched = flushHostCards(ctx, ledger);
     if (cardsTouched) ledger = ctx.ledger.snapshot();
+    if (await findHostUnknownCards(ctx, ledger)) ledger = ctx.ledger.snapshot();
     const pendingResult = await flushHostPendingCards(ctx, ledger);
     if (pendingResult.autoConfirmed) cardsTouched = flushHostCards(ctx) || cardsTouched;
     if (cardsTouched || pendingResult.touched) {

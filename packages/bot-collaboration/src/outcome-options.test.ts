@@ -3,12 +3,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import * as protocol from '@byok-sdk/protocol';
-import { canonical, HostLedger, type ExecutionServer } from '@byok-sdk/server/execution-core';
+import { canonical, hash, HostLedger, project, type ExecutionServer, type LedgerState } from '@byok-sdk/server/execution-core';
 import { template } from './k4-fixtures.test-support';
 import { testProviderOptions } from './provider-options.test-support';
 import { addTurn, stateOf, type CollaborationState } from './model';
 import { CONFIRMABLE_MAX, DEFAULT_CONFIRMABLE, DRAFT_CHOICE_MAX_LENGTH, DRAFT_CHOICE_VALUES_MAX, outcomeOffer, outcomeSchema, TIME_ZONES_MAX, type DraftChoices, type OutcomeOffer } from './schema';
 import { BotCollaboration, type BotOptions } from './host';
+import { claimCardRuns, writeLedger } from './commit';
+import { findHostUnknownCards, type HostFlushContext } from './host-flush';
+import { CARD_APPROVAL_START_MS, endCardRun } from './rules/cards';
+import { allowStoredStandingRule, confirmableActionDigest, NO_ACCOUNT_TARGET, revokeStoredStandingRule } from './rules/standing-rules';
+import { seedCollaboration, VECTOR_NOW } from './commit-vectors.test-support';
 import { botLedgerOptions } from './compaction';
 import { routineViews } from './routines.test-support';
 import { promptActions } from './rules/schema';
@@ -380,4 +385,175 @@ it('#3525 R8/R5: evaluates contextSections and extraInstruction lazily only on T
   const inst2 = String(Object.values(ledger!.snapshot().intents).find(row => row.key === t2)!.execution.payload.instruction);
   expect(inst2).toContain('Dynamic plugin guidance v2');
   expect(inst2).not.toContain('Dynamic plugin guidance v1');
+});
+
+it('GK4B-007 & GK4B-008: claimCardRuns enforces B-2 authorization (revoked rule, stopped bot, closed thread, 24h expiry, changed digest/target)', () => {
+  const openConfirmed = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'k8-gk4b-claim-'));
+    const l = new HostLedger(join(dir, 'host.sqlite'), 'product:gk4b-claim');
+    l.transaction(s => {
+      const state = stateOf(s.application);
+      seedCollaboration(state);
+      Object.assign(state.turns.t1!, { status: 'succeeded', conclusion: 'succeeded', reported: true });
+      state.cards.c1!.state = 'confirmed';
+      state.cards.c1!.decidedAt = VECTOR_NOW;
+      state.cards.c1!.expiresAt = VECTOR_NOW + 60_000;
+    });
+    return { ledger: l, close: () => { l.close(); rmSync(dir, { recursive: true, force: true }); } };
+  };
+
+  const draftV1 = DEFAULT_CONFIRMABLE[0].draft;
+  const draftV2 = { ...draftV1, properties: { text: { type: 'string' as const, minLength: 1, maxLength: 500 } } };
+  const targetA = { target: 'connection' as const, id: 'acct-1', label: 'Primary' };
+  const targetB = { target: 'connection' as const, id: 'acct-2', label: 'Secondary' };
+  const offerA = outcomeOffer({ confirmable: [{ action: 'send_message', draft: draftV1, runDeadlineMs: 30_000, target: targetA }] });
+  const digestA = confirmableActionDigest({ action: 'send_message', draft: draftV1 });
+
+  // 1. Revoked standing rule -> fails closed as not_run (rule_revoked) with action_result Turn and zero starts.
+  {
+    const h = openConfirmed();
+    try {
+      h.ledger.transaction(s => {
+        const state = stateOf(s.application);
+        const rule = allowStoredStandingRule(state, {
+          owner: 'owner', scope: { scope: 'bot', botId: 'main' }, action: 'send_message', actionDigest: digestA, target: targetA, now: VECTOR_NOW,
+        });
+        state.cards.c1!.confirmedBy = 'rule';
+        state.cards.c1!.confirmedRuleId = rule.id;
+        state.cards.c1!.actionDigest = digestA;
+        state.cards.c1!.target = targetA;
+        revokeStoredStandingRule(state, rule.id, VECTOR_NOW + 1);
+      });
+      expect(claimCardRuns(h.ledger, offerA, VECTOR_NOW + 2, () => false, undefined, undefined, { owner: 'owner' })).toEqual([]);
+      const state = stateOf(h.ledger.snapshot().application);
+      expect(state.cards.c1).toMatchObject({ conclusion: 'failed', outcome: { kind: 'not_run', reason: 'rule_revoked' } });
+      expect(state.cards.c1).not.toHaveProperty('run');
+      expect(state.turns[hash(['action_result', 'c1'])]?.source).toBe('action_result');
+    } finally { h.close(); }
+  }
+
+  // 2. Suspended bot -> fails closed as not_run (bot_stopped).
+  {
+    const h = openConfirmed();
+    try {
+      h.ledger.transaction(s => { stateOf(s.application).team.bots.main!.participation = 'suspended'; });
+      expect(claimCardRuns(h.ledger, outcomeOffer({}), VECTOR_NOW + 1, () => false)).toEqual([]);
+      expect(stateOf(h.ledger.snapshot().application).cards.c1).toMatchObject({ conclusion: 'failed', outcome: { kind: 'not_run', reason: 'bot_stopped' } });
+    } finally { h.close(); }
+  }
+
+  // 3. Closed thread -> fails closed as not_run (thread_closed) without creating an action_result Turn.
+  {
+    const h = openConfirmed();
+    try {
+      h.ledger.transaction(s => { const st = stateOf(s.application); st.threads[st.turns.t1!.threadId]!.state = 'closed'; });
+      expect(claimCardRuns(h.ledger, outcomeOffer({}), VECTOR_NOW + 1, () => false)).toEqual([]);
+      const state = stateOf(h.ledger.snapshot().application);
+      expect(state.cards.c1).toMatchObject({ conclusion: 'failed', outcome: { kind: 'not_run', reason: 'thread_closed' }, threadClosed: true });
+      expect(state.turns[hash(['action_result', 'c1'])]).toBeUndefined();
+    } finally { h.close(); }
+  }
+
+  // 4. Expired 24h approval window -> fails closed as not_run (too_late).
+  {
+    const h = openConfirmed();
+    try {
+      expect(claimCardRuns(h.ledger, outcomeOffer({}), VECTOR_NOW + CARD_APPROVAL_START_MS, () => false)).toEqual([]);
+      expect(stateOf(h.ledger.snapshot().application).cards.c1).toMatchObject({ conclusion: 'failed', outcome: { kind: 'not_run', reason: 'too_late' } });
+    } finally { h.close(); }
+  }
+
+  // 5. Changed draft schema / contract digest -> fails closed as not_run (contract_changed).
+  {
+    const h = openConfirmed();
+    try {
+      h.ledger.transaction(s => {
+        const c = stateOf(s.application).cards.c1!;
+        c.actionDigest = digestA;
+        c.target = NO_ACCOUNT_TARGET;
+      });
+      const offerV2 = outcomeOffer({ confirmable: [{ action: 'send_message', draft: draftV2, runDeadlineMs: 30_000 }] });
+      expect(claimCardRuns(h.ledger, offerV2, VECTOR_NOW + 1, () => false)).toEqual([]);
+      expect(stateOf(h.ledger.snapshot().application).cards.c1).toMatchObject({ conclusion: 'failed', outcome: { kind: 'not_run', reason: 'contract_changed' } });
+    } finally { h.close(); }
+  }
+
+  // 6. Changed account target connection id -> fails closed; label-only rename still passes.
+  {
+    const h = openConfirmed();
+    try {
+      h.ledger.transaction(s => {
+        const c = stateOf(s.application).cards.c1!;
+        c.actionDigest = digestA;
+        c.target = targetA;
+      });
+      const offerB = outcomeOffer({ confirmable: [{ action: 'send_message', draft: draftV1, runDeadlineMs: 30_000, target: targetB }] });
+      expect(claimCardRuns(h.ledger, offerB, VECTOR_NOW + 1, () => false)).toEqual([]);
+      expect(stateOf(h.ledger.snapshot().application).cards.c1).toMatchObject({ conclusion: 'failed', outcome: { kind: 'not_run', reason: 'contract_changed' } });
+    } finally { h.close(); }
+  }
+  {
+    const h = openConfirmed();
+    try {
+      h.ledger.transaction(s => {
+        const c = stateOf(s.application).cards.c1!;
+        c.actionDigest = digestA;
+        c.target = targetA;
+      });
+      const offerRenamed = outcomeOffer({
+        confirmable: [{ action: 'send_message', draft: draftV1, runDeadlineMs: 30_000, target: { ...targetA, label: 'Renamed Primary' } }],
+      });
+      expect(claimCardRuns(h.ledger, offerRenamed, VECTOR_NOW + 1, () => false).map(c => c.id)).toEqual(['c1']);
+    } finally { h.close(); }
+  }
+});
+
+it('GK4B-009: late connector.find after unknown card deadline commits distinct card:<id>:learned projection without conflict or extra Turn', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'k8-gk4b-find-'));
+  const l = new HostLedger(join(dir, 'host.sqlite'), 'product:gk4b-find');
+  try {
+    l.transaction(s => {
+      const state = stateOf(s.application);
+      seedCollaboration(state);
+      Object.assign(state.turns.t1!, { status: 'succeeded', conclusion: 'succeeded', reported: true });
+      state.cards.c1!.state = 'confirmed';
+      state.cards.c1!.decidedAt = VECTOR_NOW;
+      state.cards.c1!.expiresAt = VECTOR_NOW + 60_000;
+    });
+    expect(claimCardRuns(l, outcomeOffer({}), VECTOR_NOW, () => false).map(c => c.id)).toEqual(['c1']);
+    writeLedger(l, s => {
+      const state = stateOf(s.application);
+      endCardRun(state.cards.c1!, 'deadline', VECTOR_NOW + 30_000, state, (k, v) => project(s, k, v));
+    });
+    const turnsBefore = Object.keys(stateOf(l.snapshot().application).turns).length;
+    const ctx = {
+      ledger: l,
+      now: () => VECTOR_NOW + 40_000,
+      isClosed: () => false,
+      connectorStartTimeoutMs: 5_000,
+      write: <T,>(apply: (s: LedgerState) => T) => writeLedger(l, s => apply(s)),
+      options: {
+        connector: {
+          start: () => {},
+          find: async () => ({ result: { deliveredId: 'msg-42' } }),
+        },
+      },
+    } as unknown as HostFlushContext;
+    expect(await findHostUnknownCards(ctx)).toBe(true);
+    const snap = l.snapshot();
+    const state = stateOf(snap.application);
+    expect(state.cards.c1?.outcome).toEqual({
+      kind: 'unknown',
+      end: 'deadline',
+      at: VECTOR_NOW + 30_000,
+      later: { kind: 'learned', at: VECTOR_NOW + 40_000, result: { deliveredId: 'msg-42' } },
+    });
+    expect(Object.keys(state.turns)).toHaveLength(turnsBefore);
+    const projections = Object.values(snap.outbox).filter(r => r.kind === 'projection').map(r => r.id);
+    expect(projections).toContain('card:c1:confirmed');
+    expect(projections).toContain('card:c1:learned');
+  } finally {
+    l.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

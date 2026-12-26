@@ -1,6 +1,6 @@
 import type { Pool } from 'pg';
 import { validateJson, type Json } from '@byok-sdk/server/execution-core';
-import { CONNECTOR_OUTCOME_UNKNOWN } from '@byok-sdk/bot-collaboration/rules';
+import { CONNECTOR_OUTCOME_UNKNOWN, type CardSettle } from '@byok-sdk/bot-collaboration/rules';
 import { type CardConnector, type ChannelPort, type CheckedOffer, checkHomeReadback, type HomeReadback, homeRequests, outcomeOffer,
   SwitchExportedError } from '@byok-sdk/bot-collaboration/host-kit';
 import { STORE_VERSION } from './ddl';
@@ -155,8 +155,50 @@ export class HostedOutboxSender {
         }
       }
     }
+    // GK4B2-019 / GK4B3-010 / GK4B3-013: indexed fair unknown-card discovery pass for connectors implementing `find`.
+    if (this.options.connector?.find) {
+      const unknownCards = await this.store.listUnknownCards(this.batch, this.now());
+      for (const item of unknownCards) {
+        try {
+          const learned = await this.findUnknown(item.card);
+          if (!learned) {
+            const closed = await this.store.deferUnknownCardFind(item.scope, item.cardId, this.now, this.backoffMs);
+            if (closed) {
+              pass.steps++;
+              changed.add(item.scope);
+            }
+            continue;
+          }
+          const recorded = await this.store.reconcileUnknownCard(item.scope, item.cardId, learned, this.now);
+          if (recorded) {
+            pass.steps++;
+            changed.add(item.scope);
+          }
+        } catch (error) {
+          if (error instanceof SwitchExportedError) continue;
+          pass.failed.push({ scope: item.scope, id: ['card', item.cardId] as const, error });
+        }
+      }
+    }
     for (const scope of changed) this.options.changed?.(scope);
     return pass;
+  }
+
+  private async findUnknown(card: { readonly id: string; readonly action: string; readonly draft: Json }): Promise<CardSettle | undefined> {
+    const connector = this.options.connector;
+    if (!connector?.find) return undefined;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<undefined>(resolve => {
+      timer = setTimeout(() => { controller.abort(); resolve(undefined); }, this.connectorStartTimeoutMs);
+    });
+    try {
+      return await Promise.race([Promise.resolve().then(() => connector.find!(card, controller.signal)), deadline]);
+    } catch {
+      return undefined;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /**

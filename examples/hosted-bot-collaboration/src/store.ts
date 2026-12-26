@@ -1,31 +1,32 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { DeviceTerminal } from '@byok-sdk/cloud';
+import { PostgresExtensionRowStore, PostgresRunStore, type PostgresExtensionRowMetrics } from '@byok-sdk/cloud-dataplane';
 import type { TenantReadiness } from '@byok-sdk/core';
 import type { BotExecutionTemplate, ProviderConfiguration } from '@byok-sdk/bot-collaboration';
-import { canonical, concludeOccurrence, hash, occurrenceIntentKey, occurrenceRun, type Conclusion, type ExecutionTemplate, type FrozenInput, type HostJobHandler,
+import { canonical, concludeOccurrence, hash, occurrenceIntentKey, occurrenceRun, type ApplicationRowEntry, type Conclusion, type ExecutionTemplate, type FrozenInput, type HostJobHandler,
   type HostJobRun, type HostJobRoutineDefinition, type IntentInput, type Json, type Routine, type RoutineCommands } from '@byok-sdk/server/execution-core';
 import { acceptDeliveryEcho, admitUserInput, applyHomeTerminal, applyManagement, applyModels, assignThreadProviders, availableProviders, BOT_DREAM, botOutcomePorts, boundThreadProvider, type BotRoutineInput,
-  botRoutines, type Card, type ChannelPort, checkDreamInstruction, classifyInbound, cleanReplyTokens, type CollaborationState, type Command,
+  botRoutines, BotRowStore, type BotRowStoreOptions, type Card, type ChannelPort, checkDreamInstruction, classifyInbound, cleanReplyTokens, type CollaborationState, type Command,
   type CommandPorts, type CommitRequest, type CommitResult, type Delivery, deliveryRoute, type DreamingOptions,
-  dreamHolds, dreamPolicy, type DreamSync, echoCandidates, enablePush, endable, exportMarkOf, failHomeFlush, homeEnqueued, homeHead, type HomeReadback,
+  dreamHolds, dreamPolicy, type DreamSync, echoCandidates, enablePush, endable, exportMarkOf, failHomeFlush, forwardTurnId, homeEnqueued, homeHead, type HomeReadback,
   type InboundClass, inboundKey, type InboundMessage, type IntentOutcomeError, type OutboxIntent, owned, planHomeRetry, type PushRoute, queueNeedsYouNotice,
   readbackDelivery, reconcileDreamRoutines, recordDream, recoverDelivery, refuseRoute, rememberInbound, type ReplyRoute, resealDefinition, resolveTurnExecution,
   resendUnknown, type RetentionInput, type RetentionLimits, type RetentionResult, revisionOf, revokePush, routineTurn, sealedDefinition,
   type SealedRoutineAction, sealedTemplate, sealSwitchExport, settleDelivery, startDelivery, stateOf, type SwitchExport, SwitchExportedError,
   SwitchExportError, type SwitchExportMark, SwitchImportedError, type SwitchReceipt, supersededDeliveryIds, syncHead, syncTail, type Turn, type TurnCancelResult,
-  unknownDelivery, updateBot, updateDefinition, verified, verifySwitchExport, writeSnapshotBot, runDeadlineOf, supersedeWaitingRoutine,
-  runtimeIdOf, selectThreadProviders, threadHead, turnForIntent, turnRole, type BotProviderRuntimeAccess, type CardStart, type CheckedOffer, type ThreadProviderSelection } from '@byok-sdk/bot-collaboration/host-kit';
-import { addRoutineThread, autoCloseIdleThreads, BOT_ACTIVE_THREADS_MAX, cardCallDue, cardRunning, type CardSettle, type CardSettleResult, coalescePolicy, type CoalescePolicy, collaborationDue, commandBots, completeThreadCleanup, consumeRootReports,
-  defaultReportSummary, endCardRun, flushThreadReports, hostIntentCancelAnswer, inactive, type InputFields,
-  type IntentCancelResult, isMainThread, readyThreadCleanups, recordThreadTurnReport, reportCardDecisions, requireMain, rootBudgetPolicy, type RootBudgetPolicy, routineThreadId, settleCardCall, settleCardRun,
-  settleThreadCleanups, startCardRun, stateThreadFacts, type SyncOptions, type SyncStep, syncTurn, type ThreadCleanupIntent, type ThreadStatus, threadStatus, turnCancelAnswer } from '@byok-sdk/bot-collaboration/rules';
+  unknownDelivery, updateBot, updateDefinition, verified, verifySwitchExport, writeSnapshotBot, confirmableActionDigest, confirmableSpecOf, NO_ACCOUNT_TARGET, outcomeOffer, supersedeWaitingRoutine,
+  runtimeIdOf, selectThreadProviders, threadHead, turnForIntent, turnReactionRefs, turnRole, type BotProviderRuntimeAccess, type CardStart, type CheckedOffer, type ThreadProviderSelection } from '@byok-sdk/bot-collaboration/host-kit';
+import { addRoutineThread, autoCloseIdleThreads, BOT_ACTIVE_THREADS_MAX, CARD_UNKNOWN_FIND_MS, cardCallDue, cardRunning, type CardSettle, type CardSettleResult, coalescePolicy, type CoalescePolicy, collaborationDue, commandBots, consumeRootReports,
+  defaultActionDigest, endCardRun, expireUnknownCards, flushThreadReports, flushThreadUntoldReports, hostIntentCancelAnswer, inactive, type InputFields,
+  type IntentCancelResult, isMainThread, isValidActionDigest, isValidStandingRuleTarget, mainThreadId, ownerThreadId, REACT_TARGETS_MAX, reactionMessageKey, readyThreadCleanups, recordCardLaterOutcome, recordCardResultTurn, recordUntoldTurn, requireMain, rootBudgetPolicy, type RootBudgetPolicy, routineThreadId, settleCardCall, settleCardRun,
+  settleThreadCleanups, standingRuleKey, startCardRun, stateThreadFacts, type SyncOptions, type SyncStep, syncTurn, terminalSummaryText, THREAD_BACKGROUND_TURNS, type ThreadCleanupIntent, type ThreadStatus, threadStatus, turnCancelAnswer, validateCardClaim } from '@byok-sdk/bot-collaboration/rules';
 /** A K8 `update_routine` action. */
 type UpdateRoutineAction = Parameters<typeof updateDefinition>[2];
 import { activeBinding, beginSwitch, refusesHomeWrites, requireBound, switchRefusal, bindDevice, deviceRefusals, endSwitch, openSwitch, revokeDevice, DeviceSwitchRefusedError, type DeviceBinding } from './binding';
 import { acknowledgedTurnIds, decideCompaction, type IntentCompaction, type IntentCompactionInput } from './compaction';
 import { DDL, STORE_VERSION } from './ddl';
-import { cancelIntent, commandIntentFacts, freezeIntent, intentConclusions, liveIntentKey, submittedIntents, syncFacts, turnIntents, writeSyncStep } from './intents';
+import { cancelIntent, commandIntentFacts, freezeIntent, frozenIntent, intentConclusions, liveIntentKey, submittedIntents, syncFacts, turnIntents, writeSyncStep } from './intents';
 import { syncDreamSlice } from './dreams';
 import { HostedStoreVersionError, inSchema, lockScope, refuseOldWouldDo, SCHEMA } from './transaction';
 import { decideMessage, messageCommandId, type AgentMessageInput, type HostedIntentMessageHandler, type MessageDecision } from './messages';
@@ -33,7 +34,26 @@ import { decideFinish, type HostedIntentHandler, type TaskEvidence } from './rec
 import { archivedRow, commitInStore, commitStored, decideRetention } from './retention';
 import { dueRoutine, hostedRoutineCommands, hostJobCommands, hostJobRowKey, loadSlice, planSlice, recordDue, switchDueVersions,
   writeSlice } from './routines';
-import { assemble, idOf, split, storedKey, type EntityKind, type EntryKind, type Split } from './layout';
+import {
+  appendAuditEntry,
+  commitHostedK8Slice,
+  createSchemaScopedPool,
+  deleteThreadCleanupRow,
+  encodeCollaborationRows,
+  idOf,
+  listReadyThreadCleanupsFromRows,
+  loadCollaborationRows,
+  loadHostedSliceByPlace,
+  loadHostedSliceByPlaceGroups,
+  loadHostedSliceKeys,
+  loadHostedWholeSmallArea,
+  normalizeHostedSliceChronology,
+  openHostedK8Slice,
+  storedKey,
+  writeCollaborationRowDiff,
+  type HostedK8Slice,
+  type HostedSliceDiff,
+} from './layout';
 import { hostedSwitchContent, importMarkOf, writeSwitchRows, type SwitchImportMark } from './switch';
 
 export type Publish = (id: string, value: Json) => void;
@@ -67,7 +87,9 @@ export interface ReaderSessionPin {
 export interface HostConfig {
   models: Record<string, BotExecutionTemplate>;
   providers?: ProviderConfiguration;
-  /** Absent means daily dreaming on; false disables it for this scope. */
+  /** Optional outcome offer for contract digest and target binding when staging cards (Settled #8/#12). */
+  offer?: CheckedOffer;
+  /** Absent means daily dreaming is off (ADR-0049 D2); pass `{}` or options to enable it for this scope. */
   dreaming?: DreamingOptions | false;
 }
 
@@ -95,7 +117,745 @@ export function runtimeFromPresence(devices: TenantReadiness['devices']): BotPro
 export type StorePorts = Omit<CommandPorts, 'intents' | 'deliver' | 'outcome' | 'occurrence' | 'remember' | 'admitInput' | 'routines' | 'submitted' | 'routineOpen'>
   & { manage(taskId: string): NonNullable<CommandPorts['outcome']>['manage'];
     resolveProvider?: NonNullable<CommandPorts['outcome']>['resolveProvider'];
+    resolveCardContract?: NonNullable<CommandPorts['outcome']>['resolveCardContract'];
     rootBudget?: RootBudgetPolicy };
+const O1_HOSTED_COMMAND_KINDS = new Set<Command['kind']>([
+  'mark_thread_viewed',
+  'rename_thread',
+  'reopen_thread',
+  'allow_rule',
+  'revoke_rule',
+  'set_autonomy',
+  'clear_context',
+  'decide',
+  'answer',
+  'cancel_card',
+  'input',
+  'receive',
+  'open_thread',
+  'enable_push_route',
+  'revoke_push_route',
+  'resend_delivery',
+]);
+
+/**
+ * Production SQL for due unknown-card discovery via canonical `waking_rows (area, wake, tenant_id, key)` (`GK4B4-010`).
+ * Parameters: `[$1 = STORE_VERSION, $2 = limit, $3 = String(Math.max(0, Math.floor(now)))]`.
+ */
+export const UNKNOWN_CARDS_DUE_SQL = `SELECT s.scope, r.body
+             FROM extension_rows r
+             JOIN scope s
+               ON s.scope = r.tenant_id
+             WHERE r.area = 'k8.card'
+               AND r.wake IS NOT NULL
+               AND r.wake <= $3
+               AND s.state_version = $1
+               AND s.switch_export IS NULL
+               AND s.switch_import IS NULL
+             ORDER BY r.wake, r.tenant_id, r.key
+             LIMIT $2`;
+
+type SliceLoader = (client: PoolClient, scopeKey: string, slice: HostedK8Slice) => Promise<void>;
+
+async function loadOpenBatchesForHostedThread(client: PoolClient, scopeKey: string, slice: HostedK8Slice, threadId: string): Promise<void> {
+  const batchIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.batch', 'open_by_thread', threadId);
+  if (batchIds.length === 0) return;
+  const extraKeys: { area: string; key: string }[] = [];
+  for (const bid of batchIds) {
+    extraKeys.push({ area: 'k8.turn', key: bid }, { area: 'k8.budget', key: bid });
+    for (const iid of slice.state.inputBatches?.[bid]?.inputIds ?? []) {
+      extraKeys.push({ area: 'k8.input', key: iid });
+    }
+  }
+  await loadHostedSliceKeys(client, scopeKey, slice, extraKeys);
+  // Boundary-sealing an open batch inserts a `user` Turn via `addBatchTurns` -> `insertTurn`,
+  // which checks `queuedCount + openAskCountForThread >= 64`.
+  await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.turn', 'open_by_thread', threadId);
+  await loadHostedOpenAsks(client, scopeKey, slice);
+}
+
+async function loadHostedOpenAsks(
+  client: PoolClient,
+  scopeKey: string,
+  slice: HostedK8Slice,
+): Promise<void> {
+  const openCardIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.card', 'open', '');
+  const openQuestionIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.question', 'open', '');
+  const openPendingCardIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.pending_card', 'open', '');
+  const originKeys: { area: string; key: string }[] = [];
+  for (const cid of openCardIds) {
+    const c = slice.state.cards[cid];
+    if (c) originKeys.push({ area: 'k8.turn', key: c.turnId });
+  }
+  for (const qid of openQuestionIds) {
+    const q = slice.state.questions[qid];
+    if (q) originKeys.push({ area: 'k8.turn', key: q.turnId });
+  }
+  for (const pid of openPendingCardIds) {
+    const p = slice.state.pendingCards?.[pid];
+    if (p) originKeys.push({ area: 'k8.turn', key: p.turnId });
+  }
+  await loadHostedSliceKeys(client, scopeKey, slice, originKeys);
+}
+
+async function loadHostedThreadStatusSlice(
+  client: PoolClient,
+  scopeKey: string,
+  slice: HostedK8Slice,
+  threadId: string,
+  viewedTurnId?: string,
+): Promise<void> {
+  await loadHostedSliceKeys(client, scopeKey, slice, [
+    { area: 'k8.thread', key: threadId },
+    { area: 'k8.thread_view', key: threadId },
+    ...(viewedTurnId ? [{ area: 'k8.turn', key: viewedTurnId }] : []),
+  ]);
+  const thread = slice.state.threads[threadId];
+  if (!thread) return;
+  await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.bot', key: thread.botId }]);
+  if (thread.last?.turnId) {
+    await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.turn', key: thread.last.turnId }]);
+  } else if (thread.lastTurnOrdinal > 0) {
+    await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.turn', 'by_thread_desc', threadId, 1);
+  }
+  await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.turn', 'open_by_thread', threadId);
+  await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.batch', 'open_by_thread', threadId);
+  await loadHostedOpenAsks(client, scopeKey, slice);
+}
+
+async function loadHostedCardSlice(
+  client: PoolClient,
+  scopeKey: string,
+  slice: HostedK8Slice,
+  cardId: string,
+  options?: { readonly loadRule?: boolean; readonly loadBot?: boolean; readonly offer?: CheckedOffer; readonly ruleOwner?: string },
+): Promise<void> {
+  await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.card', key: cardId }]);
+  const card = slice.state.cards[cardId];
+  if (!card) return;
+  await loadHostedSliceKeys(client, scopeKey, slice, [
+    { area: 'k8.turn', key: card.turnId },
+    { area: 'k8.turn', key: hash(['action_result', card.id]) },
+  ]);
+  const origin = slice.state.turns[card.turnId];
+  if (!origin) return;
+  const ruleKeys: { area: string; key: string }[] = [];
+  if (options?.loadRule && card.confirmedBy === 'rule') {
+    const spec = options.offer ? confirmableSpecOf(options.offer, card.action.action) : undefined;
+    const rawDigest = card.actionDigest ?? (spec ? confirmableActionDigest(spec) : defaultActionDigest(card.action.action));
+    const rawTarget = card.target === undefined ? (spec?.target ?? NO_ACCOUNT_TARGET) : card.target;
+    if (isValidActionDigest(rawDigest) && isValidStandingRuleTarget(rawTarget)) {
+      const owner = options.ruleOwner ?? 'owner';
+      ruleKeys.push(
+        { area: 'k8.rule', key: standingRuleKey(owner, { scope: 'bot', botId: origin.botId }, card.action.action, rawDigest, rawTarget) },
+        { area: 'k8.rule', key: standingRuleKey(owner, { scope: 'all' }, card.action.action, rawDigest, rawTarget) },
+      );
+    }
+    if (typeof card.confirmedRuleId === 'string' && card.confirmedRuleId.length > 0) {
+      ruleKeys.push({ area: 'k8.rule', key: card.confirmedRuleId });
+    }
+  }
+  await loadHostedSliceKeys(client, scopeKey, slice, [
+    ...(options?.loadBot === false ? [] : [{ area: 'k8.bot', key: origin.botId }]),
+    { area: 'k8.thread', key: origin.threadId },
+    { area: 'k8.budget', key: origin.root },
+    ...ruleKeys,
+  ]);
+  await loadOpenBatchesForHostedThread(client, scopeKey, slice, origin.threadId);
+}
+
+/**
+ * Bounded O(active) Postgres channel loader (`GK4B3-009`, `GK4B5-001`, `GK4B6-001`):
+ * NEVER scans `k8.inbound` `'all'`, revoked `k8.push_route` rows, or the mixed `'open'` delivery index.
+ * Loads active push routes, staged deliveries via `'staged_all'`, unresolved inbound dispositions, `has_reply`,
+ * root-indexed inbounds, and staged-route targets FIRST, then loads complete per-inbound reserving deliveries via
+ * `'by_inbound'` for EVERY token-bearing inbound present in the final slice, plus authoritative `k8.turn`/`k8.batch`
+ * rows for every loaded inbound so `syncTail` dispositions never false-fail!
+ */
+async function loadHostedChannelActiveSlice(
+  client: PoolClient,
+  scopeKey: string,
+  slice: HostedK8Slice,
+  options: {
+    readonly loadPushRoutes?: boolean;
+    readonly loadStagedDeliveries?: boolean;
+    readonly loadOpenDispositions?: boolean;
+    readonly loadHasReply?: boolean;
+    readonly roots?: readonly string[];
+  },
+): Promise<void> {
+  if (options.loadPushRoutes) {
+    await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.push_route', 'active', '');
+  }
+  const extraKeys: { area: string; key: string }[] = [];
+  if (options.loadStagedDeliveries) {
+    const stagedIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.delivery', 'staged_all', '');
+    for (const did of stagedIds) {
+      const row = slice.state.channel?.deliveries[did];
+      if (!row) continue;
+      extraKeys.push({ area: 'k8.turn', key: row.turnId });
+      if (row.route.kind === 'reply') {
+        extraKeys.push({ area: 'k8.inbound', key: row.route.inboundId });
+      } else {
+        extraKeys.push({ area: 'k8.push_route', key: row.route.pushRouteId });
+      }
+    }
+  }
+  if (options.loadOpenDispositions) {
+    await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.inbound', 'open_disposition', '');
+  }
+  if (options.loadHasReply) {
+    await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.inbound', 'has_reply', '');
+  }
+  if (options.roots && options.roots.length > 0) {
+    for (const root of new Set(options.roots)) {
+      await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.inbound', 'by_root_desc', root, 4);
+    }
+  }
+  if (extraKeys.length > 0) await loadHostedSliceKeys(client, scopeKey, slice, extraKeys);
+  if (options.loadHasReply) {
+    const tokenInboundIds: string[] = [];
+    for (const inbound of Object.values(slice.state.channel?.inbounds ?? {})) {
+      if (inbound.reply?.token) tokenInboundIds.push(inbound.id);
+    }
+    if (tokenInboundIds.length > 0) {
+      await loadHostedSliceByPlaceGroups(client, scopeKey, slice, 'k8.delivery', 'by_inbound', tokenInboundIds);
+    }
+  }
+  const rootKeys: { area: string; key: string }[] = [];
+  for (const inbound of Object.values(slice.state.channel?.inbounds ?? {})) {
+    if (inbound.root !== undefined) {
+      rootKeys.push(
+        { area: 'k8.turn', key: inbound.root },
+        { area: 'k8.batch', key: inbound.root },
+      );
+    }
+  }
+  if (rootKeys.length > 0) await loadHostedSliceKeys(client, scopeKey, slice, rootKeys);
+}
+
+/**
+ * O(open + contextWindow) bounded Postgres slice loader for `HostedCollaborationStore.sync` (`GK4B2-016`).
+ * Loads only open/untold threads, active asks/batches/reports/home ops, and bounded ContextPack history windows.
+ */
+async function loadHostedSyncSlice(
+  client: PoolClient,
+  scopeKey: string,
+  slice: HostedK8Slice,
+  turnLimit: number,
+  channel: boolean,
+  injectedHistory?: ReadonlyMap<string, TurnHistory>,
+): Promise<void> {
+  await loadHostedWholeSmallArea(client, scopeKey, slice, 'k8.bot');
+  await loadHostedWholeSmallArea(client, scopeKey, slice, 'k8.note');
+  await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.host_intent', 'open', '');
+  for (const hostKey of Object.keys(slice.state.hostIntents ?? {})) {
+    await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.reply', 'by_turn', hostKey);
+  }
+  await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.thread_cleanup', 'open', '');
+  const openPendingCardIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.pending_card', 'open', '');
+  await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.home_op', 'pending_all', '');
+  for (const bot of Object.values(slice.state.team.bots)) {
+    if (bot.readyRevision !== bot.revision) {
+      await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.home_op', 'failed_rev', `${bot.id}:${bot.revision}`);
+    }
+  }
+  await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.rejected', 'open', '');
+  await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.rule', 'active', 'owner');
+
+  const openThreadIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.thread', 'open', '');
+  const untoldThreadIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.thread', 'untold', '');
+  const loadedThreadIds = [...new Set([...openThreadIds, ...untoldThreadIds])];
+  const openTurnIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.turn', 'open', '');
+  const openOccurrences = await client.query<{ key: string }>(
+    'SELECT key FROM occurrence WHERE scope = $1 AND conclusion IS NULL',
+    [scopeKey],
+  );
+  if (openOccurrences.rows.length > 0) {
+    await loadHostedSliceKeys(
+      client,
+      scopeKey,
+      slice,
+      openOccurrences.rows.map(r => ({ area: 'k8.turn', key: occurrenceIntentKey(idOf(r.key)) })),
+    );
+  }
+  const openBatchIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.batch', 'open', '');
+  await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.batch', 'unprojected', '');
+  const openCardIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.card', 'open', '');
+  await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.card', 'unknown', '');
+  const openQuestionIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.question', 'open', '');
+  const openReportIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.report', 'open', '');
+  if (channel) {
+    const openRoots = openTurnIds.flatMap(id => {
+      const t = slice.state.turns[id];
+      return t ? [t.root] : [];
+    });
+    await loadHostedChannelActiveSlice(client, scopeKey, slice, {
+      loadPushRoutes: true,
+      loadStagedDeliveries: true,
+      loadOpenDispositions: true,
+      loadHasReply: true,
+      roots: openRoots,
+    });
+  }
+
+  const threadExtraKeys: { area: string; key: string }[] = [];
+  for (const tid of loadedThreadIds) {
+    threadExtraKeys.push({ area: 'k8.thread_view', key: tid });
+    const th = slice.state.threads[tid];
+    if (th?.last?.turnId) threadExtraKeys.push({ area: 'k8.turn', key: th.last.turnId });
+    else if (th && th.lastTurnOrdinal > 0) await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.turn', 'by_thread_desc', tid, 1);
+    if (th?.cleared?.waitingTurnIds) {
+      for (const wid of th.cleared.waitingTurnIds) threadExtraKeys.push({ area: 'k8.turn', key: wid });
+    }
+    if (th?.untold) {
+      for (const [rootId, turnIds] of Object.entries(th.untold)) {
+        threadExtraKeys.push({ area: 'k8.budget', key: rootId });
+        for (const turnId of turnIds) {
+          threadExtraKeys.push(
+            { area: 'k8.turn', key: turnId },
+            { area: 'k8.report', key: hash(['thread-report', turnId]) },
+          );
+        }
+      }
+    }
+    await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.report', 'by_thread_desc', tid, 1);
+  }
+
+  const activeThreadIds = new Set<string>();
+  for (const bid of openBatchIds) {
+    const b = slice.state.inputBatches?.[bid];
+    if (!b) continue;
+    activeThreadIds.add(b.threadId);
+    threadExtraKeys.push({ area: 'k8.thread', key: b.threadId }, { area: 'k8.turn', key: bid }, { area: 'k8.budget', key: bid });
+    for (const iid of b.inputIds) threadExtraKeys.push({ area: 'k8.input', key: iid });
+  }
+  const consumedReportIds: string[] = [];
+  for (const tid of openTurnIds) {
+    await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.rejected', 'by_turn', tid);
+    const t = slice.state.turns[tid];
+    if (!t) continue;
+    if (t.threadId !== undefined) {
+      activeThreadIds.add(t.threadId);
+      threadExtraKeys.push({ area: 'k8.thread', key: t.threadId });
+    }
+    if (t.source === 'thread_report') {
+      consumedReportIds.push(...await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.report', 'by_consumed_by', t.id));
+    }
+    threadExtraKeys.push(
+      { area: 'k8.budget', key: t.root },
+      { area: 'k8.budget', key: t.id },
+      { area: 'k8.schema', key: t.id },
+    );
+    for (const iid of t.inputIds ?? []) threadExtraKeys.push({ area: 'k8.input', key: iid });
+    if (t.forwardedFrom) {
+      threadExtraKeys.push({ area: 'k8.turn', key: t.forwardedFrom.turnId });
+      if (t.forwardedFrom.inputId) threadExtraKeys.push({ area: 'k8.input', key: t.forwardedFrom.inputId });
+    }
+  }
+  for (const cid of openCardIds) {
+    const c = slice.state.cards[cid];
+    if (c) threadExtraKeys.push({ area: 'k8.turn', key: c.turnId }, { area: 'k8.turn', key: hash(['action_result', c.id]) });
+  }
+  for (const pid of openPendingCardIds) {
+    const p = slice.state.pendingCards?.[pid];
+    if (p) threadExtraKeys.push({ area: 'k8.turn', key: p.turnId });
+  }
+  for (const qid of openQuestionIds) {
+    const q = slice.state.questions[qid];
+    if (q) threadExtraKeys.push({ area: 'k8.turn', key: q.turnId }, { area: 'k8.turn', key: hash(['answer', q.id]) });
+  }
+  for (const rid of [...new Set([...openReportIds, ...consumedReportIds])]) {
+    const r = slice.state.mailbox?.reports[rid];
+    if (r) {
+      threadExtraKeys.push(
+        { area: 'k8.turn', key: r.turnId },
+        { area: 'k8.budget', key: r.root },
+        { area: 'k8.thread', key: r.threadId },
+        { area: 'k8.thread', key: mainThreadId(r.botId) },
+      );
+      if (r.reason?.kind === 'question') threadExtraKeys.push({ area: 'k8.question', key: r.reason.questionId });
+      else if (r.reason?.kind === 'card') threadExtraKeys.push({ area: 'k8.card', key: r.reason.cardId });
+      activeThreadIds.add(mainThreadId(r.botId));
+    }
+  }
+  // GK4B3-007: resolve authoritative local ordinal by identity for injected history rows missing `ordinal` across ClearContext.
+  if (injectedHistory) {
+    for (const entry of injectedHistory.values()) {
+      for (const row of [...entry.rows, ...(entry.background ?? [])]) {
+        if (row.ordinal === undefined && slice.state.threads[row.threadId]?.cleared) {
+          threadExtraKeys.push({ area: 'k8.turn', key: row.id });
+        }
+      }
+    }
+  }
+  await loadHostedSliceKeys(client, scopeKey, slice, threadExtraKeys);
+
+  // Load bounded ContextPack window ONLY for threads with open work (never full completed history!).
+  const windowLimit = Math.max(turnLimit, REACT_TARGETS_MAX) + 4;
+  for (const threadId of activeThreadIds) {
+    const recentIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.turn', 'by_thread_desc', threadId, windowLimit, true);
+    const th = slice.state.threads[threadId];
+    if (th?.parentThreadId) {
+      await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.thread', key: th.parentThreadId }]);
+      await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.turn', 'by_thread_desc', th.parentThreadId, THREAD_BACKGROUND_TURNS + 4, true);
+    }
+    const windowExtra: { area: string; key: string }[] = [];
+    for (const turnId of recentIds) {
+      const turn = slice.state.turns[turnId];
+      if (turn) {
+        windowExtra.push({ area: 'k8.budget', key: turn.root });
+        for (const iid of turn.inputIds ?? []) windowExtra.push({ area: 'k8.input', key: iid });
+        for (const ref of turnReactionRefs(turn)) windowExtra.push({ area: 'k8.reaction', key: reactionMessageKey(ref) });
+        if (turn.forwardedFrom) {
+          windowExtra.push({ area: 'k8.turn', key: turn.forwardedFrom.turnId });
+          if (turn.forwardedFrom.inputId) windowExtra.push({ area: 'k8.input', key: turn.forwardedFrom.inputId });
+        }
+      }
+      await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.card', 'by_turn', turnId);
+      await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.question', 'by_turn', turnId);
+      await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.reply', 'by_turn', turnId);
+    }
+    await loadHostedSliceKeys(client, scopeKey, slice, windowExtra);
+  }
+
+  const originExtra: { area: string; key: string }[] = [];
+  for (const turn of Object.values(slice.state.turns)) {
+    originExtra.push({ area: 'k8.budget', key: turn.root });
+    if (turn.threadId !== undefined) originExtra.push({ area: 'k8.thread', key: turn.threadId });
+    if (turn.forwardedFrom) {
+      await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.reply', 'by_turn', turn.forwardedFrom.turnId);
+    }
+  }
+  await loadHostedSliceKeys(client, scopeKey, slice, originExtra);
+  normalizeHostedSliceChronology(slice);
+}
+
+/** O(1)/O(open) bounded Postgres slice loader for `HostedCollaborationStore.consume` (`GK4B2-016`). */
+async function loadHostedConsumeSlice(
+  client: PoolClient,
+  scope: string,
+  scopeKey: string,
+  slice: HostedK8Slice,
+  taskId: string,
+  channel: boolean,
+): Promise<void> {
+  await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.reply', key: taskId }]);
+  const frozen = await frozenIntent(client, scope, taskId);
+  if (!frozen) return;
+  await loadHostedSliceKeys(client, scopeKey, slice, [
+    { area: 'k8.host_intent', key: frozen.turnId },
+    { area: 'k8.turn', key: frozen.turnId },
+  ]);
+  if (frozen.handler === null && !slice.state.turns[frozen.turnId]) {
+    await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.turn', 'open', '');
+  }
+  const turn = turnForIntent(slice.state.turns, frozen.turnId);
+  if (turn) {
+    await loadHostedSliceKeys(client, scopeKey, slice, [
+      { area: 'k8.bot', key: turn.botId },
+      { area: 'k8.thread', key: turn.threadId },
+      { area: 'k8.budget', key: turn.root },
+    ]);
+  }
+  if (channel) {
+    await loadHostedChannelActiveSlice(client, scopeKey, slice, {
+      loadPushRoutes: true,
+      roots: turn ? [turn.root] : [],
+    });
+    await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.delivery', 'staged', taskId);
+    await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.turn', 'open', '');
+    await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.batch', 'open', '');
+    await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.report', 'open', '');
+  }
+}
+
+/** O(1)/O(open) bounded Postgres slice loader for `HostedCollaborationStore.finish` (`GK4B2-016`). */
+async function loadHostedFinishSlice(
+  client: PoolClient,
+  scopeKey: string,
+  slice: HostedK8Slice,
+  intentKey: string,
+  evidence: TaskEvidence,
+  channel: boolean,
+): Promise<void> {
+  await loadHostedSliceKeys(client, scopeKey, slice, [
+    { area: 'k8.host_intent', key: intentKey },
+    { area: 'k8.turn', key: intentKey },
+  ]);
+  const isHostIntent = Boolean(slice.state.hostIntents && Object.hasOwn(slice.state.hostIntents, intentKey));
+  if (isHostIntent) return;
+
+  await loadHostedWholeSmallArea(client, scopeKey, slice, 'k8.bot');
+  await loadHostedWholeSmallArea(client, scopeKey, slice, 'k8.note');
+  await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.thread', 'open', '');
+  await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.turn', 'open', '');
+  const openBatchIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.batch', 'open', '');
+  await loadHostedOpenAsks(client, scopeKey, slice);
+  await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.rule', 'active', 'owner');
+
+  const turn = turnForIntent(slice.state.turns, intentKey);
+  if (channel) {
+    await loadHostedChannelActiveSlice(client, scopeKey, slice, {
+      loadPushRoutes: true,
+      roots: turn ? [turn.root] : [],
+    });
+    await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.delivery', 'staged', evidence.terminal.envelope.task_id);
+    await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.report', 'open', '');
+  }
+  const extraKeys: { area: string; key: string }[] = [];
+  for (const bid of openBatchIds) {
+    extraKeys.push({ area: 'k8.turn', key: bid }, { area: 'k8.budget', key: bid });
+    for (const iid of slice.state.inputBatches?.[bid]?.inputIds ?? []) {
+      extraKeys.push({ area: 'k8.input', key: iid });
+    }
+  }
+  for (const tid of Object.keys(slice.state.threads)) {
+    extraKeys.push({ area: 'k8.thread_view', key: tid });
+  }
+  if (turn) {
+    extraKeys.push(
+      { area: 'k8.schema', key: turn.id },
+      { area: 'k8.budget', key: turn.root },
+      { area: 'k8.budget', key: turn.id },
+      { area: 'k8.thread', key: turn.threadId },
+      { area: 'k8.thread_view', key: turn.threadId },
+      { area: 'k8.thread', key: mainThreadId(turn.botId) },
+    );
+    for (const iid of turn.inputIds ?? []) extraKeys.push({ area: 'k8.input', key: iid });
+    if (turn.forwardedFrom) {
+      extraKeys.push({ area: 'k8.turn', key: turn.forwardedFrom.turnId });
+      if (turn.forwardedFrom.inputId) extraKeys.push({ area: 'k8.input', key: turn.forwardedFrom.inputId });
+    }
+  } else {
+    extraKeys.push({ area: 'k8.schema', key: intentKey });
+  }
+
+  const doc = evidence.terminal.envelope.type === 'task.complete' && evidence.terminal.envelope.payload.sealed === undefined
+    ? evidence.terminal.envelope.payload.document
+    : undefined;
+  if (doc && typeof doc === 'object' && !Array.isArray(doc)) {
+    const record = doc as Record<string, unknown>;
+    const addThreadIds = (items: unknown) => {
+      if (!Array.isArray(items)) return;
+      for (const item of items) {
+        if (item && typeof item === 'object' && typeof (item as { threadId?: unknown }).threadId === 'string') {
+          extraKeys.push({ area: 'k8.thread', key: (item as { threadId: string }).threadId });
+        }
+      }
+    };
+    addThreadIds(record.message_thread);
+    addThreadIds(record.retitle_thread);
+    addThreadIds(record.retarget_thread);
+    addThreadIds(record.resolve_thread);
+    if (Array.isArray(record.forward_to_thread)) {
+      addThreadIds(record.forward_to_thread);
+      for (const item of record.forward_to_thread) {
+        if (!item || typeof item !== 'object') continue;
+        const targetId = (item as { threadId?: unknown }).threadId;
+        const ref = (item as { messageRef?: unknown }).messageRef;
+        if (typeof targetId === 'string' && typeof ref === 'string' && turn) {
+          const quotedRef = turn.inputIds?.includes(ref)
+            ? { turnId: turn.id, inputId: ref }
+            : turn.forwardedFrom && ref === turn.id
+              ? turn.forwardedFrom
+              : { turnId: turn.id, inputId: ref };
+          extraKeys.push({ area: 'k8.turn', key: forwardTurnId(quotedRef, targetId) });
+        }
+      }
+    }
+    if (Array.isArray(record.react) && record.react.length > 0 && turn?.threadId) {
+      await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.turn', 'by_thread_desc', turn.threadId, REACT_TARGETS_MAX + 8, true);
+      for (const t of Object.values(slice.state.turns)) {
+        if (t.threadId !== turn.threadId) continue;
+        for (const ref of turnReactionRefs(t)) {
+          extraKeys.push({ area: 'k8.reaction', key: reactionMessageKey(ref) });
+        }
+      }
+    }
+  }
+  await loadHostedSliceKeys(client, scopeKey, slice, extraKeys);
+  normalizeHostedSliceChronology(slice);
+}
+
+async function loadHostedCommandSlice(
+  client: PoolClient,
+  scopeKey: string,
+  slice: HostedK8Slice,
+  command: Command,
+): Promise<void> {
+  switch (command.kind) {
+    case 'mark_thread_viewed':
+      await loadHostedThreadStatusSlice(client, scopeKey, slice, command.threadId, command.turnId);
+      return;
+    case 'rename_thread':
+    case 'reopen_thread': {
+      await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.thread', key: command.threadId }]);
+      const thread = slice.state.threads[command.threadId];
+      if (thread) await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.bot', key: thread.botId }]);
+      return;
+    }
+    case 'clear_context': {
+      await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.thread', key: command.threadId }]);
+      const thread = slice.state.threads[command.threadId];
+      if (thread) {
+        await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.bot', key: thread.botId }]);
+        await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.turn', 'open_by_thread', command.threadId);
+      }
+      return;
+    }
+    case 'set_autonomy':
+      await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.bot', key: command.botId }]);
+      return;
+    case 'allow_rule': {
+      const digest = command.actionDigest === undefined ? hash(['action-contract', command.action]) : command.actionDigest;
+      if (isValidActionDigest(digest) && (command.target === undefined || isValidStandingRuleTarget(command.target))) {
+        const ruleId = standingRuleKey(
+          command.owner,
+          command.scope,
+          command.action,
+          digest,
+          command.target,
+        );
+        await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.rule', key: ruleId }]);
+      }
+      return;
+    }
+    case 'revoke_rule':
+      await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.rule', key: command.ruleId }]);
+      return;
+    case 'decide':
+    case 'cancel_card': {
+      await loadHostedCardSlice(client, scopeKey, slice, command.cardId, { loadBot: true });
+      const card = slice.state.cards[command.cardId];
+      const origin = card ? slice.state.turns[card.turnId] : undefined;
+      if (command.kind === 'decide' && command.decision === 'confirmed' && card && origin
+        && isValidActionDigest(card.actionDigest)
+        && isValidStandingRuleTarget(card.target)) {
+        const ruleOwner = command.owner ?? 'owner';
+        if (card.action.action === 'propose_rule') {
+          const draft = card.action.draft as { action?: string };
+          if (typeof draft.action === 'string' && draft.action.length > 0) {
+            const rid = standingRuleKey(
+              ruleOwner,
+              { scope: 'bot', botId: origin.botId },
+              draft.action,
+              card.actionDigest,
+              card.target,
+            );
+            await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.rule', key: rid }]);
+          }
+        } else if (command.always) {
+          const rid = standingRuleKey(
+            ruleOwner,
+            { scope: 'bot', botId: origin.botId },
+            card.action.action,
+            card.actionDigest,
+            card.target,
+          );
+          await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.rule', key: rid }]);
+        }
+      }
+      return;
+    }
+    case 'answer': {
+      await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.question', key: command.questionId }]);
+      const q = slice.state.questions[command.questionId];
+      if (!q) return;
+      const answerTurnId = hash(['answer', q.id]);
+      await loadHostedSliceKeys(client, scopeKey, slice, [
+        { area: 'k8.turn', key: q.turnId },
+        { area: 'k8.turn', key: answerTurnId },
+        { area: 'k8.budget', key: answerTurnId },
+      ]);
+      const origin = slice.state.turns[q.turnId];
+      if (!origin) return;
+      await loadHostedSliceKeys(client, scopeKey, slice, [
+        { area: 'k8.bot', key: origin.botId },
+        { area: 'k8.thread', key: origin.threadId },
+        { area: 'k8.budget', key: origin.root },
+      ]);
+      await loadOpenBatchesForHostedThread(client, scopeKey, slice, origin.threadId);
+      await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.turn', 'open_by_thread', origin.threadId);
+      return;
+    }
+    case 'input': {
+      const inputId = hash(['user', command.threadId, command.key]);
+      await loadHostedSliceKeys(client, scopeKey, slice, [
+        { area: 'k8.thread', key: command.threadId },
+        { area: 'k8.turn', key: inputId },
+        { area: 'k8.input', key: inputId },
+        { area: 'k8.budget', key: inputId },
+      ]);
+      const thread = slice.state.threads[command.threadId];
+      if (!thread) return;
+      await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.bot', key: thread.botId }]);
+      await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.turn', 'open_by_thread', command.threadId);
+      await loadOpenBatchesForHostedThread(client, scopeKey, slice, command.threadId);
+      // Settled #1 & #6 (Correction #20): 64-slot queue check counts open asks on this thread.
+      await loadHostedOpenAsks(client, scopeKey, slice);
+      return;
+    }
+    case 'receive': {
+      const threadId = mainThreadId(command.botId);
+      const inputId = hash(['user', threadId, command.key]);
+      await loadHostedSliceKeys(client, scopeKey, slice, [
+        { area: 'k8.bot', key: command.botId },
+        { area: 'k8.thread', key: threadId },
+        { area: 'k8.turn', key: inputId },
+        { area: 'k8.input', key: inputId },
+        { area: 'k8.budget', key: inputId },
+        { area: 'k8.inbound', key: command.key },
+      ]);
+      await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.turn', 'open_by_thread', threadId);
+      await loadOpenBatchesForHostedThread(client, scopeKey, slice, threadId);
+      await loadHostedOpenAsks(client, scopeKey, slice);
+      return;
+    }
+    case 'open_thread': {
+      const targetId = ownerThreadId(command.botId, command.requestId);
+      await loadHostedSliceKeys(client, scopeKey, slice, [
+        { area: 'k8.bot', key: command.botId },
+        { area: 'k8.thread', key: targetId },
+      ]);
+      const openThreadIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.thread', 'by_bot_open', command.botId);
+      for (const tid of openThreadIds) {
+        await loadHostedThreadStatusSlice(client, scopeKey, slice, tid);
+      }
+      return;
+    }
+    case 'enable_push_route': {
+      if (typeof command.conversation.id === 'string' && command.conversation.id.trim()) {
+        await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.bot', key: command.conversation.id }]);
+      }
+      await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.push_route', 'active', '');
+      await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.delivery', 'pending', '');
+      return;
+    }
+    case 'revoke_push_route': {
+      await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.push_route', key: command.routeId }]);
+      await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.delivery', 'pending', '');
+      return;
+    }
+    case 'resend_delivery': {
+      await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.delivery', key: command.deliveryId }]);
+      await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.delivery', 'by_resend_of', command.deliveryId);
+      await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.push_route', 'active', '');
+      const old = slice.state.channel?.deliveries[command.deliveryId];
+      if (old) {
+        if (old.route.kind === 'reply') {
+          await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.inbound', key: old.route.inboundId }]);
+        } else {
+          await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.push_route', key: old.route.pushRouteId }]);
+        }
+      }
+      return;
+    }
+    default:
+      return;
+  }
+}
+
 /** The K4 callback commands. Only `finish`, `consume` and `fire` build them. */
 const CALLBACK_KINDS = new Set<Command['kind']>(['outcome', 'message', 'occurrence']);
 /** `commit()` takes no K4 callback command (#793 D2f-6). Nothing was written: no scope row and no command record. */
@@ -244,10 +1004,10 @@ async function openWork(client: PoolClient, scopeKey: string, state: Collaborati
     // A home write that was never sent is not work on the device: it moves with the exported state.
     homes: state.team.homeOperations.filter(op => op.status === 'pending' && op.sent && op.request.deviceId === deviceId).map(op => op.sequence) };
 }
-const EMPTY_FRAME = split(stateOf({})).frame;
 
 /**
- * The H store of the #739 D1 commit contract (#793 D2a): one Postgres transaction holds the state change,
+ * The H store of the #739 D1 commit contract (#793 D2a, #3524 Step 4b row-based Postgres store):
+ * one Postgres transaction holds the row-level `extension_rows`/`extension_places` state change,
  * the command record and the outbox rows. A commit locks its scope row first, so the commits of one scope
  * run one at a time. H has no K4 to deduplicate terminals and messages, so it records callbacks too.
  */
@@ -289,6 +1049,26 @@ export class HostedCollaborationStore {
       await client.query(DDL);
       await refuseOldWouldDo(client);
     }, false);
+  }
+
+  /**
+   * Opens a strict O(1) row-based {@link BotRowStore} backed directly by the canonical Step 4
+   * Postgres `extension_rows` / `extension_places` / `runs` / `requests` / `queues` tables in this schema.
+   */
+  rowStore(
+    options?: Omit<BotRowStoreOptions, 'runStore'>,
+  ): {
+    readonly bot: BotRowStore;
+    readonly rows: PostgresExtensionRowStore;
+    readonly runs: PostgresRunStore;
+    readonly metrics: PostgresExtensionRowMetrics;
+  } {
+    const metrics: PostgresExtensionRowMetrics = { rowsRead: 0, rowsWritten: 0, placesRead: 0, placesWritten: 0, checksRun: 0 };
+    const scopedPool = createSchemaScopedPool(this.pool, this.schema);
+    const rows = new PostgresExtensionRowStore(scopedPool, metrics);
+    const runs = new PostgresRunStore(scopedPool, { metrics });
+    const bot = new BotRowStore(rows, { runStore: runs, ...options });
+    return { bot, rows, runs, metrics };
   }
 
   /**
@@ -356,12 +1136,27 @@ export class HostedCollaborationStore {
       return result.disposition.value as string;
     };
     if (kind === 'echo') {
-      await this.change(scope, undefined, async (state, _publish, client) => {
-        const now = clock(), matches = echoCandidates(state, message);
-        if (matches.length !== 1 || !acceptDeliveryEcho(matches[0]!, platformMessageId)) state.audit.push(`Delivery unmatched_echo: ${channel} ${platformMessageId}`.slice(0, 1024));
-        cleanReplyTokens(await intentConclusions(client, scope), state, now);
-        return { value: undefined, outbox: [], now };
-      });
+      await this.changeInRows(
+        scope,
+        undefined,
+        async (tx, scopeKey, slice) => {
+          if (message.deliveryId !== undefined) {
+            await loadHostedSliceKeys(tx, scopeKey, slice, [{ area: 'k8.delivery', key: message.deliveryId }]);
+          } else {
+            await loadHostedSliceByPlace(tx, scopeKey, slice, 'k8.delivery', 'by_platform_msg', platformMessageId);
+          }
+          await loadHostedChannelActiveSlice(tx, scopeKey, slice, { loadHasReply: true });
+          await loadHostedSliceByPlace(tx, scopeKey, slice, 'k8.turn', 'open', '');
+          await loadHostedSliceByPlace(tx, scopeKey, slice, 'k8.batch', 'open', '');
+          await loadHostedSliceByPlace(tx, scopeKey, slice, 'k8.report', 'open', '');
+        },
+        async (state, _publish, client) => {
+          const now = clock(), matches = echoCandidates(state, message);
+          if (matches.length !== 1 || !acceptDeliveryEcho(matches[0]!, platformMessageId)) state.audit.push(`Delivery unmatched_echo: ${channel} ${platformMessageId}`.slice(0, 1024));
+          cleanReplyTokens(await intentConclusions(client, scope, Object.keys(state.turns).map(id => liveIntentKey(state.turns, id))), state, now);
+          return { value: undefined, outbox: [], now };
+        },
+      );
       return { kind };
     }
     if (kind === 'owner_input') {
@@ -374,7 +1169,7 @@ export class HostedCollaborationStore {
       return { kind, id: turnOf(result) };
     }
     const who = verified(sender) ? ` ${sender.kind}:${sender.id}` : '';
-    await this.change(scope, undefined, async state => {
+    await this.changeInRows(scope, undefined, async () => {}, async state => {
       state.audit.push(`Inbound ${kind}: ${channel} ${conversation.kind}:${conversation.id} ${platformMessageId}${who}`.slice(0, 1024));
       return { value: undefined, outbox: [], now: clock() };
     });
@@ -388,9 +1183,12 @@ export class HostedCollaborationStore {
   protected commitIn(scope: string, request: CommitRequest<Command>, clock: () => number, routines?: RoutineCommands): Promise<CommitResult> {
     const command = request.command;
     return this.commitWith(scope, request, clock, (_state, ports) => routines && command.kind === 'outcome'
-      ? { outcome: botOutcomePorts({ taskId: command.taskId, routines, manage: ports.manage(command.taskId),
-        ...(ports.resolveProvider ? { resolveProvider: ports.resolveProvider } : {}),
-        ...(ports.rootBudget ? { rootBudget: ports.rootBudget } : {}) }) } : {});
+      ? { outcome: {
+        ...botOutcomePorts({ taskId: command.taskId, routines, manage: ports.manage(command.taskId),
+          ...(ports.resolveProvider ? { resolveProvider: ports.resolveProvider } : {}),
+          ...(ports.rootBudget ? { rootBudget: ports.rootBudget } : {}) }),
+        ...(ports.resolveCardContract ? { resolveCardContract: ports.resolveCardContract } : {}),
+      } } : {});
   }
 
   /**
@@ -408,12 +1206,12 @@ export class HostedCollaborationStore {
     entry?: 'owner' | 'binding', guard?: (client: PoolClient) => Promise<void>,
     settled?: (state: CollaborationState, client: PoolClient) => Promise<boolean>): Promise<CommitResult | undefined> {
     const key = storedKey(scope), config = await this.host(scope);
-    return this.change<CommitResult | undefined>(scope, request.commandId, async (state, publish, client) => {
+    const decideCommit: Decide<CommitResult | undefined> = async (state, publish, client) => {
       await guard?.(client);
       if (await settled?.(state, client)) return { value: undefined, outbox: [] };
       // The store admits each input with its own policy, so the admission and the sync's
       // seal use one policy.
-      const { manage, resolveProvider, rootBudget, ...own } = this.ports(config, state, publish, clock), head = revisionOf(state);
+      const { manage, resolveProvider, resolveCardContract: _resolveCardContract, rootBudget, ...own } = this.ports(config, state, publish, clock), head = revisionOf(state);
       const closing = request.command.kind === 'close_thread'
         || (request.command.kind === 'review_thread' && request.command.action === 'close');
       const slice = request.command.kind === 'end_routine' || closing ? await loadSlice(client, key) : undefined;
@@ -456,7 +1254,16 @@ export class HostedCollaborationStore {
         await switchDueVersions(client, key, base.now());
       }
       return { value: result, outbox: result.outbox, now: base.now() };
-    });
+    };
+    if (!settled && !guard && O1_HOSTED_COMMAND_KINDS.has(request.command.kind)) {
+      return this.changeInRows<CommitResult | undefined>(
+        scope,
+        request.commandId,
+        (client, scopeKey, slice) => loadHostedCommandSlice(client, scopeKey, slice, request.command),
+        decideCommit,
+      );
+    }
+    return this.change<CommitResult | undefined>(scope, request.commandId, decideCommit);
   }
 
   /** The model choices for a new thread, from the scope's provider settings. `deviceId` is the one device that `refusals` covers. */
@@ -467,15 +1274,26 @@ export class HostedCollaborationStore {
       id => id === deviceId && !refusals.has(id));
   }
 
+  /** Single per-scope offer authority (`GK4B2-012`): `HostConfig.offer` wins whenever configured on the scope (even if explicitly `undefined`), falling back to a deployment-wide offer only when `HostConfig` omits `offer`. */
+  private resolveOffer(config: HostConfig, fallback?: CheckedOffer): CheckedOffer {
+    return 'offer' in config ? (config.offer ?? outcomeOffer({})) : (fallback ?? outcomeOffer({}));
+  }
+
   /**
    * The command ports of one transaction on `state`, from the scope's Host config.
    * The route ports exist only with a channel.
    */
   private ports(config: HostConfig, state: CollaborationState, publish: Publish, now: () => number): StorePorts {
     const { models } = config;
+    const offer = this.resolveOffer(config);
     return { now, publish,
       contentDigest: text => `sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`,
       resolveProvider: (_botId, key) => Object.hasOwn(models, key) ? {} : undefined,
+      resolveCardContract: (action) => {
+        const spec = confirmableSpecOf(offer, action);
+        if (!spec) return undefined;
+        return { actionDigest: confirmableActionDigest(spec), target: spec.target === undefined ? NO_ACCOUNT_TARGET : spec.target };
+      },
       updatePersona: (botId, persona) => updateBot(state, { botId, persona }, models),
       teamBot: row => writeSnapshotBot(state, row, models, now()),
       ...(this.rootBudget ? { rootBudget: this.rootBudget } : {}),
@@ -488,14 +1306,16 @@ export class HostedCollaborationStore {
   }
 
   /**
-   * Appends one audit line to the scope's state, in its own transaction. The command entry writes
+   * Appends one audit line to the scope's `k8.audit` row area in O(1), in its own transaction. The command entry writes
    * an R2 refusal with it before it throws (#793 S10). Adapter data can be unverified, so a line is cut to 1024 characters.
    */
-  async audit(scope: string, line: string, clock: () => number): Promise<void> {
-    await this.change(scope, undefined, async state => {
-      state.audit.push(line.slice(0, 1024));
-      return { value: undefined, outbox: [], now: clock() };
-    });
+  async audit(scope: string, line: string, _clock: () => number): Promise<void> {
+    const key = storedKey(scope);
+    await this.transaction(async client => {
+      await this.upsertScope(client, key);
+      await lockScope(client, key);
+      await appendAuditEntry(client, key, line.slice(0, 1024));
+    }, false);
   }
 
   /**
@@ -516,11 +1336,9 @@ export class HostedCollaborationStore {
     return this.transaction(async client => {
       const rows = [];
       for (const query of [
-        'SELECT state_version, frame::text, due_at::text, switch_export::text, switch_import::text FROM scope WHERE scope = $1',
-        'SELECT body::text FROM dream_state WHERE scope = $1',
-        'SELECT body::text FROM provider_state WHERE scope = $1',
-        'SELECT kind, key, ordinal::text, body::text FROM entity WHERE scope = $1 ORDER BY kind, key',
-        'SELECT kind, position::text, body::text FROM entry WHERE scope = $1 ORDER BY kind, entry.position',
+        'SELECT state_version, due_at::text, switch_export::text, switch_import::text FROM scope WHERE scope = $1',
+        'SELECT area, key, revision::text, wake::text, body FROM extension_rows WHERE tenant_id = $1 ORDER BY area, key',
+        'SELECT area, name, grp, at::text, key FROM extension_places WHERE tenant_id = $1 ORDER BY area, name, grp, at, key',
         'SELECT key, ordinal::text, evidence, result::text, root FROM command WHERE scope = $1 ORDER BY key',
         'SELECT key, ordinal::text, kind, body::text FROM outbox WHERE scope = $1 ORDER BY key',
         `SELECT key, task_id, ordinal::text, agent, source, input::text, wait_until::text, submission, tries, next_at::text, last_error,
@@ -559,7 +1377,7 @@ export class HostedCollaborationStore {
     const key = storedKey(scope), config = await this.host(scope), models = Object.keys(config.models);
     const dreaming = dreamPolicy(config.dreaming);
     if (dreaming) checkDreamInstruction(options.limits.instructionMaxBytes);
-    return this.change(scope, undefined, async (state, publish, client) => {
+    const runSyncBody: Decide<SyncResult> = async (state, publish, client) => {
       // Re-project the Host's templates (#1357), so a freeze in this sync uses the scope config's current templates (#1358).
       applyModels(state, config.models);
       const published = new Set<string>();
@@ -585,7 +1403,8 @@ export class HostedCollaborationStore {
             }
           }
         }
-        const flushedBefore = flushThreadReports(state, hasIntent, options.now, canDispatch);
+        const resolveTerminalText = (turnId: string) => terminalSummaryText(facts.terminal(turnId));
+        const flushedBefore = flushThreadReports(state, hasIntent, options.now, canDispatch, resolveTerminalText);
         if (flushedBefore.length) facts = await syncFacts(client, scope, state, dreamHolds(slice.state));
         const ledger = { ...slice.state, intents: await turnIntents(client, scope, state.turns) };
         // Scope settings own the configuration; the K8 state supplies provider availability facts.
@@ -614,7 +1433,7 @@ export class HostedCollaborationStore {
           const providers = !turn.conclusion && !hasIntent(turn.id) && main
             ? availableProviders(ledger, providerState, turn.botId, config.models, config.runtime, options.now, boundFor(turn.botId)) : [];
           // Hosted submission has no device-local binding for paired cloud ingress.
-          const step = syncTurn(state, turn, facts, { ...options, models, routines, history: options.history?.get(turn.id),
+          const step = syncTurn(state, turn, facts, { ...options, offer: this.resolveOffer(config, options.offer), models, routines, history: options.history?.get(turn.id),
             providers: providers.map(provider => provider.key),
             ...(main ? { providerSummaries: providers.map(provider => provider.summary) } : {}),
             sealedTemplate: ref => sealedTemplate(Object.values(slice.state.routines), ref) }, emit, resolveExecution);
@@ -632,7 +1451,7 @@ export class HostedCollaborationStore {
           instructionMaxBytes: options.limits.instructionMaxBytes, now: options.now, refused: botId => facts.deviceRefusal!(botId) !== undefined,
           historyMode: options.historyMode, history: options.dreamHistory }) || more;
         const turns = Object.keys(state.turns).length;
-        reportCardDecisions(state, emit);
+        expireUnknownCards(state, options.now);
         // ADR-057 D6 & D10 R9: record immutable executor reports for newly concluded executor Turns, and emit IM needs_you notices.
         const newlyConcludedExec = Object.values(state.turns).filter(turn =>
           turn.threadId !== undefined && !isMainThread(state, turn.botId, turn.threadId)
@@ -640,16 +1459,24 @@ export class HostedCollaborationStore {
         const newlyBlockedExec = Object.values(state.turns).filter(turn =>
           turn.threadId !== undefined && !isMainThread(state, turn.botId, turn.threadId)
           && !blockedBefore.has(turn.id) && turn.status === 'blocked' && !turn.conclusion && state.threads[turn.threadId] !== undefined);
-        const conclusions = this.channel && (newlyConcludedExec.length || newlyBlockedExec.length) ? await intentConclusions(client, scope) : undefined;
+        const scopedIntentKeys = () => Object.keys(state.turns).map(id => liveIntentKey(state.turns, id));
+        const conclusions = this.channel && (newlyConcludedExec.length || newlyBlockedExec.length)
+          ? await intentConclusions(client, scope, scopedIntentKeys()) : undefined;
         for (const turn of newlyConcludedExec) {
-          const thread = state.threads[turn.threadId!]!;
-          const status = threadStatus(thread, stateThreadFacts(state, thread.id));
-          const intentFact = facts.intent(turn.id);
-          const summary = executorReportSummary(facts.terminal(turn.id), state, status);
-          recordThreadTurnReport(state, turn, status, summary, options.now, hasIntentAfter);
-          if (conclusions && status.status === 'needs_you' && status.reason
-            && (status.reason.kind === 'failed' || status.reason.kind === 'provider_exhausted')) {
-            queueNeedsYouNotice(conclusions, state, turn, intentFact?.taskId ?? turn.id, status.reason.kind, options.now, this.threadLink);
+          recordUntoldTurn(state, turn);
+          if (conclusions) {
+            const thread = state.threads[turn.threadId!]!;
+            const status = threadStatus(thread, stateThreadFacts(state, thread.id));
+            const intentFact = facts.intent(turn.id);
+            if (status.status === 'needs_you' && status.reason
+              && (status.reason.kind === 'failed' || status.reason.kind === 'provider_exhausted')) {
+              queueNeedsYouNotice(conclusions, state, turn, intentFact?.taskId ?? turn.id, status.reason.kind, options.now, this.threadLink);
+            }
+          }
+        }
+        for (const thread of Object.values(state.threads)) {
+          if (thread.origin !== 'main' && thread.untold) {
+            flushThreadUntoldReports(state, thread, options.now, hasIntentAfter, resolveTerminalText);
           }
         }
         if (conclusions) {
@@ -657,7 +1484,7 @@ export class HostedCollaborationStore {
             queueNeedsYouNotice(conclusions, state, turn, facts.intent(turn.id)?.taskId ?? turn.id, 'blocked', options.now, this.threadLink);
           }
         }
-        const flushedAfter = flushThreadReports(state, hasIntentAfter, options.now, canDispatch);
+        const flushedAfter = flushThreadReports(state, hasIntentAfter, options.now, canDispatch, resolveTerminalText);
         settleThreadCleanups(state, options.now, emit);
         const hasAutoCloseCandidate = Object.values(state.threads).some(thread =>
           thread.state === 'open' && (thread.origin === 'owner' || thread.origin === 'bot'));
@@ -674,9 +1501,19 @@ export class HostedCollaborationStore {
       }
       await writeSlice(client, key, slice);
       await switchDueVersions(client, key, options.now);
-      syncTail(state, state.channel ? await intentConclusions(client, scope) : undefined, options.now, emit);
+      syncTail(state, state.channel ? await intentConclusions(client, scope, Object.keys(state.turns).map(id => liveIntentKey(state.turns, id))) : undefined, options.now, emit);
       return { value: { dueAt: await this.dueAt(client, key, state) }, outbox: [...published].map(id => ({ kind: 'projection' as const, id })), now: options.now };
-    });
+    };
+    // GK4B2-016: run hosted sync on bounded O(open + contextWindow) row slices when dreaming is off (default).
+    if (dreaming === undefined) {
+      return this.changeInRows(
+        scope,
+        undefined,
+        (tx, scopeKey, slice) => loadHostedSyncSlice(tx, scopeKey, slice, options.limits.turnLimit, this.channel, options.history),
+        runSyncBody,
+      );
+    }
+    return this.change(scope, undefined, runSyncBody);
   }
 
   /**
@@ -835,8 +1672,14 @@ export class HostedCollaborationStore {
     const config = await this.host(scope);
     return this.transaction(async client => {
       if (!await exists(client)) return refused;
-      return this.decideIn(client, key, messageCommandId(input), (state, publish) => decideMessage(client, scope, state, input,
-        this.ports(config, state, publish, clock), this.channel, this.hostIntentMessages));
+      // GK4B2-016: consume runs on bounded O(1)/O(open) row slices without scanning completed scope history.
+      return this.decideInRows(
+        client,
+        key,
+        messageCommandId(input),
+        (tx, scopeKey, slice) => loadHostedConsumeSlice(tx, scope, scopeKey, slice, input.taskId, this.channel),
+        (state, publish) => decideMessage(client, scope, state, input, this.ports(config, state, publish, clock), this.channel, this.hostIntentMessages),
+      );
     }, false);
   }
 
@@ -848,30 +1691,47 @@ export class HostedCollaborationStore {
   async finish(scope: string, turnId: string, evidence: TaskEvidence, clock: () => number): Promise<Conclusion | undefined> {
     const config = await this.host(scope);
     const key = storedKey(scope);
-    return this.transaction(client => this.decideIn(client, key, evidence.terminal.envelope.task_id, async (state, publish) => {
-      const turn = turnForIntent(state.turns, turnId);
-      const bot = turn && state.team.bots[turn.botId];
-      const select = bot && evidence.terminal.envelope.type === 'task.complete'
-        ? this.threadSelection(config, state, clock, bot.execution.deviceId, await deviceRefusals(client, key, [bot.execution.deviceId])) : undefined;
-      const ports = this.ports(config, state, publish, clock);
-      ports.resolveProvider = (botId, provider) => {
-        if (!select) return undefined;
-        const { providers, fallback } = select(botId);
-        if (!providers.some(choice => choice.key === provider)) return undefined;
-        return fallback ? { fallback } : {};
-      };
-      return decideFinish(client, scope, turnId, state, evidence, ports, this.channel, this.hostIntents, this.threadLink);
-    }), false);
+    return this.transaction(client => this.decideInRows(
+      client,
+      key,
+      evidence.terminal.envelope.task_id,
+      (tx, scopeKey, slice) => loadHostedFinishSlice(tx, scopeKey, slice, turnId, evidence, this.channel),
+      async (state, publish) => {
+        const turn = turnForIntent(state.turns, turnId);
+        const bot = turn && state.team.bots[turn.botId];
+        const select = bot && evidence.terminal.envelope.type === 'task.complete'
+          ? this.threadSelection(config, state, clock, bot.execution.deviceId, await deviceRefusals(client, key, [bot.execution.deviceId])) : undefined;
+        const ports = this.ports(config, state, publish, clock);
+        ports.resolveProvider = (botId, provider) => {
+          if (!select) return undefined;
+          const { providers, fallback } = select(botId);
+          if (!providers.some(choice => choice.key === provider)) return undefined;
+          return fallback ? { fallback } : {};
+        };
+        return decideFinish(client, scope, turnId, state, evidence, ports, this.channel, this.hostIntents, this.threadLink);
+      },
+    ), false);
   }
 
-  /** ADR-057 D7: durable post-close cleanup intents ready for the deployment layer to unpin sessions and clean worktrees. */
-  async readyThreadCleanups(scope: string): Promise<ThreadCleanupIntent[]> {
-    return readyThreadCleanups(await this.read(scope));
+  /** ADR-057 D7: durable post-close cleanup intents ready for the deployment layer to unpin sessions and clean worktrees (O(open)). */
+  readyThreadCleanups(scope: string): Promise<ThreadCleanupIntent[]> {
+    const key = storedKey(scope);
+    return this.transaction(async client => {
+      const head = await client.query<{ state_version: number }>('SELECT state_version FROM scope WHERE scope = $1', [key]);
+      if (head.rows[0] && head.rows[0].state_version !== STORE_VERSION) throw new HostedStoreVersionError(head.rows[0].state_version);
+      if (head.rows[0]) await refuseOldWouldDo(client, key);
+      return listReadyThreadCleanupsFromRows(client, key);
+    }, true);
   }
 
-  /** ADR-057 D7: removes a completed post-close cleanup intent after session unpin and worktree cleanup finish. */
+  /** ADR-057 D7: removes a completed post-close cleanup intent in O(1) after session unpin and worktree cleanup finish. */
   completeThreadCleanup(scope: string, cleanupId: string): Promise<boolean> {
-    return this.change(scope, undefined, state => ({ value: completeThreadCleanup(state, cleanupId), outbox: [] }));
+    const key = storedKey(scope);
+    return this.transaction(async client => {
+      await this.upsertScope(client, key);
+      await lockScope(client, key);
+      return deleteThreadCleanupRow(client, key, cleanupId);
+    }, false);
   }
 
   /**
@@ -934,7 +1794,7 @@ export class HostedCollaborationStore {
    * adds one line and not one for each pass, in any number of processes.
    */
   async refuseTerminal(scope: string, error: IntentOutcomeError, clock: () => number): Promise<void> {
-    await this.change(scope, undefined, async (state, _publish, client) => {
+    await this.changeInRows(scope, undefined, async () => {}, async (state, _publish, client) => {
       const changed = await client.query(`UPDATE intent SET last_error = $3 WHERE scope = $1 AND key = $2 AND conclusion IS NULL
         AND last_error IS DISTINCT FROM $3`, [storedKey(scope), storedKey(error.key), `${error.code}: ${error.message}`]);
       if (changed.rowCount) state.audit.push(`Intent outcome refused ${error.code}: ${error.key} ${error.message}`.slice(0, 1024));
@@ -949,7 +1809,7 @@ export class HostedCollaborationStore {
    */
   failIntent(scope: string, error: IntentOutcomeError, clock: () => number): Promise<void> {
     const scopeKey = storedKey(scope);
-    return this.change(scope, undefined, async (state, _publish, client) => {
+    return this.changeInRows(scope, undefined, async () => {}, async (state, _publish, client) => {
       const now = clock();
       const settled = await client.query(`UPDATE intent SET conclusion = 'failed', last_error = NULL WHERE scope = $1 AND key = $2
         AND conclusion IS NULL`, [scopeKey, storedKey(error.key)]);
@@ -967,50 +1827,183 @@ export class HostedCollaborationStore {
    * whose branch the offer no longer has fails with no start. A row whose card is gone, or not due, settles with no start. A
    * crash after the claim leaves a running card, which the sync ends at its deadline with `CONNECTOR_OUTCOME_UNKNOWN`.
    */
-  claimCard(scope: string, cardId: string, offer: CheckedOffer, clock: () => number): Promise<CardClaim> {
+  async claimCard(scope: string, cardId: string, fallbackOffer: CheckedOffer | undefined, clock: () => number): Promise<CardClaim> {
     const key = storedKey(scope), row = cardRowKey(cardId);
-    return this.transaction(client => this.decideIn<CardClaim>(client, key, undefined, async state => {
-      const now = clock(), card = state.cards[cardId];
-      if (!card || !cardCallDue(card)) {
-        await client.query(`UPDATE outbox SET settled_at = $3 WHERE scope = $1 AND key = $2 AND kind = 'card' AND settled_at IS NULL`, [key, row, now]);
-        return { value: { kind: 'none', changed: false }, outbox: [] };
+    // GK4B2-012 + #648: resolve the scope-specific authoritative offer from `this.host(scope)` BEFORE acquiring
+    // a Postgres connection/lock (honoring the `HostedStoreOptions.host` no-connection-held contract).
+    const config = await this.host(scope);
+    const liveOffer = this.resolveOffer(config, fallbackOffer);
+    return this.transaction(client => this.decideInRows<CardClaim>(
+      client,
+      key,
+      undefined,
+      (tx, scopeKey, slice) => loadHostedCardSlice(tx, scopeKey, slice, cardId, { loadRule: true, loadBot: true, offer: liveOffer }),
+      async (state, publish) => {
+        const now = clock(), card = state.cards[cardId];
+        if (!card || !cardCallDue(card)) {
+          await client.query(`UPDATE outbox SET settled_at = $3 WHERE scope = $1 AND key = $2 AND kind = 'card' AND settled_at IS NULL`, [key, row, now]);
+          return { value: { kind: 'none', changed: false }, outbox: [] };
+        }
+        const check = validateCardClaim(state, card, confirmableSpecOf(liveOffer, card.action.action), now);
+        if (!check.ok) {
+          const published = new Set<string>();
+          const emit: Publish = (id, body) => { publish(id, body); published.add(id); };
+          settleCardCall(card, { error: new Error(check.error) });
+          card.outcome = { kind: 'not_run', reason: check.reason, error: check.error };
+          recordCardResultTurn(state, card, emit);
+          await client.query(`UPDATE outbox SET settled_at = $3 WHERE scope = $1 AND key = $2 AND kind = 'card' AND settled_at IS NULL`, [key, row, now]);
+          return { value: { kind: 'none', changed: true }, outbox: [...published].map(id => ({ kind: 'projection' as const, id })), now };
+        }
+        startCardRun(card, now, check.runDeadlineMs);
+        return { value: { kind: 'start', card: { id: card.id, action: card.action.action, draft: card.action.draft, deadlineAt: card.run!.deadlineAt } },
+          outbox: [], now };
+      },
+    ), false);
+  }
+
+  /**
+   * Indexed cross-tenant O(due unknown cards) discovery via canonical `waking_rows (area, wake, tenant_id, key)`
+   * (`GK4B2-019`, `GK4B3-010`, `GK4B3-013`, Settled #13).
+   */
+  async listUnknownCards(
+    limit = 50,
+    now?: number,
+  ): Promise<Array<{ readonly scope: string; readonly cardId: string; readonly card: { readonly id: string; readonly action: string; readonly draft: Json } }>> {
+    const rows = await inSchema(this.pool, this.schema, client => (
+      now === undefined
+        ? client.query<{ scope: string; body: string }>(
+            `SELECT s.scope, r.body
+             FROM extension_rows r
+             JOIN scope s
+               ON s.scope = r.tenant_id
+             WHERE r.area = 'k8.card'
+               AND r.wake IS NOT NULL
+               AND s.state_version = $1
+               AND s.switch_export IS NULL
+               AND s.switch_import IS NULL
+             ORDER BY r.wake, r.tenant_id, r.key
+             LIMIT $2`,
+            [STORE_VERSION, limit],
+          )
+        : client.query<{ scope: string; body: string }>(
+            UNKNOWN_CARDS_DUE_SQL,
+            [STORE_VERSION, limit, String(Math.max(0, Math.floor(now)))],
+          )
+    ), true);
+    const out: Array<{ readonly scope: string; readonly cardId: string; readonly card: { readonly id: string; readonly action: string; readonly draft: Json } }> = [];
+    for (const row of rows.rows) {
+      const card = JSON.parse(row.body) as Card;
+      if (card.outcome?.kind === 'unknown' && card.outcome.later.kind === 'open') {
+        out.push({
+          scope: JSON.parse(row.scope) as string,
+          cardId: card.id,
+          card: { id: card.id, action: card.action.action, draft: card.action.draft },
+        });
       }
-      const runDeadlineMs = runDeadlineOf(offer, card.action.action);
-      if (runDeadlineMs === undefined) {
-        settleCardCall(card, { error: new Error(`The Host no longer offers ${card.action.action}`) });
-        return { value: { kind: 'none', changed: true }, outbox: [], now };
-      }
-      startCardRun(card, now, runDeadlineMs);
-      return { value: { kind: 'start', card: { id: card.id, action: card.action.action, draft: card.action.draft, deadlineAt: card.run!.deadlineAt } },
-        outbox: [], now };
-    }), false);
+    }
+    return out;
+  }
+
+  /**
+   * Advances an unresolved `unknown` card's next lookup wake (`GK4B3-010`, `GK4B3-013`) so one unresolved
+   * card never starves newer cards or other scopes on bounded sender batches; closes as `not_found_out`
+   * once the 24h discovery deadline is reached.
+   */
+  deferUnknownCardFind(scope: string, cardId: string, clock: () => number, backoffMs: number): Promise<boolean> {
+    return this.transaction(client => this.decideInRows(
+      client,
+      storedKey(scope),
+      undefined,
+      (tx, scopeKey, slice) => loadHostedCardSlice(tx, scopeKey, slice, cardId, { loadBot: false }),
+      async (state) => {
+        const now = clock();
+        const card = state.cards[cardId];
+        if (!card || card.outcome?.kind !== 'unknown' || card.outcome.later.kind !== 'open') {
+          return { value: false, outbox: [], now };
+        }
+        const deadline = card.outcome.at + CARD_UNKNOWN_FIND_MS;
+        if (now >= deadline) {
+          card.outcome = { ...card.outcome, later: { kind: 'not_found_out', at: now } };
+          return { value: true, outbox: [], now };
+        }
+        const prevWake = card.outcome.later.nextFindAt ?? card.outcome.at;
+        const nextFindAt = Math.min(deadline, Math.max(now + Math.max(1, backoffMs), prevWake + 1));
+        card.outcome = { ...card.outcome, later: { kind: 'open', nextFindAt } };
+        return { value: false, outbox: [], now };
+      },
+    ), false);
+  }
+
+  /**
+   * Scope-locked first-result commit for a late `connector.find` lookup on an `unknown` card (`GK4B2-019`, Settled #13).
+   * Atomically writes the learned outcome + distinct `card:<id>:learned` projection WITHOUT creating another `action_result` Turn;
+   * at or beyond the 24h cutoff (`GK4B2-018`), closes as `not_found_out` and rejects the late result.
+   */
+  reconcileUnknownCard(scope: string, cardId: string, outcome: CardSettle, clock: () => number): Promise<boolean> {
+    return this.transaction(client => this.decideInRows(
+      client,
+      storedKey(scope),
+      undefined,
+      (tx, scopeKey, slice) => loadHostedCardSlice(tx, scopeKey, slice, cardId, { loadBot: false }),
+      async (state, publish) => {
+        const now = clock();
+        const card = state.cards[cardId];
+        const ok = recordCardLaterOutcome(card, outcome, now);
+        if (!ok || !card) return { value: false, outbox: [], now };
+        const projectionId = `card:${card.id}:learned`;
+        publish(projectionId, JSON.parse(JSON.stringify(card)) as Json);
+        return { value: true, outbox: [{ kind: 'projection' as const, id: projectionId }], now };
+      },
+    ), false);
   }
 
   /**
    * A claimed start that did not take the card over (ADR-058 D4): a throw fails the card with its error, and a start timeout
    * ends it with `CONNECTOR_OUTCOME_UNKNOWN` as `start_timeout`. It writes only while the card still runs; returns whether it
-   * wrote.
+   * wrote. Commits the card conclusion, projection, and `action_result` Turn in ONE transaction (Correction #13).
    */
   failCardStart(scope: string, cardId: string, failure: CardStartFailure, clock: () => number): Promise<boolean> {
-    return this.transaction(client => this.decideIn(client, storedKey(scope), undefined, async state => {
-      const card = state.cards[cardId];
-      if (!card || !cardRunning(card)) return { value: false, outbox: [] };
-      if ('end' in failure) endCardRun(card, failure.end); else settleCardCall(card, { error: failure.error });
-      return { value: true, outbox: [], now: clock() };
-    }), false);
+    return this.transaction(client => this.decideInRows(
+      client,
+      storedKey(scope),
+      undefined,
+      (tx, scopeKey, slice) => loadHostedCardSlice(tx, scopeKey, slice, cardId, { loadBot: true }),
+      async (state, publish) => {
+        const card = state.cards[cardId];
+        if (!card || !cardRunning(card)) return { value: false, outbox: [] };
+        const now = clock();
+        const published = new Set<string>();
+        const emit: Publish = (id, body) => { publish(id, body); published.add(id); };
+        if ('end' in failure) endCardRun(card, failure.end, now, state, emit);
+        else settleCardCall(card, { error: failure.error }, state, emit);
+        return { value: true, outbox: [...published].map(id => ({ kind: 'projection' as const, id })), now };
+      },
+    ), false);
   }
 
   /**
    * The Host's `settleCard` (ADR-058 D4): the connector reports the end of a card's effect. One transaction under the scope
-   * lock applies K8 `settleCardRun` at the clock read after the lock. A settle of a card that is not running, or one at or
-   * after its run deadline, is refused. The deployment syncs the scope after a settled result, so its `action_result` Turn
-   * appears.
+   * lock applies K8 `settleCardRun` at the clock read after the lock, committing the settled card, its projection, and its
+   * `action_result` Turn together (Correction #13). A settle of a card that is not running, or one at or after its run
+   * deadline, is refused.
    */
   settleCard(scope: string, cardId: string, outcome: CardSettle, clock: () => number): Promise<CardSettleResult> {
-    return this.transaction(client => this.decideIn(client, storedKey(scope), undefined, async state => {
-      const now = clock();
-      return { value: settleCardRun(state.cards[cardId], outcome, now), outbox: [], now };
-    }), false);
+    return this.transaction(client => this.decideInRows(
+      client,
+      storedKey(scope),
+      undefined,
+      (tx, scopeKey, slice) => loadHostedCardSlice(tx, scopeKey, slice, cardId, { loadBot: true }),
+      async (state, publish) => {
+        const now = clock();
+        const published = new Set<string>();
+        const emit: Publish = (id, body) => { publish(id, body); published.add(id); };
+        return {
+          value: settleCardRun(state.cards[cardId], outcome, now, state, emit),
+          outbox: [...published].map(id => ({ kind: 'projection' as const, id })),
+          now,
+        };
+      },
+    ), false);
   }
 
   /**
@@ -1358,8 +2351,8 @@ export class HostedCollaborationStore {
     if (document.source !== 'L') throw new SwitchExportError('invalid', `An H owner imports only an L export, not one from ${document.source}`);
     const key = storedKey(scope), devices = document.devices.map(device => device.deviceId);
     return this.transaction(async client => {
-      const created = await client.query('INSERT INTO scope (scope, state_version, frame) VALUES ($1, $2, $3::json) ON CONFLICT (scope) DO NOTHING',
-        [key, STORE_VERSION, EMPTY_FRAME]);
+      const created = await client.query('INSERT INTO scope (scope, state_version) VALUES ($1, $2) ON CONFLICT (scope) DO NOTHING',
+        [key, STORE_VERSION]);
       if (!created.rowCount) throw new Error(`A switch import needs a new scope: ${scope} exists`);
       const now = clock();
       await this.decideIn(client, key, undefined, async (state, _publish, locked) => {
@@ -1408,8 +2401,11 @@ export class HostedCollaborationStore {
     const key = storedKey(scope);
     return this.transaction(async client => {
       await this.importMark(client, key);
-      for (const table of ['intent_execution', 'occurrence', 'routine', 'intent', 'outbox', 'entity', 'entry', 'command', 'device_binding',
-        'retired_identity', 'archived_row', 'dream_state', 'provider_state', 'scope']) await client.query(`DELETE FROM ${table} WHERE scope = $1`, [key]);
+      for (const table of ['extension_places', 'extension_rows', 'queues', 'requests', 'runs']) {
+        await client.query(`DELETE FROM ${table} WHERE tenant_id = $1`, [key]);
+      }
+      for (const table of ['intent_execution', 'occurrence', 'routine', 'intent', 'outbox', 'command', 'device_binding',
+        'retired_identity', 'archived_row', 'scope']) await client.query(`DELETE FROM ${table} WHERE scope = $1`, [key]);
     }, false);
   }
 
@@ -1451,41 +2447,58 @@ export class HostedCollaborationStore {
     const key = storedKey(scope), rowKey = storedKey(id);
     return this.transaction(async client => {
       let nextAt: number | undefined;
-      const claim = await this.decideIn(client, key, undefined, async (state): Promise<Decision<DeliveryClaim>> => {
-        const now = clock();
-        const done = (value: DeliveryClaim): Decision<DeliveryClaim> => ({ value, outbox: [], now });
-        const index = (await client.query<{ next_at: string; settled_at: string | null }>(`SELECT next_at::text, settled_at::text FROM outbox
-          WHERE scope = $1 AND key = $2 AND kind = 'delivery'`, [key, rowKey])).rows[0];
-        if (!index) throw new Error('Delivery outbox row not found');
-        if (index.settled_at !== null) return done({ kind: 'none' });
-        const deliveries = state.channel?.deliveries, row = deliveries && Object.hasOwn(deliveries, id) ? deliveries[id]! : undefined;
-        if (!row) {
-          if (await archivedRow(client, key, 'deliveries', id) === undefined) throw new Error('Delivery not found');
-          throw new Error('Delivery outbox row unsettled for an archived entity');
-        }
-        if (row.state === 'sending') {
-          if (Number(index.next_at) > now) return done({ kind: 'none' });
-          recoverDelivery(row);
-          nextAt = times.readback ? now : now + UNKNOWN_WAIT_MS;
-          return done({ kind: 'moved' });
-        }
-        if (row.state === 'unknown') {
-          // Another sender's readback holds the row until its lease passes, and a row that waits is not due yet.
-          if (Number(index.next_at) > now) return done({ kind: 'none' });
-          if (times.readback) {
-            nextAt = now + times.leaseMs;
-            return done({ kind: 'readback', attempt: row.attempts, lease: nextAt });
+      const claim = await this.decideInRows(
+        client,
+        key,
+        undefined,
+        async (tx, scopeKey, slice) => {
+          await loadHostedSliceKeys(tx, scopeKey, slice, [{ area: 'k8.delivery', key: id }]);
+          await loadHostedSliceByPlace(tx, scopeKey, slice, 'k8.push_route', 'active', '');
+          const row = slice.state.channel?.deliveries[id];
+          if (row) {
+            if (row.route.kind === 'reply') {
+              await loadHostedSliceKeys(tx, scopeKey, slice, [{ area: 'k8.inbound', key: row.route.inboundId }]);
+            } else {
+              await loadHostedSliceKeys(tx, scopeKey, slice, [{ area: 'k8.push_route', key: row.route.pushRouteId }]);
+            }
           }
-          nextAt = now + UNKNOWN_WAIT_MS;
-          return done({ kind: 'moved' });
-        }
-        if (row.state !== 'pending' || (row.nextAttemptAt ?? 0) > now) return done({ kind: 'none' });
-        const route = deliveryRoute(state, row, now);
-        if (!route) { refuseRoute(state, row); return done({ kind: 'moved' }); }
-        if (!startDelivery(row, now)) return done({ kind: 'none' });
-        nextAt = now + times.leaseMs;
-        return done({ kind: 'send', attempt: row.attempts, route, body: row.body });
-      });
+        },
+        async (state): Promise<Decision<DeliveryClaim>> => {
+          const now = clock();
+          const done = (value: DeliveryClaim): Decision<DeliveryClaim> => ({ value, outbox: [], now });
+          const index = (await client.query<{ next_at: string; settled_at: string | null }>(`SELECT next_at::text, settled_at::text FROM outbox
+            WHERE scope = $1 AND key = $2 AND kind = 'delivery'`, [key, rowKey])).rows[0];
+          if (!index) throw new Error('Delivery outbox row not found');
+          if (index.settled_at !== null) return done({ kind: 'none' });
+          const deliveries = state.channel?.deliveries, row = deliveries && Object.hasOwn(deliveries, id) ? deliveries[id]! : undefined;
+          if (!row) {
+            if (await archivedRow(client, key, 'deliveries', id) === undefined) throw new Error('Delivery not found');
+            throw new Error('Delivery outbox row unsettled for an archived entity');
+          }
+          if (row.state === 'sending') {
+            if (Number(index.next_at) > now) return done({ kind: 'none' });
+            recoverDelivery(row);
+            nextAt = times.readback ? now : now + UNKNOWN_WAIT_MS;
+            return done({ kind: 'moved' });
+          }
+          if (row.state === 'unknown') {
+            // Another sender's readback holds the row until its lease passes, and a row that waits is not due yet.
+            if (Number(index.next_at) > now) return done({ kind: 'none' });
+            if (times.readback) {
+              nextAt = now + times.leaseMs;
+              return done({ kind: 'readback', attempt: row.attempts, lease: nextAt });
+            }
+            nextAt = now + UNKNOWN_WAIT_MS;
+            return done({ kind: 'moved' });
+          }
+          if (row.state !== 'pending' || (row.nextAttemptAt ?? 0) > now) return done({ kind: 'none' });
+          const route = deliveryRoute(state, row, now);
+          if (!route) { refuseRoute(state, row); return done({ kind: 'moved' }); }
+          if (!startDelivery(row, now)) return done({ kind: 'none' });
+          nextAt = now + times.leaseMs;
+          return done({ kind: 'send', attempt: row.attempts, route, body: row.body });
+        },
+      );
       if (nextAt !== undefined) await client.query('UPDATE outbox SET next_at = $3 WHERE scope = $1 AND key = $2', [key, rowKey, nextAt]);
       return claim;
     }, false);
@@ -1497,13 +2510,25 @@ export class HostedCollaborationStore {
    */
   finishDelivery(scope: string, id: string, attempt: number, outcome: { result: SendResult } | { code: 'send_timeout' | 'send_failed' },
     clock: () => number, times: DeliveryTimes): Promise<void> {
-    return this.deliveryStep(scope, id, clock, async (row, state, client, now) => {
-      const was = row.state;
-      if ('result' in outcome) settleDelivery(row, attempt, outcome.result, now);
-      else unknownDelivery(row, attempt, outcome.code);
-      cleanReplyTokens(await intentConclusions(client, scope), state, now);
-      return was !== 'unknown' && row.state === 'unknown' ? (times.readback ? now : now + UNKNOWN_WAIT_MS) : undefined;
-    });
+    return this.deliveryStep(
+      scope,
+      id,
+      clock,
+      async (tx, scopeKey, slice) => {
+        await loadHostedSliceKeys(tx, scopeKey, slice, [{ area: 'k8.delivery', key: id }]);
+        await loadHostedChannelActiveSlice(tx, scopeKey, slice, { loadHasReply: true });
+        await loadHostedSliceByPlace(tx, scopeKey, slice, 'k8.turn', 'open', '');
+        await loadHostedSliceByPlace(tx, scopeKey, slice, 'k8.batch', 'open', '');
+        await loadHostedSliceByPlace(tx, scopeKey, slice, 'k8.report', 'open', '');
+      },
+      async (row, state, client, now) => {
+        const was = row.state;
+        if ('result' in outcome) settleDelivery(row, attempt, outcome.result, now);
+        else unknownDelivery(row, attempt, outcome.code);
+        cleanReplyTokens(await intentConclusions(client, scope, Object.keys(state.turns).map(tid => liveIntentKey(state.turns, tid))), state, now);
+        return was !== 'unknown' && row.state === 'unknown' ? (times.readback ? now : now + UNKNOWN_WAIT_MS) : undefined;
+      },
+    );
   }
 
   /**
@@ -1515,11 +2540,20 @@ export class HostedCollaborationStore {
    */
   readDelivery(scope: string, id: string, attempt: number, lease: number, result: ReadbackResult | undefined, clock: () => number,
     readbackMs: number): Promise<void> {
-    return this.deliveryStep(scope, id, clock, async (row, state, _client, now) => {
-      if (supersededDeliveryIds(state.channel!.deliveries).has(id)) return;
-      if (result !== undefined) readbackDelivery(row, attempt, result, now);
-      return row.state === 'unknown' && row.attempts === attempt ? now + readbackMs : undefined;
-    }, lease);
+    return this.deliveryStep(
+      scope,
+      id,
+      clock,
+      async (tx, scopeKey, slice) => {
+        await loadHostedSliceKeys(tx, scopeKey, slice, [{ area: 'k8.delivery', key: id }]);
+      },
+      async (row, _state, _client, now) => {
+        if (row.supersededBy !== undefined) return;
+        if (result !== undefined) readbackDelivery(row, attempt, result, now);
+        return row.state === 'unknown' && row.attempts === attempt ? now + readbackMs : undefined;
+      },
+      lease,
+    );
   }
 
   /**
@@ -1540,11 +2574,11 @@ export class HostedCollaborationStore {
    * One K8 rule on the delivery entity `id`, then the `next_at` that `step` returns, in one transaction under the scope lock.
    * `clock` is read once, after the lock. With `lease`, the `next_at` is written only while the row still holds that lease.
    */
-  private deliveryStep(scope: string, id: string, clock: () => number,
+  private deliveryStep(scope: string, id: string, clock: () => number, load: SliceLoader,
     step: (row: Delivery, state: CollaborationState, client: PoolClient, now: number) => Promise<number | undefined>, lease?: number): Promise<void> {
     const key = storedKey(scope);
     return this.transaction(async client => {
-      const nextAt = await this.decideIn(client, key, undefined, async (state, _publish, tx) => {
+      const nextAt = await this.decideInRows(client, key, undefined, load, async (state, _publish, tx) => {
         const now = clock();
         const deliveries = state.channel?.deliveries;
         if (!deliveries || !Object.hasOwn(deliveries, id)) throw new Error('Delivery not found');
@@ -1565,29 +2599,189 @@ export class HostedCollaborationStore {
     }, false);
   }
 
-  /** Upsert, then lock: a missing scope row would lock nothing, and two first writes would race. */
-  private async upsertScope(client: PoolClient, key: string): Promise<void> {
-    await client.query('INSERT INTO scope (scope, state_version, frame) VALUES ($1, $2, $3::json) ON CONFLICT (scope) DO NOTHING',
-      [key, STORE_VERSION, EMPTY_FRAME]);
+  private changeInRows<T>(scope: string, commandId: string | undefined, load: SliceLoader, decide: Decide<T>, indexed = true): Promise<T> {
+    const key = storedKey(scope);
+    return this.transaction(async client => {
+      await this.upsertScope(client, key);
+      return this.decideInRows(client, key, commandId, load, decide, indexed);
+    }, false);
   }
 
-  /** Locks the scope row, runs `decide` on the loaded state, and writes the changed rows, the delivery index and the outbox. */
+  /** Upsert, then lock: a missing scope row would lock nothing, and two first writes would race. */
+  private async upsertScope(client: PoolClient, key: string): Promise<void> {
+    await client.query('INSERT INTO scope (scope, state_version) VALUES ($1, $2) ON CONFLICT (scope) DO NOTHING',
+      [key, STORE_VERSION]);
+  }
+
+  /** O(1)/O(open) transaction path: locks scope, loads ONLY target/open rows, commits ONLY changed rows + incremental outbox indexes + O(open) due_at. */
+  private async decideInRows<T>(
+    client: PoolClient,
+    key: string,
+    commandId: string | undefined,
+    load: SliceLoader,
+    decide: Decide<T>,
+    indexed = true,
+  ): Promise<T> {
+    await lockScope(client, key);
+    const slice = await openHostedK8Slice(client, key, commandId);
+    await load(client, key, slice);
+    const published = new Map<string, Json>();
+    const { value, outbox, now } = await decide(slice.state, (id, body) => {
+      if (published.has(id) && canonical(published.get(id)!) !== canonical(body)) throw new Error('Projection identity conflict');
+      published.set(id, structuredClone(body));
+    }, client);
+    const diff = await commitHostedK8Slice(client, key, slice);
+    if (indexed) {
+      await this.indexSliceDiff(client, key, diff, now);
+    }
+    await this.writeOutbox(client, key, outbox, published);
+    await client.query(
+      'UPDATE scope SET due_at = $2, retry_at = NULL WHERE scope = $1 AND due_at IS DISTINCT FROM $2',
+      [key, await this.dueAtFromRows(client, key)],
+    );
+    return value;
+  }
+
+  /** O(open) `due_at` projection backed exclusively by `extension_places` open indexes (zero settled history scan). */
+  private async dueAtFromRows(client: PoolClient, key: string): Promise<number | null> {
+    const slice = await openHostedK8Slice(client, key);
+    await loadHostedWholeSmallArea(client, key, slice, 'k8.bot');
+    await loadHostedSliceByPlace(client, key, slice, 'k8.batch', 'open', '');
+    const openCards = await loadHostedSliceByPlace(client, key, slice, 'k8.card', 'open', '');
+    await loadHostedSliceByPlace(client, key, slice, 'k8.card', 'unknown', '');
+    const openPendingCards = await loadHostedSliceByPlace(client, key, slice, 'k8.pending_card', 'open', '');
+    const openQuestions = await loadHostedSliceByPlace(client, key, slice, 'k8.question', 'open', '');
+    const openReports = await loadHostedSliceByPlace(client, key, slice, 'k8.report', 'open', '');
+    const openThreads = await loadHostedSliceByPlace(client, key, slice, 'k8.thread', 'open', '');
+    await loadHostedSliceByPlace(client, key, slice, 'k8.turn', 'open', '');
+    const extraKeys: { area: string; key: string }[] = [];
+    for (const tid of openThreads) {
+      extraKeys.push({ area: 'k8.thread_view', key: tid });
+      const th = slice.state.threads[tid];
+      if (th?.last?.turnId) extraKeys.push({ area: 'k8.turn', key: th.last.turnId });
+      else if (th && th.lastTurnOrdinal > 0) await loadHostedSliceByPlace(client, key, slice, 'k8.turn', 'by_thread_desc', tid, 1);
+    }
+    for (const cid of openCards) {
+      const c = slice.state.cards[cid];
+      if (c) extraKeys.push({ area: 'k8.turn', key: c.turnId });
+    }
+    for (const pid of openPendingCards) {
+      const p = slice.state.pendingCards?.[pid];
+      if (p) extraKeys.push({ area: 'k8.turn', key: p.turnId });
+    }
+    for (const qid of openQuestions) {
+      const q = slice.state.questions[qid];
+      if (q) extraKeys.push({ area: 'k8.turn', key: q.turnId });
+    }
+    for (const rid of openReports) {
+      const r = slice.state.mailbox?.reports[rid];
+      if (r) extraKeys.push({ area: 'k8.turn', key: r.turnId });
+    }
+    await loadHostedSliceKeys(client, key, slice, extraKeys);
+    return this.dueAt(client, key, slice.state);
+  }
+
+  /** Incremental O(changed rows) outbox index maintenance for `decideInRows`. */
+  private async indexSliceDiff(
+    client: PoolClient,
+    scopeKey: string,
+    diff: HostedSliceDiff,
+    now: number | undefined,
+  ): Promise<void> {
+    if (diff.deliveries.size > 0) {
+      const inserted: Record<string, Delivery> = {};
+      for (const [logicalKey, { before, after }] of diff.deliveries) {
+        if (after === undefined || before === after) continue;
+        const encodedKey = storedKey(logicalKey);
+        const row = JSON.parse(after) as Delivery;
+        const was = before === undefined ? undefined : (JSON.parse(before) as Delivery);
+        if (!was) inserted[row.id] = row;
+        const promoted = was?.state === 'staged';
+        if (row.state === 'staged' || (promoted && row.state === 'rejected')) continue;
+        if (!was || promoted) {
+          await client.query(
+            `INSERT INTO outbox (scope, key, ordinal, kind) SELECT $1, $2, coalesce(max(ordinal) + 1, 0), 'delivery'
+             FROM outbox WHERE scope = $1`,
+            [scopeKey, encodedKey],
+          );
+        } else if (was.state === row.state && was.nextAttemptAt === row.nextAttemptAt) continue;
+        if (row.state === 'accepted' || row.state === 'rejected') {
+          if (now === undefined) throw new Error('A settled delivery needs the clock of its writer');
+          await client.query('UPDATE outbox SET settled_at = $3 WHERE scope = $1 AND key = $2 AND settled_at IS NULL', [scopeKey, encodedKey, now]);
+        } else if (row.state === 'pending') {
+          await client.query('UPDATE outbox SET next_at = $3 WHERE scope = $1 AND key = $2', [scopeKey, encodedKey, row.nextAttemptAt ?? 0]);
+        }
+      }
+      const superseded = supersededDeliveryIds(inserted);
+      if (superseded.size) {
+        if (now === undefined) throw new Error('A settled delivery needs the clock of its writer');
+        await client.query(
+          "UPDATE outbox SET settled_at = $3 WHERE scope = $1 AND kind = 'delivery' AND key = ANY($2::text[]) AND settled_at IS NULL",
+          [scopeKey, [...superseded].map(storedKey), now],
+        );
+      }
+    }
+    if (diff.cards.size > 0) {
+      for (const [cardId, { before, after }] of diff.cards) {
+        if (after === undefined || before === after) continue;
+        const due = cardCallDue(JSON.parse(after) as Card);
+        const was = before !== undefined && cardCallDue(JSON.parse(before) as Card);
+        if (due && !was) {
+          await client.query(
+            `INSERT INTO outbox (scope, key, ordinal, kind) SELECT $1, $2, coalesce(max(ordinal) + 1, 0), 'card'
+             FROM outbox WHERE scope = $1`,
+            [scopeKey, cardRowKey(cardId)],
+          );
+        } else if (was && !due) {
+          if (now === undefined) throw new Error('A settled card row needs the clock of its writer');
+          await client.query(
+            `UPDATE outbox SET settled_at = $3 WHERE scope = $1 AND key = $2 AND kind = 'card' AND settled_at IS NULL`,
+            [scopeKey, cardRowKey(cardId), now],
+          );
+        }
+      }
+    }
+    if (diff.homes.size > 0) {
+      for (const { before, after } of diff.homes.values()) {
+        if (after === undefined || before === after) continue;
+        const op = JSON.parse(after) as HomeOperation;
+        const was = before === undefined ? undefined : (JSON.parse(before) as HomeOperation);
+        if (was && canonical(was as unknown as Json) === canonical(op as unknown as Json)) continue;
+        const row = homeRowKey(op.sequence);
+        if (op.status !== 'pending') {
+          if (was?.status !== 'pending') continue;
+          if (now === undefined) throw new Error('A settled home operation needs the clock of its writer');
+          await client.query(`UPDATE outbox SET settled_at = $3 WHERE scope = $1 AND key = $2 AND kind = 'home' AND settled_at IS NULL`, [scopeKey, row, now]);
+        } else if (!was) {
+          await client.query(
+            `INSERT INTO outbox (scope, key, ordinal, kind, next_at) SELECT $1, $2, coalesce(max(ordinal) + 1, 0), 'home', $3
+             FROM outbox WHERE scope = $1`,
+            [scopeKey, row, op.retryAt ?? 0],
+          );
+        } else if (was.retryAt !== op.retryAt) {
+          await setHomeDue(client, scopeKey, row, op.retryAt ?? 0);
+        }
+      }
+    }
+  }
+
+  /** Locks the scope row, runs `decide` on the row-backed state, and writes only the changed rows in `extension_rows`/`extension_places`, the indexes and the outbox. */
   private async decideIn<T>(client: PoolClient, key: string, commandId: string | undefined, decide: Decide<T>, indexed = true): Promise<T> {
-    const frame = await lockScope(client, key);
-    const rows = await this.load(client, key, frame, commandId);
-    const state = stateOf({ collaboration: assemble(rows) as unknown as Json });
-    const before = split(state);
+    await lockScope(client, key);
+    const loaded = await loadCollaborationRows(client, key, commandId);
+    const state = loaded.state;
+    const before = encodeCollaborationRows(state);
     const published = new Map<string, Json>();
     const { value, outbox, now } = await decide(state, (id, body) => {
       if (published.has(id) && canonical(published.get(id)!) !== canonical(body)) throw new Error('Projection identity conflict');
       published.set(id, structuredClone(body));
     }, client);
-    const after = split(state);
-    await this.write(client, key, rows, before, after);
+    const after = encodeCollaborationRows(state);
+    await writeCollaborationRowDiff(client, key, loaded.raw, loaded.commands, after);
     if (indexed) {
-      await this.indexDeliveries(client, key, before, after, now);
-      await this.indexCards(client, key, before, after, now);
-      await this.indexHomes(client, key, before, after, now);
+      await this.indexDeliveries(client, key, before.areas, after.areas, now);
+      await this.indexCards(client, key, before.areas, after.areas, now);
+      await this.indexHomes(client, key, before.areas, after.areas, now);
     }
     await this.writeOutbox(client, key, outbox, published);
     // The scope's due time is a projection of the state that this transaction commits (#793 S4).
@@ -1598,11 +2792,10 @@ export class HostedCollaborationStore {
 
   /** The stored state of a scope in the caller's transaction. A scope row of an unknown store version is refused. */
   private async snapshot(client: PoolClient, key: string): Promise<CollaborationState> {
-    const head = await client.query<{ state_version: number; frame: string }>('SELECT state_version, frame::text AS frame FROM scope WHERE scope = $1', [key]);
+    const head = await client.query<{ state_version: number }>('SELECT state_version FROM scope WHERE scope = $1', [key]);
     if (head.rows[0] && head.rows[0].state_version !== STORE_VERSION) throw new HostedStoreVersionError(head.rows[0].state_version);
-    if (head.rows[0]) await refuseOldWouldDo(client, key);
-    const rows = await this.load(client, key, head.rows[0]?.frame ?? EMPTY_FRAME, undefined);
-    return stateOf({ collaboration: assemble(rows) as unknown as Json });
+    if (head.rows[0]) await refuseOldWouldDo(client, key, { fullScan: true });
+    return (await loadCollaborationRows(client, key, undefined)).state;
   }
 
   /**
@@ -1615,7 +2808,7 @@ export class HostedCollaborationStore {
     const bots = state.team.bots;
     const held = Object.values(state.turns).filter(turn => turn.held && !turn.conclusion)
       .map(turn => Object.hasOwn(bots, turn.botId) && !inactive(bots[turn.botId]) ? bots[turn.botId]!.execution.deviceId : undefined);
-    const pendingReportBots = Object.values(state.mailbox?.reports ?? {}).filter(report => report.consumedBy === undefined)
+    const pendingReportBots = Object.values(state.mailbox?.reports ?? {}).filter(report => report.consumedBy === undefined && report.suppressed === undefined)
       .map(report => report.botId);
     const reportDevices = pendingReportBots.flatMap(botId => Object.hasOwn(bots, botId) && !inactive(bots[botId]) ? [bots[botId]!.execution.deviceId] : []);
     const checkDevices = [...new Set([...held.filter((device): device is string => device !== undefined), ...reportDevices])];
@@ -1630,77 +2823,6 @@ export class HostedCollaborationStore {
     return due.length ? Math.min(...due) : null;
   }
 
-  /** Loads the scope's entities and entries, and only the one command record that a commit can replay. `scopeKey` is the stored scope key. */
-  private async load(client: PoolClient, scopeKey: string, frame: string, commandId: string | undefined): Promise<Split & { ordinals: Map<EntityKind, Map<string, number>> }> {
-    const rows: Split & { ordinals: Map<EntityKind, Map<string, number>> } =
-      { frame, entities: new Map(), entries: new Map(), commands: new Map(), ordinals: new Map() };
-    rows.dreams = (await client.query<{ body: string }>('SELECT body::text FROM dream_state WHERE scope = $1', [scopeKey])).rows[0]?.body;
-    rows.providers = (await client.query<{ body: string }>('SELECT body::text FROM provider_state WHERE scope = $1', [scopeKey])).rows[0]?.body;
-    const entities = await client.query<{ kind: EntityKind; key: string; ordinal: string; body: string }>(
-      'SELECT kind, key, ordinal::text, body::text FROM entity WHERE scope = $1 ORDER BY kind, entity.ordinal', [scopeKey]);
-    for (const row of entities.rows) {
-      if (!rows.entities.has(row.kind)) { rows.entities.set(row.kind, new Map()); rows.ordinals.set(row.kind, new Map()); }
-      rows.entities.get(row.kind)!.set(row.key, row.body);
-      rows.ordinals.get(row.kind)!.set(row.key, Number(row.ordinal));
-    }
-    const entries = await client.query<{ kind: EntryKind; position: string; body: string }>(
-      'SELECT kind, position::text, body::text FROM entry WHERE scope = $1 ORDER BY kind, entry.position', [scopeKey]);
-    for (const row of entries.rows) {
-      if (!rows.entries.has(row.kind)) rows.entries.set(row.kind, []);
-      const bodies = rows.entries.get(row.kind)!;
-      if (Number(row.position) !== bodies.length) throw new Error(`Stored ${row.kind} positions have a gap`);
-      bodies.push(row.body);
-    }
-    const commands = await client.query<{ key: string; evidence: string; result: string; root: string | null }>(commandId === undefined
-      ? 'SELECT key, evidence, result::text, root FROM command WHERE scope = $1 ORDER BY ordinal'
-      : 'SELECT key, evidence, result::text, root FROM command WHERE scope = $1 AND key = $2',
-    commandId === undefined ? [scopeKey] : [scopeKey, storedKey(commandId)]);
-    for (const row of commands.rows) {
-      rows.commands.set(row.key, { evidence: row.evidence, result: row.result, ...(row.root === null ? {} : { root: row.root }) });
-    }
-    return rows;
-  }
-
-  /** Writes only the rows that changed. A new row of a kind gets the next ordinal of that kind. */
-  private async write(client: PoolClient, scopeKey: string, loaded: { ordinals: Map<EntityKind, Map<string, number>> }, before: Split, after: Split): Promise<void> {
-    if (after.frame !== before.frame) await client.query('UPDATE scope SET frame = $2::json WHERE scope = $1', [scopeKey, after.frame]);
-    if (after.dreams !== before.dreams) {
-      if (after.dreams === undefined) await client.query('DELETE FROM dream_state WHERE scope = $1', [scopeKey]);
-      else await client.query(`INSERT INTO dream_state (scope, body) VALUES ($1, $2::json)
-        ON CONFLICT (scope) DO UPDATE SET body = EXCLUDED.body`, [scopeKey, after.dreams]);
-    }
-    if (after.providers !== before.providers) {
-      if (after.providers === undefined) await client.query('DELETE FROM provider_state WHERE scope = $1', [scopeKey]);
-      else await client.query(`INSERT INTO provider_state (scope, body) VALUES ($1, $2::json)
-        ON CONFLICT (scope) DO UPDATE SET body = EXCLUDED.body`, [scopeKey, after.providers]);
-    }
-    for (const kind of new Set([...before.entities.keys(), ...after.entities.keys()])) {
-      const old = before.entities.get(kind) ?? new Map<string, string>(), next = after.entities.get(kind) ?? new Map<string, string>();
-      const ordinals = loaded.ordinals.get(kind) ?? new Map<string, number>();
-      let ordinal = [...ordinals.values()].reduce((max, value) => Math.max(max, value), -1) + 1;
-      for (const key of old.keys()) if (!next.has(key)) await client.query('DELETE FROM entity WHERE scope = $1 AND kind = $2 AND key = $3', [scopeKey, kind, key]);
-      for (const [key, body] of next) {
-        if (!old.has(key)) await client.query('INSERT INTO entity (scope, kind, key, ordinal, body) VALUES ($1, $2, $3, $4, $5::json)', [scopeKey, kind, key, ordinal++, body]);
-        else if (old.get(key) !== body) await client.query('UPDATE entity SET body = $4::json WHERE scope = $1 AND kind = $2 AND key = $3', [scopeKey, kind, key, body]);
-      }
-    }
-    for (const kind of new Set([...before.entries.keys(), ...after.entries.keys()])) {
-      const old = before.entries.get(kind) ?? [], next = after.entries.get(kind) ?? [];
-      if (next.length < old.length) await client.query('DELETE FROM entry WHERE scope = $1 AND kind = $2 AND position >= $3', [scopeKey, kind, next.length]);
-      for (const [position, body] of next.entries()) {
-        if (position >= old.length) await client.query('INSERT INTO entry (scope, kind, position, body) VALUES ($1, $2, $3, $4::json)', [scopeKey, kind, position, body]);
-        else if (old[position] !== body) await client.query('UPDATE entry SET body = $4::json WHERE scope = $1 AND kind = $2 AND position = $3', [scopeKey, kind, position, body]);
-      }
-    }
-    for (const [key, record] of after.commands) {
-      const prior = before.commands.get(key);
-      if (prior && prior.evidence === record.evidence && prior.result === record.result && prior.root === record.root) continue;
-      if (prior) throw new Error('A command record cannot change');
-      await client.query(`INSERT INTO command (scope, key, ordinal, evidence, result, root)
-        SELECT $1, $2, coalesce(max(ordinal) + 1, 0), $3, $4::json, $5 FROM command WHERE scope = $1`, [scopeKey, key, record.evidence, record.result, record.root ?? null]);
-    }
-  }
-
   /**
    * The delivery outbox index (#793 D2b-out-2). It is the only writer of a delivery's outbox row: the K8 delivery entity is
    * the authority, and this projects it. For each delivery entity that is new, or whose `state` or `nextAttemptAt` changed in
@@ -1710,11 +2832,18 @@ export class HostedCollaborationStore {
    * `refuseRoute` inserts with no outbox intent. A `staged` entity gets its row only when its outcome promotes it, and a
    * staged entity that K8 withholds never gets one (#1762).
    */
-  private async indexDeliveries(client: PoolClient, scopeKey: string, before: Split, after: Split, now: number | undefined): Promise<void> {
-    const old = before.entities.get('delivery'), next = after.entities.get('delivery');
+  private async indexDeliveries(
+    client: PoolClient,
+    scopeKey: string,
+    before: ReadonlyMap<string, readonly ApplicationRowEntry[]>,
+    after: ReadonlyMap<string, readonly ApplicationRowEntry[]>,
+    now: number | undefined,
+  ): Promise<void> {
+    const old = new Map((before.get('k8.delivery') ?? []).map(entry => [storedKey(entry.key), entry.body]));
+    const next = (after.get('k8.delivery') ?? []).map(entry => [storedKey(entry.key), entry.body] as const);
     const inserted: Record<string, Delivery> = {};
-    for (const [key, body] of next ?? []) {
-      const prior = old?.get(key);
+    for (const [key, body] of next) {
+      const prior = old.get(key);
       if (prior === body) continue;
       const row = JSON.parse(body) as Delivery, was = prior === undefined ? undefined : JSON.parse(prior) as Delivery;
       if (!was) inserted[row.id] = row;
@@ -1744,10 +2873,17 @@ export class HostedCollaborationStore {
    * index: a card that K8 `cardCallDue` starts to select gets a `card` row, due at once; a card that leaves it (its run is
    * claimed, or it has an outcome) settles its row. The card is the authority.
    */
-  private async indexCards(client: PoolClient, scopeKey: string, before: Split, after: Split, now: number | undefined): Promise<void> {
-    const old = before.entities.get('card'), next = after.entities.get('card');
-    for (const [key, body] of next ?? []) {
-      const prior = old?.get(key);
+  private async indexCards(
+    client: PoolClient,
+    scopeKey: string,
+    before: ReadonlyMap<string, readonly ApplicationRowEntry[]>,
+    after: ReadonlyMap<string, readonly ApplicationRowEntry[]>,
+    now: number | undefined,
+  ): Promise<void> {
+    const old = new Map((before.get('k8.card') ?? []).map(entry => [storedKey(entry.key), entry.body]));
+    const next = (after.get('k8.card') ?? []).map(entry => [storedKey(entry.key), entry.body] as const);
+    for (const [key, body] of next) {
+      const prior = old.get(key);
       if (prior === body) continue;
       const due = cardCallDue(JSON.parse(body) as Card), was = prior !== undefined && cardCallDue(JSON.parse(prior) as Card);
       if (due && !was) {
@@ -1767,11 +2903,18 @@ export class HostedCollaborationStore {
    * `retryAt` changed moves its row's `next_at` there; an operation that is `applied` or `failed` settles its row. The
    * operation is the authority and the fence.
    */
-  private async indexHomes(client: PoolClient, scopeKey: string, before: Split, after: Split, now: number | undefined): Promise<void> {
-    const parse = (split: Split) => new Map((split.entries.get('home_operation') ?? []).map(body => {
-      const op = JSON.parse(body) as HomeOperation;
-      return [op.sequence, op] as const;
-    }));
+  private async indexHomes(
+    client: PoolClient,
+    scopeKey: string,
+    before: ReadonlyMap<string, readonly ApplicationRowEntry[]>,
+    after: ReadonlyMap<string, readonly ApplicationRowEntry[]>,
+    now: number | undefined,
+  ): Promise<void> {
+    const parse = (areas: ReadonlyMap<string, readonly ApplicationRowEntry[]>) =>
+      new Map((areas.get('k8.home_op') ?? []).map(entry => {
+        const op = JSON.parse(entry.body) as HomeOperation;
+        return [op.sequence, op] as const;
+      }));
     const old = parse(before);
     for (const [sequence, op] of parse(after)) {
       const was = old.get(sequence);
@@ -1845,27 +2988,6 @@ export class HostedCollaborationStore {
 /** Moves the `next_at` of an unsettled home row: the home index, a flush that keeps its lease, and the end of that lease. */
 async function setHomeDue(client: PoolClient, scopeKey: string, row: string, at: number): Promise<void> {
   await client.query(`UPDATE outbox SET next_at = $3 WHERE scope = $1 AND key = $2 AND kind = 'home' AND settled_at IS NULL`, [scopeKey, row, at]);
-}
-
-/** Picks the immutable mailbox report summary text for a concluded executor Turn (ADR-057 D6), matching L's `executorReportSummary`. */
-function executorReportSummary(envelope: DeviceTerminal['envelope'] | undefined, state: CollaborationState, status: ThreadStatus): string {
-  if (envelope?.type === 'task.complete') {
-    const finalMessage = 'finalMessage' in envelope.payload && typeof envelope.payload.finalMessage === 'string' ? envelope.payload.finalMessage : undefined;
-    const summary = 'summary' in envelope.payload && typeof envelope.payload.summary === 'string' ? envelope.payload.summary : undefined;
-    const text = finalMessage ?? summary;
-    if (text && text.trim()) return text;
-  } else if (envelope?.type === 'task.fail' && 'reason' in envelope.payload && typeof envelope.payload.reason === 'string' && envelope.payload.reason.trim()) {
-    return envelope.payload.reason;
-  }
-  if (status.reason?.kind === 'question') {
-    const q = state.questions[status.reason.questionId];
-    if (q?.value.question.trim()) return q.value.question;
-  }
-  if (status.reason?.kind === 'card') {
-    const c = state.cards[status.reason.cardId];
-    if (c?.action.summary.trim()) return c.action.summary;
-  }
-  return defaultReportSummary(status);
 }
 
 /** Takes the scope lock as a switch step (#975) and reads the scope's export mark and import record. */

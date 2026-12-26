@@ -6,7 +6,7 @@ import { releaseRootBudget, reserveRootBudget, rootBudgetExhausted, settleRootBu
 import { CurrentRequestTooLargeError } from './history.js';
 import { outcomeOffer, outcomeSchema, promptActions, type ConfirmableSpec, type ContextBot, type ContextRoutine, type ContextState, type CheckedOffer, type DraftChoices, type ProviderSummary } from './schema.js';
 import { botTurnInstruction, type BotHistoryState, type ContextTurn, type InstructionLimits } from './context.js';
-import { inactive } from './team.js';
+import { botStoppedSince, inactive } from './team.js';
 import { isAutonomous } from './priority.js';
 import { isMainThread, type SessionResetReason, type ThreadOverviewMeta } from './threads.js';
 
@@ -64,11 +64,10 @@ export interface SyncState<E extends FreezeExecution> extends ContextState, BotH
   /** The K8 `sequence` counter. Every terminal path stamps `endSeq` from it (ADR-057 D9). */
   sequence: number;
 }
-/** Observed execution timing/cost/tokens of one generation of a Turn's K4 intent (ADR-0083, ADR-0085). */
+/** Observed execution timing/tokens of one generation of a Turn's K4 intent (ADR-0083, ADR-0085). */
 export interface ExecutionUsageFact {
   readonly taskId: string;
   readonly durationMs?: number;
-  readonly cost?: number;
   readonly tokens?: number;
   readonly startedAt?: number;
   readonly endedAt?: number;
@@ -122,6 +121,8 @@ export interface SyncFacts extends IntentRows {
   failure?(turnId: string): TurnFailure | undefined;
   /** Reader-attributed agent home memory paths from the terminal envelope (ADR-057 D9). */
   memoryWarning?(turnId: string): readonly string[] | undefined;
+  /** Terminal summary text (`task.complete` finalMessage/summary or `task.fail` reason) for render-on-read reports. */
+  terminalText?(turnId: string): string | undefined;
 }
 export interface SyncOptions<R extends ContextRoutine> {
   now: number;
@@ -214,12 +215,14 @@ export function syncTurn<E extends FreezeExecution, R extends ContextRoutine>(st
   const intent = facts.intent(turn.id), bot = state.team.bots[turn.botId];
   // A missing Bot is not archived here: its Turn stays unadmitted, as before #1319.
   const stopped = bot && inactive(bot);
+  const preStopTurn = botStoppedSince(bot, turn.createdAt ?? (intent ? facts.executionStartedAt?.(turn.id) : undefined), turn.botEpoch);
   if (intent) {
     if (!intent.conclusion) {
       if (state.budgets && facts.executionStarted(turn.id)) {
         reserveRootBudget(state as { budgets: Record<string, Budget> }, turn.root, intent.taskId, facts.executionStartedAt?.(turn.id) ?? options.now);
       }
-      return (stopped || turn.conclusion === 'cancelled') && !facts.executionStarted(turn.id) ? { kind: 'cancel' } : undefined;
+      // Settled #14 / GK4B2-010: suspended/archived Bot interrupts RUNNING runs too, and pre-stop runs stay cancelled even after resume!
+      return stopped || preStopTurn || (turn.conclusion === 'cancelled' && !facts.executionStarted(turn.id)) ? { kind: 'cancel' } : undefined;
     }
     // Work that never started did not consume its rejected actions.
     if (intent.conclusion !== 'succeeded' && !facts.executionStarted(turn.id)) {
@@ -231,8 +234,8 @@ export function syncTurn<E extends FreezeExecution, R extends ContextRoutine>(st
       turn.status = intent.conclusion === 'succeeded' ? 'succeeded' : 'failed';
     }
     const newlyConcluded = turn.conclusion === undefined;
+    turn.conclusion = intent.conclusion;
     if (newlyConcluded) {
-      stampTurnEnded(state, turn, options.now);
       if (intent.conclusion === 'cancelled' && intent.cancelReason !== undefined) turn.cancelReason = intent.cancelReason;
       if (intent.conclusion === 'failed') {
         const failure = facts.failure?.(turn.id);
@@ -240,22 +243,28 @@ export function syncTurn<E extends FreezeExecution, R extends ContextRoutine>(st
       }
       const warning = facts.memoryWarning?.(turn.id);
       if (warning?.length) turn.memoryWarning = [...warning];
+      stampTurnEnded(state, turn, options.now);
     }
-    turn.conclusion = intent.conclusion;
     if (state.budgets) {
       const budgetState = state as { budgets: Record<string, Budget> };
       const usages = facts.executionUsages?.(turn.id);
       if (usages?.length) {
         for (const usage of usages) {
+          if (turn.budgetSettledTaskId === usage.taskId) continue;
+          const force = newlyConcluded && usage.taskId === intent.taskId;
           settleRootBudget(budgetState, turn.root, usage.taskId, {
             ...(usage.durationMs === undefined ? {} : { durationMs: usage.durationMs }),
-            ...(usage.cost === undefined ? {} : { cost: usage.cost }),
             ...(usage.tokens === undefined ? {} : { tokens: usage.tokens }),
             endedAt: usage.endedAt ?? turn.endedAt ?? options.now,
+            ...(force ? { force: true } : {}),
           });
+          if (usage.taskId === intent.taskId) turn.budgetSettledTaskId = usage.taskId;
         }
       } else if (facts.executionStarted(turn.id)) {
-        settleRootBudget(budgetState, turn.root, intent.taskId, { endedAt: turn.endedAt ?? options.now });
+        if (turn.budgetSettledTaskId !== intent.taskId) {
+          settleRootBudget(budgetState, turn.root, intent.taskId, { endedAt: turn.endedAt ?? options.now });
+          turn.budgetSettledTaskId = intent.taskId;
+        }
       } else {
         releaseRootBudget(budgetState, turn.root, intent.taskId);
       }
@@ -281,10 +290,12 @@ export function syncTurn<E extends FreezeExecution, R extends ContextRoutine>(st
     turn.reported = true;
     return undefined;
   }
-  // An archived or suspended Bot never starts this Turn. A concluded Turn keeps its conclusion.
-  if (!turn.conclusion && stopped) {
+  // An archived or suspended Bot never starts this Turn; a pre-stop queued Turn never revives after resume (GK4B2-010).
+  // Settled #4: draining unstarted queue on Bot stop does NOT overwrite `thread.last`.
+  if (!turn.conclusion && (stopped || preStopTurn)) {
     turn.status = 'failed'; turn.conclusion = 'cancelled'; turn.cancelReason = 'cancelled';
-    stampTurnEnded(state, turn, options.now);
+    turn.ending = { kind: 'cancelled', reason: 'bot_stopped' };
+    stampTurnEnded(state, turn, options.now, { unstartedCancel: true });
     if (state.budgets) releaseRootBudget(state as { budgets: Record<string, Budget> }, turn.root, turn.id);
   }
   if (turn.conclusion) return { kind: 'ended' };
@@ -342,9 +353,10 @@ export function syncTurn<E extends FreezeExecution, R extends ContextRoutine>(st
   if (options.historyMode && !history) return undefined;
   const historyTurnIds = history ? new Set(history.rows.map(row => row.id)) : undefined;
   const providers = options.providers ?? [];
-  const coordinator = options.providerSummaries || options.threadOverviewMeta
+  const coordinator = options.providerSummaries || options.threadOverviewMeta || facts.terminalText
     ? { ...(options.providerSummaries ? { providers: options.providerSummaries } : {}),
-      ...(options.threadOverviewMeta ? { threadMeta: options.threadOverviewMeta } : {}) } : undefined;
+      ...(options.threadOverviewMeta ? { threadMeta: options.threadOverviewMeta } : {}),
+      ...(facts.terminalText ? { resolveReportText: facts.terminalText } : {}) } : undefined;
   let schema: ResultSchema, frozen: ReturnType<typeof botTurnInstruction>;
   try {
     const effectiveOffer = options.confirmableForBot

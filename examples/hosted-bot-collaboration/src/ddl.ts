@@ -1,29 +1,21 @@
-import { LISTS, MAPS } from './layout';
-
 /**
- * The H store version. A store refuses any scope row whose stored version differs, under the scope
- * lock and before any write (fail closed; no in-place migrator). Layout stores `bot-turn-outcome.v4`
- * collaboration state: per-Bot threads with Turn ordinals and `Thread.session`, owner `reactions`,
- * `mailbox` reports, `threadCleanups`, `providers` state, duration/cost root budgets, and
- * `continue_thread` continuations.
+ * The H store version (#3524 Step 4b row-based Postgres store). A store refuses any scope row
+ * whose stored version differs, under the scope lock and before any write (fail closed; no
+ * in-place migrator). Collaboration state is stored row-by-row in the canonical Step 4
+ * `extension_rows` / `extension_places` tables alongside unified `runs` / `requests` / `queues`.
  */
-export const STORE_VERSION = 10;
-
-const names = (values: readonly string[]) => values.map(value => `'${value}'`).join(', ');
+export const STORE_VERSION = 12;
 
 /**
- * The example's own tables (#793 D2a). The SDK tables stay under the SDK migrations. The statements are
- * unqualified: the store runs them with `search_path` set to its own schema.
- * Scopes and keys hold `JSON.stringify(value)` (#793 O4). Bodies are `json`, so the stored text keeps its bytes (#793 O1).
- * `ordinal` is the insertion order of a row in its kind (#793 O2). It is set once and never changes.
+ * The hosted collaboration tables. The statements are unqualified: the store runs them with
+ * `search_path` set to its own schema.
+ * Scopes and keys hold `JSON.stringify(value)` (#793 O4) so lone surrogates and NUL bytes stay
+ * valid Postgres TEXT and never collide.
  */
 export const DDL = `
 CREATE TABLE IF NOT EXISTS scope (
   scope          text    PRIMARY KEY,
   state_version  integer NOT NULL CHECK (state_version >= 2),
-  -- The state with each map emptied and each list cleared: the scalars (revision, sequence,
-  -- team.external), the key order and which optional fields exist. It does not grow with history.
-  frame          json    NOT NULL,
   -- The earliest time that the K8 rule \`collaborationDue\` gives for this scope's state, or NULL for none. Each store
   -- transaction writes it from the state that it commits.
   due_at         bigint  CHECK (due_at >= 0),
@@ -41,31 +33,111 @@ CREATE TABLE IF NOT EXISTS scope (
   CHECK (switch_export IS NULL OR switch_import IS NULL)
 );
 CREATE INDEX IF NOT EXISTS scope_due ON scope (due_at, scope) WHERE due_at IS NOT NULL;
-CREATE TABLE IF NOT EXISTS dream_state (
-  scope    text PRIMARY KEY REFERENCES scope (scope),
-  body     json NOT NULL
+
+-- Canonical Step 4 unified host run & extension row tables (mirrors deploy/sql/0001_schema.sql:775-859,
+-- excluding the cloud-dataplane-only task_events_wake trigger).
+CREATE TABLE IF NOT EXISTS runs (
+  tenant_id    text COLLATE "C" NOT NULL,
+  id           text COLLATE "C" NOT NULL,
+  installation text COLLATE "C" NOT NULL,
+  agent        text COLLATE "C" NOT NULL,
+  lane         text COLLATE "C" NOT NULL,
+  queued_at    bigint,
+  wake         bigint,
+  ended        bigint,
+  body         text NOT NULL,
+  PRIMARY KEY (tenant_id, id)
 );
-CREATE TABLE IF NOT EXISTS provider_state (
-  scope    text PRIMARY KEY REFERENCES scope (scope),
-  body     json NOT NULL
+CREATE UNIQUE INDEX IF NOT EXISTS queued_runs
+  ON runs (tenant_id, installation, agent, lane, queued_at)
+  WHERE queued_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS waking_runs
+  ON runs (wake, tenant_id, id)
+  WHERE wake IS NOT NULL;
+CREATE INDEX IF NOT EXISTS ended_runs
+  ON runs (ended, tenant_id, id)
+  WHERE ended IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS requests (
+  tenant_id text COLLATE "C" NOT NULL,
+  run       text COLLATE "C" NOT NULL,
+  body      text NOT NULL,
+  PRIMARY KEY (tenant_id, run)
 );
-CREATE TABLE IF NOT EXISTS entity (
-  scope    text   NOT NULL REFERENCES scope (scope),
-  kind     text   NOT NULL,
-  key      text   NOT NULL,
-  ordinal  bigint NOT NULL CHECK (ordinal >= 0),
-  body     json   NOT NULL,
-  PRIMARY KEY (scope, kind, key),
-  UNIQUE (scope, kind, ordinal),
-  CONSTRAINT entity_kind_check CHECK (kind IN (${names(MAPS.map(([kind]) => kind))}))
+
+CREATE TABLE IF NOT EXISTS queues (
+  tenant_id    text COLLATE "C" NOT NULL,
+  installation text COLLATE "C" NOT NULL,
+  agent        text COLLATE "C" NOT NULL,
+  lane         text COLLATE "C" NOT NULL,
+  revision     bigint NOT NULL,
+  last         bigint NOT NULL,
+  holder       text COLLATE "C",
+  PRIMARY KEY (tenant_id, installation, agent, lane)
 );
-CREATE TABLE IF NOT EXISTS entry (
-  scope     text   NOT NULL REFERENCES scope (scope),
-  kind      text   NOT NULL CHECK (kind IN (${names(LISTS.map(([kind]) => kind))})),
-  position  bigint NOT NULL CHECK (position >= 0),
-  body      json   NOT NULL,
-  PRIMARY KEY (scope, kind, position)
+CREATE INDEX IF NOT EXISTS held_queues
+  ON queues (tenant_id, installation)
+  WHERE holder IS NOT NULL;
+
+CREATE OR REPLACE FUNCTION extension_row_approval_wake() RETURNS trigger
+  LANGUAGE plpgsql
+  AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    IF OLD.area = 'approvals' THEN
+      PERFORM pg_notify('byok_task_events_wake', md5(OLD.tenant_id || E'\\n' || OLD.key));
+    END IF;
+  ELSE
+    IF NEW.area = 'approvals' THEN
+      PERFORM pg_notify('byok_task_events_wake', md5(NEW.tenant_id || E'\\n' || NEW.key));
+    END IF;
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
+CREATE TABLE IF NOT EXISTS extension_rows (
+  tenant_id text COLLATE "C" NOT NULL,
+  area      text COLLATE "C" NOT NULL,
+  key       text COLLATE "C" NOT NULL,
+  revision  bigint NOT NULL,
+  wake      bigint,
+  body      text NOT NULL,
+  PRIMARY KEY (tenant_id, area, key)
 );
+CREATE INDEX IF NOT EXISTS waking_rows
+  ON extension_rows (area, wake, tenant_id, key)
+  WHERE wake IS NOT NULL;
+DROP TRIGGER IF EXISTS task_events_wake ON extension_rows;
+CREATE TRIGGER task_events_wake
+  AFTER INSERT OR UPDATE OR DELETE ON extension_rows
+  FOR EACH ROW
+  EXECUTE FUNCTION extension_row_approval_wake();
+
+CREATE TABLE IF NOT EXISTS extension_places (
+  tenant_id text COLLATE "C" NOT NULL,
+  area      text COLLATE "C" NOT NULL,
+  name      text COLLATE "C" NOT NULL,
+  grp       text COLLATE "C" NOT NULL,
+  at        bigint NOT NULL,
+  key       text COLLATE "C" NOT NULL,
+  PRIMARY KEY (tenant_id, area, name, grp, at, key)
+);
+CREATE INDEX IF NOT EXISTS places_of_rows
+  ON extension_places (tenant_id, area, key);
+
+CREATE TABLE IF NOT EXISTS actions (
+  tenant_id text COLLATE "C" NOT NULL,
+  key       text COLLATE "C" NOT NULL,
+  revision  bigint NOT NULL,
+  wake      bigint,
+  body      text NOT NULL,
+  PRIMARY KEY (tenant_id, key)
+);
+CREATE INDEX IF NOT EXISTS waking_actions
+  ON actions (wake, tenant_id, key)
+  WHERE wake IS NOT NULL;
+
 CREATE TABLE IF NOT EXISTS command (
   scope     text   NOT NULL REFERENCES scope (scope),
   key       text   NOT NULL,

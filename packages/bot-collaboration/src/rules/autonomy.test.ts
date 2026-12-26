@@ -49,7 +49,7 @@ it('still applies continue_thread on an executor thread in observe without recor
   const exec = setup('observe', 'task-exec', { thread: 'owner' });
   applyTurnOutcome(exec.state, 't1', 'task-exec', { continue_thread: { request: 'Draft it' } }, exec.ports);
   expect(exec.state.budgets.t1).toEqual({
-    continuation: 1, thread: 0, threadMessage: 0, spentDurationMs: 0, spentCost: 0, spentTokens: 0,
+    thread: 0, threadMessage: 0, spentDurationMs: 0, spentTokens: 0, ofMain: false,
     threadContinuations: { [exec.turn.threadId!]: 1 },
   });
   expect(Object.values(exec.state.turns).filter(row => row.source === 'continuation')).toHaveLength(1);

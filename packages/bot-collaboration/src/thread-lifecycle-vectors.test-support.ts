@@ -8,10 +8,10 @@ import { addMainThread, addThread, BOT_ACTIVE_THREADS_MAX, mainThreadId, routine
 import { applyBotForward, applyContinueThread, applyMessageThread, applyOpenThread, autoCloseDue, autoCloseIdleThreads, closeThread, completeThreadCleanup,
   openOwnerThread, readyThreadCleanups, renameThread, settleThreadCleanups, type CloseFacts, type ThreadActionState } from './rules/thread-actions.js';
 import { DEFAULT_ROOT_BUDGET, DEFAULT_ROOT_MAX_DURATION_MS, releaseRootBudget, reserveRootBudget,
-  ROOT_CONTINUATION_LIMIT, rootBudgetExhausted, rootBudgetPolicy, rootBudgetSpent, settleRootBudget, THREAD_CONTINUATION_LIMIT,
+  ROOT_CONTINUATION_LIMIT, rootBudgetExhausted, rootBudgetPolicy, rootBudgetSpent, rootContinuationCount, settleRootBudget, THREAD_CONTINUATION_LIMIT,
   type RootBudgetPolicy } from './rules/budget.js';
 import { consumeRootReports, flushThreadReports, latestThreadReport, mailboxDue, pendingThreadReports, recordThreadTurnReport,
-  THREAD_REPORT_DEBOUNCE_MS, THREAD_REPORT_SUMMARY_MAX_LENGTH, type MailboxTurnState } from './rules/mailbox.js';
+  renderThreadReportSummary, THREAD_REPORT_DEBOUNCE_MS, THREAD_REPORT_SUMMARY_MAX_LENGTH, type MailboxTurnState } from './rules/mailbox.js';
 import { applyTurnOutcome, type OutcomePorts, type OutcomeState } from './rules/outcome.js';
 import { commitCommand, type CommandPorts, type CommandState } from './rules/commands.js';
 import { botTurnInstruction } from './rules/context.js';
@@ -412,12 +412,13 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
         expect(recordThreadTurnReport(state, idleTurn, idleStatus, 'Checking periodically', 1_000, hasIntent)).toBeUndefined();
         expect(pendingThreadReports(state)).toEqual([]);
 
-        // Turn 1 in t1 finishes ready_for_review with > 300 code points summary (emoji safe!).
+        // Turn 1 in t1 finishes ready_for_review with > 300 code points status_note (rendered on read, emoji safe!).
         const turn1 = addTurn(state, { id: 'e1', root: 'rootA', source: 'thread_open', request: 'work 1', botId: 'main', threadId: t1, authority: 'owner' });
         turn1.status = 'succeeded'; turn1.conclusion = 'succeeded'; turn1.endSeq = ++state.sequence; turn1.endedAt = 1_000;
         const longSummary = '🚀'.repeat(350);
+        turn1.outcome = { status_note: longSummary };
         const r1 = recordThreadTurnReport(state, turn1, { threadId: t1, status: 'ready_for_review', reason: { kind: 'reply', turnId: 'e1', seq: turn1.endSeq } }, longSummary, 1_000, hasIntent)!;
-        expect([...r1.summary]).toHaveLength(THREAD_REPORT_SUMMARY_MAX_LENGTH);
+        expect([...renderThreadReportSummary(state, r1)]).toHaveLength(THREAD_REPORT_SUMMARY_MAX_LENGTH);
         expect(r1).toMatchObject({ threadId: t1, status: 'ready_for_review', turnId: 'e1', root: 'rootA', authority: 'owner' });
         expect(mailboxDue(state)).toEqual([1_000 + THREAD_REPORT_DEBOUNCE_MS]);
 
@@ -446,7 +447,7 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
         const turn3 = addTurn(state, { id: 'e3', root: 'rootA', source: 'thread_message', request: 'more', botId: 'main', threadId: t1, authority: 'owner' });
         turn3.status = 'failed'; turn3.conclusion = 'failed'; turn3.endSeq = ++state.sequence; turn3.endedAt = 4_500;
         const r3 = recordThreadTurnReport(state, turn3, {
-          threadId: t1, status: 'needs_you', reason: { kind: 'failed', turnId: 'e3', conclusion: 'failed' },
+          threadId: t1, status: 'needs_you', reason: { kind: 'failed', turnId: 'e3', conclusion: 'failed', reason: 'Crashed on retry' },
         }, 'Crashed on retry', 4_500, hasIntent)!;
         expect(r3.consumedBy).toBe(reportTurn.id);
         expect(reportTurn.authority).toBe('bot');
@@ -471,12 +472,14 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
         // Report from root A lands at t = 1000.
         const turnA = addTurn(state, { id: 'exec-A', root: 'rootA', source: 'thread_open', request: 'work A', botId: 'main', threadId: tA, authority: 'owner' });
         turnA.status = 'succeeded'; turnA.conclusion = 'succeeded'; turnA.endSeq = ++state.sequence; turnA.endedAt = 1_000;
+        turnA.outcome = { status_note: 'Summary from root A' };
         const repA = recordThreadTurnReport(state, turnA, { threadId: tA, status: 'ready_for_review', reason: { kind: 'reply', turnId: 'exec-A', seq: turnA.endSeq } },
           'Summary from root A', 1_000, hasIntent)!;
 
         // Report from root B lands at t = 2000 (inside the same 3 s window!).
         const turnB = addTurn(state, { id: 'exec-B', root: 'rootB', source: 'thread_open', request: 'work B', botId: 'main', threadId: tB, authority: 'owner' });
         turnB.status = 'succeeded'; turnB.conclusion = 'succeeded'; turnB.endSeq = ++state.sequence; turnB.endedAt = 2_000;
+        turnB.outcome = { status_note: 'Summary from root B' };
         const repB = recordThreadTurnReport(state, turnB, { threadId: tB, status: 'ready_for_review', reason: { kind: 'reply', turnId: 'exec-B', seq: turnB.endSeq } },
           'Summary from root B', 2_000, hasIntent)!;
 
@@ -556,10 +559,12 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
 
         const turnA = addTurn(state, { id: 'ea', root: 'rootA', source: 'thread_open', request: 'a', botId: 'main', threadId: tA, authority: 'owner' });
         turnA.status = 'succeeded'; turnA.conclusion = 'succeeded'; turnA.endSeq = ++state.sequence; turnA.endedAt = 100;
+        turnA.outcome = { status_note: 'A done' };
         const repA = recordThreadTurnReport(state, turnA, { threadId: tA, status: 'ready_for_review', reason: { kind: 'reply', turnId: 'ea', seq: turnA.endSeq } }, 'A done', 100, hasIntent)!;
 
         const turnB = addTurn(state, { id: 'eb', root: 'rootB', source: 'thread_open', request: 'b', botId: 'main', threadId: tB, authority: 'owner' });
         turnB.status = 'succeeded'; turnB.conclusion = 'succeeded'; turnB.endSeq = ++state.sequence; turnB.endedAt = 150;
+        turnB.outcome = { status_note: 'B done' };
         const repB = recordThreadTurnReport(state, turnB, { threadId: tB, status: 'ready_for_review', reason: { kind: 'reply', turnId: 'eb', seq: turnB.endSeq } }, 'B done', 150, hasIntent)!;
 
         const ownerA = addTurn(state, { id: 'uA', root: 'rootA', source: 'user', request: 'Check A', botId: 'main', threadId: mainId, authority: 'owner' });
@@ -567,7 +572,7 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
         expect(consumed.map(r => r.id)).toEqual([repA.id]);
         expect(repA.consumedBy).toBe('uA');
         expect(repB.consumedBy).toBeUndefined();
-        expect(latestThreadReport(state, tA)?.summary).toBe('A done');
+        expect(renderThreadReportSummary(state, latestThreadReport(state, tA)!)).toBe('A done');
         const pack = botTurnInstruction(state, ownerA, LIMITS);
         expect((pack.context as { reports?: Array<{ threadId: string; summary: string }> }).reports).toEqual([
           expect.objectContaining({ threadId: tA, summary: 'A done' }),
@@ -600,8 +605,8 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
         });
         expect(state.budgets.m1!.threadMessage).toBe(8);
         expect(state.rejected).toEqual([
-          { botId: 'main', threadId: mainId, taskId: 'task-msg', action: 'message_thread', reason: 'thread_message_budget_exhausted' },
-          { botId: 'main', threadId: mainId, taskId: 'task-msg', action: 'message_thread', reason: 'thread_message_budget_exhausted' },
+          expect.objectContaining({ botId: 'main', threadId: mainId, taskId: 'task-msg', action: 'message_thread', reason: 'thread_message_budget_exhausted' }),
+          expect.objectContaining({ botId: 'main', threadId: mainId, taskId: 'task-msg', action: 'message_thread', reason: 'thread_message_budget_exhausted' }),
         ]);
 
         // Consumed by the next Turn of `main`, NOT by `targets[0]`.
@@ -635,7 +640,7 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
             (_a, w) => { try { w(); } catch (e) { errors.push((e as Error).message); } });
           expect(errors).toEqual(['Continuation budget is 4']);
         }
-        expect(state.budgets[root]!.continuation).toBe(16);
+        expect(rootContinuationCount(state.budgets[root]!)).toBe(16);
 
         // 5th thread under the SAME root tries its 1st continuation -> hits root cap 16!
         const fifth = addTurn(state, { id: 'start-4', root, source: 'thread_open', request: 'go', botId: 'main', threadId: threads[4]!, authority: 'owner' });
@@ -655,10 +660,10 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
         expect(state.budgets.om!.thread).toBe(0);
       });
 
-      it('ADR-0083 / ADR-0085: default 2 h duration cap with no cost or token cap, adjustable caps, reserve/settle/release, and continue_thread refusal', () => {
+      it('ADR-0083 / ADR-0085: default 2 h duration cap with no token cap, adjustable caps, reserve/settle/release, and continue_thread refusal', () => {
         expect(DEFAULT_ROOT_MAX_DURATION_MS).toBe(2 * 60 * 60 * 1000);
         expect(rootBudgetPolicy()).toEqual({ maxDurationMs: 7_200_000 });
-        expect(rootBudgetPolicy({ maxDurationMs: 60_000, maxCost: 1.5, maxTokens: 1_000 })).toEqual({ maxDurationMs: 60_000, maxCost: 1.5, maxTokens: 1_000 });
+        expect(rootBudgetPolicy({ maxDurationMs: 60_000, maxTokens: 1_000 })).toEqual({ maxDurationMs: 60_000, maxTokens: 1_000 });
 
         const state = makeState();
         const work = openOwnerThread(state, 'main', { requestId: 'budget-work', title: 'Budget' }, 0);
@@ -670,24 +675,23 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
           return codes;
         };
 
-        // Reserve counts live elapsed duration; release drops unstarted run; settle records final duration/cost/tokens once.
+        // Reserve counts live elapsed duration; release drops unstarted run; settle records final duration/tokens once.
         reserveRootBudget(state, 'r1', 'exec-unstarted', 1_000);
         expect(rootBudgetSpent(state, 'r1', 5_000).durationMs).toBe(4_000);
         releaseRootBudget(state, 'r1', 'exec-unstarted');
         expect(rootBudgetSpent(state, 'r1', 5_000).durationMs).toBe(0);
 
-        reserveRootBudget(state, 'r1', 'exec-1', 1_000, 0.5);
+        reserveRootBudget(state, 'r1', 'exec-1', 1_000);
         expect(rootBudgetExhausted(state, 'r1', { maxDurationMs: 5_000 }, 6_000)).toBe(true);
-        expect(rootBudgetExhausted(state, 'r1', { maxCost: 0.5 }, 2_000)).toBe(true);
-        settleRootBudget(state, 'r1', 'exec-1', { durationMs: 3_000, cost: 0.4, tokens: 500 });
-        settleRootBudget(state, 'r1', 'exec-1', { durationMs: 99_000, cost: 99, tokens: 99_000 }); // idempotent
-        expect(rootBudgetSpent(state, 'r1', 10_000)).toEqual({ durationMs: 3_000, cost: 0.4, tokens: 500, settledDurationMs: 3_000, settledCost: 0.4, settledTokens: 500 });
+        settleRootBudget(state, 'r1', 'exec-1', { durationMs: 3_000, tokens: 500 });
+        settleRootBudget(state, 'r1', 'exec-1', { durationMs: 99_000, tokens: 99_000 }); // idempotent
+        expect(rootBudgetSpent(state, 'r1', 10_000)).toEqual({ durationMs: 3_000, tokens: 500, settledDurationMs: 3_000, settledTokens: 500 });
         expect(rootBudgetExhausted(state, 'r1', DEFAULT_ROOT_BUDGET, 10_000)).toBe(false);
 
         // Each axis refuses continue_thread with budget_exhausted while the others are far under their caps.
-        expect(refusals({ maxDurationMs: DEFAULT_ROOT_MAX_DURATION_MS, maxCost: 0.4 }, 'task-cost')).toEqual(['budget_exhausted']);
+        expect(refusals({ maxDurationMs: 3_000 }, 'task-dur')).toEqual(['budget_exhausted']);
         expect(refusals({ maxDurationMs: DEFAULT_ROOT_MAX_DURATION_MS, maxTokens: 500 }, 'task-tokens')).toEqual(['budget_exhausted']);
-        expect(state.budgets.r1!.continuation).toBe(0);
+        expect(rootContinuationCount(state.budgets.r1!)).toBe(0);
 
         // A per-root override (ADR-0085) merges over the Host default: raising the token cap lets the continuation through.
         state.budgets.r1!.policy = { maxTokens: 501 };

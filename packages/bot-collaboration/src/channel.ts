@@ -29,6 +29,10 @@ export interface Delivery {
   route: { kind: 'reply'; inboundId: string } | { kind: 'push'; pushRouteId: string };
   state: DeliveryState; attempts: number; nextAttemptAt?: number;
   platformMessageId?: string; code?: string; resendOf?: string;
+  /** Replacement delivery id set atomically by `resendUnknown` so superseded originals drop off actionable indexes (`GK4B4-006`). */
+  supersededBy?: string;
+  /** Next scheduled readback cursor timestamp for an `unknown` delivery (`GK4B5-002`) so unresolved readbacks progress fairly. */
+  nextReadbackAt?: number;
   /** Present on executor thread `needs_you` notifications (ADR-057 D10 R9). */
   notice?: ThreadNeedsYouNotice;
 }

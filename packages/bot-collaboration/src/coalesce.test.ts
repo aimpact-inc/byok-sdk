@@ -88,7 +88,7 @@ it('without a policy keeps the K8a state change byte for byte (S1)', () => {
     // The K8a input transaction, verbatim.
     const id = idOf(key), old = legacy.turns[id];
     if (old && old.request !== request) throw new Error('Input identity conflict');
-    legacy.budgets[id] ??= { continuation: 0, thread: 0, threadMessage: 0, spentDurationMs: 0, spentCost: 0, spentTokens: 0 };
+    legacy.budgets[id] ??= { thread: 0, threadMessage: 0, spentDurationMs: 0, spentTokens: 0, ofMain: true };
     addTurn(legacy, { id, root: id, source: 'user', request, botId: 'main', threadId: mainThreadId('main'), authority: 'owner' });
   }
   expect(JSON.stringify(state)).toBe(JSON.stringify(legacy));
@@ -102,7 +102,7 @@ it('without a policy keeps the K8a state change byte for byte (S1)', () => {
 it('takes the first input of an idle Bot at once, with the same Turn id and Request (S2)', () => {
   const state = team(), id = idOf('a');
   expect(admitUserInput(state, owner('a', 'hello'), POLICY, 1000)).toBe(id);
-  expect(state.turns[id]).toEqual({ id, root: id, source: 'user', request: 'hello', botId: 'main', threadId: mainThreadId('main'), ordinal: 1, authority: 'owner', inputIds: [id], status: 'queued' });
+  expect(state.turns[id]).toMatchObject({ id, root: id, source: 'user', request: 'hello', botId: 'main', threadId: mainThreadId('main'), ordinal: 1, authority: 'owner', inputIds: [id], status: 'queued', lane: 'foreground' });
   expect(state.inputs![id]).toEqual({ id, key: 'a', botId: 'main', threadId: mainThreadId('main'), request: 'hello', sender: 'owner', authority: 'owner', bytes: 5, receivedAt: 1000, batchId: id });
   expect(state.inputBatches![id]).toEqual({ id, botId: 'main', threadId: mainThreadId('main'), key: expect.any(String), inputIds: [id], bytes: 5,
     openedAt: 1000, sealAt: 11_000, state: 'sealed', sealReason: 'idle' });
@@ -151,8 +151,9 @@ it('merges consecutive inputs to a busy Bot into one batch Turn with framed mess
     `--- message 2/3 (6 bytes) ---\n{"inputId":"${b}","receivedAt":2000}\nsecond\n--- end message 2/3 ---`,
     `--- message 3/3 (10 bytes) ---\n{"inputId":"${c}","receivedAt":3000}\nthird 😀\n--- end message 3/3 ---`,
   ].join('\n'));
+  // Settled #3: batch.bytes counts body bytes only (5 + 6 + 10 = 21), excluding framing overhead.
   expect(state.inputBatches![a!]).toEqual({ id: a, botId: 'main', threadId: mainThreadId('main'), key: expect.any(String), inputIds: [a, b, c],
-    bytes: Buffer.byteLength(turn.request), openedAt: 1000, sealAt: 11_000, state: 'sealed', sealReason: 'idle' });
+    bytes: 5 + 6 + 10, openedAt: 1000, sealAt: 11_000, state: 'sealed', sealReason: 'idle' });
 });
 
 it('counts the window from the first input; a later input never extends it (S4)', () => {
@@ -195,20 +196,18 @@ it('opens a new batch at the item cap and drops no input (S7)', () => {
   expect(ids.map(id => state.inputs![id]!.batchId)).toEqual(turns);
 });
 
-it('seals before a merged Request passes maxBytes; a long single input stays unframed alone (S7, S9)', () => {
+it('seals before merged body bytes pass maxBytes (Settled #3); a long single input stays unframed alone (S7, S9)', () => {
   const policy = { ...POLICY, maxBytes: 1024 };
   const state = team(); occupy(state);
   const [a, b, c, d, e] = ['a', 'b', 'c', 'd', 'e'].map(key => idOf(key));
-  admitUserInput(state, owner('a', 'x'.repeat(300)), policy, 1000);
-  expect(admitUserInput(state, owner('b', 'x'.repeat(300)), policy, 1001)).toBe(a);
+  admitUserInput(state, owner('a', 'x'.repeat(400)), policy, 1000);
+  expect(admitUserInput(state, owner('b', 'x'.repeat(400)), policy, 1001)).toBe(a);
   const pair = state.inputBatches![a!]!;
-  expect(pair.bytes).toBe(Buffer.byteLength(pair.request!));
+  expect(pair.bytes).toBe(800);
   expect(pair.bytes).toBeLessThanOrEqual(1024);
-  const third = owner('c', 'x'.repeat(300));
-  expect(Buffer.byteLength(batchRequest([...pair.inputIds.map(id => state.inputs![id]!), { ...third, bytes: 300, receivedAt: 1002, batchId: a! }]))).toBeGreaterThan(1024);
+  const third = owner('c', 'x'.repeat(400));
   expect(admitUserInput(state, third, policy, 1002)).toBe(c);
-  expect(state.inputBatches![a!]).toMatchObject({ state: 'sealed', sealReason: 'bytes', inputIds: [a, b] });
-  expect(Buffer.byteLength(state.turns[a!]!.request)).toBeLessThanOrEqual(1024);
+  expect(state.inputBatches![a!]).toMatchObject({ state: 'sealed', sealReason: 'bytes', inputIds: [a, b], bytes: 800 });
   // A long input seals the open batch and stays alone and raw. The next input starts another batch.
   const long = '长'.repeat(1000);
   expect(admitUserInput(state, owner('d', long), policy, 1003)).toBe(d);
@@ -219,9 +218,9 @@ it('seals before a merged Request passes maxBytes; a long single input stays unf
   expect(Object.values(state.inputs!).map(input => input.batchId)).toEqual([a, a, c, d, e]);
 });
 
-it('does not merge inputs with another sender, authority, Bot or Bot configuration (S5)', () => {
+it('does not merge inputs with another sender, authority or Bot, while staying open across Bot config changes (S5 + Settled #2)', () => {
   const state = team('other'); occupy(state); occupy(state, 'other');
-  const [a, b, c, d, e] = ['a', 'b', 'c', 'd', 'e'].map(key => idOf(key));
+  const [a, b, c, d] = ['a', 'b', 'c', 'd'].map(key => idOf(key));
   admitUserInput(state, owner('a', 'owner text'), POLICY, 1000);
   expect(admitUserInput(state, { ...owner('b', 'guest text'), sender: 'guest' }, POLICY, 1001)).toBe(b);
   expect(admitUserInput(state, { ...owner('c', 'bot text'), authority: 'bot' }, POLICY, 1002)).toBe(c);
@@ -230,16 +229,16 @@ it('does not merge inputs with another sender, authority, Bot or Bot configurati
   const other = idOf('x', 'other');
   expect(admitUserInput(state, owner('x', 'to other', 'other'), POLICY, 1003)).toBe(other);
   expect(state.inputBatches![c!]!.state).toBe('open');
-  // A profile revision or model change seals at the next sync, and a new input after it starts a new batch.
+  // Settled #2: profile revision or model change does NOT split an open batch.
   expect(admitUserInput(state, owner('d', 'before update'), POLICY, 1004)).toBe(d);
   state.team.bots.main!.revision = '2';
   sealDueBatches(state, POLICY, 1005);
-  expect(state.inputBatches![d!]).toMatchObject({ state: 'sealed', sealReason: 'key_changed' });
+  expect(state.inputBatches![d!]!.state).toBe('open');
   expect(state.inputBatches![other]!.state).toBe('open');
-  expect(admitUserInput(state, owner('e', 'after update'), POLICY, 1006)).toBe(e);
+  expect(admitUserInput(state, owner('e', 'after update'), POLICY, 1006)).toBe(d);
   state.team.bots.main!.model = 'large';
-  expect(admitUserInput(state, owner('f', 'after model change'), POLICY, 1007)).toBe(idOf('f'));
-  expect(state.inputBatches![e!]).toMatchObject({ state: 'sealed', sealReason: 'key_changed', inputIds: [e] });
+  expect(admitUserInput(state, owner('f', 'after model change'), POLICY, 1007)).toBe(d);
+  expect(state.inputBatches![d!]).toMatchObject({ state: 'open', inputIds: [d, idOf('e'), idOf('f')] });
 });
 
 it('names the Host in the notice of a batch with bot authority', () => {
@@ -381,9 +380,9 @@ it('keeps every input in one batch, arrival order, frozen intents and the byte c
       expect(expand(Object.values(state.turns))).toEqual(arrivals[botId]);
       expect(expand(queue)).toEqual(arrivals[botId]!.filter(id => ledger.intents[hash(turnOf(id))]));
     }
-    // 4. A merged Request never exceeds maxBytes.
-    for (const turn of Object.values(state.turns)) {
-      if ((turn.inputIds?.length ?? 0) > 1) expect(Buffer.byteLength(turn.request)).toBeLessThanOrEqual(policy.maxBytes);
+    // 4. Merged message body bytes never exceed maxBytes (Settled #3).
+    for (const batch of Object.values(state.inputBatches ?? {})) {
+      if (batch.inputIds.length > 1) expect(batch.bytes).toBeLessThanOrEqual(policy.maxBytes);
     }
   }
 });

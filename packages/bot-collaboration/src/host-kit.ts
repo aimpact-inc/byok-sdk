@@ -34,7 +34,7 @@ export function botTurnInstruction<R extends ContextRoutine>(options: BotTurnIns
 }
 export type { InstructionLimits } from './rules/context.js';
 export { HostIntentError } from './rules/cancel.js';
-export { ThreadError } from './rules/threads.js';
+export { forwardTurnId, ThreadError, turnReactionRefs } from './rules/threads.js';
 export { IntentOutcomeError } from './adapter-steps.js';
 export { RetentionRefused, retainRoots } from './retention.js';
 export type { RetentionFacts, RetentionInput, RetentionRefusedCode, RetentionLimits, RetentionResult, RetentionStore } from './retention.js';
@@ -45,16 +45,19 @@ export { contextTurns, historyRowFromTurn, type ContextTurn } from './rules/cont
 export { classifyInbound, inboundKey } from './channel.js';
 export type { ChannelOptions, ChannelPort, Conversation, Delivery, DeliveryState, InboundClass, InboundMessage, Principal, PushRoute, ReplyRoute, ThreadNeedsYouNotice } from './channel.js';
 export { DEFAULT_INSTRUCTION_MAX_BYTES, minimumInstructionBytes } from './rules/context.js';
-export { COORDINATOR_SYSTEM_PROMPT, EXECUTOR_SYSTEM_PROMPT, SYSTEM_PROMPT, SYSTEM_PROMPT_MAX, applyDraftChoices, contextPack, outcomeOffer, outcomeSchema,
+export { COORDINATOR_SYSTEM_PROMPT, EXECUTOR_SYSTEM_PROMPT, SYSTEM_PROMPT, SYSTEM_PROMPT_MAX, applyDraftChoices, confirmableSpecOf, contextPack, outcomeOffer, outcomeSchema,
   runDeadlineOf, turnRole, DEFAULT_CONTEXT_MAX_BYTES, DEFAULT_CONTEXT_TURN_LIMIT, DEFAULT_HANDOFF_BUDGETS, DRAFT_CHOICE_MAX_LENGTH,
   DRAFT_CHOICE_VALUES_MAX } from './schema.js';
 export type { CheckedOffer, ConfirmableSpec, CoordinatorContext, DraftChoices, MainAction, OutcomeOffer, PromptRole, ProviderSummary, TurnAction, TurnRole } from './schema.js';
-export type { Card, CardConfirmer, CollaborationState, InputBatch, MessageRef, PendingCard, SealReason, Thread, ThreadOrigin, Turn, TurnSource, UserInput } from './model.js';
-export { PROPOSE_RULE_ACTION, PROPOSE_RULE_RUN_DEADLINE_MS, type MatchStandingRule, type ProposeRuleDraft } from './rules/standing-rules.js';
+export type { Card, CardConfirmer, CardOutcome, CollaborationState, InputBatch, MessageRef, PendingCard, SealReason, StandingRulesState, StoredStandingRule, Thread, ThreadOrigin, Turn, TurnSource, UserInput } from './model.js';
+export { activeStandingRules, allowStoredStandingRule, confirmableActionDigest, defaultActionDigest, matchStoredStandingRule, NO_ACCOUNT_TARGET, PROPOSE_RULE_ACTION, revokeStoredStandingRule, sameStandingRuleTarget, standingRuleKey, type MatchStandingRule, type ProposeRuleDraft, type StandingRuleScope, type StandingRuleTarget } from './rules/standing-rules.js';
+export { renderThreadReportSummary } from './rules/mailbox.js';
+export { botCollaborationRowCodec, k8RowPlaces, k8RowWake } from './row-codec.js';
+export * from './row-store/index.js';
 export { threadFacts } from './thread-status.js';
 export { BOT_DREAM, BOT_ROUTINE, botRoutines } from './routines.js';
 export { DEFAULT_DREAM_MAX_DURATION_MS, DREAM_WAIT_MS, type DreamBot, type DreamingOptions, type DreamRecord, type DreamSkip, type DreamState, type OpenDream } from './dream.js';
-export { CommitConflict, commitInLedger, retainInLedger, revisionOf, supersedeWaitingRoutine, type CardConnector, type CardStart } from './commit.js';
+export { CommitConflict, commitInLedger, retainInLedger, revisionOf, supersedeWaitingRoutine, type CardConnector, type CardFind, type CardStart } from './commit.js';
 export type { Command, CommandPorts, CommitRequest, CommitResult, Disposition, OutboxIntent } from './commit.js';
 export type { BotRoutine, BotRoutineInput, RoutineSummary } from './routines.js';
 export type { BotProfile, TeamState } from './team-model.js';
@@ -72,7 +75,7 @@ export { isOwner, verified } from './channel.js';
 export { admitUserInput } from './coalesce.js';
 export { acceptDeliveryEcho, readbackDelivery, recoverDelivery, settleDelivery, startDelivery, supersededDeliveryIds, unknownDelivery } from './delivery.js';
 export { cleanReplyTokens, deliveryRoute, echoCandidates, enablePush, promoteStaged, queueDelivery, queueNeedsYouNotice, refuseRoute, rememberInbound, resendUnknown,
-  revokePush, type IntentConclusions } from './delivery-routing.js';
+  revokePush, withholdTaskStaged, type IntentConclusions } from './delivery-routing.js';
 export { checkDreamInstruction, dreamHolds, dreamIntentIds, dreamPolicy, dreamYield, reconcileDreamRoutines, recordDream, syncDreams, type DreamSync } from './dream.js';
 export { exportMarkOf, type SwitchExportMark, type SwitchHeader } from './migration.js';
 export { stateOf } from './model.js';

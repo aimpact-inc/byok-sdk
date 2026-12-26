@@ -51,6 +51,22 @@ export function memoryWarningOfTerminal(envelope: TerminalEnvelope | undefined):
   return change?.outcome === 'reader-attributed' ? change.paths : undefined;
 }
 
+/** Concise terminal result text carried by a `task.complete` or `task.fail` envelope, for render-on-read reports. */
+export function terminalSummaryText(envelope: TerminalEnvelope | undefined): string | undefined {
+  if (!envelope) return undefined;
+  if (envelope.type === 'task.complete') {
+    const payload = envelope.payload as { finalMessage?: unknown; summary?: unknown };
+    const finalMessage = typeof payload.finalMessage === 'string' && payload.finalMessage.trim() ? payload.finalMessage : undefined;
+    if (finalMessage !== undefined) return finalMessage;
+    return typeof payload.summary === 'string' && payload.summary.trim() ? payload.summary : undefined;
+  }
+  if (envelope.type === 'task.fail') {
+    const payload = envelope.payload as { reason?: unknown };
+    return typeof payload.reason === 'string' && payload.reason.trim() ? payload.reason : undefined;
+  }
+  return undefined;
+}
+
 function stepTokens(step: TerminalInferenceUsageStep, runtime: TerminalInferenceUsage['runtime']): number | undefined {
   if (step.totalTokens !== undefined) return step.totalTokens;
   if (runtime === 'claude') {

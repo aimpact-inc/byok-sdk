@@ -215,21 +215,34 @@ describe.skipIf(POSTGRES_URL === undefined)('H reconciliation edge cases on real
     expect(await run(sdk.port)).toEqual({ concluded: 1, failed: [] });
     const count = async (sql: string) => (await opened!.pool.query<{ n: string }>(sql, [storedKey(scope)])).rows[0]!.n;
     expect(await count(`SELECT count(*)::text AS n FROM ${table('routine')} WHERE scope = $1`)).toBe('0');
-    expect(await count(`SELECT count(*)::text AS n FROM ${table('entity')} WHERE scope = $1 AND kind = 'would_do'`)).toBe('1');
+    expect(await count(`SELECT count(*)::text AS n FROM ${table('extension_rows')} WHERE tenant_id = $1 AND area = 'k8.would_do'`)).toBe('1');
     expect(await count(`SELECT count(*)::text AS n FROM ${table('outbox')} WHERE scope = $1 AND kind = 'projection' AND key LIKE '"would-do:%'`)).toBe('1');
-    expect((await opened!.pool.query<{ frame: string }>(`SELECT frame::text FROM ${table('scope')} WHERE scope = $1`, [storedKey(scope)])).rows[0]!.frame)
-      .toContain('"wouldDo":{}');
+    expect((await opened!.pool.query<{ body: string }>(
+      `SELECT body FROM ${table('extension_rows')} WHERE tenant_id = $1 AND area = 'k8.meta' AND key = '"frame"'`,
+      [storedKey(scope)],
+    )).rows[0]!.body).toContain('"wouldDo":{}');
     // A row without turnId is refused without being changed.
-    const entity = table('entity'), { rows: [stored] } = await opened!.pool.query<{ key: string; body: Record<string, unknown> }>(
-      `SELECT key, body FROM ${entity} WHERE scope = $1 AND kind = 'would_do'`, [storedKey(scope)]);
-    const { turnId, ...old } = stored!.body;
+    const extRows = table('extension_rows');
+    const { rows: [stored] } = await opened!.pool.query<{ key: string; body: string }>(
+      `SELECT key, body FROM ${extRows} WHERE tenant_id = $1 AND area = 'k8.would_do'`,
+      [storedKey(scope)],
+    );
+    const { turnId, ...old } = JSON.parse(stored!.body) as Record<string, unknown>;
     expect(turnId).toBe('q1');
-    await opened!.pool.query(`UPDATE ${entity} SET body = $2::json WHERE scope = $1 AND kind = 'would_do'`, [storedKey(scope), JSON.stringify(old)]);
-    const select = await opened!.pool.query<{ sql: string }>("SELECT format('SELECT body::text FROM %I.entity WHERE scope = $1 AND kind = ''would_do''', $1::text) AS sql", [store().schema]);
-    const before = (await opened!.pool.query(select.rows[0]!.sql, [storedKey(scope)])).rows;
+    await opened!.pool.query(
+      `UPDATE ${extRows} SET body = $2 WHERE tenant_id = $1 AND area = 'k8.would_do'`,
+      [storedKey(scope), JSON.stringify(old)],
+    );
+    const before = (await opened!.pool.query(
+      `SELECT body FROM ${extRows} WHERE tenant_id = $1 AND area = 'k8.would_do'`,
+      [storedKey(scope)],
+    )).rows;
     await expect(store().migrate()).rejects.toMatchObject({ code: 'would_do_unsupported_old' });
     await expect(store().read(scope)).rejects.toMatchObject({ code: 'would_do_unsupported_old' });
-    expect((await opened!.pool.query(select.rows[0]!.sql, [storedKey(scope)])).rows).toEqual(before);
+    expect((await opened!.pool.query(
+      `SELECT body FROM ${extRows} WHERE tenant_id = $1 AND area = 'k8.would_do'`,
+      [storedKey(scope)],
+    )).rows).toEqual(before);
   });
 
   it('reports a scope where the pass recorded a first claim with no conclusion, and not a claim recorded before (#793 D2f-5)', async () => {

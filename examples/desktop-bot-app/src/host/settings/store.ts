@@ -10,7 +10,7 @@ export type { DreamingSetting, HostSettings, NextPromptSetting };
  */
 export const settingsFile = (hostStorageRoot: string): string => path.join(hostStorageRoot, 'host', 'settings.json');
 
-export const DEFAULT_SETTINGS: HostSettings = { dreaming: { enabled: true, models: [] }, nextPrompt: { enabled: true } };
+export const DEFAULT_SETTINGS: HostSettings = { dreaming: { enabled: false, models: [] }, nextPrompt: { enabled: true } };
 
 export class SettingsDamagedError extends Error {
   constructor(file: string, detail: string) {

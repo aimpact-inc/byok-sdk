@@ -50,9 +50,16 @@ it('checks published ledger fixtures without modifying their files (#2032, #2286
     expect(inspectLedger(file, fixture.ledgerTenant!)).toMatchObject({ store, verdict: expected, ...(expected === 'rejected' ? { code: 'host_store_format_unsupported' } : {}) });
     const database = new DatabaseSync(file, { readOnly: true });
     try {
-      const row = database.prepare('SELECT body FROM host_ledger WHERE tenant = ?').get(fixture.ledgerTenant!) as { body: string };
-      expect(stateOf(JSON.parse(row.body).application).switchExport).toEqual({ digest: expect.stringMatching(/^[a-f0-9]{64}$/),
-        exportedAt: 1_000_000, devices: [{ deviceId: 'fixture-device', frozenRevision: 1 }] });
+      const hasLegacy = database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='host_ledger'").get();
+      if (hasLegacy) {
+        const row = database.prepare('SELECT body FROM host_ledger WHERE tenant = ?').get(fixture.ledgerTenant!) as { body: string };
+        expect(stateOf(JSON.parse(row.body).application).switchExport).toEqual({ digest: expect.stringMatching(/^[a-f0-9]{64}$/),
+          exportedAt: 1_000_000, devices: [{ deviceId: 'fixture-device', frozenRevision: 1 }] });
+      } else {
+        const row = database.prepare("SELECT body FROM extension_rows WHERE tenant_id = ? AND area = 'k8.meta' AND key = 'switchExport'").get(fixture.ledgerTenant!) as { body: string };
+        expect(JSON.parse(row.body)).toEqual({ digest: expect.stringMatching(/^[a-f0-9]{64}$/),
+          exportedAt: 1_000_000, devices: [{ deviceId: 'fixture-device', frozenRevision: 1 }] });
+      }
     } finally { database.close(); }
     expect(readFileSync(file)).toEqual(before);
     expect(readdirSync(join(directory, label)).sort()).toEqual(names);

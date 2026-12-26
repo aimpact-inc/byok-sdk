@@ -36,20 +36,18 @@ appliesTo:
 | [ADR-0035](ADR-0035-public-package-topology.md) 决定 1 | `server` 要不要独立成包 | 独立，依赖 `cloud` | 和 `cloud` 合成 `host`，Node 监听放在子入口 | [ADR-0002](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0002-crate-topology.md) |
 | [ADR-0038](ADR-0038-bot-platform.md) 决定 11 | 哪些拒绝会重试 | 只重试两个 busy 代码 | 按设备给的“可重试”标记 | [ADR-0009](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0009-runs-and-queue.md) |
 | [ADR-0046](ADR-0046-bot-shape-agent-unit.md) D4 | Bot 协作包能依赖谁 | 依赖 `client`，`persona.ts` 和 `personal-host.ts` 用到它 | 只依赖 `host`、`store`、`kernel`、`wire` | [ADR-0008](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0008-bot-collaboration-crate.md) |
-| [ADR-0049](ADR-0049-host-owned-bot-dreaming.md) D2 | 做梦的默认值 | 默认开启 | 默认关闭，由用户打开 | [ADR-0012](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0012-placement-of-remaining-features.md) |
-| [ADR-0057](ADR-0057-bot-threads.md) 线程和回合 | 排队上限、消息合并、取消和停用、主线程续接、回报、重新排队 | 见 `packages/bot-collaboration/src/rules` | 规则 1 到 6、14、15、18 | [Bot 规则“已定”](https://github.com/aimpact-inc/byok-rust/blob/main/docs/research/2026-12-23-bot-rules.md#已定) |
-| [ADR-0058](ADR-0058-external-effect-tools.md) D2 | 动作超时后才查到的结果 | 不收，卡片停在“未知” | 收第一个查到的结果。批准后 24 小时没开始的动作不再执行 | [Bot 规则 7、13](https://github.com/aimpact-inc/byok-rust/blob/main/docs/research/2026-12-23-bot-rules.md#已定) |
 | [ADR-0064](ADR-0064-model-profiles-and-provider-selection.md) D2 | 模型档案放在哪里 | `@byok-sdk/protocol` | 归产品，由 Host 提供 | [ADR-0006](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0006-sdk-and-product-boundary.md) |
-| [ADR-0084](ADR-0084-standing-rules.md) 决策 2 | 长期免确认规则认什么 | Bot 和动作名 | 再加上动作的定义和账号，任一变了就要重新同意 | [Bot 规则 8、12](https://github.com/aimpact-inc/byok-rust/blob/main/docs/research/2026-12-23-bot-rules.md#已定) |
 
 这几条在 `byok-rust` 有决定，本仓以前没有 ADR，也照它改：
 
 | 决定 | 现在 | 依据 |
 | --- | --- | --- |
-| 执行的状态只由一个函数决定，一个决定一次提交 | 两份 `task-attempts.ts` 各判断一次；受理和终态分几次写 | [ADR-0003](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0003-one-kernel-one-commit.md) |
-| Run 和它的 Attempt 在同一次提交里改变，按行存储 | 分开写；Host 账本一个租户一份 JSON | [ADR-0009](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0009-runs-and-queue.md) |
 | 时间由调用方给，等待用时长表示 | 一部分代码自己读系统时间；等待期限是一个时刻 | [ADR-0009](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0009-runs-and-queue.md) |
 | 技能和 MCP 网关的机制归 SDK，领域内容归插件 | 机制已经在 SDK；报告布局和 `cloudflareCli` 还在协议包和设备端 | [ADR-0006](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0006-sdk-and-product-boundary.md) |
+
+已完成并从上表移除的条目（[#3524](https://github.com/aimpact-inc/byok-sdk/issues/3524)）：
+- 纯状态核单次提交与统一按行存储（`decideAttempt` / `decideRun` / `decideHeadApproval` + SQLite/Postgres `runs`/`requests`/`queues`/`extension_rows`/`extension_places`，`run.json` 与 `attempt.json` 全量一致）。
+- [ADR-0049](ADR-0049-host-owned-bot-dreaming.md) D2（做梦默认关闭）、[ADR-0057](ADR-0057-bot-threads.md)（Bot 线程与回合规则 1–6、14–18 与按行存储）、[ADR-0058](ADR-0058-external-effect-tools.md) D2（24h 批准启动期限、`Unknown -> Later` / `find` 与 24h `not_found_out`）、[ADR-0084](ADR-0084-standing-rules.md)（长期规则按 `(owner, scope, action, actionDigest, target)` 存于 Bot 行存储，单次提交 `propose_rule` 与 `ApproveAlways`）。
 
 盯盘已于 [#3525](https://github.com/aimpact-inc/byok-sdk/issues/3525) 完整移出 `bot-collaboration` 和 `protocol`，成为产品组装的可插拔插件（合约在 `@byok-sdk/watch-worker/contract`，Host 侧规则、独立 `watch.sqlite` 存储与崩溃安全命中确认桥在 `@byok-sdk/watch-worker/host`）。核心只留下通用的 `BotCollaboration.input(..., { threadId: mainThreadId(botId), authority: 'bot' })`；命中送到主线程 `main`，由主线程决定是否回复、提问或开线程，[ADR-0059](ADR-0059-watch-triggers.md) D7 和 [ADR-0063](ADR-0063-watch-source-channel-decoupling.md) D4.2 已同步修订。这个插件是产品组装的扩展包，不是只能装技能和 MCP server 的 Agent Plugins 文件夹。
 

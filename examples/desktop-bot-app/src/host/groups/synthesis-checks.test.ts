@@ -606,7 +606,7 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
     const fx = await openFixture({ now: () => clock });
     for (const bot of [WRITER, READER]) await fx.conversation.saveBot(bot);
     // Standing rule auto-confirms `create_bot` cards proposed by READER with `by: 'rule'`.
-    fx.store.addStandingRule({ botId: READER.id, action: CREATE_BOT_ACTION });
+    await fx.conversation.bot.allowRule({ scope: { scope: 'bot', botId: READER.id }, action: CREATE_BOT_ACTION });
     const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, changed: () => {} });
     topics.saveGroup(groupProfile({ id: 'desk', name: 'Desk', announcement: '' }));
 

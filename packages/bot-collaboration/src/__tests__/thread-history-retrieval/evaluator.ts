@@ -471,7 +471,6 @@ export function buildEvalScenario(options: ScenarioOptions): EvalScenario {
       expiresAt: baseMs + 86_400_000,
       action: { action: 'send_message', summary: `Settled card ${i}`, draft: { text: `settled-draft-${i}` } },
       result: { sent: true },
-      decisionReported: true,
     };
     state.questions[qid] = {
       id: qid,

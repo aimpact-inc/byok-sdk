@@ -2,7 +2,8 @@ import type { VectorTestApi } from './vector-test-api.js';
 import { hash } from '@byok-sdk/server/execution-core';
 import { template } from './k4-fixtures.test-support.js';
 import type { CollaborationState } from './model.js';
-import { outcomeSchema } from './schema.js';
+import { DEFAULT_CONFIRMABLE, outcomeSchema } from './schema.js';
+import { confirmableActionDigest, NO_ACCOUNT_TARGET } from './rules/standing-rules.js';
 import { CommitConflict, type CommitRequest, type CommitResult } from './rules/commit.js';
 import type { Command } from './rules/commands.js';
 import { CARD_CANCELLED_BEFORE_START, CONNECTOR_OUTCOME_UNKNOWN, type CardSettle, type CardSettleResult } from './rules/cards.js';
@@ -44,7 +45,15 @@ export function seedCollaboration(state: CollaborationState, team: SeedTeam = 'l
   addTurn(state, { id: 't1', root: 't1', botId: 'main', threadId: mainThreadId('main'), source: 'user', request: 'Work', authority: 'owner' }).status = 'processing';
   state.schemas.t1 = outcomeSchema('main', state, state.turns.t1, ['default'], [], undefined, undefined, undefined, ['default']);
   state.questions.q1 = { id: 'q1', turnId: 't1', value: { question: 'Go?', answerKind: 'text' } };
-  state.cards.c1 = { id: 'c1', turnId: 't1', action: { action: 'send_message', summary: 'Send', draft: { text: 'hi' } }, state: 'pending', expiresAt: 0 };
+  state.cards.c1 = {
+    id: 'c1',
+    turnId: 't1',
+    action: { action: 'send_message', summary: 'Send', draft: { text: 'hi' } },
+    actionDigest: confirmableActionDigest(DEFAULT_CONFIRMABLE[0]!),
+    target: NO_ACCOUNT_TARGET,
+    state: 'pending',
+    expiresAt: 0,
+  };
   if (team === 'external') state.team.external = { revision: 1 };
 }
 const input = (key: string, request = 'Hello'): Extract<Command, { kind: 'input' }> => ({ kind: 'input', threadId: mainThreadId('main'), key, request, sender: 'owner' });
@@ -225,7 +234,8 @@ export function commitVectors({ describe, it, expect }: VectorTestApi, name: str
       // The would-do projection is part of the commit result, so a recorded replay carries it too. L records no callback command.
       expect(first.outbox).toEqual([{ kind: 'projection', id: `would-do:${wouldDoRows(state)[0]!.id}` }]);
       if (replay.revision === first.revision) expect(replay).toEqual(first);
-      expect(state.rejected).toEqual([]);
+      // Improvement #16: observe gate also records a `reason: 'observe'` rejection with detail (idempotent on replay).
+      expect(state.rejected).toEqual([expect.objectContaining({ botId: 'main', action: 'create_routine', reason: 'observe' })]);
     });
 
     it('returns the outbox rows that the commit wrote', async () => {
@@ -458,7 +468,7 @@ export function cardVectors({ describe, it, expect }: VectorTestApi, name: strin
       });
       await subject.sync(VECTOR_NOW + 10);
       const state = await subject.state();
-      expect(state.cards.c1).toMatchObject({ state: 'expired', decisionReported: true });
+      expect(state.cards.c1).toMatchObject({ state: 'expired' });
       expect(await subject.projection('card:c1:expired')).toEqual([expect.objectContaining({ id: 'c1', state: 'expired' })]);
       expect(state.turns[result]).toBeUndefined();
       // The Turn that froze in the same sync sees the expiry in its ContextPack.
@@ -485,17 +495,13 @@ export function cardVectors({ describe, it, expect }: VectorTestApi, name: strin
       expect(await subject.stored()).toBe(before);
     });
 
-    it('holds a confirmed card until its action has a result, then reports it with the result', async () => {
+    it('holds a confirmed card without emitting a projection or Turn until settled (Correction #13)', async () => {
       const subject = await opened(VECTOR_NOW + 60_000);
       await decide(subject, 'confirmed');
       await subject.sync(VECTOR_NOW);
       expect(await subject.projection('card:c1:confirmed')).toEqual([]);
       expect((await subject.state()).turns[result]).toBeUndefined();
-      await subject.change(state => { Object.assign(state.cards.c1!, { result: { sent: true }, conclusion: 'succeeded' }); });
-      await subject.sync(VECTOR_NOW);
-      expect(await subject.projection('card:c1:confirmed')).toEqual([expect.objectContaining({ id: 'c1', state: 'confirmed', result: { sent: true } })]);
-      expect((await subject.state()).turns[result]).toMatchObject({ source: 'action_result',
-        request: JSON.stringify({ cardId: 'c1', state: 'confirmed', conclusion: 'succeeded', result: { sent: true } }) });
+      // Settled cards create their projection & action_result Turn atomically inside `settleCardRun` / `cancelCardRun` (covered by cardCallVectors).
     });
   });
 }

@@ -63,6 +63,25 @@ type OutboxRow = { key: string; kind: 'projection' | 'delivery' | 'card' | 'home
 export async function hostedSwitchContent(client: PoolClient, scope: string, state: CollaborationState, header: SwitchHeader): Promise<SwitchContent> {
   const scopeKey = storedKey(scope), rows = <T extends object>(text: string) => client.query<T>(text, [scopeKey]).then(found => found.rows);
 
+  // GK4B2-005: symmetric H->L fail-closed guard matching local `switchContent`: refuse sealing when unsupported Step 4 tables hold tenant rows.
+  const unsupportedTables: string[] = [];
+  for (const [label, sql] of [
+    ['runs', 'SELECT 1 FROM runs WHERE tenant_id = $1 LIMIT 1'],
+    ['requests', 'SELECT 1 FROM requests WHERE tenant_id = $1 LIMIT 1'],
+    ['queues', 'SELECT 1 FROM queues WHERE tenant_id = $1 LIMIT 1'],
+    ['actions', 'SELECT 1 FROM actions WHERE tenant_id = $1 LIMIT 1'],
+    ['extension_rows', `SELECT 1 FROM extension_rows WHERE tenant_id = $1 AND area NOT LIKE 'k8.%' LIMIT 1`],
+  ] as const) {
+    const found = await client.query(sql, [scopeKey]);
+    if (found.rows.length > 0) unsupportedTables.push(label);
+  }
+  if (unsupportedTables.length > 0) {
+    refuse(
+      'invalid',
+      `Switch export format v${SWITCH_EXPORT_VERSION} cannot transfer Step 4 tenant state (${unsupportedTables.join(', ')})`,
+    );
+  }
+
   const archivedRows = await rows<{ namespace: string; id: string; body: Json; expires_at: string | null }>(
     'SELECT namespace, id, body, expires_at::text FROM archived_row WHERE scope = $1');
   const archived: ArchivedRecord[] = archivedRows.map(row =>

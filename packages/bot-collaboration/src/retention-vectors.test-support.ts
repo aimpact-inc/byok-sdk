@@ -26,10 +26,10 @@ const input = (key: string): Extract<Command, { kind: 'input' }> => ({ kind: 'in
 /** A settled Turn `id` of Bot `main` that is its own root, with an answered question and a reported card. */
 function settledRoot(state: CollaborationState, id: string): void {
   state.turns[id] = { id, root: id, botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: id, status: 'succeeded', conclusion: 'succeeded', reported: true, authority: 'owner' };
-  state.budgets[id] = { continuation: 0, thread: 0, threadMessage: 0, spentDurationMs: 0, spentCost: 0, spentTokens: 0 };
+  state.budgets[id] = { thread: 0, threadMessage: 0, spentDurationMs: 0, spentTokens: 0 };
   state.questions[`${id}:q`] = { id: `${id}:q`, turnId: id, value: { question: 'Go?', answerKind: 'text' }, answer: 'yes' };
   state.cards[`${id}:c`] = { id: `${id}:c`, turnId: id, action: { action: 'send_message', summary: 'Send', draft: { text: 'hi' } },
-    state: 'expired', expiresAt: 0, decisionReported: true };
+    state: 'expired', expiresAt: 0 };
   state.rejected.push({ botId: 'main', threadId: mainThreadId('main'), taskId: `${id}:task`, action: 'continue_thread', reason: 'budget_exhausted', consumedBy: id });
   (state.wouldDo ??= {})[`${id}:w`] = wouldDo(`${id}:w`, id, 'create_routine');
 }
@@ -109,10 +109,10 @@ export function retentionVectors({ describe, it, expect }: VectorTestApi, name: 
         ['an open Turn', state => { state.turns.r1!.status = 'processing'; delete state.turns.r1!.conclusion; }, 'A Turn of the root is not concluded'],
         ['an open question', state => { delete state.questions['r1:q']!.answer; }, 'A question of the root is unanswered'],
         ['a pending card', state => { state.cards['r1:c']!.state = 'pending'; }, 'A card of the root is not settled'],
-        ['an unreported card', state => { delete state.cards['r1:c']!.decisionReported; }, 'A card of the root is not settled'],
+        ['an unsettled confirmed card', state => { state.cards['r1:c']!.state = 'confirmed'; }, 'A card of the root is not settled'],
         ['an active budget run', state => { state.budgets.r1!.active = { run1: { startedAt: 0 } }; }, 'A budget run of the root is active'],
         ['an unconsumed mailbox report', state => {
-          state.mailbox = { reports: { rep: { id: 'rep', botId: 'main', threadId: mainThreadId('main'), status: 'ready_for_review', summary: 'Done',
+          state.mailbox = { reports: { rep: { id: 'rep', botId: 'main', threadId: mainThreadId('main'), status: 'ready_for_review',
             turnId: 'r1', root: 'r1', authority: 'owner', createdAt: 0 } } };
         }, 'A mailbox report of the root is unconsumed'],
         ['an open input batch', state => { state.inputBatches = { r1: inputBatch('open') }; }, 'The input batch of the root is not settled'],

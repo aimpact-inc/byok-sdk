@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { PROVIDER_ENUM_MAX, type AgentRef, type HandoffPackBudgets, type UpdateRoutineAction } from '@byok-sdk/protocol';
 import type { ByokServer, CreateByokServerOptions, DueWake } from '@byok-sdk/server';
-import { HostExecutionCore, type ExecutionServer, type HostOptions, type Intent, type IntentInput, type OutcomeTransaction,
+import { HostExecutionCore, type ExecutionServer, type HostOptions, type HostRowTransaction, type Intent, type IntentInput, type OutcomeTransaction,
   type MessageTransaction } from '@byok-sdk/server/execution-core';
 import type { HostJobHandler, Routine } from '@byok-sdk/server/execution-core';
 import { HostLedger, MIN_TOMBSTONE_RETENTION_MS, time, type CompactionResult, type Conclusion } from '@byok-sdk/server/execution-core';
@@ -12,12 +12,12 @@ import { newBudget } from './rules/turn.js';
 import { mainThreadId, threadOf, threadStatus, type ThreadRuntimeFacts, type ThreadStatus } from './rules/threads.js';
 import { completeThreadCleanup, readyThreadCleanups } from './rules/thread-actions.js';
 import { threadFacts } from './thread-status.js';
-import { type CheckedOffer, type ConfirmableSpec, type ContextTurn, type DraftChoices, type OutcomeOffer } from './schema.js';
+import { confirmableSpecOf, outcomeOffer, type CheckedOffer, type ConfirmableSpec, type ContextTurn, type DraftChoices, type OutcomeOffer } from './schema.js';
 import { rootBudgetOverride, rootBudgetPolicy, rootBudgetSpent, type RootBudgetPolicy } from './rules/budget.js';
 import type { IntentCancelResult, TurnCancelResult } from './rules/cancel.js';
 import type { Command, CommandPorts, KeylessCommand } from './rules/commands.js';
 import type { OutcomePorts } from './rules/outcome.js';
-import type { MatchStandingRule } from './rules/standing-rules.js';
+import { activeStandingRules, confirmableActionDigest, NO_ACCOUNT_TARGET, type MatchStandingRule, type StandingRuleScope, type StandingRuleTarget, type StoredStandingRule } from './rules/standing-rules.js';
 import { type MessageDisposition } from './rules/message.js';
 import { commitInRows, retainInLedger, writeLedger, type CardConnector, type CardStart, type CommitResult } from './commit.js';
 import type { CardSettle, CardSettleResult } from './rules/cards.js';
@@ -97,6 +97,23 @@ import {
   startHostCard,
   type HostFlushContext,
 } from './host-flush.js';
+import {
+  appendK8AuditRow,
+  completeK8ThreadCleanup,
+  computeNextTimerDelayMsFromRows,
+  isK8Exported,
+  readK8Autonomy,
+  readK8ReadyThreadCleanups,
+  readK8RootBudgetSpent,
+  readK8StandingRules,
+  readK8Threads,
+  readK8Topology,
+  reapK8CardRuns,
+  refuseK8Exported,
+  syncCollaborationFromRows,
+  usesK8RowStore,
+  writeK8RootBudget,
+} from './k8-row-ops.js';
 import {
   abortDomainSwitch,
   commitDomainSwitch,
@@ -188,8 +205,8 @@ export interface BotOptions {
    */
   hostIntentMessages?: Readonly<Record<string, HostIntentMessageHandler>>;
   /**
-   * Dreaming (#1475). Absent: on, one dream per Bot per day that had a completed Turn, at 03:00 local time, on the Bot's own model.
-   * `false`: off for the whole Host, and open dream routines end. See the README for the cost.
+   * Dreaming (#1475, ADR-0049 D2). Absent or `false`: off for the whole Host, and open dream routines end.
+   * Supply `{}` or options to opt in (one dream per Bot per day that had a completed Turn, at 03:00 local time).
    */
   dreaming?: DreamingOptions | false;
   /** Passed to the K4 core. Default 100. */
@@ -262,14 +279,15 @@ export interface BotOptions {
    */
   deviceConcurrency?: number;
   /**
-   * User-adjustable per-root execution duration and cost budget.
-   * Defaults to `maxDurationMs = 2 * 60 * 60 * 1000` (2 hours) and no `maxCost` cap.
+   * User-adjustable per-root execution duration and token budget.
+   * Defaults to `maxDurationMs = 2 * 60 * 60 * 1000` (2 hours).
    */
   rootBudget?: RootBudgetPolicy;
   /**
-   * Synchronous standing-rule matcher (ADR-0084). Called inside the outcome commit transaction when a
-   * `confirmable_action` card is staged; returning a rule id immediately confirms the card with `confirmedBy: 'rule'`
-   * and `confirmedRuleId`. Never called for `propose_rule` cards.
+   * Optional restrictive Host filter for standing auto-confirm rules (ADR-0084 §4, Settled #12).
+   * Invoked inside staging (immediate and prepared) and card claim only after canonical stored-rule validation
+   * finds an active rule in the Bot row store; auto-confirmation and claim require the filter to return the exact
+   * validated stored rule id. Never called for `propose_rule` cards or `'outside'` authority turns.
    */
   matchStandingRule?: MatchStandingRule;
   /**
@@ -366,8 +384,8 @@ export class BotCollaboration {
       applyMessage: (input, tx) => this.applyMessage(input, tx),
       applyOutcome: (document, tx) => this.applyOutcome(document, tx),
       onSettled: () => this.schedulePass(),
-      admitsThreadSubmit: (intent, state) => this.admitsThreadSubmit(intent, state),
-      admitsDeviceSlot: (intent, state) => this.admitsDeviceSlot(intent, state),
+      admitsThreadSubmit: (intent, state, tx) => this.admitsThreadSubmit(intent, state, tx),
+      admitsDeviceSlot: (intent, state, tx) => this.admitsDeviceSlot(intent, state, tx),
     });
     const models = () => this.models();
     const offer = () => this.offer;
@@ -398,13 +416,14 @@ export class BotCollaboration {
         server, ledger, core: this.core, options: this.options, now: this.now, models, snapshot, write,
         exclusive: work => this.exclusive(work), isClosed: () => this.closed, owner: this.owner,
         ownerOnly: (by, action, target) => this.ownerOnly(by, action, target), commitOwner,
-        deliverPort: (st, taskId) => this.deliverPort(st, taskId),
+        deliverPort: (s, st, taskId) => this.deliverPort(s, st, taskId),
         offer, connectorStartTimeoutMs: this.connectorStartTimeoutMs,
         deliveryTimeoutMs: this.deliveryTimeoutMs, runs: this.runs, unread: this.unread, intentFailures: this.intentFailures,
         setApprovals: next => { this.approvals = next; },
         deliverTurnCancels: () => this.deliverTurnCancels(), syncWithHistory: ledger => this.syncWithHistory(ledger),
         pinThreadSessions, reportIntentFailures: () => this.reportIntentFailures(),
         mayFreeze: (s, st, turn) => this.mayFreeze(s, st, turn), process,
+        syncCtx: () => hostContexts.get(this)!.sync,
       },
       sw: {
         ledger, snapshot, write, topology: deviceId => this.topology(deviceId), cancelOneTurn: id => this.cancelOneTurn(id), process,
@@ -476,15 +495,17 @@ export class BotCollaboration {
       if (this.writeRootBudget(root, policy)) await this.process();
     });
   }
-  /** Cumulative spent + live active duration, cost, and tokens for `root`, including retained roots (ADR-0085). */
-  rootBudgetSpent(root: string): { durationMs: number; cost: number; tokens: number; settledDurationMs: number; settledCost: number; settledTokens: number } {
+  /** Cumulative spent + live active duration and tokens for `root`, including retained roots (ADR-0085, #3524). */
+  rootBudgetSpent(root: string): { durationMs: number; tokens: number; settledDurationMs: number; settledTokens: number } {
+    if (usesK8RowStore(this.ledger)) return readK8RootBudgetSpent(this.ledger, root, this.now());
     const state = this.snapshot();
     if (Object.hasOwn(state.budgets, root)) return rootBudgetSpent(state, root, this.now());
     const archived = this.ledger.transaction((_, rows) => rows.get('budgets', root) as Budget | undefined);
-    if (!archived) return { durationMs: 0, cost: 0, tokens: 0, settledDurationMs: 0, settledCost: 0, settledTokens: 0 };
+    if (!archived) return { durationMs: 0, tokens: 0, settledDurationMs: 0, settledTokens: 0 };
     return rootBudgetSpent({ budgets: { [root]: archived } }, root, this.now());
   }
   private writeRootBudget(root: string, policy: RootBudgetPolicy | null): boolean {
+    if (usesK8RowStore(this.ledger)) return writeK8RootBudget(this.ledger, root, policy);
     const next = policy === null ? undefined : rootBudgetOverride(policy);
     return this.write((s, rows) => {
       if (rows.isRetired('root', root)) return false;
@@ -533,6 +554,7 @@ export class BotCollaboration {
   mainThreadId(botId = this.options.botId): string { return mainThreadId(botId); }
   /** The threads of one Bot, or of every Bot, in creation order. */
   threads(botId?: string): Thread[] {
+    if (usesK8RowStore(this.ledger)) return readK8Threads(this.ledger, botId);
     return Object.values(this.snapshot().threads).filter(thread => botId === undefined || thread.botId === botId);
   }
   /**
@@ -573,27 +595,54 @@ export class BotCollaboration {
     return this.exclusive(async () => { this.ownerOnly(by, 'renameThread', threadId); this.commitKeyless({ kind: 'rename_thread', threadId, title }); });
   }
   /** ADR-057 D7: durable post-close cleanup intents ready for the daemon layer. */
-  readyThreadCleanups(): ThreadCleanupIntent[] { return readyThreadCleanups(this.snapshot()); }
+  readyThreadCleanups(): ThreadCleanupIntent[] {
+    if (usesK8RowStore(this.ledger)) return readK8ReadyThreadCleanups(this.ledger);
+    return readyThreadCleanups(this.snapshot());
+  }
   /** ADR-057 D7: removes a completed post-close cleanup intent. */
   completeThreadCleanup(cleanupId: string): Promise<boolean> {
-    return this.exclusive(async () => this.write(s => completeThreadCleanup(stateOf(s.application), cleanupId)));
+    return this.exclusive(async () => usesK8RowStore(this.ledger)
+      ? completeK8ThreadCleanup(this.ledger, cleanupId)
+      : this.write(s => completeThreadCleanup(stateOf(s.application), cleanupId)));
   }
-  /** ADR-057 D6: records the caller's last viewed position of a thread. Returns it, a `sequence` value. */
-  markThreadViewed(threadId: string, ...by: PrincipalArg): Promise<number> {
+  /** ADR-057 D6 + Improvement #9: records the caller's last viewed position (or explicit `turnId`) of a thread. Returns a `sequence` value. */
+  markThreadViewed(threadId: string, ...by: PrincipalArg): Promise<number>;
+  markThreadViewed(threadId: string, options: { readonly turnId?: string }, ...by: PrincipalArg): Promise<number>;
+  markThreadViewed(threadId: string, ...args: unknown[]): Promise<number> {
+    const first = args[0];
+    const hasOpts = first !== undefined && typeof first === 'object' && first !== null && !('kind' in first);
+    const opts = hasOpts ? (first as { readonly turnId?: string }) : undefined;
+    const by = (hasOpts ? args.slice(1) : args) as PrincipalArg;
     return this.exclusive(async () => {
-      const position = valueOf<number>(this.commitKeyless({ kind: 'mark_thread_viewed', threadId, viewer: this.ownerOnly(by, 'markThreadViewed', threadId).id }));
+      const position = valueOf<number>(this.commitKeyless({
+        kind: 'mark_thread_viewed',
+        threadId,
+        viewer: this.ownerOnly(by, 'markThreadViewed', threadId).id,
+        ...(opts?.turnId === undefined ? {} : { turnId: opts.turnId }),
+      }));
       // A view or a reopen can start the idle clock (D9) without a pass, so the auto-close timer re-arms here.
       this.armTimer();
       return position;
     });
   }
-  /** ADR-057 D4b: forwards an owner input or a Bot reply to `threadId` of `botId`. */
-  forward(ref: MessageRef, target: { botId: string; threadId: string; note?: string; body?: string; rootBudget?: RootBudgetPolicy }, ...by: PrincipalArg): Promise<string> {
+  /** Settled #16: clears the `main` thread's conversation context for `botId` without dropping open cards/questions/threads. */
+  clearContext(botId = this.options.botId, ...by: PrincipalArg): Promise<void> {
+    return this.exclusive(async () => {
+      this.ownerOnly(by, 'clearContext', botId);
+      this.commitKeyless({ kind: 'clear_context', threadId: mainThreadId(botId) });
+      await this.process();
+    });
+  }
+  /** ADR-057 D4b + Settled #18: forwards an owner input or a Bot reply to `threadId` of `botId`. */
+  forward(ref: MessageRef, target: { botId: string; threadId: string; note?: string; body?: string; rootBudget?: RootBudgetPolicy; requestId?: string }, ...by: PrincipalArg): Promise<string> {
     return this.exclusive(async () => {
       this.ownerOnly(by, 'forward', target.threadId);
-      const { rootBudget, ...forwardTarget } = target;
+      const { rootBudget, requestId, ...forwardTarget } = target;
       const override = rootBudget === undefined ? undefined : rootBudgetOverride(rootBudget);
-      const result = this.commitOwner(hash(['forward', ref.turnId, ref.inputId ?? null, forwardTarget.threadId]), { kind: 'forward', ref, ...forwardTarget });
+      const commandId = requestId !== undefined
+        ? hash(['forward', requestId])
+        : hash(['forward', ref.turnId, ref.inputId ?? null, forwardTarget.threadId]);
+      const result = this.commitOwner(commandId, { kind: 'forward', ref, ...forwardTarget, ...(requestId === undefined ? {} : { requestId }) });
       const turnId = turnOf(result);
       if (override !== undefined) this.writeRootBudget(this.snapshot().turns[turnId]?.root ?? turnId, override);
       await this.process();
@@ -632,7 +681,13 @@ export class BotCollaboration {
       return next;
     });
   }
-  private audit(line: string): void { this.write(s => { stateOf(s.application).audit.push(line.slice(0, 1024)); }); }
+  private audit(line: string): void {
+    if (usesK8RowStore(this.ledger)) {
+      appendK8AuditRow(this.ledger, line);
+      return;
+    }
+    this.write(s => { stateOf(s.application).audit.push(line.slice(0, 1024)); });
+  }
   private verifiedOnly(principal: Principal | undefined, action: string, target: string): Principal {
     if (verified(principal)) return principal;
     this.audit(`Action refused unverified_sender: ${action} ${target}`);
@@ -646,14 +701,46 @@ export class BotCollaboration {
   }
   private applyOutcome(document: unknown, tx: OutcomeTransaction): void {
     applyHostOutcome(document, tx, this.hostIntentHandlers, this.intentFailures,
-      (state, key, taskId, doc, transaction) => this.commitBotOutcome(state, key, taskId, doc, transaction));
+      (state, key, taskId, doc, transaction) => this.commitBotOutcome(state, key, taskId, doc, transaction),
+      this.owner.id, this.options.channel !== undefined);
+  }
+  private effectiveOfferForBot(botId: string): CheckedOffer {
+    if (!this.options.confirmableForBot) return this.offer;
+    return outcomeOffer({
+      ...(this.offer.actions ? { actions: this.offer.actions } : {}),
+      ...(this.offer.timeZones ? { timeZones: this.offer.timeZones } : {}),
+      confirmable: this.options.confirmableForBot(botId, this.offer.confirmable ?? []),
+    });
+  }
+  private resolveCardContract(botId: string | undefined, action: string, state?: CollaborationState): { readonly actionDigest: string; readonly target: StandingRuleTarget } | undefined {
+    let spec: ConfirmableSpec | undefined;
+    if (botId !== undefined) {
+      spec = confirmableSpecOf(this.effectiveOfferForBot(botId), action);
+    } else {
+      spec = confirmableSpecOf(this.offer, action);
+      if (spec === undefined && this.options.confirmableForBot) {
+        const bots = Object.values((state ?? this.snapshot()).team.bots)
+          .filter(bot => !bot.archived)
+          .sort((a, b) => a.id.localeCompare(b.id));
+        for (const bot of bots) {
+          spec = confirmableSpecOf(this.effectiveOfferForBot(bot.id), action);
+          if (spec !== undefined) break;
+        }
+      }
+    }
+    if (spec === undefined) return undefined;
+    return {
+      actionDigest: confirmableActionDigest(spec),
+      target: spec.target === undefined ? NO_ACCOUNT_TARGET : spec.target,
+    };
   }
   private commitBotOutcome(state: CollaborationState, key: string, taskId: string, document: unknown, tx: OutcomeTransaction): void {
     commitBotOutcomeInHost({
-      ledger: this.ledger, now: this.now, rootBudget: this.rootBudget, connector: this.options.connector, pendingTurnCancels: this.pendingTurnCancels,
+      ledger: this.ledger, now: this.now, owner: this.owner.id, rootBudget: this.rootBudget, connector: this.options.connector, pendingTurnCancels: this.pendingTurnCancels,
       matchStandingRule: this.options.matchStandingRule,
+      resolveCardContract: (action, _draft, botId) => this.resolveCardContract(botId, action, state),
       commitCallback: (st, rows, id, cmd, ports) => this.commitCallback(st, rows, id, cmd, ports),
-      deliverPort: (st, id) => this.deliverPort(st, id),
+      deliverPort: (s, st, id) => this.deliverPort(s, st, id),
       selectProviders: (st, botId, now) => this.selectProviders(st, botId, now),
       schedulerFacts: (s, thread) => this.schedulerFacts(s, thread),
     }, state, key, taskId, document, tx);
@@ -681,8 +768,8 @@ export class BotCollaboration {
       return failStuckIntentInHost(key, this.ledger, this.core, this.intentFailures, this.auditedFailures, apply => this.write(apply), () => this.process());
     });
   }
-  private deliverPort(state: CollaborationState, taskId: string): Pick<CommandPorts, 'deliver' | 'promote'> {
-    return deliverPortForHost(this.ledger, this.options.channel, this.now, state, taskId);
+  private deliverPort(ledgerState: LedgerState, state: CollaborationState, taskId: string): Pick<CommandPorts, 'deliver' | 'promote' | 'withholdStaged'> {
+    return deliverPortForHost(ledgerState, this.options.channel, this.now, state, taskId);
   }
   private commitOwner(commandId: string, command: Command, extra?: (s: LedgerState, state: CollaborationState) => Partial<CommandPorts>): CommitResult {
     return commitOwnerCommand(this.ledger, this.now, this.coalesce, () => this.models(), commandId, command, extra);
@@ -694,7 +781,8 @@ export class BotCollaboration {
   /** Install as the server's `agentMessage.consume`. */
   async consumeMessage(input: AgentMessageInput): Promise<{ outcome: 'accepted' | 'refused'; reasonCode?: string }> {
     if (this.closed) throw new Error('Bot Host is closed');
-    refuseExported(this.snapshot());
+    if (usesK8RowStore(this.ledger)) refuseK8Exported(this.ledger);
+    else refuseExported(this.snapshot());
     const result = await this.core.consumeMessage(input);
     if (result.outcome === 'accepted') this.schedulePass();
     return result;
@@ -706,10 +794,11 @@ export class BotCollaboration {
   }
   private applyMessage(input: AgentMessageInput, tx: MessageTransaction): { outcome: 'accepted' | 'refused'; reasonCode?: string } {
     return applyHostMessage(input, tx, this.hostIntentMessageHandlers,
-      (st, rows, id, cmd, ports) => this.commitCallback(st, rows, id, cmd, ports), (st, id) => this.deliverPort(st, id));
+      (st, rows, id, cmd, ports) => this.commitCallback(st, rows, id, cmd, ports), (s, st, id) => this.deliverPort(s, st, id),
+      this.ledger, this.options.channel !== undefined);
   }
-  private admitsThreadSubmit(intent: Intent, ledger: LedgerState): boolean { return admitsThreadSubmit(intent, ledger); }
-  private admitsDeviceSlot(intent: Intent, state: LedgerState): boolean { return admitsDeviceSlot(intent, state, this.deviceConcurrency); }
+  private admitsThreadSubmit(intent: Intent, ledger: LedgerState, tx?: HostRowTransaction): boolean { return admitsThreadSubmit(intent, ledger, this.ledger, tx); }
+  private admitsDeviceSlot(intent: Intent, state: LedgerState, tx?: HostRowTransaction): boolean { return admitsDeviceSlot(intent, state, this.deviceConcurrency, this.ledger, tx); }
   private async deliverTurnCancels(): Promise<boolean> { return deliverPendingTurnCancels(this.ledger, this.core, this.pendingTurnCancels); }
   /** Host persona mode (#879): records an applied persona revision. */
   async personaReady(botId: string, revision: string): Promise<void> {
@@ -728,6 +817,7 @@ export class BotCollaboration {
   }
   /** The resolved autonomy of one Bot (#1229, ADR-057 D10). */
   autonomy(botId: string): Autonomy {
+    if (usesK8RowStore(this.ledger)) return readK8Autonomy(this.ledger, botId);
     const bots = this.snapshot().team.bots, bot = Object.hasOwn(bots, botId) ? bots[botId] : undefined;
     if (!bot) throw new Error('Bot not found');
     return autonomyOf(bot);
@@ -747,19 +837,72 @@ export class BotCollaboration {
   }
   /** A Host-controlled tool can ask in its authenticated, still-active thread Turn. */
   askFromTask(task: { taskId: string; turnId: string; botId: string; threadId: string }, reason: string): Promise<boolean> {
-    return this.exclusive(async () => askFromTaskInHost(task, reason, this.now, apply => this.write(apply), (state, id) => this.deliverPort(state, id), () => this.schedulePass()));
+    return this.exclusive(async () => askFromTaskInHost(task, reason, this.now, apply => this.write(apply), (s, state, id) => this.deliverPort(s, state, id), () => this.schedulePass()));
   }
   async answer(id: string, answer: string, ...by: PrincipalArg): Promise<void> {
     await this.exclusive(() => { this.ownerOnly(by, 'answer', id); return answerHostQuestion(hostContexts.get(this)!.cmd, id, answer); });
   }
-  /** For IM, call it only from a verified button callback, never for a text command (R2). */
-  async decide(id: string, decision: 'confirmed' | 'rejected', ...by: PrincipalArg): Promise<void> {
-    await this.exclusive(() => { this.ownerOnly(by, 'decide', id); return decideHostCard(hostContexts.get(this)!.cmd, id, decision); });
+  /**
+   * For IM, call it only from a verified button callback, never for a text command (R2).
+   * Pass `{ always: true }` for single-commit `ApproveAlways` (Improvement #15: confirms card + writes Rule row atomically).
+   */
+  decide(id: string, decision: 'confirmed' | 'rejected', ...by: PrincipalArg): Promise<void>;
+  decide(id: string, decision: 'confirmed' | 'rejected', options: { readonly always?: boolean }, ...by: PrincipalArg): Promise<void>;
+  async decide(id: string, decision: 'confirmed' | 'rejected', ...args: unknown[]): Promise<void> {
+    const first = args[0];
+    const hasOpts = first !== undefined && typeof first === 'object' && first !== null && !('kind' in first);
+    const opts = hasOpts ? (first as { readonly always?: boolean }) : undefined;
+    const by = (hasOpts ? args.slice(1) : args) as PrincipalArg;
+    await this.exclusive(() => {
+      const principal = this.ownerOnly(by, 'decide', id);
+      return decideHostCard(hostContexts.get(this)!.cmd, id, decision, {
+        ...(opts?.always ? { always: true } : {}),
+        owner: principal.id,
+      });
+    });
+  }
+  /** ADR-0084 + #3524: lists all active standing rules stored in the Bot row store. */
+  standingRules(owner = this.owner.id): StoredStandingRule[] {
+    if (usesK8RowStore(this.ledger)) return readK8StandingRules(this.ledger, owner);
+    return activeStandingRules(this.snapshot(), owner);
+  }
+  /** ADR-0084 + #3524: adds or re-enables a standing rule directly in the Bot row store. */
+  allowRule(
+    input: { readonly scope: StandingRuleScope; readonly action: string; readonly actionDigest?: string; readonly target?: StandingRuleTarget },
+    ...by: PrincipalArg
+  ): Promise<StoredStandingRule> {
+    return this.exclusive(async () => {
+      const principal = this.ownerOnly(by, 'allowRule', input.action);
+      const contract = input.actionDigest === undefined || input.target === undefined
+        ? this.resolveCardContract(input.scope.scope === 'bot' ? input.scope.botId : undefined, input.action)
+        : undefined;
+      const actionDigest = input.actionDigest === undefined ? contract?.actionDigest : input.actionDigest;
+      const target = input.target === undefined ? contract?.target : input.target;
+      const result = this.commitKeyless({
+        kind: 'allow_rule',
+        owner: principal.id,
+        scope: input.scope,
+        action: input.action,
+        ...(actionDigest === undefined ? {} : { actionDigest }),
+        ...(target === undefined ? {} : { target }),
+      });
+      await this.process();
+      return valueOf<StoredStandingRule>(result);
+    });
+  }
+  /** ADR-0084 + #3524: revokes a standing rule by id in the Bot row store. */
+  revokeRule(ruleId: string, ...by: PrincipalArg): Promise<boolean> {
+    return this.exclusive(async () => {
+      this.ownerOnly(by, 'revokeRule', ruleId);
+      const result = this.commitKeyless({ kind: 'revoke_rule', ruleId });
+      await this.process();
+      return valueOf<boolean>(result);
+    });
   }
   /** Owner view of the Bot routines of `botId`, or of every Bot, in K4 row order. */
   routines(botId?: string): RoutineSummary[] { return listHostRoutines(this.ledger, botId); }
   /** Owner view: when the next dream occurrence of `botId` is due (epoch ms). */
-  nextDream(botId: string): number | undefined { return nextDreamAt(Object.values(this.ledger.snapshot().routines), botId); }
+  nextDream(botId: string): number | undefined { return nextDreamAt(this.ledger.routines(), botId); }
   /** Owner API: pauses, resumes or completes a routine of `botId`. */
   async setRoutineLifecycle(botId: string, id: string, value: Routine['lifecycle'], ...by: PrincipalArg): Promise<void> {
     await this.exclusive(() => { this.ownerOnly(by, 'setRoutineLifecycle', id); return setHostRoutineLifecycle(hostContexts.get(this)!.cmd, () => this.routineRows(), botId, id, value); });
@@ -772,7 +915,7 @@ export class BotCollaboration {
   async updateRoutine(botId: string, action: UpdateRoutineAction, ...by: PrincipalArg): Promise<void> {
     await this.exclusive(() => { this.ownerOnly(by, 'updateRoutine', action.routineId); return updateHostRoutine(hostContexts.get(this)!.cmd, () => this.routineRows(), botId, action); });
   }
-  private routineRows(): Routine[] { return Object.values(this.ledger.snapshot().routines); }
+  private routineRows(): Routine[] { return this.ledger.routines(); }
   /** K4 records routine wakes. The `bot-routine` hook writes the routine Turn in the same commit. */
   readonly consume = (wake: DueWake, signal: AbortSignal): Promise<void> => this.exclusive(async () => {
     signal.throwIfAborted();
@@ -788,7 +931,10 @@ export class BotCollaboration {
     return cancelOneTurnInHost(id, this.ledger, this.core, cmd => this.commitKeyless(cmd), () => this.process());
   }
   /** The L owner record of a device (#957, §4.1). A device with no record is L at revision 0. */
-  topology(deviceId: string): DeviceTopology { return deviceTopology(this.snapshot(), deviceId); }
+  topology(deviceId: string): DeviceTopology {
+    if (usesK8RowStore(this.ledger)) return readK8Topology(this.ledger, deviceId);
+    return deviceTopology(this.snapshot(), deviceId);
+  }
   /** Step 1 of a switch away from L (#957, §4.1): durably freezes new work on the device. */
   freezeForSwitch(deviceId: string, expectedRevision: number): Promise<DeviceTopology> {
     return this.exclusive(async () => freezeDeviceForSwitch(hostContexts.get(this)!.sw, deviceId, expectedRevision));
@@ -862,7 +1008,10 @@ export class BotCollaboration {
   private pinThreadSessions(ledger?: LedgerState): void { pinBotThreadSessions(hostContexts.get(this)!.sync, ledger); }
   private sync(s: LedgerState, rows: ApplicationRows, injected?: InjectedHistory): boolean { return syncCollaborationLedger(hostContexts.get(this)!.sync, s, rows, injected); }
   private flushCards(): void { flushHostCards(hostContexts.get(this)!.flush); }
-  private reapRuns(): void { reapCardRuns(this.runs, () => this.snapshot()); }
+  private reapRuns(): void {
+    if (usesK8RowStore(this.ledger)) reapK8CardRuns(this.ledger, this.runs);
+    else reapCardRuns(this.runs, () => this.snapshot());
+  }
   private startCard(card: CardStart): void { startHostCard(hostContexts.get(this)!.flush, card); }
   /** Connector API (ADR-058 D4): commits a running card's result or error. */
   settleCard(cardId: string, outcome: CardSettle): Promise<CardSettleResult> {
@@ -873,7 +1022,16 @@ export class BotCollaboration {
     await this.exclusive(async () => { this.ownerOnly(by, 'cancelCard', cardId); this.commitKeyless({ kind: 'cancel_card', cardId }); this.reapRuns(); await this.process(); });
   }
   private async flushDeliveries(): Promise<void> { await flushHostDeliveries(hostContexts.get(this)!.flush); }
-  private async syncWithHistory(ledger?: LedgerState): Promise<boolean> { const injected = await this.readHistory(ledger); return this.write((s, rows) => this.sync(s, rows, injected)); }
+  private async syncWithHistory(ledger?: LedgerState): Promise<boolean> {
+    const injected = await this.readHistory(ledger);
+    const fast = syncCollaborationFromRows(
+      hostContexts.get(this)!.sync,
+      (s, rows, inj) => this.sync(s, rows, inj),
+      injected,
+    );
+    if (fast.handled) return fast.value;
+    return this.write((s, rows) => this.sync(s, rows, injected));
+  }
   private async readHistory(ledger?: LedgerState): Promise<InjectedHistory | undefined> { return readExternalHistory(hostContexts.get(this)!.sync, ledger); }
   private async process(): Promise<void> {
     let lastLedger: LedgerState | undefined;
@@ -883,10 +1041,19 @@ export class BotCollaboration {
       this.armTimer(lastLedger);
     }
   }
-  private async pass(): Promise<LedgerState> { return runHostPass(hostContexts.get(this)!.flush); }
+  private async pass(): Promise<LedgerState | undefined> { return runHostPass(hostContexts.get(this)!.flush); }
   private armTimer(ledger?: LedgerState): void {
     clearTimeout(this.timer);
     if (this.closed) return;
+    if (ledger === undefined && usesK8RowStore(this.ledger)) {
+      if (isK8Exported(this.ledger)) return;
+      const delay = computeNextTimerDelayMsFromRows(hostContexts.get(this)!.sync);
+      if (delay !== undefined) {
+        this.timer = setTimeout(() => { void this.drain().catch(() => {}); }, delay);
+        this.timer.unref?.();
+      }
+      return;
+    }
     const current = ledger ?? this.ledger.snapshot();
     if (!stateOf(current.application).switchExport) {
       const delay = computeNextTimerDelayMs(hostContexts.get(this)!.sync, current);

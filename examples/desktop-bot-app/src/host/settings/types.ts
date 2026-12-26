@@ -48,7 +48,7 @@ export interface DeviceView {
   readonly doctor: { readonly generatedAt: string; readonly worst: DiagnosticStatus; readonly checks: readonly DiagnosticCheck[] };
 }
 
-/** The global dreaming switch and the `models` list K8's `dreaming` option takes (#1499 D6: on by default). */
+/** The global dreaming switch and the `models` list K8's `dreaming` option takes (ADR-0049 D2: off by default). */
 export interface DreamingSetting {
   readonly enabled: boolean;
   /** Host model template names, preferred first. */

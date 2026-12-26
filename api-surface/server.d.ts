@@ -78,6 +78,8 @@
 // entry @byok-sdk/server/execution-core
 //   AgentMessageInput -> dist/execution-core/core.d.ts
 //   AgentRoutineDefinition -> dist/execution-core/model.d.ts
+//   ApplicationRowCodec -> dist/execution-core/ledger.d.ts
+//   ApplicationRowEntry -> dist/execution-core/ledger.d.ts
 //   ApplicationRows -> dist/execution-core/ledger.d.ts
 //   CompactVeto -> dist/execution-core/ledger.d.ts
 //   CompactVetoError -> dist/execution-core/ledger.d.ts
@@ -85,8 +87,10 @@
 //   CompactionResult -> dist/execution-core/ledger.d.ts
 //   Conclusion -> dist/execution-core/model.d.ts
 //   DEFAULT_RETRY -> dist/execution-core/model.d.ts
+//   DEFAULT_RUN_RETRY -> @byok-sdk/core#DEFAULT_RUN_RETRY
 //   ExecutionServer -> dist/execution-core/core.d.ts
 //   ExecutionTemplate -> dist/execution-core/model.d.ts
+//   ExtensionRowMetrics -> dist/stores/sqlite/extension-rows.d.ts
 //   FrozenExecutionInput -> dist/execution-core/model.d.ts
 //   FrozenInput -> dist/execution-core/submit.d.ts
 //   FrozenOffer -> dist/execution-core/submit.d.ts
@@ -106,6 +110,7 @@
 //   HostOccurrenceRoutineDefinition -> dist/execution-core/model.d.ts
 //   HostOccurrenceRun -> dist/execution-core/model.d.ts
 //   HostOptions -> dist/execution-core/core.d.ts
+//   HostRowTransaction -> dist/execution-core/ledger.d.ts
 //   HostStoreFormatError -> dist/execution-core/ledger.d.ts
 //   IGNORED_WAKE_AUDIT_LIMIT -> dist/execution-core/routines.d.ts
 //   IgnoredWakeAudit -> dist/execution-core/model.d.ts
@@ -119,6 +124,8 @@
 //   LedgerDumpTombstone -> dist/execution-core/ledger.d.ts
 //   LedgerIntentInput -> dist/execution-core/model.d.ts
 //   LedgerState -> dist/execution-core/model.d.ts
+//   MAX_RUN_TIME -> @byok-sdk/core#MAX_RUN_TIME
+//   MIN_RUN_KEEP_MS -> @byok-sdk/core#MIN_RUN_KEEP_MS
 //   MIN_TOMBSTONE_RETENTION_MS -> dist/execution-core/ledger.d.ts
 //   MessageDecision -> dist/execution-core/core.d.ts
 //   MessageTransaction -> dist/execution-core/core.d.ts
@@ -138,6 +145,29 @@
 //   RoutineDefinition -> dist/execution-core/model.d.ts
 //   RoutineRef -> dist/execution-core/sealed-routine.d.ts
 //   RoutineValidation -> dist/execution-core/routines.d.ts
+//   Run -> @byok-sdk/core#Run
+//   RunAttempt -> @byok-sdk/core#RunAttempt
+//   RunAttemptClosing -> @byok-sdk/core#RunAttemptClosing
+//   RunAttemptCommand -> @byok-sdk/core#RunAttemptCommand
+//   RunAttemptOutcome -> @byok-sdk/core#RunAttemptOutcome
+//   RunAttemptPhase -> @byok-sdk/core#RunAttemptPhase
+//   RunAttemptRefusal -> @byok-sdk/core#RunAttemptRefusal
+//   RunAttemptReport -> @byok-sdk/core#RunAttemptReport
+//   RunAttemptSettlement -> @byok-sdk/core#RunAttemptSettlement
+//   RunChange -> @byok-sdk/core#RunChange
+//   RunCommand -> @byok-sdk/core#RunCommand
+//   RunConclusion -> @byok-sdk/core#RunConclusion
+//   RunDecision -> @byok-sdk/core#RunDecision
+//   RunHome -> @byok-sdk/core#RunHome
+//   RunMessage -> @byok-sdk/core#RunMessage
+//   RunPhase -> @byok-sdk/core#RunPhase
+//   RunQueue -> @byok-sdk/core#RunQueue
+//   RunQueueKey -> @byok-sdk/core#RunQueueKey
+//   RunRefusal -> @byok-sdk/core#RunRefusal
+//   RunRetry -> @byok-sdk/core#RunRetry
+//   RunState -> @byok-sdk/core#RunState
+//   RunSubmission -> @byok-sdk/core#RunSubmission
+//   RunSubmitDecision -> @byok-sdk/core#RunSubmitDecision
 //   SealedAgentExecutionInput -> dist/execution-core/model.d.ts
 //   SealedDispatchUnavailableError -> dist/execution-core/submit.d.ts
 //   SealedExecutionTemplate -> dist/execution-core/model.d.ts
@@ -151,8 +181,11 @@
 //   canonical -> dist/execution-core/canonical.d.ts
 //   concludeOccurrence -> dist/execution-core/routines.d.ts
 //   createRoutine -> dist/execution-core/routines.d.ts
+//   decideRun -> @byok-sdk/core#decideRun
+//   deserializeRun -> @byok-sdk/core#deserializeRun
 //   enqueue -> dist/execution-core/transitions.d.ts
 //   fifoHeads -> dist/execution-core/transitions.d.ts
+//   forgetRun -> @byok-sdk/core#forgetRun
 //   frozenInput -> dist/execution-core/model.d.ts
 //   hash -> dist/execution-core/canonical.d.ts
 //   isOccurrenceIntentKey -> dist/execution-core/model.d.ts
@@ -168,15 +201,26 @@
 //   queuedExpiry -> dist/execution-core/transitions.d.ts
 //   readHostLedger -> dist/execution-core/ledger.d.ts
 //   recordOccurrence -> dist/execution-core/routines.d.ts
+//   reportRun -> @byok-sdk/core#reportRun
 //   routineCommands -> dist/execution-core/routines.d.ts
 //   routineTemplateBinding -> dist/execution-core/sealed-routine.d.ts
 //   routineWakeKey -> dist/execution-core/routines.d.ts
+//   runAttemptId -> @byok-sdk/core#runAttemptId
+//   runAttemptIds -> @byok-sdk/core#runAttemptIds
+//   runConclusion -> @byok-sdk/core#runConclusion
+//   runDeadline -> @byok-sdk/core#runDeadline
+//   runQueueKey -> @byok-sdk/core#runQueueKey
+//   runQueuedAt -> @byok-sdk/core#runQueuedAt
+//   runWake -> @byok-sdk/core#runWake
 //   sameFrozenOffer -> dist/execution-core/submit.d.ts
+//   sameRunSubmission -> @byok-sdk/core#sameRunSubmission
 //   scheduleNext -> dist/execution-core/routines.d.ts
+//   serializeRun -> @byok-sdk/core#serializeRun
 //   setLifecycle -> dist/execution-core/routines.d.ts
 //   settle -> dist/execution-core/transitions.d.ts
 //   stageVersion -> dist/execution-core/routines.d.ts
 //   submitFrozen -> dist/execution-core/submit.d.ts
+//   submitRun -> @byok-sdk/core#submitRun
 //   switchVersion -> dist/execution-core/routines.d.ts
 //   taskId -> dist/execution-core/model.d.ts
 //   time -> dist/execution-core/model.d.ts
@@ -194,7 +238,7 @@ export declare function canonical(value: unknown): string;
 import type { ByokServer } from '../index.js';
 import type { CreateByokServerOptions } from '../types.js';
 import type { DueWake } from '../wakes/types.js';
-import { HostLedger, type ApplicationRows } from './ledger.js';
+import { HostLedger, type ApplicationRows, type HostRowTransaction } from './ledger.js';
 import { type HostJobHandler, type HostOccurrenceRun, type Intent, type IntentInput, type Json, type LedgerState, type Routine, type RoutineDefinition, type Terminal } from './model.js';
 import { type NextOccurrence } from './schedule.js';
 import { type RoutineCommands } from './routines.js';
@@ -211,6 +255,8 @@ export declare class WakeDispatchError extends AggregateError {
 export interface OutcomeTransaction {
     readonly intent: Readonly<Intent>;
     readonly terminal: Terminal;
+    readonly ledgerState?: Readonly<LedgerState>;
+    readonly rowTx?: HostRowTransaction;
     application: Record<string, Json>;
     rows: ApplicationRows;
     publish(id: string, value: Json): void;
@@ -229,6 +275,8 @@ export type MessageDecision = {
 };
 export interface MessageTransaction {
     readonly intent: Readonly<Intent>;
+    readonly ledgerState?: Readonly<LedgerState>;
+    readonly rowTx?: HostRowTransaction;
     application: Record<string, Json>;
     rows: ApplicationRows;
     publish(id: string, value: Json): void;
@@ -245,7 +293,9 @@ export interface HostOptions {
     onSettled?: () => void;
     applyMessage?: (input: AgentMessageInput, transaction: MessageTransaction) => MessageDecision;
     applyOutcome?: (document: unknown, transaction: OutcomeTransaction) => void;
-    admitSubmit?: (intent: Readonly<Intent>, state: Readonly<LedgerState>) => boolean;
+    applyOutcomeUsesRowTx?: boolean;
+    applyMessageUsesRowTx?: boolean;
+    admitSubmit?: (intent: Readonly<Intent>, state: Readonly<LedgerState>, tx?: HostRowTransaction) => boolean;
     yieldUnclaimed?: (state: Readonly<LedgerState>, intent: Readonly<Intent>) => string | undefined;
 }
 export declare class HostExecutionCore {
@@ -293,7 +343,6 @@ export declare class HostExecutionCore {
     recover(): Promise<void>;
     drain(): Promise<void>;
     close(): Promise<void>;
-    private concluded;
     private noticeSettled;
     private notifyOutbox;
     private watchEvents;
@@ -325,7 +374,10 @@ export declare class HostExecutionCore {
 export { HostExecutionCore, WakeDispatchError } from './core.js';
 export type { ExecutionServer, HostOptions, OutcomeTransaction, OccurrenceHook, OccurrenceTransaction, AgentMessageInput, MessageDecision, MessageTransaction } from './core.js';
 export { CompactVetoError, HostLedger, HostStoreFormatError, OutboxFullError, MIN_TOMBSTONE_RETENTION_MS, RetiredIntentIdentityError, readHostLedger } from './ledger.js';
-export type { ApplicationRows, CompactionOptions, CompactionResult, CompactVeto, TombstoneKind, HostLedgerOptions, ProjectionOutboxLimits, ProjectionOutboxUsage, LedgerDump, LedgerDumpMemoryTombstone, LedgerDumpRow, LedgerDumpTombstone, HostLedgerRead, HostLedgerReadState, HostLedgerTenantRead } from './ledger.js';
+export type { ExtensionRowMetrics } from '../stores/sqlite/extension-rows.js';
+export type { ApplicationRowCodec, ApplicationRowEntry, ApplicationRows, CompactionOptions, CompactionResult, CompactVeto, TombstoneKind, HostLedgerOptions, HostRowTransaction, ProjectionOutboxLimits, ProjectionOutboxUsage, LedgerDump, LedgerDumpMemoryTombstone, LedgerDumpRow, LedgerDumpTombstone, HostLedgerRead, HostLedgerReadState, HostLedgerTenantRead } from './ledger.js';
+export { DEFAULT_RUN_RETRY, MAX_RUN_TIME, MIN_RUN_KEEP_MS, decideRun, deserializeRun, forgetRun, reportRun, runAttemptId, runAttemptIds, runConclusion, runDeadline, runQueueKey, runQueuedAt, runWake, sameRunSubmission, serializeRun, submitRun, } from './run-decide.js';
+export type { Run, RunAttempt, RunAttemptClosing, RunAttemptCommand, RunAttemptOutcome, RunAttemptPhase, RunAttemptRefusal, RunAttemptReport, RunAttemptSettlement, RunChange, RunCommand, RunConclusion, RunDecision, RunHome, RunMessage, RunPhase, RunQueue, RunQueueKey, RunRefusal, RunRetry, RunState, RunSubmission, RunSubmitDecision, } from './run-decide.js';
 export { nextIntervalOccurrence } from './schedule.js';
 export type { NextOccurrence } from './schedule.js';
 export { DEFAULT_RETRY, frozenInput, isOccurrenceIntentKey, occurrenceIntentKey, occurrenceOfIntentKey, taskId, validateRetry } from './model.js';
@@ -340,16 +392,36 @@ export type { RoutineRef, SealedTaskInput } from './sealed-routine.js';
 export { WAKE_HORIZON_MS, IGNORED_WAKE_AUDIT_LIMIT, parseRoutineWakeKey, routineWakeKey, versionSwitchDue, promoteOccurrence, concludeOccurrence, recordOccurrence, createRoutine, stageVersion, setLifecycle, switchVersion, nextWake, validateRoutineDefinition, occurrenceRun, routineCommands, applyPlan, auditCalendarError, scheduleNext } from './routines.js';
 export type { RoutineValidation, RoutineCommands, RoutineCommandOptions } from './routines.js';
 // ==== @byok-sdk/server dist/execution-core/ledger.d.ts ====
-import { type Json, type LedgerState } from './model.js';
+import type { DatabaseSync } from 'node:sqlite';
+import { type RowChange, type RowCheck, type RowKey, type RowPlace, type RunCommit, type TenantId, type Versioned, type WakingRow } from '@byok-sdk/core';
+import { SqliteExtensionRowStore, type ExtensionRowMetrics } from '../stores/sqlite/extension-rows.js';
+import { SqliteRunStore } from '../stores/sqlite/runs.js';
+import { type Execution, type Intent, type Json, type LedgerState, type Occurrence, type Outbox, type Routine } from './model.js';
 export interface ProjectionOutboxLimits {
     maxCount?: number;
     maxBytes?: number;
 }
 export type CompactVeto = (state: Readonly<LedgerState>, intentKey: string) => string | undefined;
+export interface ApplicationRowEntry {
+    readonly key: string;
+    readonly body: string;
+}
+export interface ApplicationRowCodec {
+    readonly areaPrefix: string;
+    read(areas: ReadonlyMap<string, readonly ApplicationRowEntry[]>): Record<string, Json>;
+    write(application: Record<string, Json>): {
+        readonly areas: ReadonlyMap<string, readonly ApplicationRowEntry[]>;
+        readonly remaining: Record<string, Json>;
+    };
+    placesOf?(area: string, key: string, body: string): readonly RowPlace[];
+    wakeOf?(area: string, key: string, body: string): bigint | null;
+}
 export interface HostLedgerOptions {
     projectionOutboxLimits?: ProjectionOutboxLimits;
     compactVeto?: CompactVeto;
     expectedFormats?: Readonly<Record<string, number>>;
+    applicationCodec?: ApplicationRowCodec;
+    rowMetrics?: ExtensionRowMetrics;
 }
 export declare class HostStoreFormatError extends Error {
     readonly code: 'host_store_format_unsupported';
@@ -375,6 +447,37 @@ export interface ApplicationRows {
     expire(namespace: string, now: number): number;
     retire(namespace: string, id: string): void;
     isRetired(namespace: string, id: string): boolean;
+}
+export interface HostRowTransaction {
+    readonly db: DatabaseSync;
+    readonly tenant: TenantId;
+    loadRow(area: string, key: string): Versioned<string> | null;
+    loadRows(keys: readonly RowKey[]): Map<string, Versioned<string>>;
+    places(area: string, index: string, group: string, options?: {
+        readonly after?: {
+            readonly at: bigint;
+            readonly key: string;
+        };
+        readonly limit?: number;
+    }): {
+        readonly at: bigint;
+        readonly key: string;
+    }[];
+    countPlaces(area: string, index: string, group: string, options?: {
+        readonly upTo?: {
+            readonly at: bigint;
+            readonly key: string;
+        };
+    }): number;
+    wakingRows(area: string, until: bigint, options?: {
+        readonly after?: WakingRow;
+        readonly limit?: number;
+    }): WakingRow[];
+    checkRow(check: RowCheck): void;
+    putRow(row: RowChange): void;
+    deleteRow(area: string, key: string): boolean;
+    publishProjection(id: string, value: Json): void;
+    readonly rows: ApplicationRows;
 }
 export declare const MIN_TOMBSTONE_RETENTION_MS: number;
 export type TombstoneKind = 'intent' | 'application' | 'slot';
@@ -420,25 +523,82 @@ export interface LedgerDump {
     tombstones: LedgerDumpTombstone[];
     rows: LedgerDumpRow[];
     memoryTombstones: LedgerDumpMemoryTombstone[];
+    extensionRows?: {
+        area: string;
+        key: string;
+        revision: number;
+        wake: string | null;
+        body: string;
+        places: {
+            index: string;
+            group: string;
+            at: string;
+        }[];
+    }[];
+    runs?: {
+        id: string;
+        installation: string;
+        agent: string;
+        lane: string;
+        queuedAt: string | null;
+        wake: string | null;
+        ended: string | null;
+        body: string;
+    }[];
+    requests?: {
+        run: string;
+        body: string;
+    }[];
+    queues?: {
+        installation: string;
+        agent: string;
+        lane: string;
+        revision: string;
+        last: string;
+        holder: string | null;
+    }[];
+    actions?: {
+        key: string;
+        revision: number;
+        wake: string | null;
+        body: string;
+    }[];
 }
 export declare class HostLedger {
+    #private;
     readonly tenant: string;
     private readonly db;
     private readonly outboxListeners;
-    onOutbox(listener: () => void): () => void;
     private readonly projectionLimits?;
+    private readonly applicationCodec?;
+    private readonly metrics?;
     readonly compactVeto?: CompactVeto;
     readonly formats: Readonly<Record<string, number>>;
+    readonly applicationAreaPrefix: string | undefined;
+    readonly extensionRows: SqliteExtensionRowStore;
+    readonly runs: SqliteRunStore;
+    onOutbox(listener: () => void): () => void;
     constructor(filename: string, tenant: string, options?: HostLedgerOptions);
-    snapshot(): LedgerState;
+    getIntent(id: string): Intent | undefined;
+    getExecution(id: string): Execution | undefined;
+    openIntents(): Intent[];
+    outboxRows(kind?: Outbox['kind']): [string, Outbox][];
+    routines(): Routine[];
+    openOccurrences(): Occurrence[];
+    readRows<T>(apply: (tx: Pick<HostRowTransaction, 'db' | 'tenant' | 'loadRow' | 'loadRows' | 'places' | 'countPlaces' | 'wakingRows' | 'rows'>) => T): T;
+    k4OpenSnapshot(): LedgerState;
+    k4OpenTransaction<T>(apply: (state: LedgerState, tx: HostRowTransaction) => T, options?: {
+        readonly extraIntentIds?: readonly string[];
+        readonly extraExecutionTaskIds?: readonly string[];
+    }): T;
     projectionOutboxUsage(): ProjectionOutboxUsage;
+    snapshot(): LedgerState;
+    rowTransaction<T>(apply: (tx: HostRowTransaction) => T): T;
     transaction<T>(apply: (state: LedgerState, rows: ApplicationRows) => T): T;
-    private rowStatements?;
-    private rows;
+    commitSync(commit: RunCommit): Promise<void>;
     hasTombstone(kind: TombstoneKind, identity: string, now: number): boolean;
     compact(options: CompactionOptions): CompactionResult;
     dumpForSwitch(): LedgerDump;
-    private readDump;
     loadForSwitch(dump: LedgerDump, verify: (readBack: LedgerDump) => void): void;
     discard(): void;
     close(): void;
@@ -448,8 +608,7 @@ export type HostLedgerTenantRead = {
     tenant: string;
     ok: true;
     state: HostLedgerReadState;
-}
- | {
+} | {
     tenant: string | null;
     ok: false;
     code: 'corrupt_row';
@@ -746,6 +905,9 @@ export declare function occurrenceRun(routine: Readonly<Routine>, occurrence: Re
 export declare function promoteOccurrence(state: LedgerState, tenant: string, occurrenceKey: string, execution: IntentExecution): Intent;
 export declare function concludeOccurrence(state: LedgerState, occurrenceKey: string, conclusion: Conclusion): void;
 export declare function setLifecycle(state: LedgerState, id: string, lifecycle: Routine['lifecycle'], now: number, nextTime: NextOccurrence): void;
+// ==== @byok-sdk/server dist/execution-core/run-decide.d.ts ====
+export { DEFAULT_RUN_RETRY, MAX_RUN_TIME, MIN_RUN_KEEP_MS, decideRun, deserializeRun, forgetRun, reportRun, runAttemptId, runAttemptIds, runConclusion, runDeadline, runQueueKey, runQueuedAt, runWake, sameRunSubmission, serializeRun, submitRun, } from '@byok-sdk/core';
+export type { Run, RunAttempt, RunAttemptClosing, RunAttemptCommand, RunAttemptOutcome, RunAttemptPhase, RunAttemptRefusal, RunAttemptReport, RunAttemptSettlement, RunChange, RunCommand, RunConclusion, RunDecision, RunHome, RunMessage, RunPhase, RunQueue, RunQueueKey, RunRefusal, RunRetry, RunState, RunSubmission, RunSubmitDecision, } from '@byok-sdk/core';
 // ==== @byok-sdk/server dist/execution-core/schedule.d.ts ====
 import { type RoutineDefinition } from './model.js';
 export type NextOccurrence = (definition: Readonly<RoutineDefinition>, after: number) => number | null;
@@ -963,11 +1125,91 @@ export declare class SqliteOwnershipError extends Error {
 // ==== @byok-sdk/server dist/store-compatibility.d.ts ====
 import type { StoreCompatibility } from '@byok-sdk/core';
 export declare function inspectSqliteStore(path: string): Promise<StoreCompatibility>;
+// ==== @byok-sdk/server dist/stores/sqlite/extension-rows.d.ts ====
+import { type ExtensionRowStore, type RowChange, type RowCheck, type RowKey, type TenantId, type Versioned, type WakingRow } from '@byok-sdk/core';
+import type { DatabaseSync } from 'node:sqlite';
+// support
+export interface SqliteRowRunner {
+    run<T>(operation: (db: DatabaseSync) => T | Promise<T>): Promise<T>;
+    transaction<T>(operation: (db: DatabaseSync) => T | Promise<T>): Promise<T>;
+}
+export interface ExtensionRowMetrics {
+    rowsRead: number;
+    rowsWritten: number;
+    placesRead: number;
+    placesWritten: number;
+    checksRun: number;
+}
+// support
+export declare class SqliteExtensionRowStore implements ExtensionRowStore {
+    protected readonly runner: SqliteRowRunner;
+    protected readonly metrics?: ExtensionRowMetrics | undefined;
+    constructor(runner: SqliteRowRunner, metrics?: ExtensionRowMetrics | undefined);
+    loadRow(tenant: TenantId, area: string, key: string): Promise<Versioned<string> | null>;
+    loadRows(tenant: TenantId, keys: readonly RowKey[]): Promise<ReadonlyMap<string, Versioned<string>>>;
+    places(tenant: TenantId, area: string, index: string, group: string, options?: {
+        readonly after?: {
+            readonly at: bigint;
+            readonly key: string;
+        };
+        readonly limit?: number;
+    }): Promise<readonly {
+        readonly at: bigint;
+        readonly key: string;
+    }[]>;
+    countPlaces(tenant: TenantId, area: string, index: string, group: string, options?: {
+        readonly upTo?: {
+            readonly at: bigint;
+            readonly key: string;
+        };
+    }): Promise<number>;
+    wakingRows(area: string, until: bigint, options?: {
+        readonly after?: WakingRow;
+        readonly limit?: number;
+    }): Promise<readonly WakingRow[]>;
+    writeRows(tenant: TenantId, input: {
+        readonly checks?: readonly RowCheck[];
+        readonly rows: readonly RowChange[];
+    }): Promise<void>;
+}
 // ==== @byok-sdk/server dist/stores/sqlite/index.d.ts ====
 export interface ByokServerStorage {
     readonly kind: 'sqlite';
     readonly path: string;
     readonly urlTtlMs?: number;
+}
+// ==== @byok-sdk/server dist/stores/sqlite/runs.d.ts ====
+import { type Clock, type DueRun, type RowChange, type Run, type RunAttempt, type RunCommit, type RunMailboxEncoder, type RunQueue, type RunQueueKey, type RunScope, type RunStore, type TenantId, type Versioned } from '@byok-sdk/core';
+import { SqliteExtensionRowStore, type ExtensionRowMetrics, type SqliteRowRunner } from './extension-rows.js';
+// support
+export interface SqliteRunStoreOptions {
+    readonly clock?: Clock;
+    readonly requireRegisteredDevice?: boolean;
+    readonly deliverMailbox?: boolean;
+    readonly mailboxEncoder?: RunMailboxEncoder;
+    readonly metrics?: ExtensionRowMetrics;
+}
+// support
+export declare class SqliteRunStore extends SqliteExtensionRowStore implements RunStore {
+    #private;
+    constructor(runner: SqliteRowRunner, options?: SqliteRunStoreOptions);
+    loadRun(tenant: TenantId, runId: string): Promise<Run | null>;
+    loadRequest(tenant: TenantId, runId: string): Promise<string | null>;
+    loadQueue(tenant: TenantId, key: RunQueueKey): Promise<Versioned<RunQueue> | null>;
+    loadAttempt(tenant: TenantId, attemptId: string): Promise<Versioned<RunAttempt> | null>;
+    scope(tenant: TenantId, runId: string, attemptId?: string): Promise<RunScope | null>;
+    commit(tenant: TenantId, commit: RunCommit): Promise<void>;
+    due(now: bigint, options?: {
+        readonly after?: DueRun;
+        readonly limit?: number;
+    }): Promise<readonly DueRun[]>;
+    ended(until: bigint, options?: {
+        readonly after?: DueRun;
+        readonly limit?: number;
+    }): Promise<readonly DueRun[]>;
+    forgetRun(tenant: TenantId, run: Run, rows?: readonly RowChange[]): Promise<void>;
+    nextWake(): Promise<bigint | null>;
+    openRun(tenant: TenantId, installation: string): Promise<string | null>;
 }
 // ==== @byok-sdk/server dist/task-assertion.d.ts ====
 import { type AuthenticatedTaskAssertion, type DeviceAssertionReplayAuthority } from '@byok-sdk/core';

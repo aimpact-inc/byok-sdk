@@ -3,7 +3,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mcpToolApprovalSummary } from '@byok-sdk/client';
-import { PROPOSE_RULE_ACTION } from '@byok-sdk/bot-collaboration/host-kit';
+import { botLedgerOptions } from '@byok-sdk/bot-collaboration';
+import { defaultActionDigest, NO_ACCOUNT_TARGET, PROPOSE_RULE_ACTION } from '@byok-sdk/bot-collaboration/host-kit';
+import { HostLedger } from '@byok-sdk/server/execution-core';
 import { createPermissionsController, permissionsStore, readPermissions, permissionsFile } from '../permissions/domain.ts';
 import { approvalToolTarget, type ConnectedServer, connectedToolRules, toolDecisionStore } from '../permissions/tool-rules.ts';
 import type { ProductToolsetPolicy } from '../permissions/product-toolsets.ts';
@@ -12,7 +14,7 @@ import type { HostContext } from '../domains.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { createRulesDomain } from './domain.ts';
 import {
-  isStandingRuleAllowedAction, STANDING_RULE_ALLOWED_ACTIONS, standingRuleConnector, StandingRulesService,
+  isStandingRuleAllowedAction, STANDING_RULE_ALLOWED_ACTIONS, standingRulePortFromLedger, StandingRulesService,
 } from './service.ts';
 
 const dirs: string[] = [];
@@ -31,6 +33,8 @@ describe('standing rules store, service and bridge domain (ADR-0084)', () => {
     const dir = await tempDir('standing-rules-');
     let now = 1_000;
     const store = HostStore.open(path.join(dir, 'store.sqlite'), () => ++now);
+    const ledgerPath = path.join(dir, 'k8.sqlite');
+    const ledger = new HostLedger(ledgerPath, 'desktop', botLedgerOptions);
     try {
       store.saveBot({ id: 'bot-a', name: 'A', role: 'Worker', persona: '', model: 'default' }, () => {});
       store.saveBot({ id: 'bot-b', name: 'B', role: 'Worker', persona: '', model: 'default' }, () => {});
@@ -38,7 +42,8 @@ describe('standing rules store, service and bridge domain (ADR-0084)', () => {
       store.archiveBot('bot-archived');
 
       const changed = vi.fn();
-      const standingRules = new StandingRulesService(store, changed);
+      const botPort = standingRulePortFromLedger(ledger, () => ++now);
+      const standingRules = new StandingRulesService(store, changed, undefined, botPort);
       const { handlers } = await createRulesDomain({ standingRules } as unknown as HostContext);
 
       expect(await handlers['rules.list'](undefined)).toEqual([]);
@@ -86,8 +91,8 @@ describe('standing rules store, service and bridge domain (ADR-0084)', () => {
       ]) {
         await expect(Promise.resolve().then(() => handlers['rules.add'](bad as never))).rejects.toMatchObject({ code: 'invalid_params' });
       }
-      expect(() => standingRules.add({ botId: 'bot-a', action: 'example-renewals/save_local_report' }))
-        .toThrow(/standing_rule_action_not_allowed/);
+      await expect(standingRules.add({ botId: 'bot-a', action: 'example-renewals/save_local_report' }))
+        .rejects.toThrow(/standing_rule_action_not_allowed/);
       expect(isStandingRuleAllowedAction('example-renewals/save_local_report')).toBe(false);
       expect(isStandingRuleAllowedAction('*')).toBe(false);
       expect(isStandingRuleAllowedAction('remote_setup')).toBe(false);
@@ -95,9 +100,9 @@ describe('standing rules store, service and bridge domain (ADR-0084)', () => {
       // F4: StandingRulesService core has zero watch coupling; watch actions are allowed only when injected by the watch plugin.
       expect(STANDING_RULE_ALLOWED_ACTIONS.has('create_bot')).toBe(true);
       expect(STANDING_RULE_ALLOWED_ACTIONS.has('watch_create')).toBe(false);
-      expect(() => standingRules.add({ botId: 'bot-a', action: 'watch_create' }))
-        .toThrow(/standing_rule_action_not_allowed/);
-      const withWatchRules = new StandingRulesService(store, changed, ['watch_create', 'watch_pause']);
+      await expect(standingRules.add({ botId: 'bot-a', action: 'watch_create' }))
+        .rejects.toThrow(/standing_rule_action_not_allowed/);
+      const withWatchRules = new StandingRulesService(store, changed, ['watch_create', 'watch_pause'], botPort);
       expect(withWatchRules.isAllowed('watch_create')).toBe(true);
       expect(withWatchRules.isAllowed('watch_pause')).toBe(true);
       expect(withWatchRules.isAllowed('example-renewals/save_local_report')).toBe(false);
@@ -107,21 +112,28 @@ describe('standing rules store, service and bridge domain (ADR-0084)', () => {
       expect(standingRules.match('bot-a', PROPOSE_RULE_ACTION)).toBeUndefined();
       expect(standingRules.match('bot-a', 'example-renewals/save_local_report')).toBeUndefined();
 
-      // Even if a pre-existing or raw SQLite row names an extension action or wildcard, match() fails closed.
-      const rawDb = new DatabaseSync(path.join(dir, 'store.sqlite'));
+      // Even if a raw SQLite row in Bot's `extension_rows` (`k8.rule`) names an extension action or wildcard, match() and list() fail closed.
+      const rawDb = new DatabaseSync(ledgerPath);
       try {
-        rawDb.prepare(`INSERT INTO standing_rules (id, bot_id, action, created_at) VALUES (?, ?, ?, ?)`).run(
-          'rule-ext-wildcard', null, 'example-renewals/save_local_report', 500,
+        const insertRaw = rawDb.prepare(
+          `INSERT INTO extension_rows (tenant_id, area, key, revision, wake, body) VALUES (?, 'k8.rule', ?, 1, NULL, ?)`,
         );
-        rawDb.prepare(`INSERT INTO standing_rules (id, bot_id, action, created_at) VALUES (?, ?, ?, ?)`).run(
-          'rule-ext-bot', 'bot-a', 'example-renewals/save_local_report', 501,
-        );
-        rawDb.prepare(`INSERT INTO standing_rules (id, bot_id, action, created_at) VALUES (?, ?, ?, ?)`).run(
-          'rule-star', null, '*', 502,
-        );
-        rawDb.prepare(`INSERT INTO standing_rules (id, bot_id, action, created_at) VALUES (?, ?, ?, ?)`).run(
-          'rule-install-plugin', null, 'install_plugin', 503,
-        );
+        for (const [id, botId, action, at] of [
+          ['rule-ext-wildcard', null, 'example-renewals/save_local_report', 500],
+          ['rule-ext-bot', 'bot-a', 'example-renewals/save_local_report', 501],
+          ['rule-star', null, '*', 502],
+          ['rule-install-plugin', null, 'install_plugin', 503],
+        ] as const) {
+          insertRaw.run('desktop', id, JSON.stringify({
+            id,
+            owner: 'owner',
+            scope: botId === null ? { scope: 'all' } : { scope: 'bot', botId },
+            action,
+            actionDigest: defaultActionDigest(action),
+            target: NO_ACCOUNT_TARGET,
+            createdAt: at,
+          }));
+        }
       } finally {
         rawDb.close();
       }
@@ -129,63 +141,9 @@ describe('standing rules store, service and bridge domain (ADR-0084)', () => {
       expect(standingRules.match('bot-b', 'example-renewals/save_local_report')).toBeUndefined();
       expect(standingRules.match('bot-a', '*')).toBeUndefined();
       expect(standingRules.match('bot-a', 'install_plugin')).toBeUndefined();
+      expect(standingRules.list().map(r => r.action)).toEqual(['create_bot']);
     } finally {
-      store.close();
-    }
-  });
-
-  it('standingRuleConnector binds to K8 card owner (ignoring draft.botId) and refuses archived Bots', async () => {
-    const dir = await tempDir('standing-rule-conn-');
-    const store = HostStore.open(path.join(dir, 'store.sqlite'));
-    try {
-      store.saveBot({ id: 'bot-a', name: 'A', role: 'Worker', persona: '', model: 'default' }, () => {});
-      const changed = vi.fn();
-      const rules = new StandingRulesService(store, changed, ['watch_create', 'watch_pause']);
-
-      let settled: unknown;
-      const connector = standingRuleConnector({ rules, changed, closed: () => false }, {
-        owner: id => (id === 'c-ok' ? { botId: 'bot-a', turnId: 't1' } : undefined),
-        settle: async (_id, outcome) => { settled = outcome; },
-      });
-      // Ignores non-propose_rule cards.
-      expect(connector({ id: 'c-other', action: 'create_bot', draft: {}, deadlineAt: Date.now() + 5_000 }, new AbortController().signal)).toBe(false);
-
-      // Even if draft carried another botId, connector uses K8's authoritative owner botId.
-      expect(connector({
-        id: 'c-ok',
-        action: PROPOSE_RULE_ACTION,
-        draft: { botId: 'spoofed', action: 'watch_create', reason: 'Confirmed twice' },
-        deadlineAt: Date.now() + 5_000,
-      }, new AbortController().signal)).toBe(true);
-      await vi.waitFor(() => expect(settled).toBeDefined());
-      expect(settled).toMatchObject({ result: { rule: { botId: 'bot-a', action: 'watch_create' } } });
-      expect(rules.list()).toHaveLength(1);
-      expect(rules.list()[0]!.botId).toBe('bot-a');
-
-      // Archived / unknown Bot owner settles as an error without writing a rule.
-      settled = undefined;
-      expect(connector({
-        id: 'c-archived',
-        action: PROPOSE_RULE_ACTION,
-        draft: { botId: 'bot-a', action: 'watch_pause', reason: 'Confirmed twice' },
-        deadlineAt: Date.now() + 5_000,
-      }, new AbortController().signal)).toBe(true);
-      await vi.waitFor(() => expect(settled).toBeDefined());
-      expect(settled).toEqual({ error: expect.stringMatching(/^bot_archived:/) });
-      expect(rules.list()).toHaveLength(1);
-
-      // Extension action proposals are refused fail-closed without writing a standing rule.
-      settled = undefined;
-      expect(connector({
-        id: 'c-ok',
-        action: PROPOSE_RULE_ACTION,
-        draft: { botId: 'bot-a', action: 'example-renewals/save_local_report', reason: 'Confirmed twice' },
-        deadlineAt: Date.now() + 5_000,
-      }, new AbortController().signal)).toBe(true);
-      await vi.waitFor(() => expect(settled).toBeDefined());
-      expect(settled).toEqual({ error: expect.stringMatching(/^standing_rule_action_not_allowed:/) });
-      expect(rules.list()).toHaveLength(1);
-    } finally {
+      ledger.close();
       store.close();
     }
   });

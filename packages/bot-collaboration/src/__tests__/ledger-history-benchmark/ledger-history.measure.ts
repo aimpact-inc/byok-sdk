@@ -77,7 +77,13 @@ function breakdown(state: LedgerState) {
 
 function applicationRows(ledgerPath: string): { rows: number; bytes: number } {
   const db = new DatabaseSync(ledgerPath, { readOnly: true });
-  try { return db.prepare('SELECT count(*) AS rows, coalesce(sum(length(body)), 0) AS bytes FROM host_application_row').get() as { rows: number; bytes: number }; } finally { db.close(); }
+  try {
+    return db
+      .prepare("SELECT count(*) AS rows, coalesce(sum(length(body)), 0) AS bytes FROM extension_rows WHERE area LIKE 'app.%'")
+      .get() as { rows: number; bytes: number };
+  } finally {
+    db.close();
+  }
 }
 async function walBytes(ledgerPath: string): Promise<number> { try { return (await stat(`${ledgerPath}-wal`)).size; } catch { return 0; } }
 

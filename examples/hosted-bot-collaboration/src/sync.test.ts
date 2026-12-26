@@ -331,7 +331,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H sync step on real Postgres (#793 
     expect(await h.stored()).toBe(stored);
   });
 
-  it('keeps the started intent of an archived Bot open, as L does, and cancels only the never-tried one (#793 D2d)', async () => {
+  it('cancels both started and untried intents of an archived Bot, matching L (Settled #14)', async () => {
     const h = await hosted();
     await h.change(queueTurns);
     await h.sync();
@@ -340,7 +340,8 @@ describe.skipIf(POSTGRES_URL === undefined)('H sync step on real Postgres (#793 
       [storedKey(h.scope), storedKey('q1')]);
     await h.change(state => { state.team.bots.main!.archived = true; });
     await h.sync();
-    expect(await intentRow(h.scope, 'q1')).toMatchObject({ cancel_reason: null, conclusion: null });
+    // Settled #14: archiving/stopping a Bot interrupts running runs too (tried q1 gets cancel_reason='cancelled' awaiting reconciliation; untried q2 concludes immediately).
+    expect(await intentRow(h.scope, 'q1')).toMatchObject({ cancel_reason: 'cancelled', conclusion: null });
     expect(await intentRow(h.scope, 'q2')).toMatchObject({ cancel_reason: 'cancelled', conclusion: 'cancelled' });
     const state = await h.state();
     expect([state.turns.q1!.status, state.turns.q1!.conclusion]).toEqual(['processing', undefined]);

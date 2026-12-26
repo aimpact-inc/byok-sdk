@@ -24,7 +24,7 @@ import { splitReply } from '../conversation/next-prompt.ts';
 import { cardDecisionRecord, questionDecisionRecord, toolApprovalDecisionRecord } from '../groups/decisions.ts';
 import type { NotionService } from '../notion/service.ts';
 import { INSTALL_PLUGIN_ACTION, INSTALL_PLUGIN_BRANCH } from '../plugins/creator-protocol.ts';
-import { standingRuleConnector, StandingRulesService } from '../rules/service.ts';
+import { StandingRulesService } from '../rules/service.ts';
 import type { HostStore } from '../store/store.ts';
 import { declineReasonOf } from '../threads/project.ts';
 import type { TurnUsageSink } from '../usage/types.ts';
@@ -413,6 +413,10 @@ export class Conversation {
     const ledger = new HostLedger(options.ledgerFile, personalHostLedgerTenant(options.productId), botLedgerOptions);
     const rawLedgerTransaction = ledger.transaction.bind(ledger);
     ledger.transaction = ((work, ...rest) => guardPhoneLedgerTransaction(() => rawLedgerTransaction(work, ...rest))) as typeof ledger.transaction;
+    const rawRowTransaction = ledger.rowTransaction.bind(ledger);
+    ledger.rowTransaction = ((work, ...rest) => guardPhoneLedgerTransaction(() => rawRowTransaction(work, ...rest))) as typeof ledger.rowTransaction;
+    const rawK4OpenTransaction = ledger.k4OpenTransaction.bind(ledger);
+    ledger.k4OpenTransaction = ((work, ...rest) => guardPhoneLedgerTransaction(() => rawK4OpenTransaction(work, ...rest))) as typeof ledger.k4OpenTransaction;
     let bot: BotCollaboration;
     try {
       bot = new BotCollaboration(options.server, ledger, {
@@ -430,7 +434,8 @@ export class Conversation {
           ...(options.watches.extraInstruction ? { extraInstruction: (botId: string) => options.watches!.extraInstruction!(botId) } : {}),
           ...(options.watches.switchExportRefusal ? { checkExportForSwitch: () => options.watches!.switchExportRefusal!() } : {}),
         } : {}),
-        matchStandingRule: (botId, action) => rules.match(botId, action),
+        matchStandingRule: (botId, action, actionDigest, target, storedRules) =>
+          rules.match(botId, action, actionDigest, target, storedRules),
         connector: (() => {
           const port: CardPort = {
             owner: cardId => cardOwner(bound().bot, cardId),
@@ -463,7 +468,6 @@ export class Conversation {
             ...(options.remoteOnboarding
               ? [createRemoteSetupConnector(options.remoteOnboarding, port, () => conversation?.closed ?? true)]
               : []),
-            standingRuleConnector({ rules, changed: () => options.changed?.(), closed: () => conversation?.closed ?? true }, port),
             ...(options.confirmableExtensions ?? []).map(extension => {
               const allowed = new Set(extension.branches.map(branch => branch.action));
               const handle = extension.connector(scopedPort(allowed));
@@ -510,6 +514,7 @@ export class Conversation {
       throw error;
     }
     conversation = new Conversation(options, bot);
+    rules.bindBot(bot);
     options.onBotCreated?.(bot);
     try {
       // The Host can stop between a plugin change and its roster, and K8 refuses other Bots at a revision it knows.

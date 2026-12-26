@@ -111,8 +111,8 @@ function breakdown(state: LedgerState, ledgerPath: string) {
   let tombstones = 0;
   let appRows = 0;
   try {
-    tombstones = Number((db.prepare('SELECT count(*) AS n FROM host_retired_identity').get() as { n: number }).n);
-    appRows = Number((db.prepare('SELECT count(*) AS n FROM host_application_row').get() as { n: number }).n);
+    tombstones = Number((db.prepare("SELECT count(*) AS n FROM extension_rows WHERE area = 'k4.retired'").get() as { n: number }).n);
+    appRows = Number((db.prepare("SELECT count(*) AS n FROM extension_rows WHERE area LIKE 'app.%'").get() as { n: number }).n);
   } finally {
     db.close();
   }
@@ -733,8 +733,8 @@ it('preserves ContextPack continuation, Switch v2 round-trip, recovery, format c
     expect(bench.bot.snapshot().turns[turn4Id]?.conclusion).toBe('succeeded');
     await flushAndCompactReportedTurns(bench);
 
-    // Format mismatch refusal: K8_FORMAT is 12 (#3525 watch extraction cutover), mismatched versions throw HostStoreFormatError without mutating file bytes.
-    expect(K8_FORMAT).toBe(12);
+    // Format mismatch refusal: K8_FORMAT is 13 (#3524 Step 4b row-based cutover), mismatched versions throw HostStoreFormatError without mutating file bytes.
+    expect(K8_FORMAT).toBe(13);
     const beforeBytes = readFileSync(ledgerPath);
     for (const wrong of [K8_FORMAT - 1, K8_FORMAT + 1]) {
       expect(() => new HostLedger(ledgerPath, tenant, { ...botLedgerOptions, expectedFormats: { k8: wrong } })).toThrow(HostStoreFormatError);

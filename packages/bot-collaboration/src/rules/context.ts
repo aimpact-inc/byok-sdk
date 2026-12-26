@@ -3,8 +3,8 @@ import { TURN_SOURCES, type Card, type Json, type MessageRef, type Question, typ
 import { HISTORY_MAX_ITEMS, HISTORY_MAX_BYTES, HISTORY_OMITTED_NOTICE, historyWindow, fitHistory } from './history.js';
 import { systemPrompt, turnRole, type ContextRoutine, type ContextState, type ProviderSummary } from './schema.js';
 import { autonomyOf } from './autonomy.js';
-import { forwardRefs, isMainThread, reactionMessageKey, THREAD_BACKGROUND_TURNS, threadOverview, type ThreadOverviewEntry, type ThreadOverviewMeta, type ThreadsState } from './threads.js';
-import { consumedThreadReports, latestThreadReport } from './mailbox.js';
+import { forwardRefs, isMainThread, reactionMessageKey, THREAD_BACKGROUND_TURNS, threadOverview, threadRemembers, type ThreadOverviewEntry, type ThreadOverviewMeta, type ThreadsState } from './threads.js';
+import { consumedThreadReports, latestThreadReport, renderThreadReportSummary } from './mailbox.js';
 import { assertCrossBotResourcePolicy, DEFAULT_CROSS_BOT_RESOURCE_POLICY, projectRosterEntry, type CrossBotResourcePolicy } from './context-scope.js';
 
 export const DEFAULT_INSTRUCTION_MAX_BYTES = 65_536;
@@ -64,6 +64,8 @@ export interface ContextTurn {
   forwardedFrom?: MessageRef;
   /** Host clock epoch milliseconds when the Turn concluded, as `Turn.endedAt`. A dream dates the Turn's facts by it. */
   endedAt?: number;
+  /** Authoritative per-thread Turn ordinal (Settled #16 / GK4B2-014 ClearContext filtering on injected history). */
+  ordinal?: number;
 }
 const SOURCES = new Set<string>(TURN_SOURCES);
 const STATUSES = new Set<string>(['queued', 'processing', 'succeeded', 'failed', 'blocked', 'delivered']);
@@ -81,7 +83,8 @@ export function contextTurns(value: unknown, threadId: string | null): ContextTu
     if (!SOURCES.has(text('source')) || !STATUSES.has(text('status'))
       || r.conclusion !== undefined && typeof r.conclusion !== 'string' || r.reply !== undefined && typeof r.reply !== 'string'
       || !Array.isArray(r.outcomeSummary) || r.outcomeSummary.some(key => typeof key !== 'string')
-      || r.endedAt !== undefined && !(Number.isSafeInteger(r.endedAt) && (r.endedAt as number) >= 0 && (r.endedAt as number) <= MAX_DATE_MS)) fail();
+      || r.endedAt !== undefined && !(Number.isSafeInteger(r.endedAt) && (r.endedAt as number) >= 0 && (r.endedAt as number) <= MAX_DATE_MS)
+      || r.ordinal !== undefined && !(Number.isSafeInteger(r.ordinal) && (r.ordinal as number) >= 0)) fail();
     let forwardedFrom: MessageRef | undefined;
     if (r.forwardedFrom !== undefined) {
       if (r.forwardedFrom === null || typeof r.forwardedFrom !== 'object' || Array.isArray(r.forwardedFrom)) fail();
@@ -93,7 +96,8 @@ export function contextTurns(value: unknown, threadId: string | null): ContextTu
     return { id: text('id'), root: text('root'), threadId: text('threadId'), source: r.source as Turn['source'], request: text('request'),
       status: r.status as Turn['status'], ...(r.conclusion === undefined ? {} : { conclusion: r.conclusion as string }),
       outcomeSummary: [...r.outcomeSummary as string[]], ...(r.reply === undefined ? {} : { reply: r.reply as string }),
-      ...(forwardedFrom === undefined ? {} : { forwardedFrom }), ...(r.endedAt === undefined ? {} : { endedAt: r.endedAt as number }) };
+      ...(forwardedFrom === undefined ? {} : { forwardedFrom }), ...(r.endedAt === undefined ? {} : { endedAt: r.endedAt as number }),
+      ...(r.ordinal === undefined ? {} : { ordinal: r.ordinal as number }) };
   });
 }
 /**
@@ -112,7 +116,21 @@ function contextTurn(turn: Turn | ContextTurn): ContextTurn & { conclusion: stri
     ...(turn.forwardedFrom === undefined ? {} : {
       forwardedFrom: { turnId: turn.forwardedFrom.turnId, ...(turn.forwardedFrom.inputId === undefined ? {} : { inputId: turn.forwardedFrom.inputId }) },
     }),
-    ...(turn.endedAt === undefined ? {} : { endedAt: turn.endedAt }) };
+    ...(turn.endedAt === undefined ? {} : { endedAt: turn.endedAt }),
+    ...(turn.ordinal === undefined ? {} : { ordinal: turn.ordinal }) };
+}
+
+/** Settled #16 / GK4B2-014 / GK4B3-007: enforces ClearContext using authoritative ordinal ordering (never endedAt fallback). */
+function threadRemembersContextRow(
+  thread: ThreadsState['threads'][string] | undefined,
+  row: Pick<Turn | ContextTurn, 'id' | 'endedAt' | 'ordinal'>,
+  storedTurns: Readonly<Record<string, Turn>>,
+): boolean {
+  if (!thread?.cleared) return true;
+  if (thread.cleared.waitingTurnIds.includes(row.id)) return true;
+  const ordinal = row.ordinal ?? storedTurns[row.id]?.ordinal;
+  if (ordinal !== undefined) return ordinal > thread.cleared.afterOrdinal;
+  return false;
 }
 /** Brief inline suffix of the Bot's own past reactions on a human input Turn, or undefined when none exist (#2751). */
 export function turnReactionNote(
@@ -168,6 +186,8 @@ function validatedExtraContext(extra: Readonly<Record<string, Json>>): Record<st
 export interface CoordinatorContext {
   readonly providers?: readonly ProviderSummary[];
   readonly threadMeta?: Readonly<Record<string, ThreadOverviewMeta>>;
+  /** Resolves authoritative terminal text (`task.complete` finalMessage/summary or `task.fail` reason) for render-on-read reports. */
+  readonly resolveReportText?: (turnId: string) => string | undefined;
 }
 export function turnContext<R extends ContextRoutine>(state: ContextState, history: ContextHistory, turn: Turn, turnLimit = HISTORY_MAX_ITEMS,
   maxBytes = HISTORY_MAX_BYTES, routines: readonly R[] = [], handoff = DEFAULT_HANDOFF_BUDGETS,
@@ -244,7 +264,7 @@ function threadContext(state: ContextState, turn: Turn, coordinator?: Coordinato
       if (row.botId !== turn.botId || row.state !== 'open' || row.origin === 'main') continue;
       if (augmented[row.id]?.latestReportSummary !== undefined) continue;
       const latest = latestThreadReport(state, row.id);
-      if (latest) augmented[row.id] = { ...augmented[row.id], latestReportSummary: latest.summary };
+      if (latest) augmented[row.id] = { ...augmented[row.id], latestReportSummary: renderThreadReportSummary(state, latest, coordinator?.resolveReportText) };
     }
     mergedMeta = augmented;
   }
@@ -257,7 +277,7 @@ function threadContext(state: ContextState, turn: Turn, coordinator?: Coordinato
     status: report.status,
     ...(report.reason === undefined ? {} : { reason: report.reason }),
     turnId: report.turnId,
-    summary: report.summary,
+    summary: renderThreadReportSummary(state, report, coordinator?.resolveReportText),
     ...(report.memoryWarning === undefined ? {} : { memoryWarning: report.memoryWarning }),
   }));
   return {
@@ -330,9 +350,12 @@ export function botHistory(state: BotHistoryState, turn: Turn, injected?: readon
   if (injected?.some(row => row.threadId !== turn.threadId)) throw new Error('Invalid injected history');
   const parent = backgroundThread(state, turn);
   if (injectedBackground?.some(row => row.threadId !== parent)) throw new Error('Invalid injected history');
-  const threadTurns = Object.values({ ...Object.fromEntries(Object.entries(state.turns).filter(([, row]) => mine(row))), [turn.id]: turn });
+  const threadRow = state.threads[turn.threadId];
+  const threadTurns = Object.values({ ...Object.fromEntries(Object.entries(state.turns).filter(([, row]) => mine(row) && threadRemembers(threadRow, row))), [turn.id]: turn });
+  const parentThread = parent === undefined ? undefined : state.threads[parent];
   const background = parent === undefined ? undefined
     : (injectedBackground ?? Object.values(state.turns).filter(row => row.botId === turn.botId && row.threadId === parent))
+      .filter(row => threadRemembersContextRow(parentThread, row, state.turns))
       .slice(-THREAD_BACKGROUND_TURNS).map(row => handoffTurn(row));
   const turnReactions: Record<string, string> = {};
   if (state.reactions) {
@@ -341,10 +364,24 @@ export function botHistory(state: BotHistoryState, turn: Turn, injected?: readon
       if (note) turnReactions[row.id] = note;
     }
   }
+  const cardRemembered = (card: Card): boolean => {
+    const isOpen = card.state === 'pending' || (card.state === 'confirmed' && card.result === undefined && card.error === undefined && card.outcome === undefined);
+    if (isOpen) return true;
+    const origin = state.turns[card.turnId];
+    return origin ? threadRemembers(threadRow, origin) : !threadRow?.cleared;
+  };
+  const questionRemembered = (question: Question): boolean => {
+    if (question.answer === undefined && !question.closed) return true;
+    const origin = state.turns[question.turnId];
+    return origin ? threadRemembers(threadRow, origin) : !threadRow?.cleared;
+  };
   return {
-    // Injected rows replace the stored Turns. The current Turn always comes from this ledger.
-    turns: injected ? [...injected.filter(row => row.id !== turn.id), turn] : threadTurns,
-    cards: own(state.cards), questions: own(state.questions),
+    // Injected rows replace the stored Turns, honoring the same ClearContext boundary (GK4B2-014). The current Turn always comes from this ledger.
+    turns: injected
+      ? [...injected.filter(row => row.id !== turn.id && threadRemembersContextRow(threadRow, row, state.turns)), turn]
+      : threadTurns,
+    cards: own(state.cards).filter(cardRemembered),
+    questions: own(state.questions).filter(questionRemembered),
     rejected: state.rejected.filter(rejection => rejection.botId === turn.botId && rejection.threadId === turn.threadId && !rejection.consumedBy),
     ...(background ? { background } : {}), ...(Object.keys(turnReactions).length ? { turnReactions } : {}),
   };
@@ -377,7 +414,9 @@ export function botTurnInstruction<R extends ContextRoutine>(state: ContextState
   sessionMode?: 'fresh' | 'resume', hostInstruction?: string, extraContext?: Readonly<Record<string, Json>>) {
   let history = botHistory(state, turn, injected, injectedBackground);
   if (sessionMode && turn.threadId !== undefined) {
-    const previous = Object.values(state.turns).filter(row => row.id !== turn.id && row.threadId === turn.threadId && row.endSeq !== undefined)
+    const threadRow = state.threads[turn.threadId];
+    const previous = Object.values(state.turns)
+      .filter(row => row.id !== turn.id && row.threadId === turn.threadId && row.endSeq !== undefined && threadRemembers(threadRow, row))
       .sort((a, b) => a.endSeq! - b.endSeq!);
     const last = previous.at(-1);
     if (sessionMode === 'resume') {
@@ -387,9 +426,16 @@ export function botTurnInstruction<R extends ContextRoutine>(state: ContextState
       if (last) recent.add(last.id);
       history = { ...history, turns: [...delta, turn],
         cards: history.cards.filter(row => recent.has(row.turnId)), questions: history.questions.filter(row => recent.has(row.turnId)) };
-    } else if (last || injected?.some(row => row.id !== turn.id) || state.threads[turn.threadId]?.session || turn.sessionReset === 'resume_failed') {
-      const reports = new Map(Object.values(state.mailbox?.reports ?? {}).map(report => [report.turnId, report.summary]));
-      const completed = (injected ?? previous).filter(row => row.id !== turn.id && row.conclusion !== undefined);
+    } else if (
+      last
+      || injected?.some(row => row.id !== turn.id && threadRemembersContextRow(threadRow, row, state.turns))
+      || threadRow?.session
+      || turn.sessionReset === 'resume_failed'
+    ) {
+      const reports = new Map(Object.values(state.mailbox?.reports ?? {}).map(report => [report.turnId, renderThreadReportSummary(state, report, coordinator?.resolveReportText)]));
+      const completed = (injected ?? previous).filter(
+        row => row.id !== turn.id && row.conclusion !== undefined && threadRemembersContextRow(threadRow, row, state.turns),
+      );
       const bounded = completed.slice(-limits.turnLimit);
       const conclusions = bounded.map(row => {
         const summary = ('reply' in row ? row.reply : undefined) ?? reports.get(row.id);

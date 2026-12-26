@@ -56,9 +56,36 @@ export interface Thread {
   reopened?: true;
   /** ADR-057 D9: owner inbox choice. Only Later expires, and it applies to one result. */
   review?: { kind: 'park'; endSeq: number } | { kind: 'later'; endSeq: number; until: number };
+  /** Improvement #1: O(1) open queue / running / last result cached directly on Thread row. */
+  queue?: string[];
+  running?: string;
+  last?: {
+    turnId: string;
+    status: Turn['status'];
+    conclusion?: string;
+    cancelReason?: 'expired' | 'cancelled';
+    endSeq?: number;
+    endedAt?: number;
+    failure?: TurnFailure;
+    memoryWarning?: readonly string[];
+    sessionReset?: SessionResetReason;
+    statusNote?: string;
+  };
+  /** Improvement #6: unified session ownership (thread vs running run). */
+  sessionSlot?: { readonly owner: 'thread'; readonly session: ThreadSession } | { readonly owner: 'run'; readonly turnId: string; readonly session?: ThreadSession };
+  /** Settled #16: main-thread ClearContext marker. */
+  cleared?: { readonly at: number; readonly afterOrdinal: number; readonly waitingTurnIds: readonly string[] };
+  /** Settled #15: per-root untold turn IDs waiting until the root finishes work on this thread. */
+  untold?: Record<string, string[]>;
+}
+/** Settled #16: whether `turn` is still inside the main thread's remembered context after `ClearContext`. */
+export function threadRemembers(thread: Pick<Thread, 'cleared'> | undefined, turn: Pick<Turn, 'id' | 'ordinal'>): boolean {
+  if (!thread?.cleared) return true;
+  if (turn.ordinal > thread.cleared.afterOrdinal) return true;
+  return thread.cleared.waitingTurnIds.includes(turn.id);
 }
 /** ADR-057 D4 / D9: why a thread's runtime session started fresh instead of resuming. */
-export type SessionResetReason = 'retarget' | 'reopen' | 'resume_failed' | 'runtime_changed' | 'account_changed' | 'profile_changed';
+export type SessionResetReason = 'retarget' | 'reopen' | 'resume_failed' | 'runtime_changed' | 'account_changed' | 'profile_changed' | 'opening_changed' | 'device_changed' | 'cleared';
 /**
  * ADR-057 D7: durable post-close cleanup intent for a closed non-`main` thread (unpin reader session
  * and clean its git worktree if any). `waiting_turn` waits until all already-submitted running Turns conclude,
@@ -124,7 +151,8 @@ export const REACTION_MAX_PER_MESSAGE = 8;
 export type ThreadErrorCode = 'thread_not_found' | 'thread_closed' | 'thread_open' | 'main_thread' | 'routine_open' | 'invalid_title'
   | 'invalid_reason' | 'invalid_text' | 'provider_unavailable' | 'tool_authorization_unsupported' | 'not_main_thread' | 'not_own_thread'
   | 'thread_bot_mismatch' | 'message_not_found' | 'content_mismatch' | 'not_forwardable' | 'not_reactable' | 'thread_budget_exhausted'
-  | 'thread_message_budget_exhausted' | 'budget_exhausted' | 'bot_active_thread_limit' | 'forward_limit' | 'invalid_emoji' | 'reaction_limit';
+  | 'thread_message_budget_exhausted' | 'budget_exhausted' | 'bot_active_thread_limit' | 'forward_limit' | 'invalid_emoji' | 'reaction_limit'
+  | 'queue_full' | 'open_asks_limit' | 'outside_authority';
 /**
  * A refused thread command or action. `code` is stable; the message names no model text. A refused outcome action records
  * `code` as its rejection reason.
@@ -397,8 +425,11 @@ export function reactionEmoji(emoji: unknown): string {
   }
   return emoji;
 }
-/** The lower of two authorities: `bot` is below `owner` (D4b). */
-export function lowerAuthority(a: 'owner' | 'bot', b: 'owner' | 'bot'): 'owner' | 'bot' { return a === 'owner' && b === 'owner' ? 'owner' : 'bot'; }
+const AUTHORITY_RANK = { outside: 0, bot: 1, owner: 2 } as const;
+/** The lower of two authorities: `'outside' < 'bot' < 'owner'` (Improvement #12, Settled #17). */
+export function lowerAuthority(a: 'outside' | 'bot' | 'owner', b: 'outside' | 'bot' | 'owner'): 'outside' | 'bot' | 'owner' {
+  return AUTHORITY_RANK[a] <= AUTHORITY_RANK[b] ? a : b;
+}
 
 /** D9 status values, in priority order. */
 export const THREAD_STATUSES = ['resolved', 'needs_you', 'working', 'waiting', 'ready_for_review', 'idle'] as const;
@@ -606,7 +637,20 @@ export function threadStatus(thread: Thread, facts: ThreadFacts): ThreadStatus {
       ...(fallback ? { providerFallback: fallback } : {}),
     };
   }
-  const ended = latestEndedTurn(facts.turns);
+  const ended = thread.last
+    ? {
+        id: thread.last.turnId,
+        status: thread.last.status,
+        ...(thread.last.conclusion === undefined ? {} : { conclusion: thread.last.conclusion }),
+        ...(thread.last.cancelReason === undefined ? {} : { cancelReason: thread.last.cancelReason }),
+        ...(thread.last.endSeq === undefined ? {} : { endSeq: thread.last.endSeq }),
+        ...(thread.last.endedAt === undefined ? {} : { endedAt: thread.last.endedAt }),
+        ...(thread.last.failure === undefined ? {} : { failure: thread.last.failure }),
+        ...(thread.last.memoryWarning === undefined ? {} : { memoryWarning: thread.last.memoryWarning }),
+        ...(thread.last.sessionReset === undefined ? {} : { sessionReset: thread.last.sessionReset }),
+        ...(thread.last.statusNote === undefined ? {} : { statusNote: thread.last.statusNote }),
+      }
+    : latestEndedTurn(facts.turns);
   const runningTurn = facts.running === undefined ? undefined : facts.turns.find(turn => turn.id === facts.running);
   const unread = thread.origin === 'main' && ended !== undefined && isSucceededTurnConclusion(ended)
     && ended.endSeq !== undefined && ended.endSeq > (facts.lastViewedSeq ?? -1) ? true as const : undefined;

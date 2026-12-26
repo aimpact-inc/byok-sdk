@@ -9,13 +9,14 @@ import { syncTurn, type ExecutionUsageFact, type ResolveTurnExecution, type Sync
 import { autonomousIntentIds, userFirst } from './rules/priority.js';
 import { cardCallDue, cardRunning, commitCommand, endCardRun, refuseRetired, retiredIdentity, settleCardCall, startCardRun, type AdmittedIds, type Command,
   type CommandPorts } from './rules/commands.js';
-import { outcomeOffer, runDeadlineOf, type CheckedOffer, type ConfirmableSpec } from './rules/schema.js';
+import { expireCard, recordCardResultTurn, validateCardClaim, type CardClaimValidationOptions, type CardSettle } from './rules/cards.js';
+import { confirmableSpecOf, outcomeOffer, type CheckedOffer, type ConfirmableSpec } from './rules/schema.js';
 import type { CommandRecord, CommitRequest, CommitResult } from './rules/commit.js';
 import { botDeviceRefusal } from './topology.js';
 import { retainRoots, type RetentionInput, type RetentionLimits, type RetentionResult } from './retention.js';
 import { refuseExported, refuseImported } from './switch.js';
 import { clearFreshReaderSession, executionStartedAt, failureOfTerminal, memoryWarningOfTerminal, retryDeclinedResume, retryOnAnotherAccount,
-  usageOfExecution } from './rules/terminal-facts.js';
+  terminalSummaryText, usageOfExecution } from './rules/terminal-facts.js';
 import { json, stampTurnEnded } from './rules/turn.js';
 
 // The L store of the commit contract (#739 D1): one K4 ledger transaction holds the state change,
@@ -121,6 +122,10 @@ export function syncTurnInLedger(ledger: HostLedger, s: LedgerState, rows: Appli
       const row = intentFor(s, id);
       return memoryWarningOfTerminal(row && s.executions[row.taskId]?.terminal?.envelope);
     },
+    terminalText: id => {
+      const row = intentFor(s, id);
+      return terminalSummaryText(row && s.executions[row.taskId]?.terminal?.envelope);
+    },
     preparationError: id => intentFor(s, id)?.preparationError,
     retired: id => turnIntentRetired(ledger, s, turn, options.now) ? 'result_retired' : retiredIdentity(id, (namespace, row) => rows.isRetired(namespace, row)) ? 'turn_retired' : undefined,
     // #957: a Turn whose Bot's device is frozen for a switch, or owned by H, is held and never frozen into an intent.
@@ -172,11 +177,18 @@ export function supersedeWaitingRoutine(s: LedgerState, turn: Turn, now: number,
 }
 /** What a connector's `start` receives (ADR-058 D4): the card id, the confirmed branch and draft, and the run deadline. */
 export interface CardStart { readonly id: string; readonly action: string; readonly draft: Json; readonly deadlineAt: number }
+/** What a connector's optional `find` receives (T31, Settled #13) to look up an `unknown` card's outcome. */
+export interface CardFind { readonly id: string; readonly action: string; readonly draft: Json }
 /**
- * The two-phase card connector of L and H (ADR-058 D4). `start` returns once it has taken the card over; a throw means it
- * did not. The effect ends with the Host's `settleCard`. `signal` aborts when the Host gives the run up.
+ * The two-phase card connector of L and H (ADR-058 D4, T31). `start` returns once it has taken the card over; a throw
+ * means it did not. The effect ends with the Host's `settleCard`. `signal` aborts when the Host gives the run up.
+ * Optional `find` looks up the later outcome of an `unknown` card (Settled #13): returning `undefined` means still
+ * unknown, returning `CardSettle` records the first learned result/error without starting a new Turn.
  */
-export interface CardConnector { start(card: CardStart, signal: AbortSignal): Promise<void> | void }
+export interface CardConnector {
+  start(card: CardStart, signal: AbortSignal): Promise<void> | void;
+  find?(card: CardFind, signal: AbortSignal): Promise<CardSettle | undefined> | CardSettle | undefined;
+}
 export function hasClaimableCardRun(
   cards: CollaborationState['cards'],
   live: (cardId: string) => boolean,
@@ -184,10 +196,12 @@ export function hasClaimableCardRun(
   return Object.values(cards).some(card => (cardRunning(card) && !live(card.id)) || cardCallDue(card));
 }
 /**
- * L's card claim step (ADR-058 D4). One transaction ends each running card that `live` does not own (a run from before a
- * Host restart: its effects process ended with the Host) as `restart`, and claims each due card's one `start` with the run
- * deadline of its branch in `offer`. A card whose branch the offer no longer has fails with no start. The caller starts the
- * returned cards after the commit, so a claim always precedes its call and a crash leaves a run that the next Host ends.
+ * L's card claim step (ADR-058 D4, Correction #13, Settled #7). One transaction ends each running card that `live`
+ * does not own as `restart` (emitting its `action_result` Turn atomically), expires approved cards past their 24h
+ * start deadline, and claims each due card's one `start` with the run deadline of its branch in `offer`. A card whose
+ * branch the offer no longer has fails with no start (and creates its `action_result` Turn atomically). The caller
+ * starts the returned cards after the commit, so a claim always precedes its call and a crash leaves a run that the
+ * next Host ends.
  */
 export function claimCardRuns(
   ledger: HostLedger,
@@ -196,6 +210,7 @@ export function claimCardRuns(
   live: (cardId: string) => boolean,
   snapshot?: LedgerState,
   confirmableForBot?: (botId: string, base: readonly ConfirmableSpec[]) => readonly ConfirmableSpec[],
+  validation?: CardClaimValidationOptions,
 ): CardStart[] {
   const pre = snapshot ?? ledger.snapshot();
   const cards = (pre.application.collaboration as unknown as CollaborationState | undefined)?.cards;
@@ -203,8 +218,9 @@ export function claimCardRuns(
   return writeLedger(ledger, s => {
     const starts: CardStart[] = [];
     const state = stateOf(s.application);
+    const emit = (key: string, value: Json) => project(s, key, value);
     const botOffers = new Map<string, CheckedOffer>();
-    const deadlineFor = (card: CollaborationState['cards'][string]): number | undefined => {
+    const specFor = (card: CollaborationState['cards'][string]): ConfirmableSpec | undefined => {
       if (confirmableForBot) {
         const botId = state.turns[card.turnId]?.botId;
         if (botId !== undefined) {
@@ -217,17 +233,23 @@ export function claimCardRuns(
             });
             botOffers.set(botId, botOffer);
           }
-          return runDeadlineOf(botOffer, card.action.action);
+          return confirmableSpecOf(botOffer, card.action.action);
         }
       }
-      return runDeadlineOf(offer, card.action.action);
+      return confirmableSpecOf(offer, card.action.action);
     };
     for (const card of Object.values(state.cards)) {
-      if (cardRunning(card) && !live(card.id)) endCardRun(card, 'restart');
+      if (cardRunning(card) && !live(card.id)) endCardRun(card, 'restart', now, state, emit);
+      expireCard(card, now, state, emit);
       if (!cardCallDue(card)) continue;
-      const runDeadlineMs = deadlineFor(card);
-      if (runDeadlineMs === undefined) { settleCardCall(card, { error: new Error(`The Host no longer offers ${card.action.action}`) }); continue; }
-      startCardRun(card, now, runDeadlineMs);
+      const check = validateCardClaim(state, card, specFor(card), now, validation);
+      if (!check.ok) {
+        settleCardCall(card, { error: new Error(check.error) });
+        card.outcome = { kind: 'not_run', reason: check.reason, error: check.error };
+        recordCardResultTurn(state, card, emit);
+        continue;
+      }
+      startCardRun(card, now, check.runDeadlineMs);
       starts.push({ id: card.id, action: card.action.action, draft: card.action.draft, deadlineAt: card.run!.deadlineAt });
     }
     return starts;

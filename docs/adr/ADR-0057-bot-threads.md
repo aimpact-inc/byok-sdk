@@ -16,7 +16,12 @@ appliesTo:
 > **承接与关联**：[ADR-046](./ADR-0046-bot-shape-agent-unit.md)（Agent 是核心包单位；一个 Bot 一个 home、一份 persona、一份记忆、一个 writer；执行者线程作为 `memory-reader` 可按线程选择不同 runtime 与模型）、[ADR-064](./ADR-0064-model-profiles-and-provider-selection.md)（模型档案、provider 白名单、每小时额度读取与选型复核）、[ADR-058](./ADR-0058-external-effect-tools.md)（外部工具与权限）、[ADR-059](./ADR-0059-watch-triggers.md)（watch 线程与命中触发）。
 > **修订**：修订 2026-12-07（[#2856](https://github.com/Ancienttwo/byok-sdk/issues/2856)）：确立「协调者 `main` + 并行执行者线程」模型，规定线程 `memory-reader` 并行执行与跨 Turn 会话续接、资源文件夹与工具可写面、双向信箱、自动归类、状态与生命周期、默认 `auto` 自主度、`ask_user` 推荐与后果字段、精简 IM 通知、Main Bot / Captain 规则与 `bot-turn-outcome.v3` / `K8_FORMAT = 9`；修订 2026-12-10（[#3021](https://github.com/aimpact-inc/byok-sdk/issues/3021)）：移除 Main Bot 直接创建、编辑、删除 Bot 的 outcome 动作（`create_bot`、`update_bot`、`delete_bot`），合约升级至 `bot-turn-outcome.v4`，`K8_FORMAT = 11`、`STORE_VERSION = 10`、`SWITCH_EXPORT_VERSION = 6`。
 > **签核与推进范围**：原案 2026-12-04 签核；2026-12-07 随 [#2856](https://github.com/Ancienttwo/byok-sdk/issues/2856) 融入 Owner 当日决定并原地修订，P0 文档 PR 后进入 P1/P2 实现与 `docs/spec.md` 同步。
-> **待按 Rust 版修改**（2026-12-24，[ADR-0094](ADR-0094-align-with-rust.md) 第 2 节）：线程和回合，排队上限、消息合并、取消和停用、主线程续接、回报、重新排队。改完之前本文仍是现状。
+> **修订 2026-12-26（[#3524](https://github.com/aimpact-inc/byok-sdk/issues/3524) Step 4b，对齐 [ADR-0094](ADR-0094-align-with-rust.md) / `byok-rust` `docs/research/2026-12-23-bot-rules.md#已定` 规则 1–6、14–18）**：
+> - **按行存储与零盯盘表**：Host 账本（`K4_FORMAT = 2`）、K8 协作状态（`K8_FORMAT = 13`，`BotRowStore` 13 种行类型 + 只读 `RowCheck` 矩阵）与托管示例（`STORE_VERSION = 12`）全部按行存入统一 `extension_rows`/`extension_places`/`runs`/`requests`/`queues`，取消整租户 JSON blob 与 `assemble()`/`split()`；盯盘行已于 [#3525](https://github.com/aimpact-inc/byok-sdk/issues/3525) 移出核心。
+> - **队列与未决询问上限（规则 1、6；修正 #20）**：单线程队列上限 `THREAD_QUEUE_LIMIT = 64`；单线程同时未决的问题与确认卡合计上限 `THREAD_OPEN_ASKS_LIMIT = 16`，每张未决卡片或问题占用队列 1 个保留槽，确保回答或确认永不因队满被拒。
+> - **消息合并（规则 2、3）**：合并键移除 `configKey`（模型/profile 变更不再切分已开批次），字节上限仅计正文 UTF-8 字节数。
+> - **取消、停用与主线程续接（规则 4、5、14、16）**：取消未开始的 Turn 保留线程之前的 `Thread.last` 事实；停用/归档 Bot（`SetStanding`/`BotStopped`）同时中止运行中的 Run 并推进 `Bot::clock`；主线程支持 `Setup::can_resume` 与显式 `clearContext`（清上下文不丢未决卡片、问题与线程）。
+> - **权限层级、回报、续跑与重新排队（规则 15、17、18；修正 #10、#13、#18、#19）**：`Authority` 扩展为 `'outside' < 'bot' < 'owner'`，`'outside'` 权限 Turn 仅可回复或 `ask_user`；保留 `resolve_thread` 显式拒绝（`not_own_thread`）与 `consumeRootReports`；卡片结算/取消/拒绝与 `action_result` Turn 合并为单次提交并移除 `decisionReported`；保留每线程 4 次与每 root 16 次两项 `continue_thread` 上限并移除冗余存储字段 `Budget.continuation`；`ThreadReport` 仅存 `turnId` 与结构事实（读取时按需渲染摘要），`Budget.ofMain` 仅对主线程派生工作回传 3 秒去抖回报；`Report::NotStarted` 在队头重试一次后转为 `Declined`；`forward` 通过 `Receipt` 去重；`wouldDo` 拒绝并入 `TurnEnd`。
 
 ## 1. 背景与目标模型
 
@@ -203,12 +208,12 @@ appliesTo:
   - `renameThread(threadId, title)`：非 `main` 线程改名；
   - `markThreadViewed(threadId)`：记下当前账本提交序号；
   - `forward(messageRef, { botId, threadId, note? })`：`threadId` 必填。
-- 各包随同一版本发布。旧 K8 账本、托管库和切换导出格式一律拒读。桌面库的一次性转换仅适用于下列预发布格式。
+- 各包随同一版本发布，遵循空库切入原则（[#3524](https://github.com/aimpact-inc/byok-sdk/issues/3524)，不提供旧格式就地迁移器）。
   - outcome 合约：`bot-turn-outcome.v4`；
-  - K8 账本格式：`K8_FORMAT = 11`（[#3021](https://github.com/aimpact-inc/byok-sdk/issues/3021) 移除 Main Bot 直接管理 Bot 的 outcome 动作）；
-  - 托管示例存储：`STORE_VERSION = 10`；
+  - K4/K8 账本格式：`K4_FORMAT = 2`、`K8_FORMAT = 13`（按行存入 `extension_rows`/`extension_places`）；
+  - 托管示例存储：`STORE_VERSION = 12`（按行存入 `extension_rows`/`extension_places`/`runs`/`requests`/`queues`）；
   - owner 切换导出：`SWITCH_EXPORT_VERSION = 6`（仅接受版本 6）；
-  - 桌面端 [#3163](https://github.com/aimpact-inc/byok-sdk/issues/3163) 统一为 `SCHEMA_VERSION = 18` 和 `BRIDGE_VERSION = 31`。只有预发布格式 17 按 [ADR-0068 D7](ADR-0068-gen-ui-a2ui.md#d7-host-store) 转换。更早的库（包括 0.52.0 的 15）拒读。用户可用旧版保留快照，确认 Start fresh 后把原目录移到一旁，新建库与账本，重新配对并授权。需要继续使用原数据的用户保留原版与原库。
+  - 桌面端 Host 存储保持 `SCHEMA_VERSION = 20`（`standing_rules` 表移入 K8 Bot 行存 `k8.rule`）。
 - `check:api-surface`、`check:version-authority`、`check:upgrade-manifest` 必须通过；升级清单写明旧格式账本与存储需新建。
 
 **D12. 对下游的限制、保护的不变量与合规做法。**

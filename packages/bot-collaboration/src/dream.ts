@@ -18,7 +18,7 @@ export const DREAM_WAIT_MS = 3_600_000;
 const DREAM_HOUR = 3;
 const MIN_PACK_BYTES = 1024;
 
-/** `dreaming` of `BotOptions`. Absent means on with these defaults; `false` turns dreaming off for the whole Host. */
+/** `dreaming` of `BotOptions`. Absent or `false` turns dreaming off for the whole Host (ADR-0049 D2); supply an options object to opt in. */
 export interface DreamingOptions {
   /** IANA time zone of the daily 03:00 slot. Absent: this process's local zone when the routine is created, stored in its definition. */
   timeZone?: string;
@@ -35,15 +35,15 @@ export interface DreamingOptions {
 export interface DreamPolicy { timeZone?: string; models: readonly string[]; maxDurationMs: number; nativeSessions: boolean }
 const scheduleIn = (tz: string) => ({ minute: 0, hour: DREAM_HOUR, tz });
 const localZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
-/** Checks the option once, at construction. `undefined`: dreaming is off. */
+/** Checks the option once, at construction. `undefined` or `false`: dreaming is off (ADR-0049 D2). */
 export function dreamPolicy(options: DreamingOptions | false | undefined): DreamPolicy | undefined {
-  if (options === false) return undefined;
+  if (options === false || options === undefined) return undefined;
   // The local zone is checked here too, because a routine created later could not fail any better than the constructor.
-  const check = checkRoutineSchedule(scheduleIn(options?.timeZone ?? localZone()));
+  const check = checkRoutineSchedule(scheduleIn(options.timeZone ?? localZone()));
   if (!check.ok) throw new Error(`dreaming: ${check.code}: ${check.message}`);
-  const maxDurationMs = time(options?.maxDurationMs ?? DEFAULT_DREAM_MAX_DURATION_MS);
+  const maxDurationMs = time(options.maxDurationMs ?? DEFAULT_DREAM_MAX_DURATION_MS);
   if (maxDurationMs < 1) throw new Error('dreaming: maxDurationMs must be positive');
-  return { ...(options?.timeZone === undefined ? {} : { timeZone: options.timeZone }), models: [...options?.models ?? []], maxDurationMs, nativeSessions: options?.nativeSessions ?? true };
+  return { ...(options.timeZone === undefined ? {} : { timeZone: options.timeZone }), models: [...options.models ?? []], maxDurationMs, nativeSessions: options.nativeSessions ?? true };
 }
 
 export type DreamSkip = 'superseded' | 'dreaming_off' | 'bot_archived' | 'bot_suspended' | 'device_unavailable' | 'bot_not_ready' | 'no_new_turns'

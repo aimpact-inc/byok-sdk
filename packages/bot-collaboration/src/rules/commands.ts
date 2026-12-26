@@ -1,16 +1,26 @@
 import { hash } from '@byok-sdk/server/execution-core/canonical';
 import { addBatchTurns, json, stampTurnEnded, type IntentRows, type Json, type Publish, type Turn } from './turn.js';
-import { activeBot, archiveBot, profileRevision, refuseExternalTeam, refuseSuspended, requireMain, teamSnapshot, TeamModeError,
+import { activeBot, archiveBot, botStoppedSince, profileRevision, refuseExternalTeam, refuseSuspended, requireMain, teamSnapshot, TeamModeError,
   type ExternalTeam, type TeamSnapshot, type TeamSnapshotBot } from './team.js';
 import { sealBatchForCancel, validateInputImages, type InputFields } from './coalesce.js';
 import { releaseRootBudget } from './budget.js';
-import { applyTurnOutcome, type OutcomePorts, type OutcomeState } from './outcome.js';
+import { applyTurnOutcomeWithDisposition, type OutcomePorts, type OutcomeState } from './outcome.js';
 import { acceptMessage, type MessageDisposition, type MessageFields } from './message.js';
-import { cancelCardRun, expireCard } from './cards.js';
-import { questionDue, recordQuestionAnswer } from './questions.js';
+import { cancelCardRun, expireCard, recordCardResultTurn, settleCardCall } from './cards.js';
+import { questionDue, recordQuestionAnswer, withdrawStoppedQuestion } from './questions.js';
+import {
+  allowStoredStandingRule,
+  isValidActionDigest,
+  isValidStandingRuleTarget,
+  PROPOSE_RULE_ACTION,
+  revokeStoredStandingRule,
+  type ProposeRuleDraft,
+  type StandingRuleScope,
+  type StandingRuleTarget,
+} from './standing-rules.js';
 import type { Autonomy } from './autonomy.js';
 import { mainThreadId, openThreadOf, ThreadError, type ThreadProviderFallback } from './threads.js';
-import { applyThreadReview, closeThread, markThreadViewed, openOwnerThread, ownerForward, renameThread, reopenThread } from './thread-actions.js';
+import { applyThreadReview, clearMainThreadContext, closeThread, markThreadViewed, openOwnerThread, ownerForward, renameThread, reopenThread } from './thread-actions.js';
 import type { MessageRef } from './turn.js';
 import { commit, revisionOf, type CommandRecord, type CommitRequest, type CommitResult, type CommitState, type Disposition, type OutboxIntent } from './commit.js';
 
@@ -22,7 +32,7 @@ export { DEVICE_NOT_BOUND, DEVICE_SWITCHING, OFFER_WAIT_MS, SEALED_ROUTINE_AGENT
   type FreezeExecution, type SealedRoutineTemplate, type SyncBot, type SyncFacts, type SyncOptions, type SyncRefusal, type SyncState, type SyncStep } from './sync.js';
 export { collaborationDue } from './due.js';
 export { compactVeto, type CompactFacts, type CompactState } from './compaction.js';
-export { cancelCardRun, cardCallDue, cardRunning, CONNECTOR_OUTCOME_UNKNOWN, endCardRun, expireCardRuns, expireCards, reportCardDecisions, settleCardCall, settleCardRun,
+export { cancelCardRun, cardCallDue, cardRunning, CONNECTOR_OUTCOME_UNKNOWN, endCardRun, expireCardRuns, expireCards, expireUnknownCards, recordCardLaterOutcome, recordCardResultTurn, settleCardCall, settleCardRun,
   startCardRun } from './cards.js';
 export { expireQuestions, questionDue, recordQuestionAnswer } from './questions.js';
 
@@ -37,7 +47,14 @@ export type KeyedCommand =
   /** A received IM message that the Host classified (docs/host-im-adapter.md §3). `key` is its inbound key. */
   | { kind: 'receive'; inbound: 'owner_input'; key: string; botId: string; request: string; sender: string }
   | { kind: 'answer'; questionId: string; answer: string }
-  | { kind: 'decide'; cardId: string; decision: 'confirmed' | 'rejected' }
+  | {
+      kind: 'decide';
+      cardId: string;
+      decision: 'confirmed' | 'rejected';
+      /** Improvement #15: single-commit ApproveAlways writes card confirmation + Rule row atomically! */
+      always?: boolean;
+      owner?: string;
+    }
   /** K4 callback: the outcome document of a success terminal. `turnId` is the intent key. */
   | { kind: 'outcome'; turnId: string; taskId: string; document: Json }
   /** K4 callback: the first acceptance of an Agent message. */
@@ -49,10 +66,10 @@ export type KeyedCommand =
   /** ADR-057 D7: an owner thread of `botId` and its first Turn. `requestId` is the idempotency key. */
   | { kind: 'open_thread'; botId: string; requestId: string; title: string; provider?: string }
   /**
-   * ADR-057 D4b: an owner forward of `ref` to `threadId` of `botId`. A Bot reply is not stored, so `body` carries it and the
-   * rules check it against the reply's `contentHash`.
+   * ADR-057 D4b + Improvement #17: owner forward of `ref` to `threadId` of `botId`, optionally keyed by `requestId`
+   * so repeated forwards with a new note create new Turns instead of silently dropping the note.
    */
-  | { kind: 'forward'; ref: MessageRef; botId: string; threadId: string; note?: string; body?: string };
+  | { kind: 'forward'; ref: MessageRef; botId: string; threadId: string; note?: string; body?: string; requestId?: string };
 /** The same shape as the channel `Conversation`. */
 export interface Conversation { kind: 'direct' | 'group'; id: string }
 /**
@@ -80,15 +97,20 @@ export type KeylessCommand =
   | { kind: 'review_thread'; threadId: string; viewer: string; endSeq: number; action: 'close' | 'park' | 'later' | 'resume' }
   /** ADR-057 D9 / D11: renames a non-`main` thread. */
   | { kind: 'rename_thread'; threadId: string; title: string }
-  /** ADR-057 D6: `viewer`'s last viewed position of the thread becomes the current `sequence` value. */
-  | { kind: 'mark_thread_viewed'; threadId: string; viewer: string };
+  /** ADR-057 D6 + Improvement #9: `viewer`'s last viewed position moves up to `turnId` (or current `sequence` when omitted). */
+  | { kind: 'mark_thread_viewed'; threadId: string; viewer: string; turnId?: string }
+  /** Settled #16: clears main-thread context while preserving messages, cards, and side threads. */
+  | { kind: 'clear_context'; threadId: string }
+  /** Standing-rule management directly inside the Bot row store (ADR-0084 + Improvements #14/#15). */
+  | { kind: 'allow_rule'; owner: string; scope: StandingRuleScope; action: string; actionDigest?: string; target?: StandingRuleTarget }
+  | { kind: 'revoke_rule'; ruleId: string };
 export type Command = KeyedCommand | KeylessCommand;
 /** The Bot and home rows that the team commands read and change. */
 interface TeamRows {
   team: {
     external?: ExternalTeam;
-    bots: Readonly<Record<string, { mainBot: boolean; archived: boolean; participation?: 'suspended'; readonly revision: string;
-      readyRevision: string | null; readonly persona: string; autonomy?: Autonomy }>>;
+    bots: Readonly<Record<string, { mainBot: boolean; archived: boolean; participation?: 'suspended'; stoppedAt?: number; stopEpoch?: number;
+      readonly revision: string; readyRevision: string | null; readonly persona: string; autonomy?: Autonomy }>>;
     homeOperations: ReadonlyArray<{ readonly botId: string; readonly status: string;
       readonly request: { readonly payload: { readonly agentRef: { readonly profileRevision: string } } } }>;
   };
@@ -143,6 +165,8 @@ export interface CommandPorts {
   deliver?(turn: Turn, key: string, text: string, staged: boolean): string | undefined;
   /** Capability: promotes the staged deliveries of a task and returns their ids. Absent: skipped, the Host has no channel. */
   promote?(taskId: string): readonly string[];
+  /** Capability: withholds staged deliveries of a task whose outcome was not applied (`GK4B4-003`). Absent: skipped. */
+  withholdStaged?(taskId: string): void;
   /**
    * Capability: decides the Agent message of a Host intent whose handler has a message handler (#1356).
    * Absent: the message is refused as `binding_mismatch`.
@@ -235,7 +259,7 @@ export interface CommandStore {
 const CALLBACKS = new Set<Command['kind']>(['outcome', 'message', 'occurrence']);
 const KEYLESS = new Set<Command['kind']>(['set_main_bot', 'retry_persona', 'persona_ready', 'enable_push_route', 'revoke_push_route',
   'resend_delivery', 'cancel_turn', 'cancel_card', 'end_routine', 'set_autonomy', 'close_thread', 'reopen_thread', 'review_thread',
-  'rename_thread', 'mark_thread_viewed']);
+  'rename_thread', 'mark_thread_viewed', 'clear_context', 'allow_rule', 'revoke_rule']);
 export function isKeyless(command: Command): command is KeylessCommand { return KEYLESS.has(command.kind); }
 /** The fields that decide each command's effect: the fields that the existing identity checks compare. */
 export function commandEvidence(command: KeyedCommand): Json {
@@ -246,7 +270,12 @@ export function commandEvidence(command: KeyedCommand): Json {
       ...(command.images === undefined ? {} : { images: json(command.images) }) };
     case 'receive': return { kind: command.kind, inbound: command.inbound, botId: command.botId, key: command.key, request: command.request };
     case 'answer': return { kind: command.kind, questionId: command.questionId, answer: command.answer };
-    case 'decide': return { kind: command.kind, cardId: command.cardId, decision: command.decision };
+    case 'decide': return {
+      kind: command.kind,
+      cardId: command.cardId,
+      decision: command.decision,
+      ...(command.always ? { always: true } : {}),
+    };
     case 'outcome': return { kind: command.kind, taskId: command.taskId, document: command.document };
     case 'message': return { kind: command.kind, taskId: command.message.taskId, messageId: command.message.payload.messageId,
       contentHash: command.message.payload.contentHash };
@@ -255,7 +284,7 @@ export function commandEvidence(command: KeyedCommand): Json {
     case 'open_thread': return { kind: command.kind, botId: command.botId, requestId: command.requestId, title: command.title,
       ...(command.provider === undefined ? {} : { provider: command.provider }) };
     case 'forward': return { kind: command.kind, ref: { turnId: command.ref.turnId, inputId: command.ref.inputId ?? null }, botId: command.botId,
-      threadId: command.threadId, note: command.note ?? null, body: command.body ?? null };
+      threadId: command.threadId, note: command.note ?? null, body: command.body ?? null, ...(command.requestId === undefined ? {} : { requestId: command.requestId }) };
   }
 }
 /** Keeps the error text of each existing identity check. */
@@ -334,10 +363,18 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
       }
       const answer = command.answer;
       if (!answer.trim() || question.value.answerKind === 'single_choice' && !question.value.options.some(o => o.id === answer)) throw new Error('Invalid answer');
-      // D4a: a question of a closed thread takes no answer. The answer Turn joins the question's thread.
-      if (question.closed) throw new ThreadError('thread_closed', 'The question\'s thread is closed');
+      // D4a / GK4B3-004: a question closed with its thread or withdrawn by Bot stop takes no answer.
+      if (question.closed) {
+        if (question.closedReason === 'bot_stopped') {
+          return { outcome: 'refused', reasonCode: 'bot_stopped', reason: 'Bot stopped after question was asked' };
+        }
+        throw new ThreadError('thread_closed', 'The question\'s thread is closed');
+      }
       const { botId } = state.turns[question.turnId]!;
       refuseSuspended(state.team, botId);
+      if (withdrawStoppedQuestion(state, question, publish)) {
+        return { outcome: 'refused', reasonCode: 'bot_stopped', reason: 'Bot stopped after question was asked' };
+      }
       recordQuestionAnswer(state, question, answer, 'owner', now, publish);
       return accepted();
     }
@@ -349,25 +386,81 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
       // The Host throws a refused decision after its process pass, so an expiry still commits.
       if (card.state === 'expired') return { outcome: 'refused', reasonCode: 'card_expired', reason: 'Card expired' };
       if (card.state !== 'pending') {
+        if (command.always) return { outcome: 'refused', reasonCode: 'card_decided', reason: `Card already ${card.state}` };
         return card.state === command.decision ? accepted() : { outcome: 'refused', reasonCode: 'card_decided', reason: `Card already ${card.state}` };
       }
-      refuseSuspended(state.team, state.turns[card.turnId]!.botId);
+      const origin = state.turns[card.turnId]!;
+      const ownerBotId = origin.botId;
+      refuseSuspended(state.team, ownerBotId);
+      const ownerBot = state.team.bots[ownerBotId];
+      if (command.decision === 'confirmed' && botStoppedSince(ownerBot, origin.createdAt, card.botEpoch ?? origin.botEpoch)) {
+        return { outcome: 'refused', reasonCode: 'bot_stopped', reason: 'Bot stopped after card was proposed' };
+      }
+      const ruleOwner = command.owner ?? 'owner';
+      // GK4B4-004 / GK4B5-004: validate frozen approval contract (nonblank digest + valid target) BEFORE mutating the card or writing any standing rule.
+      if (command.decision === 'confirmed' && card.action.action === PROPOSE_RULE_ACTION) {
+        if (command.always) throw new Error('Cannot approve_always a propose_rule card');
+        const draft = card.action.draft as Partial<ProposeRuleDraft> | undefined;
+        const validAction = typeof draft?.action === 'string' && draft.action.length > 0 && draft.action !== PROPOSE_RULE_ACTION;
+        if (!validAction || !isValidActionDigest(card.actionDigest) || !isValidStandingRuleTarget(card.target)) {
+          return { outcome: 'refused', reasonCode: 'contract_changed', reason: 'Card approval contract is incomplete or invalid' };
+        }
+      } else if (command.decision === 'confirmed' && command.always) {
+        if (!isValidActionDigest(card.actionDigest) || !isValidStandingRuleTarget(card.target)) {
+          return { outcome: 'refused', reasonCode: 'contract_changed', reason: 'Card approval contract is incomplete or invalid' };
+        }
+      }
       card.state = command.decision;
       card.decidedAt = now;
-      if (command.decision === 'confirmed') card.confirmedBy = 'owner';
+      if (ownerBot?.stopEpoch !== undefined) card.botEpoch = ownerBot.stopEpoch;
+      if (command.decision === 'confirmed') {
+        card.confirmedBy = 'owner';
+        if (card.action.action === PROPOSE_RULE_ACTION) {
+          // Improvement #14: single-commit propose_rule writes Rule + Card done + action_result Turn in ONE commit!
+          const draft = card.action.draft as unknown as ProposeRuleDraft;
+          const rule = allowStoredStandingRule(state, {
+            owner: ruleOwner,
+            scope: { scope: 'bot', botId: ownerBotId },
+            action: draft.action,
+            actionDigest: card.actionDigest!,
+            target: card.target!,
+            now,
+          });
+          settleCardCall(card, { result: { rule } });
+          recordCardResultTurn(state, card, publish);
+        } else if (command.always) {
+          // Improvement #15: single-commit ApproveAlways writes card confirmation + Rule row atomically!
+          allowStoredStandingRule(state, {
+            owner: ruleOwner,
+            scope: { scope: 'bot', botId: ownerBotId },
+            action: card.action.action,
+            actionDigest: card.actionDigest!,
+            target: card.target!,
+            now,
+          });
+        }
+      } else {
+        // Correction #13: rejecting a card emits its projection AND creates its action_result Turn in ONE commit!
+        recordCardResultTurn(state, card, publish);
+      }
       return accepted();
     }
     case 'cancel_card': {
       const card = state.cards[command.cardId];
       if (!card) throw new Error('Card not found');
-      if (!cancelCardRun(card, ports.now())) throw new Error(`Card ${command.cardId} is not running`);
+      if (!cancelCardRun(card, ports.now(), state, publish)) throw new Error(`Card ${command.cardId} is not running`);
       return accepted();
     }
-    case 'outcome':
-      applyTurnOutcome(state, command.turnId, command.taskId, command.document, { ...need(ports.outcome, command.kind),
+    case 'outcome': {
+      const applied = applyTurnOutcomeWithDisposition(state, command.turnId, command.taskId, command.document, { ...need(ports.outcome, command.kind),
         now: ports.now, publish, ...(deliver ? { deliver } : {}) });
-      for (const id of ports.promote?.(command.taskId) ?? []) out({ kind: 'delivery', id });
+      if (applied === 'applied') {
+        for (const id of ports.promote?.(command.taskId) ?? []) out({ kind: 'delivery', id });
+      } else {
+        ports.withholdStaged?.(command.taskId);
+      }
       return accepted();
+    }
     case 'message': return acceptMessage(state, command.turnId, command.message, ports.now, stage, ports.hostMessage);
     case 'occurrence':
       need(ports.occurrence, command.kind)();
@@ -443,7 +536,9 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
     case 'forward': {
       activeBot(state.team, command.botId);
       refuseSuspended(state.team, command.botId);
+      const turnId = command.requestId !== undefined ? hash(['forward-request', command.threadId, command.requestId]) : undefined;
       return accepted(ownerForward(state, command.ref, { botId: command.botId, threadId: command.threadId,
+        ...(turnId === undefined ? {} : { turnId }),
         ...(command.note === undefined ? {} : { note: command.note }), ...(command.body === undefined ? {} : { body: { text: command.body, digest: need(ports.contentDigest, command.kind)(command.body) } }) }));
     }
     case 'review_thread':
@@ -463,7 +558,23 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
     case 'rename_thread':
       renameThread(state, command.threadId, command.title);
       return accepted();
-    case 'mark_thread_viewed': return accepted(markThreadViewed(state, command.threadId, command.viewer, ports.now()));
+    case 'mark_thread_viewed': return accepted(markThreadViewed(state, command.threadId, command.viewer, ports.now(), command.turnId));
+    case 'clear_context':
+      clearMainThreadContext(state, command.threadId, ports.now());
+      return accepted();
+    case 'allow_rule': {
+      const rule = allowStoredStandingRule(state, {
+        owner: command.owner,
+        scope: command.scope,
+        action: command.action,
+        ...(command.actionDigest === undefined ? {} : { actionDigest: command.actionDigest }),
+        ...(command.target === undefined ? {} : { target: command.target }),
+        now: ports.now(),
+      });
+      return accepted(json(rule));
+    }
+    case 'revoke_rule':
+      return accepted(revokeStoredStandingRule(state, command.ruleId, ports.now()));
     case 'set_autonomy': {
       if (command.autonomy !== 'observe' && command.autonomy !== 'auto') throw new Error('Invalid autonomy');
       const bot = activeBot(state.team, command.botId);
@@ -493,17 +604,24 @@ function applyTeamSnapshot(state: CommandState, snapshot: TeamSnapshot, ports: C
   if (snapshot.bots.some(bot => (bot.profileRevision !== undefined) !== !!external.persona)) {
     throw new Error(external.persona ? 'Each snapshot Bot needs a profileRevision in the Host persona mode' : 'profileRevision needs the Host persona mode');
   }
+  const now = ports.now();
   const listed = new Set(snapshot.bots.map(bot => bot.id));
-  for (const bot of Object.values(team.bots)) if (!bot.archived && !listed.has(bot.id)) archiveBot(team, bot.id);
+  for (const bot of Object.values(team.bots)) if (!bot.archived && !listed.has(bot.id)) archiveBot(team, bot.id, now);
   const write = need(ports.teamBot, 'team_snapshot');
   for (const bot of snapshot.bots) {
     write(bot);
     // The flags are not in the persona projection, so they change no profile revision.
     const row = activeBot(team, bot.id);
     row.mainBot = bot.mainBot;
-    // #1319: a suspended Bot keeps its profile, readiness and autonomy, so a later snapshot restores it as it was.
-    if (bot.participation) row.participation = bot.participation;
-    else delete row.participation;
+    // #1319 + GK4B2-010: a suspended Bot keeps its profile, readiness and autonomy, and records monotonic stoppedAt/stopEpoch
+    // (never cleared on resume so pre-stop approvals, asks, and turns stay permanently invalid).
+    if (bot.participation) {
+      if (row.participation !== bot.participation || row.stoppedAt === undefined) {
+        row.stoppedAt = Math.max(row.stoppedAt ?? 0, now);
+        row.stopEpoch = (row.stopEpoch ?? 0) + 1;
+      }
+      row.participation = bot.participation;
+    } else delete row.participation;
   }
   external.revision = snapshot.revision;
   return accepted();
@@ -520,7 +638,8 @@ function cancelTurn(state: CommandState, turnId: string, ports: CommandPorts, pu
   if (intents.intent(target)) return accepted({ target, admitted: true });
   if (!turn.conclusion) {
     turn.status = 'failed'; turn.conclusion = 'cancelled'; turn.cancelReason = 'cancelled';
-    stampTurnEnded(state, turn, ports.now());
+    // Settled #4: cancelling an unstarted turn does NOT overwrite `thread.last`!
+    stampTurnEnded(state, turn, ports.now(), { unstartedCancel: true });
     releaseRootBudget(state, turn.root, target);
     delete turn.blockedReason;
     publish(`bot-turn:${target}`, json({ owner: turn.botId, ...turn }));

@@ -101,7 +101,7 @@ CREATE TABLE IF NOT EXISTS object_reference (
  * Co-frozen Step 4 extension & execution row tables (byok-rust schema parity,
  * tenant-scoped via `tenant_id` for unified tenant erasure).
  */
-const STEP4_TABLES_SCHEMA = `
+export const STEP4_TABLES_SCHEMA = `
 CREATE TABLE IF NOT EXISTS runs (
   tenant_id TEXT NOT NULL,
   id TEXT NOT NULL,

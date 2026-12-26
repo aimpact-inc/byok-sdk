@@ -20,12 +20,13 @@ import {
   type ThreadStatus,
 } from './rules/threads.js';
 import { autoCloseIdleThreads, recordThreadSession, settleThreadCleanups } from './rules/thread-actions.js';
-import { consumeRootReports, defaultReportSummary, flushThreadReports, latestThreadReport, recordThreadTurnReport } from './rules/mailbox.js';
+import { consumeRootReports, flushThreadReports, flushThreadUntoldReports, latestThreadReport, recordUntoldTurn, renderThreadReportSummary } from './rules/mailbox.js';
+import { terminalSummaryText } from './rules/terminal-facts.js';
 import { threadFacts } from './thread-status.js';
 import { backgroundThread, contextTurns, type CheckedOffer, type ContextTurn } from './schema.js';
 import { intentRows } from './intents.js';
 import { rootBudgetExhausted, type RootBudgetPolicy } from './rules/budget.js';
-import { collaborationDue, reportCardDecisions } from './rules/commands.js';
+import { collaborationDue } from './rules/commands.js';
 import { supersedeWaitingRoutine, syncTurnInLedger, terminalFailure } from './commit.js';
 import { botRoutines } from './routines.js';
 import { dreamReads, reconcileDreamRoutines, syncDreams, type DreamPolicy } from './dream.js';
@@ -98,29 +99,6 @@ function bounded<T>(read: Promise<T>, ms: number): Promise<T> {
 export function awaitsOffer(ledger: LedgerState, state: CollaborationState, turn: Turn): boolean {
   const bot = state.team.bots[turn.botId];
   return !turn.conclusion && !turn.held && !intentFor(ledger, turn.id) && turn.status !== 'failed' && !!bot && !inactive(bot) && bot.readyRevision === bot.revision;
-}
-
-/** Picks the immutable mailbox report summary text for a concluded executor Turn (ADR-057 D6). */
-function executorReportSummary(s: LedgerState, state: CollaborationState, turn: Turn, status: ThreadStatus): string {
-  const intent = intentFor(s, turn.id);
-  const envelope = intent ? s.executions[intent.taskId]?.terminal?.envelope : undefined;
-  if (envelope?.type === 'task.complete') {
-    const finalMessage = 'finalMessage' in envelope.payload && typeof envelope.payload.finalMessage === 'string' ? envelope.payload.finalMessage : undefined;
-    const summary = 'summary' in envelope.payload && typeof envelope.payload.summary === 'string' ? envelope.payload.summary : undefined;
-    const text = finalMessage ?? summary;
-    if (text && text.trim()) return text;
-  } else if (envelope?.type === 'task.fail' && 'reason' in envelope.payload && typeof envelope.payload.reason === 'string' && envelope.payload.reason.trim()) {
-    return envelope.payload.reason;
-  }
-  if (status.reason?.kind === 'question') {
-    const q = state.questions[status.reason.questionId];
-    if (q?.value.question.trim()) return q.value.question;
-  }
-  if (status.reason?.kind === 'card') {
-    const c = state.cards[status.reason.cardId];
-    if (c?.action.summary.trim()) return c.action.summary;
-  }
-  return defaultReportSummary(status);
 }
 
 export function schedulerFactsForThread(ctx: HostSyncContext, s: LedgerState, thread: Thread): ThreadRuntimeFacts {
@@ -277,7 +255,11 @@ export function syncCollaborationLedger(
       consumeRootReports(state, turn, hasIntent, now);
     }
   }
-  const flushedBefore = flushThreadReports(state, hasIntent, now, canDispatch);
+  const resolveTerminalText = (turnId: string): string | undefined => {
+    const intent = intentFor(s, turnId);
+    return terminalSummaryText(intent ? s.executions[intent.taskId]?.terminal?.envelope : undefined);
+  };
+  const flushedBefore = flushThreadReports(state, hasIntent, now, canDispatch, resolveTerminalText);
   const openBefore = new Set(Object.values(state.turns).filter(turn => !turn.conclusion).map(turn => turn.id));
   const blockedBefore = new Set(Object.values(state.turns).filter(turn => turn.status === 'blocked').map(turn => turn.id));
   const limits = { turnLimit: ctx.contextTurnLimit, contextMaxBytes: ctx.contextMaxBytes, instructionMaxBytes: ctx.instructionMaxBytes, handoff: ctx.handoff };
@@ -298,7 +280,7 @@ export function syncCollaborationLedger(
       meta[thread.id] = {
         status: status.status,
         ...(status.reason === undefined ? {} : { reason: status.reason }),
-        ...(latestReport === undefined ? {} : { latestReportSummary: latestReport.summary }),
+        ...(latestReport === undefined ? {} : { latestReportSummary: renderThreadReportSummary(state, latestReport, resolveTerminalText) }),
       };
     }
     return meta;
@@ -359,18 +341,20 @@ export function syncCollaborationLedger(
     history: injected?.dreams,
     historyMode: !!ctx.options.history,
   });
-  reportCardDecisions(state, emit);
-  // ADR-057 D6 & D10 R9: record immutable executor reports for newly concluded executor Turns, and emit IM needs_you notices.
+  // ADR-057 D6, D10 R9 & Settled #15 (`GK4B2-009`): track untold completions by root on executor threads
+  // and flush each root independently when its own autonomous work ends or needs owner input.
   for (const turn of Object.values(state.turns)) {
     if (turn.threadId === undefined || isMainThread(state, turn.botId, turn.threadId)) continue;
     const thread = state.threads[turn.threadId];
     if (!thread) continue;
     if (openBefore.has(turn.id) && turn.conclusion !== undefined) {
-      const status = statusOfThread(thread);
-      recordThreadTurnReport(state, turn, status, executorReportSummary(s, state, turn, status), now, hasIntent);
-      if (ctx.options.channel && status.status === 'needs_you' && status.reason
-        && (status.reason.kind === 'failed' || status.reason.kind === 'provider_exhausted')) {
-        queueNeedsYouNotice(s, state, turn, intentFor(s, turn.id)?.taskId ?? turn.id, status.reason.kind, now, ctx.options.channel.threadLink);
+      recordUntoldTurn(state, turn);
+      if (ctx.options.channel) {
+        const status = statusOfThread(thread);
+        if (status.status === 'needs_you' && status.reason
+          && (status.reason.kind === 'failed' || status.reason.kind === 'provider_exhausted')) {
+          queueNeedsYouNotice(s, state, turn, intentFor(s, turn.id)?.taskId ?? turn.id, status.reason.kind, now, ctx.options.channel.threadLink);
+        }
       }
     } else if (!blockedBefore.has(turn.id) && turn.status === 'blocked' && !turn.conclusion) {
       if (ctx.options.channel) {
@@ -378,7 +362,12 @@ export function syncCollaborationLedger(
       }
     }
   }
-  const flushedAfter = flushThreadReports(state, hasIntent, now, canDispatch);
+  for (const thread of Object.values(state.threads)) {
+    if (thread.origin !== 'main' && thread.untold) {
+      flushThreadUntoldReports(state, thread, now, hasIntent, resolveTerminalText);
+    }
+  }
+  const flushedAfter = flushThreadReports(state, hasIntent, now, canDispatch, resolveTerminalText);
   settleThreadCleanups(state, now, emit);
   const autoClosed = autoCloseIdleThreads(state, {
     intent: id => intentRows(s).intent(id),

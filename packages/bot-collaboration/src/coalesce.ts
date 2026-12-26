@@ -1,6 +1,7 @@
 import type { Json } from '@byok-sdk/server/execution-core';
 import { addBatchTurns, addTurn, json, type CollaborationState } from './model.js';
 import * as rules from './rules/coalesce.js';
+import { THREAD_QUEUE_LIMIT, threadQueueLoad } from './rules/turn.js';
 
 // K8 adapter for the pure coalescing rules in `rules/coalesce.ts`, and the input batch projection.
 export { COALESCE_DEFAULTS, batchRequest, coalescePolicy, type CoalescePolicy, type InputFields } from './rules/coalesce.js';
@@ -12,6 +13,8 @@ function threadCoalesceFacts(state: CollaborationState, botId: string, threadId:
     busy: Object.values(state.turns).some(turn => turn.botId === botId && turn.threadId === threadId && !turn.conclusion && turn.status !== 'blocked'),
     configKey: [bot.revision, bot.model],
     archived: bot.archived,
+    ...(bot.stoppedAt === undefined ? {} : { stoppedAt: bot.stoppedAt }),
+    ...(bot.stopEpoch === undefined ? {} : { stopEpoch: bot.stopEpoch }),
   };
 }
 /** Runs first in each Host sync. The window counts from the first input; later inputs never extend it. */
@@ -40,7 +43,15 @@ export function projectInputBatches(state: CollaborationState, emit: (key: strin
 export function admitUserInput(state: CollaborationState, input: rules.InputFields, policy: rules.CoalescePolicy | undefined, now: number,
   options?: { readonly coalesce?: false }): string {
   const fields = rules.validateInputImages(input);
-  const admission = rules.admitUserInput(state, fields, { bot: threadCoalesceFacts(state, fields.botId, fields.threadId), turn: state.turns[fields.id] }, policy, now, options);
+  const queueSlots = { used: threadQueueLoad(state, fields.threadId).total, limit: THREAD_QUEUE_LIMIT };
+  const admission = rules.admitUserInput(
+    state,
+    fields,
+    { bot: threadCoalesceFacts(state, fields.botId, fields.threadId), turn: state.turns[fields.id], queueSlots },
+    policy,
+    now,
+    options,
+  );
   addBatchTurns(state, admission.sealed);
   if (admission.turn) {
     const { id, request, botId, threadId, authority, images } = fields;

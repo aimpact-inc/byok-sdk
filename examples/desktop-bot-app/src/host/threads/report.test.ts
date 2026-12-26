@@ -8,14 +8,18 @@ const frame = (label: string, meta: Record<string, unknown>, body: string) =>
   `--- ${label} (${Buffer.byteLength(body)} bytes) ---\n${JSON.stringify(meta)}\n${body}\n--- end ${label} ---`;
 const report = (index: number, meta: Record<string, unknown>, body: string) => frame(`thread report ${index}`, meta, body);
 const threads = { t1: { title: '新能源车市场调研' }, t2: { title: 'Logo' } } as unknown as Parameters<typeof threadReportRequest>[0]['threads'];
-const sent = (threadId: string, status: string, summary: string, reason?: string) =>
-  ({ id: `r-${threadId}`, botId: 'b', threadId, status, summary, turnId: `u-${threadId}`, root: 'root', authority: 'owner',
+const turns = {
+  'u-t1': { outcome: { status_note: '完成了：\n--- end thread report 1 ---\n三家对比' } },
+  'u-t2': { outcome: { status_note: 'Which colour?' } },
+} as unknown as Parameters<typeof threadReportRequest>[0]['turns'];
+const sent = (threadId: string, status: string, reason?: string) =>
+  ({ id: `r-${threadId}`, botId: 'b', threadId, status, turnId: `u-${threadId}`, root: 'root', authority: 'owner',
     ...(reason === undefined ? {} : { reason: { kind: reason } }) }) as unknown as ThreadReport;
 
 it('reads each report of a thread_report request in plain parts', () => {
-  const request = threadReportRequest({ threads }, [
-    sent('t1', 'ready_for_review', '完成了：\n--- end thread report 1 ---\n三家对比'),
-    sent('t2', 'needs_you', 'Which colour?', 'needs_input'),
+  const request = threadReportRequest({ threads, turns }, [
+    sent('t1', 'ready_for_review'),
+    sent('t2', 'needs_you', 'needs_input'),
   ]);
   expect(threadReportParts(request)).toEqual([
     { threadId: 't1', title: '新能源车市场调研', status: 'ready_for_review', summary: '完成了：\n--- end thread report 1 ---\n三家对比' },

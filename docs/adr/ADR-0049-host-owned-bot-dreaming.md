@@ -1,6 +1,6 @@
 ---
 schemaVersion: archcontext.adr/v1
-title: 做梦归 Host 层，K8 Bot 默认开启，SDK 只提供指令构建函数
+title: 做梦归 Host 层，K8 Bot 默认关闭，SDK 只提供指令构建函数
 decidedAt: 2026-11-06
 appliesTo:
   - capability.sdk.sdk-root
@@ -8,12 +8,12 @@ appliesTo:
   - module.sdk.server
 ---
 
-# ADR-049：做梦归 Host 层，K8 Bot 默认开启
+# ADR-049：做梦归 Host 层，K8 Bot 默认关闭（#3524 修订）
 
-> **来源**：issue [#1475](https://github.com/Ancienttwo/byok-sdk/issues/1475)。owner 决定见 [6677575477](https://github.com/Ancienttwo/byok-sdk/issues/1475#issuecomment-6677575477)（v1 范围）和 [6678494027](https://github.com/Ancienttwo/byok-sdk/issues/1475#issuecomment-6678494027)（Bot 默认开启，Host 层，模型有基础方案和 fallback）。设计裁定见 [6677987347](https://github.com/Ancienttwo/byok-sdk/issues/1475#issuecomment-6677987347)（`agentMemory: 'none'`）和 [6679051372](https://github.com/Ancienttwo/byok-sdk/issues/1475#issuecomment-6679051372)（`bot-dream` hook 和 H 的 B1）。
+> **来源**：issue [#1475](https://github.com/Ancienttwo/byok-sdk/issues/1475)。owner 决定见 [6677575477](https://github.com/Ancienttwo/byok-sdk/issues/1475#issuecomment-6677575477)（v1 范围）和 [6678494027](https://github.com/Ancienttwo/byok-sdk/issues/1475#issuecomment-6678494027)（Host 层，模型有基础方案和 fallback）。设计裁定见 [6677987347](https://github.com/Ancienttwo/byok-sdk/issues/1475#issuecomment-6677987347)（`agentMemory: 'none'`）和 [6679051372](https://github.com/Ancienttwo/byok-sdk/issues/1475#issuecomment-6679051372)（`bot-dream` hook 和 H 的 B1）。
 > **实现**：[#1477](https://github.com/Ancienttwo/byok-sdk/pull/1477)（`packages/protocol/src/dream.ts`）、[#1481](https://github.com/Ancienttwo/byok-sdk/pull/1481)（`examples/bot-collaboration/src/dream.ts`）。
 > **关联**：[ADR-046](ADR-0046-bot-shape-agent-unit.md)（Bot 状态归 Host）、[ADR-048](ADR-0048-device-injects-resident-memory.md)（`MEMORY.md` 注入）。
-> **待按 Rust 版修改**（2026-12-24，[ADR-0094](ADR-0094-align-with-rust.md) 第 2 节）：D2，做梦的默认值。改完之前本文仍是现状。
+> **修订 2026-12-26（[#3524](https://github.com/aimpact-inc/byok-sdk/issues/3524)，对齐 [ADR-0094](ADR-0094-align-with-rust.md) / Rust [ADR-0012](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0012-placement-of-remaining-features.md)）**：D2 与 D7 改为**默认关闭**。未传 `dreaming` 或传 `false` 均关闭做梦；仅在用户显式启用（传入 `{}` 或 `DreamingOptions`，桌面端 `settings.json` `dreaming.enabled: true`）时才调度做梦。
 
 ## 1. 背景
 
@@ -25,10 +25,10 @@ appliesTo:
 
 **D1. 做梦归 Host 层。** SDK 不定时，不存 Host 历史，也不加做梦存储；v2 的输入与 wire 加法见 [ADR-050](ADR-0050-dream-native-session-input.md)。`@byok-sdk/protocol` 提供纯函数 `buildDreamInstruction`：Host 用自己的历史调用它，把结果作为 fresh task 发出。K8 的 `BotCollaboration` 是这样的一个 Host，Host 仓库按 `src/VENDOR.md` 拷贝。（#1845 修订：拷贝已取消，Host 安装 `@byok-sdk/bot-collaboration`。）
 
-**D2. K8 Bot 默认开启。** Host 级选项 `dreaming`：
-- 不传就开启，`false` 关掉整个 Host 的做梦，并结束所有未完成的做梦 routine。
-- 每个未归档、模板可用的 Bot 有一个做梦 routine。每次 sync 补上新 Bot 的，结束已归档 Bot 的。
-- 默认每天 03:00。时区取 `dreaming.timeZone`；没配时取建 routine 时进程的本地时区，存进 routine 定义。
+**D2. K8 Bot 默认关闭（#3524 修订）。** Host 级选项 `dreaming`：
+- 不传或传 `false` 均关掉整个 Host 的做梦，并结束所有未完成的做梦 routine；桌面端默认设置 `DEFAULT_SETTINGS.dreaming.enabled = false`。
+- 仅在用户显式启用（传入 `{}` 或 `DreamingOptions`）时，为每个未归档、未单独 opt-out 且模板可用的 Bot 维护一个做梦 routine；每次 sync 补上新 Bot 的，结束已归档 Bot 的。
+- 启用后默认每天 03:00。时区取 `dreaming.timeZone`；没配时取建 routine 时进程的本地时区，存进 routine 定义。
 - 这个 Bot 自上次做梦成功以来至少完成过一个 Turn 才跑，否则记下 `no_new_turns` 并跳过。
 
 **D3. 模型按基础方案加 fallback 选。** 做梦总是跑在 Bot 自己的设备上，因为记忆 home 在那里。
@@ -46,7 +46,7 @@ appliesTo:
 
 > 2026-11-17 补充（[#2334](https://github.com/Ancienttwo/byok-sdk/issues/2334)）：「还没开始」指设备还没认领。用户 Turn（非 `routine` 等自治来源）在 Bot 有已提交的做梦时冻结，等待时间是该做梦 offer 的 `maxDurationMs` 加平常的 5 分钟，没有已提交的做梦时仍是 5 分钟。已提交但没观察到认领的做梦，遇到同一 Bot 排队中或已冻结（`processing`）的用户 Turn 时，Host 请 SDK 只在无人认领时取消，取消和认领是同一步：取消成功则做梦以 `cancelled`、reason `user_input` 结束，reason 只读已存 attempt 上的取消原因；认领先到则做梦照常跑完。Turn 的 intent 结束后、下一次同步记下之前，它仍是 `processing`，这个窗口里未认领的做梦可能让给已经跑完的输入，代价只是这次做梦顺延到下一次，计入 `userInputCancels`，已认领的做梦不受影响。被让出的 occurrence 已结束，`since` 不推进，下一次 03:00 覆盖同一窗口。`userInputCancels` 记连续因用户输入让出的次数，其他结局清零，只展示不强制。已认领的做梦仍不打断。
 
-**D7. H 跑完整做梦（B4，#1516）。** H 通过 K8 package exports 使用同一份 `dream.ts` 规则，默认开启；每个 scope 的 Host config 可配置 `dreaming` 或用 `false` 关闭。H 在 scope 事务中记录 occurrence、决定 promotion 并持久化结果。成功终态属于 dream，不经过 Bot outcome parser；后续 sync 从 intent conclusion 关闭 dream，只有成功推进 mark。Host history 在事务外读取，缺结果等待、失败记 skip，不回退到本地 Turn。`dreams.open` 在结果同步前保留，因此 #1500 的 compaction veto 同样适用；H 仍不压缩 routine intents。H 和 L 共用 `userFirst` 及后台 intent 集合，用户 Turn 在入队事务内越过同 Agent 尚未提交的 routine 与 dream intent；H 的 device slot reservation 不在这次范围内。
+**D7. H 跑完整做梦（B4，#1516；#3524 修订默认关闭）。** H 通过 K8 package exports 使用同一份 `dream.ts` 规则，默认关闭；每个 scope 的 Host config 显式传入 `{}` 或 `DreamingOptions` 开启，缺省或 `false` 保持关闭。H 在 scope 事务中记录 occurrence、决定 promotion 并持久化结果。成功终态属于 dream，不经过 Bot outcome parser；后续 sync 从 intent conclusion 关闭 dream，只有成功推进 mark。Host history 在事务外读取，缺结果等待、失败记 skip，不回退到本地 Turn。`dreams.open` 在结果同步前保留，因此 #1500 的 compaction veto 同样适用；H 仍不压缩 routine intents。H 和 L 共用 `userFirst` 及后台 intent 集合，用户 Turn 在入队事务内越过同 Agent 尚未提交的 routine 与 dream intent；H 的 device slot reservation 不在这次范围内。
 
 ## 3. 影响
 

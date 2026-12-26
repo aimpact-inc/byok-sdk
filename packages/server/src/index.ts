@@ -27,6 +27,7 @@ import {
   INBOUND_REFUSAL_REASONS,
   TASK_ATTEMPT_ACTIVE_STATUSES,
   TASK_ATTEMPT_STATUSES,
+  encodeCanonicalRunMailbox,
   parseCanonicalTerminalReceipt,
   pendingApproval,
   type ByokCloud,
@@ -439,6 +440,7 @@ export function createByokServer(opts: CreateByokServerOptions): ByokServer {
     blobContentPath: byokBlobContentPath,
     deviceDigest: pairDeviceDigest,
     parseTerminalReceipt: parseCanonicalTerminalReceipt,
+    mailboxEncoder: encodeCanonicalRunMailbox,
     ...(opts.rateLimit === undefined ? {} : { rateLimit: opts.rateLimit }),
     presenceTtlMs,
     ...(opts.wake === undefined ? {} : { wake: opts.wake }),
@@ -715,6 +717,7 @@ export function createByokServer(opts: CreateByokServerOptions): ByokServer {
   const eventSources: TaskEventSources = {
     readFacts: (taskId) => track(readEventFacts(taskId)),
     readLiveProgress: (taskId, after) => liveProgress.read(taskId, after),
+    liveGeneration: () => liveProgress.generation,
     readSteerRefusals: (taskId, afterRevision, limit) => track(listSteerRefusals(taskId, afterRevision, limit)),
   };
   const eventDeps: TaskEventDeps = { relay, tenant, sources: eventSources, wake: composition.taskEventsWake, shutdown: readShutdown.signal };

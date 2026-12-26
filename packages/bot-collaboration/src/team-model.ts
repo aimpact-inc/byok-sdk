@@ -14,6 +14,10 @@ export interface BotProfile {
   autonomy?: Autonomy;
   /** #1319: the team authority suspended this Bot. It stays a member and takes no new work. Absent: participating. */
   participation?: 'suspended';
+  /** Settled #14 / GK4B2-010: monotonic timestamp when this Bot was last suspended or archived; never cleared on resume. */
+  stoppedAt?: number;
+  /** Settled #14 / GK4B2-010: monotonic stop generation incremented on suspend/archive so same-ms resume never revives pre-stop work. */
+  stopEpoch?: number;
   /** #2549: the Bot opted out of dreaming. Absent: it follows the Host-wide `BotOptions.dreaming`, the only policy authority. */
   dreaming?: false;
   /** #2578: Host-owned logical skill ids merged into this Bot's execution template as `requiredSkills` (omitted when empty). */

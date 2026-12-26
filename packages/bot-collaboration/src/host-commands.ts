@@ -27,6 +27,7 @@ import { deviceRefusal } from './topology.js';
 import { recoverDelivery } from './delivery.js';
 import { threadWithheld, validateProviderConfiguration, type BotExecutionTemplate, type ProviderConfiguration, type ThreadProviderSelection } from './providers.js';
 import { inputCommandId, turnOf, valueOf } from './host-intents.js';
+import { readK8InputRoot, recoverK8DeliveriesInRows, usesK8RowStore } from './k8-row-ops.js';
 import type { BotOptions } from './host.js';
 
 export interface HostCommandContext {
@@ -135,7 +136,12 @@ export async function closeHostThread(
 }
 
 export function readInputRoot(ledger: HostLedger, key: string, threadId: string): string | undefined {
-  const id = inputCommandId(key, threadId), commands = stateOf(ledger.snapshot().application).commands;
+  const id = inputCommandId(key, threadId);
+  if (usesK8RowStore(ledger)) {
+    const record = readK8InputRoot(ledger, id);
+    return record && turnOf(record.result);
+  }
+  const commands = stateOf(ledger.snapshot().application).commands;
   const record = commands && Object.hasOwn(commands, id) ? commands[id]
     : ledger.transaction((_, rows) => rows.get('commands', id) as CommandRecord | undefined);
   return record && turnOf(record.result);
@@ -165,10 +171,22 @@ export async function answerHostQuestion(ctx: HostCommandContext, id: string, an
   if (error) throw new Error(error);
 }
 
-export async function decideHostCard(ctx: HostCommandContext, id: string, decision: 'confirmed' | 'rejected'): Promise<void> {
+export async function decideHostCard(
+  ctx: HostCommandContext,
+  id: string,
+  decision: 'confirmed' | 'rejected',
+  options?: { readonly always?: boolean; readonly owner?: string },
+): Promise<void> {
   let error: string | undefined;
   try {
-    const { disposition } = ctx.commitOwner(hash(['decide', id]), { kind: 'decide', cardId: id, decision });
+    const command: Command = {
+      kind: 'decide',
+      cardId: id,
+      decision,
+      ...(options?.always ? { always: true } : {}),
+      ...(options?.owner ? { owner: options.owner } : {}),
+    };
+    const { disposition } = ctx.commitOwner(hash(['decide', id]), command);
     if (disposition.outcome === 'refused') error = disposition.reason;
   } catch (cause) {
     // A different decision for a decided card throws after the process pass, as a refused decision does.
@@ -180,9 +198,9 @@ export async function decideHostCard(ctx: HostCommandContext, id: string, decisi
 }
 
 export function listHostRoutines(ledger: HostLedger, botId?: string): RoutineSummary[] {
-  const rows = ledger.snapshot().routines;
-  return botRoutines(Object.values(rows)).filter(routine => botId === undefined || routine.owner === botId).map(routine => {
-    const next = routine.lifecycle === 'completed' ? undefined : rows[hash(routine.id)]?.next?.availableAt;
+  const rows = ledger.routines();
+  return botRoutines(rows).filter(routine => botId === undefined || routine.owner === botId).map(routine => {
+    const next = routine.lifecycle === 'completed' ? undefined : rows.find(r => r.definition.id === routine.id)?.next?.availableAt;
     return { ...routine, threadId: routineThreadId(routine.owner, routine.id), ...(typeof next === 'number' ? { nextRunAt: next } : {}) };
   });
 }
@@ -220,9 +238,13 @@ export async function updateHostRoutine(
 }
 
 export async function recoverHost(ctx: HostCommandContext): Promise<void> {
-  ctx.write((s, rows) => {
-    for (const row of Object.values(stateOf(s.application).channel?.deliveries ?? {})) recoverDelivery(row);
-    ctx.sync(s, rows);
-  });
+  if (usesK8RowStore(ctx.ledger) && !ctx.options.history && !ctx.options.dreaming) {
+    recoverK8DeliveriesInRows(ctx.ledger);
+  } else {
+    ctx.write((s, rows) => {
+      for (const row of Object.values(stateOf(s.application).channel?.deliveries ?? {})) recoverDelivery(row);
+      ctx.sync(s, rows);
+    });
+  }
   try { await ctx.core.recover(); } finally { await ctx.process(); }
 }

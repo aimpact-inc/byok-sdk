@@ -16,6 +16,8 @@ interface StoredInbound {
   /** The classification that refused the message before any Turn (#1229 item 3). */
   filtered?: string;
   reply?: Omit<ReplyRoute, 'token'> & { token?: string };
+  /** Terminal disposition already emitted to the outbox (`GK4B3-009`), allowing completed inbounds to leave `open_disposition`. */
+  projectedDisposition?: 'filtered' | 'answered' | 'cancelled' | 'failed';
 }
 export interface ChannelState {
   inbounds: Record<string, StoredInbound>;
@@ -31,7 +33,7 @@ function rootOpen(ledger: IntentConclusions, state: CollaborationState, root: st
   return Object.values(state.turns).some(turn => turn.root === root && sameConversation(turnConversation(turn), conversation)
     && !turn.conclusion && !ledger.intents[hash(turnIntentKey(turn))]?.conclusion && !['failed', 'delivered'].includes(turn.status))
     || Object.values(state.inputBatches ?? {}).some(batch => batch.id === root && batch.state === 'open')
-    || Object.values(state.mailbox?.reports ?? {}).some(report => report.root === root && report.consumedBy === undefined
+    || Object.values(state.mailbox?.reports ?? {}).some(report => report.root === root && report.consumedBy === undefined && report.suppressed === undefined
       && sameConversation({ kind: 'direct', id: report.botId }, conversation));
 }
 /** Save with input admission, replacing a filtered row. Redelivery of an admitted input never refreshes its token. */
@@ -141,6 +143,18 @@ export function promoteStaged(state: CollaborationState, taskId: string): string
   return rows.map(row => row.id);
 }
 /**
+ * Withholds staged deliveries belonging to a task whose outcome was audit-only / not applied
+ * (e.g. a pre-stop Turn completing after Bot stop, `GK4B4-003`).
+ */
+export function withholdTaskStaged(state: CollaborationState, taskId: string): void {
+  for (const row of Object.values(state.channel?.deliveries ?? {})) {
+    if (row.state !== 'staged' || row.taskId !== taskId) continue;
+    row.state = 'rejected';
+    row.code = 'outcome_not_applied';
+    state.audit.push(`Delivery outcome_not_applied: ${row.taskId} ${row.messageId}`);
+  }
+}
+/**
  * A staged delivery whose intent concluded was not promoted by that conclusion's outcome: the Turn failed, or another task
  * generation concluded it. Its reply is withheld and stays only as an audit fact (#1762).
  */
@@ -177,12 +191,47 @@ export function refuseRoute(state: CollaborationState, row: Delivery): void {
  * promotion, and an unknown row can return to pending after a readback.
  */
 export function cleanReplyTokens(ledger: IntentConclusions, state: CollaborationState, now: number): void {
-  const superseded = supersededDeliveryIds(state.channel?.deliveries ?? {});
+  const deliveries = state.channel?.deliveries ?? {};
+  const superseded = supersededDeliveryIds(deliveries);
+  const reservedInbounds = new Set<string>();
+  for (const delivery of Object.values(deliveries)) {
+    const { route } = delivery;
+    if (
+      route.kind === 'reply'
+      && !superseded.has(delivery.id)
+      && (delivery.state === 'staged' || delivery.state === 'pending' || delivery.state === 'sending' || delivery.state === 'unknown')
+    ) {
+      reservedInbounds.add(route.inboundId);
+    }
+  }
+  // GK4B7-003: precompute open root membership once per cleanup so unreserved unexpired inbounds run in O(D + T + B + R + I).
+  const openDirectRoots = new Set<string>();
+  for (const turn of Object.values(state.turns)) {
+    if (
+      !turn.conclusion
+      && turn.status !== 'failed'
+      && turn.status !== 'delivered'
+      && !ledger.intents[hash(turnIntentKey(turn))]?.conclusion
+    ) {
+      openDirectRoots.add(JSON.stringify([turn.botId, turn.root]));
+    }
+  }
+  const openBatchRoots = new Set<string>();
+  for (const batch of Object.values(state.inputBatches ?? {})) {
+    if (batch.state === 'open') openBatchRoots.add(batch.id);
+  }
+  for (const report of Object.values(state.mailbox?.reports ?? {})) {
+    if (report.consumedBy === undefined && report.suppressed === undefined) {
+      openDirectRoots.add(JSON.stringify([report.botId, report.root]));
+    }
+  }
   for (const row of Object.values(state.channel?.inbounds ?? {})) {
     if (!row.reply?.token || row.root === undefined) continue;
-    const reserved = Object.values(state.channel!.deliveries).some(delivery => delivery.route.kind === 'reply'
-      && delivery.route.inboundId === row.id && !superseded.has(delivery.id) && ['staged', 'pending', 'sending', 'unknown'].includes(delivery.state));
-    if (now >= row.reply.expiresAt || !reserved && !rootOpen(ledger, state, row.root, row.conversation)) delete row.reply.token;
+    const open = openBatchRoots.has(row.root)
+      || (row.conversation.kind === 'direct' && openDirectRoots.has(JSON.stringify([row.conversation.id, row.root])));
+    if (now >= row.reply.expiresAt || (!reservedInbounds.has(row.id) && !open)) {
+      delete row.reply.token;
+    }
   }
 }
 /** A manual resend is an explicit owner action, not an automatic retry of the unknown row. */
@@ -197,6 +246,7 @@ export function resendUnknown(state: CollaborationState, id: string, now: number
   const nextId = deliveryId(old.taskId, old.messageId, route, String(++state.sequence));
   const row: Delivery = { id: nextId, taskId: old.taskId, turnId: old.turnId, messageId: old.messageId, body: old.body, conversation: { ...old.conversation },
     channel: available.channel, route: { ...route }, state: 'pending', attempts: 0, resendOf: old.id, ...(old.notice ? { notice: { ...old.notice } } : {}) };
+  old.supersededBy = nextId;
   state.channel!.deliveries[nextId] = row;
   return row;
 }

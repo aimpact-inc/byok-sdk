@@ -85,11 +85,13 @@ export const STORES = [
     format: (root, file) => {
       // #2286: host_store_format holds one row per layer, k4 and K8's k8.
       const k8File = 'packages/bot-collaboration/src/compaction.ts';
+      const step4File = 'packages/server/src/stores/sqlite/schema.ts';
       const ledger = read(root, file);
       const schema = requireMatch(ledger, /^const SCHEMA = `([\s\S]*?)`;$/m, file);
+      const step4Schema = read(root, step4File);
       const k4 = requireMatch(ledger, /^const K4_FORMAT = (\d+);$/m, file);
       const k8 = requireMatch(read(root, k8File), /^export const K8_FORMAT = (\d+);$/m, k8File);
-      return `k4=${k4} k8=${k8} ddl-sha256=${sha256(schema).slice(0, 16)}`;
+      return `k4=${k4} k8=${k8} ddl-sha256=${sha256(`${schema}\n${step4Schema}`).slice(0, 16)}`;
     },
   },
   {

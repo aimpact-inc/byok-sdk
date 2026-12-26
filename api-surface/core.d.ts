@@ -4,6 +4,7 @@
 // `// support` marks a declaration no entry exports; it is listed because an exported
 // signature reaches it, so changing it still changes the public surface.
 // entry @byok-sdk/core
+//   APPROVAL_EXTENSION_AREA -> dist/approval.d.ts
 //   ATTEMPT_MAX_COMMITS -> dist/attempt.d.ts
 //   ApprovalCommand -> dist/approval.d.ts
 //   ApprovalDecision -> dist/approval.d.ts
@@ -50,6 +51,7 @@
 //   CoreErrorCode -> dist/errors.d.ts
 //   CoreStoreName -> dist/stores.d.ts
 //   CoreStores -> dist/stores.d.ts
+//   DEFAULT_RUN_RETRY -> dist/run.d.ts
 //   DEVICE_ASSERTION_AUDIENCE_MAX_BYTES -> dist/device-assertion.d.ts
 //   DEVICE_ASSERTION_DEFAULT_TTL_MS -> dist/device-assertion.d.ts
 //   DEVICE_ASSERTION_DOMAIN_PREFIX -> dist/device-assertion.d.ts
@@ -72,6 +74,9 @@
 //   DeviceProofProtectedClaims -> dist/attestation.d.ts
 //   DeviceProofProtectedClaimsSchema -> dist/attestation.d.ts
 //   DeviceProofVerifier -> dist/attestation.d.ts
+//   DueRun -> dist/run-store.d.ts
+//   EncodedRunOffer -> dist/run-store.d.ts
+//   ExtensionRowStore -> dist/run-store.d.ts
 //   HeadApproval -> dist/approval.d.ts
 //   IDLE_HEAD_APPROVAL -> dist/approval.d.ts
 //   JsonObject -> dist/attestation.d.ts
@@ -79,7 +84,9 @@
 //   LocalSkillEntry -> dist/local-skill.d.ts
 //   LocalStoreId -> dist/store-compatibility.d.ts
 //   MAILBOX_STREAM_CLOSE_CAUSES -> dist/mailbox.d.ts
+//   MAX_RUN_TIME -> dist/run.d.ts
 //   MAX_SETTLED_APPROVAL_HISTORY -> dist/approval.d.ts
+//   MIN_RUN_KEEP_MS -> dist/run.d.ts
 //   MailboxAdmission -> dist/mailbox.d.ts
 //   MailboxAdvanceCursorInput -> dist/mailbox.d.ts
 //   MailboxAppendInput -> dist/mailbox.d.ts
@@ -99,6 +106,7 @@
 //   MailboxStreamClosedError -> dist/mailbox.d.ts
 //   MailboxUsage -> dist/mailbox.d.ts
 //   MutableClock -> dist/stores.d.ts
+//   NEWEST_FIRST -> dist/run-store.d.ts
 //   NONCE_SIGNING_DOMAIN -> dist/pairing.d.ts
 //   OBJECT_KEY_PREFIX_PATTERN -> dist/blob.d.ts
 //   ObjectCollectExpiredInput -> dist/blob.d.ts
@@ -127,6 +135,50 @@
 //   ProviderProvisioningRequestV1 -> dist/sealed-provider-secret.d.ts
 //   QuotaCollectExpiredInput -> dist/quota.d.ts
 //   QuotaStore -> dist/quota.d.ts
+//   RUN_ATTEMPT_EXTENSION_AREA -> dist/run-store.d.ts
+//   RUN_STORE_MAX_CONFLICTS -> dist/run-store.d.ts
+//   RowChange -> dist/run-store.d.ts
+//   RowCheck -> dist/run-store.d.ts
+//   RowKey -> dist/run-store.d.ts
+//   RowPlace -> dist/run-store.d.ts
+//   Run -> dist/run.d.ts
+//   RunApplied -> dist/run-store.d.ts
+//   RunAttempt -> dist/run.d.ts
+//   RunAttemptClosing -> dist/run.d.ts
+//   RunAttemptCommand -> dist/run.d.ts
+//   RunAttemptOutcome -> dist/run.d.ts
+//   RunAttemptPhase -> dist/run.d.ts
+//   RunAttemptRefusal -> dist/run.d.ts
+//   RunAttemptReport -> dist/run.d.ts
+//   RunAttemptSettlement -> dist/run.d.ts
+//   RunChange -> dist/run.d.ts
+//   RunChangeInput -> dist/run-store.d.ts
+//   RunCommand -> dist/run.d.ts
+//   RunCommit -> dist/run-store.d.ts
+//   RunConclusion -> dist/run.d.ts
+//   RunDecision -> dist/run.d.ts
+//   RunHome -> dist/run.d.ts
+//   RunIdReusedError -> dist/run-store.d.ts
+//   RunJoinFn -> dist/run-store.d.ts
+//   RunJoined -> dist/run-store.d.ts
+//   RunMail -> dist/run-store.d.ts
+//   RunMailboxEncoder -> dist/run-store.d.ts
+//   RunMessage -> dist/run.d.ts
+//   RunNotFoundError -> dist/run-store.d.ts
+//   RunPhase -> dist/run.d.ts
+//   RunQueue -> dist/run.d.ts
+//   RunQueueKey -> dist/run.d.ts
+//   RunRefusal -> dist/run.d.ts
+//   RunRefusedError -> dist/run-store.d.ts
+//   RunRetry -> dist/run.d.ts
+//   RunScope -> dist/run-store.d.ts
+//   RunState -> dist/run.d.ts
+//   RunStep -> dist/run-store.d.ts
+//   RunStore -> dist/run-store.d.ts
+//   RunStoreError -> dist/run-store.d.ts
+//   RunStoreErrorCode -> dist/run-store.d.ts
+//   RunSubmission -> dist/run.d.ts
+//   RunSubmitDecision -> dist/run.d.ts
 //   SKILL_PACK_ENTRY_PATH -> dist/local-skill.d.ts
 //   SKILL_PACK_FILE_MAX_BYTES -> dist/local-skill.d.ts
 //   SKILL_PACK_FILE_PATH_PATTERN -> dist/local-skill.d.ts
@@ -150,6 +202,9 @@
 //   StorageWritePosture -> dist/quota.d.ts
 //   StoreCompatibility -> dist/store-compatibility.d.ts
 //   StoreCompatibilityVerdict -> dist/store-compatibility.d.ts
+//   StoreConflictError -> dist/run-store.d.ts
+//   StoreNotRegisteredError -> dist/run-store.d.ts
+//   StoreNulByteError -> dist/run-store.d.ts
 //   TASK_ASSERTION_DOMAIN_PREFIX -> dist/device-assertion.d.ts
 //   TASK_ASSERTION_SCHEMA_ID -> dist/device-assertion.d.ts
 //   TENANT_ID_MAX_LENGTH -> dist/tenant.d.ts
@@ -174,10 +229,14 @@
 //   TruthRecordKind -> dist/truth.d.ts
 //   TruthRecordSelector -> dist/truth.d.ts
 //   TruthStore -> dist/truth.d.ts
+//   Versioned -> dist/run-store.d.ts
+//   WakingRow -> dist/run-store.d.ts
 //   WebCryptoKey -> dist/webcrypto.d.ts
+//   applyRunStep -> dist/run-store.d.ts
 //   assertCanonicalTimestamp -> dist/time.d.ts
 //   assertCapability -> dist/capabilities.d.ts
 //   assertCollectExpiredInput -> dist/retention.d.ts
+//   assertNoNulText -> dist/run-store.d.ts
 //   assertProviderProvisioningConfigDigest -> dist/sealed-provider-secret.d.ts
 //   attemptAdmitsCalls -> dist/attempt.d.ts
 //   attemptAdmitsOutput -> dist/attempt.d.ts
@@ -187,15 +246,22 @@
 //   canonicalizeJson -> dist/attestation.d.ts
 //   canonicalizeJsonBytes -> dist/attestation.d.ts
 //   checkSkillPackFileContent -> dist/local-skill.d.ts
+//   closedHeadApprovalBody -> dist/approval.d.ts
 //   contentHash -> dist/digest.d.ts
 //   createMutableClock -> dist/clock.d.ts
 //   decideAttempt -> dist/attempt.d.ts
 //   decideHeadApproval -> dist/approval.d.ts
 //   decideHeadApprovalWithHistory -> dist/approval.d.ts
+//   decideRun -> dist/run.d.ts
 //   deriveSealingKeyId -> dist/sealed-provider-secret.d.ts
+//   deserializeRun -> dist/run.d.ts
 //   deviceAssertionSigningInput -> dist/device-assertion.d.ts
 //   deviceProofCanonicalClaims -> dist/attestation.d.ts
 //   deviceProofSigningInput -> dist/attestation.d.ts
+//   executeRunStep -> dist/run-store.d.ts
+//   extensionRowMapKey -> dist/run-store.d.ts
+//   forgetRun -> dist/run.d.ts
+//   forgetRunStep -> dist/run-store.d.ts
 //   freezePresenceHarnessFact -> dist/presence.d.ts
 //   freezePresenceRuntimeUnavailable -> dist/presence.d.ts
 //   hasCapability -> dist/capabilities.d.ts
@@ -222,17 +288,34 @@
 //   principalTenant -> dist/principals.d.ts
 //   providerProvisioningRequestDigest -> dist/sealed-provider-secret.d.ts
 //   rememberSettledApproval -> dist/approval.d.ts
+//   reportRun -> dist/run.d.ts
+//   reportRunStep -> dist/run-store.d.ts
+//   runAttemptId -> dist/run.d.ts
+//   runAttemptIds -> dist/run.d.ts
+//   runConclusion -> dist/run.d.ts
+//   runDeadline -> dist/run.d.ts
+//   runLaneKey -> dist/run-store.d.ts
+//   runQueueKey -> dist/run.d.ts
+//   runQueuedAt -> dist/run.d.ts
+//   runWake -> dist/run.d.ts
 //   sameApprovalVerdictDecision -> dist/approval.d.ts
+//   sameRunSubmission -> dist/run.d.ts
 //   sealProviderProvisioningRequest -> dist/sealed-provider-secret.d.ts
 //   sealingKeyClaimCanonicalBytes -> dist/sealed-provider-secret.d.ts
+//   serializeRun -> dist/run.d.ts
 //   shouldCloseHeadApproval -> dist/approval.d.ts
 //   skillPackContentHashInput -> dist/local-skill.d.ts
+//   submitRun -> dist/run.d.ts
+//   submitRunStep -> dist/run-store.d.ts
 //   taskAssertionSigningInput -> dist/device-assertion.d.ts
+//   tellExtensionRow -> dist/run-store.d.ts
 //   tenantId -> dist/tenant.d.ts
 //   tenantKey -> dist/tenant.d.ts
 //   tenantObjectKey -> dist/blob.d.ts
+//   validateRunCommit -> dist/run-store.d.ts
 //   verifyDeviceAssertion -> dist/device-assertion.d.ts
 //   verifyTaskAssertion -> dist/device-assertion.d.ts
+//   writeExtensionRows -> dist/run-store.d.ts
 // entry @byok-sdk/core/crypto
 //   Ed25519KeyPair -> dist/webcrypto.d.ts
 //   HPKE_AEAD_TAG_BYTES -> dist/hpke.d.ts
@@ -422,7 +505,9 @@
 //   systemExecutable -> dist/system-tool.d.ts
 // ==== @byok-sdk/core dist/approval.d.ts ====
 import type { Attempt } from './attempt.js';
+export declare const APPROVAL_EXTENSION_AREA = "approvals";
 export declare const MAX_SETTLED_APPROVAL_HISTORY = 128;
+export declare function closedHeadApprovalBody(): string;
 export type ApprovalVerdict = {
     readonly decision: 'approve';
 } | {
@@ -1546,8 +1631,12 @@ export type { CoreErrorCode } from './errors.js';
 export { assertCanonicalTimestamp, isCanonicalTimestamp, } from './time.js';
 export { ATTEMPT_MAX_COMMITS, attemptAdmitsCalls, attemptAdmitsOutput, attemptOutcome, decideAttempt, offerAttempt, } from './attempt.js';
 export type { Attempt, AttemptAdmission, AttemptClosing, AttemptCommand, AttemptDecision, AttemptMessage, AttemptOutcome, AttemptPhase, AttemptRefusal, AttemptReport, AttemptSettlement, } from './attempt.js';
-export { IDLE_HEAD_APPROVAL, MAX_SETTLED_APPROVAL_HISTORY, decideHeadApproval, decideHeadApprovalWithHistory, headApprovalWaitingId, isHeadApprovalClosed, rememberSettledApproval, shouldCloseHeadApproval, sameApprovalVerdictDecision, } from './approval.js';
+export { APPROVAL_EXTENSION_AREA, IDLE_HEAD_APPROVAL, MAX_SETTLED_APPROVAL_HISTORY, closedHeadApprovalBody, decideHeadApproval, decideHeadApprovalWithHistory, headApprovalWaitingId, isHeadApprovalClosed, rememberSettledApproval, shouldCloseHeadApproval, sameApprovalVerdictDecision, } from './approval.js';
 export type { ApprovalCommand, ApprovalDecision, ApprovalRefusal, ApprovalVerdict, HeadApproval, } from './approval.js';
+export { DEFAULT_RUN_RETRY, MAX_RUN_TIME, MIN_RUN_KEEP_MS, decideRun, deserializeRun, forgetRun, reportRun, runAttemptId, runAttemptIds, runConclusion, runDeadline, runQueueKey, runQueuedAt, runWake, sameRunSubmission, serializeRun, submitRun, } from './run.js';
+export type { Run, RunAttempt, RunAttemptClosing, RunAttemptCommand, RunAttemptOutcome, RunAttemptPhase, RunAttemptRefusal, RunAttemptReport, RunAttemptSettlement, RunChange, RunCommand, RunConclusion, RunDecision, RunHome, RunMessage, RunPhase, RunQueue, RunQueueKey, RunRefusal, RunRetry, RunState, RunSubmission, RunSubmitDecision, } from './run.js';
+export { NEWEST_FIRST, RUN_ATTEMPT_EXTENSION_AREA, RUN_STORE_MAX_CONFLICTS, RunIdReusedError, RunNotFoundError, RunRefusedError, RunStoreError, StoreConflictError, StoreNotRegisteredError, StoreNulByteError, applyRunStep, assertNoNulText, executeRunStep, extensionRowMapKey, forgetRunStep, reportRunStep, runLaneKey, submitRunStep, tellExtensionRow, validateRunCommit, writeExtensionRows, } from './run-store.js';
+export type { DueRun, ExtensionRowStore, RowChange, RowCheck, RowKey, RowPlace, RunApplied, RunChangeInput, RunCommit, RunJoinFn, RunJoined, RunMail, EncodedRunOffer, RunMailboxEncoder, RunScope, RunStep, RunStore, RunStoreErrorCode, Versioned, WakingRow, } from './run-store.js';
 export { MAILBOX_STREAM_CLOSE_CAUSES, MailboxStreamClosedError, } from './mailbox.js';
 export type { MailboxAdmission, MailboxAdvanceCursorInput, MailboxAppendInput, MailboxBody, MailboxCursorState, MailboxMessage, MailboxMessageState, MailboxPage, MailboxReadQuery, MailboxRecordDeliveryInput, MailboxCloseStreamInput, MailboxCollectExpiredInput, MailboxExpirePendingInput, MailboxReopenStreamInput, MailboxStreamCloseCause, MailboxStore, MailboxUsage, } from './mailbox.js';
 export { BOARD_STATUSES, isLegalBoardTransition, } from './board.js';
@@ -1987,6 +2076,458 @@ export declare class CollectExpiredFailure extends ByokCoreError {
     readonly more?: boolean | undefined;
     constructor(committed: CollectExpiredCounts, failedRows: number, more?: boolean | undefined, options?: ErrorOptions);
 }
+// ==== @byok-sdk/core dist/run-store.d.ts ====
+import type { Run, RunAttempt, RunAttemptCommand, RunChange, RunCommand, RunHome, RunMessage, RunQueue, RunQueueKey, RunRefusal, RunSubmission } from './run.js';
+import type { TenantId } from './tenant.js';
+export declare const RUN_STORE_MAX_CONFLICTS = 32;
+export declare const NEWEST_FIRST = 9223372036854775807n;
+export declare const RUN_ATTEMPT_EXTENSION_AREA = "run.attempt";
+export interface Versioned<T> {
+    readonly revision: number;
+    readonly value: T;
+}
+export interface RowPlace {
+    readonly index: string;
+    readonly group: string;
+    readonly at: bigint;
+}
+export interface RowCheck {
+    readonly area: string;
+    readonly key: string;
+    readonly revision: number | null;
+}
+export interface RowChange {
+    readonly area: string;
+    readonly key: string;
+    readonly expected: number | null;
+    readonly body: string;
+    readonly places?: readonly RowPlace[];
+    readonly wake?: bigint | null;
+}
+export interface RunChangeInput {
+    readonly key: RunQueueKey;
+    readonly change: RunChange;
+    readonly expectedQueue: number | null;
+    readonly expectedAttempt: number | null;
+    readonly request?: string;
+}
+export interface RunMail {
+    readonly installation: string;
+    readonly messageId: string;
+    readonly kind: 'row' | 'offer' | 'cancel';
+    readonly body: string;
+}
+export interface EncodedRunOffer {
+    readonly messageId: string;
+    readonly agentRef: {
+        readonly agentId: string;
+        readonly profileRevision: string;
+    };
+    readonly offerReceipt: {
+        readonly key: string;
+        readonly body: string;
+    };
+    readonly encodeAtSeq: (seq: number) => string;
+}
+export interface RunMailboxEncoder {
+    encodeMessage(input: {
+        readonly id: string;
+        readonly ts: string;
+        readonly seq: number;
+        readonly message: RunMessage;
+        readonly requestBody: string | null;
+    }): string;
+    prepareOffer?(input: {
+        readonly tenant: TenantId;
+        readonly installation: string;
+        readonly ts: string;
+        readonly message: Extract<RunMessage, {
+            readonly type: 'offer';
+        }>;
+        readonly requestBody: string | null;
+    }): EncodedRunOffer | Promise<EncodedRunOffer>;
+    offerMessageId?(input: {
+        readonly tenant: TenantId;
+        readonly installation: string;
+        readonly taskId: string;
+        readonly agentRef: {
+            readonly agentId: string;
+            readonly profileRevision: string;
+        };
+    }): string | Promise<string>;
+    stampMail(body: string, seq: number): string;
+}
+export interface RunCommit {
+    readonly runs: readonly RunChangeInput[];
+    readonly checks: readonly RowCheck[];
+    readonly rows: readonly RowChange[];
+    readonly mail?: RunMail;
+}
+export interface RunScope {
+    readonly run: Run;
+    readonly queue: Versioned<RunQueue>;
+    readonly attempt: Versioned<RunAttempt> | null;
+    readonly next: Run | null;
+}
+export interface DueRun {
+    readonly at: bigint;
+    readonly tenantId: TenantId;
+    readonly runId: string;
+}
+export interface WakingRow {
+    readonly at: bigint;
+    readonly tenantId: TenantId;
+    readonly key: string;
+}
+export type RunApplied = 'committed' | 'replayed';
+export type RunStoreErrorCode = 'store_conflict' | 'not_registered' | 'nul_byte' | 'run_not_found' | 'run_id_reused' | 'run_refused';
+export declare class RunStoreError extends Error {
+    readonly code: RunStoreErrorCode;
+    constructor(code: RunStoreErrorCode, message: string);
+}
+export declare class StoreConflictError extends RunStoreError {
+    constructor(message?: string);
+}
+export declare class StoreNotRegisteredError extends RunStoreError {
+    constructor(installation: string);
+}
+export declare class StoreNulByteError extends RunStoreError {
+    constructor(message?: string);
+}
+export declare class RunNotFoundError extends RunStoreError {
+    constructor(id: string);
+}
+export declare class RunIdReusedError extends RunStoreError {
+    constructor(id: string);
+}
+export declare class RunRefusedError extends RunStoreError {
+    readonly refusal: RunRefusal;
+    constructor(refusal: RunRefusal);
+}
+export declare function runLaneKey(home: RunHome): string;
+export declare function assertNoNulText(value: string, label?: string): void;
+export declare function validateRunCommit(commit: RunCommit): void;
+export interface RowKey {
+    readonly area: string;
+    readonly key: string;
+}
+export declare function extensionRowMapKey(area: string, key: string): string;
+export interface ExtensionRowStore {
+    loadRow(tenant: TenantId, area: string, key: string): Promise<Versioned<string> | null>;
+    loadRows(tenant: TenantId, keys: readonly RowKey[]): Promise<ReadonlyMap<string, Versioned<string>>>;
+    places(tenant: TenantId, area: string, index: string, group: string, options?: {
+        readonly after?: {
+            readonly at: bigint;
+            readonly key: string;
+        };
+        readonly limit?: number;
+    }): Promise<readonly {
+        readonly at: bigint;
+        readonly key: string;
+    }[]>;
+    countPlaces(tenant: TenantId, area: string, index: string, group: string, options?: {
+        readonly upTo?: {
+            readonly at: bigint;
+            readonly key: string;
+        };
+    }): Promise<number>;
+    wakingRows(area: string, until: bigint, options?: {
+        readonly after?: WakingRow;
+        readonly limit?: number;
+    }): Promise<readonly WakingRow[]>;
+    writeRows(tenant: TenantId, input: {
+        readonly checks?: readonly RowCheck[];
+        readonly rows: readonly RowChange[];
+    }): Promise<void>;
+}
+export interface RunStore extends ExtensionRowStore {
+    loadRun(tenant: TenantId, runId: string): Promise<Run | null>;
+    loadRequest(tenant: TenantId, runId: string): Promise<string | null>;
+    loadQueue(tenant: TenantId, key: RunQueueKey): Promise<Versioned<RunQueue> | null>;
+    loadAttempt(tenant: TenantId, attemptId: string): Promise<Versioned<RunAttempt> | null>;
+    scope(tenant: TenantId, runId: string, attemptId?: string): Promise<RunScope | null>;
+    commit(tenant: TenantId, commit: RunCommit): Promise<void>;
+    due(now: bigint, options?: {
+        readonly after?: DueRun;
+        readonly limit?: number;
+    }): Promise<readonly DueRun[]>;
+    ended(until: bigint, options?: {
+        readonly after?: DueRun;
+        readonly limit?: number;
+    }): Promise<readonly DueRun[]>;
+    forgetRun(tenant: TenantId, run: Run, rows?: readonly RowChange[]): Promise<void>;
+    nextWake(): Promise<bigint | null>;
+    openRun(tenant: TenantId, installation: string): Promise<string | null>;
+}
+export type RunStep = {
+    readonly kind: 'submit';
+    readonly submission: RunSubmission;
+    readonly request: string;
+} | {
+    readonly kind: 'execute';
+    readonly runId: string;
+    readonly command: Exclude<RunCommand, {
+        readonly type: 'report';
+    }>;
+} | {
+    readonly kind: 'report';
+    readonly attemptId: string;
+    readonly command: RunAttemptCommand;
+};
+export interface RunJoined {
+    readonly checks?: readonly RowCheck[];
+    readonly rows?: readonly RowChange[];
+    readonly submissions?: readonly {
+        readonly submission: RunSubmission;
+        readonly request: string;
+    }[];
+    readonly mail?: RunMail;
+}
+export type RunJoinFn = (change: RunChange) => RunJoined | Promise<RunJoined>;
+export declare function applyRunStep(store: RunStore, tenant: TenantId, step: RunStep, now: bigint, options?: {
+    readonly join?: RunJoinFn;
+    readonly digest?: (content: string) => string | Promise<string>;
+}): Promise<RunApplied>;
+export declare function submitRunStep(store: RunStore, tenant: TenantId, submission: RunSubmission, request: string, now: bigint, options?: {
+    readonly join?: RunJoinFn;
+    readonly digest?: (content: string) => string | Promise<string>;
+}): Promise<RunApplied>;
+export declare function executeRunStep(store: RunStore, tenant: TenantId, runId: string, command: Exclude<RunCommand, {
+    readonly type: 'report';
+}>, now: bigint, options?: {
+    readonly join?: RunJoinFn;
+}): Promise<RunApplied>;
+export declare function reportRunStep(store: RunStore, tenant: TenantId, attemptId: string, command: RunAttemptCommand, now: bigint, options?: {
+    readonly join?: RunJoinFn;
+}): Promise<RunApplied>;
+export declare function forgetRunStep(store: RunStore, tenant: TenantId, runId: string, keepMs: bigint, now: bigint, digestFn: (content: string) => string | Promise<string>, rows?: readonly RowChange[]): Promise<boolean>;
+export declare function writeExtensionRows(store: RunStore, tenant: TenantId, checks: readonly RowCheck[], rows: readonly RowChange[]): Promise<void>;
+export declare function tellExtensionRow(store: RunStore, tenant: TenantId, mail: RunMail, row: RowChange, checks?: readonly RowCheck[], extraRows?: readonly RowChange[]): Promise<void>;
+// ==== @byok-sdk/core dist/run.d.ts ====
+export declare const MAX_RUN_TIME = 9223372036854775807n;
+export declare const MIN_RUN_KEEP_MS: bigint;
+export type RunAttemptReport = {
+    readonly kind: 'completed';
+    readonly result: string;
+} | {
+    readonly kind: 'failed';
+    readonly reason: string;
+    readonly retryable: boolean;
+} | {
+    readonly kind: 'declined';
+    readonly reason: string;
+    readonly retryable: boolean;
+} | {
+    readonly kind: 'cancelled';
+} | {
+    readonly kind: 'interrupted';
+};
+export type RunAttemptClosing = {
+    readonly report: RunAttemptReport;
+} | {
+    readonly retirement: {
+        readonly cause: string;
+    };
+};
+export type RunAttemptSettlement = {
+    readonly by: 'installation';
+    readonly executor: string | null;
+    readonly report: RunAttemptReport;
+} | {
+    readonly by: 'host';
+    readonly executor: string | null;
+    readonly reason: string;
+    readonly closed_by: RunAttemptClosing;
+} | {
+    readonly by: 'retired';
+    readonly cause: string;
+};
+export type RunAttemptPhase = {
+    readonly phase: 'offered';
+} | {
+    readonly phase: 'claimed';
+    readonly executor: string;
+} | {
+    readonly phase: 'running';
+    readonly executor: string;
+} | {
+    readonly phase: 'cancelling';
+    readonly executor: string | null;
+    readonly reason: string;
+} | {
+    readonly phase: 'settled';
+    readonly settlement: RunAttemptSettlement;
+};
+export type RunAttemptOutcome = {
+    readonly status: 'completed';
+    readonly result: string;
+} | {
+    readonly status: 'failed';
+    readonly reason: string;
+    readonly retryable: boolean;
+} | {
+    readonly status: 'cancelled';
+    readonly reason: string | null;
+};
+export interface RunAttempt {
+    readonly id: string;
+    readonly run: string;
+    readonly installation: string;
+    readonly agent: string;
+    readonly phase: RunAttemptPhase;
+}
+export type RunAttemptCommand = {
+    readonly type: 'claim';
+    readonly by: string;
+    readonly executor: string;
+} | {
+    readonly type: 'start';
+    readonly by: string;
+} | {
+    readonly type: 'settle';
+    readonly by: string;
+    readonly executor: string | null;
+    readonly report: RunAttemptReport;
+} | {
+    readonly type: 'cancel';
+    readonly reason: string;
+} | {
+    readonly type: 'retire';
+    readonly cause: string;
+};
+export type RunMessage = {
+    readonly type: 'offer';
+    readonly attempt: string;
+    readonly agent: string;
+} | {
+    readonly type: 'cancel';
+    readonly attempt: string;
+    readonly reason: string;
+};
+export type RunAttemptRefusal = 'WrongInstallation' | 'ExecutorMismatch' | 'NotClaimed' | 'AlreadyClaimed' | 'Cancelled' | 'AlreadySettled';
+export type RunHome = {
+    readonly access: 'writer';
+} | {
+    readonly access: 'reader';
+    readonly lane: string;
+};
+export interface RunQueueKey {
+    readonly installation: string;
+    readonly agent: string;
+    readonly home: RunHome;
+}
+export interface RunRetry {
+    readonly delays: readonly bigint[];
+    readonly failures: boolean;
+}
+export declare const DEFAULT_RUN_RETRY: RunRetry;
+export interface RunSubmission {
+    readonly id: string;
+    readonly installation: string;
+    readonly agent: string;
+    readonly home: RunHome;
+    readonly wait: bigint;
+    readonly retry: RunRetry;
+}
+export type RunConclusion = {
+    readonly kind: 'completed';
+    readonly result: string;
+} | {
+    readonly kind: 'failed';
+    readonly reason: string;
+} | {
+    readonly kind: 'declined';
+    readonly reason: string;
+} | {
+    readonly kind: 'cancelled';
+    readonly reason: string | null;
+} | {
+    readonly kind: 'expired';
+};
+export type RunPhase = {
+    readonly phase: 'queued';
+} | {
+    readonly phase: 'waiting';
+    readonly until: bigint;
+} | {
+    readonly phase: 'offered';
+} | {
+    readonly phase: 'working';
+} | {
+    readonly phase: 'stopping';
+} | {
+    readonly phase: 'ended';
+    readonly conclusion: RunConclusion;
+};
+export interface Run {
+    readonly submission: RunSubmission;
+    readonly submitted: bigint;
+    readonly position: bigint;
+    readonly attempts: number;
+    readonly phase: RunPhase;
+    readonly ended: bigint | null;
+    readonly forgotten: string | null;
+}
+export interface RunQueue {
+    readonly holder: string | null;
+    readonly last: bigint;
+}
+export type RunCommand = {
+    readonly type: 'wake';
+} | {
+    readonly type: 'cancel';
+    readonly reason: string;
+} | {
+    readonly type: 'retire';
+    readonly cause: string;
+} | {
+    readonly type: 'report';
+    readonly command: RunAttemptCommand;
+};
+export interface RunState {
+    readonly queue: RunQueue;
+    readonly run: Run;
+    readonly attempt: RunAttempt | null;
+    readonly next: Run | null;
+}
+export interface RunChange {
+    readonly queue: RunQueue | null;
+    readonly runs: readonly Run[];
+    readonly attempt: RunAttempt | null;
+    readonly started: RunAttempt | null;
+    readonly messages: readonly RunMessage[];
+}
+export type RunRefusal = RunAttemptRefusal | 'Ended' | 'AttemptMissing' | 'WaitTooLong';
+export type RunDecision = {
+    readonly decision: 'commit';
+    readonly change: RunChange;
+} | {
+    readonly decision: 'replay';
+} | {
+    readonly decision: 'refuse';
+    readonly refusal: RunRefusal;
+};
+export type RunSubmitDecision = {
+    readonly decision: 'commit';
+    readonly change: RunChange;
+} | {
+    readonly decision: 'refuse';
+    readonly refusal: 'WaitTooLong';
+};
+export declare function runQueueKey(submission: RunSubmission): RunQueueKey;
+export declare function sameRunSubmission(a: RunSubmission, b: RunSubmission): boolean;
+export declare function runDeadline(run: Run): bigint;
+export declare function runConclusion(run: Run): RunConclusion | null;
+export declare function runAttemptId(run: Run): string | null;
+export declare function runAttemptIds(run: Run): readonly string[];
+export declare function runQueuedAt(run: Run): bigint | null;
+export declare function runWake(run: Run): bigint | null;
+export declare function submitRun(submission: RunSubmission, queue: RunQueue, now: bigint): RunSubmitDecision;
+export declare function reportRun(state: RunState, command: RunAttemptCommand, now: bigint): RunDecision;
+export declare function decideRun(state: RunState, command: RunCommand, now: bigint): RunDecision;
+export declare function forgetRun(run: Run, content: string, keepMs: bigint, now: bigint): Run | null;
+export declare function serializeRun(run: Run): string;
+export declare function deserializeRun(body: string): Run;
 // ==== @byok-sdk/core dist/sealed-payload/index.d.ts ====
 export { SEALED_CATEGORIES, SEALED_CONTENT_SUITE, SEALED_CONTENT_VERSION, SealedContentHeaderV2Schema, openSealedContent, sealContent, } from './sealed-content.js';
 export type { SealedBinding, SealedCategory, SealedContent, SealedContentHeaderV2, SealedContentOpenFailure, } from './sealed-content.js';

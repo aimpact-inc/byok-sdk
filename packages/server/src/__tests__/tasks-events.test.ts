@@ -408,6 +408,33 @@ describe('ByokServer.tasks.events across a SQLite restart', () => {
     });
   });
 
+  it('emits events_truncated when resuming an initial state cursor across restart without skipping same-instance progress', async () => {
+    await restartable('byok-task-events-initial-cursor-', async ({ instance, post, restart, deviceId }) => {
+      await submitRunning(instance(), post, deviceId, 'initial-live');
+      const before = instance().tasks.events('initial-live')[Symbol.asyncIterator]();
+      const [initialState] = await take(before, 1);
+      await before.return!();
+      expect(initialState!.event).toMatchObject({ kind: 'state', state: 'Running' });
+
+      // Same-instance resume from the initial state cursor delivers subsequent progress without skipping or false truncation.
+      await post(createEnvelope('task.progress', progress(1, 'before restart'), { taskId: 'initial-live' }));
+      const sameInstance = instance().tasks.events('initial-live', { after: initialState!.cursor })[Symbol.asyncIterator]();
+      expect((await take(sameInstance, 1))[0]!.event).toEqual({ kind: 'agent', event: { type: 'progress', text: 'before restart' } });
+      await sameInstance.return!();
+
+      await restart();
+
+      // Cross-restart resume from the pre-restart initial state cursor emits events_truncated, then follows post-restart progress cleanly.
+      const afterRestart = instance().tasks.events('initial-live', { after: initialState!.cursor })[Symbol.asyncIterator]();
+      expect((await take(afterRestart, 1))[0]!.event).toEqual({ kind: 'error', reason: 'events_truncated' });
+      await post(createEnvelope('task.progress', progress(2, 'after restart'), { taskId: 'initial-live' }));
+      expect((await take(afterRestart, 1))[0]!.event).toEqual({ kind: 'agent', event: { type: 'progress', text: 'after restart' } });
+      await post(createEnvelope('task.complete', { executor: TEST_CLAIMED_EXECUTOR, agentRef: AGENT, summary: 'done', sessionRef: 'sess-init' }, { taskId: 'initial-live' }));
+      expect((await take(afterRestart, 1))[0]!.event).toMatchObject({ kind: 'state', state: 'Complete' });
+      expect(await afterRestart.next()).toEqual({ value: undefined, done: true });
+    });
+  });
+
   it('starts with the approval request a device sent after the restart, then its state', async () => {
     await restartable('byok-task-events-seed-', async ({ instance, post, restart, deviceId }) => {
       await submitRunning(instance(), post, deviceId, 'waiting');
@@ -681,5 +708,27 @@ describe('LiveProgressBuffer (ADR-0018)', () => {
     expect(buffer.read('o2')).toEqual({ status: 'empty' });
     expect(buffer.read('o1').status).toBe('ok');
     expect(buffer.read('o3').status).toBe('ok');
+  });
+
+  it('detects same-process maxTasks eviction on an initial cursor without false truncation on unaffected tasks (GK4B-016)', () => {
+    const buffer = new LiveProgressBuffer({ maxTasks: 2 });
+    const initialGen = buffer.generation;
+
+    buffer.pushProgress('t1', [text('one')]);
+    buffer.pushProgress('t2', [text('two')]);
+    // Adding t3 evicts t1 (oldest LRU) while t2 remains intact.
+    buffer.pushProgress('t3', [text('three')]);
+
+    // Pre-eviction initial cursor on t1 MUST observe a gap (events_truncated), never silent empty!
+    expect(buffer.read('t1', { generation: initialGen, revision: 0 })).toEqual({ status: 'gap' });
+    // Even if t1 receives fresh progress later, the pre-eviction initial cursor still observes gap + new snapshot.
+    buffer.pushProgress('t1', [text('after-evict')]);
+    expect(buffer.read('t1', { generation: initialGen, revision: 0 }).status).toBe('gap');
+
+    // A fresh initial cursor opened AFTER eviction does not falsely truncate t3 (unaffected).
+    const postEvictGen = buffer.generation;
+    expect(buffer.read('t3', { generation: postEvictGen, revision: 0 }).status).toBe('ok');
+    // An initial cursor on an untouched task with no ring stays empty (no false truncation).
+    expect(buffer.read('never-pushed', { generation: initialGen, revision: 0 })).toEqual({ status: 'empty' });
   });
 });

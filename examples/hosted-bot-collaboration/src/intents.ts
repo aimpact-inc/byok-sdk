@@ -6,7 +6,7 @@ import { agentKey, canonical, fifoHeads, frozenInput, hash, isSealed, promoteOcc
 import { clearFreshReaderSession, type CollaborationState, concludeRoutineTurn, DEVICE_CONCURRENCY, dreamIntentIds, executionStartedAt,
   failureOfTerminal, type IntentConclusions, memoryWarningOfTerminal, retryDeclinedResume, routineOccurrence, type Turn, turnIntentKey, usageOfExecution } from '@byok-sdk/bot-collaboration/host-kit';
 import { admitDeviceSlot, autonomousIntentIds, type DispatchIntent, type ExecutionUsageFact, mainThreadId, type SyncFacts, type SyncStep,
-  type TurnFailure, userFirst } from '@byok-sdk/bot-collaboration/rules';
+  terminalSummaryText, type TurnFailure, userFirst } from '@byok-sdk/bot-collaboration/rules';
 import { activeBinding, DeviceBindingError, deviceRefusals } from './binding';
 import { STORE_VERSION } from './ddl';
 import { idOf, storedKey } from './layout';
@@ -225,6 +225,7 @@ export async function syncFacts(client: PoolClient, scope: string, state: Collab
     executionUsages: id => usages.get(key(id)) ?? [],
     failure: id => failures.get(key(id)),
     memoryWarning: id => memoryWarnings.get(key(id)),
+    terminalText: id => terminalSummaryText(terminals.get(key(id))),
     preparationError: id => prepErrors.get(key(id)),
     retired: id => compacted.has(liveIntentKey(state.turns, id)) ? 'result_retired' : retired.has(id) ? 'turn_retired' : undefined,
     deviceRefusal: botId => Object.hasOwn(bots, botId) ? devices.get(bots[botId]!.execution.deviceId) : undefined,
@@ -255,9 +256,19 @@ export async function cancelIntent(client: PoolClient, scope: string, turnId: st
 
 /**
  * The intent conclusions that the K8 delivery rules read (#793 D2b-out-2), keyed by K4 `hash(turnId)`.
+ * When `intentKeys` is provided (`GK4B2-016`), queries ONLY those keys instead of scanning all historical intents.
  * The caller holds the scope lock.
  */
-export async function intentConclusions(client: PoolClient, scope: string): Promise<IntentConclusions> {
+export async function intentConclusions(client: PoolClient, scope: string, intentKeys?: readonly string[]): Promise<IntentConclusions> {
+  if (intentKeys !== undefined) {
+    if (intentKeys.length === 0) return { intents: {} };
+    const stored = [...new Set(intentKeys)].map(storedKey);
+    const rows = await client.query<{ key: string; conclusion: Conclusion | null }>(
+      'SELECT key, conclusion FROM intent WHERE scope = $1 AND key = ANY($2::text[])',
+      [storedKey(scope), stored],
+    );
+    return { intents: Object.fromEntries(rows.rows.map(row => [hash(idOf(row.key)), row.conclusion === null ? {} : { conclusion: row.conclusion }])) };
+  }
   const rows = await client.query<{ key: string; conclusion: Conclusion | null }>('SELECT key, conclusion FROM intent WHERE scope = $1', [storedKey(scope)]);
   return { intents: Object.fromEntries(rows.rows.map(row => [hash(idOf(row.key)), row.conclusion === null ? {} : { conclusion: row.conclusion }])) };
 }
@@ -349,11 +360,11 @@ async function admitsDeviceSlot(client: PoolClient, scopeKey: string, key: strin
     bot_id: string | null; thread_id: string | null; thread_origin: string | null }>(
     `SELECT i.key, i.agent, i.ordinal::text, i.tries, i.input->>'deviceId' AS device,
       i.tries > 0 AND (i.submission = 'delivered' OR i.attempt IS NOT NULL OR i.started) AS occupies,
-      t.body->>'botId' AS bot_id, t.body->>'threadId' AS thread_id, th.body->>'origin' AS thread_origin
+      t.body::jsonb->>'botId' AS bot_id, t.body::jsonb->>'threadId' AS thread_id, th.body::jsonb->>'origin' AS thread_origin
       FROM intent i
-      LEFT JOIN entity t ON t.scope = i.scope AND t.kind = 'turn' AND t.key = i.key
-      LEFT JOIN entity th ON th.scope = i.scope AND th.kind = 'thread' AND t.body->>'threadId' IS NOT NULL
-        AND th.key = (t.body->'threadId')::text
+      LEFT JOIN extension_rows t ON t.tenant_id = i.scope AND t.area = 'k8.turn' AND t.key = i.key
+      LEFT JOIN extension_rows th ON th.tenant_id = i.scope AND th.area = 'k8.thread' AND t.body::jsonb->>'threadId' IS NOT NULL
+        AND th.key = (t.body::jsonb->'threadId')::text
       WHERE i.scope = $1 AND i.conclusion IS NULL
         AND i.input->>'deviceId' = (SELECT input->>'deviceId' FROM intent WHERE scope = $1 AND key = $2)`, [scopeKey, key]);
   const rows: DispatchIntent[] = found.rows.map(row => ({ id: row.key, agent: row.agent, sequence: Number(row.ordinal),
@@ -421,11 +432,11 @@ export class HostedSubmitter {
         const page = await client.query<{ scope: string; key: string; next_at: string; ordinal: string; tries: number; wait_until: string;
           retry_until: string | null; device: string; bot_id: string | null; thread_id: string | null; thread_origin: string | null }>(
           `SELECT i.scope, i.key, i.next_at::text, i.ordinal::text, i.tries, i.wait_until::text, i.retry_until::text,
-            i.input->>'deviceId' AS device, t.body->>'botId' AS bot_id, t.body->>'threadId' AS thread_id, th.body->>'origin' AS thread_origin
+            i.input->>'deviceId' AS device, t.body::jsonb->>'botId' AS bot_id, t.body::jsonb->>'threadId' AS thread_id, th.body::jsonb->>'origin' AS thread_origin
             FROM intent i JOIN scope s ON s.scope = i.scope
-            LEFT JOIN entity t ON t.scope = i.scope AND t.kind = 'turn' AND t.key = i.key
-            LEFT JOIN entity th ON th.scope = i.scope AND th.kind = 'thread' AND t.body->>'threadId' IS NOT NULL
-              AND th.key = (t.body->'threadId')::text
+            LEFT JOIN extension_rows t ON t.tenant_id = i.scope AND t.area = 'k8.turn' AND t.key = i.key
+            LEFT JOIN extension_rows th ON th.tenant_id = i.scope AND th.area = 'k8.thread' AND t.body::jsonb->>'threadId' IS NOT NULL
+              AND th.key = (t.body::jsonb->'threadId')::text
             WHERE s.state_version = $3 AND s.switch_export IS NULL AND s.switch_import IS NULL AND i.conclusion IS NULL AND i.submission <> 'delivered' AND i.cancel_reason IS NULL
             AND i.next_at <= $1 AND (
               (i.input->'payload'->>'homeAccess') = 'memory-reader'

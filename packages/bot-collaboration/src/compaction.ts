@@ -15,6 +15,7 @@ import {
 import { intentFor, type CollaborationState, type Turn } from './model.js';
 import { BOT_DREAM, BOT_ROUTINE, routineOccurrence } from './routines.js';
 import { compactVeto } from './rules/commands.js';
+import { botCollaborationRowCodec } from './row-codec.js';
 
 /**
  * K4 compacted the intent of this Turn, so its identity can never run again (#816). The intent tombstone proves it.
@@ -39,14 +40,16 @@ export const botCompactVeto: CompactVeto = (ledger, key) => {
     receipt: taskId => ledger.executions[taskId]?.messageReceipt });
 };
 
-/** The format of K8 state in a Host ledger: its `k8` row of `host_store_format` (ADR-057 D11). */
-export const K8_FORMAT = 12;
+/** The format of K8 state in a Host ledger: its `k8` row of `host_store_format` (ADR-057 D11, #3524 Step 4b row-based). */
+export const K8_FORMAT = 13;
 /**
- * The options of every Bot ledger: the K8 compact veto and the `k8` format row. Open it with
- * `new HostLedger(file, tenant, botLedgerOptions)`, or `{ ...botLedgerOptions, projectionOutboxLimits }` to add options.
+ * The options of every Bot ledger: the K8 compact veto, the row-based K8 application codec, and the `k8` format row.
+ * Open it with `new HostLedger(file, tenant, botLedgerOptions)`, or `{ ...botLedgerOptions, projectionOutboxLimits }` to add options.
  */
 export const botLedgerOptions: Readonly<HostLedgerOptions> = Object.freeze({
-  compactVeto: botCompactVeto, expectedFormats: Object.freeze({ k8: K8_FORMAT }),
+  compactVeto: botCompactVeto,
+  expectedFormats: Object.freeze({ k8: K8_FORMAT }),
+  applicationCodec: botCollaborationRowCodec,
 });
 
 function occurrenceHookType(ledger: LedgerState, occurrenceKey: string): string | undefined {

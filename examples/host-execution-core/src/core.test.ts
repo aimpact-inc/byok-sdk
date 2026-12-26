@@ -285,6 +285,30 @@ it('runs again after a decline without a code that the device marks retryable', 
   expect(host.core.intent('decline')?.attempts).toBe(2);
 });
 
+it('retries immediately on zero-delay retryable decline and failure without falling through to settlement (GK4B-013)', async () => {
+  host = await openHost({ reconcileMs: 20 });
+  host.adapter.rejectNext = true;
+  await host.core.enqueue(host.intent('zero-decline', { retry: { maxAttempts: 2, delaysMs: [0], retryFailures: false } }));
+  await vi.waitFor(() => expect(host.core.intent('zero-decline')?.generation).toBe(1), { timeout: 5_000 });
+  (await running('zero-decline')).finish({ text: 'declined-recovered' });
+  await settled('zero-decline');
+  expect(host.core.intent('zero-decline')?.attempts).toBe(2);
+
+  vi.spyOn(host.adapter, 'prepare').mockResolvedValueOnce({
+    kind: 'prepared',
+    operation: {
+      start: async () => {
+        throw new RuntimeExecutionFailure({ phase: 'start', retry: 'retryable', reason: 'transient start error' });
+      },
+    },
+  });
+  await host.core.enqueue(host.intent('zero-fail', { retry: { maxAttempts: 2, delaysMs: [0], retryFailures: true } }));
+  await vi.waitFor(() => expect(host.core.intent('zero-fail')?.generation).toBe(1), { timeout: 5_000 });
+  (await running('zero-fail')).finish({ text: 'fail-recovered' });
+  await settled('zero-fail');
+  expect(host.core.intent('zero-fail')?.attempts).toBe(2);
+});
+
 it('accepts the deadline/claim race but holds the FIFO until the cancelled terminal', async () => {
   host = await openHost({ reconcileMs: 120_000 }); await host.offline();
   let now = Date.now();

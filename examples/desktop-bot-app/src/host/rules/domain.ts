@@ -7,8 +7,8 @@ export async function createRulesDomain(context: HostContext): Promise<HostDomai
   return {
     handlers: {
       'rules.list': () => context.standingRules.list(),
-      'rules.add': raw => context.standingRules.add(addRuleParams(raw, action => context.standingRules.isAllowed(action))),
-      'rules.remove': raw => ({ removed: context.standingRules.remove(removeRuleParams(raw).id) }),
+      'rules.add': async raw => await context.standingRules.add(addRuleParams(raw, action => context.standingRules.isAllowed(action))),
+      'rules.remove': async raw => ({ removed: await context.standingRules.remove(removeRuleParams(raw).id) }),
     },
   };
 }

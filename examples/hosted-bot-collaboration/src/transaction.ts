@@ -1,6 +1,5 @@
 import type { Pool, PoolClient } from 'pg';
 import { STORE_VERSION } from './ddl';
-import { MAPS } from './layout';
 import { exportMarkOf, SwitchExportedError, SwitchImportedError } from '@byok-sdk/bot-collaboration/host-kit';
 import { importMarkOf } from './switch';
 
@@ -15,29 +14,74 @@ export class HostedOldWouldDoError extends Error {
   constructor() { super('Unsupported hosted would-do layout'); this.name = 'HostedOldWouldDoError'; }
 }
 
-/** Inspect layout markers only, before reading or writing any scope contents. */
-export async function refuseOldWouldDo(client: PoolClient, scopeKey?: string): Promise<void> {
-  const result = await client.query(`SELECT 1 FROM scope s WHERE ($1::text IS NULL OR s.scope = $1) AND (
-    (s.frame::jsonb -> 'wouldDo' IS NOT NULL AND s.frame::jsonb -> 'wouldDo' <> '{}'::jsonb) OR
-    EXISTS (SELECT 1 FROM entity e WHERE e.scope = s.scope AND e.kind = 'would_do' AND e.body::jsonb ->> 'turnId' IS NULL)
-  ) LIMIT 1`, [scopeKey ?? null]);
+/**
+ * O(1) indexed check used on every `lockScope` / hot row write (`GK4B4-007`):
+ * inspects only the singleton `k8.meta`/`"frame"` row and the sparse `invalid_old` place index
+ * (populated solely when a `k8.would_do` row lacks a valid `turnId`), never scanning valid observe-mode history.
+ */
+export const REFUSE_OLD_WOULD_DO_LOCK_SQL = `SELECT 1 FROM (
+         SELECT 1 FROM extension_rows
+         WHERE tenant_id = $1 AND area = 'k8.meta' AND key = '"frame"'
+           AND body::jsonb -> 'wouldDo' IS NOT NULL
+           AND body::jsonb -> 'wouldDo' <> '{}'::jsonb
+         UNION ALL
+         SELECT 1 FROM extension_places
+         WHERE tenant_id = $1 AND area = 'k8.would_do' AND name = 'invalid_old' AND grp = ''
+         LIMIT 1
+       ) legacy LIMIT 1`;
+
+/** Inspect row-store layout markers using O(1) indexed lookups on hot write paths, or full scans on migrate/snapshot (`GK4B4-007`). */
+export async function refuseOldWouldDo(
+  client: PoolClient,
+  scopeKey?: string,
+  options?: { readonly fullScan?: boolean },
+): Promise<void> {
+  const result = scopeKey !== undefined
+    ? options?.fullScan === true
+      ? await client.query(
+        `SELECT 1 FROM (
+           SELECT 1 FROM extension_rows
+           WHERE tenant_id = $1 AND area = 'k8.meta' AND key = '"frame"'
+             AND body::jsonb -> 'wouldDo' IS NOT NULL
+             AND body::jsonb -> 'wouldDo' <> '{}'::jsonb
+           UNION ALL
+           SELECT 1 FROM extension_rows
+           WHERE tenant_id = $1 AND area = 'k8.would_do'
+             AND jsonb_typeof(body::jsonb -> 'turnId') IS DISTINCT FROM 'string'
+           LIMIT 1
+         ) legacy LIMIT 1`,
+        [scopeKey],
+      )
+      : await client.query(REFUSE_OLD_WOULD_DO_LOCK_SQL, [scopeKey])
+    : await client.query(
+      `SELECT 1 FROM extension_rows r
+       WHERE (r.area = 'k8.meta' AND r.key = '"frame"'
+           AND r.body::jsonb -> 'wouldDo' IS NOT NULL
+           AND r.body::jsonb -> 'wouldDo' <> '{}'::jsonb)
+         OR (r.area = 'k8.would_do' AND jsonb_typeof(r.body::jsonb -> 'turnId') IS DISTINCT FROM 'string')
+       LIMIT 1`,
+    );
   if (result.rows.length) throw new HostedOldWouldDoError();
 }
 
-/** An existing entity table must already have the current format marker. */
+/** An existing hosted schema must hold the row-based `extension_rows`/`extension_places` layout (fail closed on legacy `entity`). */
 export class HostedStoreSchemaError extends Error {
   readonly code = 'hosted_schema_unsupported_old' as const;
-  constructor() { super('Unsupported hosted entity kind constraint'); this.name = 'HostedStoreSchemaError'; }
+  constructor() { super('Unsupported hosted row-store schema'); this.name = 'HostedStoreSchemaError'; }
 }
 
-async function refuseOldEntityConstraint(client: PoolClient, schema: string): Promise<void> {
-  const result = await client.query<{ definition: string | null }>(`SELECT pg_get_constraintdef(c.oid) AS definition
-    FROM pg_class t JOIN pg_namespace n ON n.oid = t.relnamespace
-    LEFT JOIN pg_constraint c ON c.conrelid = t.oid AND c.conname = 'entity_kind_check' AND c.contype = 'c'
-    WHERE n.nspname = $1 AND t.relname = 'entity' AND t.relkind = 'r'`, [schema]);
+async function refuseLegacyHostedSchema(client: PoolClient, schema: string): Promise<void> {
+  const result = await client.query<{ relname: string }>(
+    `SELECT c.relname
+     FROM pg_class c
+     JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = $1 AND c.relkind = 'r'
+       AND c.relname IN ('scope', 'entity', 'extension_rows', 'extension_places')`,
+    [schema],
+  );
   if (!result.rows.length) return;
-  const kinds = MAPS.map(([kind]) => `'${kind}'::text`).join(', ');
-  if (result.rows.length !== 1 || result.rows[0]?.definition !== `CHECK ((kind = ANY (ARRAY[${kinds}])))`) {
+  const present = new Set(result.rows.map(row => row.relname));
+  if (present.has('entity') || (present.has('scope') && (!present.has('extension_rows') || !present.has('extension_places')))) {
     throw new HostedStoreSchemaError();
   }
 }
@@ -52,7 +96,7 @@ export async function inSchema<T>(pool: Pool, schema: string, work: (client: Poo
   try {
     await client.query(readOnly ? 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY' : 'BEGIN');
     await client.query(`SET LOCAL search_path TO "${schema}"`);
-    await refuseOldEntityConstraint(client, schema);
+    await refuseLegacyHostedSchema(client, schema);
     if (!readOnly) locks.set(client, { scopes: new Set(), switchStep: false });
     const value = await work(client);
     if (!readOnly) await refuseSwitched(client, locks.get(client)!);
@@ -86,19 +130,18 @@ async function refuseSwitched(client: PoolClient, lock: { scopes: Set<string>; s
 }
 
 /**
- * Locks an existing scope row for the rest of the transaction and returns its frame. Every writer of a scope
+ * Locks an existing scope row for the rest of the transaction. Every writer of a scope
  * takes this lock first. A scope row of an unknown store version is refused before any write. The lock joins the switch
  * fence of the transaction, so it runs only in a write transaction of `inSchema`; `step` marks a switch step.
  */
-export async function lockScope(client: PoolClient, scopeKey: string, step?: 'switch'): Promise<string> {
+export async function lockScope(client: PoolClient, scopeKey: string, step?: 'switch'): Promise<void> {
   const lock = locks.get(client);
   if (!lock) throw new Error('A scope lock needs a write transaction of inSchema');
   lock.scopes.add(scopeKey);
   if (step) lock.switchStep = true;
-  const head = await client.query<{ state_version: number; frame: string }>(
-    'SELECT state_version, frame::text AS frame FROM scope WHERE scope = $1 FOR UPDATE', [scopeKey]);
+  const head = await client.query<{ state_version: number }>(
+    'SELECT state_version FROM scope WHERE scope = $1 FOR UPDATE', [scopeKey]);
   if (!head.rows[0]) throw new Error('Unknown hosted collaboration scope');
   if (head.rows[0].state_version !== STORE_VERSION) throw new HostedStoreVersionError(head.rows[0].state_version);
   await refuseOldWouldDo(client, scopeKey);
-  return head.rows[0].frame;
 }

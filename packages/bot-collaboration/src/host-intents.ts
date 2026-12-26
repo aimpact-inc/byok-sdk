@@ -10,6 +10,7 @@ import {
   type Conclusion,
   type HostExecutionCore,
   type HostLedger,
+  type HostRowTransaction,
   type Intent,
   type IntentInput,
   type Json,
@@ -32,18 +33,27 @@ import {
   type TurnCancelResult,
 } from './rules/cancel.js';
 import { commandBots, type Command, type CommandPorts } from './rules/commands.js';
-import { recordAskUser } from './rules/outcome.js';
+import { recordAskUser, type OutcomePorts } from './rules/outcome.js';
 import { hostMessageDisposition } from './rules/message.js';
 import { CommitConflict, commitInLedger, type CommitResult } from './commit.js';
+import {
+  admitsDeviceSlotFromRows,
+  admitsThreadSubmitFromRows,
+  applyK8MessageInRows,
+  applyK8OutcomeInRows,
+  deviceRefusalFromRows,
+  tryCommitK8RowCommand,
+  usesK8RowStore,
+} from './k8-row-ops.js';
 import { botOutcomePorts, IntentOutcomeError, outcomeFailure, routeTerminal, runHostIntentHandler } from './adapter-steps.js';
 import { admitDeviceSlot } from './rules/priority.js';
 import { dispatchRow } from './thread-scheduling.js';
 import { applyManagement, updateBot } from './team.js';
-import { admitBot, admitDevice } from './topology.js';
+import { admitBot, admitDevice, deviceRefusal } from './topology.js';
 import { refuseExported } from './switch.js';
 import { admitUserInput, type CoalescePolicy } from './coalesce.js';
 import type { ChannelOptions } from './channel.js';
-import { enablePush, promoteStaged, queueDelivery, resendUnknown, revokePush } from './delivery-routing.js';
+import { enablePush, promoteStaged, queueDelivery, resendUnknown, revokePush, withholdTaskStaged } from './delivery-routing.js';
 import type { BotExecutionTemplate, ThreadProviderSelection } from './providers.js';
 import type {
   AgentMessageInput,
@@ -87,16 +97,17 @@ export function inputCommandId(key: string, threadId: string): string {
 }
 
 export function deliverPortForHost(
-  ledger: HostLedger,
+  ledgerState: LedgerState,
   channel: ChannelOptions | undefined,
   now: () => number,
   state: CollaborationState,
   taskId: string,
-): Pick<CommandPorts, 'deliver' | 'promote'> {
+): Pick<CommandPorts, 'deliver' | 'promote' | 'withholdStaged'> {
   if (!channel) return {};
   return {
-    deliver: (turn, key, text, staged) => queueDelivery(ledger.snapshot(), state, turn, taskId, key, text, now(), staged, channel.threadLink)?.id,
+    deliver: (turn, key, text, staged) => queueDelivery(ledgerState, state, turn, taskId, key, text, now(), staged, channel.threadLink)?.id,
     promote: id => promoteStaged(state, id),
+    withholdStaged: id => withholdTaskStaged(state, id),
   };
 }
 
@@ -109,6 +120,23 @@ export function commitOwnerCommand(
   command: Command,
   extra?: (s: LedgerState, state: CollaborationState) => Partial<CommandPorts>,
 ): CommitResult {
+  if (!extra || command.kind === 'receive') {
+    const fast = tryCommitK8RowCommand(ledger, { scope: ledger.tenant, commandId, command }, (state, publish) => ({
+      now,
+      admit: next => admitCommand(state, next),
+      publish,
+      admitInput: (fields, options) => admitUserInput(state, fields, coalesce, now(), options),
+      contentDigest: text => `sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`,
+      updatePersona: (botId, persona) => updateBot(state, { botId, persona }, models()),
+      routes: {
+        enable: (conversation, channel, target, owner) => enablePush(state, conversation, channel, target, owner, now()).id,
+        revoke: routeId => revokePush(state, routeId, now()),
+        resend: deliveryId => resendUnknown(state, deliveryId, now()).id,
+      },
+      ...(extra ? extra(undefined as never, state) : {}),
+    }));
+    if (fast.handled) return fast.result;
+  }
   return commitInLedger(ledger, { scope: ledger.tenant, commandId, command }, s => {
     const state = stateOf(s.application);
     return {
@@ -135,28 +163,78 @@ export function applyHostOutcome(
   hostIntentHandlers: ReadonlyMap<string, HostIntentHandler>,
   intentFailures: Map<string, IntentOutcomeError>,
   commitBotOutcome: (state: CollaborationState, key: string, taskId: string, document: unknown, tx: OutcomeTransaction) => void,
+  ownerId = 'owner',
+  channel = false,
 ): void {
-  const state = stateOf(tx.application), taskId = tx.intent.taskId, key = tx.intent.key;
-  const turnId = turnForIntent(state.turns, key)?.id ?? key;
-  refuseExported(state);
-  try {
-    const route = routeTerminal(state, turnId, hostIntent(state, key)?.handler);
-    if (route.kind === 'host_intent') runHostIntentHandler(key, route.handler, hostIntentHandlers.get(route.handler)?.bind(null, document, tx));
-    else if (route.kind === 'bot_turn') {
-      try { commitBotOutcome(state, turnId, taskId, document, tx); } catch (cause) { throw outcomeFailure(key, cause); }
+  const taskId = tx.intent.taskId, key = tx.intent.key;
+  const runOnState = (state: CollaborationState, activeTx: OutcomeTransaction) => {
+    const turnId = turnForIntent(state.turns, key)?.id ?? key;
+    refuseExported(state);
+    try {
+      const route = routeTerminal(state, turnId, hostIntent(state, key)?.handler);
+      if (route.kind === 'host_intent') runHostIntentHandler(key, route.handler, hostIntentHandlers.get(route.handler)?.bind(null, document, activeTx));
+      else if (route.kind === 'bot_turn') {
+        try { commitBotOutcome(state, turnId, taskId, document, activeTx); } catch (cause) { throw outcomeFailure(key, cause); }
+      }
+    } catch (error) {
+      if (error instanceof IntentOutcomeError) intentFailures.set(key, error);
+      throw error;
     }
-  } catch (error) {
-    if (error instanceof IntentOutcomeError) intentFailures.set(key, error);
-    throw error;
+  };
+  if (tx.rowTx) {
+    const rowTx = tx.rowTx;
+    applyK8OutcomeInRows(rowTx, key, taskId, document, ownerId, (state, isHostIntent) => {
+      const application: Record<string, Json> = { collaboration: state as unknown as Json };
+      let appBefore: Map<string, { revision: number; body: string }> | undefined;
+      if (isHostIntent) {
+        appBefore = new Map();
+        const rows = rowTx.db.prepare(
+          `SELECT key, revision, body FROM extension_rows WHERE tenant_id = ? AND area = 'k4.application' ORDER BY rowid ASC`,
+        ).all(rowTx.tenant) as { key: string; revision: number; body: string }[];
+        for (const row of rows) {
+          if (row.key === 'collaboration') continue;
+          appBefore.set(row.key, { revision: Number(row.revision), body: row.body });
+          application[row.key] = JSON.parse(row.body) as Json;
+        }
+      }
+      const ledgerState = tx.ledgerState ? { ...tx.ledgerState, application } : undefined;
+      runOnState(state, { ...tx, application, ...(ledgerState === undefined ? {} : { ledgerState }) });
+      if (appBefore !== undefined) {
+        for (const [appKey, value] of Object.entries(application)) {
+          if (appKey === 'collaboration' || value === undefined) continue;
+          const encoded = JSON.stringify(value);
+          const prev = appBefore.get(appKey);
+          if (prev?.body !== encoded) {
+            rowTx.putRow({
+              area: 'k4.application',
+              key: appKey,
+              expected: prev === undefined ? null : prev.revision,
+              wake: null,
+              body: encoded,
+              places: [],
+            });
+          }
+        }
+        for (const appKey of appBefore.keys()) {
+          if (!Object.hasOwn(application, appKey) || application[appKey] === undefined) {
+            rowTx.deleteRow('k4.application', appKey);
+          }
+        }
+      }
+    }, channel);
+    return;
   }
+  runOnState(stateOf(tx.application), tx);
 }
 
 export interface BotOutcomeContext {
   readonly ledger: HostLedger;
   readonly now: () => number;
+  readonly owner: string;
   readonly rootBudget: RootBudgetPolicy;
   readonly connector: BotOptions['connector'];
   readonly matchStandingRule?: BotOptions['matchStandingRule'];
+  readonly resolveCardContract?: OutcomePorts['resolveCardContract'];
   readonly pendingTurnCancels: Set<string>;
   readonly commitCallback: (
     state: CollaborationState,
@@ -165,7 +243,7 @@ export interface BotOutcomeContext {
     command: Command,
     ports: Omit<CommandPorts, 'now'>,
   ) => CommitResult;
-  readonly deliverPort: (state: CollaborationState, taskId: string) => Pick<CommandPorts, 'deliver' | 'promote'>;
+  readonly deliverPort: (ledger: LedgerState, state: CollaborationState, taskId: string) => Pick<CommandPorts, 'deliver' | 'promote' | 'withholdStaged'>;
   readonly selectProviders: (state: CollaborationState, botId: string, now?: number) => ThreadProviderSelection<{ readonly key: string }>;
   readonly schedulerFacts: (s: LedgerState, thread: Thread) => ThreadRuntimeFacts;
 }
@@ -178,23 +256,24 @@ export function commitBotOutcomeInHost(
   document: unknown,
   tx: OutcomeTransaction,
 ): void {
-  const committed = ctx.ledger.snapshot();
+  const committed = tx.ledgerState ?? ctx.ledger.snapshot();
   // Settle this execution's observed duration/tokens before applying its outcome so root budget gates see this Turn's spend immediately (idempotent by taskId).
   const turn = state.turns[key];
-  if (turn) {
+  if (turn && turn.budgetSettledTaskId !== taskId) {
     const usage = usageOfExecution(taskId, true, committed.executions[taskId]?.attempt, tx.terminal.envelope);
     if (usage) {
       settleRootBudget(state, turn.root, usage.taskId, {
         ...(usage.durationMs === undefined ? {} : { durationMs: usage.durationMs }),
-        ...(usage.cost === undefined ? {} : { cost: usage.cost }),
         ...(usage.tokens === undefined ? {} : { tokens: usage.tokens }),
         endedAt: usage.endedAt ?? ctx.now(),
+        force: true,
       });
+      turn.budgetSettledTaskId = taskId;
     }
   }
   ctx.commitCallback(state, tx.rows, taskId, { kind: 'outcome', turnId: key, taskId, document: document as Json }, {
     publish: tx.publish,
-    ...ctx.deliverPort(state, taskId),
+    ...ctx.deliverPort(committed, state, taskId),
     outcome: {
       ...botOutcomePorts({
         taskId,
@@ -223,6 +302,8 @@ export function commitBotOutcomeInHost(
       },
       ...(ctx.connector.needsPrepare ? { needsPrepare: (action, draft, botId) => ctx.connector.needsPrepare!(action, draft, botId) } : {}),
       ...(ctx.matchStandingRule ? { matchStandingRule: ctx.matchStandingRule } : {}),
+      ...(ctx.resolveCardContract ? { resolveCardContract: ctx.resolveCardContract } : {}),
+      owner: ctx.owner,
     },
   });
 }
@@ -254,30 +335,78 @@ export function applyHostMessage(
     command: Command,
     ports: Omit<CommandPorts, 'now'>,
   ) => CommitResult,
-  deliverPort: (state: CollaborationState, taskId: string) => Pick<CommandPorts, 'deliver' | 'promote'>,
+  deliverPort: (ledger: LedgerState, state: CollaborationState, taskId: string) => Pick<CommandPorts, 'deliver' | 'promote' | 'withholdStaged'>,
+  ledger?: HostLedger,
+  channel = false,
 ): { outcome: 'accepted' | 'refused'; reasonCode?: string } {
-  const state = stateOf(tx.application);
-  refuseExported(state);
-  const name = hostIntent(state, tx.intent.key)?.handler, handler = name === undefined ? undefined : hostIntentMessageHandlers.get(name);
-  let disposition;
-  try {
-    ({ disposition } = commitCallback(
-      state,
-      tx.rows,
-      `${input.taskId}:${input.payload.messageId}`,
-      { kind: 'message', turnId: turnForIntent(state.turns, tx.intent.key)?.id ?? tx.intent.key, message: { taskId: input.taskId, payload: input.payload } },
-      {
-        publish: tx.publish,
-        ...deliverPort(state, input.taskId),
-        ...(handler ? { hostMessage: () => hostMessageDisposition(handler(input, tx)) } : {}),
-      },
-    ));
-  } catch (cause) {
-    // Other content for the id of a refused message: the same refusal that K4 gives for an accepted one.
-    if (cause instanceof CommitConflict && cause.code === 'identity_conflict') return { outcome: 'refused', reasonCode: 'message_conflict' };
-    throw cause;
+  const runOnState = (state: CollaborationState, activeTx: MessageTransaction): { outcome: 'accepted' | 'refused'; reasonCode?: string } => {
+    refuseExported(state);
+    const name = hostIntent(state, activeTx.intent.key)?.handler, handler = name === undefined ? undefined : hostIntentMessageHandlers.get(name);
+    let disposition;
+    try {
+      const ledgerState = activeTx.ledgerState ?? ledger?.snapshot();
+      ({ disposition } = commitCallback(
+        state,
+        activeTx.rows,
+        `${input.taskId}:${input.payload.messageId}`,
+        { kind: 'message', turnId: turnForIntent(state.turns, activeTx.intent.key)?.id ?? activeTx.intent.key, message: { taskId: input.taskId, payload: input.payload } },
+        {
+          publish: activeTx.publish,
+          ...(ledgerState ? deliverPort(ledgerState, state, input.taskId) : {}),
+          ...(handler ? { hostMessage: () => hostMessageDisposition(handler(input, activeTx)) } : {}),
+        },
+      ));
+    } catch (cause) {
+      // Other content for the id of a refused message: the same refusal that K4 gives for an accepted one.
+      if (cause instanceof CommitConflict && cause.code === 'identity_conflict') return { outcome: 'refused', reasonCode: 'message_conflict' };
+      throw cause;
+    }
+    return disposition.outcome === 'accepted' ? { outcome: 'accepted' } : { outcome: 'refused', reasonCode: disposition.reasonCode };
+  };
+  if (tx.rowTx) {
+    const rowTx = tx.rowTx;
+    return applyK8MessageInRows(rowTx, tx.intent.key, input.taskId, input.payload.messageId, channel, (state, isHostIntent) => {
+      const application: Record<string, Json> = { collaboration: state as unknown as Json };
+      let appBefore: Map<string, { revision: number; body: string }> | undefined;
+      if (isHostIntent) {
+        appBefore = new Map();
+        const rows = rowTx.db.prepare(
+          `SELECT key, revision, body FROM extension_rows WHERE tenant_id = ? AND area = 'k4.application' ORDER BY rowid ASC`,
+        ).all(rowTx.tenant) as { key: string; revision: number; body: string }[];
+        for (const row of rows) {
+          if (row.key === 'collaboration') continue;
+          appBefore.set(row.key, { revision: Number(row.revision), body: row.body });
+          application[row.key] = JSON.parse(row.body) as Json;
+        }
+      }
+      const ledgerState = tx.ledgerState ? { ...tx.ledgerState, application } : undefined;
+      const result = runOnState(state, { ...tx, application, ...(ledgerState === undefined ? {} : { ledgerState }) });
+      if (appBefore !== undefined) {
+        for (const [appKey, value] of Object.entries(application)) {
+          if (appKey === 'collaboration' || value === undefined) continue;
+          const encoded = JSON.stringify(value);
+          const prev = appBefore.get(appKey);
+          if (prev?.body !== encoded) {
+            rowTx.putRow({
+              area: 'k4.application',
+              key: appKey,
+              expected: prev === undefined ? null : prev.revision,
+              wake: null,
+              body: encoded,
+              places: [],
+            });
+          }
+        }
+        for (const appKey of appBefore.keys()) {
+          if (!Object.hasOwn(application, appKey) || application[appKey] === undefined) {
+            rowTx.deleteRow('k4.application', appKey);
+          }
+        }
+      }
+      return result;
+    });
   }
-  return disposition.outcome === 'accepted' ? { outcome: 'accepted' } : { outcome: 'refused', reasonCode: disposition.reasonCode };
+  return runOnState(stateOf(tx.application), tx);
 }
 
 export async function enqueueHostIntentInHost(
@@ -386,7 +515,31 @@ export async function failStuckIntentInHost(
   await process();
 }
 
-export function admitsThreadSubmit(intent: Intent, ledger: LedgerState): boolean {
+function readBareCollaboration(ledger: HostLedger, tx?: HostRowTransaction): CollaborationState {
+  const raw = tx ? tx.loadRow('k4.application', 'collaboration') : ledger.readRows(r => r.loadRow('k4.application', 'collaboration'));
+  return raw ? stateOf({ collaboration: JSON.parse(raw.value) as Json }) : stateOf({});
+}
+
+/** #957: O(1) device-refusal admission check without mutating an open K4 state's empty `application`. */
+export function admitsDevice(intent: Intent, ledger: LedgerState, hostLedger?: HostLedger, tx?: HostRowTransaction): boolean {
+  if (Object.hasOwn(ledger.application, 'collaboration')) {
+    return !deviceRefusal(stateOf(ledger.application), intent.execution.deviceId);
+  }
+  if (hostLedger) {
+    if (usesK8RowStore(hostLedger)) return !deviceRefusalFromRows(hostLedger, intent.execution.deviceId, tx);
+    return !deviceRefusal(readBareCollaboration(hostLedger, tx), intent.execution.deviceId);
+  }
+  return true;
+}
+
+export function admitsThreadSubmit(intent: Intent, ledger: LedgerState, hostLedger?: HostLedger, tx?: HostRowTransaction): boolean {
+  if (!Object.hasOwn(ledger.application, 'collaboration') && hostLedger) {
+    if (usesK8RowStore(hostLedger)) return admitsThreadSubmitFromRows(hostLedger, intent, ledger, tx);
+    const state = readBareCollaboration(hostLedger, tx), turn = turnForIntent(state.turns, intent.key);
+    if (!turn?.threadId) return true;
+    return !Object.values(state.turns).some(previous => previous.threadId === turn.threadId && !previous.conclusion
+      && intentFor(ledger, previous.id)?.conclusion !== undefined);
+  }
   const state = stateOf(ledger.application), turn = turnForIntent(state.turns, intent.key);
   if (!turn?.threadId) return true;
   // K4 can select the next writer as soon as it has the previous terminal. K8 still has to synchronize that terminal.
@@ -395,7 +548,13 @@ export function admitsThreadSubmit(intent: Intent, ledger: LedgerState): boolean
 }
 
 /** The slot admission of one device (#1229 item 1): user-source work may take the last slot, other work may not. */
-export function admitsDeviceSlot(intent: Intent, state: LedgerState, deviceConcurrency: number): boolean {
+export function admitsDeviceSlot(intent: Intent, state: LedgerState, deviceConcurrency: number, hostLedger?: HostLedger, tx?: HostRowTransaction): boolean {
+  if (!Object.hasOwn(state.application, 'collaboration') && hostLedger) {
+    if (usesK8RowStore(hostLedger)) return admitsDeviceSlotFromRows(hostLedger, intent, state, deviceConcurrency, tx);
+    const collaboration = readBareCollaboration(hostLedger, tx);
+    const rows = Object.values(state.intents).map(row => dispatchRow(state, collaboration, row));
+    return admitDeviceSlot(dispatchRow(state, collaboration, intent), rows, deviceConcurrency);
+  }
   const collaboration = stateOf(state.application);
   const rows = Object.values(state.intents).map(row => dispatchRow(state, collaboration, row));
   return admitDeviceSlot(dispatchRow(state, collaboration, intent), rows, deviceConcurrency);
@@ -447,7 +606,7 @@ export function askFromTaskInHost(
   reason: string,
   now: () => number,
   write: <T>(apply: (state: LedgerState, rows: ApplicationRows) => T) => T,
-  deliverPort: (state: CollaborationState, taskId: string) => Pick<CommandPorts, 'deliver' | 'promote'>,
+  deliverPort: (ledger: LedgerState, state: CollaborationState, taskId: string) => Pick<CommandPorts, 'deliver' | 'promote' | 'withholdStaged'>,
   schedulePass: () => void,
 ): boolean {
   const asked = write(s => {
@@ -461,7 +620,7 @@ export function askFromTaskInHost(
     const id = hash([task.taskId, 'host_ask_user', reason]);
     const previous = state.questions[id];
     if (previous) return previous.answer === undefined && !previous.closed;
-    const { deliver } = deliverPort(state, task.taskId);
+    const { deliver } = deliverPort(s, state, task.taskId);
     recordAskUser(state, turn, id, { answerKind: 'text', question: reason }, {
       now,
       publish: (key, value) => project(s, key, value),

@@ -6,6 +6,7 @@ import {
   type ApplicationRows,
   type ExecutionServer,
   type HostLedger,
+  type HostRowTransaction,
   type Intent,
   type LedgerState,
   type MessageTransaction,
@@ -26,7 +27,9 @@ import { DEVICE_CONCURRENCY } from './rules/priority.js';
 import { addBot, applyModels, composeBotExecution } from './team.js';
 import { botCompactVeto, K8_FORMAT } from './compaction.js';
 import { HISTORY_MAX_BYTES, HISTORY_MAX_ITEMS } from './rules/history.js';
-import { admitBot, checkTopology, deviceRefusal } from './topology.js';
+import { admitBot, checkTopology } from './topology.js';
+import { admitsDevice } from './host-intents.js';
+import { dreamYieldFromRows, usesK8RowStore } from './k8-row-ops.js';
 import { checkSwitchRecords, refuseExported } from './switch.js';
 import { coalescePolicy, type CoalescePolicy } from './coalesce.js';
 import { verified, type Principal } from './channel.js';
@@ -241,8 +244,8 @@ export interface HostCoreCallbacks {
   readonly applyMessage: (input: AgentMessageInput, tx: MessageTransaction) => { outcome: 'accepted' | 'refused'; reasonCode?: string };
   readonly applyOutcome: (document: unknown, tx: OutcomeTransaction) => void;
   readonly onSettled: () => void;
-  readonly admitsThreadSubmit: (intent: Intent, state: LedgerState) => boolean;
-  readonly admitsDeviceSlot: (intent: Intent, state: LedgerState) => boolean;
+  readonly admitsThreadSubmit: (intent: Intent, state: LedgerState, tx?: HostRowTransaction) => boolean;
+  readonly admitsDeviceSlot: (intent: Intent, state: LedgerState, tx?: HostRowTransaction) => boolean;
 }
 
 export function createHostExecutionCore(
@@ -281,13 +284,21 @@ export function createHostExecutionCore(
     },
     applyMessage: (input, tx) => cb.applyMessage(input, tx),
     applyOutcome: (document, tx) => cb.applyOutcome(document, tx),
+    applyOutcomeUsesRowTx: usesK8RowStore(ledger),
+    applyMessageUsesRowTx: usesK8RowStore(ledger),
     // #2244: K4 settles intents in drains that K8 did not start (events, cancel probes, retry timers).
     onSettled: () => cb.onSettled(),
     // #957: K4 sends nothing to a device that is frozen or owned by H: not the timer drain, not a `bot.core` call.
     // #1229: the Host also reserves one slot of each device for main-thread work.
-    admitSubmit: (intent, state) => !deviceRefusal(stateOf(state.application as LedgerState['application']), intent.execution.deviceId)
-      && cb.admitsThreadSubmit(intent, state) && cb.admitsDeviceSlot(intent, state),
-    // #2334: a dream that no device has claimed yields to user input of its Bot.
-    yieldUnclaimed: (state, intent) => dreamYield(stateOf(state.application as LedgerState['application']), intent.key),
+    admitSubmit: (intent, state, tx) => admitsDevice(intent, state, ledger, tx)
+      && cb.admitsThreadSubmit(intent, state, tx) && cb.admitsDeviceSlot(intent, state, tx),
+    // #2334 + GK4B2-015: a dream that no device has claimed yields to user input of its Bot without full-ledger snapshots.
+    yieldUnclaimed: (state, intent) => {
+      if (usesK8RowStore(ledger)) {
+        if (intent.source !== 'routine') return undefined;
+        return dreamYieldFromRows(ledger, intent.key);
+      }
+      return dreamYield(stateOf(state.application as LedgerState['application']), intent.key);
+    },
   });
 }

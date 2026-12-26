@@ -1,7 +1,7 @@
 import { statSync, type Stats } from 'node:fs';
 import { resolve } from 'node:path';
 import { readSqliteSnapshot, SqliteSnapshotError } from '@byok-sdk/core/sqlite-node';
-import { HostLedger } from '@byok-sdk/server/execution-core';
+import { HostLedger, HostStoreFormatError } from '@byok-sdk/server/execution-core';
 import type { StoreCompatibility } from '@byok-sdk/core';
 import { botLedgerOptions } from './compaction.js';
 import { stateOf } from './model.js';
@@ -18,7 +18,12 @@ export function inspectLedger(path: string, tenant: string): StoreCompatibility 
   try {
     return readSqliteSnapshot(file, (db, copy) => {
       try {
-        if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='host_ledger'").get()) throw new Error('Not a Host ledger');
+        if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='extension_rows'").get()) {
+          if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='host_ledger'").get()) {
+            throw new HostStoreFormatError('This Host ledger holds the legacy host_ledger format; start fresh on row store format 2.');
+          }
+          throw new Error('Not a Host ledger');
+        }
         const ledger = new HostLedger(copy, tenant, botLedgerOptions);
         try {
           const state = stateOf(ledger.snapshot().application);

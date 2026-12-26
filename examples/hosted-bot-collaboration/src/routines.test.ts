@@ -7,7 +7,7 @@ import { template } from '@byok-sdk/example-host-execution-core/test-support';
 import { BOT_DREAM, type CollaborationState, createDefinition, dreamYield, ROUTINE_WAIT_MS, routineCalendar, routineTurn } from '@byok-sdk/bot-collaboration/host-kit';
 import { seedCollaboration, SYNC_OPTIONS } from '@byok-sdk/bot-collaboration/testing';
 import { freezeIntent, HostedSubmitter } from './intents';
-import { assemble, FRAME_MAX_BYTES, split, storedKey } from './layout';
+import { encodeCollaborationRows, storedKey } from './layout';
 import { openStore, POSTGRES_URL } from './postgres.test-support';
 import { HostedReconciler, type TaskEvidence } from './reconcile';
 import { hostedRoutineCommands, INTENT_OF, loadSlice, OCCURRENCE_OF, recordDue, writeSlice } from './routines';
@@ -156,11 +156,12 @@ describe.skipIf(POSTGRES_URL === undefined)('H routines on real Postgres (#793 D
     for (const row of routines) expect(await host.fire(scope, JSON.parse(row.id), Number(row.next_at))).toBe('fired');
     const at = Number(routines[0]!.next_at);
     await host.sync(scope, { ...SYNC, now: at });
-    const state = await host.read(scope), rows = split(state);
+    const state = await host.read(scope), rows = encodeCollaborationRows(state);
     expect(Object.values(state.dreams!.open)).toHaveLength(24);
     expect(Object.values(state.dreams!.open).every(dream => dream.template === 'default')).toBe(true);
-    expect(Buffer.byteLength(rows.frame)).toBeLessThanOrEqual(FRAME_MAX_BYTES);
-    expect(assemble(rows)).toEqual(state);
+    const frameEntry = (rows.areas.get('k8.meta') ?? []).find(entry => entry.key === 'frame')!;
+    expect(Buffer.byteLength(frameEntry.body)).toBeLessThanOrEqual(8192);
+    expect((rows.areas.get('k8.meta') ?? []).find(entry => entry.key === 'dreams')).toBeDefined();
     const reopened = new HostedCollaborationStore(opened!.pool, store().schema, options);
     expect(await reopened.read(scope)).toEqual(state);
     await reopened.seed(scope, next => {

@@ -42,6 +42,8 @@ export {
   PostgresTaskSteerRefusalStore,
   PostgresTaskCancellationStore,
   PostgresTaskApprovalStore,
+  PostgresExtensionRowStore,
+  PostgresRunStore,
   PostgresAgentMessageDraftStore,
   PostgresDeviceAssertionReplayAuthority,
   PostgresTaskRedactionStore,
@@ -56,8 +58,10 @@ export {
 export type {
   PostgresCloudStoreOptions,
   PostgresCloudStores,
+  PostgresExtensionRowMetrics,
   PostgresObjectStorageOptions,
   PostgresRateLimitOptions,
+  PostgresRunStoreOptions,
   PostgresTaskRedactionStoreOptions,
   PostgresSaasHostStoreOptions,
 } from './stores/index.js';

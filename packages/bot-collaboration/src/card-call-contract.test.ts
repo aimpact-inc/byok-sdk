@@ -8,7 +8,7 @@ import { admitUserInput } from './coalesce';
 import { claimCardRuns, commitInLedger, retainInLedger, syncTurnInLedger, writeLedger } from './commit';
 import { outcomeOffer } from './schema';
 import { intentRows } from './intents';
-import { cardRunning, CONNECTOR_OUTCOME_UNKNOWN, expireCardRuns, expireCards, reportCardDecisions, settleCardCall, settleCardRun, type CommandPorts } from './rules/commands';
+import { cardRunning, CONNECTOR_OUTCOME_UNKNOWN, expireCardRuns, expireCards, settleCardCall, settleCardRun, type CommandPorts } from './rules/commands';
 import { SwitchExportedError } from './migration';
 import { cardCallVectors, seedCollaboration, SYNC_OPTIONS, VECTOR_NOW, type CardCallSubject, type SyncIntentRecord } from './commit-vectors.test-support';
 
@@ -46,10 +46,10 @@ function cardCallSubject(): CardCallSubject & { ledger: HostLedger; restart(): v
     sync: now => {
       ledger.transaction((s, rows) => {
         const state = stateOf(s.application);
-        expireCards(state, now);
-        expireCardRuns(state, now);
+        const emit = (id: string, value: Parameters<typeof project>[2]) => project(s, id, value);
+        expireCards(state, now, emit);
+        expireCardRuns(state, now, emit);
         for (const turn of Object.values(state.turns)) syncTurnInLedger(ledger, s, rows, turn, { ...SYNC_OPTIONS, now });
-        reportCardDecisions(state, (id, value) => project(s, id, value));
       });
     },
     intent: id => {
@@ -62,11 +62,17 @@ function cardCallSubject(): CardCallSubject & { ledger: HostLedger; restart(): v
       for (const card of claimCardRuns(ledger, offer, now, id => live.has(id))) {
         live.add(card.id);
         try { await start(card); } catch (error) {
-          writeLedger(ledger, s => { const row = stateOf(s.application).cards[card.id]!; if (cardRunning(row)) settleCardCall(row, { error }); });
+          writeLedger(ledger, s => {
+            const state = stateOf(s.application), row = state.cards[card.id]!;
+            if (cardRunning(row)) settleCardCall(row, { error }, state, (id, value) => project(s, id, value));
+          });
         }
       }
     },
-    settleCard: async (cardId, outcome, now) => writeLedger(ledger, s => settleCardRun(stateOf(s.application).cards[cardId], outcome, now)),
+    settleCard: async (cardId, outcome, now) => writeLedger(ledger, s => {
+      const state = stateOf(s.application);
+      return settleCardRun(state.cards[cardId], outcome, now, state, (id, value) => project(s, id, value));
+    }),
     ledger,
     restart: () => live.clear(),
   };

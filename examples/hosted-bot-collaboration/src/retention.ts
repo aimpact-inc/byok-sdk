@@ -2,7 +2,7 @@ import type { PoolClient } from 'pg';
 import { hash, occurrenceOfIntentKey, time, type Json, type LedgerDumpTombstone } from '@byok-sdk/server/execution-core';
 import { type AdmittedIds, type CollaborationState, type Command, type CommandPorts, type CommitRequest, type CommitResult, promoteStaged,
   queueDelivery, refuseRetired, retainRoots, type RetentionInput, type RetentionLimits, RetentionRefused, type RetentionResult,
-  type RetentionStore, retiredIdentity, type RetiredNamespace, type Turn } from '@byok-sdk/bot-collaboration/host-kit';
+  type RetentionStore, retiredIdentity, type RetiredNamespace, type Turn, withholdTaskStaged } from '@byok-sdk/bot-collaboration/host-kit';
 import { type CommandRecord, commitCommand } from '@byok-sdk/bot-collaboration/rules';
 import { commandIntentFacts, intentConclusions, liveIntentKey } from './intents';
 import { storedKey } from './layout';
@@ -82,16 +82,21 @@ export async function retiredTurns(client: PoolClient, scopeKey: string, turnIds
  * retention moved still answers a replay, and an id that retention retired is refused at admission. A throw rolls back.
  */
 export async function commitStored(client: PoolClient, scope: string, state: CollaborationState, request: CommitRequest<Command>,
-  ports: Omit<CommandPorts, 'intents' | 'deliver' | 'promote'>,
+  ports: Omit<CommandPorts, 'intents' | 'deliver' | 'promote' | 'withholdStaged'>,
   channel: boolean, threadLink?: (threadId: string) => string): Promise<CommitResult> {
   const command = request.command;
   // The channel outbox port of a K4 callback (K8 host.ts `deliverPort`). The delivery rules read the intent
   // conclusions committed before this command, so the view is read here, before any write of this transaction (#793 D2b-out-2).
   const taskId = command.kind === 'message' ? command.message.taskId : command.kind === 'outcome' ? command.taskId : undefined;
-  const conclusions = channel && taskId !== undefined ? await intentConclusions(client, scope) : undefined;
+  const conclusions = channel && taskId !== undefined
+    ? await intentConclusions(client, scope, Object.keys(state.turns).map(id => liveIntentKey(state.turns, id)))
+    : undefined;
   const deliver = conclusions && taskId !== undefined
-    ? { deliver: (turn: Turn, key: string, text: string, staged: boolean) => queueDelivery(conclusions, state, turn, taskId, key, text, ports.now(), staged, threadLink)?.id,
-      promote: (id: string) => promoteStaged(state, id) } : {};
+    ? {
+      deliver: (turn: Turn, key: string, text: string, staged: boolean) => queueDelivery(conclusions, state, turn, taskId, key, text, ports.now(), staged, threadLink)?.id,
+      promote: (id: string) => promoteStaged(state, id),
+      withholdStaged: (id: string) => withholdTaskStaged(state, id),
+    } : {};
   // The intent facts come from the intent rows in this transaction, never from the caller (#793 D2f-4).
   const intents = await commandIntentFacts(client, scope, state.turns);
   return commitInStore(client, scope, state, request, true,

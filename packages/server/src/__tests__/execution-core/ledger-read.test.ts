@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, expect, it, vi } from 'vitest';
-import { HostLedger, readHostLedger, type HostLedgerRead } from '../../execution-core/index';
+import { hash, HostLedger, OutboxFullError, readHostLedger, type HostLedgerRead } from '../../execution-core/index';
 
 const roots: string[] = [], ledgers: HostLedger[] = [];
 afterEach(() => {
@@ -34,16 +34,16 @@ it('reports an absent file without creating it', () => {
   expect(fs.readdirSync(root)).toEqual([]);
 });
 
-it('reports a database without the host_ledger table as absent', () => {
+it('reports a database without the extension_rows table as absent', () => {
   const root = rootDir(), file = join(root, 'host.sqlite'), other = join(root, 'other.sqlite');
   open(file, 'a').close(); ledgers.pop();
-  sql(file, 'DROP TABLE host_ledger');
+  sql(file, 'DROP TABLE extension_rows');
   sql(other, 'PRAGMA user_version=1');
   expect(readHostLedger(file)).toEqual({ kind: 'absent', reason: 'no_table' });
   expect(readHostLedger(other)).toEqual({ kind: 'absent', reason: 'no_table' });
 });
 
-it('reports a database with unrelated tables and no host_ledger as absent', () => {
+it('reports a database with unrelated tables and no extension_rows as absent', () => {
   const file = join(rootDir(), 'other.sqlite');
   sql(file, 'CREATE TABLE unrelated (id INTEGER PRIMARY KEY)');
   expect(readHostLedger(file)).toEqual({ kind: 'absent', reason: 'no_table' });
@@ -61,9 +61,10 @@ it('reads every tenant ordered by tenant, with only the application, intents and
 it('reports a malformed row and still returns the valid rows', () => {
   const file = join(rootDir(), 'host.sqlite');
   set(open(file, 'good'), 1);
-  const valid = JSON.stringify({ application: {}, intents: {}, executions: {} });
-  sql(file, `INSERT INTO host_ledger VALUES ('bad-json', '{'), ('bad-shape', '{"application":{},"intents":[],"executions":{}}'),
-    (X'07', '${valid}')`);
+  sql(file, `INSERT INTO extension_rows (tenant_id, area, key, revision, wake, body) VALUES
+    ('bad-json', 'k4.meta', 'meta', 1, NULL, '{'),
+    ('bad-shape', 'k4.meta', 'meta', 1, NULL, '[]'),
+    (X'07', 'k4.meta', 'meta', 1, NULL, '{"sequence":0,"scanSequence":0,"scanWake":null}')`);
   const rows = tenants(readHostLedger(file));
   // SQLite orders text before a blob tenant, which TEXT affinity keeps as a blob.
   expect(rows.map(row => [row.tenant, row.ok, row.ok ? undefined : row.code])).toEqual([
@@ -129,10 +130,10 @@ it('reads a ledger that also holds another layer format', () => {
   expect(tenants(readHostLedger(file))).toMatchObject([{ tenant: 'a', ok: true, state: { application: { n: 1 } } }]);
 });
 
-it('refuses a ledger without K4 format 1', () => {
+it('refuses a ledger without row-based K4 format 2 (including legacy host_ledger format 1)', () => {
   const root = rootDir(), file = join(root, 'host.sqlite'), unversioned = join(root, 'old.sqlite');
   open(file, 'a').close(); ledgers.pop();
-  sql(file, "UPDATE host_store_format SET version=2 WHERE owner='k4'");
+  sql(file, "UPDATE host_store_format SET version=1 WHERE owner='k4'");
   sql(unversioned, "CREATE TABLE host_ledger (tenant TEXT PRIMARY KEY, body TEXT NOT NULL); INSERT INTO host_ledger VALUES ('a', '{}')");
   expect(readHostLedger(file)).toMatchObject({ kind: 'unreadable', code: 'format_unsupported' });
   expect(readHostLedger(unversioned)).toMatchObject({ kind: 'unreadable', code: 'format_unsupported' });
@@ -154,4 +155,44 @@ it.runIf(posix && process.getuid?.() !== 0)('reports a ledger it cannot read as 
   fs.chmodSync(file, 0o000);
   try { expect(readHostLedger(file)).toMatchObject({ kind: 'unreadable', code: 'open_failed' }); }
   finally { fs.chmodSync(file, 0o644); }
+});
+
+it('counts and limits the complete projection index after reopening a large outbox', () => {
+  const file = join(rootDir(), 'ledger.db');
+  const maxCount = 100_001;
+  const writer = new HostLedger(file, 'test');
+  try {
+    writer.rowTransaction(tx => {
+      for (let i = 0; i < maxCount; i++) {
+        const id = `p-${i}`;
+        tx.putRow({
+          area: 'k4.outbox', key: `projection:${hash(id)}`, expected: null, wake: null,
+          body: JSON.stringify({ kind: 'projection', id, value: i }),
+          places: [{ index: 'kind', group: 'projection', at: BigInt(i + 1) }],
+        });
+      }
+    });
+  } finally {
+    writer.close();
+  }
+  const ledger = open(file, 'test', { projectionOutboxLimits: { maxCount } });
+  expect(ledger.outboxRows('projection').at(-1)?.[1]).toMatchObject({ id: 'p-100000' });
+  expect(ledger.projectionOutboxUsage().count).toBe(maxCount);
+  expect(() => ledger.rowTransaction(tx => tx.publishProjection('extra', 1))).toThrow(OutboxFullError);
+  expect(ledger.projectionOutboxUsage().count).toBe(maxCount);
+}, 60_000);
+
+it('charges only the replacement payload and rolls back an oversized projection', () => {
+  const id = 'report';
+  const key = `projection:${hash(id)}`;
+  const size = (value: string) => Buffer.byteLength(JSON.stringify([key, { kind: 'projection', id, value }]));
+  const maxBytes = size('中文');
+  const ledger = open(join(rootDir(), 'ledger.db'), 'test', { projectionOutboxLimits: { maxCount: 1, maxBytes } });
+  ledger.rowTransaction(tx => {
+    tx.publishProjection(id, 'a');
+    tx.publishProjection(id, '中文');
+  });
+  expect(ledger.projectionOutboxUsage()).toEqual({ count: 1, bytes: maxBytes });
+  expect(() => ledger.rowTransaction(tx => tx.publishProjection(id, '中文!'))).toThrow(OutboxFullError);
+  expect(ledger.outboxRows('projection')[0]?.[1]).toMatchObject({ id, value: '中文' });
 });

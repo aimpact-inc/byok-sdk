@@ -60,7 +60,7 @@ function makeFakeServer(overrides: Partial<{
   return { server, offers, submit, offer, deviceTerminal, attempt, cancel, schedule, cancelWake, pending };
 }
 
-it('skips UPDATE host_ledger on unchanged state while committing ApplicationRows across connections', async () => {
+it('skips K4 row writes on unchanged state while committing ApplicationRows across connections', async () => {
   const file = await tempLedgerPath();
   const ledger = new HostLedger(file, 'tenant-a');
   const observer = new DatabaseSync(file);
@@ -70,7 +70,9 @@ it('skips UPDATE host_ledger on unchanged state while committing ApplicationRows
   try {
     observer.exec(`
       CREATE TABLE update_log (n INTEGER NOT NULL);
-      CREATE TRIGGER log_host_ledger_update AFTER UPDATE ON host_ledger
+      CREATE TRIGGER log_k4_insert AFTER INSERT ON extension_rows WHEN NEW.area LIKE 'k4.%'
+      BEGIN INSERT INTO update_log (n) VALUES (1); END;
+      CREATE TRIGGER log_k4_update AFTER UPDATE ON extension_rows WHEN NEW.area LIKE 'k4.%'
       BEGIN INSERT INTO update_log (n) VALUES (1); END;
     `);
     const updateCount = () => Number(observer.prepare('SELECT count(*) AS count FROM update_log').get()!.count);
@@ -86,7 +88,7 @@ it('skips UPDATE host_ledger on unchanged state while committing ApplicationRows
     expect(hints).toHaveLength(0);
     expect(peer.transaction((_state, rows) => rows.get('ns', 'row-1'))).toEqual({ ok: true });
 
-    // Mutating the ledger body still runs UPDATE and emits projection outbox hints.
+    // Mutating the ledger body still writes the changed K4 row and emits projection outbox hints.
     ledger.transaction(state => {
       state.outbox['projection:p1'] = { kind: 'projection', id: 'p1', value: { v: 1 } };
     });

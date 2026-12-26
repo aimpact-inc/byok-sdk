@@ -54,6 +54,8 @@ const ONLINE_EXPORTS = [
   'PostgresTaskCancellationStore',
   'PostgresTaskRedactionStore',
   'PostgresE2eeMemberStore',
+  'PostgresExtensionRowStore',
+  'PostgresRunStore',
   'DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES',
   'PostgresSaasHostStore',
   'createPostgresSaasHostStore',

@@ -60,6 +60,7 @@ function fixture(t) {
   for (const pkg of publicPackageDirectories(repo)) copy(`packages/${pkg}/package.json`);
   for (const store of STORES) copy(store.source);
   copy('packages/bot-collaboration/src/compaction.ts');
+  copy('packages/server/src/stores/sqlite/schema.ts');
   for (const protocol of INTERPROCESS_PROTOCOLS) copy(protocol.source);
   copy('packages/keys/src');
   copy(CONFIG_SCHEMA_PATH);

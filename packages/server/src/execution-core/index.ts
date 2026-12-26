@@ -2,8 +2,53 @@ export { HostExecutionCore, WakeDispatchError } from './core.js';
 export type { ExecutionServer, HostOptions, OutcomeTransaction, OccurrenceHook, OccurrenceTransaction, AgentMessageInput, MessageDecision,
   MessageTransaction } from './core.js';
 export { CompactVetoError, HostLedger, HostStoreFormatError, OutboxFullError, MIN_TOMBSTONE_RETENTION_MS, RetiredIntentIdentityError, readHostLedger } from './ledger.js';
-export type { ApplicationRows, CompactionOptions, CompactionResult, CompactVeto, TombstoneKind, HostLedgerOptions, ProjectionOutboxLimits, ProjectionOutboxUsage,
+export type { ExtensionRowMetrics } from '../stores/sqlite/extension-rows.js';
+export type { ApplicationRowCodec, ApplicationRowEntry, ApplicationRows, CompactionOptions, CompactionResult, CompactVeto, TombstoneKind, HostLedgerOptions, HostRowTransaction, ProjectionOutboxLimits, ProjectionOutboxUsage,
   LedgerDump, LedgerDumpMemoryTombstone, LedgerDumpRow, LedgerDumpTombstone, HostLedgerRead, HostLedgerReadState, HostLedgerTenantRead } from './ledger.js';
+export {
+  DEFAULT_RUN_RETRY,
+  MAX_RUN_TIME,
+  MIN_RUN_KEEP_MS,
+  decideRun,
+  deserializeRun,
+  forgetRun,
+  reportRun,
+  runAttemptId,
+  runAttemptIds,
+  runConclusion,
+  runDeadline,
+  runQueueKey,
+  runQueuedAt,
+  runWake,
+  sameRunSubmission,
+  serializeRun,
+  submitRun,
+} from './run-decide.js';
+export type {
+  Run,
+  RunAttempt,
+  RunAttemptClosing,
+  RunAttemptCommand,
+  RunAttemptOutcome,
+  RunAttemptPhase,
+  RunAttemptRefusal,
+  RunAttemptReport,
+  RunAttemptSettlement,
+  RunChange,
+  RunCommand,
+  RunConclusion,
+  RunDecision,
+  RunHome,
+  RunMessage,
+  RunPhase,
+  RunQueue,
+  RunQueueKey,
+  RunRefusal,
+  RunRetry,
+  RunState,
+  RunSubmission,
+  RunSubmitDecision,
+} from './run-decide.js';
 export { nextIntervalOccurrence } from './schedule.js';
 export type { NextOccurrence } from './schedule.js';
 export { DEFAULT_RETRY, frozenInput, isOccurrenceIntentKey, occurrenceIntentKey, occurrenceOfIntentKey, taskId, validateRetry } from './model.js';

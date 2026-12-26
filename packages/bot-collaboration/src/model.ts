@@ -13,12 +13,14 @@ import type { AutonomyState, WouldDo } from './rules/autonomy.js';
 import type { DreamState } from './dream.js';
 import type { MailboxState, ThreadReport } from './rules/mailbox.js';
 import type { ThreadsState } from './rules/threads.js';
+import type { StandingRulesState, StoredStandingRule } from './rules/standing-rules.js';
 import type { ProviderLedger } from './providers.js';
 
 export type { Authority, InputBatch, SealReason, UserInput } from './rules/coalesce.js';
 export { addBatchTurns, addTurn, json } from './rules/turn.js';
-export type { AcceptedReply, ActiveBudgetRun, Budget, Card, CardConfirmer, MessageRef, PendingCard, Question, Rejection, Turn, TurnFailure, TurnFields, TurnSource } from './rules/turn.js';
+export type { AcceptedReply, ActiveBudgetRun, Budget, Card, CardConfirmer, CardOutcome, MessageRef, PendingCard, Question, Rejection, Turn, TurnFailure, TurnFields, TurnSource } from './rules/turn.js';
 export type { Thread, ThreadCleanupIntent, ThreadOrigin } from './rules/threads.js';
+export type { StandingRulesState, StoredStandingRule } from './rules/standing-rules.js';
 
 /** Read the live K4 intent for a K8 Turn, or the original key for a Host intent. */
 export function intentKeyFor(s: Pick<LedgerState, 'application'>, id: string): string {
@@ -39,7 +41,7 @@ export type { MailboxState, ThreadReport } from './rules/mailbox.js';
  * Retention keeps settled rows in K4 application rows (#798). Bot routines are K4 routines with the `bot-routine`
  * occurrence hook.
  */
-export interface CollaborationState extends AutonomyState, ThreadsState {
+export interface CollaborationState extends AutonomyState, ThreadsState, StandingRulesState {
   providers?: ProviderLedger;
   team: TeamState; turns: Record<string, Turn>; budgets: Record<string, Budget>;
   replies: Record<string, AcceptedReply>;
