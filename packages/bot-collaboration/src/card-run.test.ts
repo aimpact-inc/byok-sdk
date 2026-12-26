@@ -3,7 +3,8 @@ import { openTeam, teamHelper, type TestTeam } from './__tests__/team.test-suppo
 import type { CardStart } from './commit';
 import type { Card } from './model';
 import { DEFAULT_CONFIRMABLE } from './schema';
-import { PROPOSE_RULE_ACTION } from './rules/standing-rules';
+import { confirmableActionDigest, PROPOSE_RULE_ACTION } from './rules/standing-rules';
+import { validateCardClaim } from './rules/cards';
 
 // ADR-058 D4 acceptance: a long external effect does not hold the Host pass.
 let fixture: TestTeam;
@@ -75,23 +76,26 @@ it('a confirmed card whose action the Host offer no longer has fails with no sta
 
 it('ADR-0084: standing rule auto-confirms and starts a matching card immediately, while removing the rule leaves confirmed cards intact', async () => {
   const now = Date.now(), started: CardStart[] = [];
-  let activeRuleId: string | undefined = 'rule-browser';
+  let activeRuleId: string | undefined;
   fixture = await openTeam({ routeMessages: true, now: () => now, bot: {
     outcome: { confirmable: [BROWSER_RUN] },
     matchStandingRule: (botId, action) => (botId === 'main' && action === 'browser_run' ? activeRuleId : undefined),
     connector: { start: card => { started.push(card); } },
   } });
+  const storedRule = await t.host().allowRule({ scope: { scope: 'bot', botId: 'main' }, action: 'browser_run' });
+  activeRuleId = storedRule.id;
   const work = await t.host().openThread('main', { requestId: 'standing', title: 'Standing' });
   const first = await t.host().input('auto-1', 'Open page', { threadId: work });
   await t.finish(first, { confirmable_action: [{ action: 'browser_run', summary: 'Open page', draft: { url: 'https://example.com/1' } }] });
   const autoCard = Object.values(t.host().snapshot().cards)[0]!;
-  expect(autoCard).toMatchObject({ state: 'confirmed', confirmedBy: 'rule', confirmedRuleId: 'rule-browser' });
+  expect(autoCard).toMatchObject({ state: 'confirmed', confirmedBy: 'rule', confirmedRuleId: storedRule.id });
   expect(started).toEqual([{ id: autoCard.id, action: 'browser_run', draft: { url: 'https://example.com/1' }, deadlineAt: now + 15 * 60_000 }]);
   expect(await t.host().settleCard(autoCard.id, { result: { ok: true } })).toEqual({ outcome: 'settled' });
   const resultTurn = Object.values(t.host().snapshot().turns).find(row => row.source === 'action_result')!;
   await t.finish(resultTurn.id);
 
   // Removing the rule stops future auto-confirmations without altering the already-confirmed card.
+  await t.host().revokeRule(storedRule.id);
   activeRuleId = undefined;
   const second = await t.host().input('auto-2', 'Open another page', { threadId: work });
   await t.finish(second, {
@@ -101,7 +105,7 @@ it('ADR-0084: standing rule auto-confirms and starts a matching card immediately
   const cards = Object.values(t.host().snapshot().cards);
   const manualCard = cards.find(c => c.id !== autoCard.id && c.action.action === 'browser_run')!;
   const proposeCard = cards.find(c => c.action.action === PROPOSE_RULE_ACTION)!;
-  expect(t.host().snapshot().cards[autoCard.id]).toMatchObject({ state: 'confirmed', confirmedBy: 'rule', confirmedRuleId: 'rule-browser', conclusion: 'succeeded' });
+  expect(t.host().snapshot().cards[autoCard.id]).toMatchObject({ state: 'confirmed', confirmedBy: 'rule', confirmedRuleId: storedRule.id, conclusion: 'succeeded' });
   expect(manualCard.state).toBe('pending');
   expect(proposeCard.state).toBe('pending');
   await t.host().decide(proposeCard.id, 'confirmed');
@@ -116,6 +120,46 @@ it('ADR-0084: standing rule auto-confirms and starts a matching card immediately
     expect.objectContaining({ action: 'browser_run', scope: { scope: 'bot', botId: 'main' } }),
   ]);
   expect(started.every(s => s.action !== PROPOSE_RULE_ACTION)).toBe(true);
+});
+
+it('GK4B7-002: permissive matchStandingRule callback cannot bypass canonical stored-rule target matching on staging or claim', async () => {
+  const now = Date.now(), started: CardStart[] = [];
+  const connA = { target: 'connection', id: 'conn-A', label: 'Account A' } as const;
+  const connB = { target: 'connection', id: 'conn-B', label: 'Account B' } as const;
+  const specA = { ...BROWSER_RUN, target: connA };
+  const specB = { ...BROWSER_RUN, target: connB };
+  const digest = confirmableActionDigest(specA);
+  let ruleAId = '';
+  const permissiveMatcher = (botId: string, action: string) =>
+    (botId === 'main' && action === 'browser_run' ? ruleAId : undefined);
+  fixture = await openTeam({ routeMessages: true, now: () => now, bot: {
+    outcome: { confirmable: [specA] },
+    matchStandingRule: permissiveMatcher,
+    connector: { start: card => { started.push(card); } },
+  } });
+  const ruleA = await t.host().allowRule({ scope: { scope: 'bot', botId: 'main' }, action: 'browser_run', actionDigest: digest, target: connA });
+  ruleAId = ruleA.id;
+
+  // Switch live offer to connection B while keeping identical action and actionDigest.
+  await t.host().setOffer({ confirmable: [specB] });
+  const work = await t.host().openThread('main', { requestId: 'conn-switch', title: 'Connection Switch' });
+  const turn = await t.host().input('conn-b-1', 'Open page on B', { threadId: work });
+  await t.finish(turn, { confirmable_action: [{ action: 'browser_run', summary: 'Open page on B', draft: { url: 'https://example.com/b' } }] });
+
+  const cardB = Object.values(t.host().snapshot().cards)[0]!;
+  expect(cardB.state).toBe('pending');
+  expect(cardB.confirmedBy).toBeUndefined();
+  expect(started).toEqual([]);
+
+  // Claim validation with the same permissive callback also fails closed as rule_revoked.
+  const snap = t.host().snapshot();
+  expect(validateCardClaim(
+    snap,
+    { ...cardB, state: 'confirmed', confirmedBy: 'rule', confirmedRuleId: ruleA.id, decidedAt: now },
+    specB,
+    now + 100,
+    { owner: 'owner', matchStandingRule: permissiveMatcher },
+  )).toMatchObject({ ok: false, reason: 'rule_revoked' });
 });
 
 it('#3525: connector.needsPrepare + prepareCard defers card staging, commits staged Card on ok, and records Rejection on failure', async () => {

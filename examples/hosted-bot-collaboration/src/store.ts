@@ -1292,7 +1292,7 @@ export class HostedCollaborationStore {
       resolveCardContract: (action) => {
         const spec = confirmableSpecOf(offer, action);
         if (!spec) return undefined;
-        return { actionDigest: confirmableActionDigest(spec), target: spec.target ?? NO_ACCOUNT_TARGET };
+        return { actionDigest: confirmableActionDigest(spec), target: spec.target === undefined ? NO_ACCOUNT_TARGET : spec.target };
       },
       updatePersona: (botId, persona) => updateBot(state, { botId, persona }, models),
       teamBot: row => writeSnapshotBot(state, row, models, now()),

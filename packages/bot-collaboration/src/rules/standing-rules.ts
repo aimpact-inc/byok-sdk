@@ -163,6 +163,45 @@ export function matchStoredStandingRule(
   return undefined;
 }
 
+/**
+ * Authoritative standing-rule lookup shared across immediate card staging (`rules/outcome.ts`),
+ * prepared-card staging (`host-flush.ts`), and card claim (`rules/cards.ts`) (ADR-0084 §4, Settled #12, `GK4B7-002`).
+ * Always requires a canonical active stored rule in `state.standingRules` first; an optional product
+ * `matchStandingRule` callback acts strictly as an additional restrictive filter whose returned id must agree.
+ */
+export function resolveActiveStandingRuleId(
+  state: StandingRulesState,
+  input: {
+    readonly owner: string;
+    readonly botId: string;
+    readonly action: string;
+    readonly actionDigest: string;
+    readonly target: StandingRuleTarget;
+    readonly matchStandingRule?: MatchStandingRule;
+  },
+): string | undefined {
+  const stored = matchStoredStandingRule(
+    state,
+    input.owner,
+    input.botId,
+    input.action,
+    input.actionDigest,
+    input.target,
+  );
+  if (!stored) return undefined;
+  if (input.matchStandingRule !== undefined) {
+    const callbackId = input.matchStandingRule(
+      input.botId,
+      input.action,
+      input.actionDigest,
+      input.target,
+      state.standingRules ?? {},
+    );
+    if (callbackId !== stored.id) return undefined;
+  }
+  return stored.id;
+}
+
 /** Adds or re-enables a standing rule directly in the Bot row store in the caller's commit (Improvements #14 & #15). */
 export function allowStoredStandingRule(
   state: StandingRulesState,

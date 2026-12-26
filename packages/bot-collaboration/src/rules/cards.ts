@@ -13,8 +13,8 @@ import {
   confirmableActionDigest,
   isValidActionDigest,
   isValidStandingRuleTarget,
-  matchStoredStandingRule,
   NO_ACCOUNT_TARGET,
+  resolveActiveStandingRuleId,
   sameStandingRuleTarget,
   type MatchStandingRule,
   type StandingRulesState,
@@ -113,17 +113,22 @@ export function validateCardClaim(
     return { ok: false, reason: 'contract_changed', error: `Card ${card.id} is missing a valid frozen contract digest or target` };
   }
   const liveDigest = confirmableActionDigest(spec);
-  if (card.actionDigest !== liveDigest) {
+  if (!isValidActionDigest(liveDigest) || card.actionDigest !== liveDigest) {
     return { ok: false, reason: 'contract_changed', error: `Contract changed for ${card.action.action}; re-approval required` };
   }
-  const liveTarget = spec.target ?? NO_ACCOUNT_TARGET;
-  if (!sameStandingRuleTarget(card.target, liveTarget)) {
+  const liveTarget = spec.target === undefined ? NO_ACCOUNT_TARGET : spec.target;
+  if (!isValidStandingRuleTarget(liveTarget) || !sameStandingRuleTarget(card.target, liveTarget)) {
     return { ok: false, reason: 'contract_changed', error: `Account target changed for ${card.action.action}; re-approval required` };
   }
   if (card.confirmedBy === 'rule') {
-    const activeRuleId = options?.matchStandingRule
-      ? options.matchStandingRule(origin.botId, card.action.action, card.actionDigest, card.target, state.standingRules ?? {})
-      : matchStoredStandingRule(state, options?.owner ?? 'owner', origin.botId, card.action.action, card.actionDigest, card.target)?.id;
+    const activeRuleId = resolveActiveStandingRuleId(state, {
+      owner: options?.owner ?? 'owner',
+      botId: origin.botId,
+      action: card.action.action,
+      actionDigest: card.actionDigest,
+      target: card.target,
+      ...(options?.matchStandingRule ? { matchStandingRule: options.matchStandingRule } : {}),
+    });
     if (activeRuleId === undefined) {
       return { ok: false, reason: 'rule_revoked', error: 'Standing rule is no longer active' };
     }

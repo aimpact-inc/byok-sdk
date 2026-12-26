@@ -356,6 +356,8 @@ const STEP4B_PARTIAL_MIGRATION_FLOORS: Readonly<Record<string, { readonly minMat
   recordThreadTurnReport: { minMatched: 7, maxMissing: 1 },
   // Correction #13 + Improvement #14: single-commit card settle/reject/cancel + propose_rule (removed reportCardDecisions)
   reportCardDecisions: { minMatched: 0, maxMissing: 13 },
+  // GK4B7-002 / ADR-0084 §4: canonical stored standing-rule ID replaces pre-Step-4b synthetic callback-only 'rule-1'
+  applyTurnOutcome: { minMatched: 14, maxMissing: 1 },
   commitCommand: { minMatched: 15, maxMissing: 5 },
   settleCardCall: { minMatched: 1, maxMissing: 1 },
   endCardRun: { minMatched: 0, maxMissing: 1 },
@@ -407,9 +409,9 @@ check('gives the results that byok-rust recorded', { timeout: 120_000 }, () => {
         found.push(`${rule}: matched ${matched}/${exp.length} (missing ${missing}), expected >= ${partial.minMatched} matched and <= ${partial.maxMissing} missing`);
       }
     }
-    expect(strictRulesChecked, 'must strictly compare all 31 unchanged-behavior rules').toBeGreaterThanOrEqual(31);
+    expect(strictRulesChecked, 'must strictly compare all 30 unchanged-behavior rules').toBeGreaterThanOrEqual(30);
     expect(rulesWithMatches, 'must match pinned cases across >= 41 rules').toBeGreaterThanOrEqual(41);
-    expect(totalMatchedPinned, 'must match >= 733 pinned cases after narrow Step 4b schema normalization').toBeGreaterThanOrEqual(733);
+    expect(totalMatchedPinned, 'must match >= 732 pinned cases after narrow Step 4b schema normalization').toBeGreaterThanOrEqual(732);
     if (found.length === 0) return;
     const rules = [...new Set(found.map(text => text.slice(0, text.search(/[ ,:]/))))];
     throw new Error([`${found.length} cases of ${rules.join(', ')} differ from byok-rust ${PIN.commit}.`,
@@ -428,7 +430,7 @@ const RULE_FILES: Record<string, string> = {
   'autonomy.ts': '9911dabebc377c22933449767fcfe21747ff79e286738d0114ff449eeec2efed',
   'budget.ts': '6fe6e83c2b2ba51c78a90c13940e49dc088f16452e36982e23528d954dcda501',
   'cancel.ts': '6813e1db410081444ed1f8d063927ce4457e668050b335a51ce1016e50a813b9',
-  'cards.ts': '3902eda9bbb7376f29afe27f2746b58a72c799edbddc354f4cb9052a30454835',
+  'cards.ts': '0d1c9f77977248f4360e698624346dd94b0ee961a6e0b8f912f3d50ef095e1a5',
   'coalesce.ts': 'e0b6d45085fc63a40f4aa9a79321dfd1e04133bcb13e6b64d6a8992c028b4aa8',
   'commands.ts': '9056889b72704a3c997178200ece6cc0b6e2dcc1da2126ad75e2395a96af34b2',
   'commit.ts': '59e2436807f53ddc0b8dbd555f65235887fcd35f67a8496fb376dc51abef1ea6',
@@ -442,11 +444,11 @@ const RULE_FILES: Record<string, string> = {
   'index.ts': '5d19c6940aacbde8e668004da360bc262f38c9dcc575b1d35499d24e2147a5f9',
   'mailbox.ts': '8cfe4427efedf34be58ea599ebe1c405bdf60e0f7165a198464041de0468efc4',
   'message.ts': 'c1b263c05d102b4f15d176f5aa3c3b21ba9867293291102041d3a1530ba1c6f9',
-  'outcome.ts': 'b88e6ef272f9ff23f26900f1d96cd263adc6ece7ce78a965cb1ae638892035c5',
+  'outcome.ts': 'd745427080201c7535c86099d504091f7856714004d05773d92077a7e6dbc3d5',
   'priority.ts': '2aeba81c3e3b26563cd562ec2749a318b2a66ad122276d405e032b4405322a04',
   'questions.ts': 'f2f8b5248833c95b8318f14d8c353856b96a4bc1bf084010890fa76e7b6e818d',
   'schema.ts': '18b5cbd4062aa798964a9e9bdb1fdcfc6b87214db27d54f06344b81f36c12d89',
-  'standing-rules.ts': 'd8439ba5746a8d30e7a0899e70683693033cf3bf1bf24590bd37b38f09cdc633',
+  'standing-rules.ts': '44756d9919dc8e78fd7dba475028c1c3167c98131644569c83250e14d5d8b77c',
   'sync.ts': '9f5b1f9d9e6f00bfc150b31b560a171c2c6f78969d1c3397077675e15cce589b',
   'team.ts': '300a32b0adae41e599d4a483c8655f607221f0c1f7a06a0d2d8d09bb5c243fb2',
   'terminal-facts.ts': '2e3e3348bbf6f5c74180fd346c65da907ed5e61ee7fd7e6418a1eec9b50fdfe2',

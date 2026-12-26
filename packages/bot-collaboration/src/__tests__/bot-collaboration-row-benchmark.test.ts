@@ -10,6 +10,7 @@ import {
   HostLedger,
   type ExecutionServer,
   type ExtensionRowMetrics,
+  type Json,
 } from '@byok-sdk/server/execution-core';
 import { BotCollaboration } from '../host.js';
 import { botLedgerOptions } from '../compaction.js';
@@ -36,7 +37,7 @@ import { botHistory, botTurnInstruction, historyRowFromTurn } from '../rules/con
 import { clearMainThreadContext } from '../rules/thread-actions.js';
 import { openAskCountForThread, threadQueueLoad } from '../rules/turn.js';
 import { CARD_UNKNOWN_FIND_MS, expireCard, recordCardLaterOutcome, settleCardRun, validateCardClaim } from '../rules/cards.js';
-import { decideCommand } from '../rules/commands.js';
+import { commitCommand, decideCommand } from '../rules/commands.js';
 import { applyTurnOutcome } from '../rules/outcome.js';
 import { expireQuestions, questionDue } from '../rules/questions.js';
 import { syncTurn } from '../rules/sync.js';
@@ -2566,5 +2567,240 @@ describe('GK4B-005: production BotCollaboration 10x-history constant row-read/wr
 
     expect(runLinearCheck(100)).toBe(100);
     expect(runLinearCheck(1_000)).toBe(1_000);
+  });
+
+  it('GK4B7-001: outcome resolver and validateCardClaim reject explicit null actionDigest or target fail-closed across commitCommand, ApproveAlways, propose_rule, and claim', () => {
+    const now = 32_000_000;
+    const spec = DEFAULT_CONFIRMABLE[0]!;
+    const validDigest = confirmableActionDigest(spec);
+    const makeEnv = () => {
+      const st = stateOf({});
+      st.team.bots.main = {
+        id: 'main', name: 'Main', role: 'Lead', persona: 'Helpful', model: 'default',
+        mainBot: true, archived: false, revision: '1', readyRevision: '1', execution: template('device'),
+      };
+      const mainId = mainThreadId('main');
+      st.threads[mainId] = { id: mainId, botId: 'main', origin: 'main', state: 'open', title: 'Main', createdAt: now, lastTurnOrdinal: 0 };
+      const workId = 'th-work-gk4b7-001';
+      st.threads[workId] = { id: workId, botId: 'main', origin: 'owner', state: 'open', title: 'Work', createdAt: now, lastTurnOrdinal: 0 };
+      const turn = addTurn(st, { id: 't-null-contract', root: 't-null-contract', botId: 'main', threadId: workId, source: 'user', request: 'go', authority: 'owner' });
+      st.schemas[turn.id] = outcomeSchema('main', st, turn, ['default'], [], outcomeOffer({ confirmable: [spec] }), undefined, undefined, ['default']);
+      return { st, turn };
+    };
+
+    const badContracts = [
+      { label: 'valid digest + target null', contract: { actionDigest: validDigest, target: null as never } },
+      { label: 'actionDigest null + valid target', contract: { actionDigest: null as never, target: NO_ACCOUNT_TARGET } },
+    ] as const;
+
+    for (const bad of badContracts) {
+      for (const mode of ['confirmable_action', 'propose_rule'] as const) {
+        const { st, turn } = makeEnv();
+        // Seed an active no_account standing rule to prove a null target NEVER falls back to NO_ACCOUNT_TARGET and auto-confirms!
+        const existingRule = allowStoredStandingRule(st, {
+          owner: 'owner', scope: { scope: 'bot', botId: 'main' }, action: spec.action,
+          actionDigest: validDigest, target: NO_ACCOUNT_TARGET, now: now - 1_000,
+        });
+        const document: Json = mode === 'confirmable_action'
+          ? { confirmable_action: [{ action: spec.action, summary: 'send', draft: { text: 'hi' } }] }
+          : { propose_rule: { action: spec.action, reason: 'allow always' } };
+        const res = commitCommand(
+          st,
+          { scope: 'test', commandId: `cmd-${mode}-${bad.label}`, command: { kind: 'outcome', turnId: turn.id, taskId: `task-${mode}`, document } },
+          { scope: 'test', recordCallbacks: false, archived: () => undefined, admitted: () => {} },
+          {
+            now: () => now,
+            publish: () => {},
+            outcome: {
+              manage: () => {},
+              createRoutine: () => { throw new Error('unused'); },
+              updateRoutine: () => {},
+              cancelRoutine: () => {},
+              resolveCardContract: () => bad.contract,
+            },
+          },
+        );
+        expect(res.disposition.outcome, `${mode} (${bad.label})`).toBe('accepted');
+        expect(Object.keys(st.cards), `${mode} (${bad.label}) must stage zero cards`).toEqual([]);
+        expect(Object.keys(st.pendingCards ?? {}), `${mode} (${bad.label}) must stage zero pendingCards`).toEqual([]);
+        expect(st.rejected, `${mode} (${bad.label}) must record invalid_card_contract`).toEqual([
+          expect.objectContaining({ action: mode, reason: 'invalid_card_contract' }),
+        ]);
+        expect(Object.keys(st.standingRules ?? {})).toEqual([existingRule.id]);
+      }
+    }
+
+    // ApproveAlways & propose_rule confirm fail closed on null frozen card contract fields.
+    const { st, turn } = makeEnv();
+    const ports = { now: () => now + 100, publish: () => {} };
+    st.cards['c-null-target'] = {
+      id: 'c-null-target', turnId: turn.id,
+      action: { action: spec.action, summary: 'send', draft: { recipient: 'a', text: 'hi' } },
+      actionDigest: validDigest, target: null as never,
+      state: 'pending', expiresAt: now + 86_400_000,
+    };
+    st.cards['c-null-digest'] = {
+      id: 'c-null-digest', turnId: turn.id,
+      action: { action: PROPOSE_RULE_ACTION, summary: 'allow', draft: { botId: 'main', action: spec.action, reason: 'allow' } },
+      actionDigest: null as never, target: NO_ACCOUNT_TARGET,
+      state: 'pending', expiresAt: now + 86_400_000,
+    };
+    expect(decideCommand(st, { kind: 'decide', cardId: 'c-null-target', decision: 'confirmed', always: true }, ports, () => {}))
+      .toMatchObject({ outcome: 'refused', reasonCode: 'contract_changed' });
+    expect(decideCommand(st, { kind: 'decide', cardId: 'c-null-digest', decision: 'confirmed' }, ports, () => {}))
+      .toMatchObject({ outcome: 'refused', reasonCode: 'contract_changed' });
+    expect(Object.keys(st.standingRules ?? {})).toEqual([]);
+
+    // validateCardClaim refuses explicit null live target or null live actionDigest BEFORE comparison!
+    const validCard = {
+      id: 'c-valid-live-null', turnId: turn.id,
+      action: { action: spec.action, summary: 'send', draft: { recipient: 'a', text: 'hi' } },
+      actionDigest: validDigest, target: NO_ACCOUNT_TARGET,
+      state: 'confirmed' as const, confirmedBy: 'owner' as const, decidedAt: now, expiresAt: now + 86_400_000,
+    };
+    expect(validateCardClaim(st, validCard, { ...spec, target: null as never }, now + 100))
+      .toMatchObject({ ok: false, reason: 'contract_changed' });
+    expect(validateCardClaim(st, validCard, { ...spec, actionDigest: null as never }, now + 100))
+      .toMatchObject({ ok: false, reason: 'contract_changed' });
+  });
+
+  it('GK4B7-002: prepared-card staging in host-flush requires canonical stored-rule match even with a permissive matchStandingRule callback', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'byok-k8-gk4b7-002-'));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const ledger = new HostLedger(join(dir, 'ledger.db'), 'gk4b7-002', botLedgerOptions);
+    cleanups.push(() => ledger.close());
+
+    const now = 33_000_000;
+    const connA = { target: 'connection', id: 'conn-A', label: 'Account A' } as const;
+    const connB = { target: 'connection', id: 'conn-B', label: 'Account B' } as const;
+    const specA = { ...DEFAULT_CONFIRMABLE[0]!, target: connA };
+    const specB = { ...DEFAULT_CONFIRMABLE[0]!, target: connB };
+    const digest = confirmableActionDigest(specA);
+    let ruleAId = '';
+    const started: string[] = [];
+    const bot = new BotCollaboration(stubExecutionServer(), ledger, {
+      ...testProviderOptions(),
+      botId: 'main',
+      execution: template('device'),
+      now: () => now,
+      dreaming: false,
+      outcome: { confirmable: [specA] },
+      matchStandingRule: (botId, action) => (botId === 'main' && action === specA.action ? ruleAId : undefined),
+      connector: {
+        needsPrepare: () => true,
+        prepareCard: async () => ({ ok: true }),
+        start: card => { started.push(card.id); },
+      },
+    });
+    cleanups.push(() => bot.close());
+
+    const ruleA = await bot.allowRule({ scope: { scope: 'bot', botId: 'main' }, action: specA.action, actionDigest: digest, target: connA });
+    ruleAId = ruleA.id;
+    await bot.setOffer({ confirmable: [specB] });
+
+    // Seed a pending card for connection B (same action + digest, different connection) and let host-flush prepare & stage it.
+    ledger.transaction(s => {
+      const st = stateOf(s.application);
+      const workId = 'th-prep-gk4b7-002';
+      st.threads[workId] = { id: workId, botId: 'main', origin: 'owner', state: 'open', title: 'Prep', createdAt: now, lastTurnOrdinal: 0 };
+      const origin = addTurn(st, { id: 't-prep-b', root: 't-prep-b', botId: 'main', threadId: workId, source: 'user', request: 'go', authority: 'owner' });
+      st.pendingCards = {
+        'pc-conn-b': {
+          id: 'pc-conn-b', turnId: origin.id, botId: 'main', threadId: workId, taskId: 'task-prep-b',
+          action: { action: specB.action, summary: 'send on B', draft: { recipient: 'b', text: 'hi' } },
+          actionDigest: digest, target: connB, createdAt: now,
+        },
+      };
+    });
+
+    await bot.drain();
+    const staged = bot.snapshot().cards['pc-conn-b']!;
+    expect(staged).toBeDefined();
+    expect(staged.state).toBe('pending');
+    expect(staged.confirmedBy).toBeUndefined();
+    expect(started).toEqual([]);
+  });
+
+  it('GK4B7-003: cleanReplyTokens precomputes open roots once so unreserved inbound cleanup runs in O(N) without quadratic turn-root scans', () => {
+    const measureUnreserved = (count: number, openRoots: boolean) => {
+      const now = 34_000_000;
+      const st = stateOf({});
+      const inbounds: NonNullable<typeof st.channel>['inbounds'] = {};
+      const intents: Record<string, { readonly conclusion?: 'succeeded' }> = {};
+      let turnRootReads = 0;
+
+      const mainId = mainThreadId('main');
+      for (let i = 0; i < count; i += 1) {
+        const rid = `unres-root-${i}`;
+        const iid = `unres-in-${i}`;
+        const turn: NonNullable<typeof st.turns[string]> = {
+          id: rid, root: rid, botId: 'main', threadId: mainId, ordinal: i + 1,
+          source: 'user', request: `msg ${i}`, status: 'queued', authority: 'owner',
+        };
+        st.turns[rid] = turn;
+        if (!openRoots) {
+          // Conclude via intent conclusion (leaving turn.conclusion unset) to exercise the intent check branch too!
+          intents[hash(rid)] = { conclusion: 'succeeded' };
+        }
+        let backingRoot = rid;
+        Object.defineProperty(turn, 'root', {
+          enumerable: true,
+          get() {
+            turnRootReads += 1;
+            return backingRoot;
+          },
+          set(v: string) { backingRoot = v; },
+        });
+        inbounds[iid] = {
+          id: iid, root: rid, conversation: { kind: 'direct', id: 'main' }, channel: 'fake',
+          sequence: i + 1,
+          reply: { kind: 'reply', channel: 'fake', inboundId: iid, token: `tok-${i}`, expiresAt: now + 60_000 },
+        };
+      }
+      st.channel = { inbounds, deliveries: {}, pushRoutes: {} };
+      cleanReplyTokens({ intents }, st, now);
+      const surviving = Object.values(st.channel.inbounds).filter(r => Boolean(r.reply?.token)).length;
+      expect(surviving).toBe(openRoots ? count : 0);
+      return turnRootReads;
+    };
+
+    // Concluded roots: 0 turn.root reads (vs 10,000 / 1,000,000 before GK4B7-003)!
+    expect(measureUnreserved(100, false)).toBe(0);
+    expect(measureUnreserved(1_000, false)).toBe(0);
+    // Open roots: strictly linear 1 turn.root read per turn (100 and 1,000 — NEVER quadratic)!
+    expect(measureUnreserved(100, true)).toBe(100);
+    expect(measureUnreserved(1_000, true)).toBe(1_000);
+
+    // Semantics parity: group conversations do NOT match direct bot turns/reports, but DO match open batches.
+    const now = 34_000_000;
+    const st = stateOf({});
+    const mainId = mainThreadId('main');
+    st.threads[mainId] = { id: mainId, botId: 'main', origin: 'main', state: 'open', title: 'Main', createdAt: now, lastTurnOrdinal: 0 };
+    addTurn(st, { id: 't-open', root: 'r-direct', botId: 'main', threadId: mainId, source: 'user', request: 'hi', authority: 'owner' });
+    st.inputBatches = {
+      'r-batch': { id: 'r-batch', botId: 'main', threadId: mainThreadId('main'), key: 'k', inputIds: [], bytes: 0, openedAt: now, sealAt: now + 60_000, state: 'open' },
+    };
+    st.mailbox = {
+      reports: {
+        'rep-open': { id: 'rep-open', botId: 'main', threadId: 'bg', status: 'ready_for_review', turnId: 't-bg', root: 'r-report', authority: 'owner', createdAt: now },
+      },
+    };
+    st.channel = {
+      deliveries: {},
+      pushRoutes: {},
+      inbounds: {
+        'in-direct-turn': { id: 'in-direct-turn', root: 'r-direct', conversation: { kind: 'direct', id: 'main' }, channel: 'fake', sequence: 1, reply: { kind: 'reply', channel: 'fake', inboundId: 'in-direct-turn', token: 't1', expiresAt: now + 60_000 } },
+        'in-group-turn': { id: 'in-group-turn', root: 'r-direct', conversation: { kind: 'group', id: 'main' }, channel: 'fake', sequence: 2, reply: { kind: 'reply', channel: 'fake', inboundId: 'in-group-turn', token: 't2', expiresAt: now + 60_000 } },
+        'in-group-batch': { id: 'in-group-batch', root: 'r-batch', conversation: { kind: 'group', id: 'g1' }, channel: 'fake', sequence: 3, reply: { kind: 'reply', channel: 'fake', inboundId: 'in-group-batch', token: 't3', expiresAt: now + 60_000 } },
+        'in-direct-report': { id: 'in-direct-report', root: 'r-report', conversation: { kind: 'direct', id: 'main' }, channel: 'fake', sequence: 4, reply: { kind: 'reply', channel: 'fake', inboundId: 'in-direct-report', token: 't4', expiresAt: now + 60_000 } },
+        'in-other-bot-report': { id: 'in-other-bot-report', root: 'r-report', conversation: { kind: 'direct', id: 'other' }, channel: 'fake', sequence: 5, reply: { kind: 'reply', channel: 'fake', inboundId: 'in-other-bot-report', token: 't5', expiresAt: now + 60_000 } },
+      },
+    };
+    cleanReplyTokens({ intents: {} }, st, now);
+    expect(st.channel.inbounds['in-direct-turn']!.reply?.token).toBe('t1');
+    expect(st.channel.inbounds['in-group-turn']!.reply?.token).toBeUndefined();
+    expect(st.channel.inbounds['in-group-batch']!.reply?.token).toBe('t3');
+    expect(st.channel.inbounds['in-direct-report']!.reply?.token).toBe('t4');
+    expect(st.channel.inbounds['in-other-bot-report']!.reply?.token).toBeUndefined();
   });
 });

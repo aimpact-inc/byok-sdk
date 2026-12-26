@@ -11,7 +11,14 @@ import {
 } from '@byok-sdk/server/execution-core';
 import { json, THREAD_OPEN_ASKS_LIMIT, THREAD_QUEUE_LIMIT, threadQueueLoad, turnForIntent } from './rules/turn.js';
 import { botStoppedSince, inactive } from './rules/team.js';
-import { applyStandingRule, confirmableActionDigest, defaultActionDigest, matchStoredStandingRule, NO_ACCOUNT_TARGET } from './rules/standing-rules.js';
+import {
+  confirmableActionDigest,
+  defaultActionDigest,
+  isValidActionDigest,
+  isValidStandingRuleTarget,
+  NO_ACCOUNT_TARGET,
+  resolveActiveStandingRuleId,
+} from './rules/standing-rules.js';
 import { stateOf, type Card, type CollaborationState, type Turn } from './model.js';
 import type { ThreadRuntimeFacts } from './rules/threads.js';
 import { confirmableSpecOf, outcomeOffer, type CheckedOffer } from './schema.js';
@@ -396,8 +403,21 @@ export async function flushHostPendingCards(
           actionDigest = spec !== undefined ? confirmableActionDigest(spec) : defaultActionDigest(live.action.action);
         }
         if (target === undefined) {
-          target = spec?.target ?? NO_ACCOUNT_TARGET;
+          target = spec?.target === undefined ? NO_ACCOUNT_TARGET : spec.target;
         }
+      }
+      if (!isValidActionDigest(actionDigest) || !isValidStandingRuleTarget(target)) {
+        state.rejected.push({
+          botId: live.botId,
+          threadId: live.threadId,
+          taskId: live.taskId,
+          action: 'confirmable_action',
+          reason: 'invalid_card_contract',
+          detail: live.action.draft,
+          turnId: live.turnId,
+          at: now,
+        });
+        return false;
       }
       const card: Card = {
         id: live.id,
@@ -409,16 +429,19 @@ export async function flushHostPendingCards(
         target,
         ...(bot?.stopEpoch === undefined ? {} : { botEpoch: bot.stopEpoch }),
       };
-      if (ctx.options.matchStandingRule !== undefined) {
-        applyStandingRule(card, live.botId, ctx.options.matchStandingRule, now, state.standingRules ?? {});
-      } else {
-        const storedRule = matchStoredStandingRule(state, ctx.owner.id, live.botId, live.action.action, actionDigest, target);
-        if (storedRule) {
-          card.state = 'confirmed';
-          card.decidedAt = now;
-          card.confirmedBy = 'rule';
-          card.confirmedRuleId = storedRule.id;
-        }
+      const matchedRuleId = resolveActiveStandingRuleId(state, {
+        owner: ctx.owner.id,
+        botId: live.botId,
+        action: live.action.action,
+        actionDigest,
+        target,
+        ...(ctx.options.matchStandingRule ? { matchStandingRule: ctx.options.matchStandingRule } : {}),
+      });
+      if (matchedRuleId !== undefined) {
+        card.state = 'confirmed';
+        card.decidedAt = now;
+        card.confirmedBy = 'rule';
+        card.confirmedRuleId = matchedRuleId;
       }
       state.cards[card.id] = card;
       project(s, `card:${card.id}`, json(card));

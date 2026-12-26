@@ -8,7 +8,7 @@ import { outcomeSchema, type ContextState } from './schema';
 import { addMainThread, addThread, mainThreadId, ownerThreadId, reactionMessageKey } from './threads';
 import { decideCommand } from './commands';
 import { botTurnInstruction } from './context';
-import { PROPOSE_RULE_ACTION } from './standing-rules';
+import { allowStoredStandingRule, defaultActionDigest, NO_ACCOUNT_TARGET, PROPOSE_RULE_ACTION } from './standing-rules';
 
 /** A plain slice with a Main Bot (plus optional peer) and one Turn (on `main` or an executor `owner` thread). */
 function setup(authority: 'owner' | 'bot', channel = true, thread: 'main' | 'owner' = 'main', botId = 'main') {
@@ -214,17 +214,34 @@ it('#2751: applies react at Turn end with the other outcome actions and refuses 
 
 it('ADR-0084: auto-confirms matching confirmable_action cards via standing rule, records owner confirm, and keeps propose_rule always pending', () => {
   const auto = setup('owner', true, 'owner');
+  const sendDigest = defaultActionDigest('send_message');
+  const storedRule = allowStoredStandingRule(auto.state, {
+    owner: 'owner',
+    scope: { scope: 'bot', botId: 'main' },
+    action: 'send_message',
+    actionDigest: sendDigest,
+    target: NO_ACCOUNT_TARGET,
+    now: 500,
+  });
   applyTurnOutcome(auto.state, 't1', 'task-auto', { confirmable_action: [action] }, {
     ...auto.ports,
-    matchStandingRule: (botId, name) => (botId === 'main' && name === 'send_message' ? 'rule-1' : undefined),
+    matchStandingRule: (botId, name) => (botId === 'main' && name === 'send_message' ? storedRule.id : undefined),
   });
   const autoId = hash(['task-auto', 'confirmable_action', 0]);
-  expect(auto.state.cards[autoId]).toMatchObject({ state: 'confirmed', confirmedBy: 'rule', confirmedRuleId: 'rule-1' });
+  expect(auto.state.cards[autoId]).toMatchObject({ state: 'confirmed', confirmedBy: 'rule', confirmedRuleId: storedRule.id });
   // Auto-confirmed cards publish state without sending an owner confirmation prompt.
   expect(auto.log).toEqual([`publish card:${autoId}`]);
 
   // A propose_rule outcome always stages a pending owner card even when matchStandingRule matches every action.
   const proposal = setup('owner', true, 'owner');
+  allowStoredStandingRule(proposal.state, {
+    owner: 'owner',
+    scope: { scope: 'bot', botId: 'main' },
+    action: 'send_message',
+    actionDigest: sendDigest,
+    target: NO_ACCOUNT_TARGET,
+    now: 500,
+  });
   applyTurnOutcome(proposal.state, 't1', 'task-prop', {
     propose_rule: { action: 'send_message', reason: 'Confirmed send_message twice' },
   }, {
@@ -248,7 +265,7 @@ it('ADR-0084: auto-confirms matching confirmable_action cards via standing rule,
   expect(proposal.state.cards[propId]).toMatchObject({ state: 'confirmed', confirmedBy: 'owner' });
   expect(proposal.state.cards[propId]!.confirmedRuleId).toBeUndefined();
   decideCommand(auto.state as never, { kind: 'decide', cardId: autoId, decision: 'confirmed' }, { now: () => 2000, publish: () => {} }, () => {});
-  expect(auto.state.cards[autoId]).toMatchObject({ state: 'confirmed', confirmedBy: 'rule', confirmedRuleId: 'rule-1' });
+  expect(auto.state.cards[autoId]).toMatchObject({ state: 'confirmed', confirmedBy: 'rule', confirmedRuleId: storedRule.id });
 
   // Coordinator main Turn refuses propose_rule at apply time even on a crafted schema.
   const mainRefused = setup('owner', true, 'main');

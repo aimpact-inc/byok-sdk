@@ -204,9 +204,32 @@ export function cleanReplyTokens(ledger: IntentConclusions, state: Collaboration
       reservedInbounds.add(route.inboundId);
     }
   }
+  // GK4B7-003: precompute open root membership once per cleanup so unreserved unexpired inbounds run in O(D + T + B + R + I).
+  const openDirectRoots = new Set<string>();
+  for (const turn of Object.values(state.turns)) {
+    if (
+      !turn.conclusion
+      && turn.status !== 'failed'
+      && turn.status !== 'delivered'
+      && !ledger.intents[hash(turnIntentKey(turn))]?.conclusion
+    ) {
+      openDirectRoots.add(JSON.stringify([turn.botId, turn.root]));
+    }
+  }
+  const openBatchRoots = new Set<string>();
+  for (const batch of Object.values(state.inputBatches ?? {})) {
+    if (batch.state === 'open') openBatchRoots.add(batch.id);
+  }
+  for (const report of Object.values(state.mailbox?.reports ?? {})) {
+    if (report.consumedBy === undefined && report.suppressed === undefined) {
+      openDirectRoots.add(JSON.stringify([report.botId, report.root]));
+    }
+  }
   for (const row of Object.values(state.channel?.inbounds ?? {})) {
     if (!row.reply?.token || row.root === undefined) continue;
-    if (now >= row.reply.expiresAt || (!reservedInbounds.has(row.id) && !rootOpen(ledger, state, row.root, row.conversation))) {
+    const open = openBatchRoots.has(row.root)
+      || (row.conversation.kind === 'direct' && openDirectRoots.has(JSON.stringify([row.conversation.id, row.root])));
+    if (now >= row.reply.expiresAt || (!reservedInbounds.has(row.id) && !open)) {
       delete row.reply.token;
     }
   }

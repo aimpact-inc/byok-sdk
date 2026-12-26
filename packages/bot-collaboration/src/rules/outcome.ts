@@ -11,9 +11,11 @@ import {
   applyStandingRule,
   confirmableActionDigest,
   defaultActionDigest,
-  matchStoredStandingRule,
+  isValidActionDigest,
+  isValidStandingRuleTarget,
   NO_ACCOUNT_TARGET,
   PROPOSE_RULE_ACTION,
+  resolveActiveStandingRuleId,
   type MatchStandingRule,
   type StandingRulesState,
   type StandingRuleTarget,
@@ -126,6 +128,22 @@ export function recordAskUser(
   };
   ports.publish(`question:${id}`, json(state.questions[id]));
   ports.deliver?.(turn, `question:${id}`, formatAskUser(question));
+}
+
+function resolveValidatedCardContract(
+  contract: { readonly actionDigest?: string; readonly target?: StandingRuleTarget } | undefined,
+  action: string,
+  schema: ResultSchema,
+): { readonly actionDigest: string; readonly target: StandingRuleTarget } | undefined {
+  const schemaDraft = contract?.actionDigest === undefined ? draftSchemaFromOutcomeSchema(schema, action) : undefined;
+  const actionDigest = contract?.actionDigest === undefined
+    ? (schemaDraft !== undefined ? confirmableActionDigest({ action, draft: schemaDraft }) : defaultActionDigest(action))
+    : contract.actionDigest;
+  const target = contract?.target === undefined ? NO_ACCOUNT_TARGET : contract.target;
+  if (!isValidActionDigest(actionDigest) || !isValidStandingRuleTarget(target)) {
+    return undefined;
+  }
+  return { actionDigest, target };
 }
 
 /**
@@ -246,10 +264,18 @@ export function applyTurnOutcomeWithDisposition(
     ports.cancelRoutine(turn, action);
   }));
   const ruleOwner = ports.owner ?? 'owner';
-  const matchRule: MatchStandingRule = (botId, action, actionDigest, target) => {
-    if (ports.matchStandingRule) return ports.matchStandingRule(botId, action, actionDigest, target, state.standingRules ?? {});
-    return matchStoredStandingRule(state, ruleOwner, botId, action, actionDigest, target)?.id;
-  };
+  const matchRule: MatchStandingRule = (botId, action, actionDigest, target) => (
+    actionDigest !== undefined && target !== undefined
+      ? resolveActiveStandingRuleId(state, {
+          owner: ruleOwner,
+          botId,
+          action,
+          actionDigest,
+          target,
+          ...(ports.matchStandingRule ? { matchStandingRule: ports.matchStandingRule } : {}),
+        })
+      : undefined
+  );
   outcome.confirmable_action?.forEach((action, index) => {
     if (main) {
       accept('confirmable_action', () => {
@@ -266,11 +292,16 @@ export function applyTurnOutcomeWithDisposition(
       return;
     }
     const id = hash([taskId, 'confirmable_action', index]);
-    const contract = ports.resolveCardContract?.(action.action, draft, turn.botId);
-    const schemaDraft = contract?.actionDigest === undefined ? draftSchemaFromOutcomeSchema(schema, action.action) : undefined;
-    const actionDigest = contract?.actionDigest
-      ?? (schemaDraft !== undefined ? confirmableActionDigest({ action: action.action, draft: schemaDraft }) : defaultActionDigest(action.action));
-    const target = contract?.target ?? NO_ACCOUNT_TARGET;
+    const resolvedContract = resolveValidatedCardContract(
+      ports.resolveCardContract?.(action.action, draft, turn.botId),
+      action.action,
+      schema,
+    );
+    if (!resolvedContract) {
+      reject('confirmable_action', 'invalid_card_contract', draft);
+      return;
+    }
+    const { actionDigest, target } = resolvedContract;
     if (ports.needsPrepare?.(action.action, draft, turn.botId) === true) {
       const pending: PendingCard = {
         id, turnId: turn.id, botId: turn.botId, threadId: turn.threadId, taskId,
@@ -305,26 +336,31 @@ export function applyTurnOutcomeWithDisposition(
     } else if (!closed('propose_rule') && canStageAsk('propose_rule', json(outcome.propose_rule))) {
       const proposal = outcome.propose_rule;
       const id = hash([taskId, 'propose_rule']);
-      const contract = ports.resolveCardContract?.(proposal.action, undefined, turn.botId);
-      const schemaDraft = contract?.actionDigest === undefined ? draftSchemaFromOutcomeSchema(schema, proposal.action) : undefined;
-      const actionDigest = contract?.actionDigest
-        ?? (schemaDraft !== undefined ? confirmableActionDigest({ action: proposal.action, draft: schemaDraft }) : defaultActionDigest(proposal.action));
-      const target = contract?.target ?? NO_ACCOUNT_TARGET;
-      const draft = json({ botId: turn.botId, action: proposal.action, reason: proposal.reason, actionDigest, target });
-      // Standing-rule proposals always require owner confirmation; never call matchStandingRule.
-      const card: Card = {
-        id,
-        turnId: turn.id,
-        action: { action: PROPOSE_RULE_ACTION, summary: proposal.reason, draft },
-        actionDigest,
-        target,
-        ...(bot?.stopEpoch === undefined ? {} : { botEpoch: bot.stopEpoch }),
-        state: 'pending',
-        expiresAt: ports.now() + 86_400_000,
-      };
-      state.cards[id] = card;
-      ports.publish(`card:${id}`, json(card));
-      ports.deliver?.(turn, `card:${id}`, proposal.reason);
+      const resolvedContract = resolveValidatedCardContract(
+        ports.resolveCardContract?.(proposal.action, undefined, turn.botId),
+        proposal.action,
+        schema,
+      );
+      if (!resolvedContract) {
+        reject('propose_rule', 'invalid_card_contract', json(proposal));
+      } else {
+        const { actionDigest, target } = resolvedContract;
+        const draft = json({ botId: turn.botId, action: proposal.action, reason: proposal.reason, actionDigest, target });
+        // Standing-rule proposals always require owner confirmation; never call matchStandingRule.
+        const card: Card = {
+          id,
+          turnId: turn.id,
+          action: { action: PROPOSE_RULE_ACTION, summary: proposal.reason, draft },
+          actionDigest,
+          target,
+          ...(bot?.stopEpoch === undefined ? {} : { botEpoch: bot.stopEpoch }),
+          state: 'pending',
+          expiresAt: ports.now() + 86_400_000,
+        };
+        state.cards[id] = card;
+        ports.publish(`card:${id}`, json(card));
+        ports.deliver?.(turn, `card:${id}`, proposal.reason);
+      }
     }
   }
   if (outcome.ask_user && !closed('ask_user') && canStageAsk('ask_user', json(outcome.ask_user))) {

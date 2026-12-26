@@ -79,8 +79,8 @@ export function standingRulePortFromLedger(ledger: HostLedger, now: () => number
         owner,
         scope: input.scope,
         action: input.action,
-        actionDigest: input.actionDigest ?? defaultActionDigest(input.action),
-        target: input.target ?? NO_ACCOUNT_TARGET,
+        actionDigest: input.actionDigest === undefined ? defaultActionDigest(input.action) : input.actionDigest,
+        target: input.target === undefined ? NO_ACCOUNT_TARGET : input.target,
         now: now(),
       },
     )),
@@ -191,8 +191,8 @@ export class StandingRulesService {
       'owner',
       botId,
       action,
-      actionDigest ?? defaultActionDigest(action),
-      target ?? NO_ACCOUNT_TARGET,
+      actionDigest === undefined ? defaultActionDigest(action) : actionDigest,
+      target === undefined ? NO_ACCOUNT_TARGET : target,
     )?.id;
   }
 }

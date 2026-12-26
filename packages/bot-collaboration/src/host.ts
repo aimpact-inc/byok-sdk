@@ -730,7 +730,7 @@ export class BotCollaboration {
     if (spec === undefined) return undefined;
     return {
       actionDigest: confirmableActionDigest(spec),
-      target: spec.target ?? NO_ACCOUNT_TARGET,
+      target: spec.target === undefined ? NO_ACCOUNT_TARGET : spec.target,
     };
   }
   private commitBotOutcome(state: CollaborationState, key: string, taskId: string, document: unknown, tx: OutcomeTransaction): void {
