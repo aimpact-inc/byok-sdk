@@ -4,7 +4,7 @@ import type { Turn } from './turn.js';
 import type { Autonomy } from './autonomy.js';
 import { RUN_DEADLINE_MAX_MS, RUN_DEADLINE_MIN_MS } from './cards.js';
 import { forwardRefs, isMainThread, NEW_THREADS, reactRefs, threadOverview, type Thread, type ThreadOverviewMeta, type ThreadsState } from './threads.js';
-import { PROPOSE_RULE_ACTION, type StandingRuleTarget } from './standing-rules.js';
+import { isValidActionDigest, isValidStandingRuleTarget, PROPOSE_RULE_ACTION, type StandingRuleTarget } from './standing-rules.js';
 import type { ContextBotWorkspace } from './context-scope.js';
 import type { MailboxState } from './mailbox.js';
 
@@ -159,15 +159,11 @@ export function outcomeOffer(offer: OutcomeOffer): CheckedOffer {
     // ADR-0084: `propose_rule` is reserved for Bot standing-rule proposals.
     for (const spec of confirmable) {
       if (spec.action === PROPOSE_RULE_ACTION) throw new Error(`The confirmable action ${spec.action} is K8's own standing-rule proposal branch`);
-      if (spec.actionDigest !== undefined && (typeof spec.actionDigest !== 'string' || !spec.actionDigest.trim())) {
+      if (spec.actionDigest !== undefined && !isValidActionDigest(spec.actionDigest)) {
         throw new Error(`Confirmable action ${spec.action} needs a non-empty actionDigest`);
       }
-      if (spec.target !== undefined) {
-        const validTarget = spec.target.target === 'no_account'
-          || (spec.target.target === 'connection'
-            && typeof spec.target.id === 'string' && spec.target.id.trim().length > 0
-            && typeof spec.target.label === 'string');
-        if (!validTarget) throw new Error(`Confirmable action ${spec.action} has an invalid target`);
+      if (spec.target !== undefined && !isValidStandingRuleTarget(spec.target)) {
+        throw new Error(`Confirmable action ${spec.action} has an invalid target`);
       }
     }
     // The protocol checks each draft: the K7 subset and a finite bound.

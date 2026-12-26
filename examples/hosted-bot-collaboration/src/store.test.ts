@@ -229,6 +229,20 @@ describe.skipIf(POSTGRES_URL === undefined)('H store on real Postgres (#793 D2a)
         `SELECT body FROM ${schema}.extension_rows WHERE tenant_id = $1 AND area = 'k8.meta' AND key = '"frame"'`,
         [key],
       )).rows).toEqual(before);
+
+      // GK4B5-006: restore frame and insert a malformed numeric `turnId: 17` row in `k8.would_do` (without `invalid_old` place) —
+      // full-scan `migrate()` and `read()` MUST enforce the exact same non-string refusal as the sparse codec!
+      await legacy.pool.query(
+        `UPDATE ${schema}.extension_rows SET body = $2 WHERE tenant_id = $1 AND area = 'k8.meta' AND key = '"frame"'`,
+        [key, held!.body],
+      );
+      await legacy.pool.query(
+        `INSERT INTO ${schema}.extension_rows (tenant_id, area, key, revision, wake, body)
+         VALUES ($1, 'k8.would_do', '"bad-num"', 1, NULL, $2)`,
+        [key, JSON.stringify({ id: 'bad-num', botId: 'main', turnId: 17, taskId: 'x', action: 'create_routine', index: 0, at: 1, detail: null })],
+      );
+      await expect(legacy.store.migrate()).rejects.toMatchObject({ code: 'would_do_unsupported_old' });
+      await expect(legacy.store.read('would-do')).rejects.toMatchObject({ code: 'would_do_unsupported_old' });
     } finally { await legacy.close(); }
   });
 

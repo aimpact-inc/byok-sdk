@@ -970,9 +970,23 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
         [STORE_VERSION, 10, String(now)],
       );
       const rootPlan = planRes.rows[0]?.['QUERY PLAN']?.[0]?.Plan;
-      const planText = JSON.stringify(rootPlan ?? {});
-      expect(planText).toContain('waking_rows');
-      expect(Number(rootPlan?.['Actual Rows'] ?? 0)).toBeGreaterThanOrEqual(1);
+      const findPlanNodes = (
+        node: Record<string, unknown> | undefined,
+        pred: (n: Record<string, unknown>) => boolean,
+      ): Record<string, unknown>[] => {
+        if (!node) return [];
+        const matched = pred(node) ? [node] : [];
+        const children = Array.isArray(node.Plans) ? (node.Plans as Record<string, unknown>[]) : [];
+        return [...matched, ...children.flatMap(child => findPlanNodes(child, pred))];
+      };
+      // GK4B5-007: locate the executed Index Scan / Index Only Scan node on `waking_rows` and assert positive Actual Loops & Actual Rows!
+      const wakingNodes = findPlanNodes(
+        rootPlan,
+        n => (n['Node Type'] === 'Index Scan' || n['Node Type'] === 'Index Only Scan') && n['Index Name'] === 'waking_rows',
+      );
+      expect(wakingNodes.length).toBeGreaterThanOrEqual(1);
+      expect(Number(wakingNodes[0]!['Actual Loops'] ?? 0)).toBeGreaterThanOrEqual(1);
+      expect(Number(wakingNodes[0]!['Actual Rows'] ?? 0)).toBeGreaterThanOrEqual(1);
     }, false);
     const dueUnknowns = await hostStore.listUnknownCards(10, now);
     expect(dueUnknowns.map(u => u.cardId)).toContain('plan-unk');
@@ -1343,5 +1357,92 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
       [storedKey(scope)],
     );
     expect(deliveryOutbox.rows).toEqual([]);
+  }, 30_000);
+
+  it('GK4B5-001 (hosted): per-inbound by_inbound index preserves unexpired reply token for pending retry behind 10,005 unrelated unknown deliveries', async () => {
+    const schema = opened!.store.schema;
+    const scope = `hosted-token-backlog-${randomUUID()}`;
+    const store = new HostedCollaborationStore(opened!.pool, schema, {
+      host: TEST_HOST,
+      channel: true,
+    });
+    const now = 26_000_000;
+    const mainId = mainThreadId('main');
+
+    await store.seed(scope, state => {
+      seedCollaboration(state);
+      for (const t of Object.values(state.turns)) {
+        t.status = 'succeeded'; t.conclusion = 'succeeded'; t.reported = true; t.endSeq = ++state.sequence; t.endedAt = now - 10_000;
+      }
+      for (const c of Object.values(state.cards)) {
+        c.state = 'confirmed'; c.conclusion = 'succeeded'; c.result = { ok: true }; c.outcome = { kind: 'done', result: { ok: true } };
+      }
+      for (const q of Object.values(state.questions)) {
+        q.answer = 'done'; q.answeredBy = 'owner'; q.answeredAt = now - 10_000;
+      }
+      const rootTurn = addTurn(state, { id: 't-h-retry', root: 't-h-retry', botId: 'main', threadId: mainId, source: 'user', request: 'hi', authority: 'owner' });
+      rootTurn.status = 'succeeded';
+      rootTurn.conclusion = 'succeeded';
+      rootTurn.reported = true;
+      rootTurn.endSeq = ++state.sequence;
+      rootTurn.endedAt = now - 5_000;
+      state.channel = {
+        inbounds: {
+          'in-h-retry': {
+            id: 'in-h-retry', root: 't-h-retry', conversation: { kind: 'direct', id: 'main' }, channel: 'fake',
+            sequence: ++state.sequence, projectedDisposition: 'answered',
+            reply: { kind: 'reply', channel: 'fake', inboundId: 'in-h-retry', token: 'tok-h-retry', expiresAt: now + 60_000 },
+          },
+        },
+        pushRoutes: {},
+        deliveries: {
+          'del-h-retry': {
+            id: 'del-h-retry', taskId: 'task-h-retry', turnId: 't-h-retry', messageId: 'm-h-retry', body: 'Hosted retry',
+            conversation: { kind: 'direct', id: 'main' }, channel: 'fake',
+            route: { kind: 'reply', inboundId: 'in-h-retry' },
+            state: 'pending', attempts: 1, nextAttemptAt: now + 500,
+          },
+        },
+      };
+    });
+    await store.bindDevice(scope, 'device');
+
+    // Insert 10,005 unrelated unsuperseded unknown deliveries directly into Postgres extension_rows / extension_places.
+    await inSchema(opened!.pool, schema, async client => {
+      const sk = storedKey(scope);
+      await client.query(
+        `INSERT INTO extension_rows (tenant_id, area, key, revision, wake, body)
+         SELECT $1, 'k8.delivery', '"a-unk-' || lpad(g::text, 5, '0') || '"', 1, NULL,
+           json_build_object(
+             'id', 'a-unk-' || lpad(g::text, 5, '0'),
+             'taskId', 't-bg', 'turnId', 'turn-bg', 'messageId', 'm-bg', 'body', 'bg',
+             'conversation', json_build_object('kind', 'direct', 'id', 'main'),
+             'channel', 'fake',
+             'route', json_build_object('kind', 'reply', 'inboundId', 'in-other'),
+             'state', 'unknown', 'attempts', 1, 'code', 'timeout'
+           )::text
+         FROM generate_series(1, 10005) AS g`,
+        [sk],
+      );
+      await client.query(
+        `INSERT INTO extension_places (tenant_id, area, name, grp, at, key)
+         SELECT $1, 'k8.delivery', idx, CASE WHEN idx = 'by_inbound' THEN 'in-other' ELSE '' END, 0, '"a-unk-' || lpad(g::text, 5, '0') || '"'
+         FROM generate_series(1, 10005) AS g
+         CROSS JOIN (VALUES ('open'), ('unknown'), ('by_inbound')) AS v(idx)`,
+        [sk],
+      );
+      await client.query(
+        `INSERT INTO outbox (scope, key, ordinal, kind, next_at)
+         VALUES ($1, $2, 1, 'delivery', $3)`,
+        [sk, storedKey('del-h-retry'), now + 500],
+      );
+    }, false);
+    await store.sync(scope, { ...SYNC_OPTIONS, now, history: undefined });
+    const afterSync = (await store.read(scope))!;
+    expect(afterSync.channel!.inbounds['in-h-retry']!.reply?.token).toBe('tok-h-retry');
+
+    // At due time, claimDelivery succeeds using the intact reply token!
+    const claimed = await store.claimDelivery(scope, 'del-h-retry', () => now + 500, { leaseMs: 10_000, readback: false, readbackMs: 10_000 });
+    expect(claimed).toMatchObject({ kind: 'send', route: { kind: 'reply', token: 'tok-h-retry' } });
   }, 30_000);
 });

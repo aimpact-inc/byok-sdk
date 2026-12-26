@@ -57,6 +57,7 @@ import {
   claimK8CardRunsInRows,
   claimK8DeliveryInRows,
   cleanK8ReplyTokensInRows,
+  deferK8DeliveryReadbacks,
   hasMoreHostPassWorkFromRows,
   hasOpenHostWorkFromRows,
   hasPendingK8Homes,
@@ -458,21 +459,33 @@ export async function flushHostDeliveries(ctx: HostFlushContext, ledger?: Ledger
   const port = ctx.options.channel?.port;
   if (!port) return false;
   if (usesK8RowStore(ctx.ledger) && ledger === undefined) {
-    let open = readK8OpenDeliveriesForFlush(ctx.ledger);
+    const hasReadback = port.readback !== undefined;
+    let open = readK8OpenDeliveriesForFlush(ctx.ledger, { includeUnknown: hasReadback });
     if (open.unknownToReadback.length === 0 && open.pendingDue.length === 0 && !open.hasActiveReplyTokens) {
       return false;
     }
     let touched = false;
-    if (port.readback) {
+    if (port.readback && open.unknownToReadback.length > 0) {
+      const deferred: Array<{ readonly id: string; readonly attempts: number }> = [];
       for (const old of open.unknownToReadback) {
         try {
           const result = await port.readback(old.id);
-          applyK8DeliveryReadback(ctx.ledger, old.id, old.attempts, result, ctx.now());
-          touched = true;
-        } catch { continue; }
+          if (result === 'unsupported') {
+            deferred.push({ id: old.id, attempts: old.attempts });
+          } else {
+            applyK8DeliveryReadback(ctx.ledger, old.id, old.attempts, result, ctx.now());
+            touched = true;
+          }
+        } catch {
+          deferred.push({ id: old.id, attempts: old.attempts });
+        }
+      }
+      // GK4B5-002: advance unresolved readback cursor in one atomic batch so consecutive flushes progress fairly.
+      if (deferred.length > 0) {
+        deferK8DeliveryReadbacks(ctx.ledger, deferred, ctx.now());
       }
     }
-    if (touched) open = readK8OpenDeliveriesForFlush(ctx.ledger);
+    if (touched) open = readK8OpenDeliveriesForFlush(ctx.ledger, { includeUnknown: false });
     for (const old of open.pendingDue) {
       if ((old.nextAttemptAt ?? 0) > ctx.now()) continue;
       const claim = claimK8DeliveryInRows(ctx.ledger, old.id, ctx.now());

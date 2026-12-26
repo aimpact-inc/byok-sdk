@@ -47,7 +47,7 @@ export async function refuseOldWouldDo(
            UNION ALL
            SELECT 1 FROM extension_rows
            WHERE tenant_id = $1 AND area = 'k8.would_do'
-             AND body::jsonb ->> 'turnId' IS NULL
+             AND jsonb_typeof(body::jsonb -> 'turnId') IS DISTINCT FROM 'string'
            LIMIT 1
          ) legacy LIMIT 1`,
         [scopeKey],
@@ -58,7 +58,7 @@ export async function refuseOldWouldDo(
        WHERE (r.area = 'k8.meta' AND r.key = '"frame"'
            AND r.body::jsonb -> 'wouldDo' IS NOT NULL
            AND r.body::jsonb -> 'wouldDo' <> '{}'::jsonb)
-         OR (r.area = 'k8.would_do' AND r.body::jsonb ->> 'turnId' IS NULL)
+         OR (r.area = 'k8.would_do' AND jsonb_typeof(r.body::jsonb -> 'turnId') IS DISTINCT FROM 'string')
        LIMIT 1`,
     );
   if (result.rows.length) throw new HostedOldWouldDoError();

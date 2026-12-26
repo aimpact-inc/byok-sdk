@@ -19,7 +19,7 @@ import { acceptDeliveryEcho, admitUserInput, applyHomeTerminal, applyManagement,
   runtimeIdOf, selectThreadProviders, threadHead, turnForIntent, turnReactionRefs, turnRole, type BotProviderRuntimeAccess, type CardStart, type CheckedOffer, type ThreadProviderSelection } from '@byok-sdk/bot-collaboration/host-kit';
 import { addRoutineThread, autoCloseIdleThreads, BOT_ACTIVE_THREADS_MAX, CARD_UNKNOWN_FIND_MS, cardCallDue, cardRunning, type CardSettle, type CardSettleResult, coalescePolicy, type CoalescePolicy, collaborationDue, commandBots, consumeRootReports,
   defaultActionDigest, endCardRun, expireUnknownCards, flushThreadReports, flushThreadUntoldReports, hostIntentCancelAnswer, inactive, type InputFields,
-  type IntentCancelResult, isMainThread, isValidStandingRuleTarget, mainThreadId, ownerThreadId, REACT_TARGETS_MAX, reactionMessageKey, readyThreadCleanups, recordCardLaterOutcome, recordCardResultTurn, recordUntoldTurn, requireMain, rootBudgetPolicy, type RootBudgetPolicy, routineThreadId, settleCardCall, settleCardRun,
+  type IntentCancelResult, isMainThread, isValidActionDigest, isValidStandingRuleTarget, mainThreadId, ownerThreadId, REACT_TARGETS_MAX, reactionMessageKey, readyThreadCleanups, recordCardLaterOutcome, recordCardResultTurn, recordUntoldTurn, requireMain, rootBudgetPolicy, type RootBudgetPolicy, routineThreadId, settleCardCall, settleCardRun,
   settleThreadCleanups, standingRuleKey, startCardRun, stateThreadFacts, type SyncOptions, type SyncStep, syncTurn, terminalSummaryText, THREAD_BACKGROUND_TURNS, type ThreadCleanupIntent, type ThreadStatus, threadStatus, turnCancelAnswer, validateCardClaim } from '@byok-sdk/bot-collaboration/rules';
 /** A K8 `update_routine` action. */
 type UpdateRoutineAction = Parameters<typeof updateDefinition>[2];
@@ -243,7 +243,7 @@ async function loadHostedCardSlice(
     const spec = options.offer ? confirmableSpecOf(options.offer, card.action.action) : undefined;
     const rawDigest = card.actionDigest ?? (spec ? confirmableActionDigest(spec) : defaultActionDigest(card.action.action));
     const rawTarget = card.target === undefined ? (spec?.target ?? NO_ACCOUNT_TARGET) : card.target;
-    if (typeof rawDigest === 'string' && rawDigest.length > 0 && isValidStandingRuleTarget(rawTarget)) {
+    if (isValidActionDigest(rawDigest) && isValidStandingRuleTarget(rawTarget)) {
       const owner = options.ruleOwner ?? 'owner';
       ruleKeys.push(
         { area: 'k8.rule', key: standingRuleKey(owner, { scope: 'bot', botId: origin.botId }, card.action.action, rawDigest, rawTarget) },
@@ -264,11 +264,11 @@ async function loadHostedCardSlice(
 }
 
 /**
- * Bounded O(active) Postgres channel loader (`GK4B3-009`):
- * NEVER scans `k8.inbound` `'all'` or all revoked `k8.push_route` rows. Loads only active push routes,
- * open deliveries (+ `by_resend_of` replacements, routes, and turns), unresolved inbound dispositions,
- * active reply tokens, and root-indexed inbounds, plus authoritative `k8.turn`/`k8.batch` rows for every
- * loaded inbound so `syncTail` dispositions never false-fail even when completed turns leave the window!
+ * Bounded O(active) Postgres channel loader (`GK4B3-009`, `GK4B5-001`):
+ * NEVER scans `k8.inbound` `'all'`, revoked `k8.push_route` rows, or the mixed `'open'` delivery index.
+ * Loads active push routes, staged deliveries via `'staged_all'`, unresolved inbound dispositions,
+ * active reply tokens (+ complete per-inbound reserving deliveries via `'by_inbound'`), and root-indexed inbounds,
+ * plus authoritative `k8.turn`/`k8.batch` rows for every loaded inbound so `syncTail` dispositions never false-fail!
  */
 async function loadHostedChannelActiveSlice(
   client: PoolClient,
@@ -276,7 +276,7 @@ async function loadHostedChannelActiveSlice(
   slice: HostedK8Slice,
   options: {
     readonly loadPushRoutes?: boolean;
-    readonly loadDeliveries?: boolean;
+    readonly loadStagedDeliveries?: boolean;
     readonly loadOpenDispositions?: boolean;
     readonly loadHasReply?: boolean;
     readonly roots?: readonly string[];
@@ -286,14 +286,11 @@ async function loadHostedChannelActiveSlice(
     await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.push_route', 'active', '');
   }
   const extraKeys: { area: string; key: string }[] = [];
-  if (options.loadDeliveries) {
-    const openDeliveryIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.delivery', 'open', '');
-    for (const did of openDeliveryIds) {
+  if (options.loadStagedDeliveries) {
+    const stagedIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.delivery', 'staged_all', '');
+    for (const did of stagedIds) {
       const row = slice.state.channel?.deliveries[did];
       if (!row) continue;
-      if (row.state === 'unknown') {
-        await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.delivery', 'by_resend_of', row.id);
-      }
       extraKeys.push({ area: 'k8.turn', key: row.turnId });
       if (row.route.kind === 'reply') {
         extraKeys.push({ area: 'k8.inbound', key: row.route.inboundId });
@@ -306,7 +303,19 @@ async function loadHostedChannelActiveSlice(
     await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.inbound', 'open_disposition', '');
   }
   if (options.loadHasReply) {
-    await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.inbound', 'has_reply', '');
+    const hasReplyIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.inbound', 'has_reply', '');
+    for (const iid of hasReplyIds) {
+      const inbound = slice.state.channel?.inbounds[iid];
+      if (!inbound?.reply?.token) continue;
+      const reservingIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.delivery', 'by_inbound', iid);
+      for (const did of reservingIds) {
+        const row = slice.state.channel?.deliveries[did];
+        if (!row) continue;
+        if (row.state === 'unknown' && row.supersededBy === undefined) {
+          await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.delivery', 'by_resend_of', row.id);
+        }
+      }
+    }
   }
   if (options.roots && options.roots.length > 0) {
     for (const root of new Set(options.roots)) {
@@ -384,7 +393,7 @@ async function loadHostedSyncSlice(
     });
     await loadHostedChannelActiveSlice(client, scopeKey, slice, {
       loadPushRoutes: true,
-      loadDeliveries: true,
+      loadStagedDeliveries: true,
       loadOpenDispositions: true,
       loadHasReply: true,
       roots: openRoots,
@@ -700,12 +709,13 @@ async function loadHostedCommandSlice(
       await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.bot', key: command.botId }]);
       return;
     case 'allow_rule': {
-      if (command.target === undefined || isValidStandingRuleTarget(command.target)) {
+      const digest = command.actionDigest ?? hash(['action-contract', command.action]);
+      if (isValidActionDigest(digest) && (command.target === undefined || isValidStandingRuleTarget(command.target))) {
         const ruleId = standingRuleKey(
           command.owner,
           command.scope,
           command.action,
-          command.actionDigest ?? hash(['action-contract', command.action]),
+          digest,
           command.target,
         );
         await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.rule', key: ruleId }]);
@@ -721,7 +731,7 @@ async function loadHostedCommandSlice(
       const card = slice.state.cards[command.cardId];
       const origin = card ? slice.state.turns[card.turnId] : undefined;
       if (command.kind === 'decide' && command.decision === 'confirmed' && card && origin
-        && typeof card.actionDigest === 'string' && card.actionDigest.length > 0
+        && isValidActionDigest(card.actionDigest)
         && isValidStandingRuleTarget(card.target)) {
         const ruleOwner = command.owner ?? 'owner';
         if (card.action.action === 'propose_rule') {
@@ -1136,7 +1146,7 @@ export class HostedCollaborationStore {
           } else {
             await loadHostedSliceByPlace(tx, scopeKey, slice, 'k8.delivery', 'by_platform_msg', platformMessageId);
           }
-          await loadHostedChannelActiveSlice(tx, scopeKey, slice, { loadHasReply: true, loadDeliveries: true });
+          await loadHostedChannelActiveSlice(tx, scopeKey, slice, { loadHasReply: true });
           await loadHostedSliceByPlace(tx, scopeKey, slice, 'k8.turn', 'open', '');
           await loadHostedSliceByPlace(tx, scopeKey, slice, 'k8.batch', 'open', '');
           await loadHostedSliceByPlace(tx, scopeKey, slice, 'k8.report', 'open', '');
@@ -2508,7 +2518,7 @@ export class HostedCollaborationStore {
       clock,
       async (tx, scopeKey, slice) => {
         await loadHostedSliceKeys(tx, scopeKey, slice, [{ area: 'k8.delivery', key: id }]);
-        await loadHostedChannelActiveSlice(tx, scopeKey, slice, { loadHasReply: true, loadDeliveries: true });
+        await loadHostedChannelActiveSlice(tx, scopeKey, slice, { loadHasReply: true });
         await loadHostedSliceByPlace(tx, scopeKey, slice, 'k8.turn', 'open', '');
         await loadHostedSliceByPlace(tx, scopeKey, slice, 'k8.batch', 'open', '');
         await loadHostedSliceByPlace(tx, scopeKey, slice, 'k8.report', 'open', '');

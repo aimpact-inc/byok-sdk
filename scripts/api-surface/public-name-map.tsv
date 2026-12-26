@@ -590,6 +590,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/rules	hostMessageDisposition	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	inactive	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	isMainThread	function	bot-collaboration	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration/rules	isValidActionDigest	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	isValidStandingRuleTarget	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	latestEndedTurn	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	latestThreadReport	function	bot-collaboration	-	-	-	internal	-	-

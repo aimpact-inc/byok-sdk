@@ -60,7 +60,12 @@ export interface ProposeRuleDraft {
 
 export const NO_ACCOUNT_TARGET: StandingRuleTarget = Object.freeze({ target: 'no_account' });
 
-/** Runtime shape check for persisted `StandingRuleTarget` before rule-key derivation or comparison (`GK4B3-012`, `GK4B4-004`). */
+/** Single nonblank contract-digest validator shared across offer admission, card approval, claim, and rule storage (`GK4B5-004`). */
+export function isValidActionDigest(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+/** Runtime shape check for persisted `StandingRuleTarget` before rule-key derivation or comparison (`GK4B3-012`, `GK4B4-004`, `GK4B5-005`). */
 export function isValidStandingRuleTarget(value: unknown): value is StandingRuleTarget {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const candidate = value as { target?: unknown; id?: unknown; label?: unknown };
@@ -104,6 +109,9 @@ export function standingRuleKey(
   actionDigest: string,
   target: StandingRuleTarget = NO_ACCOUNT_TARGET,
 ): string {
+  if (!isValidActionDigest(actionDigest)) {
+    throw new Error('Invalid standing rule actionDigest');
+  }
   if (!isValidStandingRuleTarget(target)) {
     throw new Error('Invalid standing rule target');
   }
@@ -122,7 +130,7 @@ export function matchStoredStandingRule(
   target: StandingRuleTarget = NO_ACCOUNT_TARGET,
 ): StoredStandingRule | undefined {
   const rules = state.standingRules;
-  if (!rules || action === PROPOSE_RULE_ACTION || !isValidStandingRuleTarget(target)) return undefined;
+  if (!rules || action === PROPOSE_RULE_ACTION || !isValidActionDigest(actionDigest) || !isValidStandingRuleTarget(target)) return undefined;
   const botKey = standingRuleKey(owner, { scope: 'bot', botId }, action, actionDigest, target);
   const botRule = Object.hasOwn(rules, botKey) ? rules[botKey] : undefined;
   if (botRule && botRule.revokedAt === undefined) return botRule;
@@ -150,7 +158,7 @@ export function allowStoredStandingRule(
   if (input.target !== undefined && !isValidStandingRuleTarget(input.target)) {
     throw new Error('Invalid standing rule target');
   }
-  if (input.actionDigest !== undefined && (typeof input.actionDigest !== 'string' || !input.actionDigest)) {
+  if (input.actionDigest !== undefined && !isValidActionDigest(input.actionDigest)) {
     throw new Error('Invalid standing rule actionDigest');
   }
   const actionDigest = input.actionDigest ?? defaultActionDigest(input.action);

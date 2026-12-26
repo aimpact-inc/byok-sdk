@@ -70,6 +70,7 @@ export function unknownDelivery(row: Delivery, attempt: number, code: string): v
   row.state = 'unknown';
   row.code = code;
   delete row.nextAttemptAt;
+  delete row.nextReadbackAt;
 }
 
 /** A persisted send claim does not prove that the platform received the message. */
@@ -86,7 +87,9 @@ export function readbackDelivery(row: Delivery, attempt: number, result: Readbac
   if (result === 'accepted') {
     row.state = 'accepted';
     delete row.code;
+    delete row.nextReadbackAt;
   } else if (result === 'absent') {
+    delete row.nextReadbackAt;
     if (row.attempts >= MAX_ATTEMPTS) {
       row.state = 'rejected';
       row.code = 'attempts_exhausted';
@@ -112,5 +115,6 @@ export function acceptDeliveryEcho(row: Delivery, platformMessageId: string): bo
   row.platformMessageId = platformMessageId;
   delete row.code;
   delete row.nextAttemptAt;
+  delete row.nextReadbackAt;
   return true;
 }

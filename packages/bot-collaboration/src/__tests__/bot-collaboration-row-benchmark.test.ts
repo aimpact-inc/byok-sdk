@@ -17,7 +17,7 @@ import { addTurn, stateOf } from '../model.js';
 import { template } from '../k4-fixtures.test-support.js';
 import { testProviderOptions } from '../provider-options.test-support.js';
 import { DEFAULT_CONFIRMABLE, DEFAULT_HANDOFF_BUDGETS } from '../schema.js';
-import { confirmableActionDigest, NO_ACCOUNT_TARGET, PROPOSE_RULE_ACTION, standingRuleKey } from '../rules/standing-rules.js';
+import { confirmableActionDigest, isValidActionDigest, NO_ACCOUNT_TARGET, PROPOSE_RULE_ACTION, standingRuleKey, allowStoredStandingRule } from '../rules/standing-rules.js';
 import { retainableRoots, retainRoots, RetentionRefused } from '../retention.js';
 import { resendUnknown } from '../delivery-routing.js';
 import {
@@ -40,9 +40,9 @@ import { decideCommand } from '../rules/commands.js';
 import { applyTurnOutcome } from '../rules/outcome.js';
 import { expireQuestions, questionDue } from '../rules/questions.js';
 import { syncTurn } from '../rules/sync.js';
-import { outcomeSchema } from '../rules/schema.js';
+import { outcomeOffer, outcomeSchema } from '../rules/schema.js';
 import { admitUserInput as admitHostUserInput, coalescePolicy, sealDueBatches as sealHostDueBatches } from '../coalesce.js';
-import { computeNextTimerDelayMsFromRows, readK8OpenDeliveriesForFlush, readK8UnknownCards, recordK8CardLaterOutcome, settleK8CardInRows } from '../k8-row-ops.js';
+import { computeNextTimerDelayMsFromRows, readK8OpenDeliveriesForFlush, readK8UnknownCards, recordK8CardLaterOutcome, settleK8CardInRows, UNKNOWN_READBACK_BATCH_LIMIT } from '../k8-row-ops.js';
 import { inboundKey, type InboundMessage } from '../channel.js';
 
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -1953,5 +1953,348 @@ describe('GK4B-005: production BotCollaboration 10x-history constant row-read/wr
     await bot.drain();
     const settled = bot.snapshot().cards['c-neg-ts']!;
     expect(settled.outcome).toMatchObject({ kind: 'not_run', reason: 'contract_changed' });
+  });
+
+  it('GK4B5-001 & GK4B5-002: reply token survives 10,005 unrelated unknown deliveries with zero unknown scan when readback is absent, and readback progresses fairly beyond batch limit', async () => {
+    // 1. No-readback backlog probe: compare 0 vs 10,005 unrelated unknown deliveries + 1 concluded root with delayed pending retry + unexpired token.
+    const runBacklogFlush = async (unknownBacklog: number) => {
+      const dir = mkdtempSync(join(tmpdir(), `byok-k8-gk4b5-001-${unknownBacklog}-`));
+      cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+      const metrics: ExtensionRowMetrics = { rowsRead: 0, rowsWritten: 0, placesRead: 0, placesWritten: 0, checksRun: 0 };
+      const ledger = new HostLedger(join(dir, 'ledger.db'), `gk4b5-001-${unknownBacklog}`, { ...botLedgerOptions, rowMetrics: metrics });
+      cleanups.push(() => ledger.close());
+
+      let nowMs = 21_000_000;
+      const sent: Array<{ readonly deliveryId: string; readonly token?: string }> = [];
+      const server = stubExecutionServer();
+      const bot = new BotCollaboration(server, ledger, {
+        ...testProviderOptions(),
+        botId: 'main',
+        execution: template('device-1'),
+        now: () => nowMs,
+        dreaming: false,
+        connector: { start: () => {} },
+        channel: {
+          port: {
+            send: async input => {
+              sent.push({ deliveryId: input.deliveryId, token: input.route.kind === 'reply' ? input.route.token : undefined });
+              return { result: 'accepted', platformMessageId: `plat-ok-${sent.length}` };
+            },
+          },
+          self: { fake: ['own-bot'] },
+          sendTimeoutMs: 5_000,
+        },
+      });
+      cleanups.push(() => bot.close());
+
+      const mainId = mainThreadId('main');
+      ledger.transaction(s => {
+        const st = stateOf(s.application);
+        const doneTurn = addTurn(st, { id: 't-retry-root', root: 't-retry-root', botId: 'main', threadId: mainId, source: 'user', request: 'hi', authority: 'owner' });
+        doneTurn.createdAt = nowMs - 10_000;
+        doneTurn.status = 'succeeded';
+        doneTurn.conclusion = 'succeeded';
+        doneTurn.reported = true;
+        doneTurn.endedAt = nowMs - 5_000;
+        doneTurn.endSeq = ++st.sequence;
+        st.channel = {
+          inbounds: {
+            'in-retry': {
+              id: 'in-retry', root: 't-retry-root', conversation: { kind: 'direct', id: 'main' }, channel: 'fake',
+              sequence: ++st.sequence, projectedDisposition: 'answered',
+              reply: { kind: 'reply', channel: 'fake', inboundId: 'in-retry', token: 'tok-retry', expiresAt: nowMs + 60_000 },
+            },
+          },
+          pushRoutes: {},
+          deliveries: {
+            'del-retry': {
+              id: 'del-retry', taskId: 'task-retry', turnId: 't-retry-root', messageId: 'm-retry', body: 'Retry me',
+              conversation: { kind: 'direct', id: 'main' }, channel: 'fake',
+              route: { kind: 'reply', inboundId: 'in-retry' },
+              state: 'pending', attempts: 1, nextAttemptAt: nowMs + 500,
+            },
+          },
+        };
+      });
+
+      if (unknownBacklog > 0) {
+        ledger.rowTransaction(tx => {
+          const base = {
+            taskId: 't-unk-bg', turnId: 'turn-bg', messageId: 'm-bg', body: 'bg',
+            conversation: { kind: 'direct', id: 'main' }, channel: 'fake',
+            route: { kind: 'reply', inboundId: 'in-other' }, state: 'unknown', attempts: 1, code: 'timeout',
+          };
+          for (let i = 0; i < unknownBacklog; i += 1) {
+            const key = `a-unk-${String(i).padStart(5, '0')}`;
+            tx.putRow({
+              area: 'k8.delivery',
+              key,
+              expected: null,
+              wake: null,
+              body: JSON.stringify({ id: key, ...base }),
+              places: [
+                { index: 'open', group: '', at: 0n },
+                { index: 'unknown', group: '', at: 0n },
+                { index: 'by_inbound', group: 'in-other', at: 0n },
+              ],
+            });
+          }
+        });
+      }
+
+      // Flush BEFORE retry is due: must NOT scan 10,005 unknowns and must preserve `in-retry`'s reserved reply token!
+      metrics.rowsRead = 0;
+      metrics.placesRead = 0;
+      await bot.drain();
+      const beforeDue = { rowsRead: metrics.rowsRead, placesRead: metrics.placesRead };
+      expect(sent).toEqual([]);
+      expect(bot.snapshot().channel!.inbounds['in-retry']!.reply?.token).toBe('tok-retry');
+      expect(bot.snapshot().channel!.deliveries['del-retry']!.state).toBe('pending');
+
+      // Advance clock to due time: pending retry sends with intact reply token and token cleans after acceptance!
+      nowMs += 500;
+      metrics.rowsRead = 0;
+      metrics.placesRead = 0;
+      await bot.drain();
+      const atDue = { rowsRead: metrics.rowsRead, placesRead: metrics.placesRead };
+      expect(sent).toEqual([{ deliveryId: 'del-retry', token: 'tok-retry' }]);
+      expect(bot.snapshot().channel!.deliveries['del-retry']!.state).toBe('accepted');
+      expect(bot.snapshot().channel!.inbounds['in-retry']!.reply?.token).toBeUndefined();
+      return { beforeDue, atDue };
+    };
+
+    const control = await runBacklogFlush(0);
+    const with10k = await runBacklogFlush(10_005);
+    expect(with10k).toEqual(control);
+
+    // 2. Fair bounded readback progression: UNKNOWN_READBACK_BATCH_LIMIT + 5 unknowns where first batch throws and final 5 return 'accepted'.
+    {
+      const dir = mkdtempSync(join(tmpdir(), 'byok-k8-gk4b5-002-'));
+      cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+      const ledger = new HostLedger(join(dir, 'ledger.db'), 'gk4b5-002', botLedgerOptions);
+      cleanups.push(() => ledger.close());
+
+      const nowMs = 22_000_000;
+      const attempted: string[] = [];
+      const total = UNKNOWN_READBACK_BATCH_LIMIT + 5;
+      const tailStart = UNKNOWN_READBACK_BATCH_LIMIT;
+      const server = stubExecutionServer();
+      const bot = new BotCollaboration(server, ledger, {
+        ...testProviderOptions(),
+        botId: 'main',
+        execution: template('device-1'),
+        now: () => nowMs,
+        dreaming: false,
+        connector: { start: () => {} },
+        channel: {
+          port: {
+            send: async () => ({ result: 'accepted', platformMessageId: 'unused' }),
+            readback: async id => {
+              attempted.push(id);
+              const idx = Number(id.slice('u-'.length));
+              if (idx < tailStart) throw new Error('transient readback outage');
+              return 'accepted';
+            },
+          },
+          self: { fake: ['own-bot'] },
+          sendTimeoutMs: 5_000,
+        },
+      });
+      cleanups.push(() => bot.close());
+
+      ledger.rowTransaction(tx => {
+        const base = {
+          taskId: 't-rb', turnId: 'turn-rb', messageId: 'm-rb', body: 'rb',
+          conversation: { kind: 'direct', id: 'main' }, channel: 'fake',
+          route: { kind: 'push', pushRouteId: 'pr-rb' }, state: 'unknown', attempts: 1, code: 'timeout',
+        };
+        for (let i = 0; i < total; i += 1) {
+          const key = `u-${String(i).padStart(5, '0')}`;
+          tx.putRow({
+            area: 'k8.delivery',
+            key,
+            expected: null,
+            wake: null,
+            body: JSON.stringify({ id: key, ...base }),
+            places: [
+              { index: 'open', group: '', at: 0n },
+              { index: 'unknown', group: '', at: 0n },
+            ],
+          });
+        }
+      });
+
+      // Pass 1 examines first bounded batch and defers them monotonically.
+      await bot.drain();
+      expect(attempted).toHaveLength(UNKNOWN_READBACK_BATCH_LIMIT);
+      expect(new Set(attempted).size).toBe(UNKNOWN_READBACK_BATCH_LIMIT);
+
+      // Pass 2 (even at the same clock!) progresses past deferred prefix and settles all 5 tail deliveries!
+      await bot.drain();
+      const snap = bot.snapshot();
+      for (let i = tailStart; i < total; i += 1) {
+        const key = `u-${String(i).padStart(5, '0')}`;
+        expect(snap.channel!.deliveries[key]!.state).toBe('accepted');
+      }
+    }
+  });
+
+  it('GK4B5-003: SQLite report ordinal lookup seeks places_of_rows in O(loaded) at 1,000 vs 10,000 historical reports and preserves Alpha < Beta < Gamma order', async () => {
+    const runAtReportHistory = async (historicalReports: number) => {
+      const dir = mkdtempSync(join(tmpdir(), `byok-k8-gk4b5-003-${historicalReports}-`));
+      cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+      const metrics: ExtensionRowMetrics = { rowsRead: 0, rowsWritten: 0, placesRead: 0, placesWritten: 0, checksRun: 0 };
+      const ledger = new HostLedger(join(dir, 'ledger.db'), `gk4b5-003-${historicalReports}`, { ...botLedgerOptions, rowMetrics: metrics });
+      cleanups.push(() => ledger.close());
+
+      const server = stubExecutionServer();
+      let now = 23_000_000;
+      const bot = new BotCollaboration(server, ledger, {
+        ...testProviderOptions(),
+        botId: 'main',
+        execution: template('device'),
+        now: () => now,
+        dreaming: false,
+        connector: { start: () => {} },
+      });
+      cleanups.push(() => bot.close());
+
+      ledger.transaction(s => {
+        const st = stateOf(s.application);
+        const mainId = mainThreadId('main');
+        const blocker = addTurn(st, { id: 't-blocker', root: 't-blocker', botId: 'main', threadId: mainId, source: 'user', request: 'busy', authority: 'owner' });
+        blocker.createdAt = now;
+        for (const [id, title, note] of [
+          ['bg-1', 'Alpha', 'Alpha done'],
+          ['bg-2', 'Beta', 'Beta done'],
+          ['bg-3', 'Gamma', 'Gamma done'],
+        ] as const) {
+          st.threads[id] = { id, botId: 'main', origin: 'bot', state: 'open', title, createdAt: now, lastTurnOrdinal: 0 };
+          const t = addTurn(st, { id: `t-${id}`, root: 'root-shared', botId: 'main', threadId: id, source: 'thread_open', request: title, authority: 'owner' });
+          t.createdAt = now;
+          t.conclusion = 'succeeded';
+          t.outcome = { status_note: note };
+          t.endedAt = now + 10;
+        }
+        recordThreadTurnReport(st, st.turns['t-bg-1']!, { threadId: 'bg-1', status: 'ready_for_review', reason: { kind: 'reply', turnId: 't-bg-1', seq: 1 } }, 'Alpha done', now + 10, () => false);
+        recordThreadTurnReport(st, st.turns['t-bg-2']!, { threadId: 'bg-2', status: 'ready_for_review', reason: { kind: 'reply', turnId: 't-bg-2', seq: 2 } }, 'Beta done', now + 10, () => false);
+        expect(flushThreadReports(st, () => false, now + 5_000)).toHaveLength(1);
+        const rep3Id = hash(['thread-report', 't-bg-3']);
+        st.mailbox!.reports[rep3Id] = {
+          id: rep3Id, botId: 'main', threadId: 'bg-3', status: 'ready_for_review',
+          turnId: 't-bg-3', root: 'root-shared', authority: 'owner', createdAt: now + 5_100,
+        };
+      });
+
+      // Seed N historical consumed k8.report rows directly into SQLite (each with an `ord` place after mailbox frame exists).
+      ledger.rowTransaction(tx => {
+        for (let i = 0; i < historicalReports; i += 1) {
+          const key = `hist-rep-${String(i).padStart(6, '0')}`;
+          tx.putRow({
+            area: 'k8.report',
+            key,
+            expected: null,
+            wake: null,
+            body: JSON.stringify({
+              id: key, botId: 'main', threadId: 'hist-th', status: 'ready_for_review',
+              turnId: `hist-t-${i}`, root: 'hist-root', authority: 'owner', createdAt: 1000 + i, consumedBy: 'hist-consumed-turn',
+            }),
+            places: [{ index: 'ord', group: '', at: BigInt(100 + i) }],
+          });
+        }
+      });
+
+      // Verify EXPLAIN QUERY PLAN uses `places_of_rows` index seek (never PK ordinal scan).
+      const planDetail = ledger.readRows(tx => {
+        const rows = tx.db.prepare(
+          `EXPLAIN QUERY PLAN
+           SELECT at FROM extension_places INDEXED BY places_of_rows
+           WHERE tenant_id = ? AND area = 'k8.report' AND key = ? AND name = 'ord' AND grp = ''`,
+        ).all(tx.tenant, hash(['thread-report', 't-bg-1'])) as Array<{ detail: string }>;
+        return rows.map(r => r.detail).join(' | ');
+      });
+      expect(planDetail).toContain('USING INDEX places_of_rows');
+
+      now += 10_000;
+      const txSpy = vi.spyOn(ledger, 'transaction');
+      const snapSpy = vi.spyOn(ledger, 'snapshot');
+      metrics.rowsRead = 0;
+      metrics.rowsWritten = 0;
+      metrics.placesRead = 0;
+      metrics.placesWritten = 0;
+      await bot.drain();
+      const drainStats = {
+        rowsRead: metrics.rowsRead,
+        rowsWritten: metrics.rowsWritten,
+        placesRead: metrics.placesRead,
+        placesWritten: metrics.placesWritten,
+        fullTransactions: txSpy.mock.calls.length,
+        snapshots: snapSpy.mock.calls.length,
+      };
+      txSpy.mockRestore();
+      snapSpy.mockRestore();
+      const snap = bot.snapshot();
+      const reportTurn = Object.values(snap.turns).find(t => t.source === 'thread_report')!;
+      expect(reportTurn.request.indexOf('Alpha done')).toBeLessThan(reportTurn.request.indexOf('Beta done'));
+      expect(reportTurn.request.indexOf('Beta done')).toBeLessThan(reportTurn.request.indexOf('Gamma done'));
+      return drainStats;
+    };
+
+    const at1k = await runAtReportHistory(1_000);
+    const at10k = await runAtReportHistory(10_000);
+    expect(at10k).toEqual(at1k);
+    expect(at10k.fullTransactions).toBe(0);
+    expect(at10k.snapshots).toBe(0);
+  });
+
+  it('GK4B5-004 & GK4B5-005: shared nonblank actionDigest & target validators agree across outcomeOffer, decideCommand, standingRuleKey, allowStoredStandingRule, and validateCardClaim', () => {
+    const now = 24_000_000;
+    const spec = DEFAULT_CONFIRMABLE[0]!;
+    const validDigest = confirmableActionDigest(spec);
+
+    // GK4B5-004: whitespace-only digest rejected everywhere.
+    expect(isValidActionDigest('   ')).toBe(false);
+    expect(() => outcomeOffer({ confirmable: [{ ...spec, actionDigest: '   ' }] })).toThrow();
+    expect(() => standingRuleKey('owner', { scope: 'all' }, spec.action, '   ', NO_ACCOUNT_TARGET)).toThrow('Invalid standing rule actionDigest');
+    expect(() => allowStoredStandingRule({}, { owner: 'owner', scope: { scope: 'all' }, action: spec.action, actionDigest: '   ', now })).toThrow('Invalid standing rule actionDigest');
+
+    // GK4B5-005: empty/whitespace connection label rejected at outcomeOffer admission too (matching isValidStandingRuleTarget / validateCardClaim).
+    expect(() => outcomeOffer({ confirmable: [{ ...spec, target: { target: 'connection', id: 'c', label: '' } }] })).toThrow('invalid target');
+    expect(() => outcomeOffer({ confirmable: [{ ...spec, target: { target: 'connection', id: 'c', label: '   ' } }] })).toThrow('invalid target');
+    expect(() => outcomeOffer({ confirmable: [{ ...spec, target: { target: 'connection', id: 'c', label: 'Work' } }] })).not.toThrow();
+
+    const state = stateOf({});
+    state.team.bots.main = {
+      id: 'main', name: 'Main', role: 'Lead', persona: 'Helpful', model: 'default',
+      mainBot: true, archived: false, revision: '1', readyRevision: '1', execution: template('device'),
+    };
+    const mainId = mainThreadId('main');
+    state.threads[mainId] = { id: mainId, botId: 'main', origin: 'main', state: 'open', title: 'Main', createdAt: now, lastTurnOrdinal: 0 };
+    const t = addTurn(state, { id: 't-ws', root: 't-ws', botId: 'main', threadId: mainId, source: 'user', request: 'go', authority: 'owner' });
+
+    state.cards['c-ws-always'] = {
+      id: 'c-ws-always', turnId: t.id,
+      action: { action: spec.action, summary: 'send', draft: { recipient: 'a', text: 'hi' } },
+      actionDigest: '   ', target: NO_ACCOUNT_TARGET,
+      state: 'pending', expiresAt: now + 86_400_000,
+    };
+    state.cards['c-ws-propose'] = {
+      id: 'c-ws-propose', turnId: t.id,
+      action: { action: PROPOSE_RULE_ACTION, summary: 'allow', draft: { botId: 'main', action: spec.action, reason: 'allow', actionDigest: validDigest, target: NO_ACCOUNT_TARGET } },
+      actionDigest: '   ', target: NO_ACCOUNT_TARGET,
+      state: 'pending', expiresAt: now + 86_400_000,
+    };
+
+    const ports = { now: () => now + 100, publish: () => {} };
+    expect(decideCommand(state, { kind: 'decide', cardId: 'c-ws-always', decision: 'confirmed', always: true }, ports, () => {}))
+      .toMatchObject({ outcome: 'refused', reasonCode: 'contract_changed' });
+    expect(state.cards['c-ws-always']!.state).toBe('pending');
+    expect(decideCommand(state, { kind: 'decide', cardId: 'c-ws-propose', decision: 'confirmed' }, ports, () => {}))
+      .toMatchObject({ outcome: 'refused', reasonCode: 'contract_changed' });
+    expect(state.cards['c-ws-propose']!.state).toBe('pending');
+    expect(Object.keys(state.standingRules ?? {})).toEqual([]);
+
+    expect(validateCardClaim(state, { ...state.cards['c-ws-always']!, state: 'confirmed', decidedAt: now }, spec, now + 100))
+      .toMatchObject({ ok: false, reason: 'contract_changed' });
   });
 });

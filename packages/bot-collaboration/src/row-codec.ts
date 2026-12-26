@@ -122,17 +122,22 @@ export function k8RowPlaces(area: string, _key: string, body: string): readonly 
     }
     case 'k8.delivery': {
       const places: RowPlace[] = [];
-      // GK4B4-006: superseded unknown originals retain their historical outcome without occupying actionable indexes.
+      // GK4B4-006 / GK4B5-001 / GK4B5-002: superseded unknown originals retain their historical outcome without occupying actionable or reservation indexes.
       if (value.state !== 'accepted' && value.state !== 'rejected' && value.supersededBy === undefined) {
         places.push({ index: 'open', group: '', at: clampAt(value.nextAttemptAt) });
         if (value.state === 'pending') {
           places.push({ index: 'pending', group: '', at: clampAt(value.nextAttemptAt) });
         } else if (value.state === 'unknown') {
-          places.push({ index: 'unknown', group: '', at: 0n });
+          places.push({ index: 'unknown', group: '', at: clampAt(value.nextReadbackAt) });
         } else if (value.state === 'sending') {
           places.push({ index: 'sending', group: '', at: 0n });
-        } else if (value.state === 'staged' && validGroup(value.taskId)) {
-          places.push({ index: 'staged', group: value.taskId, at: 0n });
+        } else if (value.state === 'staged') {
+          places.push({ index: 'staged_all', group: '', at: 0n });
+          if (validGroup(value.taskId)) places.push({ index: 'staged', group: value.taskId, at: 0n });
+        }
+        const route = plain(value.route) ? value.route : undefined;
+        if (route?.kind === 'reply' && validGroup(route.inboundId)) {
+          places.push({ index: 'by_inbound', group: route.inboundId, at: 0n });
         }
       }
       if (validGroup(value.resendOf)) {

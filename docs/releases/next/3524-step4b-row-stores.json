@@ -387,6 +387,7 @@
       "export:@byok-sdk/bot-collaboration/rules#expireUnknownCards",
       "export:@byok-sdk/bot-collaboration/rules#flushThreadReports",
       "export:@byok-sdk/bot-collaboration/rules#flushThreadUntoldReports",
+      "export:@byok-sdk/bot-collaboration/rules#isValidActionDigest",
       "export:@byok-sdk/bot-collaboration/rules#isValidStandingRuleTarget",
       "export:@byok-sdk/bot-collaboration/rules#mailboxDue",
       "export:@byok-sdk/bot-collaboration/rules#matchStoredStandingRule",

@@ -11,6 +11,7 @@ import {
 } from './turn.js';
 import {
   confirmableActionDigest,
+  isValidActionDigest,
   isValidStandingRuleTarget,
   matchStoredStandingRule,
   NO_ACCOUNT_TARGET,
@@ -107,8 +108,8 @@ export function validateCardClaim(
   if (!spec) {
     return { ok: false, reason: 'not_offered', error: `The Host no longer offers ${card.action.action}` };
   }
-  // GK4B2-011 / GK4B3-012: validate frozen contract digest and target shape before rule-key derivation or comparison.
-  if (typeof card.actionDigest !== 'string' || card.actionDigest.length === 0 || !isValidStandingRuleTarget(card.target)) {
+  // GK4B2-011 / GK4B3-012 / GK4B5-004: validate frozen contract digest and target shape before rule-key derivation or comparison.
+  if (!isValidActionDigest(card.actionDigest) || !isValidStandingRuleTarget(card.target)) {
     return { ok: false, reason: 'contract_changed', error: `Card ${card.id} is missing a valid frozen contract digest or target` };
   }
   const liveDigest = confirmableActionDigest(spec);

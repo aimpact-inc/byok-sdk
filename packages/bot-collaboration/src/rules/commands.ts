@@ -10,6 +10,7 @@ import { cancelCardRun, expireCard, recordCardResultTurn, settleCardCall } from 
 import { questionDue, recordQuestionAnswer, withdrawStoppedQuestion } from './questions.js';
 import {
   allowStoredStandingRule,
+  isValidActionDigest,
   isValidStandingRuleTarget,
   PROPOSE_RULE_ACTION,
   revokeStoredStandingRule,
@@ -396,18 +397,16 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
         return { outcome: 'refused', reasonCode: 'bot_stopped', reason: 'Bot stopped after card was proposed' };
       }
       const ruleOwner = command.owner ?? 'owner';
-      // GK4B4-004: validate frozen approval contract (digest + target) BEFORE mutating the card or writing any standing rule.
+      // GK4B4-004 / GK4B5-004: validate frozen approval contract (nonblank digest + valid target) BEFORE mutating the card or writing any standing rule.
       if (command.decision === 'confirmed' && card.action.action === PROPOSE_RULE_ACTION) {
         if (command.always) throw new Error('Cannot approve_always a propose_rule card');
         const draft = card.action.draft as Partial<ProposeRuleDraft> | undefined;
         const validAction = typeof draft?.action === 'string' && draft.action.length > 0 && draft.action !== PROPOSE_RULE_ACTION;
-        const validDigest = typeof card.actionDigest === 'string' && card.actionDigest.length > 0;
-        if (!validAction || !validDigest || !isValidStandingRuleTarget(card.target)) {
+        if (!validAction || !isValidActionDigest(card.actionDigest) || !isValidStandingRuleTarget(card.target)) {
           return { outcome: 'refused', reasonCode: 'contract_changed', reason: 'Card approval contract is incomplete or invalid' };
         }
       } else if (command.decision === 'confirmed' && command.always) {
-        const validDigest = typeof card.actionDigest === 'string' && card.actionDigest.length > 0;
-        if (!validDigest || !isValidStandingRuleTarget(card.target)) {
+        if (!isValidActionDigest(card.actionDigest) || !isValidStandingRuleTarget(card.target)) {
           return { outcome: 'refused', reasonCode: 'contract_changed', reason: 'Card approval contract is incomplete or invalid' };
         }
       }
