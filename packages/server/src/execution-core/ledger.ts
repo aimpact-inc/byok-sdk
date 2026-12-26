@@ -144,16 +144,32 @@ export class OutboxFullError extends Error {
   constructor() { super('Projection outbox capacity exceeded'); this.name = 'OutboxFullError'; }
 }
 
+function projectionBytes(key: string, row: Extract<Outbox, { kind: 'projection' }>): number {
+  // Retry diagnostics are not part of the stable payload.
+  return Buffer.byteLength(JSON.stringify([key, { kind: row.kind, id: row.id, value: row.value }]), 'utf8');
+}
+
 function projectionUsageFromOutbox(outbox: Iterable<readonly [string, Outbox]>): ProjectionOutboxUsage {
   let count = 0;
   let bytes = 0;
   for (const [key, row] of outbox) {
     if (row.kind !== 'projection') continue;
     count += 1;
-    // Stable persisted payload only: retry diagnostics must not block delivery recovery.
-    bytes += Buffer.byteLength(JSON.stringify([key, { kind: row.kind, id: row.id, value: row.value }]), 'utf8');
+    bytes += projectionBytes(key, row);
   }
   return { count, bytes };
+}
+
+function checkProjectionCapacity(
+  limits: ProjectionOutboxLimits, before: ProjectionOutboxUsage, after: ProjectionOutboxUsage,
+): void {
+  const countLimit = limits.maxCount ?? Infinity;
+  const byteLimit = limits.maxBytes ?? Infinity;
+  const recovering = before.count > countLimit || before.bytes > byteLimit;
+  if (recovering ? after.count > before.count || after.bytes > before.bytes
+    : after.count > countLimit || after.bytes > byteLimit) {
+    throw new OutboxFullError();
+  }
 }
 
 /** The registered veto refused one identity. The whole compaction rolls back. */
@@ -880,30 +896,30 @@ export class HostLedger {
     });
   }
 
-  #outboxRowsInTx(kind?: Outbox['kind']): [string, Outbox][] {
-    if (kind !== undefined) {
-      const places = readPlacesFromDb(this.db, this.#tenantId, AREA_OUTBOX, 'kind', kind, { limit: 100_000 }, this.metrics);
-      if (places.length === 0) return [];
-      const loaded = loadRowsFromDb(
-        this.db,
-        this.#tenantId,
-        places.map((p) => ({ area: AREA_OUTBOX, key: p.key })),
-        this.metrics,
-      );
-      const result: [string, Outbox][] = [];
-      for (const p of places) {
-        const entry = loaded.get(`${AREA_OUTBOX}\0${p.key}`);
-        if (entry !== undefined) result.push([p.key, JSON.parse(entry.value) as Outbox]);
+  // Stream the complete kind index in delivery order. A prefix cannot establish
+  // capacity, and repeatedly failing deliveries must not hide the rest of the queue.
+  *#outboxByKindInTx(kind: Outbox['kind']): IterableIterator<[string, Outbox]> {
+    const rows = this.db.prepare(
+      `SELECT p.key, r.body FROM extension_places p
+       JOIN extension_rows r ON r.tenant_id = p.tenant_id AND r.area = p.area AND r.key = p.key
+       WHERE p.tenant_id = ? AND p.area = ? AND p.name = 'kind' AND p.grp = ?
+       ORDER BY p.at, p.key`,
+    ).iterate(this.tenant, AREA_OUTBOX, kind);
+    for (const { key, body } of rows) {
+      if (this.metrics) {
+        this.metrics.placesRead++;
+        this.metrics.rowsRead++;
       }
-      return result;
+      yield [key as string, JSON.parse(body as string) as Outbox];
     }
-    const { map } = readAreaMap<Outbox>(this.db, this.tenant, AREA_OUTBOX, this.metrics);
-    return Object.entries(map);
   }
 
   /** O(open outbox) indexed read of outbox rows, optionally filtered by `kind`. */
   outboxRows(kind?: Outbox['kind']): [string, Outbox][] {
-    return this.#runSyncRead(() => this.#outboxRowsInTx(kind));
+    return this.#runSyncRead(() => {
+      if (kind !== undefined) return [...this.#outboxByKindInTx(kind)];
+      return Object.entries(readAreaMap<Outbox>(this.db, this.tenant, AREA_OUTBOX, this.metrics).map);
+    });
   }
 
   /** Reads every routine row (bounded by routine count, never history). */
@@ -1272,14 +1288,7 @@ export class HostLedger {
         }
       }
       if (this.projectionLimits && beforeUsage) {
-        const afterUsage = projectionUsageFromOutbox(Object.entries(state.outbox));
-        const countLimit = this.projectionLimits.maxCount ?? Infinity;
-        const byteLimit = this.projectionLimits.maxBytes ?? Infinity;
-        const recovering = beforeUsage.count > countLimit || beforeUsage.bytes > byteLimit;
-        if (recovering ? afterUsage.count > beforeUsage.count || afterUsage.bytes > beforeUsage.bytes
-          : afterUsage.count > countLimit || afterUsage.bytes > byteLimit) {
-          throw new OutboxFullError();
-        }
+        checkProjectionCapacity(this.projectionLimits, beforeUsage, projectionUsageFromOutbox(Object.entries(state.outbox)));
       }
 
       const nextMeta: StoredMeta = {
@@ -1316,9 +1325,9 @@ export class HostLedger {
     return result;
   }
 
-  /** O(1) read of projection outbox usage using the `kind = 'projection'` index. */
+  /** Counts outstanding projections and their stable payload bytes in one indexed pass. */
   projectionOutboxUsage(): ProjectionOutboxUsage {
-    return projectionUsageFromOutbox(this.outboxRows('projection'));
+    return this.#runSyncRead(() => projectionUsageFromOutbox(this.#outboxByKindInTx('projection')));
   }
 
   /** Reconstructs the full tenant {@link LedgerState} from its row tables (for snapshots, diagnostics, and switch dumps). */
@@ -1392,7 +1401,7 @@ export class HostLedger {
   }
 
   /**
-   * Executes one O(1) synchronous row transaction directly against `extension_rows` /
+   * Executes a synchronous row transaction directly against `extension_rows` /
    * `extension_places` / `runs` / `queues`, without ever reading or rewriting unrelated history rows.
    */
   rowTransaction<T>(apply: (tx: HostRowTransaction) => T): T {
@@ -1452,18 +1461,12 @@ export class HostLedger {
           ...(prior?.kind === 'projection' && prior.lastError !== undefined ? { lastError: prior.lastError } : {}),
         };
         if (this.projectionLimits) {
-          const beforeRows = this.#outboxRowsInTx('projection');
-          const before = projectionUsageFromOutbox(beforeRows);
-          const afterMap = new Map<string, Outbox>(beforeRows);
-          afterMap.set(key, nextRow);
-          const after = projectionUsageFromOutbox(afterMap.entries());
-          const countLimit = this.projectionLimits.maxCount ?? Infinity;
-          const byteLimit = this.projectionLimits.maxBytes ?? Infinity;
-          const recovering = before.count > countLimit || before.bytes > byteLimit;
-          if (recovering ? after.count > before.count || after.bytes > before.bytes
-            : after.count > countLimit || after.bytes > byteLimit) {
-            throw new OutboxFullError();
-          }
+          const before = projectionUsageFromOutbox(this.#outboxByKindInTx('projection'));
+          const replacing = prior?.kind === 'projection';
+          checkProjectionCapacity(this.projectionLimits, before, {
+            count: before.count + (replacing ? 0 : 1),
+            bytes: before.bytes - (replacing ? projectionBytes(key, prior) : 0) + projectionBytes(key, nextRow),
+          });
         }
         upsertManagedRow(
           this.db,
@@ -1534,14 +1537,7 @@ export class HostLedger {
         }
       }
       if (this.projectionLimits && beforeUsage) {
-        const afterUsage = projectionUsageFromOutbox(Object.entries(state.outbox));
-        const countLimit = this.projectionLimits.maxCount ?? Infinity;
-        const byteLimit = this.projectionLimits.maxBytes ?? Infinity;
-        const recovering = beforeUsage.count > countLimit || beforeUsage.bytes > byteLimit;
-        if (recovering ? afterUsage.count > beforeUsage.count || afterUsage.bytes > beforeUsage.bytes
-          : afterUsage.count > countLimit || afterUsage.bytes > byteLimit) {
-          throw new OutboxFullError();
-        }
+        checkProjectionCapacity(this.projectionLimits, beforeUsage, projectionUsageFromOutbox(Object.entries(state.outbox)));
       }
 
       const nextMeta: StoredMeta = {

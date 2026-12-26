@@ -2069,8 +2069,8 @@ describe('GK4B-005: production BotCollaboration 10x-history constant row-read/wr
     const with10k = await runBacklogFlush(10_005);
     expect(with10k).toEqual(control);
 
-    // 2. Fair bounded readback progression: UNKNOWN_READBACK_BATCH_LIMIT + 5 unknowns where first batch throws and final 5 return 'accepted'.
-    {
+    // A quiet host must finish the untouched tail, even if the first batch cannot settle.
+    for (const mode of ['manual', 'accepted', 'unsupported'] as const) {
       const dir = mkdtempSync(join(tmpdir(), 'byok-k8-gk4b5-002-'));
       cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
       const ledger = new HostLedger(join(dir, 'ledger.db'), 'gk4b5-002', botLedgerOptions);
@@ -2094,7 +2094,8 @@ describe('GK4B-005: production BotCollaboration 10x-history constant row-read/wr
             readback: async id => {
               attempted.push(id);
               const idx = Number(id.slice('u-'.length));
-              if (idx < tailStart) throw new Error('transient readback outage');
+              if (idx < tailStart && mode === 'manual') throw new Error('transient readback outage');
+              if (idx < tailStart && mode === 'unsupported') return 'unsupported';
               return 'accepted';
             },
           },
@@ -2126,17 +2127,22 @@ describe('GK4B-005: production BotCollaboration 10x-history constant row-read/wr
         }
       });
 
-      // Pass 1 examines first bounded batch and defers them monotonically.
-      await bot.drain();
-      expect(attempted).toHaveLength(UNKNOWN_READBACK_BATCH_LIMIT);
-      expect(new Set(attempted).size).toBe(UNKNOWN_READBACK_BATCH_LIMIT);
-
-      // Pass 2 (even at the same clock!) progresses past deferred prefix and settles all 5 tail deliveries!
-      await bot.drain();
-      const snap = bot.snapshot();
-      for (let i = tailStart; i < total; i += 1) {
-        const key = `u-${String(i).padStart(5, '0')}`;
-        expect(snap.channel!.deliveries[key]!.state).toBe('accepted');
+      vi.useFakeTimers();
+      try {
+        await bot.drain();
+        expect(attempted).toHaveLength(UNKNOWN_READBACK_BATCH_LIMIT);
+        expect(new Set(attempted).size).toBe(UNKNOWN_READBACK_BATCH_LIMIT);
+        if (mode === 'manual') await bot.drain();
+        else await vi.advanceTimersByTimeAsync(60_001);
+        expect(attempted).toHaveLength(total);
+        const snap = bot.snapshot();
+        for (let i = 0; i < total; i += 1) {
+          const key = `u-${String(i).padStart(5, '0')}`;
+          const deferred = i < tailStart && mode !== 'accepted';
+          expect(snap.channel!.deliveries[key]!.state).toBe(deferred ? 'unknown' : 'accepted');
+        }
+      } finally {
+        vi.useRealTimers();
       }
     }
   });

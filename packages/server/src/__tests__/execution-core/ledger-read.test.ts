@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, expect, it, vi } from 'vitest';
-import { HostLedger, readHostLedger, type HostLedgerRead } from '../../execution-core/index';
+import { hash, HostLedger, OutboxFullError, readHostLedger, type HostLedgerRead } from '../../execution-core/index';
 
 const roots: string[] = [], ledgers: HostLedger[] = [];
 afterEach(() => {
@@ -155,4 +155,44 @@ it.runIf(posix && process.getuid?.() !== 0)('reports a ledger it cannot read as 
   fs.chmodSync(file, 0o000);
   try { expect(readHostLedger(file)).toMatchObject({ kind: 'unreadable', code: 'open_failed' }); }
   finally { fs.chmodSync(file, 0o644); }
+});
+
+it('counts and limits the complete projection index after reopening a large outbox', () => {
+  const file = join(rootDir(), 'ledger.db');
+  const maxCount = 100_001;
+  const writer = new HostLedger(file, 'test');
+  try {
+    writer.rowTransaction(tx => {
+      for (let i = 0; i < maxCount; i++) {
+        const id = `p-${i}`;
+        tx.putRow({
+          area: 'k4.outbox', key: `projection:${hash(id)}`, expected: null, wake: null,
+          body: JSON.stringify({ kind: 'projection', id, value: i }),
+          places: [{ index: 'kind', group: 'projection', at: BigInt(i + 1) }],
+        });
+      }
+    });
+  } finally {
+    writer.close();
+  }
+  const ledger = open(file, 'test', { projectionOutboxLimits: { maxCount } });
+  expect(ledger.outboxRows('projection').at(-1)?.[1]).toMatchObject({ id: 'p-100000' });
+  expect(ledger.projectionOutboxUsage().count).toBe(maxCount);
+  expect(() => ledger.rowTransaction(tx => tx.publishProjection('extra', 1))).toThrow(OutboxFullError);
+  expect(ledger.projectionOutboxUsage().count).toBe(maxCount);
+}, 60_000);
+
+it('charges only the replacement payload and rolls back an oversized projection', () => {
+  const id = 'report';
+  const key = `projection:${hash(id)}`;
+  const size = (value: string) => Buffer.byteLength(JSON.stringify([key, { kind: 'projection', id, value }]));
+  const maxBytes = size('中文');
+  const ledger = open(join(rootDir(), 'ledger.db'), 'test', { projectionOutboxLimits: { maxCount: 1, maxBytes } });
+  ledger.rowTransaction(tx => {
+    tx.publishProjection(id, 'a');
+    tx.publishProjection(id, '中文');
+  });
+  expect(ledger.projectionOutboxUsage()).toEqual({ count: 1, bytes: maxBytes });
+  expect(() => ledger.rowTransaction(tx => tx.publishProjection(id, '中文!'))).toThrow(OutboxFullError);
+  expect(ledger.outboxRows('projection')[0]?.[1]).toMatchObject({ id, value: '中文' });
 });
