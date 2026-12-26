@@ -345,6 +345,12 @@ test('task state moves once, splits mixed imports and handles new consumers afte
   const diff = () => execFileSync('git', ['diff', 'HEAD'], { cwd: root, encoding: 'utf8' });
   run();
   assert.equal(readFileSync(barrel, 'utf8'), '');
+  const kernel = path.join(root, 'packages/kernel/src');
+  assert.equal(readFileSync(path.join(kernel, 'task-state.ts'), 'utf8'), 'export const TASK_STATES = [];');
+  const index = path.join(kernel, 'index.ts');
+  const parsed = parseSources(root, [index]).get(index);
+  assert.equal(parsed.barrel, true);
+  assert.deepEqual([...parsed.forwards.keys()].sort(), names);
   assert.match(readFileSync(client, 'utf8'), /import \{ OTHER \} from '@byok-sdk\/protocol';\nimport \{ type TaskState as State \} from '@byok-sdk\/kernel'/);
   const first = diff();
   run();

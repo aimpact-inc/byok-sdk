@@ -4,10 +4,12 @@
 // `// support` marks a declaration no entry exports; it is listed because an exported
 // signature reaches it, so changing it still changes the public surface.
 // entry @byok-sdk/kernel
-//   TASK_STATES -> dist/index.d.ts
-//   TASK_TRANSITIONS -> dist/index.d.ts
-//   TaskState -> dist/index.d.ts
+//   TASK_STATES -> dist/task-state.d.ts
+//   TASK_TRANSITIONS -> dist/task-state.d.ts
+//   TaskState -> dist/task-state.d.ts
 // ==== @byok-sdk/kernel dist/index.d.ts ====
+export { TASK_STATES, TASK_TRANSITIONS, type TaskState } from './task-state.js';
+// ==== @byok-sdk/kernel dist/task-state.d.ts ====
 export declare const TASK_STATES: readonly ['Offered', 'Claimed', 'Running', 'AwaitApproval', 'Complete', 'Failed', 'Cancelled'];
 export type TaskState = (typeof TASK_STATES)[number];
 export declare const TASK_TRANSITIONS: Readonly<Record<TaskState, readonly TaskState[]>>;

@@ -9,7 +9,8 @@ import { formatPublicNameMap, mapFile, parsePublicNameMap } from '../api-surface
 const owner = '@byok-sdk/kernel';
 const legacy = new Set(['@byok-sdk/protocol', '@byok-sdk/protocol/constants']);
 const source = 'packages/protocol/src/task-state.ts';
-const target = 'packages/kernel/src/index.ts';
+const target = 'packages/kernel/src/task-state.ts';
+const entry = 'packages/kernel/src/index.ts';
 const names = new Set(['TASK_STATES', 'TASK_TRANSITIONS', 'TaskState']);
 const read = file => readFileSync(file, 'utf8');
 
@@ -90,12 +91,15 @@ function move() {
     }
   } finally { api.close(); }
   if (existsSync(source)) {
+    if (existsSync(entry)) throw new Error('The kernel entry already exists; refusing to overwrite it');
     const test = 'packages/protocol/src/__tests__/task-state.test.ts';
     const movedTest = 'packages/kernel/src/__tests__/task-state.test.ts';
     if (!existsSync(test) || existsSync(movedTest)) throw new Error('Expected the protocol task-state tests');
     mkdirSync(path.dirname(movedTest), { recursive: true });
     execFileSync('git', ['mv', source, target]);
     execFileSync('git', ['mv', test, movedTest]);
+    writeFileSync(entry, "export { TASK_STATES, TASK_TRANSITIONS, type TaskState } from './task-state.js';\n");
+    execFileSync('git', ['add', entry]);
   }
   for (const [file, text] of pending) writeFileSync(file, text);
   if (read(mapFile) !== nextMap) writeFileSync(mapFile, nextMap);
