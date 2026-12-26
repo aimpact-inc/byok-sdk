@@ -1,4 +1,4 @@
-import { TASK_STATES, type TaskState } from '@byok-sdk/protocol';
+import { TASK_STATES, type TaskState } from '@byok-sdk/kernel';
 import { type DaemonTaskInfo } from '../index.js';
 import type { DaemonLifecycle } from '../daemon/daemon-lifecycle.js';
 import type { DaemonRecord } from '../daemon/daemon-record.js';

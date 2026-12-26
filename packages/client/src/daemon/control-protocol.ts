@@ -2,7 +2,7 @@ import { PreparedAgentMemoryModeSchema, TerminalProjectionSelectionSchema } from
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import path from 'node:path';
 import { privateSocketEndpoint } from '../util/private-unix-socket.js';
-import type { TaskState } from '@byok-sdk/protocol';
+import type { TaskState } from '@byok-sdk/kernel';
 import type { ApprovalDecision, PendingApproval } from './approvals.js';
 import type { ClockSkewObservation } from './auth-manager.js';
 import type { StoragePressureState } from './retention/pressure.js';

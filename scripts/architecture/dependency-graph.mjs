@@ -122,9 +122,9 @@ export function parseSources(root, files) {
 }
 
 const allowed = {
-  core: [], protocol: [], cloud: ['core', 'protocol'],
-  server: ['core', 'protocol', 'cloud'], 'cloud-dataplane': ['core', 'protocol', 'cloud'],
-  client: ['core', 'protocol'], keys: ['core'],
+  kernel: [], core: [], protocol: [], cloud: ['core', 'protocol'],
+  server: ['core', 'kernel', 'protocol', 'cloud'], 'cloud-dataplane': ['core', 'protocol', 'cloud'],
+  client: ['core', 'kernel', 'protocol'], keys: ['core'],
   conformance: ['core', 'protocol', 'cloud', 'testkit'], testkit: ['core', 'protocol'],
   // K8 may read private SQLite snapshots through core (#2420). No package imports K8 (ADR-046 D4).
   'bot-collaboration': ['client', 'core', 'protocol', 'server'],

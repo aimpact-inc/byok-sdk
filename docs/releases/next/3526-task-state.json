@@ -1,0 +1,21 @@
+[
+  {
+    "id": "task-state-moves-to-kernel",
+    "impact": "breaking",
+    "summary": "Import TASK_STATES, TASK_TRANSITIONS and TaskState from @byok-sdk/kernel. The task state vocabulary and legal transitions are unchanged.",
+    "migration": "docs/releases/next/3526-task-state.md#task-state-moves-to-kernel",
+    "items": [
+      "entry:@byok-sdk/kernel",
+      "entry:@byok-sdk/kernel/package.json",
+      "export:@byok-sdk/kernel#TASK_STATES",
+      "export:@byok-sdk/kernel#TASK_TRANSITIONS",
+      "export:@byok-sdk/kernel#TaskState",
+      "export:@byok-sdk/protocol#TASK_STATES",
+      "export:@byok-sdk/protocol#TASK_TRANSITIONS",
+      "export:@byok-sdk/protocol#TaskState",
+      "export:@byok-sdk/protocol/constants#TASK_STATES",
+      "export:@byok-sdk/protocol/constants#TASK_TRANSITIONS",
+      "export:@byok-sdk/protocol/constants#TaskState"
+    ]
+  }
+]

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.client-to-kernel",
+  "kind": "depends-on",
+  "source": "module.sdk.client",
+  "target": "module.sdk.kernel",
+  "synchrony": "synchronous",
+  "intent": "Use task states and transitions to report lifecycle changes and identify terminal tasks."
+}

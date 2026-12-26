@@ -52,15 +52,14 @@ import {
   pairDeviceDigest,
   PROTOCOL_VERSION,
   type InputImageBlobRef,
-  TASK_STATES,
   type AgentHomeProjectionPayload,
   type AgentRef,
   type AgentMessagePublishPayload,
   type AgentMessageDispositionPayload,
   type ClaimedExecutor,
   readSteerRefusalReason,
-  type TaskState,
 } from '@byok-sdk/protocol';
+import { TASK_STATES, type TaskState } from '@byok-sdk/kernel';
 import { LiveProgressBuffer } from './live-progress.js';
 import { TaskEventRelay } from './relay.js';
 import { toMachineInfo, toTaskResult, toTaskSnapshot, taskStateOf } from './snapshot.js';

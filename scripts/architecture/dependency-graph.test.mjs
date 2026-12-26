@@ -328,3 +328,28 @@ test('native Windows paths enter the rule graph as POSIX repo-relative paths', (
   }
   assert.equal(sourceOwner('packages/client-extra/src/x.ts', packages), undefined);
 });
+
+test('task state moves once, splits mixed imports and handles new consumers after a rebase', t => {
+  const { root, write } = fixture(t);
+  const names = ['TASK_STATES', 'TASK_TRANSITIONS', 'TaskState'];
+  const map = 'scripts/api-surface/public-name-map.tsv';
+  const header = readFileSync(path.resolve(import.meta.dirname, '../..', map), 'utf8').split('\n')[0];
+  write(map, [header, ...names.map(name => ['@byok-sdk/protocol', name, name === 'TaskState' ? 'type' : 'const',
+    'kernel', 'byok_kernel::attempt::Phase', 'all', '-', 'behavior first', '-', 'fixture'].join('\t')), ''].join('\n'));
+  write('packages/protocol/src/task-state.ts', 'export const TASK_STATES = [];');
+  write('packages/protocol/src/__tests__/task-state.test.ts', "import { TASK_STATES } from '../index';");
+  const barrel = write('packages/protocol/src/index.ts', "export { TASK_STATES } from './task-state.js';\n");
+  const client = write('packages/client/src/a.ts', "import { OTHER, type TaskState as State } from '@byok-sdk/protocol';\n");
+  commitBase(t, root);
+  const run = () => execFileSync(process.execPath, [path.join(import.meta.dirname, 'move-task-state.mjs')], { cwd: root });
+  const diff = () => execFileSync('git', ['diff', 'HEAD'], { cwd: root, encoding: 'utf8' });
+  run();
+  assert.equal(readFileSync(barrel, 'utf8'), '');
+  assert.match(readFileSync(client, 'utf8'), /import \{ OTHER \} from '@byok-sdk\/protocol';\nimport \{ type TaskState as State \} from '@byok-sdk\/kernel'/);
+  const first = diff();
+  run();
+  assert.equal(diff(), first);
+  appendFileSync(client, "import { TASK_STATES } from '@byok-sdk/protocol/constants';\n");
+  run();
+  assert.match(readFileSync(client, 'utf8'), /import \{ TASK_STATES \} from '@byok-sdk\/kernel'/);
+});

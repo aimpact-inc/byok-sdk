@@ -2,13 +2,12 @@ import type { RetentionClassId, RetentionTrigger, SweepReport } from './retentio
 import type { ToolAuthorizationDecision, ToolFileAccess, ToolReminder } from '../tool-authorization.js';
 import {
   partitionAgentEvents,
-  TASK_TRANSITIONS,
   type AgentEvent,
   type BlobRef,
   type Envelope,
   type OfferAdmissionTimings,
-  type TaskState,
 } from '@byok-sdk/protocol';
+import { TASK_TRANSITIONS, type TaskState } from '@byok-sdk/kernel';
 import type { DaemonLifecycle } from './daemon-lifecycle.js';
 import type { ExecutionRecord } from './execution-record.js';
 import type { RuntimeObservation } from '../runtime-detection.js';
@@ -112,7 +111,7 @@ export type DaemonEvent =
    * Covers BOTH a post-claim `task.fail` and a pre-claim `task.decline` —
    * `preClaim` distinguishes the two. This mirrors the protocol's own
    * `Offered -> Failed` convention (docs/protocol.md "Declined vs. Failed";
-   * `TASK_TRANSITIONS`, `@byok-sdk/protocol`): a decline and a failure are the
+   * `TASK_TRANSITIONS`, `@byok-sdk/kernel`): a decline and a failure are the
    * same outcome from a dispatcher's point of view, so this module doesn't
    * invent a parallel `declined` kind the wire model itself doesn't have.
    */
@@ -283,7 +282,7 @@ export const MAX_TRACKED_TASKS = 2000;
 
 function isTerminalState(state: TaskState): boolean {
   // Derived from TASK_TRANSITIONS (single authority — docs/protocol.md,
-  // `task-state.ts`'s own doc comment: "Complete / Failed / Cancelled are
+  // the kernel transition table: "Complete / Failed / Cancelled are
   // terminal (no outgoing edges)") rather than a hand-maintained list that
   // could drift from it.
   return TASK_TRANSITIONS[state].length === 0;

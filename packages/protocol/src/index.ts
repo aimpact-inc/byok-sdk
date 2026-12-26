@@ -155,11 +155,6 @@ export type {
   ResultIssue,
 } from './result-schema.js';
 
-export {
-  TASK_STATES,
-  TASK_TRANSITIONS,
-} from './task-state.js';
-export type { TaskState } from './task-state.js';
 
 export {
   MESSAGE_TYPES,

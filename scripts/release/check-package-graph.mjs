@@ -11,6 +11,7 @@ import officialPiClosure from '../../packages/client/src/adapters/pi/official-pi
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const dispatchPackages = [
+  ['packages/kernel', '@byok-sdk/kernel'],
   ['packages/core', '@byok-sdk/core'],
   ['packages/protocol', '@byok-sdk/protocol'],
   ['packages/client', '@byok-sdk/client'],

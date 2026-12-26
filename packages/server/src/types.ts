@@ -21,7 +21,6 @@ import type {
   TaskArtifactPayload,
   TaskDeclineCodeReading,
   TaskFailureReading,
-  TaskState,
   ToolsetId,
   SkillId,
   TerminalProjectionSelection,
@@ -29,6 +28,7 @@ import type {
   AgentHomeAccess,
   AgentMemorySelection,
 } from '@byok-sdk/protocol';
+import type { TaskState } from '@byok-sdk/kernel';
 import type { InboundRefusalReason, MaintenanceReport, RetentionPolicy, TaskAbandonCause, TenantId, TokenSigner } from '@byok-sdk/cloud';
 import type { WakeConsumer } from './wakes/types.js';
 import type { RateLimiterOptions } from './rate-limiter.js';

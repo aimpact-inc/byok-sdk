@@ -224,6 +224,7 @@
         "@byok-sdk/core/sealed-payload",
         "@byok-sdk/core/sqlite-node",
         "@byok-sdk/core/system-tool",
+        "@byok-sdk/kernel",
         "@byok-sdk/protocol",
         "@byok-sdk/protocol/agent-memory",
         "@byok-sdk/protocol/constants",
@@ -536,6 +537,7 @@
         "@byok-sdk/core/sealed-payload",
         "@byok-sdk/core/sqlite-node",
         "@byok-sdk/core/system-tool",
+        "@byok-sdk/kernel",
         "@byok-sdk/protocol",
         "@byok-sdk/protocol/agent-memory",
         "@byok-sdk/protocol/constants",
@@ -709,6 +711,7 @@
         "@byok-sdk/core/sealed-payload",
         "@byok-sdk/core/sqlite-node",
         "@byok-sdk/core/system-tool",
+        "@byok-sdk/kernel",
         "@byok-sdk/protocol",
         "@byok-sdk/protocol/agent-memory",
         "@byok-sdk/protocol/constants",
@@ -3609,6 +3612,69 @@
       "codegen": []
     }
   },
+  "@byok-sdk/kernel": {
+    "kind": "exports",
+    "policy": {
+      "portableQuickJS": true,
+      "purpose": "Task lifecycle states and transitions",
+      "budgetBytes": 2048,
+      "zod": false,
+      "codegen": false,
+      "nodeBuiltins": {
+        "workspace": false,
+        "thirdParty": false
+      },
+      "thirdParty": []
+    },
+    "facts": {
+      "target": "packages/kernel/dist/index.js",
+      "conditions": [
+        "import"
+      ],
+      "types": [
+        "packages/kernel/dist/index.d.ts"
+      ],
+      "bareImports": [],
+      "lazyImports": [],
+      "thirdParty": [],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [],
+        "thirdParty": []
+      },
+      "codegen": []
+    }
+  },
+  "@byok-sdk/kernel/package.json": {
+    "kind": "exports",
+    "policy": {
+      "purpose": "Package metadata",
+      "budgetBytes": 2229,
+      "zod": false,
+      "codegen": false,
+      "nodeBuiltins": {
+        "workspace": false,
+        "thirdParty": false
+      },
+      "thirdParty": []
+    },
+    "facts": {
+      "target": "packages/kernel/package.json",
+      "conditions": [],
+      "types": [],
+      "bareImports": [],
+      "lazyImports": [],
+      "thirdParty": [],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [],
+        "thirdParty": []
+      },
+      "codegen": []
+    }
+  },
   "@byok-sdk/keys": {
     "kind": "exports",
     "policy": {
@@ -4222,6 +4288,7 @@
         "@byok-sdk/core/crypto",
         "@byok-sdk/core/provider-model",
         "@byok-sdk/core/sqlite-node",
+        "@byok-sdk/kernel",
         "@byok-sdk/protocol",
         "@cfworker/json-schema",
         "@hono/node-server",
@@ -4660,6 +4727,7 @@
         "@byok-sdk/core/sealed-payload",
         "@byok-sdk/core/sqlite-node",
         "@byok-sdk/core/system-tool",
+        "@byok-sdk/kernel",
         "@byok-sdk/protocol",
         "@byok-sdk/protocol/agent-memory",
         "@byok-sdk/protocol/constants",

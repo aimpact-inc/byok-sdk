@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.server-to-kernel",
+  "kind": "depends-on",
+  "source": "module.sdk.server",
+  "target": "module.sdk.kernel",
+  "synchrony": "synchronous",
+  "intent": "Use task states to validate event cursors and classify task snapshots."
+}

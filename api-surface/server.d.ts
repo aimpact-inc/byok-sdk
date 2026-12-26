@@ -1236,7 +1236,8 @@ export declare class HostMcpTaskAssertionError extends Error {
 export declare function verifyHostMcpTaskAssertion(server: ByokServer, input: VerifyHostMcpTaskAssertionInput): Promise<AuthenticatedTaskAssertion>;
 // ==== @byok-sdk/server dist/task-handle.d.ts ====
 import { type SteerRejectionCode } from '@byok-sdk/cloud';
-import type { ClaimedExecutor, TaskState } from '@byok-sdk/protocol';
+import type { ClaimedExecutor } from '@byok-sdk/protocol';
+import type { TaskState } from '@byok-sdk/kernel';
 export declare class SteerRejectedError extends Error {
     readonly taskId: string;
     readonly code: SteerRejectionCode;
@@ -1246,7 +1247,8 @@ export declare class SteerRejectedError extends Error {
 }
 // ==== @byok-sdk/server dist/types.d.ts ====
 import type { CapabilityFlag, HarnessInfo } from '@byok-sdk/protocol';
-import type { AgentContentReadPayload, AgentHomeProjectionPayload, AgentHomeProjectionReadback, AgentEventOrUnknown, AgentEgressPolicy, AgentEgressReliablePayload, AgentMessageEgressRequirement, AgentMessageServerContext, AgentMessagePublishPlainPayload, AgentRef, BlobRef, BYOK_CAPABILITIES_PATH, ClaimedExecutor, ExecutionTarget, InputImageBlobRef, RuntimeCapabilities, SteerRefusalReasonReading, TaskApprovalResolvedPayload, TaskArtifactPayload, TaskDeclineCodeReading, TaskFailureReading, TaskState, ToolsetId, SkillId, TerminalProjectionSelection, TerminalAgentHomeMemoryChange, AgentHomeAccess, AgentMemorySelection } from '@byok-sdk/protocol';
+import type { AgentContentReadPayload, AgentHomeProjectionPayload, AgentHomeProjectionReadback, AgentEventOrUnknown, AgentEgressPolicy, AgentEgressReliablePayload, AgentMessageEgressRequirement, AgentMessageServerContext, AgentMessagePublishPlainPayload, AgentRef, BlobRef, BYOK_CAPABILITIES_PATH, ClaimedExecutor, ExecutionTarget, InputImageBlobRef, RuntimeCapabilities, SteerRefusalReasonReading, TaskApprovalResolvedPayload, TaskArtifactPayload, TaskDeclineCodeReading, TaskFailureReading, ToolsetId, SkillId, TerminalProjectionSelection, TerminalAgentHomeMemoryChange, AgentHomeAccess, AgentMemorySelection } from '@byok-sdk/protocol';
+import type { TaskState } from '@byok-sdk/kernel';
 import type { InboundRefusalReason, MaintenanceReport, RetentionPolicy, TaskAbandonCause, TenantId, TokenSigner } from '@byok-sdk/cloud';
 import type { WakeConsumer } from './wakes/types.js';
 import type { RateLimiterOptions } from './rate-limiter.js';

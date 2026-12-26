@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import type { AgentExecutionInput, ByokServer, MachineInfo, TaskSnapshot } from '@byok-sdk/server';
-import { RequiredToolsetsSchema, TASK_STATES, type RuntimeId, type TaskState } from '@byok-sdk/protocol';
+import { RequiredToolsetsSchema, type RuntimeId } from '@byok-sdk/protocol';
+import { TASK_STATES, type TaskState } from '@byok-sdk/kernel';
 import type { ScopedTool } from './http';
 import type { BetaLedger } from './ledger';
 import { BetaError, canonicalJson, invalid, object, runtimeTarget, taskArguments, text, type Caller, type KeyInfo, type TaskArguments,

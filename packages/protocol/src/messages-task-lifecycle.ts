@@ -431,7 +431,7 @@ export function readSteerRefusalReason(reason: string): SteerRefusalReasonReadin
  * freeze rule's asymmetry, `docs/protocol.md`): this is a daemon reporting
  * what it already did locally, not a payload that grants/denies anything on
  * its own — the receiving server's own state machine (`TASK_TRANSITIONS`,
- * `task-state.ts`) is still what decides whether the reported resolution is
+ * `@byok-sdk/kernel`) is still what decides whether the reported resolution is
  * legal to apply. Plain `z.object()` (not `.strict()`), same as every other
  * non-control payload in this file.
  *
