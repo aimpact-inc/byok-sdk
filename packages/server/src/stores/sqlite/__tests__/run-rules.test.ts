@@ -14,6 +14,7 @@ import {
 import { createEnvelope, decodeEnvelope, encodeEnvelope, PROTOCOL_VERSION } from '@byok-sdk/protocol';
 import {
   createMutableClock,
+  executeRunStep,
   MailboxStreamClosedError,
   reportRunStep,
   RUN_ATTEMPT_EXTENSION_AREA,
@@ -23,6 +24,7 @@ import {
   runQueueKey,
   runWake,
   serializeRun,
+  StoreConflictError,
   submitRun,
   submitRunStep,
   tenantId,
@@ -424,6 +426,15 @@ describeSqlite('SQLite RunStore', () => {
         expect(ledger.rowTransaction((tx) => tx.loadRow('bot.thread', 'th-1'))).toBeNull();
         expect(ledger.rowTransaction((tx) => tx.places('bot.thread', 'open', 'b'))).toEqual([]);
         expect(ledger.outboxRows('projection')).toEqual([]);
+        // GK4B2-002 (#644): all 6 public read methods refuse re-entry while a writer transaction is active!
+        ledger.rowTransaction(() => {
+          expect(() => ledger.getIntent('i1')).toThrow(/while a transaction is active/);
+          expect(() => ledger.getExecution('t1')).toThrow(/while a transaction is active/);
+          expect(() => ledger.openIntents()).toThrow(/while a transaction is active/);
+          expect(() => ledger.outboxRows()).toThrow(/while a transaction is active/);
+          expect(() => ledger.routines()).toThrow(/while a transaction is active/);
+          expect(() => ledger.openOccurrences()).toThrow(/while a transaction is active/);
+        });
       } finally {
         ledger.close();
       }
@@ -510,8 +521,65 @@ describeSqlite('SQLite RunStore', () => {
         const settledRun = await e2eStores.runs.loadRun(e2eTenant, 'run-e2e-1');
         expect(settledRun?.ended).toBe(10_500n);
         expect(runConclusion(settledRun!)).toMatchObject({ kind: 'completed' });
-      } finally {
+
+        // GK4B2-001 (#644): cancel sets cancellation_message_id and closes open head approval; colliding task_id fails closed!
+        const cancelSub: RunSubmission = { ...sub, id: 'run-e2e-cancel' };
+        expect(await submitRunStep(e2eStores.runs, e2eTenant, cancelSub, '{"prompt":"cancel-me"}', 11_000n)).toBe('committed');
+        const cancelAttemptId = 'run-e2e-cancel.1';
+        await e2eStores.extensionRows.writeRows(e2eTenant, {
+          rows: [{
+            area: 'approvals',
+            key: cancelAttemptId,
+            expected: null,
+            body: JSON.stringify({ state: 'pending', approvalId: 'apr-1' }),
+          }],
+        });
+        expect(await executeRunStep(e2eStores.runs, e2eTenant, 'run-e2e-cancel', { type: 'cancel', reason: 'owner_cancel' }, 11_100n)).toBe('committed');
+        const cancelledAttempt = await e2eStores.cloud.tasks.get(e2eTenant, cancelAttemptId);
+        expect(cancelledAttempt?.status).toBe('cancel_requested');
+        const replayCancel = await e2eStores.cloud.cancellations.request(e2eTenant, {
+          taskId: cancelAttemptId,
+          reason: 'owner_cancel',
+          proposedMessageId: 'ignored-new-id',
+          materialize: () => { throw new Error('must replay existing cancel message'); },
+        });
+        expect(replayCancel?.message?.messageId).toBe(`run:cancel:${cancelAttemptId}`);
+        const approvalAfterCancel = await e2eStores.extensionRows.loadRow(e2eTenant, 'approvals', cancelAttemptId);
+        expect(approvalAfterCancel).not.toBeNull();
+        expect(JSON.parse(approvalAfterCancel!.value)).toMatchObject({ head: { state: 'closed' } });
+
+        const collideSub: RunSubmission = { ...sub, id: 'run-e2e-collide' };
         await e2eStores.close();
+        const rawCheck = openSqliteCoordinatorForCheck(join(directory, 'e2e-run-device.sqlite'));
+        try {
+          await rawCheck.transaction((db) => {
+            db.prepare(
+              `INSERT INTO task_attempt
+                 (tenant_id, task_id, device_id, agent_ref_json, status, offered_at, updated_at)
+               VALUES (?, ?, ?, ?, 'offered', ?, ?)`,
+            ).run(e2eTenant, 'run-e2e-collide.1', deviceId, JSON.stringify({ agentId: 'other', profileRevision: '9' }), '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z');
+          });
+        } finally {
+          await rawCheck.close();
+        }
+        const e2eStores2 = createSqliteEmbeddedStores(
+          { path: join(directory, 'e2e-run-device.sqlite') },
+          {
+            clock: e2eClock,
+            crypto: createWebCrypto(),
+            parseTerminalReceipt: parseCanonicalTerminalReceipt,
+            mailboxEncoder: encodeCanonicalRunMailbox,
+          },
+        );
+        try {
+          await expect(
+            submitRunStep(e2eStores2.runs, e2eTenant, collideSub, '{"prompt":"collide"}', 11_400n),
+          ).rejects.toBeInstanceOf(StoreConflictError);
+        } finally {
+          await e2eStores2.close();
+        }
+      } finally {
+        await e2eStores.close().catch(() => undefined);
       }
     } finally {
       await coordinator.close().catch(() => undefined);

@@ -725,4 +725,18 @@ describe.skipIf(POSTGRES_URL === undefined)('H switch import on real Postgres (#
     for (const call of [sync, port.submit, ...Object.values(tasks), deliver, homes.read, homes.enqueue]) expect(call).not.toHaveBeenCalled();
     expect(await store().dump(target)).toBe(kept);
   });
+
+  it('GK4B2-005: fails closed on H->L switch export when unsupported Step 4 tenant rows exist', async () => {
+    const scope = await plain();
+    await query(
+      `INSERT INTO ${table('actions')} (tenant_id, key, revision, wake, body) VALUES ($1, 'act-1', 1, NULL, '{}')`,
+      [storedKey(scope)],
+    );
+    await expect(exported(scope)).rejects.toMatchObject({
+      name: 'SwitchExportError',
+      code: 'switch_export_refused',
+      reason: 'invalid',
+      message: expect.stringContaining('actions'),
+    });
+  });
 });

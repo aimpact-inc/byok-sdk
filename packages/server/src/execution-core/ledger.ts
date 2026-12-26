@@ -840,35 +840,40 @@ export class HostLedger {
 
   /** O(1) point read of one `Intent` row by hashed id. */
   getIntent(id: string): Intent | undefined {
-    const row = loadRowFromDb(this.db, this.#tenantId, AREA_INTENT, id, this.metrics);
-    return row === null ? undefined : JSON.parse(row.value) as Intent;
+    return this.#runSyncRead(() => {
+      const row = loadRowFromDb(this.db, this.#tenantId, AREA_INTENT, id, this.metrics);
+      return row === null ? undefined : JSON.parse(row.value) as Intent;
+    });
   }
 
   /** O(1) point read of one `Execution` row by `taskId`. */
   getExecution(id: string): Execution | undefined {
-    const row = loadRowFromDb(this.db, this.#tenantId, AREA_EXECUTION, id, this.metrics);
-    return row === null ? undefined : JSON.parse(row.value) as Execution;
+    return this.#runSyncRead(() => {
+      const row = loadRowFromDb(this.db, this.#tenantId, AREA_EXECUTION, id, this.metrics);
+      return row === null ? undefined : JSON.parse(row.value) as Execution;
+    });
   }
 
   /** O(open intents) indexed read using `extension_places` (`index = 'open'`). */
   openIntents(): Intent[] {
-    const places = readPlacesFromDb(this.db, this.#tenantId, AREA_INTENT, 'open', '', { limit: 100_000 }, this.metrics);
-    if (places.length === 0) return [];
-    const loaded = loadRowsFromDb(
-      this.db,
-      this.#tenantId,
-      places.map((p) => ({ area: AREA_INTENT, key: p.key })),
-      this.metrics,
-    );
-    const intents: Intent[] = [];
-    for (const entry of loaded.values()) {
-      intents.push(JSON.parse(entry.value) as Intent);
-    }
-    return intents;
+    return this.#runSyncRead(() => {
+      const places = readPlacesFromDb(this.db, this.#tenantId, AREA_INTENT, 'open', '', { limit: 100_000 }, this.metrics);
+      if (places.length === 0) return [];
+      const loaded = loadRowsFromDb(
+        this.db,
+        this.#tenantId,
+        places.map((p) => ({ area: AREA_INTENT, key: p.key })),
+        this.metrics,
+      );
+      const intents: Intent[] = [];
+      for (const entry of loaded.values()) {
+        intents.push(JSON.parse(entry.value) as Intent);
+      }
+      return intents;
+    });
   }
 
-  /** O(open outbox) indexed read of outbox rows, optionally filtered by `kind`. */
-  outboxRows(kind?: Outbox['kind']): [string, Outbox][] {
+  #outboxRowsInTx(kind?: Outbox['kind']): [string, Outbox][] {
     if (kind !== undefined) {
       const places = readPlacesFromDb(this.db, this.#tenantId, AREA_OUTBOX, 'kind', kind, { limit: 100_000 }, this.metrics);
       if (places.length === 0) return [];
@@ -889,28 +894,37 @@ export class HostLedger {
     return Object.entries(map);
   }
 
+  /** O(open outbox) indexed read of outbox rows, optionally filtered by `kind`. */
+  outboxRows(kind?: Outbox['kind']): [string, Outbox][] {
+    return this.#runSyncRead(() => this.#outboxRowsInTx(kind));
+  }
+
   /** Reads every routine row (bounded by routine count, never history). */
   routines(): Routine[] {
-    const { map } = readAreaMap<Routine>(this.db, this.tenant, AREA_ROUTINE, this.metrics);
-    return Object.values(map);
+    return this.#runSyncRead(() => {
+      const { map } = readAreaMap<Routine>(this.db, this.tenant, AREA_ROUTINE, this.metrics);
+      return Object.values(map);
+    });
   }
 
   /** O(open occurrences) indexed read using `extension_places` (`index = 'open'`). */
   openOccurrences(): Occurrence[] {
-    const places = readPlacesFromDb(this.db, this.#tenantId, AREA_OCCURRENCE, 'open', '', { limit: 100_000 }, this.metrics);
-    if (places.length === 0) return [];
-    const loaded = loadRowsFromDb(
-      this.db,
-      this.#tenantId,
-      places.map((p) => ({ area: AREA_OCCURRENCE, key: p.key })),
-      this.metrics,
-    );
-    const result: Occurrence[] = [];
-    for (const p of places) {
-      const entry = loaded.get(`${AREA_OCCURRENCE}\0${p.key}`);
-      if (entry !== undefined) result.push(JSON.parse(entry.value) as Occurrence);
-    }
-    return result;
+    return this.#runSyncRead(() => {
+      const places = readPlacesFromDb(this.db, this.#tenantId, AREA_OCCURRENCE, 'open', '', { limit: 100_000 }, this.metrics);
+      if (places.length === 0) return [];
+      const loaded = loadRowsFromDb(
+        this.db,
+        this.#tenantId,
+        places.map((p) => ({ area: AREA_OCCURRENCE, key: p.key })),
+        this.metrics,
+      );
+      const result: Occurrence[] = [];
+      for (const p of places) {
+        const entry = loaded.get(`${AREA_OCCURRENCE}\0${p.key}`);
+        if (entry !== undefined) result.push(JSON.parse(entry.value) as Occurrence);
+      }
+      return result;
+    });
   }
 
   /**
@@ -1405,7 +1419,7 @@ export class HostLedger {
           ...(prior?.kind === 'projection' && prior.lastError !== undefined ? { lastError: prior.lastError } : {}),
         };
         if (this.projectionLimits) {
-          const beforeRows = this.outboxRows('projection');
+          const beforeRows = this.#outboxRowsInTx('projection');
           const before = projectionUsageFromOutbox(beforeRows);
           const afterMap = new Map<string, Outbox>(beforeRows);
           afterMap.set(key, nextRow);

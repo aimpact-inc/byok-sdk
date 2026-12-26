@@ -11,6 +11,7 @@ import {
 import { createEnvelope, decodeEnvelope, encodeEnvelope, PROTOCOL_VERSION } from '@byok-sdk/protocol';
 import {
   createMutableClock,
+  executeRunStep,
   reportRunStep,
   RUN_ATTEMPT_EXTENSION_AREA,
   runConclusion,
@@ -19,6 +20,7 @@ import {
   runQueueKey,
   runWake,
   serializeRun,
+  StoreConflictError,
   submitRun,
   submitRunStep,
   tenantId,
@@ -374,6 +376,39 @@ if (POSTGRES_URL === undefined) {
         const settledRun = await store.loadRun(e2eTenant, 'pg-run-e2e-1');
         expect(settledRun?.ended).toBe(2_500n);
         expect(runConclusion(settledRun!)).toMatchObject({ kind: 'completed' });
+
+        // GK4B2-001 (#644): Postgres cancel sets cancel_message_id and closes open head approval; colliding task_id fails closed!
+        const cancelSub: RunSubmission = { ...e2eSub, id: 'pg-run-e2e-cancel' };
+        expect(await submitRunStep(store, e2eTenant, cancelSub, '{"prompt":"pg-cancel"}', 2_600n)).toBe('committed');
+        const cancelAttemptId = 'pg-run-e2e-cancel.1';
+        await store.writeRows(e2eTenant, {
+          rows: [{
+            area: 'approvals',
+            key: cancelAttemptId,
+            expected: null,
+            body: JSON.stringify({ state: 'pending', approvalId: 'pg-apr-1' }),
+          }],
+        });
+        expect(await executeRunStep(store, e2eTenant, 'pg-run-e2e-cancel', { type: 'cancel', reason: 'owner_cancel' }, 2_700n)).toBe('committed');
+        const cancelledRow = await scope.pool.query<{ status: string; cancel_message_id: string | null }>(
+          'SELECT status, cancel_message_id FROM task WHERE tenant_id = $1 AND task_id = $2',
+          [e2eTenant, cancelAttemptId],
+        );
+        expect(cancelledRow.rows[0]).toEqual({ status: 'cancel_requested', cancel_message_id: `run:cancel:${cancelAttemptId}` });
+        const approvalAfterCancel = await store.loadRow(e2eTenant, 'approvals', cancelAttemptId);
+        expect(approvalAfterCancel).not.toBeNull();
+        expect(JSON.parse(approvalAfterCancel!.value)).toMatchObject({ head: { state: 'closed' } });
+
+        const collideSub: RunSubmission = { ...e2eSub, id: 'pg-run-e2e-collide' };
+        await scope.pool.query(
+          `INSERT INTO task
+             (tenant_id, task_id, device_id, agent_id, agent_profile_revision, owner_device_id, status, offered_at, updated_at)
+           VALUES ($1, $2, $3, 'other', '9', NULL, 'offered', $4, $4)`,
+          [e2eTenant, 'pg-run-e2e-collide.1', deviceId, '2026-01-01T00:00:00.000Z'],
+        );
+        await expect(
+          submitRunStep(store, e2eTenant, collideSub, '{"prompt":"pg-collide"}', 2_900n),
+        ).rejects.toBeInstanceOf(StoreConflictError);
       } finally {
         await scope.dispose();
       }

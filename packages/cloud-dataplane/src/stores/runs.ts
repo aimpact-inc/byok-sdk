@@ -38,6 +38,7 @@ import {
 } from '@byok-sdk/core';
 import type { PoolClient } from 'pg';
 import type { ByokPool } from '../pool.js';
+import { closeHeadApprovalInTx } from './approvals.js';
 import { BEGIN_OUTBOX_WRITE, insertOutboxRow } from './core/outbox-writer.js';
 import {
   loadExtensionRow,
@@ -262,7 +263,7 @@ async function deliverRunMessagesInTx(
         message: msg,
         requestBody,
       });
-      await client.query(
+      const attemptResult = await client.query(
         `INSERT INTO task (
            tenant_id, task_id, device_id, agent_id, agent_profile_revision,
            owner_device_id, status, offered_at, updated_at
@@ -271,12 +272,18 @@ async function deliverRunMessagesInTx(
          ON CONFLICT (tenant_id, task_id) DO NOTHING`,
         [tenant, msg.attempt, installation, prepared.agentRef.agentId, prepared.agentRef.profileRevision, nowIso],
       );
-      await client.query(
+      if ((attemptResult.rowCount ?? 0) !== 1) {
+        throw new StoreConflictError(`Run attempt ${msg.attempt} already exists in task`);
+      }
+      const receiptResult = await client.query(
         `INSERT INTO device_request_receipts (tenant_id, key, body, recorded_at)
          VALUES ($1, $2, $3, $4)
          ON CONFLICT (tenant_id, key) DO NOTHING`,
         [tenant, prepared.offerReceipt.key, prepared.offerReceipt.body, nowIso],
       );
+      if ((receiptResult.rowCount ?? 0) !== 1) {
+        throw new StoreConflictError(`Offer receipt ${prepared.offerReceipt.key} already exists`);
+      }
       await postOutboxRowInTx(
         client,
         tenant,
@@ -288,16 +295,18 @@ async function deliverRunMessagesInTx(
       );
       continue;
     }
+    const messageId = `run:cancel:${msg.attempt}`;
     await client.query(
       `UPDATE task
        SET status = 'cancel_requested',
            cancel_requested_at = COALESCE(cancel_requested_at, $3),
            cancel_reason = COALESCE(cancel_reason, $4),
+           cancel_message_id = COALESCE(cancel_message_id, $5),
            updated_at = $3
        WHERE tenant_id = $1 AND task_id = $2 AND status IN ('offered', 'claimed', 'running')`,
-      [tenant, msg.attempt, nowIso, msg.reason],
+      [tenant, msg.attempt, nowIso, msg.reason, messageId],
     );
-    const messageId = `run:cancel:${msg.attempt}`;
+    await closeHeadApprovalInTx(client, tenant, msg.attempt);
     await postOutboxRowInTx(
       client,
       tenant,

@@ -33,6 +33,7 @@ import {
   type Versioned,
 } from '@byok-sdk/core';
 import type { DatabaseSync, SQLInputValue, StatementSync } from 'node:sqlite';
+import { closeHeadApprovalInTx } from './approvals.js';
 import {
   checkRowInTx,
   loadRowFromDb,
@@ -298,26 +299,34 @@ function deliverRunMessagesInTx(
       if (prepared === undefined) {
         throw new Error(`Missing prepared offer metadata for attempt ${msg.attempt}`);
       }
-      db.prepare(
+      const attemptInsert = db.prepare(
         `INSERT OR IGNORE INTO task_attempt
            (tenant_id, task_id, device_id, agent_ref_json, status, offered_at, updated_at)
          VALUES (?, ?, ?, ?, 'offered', ?, ?)`,
       ).run(tenant, msg.attempt, installation, JSON.stringify(prepared.agentRef), nowIso, nowIso);
-      db.prepare(
+      if (Number(attemptInsert.changes) !== 1) {
+        throw new StoreConflictError(`Run attempt ${msg.attempt} already exists in task_attempt`);
+      }
+      const receiptInsert = db.prepare(
         `INSERT OR IGNORE INTO request_receipt (tenant_id, key, body, recorded_at) VALUES (?, ?, ?, ?)`,
       ).run(tenant, prepared.offerReceipt.key, prepared.offerReceipt.body, nowIso);
+      if (Number(receiptInsert.changes) !== 1) {
+        throw new StoreConflictError(`Offer receipt ${prepared.offerReceipt.key} already exists`);
+      }
       postMailboxRowInTx(db, tenant, installation, prepared.messageId, prepared.encodeAtSeq, nowIso);
       continue;
     }
+    const messageId = `run:cancel:${msg.attempt}`;
     db.prepare(
       `UPDATE task_attempt
        SET status = 'cancel_requested',
            cancellation_requested_at = COALESCE(cancellation_requested_at, ?),
            cancellation_reason = COALESCE(cancellation_reason, ?),
+           cancellation_message_id = COALESCE(cancellation_message_id, ?),
            updated_at = ?
        WHERE tenant_id = ? AND task_id = ? AND status IN ('offered', 'claimed', 'running')`,
-    ).run(nowIso, msg.reason, nowIso, tenant, msg.attempt);
-    const messageId = `run:cancel:${msg.attempt}`;
+    ).run(nowIso, msg.reason, messageId, nowIso, tenant, msg.attempt);
+    closeHeadApprovalInTx(db, tenant, msg.attempt);
     postMailboxRowInTx(
       db,
       tenant,
@@ -457,6 +466,12 @@ export class SqliteRunStore extends SqliteExtensionRowStore implements RunStore 
     // Precompute async WebCrypto offer identities BEFORE opening SQLite's synchronous BEGIN IMMEDIATE tx.
     const preparedOffers = new Map<string, EncodedRunOffer>();
     if (this.#deliverMailbox) {
+      const inlineRequests = new Map<string, string>();
+      for (const write of commit.runs) {
+        if (write.request !== undefined && write.change.runs.length > 0) {
+          inlineRequests.set(write.change.runs[0]!.submission.id, write.request);
+        }
+      }
       const offersToPrepare: {
         readonly installation: string;
         readonly message: Extract<RunMessage, { readonly type: 'offer' }>;
@@ -465,7 +480,11 @@ export class SqliteRunStore extends SqliteExtensionRowStore implements RunStore 
       for (const write of commit.runs) {
         for (const msg of write.change.messages) {
           if (msg.type === 'offer') {
-            offersToPrepare.push({ installation: write.key.installation, message: msg, inlineRequest: write.request });
+            offersToPrepare.push({
+              installation: write.key.installation,
+              message: msg,
+              inlineRequest: inlineRequests.get(runIdFromAttemptId(msg.attempt)),
+            });
           }
         }
       }
