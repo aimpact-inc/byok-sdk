@@ -17,9 +17,9 @@ import { addTurn, stateOf } from '../model.js';
 import { template } from '../k4-fixtures.test-support.js';
 import { testProviderOptions } from '../provider-options.test-support.js';
 import { DEFAULT_CONFIRMABLE, DEFAULT_HANDOFF_BUDGETS } from '../schema.js';
-import { confirmableActionDigest, isValidActionDigest, NO_ACCOUNT_TARGET, PROPOSE_RULE_ACTION, standingRuleKey, allowStoredStandingRule } from '../rules/standing-rules.js';
+import { confirmableActionDigest, isValidActionDigest, matchStoredStandingRule, NO_ACCOUNT_TARGET, PROPOSE_RULE_ACTION, standingRuleKey, allowStoredStandingRule } from '../rules/standing-rules.js';
 import { retainableRoots, retainRoots, RetentionRefused } from '../retention.js';
-import { resendUnknown } from '../delivery-routing.js';
+import { cleanReplyTokens, resendUnknown } from '../delivery-routing.js';
 import {
   consumeRootReports,
   flushThreadReports,
@@ -42,7 +42,7 @@ import { expireQuestions, questionDue } from '../rules/questions.js';
 import { syncTurn } from '../rules/sync.js';
 import { outcomeOffer, outcomeSchema } from '../rules/schema.js';
 import { admitUserInput as admitHostUserInput, coalescePolicy, sealDueBatches as sealHostDueBatches } from '../coalesce.js';
-import { computeNextTimerDelayMsFromRows, readK8OpenDeliveriesForFlush, readK8UnknownCards, recordK8CardLaterOutcome, settleK8CardInRows, UNKNOWN_READBACK_BATCH_LIMIT } from '../k8-row-ops.js';
+import { applyK8DeliveryReadback, computeNextTimerDelayMsFromRows, readK8OpenDeliveriesForFlush, readK8UnknownCards, recordK8CardLaterOutcome, settleK8CardInRows, UNKNOWN_READBACK_BATCH_LIMIT } from '../k8-row-ops.js';
 import { inboundKey, type InboundMessage } from '../channel.js';
 
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -2296,5 +2296,275 @@ describe('GK4B-005: production BotCollaboration 10x-history constant row-read/wr
 
     expect(validateCardClaim(state, { ...state.cards['c-ws-always']!, state: 'confirmed', decidedAt: now }, spec, now + 100))
       .toMatchObject({ ok: false, reason: 'contract_changed' });
+  });
+
+  it('GK4B6-001: SQLite sync loads by_inbound for open_disposition inbounds beyond the 10,000 has_reply page so unexpired tokens survive until retry sends', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'byok-k8-gk4b6-001-'));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const ledger = new HostLedger(join(dir, 'ledger.db'), 'gk4b6-001', botLedgerOptions);
+    cleanups.push(() => ledger.close());
+
+    let now = 27_000_000;
+    const sent: Array<{ route: { kind: string; token?: string }; body: string }> = [];
+    const server = stubExecutionServer();
+    const bot = new BotCollaboration(server, ledger, {
+      ...testProviderOptions(),
+      botId: 'main',
+      execution: template('device'),
+      now: () => now,
+      dreaming: false,
+      connector: { start: () => {} },
+      channel: {
+        port: {
+          send: async ({ route, body }) => {
+            sent.push({ route, body });
+            return { result: 'accepted', platformMessageId: `sent-${sent.length}` };
+          },
+        },
+      },
+    });
+    cleanups.push(() => bot.close());
+
+    const mainId = mainThreadId('main');
+    ledger.transaction(s => {
+      const st = stateOf(s.application);
+      const t = addTurn(st, { id: 't-open-disp', root: 't-open-disp', botId: 'main', threadId: mainId, source: 'user', request: 'hi', authority: 'owner' });
+      t.status = 'succeeded';
+      t.conclusion = 'succeeded';
+      t.reported = true;
+      t.endSeq = ++st.sequence;
+      t.endedAt = now - 5_000;
+      st.threads['pad-th'] = { id: 'pad-th', botId: 'main', origin: 'bot', state: 'open', title: 'Pad', createdAt: now, lastTurnOrdinal: 0 };
+      const padTurn = addTurn(st, { id: 't-pad-open', root: 't-pad-open', botId: 'main', threadId: 'pad-th', source: 'thread_open', request: 'pad', authority: 'owner' });
+      padTurn.status = 'succeeded';
+      padTurn.conclusion = 'succeeded';
+      padTurn.reported = true;
+      padTurn.endSeq = ++st.sequence;
+      padTurn.endedAt = now - 5_000;
+      st.mailbox = {
+        reports: {
+          'rep-pad-open': {
+            id: 'rep-pad-open', botId: 'main', threadId: 'pad-th', status: 'ready_for_review',
+            turnId: 't-pad-open', root: 't-pad-open', authority: 'owner', createdAt: now + 60_000,
+          },
+        },
+      };
+      st.channel = {
+        inbounds: {
+          'in-open-disp': {
+            id: 'in-open-disp', root: 't-open-disp', conversation: { kind: 'direct', id: 'main' }, channel: 'fake',
+            sequence: ++st.sequence,
+            // Intentionally omit projectedDisposition so it enters sync via `open_disposition`,
+            // while its later expiresAt puts it behind the 10,000-row `has_reply` page!
+            reply: { kind: 'reply', channel: 'fake', inboundId: 'in-open-disp', token: 'tok-open-disp', expiresAt: now + 600_000 },
+          },
+        },
+        pushRoutes: {},
+        deliveries: {
+          'del-open-disp': {
+            id: 'del-open-disp', taskId: 'task-open-disp', turnId: 't-open-disp', messageId: 'm-open-disp', body: 'Open disp retry',
+            conversation: { kind: 'direct', id: 'main' }, channel: 'fake',
+            route: { kind: 'reply', inboundId: 'in-open-disp' },
+            state: 'pending', attempts: 1, nextAttemptAt: now + 500,
+          },
+        },
+      };
+    });
+
+    // Seed 10,000 earlier-expiring active `has_reply` inbounds so `in-open-disp` stays outside the 10,000-row `has_reply` page.
+    ledger.rowTransaction(tx => {
+      const insertRow = tx.db.prepare(
+        `INSERT INTO extension_rows (tenant_id, area, key, revision, wake, body) VALUES (?, 'k8.inbound', ?, 1, NULL, ?)`,
+      );
+      const insertPlace = tx.db.prepare(
+        `INSERT INTO extension_places (tenant_id, area, name, grp, at, key) VALUES (?, 'k8.inbound', 'has_reply', '', ?, ?)`,
+      );
+      for (let i = 0; i < 10_000; i += 1) {
+        const key = `in-pad-${String(i).padStart(5, '0')}`;
+        const exp = now + 10_000 + i;
+        insertRow.run(
+          tx.tenant,
+          key,
+          JSON.stringify({
+            id: key, root: 't-pad-open', conversation: { kind: 'direct', id: 'main' }, channel: 'fake',
+            sequence: 100 + i, projectedDisposition: 'answered',
+            reply: { kind: 'reply', channel: 'fake', inboundId: key, token: `tok-pad-${i}`, expiresAt: exp },
+          }),
+        );
+        insertPlace.run(tx.tenant, BigInt(exp), key);
+      }
+    });
+
+    // Drain before retry is due: `in-open-disp` enters via `open_disposition`, its `by_inbound` reservation MUST load and preserve its token!
+    await bot.drain();
+    expect(sent).toEqual([]);
+    expect(bot.snapshot().channel!.inbounds['in-open-disp']!.reply?.token).toBe('tok-open-disp');
+
+    // Advance to retry due time: delivery sends once with the intact reply token!
+    now += 500;
+    await bot.drain();
+    expect(sent).toEqual([{ route: expect.objectContaining({ kind: 'reply', token: 'tok-open-disp' }), body: 'Open disp retry' }]);
+    expect(bot.snapshot().channel!.deliveries['del-open-disp']!.state).toBe('accepted');
+  });
+
+  it('GK4B6-002: BotCollaboration.allowRule rejects explicit null actionDigest or target fail-closed instead of substituting card contract defaults', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'byok-k8-gk4b6-002-'));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const ledger = new HostLedger(join(dir, 'ledger.db'), 'gk4b6-002', botLedgerOptions);
+    cleanups.push(() => ledger.close());
+
+    const spec = DEFAULT_CONFIRMABLE[0]!;
+    const validDigest = confirmableActionDigest(spec);
+    const bot = new BotCollaboration(stubExecutionServer(), ledger, {
+      ...testProviderOptions(),
+      botId: 'main',
+      execution: template('device'),
+      now: () => 28_000_000,
+      dreaming: false,
+      connector: { start: () => {} },
+    });
+    cleanups.push(() => bot.close());
+
+    await expect(
+      bot.allowRule({ scope: { scope: 'bot', botId: 'main' }, action: spec.action, actionDigest: null as never }),
+    ).rejects.toThrow('Invalid standing rule actionDigest');
+    await expect(
+      bot.allowRule({ scope: { scope: 'bot', botId: 'main' }, action: spec.action, actionDigest: validDigest, target: null as never }),
+    ).rejects.toThrow('Invalid standing rule target');
+    expect(bot.standingRules()).toEqual([]);
+  });
+
+  it('GK4B6-003: matchStoredStandingRule validates stored rule record fields across both bot and all scopes and fails closed on tampered records', () => {
+    const now = 29_000_000;
+    const connTarget = { target: 'connection', id: 'conn-1', label: 'Work' } as const;
+    const spec = { ...DEFAULT_CONFIRMABLE[0]!, target: connTarget };
+    const validDigest = confirmableActionDigest(spec);
+    const mainId = mainThreadId('main');
+
+    for (const scope of [{ scope: 'bot', botId: 'main' } as const, { scope: 'all' } as const]) {
+      const ruleId = standingRuleKey('owner', scope, spec.action, validDigest, connTarget);
+      const baseRule = {
+        id: ruleId,
+        owner: 'owner',
+        scope,
+        action: spec.action,
+        actionDigest: validDigest,
+        target: connTarget,
+        createdAt: now,
+        changedAt: now,
+      };
+      const tamperCases = [
+        { label: 'whitespace actionDigest', rule: { ...baseRule, actionDigest: '   ' } },
+        { label: 'whitespace connection label', rule: { ...baseRule, target: { target: 'connection', id: 'conn-1', label: '   ' } as const } },
+        { label: 'mismatched connectionId', rule: { ...baseRule, target: { target: 'connection', id: 'conn-other', label: 'Work' } as const } },
+      ];
+      for (const tc of tamperCases) {
+        const st = stateOf({});
+        st.team.bots.main = {
+          id: 'main', name: 'Main', role: 'Lead', persona: 'Helpful', model: 'default',
+          mainBot: true, archived: false, revision: '1', readyRevision: '1', execution: template('device'),
+        };
+        st.threads[mainId] = { id: mainId, botId: 'main', origin: 'main', state: 'open', title: 'Main', createdAt: now, lastTurnOrdinal: 0 };
+        const origin = addTurn(st, { id: 't-tamper', root: 't-tamper', botId: 'main', threadId: mainId, source: 'user', request: 'go', authority: 'owner' });
+        st.standingRules = { [ruleId]: tc.rule };
+        const card = {
+          id: 'c-tamper', turnId: origin.id,
+          action: { action: spec.action, summary: 'send', draft: { recipient: 'a', text: 'hi' } },
+          actionDigest: validDigest, target: connTarget,
+          state: 'confirmed' as const, confirmedBy: 'rule' as const, confirmedRuleId: ruleId,
+          decidedAt: now, expiresAt: now + 86_400_000,
+        };
+        expect(matchStoredStandingRule(st, 'owner', 'main', spec.action, validDigest, connTarget), `${scope.scope}: ${tc.label}`).toBeUndefined();
+        expect(validateCardClaim(st, card, spec, now + 100), `${scope.scope}: ${tc.label}`).toMatchObject({ ok: false, reason: 'rule_revoked' });
+      }
+
+      // Settled #12 sanity: valid rule still matches when the connection's nonblank display label is renamed.
+      const cleanState = stateOf({});
+      cleanState.standingRules = { [ruleId]: baseRule };
+      expect(
+        matchStoredStandingRule(cleanState, 'owner', 'main', spec.action, validDigest, { target: 'connection', id: 'conn-1', label: 'Work Renamed' })?.id,
+      ).toBe(ruleId);
+    }
+  });
+
+  it('GK4B6-004: applyK8DeliveryReadback settles unsuperseded rows and ignores superseded rows with ZERO by_resend_of place queries', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'byok-k8-gk4b6-004-'));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const metrics: ExtensionRowMetrics = { rowsRead: 0, rowsWritten: 0, placesRead: 0, placesWritten: 0, checksRun: 0 };
+    const ledger = new HostLedger(join(dir, 'ledger.db'), 'gk4b6-004', { ...botLedgerOptions, rowMetrics: metrics });
+    cleanups.push(() => ledger.close());
+
+    const now = 30_000_000;
+    ledger.transaction(s => {
+      const st = stateOf(s.application);
+      st.channel = {
+        inbounds: {},
+        pushRoutes: {},
+        deliveries: {
+          'd-active': {
+            id: 'd-active', taskId: 't-1', turnId: 'turn-1', messageId: 'm-1', body: 'hi',
+            conversation: { kind: 'direct', id: 'main' }, channel: 'fake',
+            route: { kind: 'push', pushRouteId: 'pr-1' },
+            state: 'unknown', attempts: 1, code: 'timeout',
+          },
+          'd-superseded': {
+            id: 'd-superseded', taskId: 't-2', turnId: 'turn-2', messageId: 'm-2', body: 'old',
+            conversation: { kind: 'direct', id: 'main' }, channel: 'fake',
+            route: { kind: 'push', pushRouteId: 'pr-1' },
+            state: 'unknown', attempts: 1, code: 'timeout', supersededBy: 'd-replacement',
+          },
+        },
+      };
+    });
+
+    metrics.placesRead = 0;
+    applyK8DeliveryReadback(ledger, 'd-active', 1, 'accepted', now);
+    applyK8DeliveryReadback(ledger, 'd-superseded', 1, 'accepted', now);
+    expect(metrics.placesRead).toBe(0);
+
+    const snap = stateOf(ledger.snapshot().application);
+    expect(snap.channel!.deliveries['d-active']!.state).toBe('accepted');
+    expect(snap.channel!.deliveries['d-superseded']!.state).toBe('unknown');
+  });
+
+  it('GK4B6-005: cleanReplyTokens indexes reserving deliveries once in O(D + I) linear time rather than quadratic O(I * D)', () => {
+    const runLinearCheck = (count: number) => {
+      const now = 31_000_000;
+      const st = stateOf({});
+      const inbounds: NonNullable<typeof st.channel>['inbounds'] = {};
+      const deliveries: NonNullable<typeof st.channel>['deliveries'] = {};
+      let routeReads = 0;
+      for (let i = 0; i < count; i += 1) {
+        const iid = `lin-in-${i}`;
+        const did = `lin-del-${i}`;
+        inbounds[iid] = {
+          id: iid, root: `lin-root-${i}`, conversation: { kind: 'direct', id: 'main' }, channel: 'fake',
+          sequence: i + 1,
+          reply: { kind: 'reply', channel: 'fake', inboundId: iid, token: `tok-${i}`, expiresAt: now + 60_000 },
+        };
+        const backingRoute = { kind: 'reply' as const, inboundId: iid };
+        const delivery = {
+          id: did, taskId: `task-${i}`, turnId: `lin-root-${i}`, messageId: `m-${i}`, body: 'hi',
+          conversation: { kind: 'direct' as const, id: 'main' }, channel: 'fake',
+          state: 'pending' as const, attempts: 1, nextAttemptAt: now + 500,
+        } as NonNullable<typeof st.channel>['deliveries'][string];
+        Object.defineProperty(delivery, 'route', {
+          enumerable: true,
+          get() {
+            routeReads += 1;
+            return backingRoute;
+          },
+        });
+        deliveries[did] = delivery;
+      }
+      st.channel = { inbounds, deliveries, pushRoutes: {} };
+      cleanReplyTokens({ intents: {} }, st, now);
+      const surviving = Object.values(st.channel.inbounds).filter(r => Boolean(r.reply?.token)).length;
+      expect(surviving).toBe(count);
+      return routeReads;
+    };
+
+    expect(runLinearCheck(100)).toBe(100);
+    expect(runLinearCheck(1_000)).toBe(1_000);
   });
 });

@@ -99,7 +99,7 @@ export function confirmableActionDigest(spec: {
   readonly draft: unknown;
   readonly actionDigest?: string;
 }): string {
-  return spec.actionDigest ?? hash(['action-contract', spec.action, spec.draft]);
+  return spec.actionDigest === undefined ? hash(['action-contract', spec.action, spec.draft]) : spec.actionDigest;
 }
 
 export function standingRuleKey(
@@ -120,6 +120,27 @@ export function standingRuleKey(
   return hash(['standing-rule', owner, scopePart, action, actionDigest, accountPart]);
 }
 
+function matchesStoredRuleContract(
+  rule: StoredStandingRule | undefined,
+  expectedId: string,
+  owner: string,
+  expectedScope: StandingRuleScope,
+  action: string,
+  actionDigest: string,
+  target: StandingRuleTarget,
+): rule is StoredStandingRule {
+  if (!rule || typeof rule !== 'object' || rule.revokedAt !== undefined) return false;
+  if (rule.id !== expectedId || rule.owner !== owner || rule.action !== action) return false;
+  if (!isValidActionDigest(rule.actionDigest) || rule.actionDigest !== actionDigest) return false;
+  if (!isValidStandingRuleTarget(rule.target) || !sameStandingRuleTarget(rule.target, target)) return false;
+  if (expectedScope.scope === 'all') {
+    if (rule.scope?.scope !== 'all') return false;
+  } else if (rule.scope?.scope !== 'bot' || rule.scope.botId !== expectedScope.botId) {
+    return false;
+  }
+  return standingRuleKey(rule.owner, rule.scope, rule.action, rule.actionDigest, rule.target) === expectedId;
+}
+
 /** Matches an active standing rule stored in the Bot row store (Settled #8 `actionDigest`, #9 `bot`+`owner`, #12 `target.id`). */
 export function matchStoredStandingRule(
   state: StandingRulesState,
@@ -131,12 +152,14 @@ export function matchStoredStandingRule(
 ): StoredStandingRule | undefined {
   const rules = state.standingRules;
   if (!rules || action === PROPOSE_RULE_ACTION || !isValidActionDigest(actionDigest) || !isValidStandingRuleTarget(target)) return undefined;
-  const botKey = standingRuleKey(owner, { scope: 'bot', botId }, action, actionDigest, target);
+  const botScope: StandingRuleScope = { scope: 'bot', botId };
+  const botKey = standingRuleKey(owner, botScope, action, actionDigest, target);
   const botRule = Object.hasOwn(rules, botKey) ? rules[botKey] : undefined;
-  if (botRule && botRule.revokedAt === undefined) return botRule;
-  const allKey = standingRuleKey(owner, { scope: 'all' }, action, actionDigest, target);
+  if (matchesStoredRuleContract(botRule, botKey, owner, botScope, action, actionDigest, target)) return botRule;
+  const allScope: StandingRuleScope = { scope: 'all' };
+  const allKey = standingRuleKey(owner, allScope, action, actionDigest, target);
   const allRule = Object.hasOwn(rules, allKey) ? rules[allKey] : undefined;
-  if (allRule && allRule.revokedAt === undefined) return allRule;
+  if (matchesStoredRuleContract(allRule, allKey, owner, allScope, action, actionDigest, target)) return allRule;
   return undefined;
 }
 

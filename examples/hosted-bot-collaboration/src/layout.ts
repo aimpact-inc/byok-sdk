@@ -475,6 +475,28 @@ export async function loadHostedSliceByPlace(
   return logicalKeys;
 }
 
+/** Loads all rows indexed in Postgres `extension_places` across a batch of `(area, index, group)` keys in one query (`GK4B6-001`). */
+export async function loadHostedSliceByPlaceGroups(
+  client: PoolClient,
+  scopeKey: string,
+  slice: HostedK8Slice,
+  area: string,
+  index: string,
+  groups: readonly string[],
+): Promise<string[]> {
+  const unique = [...new Set(groups)];
+  if (unique.length === 0) return [];
+  const placesRes = await client.query<{ key: string }>(
+    `SELECT DISTINCT key FROM extension_places
+     WHERE tenant_id = $1 AND area = $2 AND name = $3 AND grp = ANY($4::text[])`,
+    [scopeKey, area, index, unique],
+  );
+  if (placesRes.rows.length === 0) return [];
+  const logicalKeys = placesRes.rows.map(r => idOf(r.key));
+  await loadHostedSliceKeys(client, scopeKey, slice, logicalKeys.map(key => ({ area, key })));
+  return logicalKeys;
+}
+
 /** Loads a bounded small area (e.g. `k8.bot`, capped at 24 rows) via PK prefix `(tenant_id, area)`. */
 export async function loadHostedWholeSmallArea(
   client: PoolClient,

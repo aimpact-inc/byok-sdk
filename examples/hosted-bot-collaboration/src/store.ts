@@ -44,6 +44,7 @@ import {
   listReadyThreadCleanupsFromRows,
   loadCollaborationRows,
   loadHostedSliceByPlace,
+  loadHostedSliceByPlaceGroups,
   loadHostedSliceKeys,
   loadHostedWholeSmallArea,
   normalizeHostedSliceChronology,
@@ -264,11 +265,12 @@ async function loadHostedCardSlice(
 }
 
 /**
- * Bounded O(active) Postgres channel loader (`GK4B3-009`, `GK4B5-001`):
+ * Bounded O(active) Postgres channel loader (`GK4B3-009`, `GK4B5-001`, `GK4B6-001`):
  * NEVER scans `k8.inbound` `'all'`, revoked `k8.push_route` rows, or the mixed `'open'` delivery index.
- * Loads active push routes, staged deliveries via `'staged_all'`, unresolved inbound dispositions,
- * active reply tokens (+ complete per-inbound reserving deliveries via `'by_inbound'`), and root-indexed inbounds,
- * plus authoritative `k8.turn`/`k8.batch` rows for every loaded inbound so `syncTail` dispositions never false-fail!
+ * Loads active push routes, staged deliveries via `'staged_all'`, unresolved inbound dispositions, `has_reply`,
+ * root-indexed inbounds, and staged-route targets FIRST, then loads complete per-inbound reserving deliveries via
+ * `'by_inbound'` for EVERY token-bearing inbound present in the final slice, plus authoritative `k8.turn`/`k8.batch`
+ * rows for every loaded inbound so `syncTail` dispositions never false-fail!
  */
 async function loadHostedChannelActiveSlice(
   client: PoolClient,
@@ -303,19 +305,7 @@ async function loadHostedChannelActiveSlice(
     await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.inbound', 'open_disposition', '');
   }
   if (options.loadHasReply) {
-    const hasReplyIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.inbound', 'has_reply', '');
-    for (const iid of hasReplyIds) {
-      const inbound = slice.state.channel?.inbounds[iid];
-      if (!inbound?.reply?.token) continue;
-      const reservingIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.delivery', 'by_inbound', iid);
-      for (const did of reservingIds) {
-        const row = slice.state.channel?.deliveries[did];
-        if (!row) continue;
-        if (row.state === 'unknown' && row.supersededBy === undefined) {
-          await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.delivery', 'by_resend_of', row.id);
-        }
-      }
-    }
+    await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.inbound', 'has_reply', '');
   }
   if (options.roots && options.roots.length > 0) {
     for (const root of new Set(options.roots)) {
@@ -323,6 +313,15 @@ async function loadHostedChannelActiveSlice(
     }
   }
   if (extraKeys.length > 0) await loadHostedSliceKeys(client, scopeKey, slice, extraKeys);
+  if (options.loadHasReply) {
+    const tokenInboundIds: string[] = [];
+    for (const inbound of Object.values(slice.state.channel?.inbounds ?? {})) {
+      if (inbound.reply?.token) tokenInboundIds.push(inbound.id);
+    }
+    if (tokenInboundIds.length > 0) {
+      await loadHostedSliceByPlaceGroups(client, scopeKey, slice, 'k8.delivery', 'by_inbound', tokenInboundIds);
+    }
+  }
   const rootKeys: { area: string; key: string }[] = [];
   for (const inbound of Object.values(slice.state.channel?.inbounds ?? {})) {
     if (inbound.root !== undefined) {
@@ -709,7 +708,7 @@ async function loadHostedCommandSlice(
       await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.bot', key: command.botId }]);
       return;
     case 'allow_rule': {
-      const digest = command.actionDigest ?? hash(['action-contract', command.action]);
+      const digest = command.actionDigest === undefined ? hash(['action-contract', command.action]) : command.actionDigest;
       if (isValidActionDigest(digest) && (command.target === undefined || isValidStandingRuleTarget(command.target))) {
         const ruleId = standingRuleKey(
           command.owner,
@@ -2454,7 +2453,6 @@ export class HostedCollaborationStore {
         undefined,
         async (tx, scopeKey, slice) => {
           await loadHostedSliceKeys(tx, scopeKey, slice, [{ area: 'k8.delivery', key: id }]);
-          await loadHostedSliceByPlace(tx, scopeKey, slice, 'k8.delivery', 'by_resend_of', id);
           await loadHostedSliceByPlace(tx, scopeKey, slice, 'k8.push_route', 'active', '');
           const row = slice.state.channel?.deliveries[id];
           if (row) {
@@ -2548,10 +2546,9 @@ export class HostedCollaborationStore {
       clock,
       async (tx, scopeKey, slice) => {
         await loadHostedSliceKeys(tx, scopeKey, slice, [{ area: 'k8.delivery', key: id }]);
-        await loadHostedSliceByPlace(tx, scopeKey, slice, 'k8.delivery', 'by_resend_of', id);
       },
-      async (row, state, _client, now) => {
-        if (supersededDeliveryIds(state.channel!.deliveries).has(id)) return;
+      async (row, _state, _client, now) => {
+        if (row.supersededBy !== undefined) return;
         if (result !== undefined) readbackDelivery(row, attempt, result, now);
         return row.state === 'unknown' && row.attempts === attempt ? now + readbackMs : undefined;
       },

@@ -875,8 +875,8 @@ export class BotCollaboration {
       const contract = input.actionDigest === undefined || input.target === undefined
         ? this.resolveCardContract(input.scope.scope === 'bot' ? input.scope.botId : undefined, input.action)
         : undefined;
-      const actionDigest = input.actionDigest ?? contract?.actionDigest;
-      const target = input.target ?? contract?.target;
+      const actionDigest = input.actionDigest === undefined ? contract?.actionDigest : input.actionDigest;
+      const target = input.target === undefined ? contract?.target : input.target;
       const result = this.commitKeyless({
         kind: 'allow_rule',
         owner: principal.id,

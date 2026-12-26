@@ -191,12 +191,24 @@ export function refuseRoute(state: CollaborationState, row: Delivery): void {
  * promotion, and an unknown row can return to pending after a readback.
  */
 export function cleanReplyTokens(ledger: IntentConclusions, state: CollaborationState, now: number): void {
-  const superseded = supersededDeliveryIds(state.channel?.deliveries ?? {});
+  const deliveries = state.channel?.deliveries ?? {};
+  const superseded = supersededDeliveryIds(deliveries);
+  const reservedInbounds = new Set<string>();
+  for (const delivery of Object.values(deliveries)) {
+    const { route } = delivery;
+    if (
+      route.kind === 'reply'
+      && !superseded.has(delivery.id)
+      && (delivery.state === 'staged' || delivery.state === 'pending' || delivery.state === 'sending' || delivery.state === 'unknown')
+    ) {
+      reservedInbounds.add(route.inboundId);
+    }
+  }
   for (const row of Object.values(state.channel?.inbounds ?? {})) {
     if (!row.reply?.token || row.root === undefined) continue;
-    const reserved = Object.values(state.channel!.deliveries).some(delivery => delivery.route.kind === 'reply'
-      && delivery.route.inboundId === row.id && !superseded.has(delivery.id) && ['staged', 'pending', 'sending', 'unknown'].includes(delivery.state));
-    if (now >= row.reply.expiresAt || !reserved && !rootOpen(ledger, state, row.root, row.conversation)) delete row.reply.token;
+    if (now >= row.reply.expiresAt || (!reservedInbounds.has(row.id) && !rootOpen(ledger, state, row.root, row.conversation))) {
+      delete row.reply.token;
+    }
   }
 }
 /** A manual resend is an explicit owner action, not an automatic retry of the unknown row. */

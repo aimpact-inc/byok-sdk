@@ -1445,4 +1445,107 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
     const claimed = await store.claimDelivery(scope, 'del-h-retry', () => now + 500, { leaseMs: 10_000, readback: false, readbackMs: 10_000 });
     expect(claimed).toMatchObject({ kind: 'send', route: { kind: 'reply', token: 'tok-h-retry' } });
   }, 30_000);
+
+  it('GK4B6-001 (hosted): sync loads by_inbound for open_disposition inbounds beyond the 10,000 has_reply page so unexpired tokens survive', async () => {
+    const schema = opened!.store.schema;
+    const scope = `hosted-open-disp-token-${randomUUID()}`;
+    const store = new HostedCollaborationStore(opened!.pool, schema, {
+      host: TEST_HOST,
+      channel: true,
+    });
+    const now = 27_000_000;
+    const mainId = mainThreadId('main');
+
+    await store.seed(scope, state => {
+      seedCollaboration(state);
+      for (const t of Object.values(state.turns)) {
+        t.status = 'succeeded'; t.conclusion = 'succeeded'; t.reported = true; t.endSeq = ++state.sequence; t.endedAt = now - 10_000;
+      }
+      for (const c of Object.values(state.cards)) {
+        c.state = 'confirmed'; c.conclusion = 'succeeded'; c.result = { ok: true }; c.outcome = { kind: 'done', result: { ok: true } };
+      }
+      for (const q of Object.values(state.questions)) {
+        q.answer = 'done'; q.answeredBy = 'owner'; q.answeredAt = now - 10_000;
+      }
+      const rootTurn = addTurn(state, { id: 't-h-open-disp', root: 't-h-open-disp', botId: 'main', threadId: mainId, source: 'user', request: 'hi', authority: 'owner' });
+      rootTurn.status = 'succeeded';
+      rootTurn.conclusion = 'succeeded';
+      rootTurn.reported = true;
+      rootTurn.endSeq = ++state.sequence;
+      rootTurn.endedAt = now - 5_000;
+      state.threads['pad-th'] = { id: 'pad-th', botId: 'main', origin: 'bot', state: 'open', title: 'Pad', createdAt: now, lastTurnOrdinal: 0 };
+      const padTurn = addTurn(state, { id: 't-h-pad', root: 't-h-pad', botId: 'main', threadId: 'pad-th', source: 'thread_open', request: 'pad', authority: 'owner' });
+      padTurn.status = 'succeeded';
+      padTurn.conclusion = 'succeeded';
+      padTurn.reported = true;
+      padTurn.endSeq = ++state.sequence;
+      padTurn.endedAt = now - 5_000;
+      state.mailbox = {
+        reports: {
+          'rep-h-pad': {
+            id: 'rep-h-pad', botId: 'main', threadId: 'pad-th', status: 'ready_for_review',
+            turnId: 't-h-pad', root: 't-h-pad', authority: 'owner', createdAt: now + 60_000,
+          },
+        },
+      };
+      state.channel = {
+        inbounds: {
+          'in-h-open-disp': {
+            id: 'in-h-open-disp', root: 't-h-open-disp', conversation: { kind: 'direct', id: 'main' }, channel: 'fake',
+            sequence: ++state.sequence,
+            // Omit projectedDisposition so it enters via `open_disposition` while falling past the 10,000 `has_reply` page!
+            reply: { kind: 'reply', channel: 'fake', inboundId: 'in-h-open-disp', token: 'tok-h-open-disp', expiresAt: now + 600_000 },
+          },
+        },
+        pushRoutes: {},
+        deliveries: {
+          'del-h-open-disp': {
+            id: 'del-h-open-disp', taskId: 'task-h-open-disp', turnId: 't-h-open-disp', messageId: 'm-h-open-disp', body: 'Hosted open disp retry',
+            conversation: { kind: 'direct', id: 'main' }, channel: 'fake',
+            route: { kind: 'reply', inboundId: 'in-h-open-disp' },
+            state: 'pending', attempts: 1, nextAttemptAt: now + 500,
+          },
+        },
+      };
+    });
+    await store.bindDevice(scope, 'device');
+
+    // Insert 10,000 earlier-expiring `has_reply` inbounds so `in-h-open-disp` falls outside the 10,000-row `has_reply` page.
+    await inSchema(opened!.pool, schema, async client => {
+      const sk = storedKey(scope);
+      await client.query(
+        `INSERT INTO extension_rows (tenant_id, area, key, revision, wake, body)
+         SELECT $1, 'k8.inbound', '"in-h-pad-' || lpad(g::text, 5, '0') || '"', 1, NULL,
+           json_build_object(
+             'id', 'in-h-pad-' || lpad(g::text, 5, '0'),
+             'root', 't-h-pad',
+             'conversation', json_build_object('kind', 'direct', 'id', 'main'),
+             'channel', 'fake',
+             'sequence', 100 + g,
+             'projectedDisposition', 'answered',
+             'reply', json_build_object('kind', 'reply', 'channel', 'fake', 'inboundId', 'in-h-pad-' || lpad(g::text, 5, '0'), 'token', 'tok-h-pad-' || g, 'expiresAt', $2 + 10000 + g)
+           )::text
+         FROM generate_series(1, 10000) AS g`,
+        [sk, now],
+      );
+      await client.query(
+        `INSERT INTO extension_places (tenant_id, area, name, grp, at, key)
+         SELECT $1, 'k8.inbound', 'has_reply', '', $2 + 10000 + g, '"in-h-pad-' || lpad(g::text, 5, '0') || '"'
+         FROM generate_series(1, 10000) AS g`,
+        [sk, now],
+      );
+      await client.query(
+        `INSERT INTO outbox (scope, key, ordinal, kind, next_at)
+         VALUES ($1, $2, 1, 'delivery', $3)`,
+        [sk, storedKey('del-h-open-disp'), now + 500],
+      );
+    }, false);
+
+    await store.sync(scope, { ...SYNC_OPTIONS, now, history: undefined });
+    const afterSync = (await store.read(scope))!;
+    expect(afterSync.channel!.inbounds['in-h-open-disp']!.reply?.token).toBe('tok-h-open-disp');
+
+    const claimed = await store.claimDelivery(scope, 'del-h-open-disp', () => now + 500, { leaseMs: 10_000, readback: false, readbackMs: 10_000 });
+    expect(claimed).toMatchObject({ kind: 'send', route: { kind: 'reply', token: 'tok-h-open-disp' } });
+  }, 30_000);
 });

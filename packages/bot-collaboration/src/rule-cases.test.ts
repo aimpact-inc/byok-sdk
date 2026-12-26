@@ -446,7 +446,7 @@ const RULE_FILES: Record<string, string> = {
   'priority.ts': '2aeba81c3e3b26563cd562ec2749a318b2a66ad122276d405e032b4405322a04',
   'questions.ts': 'f2f8b5248833c95b8318f14d8c353856b96a4bc1bf084010890fa76e7b6e818d',
   'schema.ts': '18b5cbd4062aa798964a9e9bdb1fdcfc6b87214db27d54f06344b81f36c12d89',
-  'standing-rules.ts': 'e48d1f79a4fea47f17df43c3cbbb8ec385aefe9bfa4c66036c9b8aa68118b490',
+  'standing-rules.ts': 'd8439ba5746a8d30e7a0899e70683693033cf3bf1bf24590bd37b38f09cdc633',
   'sync.ts': '9f5b1f9d9e6f00bfc150b31b560a171c2c6f78969d1c3397077675e15cce589b',
   'team.ts': '300a32b0adae41e599d4a483c8655f607221f0c1f7a06a0d2d8d09bb5c243fb2',
   'terminal-facts.ts': '2e3e3348bbf6f5c74180fd346c65da907ed5e61ee7fd7e6418a1eec9b50fdfe2',
