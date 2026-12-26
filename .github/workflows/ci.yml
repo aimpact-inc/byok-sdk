@@ -1587,14 +1587,10 @@ jobs:
             Write-Host "[lowpriv] node: $((Get-Command node).Source)"
             Write-Host "[lowpriv] bun: $((Get-Command bun).Source)"
 
-            # The clean checkout has no built workspace artifacts, and the keys
-            # suite resolves `@byok-sdk/wire` through its dist-only package
-            # entry, so build it before that suite loads it.
-            # The other two legs get the equivalent build from pack-and-smoke.mjs,
-            # which runs later in this child and rebuilds the full workspace for
-            # packing.
-            bun run --filter @byok-sdk/wire build
-            if ($LASTEXITCODE -ne 0) { Fail $LASTEXITCODE 'core build failed under the standard-user token' }
+            # The CLI test loads several built workspace entries, including Store's journal worker.
+            # Use the same dependency order as the other clean builds before loading Vitest.
+            bun run build
+            if ($LASTEXITCODE -ne 0) { Fail $LASTEXITCODE 'workspace build failed under the standard-user token' }
 
             # Real credential-projection directory validation under this same token.
             bun run --filter @byok-sdk/cli test -- src/pi-projection-windows.test.ts
