@@ -1,11 +1,6 @@
 import { z } from 'zod';
 
-import { ByokKeysError } from './errors.js';
-import {
-  MODEL_PROVIDER_VENDOR_IDS,
-  modelProviderVendor,
-  type ModelProviderVendorId,
-} from './provider-catalog.js';
+import { ProviderProfileError } from './provider-profile-error.js';
 import { normalizeProviderUrl } from './url.js';
 import { piApiOf } from './pi-api.js';
 import {
@@ -15,6 +10,53 @@ import {
   piCompatIssues,
   type PiModelConfig,
 } from './pi-model-config.js';
+
+const OPENAI_COMPATIBLE_VENDOR_IDS = [
+  'ant-ling',
+  'baseten',
+  'cerebras',
+  'deepseek',
+  'groq',
+  'huggingface',
+  'moonshotai',
+  'moonshotai-cn',
+  'nvidia',
+  'openai',
+  'opencode-go',
+  'openrouter',
+  'qwen-token-plan',
+  'qwen-token-plan-cn',
+  'together',
+  'xai',
+  'xiaomi',
+  'xiaomi-token-plan-ams',
+  'xiaomi-token-plan-cn',
+  'xiaomi-token-plan-sgp',
+  'zai',
+  'zai-coding-cn',
+] as const;
+
+const ANTHROPIC_VENDOR_IDS = [
+  'anthropic',
+  'fireworks',
+  'kimi-coding',
+  'minimax',
+  'minimax-cn',
+  'vercel-ai-gateway',
+] as const;
+
+/** Known vendor ids owned by the runtime profile grammar; `MODEL_PROVIDER_KINDS` appends `custom`. */
+export const MODEL_PROVIDER_VENDOR_IDS = [
+  ...OPENAI_COMPATIBLE_VENDOR_IDS,
+  ...ANTHROPIC_VENDOR_IDS,
+] as const;
+
+export type ModelProviderVendorId = (typeof MODEL_PROVIDER_VENDOR_IDS)[number];
+
+const VENDOR_ADAPTER_BY_KIND: Readonly<Record<string, ModelProviderAdapter>> = Object.freeze({
+  ...Object.fromEntries(OPENAI_COMPATIBLE_VENDOR_IDS.map((id) => [id, 'openai_compatible' as const])),
+  ...Object.fromEntries(ANTHROPIC_VENDOR_IDS.map((id) => [id, 'anthropic' as const])),
+});
 
 /**
  * Opaque, portable identity of one locally configured provider profile.
@@ -143,7 +185,7 @@ const providerBaseUrl = z
           error instanceof Error ? error.message : 'Provider base URL is invalid',
         params: {
           byokCode:
-            error instanceof ByokKeysError ? error.code : 'PROVIDER_URL_INVALID',
+            error instanceof ProviderProfileError ? error.code : 'PROVIDER_URL_INVALID',
         } satisfies ProfileIssueParams,
       });
     }
@@ -211,11 +253,13 @@ export function providerProfileRouteIssues(
       issues.push({ path: ['pi_model', ...issue.path], message: issue.message });
     }
   }
-  const vendor = modelProviderVendor(route.provider_kind);
-  if (vendor !== undefined && vendor.adapter !== route.adapter) {
+  const expectedAdapter = Object.hasOwn(VENDOR_ADAPTER_BY_KIND, route.provider_kind)
+    ? VENDOR_ADAPTER_BY_KIND[route.provider_kind]
+    : undefined;
+  if (expectedAdapter !== undefined && expectedAdapter !== route.adapter) {
     issues.push({
       path: ['adapter'],
-      message: `Provider kind ${route.provider_kind} speaks the ${vendor.adapter} adapter`,
+      message: `Provider kind ${route.provider_kind} speaks the ${expectedAdapter} adapter`,
     });
   }
   return issues;
@@ -284,7 +328,7 @@ export function parseModelProviderProfile(value: unknown): ModelProviderProfile 
   const issue = result.error.issues[0];
   const params = (issue as { params?: Partial<ProfileIssueParams> } | undefined)
     ?.params;
-  throw new ByokKeysError(
+  throw new ProviderProfileError(
     params?.byokCode ?? 'PROVIDER_PROFILE_INVALID',
     issue?.message ?? 'Provider profile is invalid',
     { cause: result.error },

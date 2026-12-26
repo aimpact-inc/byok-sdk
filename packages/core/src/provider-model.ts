@@ -1,8 +1,4 @@
-/** A profile model is passed as one Pi launcher argument. */
-export function isProviderProfileModelId(value: unknown): value is string {
-  return typeof value === 'string' && value.length <= 160 && value.trim().length > 0
-    && !value.startsWith('--') && !/\p{Cc}/u.test(value);
-}
+export { isProviderProfileModelId } from './provider-model-id.js';
 
 /** The Pi provider launcher refused the selected model before spawning Pi. */
 export const PI_PROVIDER_MODEL_UNAVAILABLE_EXIT = 79;

@@ -1,12 +1,10 @@
 import { z } from 'zod';
-import { PI_THINKING_LEVELS } from './pi-model-catalog.generated.js';
 
 /**
- * Pi's own `MODEL_THINKING_LEVELS`, generated from the pinned
- * `@earendil-works/pi-ai` (see `pi-model-catalog.generated.ts`). The Pi host
- * entries in `@byok-sdk/client` import the same pinned list from pi-ai.
+ * Pi's own `MODEL_THINKING_LEVELS`, parity-pinned to `@earendil-works/pi-ai`
+ * by `packages/client/src/__tests__/pi-model-catalog-pinned.test.ts`.
  */
-export { PI_THINKING_LEVELS };
+export const PI_THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 export type PiThinkingLevel = (typeof PI_THINKING_LEVELS)[number];
 
 /**

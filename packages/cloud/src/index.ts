@@ -218,7 +218,6 @@ export type {
 // Per-attempt head tool approval (ADR-0019, stored in extension_rows area='approvals').
 export {
   APPROVAL_EXTENSION_AREA,
-  APPROVAL_SUMMARY_MAX_BYTES,
   MAX_APPROVAL_VERDICTS,
   StaleApprovalError,
   closedHeadApprovalBody,
@@ -254,15 +253,12 @@ export type { SteerRejectionCode } from './steer-control.js';
 
 export {
   assertTaskAttemptListLimit,
-  DEFAULT_ACTIVITY_BOUNDS,
-  DEFAULT_ACTIVITY_TTL_MS,
   DEFAULT_BOARD_CHANNEL_MAX_BYTES,
   DEFAULT_BOARD_TITLE_MAX_BYTES,
   DEFAULT_PRESENCE_DETAIL_MAX_BYTES,
   DEFAULT_PRESENCE_MINIMUM_INTERVAL_MS,
   DEFAULT_PRESENCE_TTL_MS,
 } from './coordination.js';
-export type { ActivityBounds } from './coordination.js';
 
 export {
   TRUTH_BATCH_MAX_RECORDS,

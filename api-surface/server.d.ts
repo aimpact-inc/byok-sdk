@@ -231,7 +231,9 @@
 // entry @byok-sdk/server/execution-core/canonical
 //   canonical -> dist/execution-core/canonical.d.ts
 //   hash -> dist/execution-core/canonical.d.ts
+//   sha256Hex -> dist/execution-core/canonical.d.ts
 // ==== @byok-sdk/server dist/execution-core/canonical.d.ts ====
+export declare function sha256Hex(text: string): string;
 export declare function hash(value: unknown): string;
 export declare function canonical(value: unknown): string;
 // ==== @byok-sdk/server dist/execution-core/core.d.ts ====

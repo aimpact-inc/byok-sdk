@@ -1,7 +1,6 @@
 import type { HostOfferPlainPayload, HostOfferSealedPayload } from '@byok-sdk/protocol';
 import type { ByokCloudOptions, EnqueuedAgentControl, EnqueuedOffer } from '../cloud.js';
-import { contentHash, type ContentHash, type ControlPlanePrincipal, type TenantId } from '@byok-sdk/core';
-import { isProviderProfileModelId } from '@byok-sdk/core/provider-model';
+import { contentHash, isProviderProfileModelId, type ContentHash, type ControlPlanePrincipal, type TenantId } from '@byok-sdk/core';
 import {
   AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY,
   NATIVE_SESSIONS_CAPABILITY,

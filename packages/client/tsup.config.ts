@@ -118,6 +118,19 @@ export default defineConfig({
         if (entry !== undefined) return { path: entry, external: true, sideEffects: false };
       });
     },
+  }, {
+    name: 'thin-pi-bin-helper-entry',
+    setup(build) {
+      // Keep the thin Pi bin shims free of the CLI helper dispatcher graph by
+      // routing their lazy helper re-entry through dist/index.js while preserving
+      // direct cli -> cli source imports under package-directions and bun tests.
+      build.onResolve({ filter: /^\.\.\/lifecycle\/sdk-reserved-helper-command\.js$/ }, args => {
+        if (/\/src\/bin\/byok-pi-(?:rpc|prepared|durable)\.ts$/.test(args.importer.replace(/\\/g, '/'))) {
+          return { path: '../index.js', external: true };
+        }
+        return undefined;
+      });
+    },
   }],
   // koffi is the win32 job-object backstop's native binding layer and an
   // `optionalDependencies` entry: it must stay a runtime resolution so a

@@ -1,5 +1,5 @@
 import type { AgentRef } from '@byok-sdk/protocol';
-import { hash } from '@byok-sdk/server/execution-core';
+import { hash } from '@byok-sdk/server/execution-core/canonical';
 
 interface BotPersonaProjectionApplyInput {
   readonly agentRef: AgentRef;

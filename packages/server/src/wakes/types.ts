@@ -44,12 +44,14 @@ export const WAKE_MAX_FUTURE_MS = 368 * 24 * 60 * 60_000;
 export function validateWakeKey(key: unknown): asserts key is string {
   if (typeof key !== 'string' || key.length < 1 || [...key].length > 256) throw new WakeInputError('WAKE_DEDUP_KEY_INVALID');
 }
+const utf8Encoder = new TextEncoder();
+
 export function validateWakeInput(input: WakeScheduleInput, now: number): WakeScheduleInput {
   validateWakeKey(input?.dedupKey);
   if (!Number.isSafeInteger(input.availableAt) || input.availableAt < 0 || input.availableAt - now > WAKE_MAX_FUTURE_MS) {
     throw new WakeInputError('WAKE_AVAILABLE_AT_INVALID');
   }
-  if (input.payload !== undefined && (typeof input.payload !== 'string' || Buffer.byteLength(input.payload, 'utf8') > 4096)) {
+  if (input.payload !== undefined && (typeof input.payload !== 'string' || utf8Encoder.encode(input.payload).byteLength > 4096)) {
     throw new WakeInputError('WAKE_PAYLOAD_TOO_LARGE');
   }
   return { dedupKey: input.dedupKey, availableAt: input.availableAt, ...(input.payload === undefined ? {} : { payload: input.payload }) };

@@ -13,7 +13,7 @@ import { homes as sourceHomes } from './package-homes.mjs';
  */
 export const rustArchitecture = {
   file: 'scripts/architecture/byok-rust-architecture.toml',
-  commit: '78179557fddac2cb3bd54c7824d3651d2775562d',
+  commit: 'b99e08a30ab7b7344c0df0ec360119ab949bfb21',
   sha256: '60baa7060ff233e610716339e9f40e904a8a681219b4ec093f55b2f37b735c2e',
 };
 

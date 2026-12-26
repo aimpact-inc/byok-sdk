@@ -24,7 +24,8 @@ import {
 import { SqliteProviderProfileStore } from './sqlite-profile-store';
 import { isSqliteAvailable, openSqliteDatabase } from './sqlite-support';
 import { ByokKeysError } from './errors';
-import { InMemorySecretStore, modelProviderSecretName } from './secret-store';
+import { InMemorySecretStore } from './secret-store';
+import { modelProviderSecretName } from './provider-credential-store';
 
 /**
  * The public launcher entry (#323) and the keyless launch (#325), through a

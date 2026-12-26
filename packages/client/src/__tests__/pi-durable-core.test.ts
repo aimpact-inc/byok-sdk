@@ -11,6 +11,7 @@ import os from 'node:os';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { admitReplica, acquireReplicaLock, replicaLockPath, resetReplica } from '../adapters/pi-durable/replica';
 import { DurableReplicaFormatError, openLocalDurableStorage } from '../adapters/pi-durable/storage';
+import { sqliteFileProbe } from '../util/sqlite-support';
 import { durableToolEnvironment } from '../adapters/pi-durable/environment';
 import { DurableViewProjection, projectDurableEvent } from '../adapters/pi-durable/events';
 const roots: string[] = [];
@@ -34,15 +35,15 @@ describe('durable replica and tool boundaries', () => {
     const { root, binding } = await setup(); const store = path.join(root, 'durable');
     const first = await admitReplica(store, binding), second = await admitReplica(store, { ...binding, taskId: 'task-b' });
     expect(first).not.toBe(second);
-    await writeFile(first, 'untrusted pending state'); const lock = await acquireReplicaLock(first, binding.leaseId);
+    await writeFile(first, 'untrusted pending state'); const lock = await acquireReplicaLock(first, binding.leaseId, sqliteFileProbe);
     try { await resetReplica(first); await expect(readFile(first)).rejects.toThrow(); }
     finally { lock.release(); }
   });
   it('holds its OS-backed sidecar lock after commit and releases on close', async () => {
     const { root, binding } = await setup(); const file = await admitReplica(path.join(root, 'durable'), binding);
-    const first = await acquireReplicaLock(file, 'lease-a');
-    await expect(acquireReplicaLock(file, 'lease-b')).rejects.toThrow('locked');
-    first.release(); const second = await acquireReplicaLock(file, 'lease-b'); second.release();
+    const first = await acquireReplicaLock(file, 'lease-a', sqliteFileProbe);
+    await expect(acquireReplicaLock(file, 'lease-b', sqliteFileProbe)).rejects.toThrow('locked');
+    first.release(); const second = await acquireReplicaLock(file, 'lease-b', sqliteFileProbe); second.release();
   });
   // A released 0.43.0 replica in rollback-journal mode; refusal must leave its bytes and directory as they were.
   const RELEASED_REPLICA = new URL('../../../../scripts/release/fixtures/stores/0.43.0/daemon-store/durable-replicas/fixture/durable-fixture.sqlite', import.meta.url);
@@ -51,7 +52,7 @@ describe('durable replica and tool boundaries', () => {
     const { root, binding } = await setup(); const file = await admitReplica(path.join(root, 'durable'), binding);
     const lockPath = replicaLockPath(file); await copyFile(RELEASED_REPLICA, lockPath);
     const before = await sha256(lockPath), entries = await readdir(path.dirname(lockPath));
-    await expect(acquireReplicaLock(file, binding.leaseId)).rejects.toThrow('another database');
+    await expect(acquireReplicaLock(file, binding.leaseId, sqliteFileProbe)).rejects.toThrow('another database');
     expect(await sha256(lockPath)).toBe(before);
     expect(await readdir(path.dirname(lockPath))).toEqual(entries);
   });
@@ -60,7 +61,7 @@ describe('durable replica and tool boundaries', () => {
     await copyFile(RELEASED_REPLICA, file);
     const fixture = new DatabaseSync(file); fixture.exec('UPDATE durable_schema SET version = version - 1'); fixture.close();
     const before = await sha256(file), entries = await readdir(path.dirname(file));
-    await expect(openLocalDurableStorage(file)).rejects.toBeInstanceOf(DurableReplicaFormatError);
+    await expect(openLocalDurableStorage(file, sqliteFileProbe)).rejects.toBeInstanceOf(DurableReplicaFormatError);
     expect(await sha256(file)).toBe(before);
     expect(await readdir(path.dirname(file))).toEqual(entries);
   });
@@ -69,7 +70,7 @@ describe('durable replica and tool boundaries', () => {
     const { root, binding } = await setup(); const file = await admitReplica(path.join(root, 'durable'), binding);
     const fixture = new DatabaseSync(file); fixture.exec('CREATE TABLE sqliteX_notes (v TEXT)'); fixture.close();
     const before = await sha256(file), entries = await readdir(path.dirname(file));
-    await expect(openLocalDurableStorage(file)).rejects.toBeInstanceOf(DurableReplicaFormatError);
+    await expect(openLocalDurableStorage(file, sqliteFileProbe)).rejects.toBeInstanceOf(DurableReplicaFormatError);
     expect(await sha256(file)).toBe(before);
     expect(await readdir(path.dirname(file))).toEqual(entries);
   });
@@ -94,14 +95,14 @@ describe('durable replica and tool boundaries', () => {
   it('refuses another task replica at the lock path whose schema is only in its WAL, without writing owner', async () => {
     const { root, binding } = await setup(); const file = await admitReplica(path.join(root, 'durable'), binding);
     const lockPath = replicaLockPath(file); await walOnlyCopy(replicaSource(), lockPath, '');
-    await expect(acquireReplicaLock(file, binding.leaseId)).rejects.toThrow('another database');
+    await expect(acquireReplicaLock(file, binding.leaseId, sqliteFileProbe)).rejects.toThrow('another database');
     const db = new DatabaseSync(lockPath);
     try { expect(db.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE name = 'owner'").get()).toEqual({ n: 0 }); } finally { db.close(); }
   });
   it('refuses an older replica whose schema is only in its WAL before pi-durable opens it', async () => {
     const { root, binding } = await setup(); const file = await admitReplica(path.join(root, 'durable'), binding);
     await walOnlyCopy(replicaSource(), file, 'UPDATE durable_schema SET version = version - 1');
-    await expect(openLocalDurableStorage(file)).rejects.toBeInstanceOf(DurableReplicaFormatError);
+    await expect(openLocalDurableStorage(file, sqliteFileProbe)).rejects.toBeInstanceOf(DurableReplicaFormatError);
     const db = new DatabaseSync(file);
     try {
       expect(db.prepare('SELECT version FROM durable_schema').get()).toEqual({ version: 1 });
@@ -114,9 +115,9 @@ describe('durable replica and tool boundaries', () => {
     const child = spawn(process.execPath, ['-e', code, `${file}.lock.sqlite`], { stdio: ['ignore','pipe','pipe'] });
     try {
       await new Promise<void>((resolve,reject) => { child.stdout.once('data', () => resolve()); child.once('error', reject); child.once('exit', () => reject(new Error('lock fixture exited'))); });
-      await expect(acquireReplicaLock(file, 'current-lease')).rejects.toThrow('locked');
+      await expect(acquireReplicaLock(file, 'current-lease', sqliteFileProbe)).rejects.toThrow('locked');
       child.kill('SIGKILL'); await once(child, 'close');
-      const current = await acquireReplicaLock(file, 'current-lease'); current.release();
+      const current = await acquireReplicaLock(file, 'current-lease', sqliteFileProbe); current.release();
     } finally { if (child.exitCode === null && child.signalCode === null) { child.kill('SIGKILL'); await once(child,'close'); } }
   });
   it('provider credentials are absent even when a tool requests inherited env', async () => {

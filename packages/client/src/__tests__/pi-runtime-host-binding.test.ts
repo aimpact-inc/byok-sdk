@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { extractPiConfigDigest, readPiHostConfig, serializePiHostConfig } from '../adapters/pi/runtime-host-binding';
+import { sqliteFileProbe } from '../util/sqlite-support';
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -44,9 +45,13 @@ describe('Pi child launch config digest', () => {
     const exit = vi.spyOn(process, 'exit').mockImplementation(() => { throw new Error('exit'); });
     vi.spyOn(process.stderr, 'write').mockReturnValue(true);
     try {
-      for (const run of [host.runPiRpcHost, host.runPiPreparedHost, host.runPiDurableHost]) {
+      for (const run of [
+        () => host.runPiRpcHost([]),
+        () => host.runPiPreparedHost([]),
+        () => host.runPiDurableHost([], sqliteFileProbe),
+      ]) {
         net.setDefaultAutoSelectFamilyAttemptTimeout(250);
-        await expect(run([])).rejects.toThrow();
+        await expect(run()).rejects.toThrow();
         expect(net.getDefaultAutoSelectFamilyAttemptTimeout()).toBe(3000);
       }
     } finally { exit.mockRestore(); vi.restoreAllMocks(); net.setDefaultAutoSelectFamilyAttemptTimeout(250); }

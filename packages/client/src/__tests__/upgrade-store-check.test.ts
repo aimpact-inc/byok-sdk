@@ -9,7 +9,7 @@ import type { LocalStoreId, StoreCompatibility } from '@byok-sdk/core';
 import { inspectDaemonStores } from '../diagnostics/store-compatibility';
 import { runUpgradeFromCheckCommand, runUpgradeStoreCheckCommand, UPGRADE_CHECK_REFUSED_EXIT_CODE } from '../bin/commands/upgrade';
 import { checkUpgradeFrom, type UpgradeFromReport } from '../lifecycle/upgrade-from';
-import { isSqliteAvailable } from '../util/sqlite-support';
+import { isSqliteAvailable, sqliteFileProbe } from '../util/sqlite-support';
 import { SqliteLocalTaskJournal } from '../daemon/journal/sqlite-journal';
 import { acquireReplicaLock, admitReplica, DURABLE_REPLICA_DIRNAME, replicaLockPath, resetReplica } from '../adapters/pi-durable/replica';
 import { openLocalDurableStorage } from '../adapters/pi-durable/storage';
@@ -203,7 +203,7 @@ describeSqlite('inspectDaemonStores', () => {
     const root = join(storeDir, DURABLE_REPLICA_DIRNAME);
     const healthy = await admitReplica(root, { ...binding, taskId: 'fixture' });
     cpSync(join(FIXTURES, index.fixtures.main!.stores['pi-durable']!), healthy);
-    const lock = await acquireReplicaLock(healthy, 'lease');
+    const lock = await acquireReplicaLock(healthy, 'lease', sqliteFileProbe);
     lock.release();
     const damaged = await admitReplica(root, { ...binding, taskId: 'fixture.lock' });
     expect(damaged.endsWith('durable-fixture.lock.sqlite')).toBe(true);
@@ -231,7 +231,7 @@ describeSqlite('inspectDaemonStores', () => {
     const directory = join(storeDir, DURABLE_REPLICA_DIRNAME, 'fixture');
     const replica = join(directory, 'durable-fixture.sqlite');
     for (const file of [replica, join(directory, 'durable-orphan.sqlite'), replicaLockPath(replica)]) {
-      const lock = await acquireReplicaLock(file, 'lease');
+      const lock = await acquireReplicaLock(file, 'lease', sqliteFileProbe);
       lock.release();
     }
     const before = treeState(storeDir);
@@ -251,15 +251,15 @@ describeSqlite('inspectDaemonStores', () => {
     expect(collision).toBe(replicaLockPath(healthy));
     const { BACKGROUND_CONTEXT } = await import('@earendil-works/chord/context');
     for (const file of [healthy, collision]) {
-      const lock = await acquireReplicaLock(file, 'lease');
+      const lock = await acquireReplicaLock(file, 'lease', sqliteFileProbe);
       try {
         await resetReplica(file);
-        const storage = await openLocalDurableStorage(file);
+        const storage = await openLocalDurableStorage(file, sqliteFileProbe);
         await storage.close(BACKGROUND_CONTEXT);
       } finally { lock.release(); }
     }
     // The lock path now holds the other task's replica: the writer refuses it rather than add owner to it.
-    await expect(acquireReplicaLock(healthy, 'lease')).rejects.toThrow('another database');
+    await expect(acquireReplicaLock(healthy, 'lease', sqliteFileProbe)).rejects.toThrow('another database');
     const compatibleBefore = treeState(storeDir);
     expect((await inspectDaemonStores({ storeDir })).find((result) => result.path === collision)?.verdict).toBe('accepted');
     expect(treeState(storeDir)).toEqual(compatibleBefore);

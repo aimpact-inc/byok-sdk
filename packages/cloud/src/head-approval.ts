@@ -33,7 +33,7 @@ import type { TaskAttempt } from './stores/ports.js';
 export { APPROVAL_EXTENSION_AREA, closedHeadApprovalBody };
 
 /** Maximum UTF-8 byte length of a plaintext approval summary. */
-export const APPROVAL_SUMMARY_MAX_BYTES = 16 * 1024;
+const APPROVAL_SUMMARY_MAX_BYTES = 16 * 1024;
 
 /** Maximum retained host verdicts per attempt (bounded FIFO). */
 export const MAX_APPROVAL_VERDICTS = 128;

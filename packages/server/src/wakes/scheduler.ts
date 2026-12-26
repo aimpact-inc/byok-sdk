@@ -3,11 +3,14 @@ import { WAKE_WAIT_MS, WakeClosedError, WakeHookMissingError, validateWakeInput,
   type WakeConsumer, type WakeRecord, type WakeScheduleInput, type WakeScheduleResult } from './types.js';
 
 interface Delivery { row: StoredWake; controller: AbortController; deliveredAt: number }
+const utf8Encoder = new TextEncoder();
+const utf8ByteLength = (text: string): number => utf8Encoder.encode(text).byteLength;
+
 function errorText(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
   let result = '', bytes = 0;
   for (const character of text) {
-    const size = Buffer.byteLength(character, 'utf8');
+    const size = utf8ByteLength(character);
     if (bytes + size > 1024) break;
     result += character; bytes += size;
   }
@@ -45,7 +48,7 @@ export class WakeScheduler {
       this.#clearTimer();
       const active = this.#active; this.#active = undefined;
       active?.controller.abort(new Error('wake_store_failed'));
-      console.error(`embedded wake queue stopped: store failure reasonBytes=${Buffer.byteLength(errorText(error), 'utf8')}`);
+      console.error(`embedded wake queue stopped: store failure reasonBytes=${utf8ByteLength(errorText(error))}`);
     });
   }
   #clearTimer(): void { if (this.#timer !== undefined) clearTimeout(this.#timer); this.#timer = undefined; }

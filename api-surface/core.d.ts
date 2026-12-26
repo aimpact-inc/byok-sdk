@@ -273,6 +273,7 @@
 //   isHeadApprovalClosed -> dist/approval.d.ts
 //   isLegalBoardTransition -> dist/board.d.ts
 //   isLegalObjectTransition -> dist/blob.d.ts
+//   isProviderProfileModelId -> dist/provider-model-id.d.ts
 //   isSkillPackPathSafe -> dist/local-skill.d.ts
 //   isTenantId -> dist/tenant.d.ts
 //   nonceSigningBytes -> dist/pairing.d.ts
@@ -430,7 +431,7 @@
 // entry @byok-sdk/core/provider-model
 //   PI_PROVIDER_MODEL_UNAVAILABLE_EXIT -> dist/provider-model.d.ts
 //   classifyModelProviderHttpError -> dist/provider-model.d.ts
-//   isProviderProfileModelId -> dist/provider-model.d.ts
+//   isProviderProfileModelId -> dist/provider-model-id.d.ts
 // entry @byok-sdk/core/sealed-payload
 //   MEMBER_CHAIN_OPS -> dist/sealed-payload/member-chain.d.ts
 //   MemberChainEntryV1 -> dist/sealed-payload/member-chain.d.ts
@@ -494,6 +495,7 @@
 //   readSqliteFileUnchanged -> dist/sqlite-node.d.ts
 //   readSqliteSnapshot -> dist/sqlite-node.d.ts
 //   secureSqliteFiles -> dist/sqlite-node.d.ts
+//   sqliteFileProbe -> dist/sqlite-node.d.ts
 //   sqliteFileUri -> dist/sqlite-node.d.ts
 //   sqliteOpenPath -> dist/sqlite-node.d.ts
 // entry @byok-sdk/core/system-tool
@@ -1625,6 +1627,7 @@ export declare function hpkeOpenBase(input: {
 export { tenantId, isTenantId, tenantKey, TENANT_ID_MAX_LENGTH, } from './tenant.js';
 export type { TenantId } from './tenant.js';
 export { principalTenant, } from './principals.js';
+export { isProviderProfileModelId } from './provider-model-id.js';
 export type { ControlPlanePrincipal, DevicePrincipal, Principal, } from './principals.js';
 export { ByokCoreError, CoreConflictError, isCoreError, isCoreConflictError, } from './errors.js';
 export type { CoreErrorCode } from './errors.js';
@@ -1952,8 +1955,10 @@ export interface ControlPlanePrincipal {
 }
 export type Principal = DevicePrincipal | ControlPlanePrincipal;
 export declare function principalTenant(principal: Principal): TenantId;
-// ==== @byok-sdk/core dist/provider-model.d.ts ====
+// ==== @byok-sdk/core dist/provider-model-id.d.ts ====
 export declare function isProviderProfileModelId(value: unknown): value is string;
+// ==== @byok-sdk/core dist/provider-model.d.ts ====
+export { isProviderProfileModelId } from './provider-model-id.js';
 export declare const PI_PROVIDER_MODEL_UNAVAILABLE_EXIT = 79;
 export declare function classifyModelProviderHttpError(status: number, payload: unknown): string;
 // ==== @byok-sdk/core dist/quota.d.ts ====
@@ -3076,6 +3081,8 @@ export declare function openProviderProvisioningSecret(input: {
 // ==== @byok-sdk/core dist/sqlite-node.d.ts ====
 import type { DatabaseSync } from 'node:sqlite';
 export declare const SQLITE_USER_OBJECT = "substr(name, 1, 7) <> 'sqlite_'";
+// support
+declare function loadSqlite(): typeof import("node:sqlite");
 export declare class SqliteReadOnlyOpenError extends Error {
     readonly path: string;
     constructor(path: string, options: {
@@ -3105,6 +3112,12 @@ export declare function secureSqliteFiles(dbPath: string, realpath?: boolean): v
 export declare function readSqliteSnapshot<T>(path: string, read: (db: DatabaseSync, copyPath: string) => T): T | undefined;
 export declare function sqliteOpenPath(path: string, platform?: NodeJS.Platform): string;
 export declare function sqliteFileUri(path: string, platform?: NodeJS.Platform): string;
+export declare const sqliteFileProbe: Readonly<{
+    userObjectFilter: "substr(name, 1, 7) <> 'sqlite_'";
+    loadSqliteModule: typeof loadSqlite;
+    openCopyReadOnly(path: string): DatabaseSync;
+    readFileUnchanged: typeof readSqliteFileUnchanged;
+}>;
 // ==== @byok-sdk/core dist/store-compatibility.d.ts ====
 export type LocalStoreId = 'server-sqlite' | 'client-journal' | 'keys-profile-store' | 'pi-durable' | 'bot-collaboration-ledger';
 export type StoreCompatibilityVerdict = 'accepted' | 'migration-required' | 'new-path-repair' | 'rejected' | 'absent';

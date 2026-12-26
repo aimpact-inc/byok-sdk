@@ -5,7 +5,7 @@ import { ByokKeysError } from './errors.js';
 import { modelApiUrl } from './url.js';
 import { piApiOf } from './pi-api.js';
 import { PiModelConfigSchema } from './pi-model-config.js';
-import { PI_CATALOG_IMAGE_MODELS } from './pi-model-catalog.generated.js';
+import { PI_WORKER_IMAGE_MODELS } from './pi-image-models.js';
 
 /**
  * The environment name the launcher delivers the key under to a prepared host,
@@ -73,7 +73,7 @@ export function buildPiProviderProjection(
   }
   const imageInput = modelId === profile.model
     ? profile.capabilities.includes('image-input')
-    : PI_CATALOG_IMAGE_MODELS[profile.provider_kind]?.[api]?.includes(modelId) === true;
+    : PI_WORKER_IMAGE_MODELS[profile.provider_kind]?.[api]?.includes(modelId) === true;
   if (!imageInput && requiredCapabilities.includes('image-input')) {
     throw new ByokKeysError('MODEL_PROVIDER_MODEL_NOT_FOUND', 'the selected Pi model lacks verified image input support');
   }

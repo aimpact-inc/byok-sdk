@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AGENT_INPUT_PREPARATION_CAPABILITY, createEnvelope } from '@byok-sdk/protocol';
 import { createDaemonWithAdapters, type Daemon, type DaemonConfig } from '../daemon/create-daemon';
+import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '../adapters/pi/input-preparation';
 import {
   ControlError,
   INPUT_PREPARATION_CANCEL_METHOD,
@@ -223,7 +224,11 @@ describe('B-P2 control surface: end to end over the real control socket', () => 
       mcpToolsets: { ...TOOLSETS },
       ...(options.enabled ? { inputPreparation: { limits: LIMITS, authorityResolver, counter } } : {}),
     };
-    daemon = createDaemonWithAdapters({agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubRuntimeAdapter('pi')]);
+    daemon = createDaemonWithAdapters(
+      { agentHome: testAgentHomeConfig(), storage: { scratchRoot: testScratchRoot() }, ...config },
+      [new StubRuntimeAdapter('pi')],
+      { inputPreparationCompiler: () => createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity()) },
+    );
     await daemon.pair('pairing-code');
     await daemon.start();
     const connected = await connectControlClient({ storeDir, productId: options.productId });
@@ -265,7 +270,7 @@ describe('B-P2 control surface: end to end over the real control socket', () => 
       storeDir,
       mcpToolsets: { ...TOOLSETS },
       inputPreparation: { limits: LIMITS, authorityResolver, counter },
-    }, [adapter]);
+    }, [adapter], { inputPreparationCompiler: () => createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity()) });
     await daemon.pair('pairing-code');
     // The daemon starts: the refusal is scoped to the lane, not to startup.
     await daemon.start();
@@ -402,7 +407,11 @@ describe('B-P2 control surface: end to end over the real control socket', () => 
       ...JSON.parse(line), artifactExpiresAt: new Date(0).toISOString(), recordExpiresAt: new Date(1).toISOString(),
     }));
     await fs.writeFile(logPath, lines.map((line) => JSON.stringify(line)).join('\n') + '\n');
-    daemon = createDaemonWithAdapters({agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() }, ...(config) }, [new StubRuntimeAdapter('pi')]);
+    daemon = createDaemonWithAdapters(
+      { agentHome: testAgentHomeConfig(), storage: { scratchRoot: testScratchRoot() }, ...config },
+      [new StubRuntimeAdapter('pi')],
+      { inputPreparationCompiler: () => createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity()) },
+    );
     await daemon.start();
     expect(await fs.readdir(path.join(storeDir, 'input-preparation', 'artifacts'))).toEqual([]);
     expect(await fs.readFile(logPath, 'utf8')).toBe('');

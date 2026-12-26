@@ -1,4 +1,9 @@
-import type { ModelProviderAdapter, ProviderAuthMode } from './provider-profile.js';
+import {
+  MODEL_PROVIDER_VENDOR_IDS,
+  type ModelProviderAdapter,
+  type ModelProviderVendorId,
+  type ProviderAuthMode,
+} from './provider-profile.js';
 
 /**
  * One vendor the SDK can address without the consumer typing its endpoint.
@@ -121,14 +126,9 @@ export const MODEL_PROVIDER_VENDORS = {
     'https://ai-gateway.vercel.sh/v1',
     'AI_GATEWAY_API_KEY',
   ),
-} as const satisfies Record<string, ModelProviderVendor>;
+} as const satisfies Record<ModelProviderVendorId, ModelProviderVendor>;
 
-export type ModelProviderVendorId = keyof typeof MODEL_PROVIDER_VENDORS;
-
-/** Catalog vendor ids; `MODEL_PROVIDER_KINDS` is this list plus `custom`. */
-export const MODEL_PROVIDER_VENDOR_IDS = Object.keys(
-  MODEL_PROVIDER_VENDORS,
-) as readonly ModelProviderVendorId[];
+export { MODEL_PROVIDER_VENDOR_IDS, type ModelProviderVendorId };
 
 /**
  * The catalog entry for a provider kind, or `undefined` for `custom`, which

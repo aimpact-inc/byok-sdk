@@ -17,7 +17,8 @@ import { AgentHomeManager } from '../agent-home';
 import { AgentSessionHandoffStore, sessionFileName } from '../daemon/agent-session-handoff-store';
 import { SqliteLocalTaskJournal } from '../daemon/journal/sqlite-journal';
 import { JournalIntegrityError, journalHash, type JournalIdentity } from '../daemon/journal/journal';
-import { acquireReplicaLock } from '../adapters/pi-durable/replica';
+import { acquireReplicaLock, createDurableReplicaRetention } from '../adapters/pi-durable/replica';
+import { sqliteFileProbe } from '../util/sqlite-support';
 import { defaultScratchRoot, ScratchRoot, ScratchRootPathError, validateScratchRoot } from '../daemon/retention/scratch';
 import { createRetentionRegistry } from '../daemon/retention/producers';
 import { RetentionSweeper } from '../daemon/retention/sweeper';
@@ -39,7 +40,7 @@ async function fixture(input:{max?:number;journal?:SqliteLocalTaskJournal;home?:
  const store=input.store??testScratchRoot();let time=Date.parse('2026-10-14T00:00:00.000Z');const clock=()=>new Date(time);
  const config=resolveStorageConfig(store,{scratchRoot:testScratchRoot(),retention:{maxDeletionsPerPass:input.max??256,ttlMs:input.ttlMs,maxPassDurationMs:input.maxPassDurationMs??DAY},...(input.budget?{budget:input.budget}:{})});
  const scratch=new ScratchRoot(config.scratchRoot,clock);await scratch.open();
- const registry=createRetentionRegistry({storeDir:store,scratch,config,clock,journal:()=>input.journal,identity:()=>identity,preparation:()=>undefined,
+ const registry=createRetentionRegistry({storeDir:store,scratch,config,clock,journal:()=>input.journal,identity:()=>identity,preparation:()=>undefined,durableReplica:createDurableReplicaRetention(sqliteFileProbe),
   ...(input.home?{home:input.home,handoffs:new AgentSessionHandoffStore()}:{}),...(input.usageScanLimit===undefined?{}:{usageScanLimit:input.usageScanLimit}),...(input.piSessionDir===undefined?{}:{piSessionDir:input.piSessionDir}),...(input.agySessionStore===undefined?{}:{agySessionStore:input.agySessionStore}),limits:input.limits??untimedLimits});
  const pressure=new StoragePressure(config.budget),failures:string[]=[];
  const sweeper=new RetentionSweeper({registry,config,clock,pressure,freeBytes:async()=>input.freeBytes??1_000_000_000,jitter:(_s,ms)=>ms,onFailure:(_t,id,code,taskId,file)=>{failures.push([id,code,...(taskId===undefined?[]:[taskId]),...(file===undefined?[]:[file])].join(':'));}});
@@ -270,7 +271,7 @@ it('a journal that ignores the after cursor fails the confirmed-journal sweep wi
 it('locked and unknown replicas survive; journal-terminal replicas require an exclusive lock before deletion',async()=>{
  const store=testScratchRoot(),journal=new SqliteLocalTaskJournal({storeDir:store});cleanups.push(()=>journal.close());await terminal(journal,'locked','pending');await terminal(journal,'closed','pending');
  const root=path.join(store,'durable-replicas','a'.repeat(64));await fs.mkdir(root,{recursive:true});const files=Object.fromEntries(['locked','closed','unknown'].map(id=>[id,path.join(root,`durable-${id}.sqlite`)]));
- for(const file of Object.values(files))await fs.writeFile(file,'transcript');const lock=await acquireReplicaLock(files.locked!,'test');cleanups.push(async()=>lock.release());
+ for(const file of Object.values(files))await fs.writeFile(file,'transcript');const lock=await acquireReplicaLock(files.locked!,'test',sqliteFileProbe);cleanups.push(async()=>lock.release());
  const f=await fixture({store,journal});await f.sweeper.runPass('startup');expect(await exists(files.locked!)).toBe(true);expect(await exists(files.unknown!)).toBe(true);expect(await exists(files.closed!)).toBe(false);
 });
 it('home maintenance shares the Attempt base lease, preserves tombstones and releases reservations on corrupt-marker refusal',async()=>{

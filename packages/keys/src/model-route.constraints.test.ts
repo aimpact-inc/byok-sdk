@@ -32,13 +32,13 @@ describe('@byok-sdk/keys/model-route entry boundary', () => {
 
   it('loads only browser-safe modules', () => {
     expect(closure.modules).toEqual([
-      'errors.ts',
       'model-route.ts',
       'pi-api.ts',
       'pi-model-catalog.generated.ts',
       'pi-model-config.ts',
       'pi-runtime-defaults.generated.ts',
       'provider-catalog.ts',
+      'provider-profile-error.ts',
       'provider-profile.ts',
       'secret-value.ts',
       'url.ts',

@@ -7,7 +7,7 @@ import { InMemoryProviderProfileStore } from './profile-store';
 import type { ProviderProfileStore } from './profile-store';
 import { ProviderRegistry, type ProviderConfiguration } from './registry';
 import { InMemorySecretStore } from './secret-store';
-import type { ModelProviderSecretName } from './secret-store';
+import type { ModelProviderSecretName } from './provider-credential-store';
 
 const CANARY = 'sk-canary-registry-0001';
 

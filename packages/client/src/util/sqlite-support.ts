@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { secureSqliteFiles, sqliteFileUri, sqliteOpenPath } from '@byok-sdk/core/sqlite-node';
+import { readSqliteFileUnchanged, secureSqliteFiles, SQLITE_USER_OBJECT, sqliteFileUri, sqliteOpenPath } from '@byok-sdk/core/sqlite-node';
 import type { DatabaseSync } from 'node:sqlite';
 
 export type JournalOpenStep =
@@ -107,3 +107,11 @@ export function openSqliteCopyReadOnly(path: string): DatabaseSync {
 export function secureJournalFilePermissions(dbPath: string): void {
   secureSqliteFiles(dbPath);
 }
+
+/** Store-owned SQLite safety probe structurally matching `runtime-contract/durable-replica.ts#SqliteFileProbe`. */
+export const sqliteFileProbe = Object.freeze({
+  userObjectFilter: SQLITE_USER_OBJECT,
+  loadSqliteModule,
+  openCopyReadOnly: openSqliteCopyReadOnly,
+  readFileUnchanged: readSqliteFileUnchanged,
+});

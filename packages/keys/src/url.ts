@@ -1,4 +1,4 @@
-import { ByokKeysError } from './errors.js';
+import { ProviderProfileError } from './provider-profile-error.js';
 
 /**
  * Normalize a provider base URL, fail-closed.
@@ -16,7 +16,7 @@ export function normalizeProviderUrl(value: string): string {
   try {
     url = new URL(value);
   } catch {
-    throw new ByokKeysError(
+    throw new ProviderProfileError(
       'PROVIDER_URL_INVALID',
       'Provider base URL must be absolute',
     );
@@ -29,13 +29,13 @@ export function normalizeProviderUrl(value: string): string {
     (url.protocol !== 'https:' &&
       !(url.protocol === 'http:' && isLoopbackHost(url.hostname)))
   ) {
-    throw new ByokKeysError(
+    throw new ProviderProfileError(
       'PROVIDER_URL_INVALID',
       'Provider URL requires HTTPS; HTTP is allowed only for localhost',
     );
   }
   if (isPrivateNetworkLiteral(url.hostname) && !isLoopbackHost(url.hostname)) {
-    throw new ByokKeysError(
+    throw new ProviderProfileError(
       'PROVIDER_URL_INVALID',
       'Private-network provider IPs are not allowed',
     );

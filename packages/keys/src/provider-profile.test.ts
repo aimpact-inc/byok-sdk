@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ByokKeysError } from './errors';
+import { ProviderProfileError } from './provider-profile-error';
 import {
   ModelProviderProfileSchema,
   parseModelProviderProfile,
@@ -42,16 +42,16 @@ const anthropicProfile = (
 const expectRejected = (
   value: unknown,
   code = 'PROVIDER_PROFILE_INVALID',
-): ByokKeysError => {
+): ProviderProfileError => {
   let thrown: unknown;
   try {
     parseModelProviderProfile(value);
   } catch (error) {
     thrown = error;
   }
-  expect(thrown).toBeInstanceOf(ByokKeysError);
-  expect((thrown as ByokKeysError).code).toBe(code);
-  return thrown as ByokKeysError;
+  expect(thrown).toBeInstanceOf(ProviderProfileError);
+  expect((thrown as ProviderProfileError).code).toBe(code);
+  return thrown as ProviderProfileError;
 };
 
 describe('ModelProviderProfileSchema', () => {

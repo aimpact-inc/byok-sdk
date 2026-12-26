@@ -25,6 +25,7 @@ export type { TenantId } from './tenant.js';
 export {
   principalTenant,
 } from './principals.js';
+export { isProviderProfileModelId } from './provider-model-id.js';
 export type {
   ControlPlanePrincipal,
   DevicePrincipal,

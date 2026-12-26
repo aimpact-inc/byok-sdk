@@ -1,5 +1,6 @@
 import type { RowPlace } from '@byok-sdk/core';
 import type { ApplicationRowCodec, ApplicationRowEntry, Json } from '@byok-sdk/server/execution-core';
+import { utf8ByteLength } from './rules/utf8.js';
 
 const K8_AREA_PREFIX = 'k8.';
 const AREA_META = 'k8.meta';
@@ -383,7 +384,7 @@ export const botCollaborationRowCodec: ApplicationRowCodec = Object.freeze({
       }
     }
     const frame = JSON.stringify(root);
-    if (Buffer.byteLength(frame, 'utf8') > FRAME_MAX_BYTES) {
+    if (utf8ByteLength(frame) > FRAME_MAX_BYTES) {
       throw new Error('K8 collaboration frame is too large: a state field has no row layout');
     }
     metaEntries.unshift({ key: 'frame', body: frame });

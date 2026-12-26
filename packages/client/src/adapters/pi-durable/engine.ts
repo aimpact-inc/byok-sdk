@@ -6,12 +6,13 @@ import type { Models } from '@earendil-works/pi-ai/models';
 import { durableToolEnvironment } from './environment.js';
 import { DurableViewProjection, type DurableEvent } from './events.js';
 import { durableToolDenial } from './guard.js';
-import { acquireReplicaLock, resetReplica, type DurableReplicaBinding } from './replica.js';
+import { acquireReplicaLock, resetReplica, type DurableReplicaBinding, type SqliteFileProbe } from './replica.js';
 import { openLocalDurableStorage, type DurableStorageFactory } from './storage.js';
 import { isPiModelUnavailable, PI_MODEL_UNAVAILABLE_REASON } from '../pi/events.js';
 
 export interface DurableEngineInput {
   file: string; replicaRoot: string; binding: DurableReplicaBinding;
+  sqliteProbe: SqliteFileProbe;
   models: Models; model: { provider: string; modelId: string }; instruction: string;
   resume: boolean; tools?: readonly ToolRegistration[]; ambient: NodeJS.ProcessEnv;
   storageFactory?: DurableStorageFactory<string>;
@@ -63,7 +64,7 @@ async function entriesFrom(conversation: Conversation, minEntryId: number, maxEn
 /** The worker owns the lock until Harness, tools and storage have quiesced. */
 export async function openDurableEngine(input: DurableEngineInput) {
   const ctx = BACKGROUND_CONTEXT;
-  const lock = await acquireReplicaLock(input.file, input.binding.leaseId);
+  const lock = await acquireReplicaLock(input.file, input.binding.leaseId, input.sqliteProbe);
   const env = durableToolEnvironment(input.binding.canonicalHome, input.ambient, input.shellOwnership);
   let harness: Harness | undefined;
   let closed = false;
@@ -89,7 +90,9 @@ export async function openDurableEngine(input: DurableEngineInput) {
       },
     })] });
     const registry = createRegistry(); registry.install(extension);
-    harness = await Harness.open(await (input.storageFactory ?? openLocalDurableStorage)(input.file), {
+    harness = await Harness.open(
+      await (input.storageFactory ?? ((location: string) => openLocalDurableStorage(location, input.sqliteProbe)))(input.file),
+      {
       models: input.models, identity: DURABLE_HARNESS_IDENTITY, registry, env: () => env, settings: DURABLE_HARNESS_SETTINGS,
     }, ctx);
     // inspect is read-only and never enables scheduling. Unknown replica work cannot grant authority.

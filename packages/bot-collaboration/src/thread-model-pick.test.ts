@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MODEL_PROFILES } from '@byok-sdk/protocol';
 import type { CollaborationState } from './model.js';
 import { assignThreadProviders, availableProviderModels, selectThreadProviders, threadChoices, threadModelPick, threadWithheld, validateProviderConfiguration, type BotExecutionTemplate, type BotRuntimeAccess } from './providers.js';
 import { composeBotExecution } from './team.js';
@@ -52,9 +53,9 @@ describe('composer thread model pick (ADR-064 D6, #2856 W7)', () => {
 
   it('allows unread/read_failed for the picked model only, reports unavailable/reauth_required/provider_exhausted fallbacks, and records them in assignThreadProviders (#3464)', () => {
     const classified = {
-      'claude:opus': { ...template('claude', 'opus'), logicalModelId: 'opus' },
-      'claude:sonnet': { ...template('claude', 'sonnet'), logicalModelId: 'sonnet' },
-      'codex:sol': { ...template('codex', 'sol'), logicalModelId: 'sol' },
+      'claude:opus': { ...template('claude', 'opus'), logicalModelId: 'opus', modelProfile: MODEL_PROFILES.opus },
+      'claude:sonnet': { ...template('claude', 'sonnet'), logicalModelId: 'sonnet', modelProfile: MODEL_PROFILES.sonnet },
+      'codex:sol': { ...template('codex', 'sol'), logicalModelId: 'sol', modelProfile: MODEL_PROFILES.sol },
     } as Record<string, BotExecutionTemplate>;
     const rt: BotRuntimeAccess = {
       turnAdmitted: () => true,
@@ -92,8 +93,8 @@ describe('composer thread model pick (ADR-064 D6, #2856 W7)', () => {
 
   it('gives a thread no runtime that the user lets run only without asking, and says why the pick was not used, until the user turns that on', () => {
     const rows = {
-      'agy:pro': { ...template('agy', 'pro'), logicalModelId: 'opus' },
-      'codex:sol': { ...template('codex', 'sol'), logicalModelId: 'sol' },
+      'agy:pro': { ...template('agy', 'pro'), logicalModelId: 'opus', modelProfile: MODEL_PROFILES.opus },
+      'codex:sol': { ...template('codex', 'sol'), logicalModelId: 'sol', modelProfile: MODEL_PROFILES.sol },
     } as Record<string, BotExecutionTemplate>;
     const adapter = (id: string, onlyWithoutAsking: boolean) => ({ descriptor: {
       id, onlyWithoutAsking, coordinator: 'tools-off', selectionModes: ['subscription'], readerResourceFolders: true, capabilities: { resume: true },

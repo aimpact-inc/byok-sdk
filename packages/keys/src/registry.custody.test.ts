@@ -16,7 +16,8 @@ import type { CommandRunner } from './command-runner';
 import { LinuxSecretServiceSecretStore } from './linux-secret-service';
 import { MacOsKeychainSecretStore } from './macos-keychain';
 import { observeProviderCredentials } from './fixtures/observe-provider-credentials';
-import { InMemorySecretStore, type SecretStore, type ModelProviderSecretName, modelProviderSecretName } from './secret-store';
+import { InMemorySecretStore, type SecretStore } from './secret-store';
+import { modelProviderSecretName, type ModelProviderSecretName } from './provider-credential-store';
 import { SqliteProviderProfileStore, providerConfigurationLockPath } from './sqlite-profile-store';
 import { isSqliteAvailable } from './sqlite-support';
 

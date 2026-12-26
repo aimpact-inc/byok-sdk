@@ -165,3 +165,16 @@ export function sqliteFileUri(path: string, platform: NodeJS.Platform = process.
   }
   return `file:${encoded}`;
 }
+
+/** Store-owned SQLite safety probe injected into worker durable-replica helpers. */
+export const sqliteFileProbe = Object.freeze({
+  userObjectFilter: SQLITE_USER_OBJECT,
+  loadSqliteModule: loadSqlite,
+  openCopyReadOnly(path: string): DatabaseSync {
+    const { DatabaseSync } = loadSqlite();
+    const fs = builtin('node:fs');
+    const settled = !fs.existsSync(`${path}-wal`) && !fs.existsSync(`${path}-journal`);
+    return new DatabaseSync(settled ? `${sqliteFileUri(path)}?mode=ro&immutable=1` : path, { readOnly: true });
+  },
+  readFileUnchanged: readSqliteFileUnchanged,
+});

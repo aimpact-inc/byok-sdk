@@ -1,5 +1,6 @@
 export { ByokKeysError, BYOK_KEYS_ERROR_CODES } from './errors.js';
 export type { ByokKeysErrorCode } from './errors.js';
+export { ProviderProfileError } from './provider-profile-error.js';
 export {
   PiModelConfigSchema,
   PI_THINKING_LEVELS,
@@ -97,10 +98,11 @@ export {
   InMemorySecretStore,
   assertSharedSecretValue,
   decodeStrictBase64Utf8,
-  modelProviderSecretName,
 } from './secret-store.js';
+export { modelProviderSecretName } from './provider-credential-store.js';
+export type { ModelProviderSecretName } from './provider-credential-store.js';
 export { PROVIDER_PROVISIONING_SECRET_MAX_BYTES } from './secret-value.js';
-export type { ModelProviderSecretName, SecretStore } from './secret-store.js';
+export type { SecretStore } from './secret-store.js';
 
 export {
   DEFAULT_KEYCHAIN_SECRET_STORAGE_PREFIX,

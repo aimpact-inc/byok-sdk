@@ -13,7 +13,7 @@ import {
   PI_LAUNCHER_RUNTIME_ENTRIES, PI_PROJECTED_KEY_ENV, assertPiLaunchArgs, buildPiPreparedArgs, buildPiProviderArgs,
   buildPiProviderProjection, piProjectionProviderId, type PiLauncherRuntimeEntry,
 } from './pi-provider-projection.js';
-import { bindProviderCredentialStore } from './provider-credential-store.js';
+import { bindProviderCredentialStore, modelProviderSecretName } from './provider-credential-store.js';
 import type { ProviderProfileStore } from './profile-store.js';
 import {
   ProviderModelCapabilitySchema,
@@ -26,7 +26,7 @@ import {
   exactProviderProfileBinding,
   type ExactProviderProfileBinding,
 } from './provider-profile-binding.js';
-import { type SecretStore, modelProviderSecretName } from './secret-store.js';
+import type { SecretStore } from './secret-store.js';
 import { secretStoreCall } from './secret-store-call.js';
 
 export interface PiProviderLauncherOptions {

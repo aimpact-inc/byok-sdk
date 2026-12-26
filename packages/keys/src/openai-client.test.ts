@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { ByokKeysError } from './errors';
+import { ProviderProfileError } from './provider-profile-error';
 import {
   OpenAiCompatibleChatClient,
   chatCompletionText,
@@ -250,8 +251,8 @@ describe('OpenAiCompatibleChatClient', () => {
     } catch (error) {
       thrown = error;
     }
-    expect(thrown).toBeInstanceOf(ByokKeysError);
-    expect((thrown as ByokKeysError).code).toBe('PROVIDER_URL_INVALID');
+    expect(thrown).toBeInstanceOf(ProviderProfileError);
+    expect((thrown as ProviderProfileError).code).toBe('PROVIDER_URL_INVALID');
   });
 
   it('reports remoteDataTransfer false only for loopback providers', () => {
