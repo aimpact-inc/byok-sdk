@@ -14,17 +14,16 @@ import {
   verifyAgentMemoryFilesystemHelper,
 } from '@byok-sdk/platform';
 import { helperAgentMemoryBackend } from '../daemon/agent-memory-backend';
-import { hasAgentMemoryHelperBuild } from './fixtures/agent-memory-helper-build';
+import { hasAgentMemoryHelperBuild, helperDirectory } from './fixtures/agent-memory-helper-build';
 import { AgentHomeManager } from '../agent-home';
 
 const roots: string[] = [];
 afterEach(async () => { await Promise.all(roots.splice(0).map(root => fs.rm(root, { recursive: true, force: true }))); });
-const directory = new URL('../../dist/native/agent-memory-fs/', import.meta.url);
 
 describe.skipIf(!hasAgentMemoryHelperBuild())('SDK Agent memory helper release content digest', () => {
   it.each(['arm64', 'x64'])('binds the %s image and rejects code, metadata, architecture and format changes', arch => {
-    const bytes = readFileSync(new URL(`darwin-${arch}`, directory));
-    const manifest = JSON.parse(readFileSync(new URL('manifest.json', directory), 'utf8'));
+    const bytes = readFileSync(new URL(`darwin-${arch}`, helperDirectory));
+    const manifest = JSON.parse(readFileSync(new URL('manifest.json', helperDirectory), 'utf8'));
     expect(agentMemoryHelperDigest(bytes, arch)).toBe(manifest.entries[`darwin-${arch}`].digest);
     const changed = Buffer.from(bytes);
     changed[16384] = changed[16384]! ^ 1;
@@ -53,8 +52,8 @@ describe.skipIf(!hasAgentMemoryHelperBuild())('SDK Agent memory helper release c
   });
 
   it('binds the win32-x64 PE image and admits only a certificate table at the end', () => {
-    const bytes = readFileSync(new URL('win32-x64.exe', directory));
-    const manifest = JSON.parse(readFileSync(new URL('manifest.json', directory), 'utf8'));
+    const bytes = readFileSync(new URL('win32-x64.exe', helperDirectory));
+    const manifest = JSON.parse(readFileSync(new URL('manifest.json', helperDirectory), 'utf8'));
     const digest = agentMemoryHelperPeDigest(bytes);
     expect(manifest.entries['win32-x64']).toEqual({ file: 'win32-x64.exe', digestAlgorithm: 'pe-content-v1', digest });
     expect(agentMemoryHelperTargetDigest('win32-x64', bytes)).toBe(digest);
@@ -94,15 +93,15 @@ describe.skipIf(!hasAgentMemoryHelperBuild())('SDK Agent memory helper release c
     ]) expect(() => agentMemoryHelperPeDigest(invalid)).toThrow('Invalid Agent memory helper PE image');
     const machine = Buffer.from(bytes); machine.writeUInt16LE(0xaa64, optional - 20);
     expect(() => agentMemoryHelperPeDigest(machine)).toThrow('Invalid Agent memory helper PE image');
-    expect(() => agentMemoryHelperPeDigest(readFileSync(new URL('darwin-x64', directory)))).toThrow('Invalid Agent memory helper PE image');
-    expect(() => agentMemoryHelperTargetDigest('win32-x64', readFileSync(new URL('darwin-arm64', directory)))).toThrow();
+    expect(() => agentMemoryHelperPeDigest(readFileSync(new URL('darwin-x64', helperDirectory)))).toThrow('Invalid Agent memory helper PE image');
+    expect(() => agentMemoryHelperTargetDigest('win32-x64', readFileSync(new URL('darwin-arm64', helperDirectory)))).toThrow();
     expect(() => agentMemoryHelperTargetDigest('win32-arm64', bytes)).toThrow('Unknown Agent memory helper target');
   });
 
   (process.platform === 'darwin' ? it : it.skip).each(['arm64', 'x64'])('allows real product re-signing for %s and still binds code', async arch => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-helper-resign-'));
     roots.push(root);
-    const source = readFileSync(new URL(`darwin-${arch}`, directory));
+    const source = readFileSync(new URL(`darwin-${arch}`, helperDirectory));
     const target = path.join(root, 'helper');
     await fs.writeFile(target, source, { mode: 0o700 });
     execFileSync('codesign', ['--force', '--sign', '-', '--identifier', 'test.byok.product.helper', '--options', 'runtime', target]);
