@@ -21,7 +21,7 @@ try {
   const release = JSON.parse(readFileSync(path.join(artifacts, 'release-manifest.json'), 'utf8'));
   mkdirSync(ship);
   const dependencies = {};
-  for (const name of ['@byok-sdk/core', '@byok-sdk/protocol', '@byok-sdk/cloud', '@byok-sdk/server', '@byok-sdk/client']) {
+  for (const name of ['@byok-sdk/core', '@byok-sdk/kernel', '@byok-sdk/protocol', '@byok-sdk/cloud', '@byok-sdk/server', '@byok-sdk/client']) {
     const entry = release.packages.find(item => item.package === name);
     assert.equal(entry.version, release.releaseVersion);
     const bytes = readFileSync(path.join(artifacts, entry.file));

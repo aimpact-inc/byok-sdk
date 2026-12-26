@@ -239,7 +239,7 @@ const REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
  * imports in the built dist of client, server and protocol. A test recomputes
  * this closure from the dist files.
  */
-export const SDK_RUNTIME_PACKAGES = ['client', 'server', 'protocol', 'core', 'cloud'] as const;
+export const SDK_RUNTIME_PACKAGES = ['client', 'server', 'protocol', 'core', 'kernel', 'cloud'] as const;
 
 /** Hex SHA-256 over every built file in `dist` except type declarations and source maps; `null` without a dist. */
 export function distTreeSha256(distRoot: string): string | null {
