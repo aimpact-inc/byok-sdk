@@ -11,8 +11,9 @@ import { helperToolchain, verifyCommittedHelperPin } from './agent-memory-helper
 const installRoot = process.argv[2];
 if (!installRoot) throw new Error('Expected an isolated installed package root');
 const require = createRequire(path.join(installRoot, 'package.json'));
-const root = path.dirname(require.resolve('@byok-sdk/client/package.json'));
-const directory = path.join(root, 'dist/native/agent-memory-fs');
+const platformRoot = path.dirname(require.resolve('@byok-sdk/platform/package.json'));
+const deviceRoot = path.dirname(require.resolve('@byok-sdk/device/package.json'));
+const directory = path.join(platformRoot, 'dist/native/agent-memory-fs');
 const manifest = JSON.parse(readFileSync(path.join(directory, 'manifest.json'), 'utf8'));
 assert.equal(manifest.version, 2);
 assert.equal(manifest.signingPolicy, 'product-resigning-allowed');
@@ -26,16 +27,17 @@ assert.deepEqual(Object.fromEntries(Object.entries(manifest.entries).map(([targe
 for (const [target, entry] of Object.entries(manifest.entries)) {
   assert.equal(agentMemoryHelperTargetDigest(target, readFileSync(path.join(directory, entry.file))), entry.digest);
 }
-const clientManifest = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
-const memory = await import(pathToFileURL(path.resolve(root, clientManifest.exports['./agent-memory'].import)));
+const platformManifest = JSON.parse(readFileSync(path.join(platformRoot, 'package.json'), 'utf8'));
+const deviceManifest = JSON.parse(readFileSync(path.join(deviceRoot, 'package.json'), 'utf8'));
+const memory = await import(pathToFileURL(path.resolve(deviceRoot, deviceManifest.exports['./agent-memory'].import)));
 const target = `${process.platform}-${process.arch}`;
 if (Object.hasOwn(manifest.entries, target)) {
-  const sdk = await import(pathToFileURL(path.resolve(root, clientManifest.exports['.'].import)));
+  const platformSdk = await import(pathToFileURL(path.resolve(platformRoot, platformManifest.exports['.'].import)));
   const relocated = mkdtempSync(path.join(tmpdir(), 'byok-packed-helper-assets-'));
   const expectedName = manifest.entries[target].file;
   try {
     assert.equal(memory.resolveAgentMemoryFilesystemHelper(), realpathSync(path.join(directory, expectedName)));
-    await sdk.copyAgentMemoryHelperAssets({ outDir: relocated, platform: process.platform });
+    await platformSdk.copyAgentMemoryHelperAssets({ outDir: relocated, platform: process.platform });
     assert.equal(memory.resolveAgentMemoryFilesystemHelper(relocated), realpathSync(path.join(relocated, expectedName)));
   } finally {
     rmSync(relocated, { recursive: true, force: true });
@@ -78,13 +80,13 @@ if (process.platform === 'win32') {
   }
 }
 if (process.platform === 'darwin') {
-  const sdk = await import(pathToFileURL(path.resolve(root, clientManifest.exports['.'].import)));
+  const deviceSdk = await import(pathToFileURL(path.resolve(deviceRoot, deviceManifest.exports['.'].import)));
   const bin = memory.resolveAgentMemoryFilesystemHelper();
   const original = readFileSync(bin);
   const manifestFile = path.join(directory, 'manifest.json');
   const originalManifest = readFileSync(manifestFile);
   const scratch = mkdtempSync(path.join(tmpdir(), 'byok-packed-helper-'));
-  const binding = await new sdk.AgentHomeManager({ hostStorageRoot: scratch }).prepare({ agentId: 'packed-helper', profileRevision: 'p1' });
+  const binding = await new deviceSdk.AgentHomeManager({ hostStorageRoot: scratch }).prepare({ agentId: 'packed-helper', profileRevision: 'p1' });
   const open = () => memory.openAgentMemoryFilesystemHelper({ helperBin: bin, canonicalHome: binding.lease.canonicalHome, ancestorRoot: binding.resolution.hostStorageRoot, homeIdentity: binding.lease.homeIdentity });
   try {
     let filesystem = await open();
@@ -98,7 +100,7 @@ if (process.platform === 'darwin') {
     writeFileSync(bin, changed);
     await assert.rejects(open(), /deployment digest mismatch/);
     const daemonConfig = { productName: 'Packed helper', productId: 'packed-helper', serverUrl: 'http://localhost:1', storeDir: path.join(scratch, 'store'), agentHome: { hostStorageRoot: scratch }, localAgentRelease: { version: '0.0.0-test' }, agentMemoryExport: true };
-    assert.throws(() => sdk.createDaemonWithAdapters(daemonConfig, []), /deployment digest mismatch/);
+    assert.throws(() => deviceSdk.createDaemonWithAdapters(daemonConfig, []), /deployment digest mismatch/);
     const forgedManifest = structuredClone(manifest);
     forgedManifest.entries[`darwin-${process.arch}`].digest = agentMemoryHelperDigest(changed, process.arch);
     writeFileSync(manifestFile, JSON.stringify(forgedManifest));
@@ -107,7 +109,7 @@ if (process.platform === 'darwin') {
     writeFileSync(bin, original);
     for (const patch of [{ protocol: 1 }, { helperVersion: 'wrong' }, { entries: {} }]) {
       writeFileSync(manifestFile, JSON.stringify({ ...manifest, ...patch }));
-      assert.throws(() => sdk.createDaemonWithAdapters(daemonConfig, []), /manifest mismatch|target mismatch/);
+      assert.throws(() => deviceSdk.createDaemonWithAdapters(daemonConfig, []), /manifest mismatch|target mismatch/);
     }
     writeFileSync(manifestFile, originalManifest);
     const wrongArch = process.arch === 'arm64' ? 'x64' : 'arm64';

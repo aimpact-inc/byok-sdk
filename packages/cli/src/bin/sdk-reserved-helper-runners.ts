@@ -1,5 +1,10 @@
 import type { Readable } from 'node:stream';
-import { type ControlClient, connectControlClient } from '@byok-sdk/device/internal/cli-control';
+import {
+  type ControlClient,
+  connectControlClient,
+  serveAgentMemoryDescriptorOverStdio,
+  serveGrantedAgentMemoryMcpOverStdio,
+} from '@byok-sdk/device/internal/cli-control';
 import { serveAgentMessageMcpOverStdio, type AgentMessageMcpDeps } from './agent-message-mcp-server.js';
 import { serveAgentResultMcpOverStdio, type AgentResultMcpDeps } from './agent-result-mcp-server.js';
 import { type AgentMemoryMcpDeps, serveAgentMemoryMcpOverStdio } from '@byok-sdk/device/agent-memory';
@@ -8,8 +13,6 @@ import type { SdkReservedHelperKind } from '@byok-sdk/platform';
 import {
   readMcpContextFile,
   sdkReservedHelperArgumentCount,
-  serveAgentMemoryDescriptorOverStdio,
-  serveGrantedAgentMemoryMcpOverStdio,
 } from '@byok-sdk/device';
 import { sqliteFileProbe } from '@byok-sdk/store/sqlite';
 

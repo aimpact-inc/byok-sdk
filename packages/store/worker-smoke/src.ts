@@ -1,32 +1,32 @@
-import { R2ObjectMaintenanceStore } from '../src/runtime';
 /**
  * The worker-smoke probe entry. Thin on purpose: one route per real data-path
- * family, each driving one store composition the way a host Worker would.
+ * family, each driving one store composition the way a host Worker would, plus
+ * a surface probe exercising `@byok-sdk/host` and `@byok-sdk/bot-collaboration`
+ * root alongside `@byok-sdk/store/postgres` in one Cloudflare Worker bundle.
  *
- * The dataplane surface under test is imported ONLY as
- * `@byok-sdk/cloud-dataplane/runtime` — the subpath that must stay free of
- * node builtins. The two `import type` lines below are erased at bundle time;
- * they exist so the fixture typechecks against the same branded contracts the
- * runtime exports, without pulling `@byok-sdk/core` into the runtime graph
- * (which would be harmless — core is Workers-clean — but would blur what this
- * probe is isolating).
+ * The dataplane surface under test is imported as `@byok-sdk/store/postgres`
+ * (resolving via package exports to `dist/runtime.js`) — the subpath that must
+ * stay free of Node-only modules (`node:fs`, `node:sqlite`, migrations, cleanup).
  *
  * Migrations are NOT this fixture's business. The database it talks to is
  * expected to already carry `deploy/sql`; the E2E test migrates it from Node
  * before starting `wrangler dev`, which is exactly the composition the README
  * documents: Workers serve, Node migrates.
  */
-import { createByokPool } from '../src/pool.js';
-import { createPostgresCoreStores } from '../src/stores/core/index.js';
-import { PostgresObjectStore } from '../src/stores/core/objects.js';
-import { PostgresDeviceDirectory } from '../src/stores/devices.js';
-import { PostgresPairingCodeStore } from '../src/stores/pairing-codes.js';
-import { R2CloudBlobStore } from '../src/stores/r2-blobs.js';
-import { PostgresTruthCommitter } from '../src/truth-committer.js';
-import type { PreparedTruthWrite, TruthCommitInput } from '../src/truth/contract.js';
+import {
+  createByokPool,
+  createPostgresCoreStores,
+  PostgresDeviceDirectory,
+  PostgresObjectStore,
+  PostgresPairingCodeStore,
+  PostgresTruthCommitter,
+  R2CloudBlobStore,
+  R2ObjectMaintenanceStore,
+} from '@byok-sdk/store/postgres';
+import type { Clock, PreparedTruthWrite, StorageReservation, TruthCommitInput } from '@byok-sdk/store';
 import type { ContentHash, TenantId } from '@byok-sdk/kernel';
-import type { StorageReservation } from '../src/quota.js';
-import type { Clock } from '../src/stores.js';
+import { createByokCloud, createWebCrypto } from '@byok-sdk/host';
+import { BotRowStore, botCollaborationRowCodec, teamSnapshot } from '../../bot-collaboration/dist/index.js';
 
 interface Env {
   BYOK_PG: { connectionString: string };
@@ -337,6 +337,31 @@ async function blobVerifyProbe(env: Env, stage1: { blobId: string; payload: stri
   }
 }
 
+function surfaceProbe() {
+  const webCrypto = createWebCrypto();
+  const parsed = teamSnapshot({
+    revision: 1,
+    bots: [
+      {
+        id: 'main',
+        name: 'Main',
+        role: 'Coordinator',
+        persona: 'Coordinating worker probe',
+        model: 'default',
+        mainBot: true,
+        archived: false,
+      },
+    ],
+  });
+  return {
+    hasCloudFactory: typeof createByokCloud === 'function',
+    hasWebCrypto: typeof webCrypto.sha256 === 'function',
+    hasBotRowStore: typeof BotRowStore === 'function',
+    codecPrefix: botCollaborationRowCodec.areaPrefix,
+    snapshotRevision: parsed.revision,
+  };
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -359,10 +384,12 @@ export default {
                     )
                   : route === '/probe/schema'
                     ? await schemaProbe(env.BYOK_PG.connectionString)
-                    : null;
+                    : route === '/probe/surface'
+                      ? surfaceProbe()
+                      : null;
       if (probe === null) {
         return new Response(
-          'routes: GET /probe/schema /probe/pairing /probe/mailbox /probe/truth, POST /probe/blob /probe/blob/verify\n',
+          'routes: GET /probe/schema /probe/surface /probe/pairing /probe/mailbox /probe/truth, POST /probe/blob /probe/blob/verify\n',
           { status: 404 },
         );
       }

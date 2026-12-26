@@ -1,9 +1,0 @@
-{
-  "schemaVersion": "archcontext.relation/v1",
-  "id": "relation.desktop.host-to-server",
-  "kind": "depends-on",
-  "source": "component.desktop.host",
-  "target": "module.sdk.server",
-  "synchrony": "synchronous",
-  "intent": "Build the Host on the embedded server execution core."
-}

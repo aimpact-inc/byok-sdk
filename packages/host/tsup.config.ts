@@ -3,7 +3,7 @@ import { defineConfig } from 'tsup';
 
 export default defineConfig([
   {
-    entry: ["src/index.ts","src/experimental/saas-host.ts","src/execution-core/submit.ts","src/task-assertion.ts","src/types.ts","src/steer-control.ts"],
+    entry: ["src/index.ts","src/experimental/saas-host.ts","src/execution-core/model.ts","src/execution-core/submit.ts","src/task-assertion.ts","src/types.ts","src/steer-control.ts"],
     format: ['esm'],
     target: 'es2022',
     platform: 'neutral',
@@ -11,7 +11,7 @@ export default defineConfig([
     sourcemap: true,
     clean: false,
     splitting: true,
-    treeshake: { moduleSideEffects: id => !/^\.\/chunk-[^/]+\.js$/.test(id) },
+    treeshake: { moduleSideEffects: id => !(/(?:^|\/)chunk-[^/]+\.js$/.test(id) || id.startsWith('@byok-sdk/')) },
     minifyWhitespace: true,
     esbuildOptions(options) {
       options.legalComments = 'inline';
@@ -27,7 +27,7 @@ export default defineConfig([
     sourcemap: true,
     clean: false,
     splitting: true,
-    treeshake: true,
+    treeshake: { moduleSideEffects: id => !(/(?:^|\/)chunk-[^/]+\.js$/.test(id) || id.startsWith('@byok-sdk/')) },
     minifyWhitespace: true,
     esbuildPlugins: [{
       name: 'lazy-input-image-upload',
@@ -38,7 +38,7 @@ export default defineConfig([
     }, {
       name: 'shared-neutral-modules',
       setup(build) {
-        const shared = new Map<string, string>([["execution-core/submit.ts", "./execution-core/submit.js"], ["task-assertion.ts", "./task-assertion.js"], ["types.ts", "./types.js"], ["steer-control.ts", "./steer-control.js"]]);
+        const shared = new Map<string, string>([["execution-core/model.ts", "./execution-core/model.js"], ["execution-core/submit.ts", "./execution-core/submit.js"], ["task-assertion.ts", "./task-assertion.js"], ["types.ts", "./types.js"], ["steer-control.ts", "./steer-control.js"]]);
         const marker = '/packages/host/src/';
         build.onResolve({ filter: /^\./ }, args => {
           if (!args.importer) return undefined;
