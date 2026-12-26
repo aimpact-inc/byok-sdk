@@ -12,7 +12,7 @@ const load = (pkg, entry = 'index.js') => import(pathToFileURL(path.join(install
 const { tenantId } = await load('kernel');
 const { openSqliteByokCloud } = await import(pathToFileURL(path.join(installRoot, 'sqlite-cloud.mjs')).href);
 const cliPkg = await load('cli');
-const device = await load('device');
+const { createDaemonWithAdapters } = await load('device');
 const codexAdapter = await load('worker', 'adapters/codex/codex-adapter.js');
 const root = realpathSync(mkdtempSync(path.join(process.platform === 'win32' ? os.tmpdir() : '/tmp', 'byok-pm-')));
 const fakeCodex = path.join(root, process.platform === 'win32' ? 'codex-probe.exe' : 'codex-probe');
@@ -77,7 +77,7 @@ try {
         await runCli(['pair', pairing.code, '--server', serverUrl, '--config', configFile], env);
       } else {
         const runtimeConfig = { ...config, localAgentRelease: { version: '0.0.0-test' } };
-        daemon = entry === 'root' ? cliPkg.createDaemon(runtimeConfig) : device.createDaemonWithAdapters(runtimeConfig, [new codexAdapter.CodexAdapter()]);
+        daemon = entry === 'root' ? cliPkg.createDaemon(runtimeConfig) : createDaemonWithAdapters(runtimeConfig, [new codexAdapter.CodexAdapter()]);
         await daemon.pair(pairing.code); await daemon.start();
       }
       const device = await wait(async () => (await cloud.listDevices(tenant)).find(device => device.productId === config.productId && device.capabilities?.includes('toolset-selection')), `${entry} discovery`);
