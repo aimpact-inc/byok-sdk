@@ -1,8 +1,8 @@
 # Hosted Host contract (Topology H)
 
 Use this contract when a product runs its Host in the cloud.
-The Host calls `createByokCloud` from `@byok-sdk/cloud` on Cloudflare Workers.
-It uses the stores from `@byok-sdk/cloud-dataplane/runtime`. The daemon stays on the device.
+The Host calls `createByokCloud` from `@byok-sdk/host` on Cloudflare Workers.
+It uses the stores from `@byok-sdk/store/postgres`. The daemon stays on the device.
 Section 1 of the [Host execution core guide](host-execution-core.md#1-ownership-and-topology) defines Topology L and Topology H.
 The intent, FIFO, generation and retry rules of that guide also apply here.
 This contract adds the hosted rules: readback, rescan, wake, message consume, idle cost and retention.
@@ -149,7 +149,7 @@ transaction of the new registration. The SQLite directory retires the device in 
 (`DeviceDirectory` in `packages/cloud/src/stores/ports.ts`); a custom store must too.
 
 **Registration fence (#2045).** A registration that carries a `machineId` names the machine's current device in
-`expectedDeviceDigest`: `pairDeviceDigest` (`@byok-sdk/protocol`) of `(tenantId, productId, deviceId)` of the device
+`expectedDeviceDigest`: `pairDeviceDigest` (`@byok-sdk/wire`) of `(tenantId, productId, deviceId)` of the device
 registered for that machine in that tenant and product, or `null` when there is none. The store compares it with the
 current device and, only when they match, supersedes and inserts; the read, the comparison and the writes are one
 atomic section per machine (SQLite: one `BEGIN IMMEDIATE` transaction;
@@ -269,7 +269,7 @@ How the SDK uses the port:
   The hold ends at `longPollHoldMs` (`packages/cloud/src/handlers/events.ts:133`).
   The route closes the subscription when it returns (`packages/cloud/src/handlers/events.ts:198-200`).
 
-The dataplane README gives the Workers composition (`packages/cloud-dataplane/README.md:504-509`):
+The store README gives the Workers composition (`packages/store/README.md`):
 
 - The SDK ships no Postgres listener wake. Hyperdrive cannot carry LISTEN/NOTIFY.
 - A Workers Host injects a new `createInProcessMailboxWake({ fallbackMs: 1_000 })` for each invocation.
@@ -413,15 +413,14 @@ Current behavior:
   Before that, only the operator call `discardDeadLetter` or tenant erasure deletes it
   (`packages/cloud-dataplane/src/cleanup.ts:244-277`, `packages/cloud-dataplane/src/tenant-erasure.ts:41`).
   `discardDeadLetter` refuses the floor row with `cleanup_dead_letter_is_recovery_floor`; tenant erasure removes it with the rest of the tenant.
-  `PostgresCloudCleanup` ships from the package root, not from `./runtime`
-  (`packages/cloud-dataplane/src/index.ts:56-59`, `packages/cloud-dataplane/README.md:94-97`).
+  `PostgresCloudCleanup` ships from `@byok-sdk/store/postgres/migrate`, not from `./postgres`.
 - So the mailbox copy of an acked offer goes.
   The mailbox copy of an offer that the device never acked stays as a dead letter for the dead-letter window.
   The receipt copy stays in both cases.
 - Used device-proof request ids live in `proof_request_receipt`. The Host must pass
   `proofReceiptRetention: { authority }` to `createByokCloud` (#1120); the authority is a `PostgresProofReceiptRetentionAuthority`
-  from `@byok-sdk/cloud-dataplane/runtime`, over the same table as the `proofReceipts` port
-  (`packages/cloud-dataplane/src/stores/proof-receipts.ts:104`).
+  from `@byok-sdk/store/postgres`, over the same table as the `proofReceipts` port
+  (`packages/store/src/stores/proof-receipts.ts`).
   The step deletes rows recorded more than `proofReceiptRetentionMs` before `now`: 24 hours by default,
   at least 15 minutes, checked at construction (`packages/cloud/src/maintenance.ts:48-70`).
   Within the retention a `requestId` stays single-use.
@@ -436,7 +435,7 @@ What the kept rows hold:
 | `agent_message_admission` row | The full publish payload, with the message `body`, in `payload_body` (`NOT NULL`). The payload again in `terminal_body`, with the disposition. | `deploy/sql/0017_agent_message_admission.sql:16-17`, `packages/cloud/src/inbound.ts:262-268`, `packages/cloud/src/inbound.ts:289-296`, `packages/protocol/src/messages.ts:488-499` |
 | `task` row | Status, owner, claim snapshot and cancel marker | `packages/cloud-dataplane/src/stores/task-attempts.ts:53` |
 
-- The SDK has no ContextPack field, and the K4 execution core (`@byok-sdk/server/execution-core`) adds no memory to the instruction.
+- The SDK has no ContextPack field, and the K4 execution core (`@byok-sdk/host/node`) adds no memory to the instruction.
   So the offer receipt holds resident memory text only when a Host wrote it into the instruction itself. The device adds `MEMORY.md` after it receives the offer.
 - An `agent_message_admission` row goes only when its `task` row goes (`deploy/sql/0017_agent_message_admission.sql:20-22`).
 - The `tasks` maintenance step archives a terminal task once its `archive_after` is older than `terminalTaskArchiveMs`
@@ -466,7 +465,7 @@ Deletion paths:
   A failed or refused call can leave the objects deleted and the bodies in place; call it again.
   Live progress is never persisted (ADR-0018), and `HeadApproval` closes atomically on terminal settlement (ADR-0019), so late progress or approval reports are refused with `task_settled_by_cloud`.
   The limits are in [security.md](security.md) (Deletion paths).
-  It needs the `taskRedactionStore` option. `PostgresTaskRedactionStore` ships from `./runtime`, so it runs on Workers.
+  It needs the `taskRedactionStore` option. `PostgresTaskRedactionStore` ships from `@byok-sdk/store/postgres`, so it runs on Workers.
 - A `shred` member chain entry deletes the key packages and scope epochs of one sealed scope, in the append that stores it
   (`packages/cloud/src/e2ee-member.ts`, `packages/cloud-dataplane/src/stores/e2ee-member.ts`).
   It records the scope in `e2ee_scope_shred` (`deploy/sql/0028_e2ee_scope_shred.sql`)
@@ -480,12 +479,11 @@ Deletion paths:
   It deletes the whole tenant (`packages/cloud-dataplane/src/tenant-erasure.ts:24-67`).
 - The only other receipt delete removes a `pairing-completion:v1:` receipt when a pairing code is issued again
   (`packages/cloud-dataplane/src/stores/pairing-codes.ts:145-151`).
-- Tenant erasure is Node-only. It imports `node:crypto` (`packages/cloud-dataplane/src/tenant-erasure.ts:9`).
-  It ships from the package root (`packages/cloud-dataplane/src/index.ts:75-81`).
-  The `./runtime` entry does not export it (`packages/cloud-dataplane/src/runtime.ts:28-105`).
-- Run it from a Node process with a direct DSN
-  (`packages/cloud-dataplane/README.md:94-97`, `packages/cloud-dataplane/README.md:215-216`).
-  The Host must authorize it and stop product writes first (`packages/cloud-dataplane/README.md:223-224`).
+- Tenant erasure is Node-only. It imports `node:crypto` (`packages/store/src/tenant-erasure.ts`).
+  It ships from `@byok-sdk/store/postgres/migrate` (`packages/store/src/postgres-migrate.ts`).
+  The `./postgres` entry does not export it (`packages/store/src/runtime.ts`).
+- Run it from a Node process with a direct DSN (`packages/store/README.md`).
+  The Host must authorize it and stop product writes first.
 
 **Gap: retention and scoped deletion.** Task receipts and admission rows have no TTL.
 `redactTasks` removes their content by task, but no call removes it by device, Agent or time.

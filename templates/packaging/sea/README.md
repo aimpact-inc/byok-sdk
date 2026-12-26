@@ -5,8 +5,8 @@ Node's own built-in
 [Single Executable Applications](https://nodejs.org/api/single-executable-applications.html)
 feature — no third-party bundler runtime needed at execution time (only at
 build time, to flatten the module graph). This is a **reference recipe**,
-not a shipped artifact: `@byok-sdk/client` is an npm library (Decision-6
-boundary — see the repo root docs), and the SDK itself never produces,
+not a shipped artifact: `@byok-sdk/cli` / `@byok-sdk/device` are npm
+libraries (Decision-6 boundary — see the repo root docs), and the SDK itself
 signs, or distributes a binary. Copy this folder into your own product's
 repo and adapt it to your own entry point, signing, and release pipeline.
 
@@ -26,7 +26,8 @@ repo and adapt it to your own entry point, signing, and release pipeline.
   via `tsup`) is not reliably reachable through a fixed `node_modules/.bin`
   path across arbitrary dependency layouts — list it directly in your own launcher's
   package.json the same way.
-- Your product's launcher entry point built against `@byok-sdk/client` (see
+- Your product's launcher entry point built against `@byok-sdk/device` and
+  `@byok-sdk/worker` (see
   `examples/packaging/launcher.ts` in this repo for a minimal reference —
   it constructs a daemon, calls `.status()`, and probes runtime detection
   with no network I/O).
@@ -65,7 +66,7 @@ describe:
 
 ### Why ESM then CommonJS
 
-`@byok-sdk/client` ships ESM (`"type": "module"`), and its pi adapter's
+`@byok-sdk/device` and `@byok-sdk/worker` ship ESM (`"type": "module"`), and the pi adapter's
 `resolve-bin.ts` calls `import.meta.resolve(...)` at runtime — see "What
 this actually guarantees" below. Node SEA's injected main script must be a
 single, fully self-contained file (module loading does not read from the
@@ -84,8 +85,8 @@ This recipe does not run the Pi host. The smoke launcher calls only
 never evaluated. Pi reads `import.meta.url` when it evaluates, and CJS output
 has no `import.meta`. A product whose CJS bundle runs Pi through
 `runSdkReservedHelperCommand()` builds it with the SDK packaging plugin
-(`byokSdkPackaging({ format: 'sea' })` from `@byok-sdk/client/packaging`; see
-the client README, "Single-file packaging"). The plugin defines
+(`byokSdkPackaging({ format: 'sea' })` from `@byok-sdk/cli/packaging`; see
+the CLI README). The plugin defines
 `import.meta.url` from `__filename` and fails the build on any other empty
 `import.meta`, so a product does not add its own define.
 
@@ -139,7 +140,7 @@ separate evidence on the product's floor.
 ### A Windows note: `BYOK_PI_BIN` and `.cmd`/`.bat` don't mix with `execFile`
 
 Unrelated to bundling, but worth knowing if you test this on Windows: pi
-adapter's `detect()` (`packages/client/src/adapters/pi/pi-adapter.ts`) calls
+adapter's `detect()` (`packages/worker/src/adapters/pi/pi-adapter.ts`) calls
 Node's `child_process.execFile(bin.command, ['--version'])` with no
 `shell: true`. Windows can't `CreateProcess` a `.cmd`/`.bat` file directly
 without a shell, so pointing `BYOK_PI_BIN` at one produces a structured probe
@@ -175,7 +176,7 @@ assertions):
   (`kind: 'available'`) even inside the SEA binary.
 
 **claude and codex are never a hazard here.** Both adapters'
-`resolve-bin.ts` (`packages/client/src/adapters/{claude,codex}/`) only ever
+`resolve-bin.ts` (`packages/worker/src/adapters/{claude,codex}/`) only ever
 do a bare PATH lookup for the user's own already-installed,
 already-authenticated CLI (`claude` / `codex`) — nothing is bundled, so
 there is nothing for a packaging smoke to prove for them. A product

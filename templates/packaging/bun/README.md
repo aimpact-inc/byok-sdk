@@ -2,8 +2,8 @@
 
 Compile a BYOK SDK-based launcher into a single native executable with
 [`bun build --compile`](https://bun.com/docs/bundler/executables). This is a
-**reference recipe**, not a shipped artifact: `@byok-sdk/client` is an npm
-library (Decision-6 boundary — see the repo root docs), and the SDK itself
+**reference recipe**, not a shipped artifact: `@byok-sdk/cli` / `@byok-sdk/device` are npm
+libraries (Decision-6 boundary — see the repo root docs), and the SDK itself
 never produces, signs, or distributes a binary. Copy this folder into your
 own product's repo and adapt it to your own entry point, icon, signing, and
 release pipeline.
@@ -16,7 +16,8 @@ release pipeline.
   with `EBUSY` (#2347).
 - Node.js 24.22.3 or newer for the external pi CLI sidecar. `bun install`
   may install the npm graph, but pi's supported production runtime is Node.
-- Your product's launcher entry point built against `@byok-sdk/client` (see
+- Your product's launcher entry point built against `@byok-sdk/device` and
+  `@byok-sdk/worker` (see
   `examples/packaging/launcher.ts` in this repo for a minimal reference —
   it constructs a daemon, calls `.status()`, and probes runtime detection
   with no network I/O).
@@ -27,7 +28,7 @@ release pipeline.
 bun build ./launcher.ts --compile --outfile my-product
 ```
 
-That's the whole recipe — `bun build --compile` bundles `@byok-sdk/client` (ESM)
+That's the whole recipe — `bun build --compile` bundles the BYOK SDK packages (ESM)
 and everything it imports into one native executable for the host platform.
 No separate transpile/bundle step is needed first, unlike the Node SEA
 recipe (`../sea/`): bun's bundler already understands ESM and
@@ -68,7 +69,7 @@ Empirically confirmed while building this recipe (see
   (`kind: 'available'`) even inside the compiled executable.
 
 **claude and codex are never a hazard here.** Both adapters'
-`resolve-bin.ts` (`packages/client/src/adapters/{claude,codex}/`) only ever
+`resolve-bin.ts` (`packages/worker/src/adapters/{claude,codex}/`) only ever
 do a bare PATH lookup for the user's own already-installed,
 already-authenticated CLI (`claude` / `codex`) — nothing is bundled, so
 there is nothing for a packaging smoke to prove for them. A product

@@ -1,12 +1,12 @@
 # MCP server over Streamable HTTP
 
-`@byok-sdk/client/mcp-server/http` exports `createMcpHttpServer`.
+`@byok-sdk/device/mcp-server/http` exports `createMcpHttpServer`.
 It frames the existing tools-only MCP core over Web `Request` and `Response`.
 It does not start a listener. The Host mounts it at one MCP endpoint.
-The existing `@byok-sdk/client/mcp-server` stdio entry stays unchanged.
+The existing `@byok-sdk/device/mcp-server` stdio entry stays unchanged.
 
 ```ts
-import { createMcpHttpServer } from '@byok-sdk/client/mcp-server/http';
+import { createMcpHttpServer } from '@byok-sdk/device/mcp-server/http';
 
 // Create one instance for each authenticated caller. Keep it across requests.
 const mcp = createMcpHttpServer({
@@ -120,7 +120,7 @@ trusted Host configuration, never from a request. This transport sends no CORS
 headers. For browser clients on loopback, mount it through `listenLoopback`
 with the same `allowedOrigins`; that listener answers preflight and adds the
 CORS response headers (see the
-[server README](../packages/server/README.md#browser-clients-from-loopback-origins)).
+[host README](../packages/host/README.md) and [`listenLoopback`](spec.md#embedded-server-loopback-listener)).
 
 ## Bounds and ownership
 
@@ -168,7 +168,7 @@ Keep HTTP session state separate from task state. Keep caller authentication
 with the Host. The standard client proves the generic transport without a
 Grok Bot account, provider credential or model request.
 
-The tests are in `packages/client/src/__tests__/mcp-server-http.test.ts`.
+The tests are in `packages/device/src/__tests__/mcp-server-http.test.ts`.
 They exercise both supported versions, errors, cancellation, independent clients,
 Origin refusal, byte limits, session limits, disposal, idle expiry and bounded SSE.
 Existing stdio core and interop assertions are unchanged.

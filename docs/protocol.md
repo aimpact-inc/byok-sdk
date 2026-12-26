@@ -1,8 +1,8 @@
 # BYOK SDK Wire Protocol
 
-Normative contract for `@byok-sdk/protocol`. This is the single source of truth for
+Normative contract for `@byok-sdk/wire`. This is the single source of truth for
 the M1-2 (server) and M1-3 (client) implementers — the schemas in
-`packages/protocol/src/` are authoritative; this document explains the rules
+`packages/wire/src/` are authoritative; this document explains the rules
 those schemas encode and why.
 
 This tree speaks wire major `9`. Releases 0.45.0 through 0.48.0 speak
@@ -177,7 +177,7 @@ envelope as v2. Package/application SemVer remains unrelated to wire admission.
 ## Freeze rule
 
 `PROTOCOL_VERSION` is `9`. Every v9 change takes exactly one of three paths.
-`packages/protocol/src/__tests__/compat.test.ts` checks the initial v9
+`packages/wire/src/__tests__/compat.test.ts` checks the initial v9
 baseline and uses published 0.48.0 to check rejection across wire majors.
 
 **Changes that need a major.** Each of these narrows something a release
@@ -208,7 +208,7 @@ refuses the offer without the flag. The current version is 2, with the flag
    upgrade together. No cut has an N-1 reader: the server accepts only the
    current major. This is the only path for the changes listed above.
 2. **Gated addition.** The addition is declared in `WIRE_ADDITIONS`
-   (`packages/protocol/src/wire-additions.ts`) with a device capability flag
+   (`packages/wire/src/wire-additions.ts`) with a device capability flag
    that older releases do not know. The sender refuses a message carrying
    the addition, before it creates the task or appends to the mailbox, unless
    the receiving device durably advertised the flag. Gates exist only on
@@ -361,7 +361,7 @@ way (§2.5). Against the v3 table (0.30.2), admission differs in two places:
 - A prepared offer also needs `agent-memory-selection`, because it always
   carries `agentMemory`; v3 had no such row on `task.offer_prepared`. A
   daemon advertises the flag together with `agent-home-contract`
-  (`packages/client/src/daemon/create-daemon/support.ts:170`), and every
+  (`packages/device/src/daemon/create-daemon/support.ts`), and every
   device that takes a prepared offer has an Agent home, so admission does not
   change in practice.
 
@@ -388,7 +388,7 @@ Hosts classify by `code`. A task whose `sealing.categories` includes `task-outpu
 is declined with the sealed code `sealed_key_unavailable` instead, because a
 decline for such a task must take a closed sealed-code form (§2.5). Its
 `reason` is that code alone; the missing flags appear only in the device log
-(`packages/client/src/daemon/task-runner/offer-admission.ts:202-216`).
+(`packages/device/src/daemon/task-runner/offer-admission.ts`).
 
 - Every recursive property path (array items, record values, each union
   branch) and every enum or literal value of each current payload schema
@@ -405,7 +405,7 @@ decline for such a task must take a closed sealed-code form (§2.5). Its
 
 That the server and hosted cloud actually refuse an undeclared receiver is
 tested at the senders (for example
-`packages/server/src/__tests__/cloud/wire-additions-admission.test.ts`).
+`packages/host/src/__tests__/cloud/wire-additions-admission.test.ts`).
 
 **v2 HTTP release evidence (retired).** The 0.25.0, 0.26.0 and 0.26.1 v2
 ledger entries are frozen envelope-only history; they never gain HTTP hashes.
@@ -505,14 +505,14 @@ observability data, but FAIL-CLOSED for control/security data:
   strip-safe path.
 
 This asymmetry is enforced by the freeze-guard regression test
-(`packages/protocol/src/__tests__/freeze-guard.test.ts`), not just documented
+(`packages/wire/src/__tests__/freeze-guard.test.ts`), not just documented
 here — see that file for the executable version of every bullet above.
 
 **`task.approval_resolved`: added as a gated message, baseline in v4.** A
 daemon → server message that reports an approval resolved entirely on the
 device (the daemon's own control-socket `approvals.resolve`, a fail-closed
 `requestApproval` timeout, or a fail-closed finish/eviction rejection — see
-`packages/client/src/daemon/task-runner.ts`'s `sendApprovalResolved`), with no
+`packages/device/src/daemon/task-runner.ts`'s `sendApprovalResolved`), with no
 wire `task.approve`/`task.reject` exchanged for it. It landed under v1 as a new
 message type gated on a server capability flag, `approval_resolved`. v4 makes
 it baseline: every v4 server reads it, the flag is gone, and the daemon sends
@@ -733,7 +733,7 @@ handler completion, including `task.*`, `agent.egress.ack`,
 The session reference is an opaque continuation token the daemon maps to a
 runtime session id (`claude --resume`, codex resume, pi session). Every
 `task.offer` carries a required `session` (`SessionSelectionSchema`,
-`packages/protocol/src/messages.ts`):
+`packages/wire/src/messages.ts`):
 
 - `{ mode: 'resume', sessionRef }` resumes the named session. `sessionRef` is
   1 to 512 characters. A follow-up Agent task resumes by carrying the same
@@ -815,7 +815,7 @@ member in place of the fields it seals (§2.5). The payloads above are the
 plaintext branches.
 
 **`task.offer` rules.** The plaintext and the sealed branch share these
-cross-field rules (`offerRule`, `packages/protocol/src/messages.ts`):
+cross-field rules (`offerRule`, `packages/wire/src/messages.ts`):
 
 - A prepared offer (`preparation`) carries no `instruction`, `images`, or
   `requiredSkills`, has `session.mode: 'fresh'`, carries an `egressPolicy`, and
@@ -906,7 +906,7 @@ A missing or insufficient catalog entry with that requirement is declined as
 non-retryable `model_unavailable`.
 The credential launcher checks the exact binding before resolving the key for
 the launch. A Host may derive the binding from the persisted profile using
-`exactProviderProfileBinding` from `@byok-sdk/keys`.
+`exactProviderProfileBinding` from `@byok-sdk/runtime/provider-profile`.
 
 The claim's `executor` records the actual executor ID (§3.1).
 
@@ -1240,7 +1240,7 @@ writer terminal and on a claimed failure before the Attempt became active. The
 cloud read model (`readTaskResult`) projects it verbatim.
 
 **`MEMORY.md` takes at most 8 KiB (#1439).** `RESIDENT_MEMORY_MAX_BYTES`
-(8192 UTF-8 bytes, exported by `@byok-sdk/protocol`) bounds the resident
+(8192 UTF-8 bytes, exported by `@byok-sdk/wire`) bounds the resident
 memory file. The device refuses a `memory_save` replace of `MEMORY.md` whose
 new content is larger. Only the new content is checked, so a smaller replace
 of an over-limit file succeeds. Files under `notes/` keep the 256 KiB file
@@ -1490,8 +1490,8 @@ messages after it are delivered. It fetches nothing and sends no completion.
 Sealed payload v1 lets a member seal task input and task output, so that the
 Host stores only ciphertext for these categories. The design is
 [docs/adr/ADR-0045-hosted-wire-e2ee.md](adr/ADR-0045-hosted-wire-e2ee.md).
-`@byok-sdk/core/sealed-payload` seals and opens the bytes.
-`packages/protocol/src/sealed-payload.ts` and `sealed-split-table.ts` hold the
+`@byok-sdk/wire/sealed-payload` seals and opens the bytes.
+`packages/wire/src/sealed-payload.ts` and `sealed-split-table.ts` hold the
 wire rules. This section states the wire rules.
 The Host keeps each sealed member as it gets it and returns it from its read
 interfaces. What a sealed task still shows the Host, and what sealing does not
@@ -1539,7 +1539,7 @@ fields are not part of the family; they are Host-written plaintext, as
 fields of the sealed branches only. Two artifacts of one task can share a
 `name`, so `name` is not the artifact identity. A sealed branch carries no
 plaintext blob reference, because blob bytes have no sealing rule yet.
-`SEALED_SPLIT_TABLE` (`packages/protocol/src/sealed-split-table.ts`), keyed
+`SEALED_SPLIT_TABLE` (`packages/wire/src/sealed-split-table.ts`), keyed
 by the plaintext type, is the one authority for this table; its `marker`
 names the marker field.
 
@@ -1967,7 +1967,7 @@ v1 suite, keys and binding rules. The design is
   `readAgentMessageDisposition` return either form. Only a member can open
   the body.
 
-The embedded `@byok-sdk/server` dispatches no sealed task, so it takes
+The embedded `@byok-sdk/host/node` server dispatches no sealed task, so it takes
 plaintext Agent messages only.
 
 ### 2.6 E2EE member routes (#654 E2c-2)
@@ -2375,7 +2375,7 @@ task fails unowned. With a claim recorded, the report must name the claimed
 executor like every terminal. The terminal read model's `executor` is the
 claimed one, so an unclaimed task's result has none.
 
-**Attempt phase instants (#980, cloud only).** `@byok-sdk/cloud` records four
+**Attempt phase instants (#980, cloud only).** `@byok-sdk/host` records four
 write-once instants on its `TaskAttempt`, from the same clock and in the same
 format as `updatedAt`:
 
@@ -2395,7 +2395,7 @@ Like `claimedExecutor`, each stops changing at the transition that sets it, so
 none is the execution state ADR-028 keeps out of cloud. An instant that was
 not recorded is absent: attempts stored before these fields are not backfilled, and
 a reader reports no duration that needs a missing instant. The wire is
-unchanged. `TaskSnapshot.terminalAt` (`packages/server`) projects
+unchanged. `TaskSnapshot.terminalAt` (`packages/host`) projects
 `terminalAt` to readers as the task's end time; `updatedAt` keeps moving with
 later record writes, so it is not one.
 
@@ -2519,7 +2519,7 @@ ciphertext.
 
 #### Decline codes
 
-`DECLINE_CODES` (`packages/protocol/src/messages.ts`) lists every
+`DECLINE_CODES` (`packages/wire/src/messages.ts`) lists every
 `task.decline` code this version knows; it is append-only. `code` stays
 optional and open (#1121): a well-formed code a receiver does not know is
 kept verbatim and read as `unknown` with `reportedCode` (`readDeclineCode`).
@@ -2703,7 +2703,7 @@ applied but leaves the approval pending (§3).
 one entry point and one resolution point:
 
 - **Entry:** the shared `requestApproval` function in
-  `packages/client/src/daemon/task-runner/approvals.ts`. The daemon binds it
+  `packages/device/src/daemon/task-runner/approvals.ts`. The daemon binds it
   to the task as `RuntimeOperationStartInput.approvalChannel.request(summary)`
   only for an adapter declaring `approvalInteractive: true`. The control
   socket's `approvals.request` reaches it through `TaskRunner.requestApproval`.
@@ -2736,7 +2736,7 @@ the second.** The daemon sends it for every approval it resolves locally —
 `Daemon.approve`/`reject`, the control socket's `approvals.resolve` RPC, a
 fail-closed `requestApproval` timeout, or a fail-closed finish/registry-eviction
 rejection
-(`packages/client/src/daemon/task-runner.ts`'s `sendApprovalResolved`) —
+(`packages/device/src/daemon/task-runner.ts`'s `sendApprovalResolved`) —
 and *never* for a resolution that arrived over the wire (`task.approve`/
 `task.reject`): the server already knows its own decision, so it is never
 echoed back. Payload: `approvalId` (the resolved `ApprovalRegistry` entry
@@ -2748,14 +2748,14 @@ addition), and `at` (ISO-8601 datetime). Envelope `task_id` is required
 
 The message is baseline in v4: there is no capability gate, and every v4
 server reads it. The server appends every report to the task's durable
-approval timeline (`ApprovalTimelineStore`, `packages/cloud/src/inbound.ts`).
+approval timeline (`ApprovalTimelineStore`, `packages/host/src/inbound.ts`).
 A report naming the pending approval resolves it, and the task leaves
 `AwaitApproval` (the same edge `approve()` uses). A report naming any other
 approval resolves nothing: the pending approval stands, and the task's read
-state (`TaskSnapshot`, `packages/server/src/snapshot.ts`) stays
+state (`TaskSnapshot`, `packages/host/src/snapshot.ts`) stays
 `AwaitApproval`. After the task's terminal, a report changes no task state;
 it is never force-failed. The embedded server's event feed
-(`packages/server/src/relay.ts`) emits a `task.approval_resolved`
+(`packages/host/src/relay.ts`) emits a `task.approval_resolved`
 `ByokServerEvent` carrying `approvalId`/`decision`/`resolvedBy` for each
 committed report.
 
@@ -2793,7 +2793,7 @@ could not tell A's decision from B's and would apply it to B.
 **`approvalId` is required on `task.await_approval`, `task.approve` and
 `task.reject`;** the schemas reject each of them without it.
 `task.await_approval.approvalId` is the daemon's own generated id for the
-approval it reports (`ApprovalRegistry`, `packages/client`'s `approvals.ts`).
+approval it reports (`ApprovalRegistry`, `packages/device`'s `approvals.ts`).
 `task.approve.approvalId`/`task.reject.approvalId` name the approval the
 decision resolves. **A decision resolves only the approval it names.** A
 decision naming no pending approval is stale and resolves nothing.
@@ -2931,7 +2931,7 @@ holds the slot would find itself retired. The fence is a compare-and-set on
 the machine's current device.
 
 *Device digest.* `pairDeviceDigest({ tenantId, productId, deviceId })` in
-`@byok-sdk/protocol` is the only definition; the client and every store call
+`@byok-sdk/wire` is the only definition; the client and every store call
 it. It is SHA-256 over the UTF-8 bytes of the JSON array
 `["byok-pair-device-v1", tenantId, productId, deviceId]`, encoded as
 unpadded base64url (43 characters). A JSON array of strings has one
@@ -3427,7 +3427,7 @@ channel is an artifact, not a document.
 server-advertised `result-document` flag, because a pre-`document` server
 silently strips the field. Every v3 server keeps it, and v3 has no reader for
 another major, so the flag and its gate are gone. On the server, `document` is
-projected verbatim into `TaskResult.document` (`packages/server/src/snapshot.ts`) and persists inside
+projected verbatim into `TaskResult.document` (`packages/host/src/snapshot.ts`) and persists inside
 the same `result_json` record that already carries `summary`/`artifactRefs`:
 no new column, no migration, no second authority.
 
@@ -3474,7 +3474,7 @@ terminal `result.usage`; both place that event before their terminal signal.
 Pi reports one native usage observation per provider call, at each assistant
 `message_end`, with `inputTokens = input + cacheRead + cacheWrite` because
 Pi's own `input` already excludes both cache figures
-(`packages/client/src/adapters/pi/events.ts`). Pi's block therefore carries
+(`packages/worker/src/adapters/pi/events.ts`). Pi's block therefore carries
 the last call's figures. A Pi run that reported no usage omits the optional
 block rather than fabricating a usage observation from runtime, device
 elapsed time, or `reportedAt`. Missing is unknown, not zero. When reported,
@@ -3798,7 +3798,7 @@ the whole thing outright (400 above the count, 413 above the bytes) — and
 then, if it naively retried the identical oversized batch unchanged, stall
 permanently. The reference client (`ConnectionManager.drainOutbox`) does
 this by importing the same constants the server enforces (exported from
-`@byok-sdk/protocol`, not hard-coded copies), so the two can never drift
+`@byok-sdk/wire`, not hard-coded copies), so the two can never drift
 apart. One envelope always goes, so an envelope above the byte cap alone is
 sent alone.
 
@@ -4085,7 +4085,7 @@ keep a field every runtime had to refuse.
 
 ### 11.2 Per-runtime capability matrix
 
-Source of truth: each adapter's own `capabilities()` (`packages/client/src/
+Source of truth: each adapter's own `capabilities()` (`packages/worker/src/
 adapters/*/`) plus the empirical findings in each adapter's doc comments. Capability tests establish the
 implementation contract; the OAR assessment's implementation section separates
 real binary observations from fixture proofs and still-unverified behavior.
@@ -4144,7 +4144,7 @@ subsets, and no adapter fills a field the runtime itself doesn't report (no
 adapter sums a `totalTokens` on the runtime's behalf). The one sum is Pi's
 `inputTokens`, which adds three prompt figures Pi reports (below).
 
-Per-runtime fill (empirical, `packages/client/src/adapters/*/events.ts`):
+Per-runtime fill (empirical, `packages/worker/src/adapters/*/events.ts`):
 
 | Field | pi | claude | codex |
 |---|---|---|---|
@@ -4434,14 +4434,14 @@ a normal slow turn.
 ## 13. Compatibility suite
 
 Compatibility between releases is decided by
-`packages/protocol/src/__tests__/compat.test.ts`. It checks v9
+`packages/wire/src/__tests__/compat.test.ts`. It checks v9
 self-consistency and verifies that v9 and the published 0.48.0 decoder
 reject each other's envelopes. The suite and the behavioural tests
 exercise the following receiver policies.
 
 1. **Unknown additive fields on observability-class messages are tolerated**
    (parsed, field stripped, no throw) —
-   `packages/protocol/src/__tests__/version-negotiation-drill.test.ts` and
+   `packages/wire/src/__tests__/version-negotiation-drill.test.ts` and
    the adjacent AgentEvent-variant case already in `freeze-guard.test.ts`.
 2. **Unknown executable message types remain unacknowledged:** the outer poll
    page is validated (`EventsPollResponseSchema`) before each entry is parsed
@@ -4453,8 +4453,8 @@ exercise the following receiver policies.
    fails page validation, rather than disappearing before a later ack.
 
    The regression suites in
-   `packages/client/src/__tests__/unknown-message-type-tolerance.test.ts` and
-   `packages/client/src/__tests__/long-poll-events-page-decoder.test.ts` cover
+   `packages/device/src/__tests__/unknown-message-type-tolerance.test.ts` and
+   `packages/device/src/__tests__/long-poll-events-page-decoder.test.ts` cover
    interleaved known/unknown events, persistent redelivery, malformed-known
    stalls, cursor recovery and warning cadence.
 

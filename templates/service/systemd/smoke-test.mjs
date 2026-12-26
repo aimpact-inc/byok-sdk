@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Native systemd user-manager proof. Requires a built client and reachable user D-Bus.
+// Native systemd user-manager proof. Requires a built @byok-sdk/platform and reachable user D-Bus.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -21,7 +21,7 @@ assert.ok(process.env.DBUS_SESSION_BUS_ADDRESS, 'DBUS_SESSION_BUS_ADDRESS must i
 // A successful manager query is mandatory; missing user managers never turn into a skip.
 await systemctl('show-environment');
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const { createServiceLifecycle } = await import(pathToFileURL(path.join(repoRoot, 'packages/client/dist/index.js')).href);
+const { createServiceLifecycle } = await import(pathToFileURL(path.join(repoRoot, 'packages/platform/dist/index.js')).href);
 const name = `byok-systemd-smoke-${randomUUID()}`;
 const unit = `${name}.service`;
 const unitPath = path.join(os.homedir(), '.config/systemd/user', unit);

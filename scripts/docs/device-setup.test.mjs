@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { declaredCodes, generateGuide, validateCatalog } from './device-setup.mjs';
-const catalog = JSON.parse(readFileSync(new URL('../../packages/client/src/daemon/setup-error-catalog.json', import.meta.url), 'utf8'));
+const catalog = JSON.parse(readFileSync(new URL('../../packages/device/src/daemon/setup-error-catalog.json', import.meta.url), 'utf8'));
 const guide = readFileSync(new URL('../../docs/device-setup.md', import.meta.url), 'utf8');
 
 test('new public code without a catalog entry fails admission', () => {
