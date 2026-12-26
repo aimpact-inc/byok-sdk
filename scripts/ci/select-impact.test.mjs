@@ -323,17 +323,17 @@ test('only verified harness deletions are admitted and the SQL manifest check st
   reject(files[0], undefined);
 });
 
-test('a deploy/sql migration selects cloud-dataplane, its Postgres suites and the packed-tarball migrate job (#654)', () => {
+test('the hosted environment, migration command and SQL select Store, real Postgres and packed migration', () => {
   for (const reader of ['packages/store/scripts/copy-migrations.mjs', 'scripts/release/pg-migrate-smoke.mjs']) {
     assert.match(readFileSync(new URL(reader, root), 'utf8'), /deploy\/sql/, reader);
   }
-  for (const path of ['deploy/sql/0026_agent_message_draft.sql', 'deploy/sql/0027_e2ee_member.sql']) {
+  for (const path of ['deploy/env/hosted.env.example', 'deploy/scripts/migrate', 'deploy/sql/0026_agent_message_draft.sql', 'deploy/sql/0027_e2ee_member.sql']) {
     // The hosted example (#793 D2b-1) and its Worker composition (#794 D3) depend on cloud-dataplane, so the graph also selects them.
     assert.deepEqual(selectImpact([path]), {
       dirs: Object.keys(workspaceGraph).filter(dir => dir !== 'packages/market-data').sort(), files: [path], families: ['dataplane', 'packed-examples', 'release-pack-migrate'], reason: 'impacted',
     });
   }
-  for (const path of ['deploy/sql/README.md', 'deploy/sql/0027.sql', 'deploy/sql/0027_e2ee.sh', 'deploy/sql/sub/0027_e2ee.sql']) {
+  for (const path of ['deploy/env/hosted.env', 'deploy/scripts/migrate-other', 'deploy/sql/README.md', 'deploy/sql/0027.sql', 'deploy/sql/0027_e2ee.sh', 'deploy/sql/sub/0027_e2ee.sql']) {
     assert.throws(() => selectImpact([path]), /reviewed CI mapping required/i, path);
   }
 });

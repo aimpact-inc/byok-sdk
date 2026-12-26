@@ -992,10 +992,9 @@ export function selectImpact(paths, context = {}) {
     if (path === 'docker-compose.test.yml') { families.add('dataplane'); families.add('packed-examples'); continue; }
     // Shared cargo-nextest config consumed by the desktop job's Rust crate test steps.
     if (path === '.config/nextest.toml') { families.add('desktop'); continue; }
-    // #654 E2c: `deploy/sql` is the only authored copy of the Postgres
-    // migrations. cloud-dataplane builds it into `dist/sql`, its suites migrate
-    // from it, and the packed tarball must carry it and migrate a database.
-    if (/^deploy\/sql\/\d{4}_[a-z0-9_]+\.sql$/.test(path)) {
+    // Store packages the SQL consumed by the hosted migration command.
+    if (path === 'deploy/env/hosted.env.example' || path === 'deploy/scripts/migrate'
+      || /^deploy\/sql\/\d{4}_[a-z0-9_]+\.sql$/.test(path)) {
       dirs.add('packages/store');
       families.add('dataplane'); families.add('release-pack-migrate');
       continue;
