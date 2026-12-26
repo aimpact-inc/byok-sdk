@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.device-to-session",
+  "kind": "depends-on",
+  "source": "module.sdk.device",
+  "target": "component.sdk.client-session",
+  "synchrony": "synchronous",
+  "intent": "Maintain pairing, token renewal, and long-poll session state inside the device daemon."
+}

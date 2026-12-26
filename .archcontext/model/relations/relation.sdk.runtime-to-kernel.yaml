@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.runtime-to-kernel",
+  "kind": "depends-on",
+  "source": "module.sdk.runtime",
+  "target": "module.sdk.kernel",
+  "synchrony": "synchronous",
+  "intent": "Use kernel identifiers and approval/attempt contracts in runtime interfaces."
+}

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.bot-collaboration-to-store",
+  "kind": "depends-on",
+  "source": "module.sdk.bot-collaboration",
+  "target": "module.sdk.store",
+  "synchrony": "synchronous",
+  "intent": "Read and commit collaboration rows through store ports."
+}

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.cli-to-host",
+  "kind": "depends-on",
+  "source": "module.sdk.cli",
+  "target": "module.sdk.host",
+  "synchrony": "synchronous",
+  "intent": "Host embedded personal-host endpoints and execution core when invoked from CLI."
+}

@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { API } from 'typescript/unstable/sync';
 import { SyntaxKind as K } from 'typescript/unstable/ast';
+import { homes as packageHomes } from './package-homes.mjs';
 
 const typescriptSource = file => /\.(?:ts|tsx)$/.test(file) && !/\.(?:test|spec|d)\.(?:ts|tsx)$/.test(file);
 export function sourceFiles(root, accepts = typescriptSource) {
@@ -121,38 +122,89 @@ export function parseSources(root, files) {
   } finally { api.close(); }
 }
 
-const allowed = {
-  core: [], protocol: [], cloud: ['core', 'protocol'],
-  server: ['core', 'protocol', 'cloud'], 'cloud-dataplane': ['core', 'protocol', 'cloud'],
-  client: ['core', 'protocol'], keys: ['core'],
-  conformance: ['core', 'protocol', 'cloud', 'testkit'], testkit: ['core', 'protocol'],
-  // K8 may read private SQLite snapshots through core (#2420). No package imports K8 (ADR-046 D4).
-  'bot-collaboration': ['client', 'core', 'protocol', 'server'],
-  // ADR-059 D5: the watch Worker runs in the end user's account and reads only
-  // the watch contract in protocol and the zero-dep WebCrypto entry in core.
-  'watch-worker': ['core', 'protocol'],
-  'market-data': [],
+/**
+ * The target packages of this repository are the crates of byok-rust, and its `architecture.toml` says
+ * which of them may import which. To follow a newer version, copy the whole file and update both values.
+ */
+export const rustArchitecture = {
+  file: 'scripts/architecture/byok-rust-architecture.toml',
+  commit: 'b99e08a30ab7b7344c0df0ec360119ab949bfb21',
+  sha256: '60baa7060ff233e610716339e9f40e904a8a681219b4ec093f55b2f37b735c2e',
 };
+
+/** What TypeScript allows on top of `byok-rust-architecture.toml`. */
+export const typescriptDirections = [
+  { from: 'cli', to: 'worker', reason: 'The drivers run in the process of the daemon, so the executable creates them. In Rust they are a program of their own.' },
+  { from: 'cli', to: 'runtime', reason: 'The executable hands these drivers to the device as implementations of the runtime contract.' },
+  { from: 'cli', to: 'wire', reason: 'The commands show what the device returns, and that names types of the wire.' },
+  { from: 'wire', to: 'kernel', symbols: ['TenantId', 'isTenantId', 'ByokCoreError', 'CoreErrorCode'],
+    reason: 'The tenant and the base error have one definition for every package.' },
+];
+
+/** Reads the subset of TOML that `byok-rust-architecture.toml` uses, and refuses the rest. */
+export function readArchitecture(text) {
+  const crates = new Map();
+  let crate;
+  for (const line of text.split(/\r?\n/)) {
+    if (/^(?:#.*)?$/.test(line)) continue;
+    const table = /^\[crates\.byok-([a-z-]+)\]$/.exec(line), pair = /^(status|owns|milestone|internal|external|wasm) = (.+)$/.exec(line);
+    if (table) crates.set(table[1], crate = {});
+    else if (pair && crate) crate[pair[1]] = JSON.parse(pair[2]);
+    else throw new Error(`architecture.toml: unreadable line: ${line}`);
+  }
+  const directions = new Map([...crates].map(([name, { internal }]) => [name, internal.map(dependency => dependency.replace(/^byok-/, ''))]));
+  for (const [name, internal] of directions) for (const dependency of internal) {
+    if (!directions.has(dependency)) throw new Error(`architecture.toml: byok-${name} allows the unknown crate byok-${dependency}`);
+  }
+  return directions;
+}
+
+const NON_RUST_ALLOWED = {
+  'market-data': [],
+  // ADR-059 D5: the watch Worker runs in the end user's account and reads only
+  // the watch contract in wire, portable store contracts, and kernel types.
+  'watch-worker': ['kernel', 'wire', 'store'],
+  conformance: ['kernel', 'wire', 'store', 'host', 'testkit'],
+  testkit: ['kernel', 'wire', 'store'],
+};
+
+const defaultRepoRoot = path.resolve(import.meta.dirname, '../..');
+const allowed = (() => {
+  const rust = readArchitecture(readFileSync(path.join(defaultRepoRoot, rustArchitecture.file), 'utf8'));
+  const map = Object.fromEntries([...rust.entries()].map(([name, deps]) => [name, [...deps]]));
+  for (const { from, to } of typescriptDirections) {
+    if (!map[from].includes(to)) map[from].push(to);
+  }
+  return { ...map, ...NON_RUST_ALLOWED };
+})();
+
 export function packageDirection(from, to) {
   return from === to || allowed[from]?.includes(to) === true;
 }
 export function directoryLayer(pkg, file) {
   const dir = file.split('/')[0];
-  if (pkg === 'client') {
-    if (['bin', 'lifecycle', 'diagnostics', 'testing'].includes(dir)) return 3;
-    if (dir === 'daemon') return 2;
-    if (['adapters', 'runtime', 'accounts', 'subagents', 'agent-memory', 'mcp', 'mcp-server'].includes(dir)) return 1;
-    return 0;
-  }
-  if (pkg === 'cloud') {
-    if (dir === 'composition') return 5;
+  if (pkg === 'host') {
+    if (dir === 'composition' || file === 'server.ts' || file === 'loopback.ts' || file === 'node.ts') return 5;
     if (file === 'cloud.ts') return 4;
     if (['api', 'handlers', 'router'].includes(dir)) return 3;
-    if (dir === 'stores') return 2;
-    if (!file.includes('/') || dir === 'timeline-fold') return 1;
+    if (['stores', 'execution-core', 'wakes'].includes(dir)) return 2;
+    if (!file.includes('/') || ['auth', 'timeline-fold'].includes(dir)) return 1;
+    return 0;
+  }
+  if (pkg === 'device') {
+    if (dir === 'daemon') return 2;
+    if (['accounts', 'agent-memory', 'mcp', 'mcp-server'].includes(dir)) return 1;
     return 0;
   }
   return undefined;
+}
+
+function isChecksHomeSource(file) {
+  const match = /^packages\/([^/]+)\/src\/(.+)$/.exec(file);
+  if (!match) return false;
+  const [, pkg, rel] = match;
+  const entries = packageHomes[pkg]?.checks ?? [];
+  return entries.some(entry => entry === '' || rel === entry || (entry.endsWith('/') && rel.startsWith(entry)));
 }
 
 /** SCCs identify cycles; baseline each internal edge so an enlarged SCC cannot hide an edge. */
@@ -261,29 +313,35 @@ export function inspectRepository(root) {
   for (const pkg of packages.values()) {
     for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies']) {
       for (const name of Object.keys(pkg.manifest[field] ?? {})) {
+        if (field === 'peerDependencies' && pkg.manifest.peerDependenciesMeta?.[name]?.optional === true) continue;
         const target = packages.get(name);
         if (target && !packageDirection(pkg.dir, target.dir)) report('package', `${pkg.root}/package.json#${field}`, name);
       }
     }
   }
+  const hasRuntimeEdge = (pkg, name) => Boolean(
+    pkg.manifest.dependencies?.[name]
+    || (pkg.manifest.peerDependencies?.[name] && pkg.manifest.peerDependenciesMeta?.[name]?.optional === true),
+  );
   for (const [file, parsed] of sources) {
     const pkg = owner(file), from = file;
+    const isEmbeddedCheckHarness = pkg.dir === 'bot-collaboration' && isChecksHomeSource(file);
     graph.set(file, new Set());
     for (const edge of parsed.edges) {
       if (edge.kind !== 'value') continue;
       // The rules below are about the public packages; package-directions.mjs also reads private imports.
       if (edge.specifier.startsWith('#')) continue;
       const name = packageName(edge.specifier), targetPackage = packages.get(name);
-      if (targetPackage) {
-        if (pkg !== targetPackage && !pkg.manifest.dependencies?.[name]) report('manifest', from, name);
+      if (targetPackage && !isEmbeddedCheckHarness) {
+        if (pkg !== targetPackage && !hasRuntimeEdge(pkg, name)) report('manifest', from, name);
         if (!packageDirection(pkg.dir, targetPackage.dir)) report('source-package', from, name);
       }
       const target = resolveSpecifier(root, packages, file, edge.specifier, candidate => sources.has(candidate));
       if (!target) continue;
       graph.get(file).add(target);
       const targetOwner = owner(target);
-      if (targetOwner !== pkg) {
-        if (!pkg.manifest.dependencies?.[targetOwner.manifest.name]) report('manifest', from, targetOwner.manifest.name);
+      if (targetOwner !== pkg && !isEmbeddedCheckHarness) {
+        if (!hasRuntimeEdge(pkg, targetOwner.manifest.name)) report('manifest', from, targetOwner.manifest.name);
         if (!packageDirection(pkg.dir, targetOwner.dir)) report('source-package', from, targetOwner.manifest.name);
       }
     }
@@ -306,25 +364,44 @@ export function inspectRepository(root) {
       if (sourceLayer < targetLayer) report('directory', file, resolved);
     }
   }
+  const cycleGatedPackages = new Set(['kernel', 'wire', 'platform', 'runtime', 'worker', 'device', 'host', 'bot-collaboration', 'cli']);
   for (const [from, to] of cycleEdges(graph)) {
-    if (['client', 'cloud'].includes(owner(from).dir)) report('cycle', from, to);
+    if (cycleGatedPackages.has(owner(from).dir)) report('cycle', from, to);
   }
   return [...violations].sort();
 }
 
 /**
- * Entries downstream Hosts copy must load where the Host's Node-only modules do
- * not exist. K8 `rules/` is copied alone (#606 §5.5), so it must keep working
- * where `node:sqlite` and `node:async_hooks` are unavailable (#884).
+ * Portable SDK roots that must load on Cloudflare Workers / QuickJS without
+ * pulling Node-only modules (`node:sqlite`, `node:async_hooks`, `node:fs`,
+ * `node:child_process`, `node:http`, `node:os`, `node:path`).
  */
-export const NON_PORTABLE_MODULES = ['node:async_hooks', 'node:sqlite'];
-const PORTABLE_EXAMPLE_ROOTS = [{ root: 'packages/bot-collaboration/src/rules' }];
+export const NON_PORTABLE_MODULES = [
+  'node:async_hooks', 'node:sqlite', 'node:fs', 'node:fs/promises',
+  'node:child_process', 'node:http', 'node:os', 'node:path',
+];
+const NON_PORTABLE_BARE = new Set(NON_PORTABLE_MODULES.map(name => name.slice('node:'.length)));
+const PORTABLE_EXAMPLE_ROOTS = [
+  { root: 'packages/kernel/src' },
+  { root: 'packages/wire/src' },
+  { root: 'packages/runtime/src/provider-profile-entry.ts' },
+  { root: 'packages/store/src/index.ts' },
+  { root: 'packages/store/src/runtime.ts' },
+  { root: 'packages/host/src/index.ts' },
+  { root: 'packages/host/src/experimental/saas-host.ts' },
+  { root: 'packages/bot-collaboration/src/index.ts' },
+  { root: 'packages/bot-collaboration/src/host-kit.ts' },
+  { root: 'packages/bot-collaboration/src/rules' },
+  { root: 'packages/bot-collaboration/src/testing.ts' },
+];
 
-/** Follow value imports from a real example root through workspace exports and report Node-only modules. */
+/** Follow value imports from portable SDK roots through workspace exports and report Node-only modules. */
 export function inspectExamplePortability(root) {
   const packages = workspacePackages(root), violations = new Set();
   for (const example of PORTABLE_EXAMPLE_ROOTS) {
-    const start = sourceFiles(path.join(root, example.root));
+    const full = path.join(root, example.root);
+    if (!existsSync(full)) continue;
+    const start = statSync(full).isFile() ? [full] : sourceFiles(full);
     if (start.length === 0) continue;
     const parsed = new Map(), graph = new Map(), denied = new Map();
     let frontier = start;
@@ -337,8 +414,9 @@ export function inspectExamplePortability(root) {
         const targets = new Set(), modules = new Set();
         for (const edge of source.edges) {
           if (edge.kind !== 'value') continue;
-          if (edge.specifier.startsWith('node:')) {
-            if (NON_PORTABLE_MODULES.includes(edge.specifier)) modules.add(edge.specifier);
+          if (edge.specifier.startsWith('node:') || NON_PORTABLE_BARE.has(edge.specifier)) {
+            const canonical = edge.specifier.startsWith('node:') ? edge.specifier : `node:${edge.specifier}`;
+            if (NON_PORTABLE_MODULES.includes(canonical)) modules.add(canonical);
             continue;
           }
           if (edge.specifier.startsWith('#')) continue;
@@ -350,7 +428,8 @@ export function inspectExamplePortability(root) {
           }
         }
         for (const builtin of source.builtins ?? []) {
-          if (NON_PORTABLE_MODULES.includes(builtin.specifier)) modules.add(builtin.specifier);
+          const canonical = builtin.specifier.startsWith('node:') ? builtin.specifier : `node:${builtin.specifier}`;
+          if (NON_PORTABLE_MODULES.includes(canonical)) modules.add(canonical);
         }
         graph.set(file, targets);
         denied.set(file, modules);

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.desktop.host-to-store",
+  "kind": "depends-on",
+  "source": "component.desktop.host",
+  "target": "module.sdk.store",
+  "synchrony": "synchronous",
+  "intent": "Persist local SQLite Host and execution core state."
+}

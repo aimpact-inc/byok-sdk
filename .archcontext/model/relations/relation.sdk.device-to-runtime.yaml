@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.device-to-runtime",
+  "kind": "depends-on",
+  "source": "module.sdk.device",
+  "target": "module.sdk.runtime",
+  "synchrony": "synchronous",
+  "intent": "Drive runtime adapters and tool-authorization gates from the device daemon."
+}

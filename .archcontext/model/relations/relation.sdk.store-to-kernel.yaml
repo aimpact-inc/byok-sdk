@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.store-to-kernel",
+  "kind": "depends-on",
+  "source": "module.sdk.store",
+  "target": "module.sdk.kernel",
+  "synchrony": "synchronous",
+  "intent": "Implement tenant-first store ports over kernel branded identifiers and domain types."
+}

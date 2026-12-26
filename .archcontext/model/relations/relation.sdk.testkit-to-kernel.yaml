@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.testkit-to-kernel",
+  "kind": "depends-on",
+  "source": "module.sdk.testkit",
+  "target": "module.sdk.kernel",
+  "synchrony": "synchronous",
+  "intent": "Use kernel types in the headless device simulator."
+}

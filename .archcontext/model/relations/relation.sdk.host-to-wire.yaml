@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.host-to-wire",
+  "kind": "depends-on",
+  "source": "module.sdk.host",
+  "target": "module.sdk.wire",
+  "synchrony": "synchronous",
+  "intent": "Verify wire envelopes, proofs, and HTTP route constants at the Host boundary."
+}
