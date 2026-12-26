@@ -3,7 +3,7 @@
  * or the reason it cannot come in. Pure, so the renderer shows exactly what custody will be asked to store.
  */
 import type { ProviderStatus } from '@byok-sdk/device';
-import { MODEL_PROVIDER_VENDOR_IDS, type ModelProviderVendorId } from '@byok-sdk/runtime';
+import { MODEL_PROVIDER_VENDOR_IDS, type ModelProviderVendorId } from '@byok-sdk/runtime/provider-profile';
 import {
   type ModelRouteChange,
   type ModelRouteContext,

@@ -23,7 +23,7 @@ import {
 } from '@byok-sdk/bot-collaboration';
 import { type AgentMessageInput, BotCollaboration } from '@byok-sdk/bot-collaboration/node';
 import { inspectLedger } from '@byok-sdk/bot-collaboration/node';
-import { TeamModeError } from '@byok-sdk/bot-collaboration/rules';
+import { TeamModeError } from '@byok-sdk/bot-collaboration';
 import { createBotPersonaProjection } from '@byok-sdk/device';
 import { HostLedger, HostStoreFormatError } from '@byok-sdk/host/node';
 import { readSqliteFileUnchanged } from '@byok-sdk/store/sqlite';
@@ -60,7 +60,7 @@ import {
   autonomyOf,
   confirmableActionDigest,
   wouldDoRows,
-} from '@byok-sdk/bot-collaboration/rules';
+} from '@byok-sdk/bot-collaboration/host-kit';
 import { InMemorySecretStore } from '@byok-sdk/platform';
 import { createWatchHitController, newWatchId, watchBranches, watchContextPack, WatchPluginStore, watchPromptGuidance } from '@byok-sdk/watch-worker/host';
 import { watchTemplateDigest, type WatchTemplate } from '@byok-sdk/watch-worker/custody';

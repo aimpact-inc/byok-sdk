@@ -1,4 +1,4 @@
-import type { TurnCancelResult } from '@byok-sdk/bot-collaboration/rules';
+import type { TurnCancelResult } from '@byok-sdk/bot-collaboration/host-kit';
 import type { AgentEventSpill } from '@byok-sdk/wire';
 import type { SurfaceSummaryEnvelope } from '@aimpact-inc/gen-ui-host';
 import { logicalId } from '@byok-sdk/host';

@@ -13,8 +13,11 @@ import { DESKTOP_SESSION, DESKTOP_TOOLSET_ID, EFFECTS_DESKTOP_ROUTE, EFFECTS_TOO
 import { runEffectsMcpProxy } from './mcp-proxy.ts';
 import { browserConfig, desktopConfig, fakeBackend, HOST_SECRET, removeFakeBackends, Runner, type FakeBackend } from './test/harness.ts';
 
-vi.mock('@byok-sdk/client/assertion-client', () => ({ requestTaskAssertion: vi.fn() }));
-vi.mock('@byok-sdk/client/mcp-server', async importOriginal => ({
+vi.mock('@byok-sdk/device', async importOriginal => ({
+  ...await importOriginal<typeof import('@byok-sdk/device')>(),
+  requestTaskAssertion: vi.fn(),
+}));
+vi.mock('@byok-sdk/device/mcp-server', async importOriginal => ({
   ...await importOriginal<typeof import('@byok-sdk/device/mcp-server')>(),
   serveMcpOverStdio: vi.fn(),
 }));

@@ -313,7 +313,7 @@ export interface MockHostController {
 }
 
 /**
- * Full-crypto stateful mock Host backed by `@byok-sdk/core/direct-channel` (`redeemPairingRequest`,
+ * Full-crypto stateful mock Host backed by `@byok-sdk/wire/direct-channel` (`redeemPairingRequest`,
  * `createHostDirectChannelSession`, real AEAD frames, real signed `revocation_notice`).
  */
 export async function createMockHost(

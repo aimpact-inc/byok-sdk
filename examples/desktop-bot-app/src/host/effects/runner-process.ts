@@ -46,7 +46,7 @@ export interface RunnerProcessOptions {
   readonly env?: NodeJS.ProcessEnv;
   /** Windows: SDK native asset root holding koffi.node (`resolveSdkHosting().daemon.nativeAssetRoot`). */
   readonly nativeAssetRoot?: string;
-  /** Windows DI seam for the kill-on-close Job Object; defaults to `@byok-sdk/client/adapters`'s `assignOwnedProcessToJob`. */
+  /** Windows DI seam for the kill-on-close Job Object; defaults to `@byok-sdk/platform`'s `assignOwnedProcessToJob`. */
   readonly jobObject?: { assign(pid: number): Promise<OwnedTreeJob> };
   /** POSIX DI seam for group signalling in tests; defaults to `process.kill`. */
   readonly posixKill?: (pid: number, signal: NodeJS.Signals) => void;
@@ -104,7 +104,7 @@ function lineReader(max: number, line: (text: string) => void, overflow: () => v
 /**
  * A spawned runner. On POSIX it leads its own process group (`detached`), so {@link kill} ends the runner and every
  * backend process still in that group (ADR-058 D5). On Windows {@link adopt} places the runner in its own
- * `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` Job Object (`@byok-sdk/client/adapters`'s `assignOwnedProcessToJob`) before `open` is
+ * `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` Job Object (`@byok-sdk/platform`'s `assignOwnedProcessToJob`) before `open` is
  * sent, so every backend process it starts (detached daemons and Chrome included) joins the job and dies when
  * {@link kill} closes the job handle or when the Host itself exits.
  */

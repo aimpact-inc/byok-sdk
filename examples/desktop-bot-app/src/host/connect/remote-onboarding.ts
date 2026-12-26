@@ -18,7 +18,7 @@ import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promise
 import os from 'node:os';
 import path from 'node:path';
 import type { CardStart } from '@byok-sdk/bot-collaboration';
-import type { ConfirmableSpec } from '@byok-sdk/bot-collaboration/rules';
+import type { ConfirmableSpec } from '@byok-sdk/bot-collaboration/host-kit';
 import type { SecretStore } from '@byok-sdk/platform';
 import type { Json } from '@byok-sdk/host';
 import { z } from 'zod';

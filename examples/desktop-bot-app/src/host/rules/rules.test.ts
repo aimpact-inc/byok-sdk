@@ -8,7 +8,7 @@ import {
   NO_ACCOUNT_TARGET,
   PROPOSE_RULE_ACTION,
   defaultActionDigest,
-} from '@byok-sdk/bot-collaboration/rules';
+} from '@byok-sdk/bot-collaboration/host-kit';
 import { HostLedger } from '@byok-sdk/host/node';
 import { createPermissionsController, permissionsStore, readPermissions, permissionsFile } from '../permissions/domain.ts';
 import { approvalToolTarget, type ConnectedServer, connectedToolRules, toolDecisionStore } from '../permissions/tool-rules.ts';

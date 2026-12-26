@@ -1,5 +1,4 @@
 import type { BotProviderSettings, ProviderConfiguration, ProviderSettings, ThreadModelPick } from '@byok-sdk/bot-collaboration';
-import type { DiagnosticCheck, DiagnosticStatus, DiagnosticsSnapshot } from '@byok-sdk/cli';
 import type {
   DaemonLifecycle,
   McpToolsetRefusalCode,
@@ -49,6 +48,19 @@ export interface RuntimeView {
   readonly executableSource?: RuntimeObservation['executableSource'];
 }
 
+/** Pure bridge-wire projections of `@byok-sdk/cli` doctor shapes (keeps `nsh-app` / `mobile-remote-app` free of `@byok-sdk/cli` -> `@types/node`). */
+export type DeviceDiagnosticStatus = 'pass' | 'warn' | 'fail';
+
+export interface DeviceDiagnosticCheck {
+  readonly id: 'config' | 'device' | 'runtimes' | 'environment' | 'control' | 'lifecycle' | 'clock-skew' | 'health' | 'journal' | 'quarantine';
+  readonly status: DeviceDiagnosticStatus;
+  readonly summary: string;
+}
+
+export type DeviceClockSkew =
+  | { readonly status: 'unknown'; readonly reason: 'daemon-offline' | 'not-observed' }
+  | { readonly status: 'measured'; readonly deviceAheadMs: number; readonly uncertaintyMs: number; readonly observedAt: string };
+
 /** What the device page shows: the daemon's own status and the SDK doctor's checks, projected without reinterpretation. */
 export interface DeviceView {
   readonly paired: boolean;
@@ -57,8 +69,8 @@ export interface DeviceView {
   readonly activeTaskCount: number;
   readonly pendingTerminalCommits: number;
   readonly runtimes: readonly RuntimeView[];
-  readonly clockSkew: DiagnosticsSnapshot['clockSkew'];
-  readonly doctor: { readonly generatedAt: string; readonly worst: DiagnosticStatus; readonly checks: readonly DiagnosticCheck[] };
+  readonly clockSkew: DeviceClockSkew;
+  readonly doctor: { readonly generatedAt: string; readonly worst: DeviceDiagnosticStatus; readonly checks: readonly DeviceDiagnosticCheck[] };
 }
 
 /** The global dreaming switch and the `models` list K8's `dreaming` option takes (ADR-0049 D2: off by default). */

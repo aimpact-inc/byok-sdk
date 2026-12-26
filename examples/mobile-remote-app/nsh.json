@@ -21,7 +21,7 @@
   },
   "resolve": {
     "alias": {
-      "@byok-sdk/core/direct-channel": "../../packages/core/src/direct-channel/index.ts",
+      "@byok-sdk/wire/direct-channel": "../../packages/wire/src/direct-channel/index.ts",
       "@byok-sdk/example-desktop-bot-app/phone-contract": "../desktop-bot-app/src/host/connect/phone-contract.ts"
     }
   },

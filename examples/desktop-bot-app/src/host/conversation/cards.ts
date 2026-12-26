@@ -8,7 +8,7 @@ import {
   type ConfirmableSpec,
   PROPOSE_RULE_ACTION,
   type ProposeRuleDraft,
-} from '@byok-sdk/bot-collaboration/rules';
+} from '@byok-sdk/bot-collaboration/host-kit';
 import { CARD_CANCELLED_BEFORE_START } from '@byok-sdk/bot-collaboration/rules';
 import { logicalId } from '@byok-sdk/host';
 import { REMOTE_SETUP_ACTION, type RemoteSetupDraft } from '../connect/remote-onboarding-guidance.ts';

@@ -6,7 +6,7 @@
  * approvals of its running work.
  */
 import { type CollaborationState, botRoutines, threadFacts } from '@byok-sdk/bot-collaboration';
-import { type Thread, type Turn, turnIntentKey } from '@byok-sdk/bot-collaboration/rules';
+import { type Thread, type Turn, turnIntentKey } from '@byok-sdk/bot-collaboration/host-kit';
 import {
   threadStatus, type ThreadFacts, type ThreadMemoryWarning, type ThreadProviderFallback, type ThreadSessionReset,
   type ThreadStatus as K8ThreadStatus, type ThreadStatusReason,

@@ -5,7 +5,8 @@
  */
 import type { AgentEventSpill, HarnessTodoTool } from '@byok-sdk/wire';
 import type { ServerTaskEvent } from '@byok-sdk/host';
-import type { ByokServer, TaskApprovalRecord } from '@byok-sdk/host/node';
+import type { ByokServer } from '@byok-sdk/host/node';
+import type { TaskApprovalRecord } from '@byok-sdk/store';
 import type { InlineApproval, TaskOwner } from '../task-links.ts';
 
 type TaskRecord = NonNullable<Awaited<ReturnType<ByokServer['tasks']['get']>>>;
