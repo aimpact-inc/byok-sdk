@@ -3,7 +3,7 @@ import {
   type ModelProviderAdapter,
   type ModelProviderVendorId,
   type ProviderAuthMode,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/provider-profile';
 
 /**
  * One vendor the SDK can address without the consumer typing its endpoint.
@@ -19,7 +19,7 @@ import {
  * `ModelProviderProfile`; nothing here is read at request time, and a
  * profile still carries its own `base_url` so a self-hosted gateway for a
  * vendor stays expressible. `api_key_env` is the credential name the vendor's
- * own tooling reads; this package never reads it, and `@byok-sdk/client`'s
+ * own tooling reads; this package never reads it, and `@byok-sdk/worker`'s
  * credential deny list must contain every value listed here.
  */
 export interface ModelProviderVendor {

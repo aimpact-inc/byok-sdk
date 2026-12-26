@@ -38,7 +38,7 @@ const FIXTURE_FILES: ReadonlyArray<readonly [string, ModelRouteFixtureFile]> = [
   ["vendor-and-model.json", vendorAndModel as unknown as ModelRouteFixtureFile],
 ];
 
-describe("@byok-sdk/keys/model-route 30-vector QuickJS parity", () => {
+describe("model-route 30-vector QuickJS parity", () => {
   // ADR-052 D2 / #2461 parity (b): the vectors run under Policy::harden, the release policy. `nsh test` loads test
   // files as `Bundle::bytecode`, whose `Policy::default()` hardens; a development policy would fail this first.
   test("runs under Policy::harden: no eval, no Function constructor, frozen shared prototypes", () => {

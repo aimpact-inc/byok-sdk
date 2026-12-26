@@ -5,7 +5,7 @@ import { BridgeError } from '../../bridge/protocol.ts';
 import type { HostStore } from '../store/store.ts';
 import { IlinkClient, IlinkTokenInvalidError } from './ilink.ts';
 
-// `@byok-sdk/keys` forbids `.` in secret names (`SECRET_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]{2,95}$/`).
+// `@byok-sdk/platform` forbids `.` in secret names (`SECRET_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]{2,95}$/`).
 export const WECHAT_SECRET_NAME = 'wechat-ilink';
 
 const BACKOFF_INITIAL_MS = 5_000;

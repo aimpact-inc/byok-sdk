@@ -11,7 +11,7 @@ import {
   NO_ACCOUNT_TARGET,
   PROPOSE_RULE_ACTION,
   defaultActionDigest,
-} from '@byok-sdk/bot-collaboration/rules';
+} from '@byok-sdk/bot-collaboration/host-kit';
 import { CARD_CANCELLED_BEFORE_START, CONNECTOR_OUTCOME_UNKNOWN } from '@byok-sdk/bot-collaboration/rules';
 import { type Daemon, createDaemonWithAdapters } from '@byok-sdk/device';
 import type { AgentEgressPolicy } from '@byok-sdk/wire';
@@ -867,7 +867,7 @@ describe('K8 confirmable extension lifecycle, remote denial, standing-rule allow
   });
 
   it('refuses cross-action CardPort access, undisclosed preview parameters, and confirming unknown/removed actions', { timeout: 60_000 }, async () => {
-    const root = await tempDir('local-save-isolation-');
+    const root = await tempDir('lsave-');
     const outputDir = path.join(root, 'exports');
     const deviceCredentials = new InMemoryDeviceCredentialBackend();
     let crossActionResult: { owner: unknown; settleError?: string } | undefined;

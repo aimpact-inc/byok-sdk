@@ -4,18 +4,18 @@ import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-// `@byok-sdk/protocol/report-layout/testing` is test-only (docs/spec.md, ADR-056 D2): no runtime source in any
+// `examples/desktop-bot-app/src/reports/layout/testing.ts` is test-only (docs/spec.md, ADR-056 D2): no runtime source in any
 // workspace may import it, so it never reaches a runtime bundle. Every workspace root (`packages/*`, `examples/*`)
 // is scanned in full, which covers the desktop Host (`examples/desktop-bot-app/src`) and the NSH renderer
 // (`examples/desktop-bot-app/nsh-app`). Test files (`*.test.*`, `*.spec.*`, `__tests__/`) may import it; so may the
 // entry itself.
-const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
-const TESTING_ENTRY = join('packages', 'protocol', 'src', 'report-layout-testing.ts');
+const repoRoot = fileURLToPath(new URL('../../../../../', import.meta.url));
+const TESTING_ENTRY = join('examples', 'desktop-bot-app', 'src', 'reports', 'layout', 'testing.ts');
 const DESKTOP_RUNTIME_ROOTS = [join('examples', 'desktop-bot-app', 'src'), join('examples', 'desktop-bot-app', 'nsh-app', 'src')];
 
-/** An import, re-export, dynamic import or require of the testing entry, by package subpath or by relative path. */
+/** An import, re-export, dynamic import or require of the testing entry, by relative path. */
 const TESTING_IMPORT =
-  /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)['"][^'"]*report-layout(?:-testing|\/testing)(?:\.[cm]?[jt]sx?)?['"]/;
+  /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)['"][^'"]*(?:reports\/layout\/testing|report-layout(?:-testing|\/testing))(?:\.[cm]?[jt]sx?)?['"]/;
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'target', 'out', 'build', 'coverage', '__tests__']);
 const SOURCE = /\.(?:[cm]?[jt]sx?)$/;
 const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
@@ -73,17 +73,17 @@ describe('report-layout testing entry boundary', () => {
       const src = join(root, 'examples', 'app', 'src');
       mkdirSync(join(src, '__tests__'), { recursive: true });
       const forms = [
-        `import { VALID_SPEC } from '@byok-sdk/protocol/report-layout/testing';`,
-        `export { VALID_SPEC } from "@byok-sdk/protocol/report-layout/testing";`,
-        `const fixtures = await import('@byok-sdk/protocol/report-layout/testing');`,
-        `import '../../../packages/protocol/src/report-layout-testing.js';`,
+        `import { VALID_SPEC } from './reports/layout/testing.ts';`,
+        `export { VALID_SPEC } from "./reports/layout/testing.ts";`,
+        `const fixtures = await import('../reports/layout/testing.ts');`,
+        `import '../../../examples/desktop-bot-app/src/reports/layout/testing.js';`,
       ];
       forms.forEach((line, i) => writeFileSync(join(src, `runtime${i}.ts`), `${line}\n`));
       writeFileSync(join(src, 'view.test.tsx'), `${forms[0]}\n`);
       writeFileSync(join(src, '__tests__', 'helper.ts'), `${forms[0]}\n`);
       // Mentions that are not imports stay legal (a build entry list, prose).
-      writeFileSync(join(src, 'build.config.ts'), `export const entry = ['src/report-layout-testing.ts'];\n`);
-      writeFileSync(join(src, 'clean.ts'), `import { REPORT_LIMITS } from '@byok-sdk/protocol/report-layout';\n`);
+      writeFileSync(join(src, 'build.config.ts'), `export const entry = ['src/reports/layout/testing.ts'];\n`);
+      writeFileSync(join(src, 'clean.ts'), `import { REPORT_LIMITS } from './reports/layout/report-layout.ts';\n`);
 
       const result = scan(root, [join('examples', 'app')]);
       expect(result.offenders.map((path) => path.split(sep).join('/')).sort()).toEqual([

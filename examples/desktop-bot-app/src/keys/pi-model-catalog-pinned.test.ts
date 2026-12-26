@@ -1,32 +1,56 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import os from 'node:os';
-import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { clampThinkingLevel, getSupportedThinkingLevels } from '@earendil-works/pi-ai/models';
-import { getBuiltinModels } from '@earendil-works/pi-ai/providers/all';
-import { CompatSchemasByApi } from '@earendil-works/pi-ai/providers/compat-schema';
-import { MODEL_THINKING_LEVELS } from '@earendil-works/pi-ai/providers/model-schema';
-import clientManifest from '../../package.json' with { type: 'json' };
-// Relative and test-only: the release graph keeps `@byok-sdk/keys` and the
-// dispatch packages disjoint, and keys has no pi-ai dependency. This is the
-// one place both the pinned pi-ai and the keys table are importable.
+import workerManifest from '../../../../packages/worker/package.json' with { type: 'json' };
+// Relative and test-only: the desktop app has no direct Pi dependency; the
+// pinned `@earendil-works/pi-*` packages resolve through `@byok-sdk/worker`.
 import { PI_MODEL_CATALOG_FILE, pinnedPiAi, renderPiModelCatalog } from '../../../../scripts/keys/generate-pi-model-catalog.ts';
 import { PI_CATALOG_IMAGE_MODELS, PI_MODEL_CATALOG, PI_MODEL_CATALOG_PI_AI_VERSION } from './pi-model-catalog.generated.ts';
-import { PI_WORKER_IMAGE_MODELS } from '@byok-sdk/worker';
+import { PI_WORKER_IMAGE_MODELS, buildPiProviderProjection } from '@byok-sdk/worker';
 import { piModelConfigFromPinnedCatalog } from './pi-model-catalog.ts';
 import {
   PI_COMPAT_KEYS_BY_API,
   PI_MODEL_APIS,
   PI_THINKING_LEVELS,
   type PiModelApi,
+  parseModelProviderProfile,
   piClampThinkingLevel,
   piSupportedThinkingLevels,
 } from '@byok-sdk/runtime';
-import { buildPiProviderProjection } from '@byok-sdk/worker';
 import { MODEL_PROVIDER_VENDORS, type ModelProviderVendorId } from './provider-catalog.ts';
-import { parseModelProviderProfile } from '@byok-sdk/runtime';
+
+const workerRequire = createRequire(import.meta.url);
+const workerDir = path.dirname(realpathSync(workerRequire.resolve('@byok-sdk/worker/package.json')));
+const importFromWorker = async <T>(pkg: string, distSubpath: string): Promise<T> => {
+  const pkgRoot = realpathSync(path.join(workerDir, 'node_modules', pkg));
+  return import(pathToFileURL(path.join(pkgRoot, 'dist', `${distSubpath}.js`)).href) as Promise<T>;
+};
+
+const { ModelRuntime } = await importFromWorker<{
+  ModelRuntime: {
+    create(options: { authPath: string; modelsPath: string; allowModelNetwork: boolean; refreshOnCreate: boolean }): Promise<{
+      getError(): unknown;
+      getModel(provider: string, id: string): { baseUrl?: string } | undefined;
+    }>;
+  };
+}>('@earendil-works/pi-coding-agent', 'index');
+const { clampThinkingLevel, getSupportedThinkingLevels } = await importFromWorker<{
+  clampThinkingLevel(model: unknown, level: unknown): unknown;
+  getSupportedThinkingLevels(model: unknown): readonly string[];
+}>('@earendil-works/pi-ai', 'models');
+const { getBuiltinModels } = await importFromWorker<{
+  getBuiltinModels(provider: string): unknown[];
+}>('@earendil-works/pi-ai', 'providers/all');
+const { CompatSchemasByApi } = await importFromWorker<{
+  CompatSchemasByApi: Record<PiModelApi, { properties: Record<string, { type?: string }> }>;
+}>('@earendil-works/pi-ai', 'providers/compat-schema');
+const { MODEL_THINKING_LEVELS } = await importFromWorker<{
+  MODEL_THINKING_LEVELS: readonly string[];
+}>('@earendil-works/pi-ai', 'providers/model-schema');
 
 type PiModel = Record<string, unknown> & { id: string; api: string };
 
@@ -39,9 +63,9 @@ function pinnedModels(): { provider: ModelProviderVendorId; model: PiModel }[] {
 }
 
 describe('keys Pi model catalog against the pinned pi-ai', () => {
-  it('is generated from the pi-ai the client pins, with no drift', async () => {
-    expect(PI_MODEL_CATALOG_PI_AI_VERSION).toBe(clientManifest.byok.piRuntimePin);
-    expect(PI_MODEL_CATALOG_PI_AI_VERSION).toBe(clientManifest.dependencies['@earendil-works/pi-ai']);
+  it('is generated from the pi-ai the worker pins, with no drift', async () => {
+    expect(PI_MODEL_CATALOG_PI_AI_VERSION).toBe(workerManifest.byok.piRuntimePin);
+    expect(PI_MODEL_CATALOG_PI_AI_VERSION).toBe(workerManifest.dependencies['@earendil-works/pi-ai']);
     // A Windows checkout may convert the file to CRLF; only the content is compared.
     expect(readFileSync(PI_MODEL_CATALOG_FILE, 'utf8').replaceAll('\r\n', '\n')).toBe(await renderPiModelCatalog());
   });

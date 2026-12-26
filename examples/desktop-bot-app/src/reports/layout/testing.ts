@@ -1,6 +1,6 @@
 /**
  * Golden fixtures for `dynamic_report.v2` (L1), published as
- * `@byok-sdk/protocol/report-layout/testing`. Every host that implements L1
+ * `examples/desktop-bot-app/src/reports/layout/testing.ts`. Every host that implements L1
  * runs these unchanged: valid data-block, tabular, and pure-narrative reports,
  * one invalid sample per structural spec rule, and element-ID patch edits.
  *

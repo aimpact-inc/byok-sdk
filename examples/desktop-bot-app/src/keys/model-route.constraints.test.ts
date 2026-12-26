@@ -27,23 +27,17 @@ function runtimeClosure(entry: string): { modules: string[]; bare: string[]; sou
   return { modules: [...modules].sort(), bare: [...bare].sort(), source: sources.join('\n') };
 }
 
-describe('@byok-sdk/keys/model-route entry boundary', () => {
+describe('model-route entry boundary', () => {
   const closure = runtimeClosure('model-route.ts');
 
   it('loads only browser-safe modules', () => {
     expect(closure.modules).toEqual([
       'model-route.ts',
-      'pi-api.ts',
       'pi-model-catalog.generated.ts',
-      'pi-model-config.ts',
       'pi-runtime-defaults.generated.ts',
       'provider-catalog.ts',
-      'provider-profile-error.ts',
-      'provider-profile.ts',
-      'secret-value.ts',
-      'url.ts',
     ]);
-    expect(closure.bare).toEqual(['zod']);
+    expect(closure.bare).toEqual(['@byok-sdk/runtime/provider-profile']);
   });
 
   it('has no Node, network, environment or custody surface', () => {

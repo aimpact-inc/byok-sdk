@@ -16,7 +16,7 @@ import {
   TeamModeError,
   type TeamSnapshot,
   teamSnapshot as checkTeamSnapshot,
-} from '@byok-sdk/bot-collaboration/rules';
+} from '@byok-sdk/bot-collaboration';
 import {
   type CardStart,
   type CollaborationState,
@@ -38,7 +38,7 @@ import {
   historyRowFromTurn,
   turnForIntent,
   turnIntentKey,
-} from '@byok-sdk/bot-collaboration/rules';
+} from '@byok-sdk/bot-collaboration/host-kit';
 import { personalHostLedgerTenant } from '../personal-host.ts';
 import {
   ACTIVE_THREADS_MAX,

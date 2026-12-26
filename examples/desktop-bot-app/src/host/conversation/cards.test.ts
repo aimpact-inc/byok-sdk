@@ -6,7 +6,7 @@ import {
   type Card,
   type ConfirmableSpec,
   PROPOSE_RULE_ACTION,
-} from '@byok-sdk/bot-collaboration/rules';
+} from '@byok-sdk/bot-collaboration/host-kit';
 import { CARD_CANCELLED_BEFORE_START, CONNECTOR_OUTCOME_UNKNOWN } from '@byok-sdk/bot-collaboration/rules';
 import type { WatchConfig } from '@byok-sdk/watch-worker/contract';
 import type { WatchSubject } from './card-types.ts';

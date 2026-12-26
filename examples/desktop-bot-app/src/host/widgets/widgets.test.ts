@@ -11,11 +11,13 @@ import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FIN_UI_LIMITS } from '@aimpact-inc/fin-ui-spec';
 import { BotCollaboration } from '@byok-sdk/bot-collaboration/node';
-import * as sdkClient from '@byok-sdk/client';
+import * as sdkClient from '@byok-sdk/device';
 import * as runtimeAdapters from '@byok-sdk/worker';
 import { requestTaskAssertion } from '@byok-sdk/device';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
-import * as sdkServer from '@byok-sdk/server';
+import * as sdkHost from '@byok-sdk/host';
+import * as sdkServer from '@byok-sdk/host/node';
+import { DEFAULT_MAX_INLINE_EVENT_BYTES } from '@byok-sdk/wire';
 import { DesktopResultRuntime } from '../../test/result-runtime.test-support.ts';
 import { widgetTestLaunch, widgetTestServer } from '../../test/widget-server.test-support.ts';
 import { CHANGE_LIST_BYTE_ARGS, changeListSnapshotOfSize, GOLDEN, HOST_REFUSED, LIVE_UPDATES, type HostSituation } from '../../widgets/fixtures.ts';
@@ -744,9 +746,9 @@ function openSnapshotService(index = observations([priceUse, priceResult])) {
     signal.addEventListener('abort', () => reject(signal.reason), { once: true });
   }));
   const attempt = vi.fn(async (_task: string): Promise<{ status: string } | undefined> => ({ status: 'running' }));
-  vi.spyOn(sdkServer, 'verifyHostMcpTaskAssertion').mockResolvedValue({
+  vi.spyOn(sdkHost, 'verifyHostMcpTaskAssertion').mockResolvedValue({
     taskId, agentRef: { agentId: WRITER.id, profileRevision: '1' },
-  } as Awaited<ReturnType<typeof sdkServer.verifyHostMcpTaskAssertion>>);
+  } as Awaited<ReturnType<typeof sdkHost.verifyHostMcpTaskAssertion>>);
   const store = HostStore.open(':memory:');
   cleanups.push(() => { store.close(); });
   store.saveBot(WRITER, () => {});
@@ -949,7 +951,7 @@ describe('render_widget with task observations', () => {
     expect(await handlers['bot.save']({ ...WRITER, toolsets: ['findata'], toolsetsRevision: saved.registry.revision })).toBeNull();
     const task = await send('finance snapshot');
 
-    const eventCap = sdkClient.DEFAULT_MAX_INLINE_EVENT_BYTES;
+    const eventCap = DEFAULT_MAX_INLINE_EVENT_BYTES;
     const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value), 'utf8');
     const tool = `mcp__${snapshotRef.server}__${snapshotRef.tool}`;
     const rawResult = (output: unknown) => ({ ...toolResult(snapshotRef, output), tool });

@@ -1,5 +1,5 @@
 // Node-free contract shared by Host, MCP child, K8 offer, and catalog guidance.
-import type { ConfirmableSpec } from '@byok-sdk/bot-collaboration/rules';
+import type { ConfirmableSpec } from '@byok-sdk/bot-collaboration/host-kit';
 import type { HostReservedToolsetConfig } from '@byok-sdk/runtime';
 import { z } from 'zod';
 import type { PluginInstallProblem } from './types.ts';

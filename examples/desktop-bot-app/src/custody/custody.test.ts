@@ -208,7 +208,7 @@ describe('custody child', () => {
     const helper = `process.stdin.setEncoding('utf8'); let v = ''; process.stdin.on('data', c => { v += c; });
       process.stdin.on('end', () => setTimeout(() => require('node:fs').writeFileSync(${JSON.stringify(osStore)}, v), 1500));`;
     const script = `import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-      import { runCommand } from '@byok-sdk/keys';
+      import { runCommand } from '@byok-sdk/platform';
       import { runCustodyCommand } from ${JSON.stringify(path.resolve('src/custody/child.ts'))};
       const store = { providerLabel: 'test', available: async () => true, delete: async () => false,
         get: async () => (existsSync(${JSON.stringify(osStore)}) ? readFileSync(${JSON.stringify(osStore)}, 'utf8') : undefined),

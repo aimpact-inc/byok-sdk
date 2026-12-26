@@ -5,16 +5,14 @@
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import path from 'node:path';
-import type { ProviderConfiguration } from '@byok-sdk/bot-collaboration';
-import { TeamModeError } from '@byok-sdk/bot-collaboration/rules';
-import { stateOf } from '@byok-sdk/bot-collaboration';
+import { type ProviderConfiguration, TeamModeError, stateOf } from '@byok-sdk/bot-collaboration';
 import {
   type DraftChoices,
   ThreadError,
   autonomyOf,
   turnIntentKey,
   wouldDoRows,
-} from '@byok-sdk/bot-collaboration/rules';
+} from '@byok-sdk/bot-collaboration/host-kit';
 import type { RuntimeModelEntry } from '@byok-sdk/runtime';
 import { mergeModelProfileBase } from '@byok-sdk/bot-collaboration';
 import { occurrenceIntentKey } from '@byok-sdk/host';
