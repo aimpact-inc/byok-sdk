@@ -230,6 +230,8 @@ async function runCleanCliInstallSmoke(tarballs) {
         productId: 'byok-clean-cli-smoke',
         productName: 'BYOK Clean CLI Smoke',
         deviceName: 'clean-cli-smoke',
+        // The standalone install starts before its first pairing (docs/spec.md, service enrollment).
+        serviceEnrollment: { enabled: true },
         serverUrl: 'http://127.0.0.1:1',
         storeDir,
         runtimeAllowlist: ['pi'],
