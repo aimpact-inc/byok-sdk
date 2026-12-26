@@ -1,6 +1,5 @@
 import type { PoolClient } from 'pg';
-import { type Json, occurrenceOfIntentKey, time } from '@byok-sdk/host';
-import type { LedgerDumpTombstone } from '@byok-sdk/host/node';
+import { type Json, type LedgerDumpTombstone, occurrenceOfIntentKey, time } from '@byok-sdk/host';
 import { hash } from '@byok-sdk/kernel';
 import {
   type CollaborationState,
@@ -24,7 +23,7 @@ import {
   type Turn,
   refuseRetired,
   retiredIdentity,
-} from '@byok-sdk/bot-collaboration/rules';
+} from '@byok-sdk/bot-collaboration/host-kit';
 import { type CommandRecord, commitCommand } from '@byok-sdk/bot-collaboration/rules';
 import { commandIntentFacts, intentConclusions, liveIntentKey } from './intents';
 import { storedKey } from './layout';

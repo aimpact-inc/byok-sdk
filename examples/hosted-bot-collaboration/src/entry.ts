@@ -7,7 +7,7 @@ import {
   CommitConflict,
   type CommitResult,
   type TurnCancelResult,
-} from '@byok-sdk/bot-collaboration/rules';
+} from '@byok-sdk/bot-collaboration/host-kit';
 import type { KeylessCommand } from '@byok-sdk/bot-collaboration/rules';
 import type { HostedCollaborationStore } from './store';
 

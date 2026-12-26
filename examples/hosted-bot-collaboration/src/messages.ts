@@ -10,7 +10,7 @@ import {
   revisionOf,
   turnForIntent,
   turnIntentKey,
-} from '@byok-sdk/bot-collaboration/rules';
+} from '@byok-sdk/bot-collaboration/host-kit';
 import { hostMessageDisposition } from '@byok-sdk/bot-collaboration/rules';
 import { earlierIntent, frozenIntent } from './intents';
 import { storedKey } from './layout';

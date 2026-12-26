@@ -15,7 +15,7 @@ import { storedKey } from './layout';
 import { testHostConfig, vectorClock } from './memory-subject.test-support';
 import { openStore, POSTGRES_URL, VectorStore } from './postgres.test-support';
 import { HostedOutboxSender, type CardConnector, type SenderOptions } from './sender';
-import { outcomeOffer } from '@byok-sdk/bot-collaboration/rules';
+import { outcomeOffer } from '@byok-sdk/bot-collaboration/host-kit';
 import { cardRowKey } from './store';
 
 // ADR-058 D4: the connector start of a confirmed card, through the H outbox sender, and the store's settle.

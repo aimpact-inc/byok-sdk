@@ -8,7 +8,7 @@ import { type FrozenInput, taskId } from '@byok-sdk/host';
 import { hash } from '@byok-sdk/kernel';
 import { openHost, template } from '@byok-sdk/example-host-execution-core/test-support';
 import type { CollaborationState } from '@byok-sdk/bot-collaboration';
-import { revisionOf } from '@byok-sdk/bot-collaboration/rules';
+import { revisionOf } from '@byok-sdk/bot-collaboration/host-kit';
 import { OFFER_WAIT_MS } from '@byok-sdk/bot-collaboration/rules';
 import { seedCollaboration, SYNC_OPTIONS } from '@byok-sdk/bot-collaboration/testing';
 import { waitForTaskCleanup } from '../../basic/goal-btw.test-support';

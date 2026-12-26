@@ -6,8 +6,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { setTimeout as delay } from 'node:timers/promises';
 import { tenantId } from '@byok-sdk/kernel';
-import {  createPostgresCoreStores  } from '@byok-sdk/store/postgres';
-import { createByokPool } from '@byok-sdk/store/postgres';
+import { createByokPool, createPostgresCoreStores } from '@byok-sdk/store/postgres';
 import { template } from '@byok-sdk/example-host-execution-core/test-support';
 import { waitForTaskCleanup } from '../../basic/goal-btw.test-support';
 import type { ObjectStorageScope } from '../../../packages/store/src/__tests__/support/dataplane';
@@ -83,8 +82,8 @@ export async function runDeployedCanary(config: CanaryConfig, nodeLogs: () => st
   const pool = createByokPool({ connectionString: config.postgresUrl, max: 4 });
   const tenant = tenantId(`canary-${randomUUID()}`), clock = { now: () => new Date() };
   const objectStorage = { ...config.storage, signingClock: clock };
-  // Reuse the installed dataplane signer without adding an example dependency.
-  const require = createRequire(import.meta.resolve('@byok-sdk/cloud-dataplane'));
+  // Reuse the installed store signer without adding an example dependency.
+  const require = createRequire(import.meta.resolve('@byok-sdk/store'));
   const { AwsClient } = require('aws4fetch') as { AwsClient: new (options: Record<string, unknown>) => ObjectStorageScope['client'] };
   const storage: ObjectStorageScope = { bucket: objectStorage.bucket, config: objectStorage,
     client: new AwsClient({ ...objectStorage, service: 's3', retries: 0 }) };

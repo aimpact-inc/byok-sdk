@@ -15,7 +15,7 @@ import {
 import { hash } from '@byok-sdk/kernel';
 import { template } from '@byok-sdk/example-host-execution-core/test-support';
 import { createDefinition } from '@byok-sdk/bot-collaboration';
-import type { CommitResult } from '@byok-sdk/bot-collaboration/rules';
+import type { CommitResult } from '@byok-sdk/bot-collaboration/host-kit';
 import { type OccurrenceRow, type RoutineSubject, routineVectors, SYNC_OPTIONS } from '@byok-sdk/bot-collaboration/testing';
 import { HostedSubmitter } from './intents';
 import { storedKey } from './layout';
