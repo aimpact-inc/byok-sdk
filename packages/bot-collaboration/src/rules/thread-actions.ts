@@ -343,6 +343,7 @@ export function closeThread(state: ThreadActionState, threadId: string, now: num
   thread.state = 'closed'; thread.closedAt = now;
   delete thread.reopened;
   delete thread.review;
+  delete thread.untold;
   discardThreadBatch(state, threadId);
   const inThread = (turnId: string) => Object.hasOwn(state.turns, turnId) && state.turns[turnId]!.threadId === threadId;
   const cancel: string[] = [];

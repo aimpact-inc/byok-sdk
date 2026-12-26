@@ -33,7 +33,7 @@ import {
   type Versioned,
 } from '@byok-sdk/core';
 import type { DatabaseSync, SQLInputValue, StatementSync } from 'node:sqlite';
-import { closeHeadApprovalInTx } from './approvals.js';
+import { closeHeadApprovalInTx } from './close-head-approval.js';
 import {
   checkRowInTx,
   loadRowFromDb,

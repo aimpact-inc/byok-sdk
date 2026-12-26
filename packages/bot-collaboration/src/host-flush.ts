@@ -391,7 +391,7 @@ export async function flushHostPendingCards(
         ...(bot?.stopEpoch === undefined ? {} : { botEpoch: bot.stopEpoch }),
       };
       if (ctx.options.matchStandingRule !== undefined) {
-        applyStandingRule(card, live.botId, ctx.options.matchStandingRule, now);
+        applyStandingRule(card, live.botId, ctx.options.matchStandingRule, now, state.standingRules ?? {});
       } else {
         const storedRule = matchStoredStandingRule(state, ctx.owner.id, live.botId, live.action.action, actionDigest, target);
         if (storedRule) {

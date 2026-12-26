@@ -434,7 +434,8 @@ export class Conversation {
           ...(options.watches.extraInstruction ? { extraInstruction: (botId: string) => options.watches!.extraInstruction!(botId) } : {}),
           ...(options.watches.switchExportRefusal ? { checkExportForSwitch: () => options.watches!.switchExportRefusal!() } : {}),
         } : {}),
-        matchStandingRule: (botId, action, actionDigest, target) => rules.match(botId, action, actionDigest, target),
+        matchStandingRule: (botId, action, actionDigest, target, storedRules) =>
+          rules.match(botId, action, actionDigest, target, storedRules),
         connector: (() => {
           const port: CardPort = {
             owner: cardId => cardOwner(bound().bot, cardId),

@@ -333,7 +333,7 @@ if (POSTGRES_URL === undefined) {
               receipts: receiptsStore,
               dedup: dedupStore,
               devices: devicesStore,
-              agentMessageDraft: new PostgresAgentMessageDraftStore(scope.pool),
+              agentMessageDraft: new PostgresAgentMessageDraftStore(scope.pool, clock),
               rateLimiter: { consume: async () => ({ allowed: true }) },
             } as never,
             mailboxWake: createInProcessMailboxWake(),

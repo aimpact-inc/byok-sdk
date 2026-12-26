@@ -337,6 +337,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/host-kit	exportMarkOf	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	failHomeFlush	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	failureOfTerminal	function	bot-collaboration	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration/host-kit	forwardTurnId	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	historyRowFromTurn	function	bot-collaboration	byok_bot_collaboration::content::Earlier	all	-	behavior first	aiphabee	history turn projection (Stage D)
 @byok-sdk/bot-collaboration/host-kit	homeEnqueued	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	homeHead	function	bot-collaboration	-	-	-	internal	-	-
@@ -422,6 +423,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/host-kit	threadRowStatus	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	turnForIntent	function	bot-collaboration	byok_bot_collaboration::TurnId	all	-	behavior first	aiphabee	typed TurnId lookup (Stage D)
 @byok-sdk/bot-collaboration/host-kit	turnIntentKey	function	bot-collaboration	byok_bot_collaboration::TurnId	all	-	behavior first	aiphabee	typed TurnId key (Stage D)
+@byok-sdk/bot-collaboration/host-kit	turnReactionRefs	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	turnRole	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	unknownDelivery	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	updateBot	function	bot-collaboration	-	-	-	internal	-	-
@@ -556,6 +558,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/rules	autoCloseDue	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	autoCloseIdleThreads	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	autonomousIntentIds	function	bot-collaboration	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration/rules	botStoppedSince	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	cancelCardRun	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	cardCallDue	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	cardFact	function	bot-collaboration	-	-	-	internal	-	-
@@ -579,6 +582,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/rules	expireQuestions	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	expireUnknownCards	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	flushThreadReports	function	bot-collaboration	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration/rules	flushThreadUntoldReports	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	forwardRefs	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	hostIntentCancelAnswer	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	hostMessageDisposition	function	bot-collaboration	-	-	-	internal	-	-
@@ -590,6 +594,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/rules	mainThreadId	function	bot-collaboration	byok_bot_collaboration::ThreadId	all	-	behavior first	aiphabee	typed ThreadId (Stage D)
 @byok-sdk/bot-collaboration/rules	matchStoredStandingRule	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	openAskCountForThread	function	bot-collaboration	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration/rules	openBatchCountForThread	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	ownerThreadId	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	pendingThreadReports	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	projectPeerResources	function	bot-collaboration	-	-	-	internal	-	-
@@ -604,6 +609,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/rules	recordQuestionAnswer	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	recordThreadSession	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	recordThreadTurnReport	function	bot-collaboration	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration/rules	recordUntoldTurn	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	releaseRootBudget	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	renameThread	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	renderThreadReportSummary	function	bot-collaboration	-	-	-	internal	-	-
@@ -616,6 +622,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/rules	rootBudgetPolicy	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	rootBudgetSpent	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	rootContinuationCount	function	bot-collaboration	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration/rules	rootHasAutonomousWorkOnThread	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	routineThreadId	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	sameStandingRuleTarget	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	settleCardCall	function	bot-collaboration	-	-	-	internal	-	-
@@ -631,6 +638,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/rules	terminalSummaryText	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	threadMessageTurnId	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	threadOverview	function	bot-collaboration	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration/rules	threadQueueLoad	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	threadRemembers	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	threadReportRequest	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	threadReview	function	bot-collaboration	byok_bot_collaboration::rules::Review	all	-	behavior first	aiphabee	thread review rule (Stage D)
@@ -2065,6 +2073,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud/experimental/saas-host	evaluateSaasHostEnvironment	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud/experimental/saas-host	operationDigest	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud/experimental/saas-host	operationKey	function	host	-	-	-	internal	-	-
+@byok-sdk/core	APPROVAL_EXTENSION_AREA	const	kernel	-	-	-	internal	-	-
 @byok-sdk/core	ATTEMPT_MAX_COMMITS	const	kernel	byok_kernel::attempt::Attempt::MAX_COMMITS	all	-	rename	-	proof: both equal 4
 @byok-sdk/core	ApprovalCommand	type	kernel	byok_kernel::approval::Command	all	-	rename	-	proof: 1:1 Command union matching byok_kernel::approval::Command
 @byok-sdk/core	ApprovalDecision	type	kernel	byok_kernel::approval::Decision	all	-	rename	-	proof: 1:1 Decision union matching byok_kernel::approval::Decision
@@ -2135,6 +2144,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/core	DeviceProofProtectedClaimsSchema	const	wire	-	-	-	internal	-	-
 @byok-sdk/core	DeviceProofVerifier	interface	wire	byok_wire::proof::Envelope::verify	all	-	new shape	-	proof envelope verifier
 @byok-sdk/core	DueRun	interface	store	byok_store::runs::Due	all	-	rename	-	1:1 Due struct matching byok_store::runs::Due
+@byok-sdk/core	EncodedRunOffer	interface	store	-	-	-	internal	-	-
 @byok-sdk/core	ExtensionRowStore	interface	kernel	-	-	-	internal	-	-
 @byok-sdk/core	HeadApproval	type	kernel	byok_kernel::approval::HeadApproval	all	-	rename	-	proof: 1:1 HeadApproval sum type matching byok_kernel::approval::HeadApproval
 @byok-sdk/core	IDLE_HEAD_APPROVAL	const	kernel	byok_kernel::approval::HeadApproval::Idle	all	-	rename	-	proof: constant Idle variant matching HeadApproval::Idle
@@ -2305,6 +2315,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/core	canonicalizeJson	function	wire	-	-	-	internal	-	-
 @byok-sdk/core	canonicalizeJsonBytes	function	wire	-	-	-	internal	-	-
 @byok-sdk/core	checkSkillPackFileContent	function	device	-	-	-	internal	-	local skill library validation retained per ADR-0094 §3
+@byok-sdk/core	closedHeadApprovalBody	function	kernel	-	-	-	internal	-	-
 @byok-sdk/core	contentHash	function	store	byok_store::blobs::BlobStore	all	-	behavior first	-	streaming content-addressed blob model (Stage D)
 @byok-sdk/core	createMutableClock	function	store	-	-	-	internal	-	-
 @byok-sdk/core	decideAttempt	function	kernel	byok_kernel::attempt::Attempt::decide	all	-	rename	-	proof: 1:1 attempt transition function verified against attempt.json

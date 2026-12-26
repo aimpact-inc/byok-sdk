@@ -711,7 +711,7 @@ export class HostLedger {
     if (this.#activeWriter || this.db.isTransaction) {
       throw new Error(
         kind === 'write'
-          ? 'Cannot start a nested HostLedger transaction'
+          ? 'cannot start a transaction within a transaction'
           : 'Cannot start an independent HostLedger read while a transaction is active',
       );
     }

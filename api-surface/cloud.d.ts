@@ -6,7 +6,7 @@
 // entry @byok-sdk/cloud
 //   ACCESS_TOKEN_TTL_SECONDS -> dist/auth/tokens.d.ts
 //   AGENT_HOME_CONTRACT_CAPABILITY -> dist/cloud.d.ts
-//   APPROVAL_EXTENSION_AREA -> dist/head-approval.d.ts
+//   APPROVAL_EXTENSION_AREA -> @byok-sdk/core#APPROVAL_EXTENSION_AREA
 //   APPROVAL_SUMMARY_MAX_BYTES -> dist/head-approval.d.ts
 //   AccessTokenClaims -> dist/auth/tokens.d.ts
 //   ActivityBounds -> dist/coordination.d.ts
@@ -291,7 +291,7 @@
 //   authenticateHostedDeviceAssertion -> dist/auth/device-assertion.d.ts
 //   authenticateHostedTaskAssertion -> dist/auth/device-assertion.d.ts
 //   capabilityDeclarationForPorts -> dist/capabilities.d.ts
-//   closedHeadApprovalBody -> dist/head-approval.d.ts
+//   closedHeadApprovalBody -> @byok-sdk/core#closedHeadApprovalBody
 //   createByokCloud -> dist/cloud.d.ts
 //   createHmacTokenSigner -> dist/auth/tokens.d.ts
 //   createInProcessMailboxWake -> dist/stores/in-process-wake.d.ts
@@ -1636,10 +1636,10 @@ export { DEVICE_PROOF_HEADER };
 export { MAX_DEVICE_PROOF_HEADER_BYTES } from './device-proof-request.js';
 export declare const DEFAULT_MAX_TRUTH_REQUEST_BYTES: number;
 // ==== @byok-sdk/cloud dist/head-approval.d.ts ====
-import { type ApprovalRefusal, type ApprovalVerdict, type HeadApproval, type MailboxBody, type MailboxMessage, type TenantId } from '@byok-sdk/core';
+import { APPROVAL_EXTENSION_AREA, closedHeadApprovalBody, type ApprovalRefusal, type ApprovalVerdict, type HeadApproval, type MailboxBody, type MailboxMessage, type TenantId } from '@byok-sdk/core';
 import type { TerminalReceiptParser } from './attempt-report.js';
 import type { TaskAttempt } from './stores/ports.js';
-export declare const APPROVAL_EXTENSION_AREA = "approvals";
+export { APPROVAL_EXTENSION_AREA, closedHeadApprovalBody };
 export declare const APPROVAL_SUMMARY_MAX_BYTES: number;
 export declare const MAX_APPROVAL_VERDICTS = 128;
 export type StoredApprovalRequest = {
@@ -1747,7 +1747,6 @@ export interface TaskApprovalStore {
     decide(tenant: TenantId, input: TaskApprovalDecideInput): Promise<TaskApprovalDecideResult>;
     read(tenant: TenantId, taskId: string): Promise<TaskApprovalRecord | undefined>;
 }
-export declare function closedHeadApprovalBody(): string;
 export declare function parseStoredHeadApprovalBody(raw: string | undefined): StoredHeadApprovalBody;
 export declare function toTaskApprovalRecord(tenantId: TenantId, taskId: string, revision: number, body: StoredHeadApprovalBody): TaskApprovalRecord;
 export declare function validateApprovalAwaitInput(input: TaskApprovalAwaitInput): void;

@@ -36,7 +36,7 @@ import { TOPIC_STALE_DAYS, TopicService } from '../groups/service.ts';
 import { groupProfile, hashtags, similarParams, topicTitle } from '../groups/view.ts';
 import { lifecycleParams, routineViews } from '../routines/view.ts';
 import { autonomyParams, autonomyView } from '../autonomy/view.ts';
-import { autonomyOf, PROPOSE_RULE_ACTION, retainInLedger, stateOf, ThreadError, wouldDoRows, type ConfirmableSpec } from '@byok-sdk/bot-collaboration/host-kit';
+import { autonomyOf, confirmableActionDigest, NO_ACCOUNT_TARGET, PROPOSE_RULE_ACTION, retainInLedger, stateOf, ThreadError, wouldDoRows, type ConfirmableSpec } from '@byok-sdk/bot-collaboration/host-kit';
 import { InMemorySecretStore } from '@byok-sdk/keys';
 import { createWatchHitController, newWatchId, watchBranches, watchContextPack, WatchPluginStore, watchPromptGuidance } from '@byok-sdk/watch-worker/host';
 import { watchTemplateDigest, type WatchTemplate } from '@byok-sdk/watch-worker/custody';
@@ -3463,10 +3463,12 @@ describe('create_bot confirmation card & #3019 autonomy', () => {
         action: { action: 'watch_create', summary: 'Recovered pull watch', draft: { config: cfg } as unknown as Json },
         createdAt: Date.now(),
       };
+      const watchCreateSpec = watches1.confirmable(WRITER.id).find(spec => spec.action === 'watch_create')!;
       st.cards['r3-confirmed-unstarted'] = {
         id: 'r3-confirmed-unstarted', turnId: seedTurn,
         action: { action: 'watch_create', summary: 'Recovered confirmed watch', draft: { config: { ...cfg, title: 'Confirmed watch' } } as unknown as Json },
         state: 'confirmed', expiresAt: Date.now() + 86_400_000,
+        decidedAt: Date.now(), actionDigest: confirmableActionDigest(watchCreateSpec), target: NO_ACCOUNT_TARGET,
       };
     });
     await fx.conversation.close();
@@ -3696,10 +3698,12 @@ describe('create_bot confirmation card & #3019 autonomy', () => {
         action: { action: 'watch_create', summary: 'Pull watch on old worker', draft: { config: cfg } as unknown as Json },
         createdAt: Date.now(),
       };
+      const watchCreateSpec = watches1.confirmable(WRITER.id).find(spec => spec.action === 'watch_create')!;
       st.cards['f3-confirmed-unstarted'] = {
         id: 'f3-confirmed-unstarted', turnId: seedTurn,
         action: { action: 'watch_create', summary: 'Confirmed watch on old worker', draft: { config: { ...cfg, title: 'Confirmed watch' } } as unknown as Json },
         state: 'confirmed', expiresAt: Date.now() + 86_400_000,
+        decidedAt: Date.now(), actionDigest: confirmableActionDigest(watchCreateSpec), target: NO_ACCOUNT_TARGET,
       };
     });
     await fx.conversation.close();

@@ -13,7 +13,9 @@
  * settlement.
  */
 import {
+  APPROVAL_EXTENSION_AREA,
   IDLE_HEAD_APPROVAL,
+  closedHeadApprovalBody,
   decideHeadApprovalWithHistory,
   rememberSettledApproval,
   type ApprovalRefusal,
@@ -28,8 +30,7 @@ import { reconstructStoredAttempt } from './attempt-transition.js';
 import { ByokCloudError } from './errors.js';
 import type { TaskAttempt } from './stores/ports.js';
 
-/** Extension-row namespace that holds per-attempt head approval records. */
-export const APPROVAL_EXTENSION_AREA = 'approvals';
+export { APPROVAL_EXTENSION_AREA, closedHeadApprovalBody };
 
 /** Maximum UTF-8 byte length of a plaintext approval summary. */
 export const APPROVAL_SUMMARY_MAX_BYTES = 16 * 1024;
@@ -193,17 +194,6 @@ const EMPTY_BODY: StoredHeadApprovalBody = Object.freeze({
   history: Object.freeze([]),
   verdicts: Object.freeze([]),
 });
-
-const CLOSED_BODY_JSON = JSON.stringify({
-  head: { state: 'closed' },
-  history: [],
-  verdicts: [],
-});
-
-/** Canonical JSON body written atomically when an attempt enters `cancelling` or `settled`. */
-export function closedHeadApprovalBody(): string {
-  return CLOSED_BODY_JSON;
-}
 
 /** Parses one `extension_rows.body` JSON payload for `area = 'approvals'`. */
 export function parseStoredHeadApprovalBody(raw: string | undefined): StoredHeadApprovalBody {

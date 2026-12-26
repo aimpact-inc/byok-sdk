@@ -343,6 +343,7 @@
 //   exportMarkOf -> dist/migration.d.ts
 //   failHomeFlush -> dist/team.d.ts
 //   failureOfTerminal -> dist/rules/terminal-facts.d.ts
+//   forwardTurnId -> dist/rules/threads.d.ts
 //   historyRowFromTurn -> dist/rules/context.d.ts
 //   homeEnqueued -> dist/team.d.ts
 //   homeHead -> dist/team.d.ts
@@ -428,6 +429,7 @@
 //   threadRowStatus -> dist/row-store/rows.d.ts
 //   turnForIntent -> dist/rules/turn.d.ts
 //   turnIntentKey -> dist/rules/turn.d.ts
+//   turnReactionRefs -> dist/rules/threads.d.ts
 //   turnRole -> dist/rules/schema.d.ts
 //   unknownDelivery -> dist/delivery.d.ts
 //   updateBot -> dist/team.d.ts
@@ -564,6 +566,7 @@
 //   autoCloseDue -> dist/rules/thread-actions.d.ts
 //   autoCloseIdleThreads -> dist/rules/thread-actions.d.ts
 //   autonomousIntentIds -> dist/rules/priority.d.ts
+//   botStoppedSince -> dist/rules/team.d.ts
 //   cancelCardRun -> dist/rules/cards.d.ts
 //   cardCallDue -> dist/rules/cards.d.ts
 //   cardFact -> dist/rules/threads.d.ts
@@ -587,6 +590,7 @@
 //   expireQuestions -> dist/rules/questions.d.ts
 //   expireUnknownCards -> dist/rules/cards.d.ts
 //   flushThreadReports -> dist/rules/mailbox.d.ts
+//   flushThreadUntoldReports -> dist/rules/mailbox.d.ts
 //   forwardRefs -> dist/rules/threads.d.ts
 //   hostIntentCancelAnswer -> dist/rules/cancel.d.ts
 //   hostMessageDisposition -> dist/rules/message.d.ts
@@ -598,6 +602,7 @@
 //   mainThreadId -> dist/rules/threads.d.ts
 //   matchStoredStandingRule -> dist/rules/standing-rules.d.ts
 //   openAskCountForThread -> dist/rules/turn.d.ts
+//   openBatchCountForThread -> dist/rules/turn.d.ts
 //   ownerThreadId -> dist/rules/threads.d.ts
 //   pendingThreadReports -> dist/rules/mailbox.d.ts
 //   projectPeerResources -> dist/rules/context-scope.d.ts
@@ -612,6 +617,7 @@
 //   recordQuestionAnswer -> dist/rules/questions.d.ts
 //   recordThreadSession -> dist/rules/thread-actions.d.ts
 //   recordThreadTurnReport -> dist/rules/mailbox.d.ts
+//   recordUntoldTurn -> dist/rules/mailbox.d.ts
 //   releaseRootBudget -> dist/rules/budget.d.ts
 //   renameThread -> dist/rules/thread-actions.d.ts
 //   renderThreadReportSummary -> dist/rules/mailbox.d.ts
@@ -624,6 +630,7 @@
 //   rootBudgetPolicy -> dist/rules/budget.d.ts
 //   rootBudgetSpent -> dist/rules/budget.d.ts
 //   rootContinuationCount -> dist/rules/budget.d.ts
+//   rootHasAutonomousWorkOnThread -> dist/rules/mailbox.d.ts
 //   routineThreadId -> dist/rules/threads.d.ts
 //   sameStandingRuleTarget -> dist/rules/standing-rules.d.ts
 //   settleCardCall -> dist/rules/cards.d.ts
@@ -639,6 +646,7 @@
 //   terminalSummaryText -> dist/rules/terminal-facts.d.ts
 //   threadMessageTurnId -> dist/rules/threads.d.ts
 //   threadOverview -> dist/rules/threads.d.ts
+//   threadQueueLoad -> dist/rules/turn.d.ts
 //   threadRemembers -> dist/rules/threads.d.ts
 //   threadReportRequest -> dist/rules/mailbox.d.ts
 //   threadReview -> dist/rules/thread-actions.d.ts
@@ -1095,7 +1103,7 @@ export declare function botTurnInstruction<R extends ContextRoutine>(options: Bo
 };
 export type { InstructionLimits } from './rules/context.js';
 export { HostIntentError } from './rules/cancel.js';
-export { ThreadError } from './rules/threads.js';
+export { forwardTurnId, ThreadError, turnReactionRefs } from './rules/threads.js';
 export { IntentOutcomeError } from './adapter-steps.js';
 export { RetentionRefused, retainRoots } from './retention.js';
 export type { RetentionFacts, RetentionInput, RetentionRefusedCode, RetentionLimits, RetentionResult, RetentionStore } from './retention.js';
@@ -2372,6 +2380,7 @@ export type EndTurnReport = {
 };
 export interface CardOfferSpec {
     readonly kind: ActionKind;
+    readonly target: CardTarget;
     readonly runMs: number;
 }
 export interface BotCommitOutcome {
@@ -3306,6 +3315,8 @@ export interface CardClaimValidationState extends CardReportState, StandingRules
         readonly bots: Readonly<Record<string, {
             readonly archived: boolean;
             readonly participation?: 'suspended';
+            readonly stoppedAt?: number;
+            readonly stopEpoch?: number;
         }>>;
     };
 }
@@ -3585,6 +3596,8 @@ interface TeamRows {
             mainBot: boolean;
             archived: boolean;
             participation?: 'suspended';
+            stoppedAt?: number;
+            stopEpoch?: number;
             readonly revision: string;
             readyRevision: string | null;
             readonly persona: string;
@@ -3785,6 +3798,7 @@ export interface ContextTurn {
     reply?: string;
     forwardedFrom?: MessageRef;
     endedAt?: number;
+    ordinal?: number;
 }
 export declare function contextTurns(value: unknown, threadId: string | null): ContextTurn[];
 export declare function historyRowFromTurn(projection: Turn & {
@@ -3876,12 +3890,12 @@ export { DEFAULT_ROOT_BUDGET, DEFAULT_ROOT_MAX_DURATION_MS, effectiveRootBudget,
 export { hostIntentCancelAnswer, turnCancelAnswer, type IntentCancelResult } from './cancel.js';
 export { collaborationDue } from './due.js';
 export { expireQuestions, questionDue, recordQuestionAnswer, type QuestionState } from './questions.js';
-export { consumedThreadReports, defaultReportSummary, flushThreadReports, latestThreadReport, mailboxDue, pendingThreadReports, recordThreadTurnReport, renderThreadReportSummary, reportSummarySnapshot, shouldReportThreadTurn, THREAD_REPORT_DEBOUNCE_MS, THREAD_REPORT_SUMMARY_MAX_LENGTH, threadReportRequest, consumeRootReports, type MailboxState, type MailboxTurnState, type ThreadReport } from './mailbox.js';
+export { consumedThreadReports, defaultReportSummary, flushThreadReports, flushThreadUntoldReports, latestThreadReport, mailboxDue, pendingThreadReports, recordThreadTurnReport, recordUntoldTurn, renderThreadReportSummary, reportSummarySnapshot, rootHasAutonomousWorkOnThread, shouldReportThreadTurn, THREAD_REPORT_DEBOUNCE_MS, THREAD_REPORT_SUMMARY_MAX_LENGTH, threadReportRequest, consumeRootReports, type MailboxState, type MailboxTurnState, type ThreadReport } from './mailbox.js';
 export { hostMessageDisposition } from './message.js';
 export { admitDeviceSlot, autonomousIntentIds, BOT_THREAD_CONCURRENCY, DEVICE_CONCURRENCY, MAIN_RESERVED_SLOTS, userFirst, type DispatchIntent } from './priority.js';
 export { DEVICE_NOT_BOUND, DEVICE_SWITCHING, OFFER_WAIT_MS, syncTurn, type ExecutionUsageFact, type SealedRoutineTemplate, type SyncFacts, type SyncOptions, type SyncRefusal, type SyncStep } from './sync.js';
-export { inactive, requireMain } from './team.js';
-export { addTurn, openAskCountForThread, stampTurnEnded, THREAD_OPEN_ASKS_LIMIT, THREAD_QUEUE_LIMIT, type ActiveBudgetRun, type CardOutcome, type CardOutcomeLater, type CardRunEnd, type QuestionAnsweredBy, type TurnEndingState, type TurnFailure } from './turn.js';
+export { botStoppedSince, inactive, requireMain } from './team.js';
+export { addTurn, openAskCountForThread, openBatchCountForThread, stampTurnEnded, THREAD_OPEN_ASKS_LIMIT, THREAD_QUEUE_LIMIT, threadQueueLoad, type ActiveBudgetRun, type CardOutcome, type CardOutcomeLater, type CardRunEnd, type QuestionAnsweredBy, type TurnEndingState, type TurnFailure } from './turn.js';
 export { ACTIVE_THREAD_STATUSES, activeThreads, BOT_ACTIVE_THREADS_MAX, cardFact, forwardRefs, isMainThread, latestEndedTurn, mainThreadId, ownerThreadId, questionFact, REACT_TARGETS_MAX, REACTION_MAX_PER_MESSAGE, reactRefs, reactionMessageKey, routineThreadId, stateThreadFacts, THREAD_AUTO_CLOSE_MS, THREAD_BACKGROUND_TURNS, THREAD_MESSAGE_LIMIT, THREAD_MESSAGE_MAX_LENGTH, THREAD_OPEN_LIMIT, THREAD_OVERVIEW_MAX, THREAD_REASON_MAX_LENGTH, THREAD_STATUSES, THREAD_TITLE_MAX_LENGTH, threadMessageTurnId, threadOverview, threadRemembers, threadStatus, type QueueItem, type SessionResetReason, type StateThreadFactsSlice, type ThreadCardFact, type ThreadCleanupIntent, type ThreadErrorCode, type ThreadFacts, type ThreadMemoryWarning, type ThreadOverviewEntry, type ThreadOverviewMeta, type ThreadProviderFallback, type ThreadQuestionFact, type ThreadRuntimeFacts, type ThreadSession, type ThreadSessionReset, type ThreadStatus, type ThreadStatusReason, type ThreadStatusValue, type ThreadTurnFact } from './threads.js';
 export { addRoutineThread, threadReview, autoCloseDue, autoCloseIdleThreads, clearMainThreadContext, completeThreadCleanup, readyThreadCleanups, recordThreadSession, renameThread, settleThreadCleanups, type ResolveProvider } from './thread-actions.js';
 export { activeStandingRules, allowStoredStandingRule, applyStandingRule, confirmableActionDigest, defaultActionDigest, matchStoredStandingRule, NO_ACCOUNT_TARGET, revokeStoredStandingRule, sameStandingRuleTarget, standingRuleKey, type StandingRuleScope, type StandingRulesState, type StandingRuleTarget, type StoredStandingRule } from './standing-rules.js';
@@ -3936,6 +3950,9 @@ export declare function threadReportRequest(state: Pick<ThreadsState, 'threads'>
 }, reports: readonly ThreadReport[], resolveTurnText?: (turnId: string) => string | undefined): string;
 export declare function recordThreadTurnReport(state: MailboxTurnState, turn: Turn, status: ThreadStatus, summary: string, now: number, hasIntent: (turnId: string) => boolean, resolveTurnText?: (turnId: string) => string | undefined): ThreadReport | undefined;
 export declare function consumeRootReports(state: MailboxTurnState, mainTurn: Turn, hasIntent: (turnId: string) => boolean, now: number): ThreadReport[];
+export declare function recordUntoldTurn(state: MailboxTurnState, turn: Turn): boolean;
+export declare function rootHasAutonomousWorkOnThread(state: Pick<TurnsState, 'turns' | 'cards' | 'pendingCards' | 'inputBatches'>, threadId: string, root: string): boolean;
+export declare function flushThreadUntoldReports(state: MailboxTurnState, thread: Thread, now: number, hasIntent: (turnId: string) => boolean, resolveTurnText?: (turnId: string) => string | undefined): ThreadReport[];
 export declare function flushThreadReports(state: MailboxTurnState, hasIntent: (turnId: string) => boolean, now: number, canDispatch?: (botId: string, root: string) => boolean, resolveTurnText?: (turnId: string) => string | undefined): string[];
 export declare function pendingThreadReports(state: {
     readonly mailbox?: MailboxState;
@@ -3948,7 +3965,7 @@ export declare function latestThreadReport(state: {
 }, threadId: string): ThreadReport | undefined;
 export declare function mailboxDue(state: {
     readonly mailbox?: MailboxState;
-}, canDispatch?: (botId: string, root: string) => boolean): number[];
+} & Partial<Pick<TurnsState, 'turns' | 'questions' | 'cards' | 'pendingCards' | 'inputBatches'>>, canDispatch?: (botId: string, root: string) => boolean): number[];
 // ==== @byok-sdk/bot-collaboration dist/rules/message.d.ts ====
 // support
 export interface MessageFields {
@@ -3985,6 +4002,8 @@ export interface OutcomeBot {
     readonly name: string;
     readonly archived: boolean;
     readonly participation?: 'suspended';
+    readonly stoppedAt?: number;
+    readonly stopEpoch?: number;
     readonly mainBot: boolean;
     readonly autonomy?: Autonomy;
 }
@@ -4061,6 +4080,7 @@ export type QuestionState = TurnsState & {
             readonly archived: boolean;
             readonly participation?: 'suspended';
             readonly stoppedAt?: number;
+            readonly stopEpoch?: number;
         }>>;
     };
 };
@@ -4083,6 +4103,8 @@ export interface ContextBot {
     readonly mainBot: boolean;
     readonly archived: boolean;
     readonly participation?: 'suspended';
+    readonly stoppedAt?: number;
+    readonly stopEpoch?: number;
     readonly readyRevision: string | null;
     readonly autonomy?: Autonomy;
     readonly workspace?: ContextBotWorkspace;
@@ -4204,7 +4226,7 @@ export interface StoredStandingRule {
 export interface StandingRulesState {
     standingRules?: Record<string, StoredStandingRule>;
 }
-export type MatchStandingRule = (botId: string, action: string, actionDigest?: string, target?: StandingRuleTarget) => string | undefined;
+export type MatchStandingRule = (botId: string, action: string, actionDigest?: string, target?: StandingRuleTarget, storedRules?: Readonly<Record<string, StoredStandingRule>>) => string | undefined;
 export interface ProposeRuleDraft {
     readonly botId: string;
     readonly action: string;
@@ -4232,7 +4254,7 @@ export declare function allowStoredStandingRule(state: StandingRulesState, input
 }): StoredStandingRule;
 export declare function revokeStoredStandingRule(state: StandingRulesState, id: string, now: number): boolean;
 export declare function activeStandingRules(state: StandingRulesState, owner?: string): StoredStandingRule[];
-export declare function applyStandingRule(card: Card, botId: string, match: MatchStandingRule | undefined, now: number): boolean;
+export declare function applyStandingRule(card: Card, botId: string, match: MatchStandingRule | undefined, now: number, storedRules?: Readonly<Record<string, StoredStandingRule>>): boolean;
 // ==== @byok-sdk/bot-collaboration dist/rules/sync.d.ts ====
 import { type AgentMemorySelection, type AgentRef, type HostOfferPlainPayload, type ResultSchema, type SessionSelection, type TaskOfferSealedPayload, type TaskSealing } from '@byok-sdk/protocol';
 import { type Budget, type IntentRows, type Json, type Publish, type SealedRoutineRef, type Turn, type TurnFailure } from './turn.js';
@@ -4375,6 +4397,10 @@ export type ResolveTurnExecution<E extends FreezeExecution> = (turn: Turn) => {
 export declare function syncTurn<E extends FreezeExecution, R extends ContextRoutine>(state: SyncState<E>, turn: Turn, facts: SyncFacts, options: SyncOptions<R>, publish: Publish, resolveExecution?: ResolveTurnExecution<NoInfer<E>>): SyncStep<E> | undefined;
 // ==== @byok-sdk/bot-collaboration dist/rules/team.d.ts ====
 import type { SkillId, ToolsetId } from '@byok-sdk/protocol';
+export declare function botStoppedSince(bot: {
+    readonly stoppedAt?: number;
+    readonly stopEpoch?: number;
+} | undefined, itemAt: number | undefined, itemEpoch?: number): boolean;
 export declare function requireMain(team: {
     readonly bots: Readonly<Record<string, {
         readonly archived: boolean;
@@ -4629,7 +4655,9 @@ type OverviewTurnRow = Pick<Turn, 'botId' | 'threadId'> & Partial<Pick<Turn, 'id
 export declare function threadOverview(state: Pick<ThreadsState, 'threads'> & {
     readonly turns: Readonly<Record<string, OverviewTurnRow>>;
 }, botId: string, meta?: Readonly<Record<string, ThreadOverviewMeta>>): ThreadOverviewEntry[];
+export declare function forwardTurnId(ref: MessageRef, threadId: string): string;
 export declare function reactionMessageKey(ref: MessageRef): string;
+export declare function turnReactionRefs(turn: Pick<Turn, 'id' | 'source' | 'authority' | 'inputIds' | 'forwardedFrom'>): MessageRef[];
 // support
 type ReactTurnRow = Pick<Turn, 'botId' | 'threadId'> & Partial<Pick<Turn, 'id' | 'source' | 'authority' | 'forwardedFrom' | 'inputIds'>>;
 export declare function reactRefs(state: {
@@ -4884,6 +4912,8 @@ export interface Turn {
     inputIds?: string[];
     joinsUntil?: number;
     forwardedFrom?: MessageRef;
+    createdAt?: number;
+    botEpoch?: number;
     endSeq?: number;
     endedAt?: number;
     ending?: TurnEndingState;
@@ -4954,6 +4984,7 @@ export interface Card {
     state: 'pending' | 'confirmed' | 'rejected' | 'expired';
     expiresAt: number;
     decidedAt?: number;
+    botEpoch?: number;
     run?: {
         deadlineAt: number;
         claimId?: string;
@@ -4990,6 +5021,7 @@ export interface Question {
     value: AskUserAction;
     authority?: Authority;
     createdAt?: number;
+    botEpoch?: number;
     expiresAt?: number;
     answer?: string;
     answeredBy?: QuestionAnsweredBy;
@@ -5025,6 +5057,10 @@ export interface TurnsState extends CoalesceState, Pick<ThreadsState, 'threads'>
     budgets: Record<string, Budget>;
     questions?: Readonly<Record<string, Question>>;
     cards?: Readonly<Record<string, Card>>;
+    pendingCards?: Readonly<Record<string, PendingCard>>;
+    team?: {
+        readonly bots?: Readonly<Record<string, object>>;
+    };
 }
 // support
 export interface TurnFields {
@@ -5040,7 +5076,14 @@ export interface TurnFields {
     sealedRoutine?: SealedRoutineRef;
     forwardedFrom?: MessageRef;
 }
-export declare function openAskCountForThread(state: Pick<TurnsState, 'turns' | 'questions' | 'cards'>, threadId: string): number;
+export declare function openAskCountForThread(state: Pick<TurnsState, 'turns' | 'questions' | 'cards' | 'pendingCards'>, threadId: string): number;
+export declare function openBatchCountForThread(state: Pick<CoalesceState, 'inputBatches'>, threadId: string): number;
+export declare function threadQueueLoad(state: Pick<TurnsState, 'turns' | 'questions' | 'cards' | 'pendingCards' | 'inputBatches'>, threadId: string): {
+    readonly queued: number;
+    readonly openAsks: number;
+    readonly openBatches: number;
+    readonly total: number;
+};
 export declare function stampTurnEnded(state: {
     sequence: number;
     threads?: Record<string, {
@@ -5113,6 +5156,8 @@ export interface BotProfile {
     readyRevision: string | null;
     autonomy?: Autonomy;
     participation?: 'suspended';
+    stoppedAt?: number;
+    stopEpoch?: number;
     dreaming?: false;
     skills?: readonly SkillId[];
     toolsets?: readonly ToolsetId[];

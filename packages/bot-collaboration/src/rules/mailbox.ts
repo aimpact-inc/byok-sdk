@@ -259,7 +259,7 @@ export function consumeRootReports(
 export function recordUntoldTurn(state: MailboxTurnState, turn: Turn): boolean {
   if (turn.threadId === undefined || turn.conclusion === undefined) return false;
   const thread = state.threads[turn.threadId];
-  if (!thread || thread.origin === 'main') return false;
+  if (!thread || thread.origin === 'main' || thread.state !== 'open') return false;
   if (state.budgets[turn.root]?.ofMain === false) return false;
   const ownerCancelled = turn.conclusion === 'cancelled' && turn.cancelReason !== 'expired';
   if (ownerCancelled && !turn.memoryWarning?.length) return false;
@@ -356,6 +356,10 @@ export function flushThreadUntoldReports(
   resolveTurnText?: (turnId: string) => string | undefined,
 ): ThreadReport[] {
   if (thread.origin === 'main' || !thread.untold) return [];
+  if (thread.state !== 'open') {
+    delete thread.untold;
+    return [];
+  }
   const flushed: ThreadReport[] = [];
   for (const [rootId, turnIds] of Object.entries(thread.untold)) {
     if (rootHasAutonomousWorkOnThread(state, thread.id, rootId)) continue;

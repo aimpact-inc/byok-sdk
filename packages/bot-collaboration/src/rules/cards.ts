@@ -115,7 +115,7 @@ export function validateCardClaim(
   }
   if (card.confirmedBy === 'rule') {
     const activeRuleId = options?.matchStandingRule
-      ? options.matchStandingRule(origin.botId, card.action.action, card.actionDigest, card.target)
+      ? options.matchStandingRule(origin.botId, card.action.action, card.actionDigest, card.target, state.standingRules ?? {})
       : matchStoredStandingRule(state, options?.owner ?? 'owner', origin.botId, card.action.action, card.actionDigest, card.target)?.id;
     if (activeRuleId === undefined) {
       return { ok: false, reason: 'rule_revoked', error: 'Standing rule is no longer active' };

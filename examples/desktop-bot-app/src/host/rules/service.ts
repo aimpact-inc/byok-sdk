@@ -170,11 +170,22 @@ export class StandingRulesService {
   }
 
   /** Synchronous lookup called by K8 when staging a `confirmable_action` card. Enforces the unified allowlist fail-closed. */
-  match(botId: string, action: string, actionDigest?: string, target?: StandingRuleTarget): string | undefined {
+  match(
+    botId: string,
+    action: string,
+    actionDigest?: string,
+    target?: StandingRuleTarget,
+    storedRules?: Readonly<Record<string, StoredStandingRule>>,
+  ): string | undefined {
     if (!this.isAllowed(action)) return undefined;
-    const rules = this.#requireBot().standingRules();
-    const record: Record<string, StoredStandingRule> = {};
-    for (const rule of rules) record[rule.id] = rule;
+    let record: Record<string, StoredStandingRule>;
+    if (storedRules !== undefined) {
+      record = { ...storedRules };
+    } else {
+      const rules = this.#requireBot().standingRules();
+      record = {};
+      for (const rule of rules) record[rule.id] = rule;
+    }
     return matchStoredStandingRule(
       { standingRules: record },
       'owner',

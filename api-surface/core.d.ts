@@ -4,6 +4,7 @@
 // `// support` marks a declaration no entry exports; it is listed because an exported
 // signature reaches it, so changing it still changes the public surface.
 // entry @byok-sdk/core
+//   APPROVAL_EXTENSION_AREA -> dist/approval.d.ts
 //   ATTEMPT_MAX_COMMITS -> dist/attempt.d.ts
 //   ApprovalCommand -> dist/approval.d.ts
 //   ApprovalDecision -> dist/approval.d.ts
@@ -74,6 +75,7 @@
 //   DeviceProofProtectedClaimsSchema -> dist/attestation.d.ts
 //   DeviceProofVerifier -> dist/attestation.d.ts
 //   DueRun -> dist/run-store.d.ts
+//   EncodedRunOffer -> dist/run-store.d.ts
 //   ExtensionRowStore -> dist/run-store.d.ts
 //   HeadApproval -> dist/approval.d.ts
 //   IDLE_HEAD_APPROVAL -> dist/approval.d.ts
@@ -244,6 +246,7 @@
 //   canonicalizeJson -> dist/attestation.d.ts
 //   canonicalizeJsonBytes -> dist/attestation.d.ts
 //   checkSkillPackFileContent -> dist/local-skill.d.ts
+//   closedHeadApprovalBody -> dist/approval.d.ts
 //   contentHash -> dist/digest.d.ts
 //   createMutableClock -> dist/clock.d.ts
 //   decideAttempt -> dist/attempt.d.ts
@@ -502,7 +505,9 @@
 //   systemExecutable -> dist/system-tool.d.ts
 // ==== @byok-sdk/core dist/approval.d.ts ====
 import type { Attempt } from './attempt.js';
+export declare const APPROVAL_EXTENSION_AREA = "approvals";
 export declare const MAX_SETTLED_APPROVAL_HISTORY = 128;
+export declare function closedHeadApprovalBody(): string;
 export type ApprovalVerdict = {
     readonly decision: 'approve';
 } | {
@@ -1626,12 +1631,12 @@ export type { CoreErrorCode } from './errors.js';
 export { assertCanonicalTimestamp, isCanonicalTimestamp, } from './time.js';
 export { ATTEMPT_MAX_COMMITS, attemptAdmitsCalls, attemptAdmitsOutput, attemptOutcome, decideAttempt, offerAttempt, } from './attempt.js';
 export type { Attempt, AttemptAdmission, AttemptClosing, AttemptCommand, AttemptDecision, AttemptMessage, AttemptOutcome, AttemptPhase, AttemptRefusal, AttemptReport, AttemptSettlement, } from './attempt.js';
-export { IDLE_HEAD_APPROVAL, MAX_SETTLED_APPROVAL_HISTORY, decideHeadApproval, decideHeadApprovalWithHistory, headApprovalWaitingId, isHeadApprovalClosed, rememberSettledApproval, shouldCloseHeadApproval, sameApprovalVerdictDecision, } from './approval.js';
+export { APPROVAL_EXTENSION_AREA, IDLE_HEAD_APPROVAL, MAX_SETTLED_APPROVAL_HISTORY, closedHeadApprovalBody, decideHeadApproval, decideHeadApprovalWithHistory, headApprovalWaitingId, isHeadApprovalClosed, rememberSettledApproval, shouldCloseHeadApproval, sameApprovalVerdictDecision, } from './approval.js';
 export type { ApprovalCommand, ApprovalDecision, ApprovalRefusal, ApprovalVerdict, HeadApproval, } from './approval.js';
 export { DEFAULT_RUN_RETRY, MAX_RUN_TIME, MIN_RUN_KEEP_MS, decideRun, deserializeRun, forgetRun, reportRun, runAttemptId, runAttemptIds, runConclusion, runDeadline, runQueueKey, runQueuedAt, runWake, sameRunSubmission, serializeRun, submitRun, } from './run.js';
 export type { Run, RunAttempt, RunAttemptClosing, RunAttemptCommand, RunAttemptOutcome, RunAttemptPhase, RunAttemptRefusal, RunAttemptReport, RunAttemptSettlement, RunChange, RunCommand, RunConclusion, RunDecision, RunHome, RunMessage, RunPhase, RunQueue, RunQueueKey, RunRefusal, RunRetry, RunState, RunSubmission, RunSubmitDecision, } from './run.js';
 export { NEWEST_FIRST, RUN_ATTEMPT_EXTENSION_AREA, RUN_STORE_MAX_CONFLICTS, RunIdReusedError, RunNotFoundError, RunRefusedError, RunStoreError, StoreConflictError, StoreNotRegisteredError, StoreNulByteError, applyRunStep, assertNoNulText, executeRunStep, extensionRowMapKey, forgetRunStep, reportRunStep, runLaneKey, submitRunStep, tellExtensionRow, validateRunCommit, writeExtensionRows, } from './run-store.js';
-export type { DueRun, ExtensionRowStore, RowChange, RowCheck, RowKey, RowPlace, RunApplied, RunChangeInput, RunCommit, RunJoinFn, RunJoined, RunMail, RunMailboxEncoder, RunScope, RunStep, RunStore, RunStoreErrorCode, Versioned, WakingRow, } from './run-store.js';
+export type { DueRun, ExtensionRowStore, RowChange, RowCheck, RowKey, RowPlace, RunApplied, RunChangeInput, RunCommit, RunJoinFn, RunJoined, RunMail, EncodedRunOffer, RunMailboxEncoder, RunScope, RunStep, RunStore, RunStoreErrorCode, Versioned, WakingRow, } from './run-store.js';
 export { MAILBOX_STREAM_CLOSE_CAUSES, MailboxStreamClosedError, } from './mailbox.js';
 export type { MailboxAdmission, MailboxAdvanceCursorInput, MailboxAppendInput, MailboxBody, MailboxCursorState, MailboxMessage, MailboxMessageState, MailboxPage, MailboxReadQuery, MailboxRecordDeliveryInput, MailboxCloseStreamInput, MailboxCollectExpiredInput, MailboxExpirePendingInput, MailboxReopenStreamInput, MailboxStreamCloseCause, MailboxStore, MailboxUsage, } from './mailbox.js';
 export { BOARD_STATUSES, isLegalBoardTransition, } from './board.js';
@@ -2112,6 +2117,18 @@ export interface RunMail {
     readonly kind: 'row' | 'offer' | 'cancel';
     readonly body: string;
 }
+export interface EncodedRunOffer {
+    readonly messageId: string;
+    readonly agentRef: {
+        readonly agentId: string;
+        readonly profileRevision: string;
+    };
+    readonly offerReceipt: {
+        readonly key: string;
+        readonly body: string;
+    };
+    readonly encodeAtSeq: (seq: number) => string;
+}
 export interface RunMailboxEncoder {
     encodeMessage(input: {
         readonly id: string;
@@ -2120,6 +2137,24 @@ export interface RunMailboxEncoder {
         readonly message: RunMessage;
         readonly requestBody: string | null;
     }): string;
+    prepareOffer?(input: {
+        readonly tenant: TenantId;
+        readonly installation: string;
+        readonly ts: string;
+        readonly message: Extract<RunMessage, {
+            readonly type: 'offer';
+        }>;
+        readonly requestBody: string | null;
+    }): EncodedRunOffer | Promise<EncodedRunOffer>;
+    offerMessageId?(input: {
+        readonly tenant: TenantId;
+        readonly installation: string;
+        readonly taskId: string;
+        readonly agentRef: {
+            readonly agentId: string;
+            readonly profileRevision: string;
+        };
+    }): string | Promise<string>;
     stampMail(body: string, seq: number): string;
 }
 export interface RunCommit {

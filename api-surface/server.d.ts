@@ -238,7 +238,7 @@ export declare function canonical(value: unknown): string;
 import type { ByokServer } from '../index.js';
 import type { CreateByokServerOptions } from '../types.js';
 import type { DueWake } from '../wakes/types.js';
-import { HostLedger, type ApplicationRows } from './ledger.js';
+import { HostLedger, type ApplicationRows, type HostRowTransaction } from './ledger.js';
 import { type HostJobHandler, type HostOccurrenceRun, type Intent, type IntentInput, type Json, type LedgerState, type Routine, type RoutineDefinition, type Terminal } from './model.js';
 import { type NextOccurrence } from './schedule.js';
 import { type RoutineCommands } from './routines.js';
@@ -255,6 +255,8 @@ export declare class WakeDispatchError extends AggregateError {
 export interface OutcomeTransaction {
     readonly intent: Readonly<Intent>;
     readonly terminal: Terminal;
+    readonly ledgerState?: Readonly<LedgerState>;
+    readonly rowTx?: HostRowTransaction;
     application: Record<string, Json>;
     rows: ApplicationRows;
     publish(id: string, value: Json): void;
@@ -273,6 +275,7 @@ export type MessageDecision = {
 };
 export interface MessageTransaction {
     readonly intent: Readonly<Intent>;
+    readonly ledgerState?: Readonly<LedgerState>;
     application: Record<string, Json>;
     rows: ApplicationRows;
     publish(id: string, value: Json): void;
@@ -289,7 +292,8 @@ export interface HostOptions {
     onSettled?: () => void;
     applyMessage?: (input: AgentMessageInput, transaction: MessageTransaction) => MessageDecision;
     applyOutcome?: (document: unknown, transaction: OutcomeTransaction) => void;
-    admitSubmit?: (intent: Readonly<Intent>, state: Readonly<LedgerState>) => boolean;
+    applyOutcomeUsesRowTx?: boolean;
+    admitSubmit?: (intent: Readonly<Intent>, state: Readonly<LedgerState>, tx?: HostRowTransaction) => boolean;
     yieldUnclaimed?: (state: Readonly<LedgerState>, intent: Readonly<Intent>) => string | undefined;
 }
 export declare class HostExecutionCore {
@@ -549,6 +553,12 @@ export interface LedgerDump {
         revision: string;
         last: string;
         holder: string | null;
+    }[];
+    actions?: {
+        key: string;
+        revision: number;
+        wake: string | null;
+        body: string;
     }[];
 }
 export declare class HostLedger {

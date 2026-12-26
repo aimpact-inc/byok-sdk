@@ -71,8 +71,10 @@ export type {
 
 // Head tool approval kernel (mirrors byok-rust crates/byok-kernel/src/approval.rs, ADR-0019)
 export {
+  APPROVAL_EXTENSION_AREA,
   IDLE_HEAD_APPROVAL,
   MAX_SETTLED_APPROVAL_HISTORY,
+  closedHeadApprovalBody,
   decideHeadApproval,
   decideHeadApprovalWithHistory,
   headApprovalWaitingId,

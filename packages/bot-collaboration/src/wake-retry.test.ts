@@ -177,7 +177,7 @@ it('rejects a Host-intent transaction failure before cancel commits', async () =
   await setup(server => server, { hostIntents: { research: () => {} } });
   await bot.enqueueHostIntent({ key: 'host', source: 'user', execution: template('device'), waitUntil: Date.now() + 60_000 }, 'research');
   const error = new Error('ledger commit refused');
-  vi.spyOn(ledger, 'transaction').mockImplementationOnce(() => { throw error; });
+  vi.spyOn(ledger, 'k4OpenTransaction').mockImplementationOnce(() => { throw error; });
   await expect(bot.cancelHostIntent('host')).rejects.toBe(error);
   expect(bot.core.intent('host')!.cancelReason).toBeUndefined();
 });

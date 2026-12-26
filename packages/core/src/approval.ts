@@ -8,11 +8,25 @@
  */
 import type { Attempt } from './attempt.js';
 
+/** Extension-row namespace that holds per-attempt head approval records. */
+export const APPROVAL_EXTENSION_AREA = 'approvals';
+
 /**
  * How many previously settled approval ids stay remembered to recognize late
  * `task.await_approval` retries after a later approval took the head slot.
  */
 export const MAX_SETTLED_APPROVAL_HISTORY = 128;
+
+const CLOSED_HEAD_APPROVAL_BODY_JSON = JSON.stringify({
+  head: { state: 'closed' },
+  history: [],
+  verdicts: [],
+});
+
+/** Canonical JSON body written atomically when an attempt enters `cancelling` or `settled`. */
+export function closedHeadApprovalBody(): string {
+  return CLOSED_HEAD_APPROVAL_BODY_JSON;
+}
 
 /** The decision taken for one approval request. */
 export type ApprovalVerdict =

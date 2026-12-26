@@ -312,7 +312,11 @@ it('replays a committed confirmation with the same connector key after restart',
   const card = Object.values(bot.snapshot().cards)[0]!;
   await bot.close();
   // Crash boundary: confirmation committed, connector result not committed.
-  fixture.ledger.transaction(s => { stateOf(s.application).cards[card.id]!.state = 'confirmed'; });
+  fixture.ledger.transaction(s => {
+    const persisted = stateOf(s.application).cards[card.id]!;
+    persisted.state = 'confirmed';
+    persisted.decidedAt = Date.now();
+  });
   const connector = options.connector = settlingConnector(() => bot, card => { keys.push(card.id); return { externalId: card.id }; });
   extra = new HostLedger(`${fixture.root}/host.sqlite`, fixture.ledger.tenant, botLedgerOptions);
   bot = new BotCollaboration(fixture.server, extra, options);

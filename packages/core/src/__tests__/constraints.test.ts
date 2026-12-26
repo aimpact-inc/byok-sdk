@@ -361,6 +361,7 @@ describe('public API surface', () => {
 
   it('freezes the runtime export list', () => {
     expect(Object.keys(publicApi).sort()).toEqual([
+      'APPROVAL_EXTENSION_AREA',
       'ATTEMPT_MAX_COMMITS',
       'BOARD_STATUSES',
       'ByokCoreError',
@@ -432,6 +433,7 @@ describe('public API surface', () => {
       'canonicalizeJson',
       'canonicalizeJsonBytes',
       'checkSkillPackFileContent',
+      'closedHeadApprovalBody',
       'contentHash',
       'createMutableClock',
       'decideAttempt',

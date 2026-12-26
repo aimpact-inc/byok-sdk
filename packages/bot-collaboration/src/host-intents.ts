@@ -178,10 +178,45 @@ export function applyHostOutcome(
     }
   };
   if (tx.rowTx) {
-    applyK8OutcomeInRows(tx.rowTx, key, taskId, document, ownerId, state => {
-      const application = { collaboration: state as unknown as Json };
+    const rowTx = tx.rowTx;
+    applyK8OutcomeInRows(rowTx, key, taskId, document, ownerId, (state, isHostIntent) => {
+      const application: Record<string, Json> = { collaboration: state as unknown as Json };
+      let appBefore: Map<string, { revision: number; body: string }> | undefined;
+      if (isHostIntent) {
+        appBefore = new Map();
+        const rows = rowTx.db.prepare(
+          `SELECT key, revision, body FROM extension_rows WHERE tenant_id = ? AND area = 'k4.application' ORDER BY rowid ASC`,
+        ).all(rowTx.tenant) as { key: string; revision: number; body: string }[];
+        for (const row of rows) {
+          if (row.key === 'collaboration') continue;
+          appBefore.set(row.key, { revision: Number(row.revision), body: row.body });
+          application[row.key] = JSON.parse(row.body) as Json;
+        }
+      }
       const ledgerState = tx.ledgerState ? { ...tx.ledgerState, application } : undefined;
       runOnState(state, { ...tx, application, ...(ledgerState === undefined ? {} : { ledgerState }) });
+      if (appBefore !== undefined) {
+        for (const [appKey, value] of Object.entries(application)) {
+          if (appKey === 'collaboration' || value === undefined) continue;
+          const encoded = JSON.stringify(value);
+          const prev = appBefore.get(appKey);
+          if (prev?.body !== encoded) {
+            rowTx.putRow({
+              area: 'k4.application',
+              key: appKey,
+              expected: prev === undefined ? null : prev.revision,
+              wake: null,
+              body: encoded,
+              places: [],
+            });
+          }
+        }
+        for (const appKey of appBefore.keys()) {
+          if (!Object.hasOwn(application, appKey) || application[appKey] === undefined) {
+            rowTx.deleteRow('k4.application', appKey);
+          }
+        }
+      }
     });
     return;
   }

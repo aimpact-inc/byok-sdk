@@ -163,7 +163,7 @@ it('#1318: builds a history row from a bot-turn projection and its reply, which 
   const projection = JSON.parse(JSON.stringify({ owner: 'main', ...turn('t1', 'Compare A and B'), outcome: { ask_user: {} }, reported: true, reply: 'A wins' }));
   const row = historyRowFromTurn(projection);
   expect(row).toEqual({ id: 't1', root: 't1', threadId: 'thread', source: 'user', request: 'Compare A and B', status: 'succeeded', conclusion: 'succeeded',
-    outcomeSummary: ['ask_user'], reply: 'A wins' });
+    ordinal: 1, outcomeSummary: ['ask_user'], reply: 'A wins' });
   expect(hash(canonical(contextTurns([row], 'thread')))).toBe(hash(canonical([row])));
   const { reply: _reply, ...plain } = projection;
   expect(historyRowFromTurn(plain)).not.toHaveProperty('reply');

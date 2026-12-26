@@ -676,11 +676,11 @@ describe('GK4B-005: production BotCollaboration 10x-history constant row-read/wr
       state: 'pending', expiresAt: now + 86_400_000, actionDigest: 'd', target: NO_ACCOUNT_TARGET,
     };
     clearState.questions['answered-pre'] = {
-      id: 'answered-pre', turnId: preClear.id, value: { question: 'Old Q', answerKind: 'free_text' },
+      id: 'answered-pre', turnId: preClear.id, value: { question: 'Old Q', answerKind: 'text' },
       createdAt: now, answer: 'done', answeredAt: now + 10,
     };
     clearState.questions['open-pre-q'] = {
-      id: 'open-pre-q', turnId: preClear.id, value: { question: 'Open Q', answerKind: 'free_text' }, createdAt: now,
+      id: 'open-pre-q', turnId: preClear.id, value: { question: 'Open Q', answerKind: 'text' }, createdAt: now,
     };
     const mainHist = botHistory(clearState, postClear);
     expect(mainHist.cards.map(c => c.id)).toEqual(['open-pre']);
@@ -725,7 +725,7 @@ describe('GK4B-005: production BotCollaboration 10x-history constant row-read/wr
     };
     state.questions['q-pre'] = {
       id: 'q-pre', turnId: preTurn.id, createdAt: now, expiresAt: now + 60_000,
-      value: { question: 'Proceed?', answerKind: 'single_choice', options: [{ id: 'yes', label: 'Yes' }], undoable: true, expires: { minutes: 1, default: 'yes' } },
+      value: { question: 'Proceed?', answerKind: 'single_choice', options: [{ id: 'yes', label: 'Yes' }], recommended: 'yes', undoable: true, expires: { minutes: 1, default: 'yes' } },
     };
 
     // Suspend via production applyTeamSnapshot, then resume ON THE SAME MILLISECOND CLOCK!
@@ -737,14 +737,14 @@ describe('GK4B-005: production BotCollaboration 10x-history constant row-read/wr
     decideCommand(state, {
       kind: 'team_snapshot',
       snapshot: { revision: 2, bots: [{ id: 'main', name: 'Main', role: 'Lead', persona: 'Helpful', model: 'default', mainBot: true, participation: 'suspended' }] },
-    }, snapshotPorts(now + 100));
+    }, snapshotPorts(now + 100), () => {});
     expect(state.team.bots.main!.stoppedAt).toBe(now + 100);
     expect(state.team.bots.main!.stopEpoch).toBe(1);
 
     decideCommand(state, {
       kind: 'team_snapshot',
       snapshot: { revision: 3, bots: [{ id: 'main', name: 'Main', role: 'Lead', persona: 'Helpful', model: 'default', mainBot: true }] },
-    }, snapshotPorts(now + 100));
+    }, snapshotPorts(now + 100), () => {});
     // Monotonic stoppedAt & stopEpoch persist after resume!
     expect(state.team.bots.main!.participation).toBeUndefined();
     expect(state.team.bots.main!.stoppedAt).toBe(now + 100);
@@ -753,22 +753,29 @@ describe('GK4B-005: production BotCollaboration 10x-history constant row-read/wr
     // Pre-stop confirmed card still fails claim (`bot_stopped`), pre-stop question refuses expiry & answer,
     // pre-stop queued turn cancels, pre-stop running turn cancels & outcome goes audit-only, and pre-stop card settle spawns no Turn!
     expect(validateCardClaim(state, state.cards['c-pre']!, spec, now + 200)).toMatchObject({ ok: false, reason: 'bot_stopped' });
-    expect(expireQuestions(state, now + 120_000)).toEqual([]);
-    expect(() => decideCommand(state, { kind: 'answer', questionId: 'q-pre', answer: 'yes' }, snapshotPorts(now + 200))).toThrow('Bot stopped');
+    expect(expireQuestions(state, now + 120_000, () => {})).toEqual([]);
+    expect(() => decideCommand(state, { kind: 'answer', questionId: 'q-pre', answer: 'yes' }, snapshotPorts(now + 200), () => {})).toThrow('Bot stopped');
+    const syncOpts = {
+      now: now + 200,
+      models: ['default'],
+      historyMode: false,
+      routines: [],
+      limits: { turnLimit: 12, contextMaxBytes: 64 * 1024, instructionMaxBytes: 65_536, handoff: { recentBytes: 40 * 1024, earlyBytes: 6 * 1024, totalBytes: 46 * 1024 } },
+    };
     const runningStep = syncTurn(state, preTurn, {
       intent: () => ({ taskId: 'task-pre', status: 'running' }),
       executionStarted: () => true,
       executionStartedAt: () => now + 5,
       retired: () => undefined,
       failure: () => undefined,
-    }, { now: now + 200, models: ['default'], limits: { turnLimit: 12, contextMaxBytes: 64 * 1024, instructionMaxBytes: 65_536, handoff: { recentBytes: 40 * 1024, earlyBytes: 6 * 1024, totalBytes: 46 * 1024 } } });
+    }, syncOpts, () => {});
     expect(runningStep).toEqual({ kind: 'cancel' });
     syncTurn(state, queuedPre, {
       intent: () => undefined,
       executionStarted: () => false,
       retired: () => undefined,
       failure: () => undefined,
-    }, { now: now + 200, models: ['default'], limits: { turnLimit: 12, contextMaxBytes: 64 * 1024, instructionMaxBytes: 65_536, handoff: { recentBytes: 40 * 1024, earlyBytes: 6 * 1024, totalBytes: 46 * 1024 } } });
+    }, syncOpts, () => {});
     expect(queuedPre.conclusion).toBe('cancelled');
     expect(queuedPre.ending).toEqual({ kind: 'cancelled', reason: 'bot_stopped' });
     applyTurnOutcome(state, preTurn.id, 'task-pre', { ask_user: { question: 'Late Q', answerKind: 'text' } }, {

@@ -755,8 +755,10 @@ export function claimK8CardRunsInRows(
       const origin = slice.state.turns[slice.state.cards[id]?.turnId ?? ''];
       if (origin) loadOpenBatchesForThread(tx, slice, origin.threadId);
     }
-    if (needsRules && !validation?.matchStandingRule) {
-      loadSliceByPlace(tx, slice, 'k8.rule', 'active', validation?.owner ?? 'owner');
+    if (needsRules) {
+      const ruleOwner = validation?.owner ?? 'owner';
+      loadSliceByPlace(tx, slice, 'k8.rule', 'active', ruleOwner);
+      if (ruleOwner !== 'owner') loadSliceByPlace(tx, slice, 'k8.rule', 'active', 'owner');
     }
 
     const starts: CardStart[] = [];
@@ -1549,7 +1551,7 @@ export function applyK8OutcomeInRows(
   taskId: string,
   document: unknown,
   ownerId: string,
-  run: (state: CollaborationState) => void,
+  run: (state: CollaborationState, isHostIntent: boolean) => void,
 ): void {
   const slice = openK8Slice(tx);
   refuseImported(slice.state);
@@ -1565,13 +1567,19 @@ export function applyK8OutcomeInRows(
     loadWholeSmallArea(tx, slice, 'k8.note');
     loadSliceByPlace(tx, slice, 'k8.thread', 'open', '');
     loadSliceByPlace(tx, slice, 'k8.turn', 'open', '');
-    loadSliceByPlace(tx, slice, 'k8.batch', 'open', '');
+    const openBatchIds = loadSliceByPlace(tx, slice, 'k8.batch', 'open', '');
     loadOpenAsks(tx, slice);
     loadSliceByPlace(tx, slice, 'k8.rule', 'active', ownerId);
     if (ownerId !== 'owner') loadSliceByPlace(tx, slice, 'k8.rule', 'active', 'owner');
 
     const turn = turnForIntent(slice.state.turns, intentKey);
     const extraKeys: RowKey[] = [];
+    for (const bid of openBatchIds) {
+      extraKeys.push({ area: 'k8.turn', key: bid }, { area: 'k8.budget', key: bid });
+      for (const iid of slice.state.inputBatches?.[bid]?.inputIds ?? []) {
+        extraKeys.push({ area: 'k8.input', key: iid });
+      }
+    }
     for (const tid of Object.keys(slice.state.threads)) {
       extraKeys.push({ area: 'k8.thread_view', key: tid });
     }
@@ -1639,7 +1647,7 @@ export function applyK8OutcomeInRows(
     loadSliceKeys(tx, slice, extraKeys);
     normalizeSliceChronology(slice);
   }
-  run(slice.state);
+  run(slice.state, isHostIntent);
   commitK8Slice(tx, slice);
 }
 

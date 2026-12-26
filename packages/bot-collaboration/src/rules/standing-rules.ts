@@ -46,6 +46,7 @@ export type MatchStandingRule = (
   action: string,
   actionDigest?: string,
   target?: StandingRuleTarget,
+  storedRules?: Readonly<Record<string, StoredStandingRule>>,
 ) => string | undefined;
 
 /** Draft stored on a `propose_rule` card (applied atomically in the owner's `decide` commit, Improvement #14). */
@@ -178,9 +179,10 @@ export function applyStandingRule(
   botId: string,
   match: MatchStandingRule | undefined,
   now: number,
+  storedRules?: Readonly<Record<string, StoredStandingRule>>,
 ): boolean {
   if (!match || card.action.action === PROPOSE_RULE_ACTION) return false;
-  const ruleId = match(botId, card.action.action, card.actionDigest, card.target);
+  const ruleId = match(botId, card.action.action, card.actionDigest, card.target, storedRules);
   if (ruleId === undefined) return false;
   card.state = 'confirmed';
   card.decidedAt = now;
