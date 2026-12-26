@@ -1202,6 +1202,7 @@ export function tryCommitK8RowCommand(
  */
 export function computeNextTimerDelayMsFromRows(ctx: HostSyncContext): number | undefined {
   const k4 = ctx.ledger.k4OpenSnapshot();
+  let unexamined = false;
   const state = ctx.ledger.readRows(tx => {
     const slice = openK8Slice(tx);
     if (slice.state.switchExport) return slice.state;
@@ -1215,6 +1216,11 @@ export function computeNextTimerDelayMsFromRows(ctx: HostSyncContext): number | 
     const openReports = loadSliceByPlace(tx, slice, 'k8.report', 'open', '');
     const openThreads = loadSliceByPlace(tx, slice, 'k8.thread', 'open', '');
     const openTurns = loadSliceByPlace(tx, slice, 'k8.turn', 'open', '');
+    // Unknown rows start at zero and move past zero on an inconclusive readback.
+    // Only unexamined rows need another automatic pass, never an unsupported port.
+    if (ctx.options.channel?.port.readback) {
+      unexamined = tx.places('k8.delivery', 'unknown', '', { limit: 1 })[0]?.at === 0n;
+    }
     loadSliceByPlace(tx, slice, 'k8.delivery', 'pending', '', 1);
     loadSliceByPlace(tx, slice, 'k8.inbound', 'has_reply', '', 1);
     loadSliceByPlace(tx, slice, 'k8.home_op', 'pending_all', '');
@@ -1263,6 +1269,7 @@ export function computeNextTimerDelayMsFromRows(ctx: HostSyncContext): number | 
   });
 
   if (state.switchExport) return undefined;
+  if (unexamined) return 1;
   k4.application = { collaboration: state as unknown as Json };
   const routines = botRoutines(Object.values(k4.routines));
   const statusOfThread = (thread: Thread) => threadStatus(thread, threadFacts(k4, thread.id, ctx.owner.id, routines));
@@ -2034,9 +2041,12 @@ export function readK8OpenDeliveriesForFlush(
   return ledger.readRows(tx => {
     const hasActiveReplyTokens = tx.places('k8.inbound', 'has_reply', '', { limit: 1 }).length > 0;
     const pendingIds = tx.places('k8.delivery', 'pending', '', { limit: 10_000 }).map(p => p.key);
-    const unknownIds = includeUnknown && unknownLimit > 0
-      ? tx.places('k8.delivery', 'unknown', '', { limit: unknownLimit }).map(p => p.key)
+    const unknown = includeUnknown && unknownLimit > 0
+      ? tx.places('k8.delivery', 'unknown', '', { limit: unknownLimit })
       : [];
+    // A short final batch must not immediately retry the deferred prefix.
+    const batch = unknown[0]?.at === 0n ? unknown.filter(p => p.at === 0n) : unknown;
+    const unknownIds = batch.map(p => p.key);
     if (pendingIds.length === 0 && unknownIds.length === 0) {
       return { unknownToReadback: [], pendingDue: [], hasActiveReplyTokens };
     }
