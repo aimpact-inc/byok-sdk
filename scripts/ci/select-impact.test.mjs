@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSyn
 import { tmpdir } from 'node:os';
 import { join, dirname, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { familyOwners, knownFamilies, reviewedScripts, scriptChecksForPaths, selectImpact, vitestTmpRootConsumers, workspaceGraph } from './select-impact.mjs';
 import { needsBuild } from './plan-ci.mjs';
@@ -280,6 +280,47 @@ test('docker-compose.test.yml selects the dataplane and packed-examples jobs tha
   assert.deepEqual(selectImpact(['docker-compose.test.yml']), {
     dirs: [], files: ['docker-compose.test.yml'], families: ['dataplane', 'packed-examples'], reason: 'impacted',
   });
+});
+
+test('only verified harness deletions are admitted and the SQL manifest check stays selected', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'ci-harness-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=CI', '-c', 'user.email=ci@example.invalid',
+    '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8' }).trim();
+  const commit = () => {
+    git('add', '-A');
+    git('commit', '-qm', 'fixture');
+    return git('rev-parse', 'HEAD');
+  };
+  const files = ['deploy/README.md', 'deploy/env/.gitkeep', 'deploy/release-checklists/.gitkeep',
+    'deploy/runbooks/.gitkeep', 'deploy/scripts/.gitkeep', 'deploy/sql/.gitkeep', 'deploy/submissions/.gitkeep',
+    'docs/architecture/diagrams/.gitkeep', 'docs/architecture/modules/.gitkeep'];
+  const unknown = 'deploy/other/.gitkeep';
+  const readme = "# Deployment Operations\n\n`deploy/` is the tracked deployment and operations surface for runbooks, submission material, release checklists, helper scripts, ordered SQL files, and env examples. Keep private keys, real env values, provider state, artifacts, logs, and scratch files in ignored `_ops/` only.\n";
+  git('init', '-q');
+  git('commit', '-q', '--allow-empty', '-m', 'empty');
+  const empty = git('rev-parse', 'HEAD');
+  for (const path of [...files, unknown]) {
+    mkdirSync(dirname(join(cwd, path)), { recursive: true });
+    writeFileSync(join(cwd, path), path === files[0] ? readme : '');
+  }
+  const released = commit();
+  const reject = (path, base) => assert.throws(() => selectImpact([path], { cwd, base }), /reviewed CI mapping required/i);
+  reject(files[0], empty);
+  writeFileSync(join(cwd, files[0]), 'Project instructions');
+  writeFileSync(join(cwd, files[1]), 'Project data');
+  const edited = commit();
+  reject(files[0], released);
+  for (const path of [...files, unknown]) rmSync(join(cwd, path));
+  commit();
+  assert.deepEqual(selectImpact(files, { cwd, base: released }), {
+    dirs: [], files: sorted(files), families: [], reason: 'root-ci-scripts',
+  });
+  assert.deepEqual(scriptChecksForPaths(files).tests, ['scripts/release/check-upgrade-manifest.test.mjs']);
+  reject(files[0], edited);
+  reject(files[1], edited);
+  reject(unknown, released);
+  reject(files[0], undefined);
 });
 
 test('a deploy/sql migration selects cloud-dataplane, its Postgres suites and the packed-tarball migrate job (#654)', () => {
