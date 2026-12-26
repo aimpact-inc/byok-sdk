@@ -18,8 +18,12 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { PI_PACKAGE_NAME, sdkNativeAssetTargets, sdkPackagingAssetLayout } from '@byok-sdk/client';
-import { byokSdkPackaging, copySdkPackagingAssets, sdkBundleImportMetaExemptions } from '@byok-sdk/client/packaging';
+import { PI_PACKAGE_NAME, sdkNativeAssetTargets, sdkPackagingAssetLayout } from '@byok-sdk/worker';
+import {
+  byokSdkPackaging,
+  copySdkPackagingAssets,
+  sdkBundleImportMetaExemptions,
+} from '@byok-sdk/cli/packaging';
 import packaging from '../../extensions/packaging.mjs';
 import { licenseInventory } from './license-gate.mjs';
 import { rewriteMachoLcUuidFile } from './macho-uuid.mjs';

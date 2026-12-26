@@ -9,7 +9,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { HostLedger } from '@byok-sdk/server/execution-core';
+import { HostLedger } from '@byok-sdk/host/node';
 import { botLedgerOptions } from '../compaction.js';
 import { validateHostConfig } from '../host-config.js';
 import { readExternalHistory, type HostSyncContext } from '../host-sync.js';

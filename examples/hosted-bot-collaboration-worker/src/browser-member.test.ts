@@ -4,12 +4,21 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, expect, it, vi } from 'vitest';
-import { tenantId, type DeviceTerminal, type TaskOfferReadback } from '@byok-sdk/cloud';
-import { createMutableClock } from '@byok-sdk/core';
-import { computeDevicePairingMac, createMemberKeyBundle, parsePairingInput, memberApprovalCode,
-  verifyClientPairingMac, openScopeKeyPackage, openSealedContent, sealContent } from '@byok-sdk/core/sealed-payload';
-import { SKIP_DATAPLANE } from '../../../packages/cloud-dataplane/src/__tests__/support/dataplane';
-import { createE2eeComposition } from '../../../packages/cloud-dataplane/src/__tests__/support/e2ee-cloud';
+import type { DeviceTerminal, TaskOfferReadback } from '@byok-sdk/host';
+import { tenantId } from '@byok-sdk/kernel';
+import { createMutableClock } from '@byok-sdk/store';
+import {
+  computeDevicePairingMac,
+  createMemberKeyBundle,
+  memberApprovalCode,
+  openScopeKeyPackage,
+  openSealedContent,
+  parsePairingInput,
+  sealContent,
+  verifyClientPairingMac,
+} from '@byok-sdk/wire/sealed-payload';
+import { SKIP_DATAPLANE } from '../../../packages/store/src/__tests__/support/dataplane';
+import { createE2eeComposition } from '../../../packages/store/src/__tests__/support/e2ee-cloud';
 import { template } from '../../host-execution-core/src/test-support';
 import { BrowserMember, base64Url, memberTransport, sha256 } from './browser-member';
 import { provisionEntitlement } from './operator-provision';
@@ -72,7 +81,7 @@ async function fixture() {
       senderSigningPublicJwk: browser.member.signingPublicJwk });
     if (!key.ok) throw new Error(key.reason);
     const { entries } = await cloud.readMemberChain(tenant);
-    const { memberChainEntryHash } = await import('@byok-sdk/core/sealed-payload');
+    const { memberChainEntryHash } = await import('@byok-sdk/wire/sealed-payload');
     const { sig: _sig, ...head } = entries.at(-1)!;
     const sealed = await sealContent({ scopeKey: key.scopeKey, scope: { id: scopeId, epoch },
       chainHead: { seq: head.seq, hash: await memberChainEntryHash(head as Parameters<typeof memberChainEntryHash>[0]) },

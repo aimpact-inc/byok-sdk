@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { MODEL_PROFILES } from '@byok-sdk/protocol';
+import { MODEL_PROFILES } from '../../../examples/desktop-bot-app/src/host/keys/model-profiles.js';
 import type { CollaborationState } from './model.js';
 import { recordQuotaRead, assignThreadProviders, availableProviderModels, selectThreadProviders, threadChoices, threadModelPick, threadWithheld, validateProviderConfiguration, type BotExecutionTemplate, type BotRuntimeAccess } from './providers.js';
 import { composeBotExecution } from './team.js';
-import { hash } from '@byok-sdk/server/execution-core/canonical';
-import { daemonRuntimeAccess } from './personal-host.js';
+import { hash } from '@byok-sdk/kernel';
+import { daemonRuntimeAccess } from '../../../examples/desktop-bot-app/src/host/personal-host.js';
 
 const template = (harnessId: string, modelId: string, deviceId = 'device-1') => ({
   deviceId,

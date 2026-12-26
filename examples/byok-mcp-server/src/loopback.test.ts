@@ -1,6 +1,6 @@
 import { request } from 'node:http';
-import { createMcpHttpServer } from '@byok-sdk/client/mcp-server/http';
-import { listenLoopback } from '@byok-sdk/server';
+import { createMcpHttpServer } from '@byok-sdk/device/mcp-server/http';
+import { listenLoopback } from '@byok-sdk/host/node';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { expect, it, vi } from 'vitest';
 

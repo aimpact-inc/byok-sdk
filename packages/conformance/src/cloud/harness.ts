@@ -16,17 +16,21 @@ import { runCloudRetentionConformance } from './retention';
  * predicate rather than reaching for the database's `now()`.
  */
 import { describe } from 'vitest';
-import type { BlobDeclaration, BlobObservation, CloudStores, E2eeMemberStore } from '@byok-sdk/cloud';
-import {
-  contentHash,
-  type CoreStores,
-  type DeviceAssertionReplayAuthority,
-  type MailboxMessage,
-  type MailboxStore,
-  type PresenceStore,
-  type StorageReservation,
-  type TenantId,
-} from '@byok-sdk/core';
+import type {
+  BlobDeclaration,
+  BlobObservation,
+  CloudStores,
+  E2eeMemberStore,
+} from '@byok-sdk/store';
+import { type TenantId, contentHash } from '@byok-sdk/kernel';
+import type {
+  CoreStores,
+  DeviceAssertionReplayAuthority,
+  MailboxMessage,
+  MailboxStore,
+  PresenceStore,
+  StorageReservation,
+} from '@byok-sdk/store';
 import type { ConformanceHostOptions } from './host';
 import { runCloudPortInventoryConformance } from './port-inventory';
 import { runPairingConformance } from './pairing';

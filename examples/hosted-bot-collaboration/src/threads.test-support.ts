@@ -1,4 +1,4 @@
-import type { CollaborationState } from '@byok-sdk/bot-collaboration/host-kit';
+import type { CollaborationState } from '@byok-sdk/bot-collaboration';
 import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
 
 /** A fixture Bot added straight to the state gets the `main` thread that every Bot has from creation (ADR-057 D1). */

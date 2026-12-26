@@ -2,7 +2,13 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
-import { HostLedger, MIN_TOMBSTONE_RETENTION_MS, type AgentMessageInput, type ExecutionServer, type IntentInput } from '@byok-sdk/server/execution-core';
+import type { IntentInput } from '@byok-sdk/host';
+import {
+  type AgentMessageInput,
+  type ExecutionServer,
+  HostLedger,
+  MIN_TOMBSTONE_RETENTION_MS,
+} from '@byok-sdk/host/node';
 import { template } from './k4-fixtures.test-support';
 import { testProviderOptions } from './provider-options.test-support';
 import { BotCollaboration, type BotOptions, type HostIntentHandler } from './host';
@@ -16,7 +22,11 @@ import { addBot, updateBot } from './team';
 import { deliverRoutine, routineOf, seedRoutine } from './routines.test-support';
 import type { HomeServer } from './home-projections';
 import { coordinatorAccounts, dueQuotaReads, recordQuotaRead, type BotExecutionTemplate, type BotRuntimeAccess } from './providers';
-import { isLogicalModelId, MODEL_PROFILES, type ExecutionTarget } from '@byok-sdk/protocol';
+import type { ExecutionTarget } from '@byok-sdk/wire';
+import {
+  MODEL_PROFILES,
+  isLogicalModelId,
+} from '../../../examples/desktop-bot-app/src/host/keys/model-profiles.js';
 
 /**
  * #882: the Host's own K4 work on the Bot tenant's core. A fake server: a submitted task with the K4 test contract

@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { createDaemonWithAdapters, type AgentEgressPolicy } from '@byok-sdk/client';
-import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
+import { createDaemonWithAdapters } from '@byok-sdk/device';
+import type { AgentEgressPolicy } from '@byok-sdk/wire';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { BotStubAdapter, TEST_LOOPBACK_LONG_POLL, waitForReady } from '../../../../examples/basic/goal-btw.test-support.js';
-import { createBotPersonaProjection } from '../persona.js';
+import { createBotPersonaProjection } from '@byok-sdk/device';
 
 /** Device B has SDK runtime and persona handling only. It owns no Host or ledger. */
 export async function enrollSecondDevice(serverUrl: string, code: string, root: string, policy: AgentEgressPolicy) {

@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { SecretStore } from '@byok-sdk/keys';
+import type { SecretStore } from '@byok-sdk/platform';
 import type { WechatAuth, WechatView } from '../../bridge/domains/wechat.ts';
 import { BridgeError } from '../../bridge/protocol.ts';
 import type { HostStore } from '../store/store.ts';

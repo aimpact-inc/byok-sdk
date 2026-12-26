@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { tenantId, type Clock } from '@byok-sdk/core';
-import { createEnvelope } from '@byok-sdk/protocol';
+import { tenantId } from '@byok-sdk/kernel';
+import type { Clock } from '@byok-sdk/store';
+import { createEnvelope } from '@byok-sdk/wire';
 import { PI_EXECUTOR } from './fixtures';
 import { createConformanceHost, type ConformanceHostOptions } from './host';
-import { handleInboundEnvelope, tenantStoresFor,
-  type AgentMessageDraftStore, type AgentMessageDraftApplyInput } from '@byok-sdk/cloud';
+import { handleInboundEnvelope } from '@byok-sdk/host';
+import {
+  type AgentMessageDraftApplyInput,
+  type AgentMessageDraftStore,
+  tenantStoresFor,
+} from '@byok-sdk/store';
 
 const AGENT_MESSAGE_DRAFT_TTL_MS = 10 * 60_000;
 

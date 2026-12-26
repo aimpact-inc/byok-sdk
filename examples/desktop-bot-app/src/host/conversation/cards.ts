@@ -3,9 +3,14 @@
  * every card; this file reads each card into its phase and its Host-sanitized subject, so the renderer never parses a
  * raw draft or result. Unknown or unregistered actions project as `unknown` with zero `draft` and cannot be confirmed.
  */
-import { PROPOSE_RULE_ACTION, type Card, type ConfirmableSpec, type ProposeRuleDraft } from '@byok-sdk/bot-collaboration/host-kit';
+import {
+  type Card,
+  type ConfirmableSpec,
+  PROPOSE_RULE_ACTION,
+  type ProposeRuleDraft,
+} from '@byok-sdk/bot-collaboration/rules';
 import { CARD_CANCELLED_BEFORE_START } from '@byok-sdk/bot-collaboration/rules';
-import { logicalId } from '@byok-sdk/protocol/extension-preview';
+import { logicalId } from '@byok-sdk/host';
 import { REMOTE_SETUP_ACTION, type RemoteSetupDraft } from '../connect/remote-onboarding-guidance.ts';
 import { INSTALL_PLUGIN_ACTION } from '../plugins/creator-protocol.ts';
 import type {

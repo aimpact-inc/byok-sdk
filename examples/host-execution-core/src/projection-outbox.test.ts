@@ -1,13 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { enqueue, project } from '@byok-sdk/host';
 import {
+  type ExecutionServer,
+  HostExecutionCore,
   HostLedger,
   OutboxFullError,
-  HostExecutionCore,
-  enqueue,
-  hash,
-  project,
-  type ExecutionServer,
-} from '@byok-sdk/server/execution-core';
+} from '@byok-sdk/host/node';
+import { hash } from '@byok-sdk/kernel';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

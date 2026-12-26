@@ -1,4 +1,5 @@
-import { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion, type ByokServer } from '@byok-sdk/server';
+import { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion } from '@byok-sdk/host';
+import type { ByokServer } from '@byok-sdk/host/node';
 import { BridgeError } from '../../bridge/protocol.ts';
 import type { Outlook } from '../microsoft/outlook.ts';
 import type { MicrosoftConnection } from '../microsoft/service.ts';

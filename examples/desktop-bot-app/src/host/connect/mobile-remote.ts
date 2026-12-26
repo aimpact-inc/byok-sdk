@@ -10,9 +10,10 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { filePortStore } from '@byok-sdk/bot-collaboration/personal-host';
+import { filePortStore } from '../personal-host.ts';
 import {
-  DIRECT_CHANNEL_MAX_WIRE_FRAME_BYTES,
+  type HostStaticKeys,
+  MAX_WIRE_FRAME_BYTES,
   createHostDirectChannelSession,
   encodeQrPairingPayload,
   extractClaimedPhoneId,
@@ -21,9 +22,8 @@ import {
   isDirectChannelError,
   openHostStaticKeys,
   redeemPairingRequest,
-  type HostStaticKeys,
-} from '@byok-sdk/core/direct-channel';
-import type { SecretStore } from '@byok-sdk/keys';
+} from '@byok-sdk/wire/direct-channel';
+import type { SecretStore } from '@byok-sdk/platform';
 import { BridgeError, bridgeCallFailure } from '../../bridge/protocol.ts';
 import type { HostStore } from '../store/store.ts';
 import { PhoneCommitCoordinator, PhoneRevokedError, assertPhoneCommitAuthorized } from './commit-fence.ts';
@@ -768,7 +768,7 @@ export class MobileRemoteService {
         activated = true;
         clearTimeout(handshakeTimer);
         this.#pendingSockets.delete(ws);
-        ws.setMaxMessageBytes(DIRECT_CHANNEL_MAX_WIRE_FRAME_BYTES);
+        ws.setMaxMessageBytes(MAX_WIRE_FRAME_BYTES);
         const sessionPhoneId = activeSession!.phoneId;
         this.#deps.store.touchRemotePhoneSeen(sessionPhoneId, this.#now());
 

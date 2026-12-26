@@ -2,8 +2,8 @@
  * What the Host and its widget MCP child share (ADR-053 D5, #3216). Plain Node loads the child in tests, so neither
  * this file nor `mcp-server.ts` statically imports Host composition code or `fin-ui` / `@aimpact-inc/fin-ui-spec`.
  */
-import type { HostReservedToolsetConfig } from '@byok-sdk/client';
-import { reportLayoutSpec, reportPatchInput } from '@byok-sdk/protocol/report-layout';
+import type { HostReservedToolsetConfig } from '@byok-sdk/runtime';
+import { reportLayoutSpec, reportPatchInput } from '../../reports/layout/report-layout.ts';
 import { z } from 'zod';
 import { CORE_WIDGET_CATALOG } from '../../widgets/spec.ts';
 

@@ -6,10 +6,17 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {
-  agentMemoryHelperInputDigest, agentMemoryHelperSourceDigest, agentMemoryHelperTargets, artifactName,
-  helperBuildScriptFiles, helperFlags, helperPinText, sha256, verifyAgentMemoryHelperSourceDigest,
-} from '../../packages/client/scripts/agent-memory-helper-source.mjs';
-import { agentMemoryHelperTargetDigest } from '../../packages/client/src/util/agent-memory-helper-digest.ts';
+  agentMemoryHelperInputDigest,
+  agentMemoryHelperSourceDigest,
+  agentMemoryHelperTargets,
+  artifactName,
+  helperBuildScriptFiles,
+  helperFlags,
+  helperPinText,
+  sha256,
+  verifyAgentMemoryHelperSourceDigest,
+} from '@byok-sdk/platform';
+import { agentMemoryHelperTargetDigest } from '@byok-sdk/platform';
 
 function fixture(t) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'byok-helper-source-'));
@@ -64,7 +71,7 @@ test('both release builders run verified native builds before packing', () => {
 });
 
 test('committed helper identity matches the current native sources without a Rust build', async () => {
-  const { AGENT_MEMORY_HELPER_RELEASE } = await import('../../packages/client/src/util/agent-memory-helper-release-pin.ts');
+  const { AGENT_MEMORY_HELPER_RELEASE } = await import('@byok-sdk/platform');
   verifyAgentMemoryHelperSourceDigest(fileURLToPath(new URL('../../packages/client/native/agent-memory-fs/', import.meta.url)), AGENT_MEMORY_HELPER_RELEASE);
 });
 

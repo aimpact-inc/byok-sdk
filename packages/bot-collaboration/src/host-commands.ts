@@ -1,15 +1,7 @@
-import { PROVIDER_ENUM_MAX, type AgentRef, type UpdateRoutineAction } from '@byok-sdk/protocol';
-import {
-  canonical,
-  hash,
-  project,
-  setLifecycle,
-  type ApplicationRows,
-  type HostExecutionCore,
-  type HostLedger,
-  type LedgerState,
-  type Routine,
-} from '@byok-sdk/server/execution-core';
+import { type AgentRef, PROVIDER_ENUM_MAX, type UpdateRoutineAction } from '@byok-sdk/wire';
+import { type LedgerState, type Routine, project, setLifecycle } from '@byok-sdk/host';
+import type { ApplicationRows, HostExecutionCore, HostLedger } from '@byok-sdk/host/node';
+import { canonical, hash } from '@byok-sdk/kernel';
 import { turnForIntent } from './rules/turn.js';
 import { intentFor, intentKeyFor, stateOf, type CollaborationState } from './model.js';
 import { routineThreadId } from './rules/threads.js';

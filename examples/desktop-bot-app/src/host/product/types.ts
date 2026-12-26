@@ -3,7 +3,7 @@
  * pages can read and change the product's data through one bridge method, `product.call`. The Host serves only what is
  * declared here; a remote client (web relay) reaches a method only when it says `remote: true`, and a phone never does.
  */
-import type { JsonValue } from '@byok-sdk/core';
+import type { JsonValue } from '@byok-sdk/wire';
 
 /** What `thread.prepare` takes (#3291, ADR-0091 D1), as a product method or a fork page passes it. */
 export interface PrepareConversationInput {

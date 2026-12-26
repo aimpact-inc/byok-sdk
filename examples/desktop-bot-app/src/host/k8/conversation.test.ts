@@ -5,14 +5,30 @@ import { DatabaseSync } from 'node:sqlite';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { createDaemonWithAdapters, type AgentEgressPolicy, type Daemon, type DaemonConfig, type RuntimeAdapter } from '@byok-sdk/client';
-import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
-import { createByokServer, listenLoopback, type ByokServer, type LoopbackListener } from '@byok-sdk/server';
-import type { ExecutionTemplate, Json } from '@byok-sdk/server/execution-core';
-import { BotCollaboration, botLedgerOptions, createBotPersonaProjection, inspectLedger, TeamModeError, type AgentMessageInput, type BotRuntimeAccess, type ProviderConfiguration } from '@byok-sdk/bot-collaboration';
-import { HostLedger, HostStoreFormatError } from '@byok-sdk/server/execution-core';
-import { readSqliteFileUnchanged } from '@byok-sdk/core/sqlite-node';
-import { RESIDENT_MEMORY_MAX_BYTES } from '@byok-sdk/protocol/constants';
+import { type Daemon, type DaemonConfig, createDaemonWithAdapters } from '@byok-sdk/device';
+import type { RuntimeAdapter } from '@byok-sdk/runtime';
+import type { AgentEgressPolicy } from '@byok-sdk/wire';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
+import {
+  type ByokServer,
+  type LoopbackListener,
+  createByokServer,
+  listenLoopback,
+} from '@byok-sdk/host/node';
+import type { ExecutionTemplate, Json } from '@byok-sdk/host';
+import {
+  type AgentMessageInput,
+  BotCollaboration,
+  type BotRuntimeAccess,
+  type ProviderConfiguration,
+  botLedgerOptions,
+} from '@byok-sdk/bot-collaboration';
+import { inspectLedger } from '@byok-sdk/bot-collaboration/node';
+import { TeamModeError } from '@byok-sdk/bot-collaboration/rules';
+import { createBotPersonaProjection } from '@byok-sdk/device';
+import { HostLedger, HostStoreFormatError } from '@byok-sdk/host/node';
+import { readSqliteFileUnchanged } from '@byok-sdk/store/sqlite';
+import { MOST_RESIDENT_BYTES } from '@byok-sdk/wire';
 import { BridgeError } from '../../bridge/protocol.ts';
 import type { BotToolsetRefusal } from '../../bridge/domains/bot.ts';
 import { agentHomesDir } from '../../recovery/stores.ts';
@@ -36,8 +52,17 @@ import { TOPIC_STALE_DAYS, TopicService } from '../groups/service.ts';
 import { groupProfile, hashtags, similarParams, topicTitle } from '../groups/view.ts';
 import { lifecycleParams, routineViews } from '../routines/view.ts';
 import { autonomyParams, autonomyView } from '../autonomy/view.ts';
-import { autonomyOf, confirmableActionDigest, NO_ACCOUNT_TARGET, PROPOSE_RULE_ACTION, retainInLedger, stateOf, ThreadError, wouldDoRows, type ConfirmableSpec } from '@byok-sdk/bot-collaboration/host-kit';
-import { InMemorySecretStore } from '@byok-sdk/keys';
+import { retainInLedger, stateOf } from '@byok-sdk/bot-collaboration';
+import {
+  type ConfirmableSpec,
+  NO_ACCOUNT_TARGET,
+  PROPOSE_RULE_ACTION,
+  ThreadError,
+  autonomyOf,
+  confirmableActionDigest,
+  wouldDoRows,
+} from '@byok-sdk/bot-collaboration/rules';
+import { InMemorySecretStore } from '@byok-sdk/platform';
 import { createWatchHitController, newWatchId, watchBranches, watchContextPack, WatchPluginStore, watchPromptGuidance } from '@byok-sdk/watch-worker/host';
 import { watchTemplateDigest, type WatchTemplate } from '@byok-sdk/watch-worker/custody';
 import { WATCH_CATALOG } from '../../watch/sources.ts';
@@ -897,7 +922,7 @@ it('reads a Bot\'s memory files, last dream and next dream slot, and marks a MEM
   } } });
   try {
     expect(await service.memory({ botId: WRITER.id })).toEqual({
-      resident: { byteCount: 100, limitBytes: RESIDENT_MEMORY_MAX_BYTES, overLimit: false, modifiedAt: expect.any(String), text: 'm'.repeat(100) },
+      resident: { byteCount: 100, limitBytes: MOST_RESIDENT_BYTES, overLimit: false, modifiedAt: expect.any(String), text: 'm'.repeat(100) },
       notes: { count: 2, bytes: 30, files: expect.arrayContaining([
         { name: 'index.md', bytes: 10, modifiedAt: expect.any(String) },
         { name: 'people/ada.md', bytes: 20, modifiedAt: expect.any(String) },
@@ -911,9 +936,9 @@ it('reads a Bot\'s memory files, last dream and next dream slot, and marks a MEM
     await expect(service.memory({ botId: WRITER.id, note: 'missing.md' })).rejects.toMatchObject({ code: 'invalid_params' });
     // The shell opens or shows this path (shell.openMemory); the renderer never names one.
     expect(await service.memoryFile({ botId: WRITER.id })).toEqual({ path: path.join(home, 'MEMORY.md') });
-    await writeFile(path.join(home, 'MEMORY.md'), 'm'.repeat(RESIDENT_MEMORY_MAX_BYTES + 1));
+    await writeFile(path.join(home, 'MEMORY.md'), 'm'.repeat(MOST_RESIDENT_BYTES + 1));
     expect((await service.memory({ botId: WRITER.id })).resident).toMatchObject({
-      byteCount: RESIDENT_MEMORY_MAX_BYTES + 1, limitBytes: RESIDENT_MEMORY_MAX_BYTES, overLimit: true, text: 'm'.repeat(RESIDENT_MEMORY_MAX_BYTES + 1),
+      byteCount: MOST_RESIDENT_BYTES + 1, limitBytes: MOST_RESIDENT_BYTES, overLimit: true, text: 'm'.repeat(MOST_RESIDENT_BYTES + 1),
     });
   } finally { service.close(); snapshot.mockRestore(); }
 }, 30_000);

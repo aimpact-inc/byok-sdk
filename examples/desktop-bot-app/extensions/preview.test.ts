@@ -1,11 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { registerCatalog } from '@aimpact-inc/gen-ui-host';
 import {
+  type HostCompositionExtensions,
   validateDesktopHostExtensions,
   validateHostCompositionExtensions,
-  type HostCompositionExtensions,
-} from '@byok-sdk/client';
-import { declareReadToolset, inspectOperation, type HostEvidence, type Operation } from '@byok-sdk/protocol/extension-preview';
+} from '@byok-sdk/device';
+import {
+  type HostEvidence,
+  type Operation,
+  declareReadToolset,
+  inspectOperation,
+} from '@byok-sdk/host';
 
 const write = {
   extensionId: 'feishu', id: 'save', location: 'device', protocol: 'cli', custody: 'device', effect: 'write',

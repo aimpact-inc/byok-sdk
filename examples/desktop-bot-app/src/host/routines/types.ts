@@ -1,4 +1,4 @@
-import type { OperationInspection } from '@byok-sdk/protocol/extension-preview';
+import type { OperationInspection } from '@byok-sdk/host';
 
 /**
  * Pure-data routine authorization and dry-run bridge types (Node-free so renderer/bridge bundles stay platform-neutral).

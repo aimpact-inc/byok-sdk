@@ -1,13 +1,13 @@
 import {
-  loadPairedHostFromStore,
-  loadPhoneIdentityFromStore,
-  savePairedHostToStore,
-  savePhoneIdentityToStore,
   type ClientKeyStore,
   type PairedHostRecord,
   type PhoneIdentityKeyRecord,
   type PhoneIdentityKeys,
-} from "@byok-sdk/core/direct-channel";
+  loadPairedHostFromStore,
+  loadPhoneIdentityFromStore,
+  savePairedHostToStore,
+  savePhoneIdentityToStore,
+} from "@byok-sdk/wire/direct-channel";
 import { TransportError } from "./origin-gate.ts";
 
 export const PAIRED_HOST_STORAGE_KEY = "paired-host-v1";

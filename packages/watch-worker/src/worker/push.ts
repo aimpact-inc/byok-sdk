@@ -1,4 +1,4 @@
-import { hmacSha256Verify, verifyEcdsaP256, verifyEd25519 } from '@byok-sdk/core/crypto';
+import { hmacSha256Verify, verifyEcdsaP256, verifyEd25519 } from '@byok-sdk/wire';
 import {
   checkWatchConfig,
   WATCH_SOURCE_MAX_BYTES_DEFAULT,

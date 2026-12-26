@@ -4,9 +4,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
 import { PassThrough } from 'node:stream';
-import {
-  SkillRegistry, type Daemon, type DaemonConfig, type DiagnosticsSnapshot, type McpToolsetConfig, type McpToolsetStatus, type RuntimeAdapter, type RuntimeObservation,
-} from '@byok-sdk/client';
+import type { DiagnosticsSnapshot } from '@byok-sdk/cli';
+import { type Daemon, type DaemonConfig, SkillRegistry } from '@byok-sdk/device';
+import type {
+  McpToolsetConfig,
+  McpToolsetStatus,
+  RuntimeAdapter,
+  RuntimeObservation,
+} from '@byok-sdk/runtime';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { SettingsMethods, SkillsLibraryView, SkillsMutationResult } from '../../bridge/domains/settings.ts';
 import { BRIDGE_VERSION, encodeMessage, type MainMethod } from '../../bridge/protocol.ts';

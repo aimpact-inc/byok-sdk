@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { hash } from '@byok-sdk/server/execution-core';
+import { hash } from '@byok-sdk/kernel';
 import { classifyInbound, inboundKey, isOwner, type InboundMessage, type Principal } from './channel';
 const owner: Principal = { id: 'owner', kind: 'human' };
 const member: Principal = { id: 'im:member', kind: 'human' };

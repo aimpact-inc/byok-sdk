@@ -1,23 +1,25 @@
-import { sha256Hex } from '@byok-sdk/server/execution-core/canonical';
+import { sha256Hex } from '@byok-sdk/kernel';
 import {
-  enqueue,
-  hash,
-  isOccurrenceIntentKey,
-  project,
-  settle,
-  WakeDispatchError,
-  type ApplicationRows,
   type Conclusion,
-  type HostExecutionCore,
-  type HostLedger,
-  type HostRowTransaction,
   type Intent,
   type IntentInput,
   type Json,
   type LedgerState,
+  enqueue,
+  isOccurrenceIntentKey,
+  project,
+  settle,
+} from '@byok-sdk/host';
+import {
+  type ApplicationRows,
+  type HostExecutionCore,
+  type HostLedger,
+  type HostRowTransaction,
   type MessageTransaction,
   type OutcomeTransaction,
-} from '@byok-sdk/server/execution-core';
+  WakeDispatchError,
+} from '@byok-sdk/host/node';
+import { hash } from '@byok-sdk/kernel';
 import { inactive } from './rules/team.js';
 import { turnForIntent } from './rules/turn.js';
 import { intentFor, intentKeyFor, stateOf, type CollaborationState, type Thread } from './model.js';

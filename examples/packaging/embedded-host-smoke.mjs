@@ -15,7 +15,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { byokSdkPackaging, copySdkPackagingAssets, sdkBundleImportMetaExemptions } from '@byok-sdk/client/packaging';
+import {
+  byokSdkPackaging,
+  copySdkPackagingAssets,
+  sdkBundleImportMetaExemptions,
+} from '@byok-sdk/cli/packaging';
 
 const SEA_FUSE = 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2';
 const MARKER = 'BYOK_EMBEDDED_HOST ';

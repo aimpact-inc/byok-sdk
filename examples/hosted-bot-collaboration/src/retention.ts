@@ -1,8 +1,30 @@
 import type { PoolClient } from 'pg';
-import { hash, occurrenceOfIntentKey, time, type Json, type LedgerDumpTombstone } from '@byok-sdk/server/execution-core';
-import { type AdmittedIds, type CollaborationState, type Command, type CommandPorts, type CommitRequest, type CommitResult, promoteStaged,
-  queueDelivery, refuseRetired, retainRoots, type RetentionInput, type RetentionLimits, RetentionRefused, type RetentionResult,
-  type RetentionStore, retiredIdentity, type RetiredNamespace, type Turn, withholdTaskStaged } from '@byok-sdk/bot-collaboration/host-kit';
+import { type Json, occurrenceOfIntentKey, time } from '@byok-sdk/host';
+import type { LedgerDumpTombstone } from '@byok-sdk/host/node';
+import { hash } from '@byok-sdk/kernel';
+import {
+  type CollaborationState,
+  type RetentionInput,
+  type RetentionLimits,
+  RetentionRefused,
+  type RetentionResult,
+  type RetentionStore,
+  promoteStaged,
+  queueDelivery,
+  retainRoots,
+  withholdTaskStaged,
+} from '@byok-sdk/bot-collaboration';
+import {
+  type AdmittedIds,
+  type Command,
+  type CommandPorts,
+  type CommitRequest,
+  type CommitResult,
+  type RetiredNamespace,
+  type Turn,
+  refuseRetired,
+  retiredIdentity,
+} from '@byok-sdk/bot-collaboration/rules';
 import { type CommandRecord, commitCommand } from '@byok-sdk/bot-collaboration/rules';
 import { commandIntentFacts, intentConclusions, liveIntentKey } from './intents';
 import { storedKey } from './layout';

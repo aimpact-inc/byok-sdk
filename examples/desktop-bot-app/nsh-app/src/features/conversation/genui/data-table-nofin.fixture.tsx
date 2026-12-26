@@ -5,7 +5,7 @@
  */
 import { effect, mount, signal, View, windowSize, type JSX } from "nsh";
 import type { SurfaceReadEnvelope } from "@aimpact-inc/gen-ui-host";
-import type { ReportLayoutSpec } from "@byok-sdk/protocol/report-layout";
+import type { ReportLayoutSpec } from "../../../../../src/reports/layout/report-layout.ts";
 import type { ReportSurfaceRead, ReportViewItem } from "../../../../../src/host/genui/wire.ts";
 import { DATA_CATALOG_ID, DATA_TABLE_COMPONENT, type DataTableSnapshot } from "../../../../../src/widgets/data-table.ts";
 import { dropWidgetDetail, noteWindowWidth, openWidgetDetail, widgetDetailInInspector, type DetailItem } from "../../../store.ts";

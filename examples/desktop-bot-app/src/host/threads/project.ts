@@ -5,14 +5,15 @@
  * that are not a status: the thread's time, the thread it was opened from, and the pending tool
  * approvals of its running work.
  */
-import { botRoutines, threadFacts, turnIntentKey, type CollaborationState, type Thread, type Turn } from '@byok-sdk/bot-collaboration/host-kit';
+import { type CollaborationState, botRoutines, threadFacts } from '@byok-sdk/bot-collaboration';
+import { type Thread, type Turn, turnIntentKey } from '@byok-sdk/bot-collaboration/rules';
 import {
   threadStatus, type ThreadFacts, type ThreadMemoryWarning, type ThreadProviderFallback, type ThreadSessionReset,
   type ThreadStatus as K8ThreadStatus, type ThreadStatusReason,
 } from '@byok-sdk/bot-collaboration/rules';
-import type { Envelope } from '@byok-sdk/protocol';
-import type { LedgerState } from '@byok-sdk/server/execution-core';
-import { hash } from '@byok-sdk/server/execution-core/canonical';
+import type { Envelope } from '@byok-sdk/wire';
+import type { LedgerState } from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import type { TodoProgress } from '../activity/cards.ts';
 import type { BotRow, TurnRecord } from '../store/types.ts';
 import type { CardActivity } from '../conversation/card-types.ts';

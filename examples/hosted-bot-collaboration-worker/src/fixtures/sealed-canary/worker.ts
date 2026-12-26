@@ -1,7 +1,18 @@
 /** Local test fixture: every control-plane call and device request executes in workerd. Never deploy this RPC surface. */
-import { createByokCloud, createHmacTokenSigner, createInProcessMailboxWake, createWebCrypto, fullCapabilityDeclaration,
-  type ByokCloudObserver } from '@byok-sdk/cloud';
-import { createByokPool, createPostgresCloudStores, createPostgresCoreStores, PostgresProofReceiptRetentionAuthority } from '@byok-sdk/cloud-dataplane/runtime';
+import {
+  type ByokCloudObserver,
+  createByokCloud,
+  createHmacTokenSigner,
+  createWebCrypto,
+  fullCapabilityDeclaration,
+} from '@byok-sdk/host';
+import { createInProcessMailboxWake } from '@byok-sdk/store';
+import {
+  PostgresProofReceiptRetentionAuthority,
+  createPostgresCloudStores,
+  createPostgresCoreStores,
+} from '@byok-sdk/store';
+import { createByokPool } from '@byok-sdk/store/postgres';
 import { CANARY_METHODS, decodeCanaryRpc, encodeCanaryRpc } from '../../../../hosted-bot-collaboration/src/canary-cloud.test-support';
 
 interface Env {

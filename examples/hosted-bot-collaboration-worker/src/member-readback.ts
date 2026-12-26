@@ -1,5 +1,6 @@
 /** Example-private ciphertext readback; the request never supplies an object id or URL. */
-import type { ByokCloud, TenantId } from '@byok-sdk/cloud';
+import type { ByokCloud } from '@byok-sdk/host';
+import type { TenantId } from '@byok-sdk/kernel';
 export async function readMemberCiphertext(request: Request, cloud: Pick<ByokCloud, 'readDeviceTerminal'>,
   blobs: { getDownloadUrl(tenant: TenantId, blobId: string): Promise<string | undefined> }, get: typeof fetch = fetch): Promise<Response> {
   const { tenant, taskId } = await request.json() as { tenant: string; taskId: string };

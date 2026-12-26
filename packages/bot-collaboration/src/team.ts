@@ -1,5 +1,6 @@
-import type { AgentHomeProjectionReadback, BotTurnOutcome } from '@byok-sdk/protocol';
-import { hash, canonical, type ExecutionTemplate } from '@byok-sdk/server/execution-core';
+import type { AgentHomeProjectionReadback, BotTurnOutcome } from '@byok-sdk/wire';
+import type { ExecutionTemplate } from '@byok-sdk/host';
+import { canonical, hash } from '@byok-sdk/kernel';
 import { json, type CollaborationState } from './model.js';
 import type { BotProfile, HomeOperation, TeamState } from './team-model.js';
 import type { BotExecutionTemplate } from './providers.js';

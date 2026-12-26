@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import * as protocol from '@byok-sdk/protocol';
+import * as protocol from '@byok-sdk/wire';
 import { stateOf } from './model';
 import { outcomeSchema } from './schema';
 import { addMainThread } from './rules/threads';

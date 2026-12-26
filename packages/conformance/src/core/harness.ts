@@ -15,7 +15,7 @@ import { runCoreRetentionConformance } from './retention';
  * behavior, and asserting it against a wall clock is either slow or flaky.
  */
 import { describe } from 'vitest';
-import type { CoreStores } from '@byok-sdk/core';
+import type { CoreStores } from '@byok-sdk/store';
 import { runMailboxConformance } from './mailbox';
 import { runBoardConformance } from './board';
 import { runTruthConformance } from './truth';

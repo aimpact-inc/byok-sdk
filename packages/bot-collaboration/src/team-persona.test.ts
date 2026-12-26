@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import { HostLedger, type ExecutionServer } from '@byok-sdk/server/execution-core';
+import { type ExecutionServer, HostLedger } from '@byok-sdk/host/node';
 import { template } from './k4-fixtures.test-support';
 import { testProviderOptions } from './provider-options.test-support';
 import { BotCollaboration, type BotOptions } from './host';

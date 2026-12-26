@@ -2,7 +2,7 @@
  * Shared contract between the Host and its pages MCP child (ADR-0070 D3). Plain Node loads the child in tests,
  * so neither this file nor `mcp-server.ts` imports Host composition code.
  */
-import type { HostReservedToolsetConfig } from '@byok-sdk/client';
+import type { HostReservedToolsetConfig } from '@byok-sdk/runtime';
 import { z } from 'zod';
 import { createPageInputSchema, readPageInputSchema, updatePageInputSchema } from '../../pages/spec.ts';
 

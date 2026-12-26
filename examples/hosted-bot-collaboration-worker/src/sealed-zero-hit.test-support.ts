@@ -1,9 +1,11 @@
 /** Node provisions an isolated schema; every Host call then runs on workerd through local Hyperdrive. */
 import { fileURLToPath } from 'node:url';
-import { tenantId } from '@byok-sdk/cloud';
-import { createByokPool, createPostgresCoreStores, migrate, migrationsDir } from '@byok-sdk/cloud-dataplane';
-import { createDataplaneScope } from '../../../packages/cloud-dataplane/src/__tests__/support/dataplane';
-import { startWranglerDev } from '../../../packages/cloud-dataplane/src/__tests__/support/wrangler';
+import { tenantId } from '@byok-sdk/kernel';
+import { createPostgresCoreStores } from '@byok-sdk/store';
+import { createByokPool } from '@byok-sdk/store/postgres';
+import { migrate, migrationsDir } from '@byok-sdk/store/postgres/migrate';
+import { createDataplaneScope } from '../../../packages/store/src/__tests__/support/dataplane';
+import { startWranglerDev } from '../../../packages/store/src/__tests__/support/wrangler';
 import { CANARY_METHODS, decodeCanaryRpc, encodeCanaryRpc, type CanaryCloud } from '../../hosted-bot-collaboration/src/canary-cloud.test-support';
 import { provisionEntitlement } from './operator-provision';
 import { openHostedDevice } from '../../hosted-bot-collaboration/src/hosted-device.test-support';

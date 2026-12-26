@@ -12,13 +12,8 @@
  * it. Acked and dead-lettered rows are retained but never hold quota.
  */
 import { describe, expect, it } from 'vitest';
-import {
-  isCoreConflictError,
-  isCoreError,
-  type CoreConflictError,
-  type CoreStores,
-  type MailboxCursorState,
-} from '@byok-sdk/core';
+import { type CoreConflictError, isCoreConflictError, isCoreError } from '@byok-sdk/kernel';
+import type { CoreStores, MailboxCursorState } from '@byok-sdk/store';
 import { ENTITLEMENT, hashOf, TENANT_A, TENANT_B } from './fixtures';
 import {
   withComposition,

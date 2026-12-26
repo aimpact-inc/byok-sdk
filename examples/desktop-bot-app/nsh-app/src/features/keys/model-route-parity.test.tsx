@@ -1,17 +1,17 @@
 import {
+  type ModelRouteChange,
+  type ModelRouteContext,
+  type ModelRouteDraft,
   applyModelRouteChange,
   createModelRouteDraft,
   modelRouteSubmission,
   modelRouteView,
-  type ModelRouteChange,
-  type ModelRouteContext,
-  type ModelRouteDraft,
-} from "@byok-sdk/keys/model-route";
+} from "../../../../src/keys/model-route.ts";
 import { describe, expect, test } from "nsh/test";
-import hostPolicy from "../../../../../../packages/keys/src/fixtures/model-route/host-policy.json";
-import storedCapabilities from "../../../../../../packages/keys/src/fixtures/model-route/stored-capabilities.json";
-import storedSecret from "../../../../../../packages/keys/src/fixtures/model-route/stored-secret.json";
-import vendorAndModel from "../../../../../../packages/keys/src/fixtures/model-route/vendor-and-model.json";
+import hostPolicy from "../../../../src/keys/fixtures/model-route/host-policy.json";
+import storedCapabilities from "../../../../src/keys/fixtures/model-route/stored-capabilities.json";
+import storedSecret from "../../../../src/keys/fixtures/model-route/stored-secret.json";
+import vendorAndModel from "../../../../src/keys/fixtures/model-route/vendor-and-model.json";
 
 interface FixtureVector {
   readonly name: string;

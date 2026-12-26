@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { HostLedger, project } from '@byok-sdk/server/execution-core';
+import { project } from '@byok-sdk/host';
+import { HostLedger } from '@byok-sdk/host/node';
 import { openHost, type TestHost } from './test-support';
 
 let host: TestHost | undefined;

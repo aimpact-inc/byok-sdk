@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { hash, type Routine } from '@byok-sdk/server/execution-core';
-import { type Command, CommitConflict, type CommitResult, isOwner, type Principal, type TurnCancelResult, verified } from '@byok-sdk/bot-collaboration/host-kit';
+import type { Routine } from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
+import { type Principal, isOwner, verified } from '@byok-sdk/bot-collaboration';
+import {
+  type Command,
+  CommitConflict,
+  type CommitResult,
+  type TurnCancelResult,
+} from '@byok-sdk/bot-collaboration/rules';
 import type { KeylessCommand } from '@byok-sdk/bot-collaboration/rules';
 import type { HostedCollaborationStore } from './store';
 

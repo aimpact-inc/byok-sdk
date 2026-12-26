@@ -1,4 +1,4 @@
-import { hash } from '@byok-sdk/server/execution-core/canonical';
+import { hash } from '@byok-sdk/kernel';
 import { turnIntentKey, type Turn } from './turn.js';
 
 /**
@@ -24,9 +24,9 @@ export function autonomousIntentIds(turns: readonly (Pick<Turn, 'id' | 'source'>
 /** The concurrent task limit of a device, as the daemon maxConcurrentTasks default (#1121). */
 export const DEVICE_CONCURRENCY = 16;
 /** The maximum number of executor Turns one Bot can run in parallel (ADR-057 D3). */
-export const BOT_THREAD_CONCURRENCY = 8;
+export const WORKERS_PER_BOT = 8;
 /** The slots of a device reserved for main-thread Turns (ADR-057 D3). */
-export const MAIN_RESERVED_SLOTS = 1;
+export const SLOTS_FOR_MAIN = 1;
 /** The intent fields that the priority rules read. K4 owns every other field. */
 export interface QueuedIntent {
   readonly id: string; readonly agent: string; readonly sequence: number; readonly phase: string; readonly attempts: number;
@@ -72,5 +72,5 @@ export function admitDeviceSlot(intent: DispatchIntent, rows: Iterable<DispatchI
   if (!Number.isSafeInteger(limit) || limit < 1) throw new Error('A device concurrency limit is a positive safe integer');
   let occupied = 0;
   for (const row of rows) if (row.id !== intent.id && row.deviceId === intent.deviceId && row.occupies) occupied++;
-  return occupied < limit - (intent.main ? 0 : MAIN_RESERVED_SLOTS);
+  return occupied < limit - (intent.main ? 0 : SLOTS_FOR_MAIN);
 }

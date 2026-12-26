@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { rm, rmdir } from 'node:fs/promises';
 import path from 'node:path';
-import { CONFIGURED_SKILLS_MAX_ITEMS } from '@byok-sdk/protocol';
+import { CONFIGURED_SKILLS_MAX_ITEMS } from '@byok-sdk/wire';
 import type { PermissionsController } from '../permissions/domain.ts';
 import type { McpToolsetsController } from '../settings/domain.ts';
 import type { SkillsController } from '../settings/skills-controller.ts';
 import { BRAVE, ToolDisconnectError, type ToolConnections } from '../tools/connections.ts';
-import { prunePluginCopies } from './copy.ts';
-import { pluginIssue, serverIssue, stagePluginPackage } from './stage.ts';
+import { prunePluginCopies } from '@byok-sdk/device';
+import { pluginIssue, serverIssue, stagePluginPackage } from '@byok-sdk/device';
 import { PLUGINS_SCHEMA_VERSION, type InstalledPluginRecord, type InstalledPluginServer, type OpenedPluginsStore } from './store.ts';
 import type {
   PluginInstallProblem, PluginServerState, PluginServerView, PluginSkillView, PluginState,

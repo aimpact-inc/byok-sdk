@@ -1,7 +1,7 @@
 import { accessSync, constants, realpathSync, statSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { SkillIdSchema, ToolsetIdSchema } from '@byok-sdk/protocol';
+import { SkillIdSchema, ToolsetIdSchema } from '@byok-sdk/wire';
 import { parse as parseToml } from 'smol-toml';
 import { isRecord } from '../settings/mcp-store.ts';
 import { toolAddress } from './address.ts';

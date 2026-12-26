@@ -1,5 +1,5 @@
-import type { ResultIssue } from '@byok-sdk/protocol';
-import type { ReportErrorCode } from '@byok-sdk/protocol/report-layout';
+import type { ResultIssue } from '@byok-sdk/wire';
+import type { ReportErrorCode } from '../reports/layout/report-layout.ts';
 import type { BaseComponent, BasePropsMap, ISODate, WidgetItemId } from './spec.ts';
 
 /** What the Host writes for a widget and answers to the model (ADR-053 D6, D7.1). Zero `fin-ui` imports. */

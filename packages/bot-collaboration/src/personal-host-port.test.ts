@@ -2,7 +2,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { filePortStore } from './personal-host';
+import { filePortStore } from '../../../examples/desktop-bot-app/src/host/personal-host';
 
 const fault = vi.hoisted(() => ({ link: null as NodeJS.ErrnoException | null }));
 vi.mock('node:fs/promises', async importOriginal => {

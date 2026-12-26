@@ -5,10 +5,19 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
+import { RuntimeDisposalFailure } from '@byok-sdk/platform';
 import {
-  buildRuntimeEnvironment, freezeRuntimeAdapterDescriptor, RuntimeDisposalFailure, RuntimeExecutionFailure, type RuntimeAdapter, type RuntimeAdapterPrepareInput, type RuntimeEnvironment,
-  type RuntimeAdapterPrepareResult, type RuntimeDetectResult, type RuntimeOperationStartInput, type Session,
-} from '@byok-sdk/client';
+  type RuntimeAdapter,
+  type RuntimeAdapterPrepareInput,
+  type RuntimeAdapterPrepareResult,
+  type RuntimeDetectResult,
+  type RuntimeEnvironment,
+  RuntimeExecutionFailure,
+  type RuntimeOperationStartInput,
+  type Session,
+  freezeRuntimeAdapterDescriptor,
+} from '@byok-sdk/runtime';
+import { buildRuntimeEnvironment } from '@byok-sdk/worker';
 
 type Event = Session['events'] extends AsyncIterable<infer E> ? E : never;
 

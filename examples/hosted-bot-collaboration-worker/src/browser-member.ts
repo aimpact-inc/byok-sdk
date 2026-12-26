@@ -1,13 +1,34 @@
 /** Example-private browser member. Private CryptoKeys and pairing secrets live only in this tab. */
-import { generateEcdhP256KeyPair, generateEcdsaP256KeyPair, type WebCryptoKey } from '@byok-sdk/core/crypto';
 import {
-  applyMemberChainEntries, emptyMemberChainState, createMemberKeyBundle, signMemberChainEntry,
-  computeClientPairingMac, generatePairingVerificationSecret, formatPairingInput, verifyDevicePairingMac,
-  parseMemberKeyBundle, memberApprovalCode, generateScopeKey, sealScopeKeyPackage, openScopeKeyPackage,
-  openSealedContent, sealContent, SealedContentHeaderV2Schema, memberChainEntryHash, verifyMemberChainFromAnchor,
-  type MemberKeyBundleV1, type MemberChainState, type MemberChainOp, type MemberChainEntryV1,
-} from '@byok-sdk/core/sealed-payload';
-import type { ByokCloud } from '@byok-sdk/cloud';
+  type WebCryptoKey,
+  generateEcdhP256KeyPair,
+  generateEcdsaP256KeyPair,
+} from '@byok-sdk/wire';
+import {
+  type MemberChainEntryV1,
+  type MemberChainOp,
+  type MemberChainState,
+  type MemberKeyBundleV1,
+  SealedContentHeaderV2Schema,
+  applyMemberChainEntries,
+  computeClientPairingMac,
+  createMemberKeyBundle,
+  emptyMemberChainState,
+  formatPairingInput,
+  generatePairingVerificationSecret,
+  generateScopeKey,
+  memberApprovalCode,
+  memberChainEntryHash,
+  openScopeKeyPackage,
+  openSealedContent,
+  parseMemberKeyBundle,
+  sealContent,
+  sealScopeKeyPackage,
+  signMemberChainEntry,
+  verifyDevicePairingMac,
+  verifyMemberChainFromAnchor,
+} from '@byok-sdk/wire/sealed-payload';
+import type { ByokCloud } from '@byok-sdk/host';
 
 type Tenant = Parameters<ByokCloud['readMemberChain']>[0];
 type MemberCloud = Pick<ByokCloud, 'readMemberChain' | 'appendMemberChainEntries' | 'createPairingCode'

@@ -14,9 +14,12 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@byok-sdk/client": "workspace:*",
-    "@byok-sdk/server": "workspace:*",
-    "@byok-sdk/keys": "workspace:*"
+    "@byok-sdk/cli": "workspace:*",
+    "@byok-sdk/device": "workspace:*",
+    "@byok-sdk/host": "workspace:*",
+    "@byok-sdk/platform": "workspace:*",
+    "@byok-sdk/runtime": "workspace:*",
+    "@byok-sdk/worker": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^24",

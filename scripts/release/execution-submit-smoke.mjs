@@ -55,13 +55,18 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { tenantId } from '@byok-sdk/core';
+import { tenantId } from '@byok-sdk/kernel';
 import {
-  CLOUD_CAPABILITIES, createInProcessMailboxWake, createByokCloud, createHmacTokenSigner, createWebCrypto,
-  fullCapabilityDeclaration, AgentExecutionInputSchema,
-} from '@byok-sdk/cloud';
-import { createEnvelope, PROTOCOL_VERSION } from '@byok-sdk/protocol';
-import { createByokServer } from '@byok-sdk/server';
+  AgentExecutionInputSchema,
+  CLOUD_CAPABILITIES,
+  createByokCloud,
+  createHmacTokenSigner,
+  createWebCrypto,
+  fullCapabilityDeclaration,
+} from '@byok-sdk/host';
+import { createInProcessMailboxWake } from '@byok-sdk/store';
+import { VERSION, createEnvelope } from '@byok-sdk/wire';
+import { createByokServer } from '@byok-sdk/host/node';
 import { openSqliteByokCloud } from './sqlite-cloud.mjs';
 
 const CLOUD_ORIGIN = 'http://cloud.test';
@@ -258,7 +263,7 @@ const childArg = (flag) => {
  * BEFORE finalize (file absent) and a replaying child finalized (file present).
  */
 async function composeReopened(handoff, consume, finalizeProbePath) {
-  const { createByokPool, createPostgresCloudStores, createPostgresCoreStores, PostgresProofReceiptRetentionAuthority } = await import('@byok-sdk/cloud-dataplane');
+  const { createByokPool, createPostgresCloudStores, createPostgresCoreStores, PostgresProofReceiptRetentionAuthority } = await import('@byok-sdk/store');
   const clock = { now: () => new Date() };
   const crypto = createWebCrypto();
   const tokenSecret = new Uint8Array(Buffer.from(handoff.tokenSecretB64, 'base64'));
@@ -594,7 +599,7 @@ console.log('[release-pack] recurring public imports, strict submission and inde
     const embeddedPaired = await embeddedPairResponse.json();
     const embeddedAuthorization = { authorization: `Bearer ${embeddedPaired.accessToken}` };
     const helloEnvelope = createEnvelope('conn.hello', {
-      protocolVersions: [PROTOCOL_VERSION],
+      protocolVersions: [VERSION],
       harnesses: CODEX_INVENTORY,
       capabilities: AGENT_MESSAGE_CAPABILITIES,
       deviceId: embeddedPaired.deviceId,
@@ -682,7 +687,7 @@ if (dataplaneRequired && !substrateConfigured) {
 
 if (substrateConfigured) {
   const self = fileURLToPath(import.meta.url);
-  const { createByokPool, createPostgresCloudStores, createPostgresCoreStores, migrate, migrationsDir, PostgresProofReceiptRetentionAuthority } = await import('@byok-sdk/cloud-dataplane');
+  const { createByokPool, createPostgresCloudStores, createPostgresCoreStores, migrate, migrationsDir, PostgresProofReceiptRetentionAuthority } = await import('@byok-sdk/store');
   const durableTenantName = 'packed-recurring-durable';
   const durableTenant = tenantId(durableTenantName);
   const durableRef = { agentId: 'packed-agent', profileRevision: 'profile' };

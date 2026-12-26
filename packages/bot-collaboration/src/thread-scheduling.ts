@@ -1,6 +1,12 @@
-import { hash, type Intent, type LedgerState } from '@byok-sdk/server/execution-core';
+import type { Intent, LedgerState } from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import { intentFor, type CollaborationState, type Turn } from './model.js';
-import { admitDeviceSlot, BOT_THREAD_CONCURRENCY, isAutonomous, type DispatchIntent } from './rules/priority.js';
+import {
+  type DispatchIntent,
+  WORKERS_PER_BOT,
+  admitDeviceSlot,
+  isAutonomous,
+} from './rules/priority.js';
 import { turnForIntent, turnIntentKey } from './rules/turn.js';
 import { isMainThread, mainThreadId } from './rules/threads.js';
 
@@ -31,7 +37,7 @@ export function capacityHold(ledger: LedgerState, state: CollaborationState, tur
   const rows = Object.values(ledger.intents);
   const readers = rows.filter(row => row.id !== id && !row.conclusion
     && row.execution.payload.agentRef.agentId === turn.botId && row.execution.payload.homeAccess === 'memory-reader');
-  if (readers.length >= BOT_THREAD_CONCURRENCY) return 'bot';
+  if (readers.length >= WORKERS_PER_BOT) return 'bot';
   const candidate: DispatchIntent = { id, agent: turn.botId, sequence: 0, phase: 'queued', attempts: 0, main: false, deviceId, occupies: false };
   if (!admitDeviceSlot(candidate, rows.map(row => dispatchRow(ledger, state, row, true)), deviceLimit)) return 'device';
 }

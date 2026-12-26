@@ -5,10 +5,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { serve } from '@hono/node-server';
-import { createByokServer } from '@byok-sdk/server';
-import { createDaemonWithAdapters, type AgentEgressPolicy } from '@byok-sdk/client';
+import { createByokServer } from '@byok-sdk/host/node';
+import { createDaemonWithAdapters } from '@byok-sdk/device';
+import type { AgentEgressPolicy } from '@byok-sdk/wire';
 import { expect, it, vi } from 'vitest';
-import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { BotStubAdapter, waitForReady } from '../../basic/goal-btw.test-support';
 
 it('distinguishes pre-claim cancellation from claimed cancellation through attempt readback', async () => {

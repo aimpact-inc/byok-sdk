@@ -1,4 +1,8 @@
 import {
+  type ClientDirectChannelSession,
+  type ClientKeyStore,
+  type PairedHostRecord,
+  type RevocationNoticeMessage,
   createClientDirectChannelSession,
   createPairingRequest,
   decodeQrPairingPayload,
@@ -6,11 +10,7 @@ import {
   isDirectChannelError,
   openPhoneIdentityKeys,
   verifyPairingConfirmation,
-  type ClientDirectChannelSession,
-  type ClientKeyStore,
-  type PairedHostRecord,
-  type RevocationNoticeMessage,
-} from "@byok-sdk/core/direct-channel";
+} from "@byok-sdk/wire/direct-channel";
 import {
   MOBILE_REMOTE_WS_PATH,
   type MobileEventPushFrame,

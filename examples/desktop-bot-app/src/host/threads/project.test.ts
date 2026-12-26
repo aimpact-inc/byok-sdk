@@ -1,6 +1,6 @@
-import { stateOf } from '@byok-sdk/bot-collaboration/host-kit';
+import { stateOf } from '@byok-sdk/bot-collaboration';
 import { addTurn, mainThreadId, ownerThreadId } from '@byok-sdk/bot-collaboration/rules';
-import type { LedgerState } from '@byok-sdk/server/execution-core';
+import type { LedgerState } from '@byok-sdk/host';
 import { expect, it } from 'vitest';
 import { conversationItems } from '../conversation/view.ts';
 import type { BotRow } from '../store/types.ts';

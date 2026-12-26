@@ -2,11 +2,10 @@ import { createHash } from 'node:crypto';
 import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import {
-  SkillRegistry, type Daemon, type McpRemoteAuthRequirement, type McpRemoteClient, type McpToolsetConfig,
-} from '@byok-sdk/client';
-import { InMemorySecretStore } from '@byok-sdk/keys';
-import { CONFIGURED_SKILLS_MAX_ITEMS, CONFIGURED_TOOLSETS_MAX_ITEMS } from '@byok-sdk/protocol';
+import { type Daemon, type McpRemoteAuthRequirement, SkillRegistry } from '@byok-sdk/device';
+import type { McpRemoteClient, McpToolsetConfig } from '@byok-sdk/runtime';
+import { InMemorySecretStore } from '@byok-sdk/platform';
+import { CONFIGURED_SKILLS_MAX_ITEMS, CONFIGURED_TOOLSETS_MAX_ITEMS } from '@byok-sdk/wire';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { storeToolToken } from '../../custody/tool.ts';
 import { saveBotRecord } from '../conversation/create-bot.ts';
@@ -23,9 +22,9 @@ import { BRAVE, remoteSecrets, ToolConnections } from '../tools/connections.ts';
 import { toolsDomain } from '../tools/domain.ts';
 import { pluginsDomain } from './domain.ts';
 import { installPluginConnector, resolveBotPluginFolder } from './creator.ts';
-import { MCP_SCHEMA_1_1_0, PLUGIN_SCHEMA_1_1_0 } from './reader.ts';
+import { MCP_SCHEMA_1_1_0, PLUGIN_SCHEMA_1_1_0 } from '@byok-sdk/device';
 import { PluginsService } from './service.ts';
-import { stagePluginPackage } from './stage.ts';
+import { stagePluginPackage } from '@byok-sdk/device';
 import { openPluginsStore, pluginsCopyRoot, pluginsFile } from './store.ts';
 
 async function writePluginFolder(

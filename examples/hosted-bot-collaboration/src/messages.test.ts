@@ -1,8 +1,8 @@
 import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { ByokCloudOptions } from '@byok-sdk/cloud';
-import { taskId } from '@byok-sdk/server/execution-core';
+import type { ByokCloudOptions } from '@byok-sdk/host';
+import { taskId } from '@byok-sdk/host';
 import { template } from '@byok-sdk/example-host-execution-core/test-support';
 import { seedCollaboration } from '@byok-sdk/bot-collaboration/testing';
 import { freezeIntent } from './intents';

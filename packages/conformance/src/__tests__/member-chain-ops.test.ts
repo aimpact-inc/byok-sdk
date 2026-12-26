@@ -1,5 +1,5 @@
-import { MEMBER_CHAIN_OPS } from '@byok-sdk/core/sealed-payload';
-import { E2EE_MEMBER_CHAIN_OPS } from '@byok-sdk/protocol';
+import { MEMBER_CHAIN_OPS } from '@byok-sdk/wire/sealed-payload';
+import { E2EE_MEMBER_CHAIN_OPS } from '@byok-sdk/wire';
 import { expect, it } from 'vitest';
 
 // core and protocol are deliberately independent (§12.1), so the op list is a copy; this is its drift check.

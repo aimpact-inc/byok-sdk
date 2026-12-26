@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { lstat, readdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { buildRuntimeEnvironment } from '@byok-sdk/client';
+import { buildRuntimeEnvironment } from '@byok-sdk/worker';
 import brand from '../../brand.config.ts';
 import { programResolver } from '../host/tools/scan.ts';
 

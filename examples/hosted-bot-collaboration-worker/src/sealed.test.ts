@@ -11,7 +11,8 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { sealRoutineTemplate, template } from '@byok-sdk/example-host-execution-core/test-support';
-import { EXECUTOR_SYSTEM_PROMPT, ROUTINE_LATE_AFTER_MS, type SealedRoutineAction } from '@byok-sdk/bot-collaboration/host-kit';
+import { ROUTINE_LATE_AFTER_MS, type SealedRoutineAction } from '@byok-sdk/bot-collaboration';
+import { EXECUTOR_SYSTEM_PROMPT } from '@byok-sdk/bot-collaboration/rules';
 import { storedKey } from '@byok-sdk/example-hosted-bot-collaboration/src/layout';
 import { openHome, RUN, until, type Home } from './worker.test-support';
 

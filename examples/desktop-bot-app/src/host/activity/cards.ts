@@ -3,8 +3,9 @@
  * progress in memory (ADR-0018) and projects durable ADR-0019 `HeadApproval` records from
  * `server.tasks.approval(taskId)`, sending the result to the renderer.
  */
-import type { AgentEventSpill, HarnessTodoTool } from '@byok-sdk/protocol';
-import type { ByokServer, ServerTaskEvent, TaskApprovalRecord } from '@byok-sdk/server';
+import type { AgentEventSpill, HarnessTodoTool } from '@byok-sdk/wire';
+import type { ServerTaskEvent } from '@byok-sdk/host';
+import type { ByokServer, TaskApprovalRecord } from '@byok-sdk/host/node';
 import type { InlineApproval, TaskOwner } from '../task-links.ts';
 
 type TaskRecord = NonNullable<Awaited<ReturnType<ByokServer['tasks']['get']>>>;

@@ -1,4 +1,4 @@
-import { type LedgerState } from '@byok-sdk/server/execution-core';
+import type { LedgerState } from '@byok-sdk/host';
 import { intentFor, stateOf, type CollaborationState } from './model.js';
 import type { HomeOperation } from './team-model.js';
 import { CommitConflict } from './rules/commit.js';

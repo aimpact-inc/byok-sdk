@@ -7,7 +7,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Readable } from 'node:stream';
 import { z } from 'zod';
-import type { SecretStore } from '@byok-sdk/keys';
+import type { SecretStore } from '@byok-sdk/platform';
 import {
   parseWatchGenerationState, WATCH_ROUTES, WatchWireError, type WatchGenerationState,
 } from '@byok-sdk/watch-worker/contract';

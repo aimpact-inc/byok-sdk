@@ -1,7 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { botCollaborationRowCodec, type CollaborationState, stateOf } from '@byok-sdk/bot-collaboration/host-kit';
+import {
+  type CollaborationState,
+  botCollaborationRowCodec,
+  stateOf,
+} from '@byok-sdk/bot-collaboration';
 import { mainThreadId, type CommandRecord } from '@byok-sdk/bot-collaboration/rules';
 import { seedCollaboration } from '@byok-sdk/bot-collaboration/testing';
 import { DDL } from './ddl';

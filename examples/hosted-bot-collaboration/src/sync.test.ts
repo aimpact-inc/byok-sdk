@@ -4,11 +4,26 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { tenantId } from '@byok-sdk/core';
-import type { DeviceTerminal } from '@byok-sdk/cloud';
-import { DEFAULT_RETRY, enqueue, hash, HostLedger, project, taskId, type ExecutionTemplate, type FrozenInput } from '@byok-sdk/server/execution-core';
+import { tenantId } from '@byok-sdk/kernel';
+import type { DeviceTerminal } from '@byok-sdk/host';
+import {
+  DEFAULT_RETRY,
+  type ExecutionTemplate,
+  type FrozenInput,
+  enqueue,
+  project,
+  taskId,
+} from '@byok-sdk/host';
+import { HostLedger } from '@byok-sdk/host/node';
+import { hash } from '@byok-sdk/kernel';
 import { template } from '@byok-sdk/example-host-execution-core/test-support';
-import { availableProviders, boundThreadProvider, type CollaborationState, resolveTurnExecution, stateOf } from '@byok-sdk/bot-collaboration/host-kit';
+import {
+  type CollaborationState,
+  availableProviders,
+  boundThreadProvider,
+  resolveTurnExecution,
+  stateOf,
+} from '@byok-sdk/bot-collaboration';
 import { syncTurn } from '@byok-sdk/bot-collaboration/rules';
 import { type CardSubject, cardVectors, seedCollaboration, SYNC_OPTIONS, type SyncIntentRecord, type SyncSubject, syncVectors } from '@byok-sdk/bot-collaboration/testing';
 import { freezeIntent, type IntentFreeze } from './intents';

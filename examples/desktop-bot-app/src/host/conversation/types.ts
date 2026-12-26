@@ -1,4 +1,4 @@
-import type { DreamRecord } from '@byok-sdk/bot-collaboration/host-kit';
+import type { DreamRecord } from '@byok-sdk/bot-collaboration';
 import type { ModelChoice, RolePreset } from './catalog.ts';
 import type { TopicNeedsYou } from '../groups/budget.ts';
 import type { ThreadGroup } from '../threads/project.ts';

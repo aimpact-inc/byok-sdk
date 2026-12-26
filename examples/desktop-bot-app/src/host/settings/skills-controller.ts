@@ -1,9 +1,13 @@
 import { createHash } from 'node:crypto';
 import {
-  SkillRegistry, SkillRegistryError, SkillRevisionConflictError,
-  type Daemon, type SkillEntryStatus, type SkillRegistryErrorCode, type SkillRegistryStatus, type SkillSource,
-} from '@byok-sdk/client';
-import { CONFIGURED_SKILLS_MAX_ITEMS } from '@byok-sdk/protocol';
+  type Daemon,
+  SkillRegistry,
+  SkillRegistryError,
+  type SkillRegistryErrorCode,
+  SkillRevisionConflictError,
+} from '@byok-sdk/device';
+import type { SkillEntryStatus, SkillRegistryStatus, SkillSource } from '@byok-sdk/runtime';
+import { CONFIGURED_SKILLS_MAX_ITEMS } from '@byok-sdk/wire';
 import { isPluginEntrySource, isRecord } from './mcp-store.ts';
 import { SkillsDamagedError, type SkillsFile, type StoredSkillEntry, type skillsStore } from './skills-store.ts';
 import type { PluginEntrySource, SkillFolderParams, BrokenSkill, RemoveSkillParams, SkillBot,

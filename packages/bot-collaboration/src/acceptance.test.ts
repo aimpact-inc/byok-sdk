@@ -4,7 +4,7 @@ import { template } from './k4-fixtures.test-support';
 import { testProviderOptions } from './provider-options.test-support';
 import { BotCollaboration, type BotOptions } from './host';
 import { stateOf } from './model';
-import { hash } from '@byok-sdk/server/execution-core';
+import { hash } from '@byok-sdk/kernel';
 import { botLedgerOptions } from './compaction';
 import { seedRoutine } from './routines.test-support';
 import { settlingConnector } from './card-connector.test-support';

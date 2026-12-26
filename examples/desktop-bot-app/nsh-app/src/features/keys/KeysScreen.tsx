@@ -1,22 +1,19 @@
 import { t } from "../../i18n.ts";
 import { errorText } from "../../statusCopy.ts";
-import type { ProviderStatus } from "@byok-sdk/keys";
+import type { ProviderStatus } from "@byok-sdk/device";
+import type { PiModelApi, PiThinkingLevel, ProviderModelCapability } from "@byok-sdk/runtime";
 import {
+  type ModelRouteChange,
+  type ModelRouteContext,
+  type ModelRouteDraft,
+  type ModelRouteFieldError,
+  type ModelRouteFieldView,
+  type ModelRouteModelChoice,
   applyModelRouteChange,
   createModelRouteDraft,
   modelRouteContext,
   modelRouteView,
-  type ModelRouteChange,
-  type ModelRouteContext,
-  type ModelRouteDraft,
-
-  type ModelRouteFieldError,
-  type ModelRouteFieldView,
-  type ModelRouteModelChoice,
-  type PiModelApi,
-  type PiThinkingLevel,
-  type ProviderModelCapability,
-} from "@byok-sdk/keys/model-route";
+} from "../../../../src/keys/model-route.ts";
 import { cleanup, computed, effect, signal, Text, untracked, View, type JSX, type ViewRef } from "nsh";
 import {
   refusalOf,

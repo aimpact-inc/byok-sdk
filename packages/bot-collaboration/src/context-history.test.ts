@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { buildHandoffPack, type HandoffPackBudgets, type HandoffTurn } from '@byok-sdk/protocol';
+import { type HandoffPackBudgets, type HandoffTurn, buildHandoffPack } from './handoff-pack.js';
 import { stateOf } from './model';
 import * as rules from './rules/context';
 import { botTurnInstruction, outcomeOffer } from './host-kit';

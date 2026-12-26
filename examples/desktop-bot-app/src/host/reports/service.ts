@@ -6,12 +6,21 @@
  * Zero `fin-ui` / `@aimpact-inc/fin-ui-spec` imports.
  */
 import { HostSurfaceItem, type BlockStatus, type HostItemRecord, type RetryErrorCode } from '@aimpact-inc/gen-ui-host';
-import type { JsonValue } from '@byok-sdk/core';
+import type { JsonValue } from '@byok-sdk/wire';
+import { translateReportSpec } from '../../reports/layout/report-layout-surface.ts';
 import {
-  applyReportSpecPatch, parseReportPatch, REPORT_LIMITS, translateReportSpec, validateReportLayout,
-  type ReportLayoutError, type ReportLayoutSpec, type ReportPatchError, type ReportPatchRule, type ReportSchemaIssue,
-  type ReportSchemaProblem, type ReportSpecRule,
-} from '@byok-sdk/protocol/report-layout';
+  REPORT_LIMITS,
+  type ReportLayoutError,
+  type ReportLayoutSpec,
+  type ReportPatchError,
+  type ReportPatchRule,
+  type ReportSchemaIssue,
+  type ReportSchemaProblem,
+  type ReportSpecRule,
+  applyReportSpecPatch,
+  parseReportPatch,
+  validateReportLayout,
+} from '../../reports/layout/report-layout.ts';
 import { BridgeError } from '../../bridge/protocol.ts';
 import { DATA_CATALOG_ID, DATA_TABLE_COMPONENT, validateDataTableSnapshot } from '../../widgets/data-table.ts';
 import { WIDGET_LIMITS } from '../../widgets/limits.ts';

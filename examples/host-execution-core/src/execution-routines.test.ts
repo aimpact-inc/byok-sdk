@@ -1,12 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import {
-  HostExecutionCore,
-  hash,
-  type OutcomeTransaction,
-  type HostJobRoutineDefinition,
-  type Json,
-  type RoutineDefinition,
-} from '@byok-sdk/server/execution-core';
+import type { HostJobRoutineDefinition, Json, RoutineDefinition } from '@byok-sdk/host';
+import { HostExecutionCore, type OutcomeTransaction } from '@byok-sdk/host/node';
+import { hash } from '@byok-sdk/kernel';
 import { openHost, type TestHost } from './test-support';
 
 // #954: `HostOptions.executionRoutines: 'refuse'` is for a Host that has no owner for an occurrence intent (K8 L).

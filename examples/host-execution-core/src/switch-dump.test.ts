@@ -4,18 +4,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import {
-  HostLedger,
-  MIN_TOMBSTONE_RETENTION_MS,
-  RetiredIntentIdentityError,
-  hash,
-  taskId,
+  type IntentInput,
   agentKey,
   enqueue,
   fifoHeads,
   settle,
+  taskId,
+} from '@byok-sdk/host';
+import {
+  HostLedger,
   type LedgerDump,
-  type IntentInput,
-} from '@byok-sdk/server/execution-core';
+  MIN_TOMBSTONE_RETENTION_MS,
+  RetiredIntentIdentityError,
+} from '@byok-sdk/host/node';
+import { hash } from '@byok-sdk/kernel';
 import { template } from './test-support';
 
 // #975 slice 1: a whole tenant moves to another, empty tenant for a topology switch.

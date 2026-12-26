@@ -1,4 +1,4 @@
-import type { HostLedger } from '@byok-sdk/server/execution-core';
+import type { HostLedger } from '@byok-sdk/host/node';
 import { refuseUnmigratedWouldDo, type AutonomyState } from './rules/autonomy.js';
 
 // A Host ledger is opened once per instance. Direct host-kit writers can also

@@ -22,11 +22,25 @@
  * restart without the var clears it.
  */
 import pg from 'pg';
-import { CLOUD_CAPABILITIES, createByokCloud, createHmacTokenSigner, createInProcessMailboxWake, createWebCrypto, fullCapabilityDeclaration,
-  tenantId, type ByokCloud, type ByokCloudObserver, type TenantId } from '@byok-sdk/cloud';
-import { createByokPool, createPostgresCloudStores, createPostgresCoreStores, PostgresProofReceiptRetentionAuthority } from '@byok-sdk/cloud-dataplane/runtime';
+import {
+  type ByokCloud,
+  type ByokCloudObserver,
+  CLOUD_CAPABILITIES,
+  createByokCloud,
+  createHmacTokenSigner,
+  createWebCrypto,
+  fullCapabilityDeclaration,
+} from '@byok-sdk/host';
+import { type TenantId, tenantId } from '@byok-sdk/kernel';
+import { createInProcessMailboxWake } from '@byok-sdk/store';
+import {
+  PostgresProofReceiptRetentionAuthority,
+  createPostgresCloudStores,
+  createPostgresCoreStores,
+} from '@byok-sdk/store';
+import { createByokPool } from '@byok-sdk/store/postgres';
 import { COALESCE_DEFAULTS } from '@byok-sdk/bot-collaboration/rules';
-import type { FrozenSubmitPort } from '@byok-sdk/server/execution-core';
+import type { FrozenSubmitPort } from '@byok-sdk/host';
 import { EntryRefusedError, HostedCollaborationStore, HostedCommandEntry, HostedPasses, hostedMessageConsumer, runtimeFromPresence, UnauthenticatedError,
   type HostedSyncOptions, type HostedTaskPort, type PassReport } from '@byok-sdk/example-hosted-bot-collaboration/src/index';
 import { releaseAfterBody } from './body-lifetime';

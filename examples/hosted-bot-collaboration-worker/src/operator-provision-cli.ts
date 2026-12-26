@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { readFile } from 'node:fs/promises';
-import { createByokPool, PostgresQuotaStore } from '@byok-sdk/cloud-dataplane';
-import { isTenantId } from '@byok-sdk/cloud';
+import { PostgresQuotaStore } from '@byok-sdk/store';
+import { createByokPool } from '@byok-sdk/store/postgres';
+import { isTenantId } from '@byok-sdk/kernel';
 import type { HostConfig } from '@byok-sdk/example-hosted-bot-collaboration/src/index';
 import { provisionEntitlement, provisionScope } from './operator-provision';
 

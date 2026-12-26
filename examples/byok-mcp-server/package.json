@@ -5,20 +5,32 @@
   "type": "module",
   "description": "Copy-and-own external-Bot MCP authorization ledger, task tools and routine tools",
   "license": "Apache-2.0",
-  "engines": { "node": ">=24.22.3" },
-  "exports": { ".": "./src/index.ts" },
-  "scripts": { "typecheck": "tsc --noEmit", "test": "vitest run" },
+  "engines": {
+    "node": ">=24.22.3"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
   "dependencies": {
-    "@byok-sdk/client": "workspace:*",
-    "@byok-sdk/core": "workspace:*",
+    "@byok-sdk/device": "workspace:*",
     "@byok-sdk/example-host-execution-core": "workspace:*",
-    "@byok-sdk/protocol": "workspace:*",
-    "@byok-sdk/server": "workspace:*"
+    "@byok-sdk/host": "workspace:*",
+    "@byok-sdk/kernel": "workspace:*",
+    "@byok-sdk/platform": "workspace:*",
+    "@byok-sdk/runtime": "workspace:*",
+    "@byok-sdk/store": "workspace:*",
+    "@byok-sdk/testkit": "workspace:*",
+    "@byok-sdk/wire": "workspace:*",
+    "@byok-sdk/worker": "workspace:*"
   },
   "devDependencies": {
+    "@byok-sdk/testkit": "workspace:*",
     "@hono/node-server": "^2.1.3",
     "@modelcontextprotocol/client": "2.4.0",
-    "@byok-sdk/testkit": "workspace:*",
     "@types/node": "^24",
     "typescript": "^7.0.2",
     "vitest": "^5.1.0"

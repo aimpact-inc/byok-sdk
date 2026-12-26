@@ -1,0 +1,59 @@
+{
+  "name": "@byok-sdk/platform",
+  "version": "0.57.1",
+  "description": "BYOK SDK platform OS boundary: process trees, directory handles, native memory helper, login shell, and key stores",
+  "type": "module",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aimpact-inc/byok-sdk.git",
+    "directory": "packages/platform"
+  },
+  "bugs": {
+    "url": "https://github.com/aimpact-inc/byok-sdk/issues"
+  },
+  "homepage": "https://github.com/aimpact-inc/byok-sdk#readme",
+  "engines": {
+    "node": ">=24.22.3"
+  },
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/device-credentials.d.ts",
+      "import": "./dist/testing/device-credentials.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsup && tsc -p tsconfig.build.json",
+    "dev": "tsup --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist",
+    "build:agent-memory-helper": "node scripts/build-agent-memory-helper.mjs && node scripts/check-agent-memory-helper-build.mjs"
+  },
+  "optionalDependencies": {
+    "koffi": "3.3.7"
+  },
+  "devDependencies": {
+    "@byok-sdk/device": "workspace:*",
+    "@byok-sdk/runtime": "workspace:*",
+    "@byok-sdk/worker": "workspace:*"
+  }
+}

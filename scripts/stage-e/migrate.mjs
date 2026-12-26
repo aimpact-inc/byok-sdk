@@ -232,7 +232,7 @@ function inspectSourceFile(sf) {
             forwards.set(exported, { specifier: spec, name: orig, isTypeOnly: isType });
             syms.push({ imported: orig, local: exported, isTypeOnly: isType });
           } else {
-            declared.set(exported, { kind: isType ? 'type' : 'value', node: stmt });
+            declared.set(exported, { kind: isType ? 'type' : 'value', node: stmt, localName: orig });
           }
         }
         if (spec) imports.push({ specifier: spec, symbols: syms, form: 'export', node: stmt });
@@ -429,7 +429,7 @@ function formatRelativeSpecifier(fromFile, toFile, originalSpecifier) {
 
   const hadJsExt = /\.(?:[cm]?js)$/.test(originalSpecifier);
   const hadTsExt = /\.(?:[cm]?ts|tsx)$/.test(originalSpecifier);
-  const hadNoExt = !/\.[a-z0-9]+$/i.test(path.posix.basename(originalSpecifier));
+  const hadNoExt = !/\.(?:[cm]?[jt]s|[jt]sx|d\.[cm]?ts|json|sql|md|txt|jsonl|ndjson)$/i.test(path.posix.basename(originalSpecifier));
   if (hadJsExt) return rel.replace(/\.(?:tsx?|d\.ts)$/, '.js').replace(/\.mts$/, '.mjs').replace(/\.cts$/, '.cjs');
   if (hadTsExt) return rel;
   if (hadNoExt) return rel.replace(/\.(?:tsx?|[cm]?js|d\.ts)$/, '');
@@ -1157,7 +1157,23 @@ export async function runMigration({
     const info = preMoveInfo.get(file);
     const key = `${file}\0${name}`;
     if (!info || name === '*' || name === '(side effect)' || seen.has(key)) return { file, name };
-    if (info.declared.has(name)) return { file, name };
+    if (info.declared.has(name)) {
+      const decl = info.declared.get(name);
+      if (decl.node.kind === K.ExportDeclaration) {
+        const localName = decl.localName ?? name;
+        const importedFrom = info.imports.find(
+          (imp) => imp.form === 'import' && imp.symbols.some((s) => s.local === localName),
+        );
+        if (importedFrom) {
+          seen.add(key);
+          if (!importedFrom.specifier.startsWith('.')) return null;
+          const sym = importedFrom.symbols.find((s) => s.local === localName);
+          const next = resolveRelativeCandidate(file, importedFrom.specifier, (c) => preMoveInfo.has(c));
+          return next && sym ? resolvePreMoveOrigin(next, sym.imported, seen) : null;
+        }
+      }
+      return { file, name };
+    }
     seen.add(key);
     const fwd = info.forwards.get(name);
     if (fwd) {
@@ -1202,7 +1218,7 @@ export async function runMigration({
       if (!resolved || !preMoveProdSet.has(resolved)) continue;
       for (const sym of imp.symbols) {
         const orig = resolvePreMoveOrigin(resolved, sym.imported);
-        const h = homeOf(orig.file);
+        const h = orig ? homeOf(orig.file) : undefined;
         if (h && h !== 'entry') sutHomes.add(h);
       }
     }
@@ -1501,6 +1517,7 @@ export async function runMigration({
       };
       for (const expName of new Set(collectExports(srcCandidate))) {
         const orig = resolvePreMoveOrigin(srcCandidate, expName);
+        if (!orig) continue;
         const movedFile = canonicalTargetOf(orig.file) ?? (postMoveFiles.has(orig.file) ? orig.file : undefined);
         if (movedFile) preMoveOldEntryOrigins.set(`${entryName}\0${expName}`, movedFile);
       }
@@ -1533,6 +1550,47 @@ export async function runMigration({
     if (!file || oldName === newName) return;
     if (!declarationRenames.has(file)) declarationRenames.set(file, new Map());
     declarationRenames.get(file).set(oldName, newName);
+  };
+
+  const reverseOldByNew = new Map();
+  for (const [oldPath, newPath] of oldToNew) {
+    const oldPkg = packageOfPath(oldPath);
+    if (!oldPkg) continue;
+    if (!reverseOldByNew.has(newPath)) reverseOldByNew.set(newPath, new Set());
+    reverseOldByNew.get(newPath).add(oldPkg);
+  }
+  const historicalOldPkgsOf = (newFile) => {
+    const found = new Set(reverseOldByNew.get(newFile) ?? []);
+    const targetPkg = packageOfPath(newFile);
+    if (targetPkg && newFile.startsWith(`packages/${targetPkg}/src/`)) {
+      const rest = newFile.slice(`packages/${targetPkg}/src/`.length);
+      for (const oldPkg of plan.OLD_PACKAGES) {
+        if (homeOf(`packages/${oldPkg}/src/${rest}`) === targetPkg) {
+          found.add(oldPkg);
+        }
+      }
+    }
+    return found;
+  };
+  const pickPrimaryDeclForEntry = (list, entry) => {
+    if (!list || list.length === 0) return undefined;
+    const entryMatch = /^@byok-sdk\/([^/]+)(?:\/(.+))?$/.exec(entry ?? '');
+    const entryPkg = entryMatch?.[1];
+    const entrySub = entryMatch?.[2];
+    if (entryPkg) {
+      const byEntryPkg = list.filter((e) => e.pkg === entryPkg || historicalOldPkgsOf(e.file).has(entryPkg));
+      if (byEntryPkg.length > 0) {
+        if (entrySub) {
+          const bySub = byEntryPkg.filter((e) => {
+            const rest = e.file.slice(`packages/${e.pkg}/src/`.length);
+            return rest === `${entrySub}.ts` || rest.startsWith(`${entrySub}/`);
+          });
+          if (bySub.length > 0) return pickPrimaryDecl(bySub);
+        }
+        return pickPrimaryDecl(byEntryPkg);
+      }
+    }
+    return pickPrimaryDecl(list);
   };
 
   for (const row of nameMap.tsRows.values()) {
@@ -1587,13 +1645,13 @@ export async function runMigration({
         newName = row.rust_path.split('::').pop();
       }
       // Ground `originFile` and actual owning package in the moved source AST (pre-move barrel trace first,
-      // then live declarations in `pkg`, then live declarations across all moved packages).
+      // then live declarations in `pkg`, then live declarations matched by historical entry package/subpath).
       const tracedFile = preMoveOldEntryOrigins.get(`${row.entry}\0${row.name}`);
       const primaryDecl =
-        pickPrimaryDecl(liveDeclsByPkgSym.get(`${pkg}\0${row.name}`)) ??
-        pickPrimaryDecl(liveDeclsByPkgSym.get(`${pkg}\0${newName}`)) ??
-        pickPrimaryDecl(liveDeclsBySym.get(row.name)) ??
-        pickPrimaryDecl(liveDeclsBySym.get(newName));
+        pickPrimaryDeclForEntry(liveDeclsByPkgSym.get(`${pkg}\0${row.name}`), row.entry) ??
+        pickPrimaryDeclForEntry(liveDeclsByPkgSym.get(`${pkg}\0${newName}`), row.entry) ??
+        pickPrimaryDeclForEntry(liveDeclsBySym.get(row.name), row.entry) ??
+        pickPrimaryDeclForEntry(liveDeclsBySym.get(newName), row.entry);
       if (tracedFile && postMoveFiles.has(tracedFile)) {
         originFile = tracedFile;
       } else if (primaryDecl) {
@@ -2378,6 +2436,17 @@ export async function runMigration({
     }
   }
 
+  const isRegeneratedBarrel = (pkg, rel, info) => {
+    if (!pkg || !info?.barrel) return false;
+    const isBarrelSlot =
+      rel === `packages/${pkg}/src/index.ts` ||
+      (pkg === 'store' && (rel === 'packages/store/src/sqlite.ts' || rel === 'packages/store/src/postgres-migrate.ts')) ||
+      (pkg === 'host' && rel === 'packages/host/src/node.ts') ||
+      (pkg === 'bot-collaboration' && rel === 'packages/bot-collaboration/src/node.ts');
+    if (!isBarrelSlot) return false;
+    return !isManualBarrel(rel, readPostMove(rel), plan);
+  };
+
   // Scan cross-package imports (production, examples, and cross-package tests) to preserve
   // cross-package-used symbols in transitional allowlist barrels while pruning unused `internal` exports.
   const crossPkgImportedSymbols = new Map(); // `${targetPkg}\0${subpath}` -> Set<symName>
@@ -2385,6 +2454,7 @@ export async function runMigration({
   const allImportedFiles = new Set();
   for (const [rel, info] of postPhase2Info) {
     const fromPkg = packageOfPath(rel);
+    if (isRegeneratedBarrel(fromPkg, rel, info)) continue;
     const fromProd = fromPkg && rel.startsWith(`packages/${fromPkg}/src/`) && isProdSourceFile(rel);
     const fromPkgTest = fromPkg && rel.startsWith(`packages/${fromPkg}/src/`) && isTestOrFixtureFile(rel);
     for (const imp of info.imports) {
@@ -2410,7 +2480,7 @@ export async function runMigration({
   }
 
   // Index post-Phase-2 declarations per target package for deterministic allowlist barrel generation.
-  const postDeclByPkg = new Map(); // pkg -> Map<symName, { file, kind }>
+  const postDeclByPkg = new Map(); // pkg -> Map<symName, { file, kind, isReexport }>
   const prodFilesByTargetPkg = new Map();
   for (const pkg of plan.TARGET_PACKAGES) {
     postDeclByPkg.set(pkg, new Map());
@@ -2420,16 +2490,15 @@ export async function runMigration({
     const pkg = packageOfPath(rel);
     if (!pkg || !targetPkgSet.has(pkg) || !rel.startsWith(`packages/${pkg}/src/`) || !isProdSourceFile(rel)) continue;
     prodFilesByTargetPkg.get(pkg).push(rel);
-    const isGeneratedBarrelFile =
-      rel === `packages/${pkg}/src/index.ts` ||
-      (pkg === 'store' && (rel === 'packages/store/src/sqlite.ts' || rel === 'packages/store/src/postgres-migrate.ts')) ||
-      (pkg === 'host' && rel === 'packages/host/src/node.ts') ||
-      (pkg === 'bot-collaboration' && rel === 'packages/bot-collaboration/src/node.ts');
     const info = postPhase2Info.get(rel);
-    if (!info || (isGeneratedBarrelFile && info.barrel)) continue;
+    if (!info || isRegeneratedBarrel(pkg, rel, info)) continue;
     const map = postDeclByPkg.get(pkg);
     for (const [name, meta] of info.declared) {
-      if (!map.has(name)) map.set(name, { file: rel, kind: meta.kind });
+      const isReexport = meta.node.kind === K.ExportDeclaration;
+      const prev = map.get(name);
+      if (!prev || (prev.isReexport && !isReexport)) {
+        map.set(name, { file: rel, kind: meta.kind, isReexport });
+      }
     }
   }
 

@@ -1,6 +1,6 @@
-import type { SignInView } from '@byok-sdk/client';
+import type { SignInView } from '@byok-sdk/device';
 
-export type { SignInChange, SignInError, SignInPhase, SignInView } from '@byok-sdk/client';
+export type { SignInChange, SignInError, SignInPhase, SignInView } from '@byok-sdk/device';
 
 /**
  * One account of an AI: `accountId` null is the AI's own default sign-in (the one its app uses), a string a managed

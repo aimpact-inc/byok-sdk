@@ -4,8 +4,9 @@
  * `byok-cloudflare-custody` role; the Host holds only its inbox key (D6).
  */
 import { randomBytes } from 'node:crypto';
-import type { Card, CardStart, ConfirmableSpec, PendingCard } from '@byok-sdk/bot-collaboration/host-kit';
-import type { Json } from '@byok-sdk/server/execution-core';
+import type { CardStart } from '@byok-sdk/bot-collaboration';
+import type { Card, ConfirmableSpec, PendingCard } from '@byok-sdk/bot-collaboration/rules';
+import type { Json } from '@byok-sdk/host';
 import {
   analyzeWatchUpgradeImpact, checkWatchConfig, CLOUDFLARE_FREE_TIER, projectWatchUsage, WATCH_ACTIONS, WATCH_ROUTES,
   watchManagedSecrets, type WatchAction, type WatchCatalog, type WatchConfig, type WatchStatus,

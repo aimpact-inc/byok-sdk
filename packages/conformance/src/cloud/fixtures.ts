@@ -5,9 +5,9 @@
  * leakage with the same two ids, and so a leak shows up as a concrete pair in
  * the failure output rather than an abstract "isolation broke".
  */
-import { tenantId, type TenantId } from '@byok-sdk/core';
-import type { DeviceRegistration } from '@byok-sdk/cloud';
-import { pairDeviceDigest, type ClaimedExecutor } from '@byok-sdk/protocol';
+import { type TenantId, tenantId } from '@byok-sdk/kernel';
+import type { DeviceRegistration } from '@byok-sdk/store';
+import { type ClaimedExecutor, pairDeviceDigest } from '@byok-sdk/wire';
 
 export const TENANT_A: TenantId = tenantId('tenant-a');
 export const TENANT_B: TenantId = tenantId('tenant-b');

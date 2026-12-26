@@ -1,4 +1,4 @@
-import type { AskUserAction, ConfirmableAction, InputImageBlobRef } from '@byok-sdk/protocol';
+import type { AskUserAction, ConfirmableAction, InputImageBlobRef } from '@byok-sdk/wire';
 import { sealAtBoundary, validateInputImages, type Authority, type BatchTurn, type CoalesceState } from './coalesce.js';
 import { ThreadError, type SessionResetReason, type ThreadsState } from './threads.js';
 import type { CardConfirmer, StandingRuleTarget } from './standing-rules.js';
@@ -156,7 +156,7 @@ export type CardOutcomeLater =
   | { readonly kind: 'learned'; readonly at: number; readonly result?: Json; readonly error?: string }
   | { readonly kind: 'not_found_out'; readonly at: number };
 /** Sum-type card outcome (Improvement #11, Settled #7 & #13). */
-export type CardOutcome =
+export type Outcome =
   | { readonly kind: 'done'; readonly result?: Json }
   | { readonly kind: 'failed'; readonly error: string }
   | { readonly kind: 'not_run'; readonly reason: 'cancelled' | 'too_late' | 'bot_stopped' | 'thread_closed' | 'rule_revoked' | 'not_offered' | 'contract_changed'; readonly error: string }
@@ -179,7 +179,7 @@ export interface Card {
    */
   run?: { deadlineAt: number; claimId?: string };
   /** Structured outcome sum type (Improvement #11, Settled #13). */
-  outcome?: CardOutcome;
+  outcome?: Outcome;
   result?: Json; error?: string; conclusion?: 'succeeded' | 'failed';
   /** ADR-057 D4a: the card's thread was closed when its result came, so no `action_result` Turn reports it. */
   threadClosed?: true;

@@ -1,18 +1,18 @@
 import { utf8ByteLength } from '../rules/utf8.js';
+import type { TenantId } from '@byok-sdk/kernel';
 import {
-  extensionRowMapKey,
-  StoreConflictError,
   type ExtensionRowStore,
+  type Mail,
   type RowChange,
   type RowCheck,
   type RowKey,
-  type RunChangeInput,
-  type RunMail,
+  type RunChange,
   type RunStore,
-  type TenantId,
+  StoreConflictError,
   type Versioned,
-} from '@byok-sdk/core';
-import { hash } from '@byok-sdk/server/execution-core/canonical';
+  extensionRowMapKey,
+} from '@byok-sdk/store';
+import { hash } from '@byok-sdk/kernel';
 import {
   BOT_AREAS,
   botClock,
@@ -40,88 +40,87 @@ import {
   wakeForThread,
   type ThreadFind,
 } from './rows.js';
+import { LATER_MS } from '../rules/cards.js';
+import { SLOTS_FOR_MAIN, WORKERS_PER_BOT } from '../rules/priority.js';
+import { ACTIVE_THREADS_MAX } from '../rules/threads.js';
 import {
-  BOT_ACTIVE_THREADS_LIMIT,
-  BOT_WORKERS_MAX,
+  type BotCallOptions,
   BotRowRefusalError,
+  type BotRowReply,
   CARD_APPROVAL_START_MS,
-  CARD_ERROR_MAX_CHARS,
   CARD_PENDING_MS,
   CARD_RUN_MAX_MS,
   CARD_RUN_MIN_MS,
-  CARD_UNKNOWN_FIND_MS,
-  DEFAULT_ROOT_MAX_MS,
-  DEVICE_SLOTS_FOR_MAIN,
-  DEVICE_SLOTS_MAX,
-  FORWARDS_PER_TURN_MAX,
-  minRowAuthority,
-  REACTIONS_PER_MESSAGE_MAX,
-  REACTIONS_PER_TURN_MAX,
-  ROOT_MESSAGES_MAX,
-  ROOT_OPEN_THREADS_MAX,
-  ROOT_THREAD_CONTINUATIONS_MAX,
-  ROOT_TOTAL_CONTINUATIONS_MAX,
-  THREAD_ASKS_MAX,
-  THREAD_QUEUE_MAX,
-  THREAD_REPORT_DEBOUNCE_MS,
-  type ActionKind,
-  type BotCallOptions,
-  type BotEffect,
-  type BotMode,
-  type BotRow,
-  type BotRowReply,
-  type BotStanding,
   type CardActionOutcome,
   type CardActionReport,
   type CardApproval,
-  type CardEndRow,
+  type CardEnd,
   type CardEnding,
-  type CardLostReason,
-  type CardNotRunReason,
   type CardProposal,
   type CardRow,
   type CardStep,
   type CardTarget,
   type CoalescedMessage,
+  DEFAULT_ROOT_MAX_MS,
+  DEVICE_SLOTS_MAX,
+  ERROR_MAX_CHARS,
+  type Effect,
+  type Ending,
+  FORWARDS_PER_TURN,
+  type Failure,
   type ForwardQuote,
   type HeldSession,
-  type LastTurnSummary,
+  type Holder,
+  type Kind,
+  type Lane,
+  type Last,
+  type Limits,
+  type Lost,
+  MESSAGES_PER_ROOT,
+  type Mode,
+  type NotRun,
+  OPENED_PER_ROOT,
+  type Origin,
   type OutgoingRow,
+  type Question,
   type QuestionAnswers,
-  type QuestionEndRow,
-  type QuestionRow,
+  type QuestionEnd,
   type QueuedTurnEntry,
-  type ReactionsRow,
-  type ReceiptRow,
-  type RootLimits,
-  type RootRow,
+  REACTIONS_PER_MESSAGE_MAX,
+  REACTIONS_PER_TURN_MAX,
+  ROOT_THREAD_CONTINUATIONS_MAX,
+  ROOT_TOTAL_CONTINUATIONS_MAX,
+  type Reactions,
+  type Receipt,
+  type Root,
   type RoutineLinkRow,
+  type Row,
   type RowAuthority,
   type RowSessionResetReason,
-  type RowTurnFailure,
   type RowTurnSource,
-  type RuleRow,
+  type Rule,
   type RuleScope,
-  type RunningTurnEntry,
   type RunSetup,
+  type RunningTurnEntry,
   type SessionPlan,
   type SessionSlot,
-  type SlotHolder,
+  type Slots,
   type SlotsOf,
-  type SlotsRow,
+  type Standing,
+  THREAD_ASKS_MAX,
+  THREAD_QUEUE_MAX,
+  THREAD_REPORT_DEBOUNCE_MS,
   type ThreadAsk,
-  type ThreadOriginKind,
   type ThreadProviderReplacement,
   type ThreadRow,
   type ThreadRowStatus,
+  type TurnEnd,
   type TurnEndRefusal,
-  type TurnEndRow,
-  type TurnEnding,
-  type TurnLane,
   type TurnRow,
   type UntoldEntry,
+  minRowAuthority,
 } from './types.js';
-import type { InputImageBlobRef } from '@byok-sdk/protocol';
+import type { InputImageBlobRef } from '@byok-sdk/wire';
 import type { Json } from '../rules/turn.js';
 
 const MAX_CONFLICTS = 32;
@@ -190,7 +189,7 @@ export interface BotDeedResolveThread {
   readonly threadId: string;
 }
 
-export type BotDeed =
+export type Deed =
   | BotDeedOpenThread
   | BotDeedMessageThread
   | BotDeedContinueThread
@@ -200,7 +199,7 @@ export type BotDeed =
   | BotDeedReact
   | BotDeedResolveThread;
 
-export type BotNewAsk =
+export type NewAsk =
   | {
       readonly kind: 'question';
       readonly id: string;
@@ -223,14 +222,14 @@ export type EndTurnReport =
       readonly statusNote?: string;
       readonly sessionRef?: string;
       readonly memoryWarning?: readonly string[];
-      readonly deeds?: readonly BotDeed[];
-      readonly asks?: readonly BotNewAsk[];
+      readonly deeds?: readonly Deed[];
+      readonly asks?: readonly NewAsk[];
       readonly availableProviders?: readonly string[];
       readonly usage?: { readonly durationMs?: number; readonly tokens?: number };
     }
   | {
       readonly kind: 'failed';
-      readonly failure?: RowTurnFailure;
+      readonly failure?: Failure;
       readonly reason?: string;
       readonly sessionRef?: string;
       readonly memoryWarning?: readonly string[];
@@ -248,8 +247,8 @@ export type EndTurnReport =
       readonly sessionLost?: boolean;
     };
 
-export interface CardOfferSpec {
-  readonly kind: ActionKind;
+export interface Offer {
+  readonly kind: Kind;
   readonly target: CardTarget;
   readonly runMs: number;
 }
@@ -260,7 +259,7 @@ function sameCardTarget(a: CardTarget, b: CardTarget): boolean {
 
 export interface BotCommitOutcome {
   readonly reply: BotRowReply;
-  readonly effects: readonly BotEffect[];
+  readonly effects: readonly Effect[];
   readonly replayed: boolean;
 }
 
@@ -290,20 +289,20 @@ function makeThreadChange(thread: ThreadRow, expected: number | null): RowChange
   return rowChange(BOT_AREAS.thread, thread.id, expected, thread, placesForThread(thread), wakeForThread(thread));
 }
 
-function makeRootChange(root: RootRow, expected: number | null): RowChange {
+function makeRootChange(root: Root, expected: number | null): RowChange {
   return rowChange(BOT_AREAS.root, root.id, expected, root, placesForRoot(root), wakeForRoot(root));
 }
 
-function makeRuleChange(rule: RuleRow, expected: number | null): RowChange {
+function makeRuleChange(rule: Rule, expected: number | null): RowChange {
   const key = ruleRowKey(rule.owner, rule.scope, rule.action, rule.target);
   return rowChange(BOT_AREAS.rule, key, expected, rule, placesForRule(rule), null);
 }
 
-function makeCardEndChange(end: CardEndRow, expected: number | null): RowChange {
+function makeCardEndChange(end: CardEnd, expected: number | null): RowChange {
   return rowChange(BOT_AREAS.cardEnd, end.card, expected, end, placesForCardEnd(end), wakeForCardEnd(end));
 }
 
-function emptyRoot(id: string, bot: string, ofMain: boolean): RootRow {
+function emptyRoot(id: string, bot: string, ofMain: boolean): Root {
   return {
     id,
     bot,
@@ -320,11 +319,11 @@ function emptyRoot(id: string, bot: string, ofMain: boolean): RootRow {
   };
 }
 
-function emptySlots(of: SlotsOf): SlotsRow {
+function emptySlots(of: SlotsOf): Slots {
   return { of, holders: [] };
 }
 
-function rootSpentAt(root: RootRow, now: number): { readonly durationMs: number; readonly tokens: number } {
+function rootSpentAt(root: Root, now: number): { readonly durationMs: number; readonly tokens: number } {
   let activeMs = 0;
   for (const startedAt of Object.values(root.running)) {
     activeMs += Math.max(0, now - startedAt);
@@ -335,7 +334,7 @@ function rootSpentAt(root: RootRow, now: number): { readonly durationMs: number;
   };
 }
 
-function isRootExhausted(root: RootRow, defaults: RootLimits, now: number): boolean {
+function isRootExhausted(root: Root, defaults: Limits, now: number): boolean {
   const spent = rootSpentAt(root, now);
   const maxMs = root.limits.maxDurationMs ?? defaults.maxDurationMs ?? DEFAULT_ROOT_MAX_MS;
   const maxTokens = root.limits.maxTokens ?? defaults.maxTokens;
@@ -345,10 +344,10 @@ function isRootExhausted(root: RootRow, defaults: RootLimits, now: number): bool
 }
 
 function ruleCovers(
-  rule: RuleRow | null,
+  rule: Rule | null,
   owner: string,
   botId: string,
-  kind: ActionKind,
+  kind: Kind,
   target: CardTarget,
 ): boolean {
   if (rule === null || !kind.repeatable) return false;
@@ -430,10 +429,10 @@ function threadWorksForRoot(thread: ThreadRow, rootId: string): boolean {
 
 function flushUntoldForRoot(
   thread: ThreadRow,
-  root: RootRow,
-  bot: BotRow | null,
+  root: Root,
+  bot: Row | null,
   now: number,
-): { readonly thread: ThreadRow; readonly root: RootRow | null } {
+): { readonly thread: ThreadRow; readonly root: Root | null } {
   if (!root.ofMain || thread.origin.kind === 'main') return { thread, root: null };
   if (threadWorksForRoot(thread, root.id)) return { thread, root: null };
   const kept: UntoldEntry[] = [];
@@ -460,19 +459,19 @@ function flushUntoldForRoot(
     authority = minRowAuthority(authority, item.authority);
     if (item.at < since) since = item.at;
   }
-  const nextRoot: RootRow = {
+  const nextRoot: Root = {
     ...root,
     reports: { bot: thread.bot, turns, authority, since, dueAt },
   };
   return { thread: nextThread, root: nextRoot };
 }
 
-function addSlotHolder(slots: SlotsRow, holder: SlotHolder): SlotsRow {
+function addSlotHolder(slots: Slots, holder: Holder): Slots {
   if (slots.holders.some((h) => h.by === holder.by && h.id === holder.id)) return slots;
   return { ...slots, holders: [...slots.holders, holder] };
 }
 
-function removeSlotHolder(slots: SlotsRow, holder: SlotHolder): SlotsRow {
+function removeSlotHolder(slots: Slots, holder: Holder): Slots {
   const filtered = slots.holders.filter((h) => !(h.by === holder.by && h.id === holder.id));
   return filtered.length === slots.holders.length ? slots : { ...slots, holders: filtered };
 }
@@ -499,7 +498,7 @@ function checkTitle(title: string): string {
   return title;
 }
 
-function buildOutgoingChanges(effects: readonly BotEffect[], now: number): RowChange[] {
+function buildOutgoingChanges(effects: readonly Effect[], now: number): RowChange[] {
   return effects.map((effect, index) => {
     const key = hash(['outgoing', now, index, effect]);
     const row: OutgoingRow = { key, effect, waitsSince: now };
@@ -508,13 +507,13 @@ function buildOutgoingChanges(effects: readonly BotEffect[], now: number): RowCh
 }
 
 function cutError(error: string): string {
-  return [...error].slice(0, CARD_ERROR_MAX_CHARS).join('');
+  return [...error].slice(0, ERROR_MAX_CHARS).join('');
 }
 
 export interface BotRowStoreOptions {
   /** Optional RunStore when committing `RunChangeInput` + extension rows + mail atomically in ONE transaction. */
   readonly runStore?: RunStore;
-  readonly defaultLimits?: RootLimits;
+  readonly defaultLimits?: Limits;
   readonly deviceLimit?: number;
 }
 
@@ -528,7 +527,7 @@ export interface BotRowStoreOptions {
 export class BotRowStore {
   readonly #rows: ExtensionRowStore;
   readonly #runStore?: RunStore;
-  readonly #defaultLimits: RootLimits;
+  readonly #defaultLimits: Limits;
   readonly #deviceLimit: number;
 
   constructor(store: ExtensionRowStore, options: BotRowStoreOptions = {}) {
@@ -545,10 +544,10 @@ export class BotRowStore {
     step: () => Promise<{
       readonly checks: readonly RowCheck[];
       readonly changes: readonly RowChange[];
-      readonly runs?: readonly RunChangeInput[];
-      readonly mail?: RunMail;
+      readonly runs?: readonly RunChange[];
+      readonly mail?: Mail;
       readonly reply: BotRowReply;
-      readonly effects: readonly BotEffect[];
+      readonly effects: readonly Effect[];
       readonly turnId?: string;
     }>,
   ): Promise<BotCommitOutcome> {
@@ -560,7 +559,7 @@ export class BotRowStore {
       if (request !== undefined) {
         const existing = await this.#rows.loadRow(tenant, BOT_AREAS.receipt, request.key);
         if (existing !== null) {
-          const receipt = JSON.parse(existing.value) as ReceiptRow;
+          const receipt = JSON.parse(existing.value) as Receipt;
           if (receipt.digest !== request.digest) {
             throw new BotRowRefusalError('request_conflict', `Request ${request.key} already used with a different digest`);
           }
@@ -573,7 +572,7 @@ export class BotRowStore {
       const allChanges: RowChange[] = [...plan.changes, ...beside];
 
       if (request !== undefined) {
-        const receipt: ReceiptRow = {
+        const receipt: Receipt = {
           key: request.key,
           digest: request.digest,
           reply: plan.reply,
@@ -629,14 +628,14 @@ export class BotRowStore {
       readonly botId: string;
       readonly mainThreadId: string;
       readonly title?: string;
-      readonly mode?: BotMode;
+      readonly mode?: Mode;
       readonly now: number;
     },
     options?: BotCallOptions,
   ): Promise<BotCommitOutcome> {
     const title = checkTitle(input.title ?? 'Main');
     return this.#run(tenant, options, async () => {
-      const bot: BotRow = {
+      const bot: Row = {
         id: input.botId,
         main: input.mainThreadId,
         standing: 'active',
@@ -682,12 +681,12 @@ export class BotRowStore {
   /** Settled #14: Pause / archive / resume Bot, recording `stoppedAt` and emitting `withdraw_work`. */
   async setStanding(
     tenant: TenantId,
-    input: { readonly botId: string; readonly standing: BotStanding; readonly now: number },
+    input: { readonly botId: string; readonly standing: Standing; readonly now: number },
     options?: BotCallOptions,
   ): Promise<BotCommitOutcome> {
     return this.#run(tenant, options, async () => {
       const loaded = await this.#rows.loadRows(tenant, [{ area: BOT_AREAS.bot, key: input.botId }]);
-      const bot = decodeRow<BotRow>(loaded, BOT_AREAS.bot, input.botId);
+      const bot = decodeRow<Row>(loaded, BOT_AREAS.bot, input.botId);
       if (bot === null) throw new BotRowRefusalError('not_found', `Bot ${input.botId} not found`);
       if (bot.value.standing === 'archived' && input.standing !== 'archived') {
         throw new BotRowRefusalError('bot_archived', 'Archived Bot cannot resume');
@@ -697,12 +696,12 @@ export class BotRowStore {
       }
       const stopping = input.standing !== 'active';
       const ts = botClock(bot.value, input.now);
-      const nextBot: BotRow = {
+      const nextBot: Row = {
         ...bot.value,
         standing: input.standing,
         stoppedAt: stopping ? ts : bot.value.stoppedAt,
       };
-      const effects: BotEffect[] = stopping ? [{ effect: 'withdraw_work', bot: input.botId }] : [];
+      const effects: Effect[] = stopping ? [{ effect: 'withdraw_work', bot: input.botId }] : [];
       return {
         checks: [],
         changes: [
@@ -717,17 +716,17 @@ export class BotRowStore {
 
   async setMode(
     tenant: TenantId,
-    input: { readonly botId: string; readonly mode: BotMode },
+    input: { readonly botId: string; readonly mode: Mode },
     options?: BotCallOptions,
   ): Promise<BotCommitOutcome> {
     return this.#run(tenant, options, async () => {
       const loaded = await this.#rows.loadRows(tenant, [{ area: BOT_AREAS.bot, key: input.botId }]);
-      const bot = decodeRow<BotRow>(loaded, BOT_AREAS.bot, input.botId);
+      const bot = decodeRow<Row>(loaded, BOT_AREAS.bot, input.botId);
       if (bot === null) throw new BotRowRefusalError('not_found', `Bot ${input.botId} not found`);
       if (bot.value.mode === input.mode) {
         return { checks: [], changes: [], reply: { kind: 'done' }, effects: [] };
       }
-      const nextBot: BotRow = { ...bot.value, mode: input.mode };
+      const nextBot: Row = { ...bot.value, mode: input.mode };
       return {
         checks: [],
         changes: [rowChange(BOT_AREAS.bot, nextBot.id, bot.revision, nextBot)],
@@ -744,7 +743,7 @@ export class BotRowStore {
       readonly botId: string;
       readonly threadId: string;
       readonly title: string;
-      readonly origin: Extract<ThreadOriginKind, { kind: 'owner' | 'routine' }>;
+      readonly origin: Extract<Origin, { kind: 'owner' | 'routine' }>;
       readonly provider?: string | null;
       readonly replaces?: ThreadProviderReplacement | null;
       readonly now: number;
@@ -757,7 +756,7 @@ export class BotRowStore {
         { area: BOT_AREAS.bot, key: input.botId },
         { area: BOT_AREAS.thread, key: input.threadId },
       ]);
-      const bot = decodeRow<BotRow>(loaded, BOT_AREAS.bot, input.botId);
+      const bot = decodeRow<Row>(loaded, BOT_AREAS.bot, input.botId);
       if (bot === null) throw new BotRowRefusalError('not_found', `Bot ${input.botId} not found`);
       if (bot.value.standing === 'suspended') throw new BotRowRefusalError('bot_suspended', 'Bot is suspended');
       if (bot.value.standing === 'archived') throw new BotRowRefusalError('bot_archived', 'Bot is archived');
@@ -841,7 +840,7 @@ export class BotRowStore {
         keys.push({ area: BOT_AREAS.turn, key: tailQueued.turn });
       }
       const loaded = await this.#rows.loadRows(tenant, keys);
-      const bot = decodeRow<BotRow>(loaded, BOT_AREAS.bot, thread.value.bot);
+      const bot = decodeRow<Row>(loaded, BOT_AREAS.bot, thread.value.bot);
       if (bot === null) throw new BotRowRefusalError('not_found', `Bot ${thread.value.bot} not found`);
       if (bot.value.standing === 'suspended') throw new BotRowRefusalError('bot_suspended', 'Bot is suspended');
       if (bot.value.standing === 'archived') throw new BotRowRefusalError('bot_archived', 'Bot is archived');
@@ -916,7 +915,7 @@ export class BotRowStore {
       const isMain = thread.value.origin.kind === 'main';
       const busy = thread.value.running !== null || thread.value.state.queue.length > 0;
       const joinsUntil = input.coalesce !== undefined && busy ? ts + input.coalesce.windowMs : null;
-      const lane: TurnLane = authority === 'owner' ? 'foreground' : 'background';
+      const lane: Lane = authority === 'owner' ? 'foreground' : 'background';
       const ordinal = thread.value.turns + 1;
       const turn: TurnRow = {
         id: input.turnId,
@@ -978,7 +977,7 @@ export class BotRowStore {
       if (thread.value.state.state !== 'open') throw new BotRowRefusalError('thread_closed', 'Thread is closed');
 
       const bLoaded = await this.#rows.loadRows(tenant, [{ area: BOT_AREAS.bot, key: thread.value.bot }]);
-      const bot = decodeRow<BotRow>(bLoaded, BOT_AREAS.bot, thread.value.bot);
+      const bot = decodeRow<Row>(bLoaded, BOT_AREAS.bot, thread.value.bot);
       if (bot === null) throw new BotRowRefusalError('not_found', `Bot ${thread.value.bot} not found`);
       if (bot.value.standing === 'suspended') throw new BotRowRefusalError('bot_suspended', 'Bot is suspended');
       if (bot.value.standing === 'archived') throw new BotRowRefusalError('bot_archived', 'Bot is archived');
@@ -992,7 +991,7 @@ export class BotRowStore {
         const kept: QueuedTurnEntry[] = [];
         for (const item of queue) {
           if (item.lane === 'background') {
-            const endRow: TurnEndRow = {
+            const endRow: TurnEnd = {
               turn: item.turn,
               thread: thread.value.id,
               bot: thread.value.bot,
@@ -1082,7 +1081,7 @@ export class BotRowStore {
       if (sourceTurn === null) throw new BotRowRefusalError('not_found', `Quoted turn ${input.quote.turnId} not found`);
 
       const bLoaded = await this.#rows.loadRows(tenant, [{ area: BOT_AREAS.bot, key: thread.value.bot }]);
-      const bot = decodeRow<BotRow>(bLoaded, BOT_AREAS.bot, thread.value.bot);
+      const bot = decodeRow<Row>(bLoaded, BOT_AREAS.bot, thread.value.bot);
       if (bot === null) throw new BotRowRefusalError('not_found', `Bot ${thread.value.bot} not found`);
       if (bot.value.standing === 'suspended') throw new BotRowRefusalError('bot_suspended', 'Bot is suspended');
       if (bot.value.standing === 'archived') throw new BotRowRefusalError('bot_archived', 'Bot is archived');
@@ -1159,9 +1158,9 @@ export class BotRowStore {
       readonly deviceId: string;
       readonly setup: RunSetup;
       readonly homeTaken?: boolean;
-      readonly limits?: RootLimits;
-      readonly runChange?: RunChangeInput;
-      readonly mail?: RunMail;
+      readonly limits?: Limits;
+      readonly runChange?: RunChange;
+      readonly mail?: Mail;
       readonly now: number;
     },
     options?: BotCallOptions,
@@ -1185,8 +1184,8 @@ export class BotRowStore {
         { area: BOT_AREAS.slots, key: botSlotsKey },
         { area: BOT_AREAS.slots, key: devSlotsKey },
       ]);
-      const bot = decodeRow<BotRow>(loaded, BOT_AREAS.bot, thread.value.bot);
-      const root = decodeRow<RootRow>(loaded, BOT_AREAS.root, head.root);
+      const bot = decodeRow<Row>(loaded, BOT_AREAS.bot, thread.value.bot);
+      const root = decodeRow<Root>(loaded, BOT_AREAS.root, head.root);
       if (bot === null || root === null) throw new BotRowRefusalError('not_found', 'Missing Bot or Root row');
 
       const ts = botClock(bot.value, input.now);
@@ -1197,7 +1196,7 @@ export class BotRowStore {
         const changes: RowChange[] = [];
         for (const item of thread.value.state.queue) {
           if (botHasStoppedSince(bot.value, item.since)) {
-            const endRow: TurnEndRow = {
+            const endRow: TurnEnd = {
               turn: item.turn,
               thread: thread.value.id,
               bot: thread.value.bot,
@@ -1264,21 +1263,21 @@ export class BotRowStore {
         throw new BotRowRefusalError('slot_full_home', 'Home writer queue is currently taken');
       }
 
-      const botSlots = decodeRow<SlotsRow>(loaded, BOT_AREAS.slots, botSlotsKey);
-      const devSlots = decodeRow<SlotsRow>(loaded, BOT_AREAS.slots, devSlotsKey);
+      const botSlots = decodeRow<Slots>(loaded, BOT_AREAS.slots, botSlotsKey);
+      const devSlots = decodeRow<Slots>(loaded, BOT_AREAS.slots, devSlotsKey);
       const curBotSlots = botSlots?.value ?? emptySlots({ of: 'bot', id: thread.value.bot });
       const curDevSlots = devSlots?.value ?? emptySlots({ of: 'device', id: input.deviceId });
 
-      if (!isMain && curBotSlots.holders.length >= BOT_WORKERS_MAX) {
-        throw new BotRowRefusalError('slot_full_bot', `Bot worker concurrency limit (${BOT_WORKERS_MAX}) reached`);
+      if (!isMain && curBotSlots.holders.length >= WORKERS_PER_BOT) {
+        throw new BotRowRefusalError('slot_full_bot', `Bot worker concurrency limit (${WORKERS_PER_BOT}) reached`);
       }
-      const devCap = isMain ? this.#deviceLimit : Math.max(0, this.#deviceLimit - DEVICE_SLOTS_FOR_MAIN);
+      const devCap = isMain ? this.#deviceLimit : Math.max(0, this.#deviceLimit - SLOTS_FOR_MAIN);
       if (curDevSlots.holders.length >= devCap) {
         throw new BotRowRefusalError('slot_full_device', `Device concurrency limit (${devCap}) reached`);
       }
 
       // Session resume check (Settled #5 main canResume + Improvement #6 single-owner session slot).
-      const effects: BotEffect[] = [];
+      const effects: Effect[] = [];
       let sessionPlan: SessionPlan = { mode: 'fresh' };
       let nextSessionSlot: SessionSlot = { owner: 'run', runId: input.runId, session: null };
       if (thread.value.state.session.owner === 'thread') {
@@ -1326,7 +1325,7 @@ export class BotRowStore {
         },
       };
 
-      const holder: SlotHolder = { by: 'thread', id: thread.value.id };
+      const holder: Holder = { by: 'thread', id: thread.value.id };
       const changes: RowChange[] = [
         makeThreadChange(nextThread, thread.revision),
         rowChange(BOT_AREAS.slots, devSlotsKey, devSlots?.revision ?? null, addSlotHolder(curDevSlots, holder)),
@@ -1368,14 +1367,14 @@ export class BotRowStore {
         return { checks: [], changes: [], reply: { kind: 'done' }, effects: [] };
       }
       const rLoaded = await this.#rows.loadRows(tenant, [{ area: BOT_AREAS.root, key: running.root }]);
-      const root = decodeRow<RootRow>(rLoaded, BOT_AREAS.root, running.root);
+      const root = decodeRow<Root>(rLoaded, BOT_AREAS.root, running.root);
       if (root === null) throw new BotRowRefusalError('not_found', `Root ${running.root} not found`);
 
       const nextThread: ThreadRow = {
         ...thread.value,
         running: { ...running, claimedAt: input.now },
       };
-      const nextRoot: RootRow = {
+      const nextRoot: Root = {
         ...root.value,
         running: { ...root.value.running, [input.runId]: input.now },
       };
@@ -1409,8 +1408,8 @@ export class BotRowStore {
       readonly threadId: string;
       readonly runId: string;
       readonly report: EndTurnReport;
-      readonly limits?: RootLimits;
-      readonly runChange?: RunChangeInput;
+      readonly limits?: Limits;
+      readonly runChange?: RunChange;
       readonly now: number;
     },
     options?: BotCallOptions,
@@ -1439,7 +1438,7 @@ export class BotRowStore {
       // Pre-load named target threads, reaction rows, and standing rules (for B-2 RowChecks).
       const extraThreadIds = new Set<string>();
       const reactionTurnIds = new Set<string>();
-      const ruleKeysToCheck = new Map<string, { readonly owner: string; readonly scope: RuleScope; readonly kind: ActionKind; readonly target: CardTarget }>();
+      const ruleKeysToCheck = new Map<string, { readonly owner: string; readonly scope: RuleScope; readonly kind: Kind; readonly target: CardTarget }>();
 
       if (input.report.kind === 'succeeded') {
         for (const deed of input.report.deeds ?? []) {
@@ -1469,20 +1468,20 @@ export class BotRowStore {
       for (const rk of ruleKeysToCheck.keys()) keysToLoad.push({ area: BOT_AREAS.rule, key: rk });
 
       const loaded = await this.#rows.loadRows(tenant, keysToLoad);
-      const bot = decodeRow<BotRow>(loaded, BOT_AREAS.bot, thread.value.bot);
+      const bot = decodeRow<Row>(loaded, BOT_AREAS.bot, thread.value.bot);
       const turn = decodeRow<TurnRow>(loaded, BOT_AREAS.turn, running.turn);
-      const root = decodeRow<RootRow>(loaded, BOT_AREAS.root, running.root);
-      const devSlots = decodeRow<SlotsRow>(loaded, BOT_AREAS.slots, devSlotsKey);
-      const botSlots = isMain ? null : decodeRow<SlotsRow>(loaded, BOT_AREAS.slots, botSlotsKey);
+      const root = decodeRow<Root>(loaded, BOT_AREAS.root, running.root);
+      const devSlots = decodeRow<Slots>(loaded, BOT_AREAS.slots, devSlotsKey);
+      const botSlots = isMain ? null : decodeRow<Slots>(loaded, BOT_AREAS.slots, botSlotsKey);
       if (bot === null || turn === null || root === null) {
         throw new BotRowRefusalError('not_found', 'Missing Bot, Turn, or Root row');
       }
 
       const ts = botClock(bot.value, input.now);
-      const effects: BotEffect[] = [];
+      const effects: Effect[] = [];
       const checks: RowCheck[] = [];
       const changes: RowChange[] = [];
-      const holder: SlotHolder = { by: 'thread', id: thread.value.id };
+      const holder: Holder = { by: 'thread', id: thread.value.id };
 
       if (devSlots !== null) {
         const freed = removeSlotHolder(devSlots.value, holder);
@@ -1518,7 +1517,7 @@ export class BotRowStore {
         // Remove any root active entry if present.
         const nextRootRunning = { ...root.value.running };
         delete nextRootRunning[running.run];
-        const nextRoot: RootRow = { ...root.value, running: nextRootRunning };
+        const nextRoot: Root = { ...root.value, running: nextRootRunning };
         if (Object.keys(nextRootRunning).length !== Object.keys(root.value.running).length) {
           changes.push(makeRootChange(nextRoot, root.revision));
         }
@@ -1557,12 +1556,12 @@ export class BotRowStore {
         }
 
         // Second time or stopped/closed/superseded -> end permanently.
-        const ending: TurnEnding = routineHasNewer
+        const ending: Ending = routineHasNewer
           ? { kind: 'superseded' }
           : stopped
             ? { kind: 'cancelled', by: botHasStoppedSince(bot.value, running.since) ? 'bot_stopped' : 'turn_stopped' }
             : { kind: 'declined', ...(input.report.reason === undefined ? {} : { reason: input.report.reason }) };
-        const endRow: TurnEndRow = {
+        const endRow: TurnEnd = {
           turn: running.turn,
           thread: thread.value.id,
           bot: thread.value.bot,
@@ -1620,7 +1619,7 @@ export class BotRowStore {
       const usageMs = input.report.usage?.durationMs
         ?? (prevClaimed !== undefined ? Math.max(0, ts - prevClaimed) : 0);
       const usageTokens = input.report.usage?.tokens ?? 0;
-      let curRoot: RootRow = {
+      let curRoot: Root = {
         ...root.value,
         spentDurationMs: root.value.spentDurationMs + Math.max(0, usageMs),
         spentTokens: root.value.spentTokens + Math.max(0, usageTokens),
@@ -1667,7 +1666,7 @@ export class BotRowStore {
           : thread.value.state,
       };
       const modifiedThreads = new Map<string, { revision: number | null; row: ThreadRow }>();
-      const modifiedReactions = new Map<string, { revision: number | null; row: ReactionsRow }>();
+      const modifiedReactions = new Map<string, { revision: number | null; row: Reactions }>();
 
       const botStopped = botHasStoppedSince(bot.value, running.since);
       const turnStopped = running.cancelling;
@@ -1727,11 +1726,11 @@ export class BotRowStore {
               const { index, group } = threadFindIndex({ kind: 'active', botId: bot.value.id });
               activeCountCache = await this.#rows.countPlaces(tenant, BOT_AREAS.thread, index, group);
             }
-            if (activeCountCache >= BOT_ACTIVE_THREADS_LIMIT) {
+            if (activeCountCache >= ACTIVE_THREADS_MAX) {
               refused.push({ action: 'open_thread', reason: 'bot_active_thread_limit', detail: deed as unknown as Json });
               continue;
             }
-            if (curRoot.openedThreads >= ROOT_OPEN_THREADS_MAX) {
+            if (curRoot.openedThreads >= OPENED_PER_ROOT) {
               refused.push({ action: 'open_thread', reason: 'thread_budget_exhausted', detail: deed as unknown as Json });
               continue;
             }
@@ -1818,7 +1817,7 @@ export class BotRowStore {
               refused.push({ action: 'message_thread', reason: 'queue_full', detail: deed as unknown as Json });
               continue;
             }
-            if (curRoot.sentMessages >= ROOT_MESSAGES_MAX) {
+            if (curRoot.sentMessages >= MESSAGES_PER_ROOT) {
               refused.push({ action: 'message_thread', reason: 'thread_message_budget_exhausted', detail: deed as unknown as Json });
               continue;
             }
@@ -1975,7 +1974,7 @@ export class BotRowStore {
               refused.push({ action: 'forward', reason: 'not_main_thread', detail: deed as unknown as Json });
               continue;
             }
-            if (forwardCount >= FORWARDS_PER_TURN_MAX) {
+            if (forwardCount >= FORWARDS_PER_TURN) {
               refused.push({ action: 'forward', reason: 'forward_limit', detail: deed as unknown as Json });
               continue;
             }
@@ -2047,8 +2046,8 @@ export class BotRowStore {
               refused.push({ action: 'react', reason: 'not_reactable', detail: deed as unknown as Json });
               continue;
             }
-            const existing: { revision: number | null; row: ReactionsRow } = modifiedReactions.get(targetTurn.id) ?? (() => {
-              const found = decodeRow<ReactionsRow>(loaded, BOT_AREAS.reactions, targetTurn.id);
+            const existing: { revision: number | null; row: Reactions } = modifiedReactions.get(targetTurn.id) ?? (() => {
+              const found = decodeRow<Reactions>(loaded, BOT_AREAS.reactions, targetTurn.id);
               return found
                 ? { revision: found.revision, row: found.value }
                 : { revision: null, row: { turn: targetTurn.id, bot: bot.value.id, thread: curThread.id, byMessage: {} } };
@@ -2104,7 +2103,7 @@ export class BotRowStore {
             const expiresAt = ask.answers.answers === 'choice' && ask.answers.default !== undefined
               ? ts + ask.answers.default.afterMs
               : null;
-            const qRow: QuestionRow = {
+            const qRow: Question = {
               id: ask.id,
               bot: bot.value.id,
               thread: curThread.id,
@@ -2149,8 +2148,8 @@ export class BotRowStore {
               const allScope: RuleScope = { scope: 'all' };
               const kBot = ruleRowKey(ask.owner, botScope, ask.proposal.kind.action, ask.proposal.target);
               const kAll = ruleRowKey(ask.owner, allScope, ask.proposal.kind.action, ask.proposal.target);
-              const rBot = decodeRow<RuleRow>(loaded, BOT_AREAS.rule, kBot);
-              const rAll = decodeRow<RuleRow>(loaded, BOT_AREAS.rule, kAll);
+              const rBot = decodeRow<Rule>(loaded, BOT_AREAS.rule, kBot);
+              const rAll = decodeRow<Rule>(loaded, BOT_AREAS.rule, kAll);
               // B-2 RowCheck: MUST check BOTH Rule rows (including `revision: null` absence!) + Bot!
               checks.push(
                 { area: BOT_AREAS.bot, key: bot.value.id, revision: bot.revision },
@@ -2182,7 +2181,7 @@ export class BotRowStore {
         }
       }
 
-      const ending: TurnEnding = input.report.kind === 'succeeded'
+      const ending: Ending = input.report.kind === 'succeeded'
         ? {
             kind: 'succeeded',
             ...(input.report.reply === undefined ? {} : { reply: input.report.reply }),
@@ -2196,7 +2195,7 @@ export class BotRowStore {
             }
           : { kind: 'cancelled', by: input.report.by };
 
-      const lastSummary: LastTurnSummary = {
+      const lastSummary: Last = {
         turn: running.turn,
         at: ts,
         kind: ending.kind,
@@ -2228,7 +2227,7 @@ export class BotRowStore {
       curThread = flushed.thread;
       if (flushed.root !== null) curRoot = flushed.root;
 
-      const endRow: TurnEndRow = {
+      const endRow: TurnEnd = {
         turn: running.turn,
         thread: curThread.id,
         bot: bot.value.id,
@@ -2278,11 +2277,11 @@ export class BotRowStore {
       const thread = decodeRow<ThreadRow>(tLoaded, BOT_AREAS.thread, input.threadId);
       if (thread === null) throw new BotRowRefusalError('not_found', `Thread ${input.threadId} not found`);
       const bLoaded = await this.#rows.loadRows(tenant, [{ area: BOT_AREAS.bot, key: thread.value.bot }]);
-      const bot = decodeRow<BotRow>(bLoaded, BOT_AREAS.bot, thread.value.bot);
+      const bot = decodeRow<Row>(bLoaded, BOT_AREAS.bot, thread.value.bot);
       if (bot === null) throw new BotRowRefusalError('not_found', `Bot ${thread.value.bot} not found`);
 
       const ts = botClock(bot.value, input.now);
-      const effects: BotEffect[] = [];
+      const effects: Effect[] = [];
       const changes: RowChange[] = [];
       let mutated = false;
       let nextThread = thread.value;
@@ -2299,7 +2298,7 @@ export class BotRowStore {
         for (const item of nextThread.state.queue) {
           if (botHasStoppedSince(bot.value, item.since)) {
             mutated = true;
-            const endRow: TurnEndRow = {
+            const endRow: TurnEnd = {
               turn: item.turn,
               thread: nextThread.id,
               bot: nextThread.bot,
@@ -2316,7 +2315,7 @@ export class BotRowStore {
         for (const ask of nextThread.state.asks) {
           if (ask.kind === 'card' && ask.step.step === 'approved' && botHasStoppedSince(bot.value, ask.step.approval.at)) {
             mutated = true;
-            const endRow: CardEndRow = {
+            const endRow: CardEnd = {
               card: ask.id,
               bot: nextThread.bot,
               thread: nextThread.id,
@@ -2331,7 +2330,7 @@ export class BotRowStore {
           } else if (ask.kind === 'question' && botHasStoppedSince(bot.value, ask.createdAt)) {
             // GK4B3-004: withdraw pre-stop unanswered questions atomically so their ask reservations are released on stop/resume.
             mutated = true;
-            const endRow: QuestionEndRow = {
+            const endRow: QuestionEnd = {
               question: ask.id,
               bot: nextThread.bot,
               thread: nextThread.id,
@@ -2417,7 +2416,7 @@ export class BotRowStore {
       const thread = decodeRow<ThreadRow>(tLoaded, BOT_AREAS.thread, input.threadId);
       if (thread === null) throw new BotRowRefusalError('not_found', `Thread ${input.threadId} not found`);
 
-      const effects: BotEffect[] = [];
+      const effects: Effect[] = [];
       const changes: RowChange[] = [];
 
       if (thread.value.running !== null && thread.value.running.turn === input.turnId) {
@@ -2443,7 +2442,7 @@ export class BotRowStore {
             state: { ...thread.value.state, queue: nextQueue },
           };
           const flushed = await this.#flushUntoldForThread(tenant, baseThread, null, input.now);
-          const endRow: TurnEndRow = {
+          const endRow: TurnEnd = {
             turn: removed.turn,
             thread: flushed.thread.id,
             bot: flushed.thread.bot,
@@ -2488,7 +2487,7 @@ export class BotRowStore {
               const nextQueue = thread.value.state.queue.filter((_, j) => j !== i);
               const baseThread: ThreadRow = { ...thread.value, quietSince: input.now, state: { ...thread.value.state, queue: nextQueue } };
               const flushed = await this.#flushUntoldForThread(tenant, baseThread, null, input.now);
-              const endRow: TurnEndRow = {
+              const endRow: TurnEnd = {
                 turn: q.turn,
                 thread: flushed.thread.id,
                 bot: flushed.thread.bot,
@@ -2521,14 +2520,14 @@ export class BotRowStore {
     input: {
       readonly rootId: string;
       readonly newTurnId: string;
-      readonly limits?: RootLimits;
+      readonly limits?: Limits;
       readonly now: number;
     },
     options?: BotCallOptions,
   ): Promise<BotCommitOutcome> {
     return this.#run(tenant, options, async () => {
       const rLoaded = await this.#rows.loadRows(tenant, [{ area: BOT_AREAS.root, key: input.rootId }]);
-      const root = decodeRow<RootRow>(rLoaded, BOT_AREAS.root, input.rootId);
+      const root = decodeRow<Root>(rLoaded, BOT_AREAS.root, input.rootId);
       if (root === null) throw new BotRowRefusalError('not_found', `Root ${input.rootId} not found`);
       const reports = root.value.reports;
       if (reports === null || input.now < reports.dueAt) {
@@ -2536,11 +2535,11 @@ export class BotRowStore {
       }
 
       const bLoaded = await this.#rows.loadRows(tenant, [{ area: BOT_AREAS.bot, key: reports.bot }]);
-      const bot = decodeRow<BotRow>(bLoaded, BOT_AREAS.bot, reports.bot);
+      const bot = decodeRow<Row>(bLoaded, BOT_AREAS.bot, reports.bot);
       if (bot === null) throw new BotRowRefusalError('not_found', `Bot ${reports.bot} not found`);
 
       const ts = botClock(bot.value, input.now);
-      const clearedRoot: RootRow = { ...root.value, reports: null };
+      const clearedRoot: Root = { ...root.value, reports: null };
 
       // Settled #15: pre-stop reports are suppressed and do not auto-start main thread work!
       if (botHasStoppedSince(bot.value, reports.since)) {
@@ -2628,7 +2627,7 @@ export class BotRowStore {
           }, true),
         },
       };
-      const nextRoot: RootRow = { ...clearedRoot, toldInTurnId: newTurn.id };
+      const nextRoot: Root = { ...clearedRoot, toldInTurnId: newTurn.id };
       return {
         checks: [],
         changes: [
@@ -2661,7 +2660,7 @@ export class BotRowStore {
       }
       if (thread.value.state.state !== 'open') throw new BotRowRefusalError('thread_closed', 'Thread is closed');
 
-      const effects: BotEffect[] = [];
+      const effects: Effect[] = [];
       let nextSession = thread.value.state.session;
       if (nextSession.owner === 'thread') {
         effects.push({ effect: 'release_session', device: nextSession.session.device, sessionRef: nextSession.session.sessionRef });
@@ -2737,7 +2736,7 @@ export class BotRowStore {
         for (const rid of untoldRootIds) extraKeys.push({ area: BOT_AREAS.root, key: rid });
       }
       const loaded = extraKeys.length ? await this.#rows.loadRows(tenant, extraKeys) : new Map<string, Versioned<string>>();
-      const bot = untoldRootIds.length > 0 ? decodeRow<BotRow>(loaded, BOT_AREAS.bot, thread.value.bot) : null;
+      const bot = untoldRootIds.length > 0 ? decodeRow<Row>(loaded, BOT_AREAS.bot, thread.value.bot) : null;
       if (bot !== null) {
         checks.push({ area: BOT_AREAS.bot, key: bot.value.id, revision: bot.revision });
       }
@@ -2755,11 +2754,11 @@ export class BotRowStore {
         });
       }
 
-      const effects: BotEffect[] = [];
+      const effects: Effect[] = [];
       const changes: RowChange[] = [];
 
       for (const q of thread.value.state.queue) {
-        const endRow: TurnEndRow = {
+        const endRow: TurnEnd = {
           turn: q.turn,
           thread: thread.value.id,
           bot: thread.value.bot,
@@ -2772,7 +2771,7 @@ export class BotRowStore {
 
       for (const ask of thread.value.state.asks) {
         if (ask.kind === 'question') {
-          const qEnd: QuestionEndRow = {
+          const qEnd: QuestionEnd = {
             question: ask.id,
             bot: thread.value.bot,
             thread: thread.value.id,
@@ -2822,7 +2821,7 @@ export class BotRowStore {
       };
 
       for (const rid of untoldRootIds) {
-        const r = decodeRow<RootRow>(loaded, BOT_AREAS.root, rid);
+        const r = decodeRow<Root>(loaded, BOT_AREAS.root, rid);
         if (r === null) continue;
         const flushed = flushUntoldForRoot(closedThread, r.value, bot?.value ?? null, input.now);
         closedThread = flushed.thread;
@@ -2915,15 +2914,15 @@ export class BotRowStore {
   /** Updates per-root budget limits and emits `retry_blocked` for that root. */
   async setLimits(
     tenant: TenantId,
-    input: { readonly rootId: string; readonly limits: RootLimits; readonly now: number },
+    input: { readonly rootId: string; readonly limits: Limits; readonly now: number },
     options?: BotCallOptions,
   ): Promise<BotCommitOutcome> {
     return this.#run(tenant, options, async () => {
       const rLoaded = await this.#rows.loadRows(tenant, [{ area: BOT_AREAS.root, key: input.rootId }]);
-      const root = decodeRow<RootRow>(rLoaded, BOT_AREAS.root, input.rootId);
+      const root = decodeRow<Root>(rLoaded, BOT_AREAS.root, input.rootId);
       if (root === null) throw new BotRowRefusalError('not_found', `Root ${input.rootId} not found`);
-      const nextRoot: RootRow = { ...root.value, limits: input.limits };
-      const effects: BotEffect[] = [{ effect: 'retry_blocked', root: root.value.id }];
+      const nextRoot: Root = { ...root.value, limits: input.limits };
+      const effects: Effect[] = [{ effect: 'retry_blocked', root: root.value.id }];
       return {
         checks: [],
         changes: [makeRootChange(nextRoot, root.revision), ...buildOutgoingChanges(effects, input.now)],
@@ -2963,7 +2962,7 @@ export class BotRowStore {
         throw new BotRowRefusalError('card_differs', 'Shown card digest does not match stored card');
       }
 
-      const existingEnd = decodeRow<CardEndRow>(cLoaded, BOT_AREAS.cardEnd, input.cardId);
+      const existingEnd = decodeRow<CardEnd>(cLoaded, BOT_AREAS.cardEnd, input.cardId);
       const keys: RowKey[] = [
         { area: BOT_AREAS.bot, key: card.value.bot },
         { area: BOT_AREAS.thread, key: card.value.thread },
@@ -2974,7 +2973,7 @@ export class BotRowStore {
         keys.push({ area: BOT_AREAS.rule, key: rKey });
       }
       const loaded = await this.#rows.loadRows(tenant, keys);
-      const bot = decodeRow<BotRow>(loaded, BOT_AREAS.bot, card.value.bot);
+      const bot = decodeRow<Row>(loaded, BOT_AREAS.bot, card.value.bot);
       const thread = decodeRow<ThreadRow>(loaded, BOT_AREAS.thread, card.value.thread);
       if (bot === null || thread === null) throw new BotRowRefusalError('not_found', 'Missing Bot or Thread row');
 
@@ -3025,8 +3024,8 @@ export class BotRowStore {
         if (!card.value.proposal.kind.repeatable) {
           throw new BotRowRefusalError('always_ask', 'Action is not repeatable');
         }
-        const existingRule = decodeRow<RuleRow>(loaded, BOT_AREAS.rule, rKey);
-        const nextRule: RuleRow = {
+        const existingRule = decodeRow<Rule>(loaded, BOT_AREAS.rule, rKey);
+        const nextRule: Rule = {
           id: existingRule?.value.id ?? hash(['rule', rKey]),
           owner: input.by,
           scope: botScope,
@@ -3055,8 +3054,8 @@ export class BotRowStore {
         if (!card.value.proposal.kind.repeatable) {
           throw new BotRowRefusalError('always_ask', 'Action cannot have a standing rule');
         }
-        const existingRule = decodeRow<RuleRow>(loaded, BOT_AREAS.rule, rKey);
-        const nextRule: RuleRow = {
+        const existingRule = decodeRow<Rule>(loaded, BOT_AREAS.rule, rKey);
+        const nextRule: Rule = {
           id: existingRule?.value.id ?? hash(['rule', rKey]),
           owner: input.by,
           scope: botScope,
@@ -3100,7 +3099,7 @@ export class BotRowStore {
     input: {
       readonly cardId: string;
       readonly claim: string;
-      readonly offer: CardOfferSpec | null;
+      readonly offer: Offer | null;
       readonly actionResultTurnId: string;
       readonly now: number;
     },
@@ -3121,7 +3120,7 @@ export class BotRowStore {
         { area: BOT_AREAS.bot, key: card.value.bot },
         { area: BOT_AREAS.thread, key: card.value.thread },
       ]);
-      const bot = decodeRow<BotRow>(loaded, BOT_AREAS.bot, card.value.bot);
+      const bot = decodeRow<Row>(loaded, BOT_AREAS.bot, card.value.bot);
       const thread = decodeRow<ThreadRow>(loaded, BOT_AREAS.thread, card.value.thread);
       if (bot === null || thread === null || thread.value.state.state !== 'open') {
         throw new BotRowRefusalError('card_not_ready', 'Card thread not open');
@@ -3141,7 +3140,7 @@ export class BotRowStore {
       if (approval.by.kind === 'rule') {
         const rKey = ruleRowKey(card.value.owner, approval.by.scope, card.value.proposal.kind.action, card.value.proposal.target);
         const rLoaded = await this.#rows.loadRows(tenant, [{ area: BOT_AREAS.rule, key: rKey }]);
-        const rule = decodeRow<RuleRow>(rLoaded, BOT_AREAS.rule, rKey);
+        const rule = decodeRow<Rule>(rLoaded, BOT_AREAS.rule, rKey);
         // B-2 RowCheck: Card::Start MUST check `Rule` revision!
         checks.push({ area: BOT_AREAS.rule, key: rKey, revision: rule?.revision ?? null });
         if (!ruleCovers(rule?.value ?? null, card.value.owner, bot.value.id, card.value.proposal.kind, card.value.proposal.target)) {
@@ -3150,7 +3149,7 @@ export class BotRowStore {
       }
 
       const ts = botClock(bot.value, input.now);
-      let notRun: CardNotRunReason | null = null;
+      let notRun: NotRun | null = null;
       if (botHasStoppedSince(bot.value, approval.at)) notRun = 'bot_stopped';
       else if (ts >= approval.at + CARD_APPROVAL_START_MS) notRun = 'too_late';
       else if (ruleRevoked) notRun = 'rule_revoked';
@@ -3224,7 +3223,7 @@ export class BotRowStore {
         { area: BOT_AREAS.bot, key: card.value.bot },
         { area: BOT_AREAS.thread, key: card.value.thread },
       ]);
-      const bot = decodeRow<BotRow>(loaded, BOT_AREAS.bot, card.value.bot);
+      const bot = decodeRow<Row>(loaded, BOT_AREAS.bot, card.value.bot);
       const thread = decodeRow<ThreadRow>(loaded, BOT_AREAS.thread, card.value.thread);
       if (bot === null || thread === null) throw new BotRowRefusalError('not_found', 'Missing Bot or Thread row');
 
@@ -3239,7 +3238,7 @@ export class BotRowStore {
 
       if (openAsk === undefined) {
         // Settled #13: Unknown card accepts FIRST later discovery into `Later::Learned`, spawns NO new Turn!
-        const existingEnd = decodeRow<CardEndRow>(cLoaded, BOT_AREAS.cardEnd, input.cardId);
+        const existingEnd = decodeRow<CardEnd>(cLoaded, BOT_AREAS.cardEnd, input.cardId);
         if (existingEnd === null) throw new BotRowRefusalError('card_not_ready', 'Card end row missing');
         const ending = existingEnd.value.ending;
         if (
@@ -3248,10 +3247,10 @@ export class BotRowStore {
           && ending.outcome.later.later === 'open'
         ) {
           // GK4B2-018: at or beyond the 24h cutoff, close as not_found_out and reject the late result without creating a turn.
-          const finalReport: CardActionReport = ts >= ending.outcome.at + CARD_UNKNOWN_FIND_MS
+          const finalReport: CardActionReport = ts >= ending.outcome.at + LATER_MS
             ? { kind: 'not_found_out' }
             : normalized;
-          const updatedEnd: CardEndRow = {
+          const updatedEnd: CardEnd = {
             ...existingEnd.value,
             ending: {
               ...ending,
@@ -3313,7 +3312,7 @@ export class BotRowStore {
         { area: BOT_AREAS.bot, key: card.value.bot },
         { area: BOT_AREAS.thread, key: card.value.thread },
       ]);
-      const bot = decodeRow<BotRow>(loaded, BOT_AREAS.bot, card.value.bot);
+      const bot = decodeRow<Row>(loaded, BOT_AREAS.bot, card.value.bot);
       const thread = decodeRow<ThreadRow>(loaded, BOT_AREAS.thread, card.value.thread);
       if (bot === null || thread === null || thread.value.state.state !== 'open') {
         throw new BotRowRefusalError('card_not_ready', 'Card is not acting');
@@ -3328,7 +3327,7 @@ export class BotRowStore {
         throw new BotRowRefusalError('claimed_by_another', 'Card is claimed by another process');
       }
       const ts = botClock(bot.value, input.now);
-      const lostWhy: CardLostReason = ts >= ask.step.until ? 'deadline' : input.why;
+      const lostWhy: Lost = ts >= ask.step.until ? 'deadline' : input.why;
       return this.#finishCardInSameCommit(
         bot.value,
         thread,
@@ -3365,7 +3364,7 @@ export class BotRowStore {
         { area: BOT_AREAS.bot, key: card.value.bot },
         { area: BOT_AREAS.thread, key: card.value.thread },
       ]);
-      const bot = decodeRow<BotRow>(loaded, BOT_AREAS.bot, card.value.bot);
+      const bot = decodeRow<Row>(loaded, BOT_AREAS.bot, card.value.bot);
       const thread = decodeRow<ThreadRow>(loaded, BOT_AREAS.thread, card.value.thread);
       if (bot === null || thread === null || thread.value.state.state !== 'open') {
         throw new BotRowRefusalError('card_not_ready', 'Card is not open');
@@ -3412,7 +3411,7 @@ export class BotRowStore {
         { area: BOT_AREAS.bot, key: card.value.bot },
         { area: BOT_AREAS.thread, key: card.value.thread },
       ]);
-      const bot = decodeRow<BotRow>(loaded, BOT_AREAS.bot, card.value.bot);
+      const bot = decodeRow<Row>(loaded, BOT_AREAS.bot, card.value.bot);
       const thread = decodeRow<ThreadRow>(loaded, BOT_AREAS.thread, card.value.thread);
       if (bot === null || thread === null || thread.value.state.state !== 'open') {
         throw new BotRowRefusalError('not_due', 'Card is not open');
@@ -3440,18 +3439,18 @@ export class BotRowStore {
   ): Promise<BotCommitOutcome> {
     return this.#run(tenant, options, async () => {
       const loaded = await this.#rows.loadRows(tenant, [{ area: BOT_AREAS.cardEnd, key: input.cardId }]);
-      const end = decodeRow<CardEndRow>(loaded, BOT_AREAS.cardEnd, input.cardId);
+      const end = decodeRow<CardEnd>(loaded, BOT_AREAS.cardEnd, input.cardId);
       if (end === null) throw new BotRowRefusalError('not_found', `CardEnd ${input.cardId} not found`);
       const ending = end.value.ending;
       if (
         ending.ending !== 'approved'
         || ending.outcome.outcome !== 'unknown'
         || ending.outcome.later.later !== 'open'
-        || input.now < ending.outcome.at + CARD_UNKNOWN_FIND_MS
+        || input.now < ending.outcome.at + LATER_MS
       ) {
         throw new BotRowRefusalError('not_due', 'Unknown card is not due for NotFoundOut');
       }
-      const nextEnd: CardEndRow = {
+      const nextEnd: CardEnd = {
         ...end.value,
         ending: {
           ...ending,
@@ -3490,7 +3489,7 @@ export class BotRowStore {
         { area: BOT_AREAS.question, key: input.questionId },
         { area: BOT_AREAS.questionEnd, key: input.questionId },
       ]);
-      const question = decodeRow<QuestionRow>(qLoaded, BOT_AREAS.question, input.questionId);
+      const question = decodeRow<Question>(qLoaded, BOT_AREAS.question, input.questionId);
       if (question === null) throw new BotRowRefusalError('not_found', `Question ${input.questionId} not found`);
       if (question.value.owner !== input.by) throw new BotRowRefusalError('not_the_owner', 'Only owner can answer');
 
@@ -3499,9 +3498,9 @@ export class BotRowStore {
         { area: BOT_AREAS.thread, key: question.value.thread },
         { area: BOT_AREAS.root, key: question.value.root },
       ]);
-      const bot = decodeRow<BotRow>(loaded, BOT_AREAS.bot, question.value.bot);
+      const bot = decodeRow<Row>(loaded, BOT_AREAS.bot, question.value.bot);
       const thread = decodeRow<ThreadRow>(loaded, BOT_AREAS.thread, question.value.thread);
-      const askingRoot = decodeRow<RootRow>(loaded, BOT_AREAS.root, question.value.root);
+      const askingRoot = decodeRow<Root>(loaded, BOT_AREAS.root, question.value.root);
       if (bot === null || thread === null) throw new BotRowRefusalError('not_found', 'Missing Bot or Thread row');
 
       const openAsk = thread.value.state.state === 'open'
@@ -3509,7 +3508,7 @@ export class BotRowStore {
         : undefined;
 
       if (openAsk === undefined) {
-        const existingEnd = decodeRow<QuestionEndRow>(qLoaded, BOT_AREAS.questionEnd, input.questionId);
+        const existingEnd = decodeRow<QuestionEnd>(qLoaded, BOT_AREAS.questionEnd, input.questionId);
         if (existingEnd === null) throw new BotRowRefusalError('not_found', 'Question already closed');
         if (existingEnd.value.ending.ending === 'closed') {
           if (existingEnd.value.ending.reason === 'bot_stopped') {
@@ -3573,7 +3572,7 @@ export class BotRowStore {
           ? { ...thread.value.state, asks: remainingAsks, queue: nextQueue }
           : thread.value.state,
       };
-      const qEnd: QuestionEndRow = {
+      const qEnd: QuestionEnd = {
         question: question.value.id,
         bot: bot.value.id,
         thread: thread.value.id,
@@ -3607,7 +3606,7 @@ export class BotRowStore {
   ): Promise<BotCommitOutcome> {
     return this.#run(tenant, options, async () => {
       const qLoaded = await this.#rows.loadRows(tenant, [{ area: BOT_AREAS.question, key: input.questionId }]);
-      const question = decodeRow<QuestionRow>(qLoaded, BOT_AREAS.question, input.questionId);
+      const question = decodeRow<Question>(qLoaded, BOT_AREAS.question, input.questionId);
       if (question === null) throw new BotRowRefusalError('not_found', `Question ${input.questionId} not found`);
       if (question.value.answers.answers !== 'choice' || question.value.answers.default === undefined) {
         throw new BotRowRefusalError('not_due', 'Question has no expiry default');
@@ -3616,7 +3615,7 @@ export class BotRowStore {
         { area: BOT_AREAS.bot, key: question.value.bot },
         { area: BOT_AREAS.thread, key: question.value.thread },
       ]);
-      const bot = decodeRow<BotRow>(loaded, BOT_AREAS.bot, question.value.bot);
+      const bot = decodeRow<Row>(loaded, BOT_AREAS.bot, question.value.bot);
       const thread = decodeRow<ThreadRow>(loaded, BOT_AREAS.thread, question.value.thread);
       if (bot === null || thread === null || thread.value.state.state !== 'open') {
         throw new BotRowRefusalError('not_due', 'Question thread not open');
@@ -3664,7 +3663,7 @@ export class BotRowStore {
         turns: nextOrd,
         state: { ...thread.value.state, asks: remainingAsks, queue: nextQueue },
       };
-      const qEnd: QuestionEndRow = {
+      const qEnd: QuestionEnd = {
         question: question.value.id,
         bot: bot.value.id,
         thread: thread.value.id,
@@ -3692,7 +3691,7 @@ export class BotRowStore {
     input: {
       readonly owner: string;
       readonly scope: RuleScope;
-      readonly kind: ActionKind;
+      readonly kind: Kind;
       readonly target: CardTarget;
       readonly now: number;
     },
@@ -3704,12 +3703,12 @@ export class BotRowStore {
     return this.#run(tenant, options, async () => {
       const rKey = ruleRowKey(input.owner, input.scope, input.kind.action, input.target);
       const loaded = await this.#rows.loadRows(tenant, [{ area: BOT_AREAS.rule, key: rKey }]);
-      const existing = decodeRow<RuleRow>(loaded, BOT_AREAS.rule, rKey);
+      const existing = decodeRow<Rule>(loaded, BOT_AREAS.rule, rKey);
       const ruleId = existing?.value.id ?? hash(['rule', rKey]);
       if (existing !== null && existing.value.allowedDigest === input.kind.actionDigest) {
         return { checks: [], changes: [], reply: { kind: 'rule', ruleId }, effects: [] };
       }
-      const nextRule: RuleRow = {
+      const nextRule: Rule = {
         id: ruleId,
         owner: input.owner,
         scope: input.scope,
@@ -3742,13 +3741,13 @@ export class BotRowStore {
     return this.#run(tenant, options, async () => {
       const rKey = ruleRowKey(input.owner, input.scope, input.action, input.target);
       const loaded = await this.#rows.loadRows(tenant, [{ area: BOT_AREAS.rule, key: rKey }]);
-      const existing = decodeRow<RuleRow>(loaded, BOT_AREAS.rule, rKey);
+      const existing = decodeRow<Rule>(loaded, BOT_AREAS.rule, rKey);
       if (existing === null) throw new BotRowRefusalError('not_found', 'Standing rule not found');
       if (existing.value.owner !== input.owner) throw new BotRowRefusalError('not_the_owner', 'Only owner can revoke rule');
       if (existing.value.allowedDigest === null) {
         return { checks: [], changes: [], reply: { kind: 'done' }, effects: [] };
       }
-      const nextRule: RuleRow = {
+      const nextRule: Rule = {
         ...existing.value,
         allowedDigest: null,
         changedAt: input.now,
@@ -3763,13 +3762,13 @@ export class BotRowStore {
   }
 
   /** O(page) indexed lookup of active standing rules for one owner. */
-  async listRules(tenant: TenantId, owner: string, limit = 100): Promise<RuleRow[]> {
+  async listRules(tenant: TenantId, owner: string, limit = 100): Promise<Rule[]> {
     const places = await this.#rows.places(tenant, BOT_AREAS.rule, RULE_OWNER_INDEX, owner, { limit });
     if (places.length === 0) return [];
     const loaded = await this.#rows.loadRows(tenant, places.map((p) => ({ area: BOT_AREAS.rule, key: p.key })));
-    const result: RuleRow[] = [];
+    const result: Rule[] = [];
     for (const p of places) {
-      const parsed = decodeRow<RuleRow>(loaded, BOT_AREAS.rule, p.key);
+      const parsed = decodeRow<Rule>(loaded, BOT_AREAS.rule, p.key);
       if (parsed !== null && parsed.value.allowedDigest !== null) result.push(parsed.value);
     }
     return result;
@@ -3790,26 +3789,26 @@ export class BotRowStore {
   }
 
   /** O(page) indexed lookup of `Unknown` cards still awaiting `find` discovery (Settled #13). */
-  async findUnclearCards(tenant: TenantId, botId: string, limit = 50): Promise<CardEndRow[]> {
+  async findUnclearCards(tenant: TenantId, botId: string, limit = 50): Promise<CardEnd[]> {
     const places = await this.#rows.places(tenant, BOT_AREAS.cardEnd, CARD_END_UNCLEAR_INDEX, botId, { limit });
     if (places.length === 0) return [];
     const loaded = await this.#rows.loadRows(tenant, places.map((p) => ({ area: BOT_AREAS.cardEnd, key: p.key })));
-    const result: CardEndRow[] = [];
+    const result: CardEnd[] = [];
     for (const p of places) {
-      const parsed = decodeRow<CardEndRow>(loaded, BOT_AREAS.cardEnd, p.key);
+      const parsed = decodeRow<CardEnd>(loaded, BOT_AREAS.cardEnd, p.key);
       if (parsed !== null) result.push(parsed.value);
     }
     return result;
   }
 
   /** O(page) indexed lookup of roots with due thread reports (`Settled #15`). */
-  async findDueReports(tenant: TenantId, botId: string, limit = 50): Promise<RootRow[]> {
+  async findDueReports(tenant: TenantId, botId: string, limit = 50): Promise<Root[]> {
     const places = await this.#rows.places(tenant, BOT_AREAS.root, ROOT_REPORTS_DUE_INDEX, botId, { limit });
     if (places.length === 0) return [];
     const loaded = await this.#rows.loadRows(tenant, places.map((p) => ({ area: BOT_AREAS.root, key: p.key })));
-    const result: RootRow[] = [];
+    const result: Root[] = [];
     for (const p of places) {
-      const parsed = decodeRow<RootRow>(loaded, BOT_AREAS.root, p.key);
+      const parsed = decodeRow<Root>(loaded, BOT_AREAS.root, p.key);
       if (parsed !== null) result.push(parsed.value);
     }
     return result;
@@ -3823,9 +3822,9 @@ export class BotRowStore {
   }
 
   /** O(1) point readers for tests & renderers. */
-  async loadBot(tenant: TenantId, botId: string): Promise<Versioned<BotRow> | null> {
+  async loadBot(tenant: TenantId, botId: string): Promise<Versioned<Row> | null> {
     const row = await this.#rows.loadRow(tenant, BOT_AREAS.bot, botId);
-    return row === null ? null : { revision: row.revision, value: JSON.parse(row.value) as BotRow };
+    return row === null ? null : { revision: row.revision, value: JSON.parse(row.value) as Row };
   }
 
   async loadThread(tenant: TenantId, threadId: string): Promise<Versioned<ThreadRow> | null> {
@@ -3838,9 +3837,9 @@ export class BotRowStore {
     return row === null ? null : { revision: row.revision, value: JSON.parse(row.value) as TurnRow };
   }
 
-  async loadTurnEnd(tenant: TenantId, turnId: string): Promise<Versioned<TurnEndRow> | null> {
+  async loadTurnEnd(tenant: TenantId, turnId: string): Promise<Versioned<TurnEnd> | null> {
     const row = await this.#rows.loadRow(tenant, BOT_AREAS.turnEnd, turnId);
-    return row === null ? null : { revision: row.revision, value: JSON.parse(row.value) as TurnEndRow };
+    return row === null ? null : { revision: row.revision, value: JSON.parse(row.value) as TurnEnd };
   }
 
   async loadCard(tenant: TenantId, cardId: string): Promise<Versioned<CardRow> | null> {
@@ -3848,14 +3847,14 @@ export class BotRowStore {
     return row === null ? null : { revision: row.revision, value: JSON.parse(row.value) as CardRow };
   }
 
-  async loadCardEnd(tenant: TenantId, cardId: string): Promise<Versioned<CardEndRow> | null> {
+  async loadCardEnd(tenant: TenantId, cardId: string): Promise<Versioned<CardEnd> | null> {
     const row = await this.#rows.loadRow(tenant, BOT_AREAS.cardEnd, cardId);
-    return row === null ? null : { revision: row.revision, value: JSON.parse(row.value) as CardEndRow };
+    return row === null ? null : { revision: row.revision, value: JSON.parse(row.value) as CardEnd };
   }
 
-  async loadRoot(tenant: TenantId, rootId: string): Promise<Versioned<RootRow> | null> {
+  async loadRoot(tenant: TenantId, rootId: string): Promise<Versioned<Root> | null> {
     const row = await this.#rows.loadRow(tenant, BOT_AREAS.root, rootId);
-    return row === null ? null : { revision: row.revision, value: JSON.parse(row.value) as RootRow };
+    return row === null ? null : { revision: row.revision, value: JSON.parse(row.value) as Root };
   }
 
   /**
@@ -3864,7 +3863,7 @@ export class BotRowStore {
    * Settled #14: pre-stop approved cards end silently without spawning an `action_result` Turn.
    */
   #finishCardInSameCommit(
-    bot: BotRow,
+    bot: Row,
     thread: ParsedRow<ThreadRow>,
     card: CardRow,
     actionResultTurnId: string,
@@ -3875,10 +3874,10 @@ export class BotRowStore {
     readonly checks: readonly RowCheck[];
     readonly changes: readonly RowChange[];
     readonly reply: BotRowReply;
-    readonly effects: readonly BotEffect[];
+    readonly effects: readonly Effect[];
     readonly turnId?: string;
   } {
-    const effects: BotEffect[] = [];
+    const effects: Effect[] = [];
     if (
       ending.ending === 'approved'
       && ending.outcome.outcome === 'unknown'
@@ -3891,7 +3890,7 @@ export class BotRowStore {
       || (ending.ending === 'approved' && botHasStoppedSince(bot, ending.approval.at))
       || thread.value.state.state !== 'open';
 
-    const cardEnd: CardEndRow = {
+    const cardEnd: CardEnd = {
       card: card.id,
       bot: card.bot,
       thread: card.thread,
@@ -3964,7 +3963,7 @@ export class BotRowStore {
   async #flushUntoldForThread(
     tenant: TenantId,
     thread: ThreadRow,
-    knownBot: BotRow | null,
+    knownBot: Row | null,
     now: number,
     skipRootIds?: ReadonlySet<string>,
   ): Promise<{ readonly thread: ThreadRow; readonly changes: readonly RowChange[]; readonly checks: readonly RowCheck[] }> {
@@ -3978,14 +3977,14 @@ export class BotRowStore {
     const keys: RowKey[] = rootIds.map(id => ({ area: BOT_AREAS.root, key: id }));
     if (knownBot === null) keys.push({ area: BOT_AREAS.bot, key: thread.bot });
     const loaded = await this.#rows.loadRows(tenant, keys);
-    const botRowLoaded = knownBot === null ? decodeRow<BotRow>(loaded, BOT_AREAS.bot, thread.bot) : null;
+    const botRowLoaded = knownBot === null ? decodeRow<Row>(loaded, BOT_AREAS.bot, thread.bot) : null;
     const botRow = knownBot ?? botRowLoaded?.value ?? null;
     const ts = botRow !== null ? botClock(botRow, now) : now;
     let curThread = thread;
     const changes: RowChange[] = [];
     let touchedRoot = false;
     for (const rootId of rootIds) {
-      const rootLoaded = decodeRow<RootRow>(loaded, BOT_AREAS.root, rootId);
+      const rootLoaded = decodeRow<Root>(loaded, BOT_AREAS.root, rootId);
       if (rootLoaded === null) continue;
       const flushed = flushUntoldForRoot(curThread, rootLoaded.value, botRow, ts);
       curThread = flushed.thread;

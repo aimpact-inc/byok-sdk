@@ -1,5 +1,5 @@
-import type { RuntimeAdapter } from '@byok-sdk/client';
-import type { TerminalInferenceUsage } from '@byok-sdk/protocol';
+import type { RuntimeAdapter } from '@byok-sdk/runtime';
+import type { TerminalInferenceUsage } from '@byok-sdk/wire';
 
 type RuntimeAccountUsage = Awaited<ReturnType<NonNullable<RuntimeAdapter['accountUsage']>>>;
 

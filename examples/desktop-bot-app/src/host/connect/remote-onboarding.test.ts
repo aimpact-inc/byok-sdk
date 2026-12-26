@@ -2,20 +2,21 @@ import { chmod, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promi
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import * as runtimeAdapters from '@byok-sdk/client/adapters';
-import { createDaemonRecordProjector } from '@byok-sdk/client';
-import { InMemoryDeviceCredentialBackend, fakeRuntimeAdapter } from '@byok-sdk/client/testing';
+import * as runtimeAdapters from '@byok-sdk/worker';
+import { createDaemonRecordProjector } from '@byok-sdk/device';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
+import { fakeRuntimeAdapter } from '@byok-sdk/worker/testing';
 import {
+  type PairedHostRecord,
+  type PhoneIdentityKeys,
   createClientDirectChannelSession,
   createPairingRequest,
   decodeQrPairingPayload,
   generatePhoneIdentityKeyRecord,
   openPhoneIdentityKeys,
   verifyPairingConfirmation,
-  type PairedHostRecord,
-  type PhoneIdentityKeys,
-} from '@byok-sdk/core/direct-channel';
-import { InMemorySecretStore } from '@byok-sdk/keys';
+} from '@byok-sdk/wire/direct-channel';
+import { InMemorySecretStore } from '@byok-sdk/platform';
 import { composeHost, type HostCompositionOptions } from '../compose.ts';
 import { cardActivity, cardItem, cardSubject, type CardCatalogLabels } from '../conversation/cards.ts';
 import { executionCatalog } from '../conversation/catalog.ts';

@@ -48,7 +48,9 @@
 // resolution breaking module load instead of degrading) is unmistakable in
 // CI output rather than silently swallowed.
 
-import { createDaemon, PiAdapter, SqliteLocalTaskJournal } from '@byok-sdk/client';
+import { createDaemon } from '@byok-sdk/cli';
+import { SqliteLocalTaskJournal } from '@byok-sdk/device';
+import { PiAdapter } from '@byok-sdk/worker/pi';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';

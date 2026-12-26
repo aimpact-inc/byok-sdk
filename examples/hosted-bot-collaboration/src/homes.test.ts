@@ -1,9 +1,9 @@
 import { withMainThread } from './threads.test-support';
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { FrozenInput } from '@byok-sdk/server/execution-core';
+import type { FrozenInput } from '@byok-sdk/host';
 import { template } from '@byok-sdk/example-host-execution-core/test-support';
-import type { CollaborationState } from '@byok-sdk/bot-collaboration/host-kit';
+import type { CollaborationState } from '@byok-sdk/bot-collaboration';
 import { type HomeCalls, type HomeSubject, homeVectors, seedCollaboration, SYNC_OPTIONS, type SyncIntentRecord, VECTOR_NOW } from '@byok-sdk/bot-collaboration/testing';
 import { storedKey } from './layout';
 import { vectorClock } from './memory-subject.test-support';

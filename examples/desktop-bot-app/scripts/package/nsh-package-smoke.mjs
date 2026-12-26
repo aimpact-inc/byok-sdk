@@ -9,7 +9,7 @@ import { accessSync, appendFileSync, constants, existsSync, lstatSync, mkdtempSy
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { sdkNativeAssetTargets } from '@byok-sdk/client';
+import { sdkNativeAssetTargets } from '@byok-sdk/worker';
 import { GEN_UI_HOST_WASM, hostFile } from './bundle-host.mjs';
 import { verifyAppImagePrefix } from './appimage-runtime.mjs';
 import { auditAppImageRuntime, verifyLinuxMetadata } from './nsh-linux.mjs';

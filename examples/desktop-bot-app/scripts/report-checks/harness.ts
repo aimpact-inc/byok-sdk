@@ -10,7 +10,8 @@
  */
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import type { Daemon, DaemonTaskMcpObservation, HostMcpToolRule, McpToolsetConfig } from '@byok-sdk/client';
+import type { Daemon, DaemonTaskMcpObservation } from '@byok-sdk/device';
+import type { HostMcpToolRule, McpToolsetConfig } from '@byok-sdk/runtime';
 import type { RendererReadEnvelope } from '@aimpact-inc/gen-ui-host';
 import type { ComposedHost } from '../../src/host/compose.ts';
 import type { ComposedDomains } from '../../src/host/domains.ts';

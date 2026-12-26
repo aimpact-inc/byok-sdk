@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import type { HandoffPack } from '@byok-sdk/protocol';
-import { hash, canonical } from '@byok-sdk/server/execution-core/canonical';
+import type { HandoffPack } from '../handoff-pack.js';
+import { canonical, hash } from '@byok-sdk/kernel';
 import { botTurnInstruction, contextPack, contextTurns, handoffTurn, historyRowFromTurn, turnContext, turnInstruction, type BotHistoryState, type ContextHistory } from './context';
 import { forwardRequest } from './thread-actions';
 import type { CrossBotResourcePolicy } from './context-scope';

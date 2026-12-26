@@ -1,9 +1,9 @@
 import { CLI_CONNECTORS } from '../../bridge/domains/cli-connectors.ts';
-import type { Turn } from '@byok-sdk/bot-collaboration/host-kit';
+import type { Turn } from '@byok-sdk/bot-collaboration/rules';
 import type { TodoProgress } from '../activity/cards.ts';
 import type { HostItemRecord } from '@aimpact-inc/gen-ui-host';
-import type { JsonValue } from '@byok-sdk/core';
-import type { ReportLayoutSpec } from '@byok-sdk/protocol/report-layout';
+import type { JsonValue } from '@byok-sdk/wire';
+import type { ReportLayoutSpec } from '../../reports/layout/report-layout.ts';
 import type { PageItemId, PageVersionSummary } from '../../pages/types.ts';
 import type { SnapshotRef, WidgetItemId } from '../../widgets/spec.ts';
 import type { WidgetActionTable } from '../../widgets/translate.ts';

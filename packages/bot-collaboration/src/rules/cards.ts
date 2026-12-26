@@ -1,13 +1,13 @@
-import { hash } from '@byok-sdk/server/execution-core/canonical';
+import { hash } from '@byok-sdk/kernel';
 import {
-  addTurn,
-  json,
   type Card,
-  type CardOutcome,
   type CardRunEnd,
   type Json,
+  type Outcome,
   type Publish,
   type TurnsState,
+  addTurn,
+  json,
 } from './turn.js';
 import {
   confirmableActionDigest,
@@ -32,7 +32,7 @@ import { botStoppedSince, inactive } from './team.js';
 /** 24h deadline for an approved card to start before ending `not_run` (`too_late`, Settled #7). */
 export const CARD_APPROVAL_START_MS = 24 * 60 * 60 * 1000;
 /** 24h window to learn the outcome of an `unknown` card via `find` before `not_found_out` (Settled #13). */
-export const CARD_UNKNOWN_FIND_MS = 24 * 60 * 60 * 1000;
+export const LATER_MS = 24 * 60 * 60 * 1000;
 
 /**
  * The error of a card whose connector run ended with no settle (ADR-058 D4): its run deadline passed, the owner cancelled it,
@@ -45,8 +45,8 @@ export const CARD_CANCELLED_BEFORE_START = 'Cancelled by the owner before the co
 /** The error of an approved card that was not started within 24 hours (Settled #7). */
 export const CARD_APPROVAL_EXPIRED = 'Approved card did not start within 24 hours; action did not run';
 /** The bounds of `ConfirmableSpec.runDeadlineMs`: 1 s to 15 min. */
-export const RUN_DEADLINE_MIN_MS = 1_000;
-export const RUN_DEADLINE_MAX_MS = 900_000;
+export const RUN_MIN_MS = 1_000;
+export const RUN_MAX_MS = 900_000;
 
 const settled = (card: Card): boolean => card.result !== undefined || card.error !== undefined || card.outcome !== undefined;
 
@@ -72,7 +72,7 @@ export interface CardClaimValidationOptions {
 }
 export type CardClaimValidation =
   | { readonly ok: true; readonly runDeadlineMs: number }
-  | { readonly ok: false; readonly reason: Extract<CardOutcome, { kind: 'not_run' }>['reason']; readonly error: string };
+  | { readonly ok: false; readonly reason: Extract<Outcome, { kind: 'not_run' }>['reason']; readonly error: string };
 
 /** Shared approval timestamp validator (`GK4B3-012` / `GK4B4-009`): finite, non-negative, and not in the future. */
 function isValidApprovalTimestamp(decidedAt: unknown, now: number): decidedAt is number {
@@ -249,7 +249,7 @@ export function expireCardRuns(
 export function expireUnknownCards(state: { readonly cards: Readonly<Record<string, Card>> }, now: number): number {
   let closed = 0;
   for (const card of Object.values(state.cards)) {
-    if (card.outcome?.kind === 'unknown' && card.outcome.later.kind === 'open' && now >= card.outcome.at + CARD_UNKNOWN_FIND_MS) {
+    if (card.outcome?.kind === 'unknown' && card.outcome.later.kind === 'open' && now >= card.outcome.at + LATER_MS) {
       card.outcome = { ...card.outcome, later: { kind: 'not_found_out', at: now } };
       closed += 1;
     }
@@ -264,7 +264,7 @@ export function expireUnknownCards(state: { readonly cards: Readonly<Record<stri
 export function recordCardLaterOutcome(card: Card | undefined, outcome: CardSettle, now: number): boolean {
   if (!card || card.outcome?.kind !== 'unknown' || card.outcome.later.kind !== 'open') return false;
   // GK4B2-018: at or beyond the 24h cutoff, close as not_found_out and reject the late result without creating a turn.
-  if (now >= card.outcome.at + CARD_UNKNOWN_FIND_MS) {
+  if (now >= card.outcome.at + LATER_MS) {
     card.outcome = { ...card.outcome, later: { kind: 'not_found_out', at: now } };
     return false;
   }

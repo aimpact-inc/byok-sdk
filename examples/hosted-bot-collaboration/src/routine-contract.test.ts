@@ -2,10 +2,20 @@ import { addRoutineThread } from '@byok-sdk/bot-collaboration/rules';
 import { withMainThread } from './threads.test-support';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, it, expect } from 'vitest';
-import type { DeviceTerminal, TaskAttempt } from '@byok-sdk/cloud';
-import { hash, taskId, type Conclusion, type FrozenInput, type FrozenSubmitPort, type Intent, type RoutineDefinition } from '@byok-sdk/server/execution-core';
+import type { DeviceTerminal } from '@byok-sdk/host';
+import type { TaskAttempt } from '@byok-sdk/store';
+import {
+  type Conclusion,
+  type FrozenInput,
+  type FrozenSubmitPort,
+  type Intent,
+  type RoutineDefinition,
+  taskId,
+} from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import { template } from '@byok-sdk/example-host-execution-core/test-support';
-import { type CommitResult, createDefinition } from '@byok-sdk/bot-collaboration/host-kit';
+import { createDefinition } from '@byok-sdk/bot-collaboration';
+import type { CommitResult } from '@byok-sdk/bot-collaboration/rules';
 import { type OccurrenceRow, type RoutineSubject, routineVectors, SYNC_OPTIONS } from '@byok-sdk/bot-collaboration/testing';
 import { HostedSubmitter } from './intents';
 import { storedKey } from './layout';

@@ -1,4 +1,4 @@
-import type { HostMcpToolRule, HostReservedToolsetConfig } from '@byok-sdk/client';
+import type { HostMcpToolRule, HostReservedToolsetConfig } from '@byok-sdk/runtime';
 import {
   BROWSER_TOOLSET_ID, BROWSER_TOOL_SPECS, DESKTOP_TOOLSET_ID, DESKTOP_TOOL_SPECS,
   EFFECTS_MCP_SUBCOMMAND, type EffectKind, type EffectToolSpec,

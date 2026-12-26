@@ -6,23 +6,25 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import {
+  type IntentInput,
+  enqueue,
+  nextIntervalOccurrence,
+  project,
+  recordOccurrence,
+  settle,
+  taskId,
+} from '@byok-sdk/host';
+import {
   CompactVetoError,
+  type ExecutionServer,
+  HostExecutionCore,
   HostLedger,
   MIN_TOMBSTONE_RETENTION_MS,
   RetiredIntentIdentityError,
-  HostExecutionCore,
-  hash,
-  project,
-  taskId,
-  enqueue,
-  settle,
-  recordOccurrence,
-  nextIntervalOccurrence,
-  type ExecutionServer,
-  type IntentInput,
-} from '@byok-sdk/server/execution-core';
+} from '@byok-sdk/host/node';
+import { hash } from '@byok-sdk/kernel';
 import { openHost, template } from './test-support';
-import type { DueWake } from '@byok-sdk/server';
+import type { DueWake } from '@byok-sdk/store';
 
 const roots: string[] = [], ledgers: HostLedger[] = [];
 afterEach(() => { for (const ledger of ledgers.splice(0)) ledger.close(); for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });

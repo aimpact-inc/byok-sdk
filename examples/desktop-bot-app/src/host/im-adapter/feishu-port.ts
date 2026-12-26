@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { ChannelPort } from '@byok-sdk/bot-collaboration/host-kit';
+import type { ChannelPort } from '@byok-sdk/bot-collaboration';
 import type { CliResult } from '../cli-connectors/cli.ts';
 
 /**

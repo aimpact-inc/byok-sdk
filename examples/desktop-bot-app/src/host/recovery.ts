@@ -7,8 +7,10 @@
  */
 import { lstat } from 'node:fs/promises';
 import path from 'node:path';
-import { clearDeviceEnrollment, DeviceEnrollmentClearError, type DeviceCredentialBackend } from '@byok-sdk/client';
-import { ByokKeysError, inspectProviderProfileStore, SqliteProviderProfileStore, type SecretStore } from '@byok-sdk/keys';
+import { DeviceEnrollmentClearError, clearDeviceEnrollment } from '@byok-sdk/device';
+import type { DeviceCredentialBackend } from '@byok-sdk/platform';
+import { SqliteProviderProfileStore, inspectProviderProfileStore } from '@byok-sdk/device';
+import { ByokKeysError, type SecretStore } from '@byok-sdk/platform';
 import { RESTORE_COMMAND, SNAPSHOT_COMMAND, SNAPSHOT_STATUS_COMMAND, START_FRESH_COMMAND, type RestoreReceipt, type SnapshotReceipt, type SnapshotStatusReceipt, type StartFreshReceipt } from '../recovery/protocol.ts';
 import { allRemoteSecretNames } from './connect/mobile-custody.ts';
 import type { ProductAccountAdapter } from './connect/types.ts';

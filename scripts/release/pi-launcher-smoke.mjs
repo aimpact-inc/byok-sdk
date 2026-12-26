@@ -10,11 +10,14 @@ import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import { createServer } from 'node:http';
-import { SqliteProviderProfileStore, parseModelProviderProfile, exactProviderProfileBinding, buildPiProviderProjection } from '@byok-sdk/keys';
+import { SqliteProviderProfileStore } from '@byok-sdk/device';
+import { exactProviderProfileBinding, parseModelProviderProfile } from '@byok-sdk/runtime';
+import { buildPiProviderProjection } from '@byok-sdk/worker';
 import { parsePiRuntimeIdentity, PI_DEPENDENCY_SPECIFIER } from './pi-runtime-identity.mjs';
 
-import { PiAdapter } from '@byok-sdk/client/adapters';
-import { createExecutionScratch, ensureSecureDir, sealRuntimeOperationManifest } from '@byok-sdk/client';
+import { PiAdapter } from '@byok-sdk/worker/pi';
+import { createExecutionScratch, ensureSecureDir } from '@byok-sdk/platform';
+import { sealRuntimeOperationManifest } from '@byok-sdk/runtime';
 
 const require = createRequire(import.meta.url);
 const keysRoot = path.dirname(require.resolve('@byok-sdk/keys/package.json'));

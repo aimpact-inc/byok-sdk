@@ -17,10 +17,14 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { createByokServer, listenLoopback } from '@byok-sdk/server';
-import { bundledSdkHelperHost, createDaemon, resolveSdkHosting, runSdkReservedHelperCommand } from '@byok-sdk/client';
-import { InMemorySecretStore, exactProviderProfileBinding, parseModelProviderProfile, parsePiProviderLauncherOptions, runPiProviderLauncher, SqliteProviderProfileStore } from '@byok-sdk/keys';
-import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
+import { createByokServer, listenLoopback } from '@byok-sdk/host/node';
+import { createDaemon, resolveSdkHosting, runSdkReservedHelperCommand } from '@byok-sdk/cli';
+import { bundledSdkHelperHost } from '@byok-sdk/platform';
+import { parsePiProviderLauncherOptions, runPiProviderLauncher } from '@byok-sdk/cli';
+import { SqliteProviderProfileStore } from '@byok-sdk/device';
+import { InMemorySecretStore } from '@byok-sdk/platform';
+import { exactProviderProfileBinding, parseModelProviderProfile } from '@byok-sdk/runtime';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 
 const MARKER = 'BYOK_DESKTOP_SMOKE';
 const PRODUCT_ID = 'byok-desktop-smoke';

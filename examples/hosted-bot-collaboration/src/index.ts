@@ -5,8 +5,19 @@ export { DDL, STORE_VERSION } from './ddl';
 export type { IntentCompaction, IntentCompactionInput } from './compaction';
 export { hostedMessageConsumer, type AgentMessageConsumer, type AgentMessageInput, type HostedIntentMessageHandler, type HostedIntentMessageTransaction,
   type MessageConsumerOptions, type MessageDecision } from './messages';
-export { DeviceSwitchingError, HostIntentError, IntentOutcomeError, type MessageDisposition,
-  SwitchExportedError, type SwitchExportMark, SwitchImportedError, type SwitchReceipt, type TurnCancelResult } from '@byok-sdk/bot-collaboration/host-kit';
+export {
+  DeviceSwitchingError,
+  IntentOutcomeError,
+  type SwitchExportMark,
+  SwitchExportedError,
+  SwitchImportedError,
+  type SwitchReceipt,
+} from '@byok-sdk/bot-collaboration';
+export {
+  HostIntentError,
+  type MessageDisposition,
+  type TurnCancelResult,
+} from '@byok-sdk/bot-collaboration/rules';
 export type { IntentCancelResult } from '@byok-sdk/bot-collaboration/rules';
 export { freezeIntent, type IntentFreeze, type SubmitFailure, type SubmitPass, type SubmitterOptions } from './intents';
 export { type HostedIntentHandler, type HostedIntentTransaction, type HostedTaskPort, type ReconcileFailure, type ReconcilePass, type ReconcilerOptions, type TaskEvidence } from './reconcile';

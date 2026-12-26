@@ -4,6 +4,10 @@
  * relays its own MAC and puts one scope's key packages, as a browser member does against a hosted Host.
  */
 import {
+  type MemberChainOp,
+  type MemberKeyBundleV1,
+  type MemberKeys,
+  type SealedBinding,
   computeClientPairingMac,
   createMemberKeyBundle,
   encodePairingVerificationSecret,
@@ -18,12 +22,9 @@ import {
   sealScopeKeyPackage,
   signMemberChainEntry,
   verifyDevicePairingMac,
-  type MemberChainOp,
-  type MemberKeyBundleV1,
-  type MemberKeys,
-  type SealedBinding,
-} from '@byok-sdk/core/sealed-payload';
-import type { AgentRef, ByokCloud } from '@byok-sdk/cloud';
+} from '@byok-sdk/wire/sealed-payload';
+import type { ByokCloud } from '@byok-sdk/host';
+import type { AgentRef } from '@byok-sdk/wire';
 
 type MemberCloud = Pick<ByokCloud, 'appendMemberChainEntries' | 'readMemberKeyRegistration' | 'relayClientPairingMac' | 'putScopeKeyPackages'>;
 

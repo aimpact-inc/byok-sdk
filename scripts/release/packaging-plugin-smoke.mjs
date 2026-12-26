@@ -12,8 +12,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
-import { resolveSdkReservedHelperBin, sdkDistributionManifest } from '@byok-sdk/client';
-import { byokSdkPackaging, sdkBundleImportMetaExemptions } from '@byok-sdk/client/packaging';
+import { resolveSdkReservedHelperBin } from '@byok-sdk/platform';
+import { sdkDistributionManifest } from '@byok-sdk/worker';
+import { byokSdkPackaging, sdkBundleImportMetaExemptions } from '@byok-sdk/cli/packaging';
 
 // A package manifest change runs this smoke, so a new bin in any package fails here until it has a role.
 const installedBins = {};

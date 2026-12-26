@@ -4,7 +4,7 @@
 // entries within hours once the repository passes its size limit.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
-import { helperBuildScriptFiles } from '../../packages/client/scripts/agent-memory-helper-source.mjs';
+import { helperBuildScriptFiles } from '@byok-sdk/platform';
 
 // The pin job uploads it only after all three native builds passed its checks.
 const PIN_ARTIFACT = 'byok-helper-release-pin';

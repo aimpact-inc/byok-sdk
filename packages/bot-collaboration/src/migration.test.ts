@@ -1,4 +1,4 @@
-import { hash } from '@byok-sdk/server/execution-core/canonical';
+import { hash } from '@byok-sdk/kernel';
 import { describe, expect, it } from 'vitest';
 import { sealSwitchExport, switchAttempts, SWITCH_EXPORT_VERSION, SwitchExportError, verifySwitchExport, type ExecutionRecord, type IntentRecord, type OccurrenceRecord, type RoutineRecord,
   type SwitchContent, type SwitchExport, type SwitchExportRefusal } from './migration';

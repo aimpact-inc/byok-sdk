@@ -1,5 +1,5 @@
 import type { RoutineSummary } from '@byok-sdk/bot-collaboration';
-import type { RoutineScheduleFields } from '@byok-sdk/protocol';
+import type { RoutineScheduleFields } from '@byok-sdk/wire';
 import { BridgeError } from '../../bridge/protocol.ts';
 
 /** One routine as Profile › Activity › Scheduled shows it (#2713). Every field comes from K8's `routines` and thread records. */

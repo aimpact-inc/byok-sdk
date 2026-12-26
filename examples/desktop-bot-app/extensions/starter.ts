@@ -1,7 +1,15 @@
 /** Optional read-only example. Export this module's default from host.ts to try it in a disposable app. */
-import type { DesktopHostExtensions, HostArgvRoleContext, HostExtensionContext } from '@byok-sdk/client';
-import { McpServerToolError, serveMcpOverStdio, type McpServerToolCall } from '@byok-sdk/client/mcp-server';
-import { declareReadToolset } from '@byok-sdk/protocol/extension-preview';
+import type {
+  DesktopHostExtensions,
+  HostArgvRoleContext,
+  HostExtensionContext,
+} from '@byok-sdk/device';
+import {
+  type McpServerToolCall,
+  McpServerToolError,
+  serveMcpOverStdio,
+} from '@byok-sdk/device/mcp-server';
+import { declareReadToolset } from '@byok-sdk/host';
 import { z } from 'zod';
 
 export const renewalTraits = declareReadToolset({ id: 'example-renewals', mcpToolset: ['renewals_due'] });

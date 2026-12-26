@@ -12,27 +12,22 @@
  * the quota a dead device held is exactly what a Host feels: before this, a
  * full mailbox stayed full and every new offer was refused.
  */
+import { contentHash, isCoreError, tenantId } from '@byok-sdk/kernel';
+import { type MailboxMessage, createMutableClock } from '@byok-sdk/store';
 import {
   DEVICE_ASSERTION_SCHEMA_ID,
-  TASK_ASSERTION_SCHEMA_ID,
-  contentHash,
-  createMutableClock,
-  deviceAssertionSigningInput,
-  isCoreError,
-  taskAssertionSigningInput,
-  tenantId,
   type DeviceAssertionClaims,
-  type MailboxMessage,
-} from '@byok-sdk/core';
-import { generateEd25519KeyPair, signEd25519 } from '@byok-sdk/core/crypto';
+  TASK_ASSERTION_SCHEMA_ID,
+  deviceAssertionSigningInput,
+  taskAssertionSigningInput,
+} from '@byok-sdk/wire';
+import { generateEd25519KeyPair, signEd25519 } from '@byok-sdk/wire';
 import {
   authenticateHostedDeviceAssertion,
   authenticateHostedTaskAssertion,
   createWebCrypto,
-  type TaskArchiveStoreInput,
-  type TaskAttempt,
-  type TaskRedactionCodec,
-} from '@byok-sdk/cloud';
+} from '@byok-sdk/host';
+import type { TaskArchiveStoreInput, TaskAttempt, TaskRedactionCodec } from '@byok-sdk/store';
 import { describe, expect, it } from 'vitest';
 import { deviceDigest, registration, PI_EXECUTOR } from './fixtures';
 import {

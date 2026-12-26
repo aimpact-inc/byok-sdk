@@ -9,9 +9,14 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { Readable } from 'node:stream';
 import {
-  ByokKeysError, inspectProviderProfileStore, ProviderProfileRefSchema, ProviderRegistry, SqliteProviderProfileStore,
-  type ModelProviderSecretName, type ProviderConfiguration, type SecretStore,
-} from '@byok-sdk/keys';
+  type ModelProviderSecretName,
+  type ProviderConfiguration,
+  ProviderRegistry,
+  SqliteProviderProfileStore,
+  inspectProviderProfileStore,
+} from '@byok-sdk/device';
+import { ByokKeysError, type SecretStore } from '@byok-sdk/platform';
+import { ProviderProfileRefSchema } from '@byok-sdk/runtime';
 import { storeToolKey, storeToolToken } from './tool.ts';
 import { ccSwitchDbPath, ccSwitchKey, readCcSwitch } from './cc-switch.ts';
 import { CustodyError, type CustodyReceipt, type CustodyRequest, type CustodyResult } from './protocol.ts';

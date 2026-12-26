@@ -1,0 +1,74 @@
+{
+  "name": "@byok-sdk/store",
+  "version": "0.57.1",
+  "description": "BYOK SDK store ports and backends: portable store contracts, Cloudflare Workers Postgres+R2 runtime, and Node SQLite/migration stores",
+  "type": "module",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aimpact-inc/byok-sdk.git",
+    "directory": "packages/store"
+  },
+  "bugs": {
+    "url": "https://github.com/aimpact-inc/byok-sdk/issues"
+  },
+  "homepage": "https://github.com/aimpact-inc/byok-sdk#readme",
+  "engines": {
+    "node": ">=24.22.3"
+  },
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./postgres": {
+      "types": "./dist/runtime.d.ts",
+      "import": "./dist/runtime.js"
+    },
+    "./postgres/migrate": {
+      "types": "./dist/postgres-migrate.d.ts",
+      "import": "./dist/postgres-migrate.js"
+    },
+    "./sqlite": {
+      "types": "./dist/sqlite.d.ts",
+      "default": "./dist/sqlite.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsup && tsc -p tsconfig.build.json && node scripts/copy-migrations.mjs",
+    "dev": "rm -rf dist && tsup --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:worker": "vitest run src/__tests__/runtime-entry.test.ts src/__tests__/worker-packaging.test.ts",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@byok-sdk/kernel": "workspace:*",
+    "aws4fetch": "1.0.20",
+    "fast-xml-parser": "^5.10.1",
+    "pg": "^8.22.0",
+    "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "@byok-sdk/conformance": "workspace:*",
+    "@byok-sdk/host": "workspace:*",
+    "@byok-sdk/wire": "workspace:*",
+    "@types/pg": "^8.23.1",
+    "undici": "8.12.4",
+    "wrangler": "4.158.0"
+  }
+}

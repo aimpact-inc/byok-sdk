@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { setTimeout as sleepWithAbort } from 'node:timers/promises';
-import type { ChannelPort } from '@byok-sdk/bot-collaboration/host-kit';
-import type { SecretStore } from '@byok-sdk/keys';
+import type { ChannelPort } from '@byok-sdk/bot-collaboration';
+import type { SecretStore } from '@byok-sdk/platform';
 import type {
   DingtalkRobotAuth,
   DingtalkRobotView,

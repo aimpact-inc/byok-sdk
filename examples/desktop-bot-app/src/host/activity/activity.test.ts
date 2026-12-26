@@ -1,9 +1,10 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { mcpToolApprovalSummary } from '@byok-sdk/client';
-import { createEnvelope, PROTOCOL_VERSION, type Envelope } from '@byok-sdk/protocol';
-import { tenantId } from '@byok-sdk/core';
-import { createByokServer, type ByokServer, type TaskApprovalRecord, type TaskEventEntry } from '@byok-sdk/server';
+import { mcpToolApprovalSummary } from '@byok-sdk/device';
+import { type Envelope, VERSION, createEnvelope } from '@byok-sdk/wire';
+import { tenantId } from '@byok-sdk/kernel';
+import type { TaskEventEntry } from '@byok-sdk/host';
+import { type ByokServer, type TaskApprovalRecord, createByokServer } from '@byok-sdk/host/node';
 import type { HostContext } from '../domains.ts';
 import { TaskLinks } from '../task-links.ts';
 import { createActivityDomain } from './domain.ts';
@@ -303,7 +304,7 @@ describe('activity domain', () => {
       };
       const agentRef = { agentId: 'writer', profileRevision: 'rev-1' };
       await send(createEnvelope('conn.hello', {
-        deviceId, productId, protocolVersions: [PROTOCOL_VERSION],
+        deviceId, productId, protocolVersions: [VERSION],
         capabilities: ['agent-home-contract', 'agent-egress-policy', 'agent-egress-reliable-ack', 'agent-egress-fresh-session', 'terminal-projection-selection'],
         harnesses: [{ id: 'pi', capabilities: { steer: true, resume: true, approvalInteractive: false, selectionModes: ['device-default'], effort: false } }],
       }));

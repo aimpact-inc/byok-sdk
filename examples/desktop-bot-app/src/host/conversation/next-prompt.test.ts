@@ -1,7 +1,7 @@
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { RuntimeAdapter } from '@byok-sdk/client';
+import type { RuntimeAdapter } from '@byok-sdk/runtime';
 import { describe, expect, it } from 'vitest';
 import { HostStore } from '../store/store.ts';
 import type { ThreadSummary } from '../threads/project.ts';

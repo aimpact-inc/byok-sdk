@@ -1,4 +1,4 @@
-import type { ByokCloud } from '@byok-sdk/cloud';
+import type { ByokCloud } from '@byok-sdk/host';
 
 /** Only these control-plane methods cross the test-only Worker RPC boundary. */
 export const CANARY_METHODS = [

@@ -1,18 +1,20 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import {
-  MIN_TOMBSTONE_RETENTION_MS,
-  hash,
-  concludeOccurrence,
-  promoteOccurrence,
-  type OccurrenceHook,
-  type OccurrenceTransaction,
   type AgentRoutineDefinition,
   type Conclusion,
   type HostJobRoutineDefinition,
   type HostOccurrenceRoutineDefinition,
   type HostOccurrenceRun,
   type RoutineDefinition,
-} from '@byok-sdk/server/execution-core';
+  concludeOccurrence,
+  promoteOccurrence,
+} from '@byok-sdk/host';
+import {
+  MIN_TOMBSTONE_RETENTION_MS,
+  type OccurrenceHook,
+  type OccurrenceTransaction,
+} from '@byok-sdk/host/node';
+import { hash } from '@byok-sdk/kernel';
 import { openHost, template, type TestHost } from './test-support';
 
 const MINUTE = 60_000;

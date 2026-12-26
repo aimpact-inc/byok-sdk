@@ -14,13 +14,8 @@
  * commercial model.
  */
 import { describe, expect, it } from 'vitest';
-import {
-  isCoreConflictError,
-  isCoreError,
-  type CoreConflictError,
-  type CoreStores,
-  type TenantStorageEntitlement,
-} from '@byok-sdk/core';
+import { type CoreConflictError, isCoreConflictError, isCoreError } from '@byok-sdk/kernel';
+import type { CoreStores, TenantStorageEntitlement } from '@byok-sdk/store';
 import { ENTITLEMENT, hashOf, TENANT_A } from './fixtures';
 import { withComposition, type CoreCompositionFactory } from './harness';
 

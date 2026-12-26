@@ -1,11 +1,11 @@
-import type { ProviderStatus } from "@byok-sdk/keys";
+import type { ProviderStatus } from "@byok-sdk/device";
 import {
+  type ModelRouteChange,
+  type ModelRouteDraft,
   applyModelRouteChange,
   createModelRouteDraft,
   modelRouteContext,
-  type ModelRouteChange,
-  type ModelRouteDraft,
-} from "@byok-sdk/keys/model-route";
+} from "../../../../src/keys/model-route.ts";
 import { describe, expect, open, test, type App, type OpenOptions } from "nsh/test";
 import type { CustodyChange } from "../../../../src/custody/protocol.ts";
 import { refusalOf, storedProfile, submitModelRoute } from "../../../../src/keys/submit.ts";

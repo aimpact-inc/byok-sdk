@@ -1,9 +1,11 @@
 import { promises as fsp } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { Card, CardStart } from '@byok-sdk/bot-collaboration/host-kit';
-import type { Json } from '@byok-sdk/server/execution-core';
-import { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion, type ByokServer } from '@byok-sdk/server';
+import type { CardStart } from '@byok-sdk/bot-collaboration';
+import type { Card } from '@byok-sdk/bot-collaboration/rules';
+import type { Json } from '@byok-sdk/host';
+import { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion } from '@byok-sdk/host';
+import type { ByokServer } from '@byok-sdk/host/node';
 import { sanitizeCardDisplayText } from '../conversation/card-sanitize.ts';
 import type { CardPhase, PluginInstallSubject } from '../conversation/card-types.ts';
 import { runCardAction } from '../conversation/create-bot.ts';
@@ -11,14 +13,14 @@ import type { CardPort } from '../k8/conversation.ts';
 import type { HostStore } from '../store/store.ts';
 import type { BotResource } from '../store/types.ts';
 import { BRAVE } from '../tools/connections.ts';
-import { withinRoot } from './copy.ts';
+import { withinRoot } from '@byok-sdk/device';
 import {
   checkPluginFolderInputSchema, INSTALL_PLUGIN_ACTION, PLUGIN_CHECK_ROUTE, PLUGIN_CHECK_TOOLSET_AUDIENCE,
   PLUGIN_CHECK_TOOLSET_ID, type InstallPluginDraft, type InstallPluginResult, type PluginCheckOutcome, type PluginCheckValue,
 } from './creator-protocol.ts';
-import { readPluginPackage } from './reader.ts';
+import { readPluginPackage } from '@byok-sdk/device';
 import type { PluginsService } from './service.ts';
-import { stagePluginPackage } from './stage.ts';
+import { stagePluginPackage } from '@byok-sdk/device';
 
 export type PluginCheckHandler = (request: Request) => Promise<Response>;
 export interface PluginFolderScope { readonly botId: string; readonly agentHomes: string; readonly resources: readonly BotResource[] }

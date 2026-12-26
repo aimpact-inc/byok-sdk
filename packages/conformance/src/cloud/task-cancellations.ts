@@ -1,4 +1,4 @@
-import { contentHash, tenantId } from '@byok-sdk/core';
+import { contentHash, tenantId } from '@byok-sdk/kernel';
 import { describe, expect, it } from 'vitest';
 import { withCloudComposition, type CloudCompositionFactory } from './harness';
 import { PI_EXECUTOR } from './fixtures';

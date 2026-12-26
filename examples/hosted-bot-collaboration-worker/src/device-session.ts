@@ -5,14 +5,19 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createAgentHomeProjectionConsumer, createDaemonWithAdapters, type DaemonConfig, type DaemonOverrides,
-  type RuntimeAdapter, type RuntimeOperationStartInput } from '@byok-sdk/client';
-import { createRuntimeAdapters } from '@byok-sdk/client/adapters';
+import {
+  type DaemonConfig,
+  type DaemonOverrides,
+  createAgentHomeProjectionConsumer,
+  createDaemonWithAdapters,
+} from '@byok-sdk/device';
+import type { RuntimeAdapter, RuntimeOperationStartInput } from '@byok-sdk/runtime';
+import { createRuntimeAdapters } from '@byok-sdk/worker';
 import { policy } from '@byok-sdk/bot-collaboration/testing';
 import { BotStubAdapter } from '../../basic/goal-btw.test-support';
 import { ZeroHitAdapter } from '../../hosted-bot-collaboration/src/zero-hit-runtime.test-support';
 
-type PublicSigningKey = import('../../../packages/core/src/sealed-payload/index.js').MemberKeyBundleV1['signingPublicJwk'];
+type PublicSigningKey = import('@byok-sdk/wire/sealed-payload').MemberKeyBundleV1['signingPublicJwk'];
 
 export type DeviceEvent =
   | { type: 'approval-code'; code: string }
@@ -45,13 +50,13 @@ export async function sealedCore() {
     // core exposes an import-only subpath; resolve its public export from the client's installed dependency.
     const manifest = createRequire(import.meta.resolve('@byok-sdk/client')).resolve('@byok-sdk/core/package.json');
     const pkg = JSON.parse(await readFile(manifest, 'utf8')) as { exports: { './sealed-payload': { import: string } } };
-    return await import(new URL(pkg.exports['./sealed-payload'].import, pathToFileURL(manifest)).href) as typeof import('../../../packages/core/src/sealed-payload/index.js');
+    return await import(new URL(pkg.exports['./sealed-payload'].import, pathToFileURL(manifest)).href) as typeof import('@byok-sdk/wire/sealed-payload');
   } catch { throw new MemberComparisonError('member comparison requires the pinned SDK sealed-payload export'); }
 }
 
 async function localMemberState(config: DaemonConfig, deviceId: string, signal?: AbortSignal) {
-  const { DeviceMemberRecords } = await import('../../../packages/client/src/daemon/device-member-custody.js');
-  const { createDeviceMemberCustody, createDeviceMemberStateStore } = await import('../../../packages/client/src/daemon/device-credential-provider.js');
+  const { DeviceMemberRecords } = await import('@byok-sdk/device');
+  const { createDeviceMemberCustody, createDeviceMemberStateStore } = await import('@byok-sdk/device');
   const state = await new DeviceMemberRecords(
     createDeviceMemberCustody({ productId: config.productId, storeDir: config.storeDir!, deviceCredentials: config.deviceCredentials, nativeAssetRoot: config.nativeAssetRoot }),
     createDeviceMemberStateStore({ storeDir: config.storeDir! }),
@@ -203,7 +208,7 @@ export function createDeviceSession(config: DaemonConfig, runtime: RuntimeMode, 
         if (memberPairing) {
           const initiated = Date.now();
           try {
-            const { PAIRING_VERIFICATION_TTL_MS: ttl } = await import('../../../packages/client/src/daemon/device-member.js');
+            const { PAIRING_VERIFICATION_TTL_MS: ttl } = await import('@byok-sdk/device');
             if (!Number.isFinite(ttl) || ttl <= 0) throw new Error('invalid pairing TTL');
             pairingDeadline = initiated + ttl;
           } catch {

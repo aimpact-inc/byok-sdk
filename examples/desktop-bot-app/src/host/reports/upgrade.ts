@@ -1,5 +1,6 @@
 import type { HostItemRecord } from '@aimpact-inc/gen-ui-host';
-import { translateReportSpec, type ReportLayoutSpec } from '@byok-sdk/protocol/report-layout';
+import { translateReportSpec } from '../../reports/layout/report-layout-surface.ts';
+import type { ReportLayoutSpec } from '../../reports/layout/report-layout.ts';
 import { isPlainObject } from '../../widgets/spec.ts';
 import { STANDARD_CATALOG_ID } from '../genui/catalogs.ts';
 

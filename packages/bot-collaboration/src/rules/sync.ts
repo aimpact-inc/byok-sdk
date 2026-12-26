@@ -1,6 +1,15 @@
-import { BOT_TURN_OUTCOME_CONTRACT, BotTurnOutcomeSchemaError, type AgentMemorySelection, type AgentRef, type HostOfferPlainPayload, type ResultSchema, type SessionSelection,
-  type TaskOfferSealedPayload, type TaskSealing } from '@byok-sdk/protocol';
-import { hash } from '@byok-sdk/server/execution-core/canonical';
+import {
+  type AgentMemorySelection,
+  type AgentRef,
+  BotTurnOutcomeSchemaError,
+  CONTRACT,
+  type HostOfferPlainPayload,
+  type ResultSchema,
+  type SessionSelection,
+  type TaskOfferSealedPayload,
+  type TaskSealing,
+} from '@byok-sdk/wire';
+import { hash } from '@byok-sdk/kernel';
 import { isOwnerAnswer, json, stampTurnEnded, turnIntentKey, type Budget, type IntentRows, type Json, type Publish, type SealedRoutineRef, type Turn, type TurnFailure } from './turn.js';
 import { releaseRootBudget, reserveRootBudget, rootBudgetExhausted, settleRootBudget, type RootBudgetPolicy } from './budget.js';
 import { CurrentRequestTooLargeError } from './history.js';
@@ -399,7 +408,7 @@ export function syncTurn<E extends FreezeExecution, R extends ContextRoutine>(st
     ...(isMainThread(state, turn.botId, turn.threadId) && payload.preparation === undefined ? { coordinator: true as const } : {}),
     ...(session === undefined ? {} : { session }),
     ...(turn.source === 'user' && turn.images !== undefined ? { images: turn.images } : {}),
-    terminalProjection: { mode: 'result-document' as const, contract: BOT_TURN_OUTCOME_CONTRACT, schema } } } as unknown as E;
+    terminalProjection: { mode: 'result-document' as const, contract: CONTRACT, schema } } } as unknown as E;
   for (const rejection of frozen.context.rejectedActions) rejection.consumedBy = turn.id;
   if (history) turn.historyDigest = history.digest;
   delete turn.blockedReason;
@@ -449,7 +458,7 @@ function freezeSealed<E extends FreezeExecution, R extends ContextRoutine>(state
   const { instruction: _, coordinator: _templateCoordinator, ...payload } = bot.execution.payload as FreezeExecution['payload'] & { instruction?: unknown };
   const offer = { ...bot.execution, payload: { ...payload, session: { mode: 'fresh' }, sealing: template.sealing, sealed: template.template,
     routineRef: { ...routine, notAfter: template.notAfter },
-    terminalProjection: { mode: 'result-document' as const, contract: BOT_TURN_OUTCOME_CONTRACT, schema } } } as unknown as E;
+    terminalProjection: { mode: 'result-document' as const, contract: CONTRACT, schema } } } as unknown as E;
   delete turn.blockedReason;
   turn.status = 'processing';
   return { kind: 'routine', execution: offer };

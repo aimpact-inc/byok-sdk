@@ -1,10 +1,23 @@
 import type { BotProviderSettings, ProviderConfiguration, ProviderSettings, ThreadModelPick } from '@byok-sdk/bot-collaboration';
+import type { DiagnosticCheck, DiagnosticStatus, DiagnosticsSnapshot } from '@byok-sdk/cli';
 import type {
-  DaemonLifecycle, DiagnosticCheck, DiagnosticStatus, DiagnosticsSnapshot,
-  McpToolsetConfig, McpToolsetLifecycleState, McpToolsetObservedTools, McpToolsetRefusalCode, RuntimeAdapterDescriptor,
-  RuntimeObservation, SkillEntryStatus, SkillRegistryErrorCode,
-} from '@byok-sdk/client';
-import type { EffectiveModelProfile, ModelClassification, ModelProfileOverlay } from '@byok-sdk/protocol';
+  DaemonLifecycle,
+  McpToolsetRefusalCode,
+  SkillRegistryErrorCode,
+} from '@byok-sdk/device';
+import type {
+  McpToolsetConfig,
+  McpToolsetLifecycleState,
+  McpToolsetObservedTools,
+  RuntimeAdapterDescriptor,
+  RuntimeObservation,
+  SkillEntryStatus,
+} from '@byok-sdk/runtime';
+import type {
+  EffectiveModelProfile,
+  ModelClassification,
+  ModelProfileOverlay,
+} from '@byok-sdk/bot-collaboration';
 
 export type { EffectiveModelProfile, ModelClassification, ModelProfileOverlay, BotProviderSettings, ProviderConfiguration, ProviderSettings, ThreadModelPick };
 

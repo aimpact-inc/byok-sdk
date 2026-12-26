@@ -1,10 +1,15 @@
 import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { hash } from '@byok-sdk/server/execution-core';
-import { type CollaborationState, type Delivery, inboundKey, type InboundMessage } from '@byok-sdk/bot-collaboration/host-kit';
+import { hash } from '@byok-sdk/kernel';
+import {
+  type CollaborationState,
+  type Delivery,
+  type InboundMessage,
+  inboundKey,
+} from '@byok-sdk/bot-collaboration';
 import { seedCollaboration, SYNC_OPTIONS, VECTOR_NOW } from '@byok-sdk/bot-collaboration/testing';
-import { projectInboundDispositions } from '../../../packages/bot-collaboration/src/inbound';
+import { projectInboundDispositions } from '@byok-sdk/bot-collaboration';
 import { storedKey } from './layout';
 import { TEST_HOST, vectorClock } from './memory-subject.test-support';
 import { openStore, POSTGRES_URL } from './postgres.test-support';

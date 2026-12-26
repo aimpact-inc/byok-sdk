@@ -1,4 +1,4 @@
-import type { RoutineScheduleFields } from '@byok-sdk/protocol';
+import type { RoutineScheduleFields } from '@byok-sdk/wire';
 import type { ComposedHost } from '../compose.ts';
 
 export interface HeadlessRoutineWakeResult {

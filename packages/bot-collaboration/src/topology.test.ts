@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { hash, type IntentInput } from '@byok-sdk/server/execution-core';
+import type { IntentInput } from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import { openHost, type TestHost } from '@byok-sdk/example-host-execution-core/test-support';
 import { template } from './k4-fixtures.test-support';
 import { testProviderOptions } from './provider-options.test-support';

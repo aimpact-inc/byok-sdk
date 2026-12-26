@@ -1,4 +1,4 @@
-import type { ResultIssue } from '@byok-sdk/protocol';
+import type { ResultIssue } from '@byok-sdk/wire';
 import type { z } from 'zod';
 import { validateDataTableSnapshot } from './data-table.ts';
 import { WIDGET_LIMITS } from './limits.ts';

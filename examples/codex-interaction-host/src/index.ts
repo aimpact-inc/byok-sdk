@@ -4,8 +4,14 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { sealRuntimeOperationManifest, isRuntimeStartupDisposalFailure, RuntimeStartupDisposalFailure, type Session } from '@byok-sdk/client';
-import { CodexAdapter, createExecutionScratch, type ExecutionScratch } from '@byok-sdk/client/adapters';
+import {
+  RuntimeStartupDisposalFailure,
+  type Session,
+  isRuntimeStartupDisposalFailure,
+  sealRuntimeOperationManifest,
+} from '@byok-sdk/runtime';
+import { type ExecutionScratch, createExecutionScratch } from '@byok-sdk/platform';
+import { CodexAdapter } from '@byok-sdk/worker/codex';
 import { TerminalInteractionHost } from './terminal-host';
 import { fixtureScenarios, type FixtureScenario } from './scenarios';
 

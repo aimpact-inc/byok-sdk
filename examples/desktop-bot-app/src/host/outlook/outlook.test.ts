@@ -5,13 +5,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as sdkClient from '@byok-sdk/client';
-import * as runtimeAdapters from '@byok-sdk/client/adapters';
-import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
-import { TASK_ASSERTION_SCHEMA_ID, taskAssertionSigningInput, type TaskAssertionClaims } from '@byok-sdk/core';
-import { InMemorySecretStore } from '@byok-sdk/keys';
-import { createEnvelope, PROTOCOL_VERSION, type Envelope } from '@byok-sdk/protocol';
-import { createByokServer } from '@byok-sdk/server';
+import * as sdkClient from '@byok-sdk/device';
+import * as runtimeAdapters from '@byok-sdk/worker';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
+import {
+  TASK_ASSERTION_SCHEMA_ID,
+  type TaskAssertionClaims,
+  taskAssertionSigningInput,
+} from '@byok-sdk/wire';
+import { InMemorySecretStore } from '@byok-sdk/platform';
+import { type Envelope, VERSION, createEnvelope } from '@byok-sdk/wire';
+import { createByokServer } from '@byok-sdk/host/node';
 import { MICROSOFT_LINK_ORIGINS, type MicrosoftService } from '../../bridge/domains/microsoft.ts';
 import type { OAuthLoginEvent } from '../../bridge/domains/oauth.ts';
 import { connectTestMcp } from '../../test/mcp-gateway.test-support.ts';
@@ -288,7 +292,7 @@ describe('Outlook Host-reserved MCP toolset (ADR-0087)', { timeout: 60_000 }, ()
       expect(response.status).toBe(200);
     };
     await send(createEnvelope('conn.hello', {
-      deviceId, productId, protocolVersions: [PROTOCOL_VERSION],
+      deviceId, productId, protocolVersions: [VERSION],
       capabilities: ['agent-home-contract', 'toolset-selection'],
       harnesses: [{ id: 'pi', capabilities: {
         steer: false, resume: true, approvalInteractive: false, selectionModes: ['device-default'], effort: false,

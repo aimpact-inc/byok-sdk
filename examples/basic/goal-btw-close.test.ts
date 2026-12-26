@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { RuntimeOperationStartInput } from '@byok-sdk/client';
+import type { RuntimeOperationStartInput } from '@byok-sdk/runtime';
 
 const mocks = vi.hoisted(() => ({ spawn: vi.fn() }));
 vi.mock('node:child_process', async importOriginal => ({ ...await importOriginal(), spawn: mocks.spawn }));

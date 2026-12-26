@@ -1,10 +1,20 @@
 import { randomBytes } from 'node:crypto';
 import { serve } from '@hono/node-server';
 import pg from 'pg';
-import { createByokCloud, createHmacTokenSigner, createInProcessMailboxWake, createWebCrypto, fullCapabilityDeclaration, tenantId,
-  type ByokCloud, type ByokCloudObserver } from '@byok-sdk/cloud';
-import { createPostgresCloudStores, createPostgresCoreStores, migrate, migrationsDir } from '@byok-sdk/cloud-dataplane';
-import { createByokPool, PostgresProofReceiptRetentionAuthority } from '@byok-sdk/cloud-dataplane/runtime';
+import {
+  type ByokCloud,
+  type ByokCloudObserver,
+  createByokCloud,
+  createHmacTokenSigner,
+  createWebCrypto,
+  fullCapabilityDeclaration,
+} from '@byok-sdk/host';
+import { tenantId } from '@byok-sdk/kernel';
+import { createInProcessMailboxWake } from '@byok-sdk/store';
+import { createPostgresCloudStores, createPostgresCoreStores } from '@byok-sdk/store';
+import { migrate, migrationsDir } from '@byok-sdk/store/postgres/migrate';
+import { PostgresProofReceiptRetentionAuthority } from '@byok-sdk/store';
+import { createByokPool } from '@byok-sdk/store/postgres';
 import type { BotStubAdapter } from '../../basic/goal-btw.test-support';
 import type { TaskSealing } from './e2ee-member.test-support';
 import { openHostedDevice } from './hosted-device.test-support';

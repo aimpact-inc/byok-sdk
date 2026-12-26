@@ -1,24 +1,29 @@
 import { createHash } from 'node:crypto';
 import type { BotRoutine, RoutineSummary } from '@byok-sdk/bot-collaboration';
-import { stateOf, turnForIntent } from '@byok-sdk/bot-collaboration/host-kit';
+import { stateOf } from '@byok-sdk/bot-collaboration';
+import { turnForIntent } from '@byok-sdk/bot-collaboration/rules';
 import type {
-  HostConfirmableActionDeclaration, HostMcpToolCallContext, HostMcpToolRule, HostReadOperationDeclaration,
-  HostReservedToolsetServerConfig, McpToolsetConfig, ToolAuthorizationVerdict,
-} from '@byok-sdk/client';
+  HostConfirmableActionDeclaration,
+  HostMcpToolCallContext,
+  HostReadOperationDeclaration,
+} from '@byok-sdk/device';
+import type {
+  HostMcpToolRule,
+  HostReservedToolsetServerConfig,
+  McpToolsetConfig,
+  ToolAuthorizationVerdict,
+} from '@byok-sdk/runtime';
 import {
-  inspectOperation,
-  logicalId,
   type HostEvidence,
   type Operation,
   type OperationInspection,
   type OperationSource,
-} from '@byok-sdk/protocol/extension-preview';
-import {
-  hash,
-  occurrenceOfIntentKey,
-  type LedgerState,
-} from '@byok-sdk/server/execution-core';
-import { canonical } from '@byok-sdk/server/execution-core/canonical';
+  inspectOperation,
+  logicalId,
+} from '@byok-sdk/host';
+import { type LedgerState, occurrenceOfIntentKey } from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
+import { canonical } from '@byok-sdk/kernel';
 import { BridgeError } from '../../bridge/protocol.ts';
 import type { ProductToolsetPolicy } from '../permissions/product-toolsets.ts';
 import { productToolRules, toolKey, type ToolDecision, type ToolDecisionStore } from '../permissions/tool-rules.ts';

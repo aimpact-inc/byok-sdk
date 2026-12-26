@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as sleepWithAbort } from 'node:timers/promises';
-import type { ChannelPort, PushRoute } from '@byok-sdk/bot-collaboration/host-kit';
+import type { ChannelPort, PushRoute } from '@byok-sdk/bot-collaboration';
 import {
   IM_ROBOT_PUSH_CHANNELS,
   type ImPushDeliveryResult,

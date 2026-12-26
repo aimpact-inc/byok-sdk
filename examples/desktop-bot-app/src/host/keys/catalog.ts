@@ -1,6 +1,7 @@
 import type { BotExecutionTemplate } from '@byok-sdk/bot-collaboration';
-import { exactProviderProfileBinding, inspectProviderProfileStore, SqliteProviderProfileStore, type ModelProviderProfile } from '@byok-sdk/keys';
-import { isLogicalModelId, MODEL_PROFILES, type ModelProfile } from '@byok-sdk/protocol';
+import { SqliteProviderProfileStore, inspectProviderProfileStore } from '@byok-sdk/device';
+import { type ModelProviderProfile, exactProviderProfileBinding } from '@byok-sdk/runtime';
+import { MODEL_PROFILES, type ModelProfile, isLogicalModelId } from './model-profiles.ts';
 
 /** Matches a Pi provider profile's configured model to a built-in SDK logical model profile, when one exists (ADR-064 D2). */
 function piModelProfile(model: string): ModelProfile | undefined {

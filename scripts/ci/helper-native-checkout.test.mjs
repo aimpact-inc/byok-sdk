@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { agentMemoryHelperSourceDigest, agentMemoryHelperSourceFiles } from '../../packages/client/scripts/agent-memory-helper-source.mjs';
+import { agentMemoryHelperSourceDigest, agentMemoryHelperSourceFiles } from '@byok-sdk/platform';
 
 const sourcePath = 'packages/client/native/agent-memory-fs';
 const attributes = readFileSync(new URL('../../.gitattributes', import.meta.url), 'utf8').replace(/\r\n/g, '\n');

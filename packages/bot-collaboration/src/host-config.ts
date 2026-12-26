@@ -1,17 +1,16 @@
-import { buildHandoffPack, PROVIDER_ENUM_MAX, type HandoffPackBudgets } from '@byok-sdk/protocol';
+import { PROVIDER_ENUM_MAX } from '@byok-sdk/wire';
+import { type HandoffPackBudgets, buildHandoffPack } from './handoff-pack.js';
+import { type Intent, type LedgerState, time } from '@byok-sdk/host';
 import {
-  HostExecutionCore,
-  hash,
-  time,
   type ApplicationRows,
   type ExecutionServer,
+  HostExecutionCore,
   type HostLedger,
   type HostRowTransaction,
-  type Intent,
-  type LedgerState,
   type MessageTransaction,
   type OutcomeTransaction,
-} from '@byok-sdk/server/execution-core';
+} from '@byok-sdk/host/node';
+import { hash } from '@byok-sdk/kernel';
 import { DEFAULT_INSTRUCTION_MAX_BYTES, minimumInstructionBytes, withHostInstruction } from './rules/context.js';
 import { stateOf, type CollaborationState, type Turn } from './model.js';
 import { ownerThreadId } from './rules/threads.js';

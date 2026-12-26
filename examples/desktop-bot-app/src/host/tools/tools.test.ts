@@ -2,7 +2,12 @@ import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { isSkillPackPathSafe, SKILL_PACK_FILE_MAX_BYTES, SKILL_PACK_MAX_BYTES, SKILL_PACK_MAX_FILES } from '@byok-sdk/core';
+import {
+  SKILL_PACK_FILE_MAX_BYTES,
+  SKILL_PACK_MAX_BYTES,
+  SKILL_PACK_MAX_FILES,
+  isSkillPackPathSafe,
+} from '@byok-sdk/device';
 import { describe, expect, it, vi } from 'vitest';
 import { CATALOG, catalogEntryFolder, materializeCatalogEntry, type CatalogEntry } from './catalog.ts';
 import { productCatalog, toolsDomain } from './domain.ts';

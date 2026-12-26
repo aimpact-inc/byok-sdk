@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
-import { copySdkNativeAssets } from '@byok-sdk/client';
+import { copySdkNativeAssets } from '@byok-sdk/worker';
 
 const root = await mkdtemp(path.join(tmpdir(), 'sdk-native-sea-'));
 const assets = path.join(root, 'assets');

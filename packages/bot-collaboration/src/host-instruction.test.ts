@@ -1,5 +1,6 @@
 import { afterEach, expect, it } from 'vitest';
-import { HostLedger, type ExecutionTemplate } from '@byok-sdk/server/execution-core';
+import type { ExecutionTemplate } from '@byok-sdk/host';
+import { HostLedger } from '@byok-sdk/host/node';
 import { botLedgerOptions } from './compaction';
 import { BotCollaboration, type BotOptions } from './host';
 import { template } from './k4-fixtures.test-support';

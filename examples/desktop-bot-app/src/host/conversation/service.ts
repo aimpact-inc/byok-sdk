@@ -1,16 +1,31 @@
 import path from 'node:path';
 import {
-  botRoutines, PROPOSE_RULE_ACTION, stateOf, threadFacts, ThreadError, turnForIntent, turnIntentKey, type Autonomy, type Card, type CollaborationState,
-  type ConfirmableSpec, type MessageRef, type ProposeRuleDraft, type Turn, type TurnCancelResult,
-} from '@byok-sdk/bot-collaboration/host-kit';
+  type CollaborationState,
+  botRoutines,
+  stateOf,
+  threadFacts,
+} from '@byok-sdk/bot-collaboration';
+import {
+  type Autonomy,
+  type Card,
+  type ConfirmableSpec,
+  type MessageRef,
+  PROPOSE_RULE_ACTION,
+  type ProposeRuleDraft,
+  ThreadError,
+  type Turn,
+  type TurnCancelResult,
+  turnForIntent,
+  turnIntentKey,
+} from '@byok-sdk/bot-collaboration/rules';
 import { mainThreadId, threadReview } from '@byok-sdk/bot-collaboration/rules';
 import { DEFAULT_GENUI_RUNTIME, type GenUiRuntime } from '../genui/config.ts';
 import { reportView, widgetView } from '../genui/project.ts';
 import { widgetIdOf } from '../reports/defaults.ts';
-import type { ByokServer } from '@byok-sdk/server';
+import type { ByokServer } from '@byok-sdk/host/node';
 import { LiveTimelineFold, todoProgress, type TodoProgress } from '../activity/cards.ts';
-import type { LedgerState } from '@byok-sdk/server/execution-core';
-import { hash } from '@byok-sdk/server/execution-core/canonical';
+import type { LedgerState } from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import type { BotResourceModelRefusal, BotSkillRefusal, BotToolsetRefusal } from '../../bridge/domains/bot.ts';
 import { BridgeError } from '../../bridge/protocol.ts';
 import { isRemoteBridgeCaller, RemoteMethodForbiddenError } from '../connect/caller-origin.ts';

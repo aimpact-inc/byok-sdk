@@ -15,9 +15,9 @@
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { classifyPiCatalogModel } from '../../packages/keys/src/pi-model-catalog';
-import { PI_MODEL_APIS } from '../../packages/keys/src/pi-model-config';
-import { MODEL_PROVIDER_VENDORS } from '../../packages/keys/src/provider-catalog';
+import { classifyPiCatalogModel } from '../../examples/desktop-bot-app/src/keys/pi-model-catalog';
+import { PI_MODEL_APIS } from '@byok-sdk/runtime';
+import { MODEL_PROVIDER_VENDORS } from '../../examples/desktop-bot-app/src/keys/provider-catalog';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export const PI_MODEL_CATALOG_FILE = path.join(repoRoot, 'packages/keys/src/pi-model-catalog.generated.ts');

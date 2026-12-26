@@ -4,7 +4,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CodexAdapter } from '@byok-sdk/client';
+import { CodexAdapter } from '@byok-sdk/worker/codex';
 import { afterEach, expect, it } from 'vitest';
 import { main } from './cli';
 import { FAKE_CAPACITY_REASON, FakeMeasurementAdapter, type FakeBehavior } from './fake-runtime.test-support';

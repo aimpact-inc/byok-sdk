@@ -9,8 +9,8 @@
  * passes, never its own idea of a tombstone.
  */
 import { describe, expect, it } from 'vitest';
-import { contentHash, type TenantId } from '@byok-sdk/core';
-import type { TaskArchiveStoreInput, TaskRedactionCodec } from '@byok-sdk/cloud';
+import { type TenantId, contentHash } from '@byok-sdk/kernel';
+import type { TaskArchiveStoreInput, TaskRedactionCodec } from '@byok-sdk/store';
 import { TENANT_A, TENANT_B } from './fixtures';
 import { withCloudComposition, type CloudCompositionFactory, type CloudCompositionHandle } from './harness';
 

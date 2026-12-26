@@ -1,22 +1,22 @@
-import { NEWEST_FIRST, type RowPlace } from '@byok-sdk/core';
+import { NEWEST_FIRST, type Place } from '@byok-sdk/store';
+import { LATER_MS } from '../rules/cards.js';
 import {
   CARD_APPROVAL_START_MS,
-  CARD_UNKNOWN_FIND_MS,
-  THREAD_AUTO_CLOSE_AFTER_MS,
-  THREAD_REVIEW_AFTER_MS,
-  type BotRow,
-  type CardEndRow,
+  type CardEnd,
   type CardRow,
   type CardStep,
   type CardTarget,
-  type QuestionRow,
-  type RootRow,
-  type RuleRow,
+  type Lane,
+  type Question,
+  type Root,
+  type Row,
+  type Rule,
   type RuleScope,
   type SlotsOf,
+  THREAD_AUTO_CLOSE_AFTER_MS,
+  THREAD_REVIEW_AFTER_MS,
   type ThreadRow,
   type ThreadRowStatus,
-  type TurnLane,
   type TurnRow,
 } from './types.js';
 
@@ -50,7 +50,7 @@ export type BotArea = (typeof BOT_AREAS)[keyof typeof BOT_AREAS];
 /** Secondary index queries over `extension_places` for `bot.thread` (all O(1) / O(page)). */
 export type ThreadFind =
   | { readonly kind: 'ready_main'; readonly botId: string }
-  | { readonly kind: 'ready'; readonly botId: string; readonly lane: TurnLane }
+  | { readonly kind: 'ready'; readonly botId: string; readonly lane: Lane }
   | { readonly kind: 'blocked'; readonly botId: string }
   | { readonly kind: 'blocked_by'; readonly rootId: string }
   | { readonly kind: 'with_work'; readonly botId: string }
@@ -112,18 +112,18 @@ export function slotsRowKey(of: SlotsOf): string {
 }
 
 /** Settled #14: whether the owner stopped the Bot at or after `timestamp`. */
-export function botHasStoppedSince(bot: Pick<BotRow, 'standing' | 'stoppedAt'>, timestamp: number): boolean {
+export function botHasStoppedSince(bot: Pick<Row, 'standing' | 'stoppedAt'>, timestamp: number): boolean {
   return bot.standing !== 'active' || (bot.stoppedAt !== null && timestamp <= bot.stoppedAt);
 }
 
 /** Settled #14: Bot clock strictly advances past `stoppedAt` so post-stop work is never cancelled as pre-stop. */
-export function botClock(bot: Pick<BotRow, 'stoppedAt'>, now: number): number {
+export function botClock(bot: Pick<Row, 'stoppedAt'>, now: number): number {
   if (bot.stoppedAt === null) return now;
   return Math.max(now, bot.stoppedAt + 1);
 }
 
 /** Correction #18: sum per-thread self-continuation counts (zero duplicate stored `continuation` field). */
-export function rootContinuationTotal(root: Pick<RootRow, 'threadContinuations'>): number {
+export function rootContinuationTotal(root: Pick<Root, 'threadContinuations'>): number {
   let sum = 0;
   for (const count of Object.values(root.threadContinuations)) sum += count;
   return sum;
@@ -225,8 +225,8 @@ function newestFirstAt(ms: number): bigint {
 }
 
 /** Secondary `extension_places` entries for `bot.thread` (exact `rows.rs` parity). */
-export function placesForThread(thread: ThreadRow): RowPlace[] {
-  const places: RowPlace[] = [];
+export function placesForThread(thread: ThreadRow): Place[] {
+  const places: Place[] = [];
   const push = (find: ThreadFind, at: bigint) => {
     const { index, group } = threadFindIndex(find);
     places.push({ index, group, at });
@@ -304,11 +304,11 @@ export function wakeForThread(thread: ThreadRow): bigint | null {
   return min === null ? null : BigInt(min);
 }
 
-export function placesForCard(card: CardRow): RowPlace[] {
+export function placesForCard(card: CardRow): Place[] {
   return [{ index: TURN_PLACE_INDEX, group: card.turn, at: 0n }];
 }
 
-export function placesForCardEnd(end: CardEndRow): RowPlace[] {
+export function placesForCardEnd(end: CardEnd): Place[] {
   if (
     end.ending.ending === 'approved'
     && end.ending.outcome.outcome === 'unknown'
@@ -319,31 +319,31 @@ export function placesForCardEnd(end: CardEndRow): RowPlace[] {
   return [];
 }
 
-export function wakeForCardEnd(end: CardEndRow): bigint | null {
+export function wakeForCardEnd(end: CardEnd): bigint | null {
   if (
     end.ending.ending === 'approved'
     && end.ending.outcome.outcome === 'unknown'
     && end.ending.outcome.later.later === 'open'
   ) {
-    return BigInt(end.ending.outcome.at + CARD_UNKNOWN_FIND_MS);
+    return BigInt(end.ending.outcome.at + LATER_MS);
   }
   return null;
 }
 
-export function placesForQuestion(question: QuestionRow): RowPlace[] {
+export function placesForQuestion(question: Question): Place[] {
   return [{ index: TURN_PLACE_INDEX, group: question.turn, at: 0n }];
 }
 
-export function placesForRule(rule: RuleRow): RowPlace[] {
+export function placesForRule(rule: Rule): Place[] {
   if (rule.allowedDigest === null) return [];
   return [{ index: RULE_OWNER_INDEX, group: rule.owner, at: newestFirstAt(rule.changedAt) }];
 }
 
-export function placesForRoot(root: RootRow): RowPlace[] {
+export function placesForRoot(root: Root): Place[] {
   if (root.reports === null) return [];
   return [{ index: ROOT_REPORTS_DUE_INDEX, group: root.bot, at: BigInt(root.reports.dueAt) }];
 }
 
-export function wakeForRoot(root: RootRow): bigint | null {
+export function wakeForRoot(root: Root): bigint | null {
   return root.reports === null ? null : BigInt(root.reports.dueAt);
 }

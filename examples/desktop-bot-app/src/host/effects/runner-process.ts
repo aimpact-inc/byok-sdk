@@ -4,8 +4,8 @@
  * lines and ends the group; the session (`sessions.ts`) owns what each message means.
  */
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import type { OwnedTreeJob } from '@byok-sdk/client/adapters';
-import { resolveSystemTool } from '@byok-sdk/core/system-tool';
+import type { OwnedTreeJob } from '@byok-sdk/platform';
+import { resolveSystemTool } from '@byok-sdk/platform';
 import { runnerToHostSchema, RUNNER_LINE_MAX_BYTES, type HostToRunner, type RunnerToHost } from '../../effects/protocol.ts';
 
 /** How the Host starts the runner: its own executable (and entry, in dev), then the runner's argv command. */
@@ -185,7 +185,7 @@ export class RunnerProcess {
     if (pid === undefined || this.#killed || !this.#alive) return;
     const assign = this.#jobObject
       ? this.#jobObject.assign(pid)
-      : import('@byok-sdk/client/adapters').then(({ assignOwnedProcessToJob }) =>
+      : import('@byok-sdk/platform').then(({ assignOwnedProcessToJob }) =>
           assignOwnedProcessToJob(pid, this.#nativeAssetRoot === undefined ? undefined : { nativeAssetRoot: this.#nativeAssetRoot }));
     const pending = assign.then(job => {
       if (this.#killed) {

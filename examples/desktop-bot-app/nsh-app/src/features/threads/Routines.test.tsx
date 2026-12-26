@@ -1,7 +1,7 @@
 import { describe, expect, open, test } from "nsh/test";
 import type { BotAutonomyView } from "../../../../src/host/autonomy/view.ts";
 import type { RoutineView } from "../../../../src/host/routines/view.ts";
-import { mainThread } from "../threads/testkit.ts";
+import { mainThread } from "./testkit.ts";
 
 type Call = { method: string; params: any };
 

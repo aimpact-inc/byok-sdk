@@ -1,16 +1,13 @@
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BotCollaboration, botLedgerOptions, type BotOptions } from '@byok-sdk/bot-collaboration';
-import {
-  type ChannelPort,
-  type InboundMessage,
-} from '@byok-sdk/bot-collaboration/host-kit';
+import type { ChannelPort, InboundMessage } from '@byok-sdk/bot-collaboration';
 import { template } from '@byok-sdk/bot-collaboration/testing';
 import { openLTestHost, ResultStubAdapter, type LTestHost, type ResultStubSession } from '@byok-sdk/bot-collaboration/testing/host';
-import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/client';
-import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
-import { HostLedger } from '@byok-sdk/server/execution-core';
-import { channelContract, type ChannelContractHarness } from '../../../../../packages/bot-collaboration/src/channel-contract.ts';
+import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
+import { HostLedger } from '@byok-sdk/host/node';
+import { type ChannelContractHarness, channelContract } from '@byok-sdk/bot-collaboration';
 import type { CliResult } from '../cli-connectors/cli.ts';
 import { createDingtalkRobotPushPort, DingtalkRobotClient, type StreamWebSocketLike } from './dingtalk-client.ts';
 import { createFeishuPushPort, feishuIdempotencyKey } from './feishu-port.ts';

@@ -6,8 +6,8 @@
  * `RuntimeAdapter`'s started `Session.events` observes every `tool_use` directly on the Host before
  * spill, batching, or egress coalescing, and persists touched file paths into `HostStore.topic_files`.
  */
-import type { RuntimeAdapter, Session } from '@byok-sdk/client';
-import { delegateAdmissionDetection } from '@byok-sdk/client/adapters';
+import type { RuntimeAdapter, Session } from '@byok-sdk/runtime';
+import { delegateAdmissionDetection } from '@byok-sdk/runtime';
 
 const FILE_PATH_KEYS = [
   'path', 'file', 'file_path', 'filePath', 'target_file', 'targetFile', 'filename', 'old_path', 'new_path', 'TargetFile', 'AbsolutePath',

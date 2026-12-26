@@ -1,7 +1,7 @@
-import type { TurnCancelResult } from '@byok-sdk/bot-collaboration/host-kit';
-import type { AgentEventSpill } from '@byok-sdk/protocol';
+import type { TurnCancelResult } from '@byok-sdk/bot-collaboration/rules';
+import type { AgentEventSpill } from '@byok-sdk/wire';
 import type { SurfaceSummaryEnvelope } from '@aimpact-inc/gen-ui-host';
-import { logicalId } from '@byok-sdk/protocol/extension-preview';
+import { logicalId } from '@byok-sdk/host';
 import type { BridgeErrorCode, BridgeMethods, HostState } from '../../bridge/protocol.ts';
 import type { WidgetItemId } from '../../widgets/spec.ts';
 import type {

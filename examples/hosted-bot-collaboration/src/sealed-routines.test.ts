@@ -1,8 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { hash, type FrozenSubmitPort, type Json, type RoutineDefinition, type SealedAgentExecutionInput } from '@byok-sdk/server/execution-core';
+import type {
+  FrozenSubmitPort,
+  Json,
+  RoutineDefinition,
+  SealedAgentExecutionInput,
+} from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import { sealRoutineTemplate, template } from '@byok-sdk/example-host-execution-core/test-support';
-import { routineCalendar, type SealedRoutineAction, SealedRoutineVersionError, SYSTEM_PROMPT } from '@byok-sdk/bot-collaboration/host-kit';
+import {
+  type SealedRoutineAction,
+  SealedRoutineVersionError,
+  routineCalendar,
+} from '@byok-sdk/bot-collaboration';
+import { SYSTEM_PROMPT } from '@byok-sdk/bot-collaboration/rules';
 import type { SealedRoutineTemplate } from '@byok-sdk/bot-collaboration/rules';
 import { seedCollaboration, SYNC_OPTIONS } from '@byok-sdk/bot-collaboration/testing';
 import { HostedCommandEntry, type EntryCaller } from './entry';

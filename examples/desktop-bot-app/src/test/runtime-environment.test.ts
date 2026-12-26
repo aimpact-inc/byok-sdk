@@ -1,8 +1,9 @@
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import * as runtimeAdapters from '@byok-sdk/client/adapters';
-import { fakeRuntimeAdapter, InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
+import * as runtimeAdapters from '@byok-sdk/worker';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
+import { fakeRuntimeAdapter } from '@byok-sdk/worker/testing';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { composeHost } from '../host/compose.ts';
 import { offlineFetch } from '../host/effects/fake-tools.ts';

@@ -2,7 +2,11 @@
 // Select a separate Host database explicitly; never point it at an Agent home
 // or the daemon's SDK store. Acceptance uses SQLite and stub runtimes only.
 import { DatabaseSync } from 'node:sqlite';
-import { readSqliteFileUnchanged, SQLITE_USER_OBJECT, sqliteOpenPath } from '@byok-sdk/core/sqlite-node';
+import {
+  SQLITE_USER_OBJECT,
+  readSqliteFileUnchanged,
+  sqliteOpenPath,
+} from '@byok-sdk/store/sqlite';
 
 export interface HostSnapshot<T> { readonly revision: number; readonly value: T; }
 

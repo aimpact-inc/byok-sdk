@@ -6,7 +6,7 @@
  * No product code or storage format is modified here.
  */
 import { createHash } from 'node:crypto';
-import type { HandoffPackBudgets } from '@byok-sdk/protocol';
+import type { HandoffPackBudgets } from '../../handoff-pack.js';
 import {
   DEFAULT_CONTEXT_MAX_BYTES,
   DEFAULT_HANDOFF_BUDGETS,

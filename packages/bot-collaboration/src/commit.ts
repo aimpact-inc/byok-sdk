@@ -1,4 +1,15 @@
-import { concludeOccurrence, enqueue, project, promoteOccurrence, taskId as taskIdOf, type ApplicationRows, type ExecutionTemplate, type HostLedger, type Intent, type Json, type LedgerState } from '@byok-sdk/server/execution-core';
+import {
+  type ExecutionTemplate,
+  type Intent,
+  type Json,
+  type LedgerState,
+  concludeOccurrence,
+  enqueue,
+  project,
+  promoteOccurrence,
+  taskId as taskIdOf,
+} from '@byok-sdk/host';
+import type { ApplicationRows, HostLedger } from '@byok-sdk/host/node';
 import { intentFor, stateOf, type CollaborationState, type Turn, type TurnFailure } from './model.js';
 import { admitLedgerWouldDo } from './ledger-compatibility.js';
 import { intentRows } from './intents.js';
@@ -178,7 +189,7 @@ export function supersedeWaitingRoutine(s: LedgerState, turn: Turn, now: number,
 /** What a connector's `start` receives (ADR-058 D4): the card id, the confirmed branch and draft, and the run deadline. */
 export interface CardStart { readonly id: string; readonly action: string; readonly draft: Json; readonly deadlineAt: number }
 /** What a connector's optional `find` receives (T31, Settled #13) to look up an `unknown` card's outcome. */
-export interface CardFind { readonly id: string; readonly action: string; readonly draft: Json }
+export interface Find { readonly id: string; readonly action: string; readonly draft: Json }
 /**
  * The two-phase card connector of L and H (ADR-058 D4, T31). `start` returns once it has taken the card over; a throw
  * means it did not. The effect ends with the Host's `settleCard`. `signal` aborts when the Host gives the run up.
@@ -187,7 +198,7 @@ export interface CardFind { readonly id: string; readonly action: string; readon
  */
 export interface CardConnector {
   start(card: CardStart, signal: AbortSignal): Promise<void> | void;
-  find?(card: CardFind, signal: AbortSignal): Promise<CardSettle | undefined> | CardSettle | undefined;
+  find?(card: Find, signal: AbortSignal): Promise<CardSettle | undefined> | CardSettle | undefined;
 }
 export function hasClaimableCardRun(
   cards: CollaborationState['cards'],

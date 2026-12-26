@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { InMemorySecretStore } from '@byok-sdk/keys';
+import { InMemorySecretStore } from '@byok-sdk/platform';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MICROSOFT_LINK_ORIGINS, MICROSOFT_SERVICE_SCOPES, type MicrosoftService } from '../../bridge/domains/microsoft.ts';
 import type { OneDriveSaveTarget } from '../../bridge/domains/onedrive.ts';

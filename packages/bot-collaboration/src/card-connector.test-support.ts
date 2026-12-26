@@ -1,5 +1,5 @@
-import type { Json } from '@byok-sdk/server/execution-core';
-import type { BotCollaboration } from './index';
+import type { Json } from '@byok-sdk/host';
+import type { BotCollaboration } from './host';
 import type { CardConnector, CardStart } from './commit';
 
 /** A test connector that settles each started card itself, as a short ADR-058 D4 action does. */

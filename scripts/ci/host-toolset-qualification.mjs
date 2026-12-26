@@ -5,15 +5,15 @@ import { isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 import { expect, test } from 'vitest';
 import { createEnvelope } from '../../packages/protocol/dist/index.js';
-import { readClientPiRuntimePin } from '../../packages/client/src/adapters/pi/client-manifest';
-import { MINIMUM_CODEX_VERSION } from '../../packages/client/src/adapters/codex/codex-version';
-import { createDaemon } from '../../packages/client/src/daemon/create-daemon';
-import { testScratchRoot } from '../../packages/client/src/__tests__/fixtures/execution-scratch';
-import { FRESH_DAEMON_EGRESS, FRESH_OFFER } from '../../packages/client/src/__tests__/fixtures/fresh-offer';
-import { freshTestAgentRef } from '../../packages/client/src/__tests__/fixtures/test-agent';
-import { TestServer } from '../../packages/client/src/__tests__/fixtures/test-server';
-import { baseEnv, createSandbox, fileEgress, withProcessEnv } from '../../packages/client/src/__tests__/runtime-contract/contract';
-import { CONTRACT_REPLY_CHUNKS, mcpTool, startLoopbackProvider } from '../../packages/client/src/__tests__/runtime-contract/loopback';
+import { readClientPiRuntimePin } from '@byok-sdk/worker';
+import { MINIMUM_CODEX_VERSION } from '@byok-sdk/worker';
+import { createDaemon } from '@byok-sdk/device';
+import { testScratchRoot } from '../../packages/platform/src/__tests__/fixtures/execution-scratch';
+import { FRESH_DAEMON_EGRESS, FRESH_OFFER } from '../../packages/device/src/__tests__/fixtures/fresh-offer';
+import { freshTestAgentRef } from '../../packages/device/src/__tests__/fixtures/test-agent';
+import { TestServer } from '../../packages/device/src/__tests__/fixtures/test-server';
+import { baseEnv, createSandbox, fileEgress, withProcessEnv } from '../../packages/worker/src/__tests__/runtime-contract/contract';
+import { CONTRACT_REPLY_CHUNKS, mcpTool, startLoopbackProvider } from '../../packages/worker/src/__tests__/runtime-contract/loopback';
 
 if (process.env.GITHUB_ACTIONS !== 'true' || process.env.BYOK_HOST_TOOLSET_QUALIFICATION !== '1' ||
     process.platform !== 'darwin' || process.arch !== 'arm64') {

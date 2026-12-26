@@ -7,12 +7,21 @@ import { PassThrough } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  InMemorySecretStore, LinuxSecretServiceSecretStore, ProviderRegistry, modelProviderSecretName, SqliteProviderProfileStore,
-  type ModelProviderSecretName, type ProviderConfiguration, type ProviderStatus, type SecretStore,
-} from '@byok-sdk/keys';
-import type { RuntimeAdapter } from '@byok-sdk/client';
-import { MODEL_PROFILES } from '@byok-sdk/protocol';
-import type { ExecutionTemplate } from '@byok-sdk/server/execution-core';
+  type ModelProviderSecretName,
+  type ProviderConfiguration,
+  ProviderRegistry,
+  type ProviderStatus,
+  SqliteProviderProfileStore,
+  modelProviderSecretName,
+} from '@byok-sdk/device';
+import {
+  InMemorySecretStore,
+  LinuxSecretServiceSecretStore,
+  type SecretStore,
+} from '@byok-sdk/platform';
+import type { RuntimeAdapter } from '@byok-sdk/runtime';
+import { MODEL_PROFILES } from '../host/keys/model-profiles.ts';
+import type { ExecutionTemplate } from '@byok-sdk/host';
 import { executionCatalog } from '../host/conversation/catalog.ts';
 import { CREATE_BOT_GUIDANCE } from '../host/conversation/create-bot-guidance.ts';
 import { INSTALL_PLUGIN_GUIDANCE } from '../host/plugins/creator-protocol.ts';

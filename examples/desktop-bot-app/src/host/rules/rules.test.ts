@@ -2,10 +2,14 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mcpToolApprovalSummary } from '@byok-sdk/client';
+import { mcpToolApprovalSummary } from '@byok-sdk/device';
 import { botLedgerOptions } from '@byok-sdk/bot-collaboration';
-import { defaultActionDigest, NO_ACCOUNT_TARGET, PROPOSE_RULE_ACTION } from '@byok-sdk/bot-collaboration/host-kit';
-import { HostLedger } from '@byok-sdk/server/execution-core';
+import {
+  NO_ACCOUNT_TARGET,
+  PROPOSE_RULE_ACTION,
+  defaultActionDigest,
+} from '@byok-sdk/bot-collaboration/rules';
+import { HostLedger } from '@byok-sdk/host/node';
 import { createPermissionsController, permissionsStore, readPermissions, permissionsFile } from '../permissions/domain.ts';
 import { approvalToolTarget, type ConnectedServer, connectedToolRules, toolDecisionStore } from '../permissions/tool-rules.ts';
 import type { ProductToolsetPolicy } from '../permissions/product-toolsets.ts';

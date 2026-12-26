@@ -1,4 +1,4 @@
-import type { RuntimeOperationStartInput } from '@byok-sdk/client';
+import type { RuntimeOperationStartInput } from '@byok-sdk/runtime';
 
 /** A client of the actual task-scoped gateway, for fixtures that stand in for an MCP-aware engine. */
 export async function connectTestMcp(start: RuntimeOperationStartInput, server: string) {

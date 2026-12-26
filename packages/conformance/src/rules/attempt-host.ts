@@ -6,27 +6,29 @@
 import { randomUUID } from 'node:crypto';
 import {
   AGENT_HOME_CONTRACT_CAPABILITY,
-  createByokCloud,
-  createHmacTokenSigner,
-  createInProcessMailboxWake,
-  isCloudError,
   type ByokCloud,
   type ByokCloudOptions,
   type InboundRefusalReason,
+  createByokCloud,
+  createHmacTokenSigner,
+} from '@byok-sdk/host';
+import {
   type TaskAbandonCause,
   type TaskAttempt,
-} from '@byok-sdk/cloud';
-import type { TenantId } from '@byok-sdk/core';
-import { generateEd25519KeyPair } from '@byok-sdk/core/crypto';
+  createInProcessMailboxWake,
+  isCloudError,
+} from '@byok-sdk/store';
+import type { TenantId } from '@byok-sdk/kernel';
+import { generateEd25519KeyPair } from '@byok-sdk/wire';
 import {
   BYOK_MESSAGES_PATH,
   BYOK_PAIR_PATH,
-  decodeEnvelope,
+  type Envelope,
   MessagesSendResponseSchema,
   PairResponseSchema,
-  PROTOCOL_VERSION,
-  type Envelope,
-} from '@byok-sdk/protocol';
+  VERSION,
+  decodeEnvelope,
+} from '@byok-sdk/wire';
 import { TENANT_A } from '../cloud/fixtures';
 import type { AttemptState, AttemptTable, Command, Message, Outcome, Phase, Report } from './attempt-table';
 
@@ -145,7 +147,7 @@ export class AttemptHost {
       expectedDeviceDigest: null,
     }));
     await this.#send(device, 'conn.hello', undefined, {
-      protocolVersions: [PROTOCOL_VERSION],
+      protocolVersions: [VERSION],
       harnesses: executors.map((id) => ({ id, capabilities: { selectionModes: ['device-default'], effort: false } })),
       capabilities: [AGENT_HOME_CONTRACT_CAPABILITY],
       deviceId: device.deviceId,
@@ -214,7 +216,7 @@ export class AttemptHost {
   /** The payload goes out as it is, so that the entry and not this test refuses an invalid one. */
   async #send(device: PairedDevice, type: string, taskId: string | undefined, payload: Record<string, unknown>) {
     const id = randomUUID();
-    const envelope = { v: PROTOCOL_VERSION, id, ts: this.composition.options.clock.now().toISOString(), type, ...(taskId === undefined ? {} : { task_id: taskId }), payload };
+    const envelope = { v: VERSION, id, ts: this.composition.options.clock.now().toISOString(), type, ...(taskId === undefined ? {} : { task_id: taskId }), payload };
     const answer = await this.#post(BYOK_MESSAGES_PATH, { messages: [envelope] }, device.accessToken);
     const outcome = MessagesSendResponseSchema.parse(answer).outcomes[0]!;
     if (outcome.outcome !== 'rejected') return undefined;

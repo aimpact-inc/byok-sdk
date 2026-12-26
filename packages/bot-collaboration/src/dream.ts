@@ -1,6 +1,21 @@
-import { buildDreamInstruction, buildHandoffPack, checkRoutineSchedule, targetsPi } from '@byok-sdk/protocol';
-import { concludeOccurrence, hash, occurrenceIntentKey, occurrenceOfIntentKey, promoteOccurrence, routineCommands, setLifecycle, time,
-  type ExecutionTemplate, type HostOccurrenceRoutineDefinition, type HostOccurrenceRun, type LedgerState, type Routine } from '@byok-sdk/server/execution-core';
+import { checkRoutineSchedule, targetsPi } from '@byok-sdk/wire';
+import { buildDreamInstruction } from './dream-wire.js';
+import { buildHandoffPack } from './handoff-pack.js';
+import {
+  type ExecutionTemplate,
+  type HostOccurrenceRoutineDefinition,
+  type HostOccurrenceRun,
+  type LedgerState,
+  type Routine,
+  concludeOccurrence,
+  occurrenceIntentKey,
+  occurrenceOfIntentKey,
+  promoteOccurrence,
+  routineCommands,
+  setLifecycle,
+  time,
+} from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import { json, stateOf, type CollaborationState, type Turn } from './model.js';
 import { BOT_DREAM, dreamTable, ROUTINE_LATE_AFTER_MS, routineCalendar } from './routines.js';
 import { handoffFrameBytes, handoffTurn, type ContextTurn } from './rules/context.js';

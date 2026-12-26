@@ -1,5 +1,9 @@
-import { requestTaskAssertion } from '@byok-sdk/client/assertion-client';
-import { McpServerToolError, serveMcpOverStdio, type McpServerToolCall } from '@byok-sdk/client/mcp-server';
+import { requestTaskAssertion } from '@byok-sdk/device';
+import {
+  type McpServerToolCall,
+  McpServerToolError,
+  serveMcpOverStdio,
+} from '@byok-sdk/device/mcp-server';
 import {
   OUTLOOK_AGENDA_INPUT_SCHEMA, OUTLOOK_AGENDA_TOOL, OUTLOOK_CREATE_DRAFT_INPUT_SCHEMA, OUTLOOK_CREATE_DRAFT_TOOL,
   OUTLOOK_LIMITS, OUTLOOK_TOOL_ROUTES, OUTLOOK_TOOLSET_AUDIENCE, OUTLOOK_TOOLSET_ID, type OutlookOutcome,

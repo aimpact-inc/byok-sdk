@@ -1,8 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
-import { RuntimeExecutionFailure } from '@byok-sdk/client';
-import type { CreateByokServerOptions } from '@byok-sdk/server';
-import { hash, taskId } from '@byok-sdk/server/execution-core';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import type { CreateByokServerOptions } from '@byok-sdk/host';
+import { taskId } from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import { openHost, template, type TestHost } from './test-support';
 
 let host: TestHost;

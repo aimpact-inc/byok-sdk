@@ -14,12 +14,15 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@byok-sdk/server": "workspace:*",
+    "@byok-sdk/device": "workspace:*",
+    "@byok-sdk/host": "workspace:*",
+    "@byok-sdk/platform": "workspace:*",
+    "@byok-sdk/runtime": "workspace:*",
+    "@byok-sdk/store": "workspace:*",
+    "@byok-sdk/wire": "workspace:*",
+    "@byok-sdk/worker": "workspace:*",
     "@hono/node-server": "^2.1.3",
-    "hono": "^5.0.0",
-    "@byok-sdk/client": "workspace:*",
-    "@byok-sdk/protocol": "workspace:*",
-    "@byok-sdk/core": "workspace:*"
+    "hono": "^5.0.0"
   },
   "devDependencies": {
     "@types/node": "^24",

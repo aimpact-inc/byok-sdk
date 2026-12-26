@@ -1,13 +1,14 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { serve } from '@hono/node-server';
-import { createByokServer, type ByokServer } from '@byok-sdk/server';
-import { createDaemonWithAdapters, type Daemon, type AgentEgressPolicy, type DaemonConfig } from '@byok-sdk/client';
+import { type ByokServer, createByokServer } from '@byok-sdk/host/node';
+import { type Daemon, type DaemonConfig, createDaemonWithAdapters } from '@byok-sdk/device';
+import type { AgentEgressPolicy } from '@byok-sdk/wire';
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { BotStubAdapter, waitForReady, waitForTaskCleanup } from './goal-btw.test-support';
 import { HostFormatError, HostRevisionConflict, SqliteGoalBtwStore } from './goal-btw-store';

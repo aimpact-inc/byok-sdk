@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { REQUEST_RECEIPT_PREFIXES } from '@byok-sdk/cloud';
+import { REQUEST_RECEIPT_PREFIXES } from '@byok-sdk/store';
 import { TENANT_A, TENANT_B, registration } from './fixtures';
 import { withCloudComposition, type CloudCompositionFactory } from './harness';
 

@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-  DEVICE_ASSERTION_SCHEMA_ID,
-  TASK_ASSERTION_SCHEMA_ID,
-  tenantId,
-  type DeviceAssertionReplayAuthority,
-} from '@byok-sdk/core';
+import { tenantId } from '@byok-sdk/kernel';
+import type { DeviceAssertionReplayAuthority } from '@byok-sdk/store';
+import { DEVICE_ASSERTION_SCHEMA_ID, TASK_ASSERTION_SCHEMA_ID } from '@byok-sdk/wire';
 
 export interface DeviceAssertionReplayCompositionHandle {
   readonly replay: DeviceAssertionReplayAuthority;

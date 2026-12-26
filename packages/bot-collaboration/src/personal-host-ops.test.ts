@@ -3,9 +3,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, expect, it, vi } from 'vitest';
-import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/client';
-import { InMemoryDeviceCredentialBackend, stubRuntimeDescriptor } from '@byok-sdk/client/testing';
-import { hash, taskId } from '@byok-sdk/server/execution-core';
+import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
+import { stubRuntimeDescriptor } from '@byok-sdk/runtime/testing';
+import { taskId } from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import { policy, template } from './k4-fixtures.test-support';
 import { testProviderOptions } from './provider-options.test-support';
 import { ResultStubAdapter } from './l-test-host.test-support';
@@ -17,7 +19,7 @@ import {
   PersonalHostPairingError,
   type PersonalHost,
   type PersonalHostOptions,
-} from './personal-host';
+} from '../../../examples/desktop-bot-app/src/host/personal-host';
 
 const roots: string[] = [];
 const hosts = new Set<PersonalHost>();

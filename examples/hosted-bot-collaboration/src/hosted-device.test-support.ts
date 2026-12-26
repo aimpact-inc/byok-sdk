@@ -2,11 +2,11 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createAgentHomeProjectionConsumer, createDaemonWithAdapters } from '@byok-sdk/client';
-import type { TenantId } from '@byok-sdk/cloud';
-import type { FrozenSubmitPort } from '@byok-sdk/server/execution-core';
+import { createAgentHomeProjectionConsumer, createDaemonWithAdapters } from '@byok-sdk/device';
+import type { TenantId } from '@byok-sdk/kernel';
+import type { FrozenSubmitPort } from '@byok-sdk/host';
 import { policy } from '@byok-sdk/example-host-execution-core/test-support';
-import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { createTestKeychain } from '../../../scripts/testing/macos-keychain.mjs';
 import { BotStubAdapter, waitForReady } from '../../basic/goal-btw.test-support';
 import type { CanaryCloud } from './canary-cloud.test-support';

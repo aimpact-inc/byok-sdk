@@ -5,13 +5,23 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { serve } from '@hono/node-server';
+import { type Daemon, createDaemonWithAdapters } from '@byok-sdk/device';
+import { type DeviceCredentialBackend, RuntimeDisposalFailure } from '@byok-sdk/platform';
 import {
-  buildRuntimeEnvironment, createDaemonWithAdapters, freezeRuntimeAdapterDescriptor, RuntimeDisposalFailure,
-  type Daemon, type DeviceCredentialBackend, type RuntimeAdapter, type RuntimeAdapterPrepareInput,
-  type RuntimeAdapterPrepareResult, type RuntimeDetectResult, type RuntimeEnvironment, type RuntimeOperationStartInput, type Session,
-} from '@byok-sdk/client';
-import { createByokServer, type CreateByokServerOptions, type DueWake } from '@byok-sdk/server';
-import { HostLedger, type HostLedgerOptions } from '@byok-sdk/server/execution-core';
+  type RuntimeAdapter,
+  type RuntimeAdapterPrepareInput,
+  type RuntimeAdapterPrepareResult,
+  type RuntimeDetectResult,
+  type RuntimeEnvironment,
+  type RuntimeOperationStartInput,
+  type Session,
+  freezeRuntimeAdapterDescriptor,
+} from '@byok-sdk/runtime';
+import { buildRuntimeEnvironment } from '@byok-sdk/worker';
+import type { CreateByokServerOptions } from '@byok-sdk/host';
+import { createByokServer } from '@byok-sdk/host/node';
+import type { DueWake } from '@byok-sdk/store';
+import { HostLedger, type HostLedgerOptions } from '@byok-sdk/host/node';
 import { policy } from './k4-fixtures.test-support.js';
 
 /**

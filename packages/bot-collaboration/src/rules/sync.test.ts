@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import * as protocol from '@byok-sdk/protocol';
+import * as protocol from '@byok-sdk/wire';
 import { DEVICE_NOT_BOUND, DEVICE_SWITCHING, syncTurn, type DeviceRefusal, type FreezeExecution, type SealedRoutineTemplate, type SyncFacts, type SyncOptions,
   type SyncRefusal, type SyncState } from './sync';
 import type { IntentFact, Json, Rejection, Turn } from './turn';
 import { COORDINATOR_SYSTEM_PROMPT, outcomeOffer, systemPrompt, type CheckedOffer, type DraftChoices } from './schema';
-import { canonical } from '@byok-sdk/server/execution-core/canonical';
+import { canonical } from '@byok-sdk/kernel';
 import { mainThreadId, ownerThreadId, routineThreadId } from './threads';
 
 const OPTIONS: SyncOptions<never> = { now: 1000, models: ['default'], providers: ['default'],

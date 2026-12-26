@@ -1,5 +1,5 @@
-import type { AgentEgressPolicy } from '@byok-sdk/protocol';
-import type { ExecutionTemplate } from '@byok-sdk/server/execution-core';
+import type { AgentEgressPolicy } from '@byok-sdk/wire';
+import type { ExecutionTemplate } from '@byok-sdk/host';
 
 /**
  * #1845 S1: the K4 data used by K8's vectors. The values match `examples/host-execution-core/src/test-support.ts`

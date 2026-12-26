@@ -4,18 +4,34 @@
   "private": true,
   "type": "module",
   "description": "The hosted (H) Bot collaboration Host composed as a Cloudflare Worker, run on local workerd",
-  "engines": { "node": ">=24.22.3" },
-  "scripts": { "typecheck": "tsc --noEmit", "test": "vitest run", "test:browser": "vitest run --config src/browser/vitest.config.ts" },
+  "engines": {
+    "node": ">=24.22.3"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:browser": "vitest run --config src/browser/vitest.config.ts"
+  },
   "dependencies": {
-    "@byok-sdk/core": "workspace:*",
-    "@byok-sdk/cloud": "workspace:*",
-    "@byok-sdk/cloud-dataplane": "workspace:*",
     "@byok-sdk/bot-collaboration": "workspace:*",
+    "@byok-sdk/device": "workspace:*",
     "@byok-sdk/example-host-execution-core": "workspace:*",
-    "@byok-sdk/server": "workspace:*",
     "@byok-sdk/example-hosted-bot-collaboration": "workspace:*",
+    "@byok-sdk/host": "workspace:*",
+    "@byok-sdk/kernel": "workspace:*",
+    "@byok-sdk/platform": "workspace:*",
+    "@byok-sdk/runtime": "workspace:*",
+    "@byok-sdk/store": "workspace:*",
+    "@byok-sdk/wire": "workspace:*",
+    "@byok-sdk/worker": "workspace:*",
     "pg": "^8.22.0"
   },
-  "devDependencies": { "@byok-sdk/client": "workspace:*", "@types/node": "^24", "@types/pg": "^8.23.1", "tsx": "^4.23.15", "typescript": "^7.0.2", "vitest": "5.1.0",
-    "wrangler": "4.158.0" }
+  "devDependencies": {
+    "@types/node": "^24",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "5.1.0",
+    "wrangler": "4.158.0"
+  }
 }

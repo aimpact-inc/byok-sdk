@@ -3,20 +3,21 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import * as runtimeAdapters from '@byok-sdk/client/adapters';
-import { InMemoryDeviceCredentialBackend, fakeRuntimeAdapter } from '@byok-sdk/client/testing';
+import * as runtimeAdapters from '@byok-sdk/worker';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
+import { fakeRuntimeAdapter } from '@byok-sdk/worker/testing';
 import {
+  type PairedHostRecord,
+  type PhoneIdentityKeys,
+  type RevocationNoticeMessage,
   createClientDirectChannelSession,
   createPairingRequest,
   decodeQrPairingPayload,
   generatePhoneIdentityKeyRecord,
   openPhoneIdentityKeys,
   verifyPairingConfirmation,
-  type PairedHostRecord,
-  type PhoneIdentityKeys,
-  type RevocationNoticeMessage,
-} from '@byok-sdk/core/direct-channel';
-import { InMemorySecretStore } from '@byok-sdk/keys';
+} from '@byok-sdk/wire/direct-channel';
+import { InMemorySecretStore } from '@byok-sdk/platform';
 import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
 import { composeHost, type HostCompositionOptions } from '../compose.ts';
 import { offlineFetch } from '../effects/fake-tools.ts';

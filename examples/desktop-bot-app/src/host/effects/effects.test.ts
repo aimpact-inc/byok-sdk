@@ -9,10 +9,14 @@ import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { OwnedTreeJob } from '@byok-sdk/client/adapters';
-import { TASK_ASSERTION_SCHEMA_ID, taskAssertionSigningInput, type TaskAssertionClaims } from '@byok-sdk/core';
-import { createEnvelope, PROTOCOL_VERSION, type Envelope, type ToolsetId } from '@byok-sdk/protocol';
-import { createByokServer, type ByokServer } from '@byok-sdk/server';
+import type { OwnedTreeJob } from '@byok-sdk/platform';
+import {
+  TASK_ASSERTION_SCHEMA_ID,
+  type TaskAssertionClaims,
+  taskAssertionSigningInput,
+} from '@byok-sdk/wire';
+import { type Envelope, type ToolsetId, VERSION, createEnvelope } from '@byok-sdk/wire';
+import { type ByokServer, createByokServer } from '@byok-sdk/host/node';
 import {
   BROWSER_TOOLSET_ID, DESKTOP_TOOLSET_ID, EFFECTS_BROWSER_ROUTE,
   EFFECTS_DESKTOP_ROUTE, EFFECTS_TOOLSET_AUDIENCE,
@@ -122,7 +126,7 @@ async function pairEffectsDevice(server: ByokServer) {
     expect(await response.json()).toMatchObject({ accepted: 1 });
   };
   await send(createEnvelope('conn.hello', {
-    deviceId, productId: PRODUCT_ID, protocolVersions: [PROTOCOL_VERSION],
+    deviceId, productId: PRODUCT_ID, protocolVersions: [VERSION],
     capabilities: ['agent-home-contract', 'agent-home-readers', 'toolset-selection'],
     harnesses: [{ id: 'pi', capabilities: {
       steer: false, resume: true, approvalInteractive: false, selectionModes: ['device-default'], effort: false,

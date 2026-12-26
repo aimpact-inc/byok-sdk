@@ -6,7 +6,7 @@
  * and a filter-hidden unsupported number.
  */
 import { HostSurfaceItem, type HostItemRecord } from '@aimpact-inc/gen-ui-host';
-import { REPORT_LIMITS, type ReportLayoutSpec } from '@byok-sdk/protocol/report-layout';
+import { REPORT_LIMITS, type ReportLayoutSpec } from '../../src/reports/layout/report-layout.ts';
 import {
   createFinanceGenUiConfig, FINANCE_GENUI_RUNTIME, FINANCE_WIDGET_ASSEMBLY, financeWidgetSourceRegistry,
   FULL_WIDGET_CATALOG,

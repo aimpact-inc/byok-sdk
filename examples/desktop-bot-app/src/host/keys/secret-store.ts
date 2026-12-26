@@ -1,9 +1,13 @@
 import path from 'node:path';
-import { loadSdkKoffiAsset } from '@byok-sdk/client/packaging';
+import { loadSdkKoffiAsset } from '@byok-sdk/platform';
+import type { ModelProviderSecretName } from '@byok-sdk/device';
 import {
-  ByokKeysError, LinuxSecretServiceSecretStore, MacOsKeychainSecretStore, WindowsCredentialManagerSecretStore,
-  type ModelProviderSecretName, type SecretStore,
-} from '@byok-sdk/keys';
+  ByokKeysError,
+  LinuxSecretServiceSecretStore,
+  MacOsKeychainSecretStore,
+  type SecretStore,
+  WindowsCredentialManagerSecretStore,
+} from '@byok-sdk/platform';
 
 /**
  * CI-only macOS keychain path so self-hosted CI runners never write into the owner's login keychain.

@@ -3,11 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { extensionRowMapKey, tenantId } from '@byok-sdk/core';
-import {
-  HostLedger,
-  type ExtensionRowMetrics,
-} from '@byok-sdk/server/execution-core';
+import { tenantId } from '@byok-sdk/kernel';
+import { extensionRowMapKey } from '@byok-sdk/store';
+import { HostLedger } from '@byok-sdk/host/node';
+import type { ExtensionRowMetrics } from '@byok-sdk/store/sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   BOT_AREAS,

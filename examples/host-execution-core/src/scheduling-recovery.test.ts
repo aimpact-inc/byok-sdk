@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { WAKE_MAX_FUTURE_MS } from '@byok-sdk/server';
-import { hash, nextIntervalOccurrence } from '@byok-sdk/server/execution-core';
+import { WAKE_MAX_FUTURE_MS } from '@byok-sdk/store';
+import { nextIntervalOccurrence } from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import { openHost, template, type TestHost } from './test-support';
 
 let host: TestHost;

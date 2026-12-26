@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg';
-import { DeviceSwitchingError } from '@byok-sdk/bot-collaboration/host-kit';
+import { DeviceSwitchingError } from '@byok-sdk/bot-collaboration';
 import type { SyncRefusal } from '@byok-sdk/bot-collaboration/rules';
 import { storedKey } from './layout';
 

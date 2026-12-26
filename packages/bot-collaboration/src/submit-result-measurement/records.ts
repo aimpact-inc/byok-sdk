@@ -1,6 +1,6 @@
 // Evidence records of docs/submit-result-measurement.md "Evidence format and
 // reporting", and the redaction applied before any file is written.
-import type { OfferAdmissionTimings } from '@byok-sdk/protocol';
+import type { OfferAdmissionTimings } from '@byok-sdk/wire';
 import type { CallPredicate, Category, Submission, ToolLabel } from './evidence.js';
 
 export interface TrialTerminal {

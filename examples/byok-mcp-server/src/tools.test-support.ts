@@ -5,14 +5,29 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { createByokServer } from '@byok-sdk/server';
-import { buildRuntimeEnvironment, createDaemonWithAdapters, freezeRuntimeAdapterDescriptor, type RuntimeAdapter, type RuntimeAdapterPrepareInput, type RuntimeEnvironment,
-  type RuntimeAdapterPrepareResult, type RuntimeDetectResult, type Session } from '@byok-sdk/client';
-import { createEnvelope, PROTOCOL_VERSION, type AgentRef, type BlobRef, type Envelope } from '@byok-sdk/protocol';
+import { createByokServer } from '@byok-sdk/host/node';
+import { createDaemonWithAdapters } from '@byok-sdk/device';
+import {
+  type RuntimeAdapter,
+  type RuntimeAdapterPrepareInput,
+  type RuntimeAdapterPrepareResult,
+  type RuntimeDetectResult,
+  type RuntimeEnvironment,
+  type Session,
+  freezeRuntimeAdapterDescriptor,
+} from '@byok-sdk/runtime';
+import { buildRuntimeEnvironment } from '@byok-sdk/worker';
+import {
+  type AgentRef,
+  type BlobRef,
+  type Envelope,
+  VERSION,
+  createEnvelope,
+} from '@byok-sdk/wire';
 import { policy } from '@byok-sdk/example-host-execution-core/test-support';
 import { createDeviceSimulator } from '@byok-sdk/testkit';
 import { expect, vi } from 'vitest';
-import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { BetaLedger, createBetaMcpServer, createTaskTools } from './index';
 
 type Event = Session['events'] extends AsyncIterable<infer E> ? E : never;
@@ -122,7 +137,7 @@ export async function openSimulatorHost(options: { now?: () => number; capabilit
     const response = await device.request({ method: 'POST', path: '/byok/messages', body: { messages: [envelope] } });
     expect(response).toMatchObject({ status: 200, body: { accepted: 1 } });
   };
-  await send(createEnvelope('conn.hello', { protocolVersions: [PROTOCOL_VERSION], capabilities: [...AGENT_EXECUTION_CAPABILITIES, ...options.capabilities ?? []], productId: PRODUCT_ID,
+  await send(createEnvelope('conn.hello', { protocolVersions: [VERSION], capabilities: [...AGENT_EXECUTION_CAPABILITIES, ...options.capabilities ?? []], productId: PRODUCT_ID,
     deviceId: session.deviceId, harnesses: [{ id: 'pi', capabilities: { selectionModes: ['device-default'], effort: false, steer: false, resume: false, approvalInteractive: false } }] }));
   /** Declare, upload and finalize one blob as the device, through the SDK's blob routes. */
   const uploadBlob = async (content: Buffer, contentType: string): Promise<BlobRef> => {

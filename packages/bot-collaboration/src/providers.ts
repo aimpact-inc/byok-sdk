@@ -1,15 +1,17 @@
 import {
-  mergeModelProfileBase,
-  PROVIDER_ENUM_MAX,
   type AgentRef,
+  PROVIDER_ENUM_MAX,
+  type RuntimeCapabilities,
+  type TaskDeclineCode,
+} from '@byok-sdk/wire';
+import {
   type EffectiveModelProfile,
   type ModelProfileBase,
   type ModelProfileOverlay,
-  type RuntimeCapabilities,
-  type TaskDeclineCode,
-} from '@byok-sdk/protocol';
-import type { ExecutionTemplate, LedgerState } from '@byok-sdk/server/execution-core';
-import { hash } from '@byok-sdk/server/execution-core/canonical';
+  mergeModelProfileBase,
+} from './model-profile-merge.js';
+import type { ExecutionTemplate, LedgerState } from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import { intentFor, type CollaborationState, type Turn } from './model.js';
 import type { ProviderSummary } from './rules/schema.js';
 import type { ResolveTurnExecution } from './rules/sync.js';

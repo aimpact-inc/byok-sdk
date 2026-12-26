@@ -1,10 +1,29 @@
-import { BOT_TURN_OUTCOME_LIMITS, botTurnOutcomeFragments as f, composeBotTurnOutcomeSchema, type BotTurnOutcome } from '@byok-sdk/protocol';
-import { hash } from '@byok-sdk/server/execution-core/canonical';
+import {
+  BOT_TURN_OUTCOME_LIMITS,
+  type BotTurnOutcome,
+  botTurnOutcomeFragments as f,
+  composeBotTurnOutcomeSchema,
+} from '@byok-sdk/wire';
+import { hash } from '@byok-sdk/kernel';
 import type { VectorTestApi } from './vector-test-api.js';
 import { admitUserInput as admitRuleInput, COALESCE_DEFAULTS, sealAtBoundary, sealDueBatches, type CoalescePolicy } from './rules/coalesce.js';
 import { addTurn, newBudget, type Turn } from './rules/turn.js';
-import { addMainThread, addThread, BOT_ACTIVE_THREADS_MAX, mainThreadId, routineThreadId, THREAD_AUTO_CLOSE_MS, THREAD_MESSAGE_LIMIT,
-  THREAD_OPEN_LIMIT, THREAD_OVERVIEW_MAX, ThreadError, threadStatus, type Thread, type ThreadFacts, type ThreadStatus } from './rules/threads.js';
+import {
+  ACTIVE_THREADS_MAX,
+  THREAD_AUTO_CLOSE_MS,
+  THREAD_MESSAGE_LIMIT,
+  THREAD_OPEN_LIMIT,
+  THREAD_OVERVIEW_MAX,
+  type Thread,
+  ThreadError,
+  type ThreadFacts,
+  type ThreadStatus,
+  addMainThread,
+  addThread,
+  mainThreadId,
+  routineThreadId,
+  threadStatus,
+} from './rules/threads.js';
 import { applyBotForward, applyContinueThread, applyMessageThread, applyOpenThread, autoCloseDue, autoCloseIdleThreads, closeThread, completeThreadCleanup,
   openOwnerThread, readyThreadCleanups, renameThread, settleThreadCleanups, type CloseFacts, type ThreadActionState } from './rules/thread-actions.js';
 import { DEFAULT_ROOT_BUDGET, DEFAULT_ROOT_MAX_DURATION_MS, releaseRootBudget, reserveRootBudget,
@@ -247,8 +266,8 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
 
     describe('ADR-057 D9 & D7: BOT_ACTIVE_THREADS_MAX, 7-day auto-close, cleanup intents, and renameThread', () => {
       it('enforces BOT_ACTIVE_THREADS_MAX = 16 (shared with THREAD_OVERVIEW_MAX), ignores idle/ready_for_review/closed/main, refuses from last index', () => {
-        expect(BOT_ACTIVE_THREADS_MAX).toBe(16);
-        expect(THREAD_OVERVIEW_MAX).toBe(BOT_ACTIVE_THREADS_MAX);
+        expect(ACTIVE_THREADS_MAX).toBe(16);
+        expect(THREAD_OVERVIEW_MAX).toBe(ACTIVE_THREADS_MAX);
         const state = makeState();
         const mainTurn = addTurn(state, { id: 'm1', root: 'm1', source: 'user', request: 'plan', botId: 'main', threadId: mainThreadId('main'), authority: 'owner' });
 

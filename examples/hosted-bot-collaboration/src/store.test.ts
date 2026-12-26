@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { DeviceTerminal, TaskAttempt } from '@byok-sdk/cloud';
-import { hash } from '@byok-sdk/server/execution-core';
+import type { DeviceTerminal } from '@byok-sdk/host';
+import type { TaskAttempt } from '@byok-sdk/store';
+import { hash } from '@byok-sdk/kernel';
 import { template } from '@byok-sdk/example-host-execution-core/test-support';
-import type { Command, CommitRequest } from '@byok-sdk/bot-collaboration/host-kit';
+import type { Command, CommitRequest } from '@byok-sdk/bot-collaboration/rules';
 import type { CommandRecord } from '@byok-sdk/bot-collaboration/rules';
 import { type CommitSubject, commitVectors, seedCollaboration, type SeedTeam, SYNC_OPTIONS } from '@byok-sdk/bot-collaboration/testing';
 import { CallbackCommandError, HostedCollaborationStore } from './store';

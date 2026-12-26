@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
-import type { RuntimeOperationStartInput } from '@byok-sdk/client';
-import type { RoutineScheduleFields } from '@byok-sdk/protocol';
+import type { RuntimeOperationStartInput } from '@byok-sdk/runtime';
+import type { RoutineScheduleFields } from '@byok-sdk/wire';
 import type { ComposedHost } from '../host/compose.ts';
 import { getHeadlessRoutineHost, type HeadlessRoutineWakeResult } from '../host/routines/headless-registry.ts';
 import type { RoutineView } from '../host/routines/view.ts';

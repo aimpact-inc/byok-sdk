@@ -1,4 +1,4 @@
-import { canonical } from '@byok-sdk/server/execution-core/canonical';
+import { canonical } from '@byok-sdk/kernel';
 import { utf8ByteLength } from './utf8.js';
 
 /** Bound of one canonical metadata line in the Request section, asserted when the line is built. */

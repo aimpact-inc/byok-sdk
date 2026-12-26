@@ -1,16 +1,51 @@
-import { BOT_TURN_OUTCOME_LIMITS, type BotTurnOutcome } from '@byok-sdk/protocol';
-import { hash } from '@byok-sdk/server/execution-core/canonical';
+import { BOT_TURN_OUTCOME_LIMITS, type BotTurnOutcome } from '@byok-sdk/wire';
+import { hash } from '@byok-sdk/kernel';
 import { cancelCardRun, cardCallDue, cardRunning } from './cards.js';
 import { addTurn, isOwnerAnswer, json, newBudget, stampTurnEnded, type AcceptedReply, type Card, type IntentFact, type MessageRef, type PendingCard, type Publish, type Question, type Turn, type TurnsState } from './turn.js';
 import { discardThreadBatch, type Authority } from './coalesce.js';
 import { DEFAULT_ROOT_BUDGET, releaseRootBudget, ROOT_CONTINUATION_LIMIT, rootBudgetExhausted, rootContinuationCount, THREAD_CONTINUATION_LIMIT, type RootBudgetPolicy } from './budget.js';
 import { observes, type AutonomyGate } from './autonomy.js';
 import { frame } from './frame.js';
-import { activeThreads, addThread, BOT_ACTIVE_THREADS_MAX, botThreadId, closeWaitingOn, cutTitle, forwardRef, forwardTurnId, isMainThread, latestEndedTurn,
-  lowerAuthority, openThreadOf, ownerThreadId, reactRef, REACTION_MAX_PER_MESSAGE, reactionEmoji, reactionMessageKey, routineThreadId,
-  stateThreadFacts, THREAD_AUTO_CLOSE_MS, THREAD_MESSAGE_LIMIT, THREAD_OPEN_LIMIT, ThreadError, threadMessageText, threadMessageTurnId,
-  threadOf, threadReason, threadStatus, threadTitle, type StateThreadFactsSlice, type Thread, type ThreadCleanupIntent, type ThreadOrigin,
-  type ThreadProviderFallback, type ThreadRuntimeFacts, type ThreadSession, type ThreadStatus, type ThreadsState } from './threads.js';
+import {
+  ACTIVE_THREADS_MAX,
+  REACTION_MAX_PER_MESSAGE,
+  type StateThreadFactsSlice,
+  THREAD_AUTO_CLOSE_MS,
+  THREAD_MESSAGE_LIMIT,
+  THREAD_OPEN_LIMIT,
+  type Thread,
+  type ThreadCleanupIntent,
+  ThreadError,
+  type ThreadOrigin,
+  type ThreadProviderFallback,
+  type ThreadRuntimeFacts,
+  type ThreadSession,
+  type ThreadStatus,
+  type ThreadsState,
+  activeThreads,
+  addThread,
+  botThreadId,
+  closeWaitingOn,
+  cutTitle,
+  forwardRef,
+  forwardTurnId,
+  isMainThread,
+  latestEndedTurn,
+  lowerAuthority,
+  openThreadOf,
+  ownerThreadId,
+  reactRef,
+  reactionEmoji,
+  reactionMessageKey,
+  routineThreadId,
+  stateThreadFacts,
+  threadMessageText,
+  threadMessageTurnId,
+  threadOf,
+  threadReason,
+  threadStatus,
+  threadTitle,
+} from './threads.js';
 
 /**
  * The thread actions and owner thread commands of ADR-057 as pure rules: `open_thread`, `message_thread`, `forward_to_thread`,
@@ -78,8 +113,8 @@ export function applyOpenThread(state: ThreadActionState, turn: Turn, taskId: st
       if (!resolved) {
         throw new ThreadError('provider_unavailable', 'The selected provider is not available');
       }
-      if (activeThreads(state, turn.botId, runtimeOf).length >= BOT_ACTIVE_THREADS_MAX) {
-        throw new ThreadError('bot_active_thread_limit', `A Bot has at most ${BOT_ACTIVE_THREADS_MAX} active threads`);
+      if (activeThreads(state, turn.botId, runtimeOf).length >= ACTIVE_THREADS_MAX) {
+        throw new ThreadError('bot_active_thread_limit', `A Bot has at most ${ACTIVE_THREADS_MAX} active threads`);
       }
       spendThreadBudget(state, turn.root, now, rootBudget);
       addThread(state, { id, botId: turn.botId, title, origin: 'bot', provider: action.provider, reason,

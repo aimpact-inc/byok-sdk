@@ -2,9 +2,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, expectTypeOf, it, vi } from 'vitest';
-import { createByokServer } from '@byok-sdk/server';
-import type { ExecutionServer } from '@byok-sdk/server/execution-core';
-import { createRoutine, hash, HostExecutionCore, HostLedger, nextIntervalOccurrence, OutboxFullError, project, recordOccurrence } from '@byok-sdk/server/execution-core';
+import { createByokServer } from '@byok-sdk/host/node';
+import type { ExecutionServer } from '@byok-sdk/host/node';
+import { createRoutine, nextIntervalOccurrence, project, recordOccurrence } from '@byok-sdk/host';
+import { HostExecutionCore, HostLedger, OutboxFullError } from '@byok-sdk/host/node';
+import { hash } from '@byok-sdk/kernel';
 import { template } from './k4-fixtures.test-support';
 import { testProviderOptions } from './provider-options.test-support';
 import type { ChannelPort } from './channel';
@@ -169,7 +171,7 @@ it('preserves a later Host-intent process failure', async () => {
   expect(result).toHaveProperty('drainError');
   expect(result.drainError).toBe(error);
   expect(result).not.toHaveProperty('conclusion');
-  expectTypeOf(result.conclusion).toEqualTypeOf<import('@byok-sdk/server/execution-core').Conclusion | undefined>();
+  expectTypeOf(result.conclusion).toEqualTypeOf<import('@byok-sdk/host').Conclusion | undefined>();
   expectTypeOf<Extract<'drainError' | 'wakePending', keyof Awaited<ReturnType<BotCollaboration['cancelHostIntents']>>[number]>>().toEqualTypeOf<never>();
 });
 

@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import pg from 'pg';
-import type { RoutineCommands } from '@byok-sdk/server/execution-core';
-import type { Command, CommitRequest, CommitResult } from '@byok-sdk/bot-collaboration/host-kit';
+import type { RoutineCommands } from '@byok-sdk/host';
+import type { Command, CommitRequest, CommitResult } from '@byok-sdk/bot-collaboration/rules';
 import { TEST_HOST } from './memory-subject.test-support';
 import { HostedCollaborationStore } from './store';
 

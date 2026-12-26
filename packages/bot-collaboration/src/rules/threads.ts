@@ -1,5 +1,5 @@
-import { BOT_TURN_OUTCOME_LIMITS, isReactionEmoji, REACTION_EMOJI_MAX_BYTES } from '@byok-sdk/protocol';
-import { hash } from '@byok-sdk/server/execution-core/canonical';
+import { BOT_TURN_OUTCOME_LIMITS, REACTION_EMOJI_MAX_BYTES, isReactionEmoji } from '@byok-sdk/wire';
+import { hash } from '@byok-sdk/kernel';
 import type { InputBatch } from './coalesce.js';
 import type { Card, MessageRef, Question, QuestionAnsweredBy, Turn, TurnFailure } from './turn.js';
 
@@ -129,7 +129,7 @@ export const THREAD_OPEN_LIMIT = 4;
 /** D5: `message_thread` items of one root. */
 export const THREAD_MESSAGE_LIMIT = 8;
 /** D9: max open non-`main` threads of one Bot that have open work (`working`, `waiting`, `needs_you`). */
-export const BOT_ACTIVE_THREADS_MAX = 16;
+export const ACTIVE_THREADS_MAX = 16;
 /** D9: `idle` `owner`/`bot` threads auto-close after 7 days in `idle` (see `Thread.idleFrom`). */
 export const THREAD_AUTO_CLOSE_MS = 7 * 24 * 60 * 60 * 1000;
 /** D4: the Turns of the opening thread that a `bot` thread's first Turn gets as background. */
@@ -138,7 +138,7 @@ export const THREAD_TITLE_MAX_LENGTH = BOT_TURN_OUTCOME_LIMITS.threadTitleMaxLen
 export const THREAD_REASON_MAX_LENGTH = BOT_TURN_OUTCOME_LIMITS.threadReasonMaxLength;
 export const THREAD_MESSAGE_MAX_LENGTH = BOT_TURN_OUTCOME_LIMITS.messageThreadTextMaxLength;
 /** D5 / D7 R5 / D9: shared thread-overview cap for `main` ContextPack and all thread-target action enums. */
-export const THREAD_OVERVIEW_MAX = BOT_ACTIVE_THREADS_MAX;
+export const THREAD_OVERVIEW_MAX = ACTIVE_THREADS_MAX;
 const THREAD_OVERVIEW_SUMMARY_MAX_LENGTH = 300;
 /** Host slots of `open_thread.localId`. */
 export const NEW_THREADS = ['new_thread_1', 'new_thread_2', 'new_thread_3', 'new_thread_4'] as const;

@@ -2,8 +2,10 @@
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { serve } from '@hono/node-server';
-import { createByokServer } from '@byok-sdk/server';
-import { HostExecutionCore, HostLedger, hash, type ExecutionTemplate } from '@byok-sdk/server/execution-core';
+import { createByokServer } from '@byok-sdk/host/node';
+import type { ExecutionTemplate } from '@byok-sdk/host';
+import { HostExecutionCore, HostLedger } from '@byok-sdk/host/node';
+import { hash } from '@byok-sdk/kernel';
 
 const root = process.argv[2]!;
 const port = Number(process.argv[3] ?? 0);

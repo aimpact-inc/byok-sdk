@@ -3,11 +3,16 @@ import { link, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as scheduleTimeout, clearTimeout as cancelTimeout } from 'node:timers';
 import {
-  diagnoseDevice, ensureSecureDir, exportDeviceSupportBundle,
-  type Daemon, type DaemonConfig, type DiagnoseDeviceOptions,
-  type DiagnosticsSnapshot, type DiagnosticStatus, type RuntimeAdapter, type RuntimeDetectResult, type RuntimeObservation,
-} from '@byok-sdk/client';
-import { observeRuntimeDetection, projectRuntimeObservation } from '@byok-sdk/client/adapters';
+  type DiagnoseDeviceOptions,
+  type DiagnosticStatus,
+  type DiagnosticsSnapshot,
+  diagnoseDevice,
+  exportDeviceSupportBundle,
+} from '@byok-sdk/cli';
+import type { Daemon, DaemonConfig } from '@byok-sdk/device';
+import { ensureSecureDir } from '@byok-sdk/platform';
+import type { RuntimeAdapter, RuntimeDetectResult, RuntimeObservation } from '@byok-sdk/runtime';
+import { observeRuntimeDetection, projectRuntimeObservation } from '@byok-sdk/runtime';
 import { BridgeError } from '../../bridge/protocol.ts';
 import type { DeviceParams, DeviceView, RuntimeView } from './types.ts';
 

@@ -5,12 +5,20 @@
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import path from 'node:path';
-import { TeamModeError, type ProviderConfiguration } from '@byok-sdk/bot-collaboration';
-import { autonomyOf, stateOf, ThreadError, turnIntentKey, wouldDoRows, type DraftChoices } from '@byok-sdk/bot-collaboration/host-kit';
-import type { RuntimeModelEntry } from '@byok-sdk/client/adapters';
-import { mergeModelProfileBase } from '@byok-sdk/protocol';
-import { occurrenceIntentKey } from '@byok-sdk/server/execution-core';
-import { hash } from '@byok-sdk/server/execution-core/canonical';
+import type { ProviderConfiguration } from '@byok-sdk/bot-collaboration';
+import { TeamModeError } from '@byok-sdk/bot-collaboration/rules';
+import { stateOf } from '@byok-sdk/bot-collaboration';
+import {
+  type DraftChoices,
+  ThreadError,
+  autonomyOf,
+  turnIntentKey,
+  wouldDoRows,
+} from '@byok-sdk/bot-collaboration/rules';
+import type { RuntimeModelEntry } from '@byok-sdk/runtime';
+import { mergeModelProfileBase } from '@byok-sdk/bot-collaboration';
+import { occurrenceIntentKey } from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import brand from '../../../brand.config.ts';
 import type { BoardMethods } from '../../bridge/domains/board.ts';
 import type { BotMethods } from '../../bridge/domains/bot.ts';

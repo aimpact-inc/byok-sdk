@@ -1,10 +1,13 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { MCP_SERVER_SUPPORTED_PROTOCOL_VERSIONS, McpServerToolError } from '@byok-sdk/client/mcp-server';
-import { createMcpHttpServer, type McpHttpServer } from '@byok-sdk/client/mcp-server/http';
-import { listenLoopback, type LoopbackListener } from '@byok-sdk/server';
+import {
+  MCP_SERVER_SUPPORTED_PROTOCOL_VERSIONS,
+  McpServerToolError,
+} from '@byok-sdk/device/mcp-server';
+import { type McpHttpServer, createMcpHttpServer } from '@byok-sdk/device/mcp-server/http';
+import { type LoopbackListener, listenLoopback } from '@byok-sdk/host/node';
 import { BridgeError } from '../../bridge/protocol.ts';
-import { filePortStore } from '@byok-sdk/bot-collaboration/personal-host';
+import { filePortStore } from '../personal-host.ts';
 import type { HostStore } from '../store/store.ts';
 import { inboundMcpEndpoint, inboundMcpPortFile, inboundMcpPost } from './endpoint.ts';
 import { INBOUND_MCP_KEY_ENV, INBOUND_MCP_PATH, INBOUND_MCP_STDIO_PATH, type ConnectChange,

@@ -1,13 +1,13 @@
 import {
+  type HostDirectChannelSession,
+  type HostStaticKeys,
   createHostDirectChannelSession,
   encodeQrPairingPayload,
   generateHostStaticKeyRecord,
   generatePairingSecret,
   openHostStaticKeys,
   redeemPairingRequest,
-  type HostDirectChannelSession,
-  type HostStaticKeys,
-} from "@byok-sdk/core/direct-channel";
+} from "@byok-sdk/wire/direct-channel";
 import {
   MOBILE_REMOTE_PAIR_PATH,
   MOBILE_REMOTE_WS_PATH,

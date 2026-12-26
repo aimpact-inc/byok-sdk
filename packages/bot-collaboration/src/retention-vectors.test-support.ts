@@ -1,5 +1,7 @@
 import type { VectorTestApi } from './vector-test-api.js';
-import { hash, MIN_TOMBSTONE_RETENTION_MS, type Json } from '@byok-sdk/server/execution-core';
+import type { Json } from '@byok-sdk/host';
+import { MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host/node';
+import { hash } from '@byok-sdk/kernel';
 import type { CollaborationState } from './model.js';
 import type { CommitRequest } from './rules/commit.js';
 import { RetiredIdentityError, type Command } from './rules/commands.js';

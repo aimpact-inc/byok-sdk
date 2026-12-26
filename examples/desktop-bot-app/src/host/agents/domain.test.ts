@@ -1,4 +1,11 @@
-import { RuntimeAccountStoreError, SIGN_IN_ARGS, SIGN_IN_ORIGINS, type Daemon, type RuntimeAccounts, type RuntimeAccountsView } from '@byok-sdk/client';
+import {
+  type Daemon,
+  RuntimeAccountStoreError,
+  type RuntimeAccounts,
+  type RuntimeAccountsView,
+  SIGN_IN_ARGS,
+  SIGN_IN_ORIGINS,
+} from '@byok-sdk/device';
 import { describe, expect, it } from 'vitest';
 import { AGENT_SIGN_IN_ORIGINS } from '../../bridge/domains/agents.ts';
 import { agentsDomain } from './domain.ts';

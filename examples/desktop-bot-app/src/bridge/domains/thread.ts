@@ -4,9 +4,9 @@
  * input names its thread; none is implied. K8's thread refusals ({@link ThreadRefusalCode}) answer `invalid_params` with
  * K8's message, which starts with the code and a colon (`thread_closed: ...`).
  */
-import type { TurnCancelResult } from '@byok-sdk/bot-collaboration/host-kit';
+import type { TurnCancelResult } from '@byok-sdk/bot-collaboration/rules';
 import type { ThreadErrorCode } from '@byok-sdk/bot-collaboration/rules';
-import type { JsonValue as Json } from '@byok-sdk/core';
+import type { JsonValue as Json } from '@byok-sdk/wire';
 import type { ReportSurfaceRead } from '../../host/genui/wire.ts';
 import type { BridgeDomain } from '../domain.ts';
 

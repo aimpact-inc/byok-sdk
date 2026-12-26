@@ -3,15 +3,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
-  HostExecutionCore,
-  HostLedger,
-  hash,
   IGNORED_WAKE_AUDIT_LIMIT,
-  recordOccurrence,
-  nextIntervalOccurrence,
-  type ExecutionServer,
   type Routine,
-} from '@byok-sdk/server/execution-core';
+  nextIntervalOccurrence,
+  recordOccurrence,
+} from '@byok-sdk/host';
+import { type ExecutionServer, HostExecutionCore, HostLedger } from '@byok-sdk/host/node';
+import { hash } from '@byok-sdk/kernel';
 import { template } from './test-support';
 
 const roots: string[] = [];

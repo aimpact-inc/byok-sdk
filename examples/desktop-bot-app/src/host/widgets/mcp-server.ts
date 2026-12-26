@@ -1,5 +1,9 @@
-import { requestTaskAssertion } from '@byok-sdk/client/assertion-client';
-import { McpServerToolError, serveMcpOverStdio, type McpServerToolCall } from '@byok-sdk/client/mcp-server';
+import { requestTaskAssertion } from '@byok-sdk/device';
+import {
+  type McpServerToolCall,
+  McpServerToolError,
+  serveMcpOverStdio,
+} from '@byok-sdk/device/mcp-server';
 import { buildWidgetCatalog, CORE_WIDGET_CATALOG, DATA_TABLE_WIDGET_COMPONENT, type WidgetDomainAssembly } from '../../widgets/spec.ts';
 import type { ToolOutcome } from '../../widgets/types.ts';
 import {

@@ -1,9 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { DeviceTerminal, TaskAttempt } from '@byok-sdk/cloud';
+import type { DeviceTerminal } from '@byok-sdk/host';
+import type { TaskAttempt } from '@byok-sdk/store';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { taskId, type Json } from '@byok-sdk/server/execution-core';
+import { type Json, taskId } from '@byok-sdk/host';
 import { template } from '@byok-sdk/example-host-execution-core/test-support';
-import { supersededDeliveryIds, type ChannelPort, type Delivery, type InboundMessage } from '@byok-sdk/bot-collaboration/host-kit';
+import {
+  type ChannelPort,
+  type Delivery,
+  type InboundMessage,
+  supersededDeliveryIds,
+} from '@byok-sdk/bot-collaboration';
 import type { KeylessCommand } from '@byok-sdk/bot-collaboration/rules';
 import { type DeliverySubject, deliveryVectors, FINAL_BODY, replyToken, seedCollaboration, SYNC_OPTIONS } from '@byok-sdk/bot-collaboration/testing';
 import { frozenIntent } from './intents';

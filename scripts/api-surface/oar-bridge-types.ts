@@ -1,17 +1,17 @@
 // Check published @botiverse/oar types against BYOK runtime adapters and readers.
-import type { OarStartErrorClasses } from '../../packages/client/src/adapters/runtime-start-failure';
-import type { buildRuntimeEnvironment } from '../../packages/client/src/runtime/environment.js';
-import type { CodexProjection, CodexRecord } from '../../packages/client/src/adapters/codex/projection.js';
-import type * as NpmCodexDriver from '../../packages/client/src/adapters/codex/npm-driver.js';
-import type { RuntimeInputOptions } from '../../packages/client/src/types.js';
-import type * as AcpTypes from '../../packages/client/src/adapters/acp-types.js';
-import type * as OarStartErrors from '../../packages/client/src/adapters/runtime-start-failure.js';
-import type { RuntimeFailureClass } from '../../packages/protocol/src/index.js';
-import type { ClaudeStreamSessionOptions } from '../../packages/client/src/adapters/claude/stream-session.js';
-import type { RuntimeAccountUsage, RuntimeModelCatalog } from '../../packages/client/src/runtime/runtime-reader-types.js';
-import type { RawDshSession } from '../../packages/client/src/adapters/dsh/npm-driver.js';
-import type { ReaderResults } from '../../packages/client/src/adapters/npm-reader.js';
-import type * as Suggestions from '../../packages/client/src/runtime/oar-suggested-versions.js';
+import type { OarStartErrorClasses } from '@byok-sdk/worker';
+import type { buildRuntimeEnvironment } from '@byok-sdk/worker';
+import type { CodexProjection, CodexRecord } from '@byok-sdk/worker';
+import type * as NpmCodexDriver from '@byok-sdk/worker';
+import type { RuntimeInputOptions } from '@byok-sdk/runtime';
+import type * as AcpTypes from '@byok-sdk/worker';
+import type * as OarStartErrors from '@byok-sdk/worker';
+import type { RuntimeFailureClass } from '@byok-sdk/wire';
+import type { ClaudeStreamSessionOptions } from '@byok-sdk/worker';
+import type { RuntimeAccountUsage, RuntimeModelCatalog } from '@byok-sdk/runtime';
+import type { RawDshSession } from '@byok-sdk/worker';
+import type { ReaderResults } from '@byok-sdk/worker';
+import type * as Suggestions from '@byok-sdk/worker';
 import type {
   AccountUsageSnapshot,
   AdapterSession,
@@ -36,7 +36,7 @@ import type {
   SessionUnavailableError,
   StartSession,
   UnsupportedOptionError,
-} from '../../packages/client/src/__tests__/support/oar-npm-types.js';
+} from '../../packages/worker/src/__tests__/support/oar-npm-types.js';
 
 type Assert<T extends true> = T;
 type Equal<A, B> =

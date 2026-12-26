@@ -2,7 +2,20 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { CompactVetoError, HostLedger, HostStoreFormatError, MIN_TOMBSTONE_RETENTION_MS, hash, occurrenceIntentKey, taskId, type ExecutionServer, type ExecutionTemplate, type LedgerState } from '@byok-sdk/server/execution-core';
+import {
+  type ExecutionTemplate,
+  type LedgerState,
+  occurrenceIntentKey,
+  taskId,
+} from '@byok-sdk/host';
+import {
+  CompactVetoError,
+  type ExecutionServer,
+  HostLedger,
+  HostStoreFormatError,
+  MIN_TOMBSTONE_RETENTION_MS,
+} from '@byok-sdk/host/node';
+import { hash } from '@byok-sdk/kernel';
 import { template as baseTemplate } from './k4-fixtures.test-support';
 import { testProviderOptions } from './provider-options.test-support';
 import { BotCollaboration, type BotOptions } from './host';

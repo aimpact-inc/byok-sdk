@@ -5,12 +5,12 @@
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 import {
-  TaskEventsUnavailableError,
-  type ByokServer,
   type ServerTaskEvent,
   type TaskEventEntry,
+  TaskEventsUnavailableError,
   type TaskSnapshot,
-} from '@byok-sdk/server';
+} from '@byok-sdk/host';
+import type { ByokServer } from '@byok-sdk/host/node';
 import { taskEventsRoute } from './task-events-route';
 
 type Tasks = Pick<ByokServer['tasks'], 'get' | 'events'>;

@@ -1,6 +1,6 @@
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { buildRuntimeEnvironment } from '@byok-sdk/client';
+import { buildRuntimeEnvironment } from '@byok-sdk/worker';
 import { z } from 'zod';
 import brand from '../../../brand.config.ts';
 import type { ToolsMethods } from '../../bridge/domains/tools.ts';

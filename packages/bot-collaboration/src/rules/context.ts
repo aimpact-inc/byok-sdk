@@ -1,4 +1,4 @@
-import { buildHandoffPack, type HandoffPackBudgets, type HandoffTurn } from '@byok-sdk/protocol';
+import { type HandoffPackBudgets, type HandoffTurn, buildHandoffPack } from '../handoff-pack.js';
 import { TURN_SOURCES, type Card, type Json, type MessageRef, type Question, type Rejection, type Turn } from './turn.js';
 import { HISTORY_MAX_ITEMS, HISTORY_MAX_BYTES, HISTORY_OMITTED_NOTICE, historyWindow, fitHistory } from './history.js';
 import { systemPrompt, turnRole, type ContextRoutine, type ContextState, type ProviderSummary } from './schema.js';

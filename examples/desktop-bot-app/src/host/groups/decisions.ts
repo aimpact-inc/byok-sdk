@@ -6,8 +6,9 @@
  * tool approval. `TopicView.decisions` reads solely from `topic_decisions`, so decisions survive K8
  * root retention without live-ledger derivation.
  */
-import type { Card, CollaborationState } from '@byok-sdk/bot-collaboration/host-kit';
-import { hash } from '@byok-sdk/server/execution-core/canonical';
+import type { CollaborationState } from '@byok-sdk/bot-collaboration';
+import type { Card } from '@byok-sdk/bot-collaboration/rules';
+import { hash } from '@byok-sdk/kernel';
 import type { TopicDecision, TopicDecisionBy, TopicDecisionKind, TopicDecisionRecord } from '../store/types.ts';
 
 export type { TopicDecision, TopicDecisionBy, TopicDecisionKind, TopicDecisionRecord };

@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto';
-import { tenantId } from '@byok-sdk/cloud';
-import type { CoreStores } from '@byok-sdk/core';
+import { tenantId } from '@byok-sdk/kernel';
+import type { CoreStores } from '@byok-sdk/store';
 import type { Pool } from 'pg';
-import type { Principal } from '@byok-sdk/bot-collaboration/host-kit';
+import type { Principal } from '@byok-sdk/bot-collaboration';
 import type { HostConfig } from '@byok-sdk/example-hosted-bot-collaboration/src/index';
 import { sha256Hex, writeHostScope } from './host-scopes';
 

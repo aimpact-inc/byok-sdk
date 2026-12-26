@@ -1,18 +1,56 @@
 import { createHash } from 'node:crypto';
 import {
-  BotCollaboration, botLedgerOptions, TeamModeError, teamSnapshot as checkTeamSnapshot,
-  type AgentMessageInput, type BotExecutionTemplate, type BotOptions, type BotRuntimeAccess, type MessageServer,
-  type ProviderConfiguration, type RoutineSummary, type TeamSnapshot,
+  type AgentMessageInput,
+  BotCollaboration,
+  type BotExecutionTemplate,
+  type BotOptions,
+  type BotRuntimeAccess,
+  type MessageServer,
+  type ProviderConfiguration,
+  type RoutineSummary,
+  botLedgerOptions,
 } from '@byok-sdk/bot-collaboration';
-import { historyRowFromTurn, PROPOSE_RULE_ACTION, RetentionRefused, stateOf, SwitchExportedError, ThreadError, turnForIntent, turnIntentKey, type Autonomy, type Card, type CardStart,
-  type CollaborationState, type ConfirmableSpec, type ContextTurn, type DraftChoices, type MessageRef, type OutcomeOffer, type PendingCard } from '@byok-sdk/bot-collaboration/host-kit';
-import { personalHostLedgerTenant } from '@byok-sdk/bot-collaboration/personal-host';
-import { BOT_ACTIVE_THREADS_MAX, RUN_DEADLINE_MAX_MS, RUN_DEADLINE_MIN_MS, type RootBudgetPolicy } from '@byok-sdk/bot-collaboration/rules';
-import { logicalId } from '@byok-sdk/protocol/extension-preview';
-import type { ByokServer, DueWake } from '@byok-sdk/server';
+import {
+  TeamModeError,
+  type TeamSnapshot,
+  teamSnapshot as checkTeamSnapshot,
+} from '@byok-sdk/bot-collaboration/rules';
+import {
+  type CardStart,
+  type CollaborationState,
+  RetentionRefused,
+  SwitchExportedError,
+  stateOf,
+} from '@byok-sdk/bot-collaboration';
+import {
+  type Autonomy,
+  type Card,
+  type ConfirmableSpec,
+  type ContextTurn,
+  type DraftChoices,
+  type MessageRef,
+  type OutcomeOffer,
+  PROPOSE_RULE_ACTION,
+  type PendingCard,
+  ThreadError,
+  historyRowFromTurn,
+  turnForIntent,
+  turnIntentKey,
+} from '@byok-sdk/bot-collaboration/rules';
+import { personalHostLedgerTenant } from '../personal-host.ts';
+import {
+  ACTIVE_THREADS_MAX,
+  RUN_MAX_MS,
+  RUN_MIN_MS,
+  type RootBudgetPolicy,
+} from '@byok-sdk/bot-collaboration/rules';
+import { logicalId } from '@byok-sdk/host';
+import type { ByokServer } from '@byok-sdk/host/node';
+import type { DueWake } from '@byok-sdk/store';
 import { readTerminalTodoProgress, type TodoProgress } from '../activity/cards.ts';
-import { HostLedger, taskId as k4TaskId, type Json, type LedgerState } from '@byok-sdk/server/execution-core';
-import { hash } from '@byok-sdk/server/execution-core/canonical';
+import { type Json, type LedgerState, taskId as k4TaskId } from '@byok-sdk/host';
+import { HostLedger } from '@byok-sdk/host/node';
+import { hash } from '@byok-sdk/kernel';
 import type { CliConnectors } from '../cli-connectors/domain.ts';
 import { guardPhoneLedgerTransaction, assertPhoneCommitAuthorized } from '../connect/commit-fence.ts';
 import { createRemoteSetupConnector, REMOTE_SETUP_BRANCH, type RemoteOnboardingService } from '../connect/remote-onboarding.ts';
@@ -290,8 +328,8 @@ export function validateConfirmableExtensions(
       if (seen.has(action)) {
         throw new Error(`Duplicate confirmable extension action ${JSON.stringify(action)}`);
       }
-      if (!Number.isSafeInteger(spec.runDeadlineMs) || spec.runDeadlineMs < RUN_DEADLINE_MIN_MS || spec.runDeadlineMs > RUN_DEADLINE_MAX_MS) {
-        throw new Error(`Confirmable extension action ${JSON.stringify(action)} needs runDeadlineMs from ${RUN_DEADLINE_MIN_MS} to ${RUN_DEADLINE_MAX_MS}`);
+      if (!Number.isSafeInteger(spec.runDeadlineMs) || spec.runDeadlineMs < RUN_MIN_MS || spec.runDeadlineMs > RUN_MAX_MS) {
+        throw new Error(`Confirmable extension action ${JSON.stringify(action)} needs runDeadlineMs from ${RUN_MIN_MS} to ${RUN_MAX_MS}`);
       }
       validateClosedDraftSchema(action, spec.draft);
       seen.add(action);
@@ -1055,7 +1093,7 @@ export class Conversation {
         refs.add(cleanup.session.sessionRef);
       }
     }
-    pin(bot.execution.deviceId, bot.execution.payload.agentRef, [...refs].slice(0, BOT_ACTIVE_THREADS_MAX));
+    pin(bot.execution.deviceId, bot.execution.payload.agentRef, [...refs].slice(0, ACTIVE_THREADS_MAX));
   }
 
   /**

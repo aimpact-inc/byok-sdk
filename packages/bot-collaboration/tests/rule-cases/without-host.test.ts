@@ -2,7 +2,8 @@
 // they start a Host. export.ts puts this file beside the rules, so it calls the rules of the pinned
 // commit. The ledger is a plain object: no Host, no server and no file.
 import { it } from 'vitest';
-import { hash, type LedgerState } from '@byok-sdk/server/execution-core';
+import type { LedgerState } from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import { syncHead, syncTail } from './adapter-steps';
 import { admitUserInput } from './coalesce';
 import { syncTurnInLedger } from './commit';

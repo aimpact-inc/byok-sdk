@@ -1,8 +1,15 @@
 import type { Pool, PoolClient } from 'pg';
-import type { ByokPool } from '@byok-sdk/cloud-dataplane';
-import { StoreConflictError } from '@byok-sdk/core';
-import type { ApplicationRowEntry, Json } from '@byok-sdk/server/execution-core';
-import { botCollaborationRowCodec, k8RowPlaces, k8RowWake, stateOf, type CollaborationState } from '@byok-sdk/bot-collaboration/host-kit';
+import type { ByokPool } from '@byok-sdk/store/postgres';
+import { StoreConflictError } from '@byok-sdk/store';
+import type { Json } from '@byok-sdk/host';
+import type { ApplicationRowEntry } from '@byok-sdk/host/node';
+import {
+  type CollaborationState,
+  botCollaborationRowCodec,
+  k8RowPlaces,
+  k8RowWake,
+  stateOf,
+} from '@byok-sdk/bot-collaboration';
 import { readyThreadCleanups, type ThreadCleanupIntent } from '@byok-sdk/bot-collaboration/rules';
 
 /** A stored id is its JSON text: one form for any JavaScript string, also a lone surrogate or a NUL (#793 O4). */

@@ -1,9 +1,12 @@
+import type { CardStart } from '@byok-sdk/bot-collaboration';
 import {
+  type Autonomy,
+  type ConfirmableSpec,
   DRAFT_CHOICE_VALUES_MAX,
-  type Autonomy, type CardStart, type ConfirmableSpec, type DraftChoices,
-} from '@byok-sdk/bot-collaboration/host-kit';
-import { RequiredSkillsSchema } from '@byok-sdk/protocol';
-import type { Json } from '@byok-sdk/server/execution-core';
+  type DraftChoices,
+} from '@byok-sdk/bot-collaboration/rules';
+import { RequiredSkillsSchema } from '@byok-sdk/wire';
+import type { Json } from '@byok-sdk/host';
 import type { BotResourceModelRefusal, BotSkillRefusal, BotToolsetRefusal } from '../../bridge/domains/bot.ts';
 import { BridgeError } from '../../bridge/protocol.ts';
 import type { CardPort, Conversation } from '../k8/conversation.ts';

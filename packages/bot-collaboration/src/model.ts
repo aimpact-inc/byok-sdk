@@ -1,6 +1,7 @@
-import type { ResultSchema } from '@byok-sdk/protocol';
+import type { ResultSchema } from '@byok-sdk/wire';
 import { emptyTeam, type TeamState } from './team-model.js';
-import { hash, type LedgerState, type Json } from '@byok-sdk/server/execution-core';
+import type { Json, LedgerState } from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import type { ChannelState } from './delivery-routing.js';
 import type { InputBatch, UserInput } from './rules/coalesce.js';
 import { json, turnIntentKey, type AcceptedReply, type ActiveBudgetRun, type Budget, type Card, type PendingCard, type Question, type Rejection, type Turn, type TurnFailure } from './rules/turn.js';

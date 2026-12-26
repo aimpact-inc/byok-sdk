@@ -2,8 +2,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { AgentExecutionInputSchema } from '@byok-sdk/cloud';
-import { HostExecutionCore, HostLedger, type ExecutionServer, type Intent, type LedgerState } from '@byok-sdk/server/execution-core';
+import { AgentExecutionInputSchema } from '@byok-sdk/host';
+import type { Intent, LedgerState } from '@byok-sdk/host';
+import { type ExecutionServer, HostExecutionCore, HostLedger } from '@byok-sdk/host/node';
 import { template } from './test-support';
 
 // #957: `HostOptions.admitSubmit` holds a submit in `begin` and in the readback right before the SDK call.

@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, expectTypeOf, it } from 'vitest';
-import { hash } from '@byok-sdk/server/execution-core';
-import { type CollaborationState, type TurnCancelResult } from '@byok-sdk/bot-collaboration/host-kit';
+import { hash } from '@byok-sdk/kernel';
+import type { CollaborationState } from '@byok-sdk/bot-collaboration';
+import type { TurnCancelResult } from '@byok-sdk/bot-collaboration/rules';
 import { seedCollaboration, SYNC_OPTIONS, VECTOR_NOW } from '@byok-sdk/bot-collaboration/testing';
 import { DeviceBindingError } from './binding';
 import { EntryRefusedError, HostedCommandEntry, UnauthenticatedError, type EntryCaller } from './entry';

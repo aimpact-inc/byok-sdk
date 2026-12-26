@@ -1,19 +1,19 @@
 import { generateKeyPairSync } from 'node:crypto';
-import { tenantId } from '@byok-sdk/cloud';
-import { createSqliteByokCloud } from '../../../packages/server/src/__tests__/cloud/support/sqlite-cloud';
-import { requiredReceiverCapabilities } from '@byok-sdk/protocol';
+import { tenantId } from '@byok-sdk/kernel';
+import { createSqliteByokCloud } from '../../../packages/host/src/__tests__/cloud/support/sqlite-cloud';
+import { requiredReceiverCapabilities } from '@byok-sdk/wire';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  type FrozenInput,
+  type FrozenOffer,
   FrozenOfferMismatchError,
+  type FrozenSubmitPort,
+  type RoutineRef,
+  type SealedAgentExecutionInput,
   SealedDispatchUnavailableError,
   sameFrozenOffer,
   submitFrozen,
-  type FrozenInput,
-  type FrozenOffer,
-  type FrozenSubmitPort,
-  type SealedAgentExecutionInput,
-  type RoutineRef,
-} from '@byok-sdk/server/execution-core';
+} from '@byok-sdk/host';
 import { sealRoutineTemplate, template as plainTemplate } from './test-support';
 
 const egressPolicy = {

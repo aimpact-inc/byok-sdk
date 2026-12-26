@@ -1,11 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/client';
+import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
 import { BotStubAdapter } from '../../../examples/basic/goal-btw.test-support';
 import { afterEach, expect, it, vi } from 'vitest';
-import { tenantId } from '@byok-sdk/core';
-import { HostLedger } from '@byok-sdk/server/execution-core';
+import { tenantId } from '@byok-sdk/kernel';
+import { HostLedger } from '@byok-sdk/host/node';
 import { openHost, type TestHost } from '@byok-sdk/example-host-execution-core/test-support';
 import { template } from './k4-fixtures.test-support';
 import { testProviderOptions } from './provider-options.test-support';

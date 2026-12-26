@@ -6,8 +6,13 @@
  * `namespace`, or `profile`). Every `tools/call` mints a single-use task assertion through `requestTaskAssertion`
  * and forwards the call to the Host's loopback effects route.
  */
-import { requestTaskAssertion } from '@byok-sdk/client/assertion-client';
-import { McpServerToolError, serveMcpOverStdio, type McpServerToolCall, type McpServerToolDefinition } from '@byok-sdk/client/mcp-server';
+import { requestTaskAssertion } from '@byok-sdk/device';
+import {
+  type McpServerToolCall,
+  type McpServerToolDefinition,
+  McpServerToolError,
+  serveMcpOverStdio,
+} from '@byok-sdk/device/mcp-server';
 import {
   BROWSER_TOOLSET_ID, BROWSER_TOOL_SPECS, DESKTOP_TOOLSET_ID, DESKTOP_TOOL_SPECS,
   EFFECTS_BROWSER_ROUTE, EFFECTS_DESKTOP_ROUTE, EFFECTS_TOOLSET_AUDIENCE, type EffectKind, type EffectToolSpec,

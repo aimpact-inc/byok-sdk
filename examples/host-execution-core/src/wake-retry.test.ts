@@ -2,8 +2,15 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createByokServer } from '@byok-sdk/server';
-import { HostExecutionCore, HostLedger, OutboxFullError, project, type HostOptions, type HostLedgerOptions, type AgentRoutineDefinition } from '@byok-sdk/server/execution-core';
+import { createByokServer } from '@byok-sdk/host/node';
+import { type AgentRoutineDefinition, project } from '@byok-sdk/host';
+import {
+  HostExecutionCore,
+  HostLedger,
+  type HostLedgerOptions,
+  type HostOptions,
+  OutboxFullError,
+} from '@byok-sdk/host/node';
 import { template } from './test-support';
 
 let root: string | undefined;

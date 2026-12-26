@@ -1,7 +1,15 @@
-import { canonical, type Json, type RoutineCommands } from '@byok-sdk/server/execution-core';
-import { stubRuntimeDescriptor } from '@byok-sdk/client/testing';
+import type { Json, RoutineCommands } from '@byok-sdk/host';
+import { canonical } from '@byok-sdk/kernel';
+import { stubRuntimeDescriptor } from '@byok-sdk/runtime/testing';
 import { template } from '@byok-sdk/example-host-execution-core/test-support';
-import { admitUserInput, botOutcomePorts, type CollaborationState, type CommandPorts, stateOf, writeSnapshotBot } from '@byok-sdk/bot-collaboration/host-kit';
+import {
+  type CollaborationState,
+  admitUserInput,
+  botOutcomePorts,
+  stateOf,
+  writeSnapshotBot,
+} from '@byok-sdk/bot-collaboration';
+import type { CommandPorts } from '@byok-sdk/bot-collaboration/rules';
 import { commitCommand } from '@byok-sdk/bot-collaboration/rules';
 import { type CommitSubject, seedCollaboration, type SeedTeam, VECTOR_NOW } from '@byok-sdk/bot-collaboration/testing';
 import type { HostedStoreOptions } from './store';

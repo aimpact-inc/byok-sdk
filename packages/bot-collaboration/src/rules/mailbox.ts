@@ -1,4 +1,4 @@
-import { hash } from '@byok-sdk/server/execution-core/canonical';
+import { hash } from '@byok-sdk/kernel';
 import type { Authority } from './coalesce.js';
 import { frame } from './frame.js';
 import { botStoppedSince } from './team.js';

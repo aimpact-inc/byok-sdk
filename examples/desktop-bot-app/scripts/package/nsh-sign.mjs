@@ -3,7 +3,7 @@ import { cpSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } fro
 import path from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { sdkNativeAssetTargets, sdkPackagingAssetLayout } from '@byok-sdk/client';
+import { sdkNativeAssetTargets, sdkPackagingAssetLayout } from '@byok-sdk/worker';
 import { rewriteMachoLcUuidFile } from './macho-uuid.mjs';
 import { NOTICES_FILE } from './notices.mjs';
 

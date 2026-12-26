@@ -5,28 +5,30 @@
  * ordering, `wakingRows`, and conflict rollback checks.
  */
 import { isDeepStrictEqual as same } from 'node:util';
-import { createEnvelope, encodeEnvelope } from '@byok-sdk/protocol';
+import { createEnvelope, encodeEnvelope } from '@byok-sdk/wire';
 import {
+  type Queue,
+  type QueueKey,
+  type Run,
+  type State,
+  type TenantId,
   decideRun,
+  runAttemptId,
+  runQueueKey,
+  tenantId,
+} from '@byok-sdk/kernel';
+import {
+  RunNotFoundError,
+  RunRefusedError,
+  type RunStore,
+  StoreConflictError,
+  StoreNulByteError,
   executeRunStep,
   forgetRunStep,
   reportRunStep,
-  runAttemptId,
-  RunNotFoundError,
-  runQueueKey,
-  RunRefusedError,
-  StoreConflictError,
-  StoreNulByteError,
   submitRunStep,
-  tenantId,
   writeExtensionRows,
-  type Run,
-  type RunQueue,
-  type RunQueueKey,
-  type RunState,
-  type RunStore,
-  type TenantId,
-} from '@byok-sdk/core';
+} from '@byok-sdk/store';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Message } from './attempt-table';
 import { readRunTable, type RunRecord, type RunTableDecision, type RunWritten } from './run-table';
@@ -34,9 +36,9 @@ import { readRunTable, type RunRecord, type RunTableDecision, type RunWritten } 
 export interface RunStoreConformanceHandle {
   readonly store: RunStore;
   /** Seeds one `run.json` state row (`queue`, `run`, optional `next`, optional `attempt`, request body) into `tenant`. */
-  seedState(tenant: TenantId, state: RunState, requestBody?: string): Promise<void>;
+  seedState(tenant: TenantId, state: State, requestBody?: string): Promise<void>;
   /** Seeds a non-empty `queue` for a `run.json` submission case in `tenant`. */
-  seedQueue(tenant: TenantId, key: RunQueueKey, queue: RunQueue): Promise<void>;
+  seedQueue(tenant: TenantId, key: QueueKey, queue: Queue): Promise<void>;
   /** Reads all mailbox messages delivered for `(tenant, installation)` in insertion order. */
   readMessages(tenant: TenantId, installation: string): Promise<readonly Message[]>;
   dispose(): Promise<void>;

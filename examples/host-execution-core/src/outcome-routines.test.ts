@@ -1,11 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import {
-  hash,
-  nextIntervalOccurrence,
-  type OutcomeTransaction,
-  type AgentRoutineDefinition,
-  type Json,
-} from '@byok-sdk/server/execution-core';
+import { type AgentRoutineDefinition, type Json, nextIntervalOccurrence } from '@byok-sdk/host';
+import type { OutcomeTransaction } from '@byok-sdk/host/node';
+import { hash } from '@byok-sdk/kernel';
 import { openHost, template, type TestHost } from './test-support';
 
 const MINUTE = 60_000;

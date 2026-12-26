@@ -1,7 +1,7 @@
-import { inspectLedger } from '@byok-sdk/bot-collaboration';
-import { inspectDaemonStores } from '@byok-sdk/client';
-import { inspectProviderProfileStore } from '@byok-sdk/keys';
-import { inspectSqliteStore } from '@byok-sdk/server';
+import { inspectLedger } from '@byok-sdk/bot-collaboration/node';
+import { inspectDaemonStores } from '@byok-sdk/cli';
+import { inspectProviderProfileStore } from '@byok-sdk/device';
+import { inspectSqliteStore } from '@byok-sdk/store/sqlite';
 import { inspectHostStore, type HostStoreCompatibility } from './store/store.ts';
 
 type StoreCompatibility = Awaited<ReturnType<typeof inspectSqliteStore>> | HostStoreCompatibility;

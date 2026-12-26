@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { canonical, hash } from '@byok-sdk/server/execution-core/canonical';
+import { canonical, hash } from '@byok-sdk/kernel';
 import { frame, FRAME_META_MAX_BYTES } from './frame';
 import vectorsJson from './frame.vectors.json';
 import { mailboxDue, reportSummarySnapshot, THREAD_REPORT_DEBOUNCE_MS, type MailboxState, type ThreadReport } from './mailbox';

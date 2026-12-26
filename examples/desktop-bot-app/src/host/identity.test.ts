@@ -1,4 +1,4 @@
-import { resolveHostLayout } from '@byok-sdk/client/host-layout';
+import { resolveHostLayout } from '@byok-sdk/device';
 import { describe, expect, it } from 'vitest';
 import { hostIdentity, HostProfileError } from './identity.ts';
 

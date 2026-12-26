@@ -1,6 +1,6 @@
 // Trial evidence and classification for docs/submit-result-measurement.md
 // "Classify every trial". Pure functions: no I/O, no clock.
-import { validateResultOutcome } from '@byok-sdk/protocol';
+import { validateResultOutcome } from '@byok-sdk/wire';
 import { corpusContract, type CorpusCase } from './corpus.js';
 import { resultDigest } from './digest.js';
 

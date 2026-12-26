@@ -7,11 +7,8 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { serve } from '@hono/node-server';
+import { type Daemon, createDaemonWithAdapters } from '@byok-sdk/device';
 import {
-  buildRuntimeEnvironment,
-  createDaemonWithAdapters,
-  freezeRuntimeAdapterDescriptor,
-  type Daemon,
   type McpStdioServerConfig,
   type RuntimeAdapter,
   type RuntimeAdapterPrepareInput,
@@ -21,33 +18,32 @@ import {
   type RuntimeEnvironment,
   type RuntimeOperationStartInput,
   type Session,
-} from '@byok-sdk/client';
-import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
-import {
-  ByokCloudError,
-  createInProcessMailboxWake,
-  fullCapabilityDeclaration,
-  tenantId,
-  type ByokCloud,
-  type TenantId,
-} from '@byok-sdk/cloud';
-import { createSqliteByokCloud } from '../../../packages/server/src/__tests__/cloud/support/sqlite-cloud';
+  freezeRuntimeAdapterDescriptor,
+} from '@byok-sdk/runtime';
+import { buildRuntimeEnvironment } from '@byok-sdk/worker';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
+import { type ByokCloud, fullCapabilityDeclaration } from '@byok-sdk/host';
+import { type TenantId, tenantId } from '@byok-sdk/kernel';
+import { ByokCloudError, createInProcessMailboxWake } from '@byok-sdk/store';
+import { createSqliteByokCloud } from '../../../packages/host/src/__tests__/cloud/support/sqlite-cloud';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { waitForReady } from '../../basic/goal-btw.test-support';
-import { inspectOperation, logicalId, type Operation } from '@byok-sdk/protocol/extension-preview';
+import { type Operation, inspectOperation, logicalId } from '@byok-sdk/host';
 import {
+  type ExperimentalSaasHost,
+  type SaasHostCapability,
   SaasHostRefusalError,
   createExperimentalSaasHost,
-  createProcessLocalSaasHostStore,
   operationDigest,
   operationKey,
+} from '@byok-sdk/host';
+import {
   type DesensitizedTenantAccount,
-  type ExperimentalSaasHost,
   type SaasHostAccountLookup,
   type SaasHostAccountPort,
-  type SaasHostCapability,
   type SaasHostStore,
-} from '@byok-sdk/cloud/experimental/saas-host';
+  createProcessLocalSaasHostStore,
+} from '@byok-sdk/store';
 import { renewals } from '../../desktop-bot-app/extensions/starter';
 
 // The desktop starter's own operation. This Host adds only its requirements.

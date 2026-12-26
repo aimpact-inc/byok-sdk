@@ -1,5 +1,5 @@
-import type { ByokServer } from '@byok-sdk/server';
-import type { ExecutionTemplate } from '@byok-sdk/server/execution-core';
+import type { ByokServer } from '@byok-sdk/host/node';
+import type { ExecutionTemplate } from '@byok-sdk/host';
 import { draftWithoutNextPrompt } from './next-prompt.ts';
 import type { Draft, DraftUpdate } from './view.ts';
 

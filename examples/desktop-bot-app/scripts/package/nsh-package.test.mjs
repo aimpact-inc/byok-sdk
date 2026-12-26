@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlink
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sdkNativeAssetTargets, sdkPackagingAssetLayout } from '@byok-sdk/client';
+import { sdkNativeAssetTargets, sdkPackagingAssetLayout } from '@byok-sdk/worker';
 import { appImageRuntimeLayout, verifyAppImagePrefix } from './appimage-runtime.mjs';
 import { buildHostExecutable, copyGenUiHostWasm, GEN_UI_HOST_WASM, hostLicenseInventory, injectSeaExecutable, probeSeaStageAccess, stripAuthenticodeSignature } from './bundle-host.mjs';
 import { appImageRuntimeNotice, licenseReport } from './license-gate.mjs';

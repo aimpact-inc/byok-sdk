@@ -1,8 +1,12 @@
-import type { ProviderStatus } from '@byok-sdk/keys';
+import type { ProviderStatus } from '@byok-sdk/device';
 import {
-  applyModelRouteChange, modelRouteSubmission,
-  type ModelRouteContext, type ModelRouteDraft, type ModelRouteStoredProfile, type ModelRouteSubmission,
-} from '@byok-sdk/keys/model-route';
+  type ModelRouteContext,
+  type ModelRouteDraft,
+  type ModelRouteStoredProfile,
+  type ModelRouteSubmission,
+  applyModelRouteChange,
+  modelRouteSubmission,
+} from './model-route.ts';
 import type { ProviderRemoved, ProviderWrite } from '../custody/protocol.ts';
 import { BridgeCallError } from '../bridge/error.ts';
 

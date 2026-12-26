@@ -9,13 +9,10 @@
  *   cancel, settle, or retire/abandon.
  */
 import { describe, expect, it } from 'vitest';
-import {
-  pendingApproval,
-  parseCanonicalTerminalReceipt,
-  type TaskApprovalDecideInput,
-} from '@byok-sdk/cloud';
-import { contentHash, type TenantId } from '@byok-sdk/core';
-import { createEnvelope, encodeEnvelope } from '@byok-sdk/protocol';
+import { parseCanonicalTerminalReceipt } from '@byok-sdk/host';
+import { type TaskApprovalDecideInput, pendingApproval } from '@byok-sdk/store';
+import { type TenantId, contentHash } from '@byok-sdk/kernel';
+import { createEnvelope, encodeEnvelope } from '@byok-sdk/wire';
 import { PI_EXECUTOR, TENANT_A, TENANT_B, registration } from './fixtures';
 import { withCloudComposition, type CloudCompositionFactory, type CloudCompositionHandle } from './harness';
 

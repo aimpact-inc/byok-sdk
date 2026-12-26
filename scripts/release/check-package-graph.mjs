@@ -7,7 +7,7 @@ import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertRecordedPiClosureIntegrity, parseBunLock, parsePiRuntimeIdentity, PI_DEPENDENCY_SPECIFIER, PI_RUNTIME_CLOSURE, readLockedPiClosure } from './pi-runtime-identity.mjs';
-import officialPiClosure from '../../packages/client/src/adapters/pi/official-pi-closure.json' with { type: 'json' };
+import officialPiClosure from '../../packages/worker/src/adapters/pi/official-pi-closure.json' with { type: 'json' };
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const dispatchPackages = [

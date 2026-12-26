@@ -8,15 +8,22 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import {
-  bundledSdkHelperHost, resolveSdkHosting, runSdkReservedHelperCommand, SDK_HOST_COMPOSITION_EXTENSION_KEYS, sdkPackagingAssetLayout,
-  validateDesktopHostExtensions, validateHostCompositionExtensions,
+  type SdkHostingOptions,
+  resolveSdkHosting,
+  runSdkReservedHelperCommand,
+} from '@byok-sdk/cli';
+import {
   type DesktopHostExtensions as SdkDesktopHostExtensions,
   type HostArgvRoleContext,
   type HostCompositionExtensions as SdkHostCompositionExtensions,
   type HostExtensionContext,
-  type SdkHostingOptions,
-} from '@byok-sdk/client';
-import { resolveHostLayout } from '@byok-sdk/client/host-layout';
+  SDK_HOST_COMPOSITION_EXTENSION_KEYS,
+  validateDesktopHostExtensions,
+  validateHostCompositionExtensions,
+} from '@byok-sdk/device';
+import { bundledSdkHelperHost } from '@byok-sdk/platform';
+import { sdkPackagingAssetLayout } from '@byok-sdk/worker';
+import { resolveHostLayout } from '@byok-sdk/device';
 import brand from '../../brand.config.ts';
 import manifest from '../../package.json' with { type: 'json' };
 import { joinHandlers } from '../bridge/domain.ts';

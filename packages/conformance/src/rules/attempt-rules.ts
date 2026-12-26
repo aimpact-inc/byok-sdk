@@ -12,7 +12,7 @@
  */
 import { isDeepStrictEqual as same } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { InboundRefusalReason } from '@byok-sdk/cloud';
+import type { InboundRefusalReason } from '@byok-sdk/host';
 import { DIFFERENCES, INVALID, UNREACHABLE, UNSENDABLE, type Difference, type Expected } from './attempt-differences';
 import { AttemptHost, type AttemptRulesFactory, type Observed, type Offered, type Snapshot } from './attempt-host';
 import { readAttemptTable, type AttemptTable, type Command, type Decision, type Refusal } from './attempt-table';
