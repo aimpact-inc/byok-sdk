@@ -1,4 +1,4 @@
-import { assertNpmKernelClosure, assertSingleVersionSet } from './install-graph.mjs';
+import { assertNpmKernelClosure, assertSingleVersionSet, smokeInstallDependencies } from './install-graph.mjs';
 import { readRegistryExpectations, runtimeDependencyMetadata } from './registry-contract.mjs';
 import { nodeNextConsumerProbe, typesBearingEntries } from './node-next-consumer-probe.mjs';
 import { assertNoStorePaths } from './published-store-paths.mjs';
@@ -388,19 +388,7 @@ try {
     for (const entry of tarballs) {
       copyFileSync(path.join(outDir, entry.file), path.join(smokeArtifactsDir, entry.file));
     }
-    // The smoke imports every entry, so it installs what a consumer of every entry
-    // installs: the optional peers too (#1845: vitest and @hono/node-server for
-    // @byok-sdk/bot-collaboration/testing/host), at the spec each packed manifest declares.
-    const dependencies = Object.fromEntries(
-      tarballs.map((entry) => [entry.package, `file:./artifacts/${entry.file}`]),
-    );
-    for (const entry of tarballs) {
-      const packed = JSON.parse(readTarballEntry(path.join(outDir, entry.file), 'package/package.json').toString('utf8'));
-      for (const [name, spec] of Object.entries(packed.peerDependencies ?? {})) {
-        if (dependencies[name] !== undefined && dependencies[name] !== spec) throw new Error(`${name}: packed manifests declare different peer specs`);
-        dependencies[name] = spec;
-      }
-    }
+    const dependencies = smokeInstallDependencies(tarballs);
     writeFileSync(
       path.join(smokeDir, 'package.json'),
       `${JSON.stringify({ name: 'byok-release-smoke', private: true, type: 'module', dependencies }, null, 2)}\n`,
