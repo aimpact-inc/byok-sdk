@@ -51,8 +51,8 @@ function createSyntheticRepo(extraFiles = {}, { tsvRows = [], homesJs, extraPlan
     entry: ['index.ts'],
     platform: ['platform/helper.ts'],
     runtime: ['types.ts'],
-    worker: ['adapters/pi/pi-adapter.ts'],
-    device: ['daemon/runner.ts'],
+    worker: ['adapters/index.ts', 'adapters/pi/pi-adapter.ts', 'adapters/npm-acp/relay-entry.ts', 'testing/index.ts'],
+    device: ['daemon/runner.ts', 'mcp-server/http.ts'],
     cli: ['bin/byok-agent.ts'],
   },
   cloud: {
@@ -66,10 +66,13 @@ function createSyntheticRepo(extraFiles = {}, { tsvRows = [], homesJs, extraPlan
   },
   server: {
     store: ['store-compatibility.ts', 'stores.ts'],
-    host: ['index.ts', 'input-images.ts', 'loopback.ts'],
+    host: ['index.ts', 'input-images.ts', 'input-image-upload.ts', 'loopback.ts'],
   },
   'bot-collaboration': {
     'bot-collaboration': [''],
+  },
+  'market-data': {
+    product: [''],
   },
 };
 `;
@@ -84,6 +87,7 @@ function createSyntheticRepo(extraFiles = {}, { tsvRows = [], homesJs, extraPlan
     '@byok-sdk/core\tdecideHeadApproval\tfunction\tkernel\tbyok_kernel::approval::decide\tall\t-\trename\t-\tapproval decide',
     '@byok-sdk/core\tunusedInternalCoreHelper\tfunction\tkernel\t-\t-\t-\tinternal\t-\t-',
     '@byok-sdk/core\tcrossPkgInternalCoreHelper\tfunction\tkernel\t-\t-\t-\tinternal\t-\t-',
+    '@byok-sdk/core\tcrossPkgTestInternalCoreHelper\tfunction\tkernel\t-\t-\t-\tinternal\t-\t-',
     '@byok-sdk/core/crypto\tsealBytes\tfunction\twire\t-\t-\t-\tTypeScript only\t-\tcrypto',
     '@byok-sdk/core\tCoreStorePort\tinterface\tstore\t-\t-\t-\tTypeScript only\t-\tstore port',
     '@byok-sdk/protocol\tencodeEnvelope\tfunction\twire\t-\t-\t-\tTypeScript only\t-\tcodec',
@@ -129,7 +133,7 @@ function createSyntheticRepo(extraFiles = {}, { tsvRows = [], homesJs, extraPlan
     // Old packages
     'packages/core/package.json': `${JSON.stringify({ name: '@byok-sdk/core', version: '0.57.1', exports: { '.': './dist/index.js', './crypto': './dist/crypto.js' } }, null, 2)}\n`,
     'packages/core/src/index.ts': [
-      `export { ByokCoreError, unusedInternalCoreHelper, crossPkgInternalCoreHelper } from './errors.js';`,
+      `export { ByokCoreError, unusedInternalCoreHelper, crossPkgInternalCoreHelper, crossPkgTestInternalCoreHelper } from './errors.js';`,
       `export type { TenantId } from './tenant.js';`,
       `export { decideAttempt, type AttemptPhase } from './attempt.js';`,
       `export type { RunPhase } from './run.js';`,
@@ -140,6 +144,7 @@ function createSyntheticRepo(extraFiles = {}, { tsvRows = [], homesJs, extraPlan
       `export class ByokCoreError extends Error {}`,
       `export function unusedInternalCoreHelper(): number { return 1; }`,
       `export function crossPkgInternalCoreHelper(): number { return 2; }`,
+      `export function crossPkgTestInternalCoreHelper(): number { return 3; }`,
     ].join('\n') + '\n',
     'packages/core/src/tenant.ts': `export type TenantId = string;\n`,
     'packages/core/src/attempt.ts': [
@@ -180,6 +185,9 @@ function createSyntheticRepo(extraFiles = {}, { tsvRows = [], homesJs, extraPlan
     'packages/protocol/src/codec.ts': [
       `import type { TenantId } from '@byok-sdk/core';`,
       `export const PROTOCOL_VERSION = 9;`,
+      `const otherLocal = 42;`,
+      `export { PROTOCOL_VERSION as PRESERVED_ALIAS, otherLocal as PROTOCOL_VERSION };`,
+      `export { externalSym as PROTOCOL_VERSION } from '@external/pkg';`,
       `export function encodeEnvelope(t: TenantId): string { return \`\${t}:\${PROTOCOL_VERSION}\`; }`,
     ].join('\n') + '\n',
     'packages/protocol/src/dream.ts': `export const dreamWireTag = 'dream-v1';\n`,
@@ -190,18 +198,37 @@ function createSyntheticRepo(extraFiles = {}, { tsvRows = [], homesJs, extraPlan
     'packages/keys/src/secret-store.ts': `export interface KeyStore { get(k: string): string | undefined; }\n`,
     'packages/keys/src/registry.ts': `import type { KeyStore } from './secret-store.js';\nexport class ProviderRegistry { constructor(readonly ks: KeyStore) {} }\n`,
 
-    'packages/client/package.json': `${JSON.stringify({ name: '@byok-sdk/client', version: '0.57.1', byok: { piRuntimePin: '1.9.1' }, optionalDependencies: { koffi: '3.3.7' } }, null, 2)}\n`,
+    'packages/client/package.json': `${JSON.stringify({ name: '@byok-sdk/client', version: '0.57.1', byok: { piRuntimePin: '1.9.1' }, optionalDependencies: { koffi: '3.3.7' }, exports: { '.': './dist/index.js', './adapters': './dist/adapters/index.js', './testing': './dist/testing/index.js' } }, null, 2)}\n`,
     'packages/client/native/agent-memory-fs/Cargo.toml': `[package]\nname = "agent-memory-fs"\n`,
     'packages/client/upgrade-manifest.json': `{"version":"0.57.1"}\n`,
     'packages/client/daemon-config.schema.json': `{"type":"object"}\n`,
+    'packages/client/scripts/journal-worker-source.ts': `export function journalWorkerSource(): string { return ''; }\n`,
+    'packages/client/scripts/workspace-externals.ts': `export function workspaceExternals() { return { name: 'ws', setup() {} }; }\n`,
+    'packages/client/src/__tests__/setup-device-credentials.ts': `export const setupCreds = true;\n`,
+    'packages/client/src/__tests__/setup-runtime-environment.ts': `export const setupEnv = true;\n`,
+    'packages/client/src/__tests__/setup-gate-root.ts': `export const setupGate = true;\n`,
     'packages/client/src/index.ts': [
-      `export { platformHelper } from './platform/helper.js';`,
+      `export { platformHelper, assignOwnedProcessToJob } from './platform/helper.js';`,
       `export type { RuntimeAdapter } from './types.js';`,
       `export { PiAdapter } from './adapters/pi/pi-adapter.js';`,
       `export { DaemonRunner } from './daemon/runner.js';`,
       `export { AgentCli } from './bin/byok-agent.js';`,
     ].join('\n') + '\n',
-    'packages/client/src/platform/helper.ts': `export function platformHelper(): string { return 'ok'; }\n`,
+    'packages/client/src/platform/helper.ts': [
+      `export function platformHelper(): string { return 'ok'; }`,
+      `export function assignOwnedProcessToJob(pid: number): number { return pid; }`,
+      `export function unmappedTestingSeam(): boolean { return true; }`,
+    ].join('\n') + '\n',
+    'packages/client/src/adapters/index.ts': `export { assignOwnedProcessToJob } from '../platform/helper.js';\nexport { PiAdapter } from './pi/pi-adapter.js';\n`,
+    'packages/client/src/adapters/npm-acp/relay-entry.ts': `export const relay = true;\n`,
+    'packages/client/src/testing/index.ts': `export { unmappedTestingSeam } from '../platform/helper.js';\n`,
+    'packages/client/src/mcp-server/http.ts': `export const mcpHttp = true;\n`,
+    'packages/client/src/__tests__/cross-pkg-test-internal.test.ts': [
+      `import { crossPkgTestInternalCoreHelper } from '@byok-sdk/core';`,
+      `import { unmappedTestingSeam } from '@byok-sdk/client/testing';`,
+      `import { DaemonRunner } from '../daemon/runner.js';`,
+      `export const check = [crossPkgTestInternalCoreHelper(), unmappedTestingSeam(), DaemonRunner.name];`,
+    ].join('\n') + '\n',
     'packages/client/src/types.ts': `export interface RuntimeAdapter { readonly id: string; }\n`,
     'packages/client/src/adapters/pi/pi-adapter.ts': [
       `import type { RuntimeAdapter } from '../../types.js';`,
@@ -271,13 +298,18 @@ function createSyntheticRepo(extraFiles = {}, { tsvRows = [], homesJs, extraPlan
       `export function createByokServer(): string { return \`\${createByokCloud({ ok: true })}:\${SERVER_STORE_COMPAT}:\${SERVER_STORES}:\${SERVER_IMAGES}\`; }`,
     ].join('\n') + '\n',
     'packages/server/src/loopback.ts': `export function listenLoopback(): number { return 8080; }\n`,
+    'packages/server/src/input-image-upload.ts': `export const UPLOAD = true;\n`,
     'packages/server/src/input-images.ts': `export const SERVER_IMAGES = 2;\n`,
     'packages/server/src/store-compatibility.ts': `export const SERVER_STORE_COMPAT = 2;\n`,
     'packages/server/src/stores.ts': `export const SERVER_STORES = 2;\n`,
 
     'packages/bot-collaboration/package.json': `${JSON.stringify({ name: '@byok-sdk/bot-collaboration', version: '0.57.1', dependencies: { '@byok-sdk/protocol': 'workspace:*' } }, null, 2)}\n`,
     'packages/bot-collaboration/src/index.ts': `export { dreamLocalTag } from './dream.js';\n`,
+    'packages/bot-collaboration/src/testing-host.ts': `export const testingHost = true;\n`,
     'packages/bot-collaboration/src/dream.ts': `import { dreamWireTag } from '@byok-sdk/protocol';\nexport const dreamLocalTag = dreamWireTag;\n`,
+    'packages/market-data/package.json': `${JSON.stringify({ name: '@byok-sdk/market-data', version: '0.57.1', peerDependencies: { '@byok-sdk/core': 'workspace:*' } }, null, 2)}\n`,
+    'packages/market-data/src/index.ts': `export const marketData = 1;\n`,
+    'packages/market-data/src/index.test.ts': `import * as protocol from '@byok-sdk/protocol';\nexport const m = protocol.encodeEnvelope('t');\n`,
     'packages/bot-collaboration/src/rules/priority.ts': [
       `export const BOT_THREAD_CONCURRENCY = 8;`,
       `export const MAIN_RESERVED_SLOTS = 1;`,
@@ -307,6 +339,11 @@ function createSyntheticRepo(extraFiles = {}, { tsvRows = [], homesJs, extraPlan
       `import type { ReportLayout } from '@byok-sdk/protocol/report-layout';`,
       `import { decideAttempt, type AttemptPhase } from '@byok-sdk/core';`,
       `export const layout: ReportLayout = { title: decideAttempt('pending' as AttemptPhase, 'start') };`,
+      `export const jobPromise = import('@byok-sdk/client/adapters').then(({ assignOwnedProcessToJob }) => assignOwnedProcessToJob(1));`,
+      `export async function loadSdk(): Promise<string> {`,
+      `  const [sdk] = await Promise.all([import('@byok-sdk/client')]);`,
+      `  return sdk.platformHelper();`,
+      `}`,
     ].join('\n') + '\n',
 
     ...extraFiles,
@@ -391,11 +428,32 @@ describe('scripts/stage-e/migrate.mjs', () => {
       assert.match(runnerText, /import\('@byok-sdk\/kernel'\)\.TenantId/);
       assert.doesNotMatch(runnerText, /@byok-sdk\/(?:core|protocol|keys|client|cloud|server)/);
 
-      // Single-consumer of AttemptPhase renames cleanly without alias
+      // Single-consumer of AttemptPhase renames cleanly without alias, desktop-bot-app keeps `.ts` extension,
+      // and dynamic `import()` destructuring / Promise.all routes `assignOwnedProcessToJob` & `platformHelper` to `@byok-sdk/platform`!
       const desktopConsumer = readFileSync(path.join(dir, 'examples/desktop-bot-app/src/host/consumer.ts'), 'utf8');
-      assert.match(desktopConsumer, /from '\.\.\/reports\/layout\/report-layout\.js';/);
+      assert.match(desktopConsumer, /from '\.\.\/reports\/layout\/report-layout\.ts';/);
       assert.match(desktopConsumer, /import \{ type Phase, decide \} from '@byok-sdk\/kernel\/attempt';/);
       assert.match(desktopConsumer, /decide\('pending' as Phase, 'start'\)/);
+      assert.match(desktopConsumer, /import\('@byok-sdk\/platform'\)\.then\(\(\{ assignOwnedProcessToJob \}\)/);
+      assert.match(desktopConsumer, /Promise\.all\(\[import\('@byok-sdk\/platform'\)\]\)/);
+
+      // ExportSpecifier local vs alias & external re-export guards (Fix #2)
+      const wireCodec = readFileSync(path.join(dir, 'packages/wire/src/codec.ts'), 'utf8');
+      assert.match(wireCodec, /export const VERSION = 9;/);
+      assert.match(wireCodec, /export \{ VERSION as PRESERVED_ALIAS, otherLocal as PROTOCOL_VERSION \};/);
+      assert.match(wireCodec, /export \{ externalSym as PROTOCOL_VERSION \} from '@external\/pkg';/);
+
+      // Unmapped `/testing` entry fallback via `preMoveOldEntryOrigins` + cross-package test internal reporting (Fix #3 & #5)
+      const crossPkgTest = readFileSync(path.join(dir, 'packages/device/src/__tests__/cross-pkg-test-internal.test.ts'), 'utf8');
+      assert.match(crossPkgTest, /import \{ unmappedTestingSeam \} from '@byok-sdk\/platform';/);
+      assert.ok(run1.unusedReport.keptInternalCrossPackageTests.some((x) => x.symbol === 'crossPkgTestInternalCoreHelper'));
+
+      // Kept package (`market-data`) namespace import rewritten, `devDependencies` created, `peerDependencies` cleaned (Fix #3 & #5)
+      const mdTest = readFileSync(path.join(dir, 'packages/market-data/src/index.test.ts'), 'utf8');
+      assert.match(mdTest, /import \* as protocol from '@byok-sdk\/wire';/);
+      const mdPkg = JSON.parse(readFileSync(path.join(dir, 'packages/market-data/package.json'), 'utf8'));
+      assert.equal(mdPkg.peerDependencies, undefined);
+      assert.equal(mdPkg.devDependencies?.['@byok-sdk/wire'], 'workspace:*');
 
       // 5. Kernel declarations renamed & root barrel excludes colliding 5 symbols while pruning unused internal
       const attemptText = readFileSync(path.join(dir, 'packages/kernel/src/attempt.ts'), 'utf8');
@@ -405,6 +463,7 @@ describe('scripts/stage-e/migrate.mjs', () => {
       assert.match(kernelIndex, /ByokCoreError/);
       assert.match(kernelIndex, /TenantId/);
       assert.match(kernelIndex, /crossPkgInternalCoreHelper/); // kept because device imports it
+      assert.match(kernelIndex, /crossPkgTestInternalCoreHelper/); // kept for cross-package test
       assert.doesNotMatch(kernelIndex, /unusedInternalCoreHelper/); // pruned!
       assert.doesNotMatch(kernelIndex, /\b(?:Phase|Command|Decision|Refusal|decide)\b/); // excluded from root!
 
@@ -428,22 +487,58 @@ describe('scripts/stage-e/migrate.mjs', () => {
       const headAppText = readFileSync(path.join(dir, 'packages/store/src/head-approval.ts'), 'utf8');
       assert.doesNotMatch(headAppText, /APPROVAL_SUMMARY_MAX_BYTES/);
 
-      // 8. Package manifests: koffi ONLY in platform, piRuntimePin ONLY in worker, neutral tsup on portable packages
+      // 8. Package manifests & build/test configs: koffi ONLY in platform, piRuntimePin ONLY in worker,
+      // neutral tsup on portable packages, plus preserved defines, plugins, peerDeps, devDeps, setupFiles
       const platformPkg = JSON.parse(readFileSync(path.join(dir, 'packages/platform/package.json'), 'utf8'));
+      const wirePkg = JSON.parse(readFileSync(path.join(dir, 'packages/wire/package.json'), 'utf8'));
       const workerPkg = JSON.parse(readFileSync(path.join(dir, 'packages/worker/package.json'), 'utf8'));
       const cliPkg = JSON.parse(readFileSync(path.join(dir, 'packages/cli/package.json'), 'utf8'));
       const devicePkg = JSON.parse(readFileSync(path.join(dir, 'packages/device/package.json'), 'utf8'));
+      const botPkg = JSON.parse(readFileSync(path.join(dir, 'packages/bot-collaboration/package.json'), 'utf8'));
       assert.equal(platformPkg.optionalDependencies?.koffi, '3.3.7');
       assert.equal(workerPkg.optionalDependencies, undefined);
       assert.equal(workerPkg.byok?.piRuntimePin, '1.9.1');
       assert.equal(cliPkg.byok, undefined);
       assert.equal(cliPkg.dependencies?.['@byok-sdk/bot-collaboration'], undefined);
       assert.equal(devicePkg.dependencies?.['@byok-sdk/worker'], undefined);
+      assert.ok(wirePkg.devDependencies?.['byok-protocol-previous']);
+      assert.equal(devicePkg.devDependencies?.['@hono/node-server'], '^2.1.6');
+      assert.equal(workerPkg.devDependencies?.['@hono/node-server'], '^2.1.6');
+      assert.equal(cliPkg.devDependencies?.['@hono/node-server'], '^2.1.6');
+      assert.ok(botPkg.exports?.['./testing/host']);
+      assert.equal(botPkg.peerDependencies?.['@hono/node-server'], '^2.1.6');
+      assert.equal(botPkg.peerDependenciesMeta?.['@hono/node-server']?.optional, true);
       assert.match(readFileSync(path.join(dir, 'packages/kernel/tsup.config.ts'), 'utf8'), /platform: 'neutral'/);
       assert.match(readFileSync(path.join(dir, 'packages/wire/tsup.config.ts'), 'utf8'), /platform: 'neutral'/);
       assert.match(readFileSync(path.join(dir, 'packages/store/tsup.config.ts'), 'utf8'), /platform: 'neutral'/);
-      assert.match(readFileSync(path.join(dir, 'packages/host/tsup.config.ts'), 'utf8'), /platform: 'neutral'/);
-      assert.match(readFileSync(path.join(dir, 'packages/bot-collaboration/tsup.config.ts'), 'utf8'), /platform: 'neutral'/);
+      const hostTsup = readFileSync(path.join(dir, 'packages/host/tsup.config.ts'), 'utf8');
+      assert.match(hostTsup, /platform: 'neutral'/);
+      assert.match(hostTsup, /lazy-input-image-upload/);
+      assert.match(hostTsup, /src\/input-image-upload\.ts/);
+      const botTsup = readFileSync(path.join(dir, 'packages/bot-collaboration/tsup.config.ts'), 'utf8');
+      assert.match(botTsup, /platform: 'neutral'/);
+      assert.match(botTsup, /moduleSideEffects/);
+      assert.match(botTsup, /src\/testing-host\.ts/);
+      const workerTsup = readFileSync(path.join(dir, 'packages/worker/tsup.config.ts'), 'utf8');
+      assert.match(workerTsup, /__BYOK_CLIENT_PACKAGE_VERSION__/);
+      assert.match(workerTsup, /relay-entry\.cmd/);
+      assert.match(workerTsup, /\/\^typebox\(\?:\\\/\|\$\)\//);
+      assert.match(workerTsup, /@botiverse\/oar\/suggested-versions/);
+      assert.match(workerTsup, /workspaceExternals\(\)/);
+      const deviceTsup = readFileSync(path.join(dir, 'packages/device/tsup.config.ts'), 'utf8');
+      assert.match(deviceTsup, /__BYOK_JOURNAL_WORKER_SOURCE__/);
+      assert.match(deviceTsup, /mcp-http-core-entry/);
+      const deviceVitest = readFileSync(path.join(dir, 'packages/device/vitest.config.ts'), 'utf8');
+      assert.match(deviceVitest, /__BYOK_JOURNAL_WORKER_SOURCE__/);
+      assert.match(deviceVitest, /setup-device-credentials\.ts/);
+      const workerVitest = readFileSync(path.join(dir, 'packages/worker/vitest.config.ts'), 'utf8');
+      assert.match(workerVitest, /__BYOK_CLIENT_PACKAGE_VERSION__/);
+      assert.match(workerVitest, /\.\.\/device\/src\/__tests__\/setup-device-credentials\.ts/);
+      const cliTsup = readFileSync(path.join(dir, 'packages/cli/tsup.config.ts'), 'utf8');
+      assert.match(cliTsup, /__BYOK_CLIENT_PACKAGE_VERSION__/);
+      const cliVitest = readFileSync(path.join(dir, 'packages/cli/vitest.config.ts'), 'utf8');
+      assert.match(cliVitest, /__BYOK_CLIENT_PACKAGE_VERSION__/);
+      assert.match(cliVitest, /\.\.\/device\/src\/__tests__\/setup-device-credentials\.ts/);
 
       // 9. STRICT 2ND-RUN IDEMPOTENCY: running migrate.mjs a second time produces 0 diff & --check exits ok!
       const run2 = await runMigration({ root: dir, plan });
@@ -597,6 +692,24 @@ describe('scripts/stage-e/migrate.mjs', () => {
         const res = await runMigration({ root: dir, plan });
         assert.equal(res.ok, false);
         assert.ok(res.planErrors.some((e) => e.includes('both old and new paths exist')));
+      } finally {
+        cleanup();
+      }
+    }
+
+    // 4. Unresolvable dissolved package import in a non-test file fails closed atomically
+    {
+      const { dir, plan, cleanup } = createSyntheticRepo({
+        'examples/desktop-bot-app/src/host/ambiguous.ts': [
+          `import * as mixedClient from '@byok-sdk/client';`,
+          `export const both = [mixedClient.platformHelper, mixedClient.DaemonRunner];`,
+        ].join('\n') + '\n',
+      });
+      try {
+        const res = await runMigration({ root: dir, plan });
+        assert.equal(res.ok, false);
+        assert.ok(res.blockers.some((b) => b.includes('unresolved dissolved package import') && b.includes('@byok-sdk/client')));
+        assert.equal(existsSync(path.join(dir, 'packages/client')), true);
       } finally {
         cleanup();
       }

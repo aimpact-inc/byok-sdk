@@ -438,6 +438,9 @@ export const testOverrides = Object.freeze({
   'packages/client/src/__tests__/support/oar-npm-types.ts': 'worker',
   'packages/client/src/__tests__/support/test-bun-bin.pin.test.ts': 'platform',
   'packages/client/src/__tests__/support/test-bun-bin.ts': 'platform',
+  'packages/client/src/__tests__/setup-device-credentials.ts': 'device',
+  'packages/client/src/__tests__/setup-runtime-environment.ts': 'device',
+  'packages/client/src/__tests__/setup-gate-root.ts': 'device',
 });
 
 /**
@@ -573,6 +576,7 @@ export const oldEntrySubpathDefaults = Object.freeze({
   '@byok-sdk/client/mcp-server': '@byok-sdk/device/mcp-server',
   '@byok-sdk/client/mcp-server/http': '@byok-sdk/device/mcp-server/http',
   '@byok-sdk/client/packaging': '@byok-sdk/cli/packaging',
+  '@byok-sdk/client/package.json': '@byok-sdk/cli/package.json',
   '@byok-sdk/client/adapters': '@byok-sdk/worker',
   '@byok-sdk/client/adapters/pi': '@byok-sdk/worker/pi',
   '@byok-sdk/client/adapters/claude': '@byok-sdk/worker/claude',
@@ -609,7 +613,7 @@ export const fileSubpathRules = Object.freeze({
     Object.freeze({ match: /^src\/stores\/postgres/, subpath: 'postgres' }),
   ]),
   host: Object.freeze([
-    Object.freeze({ match: /^src\/(?:loopback|server)\.ts$/, subpath: 'node' }),
+    Object.freeze({ match: /^src\/(?:loopback|server|execution-core\/(?:core|ledger))\.ts$/, subpath: 'node' }),
     Object.freeze({ match: /^src\/experimental\/saas-host\.ts$/, subpath: 'experimental/saas-host' }),
   ]),
   'bot-collaboration': Object.freeze([
@@ -707,6 +711,7 @@ export const packageTemplates = Object.freeze({
     }),
     devDependencies: Object.freeze({
       '@hpke/core': '1.10.0',
+      'byok-protocol-previous': 'https://registry.npmjs.org/@byok-sdk/protocol/-/protocol-0.48.0.tgz',
     }),
     tsup: Object.freeze({
       builds: Object.freeze([
@@ -900,15 +905,21 @@ export const packageTemplates = Object.freeze({
       zod: '^4.6.6',
     }),
     devDependencies: Object.freeze({
+      '@hono/node-server': '^2.1.6',
       '@juicesharp/rpiv-config': '2.15.0',
       '@juicesharp/rpiv-i18n': '2.15.0',
       esbuild: '0.28.2',
     }),
     tsup: Object.freeze({
+      defineClientVersion: true,
+      relayEntryCmdOnSuccess: true,
+      useWorkspaceExternals: true,
       builds: Object.freeze([
         Object.freeze({
           platform: 'node',
           removeNodeProtocol: false,
+          preserveSymlinks: true,
+          noExternal: Object.freeze([/^@byok-sdk\//, '@botiverse/oar/suggested-versions']),
           entry: Object.freeze([
             'src/index.ts',
             'src/adapters/claude/claude-adapter.ts',
@@ -947,12 +958,23 @@ export const packageTemplates = Object.freeze({
             '#byok-npm-opencode',
             '#byok-pi-runtime-host',
             '#byok-pi-todo-runtime',
+            /^typebox(?:\/|$)/,
             'undici',
           ]),
         }),
       ]),
     }),
-    vitest: Object.freeze({ globalSetup: true, maxWorkers: 4, testTimeout: 10000 }),
+    vitest: Object.freeze({
+      globalSetup: true,
+      defineClientVersion: true,
+      setupFiles: Object.freeze([
+        '../device/src/__tests__/setup-device-credentials.ts',
+        '../device/src/__tests__/setup-runtime-environment.ts',
+        '../device/src/__tests__/setup-gate-root.ts',
+      ]),
+      maxWorkers: 4,
+      testTimeout: 10000,
+    }),
   }),
 
   device: Object.freeze({
@@ -981,9 +1003,12 @@ export const packageTemplates = Object.freeze({
     }),
     devDependencies: Object.freeze({
       '@byok-sdk/conformance': 'workspace:*',
+      '@hono/node-server': '^2.1.6',
       esbuild: '0.28.2',
     }),
     tsup: Object.freeze({
+      defineJournalWorker: true,
+      mcpHttpCorePlugin: true,
       builds: Object.freeze([
         Object.freeze({
           platform: 'node',
@@ -1000,7 +1025,17 @@ export const packageTemplates = Object.freeze({
         }),
       ]),
     }),
-    vitest: Object.freeze({ globalSetup: true, maxWorkers: 4, testTimeout: 10000 }),
+    vitest: Object.freeze({
+      globalSetup: true,
+      defineJournalWorker: true,
+      setupFiles: Object.freeze([
+        './src/__tests__/setup-device-credentials.ts',
+        './src/__tests__/setup-runtime-environment.ts',
+        './src/__tests__/setup-gate-root.ts',
+      ]),
+      maxWorkers: 4,
+      testTimeout: 10000,
+    }),
   }),
 
   host: Object.freeze({
@@ -1030,12 +1065,13 @@ export const packageTemplates = Object.freeze({
           clean: false,
           entry: Object.freeze(['src/index.ts', 'src/experimental/saas-host.ts']),
         }),
-        // Node-only loopback listener and embedded SQLite server entry.
+        // Node-only loopback listener, embedded SQLite server, and lazy image upload entry.
         Object.freeze({
           platform: 'node',
           clean: false,
           removeNodeProtocol: false,
-          entry: Object.freeze(['src/node.ts']),
+          lazyInputImageUploadPlugin: true,
+          entry: Object.freeze(['src/node.ts', 'src/input-image-upload.ts']),
         }),
       ]),
     }),
@@ -1049,12 +1085,19 @@ export const packageTemplates = Object.freeze({
       './host-kit': { types: './dist/host-kit.d.ts', import: './dist/host-kit.js' },
       './rules': { types: './dist/rules/index.d.ts', import: './dist/rules/index.js' },
       './testing': { types: './dist/testing.d.ts', import: './dist/testing.js' },
+      './testing/host': { types: './dist/testing-host.d.ts', import: './dist/testing-host.js' },
       './node': { types: './dist/node.d.ts', import: './dist/node.js' },
       './package.json': './package.json',
     }),
     files: Object.freeze(['dist', 'README.md', 'LICENSE']),
     scripts: DEFAULT_SCRIPTS,
     externalDependencies: Object.freeze({}),
+    peerDependencies: Object.freeze({
+      '@hono/node-server': '^2.1.6',
+    }),
+    peerDependenciesMeta: Object.freeze({
+      '@hono/node-server': Object.freeze({ optional: true }),
+    }),
     devDependencies: Object.freeze({
       '@byok-sdk/example-host-execution-core': 'workspace:*',
       '@hono/node-server': '^2.1.6',
@@ -1069,14 +1112,15 @@ export const packageTemplates = Object.freeze({
           platform: 'neutral',
           clean: false,
           splitting: true,
+          chunkSideEffectTreeshake: true,
           entry: Object.freeze(['src/index.ts', 'src/host-kit.ts', 'src/rules/index.ts', 'src/testing.ts']),
         }),
-        // Node-only SQLite ledger inspection entry.
+        // Node-only SQLite ledger inspection and local L test Host entries.
         Object.freeze({
           platform: 'node',
           clean: false,
           removeNodeProtocol: false,
-          entry: Object.freeze(['src/node.ts']),
+          entry: Object.freeze(['src/node.ts', 'src/testing-host.ts']),
         }),
       ]),
     }),
@@ -1100,9 +1144,11 @@ export const packageTemplates = Object.freeze({
     scripts: DEFAULT_SCRIPTS,
     externalDependencies: Object.freeze({}),
     devDependencies: Object.freeze({
+      '@hono/node-server': '^2.1.6',
       esbuild: '0.28.2',
     }),
     tsup: Object.freeze({
+      defineClientVersion: true,
       builds: Object.freeze([
         Object.freeze({
           platform: 'node',
@@ -1119,7 +1165,15 @@ export const packageTemplates = Object.freeze({
         }),
       ]),
     }),
-    vitest: Object.freeze({ globalSetup: true }),
+    vitest: Object.freeze({
+      globalSetup: true,
+      defineClientVersion: true,
+      setupFiles: Object.freeze([
+        '../device/src/__tests__/setup-device-credentials.ts',
+        '../device/src/__tests__/setup-runtime-environment.ts',
+        '../device/src/__tests__/setup-gate-root.ts',
+      ]),
+    }),
   }),
 });
 

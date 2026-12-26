@@ -415,12 +415,17 @@ function buildDirectionGraph(archDirections, extraDirections) {
   return { deps, canReach, isAllowed };
 }
 
-/** Computes a POSIX relative import path preserving the style (`.js`, `.mjs`, `.json`, or extensionless). */
+/** Computes a POSIX relative import path preserving the style (`.js`, `.mjs`, `.json`, `.ts`, or extensionless). */
 function formatRelativeSpecifier(fromFile, toFile, originalSpecifier) {
   let rel = path.posix.relative(path.posix.dirname(fromFile), toFile);
   if (!rel.startsWith('.')) rel = `./${rel}`;
   const keepExactExt = /\.(?:json|sql|md|txt|jsonl|ndjson|mjs|cjs)$/.test(toFile);
   if (keepExactExt) return rel;
+  // `examples/desktop-bot-app` and `nsh-app` use `moduleResolution: "Bundler"` +
+  // `rewriteRelativeImportExtensions` and NSH/QuickJS exact `.ts`/`.tsx` paths.
+  if (fromFile.startsWith('examples/desktop-bot-app/') && /\.(?:[cm]?ts|tsx)$/.test(toFile)) {
+    return rel;
+  }
 
   const hadJsExt = /\.(?:[cm]?js)$/.test(originalSpecifier);
   const hadTsExt = /\.(?:[cm]?ts|tsx)$/.test(originalSpecifier);
@@ -515,7 +520,9 @@ function isNonReferenceIdentifier(id) {
   if (parent.kind === K.BreakStatement && parent.label === id) return true;
   if (parent.kind === K.ContinueStatement && parent.label === id) return true;
   if (parent.kind === K.ImportSpecifier && (parent.propertyName === id || parent.name === id)) return true;
-  if (parent.kind === K.ExportSpecifier && parent.propertyName === id) return true;
+  // In `export { local as alias }`, `propertyName` is the local reference (must be renamed)
+  // while `name` is the exported alias (must not be renamed when `propertyName` is present).
+  if (parent.kind === K.ExportSpecifier && parent.propertyName && parent.name === id) return true;
   if (parent.kind === K.JsxAttribute && parent.name === id) return true;
   if (parent.kind === K.Parameter && parent.name === id) return true;
   if (parent.kind === K.MetaProperty) return true;
@@ -537,6 +544,7 @@ function collectLexicalRenameEdits(sf, renames, skipRanges) {
   const visit = (node) => {
     if (!node) return;
     if (node.kind === K.ImportDeclaration) return; // imports are rewritten structurally
+    if (node.kind === K.ExportDeclaration && node.moduleSpecifier) return; // re-exports are rewritten structurally
 
     if (node.kind === K.Identifier) {
       const target = renames.get(node.text);
@@ -661,6 +669,7 @@ function hasLexicalReference(sf, targetName, excludedStatement = null) {
   const visit = (node) => {
     if (!node || found || node === excludedStatement) return;
     if (node.kind === K.ImportDeclaration) return;
+    if (node.kind === K.ExportDeclaration && node.moduleSpecifier) return;
     if (node.kind === K.Identifier && node.text === targetName && !isShadowed(targetName) && !isNonReferenceIdentifier(node)) {
       found = true;
       return;
@@ -787,14 +796,39 @@ function renderTsconfigBuildJson() {
   )}\n`;
 }
 
+function formatJsArrayLiteral(items) {
+  return `[${items.map((item) => (item instanceof RegExp ? item.toString() : JSON.stringify(item))).join(', ')}]`;
+}
+
 function renderTsupConfig(pkg, template, existingPkgFiles) {
-  const builds = template.tsup?.builds ?? [];
+  const tsup = template.tsup ?? {};
+  const builds = tsup.builds ?? [];
   const filteredBuilds = builds
     .map((b) => {
       const present = b.entry.filter((e) => existingPkgFiles.has(`packages/${pkg}/${e}`));
       return { ...b, entry: present.length > 0 ? present : b.entry.slice(0, 1) };
     })
     .filter((b) => b.entry.length > 0);
+
+  const hasJournalHelper = Boolean(tsup.defineJournalWorker) && existingPkgFiles.has(`packages/${pkg}/scripts/journal-worker-source.ts`);
+  const hasWorkspaceExternals = Boolean(tsup.useWorkspaceExternals) && existingPkgFiles.has(`packages/${pkg}/scripts/workspace-externals.ts`);
+  const hasClientVersion = Boolean(tsup.defineClientVersion);
+  const hasRelayCmd = Boolean(tsup.relayEntryCmdOnSuccess) && existingPkgFiles.has(`packages/${pkg}/src/adapters/npm-acp/relay-entry.ts`);
+
+  const imports = [];
+  if (hasClientVersion) imports.push(`import { readFileSync } from 'node:fs';`);
+  if (hasRelayCmd) imports.push(`import { writeFile } from 'node:fs/promises';`);
+  imports.push(`import { defineConfig } from 'tsup';`);
+  if (hasJournalHelper) imports.push(`import { journalWorkerSource } from './scripts/journal-worker-source';`);
+  if (hasWorkspaceExternals) imports.push(`import { workspaceExternals } from './scripts/workspace-externals';`);
+
+  const preamble = [];
+  if (hasClientVersion) {
+    preamble.push(
+      `const manifest = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version?: unknown };`,
+      `if (typeof manifest.version !== 'string') throw new Error('packages/${pkg}/package.json must declare a string version');`,
+    );
+  }
 
   const renderBuild = (b) => {
     const lines = [
@@ -809,36 +843,110 @@ function renderTsupConfig(pkg, template, existingPkgFiles) {
       `    dts: false,`,
       `    sourcemap: true,`,
       `    clean: ${b.clean === false ? 'false' : filteredBuilds.length > 1 ? 'false' : 'true'},`,
+    );
+    if (hasRelayCmd) {
+      lines.push(
+        `    async onSuccess() {`,
+        `      await writeFile(new URL('./dist/adapters/npm-acp/relay-entry.cmd', import.meta.url), '@node "%~dp0relay-entry.js" %*\\r\\n');`,
+        `    },`,
+      );
+    }
+    lines.push(
       `    splitting: ${b.splitting ? 'true' : 'false'},`,
-      `    treeshake: true,`,
+      b.chunkSideEffectTreeshake
+        ? `    treeshake: { moduleSideEffects: id => !/^\\.\\/chunk-[^/]+\\.js$/.test(id) },`
+        : `    treeshake: true,`,
       `    minifyWhitespace: true,`,
     );
-    if (b.external?.length) lines.push(`    external: ${JSON.stringify(b.external)},`);
+    if (b.noExternal?.length) lines.push(`    noExternal: ${formatJsArrayLiteral(b.noExternal)},`);
+    const plugins = [];
+    if (hasWorkspaceExternals) plugins.push(`workspaceExternals()`);
+    if (tsup.mcpHttpCorePlugin && existingPkgFiles.has(`packages/${pkg}/src/mcp-server/http.ts`)) {
+      plugins.push(`{
+      name: 'mcp-http-core-entry',
+      setup(build) {
+        build.onResolve({ filter: /^\\.\\/index\\.js$/ }, args => {
+          if (args.importer.replace(/\\\\/g, '/').endsWith('/src/mcp-server/http.ts')) {
+            return { path: './index.js', external: true };
+          }
+          return undefined;
+        });
+        build.onResolve({ filter: /^\\.\\.\\/mcp-server\\/(?:http|index)\\.js$/ }, args => {
+          if (args.importer.replace(/\\\\/g, '/').endsWith('/src/mcp/loopback-gateway.ts')) {
+            return {
+              path: args.path.endsWith('/http.js') ? '#byok-mcp-server-http' : '#byok-mcp-server',
+              external: true,
+              sideEffects: false,
+            };
+          }
+          return undefined;
+        });
+      },
+    }`);
+    }
+    if (b.lazyInputImageUploadPlugin && existingPkgFiles.has(`packages/${pkg}/src/input-image-upload.ts`)) {
+      plugins.push(`{
+      name: 'lazy-input-image-upload',
+      setup(build) {
+        build.onResolve({ filter: /^\\.\\/input-image-upload\\.js$/ }, args =>
+          args.kind === 'dynamic-import' ? { path: args.path, external: true } : undefined);
+      },
+    }`);
+    }
+    if (plugins.length > 0) lines.push(`    esbuildPlugins: [${plugins.join(', ')}],`);
+    if (b.external?.length) lines.push(`    external: ${formatJsArrayLiteral(b.external)},`);
+    const defines = [];
+    if (hasClientVersion) defines.push(`      __BYOK_CLIENT_PACKAGE_VERSION__: JSON.stringify(manifest.version),`);
+    if (hasJournalHelper) defines.push(`      __BYOK_JOURNAL_WORKER_SOURCE__: JSON.stringify(journalWorkerSource()),`);
+    if (defines.length > 0) {
+      lines.push(`    define: {`, ...defines, `    },`);
+    }
     lines.push(
       `    esbuildOptions(options) {`,
       `      options.legalComments = 'inline';`,
+      ...(b.preserveSymlinks ? [`      options.preserveSymlinks = true;`] : []),
       `    },`,
       `  }`,
     );
     return lines.join('\n');
   };
 
+  const head = `${imports.join('\n')}\n${preamble.length > 0 ? `\n${preamble.join('\n')}\n` : ''}`;
   if (filteredBuilds.length === 1) {
     const single = renderBuild(filteredBuilds[0]).replace(/^  /gm, '');
-    return `import { defineConfig } from 'tsup';\n\nexport default defineConfig(${single});\n`;
+    return `${head}\nexport default defineConfig(${single});\n`;
   }
-  return `import { defineConfig } from 'tsup';\n\nexport default defineConfig([\n${filteredBuilds.map(renderBuild).join(',\n')},\n]);\n`;
+  return `${head}\nexport default defineConfig([\n${filteredBuilds.map(renderBuild).join(',\n')},\n]);\n`;
 }
 
 function renderVitestConfig(pkg, template, existingPkgFiles) {
   const v = template.vitest ?? { globalSetup: true };
   const hasExclude = Boolean(v.exclude?.length);
+  const hasClientVersion = Boolean(v.defineClientVersion);
+  const hasJournalHelper = Boolean(v.defineJournalWorker) && existingPkgFiles.has(`packages/${pkg}/scripts/journal-worker-source.ts`);
   const setupFiles = (v.setupFiles ?? []).filter((sf) =>
-    existingPkgFiles.has(`packages/${pkg}/${sf.replace(/^\.\//, '')}`),
+    existingPkgFiles.has(path.posix.normalize(path.posix.join(`packages/${pkg}`, sf))),
   );
-  const imports = hasExclude
-    ? `import { configDefaults, defineConfig } from 'vitest/config';\n`
-    : `import { defineConfig } from 'vitest/config';\n`;
+  const imports = [];
+  if (hasClientVersion) imports.push(`import { readFileSync } from 'node:fs';`);
+  imports.push(
+    hasExclude
+      ? `import { configDefaults, defineConfig } from 'vitest/config';`
+      : `import { defineConfig } from 'vitest/config';`,
+  );
+  if (hasJournalHelper) imports.push(`import { journalWorkerSource } from './scripts/journal-worker-source';`);
+
+  const preamble = [];
+  if (hasClientVersion) {
+    preamble.push(
+      `const manifest = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version?: unknown };`,
+      `if (typeof manifest.version !== 'string') throw new Error('packages/${pkg}/package.json must declare a string version');`,
+    );
+  }
+  const defines = [];
+  if (hasClientVersion) defines.push(`    __BYOK_CLIENT_PACKAGE_VERSION__: JSON.stringify(manifest.version),`);
+  if (hasJournalHelper) defines.push(`    __BYOK_JOURNAL_WORKER_SOURCE__: JSON.stringify(journalWorkerSource()),`);
+
   const testLines = [];
   if (v.globalSetup) testLines.push(`    globalSetup: ['../../scripts/vitest/tmp-root.mjs'],`);
   if (setupFiles.length > 0) testLines.push(`    setupFiles: ${JSON.stringify(setupFiles)},`);
@@ -847,7 +955,10 @@ function renderVitestConfig(pkg, template, existingPkgFiles) {
   }
   if (v.maxWorkers) testLines.push(`    maxWorkers: ${v.maxWorkers},`);
   if (v.testTimeout) testLines.push(`    testTimeout: ${v.testTimeout},`);
-  return `${imports}\nexport default defineConfig({\n  test: {\n${testLines.join('\n')}\n  },\n});\n`;
+
+  const head = `${imports.join('\n')}\n${preamble.length > 0 ? `\n${preamble.join('\n')}\n` : ''}`;
+  const defineBlock = defines.length > 0 ? `  define: {\n${defines.join('\n')}\n  },\n` : '';
+  return `${head}\nexport default defineConfig({\n${defineBlock}  test: {\n${testLines.join('\n')}\n  },\n});\n`;
 }
 
 function renderPackageJson(pkg, template, { version, nodeEngine, derivedDeps, derivedDevDeps }) {
@@ -887,6 +998,14 @@ function renderPackageJson(pkg, template, { version, nodeEngine, derivedDeps, de
     manifest.optionalDependencies = Object.fromEntries(
       Object.entries(template.optionalDependencies).sort(([a], [b]) => compareStrings(a, b)),
     );
+  }
+  if (template.peerDependencies && Object.keys(template.peerDependencies).length > 0) {
+    manifest.peerDependencies = Object.fromEntries(
+      Object.entries(template.peerDependencies).sort(([a], [b]) => compareStrings(a, b)),
+    );
+  }
+  if (template.peerDependenciesMeta && Object.keys(template.peerDependenciesMeta).length > 0) {
+    manifest.peerDependenciesMeta = template.peerDependenciesMeta;
   }
 
   const allDevDeps = { ...(template.devDependencies ?? {}) };
@@ -1865,15 +1984,78 @@ export async function runMigration({
       }
 
       // --- Case 2: Old package specifier (`@byok-sdk/{core,protocol,keys,client,cloud,cloud-dataplane,server}[/...]`) or moved bot-collaboration symbols ---
+      const resolveEntrySymbol = (entrySpec, symName) => {
+        const direct = symbolByEntryAndName.get(`${entrySpec}\0${symName}`);
+        if (direct) return direct;
+        const traced = preMoveOldEntryOrigins.get(`${entrySpec}\0${symName}`);
+        if (traced && postMoveFiles.has(traced)) return lookupSymbolFromFile(traced, symName);
+        if (isOldPkgSpec) {
+          const byName = symbolByOldName.get(symName);
+          if (byName) return byName;
+          const liveDecl = pickPrimaryDecl(liveDeclsBySym.get(symName));
+          if (liveDecl) return lookupSymbolFromFile(liveDecl.file, symName);
+        }
+        return undefined;
+      };
+      const descriptorToTargetSpec = (desc, fallbackSpec) => {
+        if (desc.targetPackage === currentPkg && desc.originFile && postMoveFiles.has(desc.originFile)) {
+          return formatRelativeSpecifier(relPath, desc.originFile, './index.js');
+        }
+        if (desc.targetPackage === 'product' && desc.originFile) {
+          return formatRelativeSpecifier(relPath, desc.originFile, './index.js');
+        }
+        if (targetPkgSet.has(desc.targetPackage)) {
+          return targetSpecifier(desc.targetPackage, desc.targetSubpath);
+        }
+        return fallbackSpec;
+      };
+      const collectMemberAccessesOf = (bindingName) => {
+        const props = new Set();
+        const walkProps = (n) => {
+          if (!n) return;
+          if (
+            n.kind === K.PropertyAccessExpression &&
+            n.expression?.kind === K.Identifier &&
+            n.expression.text === bindingName &&
+            n.name?.text
+          ) {
+            props.add(n.name.text);
+          } else if (
+            n.kind === K.CallExpression &&
+            n.expression?.kind === K.PropertyAccessExpression &&
+            n.expression.name?.text === 'spyOn' &&
+            n.arguments?.[0]?.kind === K.Identifier &&
+            n.arguments[0].text === bindingName &&
+            n.arguments?.[1]?.kind === K.StringLiteral
+          ) {
+            props.add(n.arguments[1].text);
+          }
+          n.forEachChild(walkProps);
+        };
+        walkProps(sf);
+        return props;
+      };
+      const resolveUniqueSpecForSymbols = (entrySpec, symNames) => {
+        if (symNames.size === 0) return undefined;
+        const targets = new Set();
+        for (const symName of symNames) {
+          const desc = resolveEntrySymbol(entrySpec, symName);
+          if (!desc || desc.decision === 'remove') return undefined;
+          const tSpec = descriptorToTargetSpec(desc, undefined);
+          if (!tSpec) return undefined;
+          targets.add(tSpec);
+        }
+        return targets.size === 1 ? [...targets][0] : undefined;
+      };
+
       const elements = getNamedElements();
       if (elements) {
         const groups = new Map();
         let anyChanged = isOldPkgSpec;
         for (const el of elements) {
-          const desc = symbolByEntryAndName.get(`${spec}\0${el.imported}`);
+          const desc = resolveEntrySymbol(spec, el.imported);
           if (!desc) {
             if (isOldPkgSpec) {
-              // Fallback to subpath default if symbol wasn't in TSV (e.g. type-only / test helper)
               const fallback = plan.oldEntrySubpathDefaults?.[spec] ?? spec;
               if (!groups.has(fallback)) groups.set(fallback, []);
               groups.get(fallback).push({ imported: el.imported, local: el.local, isTypeOnly: el.isTypeOnly });
@@ -1889,15 +2071,7 @@ export async function runMigration({
             continue;
           }
 
-          let targetSpec = spec;
-          if (desc.targetPackage === currentPkg && desc.originFile && postMoveFiles.has(desc.originFile)) {
-            targetSpec = formatRelativeSpecifier(relPath, desc.originFile, './index.js');
-          } else if (desc.targetPackage === 'product' && desc.originFile) {
-            targetSpec = formatRelativeSpecifier(relPath, desc.originFile, './index.js');
-          } else if (targetPkgSet.has(desc.targetPackage)) {
-            targetSpec = targetSpecifier(desc.targetPackage, desc.targetSubpath);
-          }
-
+          const targetSpec = descriptorToTargetSpec(desc, spec);
           if (targetSpec !== spec || desc.newName !== el.imported) anyChanged = true;
           const binding = isExport
             ? { local: el.hadAlias ? el.local : desc.newName, renameLocal: false }
@@ -1916,17 +2090,92 @@ export async function runMigration({
           }
         }
       } else if (isOldPkgSpec) {
-        // Namespace / default / star re-export from a single-target old subpath
-        const fallback = plan.oldEntrySubpathDefaults?.[spec];
-        if (fallback && fallback !== spec) {
+        // Namespace (`import * as ns from '@byok-sdk/...'`), default, or star re-export:
+        // inspect actual accessed member symbols (`ns.foo`, `vi.spyOn(ns, 'foo')`) first,
+        // then fall back to `oldEntrySubpathDefaults`.
+        let resolvedNsSpec;
+        if (!isExport && stmt.importClause?.namedBindings?.kind === K.NamespaceImport) {
+          const nsName = stmt.importClause.namedBindings.name.text;
+          resolvedNsSpec = resolveUniqueSpecForSymbols(spec, collectMemberAccessesOf(nsName));
+        }
+        const nextSpec = resolvedNsSpec ?? plan.oldEntrySubpathDefaults?.[spec];
+        if (nextSpec && nextSpec !== spec) {
           const span = { start: specNode.getStart(sf), end: specNode.getEnd() };
-          edits.push({ start: span.start, end: span.end, replacement: `${quote}${fallback}${quote}` });
+          edits.push({ start: span.start, end: span.end, replacement: `${quote}${nextSpec}${quote}` });
           skipRanges.push(span);
         }
       }
     }
 
     // 2e. Dynamic `import('...')` / `require('...')` / `import('...').T` specifiers
+    const extractDynamicSymbols = (callNode) => {
+      const syms = new Set();
+      const addFromBinding = (nameNode) => {
+        if (!nameNode) return;
+        if (nameNode.kind === K.ObjectBindingPattern) {
+          for (const el of nameNode.elements ?? []) {
+            const prop = el.propertyName?.text ?? (el.name?.kind === K.Identifier ? el.name.text : undefined);
+            if (prop) syms.add(prop);
+          }
+        } else if (nameNode.kind === K.Identifier) {
+          const walk = (n) => {
+            if (!n) return;
+            if (
+              n.kind === K.PropertyAccessExpression &&
+              n.expression?.kind === K.Identifier &&
+              n.expression.text === nameNode.text &&
+              n.name?.text
+            ) {
+              syms.add(n.name.text);
+            }
+            n.forEachChild(walk);
+          };
+          walk(sf);
+        }
+      };
+
+      // Pattern: `import('...').then(({ a }) => ...)`
+      if (
+        callNode.parent?.kind === K.PropertyAccessExpression &&
+        callNode.parent.name?.text === 'then' &&
+        callNode.parent.parent?.kind === K.CallExpression
+      ) {
+        const cb = callNode.parent.parent.arguments?.[0];
+        if (cb && (cb.kind === K.ArrowFunction || cb.kind === K.FunctionExpression) && cb.parameters?.[0]) {
+          addFromBinding(cb.parameters[0].name);
+        }
+        return syms;
+      }
+
+      // Pattern: `const { a } = await import('...')`, `const ns = await import('...')`, `(await import('...')).a`
+      let cur = callNode.parent;
+      while (cur?.kind === K.AwaitExpression || cur?.kind === K.ParenthesizedExpression) cur = cur.parent;
+      if (cur?.kind === K.VariableDeclaration) {
+        addFromBinding(cur.name);
+      } else if (
+        cur?.kind === K.PropertyAccessExpression &&
+        cur.name?.text &&
+        !['then', 'catch', 'finally'].includes(cur.name.text)
+      ) {
+        syms.add(cur.name.text);
+      } else if (
+        cur?.kind === K.ArrayLiteralExpression &&
+        cur.parent?.kind === K.CallExpression &&
+        cur.parent.expression?.kind === K.PropertyAccessExpression &&
+        cur.parent.expression.name?.text === 'all'
+      ) {
+        // Pattern: `const [..., sdk] = await Promise.all([..., import('...')])`
+        const idx = cur.elements.indexOf(callNode);
+        let p = cur.parent.parent;
+        while (p?.kind === K.AwaitExpression || p?.kind === K.ParenthesizedExpression) p = p.parent;
+        if (idx >= 0 && p?.kind === K.VariableDeclaration && p.name?.kind === K.ArrayBindingPattern) {
+          const el = p.name.elements[idx];
+          if (el?.name) addFromBinding(el.name);
+        }
+      }
+      return syms;
+    };
+
     const visitDynamic = (node) => {
       if (node.kind === K.ImportType && node.argument?.literal?.kind === K.StringLiteral) {
         const litNode = node.argument.literal;
@@ -1938,7 +2187,11 @@ export async function runMigration({
         let nextSpec;
         let nextQualName;
         if (oldPackageNames.has(packageNameFromSpecifier(spec)) && qualName) {
-          const desc = symbolByEntryAndName.get(`${spec}\0${qualName}`) ?? symbolByOldName.get(qualName);
+          const traced = preMoveOldEntryOrigins.get(`${spec}\0${qualName}`);
+          const desc =
+            symbolByEntryAndName.get(`${spec}\0${qualName}`) ??
+            (traced && postMoveFiles.has(traced) ? lookupSymbolFromFile(traced, qualName) : undefined) ??
+            symbolByOldName.get(qualName);
           if (desc) {
             if (desc.decision === 'remove') {
               remainingRemoveCallers.push({ file: relPath, symbol: qualName, form: 'import-type' });
@@ -1993,8 +2246,38 @@ export async function runMigration({
         const spec = litNode.text;
         const quote = sf.text[litNode.getStart(sf)] === '"' ? '"' : "'";
         let nextSpec;
-        if (Object.hasOwn(plan.oldEntrySubpathDefaults ?? {}, spec)) {
-          nextSpec = plan.oldEntrySubpathDefaults[spec];
+        if (oldPackageNames.has(packageNameFromSpecifier(spec))) {
+          // Resolve by destructured/accessed symbols first (e.g. `import('@byok-sdk/client/adapters').then(({ assignOwnedProcessToJob }) => ...)` -> `@byok-sdk/platform`).
+          const dynSyms = extractDynamicSymbols(node);
+          if (dynSyms.size > 0) {
+            const targets = new Set();
+            let allResolved = true;
+            for (const symName of dynSyms) {
+              const traced = preMoveOldEntryOrigins.get(`${spec}\0${symName}`);
+              const desc =
+                symbolByEntryAndName.get(`${spec}\0${symName}`) ??
+                (traced && postMoveFiles.has(traced) ? lookupSymbolFromFile(traced, symName) : undefined) ??
+                symbolByOldName.get(symName);
+              if (!desc || desc.decision === 'remove') {
+                allResolved = false;
+                break;
+              }
+              if (desc.targetPackage === currentPkg && desc.originFile && postMoveFiles.has(desc.originFile)) {
+                targets.add(formatRelativeSpecifier(relPath, desc.originFile, './index.js'));
+              } else if (desc.targetPackage === 'product' && desc.originFile) {
+                targets.add(formatRelativeSpecifier(relPath, desc.originFile, './index.js'));
+              } else if (targetPkgSet.has(desc.targetPackage)) {
+                targets.add(targetSpecifier(desc.targetPackage, desc.targetSubpath));
+              } else {
+                allResolved = false;
+                break;
+              }
+            }
+            if (allResolved && targets.size === 1) nextSpec = [...targets][0];
+          }
+          if (!nextSpec && Object.hasOwn(plan.oldEntrySubpathDefaults ?? {}, spec)) {
+            nextSpec = plan.oldEntrySubpathDefaults[spec];
+          }
         } else if (spec.startsWith('.')) {
           const targetOld = resolveRelativeCandidate(originalPath, spec, (c) => initialSet.has(c) || oldToNew.has(c));
           const targetNew = targetOld ? canonicalTargetOf(targetOld) : undefined;
@@ -2070,12 +2353,15 @@ export async function runMigration({
     }
   }
 
-  // Scan cross-package production imports to discover which `internal` symbols are still needed across package boundaries.
+  // Scan cross-package imports (production, examples, and cross-package tests) to preserve
+  // cross-package-used symbols in transitional allowlist barrels while pruning unused `internal` exports.
   const crossPkgImportedSymbols = new Map(); // `${targetPkg}\0${subpath}` -> Set<symName>
+  const crossPkgTestImportedSymbols = new Map(); // `${targetPkg}\0${subpath}` -> Set<symName>
   const allImportedFiles = new Set();
   for (const [rel, info] of postPhase2Info) {
     const fromPkg = packageOfPath(rel);
     const fromProd = fromPkg && rel.startsWith(`packages/${fromPkg}/src/`) && isProdSourceFile(rel);
+    const fromPkgTest = fromPkg && rel.startsWith(`packages/${fromPkg}/src/`) && isTestOrFixtureFile(rel);
     for (const imp of info.imports) {
       if (imp.specifier.startsWith('.')) {
         const target = resolveRelativeCandidate(rel, imp.specifier, (c) => postMoveFiles.has(c));
@@ -2086,13 +2372,13 @@ export async function runMigration({
       if (!m) continue;
       const [, toPkg, sub = ''] = m;
       if (!targetPkgSet.has(toPkg) || toPkg === fromPkg) continue;
-      if (fromProd || rel.startsWith('examples/')) {
-        const key = `${toPkg}\0${sub}`;
-        if (!crossPkgImportedSymbols.has(key)) crossPkgImportedSymbols.set(key, new Set());
-        for (const sym of imp.symbols) {
-          if (sym.imported !== '*' && sym.imported !== '(side effect)') {
-            crossPkgImportedSymbols.get(key).add(sym.imported);
-          }
+      const key = `${toPkg}\0${sub}`;
+      const bucket = fromProd || rel.startsWith('examples/') ? crossPkgImportedSymbols : fromPkgTest ? crossPkgTestImportedSymbols : undefined;
+      if (!bucket) continue;
+      if (!bucket.has(key)) bucket.set(key, new Set());
+      for (const sym of imp.symbols) {
+        if (sym.imported !== '*' && sym.imported !== '(side effect)') {
+          bucket.get(key).add(sym.imported);
         }
       }
     }
@@ -2127,6 +2413,7 @@ export async function runMigration({
   const unusedReport = {
     prunedInternalSamePackageOrUnused: [],
     keptInternalCrossPackage: [],
+    keptInternalCrossPackageTests: [],
     removeSymbols: [...removeSymbolNames].sort(compareStrings),
     unreachableProdFiles: [],
   };
@@ -2141,10 +2428,18 @@ export async function runMigration({
       const isCrossUsed =
         crossPkgImportedSymbols.get(key)?.has(desc.newName) ||
         crossPkgImportedSymbols.get(`${desc.targetPackage}\0`)?.has(desc.newName);
+      const isCrossTestUsed =
+        !isCrossUsed &&
+        (crossPkgTestImportedSymbols.get(key)?.has(desc.newName) ||
+          crossPkgTestImportedSymbols.get(`${desc.targetPackage}\0`)?.has(desc.newName));
       if (isCrossUsed) {
         if (!publicAllowedByPkgSub.has(key)) publicAllowedByPkgSub.set(key, new Set());
         publicAllowedByPkgSub.get(key).add(desc.newName);
         unusedReport.keptInternalCrossPackage.push({ package: desc.targetPackage, subpath: desc.targetSubpath, symbol: desc.newName });
+      } else if (isCrossTestUsed) {
+        if (!publicAllowedByPkgSub.has(key)) publicAllowedByPkgSub.set(key, new Set());
+        publicAllowedByPkgSub.get(key).add(desc.newName);
+        unusedReport.keptInternalCrossPackageTests.push({ package: desc.targetPackage, subpath: desc.targetSubpath, symbol: desc.newName });
       } else {
         unusedReport.prunedInternalSamePackageOrUnused.push({ package: desc.targetPackage, subpath: desc.targetSubpath, symbol: desc.newName });
       }
@@ -2154,9 +2449,11 @@ export async function runMigration({
     publicAllowedByPkgSub.get(key).add(desc.newName);
   }
   // Also preserve any cross-package imported symbol declared in `pkg` (even if absent from TSV, e.g. synthetic tests).
-  for (const [key, symSet] of crossPkgImportedSymbols) {
-    if (!publicAllowedByPkgSub.has(key)) publicAllowedByPkgSub.set(key, new Set());
-    for (const sym of symSet) publicAllowedByPkgSub.get(key).add(sym);
+  for (const map of [crossPkgImportedSymbols, crossPkgTestImportedSymbols]) {
+    for (const [key, symSet] of map) {
+      if (!publicAllowedByPkgSub.has(key)) publicAllowedByPkgSub.set(key, new Set());
+      for (const sym of symSet) publicAllowedByPkgSub.get(key).add(sym);
+    }
   }
 
   const generatedBarrels = [];
@@ -2345,10 +2642,10 @@ export async function runMigration({
       }
     }
 
-    const rewriteDepField = (field, addSet) => {
-      if (!manifest[field]) return;
+    const rewriteDepField = (field, addSet, { createIfMissing = false } = {}) => {
+      if (!manifest[field] && (!createIfMissing || addSet.size === 0)) return;
       const next = {};
-      for (const [k, v] of Object.entries(manifest[field])) {
+      for (const [k, v] of Object.entries(manifest[field] ?? {})) {
         if (!oldPackageNames.has(k)) next[k] = v;
       }
       for (const name of addSet) {
@@ -2356,11 +2653,28 @@ export async function runMigration({
           next[name] = 'workspace:*';
         }
       }
-      manifest[field] = Object.fromEntries(Object.entries(next).sort(([a], [b]) => compareStrings(a, b)));
+      const sorted = Object.fromEntries(Object.entries(next).sort(([a], [b]) => compareStrings(a, b)));
+      if (Object.keys(sorted).length > 0) manifest[field] = sorted;
+      else delete manifest[field];
     };
-    rewriteDepField('dependencies', importedRuntime);
-    rewriteDepField('devDependencies', importedDev);
+    rewriteDepField('dependencies', importedRuntime, { createIfMissing: true });
+    rewriteDepField('devDependencies', importedDev, { createIfMissing: true });
+    rewriteDepField('peerDependencies', new Set(), { createIfMissing: false });
     stageWrite(manifestRel, `${JSON.stringify(manifest, null, 2)}\n`);
+  }
+
+  // Fail closed if any non-test AST import/export/dynamic-import still references a dissolved `@byok-sdk/*` package!
+  const leftoverDissolvedImports = [];
+  for (const [rel, info] of finalInfo) {
+    if (isTestOrFixtureFile(rel)) continue;
+    // Skip repo verification/architecture scripts outside `packages/` and `examples/` that intentionally inspect old names.
+    if (rel.startsWith('scripts/')) continue;
+    for (const imp of info.imports) {
+      const pkgName = packageNameFromSpecifier(imp.specifier);
+      if (oldPackageNames.has(pkgName)) {
+        leftoverDissolvedImports.push({ file: rel, specifier: imp.specifier, form: imp.form });
+      }
+    }
   }
 
   // Determine dissolved package directories that will be completely empty after moves + dissolvedDeletes.
@@ -2374,7 +2688,7 @@ export async function runMigration({
     }
   }
 
-  // Deduplicate forbiddenEdges & remainingRemoveCallers deterministically.
+  // Deduplicate forbiddenEdges, remainingRemoveCallers, and leftoverDissolvedImports deterministically.
   const dedupByKey = (arr, keyFn) => {
     const seen = new Map();
     for (const item of arr) {
@@ -2385,6 +2699,7 @@ export async function runMigration({
   };
   const uniqueForbiddenEdges = dedupByKey(forbiddenEdges, (e) => `${e.fromPkg}->${e.toPkg}:${e.fromFile}:${e.symbol}`);
   const uniqueRemoveCallers = dedupByKey(remainingRemoveCallers, (r) => `${r.file}:${r.symbol}:${r.form}`);
+  const uniqueLeftoverDissolved = dedupByKey(leftoverDissolvedImports, (l) => `${l.file}:${l.specifier}:${l.form}`);
 
   const blockers = [
     ...uniqueForbiddenEdges.map(
@@ -2392,6 +2707,9 @@ export async function runMigration({
     ),
     ...uniqueRemoveCallers.map(
       (r) => `remaining caller of removed symbol ${r.symbol}: ${r.file} (${r.form})`,
+    ),
+    ...uniqueLeftoverDissolved.map(
+      (l) => `unresolved dissolved package import: ${l.file} -> ${l.specifier} (${l.form})`,
     ),
   ];
 
@@ -2416,6 +2734,7 @@ export async function runMigration({
     derivedDepsByPkg: Object.fromEntries(derivedDepsByPkg),
     forbiddenEdgesCount: uniqueForbiddenEdges.length,
     remainingRemoveCallersCount: uniqueRemoveCallers.length,
+    leftoverDissolvedImportsCount: uniqueLeftoverDissolved.length,
     hasChanges,
   };
 
@@ -2588,7 +2907,8 @@ if (import.meta.main) {
           const u = result.unusedReport;
           console.log(`  --report-unused:`);
           console.log(`    internal exports pruned (same-package or zero-caller): ${u.prunedInternalSamePackageOrUnused.length}`);
-          console.log(`    internal exports kept (cross-package used): ${u.keptInternalCrossPackage.length}`);
+          console.log(`    internal exports kept (cross-package prod/examples): ${u.keptInternalCrossPackage.length}`);
+          console.log(`    internal exports kept (cross-package tests): ${u.keptInternalCrossPackageTests.length}`);
           console.log(`    unreachable prod files: ${u.unreachableProdFiles.length}`);
           for (const f of u.unreachableProdFiles.slice(0, 30)) console.log(`      - ${f}`);
           if (u.unreachableProdFiles.length > 30) console.log(`      ... and ${u.unreachableProdFiles.length - 30} more`);
