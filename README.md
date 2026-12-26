@@ -34,7 +34,7 @@ daemon, and `keys` keeps provider credentials on the device.
 npm install @byok-sdk/client@0.57.1 @byok-sdk/server@0.57.1 @byok-sdk/keys@0.57.1
 ```
 
-Also installed: `@byok-sdk/cloud`, `@byok-sdk/core`, `@byok-sdk/protocol`.
+Also installed: `@byok-sdk/cloud`, `@byok-sdk/core`, `@byok-sdk/kernel`, `@byok-sdk/protocol`.
 
 ```ts
 import { createByokServer } from '@byok-sdk/server';

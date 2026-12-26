@@ -30,7 +30,7 @@ Host 应用 ⇄ Server / Cloud 内核 ⇄ 本地守护进程（byok-agent）
 npm install @byok-sdk/client@0.57.1 @byok-sdk/server@0.57.1 @byok-sdk/keys@0.57.1
 ```
 
-同时安装 `@byok-sdk/cloud`、`@byok-sdk/core` 和 `@byok-sdk/protocol`。
+同时安装 `@byok-sdk/cloud`、`@byok-sdk/core`、`@byok-sdk/kernel` 和 `@byok-sdk/protocol`。
 
 ```ts
 import { createByokServer } from '@byok-sdk/server';
