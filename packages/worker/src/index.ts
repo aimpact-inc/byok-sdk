@@ -15,7 +15,6 @@ export {
 export type { ManagedRuntimeId, ManagedRuntimePointer } from './adapters/managed-runtime-path.js';
 export { runNpmChild } from './adapters/npm-child.js';
 export { createOwnedTerminalSpawn } from './adapters/owned-terminal-spawn.js';
-export { checkExistingDurableReplica } from './adapters/pi-durable/check-replica.js';
 export { disposeDurableShellGroups } from './adapters/pi-durable/process-groups.js';
 export {
   acquireReplicaLock,
@@ -70,6 +69,7 @@ export {
   piProjectionProviderId,
 } from './pi-provider-projection.js';
 export type { PiLauncherRuntimeEntry } from './pi-provider-projection.js';
+export { checkExistingDurableReplica } from './pi-replica-check.js';
 export { sessionCredentialRedactor } from './runtime/credential-redactor.js';
 export { buildRuntimeEnvironment, composeRuntimeEnvironment } from './runtime/environment.js';
 export { accountEnvironment, createRuntimeReaders } from './runtime/runtime-readers.js';

@@ -42,7 +42,7 @@
 //   buildPiProviderProjection -> dist/pi-provider-projection.d.ts
 //   buildRuntimeAdapters -> dist/adapters/runtime-adapters.d.ts
 //   buildRuntimeEnvironment -> dist/runtime/environment.d.ts
-//   checkExistingDurableReplica -> dist/adapters/pi-durable/check-replica.d.ts
+//   checkExistingDurableReplica -> dist/pi-replica-check.d.ts
 //   classifyDetectError -> dist/adapters/detect-outcome.d.ts
 //   composeRuntimeEnvironment -> dist/runtime/environment.d.ts
 //   copyPiRuntimeAssets -> dist/adapters/pi/runtime-assets.d.ts
@@ -721,9 +721,6 @@ export declare function createOwnedTerminalSpawn(deps?: OwnedSpawnDependencies):
     terminate(): void;
     dispose: () => Promise<void>;
 };
-// ==== @byok-sdk/worker dist/adapters/pi-durable/check-replica.d.ts ====
-import type { SqliteFileProbe } from '@byok-sdk/runtime';
-export declare function checkExistingDurableReplica(file: string, probe: SqliteFileProbe): Promise<void>;
 // ==== @byok-sdk/worker dist/adapters/pi-durable/process-groups.d.ts ====
 export declare function disposeDurableShellGroups(groups: Set<number>): Promise<void>;
 // ==== @byok-sdk/worker dist/adapters/pi-durable/replica.d.ts ====
@@ -1206,7 +1203,6 @@ export { ManagedRuntimeUnavailableError, managedRuntimeDirectory, resolveManaged
 export type { ManagedRuntimeId, ManagedRuntimePointer } from './adapters/managed-runtime-path.js';
 export { runNpmChild } from './adapters/npm-child.js';
 export { createOwnedTerminalSpawn } from './adapters/owned-terminal-spawn.js';
-export { checkExistingDurableReplica } from './adapters/pi-durable/check-replica.js';
 export { disposeDurableShellGroups } from './adapters/pi-durable/process-groups.js';
 export { acquireReplicaLock, admitReplica, createDurableReplicaRetention, durableReplicaFiles, isReplicaWriterLock, replicaLockPath, resetReplica, } from './adapters/pi-durable/replica.js';
 export { pinBunSubagentAssets, runBundledSubagentCommand } from './adapters/pi/bundled-subagent-runtime.js';
@@ -1232,6 +1228,7 @@ export { resolveFileScopeTarget } from './file-scope-guard.js';
 export { PI_WORKER_IMAGE_MODELS } from './pi-image-models.js';
 export { PI_AUTH_NONE_API_KEY, PI_LAUNCHER_RUNTIME_ENTRIES, assertPiLaunchArgs, buildPiPreparedArgs, buildPiProviderArgs, buildPiProviderProjection, piProjectionProviderId, } from './pi-provider-projection.js';
 export type { PiLauncherRuntimeEntry } from './pi-provider-projection.js';
+export { checkExistingDurableReplica } from './pi-replica-check.js';
 export { sessionCredentialRedactor } from './runtime/credential-redactor.js';
 export { buildRuntimeEnvironment, composeRuntimeEnvironment } from './runtime/environment.js';
 export { accountEnvironment, createRuntimeReaders } from './runtime/runtime-readers.js';
@@ -1252,6 +1249,9 @@ export declare function buildPiProviderProjection(profile: ModelProviderProfile,
 export declare function assertPiLaunchArgs(profile: ModelProviderProfile, modelId?: string): void;
 export declare function buildPiProviderArgs(profile: ModelProviderProfile, delegatedArgs: readonly string[], modelId?: string): string[];
 export declare function buildPiPreparedArgs(delegatedArgs: readonly string[]): string[];
+// ==== @byok-sdk/worker dist/pi-replica-check.d.ts ====
+import type { SqliteFileProbe } from '@byok-sdk/runtime';
+export declare function checkExistingDurableReplica(file: string, probe: SqliteFileProbe): Promise<void>;
 // ==== @byok-sdk/worker dist/runtime/credential-redactor.d.ts ====
 import { type RedactionPath, type RedactionStructure } from "./redact-text.js";
 // support
