@@ -1,4 +1,4 @@
-// BYOK SDK example: a hono server embedding `@byok-sdk/server`, plus a plain
+// BYOK SDK example: a hono server embedding `@byok-sdk/host`, plus a plain
 // HTML/JS demo UI (no frontend build step: the page is served as a static file
 // with an inline <script>).
 //
@@ -33,8 +33,8 @@ const PRODUCT_ID = process.env.BYOK_EXAMPLE_PRODUCT_ID ?? 'byok-example-basic';
 // `BYOK_EXAMPLE_TENANT_ID` is therefore no longer read.
 
 // `KNOWN_RUNTIMES` is the allowlist for the `runtime` a caller may request: the
-// `RuntimeId` set from @byok-sdk/protocol ('pi' | 'claude' | 'codex'), kept as
-// a local literal so this example does not import @byok-sdk/protocol for one
+// `RuntimeId` set from @byok-sdk/wire ('pi' | 'claude' | 'codex'), kept as
+// a local literal so this example does not import @byok-sdk/wire for one
 // array. It only validates the request. Which runtimes a given machine can run
 // is whatever that machine reports in `GET /api/machines`, and the page builds
 // its runtime list from that report.
@@ -46,7 +46,7 @@ type Runtime = Extract<AgentExecutionInput['payload']['target'], { lane: 'harnes
 // while the first holds the home.
 const EXAMPLE_AGENT = { agentId: 'byok-example', profileRevision: '1' } as const;
 // The daemon declines an offer whose egress policy differs from its own. This
-// is `@byok-sdk/client`'s default, which a daemon configured with
+// is `@byok-sdk/device`'s default, which a daemon configured with
 // `"agentEgress": {}` uses.
 const EGRESS_POLICY: AgentExecutionInput['payload']['egressPolicy'] = {
   policyRevision: 'default-v1',

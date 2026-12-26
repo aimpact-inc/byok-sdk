@@ -3,8 +3,8 @@
 This private, copy-and-own example supplies the Host authorization and admission
 ledger (B2), the task tool catalogue (B3) and the routine tools (B4) from
 [the beta plan](../../docs/adr/ADR-0040-byok-mcp-server-external-bot-beta.md).
-It reuses the public B1 HTTP transport, the public `@byok-sdk/server` API and the
-K4 Host execution core (`@byok-sdk/server/execution-core`) for routines.
+It reuses the public B1 HTTP transport, the public `@byok-sdk/host` API and the
+K4 Host execution core (`@byok-sdk/host` and `@byok-sdk/host/node`) for routines.
 It adds no public SDK API or new SDK runtime dependency.
 There is no listener, admin HTTP route, default key or model invocation here.
 - [Grok Bot client guide and owner acceptance checklist (B6)](docs/grok-bot.md)
@@ -13,7 +13,8 @@ There is no listener, admin HTTP route, default key or model invocation here.
 ## Host composition
 
 ```ts
-import type { AgentExecutionInput, ByokServer } from '@byok-sdk/server';
+import type { AgentExecutionInput } from '@byok-sdk/host';
+import type { ByokServer } from '@byok-sdk/host/node';
 import { BetaLedger, createBetaMcpServer, createTaskTools } from './src/index';
 
 export function composeBeta(
@@ -337,7 +338,7 @@ was not started. Skipped cases are not verified cases.
 
 The [B3 plan](https://github.com/aimpact-inc/byok-sdk/pull/589) records P1/P2/P3.
 B3 tests drive the tools with the standard MCP HTTP client over a loopback socket.
-`tools.test.ts` uses the real device daemon from `@byok-sdk/client`, paired to the
+`tools.test.ts` uses the real device daemon from `@byok-sdk/device`, paired to the
 embedded server, with a scripted `RuntimeAdapter` defined in this example. It covers
 submit, retry, status long poll, the outcome, slot release, list, cancel and the
 pre-admission refusals. `tools-artifacts.test.ts` uses the testkit device simulator

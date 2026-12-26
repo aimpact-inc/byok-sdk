@@ -33,7 +33,7 @@ import { createByokServer, listenLoopback } from '@byok-sdk/host/node';
 import { writeKoffiAssetRoot } from '../../scripts/testing/sdk-koffi-asset-root.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const agentCli = path.resolve(here, '../../packages/client/dist/bin/byok-agent.js');
+const agentCli = path.resolve(here, '../../packages/cli/dist/bin/byok-agent.js');
 const installer = path.join(here, 'app-installer.ts');
 const isWindows = process.platform === 'win32';
 const winswBin = process.env.WINSW_BIN;

@@ -1,7 +1,7 @@
 // The SSE route's own decisions: 404 before streaming, cursors as SSE ids,
 // `Last-Event-ID` passed back as `after`, and `from: 'state'` for a new stream
 // or an unknown cursor.
-// The feed itself is covered by @byok-sdk/server's tests.
+// The feed itself is covered by @byok-sdk/host's tests.
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 import {

@@ -46,20 +46,20 @@ What the endpoint enforces, so the owner can read a failure:
 - **Transport.** Streamable HTTP, POST replies as JSON. POST must accept both
   `application/json` and `text/event-stream` (else 406) and send
   `Content-Type: application/json` (else 415). Bodies above 4 MiB get 413
-  ([`packages/client/src/mcp-server/http.ts:8`](../../../packages/client/src/mcp-server/http.ts),
-  [`:221-236`](../../../packages/client/src/mcp-server/http.ts)).
+  ([`packages/device/src/mcp-server/http.ts:8`](../../../packages/device/src/mcp-server/http.ts),
+  [`:221-236`](../../../packages/device/src/mcp-server/http.ts)).
 - **No server event stream.** The beta server does not set `toolsListChanged`,
   so `GET` on a session answers 405 with `Allow: POST, DELETE`
-  ([`packages/client/src/mcp-server/http.ts:210`](../../../packages/client/src/mcp-server/http.ts)).
+  ([`packages/device/src/mcp-server/http.ts:210`](../../../packages/device/src/mcp-server/http.ts)).
   A client must not depend on it.
 - **Protocol versions.** `2025-11-25` and `2025-06-18`. The legacy `2024-11-05`
   stdio version is refused over HTTP
-  ([`packages/client/src/mcp-server/index.ts:100`](../../../packages/client/src/mcp-server/index.ts),
-  [`packages/client/src/mcp-server/http.ts:9`](../../../packages/client/src/mcp-server/http.ts),
-  [`:242`](../../../packages/client/src/mcp-server/http.ts)).
+  ([`packages/device/src/mcp-server/index.ts:100`](../../../packages/device/src/mcp-server/index.ts),
+  [`packages/device/src/mcp-server/http.ts:9`](../../../packages/device/src/mcp-server/http.ts),
+  [`:242`](../../../packages/device/src/mcp-server/http.ts)).
 - **Sessions.** Each key gets its own transport. A session idle for 15 minutes is
   closed; at most 64 sessions and 64 in-flight requests per transport by default
-  ([`packages/client/src/mcp-server/http.ts:71-73`](../../../packages/client/src/mcp-server/http.ts)).
+  ([`packages/device/src/mcp-server/http.ts:71-73`](../../../packages/device/src/mcp-server/http.ts)).
   A session ID never selects a caller; the bearer does.
 
 ## 3. The task loop: submit, then poll status
@@ -79,7 +79,7 @@ call.
 Terminal states are `Complete`, `Failed` and `Cancelled`
 ([`src/tools.ts:23`](../src/tools.ts)). Other SDK states are `Offered`,
 `Claimed`, `Running` and `AwaitApproval`
-([`packages/protocol/src/task-state.ts:1-9`](../../../packages/protocol/src/task-state.ts)).
+([`packages/kernel/src/task-state.ts:1-9`](../../../packages/kernel/src/task-state.ts)).
 Two ledger-only states exist: `Reserved` (admitted, not yet dispatched; a retry
 of the same submit dispatches it) and `Unknown` (slot released, SDK record gone)
 ([`src/tools.ts:24-25`](../src/tools.ts), [`src/tools.ts:71-81`](../src/tools.ts)).
@@ -168,7 +168,7 @@ Polling is the supported path. A push only tells a Grok Bot routine that a task
 finished, so the routine can call `byok_task_status`.
 
 **Not implemented in this example.** No source in `examples/byok-mcp-server/src`
-or `packages/client/src/mcp-server` posts a webhook (`grep -rn -i webhook` finds
+or `packages/device/src/mcp-server` posts a webhook (`grep -rn -i webhook` finds
 none). A Host that wants the push adds it itself, following plan §6 and the herdr
 notify pattern (plan §1.4):
 

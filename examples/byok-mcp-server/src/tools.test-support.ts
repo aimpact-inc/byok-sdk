@@ -111,7 +111,7 @@ export async function openHost(options: { now?: () => number } = {}) {
 }
 export type Host = Awaited<ReturnType<typeof openHost>>;
 
-/** The real device daemon from `@byok-sdk/client`, paired to the embedded server, with the fake runtime. */
+/** The real device daemon from `@byok-sdk/device`, paired to the embedded server, with the fake runtime. */
 export async function openDaemonHost() {
   const host = await openHost();
   const runtime = new FakeRuntime();
