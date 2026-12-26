@@ -851,7 +851,7 @@ test('reviewed release scripts select the tests and the jobs that run them', () 
     'scripts/api-surface/entry-closure.mjs', 'scripts/api-surface/entry-closure.test.mjs', 'scripts/api-surface/module-scan.mjs',
     'scripts/api-surface/public-name-map.mjs', 'scripts/api-surface/public-name-map.tsv',
     'scripts/architecture/byok-rust-architecture.toml', 'scripts/architecture/dependency-baseline.json', 'scripts/architecture/dependency-graph.mjs', 'scripts/architecture/dependency-graph.test.mjs',
-    'scripts/architecture/package-directions-baseline.json', 'scripts/architecture/package-directions.mjs', 'scripts/architecture/package-homes.mjs',
+    'scripts/architecture/move-task-state.mjs', 'scripts/architecture/package-directions-baseline.json', 'scripts/architecture/package-directions.mjs', 'scripts/architecture/package-homes.mjs',
     'scripts/ci/with-secret-service.sh',
     'scripts/docs/device-setup.mjs', 'scripts/docs/device-setup.test.mjs',
     'scripts/public-packages.mjs',

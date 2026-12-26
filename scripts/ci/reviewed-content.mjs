@@ -9,7 +9,7 @@ import { admitDocumentationScripts } from './documentation-checks.mjs';
 // The published manifests. A contract test keeps this list equal to the
 // non-private packages/*/package.json files.
 export const publicManifests = Object.freeze([
-  'bot-collaboration', 'client', 'cloud', 'cloud-dataplane', 'core', 'keys', 'market-data', 'protocol', 'server', 'watch-worker',
+  'bot-collaboration', 'client', 'cloud', 'cloud-dataplane', 'core', 'kernel', 'keys', 'market-data', 'protocol', 'server', 'watch-worker',
 ].map(name => `packages/${name}/package.json`));
 
 const version = value => typeof value === 'string' && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(value);
@@ -199,6 +199,31 @@ function verifyNewMarketDataManifest(manifest, workspaceGraph) {
   }
   return manifest;
 }
+
+const KERNEL = Object.freeze({ dir: 'packages/kernel', name: '@byok-sdk/kernel' });
+
+function verifyNewKernelManifest(manifest, workspaceGraph) {
+  const { version: release, description, ...shape } = plain(manifest) ? manifest : {};
+  const expected = {
+    name: KERNEL.name, type: 'module', license: 'Apache-2.0', ...repositoryMetadata(KERNEL.dir),
+    engines: { node: '>=24.22.3' }, sideEffects: false,
+    main: './dist/index.js', module: './dist/index.js', types: './dist/index.d.ts',
+    exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' }, './package.json': './package.json' },
+    files: ['dist', 'README.md', 'LICENSE'], publishConfig: { access: 'public' },
+    scripts: { build: 'tsc -p tsconfig.build.json', dev: 'tsc -p tsconfig.build.json --watch',
+      test: 'vitest run', 'test:watch': 'vitest', typecheck: 'tsc --noEmit', clean: 'rm -rf dist' },
+  };
+  const graph = workspaceGraph?.[KERNEL.dir];
+  if (!version(release) || typeof description !== 'string' || !isDeepStrictEqual(shape, expected)
+    || graph?.name !== KERNEL.name || graph.dependencies.length !== 0) {
+    throw new Error('Reviewed CI mapping required: the new kernel must match its dependency-free manifest and graph');
+  }
+  return manifest;
+}
+
+const newPublicWorkspaces = [
+  [WATCH_WORKER, verifyNewWatchWorkerManifest], [MARKET_DATA, verifyNewMarketDataManifest], [KERNEL, verifyNewKernelManifest],
+];
 
 /** Admits the new public workspace lock rows when they match its reviewed manifest; returns the record whose specs declare its rows. */
 function admitNewPublicLock(before, after, cwd, workspaceGraph, workspace, verify) {
@@ -491,13 +516,12 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
     verifyK8Manifest(after, { base, cwd, workspaceGraph, before });
     return { dirs: [K8.dir] };
   }
-  if (path === `${MARKET_DATA.dir}/package.json` && !existed) {
-    verifyNewMarketDataManifest(JSON.parse(readFileSync(resolve(cwd, path), 'utf8')), workspaceGraph);
-    return { dirs: [MARKET_DATA.dir] };
-  }
-  if (path === `${WATCH_WORKER.dir}/package.json` && !existed) {
-    verifyNewWatchWorkerManifest(JSON.parse(readFileSync(resolve(cwd, path), 'utf8')), workspaceGraph);
-    return { dirs: [WATCH_WORKER.dir] };
+  if (!existed) {
+    for (const [workspace, verify] of newPublicWorkspaces) {
+      if (path !== `${workspace.dir}/package.json`) continue;
+      verify(JSON.parse(readFileSync(resolve(cwd, path), 'utf8')), workspaceGraph);
+      return { dirs: [workspace.dir] };
+    }
   }
   if (!existed && /^examples\/[^/]+\/package\.json$/.test(path)) {
     const dir = path.slice(0, -'/package.json'.length);
@@ -550,7 +574,7 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
     for (const example of PRIVATE_HOSTED) {
       if (!before.workspaces?.[example.dir] && after.workspaces?.[example.dir]) admitHostedLock(before, after, cwd, example);
     }
-    const newPublic = [[WATCH_WORKER, verifyNewWatchWorkerManifest], [MARKET_DATA, verifyNewMarketDataManifest]]
+    const newPublic = newPublicWorkspaces
       .filter(([workspace]) => !before.workspaces?.[workspace.dir] && after.workspaces?.[workspace.dir]);
     const publicRecords = newPublic.map(([workspace, verify]) =>
       admitNewPublicLock(before, after, cwd, workspaceGraph, workspace, verify));
@@ -813,6 +837,14 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
   // Admit the Apache-2.0 relicense only while MIT is in the comparison base.
   if (before.license === 'MIT' && after.license === 'Apache-2.0') {
     after.license = before.license;
+  }
+  // Only allow adding the exact local kernel edge of a reviewed consumer.
+  const owner = path.slice(0, -'/package.json'.length);
+  if (workspaceGraph?.[owner]?.dependencies.includes(KERNEL.name)
+    && !Object.hasOwn(before.dependencies ?? {}, KERNEL.name)
+    && after.dependencies?.[KERNEL.name] === 'workspace:*') {
+    delete after.dependencies[KERNEL.name];
+    qualify.push(owner);
   }
   // After every dedicated admission, so an edge a branch above already reviewed is not taken here.
   qualify.push(...admitRegisteredPrivateManifest(before, after, path, { base, cwd, workspaceGraph }));

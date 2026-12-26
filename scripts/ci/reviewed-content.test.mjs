@@ -1322,3 +1322,38 @@ test('#3525: admits moving ./watch out of protocol and adding ./contract + ./hos
   });
   assert.throws(() => selectImpact([watchWorkerPath], f), /changes more than the reviewed fields/);
 });
+
+test('the kernel cutover keeps downstream workspaces and all routine dependency checks', t => {
+  const f = fixture(t);
+  const dir = 'packages/kernel', path = dir + '/package.json';
+  const manifest = JSON.parse(readFileSync(new URL('../../packages/kernel/package.json', import.meta.url), 'utf8'));
+  const name = manifest.name;
+  f.write(path, manifest);
+  f.lock.workspaces[dir] = { name, version: manifest.version };
+  f.lock.packages[name] = [name + '@workspace:' + dir];
+  const client = { ...f.manifest, dependencies: { ...f.manifest.dependencies, [name]: 'workspace:*' } };
+  f.write('packages/client/package.json', client);
+  f.lock.workspaces['packages/client'].dependencies = client.dependencies;
+  f.write('bun.lock', f.lock);
+  f.write('api-surface/entries.json', { [name]: { policy: { budgetBytes: 2048 } } });
+  const plan = selectImpact([path, 'bun.lock', 'packages/client/package.json', 'api-surface/entries.json',
+    'api-surface/kernel.d.ts', 'scripts/architecture/move-task-state.mjs'], f);
+  for (const consumer of [dir, 'packages/server', 'packages/client', 'examples/byok-mcp-server']) {
+    assert.ok(plan.dirs.includes(consumer), consumer);
+  }
+  assert.deepEqual(plan.families, knownFamilies.filter(id => id !== 'build-test' && id !== 'macos-client').sort());
+  for (const changed of [{ private: true }, { dependencies: { zod: '^4' } },
+    { scripts: { ...manifest.scripts, postinstall: 'extra' } }]) {
+    f.write(path, { ...manifest, ...changed });
+    assert.throws(() => selectImpact([path], f), /Reviewed CI mapping required/);
+    assert.throws(() => selectImpact(['bun.lock'], f), /Reviewed CI mapping required/);
+  }
+  f.write(path, manifest);
+  f.lock.packages[name] = [name + '@workspace:packages/other'];
+  f.write('bun.lock', f.lock);
+  assert.throws(() => selectImpact(['bun.lock'], f), /lock rows differ/);
+  for (const dependencies of [{ [name]: '^1.0.0' }, { [name]: 'workspace:*', unrelated: 'workspace:*' }]) {
+    f.write('packages/client/package.json', { ...client, dependencies: { ...client.dependencies, ...dependencies } });
+    assert.throws(() => selectImpact(['packages/client/package.json'], f), /changes more than the reviewed fields/);
+  }
+});
