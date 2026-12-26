@@ -3,8 +3,8 @@
 Run a BYOK SDK-based daemon as a background macOS service using a per-user
 [launchd](https://www.launchd.info) **LaunchAgent** — the OS restarts it on
 crash, starts it at login, and gives you `launchctl print`/log files for
-observability. This is a **reference recipe**: `@byok-sdk/client` is an npm
-library (Decision-6 boundary — see the repo root docs), and the SDK itself
+observability. This is a **reference recipe**: `@byok-sdk/platform` and `@byok-sdk/cli` are npm
+libraries (Decision-6 boundary — see the repo root docs), and the SDK itself
 never installs a service on your behalf outside of what `byok-agent install`
 does when you run it.
 
@@ -28,12 +28,12 @@ byok-agent uninstall       --config /path/to/your/config.json   # stop + remove 
 
 `--name <svc>` overrides the derived label (default: your config's
 `productId`) if you need something else, e.g. to run multiple installs side
-by side. See `packages/client/src/bin/commands/service.ts` for every flag
+by side. See `packages/cli/src/bin/commands/service.ts` for every flag
 (`--agent-bin`/`--node-bin` overrides for a custom install layout).
 
 ## What gets generated
 
-A plist along these lines (see `packages/client/src/lifecycle/launchd.ts`'s
+A plist along these lines (see `packages/platform/src/lifecycle/launchd.ts`'s
 `createLaunchdLifecycle` for the exact, unit-tested template; the public
 `generateLaunchdPlist` renders the same plist without `EnvironmentVariables`):
 
@@ -158,9 +158,9 @@ it, and asserts it's really gone — then cleans up unconditionally (even on
 failure). This is the same script used to verify this recipe on a real
 macOS machine during M3-4's own development. It then additionally installs
 a SECOND scratch LaunchAgent running the real `byok-agent start` (paired
-against a real, ephemeral `@byok-sdk/server`) and confirms `byok-agent status`
+against a real, ephemeral `@byok-sdk/host` server) and confirms `byok-agent status`
 reaches its control socket live (M4 Phase 2 — see
-`packages/client/scripts/control-socket-check.mjs`), before uninstalling
+`packages/cli/scripts/control-socket-check.mjs`), before uninstalling
 that one too.
 
 ## What's explicitly out of scope

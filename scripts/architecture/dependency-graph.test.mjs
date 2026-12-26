@@ -92,38 +92,38 @@ test('installed TypeScript AST distinguishes type syntax from runtime expression
 
 test('workspace values must be declared and lower-layer; type-only imports do not create runtime edges', t => {
   const f = fixture(t);
-  f.pkg('core', { '@byok-sdk/cloud': 'workspace:*' }); f.pkg('cloud'); f.pkg('client');
-  const core = JSON.parse(readFileSync(path.join(f.root, 'packages/core/package.json'), 'utf8'));
-  core.exports['./leaf'] = {
+  f.pkg('kernel', { '@byok-sdk/host': 'workspace:*' }); f.pkg('host'); f.pkg('device');
+  const kernel = JSON.parse(readFileSync(path.join(f.root, 'packages/kernel/package.json'), 'utf8'));
+  kernel.exports['./leaf'] = {
     types: './dist/leaf.d.ts', node: { import: './dist/leaf.js' }, default: './dist/missing.js',
   };
-  f.write('packages/core/package.json', JSON.stringify(core));
-  f.write('packages/core/src/index.ts', 'export const core = 1;');
-  f.write('packages/core/src/leaf.ts', 'export const leaf = 1;');
-  f.write('packages/cloud/src/index.ts', 'export const cloud = 1;');
-  f.write('packages/client/src/index.ts', "import type { cloud } from '@byok-sdk/cloud'; import { leaf } from '@byok-sdk/core/leaf';");
+  f.write('packages/kernel/package.json', JSON.stringify(kernel));
+  f.write('packages/kernel/src/index.ts', 'export const kernel = 1;');
+  f.write('packages/kernel/src/leaf.ts', 'export const leaf = 1;');
+  f.write('packages/host/src/index.ts', 'export const host = 1;');
+  f.write('packages/device/src/index.ts', "import type { host } from '@byok-sdk/host'; import { leaf } from '@byok-sdk/kernel/leaf';");
   assert.deepEqual(inspectRepository(f.root), [
-    'manifest: packages/client/src/index.ts -> @byok-sdk/core',
-    'package: packages/core/package.json#dependencies -> @byok-sdk/cloud',
+    'manifest: packages/device/src/index.ts -> @byok-sdk/kernel',
+    'package: packages/kernel/package.json#dependencies -> @byok-sdk/host',
   ]);
-  f.write('packages/core/src/leaf.ts', "export { cloud } from '@byok-sdk/cloud';");
-  assert.ok(inspectRepository(f.root).includes('source-package: packages/core/src/leaf.ts -> @byok-sdk/cloud'));
+  f.write('packages/kernel/src/leaf.ts', "export { host } from '@byok-sdk/host';");
+  assert.ok(inspectRepository(f.root).includes('source-package: packages/kernel/src/leaf.ts -> @byok-sdk/host'));
 });
 
-test('directory inversion, cloud composition separation and cycles through public barrels are enforced', t => {
-  const f = fixture(t); f.pkg('client'); f.pkg('cloud');
-  f.write('packages/client/src/index.ts', "export * from './daemon/runner';");
-  f.write('packages/client/src/daemon/runner.ts', "import { x } from '../adapters/a'; export const run = x;");
-  f.write('packages/client/src/adapters/a.ts', "import { run } from '../index'; export const x = run;");
-  f.write('packages/cloud/src/index.ts', "export * from './cloud';");
-  f.write('packages/cloud/src/cloud.ts', "import { api } from './api/entry'; export const cloud = api;");
-  f.write('packages/cloud/src/api/entry.ts', "import { cloud } from '../cloud'; export const api = cloud;");
+test('directory inversion, host composition separation and cycles through public barrels are enforced', t => {
+  const f = fixture(t); f.pkg('device'); f.pkg('host');
+  f.write('packages/device/src/index.ts', "export * from './daemon/runner';");
+  f.write('packages/device/src/daemon/runner.ts', "import { x } from '../accounts/a'; export const run = x;");
+  f.write('packages/device/src/accounts/a.ts', "import { run } from '../index'; export const x = run;");
+  f.write('packages/host/src/index.ts', "export * from './cloud';");
+  f.write('packages/host/src/cloud.ts', "import { api } from './api/entry'; export const cloud = api;");
+  f.write('packages/host/src/api/entry.ts', "import { cloud } from '../cloud'; export const api = cloud;");
   const violations = inspectRepository(f.root);
-  assert.ok(violations.includes('directory: packages/cloud/src/api/entry.ts -> packages/cloud/src/cloud.ts'));
-  assert.ok(violations.includes('directory: packages/client/src/adapters/a.ts -> packages/client/src/daemon/runner.ts'));
-  assert.ok(violations.includes('cycle: packages/client/src/adapters/a.ts -> packages/client/src/index.ts'));
-  assert.ok(violations.includes('cycle: packages/client/src/index.ts -> packages/client/src/daemon/runner.ts'));
-  assert.ok(!violations.some(v => v.startsWith('directory: packages/client/src/index.ts')));
+  assert.ok(violations.includes('directory: packages/host/src/api/entry.ts -> packages/host/src/cloud.ts'));
+  assert.ok(violations.includes('directory: packages/device/src/accounts/a.ts -> packages/device/src/daemon/runner.ts'));
+  assert.ok(violations.includes('cycle: packages/device/src/accounts/a.ts -> packages/device/src/index.ts'));
+  assert.ok(violations.includes('cycle: packages/device/src/index.ts -> packages/device/src/daemon/runner.ts'));
+  assert.ok(!violations.some(v => v.startsWith('directory: packages/device/src/index.ts')));
 });
 
 test('baseline rejects new/stale/duplicate entries and cannot grow relative to the CI base', () => {
@@ -143,13 +143,13 @@ test('cycle edge identities detect a new edge even inside an existing strongly c
 });
 
 test('scope excludes vendor, declarations and tests; unresolved workspace imports fail loudly', t => {
-  const f = fixture(t); f.pkg('core');
-  f.write('packages/core/src/index.ts', 'export const x = 1;');
+  const f = fixture(t); f.pkg('kernel');
+  f.write('packages/kernel/src/index.ts', 'export const x = 1;');
   for (const file of ['vendor/x.ts', '__tests__/x.ts', 'x.test.ts', 'x.spec.ts', 'x.d.ts']) {
-    f.write(`packages/core/src/${file}`, "import '@byok-sdk/unknown';");
+    f.write(`packages/kernel/src/${file}`, "import '@byok-sdk/unknown';");
   }
   assert.deepEqual(inspectRepository(f.root), []);
-  f.write('packages/core/src/index.ts', "import '@byok-sdk/unknown';");
+  f.write('packages/kernel/src/index.ts', "import '@byok-sdk/unknown';");
   assert.throws(() => inspectRepository(f.root), /unknown workspace/);
 });
 
@@ -161,12 +161,12 @@ test('checked-in dependency-baseline.json equals the actual source graph', () =>
 
 
 test('CI comparison rejects baseline expansion even when the candidate source matches it', t => {
-  const f = fixture(t); f.pkg('core'); f.pkg('cloud');
-  f.write('packages/core/src/index.ts', 'export const x = 1;');
-  f.write('packages/cloud/src/index.ts', 'export const x = 1;');
+  const f = fixture(t); f.pkg('kernel'); f.pkg('host');
+  f.write('packages/kernel/src/index.ts', 'export const x = 1;');
+  f.write('packages/host/src/index.ts', 'export const x = 1;');
   f.write('scripts/architecture/dependency-graph.mjs', '// checker already installed; debt cleared');
   commitBase(t, f.root);
-  f.pkg('core', { '@byok-sdk/cloud': 'workspace:*' });
+  f.pkg('kernel', { '@byok-sdk/host': 'workspace:*' });
   const actual = inspectRepository(f.root);
   f.write('scripts/architecture/dependency-baseline.json', JSON.stringify(actual));
   assert.deepEqual(checkDependencyDirection(f.root), actual.map(edge => `baseline must shrink: ${edge}`));
@@ -292,12 +292,12 @@ test('the checked-in K8 rules stay clear of the K4 Node-only closure', () => {
   assert.deepEqual(inspectExamplePortability(repo), []);
 });
 
-test('K8 rules importing the K4 root entry reach node:sqlite and fail the check', t => {
+test('K8 rules importing the K4 Node-only entry reach node:sqlite and fail the check', t => {
   const root = repositorySubset(t);
   assert.deepEqual(inspectExamplePortability(root), []);
   appendFileSync(
     path.join(root, 'packages/bot-collaboration/src/rules/outcome.ts'),
-    "\nimport { HostLedger } from '@byok-sdk/server/execution-core';\nvoid HostLedger;\n",
+    "\nimport { HostLedger } from '@byok-sdk/host/node';\nvoid HostLedger;\n",
   );
   const violations = inspectExamplePortability(root);
   assert.ok(violations.includes('portability: packages/bot-collaboration/src/rules/outcome.ts -> node:sqlite'), violations.join('\n'));
@@ -311,14 +311,14 @@ test('K8 rules importing the K4 root entry reach node:sqlite and fail the check'
 
 test('native Windows paths enter the rule graph as POSIX repo-relative paths', () => {
   const root = path.win32.join('C:\\', 'repo');
-  const packages = new Map(['client', 'cloud'].map(dir => [dir, {
+  const packages = new Map(['device', 'host'].map(dir => [dir, {
     dir, root: graphSourcePath(root, path.win32.join(root, 'packages', dir), path.win32),
   }]));
   for (const [pkg, source, layer] of [
-    ['client', ['daemon', 'runner.ts'], 2],
-    ['client', ['adapters', 'a.ts'], 1],
-    ['cloud', ['cloud.ts'], 4],
-    ['cloud', ['api', 'entry.ts'], 3],
+    ['device', ['daemon', 'runner.ts'], 2],
+    ['device', ['accounts', 'a.ts'], 1],
+    ['host', ['cloud.ts'], 4],
+    ['host', ['api', 'entry.ts'], 3],
   ]) {
     const file = graphSourcePath(root, path.win32.join(root, 'packages', pkg, 'src', ...source), path.win32);
     const owner = sourceOwner(file, packages);
@@ -326,5 +326,5 @@ test('native Windows paths enter the rule graph as POSIX repo-relative paths', (
     assert.equal(owner, packages.get(pkg));
     assert.equal(directoryLayer(owner.dir, path.posix.relative(`${owner.root}/src`, file)), layer);
   }
-  assert.equal(sourceOwner('packages/client-extra/src/x.ts', packages), undefined);
+  assert.equal(sourceOwner('packages/device-extra/src/x.ts', packages), undefined);
 });

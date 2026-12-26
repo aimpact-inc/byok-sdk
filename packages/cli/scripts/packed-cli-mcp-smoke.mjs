@@ -9,10 +9,11 @@ import { randomUUID } from 'node:crypto';
 import { createTestKeychain } from '../../../scripts/testing/macos-keychain.mjs';
 const installRoot = path.resolve(process.argv[process.argv.indexOf('--install-root') + 1]);
 const load = (pkg, entry = 'index.js') => import(pathToFileURL(path.join(installRoot, 'node_modules', '@byok-sdk', pkg, 'dist', entry)).href);
-const { tenantId } = await load('cloud');
+const { tenantId } = await load('kernel');
 const { openSqliteByokCloud } = await import(pathToFileURL(path.join(installRoot, 'sqlite-cloud.mjs')).href);
-const client = await load('client');
-const adapters = await load('client', 'adapters/index.js');
+const cliPkg = await load('cli');
+const device = await load('device');
+const codexAdapter = await load('worker', 'adapters/codex/codex-adapter.js');
 const root = realpathSync(mkdtempSync(path.join(process.platform === 'win32' ? os.tmpdir() : '/tmp', 'byok-pm-')));
 const fakeCodex = path.join(root, process.platform === 'win32' ? 'codex-probe.exe' : 'codex-probe');
 const fixture = fileURLToPath(new URL('./fixtures/packed-cli-mcp-codex.mjs', import.meta.url));
@@ -33,7 +34,7 @@ const server = createServer(async (req, res) => {
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const serverUrl = `http://127.0.0.1:${server.address().port}`;
-const cli = path.join(installRoot, 'node_modules', '@byok-sdk', 'client', 'dist', 'bin', 'byok-agent.js');
+const cli = path.join(installRoot, 'node_modules', '@byok-sdk', 'cli', 'dist', 'bin', 'byok-agent.js');
 const wait = async (predicate, label) => {
   const deadline = Date.now() + 15000;
   while (Date.now() < deadline) { const value = await predicate(); if (value) return value; await new Promise(resolve => setTimeout(resolve, 25)); }
@@ -63,7 +64,7 @@ try {
       agentHome: { hostStorageRoot: path.join(storeDir, 'homes') }, agentEgress: { policy },
       runtimeAllowlist: ['codex'], serviceEnrollment: { enabled: true },
       mcpToolsets: { probe: { mcpServers: { echo: { command: process.execPath,
-        args: [fileURLToPath(new URL('../src/__tests__/fixtures/toolset-echo-mcp.mjs', import.meta.url)), audit], approveTools: ['echo'] } } } } };
+        args: [fileURLToPath(new URL('../../device/src/__tests__/fixtures/toolset-echo-mcp.mjs', import.meta.url)), audit], approveTools: ['echo'] } } } } };
     const pairing = await cloud.createPairingCode(tenant, { productId: config.productId });
     let daemon, processChild, output = '';
     const env = { ...process.env };
@@ -76,7 +77,7 @@ try {
         await runCli(['pair', pairing.code, '--server', serverUrl, '--config', configFile], env);
       } else {
         const runtimeConfig = { ...config, localAgentRelease: { version: '0.0.0-test' } };
-        daemon = entry === 'root' ? client.createDaemon(runtimeConfig) : client.createDaemonWithAdapters(runtimeConfig, [new adapters.CodexAdapter()]);
+        daemon = entry === 'root' ? cliPkg.createDaemon(runtimeConfig) : device.createDaemonWithAdapters(runtimeConfig, [new codexAdapter.CodexAdapter()]);
         await daemon.pair(pairing.code); await daemon.start();
       }
       const device = await wait(async () => (await cloud.listDevices(tenant)).find(device => device.productId === config.productId && device.capabilities?.includes('toolset-selection')), `${entry} discovery`);
@@ -107,7 +108,7 @@ try {
           const exited = new Promise(resolve => processChild.once('close', resolve));
           processChild.kill(); await exited;
         }
-        await (daemon ?? client.createDaemon({ ...config, localAgentRelease: { version: '0.0.0-test' } })).unpair();
+        await (daemon ?? cliPkg.createDaemon({ ...config, localAgentRelease: { version: '0.0.0-test' } })).unpair();
       } finally { await keychain?.dispose(); }
     }
   }

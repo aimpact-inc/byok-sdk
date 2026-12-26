@@ -77,7 +77,7 @@ afterEach(async () => {
 });
 
 async function openFixture(): Promise<Fixture> {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'desktop-topic-budget-'));
+  const root = await mkdtemp(path.join(os.tmpdir(), 'tbudget-'));
   await mkdir(path.join(root, 'host'));
   let conversation: Conversation | undefined;
   const live = () => {

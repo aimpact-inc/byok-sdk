@@ -37,8 +37,8 @@ describe('Agent memory filesystem helper CI P1 regression', () => {
     expect(helperJob).toContain('- *download-helper-inputs');
     expect(helperJob).toContain('run: bun ci');
     expect(helperJob).toContain('run: bun run build');
-    expect(helperJob).toContain('run: bun run --filter @byok-sdk/client build:agent-memory-helper');
-    expect(helperJob).toContain('working-directory: packages/client/native/agent-memory-fs');
+    expect(helperJob).toContain('run: bun run --filter @byok-sdk/platform build:agent-memory-helper');
+    expect(helperJob).toContain('working-directory: packages/platform/native/agent-memory-fs');
     expect(helperJob).toContain('cargo test --locked -- --nocapture');
   });
 
@@ -46,11 +46,11 @@ describe('Agent memory filesystem helper CI P1 regression', () => {
     const helperJob = ciJob(workflow, 'agent-memory-helper');
     expect(helperJob).toContain('agent-memory-commit.test.ts');
     expect(helperJob).toContain('daemon-conn-hello-capabilities.test.ts');
-    expect(helperJob).toContain('node packages/client/scripts/agent-memory-runtime-smoke.mjs');
-    expect(helperJob).toContain('bun packages/client/scripts/agent-memory-runtime-smoke.mjs');
+    expect(helperJob).toContain('node packages/platform/scripts/agent-memory-runtime-smoke.mjs');
+    expect(helperJob).toContain('bun packages/platform/scripts/agent-memory-runtime-smoke.mjs');
     expect(helperJob).toContain('bun run check:release-pack');
     expect(helperJob).toContain(
-      'bun run --filter @byok-sdk/client test -- src/__tests__/agent-memory-fs-helper.test.ts',
+      'bun run --filter @byok-sdk/device test -- src/__tests__/agent-memory-fs-helper.test.ts',
     );
   });
 });

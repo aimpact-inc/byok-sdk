@@ -4,7 +4,7 @@ import {
   type ConfirmableSpec,
   DRAFT_CHOICE_VALUES_MAX,
   type DraftChoices,
-} from '@byok-sdk/bot-collaboration/rules';
+} from '@byok-sdk/bot-collaboration/host-kit';
 import { RequiredSkillsSchema } from '@byok-sdk/wire';
 import type { Json } from '@byok-sdk/host';
 import type { BotResourceModelRefusal, BotSkillRefusal, BotToolsetRefusal } from '../../bridge/domains/bot.ts';

@@ -9,7 +9,7 @@ import {
   checkHomeReadback,
   homeRequests,
 } from '@byok-sdk/bot-collaboration';
-import { type CheckedOffer, outcomeOffer } from '@byok-sdk/bot-collaboration/rules';
+import { type CheckedOffer, outcomeOffer } from '@byok-sdk/bot-collaboration/host-kit';
 import { STORE_VERSION } from './ddl';
 import { inSchema, lockScope } from './transaction';
 import { type CardStartFailure, errorText, HOST_JOB_EXECUTION_UNSUPPORTED, type DeliveryTimes, type HomeClaim, type HomeStep,

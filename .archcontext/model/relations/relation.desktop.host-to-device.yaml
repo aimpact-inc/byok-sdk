@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.desktop.host-to-device",
+  "kind": "depends-on",
+  "source": "component.desktop.host",
+  "target": "module.sdk.device",
+  "synchrony": "synchronous",
+  "intent": "Compose the device daemon, Agent home layout, and local provider profile custody for the desktop Host."
+}

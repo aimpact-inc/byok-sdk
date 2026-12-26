@@ -1,4 +1,4 @@
-import { outcomeOffer } from '@byok-sdk/bot-collaboration/rules';
+import { outcomeOffer } from '@byok-sdk/bot-collaboration/host-kit';
 import { withMainThread } from './threads.test-support';
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

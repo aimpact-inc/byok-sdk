@@ -39,7 +39,7 @@ snapshot from the result of a tool called in the same task.
 ## Generic MCP server HTTP framing
 
 The SDK exposes a Host-mounted Streamable HTTP framing through
-`@byok-sdk/client/mcp-server/http`. It reuses the existing tools-only MCP core.
+`@byok-sdk/device/mcp-server/http`. It reuses the existing tools-only MCP core.
 The stdio and HTTP entries pass caller-owned tool title, annotations and output
 schema through, and expose request-scoped progress without changing result or
 cancellation ownership. SDK-reserved helpers retain their existing tool contracts.
@@ -65,7 +65,7 @@ tasks. The reference adds no task/result authority or B3 tool implementation.
 
 ## Embedded server loopback listener
 
-`@byok-sdk/server` exports `listenLoopback` for Topology L Hosts. It serves a
+`@byok-sdk/host/node` exports `listenLoopback` for Topology L Hosts. It serves a
 Host handler, such as `server.hono.fetch` or a Host-authenticated MCP router,
 on `127.0.0.1` only. The Host supplies durable, identity-scoped port storage.
 The daemon cursor identity includes `serverUrl`, so an assigned port never
@@ -88,7 +88,7 @@ without dispatch and adds `Access-Control-Allow-Origin`, `Vary: Origin` and
 allows credentials, and Cookie stays refused. It does not rewrite Origin. An
 MCP handler must list the same origins in `createMcpHttpServer`'s
 `allowedOrigins`, or its own Origin check refuses them. See the
-[server README](../packages/server/README.md#browser-clients-from-loopback-origins).
+[host README](../packages/host/README.md).
 
 ## Embedded task input images
 
@@ -108,7 +108,7 @@ Uploading the same bytes and MIME reuses a committed blob and refreshes its
 orphan grace. Plaintext image refs on accepted tasks and steers do not pin
 blobs. The existing orphan collector can remove the blob after the grace
 period (24 hours by default), including between task acceptance and device
-download. See the [server README](../packages/server/README.md#task-input-images)
+download. See the [host README](../packages/host/README.md)
 for error codes.
 
 ## Canonical Terms
@@ -134,7 +134,7 @@ for error codes.
 
 ## Provider profile truth authority
 
-`@byok-sdk/keys` 0.2.0 exposes one asynchronous `ProviderProfileStore`
+`@byok-sdk/device` exposes one asynchronous `ProviderProfileStore`
 contract with three independently selected adapters: in-memory, SQLite, and a
 tenant-bound core `TruthStore`. Selecting the TruthStore adapter makes one
 versioned snapshot of the complete, bounded model-provider registry the
@@ -165,12 +165,12 @@ local `SecretStore`, and each launch hands it to one runtime process.
 
 - **Host requests are removed (#3504).** Until 0.57 a Host could collect a key in
   its web page, seal it to a key of the device and let the device fetch it. No
-  device advertises `provider-provisioning.v1` any more, and `@byok-sdk/keys`
+  device advertises `provider-provisioning.v1` any more, and the SDK
   has no code that opens such a request. A device acknowledges a leftover
   `provider.provisioning.available` notice and does nothing with it. A key that
   came this way before the upgrade is an ordinary stored key. The user sees,
   replaces and deletes it like a key they typed.
-- **Core keeps the byte format.** `@byok-sdk/core` still exports the request
+- **Wire keeps the byte format.** `@byok-sdk/wire/crypto` still exports the request
   schema, the canonical AAD, the padding and the one-shot RFC 9180 base-mode
   seal and open for the single suite
   `DHKEM(P-256, HKDF-SHA256) / HKDF-SHA256 / AES-128-GCM`, built only on
@@ -181,7 +181,7 @@ local `SecretStore`, and each launch hands it to one runtime process.
   CI; that is not an audit. An internal code review of the self-implemented HPKE
   (2026-09-28) passed for RFC 9180 §4/§5/§7 and A.3.1. The owner approved one
   external audit covering `hpke.ts`, `sealed-payload/*`, and
-  `@byok-sdk/core/direct-channel` to begin once Phase 2 freezes; it does not
+  `@byok-sdk/wire/direct-channel` to begin once Phase 2 freezes; it does not
   cover the browser matrix (Chromium/WebKit/Gecko).
 - **Custody.** Every credential writer and reader holds the profile store's
   configuration lock — cross-process for the SQLite store and released by the
@@ -362,26 +362,26 @@ current schema and a valid credential namespace before credential access.
 
 ## Pre-1.0 package version policy
 
-All public packages use one version: the aligned dispatch packages
-and `@byok-sdk/keys`. Before 1.0, PATCH is limited to corrections with no new
+All public packages use one version (`packages/kernel/package.json`).
+Before 1.0, PATCH is limited to corrections with no new
 public behavior, API, persistence, or security authority; MINOR covers additive
 public API/features, new forward migrations/authority, and any pre-1.0
 breaking cut. Breaking changes ship only in a MINOR: there is no PATCH
 exception (Q8, owner 2026-10-29). Every Host-visible change since the last
-release is an entry in the upgrade manifest that `@byok-sdk/client` ships, and
+release is an entry in the upgrade manifest that `@byok-sdk/cli` ships, and
 `bun run check:upgrade-manifest` fails a PATCH that carries a breaking entry
 ([upgrade manifest](upgrade-manifest.md)); behavior-only breaking changes use
 author-declared `behavior:<entry-id>` entries, whose omission the snapshot gate
 cannot detect. Before a Host switches versions,
 the target build checks the existing local stores read-only and reports
 each one as accepted, new-path-repair or rejected. Each package checks the
-store it owns: `inspectDaemonStores` in client (also
-`byok-agent upgrade check --store`), `inspectSqliteStore` in server and
-`inspectProviderProfileStore` in keys. All three return core's
+store it owns: `inspectDaemonStores` in `@byok-sdk/cli` (also
+`byok-agent upgrade check --store`), `inspectSqliteStore` in `@byok-sdk/store/sqlite` and
+`inspectProviderProfileStore` in `@byok-sdk/device`. All three return `@byok-sdk/store`'s
 `StoreCompatibility`. Checked-in stores written by recent releases pin the
 verdicts ([store compatibility precheck](upgrade-manifest.md#store-compatibility-precheck)).
-The current aligned release is `0.57.1`, published on 2026-12-24. The packed
-keys `@byok-sdk/core` dependency pins the corresponding release version.
+The current aligned release is `0.57.1`, published on 2026-12-24. All packed
+internal workspace dependencies pin the corresponding release version.
 
 The owner's 2026-10-22 decision puts keys on the release train version from
 0.28.2. Before that decision keys had its own version line, and its last
@@ -901,23 +901,21 @@ published and read back as `latest` on 2026-10-09 from the `v0.25.0` tag
 `756eb921` by artifact integrity and has no `v0.24.0` tag. The earlier
 0.23.0 / keys 0.8.0 shipped on 2026-09-28 from the `v0.23.0` tag
 (`bcf65a3f`). The registry, not this document, is the
-authority on what has shipped — read it back with `npm view @byok-sdk/core version`
-and `npm view @byok-sdk/keys version`.
+authority on what has shipped — read it back with `npm view @byok-sdk/kernel version`.
 
-The public package set is exactly ten packages: the nine aligned train
-packages `@byok-sdk/core`, `@byok-sdk/protocol`, `@byok-sdk/client`,
-`@byok-sdk/server`, `@byok-sdk/cloud`, `@byok-sdk/cloud-dataplane`,
-`@byok-sdk/market-data`, `@byok-sdk/bot-collaboration` and
-`@byok-sdk/watch-worker`, plus `@byok-sdk/keys`. From 0.28.2 all of them
-carry the same version. `@byok-sdk/bot-collaboration` (K8, #1845, #1910)
-was first published in 0.42.0; the standalone timeline-fold package was
-folded into `@byok-sdk/cloud` and retired in #3071.
-`@byok-sdk/implementation-identity` is retired: the SDK no longer attests
-executables, and no later train publishes it. Every other workspace package is
-private. Starting with 0.21.0 the unscoped `byok-sdk` namespace umbrella is
-retired (ADR-035): consumers install and import the scoped packages directly,
-and no empty umbrella, alias package or dual export replaces it.
-`@byok-sdk/testkit` is private and serves only the private conformance suite.
+The public package set is exactly twelve aligned packages: `@byok-sdk/kernel`,
+`@byok-sdk/wire`, `@byok-sdk/platform`, `@byok-sdk/runtime`, `@byok-sdk/store`,
+`@byok-sdk/worker`, `@byok-sdk/device`, `@byok-sdk/host`, `@byok-sdk/cli`,
+`@byok-sdk/bot-collaboration`, `@byok-sdk/market-data`, and
+`@byok-sdk/watch-worker`. All twelve carry one version (`packages/kernel/package.json`).
+The seven pre-Stage-E package names (`@byok-sdk/core`, `@byok-sdk/protocol`,
+`@byok-sdk/keys`, `@byok-sdk/client`, `@byok-sdk/cloud`,
+`@byok-sdk/cloud-dataplane`, `@byok-sdk/server`), `@byok-sdk/cloud-do`, and
+`@byok-sdk/implementation-identity` are retired public names. Every other
+workspace package is private. Starting with 0.21.0 the unscoped `byok-sdk`
+namespace umbrella is retired (ADR-035): consumers install and import the
+scoped packages directly, and no empty umbrella, alias package or dual export
+replaces it. `@byok-sdk/testkit` and `@byok-sdk/conformance` are private.
 Versions already on the registry for both packages are immutable history, not
 a maintained compatibility path.
 
@@ -993,7 +991,7 @@ table, index, and trigger definition is checked on open; missing or modified
 authority is an error, not an empty state.
 
 SQLite persists `HeadApproval` (`TaskApprovalStore` in `extension_rows` under
-`area = 'approvals'`, `key = taskId`) governed by the pure `@byok-sdk/core`
+`area = 'approvals'`, `key = taskId`) governed by the pure `@byok-sdk/kernel/approval`
 `decideHeadApproval` / `decideHeadApprovalWithHistory` kernel: at most one
 unresolved approval per active attempt, atomically closed on cancel, settle,
 retire, and abandon. Snapshots, host decisions (`tasks.approve` / `tasks.reject`),
@@ -1018,7 +1016,7 @@ supported, and a v4 deployment starts from a new store (owner decision,
 
 ### Bot turn outcome fragments and routine time points
 
-`@byok-sdk/protocol` publishes the `bot-turn-outcome.v4` action fragments. Each
+`@byok-sdk/wire` publishes the `bot-turn-outcome.v4` action fragments. Each
 fragment is a schema inside the result-document subset. The Host composes the
 final schema for one execution, fills every id `enum` (roster, slots,
 routines, threads, providers, time zones) and freezes it in the offer as
@@ -1131,7 +1129,7 @@ If the schema is still too large, the Host blocks the execution with a visible
 reason or runs a defined batch selection before the offer is frozen. It never
 removes authorized ids from an enum silently.
 
-`@byok-sdk/protocol` publishes `checkRoutineSchedule` and
+`@byok-sdk/wire` publishes `checkRoutineSchedule` and
 `nextRoutineOccurrence(schedule, now)`. `checkRoutineSchedule` refuses a
 malformed schedule (`schedule_invalid`), a date that the month never has, such
 as April 31 (`schedule_unreachable`), February 29, whose next occurrence can be
@@ -1167,7 +1165,7 @@ device Host computes is the one it schedules. A successor outside the wake
 limit stays in the Host outbox and is retried; a null successor is a visible
 stopped state, not a silent stop.
 
-The K4 Host execution core (`@byok-sdk/server/execution-core`) keeps a bounded diagnostic history of
+The K4 Host execution core (`@byok-sdk/host/node` / `@byok-sdk/host`) keeps a bounded diagnostic history of
 ignored routine wake deliveries in `LedgerState.ignoredWakes`: unknown keys,
 missing or inactive routines, and keys without a matching current reservation.
 The newest 128 observations contain only a timestamp, closed reason code and
@@ -1394,7 +1392,7 @@ user's decision. The Bot never suggests subscribing.
 ### Watch plugin (ADR-059, ADR-063, ADR-0094)
 
 Price watches are a composable product plugin, not a K4 routine and not part of
-`@byok-sdk/bot-collaboration` or `@byok-sdk/protocol`. A Topology L Host that
+`@byok-sdk/bot-collaboration` or `@byok-sdk/wire`. A Topology L Host that
 offers Cloudflare watches composes `@byok-sdk/watch-worker/contract` (neutral
 catalog, condition, schedule, draft schema and `watch-inbox.v1` parsers),
 `@byok-sdk/watch-worker/host` (Host-side rules, plugin-owned SQLite store at
@@ -1526,7 +1524,7 @@ for legacy receipt validation and the external delivery idempotency boundary.
 
 ### Embedded wake queue
 
-Only `@byok-sdk/server` provides `wake: { consume(wake, signal) }` and
+Only `@byok-sdk/host/node` (`createByokServer`) provides `wake: { consume(wake, signal) }` and
 `server.wakes.schedule/cancel/pending` (routine K2, ADR-038 decisions 5/6).
 Hosted cloud ports have no routine timer. Host-owned cron/periodic rules choose
 the next epoch-millisecond `availableAt`; SDK wakes are one-shot. Wake rows are in
@@ -1808,7 +1806,7 @@ the top-level one for that runtime; the two are never merged.
 - `allowlist`: the platform baseline plus `allow`, from the live environment.
 - `pass`: names read from the live `process.env` at every build.
 
-`@byok-sdk/client/testing` exposes `setLoginShellSnapshotSource` and
+`@byok-sdk/platform/testing` exposes `setLoginShellSnapshotSource` and
 `setWindowsLogonRegistrySource` for in-process tests. A child process under
 test needs its own source setup.
 
@@ -1956,7 +1954,7 @@ write to its home is reported by `agentHomeMemoryChange`.
 
 ### Shared ACP dialect
 
-Shared `AcpDialect` helpers in `packages/client/src/adapters/acp-dialect.ts`
+Shared `AcpDialect` helpers in `packages/worker/src/adapters/acp-dialect.ts`
 (`AcpProjection`, `AcpBaseSession`, `toAcpTurnOutcome`, `verifyAdapterDetection`,
 and `startSessionWithCleanup`) unify ACP and OAR event projection, verified
 admission reuse, owned process-tree disposal, interrupt settlement, and
@@ -2609,7 +2607,7 @@ from the published Session's event iterator. Its `retry` is explicitly
 no other classification axis: `retry` is the only retry authority and
 `failure` (below) the only failure class (#1758).
 
-OAR start error classification for Grok, agy, Codex, dsh and OpenCode is owned by `packages/client/src/adapters/runtime-start-failure.ts`. An archived resume target is non-retryable; a target in use is retryable.
+OAR start error classification for Grok, agy, Codex, dsh and OpenCode is owned by `packages/worker/src/adapters/runtime-start-failure.ts`. An archived resume target is non-retryable; a target in use is retryable.
 
 - Vendor-native terminal task failure is non-retryable unless the provider
   supplies structured retry authority.
@@ -2807,7 +2805,7 @@ next to them. It holds no scope key in plaintext, so it cannot open them.
   plaintext. A sealed task streams no draft.
   [docs/migrations/1045-e2ee-v2.md](./migrations/1045-e2ee-v2.md) lists what a
   Host does to use v2.
-- `@byok-sdk/server` has no sealed dispatch: it refuses `sealing` and
+- `@byok-sdk/host/node` (`createByokServer`) has no sealed dispatch: it refuses `sealing` and
   `sealed` with `coordination_input_invalid`.
 - The Host's truth route stores a `task.terminal` record as the product
   writes it and does not check sealing. A product that records a sealed
@@ -2968,7 +2966,7 @@ Live progress and tool approvals follow two distinct authorities:
   are removed.
 - **Durable head approval (ADR-0019)**: Tool approval coordination is governed
   by the pure `HeadApproval` kernel (`decideHeadApproval` /
-  `decideHeadApprovalWithHistory` in `@byok-sdk/core`), stored as one durable
+  `decideHeadApprovalWithHistory` in `@byok-sdk/kernel/approval`), stored as one durable
   row per attempt in `extension_rows` (`area = 'approvals'`, `key = taskId`)
   and read via `ByokCloud.readApproval` or `ByokServer.tasks.approval(taskId)`.
 
@@ -3820,7 +3818,7 @@ selection and adds no declaration or capability to the wire:
 
 ### Per-task loopback MCP gateway
 
-`startMcpLoopbackGateway` (`packages/client/src/mcp/loopback-gateway.ts`)
+`startMcpLoopbackGateway` (`packages/device/src/mcp/loopback-gateway.ts`)
 provides per-task Streamable HTTP MCP mediation bound exclusively to
 `127.0.0.1:0`. Every bundled adapter (`pi`, `claude`, `codex`, `agy`,
 `grok`, `opencode`, and `dsh`) declares `mcpLoopbackGateway: true` on
@@ -3872,7 +3870,7 @@ toolset observation and `adapter.prepare()`.
     denies non-read or high-risk calls before dispatch.
 - **Bounded Gemini schema normalization.** For `agy`, `TaskRunner` selects
   `schemaDialect: 'gemini'`, running `normalizeMcpToolSchemaForGemini`
-  (`packages/client/src/mcp/schema-normalizer.ts`) on `inputSchema` and
+  (`packages/device/src/mcp/schema-normalizer.ts`) on `inputSchema` and
   `outputSchema` to strip `$schema` and rewrite JSON Schema array `type` unions
   into `nullable: true` and `anyOf`. Schemas exceeding
   `MCP_SCHEMA_NORMALIZE_MAX_BYTES` (`16 MiB` UTF-8 JSON) fail with `RangeError`.
@@ -4024,7 +4022,7 @@ in its bundle. The helper below refuses a build machine whose installed pi is
 not the client pin.
 The product does not ship separate SDK helper scripts or a `node_modules` tree,
 and the adapter does not resolve an installed pi package. The product build
-calls `copyPiRuntimeAssets({ outDir, form })` from `@byok-sdk/client`. The
+calls `copyPiRuntimeAssets({ outDir, form })` from `@byok-sdk/worker`. The
 `form` is `interpreter+bundle` (an interpreter runs the product bundle) or
 `compiled-executable` (a Bun-compiled executable). The helper resolves the
 installed pi package on the build machine and requires the exact client pin.
@@ -4168,13 +4166,13 @@ for how extensions describe these dependencies.
 before the daemon starts. Runtime adapters stay fixed. User toolsets and
 Skills have their own reload operations.
 
-- Runtime adapters: [`createDaemonWithAdapters`](../packages/client/src/daemon/create-daemon.ts)
+- Runtime adapters: [`createDaemonWithAdapters`](../packages/device/src/daemon/create-daemon.ts)
   takes Host-built `RuntimeAdapter` instances. Use `createRuntimeAdapters`
-  to construct bundled adapters. Configure injected adapters directly.
-  [`injectedAdapterConfigConflicts`](../packages/client/src/daemon/create-daemon/support.ts)
+  from `@byok-sdk/worker` to construct bundled adapters. Configure injected adapters directly.
+  [`injectedAdapterConfigConflicts`](../packages/device/src/daemon/create-daemon/support.ts)
   rejects `codexSandbox`, `runtimeEnvironment`, `runtimeInstallRoot` and
   `runtimes` in the daemon config on that path.
-- MCP toolsets: [client types](../packages/client/src/types.ts) distinguish
+- MCP toolsets: [device types](../packages/device/src/types.ts) distinguish
   `DaemonConfig.mcpToolsets` (user stdio servers or embedded connection
   references) from `hostReservedToolsets` (embedded Host definitions for
   stdio or Streamable HTTP). Connected user tools follow
@@ -4187,14 +4185,14 @@ Skills have their own reload operations.
   [Tool authorization](#tool-authorization-auto-and-all-1061)).
 
 The capability set a device advertises is derived from those, never authored.
-[`computeCapabilities`](../packages/client/src/daemon/create-daemon/support.ts)
+[`computeCapabilities`](../packages/device/src/daemon/create-daemon/support.ts)
 advertises `toolset-selection` only when some adapter's
 `descriptor.capabilities.mcpToolsets` is `true`.
 It advertises `extended-toolset-selection` when toolset projection or remote
 input preparation is available.
 `conn.hello.configuredToolsets` and the presence `configuredToolsets` read
 `toolsetRegistry.snapshot().configuredToolsets` when the message is sent.
-[`unmetRequirements`](../packages/client/src/daemon/task-runner/support.ts)
+[`unmetRequirements`](../packages/device/src/daemon/task-runner/support.ts)
 requires an adapter with `mcpToolsets` for offers naming `requiredToolsets`.
 
 **One declaration per toolset.** For a simple Host-managed stdio toolset in
@@ -4216,14 +4214,14 @@ separates selection from authorization. Only the reviewed product path
 classifies the tools on its declared list as reads. Do not infer read access
 from a user tool description or copy product grants to a user connection.
 
-`id` must satisfy [`ToolsetIdSchema`](../packages/protocol/src/messages-common.ts).
+`id` must satisfy [`ToolsetIdSchema`](../packages/wire/src/messages-common.ts).
 `server` is stricter than `id`: it must also be expressible as a runtime MCP
 server name (1-64 of `A-Z a-z 0-9 _ -`, not starting with `-`) and must not be
 an SDK-reserved name.
 `command` must be an absolute path: `mcp_toolset_command_not_absolute` and
 `mcp_toolset_command_option_like` are raised when the registry is built or
 reloaded, so a relative command name never reaches admission or a runtime
-`start()`. For user stdio servers the [registry](../packages/client/src/daemon/toolset-registry.ts)
+`start()`. For user stdio servers the [registry](../packages/device/src/daemon/toolset-registry.ts)
 accepts only `command`, `args`, `approveTools` and `taskContext`.
 For K8 Bots, tool execution permissions are governed by the single per-tool
 `allow` / `ask` / `deny` policy in Host (see
@@ -4256,8 +4254,8 @@ that declare `taskContext: true` (see [Task-scoped tool
 authority](#task-scoped-tool-authority-byok-task-assertion-v1)).
 
 **Task category is a Host-side rule.** The Host maps its task categories to
-`requiredToolsets` before sending an [offer](../packages/protocol/src/messages-task-offer.ts).
-The [device](../packages/client/src/daemon/task-runner/mcp-contexts.ts) declines
+`requiredToolsets` before sending an [offer](../packages/wire/src/messages-task-offer.ts).
+The [device](../packages/device/src/daemon/task-runner/mcp-contexts.ts) declines
 an unknown ID before claim with `required MCP toolset "<id>" is not configured on this device`.
 Sending an additional category from the same Host would provide no
 independent evidence for the device to check.
@@ -4266,9 +4264,9 @@ independent evidence for the device to check.
 adapter list and reserved toolsets before daemon startup. Users may configure
 supported tools through the Host. Changing the user registry does not
 install a new adapter or run a general plugin loader.
-[`Daemon.reloadMcpToolsets`](../packages/client/src/daemon/create-daemon/operations.ts)
+[`Daemon.reloadMcpToolsets`](../packages/device/src/daemon/create-daemon/operations.ts)
 and the control socket's `toolsets.reload` (via
-[`byok-agent toolsets reload --config <path>`](../packages/client/src/bin/commands/toolsets.ts))
+[`byok-agent toolsets reload --config <path>`](../packages/cli/src/bin/commands/toolsets.ts))
 replace the user registry by expected-revision compare-and-swap. Later offers,
 presence heartbeats and the next `conn.hello` read the current IDs. Identical
 content keeps the same `sha256:` revision. A stale or invalid reload leaves
@@ -4636,7 +4634,7 @@ matching flag before task creation or mailbox append. The reference server
 takes it on `executions.submit` and on `dispatch` with an explicit `agentRef`,
 and both refuse `read-write` and `read-write-if-admitted` for a
 `memory-reader` before the task exists.
-`AGENT_MEMORY_MCP_SERVER_NAME` from `@byok-sdk/client` is the reserved name of
+`AGENT_MEMORY_MCP_SERVER_NAME` from `@byok-sdk/runtime` is the reserved name of
 the SDK memory MCP server, so Host tests and diagnostics need no literal name.
 
 A writer Agent offer can also bind its memory writes to the task result with the
@@ -4718,7 +4716,7 @@ The helper version identifies the executable and is checked during open.
 An ordinary SDK build needs only the JavaScript toolchain.
 
 Native release builds use the Rust toolchain and checksummed lockfile in
-`packages/client/native/agent-memory-fs/`. Each target is built on its own
+`packages/platform/native/agent-memory-fs/`. Each target is built on its own
 platform with `cargo build --locked --release --target <triple>` and
 `--remap-path-prefix`. Independent builds from different absolute paths must
 produce identical bytes. Release CI supplies the three verified binaries and
@@ -4726,12 +4724,12 @@ their build receipts from one workflow. A source release sets
 `BYOK_AGENT_MEMORY_HELPER_INPUT` to an absolute directory containing those
 three verified target inputs, then runs `bun run build:release`. That command
 checks the inputs against the generated pin and stages the same binaries and
-manifest in the client package. After changing native sources, maintainers
+manifest in `@byok-sdk/platform`. After changing native sources, maintainers
 project the pin from a complete verified input set with
-`node packages/client/scripts/check-agent-memory-helper-build.mjs --write-pin`.
+`node packages/platform/scripts/check-agent-memory-helper-build.mjs --write-pin`.
 See the [Rust helper decision](adr/ADR-0067-agent-memory-filesystem-helper-rust.md).
 Single-file products copy these SDK-owned release assets at build time using
-`copyAgentMemoryHelperAssets({ outDir })` from `@byok-sdk/client`. The destination
+`copyAgentMemoryHelperAssets({ outDir })` from `@byok-sdk/platform`. The destination
 must be new or empty; copying verifies both target binaries and their manifest
 and never overwrites existing files. Ship that directory with the product and
 set `DaemonConfig.agentMemoryHelperAssetRoot` to its absolute installed path
@@ -4750,7 +4748,7 @@ a signer authentication mechanism. Omitting the option retains installed SDK
 package resolution.
 
 Embedded Hosts can call `resolveAgentMemoryFilesystemHelper(assetRoot?)` from
-`@byok-sdk/client/agent-memory` to get the verified helper path for the current
+`@byok-sdk/device/agent-memory` to get the verified helper path for the current
 process platform and architecture. Pass that path and any explicit asset root
 to `openAgentMemoryFilesystemHelper` to open a filesystem for one Agent home.
 For a device-sync check, `checkAgentMemoryHome(home, { scope: "resident" })`
@@ -4948,15 +4946,15 @@ an operator salvages or deletes them by hand.
 
 ## Gate A: device credential custody and strict Agent-only admission
 
-`@byok-sdk/client` has one internal `DeviceCredentialStore` authority for the
+`@byok-sdk/platform` / `@byok-sdk/device` own one internal `DeviceCredentialStore` authority for the
 complete paired enrollment: authenticated device/tenant/public-key metadata,
 access token, expiry, and device private key. It uses macOS Keychain, Windows
 Credential Manager, Linux Secret Service, or an explicitly configured private
 `0600` JSON file (`deviceCredentials.filePath`, intended for headless Linux;
-`openPersonalHost` defaults to `<storageRoot>/host/device-credentials.json` on
+`openPersonalHostDevice` defaults to `<storageRoot>/host/device-credentials.json` on
 Linux when neither `options.deviceCredentials` nor `options.daemon.deviceCredentials`
 is supplied). Selecting an OS keyring (explicitly or by default) never falls
-back to a file or `@byok-sdk/keys` when the provider is unavailable, fails, or
+back to a file when the provider is unavailable, fails, or
 locks; provider unavailability is typed and fail-closed. On Windows the client calls advapi32 through koffi inside the daemon
 process, on a worker thread. Every native credential call joins one FIFO: it
 starts only after the previous call really returned, and the wait counts toward
@@ -5539,7 +5537,7 @@ complete ContextPack/Summary, native-runtime, migration or production acceptance
 
 Pi custody consumes the client-decided runtime launch: `--pi-bin`, optional `--pi-entry`, optional `--pi-fixed-args`, `--pi-cwd`, `--pi-projection-dir` and `--pi-config-digest`. Keys validates these fields and the projection directory before it reads credentials. The SDK-owned RPC entry receives explicit session cwd in its configuration. The installed SDK package, or the single-file product through `sdkHelperHost`, supplies the interpreter and entry. Version detection retains its existing timeout and error classification. No shell, argv0 fallback or inference from an executable suffix selects the runtime.
 
-The bundled launcher executable reads the platform OS store with its default storage options. `@byok-sdk/keys` also exports `runPiProviderLauncher(options, { createSecretStore })`, the same launcher with a host-built `SecretStore`, so a host with its own storage options supplies one launcher executable without a second store definition. On Windows the default store calls Credential Manager in process through the installed `koffi`; a packaged Host has no installed module, so it builds the store with `koffi: loadSdkKoffiAsset(nativeAssetRoot)`. Both apply the same exact profile, binding, runtime-entry and custody checks. They open the DB selected by `--profile-db` and derive the provider namespace from that DB. The factory supplies the base credential store. `--secret-service-prefix` carries the effective base prefix for the bundled launcher. Validation-only and keyless launches never call the factory. The provider projection keeps the profile URL convention of the direct clients: for the `anthropic` adapter it projects the keys endpoint `modelApiUrl(base_url, 'messages')` without its `/v1/messages` suffix, because Pi appends that suffix, and it refuses an endpoint without that suffix with `PROVIDER_URL_INVALID`. For `auth_mode: 'none'` the `pi-rpc` projection sets the fixed non-secret `apiKey` `byok-sdk-auth-none`, because Pi refuses a request without a key; the `pi-prepared` and `pi-durable` entries require a launcher-delivered key and refuse a keyless profile with `PROVIDER_PROFILE_INVALID` at admission.
+The bundled launcher executable reads the platform OS store with its default storage options. `@byok-sdk/cli` also exports `runPiProviderLauncher(options, { createSecretStore })`, the same launcher with a host-built `SecretStore`, so a host with its own storage options supplies one launcher executable without a second store definition. On Windows the default store calls Credential Manager in process through the installed `koffi`; a packaged Host has no installed module, so it builds the store with `koffi: loadSdkKoffiAsset(nativeAssetRoot)`. Both apply the same exact profile, binding, runtime-entry and custody checks. They open the DB selected by `--profile-db` and derive the provider namespace from that DB. The factory supplies the base credential store. `--secret-service-prefix` carries the effective base prefix for the bundled launcher. Validation-only and keyless launches never call the factory. The provider projection keeps the profile URL convention of the direct clients: for the `anthropic` adapter it projects the keys endpoint `modelApiUrl(base_url, 'messages')` without its `/v1/messages` suffix, because Pi appends that suffix, and it refuses an endpoint without that suffix with `PROVIDER_URL_INVALID`. For `auth_mode: 'none'` the `pi-rpc` projection sets the fixed non-secret `apiKey` `byok-sdk-auth-none`, because Pi refuses a request without a key; the `pi-prepared` and `pi-durable` entries require a launcher-delivered key and refuse a keyless profile with `PROVIDER_PROFILE_INVALID` at admission.
 
 The ordinary `byok-pi-rpc` host launched under `credentialSource: keys-profile` receives its key the same way as the durable worker below (#385): over the launcher's private one-shot JSON IPC channel bound to the config digest, never in its environment, argv or stdio RPC. Its digest-bound launch config (`byok.pi.rpc-launch` version 13) states `credentialSource`, `disableNativeWriteTools`, and internal guard configuration when applicable; under `keys-profile` the host refuses a launch environment that carries a provider key, disconnects IPC before any extension, tool or session exists, and registers the key only in Pi's in-memory runtime credential overlay (`ModelRuntime.setRuntimeApiKey`). Its projection carries the non-secret `apiKey` marker `byok:rpc-ipc`; under `pi-auth-store` the host refuses an IPC channel it was not configured for. Conformance tests require no key in the output of Pi's real built-in bash tool running `env` and none in the host's OS-introspectable initial environment (`ps eww` / `/proc/<pid>/environ`). Pi subagents are unavailable in this lane: a pi-subagents child session opens its own model runtime from the projection, whose `apiKey` is the `byok:rpc-ipc` marker, and never sees the key held in the parent's memory, so the host does not load pi-subagents under `keys-profile`. No `subagent` tool is offered and the marker is never sent as a key. Only `byok-pi-prepared`, which registers MCP tools only, receives the key as `PI_PROVIDER_API_KEY` in its environment.
 
@@ -5560,7 +5558,7 @@ Prepared child environment is rebuilt through an explicit EnvironmentBuilder all
 
 A1'' compile uses only a placeholder key and injected capture-and-throw fetch against the actual baseUrl. The official OpenAI client reads exactly OPENAI_ADMIN_KEY, OPENAI_ORG_ID, OPENAI_PROJECT_ID, OPENAI_WEBHOOK_SECRET, OPENAI_LOG and OPENAI_CUSTOM_HEADERS. The approved purity contract is D independence plus this exact read set, not zero reads; an upgrade changing the set requires a fresh ruling. Poisoning these variables must leave D unchanged. OPENAI_LOG may cause a local request log during compile: the device owner deliberately enabled this debug setting; the accepted side effect remains local, does not change D and is not sent externally. No global env or transport monkey-patch is permitted.
 
-Client direct Pi dependencies are exactly coding-agent, pi-ai, pi-agent-core, pi-durable and chord at 1.9.1 (exact pins; upstream commit `85d8aa1104042064da11f68c1f77cbd931dbb769`, closureDigest `f343172863bdccbbb6dc4d3a9e2285163b3286154f4b7fd43408b065fe831a9a`), and retain the existing direct-dependency purity guard. The authoritative direct-dependency set is whatever `collect-official-pi-closure` reports for the pinned release; a mismatch fails the purity guard. pi-durable is experimental upstream: it is pinned exactly, and every version change requires a freshly collected provenance record and a fresh ruling. pi-codemode, pi-mcp, pi-schema, pi-telemetry and pi-tui remain transitive: their installed version is read, not gated. Measured for the local Pi 1.0.3 install: upstream commit `d78dc83d633229d12f8b79631384c4c2717c399f`, closureDigest `1e7176b8968e7a17ec8caf87988fdc2ea4ab7d99d8f6154d7f8dc24f4b2ffdff`, nine official package names in the closure inventory, eleven Bun-resolved official package instances on the collecting host (duplicate peer instances remain exact 1.0.3). Codex uses the published `@botiverse/oar@0.159.1` package (`packages/client/package.json`; see [ADR-0093](./adr/ADR-0093-runtimes-from-published-oar.md)). BYOK owns process creation, the filtered environment, deadlines and record budgets. The SDK event projection reads frames with `origin=byok-native`. The raw Codex session retains callable `steer` and has no `withdraw` or derived `deliver` surface. Official pi-tui includes `native/win32/prebuilds/win32-x64/win32-platform.node`: the client installation tree is not native-free. An arbitrary npm installation cannot therefore be treated as a portable SEA/single-file payload. SDK sealed headless entries bundle their JS closure and resource inventory; the Win32 terminal addon is not silently copied or loaded as an external addon by those entries. Platform-specific interactive Pi behavior is outside this headless packaging claim and requires its own packaging proof.
+Client direct Pi dependencies are exactly coding-agent, pi-ai, pi-agent-core, pi-durable and chord at 1.9.1 (exact pins; upstream commit `85d8aa1104042064da11f68c1f77cbd931dbb769`, closureDigest `f343172863bdccbbb6dc4d3a9e2285163b3286154f4b7fd43408b065fe831a9a`), and retain the existing direct-dependency purity guard. The authoritative direct-dependency set is whatever `collect-official-pi-closure` reports for the pinned release; a mismatch fails the purity guard. pi-durable is experimental upstream: it is pinned exactly, and every version change requires a freshly collected provenance record and a fresh ruling. pi-codemode, pi-mcp, pi-schema, pi-telemetry and pi-tui remain transitive: their installed version is read, not gated. Measured for the local Pi 1.0.3 install: upstream commit `d78dc83d633229d12f8b79631384c4c2717c399f`, closureDigest `1e7176b8968e7a17ec8caf87988fdc2ea4ab7d99d8f6154d7f8dc24f4b2ffdff`, nine official package names in the closure inventory, eleven Bun-resolved official package instances on the collecting host (duplicate peer instances remain exact 1.0.3). Codex uses the published `@botiverse/oar@0.159.1` package (`packages/worker/package.json`; see [ADR-0093](./adr/ADR-0093-runtimes-from-published-oar.md)). BYOK owns process creation, the filtered environment, deadlines and record budgets. The SDK event projection reads frames with `origin=byok-native`. The raw Codex session retains callable `steer` and has no `withdraw` or derived `deliver` surface. Official pi-tui includes `native/win32/prebuilds/win32-x64/win32-platform.node`: the client installation tree is not native-free. An arbitrary npm installation cannot therefore be treated as a portable SEA/single-file payload. SDK sealed headless entries bundle their JS closure and resource inventory; the Win32 terminal addon is not silently copied or loaded as an external addon by those entries. Platform-specific interactive Pi behavior is outside this headless packaging claim and requires its own packaging proof.
 
 pi-durable 1.0.1 ruling (2026-10-04, approved by Aimpact): admitted at exactly 1.0.1. Its shipped code is byte-identical to 1.0.0 (version-only change), and the closure was freshly attested at closureDigest `c954b59594650ce35affbcefd0c4c00aa9ce0827573b48c3200e5f4eb3ee4628`.
 
@@ -5936,7 +5934,7 @@ was closed as not planned, and pinned 0.88.1 still has no such seam. See the
 
 ## Local native interaction contract
 
-`@byok-sdk/client` exports `NativeInteractionController` for adapter authors and
+`@byok-sdk/runtime` exports `NativeInteractionController` for adapter authors and
 local Hosts. `Session.interactions`, when actually implemented, exposes the
 controller's immutable channel: a process generation, the pending request
 snapshot, and a typed `respond` operation. `RuntimeCapabilities.nativeInteractions`
@@ -6595,7 +6593,7 @@ records the decision, and the
 operating details.
 
 Dreaming belongs to the Host layer. The SDK schedules nothing, stores no history
-and adds no wire field. `@byok-sdk/protocol` exports the pure function
+and adds no wire field. `@byok-sdk/bot-collaboration` exports the pure function
 `buildDreamInstruction`, and a Host calls it on its own data and offers the text
 as a fresh task.
 

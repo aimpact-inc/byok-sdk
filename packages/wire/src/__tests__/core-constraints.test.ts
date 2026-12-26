@@ -101,9 +101,9 @@ describe('dependency isolation', () => {
     expect(JSON.stringify(manifest['dependencies'])).not.toContain('@byok-sdk/protocol');
   });
 
-  it('never references dissolved @byok/protocol in code', () => {
-    const offenders = ALL_SOURCES.filter(
-      (file) => file.path !== SCANNER && /@byok\/protocol/.test(stripComments(file.text)),
+  it('never references dissolved @byok-sdk/protocol in shipped source', () => {
+    const offenders = SHIPPED_SOURCES.filter(
+      (file) => /@byok-sdk\/protocol/.test(stripComments(file.text)),
     );
     expect(offenders.map((file) => file.path)).toEqual([]);
   });

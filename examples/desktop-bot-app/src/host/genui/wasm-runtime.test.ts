@@ -202,7 +202,7 @@ function hasBunRuntime(): boolean {
 
 const PROBE_MODULE_SOURCE = `
 import { HostSurfaceItem } from '@aimpact-inc/gen-ui-host';
-import { translateReportSpec } from '@byok-sdk/protocol/report-layout';
+import { translateReportSpec } from './src/reports/layout/report-layout.ts';
 import { DEFAULT_GENUI_RUNTIME, TASK_OBSERVATION_SOURCE } from './src/host/genui/config.ts';
 import { DATA_CATALOG_ID, STANDARD_CATALOG_ID } from './src/host/genui/catalogs.ts';
 import { DATA_TABLE_COMPONENT } from './src/host/genui/data-catalog.ts';

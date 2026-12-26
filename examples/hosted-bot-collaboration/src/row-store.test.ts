@@ -12,7 +12,7 @@ import {
   confirmableActionDigest,
   outcomeOffer,
   standingRuleKey,
-} from '@byok-sdk/bot-collaboration/rules';
+} from '@byok-sdk/bot-collaboration/host-kit';
 import { addTurn, coalescePolicy, mainThreadId } from '@byok-sdk/bot-collaboration/rules';
 import { seedCollaboration, SYNC_OPTIONS } from '@byok-sdk/bot-collaboration/testing';
 import { frozenIntent } from './intents';

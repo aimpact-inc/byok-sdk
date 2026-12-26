@@ -4,30 +4,30 @@
   "kind": "component",
   "name": "Execution and runtime adapters",
   "status": "active",
-  "parent": "module.sdk.client",
+  "parent": "module.sdk.device",
   "layer": "device",
   "summary": "Offer admission, Agent home reservation, claim and started, runtime startup ownership, the event pump and terminal settlement, one adapter per agent runtime and process-group ownership.",
   "source": {
     "include": [
-      "packages/client/src/daemon/task-runner.ts",
-      "packages/client/src/daemon/task-runner/**",
-      "packages/client/src/daemon/runtime-start.ts",
-      "packages/client/src/daemon/startup-ownership.ts",
-      "packages/client/src/daemon/owned-process-ledger.ts",
-      "packages/client/src/adapters/**",
-      "packages/client/src/runtime/**"
+      "packages/device/src/daemon/task-runner.ts",
+      "packages/device/src/daemon/task-runner/**",
+      "packages/device/src/daemon/runtime-start.ts",
+      "packages/device/src/daemon/startup-ownership.ts",
+      "packages/device/src/daemon/owned-process-ledger.ts",
+      "packages/worker/src/adapters/**",
+      "packages/runtime/src/runtime/**"
     ],
     "entrypoints": [
       {
         "id": "execution.offer-identity",
-        "path": "packages/client/src/daemon/task-runner/support.ts",
+        "path": "packages/device/src/daemon/task-runner/support.ts",
         "symbols": [
           {
             "name": "offeredAgentRef",
             "sinks": [
               {
                 "id": "home.validate-agent-ref",
-                "path": "packages/client/src/agent-home.ts",
+                "path": "packages/device/src/agent-home.ts",
                 "symbol": "validateAgentRef"
               }
             ]
@@ -36,14 +36,14 @@
       },
       {
         "id": "execution.offer-home-admission",
-        "path": "packages/client/src/daemon/task-runner/offer-admission.ts",
+        "path": "packages/device/src/daemon/task-runner/offer-admission.ts",
         "symbols": [
           {
             "name": "reserveOfferHome",
             "sinks": [
               {
                 "id": "home.canonical-path",
-                "path": "packages/client/src/agent-home.ts",
+                "path": "packages/device/src/agent-home.ts",
                 "symbol": "canonicalHomePath"
               }
             ]
@@ -53,7 +53,7 @@
             "sinks": [
               {
                 "id": "home.active-attempts",
-                "path": "packages/client/src/agent-home.ts",
+                "path": "packages/device/src/agent-home.ts",
                 "symbol": "activeAttemptCount"
               }
             ]
@@ -62,14 +62,14 @@
       },
       {
         "id": "execution.offer-workspace",
-        "path": "packages/client/src/daemon/task-runner/offer-workspace.ts",
+        "path": "packages/device/src/daemon/task-runner/offer-workspace.ts",
         "symbols": [
           {
             "name": "bindOfferWorkspace",
             "sinks": [
               {
                 "id": "home.acquire-execution",
-                "path": "packages/client/src/agent-home.ts",
+                "path": "packages/device/src/agent-home.ts",
                 "symbol": "acquireExecution"
               }
             ]

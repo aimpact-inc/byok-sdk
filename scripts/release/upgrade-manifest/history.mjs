@@ -1,5 +1,5 @@
 // Upgrade-manifest history (#1316): every released manifest, kept byte for
-// byte as `packages/client/upgrade-history/<from>-<to>.json`.
+// byte as `packages/cli/upgrade-history/<from>-<to>.json`.
 //
 // The shipped manifest covers one release. A rebaseline archives the release
 // checkout's manifest here before it starts the next one, so a Host that skips
@@ -12,10 +12,27 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import path from 'node:path';
 import { MANIFEST_PATH, bumpKind } from './manifest.mjs';
 
-export const HISTORY_DIR = 'packages/client/upgrade-history';
+export const HISTORY_DIR = 'packages/cli/upgrade-history';
 /** The first release that shipped a manifest. */
 export const HISTORY_START = '0.31.0';
+/**
+ * Releases up to and including 0.57.1 shipped their manifest inside the
+ * pre-Stage-E `@byok-sdk/client` package; later releases ship it in `@byok-sdk/cli`.
+ */
+const LEGACY_MANIFEST_PATH = 'packages/client/upgrade-manifest.json';
+const LEGACY_MANIFEST_CUTOFF = [0, 57, 1];
 const ARCHIVE_NAME = /^(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)-(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\.json$/;
+
+function manifestPathForRelease(version) {
+  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(version);
+  if (!match) return MANIFEST_PATH;
+  const parts = match.slice(1, 4).map(Number);
+  for (let index = 0; index < 3; index += 1) {
+    if (parts[index] < LEGACY_MANIFEST_CUTOFF[index]) return LEGACY_MANIFEST_PATH;
+    if (parts[index] > LEGACY_MANIFEST_CUTOFF[index]) return MANIFEST_PATH;
+  }
+  return LEGACY_MANIFEST_PATH;
+}
 
 /**
  * Archives the manifest of a release checkout as `<from>-<to>.json`. The
@@ -39,8 +56,8 @@ export function archiveRelease(root, releaseRoot, releaseVersion) {
   writeFileSync(file, bytes);
 }
 
-function tagManifest(root, tag) {
-  const result = spawnSync('git', ['show', `${tag}:${MANIFEST_PATH}`], { cwd: root, encoding: 'buffer', maxBuffer: 64 * 1024 * 1024 });
+function tagManifest(root, tag, manifestPath) {
+  const result = spawnSync('git', ['show', `${tag}:${manifestPath}`], { cwd: root, encoding: 'buffer', maxBuffer: 64 * 1024 * 1024 });
   if (result.error) throw new Error(`git show ${tag} could not start: ${result.error.message}`);
   return result.status === 0 ? result.stdout : null;
 }
@@ -61,9 +78,10 @@ export function checkHistory(root, currentFrom) {
     if (links.has(from)) errors.push(`${HISTORY_DIR}: two archives start at ${from}`);
     links.set(from, to);
     const bytes = readFileSync(path.join(dir, name));
-    const released = tagManifest(root, `v${to}`);
-    if (released === null) errors.push(`${HISTORY_DIR}/${name}: tag v${to} has no ${MANIFEST_PATH}; fetch the release tags`);
-    else if (!bytes.equals(released)) errors.push(`${HISTORY_DIR}/${name}: differs from ${MANIFEST_PATH} at tag v${to}; an archive is never edited`);
+    const expectedPath = manifestPathForRelease(to);
+    const released = tagManifest(root, `v${to}`, expectedPath);
+    if (released === null) errors.push(`${HISTORY_DIR}/${name}: tag v${to} has no ${expectedPath}; fetch the release tags`);
+    else if (!bytes.equals(released)) errors.push(`${HISTORY_DIR}/${name}: differs from ${expectedPath} at tag v${to}; an archive is never edited`);
   }
   const seen = new Set();
   let version = HISTORY_START;

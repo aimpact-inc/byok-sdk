@@ -8,7 +8,7 @@ import { openLTestHost, ResultStubAdapter, type LTestHost, type ResultStubSessio
 import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { HostLedger } from '@byok-sdk/host/node';
-import { type ChannelContractHarness, channelContract } from '@byok-sdk/bot-collaboration';
+import { type ChannelContractHarness, channelContract } from '../../../../../packages/bot-collaboration/src/channel-contract.ts';
 import type { CliResult } from '../cli-connectors/cli.ts';
 import { createDingtalkRobotPushPort, DingtalkRobotClient, type StreamWebSocketLike } from './dingtalk-client.ts';
 import { createFeishuPushPort, feishuIdempotencyKey } from './feishu-port.ts';

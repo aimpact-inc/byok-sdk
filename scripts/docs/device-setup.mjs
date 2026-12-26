@@ -4,8 +4,8 @@ import path from 'node:path';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = (file) => readFileSync(path.join(root, file), 'utf8');
-const schema = JSON.parse(read('packages/client/daemon-config.schema.json'));
-const catalog = JSON.parse(read('packages/client/src/daemon/setup-error-catalog.json'));
+const schema = JSON.parse(read('packages/device/daemon-config.schema.json'));
+const catalog = JSON.parse(read('packages/device/src/daemon/setup-error-catalog.json'));
 const cell = (value) => String(value).replaceAll('|', '&#124;').replaceAll('\n', ' ');
 const table = (head, rows) => [head, head.replace(/[^|]/g, '-'), ...rows.map((row) => `| ${row.map(cell).join(' | ')} |`)].join('\n');
 
@@ -25,11 +25,11 @@ function fields(properties, required = [], prefix = '') {
 }
 
 export function declaredCodes() {
-  const union = read('packages/client/src/runtime-contract/runtime-config.ts').match(/export type DaemonConfigIssueCode\s*=([\s\S]*?);/);
-  const halts = read('packages/client/src/daemon/daemon-lifecycle.ts').match(/export const DAEMON_HALT_REASONS\s*=\s*\[([\s\S]*?)\] as const/);
+  const union = read('packages/runtime/src/runtime-contract/runtime-config.ts').match(/export type DaemonConfigIssueCode\s*=([\s\S]*?);/);
+  const halts = read('packages/device/src/daemon/daemon-lifecycle.ts').match(/export const DAEMON_HALT_REASONS\s*=\s*\[([\s\S]*?)\] as const/);
   if (!union || !halts) throw new Error('Setup error declarations changed shape; update coverage extraction.');
   const literals = (text) => [...text.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
-  const classes = ['packages/client/src/daemon/daemon-errors.ts', 'packages/client/src/runtime-contract/runtime-config.ts', 'packages/client/src/daemon/host-layout.ts']
+  const classes = ['packages/device/src/daemon/daemon-errors.ts', 'packages/runtime/src/runtime-contract/runtime-config.ts', 'packages/device/src/daemon/host-layout.ts']
     .flatMap((file) => [...read(file).matchAll(/readonly code\s*=\s*'([^']+)'/g)].map((m) => m[1]));
   if (!classes.length) throw new Error('No coded startup errors found');
   return [...new Set([...literals(union[1]), ...literals(halts[1]), ...classes])].sort();
@@ -43,7 +43,7 @@ export function validateCatalog(entries = catalog, codes = declaredCodes()) {
   }
 }
 
-export function generateGuide(current, manifest = JSON.parse(read('packages/client/upgrade-manifest.json'))) {
+export function generateGuide(current, manifest = JSON.parse(read('packages/cli/upgrade-manifest.json'))) {
   validateCatalog();
   const sections = {
     fields: table('| Field | Tier | Shape |', fields(schema.properties, schema.required)),

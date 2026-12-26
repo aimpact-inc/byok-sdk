@@ -1,0 +1,19 @@
+{
+  "schemaVersion": "archcontext.node/v2",
+  "id": "module.sdk.host",
+  "kind": "module",
+  "name": "Coordination host and embedded server",
+  "status": "active",
+  "parent": "capability.sdk.sdk-root",
+  "layer": "composition",
+  "summary": "Environment-neutral coordination kernel (createByokCloud), Host execution core and row ledger, plus Node-only embedded loopback server (./node) and experimental SaaS host.",
+  "source": {
+    "include": [
+      "packages/host/**"
+    ]
+  },
+  "notes": [
+    "Depends on kernel, store, and wire. Aligned 1:1 with Rust crate byok-host.",
+    "Root entry is Worker-safe with zero Node builtins; ./node adds Node HTTP loopback server and SQLite ledger wiring."
+  ]
+}

@@ -12,8 +12,6 @@
       "export:@byok-sdk/core/sealed-payload#SealedContent",
       "export:@byok-sdk/core/sealed-payload#SealedContentHeaderV1",
       "export:@byok-sdk/core/sealed-payload#SealedContentHeaderV1Schema",
-      "export:@byok-sdk/core/sealed-payload#SealedContentHeaderV2",
-      "export:@byok-sdk/core/sealed-payload#SealedContentHeaderV2Schema",
       "export:@byok-sdk/core/sealed-payload#openSealedContent",
       "export:@byok-sdk/core/sealed-payload#sealContent",
       "export:@byok-sdk/protocol#AgentMemoryProjectionCommitRequestSchema",
@@ -24,7 +22,6 @@
       "export:@byok-sdk/protocol#CAPABILITY_FLAGS",
       "export:@byok-sdk/protocol#HostOfferSealedPayloadSchema",
       "export:@byok-sdk/protocol#MESSAGE_PAYLOAD_SCHEMAS",
-      "export:@byok-sdk/protocol#SEALED_CONTENT_CAPABILITY",
       "export:@byok-sdk/protocol#SEALED_PAYLOAD_CAPABILITY",
       "export:@byok-sdk/protocol#SEALED_PAYLOAD_VERSION",
       "export:@byok-sdk/protocol#SealedPayloadSchema",
@@ -40,7 +37,6 @@
       "export:@byok-sdk/protocol#TaskProgressPayloadSchema",
       "export:@byok-sdk/protocol#TaskSteerSealedPayloadSchema",
       "export:@byok-sdk/protocol/constants#CAPABILITY_FLAGS",
-      "export:@byok-sdk/protocol/constants#SEALED_CONTENT_CAPABILITY",
       "export:@byok-sdk/protocol/constants#SEALED_PAYLOAD_CAPABILITY"
     ]
   }

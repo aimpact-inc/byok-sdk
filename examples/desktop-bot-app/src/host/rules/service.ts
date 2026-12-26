@@ -10,7 +10,7 @@ import {
   defaultActionDigest,
   matchStoredStandingRule,
   revokeStoredStandingRule,
-} from '@byok-sdk/bot-collaboration/rules';
+} from '@byok-sdk/bot-collaboration/host-kit';
 import type { HostLedger } from '@byok-sdk/host/node';
 import { z } from 'zod';
 import type { AddStandingRuleParams, RemoveStandingRuleParams } from '../../bridge/domains/rules.ts';

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.device-to-platform",
+  "kind": "depends-on",
+  "source": "module.sdk.device",
+  "target": "module.sdk.platform",
+  "synchrony": "synchronous",
+  "intent": "Use OS keychain, process, and filesystem primitives on the device."
+}

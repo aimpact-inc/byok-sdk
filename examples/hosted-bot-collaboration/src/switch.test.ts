@@ -12,7 +12,7 @@ import {
   type InboundMessage,
   routineCalendar,
 } from '@byok-sdk/bot-collaboration';
-import type { Command } from '@byok-sdk/bot-collaboration/rules';
+import type { Command } from '@byok-sdk/bot-collaboration/host-kit';
 import { DEVICE_SWITCHING } from '@byok-sdk/bot-collaboration/rules';
 import { seedCollaboration, SYNC_OPTIONS, VECTOR_NOW } from '@byok-sdk/bot-collaboration/testing';
 import { storedKey } from './layout';

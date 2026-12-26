@@ -10,10 +10,10 @@ import {
 import { createInProcessMailboxWake } from '@byok-sdk/store';
 import {
   PostgresProofReceiptRetentionAuthority,
+  createByokPool,
   createPostgresCloudStores,
   createPostgresCoreStores,
-} from '@byok-sdk/store';
-import { createByokPool } from '@byok-sdk/store/postgres';
+} from '@byok-sdk/store/postgres';
 import { memberAsset, readMemberCiphertext } from '../../member-readback';
 import { CANARY_METHODS, decodeCanaryRpc, encodeCanaryRpc } from '../../../../hosted-bot-collaboration/src/canary-cloud.test-support';
 

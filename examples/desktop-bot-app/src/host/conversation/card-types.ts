@@ -2,7 +2,7 @@
  * The view types of a thread's confirmation cards (DESIGN.md §26): what `board.view` carries to the renderer. Pure
  * types; `cards.ts` builds them from K8's cards.
  */
-import type { CardConfirmer } from '@byok-sdk/bot-collaboration/rules';
+import type { CardConfirmer } from '@byok-sdk/bot-collaboration/host-kit';
 import type { CardRunEnd } from '@byok-sdk/bot-collaboration/rules';
 import type { MobileRemoteProvider, RemoteSetupOperation } from '../connect/remote-onboarding-guidance.ts';
 import type { Undoability } from '../task-links.ts';

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.worker-to-runtime",
+  "kind": "depends-on",
+  "source": "module.sdk.worker",
+  "target": "module.sdk.runtime",
+  "synchrony": "synchronous",
+  "intent": "Implement the RuntimeAdapter interface and prepared-prompt runtime contracts."
+}

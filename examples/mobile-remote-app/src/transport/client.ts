@@ -164,7 +164,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 /**
  * Single paired-Host transport module (ADR-0079 D3/D4/D6):
  * - Gates every outbound HTTP/WS call strictly to the exact paired Host origin (`https:`/`wss:` only).
- * - Authenticates Host against its QR-pinned P-256 public keys via `@byok-sdk/core/direct-channel`.
+ * - Authenticates Host against its QR-pinned P-256 public keys via `@byok-sdk/wire/direct-channel`.
  * - Enforces the revocation forget rule: forgets Keychain pairing ONLY on a Host-authenticated
  *   `revocation_notice` or explicit `unpair()`, never on edge `401`/`403`.
  * - Never auto-resends in-flight RPCs across disconnects.

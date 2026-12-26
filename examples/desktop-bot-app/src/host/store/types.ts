@@ -1,5 +1,5 @@
 import { CLI_CONNECTORS } from '../../bridge/domains/cli-connectors.ts';
-import type { Turn } from '@byok-sdk/bot-collaboration/rules';
+import type { Turn } from '@byok-sdk/bot-collaboration/host-kit';
 import type { TodoProgress } from '../activity/cards.ts';
 import type { HostItemRecord } from '@aimpact-inc/gen-ui-host';
 import type { JsonValue } from '@byok-sdk/wire';

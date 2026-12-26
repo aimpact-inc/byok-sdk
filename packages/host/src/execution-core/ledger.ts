@@ -35,21 +35,28 @@ import {
 import { SqliteRunStore } from '@byok-sdk/store/sqlite';
 import { STEP4_TABLES_SCHEMA } from '@byok-sdk/store/sqlite';
 import {
+  CompactVetoError,
   MIN_TOMBSTONE_RETENTION_MS,
+  RetiredIntentIdentityError,
   hash,
   isOccurrenceIntentKey,
   occurrenceIntentKey,
   taskId,
   time,
+  type ApplicationRowEntry,
   type Execution,
   type IgnoredWakeAudit,
   type Intent,
   type Json,
+  type LedgerDumpTombstone,
   type LedgerState,
   type Occurrence,
   type Outbox,
   type Routine,
+  type TombstoneKind,
 } from './model.js';
+export { CompactVetoError, RetiredIntentIdentityError };
+export type { ApplicationRowEntry, LedgerDumpTombstone, TombstoneKind };
 import { agentKey } from './transitions.js';
 
 export interface ProjectionOutboxLimits { maxCount?: number; maxBytes?: number }
@@ -59,10 +66,6 @@ export interface ProjectionOutboxLimits { maxCount?: number; maxBytes?: number }
  * It must not change the state. An application registers it once, so a plain `compact` call cannot skip it.
  */
 export type CompactVeto = (state: Readonly<LedgerState>, intentKey: string) => string | undefined;
-export interface ApplicationRowEntry {
-  readonly key: string;
-  readonly body: string;
-}
 
 /**
  * Optional row codec decomposing structured `LedgerState.application` state into individual
@@ -172,12 +175,6 @@ function checkProjectionCapacity(
   }
 }
 
-/** The registered veto refused one identity. The whole compaction rolls back. */
-export class CompactVetoError extends Error {
-  readonly code = 'compact_vetoed' as const;
-  constructor(readonly intentKey: string, reason: string) { super(`Compaction refused: ${reason}`); this.name = 'CompactVetoError'; }
-}
-
 /**
  * Application rows by stable identity, stored in `extension_rows` (`area = 'app.<namespace>'`)
  * in the same transaction as K4 rows (#798, #3524 Step 4).
@@ -243,17 +240,6 @@ function rowId(id: unknown): void {
   assertNoNulText(id, 'id');
 }
 
-export type TombstoneKind = 'intent' | 'application' | 'slot';
-
-/** A retired intent key, or a routine occurrence key outside its occurrence, cannot admit new work. */
-export class RetiredIntentIdentityError extends Error {
-  readonly code = 'retired_intent_identity' as const;
-  constructor() {
-    super('Retired intent identity cannot be reused');
-    this.name = 'RetiredIntentIdentityError';
-  }
-}
-
 export interface CompactionOptions {
   /** Explicit acknowledgement that these results may be removed under the Host's retention policy. */
   acknowledgedIntentKeys: readonly string[];
@@ -272,8 +258,6 @@ export interface CompactionResult {
   afterBytes: number;
 }
 
-/** A tombstone stored in `extension_rows` (`area = 'k4.retired'`). */
-export interface LedgerDumpTombstone { kind: TombstoneKind | 'row'; identity: string; expiresAt: number | null }
 export interface LedgerDumpRow { namespace: string; id: string; value: Json; expiresAt: number | null }
 /** Kept empty for switch dump type parity; retired memory intents were removed in Step 3/4. */
 export interface LedgerDumpMemoryTombstone { intentId: string; approval: string; row: Json; expiresAt: number }

@@ -7,7 +7,7 @@
  * root retention without live-ledger derivation.
  */
 import type { CollaborationState } from '@byok-sdk/bot-collaboration';
-import type { Card } from '@byok-sdk/bot-collaboration/rules';
+import type { Card } from '@byok-sdk/bot-collaboration/host-kit';
 import { hash } from '@byok-sdk/kernel';
 import type { TopicDecision, TopicDecisionBy, TopicDecisionKind, TopicDecisionRecord } from '../store/types.ts';
 

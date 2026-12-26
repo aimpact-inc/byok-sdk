@@ -1,5 +1,5 @@
 /**
- * A web client member of a hosted tenant (#654 design §7.2), built on `@byok-sdk/core/sealed-payload` and the
+ * A web client member of a hosted tenant (#654 design §7.2), built on `@byok-sdk/wire/sealed-payload` and the
  * `ByokCloud` member methods only. It starts the member chain, checks the paired device's MAC, signs `add(device)`,
  * relays its own MAC and puts one scope's key packages, as a browser member does against a hosted Host.
  */

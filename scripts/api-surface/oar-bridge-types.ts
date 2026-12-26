@@ -1,17 +1,17 @@
 // Check published @botiverse/oar types against BYOK runtime adapters and readers.
-import type { OarStartErrorClasses } from '@byok-sdk/worker';
-import type { buildRuntimeEnvironment } from '@byok-sdk/worker';
-import type { CodexProjection, CodexRecord } from '@byok-sdk/worker';
-import type * as NpmCodexDriver from '@byok-sdk/worker';
-import type { RuntimeInputOptions } from '@byok-sdk/runtime';
-import type * as AcpTypes from '@byok-sdk/worker';
-import type * as OarStartErrors from '@byok-sdk/worker';
-import type { RuntimeFailureClass } from '@byok-sdk/wire';
-import type { ClaudeStreamSessionOptions } from '@byok-sdk/worker';
-import type { RuntimeAccountUsage, RuntimeModelCatalog } from '@byok-sdk/runtime';
-import type { RawDshSession } from '@byok-sdk/worker';
-import type { ReaderResults } from '@byok-sdk/worker';
-import type * as Suggestions from '@byok-sdk/worker';
+import type { OarStartErrorClasses } from '../../packages/worker/src/adapters/runtime-start-failure.js';
+import type { buildRuntimeEnvironment } from '../../packages/worker/src/runtime/environment.js';
+import type { CodexProjection, CodexRecord } from '../../packages/worker/src/adapters/codex/projection.js';
+import type * as NpmCodexDriver from '../../packages/worker/src/adapters/codex/npm-driver.js';
+import type { RuntimeInputOptions } from '../../packages/runtime/src/types.js';
+import type * as AcpTypes from '../../packages/worker/src/adapters/acp-types.js';
+import type * as OarStartErrors from '../../packages/worker/src/adapters/runtime-start-failure.js';
+import type { RuntimeFailureClass } from '../../packages/wire/src/index.js';
+import type { ClaudeStreamSessionOptions } from '../../packages/worker/src/adapters/claude/stream-session.js';
+import type { RuntimeAccountUsage, RuntimeModelCatalog } from '../../packages/runtime/src/runtime/runtime-reader-types.js';
+import type { RawDshSession } from '../../packages/worker/src/adapters/dsh/npm-driver.js';
+import type { ReaderResults } from '../../packages/worker/src/adapters/npm-reader.js';
+import type * as Suggestions from '../../packages/worker/src/runtime/oar-suggested-versions.js';
 import type {
   AccountUsageSnapshot,
   AdapterSession,

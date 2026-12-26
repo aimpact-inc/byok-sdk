@@ -35,8 +35,10 @@ export type {
   DeviceAssertionExpectedBinding,
 } from './device-assertion-auth.js';
 export {
+  CompactVetoError,
   DEFAULT_RETRY,
   MIN_TOMBSTONE_RETENTION_MS,
+  RetiredIntentIdentityError,
   frozenInput,
   isOccurrenceIntentKey,
   isSealed,
@@ -50,6 +52,7 @@ export {
 } from './execution-core/model.js';
 export type {
   AgentRoutineDefinition,
+  ApplicationRowEntry,
   Conclusion,
   ExecutionTemplate,
   FrozenExecutionInput,
@@ -63,12 +66,14 @@ export type {
   IntentExecution,
   IntentInput,
   Json,
+  LedgerDumpTombstone,
   LedgerState,
   Occurrence,
   RetryPolicy,
   Routine,
   RoutineDefinition,
   SealedExecutionTemplate,
+  TombstoneKind,
 } from './execution-core/model.js';
 export {
   IGNORED_WAKE_AUDIT_LIMIT,
@@ -109,7 +114,7 @@ export {
   settle,
 } from './execution-core/transitions.js';
 export { declareReadToolset, inspectOperation, logicalId } from './extension-preview.js';
-export type { HostEvidence, Operation, OperationInspection, OperationSource } from './extension-preview.js';
+export type { HostEvidence, Operation, OperationInspection, OperationSource, ReadToolsetDeclaration } from './extension-preview.js';
 export { MAX_DEVICE_PROOF_HEADER_BYTES } from './handlers/device-proof-request.js';
 export { handleInboundEnvelope } from './inbound.js';
 export type { ByokCloudObserver, InboundRefusalReason } from './inbound.js';

@@ -20,18 +20,27 @@ const FORBIDDEN_BUNDLE_MARKERS = [
   '/node_modules/react-dom/',
   '/node_modules/hono/',
   '/node_modules/electron/',
-  '/node_modules/@byok-sdk/cloud/',
-  '/packages/cloud/',
-  '/node_modules/@byok-sdk/client/',
-  '/packages/client/',
-  '/node_modules/@byok-sdk/server/',
-  '/packages/server/',
+  '/node_modules/@byok-sdk/device/',
+  '/packages/device/',
+  '/node_modules/@byok-sdk/worker/',
+  '/packages/worker/',
+  '/node_modules/@byok-sdk/cli/',
+  '/packages/cli/',
+  '/node_modules/@byok-sdk/host/',
+  '/packages/host/',
+  '/node_modules/@byok-sdk/store/',
+  '/packages/store/',
+  '/node_modules/@byok-sdk/platform/',
+  '/packages/platform/',
+  '/node_modules/@byok-sdk/runtime/',
+  '/packages/runtime/',
   '/sqlite-node.',
+  '/sqlite.',
   '/system-tool.',
   '/src/testing/',
 ];
 
-const FORBIDDEN_RUNTIME_SPECIFIER = /['"](?:node:[a-z0-9_/-]+|@byok-sdk\/cloud(?:\/[^'"]*)?|@byok-sdk\/client(?:\/[^'"]*)?|@byok-sdk\/server(?:\/[^'"]*)?|@byok-sdk\/core\/(?:sqlite-node|system-tool)|nsh\/updater)['"]/;
+const FORBIDDEN_RUNTIME_SPECIFIER = /['"](?:node:[a-z0-9_/-]+|@byok-sdk\/(?:device|worker|cli|host|store|platform|runtime)(?:\/[^'"]*)?|nsh\/updater)['"]/;
 const DEVELOPMENT_POLICY_PATTERN = /\bPolicy::development\b|\bharden\s*[:=]\s*false\b|\.with_policy\s*\(/;
 
 function rustToolEnv(baseEnv = process.env) {
@@ -207,9 +216,9 @@ test('mobile-remote-app passes pinned nsh check, release bundle & golden capabil
   runChecked(nshBin, ['build', '--release', 'App.tsx'], { cwd: APP_DIR, env });
   verifyMobileBundleOutput(join(APP_DIR, '.nsh', 'out'));
 
-  // Negative bundle provenance checks: @byok-sdk/cloud, Node-only core subpaths, node:* builtins, and test harness fail closed.
-  assert.throws(() => assertBundleSourcesClean(['../../../../packages/cloud/dist/index.js'], '', join(APP_DIR, '.nsh', 'out')));
-  assert.throws(() => assertBundleSourcesClean(['../../../../packages/core/dist/sqlite-node.js'], '', join(APP_DIR, '.nsh', 'out')));
+  // Negative bundle provenance checks: non-portable Stage E packages, Node-only store subpaths, node:* builtins, and test harness fail closed.
+  assert.throws(() => assertBundleSourcesClean(['../../../../packages/host/dist/index.js'], '', join(APP_DIR, '.nsh', 'out')));
+  assert.throws(() => assertBundleSourcesClean(['../../../../packages/store/dist/sqlite.js'], '', join(APP_DIR, '.nsh', 'out')));
   assert.throws(() => assertBundleSourcesClean(['../../src/testing/MockHostApp.tsx'], '', join(APP_DIR, '.nsh', 'out')));
   assert.throws(() => assertBundleSourcesClean([], 'import "node:crypto";', join(APP_DIR, '.nsh', 'out')));
 

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.conformance-to-kernel",
+  "kind": "depends-on",
+  "source": "module.sdk.conformance",
+  "target": "module.sdk.kernel",
+  "synchrony": "synchronous",
+  "intent": "Assert kernel state-machine invariants across compositions."
+}

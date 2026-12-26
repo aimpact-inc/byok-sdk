@@ -1,0 +1,20 @@
+## Stage E package topology
+
+Stage E (#3526) replaces the 7 legacy split packages (`@byok-sdk/core`, `@byok-sdk/protocol`, `@byok-sdk/keys`, `@byok-sdk/client`, `@byok-sdk/cloud`, `@byok-sdk/cloud-dataplane`, `@byok-sdk/server`) with 9 packages aligned 1:1 with the `byok-rust` crate graph, alongside the 3 retained product packages (`@byok-sdk/bot-collaboration`, `@byok-sdk/market-data`, `@byok-sdk/watch-worker`):
+
+| Legacy package | Stage E package(s) |
+| --- | --- |
+| `@byok-sdk/core` | `@byok-sdk/kernel` (leaf contracts/rules), `@byok-sdk/store` (ports/in-memory/SQLite), `@byok-sdk/wire` (crypto/sealed-payload/direct-channel) |
+| `@byok-sdk/protocol` | `@byok-sdk/wire` (and `./constants`, `./crypto`, `./sealed-payload`, `./direct-channel`, `./agent-memory`) |
+| `@byok-sdk/keys` | `@byok-sdk/runtime` (`./provider-profile` neutral entry), `@byok-sdk/device` (SQLite profile store & credential custody), `@byok-sdk/cli` (`byok-pi-provider-launcher` bin) |
+| `@byok-sdk/client` | `@byok-sdk/platform` (OS/service/koffi/helper), `@byok-sdk/runtime` (adapter contracts), `@byok-sdk/worker` (concrete runtime adapters & Pi pin), `@byok-sdk/device` (daemon/Agent home/MCP/control), `@byok-sdk/cli` (`byok-agent` & helper bins, `./packaging`) |
+| `@byok-sdk/cloud` | `@byok-sdk/host` (Worker-safe coordination kernel root + `./experimental/saas-host`) |
+| `@byok-sdk/cloud-dataplane` | `@byok-sdk/store/postgres` (Worker/Node Postgres & R2 stores) and `@byok-sdk/store/postgres/migrate` (Node migrations) |
+| `@byok-sdk/server` | `@byok-sdk/host/node` (embedded Node server & `HostLedger`), `@byok-sdk/host` (portable execution-core model), `@byok-sdk/store/sqlite` (SQLite stores) |
+
+Host migration steps:
+
+1. Update `package.json` dependencies from the dissolved package names to the target Stage E packages above.
+2. Move Node-only host and bot-collaboration composition imports (`createByokServer`, `HostLedger`, `BotCollaboration`, `connectPersonalHostBot`) to `@byok-sdk/host/node` and `@byok-sdk/bot-collaboration/node`; keep Worker/QuickJS consumers on the neutral roots (`@byok-sdk/kernel`, `@byok-sdk/wire`, `@byok-sdk/runtime/provider-profile`, `@byok-sdk/store`, `@byok-sdk/store/postgres`, `@byok-sdk/host`, `@byok-sdk/bot-collaboration`).
+3. Install `@byok-sdk/cli` for operator commands (`byok-agent`, `byok-pi-*`, `byok-agent-*-mcp`); `@byok-sdk/cli` installs and runs without `@byok-sdk/bot-collaboration`.
+4. Update any direct imports of Stage E aligned Rust-named symbols in `@byok-sdk/kernel` and `@byok-sdk/bot-collaboration` (`Kind`, `ACTIVE_THREADS_MAX`, `Deed`, `Row`, `Standing`, etc.).

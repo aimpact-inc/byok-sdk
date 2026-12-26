@@ -35,10 +35,10 @@ import { type TenantId, tenantId } from '@byok-sdk/kernel';
 import { createInProcessMailboxWake } from '@byok-sdk/store';
 import {
   PostgresProofReceiptRetentionAuthority,
+  createByokPool,
   createPostgresCloudStores,
   createPostgresCoreStores,
-} from '@byok-sdk/store';
-import { createByokPool } from '@byok-sdk/store/postgres';
+} from '@byok-sdk/store/postgres';
 import { COALESCE_DEFAULTS } from '@byok-sdk/bot-collaboration/rules';
 import type { FrozenSubmitPort } from '@byok-sdk/host';
 import { EntryRefusedError, HostedCollaborationStore, HostedCommandEntry, HostedPasses, hostedMessageConsumer, runtimeFromPresence, UnauthenticatedError,
@@ -144,7 +144,7 @@ async function compose(env: Env, notify: () => void): Promise<Host> {
   // the time of writing). The two pools together stay below that, with room for the object store's fetches.
   const sdkPool = createByokPool({ connectionString: env.BYOK_PG.connectionString, max: 3 });
   const hostPool = new pg.Pool({ connectionString: env.BYOK_PG.connectionString, max: 2 });
-  // A pg pool needs an 'error' listener, or an idle client's reset is an uncaught error (cloud-dataplane pool.ts).
+  // A pg pool needs an 'error' listener, or an idle client's reset is an uncaught error (@byok-sdk/store/postgres pool.ts).
   hostPool.on('error', error => { console.error('[h-worker] idle H pool client error', error); });
   const close = async () => { await Promise.all([sdkPool.end(), hostPool.end()]); };
   try {

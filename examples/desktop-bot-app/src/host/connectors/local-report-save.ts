@@ -8,7 +8,7 @@ import { randomBytes } from 'node:crypto';
 import { constants as fsConstants } from 'node:fs';
 import { link, lstat, mkdir, open, readFile, realpath, unlink } from 'node:fs/promises';
 import path from 'node:path';
-import type { ConfirmableSpec } from '@byok-sdk/bot-collaboration/rules';
+import type { ConfirmableSpec } from '@byok-sdk/bot-collaboration/host-kit';
 import { logicalId } from '@byok-sdk/host';
 import type { Json } from '@byok-sdk/host';
 import { hash } from '@byok-sdk/kernel';

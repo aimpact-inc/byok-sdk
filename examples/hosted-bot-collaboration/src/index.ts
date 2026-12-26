@@ -17,7 +17,7 @@ export {
   HostIntentError,
   type MessageDisposition,
   type TurnCancelResult,
-} from '@byok-sdk/bot-collaboration/rules';
+} from '@byok-sdk/bot-collaboration/host-kit';
 export type { IntentCancelResult } from '@byok-sdk/bot-collaboration/rules';
 export { freezeIntent, type IntentFreeze, type SubmitFailure, type SubmitPass, type SubmitterOptions } from './intents';
 export { type HostedIntentHandler, type HostedIntentTransaction, type HostedTaskPort, type ReconcileFailure, type ReconcilePass, type ReconcilerOptions, type TaskEvidence } from './reconcile';

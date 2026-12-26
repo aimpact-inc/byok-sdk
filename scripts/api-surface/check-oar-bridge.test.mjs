@@ -15,7 +15,7 @@ const require = createRequire(import.meta.url);
 
 test('the runtime SemVer comparator loads in strip-only Node', () => {
   const result = spawnSync(process.execPath, ['--experimental-strip-types', '--input-type=module', '-e',
-    "import { compareRuntimeSemver } from './packages/client/src/runtime/compare-runtime-semver.js'; " +
+    "import { compareRuntimeSemver } from './packages/runtime/src/runtime/compare-runtime-semver.js'; " +
     "if (!(compareRuntimeSemver('0.2.1-rc.5', '0.2.1') < 0)) process.exitCode = 1;",
   ], { cwd: repoRoot, encoding: 'utf8' });
   assert.ifError(result.error);
@@ -23,7 +23,7 @@ test('the runtime SemVer comparator loads in strip-only Node', () => {
 });
 
 test('OAR suggested-versions re-export exposes the public npm API', () => {
-  const source = readFileSync(path.join(repoRoot, 'packages/client/src/runtime/oar-suggested-versions.js'), 'utf8');
+  const source = readFileSync(path.join(repoRoot, 'packages/worker/src/runtime/oar-suggested-versions.js'), 'utf8');
   const { body } = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
   assert.deepEqual(body.map(statement => {
     assert.equal(statement.type, 'ExportNamedDeclaration');

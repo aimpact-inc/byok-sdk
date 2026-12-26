@@ -14,26 +14,26 @@ set -euo pipefail
 # bootstrap/bootout, RunAtLoad + KeepAlive) in isolation from whether the
 # daemon is actually paired to a server, which is a separate concern already
 # covered by this repo's own daemon/*.test.ts suite. `byok-agent install`
-# (the real CLI subcommand -- see `packages/client/src/bin/commands/service.ts`)
+# (the real CLI subcommand -- see `packages/cli/src/bin/commands/service.ts`)
 # points the SAME generator at the real `byok-agent start --config <path>`
 # command by default; only this smoke substitutes a deterministic
 # placeholder so "status reports running" never races against the daemon's
 # own (expected, in this throwaway setup) pairing failure.
 #
 # Usage: templates/service/launchd/smoke-test.sh
-#   Requires @byok-sdk/client already built (`bun run --filter @byok-sdk/client build`).
+#   Requires @byok-sdk/platform already built (`bun run --filter @byok-sdk/platform build`).
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-CLIENT_DIST="$REPO_ROOT/packages/client/dist/index.js"
+PLATFORM_DIST="$REPO_ROOT/packages/platform/dist/index.js"
 
 if [ "$(uname -s)" != "Darwin" ]; then
   echo "SKIP: launchd is macOS-only (this host is $(uname -s))"
   exit 0
 fi
 
-if [ ! -f "$CLIENT_DIST" ]; then
-  echo "FAIL: $CLIENT_DIST not found -- run 'bun run --filter @byok-sdk/client build' first"
+if [ ! -f "$PLATFORM_DIST" ]; then
+  echo "FAIL: $PLATFORM_DIST not found -- run 'bun run --filter @byok-sdk/platform build' first"
   exit 1
 fi
 
@@ -54,7 +54,7 @@ trap cleanup EXIT
 
 RUNNER="$WORK_DIR/run.mjs"
 cat > "$RUNNER" <<EOF
-import { createServiceLifecycle } from '$CLIENT_DIST';
+import { createServiceLifecycle } from '$PLATFORM_DIST';
 
 const lifecycle = createServiceLifecycle({
   name: '$LABEL',
@@ -180,9 +180,9 @@ echo "==> launchd service lifecycle smoke: PASS"
 # placeholder command (see the header comment) to isolate service lifecycle
 # MECHANICS from the daemon/control-socket concern -- this separate,
 # throwaway service instance runs the REAL `byok-agent start` (paired
-# against a real, ephemeral @byok-sdk/server this helper also boots) and proves
+# against a real, ephemeral @byok-sdk/host server this helper also boots) and proves
 # `byok-agent status` reaches its control socket live. See
-# packages/client/scripts/control-socket-check.mjs's own header comment.
-CLIENT_SCRIPTS_DIR="$REPO_ROOT/packages/client/scripts"
+# packages/cli/scripts/control-socket-check.mjs's own header comment.
+CLI_SCRIPTS_DIR="$REPO_ROOT/packages/cli/scripts"
 echo "==> M4 Phase 2: control socket check (separate scratch service running the real byok-agent)"
-node "$CLIENT_SCRIPTS_DIR/control-socket-check.mjs" "$LABEL.ctlsocket"
+node "$CLI_SCRIPTS_DIR/control-socket-check.mjs" "$LABEL.ctlsocket"

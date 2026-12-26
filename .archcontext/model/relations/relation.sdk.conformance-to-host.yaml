@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.conformance-to-host",
+  "kind": "depends-on",
+  "source": "module.sdk.conformance",
+  "target": "module.sdk.host",
+  "synchrony": "synchronous",
+  "intent": "Exercise coordination Host and embedded server compositions."
+}

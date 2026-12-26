@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.bot-collaboration-to-host",
+  "kind": "depends-on",
+  "source": "module.sdk.bot-collaboration",
+  "target": "module.sdk.host",
+  "synchrony": "synchronous",
+  "intent": "Build Bot collaboration turns and row storage on the Host execution core."
+}

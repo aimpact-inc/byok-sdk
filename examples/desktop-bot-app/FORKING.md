@@ -14,15 +14,15 @@ Then replace the workspace dependencies:
 
 For an **offline full desktop fork** installed from local `.tgz` release tarballs instead of npm:
 
-- Place all 10 published `@byok-sdk/*` tarballs in your local `packages/` directory — including `@byok-sdk/cloud`, which `@byok-sdk/server` pulls in transitively — and pin all 10 in both `dependencies`/`devDependencies` and `package.json` `overrides` so transitive `@byok-sdk/*` dependencies stay on the local archives.
+- Place all published `@byok-sdk/*` tarballs in your local `packages/` directory and pin all of them in both `dependencies`/`devDependencies` and `package.json` `overrides` so transitive `@byok-sdk/*` dependencies stay on the local archives.
 - Use `bun install` rather than `npm install` when `overrides` points at local `file:./packages/*.tgz` archives (`npm install` can stall resolving transitive local tarball overrides).
-- Ensure `byok-sdk-client-<version>.tgz` is a **release-complete** tarball containing `dist/native/agent-memory-fs/*` (published npm tarballs and `bun run build:release` include these helpers; a plain monorepo `bun run build && bun pm pack` omits them, which makes `bun run build:host` fail on missing native helper assets).
+- Ensure `byok-sdk-platform-<version>.tgz` is a **release-complete** tarball containing `dist/native/agent-memory-fs/*` (published npm tarballs and `bun run build:release` include these helpers; a plain monorepo `bun run build && bun pm pack` omits them, which makes `bun run build:host` fail on missing native helper assets).
 
 Upgrade K8 with the other SDK packages. The app imports K8 through its public entries only.
 
-- `@byok-sdk/bot-collaboration`: `BotCollaboration`, `teamSnapshot` and `TeamModeError`, `createBotPersonaProjection`, `botLedgerOptions`, and the message types.
+- `@byok-sdk/bot-collaboration`: `teamSnapshot` and `TeamModeError`, `botLedgerOptions`, and the message types (`BotCollaboration` comes from `./node`).
 - `./host-kit`: Host adapter types and `historyRowFromTurn`, `RetentionRefused`.
-- `./testing`: tests only. The synthetic `ResultStubAdapter`. Import `InMemoryDeviceCredentialBackend` from `@byok-sdk/client/testing` and inject it as `deviceCredentials` into the daemon. A test using `openLTestHost` must also pass `deviceCredentials: new InMemoryDeviceCredentialBackend()`; that fixture supplies no default.
+- `./testing/host`: tests only. The synthetic `ResultStubAdapter`. Import `InMemoryDeviceCredentialBackend` from `@byok-sdk/platform/testing` and inject it as `deviceCredentials` into the daemon. A test using `openLTestHost` must also pass `deviceCredentials: new InMemoryDeviceCredentialBackend()`; that fixture supplies no default.
 - `./rules`: the app does not import it.
 
 Import only from these entries: a deep import into the package's files is not part of its contract.
@@ -66,7 +66,7 @@ Because `bun run build:host` bundles `src/host/launch.ts` and `extensions/host.t
 
 Beyond `productToolsets`, `snapshotSources`, and `mcpToolRules`, a desktop fork can supply:
 
-- **Pure-data SDK declarations (`readOperations`, `reportDeclarations`, `confirmableActions`)**: declared on `@byok-sdk/client`'s `HostCompositionExtensions` and validated fail-closed at startup (`validateDesktopHostExtensions` / `validateHostCompositionExtensions`) without carrying accounts, credentials, executors, or approvals.
+- **Pure-data SDK declarations (`readOperations`, `reportDeclarations`, `confirmableActions`)**: declared on `@byok-sdk/device`'s `HostCompositionExtensions` and validated fail-closed at startup (`validateDesktopHostExtensions` / `validateHostCompositionExtensions`) without carrying accounts, credentials, executors, or approvals.
 - **`reportExtensions`**: replace or extend the report block registry, outlet, custom domain `genui` catalogs/adapters (`ReportExtensions.genui`), and Markdown block formatting (`ReportExtensions.renderBlockMarkdown`). Non-finance extensions can target the built-in Host-bound `aimpact-inc/byok/data/v1` `DataTable` catalog without loading optional `fin-ui` assembly modules (`src/host/genui/finance-assembly.ts` / `nsh-app/src/features/conversation/genui/finance-assembly.tsx`). Optional dev-ui cards (`CodeSample`, `MetricCards`, `StructuredDetails`) register the same way via `withDevAssembly` in `extensions/host.ts` and `registerDevUiPlugin()` in `nsh-app/App.tsx`; no built-in tool creates a dev-ui card yet. Drop both calls to omit dev-ui completely. Until dev-ui 0.8.0 is on crates.io, `nsh-app/nsh.json` and `nsh-app/nsh.lock` pin the commit in `src/host/genui/dev-ui.catalog.pin.json`.
 - **`confirmableExtensions`**: register custom K8 `confirmable_action` extensions (`extensionId`, namespaced `${extensionId}/${actionId}` `branches` with closed object draft schemas, mandatory structured sanitized `preview`, optional `validateDraft` / `checkBeforeConfirm` / `guidance` / scoped `draftChoices`, and an action-isolated `connector(ctx)` — or reuse `createLocalReportSaveExtension` from `src/host/connectors/local-report-save.ts` for atomic single-file local report saves with EOF correlation-trailer reconciliation). Actions cannot claim reserved prefixes (`byok`, `host`, `system`, `watch`, `k8`, `rule`, `bot`, `remote`) or built-in Host/K8 actions (`create_bot`, `remote_setup`, `propose_rule`, `cloudflare_put_secret`, `watch_*`), render generically as structured `ExtensionCardSubject` cards without editing NSH or Rust, require desktop-owner per-decision approval (never auto-confirmed by standing rules in 0.54; remote phone and Web relay calls are rejected with `remote_method_forbidden`), and project unknown/unregistered actions as non-confirmable `{ kind: 'unknown', action }` with zero raw `draft`.
 - **`productMethods`**: Host methods your `brand/ui.ts` `pages` call through `product.call` ([ADR-0091](../../docs/adr/ADR-0091-fork-pages-and-prepared-conversations.md) D2): `[{ extensionId, methods: { name: { handler(params, context), remote? } } }]`. `extensionId` follows the `confirmableExtensions` rules; method names are `[a-z][A-Za-z0-9]*`. A handler validates its own `params`, answers JSON, keeps credentials in the Host, and gets `context.caller` (`desktop` or `web`), `context.signal` and `context.prepareConversation(input)` (`thread.prepare`: brings the window forward on a Bot's thread with a message in its composer, or sends it with `send: true`). Only methods declared `remote: true` answer the Web relay (for example the product site's "Run on computer"); phones never reach `product.call`.
@@ -145,12 +145,12 @@ TypeScript/test tooling:
 
 - **From npm:**
   ```sh
-  npm install @byok-sdk/client@0.53.0 @byok-sdk/protocol@0.53.0 zod@4.6.7
+  npm install @byok-sdk/device@0.57.1 @byok-sdk/host@0.57.1 zod@4.6.7
   npm install --save-dev vitest@5.1.0 typescript
   ```
-- **From offline release tarballs** (pass the `@byok-sdk/client`, `@byok-sdk/core`, and `@byok-sdk/protocol` `.tgz` archives from your `packages/` directory together so npm resolves `@byok-sdk/*` workspace dependencies locally without overrides):
+- **From offline release tarballs** (pass the required `@byok-sdk/*` `.tgz` archives from your `packages/` directory together so npm resolves `@byok-sdk/*` workspace dependencies locally without overrides):
   ```sh
-  npm install ./packages/byok-sdk-client-0.53.0.tgz ./packages/byok-sdk-core-0.53.0.tgz ./packages/byok-sdk-protocol-0.53.0.tgz zod@4.6.7
+  npm install ./packages/byok-sdk-device-0.57.1.tgz ./packages/byok-sdk-host-0.57.1.tgz ./packages/byok-sdk-kernel-0.57.1.tgz ./packages/byok-sdk-wire-0.57.1.tgz ./packages/byok-sdk-store-0.57.1.tgz ./packages/byok-sdk-runtime-0.57.1.tgz ./packages/byok-sdk-platform-0.57.1.tgz zod@4.6.7
   npm install --save-dev vitest@5.1.0 typescript
   ```
 
@@ -171,12 +171,12 @@ npx tsc --noEmit --strict --allowImportingTsExtensions extensions/inspect.ts ext
 npx vitest run extensions
 ```
 
-`@byok-sdk/client` declares `@types/node` and `@byok-sdk/client/mcp-server` preserves Node type references
+`@byok-sdk/device/mcp-server` preserves Node type references
 in its declarations, so [`starter.ts`](extensions/starter.ts) compiles standalone under TypeScript 7 without
 manually installing `@types/node` or passing `--types node`. It imports the desktop Host extension types
-(`DesktopHostExtensions`, `HostExtensionContext`, `HostArgvRoleContext`) from `@byok-sdk/client`, the stdio
-MCP server runtime from `@byok-sdk/client/mcp-server`, and the schema-free capability declaration helpers
-(`declareReadToolset`) from `@byok-sdk/protocol/extension-preview`. Passing `--allowImportingTsExtensions`
+(`DesktopHostExtensions`, `HostExtensionContext`, `HostArgvRoleContext`) from `@byok-sdk/device`, the stdio
+MCP server runtime from `@byok-sdk/device/mcp-server`, and the schema-free capability declaration helpers
+(`declareReadToolset`) from `@byok-sdk/host`. Passing `--allowImportingTsExtensions`
 is needed only for the direct `.ts` relative imports in [`inspect.ts`](extensions/inspect.ts) and the test
 files.
 
@@ -185,7 +185,7 @@ The default preview simulates a person allowed to look up renewals. The second c
 renderer and vendor CLI. Add `"renderer"` and `"cli"` to `environment` to simulate that fix. The person
 is ready. The Bot and routine still lack their own grants. A preview performs no vendor operations.
 
-Supply only plain metadata (`@byok-sdk/protocol/extension-preview`). The output includes the two public logical IDs.
+Supply only plain metadata (`@byok-sdk/host`). The output includes the two public logical IDs.
 Keep account identifiers, credentials, commands and connection files out of the input. Malformed input
 exits 2 without echoing the rejected value. At execution the Host must check the real caller, account,
 target, task and current authorization. A connected user tool stays on its own task gateway.

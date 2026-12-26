@@ -20,9 +20,9 @@ import { createExecutionScratch, ensureSecureDir } from '@byok-sdk/platform';
 import { sealRuntimeOperationManifest } from '@byok-sdk/runtime';
 
 const require = createRequire(import.meta.url);
-const keysRoot = path.dirname(require.resolve('@byok-sdk/keys/package.json'));
-const clientRoot = path.dirname(require.resolve('@byok-sdk/client/package.json'));
-// Exact official client dependency, never an unversioned PATH executable.
+const cliRoot = path.dirname(require.resolve('@byok-sdk/cli/package.json'));
+const workerRoot = path.dirname(require.resolve('@byok-sdk/worker/package.json'));
+// Exact official worker dependency, never an unversioned PATH executable.
 // The installed coding-agent manifest must match the approved official pin.
 const piEntry = fileURLToPath(import.meta.resolve(PI_DEPENDENCY_SPECIFIER));
 const piRoot = path.dirname(path.dirname(piEntry));
@@ -36,19 +36,19 @@ async function readInstalledManifest(root) {
 }
 
 const piManifest = await readInstalledManifest(piRoot);
-const clientManifest = await readInstalledManifest(clientRoot);
-const clientRequire = createRequire(path.join(clientRoot, 'package.json'));
+const workerManifest = await readInstalledManifest(workerRoot);
+const workerRequire = createRequire(path.join(workerRoot, 'package.json'));
 for (const buildOnlyTodoDep of ['@juicesharp/rpiv-todo', '@juicesharp/rpiv-i18n', '@juicesharp/rpiv-config']) {
-  assert.equal(clientManifest.dependencies[buildOnlyTodoDep], undefined);
-  assert.throws(() => clientRequire.resolve(`${buildOnlyTodoDep}/package.json`), {code:'MODULE_NOT_FOUND'});
+  assert.equal(workerManifest.dependencies[buildOnlyTodoDep], undefined);
+  assert.throws(() => workerRequire.resolve(`${buildOnlyTodoDep}/package.json`), {code:'MODULE_NOT_FOUND'});
 }
 
-const piRuntime = parsePiRuntimeIdentity(clientManifest, '@byok-sdk/client package.json');
+const piRuntime = parsePiRuntimeIdentity(workerManifest, '@byok-sdk/worker package.json');
 assert.equal(piManifest.name, piRuntime.packageName);
 assert.equal(piManifest.version, piRuntime.version);
 const dir = await realpath(await mkdtemp(path.join(tmpdir(), 'packed-pi-launcher-')));
 const scratchRoot = await realpath(await mkdtemp(path.join(process.platform === 'win32' ? tmpdir() : '/tmp', 'byok-pks-')));
-const sdkPiEntry = path.join(clientRoot, 'dist/bin/byok-pi-rpc.js');
+const sdkPiEntry = path.join(cliRoot, 'dist/bin/byok-pi-rpc.js');
 let requests = 0;
 const server = createServer((_req, res) => { requests++; res.writeHead(500); res.end('No inference allowed'); });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -111,7 +111,7 @@ try {
   const custodyProbe = path.join(dir, 'custody-probe.mjs');
   await writeFile(custodyProbe, `const names=['ZAI_API_KEY','UNRELATED_CANARY','BYOK_PI_MCP_CONFIG_PATH']; process.stdout.write(JSON.stringify({cwd:process.cwd(),present:names.filter(name=>process.env[name]!==undefined)})+'\\n');`);
   const toolsObserver = path.join(dir, 'tools-observer.mjs');
-  const sdkMcpExtension = path.join(clientRoot, 'dist/adapters/pi/mcp-extension.js');
+  const sdkMcpExtension = path.join(workerRoot, 'dist/adapters/pi/mcp-extension.js');
   const reservedServerCwdMarker = path.join(dir, 'reserved-server-cwd.txt');
   // A real stdio MCP server, so the installed package's own MCP extension is
   // run against a server that really has to start and really has to answer,
@@ -245,15 +245,15 @@ await runtime.dispose();
   assert.match(startup.stderr, /^byok-pi-rpc: exactly one --config-digest=<sha256> is required\n$/);
   assert.doesNotMatch(startup.stderr, /ERR_MODULE_NOT_FOUND|ERR_PACKAGE_PATH_NOT_EXPORTED|Cannot find (?:module|package)|Unknown file extension/);
   console.log('[release-pack] installed Node byok-pi-rpc imports reached the exact missing-config-digest refusal; sessions=0');
-  const durableStartup = spawnSync(process.execPath, [path.join(clientRoot, 'dist/bin/byok-pi-durable.js')],
+  const durableStartup = spawnSync(process.execPath, [path.join(cliRoot, 'dist/bin/byok-pi-durable.js')],
     {cwd:dir,env:startupEnv,encoding:'utf8',timeout:15_000});
   assert.equal(durableStartup.status, 78, durableStartup.stderr || String(durableStartup.error));
   assert.equal(durableStartup.stderr, 'byok-pi-durable: exactly one --config-digest=<sha256> is required\n');
   assert.equal(requests, 0);
   console.log('[release-pack] installed Node byok-pi-durable loaded its worker graph and refused missing digest; sessions=0; requests=0');
 
-  const todoEntry = pathToFileURL(path.join(clientRoot, 'dist/bin/pi-todo-runtime.js')).href;
-  const todoAnchor = pathToFileURL(path.join(clientRoot, 'dist/assets/extensions/rpiv-todo/2.15.0') + path.sep).href;
+  const todoEntry = pathToFileURL(path.join(workerRoot, 'dist/bin/pi-todo-runtime.js')).href;
+  const todoAnchor = pathToFileURL(path.join(workerRoot, 'dist/assets/extensions/rpiv-todo/2.15.0') + path.sep).href;
   const todoStartup = spawnSync(process.execPath, ['--input-type=module', '-e',
     `import {createTodoExtension} from ${JSON.stringify(todoEntry)}; console.log(typeof createTodoExtension(${JSON.stringify(todoAnchor)}));`],
     {cwd:dir,env:startupEnv,encoding:'utf8',timeout:15_000});
@@ -358,7 +358,7 @@ await runtime.dispose();
       + '(Use `node --trace-warnings ...` to show where the warning was created)\n'
       + 'pi provider launcher: refused\n'),
     'pi provider launcher: refused\n');
-  const launcherBin = path.join(keysRoot, 'dist/bin/pi-provider-launcher.js');
+  const launcherBin = path.join(cliRoot, 'dist/bin/pi-provider-launcher.js');
   const admit = (runtimeEntry, target) => spawnSync(process.execPath, [launcherBin,
     '--pi-bin', process.execPath,
     ...(runtimeEntry === undefined ? [] : ['--runtime-entry', runtimeEntry]),
@@ -410,7 +410,7 @@ await runtime.dispose();
     let keysInvocation;
     let keysConfigBytes;
     const keysAdapter=new PiAdapter({
-      byokLauncher:{command:process.execPath,args:[path.join(keysRoot,'dist/bin/pi-provider-launcher.js')],profileDbPath,sessionDir},
+      byokLauncher:{command:process.execPath,args:[path.join(cliRoot,'dist/bin/pi-provider-launcher.js')],profileDbPath,sessionDir},
       spawnFn:(command,args,options)=>{
         keysInvocation={command,args,options};
         keysConfigBytes=readFileSync(args[args.indexOf('--config')+1],'utf8');

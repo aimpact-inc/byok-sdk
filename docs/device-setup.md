@@ -1,7 +1,7 @@
 # Device setup
 
 This guide owns device configuration and operator setup. `DaemonConfig` owns
-field semantics; its generated [JSON schema](../packages/client/daemon-config.schema.json)
+field semantics; its generated [JSON schema](../packages/device/daemon-config.schema.json)
 and the generated tables below describe this checkout. The
 [storage contract](host-local-storage-layout.md) covers Agent containment,
 leases, retention and relocation. No command below sends a first task by itself:
@@ -9,11 +9,11 @@ the Host submits the task after enrollment and authenticated connection.
 
 ## Getting started
 
-Use the Node version required by the installed `@byok-sdk/client/package.json`
-(`engines.node`), install the client distribution, and authenticate a supported
+Use the Node version required by the installed `@byok-sdk/cli/package.json`
+(`engines.node`), install the CLI distribution, and authenticate a supported
 runtime as the OS user who will run the daemon. For a source checkout, run
 `bun ci` and `bun run build`; substitute
-`node packages/client/dist/bin/byok-agent.js` for `byok-agent` below.
+`node packages/cli/dist/bin/byok-agent.js` for `byok-agent` below.
 On Linux, the daemon uses the user's unlocked Secret Service session by
 default for pairing. For headless Linux deployments without Secret Service, set
 `deviceCredentials.filePath` to an absolute path outside
@@ -104,7 +104,8 @@ Agent application release identity from its build manifest. The version below
 is an example application's version, not an SDK compatibility selector.
 
 ```ts
-import { createDaemon, checkDaemonConfig, type DaemonConfig } from '@byok-sdk/client';
+import { createDaemon, checkDaemonConfig } from '@byok-sdk/cli';
+import type { DaemonConfig } from '@byok-sdk/device';
 
 // example:embedded:start
 const config: DaemonConfig = {
@@ -151,7 +152,7 @@ Custom adapters belong in `createDaemonWithAdapters`; the effective report
 marks them `injected`, without claiming SDK-built isolation settings for them.
 
 A Host that wraps each SDK adapter before injecting it builds the set with
-`createRuntimeAdapters` from `@byok-sdk/client/adapters`, instead of
+`createRuntimeAdapters` from `@byok-sdk/worker`, instead of
 constructing `PiAdapter`, `ClaudeAdapter`, `CodexAdapter` and `GrokAdapter`
 itself. It takes the `DaemonConfig` keys that configure adapters
 (`runtimeAllowlist`, `runtimes`, `codexSandbox`, `runtimeEnvironment`,
@@ -162,8 +163,8 @@ itself. It takes the `DaemonConfig` keys that configure adapters
 daemon journal, so the factory refuses it.
 
 ```ts
-import { createDaemonWithAdapters } from '@byok-sdk/client';
-import { createRuntimeAdapters } from '@byok-sdk/client/adapters';
+import { createDaemonWithAdapters } from '@byok-sdk/device';
+import { createRuntimeAdapters } from '@byok-sdk/worker';
 
 const adapters = createRuntimeAdapters({
   runtimeAllowlist: ['pi', 'claude', 'codex'],
@@ -390,7 +391,8 @@ its own at the same size. `service-status` lists each log file and its size;
 An embedded Host uses the same implementation:
 
 ```ts
-import { agentServiceDefinition, createServiceLifecycle } from '@byok-sdk/client';
+import { agentServiceDefinition } from '@byok-sdk/cli';
+import { createServiceLifecycle } from '@byok-sdk/platform';
 
 const lifecycle = createServiceLifecycle(agentServiceDefinition({
   config, configPath, agentBin, owner: 'app',
@@ -407,7 +409,7 @@ so the CLI's `install` refuses instead of adding a second autostart.
 ## Upgrade
 
 Before replacing a distribution, read its shipped
-[upgrade manifest](../packages/client/upgrade-manifest.json) and
+[upgrade manifest](../packages/cli/upgrade-manifest.json) and
 [manifest instructions](upgrade-manifest.md). Apply each relevant migration and
 drain old protocol journals with the writing release when required.
 
@@ -425,7 +427,7 @@ payload is a directory plus `byok-payload.json`:
 `meta` is optional Host data: any JSON object, which the SDK copies verbatim
 and does not interpret. Write the manifest at build time with
 `writeServicePayloadManifest(dir, { id, meta })` from
-`@byok-sdk/client/packaging`; it lists every regular file sorted by UTF-16
+`@byok-sdk/cli/packaging`; it lists every regular file sorted by UTF-16
 code unit, refuses a symlink, an existing manifest and an empty directory,
 and returns the bytes it wrote, so the Host can sign exactly those.
 
@@ -443,7 +445,7 @@ afterwards no longer holds exactly the manifest's file names, manifest bytes
 and digests. Two listed paths that a volume ignoring letter case or Unicode
 normalization could store as one, `byok-payload.json` itself included, are
 `payload_name_collision` on every volume. A `byok-agent` payload ships the single-file bundle
-`byok-agent.mjs` (built with `@byok-sdk/client/packaging`).
+`byok-agent.mjs` (built with `@byok-sdk/cli/packaging`).
 
 ```sh
 byok-agent install --payload ./payload-0.31.0 --install-root ~/Applications/Acme/agent --config device.json
@@ -753,7 +755,7 @@ owner: another owner gets `lifecycle_owner_conflict`, and nothing changes.
 An embedded Host uses the same implementation, with its own lifecycle owner:
 
 ```ts
-import { agentServiceInstallation, createServiceInstallation, ServiceInstallationError } from '@byok-sdk/client';
+import { agentServiceInstallation, createServiceInstallation, ServiceInstallationError } from '@byok-sdk/cli';
 
 const installation = createServiceInstallation(agentServiceInstallation({
   config, configPath, installRoot, owner: 'app',
@@ -812,11 +814,11 @@ routine reset step. Resolve unknown state before retrying.
 
 ### Clearing an enrollment without running the daemon
 
-A Host that bundles `@byok-sdk/client` without the `byok-agent` bin (for example
+A Host that bundles `@byok-sdk/device` without the `byok-agent` bin (for example
 in an uninstaller) clears an enrollment in process, once per `storeDir`:
 
 ```ts
-import { clearDeviceEnrollment } from '@byok-sdk/client';
+import { clearDeviceEnrollment } from '@byok-sdk/device';
 
 await clearDeviceEnrollment({
   productId,
@@ -1105,11 +1107,11 @@ A Bun-compiled Host accepts the same call, but it has no effect on Bun's own
 | `storeDir` | SDK | Select a persistent private location; do not edit internal records |
 | `agentHome.hostStorageRoot` | Host | Supply one absolute branded root |
 | `<hostStorageRoot>/agents/<agentId>` | SDK path composition | Never join or override the suffix |
-| Provider keys | `@byok-sdk/keys` | Use the keys API; never put secret bytes in config or Agent homes |
+| Provider keys | `@byok-sdk/device` / `@byok-sdk/cli` | Use `ProviderProfileStore` / `byok-pi-provider-launcher`; never put secret bytes in config or Agent homes |
 | Runtime login/settings directories | User | Authenticate as the daemon's OS user; SDK-built adapters inherit by default |
 | Scratch root | SDK, with optional `storage.scratchRoot` input | Use the effective report; do not infer it from store path length |
 
-Call `resolveHostLayout({ productId, productName })` from `@byok-sdk/client/host-layout`
+Call `resolveHostLayout({ productId, productName })` from `@byok-sdk/device/host-layout`
 for the [recommended per-platform layout](spec.md#recommended-host-layout).
 Pass its `storeDir` as `DaemonConfig.storeDir` and its `hostStorageRoot` as
 `agentHome.hostStorageRoot`; the SDK composes `agentHomes`. The pure helper
@@ -1334,7 +1336,7 @@ linked JSON schema for full array/union shapes and descriptions.
 
 ## Error codes
 
-Generated from the [setup catalog](../packages/client/src/daemon/setup-error-catalog.json).
+Generated from the [setup catalog](../packages/device/src/daemon/setup-error-catalog.json).
 Coverage checks compare it with `DaemonConfigIssueCode`, `DAEMON_HALT_REASONS`
 and coded errors in `daemon-errors.ts` / `config-schema/errors.ts`, including
 the layout helper's input validation before daemon construction.

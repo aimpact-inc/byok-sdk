@@ -1,0 +1,19 @@
+{
+  "schemaVersion": "archcontext.node/v2",
+  "id": "module.sdk.cli",
+  "kind": "module",
+  "name": "Operator CLI and packaging",
+  "status": "active",
+  "parent": "capability.sdk.sdk-root",
+  "layer": "device",
+  "summary": "The byok-agent operator CLI, runtime helper bins, service installation/upgrade lifecycle, diagnostics, support bundles, and packaging helpers.",
+  "source": {
+    "include": [
+      "packages/cli/**"
+    ]
+  },
+  "notes": [
+    "Top-level operator entrypoint aligned 1:1 with Rust crate byok-cli.",
+    "Must install and run cleanly without @byok-sdk/bot-collaboration."
+  ]
+}

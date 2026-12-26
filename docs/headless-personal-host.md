@@ -1,27 +1,32 @@
 # Headless Personal Host Operations
 
 This guide covers deploying and operating one headless Personal Host assembled
-with `@byok-sdk/bot-collaboration/personal-host` (`openPersonalHost`) against
-current `origin/main` APIs. For `DaemonConfig` fields, OS credential custody,
+with `@byok-sdk/cli` (`openPersonalHostDevice`, `personalHostPaths`) and
+`@byok-sdk/bot-collaboration/node` (`connectPersonalHostBot`, `lateServerConsumers`)
+against current `origin/main` APIs. For `DaemonConfig` fields, OS credential custody,
 and CLI daemon commands (`byok-agent`), see [device setup](device-setup.md). For
 Agent-home containment and retention, see the
 [storage layout contract](host-local-storage-layout.md).
 
 ## Minimal assembly
 
-`openPersonalHost` composes the embedded `@byok-sdk/server` on `127.0.0.1`, the
-`@byok-sdk/client` daemon paired to that server via `daemon.pairEmbedded(server)`,
-and the K8 `BotCollaboration` Host on `HostLedger` (tenant
-`product:<productId>`). It binds loopback only, has no default `agentEgress`,
-and exposes extension ports for runtimes, daemon policy, loopback routes, and
-K8 options.
+`openPersonalHostDevice` (`@byok-sdk/cli`) composes the embedded `@byok-sdk/host/node`
+server on `127.0.0.1` and the `@byok-sdk/device` daemon paired to that server via
+`daemon.pairEmbedded(server)`. `connectPersonalHostBot` (`@byok-sdk/bot-collaboration/node`)
+attaches the K8 `BotCollaboration` Host on `HostLedger` (tenant `product:<productId>`),
+keeping `@byok-sdk/cli` decoupled from `@byok-sdk/bot-collaboration`. It binds loopback only,
+has no default `agentEgress`, and exposes extension ports for runtimes, daemon policy,
+loopback routes, and K8 options.
 
 ```ts
-import { openPersonalHost, type PersonalHost } from '@byok-sdk/bot-collaboration/personal-host';
-import { createRuntimeAdapters } from '@byok-sdk/client/adapters';
-import type { AgentEgressPolicy, ToolAuthorizationPolicy } from '@byok-sdk/client';
+import { openPersonalHostDevice, personalHostPaths } from '@byok-sdk/cli';
+import { connectPersonalHostBot, lateServerConsumers } from '@byok-sdk/bot-collaboration/node';
+import { createRuntimeAdapters } from '@byok-sdk/worker';
+import type { AgentEgressPolicy } from '@byok-sdk/wire';
+import type { ToolAuthorizationPolicy } from '@byok-sdk/runtime';
 
 const storageRoot = process.env.PERSONAL_HOST_ROOT!; // absolute, mode 0700
+const paths = personalHostPaths(storageRoot);
 const agentEgressPolicy: AgentEgressPolicy = { /* your admitted policy */ };
 const toolAuthorization: ToolAuthorizationPolicy = {
   default: 'auto',
@@ -31,16 +36,9 @@ const toolAuthorization: ToolAuthorizationPolicy = {
 const adapters = createRuntimeAdapters({
   runtimeAllowlist: ['pi', 'claude', 'codex'],
 });
+const consumers = lateServerConsumers();
 
-let host: PersonalHost | undefined;
-const shutdown = async () => {
-  await host?.close();
-  process.exit(0);
-};
-process.once('SIGTERM', () => { void shutdown(); });
-process.once('SIGINT', () => { void shutdown(); });
-
-host = await openPersonalHost({
+const deviceHost = await openPersonalHostDevice({
   productId: 'acme-personal-host',
   productName: 'Acme Personal Host',
   releaseVersion: '1.0.0',
@@ -48,12 +46,22 @@ host = await openPersonalHost({
   adapters,
   agentEgress: { policy: agentEgressPolicy },
   daemon: { toolAuthorization },
+  serverOptions: { wake: consumers.wake, agentMessage: consumers.agentMessage },
   routes: () => (request) => {
     if (request.method === 'GET' && new URL(request.url).pathname === '/healthz') {
       return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } });
     }
     return undefined; // fall through to server.hono.fetch(request)
   },
+});
+
+const botHost = await connectPersonalHostBot({
+  productId: 'acme-personal-host',
+  k8Ledger: paths.k8Ledger,
+  server: deviceHost.server,
+  deviceId: deviceHost.deviceId,
+  runtime: deviceHost.runtime,
+  consumers,
   bot: ({ deviceId, bot }) => ({
     providers: myProviders,
     botId: 'main',
@@ -61,6 +69,14 @@ host = await openPersonalHost({
     connector: myCardConnector(bot),
   }),
 });
+
+const shutdown = async () => {
+  await botHost.close();
+  await deviceHost.close();
+  process.exit(0);
+};
+process.once('SIGTERM', () => { void shutdown(); });
+process.once('SIGINT', () => { void shutdown(); });
 ```
 
 Key contract details on `origin/main`:
@@ -149,7 +165,7 @@ WantedBy=multi-user.target
 For user-scoped `systemd --user` services (which require
 `loginctl enable-linger <user>` on headless hosts without an active login
 session), `createServiceLifecycle` (platform-dispatched) and
-`generateSystemdUnit` in `@byok-sdk/client` produce
+`generateSystemdUnit` in `@byok-sdk/platform` produce
 `~/.config/systemd/user/<name>.service` with `Restart=always`,
 `RestartPreventExitStatus=0`, and `RestartSec=10`, matching the `byok-agent`
 exit-code contract (exit `0` stays stopped; non-zero restarts).
@@ -232,7 +248,7 @@ function snapshotSqlite(sourcePath, destPath) {
 - `host/k8.sqlite` and `sdk/daemon.db` run WAL without `locking_mode = EXCLUSIVE`,
   so `VACUUM INTO` can snapshot them online while the Host runs.
 - `host/server.sqlite` opens with `PRAGMA locking_mode = EXCLUSIVE`
-  (`packages/server/src/sqlite-support.ts`), which holds an exclusive lock until
+  (`packages/store/src/sqlite-support.ts`), which holds an exclusive lock until
   `server.close()`. Stop the Host via `SIGTERM` (`host.close()`) before running
   `VACUUM INTO` on `server.sqlite` and before capturing a cross-store backup so
   `host/`, `sdk/`, `agents/`, and the credential entry correspond to one
@@ -284,7 +300,7 @@ everything it opened, leaves both stores unchanged, and throws
 ## Upgrade and rollback
 
 For `byok-agent`-packaged services, use `createServiceInstallation` from
-`@byok-sdk/client` (demonstrated in
+`@byok-sdk/cli` (demonstrated in
 [`examples/service-upgrade`](../examples/service-upgrade/README.md) and used by
 `byok-agent install --payload`). It runs one version at a time: to replace it,
 `uninstall`, then `install` the new payload. See

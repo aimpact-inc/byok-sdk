@@ -1,4 +1,4 @@
-import { assertNpmCoreClosure, assertSingleVersionSet } from './install-graph.mjs';
+import { assertNpmKernelClosure, assertSingleVersionSet } from './install-graph.mjs';
 import { assertFrozenRegistryExpectations, npmView, readRegistryExpectations, readRegistryMetadata } from './registry-contract.mjs';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -12,37 +12,35 @@ import {
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 
 // Version authority: the manifests, never a constant here. The expected
-// registry train is whatever packages/core ships; keys carries the same version
-// (check:release-graph enforces it) and is read back against its own manifest.
-// The pi pin comes from packages/client, parsed by the one shared Pi runtime
-// identity reader.
+// registry train is whatever packages/kernel ships, and every public package
+// carries it. The pi pin comes from packages/worker, parsed by the one shared
+// Pi runtime identity reader.
 const exactReleaseVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 const npmSafeDistTag = /^(?=.{1,214}$)[a-z][a-z0-9._-]*$/;
-const expectedVersion = JSON.parse(readFileSync(path.join(repoRoot, 'packages/core/package.json'), 'utf8')).version;
-const keysVersion = JSON.parse(readFileSync(path.join(repoRoot, 'packages/keys/package.json'), 'utf8')).version;
+const expectedVersion = JSON.parse(readFileSync(path.join(repoRoot, 'packages/kernel/package.json'), 'utf8')).version;
 const piRuntime = parsePiRuntimeIdentity(
-  JSON.parse(readFileSync(path.join(repoRoot, 'packages/client/package.json'), 'utf8')),
+  JSON.parse(readFileSync(path.join(repoRoot, 'packages/worker/package.json'), 'utf8')),
+  'packages/worker/package.json',
 );
 if (typeof expectedVersion !== 'string' || !exactReleaseVersion.test(expectedVersion)) {
-  throw new Error('packages/core/package.json: version must be an exact SemVer release train version');
-}
-if (typeof keysVersion !== 'string' || !exactReleaseVersion.test(keysVersion)) {
-  throw new Error('packages/keys/package.json: version must be an exact SemVer version');
+  throw new Error('packages/kernel/package.json: version must be an exact SemVer release train version');
 }
 const packages = [
-  '@byok-sdk/core',
-  '@byok-sdk/protocol',
-  '@byok-sdk/server',
-  '@byok-sdk/cloud',
-  '@byok-sdk/client',
-  '@byok-sdk/cloud-dataplane',
-  '@byok-sdk/market-data',
+  '@byok-sdk/kernel',
+  '@byok-sdk/wire',
+  '@byok-sdk/platform',
+  '@byok-sdk/runtime',
+  '@byok-sdk/store',
+  '@byok-sdk/worker',
+  '@byok-sdk/device',
+  '@byok-sdk/host',
+  '@byok-sdk/cli',
   '@byok-sdk/bot-collaboration',
+  '@byok-sdk/market-data',
   '@byok-sdk/watch-worker',
-  '@byok-sdk/keys',
 ];
 const expectedPackageVersions = Object.fromEntries(
-  packages.map((packageName) => [packageName, packageName === '@byok-sdk/keys' ? keysVersion : expectedVersion]),
+  packages.map((packageName) => [packageName, expectedVersion]),
 );
 const nodeBin = process.execPath;
 const npmCliPath = path.join(path.dirname(nodeBin), 'node_modules', 'npm', 'bin', 'npm-cli.js');
@@ -149,21 +147,22 @@ try {
   writeFileSync(
     path.join(smokeDir, 'readback.mjs'),
     `import assert from 'node:assert/strict';\n` +
-      `await import('@byok-sdk/client/adapters');\n` +
-      `await import('@byok-sdk/cloud-dataplane/runtime');\n` +
-      `await import('@byok-sdk/keys');\n` +
+      `await import('@byok-sdk/worker/pi');\n` +
+      `await import('@byok-sdk/store/postgres');\n` +
+      `await import('@byok-sdk/host/node');\n` +
+      `await import('@byok-sdk/runtime/provider-profile');\n` +
       `for (const name of ${JSON.stringify(packages)}) await import(name);\n` +
       `console.log('[registry-readback] exact registry imports OK');\n`,
   );
   run(nodeBin, ['readback.mjs'], smokeDir);
   assertSingleVersionSet(smokeDir, expectedPackageVersions, 'registry-readback');
-  assertNpmCoreClosure(JSON.parse(run(npmInvocation.command, [...npmInvocation.prefix, 'ls', '@byok-sdk/core', '--all', '--json'], smokeDir)), expectedVersion, 'registry-readback');
-  const clientManifest = JSON.parse(readFileSync(path.join(smokeDir, 'node_modules', '@byok-sdk', 'client', 'package.json'), 'utf8'));
-  if (clientManifest.dependencies?.[PI_DEPENDENCY_SPECIFIER] !== piRuntime.spec) {
-    throw new Error(`registry client manifest must require pi ${piRuntime.spec}`);
+  assertNpmKernelClosure(JSON.parse(run(npmInvocation.command, [...npmInvocation.prefix, 'ls', '@byok-sdk/kernel', '--all', '--json'], smokeDir)), expectedVersion, 'registry-readback');
+  const workerManifest = JSON.parse(readFileSync(path.join(smokeDir, 'node_modules', '@byok-sdk', 'worker', 'package.json'), 'utf8'));
+  if (workerManifest.dependencies?.[PI_DEPENDENCY_SPECIFIER] !== piRuntime.spec) {
+    throw new Error(`registry worker manifest must require pi ${piRuntime.spec}`);
   }
-  if (clientManifest.optionalDependencies?.[PI_DEPENDENCY_SPECIFIER]) {
-    throw new Error('registry client manifest must not make pi optional');
+  if (workerManifest.optionalDependencies?.[PI_DEPENDENCY_SPECIFIER]) {
+    throw new Error('registry worker manifest must not make pi optional');
   }
   // The official package at the pinned version, and the registry-installed tree
   // holds exactly the direct Pi pins with the locked integrities. The indirect
@@ -176,12 +175,8 @@ try {
   }
   const lockedPiClosure = readLockedPiClosure(readFileSync(path.join(repoRoot, 'bun.lock'), 'utf8'), piRuntime);
   assertInstalledPiRuntime(smokeDir, piRuntime, lockedPiClosure, 'registry-readback', npmInvocation);
-  const keysManifest = JSON.parse(readFileSync(path.join(smokeDir, 'node_modules', '@byok-sdk', 'keys', 'package.json'), 'utf8'));
-  if (keysManifest.dependencies?.['@byok-sdk/core'] !== expectedVersion || keysManifest.dependencies?.['@byok-sdk/core'] === 'workspace:*') {
-    throw new Error(`registry keys manifest must declare core ${expectedVersion} directly`);
-  }
 } finally {
   rmSync(smokeDir, { recursive: true, force: true });
 }
 
-console.log(JSON.stringify({ releaseVersion: expectedVersion, keysVersion, sourceGitSha: manifest.sourceGitSha, packages: metadata }));
+console.log(JSON.stringify({ releaseVersion: expectedVersion, sourceGitSha: manifest.sourceGitSha, packages: metadata }));
