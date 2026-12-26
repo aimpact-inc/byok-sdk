@@ -27,7 +27,7 @@
 //   MODEL_PROVIDER_ADAPTERS -> dist/provider-profile.d.ts
 //   MODEL_PROVIDER_KINDS -> dist/provider-profile.d.ts
 //   MODEL_PROVIDER_VENDORS -> dist/provider-catalog.d.ts
-//   MODEL_PROVIDER_VENDOR_IDS -> dist/provider-catalog.d.ts
+//   MODEL_PROVIDER_VENDOR_IDS -> dist/provider-profile.d.ts
 //   MacOsKeychainSecretStore -> dist/macos-keychain.d.ts
 //   MacOsKeychainSecretStoreOptions -> dist/macos-keychain.d.ts
 //   ModelDiscoveryConnection -> dist/model-discovery.d.ts
@@ -38,16 +38,16 @@
 //   ModelProviderProfile -> dist/provider-profile.d.ts
 //   ModelProviderProfileInput -> dist/provider-profile.d.ts
 //   ModelProviderProfileSchema -> dist/provider-profile.d.ts
-//   ModelProviderSecretName -> dist/secret-store.d.ts
+//   ModelProviderSecretName -> dist/provider-credential-store.d.ts
 //   ModelProviderVendor -> dist/provider-catalog.d.ts
-//   ModelProviderVendorId -> dist/provider-catalog.d.ts
+//   ModelProviderVendorId -> dist/provider-profile.d.ts
 //   OpenAiCompatibleChatClient -> dist/openai-client.d.ts
 //   PI_AUTH_NONE_API_KEY -> dist/pi-provider-projection.d.ts
 //   PI_COMPAT_KEYS_BY_API -> dist/pi-model-config.d.ts
 //   PI_MODEL_APIS -> dist/pi-model-config.d.ts
 //   PI_OPENAI_COMPATIBLE_APIS -> dist/pi-model-config.d.ts
 //   PI_PROJECTED_KEY_ENV -> dist/pi-provider-projection.d.ts
-//   PI_THINKING_LEVELS -> dist/pi-model-catalog.generated.d.ts
+//   PI_THINKING_LEVELS -> dist/pi-model-config.d.ts
 //   PROVIDER_AUTH_MODES -> dist/provider-profile.d.ts
 //   PROVIDER_CONFIGURATION_LOCK_WAIT_MS -> dist/custody.d.ts
 //   PROVIDER_KEY_CHECK_OUTCOMES -> dist/provider-key-check.d.ts
@@ -76,6 +76,7 @@
 //   ProviderKeyCheckOutcome -> dist/provider-key-check.d.ts
 //   ProviderModelCapability -> dist/provider-profile.d.ts
 //   ProviderModelCapabilitySchema -> dist/provider-profile.d.ts
+//   ProviderProfileError -> dist/provider-profile-error.d.ts
 //   ProviderProfileRef -> dist/provider-profile.d.ts
 //   ProviderProfileRefSchema -> dist/provider-profile.d.ts
 //   ProviderProfileStore -> dist/profile-store.d.ts
@@ -114,7 +115,7 @@
 //   loadSqliteModule -> dist/sqlite-support.d.ts
 //   modelApiUrl -> dist/url.d.ts
 //   modelMessageText -> dist/http.d.ts
-//   modelProviderSecretName -> dist/secret-store.d.ts
+//   modelProviderSecretName -> dist/provider-credential-store.d.ts
 //   modelProviderVendor -> dist/provider-catalog.d.ts
 //   normalizeProviderUrl -> dist/url.d.ts
 //   objectValue -> dist/http.d.ts
@@ -133,13 +134,13 @@
 //   withConfigurationLock -> dist/custody.d.ts
 // entry @byok-sdk/keys/model-route
 //   MODEL_PROVIDER_VENDORS -> dist/provider-catalog.d.ts
-//   MODEL_PROVIDER_VENDOR_IDS -> dist/provider-catalog.d.ts
+//   MODEL_PROVIDER_VENDOR_IDS -> dist/provider-profile.d.ts
 //   MODEL_ROUTE_ERROR_CODES -> dist/model-route.d.ts
 //   MODEL_ROUTE_FIELDS -> dist/model-route.d.ts
 //   ModelProviderAdapter -> dist/provider-profile.d.ts
 //   ModelProviderKind -> dist/provider-profile.d.ts
 //   ModelProviderVendor -> dist/provider-catalog.d.ts
-//   ModelProviderVendorId -> dist/provider-catalog.d.ts
+//   ModelProviderVendorId -> dist/provider-profile.d.ts
 //   ModelRouteChange -> dist/model-route.d.ts
 //   ModelRouteChoice -> dist/model-route.d.ts
 //   ModelRouteContext -> dist/model-route.d.ts
@@ -159,7 +160,7 @@
 //   ModelRouteSubmission -> dist/model-route.d.ts
 //   ModelRouteView -> dist/model-route.d.ts
 //   PI_DEFAULT_THINKING_LEVEL -> dist/pi-runtime-defaults.generated.d.ts
-//   PI_THINKING_LEVELS -> dist/pi-model-catalog.generated.d.ts
+//   PI_THINKING_LEVELS -> dist/pi-model-config.d.ts
 //   PiCatalogModelInput -> dist/pi-model-catalog.d.ts
 //   PiCatalogModelListing -> dist/model-route.d.ts
 //   PiModelApi -> dist/pi-model-config.d.ts
@@ -325,6 +326,7 @@ export declare function assertLiveModelResponse(value: string): void;
 // ==== @byok-sdk/keys dist/index.d.ts ====
 export { ByokKeysError, BYOK_KEYS_ERROR_CODES } from './errors.js';
 export type { ByokKeysErrorCode } from './errors.js';
+export { ProviderProfileError } from './provider-profile-error.js';
 export { PiModelConfigSchema, PI_THINKING_LEVELS, PI_OPENAI_COMPATIBLE_APIS, PI_MODEL_APIS, PI_COMPAT_KEYS_BY_API, } from './pi-model-config.js';
 export type { PiCompatKey, PiModelApi, PiModelConfig, PiOpenAICompatibleApi, PiThinkingLevel } from './pi-model-config.js';
 export { MODEL_PROVIDER_ADAPTERS, MODEL_PROVIDER_KINDS, PROVIDER_AUTH_MODES, PROVIDER_MODEL_CAPABILITIES, ModelProviderProfileSchema, ProviderModelCapabilitySchema, ProviderProfileRefSchema, parseModelProviderProfile, } from './provider-profile.js';
@@ -345,9 +347,11 @@ export type { AnthropicMessage, AnthropicMessageRequest, } from './anthropic-cli
 export { runCommand } from './command-runner.js';
 export type { CommandResult, CommandRunner } from './command-runner.js';
 export { SECRET_NAME_PATTERN, SECRET_NAMESPACE_PATTERN, assertSecretName, assertSecretNamespace, } from './secret-name.js';
-export { DEFAULT_SECRET_SERVICE_PREFIX, InMemorySecretStore, assertSharedSecretValue, decodeStrictBase64Utf8, modelProviderSecretName, } from './secret-store.js';
+export { DEFAULT_SECRET_SERVICE_PREFIX, InMemorySecretStore, assertSharedSecretValue, decodeStrictBase64Utf8, } from './secret-store.js';
+export { modelProviderSecretName } from './provider-credential-store.js';
+export type { ModelProviderSecretName } from './provider-credential-store.js';
 export { PROVIDER_PROVISIONING_SECRET_MAX_BYTES } from './secret-value.js';
-export type { ModelProviderSecretName, SecretStore } from './secret-store.js';
+export type { SecretStore } from './secret-store.js';
 export { DEFAULT_KEYCHAIN_SECRET_STORAGE_PREFIX, MacOsKeychainSecretStore, } from './macos-keychain.js';
 export type { MacOsKeychainSecretStoreOptions } from './macos-keychain.js';
 export { LinuxSecretServiceSecretStore } from './linux-secret-service.js';
@@ -666,11 +670,9 @@ export type PiCatalogLookup = {
 export declare function piModelConfigFromPinnedCatalog(selection: PiCatalogSelection): PiCatalogLookup;
 // ==== @byok-sdk/keys dist/pi-model-catalog.generated.d.ts ====
 export declare const PI_MODEL_CATALOG_PI_AI_VERSION = "1.9.1";
-export declare const PI_THINKING_LEVELS: readonly ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 // ==== @byok-sdk/keys dist/pi-model-config.d.ts ====
 import { z } from 'zod';
-import { PI_THINKING_LEVELS } from './pi-model-catalog.generated.js';
-export { PI_THINKING_LEVELS };
+export declare const PI_THINKING_LEVELS: readonly ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 export type PiThinkingLevel = (typeof PI_THINKING_LEVELS)[number];
 export declare const PI_OPENAI_COMPATIBLE_APIS: readonly ['openai-completions', 'openai-responses'];
 export type PiOpenAICompatibleApi = (typeof PI_OPENAI_COMPATIBLE_APIS)[number];
@@ -786,7 +788,7 @@ export type PiModelConfig = z.infer<typeof PiModelConfigSchema>;
 import { type PiLauncherRuntimeEntry } from './pi-provider-projection.js';
 import { type ProviderProfileRef } from './provider-profile.js';
 import { type ExactProviderProfileBinding } from './provider-profile-binding.js';
-import { type SecretStore } from './secret-store.js';
+import type { SecretStore } from './secret-store.js';
 export interface PiProviderLauncherOptions {
     piBin: string;
     piEntry?: string;
@@ -855,7 +857,7 @@ export declare class InMemoryProviderProfileStore implements ProviderProfileStor
     setEnabled(profileRef: ProviderProfileRef): Promise<ModelProviderProfile>;
 }
 // ==== @byok-sdk/keys dist/provider-catalog.d.ts ====
-import type { ModelProviderAdapter, ProviderAuthMode } from './provider-profile.js';
+import { MODEL_PROVIDER_VENDOR_IDS, type ModelProviderAdapter, type ModelProviderVendorId, type ProviderAuthMode } from './provider-profile.js';
 export interface ModelProviderVendor {
     readonly display_name: string;
     readonly base_url: string;
@@ -893,9 +895,12 @@ export declare const MODEL_PROVIDER_VENDORS: {
     readonly 'minimax-cn': ModelProviderVendor;
     readonly 'vercel-ai-gateway': ModelProviderVendor;
 };
-export type ModelProviderVendorId = keyof typeof MODEL_PROVIDER_VENDORS;
-export declare const MODEL_PROVIDER_VENDOR_IDS: readonly ModelProviderVendorId[];
+export { MODEL_PROVIDER_VENDOR_IDS, type ModelProviderVendorId };
 export declare function modelProviderVendor(kind: string): ModelProviderVendor | undefined;
+// ==== @byok-sdk/keys dist/provider-credential-store.d.ts ====
+import { type ProviderProfileRef } from './provider-profile.js';
+export type ModelProviderSecretName = `model-${string}-api-key`;
+export declare function modelProviderSecretName(profileRef: ProviderProfileRef): ModelProviderSecretName;
 // ==== @byok-sdk/keys dist/provider-key-check.d.ts ====
 import { type ProviderFetch } from './http.js';
 import type { ModelProviderProfile } from './provider-profile.js';
@@ -917,9 +922,15 @@ export interface ExactProviderProfileBinding {
 }
 export declare function exactProviderProfileBinding(profileInput: ModelProviderProfile, requiredCapabilities?: readonly ProviderModelCapability[]): ExactProviderProfileBinding;
 export declare function assertExactProviderProfileBinding(profile: ModelProviderProfile, expected: ExactProviderProfileBinding): void;
+// ==== @byok-sdk/keys dist/provider-profile-error.d.ts ====
+export declare class ProviderProfileError extends Error {
+    readonly code: string;
+    constructor(code: string, message: string, options?: ErrorOptions);
+}
 // ==== @byok-sdk/keys dist/provider-profile.d.ts ====
 import { z } from 'zod';
-import { type ModelProviderVendorId } from './provider-catalog.js';
+export declare const MODEL_PROVIDER_VENDOR_IDS: readonly ["ant-ling", "baseten", "cerebras", "deepseek", "groq", "huggingface", "moonshotai", "moonshotai-cn", "nvidia", "openai", "opencode-go", "openrouter", "qwen-token-plan", "qwen-token-plan-cn", "together", "xai", "xiaomi", "xiaomi-token-plan-ams", "xiaomi-token-plan-cn", "xiaomi-token-plan-sgp", "zai", "zai-coding-cn", "anthropic", "fireworks", "kimi-coding", "minimax", "minimax-cn", "vercel-ai-gateway"];
+export type ModelProviderVendorId = (typeof MODEL_PROVIDER_VENDOR_IDS)[number];
 export declare const ProviderProfileRefSchema: z.ZodString;
 export type ProviderProfileRef = z.infer<typeof ProviderProfileRefSchema>;
 export type ModelProviderKind = ModelProviderVendorId | 'custom';
@@ -1061,7 +1072,8 @@ export type ModelProviderProfile = z.infer<typeof ModelProviderProfileSchema>;
 export type ModelProviderProfileInput = z.input<typeof ModelProviderProfileSchema>;
 export declare function parseModelProviderProfile(value: unknown): ModelProviderProfile;
 // ==== @byok-sdk/keys dist/provider-secret-recovery.d.ts ====
-import type { ModelProviderSecretName, SecretStore } from './secret-store.js';
+import { type ModelProviderSecretName } from './provider-credential-store.js';
+import type { SecretStore } from './secret-store.js';
 export declare function listProviderProfileSecretNames(path: string): Promise<readonly ModelProviderSecretName[]>;
 export declare function removeRetiredProviderCredentials(path: string, originalBaseSecretStore: SecretStore<ModelProviderSecretName>): Promise<void>;
 // ==== @byok-sdk/keys dist/registry.d.ts ====
@@ -1071,7 +1083,8 @@ import { OpenAiCompatibleChatClient } from './openai-client.js';
 import { type ProviderProfileStore } from './profile-store.js';
 import type { PiModelConfig } from './pi-model-config.js';
 import { type ModelProviderAdapter, type ModelProviderKind, type ProviderAuthMode, type ProviderModelCapability, type ProviderProfileRef } from './provider-profile.js';
-import { type ModelProviderSecretName, type SecretStore } from './secret-store.js';
+import { type ModelProviderSecretName } from './provider-credential-store.js';
+import type { SecretStore } from './secret-store.js';
 export type ModelProviderClient = AnthropicMessagesClient | OpenAiCompatibleChatClient;
 export interface ProviderConfiguration {
     pi_model?: PiModelConfig;
@@ -1148,7 +1161,6 @@ export declare class EnvelopeScopedSecretStore<TName extends string = string> im
     set(name: TName, secret: string): Promise<void>;
 }
 // ==== @byok-sdk/keys dist/secret-store.d.ts ====
-import { type ProviderProfileRef } from './provider-profile.js';
 export interface SecretStore<TName extends string = string> {
     readonly providerLabel: string;
     available(): Promise<boolean>;
@@ -1159,8 +1171,6 @@ export interface SecretStore<TName extends string = string> {
     set(name: TName, secret: string): Promise<void>;
 }
 export declare const DEFAULT_SECRET_SERVICE_PREFIX = "com.byok.keys";
-export type ModelProviderSecretName = `model-${string}-api-key`;
-export declare function modelProviderSecretName(profileRef: ProviderProfileRef): ModelProviderSecretName;
 export declare function assertSharedSecretValue(secret: string): void;
 export declare function decodeStrictBase64Utf8(encoded: string): string | undefined;
 export declare class InMemorySecretStore<TName extends string = string> implements SecretStore<TName> {

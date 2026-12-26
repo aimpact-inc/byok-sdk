@@ -3,8 +3,10 @@ import { tenantId, type Clock } from '@byok-sdk/core';
 import { createEnvelope } from '@byok-sdk/protocol';
 import { PI_EXECUTOR } from './fixtures';
 import { createConformanceHost, type ConformanceHostOptions } from './host';
-import { handleInboundEnvelope, tenantStoresFor, DEFAULT_ACTIVITY_TTL_MS,
+import { handleInboundEnvelope, tenantStoresFor,
   type AgentMessageDraftStore, type AgentMessageDraftApplyInput } from '@byok-sdk/cloud';
+
+const AGENT_MESSAGE_DRAFT_TTL_MS = 10 * 60_000;
 
 export interface AgentMessageDraftCompositionHandle {
   readonly store: AgentMessageDraftStore;
@@ -36,7 +38,7 @@ export function runAgentMessageDraftConformance(name: string, factory: AgentMess
       expect(await h.store.apply(tenant, input(h))).toBe('applied');
       const first = await h.store.read(tenant, taskId);
       expect(first).toEqual({ taskId, deviceId, agentRef, revision: 1, text: '你好', byteCount: 6, state: 'open',
-        updatedAt: h.clock.now().toISOString(), expiresAt: new Date(h.clock.now().getTime() + DEFAULT_ACTIVITY_TTL_MS).toISOString() });
+        updatedAt: h.clock.now().toISOString(), expiresAt: new Date(h.clock.now().getTime() + AGENT_MESSAGE_DRAFT_TTL_MS).toISOString() });
       h.advanceTime(50);
       expect(await h.store.apply(tenant, input(h))).toBe('stale');
       expect(await h.store.read(tenant, taskId)).toEqual(first);
@@ -72,17 +74,17 @@ export function runAgentMessageDraftConformance(name: string, factory: AgentMess
     });
     check('refreshes TTL only on apply and sweeps at the expiry boundary', async h => {
       await h.store.apply(tenant, input(h));
-      h.advanceTime(DEFAULT_ACTIVITY_TTL_MS - 1);
+      h.advanceTime(AGENT_MESSAGE_DRAFT_TTL_MS - 1);
       await h.store.apply(tenant, input(h, { offset: 6, text: 'x' }));
       const row = await h.store.read(tenant, taskId);
       h.advanceTime(1);
       await h.store.sweepExpired(h.clock.now().toISOString());
       expect(await h.store.read(tenant, taskId)).toEqual(row);
-      h.advanceTime(DEFAULT_ACTIVITY_TTL_MS - 1);
+      h.advanceTime(AGENT_MESSAGE_DRAFT_TTL_MS - 1);
       await h.store.sweepExpired(h.clock.now().toISOString());
       expect(await h.store.read(tenant, taskId)).toBeUndefined();
       // Move the read clock back to prove physical deletion, not just read filtering.
-      h.advanceTime(-DEFAULT_ACTIVITY_TTL_MS);
+      h.advanceTime(-AGENT_MESSAGE_DRAFT_TTL_MS);
       expect(await h.store.read(tenant, taskId)).toBeUndefined();
     });
     check('preserves NUL and escaped text without changing byte offsets', async h => {

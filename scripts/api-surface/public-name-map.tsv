@@ -1550,9 +1550,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	ACCESS_TOKEN_TTL_SECONDS	const	host	-	-	-	internal	-	-
 @byok-sdk/cloud	AGENT_HOME_CONTRACT_CAPABILITY	const	host	-	-	-	TypeScript only	salesko	TS wire/runtime constant used by downstream
 @byok-sdk/cloud	APPROVAL_EXTENSION_AREA	const	store	-	-	-	internal	-	-
-@byok-sdk/cloud	APPROVAL_SUMMARY_MAX_BYTES	const	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	AccessTokenClaims	interface	host	-	-	-	internal	-	-
-@byok-sdk/cloud	ActivityBounds	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	AgentContentReadInput	interface	host	-	-	-	internal	-	-
 @byok-sdk/cloud	AgentDispatchInput	interface	host	-	-	-	internal	-	-
 @byok-sdk/cloud	AgentEgressDispatchInput	interface	host	-	-	-	internal	-	-
@@ -1605,8 +1603,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	CloudStoreName	type	store	-	-	-	internal	-	-
 @byok-sdk/cloud	CloudStores	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	DEDUP_RING_CAPACITY	const	store	-	-	-	internal	-	-
-@byok-sdk/cloud	DEFAULT_ACTIVITY_BOUNDS	const	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	DEFAULT_ACTIVITY_TTL_MS	const	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	DEFAULT_BOARD_CHANNEL_MAX_BYTES	const	store	-	-	-	internal	-	-
 @byok-sdk/cloud	DEFAULT_BOARD_PAGE_LIMIT	const	host	-	-	-	internal	-	-
 @byok-sdk/cloud	DEFAULT_BOARD_STREAM_HEARTBEAT_INTERVAL_MS	const	host	-	-	-	internal	-	-
@@ -2346,6 +2342,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/core	isHeadApprovalClosed	function	kernel	byok_kernel::approval::HeadApproval::is_closed	all	-	rename	-	proof: 1:1 is_closed predicate matching HeadApproval::is_closed
 @byok-sdk/core	isLegalBoardTransition	function	store	-	-	-	internal	-	-
 @byok-sdk/core	isLegalObjectTransition	function	store	-	-	-	internal	-	-
+@byok-sdk/core	isProviderProfileModelId	function	kernel	-	-	-	internal	-	-
 @byok-sdk/core	isSkillPackPathSafe	function	device	-	-	-	internal	-	local skill library validation retained per ADR-0094 §3
 @byok-sdk/core	isTenantId	function	kernel	byok_kernel::TenantId::new	all	-	new shape	salesko	validated via TenantId::new
 @byok-sdk/core	nonceSigningBytes	function	wire	-	-	-	internal	-	-
@@ -2562,6 +2559,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/core/sqlite-node	readSqliteFileUnchanged	function	store	-	-	-	internal	-	-
 @byok-sdk/core/sqlite-node	readSqliteSnapshot	function	store	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/core/sqlite-node	secureSqliteFiles	function	store	-	-	-	internal	-	-
+@byok-sdk/core/sqlite-node	sqliteFileProbe	const	store	-	-	-	internal	-	-
 @byok-sdk/core/sqlite-node	sqliteFileUri	function	store	-	-	-	internal	-	-
 @byok-sdk/core/sqlite-node	sqliteOpenPath	function	store	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/core/system-tool	SystemToolHost	interface	platform	-	-	-	internal	-	-
@@ -2642,6 +2640,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/keys	ProviderKeyCheckOutcome	type	device	-	-	-	internal	-	-
 @byok-sdk/keys	ProviderModelCapability	type	wire	byok_wire::v9::common::ProviderModelCapability	all	-	rename	-	proof: same wire capability enum (image_input)
 @byok-sdk/keys	ProviderModelCapabilitySchema	const	runtime	-	-	-	internal	-	-
+@byok-sdk/keys	ProviderProfileError	class	runtime	-	-	-	internal	-	-
 @byok-sdk/keys	ProviderProfileRef	type	wire	byok_wire::v9::common::ProviderProfileRef	all	-	rename	-	proof: same wire profile reference string
 @byok-sdk/keys	ProviderProfileRefSchema	const	runtime	-	-	-	TypeScript only	aiphabee,salesko	TS Zod runtime validator (Rust uses serde derives)
 @byok-sdk/keys	ProviderProfileStore	interface	store	byok_store::ProfileStore	all	-	new shape	salesko	profile store trait
@@ -3325,10 +3324,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/protocol/constants	SKILL_SELECTION_CAPABILITY	const	device	byok_device::skills::SKILL_SELECTION_CAPABILITY	all	-	rename	-	proof: both equal "skill-selection"
 @byok-sdk/protocol/constants	TASK_EXECUTION_OPTIONS_CAPABILITY	const	wire	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol/constants	TASK_FAIL_REASON_MAX_BYTES	const	wire	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/constants	TASK_STATES	const	kernel	byok_kernel::attempt::Phase	all	-	behavior first	-	ADR-0003: single kernel decide + sum-type Phase (Stage D)
-@byok-sdk/protocol/constants	TASK_TRANSITIONS	const	kernel	byok_kernel::attempt::Attempt::decide	all	-	behavior first	-	ADR-0003: transition table replaced by kernel decide (Stage D)
 @byok-sdk/protocol/constants	TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH	const	wire	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/constants	TaskState	type	kernel	byok_kernel::attempt::Phase	all	-	behavior first	-	ADR-0003: sum-type Attempt Phase (Stage D)
 @byok-sdk/protocol/constants	TruncateOptions	interface	wire	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol/constants	boundFailureReason	function	wire	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol/constants	collidingMcpToolsetServerName	function	wire	-	-	-	TypeScript only	aiphabee	TS-only helper/type/test-double imported by downstream
@@ -3632,6 +3628,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/server/execution-core	versionSwitchDue	function	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core/canonical	canonical	function	wire	byok_wire::proof::canonical_json	all	-	new shape	aiphabee	canonical JSON encoder
 @byok-sdk/server/execution-core/canonical	hash	function	kernel	byok_kernel::Digest	all	-	new shape	aiphabee	SHA-256 digest helper
+@byok-sdk/server/execution-core/canonical	sha256Hex	function	kernel	-	-	-	internal	-	-
 @byok-sdk/watch-worker	JsonNumberPullChannelSpec	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
 @byok-sdk/watch-worker	WatchCheckFailure	class	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
 @byok-sdk/watch-worker	WatchHubClass	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)

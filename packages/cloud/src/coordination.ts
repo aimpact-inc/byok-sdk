@@ -2,7 +2,6 @@ import { ByokCloudError } from './errors.js';
 
 export const DEFAULT_BOARD_CHANNEL_MAX_BYTES = 128;
 export const DEFAULT_BOARD_TITLE_MAX_BYTES = 512;
-export const DEFAULT_ACTIVITY_TTL_MS = 10 * 60_000;
 export const DEFAULT_PRESENCE_TTL_MS = 90_000;
 export const DEFAULT_PRESENCE_MINIMUM_INTERVAL_MS = 5_000;
 export const DEFAULT_PRESENCE_DETAIL_MAX_BYTES = 512;

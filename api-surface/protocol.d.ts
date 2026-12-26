@@ -572,10 +572,7 @@
 //   SKILL_SELECTION_CAPABILITY -> dist/capability-constants.d.ts
 //   TASK_EXECUTION_OPTIONS_CAPABILITY -> dist/capability-constants.d.ts
 //   TASK_FAIL_REASON_MAX_BYTES -> dist/failure-reason.d.ts
-//   TASK_STATES -> dist/task-state.d.ts
-//   TASK_TRANSITIONS -> dist/task-state.d.ts
 //   TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH -> dist/constants.d.ts
-//   TaskState -> dist/task-state.d.ts
 //   TruncateOptions -> dist/failure-reason.d.ts
 //   boundFailureReason -> dist/failure-reason.d.ts
 //   collidingMcpToolsetServerName -> dist/constants.d.ts
@@ -1483,8 +1480,6 @@ export declare function createEnvelope<T extends MessageType>(type: T, payload: 
 }>;
 // ==== @byok-sdk/protocol dist/constants.d.ts ====
 export * from './version.js';
-export { TASK_STATES, TASK_TRANSITIONS, } from './task-state.js';
-export type { TaskState, } from './task-state.js';
 export * from './capability-constants.js';
 export * from './failure-reason.js';
 export declare const DEFAULT_MAX_INLINE_EVENT_BYTES: number;

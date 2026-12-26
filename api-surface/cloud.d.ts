@@ -7,9 +7,7 @@
 //   ACCESS_TOKEN_TTL_SECONDS -> dist/auth/tokens.d.ts
 //   AGENT_HOME_CONTRACT_CAPABILITY -> dist/cloud.d.ts
 //   APPROVAL_EXTENSION_AREA -> @byok-sdk/core#APPROVAL_EXTENSION_AREA
-//   APPROVAL_SUMMARY_MAX_BYTES -> dist/head-approval.d.ts
 //   AccessTokenClaims -> dist/auth/tokens.d.ts
-//   ActivityBounds -> dist/coordination.d.ts
 //   AgentContentReadInput -> dist/cloud.d.ts
 //   AgentDispatchInput -> dist/cloud.d.ts
 //   AgentEgressDispatchInput -> dist/cloud.d.ts
@@ -62,8 +60,6 @@
 //   CloudStoreName -> dist/stores/ports.d.ts
 //   CloudStores -> dist/stores/ports.d.ts
 //   DEDUP_RING_CAPACITY -> dist/stores/ports.d.ts
-//   DEFAULT_ACTIVITY_BOUNDS -> dist/coordination.d.ts
-//   DEFAULT_ACTIVITY_TTL_MS -> dist/coordination.d.ts
 //   DEFAULT_BOARD_CHANNEL_MAX_BYTES -> dist/coordination.d.ts
 //   DEFAULT_BOARD_PAGE_LIMIT -> dist/handlers/board.d.ts
 //   DEFAULT_BOARD_STREAM_HEARTBEAT_INTERVAL_MS -> dist/handlers/board.d.ts
@@ -1379,15 +1375,14 @@ export declare function createExperimentalSaasHost(options: ExperimentalSaasHost
 // ==== @byok-sdk/cloud dist/coordination.d.ts ====
 export declare const DEFAULT_BOARD_CHANNEL_MAX_BYTES = 128;
 export declare const DEFAULT_BOARD_TITLE_MAX_BYTES = 512;
-export declare const DEFAULT_ACTIVITY_TTL_MS: number;
 export declare const DEFAULT_PRESENCE_TTL_MS = 90000;
 export declare const DEFAULT_PRESENCE_MINIMUM_INTERVAL_MS = 5000;
 export declare const DEFAULT_PRESENCE_DETAIL_MAX_BYTES = 512;
+// support
 export interface ActivityBounds {
     readonly maxEvents: number;
     readonly maxBytes: number;
 }
-export declare const DEFAULT_ACTIVITY_BOUNDS: ActivityBounds;
 export declare function assertTaskAttemptListLimit(limit: number, active?: true): void;
 // ==== @byok-sdk/cloud dist/crypto/device-proof-bounds.d.ts ====
 export declare const MAX_DEVICE_PROOF_CLOCK_SKEW_MS: number;
@@ -1640,7 +1635,6 @@ import { APPROVAL_EXTENSION_AREA, closedHeadApprovalBody, type ApprovalRefusal, 
 import type { TerminalReceiptParser } from './attempt-report.js';
 import type { TaskAttempt } from './stores/ports.js';
 export { APPROVAL_EXTENSION_AREA, closedHeadApprovalBody };
-export declare const APPROVAL_SUMMARY_MAX_BYTES: number;
 export declare const MAX_APPROVAL_VERDICTS = 128;
 export type StoredApprovalRequest = {
     readonly approvalId: string;
@@ -1874,12 +1868,11 @@ export { attemptReportFromEnvelopeJson, encodeCanonicalRunMailbox, parseCanonica
 export type { TerminalResult } from './terminal-result.js';
 export { tenantStoresFor } from './tenant-stores.js';
 export type { TenantBoundTaskApprovals, TenantBoundBoard, CloudRootStores, TenantBoundBlobs, TenantBoundDedup, TenantBoundDevices, TenantBoundMailbox, TenantBoundObjects, TenantBoundPresence, TenantBoundQuota, TenantBoundRateLimiter, TenantBoundReceipts, TenantBoundTaskAttempts, TenantStores, } from './tenant-stores.js';
-export { APPROVAL_EXTENSION_AREA, APPROVAL_SUMMARY_MAX_BYTES, MAX_APPROVAL_VERDICTS, StaleApprovalError, closedHeadApprovalBody, decideStoredApprovalAwait, decideStoredApprovalResolveLocal, parseStoredHeadApprovalBody, pendingApproval, planStoredApprovalDecide, toTaskApprovalRecord, validateApprovalAwaitInput, } from './head-approval.js';
+export { APPROVAL_EXTENSION_AREA, MAX_APPROVAL_VERDICTS, StaleApprovalError, closedHeadApprovalBody, decideStoredApprovalAwait, decideStoredApprovalResolveLocal, parseStoredHeadApprovalBody, pendingApproval, planStoredApprovalDecide, toTaskApprovalRecord, validateApprovalAwaitInput, } from './head-approval.js';
 export type { HeadApprovalHostDecidePlan, HeadApprovalTransition, PendingApproval, StoredApprovalRequest, StoredApprovalVerdict, StoredHeadApprovalBody, TaskApprovalAwaitInput, TaskApprovalDecideInput, TaskApprovalDecideResult, TaskApprovalInboundResult, TaskApprovalRecord, TaskApprovalResolveLocalInput, TaskApprovalStore, } from './head-approval.js';
 export { SteerRejectedError } from './steer-control.js';
 export type { SteerRejectionCode } from './steer-control.js';
-export { assertTaskAttemptListLimit, DEFAULT_ACTIVITY_BOUNDS, DEFAULT_ACTIVITY_TTL_MS, DEFAULT_BOARD_CHANNEL_MAX_BYTES, DEFAULT_BOARD_TITLE_MAX_BYTES, DEFAULT_PRESENCE_DETAIL_MAX_BYTES, DEFAULT_PRESENCE_MINIMUM_INTERVAL_MS, DEFAULT_PRESENCE_TTL_MS, } from './coordination.js';
-export type { ActivityBounds } from './coordination.js';
+export { assertTaskAttemptListLimit, DEFAULT_BOARD_CHANNEL_MAX_BYTES, DEFAULT_BOARD_TITLE_MAX_BYTES, DEFAULT_PRESENCE_DETAIL_MAX_BYTES, DEFAULT_PRESENCE_MINIMUM_INTERVAL_MS, DEFAULT_PRESENCE_TTL_MS, } from './coordination.js';
 export { TRUTH_BATCH_MAX_RECORDS, TRUTH_LABEL_MAX_LENGTH, TRUTH_MANIFEST_MAX_LIMIT, TRUTH_RECORD_KEY_MAX_LENGTH, TRUTH_REQUEST_ID_MAX_LENGTH, TruthBodyInputSchema, TruthCommitResponseSchema, TruthRecordKeySchema, TruthRecordMetadataSchema, TruthWriteRequestSchema, truthManifestMetadata, truthRecordMetadata, } from './truth/contract.js';
 export { DEFAULT_MAX_TRUTH_REQUEST_BYTES, DEVICE_PROOF_HEADER, MAX_DEVICE_PROOF_HEADER_BYTES, } from './handlers/truth.js';
 export type { PreparedTruthWrite, TruthBodyInput, TruthCommitInput, TruthCommitResponse, TruthCommitResult, TruthCommitter, TruthObjectDownloads, TruthRecordMetadata, TruthWriteRequest, } from './truth/contract.js';
@@ -2622,7 +2615,22 @@ export declare class ProcessLocalSaasHostStore implements SaasHostStore {
 export declare function createProcessLocalSaasHostStore(): ProcessLocalSaasHostStore;
 // ==== @byok-sdk/cloud dist/stores/saas-host-port.d.ts ====
 import type { TenantId } from '@byok-sdk/core';
-import type { TerminalResult } from '../terminal-result.js';
+// support
+export interface StoredTerminalResult {
+    readonly taskId: string;
+    readonly state: 'complete' | 'failed' | 'cancelled';
+    readonly artifactRefs?: readonly {
+        readonly contentHash: string;
+        readonly contentType?: string;
+    }[];
+    readonly document?: unknown;
+    readonly summary?: string;
+    readonly finalMessage?: string;
+    readonly reason?: string;
+    readonly terminalCause?: string;
+    readonly retryable?: boolean;
+    readonly recordedAt: string;
+}
 export type CapabilityActor = 'person' | 'bot' | 'routine';
 export interface TenantCapabilityGrant {
     readonly tenantId: TenantId;
@@ -2639,7 +2647,7 @@ export interface TenantExecutionReceipt {
     readonly accountId?: string;
     readonly accountLabel?: string;
     readonly status: 'offered' | 'complete' | 'failed' | 'cancelled';
-    readonly result?: TerminalResult;
+    readonly result?: StoredTerminalResult;
     readonly recordedAt: string;
 }
 export type SaasHostTaskOwnership = 'owned' | 'missing' | 'conflict';

@@ -1,11 +1,12 @@
-import {
-  DEFAULT_ACTIVITY_TTL_MS,
-  type AgentMessageDraftApplyInput,
-  type AgentMessageDraftApplyResult,
-  type AgentMessageDraftRow,
-  type AgentMessageDraftStore,
+import type {
+  AgentMessageDraftApplyInput,
+  AgentMessageDraftApplyResult,
+  AgentMessageDraftRow,
+  AgentMessageDraftStore,
 } from '@byok-sdk/cloud';
 import { tenantKey, type Clock, type TenantId } from '@byok-sdk/core';
+
+const AGENT_MESSAGE_DRAFT_TTL_MS = 10 * 60_000;
 
 const ROWS = new WeakMap<ProcessLocalAgentMessageDraftStore, Map<string, AgentMessageDraftRow>>();
 
@@ -29,7 +30,7 @@ export class ProcessLocalAgentMessageDraftStore implements AgentMessageDraftStor
       if (input.offset !== 0) return 'gap';
       row = { taskId: input.taskId, deviceId: input.deviceId, agentRef: { ...input.agentRef }, revision: input.revision,
         text: '', byteCount: 0, state: 'open', updatedAt: input.now,
-        expiresAt: new Date(Date.parse(input.now) + DEFAULT_ACTIVITY_TTL_MS).toISOString() };
+        expiresAt: new Date(Date.parse(input.now) + AGENT_MESSAGE_DRAFT_TTL_MS).toISOString() };
     } else {
       if (input.revision < row.revision || input.offset < row.byteCount) return 'stale';
       if (row.state !== 'open') return row.state;
@@ -45,7 +46,7 @@ export class ProcessLocalAgentMessageDraftStore implements AgentMessageDraftStor
     }
     this.#rows.set(key, { ...row, text: row.text + input.text, byteCount,
       state: input.overflow ? 'overflow' : 'open', updatedAt: input.now,
-      expiresAt: new Date(Date.parse(input.now) + DEFAULT_ACTIVITY_TTL_MS).toISOString() });
+      expiresAt: new Date(Date.parse(input.now) + AGENT_MESSAGE_DRAFT_TTL_MS).toISOString() });
     return 'applied';
   }
 

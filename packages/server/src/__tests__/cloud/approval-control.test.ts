@@ -11,10 +11,11 @@ import { createEnvelope } from '@byok-sdk/protocol';
 import { describe, expect, it } from 'vitest';
 import { isCloudError } from '../../../../cloud/src/errors';
 import {
-  APPROVAL_SUMMARY_MAX_BYTES,
   StaleApprovalError,
   validateApprovalAwaitInput,
 } from '../../../../cloud/src/head-approval';
+
+const APPROVAL_SUMMARY_MAX_BYTES = 16 * 1024;
 import { handleInboundEnvelope } from '../../../../cloud/src/inbound';
 import { tenantStoresFor } from '../../../../cloud/src/tenant-stores';
 import {
