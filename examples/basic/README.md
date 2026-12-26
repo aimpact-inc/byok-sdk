@@ -1,10 +1,10 @@
 # @byok-sdk/example-basic
 
 End-to-end demo for the BYOK SDK.
-A hono server embeds `@byok-sdk/server`'s self-hosted façade over the shared
-`@byok-sdk/cloud` domain kernel and serves a single plain-HTML/JS page (no
+A hono server embeds `@byok-sdk/host`'s self-hosted façade over the shared
+`@byok-sdk/kernel` domain kernel and serves a single plain-HTML/JS page (no
 frontend build step). A separate `byok-agent` daemon process (from
-`@byok-sdk/client`) runs on "the user's machine", uses authenticated
+`@byok-sdk/cli`) runs on "the user's machine", uses authenticated
 long-poll HTTP for both directions, and drives the local coding-agent
 runtimes it detects (`pi`, `claude`, `codex`).
 
@@ -59,11 +59,11 @@ cat > /tmp/byok-example-config.json <<'EOF'
 EOF
 
 # Get a pairing code from the web page (step 1 below) first, then:
-node packages/client/dist/bin/byok-agent.js pair <code> --server http://localhost:8787 --config /tmp/byok-example-config.json
-node packages/client/dist/bin/byok-agent.js start --config /tmp/byok-example-config.json
+node packages/cli/dist/bin/byok-agent.js pair <code> --server http://localhost:8787 --config /tmp/byok-example-config.json
+node packages/cli/dist/bin/byok-agent.js start --config /tmp/byok-example-config.json
 ```
 
-(`@byok-sdk/client` ships the `byok-agent` bin; an installed copy takes the same
+(`@byok-sdk/cli` ships the `byok-agent` bin; an installed copy takes the same
 `pair` and `start` arguments. Invoking `dist/bin/byok-agent.js` directly here
 avoids requiring a global or linked install for the demo.)
 
@@ -124,7 +124,7 @@ Committed artifact links continue to resolve from the same database.
 
 Existing schema v1/v2 files without coordination history require explicit adoption before this example can
 start. Stop all writers and follow the one-shot migration instructions in
-`packages/server/README.md`; the example does not automatically migrate storage.
+`docs/host-local-storage-layout.md`; the example does not automatically migrate storage.
 
 `GET /api/blobs/:blobId/url` now uses the trusted embedder blob surface and
 returns a committed blob's signed URL, or `404` when no downloadable blob is
@@ -150,7 +150,7 @@ behavior, not a bug.
 `pi` (`@earendil-works/pi-coding-agent`) already ships a **built-in**
 `zai` provider — no extension, no `models.json`, no code change anywhere in
 this SDK is needed. The pinned pi release (1.9.1, `piRuntimePin` in
-`@byok-sdk/client`) defines it as:
+`@byok-sdk/worker`) defines it as:
 
 ```
 provider: "zai", api: "openai-completions", baseUrl: "https://api.z.ai/api/coding/paas/v4"
@@ -205,12 +205,12 @@ once, rather than something byok selects per task:
 
    (Want full isolation from your real `~/.pi/agent/`? Run the daemon with
    `HOME` pointed at a scratch directory instead, e.g.
-   `HOME=/tmp/byok-glm-home node packages/client/dist/bin/byok-agent.js start ...`,
+   `HOME=/tmp/byok-glm-home node packages/cli/dist/bin/byok-agent.js start ...`,
    and put `.pi/agent/settings.json` under that scratch `HOME` instead.)
 
 3. **Do not set `BYOK_PI_BIN`** for this — leave it unset so
    `resolvePiBin()` selects the `pi` executable of the pinned
-   `@earendil-works/pi-coding-agent` package installed with `@byok-sdk/client`.
+   `@earendil-works/pi-coding-agent` package installed with `@byok-sdk/worker`.
    There is deliberately no lookup of a globally installed `pi`.
 
 4. Run the daemon exactly as in "Run it" above (`pair` then `start`) with

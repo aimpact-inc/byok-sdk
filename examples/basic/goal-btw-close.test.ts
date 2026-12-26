@@ -5,10 +5,6 @@ import type { RuntimeOperationStartInput } from '@byok-sdk/runtime';
 
 const mocks = vi.hoisted(() => ({ spawn: vi.fn() }));
 vi.mock('node:child_process', async importOriginal => ({ ...await importOriginal(), spawn: mocks.spawn }));
-vi.mock('@byok-sdk/client', () => ({
-  freezeRuntimeAdapterDescriptor: (value: unknown) => value,
-  RuntimeDisposalFailure: class extends Error { stage: string; constructor(input: { stage: string; reason: string }) { super(input.reason); this.name = 'RuntimeDisposalFailure'; this.stage = input.stage; } },
-}));
 import { BotStubSession } from './goal-btw.test-support';
 
 afterEach(() => { vi.clearAllMocks(); vi.useRealTimers(); });

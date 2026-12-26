@@ -2,11 +2,11 @@ import { expect, it, vi } from 'vitest';
 import { openHost } from './test-support';
 
 const hints = vi.hoisted(() => ({ dropped: 0 }));
-vi.mock('@byok-sdk/cloud', async importOriginal => {
-  const actual = await importOriginal<typeof import('@byok-sdk/cloud')>();
-  return { ...actual, createInProcessMailboxWake: (...args: Parameters<typeof actual.createInProcessMailboxWake>) => {
-    const wake = actual.createInProcessMailboxWake(...args);
-    return { ...wake, appended() { hints.dropped++; } };
+vi.mock('@byok-sdk/store/sqlite', async importOriginal => {
+  const actual = await importOriginal<typeof import('@byok-sdk/store/sqlite')>();
+  return { ...actual, composeFacadeStores: (...args: Parameters<typeof actual.composeFacadeStores>) => {
+    const stores = actual.composeFacadeStores(...args);
+    return { ...stores, mailboxWake: { ...stores.mailboxWake, appended() { hints.dropped++; } } };
   } };
 });
 

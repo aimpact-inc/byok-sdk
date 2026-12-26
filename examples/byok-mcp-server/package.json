@@ -20,15 +20,14 @@
     "@byok-sdk/example-host-execution-core": "workspace:*",
     "@byok-sdk/host": "workspace:*",
     "@byok-sdk/kernel": "workspace:*",
-    "@byok-sdk/platform": "workspace:*",
-    "@byok-sdk/runtime": "workspace:*",
     "@byok-sdk/store": "workspace:*",
-    "@byok-sdk/testkit": "workspace:*",
-    "@byok-sdk/wire": "workspace:*",
-    "@byok-sdk/worker": "workspace:*"
+    "@byok-sdk/wire": "workspace:*"
   },
   "devDependencies": {
+    "@byok-sdk/platform": "workspace:*",
+    "@byok-sdk/runtime": "workspace:*",
     "@byok-sdk/testkit": "workspace:*",
+    "@byok-sdk/worker": "workspace:*",
     "@hono/node-server": "^2.1.3",
     "@modelcontextprotocol/client": "2.4.0",
     "@types/node": "^24",
