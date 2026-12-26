@@ -48,7 +48,7 @@ Owner rulings（2026-10-07）：
 
 Owner 对 open items 的决定（2026-10-07）：
 
-- **D1 Codex sandbox**（2026-12-24 修订）：默认沿用用户 `config.toml` 的审批策略与 sandbox；用户两者都没选 sandbox（`sandbox_mode` 与 `default_permissions`）时，给工作目录 `workspace-write`（不含系统 `/tmp`）。用户打开 `runWithoutAsking` 后是 `approvalPolicy: never` 加 `danger-full-access`；这一档的 sandbox 还等 [byok-rust#267](https://github.com/aimpact-inc/byok-rust/issues/267) 的 owner 决定。Host 的 `codexSandbox` 只能取 `read-only`、`workspace-write` 或 `inherit`。
+- **D1 Codex sandbox**（2026-12-24 修订）：默认沿用用户 `config.toml` 的审批策略与 sandbox；用户两者都没选 sandbox（`sandbox_mode` 与 `default_permissions`）时，给工作目录 `workspace-write`（不含系统 `/tmp`）。用户打开 `runWithoutAsking` 后是 `approvalPolicy: never` 加 `danger-full-access`，即使用户配置了 `sandbox_mode` 也一样。用户自定的规则仍然有效，见 [2026-12-24 的决定](https://github.com/aimpact-inc/byok-rust/issues/267#issuecomment-8031344811)。Host 的 `codexSandbox` 只能取 `read-only`、`workspace-write` 或 `inherit`。
 - **D2 环境**：跟随 OAR。继承完整环境，移除 `CLAUDECODE`；#399 owner-approved amendment：最后覆盖 `TMPDIR`/`TEMP`/`TMP` 到该 Execution 的受管 runtime 目录，保留默认 24 小时 disposal 后 TTL，不限制 detached shell 语义。保留 `BYOK_*` deny（SDK key custody）。
 - **D3 API keys**：跟随 OAR。Claude 与 Codex 不剥离 provider key。Pi BYOK lane 保留它的 key custody。
 - **D4 Agent egress**：跟随 OAR（「nothing gated, nothing dropped」）。记录原样发给 Host。删除 egress sanitizer 与默认内容省略。保留 spool 与 backpressure。
