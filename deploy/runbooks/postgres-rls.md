@@ -1,7 +1,7 @@
 # Postgres row-level security — optional hardening, not relied upon
 
 > **Status**: documented, deliberately not enabled
-> **Applies to**: any hosted deployment of `deploy/sql/` + `@byok-sdk/cloud-dataplane`
+> **Applies to**: any hosted deployment of `deploy/sql/` + `@byok-sdk/store`
 > **Sprint box**: S4A.5 "Postgres optional RLS hardening documented but not relied upon"
 
 ## The ruling
@@ -9,11 +9,11 @@
 Tenant isolation in this system is enforced by three layers, none of which is RLS:
 
 1. **The port contract.** Every store method's first parameter is a required `TenantId`
-   (`packages/cloud/src/stores/ports.ts`, `packages/core/src/stores.ts`), with two documented
+   (`packages/store/src/stores.ts`, `packages/store/src/ports-contract.ts`), with two documented
    pre-tenant exceptions whose credential is itself what resolves the tenant.
 2. **The tenant facade.** A handler never holds a `TenantId`. It receives `TenantStores`, built
    only from an authenticated `Principal`, with the tenant pre-applied to every method
-   (`packages/cloud/src/tenant-stores.ts`); `constraints.test.ts` asserts no handler names a
+   (`packages/store/src/tenant-stores.ts`); `constraints.test.ts` asserts no handler names a
    `TenantId` at all.
 3. **The key discipline, machine-checked.** Every tenant-owned table's primary key and every
    UNIQUE index starts with `tenant_id`, asserted against `pg_index`/`pg_constraint` by
@@ -82,7 +82,7 @@ relied upon are verified by:
 
 - `bun run test` — the conformance suite's tenant-isolation dimension on both compositions
   (`packages/conformance/src/cloud/tenant-isolation.ts`, `.../core/tenant-isolation.ts`).
-- `packages/cloud-dataplane/src/__tests__/invariants.test.ts` — the catalog assertions in
+- `packages/store/src/__tests__/invariants.test.ts` — the catalog assertions in
   `tests/sql/control_plane_invariants.sql`, including its own mutation check.
-- `packages/cloud-dataplane/src/__tests__/object-suite.test.ts` — the object plane's tenant
+- `packages/store/src/__tests__/object-suite.test.ts` — the object plane's tenant
   binding, adjudicated by the object store rather than by us.

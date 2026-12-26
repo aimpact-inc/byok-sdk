@@ -2,7 +2,7 @@
 
 本指引由 BYOK SDK 维护。SDK 负责交付可复用诊断、有限修复、接入方法及验收边界；下游负责将这些能力接入自己的身份、授权、安装方式和用户界面。缺少通用能力时，由 SDK 补齐接口与证据，不能要求每个下游自行实现 journal 修复或猜测 Agent 健康。
 
-适用范围：当前仓库的 `@byok-sdk/client` CLI。本文不是已发布版本或下游上线证明；集成验收必须绑定下游实际打包的 SDK/CLI 版本。产品权威见 [spec](spec.md)，本地运维细节见 [self-hosted runbook](../deploy/runbooks/self-hosted-operations.md)，云端故障另见 [hosted runbook](../deploy/runbooks/hosted-operations.md)。
+适用范围：当前仓库的 `@byok-sdk/cli` CLI。本文不是已发布版本或下游上线证明；集成验收必须绑定下游实际打包的 SDK/CLI 版本。产品权威见 [spec](spec.md)，本地运维细节见 [self-hosted runbook](../deploy/runbooks/self-hosted-operations.md)，云端故障另见 [hosted runbook](../deploy/runbooks/hosted-operations.md)。
 
 集成中发现问题或缺少 SDK 通用能力时，按[上游需求提交指南](upstream-requests.md)
 创建 GitHub Issue，附实际版本、脱敏证据和可验证的期望结果。
@@ -23,7 +23,7 @@
 公开入口是 `diagnoseDevice` 与 `repairDeviceEnrollmentMetadata`（package root export）；`DiagnosticsSnapshot` 现已导出为只读诊断结果类型。内部 `collectDiagnostics` 仍不应 deep-import。嵌入式宿主向 `diagnoseDevice` 提供实际使用的 adapters，避免用默认 bundled probe 冒充自定义 adapter 状态。单文件宿主直接调用 API；`runSdkReservedHelperCommand` 不接管 doctor。
 
 ```ts
-import { diagnoseDevice, repairDeviceEnrollmentMetadata, DeviceMetadataRepairError } from '@byok-sdk/client';
+import { diagnoseDevice, repairDeviceEnrollmentMetadata, DeviceMetadataRepairError } from '@byok-sdk/cli';
 
 // config 和 adapters 来自本地宿主实际配置。
 const report = await diagnoseDevice(config, { adapters });
@@ -145,7 +145,7 @@ byok-agent doctor --repair restore-enrollment-metadata --expected-device-id DEVI
 import {
   quarantineDeviceOperationalHealth, exportDeviceSupportBundle,
   archiveAgentTerminalMessages, DeviceOperatorError,
-} from '@byok-sdk/client';
+} from '@byok-sdk/cli';
 
 // Host 先取得用户确认，并通过其原 service manager 停止设备 daemon。
 const healthReceipt = await quarantineDeviceOperationalHealth(config, { confirmed: true });
@@ -177,7 +177,7 @@ const archiveReceipt = await archiveAgentTerminalMessages(config, {
 记录不改变 terminal 类型、`retryable`、outcome 应用和 K4 结论，也不触发重跑。它不上 wire。记录只有计数和封闭的原因码，不含工具名、工具输入输出、路径或错误文本。
 
 ```ts
-import type { ExecutionRecord } from '@byok-sdk/client';
+import type { ExecutionRecord } from '@byok-sdk/device';
 // { taskId, terminal: 'complete' | 'failed' | 'cancelled',
 //   status: 'complete' | 'partial' | 'unknown', source: 'event-stream' | 'none',
 //   gaps: Array<{ reason, count }>, unknownReason?: 'source_not_declared' | 'evidence_missing' | 'evidence_overflow' }
@@ -193,7 +193,7 @@ import type { ExecutionRecord } from '@byok-sdk/client';
 | Topology H 的宿主服务 | 读不到 | 记录不离开设备。宿主服务按 `unknown` 处理，不能从 terminal 推出 `complete` |
 
 ```ts
-import type { DaemonEvent } from '@byok-sdk/client';
+import type { DaemonEvent } from '@byok-sdk/device';
 
 // daemon 是宿主自己 createDaemon(config) 得到的实例。
 const records = new Map<string, Extract<DaemonEvent, { kind: 'execution-record' }>>();
@@ -272,10 +272,10 @@ await daemon.start();
 
 ## 源码与 SDK 回归入口
 
-- [CLI 路由](../packages/client/src/bin/byok-agent.ts)、[doctor 执行](../packages/client/src/bin/commands/doctor.ts)
-- [diagnostics collector / fix](../packages/client/src/diagnostics/diagnostics.ts)、[support bundle](../packages/client/src/diagnostics/support-bundle.ts)
-- [public exports](../packages/client/src/index.ts)、[package exports](../packages/client/package.json)
-- [journal recovery contract](../packages/client/src/daemon/journal/journal.ts)
-- [diagnostics tests](../packages/client/src/__tests__/diagnostics.test.ts)、[support bundle tests](../packages/client/src/__tests__/support-bundle.test.ts)
-- [execution record](../packages/client/src/daemon/execution-record.ts)、[DaemonEvent](../packages/client/src/daemon/observer.ts)、[DaemonRecord](../packages/client/src/daemon/daemon-record.ts)
-- [execution record tests](../packages/client/src/__tests__/execution-record.test.ts)、[TaskRunner tests](../packages/client/src/__tests__/task-runner-execution-record.test.ts)、[Pi tests](../packages/client/src/__tests__/pi-execution-record.test.ts)、[K4 conclusion test](../examples/host-execution-core/src/execution-record.test.ts)
+- [CLI 路由](../packages/cli/src/bin/byok-agent.ts)、[doctor 执行](../packages/cli/src/bin/commands/doctor.ts)
+- [diagnostics collector / fix](../packages/cli/src/diagnostics/diagnostics.ts)、[support bundle](../packages/cli/src/diagnostics/support-bundle.ts)
+- [public exports](../packages/cli/src/index.ts)、[package exports](../packages/cli/package.json)
+- [journal recovery contract](../packages/device/src/daemon/journal/journal.ts)
+- [diagnostics tests](../packages/cli/src/__tests__/diagnostics.test.ts)、[support bundle tests](../packages/cli/src/__tests__/support-bundle.test.ts)
+- [execution record](../packages/device/src/daemon/execution-record.ts)、[DaemonEvent](../packages/device/src/daemon/observer.ts)、[DaemonRecord](../packages/device/src/daemon/daemon-record.ts)
+- [execution record tests](../packages/cli/src/__tests__/execution-record.test.ts)、[TaskRunner tests](../packages/device/src/__tests__/task-runner-execution-record.test.ts)、[Pi tests](../packages/worker/src/__tests__/pi-execution-record.test.ts)、[K4 conclusion test](../examples/host-execution-core/src/execution-record.test.ts)

@@ -17,7 +17,7 @@ Operational contract for S4B-c on the Postgres + R2 composition. Authorities:
 3. Call the kernel from one hosted scheduler per tenant:
 
 ```ts
-// `policy` is the tenant's `RetentionPolicy` (from `@byok-sdk/cloud`), as the Host stores it.
+// `policy` is the tenant's `RetentionPolicy` (from `@byok-sdk/host`), as the Host stores it.
 const report = await cloud.runMaintenance({ tenant, now, policy, limit: 500 });
 ```
 

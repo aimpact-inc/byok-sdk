@@ -1,23 +1,23 @@
-import { OPENCODE_RUNTIME_CAPABILITIES } from '@byok-sdk/worker';
-import { MINIMUM_OPENCODE_VERSION } from '@byok-sdk/worker';
+import { OPENCODE_RUNTIME_CAPABILITIES } from '../../packages/worker/src/adapters/opencode/opencode-capabilities.ts';
+import { MINIMUM_OPENCODE_VERSION } from '../../packages/worker/src/adapters/opencode/opencode-version.ts';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { AGY_ABSENT_ISOLATION_SOURCES, AGY_RUNTIME_CAPABILITIES } from '@byok-sdk/worker';
-import { CLAUDE_ABSENT_ISOLATION_SOURCES, CLAUDE_RUNTIME_CAPABILITIES } from '@byok-sdk/worker';
-import { CODEX_ABSENT_ISOLATION_SOURCES, CODEX_RUNTIME_CAPABILITIES } from '@byok-sdk/worker';
-import { DSH_ABSENT_ISOLATION_SOURCES, DSH_RUNTIME_CAPABILITIES } from '@byok-sdk/worker';
-import { GROK_ABSENT_ISOLATION_SOURCES, GROK_RUNTIME_CAPABILITIES } from '@byok-sdk/worker';
+import { AGY_ABSENT_ISOLATION_SOURCES, AGY_RUNTIME_CAPABILITIES } from '../../packages/worker/src/adapters/antigravity/agy-capabilities.ts';
+import { CLAUDE_ABSENT_ISOLATION_SOURCES, CLAUDE_RUNTIME_CAPABILITIES } from '../../packages/worker/src/adapters/claude/claude-capabilities.ts';
+import { CODEX_ABSENT_ISOLATION_SOURCES, CODEX_RUNTIME_CAPABILITIES } from '../../packages/worker/src/adapters/codex/codex-capabilities.ts';
+import { DSH_ABSENT_ISOLATION_SOURCES, DSH_RUNTIME_CAPABILITIES } from '../../packages/worker/src/adapters/dsh/dsh-capabilities.ts';
+import { GROK_ABSENT_ISOLATION_SOURCES, GROK_RUNTIME_CAPABILITIES } from '../../packages/worker/src/adapters/grok/grok-capabilities.ts';
 import {
   PI_ABSENT_ISOLATION_SOURCES,
   PI_DURABLE_RUNTIME_CAPABILITIES,
   PI_RUNTIME_CAPABILITIES,
-} from '@byok-sdk/worker';
-import { MINIMUM_AGY_VERSION } from '@byok-sdk/worker';
-import { MINIMUM_CLAUDE_VERSION } from '@byok-sdk/worker';
-import { MINIMUM_CODEX_VERSION } from '@byok-sdk/worker';
-import { MINIMUM_DSH_VERSION } from '@byok-sdk/worker';
-import { MINIMUM_GROK_VERSION } from '@byok-sdk/worker';
+} from '../../packages/worker/src/adapters/pi/pi-capabilities.ts';
+import { MINIMUM_AGY_VERSION } from '../../packages/worker/src/adapters/antigravity/agy-version.ts';
+import { MINIMUM_CLAUDE_VERSION } from '../../packages/worker/src/adapters/claude/claude-version.ts';
+import { MINIMUM_CODEX_VERSION } from '../../packages/worker/src/adapters/codex/codex-version.ts';
+import { MINIMUM_DSH_VERSION } from '../../packages/worker/src/adapters/dsh/dsh-version.ts';
+import { MINIMUM_GROK_VERSION } from '../../packages/worker/src/adapters/grok/grok-version.ts';
 
 // #1103: the capability matrix table in docs/adapter-capabilities.md is a
 // projection of the adapter capability constants, which are also what each
@@ -26,7 +26,7 @@ import { MINIMUM_GROK_VERSION } from '@byok-sdk/worker';
 // "yes (no source)".
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const DOC = 'docs/adapter-capabilities.md';
-const piPin = JSON.parse(readFileSync(path.join(root, 'packages/client/package.json'), 'utf8')).byok.piRuntimePin;
+const piPin = JSON.parse(readFileSync(path.join(root, 'packages/worker/package.json'), 'utf8')).byok.piRuntimePin;
 
 export const COLUMNS = [
   ['agy', AGY_RUNTIME_CAPABILITIES, MINIMUM_AGY_VERSION, AGY_ABSENT_ISOLATION_SOURCES],

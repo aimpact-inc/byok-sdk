@@ -18,7 +18,7 @@ set -euo pipefail
 # A crash on run 1 (any nonzero exit, or no BYOK_PACKAGING_PROBE marker line
 # printed at all) is the CRITICAL escalation this recipe exists to catch --
 # see examples/packaging/launcher.ts and
-# packages/client/src/adapters/pi/resolve-bin.ts for the boundary being proven.
+# packages/worker/src/adapters/pi/resolve-bin.ts for the boundary being proven.
 #
 # Usage: templates/packaging/bun/smoke-test.sh
 #   (no args -- LAUNCHER_ENTRY / BUN_BIN env vars override the defaults)

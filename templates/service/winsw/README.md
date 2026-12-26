@@ -6,8 +6,8 @@ Windows Service on its own. This recipe uses
 [WinSW](https://github.com/winsw/winsw) — the standard, widely-used .NET
 service wrapper that runs any exe/command as a genuine Windows Service, with
 full SCM integration: crash-restart, logging, boot autostart, `sc.exe`
-queryability. This is a **reference recipe**: `@byok-sdk/client` is an npm
-library (Decision-6 boundary — see the repo root docs).
+queryability. This is a **reference recipe**: `@byok-sdk/platform` and `@byok-sdk/cli` are npm
+libraries (Decision-6 boundary — see the repo root docs).
 
 ## Decision-6 boundary: you bundle WinSW, the SDK generates the config
 
@@ -69,12 +69,12 @@ byok-agent uninstall       --config C:\path\to\your\config.json   # stop + remov
 `--name <svc>` overrides the derived service id (default: your config's
 `productId`); `--winsw-install-dir <path>` overrides where the renamed exe +
 XML land (default: alongside the service's own logs). See
-`packages/client/src/bin/commands/service.ts` for every flag.
+`packages/cli/src/bin/commands/service.ts` for every flag.
 
 ## What gets generated
 
 A WinSW XML descriptor along these lines (see
-`packages/client/src/lifecycle/winsw.ts`'s `generateWinswXml` for the exact,
+`packages/platform/src/lifecycle/winsw.ts`'s `generateWinswXml` for the exact,
 unit-tested template):
 
 ```xml
@@ -195,9 +195,9 @@ development machines cannot execute WinSW at all, so that CI job (not a
 local run) is the real proof this recipe works. It then additionally
 installs a SECOND unpaired scratch service running the real `byok-agent start`,
 pairs it through the service-owned control endpoint against a real, ephemeral
-`@byok-sdk/server`, and confirms `byok-agent
+`@byok-sdk/host` server, and confirms `byok-agent
 status` reaches its control socket live over a Windows named pipe (M4
-Phase 2 — see `packages/client/scripts/control-socket-check.mjs`), before
+Phase 2 — see `packages/cli/scripts/control-socket-check.mjs`), before
 uninstalling that one too.
 
 ## What's explicitly out of scope

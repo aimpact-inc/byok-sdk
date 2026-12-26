@@ -4,8 +4,8 @@ How the hosted mailbox is bounded, who runs the sweep, and the two things an
 operator can get wrong that nothing will warn them about.
 
 Authority: `docs/architecture/sdk-architecture.md` §12.7.3 and §12.7.5, the port
-contract in `packages/core/src/mailbox.ts`, and the Postgres implementation in
-`packages/cloud-dataplane/src/stores/core/mailbox.ts`.
+contract in `packages/store/src/mailbox.ts`, and the Postgres implementation in
+`packages/store/src/stores/core/mailbox.ts`.
 
 ## What the sweep does
 
@@ -129,7 +129,7 @@ One case where the mailbox retires a row that left **no local trace on the
 device**, and it is not a bug in retention — it is a known gap recorded in
 `tasks/todos.md`.
 
-`packages/client/src/daemon/connection-manager.ts:695-702` (`noteSkippedSeq`)
+`packages/device/src/daemon/connection-manager.ts` (`noteSkippedSeq`)
 advances the persisted cursor for an envelope the daemon classified as `task.*`
 but could not parse — a message type from a newer cloud that this build cannot
 execute. The skip path calls `advanceCursor` **without** routing the envelope

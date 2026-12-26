@@ -277,15 +277,17 @@ require `runtimeEntry` and moves the pi-rpc key to private IPC (#385). Keep
 manifests, lock workspace records, version documents and packed internal
 dependencies consistent.
 
-A release set contains nine aligned packages plus keys: ten packages, with
-`@byok-sdk/watch-worker` first published in 0.49.0. From 0.28.2 all
-of them carry one version; `check:release-graph` fails when keys
-differs from the train. `@byok-sdk/implementation-identity` remains retired. Every public package targets
-the dist-tag `latest`. The [reviewed registry baseline](../../scripts/release/registry-expectations.json)
-for 0.57.1 records all ten returning packages with `priorPublication: "existing"`
-and `previousLatest: "0.57.0"`. On 2026-12-21 (UTC), all ten packages shipped
-to npm `latest` `0.57.0` (`03:32:58Z`–`03:44:48Z`) from frozen CI artifact
-`17396927709`.
+A release set contains all twelve aligned public packages (`kernel`, `wire`,
+`platform`, `runtime`, `store`, `worker`, `device`, `host`, `cli`,
+`bot-collaboration`, `market-data`, and `watch-worker`). All twelve carry one
+version (`packages/kernel/package.json`); `check:release-graph` fails on any
+drift. `@byok-sdk/implementation-identity`, `@byok-sdk/cloud-do`, and the seven
+Stage E dissolved names (`core`, `protocol`, `keys`, `client`, `cloud`,
+`cloud-dataplane`, `server`) are retired public names. Every public package
+targets the dist-tag `latest`. The [reviewed registry baseline](../../scripts/release/registry-expectations.json)
+records the current publication expectations for every public package. On
+2026-12-21 (UTC), the pre-Stage-E ten-package train shipped to npm `latest`
+`0.57.0` (`03:32:58Z`–`03:44:48Z`) from frozen CI artifact `17396927709`.
 Recheck registry state before the next publication.
 The [implemented contract](../../scripts/release/registry-contract.mjs) verifies
 package-document absence before a declared first publication, then exact-version
@@ -405,7 +407,7 @@ the committed budgets between releases.
 
 `check:release-graph` (CI and `scripts/release/pack-and-smoke.mjs`) verifies the
 retained Sigstore bundle of every official Pi package in
-`packages/client/src/adapters/pi/official-pi-closure.json` offline, with the
+`packages/worker/src/adapters/pi/official-pi-closure.json` offline, with the
 trusted root bundled in the pinned `sigstore` package. It shares
 `verifyPiProvenance` (`scripts/release/pi-runtime-identity.mjs`) with
 `scripts/release/collect-official-pi-closure.mjs`, so collection and the gate

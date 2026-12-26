@@ -1,17 +1,17 @@
 # Provenance hashes bind original bytes, including line endings.
-packages/client/vendor/** -text
+packages/worker/vendor/** -text
 
 # Tracked layout/source metadata used by the asset build steps.
-packages/client/src/adapters/pi/pi-export-asset-layout.json -text
-packages/client/src/adapters/pi/pi-export-assets.source.json -text
-packages/client/src/adapters/pi/todo-locale-layout.json -text
+packages/worker/src/adapters/pi/pi-export-asset-layout.json -text
+packages/worker/src/adapters/pi/pi-export-assets.source.json -text
+packages/worker/src/adapters/pi/todo-locale-layout.json -text
 
 # Entry contracts compare canonical authored bytes on every checkout platform.
 api-surface/*.d.ts text eol=lf
 /README.md text eol=lf
 /docs/api-surface.md text eol=lf
 packages/*/package.json text eol=lf
-packages/client/src/util/agent-memory-helper-release-pin.ts text eol=lf
-packages/client/native/agent-memory-fs/**/*.rs text eol=lf
-packages/client/native/agent-memory-fs/*.toml text eol=lf
-packages/client/native/agent-memory-fs/Cargo.lock text eol=lf
+packages/platform/src/util/agent-memory-helper-release-pin.ts text eol=lf
+packages/platform/native/agent-memory-fs/**/*.rs text eol=lf
+packages/platform/native/agent-memory-fs/*.toml text eol=lf
+packages/platform/native/agent-memory-fs/Cargo.lock text eol=lf

@@ -20,7 +20,7 @@
 //   bun scripts/soak/client-retention-soak.mjs --tasks 1000
 //   bun scripts/soak/client-retention-soak.mjs --tasks 10000 --out soak-report.json
 //
-// The same tasks also drive the K4 Host ledger (`@byok-sdk/server/execution-core`,
+// The same tasks also drive the K4 Host ledger (`@byok-sdk/host/execution-core`,
 // #1106): each task enqueues and settles one intent through the real transitions,
 // and each batch's results are acknowledged and compacted. The ledger declares no
 // total bound, so only what the code guarantees is asserted: `ignoredWakes` never
@@ -35,27 +35,27 @@
 import { promises as fs, mkdtempSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createEnvelope, WIRE_ADDITIONS } from '../../packages/protocol/dist/index.js';
-import { MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host';
-import { HostLedger } from '@byok-sdk/host/node';
-import { hash } from '@byok-sdk/host';
-import { IGNORED_WAKE_AUDIT_LIMIT, auditIgnoredWake } from '@byok-sdk/host';
-import { enqueue, settle } from '@byok-sdk/host';
-import { AgentHomeManager } from '@byok-sdk/device';
-import { AgentEgressController } from '@byok-sdk/device';
-import { DEFAULT_AGENT_EGRESS_POLICY } from '@byok-sdk/device';
-import { AgentSessionHandoffStore } from '@byok-sdk/device';
-import { ApprovalRegistry } from '@byok-sdk/device';
-import { resolveStorageConfig } from '@byok-sdk/device';
-import { StoragePressure } from '@byok-sdk/device';
-import { createRetentionRegistry } from '@byok-sdk/device';
-import { ScratchRoot } from '@byok-sdk/platform';
-import { RetentionSweeper } from '@byok-sdk/device';
+import { createEnvelope, WIRE_ADDITIONS } from '../../packages/wire/dist/index.js';
+import { MIN_TOMBSTONE_RETENTION_MS } from '../../packages/host/src/execution-core/model.ts';
+import { HostLedger } from '../../packages/host/src/execution-core/ledger.ts';
+import { hash } from '../../packages/host/src/execution-core/model.ts';
+import { IGNORED_WAKE_AUDIT_LIMIT, auditIgnoredWake } from '../../packages/host/src/execution-core/routines.ts';
+import { enqueue, settle } from '../../packages/host/src/execution-core/transitions.ts';
+import { AgentHomeManager } from '../../packages/device/src/agent-home.ts';
+import { AgentEgressController } from '../../packages/device/src/daemon/agent-egress-controller.ts';
+import { DEFAULT_AGENT_EGRESS_POLICY } from '../../packages/device/src/daemon/agent-egress-policy.ts';
+import { AgentSessionHandoffStore } from '../../packages/device/src/daemon/agent-session-handoff-store.ts';
+import { ApprovalRegistry } from '../../packages/device/src/daemon/approvals.ts';
+import { resolveStorageConfig } from '../../packages/device/src/daemon/retention/config.ts';
+import { StoragePressure } from '../../packages/device/src/daemon/retention/pressure.ts';
+import { createRetentionRegistry } from '../../packages/device/src/daemon/retention/producers.ts';
+import { ScratchRoot } from '../../packages/platform/src/daemon/retention/scratch.ts';
+import { RetentionSweeper } from '../../packages/device/src/daemon/retention/sweeper.ts';
 import { testHarnesses } from '../../packages/device/src/__tests__/fixtures/activity-ingress.ts';
-import { TaskRunner } from '@byok-sdk/device';
-import { buildRuntimeEnvironment } from '@byok-sdk/worker';
-import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
-import { AsyncQueue } from '@byok-sdk/worker';
+import { TaskRunner } from '../../packages/device/src/daemon/task-runner.ts';
+import { buildRuntimeEnvironment } from '../../packages/worker/src/runtime/environment.ts';
+import { freezeRuntimeAdapterDescriptor } from '../../packages/runtime/src/types.ts';
+import { AsyncQueue } from '../../packages/worker/src/util/async-queue.ts';
 
 const DAY_MS = 86_400_000;
 const REPORT_SCHEMA = 'byok.client-retention-soak.v1';
