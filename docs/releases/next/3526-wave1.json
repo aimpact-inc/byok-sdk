@@ -1,0 +1,44 @@
+[
+  {
+    "id": "cloud-activity-and-approval-exports",
+    "impact": "breaking",
+    "summary": "Use cloud activity options or the inbound handler defaults and remove imports of the retired cloud constants.",
+    "migration": "docs/releases/next/3526-wave1.md#cloud-activity-and-approval-exports",
+    "items": [
+      "export:@byok-sdk/cloud#APPROVAL_SUMMARY_MAX_BYTES",
+      "export:@byok-sdk/cloud#DEFAULT_ACTIVITY_BOUNDS",
+      "export:@byok-sdk/cloud#DEFAULT_ACTIVITY_TTL_MS",
+      "export:@byok-sdk/cloud#handleInboundEnvelope"
+    ]
+  },
+  {
+    "id": "stored-receipts-and-replay",
+    "impact": "breaking",
+    "summary": "Use the stored receipt projection and provide a Host sequence rebinder for Postgres dead-letter replay.",
+    "migration": "docs/releases/next/3526-wave1.md#stored-receipts-and-replay",
+    "items": [
+      "export:@byok-sdk/cloud-dataplane#PostgresCloudCleanupOptions",
+      "export:@byok-sdk/cloud/experimental/saas-host#TenantExecutionReceipt"
+    ]
+  },
+  {
+    "id": "host-composition-and-provider-types",
+    "impact": "additive",
+    "summary": "Optional Host composition inputs and typed helpers for provider profiles, SQLite and canonical values.",
+    "migration": "docs/releases/next/3526-wave1.md#host-composition-and-provider-types",
+    "items": [
+      "export:@byok-sdk/client#DaemonOverrides",
+      "export:@byok-sdk/client#resolveSdkReservedHelperBin",
+      "export:@byok-sdk/core#isProviderProfileModelId",
+      "export:@byok-sdk/core/sqlite-node#sqliteFileProbe",
+      "export:@byok-sdk/keys#MODEL_PROVIDER_VENDOR_IDS",
+      "export:@byok-sdk/keys#ModelProviderVendorId",
+      "export:@byok-sdk/keys#PI_THINKING_LEVELS",
+      "export:@byok-sdk/keys#ProviderProfileError",
+      "export:@byok-sdk/keys/model-route#MODEL_PROVIDER_VENDOR_IDS",
+      "export:@byok-sdk/keys/model-route#ModelProviderVendorId",
+      "export:@byok-sdk/keys/model-route#PI_THINKING_LEVELS",
+      "export:@byok-sdk/server/execution-core/canonical#sha256Hex"
+    ]
+  }
+]
