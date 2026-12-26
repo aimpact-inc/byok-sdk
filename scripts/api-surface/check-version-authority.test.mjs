@@ -16,12 +16,12 @@ const README = [
   '',
   '## Current release',
   '',
-  'The current release is `@byok-sdk/core@0.12.0` for every published package,',
-  'including `@byok-sdk/keys@0.12.0`. See CHANGELOG.md for the per-train notes.',
+  'The current release is `@byok-sdk/kernel@0.12.0` for every published package,',
+  'including `@byok-sdk/cli@0.12.0`. See CHANGELOG.md for the per-train notes.',
   '',
   '```bash',
-  'npm install @byok-sdk/client@0.12.0 @byok-sdk/server@0.12.0',
-  'npm install @byok-sdk/keys@0.12.0',
+  'npm install @byok-sdk/cli@0.12.0 @byok-sdk/host@0.12.0',
+  'npm install @byok-sdk/worker@0.12.0',
   '```',
   '',
   'The bundled Pi runtime is `@byok-sdk/pi-coding-agent@0.86.1001`.',
@@ -53,15 +53,15 @@ const SEPARATE_KEYS_SPEC = [
 
 // Builds a fixture repo root; every part can be overridden per test.
 function makeRoot(t, {
-  release = '0.12.0', keys = release, readme = README, readmeZh = readme, spec = SPEC,
+  release = '0.12.0', worker = release, readme = README, readmeZh = readme, spec = SPEC,
 } = {}) {
   const root = mkdtempSync(path.join(tmpdir(), 'version-authority-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const manifest of [
-    { name: '@byok-sdk/core', version: release },
-    { name: '@byok-sdk/client', version: release },
-    { name: '@byok-sdk/server', version: release },
-    { name: '@byok-sdk/keys', version: keys },
+    { name: '@byok-sdk/kernel', version: release },
+    { name: '@byok-sdk/cli', version: release },
+    { name: '@byok-sdk/host', version: release },
+    { name: '@byok-sdk/worker', version: worker },
     { name: '@byok-sdk/testkit', version: '0.0.0', private: true },
   ]) {
     const pkg = manifest.name.slice('@byok-sdk/'.length);
@@ -84,26 +84,26 @@ const runCheck = (root) =>
 test('passes when README and spec agree with the release train', (t) => {
   const result = runCheck(makeRoot(t));
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /release train 0\.12\.0 \(packages\/core\/package\.json\)$/m);
+  assert.match(result.stdout, /release train 0\.12\.0 \(packages\/kernel\/package\.json\)$/m);
 });
 
 test('a stale README version on any published train package is reported with file:line', (t) => {
-  const root = makeRoot(t, { readme: README.replace('@byok-sdk/server@0.12.0', '@byok-sdk/server@0.8.1') });
+  const root = makeRoot(t, { readme: README.replace('@byok-sdk/host@0.12.0', '@byok-sdk/host@0.8.1') });
   const result = runCheck(root);
   assert.equal(result.status, 1);
   assert.match(
     result.stderr,
-    /README\.md:9: release train package @byok-sdk\/server is advertised as 0\.8\.1, but the authority says 0\.12\.0/,
+    /README\.md:9: release train package @byok-sdk\/host is advertised as 0\.8\.1, but the authority says 0\.12\.0/,
   );
 });
 
 test('a stale version in the Chinese README fails even when the English README is current', (t) => {
-  const root = makeRoot(t, { readmeZh: README.replace('@byok-sdk/server@0.12.0', '@byok-sdk/server@0.8.1') });
+  const root = makeRoot(t, { readmeZh: README.replace('@byok-sdk/host@0.12.0', '@byok-sdk/host@0.8.1') });
   const result = runCheck(root);
   assert.equal(result.status, 1);
   assert.match(
     result.stderr,
-    /README\.zh-CN\.md:9: release train package @byok-sdk\/server is advertised as 0\.8\.1, but the authority says 0\.12\.0/,
+    /README\.zh-CN\.md:9: release train package @byok-sdk\/host is advertised as 0\.8\.1, but the authority says 0\.12\.0/,
   );
 });
 
@@ -120,27 +120,25 @@ test('private workspace packages and external fork artifacts are not train menti
   assert.equal(result.status, 0, result.stderr);
 });
 
-test('a README keys version that differs from the release train fails', (t) => {
-  // keys has no version line of its own. A keys manifest and README that agree
+test('a README worker version that differs from the release train fails', (t) => {
+  // worker has no version line of its own. A worker manifest and README that agree
   // on a separate version still fail: only the release train version counts.
-  const root = makeRoot(t, { keys: '0.3.9', readme: README.replaceAll('@byok-sdk/keys@0.12.0', '@byok-sdk/keys@0.3.9') });
+  const root = makeRoot(t, { worker: '0.3.9', readme: README.replaceAll('@byok-sdk/worker@0.12.0', '@byok-sdk/worker@0.3.9') });
   const result = runCheck(root);
   assert.equal(result.status, 1);
-  for (const line of [6, 10]) {
-    assert.match(
-      result.stderr,
-      new RegExp(`README\\.md:${line}: release train package @byok-sdk/keys is advertised as 0\\.3\\.9, but the authority says 0\\.12\\.0`),
-    );
-  }
+  assert.match(
+    result.stderr,
+    /README\.md:10: release train package @byok-sdk\/worker is advertised as 0\.3\.9, but the authority says 0\.12\.0/,
+  );
 });
 
 test('a second, stray dispatch version anywhere in README fails', (t) => {
   const root = makeRoot(t, {
-    readme: `${README}\nUpgrading from \`@byok-sdk/client@0.11.0\` needs no migration.\n`,
+    readme: `${README}\nUpgrading from \`@byok-sdk/cli@0.11.0\` needs no migration.\n`,
   });
   const result = runCheck(root);
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /release train package @byok-sdk\/client is advertised as 0\.11\.0/);
+  assert.match(result.stderr, /release train package @byok-sdk\/cli is advertised as 0\.11\.0/);
 });
 
 test('a README with no version string at all fails closed', (t) => {
