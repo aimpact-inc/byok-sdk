@@ -190,6 +190,8 @@ export type {
   TurnEnd,
   TurnRow,
 } from './row-store/types.js';
+export { TeamModeError, teamSnapshot } from './rules/team.js';
+export type { TeamModeCode, TeamSnapshot, TeamSnapshotBot } from './rules/team.js';
 export {
   applyHomeTerminal,
   applyManagement,

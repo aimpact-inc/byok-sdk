@@ -36,6 +36,31 @@ export type Conclusion = 'succeeded' | 'failed' | 'declined' | 'cancelled' | 'ex
 export interface RetryPolicy { maxAttempts: number; delaysMs: number[]; retryFailures: boolean }
 export const DEFAULT_RETRY: RetryPolicy = { maxAttempts: 3, delaysMs: [300_000, 900_000], retryFailures: false };
 export const MIN_TOMBSTONE_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+
+export interface ApplicationRowEntry {
+  readonly key: string;
+  readonly body: string;
+}
+
+export type TombstoneKind = 'intent' | 'application' | 'slot';
+
+/** A tombstone stored in `extension_rows` (`area = 'k4.retired'`). */
+export interface LedgerDumpTombstone { kind: TombstoneKind | 'row'; identity: string; expiresAt: number | null }
+
+/** The registered veto refused one identity. The whole compaction rolls back. */
+export class CompactVetoError extends Error {
+  readonly code = 'compact_vetoed' as const;
+  constructor(readonly intentKey: string, reason: string) { super(`Compaction refused: ${reason}`); this.name = 'CompactVetoError'; }
+}
+
+/** A retired intent key, or a routine occurrence key outside its occurrence, cannot admit new work. */
+export class RetiredIntentIdentityError extends Error {
+  readonly code = 'retired_intent_identity' as const;
+  constructor() {
+    super('Retired intent identity cannot be reused');
+    this.name = 'RetiredIntentIdentityError';
+  }
+}
 export interface IntentInput {
   key: string;
   source: 'user' | 'bot' | 'routine';

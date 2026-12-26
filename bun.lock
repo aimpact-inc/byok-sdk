@@ -235,9 +235,17 @@
         "vitest": "^5.1.0",
       },
       "peerDependencies": {
+        "@byok-sdk/device": "workspace:*",
+        "@byok-sdk/platform": "workspace:*",
+        "@byok-sdk/runtime": "workspace:*",
+        "@byok-sdk/worker": "workspace:*",
         "@hono/node-server": "^2.1.6",
       },
       "optionalPeers": [
+        "@byok-sdk/device",
+        "@byok-sdk/platform",
+        "@byok-sdk/runtime",
+        "@byok-sdk/worker",
         "@hono/node-server",
       ],
     },

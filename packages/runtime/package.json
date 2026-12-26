@@ -25,6 +25,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./provider-profile": {
+      "types": "./dist/provider-profile-entry.d.ts",
+      "import": "./dist/provider-profile-entry.js"
+    },
     "./testing": {
       "types": "./dist/testing/stub-runtime-descriptor.d.ts",
       "import": "./dist/testing/stub-runtime-descriptor.js"
@@ -40,8 +44,8 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsup && tsc -p tsconfig.build.json",
-    "dev": "tsup --watch",
+    "build": "rm -rf dist && tsup && tsc -p tsconfig.build.json && node -e \"const fs=require('node:fs'),p=require('node:path');for(const f of ['runtime-contract/runtime-version-tokens.d.ts','runtime/compare-runtime-semver.d.ts']){fs.mkdirSync(p.dirname('dist/'+f),{recursive:true});fs.copyFileSync('src/'+f,'dist/'+f);}\"",
+    "dev": "rm -rf dist && tsup --watch",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",

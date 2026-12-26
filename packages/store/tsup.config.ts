@@ -11,7 +11,7 @@ export default defineConfig([
     sourcemap: true,
     clean: false,
     splitting: true,
-    treeshake: { moduleSideEffects: id => !/^\.\/chunk-[^/]+\.js$/.test(id) },
+    treeshake: { moduleSideEffects: id => !(/(?:^|\/)chunk-[^/]+\.js$/.test(id) || id.startsWith('@byok-sdk/')) },
     minifyWhitespace: true,
     esbuildOptions(options) {
       options.legalComments = 'inline';
@@ -27,7 +27,7 @@ export default defineConfig([
     sourcemap: true,
     clean: false,
     splitting: true,
-    treeshake: true,
+    treeshake: { moduleSideEffects: id => !(/(?:^|\/)chunk-[^/]+\.js$/.test(id) || id.startsWith('@byok-sdk/')) },
     minifyWhitespace: true,
     esbuildPlugins: [{
       name: 'shared-neutral-modules',

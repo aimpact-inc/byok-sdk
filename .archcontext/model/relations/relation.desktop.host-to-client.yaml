@@ -1,9 +1,0 @@
-{
-  "schemaVersion": "archcontext.relation/v1",
-  "id": "relation.desktop.host-to-client",
-  "kind": "depends-on",
-  "source": "component.desktop.host",
-  "target": "module.sdk.client",
-  "synchrony": "synchronous",
-  "intent": "Compose the device daemon, the Host layout and SDK hosting for the local Host."
-}

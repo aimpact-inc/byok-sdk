@@ -109,7 +109,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsup && node scripts/check-adapters-entry.mjs --build-todo && node scripts/build-todo-assets.mjs && node scripts/build-pi-export-assets.mjs && node scripts/build-pi-jiti-seed.mjs && tsc -p tsconfig.build.json && node scripts/check-adapters-entry.mjs",
+    "build": "tsup && node scripts/check-adapters-entry.mjs --build-todo && node scripts/build-todo-assets.mjs && node scripts/build-pi-export-assets.mjs && node scripts/build-pi-jiti-seed.mjs && tsc -p tsconfig.build.json && node -e \"const fs=require('node:fs');fs.mkdirSync('dist/adapters/pi',{recursive:true});fs.copyFileSync('src/adapters/pi/jiti-seed.d.mts','dist/adapters/pi/jiti-seed.d.mts');\" && node scripts/check-adapters-entry.mjs",
     "dev": "tsup --watch",
     "test": "vitest run",
     "test:watch": "vitest",
