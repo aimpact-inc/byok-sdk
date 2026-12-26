@@ -53,7 +53,7 @@ import { admitBot, admitDevice, deviceRefusal } from './topology.js';
 import { refuseExported } from './switch.js';
 import { admitUserInput, type CoalescePolicy } from './coalesce.js';
 import type { ChannelOptions } from './channel.js';
-import { enablePush, promoteStaged, queueDelivery, resendUnknown, revokePush } from './delivery-routing.js';
+import { enablePush, promoteStaged, queueDelivery, resendUnknown, revokePush, withholdTaskStaged } from './delivery-routing.js';
 import type { BotExecutionTemplate, ThreadProviderSelection } from './providers.js';
 import type {
   AgentMessageInput,
@@ -102,11 +102,12 @@ export function deliverPortForHost(
   now: () => number,
   state: CollaborationState,
   taskId: string,
-): Pick<CommandPorts, 'deliver' | 'promote'> {
+): Pick<CommandPorts, 'deliver' | 'promote' | 'withholdStaged'> {
   if (!channel) return {};
   return {
     deliver: (turn, key, text, staged) => queueDelivery(ledgerState, state, turn, taskId, key, text, now(), staged, channel.threadLink)?.id,
     promote: id => promoteStaged(state, id),
+    withholdStaged: id => withholdTaskStaged(state, id),
   };
 }
 
@@ -242,7 +243,7 @@ export interface BotOutcomeContext {
     command: Command,
     ports: Omit<CommandPorts, 'now'>,
   ) => CommitResult;
-  readonly deliverPort: (ledger: LedgerState, state: CollaborationState, taskId: string) => Pick<CommandPorts, 'deliver' | 'promote'>;
+  readonly deliverPort: (ledger: LedgerState, state: CollaborationState, taskId: string) => Pick<CommandPorts, 'deliver' | 'promote' | 'withholdStaged'>;
   readonly selectProviders: (state: CollaborationState, botId: string, now?: number) => ThreadProviderSelection<{ readonly key: string }>;
   readonly schedulerFacts: (s: LedgerState, thread: Thread) => ThreadRuntimeFacts;
 }
@@ -334,7 +335,7 @@ export function applyHostMessage(
     command: Command,
     ports: Omit<CommandPorts, 'now'>,
   ) => CommitResult,
-  deliverPort: (ledger: LedgerState, state: CollaborationState, taskId: string) => Pick<CommandPorts, 'deliver' | 'promote'>,
+  deliverPort: (ledger: LedgerState, state: CollaborationState, taskId: string) => Pick<CommandPorts, 'deliver' | 'promote' | 'withholdStaged'>,
   ledger?: HostLedger,
   channel = false,
 ): { outcome: 'accepted' | 'refused'; reasonCode?: string } {
@@ -605,7 +606,7 @@ export function askFromTaskInHost(
   reason: string,
   now: () => number,
   write: <T>(apply: (state: LedgerState, rows: ApplicationRows) => T) => T,
-  deliverPort: (ledger: LedgerState, state: CollaborationState, taskId: string) => Pick<CommandPorts, 'deliver' | 'promote'>,
+  deliverPort: (ledger: LedgerState, state: CollaborationState, taskId: string) => Pick<CommandPorts, 'deliver' | 'promote' | 'withholdStaged'>,
   schedulePass: () => void,
 ): boolean {
   const asked = write(s => {

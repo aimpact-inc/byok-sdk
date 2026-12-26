@@ -128,8 +128,17 @@ export function recordAskUser(
   ports.deliver?.(turn, `question:${id}`, formatAskUser(question));
 }
 
-/** `turnId` is the Turn of the K4 intent key; `taskId` is the task of the terminal. A refused action goes to `rejected`. */
-export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: string, document: unknown, ports: OutcomePorts): void {
+/**
+ * `turnId` is the Turn of the K4 intent key; `taskId` is the task of the terminal. A refused action goes to `rejected`.
+ * Returns `'audit_only'` when the Bot is inactive or stopped since the Turn started (`GK4B4-003`).
+ */
+export function applyTurnOutcomeWithDisposition(
+  state: OutcomeState,
+  turnId: string,
+  taskId: string,
+  document: unknown,
+  ports: OutcomePorts,
+): 'applied' | 'audit_only' {
   const turn = state.turns[turnId];
   if (!turn) throw new Error('Missing Bot turn');
   const schema = state.schemas[turn.id];
@@ -156,7 +165,8 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
   };
   const bot = state.team.bots[turn.botId];
   if (inactive(bot) || botStoppedSince(bot, turn.createdAt, turn.botEpoch)) {
-    state.audit.push(`Outcome audit only: ${taskId}`); return;
+    state.audit.push(`Outcome audit only: ${taskId}`);
+    return 'audit_only';
   }
   const canStageAsk = (action: string, detail?: Json): boolean => {
     const { openAsks, total } = threadQueueLoad(state, turn.threadId);
@@ -197,7 +207,7 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
     if (outcome.ask_user && !closed('ask_user') && canStageAsk('ask_user', json(outcome.ask_user))) {
       recordAskUser(state, turn, hash([taskId, 'ask_user']), outcome.ask_user, ports);
     }
-    return;
+    return 'applied';
   }
   // #1229 + Improvement #16: observe gate writes both wouldDo projection AND merged TurnEnd rejection with full detail!
   const baseGate = autonomyGate(state, turn.id, taskId, ports.now, ports.publish);
@@ -329,4 +339,16 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
   applyBotReact(state, turn, outcome, accept);
   applyResolveThread(outcome, accept);
   applyContinueThread(state, turn, taskId, outcome, ports.now(), accept, ports.rootBudget);
+  return 'applied';
+}
+
+/** `turnId` is the Turn of the K4 intent key; `taskId` is the task of the terminal. A refused action goes to `rejected`. */
+export function applyTurnOutcome(
+  state: OutcomeState,
+  turnId: string,
+  taskId: string,
+  document: unknown,
+  ports: OutcomePorts,
+): void {
+  applyTurnOutcomeWithDisposition(state, turnId, taskId, document, ports);
 }

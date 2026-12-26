@@ -16,8 +16,10 @@ import { botLedgerOptions } from '../compaction.js';
 import { addTurn, stateOf } from '../model.js';
 import { template } from '../k4-fixtures.test-support.js';
 import { testProviderOptions } from '../provider-options.test-support.js';
-import { DEFAULT_CONFIRMABLE } from '../schema.js';
-import { confirmableActionDigest, NO_ACCOUNT_TARGET, standingRuleKey } from '../rules/standing-rules.js';
+import { DEFAULT_CONFIRMABLE, DEFAULT_HANDOFF_BUDGETS } from '../schema.js';
+import { confirmableActionDigest, NO_ACCOUNT_TARGET, PROPOSE_RULE_ACTION, standingRuleKey } from '../rules/standing-rules.js';
+import { retainableRoots, retainRoots, RetentionRefused } from '../retention.js';
+import { resendUnknown } from '../delivery-routing.js';
 import {
   consumeRootReports,
   flushThreadReports,
@@ -33,14 +35,14 @@ import { terminalSummaryText } from '../rules/terminal-facts.js';
 import { botHistory, botTurnInstruction, historyRowFromTurn } from '../rules/context.js';
 import { clearMainThreadContext } from '../rules/thread-actions.js';
 import { openAskCountForThread, threadQueueLoad } from '../rules/turn.js';
-import { CARD_UNKNOWN_FIND_MS, recordCardLaterOutcome, settleCardRun, validateCardClaim } from '../rules/cards.js';
+import { CARD_UNKNOWN_FIND_MS, expireCard, recordCardLaterOutcome, settleCardRun, validateCardClaim } from '../rules/cards.js';
 import { decideCommand } from '../rules/commands.js';
 import { applyTurnOutcome } from '../rules/outcome.js';
 import { expireQuestions, questionDue } from '../rules/questions.js';
 import { syncTurn } from '../rules/sync.js';
 import { outcomeSchema } from '../rules/schema.js';
 import { admitUserInput as admitHostUserInput, coalescePolicy, sealDueBatches as sealHostDueBatches } from '../coalesce.js';
-import { readK8UnknownCards, recordK8CardLaterOutcome, settleK8CardInRows } from '../k8-row-ops.js';
+import { readK8OpenDeliveriesForFlush, readK8UnknownCards, recordK8CardLaterOutcome, settleK8CardInRows } from '../k8-row-ops.js';
 import { inboundKey, type InboundMessage } from '../channel.js';
 
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -1151,8 +1153,18 @@ describe('GK4B-005: production BotCollaboration 10x-history constant row-read/wr
       recordThreadTurnReport(st, st.turns['t-bg-2']!, { threadId: 'bg-2', status: 'ready_for_review', reason: { kind: 'reply', turnId: 't-bg-2', seq: 2 } }, 'Beta done', now + 10, () => false);
       const created = flushThreadReports(st, () => false, now + 5_000);
       expect(created).toHaveLength(1);
-      // Now record a 3rd report ready to merge on the next sliced sync!
-      recordThreadTurnReport(st, st.turns['t-bg-3']!, { threadId: 'bg-3', status: 'ready_for_review', reason: { kind: 'reply', turnId: 't-bg-3', seq: 3 } }, 'Gamma done', now + 5_100, () => false);
+      // GK4B4-008: seed the 3rd report genuinely pending (unconsumed) so sliced sync exercises the actual merge + canonical ord ordering!
+      const rep3Id = hash(['thread-report', 't-bg-3']);
+      st.mailbox!.reports[rep3Id] = {
+        id: rep3Id,
+        botId: 'main',
+        threadId: 'bg-3',
+        status: 'ready_for_review',
+        turnId: 't-bg-3',
+        root: 'root-shared',
+        authority: 'owner',
+        createdAt: now + 5_100,
+      };
     });
 
     now += 10_000;
@@ -1165,6 +1177,8 @@ describe('GK4B-005: production BotCollaboration 10x-history constant row-read/wr
     expect(mergedRequest).toContain('Alpha done');
     expect(mergedRequest).toContain('Beta done');
     expect(mergedRequest).toContain('Gamma done');
+    expect(mergedRequest.indexOf('Alpha done')).toBeLessThan(mergedRequest.indexOf('Beta done'));
+    expect(mergedRequest.indexOf('Beta done')).toBeLessThan(mergedRequest.indexOf('Gamma done'));
   });
 
   it('GK4B3-007: ClearContext fails closed on injected rows missing ordinal (no endedAt fallback), resolves local ordinal, preserves waitingTurnIds', () => {
@@ -1364,6 +1378,19 @@ describe('GK4B-005: production BotCollaboration 10x-history constant row-read/wr
             route: { kind: 'reply', inboundId: `hist-in-${i}` },
             state: 'accepted', attempts: 1, platformMessageId: `hist-plat-${i}`,
           };
+          // GK4B4-006: seed completed resend history (superseded unknown original + accepted manual replacement).
+          state.channel.deliveries[`hist-unk-orig-${i}`] = {
+            id: `hist-unk-orig-${i}`, taskId: `hist-unk-task-${i}`, turnId: tid, messageId: `hist-unk-m-${i}`, body: `Resent ${i}`,
+            conversation: { kind: 'direct', id: 'main' }, channel: 'fake',
+            route: { kind: 'reply', inboundId: `hist-in-${i}` },
+            state: 'unknown', attempts: 1, code: 'timeout', supersededBy: `hist-unk-rep-${i}`,
+          };
+          state.channel.deliveries[`hist-unk-rep-${i}`] = {
+            id: `hist-unk-rep-${i}`, taskId: `hist-unk-task-${i}`, turnId: tid, messageId: `hist-unk-m-${i}`, body: `Resent ${i}`,
+            conversation: { kind: 'direct', id: 'main' }, channel: 'fake',
+            route: { kind: 'reply', inboundId: `hist-in-${i}` },
+            state: 'accepted', attempts: 1, resendOf: `hist-unk-orig-${i}`, platformMessageId: `hist-rep-plat-${i}`,
+          };
           state.channel.pushRoutes[`hist-pr-${i}`] = {
             kind: 'push', id: `hist-pr-${i}`, conversation: { kind: 'direct', id: 'main' },
             channel: 'fake', target: `old-target-${i}`, optedInBy: 'owner', optedInAt: 10_000 + i, revokedAt: 15_000 + i,
@@ -1541,9 +1568,13 @@ describe('GK4B-005: production BotCollaboration 10x-history constant row-read/wr
     });
     expect(Object.values(ledger.snapshot().outbox).some(o => o.kind === 'projection' && o.id === 'card:c-late-24h:learned')).toBe(false);
 
-    // #657 P2a: standingRuleKey handles persisted JSON `null` target without throwing TypeError.
-    expect(standingRuleKey('owner', { scope: 'all' }, spec.action, digest, null as never))
-      .toBe(standingRuleKey('owner', { scope: 'all' }, spec.action, digest, NO_ACCOUNT_TARGET));
+    // GK4B4-004: standingRuleKey fails closed on persisted JSON `null` / malformed target (never maps to NO_ACCOUNT_TARGET).
+    expect(() => standingRuleKey('owner', { scope: 'all' }, spec.action, digest, null as never))
+      .toThrow('Invalid standing rule target');
+    expect(() => standingRuleKey('owner', { scope: 'all' }, spec.action, digest, { target: 'connection', id: '   ', label: 'x' } as never))
+      .toThrow('Invalid standing rule target');
+    expect(() => standingRuleKey('owner', { scope: 'all' }, spec.action, digest, { target: 'bogus' } as never))
+      .toThrow('Invalid standing rule target');
 
     // #657 P2b: expirableQuestion / questionDue uses origin.createdAt & origin.botEpoch fallback just like withdrawStoppedQuestion.
     const qState = stateOf({});
@@ -1562,5 +1593,351 @@ describe('GK4B-005: production BotCollaboration 10x-history constant row-read/wr
       value: { question: 'Partial?', answerKind: 'single_choice', options: [{ id: 'yes', label: 'Yes' }], recommended: 'yes', undoable: true, expires: { minutes: 1, default: 'yes' } },
     };
     expect(questionDue(qState)).toEqual([]);
+  });
+
+  it('GK4B4-003: audit-only pre-stop outcome withholds staged IM deliveries with zero external sends', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'byok-k8-gk4b4-003-'));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const ledger = new HostLedger(join(dir, 'ledger.db'), 'gk4b4-003', botLedgerOptions);
+    cleanups.push(() => ledger.close());
+
+    const server = stubExecutionServer();
+    let nowMs = 16_000_000;
+    const sentDeliveries: string[] = [];
+    const baseExec = template('device-1');
+    const bot = new BotCollaboration(server, ledger, {
+      ...testProviderOptions(),
+      botId: 'main',
+      execution: {
+        ...baseExec,
+        agentMessageContext: { destinationBinding: 'owner', freshnessCursor: 'delivery' },
+        payload: {
+          ...baseExec.payload,
+          messageEgress: { mode: 'required', contract: 'conversation-turn/v1', contentType: 'text/markdown', maxBytes: 65536 },
+        },
+      },
+      now: () => nowMs,
+      dreaming: false,
+      connector: { start: () => {} },
+      channel: {
+        port: {
+          send: async input => {
+            sentDeliveries.push(input.deliveryId);
+            return { result: 'accepted', platformMessageId: `plat-${sentDeliveries.length}` };
+          },
+        },
+        self: { fake: ['own-bot'] },
+        sendTimeoutMs: 5_000,
+      },
+    });
+    cleanups.push(() => bot.close());
+
+    const msg: InboundMessage = {
+      channel: 'fake', platformMessageId: 'prestop-in-1', conversation: { kind: 'direct', id: 'main' },
+      sender: { id: 'owner', kind: 'human' }, text: 'Run before stop',
+      replyRoute: { kind: 'reply', channel: 'fake', inboundId: 'prestop-in-1', token: 'tok-prestop', expiresAt: nowMs + 600_000 },
+    };
+    const admitted = await bot.receive(msg);
+    const intent = bot.core.intent(admitted.id!)!;
+    expect(intent).toBeDefined();
+
+    const body = 'Pre-stop staged reply';
+    expect(await bot.consumeMessage({
+      tenant: tenantId(ledger.tenant),
+      taskId: intent.taskId,
+      deviceId: 'device-1',
+      context: intent.execution.agentMessageContext!,
+      payload: {
+        agentRef: intent.execution.payload.agentRef,
+        sessionRef: 'sess-prestop',
+        contract: 'conversation-turn/v1',
+        messageId: 'msg-prestop',
+        cursor: 1,
+        contentType: 'text/markdown',
+        body,
+        contentHash: `sha256:${createHash('sha256').update(body).digest('hex')}`,
+        byteCount: Buffer.byteLength(body),
+      },
+    })).toEqual({ outcome: 'accepted' });
+
+    // Advance Bot stop generation through suspend/resume before the original task completes.
+    nowMs += 50;
+    ledger.transaction(s => {
+      const st = stateOf(s.application);
+      st.team.bots.main!.stoppedAt = nowMs;
+      st.team.bots.main!.stopEpoch = 1;
+    });
+
+    server.completeTask(intent.taskId, {});
+    await bot.drain();
+
+    expect(sentDeliveries).toEqual([]);
+    const after = bot.snapshot();
+    expect(after.audit).toContain(`Outcome audit only: ${intent.taskId}`);
+    expect(after.audit).toContain(`Delivery outcome_not_applied: ${intent.taskId} msg-prestop`);
+    const stagedRows = Object.values(after.channel?.deliveries ?? {}).filter(d => d.taskId === intent.taskId);
+    expect(stagedRows).toHaveLength(1);
+    expect(stagedRows[0]).toMatchObject({ state: 'rejected', code: 'outcome_not_applied' });
+  });
+
+  it('GK4B4-004: decide refuses always=true and propose_rule cards with invalid/null frozen target without mutating card or creating standing rules', () => {
+    const now = 17_000_000;
+    const state = stateOf({});
+    state.team.bots.main = {
+      id: 'main', name: 'Main', role: 'Lead', persona: 'Helpful', model: 'default',
+      mainBot: true, archived: false, revision: '1', readyRevision: '1', execution: template('device'),
+    };
+    const mainId = mainThreadId('main');
+    state.threads[mainId] = { id: mainId, botId: 'main', origin: 'main', state: 'open', title: 'Main', createdAt: now, lastTurnOrdinal: 0 };
+    const t = addTurn(state, { id: 't-1', root: 't-1', botId: 'main', threadId: mainId, source: 'user', request: 'go', authority: 'owner' });
+    const spec = DEFAULT_CONFIRMABLE[0]!;
+    const digest = confirmableActionDigest(spec);
+
+    state.cards['c-bad-always'] = {
+      id: 'c-bad-always', turnId: t.id,
+      action: { action: spec.action, summary: 'send', draft: { recipient: 'a', text: 'hi' } },
+      actionDigest: digest, target: null as never,
+      state: 'pending', expiresAt: now + 86_400_000,
+    };
+    state.cards['c-bad-propose'] = {
+      id: 'c-bad-propose', turnId: t.id,
+      action: {
+        action: PROPOSE_RULE_ACTION,
+        summary: 'allow send',
+        draft: { botId: 'main', action: spec.action, reason: 'allow', actionDigest: digest, target: NO_ACCOUNT_TARGET },
+      },
+      actionDigest: digest, target: null as never,
+      state: 'pending', expiresAt: now + 86_400_000,
+    };
+
+    const ports = { now: () => now + 100, publish: () => {} };
+    const d1 = decideCommand(state, { kind: 'decide', cardId: 'c-bad-always', decision: 'confirmed', always: true }, ports, () => {});
+    expect(d1).toMatchObject({ outcome: 'refused', reasonCode: 'contract_changed' });
+    expect(state.cards['c-bad-always']!.state).toBe('pending');
+    expect(state.cards['c-bad-always']!.decidedAt).toBeUndefined();
+    expect(Object.keys(state.standingRules ?? {})).toEqual([]);
+
+    const d2 = decideCommand(state, { kind: 'decide', cardId: 'c-bad-propose', decision: 'confirmed' }, ports, () => {});
+    expect(d2).toMatchObject({ outcome: 'refused', reasonCode: 'contract_changed' });
+    expect(state.cards['c-bad-propose']!.state).toBe('pending');
+    expect(state.cards['c-bad-propose']!.decidedAt).toBeUndefined();
+    expect(Object.keys(state.standingRules ?? {})).toEqual([]);
+  });
+
+  it('GK4B4-005: retention protects closed threads with open unknown cards from both retainableRoots and explicit retainRoots until settled', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'byok-k8-gk4b4-005-'));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const ledger = new HostLedger(join(dir, 'ledger.db'), 'gk4b4-005', botLedgerOptions);
+    cleanups.push(() => ledger.close());
+
+    const now = 18_000_000;
+    const spec = DEFAULT_CONFIRMABLE[0]!;
+    const digest = confirmableActionDigest(spec);
+    ledger.transaction(s => {
+      const st = stateOf(s.application);
+      st.team.bots.main = {
+        id: 'main', name: 'Main', role: 'Lead', persona: 'Helpful', model: 'default',
+        mainBot: true, archived: false, revision: '1', readyRevision: '1', execution: template('device'),
+      };
+      const mainId = mainThreadId('main');
+      st.threads[mainId] = { id: mainId, botId: 'main', origin: 'main', state: 'open', title: 'Main', createdAt: now, lastTurnOrdinal: 0 };
+      st.threads['th-closed'] = { id: 'th-closed', botId: 'main', origin: 'owner', state: 'open', title: 'Closed', createdAt: now, lastTurnOrdinal: 0 };
+      const tUnk = addTurn(st, { id: 't-unk-root', root: 't-unk-root', botId: 'main', threadId: 'th-closed', source: 'user', request: 'go', authority: 'owner' });
+      tUnk.createdAt = now;
+      tUnk.status = 'succeeded';
+      tUnk.conclusion = 'succeeded';
+      tUnk.reported = true;
+      tUnk.endedAt = now + 20;
+      tUnk.endSeq = ++st.sequence;
+      st.cards['c-open-unk'] = {
+        id: 'c-open-unk', turnId: tUnk.id,
+        action: { action: spec.action, summary: 'send', draft: { recipient: 'a', text: 'hi' } },
+        actionDigest: digest, target: NO_ACCOUNT_TARGET,
+        state: 'confirmed', decidedAt: now + 25, expiresAt: now + 86_400_000,
+        conclusion: 'failed', runEnd: 'deadline',
+        outcome: { kind: 'unknown', end: 'deadline', at: now + 30, later: { kind: 'open' } },
+      };
+      // Advance window past t-unk-root on th-closed so only open unknown card protection can keep it alive.
+      for (let i = 0; i < 4; i += 1) {
+        const newer = addTurn(st, { id: `t-newer-${i}`, root: `t-newer-${i}`, botId: 'main', threadId: 'th-closed', source: 'user', request: `after ${i}`, authority: 'owner' });
+        newer.createdAt = now + 31 + i;
+        newer.status = 'succeeded';
+        newer.conclusion = 'succeeded';
+        newer.reported = true;
+        newer.endedAt = now + 35 + i;
+        newer.endSeq = ++st.sequence;
+      }
+      st.threads['th-closed']!.state = 'closed';
+      st.threads['th-closed']!.closedAt = now + 50;
+    });
+
+    const limits = { contextTurnLimit: 1, handoff: DEFAULT_HANDOFF_BUDGETS };
+    const snapBefore = ledger.snapshot();
+    expect(retainableRoots(snapBefore, limits, now + 40)).not.toContain('t-unk-root');
+
+    const dummyStore = {
+      put: () => {},
+      expire: () => 0,
+      retire: () => {},
+      isRetired: () => false,
+    };
+    const dummyFacts = { hasIntent: () => false, occurrenceOpen: () => false };
+    expect(() => retainRoots(
+      stateOf(structuredClone(snapBefore.application)),
+      { acknowledgedRoots: ['t-unk-root'], now: now + 40, retentionMs: 7 * 86_400_000 },
+      limits,
+      dummyFacts,
+      dummyStore,
+    )).toThrow(RetentionRefused);
+
+    // Once learned (or not_found_out), protection clears for both retainableRoots and explicit retainRoots.
+    expect(recordK8CardLaterOutcome(ledger, 'c-open-unk', { result: { sent: true } }, now + 100)).toBe(true);
+    const snapAfter = ledger.snapshot();
+    expect(retainableRoots(snapAfter, limits, now + 110)).toContain('t-unk-root');
+    const retained = retainRoots(
+      stateOf(structuredClone(snapAfter.application)),
+      { acknowledgedRoots: ['t-unk-root'], now: now + 110, retentionMs: 7 * 86_400_000 },
+      limits,
+      dummyFacts,
+      dummyStore,
+    );
+    expect(retained.archivedRoots).toBe(1);
+  });
+
+  it('GK4B4-006: resendUnknown atomically excludes superseded originals from actionable indexes and pending deliveries are never hidden behind 10,000+ unknown rows', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'byok-k8-gk4b4-006-'));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const metrics: ExtensionRowMetrics = { rowsRead: 0, rowsWritten: 0, placesRead: 0, placesWritten: 0, checksRun: 0 };
+    const ledger = new HostLedger(join(dir, 'ledger.db'), 'gk4b4-006', { ...botLedgerOptions, rowMetrics: metrics });
+    cleanups.push(() => ledger.close());
+
+    const now = 19_000_000;
+    const mainId = mainThreadId('main');
+    let origId = '';
+    let repId = '';
+    ledger.transaction(s => {
+      const st = stateOf(s.application);
+      st.team.bots.main = {
+        id: 'main', name: 'Main', role: 'Lead', persona: 'Helpful', model: 'default',
+        mainBot: true, archived: false, revision: '1', readyRevision: '1', execution: template('device'),
+      };
+      st.threads[mainId] = { id: mainId, botId: 'main', origin: 'main', state: 'open', title: 'Main', createdAt: now, lastTurnOrdinal: 0 };
+      st.channel = {
+        inbounds: {
+          'in-r': {
+            id: 'in-r', root: 't-r', conversation: { kind: 'direct', id: 'main' }, channel: 'fake', sequence: 1,
+            reply: { kind: 'reply', channel: 'fake', inboundId: 'in-r', token: 'tok', expiresAt: now + 60_000 },
+          },
+        },
+        pushRoutes: {},
+        deliveries: {
+          'd-orig': {
+            id: 'd-orig', taskId: 'task-r', turnId: 't-r', messageId: 'm-r', body: 'hi',
+            conversation: { kind: 'direct', id: 'main' }, channel: 'fake',
+            route: { kind: 'reply', inboundId: 'in-r' }, state: 'unknown', attempts: 1, code: 'timeout',
+          },
+        },
+      };
+      const replacement = resendUnknown(st, 'd-orig', now);
+      replacement.state = 'accepted';
+      replacement.platformMessageId = 'plat-rep';
+      origId = 'd-orig';
+      repId = replacement.id;
+    });
+
+    // Superseded original keeps its historical `unknown` outcome while carrying `supersededBy` and occupying 0 actionable index entries.
+    const snap = stateOf(ledger.snapshot().application);
+    expect(snap.channel!.deliveries[origId]).toMatchObject({ state: 'unknown', code: 'timeout', supersededBy: repId });
+    metrics.rowsRead = 0;
+    metrics.placesRead = 0;
+    const flushAfterResend = readK8OpenDeliveriesForFlush(ledger);
+    expect(flushAfterResend.pendingDue).toEqual([]);
+    expect(flushAfterResend.unknownToReadback).toEqual([]);
+    expect(metrics.rowsRead).toBe(0);
+
+    // Even with 10,005 unsuperseded `unknown` deliveries ahead in open-index order, a `pending` delivery is STILL returned!
+    ledger.rowTransaction(tx => {
+      const base = {
+        taskId: 't-unk-bulk', turnId: 'turn-bulk', messageId: 'm-bulk', body: 'x',
+        conversation: { kind: 'direct', id: 'main' }, channel: 'fake',
+        route: { kind: 'reply', inboundId: 'in-r' }, state: 'unknown', attempts: 1, code: 'timeout',
+      };
+      for (let i = 0; i < 10_005; i += 1) {
+        const key = `a-unk-${String(i).padStart(5, '0')}`;
+        tx.putRow({
+          area: 'k8.delivery',
+          key,
+          expected: null,
+          wake: null,
+          body: JSON.stringify({ id: key, ...base }),
+          places: [
+            { index: 'open', group: '', at: 0n },
+            { index: 'unknown', group: '', at: 0n },
+          ],
+        });
+      }
+      tx.putRow({
+        area: 'k8.delivery',
+        key: 'z-pending-live',
+        expected: null,
+        wake: null,
+        body: JSON.stringify({ id: 'z-pending-live', ...base, state: 'pending', attempts: 0, nextAttemptAt: now + 500 }),
+        places: [
+          { index: 'open', group: '', at: BigInt(now + 500) },
+          { index: 'pending', group: '', at: BigInt(now + 500) },
+        ],
+      });
+    });
+
+    const flushWith10k = readK8OpenDeliveriesForFlush(ledger);
+    expect(flushWith10k.pendingDue.map(d => d.id)).toEqual(['z-pending-live']);
+  });
+
+  it('GK4B4-009: invalid approval timestamp (decidedAt=-1) settles as contract_changed on SQLite drain/claim, never too_late', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'byok-k8-gk4b4-009-'));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const ledger = new HostLedger(join(dir, 'ledger.db'), 'gk4b4-009', botLedgerOptions);
+    cleanups.push(() => ledger.close());
+
+    const now = 200_000_000;
+    const spec = DEFAULT_CONFIRMABLE[0]!;
+    const digest = confirmableActionDigest(spec);
+    const server = stubExecutionServer();
+    const bot = new BotCollaboration(server, ledger, {
+      ...testProviderOptions(),
+      botId: 'main',
+      execution: template('device'),
+      now: () => now,
+      dreaming: false,
+      connector: { start: () => { throw new Error('must never start invalid card'); } },
+    });
+    cleanups.push(() => bot.close());
+
+    ledger.transaction(s => {
+      const st = stateOf(s.application);
+      const mainId = mainThreadId('main');
+      const origin = addTurn(st, { id: 't-neg-ts', root: 't-neg-ts', botId: 'main', threadId: mainId, source: 'user', request: 'send', authority: 'owner' });
+      origin.createdAt = now - 1000;
+      origin.status = 'succeeded';
+      origin.conclusion = 'succeeded';
+      origin.reported = true;
+      origin.endedAt = now - 500;
+      st.cards['c-neg-ts'] = {
+        id: 'c-neg-ts', turnId: origin.id,
+        action: { action: spec.action, summary: 'send', draft: { recipient: 'a', text: 'hi' } },
+        state: 'confirmed', expiresAt: now + 86_400_000, decidedAt: -1, actionDigest: digest, target: NO_ACCOUNT_TARGET,
+      };
+    });
+
+    // Direct expireCard must NOT mark invalid decidedAt=-1 as too_late!
+    const directCard = structuredClone(bot.snapshot().cards['c-neg-ts']!);
+    expireCard(directCard, now);
+    expect(directCard.state).toBe('confirmed');
+    expect(directCard.outcome).toBeUndefined();
+
+    // Production SQLite drain/claim path must settle it as `contract_changed`, NEVER `too_late`.
+    await bot.drain();
+    const settled = bot.snapshot().cards['c-neg-ts']!;
+    expect(settled.outcome).toMatchObject({ kind: 'not_run', reason: 'contract_changed' });
   });
 });

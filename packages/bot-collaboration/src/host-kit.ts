@@ -75,7 +75,7 @@ export { isOwner, verified } from './channel.js';
 export { admitUserInput } from './coalesce.js';
 export { acceptDeliveryEcho, readbackDelivery, recoverDelivery, settleDelivery, startDelivery, supersededDeliveryIds, unknownDelivery } from './delivery.js';
 export { cleanReplyTokens, deliveryRoute, echoCandidates, enablePush, promoteStaged, queueDelivery, queueNeedsYouNotice, refuseRoute, rememberInbound, resendUnknown,
-  revokePush, type IntentConclusions } from './delivery-routing.js';
+  revokePush, withholdTaskStaged, type IntentConclusions } from './delivery-routing.js';
 export { checkDreamInstruction, dreamHolds, dreamIntentIds, dreamPolicy, dreamYield, reconcileDreamRoutines, recordDream, syncDreams, type DreamSync } from './dream.js';
 export { exportMarkOf, type SwitchExportMark, type SwitchHeader } from './migration.js';
 export { stateOf } from './model.js';

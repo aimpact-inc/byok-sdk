@@ -136,7 +136,13 @@ function protection(state: CollaborationState, m: Members, facts: RetentionFacts
   }
   for (const id of m.cards) {
     const card = state.cards[id]!;
-    if (card.state === 'pending' || card.state === 'confirmed' && card.result === undefined && card.error === undefined && card.outcome === undefined) {
+    // GK4B4-005: protect roots holding an open unknown card until late discovery settles (`learned` or `not_found_out`).
+    const unknownOpen = card.outcome?.kind === 'unknown' && card.outcome.later.kind === 'open';
+    if (
+      card.state === 'pending'
+      || (card.state === 'confirmed' && card.result === undefined && card.error === undefined && card.outcome === undefined)
+      || unknownOpen
+    ) {
       return 'A card of the root is not settled';
     }
   }

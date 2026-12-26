@@ -109,6 +109,12 @@ export interface HostOptions {
    */
   applyOutcomeUsesRowTx?: boolean;
   /**
+   * When true, `consumeMessage()` runs inside `k4OpenTransaction` (passing `transaction.rowTx`) instead of
+   * scanning and persisting the full `transaction.application` map (`GK4B4-001`). Only enable when `applyMessage`
+   * persists its own rows through `transaction.rowTx`.
+   */
+  applyMessageUsesRowTx?: boolean;
+  /**
    * Submit admission (#957): asked in the transaction that begins a submit, and again in the readback right before the SDK
    * call, with the intent and the ledger state. `false` holds the intent: a queued or backoff intent keeps its phase and
    * generation, and a begun intent is not sent. A held queued or backoff intent arms the scan only for its expiry, so the
@@ -348,7 +354,7 @@ export class HostExecutionCore {
       };
       return decision;
     };
-    if (this.options.applyOutcomeUsesRowTx === true) {
+    if (this.options.applyMessageUsesRowTx === true) {
       return this.ledger.k4OpenTransaction(
         (state, rowTx) => run(state, rowTx.rows, rowTx),
         { extraExecutionTaskIds: [input.taskId] },

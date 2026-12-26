@@ -91,7 +91,7 @@ export interface HostFlushContext {
     command: Command,
     extra?: (s: LedgerState, state: CollaborationState) => Partial<CommandPorts>,
   ) => CommitResult;
-  readonly deliverPort: (ledger: LedgerState, state: CollaborationState, taskId: string) => Pick<CommandPorts, 'deliver' | 'promote'>;
+  readonly deliverPort: (ledger: LedgerState, state: CollaborationState, taskId: string) => Pick<CommandPorts, 'deliver' | 'promote' | 'withholdStaged'>;
   readonly offer: () => CheckedOffer;
   readonly connectorStartTimeoutMs: number;
   readonly deliveryTimeoutMs: number;

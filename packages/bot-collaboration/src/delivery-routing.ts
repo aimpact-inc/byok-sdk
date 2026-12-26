@@ -143,6 +143,18 @@ export function promoteStaged(state: CollaborationState, taskId: string): string
   return rows.map(row => row.id);
 }
 /**
+ * Withholds staged deliveries belonging to a task whose outcome was audit-only / not applied
+ * (e.g. a pre-stop Turn completing after Bot stop, `GK4B4-003`).
+ */
+export function withholdTaskStaged(state: CollaborationState, taskId: string): void {
+  for (const row of Object.values(state.channel?.deliveries ?? {})) {
+    if (row.state !== 'staged' || row.taskId !== taskId) continue;
+    row.state = 'rejected';
+    row.code = 'outcome_not_applied';
+    state.audit.push(`Delivery outcome_not_applied: ${row.taskId} ${row.messageId}`);
+  }
+}
+/**
  * A staged delivery whose intent concluded was not promoted by that conclusion's outcome: the Turn failed, or another task
  * generation concluded it. Its reply is withheld and stays only as an audit fact (#1762).
  */
@@ -199,6 +211,7 @@ export function resendUnknown(state: CollaborationState, id: string, now: number
   const nextId = deliveryId(old.taskId, old.messageId, route, String(++state.sequence));
   const row: Delivery = { id: nextId, taskId: old.taskId, turnId: old.turnId, messageId: old.messageId, body: old.body, conversation: { ...old.conversation },
     channel: available.channel, route: { ...route }, state: 'pending', attempts: 0, resendOf: old.id, ...(old.notice ? { notice: { ...old.notice } } : {}) };
+  old.supersededBy = nextId;
   state.channel!.deliveries[nextId] = row;
   return row;
 }

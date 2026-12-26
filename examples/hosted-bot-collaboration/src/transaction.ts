@@ -14,23 +14,45 @@ export class HostedOldWouldDoError extends Error {
   constructor() { super('Unsupported hosted would-do layout'); this.name = 'HostedOldWouldDoError'; }
 }
 
-/** Inspect row-store layout markers only, using PK-indexed lookups before reading or writing any scope contents. */
-export async function refuseOldWouldDo(client: PoolClient, scopeKey?: string): Promise<void> {
-  const result = scopeKey !== undefined
-    ? await client.query(
-      `SELECT 1 FROM (
+/**
+ * O(1) indexed check used on every `lockScope` / hot row write (`GK4B4-007`):
+ * inspects only the singleton `k8.meta`/`"frame"` row and the sparse `invalid_old` place index
+ * (populated solely when a `k8.would_do` row lacks a valid `turnId`), never scanning valid observe-mode history.
+ */
+export const REFUSE_OLD_WOULD_DO_LOCK_SQL = `SELECT 1 FROM (
          SELECT 1 FROM extension_rows
          WHERE tenant_id = $1 AND area = 'k8.meta' AND key = '"frame"'
            AND body::jsonb -> 'wouldDo' IS NOT NULL
            AND body::jsonb -> 'wouldDo' <> '{}'::jsonb
          UNION ALL
-         SELECT 1 FROM extension_rows
-         WHERE tenant_id = $1 AND area = 'k8.would_do'
-           AND body::jsonb ->> 'turnId' IS NULL
+         SELECT 1 FROM extension_places
+         WHERE tenant_id = $1 AND area = 'k8.would_do' AND name = 'invalid_old' AND grp = ''
          LIMIT 1
-       ) legacy LIMIT 1`,
-      [scopeKey],
-    )
+       ) legacy LIMIT 1`;
+
+/** Inspect row-store layout markers using O(1) indexed lookups on hot write paths, or full scans on migrate/snapshot (`GK4B4-007`). */
+export async function refuseOldWouldDo(
+  client: PoolClient,
+  scopeKey?: string,
+  options?: { readonly fullScan?: boolean },
+): Promise<void> {
+  const result = scopeKey !== undefined
+    ? options?.fullScan === true
+      ? await client.query(
+        `SELECT 1 FROM (
+           SELECT 1 FROM extension_rows
+           WHERE tenant_id = $1 AND area = 'k8.meta' AND key = '"frame"'
+             AND body::jsonb -> 'wouldDo' IS NOT NULL
+             AND body::jsonb -> 'wouldDo' <> '{}'::jsonb
+           UNION ALL
+           SELECT 1 FROM extension_rows
+           WHERE tenant_id = $1 AND area = 'k8.would_do'
+             AND body::jsonb ->> 'turnId' IS NULL
+           LIMIT 1
+         ) legacy LIMIT 1`,
+        [scopeKey],
+      )
+      : await client.query(REFUSE_OLD_WOULD_DO_LOCK_SQL, [scopeKey])
     : await client.query(
       `SELECT 1 FROM extension_rows r
        WHERE (r.area = 'k8.meta' AND r.key = '"frame"'

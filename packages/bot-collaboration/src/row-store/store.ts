@@ -3583,7 +3583,8 @@ export class BotRowStore {
       const ofMain = askingRoot !== null ? askingRoot.value.ofMain : isMain;
       const newRoot = emptyRoot(answerTurn.root, bot.value.id, ofMain);
       return {
-        checks: [],
+        // GK4B4-002: fence against concurrent SetStanding(suspended/active) modifying the Bot row.
+        checks: [{ area: BOT_AREAS.bot, key: bot.value.id, revision: bot.revision }],
         changes: [
           makeThreadChange(nextThread, thread.revision),
           rowChange(BOT_AREAS.questionEnd, qEnd.question, null, qEnd),
@@ -3670,7 +3671,8 @@ export class BotRowStore {
         ending: { ending: 'answered', answer: defaultOption, by: 'default' },
       };
       return {
-        checks: [],
+        // GK4B4-002: fence against concurrent SetStanding(suspended/active) modifying the Bot row.
+        checks: [{ area: BOT_AREAS.bot, key: bot.value.id, revision: bot.revision }],
         changes: [
           makeThreadChange(nextThread, thread.revision),
           rowChange(BOT_AREAS.questionEnd, qEnd.question, null, qEnd),

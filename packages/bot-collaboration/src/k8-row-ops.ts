@@ -341,10 +341,10 @@ function loadSliceByPlace(
 }
 
 /**
- * Restores chronological map insertion order for `turns`, `cards`, and `questions` in `slice.state`
- * when different indexes (e.g., `open` vs `by_thread_desc`) loaded newer rows before older rows.
+ * Restores chronological map insertion order for `turns`, `cards`, `questions`, and `mailbox.reports` in `slice.state`
+ * when different indexes (e.g., `open` vs `by_thread_desc` vs `by_consumed_by`) loaded newer rows before older rows (`GK4B4-008`).
  */
-function normalizeSliceChronology(slice: K8Slice): void {
+function normalizeSliceChronology(tx: ReadRowTx, slice: K8Slice): void {
   const turnEntries = Object.entries(slice.state.turns);
   if (turnEntries.length > 1) {
     turnEntries.sort(([, a], [, b]) => (a.ordinal ?? 0) - (b.ordinal ?? 0));
@@ -366,6 +366,30 @@ function normalizeSliceChronology(slice: K8Slice): void {
     const ordered: Record<string, Question> = {};
     for (const [key, q] of questionEntries) ownMap(ordered, key, q);
     slice.state.questions = ordered;
+  }
+  const reports = slice.state.mailbox?.reports;
+  if (reports) {
+    const reportEntries = Object.entries(reports);
+    if (reportEntries.length > 1) {
+      const ordByKey = new Map<string, bigint>();
+      const keys = reportEntries.map(([key]) => key);
+      const placeholders = keys.map(() => '?').join(', ');
+      const stmt = tx.db.prepare(
+        `SELECT key, at FROM extension_places
+         WHERE tenant_id = ? AND area = 'k8.report' AND name = 'ord' AND grp = '' AND key IN (${placeholders})`,
+      );
+      stmt.setReadBigInts(true);
+      const rows = stmt.all(tx.tenant, ...keys) as { key: string; at: bigint }[];
+      for (const row of rows) ordByKey.set(row.key, row.at);
+      reportEntries.sort(([ka, ra], [kb, rb]) => {
+        const oa = ordByKey.get(ka) ?? BigInt(ra.createdAt);
+        const ob = ordByKey.get(kb) ?? BigInt(rb.createdAt);
+        return oa < ob ? -1 : oa > ob ? 1 : ka < kb ? -1 : ka > kb ? 1 : 0;
+      });
+      const ordered: NonNullable<CollaborationState['mailbox']>['reports'] = {};
+      for (const [key, report] of reportEntries) ownMap(ordered, key, report);
+      slice.state.mailbox!.reports = ordered;
+    }
   }
 }
 
@@ -985,14 +1009,16 @@ export function tryCommitK8RowCommand(
         loadBotAndDevice(command.botId);
         break;
       case 'allow_rule': {
-        const ruleId = standingRuleKey(
-          command.owner,
-          command.scope,
-          command.action,
-          command.actionDigest ?? hash(['action-contract', command.action]),
-          command.target,
-        );
-        loadSliceKeys(tx, slice, [{ area: 'k8.rule', key: ruleId }]);
+        if (command.target === undefined || isValidStandingRuleTarget(command.target)) {
+          const ruleId = standingRuleKey(
+            command.owner,
+            command.scope,
+            command.action,
+            command.actionDigest ?? hash(['action-contract', command.action]),
+            command.target,
+          );
+          loadSliceKeys(tx, slice, [{ area: 'k8.rule', key: ruleId }]);
+        }
         break;
       }
       case 'revoke_rule':
@@ -1015,27 +1041,28 @@ export function tryCommitK8RowCommand(
               { area: 'k8.budget', key: origin.root },
             ]);
             loadOpenBatchesForThread(tx, slice, origin.threadId);
-            if (command.kind === 'decide' && command.decision === 'confirmed') {
+            if (command.kind === 'decide' && command.decision === 'confirmed'
+              && typeof card.actionDigest === 'string' && card.actionDigest.length > 0
+              && isValidStandingRuleTarget(card.target)) {
               const ruleOwner = command.owner ?? 'owner';
               if (card.action.action === 'propose_rule') {
-                const draft = card.action.draft as { action?: string; actionDigest?: string; target?: unknown };
-                const rawTarget = card.target ?? draft.target;
-                if (typeof draft.action === 'string' && (rawTarget === undefined || isValidStandingRuleTarget(rawTarget))) {
+                const draft = card.action.draft as { action?: string };
+                if (typeof draft.action === 'string' && draft.action.length > 0) {
                   const rid = standingRuleKey(
                     ruleOwner,
                     { scope: 'bot', botId: origin.botId },
                     draft.action,
-                    card.actionDigest ?? draft.actionDigest ?? hash(['action-contract', draft.action]),
-                    rawTarget,
+                    card.actionDigest,
+                    card.target,
                   );
                   loadSliceKeys(tx, slice, [{ area: 'k8.rule', key: rid }]);
                 }
-              } else if (command.always && (card.target === undefined || isValidStandingRuleTarget(card.target))) {
+              } else if (command.always) {
                 const rid = standingRuleKey(
                   ruleOwner,
                   { scope: 'bot', botId: origin.botId },
                   card.action.action,
-                  card.actionDigest ?? hash(['action-contract', card.action.action]),
+                  card.actionDigest,
                   card.target,
                 );
                 loadSliceKeys(tx, slice, [{ area: 'k8.rule', key: rid }]);
@@ -1107,12 +1134,12 @@ export function tryCommitK8RowCommand(
           loadBotAndDevice(command.conversation.id);
         }
         loadSliceByPlace(tx, slice, 'k8.push_route', 'active', '');
-        loadSliceByPlace(tx, slice, 'k8.delivery', 'open', '');
+        loadSliceByPlace(tx, slice, 'k8.delivery', 'pending', '');
         break;
       }
       case 'revoke_push_route': {
         loadSliceKeys(tx, slice, [{ area: 'k8.push_route', key: command.routeId }]);
-        loadSliceByPlace(tx, slice, 'k8.delivery', 'open', '');
+        loadSliceByPlace(tx, slice, 'k8.delivery', 'pending', '');
         break;
       }
       case 'resend_delivery': {
@@ -1722,7 +1749,7 @@ export function syncCollaborationFromRows(
       }
     }
     loadSliceKeys(tx, slice, originExtra);
-    normalizeSliceChronology(slice);
+    normalizeSliceChronology(tx, slice);
 
     // Run exact `syncCollaborationLedger` on the bounded slice!
     k4State.application = { collaboration: slice.state as unknown as Json };
@@ -1769,7 +1796,7 @@ export function applyK8OutcomeInRows(
     if (ownerId !== 'owner') loadSliceByPlace(tx, slice, 'k8.rule', 'active', 'owner');
     if (channel) {
       loadSliceByPlace(tx, slice, 'k8.push_route', 'active', '');
-      loadSliceByPlace(tx, slice, 'k8.delivery', 'open', '');
+      loadSliceByPlace(tx, slice, 'k8.delivery', 'staged', taskId);
       loadSliceByPlace(tx, slice, 'k8.report', 'open', '');
     }
 
@@ -1849,7 +1876,7 @@ export function applyK8OutcomeInRows(
       }
     }
     loadSliceKeys(tx, slice, extraKeys);
-    normalizeSliceChronology(slice);
+    normalizeSliceChronology(tx, slice);
   }
   run(slice.state, isHostIntent);
   commitK8Slice(tx, slice);
@@ -1886,7 +1913,7 @@ export function applyK8MessageInRows<T>(
       ]);
       if (channel) {
         loadSliceByPlace(tx, slice, 'k8.push_route', 'active', '');
-        loadSliceByPlace(tx, slice, 'k8.delivery', 'open', '');
+        loadSliceByPlace(tx, slice, 'k8.delivery', 'staged', taskId);
         loadSliceByPlace(tx, slice, 'k8.turn', 'open', '');
         loadSliceByPlace(tx, slice, 'k8.batch', 'open', '');
         loadSliceByPlace(tx, slice, 'k8.report', 'open', '');
@@ -1970,7 +1997,7 @@ export function receiveFilteredInRows(
   });
 }
 
-/** O(open) read of unsettled deliveries + superseded ids for `flushHostDeliveries` (`GK4B3-008`). */
+/** O(actionable) read of pending + unsuperseded unknown deliveries for `flushHostDeliveries` (`GK4B3-008`, `GK4B4-006`). */
 export function readK8OpenDeliveriesForFlush(ledger: HostLedger): {
   readonly unknownToReadback: readonly Delivery[];
   readonly pendingDue: readonly Delivery[];
@@ -1978,13 +2005,14 @@ export function readK8OpenDeliveriesForFlush(ledger: HostLedger): {
 } {
   return ledger.readRows(tx => {
     const hasActiveReplyTokens = tx.places('k8.inbound', 'has_reply', '', { limit: 1 }).length > 0;
-    const openIds = tx.places('k8.delivery', 'open', '', { limit: 10_000 }).map(p => p.key);
-    if (openIds.length === 0) {
+    const pendingIds = tx.places('k8.delivery', 'pending', '', { limit: 10_000 }).map(p => p.key);
+    const unknownIds = tx.places('k8.delivery', 'unknown', '', { limit: 10_000 }).map(p => p.key);
+    if (pendingIds.length === 0 && unknownIds.length === 0) {
       return { unknownToReadback: [], pendingDue: [], hasActiveReplyTokens };
     }
     const slice = openK8Slice(tx);
-    loadSliceKeys(tx, slice, openIds.map(key => ({ area: 'k8.delivery', key })));
-    for (const did of openIds) {
+    loadSliceKeys(tx, slice, [...pendingIds, ...unknownIds].map(key => ({ area: 'k8.delivery', key })));
+    for (const did of unknownIds) {
       if (slice.state.channel?.deliveries[did]?.state === 'unknown') {
         loadSliceByPlace(tx, slice, 'k8.delivery', 'by_resend_of', did);
       }
@@ -1993,11 +2021,13 @@ export function readK8OpenDeliveriesForFlush(ledger: HostLedger): {
     const superseded = supersededDeliveryIds(deliveries);
     const unknownToReadback: Delivery[] = [];
     const pendingDue: Delivery[] = [];
-    for (const did of openIds) {
+    for (const did of unknownIds) {
       const row = deliveries[did];
-      if (!row) continue;
-      if (row.state === 'unknown' && !superseded.has(row.id)) unknownToReadback.push(row);
-      else if (row.state === 'pending') pendingDue.push(row);
+      if (row && row.state === 'unknown' && !superseded.has(row.id)) unknownToReadback.push(row);
+    }
+    for (const did of pendingIds) {
+      const row = deliveries[did];
+      if (row && row.state === 'pending') pendingDue.push(row);
     }
     return { unknownToReadback, pendingDue, hasActiveReplyTokens };
   });
@@ -2123,14 +2153,14 @@ export function cleanK8ReplyTokensInRows(ledger: HostLedger, now: number): boole
   }, { extraIntentIds });
 }
 
-/** O(open) startup recovery of in-flight `sending` deliveries (`GK4B3-008`). */
+/** O(sending) startup recovery of in-flight `sending` deliveries (`GK4B3-008`, `GK4B4-006`). */
 export function recoverK8DeliveriesInRows(ledger: HostLedger): void {
-  const hasOpen = ledger.readRows(tx => tx.places('k8.delivery', 'open', '', { limit: 1 }).length > 0);
-  if (!hasOpen) return;
+  const hasSending = ledger.readRows(tx => tx.places('k8.delivery', 'sending', '', { limit: 1 }).length > 0);
+  if (!hasSending) return;
   ledger.rowTransaction(tx => {
     const slice = openK8Slice(tx);
     refuseImported(slice.state);
-    loadSliceByPlace(tx, slice, 'k8.delivery', 'open', '');
+    loadSliceByPlace(tx, slice, 'k8.delivery', 'sending', '');
     for (const row of Object.values(slice.state.channel?.deliveries ?? {})) recoverDelivery(row);
     refuseExported(slice.state);
     commitK8Slice(tx, slice);

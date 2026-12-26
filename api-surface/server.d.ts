@@ -294,6 +294,7 @@ export interface HostOptions {
     applyMessage?: (input: AgentMessageInput, transaction: MessageTransaction) => MessageDecision;
     applyOutcome?: (document: unknown, transaction: OutcomeTransaction) => void;
     applyOutcomeUsesRowTx?: boolean;
+    applyMessageUsesRowTx?: boolean;
     admitSubmit?: (intent: Readonly<Intent>, state: Readonly<LedgerState>, tx?: HostRowTransaction) => boolean;
     yieldUnclaimed?: (state: Readonly<LedgerState>, intent: Readonly<Intent>) => string | undefined;
 }

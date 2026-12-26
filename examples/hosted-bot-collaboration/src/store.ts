@@ -19,7 +19,7 @@ import { acceptDeliveryEcho, admitUserInput, applyHomeTerminal, applyManagement,
   runtimeIdOf, selectThreadProviders, threadHead, turnForIntent, turnReactionRefs, turnRole, type BotProviderRuntimeAccess, type CardStart, type CheckedOffer, type ThreadProviderSelection } from '@byok-sdk/bot-collaboration/host-kit';
 import { addRoutineThread, autoCloseIdleThreads, BOT_ACTIVE_THREADS_MAX, CARD_UNKNOWN_FIND_MS, cardCallDue, cardRunning, type CardSettle, type CardSettleResult, coalescePolicy, type CoalescePolicy, collaborationDue, commandBots, consumeRootReports,
   defaultActionDigest, endCardRun, expireUnknownCards, flushThreadReports, flushThreadUntoldReports, hostIntentCancelAnswer, inactive, type InputFields,
-  type IntentCancelResult, isMainThread, mainThreadId, ownerThreadId, REACT_TARGETS_MAX, reactionMessageKey, readyThreadCleanups, recordCardLaterOutcome, recordCardResultTurn, recordUntoldTurn, requireMain, rootBudgetPolicy, type RootBudgetPolicy, routineThreadId, settleCardCall, settleCardRun,
+  type IntentCancelResult, isMainThread, isValidStandingRuleTarget, mainThreadId, ownerThreadId, REACT_TARGETS_MAX, reactionMessageKey, readyThreadCleanups, recordCardLaterOutcome, recordCardResultTurn, recordUntoldTurn, requireMain, rootBudgetPolicy, type RootBudgetPolicy, routineThreadId, settleCardCall, settleCardRun,
   settleThreadCleanups, standingRuleKey, startCardRun, stateThreadFacts, type SyncOptions, type SyncStep, syncTurn, terminalSummaryText, THREAD_BACKGROUND_TURNS, type ThreadCleanupIntent, type ThreadStatus, threadStatus, turnCancelAnswer, validateCardClaim } from '@byok-sdk/bot-collaboration/rules';
 /** A K8 `update_routine` action. */
 type UpdateRoutineAction = Parameters<typeof updateDefinition>[2];
@@ -137,15 +137,22 @@ const O1_HOSTED_COMMAND_KINDS = new Set<Command['kind']>([
   'resend_delivery',
 ]);
 
-function isValidHostedRuleTarget(value: unknown): value is Parameters<typeof standingRuleKey>[4] {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
-  const t = value as { target?: unknown; id?: unknown; label?: unknown };
-  if (t.target === 'no_account') return true;
-  if (t.target === 'connection') {
-    return typeof t.id === 'string' && t.id.trim().length > 0 && typeof t.label === 'string' && t.label.trim().length > 0;
-  }
-  return false;
-}
+/**
+ * Production SQL for due unknown-card discovery via canonical `waking_rows (area, wake, tenant_id, key)` (`GK4B4-010`).
+ * Parameters: `[$1 = STORE_VERSION, $2 = limit, $3 = String(Math.max(0, Math.floor(now)))]`.
+ */
+export const UNKNOWN_CARDS_DUE_SQL = `SELECT s.scope, r.body
+             FROM extension_rows r
+             JOIN scope s
+               ON s.scope = r.tenant_id
+             WHERE r.area = 'k8.card'
+               AND r.wake IS NOT NULL
+               AND r.wake <= $3
+               AND s.state_version = $1
+               AND s.switch_export IS NULL
+               AND s.switch_import IS NULL
+             ORDER BY r.wake, r.tenant_id, r.key
+             LIMIT $2`;
 
 type SliceLoader = (client: PoolClient, scopeKey: string, slice: HostedK8Slice) => Promise<void>;
 
@@ -236,7 +243,7 @@ async function loadHostedCardSlice(
     const spec = options.offer ? confirmableSpecOf(options.offer, card.action.action) : undefined;
     const rawDigest = card.actionDigest ?? (spec ? confirmableActionDigest(spec) : defaultActionDigest(card.action.action));
     const rawTarget = card.target === undefined ? (spec?.target ?? NO_ACCOUNT_TARGET) : card.target;
-    if (typeof rawDigest === 'string' && rawDigest.length > 0 && isValidHostedRuleTarget(rawTarget)) {
+    if (typeof rawDigest === 'string' && rawDigest.length > 0 && isValidStandingRuleTarget(rawTarget)) {
       const owner = options.ruleOwner ?? 'owner';
       ruleKeys.push(
         { area: 'k8.rule', key: standingRuleKey(owner, { scope: 'bot', botId: origin.botId }, card.action.action, rawDigest, rawTarget) },
@@ -546,9 +553,9 @@ async function loadHostedConsumeSlice(
   if (channel) {
     await loadHostedChannelActiveSlice(client, scopeKey, slice, {
       loadPushRoutes: true,
-      loadDeliveries: true,
       roots: turn ? [turn.root] : [],
     });
+    await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.delivery', 'staged', taskId);
     await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.turn', 'open', '');
     await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.batch', 'open', '');
     await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.report', 'open', '');
@@ -583,9 +590,9 @@ async function loadHostedFinishSlice(
   if (channel) {
     await loadHostedChannelActiveSlice(client, scopeKey, slice, {
       loadPushRoutes: true,
-      loadDeliveries: true,
       roots: turn ? [turn.root] : [],
     });
+    await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.delivery', 'staged', evidence.terminal.envelope.task_id);
     await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.report', 'open', '');
   }
   const extraKeys: { area: string; key: string }[] = [];
@@ -693,14 +700,16 @@ async function loadHostedCommandSlice(
       await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.bot', key: command.botId }]);
       return;
     case 'allow_rule': {
-      const ruleId = standingRuleKey(
-        command.owner,
-        command.scope,
-        command.action,
-        command.actionDigest ?? hash(['action-contract', command.action]),
-        command.target,
-      );
-      await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.rule', key: ruleId }]);
+      if (command.target === undefined || isValidStandingRuleTarget(command.target)) {
+        const ruleId = standingRuleKey(
+          command.owner,
+          command.scope,
+          command.action,
+          command.actionDigest ?? hash(['action-contract', command.action]),
+          command.target,
+        );
+        await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.rule', key: ruleId }]);
+      }
       return;
     }
     case 'revoke_rule':
@@ -711,27 +720,28 @@ async function loadHostedCommandSlice(
       await loadHostedCardSlice(client, scopeKey, slice, command.cardId, { loadBot: true });
       const card = slice.state.cards[command.cardId];
       const origin = card ? slice.state.turns[card.turnId] : undefined;
-      if (command.kind === 'decide' && command.decision === 'confirmed' && card && origin) {
+      if (command.kind === 'decide' && command.decision === 'confirmed' && card && origin
+        && typeof card.actionDigest === 'string' && card.actionDigest.length > 0
+        && isValidStandingRuleTarget(card.target)) {
         const ruleOwner = command.owner ?? 'owner';
         if (card.action.action === 'propose_rule') {
-          const draft = card.action.draft as { action?: string; actionDigest?: string; target?: unknown };
-          const rawTarget = card.target ?? draft.target;
-          if (typeof draft.action === 'string' && (rawTarget === undefined || isValidHostedRuleTarget(rawTarget))) {
+          const draft = card.action.draft as { action?: string };
+          if (typeof draft.action === 'string' && draft.action.length > 0) {
             const rid = standingRuleKey(
               ruleOwner,
               { scope: 'bot', botId: origin.botId },
               draft.action,
-              card.actionDigest ?? draft.actionDigest ?? hash(['action-contract', draft.action]),
-              rawTarget,
+              card.actionDigest,
+              card.target,
             );
             await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.rule', key: rid }]);
           }
-        } else if (command.always && (card.target === undefined || isValidHostedRuleTarget(card.target))) {
+        } else if (command.always) {
           const rid = standingRuleKey(
             ruleOwner,
             { scope: 'bot', botId: origin.botId },
             card.action.action,
-            card.actionDigest ?? hash(['action-contract', card.action.action]),
+            card.actionDigest,
             card.target,
           );
           await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.rule', key: rid }]);
@@ -810,12 +820,12 @@ async function loadHostedCommandSlice(
         await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.bot', key: command.conversation.id }]);
       }
       await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.push_route', 'active', '');
-      await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.delivery', 'open', '');
+      await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.delivery', 'pending', '');
       return;
     }
     case 'revoke_push_route': {
       await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.push_route', key: command.routeId }]);
-      await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.delivery', 'open', '');
+      await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.delivery', 'pending', '');
       return;
     }
     case 'resend_delivery': {
@@ -1867,18 +1877,7 @@ export class HostedCollaborationStore {
             [STORE_VERSION, limit],
           )
         : client.query<{ scope: string; body: string }>(
-            `SELECT s.scope, r.body
-             FROM extension_rows r
-             JOIN scope s
-               ON s.scope = r.tenant_id
-             WHERE r.area = 'k8.card'
-               AND r.wake IS NOT NULL
-               AND r.wake <= $3
-               AND s.state_version = $1
-               AND s.switch_export IS NULL
-               AND s.switch_import IS NULL
-             ORDER BY r.wake, r.tenant_id, r.key
-             LIMIT $2`,
+            UNKNOWN_CARDS_DUE_SQL,
             [STORE_VERSION, limit, String(Math.max(0, Math.floor(now)))],
           )
     ), true);
@@ -2788,7 +2787,7 @@ export class HostedCollaborationStore {
   private async snapshot(client: PoolClient, key: string): Promise<CollaborationState> {
     const head = await client.query<{ state_version: number }>('SELECT state_version FROM scope WHERE scope = $1', [key]);
     if (head.rows[0] && head.rows[0].state_version !== STORE_VERSION) throw new HostedStoreVersionError(head.rows[0].state_version);
-    if (head.rows[0]) await refuseOldWouldDo(client, key);
+    if (head.rows[0]) await refuseOldWouldDo(client, key, { fullScan: true });
     return (await loadCollaborationRows(client, key, undefined)).state;
   }
 

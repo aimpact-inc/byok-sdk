@@ -1,8 +1,10 @@
-import { afterEach, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
+import { afterEach, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { HostLedger, MIN_TOMBSTONE_RETENTION_MS, type ApplicationRows } from '../../execution-core/index';
+import { tenantId } from '@byok-sdk/core';
+import { HostExecutionCore, HostLedger, MIN_TOMBSTONE_RETENTION_MS, type ApplicationRows, type ExecutionServer, type IntentInput } from '../../execution-core/index';
 
 const roots: string[] = [], ledgers: HostLedger[] = [];
 afterEach(() => { for (const ledger of ledgers.splice(0)) ledger.close(); for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
@@ -162,5 +164,99 @@ it('GK4B3-001: clears #activeWriter when BEGIN IMMEDIATE fails so subsequent rea
     expect(read(ledger, 'turns', 'ok')).toBe(1);
   } finally {
     rawDb.exec = origExec;
+  }
+});
+
+it('GK4B4-001: applyOutcomeUsesRowTx preserves MessageTransaction.application atomicity unless applyMessageUsesRowTx is opted in', async () => {
+  const { ledger } = open('gk4b4-001');
+  ledger.transaction(state => { state.application.counter = 5; });
+
+  const offers = new Map<string, Record<string, unknown>>();
+  const server = {
+    executions: {
+      submit: vi.fn(async (execution: Record<string, unknown>) => {
+        offers.set(String(execution.taskId), { ...structuredClone(execution), type: 'task.offer', delivered: true });
+      }),
+    },
+    tasks: {
+      offer: async (id: string) => offers.get(id),
+      deviceTerminal: async () => undefined,
+      attempt: async (id: string) => ({ taskId: id, deviceId: 'device', agentRef: { agentId: 'main', profileRevision: '1' } }),
+      cancel: vi.fn(),
+    },
+    wakes: { schedule: vi.fn(), cancel: vi.fn(), pending: async () => [] },
+  } as unknown as ExecutionServer;
+
+  const observed: unknown[] = [];
+  let messageCalls = 0;
+  const core = new HostExecutionCore(server, ledger, {
+    now: () => 1_000,
+    applyOutcome: () => {},
+    applyOutcomeUsesRowTx: true,
+    applyMessage: (_input, tx) => {
+      messageCalls += 1;
+      observed.push(tx.application.counter);
+      tx.application.counter = Number(tx.application.counter) + 1;
+      return { outcome: 'accepted' };
+    },
+  });
+  try {
+    const intentInput: IntentInput = {
+      key: 'msg-intent',
+      source: 'user',
+      waitUntil: 60_000,
+      execution: {
+        deviceId: 'device',
+        agentMessageContext: { destinationBinding: 'owner', freshnessCursor: 'delivery' },
+        payload: {
+          target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } },
+          session: { mode: 'fresh' },
+          instruction: 'Say hi',
+          agentRef: { agentId: 'main', profileRevision: '1' },
+          egressPolicy: {
+            policyRevision: 'v1',
+            activity: { delivery: 'latest-value', maxCoalesceMs: 250, maxEventBytes: 4096 },
+            reliable: { maxPendingEventsPerAgent: 16, maxPendingBytesPerAgent: 4096, maxPendingBytesPerTenant: 16384 },
+            transfers: { workspace: 'disabled', transcript: 'disabled', artifact: 'disabled' },
+          },
+          messageEgress: { mode: 'required', contract: 'conversation-turn/v1', contentType: 'text/markdown', maxBytes: 65536 },
+          terminalProjection: { mode: 'none' },
+        },
+      },
+    };
+    await core.enqueue(intentInput);
+    await core.drain();
+    const intent = core.intent('msg-intent')!;
+    expect(intent).toBeDefined();
+    const body = 'hello world';
+    const messageInput = {
+      tenant: tenantId('gk4b4-001'),
+      taskId: intent.taskId,
+      deviceId: 'device',
+      context: intent.execution.agentMessageContext!,
+      payload: {
+        agentRef: intent.execution.payload.agentRef,
+        sessionRef: 'sess-1',
+        contract: 'conversation-turn/v1',
+        messageId: 'm-1',
+        cursor: 1,
+        contentType: 'text/markdown' as const,
+        body,
+        contentHash: `sha256:${createHash('sha256').update(body).digest('hex')}`,
+        byteCount: Buffer.byteLength(body),
+      },
+    };
+
+    expect(await core.consumeMessage(messageInput)).toEqual({ outcome: 'accepted' });
+    expect(observed).toEqual([5]);
+    expect(ledger.snapshot().application.counter).toBe(6);
+    expect(messageCalls).toBe(1);
+
+    // Exact replay returns accepted via durable receipt without re-running callback or mutating counter.
+    expect(await core.consumeMessage(messageInput)).toEqual({ outcome: 'accepted' });
+    expect(messageCalls).toBe(1);
+    expect(ledger.snapshot().application.counter).toBe(6);
+  } finally {
+    await core.close();
   }
 });

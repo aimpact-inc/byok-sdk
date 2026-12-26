@@ -767,7 +767,7 @@ export class BotCollaboration {
       return failStuckIntentInHost(key, this.ledger, this.core, this.intentFailures, this.auditedFailures, apply => this.write(apply), () => this.process());
     });
   }
-  private deliverPort(ledgerState: LedgerState, state: CollaborationState, taskId: string): Pick<CommandPorts, 'deliver' | 'promote'> {
+  private deliverPort(ledgerState: LedgerState, state: CollaborationState, taskId: string): Pick<CommandPorts, 'deliver' | 'promote' | 'withholdStaged'> {
     return deliverPortForHost(ledgerState, this.options.channel, this.now, state, taskId);
   }
   private commitOwner(commandId: string, command: Command, extra?: (s: LedgerState, state: CollaborationState) => Partial<CommandPorts>): CommitResult {

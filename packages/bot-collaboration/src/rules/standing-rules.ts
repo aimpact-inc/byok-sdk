@@ -60,14 +60,14 @@ export interface ProposeRuleDraft {
 
 export const NO_ACCOUNT_TARGET: StandingRuleTarget = Object.freeze({ target: 'no_account' });
 
-/** Runtime shape check for persisted `StandingRuleTarget` before rule-key derivation or comparison (`GK4B3-012`). */
+/** Runtime shape check for persisted `StandingRuleTarget` before rule-key derivation or comparison (`GK4B3-012`, `GK4B4-004`). */
 export function isValidStandingRuleTarget(value: unknown): value is StandingRuleTarget {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const candidate = value as { target?: unknown; id?: unknown; label?: unknown };
   if (candidate.target === 'no_account') return true;
   return candidate.target === 'connection'
-    && typeof candidate.id === 'string' && candidate.id.length > 0
-    && typeof candidate.label === 'string';
+    && typeof candidate.id === 'string' && candidate.id.trim().length > 0
+    && typeof candidate.label === 'string' && candidate.label.trim().length > 0;
 }
 
 /** Account target identity comparison (Settled #12: compares connection `id`, ignoring mutable display `label`). */
@@ -104,9 +104,11 @@ export function standingRuleKey(
   actionDigest: string,
   target: StandingRuleTarget = NO_ACCOUNT_TARGET,
 ): string {
+  if (!isValidStandingRuleTarget(target)) {
+    throw new Error('Invalid standing rule target');
+  }
   const scopePart = scope.scope === 'all' ? 'all' : `bot:${scope.botId}`;
-  const validTarget = isValidStandingRuleTarget(target) ? target : NO_ACCOUNT_TARGET;
-  const accountPart = validTarget.target === 'connection' ? `conn:${validTarget.id}` : 'none';
+  const accountPart = target.target === 'connection' ? `conn:${target.id}` : 'none';
   return hash(['standing-rule', owner, scopePart, action, actionDigest, accountPart]);
 }
 
@@ -120,7 +122,7 @@ export function matchStoredStandingRule(
   target: StandingRuleTarget = NO_ACCOUNT_TARGET,
 ): StoredStandingRule | undefined {
   const rules = state.standingRules;
-  if (!rules || action === PROPOSE_RULE_ACTION) return undefined;
+  if (!rules || action === PROPOSE_RULE_ACTION || !isValidStandingRuleTarget(target)) return undefined;
   const botKey = standingRuleKey(owner, { scope: 'bot', botId }, action, actionDigest, target);
   const botRule = Object.hasOwn(rules, botKey) ? rules[botKey] : undefined;
   if (botRule && botRule.revokedAt === undefined) return botRule;
@@ -144,6 +146,12 @@ export function allowStoredStandingRule(
 ): StoredStandingRule {
   if (input.action === PROPOSE_RULE_ACTION) {
     throw new Error('Cannot create a standing rule for propose_rule');
+  }
+  if (input.target !== undefined && !isValidStandingRuleTarget(input.target)) {
+    throw new Error('Invalid standing rule target');
+  }
+  if (input.actionDigest !== undefined && (typeof input.actionDigest !== 'string' || !input.actionDigest)) {
+    throw new Error('Invalid standing rule actionDigest');
   }
   const actionDigest = input.actionDigest ?? defaultActionDigest(input.action);
   const target = input.target ?? NO_ACCOUNT_TARGET;

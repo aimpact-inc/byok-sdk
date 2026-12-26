@@ -69,6 +69,11 @@ export type CardClaimValidation =
   | { readonly ok: true; readonly runDeadlineMs: number }
   | { readonly ok: false; readonly reason: Extract<CardOutcome, { kind: 'not_run' }>['reason']; readonly error: string };
 
+/** Shared approval timestamp validator (`GK4B3-012` / `GK4B4-009`): finite, non-negative, and not in the future. */
+function isValidApprovalTimestamp(decidedAt: unknown, now: number): decidedAt is number {
+  return typeof decidedAt === 'number' && Number.isFinite(decidedAt) && decidedAt >= 0 && decidedAt <= now;
+}
+
 /**
  * Shared B-2 `Card::Start` claim authorization check (single source of truth for L and H):
  * enforces live Bot standing, open thread, 24h approval window (Settled #7), live offer + contract digest (Settled #8),
@@ -89,7 +94,7 @@ export function validateCardClaim(
     return { ok: false, reason: 'thread_closed', error: 'The card thread is closed' };
   }
   // GK4B2-011 / GK4B3-012: require finite, non-negative, non-future approval timestamp before window or stop checks.
-  if (typeof card.decidedAt !== 'number' || !Number.isFinite(card.decidedAt) || card.decidedAt < 0 || card.decidedAt > now) {
+  if (!isValidApprovalTimestamp(card.decidedAt, now)) {
     return { ok: false, reason: 'contract_changed', error: `Card ${card.id} has an invalid approval timestamp` };
   }
   // GK4B2-010: pre-stop approvals cannot start even after the Bot resumes.
@@ -179,7 +184,8 @@ export function expireCard(card: Card, now: number, state?: CardReportState, pub
     publish?.(`card:${card.id}:expired`, json(card));
     return;
   }
-  if (cardCallDue(card) && card.decidedAt !== undefined && now >= card.decidedAt + CARD_APPROVAL_START_MS) {
+  // GK4B4-009: apply passive `too_late` only to valid approval timestamps; invalid timestamps settle as `contract_changed` on claim.
+  if (cardCallDue(card) && isValidApprovalTimestamp(card.decidedAt, now) && now >= card.decidedAt + CARD_APPROVAL_START_MS) {
     settleCardCall(card, { error: new Error(CARD_APPROVAL_EXPIRED) });
     card.outcome = { kind: 'not_run', reason: 'too_late', error: CARD_APPROVAL_EXPIRED };
     if (state) recordCardResultTurn(state, card, publish);

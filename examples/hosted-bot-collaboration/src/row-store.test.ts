@@ -18,9 +18,10 @@ import { frozenIntent } from './intents';
 import { TEST_HOST, testHostConfig } from './memory-subject.test-support';
 import type { AgentMessageInput } from './messages';
 import { openStore, POSTGRES_URL } from './postgres.test-support';
-import { HostedCollaborationStore } from './store';
+import { STORE_VERSION } from './ddl';
+import { HostedCollaborationStore, UNKNOWN_CARDS_DUE_SQL } from './store';
 import { commitHostedK8Slice, loadHostedSliceKeys, openHostedK8Slice, storedKey } from './layout';
-import { inSchema } from './transaction';
+import { inSchema, REFUSE_OLD_WOULD_DO_LOCK_SQL } from './transaction';
 
 const SETUP: RunSetup = {
   provider: 'claude',
@@ -953,7 +954,8 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
     expect(mergedReq).toContain('Summary payload #3');
     expect(after.mailbox!.reports['rep-3']!.consumedBy).toBe('tr-merge');
 
-    // GK4B3-013: insert 1,000 unrelated extension_rows, ANALYZE, and verify EXPLAIN uses waking_rows index!
+    // GK4B3-013 & GK4B4-010: verify production `listUnknownCards(10, now)` actually returns `'plan-unk'` AND
+    // `EXPLAIN (ANALYZE, FORMAT JSON)` on the shared `UNKNOWN_CARDS_DUE_SQL` bound with `STORE_VERSION` executes `waking_rows` Index Scan returning >= 1 row!
     await inSchema(opened!.pool, opened!.store.schema, async client => {
       await client.query(
         `INSERT INTO extension_rows (tenant_id, area, key, revision, wake, body)
@@ -963,24 +965,17 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
       );
       await client.query('ANALYZE extension_rows');
       await client.query('ANALYZE scope');
-      const planRes = await client.query<{ 'QUERY PLAN': unknown[] }>(
-        `EXPLAIN (FORMAT JSON)
-         SELECT s.scope, r.body
-         FROM extension_rows r
-         JOIN scope s ON s.scope = r.tenant_id
-         WHERE r.area = 'k8.card'
-           AND r.wake IS NOT NULL
-           AND r.wake <= $2
-           AND s.state_version = $1
-           AND s.switch_export IS NULL
-           AND s.switch_import IS NULL
-         ORDER BY r.wake, r.tenant_id, r.key
-         LIMIT 10`,
-        [15, String(now)],
+      const planRes = await client.query<{ 'QUERY PLAN': Array<{ Plan: Record<string, unknown> }> }>(
+        `EXPLAIN (ANALYZE, FORMAT JSON) ${UNKNOWN_CARDS_DUE_SQL}`,
+        [STORE_VERSION, 10, String(now)],
       );
-      const planText = JSON.stringify(planRes.rows[0]?.['QUERY PLAN'] ?? []);
+      const rootPlan = planRes.rows[0]?.['QUERY PLAN']?.[0]?.Plan;
+      const planText = JSON.stringify(rootPlan ?? {});
       expect(planText).toContain('waking_rows');
+      expect(Number(rootPlan?.['Actual Rows'] ?? 0)).toBeGreaterThanOrEqual(1);
     }, false);
+    const dueUnknowns = await hostStore.listUnknownCards(10, now);
+    expect(dueUnknowns.map(u => u.cardId)).toContain('plan-unk');
   }, 30_000);
 
   it('GK4B3-009 & #657 P2: channel-enabled HostedCollaborationStore reads & writes EXACT same Postgres rows at 1x vs 10x with 0 full-scope scans, never false-fails out-of-window answered inbounds, and handles null card target in claimCard', async () => {
@@ -1088,6 +1083,25 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
             conversation: { kind: 'direct', id: 'main' }, channel: 'fake',
             route: { kind: 'reply', inboundId: `pg-in-${i}` },
             state: 'accepted', attempts: 1, platformMessageId: `pg-plat-${i}`,
+          };
+          // GK4B4-006: seed completed resend history (superseded unknown original + accepted manual replacement).
+          state.channel.deliveries[`pg-unk-orig-${i}`] = {
+            id: `pg-unk-orig-${i}`, taskId: `pg-unk-task-${i}`, turnId: tid, messageId: `pg-unk-m-${i}`, body: `Resent ${i}`,
+            conversation: { kind: 'direct', id: 'main' }, channel: 'fake',
+            route: { kind: 'reply', inboundId: `pg-in-${i}` },
+            state: 'unknown', attempts: 1, code: 'timeout', supersededBy: `pg-unk-rep-${i}`,
+          };
+          state.channel.deliveries[`pg-unk-rep-${i}`] = {
+            id: `pg-unk-rep-${i}`, taskId: `pg-unk-task-${i}`, turnId: tid, messageId: `pg-unk-m-${i}`, body: `Resent ${i}`,
+            conversation: { kind: 'direct', id: 'main' }, channel: 'fake',
+            route: { kind: 'reply', inboundId: `pg-in-${i}` },
+            state: 'accepted', attempts: 1, resendOf: `pg-unk-orig-${i}`, platformMessageId: `pg-rep-plat-${i}`,
+          };
+          // GK4B4-007: seed valid observe-mode `k8.would_do` history so lockScope's O(1) guard is verified at 1x vs 10x!
+          state.wouldDo ??= {};
+          state.wouldDo[`pg-wd-${i}`] = {
+            id: `pg-wd-${i}`, botId: 'main', turnId: tid, taskId: `pg-task-${i}`,
+            action: 'open_thread', index: 0, at: now - 200_000 + i, detail: { title: `Observed ${i}` },
           };
           state.channel.pushRoutes[`pg-pr-${i}`] = {
             kind: 'push', id: `pg-pr-${i}`, conversation: { kind: 'direct', id: 'main' },
@@ -1205,6 +1219,27 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
       expect(nullClaim).toEqual({ kind: 'none', changed: true });
       expect((await store.read(scope))!.cards['null-target-card']!.outcome).toMatchObject({ kind: 'not_run', reason: 'contract_changed' });
 
+      // GK4B4-007: verify `lockScope`'s `REFUSE_OLD_WOULD_DO_LOCK_SQL` plan inspects ZERO valid `k8.would_do` rows!
+      if (completedInbounds >= 250) {
+        await inSchema(basePool, schema, async client => {
+          await client.query('ANALYZE extension_rows');
+          await client.query('ANALYZE extension_places');
+          const planRes = await client.query<{ 'QUERY PLAN': Array<{ Plan: Record<string, unknown> }> }>(
+            `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${REFUSE_OLD_WOULD_DO_LOCK_SQL}`,
+            [storedKey(scope)],
+          );
+          const planJson = JSON.stringify(planRes.rows[0]?.['QUERY PLAN'] ?? []);
+          expect(planJson).not.toContain('"Node Type":"Seq Scan"');
+          expect(planJson).not.toContain('"Rows Removed by Filter":250');
+          const sumFiltered = (node: Record<string, unknown>): number => {
+            const own = Number(node['Rows Removed by Filter'] ?? 0);
+            const children = Array.isArray(node.Plans) ? (node.Plans as Record<string, unknown>[]) : [];
+            return own + children.reduce((acc, child) => acc + sumFiltered(child), 0);
+          };
+          expect(sumFiltered(planRes.rows[0]!['QUERY PLAN']![0]!.Plan)).toBeLessThanOrEqual(1);
+        }, false);
+      }
+
       return {
         totalExtensionRows,
         stats: {
@@ -1228,4 +1263,85 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
       expect(stat.fullScopeScans, `${name} must execute ZERO full-scope scans`).toBe(0);
     }
   }, 60_000);
+
+  it('GK4B4-003 (hosted): audit-only pre-stop outcome withholds staged IM delivery with 0 delivery outbox rows', async () => {
+    const schema = opened!.store.schema;
+    const scope = `hosted-prestop-${randomUUID()}`;
+    const store = new HostedCollaborationStore(opened!.pool, schema, {
+      host: TEST_HOST,
+      channel: true,
+    });
+    const identity = { owner: 'owner', self: { fake: ['own-bot'] } };
+    let now = 25_000_000;
+    const clock = () => now;
+
+    await store.seed(scope, state => {
+      seedCollaboration(state);
+      for (const t of Object.values(state.turns)) {
+        t.status = 'succeeded'; t.conclusion = 'succeeded'; t.reported = true; t.endSeq = ++state.sequence; t.endedAt = now - 10_000;
+      }
+      for (const c of Object.values(state.cards)) {
+        c.state = 'confirmed'; c.conclusion = 'succeeded'; c.result = { ok: true }; c.outcome = { kind: 'done', result: { ok: true } };
+      }
+      for (const q of Object.values(state.questions)) {
+        q.answer = 'done'; q.answeredBy = 'owner'; q.answeredAt = now - 10_000;
+      }
+    });
+    await store.bindDevice(scope, 'device');
+
+    const msg: InboundMessage = {
+      channel: 'fake', platformMessageId: 'hosted-prestop-1', conversation: { kind: 'direct', id: 'main' },
+      sender: { id: 'owner', kind: 'human' }, text: 'Pre-stop hosted turn',
+      replyRoute: { kind: 'reply', channel: 'fake', inboundId: 'hosted-prestop-1', token: 'tok-h1', expiresAt: now + 600_000 },
+    };
+    const admitted = await store.receive(scope, msg, identity, clock);
+    await store.sync(scope, { ...SYNC_OPTIONS, now, history: undefined });
+    const frozen = await inSchema(opened!.pool, schema, c => frozenIntent(c, scope, taskId(admitted.id!, 0)), true);
+    expect(frozen).toBeDefined();
+
+    const body = 'Staged pre-stop hosted reply';
+    expect(await store.consume(scope, {
+      tenant: tenantId('tenant'),
+      taskId: frozen!.input.taskId,
+      deviceId: frozen!.input.deviceId,
+      context: frozen!.input.agentMessageContext!,
+      payload: {
+        agentRef: frozen!.input.payload.agentRef,
+        sessionRef: 'pg-sess-prestop',
+        contract: 'conversation-turn/v1',
+        messageId: 'pg-msg-prestop',
+        cursor: 1,
+        contentType: 'text/markdown',
+        body,
+        contentHash: `sha256:${createHash('sha256').update(body).digest('hex')}`,
+        byteCount: Buffer.byteLength(body),
+      },
+    }, clock)).toEqual({ outcome: 'accepted' });
+
+    // Advance Bot stop generation through suspend/resume before finish().
+    now += 100;
+    await store.seed(scope, state => {
+      state.team.bots.main!.stoppedAt = now;
+      state.team.bots.main!.stopEpoch = 1;
+    });
+
+    const conclusion = await store.finish(scope, admitted.id!, {
+      attempt: { taskId: frozen!.input.taskId, deviceId: frozen!.input.deviceId, agentRef: frozen!.input.payload.agentRef, status: 'completed', claimedExecutor: { id: 'pi' }, ownerDeviceId: frozen!.input.deviceId },
+      terminal: { envelope: { type: 'task.complete', task_id: frozen!.input.taskId, payload: { document: {}, executor: { id: 'pi' } } } },
+    } as never, clock);
+    expect(conclusion).toBe('succeeded');
+
+    const after = (await store.read(scope))!;
+    expect(after.audit).toContain(`Outcome audit only: ${frozen!.input.taskId}`);
+    expect(after.audit).toContain(`Delivery outcome_not_applied: ${frozen!.input.taskId} pg-msg-prestop`);
+    const stagedRows = Object.values(after.channel?.deliveries ?? {}).filter(d => d.taskId === frozen!.input.taskId);
+    expect(stagedRows).toHaveLength(1);
+    expect(stagedRows[0]).toMatchObject({ state: 'rejected', code: 'outcome_not_applied' });
+
+    const deliveryOutbox = await opened!.pool.query(
+      `SELECT key FROM "${schema}".outbox WHERE scope = $1 AND kind = 'delivery'`,
+      [storedKey(scope)],
+    );
+    expect(deliveryOutbox.rows).toEqual([]);
+  }, 30_000);
 });

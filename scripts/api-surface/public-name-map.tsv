@@ -435,6 +435,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/host-kit	wakeForCardEnd	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	wakeForRoot	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	wakeForThread	function	bot-collaboration	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration/host-kit	withholdTaskStaged	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	wouldDoRows	function	bot-collaboration	byok_bot_collaboration::rules::Wanted	all	-	behavior first	aiphabee	supervised mode proposed actions (Stage D)
 @byok-sdk/bot-collaboration/host-kit	writeSnapshotBot	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/personal-host	PersonalHost	interface	bot-collaboration	-	-	-	internal	-	-
@@ -589,6 +590,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/rules	hostMessageDisposition	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	inactive	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	isMainThread	function	bot-collaboration	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration/rules	isValidStandingRuleTarget	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	latestEndedTurn	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	latestThreadReport	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	mailboxDue	function	bot-collaboration	-	-	-	internal	-	-

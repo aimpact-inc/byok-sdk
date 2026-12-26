@@ -1017,4 +1017,87 @@ describe('BotRowStore (13 row types, 20 improvements w/ 5 corrections, 18 settle
       await env.close();
     }
   });
+
+  it('GK4B4-002: concurrent SetStanding(suspended)+active between question read and writeRows conflicts on Bot RowCheck for both answerQuestion and expireQuestion', async () => {
+    const env = openRowStore();
+    const t = tenantId('t-gk4b4-002');
+    try {
+      // 1. Interleave suspend+resume right before answerQuestion's writeRows commit.
+      await env.store.createBot(t, { botId: 'b-ans-race', mainThreadId: 'm-ans-race', now: 1_000 });
+      await env.store.send(t, { threadId: 'm-ans-race', turnId: 't-ans-1', messageId: 'm-1', sender: 'owner', text: 'ask', now: 1_001 });
+      await env.store.start(t, { threadId: 'm-ans-race', expectedTurnId: 't-ans-1', runId: 'r-ans-1', deviceId: 'dev1', setup: DEFAULT_SETUP, now: 1_002 });
+      await env.store.end(t, {
+        threadId: 'm-ans-race', runId: 'r-ans-1',
+        report: { kind: 'succeeded', asks: [{ kind: 'question', id: 'q-ans-race', owner: 'owner', text: 'Proceed?', answers: { answers: 'text' } }] },
+        now: 1_003,
+      });
+
+      const origWriteRows = env.ext.writeRows.bind(env.ext);
+      let injectedAnsRace = false;
+      env.ext.writeRows = async (tenant, write) => {
+        if (!injectedAnsRace && write.rows.some(c => c.area === BOT_AREAS.questionEnd && c.key === 'q-ans-race')) {
+          injectedAnsRace = true;
+          // Temporarily restore writeRows so concurrent SetStanding commits cleanly before the stale answer commit!
+          env.ext.writeRows = origWriteRows;
+          await env.store.setStanding(t, { botId: 'b-ans-race', standing: 'suspended', now: 1_004 });
+          await env.store.setStanding(t, { botId: 'b-ans-race', standing: 'active', now: 1_005 });
+        }
+        return origWriteRows(tenant, write);
+      };
+
+      await expect(
+        env.store.answerQuestion(t, { questionId: 'q-ans-race', by: 'owner', answer: 'yes', answerTurnId: 'ta-stale-race', now: 1_006 }),
+      ).rejects.toThrow(BotRowRefusalError);
+      expect(injectedAnsRace).toBe(true);
+      expect(await env.store.loadTurn(t, 'ta-stale-race')).toBeNull();
+      const qAnsEnd = await env.ext.loadRows(t, [{ area: BOT_AREAS.questionEnd, key: 'q-ans-race' }]);
+      expect(qAnsEnd.get(extensionRowMapKey(BOT_AREAS.questionEnd, 'q-ans-race'))).toBeUndefined();
+
+      // 2. Interleave suspend+resume right before expireQuestion's writeRows commit.
+      await env.store.createBot(t, { botId: 'b-exp-race', mainThreadId: 'm-exp-race', now: 2_000 });
+      await env.store.send(t, { threadId: 'm-exp-race', turnId: 't-exp-1', messageId: 'm-2', sender: 'owner', text: 'ask exp', now: 2_001 });
+      await env.store.start(t, { threadId: 'm-exp-race', expectedTurnId: 't-exp-1', runId: 'r-exp-1', deviceId: 'dev1', setup: DEFAULT_SETUP, now: 2_002 });
+      await env.store.end(t, {
+        threadId: 'm-exp-race', runId: 'r-exp-1',
+        report: {
+          kind: 'succeeded',
+          asks: [{
+            kind: 'question',
+            id: 'q-exp-race',
+            owner: 'owner',
+            text: 'Auto-default?',
+            answers: {
+              answers: 'choice',
+              options: [{ id: 'yes', label: 'Yes' }],
+              recommended: 'yes',
+              undoable: true,
+              default: { option: 'yes', afterMs: 60_000 },
+            },
+          }],
+        },
+        now: 2_003,
+      });
+
+      let injectedExpRace = false;
+      env.ext.writeRows = async (tenant, write) => {
+        if (!injectedExpRace && write.rows.some(c => c.area === BOT_AREAS.questionEnd && c.key === 'q-exp-race')) {
+          injectedExpRace = true;
+          env.ext.writeRows = origWriteRows;
+          await env.store.setStanding(t, { botId: 'b-exp-race', standing: 'suspended', now: 63_000 });
+          await env.store.setStanding(t, { botId: 'b-exp-race', standing: 'active', now: 63_001 });
+        }
+        return origWriteRows(tenant, write);
+      };
+
+      await expect(
+        env.store.expireQuestion(t, { questionId: 'q-exp-race', answerTurnId: 'te-stale-race', now: 63_002 }),
+      ).rejects.toThrow(BotRowRefusalError);
+      expect(injectedExpRace).toBe(true);
+      expect(await env.store.loadTurn(t, 'te-stale-race')).toBeNull();
+      const qExpEnd = await env.ext.loadRows(t, [{ area: BOT_AREAS.questionEnd, key: 'q-exp-race' }]);
+      expect(qExpEnd.get(extensionRowMapKey(BOT_AREAS.questionEnd, 'q-exp-race'))).toBeUndefined();
+    } finally {
+      await env.close();
+    }
+  });
 });

@@ -4,13 +4,13 @@ import { activeBot, archiveBot, botStoppedSince, profileRevision, refuseExternal
   type ExternalTeam, type TeamSnapshot, type TeamSnapshotBot } from './team.js';
 import { sealBatchForCancel, validateInputImages, type InputFields } from './coalesce.js';
 import { releaseRootBudget } from './budget.js';
-import { applyTurnOutcome, type OutcomePorts, type OutcomeState } from './outcome.js';
+import { applyTurnOutcomeWithDisposition, type OutcomePorts, type OutcomeState } from './outcome.js';
 import { acceptMessage, type MessageDisposition, type MessageFields } from './message.js';
 import { cancelCardRun, expireCard, recordCardResultTurn, settleCardCall } from './cards.js';
 import { questionDue, recordQuestionAnswer, withdrawStoppedQuestion } from './questions.js';
 import {
   allowStoredStandingRule,
-  NO_ACCOUNT_TARGET,
+  isValidStandingRuleTarget,
   PROPOSE_RULE_ACTION,
   revokeStoredStandingRule,
   type ProposeRuleDraft,
@@ -164,6 +164,8 @@ export interface CommandPorts {
   deliver?(turn: Turn, key: string, text: string, staged: boolean): string | undefined;
   /** Capability: promotes the staged deliveries of a task and returns their ids. Absent: skipped, the Host has no channel. */
   promote?(taskId: string): readonly string[];
+  /** Capability: withholds staged deliveries of a task whose outcome was not applied (`GK4B4-003`). Absent: skipped. */
+  withholdStaged?(taskId: string): void;
   /**
    * Capability: decides the Agent message of a Host intent whose handler has a message handler (#1356).
    * Absent: the message is refused as `binding_mismatch`.
@@ -393,22 +395,36 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
       if (command.decision === 'confirmed' && botStoppedSince(ownerBot, origin.createdAt, card.botEpoch ?? origin.botEpoch)) {
         return { outcome: 'refused', reasonCode: 'bot_stopped', reason: 'Bot stopped after card was proposed' };
       }
+      const ruleOwner = command.owner ?? 'owner';
+      // GK4B4-004: validate frozen approval contract (digest + target) BEFORE mutating the card or writing any standing rule.
+      if (command.decision === 'confirmed' && card.action.action === PROPOSE_RULE_ACTION) {
+        if (command.always) throw new Error('Cannot approve_always a propose_rule card');
+        const draft = card.action.draft as Partial<ProposeRuleDraft> | undefined;
+        const validAction = typeof draft?.action === 'string' && draft.action.length > 0 && draft.action !== PROPOSE_RULE_ACTION;
+        const validDigest = typeof card.actionDigest === 'string' && card.actionDigest.length > 0;
+        if (!validAction || !validDigest || !isValidStandingRuleTarget(card.target)) {
+          return { outcome: 'refused', reasonCode: 'contract_changed', reason: 'Card approval contract is incomplete or invalid' };
+        }
+      } else if (command.decision === 'confirmed' && command.always) {
+        const validDigest = typeof card.actionDigest === 'string' && card.actionDigest.length > 0;
+        if (!validDigest || !isValidStandingRuleTarget(card.target)) {
+          return { outcome: 'refused', reasonCode: 'contract_changed', reason: 'Card approval contract is incomplete or invalid' };
+        }
+      }
       card.state = command.decision;
       card.decidedAt = now;
       if (ownerBot?.stopEpoch !== undefined) card.botEpoch = ownerBot.stopEpoch;
       if (command.decision === 'confirmed') {
         card.confirmedBy = 'owner';
-        const ruleOwner = command.owner ?? 'owner';
         if (card.action.action === PROPOSE_RULE_ACTION) {
-          if (command.always) throw new Error('Cannot approve_always a propose_rule card');
           // Improvement #14: single-commit propose_rule writes Rule + Card done + action_result Turn in ONE commit!
           const draft = card.action.draft as unknown as ProposeRuleDraft;
           const rule = allowStoredStandingRule(state, {
             owner: ruleOwner,
             scope: { scope: 'bot', botId: ownerBotId },
             action: draft.action,
-            actionDigest: card.actionDigest ?? draft.actionDigest,
-            target: card.target ?? draft.target ?? NO_ACCOUNT_TARGET,
+            actionDigest: card.actionDigest!,
+            target: card.target!,
             now,
           });
           settleCardCall(card, { result: { rule } });
@@ -419,8 +435,8 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
             owner: ruleOwner,
             scope: { scope: 'bot', botId: ownerBotId },
             action: card.action.action,
-            actionDigest: card.actionDigest,
-            target: card.target ?? NO_ACCOUNT_TARGET,
+            actionDigest: card.actionDigest!,
+            target: card.target!,
             now,
           });
         }
@@ -436,11 +452,16 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
       if (!cancelCardRun(card, ports.now(), state, publish)) throw new Error(`Card ${command.cardId} is not running`);
       return accepted();
     }
-    case 'outcome':
-      applyTurnOutcome(state, command.turnId, command.taskId, command.document, { ...need(ports.outcome, command.kind),
+    case 'outcome': {
+      const applied = applyTurnOutcomeWithDisposition(state, command.turnId, command.taskId, command.document, { ...need(ports.outcome, command.kind),
         now: ports.now, publish, ...(deliver ? { deliver } : {}) });
-      for (const id of ports.promote?.(command.taskId) ?? []) out({ kind: 'delivery', id });
+      if (applied === 'applied') {
+        for (const id of ports.promote?.(command.taskId) ?? []) out({ kind: 'delivery', id });
+      } else {
+        ports.withholdStaged?.(command.taskId);
+      }
       return accepted();
+    }
     case 'message': return acceptMessage(state, command.turnId, command.message, ports.now, stage, ports.hostMessage);
     case 'occurrence':
       need(ports.occurrence, command.kind)();

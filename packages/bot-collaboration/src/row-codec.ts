@@ -122,8 +122,18 @@ export function k8RowPlaces(area: string, _key: string, body: string): readonly 
     }
     case 'k8.delivery': {
       const places: RowPlace[] = [];
-      if (value.state !== 'accepted' && value.state !== 'rejected') {
+      // GK4B4-006: superseded unknown originals retain their historical outcome without occupying actionable indexes.
+      if (value.state !== 'accepted' && value.state !== 'rejected' && value.supersededBy === undefined) {
         places.push({ index: 'open', group: '', at: clampAt(value.nextAttemptAt) });
+        if (value.state === 'pending') {
+          places.push({ index: 'pending', group: '', at: clampAt(value.nextAttemptAt) });
+        } else if (value.state === 'unknown') {
+          places.push({ index: 'unknown', group: '', at: 0n });
+        } else if (value.state === 'sending') {
+          places.push({ index: 'sending', group: '', at: 0n });
+        } else if (value.state === 'staged' && validGroup(value.taskId)) {
+          places.push({ index: 'staged', group: value.taskId, at: 0n });
+        }
       }
       if (validGroup(value.resendOf)) {
         places.push({ index: 'by_resend_of', group: value.resendOf, at: 0n });
@@ -175,6 +185,8 @@ export function k8RowPlaces(area: string, _key: string, body: string): readonly 
     }
     case 'k8.host_intent':
       return [{ index: 'open', group: '', at: 0n }];
+    case 'k8.would_do':
+      return validGroup(value.turnId) ? [] : [{ index: 'invalid_old', group: '', at: 0n }];
     default:
       return [];
   }
