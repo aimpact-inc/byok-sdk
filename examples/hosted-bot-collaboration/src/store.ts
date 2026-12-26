@@ -468,7 +468,7 @@ async function loadHostedFinishSlice(
   await loadHostedWholeSmallArea(client, scopeKey, slice, 'k8.note');
   await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.thread', 'open', '');
   await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.turn', 'open', '');
-  await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.batch', 'open', '');
+  const openBatchIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.batch', 'open', '');
   await loadHostedOpenAsks(client, scopeKey, slice);
   await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.rule', 'active', 'owner');
   if (channel) {
@@ -478,6 +478,12 @@ async function loadHostedFinishSlice(
 
   const turn = turnForIntent(slice.state.turns, intentKey);
   const extraKeys: { area: string; key: string }[] = [];
+  for (const bid of openBatchIds) {
+    extraKeys.push({ area: 'k8.turn', key: bid }, { area: 'k8.budget', key: bid });
+    for (const iid of slice.state.inputBatches?.[bid]?.inputIds ?? []) {
+      extraKeys.push({ area: 'k8.input', key: iid });
+    }
+  }
   for (const tid of Object.keys(slice.state.threads)) {
     extraKeys.push({ area: 'k8.thread_view', key: tid });
   }

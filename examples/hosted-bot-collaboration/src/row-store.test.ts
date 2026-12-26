@@ -10,10 +10,10 @@ import {
   type RunSetup,
   type StoredStandingRule,
 } from '@byok-sdk/bot-collaboration/host-kit';
-import { addTurn, mainThreadId } from '@byok-sdk/bot-collaboration/rules';
+import { addTurn, coalescePolicy, mainThreadId } from '@byok-sdk/bot-collaboration/rules';
 import { seedCollaboration, SYNC_OPTIONS } from '@byok-sdk/bot-collaboration/testing';
 import { frozenIntent } from './intents';
-import { testHostConfig } from './memory-subject.test-support';
+import { TEST_HOST, testHostConfig } from './memory-subject.test-support';
 import type { AgentMessageInput } from './messages';
 import { openStore, POSTGRES_URL } from './postgres.test-support';
 import { HostedCollaborationStore } from './store';
@@ -752,5 +752,112 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
       const stillThere = await ext.loadRow(tenantId(scopeKey), 'k8.thread_view', storedKey('tv-race'));
       expect(JSON.parse(stillThere!.value)).toEqual({ lastViewedSeq: 10 });
     });
+  }, 30_000);
+
+  it('#651 (GK4B2-016): finish() loads open-batch k8.input rows so continue_thread seals an open coalescing batch cleanly on Postgres', async () => {
+    const scope = `finish-batch-pg-${randomUUID()}`;
+    const hostStore = new HostedCollaborationStore(opened!.pool, opened!.store.schema, {
+      host: TEST_HOST,
+      coalesce: coalescePolicy({}, 64 * 1024),
+    });
+    const now = 4_000_000;
+    const clock = () => now;
+    const workThreadId = 'work-thread';
+
+    await hostStore.seed(scope, state => {
+      seedCollaboration(state);
+      for (const t of Object.values(state.turns)) {
+        t.status = 'succeeded';
+        t.conclusion = 'succeeded';
+        t.reported = true;
+        t.endSeq = ++state.sequence;
+        t.endedAt = now - 10_000;
+      }
+      for (const c of Object.values(state.cards)) {
+        c.state = 'confirmed';
+        c.conclusion = 'succeeded';
+        c.result = { ok: true };
+        c.outcome = { kind: 'done', result: { ok: true } };
+      }
+      for (const q of Object.values(state.questions)) {
+        q.answer = 'done';
+        q.answeredBy = 'owner';
+        q.answeredAt = now - 10_000;
+      }
+      state.threads[workThreadId] = {
+        id: workThreadId,
+        botId: 'main',
+        origin: 'owner',
+        state: 'open',
+        title: 'Work',
+        createdAt: now - 5_000,
+        lastTurnOrdinal: 0,
+      };
+    });
+    await hostStore.bindDevice(scope, 'device');
+
+    // 1. Submit and freeze a running Turn on executor thread `work-thread`.
+    const first = await hostStore.commit(
+      scope,
+      { scope, commandId: 'fb-1', command: { kind: 'input', threadId: workThreadId, key: 'fb-first', request: 'Start work', sender: 'owner' } },
+      clock,
+    );
+    if (first.disposition.outcome !== 'accepted') throw new Error('expected accepted first input');
+    const firstTurnId = first.disposition.value as string;
+    await hostStore.sync(scope, { ...SYNC_OPTIONS, now, history: undefined });
+    const frozen = await inSchema(opened!.pool, opened!.store.schema, c => frozenIntent(c, scope, taskId(firstTurnId, 0)), true);
+    if (!frozen) throw new Error(`Expected frozen intent for ${firstTurnId}`);
+
+    // 2. Enqueue two coalescing user inputs while `firstTurnId` is running so an open InputBatch exists on `workThreadId`.
+    const queued1 = await hostStore.commit(
+      scope,
+      { scope, commandId: 'fb-u1', command: { kind: 'input', threadId: workThreadId, key: 'fb-u1', request: 'Queued note one', sender: 'owner' } },
+      () => now + 100,
+    );
+    const queued2 = await hostStore.commit(
+      scope,
+      { scope, commandId: 'fb-u2', command: { kind: 'input', threadId: workThreadId, key: 'fb-u2', request: 'Queued note two', sender: 'owner' } },
+      () => now + 200,
+    );
+    if (queued1.disposition.outcome !== 'accepted' || queued2.disposition.outcome !== 'accepted') {
+      throw new Error('expected accepted coalesced inputs');
+    }
+    const u1Id = hash(['user', workThreadId, 'fb-u1']);
+    const u2Id = hash(['user', workThreadId, 'fb-u2']);
+    const beforeFinish = (await hostStore.read(scope))!;
+    expect(beforeFinish.inputBatches?.[u1Id]).toMatchObject({ state: 'open', inputIds: [u1Id, u2Id] });
+
+    // 3. Finish `firstTurnId` with `continue_thread` — must boundary-seal the open batch (`fb-u1` + `fb-u2`) and create the continuation Turn!
+    const conclusion = await hostStore.finish(
+      scope,
+      firstTurnId,
+      {
+        terminal: {
+          envelope: {
+            type: 'task.complete',
+            task_id: frozen.input.taskId,
+            payload: { document: { continue_thread: { request: 'Continue after batch seal' } } },
+          },
+        } as never,
+        attempt: {
+          taskId: frozen.input.taskId,
+          deviceId: frozen.input.deviceId,
+          agentRef: frozen.input.payload.agentRef,
+          status: 'completed',
+          claimedExecutor: { id: 'pi' },
+          ownerDeviceId: frozen.input.deviceId,
+        } as never,
+      },
+      () => now + 300,
+    );
+    expect(conclusion).toBe('succeeded');
+
+    const after = (await hostStore.read(scope))!;
+    expect(after.inputBatches?.[u1Id]).toMatchObject({ state: 'sealed', sealReason: 'boundary', inputIds: [u1Id, u2Id] });
+    expect(after.turns[u1Id]).toMatchObject({ source: 'user', inputIds: [u1Id, u2Id] });
+    expect(after.turns[u1Id]!.request).toContain('Queued note one');
+    expect(after.turns[u1Id]!.request).toContain('Queued note two');
+    const continuation = Object.values(after.turns).find(t => t.source === 'continuation' && t.root === firstTurnId);
+    expect(continuation).toMatchObject({ threadId: workThreadId, request: 'Continue after batch seal' });
   }, 30_000);
 });
