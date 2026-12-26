@@ -60,7 +60,7 @@ export function assertSingleVersionSet(installDirectory, expectedVersions, conte
   console.log(`[${context}] install tree closes to exact package versions (${found.length} package(s))`);
 }
 
-export function assertNpmCoreClosure(tree, expectedVersion, context) {
+export function assertNpmKernelClosure(tree, expectedVersion, context) {
   const versions = new Set();
   function collect(value) {
     if (Array.isArray(value)) {
@@ -69,7 +69,7 @@ export function assertNpmCoreClosure(tree, expectedVersion, context) {
     }
     if (!value || typeof value !== 'object') return;
     for (const [name, entry] of Object.entries(value)) {
-      if (name === '@byok-sdk/core' && entry && typeof entry === 'object' && typeof entry.version === 'string') {
+      if (name === '@byok-sdk/kernel' && entry && typeof entry === 'object' && typeof entry.version === 'string') {
         versions.add(entry.version);
       }
       collect(entry);
@@ -78,9 +78,9 @@ export function assertNpmCoreClosure(tree, expectedVersion, context) {
   collect(tree);
   if (versions.size !== 1 || !versions.has(expectedVersion)) {
     throw new Error(
-      `npm ls @byok-sdk/core --all --json resolved ${[...versions].sort().join(', ') || '(none)'}, expected only ${expectedVersion}`,
+      `npm ls @byok-sdk/kernel --all --json resolved ${[...versions].sort().join(', ') || '(none)'}, expected only ${expectedVersion}`,
     );
   }
-  console.log(`[${context}] npm ls @byok-sdk/core --all --json resolves only ${expectedVersion}`);
+  console.log(`[${context}] npm ls @byok-sdk/kernel --all --json resolves only ${expectedVersion}`);
 }
 

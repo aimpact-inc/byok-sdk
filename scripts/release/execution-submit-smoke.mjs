@@ -263,7 +263,7 @@ const childArg = (flag) => {
  * BEFORE finalize (file absent) and a replaying child finalized (file present).
  */
 async function composeReopened(handoff, consume, finalizeProbePath) {
-  const { createByokPool, createPostgresCloudStores, createPostgresCoreStores, PostgresProofReceiptRetentionAuthority } = await import('@byok-sdk/store');
+  const { createByokPool, createPostgresCloudStores, createPostgresCoreStores, PostgresProofReceiptRetentionAuthority } = await import('@byok-sdk/store/postgres');
   const clock = { now: () => new Date() };
   const crypto = createWebCrypto();
   const tokenSecret = new Uint8Array(Buffer.from(handoff.tokenSecretB64, 'base64'));
@@ -687,7 +687,8 @@ if (dataplaneRequired && !substrateConfigured) {
 
 if (substrateConfigured) {
   const self = fileURLToPath(import.meta.url);
-  const { createByokPool, createPostgresCloudStores, createPostgresCoreStores, migrate, migrationsDir, PostgresProofReceiptRetentionAuthority } = await import('@byok-sdk/store');
+  const { createByokPool, createPostgresCloudStores, createPostgresCoreStores, PostgresProofReceiptRetentionAuthority } = await import('@byok-sdk/store/postgres');
+  const { migrate, migrationsDir } = await import('@byok-sdk/store/postgres/migrate');
   const durableTenantName = 'packed-recurring-durable';
   const durableTenant = tenantId(durableTenantName);
   const durableRef = { agentId: 'packed-agent', profileRevision: 'profile' };

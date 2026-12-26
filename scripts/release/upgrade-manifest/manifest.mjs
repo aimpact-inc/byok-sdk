@@ -1,8 +1,8 @@
 // Upgrade-manifest model: diff a released snapshot against the current tree,
 // render the generated part of the manifest, and validate the authored part.
 //
-// The manifest (`packages/client/upgrade-manifest.json`, shipped in the
-// client tarball) has two halves:
+// The manifest (`packages/cli/upgrade-manifest.json`, shipped in the
+// cli tarball) has two halves:
 //
 // - authored `entries`: each groups changed items (or declares one behavior
 //   item) under one impact
@@ -16,7 +16,7 @@ import path from 'node:path';
 import { CONFIG_FIELDS_STATUS, snapshotDigest } from './snapshot.mjs';
 
 export const MANIFEST_SCHEMA_VERSION = 1;
-export const MANIFEST_PATH = 'packages/client/upgrade-manifest.json';
+export const MANIFEST_PATH = 'packages/cli/upgrade-manifest.json';
 export const BASELINE_PATH = 'scripts/release/upgrade-manifest/baseline.json';
 export const IMPACTS = ['additive', 'breaking'];
 export const ACCEPTANCE = ['accept', 'migrate', 'new-path-repair', 'reject'];
@@ -117,7 +117,7 @@ export function renderManifest(baseline, current, entries) {
   const generated = generatedFields(baseline, current, entries);
   return {
     schemaVersion: MANIFEST_SCHEMA_VERSION,
-    package: '@byok-sdk/client',
+    package: '@byok-sdk/cli',
     from: generated.from,
     to: generated.to,
     configFields: generated.configFields,
