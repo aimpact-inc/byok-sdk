@@ -740,6 +740,7 @@ export const packageTemplates = Object.freeze({
       builds: Object.freeze([
         Object.freeze({
           platform: 'neutral',
+          sdkTreeshake: true,
           entry: Object.freeze([
             'src/index.ts',
             'src/constants.ts',
@@ -795,11 +796,16 @@ export const packageTemplates = Object.freeze({
     tsconfigLib: Object.freeze(['ES2024']),
     exports: Object.freeze({
       '.': { types: './dist/index.d.ts', import: './dist/index.js' },
+      './provider-profile': { types: './dist/provider-profile-entry.d.ts', import: './dist/provider-profile-entry.js' },
       './testing': { types: './dist/testing/stub-runtime-descriptor.d.ts', import: './dist/testing/stub-runtime-descriptor.js' },
       './package.json': './package.json',
     }),
     files: Object.freeze(['dist', 'README.md', 'LICENSE']),
-    scripts: DEFAULT_SCRIPTS,
+    scripts: Object.freeze({
+      ...DEFAULT_SCRIPTS,
+      build: 'rm -rf dist && tsup && tsc -p tsconfig.build.json && node -e "const fs=require(\'node:fs\'),p=require(\'node:path\');for(const f of [\'runtime-contract/runtime-version-tokens.d.ts\',\'runtime/compare-runtime-semver.d.ts\']){fs.mkdirSync(p.dirname(\'dist/\'+f),{recursive:true});fs.copyFileSync(\'src/\'+f,\'dist/\'+f);}"',
+      dev: 'rm -rf dist && tsup --watch',
+    }),
     externalDependencies: Object.freeze({
       '@modelcontextprotocol/client': '2.4.0',
       zod: '^4.6.6',
@@ -808,8 +814,18 @@ export const packageTemplates = Object.freeze({
     tsup: Object.freeze({
       builds: Object.freeze([
         Object.freeze({
+          platform: 'neutral',
+          clean: false,
+          splitting: true,
+          chunkSideEffectTreeshake: true,
+          entry: Object.freeze(['src/provider-profile-entry.ts', 'src/provider-profile-error.ts']),
+        }),
+        Object.freeze({
           platform: 'node',
+          clean: false,
           removeNodeProtocol: false,
+          sdkTreeshake: true,
+          sharedNeutralModules: Object.freeze(['provider-profile-error.ts']),
           entry: Object.freeze(['src/index.ts', 'src/testing/stub-runtime-descriptor.ts']),
         }),
       ]),
@@ -890,6 +906,7 @@ export const packageTemplates = Object.freeze({
           clean: false,
           removeNodeProtocol: false,
           splitting: true,
+          chunkSideEffectTreeshake: true,
           chunkNames: 'chunk-node-[hash]',
           sharedNeutralModules: Object.freeze([
             'errors.ts',
@@ -949,7 +966,7 @@ export const packageTemplates = Object.freeze({
     }),
     files: Object.freeze(['dist', 'README.md', 'LICENSE']),
     scripts: Object.freeze({
-      build: 'tsup && node scripts/check-adapters-entry.mjs --build-todo && node scripts/build-todo-assets.mjs && node scripts/build-pi-export-assets.mjs && node scripts/build-pi-jiti-seed.mjs && tsc -p tsconfig.build.json && node scripts/check-adapters-entry.mjs',
+      build: 'tsup && node scripts/check-adapters-entry.mjs --build-todo && node scripts/build-todo-assets.mjs && node scripts/build-pi-export-assets.mjs && node scripts/build-pi-jiti-seed.mjs && tsc -p tsconfig.build.json && node -e "const fs=require(\'node:fs\');fs.mkdirSync(\'dist/adapters/pi\',{recursive:true});fs.copyFileSync(\'src/adapters/pi/jiti-seed.d.mts\',\'dist/adapters/pi/jiti-seed.d.mts\');" && node scripts/check-adapters-entry.mjs',
       dev: 'tsup --watch',
       test: 'vitest run',
       'test:watch': 'vitest',
@@ -1136,6 +1153,7 @@ export const packageTemplates = Object.freeze({
         Object.freeze({
           platform: 'node',
           removeNodeProtocol: false,
+          sdkTreeshake: true,
           entry: Object.freeze([
             'src/index.ts',
             'src/host-layout.ts',
@@ -1213,6 +1231,7 @@ export const packageTemplates = Object.freeze({
           entry: Object.freeze([
             'src/index.ts',
             'src/experimental/saas-host.ts',
+            'src/execution-core/model.ts',
             'src/execution-core/submit.ts',
             'src/task-assertion.ts',
             'src/types.ts',
@@ -1225,8 +1244,10 @@ export const packageTemplates = Object.freeze({
           clean: false,
           removeNodeProtocol: false,
           splitting: true,
+          chunkSideEffectTreeshake: true,
           chunkNames: 'chunk-node-[hash]',
           sharedNeutralModules: Object.freeze([
+            'execution-core/model.ts',
             'execution-core/submit.ts',
             'task-assertion.ts',
             'types.ts',
@@ -1266,14 +1287,27 @@ export const packageTemplates = Object.freeze({
       dev: 'rm -rf dist && tsup --watch',
     }),
     externalDependencies: Object.freeze({}),
+    tsconfigBuildExclude: Object.freeze(['src/submit-result-measurement/**']),
     peerDependencies: Object.freeze({
+      '@byok-sdk/device': 'workspace:*',
+      '@byok-sdk/platform': 'workspace:*',
+      '@byok-sdk/runtime': 'workspace:*',
+      '@byok-sdk/worker': 'workspace:*',
       '@hono/node-server': '^2.1.6',
     }),
     peerDependenciesMeta: Object.freeze({
+      '@byok-sdk/device': Object.freeze({ optional: true }),
+      '@byok-sdk/platform': Object.freeze({ optional: true }),
+      '@byok-sdk/runtime': Object.freeze({ optional: true }),
+      '@byok-sdk/worker': Object.freeze({ optional: true }),
       '@hono/node-server': Object.freeze({ optional: true }),
     }),
     devDependencies: Object.freeze({
+      '@byok-sdk/device': 'workspace:*',
       '@byok-sdk/example-host-execution-core': 'workspace:*',
+      '@byok-sdk/platform': 'workspace:*',
+      '@byok-sdk/runtime': 'workspace:*',
+      '@byok-sdk/worker': 'workspace:*',
       '@hono/node-server': '^2.1.6',
       '@types/node': '^24',
       typescript: '^7.0.2',
@@ -1296,12 +1330,14 @@ export const packageTemplates = Object.freeze({
             'src/testing.ts',
             'src/adapter-steps.ts',
             'src/commit.ts',
+            'src/compaction.ts',
             'src/migration.ts',
             'src/retention.ts',
             'src/routines.ts',
             'src/topology.ts',
             'src/rules/cancel.ts',
             'src/rules/commands.ts',
+            'src/rules/team.ts',
             'src/rules/threads.ts',
           ]),
         }),
@@ -1312,16 +1348,19 @@ export const packageTemplates = Object.freeze({
           clean: false,
           removeNodeProtocol: false,
           splitting: true,
+          chunkSideEffectTreeshake: true,
           chunkNames: 'chunk-node-[hash]',
           sharedNeutralModules: Object.freeze([
             'adapter-steps.ts',
             'commit.ts',
+            'compaction.ts',
             'migration.ts',
             'retention.ts',
             'routines.ts',
             'topology.ts',
             'rules/cancel.ts',
             'rules/commands.ts',
+            'rules/team.ts',
             'rules/threads.ts',
           ]),
           entry: Object.freeze(['src/node.ts', 'src/testing-host.ts']),
@@ -1378,6 +1417,7 @@ export const packageTemplates = Object.freeze({
         Object.freeze({
           platform: 'node',
           removeNodeProtocol: false,
+          sdkTreeshake: true,
           entry: Object.freeze([
             'src/index.ts',
             'src/adapters/packaging.ts',
@@ -1430,14 +1470,77 @@ export const packageTemplates = Object.freeze({
  * `migrate.mjs` will NEVER modify any file listed here (or any file containing the
  * `// @stage-e-hand-ported` marker) on re-runs after `git merge main`.
  */
-export const handPortedModules = Object.freeze([]);
+export const handPortedModules = Object.freeze([
+  'examples/desktop-bot-app/src/bridge/domains/thread.ts',
+  'examples/desktop-bot-app/src/host/autonomy/view.ts',
+  'examples/desktop-bot-app/src/host/connect/phone-sanitize.ts',
+  'examples/desktop-bot-app/src/host/connect/remote-onboarding.ts',
+  'examples/desktop-bot-app/src/host/connectors/local-report-save.test.ts',
+  'examples/desktop-bot-app/src/host/connectors/local-report-save.ts',
+  'examples/desktop-bot-app/src/host/conversation/card-types.ts',
+  'examples/desktop-bot-app/src/host/conversation/cards.test.ts',
+  'examples/desktop-bot-app/src/host/conversation/cards.ts',
+  'examples/desktop-bot-app/src/host/conversation/create-bot.ts',
+  'examples/desktop-bot-app/src/host/conversation/service.ts',
+  'examples/desktop-bot-app/src/host/conversation/view.ts',
+  'examples/desktop-bot-app/src/host/domains.ts',
+  'examples/desktop-bot-app/src/host/groups/conflict-check.ts',
+  'examples/desktop-bot-app/src/host/groups/decisions.test.ts',
+  'examples/desktop-bot-app/src/host/groups/decisions.ts',
+  'examples/desktop-bot-app/src/host/im-adapter/channel-contract.test.ts',
+  'examples/desktop-bot-app/src/host/k8/conversation.test.ts',
+  'examples/desktop-bot-app/src/host/k8/conversation.ts',
+  'examples/desktop-bot-app/src/host/k8/domain.ts',
+  'examples/desktop-bot-app/src/host/plugins/creator-protocol.ts',
+  'examples/desktop-bot-app/src/host/plugins/creator.ts',
+  'examples/desktop-bot-app/src/host/routines/grants.ts',
+  'examples/desktop-bot-app/src/host/rules/rules.test.ts',
+  'examples/desktop-bot-app/src/host/rules/service.ts',
+  'examples/desktop-bot-app/src/host/store/types.ts',
+  'examples/desktop-bot-app/src/host/threads/project.ts',
+  'examples/desktop-bot-app/src/host/watch/service.ts',
+  'examples/host-execution-core/src/retention.test.ts',
+  'examples/host-execution-core/src/switch-dump.test.ts',
+  'examples/hosted-bot-collaboration-worker/src/sealed.test.ts',
+  'examples/hosted-bot-collaboration-worker/src/worker.test-support.ts',
+  'examples/hosted-bot-collaboration/src/cards.test.ts',
+  'examples/hosted-bot-collaboration/src/compaction.test.ts',
+  'examples/hosted-bot-collaboration/src/due.test.ts',
+  'examples/hosted-bot-collaboration/src/entry.test.ts',
+  'examples/hosted-bot-collaboration/src/entry.ts',
+  'examples/hosted-bot-collaboration/src/index.ts',
+  'examples/hosted-bot-collaboration/src/intents.ts',
+  'examples/hosted-bot-collaboration/src/memory-subject.test-support.ts',
+  'examples/hosted-bot-collaboration/src/messages.ts',
+  'examples/hosted-bot-collaboration/src/postgres.test-support.ts',
+  'examples/hosted-bot-collaboration/src/reconcile.test.ts',
+  'examples/hosted-bot-collaboration/src/reconcile.ts',
+  'examples/hosted-bot-collaboration/src/retention.ts',
+  'examples/hosted-bot-collaboration/src/routine-contract.test.ts',
+  'examples/hosted-bot-collaboration/src/row-store.test.ts',
+  'examples/hosted-bot-collaboration/src/sealed-routines.test.ts',
+  'examples/hosted-bot-collaboration/src/sender.ts',
+  'examples/hosted-bot-collaboration/src/store.test.ts',
+  'examples/hosted-bot-collaboration/src/store.ts',
+  'examples/hosted-bot-collaboration/src/switch-export.test.ts',
+  'examples/hosted-bot-collaboration/src/switch.test.ts',
+  'packages/bot-collaboration/src/__tests__/r1b-turn-compaction.test.ts',
+  'packages/bot-collaboration/src/compaction.test.ts',
+  'packages/bot-collaboration/src/row-codec.ts',
+]);
 
 /**
  * Public barrel files maintained manually after per-package `new shape` review PRs.
  * `migrate.mjs` will NEVER overwrite any barrel listed here (or any barrel containing
  * the `// @stage-e-manual-barrel` marker).
  */
-export const manualBarrels = Object.freeze([]);
+export const manualBarrels = Object.freeze([
+  'packages/bot-collaboration/src/index.ts',
+  'packages/device/src/internal/cli-control.ts',
+  'packages/host/src/index.ts',
+  'packages/host/src/node.ts',
+  'packages/runtime/src/index.ts',
+]);
 
 export const HAND_PORTED_PRAGMA = '@stage-e-hand-ported';
 export const MANUAL_BARREL_PRAGMA = '@stage-e-manual-barrel';

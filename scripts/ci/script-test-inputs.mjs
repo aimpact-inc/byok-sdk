@@ -36,7 +36,7 @@ export const scriptTestInputs = Object.freeze({
     /^\.node-version$/, /^bun\.lock$/, /^LICENSE$/, /^package\.json$/,
     /^(?:packages|examples)\/[^/]+\/package\.json$/,
     /^packages\/[^/]+\/(?:README\.md|LICENSE)$/,
-    /^packages\/device\/tsup\.config\.ts$/,
+    /^packages\/worker\/tsup\.config\.ts$/,
     /^packages\/worker\/src\/adapters\/pi\/official-pi-(?:installation\.mjs|closure\.json)$/,
     /^scripts\/release\/[^/]+\.mjs$/, /^scripts\/architecture\/(?:dependency-graph\.mjs|package-(?:directions|homes)\.mjs|byok-rust-architecture\.toml)$/,
     /^scripts\/api-surface\/module-scan\.mjs$/,
@@ -46,7 +46,7 @@ export const scriptTestInputs = Object.freeze({
     /^packages\/worker\/src\/adapters\/pi\/official-pi-(?:installation\.mjs|closure\.json)$/,
   ] },
   'scripts/release/agent-memory-helper-source.test.mjs': { inputs: [
-    /^(?:package\.json|packages\/worker\/package\.json)$/,
+    /^(?:package\.json|packages\/platform\/package\.json)$/,
     /^scripts\/release\/(?:publish|pack-and-smoke)\.mjs$/,
     /^packages\/platform\/scripts\/(?:build-agent-memory-helper|check-agent-memory-helper-build|agent-memory-helper-source)\.mjs$/,
     /^packages\/platform\/src\/util\/agent-memory-helper-(?:digest|release-pin)\.ts$/,

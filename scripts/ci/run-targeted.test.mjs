@@ -126,7 +126,7 @@ test('a reviewed release script path runs its mapped node tests', posixOnly, () 
   assert.deepEqual([plan.dirs, plan.families], [[], []]);
   const { status, stdout, stderr, calls } = runTargeted(plan);
   assert.equal(status, 0, [stdout, stderr].filter(Boolean).join('\n'));
-  assert.match(stdout, /a README keys version that differs from the release train fails/);
+  assert.match(stdout, /a README worker version that differs from the release train fails/);
   assert.match(stdout, /(?:ℹ|#) fail 0/);
   assert.deepEqual(calls, []);
 });

@@ -8,5 +8,9 @@
   "documentation": {
     "language": "en"
   },
-  "internal_pr_authors": []
+  "internal_pr_authors": [],
+  "minimum_harness_version": "0.45.0",
+  "worktree_strategy": {
+    "base_branch": "main"
+  }
 }

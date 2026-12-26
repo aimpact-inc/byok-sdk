@@ -662,6 +662,23 @@ const sorted = values => [...values].sort();
 const helperPackFamilies = ['packageability-smoke', 'packaging-consistency', 'npm-release-pack', 'dataplane', 'release-pack-migrate', 'desktop'];
 export const helperArtifactConsumers = Object.freeze(['agent-memory-helper', 'agent-memory-helper-non-darwin', ...helperPackFamilies]);
 export const helperArtifactJobs = Object.freeze(['agent-memory-helper-artifacts', 'agent-memory-helper-pin']);
+
+// Only the reviewed regular-file blobs may disappear. Keep other deployment and architecture paths unmapped.
+const retiredHarnessFiles = new Map([
+  ['deploy/README.md', '0ee5c890b78c5abe8218de3011bbf2d7655e43ba'],
+  ...['deploy/env', 'deploy/release-checklists', 'deploy/runbooks', 'deploy/scripts', 'deploy/sql',
+    'deploy/submissions', 'docs/architecture/diagrams', 'docs/architecture/modules']
+    .map(dir => [`${dir}/.gitkeep`, 'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391']),
+]);
+
+function verifyHarnessDeletion(path, { base, cwd = process.cwd() }) {
+  if (!/^[a-f0-9]{40}$/.test(base ?? '') || /^0+$/.test(base)) requireMapping(path);
+  const change = execFileSync('git', ['diff', '--raw', '--no-renames', '--no-abbrev', '-z', base, 'HEAD', '--', path],
+    { cwd, encoding: 'utf8' });
+  const expected = `:100644 000000 ${retiredHarnessFiles.get(path)} ${'0'.repeat(40)} D\0${path}\0`;
+  if (change !== expected) requireMapping(path);
+}
+
 // An unmapped path is a selector gap. Fix it with a reviewed mapping; a
 // feature PR never falls back to the complete release matrix.
 function requireMapping(path) {
@@ -702,6 +719,10 @@ export function selectImpact(paths, context = {}) {
       for (const [id, owners] of Object.entries(familyOwners)) {
         if (owners.some(owner => owner.test(path))) { families.add(id); owned = true; }
       }
+    }
+    if (retiredHarnessFiles.has(path)) {
+      verifyHarnessDeletion(path, context);
+      continue;
     }
     if (path === '.gitattributes') {
       for (const dir of verifyReviewedContent(path, context).dirs) {

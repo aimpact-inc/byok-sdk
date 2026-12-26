@@ -899,8 +899,10 @@ function renderTsupConfig(pkg, template, existingPkgFiles) {
     lines.push(
       `    splitting: ${b.splitting ? 'true' : 'false'},`,
       b.chunkSideEffectTreeshake
-        ? `    treeshake: { moduleSideEffects: id => !/^\\.\\/chunk-[^/]+\\.js$/.test(id) },`
-        : `    treeshake: true,`,
+        ? `    treeshake: { moduleSideEffects: id => !(/(?:^|\\/)chunk-[^/]+\\.js$/.test(id) || id.startsWith('@byok-sdk/')) },`
+        : b.sdkTreeshake
+          ? `    treeshake: { moduleSideEffects: id => !id.startsWith('@byok-sdk/') },`
+          : `    treeshake: true,`,
       `    minifyWhitespace: true,`,
     );
     if (b.noExternal?.length) lines.push(`    noExternal: ${formatJsArrayLiteral(b.noExternal)},`);
