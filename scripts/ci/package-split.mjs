@@ -7,12 +7,12 @@ import { resolve } from 'node:path';
 // reviewed Git inventory (path, mode and blob for each manifest and the lock).
 // A new topology or a single extra manifest edit needs a new review.
 const inventoryPath = /^(?:bun\.lock|(?:(?:packages|examples)\/[^/]+\/)?package\.json)$/;
-const reviewed = '4036c51f1d50b0aa5a8fb68bf7e0e4c44c36673b89c09a324911c4d8928b4a35';
+const reviewed = 'aebda743a14d4a2fa5d4b19411e065076796fdd9f00a0b4cabcbc59e1ea45763';
 const migrationBases = new Set([
   '0ce8e38b754636cdfc5bcfc62b2a23b1b36baef5724da80a203177344847e9db',
   'd87e502bcdc3e4b513077996b90a9a3dba697b96d6979138c496036ce48492d5',
 ]);
-const beforeBuildOrder = '81e496bf39ddacbbdf845f6754a745a76778e9f0c6c2cee38b3ff6e4aa23b999';
+const beforeBuildOrder = '7a0d938dfee8ffa2a6e11d641949b79e23d7022b9977d4268b2e37c1560eb880';
 
 export function packageSplit(paths, { base, cwd = process.cwd() }) {
   if (!paths.includes('bun.lock') || !paths.includes('package.json') || !/^[a-f0-9]{40}$/.test(base ?? '')) return;
