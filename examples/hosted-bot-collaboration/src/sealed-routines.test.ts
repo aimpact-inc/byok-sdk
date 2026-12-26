@@ -13,7 +13,7 @@ import {
   SealedRoutineVersionError,
   routineCalendar,
 } from '@byok-sdk/bot-collaboration';
-import { SYSTEM_PROMPT } from '@byok-sdk/bot-collaboration/rules';
+import { SYSTEM_PROMPT } from '@byok-sdk/bot-collaboration/host-kit';
 import type { SealedRoutineTemplate } from '@byok-sdk/bot-collaboration/rules';
 import { seedCollaboration, SYNC_OPTIONS } from '@byok-sdk/bot-collaboration/testing';
 import { HostedCommandEntry, type EntryCaller } from './entry';

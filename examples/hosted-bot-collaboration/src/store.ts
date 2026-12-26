@@ -5,10 +5,11 @@ import {
   type PostgresExtensionRowMetrics,
   PostgresExtensionRowStore,
   PostgresRunStore,
-} from '@byok-sdk/store';
+} from '@byok-sdk/store/postgres';
 import type { TenantReadiness } from '@byok-sdk/store';
 import type { BotExecutionTemplate, ProviderConfiguration } from '@byok-sdk/bot-collaboration';
 import {
+  type ApplicationRowEntry,
   type Conclusion,
   type ExecutionTemplate,
   type FrozenInput,
@@ -23,7 +24,6 @@ import {
   occurrenceIntentKey,
   occurrenceRun,
 } from '@byok-sdk/host';
-import type { ApplicationRowEntry } from '@byok-sdk/host/node';
 import { canonical, hash } from '@byok-sdk/kernel';
 import {
   BOT_DREAM,
@@ -131,7 +131,7 @@ import {
   turnForIntent,
   turnReactionRefs,
   turnRole,
-} from '@byok-sdk/bot-collaboration/rules';
+} from '@byok-sdk/bot-collaboration/host-kit';
 import {
   ACTIVE_THREADS_MAX,
   type CardSettle,

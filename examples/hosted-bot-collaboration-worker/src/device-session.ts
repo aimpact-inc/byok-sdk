@@ -47,8 +47,8 @@ export class MemberComparisonError extends Error {}
 
 export async function sealedCore() {
   try {
-    // core exposes an import-only subpath; resolve its public export from the client's installed dependency.
-    const manifest = createRequire(import.meta.resolve('@byok-sdk/client')).resolve('@byok-sdk/core/package.json');
+    // wire exposes an import-only subpath; resolve its public export from the device package's installed dependency.
+    const manifest = createRequire(import.meta.resolve('@byok-sdk/device')).resolve('@byok-sdk/wire/package.json');
     const pkg = JSON.parse(await readFile(manifest, 'utf8')) as { exports: { './sealed-payload': { import: string } } };
     return await import(new URL(pkg.exports['./sealed-payload'].import, pathToFileURL(manifest)).href) as typeof import('@byok-sdk/wire/sealed-payload');
   } catch { throw new MemberComparisonError('member comparison requires the pinned SDK sealed-payload export'); }
@@ -56,7 +56,7 @@ export async function sealedCore() {
 
 async function localMemberState(config: DaemonConfig, deviceId: string, signal?: AbortSignal) {
   const { DeviceMemberRecords } = await import('@byok-sdk/device');
-  const { createDeviceMemberCustody, createDeviceMemberStateStore } = await import('@byok-sdk/device');
+  const { createDeviceMemberCustody, createDeviceMemberStateStore } = await import('../../../packages/device/src/daemon/device-credential-provider.js');
   const state = await new DeviceMemberRecords(
     createDeviceMemberCustody({ productId: config.productId, storeDir: config.storeDir!, deviceCredentials: config.deviceCredentials, nativeAssetRoot: config.nativeAssetRoot }),
     createDeviceMemberStateStore({ storeDir: config.storeDir! }),

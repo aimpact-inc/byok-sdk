@@ -11,10 +11,13 @@ import {
 } from '@byok-sdk/host';
 import { tenantId } from '@byok-sdk/kernel';
 import { createInProcessMailboxWake } from '@byok-sdk/store';
-import {  createPostgresCloudStores, createPostgresCoreStores  } from '@byok-sdk/store/postgres';
+import {
+  PostgresProofReceiptRetentionAuthority,
+  createByokPool,
+  createPostgresCloudStores,
+  createPostgresCoreStores,
+} from '@byok-sdk/store/postgres';
 import { migrate, migrationsDir } from '@byok-sdk/store/postgres/migrate';
-import {  PostgresProofReceiptRetentionAuthority  } from '@byok-sdk/store/postgres';
-import { createByokPool } from '@byok-sdk/store/postgres';
 import type { BotStubAdapter } from '../../basic/goal-btw.test-support';
 import type { TaskSealing } from './e2ee-member.test-support';
 import { openHostedDevice } from './hosted-device.test-support';

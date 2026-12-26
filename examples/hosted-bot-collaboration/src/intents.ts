@@ -10,6 +10,7 @@ import {
   type IntentExecution,
   type Json,
   type RetryPolicy,
+  RetiredIntentIdentityError,
   SealedDispatchUnavailableError,
   agentKey,
   fifoHeads,
@@ -20,7 +21,6 @@ import {
   submitFrozen,
   taskId,
 } from '@byok-sdk/host';
-import { RetiredIntentIdentityError } from '@byok-sdk/host/node';
 import { canonical, hash } from '@byok-sdk/kernel';
 import {
   type CollaborationState,
@@ -39,7 +39,7 @@ import {
   retryDeclinedResume,
   turnIntentKey,
   usageOfExecution,
-} from '@byok-sdk/bot-collaboration/rules';
+} from '@byok-sdk/bot-collaboration/host-kit';
 import { admitDeviceSlot, autonomousIntentIds, type DispatchIntent, type ExecutionUsageFact, mainThreadId, type SyncFacts, type SyncStep,
   terminalSummaryText, type TurnFailure, userFirst } from '@byok-sdk/bot-collaboration/rules';
 import { activeBinding, DeviceBindingError, deviceRefusals } from './binding';

@@ -17,6 +17,7 @@ import { PassThrough } from 'node:stream';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as client from '@byok-sdk/device';
+import type * as runtime from '@byok-sdk/runtime';
 import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
 import * as runtimeAdapters from '@byok-sdk/worker';
 import { createTestKeychain } from '../../../scripts/testing/macos-keychain.mjs';
@@ -26,8 +27,7 @@ import * as deviceMemberModule from '@byok-sdk/device';
 import { DeviceMemberRecords } from '@byok-sdk/device';
 import { openRemoteCanaryDevice } from './remote-canary-device.test-support';
 import { HostedMember } from '../../hosted-bot-collaboration/src/e2ee-member.test-support';
-import {  createPostgresCoreStores  } from '@byok-sdk/store/postgres';
-import { createByokPool } from '@byok-sdk/store/postgres';
+import { createByokPool, createPostgresCoreStores } from '@byok-sdk/store/postgres';
 import { migrate, migrationsDir } from '@byok-sdk/store/postgres/migrate';
 import { createDataplaneScope, createObjectStorageScope } from '../../../packages/store/src/__tests__/support/dataplane';
 import { startWranglerDev } from '../../../packages/store/src/__tests__/support/wrangler';
@@ -110,12 +110,12 @@ describe('device runner boundaries', () => {
 
   it('forwards real adapter hooks and reports only task metadata, without running a model', async () => {
     let listener!: client.DaemonEventListener;
-    let wrapped!: client.RuntimeAdapter;
+    let wrapped!: runtime.RuntimeAdapter;
     const send = vi.fn();
     const lease = vi.fn(), launch = vi.fn(), start = vi.fn(async () => ({ sessionRef: 'session' }));
     const operation = { acquireSessionLease: lease, resolveRuntimeLaunch: launch, start };
     const adapter = { descriptor: { id: 'pi' }, detect: vi.fn(), runtimeEnvironment: vi.fn(), projectMcpEnvironment: vi.fn(),
-      prepare: vi.fn(async () => ({ kind: 'prepared', operation })) } as unknown as client.RuntimeAdapter;
+      prepare: vi.fn(async () => ({ kind: 'prepared', operation })) } as unknown as runtime.RuntimeAdapter;
     const factory = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([adapter]);
     const compose = vi.spyOn(client, 'createDaemonWithAdapters').mockImplementation((_config, adapters) => {
       wrapped = adapters[0]!;
@@ -129,11 +129,11 @@ describe('device runner boundaries', () => {
       expect(factory).toHaveBeenCalledWith({});
       await device.pair('code');
       await wrapped.detect(); await wrapped.runtimeEnvironment(); wrapped.projectMcpEnvironment!({});
-      const prepared = await wrapped.prepare({} as client.RuntimeAdapterPrepareInput);
+      const prepared = await wrapped.prepare({} as runtime.RuntimeAdapterPrepareInput);
       if (prepared.kind !== 'prepared') throw new Error('expected prepared');
       await prepared.operation.acquireSessionLease!('session');
       await prepared.operation.resolveRuntimeLaunch!({} as never);
-      await prepared.operation.start({ manifest: { taskId: 'task', agentRef: { agentId: 'agent' } } } as client.RuntimeOperationStartInput);
+      await prepared.operation.start({ manifest: { taskId: 'task', agentRef: { agentId: 'agent' } } } as runtime.RuntimeOperationStartInput);
       expect(lease.mock.contexts[0]).toBe(operation);
       expect(launch.mock.contexts[0]).toBe(operation);
       expect(start.mock.contexts[0]).toBe(operation);
@@ -145,7 +145,7 @@ describe('device runner boundaries', () => {
       await expect(device.finish('task', {})).rejects.toThrow('only available with the stub');
       await expect(device.canary('task', 'private', true)).rejects.toThrow('only available with the stub');
       vi.mocked(adapter.prepare).mockResolvedValueOnce({ kind: 'reject', reason: 'refused', retryable: false });
-      expect(await wrapped.prepare({} as client.RuntimeAdapterPrepareInput)).toEqual({ kind: 'reject', reason: 'refused', retryable: false });
+      expect(await wrapped.prepare({} as runtime.RuntimeAdapterPrepareInput)).toEqual({ kind: 'reject', reason: 'refused', retryable: false });
       await device.stop();
     } finally { compose.mockRestore(); factory.mockRestore(); }
   });
@@ -156,30 +156,30 @@ describe('device runner boundaries', () => {
       status: () => ({ lifecycle: phase === 'connecting' ? { phase: 'running', connection: ++reads > 1 ? 'open' : 'connecting' }
         : { phase: phase === 'timeout' ? 'running' : phase, connection: 'connecting' } }),
     } as unknown as client.Daemon;
-    let wrapped!: client.RuntimeAdapter;
+    let wrapped!: runtime.RuntimeAdapter;
     const compose = vi.spyOn(client, 'createDaemonWithAdapters').mockImplementation((_config, adapters) => { wrapped = adapters[0]!; return daemon; });
     const send = vi.fn();
     vi.useFakeTimers();
     try {
       const device = createDeviceSession(deviceConfig('http://localhost', '/tmp/ready-runner'), 'stub', send);
-      expect(await wrapped.prepare({} as client.RuntimeAdapterPrepareInput)).toEqual({ kind: 'reject', reason: 'member binding pending', retryable: false });
+      expect(await wrapped.prepare({} as runtime.RuntimeAdapterPrepareInput)).toEqual({ kind: 'reject', reason: 'member binding pending', retryable: false });
       const paired = device.pair('secret');
       const assertion = phase === 'connecting' ? expect(paired).resolves.toBeUndefined() : expect(paired).rejects.toThrow('did not become ready');
       await vi.advanceTimersByTimeAsync(30_025);
       await assertion;
       expect(daemon.pair).toHaveBeenCalledWith('secret', undefined);
       expect(send.mock.calls).toEqual(phase === 'connecting' ? [[{ type: 'ready', deviceId: 'device' }]] : []);
-      if (phase === 'connecting') expect(await wrapped.prepare({} as client.RuntimeAdapterPrepareInput)).toMatchObject({ kind: 'prepared' });
+      if (phase === 'connecting') expect(await wrapped.prepare({} as runtime.RuntimeAdapterPrepareInput)).toMatchObject({ kind: 'prepared' });
       await expect(device.canary('missing-task', 'private', true)).rejects.toThrow('--canary-controls');
       await expect(device.finish('missing-task', {})).rejects.toThrow('no runtime session');
       await device.stop();
-      expect(await wrapped.prepare({} as client.RuntimeAdapterPrepareInput)).toEqual({ kind: 'reject', reason: 'member binding failed', retryable: false });
+      expect(await wrapped.prepare({} as runtime.RuntimeAdapterPrepareInput)).toEqual({ kind: 'reject', reason: 'member binding failed', retryable: false });
     } finally { vi.useRealTimers(); compose.mockRestore(); }
   });
 
   it.each([true, false])('runs canary content steps after steer and approval (sealed=%s)', async sealed => {
     const root = await mkdtemp(path.join(tmpdir(), 'hw-canary-'));
-    let wrapped!: client.RuntimeAdapter;
+    let wrapped!: runtime.RuntimeAdapter;
     const daemon = { subscribe: () => () => {}, stop: vi.fn(), pair: vi.fn(async () => ({ deviceId: 'device' })), start: vi.fn(),
       status: () => ({ activeTaskCount: 0, lifecycle: { phase: 'running', connection: 'open' } }),
       whenTaskSettled: vi.fn(async () => ({ terminal: 'complete', delivery: 'accepted', disposal: 'disposed' })),
@@ -189,11 +189,11 @@ describe('device runner boundaries', () => {
     try {
       const device = createDeviceSession(deviceConfig('http://localhost', root), 'stub', send, {}, false, true);
       await device.pair('code');
-      const prepared = await wrapped.prepare({} as client.RuntimeAdapterPrepareInput);
+      const prepared = await wrapped.prepare({} as runtime.RuntimeAdapterPrepareInput);
       if (prepared.kind !== 'prepared') throw new Error('expected prepared');
       const session = await prepared.operation.start({ kind: 'instruction', instruction: 'private canary',
         manifest: { taskId: 'task', cwd: root }, approvalChannel: { request: approve },
-      } as unknown as client.RuntimeOperationStartInput) as ZeroHitSession;
+      } as unknown as runtime.RuntimeOperationStartInput) as ZeroHitSession;
       const emit = vi.spyOn(session, 'emit');
       vi.spyOn(session, 'finish').mockImplementation(async () => { session.closed = true; });
       await expect(device.canary('task', 'wrong input', sealed)).rejects.toThrow('did not open instruction');
@@ -215,7 +215,7 @@ describe('device runner boundaries', () => {
   });
 
   it.each(['instruction', 'prepared', 'failed-result'])('automatically echoes only an instruction and emits its UTF-8 hash: %s', async mode => {
-    let wrapped!: client.RuntimeAdapter;
+    let wrapped!: runtime.RuntimeAdapter;
     const daemon = { subscribe: () => () => {}, stop: vi.fn(), pair: vi.fn(async () => ({ deviceId: 'device' })), start: vi.fn(),
       status: () => ({ lifecycle: { phase: 'running', connection: 'open' } }),
     } as unknown as client.Daemon;
@@ -228,10 +228,10 @@ describe('device runner boundaries', () => {
       const device = createDeviceSession(deviceConfig('http://localhost', '/tmp/auto-canary'), 'stub',
         event => output.write(JSON.stringify(event) + '\n'), {}, true);
       await device.pair('code');
-      const prepared = await wrapped.prepare({} as client.RuntimeAdapterPrepareInput);
+      const prepared = await wrapped.prepare({} as runtime.RuntimeAdapterPrepareInput);
       if (prepared.kind !== 'prepared') throw new Error('expected prepared');
       const session = await prepared.operation.start({ kind: mode === 'prepared' ? 'prepared' : 'instruction', instruction: text,
-        manifest: { taskId: 'task' } } as unknown as client.RuntimeOperationStartInput) as ZeroHitSession;
+        manifest: { taskId: 'task' } } as unknown as runtime.RuntimeOperationStartInput) as ZeroHitSession;
       const finish = vi.spyOn(session, 'finish');
       if (mode === 'failed-result') finish.mockRejectedValue(new Error('private failure'));
       else finish.mockResolvedValue();
@@ -250,7 +250,7 @@ describe('device runner boundaries', () => {
   });
 
   it.each(['refused', 'missing-channel', 'aborted-steer', 'aborted-approval', 'closed'])('refuses incomplete canary execution: %s', async mode => {
-    let wrapped!: client.RuntimeAdapter;
+    let wrapped!: runtime.RuntimeAdapter;
     const daemon = { subscribe: () => () => {}, stop: vi.fn(), pair: vi.fn(async () => ({ deviceId: 'device' })), start: vi.fn(),
       status: () => ({ lifecycle: { phase: 'running', connection: 'open' } }),
     } as unknown as client.Daemon;
@@ -258,12 +258,12 @@ describe('device runner boundaries', () => {
     try {
       const device = createDeviceSession(deviceConfig('http://localhost', '/tmp/canary-refused'), 'stub', vi.fn(), {}, false, true);
       await device.pair('code');
-      const prepared = await wrapped.prepare({} as client.RuntimeAdapterPrepareInput);
+      const prepared = await wrapped.prepare({} as runtime.RuntimeAdapterPrepareInput);
       if (prepared.kind !== 'prepared') throw new Error('expected prepared');
       const session = await prepared.operation.start({ kind: 'instruction', instruction: 'private', manifest: { taskId: 'task' },
         ...(mode === 'missing-channel' ? {} : { approvalChannel: { request: () => mode === 'aborted-approval'
           ? new Promise(() => {}) : Promise.resolve({ approved: false }) } }),
-      } as unknown as client.RuntimeOperationStartInput) as ZeroHitSession;
+      } as unknown as runtime.RuntimeOperationStartInput) as ZeroHitSession;
       const controller = new AbortController();
       if (!['aborted-steer', 'closed'].includes(mode)) await session.steer('Steer private');
       session.closed = mode === 'closed';
@@ -398,7 +398,7 @@ describe('device runner boundaries', () => {
       status: vi.fn(() => ({ lifecycle: mode === 'bound-startup-halted' ? { phase: 'halted', reason: 'device_revoked' }
         : { phase: 'running', connection: connectionOpen ? 'open' : 'connecting' } })),
     } as unknown as client.Daemon;
-    let wrapped!: client.RuntimeAdapter;
+    let wrapped!: runtime.RuntimeAdapter;
     const compose = vi.spyOn(client, 'createDaemonWithAdapters').mockImplementation((_config, adapters) => { wrapped = adapters[0]!; return daemon; }), send = vi.fn();
     try {
       vi.useFakeTimers();
@@ -407,10 +407,10 @@ describe('device runner boundaries', () => {
       await device.pair('code', browser.verificationSecret);
       expect(daemon.start).not.toHaveBeenCalled();
       await expect(device.start()).rejects.toThrow('comparison is required');
-      expect(await wrapped.prepare({} as client.RuntimeAdapterPrepareInput)).toEqual({ kind: 'reject', reason: 'member binding failed', retryable: false });
+      expect(await wrapped.prepare({} as runtime.RuntimeAdapterPrepareInput)).toEqual({ kind: 'reject', reason: 'member binding failed', retryable: false });
       await device.pair('code', browser.verificationSecret);
       await device.compareMember(browser.member);
-      expect(await wrapped.prepare({} as client.RuntimeAdapterPrepareInput)).toEqual({ kind: 'reject', reason: 'member binding pending', retryable: false });
+      expect(await wrapped.prepare({} as runtime.RuntimeAdapterPrepareInput)).toEqual({ kind: 'reject', reason: 'member binding pending', retryable: false });
       const key = mode === 'different' ? other.member.signingPublicJwk : browser.member.signingPublicJwk;
       read.mockImplementation(async () => mode === 'missing-record' ? undefined : { ...state,
         ...(mode === 'missing' || (mode === 'late-match' && Date.now() < pairedAt + 45_000) || mode === 'interrupted' ? {} : { anchor: {
@@ -426,17 +426,17 @@ describe('device runner boundaries', () => {
         await vi.advanceTimersByTimeAsync(1);
         expect(daemon.status).toHaveBeenCalled();
         expect(send.mock.calls.some(([event]) => event.type === 'ready')).toBe(false);
-        expect(await wrapped.prepare({} as client.RuntimeAdapterPrepareInput)).toEqual({ kind: 'reject', reason: 'member binding pending', retryable: false });
+        expect(await wrapped.prepare({} as runtime.RuntimeAdapterPrepareInput)).toEqual({ kind: 'reject', reason: 'member binding pending', retryable: false });
         connectionOpen = true;
       }
       if (mode === 'late-match') {
         await vi.advanceTimersByTimeAsync(30_001);
-        expect(await wrapped.prepare({} as client.RuntimeAdapterPrepareInput)).toMatchObject({ kind: 'reject', reason: 'member binding pending', retryable: false });
+        expect(await wrapped.prepare({} as runtime.RuntimeAdapterPrepareInput)).toMatchObject({ kind: 'reject', reason: 'member binding pending', retryable: false });
       }
       if (mode === 'interrupted') controller.abort();
       await vi.advanceTimersByTimeAsync(mode === 'missing' ? 600_001 : 15_025); await assertion;
       expect(send.mock.calls.some(([event]) => event.type === 'ready')).toBe(matches);
-      expect(await wrapped.prepare({} as client.RuntimeAdapterPrepareInput)).toMatchObject(matches ? { kind: 'prepared' }
+      expect(await wrapped.prepare({} as runtime.RuntimeAdapterPrepareInput)).toMatchObject(matches ? { kind: 'prepared' }
         : { kind: 'reject', reason: 'member binding failed', retryable: false });
       if (mode === 'bound-startup-halted') {
         expect(daemon.status).toHaveBeenCalled();
@@ -446,20 +446,20 @@ describe('device runner boundaries', () => {
         expect(send).toHaveBeenCalledWith({ type: 'error', message: 'member relay did not bind the locally approved browser key' });
       }
       await device.stop();
-      expect(await wrapped.prepare({} as client.RuntimeAdapterPrepareInput)).toEqual({ kind: 'reject', reason: 'member binding failed', retryable: false });
+      expect(await wrapped.prepare({} as runtime.RuntimeAdapterPrepareInput)).toEqual({ kind: 'reject', reason: 'member binding failed', retryable: false });
     } finally { vi.useRealTimers(); read.mockRestore(); compose.mockRestore(); }
   });
 
   it.each([undefined, 0, -1, Infinity, NaN])('fails closed for an invalid pinned pairing TTL: %s', async ttl => {
     const ttlRead = vi.spyOn(deviceMemberModule, 'PAIRING_VERIFICATION_TTL_MS', 'get').mockReturnValue(ttl as number);
-    let wrapped!: client.RuntimeAdapter;
+    let wrapped!: runtime.RuntimeAdapter;
     const daemon = { subscribe: () => () => {}, pair: vi.fn(), stop: vi.fn() } as unknown as client.Daemon;
     const compose = vi.spyOn(client, 'createDaemonWithAdapters').mockImplementation((_config, adapters) => { wrapped = adapters[0]!; return daemon; });
     try {
       const device = createDeviceSession(deviceConfig('https://host.invalid', '/tmp/ttl'), 'stub', vi.fn());
       await expect(device.pair('code', 'A'.repeat(26))).rejects.toThrow('pinned SDK pairing-verification TTL');
       expect(daemon.pair).not.toHaveBeenCalled();
-      expect(await wrapped.prepare({} as client.RuntimeAdapterPrepareInput)).toEqual({ kind: 'reject', reason: 'member binding failed', retryable: false });
+      expect(await wrapped.prepare({} as runtime.RuntimeAdapterPrepareInput)).toEqual({ kind: 'reject', reason: 'member binding failed', retryable: false });
       await device.stop();
     } finally { ttlRead.mockRestore(); compose.mockRestore(); }
   });
@@ -571,7 +571,7 @@ it.skipIf(!RUN || process.env.BYOK_TEST_WORKER_SEALED_CANARY !== '1').each(['con
   output.on('data', chunk => { printed += chunk.toString(); });
   const events = () => printed.trim().split('\n').filter(Boolean).map(line => JSON.parse(line) as DeviceEvent & { runtime: string });
   let worker: Awaited<ReturnType<typeof startWranglerDev>> | undefined, running: Promise<void> | undefined;
-  let session: ReturnType<typeof createDeviceSession> | undefined, wrapped!: client.RuntimeAdapter;
+  let session: ReturnType<typeof createDeviceSession> | undefined, wrapped!: runtime.RuntimeAdapter;
   const originalCompose = client.createDaemonWithAdapters;
   const compose = vi.spyOn(client, 'createDaemonWithAdapters').mockImplementation((config, adapters, overrides) => {
     wrapped = adapters[0]!;
@@ -642,7 +642,7 @@ it.skipIf(!RUN || process.env.BYOK_TEST_WORKER_SEALED_CANARY !== '1').each(['con
       expect(session!.daemon.status().lifecycle.phase).not.toBe('running');
       expect(events().some(event => event.type === 'started' || event.type === 'ready')).toBe(false);
       expect(events()).toContainEqual({ type: 'error', message: 'member relay did not bind the locally approved browser key', runtime: 'stub' });
-      expect(await wrapped.prepare({} as client.RuntimeAdapterPrepareInput)).toEqual({ kind: 'reject', reason: 'member binding failed', retryable: false });
+      expect(await wrapped.prepare({} as runtime.RuntimeAdapterPrepareInput)).toEqual({ kind: 'reject', reason: 'member binding failed', retryable: false });
       return;
     }
     await wait('ready');
@@ -717,7 +717,9 @@ describe.skipIf(!RUN)('two device processes against one Worker H Host (#794 D3)'
     const [one, two] = devices as [DeviceProcess, DeviceProcess];
     const a = replying(one.deviceId, 'agent-a'), b = replying(two.deviceId, 'agent-b');
     token = await substrate.provision(scope, OWNER, {
-      models: { local: a, remote: { ...b, logicalModelId: 'glm-5.4' } }, dreaming: false,
+      models: { local: a, remote: { ...b, logicalModelId: 'glm-5.4',
+        modelProfile: { family: 'zhipu', quotaAccount: 'api_key', tier: 'fast', capabilities: ['coding', 'reasoning', 'tool_reliability'],
+          relativeSpeed: 'fast', relativeCost: 'low' } } }, dreaming: false,
     });
     await substrate.store.seed(scope, state => {
       seedCollaboration(state);

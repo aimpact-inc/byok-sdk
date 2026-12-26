@@ -1,11 +1,11 @@
 import { randomBytes } from 'node:crypto';
 import pg from 'pg';
 import type { RoutineCommands } from '@byok-sdk/host';
-import type { Command, CommitRequest, CommitResult } from '@byok-sdk/bot-collaboration/rules';
+import type { Command, CommitRequest, CommitResult } from '@byok-sdk/bot-collaboration/host-kit';
 import { TEST_HOST } from './memory-subject.test-support';
 import { HostedCollaborationStore } from './store';
 
-// The same gate as the dataplane suites (packages/cloud-dataplane/src/__tests__/support/dataplane.ts):
+// The same gate as the dataplane suites (packages/store/src/__tests__/support/dataplane.ts):
 // without BYOK_TEST_POSTGRES_URL the Postgres suites skip; under BYOK_REQUIRE_DATAPLANE=1 that is a failure.
 export const POSTGRES_URL = process.env.BYOK_TEST_POSTGRES_URL || undefined;
 if (process.env.BYOK_REQUIRE_DATAPLANE === '1' && POSTGRES_URL === undefined) {

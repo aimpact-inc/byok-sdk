@@ -1,8 +1,7 @@
 import type { Pool, PoolClient } from 'pg';
 import type { ByokPool } from '@byok-sdk/store/postgres';
 import { StoreConflictError } from '@byok-sdk/store';
-import type { Json } from '@byok-sdk/host';
-import type { ApplicationRowEntry } from '@byok-sdk/host/node';
+import type { ApplicationRowEntry, Json } from '@byok-sdk/host';
 import {
   type CollaborationState,
   botCollaborationRowCodec,

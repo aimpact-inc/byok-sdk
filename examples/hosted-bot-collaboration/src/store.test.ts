@@ -5,7 +5,7 @@ import type { DeviceTerminal } from '@byok-sdk/host';
 import type { TaskAttempt } from '@byok-sdk/store';
 import { hash } from '@byok-sdk/kernel';
 import { template } from '@byok-sdk/example-host-execution-core/test-support';
-import type { Command, CommitRequest } from '@byok-sdk/bot-collaboration/rules';
+import type { Command, CommitRequest } from '@byok-sdk/bot-collaboration/host-kit';
 import type { CommandRecord } from '@byok-sdk/bot-collaboration/rules';
 import { type CommitSubject, commitVectors, seedCollaboration, type SeedTeam, SYNC_OPTIONS } from '@byok-sdk/bot-collaboration/testing';
 import { CallbackCommandError, HostedCollaborationStore } from './store';

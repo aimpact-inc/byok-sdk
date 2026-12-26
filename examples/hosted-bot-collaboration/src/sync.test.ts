@@ -162,8 +162,13 @@ describe.skipIf(POSTGRES_URL === undefined)('H sync step on real Postgres (#793 
 
   it('an owner opens a thread on the picked model, or on a recorded fallback, never on the first listed model (#3464)', async () => {
     const config = testHostConfig(), base = config.models.default!;
-    const harness = (harnessId: string, logicalModelId: string): ExecutionTemplate & { logicalModelId: string } => ({ ...base, logicalModelId,
-      payload: { ...base.payload, target: { lane: 'harness', harnessId, selection: { mode: 'subscription', modelId: logicalModelId } } } });
+    const profiles = {
+      opus: { family: 'anthropic', quotaAccount: 'claude', tier: 'deep', capabilities: ['coding', 'frontend', 'vision', 'long_context', 'reasoning', 'tool_reliability'], relativeSpeed: 'slow', relativeCost: 'high' },
+      sol: { family: 'openai', quotaAccount: 'chatgpt', tier: 'deep', capabilities: ['coding', 'vision', 'reasoning', 'tool_reliability'], relativeSpeed: 'medium', relativeCost: 'medium' },
+      haiku: { family: 'anthropic', quotaAccount: 'claude', tier: 'fast', capabilities: ['coding', 'vision', 'tool_reliability'], relativeSpeed: 'fast', relativeCost: 'low' },
+    } as const;
+    const harness = (harnessId: string, logicalModelId: keyof typeof profiles) => ({ ...base, logicalModelId, modelProfile: profiles[logicalModelId],
+      payload: { ...base.payload, target: { lane: 'harness' as const, harnessId, selection: { mode: 'subscription' as const, modelId: logicalModelId } } } });
     const models = { 'claude:opus': harness('claude', 'opus'), 'codex:sol': harness('codex', 'sol'), 'claude:haiku': harness('claude', 'haiku') };
     const hostedStore = new HostedCollaborationStore(opened!.pool, store().schema, { host: async () => ({ ...config, models,
       providers: { coordinator: 'claude:opus', bots: { main: { threadModel: { model: 'claude:haiku' } } } },
