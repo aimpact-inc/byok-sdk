@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { OsCredentialEntry } from '../../../packages/platform/src/platform/os-credential-entry.ts';
+import { OsCredentialEntry } from '../../../packages/device/src/daemon/device-credential-store.ts';
 import { type McpAuthorizationEvent, McpRemoteOAuth } from '../../../packages/device/src/daemon/remote-mcp-oauth.ts';
 import { startFakeRemoteMcp, type FakeMcpRequest } from '../../../packages/device/src/__tests__/fixtures/fake-remote-mcp.ts';
 import { seedReport } from '../../../examples/desktop-bot-app/src/test/report-store.test-support.ts';

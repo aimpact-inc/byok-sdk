@@ -25,7 +25,7 @@
 // Usage (Windows only):
 //   WINSW_BIN=C:\path\to\WinSW-x64.exe node templates/service/winsw/smoke-test.mjs
 //
-// Requires @byok-sdk/platform already built (`bun run --filter @byok-sdk/platform build`).
+// Requires the platform and CLI builds (`bun run build`).
 
 import { execFile, spawn } from 'node:child_process';
 import { promises as fs } from 'node:fs';
@@ -54,7 +54,7 @@ const platformDistIndex = path.join(repoRoot, 'packages', 'platform', 'dist', 'i
 try {
   await fs.stat(platformDistIndex);
 } catch {
-  console.error(`FAIL: ${platformDistIndex} not found -- run "bun run --filter @byok-sdk/platform build" first`);
+  console.error(`FAIL: ${platformDistIndex} not found -- run "bun run build" first`);
   process.exit(1);
 }
 
@@ -275,7 +275,7 @@ try {
   // placeholder command (see the header comment) to isolate service
   // lifecycle MECHANICS from the daemon/control-socket concern -- this
   // separate, throwaway service instance runs the REAL `byok-agent start`
-  // (paired against a real, ephemeral @byok-sdk/host server this helper also boots)
+  // (paired against a real, ephemeral @byok-sdk/server this helper also boots)
   // and proves `byok-agent status` reaches its control socket live over a
   // Windows named pipe. See
   // packages/cli/scripts/control-socket-check.mjs's own header comment.

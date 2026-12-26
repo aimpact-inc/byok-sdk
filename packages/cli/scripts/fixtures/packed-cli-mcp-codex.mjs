@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createInterface } from 'node:readline';
-import { prependAgentMemoryModeGuidance } from '@byok-sdk/device';
+import { prependAgentMemoryModeGuidance } from '../../../device/src/daemon/memory-guidance.ts';
 
 // Packed-artifact probe: emulate the qualified app-server transport, but call
 // the actual projected MCP child. No model request or exec compatibility lane.

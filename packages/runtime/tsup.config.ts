@@ -3,7 +3,7 @@ import { defineConfig } from 'tsup';
 
 export default defineConfig([
   {
-    entry: ['src/provider-profile-entry.ts', 'src/provider-profile-error.ts'],
+    entry: ["src/provider-profile-entry.ts","src/provider-profile-error.ts"],
     format: ['esm'],
     target: 'es2022',
     platform: 'neutral',
@@ -18,7 +18,7 @@ export default defineConfig([
     },
   },
   {
-    entry: ['src/index.ts', 'src/testing/stub-runtime-descriptor.ts'],
+    entry: ["src/index.ts","src/testing/stub-runtime-descriptor.ts"],
     format: ['esm'],
     target: 'es2022',
     platform: 'node',
@@ -32,6 +32,7 @@ export default defineConfig([
     esbuildPlugins: [{
       name: 'shared-neutral-modules',
       setup(build) {
+        const shared = new Map<string, string>([["provider-profile-error.ts", "./provider-profile-error.js"]]);
         const marker = '/packages/runtime/src/';
         build.onResolve({ filter: /^\./ }, args => {
           if (!args.importer) return undefined;
@@ -40,9 +41,8 @@ export default defineConfig([
           );
           const idx = resolved.lastIndexOf(marker);
           if (idx < 0) return undefined;
-          return resolved.slice(idx + marker.length) === 'provider-profile-error.ts'
-            ? { path: './provider-profile-error.js', external: true }
-            : undefined;
+          const target = shared.get(resolved.slice(idx + marker.length));
+          return target ? { path: target, external: true } : undefined;
         });
       },
     }],

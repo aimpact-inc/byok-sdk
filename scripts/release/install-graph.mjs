@@ -1,6 +1,28 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
+// An internal peer describes a version constraint. Its installation source
+// must remain the tarball under test, including for optional peers.
+export function smokeInstallDependencies(tarballs) {
+  const artifacts = new Map(tarballs.map(entry => [entry.package, entry]));
+  const dependencies = Object.fromEntries(tarballs.map(entry => [entry.package, `file:./artifacts/${entry.file}`]));
+  for (const { runtimeDependencies } of tarballs) {
+    for (const [name, spec] of Object.entries(runtimeDependencies.peerDependencies)) {
+      if (name.startsWith('@byok-sdk/')) {
+        const peer = artifacts.get(name);
+        if (!peer) throw new Error(`missing packed peer: ${name}`);
+        if (peer.version !== spec) throw new Error(`${name}: packed version ${peer.version} does not match peer ${spec}`);
+        continue;
+      }
+      if (Object.hasOwn(dependencies, name) && dependencies[name] !== spec) {
+        throw new Error(`${name}: packed manifests declare different peer specs`);
+      }
+      dependencies[name] = spec;
+    }
+  }
+  return dependencies;
+}
+
 export function assertSingleVersionSet(installDirectory, expectedVersions, context) {
   const root = path.join(installDirectory, 'node_modules');
   const found = [];

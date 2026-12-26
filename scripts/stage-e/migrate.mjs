@@ -899,8 +899,10 @@ function renderTsupConfig(pkg, template, existingPkgFiles) {
     lines.push(
       `    splitting: ${b.splitting ? 'true' : 'false'},`,
       b.chunkSideEffectTreeshake
-        ? `    treeshake: { moduleSideEffects: id => !/^\\.\\/chunk-[^/]+\\.js$/.test(id) },`
-        : `    treeshake: true,`,
+        ? `    treeshake: { moduleSideEffects: id => !(/(?:^|\\/)chunk-[^/]+\\.js$/.test(id) || id.startsWith('@byok-sdk/')) },`
+        : b.sdkTreeshake
+          ? `    treeshake: { moduleSideEffects: id => !id.startsWith('@byok-sdk/') },`
+          : `    treeshake: true,`,
       `    minifyWhitespace: true,`,
     );
     if (b.noExternal?.length) lines.push(`    noExternal: ${formatJsArrayLiteral(b.noExternal)},`);
@@ -2149,7 +2151,10 @@ export async function runMigration({
         const currentIsTest = isTestOrFixtureFile(relPath);
         const isTestNamespaceSpy = currentIsTest && !isExport && stmt.importClause?.namedBindings?.kind === K.NamespaceImport;
         const isTestSetupLeaf = /(?:^|\/)setup-[^/]+\.ts$/.test(relPath);
-        const isTestInternalSeam = currentIsTest && !isExport && (getNamedElements()?.some((el) => el.imported === 'buildDaemonWithAdapters') ?? false);
+        const isTestInternalSeam = currentIsTest && !isExport && (
+          getNamedElements()?.some((el) => el.imported === 'buildDaemonWithAdapters') ||
+          (relPath === 'packages/cli/scripts/fixtures/packed-cli-mcp-codex.mjs' && targetNew === 'packages/device/src/daemon/memory-guidance.ts')
+        );
 
         // Same package, or test->asset/fixture, or test namespace spy / setup leaf / internal test seam import (must target the concrete module, not a barrel), or both in examples, or repo scripts: rewrite relative path + handle any renames/duplicates
         if (bothInSamePkg || targetIsTestOrAsset || isTestNamespaceSpy || isTestSetupLeaf || isTestInternalSeam || (currentInExamples && targetInExamples) || (currentIsTest && targetPkg === undefined) || relPath.startsWith('scripts/')) {

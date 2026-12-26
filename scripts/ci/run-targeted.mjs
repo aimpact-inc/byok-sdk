@@ -1,10 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { verifyPrPlan } from './plan-ci.mjs';
+import { decodePlan, verifyPrPlan } from './plan-ci.mjs';
 import { scriptChecksForPaths, selectImpact } from './select-impact.mjs';
 import { documentationTestsForPaths } from './documentation-checks.mjs';
 
-const plan = JSON.parse(process.env.CI_PLAN ?? '');
+const plan = decodePlan(process.env.CI_PLAN ?? '');
 if (plan.mode !== 'targeted') throw new Error('Targeted runner refuses a release or missing plan');
 const base = verifyPrPlan(plan);
 if (plan.base !== base) throw new Error('CI comparison base mismatch');

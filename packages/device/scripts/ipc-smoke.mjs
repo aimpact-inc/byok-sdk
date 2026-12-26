@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// packages/client/scripts/ipc-smoke.mjs
+// packages/device/scripts/ipc-smoke.mjs
 //
 // M4 Phase 2 real, end-to-end proof that the daemon's local control socket
 // (Unix domain socket / Windows named pipe — see
-// packages/client/src/daemon/control-server.ts,
-// packages/client/src/daemon/control-protocol.ts) actually works once
+// packages/device/src/daemon/control-server.ts,
+// packages/device/src/daemon/control-protocol.ts) actually works once
 // EVERYTHING is really built and driven through the REAL packaged
 // `byok-agent` CLI, the same way an operator would run it — not a unit test
 // against in-process fakes (those already live under
-// packages/client/src/__tests__/). This is what
+// packages/device/src/__tests__/). This is what
 // `.github/workflows/ci.yml`'s `ipc-smoke` job runs on every push, on all
 // three OSes (ubuntu/macos/windows-latest), the same way
 // `templates/packaging/*/smoke-test.sh` and
@@ -30,19 +30,19 @@
 //      guarantee M4 Phase 2 calls for.
 //   5. The control socket/pipe and its token file are gone afterward.
 //
-// Uses the REAL `@byok-sdk/server` reference implementation (not a hand-rolled
+// Uses the REAL `@byok-sdk/host/node` reference implementation (not a hand-rolled
 // stub) to give the daemon something genuine to pair/connect against. That
-// server is a self-hosted façade over the `@byok-sdk/cloud` kernel and serves
+// server is the self-hosted `@byok-sdk/host/node` façade and serves
 // the wire over HTTP only (WP3B Step 2 removed the WS attachment), so the
 // daemon here runs the protocol §8 long-poll transport. What this script
 // asserts is the LOCAL control socket, which is transport-independent — both
-// `@byok-sdk/server` and `@hono/node-server` are already `@byok-sdk/client`
+// `@byok-sdk/host/node` and `@hono/node-server` are already `@byok-sdk/cli`
 // devDependencies (see `src/__tests__/fixtures/real-server.ts`, which this
 // mirrors) and are built by the same `bun run build` this script requires
 // first.
 //
-// Usage: node packages/client/scripts/ipc-smoke.mjs
-//   Requires @byok-sdk/client and @byok-sdk/server already built
+// Usage: node packages/device/scripts/ipc-smoke.mjs
+//   Requires @byok-sdk/cli and @byok-sdk/host/node already built
 //   (`bun run build` — @byok-sdk/protocol too, transitively).
 
 import { execFile, spawn } from 'node:child_process';
@@ -55,14 +55,14 @@ import { promisify } from 'node:util';
 const execFileAsync = promisify(execFile);
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
-const clientDir = path.resolve(scriptDir, '..');
-const byokAgentBin = path.join(clientDir, 'dist', 'bin', 'byok-agent.js');
-const serverDistIndex = path.join(clientDir, '..', 'server', 'dist', 'index.js');
+const cliDir = path.resolve(scriptDir, '..', '..', 'cli');
+const byokAgentBin = path.join(cliDir, 'dist', 'bin', 'byok-agent.js');
+const serverDistIndex = path.join(cliDir, '..', 'host', 'dist', 'node.js');
 const honoNodeServerSpecifier = '@hono/node-server';
 
 for (const [label, file] of [
-  ['@byok-sdk/client', byokAgentBin],
-  ['@byok-sdk/server', serverDistIndex],
+  ['@byok-sdk/cli', byokAgentBin],
+  ['@byok-sdk/host/node', serverDistIndex],
 ]) {
   try {
     await fs.stat(file);
@@ -264,7 +264,7 @@ try {
     });
   });
   const serverUrl = `http://127.0.0.1:${port}`;
-  log(`==> real @byok-sdk/server reference implementation listening at ${serverUrl}`);
+  log(`==> real @byok-sdk/host/node reference implementation listening at ${serverUrl}`);
 
   const { code: pairingCode } = await byok.pairing.createPairingCode({ productId });
 

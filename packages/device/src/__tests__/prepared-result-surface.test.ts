@@ -8,7 +8,7 @@ import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from
 import { createPreparedToolSurfaceAssembler, fingerprintPreparedToolSurface } from '../daemon/prepared-tool-surface';
 import { McpToolsetRegistry } from '../daemon/toolset-registry';
 import { inputPreparationRuntimeIdentityString } from '@byok-sdk/runtime';
-import { buildPreparedTranscriptMessages } from '@byok-sdk/worker';
+import { buildPreparedTranscriptMessages } from '../../../worker/src/__tests__/fixtures/prepared-input';
 import { AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runtime';
 
 function selection(required: readonly string[]): TerminalProjectionSelection {

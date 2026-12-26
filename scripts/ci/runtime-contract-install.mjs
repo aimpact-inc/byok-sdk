@@ -2,7 +2,6 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, chmodSync, copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 // #1103, #2772: install one runtime CLI for the runtime contract suite and hand
 // its path (and, for a latest run, its version) to the suite through GITHUB_ENV.
@@ -37,27 +36,35 @@ export const AGY_MINIMUM = Object.freeze({
   }),
 });
 
-/** Each runtime's minimum version, from the adapter's own constant or the client manifest. */
+/** Each runtime's minimum version, from the adapter's own constant or the worker manifest. */
 export async function minimumVersions(repoRoot = root) {
-  const adapters = join(repoRoot, 'packages/client/src/adapters');
-  const load = async (file, name) => (await import(pathToFileURL(join(adapters, file)).href))[name];
+  const adapters = join(repoRoot, 'packages/worker/src/adapters');
+  // The selector contracts run before bun ci, when the adapters' runtime
+  // imports are unavailable. Require one exact exported version literal.
+  const load = (file, name) => {
+    const source = readFileSync(join(adapters, file), 'utf8');
+    const declarations = source.split(/\r?\n/).filter(line => line.startsWith(`export const ${name} `));
+    const value = declarations.length === 1 && /^export const \w+ = '([^']+)';$/.exec(declarations[0])?.[1];
+    if (!value || !isExactVersion(value)) throw new Error(`Expected one exact ${name} pin in ${file}`);
+    return value;
+  };
   let manifest;
   try {
-    manifest = JSON.parse(readFileSync(join(repoRoot, 'packages/client/package.json'), 'utf8'));
+    manifest = JSON.parse(readFileSync(join(repoRoot, 'packages/worker/package.json'), 'utf8'));
   } catch (error) {
-    throw new Error(`packages/client/package.json is unreadable: ${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(`packages/worker/package.json is unreadable: ${error instanceof Error ? error.message : String(error)}`);
   }
   const pin = manifest?.byok?.piRuntimePin;
-  if (typeof pin !== 'string') throw new Error('packages/client/package.json has no byok.piRuntimePin');
+  if (typeof pin !== 'string') throw new Error('packages/worker/package.json has no byok.piRuntimePin');
   return {
     pi: pin,
-    claude: await load('claude/claude-version.ts', 'MINIMUM_CLAUDE_VERSION'),
-    codex: await load('codex/codex-version.ts', 'MINIMUM_CODEX_VERSION'),
-    grok: await load('grok/grok-version.ts', 'MINIMUM_GROK_VERSION'),
-    dsh: await load('dsh/dsh-version.ts', 'MINIMUM_DSH_VERSION'),
-    agy: await load('antigravity/agy-version.ts', 'MINIMUM_AGY_VERSION'),
-    opencode1: await load('opencode/opencode-version.ts', 'MINIMUM_OPENCODE_VERSION'),
-    opencode2: await load('opencode/opencode-version.ts', 'CONTRACT_OPENCODE_V2_VERSION'),
+    claude: load('claude/claude-version.ts', 'MINIMUM_CLAUDE_VERSION'),
+    codex: load('codex/codex-version.ts', 'MINIMUM_CODEX_VERSION'),
+    grok: load('grok/grok-version.ts', 'MINIMUM_GROK_VERSION'),
+    dsh: load('dsh/dsh-version.ts', 'MINIMUM_DSH_VERSION'),
+    agy: load('antigravity/agy-version.ts', 'MINIMUM_AGY_VERSION'),
+    opencode1: load('opencode/opencode-version.ts', 'MINIMUM_OPENCODE_VERSION'),
+    opencode2: load('opencode/opencode-version.ts', 'CONTRACT_OPENCODE_V2_VERSION'),
   };
 }
 

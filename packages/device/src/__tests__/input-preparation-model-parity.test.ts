@@ -24,8 +24,7 @@ import {
   resolvePinnedPiRuntimeIdentity,
   verifyPreparedPiInput,
 } from '@byok-sdk/worker';
-import { PreparedSessionError } from '@byok-sdk/worker';
-import { createPreparedGate, registerPreparedProvider } from '@byok-sdk/worker/pi-runtime-host';
+import { createPreparedGate, PreparedSessionError, registerPreparedProvider } from '../../../worker/src/__tests__/fixtures/prepared-input';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { MODEL_THINKING_LEVELS } from '@earendil-works/pi-ai/providers/model-schema';
 // Relative, and test-only: the release graph

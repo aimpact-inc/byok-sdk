@@ -5,16 +5,15 @@ import { readFileSync, mkdirSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveInstalledPiLoaderUrl } from '../adapters/pi/resolve-bin.js';
-import { getAgentDir, ModelRuntime, type CreateAgentSessionOptions, type InlineExtension } from '@earendil-works/pi-coding-agent';
+import { getAgentDir, ModelRuntime, type ExtensionFactory, type InlineExtension } from '@earendil-works/pi-coding-agent';
 import { MODEL_THINKING_LEVELS } from '@earendil-works/pi-ai/providers/model-schema';
 import { PI_RPC_IPC_KEY_MARKER, receiveLauncherCredential } from '../adapters/pi/launcher-credential.js';
 import { PROVIDER_CREDENTIAL_ENV_DENY_NAMES } from '../adapters/provider-credential-environment.js';
 import { runPiSessionRuntime } from './pi-session-runtime.js';
-export { openPiRpcSession } from './pi-session-runtime.js';
 import { webExtension } from './pi-extension-factories.js';
 import { loadPiSubagentsAsset, loadPiSubagentsExtensions, writePiSubagentsHostSdk, refusePiSubagentHostCommands, PI_SUBAGENT_HOST_EXTENSION } from '../adapters/pi/subagents.js';
 import { bundledAssetRoot, verifyTodoLocaleAssets } from '../adapters/pi/todo-locale-assets.js';
-import { BUNDLED_SUBAGENT_DIR, pinBunSubagentAssets, prepareBundledSubagents, refuseBundledBackground } from '../adapters/pi/bundled-subagent-runtime.js';
+import { BUNDLED_SUBAGENT_DIR, pinBunSubagentAssets, prepareBundledSubagents, bundledBackgroundRefusalReason } from '../adapters/pi/bundled-subagent-runtime.js';
 import { createByokMcpExtension } from '../adapters/pi/mcp-extension.js';
 import { parseTaskScopedMcpConfig, type TaskScopedMcpConfig } from '../adapters/pi/mcp-server-pool.js';
 import { parseToolAuthorizationIpcConfig, setToolAuthorizationGateEnv, type ToolAuthorizationIpcConfig } from '../tool-authorization-ipc.js';
@@ -26,6 +25,20 @@ import { createPiFolderReadExtension } from '../adapters/pi/folder-read-extensio
 import { createPiMemoryLane, assertPiMemoryToolLoadout } from './pi-memory-lane.js';
 import { usePiJitiSeed } from '../adapters/pi/jiti-seed.mjs';
 import { PI_SUBAGENTS_ASSET_DIR } from '../adapters/pi/subagents.js';
+
+/** Refuse explicit async and every workflow; preserve upstream resolution of omitted async. */
+const refuseBundledBackground: ExtensionFactory = pi => {
+  const reason = bundledBackgroundRefusalReason();
+  pi.on('tool_call', event => {
+    if (event.toolName === 'subagent' && (event.input.async === true || event.input.workflow !== undefined)) return { block: true, reason };
+  });
+  pi.on('tool_result', event => {
+    if (event.toolName !== 'subagent' || !event.isError) return;
+    if (event.content.some(part => part.type === 'text' && part.text.includes('Background children require'))) {
+      return { content: [{ type: 'text', text: reason }] };
+    }
+  });
+};
 
 const CREDENTIAL_SOURCES = ['pi-auth-store', 'keys-profile'] as const;
 
@@ -76,7 +89,7 @@ export interface PiRpcHostConfig {
   readonly mcp: TaskScopedMcpConfig;
 }
 
-type ThinkingLevel = NonNullable<CreateAgentSessionOptions['thinkingLevel']>;
+type ThinkingLevel = import('@byok-sdk/runtime').PiThinkingLevel;
 interface PiRpcHostArgs {
   configPath: string;
   configDigest: string;

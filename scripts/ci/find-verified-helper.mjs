@@ -4,13 +4,13 @@
 // entries within hours once the repository passes its size limit.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
-import { helperBuildScriptFiles } from '@byok-sdk/platform';
+import { helperBuildScriptFiles } from '../../packages/platform/scripts/agent-memory-helper-source.mjs';
 
 // The pin job uploads it only after all three native builds passed its checks.
 const PIN_ARTIFACT = 'byok-helper-release-pin';
 // Every run executes the check script itself, so an edit to it needs no new build.
 export const helperInputs = ['native/agent-memory-fs', ...helperBuildScriptFiles.filter(file => file !== 'scripts/check-agent-memory-helper-build.mjs')]
-  .map(file => `packages/client/${file}`);
+  .map(file => `packages/platform/${file}`);
 
 export function findVerifiedRun(artifacts, cwd = process.cwd()) {
   return artifacts

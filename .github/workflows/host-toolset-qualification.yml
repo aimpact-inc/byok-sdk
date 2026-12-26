@@ -70,8 +70,8 @@ jobs:
           import { resolve } from 'node:path';
           import { startVitest } from 'vitest/node';
           await startVitest('test', [], {
-            root: resolve('packages/client'),
-            config: resolve('packages/client/src/__tests__/runtime-contract/vitest.config.ts'),
+            root: resolve('packages/worker'),
+            config: resolve('packages/worker/src/__tests__/runtime-contract/vitest.config.ts'),
             dir: resolve('scripts/ci'),
             include: ['host-toolset-qualification.mjs'],
             watch: false,
