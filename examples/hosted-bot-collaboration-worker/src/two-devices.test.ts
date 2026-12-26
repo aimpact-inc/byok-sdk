@@ -35,6 +35,7 @@ import { runDeviceRunner, runnerCommand, runnerOptions } from './device-runner.j
 import { hash, taskId, type ExecutionTemplate } from '@byok-sdk/server/execution-core';
 import { template } from '@byok-sdk/example-host-execution-core/test-support';
 import { seedCollaboration } from '@byok-sdk/bot-collaboration/testing';
+import { testModel } from '@byok-sdk/example-hosted-bot-collaboration/src/model.test-support';
 import { storedKey } from '@byok-sdk/example-hosted-bot-collaboration/src/layout';
 import { openSubstrate, RUN, startDevice, startWorker, until, type DeviceProcess, type Substrate, type WorkerInstance } from './worker.test-support';
 
@@ -714,7 +715,7 @@ describe.skipIf(!RUN)('two device processes against one Worker H Host (#794 D3)'
     const [one, two] = devices as [DeviceProcess, DeviceProcess];
     const a = replying(one.deviceId, 'agent-a'), b = replying(two.deviceId, 'agent-b');
     token = await substrate.provision(scope, OWNER, {
-      models: { local: a, remote: { ...b, logicalModelId: 'glm-5.4' } }, dreaming: false,
+      models: { local: a, remote: { ...b, ...testModel('glm-5.4') } }, dreaming: false,
     });
     await substrate.store.seed(scope, state => {
       seedCollaboration(state);

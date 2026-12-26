@@ -4,11 +4,12 @@ import { template } from '@byok-sdk/example-host-execution-core/test-support';
 import { admitUserInput, botOutcomePorts, type CollaborationState, type CommandPorts, stateOf, writeSnapshotBot } from '@byok-sdk/bot-collaboration/host-kit';
 import { commitCommand } from '@byok-sdk/bot-collaboration/rules';
 import { type CommitSubject, seedCollaboration, type SeedTeam, VECTOR_NOW } from '@byok-sdk/bot-collaboration/testing';
+import { testModel } from './model.test-support';
 import type { HostedStoreOptions } from './store';
 
 /** The Host config of every test scope: the snapshot Bot template of the K8 vector subject (K8 commit-contract.test.ts). */
 export const testHostConfig = (): Awaited<ReturnType<HostedStoreOptions['host']>> => ({
-  models: { default: { ...template('device', 'main'), logicalModelId: 'glm-5.4' } },
+  models: { default: { ...template('device', 'main'), ...testModel('glm-5.4') } },
   runtime: {
     turnAdmitted: ({ payload: { target } }) => target.lane === 'harness' && target.harnessId === stubRuntimeDescriptor.id,
     describe: (_device, runtimeId) => runtimeId === stubRuntimeDescriptor.id ? stubRuntimeDescriptor : undefined,

@@ -13,6 +13,7 @@ import { syncTurn } from '@byok-sdk/bot-collaboration/rules';
 import { type CardSubject, cardVectors, seedCollaboration, SYNC_OPTIONS, type SyncIntentRecord, type SyncSubject, syncVectors } from '@byok-sdk/bot-collaboration/testing';
 import { freezeIntent, type IntentFreeze } from './intents';
 import { storedKey } from './layout';
+import { testModel } from './model.test-support';
 import { testHostConfig, vectorClock } from './memory-subject.test-support';
 import { openStore, POSTGRES_URL } from './postgres.test-support';
 import { HostedCollaborationStore, runtimeFromPresence } from './store';
@@ -147,7 +148,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H sync step on real Postgres (#793 
 
   it('an owner opens a thread on the picked model, or on a recorded fallback, never on the first listed model (#3464)', async () => {
     const config = testHostConfig(), base = config.models.default!;
-    const harness = (harnessId: string, logicalModelId: string): ExecutionTemplate & { logicalModelId: string } => ({ ...base, logicalModelId,
+    const harness = (harnessId: string, logicalModelId: Parameters<typeof testModel>[0]): typeof base => ({ ...base, ...testModel(logicalModelId),
       payload: { ...base.payload, target: { lane: 'harness', harnessId, selection: { mode: 'subscription', modelId: logicalModelId } } } });
     const models = { 'claude:opus': harness('claude', 'opus'), 'codex:sol': harness('codex', 'sol'), 'claude:haiku': harness('claude', 'haiku') };
     const hostedStore = new HostedCollaborationStore(opened!.pool, store().schema, { host: async () => ({ ...config, models,
