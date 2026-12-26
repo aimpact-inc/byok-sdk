@@ -129,7 +129,7 @@ describe('Issues #112/#114/#119/#120 hosted cloud regressions', () => {
   });
 
   it('uses one upload buffer, allocated on the first byte, rather than retaining chunks and joining a second full copy', () => {
-    const source = readFileSync(new URL('../../../../cloud/src/handlers/blobs.ts', import.meta.url), 'utf8');
+    const source = readFileSync(new URL('../../handlers/blobs.ts', import.meta.url), 'utf8');
     expect(source).toContain('data ??= new Uint8Array(ceiling);');
     expect(source).not.toContain('const chunks: Uint8Array[] = [];');
     expect(source).not.toContain('for (const chunk of chunks)');

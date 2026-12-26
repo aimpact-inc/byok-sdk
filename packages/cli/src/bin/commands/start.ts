@@ -5,7 +5,7 @@ import { type DaemonRecord, createDaemonRecordProjector } from '@byok-sdk/device
 import { type ServiceEnvironmentStatus, serviceEnvironmentStatus } from '@byok-sdk/platform';
 import { createAuditAppender } from '@byok-sdk/device';
 import { ConfigError, resolveStoreDir } from '../config.js';
-import { DaemonOwnerActiveError } from '@byok-sdk/device';
+import { DaemonOwnerActiveError } from '@byok-sdk/device/internal/cli-control';
 import { isRuntimeDisposalFailure } from '@byok-sdk/platform';
 import { formatHaltRemedy, formatServiceEnvironment } from '../../diagnostics/format.js';
 

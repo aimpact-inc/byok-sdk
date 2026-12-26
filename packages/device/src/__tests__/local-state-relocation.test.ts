@@ -15,7 +15,7 @@ import {
   claimServiceLifecycleOwner,
   releaseServiceLifecycleOwner,
 } from '@byok-sdk/platform';
-import * as mutationGate from '@byok-sdk/platform';
+import * as mutationGate from '../../../platform/src/util/path-mutation-gate';
 import { useInProcessServiceLifecycleGate } from '../../../platform/src/__tests__/support/service-lifecycle-gate';
 
 const roots: string[] = [];

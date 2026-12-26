@@ -20,7 +20,7 @@ import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 // A sessionless v3 Agent offer is a fresh one in v4, and a fresh offer carries the egress policy.
 const FRESH_OFFER = { session: { mode: 'fresh' as const }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY };
 
-const PI_FIXTURE_PATH = fileURLToPath(new URL('./fixtures/fake-pi.mjs', import.meta.url));
+const PI_FIXTURE_PATH = fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/fake-pi.mjs', import.meta.url));
 
 const binding: ProviderProfileBinding = {
   profileRef: 'openrouter-primary',
@@ -76,7 +76,7 @@ describe('Agent provider profile binding admission', () => {
         enabled: true, created_at: '2026-08-26T00:00:00Z', updated_at: '2026-08-26T00:00:00Z', pi_model: PI_MODEL_FIXTURE,
       });
       await store.save(profile);
-      const launchBin = fileURLToPath(new URL('../../../keys/dist/bin/pi-provider-launcher.js', import.meta.url));
+      const launchBin = fileURLToPath(new URL('../../../cli/dist/bin/pi-provider-launcher.js', import.meta.url));
       const adapter = new PiAdapter({ byokLauncher: {
         command: process.execPath, args: [launchBin], profileDbPath, sessionDir: path.join(root, 'sessions'),
       } });

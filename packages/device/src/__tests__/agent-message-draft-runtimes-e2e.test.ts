@@ -17,7 +17,7 @@ import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execut
 import { waitForDaemonOpen } from './fixtures/lifecycle-barrier';
 import { startRealServer, type RealServerHandle } from './fixtures/real-server';
 
-const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
+const fixture = (name: string) => fileURLToPath(new URL(`../../../worker/src/__tests__/fixtures/${name}`, import.meta.url));
 const agentRef = { agentId: 'draft-runtime-agent', profileRevision: '1' };
 const taskId = 'draft-runtime-task';
 const productId = 'draft-runtime-e2e';

@@ -3,8 +3,7 @@ import { testScratchOwner } from "../../../platform/src/__tests__/fixtures/execu
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { type AgentEvent, type BlobRef, type Envelope, createEnvelope } from '@byok-sdk/wire';
-import * as protocol from '@byok-sdk/protocol';
-import * as client from '@byok-sdk/client';
+import * as wire from '@byok-sdk/wire';
 import {
   DEFAULT_MAX_INLINE_EVENT_BYTES,
   MCP_OBSERVATION_INDEX_MAX_BYTES,
@@ -109,8 +108,7 @@ it('exports the inline and observation limits through the public SDK entry point
     MCP_OBSERVATION_INDEX_MAX_ENTRIES,
     MCP_OBSERVATION_INDEX_MAX_BYTES,
   }).toEqual(limits);
-  expect(protocol).toMatchObject(limits);
-  expect(client).toMatchObject(limits);
+  expect(wire).toMatchObject(limits);
 });
 
 describe('TaskRunner: MCP observation limits', () => {

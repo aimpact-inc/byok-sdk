@@ -22,7 +22,7 @@ const wire = vi.hoisted(() => ({
   closeExitSignal: null as NodeJS.Signals | null,
 }));
 
-vi.mock('../util/agent-memory-helper-release', async (importOriginal) => {
+vi.mock('../../../platform/src/util/agent-memory-helper-release', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@byok-sdk/platform')>();
   return {
     ...actual,

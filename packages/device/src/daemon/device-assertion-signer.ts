@@ -13,7 +13,7 @@ import {
   deviceAssertionSigningInput,
   taskAssertionSigningInput,
 } from '@byok-sdk/wire';
-import { signEd25519 } from '@byok-sdk/wire';
+import { signEd25519 } from '@byok-sdk/wire/crypto';
 import { importPrivateKeyPem } from './device-keys.js';
 import type { DeviceRecord } from './store.js';
 

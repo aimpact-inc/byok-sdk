@@ -1,7 +1,7 @@
 import { canonical, hash } from '@byok-sdk/kernel';
 import type { AgentExecutionInput } from '../agent-execution.js';
-import type { ByokServer } from '../server.js';
-import type { WakeScheduleInput } from '@byok-sdk/store';
+import type { DeviceTerminal } from '../terminal-result.js';
+import type { TaskAttempt, WakeScheduleInput } from '@byok-sdk/store';
 import {
   type AgentMessageServerContext,
   ExecutionTargetSchema,
@@ -30,8 +30,8 @@ export type FrozenExecutionInput = AgentExecutionInput | SealedAgentExecutionInp
 export function isSealed<T extends { payload: object }>(execution: T): execution is Extract<T, { payload: { sealing: unknown } }> {
   return 'sealing' in execution.payload;
 }
-export type Terminal = NonNullable<Awaited<ReturnType<ByokServer['tasks']['deviceTerminal']>>>;
-export type Attempt = NonNullable<Awaited<ReturnType<ByokServer['tasks']['attempt']>>>;
+export type Terminal = DeviceTerminal;
+export type Attempt = TaskAttempt;
 export type Conclusion = 'succeeded' | 'failed' | 'declined' | 'cancelled' | 'expired' | 'superseded';
 export interface RetryPolicy { maxAttempts: number; delaysMs: number[]; retryFailures: boolean }
 export const DEFAULT_RETRY: RetryPolicy = { maxAttempts: 3, delaysMs: [300_000, 900_000], retryFailures: false };

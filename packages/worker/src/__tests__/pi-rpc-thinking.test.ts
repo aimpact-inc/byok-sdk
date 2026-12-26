@@ -10,7 +10,7 @@ import { InMemoryProviderProfileStore } from '@byok-sdk/device';
 import { InMemorySecretStore } from '@byok-sdk/platform';
 import { parsePiProviderLauncherOptions, startPiProvider } from '@byok-sdk/cli';
 
-const helper = path.resolve(import.meta.dirname, '../../dist/bin/byok-pi-rpc.js');
+const helper = path.resolve(import.meta.dirname, '../../../cli/dist/bin/byok-pi-rpc.js');
 const digest = '0'.repeat(64);
 const roots: string[] = [];
 afterEach(async () => {

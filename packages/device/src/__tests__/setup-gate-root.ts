@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll } from 'vitest';
-import { setPosixGateRootForTests } from '@byok-sdk/platform';
+import { setPosixGateRootForTests } from '../../../platform/src/util/path-mutation-gate';
 
 // Each test file takes its darwin gate locks in its own root under the run's
 // temp dir, so the suite does not grow the real /tmp/byok-pm-<uid>. The gate

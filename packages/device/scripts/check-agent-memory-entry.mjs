@@ -65,9 +65,11 @@ assert.equal(agentMemory.prependAgentMemoryGuidance('do the thing').endsWith('\n
 // discriminator for the subclasses; this asserts both halves.
 const root = await import(new URL('../dist/index.js', import.meta.url));
 const { AgentMemoryError } = await import('@byok-sdk/wire/agent-memory');
-assert.notEqual(agentMemory.AgentMemoryRevisionConflictError, root.AgentMemoryRevisionConflictError);
 const entryError = new agentMemory.AgentMemoryRevisionConflictError('a', 'b');
-assert.equal(entryError instanceof root.AgentMemoryRevisionConflictError, false);
+if (root.AgentMemoryRevisionConflictError !== undefined) {
+  assert.notEqual(agentMemory.AgentMemoryRevisionConflictError, root.AgentMemoryRevisionConflictError);
+  assert.equal(entryError instanceof root.AgentMemoryRevisionConflictError, false);
+}
 assert.equal(entryError instanceof AgentMemoryError, true);
 assert.equal(new agentMemory.AgentMemoryRevisionConflictError('a', 'b').name, 'AgentMemoryRevisionConflictError');
 

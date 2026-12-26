@@ -11,7 +11,7 @@ describe('memory-only preparation through the real descriptor process and compil
   it('counts precisely the selected memory schemas with no task credentials or Host MCP server', async () => {
     // The packaged host exposes the finite __byok_sdk_helper re-entry before
     // its own runtime parser.
-    const installPath = await fs.realpath(fileURLToPath(new URL('../../dist/bin/byok-pi-prepared.js', import.meta.url)));
+    const installPath = await fs.realpath(fileURLToPath(new URL('../../../cli/dist/bin/byok-pi-prepared.js', import.meta.url)));
     const compiler = createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity());
     const assembler = createPreparedToolSurfaceAssembler({
       toolsetRegistry: new McpToolsetRegistry({}),

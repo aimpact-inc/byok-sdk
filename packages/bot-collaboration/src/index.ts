@@ -8,8 +8,6 @@ export {
   syncHead,
   syncTail,
 } from './adapter-steps.js';
-export { channelContract } from './channel-contract.test-support.js';
-export type { ChannelContractHarness } from './channel-contract.test-support.js';
 export { classifyInbound, inboundKey, isOwner, verified } from './channel.js';
 export type {
   ChannelPort,

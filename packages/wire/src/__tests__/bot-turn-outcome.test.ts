@@ -4,9 +4,14 @@ import {
 } from '../result-schema';
 import { TerminalProjectionSelectionSchema } from '../terminal-projection';
 import {
-  botTurnOutcomeFragments as F, composeBotTurnOutcomeSchema, BotTurnOutcomeSchemaError, BOT_TURN_OUTCOME_LIMITS,
-  BOT_TURN_OUTCOME_CONTRACT, PROVIDER_ENUM_MAX, unknownSdkResultContract,
+  BOT_TURN_OUTCOME_LIMITS,
+  BotTurnOutcomeSchemaError,
+  CONTRACT,
   type NonEmptyIds,
+  PROVIDER_ENUM_MAX,
+  botTurnOutcomeFragments as F,
+  composeBotTurnOutcomeSchema,
+  unknownSdkResultContract,
 } from '../bot-turn-outcome';
 import {
   type BotTurnOutcome,
@@ -140,17 +145,17 @@ describe('Bot turn outcome fragments', () => {
     const schema = composeBotTurnOutcomeSchema({ [kind]: F.continueThread() });
     expect(BOT_TURN_OUTCOME_LIMITS.continueThreadRequestMaxLength).toBe(1_000);
     expect(checkResultSchema(schema).ok).toBe(true);
-    expect(TerminalProjectionSelectionSchema.safeParse({ mode: 'result-document', contract: BOT_TURN_OUTCOME_CONTRACT, schema }).success).toBe(true);
+    expect(TerminalProjectionSelectionSchema.safeParse({ mode: 'result-document', contract: CONTRACT, schema }).success).toBe(true);
     const outcome: BotTurnOutcome = { continue_thread: action };
-    expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema }, outcome).ok).toBe(true);
-    expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema: worker() }, outcome).ok).toBe(true);
-    expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema: coordinator() }, outcome).ok).toBe(false);
-    expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema }, {}).ok).toBe(true);
+    expect(validateResultOutcome({ contract: CONTRACT, schema }, outcome).ok).toBe(true);
+    expect(validateResultOutcome({ contract: CONTRACT, schema: worker() }, outcome).ok).toBe(true);
+    expect(validateResultOutcome({ contract: CONTRACT, schema: coordinator() }, outcome).ok).toBe(false);
+    expect(validateResultOutcome({ contract: CONTRACT, schema }, {}).ok).toBe(true);
     for (const continue_thread of [
       {}, { request: '' }, { request: '   ' }, { request: 'x'.repeat(1001) },
       { request: 'ok', extra: true }, [{ request: 'ok' }], 'ok',
-    ]) expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema }, { continue_thread }).ok).toBe(false);
-    expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema }, { continue_thread: { request: ' ' } })).toMatchObject({
+    ]) expect(validateResultOutcome({ contract: CONTRACT, schema }, { continue_thread }).ok).toBe(false);
+    expect(validateResultOutcome({ contract: CONTRACT, schema }, { continue_thread: { request: ' ' } })).toMatchObject({
       ok: false, reason: 'contract-mismatch',
       issues: [{ pointer: '/continue_thread/request', keyword: 'blank-text', message: 'Blank text' }],
     });
@@ -162,7 +167,7 @@ describe('Bot turn outcome fragments', () => {
     expect(checked.ok).toBe(true);
     if (!checked.ok) throw new Error('unreachable');
     expect(checked.bytes).toBeLessThanOrEqual(RESULT_SCHEMA_MAX_BYTES);
-    expect(TerminalProjectionSelectionSchema.safeParse({ mode: 'result-document', contract: BOT_TURN_OUTCOME_CONTRACT, schema }).success).toBe(true);
+    expect(TerminalProjectionSelectionSchema.safeParse({ mode: 'result-document', contract: CONTRACT, schema }).success).toBe(true);
     const bound = resultOutcomeMaxBytes(schema)!;
     expect(bound).toBeLessThanOrEqual(RESULT_OUTCOME_MAX_BYTES);
     const witness = worstCaseInstance(schema) as BotTurnOutcome;
@@ -185,7 +190,7 @@ describe('Bot turn outcome fragments', () => {
     expect(checked.ok).toBe(true);
     if (!checked.ok) throw new Error('unreachable');
     expect(checked.bytes).toBeLessThanOrEqual(RESULT_SCHEMA_MAX_BYTES);
-    expect(TerminalProjectionSelectionSchema.safeParse({ mode: 'result-document', contract: BOT_TURN_OUTCOME_CONTRACT, schema }).success).toBe(true);
+    expect(TerminalProjectionSelectionSchema.safeParse({ mode: 'result-document', contract: CONTRACT, schema }).success).toBe(true);
     const bound = resultOutcomeMaxBytes(schema)!;
     expect(bound).toBeLessThanOrEqual(RESULT_OUTCOME_MAX_BYTES);
     const witness = worstCaseInstance(schema);
@@ -244,8 +249,8 @@ describe('Bot turn outcome fragments', () => {
             ...(minute === undefined ? {} : { minute }),
             ...(hour === undefined ? {} : { hour }), tz, ...dayFields,
           };
-          const actual = validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema }, create(schedule)).ok;
-          const reference = validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema: refRoot }, { schedule }).ok;
+          const actual = validateResultOutcome({ contract: CONTRACT, schema }, create(schedule)).ok;
+          const reference = validateResultOutcome({ contract: CONTRACT, schema: refRoot }, { schedule }).ok;
           const expected = validDayFields && (minute === 0 || minute === 59)
             && (hour === 0 || hour === 23) && tz !== 'Mars/Phobos';
           const context = JSON.stringify(schedule);
@@ -255,15 +260,15 @@ describe('Bot turn outcome fragments', () => {
       }
     }
     for (const schedule of [null, [], 'daily']) {
-      expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema }, create(schedule)).ok).toBe(false);
-      expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema: refRoot }, { schedule }).ok).toBe(false);
+      expect(validateResultOutcome({ contract: CONTRACT, schema }, create(schedule)).ok).toBe(false);
+      expect(validateResultOutcome({ contract: CONTRACT, schema: refRoot }, { schedule }).ok).toBe(false);
     }
   });
 
   it('leaves schedule field combinations to the contract: the schema alone admits them', () => {
     const outcome = { create_routine: [{ localId: routineSlots[0], schedule: { minute: 0, hour: 9, tz: 'UTC', month: 3 }, prompt: 'check' }] };
     expect(validateResultOutcome({ contract: SCHEMA_ONLY, schema: coordinator() }, outcome).ok).toBe(true);
-    expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema: coordinator() }, outcome)).toMatchObject({ ok: false, reason: 'contract-mismatch' });
+    expect(validateResultOutcome({ contract: CONTRACT, schema: coordinator() }, outcome)).toMatchObject({ ok: false, reason: 'contract-mismatch' });
   });
 
   it.each([
@@ -272,7 +277,7 @@ describe('Bot turn outcome fragments', () => {
     { tz: 'Mars/Phobos' }, { cron: '0 9 * * *' },
   ])('refuses invalid schedule fields %j', extra => {
     const schema = coordinator();
-    expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema }, { create_routine: [{ localId: routineSlots[0], schedule: { minute: 0, hour: 9, tz: 'UTC', ...extra }, prompt: 'check' }] }).ok).toBe(false);
+    expect(validateResultOutcome({ contract: CONTRACT, schema }, { create_routine: [{ localId: routineSlots[0], schedule: { minute: 0, hour: 9, tz: 'UTC', ...extra }, prompt: 'check' }] }).ok).toBe(false);
   });
 
   it('enforces role, enum and action boundaries', () => {
@@ -287,16 +292,16 @@ describe('Bot turn outcome fragments', () => {
       { ask_user: { question: 'why', answerKind: 'text', undoable: true } },
       { ask_user: { question: 'why', answerKind: 'text', expires: { minutes: 10, default: 'a' } } },
       { actions: [] }, { unknown: true },
-    ]) expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema: coordinator() }, value).ok).toBe(false);
-    expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema: worker() }, {
+    ]) expect(validateResultOutcome({ contract: CONTRACT, schema: coordinator() }, value).ok).toBe(false);
+    expect(validateResultOutcome({ contract: CONTRACT, schema: worker() }, {
       confirmable_action: [{ action: 'send_email', summary: 'check', draft: { channel: 'sms', text: 'hi' } }],
     }).ok).toBe(false);
     for (const value of [
       { create_bot: [{ localId: 'new_bot_1', name: 'a', role: 'b', persona: 'c', model: models[0] }] },
       { update_bot: [{ botId: team[0], name: 'a' }] },
       { delete_bot: [{ botId: team[0] }] },
-    ]) expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema: mainBot() }, value).ok).toBe(false);
-    expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema: coordinator() }, {}).ok).toBe(true);
+    ]) expect(validateResultOutcome({ contract: CONTRACT, schema: mainBot() }, value).ok).toBe(false);
+    expect(validateResultOutcome({ contract: CONTRACT, schema: coordinator() }, {}).ok).toBe(true);
   });
 
   it('refuses an oversized enum set as schema-over-budget', () => {
@@ -320,7 +325,7 @@ describe('Bot turn outcome fragments', () => {
   });
 
   it('refuses duplicate option ids, invalid recommended/expires.default, and blank model text under the bot-turn-outcome contract only', () => {
-    const contract = { contract: BOT_TURN_OUTCOME_CONTRACT, schema: coordinator() };
+    const contract = { contract: CONTRACT, schema: coordinator() };
     const ask = (question: string, options: { id: string; label: string; consequence?: string }[], recommended = 'a',
       expires?: { minutes: number; default: string }) =>
       ({ ask_user: { question, answerKind: 'single_choice', options, recommended, undoable: true, ...(expires ? { expires } : {}) } });
@@ -347,7 +352,7 @@ describe('Bot turn outcome fragments', () => {
     expect(refused.issues).toEqual(expect.arrayContaining([
       '/ask_user/question', '/ask_user/options/0/consequence', '/ask_user/options/1/label', '/status_note',
     ].map(pointer => ({ pointer, keyword: 'blank-text', message: 'Blank text' }))));
-    expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema: worker() }, {
+    expect(validateResultOutcome({ contract: CONTRACT, schema: worker() }, {
       confirmable_action: [{ action: 'send_message', summary: 'Send', draft: { channel: 'sms', text: ' ' } }],
     }).ok).toBe(true);
     expect(validateResultOutcome({ contract: 'other.v1', schema: coordinator() }, blank).ok).toBe(true);
@@ -397,7 +402,7 @@ describe('Bot turn outcome fragments', () => {
   ])('refuses %s under the bot-turn-outcome contract', (_name, build, outcome, pointer, keyword) => {
     const schema = build();
     expect(validateResultOutcome({ contract: SCHEMA_ONLY, schema }, outcome).ok).toBe(true);
-    const refused = validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema }, outcome);
+    const refused = validateResultOutcome({ contract: CONTRACT, schema }, outcome);
     expect(refused).toMatchObject({ ok: false, reason: 'contract-mismatch' });
     if (refused.ok) throw new Error('unreachable');
     expect(refused.issues.map(issue => [issue.pointer, issue.keyword])).toEqual([[pointer, keyword]]);
@@ -405,15 +410,15 @@ describe('Bot turn outcome fragments', () => {
 });
 
 describe('bot-turn-outcome.v4 threads and decision cards', () => {
-  const contract = () => ({ contract: BOT_TURN_OUTCOME_CONTRACT, schema: coordinator() });
+  const contract = () => ({ contract: CONTRACT, schema: coordinator() });
 
   it('is v4, and refuses v1, v2, v3 and every other SDK outcome contract before the schema', () => {
-    expect(BOT_TURN_OUTCOME_CONTRACT).toBe('bot-turn-outcome.v4');
+    expect(CONTRACT).toBe('bot-turn-outcome.v4');
     expect(unknownSdkResultContract('bot-turn-outcome.v1')).toBe(true);
     expect(unknownSdkResultContract('bot-turn-outcome.v2')).toBe(true);
     expect(unknownSdkResultContract('bot-turn-outcome.v3')).toBe(true);
     expect(unknownSdkResultContract('bot-turn-outcome.v5')).toBe(true);
-    expect(unknownSdkResultContract(BOT_TURN_OUTCOME_CONTRACT)).toBe(false);
+    expect(unknownSdkResultContract(CONTRACT)).toBe(false);
     expect(unknownSdkResultContract('example.schema-only.v1')).toBe(false);
     // Even an outcome that the schema admits, and a schema the guard would refuse, are refused by the contract first.
     expect(validateResultOutcome({ contract: 'bot-turn-outcome.v3', schema: coordinator() }, {})).toMatchObject({ ok: false, reason: 'contract-unknown' });
@@ -589,7 +594,7 @@ describe('bot-turn-outcome.v4 threads and decision cards', () => {
   });
 
   it('bounds propose_rule action enum, reason length and blank-text rejection', () => {
-    const workerContract = { contract: BOT_TURN_OUTCOME_CONTRACT, schema: worker() };
+    const workerContract = { contract: CONTRACT, schema: worker() };
     const proposal: ProposeRuleAction = { action: 'send_email', reason: 'x'.repeat(200) };
     const outcome: BotTurnOutcome = { propose_rule: proposal };
     expect(BOT_TURN_OUTCOME_LIMITS.proposeRuleReasonMaxLength).toBe(200);

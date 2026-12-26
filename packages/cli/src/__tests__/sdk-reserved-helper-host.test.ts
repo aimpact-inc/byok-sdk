@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BYOK_SDK_HELPER_SUBCOMMAND, resolveSdkReservedHelperBin } from '@byok-sdk/worker';
+import { BYOK_SDK_HELPER_SUBCOMMAND, resolveSdkReservedHelperBin } from '@byok-sdk/platform';
 import { sdkReservedHelperArgumentCount } from '@byok-sdk/device';
 import { runSdkReservedHelperCommand } from '../lifecycle/sdk-reserved-helper-command';
 import { pinBunSubagentAssets } from '@byok-sdk/worker';
@@ -234,7 +234,7 @@ describe('SDK-reserved helper host composition', () => {
   });
 
   it('keeps prepared import side-effect free and gives callable and thin bin the same usage validation', async () => {
-    const hostPath = path.resolve(import.meta.dirname, '../../dist/bin/pi-runtime-host.js');
+    const hostPath = path.resolve(import.meta.dirname, '../../../worker/dist/bin/pi-runtime-host.js');
     const binPath = path.resolve(import.meta.dirname, '../bin/byok-pi-prepared.ts');
     const caller = await fixture('prepared-caller.ts', `
       import { runPiPreparedHost } from ${JSON.stringify(hostPath)};
@@ -257,7 +257,7 @@ describe('SDK-reserved helper host composition', () => {
     { argv: ['--config', '/config', '--mode', 'rpc', '--mode', 'rpc'], reason: 'duplicate argument --mode' },
     { argv: ['--unknown'], reason: 'unsupported argument --unknown' },
   ])('ordinary host renders non-digest usage: $reason', async ({ argv, reason }) => {
-    const hostPath = path.resolve(import.meta.dirname, '../../dist/bin/pi-runtime-host.js');
+    const hostPath = path.resolve(import.meta.dirname, '../../../worker/dist/bin/pi-runtime-host.js');
     const binPath = path.resolve(import.meta.dirname, '../bin/byok-pi-rpc.ts');
     const caller = await fixture('rpc-usage-caller.ts', `
       import { runPiRpcHost } from ${JSON.stringify(hostPath)};
@@ -279,7 +279,7 @@ describe('SDK-reserved helper host composition', () => {
     { kind, label: 'malformed', argv: [`--config-digest=${'A'.repeat(64)}`], reason: '--config-digest must contain 64 lowercase hexadecimal characters' },
   ]))('$kind reports $label digest usage identically from callable and thin bin', async ({ kind, argv, reason }) => {
     const exportName = kind === 'pi-rpc' ? 'runPiRpcHost' : 'runPiPreparedHost';
-    const hostPath = path.resolve(import.meta.dirname, '../../dist/bin/pi-runtime-host.js');
+    const hostPath = path.resolve(import.meta.dirname, '../../../worker/dist/bin/pi-runtime-host.js');
     const binPath = path.resolve(import.meta.dirname, `../bin/byok-${kind}.ts`);
     const caller = await fixture(`${kind}-digest-caller.ts`, `
       import { ${exportName} } from ${JSON.stringify(hostPath)};
@@ -413,7 +413,7 @@ it('accepts exactly the manifest helper kinds and rejects every other kind', asy
   const { reservedHelperKinds } = sdkDistributionManifest;
   expect(Object.keys(sdkDistributionManifest)).not.toContain('piSubagentHelperKinds');
   expect(sdkDistributionManifest.bins['byok-agent-result-mcp']).toEqual({
-    package: '@byok-sdk/client', role: 'reserved-helper', kind: 'agent-result-mcp',
+    package: '@byok-sdk/cli', role: 'reserved-helper', kind: 'agent-result-mcp',
   });
   expect(reservedHelperKinds).toContain('agent-result-mcp');
   expect(resolveSdkReservedHelperBin('agent-result-mcp').args[0]).toMatch(/bin[/\\]byok-agent-result-mcp\.js$/u);

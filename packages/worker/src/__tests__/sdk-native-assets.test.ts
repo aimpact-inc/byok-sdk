@@ -46,8 +46,8 @@ it('copies from archivePath without fetching, and a changed byte fails integrity
     return Buffer.concat([header, body, Buffer.alloc(Math.ceil(body.length / 512) * 512 - body.length)]); };
   const bytes = gzipSync(Buffer.concat([member('package/package.json', meta), member('package/win32_x64/koffi.node', addon), Buffer.alloc(1024)]));
   const pin = { package: 'pkg', version: '3.3.7', url: 'unused', sha256: createHash('sha256').update(addon).digest('hex'), integrity: `sha512-${createHash('sha512').update(bytes).digest('base64')}` };
-  vi.resetModules(); vi.doMock('../sdk-native-assets-pin', () => ({ KOFFI: pin }));
-  vi.doMock('../util/agent-memory-helper-release', () => ({ copyAgentMemoryHelperAssets: async () => [] }));
+  vi.resetModules(); vi.doMock('../../../platform/src/sdk-native-assets-pin', () => ({ KOFFI: pin }));
+  vi.doMock('../../../platform/src/util/agent-memory-helper-release', () => ({ copyAgentMemoryHelperAssets: async () => [] }));
   const fetch = vi.fn(async () => { throw new Error('network disabled'); }); vi.stubGlobal('fetch', fetch);
   const { copySdkNativeAssets: copy } = await import('../sdk-native-assets');
   const archivePath = path.join(await root(), 'koffi.tgz'); await fs.writeFile(archivePath, bytes);
@@ -56,7 +56,7 @@ it('copies from archivePath without fetching, and a changed byte fails integrity
   expect(await fs.readFile(path.join(out, 'win32-x64/koffi.node'))).toEqual(addon);
   bytes.writeUInt8(bytes.readUInt8(bytes.length >> 1) ^ 1, bytes.length >> 1); await fs.writeFile(archivePath, bytes);
   await expect(copy({ outDir: path.join(await root(), 'out2'), platform: 'win32', arch: 'x64', archivePath })).rejects.toThrow('integrity mismatch');
-  expect(fetch).not.toHaveBeenCalled(); vi.doUnmock('../sdk-native-assets-pin'); vi.doUnmock('../util/agent-memory-helper-release');
+  expect(fetch).not.toHaveBeenCalled(); vi.doUnmock('../../../platform/src/sdk-native-assets-pin'); vi.doUnmock('../../../platform/src/util/agent-memory-helper-release');
 });
 it('publishes the actual reserved helper routing keys including describe', () => {
   expect(sdkDistributionManifest.reservedHelperKinds).toContain('agent-memory-describe'); expect(sdkDistributionManifest.piRuntimePin).toBeTruthy();
@@ -68,10 +68,22 @@ it('publishes the actual reserved helper routing keys including describe', () =>
 
 vi.mock('koffi', () => ({ default: { load: () => ({ func: () => () => 1 }), pointer: () => null } }));
 it('never aliases an explicit invalid root to cached installed bindings', async () => {
-  const { loadBindings } = await import('@byok-sdk/platform');
-  await loadBindings();
-  await expect(loadBindings('<installed>')).rejects.toThrow('configured root');
-  await expect(loadBindings(null as unknown as string)).rejects.toThrow('configured root');
+  const { createRequire } = await import('node:module');
+  const { pathToFileURL } = await import('node:url');
+  const platformReq = createRequire(createRequire(import.meta.url).resolve('@byok-sdk/platform/package.json'));
+  const koffiEsm = pathToFileURL(platformReq.resolve('koffi').replace(/index\.cjs$/u, 'src/koffi/index.js')).href;
+  const koffiMod = await import(/* @vite-ignore */ koffiEsm) as { default: { load: (...args: unknown[]) => unknown; pointer: (...args: unknown[]) => unknown } };
+  const loadSpy = vi.spyOn(koffiMod.default, 'load').mockReturnValue({ func: () => () => 1 });
+  const pointerSpy = vi.spyOn(koffiMod.default, 'pointer').mockReturnValue(null);
+  try {
+    const { loadBindings } = await import('../../../platform/src/adapters/win32-job-object');
+    await loadBindings();
+    await expect(loadBindings('<installed>')).rejects.toThrow('configured root');
+    await expect(loadBindings(null as unknown as string)).rejects.toThrow('configured root');
+  } finally {
+    loadSpy.mockRestore();
+    pointerSpy.mockRestore();
+  }
 });
 it('rejects a jointly modified addon and manifest before loading native code', async () => {
   const dir = await root(); await fs.mkdir(path.join(dir, 'win32-x64'));
@@ -120,6 +132,6 @@ it('classifies every published bin of every public package, and nothing else (#1
   // Only the describe helper has no bin; it is a reserved kind all the same.
   const binKinds = Object.values(bins).flatMap(bin => bin.kind === undefined ? [] : [bin.kind]);
   expect(reservedHelperKinds.filter(kind => !binKinds.includes(kind))).toEqual(['agent-memory-describe']);
-  const client = JSON.parse(await fs.readFile(path.join(packagesDir, 'client/package.json'), 'utf8'));
-  expect(sdkDistributionManifest.nodeEngine).toBe(client.engines.node);
+  const cliManifest = JSON.parse(await fs.readFile(path.join(packagesDir, 'cli/package.json'), 'utf8'));
+  expect(sdkDistributionManifest.nodeEngine).toBe(cliManifest.engines.node);
 });

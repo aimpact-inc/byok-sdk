@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs';
 import path from 'node:path';
 import { sdkPackagingTarget } from '@byok-sdk/worker';
-import type { SdkHelperHostConfig } from '@byok-sdk/worker';
+import type { SdkHelperHostConfig } from '@byok-sdk/platform';
 
 export interface SdkHostingOptions {
   /** Absolute path of the directory `copySdkPackagingAssets` wrote for this platform and architecture. */

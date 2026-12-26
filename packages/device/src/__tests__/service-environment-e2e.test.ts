@@ -20,10 +20,10 @@ import { TestServer } from './fixtures/test-server';
  * pairs in-process: the test suite's device-credential double is
  * process-local, so a separately spawned `byok-agent start` could never
  * read a credential paired by another process. The CLI half proves the
- * `--service` wiring of `dist/bin/byok-agent.js` itself.
+ * `--service` wiring of `../cli/dist/bin/byok-agent.js` itself.
  */
-const FAKE_CLAUDE = fileURLToPath(new URL('./fixtures/fake-claude.mjs', import.meta.url));
-const CHILD = fileURLToPath(new URL('./fixtures/service-environment-child.mjs', import.meta.url));
+const FAKE_CLAUDE = fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/fake-claude.mjs', import.meta.url));
+const CHILD = fileURLToPath(new URL('../../../cli/src/__tests__/fixtures/service-environment-child.mjs', import.meta.url));
 const passwdShell = process.platform === 'win32' ? undefined : os.userInfo().shell ?? undefined;
 const supportedShell = passwdShell !== undefined && ['zsh', 'bash'].includes(path.basename(passwdShell));
 
@@ -153,7 +153,7 @@ describe.runIf(supportedShell)('service login-shell environment, end to end (iss
     if (keychain) cleanups.push(() => keychain.dispose());
     const { home, storeDir, configPath } = await fixture('http://127.0.0.1:9', keychain?.path);
     // Unpaired, so start halts right after the capture; the CLI wiring is what is under test.
-    const run = spawnSync(process.execPath, [path.resolve('dist/bin/byok-agent.js'), 'start', '--config', configPath, '--service'], {
+    const run = spawnSync(process.execPath, [path.resolve('../cli/dist/bin/byok-agent.js'), 'start', '--config', configPath, '--service'], {
       // The built CLI uses the real OS credential provider (#487): an empty
       // one reads as unpaired. A host without one crashes on the missing
       // provider first (#394 tells the two apart), so Linux CI runs this suite

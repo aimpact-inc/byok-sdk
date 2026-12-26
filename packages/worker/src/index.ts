@@ -47,10 +47,10 @@ export {
   PreparedSessionError,
   buildPreparedTranscriptMessages,
 } from './adapters/pi/prepared-request.js';
-export { createPreparedGate, registerPreparedProvider } from './adapters/pi/prepared-session.js';
 export { assemblePreparedPiToolSurface } from './adapters/pi/prepared-tools.js';
 export { PI_PACKAGE_NAME } from './adapters/pi/resolve-bin.js';
 export { PiRpcClient } from './adapters/pi/rpc-client.js';
+export type { SpawnFn } from './adapters/pi/rpc-client.js';
 export { copyPiRuntimeAssets } from './adapters/pi/runtime-assets.js';
 export type { CopyPiRuntimeAssetsOptions, PiRuntimeAssetForm } from './adapters/pi/runtime-assets.js';
 export { serializePiHostConfig } from './adapters/pi/runtime-host-binding.js';
@@ -68,8 +68,6 @@ export {
   runtimeInvocationHost,
 } from './adapters/runtime-invocation.js';
 export type { RuntimeInvocationHost } from './adapters/runtime-invocation.js';
-export { openPreparedMemoryCall, parsePreparedExpectedModel } from './bin/pi-prepared-host.js';
-export type { PiRpcHostConfig } from './bin/pi-rpc-host.js';
 export { resolveFileScopeTarget } from './file-scope-guard.js';
 export { PI_WORKER_IMAGE_MODELS } from './pi-image-models.js';
 export {

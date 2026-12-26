@@ -8,8 +8,8 @@ import {
   SkillIdSchema,
   ToolsetIdSchema,
 } from '@byok-sdk/wire';
-import { copySkillFolder, PluginCopyError, type CopiedFileDigest } from './copy.ts';
-import { readPluginPackage, type PluginMcpServer, type PluginPackage, type PluginProblemComponent } from './reader.ts';
+import { copySkillFolder, PluginCopyError, type CopiedFileDigest } from './copy.js';
+import { readPluginPackage, type PluginMcpServer, type PluginPackage, type PluginProblemComponent } from './reader.js';
 
 export interface PluginInstallProblem {
   readonly component: PluginProblemComponent;

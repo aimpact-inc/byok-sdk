@@ -20,7 +20,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import * as index from '../index';
+import * as migrateEntry from '../postgres-migrate';
 import * as runtime from '../runtime';
 
 const DIST_RUNTIME = new URL('../../dist/runtime.js', import.meta.url);
@@ -100,14 +100,13 @@ const NODE_ONLY_EXPORTS = [
 ];
 
 const runtimeNamespace = runtime as unknown as Record<string, unknown>;
-const indexNamespace = index as unknown as Record<string, unknown>;
+const migrateNamespace = migrateEntry as unknown as Record<string, unknown>;
 const runtimeKeys = Object.keys(runtime);
-const indexKeys = new Set(Object.keys(index));
 
 describe('the runtime subpath', () => {
-  it('exports migration verification only from the root entry', () => {
-    expect(indexNamespace.verifyMigrations).toBeTypeOf('function');
-    expect(indexNamespace.MigrationStateMismatchError).toBeDefined();
+  it('exports migration verification only from the postgres/migrate entry', () => {
+    expect(migrateNamespace.verifyMigrations).toBeTypeOf('function');
+    expect(migrateNamespace.MigrationStateMismatchError).toBeDefined();
     expect(runtimeNamespace.verifyMigrations).toBeUndefined();
     expect(runtimeNamespace.MigrationStateMismatchError).toBeUndefined();
   });
@@ -125,21 +124,24 @@ describe('the runtime subpath', () => {
     }
   });
 
-  it('is a strict subset of the root entry, by the same names', () => {
-    // The root re-exports `./runtime` wholesale; this pins that the two can
-    // never drift apart, in either direction.
+  it('is disjoint from the Node-only postgres/migrate entry', () => {
+    const migrateKeys = new Set(Object.keys(migrateEntry));
     for (const key of runtimeKeys) {
-      expect(indexKeys.has(key), `root entry is missing runtime export ${key}`).toBe(true);
+      expect(migrateKeys.has(key), `postgres/migrate entry should not duplicate runtime export ${key}`).toBe(false);
     }
   });
 
-  it('is what the package manifest exposes as ./runtime', async () => {
+  it('is what the package manifest exposes as ./postgres', async () => {
     const manifest = JSON.parse(
       readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
     ) as { exports: Record<string, { types?: string; import?: string }> };
-    expect(manifest.exports['./runtime']).toEqual({
+    expect(manifest.exports['./postgres']).toEqual({
       types: './dist/runtime.d.ts',
       import: './dist/runtime.js',
+    });
+    expect(manifest.exports['./postgres/migrate']).toEqual({
+      types: './dist/postgres-migrate.d.ts',
+      import: './dist/postgres-migrate.js',
     });
     expect(existsSync(DIST_RUNTIME_TYPES)).toBe(true);
   });

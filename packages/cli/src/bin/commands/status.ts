@@ -1,7 +1,7 @@
 import type { DaemonConfig } from '@byok-sdk/device';
 import { DeviceStore } from '@byok-sdk/device';
 import { createDeviceCredentialStore } from '@byok-sdk/device';
-import type { ControlStatusResult } from '@byok-sdk/device';
+import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
 import {
   auditLogPath,
   parseEnvironmentRecord,
@@ -9,7 +9,7 @@ import {
   readLastEnvironmentRecord,
 } from '@byok-sdk/device';
 import { parseControlStatusRuntimes } from '@byok-sdk/runtime';
-import { connectControlClient } from '@byok-sdk/device';
+import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { resolveStoreDir } from '../config.js';
 import { serviceLogDir } from '@byok-sdk/device';
 import { inspectServiceLogs } from '@byok-sdk/platform';

@@ -11,7 +11,6 @@ import { ByokCloudError, type CloudCrypto, type DeviceDirectory } from '@byok-sd
 import { authenticateHostedTaskAssertion } from './auth/device-assertion.js';
 import type { ByokCloud } from './cloud.js';
 import { type AgentRef, type ToolsetId, ToolsetIdSchema } from '@byok-sdk/wire';
-import type { ByokServer } from './server.js';
 import { ProcessLocalDeviceAssertionReplayAuthority } from '@byok-sdk/store';
 
 /**
@@ -108,7 +107,7 @@ export interface HostMcpTaskContextBinding {
   track<T>(operation: Promise<T>): Promise<T>;
 }
 
-const serverBindings = new WeakMap<ByokServer, HostMcpTaskContextBinding>();
+const serverBindings = new WeakMap<object, HostMcpTaskContextBinding>();
 
 function assertReplayAuthority(replay: unknown): DeviceAssertionReplayAuthority {
   if (
@@ -158,7 +157,7 @@ export function resolveHostMcpTaskContext(
   };
 }
 
-export function registerHostMcpTaskContext(server: ByokServer, binding: HostMcpTaskContextBinding): void {
+export function registerHostMcpTaskContext(server: object, binding: HostMcpTaskContextBinding): void {
   serverBindings.set(server, binding);
 }
 
@@ -239,7 +238,7 @@ async function isAudienceMismatchOnly(
  *   `memory-reader` offer when the Host declares `readerDefaultToolset`.
  */
 export async function verifyHostMcpTaskAssertion(
-  server: ByokServer,
+  server: object,
   input: VerifyHostMcpTaskAssertionInput,
 ): Promise<AuthenticatedTaskAssertion> {
   const binding = typeof server === 'object' && server !== null ? serverBindings.get(server) : undefined;

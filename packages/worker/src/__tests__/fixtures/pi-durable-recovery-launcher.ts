@@ -10,7 +10,7 @@ import { modelProviderSecretName } from '@byok-sdk/device';
 // Deliberately only in launcher memory; not daemon config/env/argv or on-disk execution state.
 const SENTINEL = 'BYOK_KNIFE3_PROVIDER_SECRET_SENTINEL';
 const options = parsePiProviderLauncherOptions(process.argv.slice(2));
-const fixture = JSON.parse(readFileSync(options.profileDbPath,'utf8')) as {profile:unknown;controlDir:string};
+const fixture = JSON.parse(readFileSync(options.profileDbPath,'utf8')) as {profile:unknown;controlDir:string;workerEntry?:string};
 const profile = parseModelProviderProfile(fixture.profile);
 if (options.expectedBinding) assertExactProviderProfileBinding(profile, options.expectedBinding);
 if (options.validateOnly) process.exit(0);
@@ -19,9 +19,10 @@ const secrets = new InMemorySecretStore();
 await secrets.scope(profiles.credentialNamespaceId).set(modelProviderSecretName(profile.profile_ref), SENTINEL);
 const launched = await startPiProvider(profile,options,{ambient:process.env,profiles,createSecretStore:()=>secrets,
   spawn:(command,args,spawnOptions) => {
-    const configPath = args.at(-1)!;
+    const effectiveArgs = fixture.workerEntry && args[0]?.endsWith('byok-pi-durable.js') ? [fixture.workerEntry, ...args.slice(1)] : args;
+    const configPath = effectiveArgs.at(-1)!;
     const config = JSON.parse(readFileSync(configPath,'utf8'));
-    const child = spawn(command,args,{...spawnOptions,stdio:['inherit','pipe','pipe','ipc']});
+    const child = spawn(command,effectiveArgs,{...spawnOptions,stdio:['inherit','pipe','pipe','ipc']});
     child.on('message', value => appendFileSync(path.join(fixture.controlDir,'ipc-events.jsonl'),JSON.stringify({phase:'request',type:(value as {type?:unknown}).type})+'\n'));
     let ipcClosed=false;
     child.on('disconnect',()=>{ipcClosed=true;appendFileSync(path.join(fixture.controlDir,'ipc-events.jsonl'),JSON.stringify({phase:'disconnect'})+'\n');});

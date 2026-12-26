@@ -16,7 +16,7 @@ import { isSqliteAvailable, openSqliteDatabase } from '@byok-sdk/store/sqlite';
  */
 
 const describeSqlite = (isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1') ? describe : describe.skip;
-const SQLITE_SUPPORT = fileURLToPath(new URL('../sqlite-support.ts', import.meta.url));
+const SQLITE_SUPPORT = fileURLToPath(new URL('../../../store/dist/sqlite.js', import.meta.url));
 
 /**
  * A separate Node process that takes ownership of `path` through the same

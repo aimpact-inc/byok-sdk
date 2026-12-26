@@ -13,7 +13,7 @@ const CORPUS_SCOPE_KEY = Uint8Array.from({ length: 32 }, (_, index) => index + 1
 const CORPUS_TENANT = 'tenant-golden';
 const MAX = 2 * 1024 * 1024;
 type Line = { payload: { routineRef?: RoutineRef; agentRef: AgentRef; sealing: TaskSealing; sealed: SealedTaskInput } };
-const routineLines = readFileSync(new URL('../../../../protocol/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
+const routineLines = readFileSync(new URL('../../../../wire/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
   .trimEnd().split('\n').map(raw => JSON.parse(raw) as Line)
   // Version 1 sealed contents are release evidence that no decoder reads.
   .filter(line => line.payload.routineRef !== undefined && line.payload.sealed.v === 2);

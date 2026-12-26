@@ -16,7 +16,7 @@ afterEach(async () => {
 });
 
 async function check(runtimeEnvironment: unknown, json = false, extra: object = {}): Promise<{ code: number; out: string }> {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-config-check-env-'));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-cc-'));
   dirs.push(dir);
   const file = path.join(dir, 'config.json');
   await fs.writeFile(file, JSON.stringify({

@@ -57,13 +57,13 @@ it('offers only the allowed actions of each Turn kind, and the frozen schema ref
   expect(keys(owner)).toEqual(['ask_user', 'status_note', 'team_note']);
   // A Bot Turn without owner authority gets only the `turn` list.
   expect(keys(outcomeSchema('main', state, { ...turn, authority: 'bot' }, ['default'], [], offer))).toEqual(['ask_user', 'status_note']);
-  expect(protocol.validateResultOutcome({ contract: protocol.BOT_TURN_OUTCOME_CONTRACT, schema: owner }, { ask_user: { question: 'Why?', answerKind: 'text' } }).ok).toBe(true);
-  expect(protocol.validateResultOutcome({ contract: protocol.BOT_TURN_OUTCOME_CONTRACT, schema: owner }, { continue_thread: { request: 'Loop' } }).ok).toBe(false);
+  expect(protocol.validateResultOutcome({ contract: protocol.CONTRACT, schema: owner }, { ask_user: { question: 'Why?', answerKind: 'text' } }).ok).toBe(true);
+  expect(protocol.validateResultOutcome({ contract: protocol.CONTRACT, schema: owner }, { continue_thread: { request: 'Loop' } }).ok).toBe(false);
   // An executor thread Turn offers continue_thread and omits Main Bot team actions.
   const executor = outcomeSchema('main', state, exec, ['default'], [], offer);
   expect(keys(executor)).toEqual(['continue_thread', 'ask_user', 'status_note']);
-  expect(protocol.validateResultOutcome({ contract: protocol.BOT_TURN_OUTCOME_CONTRACT, schema: executor }, { continue_thread: { request: 'Continue' } }).ok).toBe(true);
-  expect(protocol.validateResultOutcome({ contract: protocol.BOT_TURN_OUTCOME_CONTRACT, schema: executor }, { team_note: { text: 'No' } }).ok).toBe(false);
+  expect(protocol.validateResultOutcome({ contract: protocol.CONTRACT, schema: executor }, { continue_thread: { request: 'Continue' } }).ok).toBe(true);
+  expect(protocol.validateResultOutcome({ contract: protocol.CONTRACT, schema: executor }, { team_note: { text: 'No' } }).ok).toBe(false);
   // An empty list removes every action of that kind.
   expect(keys(outcomeSchema('main', state, turn, ['default'], [], outcomeOffer({ actions: { turn: [], main: [] } })))).toEqual(['status_note']);
 });
@@ -79,16 +79,16 @@ it('offers the Host time zones in create_routine and update_routine', () => {
   const schema = outcomeSchema('main', stateOf({}), undefined, ['default'], routineViews('main', 1, 'report'), offer);
   for (const action of ['create_routine', 'update_routine']) expect(zones(schema, action), action).toEqual(['Asia/Shanghai', 'Asia/Hong_Kong']);
   const routine = (tz: string) => ({ create_routine: [{ localId: 'new_routine_1', schedule: { minute: 0, hour: 9, tz }, prompt: 'Brief' }] });
-  expect(protocol.validateResultOutcome({ contract: protocol.BOT_TURN_OUTCOME_CONTRACT, schema }, routine('Asia/Shanghai')).ok).toBe(true);
-  expect(protocol.validateResultOutcome({ contract: protocol.BOT_TURN_OUTCOME_CONTRACT, schema }, routine('UTC')).ok).toBe(false);
+  expect(protocol.validateResultOutcome({ contract: protocol.CONTRACT, schema }, routine('Asia/Shanghai')).ok).toBe(true);
+  expect(protocol.validateResultOutcome({ contract: protocol.CONTRACT, schema }, routine('UTC')).ok).toBe(false);
 });
 
 it('offers the Host confirmable actions on executor threads, so the connector gets only those', () => {
   const { state, exec } = ownerState();
   const schema = outcomeSchema('main', state, exec, ['default'], [], outcomeOffer({ confirmable: [{ action: 'place_order', draft: DRAFT, runDeadlineMs: 60_000 }] }));
   const action = (name: string) => ({ confirmable_action: [{ action: name, summary: 'Buy', draft: { symbol: 'ACME' } }] });
-  expect(protocol.validateResultOutcome({ contract: protocol.BOT_TURN_OUTCOME_CONTRACT, schema }, action('place_order')).ok).toBe(true);
-  expect(protocol.validateResultOutcome({ contract: protocol.BOT_TURN_OUTCOME_CONTRACT, schema }, action('send_message')).ok).toBe(false);  // The run deadline is Host policy: it never enters the frozen schema.
+  expect(protocol.validateResultOutcome({ contract: protocol.CONTRACT, schema }, action('place_order')).ok).toBe(true);
+  expect(protocol.validateResultOutcome({ contract: protocol.CONTRACT, schema }, action('send_message')).ok).toBe(false);  // The run deadline is Host policy: it never enters the frozen schema.
   expect(JSON.stringify(schema)).not.toContain('runDeadlineMs');
 });
 
@@ -127,7 +127,7 @@ it('keeps both bounds with eight long time zones at the eight-routine limit', ()
   const offer = outcomeOffer({ timeZones: LONG_ZONES });
   const schema = outcomeSchema('main', stateOf({}), undefined, ['default'], routineViews('main', 8, 'report'), offer);
   expect(Buffer.byteLength(JSON.stringify(schema))).toBeLessThanOrEqual(protocol.RESULT_SCHEMA_MAX_BYTES);
-  expect(protocol.resultOutcomeMaxBytes(schema)).toBeLessThanOrEqual(protocol.RESULT_OUTCOME_MAX_BYTES);
+  expect(protocol.resultOutcomeMaxBytes(schema)).toBeLessThanOrEqual(protocol.RESULT_DOCUMENT_MAX_BYTES);
   expect(zones(schema, 'update_routine')).toEqual(offer.timeZones);
 });
 
@@ -136,7 +136,7 @@ it('keeps both bounds with the most confirmable actions on executor and worst-ca
   const confirmable = Array.from({ length: CONFIRMABLE_MAX }, (_, n) => ({ action: `confirm_${n}`.padEnd(64, '_'), draft: DEFAULT_CONFIRMABLE[0].draft, runDeadlineMs: 60_000 }));
   const execSchema = outcomeSchema('main', state, exec, ['default'], [], outcomeOffer({ confirmable }));
   expect(Buffer.byteLength(JSON.stringify(execSchema))).toBeLessThanOrEqual(protocol.RESULT_SCHEMA_MAX_BYTES);
-  expect(protocol.resultOutcomeMaxBytes(execSchema)).toBeLessThanOrEqual(protocol.RESULT_OUTCOME_MAX_BYTES);
+  expect(protocol.resultOutcomeMaxBytes(execSchema)).toBeLessThanOrEqual(protocol.RESULT_DOCUMENT_MAX_BYTES);
   expect(execSchema.properties!.confirmable_action!.items!.oneOf).toHaveLength(CONFIRMABLE_MAX);
 
   // Coordinator `main` at 16 overview threads, 16 providers, 8 long time zones and 8 routines fits both bounds.
@@ -144,7 +144,7 @@ it('keeps both bounds with the most confirmable actions on executor and worst-ca
   const providers = Array.from({ length: protocol.PROVIDER_ENUM_MAX }, (_, i) => `provider_${i}`);
   const mainSchema = outcomeSchema('main', state, turn, ['default'], routineViews('main', 8, 'report'), outcomeOffer({ timeZones: LONG_ZONES }), undefined, undefined, providers);
   expect(Buffer.byteLength(JSON.stringify(mainSchema))).toBeLessThanOrEqual(protocol.RESULT_SCHEMA_MAX_BYTES);
-  expect(protocol.resultOutcomeMaxBytes(mainSchema)).toBeLessThanOrEqual(protocol.RESULT_OUTCOME_MAX_BYTES);
+  expect(protocol.resultOutcomeMaxBytes(mainSchema)).toBeLessThanOrEqual(protocol.RESULT_DOCUMENT_MAX_BYTES);
 });
 
 it('keeps schema and draft bounds at DRAFT_CHOICE_VALUES_MAX (16) for single-select and multi-select choices', () => {
@@ -172,7 +172,7 @@ it('keeps schema and draft bounds at DRAFT_CHOICE_VALUES_MAX (16) for single-sel
     confirmable: [{ action: 'create_bot', draft: multiDraft, runDeadlineMs: 15_000 }],
   }), multiChoices);
   expect(Buffer.byteLength(JSON.stringify(createSchema))).toBeLessThanOrEqual(protocol.RESULT_SCHEMA_MAX_BYTES);
-  expect(protocol.resultOutcomeMaxBytes(createSchema)).toBeLessThanOrEqual(protocol.RESULT_OUTCOME_MAX_BYTES);
+  expect(protocol.resultOutcomeMaxBytes(createSchema)).toBeLessThanOrEqual(protocol.RESULT_DOCUMENT_MAX_BYTES);
   expect(protocol.resultOutcomeMaxBytes(createSchema.properties!.confirmable_action!.items!.properties!.draft!))
     .toBeLessThanOrEqual(protocol.BOT_TURN_OUTCOME_LIMITS.confirmableDraftMaxBytes);
 
@@ -186,7 +186,7 @@ it('keeps schema and draft bounds at DRAFT_CHOICE_VALUES_MAX (16) for single-sel
   const allChoices: DraftChoices = Object.fromEntries(confirmable.map(({ action }, n) => [action, { pick: maxValues(`b${n}`) }]));
   const maxChoiceSchema = outcomeSchema('main', state, exec, ['default'], [], outcomeOffer({ confirmable }), allChoices);
   expect(Buffer.byteLength(JSON.stringify(maxChoiceSchema))).toBeLessThanOrEqual(protocol.RESULT_SCHEMA_MAX_BYTES);
-  expect(protocol.resultOutcomeMaxBytes(maxChoiceSchema)).toBeLessThanOrEqual(protocol.RESULT_OUTCOME_MAX_BYTES);
+  expect(protocol.resultOutcomeMaxBytes(maxChoiceSchema)).toBeLessThanOrEqual(protocol.RESULT_DOCUMENT_MAX_BYTES);
 });
 
 const server = {

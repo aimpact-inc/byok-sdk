@@ -3,7 +3,7 @@ import type { DaemonEffectiveConfig } from '@byok-sdk/device';
 import { formatRunWithoutAsking } from '../../diagnostics/format.js';
 import { readConfigFile } from '../config.js';
 import { OFFICIAL_LOCAL_AGENT_RELEASE } from '../official-release.js';
-import { type RuntimeEnvironmentPolicy, assertRuntimeEnvironmentPolicy } from '@byok-sdk/worker';
+import { type RuntimeEnvironmentPolicy, assertRuntimeEnvironmentPolicy } from '@byok-sdk/runtime';
 
 export interface ConfigCheckOptions {
   readonly json: boolean;

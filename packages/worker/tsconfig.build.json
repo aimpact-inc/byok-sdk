@@ -4,13 +4,14 @@
     "noEmit": false,
     "emitDeclarationOnly": true,
     "declaration": true,
-    "stripInternal": true,
     "rootDir": "src",
     "outDir": "dist"
   },
   "exclude": [
     "src/**/*.test.ts",
     "src/__tests__/**",
-    "src/fixtures/**"
+    "src/**/__tests__/**",
+    "src/fixtures/**",
+    "src/adapters/pi/mcp-extension.ts"
   ]
 }

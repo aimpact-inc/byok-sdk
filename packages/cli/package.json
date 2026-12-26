@@ -70,6 +70,8 @@
     "@byok-sdk/worker": "workspace:*"
   },
   "devDependencies": {
+    "@earendil-works/chord": "1.9.1",
+    "@earendil-works/pi-coding-agent": "1.9.1",
     "@hono/node-server": "^2.1.6",
     "esbuild": "0.28.2"
   }

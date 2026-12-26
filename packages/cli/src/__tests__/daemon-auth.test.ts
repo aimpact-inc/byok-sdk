@@ -1,7 +1,9 @@
 import { testAgentHomeConfig } from '../../../device/src/__tests__/fixtures/test-agent';
-import { createTestDeviceStore, testDeviceCredentials } from '../../../device/src/__tests__/fixtures/device-credentials';
+import { testDeviceCredentials } from '../../../device/src/__tests__/fixtures/device-credentials';
 import { testScratchRoot } from "../../../platform/src/__tests__/fixtures/execution-scratch";
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import type { EnsureSecureDirOptions } from '@byok-sdk/platform';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { promises as fs } from 'node:fs';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +15,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthManager, DeviceRevokedError } from '@byok-sdk/device';
 import { type Daemon, createDaemonWithAdapters } from '@byok-sdk/device';
 import { DeviceStore } from '@byok-sdk/device';
-import { DaemonOwnerActiveError, acquireDaemonOwner, storeMutexEndpoint } from '@byok-sdk/device';
+import {
+  DaemonOwnerActiveError,
+  acquireDaemonOwner,
+  storeMutexEndpoint,
+} from '@byok-sdk/device/internal/cli-control';
 import { DaemonHaltError } from '@byok-sdk/device';
 import { quarantineCorruptOperationalHealth } from '../diagnostics/diagnostics';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
@@ -23,6 +29,15 @@ import { until } from '../../../device/src/__tests__/fixtures/until';
 
 async function tmpDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
+}
+
+function createTestDeviceStore(storeDir: string, secureDirOptions?: EnsureSecureDirOptions, productId?: string): DeviceStore {
+  return new DeviceStore(
+    productId ?? `test-${randomUUID()}`,
+    storeDir,
+    productId === undefined ? new InMemoryDeviceCredentialBackend() : testDeviceCredentials(productId),
+    secureDirOptions,
+  );
 }
 
 function authWithDeadline(serverUrl: string, store: DeviceStore, authRequestDeadlineMs: number): AuthManager {
@@ -627,7 +642,7 @@ describe('daemon-level auth integration (WS reconnect + revocation)', () => {
     const pairer = createDaemonWithAdapters(config, [new StubRuntimeAdapter()]);
     await pairer.pair('pairing-code');
 
-    const distEntry = new URL('../../dist/index.js', import.meta.url).href;
+    const distEntry = new URL('../../../device/dist/index.js', import.meta.url).href;
     const childSource = `
       const { createDaemonWithAdapters } = await import(process.argv[1]);
       const { InMemoryDeviceCredentialBackend } = await import(process.argv[3]);
@@ -653,7 +668,7 @@ describe('daemon-level auth integration (WS reconnect + revocation)', () => {
     `;
     const child = spawn(
       process.execPath,
-      ['-e', childSource, distEntry, Buffer.from(JSON.stringify(config)).toString('base64url'), new URL('../../dist/testing/index.js', import.meta.url).href],
+      ['-e', childSource, distEntry, Buffer.from(JSON.stringify(config)).toString('base64url'), new URL('../../../platform/dist/testing/device-credentials.js', import.meta.url).href],
       { stdio: ['ignore', 'ignore', 'pipe', 'ipc'] },
     );
     const enrollment = await testDeviceCredentials(config.productId).read();
@@ -719,8 +734,8 @@ describe('daemon-level auth integration (WS reconnect + revocation)', () => {
     // The journal's fault seam is internal, so the child runs one bundle of the daemon's source:
     // a single file loads without transforming the module graph in a busy test run.
     const childSource = `
-      import { setJournalFaultsForTests } from '../daemon/journal/sqlite-journal';
-      import { createDaemonWithAdapters } from '../daemon/create-daemon';
+      import { setJournalFaultsForTests } from '../../../device/src/daemon/journal/sqlite-journal';
+      import { createDaemonWithAdapters } from '../../../device/src/daemon/create-daemon';
       void (async () => {
       const config = JSON.parse(Buffer.from(process.argv[2], 'base64url').toString('utf8'));
       const adapter = {
@@ -753,8 +768,8 @@ describe('daemon-level auth integration (WS reconnect + revocation)', () => {
       }
       })();
     `;
-    // Inside this package's node_modules, so the bundle's external imports resolve as the package's own.
-    const cacheDir = fileURLToPath(new URL('../../node_modules/.cache/', import.meta.url));
+    // Inside device's node_modules, so the bundle's external imports (e.g. zod) resolve as device's own.
+    const cacheDir = fileURLToPath(new URL('../../../device/node_modules/.cache/', import.meta.url));
     await fs.mkdir(cacheDir, { recursive: true });
     const bundleDir = await fs.mkdtemp(path.join(cacheDir, 'open-cleanup-child-'));
     const bundle = path.join(bundleDir, 'child.mjs');

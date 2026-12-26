@@ -12,7 +12,7 @@ import { startPreparedOperation, type PreparedOperationResources } from './fixtu
 const CLAUDE_TARGET = { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } } as const;
 
 const tree = vi.hoisted(() => ({ adopt: vi.fn(async () => {}), dispose: vi.fn(async () => {}), terminate: vi.fn(async () => {}) }));
-vi.mock('../platform/process-tree', () => ({
+vi.mock('../../../platform/src/platform/process-tree', () => ({
   adoptOwnedProcessTree: tree.adopt, disposeOwnedProcessTree: tree.dispose,
   requestOwnedProcessTreeTermination: tree.terminate, withOwnedProcessTree: (options: unknown) => options,
 }));

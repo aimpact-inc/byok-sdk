@@ -7,12 +7,7 @@
  * `zod`, zero `node:*`, zero `Buffer` — safe for browsers, Cloudflare Workers,
  * Node, and Bun.
  */
-export {
-  HPKE_AEAD_TAG_BYTES,
-  HPKE_P256_PUBLIC_KEY_BYTES,
-  hpkeOpenBase,
-  hpkeSealBase,
-} from './hpke.js';
+export { HPKE_AEAD_TAG_BYTES, PUBLIC_KEY_BYTES, hpkeOpenBase, hpkeSealBase } from './hpke.js';
 export {
   deriveEd25519PublicKeyFromPkcs8,
   exportEd25519PrivateKeyPkcs8,

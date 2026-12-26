@@ -58,7 +58,7 @@ import {
 import { isCoreError } from '@byok-sdk/kernel';
 import { tenantId } from '@byok-sdk/kernel';
 
-const GOLDEN_URL = new URL('./golden/device-assertion-v1.canonical.json', import.meta.url);
+const GOLDEN_URL = new URL('../../../wire/src/__tests__/golden/device-assertion-v1.canonical.json', import.meta.url);
 
 /**
  * Only the two domain prefixes core actually OWNS are cross-checked here
@@ -724,7 +724,7 @@ describe('authenticateDeviceAssertion', () => {
 // Task assertion (`byok-task-assertion-v1`) — contract §8.1 / §8.2(2) / AC11
 // ---------------------------------------------------------------------------
 
-const TASK_GOLDEN_URL = new URL('./golden/task-assertion-v1.canonical.json', import.meta.url);
+const TASK_GOLDEN_URL = new URL('../../../wire/src/__tests__/golden/task-assertion-v1.canonical.json', import.meta.url);
 
 const EXPECTED_TASK_GOLDEN_NAMES = [
   'minimal ascii claim set',

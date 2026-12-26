@@ -6,7 +6,7 @@ import { MemoryStorage } from '@earendil-works/pi-durable/storage/memory';
 import { createModels } from '@earendil-works/pi-ai/models';
 import { openDurableEngine } from '../adapters/pi-durable/engine';
 import { acquireReplicaLock, admitReplica } from '../adapters/pi-durable/replica';
-import { sqliteFileProbe } from '@byok-sdk/store';
+import { sqliteFileProbe } from '@byok-sdk/store/sqlite';
 
 const roots: string[] = [];
 afterEach(async () => { await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))); });

@@ -11,7 +11,7 @@ import { FAKE_CAPACITY_REASON, FakeMeasurementAdapter, type FakeBehavior } from 
 import type { NotStartedRow, RunManifest, TrialRecord } from './records';
 
 // The client's fake codex app-server: a real MCP stdio client of the session's result helper.
-const FAKE_CODEX = fileURLToPath(new URL('../../../../packages/client/src/__tests__/fixtures/fake-codex.mjs', import.meta.url));
+const FAKE_CODEX = fileURLToPath(new URL('../../../../packages/worker/src/__tests__/fixtures/fake-codex.mjs', import.meta.url));
 const savedSubmitResult = process.env.FAKE_CODEX_SUBMIT_RESULT;
 const roots: string[] = [];
 afterEach(async () => {

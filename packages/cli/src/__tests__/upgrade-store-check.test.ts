@@ -9,10 +9,10 @@ import type { LocalStoreId, StoreCompatibility } from '@byok-sdk/store';
 import { inspectDaemonStores } from '../diagnostics/store-compatibility';
 import { runUpgradeFromCheckCommand, runUpgradeStoreCheckCommand, UPGRADE_CHECK_REFUSED_EXIT_CODE } from '../bin/commands/upgrade';
 import { checkUpgradeFrom, type UpgradeFromReport } from '../lifecycle/upgrade-from';
-import { isSqliteAvailable, sqliteFileProbe } from '@byok-sdk/store';
+import { isSqliteAvailable, sqliteFileProbe } from '@byok-sdk/store/sqlite';
 import { SqliteLocalTaskJournal } from '@byok-sdk/device';
+import { DURABLE_REPLICA_DIRNAME } from '@byok-sdk/runtime';
 import {
-  DURABLE_REPLICA_DIRNAME,
   acquireReplicaLock,
   admitReplica,
   replicaLockPath,
@@ -73,7 +73,7 @@ interface UpgradeManifest {
 }
 
 const index = JSON.parse(readFileSync(join(FIXTURES, 'index.json'), 'utf8')) as FixtureIndex;
-const manifest = JSON.parse(readFileSync(join(REPO, 'packages/client/upgrade-manifest.json'), 'utf8')) as UpgradeManifest;
+const manifest = JSON.parse(readFileSync(join(REPO, 'packages/cli/upgrade-manifest.json'), 'utf8')) as UpgradeManifest;
 // Between releases the entries are written for the next release, one file per change (docs/releases/next/*.json).
 const NEXT = join(REPO, 'docs/releases/next');
 const entries: UpgradeManifest['entries'] = [...manifest.entries, ...readdirSync(NEXT).filter((name) => name.endsWith('.json'))
@@ -379,7 +379,7 @@ describeSqlite('byok-agent upgrade check --store', () => {
 });
 
 describe('upgrade check --from (#1316)', () => {
-  const TRAIN = ['client', 'bot-collaboration', 'cloud', 'cloud-dataplane', 'core', 'keys', 'market-data', 'protocol', 'server', 'watch-worker'];
+  const TRAIN = ['cli', 'bot-collaboration', 'device', 'host', 'kernel', 'market-data', 'platform', 'runtime', 'store', 'watch-worker', 'wire', 'worker'];
 
   /** A Host directory with an installed 0.34.0 train: the archived manifests and an in-development 0.34.0 one. */
   function host(options: { readonly versions?: Record<string, string>; readonly history?: boolean } = {}): string {
@@ -389,14 +389,14 @@ describe('upgrade check --from (#1316)', () => {
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: `@byok-sdk/${name}`, version: options.versions?.[name] ?? '0.34.0' }));
     }
-    const client = join(root, 'node_modules/@byok-sdk/client');
+    const cli = join(root, 'node_modules/@byok-sdk/cli');
     if (options.history !== false) {
-      mkdirSync(join(client, 'upgrade-history'));
+      mkdirSync(join(cli, 'upgrade-history'));
       for (const archive of ['0.31.0-0.32.0', '0.32.0-0.33.0', '0.33.0-0.34.0']) {
-        cpSync(join(REPO, 'packages/client/upgrade-history', `${archive}.json`), join(client, 'upgrade-history', `${archive}.json`));
+        cpSync(join(REPO, 'packages/cli/upgrade-history', `${archive}.json`), join(cli, 'upgrade-history', `${archive}.json`));
       }
     }
-    writeFileSync(join(client, 'upgrade-manifest.json'), JSON.stringify({
+    writeFileSync(join(cli, 'upgrade-manifest.json'), JSON.stringify({
       from: { version: '0.34.0' }, to: { version: '0.34.0' },
       entries: [{ id: 'unreleased', impact: 'additive', summary: 'x', migration: 'CHANGELOG.md#unreleased', items: [] }],
     }));
@@ -431,9 +431,9 @@ describe('upgrade check --from (#1316)', () => {
   });
 
   it.each(['current', 'history'])('delivers task-home-live and its behavior summary from the %s manifest to an upgrading Host (#2117)', (location) => {
-    const clientSource = join(REPO, 'packages/client');
-    const candidates = ['upgrade-manifest.json', ...readdirSync(join(clientSource, 'upgrade-history')).map((name) => `upgrade-history/${name}`)];
-    const authored = candidates.map((file) => JSON.parse(readFileSync(join(clientSource, file), 'utf8')))
+    const cliSource = join(REPO, 'packages/cli');
+    const candidates = ['upgrade-manifest.json', ...readdirSync(join(cliSource, 'upgrade-history')).map((name) => `upgrade-history/${name}`)];
+    const authored = candidates.map((file) => JSON.parse(readFileSync(join(cliSource, file), 'utf8')))
       .find((candidate) => candidate.entries.some((entry: { id: string }) => entry.id === 'task-home-live'));
     expect(authored, 'task-home-live stays shipped after rebaseline archives it').toBeDefined();
     const behavior = authored.entries.find((entry: { id: string }) => entry.id === 'task-home-live');
@@ -442,10 +442,10 @@ describe('upgrade check --from (#1316)', () => {
     const [major, minor] = from.split('.').map(Number);
     const candidate = `${major}.${minor + 1}.0`;
     const root = host({ versions: Object.fromEntries(TRAIN.map((name) => [name, candidate])) });
-    const client = join(root, 'node_modules/@byok-sdk/client');
+    const cli = join(root, 'node_modules/@byok-sdk/cli');
     const file = location === 'current' ? 'upgrade-manifest.json' : `upgrade-history/${from}-${candidate}.json`;
     // Keep only the shipped behavior declaration so it alone must refuse the upgrade.
-    writeFileSync(join(client, file), JSON.stringify({ ...authored, entries: [behavior], to: { ...authored.to, version: candidate } }));
+    writeFileSync(join(cli, file), JSON.stringify({ ...authored, entries: [behavior], to: { ...authored.to, version: candidate } }));
     const { code, report } = command(from, root);
     expect(code).toBe(UPGRADE_CHECK_REFUSED_EXIT_CODE);
     expect(report.verdict).toBe('refused');
@@ -465,19 +465,19 @@ describe('upgrade check --from (#1316)', () => {
   });
 
   it('refuses a train with another @byok-sdk version; an absent package is only listed', () => {
-    const root = host({ versions: { core: '0.33.0' } });
-    rmSync(join(root, 'node_modules/@byok-sdk/cloud-dataplane'), { recursive: true });
+    const root = host({ versions: { kernel: '0.33.0' } });
+    rmSync(join(root, 'node_modules/@byok-sdk/store'), { recursive: true });
     const { code, report } = command('0.34.0', root);
     expect(code).toBe(UPGRADE_CHECK_REFUSED_EXIT_CODE);
-    expect(report.train.packages).toContainEqual({ name: '@byok-sdk/core', version: '0.33.0' });
-    expect(report.train.packages).toContainEqual({ name: '@byok-sdk/cloud-dataplane', version: 'absent' });
+    expect(report.train.packages).toContainEqual({ name: '@byok-sdk/kernel', version: '0.33.0' });
+    expect(report.train.packages).toContainEqual({ name: '@byok-sdk/store', version: 'absent' });
     expect(report.refusal).toBeUndefined();
   });
 
   it.each([
     ['0.30.2', () => host(), 'upgrade_from_unsupported', /docs\/releases\/host-upgrade-0\.34\.0\.md/],
     ['0.33.0', () => host({ history: false }), 'upgrade_history_unavailable', /upgrade-history/],
-    ['0.33.0', () => tempDir(), 'upgrade_train_unresolved', /@byok-sdk\/client does not resolve/],
+    ['0.33.0', () => tempDir(), 'upgrade_train_unresolved', /@byok-sdk\/cli does not resolve/],
   ])('--from %s refuses with %s', (fromVersion, root, refusal, message) => {
     const { code, report } = command(fromVersion, root());
     expect(code).toBe(UPGRADE_CHECK_REFUSED_EXIT_CODE);
@@ -487,6 +487,6 @@ describe('upgrade check --from (#1316)', () => {
 
   it('throws on a --from that is not a version or is newer than the client', () => {
     expect(() => checkUpgradeFrom('0.34', { resolveFrom: host() })).toThrow(/is not a version/);
-    expect(() => checkUpgradeFrom('0.35.0', { resolveFrom: host() })).toThrow(/newer than @byok-sdk\/client 0\.34\.0/);
+    expect(() => checkUpgradeFrom('0.35.0', { resolveFrom: host() })).toThrow(/newer than @byok-sdk\/cli 0\.34\.0/);
   });
 });

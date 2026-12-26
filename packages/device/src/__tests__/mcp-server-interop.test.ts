@@ -31,7 +31,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MCP_SERVER_SUPPORTED_PROTOCOL_VERSIONS } from '../mcp-server/index';
 
-const HOOK = fileURLToPath(new URL('./fixtures/ts-source-resolve-hook.mjs', import.meta.url));
+const HOOK = fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/ts-source-resolve-hook.mjs', import.meta.url));
 const HELPER = fileURLToPath(new URL('./fixtures/mcp-server-core-helper.mjs', import.meta.url));
 
 const ECHO_SCHEMA = {

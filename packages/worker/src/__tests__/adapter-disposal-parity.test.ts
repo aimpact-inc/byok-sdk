@@ -19,7 +19,7 @@ import { PiRpcClient } from '../adapters/pi/rpc-client';
 
 const RUNTIME_CLIENTS = [
   { runtime: 'pi', file: '../adapters/pi/rpc-client.ts' },
-  { runtime: 'codex', file: '../platform/owned-line-process.ts' },
+  { runtime: 'codex', file: '../../../platform/src/platform/owned-line-process.ts' },
 ];
 
 const REQUIRED_IMPORTS = [
@@ -36,11 +36,9 @@ function stripComments(source: string): string {
 describe('runtime clients share one process-tree disposal authority', () => {
   it.each(RUNTIME_CLIENTS)('$runtime imports every process-tree entry point from ../process-tree', ({ file }) => {
     const source = readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8');
-    const importMatch = source.match(/import\s*\{([^}]*)\}\s*from\s*'[^']*process-tree\.js';/);
-
-    const importedNames = importMatch?.[1];
-    expect(importedNames).toBeDefined();
-    const imported = (importedNames ?? '').split(',').map((name) => name.trim());
+    const imported = [...source.matchAll(/import\s*\{([^}]*)\}\s*from\s*'(?:[^']*process-tree\.js|@byok-sdk\/platform)';/g)]
+      .flatMap((m) => (m[1] ?? '').split(',').map((name) => name.trim()).filter(Boolean));
+    expect(imported.length).toBeGreaterThan(0);
     for (const required of REQUIRED_IMPORTS.filter(name => file.includes('owned-line-process') ? name !== 'requestOwnedProcessTreeTermination' : true)) expect(imported).toContain(required);
   });
 

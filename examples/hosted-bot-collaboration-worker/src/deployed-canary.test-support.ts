@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { setTimeout as delay } from 'node:timers/promises';
 import { tenantId } from '@byok-sdk/kernel';
-import { createPostgresCoreStores } from '@byok-sdk/store';
+import {  createPostgresCoreStores  } from '@byok-sdk/store/postgres';
 import { createByokPool } from '@byok-sdk/store/postgres';
 import { template } from '@byok-sdk/example-host-execution-core/test-support';
 import { waitForTaskCleanup } from '../../basic/goal-btw.test-support';

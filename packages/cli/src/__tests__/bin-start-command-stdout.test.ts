@@ -21,7 +21,7 @@ import { appendAuditRecord } from '../../../device/src/__tests__/fixtures/audit-
 import { runStartCommand } from '../bin/commands/start';
 import { runDoctorCommand } from '../bin/commands/doctor';
 import { runStatusCommand } from '../bin/commands/status';
-import type { ConnectControlResult } from '@byok-sdk/device';
+import type { ConnectControlResult } from '@byok-sdk/device/internal/cli-control';
 import { createSupportBundle } from '../diagnostics/support-bundle';
 
 const dirs: string[] = [];

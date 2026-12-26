@@ -44,7 +44,7 @@ it('host-kit computes the instruction frozen by sync', () => {
 });
 
 it('#1446: the history of a frozen Turn is byte for byte the handoff pack of its rows', () => {
-  const vectors = JSON.parse(readFileSync(new URL('../../../packages/protocol/src/__tests__/golden/handoff-pack.vectors.json', import.meta.url), 'utf8')) as
+  const vectors = JSON.parse(readFileSync(new URL('./__tests__/golden/handoff-pack.vectors.json', import.meta.url), 'utf8')) as
     Array<{ turns: HandoffTurn[]; budgets: HandoffPackBudgets }>;
   for (const { turns, budgets } of vectors) {
     const rows = turns.map((row, n): rules.ContextTurn => ({ id: `t${n}`, root: `t${n}`, threadId: 'thread', source: 'user', request: row.lines[0]!.text, status: 'succeeded',

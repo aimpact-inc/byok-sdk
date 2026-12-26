@@ -30,7 +30,7 @@ import type {
   CompilePreparedInputRequest,
   CompiledPreparedInput,
   InputPreparationCompiler,
-} from '@byok-sdk/worker';
+} from '@byok-sdk/runtime';
 
 /**
  * C07 G4-remote, device half (`input-preparation-remote.ts`).

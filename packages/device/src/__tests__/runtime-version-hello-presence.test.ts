@@ -14,7 +14,7 @@ import { OpenCodeAdapter } from '@byok-sdk/worker/opencode';
 import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
 import { TestServer } from './fixtures/test-server';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
-import * as timerDelay from '@byok-sdk/platform';
+import * as timerDelay from '../../../platform/src/util/timer-delay';
 
 const ALLOW = { state: 'allow' as const, minimumVersion: '1.8.0' };
 const ALLOW_GROK = { state: 'allow' as const, minimumVersion: '1.0.100' };

@@ -18,7 +18,7 @@ import { createDeviceOffer, encodePersistedDeviceExecution } from '../daemon/tas
 import { DaemonTaskUnknownError, TaskSettlementRegistry, hasTaskCancellation, type DaemonTaskSettlement } from '../daemon/task-settlement';
 import { LocalStorageEmergencyError } from '../daemon/retention/pressure';
 import { SqliteLocalTaskJournal, JOURNAL_DB_FILENAME, DEFAULT_JOURNAL_BUSY_TIMEOUT_MS } from '../daemon/journal/sqlite-journal';
-import { openJournalDatabase } from '@byok-sdk/store';
+import { openJournalDatabase } from '@byok-sdk/store/sqlite';
 import { journalHash } from '../daemon/journal/journal';
 import { CursorStore } from '../daemon/cursor-store';
 import { SealedTasks } from '../daemon/sealed-task';

@@ -70,18 +70,18 @@ describe('direct-channel sessions and negative controls', () => {
 
   it('allows exact 2 MiB plaintext boundary within 4 MiB wire limit and rejects 2 MiB + 1', async () => {
     const { host, client } = await setupActivePair();
-    const exactMax = new Uint8Array(dc.DIRECT_CHANNEL_MAX_PLAINTEXT_BYTES);
+    const exactMax = new Uint8Array(dc.MAX_PLAINTEXT_BYTES);
     exactMax[0] = 0x5a;
     exactMax[exactMax.byteLength - 1] = 0xa5;
     const wire = await client.sealFrame(exactMax);
-    expect(wire.byteLength).toBeLessThanOrEqual(dc.DIRECT_CHANNEL_MAX_WIRE_FRAME_BYTES);
+    expect(wire.byteLength).toBeLessThanOrEqual(dc.MAX_WIRE_FRAME_BYTES);
     const opened = await host.openFrame(wire);
-    expect(opened.byteLength).toBe(dc.DIRECT_CHANNEL_MAX_PLAINTEXT_BYTES);
+    expect(opened.byteLength).toBe(dc.MAX_PLAINTEXT_BYTES);
     expect(opened[0]).toBe(0x5a);
     expect(opened[opened.byteLength - 1]).toBe(0xa5);
 
     await expectDirectChannelError('over 2 MiB', () =>
-      client.sealFrame(new Uint8Array(dc.DIRECT_CHANNEL_MAX_PLAINTEXT_BYTES + 1)), 'frame_too_large');
+      client.sealFrame(new Uint8Array(dc.MAX_PLAINTEXT_BYTES + 1)), 'frame_too_large');
   });
 
   it('never activates a session that closes, is revoked or is confirmed twice while a handshake step is awaiting', async () => {

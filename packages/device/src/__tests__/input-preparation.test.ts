@@ -33,13 +33,16 @@ import {
   InputPreparationCompileError,
   type InputPreparationCompiler,
   InputPreparationRuntimeIdentityError,
+  PREPARED_PROMPT_COMMAND_ID,
   SUPPORTED_PREPARED_COMPILER_VERSION,
-  createPiInputPreparationCompiler,
+  buildPreparedPromptCommand,
   preparedRequestContentIsTextOnly,
+} from '@byok-sdk/runtime';
+import {
+  createPiInputPreparationCompiler,
   resolvePinnedPiRuntimeIdentity,
   verifyCompiledPreparedInput,
 } from '@byok-sdk/worker';
-import { PREPARED_PROMPT_COMMAND_ID, buildPreparedPromptCommand } from '@byok-sdk/worker';
 import { RPC_MAX_FRAME_BYTES, rpcFrameByteLength } from '@byok-sdk/runtime';
 
 /**

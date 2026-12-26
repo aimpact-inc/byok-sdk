@@ -16,7 +16,7 @@ import { observeMcpServer } from '@byok-sdk/device';
  * fact read back out of the child rather than an assumption.
  */
 
-const FIXTURE = fileURLToPath(new URL('./fixtures/mcp-fixture-server.mjs', import.meta.url));
+const FIXTURE = fileURLToPath(new URL('../../../device/src/__tests__/fixtures/mcp-fixture-server.mjs', import.meta.url));
 const ENV = { PATH: process.env.PATH ?? '' } as const;
 
 const originalCwd = process.cwd();

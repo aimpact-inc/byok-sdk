@@ -185,7 +185,6 @@ export {
 } from './failure-reason.js';
 export { HostOfferPlainPayloadSchema, HostOfferSealedPayloadSchema } from './host-offer-input.js';
 export type { HostOfferPlainPayload, HostOfferSealedPayload } from './host-offer-input.js';
-export { PUBLIC_KEY_BYTES, hpkeOpenBase, hpkeSealBase } from './hpke.js';
 export {
   AgentHomeProjectionCompletionRequestSchema,
   AgentHomeProjectionReadbackSchema,
@@ -427,6 +426,7 @@ export {
   RESULT_ISSUES_MAX_COUNT,
   RESULT_SCHEMA_MAX_BYTES,
   checkResultSchema,
+  resultOutcomeMaxBytes,
   validateResultOutcome,
 } from './result-schema.js';
 export type { ResultIssue, ResultSchema } from './result-schema.js';
@@ -460,19 +460,4 @@ export { TerminalProjectionSelectionSchema } from './terminal-projection.js';
 export type { TerminalProjectionSelection } from './terminal-projection.js';
 export { AGENT_HOME_READERS_CAPABILITY, CAPABILITY_FLAGS, MAX_AHEAD, VERSION } from './version.js';
 export type { CapabilityFlag } from './version.js';
-export {
-  deriveEd25519PublicKeyFromPkcs8,
-  exportEd25519PrivateKeyPkcs8,
-  generateEcdhP256KeyPair,
-  generateEcdsaP256KeyPair,
-  generateEd25519KeyPair,
-  hmacSha256Sign,
-  hmacSha256Verify,
-  importEd25519PrivateKeyPkcs8,
-  sha256,
-  signEd25519,
-  verifyEcdsaP256,
-  verifyEd25519,
-} from './webcrypto.js';
-export type { WebCryptoKey } from './webcrypto.js';
 export { WIRE_ADDITIONS, requiredReceiverCapabilities } from './wire-additions.js';

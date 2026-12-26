@@ -171,7 +171,7 @@ it('keeps generated cell facts over operator facts and reserves every generated 
 it('records the SDK build identity in every cell', () => {
   const build = planned({}).cell.sdkBuild as { commit: string | null; dirty: boolean | null; packages: Record<string, { version: string; distSha256: string | null }> };
   expect(build).toEqual(sdkBuild());
-  for (const name of ['client', 'server', 'protocol', 'core']) {
+  for (const name of ['cli', 'device', 'host', 'kernel', 'platform', 'runtime', 'store', 'wire', 'worker']) {
     const manifest = JSON.parse(readFileSync(new URL(`../../../../packages/${name}/package.json`, import.meta.url), 'utf8')) as { name: string; version: string };
     // The suite runs after `bun run build`, so each dist entry exists and has a hash.
     expect(build.packages[manifest.name]).toEqual({ version: manifest.version, distSha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
@@ -183,7 +183,7 @@ it('records every SDK package the runner loads at runtime', () => {
   // The closure of @byok-sdk imports in the built dist of the packages the runner imports.
   const packagesRoot = fileURLToPath(new URL('../../../../packages/', import.meta.url));
   const seen = new Set<string>();
-  const queue = ['client', 'server', 'protocol'];
+  const queue = ['cli', 'host', 'wire'];
   while (queue.length > 0) {
     const name = queue.shift()!;
     if (seen.has(name)) continue;

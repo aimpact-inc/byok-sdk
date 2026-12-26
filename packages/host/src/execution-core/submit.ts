@@ -1,5 +1,5 @@
 import type { AgentExecutionInput } from '../agent-execution.js';
-import type { ByokServer } from '../server.js';
+import type { EnqueuedOffer, TaskOfferReadback } from '../cloud.js';
 import { isInputImageRefError } from '../input-image-ref-error.js';
 import { canonical, isSealed, type FrozenExecutionInput, type SealedAgentExecutionInput } from './model.js';
 
@@ -8,9 +8,9 @@ import { canonical, isSealed, type FrozenExecutionInput, type SealedAgentExecuti
  * `submitSealed` is the cloud's `submitSealedAgentExecution`. A port without it cannot dispatch a sealed input.
  */
 export interface FrozenSubmitPort {
-  submit: ByokServer['executions']['submit'];
-  submitSealed?: (input: SealedAgentExecutionInput) => ReturnType<ByokServer['executions']['submit']>;
-  offer: ByokServer['tasks']['offer'];
+  submit: (input: AgentExecutionInput) => Promise<EnqueuedOffer>;
+  submitSealed?: (input: SealedAgentExecutionInput) => Promise<EnqueuedOffer>;
+  offer: (taskId: string) => Promise<TaskOfferReadback | undefined>;
 }
 /** A plain frozen input. The frozen-submit functions also take a sealed one (`FrozenExecutionInput`). */
 export type FrozenInput = AgentExecutionInput;

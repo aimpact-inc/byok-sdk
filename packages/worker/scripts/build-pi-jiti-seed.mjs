@@ -194,7 +194,7 @@ async function build() {
 
 async function verifyInstalled(installRoot) {
   const root = realpathSync(installRoot);
-  const clientPkg = installed(root, '@byok-sdk/client');
+  const clientPkg = installed(root, '@byok-sdk/worker');
   const shipped = readSeed(path.join(clientPkg.dir, 'dist/assets'));
   const scratch = mkdtempSync(path.join(os.tmpdir(), 'byok-pi-seed-gate-'));
   try {

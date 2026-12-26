@@ -26,7 +26,7 @@ import { sealSigner } from '../../../../wire/src/__tests__/support/seal-signer';
 const SIGNER = await sealSigner();
 
 type CorpusLine = { type: MessageType; payload: Record<string, unknown> };
-const corpus = readFileSync(new URL('../../../../protocol/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
+const corpus = readFileSync(new URL('../../../../wire/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
   .trimEnd()
   .split('\n')
   .map((raw) => JSON.parse(raw) as CorpusLine)

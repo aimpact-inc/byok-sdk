@@ -10,7 +10,7 @@ import { streamSimple } from '@earendil-works/pi-ai/api/openai-completions';
 import { DURABLE_HARNESS_IDENTITY, DURABLE_HARNESS_SETTINGS, DurableRunInterrupted, openDurableEngine } from '../adapters/pi-durable/engine';
 import { admitReplica } from '../adapters/pi-durable/replica';
 import { projectDurableEvent } from '../adapters/pi-durable/events';
-import { sqliteFileProbe } from '@byok-sdk/store';
+import { sqliteFileProbe } from '@byok-sdk/store/sqlite';
 const roots: string[] = [];
 afterEach(async () => { await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))); });
 async function fixture() {

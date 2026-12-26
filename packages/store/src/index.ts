@@ -120,24 +120,22 @@ export type {
   WakingRow,
 } from './run-store.js';
 export { sameSealedProjection } from './sealed-comparison.js';
-export type { LocalStoreId, StoreCompatibility, StoreCompatibilityVerdict } from './store-compatibility.js';
+export type {
+  ByokServerStorage,
+  LocalStoreId,
+  StoreCompatibility,
+  StoreCompatibilityVerdict,
+} from './store-compatibility.js';
 export { CORE_STORE_NAMES } from './stores.js';
 export type { Clock, CoreStoreName, CoreStores, MutableClock } from './stores.js';
-export { PostgresTaskApprovalStore } from './stores/approvals.js';
-export { createPostgresCoreStores } from './stores/core/index.js';
-export { PostgresQuotaStore } from './stores/core/quota.js';
-export { PostgresDeviceAssertionReplayAuthority } from './stores/device-assertion-replay.js';
-export { PostgresDeviceDirectory } from './stores/devices.js';
-export { PostgresExtensionRowStore } from './stores/extension-rows.js';
-export type { PostgresExtensionRowMetrics } from './stores/extension-rows.js';
 export {
   DEFAULT_TASK_EVENTS_WAKE_FALLBACK_MS,
   createInProcessMailboxWake,
   createInProcessTaskEventsWake,
 } from './stores/in-process-wake.js';
-export { createPostgresCloudStores } from './stores/index.js';
 export { CLOUD_PORT_METHODS } from './stores/ports-contract.js';
 export {
+  CLOUD_STORE_NAMES,
   DEDUP_RING_CAPACITY,
   NONCE_TTL_MS,
   TASK_ABANDON_CAUSES,
@@ -185,9 +183,6 @@ export { ProcessLocalAgentMessageDraftStore } from './stores/process-local/agent
 export { ProcessLocalDeviceAssertionReplayAuthority } from './stores/process-local/device-assertion-replay.js';
 export { ProcessLocalPairingCodeStore } from './stores/process-local/pairing-codes.js';
 export { ProcessLocalPresenceStore } from './stores/process-local/presence.js';
-export { PostgresProofReceiptRetentionAuthority } from './stores/proof-receipts.js';
-export { R2ObjectMaintenanceStore } from './stores/r2-blobs.js';
-export { PostgresRunStore } from './stores/runs.js';
 export type {
   CapabilityActor,
   DesensitizedTenantAccount,
@@ -204,8 +199,6 @@ export type {
   TenantCapabilityGrant,
   TenantExecutionReceipt,
 } from './stores/saas-host-port.js';
-export { PostgresSaasHostStore, createPostgresSaasHostStore } from './stores/saas-host.js';
-export { PostgresTaskAttemptStore } from './stores/task-attempts.js';
 export type { TaskArchiveListInput, TaskArchiveStepCounts, TaskArchiveStoreInput } from './task-archive.js';
 export type { TaskEventsWake } from './task-events-wake.js';
 export {
@@ -252,14 +245,6 @@ export type {
   TruthRecordMetadata,
 } from './truth/contract.js';
 export { TruthCommitError, isTruthCommitError } from './truth/errors.js';
-export {
-  JournalHandleCleanupError,
-  openJournalConnection,
-  openJournalDatabase,
-  openSqliteCopyReadOnly,
-  secureJournalFilePermissions,
-} from './util/sqlite-support.js';
-export type { JournalOpenFaultSeam, JournalOpenStep } from './util/sqlite-support.js';
 export type { StoredWake, WakeStore } from './wakes/store.js';
 export {
   WAKE_MAX_FUTURE_MS,

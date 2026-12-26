@@ -82,7 +82,7 @@ async function nativeDigest(value: unknown): Promise<string> {
  *   started in the session cwd, through the shared pool.
  */
 
-const FIXTURE = fileURLToPath(new URL('./fixtures/mcp-fixture-server.mjs', import.meta.url));
+const FIXTURE = fileURLToPath(new URL('../../../device/src/__tests__/fixtures/mcp-fixture-server.mjs', import.meta.url));
 const RUNTIME_IDENTITY_TOOLSET = 'team';
 
 const dirs: string[] = [];

@@ -11,7 +11,7 @@ import { repairDeviceEnrollmentMetadata } from '../diagnostics/device-doctor';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 
-vi.unmock('../daemon/device-credential-provider');
+vi.unmock('../../../device/src/daemon/device-credential-provider');
 
 it.runIf(process.platform === 'darwin')('shares explicit custody across pair, cold reads, proof signing, repair and unpair', async () => {
   const keychain = await createTestKeychain();

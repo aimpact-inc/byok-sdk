@@ -13,7 +13,7 @@ import { createDaemon } from '../lifecycle/create-daemon';
  * behavior is pinned in `minimal-guardrails-launch.test.ts`.
  */
 const constructed = vi.hoisted(() => [] as CodexAdapterOptions[]);
-vi.mock('../adapters/codex/codex-adapter', async (importOriginal) => {
+vi.mock('../../../worker/src/adapters/codex/codex-adapter', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@byok-sdk/worker/codex')>();
   class RecordingCodexAdapter extends actual.CodexAdapter {
     constructor(options: CodexAdapterOptions = {}) {

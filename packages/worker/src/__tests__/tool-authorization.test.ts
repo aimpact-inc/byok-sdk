@@ -99,7 +99,7 @@ describe('tool authorization policy admission', () => {
 
   it.each(['brace-expansion', 'repeated-stars'] as const)('F3: %s pathological patterns settle in milliseconds in an isolated process', mode => {
     // The isolated Node process uses the SDK's built ESM and does not run Vitest's TS resolver.
-    const moduleUrl = new URL('../../dist/index.js', import.meta.url).href;
+    const moduleUrl = new URL('../../../runtime/dist/index.js', import.meta.url).href;
     const probe = `
       import { classifyToolCall, parseToolAuthorizationPolicy } from ${JSON.stringify(moduleUrl)};
       const started = performance.now();

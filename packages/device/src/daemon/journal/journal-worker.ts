@@ -16,7 +16,7 @@
  */
 import { receiveMessageOnPort, workerData } from 'node:worker_threads';
 import type { DatabaseSync } from 'node:sqlite';
-import { JournalHandleCleanupError, openJournalConnection } from '@byok-sdk/store';
+import { JournalHandleCleanupError, openJournalConnection } from '@byok-sdk/store/sqlite';
 import { JournalStore, type JournalWrite } from './journal-store.js';
 import {
   decodeError,

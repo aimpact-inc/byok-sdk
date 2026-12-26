@@ -32,7 +32,7 @@ import {
   type PreparedOperationResources,
 } from './fixtures/prepared-operation';
 import { testExecutionScratch } from '../../../platform/src/__tests__/fixtures/execution-scratch';
-import * as processTree from '@byok-sdk/platform';
+import * as processTree from '../../../platform/src/platform/process-tree';
 import { observationOf } from '../../../runtime/src/__tests__/fixtures/mcp-observation';
 import { captureProcessIdentity, expectProcessNotLive } from '../../../platform/src/__tests__/support/process-liveness';
 import { CodexProjection } from '../adapters/codex/projection';
@@ -1059,7 +1059,7 @@ describe('Codex persistent app-server adapter', () => {
     const receipt = path.join(resources.workspaceDir, 'turn-processes.json');
     const audit = path.join(resources.workspaceDir, 'mcp.jsonl');
     resources.env.FAKE_CODEX_ABORT_TREE = receipt;
-    resources.mcpServers = { host: { command: process.execPath, args: [fileURLToPath(new URL('./fixtures/toolset-echo-mcp.mjs', import.meta.url)), audit] } };
+    resources.mcpServers = { host: { command: process.execPath, args: [fileURLToPath(new URL('../../../device/src/__tests__/fixtures/toolset-echo-mcp.mjs', import.meta.url)), audit] } };
     // Readiness is part of thread open. The fixture receives the follow-up on the same app-server.
     const s = await open(adapter(), task, resources);
     await expect.poll(async () => fs.stat(receipt).then(() => true, () => false)).toBe(true);

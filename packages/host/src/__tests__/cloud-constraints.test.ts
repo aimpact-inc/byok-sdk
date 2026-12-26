@@ -17,6 +17,8 @@
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { CLOUD_STORE_NAMES, tenantStoresFor } from '@byok-sdk/store';
+import { NONCE_SIGNING_DOMAIN } from '@byok-sdk/wire';
 import type {
   AgentEgressReliablePayload,
   AgentRef,
@@ -36,6 +38,7 @@ import type {
 import type { CapabilityActor } from '@byok-sdk/store';
 
 const SRC_URL = new URL('../', import.meta.url);
+const STORE_SRC_URL = new URL('../../../store/src/', import.meta.url);
 
 interface SourceFile {
   readonly path: string;
@@ -56,10 +59,28 @@ function listSources(directory: URL, prefix = ''): SourceFile[] {
 }
 
 const ALL_SOURCES = listSources(SRC_URL);
-const SHIPPED = ALL_SOURCES.filter((file) => !file.path.startsWith('__tests__/'));
+const SHIPPED = ALL_SOURCES.filter((file) => !file.path.includes('__tests__/'));
 
 /** This file necessarily writes down every pattern it forbids, so it excludes itself from the scans. */
-const SCANNER = '__tests__/constraints.test.ts';
+const SCANNER = '__tests__/cloud-constraints.test.ts';
+/** Node-only embedded server and execution-core host modules (shipped on `@byok-sdk/host/node`, off the Workers-portable root). */
+const NODE_ONLY_HOST_FILES = new Set([
+  'node.ts',
+  'server.ts',
+  'loopback.ts',
+  'input-image-upload.ts',
+  'embedded-input-images.ts',
+  'event-queue.ts',
+  'live-progress.ts',
+  'projection-waiters.ts',
+  'relay.ts',
+  'snapshot.ts',
+  'task-events.ts',
+  'task-handle.ts',
+  'execution-core/core.ts',
+  'execution-core/ledger.ts',
+]);
+const CLOUD_SURFACE_SHIPPED = SHIPPED.filter((file) => !NODE_ONLY_HOST_FILES.has(file.path));
 
 /** Drops comments so a scan sees declarations, not prose about declarations. */
 function code(text: string): string {
@@ -78,58 +99,65 @@ describe('dependency boundaries', () => {
     expect(ALL_SOURCES.some((file) => file.path === SCANNER)).toBe(true);
   });
 
-  it('never imports @byok-sdk/server', () => {
+  it('never imports dissolved @byok-sdk/server', () => {
     for (const file of SHIPPED) {
-      expect(code(file.text), file.path).not.toContain('@byok-sdk/server');
+      expect(code(file.text), file.path).not.toMatch(/from\s+['"]@byok-sdk\/server/);
     }
   });
 
-  it('never imports a node: builtin', () => {
-    for (const file of SHIPPED) {
+  it('never imports a node: builtin on the Workers-portable cloud surface', () => {
+    for (const file of CLOUD_SURFACE_SHIPPED) {
       expect(code(file.text), file.path).not.toMatch(/from\s+'node:/);
       expect(code(file.text), file.path).not.toMatch(/require\(\s*'node:/);
     }
   });
 
-  it('declares only @byok-sdk/core, @byok-sdk/protocol, hono, and zod', () => {
+  it('declares only kernel, store, wire, @hono/node-server, hono, and zod', () => {
     const manifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as {
       dependencies: Record<string, string>;
     };
-    expect(Object.keys(manifest.dependencies).sort()).toEqual(['@byok-sdk/core', '@byok-sdk/protocol', 'hono', 'zod']);
+    expect(Object.keys(manifest.dependencies).sort()).toEqual([
+      '@byok-sdk/kernel',
+      '@byok-sdk/store',
+      '@byok-sdk/wire',
+      '@hono/node-server',
+      'hono',
+      'zod',
+    ]);
   });
 
-  it('imports nothing outside those four packages', () => {
+  it('imports nothing outside those declared packages', () => {
     const allowed = new Set([
-      '@byok-sdk/core',
-      '@byok-sdk/core/crypto',
-      '@byok-sdk/core/provider-model',
-      '@byok-sdk/protocol',
-      '@byok-sdk/protocol/extension-preview',
+      '@byok-sdk/kernel',
+      '@byok-sdk/kernel/approval',
+      '@byok-sdk/kernel/attempt',
+      '@byok-sdk/kernel/run',
+      '@byok-sdk/store',
+      '@byok-sdk/store/sqlite',
+      '@byok-sdk/wire',
+      '@byok-sdk/wire/crypto',
+      '@byok-sdk/wire/constants',
+      '@byok-sdk/wire/sealed-payload',
+      '@hono/node-server',
       'hono',
       'zod',
     ]);
     for (const file of SHIPPED) {
       for (const [, specifier] of code(file.text).matchAll(/from\s+'([^']+)'/g)) {
         if (specifier === undefined) continue;
-        if (specifier.startsWith('.')) continue;
+        if (specifier.startsWith('.') || (NODE_ONLY_HOST_FILES.has(file.path) && specifier.startsWith('node:'))) continue;
         expect(allowed, `${file.path} imports ${specifier}`).toContain(specifier);
-        if (specifier === '@byok-sdk/protocol/extension-preview') {
-          expect(
-            file.path === 'composition/saas-host.ts' || file.path === 'stores/saas-host-port.ts',
-            `@byok-sdk/protocol/extension-preview is scoped to experimental saas-host only, found in ${file.path}`,
-          ).toBe(true);
-        }
       }
     }
   });
 });
 
 describe('statelessness', () => {
-  /** The wake hints, bounded live-frame dedup ring, and default store of the experimental SaaS Host. */
-  const IN_PROCESS_STATE = new Set([
-    'stores/in-process-wake.ts',
-    'live-dedup/in-process.ts',
-    'stores/process-local-saas-host.ts',
+  /** Pure per-call scratch collections in Workers-portable helpers (no module-level state). */
+  const PURE_LOCAL_COLLECTIONS = new Set([
+    'extension-preview.ts',
+    'execution-core/model.ts',
+    'execution-core/transitions.ts',
   ]);
 
   it('holds no module-level mutable binding anywhere in the shipped source', () => {
@@ -141,11 +169,11 @@ describe('statelessness', () => {
     }
   });
 
-  it('keeps every Map/Set inside the wake hints or the SaaS Host store, never in a handler, router, facade, or composition', () => {
-    const stateful = SHIPPED.filter((file) => /new\s+(Map|Set)\s*[<(]/.test(code(file.text))).map((file) => file.path);
+  it('keeps every Map/Set off the stateless cloud handlers, router, facade, and composition', () => {
+    const stateful = CLOUD_SURFACE_SHIPPED.filter((file) => /new\s+(Map|Set)\s*[<(]/.test(code(file.text))).map((file) => file.path);
     for (const path of stateful) {
       expect(
-        IN_PROCESS_STATE.has(path),
+        PURE_LOCAL_COLLECTIONS.has(path),
         `unexpected in-process collection in ${path}`,
       ).toBe(true);
     }
@@ -153,14 +181,11 @@ describe('statelessness', () => {
     expect(stateful.length).toBeGreaterThan(0);
   });
 
-  it('has no session, connection, or Running map', () => {
-    for (const file of SHIPPED) {
+  it('has no session, connection, or Running map on the cloud surface', () => {
+    for (const file of CLOUD_SURFACE_SHIPPED) {
       const text = code(file.text);
       expect(text, file.path).not.toMatch(/\bRunning\b/);
-      const forbidden = file.path === 'stores/in-process-wake.ts'
-        ? /\b(sessions|connections|activeTasks)\b/
-        : /\b(sessions|connections|activeTasks|waiters)\b/;
-      expect(text, file.path).not.toMatch(forbidden);
+      expect(text, file.path).not.toMatch(/\b(sessions|connections|activeTasks|waiters)\b/);
     }
   });
 
@@ -189,45 +214,35 @@ describe('tenant plumbing', () => {
   });
 
   it('builds the facade only from a principal', () => {
-    const facade = shipped('tenant-stores.ts');
+    const facade = code(readFileSync(new URL('tenant-stores.ts', STORE_SRC_URL), 'utf8'));
     expect(facade).toMatch(/export function tenantStoresFor\(\s*principal: Principal/);
-    // One mint point for the bound tenant: core's `principalTenant`.
+    // One mint point for the bound tenant: kernel's `principalTenant`.
     expect(facade).toContain('principalTenant(principal)');
     expect(facade.match(/const tenant =/g)).toHaveLength(1);
   });
 
   it('keeps every pre-tenant method off the facade, port or proxy', () => {
-    // `resolveByDeviceId` is the documented lookup exception on `CloudStores`;
-    // `redeem` is the removed split-authority path, and the final three are
-    // `BlobContentProxy`, which is not a port at all. None belongs here.
-    const facade = shipped('tenant-stores.ts');
+    const facade = code(readFileSync(new URL('tenant-stores.ts', STORE_SRC_URL), 'utf8'));
     for (const method of ['resolveByDeviceId', 'redeem(', 'verifySignedUrl', 'writeContent', 'readContent']) {
       expect(facade, method).not.toContain(method);
     }
   });
 
   it('never lets a byte proxy onto the port bundle', () => {
-    // The whole point of the split: `CloudStores` stays all-or-nothing, and
-    // "this composition cannot carry bytes" is expressed by the proxy being
-    // absent from `createByokCloud`'s options — not by another port, and not by
-    // three methods that throw.
-    const ports = shipped('stores/ports.ts');
+    const ports = code(readFileSync(new URL('stores/ports.ts', STORE_SRC_URL), 'utf8'));
     const bundle = ports.slice(ports.indexOf('export interface CloudStores {'));
     expect(bundle).not.toContain('BlobContentProxy');
     expect(bundle).not.toContain('contentProxy');
   });
 
   it('reaches the pre-tenant device lookup from authentication compositions only', () => {
-    // The two files that DECLARE the method are excluded, not the ones that
-    // call it: `ports.ts` states the signature, `ports-contract.ts` states the
-    // method inventory. Naming a method in a contract is not reaching for it.
-    const declarations = new Set(['stores/ports.ts', 'stores/ports-contract.ts']);
     const callers = SHIPPED.filter(
-      (file) => !declarations.has(file.path) && /resolveByDeviceId/.test(code(file.text)),
+      (file) => /resolveByDeviceId/.test(code(file.text)),
     ).map((file) => file.path);
     expect(callers.sort()).toEqual([
       'auth/device-assertion.ts',
       'auth/plane.ts',
+      'task-assertion.ts',
     ]);
   });
 });
@@ -253,14 +268,14 @@ describe('coordination vocabulary isolation', () => {
 describe('the public surface', () => {
   it('exports the composition entry points the contract names', () => {
     expect(typeof publicApi.createByokCloud).toBe('function');
-    expect(typeof publicApi.tenantStoresFor).toBe('function');
+    expect(typeof tenantStoresFor).toBe('function');
     expect(typeof publicApi.handleInboundEnvelope).toBe('function');
     expect(typeof publicApi.createWebCrypto).toBe('function');
-    expect(publicApi.NONCE_SIGNING_DOMAIN).toBe('byok-nonce-v1\n');
+    expect(NONCE_SIGNING_DOMAIN).toBe('byok-nonce-v1\n');
   });
 
   it('exports every cloud-local port name', () => {
-    expect([...publicApi.CLOUD_STORE_NAMES]).toEqual([
+    expect([...CLOUD_STORE_NAMES]).toEqual([
       'approvals',
       'agentMessageDraft',
       'devices',

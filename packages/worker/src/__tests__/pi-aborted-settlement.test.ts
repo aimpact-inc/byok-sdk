@@ -57,7 +57,7 @@ vi.mock('node:fs', () => ({
   },
 }));
 vi.mock('../adapters/pi-durable/session', () => ({ startDurablePi: () => sandbox.deny('durable launch') }));
-vi.mock('../platform/sdk-reserved-helper-host', () => ({
+vi.mock('../../../platform/src/platform/sdk-reserved-helper-host', () => ({
   BYOK_SDK_HELPER_SUBCOMMAND: '__byok_sdk_helper',
   resolveSdkReservedHelperBin: () => sandbox.deny('SDK helper resolution'),
 }));
@@ -66,7 +66,7 @@ vi.mock('../adapters/pi/resolve-bin', () => ({
   resolvePiRuntimeIdentity: () => sandbox.deny('Pi runtime identity resolution'),
 }));
 // Keep projection's pure validation, but do not evaluate the MCP transport SDK.
-vi.mock('../mcp/client', async () => ({
+vi.mock('../../../runtime/src/mcp/client', async () => ({
   McpAuthorityError: (await import('@byok-sdk/runtime')).McpAuthorityError,
   McpStdioClient: class { constructor() { sandbox.deny('MCP client'); } },
   McpTransportError: class extends Error {},

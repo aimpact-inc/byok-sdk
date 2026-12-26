@@ -120,7 +120,7 @@ async function finish(session: Session): Promise<void> {
 
 function adapter() {
   return new PiAdapter({ resolveBin: () => ({
-    command: path.resolve(import.meta.dirname, '../../dist/bin/byok-pi-rpc.js'), source: 'package',
+    command: path.resolve(import.meta.dirname, '../../../cli/dist/bin/byok-pi-rpc.js'), source: 'package',
   }) });
 }
 /** The daemon's `auto` gate with an inspectable user decision. */

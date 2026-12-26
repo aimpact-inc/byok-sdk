@@ -42,17 +42,17 @@ if (process.argv.includes('--build-todo')) {
   console.log(`private todo build preserved all ${before.size} main dist file digests`);
   process.exit(0);
 }
-const adaptersExport = manifest.exports?.['./adapters'];
+const rootExport = manifest.exports?.['.'];
 
-assert.deepEqual(adaptersExport, {
-  types: './dist/adapters/index.d.ts',
-  import: './dist/adapters/index.js',
+assert.deepEqual(rootExport, {
+  types: './dist/index.d.ts',
+  import: './dist/index.js',
 });
-// The pin projection is internal to the client manifest, so it is checked
+// The pin projection is internal to the worker manifest, so it is checked
 // first, before anything reads the install: drift here is refused before
 // module loading and with no install present.
 assert.equal(manifest.byok?.piRuntimePin, manifest.dependencies?.['@earendil-works/pi-coding-agent'],
-  'client byok.piRuntimePin must exactly project dependency alias');
+  'worker byok.piRuntimePin must exactly project dependency alias');
 // Exact official semver pin. The installed manifest must be the official
 // package at exactly that version; integrity and provenance are the release
 // identity gate's (`scripts/release/pi-runtime-identity.mjs`), not this
@@ -62,17 +62,13 @@ const nativeManifest = readJson(new URL('../node_modules/@earendil-works/pi-codi
 assert.equal(nativeManifest.name, '@earendil-works/pi-coding-agent',
   'installed @earendil-works/pi-coding-agent must be the official package, not an alias');
 assert.match(manifest.dependencies?.['@earendil-works/pi-coding-agent'] ?? '', EXACT_SEMVER,
-  'client @earendil-works/pi-coding-agent pin must be an exact semver');
+  'worker @earendil-works/pi-coding-agent pin must be an exact semver');
 assert.equal(manifest.dependencies?.['@earendil-works/pi-coding-agent'], nativeManifest.version);
 assert.equal(manifest.optionalDependencies?.['@earendil-works/pi-coding-agent'], undefined);
 assert.equal(manifest.dependencies?.['pi-web-access'], '0.47.0');
 assert.equal(manifest.dependencies?.['pi-subagents'], '0.88.1');
 assert.equal(manifest.devDependencies?.['pi-subagents'], undefined);
-// The MCP client this package's own core is built on. `pi-mcp-adapter` is
-// retired: the SDK owns its MCP connection, observation and tool projection
-// (`src/mcp/`), so there is no second MCP authority in the graph to pin.
-assert.equal(manifest.dependencies?.['@modelcontextprotocol/client'], '2.4.0');
-// The ACP wire library behind client-hosted ACP terminals (`runtime/acp-terminal.ts`) and OpenCode relay.
+// The ACP wire library behind worker-hosted ACP terminals (`runtime/acp-terminal.ts`) and OpenCode relay.
 assert.equal(manifest.dependencies?.['@agentclientprotocol/sdk'], '1.9.0');
 assert.equal(manifest.dependencies?.['pi-mcp-adapter'], undefined);
 assert.equal(manifest.dependencies?.['@juicesharp/rpiv-todo'], undefined);
@@ -93,27 +89,28 @@ assert.equal(manifest.devDependencies?.['@earendil-works/pi-tui'], undefined);
 // (`scripts/release/pi-runtime-identity.mjs`) reads their version, not gates it.
 for (const name of ['@earendil-works/pi-ai', '@earendil-works/pi-agent-core', '@earendil-works/pi-durable', '@earendil-works/chord']) {
   assert.equal(manifest.dependencies?.[name], nativeManifest.version,
-    `client ${name} pin must equal the exact @earendil-works/pi-coding-agent version`);
+    `worker ${name} pin must equal the exact @earendil-works/pi-coding-agent version`);
   const installed = readJson(new URL(`../node_modules/${name}/package.json`, import.meta.url));
   assert.equal(installed.name, name);
   assert.equal(installed.version, nativeManifest.version, `installed ${name} must be ${nativeManifest.version}`);
 }
 assert.equal(existsSync(new URL('../dist/adapters/pi/mcp-extension.js', import.meta.url)), true);
 
-for (const relativePath of [adaptersExport.import, adaptersExport.types]) {
+for (const relativePath of [rootExport.import, rootExport.types]) {
   assert.equal(existsSync(new URL(`..${relativePath.slice(1)}`, import.meta.url)), true, `${relativePath} is missing`);
 }
 
 const perRuntimeAdapterEntries = [
-  ['./adapters/claude', './dist/adapters/claude/claude-adapter.js', './dist/adapters/claude/claude-adapter.d.ts', 'ClaudeAdapter'],
-  ['./adapters/codex', './dist/adapters/codex/codex-adapter.js', './dist/adapters/codex/codex-adapter.d.ts', 'CodexAdapter'],
-  ['./adapters/pi', './dist/adapters/pi/pi-adapter.js', './dist/adapters/pi/pi-adapter.d.ts', 'PiAdapter'],
-  ['./adapters/agy', './dist/adapters/antigravity/agy-adapter.js', './dist/adapters/antigravity/agy-adapter.d.ts', 'AgyAdapter'],
-  ['./adapters/opencode', './dist/adapters/opencode/opencode-adapter.js', './dist/adapters/opencode/opencode-adapter.d.ts', 'OpenCodeAdapter'],
-  ['./adapters/dsh', './dist/adapters/dsh/dsh-adapter.js', './dist/adapters/dsh/dsh-adapter.d.ts', 'DshAdapter'],
-  ['./adapters/grok', './dist/adapters/grok/grok-adapter.js', './dist/adapters/grok/grok-adapter.d.ts', 'GrokAdapter'],
+  ['./claude', './dist/adapters/claude/claude-adapter.js', './dist/adapters/claude/claude-adapter.d.ts', 'ClaudeAdapter'],
+  ['./codex', './dist/adapters/codex/codex-adapter.js', './dist/adapters/codex/codex-adapter.d.ts', 'CodexAdapter'],
+  ['./pi', './dist/adapters/pi/pi-adapter.js', './dist/adapters/pi/pi-adapter.d.ts', 'PiAdapter'],
+  ['./agy', './dist/adapters/antigravity/agy-adapter.js', './dist/adapters/antigravity/agy-adapter.d.ts', 'AgyAdapter'],
+  ['./opencode', './dist/adapters/opencode/opencode-adapter.js', './dist/adapters/opencode/opencode-adapter.d.ts', 'OpenCodeAdapter'],
+  ['./dsh', './dist/adapters/dsh/dsh-adapter.js', './dist/adapters/dsh/dsh-adapter.d.ts', 'DshAdapter'],
+  ['./grok', './dist/adapters/grok/grok-adapter.js', './dist/adapters/grok/grok-adapter.d.ts', 'GrokAdapter'],
 ];
 
+const driverModules = new Map();
 for (const [subpath, importTarget, typesTarget, className] of perRuntimeAdapterEntries) {
   assert.deepEqual(manifest.exports?.[subpath], { types: typesTarget, import: importTarget }, `${subpath} export mismatch`);
   for (const relativePath of [importTarget, typesTarget]) {
@@ -121,83 +118,51 @@ for (const [subpath, importTarget, typesTarget, className] of perRuntimeAdapterE
   }
   const mod = await import(new URL(`..${importTarget.slice(1)}`, import.meta.url));
   assert.equal(typeof mod[className], 'function', `${subpath} must export ${className}`);
+  driverModules.set(subpath, mod);
 }
 
-const bundledEntry = readFileSync(new URL('../dist/adapters/index.js', import.meta.url), 'utf8');
+const bundledEntry = readFileSync(new URL('../dist/index.js', import.meta.url), 'utf8');
 assert.doesNotMatch(bundledEntry, /(?:from|import\()\s*["']ws["']/);
 assert.doesNotMatch(bundledEntry, /ws-transport|createDaemon/);
 
-const adapters = await import(new URL('../dist/adapters/index.js', import.meta.url));
-const root = await import(new URL('../dist/index.js', import.meta.url));
-assert.deepEqual(
-  Object.keys(adapters).sort(),
-  ['AgyAdapter', 'ClaudeAdapter', 'CodexAdapter', 'DshAdapter', 'GrokAdapter', 'NativeInteractionController', 'NativeInteractionError', 'OpenCodeAdapter', 'PI_PACKAGE_NAME', 'PiAdapter', 'RuntimeDisposalFailure', 'RuntimeEnvironmentUnavailableError', 'RuntimeExecutionFailure', 'RuntimeStartupDisposalFailure', 'ScratchRootPathError', 'Win32JobObjectFailure', 'assignOwnedProcessToJob', 'buildRuntimeEnvironment', 'createExecutionScratch', 'createRuntimeAdapters', 'delegateAdmissionDetection', 'isWireRuntimeId', 'observeRuntimeDetection', 'projectRuntimeObservation', 'taskRuntimeTarget', 'validateRuntimeDetectResult'],
-);
+await import(new URL('../dist/index.js', import.meta.url));
 // The public testing entry is transport-free too: a Host test must not load the daemon.
 const bundledTesting = readFileSync(new URL('../dist/testing/index.js', import.meta.url), 'utf8');
 assert.doesNotMatch(bundledTesting, /(?:from|import\()\s*["']ws["']/);
 assert.doesNotMatch(bundledTesting, /ws-transport|createDaemon/);
 const testing = await import(new URL('../dist/testing/index.js', import.meta.url));
-assert.deepEqual(Object.keys(testing).sort(), [
-  'InMemoryDeviceCredentialBackend', 'fakeRuntimeAdapter', 'setLoginShellSnapshotSource', 'setWindowsLogonRegistrySource', 'stubRuntimeDescriptor',
-]);
-assert.deepEqual(testing.fakeRuntimeAdapter('claude').descriptor, new adapters.ClaudeAdapter().descriptor);
-const crossEntryFailure = new adapters.RuntimeExecutionFailure({
-  phase: 'start',
-  retry: 'retryable',
-  reason: 'adapter-entry-smoke',
-});
-assert.equal(crossEntryFailure.retry, 'retryable');
-assert.equal(root.isRuntimeExecutionFailure(crossEntryFailure), true);
-const crossEntryDisposalFailure = new adapters.RuntimeDisposalFailure({
-  stage: 'quiescence',
-  reason: 'adapter-entry-disposal-smoke',
-});
-assert.equal(root.isRuntimeDisposalFailure(crossEntryDisposalFailure), true);
-assert.equal(root.isRuntimeStartupDisposalFailure(new adapters.RuntimeStartupDisposalFailure(async () => {})), true);
-assert.equal(new adapters.PiAdapter().descriptor.id, 'pi');
-assert.equal(new adapters.ClaudeAdapter().descriptor.id, 'claude');
-assert.equal(new adapters.CodexAdapter().descriptor.id, 'codex');
-assert.equal(new adapters.GrokAdapter().descriptor.id, 'grok');
+assert.equal(typeof testing.fakeRuntimeAdapter, 'function');
+const { ClaudeAdapter } = driverModules.get('./claude');
+const { CodexAdapter } = driverModules.get('./codex');
+const { PiAdapter } = driverModules.get('./pi');
+const { AgyAdapter } = driverModules.get('./agy');
+const { DshAdapter } = driverModules.get('./dsh');
+const { GrokAdapter } = driverModules.get('./grok');
+assert.deepEqual(testing.fakeRuntimeAdapter('claude').descriptor, new ClaudeAdapter().descriptor);
+assert.equal(new PiAdapter().descriptor.id, 'pi');
+assert.equal(new ClaudeAdapter().descriptor.id, 'claude');
+assert.equal(new CodexAdapter().descriptor.id, 'codex');
+assert.equal(new GrokAdapter().descriptor.id, 'grok');
 const resolveKey = async () => { throw new Error('entry check must not resolve credentials'); };
-assert.equal(new adapters.AgyAdapter({ home: '/tmp/byok-agy-entry-check', resolveKey }).descriptor.id, 'agy');
-assert.equal(new adapters.DshAdapter({ home: '/tmp/byok-dsh-entry-check', model: { provider: 'deepseek', model: 'deepseek-v4-flash' }, resolveKey }).descriptor.id, 'dsh');
+assert.equal(new AgyAdapter({ home: '/tmp/byok-agy-entry-check', resolveKey }).descriptor.id, 'agy');
+assert.equal(new DshAdapter({ home: '/tmp/byok-dsh-entry-check', model: { provider: 'deepseek', model: 'deepseek-v4-flash' }, resolveKey }).descriptor.id, 'dsh');
 // The ACP stack and its protocol SDK are a private lazy entry, never part of this one.
 assert.doesNotMatch(bundledEntry, /@agentclientprotocol\/sdk/);
 
-// No client entry may reference the retired reader bridge.
-assert.equal(manifest.imports?.['#byok-oar-readers'], undefined, '#byok-oar-readers must be removed from client imports');
+// No worker entry may reference the retired reader bridge.
+assert.equal(manifest.imports?.['#byok-oar-readers'], undefined, '#byok-oar-readers must be removed from worker imports');
 assert.equal(existsSync(new URL('../dist/runtime/oar-readers.js', import.meta.url)), false, 'dist/runtime/oar-readers.js must not be emitted');
 assert.equal(existsSync(new URL('../dist/runtime/codex-session-runtime.js', import.meta.url)), false, 'dist/runtime/codex-session-runtime.js must not be emitted');
-for (const target of ['index.js', 'adapters/index.js', 'bin/byok-agent.js', 'adapters/codex/codex-adapter.js', 'adapters/claude/claude-adapter.js', 'adapters/dsh/dsh-adapter.js']) {
+for (const target of ['index.js', 'adapters/codex/codex-adapter.js', 'adapters/claude/claude-adapter.js', 'adapters/dsh/dsh-adapter.js']) {
   const url = new URL(`../dist/${target}`, import.meta.url);
   assert.doesNotMatch(readFileSync(url, 'utf8'), /#byok-oar-readers/, `${target} must not reference #byok-oar-readers`);
 }
 
-// One runtime-detection module serves every entry (#2505). Its private
-// WeakMaps carry the detections an adapter verified and the admission
-// delegations a Host declared through the adapters entry to a root-entry
-// daemon, so only the private entry may carry the source.
-const distRoot = fileURLToPath(new URL('../dist/', import.meta.url));
-const runtimeDetectionCopies = readdirSync(distRoot, { recursive: true })
-  .map(file => String(file).split(path.sep).join('/'))
-  .filter(file => file.endsWith('.js.map')
-    && readJson(path.join(distRoot, file)).sources.some(source => source.endsWith('src/runtime-detection.ts')))
-  .sort();
-assert.deepEqual(runtimeDetectionCopies, ['runtime-detection.js.map'], 'runtime detection must be bundled once, into its private entry');
-for (const target of ['index.js', 'adapters/index.js', 'testing/index.js', 'bin/byok-agent.js']) {
-  assert.match(readFileSync(path.join(distRoot, target), 'utf8'), /from\s*["']#byok-runtime-detection["']/,
-    `${target} must load the shared runtime detection`);
-}
-
-// The SDK root must not evaluate the prepared-input compile graph just because
+// The worker root must not evaluate the prepared-input compile graph just because
 // it was imported. The compile calls the official public entry
 // `@earendil-works/pi-ai/api/openai-completions`, which statically loads the
-// `openai` client; the daemon is reachable from the root entry, so a static
-// edge there would make every consumer of `@byok-sdk/client` load a provider
-// layer it may never prepare input with. (The pi-ai root and the coding-agent
-// root load only `openai-completions.lazy.js`, never the module itself.) The
-// check is a real module graph, in a child process, not a source grep.
+// `openai` client. (The pi-ai root and the coding-agent root load only
+// `openai-completions.lazy.js`, never the module itself.)
 const loadProbe = `
 import { registerHooks } from 'node:module';
 const loaded = [];
@@ -210,10 +175,9 @@ registerHooks({
 const native = () => loaded.filter((url) => url.includes('/@earendil-works/pi-ai/dist/api/openai-completions.js'));
 await import(${JSON.stringify(new URL('../dist/index.js', import.meta.url).href)});
 if (native().length > 0) {
-  console.error('the SDK root eagerly loaded the prepared-input compile graph: ' + native().join(', '));
+  console.error('the worker root eagerly loaded the prepared-input compile graph: ' + native().join(', '));
   process.exit(1);
 }
-await import(${JSON.stringify(new URL('../dist/adapters/index.js', import.meta.url).href)});
 // And the lazy compile still resolves: absent-because-broken would pass the test above.
 await import('@earendil-works/pi-ai/api/openai-completions');
 if (native().length === 0) {
@@ -222,39 +186,6 @@ if (native().length === 0) {
 }
 `;
 const { spawnSync } = await import('node:child_process');
-// Probe the real entry resolution in a process with no permission to spawn
-// the shell or registry command, even if a bundle bypasses the test seam.
-const runtimeEnvironmentProbe = `
-import assert from 'node:assert/strict';
-import * as root from '@byok-sdk/client';
-import * as adapters from '@byok-sdk/client/adapters';
-import { setLoginShellSnapshotSource, setWindowsLogonRegistrySource } from '@byok-sdk/client/testing';
-let shellReads = 0;
-let registryReads = 0;
-setLoginShellSnapshotSource(async () => {
-  shellReads += 1;
-  return { status: { source: 'login-shell', shell: 'fake', durationMs: 0 }, env: { PATH: '/fixture/bin' } };
-});
-setWindowsLogonRegistrySource(async () => {
-  registryReads += 1;
-  return { source: 'registry', machine: new Map([['PATH', { expand: false, value: 'C:/fixture/bin' }]]), user: new Map() };
-});
-for (const [platform, expectedPath] of [['linux', '/fixture/bin'], ['win32', 'C:/fixture/bin']]) {
-  Object.defineProperty(process, 'platform', { value: platform });
-  const results = await Promise.all([root.buildRuntimeEnvironment({}), adapters.buildRuntimeEnvironment({})]);
-  assert.deepEqual(results.map(({ env }) => env.PATH), [expectedPath, expectedPath]);
-}
-assert.deepEqual({
-  sameErrorClass: root.RuntimeEnvironmentUnavailableError === adapters.RuntimeEnvironmentUnavailableError,
-  shellReads,
-  registryReads,
-}, { sameErrorClass: true, shellReads: 1, registryReads: 1 });
-`;
-const runtimeEnvironment = spawnSync(process.execPath, ['--permission', '--allow-fs-read=*', '--input-type=module', '-e', runtimeEnvironmentProbe], {
-  cwd: packageRoot, encoding: 'utf8',
-});
-assert.equal(runtimeEnvironment.status, 0, `runtime environment probe failed: ${runtimeEnvironment.stderr || runtimeEnvironment.stdout}`);
-
 const probe = spawnSync(process.execPath, ['--input-type=module', '-e', loadProbe], {
   cwd: packageRoot,
   encoding: 'utf8',

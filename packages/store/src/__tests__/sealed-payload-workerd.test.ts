@@ -30,10 +30,10 @@ if (process.env[REQUIRE_ENV] === '1' && !RUN) {
 
 const WORKER_DIR = path.join(PACKAGE_DIR, 'src', '__tests__', 'fixtures', 'sealed-payload-worker');
 const golden = JSON.parse(
-  readFileSync(new URL('../../../core/src/__tests__/golden/sealed-payload-v1.json', import.meta.url), 'utf8'),
+  readFileSync(new URL('../../../wire/src/__tests__/golden/sealed-payload-v1.json', import.meta.url), 'utf8'),
 ) as SealedPayloadVectors;
 const contents = JSON.parse(
-  readFileSync(new URL('../../../core/src/__tests__/golden/sealed-content-v2.json', import.meta.url), 'utf8'),
+  readFileSync(new URL('../../../wire/src/__tests__/golden/sealed-content-v2.json', import.meta.url), 'utf8'),
 ) as SealedContentVectors;
 
 describe.skipIf(!RUN)('sealed-payload vectors on workerd', () => {

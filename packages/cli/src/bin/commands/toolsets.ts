@@ -1,7 +1,7 @@
 import type { DaemonConfig } from '@byok-sdk/device';
-import type { ControlStatusResult } from '@byok-sdk/device';
+import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
 import type { McpToolsetReloadReceipt } from '@byok-sdk/runtime';
-import { connectControlClient } from '@byok-sdk/device';
+import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { resolveStoreDir } from '../config.js';
 import { formatToolsetsReloadReceiptLines } from '../../diagnostics/format.js';
 

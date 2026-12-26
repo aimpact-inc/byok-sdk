@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import { copySdkPackagingAssets } from '../adapters/packaging';
 import { resolveSdkHosting, SdkHostingAssetsMissingError } from '../sdk-hosting';
-import { bundledSdkHelperHost } from '@byok-sdk/worker';
+import { bundledSdkHelperHost } from '@byok-sdk/platform';
 
 const roots: string[] = [];
 afterEach(async () => { await Promise.all(roots.splice(0).map(root => fs.rm(root, { recursive: true, force: true }))); });

@@ -41,3 +41,12 @@ export interface StoreCompatibility {
   readonly code?: string;
   readonly reason: string;
 }
+
+/** Storage authority of the embedded server. */
+export interface ByokServerStorage {
+  readonly kind: 'sqlite';
+  /** File-backed SQLite database. `:memory:` is accepted for tests only. */
+  readonly path: string;
+  /** Lifetime of signed blob upload/download URLs. Default 15 minutes. */
+  readonly urlTtlMs?: number;
+}

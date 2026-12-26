@@ -1,7 +1,7 @@
 import os from 'node:os';
 import { beforeEach, vi } from 'vitest';
-import { setLoginShellSnapshotSource, setWindowsLogonRegistrySource } from '@byok-sdk/platform';
-import { installTestLeaseWriterProbe, TEST_LOGIN_SHELL_SNAPSHOT, testWindowsLogonRegistry } from './fixtures/runtime-env';
+import { setLoginShellSnapshotSource, setWindowsLogonRegistrySource } from '../../../platform/src/login-shell-environment';
+import { installTestLeaseWriterProbe, TEST_LOGIN_SHELL_SNAPSHOT, testWindowsLogonRegistry } from './fixtures/runtime-env-setup';
 
 // Unit-suite composition root for #1095 and #1317: the snapshot and the win32
 // logon registry are the live test environment, never the developer's or CI

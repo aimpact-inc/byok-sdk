@@ -220,7 +220,7 @@ it('soft interrupt stops and awaits a background child, then preserves the paren
   let session: Session | undefined;
   let deadline: ReturnType<typeof setTimeout> | undefined;
   try {
-    const adapter = new PiAdapter({ resolveBin: () => ({ command: path.resolve(import.meta.dirname, '../../../../dist/bin/byok-pi-rpc.js'), source: 'package' }) });
+    const adapter = new PiAdapter({ resolveBin: () => ({ command: path.resolve(import.meta.dirname, '../../../../../cli/dist/bin/byok-pi-rpc.js'), source: 'package' }) });
     session = await startPreparedOperation(adapter, { target: PI_TARGET, instruction: 'Delegate a background child, then finish the parent response.' }, {
       workspaceDir: cwd, agentHome: cwd,
       env: { HOME: root, PATH: process.env.PATH!, PI_CODING_AGENT_DIR: agentDir, PI_SUBAGENTS_TEMP_ROOT: path.join(root, 'subagents') },

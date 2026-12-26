@@ -19,7 +19,7 @@ import { BYOK_PI_MCP_CONFIG_PATH } from '../adapters/pi/mcp-config';
  * drift refusal and a reaped child only mean anything against a server that
  * really has to be started and really has to be killed.
  */
-const FIXTURE = fileURLToPath(new URL('./fixtures/mcp-fixture-server.mjs', import.meta.url));
+const FIXTURE = fileURLToPath(new URL('../../../device/src/__tests__/fixtures/mcp-fixture-server.mjs', import.meta.url));
 const ENV = { PATH: process.env.PATH ?? '' } as const;
 
 const dirs: string[] = [];

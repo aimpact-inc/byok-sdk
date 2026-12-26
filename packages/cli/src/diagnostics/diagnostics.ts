@@ -34,7 +34,7 @@ import {
   readLastLifecycleRecord,
 } from '@byok-sdk/device';
 import { type RuntimeObservation, parseControlStatusRuntimes } from '@byok-sdk/runtime';
-import { connectControlClient } from '@byok-sdk/device';
+import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { formatLifecycle, formatLifecycleRemedy } from './format.js';
 import { parseDaemonLifecycle } from '@byok-sdk/device';
 import { probeRuntimes } from './runtime-probe.js';
@@ -45,7 +45,7 @@ import {
   type ControlStatusResult,
   RUNTIMES_ENVIRONMENT_METHOD,
   isRecord,
-} from '@byok-sdk/device';
+} from '@byok-sdk/device/internal/cli-control';
 import {
   SERVICE_ENVIRONMENT_UNAVAILABLE_CODES,
   type ServiceEnvironmentUnavailableCode,
@@ -54,9 +54,9 @@ import type {
   RuntimeEnvironmentLaneReport,
   RuntimeEnvironmentRemovalRule,
   RuntimeEnvironmentSource,
-} from '@byok-sdk/worker';
+} from '@byok-sdk/runtime';
 import { JOURNAL_DB_FILENAME, JOURNAL_QUARANTINE_DIRNAME } from '@byok-sdk/device';
-import { isSqliteAvailable, openSqliteCopyReadOnly } from '@byok-sdk/store';
+import { isSqliteAvailable, openSqliteCopyReadOnly } from '@byok-sdk/store/sqlite';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   MAX_OPERATIONAL_HEALTH_FILE_BYTES,
@@ -66,7 +66,7 @@ import {
   inspectOperationalHealthHandle,
   openOperationalHealthFile,
 } from '@byok-sdk/device';
-import { acquireDaemonOwner } from '@byok-sdk/device';
+import { acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
 import { ensureSecureDir, isModeNot0700 } from '@byok-sdk/platform';
 import { sameContent, sameFile } from '@byok-sdk/platform';
 

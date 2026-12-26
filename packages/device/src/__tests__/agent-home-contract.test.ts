@@ -49,9 +49,9 @@ import { FRESH_OFFER, freshOfferEgressDeps } from './fixtures/fresh-offer';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
 
 const RUNTIME_FIXTURES = {
-  pi: fileURLToPath(new URL('./fixtures/fake-pi.mjs', import.meta.url)),
-  claude: fileURLToPath(new URL('./fixtures/fake-claude.mjs', import.meta.url)),
-  codex: fileURLToPath(new URL('./fixtures/fake-codex.mjs', import.meta.url)),
+  pi: fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/fake-pi.mjs', import.meta.url)),
+  claude: fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/fake-claude.mjs', import.meta.url)),
+  codex: fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/fake-codex.mjs', import.meta.url)),
 } as const;
 
 const roots: string[] = [];

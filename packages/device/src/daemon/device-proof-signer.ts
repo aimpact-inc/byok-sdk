@@ -7,7 +7,7 @@ import {
   DeviceProofProtectedClaimsSchema,
   deviceProofSigningInput,
 } from '@byok-sdk/wire';
-import { signEd25519 } from '@byok-sdk/wire';
+import { signEd25519 } from '@byok-sdk/wire/crypto';
 import { snapshotPlainData } from '@byok-sdk/runtime';
 import { importPrivateKeyPem } from './device-keys.js';
 import type { AuthManager } from './auth-manager.js';

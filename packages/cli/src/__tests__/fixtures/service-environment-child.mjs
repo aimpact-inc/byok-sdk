@@ -4,8 +4,9 @@
 // BYOK_TEST_ENV_MARKER is only an inert capture/strip marker.
 // Prints one JSON line once started; stops on SIGTERM.
 import { readFileSync } from 'node:fs';
-import { applyLoginShellEnvironment, createDaemon } from '../../../dist/index.js';
-import { InMemoryDeviceCredentialBackend } from '../../../dist/testing/index.js';
+import { applyLoginShellEnvironment } from '../../../../platform/dist/index.js';
+import { createDaemon } from '../../../dist/index.js';
+import { InMemoryDeviceCredentialBackend } from '../../../../platform/dist/testing/device-credentials.js';
 
 const [configPath, flag] = process.argv.slice(2);
 if (flag === '--service') await applyLoginShellEnvironment();

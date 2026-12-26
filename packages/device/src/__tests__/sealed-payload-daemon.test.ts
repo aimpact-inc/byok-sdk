@@ -46,7 +46,7 @@ import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
 import { CursorStore } from '../daemon/cursor-store';
 import { journalHash } from '../daemon/journal/journal';
 import { DEFAULT_JOURNAL_BUSY_TIMEOUT_MS, JOURNAL_DB_FILENAME, SqliteLocalTaskJournal } from '../daemon/journal/sqlite-journal';
-import { openJournalDatabase } from '@byok-sdk/store';
+import { openJournalDatabase } from '@byok-sdk/store/sqlite';
 import { DeviceMemberKeyStore } from '../daemon/device-member-custody';
 import { DeviceMemberKeyring } from '../daemon/e2ee-keyring';
 import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
@@ -63,7 +63,7 @@ const EPOCH = 1;
 const BOTH: TaskSealing = { scopeId: SCOPE, epoch: EPOCH, categories: ['task-input', 'task-output'] };
 const OUTPUT_ONLY: TaskSealing = { scopeId: SCOPE, epoch: EPOCH, categories: ['task-output'] };
 
-const corpus = readFileSync(new URL('../../../protocol/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
+const corpus = readFileSync(new URL('../../../wire/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
   .trimEnd()
   .split('\n')
   .map((raw) => JSON.parse(raw) as { type: MessageType; payload: Record<string, unknown> })

@@ -1,5 +1,5 @@
 import { testRuntimeEnvironment } from './fixtures/runtime-env';
-import type { RuntimeEnvironment } from '@byok-sdk/worker';
+import type { RuntimeEnvironment } from '@byok-sdk/runtime';
 import type { RuntimeTaskInput } from '@byok-sdk/runtime';
 import { freshTestAgentRef, testAgentHomeConfig } from './fixtures/test-agent';
 import { testScratchRoot } from "../../../platform/src/__tests__/fixtures/execution-scratch";

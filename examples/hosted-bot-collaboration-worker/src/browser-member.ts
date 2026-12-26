@@ -1,9 +1,5 @@
 /** Example-private browser member. Private CryptoKeys and pairing secrets live only in this tab. */
-import {
-  type WebCryptoKey,
-  generateEcdhP256KeyPair,
-  generateEcdsaP256KeyPair,
-} from '@byok-sdk/wire';
+import { type WebCryptoKey, generateEcdhP256KeyPair, generateEcdsaP256KeyPair } from '@byok-sdk/wire/crypto';
 import {
   type MemberChainEntryV1,
   type MemberChainOp,

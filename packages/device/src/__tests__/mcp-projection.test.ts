@@ -3,12 +3,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { canonicalPreparedValue } from '@byok-sdk/worker';
+import { canonicalPreparedValue } from '@byok-sdk/runtime';
 import type { McpToolDescriptor, McpToolsetServerObservation } from '@byok-sdk/runtime';
 import { observeMcpServer } from '../mcp/observe-server';
 import { projectMcpTools, qualifiedMcpToolName } from '@byok-sdk/runtime';
 import { createPiMcpTools } from '@byok-sdk/worker';
-import { buildToolExecutorsFromObservation } from '@byok-sdk/worker';
+import { buildToolExecutorsFromObservation } from '@byok-sdk/runtime';
 import { BYOK_PI_MCP_CONFIG_PATH } from '@byok-sdk/worker';
 import { AGENT_MEMORY_MCP_SERVER_NAME, AGENT_MESSAGE_MCP_SERVER_NAME } from '@byok-sdk/runtime';
 
@@ -128,7 +128,7 @@ async function registeredByRealExtension(
     },
     on: () => {},
   };
-  const extension = await import('@byok-sdk/worker');
+  const extension = await import('../../../worker/src/adapters/pi/mcp-extension');
   extension.default(pi as never);
   return { names: definitions.map((tool) => tool.name), definitions };
 }
@@ -192,7 +192,7 @@ describe('MCP projection — the ordinary extension and the core agree', () => {
         if (event === 'session_start') onSessionStart = handler;
       },
     };
-    const extension = await import('@byok-sdk/worker');
+    const extension = await import('../../../worker/src/adapters/pi/mcp-extension');
     extension.default(pi as never);
     // Nothing is registered synchronously: a reserved helper is read live.
     expect(names).toEqual([]);
@@ -224,7 +224,7 @@ describe('MCP projection — the ordinary extension and the core agree', () => {
         if (event === 'session_start') onSessionStart = handler;
       },
     };
-    const extension = await import('@byok-sdk/worker');
+    const extension = await import('../../../worker/src/adapters/pi/mcp-extension');
     extension.default(pi as never);
     // The reserved helper reports `echo` bare; a host toolset tool already
     // registered as `mcp__acme__echo` does not collide, so this must pass —
@@ -258,7 +258,7 @@ describe('MCP projection — the ordinary extension and the core agree', () => {
         if (event === 'session_start') onSessionStart = handler;
       },
     };
-    const extension = await import('@byok-sdk/worker');
+    const extension = await import('../../../worker/src/adapters/pi/mcp-extension');
     extension.default(pi as never);
     await expect(onSessionStart?.()).rejects.toThrow(/two MCP tools claim the name "echo"/u);
   });
@@ -273,7 +273,7 @@ describe('MCP projection — the ordinary extension and the core agree', () => {
       launchCwd: process.cwd(),
     }));
     process.env[BYOK_PI_MCP_CONFIG_PATH] = configPath;
-    const extension = await import('@byok-sdk/worker');
+    const extension = await import('../../../worker/src/adapters/pi/mcp-extension');
     // Discovering the tools here would make the extension the authority.
     expect(() => extension.default({ registerTool: () => {}, on: () => {} } as never))
       .toThrow(/no daemon observation/u);

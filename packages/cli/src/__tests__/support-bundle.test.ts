@@ -8,14 +8,14 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { DaemonConfig } from '@byok-sdk/device';
 import { type RuntimeAdapter, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
-import type { ConnectControlResult } from '@byok-sdk/device';
+import type { ConnectControlResult } from '@byok-sdk/device/internal/cli-control';
 import { runSupportBundleCommand } from '../bin/commands/support-bundle';
 import { runDoctorCommand } from '../bin/commands/doctor';
 import { auditLogPath } from '@byok-sdk/device';
 import { appendAuditRecord } from '../../../device/src/__tests__/fixtures/audit-records';
 import { DAEMON_RECORD_KINDS } from '@byok-sdk/device';
 import { unmeasuredRetentionSnapshot } from '@byok-sdk/device';
-import { RUNTIMES_ENVIRONMENT_METHOD } from '@byok-sdk/device';
+import { RUNTIMES_ENVIRONMENT_METHOD } from '@byok-sdk/device/internal/cli-control';
 import { OperationalHealthTracker } from '@byok-sdk/device';
 import {
   createSupportBundle,

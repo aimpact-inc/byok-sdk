@@ -19,8 +19,12 @@ import {
   releaseServiceLifecycleOwner,
   withServiceOwnerGate,
 } from '@byok-sdk/platform';
-import { DAEMON_OWNER_FILENAME, type DaemonOwnerLease, acquireDaemonOwner } from '@byok-sdk/device';
-import * as mutationGate from '@byok-sdk/platform';
+import {
+  DAEMON_OWNER_FILENAME,
+  type DaemonOwnerLease,
+  acquireDaemonOwner,
+} from '@byok-sdk/device/internal/cli-control';
+import * as mutationGate from '../../../platform/src/util/path-mutation-gate';
 import { acquirePathMutationGate } from '@byok-sdk/platform';
 import { DRIFTED_MARKED_UNIT, memoryServiceFs, UNMARKED_UNIT, type MemoryServiceFs } from '../../../platform/src/__tests__/support/service-fs';
 import { useProductionGateRootForFile } from '../../../platform/src/__tests__/support/production-gate-root';
@@ -471,7 +475,7 @@ describe('lifecycle (#1097) owner record mutations across a change of owner', ()
         process.stdout.write('released\\n');
         process.exit(0);
       `;
-      const clientEntry = new URL('../../dist/index.js', import.meta.url).href;
+      const clientEntry = new URL('../../../platform/dist/index.js', import.meta.url).href;
       const child = spawn(process.execPath, ['--input-type=module', '-e', childSource, clientEntry, storeDir, marker], { stdio: ['pipe', 'pipe', 'inherit'] });
       let stdout = '';
       const line = (text: string) => new Promise<void>((resolve, reject) => {

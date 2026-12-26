@@ -15,8 +15,8 @@ import {
 } from '@byok-sdk/device';
 import { agentHomeLeaseGuidance } from '@byok-sdk/device';
 import { releaseAgentHomeLeaseMarkers } from '@byok-sdk/device';
-import { connectControlClient } from '@byok-sdk/device';
-import { DaemonOwnerActiveError, acquireDaemonOwner } from '@byok-sdk/device';
+import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
+import { DaemonOwnerActiveError, acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
 import { OwnedProcessLedger, OwnedProcessResidueError } from '@byok-sdk/device';
 import {
   AGENT_MESSAGE_DIRECTORY,

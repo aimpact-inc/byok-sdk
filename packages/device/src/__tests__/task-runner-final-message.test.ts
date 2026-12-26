@@ -68,7 +68,7 @@ function wrappedClaude(forwardProgressStartsMessage: boolean): RuntimeAdapter {
 
 const INSTRUCTION = 'reply with exactly: CONSOLIDATED';
 
-const CLAUDE_FIXTURE = fileURLToPath(new URL('./fixtures/fake-claude.mjs', import.meta.url));
+const CLAUDE_FIXTURE = fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/fake-claude.mjs', import.meta.url));
 
 async function makeRunner(
   adapter: RuntimeAdapter,

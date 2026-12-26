@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { OFFICIAL_LOCAL_AGENT_RELEASE } from '../bin/official-release';
 import { checkDaemonConfig } from '../daemon/config-schema/check';
 import { validateDaemonConfig } from '@byok-sdk/device';
-import { connectControlClient } from '@byok-sdk/device';
+import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import {
   CONTROL_PROTOCOL_VERSION,
   type ControlStatusResult,
@@ -29,7 +29,7 @@ import {
   parseServerReady,
   randomNonceHex,
   toControlSkillRegistryStatus,
-} from '@byok-sdk/device';
+} from '@byok-sdk/device/internal/cli-control';
 import { type Daemon, type DaemonConfig, createDaemonWithAdapters } from '@byok-sdk/device';
 import { SkillProjectionIntegrityError, projectResolvedSkills } from '@byok-sdk/device';
 import { SkillRegistry, SkillRegistryError, SkillRevisionConflictError } from '@byok-sdk/device';

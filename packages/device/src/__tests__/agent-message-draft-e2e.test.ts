@@ -20,7 +20,7 @@ import { waitForDaemonOpen } from './fixtures/lifecycle-barrier';
 import { startRealServer, type RealServerHandle } from './fixtures/real-server';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 
-const piFixture = fileURLToPath(new URL('./fixtures/fake-pi.mjs', import.meta.url));
+const piFixture = fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/fake-pi.mjs', import.meta.url));
 const agentRef = { agentId: 'stream-agent', profileRevision: '1' };
 const taskId = 'stream-task';
 const productId = 'draft-e2e';

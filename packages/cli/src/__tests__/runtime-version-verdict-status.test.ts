@@ -3,8 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Daemon, type DaemonConfig, createDaemonWithAdapters } from '@byok-sdk/device';
-import { connectControlClient } from '@byok-sdk/device';
-import type { ControlStatusResult } from '@byok-sdk/device';
+import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
+import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
 import {
   ControlStatusShapeUnsupportedError,
   parseControlStatusRuntimes,

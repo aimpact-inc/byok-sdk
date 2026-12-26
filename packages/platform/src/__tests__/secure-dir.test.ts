@@ -7,8 +7,8 @@ import { COMMAND_TIMEOUT_MS, PlatformCommandTimeoutError } from '../util/command
 import type { Runner } from '../util/exec-runner';
 import { buildIcaclsArgs, ensurePiProjectionDir, ensureSecureDir, ensureSecureFile, ensureSecureStoreRoot, SecureDirHardeningError, SecureDirModeError, SecureFileHardeningError } from '../util/secure-dir';
 
-vi.mock('@byok-sdk/core/system-tool', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@byok-sdk/platform')>();
+vi.mock('../system-tool.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../system-tool.js')>();
   return { ...actual, resolveSystemTool: vi.fn(actual.resolveSystemTool) };
 });
 

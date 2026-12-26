@@ -87,7 +87,15 @@ export async function copySdkNativeAssets(options: CopySdkNativeAssetsOptions): 
   const metadata = JSON.parse(selected.get('package/package.json')?.toString() ?? '{}');
   const addon = selected.get('package/win32_x64/koffi.node');
   if (metadata.name !== KOFFI.package || metadata.version !== KOFFI.version || !addon || createHash('sha256').update(addon).digest('hex') !== KOFFI.sha256) throw new Error('SDK native asset package mismatch');
-  const packageRoot = path.dirname(createRequire(typeof __filename === 'string' ? __filename : import.meta.url).resolve('koffi'));
+  const req = createRequire(typeof __filename === 'string' ? __filename : import.meta.url);
+  let koffiEntry: string;
+  try {
+    koffiEntry = req.resolve('koffi');
+  } catch {
+    const platformPkg = req.resolve('@byok-sdk/platform/package.json');
+    koffiEntry = createRequire(platformPkg).resolve('koffi');
+  }
+  const packageRoot = path.dirname(koffiEntry);
   const installed = JSON.parse(await fs.readFile(path.join(packageRoot, 'package.json'), 'utf8'));
   if (installed.version !== KOFFI.version) throw new Error('Koffi license source version mismatch');
   const license = await fs.readFile(path.join(packageRoot, 'LICENSE.txt'));
@@ -109,7 +117,7 @@ export { loadSdkKoffiAsset } from '@byok-sdk/platform';
  */
 export type SdkDistributionBinRole = 'cli' | 'reserved-helper' | 'pi-host' | 'provider-launcher';
 export interface SdkDistributionBin {
-  readonly package: '@byok-sdk/client' | '@byok-sdk/keys';
+  readonly package: '@byok-sdk/cli';
   readonly role: SdkDistributionBinRole;
   readonly kind?: SdkReservedHelperKind;
 }

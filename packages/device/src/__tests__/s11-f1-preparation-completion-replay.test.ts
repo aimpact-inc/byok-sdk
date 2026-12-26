@@ -29,7 +29,7 @@ import type {
   CompilePreparedInputRequest,
   CompiledPreparedInput,
   InputPreparationCompiler,
-} from '@byok-sdk/worker';
+} from '@byok-sdk/runtime';
 import { createHarness, TENANT_A } from '../../../host/src/__tests__/cloud/support/harness';
 import { inputPreparationCompletionKey, inputPreparationRequestKey } from '@byok-sdk/host';
 

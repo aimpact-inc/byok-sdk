@@ -104,10 +104,10 @@ describe('RuntimeExecutionFailure', () => {
 
   it('statically guards TaskRunner against message parsing and catch-all retry defaults', async () => {
     // TaskRunner's member bodies live in daemon/task-runner/ beside the class (#926).
-    const moduleDir = fileURLToPath(new URL('../daemon/task-runner/', import.meta.url));
+    const moduleDir = fileURLToPath(new URL('../../../device/src/daemon/task-runner/', import.meta.url));
     const modules = (await fs.readdir(moduleDir)).filter((name) => name.endsWith('.ts') && !name.endsWith('.d.ts') && !name.includes('.test.')).sort();
     const source = [
-      await fs.readFile(fileURLToPath(new URL('../daemon/task-runner.ts', import.meta.url)), 'utf8'),
+      await fs.readFile(fileURLToPath(new URL('../../../device/src/daemon/task-runner.ts', import.meta.url)), 'utf8'),
       ...(await Promise.all(modules.map((name) => fs.readFile(`${moduleDir}${name}`, 'utf8')))),
     ].join('\n');
     expect(source).not.toContain('runtime error: ${errorMessage(err)}');
@@ -116,7 +116,7 @@ describe('RuntimeExecutionFailure', () => {
     expect(source).toContain("projectRuntimeBoundaryFailure(err, 'start')");
     expect(source).toContain("projectRuntimeBoundaryFailure(err, 'run')");
     // TaskRunner and daemon modules use explicit typed TaskRunnerContext instead of private bracket indexing.
-    const daemonDir = fileURLToPath(new URL('../daemon/', import.meta.url));
+    const daemonDir = fileURLToPath(new URL('../../../device/src/daemon/', import.meta.url));
     const walkTs = async (dir: string): Promise<string[]> => {
       const entries = await fs.readdir(dir, { withFileTypes: true });
       const files: string[] = [];

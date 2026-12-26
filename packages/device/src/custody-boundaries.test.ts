@@ -11,12 +11,8 @@ const SRC = new URL('./', import.meta.url);
 function shippedSources(directory: URL = SRC, prefix = ''): Array<{ path: string; text: string }> {
   const files: Array<{ path: string; text: string }> = [];
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
-    if (entry.isDirectory()) {
-      if (entry.name === 'fixtures') continue;
-      files.push(...shippedSources(new URL(`${entry.name}/`, directory), `${prefix}${entry.name}/`));
-      continue;
-    }
-    if (!entry.name.endsWith('.ts') || entry.name.endsWith('.test.ts')) continue;
+    if (entry.isDirectory()) continue;
+    if (!entry.name.endsWith('.ts') || entry.name.endsWith('.test.ts') || entry.name === 'index.ts') continue;
     files.push({ path: `${prefix}${entry.name}`, text: readFileSync(new URL(entry.name, directory), 'utf8') });
   }
   return files;

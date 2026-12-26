@@ -14,8 +14,12 @@ import {
   type DaemonOverrides,
   createDaemonWithAdapters,
 } from '@byok-sdk/device';
-import { type ControlStatusResult, controlSocketPath, controlTokenPath } from '@byok-sdk/device';
-import { connectControlClient } from '@byok-sdk/device';
+import {
+  type ControlStatusResult,
+  controlSocketPath,
+  controlTokenPath,
+} from '@byok-sdk/device/internal/cli-control';
+import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { LongPollClient } from '@byok-sdk/device';
 import type { DaemonEvent } from '@byok-sdk/device';
 import { runStartCommand } from '../bin/commands/start';

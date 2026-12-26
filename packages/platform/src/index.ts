@@ -73,11 +73,14 @@ export {
   acquireAgySessionRetention,
   agySessionPaths,
   agySessionStoreOf,
+  brandAgySessionStore,
   isAgyConversationFileName,
 } from './platform/agy-session-retention.js';
 export { RuntimeDisposalFailure, isRuntimeDisposalFailure } from './platform/disposal-failure.js';
 export type { RuntimeDisposalFailureInput, RuntimeDisposalStage } from './platform/disposal-failure.js';
 export { folderEntries, folderListing } from './platform/folder-listing.js';
+export { asRecord } from './platform/json-record.js';
+export type { JsonRecord } from './platform/json-record.js';
 export {
   DEVICE_ENROLLMENT_ENTRY_ACCOUNT,
   DeviceCredentialCommandAbortedError,
@@ -106,6 +109,7 @@ export {
   acquirePiSessionRetention,
   acquirePiSessionWriter,
 } from './platform/pi-session-retention.js';
+export type { PiSessionRetentionLease } from './platform/pi-session-retention.js';
 export { descendantsOf, observeProcessTable, readProcessTable, signalEntries } from './platform/process-table.js';
 export type { ProcessEntry, ProcessTable, ProcessTableObservation, ProcessTableSource } from './platform/process-table.js';
 export {
@@ -148,7 +152,7 @@ export type {
   SafeFileGuardCode,
   SafeFileGuardReason,
 } from './platform/safe-file.js';
-export { heldLogin } from './platform/scratch-held-login.js';
+export { GROK_HOME_DIRECTORY, HELD_LOGIN_RESOLUTION, heldLogin, heldLogins } from './platform/scratch-held-login.js';
 export {
   EXECUTION_SCRATCH_TOKEN,
   ScratchRoot,
@@ -165,6 +169,7 @@ export {
   BYOK_SDK_HELPER_SUBCOMMAND,
   bundledSdkHelperHost,
   resolveSdkReservedHelperBin,
+  sdkReservedHelperKinds,
 } from './platform/sdk-reserved-helper-host.js';
 export type { ResolvedSdkReservedHelperBin, SdkHelperHostConfig, SdkReservedHelperKind } from './platform/sdk-reserved-helper-host.js';
 export { VERSION_ID } from './platform/version-id.js';

@@ -6,7 +6,7 @@ import {
   MCP_SCHEMA_1_1_0,
   PLUGIN_SCHEMA_1_1_0,
   readPluginPackage,
-} from './reader.ts';
+} from './reader.js';
 
 const FIXTURES_DIR = path.resolve(import.meta.dirname, '__fixtures__');
 

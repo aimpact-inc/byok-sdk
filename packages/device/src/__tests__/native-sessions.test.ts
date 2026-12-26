@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { renderNativeSessions, NativeSessionsUnavailableError, type NativeSessionsIO } from '../daemon/native-sessions/renderer';
 
-const fixture = readFileSync(new URL('./fixtures/native-sessions/pi-1.5.0.jsonl', import.meta.url), 'utf8');
+const fixture = readFileSync(new URL('../../../worker/src/__tests__/fixtures/native-sessions/pi-1.5.0.jsonl', import.meta.url), 'utf8');
 const header = JSON.parse(fixture.split('\n')[0]!);
 const home = path.resolve('/agent');
 const sessionDir = path.resolve('/sessions');

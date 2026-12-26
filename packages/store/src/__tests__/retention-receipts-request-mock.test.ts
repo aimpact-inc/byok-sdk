@@ -1,7 +1,7 @@
 import type { BodyInit } from 'undici';
 import { vi } from 'vitest';
 const { requestPrefix } = vi.hoisted(() => ({ requestPrefix: 'test-request:' }));
-vi.mock('@byok-sdk/cloud', async original => ({ ...await original<typeof import('@byok-sdk/cloud')>(), REQUEST_RECEIPT_PREFIXES: Object.freeze([requestPrefix]) }));
+vi.mock('@byok-sdk/host', async original => ({ ...await original<typeof import('@byok-sdk/host')>(), REQUEST_RECEIPT_PREFIXES: Object.freeze([requestPrefix]) }));
 import { createMutableClock } from '../clock.js';
 import { conformanceMailbox, runCloudRetentionConformance, type CloudCompositionFactory } from '@byok-sdk/conformance';
 

@@ -1,12 +1,5 @@
 import { nonceSigningBytes } from '@byok-sdk/wire';
-import {
-  type WebCryptoKey,
-  deriveEd25519PublicKeyFromPkcs8,
-  exportEd25519PrivateKeyPkcs8,
-  generateEd25519KeyPair,
-  importEd25519PrivateKeyPkcs8,
-  signEd25519,
-} from '@byok-sdk/wire';
+import { type WebCryptoKey, deriveEd25519PublicKeyFromPkcs8, exportEd25519PrivateKeyPkcs8, generateEd25519KeyPair, importEd25519PrivateKeyPkcs8, signEd25519 } from '@byok-sdk/wire/crypto';
 
 /**
  * Device identity keypair (protocol §6): Ed25519 via WebCrypto

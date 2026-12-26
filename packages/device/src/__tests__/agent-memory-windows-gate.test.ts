@@ -8,13 +8,13 @@ const release = vi.hoisted(() => ({
 }));
 // Model a verified SDK release helper. These tests pin the platform gate and
 // the backend proofs; the PE digest has its own test with the real exe.
-vi.mock('../util/agent-memory-helper-release', async importOriginal => {
+vi.mock('../../../platform/src/util/agent-memory-helper-release', async importOriginal => {
   const actual = await importOriginal<typeof import('@byok-sdk/platform')>();
   release.actualVerify = actual.verifyAgentMemoryFilesystemHelper;
   return { ...actual, verifyAgentMemoryFilesystemHelper: release.verify };
 });
 import { isAgentMemorySecureFilesystemAvailable } from '../daemon/agent-memory';
-import * as actualRelease from '@byok-sdk/platform';
+import * as actualRelease from '../../../platform/src/util/agent-memory-helper-release';
 import { isAgentMemoryFilesystemHelperSupported, openAgentMemoryFilesystemHelper } from '../daemon/agent-memory-fs-helper';
 import { helperAgentMemoryBackend } from '../daemon/agent-memory-backend';
 

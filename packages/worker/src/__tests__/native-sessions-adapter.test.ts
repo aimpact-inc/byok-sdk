@@ -8,13 +8,13 @@ import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { resolveFileScopeGrant } from '../file-scope-guard';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import type { RuntimeAdapter, RuntimeOperationStartInput } from '@byok-sdk/runtime';
-import * as trees from '@byok-sdk/platform';
+import * as trees from '../../../platform/src/platform/process-tree';
 import { AgentSessionHandoffStore } from '@byok-sdk/device';
 import { renderNativeSessions } from '@byok-sdk/device';
 import { nativeSessionsIO } from '@byok-sdk/device';
 
 // These transport tests own no OS process. Real-host suites retain process-tree enforcement.
-vi.mock('../platform/process-tree', () => ({
+vi.mock('../../../platform/src/platform/process-tree', () => ({
   withOwnedProcessTree: (options: unknown) => options,
   adoptOwnedProcessTree: vi.fn(async () => {}),
   disposeOwnedProcessTree: vi.fn(async ({ child }) => { child.emit('close', 0, null); }),

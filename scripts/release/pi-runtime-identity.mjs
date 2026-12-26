@@ -1,4 +1,4 @@
-import { OFFICIAL_PI_PROVENANCE } from '@byok-sdk/worker';
+import { OFFICIAL_PI_PROVENANCE } from '../../packages/worker/src/adapters/pi/official-pi-installation.mjs';
 // Single authority for the Pi runtime identity across the release gates.
 //
 // `packages/client/package.json` pins the official

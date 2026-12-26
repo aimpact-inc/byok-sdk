@@ -12,7 +12,7 @@ import type { PiAdapterOptions } from '../adapters/pi/pi-adapter';
 import { createRuntimeAdapters, type RuntimeAdaptersConfig } from '../adapters/index';
 import type { DaemonConfig } from '@byok-sdk/device';
 import { createDaemon } from '@byok-sdk/cli';
-import { DaemonConfigInvalidError } from '@byok-sdk/device';
+import { DaemonConfigInvalidError } from '@byok-sdk/runtime';
 import { DAEMON_CONFIG_SCHEMA } from '@byok-sdk/device';
 import type { DaemonConfigJsonSchema } from '@byok-sdk/device';
 

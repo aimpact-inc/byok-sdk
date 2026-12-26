@@ -1,4 +1,5 @@
 import { spawn as nodeSpawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { inspect } from 'node:util';
 import { PassThrough } from 'node:stream';
 import { EventEmitter } from 'node:events';
@@ -44,7 +45,8 @@ describe('runCommand', () => {
   });
 
   it('reports early stdin closure as a sanitized input failure without crashing the caller', () => {
-    const probe = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    const hook = fileURLToPath(new URL('../../worker/src/__tests__/fixtures/ts-source-resolve-hook.mjs', import.meta.url));
+    const probe = spawnSync(process.execPath, ['--import', hook, '--input-type=module', '-e', `
       import assert from 'node:assert/strict';
       import { runCommand } from ${JSON.stringify(new URL('./command-runner.ts', import.meta.url).href)};
       await assert.rejects(runCommand(process.execPath, ['-e', 'process.exit(0)'], 'x'.repeat(1024 * 1024)), { name: 'CommandInputError', code: 'EPIPE', message: 'command input failed: EPIPE' });

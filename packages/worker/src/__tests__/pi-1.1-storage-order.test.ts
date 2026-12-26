@@ -6,7 +6,7 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { MemoryStorage } from '@earendil-works/pi-durable/storage/memory';
 import { createExpectAssertions, createStorageConformance, type StorageConformanceProvider } from '@earendil-works/pi-durable/testing';
 import { openLocalDurableStorage } from '../adapters/pi-durable/storage';
-import { sqliteFileProbe } from '@byok-sdk/store';
+import { sqliteFileProbe } from '@byok-sdk/store/sqlite';
 
 // Exercise the breaking 1.1 scan contract on the actual backends BYOK uses.
 // Other upstream cases are deliberately outside this bounded regression suite.

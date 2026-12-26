@@ -19,7 +19,7 @@ import {
   type Session,
 } from '@byok-sdk/runtime';
 import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
-import * as processTree from '@byok-sdk/platform';
+import * as processTree from '../../../platform/src/platform/process-tree';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import { testExecutionScratch } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { captureProcessIdentity, expectProcessNotLive } from '../../../platform/src/__tests__/support/process-liveness';

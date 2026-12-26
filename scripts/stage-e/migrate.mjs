@@ -43,7 +43,7 @@ const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const defaultRoot = path.resolve(scriptDir, '..', '..');
 
 const CODE_EXT_RE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
-const TEST_FILE_RE = /\.(?:test|spec)\.[^.]+$/;
+const TEST_FILE_RE = /\.(?:test|spec|test-support)\.[^.]+$/;
 const SKIP_SCAN_DIRS = new Set(['node_modules', 'dist', '.git', '.wrangler', 'target', '.nsh']);
 const SKIP_AST_DIR_SEGMENTS = new Set(['node_modules', 'dist', 'vendor', '.git', '.wrangler', 'target', '.nsh', 'upgrade-history']);
 const compareStrings = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -431,7 +431,13 @@ function formatRelativeSpecifier(fromFile, toFile, originalSpecifier) {
   const hadTsExt = /\.(?:[cm]?ts|tsx)$/.test(originalSpecifier);
   const hadNoExt = !/\.(?:[cm]?[jt]s|[jt]sx|d\.[cm]?ts|json|sql|md|txt|jsonl|ndjson)$/i.test(path.posix.basename(originalSpecifier));
   if (hadJsExt) return rel.replace(/\.(?:tsx?|d\.ts)$/, '.js').replace(/\.mts$/, '.mjs').replace(/\.cts$/, '.cjs');
-  if (hadTsExt) return rel;
+  if (hadTsExt) {
+    // Workspace `.ts` sources under `packages/` (outside `tests/nsh-quickjs/`) cannot keep `.ts` imports without `allowImportingTsExtensions`.
+    if (fromFile.startsWith('packages/') && /\.(?:[cm]?ts|tsx)$/.test(fromFile) && !fromFile.includes('/tests/nsh-quickjs/')) {
+      return rel.replace(/\.(?:tsx?|d\.ts)$/, '.js').replace(/\.mts$/, '.mjs').replace(/\.cts$/, '.cjs');
+    }
+    return rel;
+  }
   if (hadNoExt) return rel.replace(/\.(?:tsx?|[cm]?js|d\.ts)$/, '');
   return rel.replace(/\.(?:tsx?|d\.ts)$/, '.js');
 }
@@ -712,6 +718,34 @@ function statementRemovalSpan(sf, stmt) {
   return { start, end };
 }
 
+/** Collects property accesses (`ns.foo`) and `vi.spyOn(ns, 'foo')` targets for a namespace binding. */
+function collectNamespaceMemberAccesses(sf, bindingName) {
+  const props = new Set();
+  const walkProps = (n) => {
+    if (!n) return;
+    if (
+      n.kind === K.PropertyAccessExpression &&
+      n.expression?.kind === K.Identifier &&
+      n.expression.text === bindingName &&
+      n.name?.text
+    ) {
+      props.add(n.name.text);
+    } else if (
+      n.kind === K.CallExpression &&
+      n.expression?.kind === K.PropertyAccessExpression &&
+      n.expression.name?.text === 'spyOn' &&
+      n.arguments?.[0]?.kind === K.Identifier &&
+      n.arguments[0].text === bindingName &&
+      n.arguments?.[1]?.kind === K.StringLiteral
+    ) {
+      props.add(n.arguments[1].text);
+    }
+    n.forEachChild(walkProps);
+  };
+  walkProps(sf);
+  return props;
+}
+
 /** Formats grouped named import or export statements deterministically. */
 function formatImportExportStatements(keyword, groups, quote = "'") {
   const sortedSpecs = [...groups.keys()].sort((a, b) => {
@@ -773,27 +807,32 @@ function subpathForFile(pkg, relWithinPkg, symbolName, plan) {
   return '';
 }
 
-function renderTsconfigJson() {
-  return `${JSON.stringify({ extends: '../../tsconfig.json', include: ['src'] }, null, 2)}\n`;
+function renderTsconfigJson(template) {
+  const cfg = { extends: '../../tsconfig.json' };
+  if (template?.tsconfigLib?.length) {
+    cfg.compilerOptions = { lib: [...template.tsconfigLib] };
+  }
+  cfg.include = ['src'];
+  return `${JSON.stringify(cfg, null, 2)}\n`;
 }
 
-function renderTsconfigBuildJson() {
-  return `${JSON.stringify(
-    {
-      extends: './tsconfig.json',
-      compilerOptions: {
-        noEmit: false,
-        emitDeclarationOnly: true,
-        declaration: true,
-        stripInternal: true,
-        rootDir: 'src',
-        outDir: 'dist',
-      },
-      exclude: ['src/**/*.test.ts', 'src/__tests__/**', 'src/fixtures/**'],
-    },
-    null,
-    2,
-  )}\n`;
+function renderTsconfigBuildJson(template) {
+  const compilerOptions = {
+    noEmit: false,
+    emitDeclarationOnly: true,
+    declaration: true,
+    ...(template?.stripInternal ? { stripInternal: true } : {}),
+    rootDir: 'src',
+    outDir: 'dist',
+  };
+  const exclude = [
+    'src/**/*.test.ts',
+    'src/__tests__/**',
+    'src/**/__tests__/**',
+    'src/fixtures/**',
+    ...(template?.tsconfigBuildExclude ?? []),
+  ];
+  return `${JSON.stringify({ extends: './tsconfig.json', compilerOptions, exclude }, null, 2)}\n`;
 }
 
 function formatJsArrayLiteral(items) {
@@ -815,9 +854,14 @@ function renderTsupConfig(pkg, template, existingPkgFiles) {
   const hasClientVersion = Boolean(tsup.defineClientVersion);
   const hasRelayCmd = Boolean(tsup.relayEntryCmdOnSuccess) && existingPkgFiles.has(`packages/${pkg}/src/adapters/npm-acp/relay-entry.ts`);
 
+  const hasSharedNeutralModules = filteredBuilds.some((b) => Boolean(b.sharedNeutralModules?.length));
+  const hasInlineWorkspaceSource = filteredBuilds.some((b) => Boolean(b.inlineWorkspaceSource));
+
   const imports = [];
   if (hasClientVersion) imports.push(`import { readFileSync } from 'node:fs';`);
   if (hasRelayCmd) imports.push(`import { writeFile } from 'node:fs/promises';`);
+  if (hasSharedNeutralModules || hasInlineWorkspaceSource) imports.push(`import path from 'node:path';`);
+  if (hasInlineWorkspaceSource) imports.push(`import { fileURLToPath } from 'node:url';`);
   imports.push(`import { defineConfig } from 'tsup';`);
   if (hasJournalHelper) imports.push(`import { journalWorkerSource } from './scripts/journal-worker-source';`);
   if (hasWorkspaceExternals) imports.push(`import { workspaceExternals } from './scripts/workspace-externals';`);
@@ -838,13 +882,14 @@ function renderTsupConfig(pkg, template, existingPkgFiles) {
       `    target: 'es2022',`,
       `    platform: '${b.platform}',`,
     ];
+    if (b.outDir) lines.push(`    outDir: ${JSON.stringify(b.outDir)},`);
     if (b.removeNodeProtocol === false) lines.push(`    removeNodeProtocol: false,`);
     lines.push(
       `    dts: false,`,
       `    sourcemap: true,`,
       `    clean: ${b.clean === false ? 'false' : filteredBuilds.length > 1 ? 'false' : 'true'},`,
     );
-    if (hasRelayCmd) {
+    if (hasRelayCmd && b.entry.includes('src/adapters/npm-acp/relay-entry.ts')) {
       lines.push(
         `    async onSuccess() {`,
         `      await writeFile(new URL('./dist/adapters/npm-acp/relay-entry.cmd', import.meta.url), '@node "%~dp0relay-entry.js" %*\\r\\n');`,
@@ -860,7 +905,19 @@ function renderTsupConfig(pkg, template, existingPkgFiles) {
     );
     if (b.noExternal?.length) lines.push(`    noExternal: ${formatJsArrayLiteral(b.noExternal)},`);
     const plugins = [];
-    if (hasWorkspaceExternals) plugins.push(`workspaceExternals()`);
+    if (hasWorkspaceExternals && b.useWorkspaceExternals !== false) plugins.push(`workspaceExternals()`);
+    if (b.inlineWorkspaceSource) {
+      plugins.push(`{
+      name: 'inline-workspace-source',
+      setup(build) {
+        const packagesRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+        build.onResolve({ filter: /^@byok-sdk\\/(kernel|platform|runtime)$/ }, args => {
+          const pkg = args.path.slice('@byok-sdk/'.length);
+          return { path: path.join(packagesRoot, pkg, 'src/index.ts') };
+        });
+      },
+    }`);
+    }
     if (tsup.mcpHttpCorePlugin && existingPkgFiles.has(`packages/${pkg}/src/mcp-server/http.ts`)) {
       plugins.push(`{
       name: 'mcp-http-core-entry',
@@ -878,6 +935,19 @@ function renderTsupConfig(pkg, template, existingPkgFiles) {
               external: true,
               sideEffects: false,
             };
+          }
+          return undefined;
+        });
+      },
+    }`);
+    }
+    if (tsup.deviceCliControlPlugin && existingPkgFiles.has(`packages/${pkg}/src/internal/cli-control.ts`)) {
+      plugins.push(`{
+      name: 'device-cli-control-entry',
+      setup(build) {
+        build.onResolve({ filter: /\\/util\\/daemon-owner\\.js$/ }, args => {
+          if (!args.importer.replace(/\\\\/g, '/').endsWith('/src/internal/cli-control.ts')) {
+            return { path: '#byok-device-cli-control', external: true, sideEffects: false };
           }
           return undefined;
         });
@@ -906,6 +976,30 @@ function renderTsupConfig(pkg, template, existingPkgFiles) {
       },
     }`);
     }
+    if (b.sharedNeutralModules?.length) {
+      const pairs = b.sharedNeutralModules
+        .filter((rel) => existingPkgFiles.has(`packages/${pkg}/src/${rel}`))
+        .map((rel) => `[${JSON.stringify(rel)}, ${JSON.stringify(`./${rel.replace(/\.ts$/, '.js')}`)}]`);
+      if (pairs.length > 0) {
+        plugins.push(`{
+      name: 'shared-neutral-modules',
+      setup(build) {
+        const shared = new Map<string, string>([${pairs.join(', ')}]);
+        const marker = '/packages/${pkg}/src/';
+        build.onResolve({ filter: /^\\./ }, args => {
+          if (!args.importer) return undefined;
+          const resolved = path.posix.normalize(
+            path.posix.join(path.posix.dirname(args.importer.replace(/\\\\/g, '/')), args.path.replace(/\\.js$/, '.ts')),
+          );
+          const idx = resolved.lastIndexOf(marker);
+          if (idx < 0) return undefined;
+          const target = shared.get(resolved.slice(idx + marker.length));
+          return target ? { path: target, external: true } : undefined;
+        });
+      },
+    }`);
+      }
+    }
     if (plugins.length > 0) lines.push(`    esbuildPlugins: [${plugins.join(', ')}],`);
     if (b.external?.length) lines.push(`    external: ${formatJsArrayLiteral(b.external)},`);
     const defines = [];
@@ -917,6 +1011,7 @@ function renderTsupConfig(pkg, template, existingPkgFiles) {
     lines.push(
       `    esbuildOptions(options) {`,
       `      options.legalComments = 'inline';`,
+      ...(b.chunkNames ? [`      options.chunkNames = ${JSON.stringify(b.chunkNames)};`] : []),
       ...(b.preserveSymlinks ? [`      options.preserveSymlinks = true;`] : []),
       `    },`,
       `  }`,
@@ -936,18 +1031,27 @@ function renderVitestConfig(pkg, template, existingPkgFiles) {
   const v = template.vitest ?? { globalSetup: true };
   const hasExclude = Boolean(v.exclude?.length);
   const hasClientVersion = Boolean(v.defineClientVersion);
-  const hasJournalHelper = Boolean(v.defineJournalWorker) && existingPkgFiles.has(`packages/${pkg}/scripts/journal-worker-source.ts`);
+  const journalHelperPath = typeof v.defineJournalWorker === 'string'
+    ? v.defineJournalWorker
+    : v.defineJournalWorker ? './scripts/journal-worker-source' : undefined;
+  const hasJournalHelper = Boolean(journalHelperPath) && existingPkgFiles.has(
+    path.posix.normalize(path.posix.join(`packages/${pkg}`, `${journalHelperPath}.ts`)),
+  );
+  const selfAliases = (v.selfAlias ?? []).filter((a) =>
+    existingPkgFiles.has(path.posix.normalize(path.posix.join(`packages/${pkg}`, a.entry))),
+  );
   const setupFiles = (v.setupFiles ?? []).filter((sf) =>
     existingPkgFiles.has(path.posix.normalize(path.posix.join(`packages/${pkg}`, sf))),
   );
   const imports = [];
   if (hasClientVersion) imports.push(`import { readFileSync } from 'node:fs';`);
+  if (selfAliases.length > 0) imports.push(`import { fileURLToPath } from 'node:url';`);
   imports.push(
     hasExclude
       ? `import { configDefaults, defineConfig } from 'vitest/config';`
       : `import { defineConfig } from 'vitest/config';`,
   );
-  if (hasJournalHelper) imports.push(`import { journalWorkerSource } from './scripts/journal-worker-source';`);
+  if (hasJournalHelper) imports.push(`import { journalWorkerSource } from '${journalHelperPath}';`);
 
   const preamble = [];
   if (hasClientVersion) {
@@ -960,7 +1064,12 @@ function renderVitestConfig(pkg, template, existingPkgFiles) {
   if (hasClientVersion) defines.push(`    __BYOK_CLIENT_PACKAGE_VERSION__: JSON.stringify(manifest.version),`);
   if (hasJournalHelper) defines.push(`    __BYOK_JOURNAL_WORKER_SOURCE__: JSON.stringify(journalWorkerSource()),`);
 
+  const resolveBlock = selfAliases.length > 0
+    ? `  resolve: {\n    alias: [\n${selfAliases.map((a) => `      { find: /^${a.specifier.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}$/, replacement: fileURLToPath(new URL(${JSON.stringify(a.entry)}, import.meta.url)) },`).join('\n')}\n    ],\n  },\n`
+    : '';
+
   const testLines = [];
+  if (v.dir) testLines.push(`    dir: ${JSON.stringify(v.dir)},`);
   if (v.globalSetup) testLines.push(`    globalSetup: ['../../scripts/vitest/tmp-root.mjs'],`);
   if (setupFiles.length > 0) testLines.push(`    setupFiles: ${JSON.stringify(setupFiles)},`);
   if (hasExclude) {
@@ -968,10 +1077,11 @@ function renderVitestConfig(pkg, template, existingPkgFiles) {
   }
   if (v.maxWorkers) testLines.push(`    maxWorkers: ${v.maxWorkers},`);
   if (v.testTimeout) testLines.push(`    testTimeout: ${v.testTimeout},`);
+  if (v.hookTimeout) testLines.push(`    hookTimeout: ${v.hookTimeout},`);
 
   const head = `${imports.join('\n')}\n${preamble.length > 0 ? `\n${preamble.join('\n')}\n` : ''}`;
   const defineBlock = defines.length > 0 ? `  define: {\n${defines.join('\n')}\n  },\n` : '';
-  return `${head}\nexport default defineConfig({\n${defineBlock}  test: {\n${testLines.join('\n')}\n  },\n});\n`;
+  return `${head}\nexport default defineConfig({\n${resolveBlock}${defineBlock}  test: {\n${testLines.join('\n')}\n  },\n});\n`;
 }
 
 function renderPackageJson(pkg, template, { version, nodeEngine, derivedDeps, derivedDevDeps }) {
@@ -1545,11 +1655,16 @@ export async function runMigration({
   const removeSymbolNames = new Set();
   const symbolByEntryAndName = new Map(); // `${entry}\0${name}` -> descriptor
   const symbolByOldName = new Map(); // fallback lookup by symbol name when resolving relative barrels
-  const declarationRenames = new Map(); // file -> Map<oldName, newName>
-  const recordDeclRename = (file, oldName, newName) => {
+  const declarationRenames = new Map(); // file -> Map<oldName, newName> (files still needing declaration edit)
+  const historicalDeclRenames = new Map(); // file -> Map<oldName, newName> (all TSV renames for caller rewrites)
+  const recordDeclRename = (file, oldName, newName, needsDeclEdit = true) => {
     if (!file || oldName === newName) return;
-    if (!declarationRenames.has(file)) declarationRenames.set(file, new Map());
-    declarationRenames.get(file).set(oldName, newName);
+    if (!historicalDeclRenames.has(file)) historicalDeclRenames.set(file, new Map());
+    historicalDeclRenames.get(file).set(oldName, newName);
+    if (needsDeclEdit) {
+      if (!declarationRenames.has(file)) declarationRenames.set(file, new Map());
+      declarationRenames.get(file).set(oldName, newName);
+    }
   };
 
   const reverseOldByNew = new Map();
@@ -1621,9 +1736,8 @@ export async function runMigration({
       originFile = subOverride.file;
       if (postMoveFiles.has(originFile)) {
         const info = postMoveInfo.get(originFile);
-        if (info?.declared.has(row.name) && !info.declared.has(newName)) {
-          recordDeclRename(originFile, row.name, newName);
-        }
+        const needsDeclEdit = Boolean(info?.declared.has(row.name) && !info.declared.has(newName));
+        recordDeclRename(originFile, row.name, newName, needsDeclEdit);
       }
     } else if (row.decision === 'rename' && dupByOldName.has(`${pkg}\0${row.name}`)) {
       // 2. Duplicate-constant collapse
@@ -1634,9 +1748,8 @@ export async function runMigration({
       originFile = dc.canonical.file;
       if (postMoveFiles.has(originFile)) {
         const info = postMoveInfo.get(originFile);
-        if (info?.declared.has(dc.canonical.oldName) && !info.declared.has(newName)) {
-          recordDeclRename(originFile, dc.canonical.oldName, newName);
-        }
+        const needsDeclEdit = Boolean(info?.declared.has(dc.canonical.oldName) && !info.declared.has(newName));
+        recordDeclRename(originFile, dc.canonical.oldName, newName, needsDeclEdit);
       }
     } else {
       // 3. Regular rename (unless deferred) or keep name
@@ -1668,9 +1781,8 @@ export async function runMigration({
         }
         if (row.decision === 'rename' && newName !== row.name && !isDeferred) {
           const info = postMoveInfo.get(originFile);
-          if (info?.declared.has(row.name) && !info.declared.has(newName)) {
-            recordDeclRename(originFile, row.name, newName);
-          }
+          const needsDeclEdit = Boolean(info?.declared.has(row.name) && !info.declared.has(newName));
+          recordDeclRename(originFile, row.name, newName, needsDeclEdit);
         }
       } else if (row.entry && Object.hasOwn(plan.oldEntrySubpathDefaults ?? {}, row.entry)) {
         const fallbackSpec = plan.oldEntrySubpathDefaults[row.entry];
@@ -1711,9 +1823,75 @@ export async function runMigration({
     if (!symbolByOriginAndName.has(kNew)) symbolByOriginAndName.set(kNew, desc);
   }
 
+  const resolvePostMoveOrigin = (file, symName, seen = new Set()) => {
+    const key = `${file}\0${symName}`;
+    if (seen.has(key)) return { file, name: symName };
+    if (historicalDeclRenames.get(file)?.has(symName) || symbolByOriginAndName.has(key)) {
+      return { file, name: symName };
+    }
+    seen.add(key);
+    const info = postMoveInfo.get(file);
+    if (!info) return { file, name: symName };
+    if (info.declared.has(symName)) {
+      const decl = info.declared.get(symName);
+      if (decl.node.kind !== K.ExportDeclaration) return { file, name: symName };
+      const localName = decl.localName ?? symName;
+      const imp = info.imports.find((i) => i.form === 'import' && i.specifier.startsWith('.') && i.symbols.some((s) => s.local === localName));
+      if (imp) {
+        const sym = imp.symbols.find((s) => s.local === localName);
+        const next = resolveRelativeCandidate(file, imp.specifier, (c) => postMoveInfo.has(c));
+        if (next && sym) return resolvePostMoveOrigin(next, sym.imported, seen);
+      }
+      return { file, name: symName };
+    }
+    const fwd = info.forwards.get(symName);
+    if (fwd) {
+      if (fwd.specifier.startsWith('.')) {
+        const next = resolveRelativeCandidate(file, fwd.specifier, (c) => postMoveInfo.has(c));
+        if (next) return resolvePostMoveOrigin(next, fwd.name, seen);
+      } else {
+        const m = /^@byok-sdk\/([^/]+)(?:\/(.+))?$/.exec(fwd.specifier);
+        if (m && targetPkgSet.has(m[1])) {
+          const decl = pickPrimaryDecl(liveDeclsByPkgSym.get(`${m[1]}\0${fwd.name}`));
+          if (decl) return { file: decl.file, name: fwd.name };
+        }
+      }
+    }
+    for (const star of info.stars) {
+      if (star.specifier.startsWith('.')) {
+        const next = resolveRelativeCandidate(file, star.specifier, (c) => postMoveInfo.has(c));
+        if (!next) continue;
+        const nextInfo = postMoveInfo.get(next);
+        if (nextInfo?.declared.has(symName) || nextInfo?.forwards.has(symName) || nextInfo?.stars.length) {
+          return resolvePostMoveOrigin(next, symName, seen);
+        }
+      } else {
+        const m = /^@byok-sdk\/([^/]+)(?:\/(.+))?$/.exec(star.specifier);
+        if (m && targetPkgSet.has(m[1])) {
+          const decl = pickPrimaryDecl(liveDeclsByPkgSym.get(`${m[1]}\0${symName}`));
+          if (decl) return { file: decl.file, name: symName };
+        }
+      }
+    }
+    // Check if `file` already re-exports the renamed target of `symName` from a relative source (post-move re-runs).
+    for (const imp of info.imports) {
+      if (!imp.specifier.startsWith('.')) continue;
+      const next = resolveRelativeCandidate(file, imp.specifier, (c) => postMoveInfo.has(c));
+      if (!next) continue;
+      const renamedTarget = historicalDeclRenames.get(next)?.get(symName);
+      if (renamedTarget && (info.declared.has(renamedTarget) || info.forwards.has(renamedTarget))) {
+        return { file: next, name: symName };
+      }
+    }
+    return { file, name: symName };
+  };
+
   // Resolve `(filePath, exportedName)` -> target descriptor (for relative imports that cross packages).
   const lookupSymbolFromFile = (targetNewFile, symName) => {
-    const dup = dupByFileOldName.get(`${targetNewFile}\0${symName}`);
+    const resolved = resolvePostMoveOrigin(targetNewFile, symName);
+    const originPath = resolved.file;
+    const originSym = resolved.name;
+    const dup = dupByFileOldName.get(`${originPath}\0${originSym}`) ?? dupByFileOldName.get(`${targetNewFile}\0${symName}`);
     if (dup) {
       return {
         decision: 'rename',
@@ -1724,14 +1902,14 @@ export async function runMigration({
         originFile: dup.canonical.file,
       };
     }
-    const indexed = symbolByOriginAndName.get(`${targetNewFile}\0${symName}`);
+    const indexed = symbolByOriginAndName.get(`${originPath}\0${originSym}`) ?? symbolByOriginAndName.get(`${targetNewFile}\0${symName}`);
     if (indexed) return indexed;
-    const targetPkg = packageOfPath(targetNewFile) ?? 'product';
-    const renamedTo = declarationRenames.get(targetNewFile)?.get(symName);
-    const finalName = renamedTo ?? symName;
+    const targetPkg = packageOfPath(originPath) ?? 'product';
+    const renamedTo = historicalDeclRenames.get(originPath)?.get(originSym) ?? historicalDeclRenames.get(targetNewFile)?.get(symName);
+    const finalName = renamedTo ?? originSym;
     let subpath = '';
     if (targetPkg !== 'product') {
-      const relWithinPkg = targetNewFile.slice(`packages/${targetPkg}/`.length);
+      const relWithinPkg = originPath.slice(`packages/${targetPkg}/`.length);
       subpath = subpathForFile(targetPkg, relWithinPkg, finalName, plan);
     }
     return {
@@ -1740,7 +1918,7 @@ export async function runMigration({
       newName: finalName,
       targetPackage: targetPkg,
       targetSubpath: subpath,
-      originFile: targetNewFile,
+      originFile: originPath,
     };
   };
 
@@ -1757,6 +1935,8 @@ export async function runMigration({
     if (!sf) continue;
     const prevText = sf.text;
     if (isHandPorted(relPath, prevText, plan)) continue;
+    // Byte-pinned upstream byok-rust snapshot (`packages/bot-collaboration/src/rule-cases.test.ts` asserts exact SHA-256).
+    if (relPath.startsWith('packages/bot-collaboration/tests/rule-cases/')) continue;
 
     const currentPkg = packageOfPath(relPath);
     const originalPath = newToOld.get(relPath) ?? relPath;
@@ -1857,8 +2037,9 @@ export async function runMigration({
         spec === '@byok-sdk/bot-collaboration/host-kit' ||
         spec === '@byok-sdk/bot-collaboration/rules' ||
         spec === '@byok-sdk/bot-collaboration';
+      const isDeviceCliControlSubpathCheck = spec === '@byok-sdk/device' && currentPkg !== 'device';
 
-      if (!isOldPkgSpec && !isRelSpec && !isBotCollabMovedSpec && !isCrossPrivateSpec) continue;
+      if (!isOldPkgSpec && !isRelSpec && !isBotCollabMovedSpec && !isCrossPrivateSpec && !isDeviceCliControlSubpathCheck) continue;
 
       if (isCrossPrivateSpec) {
         const span = { start: specNode.getStart(sf), end: specNode.getEnd() };
@@ -1964,37 +2145,52 @@ export async function runMigration({
         const targetInExamples = targetNew.startsWith('examples/');
         const currentInExamples = relPath.startsWith('examples/');
         const currentIsTest = isTestOrFixtureFile(relPath);
+        const isTestNamespaceSpy = currentIsTest && !isExport && stmt.importClause?.namedBindings?.kind === K.NamespaceImport;
+        const isTestSetupLeaf = /(?:^|\/)setup-[^/]+\.ts$/.test(relPath);
+        const isTestInternalSeam = currentIsTest && !isExport && (getNamedElements()?.some((el) => el.imported === 'buildDaemonWithAdapters') ?? false);
 
-        // Same package, or test->asset/fixture, or both in examples: rewrite relative path + handle any renames/duplicates
-        if (bothInSamePkg || targetIsTestOrAsset || (currentInExamples && targetInExamples) || (currentIsTest && targetPkg === undefined)) {
+        // Same package, or test->asset/fixture, or test namespace spy / setup leaf / internal test seam import (must target the concrete module, not a barrel), or both in examples, or repo scripts: rewrite relative path + handle any renames/duplicates
+        if (bothInSamePkg || targetIsTestOrAsset || isTestNamespaceSpy || isTestSetupLeaf || isTestInternalSeam || (currentInExamples && targetInExamples) || (currentIsTest && targetPkg === undefined) || relPath.startsWith('scripts/')) {
           const elements = getNamedElements();
-          if (elements && !isExport) {
+          if (elements) {
             const groups = new Map();
             let changed = false;
             const defaultRelSpec = formatRelativeSpecifier(relPath, targetNew, spec);
             if (defaultRelSpec !== spec) changed = true;
+            let anySymbolRewrite = false;
             for (const el of elements) {
               const dup = dupByFileOldName.get(`${targetNew}\0${el.imported}`);
               if (dup) {
                 const canonSpec = formatRelativeSpecifier(relPath, dup.canonical.file, spec);
-                const binding = decideLocalBinding(el.local, dup.targetName, el.hadAlias, canonSpec);
+                const binding = isExport
+                  ? { local: el.hadAlias ? el.local : dup.targetName, renameLocal: false }
+                  : decideLocalBinding(el.local, dup.targetName, el.hadAlias, canonSpec);
                 if (binding.renameLocal) fileLocalRenames.set(el.local, binding.local);
                 if (!groups.has(canonSpec)) groups.set(canonSpec, []);
                 groups.get(canonSpec).push({ imported: dup.targetName, local: binding.local, isTypeOnly: el.isTypeOnly });
                 changed = true;
+                anySymbolRewrite = true;
                 continue;
               }
-              const renamed = declarationRenames.get(targetNew)?.get(el.imported);
+              const resolvedOrig = resolvePostMoveOrigin(targetNew, el.imported);
+              const renamed =
+                historicalDeclRenames.get(targetNew)?.get(el.imported) ??
+                historicalDeclRenames.get(resolvedOrig.file)?.get(resolvedOrig.name);
               const newExportName = renamed ?? el.imported;
-              if (renamed) changed = true;
-              const binding = decideLocalBinding(el.local, newExportName, el.hadAlias, defaultRelSpec);
+              if (renamed) {
+                changed = true;
+                anySymbolRewrite = true;
+              }
+              const binding = isExport
+                ? { local: el.hadAlias ? el.local : newExportName, renameLocal: false }
+                : decideLocalBinding(el.local, newExportName, el.hadAlias, defaultRelSpec);
               if (binding.renameLocal) fileLocalRenames.set(el.local, binding.local);
               if (!groups.has(defaultRelSpec)) groups.set(defaultRelSpec, []);
               groups.get(defaultRelSpec).push({ imported: newExportName, local: binding.local, isTypeOnly: el.isTypeOnly });
             }
             if (changed) {
               // If only the specifier changed and there are no splits or symbol renames, splice ONLY the specifier literal!
-              if (groups.size === 1 && groups.has(defaultRelSpec) && elements.every((el) => !dupByFileOldName.has(`${targetNew}\0${el.imported}`) && !declarationRenames.get(targetNew)?.has(el.imported))) {
+              if (groups.size === 1 && groups.has(defaultRelSpec) && !anySymbolRewrite) {
                 const span = { start: specNode.getStart(sf), end: specNode.getEnd() };
                 edits.push({ start: span.start, end: span.end, replacement: `${quote}${defaultRelSpec}${quote}` });
                 skipRanges.push(span);
@@ -2065,6 +2261,14 @@ export async function runMigration({
 
       // --- Case 2: Old package specifier (`@byok-sdk/{core,protocol,keys,client,cloud,cloud-dataplane,server}[/...]`) or moved bot-collaboration symbols ---
       const resolveEntrySymbol = (entrySpec, symName) => {
+        if (isDeviceCliControlSubpathCheck) {
+          const decl = pickPrimaryDecl(liveDeclsByPkgSym.get(`device\0${symName}`));
+          if (decl) {
+            const desc = lookupSymbolFromFile(decl.file, symName);
+            if (desc?.targetSubpath === 'internal/cli-control') return desc;
+          }
+          return undefined;
+        }
         const direct = symbolByEntryAndName.get(`${entrySpec}\0${symName}`);
         if (direct) return direct;
         const traced = preMoveOldEntryOrigins.get(`${entrySpec}\0${symName}`);
@@ -2089,32 +2293,7 @@ export async function runMigration({
         }
         return fallbackSpec;
       };
-      const collectMemberAccessesOf = (bindingName) => {
-        const props = new Set();
-        const walkProps = (n) => {
-          if (!n) return;
-          if (
-            n.kind === K.PropertyAccessExpression &&
-            n.expression?.kind === K.Identifier &&
-            n.expression.text === bindingName &&
-            n.name?.text
-          ) {
-            props.add(n.name.text);
-          } else if (
-            n.kind === K.CallExpression &&
-            n.expression?.kind === K.PropertyAccessExpression &&
-            n.expression.name?.text === 'spyOn' &&
-            n.arguments?.[0]?.kind === K.Identifier &&
-            n.arguments[0].text === bindingName &&
-            n.arguments?.[1]?.kind === K.StringLiteral
-          ) {
-            props.add(n.arguments[1].text);
-          }
-          n.forEachChild(walkProps);
-        };
-        walkProps(sf);
-        return props;
-      };
+      const collectMemberAccessesOf = (bindingName) => collectNamespaceMemberAccesses(sf, bindingName);
       const resolveUniqueSpecForSymbols = (entrySpec, symNames) => {
         if (symNames.size === 0) return undefined;
         const targets = new Set();
@@ -2401,6 +2580,7 @@ export async function runMigration({
     if (edits.length > 0) {
       const nextText = applyTextEdits(prevText, edits);
       if (nextText !== prevText) {
+        if (!baselineAfterMoves.has(relPath)) baselineAfterMoves.set(relPath, prevText);
         virtualFiles.set(relPath, nextText);
         writes.set(relPath, nextText);
         astRewrittenFiles.push(relPath);
@@ -2452,38 +2632,85 @@ export async function runMigration({
   const crossPkgImportedSymbols = new Map(); // `${targetPkg}\0${subpath}` -> Set<symName>
   const crossPkgTestImportedSymbols = new Map(); // `${targetPkg}\0${subpath}` -> Set<symName>
   const allImportedFiles = new Set();
+  // Collect cross-package star/named re-export targets of any local shim file (e.g. `export * from '@byok-sdk/platform'`).
+  const collectExternalReexportTargets = (relFile, symName, seen = new Set()) => {
+    const out = [];
+    if (seen.has(relFile)) return out;
+    seen.add(relFile);
+    const info = postPhase2Info.get(relFile);
+    if (!info) return out;
+    const fwd = info.forwards.get(symName);
+    if (fwd) {
+      if (fwd.specifier.startsWith('.')) {
+        const next = resolveRelativeCandidate(relFile, fwd.specifier, (c) => postMoveFiles.has(c));
+        if (next) out.push(...collectExternalReexportTargets(next, fwd.name, seen));
+      } else {
+        out.push({ specifier: fwd.specifier, symbol: fwd.name });
+      }
+    }
+    for (const star of info.stars) {
+      if (star.specifier.startsWith('.')) {
+        const next = resolveRelativeCandidate(relFile, star.specifier, (c) => postMoveFiles.has(c));
+        if (next) out.push(...collectExternalReexportTargets(next, symName, seen));
+      } else {
+        out.push({ specifier: star.specifier, symbol: symName });
+      }
+    }
+    return out;
+  };
+  const recordCrossPkgSymbol = (bucket, fromPkg, spec, symName) => {
+    if (!bucket || symName === '*' || symName === '(side effect)') return;
+    const m = /^@byok-sdk\/([^/]+)(?:\/(.+))?$/.exec(spec);
+    if (!m) return;
+    const [, toPkg, sub = ''] = m;
+    if (!targetPkgSet.has(toPkg) || toPkg === fromPkg) return;
+    const key = `${toPkg}\0${sub}`;
+    if (!bucket.has(key)) bucket.set(key, new Set());
+    bucket.get(key).add(symName);
+  };
   for (const [rel, info] of postPhase2Info) {
     const fromPkg = packageOfPath(rel);
     if (isRegeneratedBarrel(fromPkg, rel, info)) continue;
     const fromProd = fromPkg && rel.startsWith(`packages/${fromPkg}/src/`) && isProdSourceFile(rel);
     const fromPkgTest = fromPkg && rel.startsWith(`packages/${fromPkg}/src/`) && isTestOrFixtureFile(rel);
+    const bucket = fromProd || rel.startsWith('examples/') ? crossPkgImportedSymbols : fromPkgTest ? crossPkgTestImportedSymbols : undefined;
     for (const imp of info.imports) {
       if (imp.specifier.startsWith('.')) {
         const target = resolveRelativeCandidate(rel, imp.specifier, (c) => postMoveFiles.has(c));
-        if (target) allImportedFiles.add(target);
+        if (target) {
+          allImportedFiles.add(target);
+          if (bucket) {
+            for (const sym of imp.symbols) {
+              if (sym.imported === '*' || sym.imported === '(side effect)') continue;
+              for (const ext of collectExternalReexportTargets(target, sym.imported)) {
+                recordCrossPkgSymbol(bucket, fromPkg, ext.specifier, ext.symbol);
+              }
+            }
+          }
+        }
         continue;
       }
-      const m = /^@byok-sdk\/([^/]+)(?:\/(.+))?$/.exec(imp.specifier);
-      if (!m) continue;
-      const [, toPkg, sub = ''] = m;
-      if (!targetPkgSet.has(toPkg) || toPkg === fromPkg) continue;
-      const key = `${toPkg}\0${sub}`;
-      const bucket = fromProd || rel.startsWith('examples/') ? crossPkgImportedSymbols : fromPkgTest ? crossPkgTestImportedSymbols : undefined;
-      if (!bucket) continue;
-      if (!bucket.has(key)) bucket.set(key, new Set());
       for (const sym of imp.symbols) {
-        if (sym.imported !== '*' && sym.imported !== '(side effect)') {
-          bucket.get(key).add(sym.imported);
+        if (sym.imported === '*' && sym.local && sym.local !== '*') {
+          const sf = postPhase2Asts.get(rel);
+          if (sf) {
+            for (const member of collectNamespaceMemberAccesses(sf, sym.local)) {
+              recordCrossPkgSymbol(bucket, fromPkg, imp.specifier, member);
+            }
+          }
+          continue;
         }
+        recordCrossPkgSymbol(bucket, fromPkg, imp.specifier, sym.imported);
       }
     }
   }
 
-  // Index post-Phase-2 declarations per target package for deterministic allowlist barrel generation.
-  const postDeclByPkg = new Map(); // pkg -> Map<symName, { file, kind, isReexport }>
+  // Index post-Phase-2 declarations per `(targetPackage, subpath)` so distinct subpaths
+  // (e.g. `store` root vs `store/sqlite` declaring `putRowInTx`) never shadow each other.
+  // Prefer typed `.ts` declarations over untyped `.mjs`/`.js` scripts and direct declarations over local re-exports.
+  const postDeclByPkgSub = new Map(); // `${pkg}\0${subpath}` -> Map<symName, { file, kind, isReexport, isUntypedJs }>
   const prodFilesByTargetPkg = new Map();
   for (const pkg of plan.TARGET_PACKAGES) {
-    postDeclByPkg.set(pkg, new Map());
     prodFilesByTargetPkg.set(pkg, []);
   }
   for (const rel of allCodeFiles) {
@@ -2492,12 +2719,21 @@ export async function runMigration({
     prodFilesByTargetPkg.get(pkg).push(rel);
     const info = postPhase2Info.get(rel);
     if (!info || isRegeneratedBarrel(pkg, rel, info)) continue;
-    const map = postDeclByPkg.get(pkg);
+    const relWithinPkg = rel.slice(`packages/${pkg}/`.length);
+    const isUntypedJs = /\.[cm]?js$/.test(rel);
     for (const [name, meta] of info.declared) {
+      const fileSub = subpathForFile(pkg, relWithinPkg, name, plan);
+      const subKey = `${pkg}\0${fileSub}`;
+      if (!postDeclByPkgSub.has(subKey)) postDeclByPkgSub.set(subKey, new Map());
+      const map = postDeclByPkgSub.get(subKey);
       const isReexport = meta.node.kind === K.ExportDeclaration;
       const prev = map.get(name);
-      if (!prev || (prev.isReexport && !isReexport)) {
-        map.set(name, { file: rel, kind: meta.kind, isReexport });
+      const better =
+        !prev ||
+        (prev.isUntypedJs && !isUntypedJs) ||
+        (prev.isUntypedJs === isUntypedJs && prev.isReexport && !isReexport);
+      if (better) {
+        map.set(name, { file: rel, kind: meta.kind, isReexport, isUntypedJs });
       }
     }
   }
@@ -2571,22 +2807,23 @@ export async function runMigration({
       barrelSpecs.push({ pkg: 'host', subpath: 'node', barrelPath: 'packages/host/src/node.ts' });
     } else if (pkg === 'bot-collaboration') {
       barrelSpecs.push({ pkg: 'bot-collaboration', subpath: 'node', barrelPath: 'packages/bot-collaboration/src/node.ts' });
+    } else if (pkg === 'device') {
+      barrelSpecs.push({ pkg: 'device', subpath: 'internal/cli-control', barrelPath: 'packages/device/src/internal/cli-control.ts' });
     }
   }
 
   for (const { pkg, subpath, barrelPath } of barrelSpecs) {
     const existing = readPostMove(barrelPath);
     if (isManualBarrel(barrelPath, existing, plan)) continue;
-    const allowedSyms = publicAllowedByPkgSub.get(`${pkg}\0${subpath}`) ?? new Set();
-    const decls = postDeclByPkg.get(pkg);
+    const allowedSyms = new Set(publicAllowedByPkgSub.get(`${pkg}\0${subpath}`) ?? []);
+    for (const extraSym of plan.packageTemplates[pkg]?.extraBarrelExports?.[subpath] ?? []) {
+      allowedSyms.add(extraSym);
+    }
+    const decls = postDeclByPkgSub.get(`${pkg}\0${subpath}`) ?? new Map();
     const bySource = new Map();
     for (const sym of [...allowedSyms].sort(compareStrings)) {
       const found = decls.get(sym);
       if (!found) continue;
-      // Ensure file belongs to this subpath bucket
-      const relWithinPkg = found.file.slice(`packages/${pkg}/`.length);
-      const fileSub = subpathForFile(pkg, relWithinPkg, sym, plan);
-      if (fileSub !== subpath) continue;
       if (!bySource.has(found.file)) bySource.set(found.file, { values: new Set(), types: new Set() });
       if (found.kind === 'type') bySource.get(found.file).types.add(sym);
       else bySource.get(found.file).values.add(sym);
@@ -2698,8 +2935,8 @@ export async function runMigration({
     );
     generatedManifests.push(pkgManifestPath);
 
-    stageWrite(`packages/${pkg}/tsconfig.json`, renderTsconfigJson());
-    stageWrite(`packages/${pkg}/tsconfig.build.json`, renderTsconfigBuildJson());
+    stageWrite(`packages/${pkg}/tsconfig.json`, renderTsconfigJson(template));
+    stageWrite(`packages/${pkg}/tsconfig.build.json`, renderTsconfigBuildJson(template));
     stageWrite(`packages/${pkg}/tsup.config.ts`, renderTsupConfig(pkg, template, postMoveFiles));
     stageWrite(`packages/${pkg}/vitest.config.ts`, renderVitestConfig(pkg, template, postMoveFiles));
     if (rootLicense !== undefined) stageWrite(`packages/${pkg}/LICENSE`, rootLicense);

@@ -26,7 +26,7 @@ import * as deviceMemberModule from '@byok-sdk/device';
 import { DeviceMemberRecords } from '@byok-sdk/device';
 import { openRemoteCanaryDevice } from './remote-canary-device.test-support';
 import { HostedMember } from '../../hosted-bot-collaboration/src/e2ee-member.test-support';
-import { createPostgresCoreStores } from '@byok-sdk/store';
+import {  createPostgresCoreStores  } from '@byok-sdk/store/postgres';
 import { createByokPool } from '@byok-sdk/store/postgres';
 import { migrate, migrationsDir } from '@byok-sdk/store/postgres/migrate';
 import { createDataplaneScope, createObjectStorageScope } from '../../../packages/store/src/__tests__/support/dataplane';

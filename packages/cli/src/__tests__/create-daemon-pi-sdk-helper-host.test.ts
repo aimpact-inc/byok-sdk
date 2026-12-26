@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PiAdapterOptions } from '@byok-sdk/worker/pi';
 
 const seen = vi.hoisted(() => [] as PiAdapterOptions[]);
-vi.mock('../adapters/pi/pi-adapter', async (importOriginal) => {
+vi.mock('../../../worker/src/adapters/pi/pi-adapter', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@byok-sdk/worker/pi')>();
   class RecordingPiAdapter extends actual.PiAdapter {
     constructor(options: PiAdapterOptions = {}) { seen.push(options); super(options); }

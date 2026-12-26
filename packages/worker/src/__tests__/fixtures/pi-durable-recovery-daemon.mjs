@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { createInterface } from 'node:readline';
-import { InMemoryDeviceCredentialBackend } from '../../../dist/testing/index.js';
+import { InMemoryDeviceCredentialBackend } from '../../../../platform/dist/testing/device-credentials.js';
 const config = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const LEASE_WRITER = config.leaseWriter;
 // The parent's test identity for Agent-home lease writers (fixtures/runtime-env.ts),

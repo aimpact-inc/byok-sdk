@@ -150,22 +150,7 @@ describe('the embedded agent-memory entry module graph', () => {
       'mcp-server/framing.ts',
       'mcp-server/index.ts',
       'mcp-server/types.ts',
-      'mcp/frame-limit.ts',
-      'platform/safe-file.ts',
       'resident-memory.ts',
-      'runtime-contract/agent-memory-manifest.ts',
-      'sdk-reserved-mcp.ts',
-      'util/agent-memory-helper-digest.ts',
-      'util/agent-memory-helper-release-pin.ts',
-      'util/agent-memory-helper-release.ts',
-      'util/atomic-write.ts',
-      'util/existing-ancestor.ts',
-      'util/fold-name-aliases.ts',
-      'util/machine-id.ts',
-      'util/path-mutation-gate.ts',
-      'util/private-unix-socket.ts',
-      'util/system-command.ts',
-      'util/with-release.ts',
     ]);
   });
 

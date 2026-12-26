@@ -8,7 +8,7 @@ import {
   AgentHomeManager,
   createAgentHomeProjectionConsumer,
 } from '../agent-home';
-import * as mutationGate from '@byok-sdk/platform';
+import * as mutationGate from '../../../platform/src/util/path-mutation-gate';
 
 const originalGate = mutationGate.acquirePathMutationGate;
 const roots: string[] = [];

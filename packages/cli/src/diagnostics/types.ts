@@ -6,8 +6,8 @@ import type {
 } from '@byok-sdk/runtime';
 import type { RuntimeVersionChange } from '@byok-sdk/runtime';
 import type { RuntimeUnsupportedVersion } from '@byok-sdk/runtime';
-import type { RuntimeUpgradeAdvice } from '@byok-sdk/worker';
-import type { ControlStatusResult } from '@byok-sdk/device';
+import type { RuntimeUpgradeAdvice } from '@byok-sdk/runtime';
+import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
 import type { OperationalHealthFileInspection } from '@byok-sdk/device';
 import type { DaemonLifecycle } from '@byok-sdk/device';
 import type { ServiceEnvironmentRecord } from '@byok-sdk/platform';

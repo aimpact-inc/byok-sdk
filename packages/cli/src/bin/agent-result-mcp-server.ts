@@ -5,7 +5,10 @@ import {
   McpServerToolError,
   serveMcpOverStdio,
 } from '@byok-sdk/device/mcp-server';
-import type { AgentResultDescribeResult, AgentResultSubmitResult } from '@byok-sdk/device';
+import type {
+  AgentResultDescribeResult,
+  AgentResultSubmitResult,
+} from '@byok-sdk/device/internal/cli-control';
 
 /**
  * The daemon side of the result helper. Both calls go over the authenticated

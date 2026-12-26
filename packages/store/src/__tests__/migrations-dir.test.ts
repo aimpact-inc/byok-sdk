@@ -20,7 +20,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-const DIST_ENTRY = new URL('../../dist/index.js', import.meta.url);
+const DIST_ENTRY = new URL('../../dist/postgres-migrate.js', import.meta.url);
 const DEPLOY_SQL = fileURLToPath(new URL('../../../../deploy/sql', import.meta.url));
 
 /**

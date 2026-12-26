@@ -10,7 +10,8 @@ import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { getDocsPath, getExamplesPath, getReadmePath } from '@earendil-works/pi-coding-agent';
 import { assemblePreparedPiToolSurface } from '@byok-sdk/worker';
-import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '@byok-sdk/worker';
+import { copyPiRuntimeAssets, createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '@byok-sdk/worker';
+import { resolveSdkReservedHelperBin } from '@byok-sdk/platform';
 import { createPreparedToolSurfaceAssembler } from '@byok-sdk/device';
 import { McpToolsetRegistry } from '@byok-sdk/device';
 import { McpStdioClient } from '@byok-sdk/runtime';
@@ -24,6 +25,9 @@ import { sdkBundleImportMetaExemptions } from '../adapters/packaging';
 const execFileAsync = promisify(execFile);
 const BUN_BIN = resolveBunBin();
 const CLIENT_DIST = fileURLToPath(new URL('../../dist/index.js', import.meta.url));
+const WORKER_PI_DIST = fileURLToPath(new URL('../../../worker/dist/adapters/pi/pi-adapter.js', import.meta.url));
+const PLATFORM_DIST = fileURLToPath(new URL('../../../platform/dist/index.js', import.meta.url));
+const RUNTIME_DIST = fileURLToPath(new URL('../../../runtime/dist/index.js', import.meta.url));
 
 /**
  * The bootstrap is a Acme-style single-file SDK consumer, not a copy of
@@ -37,7 +41,15 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {readFileSync} from 'node:fs';
 let sdk;
-try { sdk = await import(${JSON.stringify(CLIENT_DIST)}); } catch (error) {
+try {
+  const [cliSdk, workerPi, platformSdk, runtimeSdk] = await Promise.all([
+    import(${JSON.stringify(CLIENT_DIST)}),
+    import(${JSON.stringify(WORKER_PI_DIST)}),
+    import(${JSON.stringify(PLATFORM_DIST)}),
+    import(${JSON.stringify(RUNTIME_DIST)}),
+  ]);
+  sdk = { ...cliSdk, ...workerPi, ...platformSdk, ...runtimeSdk };
+} catch (error) {
   if(process.argv[2]==='capture'){
     const input=JSON.parse(await fs.readFile(process.argv[3],'utf8'));
     await fs.writeFile(input.report,JSON.stringify({stage:'sdk-module-load',error:String(error)}));
@@ -163,7 +175,7 @@ async function startRegistryTripwire(record = true) {
 /** Valid counted prepared input, made by the real assembler/compiler outside isolation. */
 async function preparedFixture(root: string, cwd: string, env: Record<string, string>, providerUrl: string) {
   const script = path.join(root, 'mcp-fixture-server.mjs');
-  await fs.copyFile(fileURLToPath(new URL('./fixtures/mcp-fixture-server.mjs', import.meta.url)), script);
+  await fs.copyFile(fileURLToPath(new URL('../../../device/src/__tests__/fixtures/mcp-fixture-server.mjs', import.meta.url)), script);
   const server = { command: process.execPath, args: [script, '{}'] };
   const registry = new McpToolsetRegistry({ 's2.echo.v1': { mcpServers: { fixture: server } } });
   const compiler = createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity());
@@ -250,14 +262,13 @@ describe('Pi launch path — single-file product re-entry (sdkHelperHost)', () =
         // node_modules is copied; export template/vendor scripts are browser
         // export resources. Photon WASM is executable code, sealed here as a
         // component; its loader closure awaits native gate.
-        const sdk = await import(CLIENT_DIST) as typeof import('../index');
-        for (const relative of await sdk.copyPiRuntimeAssets({ outDir: assetRoot, form: 'interpreter+bundle' })) {
+        for (const relative of await copyPiRuntimeAssets({ outDir: assetRoot, form: 'interpreter+bundle' })) {
           await fs.chmod(path.join(assetRoot, relative), 0o444);
         }
         const context = path.join(runDir, 'mcp helper context.json');
         await fs.writeFile(context, JSON.stringify({ storeDir: runDir, productId: 'fixture', contextToken: 'synthetic-token',
           mode: 'read', toolList: 'granted' }), { mode: 0o600 });
-        const helperBin = sdk.resolveSdkReservedHelperBin('agent-memory-mcp', { mode: 'self-executable', executable: interpreter, entry: bundle });
+        const helperBin = resolveSdkReservedHelperBin('agent-memory-mcp', { mode: 'self-executable', executable: interpreter, entry: bundle });
         const helper = new McpStdioClient({ command: helperBin.command, args: [...helperBin.args, context] }, { cwd: runDir, env });
         try {
           await helper.connect();
@@ -425,7 +436,7 @@ await response.arrayBuffer();
  * left in the output belongs to the reviewed third-party allowlist below.
  */
 const CJS_ENTRY_SOURCE = `
-import * as adapters from ${JSON.stringify(fileURLToPath(new URL('../../dist/adapters/index.js', import.meta.url)))};
+import * as adapters from ${JSON.stringify(fileURLToPath(new URL('../../../worker/dist/index.js', import.meta.url)))};
 import { runSdkReservedHelperCommand } from ${JSON.stringify(CLIENT_DIST)};
 globalThis.__byokCjsAdapters = adapters;
 runSdkReservedHelperCommand(process.argv.slice(2)).then(handled => {
@@ -513,9 +524,8 @@ describe('Pi host — single-pass CommonJS product bundle (#701)', () => {
       expect(hosts).toEqual(['pi-runtime-host.js']);
       await fs.rm(path.join(release, 'entry.mjs'));
 
-      const sdk = await import(CLIENT_DIST) as typeof import('../index');
       const assetRoot = path.join(release, 'assets');
-      await sdk.copyPiRuntimeAssets({ outDir: assetRoot, form: 'interpreter+bundle' });
+      await copyPiRuntimeAssets({ outDir: assetRoot, form: 'interpreter+bundle' });
       const agentDir = path.join(release, 'agent');
       await fs.mkdir(agentDir);
       const model = { id: 'glm-4.6', name: 'Synthetic GLM 4.6 fixture', reasoning: false, input: ['text'],

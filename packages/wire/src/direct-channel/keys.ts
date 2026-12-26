@@ -1,5 +1,8 @@
 import {
-  HPKE_P256_PUBLIC_KEY_BYTES,
+  type P256PrivateJwk,
+  type P256PublicJwk,
+  PUBLIC_KEY_BYTES,
+  type WebCryptoKey,
   generateEcdhP256PrivateJwk,
   generateEcdsaP256PrivateJwk,
   importEcdhP256PrivateKeyJwk,
@@ -7,9 +10,6 @@ import {
   sha256,
   signEcdsaP256,
   verifyEcdsaP256,
-  type P256PrivateJwk,
-  type P256PublicJwk,
-  type WebCryptoKey,
 } from '../crypto.js';
 import { importP256PublicKey } from '../hpke.js';
 import { importEcdsaP256PublicKey } from '../webcrypto.js';
@@ -26,7 +26,7 @@ import {
 } from './codec.js';
 import { DirectChannelError } from './errors.js';
 
-export const DIRECT_CHANNEL_P256_PUBLIC_KEY_BYTES = HPKE_P256_PUBLIC_KEY_BYTES;
+export const DIRECT_CHANNEL_P256_PUBLIC_KEY_BYTES = PUBLIC_KEY_BYTES;
 export const DIRECT_CHANNEL_ID_BYTES = 32;
 export const DIRECT_CHANNEL_ECDSA_SIGNATURE_BYTES = 64;
 

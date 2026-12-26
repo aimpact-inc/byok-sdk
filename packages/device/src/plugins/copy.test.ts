@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { SKILL_PACK_FILE_MAX_BYTES, SKILL_PACK_MAX_FILES } from '../local-skill.js';
 import { describe, expect, it, onTestFinished } from 'vitest';
-import { copySkillFolder, PluginCopyError, prunePluginCopies } from './copy.ts';
+import { copySkillFolder, PluginCopyError, prunePluginCopies } from './copy.js';
 
 async function tempDir(prefix: string): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), prefix));

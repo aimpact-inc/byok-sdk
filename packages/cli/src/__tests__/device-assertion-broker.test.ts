@@ -28,20 +28,24 @@ import {
   type DaemonOverrides,
   buildDaemonWithAdapters,
   createDaemonWithAdapters,
-} from '@byok-sdk/device';
+} from '../../../device/src/daemon/create-daemon';
 import {
   type AssertionIssueResult,
   ControlError,
   type ControlStatusResult,
   controlTokenPath,
-} from '@byok-sdk/device';
-import { type ControlClient, connectControlClient, isControlDaemonGone } from '@byok-sdk/device';
-import * as controlServer from '@byok-sdk/device';
+} from '@byok-sdk/device/internal/cli-control';
+import {
+  type ControlClient,
+  connectControlClient,
+  isControlDaemonGone,
+} from '@byok-sdk/device/internal/cli-control';
+import * as controlServer from '../../../device/src/daemon/control-server';
 import { auditLogPath, createAuditAppender } from '@byok-sdk/device';
 import { createDaemonRecordProjector } from '@byok-sdk/device';
 import { formatDaemonEventLine } from '../diagnostics/format';
-import { NONCE_SIGNING_DOMAIN } from '@byok-sdk/device';
-import * as deviceAssertionSigner from '@byok-sdk/device';
+import { NONCE_SIGNING_DOMAIN } from '@byok-sdk/wire';
+import * as deviceAssertionSigner from '../../../device/src/daemon/device-assertion-signer';
 import { type DaemonEvent, DaemonObserver } from '@byok-sdk/device';
 import type { DaemonScope } from '@byok-sdk/device';
 import { performControlShutdown } from '@byok-sdk/device';
@@ -49,8 +53,8 @@ import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '@byok-sdk/device';
 import { FRESH_OFFER } from '../../../device/src/__tests__/fixtures/fresh-offer';
-import * as daemonOwner from '@byok-sdk/device';
-import * as serviceInstallation from '@byok-sdk/platform';
+import * as daemonOwner from '../../../device/src/util/daemon-owner';
+import * as serviceInstallation from '../../../platform/src/util/service-installation-record';
 
 /**
  * Plan `device-assertion-broker`, client half: the `assertion.issue` control

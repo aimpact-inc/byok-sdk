@@ -1,7 +1,7 @@
 import { encodePairingVerificationSecret, parsePairingInput } from '@byok-sdk/wire/sealed-payload';
 import type { Daemon, DaemonConfig } from '@byok-sdk/device';
 import { createDaemon } from '../../lifecycle/create-daemon.js';
-import { connectControlClient } from '@byok-sdk/device';
+import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { resolveStoreDir } from '../config.js';
 
 /**

@@ -14,9 +14,9 @@ declare const __BYOK_CLIENT_PACKAGE_VERSION__: string;
  * manifest must be this client's own name and version.
  */
 export function clientManifestPath(): string {
-  const file = createRequire(import.meta.url).resolve('@byok-sdk/client/package.json');
+  const file = createRequire(import.meta.url).resolve('@byok-sdk/worker/package.json');
   const { name, version } = JSON.parse(readFileSync(file, 'utf8'));
-  if (`${name}@${version}` !== `@byok-sdk/client@${__BYOK_CLIENT_PACKAGE_VERSION__}`) throw new Error(`${file} is another client; reinstall @byok-sdk/client`);
+  if (`${name}@${version}` !== `@byok-sdk/worker@${__BYOK_CLIENT_PACKAGE_VERSION__}`) throw new Error(`${file} is another worker; reinstall @byok-sdk/worker`);
   return file;
 }
 

@@ -16,7 +16,7 @@ describe('Claude rejected startup process-tree receipt', () => {
   it.skipIf(process.platform === 'win32')('does not return ordinary resume mismatch while its TERM-resistant descendants survive', async () => {
     const workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-claude-rejected-tree-'));
     const receiptFile = path.join(workspaceDir, 'tree.json');
-    const fixtureUrl = new URL('./fixtures/process-tree-receipt.mjs', import.meta.url).href;
+    const fixtureUrl = new URL('../../../platform/src/__tests__/fixtures/process-tree-receipt.mjs', import.meta.url).href;
     const source = `
       import { spawnProcessTreeDescendant } from ${JSON.stringify(fixtureUrl)};
       process.on('SIGTERM', () => {});

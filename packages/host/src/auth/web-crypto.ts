@@ -6,11 +6,7 @@
  * composition stays runtime-neutral, and an adapter that reached for a Node
  * built-in here would make that claim false for the default composition.
  */
-import {
-  hmacSha256Sign,
-  sha256 as coreSha256,
-  verifyEd25519 as coreVerifyEd25519,
-} from '@byok-sdk/wire';
+import { hmacSha256Sign, sha256 as coreSha256, verifyEd25519 as coreVerifyEd25519 } from '@byok-sdk/wire/crypto';
 import type { CloudCrypto } from '@byok-sdk/store';
 
 /** Short, human-typeable pairing code alphabet — no `0/O`, no `1/I` (mirrors the reference server's). */

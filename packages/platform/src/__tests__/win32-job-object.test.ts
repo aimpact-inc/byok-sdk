@@ -494,7 +494,7 @@ describe('the tree job is released only once disposal proves the tree gone', () 
  * would miss. The subprocess records every import specifier it resolves.
  */
 describe('koffi stays unreachable off win32', () => {
-  const HOOK = fileURLToPath(new URL('./fixtures/ts-source-resolve-hook.mjs', import.meta.url));
+  const HOOK = fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/ts-source-resolve-hook.mjs', import.meta.url));
   const HELPER = fileURLToPath(new URL('./fixtures/koffi-isolation-helper.mjs', import.meta.url));
   const execFileAsync = promisify(execFile);
 

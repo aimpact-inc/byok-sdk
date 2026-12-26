@@ -5,13 +5,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, expect, it, vi } from 'vitest';
 import { type Envelope, createEnvelope } from '@byok-sdk/wire';
-import { AGENT_HOME_DIRECTORY, AgentHomeManager } from '@byok-sdk/device';
+import { AGENT_HOME_DIRECTORY, AgentEgressController, AgentHomeManager, DEFAULT_AGENT_EGRESS_POLICY } from '@byok-sdk/device';
 import { GrokAdapter } from '../adapters/grok/grok-adapter';
 import { AgentSessionHandoffStore } from '@byok-sdk/device';
 import { ApprovalRegistry } from '@byok-sdk/device';
 import { TaskRunner } from '@byok-sdk/device';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from '../../../device/src/__tests__/fixtures/activity-ingress';
-import { FRESH_OFFER, freshOfferEgressDeps } from '../../../device/src/__tests__/fixtures/fresh-offer';
+import { FRESH_OFFER } from '../../../device/src/__tests__/fixtures/fresh-offer';
 import { advertiseEveryDeviceFlag } from '../../../device/src/__tests__/support/advertised-capabilities';
 
 // #609: memory-reader Attempts through the real TaskRunner, Agent home and Grok adapter.
@@ -34,7 +34,7 @@ async function harness() {
   const sent: Envelope[] = [];
   const storeDir = await temporary('byok-grok-reader-store-');
   const hostStorageRoot = await temporary('byok-grok-reader-home-');
-  const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, advertisedCapabilities: advertiseEveryDeviceFlag, ...freshOfferEgressDeps(), getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
+  const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, advertisedCapabilities: advertiseEveryDeviceFlag, agentEgressPolicy: DEFAULT_AGENT_EGRESS_POLICY, agentEgress: new AgentEgressController({ policy: DEFAULT_AGENT_EGRESS_POLICY }), getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
     adapters: [new GrokAdapter({ resolveBin: () => ({ command: fixture, source: 'path' }) })],
     agentHome: new AgentHomeManager({ hostStorageRoot }),
     agentSessionHandoffs: new AgentSessionHandoffStore(), deviceId: 'device-grok-reader',

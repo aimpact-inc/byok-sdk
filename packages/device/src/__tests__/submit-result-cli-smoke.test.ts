@@ -22,7 +22,7 @@ import { FRESH_OFFER } from './fixtures/fresh-offer';
  * completes the task with the outcome as `task.complete.document`.
  */
 
-const FAKE_CODEX = fileURLToPath(new URL('./fixtures/fake-codex.mjs', import.meta.url));
+const FAKE_CODEX = fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/fake-codex.mjs', import.meta.url));
 const SCHEMA = {
   type: 'object', additionalProperties: false, required: ['verdict', 'score'],
   properties: { verdict: { type: 'string', enum: ['pass', 'fail'] }, score: { type: 'integer', minimum: 0, maximum: 10 } },

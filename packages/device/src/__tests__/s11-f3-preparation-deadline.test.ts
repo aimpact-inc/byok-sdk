@@ -29,7 +29,7 @@ import type {
   CompilePreparedInputRequest,
   CompiledPreparedInput,
   InputPreparationCompiler,
-} from '@byok-sdk/worker';
+} from '@byok-sdk/runtime';
 const LOCAL_DEVICE_ID = 'device-local-record';
 const REQUEST_ID = '10000000-0000-4000-8000-000000000501';
 const cleanups: (() => Promise<unknown>)[] = [];

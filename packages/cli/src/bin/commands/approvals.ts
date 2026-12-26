@@ -1,5 +1,5 @@
-import { type ApprovalsListResult, ControlError } from '@byok-sdk/device';
-import { connectControlClient } from '@byok-sdk/device';
+import { type ApprovalsListResult, ControlError } from '@byok-sdk/device/internal/cli-control';
+import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { formatApprovalsListLines } from '../../diagnostics/format.js';
 
 export interface ApprovalsListDeps {

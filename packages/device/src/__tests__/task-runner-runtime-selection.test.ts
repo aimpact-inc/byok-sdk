@@ -26,7 +26,7 @@ import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store'
 import * as taskRunnerAgentMemory from '../daemon/task-runner/agent-memory';
 import { FRESH_OFFER } from './fixtures/fresh-offer';
 
-const PI_FIXTURE_PATH = fileURLToPath(new URL('./fixtures/fake-pi.mjs', import.meta.url));
+const PI_FIXTURE_PATH = fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/fake-pi.mjs', import.meta.url));
 
 /**
  * M5 batch-3 (workstream 1): runtime auto-selection order
@@ -310,7 +310,7 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
   });
 
   it.each(['claude', 'codex'] as const)('declines %s API-key login before claiming a subscription offer', async id => {
-    const fake = fileURLToPath(new URL(`./fixtures/fake-${id}.mjs`, import.meta.url));
+    const fake = fileURLToPath(new URL(`../../../worker/src/__tests__/fixtures/fake-${id}.mjs`, import.meta.url));
     const resolveBin = () => ({ command: fake, source: 'env' as const });
     const environment: Record<string, string> = id === 'claude'
       ? { FAKE_CLAUDE_AUTH_STATUS: JSON.stringify({ loggedIn: true, authMethod: 'api_key', apiKeySource: 'apiKeyHelper' }) }
@@ -338,7 +338,7 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
     vi.spyOn(adapter as ClaudeAdapter, 'runtimeEnvironment').mockImplementation(async () => ({ ...runtimeEnvironment, env: { ...runtimeEnvironment.env, ...environment } }));
     return adapter;
   }
-  const fakeBin = (id: 'claude' | 'codex') => () => ({ command: fileURLToPath(new URL(`./fixtures/fake-${id}.mjs`, import.meta.url)), source: 'env' as const });
+  const fakeBin = (id: 'claude' | 'codex') => () => ({ command: fileURLToPath(new URL(`../../../worker/src/__tests__/fixtures/fake-${id}.mjs`, import.meta.url)), source: 'env' as const });
   const subscriptionOffer = (id: 'claude' | 'codex', taskId: string) => createEnvelope('task.offer', {
     target: { lane: 'harness', harnessId: id, selection: { mode: 'subscription', modelId: 'fixture-model' } },
     agentRef: freshTestAgentRef(), instruction: 'x', ...FRESH_OFFER,
@@ -401,7 +401,7 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
 
   it.skipIf(process.platform === 'win32')('#2469: a Codex offer probes once and spawns the binary it verified; the next offer probes again', async () => {
     const dir = await tmpDir('byok-codex-rotating-');
-    const fixture = fileURLToPath(new URL('./fixtures/fake-codex.mjs', import.meta.url));
+    const fixture = fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/fake-codex.mjs', import.meta.url));
     const bins = await Promise.all(['A', 'B'].map(async tag => {
       const file = path.join(dir, `codex-${tag}`);
       await fs.writeFile(file, `#!/bin/sh\nFAKE_CODEX_PROBE_TAG=${tag} exec '${process.execPath}' '${fixture}' "$@"\n`, { mode: 0o755 });

@@ -22,7 +22,7 @@ import {
   InputPreparationCompileError,
   type InputPreparationCompiler,
   SUPPORTED_PREPARED_COMPILER_VERSION,
-} from '@byok-sdk/worker';
+} from '@byok-sdk/runtime';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
 

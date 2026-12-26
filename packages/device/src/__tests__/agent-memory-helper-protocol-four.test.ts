@@ -14,7 +14,7 @@ const wire = vi.hoisted(() => ({ protocol: 4, helperVersion: '', requests: [] as
   hangExit: false, closeExitCode: 0 as number | null, closeExitSignal: null as NodeJS.Signals | null,
   kills: [] as NodeJS.Signals[], openStartedAt: undefined as number | undefined,
   onRoot: undefined as (() => void) | undefined, onOpen: undefined as (() => void) | undefined }));
-vi.mock('../util/agent-memory-helper-release', () => ({ verifyAgentMemoryFilesystemHelper: (bin: string) => bin }));
+vi.mock('../../../platform/src/util/agent-memory-helper-release', () => ({ verifyAgentMemoryFilesystemHelper: (bin: string) => bin }));
 vi.mock('node:child_process', () => ({
   execFile: (_bin: string, args: string[], options: Record<string, unknown>, callback: (error: Error | null, stdout: string, stderr: string) => void) => {
     wire.commands.push(args[0]!);
@@ -94,8 +94,8 @@ import * as helperInternal from '../daemon/agent-memory-fs-helper-internal';
 import { AgentHomeLayout } from '../agent-home';
 import { agentMemoryBackendProof, agentMemoryCommitStore, initializeAgentMemoryBackend, recoverAgentMemoryBackend } from '../daemon/create-daemon/services';
 import { openStartRun } from '../daemon/create-daemon/start-run';
-import * as processTree from '@byok-sdk/platform';
-import * as shellEnvironment from '@byok-sdk/platform';
+import * as processTree from '../../../platform/src/platform/process-tree';
+import * as shellEnvironment from '../../../platform/src/login-shell-environment';
 import { composeStartLanes } from '../daemon/create-daemon/start-lanes';
 import { composeStartRunnerDeps } from '../daemon/create-daemon/start-runner';
 import { setHelloCapability } from '../daemon/create-daemon/presence';

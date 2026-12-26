@@ -14,7 +14,7 @@
  * `node:crypto`).
  */
 import type { Clock } from '@byok-sdk/store';
-import { hmacSha256Sign, hmacSha256Verify } from '@byok-sdk/wire';
+import { hmacSha256Sign, hmacSha256Verify } from '@byok-sdk/wire/crypto';
 import { base64UrlDecode, base64UrlEncode } from './web-crypto.js';
 
 /** Access tokens are ~1h, matching the reference server (docs/protocol.md §6.1/§6.2). */

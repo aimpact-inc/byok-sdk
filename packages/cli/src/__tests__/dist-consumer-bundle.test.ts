@@ -7,9 +7,10 @@ import { promisify } from 'node:util';
 import os from 'node:os';
 import { describe, expect, it, vi } from 'vitest';
 import { createEnvelope } from '@byok-sdk/wire';
-import type * as RootEntry from '../index';
-import type * as AdaptersEntry from '@byok-sdk/worker';
-import type * as TestingEntry from '@byok-sdk/worker/testing';
+import type * as DeviceEntry from '@byok-sdk/device';
+import type * as RuntimeEntry from '@byok-sdk/runtime';
+import type * as ClaudeEntry from '@byok-sdk/worker/claude';
+import type * as PlatformTestingEntry from '@byok-sdk/platform/testing';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '@byok-sdk/device';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
@@ -38,7 +39,7 @@ describe('dist/index.js inside a consumer single-file bundle', () => {
     try {
       const entry = path.join(scratch, 'entry.mjs');
       const outfile = path.join(scratch, 'bundle.mjs');
-      writeFileSync(entry, `import { BYOK_SDK_HELPER_SUBCOMMAND } from ${JSON.stringify(path.join(clientRoot, 'dist/index.js'))};\nconsole.log('loaded', BYOK_SDK_HELPER_SUBCOMMAND);\n`);
+      writeFileSync(entry, `import { runSdkReservedHelperCommand } from ${JSON.stringify(path.join(clientRoot, 'dist/index.js'))};\nconsole.log('loaded', typeof runSdkReservedHelperCommand);\n`);
       await esbuild.build({
         entryPoints: [entry],
         outfile,
@@ -50,7 +51,7 @@ describe('dist/index.js inside a consumer single-file bundle', () => {
       });
       const { stdout, stderr } = await execFileAsync(process.execPath, [outfile], { cwd: scratch, timeout: 60_000 });
       expect(stderr).toBe('');
-      expect(stdout).toBe('loaded __byok_sdk_helper\n');
+      expect(stdout).toBe('loaded function\n');
     } finally {
       rmSync(scratch, { recursive: true, force: true });
     }
@@ -65,26 +66,27 @@ describe('dist/index.js inside a consumer single-file bundle', () => {
  */
 describe.skipIf(process.platform === 'win32')('packaged root and adapters entries (#2505)', () => {
   it('a root-entry daemon keeps an adapters-entry delegation and reuses its verified detection in prepare()', async () => {
-    const root = await import(path.join(clientRoot, 'dist/index.js')) as typeof RootEntry;
-    const adapters = await import(path.join(clientRoot, 'dist/adapters/index.js')) as typeof AdaptersEntry;
-    const testing = await import(path.join(clientRoot, 'dist/testing/index.js')) as typeof TestingEntry;
-    const command = fileURLToPath(new URL('./fixtures/fake-claude.mjs', import.meta.url));
+    const deviceMod = await import('@byok-sdk/device') as typeof DeviceEntry;
+    const runtimeMod = await import('@byok-sdk/runtime') as typeof RuntimeEntry;
+    const claudeMod = await import('@byok-sdk/worker/claude') as typeof ClaudeEntry;
+    const platformTesting = await import('@byok-sdk/platform/testing') as typeof PlatformTestingEntry;
+    const command = fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/fake-claude.mjs', import.meta.url));
     const resolveBin = vi.fn(() => ({ command, source: 'env' as const }));
-    const claude = new adapters.ClaudeAdapter({ resolveBin });
+    const claude = new claudeMod.ClaudeAdapter({ resolveBin });
     const runtimeEnvironment = testRuntimeEnvironment();
     vi.spyOn(claude, 'runtimeEnvironment').mockResolvedValue({ ...runtimeEnvironment, env: { ...runtimeEnvironment.env,
       FAKE_CLAUDE_AUTH_STATUS: JSON.stringify({ loggedIn: true, authMethod: 'api_key', apiKeySource: 'apiKeyHelper' }) } });
     const detect = vi.fn((signal?: AbortSignal) => claude.detect(signal));
     const decorator = { descriptor: claude.descriptor, detect, prepare: claude.prepare.bind(claude),
       runtimeEnvironment: claude.runtimeEnvironment.bind(claude) } satisfies RuntimeAdapter;
-    adapters.delegateAdmissionDetection(decorator, claude);
+    runtimeMod.delegateAdmissionDetection(decorator, claude);
     const server = await TestServer.start();
-    const daemon = root.createDaemonWithAdapters({
+    const daemon = deviceMod.createDaemonWithAdapters({
       storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' },
       productName: 'Test Product', productId: 'test-product-dist-detection', serverUrl: server.url,
       agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
       storeDir: await fs.mkdtemp(path.join(os.tmpdir(), 'byok-dist-detection-')),
-    }, [decorator], { deviceCredentials: new testing.InMemoryDeviceCredentialBackend() });
+    }, [decorator], { deviceCredentials: new platformTesting.InMemoryDeviceCredentialBackend() });
     try {
       await daemon.pair('pairing-code');
       await daemon.start();

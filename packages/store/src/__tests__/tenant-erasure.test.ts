@@ -12,6 +12,7 @@ import * as root from '../index';
 import { migrate } from '../migrate';
 import {
   PostgresTenantErasure,
+  TENANT_ERASURE_TABLES,
   TenantErasureError,
   type TenantErasureReadback,
 } from '../tenant-erasure';
@@ -342,7 +343,7 @@ async function eraseToCompletion(
 }
 
 async function expectAllProductRows(pool: Pool, tenant: TenantId, expected: number): Promise<void> {
-  for (const table of root.TENANT_ERASURE_TABLES) {
+  for (const table of TENANT_ERASURE_TABLES) {
     const result = await pool.query<{ readonly count: bigint }>(
       `SELECT count(*)::bigint AS count FROM ${table} WHERE tenant_id = $1`,
       [tenant],

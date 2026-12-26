@@ -24,8 +24,8 @@ import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execut
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testAgentHomeConfig } from '../../../device/src/__tests__/fixtures/test-agent';
 
-const clientRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const schema = JSON.parse(readFileSync(path.join(clientRoot, 'daemon-config.schema.json'), 'utf8'));
+const deviceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../device');
+const schema = JSON.parse(readFileSync(path.join(deviceRoot, 'daemon-config.schema.json'), 'utf8'));
 const dirs: string[] = [];
 
 async function tmpDir(prefix: string): Promise<string> {
@@ -54,11 +54,11 @@ afterEach(async () => {
 describe('generated DaemonConfig schema (#1094)', () => {
   it('runs the generator entrypoint across platforms from an unrelated working directory', async () => {
     // Fails with a regenerate hint when either generated file drifts from create-daemon.ts.
-    execFileSync(process.execPath, [path.join(clientRoot, 'src/daemon/config-schema/generate-schema.mjs'), '--check'], { cwd: await tmpDir('byok-schema entrypoint-'), stdio: 'pipe' });
+    execFileSync(process.execPath, [path.join(deviceRoot, 'src/daemon/config-schema/generate-schema.mjs'), '--check'], { cwd: await tmpDir('byok-schema entrypoint-'), stdio: 'pipe' });
   }, 60_000);
 
   it('is versioned, shipped beside package.json, and marks the surfaces a config file cannot set', () => {
-    const manifest = JSON.parse(readFileSync(path.join(clientRoot, 'package.json'), 'utf8'));
+    const manifest = JSON.parse(readFileSync(path.join(deviceRoot, 'package.json'), 'utf8'));
     expect(manifest.files).toContain('daemon-config.schema.json');
     expect(schema['x-byok-schemaVersion']).toBe(DAEMON_CONFIG_SCHEMA_VERSION);
     expect(schema.required).toEqual(['productName', 'productId', 'serverUrl']);

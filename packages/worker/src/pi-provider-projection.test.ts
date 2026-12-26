@@ -3,7 +3,7 @@ import path from 'node:path';
 import { PI_MODEL_FIXTURE } from '../../runtime/src/fixtures/pi-model-config';
 const { thinkingLevel, ...modelSettings } = PI_MODEL_FIXTURE;
 
-import { modelApiUrl } from '@byok-sdk/device';
+import { modelApiUrl } from '@byok-sdk/runtime';
 import { MODEL_PROVIDER_VENDORS } from '../../../examples/desktop-bot-app/src/keys/provider-catalog';
 import {
   PI_AUTH_NONE_API_KEY,

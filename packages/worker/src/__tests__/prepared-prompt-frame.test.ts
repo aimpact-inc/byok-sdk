@@ -21,7 +21,7 @@ import type { RuntimePreparedLaunchExpectationV1 } from '@byok-sdk/runtime';
  * against a re-serialization of the command inside the test.
  */
 
-const ECHO_FIXTURE = fileURLToPath(new URL('./fixtures/rpc-frame-echo.mjs', import.meta.url));
+const ECHO_FIXTURE = fileURLToPath(new URL('../../../runtime/src/__tests__/fixtures/rpc-frame-echo.mjs', import.meta.url));
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {

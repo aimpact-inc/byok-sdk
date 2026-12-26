@@ -19,7 +19,22 @@ import type { ProviderLedger } from './providers.js';
 
 export type { Authority, InputBatch, SealReason, UserInput } from './rules/coalesce.js';
 export { addBatchTurns, addTurn, json } from './rules/turn.js';
-export type { AcceptedReply, ActiveBudgetRun, Budget, Card, CardConfirmer, CardOutcome, MessageRef, PendingCard, Question, Rejection, Turn, TurnFailure, TurnFields, TurnSource } from './rules/turn.js';
+export type {
+  AcceptedReply,
+  ActiveBudgetRun,
+  Budget,
+  Card,
+  CardConfirmer,
+  MessageRef,
+  Outcome,
+  PendingCard,
+  Question,
+  Rejection,
+  Turn,
+  TurnFailure,
+  TurnFields,
+  TurnSource,
+} from './rules/turn.js';
 export type { Thread, ThreadCleanupIntent, ThreadOrigin } from './rules/threads.js';
 export type { StandingRulesState, StoredStandingRule } from './rules/standing-rules.js';
 

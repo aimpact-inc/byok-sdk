@@ -10,7 +10,8 @@ import {
   type DaemonLifecycle,
   parseDaemonLifecycle,
 } from '@byok-sdk/device';
-import type { ControlStatusResult, PendingApproval } from '@byok-sdk/device';
+import type { PendingApproval } from '@byok-sdk/device';
+import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
 import type { DoctorRuntimeEnvironment } from './diagnostics.js';
 import type { AgentHomeLeaseScan } from '@byok-sdk/device';
 import type { ServiceEnvironmentStatus } from '@byok-sdk/platform';

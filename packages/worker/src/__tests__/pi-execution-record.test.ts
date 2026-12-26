@@ -1,4 +1,4 @@
-import { freshTestAgentRef, testAgentHomeDeps } from '../../../device/src/__tests__/fixtures/test-agent';
+import { freshTestAgentRef, testAgentHomeConfig } from '../../../device/src/__tests__/fixtures/test-agent';
 import { testScratchOwner } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { spawn as realSpawn, type SpawnOptions } from 'node:child_process';
 import { promises as fs } from 'node:fs';
@@ -10,7 +10,7 @@ import { type Envelope, createEnvelope } from '@byok-sdk/wire';
 import { mapPiMessageToAgentEvent, ROUTINE_PI_EVENT_TYPES } from '../adapters/pi/events';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { PiRpcClient, type PiRpcMessage, type SpawnFn } from '../adapters/pi/rpc-client';
-import { ApprovalRegistry } from '@byok-sdk/device';
+import { AgentHomeManager, AgentSessionHandoffStore, ApprovalRegistry } from '@byok-sdk/device';
 import type { ExecutionRecord } from '@byok-sdk/device';
 import { TaskRunner } from '@byok-sdk/device';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from '../../../device/src/__tests__/fixtures/activity-ingress';
@@ -74,7 +74,8 @@ async function runPi(trajectory?: string): Promise<{ sent: Envelope[]; records: 
       byokLauncher: { command: PI_FIXTURE, profileDbPath: path.join(directory, 'profiles.db'), sessionDir: directory },
       validateProviderProfileBinding: async () => {},
     })],
-    ...testAgentHomeDeps(),
+    agentHome: new AgentHomeManager(testAgentHomeConfig()),
+    agentSessionHandoffs: new AgentSessionHandoffStore(),
     deviceId: 'pi-record-device',
     send: envelope => { sent.push(envelope); },
     blobClient: {

@@ -39,8 +39,8 @@ const kernelCalls = vi.hoisted(() => ({
   afterCount: undefined as (() => Promise<void>) | undefined,
   beforeApproval: undefined as (() => Promise<void>) | undefined,
 }));
-vi.mock('@byok-sdk/cloud', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@byok-sdk/cloud')>();
+vi.mock('../cloud', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../cloud')>();
   return {
     ...original,
     createByokCloud: (...args: Parameters<typeof original.createByokCloud>) => {

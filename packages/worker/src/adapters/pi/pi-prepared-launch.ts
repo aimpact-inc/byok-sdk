@@ -17,7 +17,7 @@ import {
   type Session,
   isMcpHttpServerConfig,
 } from '@byok-sdk/runtime';
-import { clientPackageRoot } from './client-manifest.js';
+import { resolveSdkReservedHelperBin } from '../../sdk-reserved-helper-host.js';
 import { authorityFailure, disposePiStartup, errorMessage, startupExit } from './pi-config.js';
 import { PiSession, piTransportRetry } from './pi-session.js';
 import { buildPreparedPromptCommand, PREPARED_PROMPT_COMMAND_ID } from './prepared-prompt-frame.js';
@@ -71,7 +71,7 @@ export interface PreparedPiLaunchInput {
  * supply their measured SDK entry through the runtime launch description.
  */
 export function preparedPiLaunchBin(): string {
-  return path.join(clientPackageRoot(), 'dist', 'bin', 'byok-pi-prepared.js');
+  return resolveSdkReservedHelperBin('pi-prepared').args[0]!;
 }
 
 /**

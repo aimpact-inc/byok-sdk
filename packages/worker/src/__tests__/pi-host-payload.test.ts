@@ -22,6 +22,10 @@ const BUN_BIN = resolveBunBin();
 const NODE_BIN = process.env.SEA_NODE ?? process.execPath;
 const require = createRequire(import.meta.url);
 const CLIENT_DIST = fileURLToPath(new URL('../../dist/index.js', import.meta.url));
+const CLI_DIST = fileURLToPath(new URL('../../../cli/dist/index.js', import.meta.url));
+const WORKER_PI_DIST = fileURLToPath(new URL('../../dist/adapters/pi/pi-adapter.js', import.meta.url));
+const PLATFORM_DIST = fileURLToPath(new URL('../../../platform/dist/index.js', import.meta.url));
+const RUNTIME_DIST = fileURLToPath(new URL('../../../runtime/dist/index.js', import.meta.url));
 type ClientDist = typeof import('../index');
 const loadClient = async (): Promise<ClientDist> => await import(CLIENT_DIST) as ClientDist;
 const PI_SPECIFIER = '@earendil-works/pi-coding-agent';
@@ -341,7 +345,11 @@ process.stdout.write(JSON.stringify({ seed, jiti }));`;
 const HOST_ENTRY_SOURCE = `
 import fs from 'node:fs/promises';
 import util from 'node:util';
-import * as sdk from ${JSON.stringify(CLIENT_DIST)};
+import * as cliSdk from ${JSON.stringify(CLI_DIST)};
+import * as workerPi from ${JSON.stringify(WORKER_PI_DIST)};
+import * as platformSdk from ${JSON.stringify(PLATFORM_DIST)};
+import * as runtimeSdk from ${JSON.stringify(RUNTIME_DIST)};
+const sdk = { ...cliSdk, ...workerPi, ...platformSdk, ...runtimeSdk };
 async function main() {
 if (process.env.PAYLOAD_TEST_CHILD_START && process.argv[2] === '--no-extensions') await fs.appendFile(process.env.PAYLOAD_TEST_CHILD_START, 'runner started\\n');
 if (process.argv[2] !== 'task') {
@@ -529,7 +537,7 @@ async function buildHostPayload(host: HostCase, release: string, buildDir: strin
     }
     const assets = await sdk.copyPiRuntimeAssets({ outDir: release, form: 'interpreter+bundle' });
     const { build } = require('esbuild') as typeof import('esbuild');
-    const { byokSdkPackaging } = await import('../../dist/adapters/packaging.js');
+    const { byokSdkPackaging } = await import('@byok-sdk/cli/packaging');
     const bundle = path.join(buildDir, 'host.cjs');
     await build({ entryPoints: [path.join(buildDir, 'host-entry.ts')], bundle: true, platform: 'node', format: 'cjs', target: 'node24',
       // The SDK root can evaluate Pi before helper dispatch: declare bundled peers at build time (#341).

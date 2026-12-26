@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { createPostgresCoreStores } from '@byok-sdk/store';
+import {  createPostgresCoreStores  } from '@byok-sdk/store/postgres';
 import { createByokPool } from '@byok-sdk/store/postgres';
 import { migrate, migrationsDir } from '@byok-sdk/store/postgres/migrate';
 import { HostedCollaborationStore, type HostConfig } from '@byok-sdk/example-hosted-bot-collaboration/src/index';

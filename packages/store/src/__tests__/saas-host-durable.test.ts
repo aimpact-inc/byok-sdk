@@ -44,7 +44,7 @@ import {
   type SaasHostCapability,
   createExperimentalSaasHost,
   operationKey,
-} from '@byok-sdk/host';
+} from '@byok-sdk/host/experimental/saas-host';
 import type {
   DesensitizedTenantAccount,
   SaasHostAccountLookup,

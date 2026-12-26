@@ -10,11 +10,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DaemonConfig } from '@byok-sdk/device';
-import type { ConnectControlResult, ControlClient } from '@byok-sdk/device';
+import type { ConnectControlResult, ControlClient } from '@byok-sdk/device/internal/cli-control';
 import { appendAuditRecord } from '../../../device/src/__tests__/fixtures/audit-records';
 
 const auditRead = vi.hoisted(() => ({ fail: false }));
-vi.mock('../daemon/audit-log', async (importOriginal) => {
+vi.mock('../../../device/src/daemon/audit-log', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@byok-sdk/device')>();
   const guard = <A extends unknown[], R>(read: (...args: A) => Promise<R>) => (...args: A): Promise<R> =>
     auditRead.fail ? Promise.reject(new Error('EIO')) : read(...args);
@@ -40,13 +40,13 @@ import {
   OPERATIONAL_HEALTH_FILENAME,
   OperationalHealthTracker,
 } from '@byok-sdk/device';
-import { loadSqliteModule } from '@byok-sdk/store';
+import { loadSqliteModule } from '@byok-sdk/store/sqlite';
 import { stableAgentHomeOwnerId } from '@byok-sdk/device';
 import { currentAgentHomeLeaseWriter } from '@byok-sdk/device';
-import { DaemonOwnerActiveError, acquireDaemonOwner } from '@byok-sdk/device';
-import { DAEMON_OWNER_FILENAME } from '@byok-sdk/device';
+import { DaemonOwnerActiveError, acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
+import { DAEMON_OWNER_FILENAME } from '@byok-sdk/device/internal/cli-control';
 import { type RuntimeAdapter, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
-import { RUNTIMES_ENVIRONMENT_METHOD } from '@byok-sdk/device';
+import { RUNTIMES_ENVIRONMENT_METHOD } from '@byok-sdk/device/internal/cli-control';
 
 const dirs: string[] = [];
 

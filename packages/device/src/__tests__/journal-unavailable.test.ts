@@ -14,8 +14,8 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../util/sqlite-support', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@byok-sdk/store')>();
+vi.mock('@byok-sdk/store/sqlite', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@byok-sdk/store/sqlite')>();
   return { ...actual, isSqliteAvailable: () => false };
 });
 

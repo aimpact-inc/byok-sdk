@@ -36,7 +36,7 @@ import type {
   CompilePreparedInputRequest,
   CompiledPreparedInput,
   InputPreparationCompiler,
-} from '@byok-sdk/worker';
+} from '@byok-sdk/runtime';
 import * as preparedAgentMemory from '../daemon/observe-prepared-memory';
 import type { PreparedAgentMemoryState } from '@byok-sdk/runtime';
 import { validatePreparedAgentMemoryObservation } from '@byok-sdk/runtime';

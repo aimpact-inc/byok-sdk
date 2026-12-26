@@ -228,7 +228,7 @@ describe.runIf(posix && fish !== undefined)('fish login-shell capture', () => {
  */
 const accountShell = posix ? os.userInfo().shell ?? undefined : undefined;
 const BUN = resolveBunBin();
-const MODULE_URL = new URL('../login-shell-environment.ts', import.meta.url).href;
+const MODULE_URL = new URL('../../../platform/src/login-shell-environment.ts', import.meta.url).href;
 const NODE_SOURCE_HOOK = new URL('./fixtures/ts-source-resolve-hook.mjs', import.meta.url).href;
 const CHILD = `const { captureLoginShellSnapshot } = await import(${JSON.stringify(MODULE_URL)});
 const s = await captureLoginShellSnapshot({});

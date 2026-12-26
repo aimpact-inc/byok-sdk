@@ -14,7 +14,8 @@ import {
   formatToolsetsReloadReceiptLines,
   type StatusView,
 } from '../diagnostics/format';
-import type { ControlStatusResult, PendingApproval } from '@byok-sdk/device';
+import type { PendingApproval } from '@byok-sdk/device';
+import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
 import type { RuntimeObservation } from '@byok-sdk/runtime';
 
 // eslint-disable-next-line no-control-regex

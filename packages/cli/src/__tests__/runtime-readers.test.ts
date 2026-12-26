@@ -3,13 +3,11 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import {
-  AgyAdapter,
-  ClaudeAdapter,
-  CodexAdapter,
-  OpenCodeAdapter,
-  createRuntimeAdapters,
-} from '@byok-sdk/worker';
+import { createRuntimeAdapters } from '@byok-sdk/worker';
+import { AgyAdapter } from '@byok-sdk/worker/agy';
+import { ClaudeAdapter } from '@byok-sdk/worker/claude';
+import { CodexAdapter } from '@byok-sdk/worker/codex';
+import { OpenCodeAdapter } from '@byok-sdk/worker/opencode';
 import { findRuntimeCommandOnPath, runtimeInvocationHost } from '@byok-sdk/worker';
 import { detectRuntimes } from '@byok-sdk/device';
 import { createDaemonRecordProjector } from '@byok-sdk/device';
@@ -20,7 +18,7 @@ import { createRuntimeReaders } from '@byok-sdk/worker';
 import { npmNodeShim } from '../../../worker/src/__tests__/fixtures/npm-node-shim.js';
 import { expectProcessNotLive } from '../../../platform/src/__tests__/support/process-liveness.js';
 import { agyModels } from '@byok-sdk/worker';
-import * as processTree from '@byok-sdk/platform';
+import * as processTree from '../../../platform/src/platform/process-tree';
 import { agyAdapterWithEndpoint } from '@byok-sdk/worker';
 import { startLoopbackProvider, CONTRACT_REPLY_CHUNKS } from '../../../worker/src/__tests__/runtime-contract/loopback.js';
 
@@ -570,7 +568,7 @@ it('lists Claude selectors with project hooks, MCP servers and Host provider var
   vi.stubEnv('ANTHROPIC_API_KEY', credential);
   vi.stubEnv('CLAUDE_CODE_USE_BEDROCK', '1');
   const adapter = new ClaudeAdapter({
-    resolveBin: () => ({ command: path.join(import.meta.dirname, 'fixtures/fake-claude.mjs'), source: 'env' }),
+    resolveBin: () => ({ command: path.join(import.meta.dirname, '../../../worker/src/__tests__/fixtures/fake-claude.mjs'), source: 'env' }),
     runtimeEnvironment: { base: 'allowlist', pass: ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_USE_BEDROCK'] },
   });
   await expect(adapter.listModels()).resolves.toEqual({ kind: 'ok', models: [
@@ -585,7 +583,7 @@ it('reads Claude account usage in the isolated worker, drops native errors and r
   vi.stubEnv('ANTHROPIC_API_KEY', credential);
   vi.stubEnv('CLAUDE_CODE_USE_BEDROCK', '1');
   const adapter = new ClaudeAdapter({
-    resolveBin: () => ({ command: path.join(import.meta.dirname, 'fixtures/fake-claude.mjs'), source: 'env' }),
+    resolveBin: () => ({ command: path.join(import.meta.dirname, '../../../worker/src/__tests__/fixtures/fake-claude.mjs'), source: 'env' }),
     runtimeEnvironment: { base: 'allowlist', pass: ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_USE_BEDROCK', 'FAKE_CLAUDE_*'] },
   });
   await expect(adapter.accountUsage()).resolves.toMatchObject({

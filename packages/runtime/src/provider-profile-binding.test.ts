@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import * as keys from './index';
+import { buildPiProviderProjection } from '@byok-sdk/worker';
 import { PI_MODEL_FIXTURE } from './fixtures/pi-model-config';
 
 describe('Agent-scoped provider profile binding', () => {
@@ -35,7 +36,7 @@ describe('Agent-scoped provider profile binding', () => {
       provider_kind: 'custom',
       updated_at: '2026-08-26T00:00:00.000Z',
     });
-    const projection = keys.buildPiProviderProjection(profile, 'pi-rpc') as {
+    const projection = buildPiProviderProjection(profile, 'pi-rpc') as {
       providers: Record<string, { models: Array<{ input?: string[] }> }>;
     };
 

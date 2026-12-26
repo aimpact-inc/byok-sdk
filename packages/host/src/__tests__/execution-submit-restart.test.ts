@@ -12,7 +12,7 @@ import { connectFakeDaemonLongPoll, startServer, stopServer } from './test-suppo
 // into the file is an object schema 10 does not know, and the open refuses it.
 const faults = vi.hoisted((): string[] => []);
 afterEach(() => { faults.length = 0; });
-vi.mock('../sqlite-support.js', async (importOriginal) => {
+vi.mock('../../../store/src/sqlite-support.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@byok-sdk/store/sqlite')>();
   return { ...actual, openSqliteDatabase: (...args: Parameters<typeof actual.openSqliteDatabase>) => {
     const db = actual.openSqliteDatabase(...args);

@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { managedBinaryPath, npmInstallInvocation, uninstallManagedRuntime, upgradeRuntime } from '../lifecycle/runtime-installation';
-import { runtimeUpgradeAdvice } from '@byok-sdk/worker';
+import { runtimeUpgradeAdvice } from '@byok-sdk/runtime';
 import { managedRuntimeDirectory, resolveManagedRuntime } from '@byok-sdk/worker';
 import { resolveRuntimeCommand } from '@byok-sdk/worker';
 import { MINIMUM_CLAUDE_VERSION } from '@byok-sdk/worker';

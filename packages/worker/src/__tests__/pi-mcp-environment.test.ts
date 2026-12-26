@@ -49,7 +49,7 @@ describe('Pi MCP explicit environment boundary', () => {
     try {
       const marker = path.join(dir, 'names.json');
       const wrapper = path.join(dir, 'server.mjs');
-      const fixture = new URL('./fixtures/mcp-fixture-server.mjs', import.meta.url);
+      const fixture = new URL('../../../device/src/__tests__/fixtures/mcp-fixture-server.mjs', import.meta.url);
       // The recorder emits names and the explicit argument only, never values.
       await fs.writeFile(wrapper, `import {writeFileSync} from 'node:fs';\nwriteFileSync(${JSON.stringify(marker)},JSON.stringify({names:Object.keys(process.env).sort(),argv:process.argv.slice(2)}));\nawait import(${JSON.stringify(fixture.href)});\n`);
       const daemon = projectPiMcpEnvironment({ PATH: process.env.PATH ?? '', DAEMON_ONLY: 'synthetic',

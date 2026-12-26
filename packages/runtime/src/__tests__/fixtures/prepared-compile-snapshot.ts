@@ -1,4 +1,4 @@
-import type { CompilePreparedInputRequest } from '@byok-sdk/worker';
+import type { CompilePreparedInputRequest } from '../../runtime-contract/prepared-input.js';
 import type { InputPreparationCompiledSnapshotV1 } from '../../input-preparation';
 
 /**

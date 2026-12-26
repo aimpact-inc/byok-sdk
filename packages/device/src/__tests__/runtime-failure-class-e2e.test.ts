@@ -22,7 +22,7 @@ import type { RuntimeAdapter } from '@byok-sdk/runtime';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { startRealServer, submitAgentTask, type RealServerHandle } from './fixtures/real-server';
 
-const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
+const fixture = (name: string) => fileURLToPath(new URL(`../../../worker/src/__tests__/fixtures/${name}`, import.meta.url));
 const RESETS_AT_SECONDS = 1_792_832_400;
 const AGY_WORKER_EXIT_MESSAGE = 'Failed to start a Antigravity process for the session: initialize: worker exited (code -32603)';
 

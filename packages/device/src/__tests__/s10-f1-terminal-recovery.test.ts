@@ -16,7 +16,7 @@ import { contextFor } from '../daemon/task-runner/context';
 import { hostFor } from '../daemon/task-runner/host';
 import { PI_MEMORY_LANE } from '@byok-sdk/runtime';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
-import * as mutationGate from '@byok-sdk/platform';
+import * as mutationGate from '../../../platform/src/util/path-mutation-gate';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';

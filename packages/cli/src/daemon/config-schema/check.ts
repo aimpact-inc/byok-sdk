@@ -1,5 +1,5 @@
 import type { LocalAgentReleaseIdentity } from '@byok-sdk/device';
-import { DaemonConfigInvalidError } from '@byok-sdk/device';
+import { DaemonConfigInvalidError, type DaemonConfigIssue } from '@byok-sdk/runtime';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
 import { AgentEgressPolicyError, resolveAgentEgressPolicy } from '@byok-sdk/device';
 import { resolveDaemonConfig } from '@byok-sdk/device';
@@ -13,11 +13,7 @@ import { ScratchRootPathError } from '@byok-sdk/platform';
 import { DeviceStore } from '@byok-sdk/device';
 import { type DaemonEffectiveConfig, describeEffectiveDaemonConfig } from '@byok-sdk/device';
 import { toolAuthorizationIssues } from '@byok-sdk/device';
-import {
-  type DaemonConfigIssue,
-  type DaemonConfigSource,
-  validateDaemonConfig,
-} from '@byok-sdk/device';
+import { type DaemonConfigSource, validateDaemonConfig } from '@byok-sdk/device';
 import { versionPolicyConfigIssues } from '@byok-sdk/device';
 import { PAIR_REQUEST_DEVICE_NAME_MAX_LENGTH, isPairingText } from '@byok-sdk/wire';
 

@@ -37,7 +37,7 @@ type Payload = Record<string, unknown> & {
 };
 type Line = { type: MessageType; task_id: string; ts: string; payload: Payload };
 
-const routineLines = readFileSync(new URL('../../../protocol/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
+const routineLines = readFileSync(new URL('../../../wire/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
   .trimEnd()
   .split('\n')
   .map((raw) => JSON.parse(raw) as Line)

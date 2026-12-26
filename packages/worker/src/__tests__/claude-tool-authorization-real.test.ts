@@ -167,7 +167,7 @@ describe.runIf(process.env.BYOK_REAL_CLAUDE_HOOK_TEST === '1')('real Claude auto
       session = await startPreparedOperation(adapter, { target: CLAUDE_TARGET, instruction: 'Perform the requested file operation, then finish.' }, {
         workspaceDir: workspace, agentHome: workspace, env, withoutAsking: true, ...(toolAuthorization === undefined ? {} : { toolAuthorization }),
         ...(mode !== 'rules-mcp' ? {} : { mcpServers: { acme: { command: process.execPath,
-          args: [fileURLToPath(new URL('./fixtures/fake-host-mcp.mjs', import.meta.url))] } } }),
+          args: [fileURLToPath(new URL('../../../device/src/__tests__/fixtures/fake-host-mcp.mjs', import.meta.url))] } } }),
       });
       let ended = false;
       for await (const event of session.events) { if (event.type === 'turn_end') { ended = true; break; } }

@@ -13,7 +13,7 @@ import {
   InputPreparationStore,
   type InputPreparationArtifact,
 } from '../../daemon/input-preparation-store';
-import { SUPPORTED_PREPARED_COMPILER_VERSION } from '@byok-sdk/worker';
+import { SUPPORTED_PREPARED_COMPILER_VERSION } from '@byok-sdk/runtime';
 import { fingerprintPreparedToolSurface } from '../../daemon/prepared-tool-surface';
 import {
   INPUT_PREPARATION_ARTIFACT_FORMAT,

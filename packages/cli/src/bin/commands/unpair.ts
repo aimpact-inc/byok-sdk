@@ -1,7 +1,7 @@
 import { createInterface } from 'node:readline/promises';
 import type { Daemon } from '@byok-sdk/device';
 import type { ServiceLifecycle } from '@byok-sdk/platform';
-import { connectControlClient, isControlDaemonGone } from '@byok-sdk/device';
+import { connectControlClient, isControlDaemonGone } from '@byok-sdk/device/internal/cli-control';
 
 /** Thrown when `unpair` didn't get a `--yes`/confirmed and either declined interactively or has no TTY to prompt on. Caught by `byok-agent.ts`'s top-level handler like any other error (clean message, exit 1) — never left to hang. */
 export class UnpairNotConfirmedError extends Error {

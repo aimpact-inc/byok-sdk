@@ -219,8 +219,8 @@ async function checkFramingAndActivationNegatives(
   await expectDirectChannelError('replay seq 0', () => host.openFrame(f0), 'replay_detected');
   assert((await host.openFrame(f1))[0] === 11, 'seq 1 opens after replay reject');
 
-  await expectDirectChannelError('oversize plaintext > 2 MiB', () => client.sealFrame(new Uint8Array(dc.DIRECT_CHANNEL_MAX_PLAINTEXT_BYTES + 1)), 'frame_too_large');
-  await expectDirectChannelError('oversize wire > 4 MiB', () => host.openFrame(new Uint8Array(dc.DIRECT_CHANNEL_MAX_WIRE_FRAME_BYTES + 1)), 'frame_too_large');
+  await expectDirectChannelError('oversize plaintext > 2 MiB', () => client.sealFrame(new Uint8Array(dc.MAX_PLAINTEXT_BYTES + 1)), 'frame_too_large');
+  await expectDirectChannelError('oversize wire > 4 MiB', () => host.openFrame(new Uint8Array(dc.MAX_WIRE_FRAME_BYTES + 1)), 'frame_too_large');
 
   // Mid-session revocation + key zeroing
   const notice = await host.issueRevocationNotice(2000);

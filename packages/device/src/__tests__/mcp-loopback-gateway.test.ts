@@ -13,7 +13,7 @@ import { MCP_SCHEMA_NORMALIZE_MAX_BYTES, normalizeMcpToolSchemaForGemini } from 
 import { createMcpHttpServer } from '../mcp-server/http';
 
 const FIXTURE_SERVER = path.resolve(import.meta.dirname, 'fixtures/mcp-fixture-server.mjs');
-const FAKE_GROK = path.resolve(import.meta.dirname, 'fixtures/fake-acp-agent.mjs');
+const FAKE_GROK = path.resolve(import.meta.dirname, '../../../worker/src/__tests__/fixtures/fake-acp-agent.mjs');
 
 const gateways: McpLoopbackGateway[] = [];
 const frontHosts: McpLoopbackFrontHost[] = [];

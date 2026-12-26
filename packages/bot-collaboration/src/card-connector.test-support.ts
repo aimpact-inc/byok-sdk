@@ -13,7 +13,7 @@ export interface SettlingConnector extends CardConnector {
  * Each `start` returns at once and then settles the card on `host()` with `run(card)`: its value as the result, or the
  * message of its throw as the error. `idle` waits for those settles, so a test can read the card after `decide`.
  */
-export function settlingConnector(host: () => BotCollaboration | undefined, run: (card: CardStart) => Json | Promise<Json> = card => ({ ok: true, externalId: card.id }))
+export function settlingConnector(host: () => Pick<BotCollaboration, 'settleCard'> | undefined, run: (card: CardStart) => Json | Promise<Json> = card => ({ ok: true, externalId: card.id }))
   : SettlingConnector {
   const started: CardStart[] = [], pending = new Set<Promise<unknown>>();
   return {

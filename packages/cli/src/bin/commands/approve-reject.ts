@@ -1,6 +1,6 @@
 import { APPROVAL_REQUIRES_HOST } from '@byok-sdk/device';
-import { ControlError } from '@byok-sdk/device';
-import { connectControlClient } from '@byok-sdk/device';
+import { ControlError } from '@byok-sdk/device/internal/cli-control';
+import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 
 export interface ApproveRejectDeps {
   log?: (line: string) => void;

@@ -108,7 +108,7 @@ describe.skipIf(!hasAgentMemoryHelperBuild())('SDK memory helper product assets'
     execFileSync('codesign', ['--verify', '--strict', bin]);
     expect(resolveAgentMemoryFilesystemHelper(assetRoot)).toBe(bin);
     const outfile = path.join(root, 'product.mjs');
-    const fixture = fileURLToPath(new URL('./fixtures/agent-memory-relocated-bundle.ts', import.meta.url));
+    const fixture = fileURLToPath(new URL('../../../device/src/__tests__/fixtures/agent-memory-relocated-bundle.ts', import.meta.url));
     buildSync({ entryPoints: [fixture], outfile, bundle: true, platform: 'node', format: 'esm' });
     const result = JSON.parse(execFileSync(process.execPath, [outfile, assetRoot, root], { cwd: root, env: { PATH: process.env.PATH! }, encoding: 'utf8' }));
     expect(result).toMatchObject({ path: 'MEMORY.md', content: 'relocated SDK helper' });

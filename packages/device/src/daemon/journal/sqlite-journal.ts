@@ -84,14 +84,7 @@ import {
   SqliteReadOnlyOpenError,
   readSqliteFileUnchanged,
 } from '@byok-sdk/store/sqlite';
-import {
-  JournalHandleCleanupError,
-  type JournalOpenFaultSeam,
-  isSqliteAvailable,
-  loadSqliteModule,
-  openJournalDatabase,
-  secureJournalFilePermissions,
-} from '@byok-sdk/store';
+import { JournalHandleCleanupError, type JournalOpenFaultSeam, isSqliteAvailable, loadSqliteModule, openJournalDatabase, secureJournalFilePermissions } from '@byok-sdk/store/sqlite';
 
 export { JournalHandleCleanupError };
 

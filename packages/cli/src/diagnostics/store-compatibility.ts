@@ -5,12 +5,9 @@ import type { StoreCompatibility } from '@byok-sdk/store';
 import { SqliteSnapshotError, copySqliteStoreFiles } from '@byok-sdk/store/sqlite';
 import { JournalCorruptError, JournalUnavailableError } from '@byok-sdk/device';
 import { JOURNAL_DB_FILENAME, SqliteLocalTaskJournal } from '@byok-sdk/device';
-import { loadSqliteModule, sqliteFileProbe } from '@byok-sdk/store';
-import {
-  DURABLE_REPLICA_DIRNAME,
-  durableReplicaFiles,
-  isReplicaWriterLock,
-} from '@byok-sdk/worker';
+import { loadSqliteModule, sqliteFileProbe } from '@byok-sdk/store/sqlite';
+import { DURABLE_REPLICA_DIRNAME } from '@byok-sdk/runtime';
+import { durableReplicaFiles, isReplicaWriterLock } from '@byok-sdk/worker';
 import { closeLocalDurableStorage, openExistingLocalDurableStorage } from '@byok-sdk/worker';
 
 export interface InspectDaemonStoresInput {

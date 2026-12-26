@@ -41,10 +41,10 @@ function listSources(directory: URL, prefix = ''): SourceFile[] {
 }
 
 const ALL_SOURCES = listSources(SRC_URL);
-const SHIPPED = ALL_SOURCES.filter((file) => !file.path.startsWith('__tests__/'));
+const SHIPPED = ALL_SOURCES.filter((file) => !file.path.includes('__tests__/'));
 
 /** This file necessarily writes down every pattern it forbids, so it excludes itself. */
-const SCANNER = '__tests__/constraints.test.ts';
+const SCANNER = '__tests__/postgres-constraints.test.ts';
 
 /** Drops comments so a scan sees declarations, not prose about declarations. */
 function code(text: string): string {
@@ -173,7 +173,7 @@ describe('the compose substrate', () => {
   });
 
   it('bootstraps the Worker application role with one database-scoped schema authority', () => {
-    const bootstrap = repoFile('packages/cloud-dataplane/src/__tests__/fixtures/schema-authority-bootstrap.sql');
+    const bootstrap = repoFile('packages/store/src/__tests__/fixtures/schema-authority-bootstrap.sql');
     expect(bootstrap).toContain('CREATE ROLE byok_worker_e2e');
     expect(bootstrap).toContain('CREATE SCHEMA byok_worker_e2e AUTHORIZATION byok_worker_e2e');
     expect(bootstrap).toContain('ALTER ROLE byok_worker_e2e IN DATABASE byok_test');
@@ -181,7 +181,7 @@ describe('the compose substrate', () => {
   });
 
   it('does not restore client-side schema authority in the dataplane substrate', () => {
-    const support = repoFile('packages/cloud-dataplane/src/__tests__/support/dataplane.ts');
+    const support = repoFile('packages/store/src/__tests__/support/dataplane.ts');
     const releaseSmoke = repoFile('scripts/release/pg-migrate-smoke.mjs');
     expect(support).toContain('ALTER ROLE ${quoteIdentifier(role)} IN DATABASE ${quoteIdentifier(database)} SET search_path');
     expect(support).not.toContain('options: `-c search_path=');
@@ -292,23 +292,16 @@ describe('dependency boundaries', () => {
     expect(ALL_SOURCES.some((file) => file.path === SCANNER)).toBe(true);
   });
 
-  it('imports nothing outside core, cloud, pg, aws4fetch, fast-xml-parser, and node builtins', () => {
-    // `aws4fetch` is a single-file WebCrypto SigV4 signer, chosen over
-    // `@aws-sdk/client-s3` for five actions' worth of need: a hundred
-    // transitive packages is the smaller half of the objection, and the AWS
-    // SDK's ambient credential provider chain — an authorization source nobody
-    // configured — is the larger one (design §3).
-    // ListObjectsV2 is the one S4B-c surface aws4fetch does not decode. The
-    // dedicated XML dependency keeps pagination fail-closed without replacing
-    // the signer or importing the AWS SDK credential-provider graph.
+  it('imports nothing outside kernel, pg, aws4fetch, fast-xml-parser, zod, and node builtins', () => {
     const allowed = new Set([
-      '@byok-sdk/core',
-      '@byok-sdk/cloud',
-      '@byok-sdk/cloud/experimental/saas-host',
-      '@byok-sdk/protocol',
+      '@byok-sdk/kernel',
+      '@byok-sdk/kernel/approval',
+      '@byok-sdk/kernel/attempt',
+      '@byok-sdk/kernel/run',
       'pg',
       'aws4fetch',
       'fast-xml-parser',
+      'zod',
     ]);
     for (const file of SHIPPED) {
       const stripped = code(file.text);
@@ -316,30 +309,20 @@ describe('dependency boundaries', () => {
         if (specifier === undefined) continue;
         if (specifier.startsWith('.') || specifier.startsWith('node:')) continue;
         expect(allowed, `${file.path} imports ${specifier}`).toContain(specifier);
-        if (specifier === '@byok-sdk/cloud/experimental/saas-host') {
-          expect(
-            file.path === 'stores/saas-host.ts',
-            `@byok-sdk/cloud/experimental/saas-host is scoped to stores/saas-host.ts only, found in ${file.path}`,
-          ).toBe(true);
-          expect(
-            stripped,
-            `${file.path} must import @byok-sdk/cloud/experimental/saas-host as type-only so runtime closure stays minimal`,
-          ).not.toMatch(/import\s+(?!type\b)[^;]*from\s+'@byok-sdk\/cloud\/experimental\/saas-host'/);
-        }
       }
     }
   });
 
-  it('keeps the pg dependency out of the platform-neutral packages', () => {
-    // `@byok-sdk/core` and `@byok-sdk/cloud` have to stay loadable on Workers, which is
-    // the entire reason this package exists as a separate one.
-    for (const manifest of ['packages/core/package.json', 'packages/cloud/package.json']) {
+  it('keeps the pg dependency out of the other platform-neutral packages', () => {
+    for (const manifest of ['packages/kernel/package.json', 'packages/wire/package.json', 'packages/host/package.json', 'packages/bot-collaboration/package.json']) {
       expect(repoFile(manifest), manifest).not.toContain('"pg"');
     }
   });
 
-  it('holds no module-level mutable binding', () => {
+  it('holds no module-level mutable binding outside the node:sqlite lazy caches', () => {
+    const sqliteModuleCacheFiles = new Set(['sqlite-support.ts', 'util/sqlite-support.ts', 'stores/sqlite/schema.ts']);
     for (const file of SHIPPED) {
+      if (sqliteModuleCacheFiles.has(file.path)) continue;
       const moduleLevelMutable = code(file.text)
         .split('\n')
         .filter((line) => /^(let|var)\s/.test(line));

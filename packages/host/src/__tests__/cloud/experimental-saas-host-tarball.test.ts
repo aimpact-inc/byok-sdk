@@ -11,7 +11,7 @@
  *      rejects a deliberate wrong-type assignment with TS2322.
  */
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -44,14 +44,22 @@ function collectFiles(directory: string, prefix = ''): string[] {
 }
 
 function resolveInstalledPackageDir(fromManifest: string, packageName: string): string {
-  let directory = path.dirname(fromManifest);
-  for (;;) {
-    const candidate = path.join(directory, 'node_modules', ...packageName.split('/'));
-    if (existsSync(path.join(candidate, 'package.json'))) return candidate;
-    const parent = path.dirname(directory);
-    if (parent === directory) throw new Error(`Cannot locate installed package ${packageName} from ${fromManifest}`);
-    directory = parent;
+  for (const base of [fromManifest, realpathSync(fromManifest)]) {
+    try {
+      return path.dirname(createRequire(base).resolve(`${packageName}/package.json`));
+    } catch {
+      // Fall through to directory walk (covers packages without ./package.json export).
+    }
+    let directory = path.dirname(base);
+    for (;;) {
+      const candidate = path.join(directory, 'node_modules', ...packageName.split('/'));
+      if (existsSync(path.join(candidate, 'package.json'))) return candidate;
+      const parent = path.dirname(directory);
+      if (parent === directory) break;
+      directory = parent;
+    }
   }
+  throw new Error(`Cannot locate installed package ${packageName} from ${fromManifest}`);
 }
 
 function resolveTscEntry(): string {
@@ -61,10 +69,10 @@ function resolveTscEntry(): string {
   return path.join(path.dirname(manifestPath), manifest.bin.tsc);
 }
 
-describe('@byok-sdk/cloud/experimental/saas-host clean-room tarball consumer', () => {
+describe('@byok-sdk/host/experimental/saas-host clean-room tarball consumer', () => {
   it('imports cleanly from packed tarballs under ESM and compiles under TypeScript strict (NodeNext)', () => {
-    const cloudDist = path.join(REPO_ROOT, 'packages/cloud/dist/experimental/saas-host.js');
-    expect(existsSync(cloudDist), 'Run `bun run build` before clean-room tarball test').toBe(true);
+    const hostDist = path.join(REPO_ROOT, 'packages/host/dist/experimental/saas-host.js');
+    expect(existsSync(hostDist), 'Run `bun run build` before clean-room tarball test').toBe(true);
 
     const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'byok-saas-host-clean-room-'));
     try {
@@ -75,9 +83,10 @@ describe('@byok-sdk/cloud/experimental/saas-host clean-room tarball consumer', (
       mkdirSync(nodeModules, { recursive: true });
 
       const workspacePackages = [
-        { name: '@byok-sdk/core', dir: path.join(REPO_ROOT, 'packages/core') },
-        { name: '@byok-sdk/protocol', dir: path.join(REPO_ROOT, 'packages/protocol') },
-        { name: '@byok-sdk/cloud', dir: path.join(REPO_ROOT, 'packages/cloud') },
+        { name: '@byok-sdk/kernel', dir: path.join(REPO_ROOT, 'packages/kernel') },
+        { name: '@byok-sdk/wire', dir: path.join(REPO_ROOT, 'packages/wire') },
+        { name: '@byok-sdk/store', dir: path.join(REPO_ROOT, 'packages/store') },
+        { name: '@byok-sdk/host', dir: path.join(REPO_ROOT, 'packages/host') },
       ];
 
       for (const pkg of workspacePackages) {
@@ -90,32 +99,45 @@ describe('@byok-sdk/cloud/experimental/saas-host clean-room tarball consumer', (
         run('tar', ['-xzf', path.join(tarballDir, created[0]!), '--strip-components=1', '-C', extractDir], consumerDir);
       }
 
-      // Copy ONLY the declared third-party runtime dependencies of core + protocol + cloud so the test stays 100% offline.
-      const thirdPartyDeps: ReadonlyArray<{ readonly from: string; readonly name: string }> = [
-        { from: path.join(REPO_ROOT, 'packages/cloud/package.json'), name: 'hono' },
-        { from: path.join(REPO_ROOT, 'packages/cloud/package.json'), name: 'zod' },
-        { from: path.join(REPO_ROOT, 'packages/protocol/package.json'), name: '@cfworker/json-schema' },
+      // Copy ONLY the declared third-party runtime dependencies (and their runtime sub-deps) so the test stays 100% offline.
+      const thirdPartyQueue: Array<{ readonly from: string; readonly name: string }> = [
+        { from: path.join(REPO_ROOT, 'packages/host/package.json'), name: 'hono' },
+        { from: path.join(REPO_ROOT, 'packages/host/package.json'), name: 'zod' },
+        { from: path.join(REPO_ROOT, 'packages/wire/package.json'), name: '@cfworker/json-schema' },
+        { from: path.join(REPO_ROOT, 'packages/store/package.json'), name: 'aws4fetch' },
+        { from: path.join(REPO_ROOT, 'packages/store/package.json'), name: 'fast-xml-parser' },
+        { from: path.join(REPO_ROOT, 'packages/store/package.json'), name: 'pg' },
       ];
-      for (const dep of thirdPartyDeps) {
+      const copiedThirdParty = new Set<string>();
+      while (thirdPartyQueue.length > 0) {
+        const dep = thirdPartyQueue.shift()!;
+        if (copiedThirdParty.has(dep.name)) continue;
+        copiedThirdParty.add(dep.name);
         const srcDir = resolveInstalledPackageDir(dep.from, dep.name);
         const destDir = path.join(nodeModules, ...dep.name.split('/'));
         mkdirSync(path.dirname(destDir), { recursive: true });
         cpSync(srcDir, destDir, { recursive: true, dereference: true });
+        const subManifest = JSON.parse(readFileSync(path.join(srcDir, 'package.json'), 'utf8')) as {
+          dependencies?: Record<string, string>;
+        };
+        for (const subName of Object.keys(subManifest.dependencies ?? {})) {
+          thirdPartyQueue.push({ from: path.join(srcDir, 'package.json'), name: subName });
+        }
       }
 
-      // Verify packed @byok-sdk/cloud declaration files contain zero escaping or private paths.
-      const packedCloudDir = path.join(nodeModules, '@byok-sdk', 'cloud');
-      const dtsFiles = collectFiles(path.join(packedCloudDir, 'dist')).filter((file) => file.endsWith('.d.ts'));
+      // Verify packed @byok-sdk/host declaration files contain zero escaping or private paths.
+      const packedHostDir = path.join(nodeModules, '@byok-sdk', 'host');
+      const dtsFiles = collectFiles(path.join(packedHostDir, 'dist')).filter((file) => file.endsWith('.d.ts'));
       expect(dtsFiles).toContain('experimental/saas-host.d.ts');
       for (const rel of dtsFiles) {
-        const text = readFileSync(path.join(packedCloudDir, 'dist', rel), 'utf8');
+        const text = readFileSync(path.join(packedHostDir, 'dist', rel), 'utf8');
         const stripped = text.replaceAll(/\/\*[\s\S]*?\*\//g, '').replaceAll(/(^|[^:])\/\/.*$/gm, '$1');
         expect(stripped, rel).not.toContain('examples/');
         expect(stripped, rel).not.toContain('packages/');
         for (const [, specifier] of stripped.matchAll(/(?:from|import\()\s*['"]([^'"]+)['"]/g)) {
           if (specifier === undefined || !specifier.startsWith('.')) continue;
-          const resolved = path.resolve(path.dirname(path.join(packedCloudDir, 'dist', rel)), specifier);
-          const distPrefix = path.join(packedCloudDir, 'dist') + path.sep;
+          const resolved = path.resolve(path.dirname(path.join(packedHostDir, 'dist', rel)), specifier);
+          const distPrefix = path.join(packedHostDir, 'dist') + path.sep;
           expect(resolved.startsWith(distPrefix), `${rel} escapes dist via ${specifier}`).toBe(true);
         }
       }
@@ -125,23 +147,24 @@ describe('@byok-sdk/cloud/experimental/saas-host clean-room tarball consumer', (
         `${JSON.stringify({ name: 'clean-room-saas-host-consumer', private: true, type: 'module' }, null, 2)}\n`,
       );
 
-      // 1. Clean-room ESM runtime probe, over the SQLite Host's stores: no package exports them.
+      // 1. Clean-room ESM runtime probe, over the SQLite Host's stores.
       run(BUN_BIN, ['build', '--target=node', '--external', '@byok-sdk/*',
         fileURLToPath(new URL('./support/open-sqlite-cloud.ts', import.meta.url)), '--outfile', path.join(consumerDir, 'sqlite-cloud.mjs')], REPO_ROOT);
       writeFileSync(
         path.join(consumerDir, 'consumer.mjs'),
         `import assert from 'node:assert/strict';
-import * as rootCloud from '@byok-sdk/cloud';
-import * as saasHost from '@byok-sdk/cloud/experimental/saas-host';
+import { tenantId } from '@byok-sdk/kernel';
+import { TaskOfferAppendRefusedError } from '@byok-sdk/store';
+import * as rootHost from '@byok-sdk/host';
+import * as saasHost from '@byok-sdk/host/experimental/saas-host';
 import { openSqliteByokCloud } from './sqlite-cloud.mjs';
-import { declareReadToolset } from '@byok-sdk/protocol/extension-preview';
 
 // Root entry must not expose experimental SaaS host symbols.
 for (const name of ['createExperimentalSaasHost', 'createProcessLocalSaasHostStore', 'ProcessLocalSaasHostStore', 'evaluateSaasHostEnvironment', 'operationDigest', 'SaasHostRefusalError']) {
-  assert.equal(name in rootCloud, false, 'root @byok-sdk/cloud leaked ' + name);
+  assert.equal(name in rootHost, false, 'root @byok-sdk/host leaked ' + name);
 }
 
-const { mcpToolset: [renewals] } = declareReadToolset({ id: 'example-renewals', mcpToolset: ['renewals_due'] });
+const { mcpToolset: [renewals] } = rootHost.declareReadToolset({ id: 'example-renewals', mcpToolset: ['renewals_due'] });
 const digest = await saasHost.operationDigest(renewals);
 assert.match(digest, /^sha256:[0-9a-f]{64}$/);
 assert.deepEqual(saasHost.evaluateSaasHostEnvironment(renewals), { supported: true, blockers: [] });
@@ -167,7 +190,7 @@ const host = saasHost.createExperimentalSaasHost({
   declarations: [{ operation: renewals, requirements: { account: false } }],
 });
 
-const tenantA = rootCloud.tenantId('tenant-a');
+const tenantA = tenantId('tenant-a');
 const declId = saasHost.operationKey(renewals);
 const inspection = await host.inspectDeclaration(declId, tenantA);
 assert.equal(inspection.dryRun, true);
@@ -183,7 +206,7 @@ const dryRun = await host.dryRunOperation({
 assert.equal(dryRun.admitted, false);
 assert.equal(dryRun.code, 'tenant_capability_not_granted');
 
-// Pin cross-bundle ByokCloudError detection across non-split dist/index.js and dist/experimental/saas-host.js:
+// Pin cross-bundle ByokCloudError detection across dist/index.js and dist/experimental/saas-host.js:
 // missing quota entitlement throws TaskOfferAppendRefusedError and releases taskId ownership cleanly.
 await stores.devices.register(tenantA, {
   productId: 'tarball-test',
@@ -226,7 +249,7 @@ try {
 } catch (error) {
   caught = error;
 }
-assert.equal(caught instanceof rootCloud.TaskOfferAppendRefusedError, true);
+assert.equal(caught instanceof TaskOfferAppendRefusedError, true);
 assert.equal(await store.checkTaskOwnership(tenantA, 'tarball-cross-bundle-retry'), 'missing');
 console.log('clean-room-esm-ok');
 `,
@@ -237,7 +260,8 @@ console.log('clean-room-esm-ok');
       // 2. Clean-room TypeScript strict (NodeNext, skipLibCheck: false) compilation + negative type control.
       writeFileSync(
         path.join(consumerDir, 'consumer.ts'),
-        `import { tenantId, type ByokCloud } from '@byok-sdk/cloud';
+        `import { tenantId } from '@byok-sdk/kernel';
+import { declareReadToolset, type ByokCloud } from '@byok-sdk/host';
 import {
   createExperimentalSaasHost,
   createProcessLocalSaasHostStore,
@@ -248,8 +272,7 @@ import {
   type ExperimentalSaasHost,
   type SaasHostAccountPort,
   type SaasHostStore,
-} from '@byok-sdk/cloud/experimental/saas-host';
-import { declareReadToolset } from '@byok-sdk/protocol/extension-preview';
+} from '@byok-sdk/host/experimental/saas-host';
 
 export async function verify(cloud: ByokCloud): Promise<string> {
   const { mcpToolset: [renewals] } = declareReadToolset({ id: 'example-renewals', mcpToolset: ['renewals_due'] });
@@ -306,7 +329,7 @@ export async function verify(cloud: ByokCloud): Promise<string> {
       // Negative control: ensure exported types are real (not `any`) by triggering exact TS2322.
       writeFileSync(
         path.join(consumerDir, 'wrong.ts'),
-        `import { createExperimentalSaasHost } from '@byok-sdk/cloud/experimental/saas-host';\nexport const wrong: number = createExperimentalSaasHost;\n`,
+        `import { createExperimentalSaasHost } from '@byok-sdk/host/experimental/saas-host';\nexport const wrong: number = createExperimentalSaasHost;\n`,
       );
       writeFileSync(
         path.join(consumerDir, 'tsconfig.wrong.json'),

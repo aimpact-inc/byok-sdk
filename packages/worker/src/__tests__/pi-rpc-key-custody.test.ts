@@ -211,7 +211,7 @@ describe('pi-rpc BYOK key custody (#385)', () => {
 
     expect(events.filter(event => event.type === 'error')).toEqual([]);
     expect(launches).toHaveLength(1);
-    expect(launches[0]!.args[0]).toBe(path.join(clientRoot, 'dist/bin/byok-pi-rpc.js'));
+    expect(launches[0]!.args[0]).toBe(path.join(clientRoot, '../cli/dist/bin/byok-pi-rpc.js'));
     expect(launches[0]!.stdio).toEqual(['inherit', 'inherit', 'inherit', 'ipc']);
     expect(launches[0]!.env.PI_PROVIDER_API_KEY).toBeUndefined();
     expect(JSON.stringify(launches[0]!.env)).not.toContain(CANARY);

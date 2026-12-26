@@ -15,7 +15,7 @@ const __executionScratch = await testExecutionScratch();
 
   const workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-claude-aborted-tree-'));
   const receiptFile = path.join(workspaceDir, 'tree.json');
-  const fixtureUrl = new URL('./fixtures/process-tree-receipt.mjs', import.meta.url).href;
+  const fixtureUrl = new URL('../../../platform/src/__tests__/fixtures/process-tree-receipt.mjs', import.meta.url).href;
   const source = `
     import { spawnProcessTreeDescendant } from ${JSON.stringify(fixtureUrl)};
     process.on('SIGTERM', () => {});

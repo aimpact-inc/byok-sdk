@@ -13,7 +13,8 @@ import type {
   TaskHandle,
   TaskResult,
 } from '@byok-sdk/host';
-import { type ByokServer, type PairingCodeInfo, createByokServer } from '@byok-sdk/host/node';
+import type { PairingCodeInfo } from '@byok-sdk/store';
+import { type ByokServer, createByokServer } from '@byok-sdk/host/node';
 
 /**
  * Boots the REAL `@byok-sdk/server` reference implementation (not the

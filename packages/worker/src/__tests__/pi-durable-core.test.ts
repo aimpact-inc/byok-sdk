@@ -11,7 +11,7 @@ import os from 'node:os';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { admitReplica, acquireReplicaLock, replicaLockPath, resetReplica } from '../adapters/pi-durable/replica';
 import { DurableReplicaFormatError, openLocalDurableStorage } from '../adapters/pi-durable/storage';
-import { sqliteFileProbe } from '@byok-sdk/store';
+import { sqliteFileProbe } from '@byok-sdk/store/sqlite';
 import { durableToolEnvironment } from '../adapters/pi-durable/environment';
 import { DurableViewProjection, projectDurableEvent } from '../adapters/pi-durable/events';
 const roots: string[] = [];

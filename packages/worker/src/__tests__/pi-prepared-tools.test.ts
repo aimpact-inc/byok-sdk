@@ -17,7 +17,7 @@ import {
 import type { McpToolCallHost } from '../adapters/pi/mcp-tools';
 import { type PreparedAgentMemoryState, preparedMemoryProjection } from '@byok-sdk/runtime';
 import { validatePreparedAgentMemoryObservation } from '@byok-sdk/runtime';
-import { AGENT_MEMORY_MCP_SERVER_INFO, AGENT_MEMORY_TOOLS } from '@byok-sdk/device/agent-memory';
+import { AGENT_MEMORY_MCP_SERVER_INFO, AGENT_MEMORY_TOOLS } from '@byok-sdk/runtime';
 
 /**
  * The launch half of a prepared tool surface
@@ -35,7 +35,7 @@ import { AGENT_MEMORY_MCP_SERVER_INFO, AGENT_MEMORY_TOOLS } from '@byok-sdk/devi
  *   instead of launching a surface the artifact does not describe.
  */
 
-const FIXTURE = fileURLToPath(new URL('./fixtures/mcp-fixture-server.mjs', import.meta.url));
+const FIXTURE = fileURLToPath(new URL('../../../device/src/__tests__/fixtures/mcp-fixture-server.mjs', import.meta.url));
 const RUNTIME_IDENTITY = '@byok-sdk/pi-coding-agent@0.85.1002+test.1';
 
 /** Never reached by these cases: the surface is refused or assembled, never called. */

@@ -53,7 +53,7 @@ function resultDocumentExecution(deviceId: string) {
 
 /** Raw request bodies a v6 daemon (0.41.0–0.43.0) sent, from the frozen v6 HTTP corpus. */
 function v6HttpBodies() {
-  const lines = readFileSync(new URL('../../../../protocol/src/__tests__/golden/v6.http.ndjson', import.meta.url), 'utf8')
+  const lines = readFileSync(new URL('../../../../wire/src/__tests__/golden/v6.http.ndjson', import.meta.url), 'utf8')
     .trimEnd().split('\n').map((line) => JSON.parse(line) as { surface: string; body: string; value: { messages?: { type: string }[] } });
   const body = (match: (line: (typeof lines)[number]) => boolean) => lines.find(match)!.body;
   return {

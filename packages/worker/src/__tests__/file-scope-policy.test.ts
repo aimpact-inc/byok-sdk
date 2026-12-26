@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { type Envelope, createEnvelope } from '@byok-sdk/wire';
 import type { FileScopeAudit } from '../file-scope-guard';
 import { fileScopeGateBinding } from '../file-scope-gate-binding';
-import { ApprovalRegistry } from '@byok-sdk/device';
+import { AgentEgressController, AgentHomeManager, AgentSessionHandoffStore, ApprovalRegistry, DEFAULT_AGENT_EGRESS_POLICY } from '@byok-sdk/device';
 import type { BlobResolver } from '@byok-sdk/device';
 import { TaskRunner } from '@byok-sdk/device';
 import type { TaskRunnerDeps } from '@byok-sdk/device';
@@ -14,10 +14,10 @@ import type {
   RuntimeOperationStartInput,
 } from '@byok-sdk/runtime';
 import { StubRuntimeAdapter } from './fixtures/stub-adapter';
-import { freshTestAgentRef, testAgentHomeDeps } from '../../../device/src/__tests__/fixtures/test-agent';
+import { freshTestAgentRef, testAgentHomeConfig } from '../../../device/src/__tests__/fixtures/test-agent';
 import { testScratchOwner } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from '../../../device/src/__tests__/fixtures/activity-ingress';
-import { FRESH_OFFER, freshOfferEgressDeps } from '../../../device/src/__tests__/fixtures/fresh-offer';
+import { FRESH_OFFER } from '../../../device/src/__tests__/fixtures/fresh-offer';
 import { advertiseEveryDeviceFlag } from '../../../device/src/__tests__/support/advertised-capabilities';
 
 const unusedBlobClient: BlobResolver = {
@@ -52,8 +52,13 @@ function makeRunner(
   extra: Partial<Pick<TaskRunnerDeps, 'onFileScopeAudit' | 'toolAuthorization'>> = {},
 ): TaskRunner {
   return new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); },
-    advertisedCapabilities: advertiseEveryDeviceFlag, ...freshOfferEgressDeps(), getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement,
-    scratchRoot: testScratchOwner(), adapters: [adapter], ...testAgentHomeDeps(),
+    advertisedCapabilities: advertiseEveryDeviceFlag,
+    agentEgressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
+    agentEgress: new AgentEgressController({ policy: DEFAULT_AGENT_EGRESS_POLICY }),
+    getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement,
+    scratchRoot: testScratchOwner(), adapters: [adapter],
+    agentHome: new AgentHomeManager(testAgentHomeConfig()),
+    agentSessionHandoffs: new AgentSessionHandoffStore(),
     deviceId: 'device-1', send: (envelope) => { sent.push(envelope); },
     blobClient: unusedBlobClient, approvalRegistry: new ApprovalRegistry(),
     storeDir: 'unused-store-dir', productId: 'unused-product-id',

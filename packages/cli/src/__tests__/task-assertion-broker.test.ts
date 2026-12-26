@@ -13,9 +13,9 @@ import {
   parseTaskAssertionEnvelope,
   verifyTaskAssertion,
 } from '@byok-sdk/wire';
-import { type Daemon, type DaemonConfig, buildDaemonWithAdapters } from '@byok-sdk/device';
-import * as agentMemory from '@byok-sdk/device';
-import * as deviceAssertionSigner from '@byok-sdk/device';
+import { type Daemon, type DaemonConfig, buildDaemonWithAdapters } from '../../../device/src/daemon/create-daemon';
+import * as agentMemory from '../../../device/src/daemon/agent-memory';
+import * as deviceAssertionSigner from '../../../device/src/daemon/device-assertion-signer';
 import {
   ASSERTION_AUDIENCE_MAX_BYTES,
   type AssertionIssueResult,
@@ -23,8 +23,8 @@ import {
   TASK_ASSERTION_CONTEXT_TOKEN_MAX_BYTES,
   TASK_ASSERTION_ISSUE_ERROR_CODES,
   type TaskAssertionIssueResult,
-} from '@byok-sdk/device';
-import { type ControlClient, connectControlClient } from '@byok-sdk/device';
+} from '@byok-sdk/device/internal/cli-control';
+import { type ControlClient, connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { auditLogPath, createAuditAppender } from '@byok-sdk/device';
 import { createDaemonRecordProjector } from '@byok-sdk/device';
 import { formatDaemonEventLine } from '../diagnostics/format';

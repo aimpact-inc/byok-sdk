@@ -176,7 +176,7 @@ describe('TaskRunner offer/admission host wiring (S3)', () => {
 
 // The device's declaration and the execution lane share the Pi descriptor contract.
 import { computeCapabilities } from '../daemon/create-daemon/support';
-import { PI_MEMORY_LANE } from '@byok-sdk/worker';
+import { PI_MEMORY_LANE } from '@byok-sdk/runtime';
 import * as nativeRenderer from '../daemon/native-sessions/renderer';
 import { vi } from 'vitest';
 import { NATIVE_SESSIONS_GUIDANCE } from '../daemon/memory-guidance';

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { extractPiConfigDigest, readPiHostConfig, serializePiHostConfig } from '../adapters/pi/runtime-host-binding';
-import { sqliteFileProbe } from '@byok-sdk/store';
+import { sqliteFileProbe } from '@byok-sdk/store/sqlite';
 
 const roots: string[] = [];
 afterEach(async () => {

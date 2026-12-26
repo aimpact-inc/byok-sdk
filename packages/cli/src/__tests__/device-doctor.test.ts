@@ -1,4 +1,4 @@
-import { createTestDeviceStore } from '../../../device/src/__tests__/fixtures/device-credentials';
+import { testDeviceCredentials } from '../../../device/src/__tests__/fixtures/device-credentials';
 import { promises as fs } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
@@ -11,14 +11,15 @@ import {
   repairDeviceEnrollmentMetadata,
   resetDeviceCursor,
 } from '../diagnostics/device-doctor';
-import { type DeviceRecord, DeviceStore } from '@byok-sdk/device';
+import type { DeviceRecord } from '@byok-sdk/platform';
+import { DeviceStore } from '@byok-sdk/device';
 import { AuthManager } from '@byok-sdk/device';
-import { acquireDaemonOwner } from '@byok-sdk/device';
-import { connectControlClient } from '@byok-sdk/device';
+import { acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
+import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { runDoctorCommand } from '../bin/commands/doctor';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 
-vi.mock('../daemon/control-client', () => ({ connectControlClient: vi.fn() }));
+vi.mock('../../../device/src/daemon/control-client', () => ({ connectControlClient: vi.fn() }));
 
 let root: string;
 let config: DaemonConfig;
@@ -35,7 +36,7 @@ beforeEach(async () => {
     productId: 'doctor-test', productName: 'Doctor test', localAgentRelease: { version: '0.0.0-test' },
     storeDir: root, serverUrl: 'https://unused.invalid',
   };
-  store = createTestDeviceStore(root, undefined, config.productId);
+  store = new DeviceStore(config.productId, root, testDeviceCredentials(config.productId));
   vi.mocked(connectControlClient).mockReset();
   vi.mocked(connectControlClient).mockResolvedValue({ ok: false, reason: 'offline' });
   vi.stubGlobal('fetch', vi.fn(() => { throw new Error('network must not be used'); }));

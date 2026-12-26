@@ -45,7 +45,7 @@ vi.mock('node:fs', async (importOriginal) => {
 
 const describeSqlite = (isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1') ? describe : describe.skip;
 const FIXTURES = fileURLToPath(new URL('../../../scripts/release/fixtures/stores/', import.meta.url));
-const MANIFEST = fileURLToPath(new URL('../../client/upgrade-manifest.json', import.meta.url));
+const MANIFEST = fileURLToPath(new URL('../../cli/upgrade-manifest.json', import.meta.url));
 
 interface FixtureIndex {
   readonly fixtures: Record<string, { readonly stores: Record<string, string>; readonly expected?: Record<string, string> }>;

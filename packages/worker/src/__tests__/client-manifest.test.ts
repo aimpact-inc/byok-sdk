@@ -17,20 +17,20 @@ afterEach(() => { vi.resetAllMocks(); });
  * its `dist/bin` must never be launched.
  */
 describe('client manifest identity', () => {
-  it('returns the resolved manifest when it is this client', () => {
-    manifest.resolve.mockReturnValue('/install/node_modules/@byok-sdk/client/package.json');
+  it('returns the resolved manifest when it is this worker', () => {
+    manifest.resolve.mockReturnValue('/install/node_modules/@byok-sdk/worker/package.json');
     manifest.read.mockReturnValue(JSON.stringify({ name: clientPackage.name, version: clientPackage.version }));
-    expect(clientPackageRoot()).toBe('/install/node_modules/@byok-sdk/client');
-    expect(manifest.resolve).toHaveBeenCalledWith('@byok-sdk/client/package.json');
+    expect(clientPackageRoot()).toBe('/install/node_modules/@byok-sdk/worker');
+    expect(manifest.resolve).toHaveBeenCalledWith('@byok-sdk/worker/package.json');
   });
 
   it.each([
     ['another version', { name: clientPackage.name, version: '0.0.0-other' }],
-    ['another package', { name: '@example/client', version: clientPackage.version }],
+    ['another package', { name: '@example/worker', version: clientPackage.version }],
   ])('refuses a manifest of %s', (_case, found) => {
-    manifest.resolve.mockReturnValue('/global/node_modules/@byok-sdk/client/package.json');
+    manifest.resolve.mockReturnValue('/global/node_modules/@byok-sdk/worker/package.json');
     manifest.read.mockReturnValue(JSON.stringify(found));
     expect(() => clientManifestPath()).toThrow(
-      '/global/node_modules/@byok-sdk/client/package.json is another client; reinstall @byok-sdk/client');
+      '/global/node_modules/@byok-sdk/worker/package.json is another worker; reinstall @byok-sdk/worker');
   });
 });

@@ -3,7 +3,7 @@ import { createDaemonWithAdapters } from '../daemon/create-daemon';
 import { TestServer } from './fixtures/test-server';
 import { McpToolsetRegistry } from '../daemon/toolset-registry';
 import * as mcpProbe from '../daemon/mcp-tools-probe';
-import * as piInputPreparation from '@byok-sdk/worker';
+import * as piInputPreparation from '../../../worker/src/adapters/pi/input-preparation';
 import { mapPiMessageToAgentEvent } from '@byok-sdk/worker';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { promises as fs } from 'node:fs';
@@ -37,7 +37,7 @@ import {
   type CounterReservationInput,
   type InputPreparationArtifact,
 } from '../daemon/input-preparation-store';
-import { SUPPORTED_PREPARED_COMPILER_VERSION } from '@byok-sdk/worker';
+import { SUPPORTED_PREPARED_COMPILER_VERSION } from '@byok-sdk/runtime';
 import { createPreparedToolSurfaceAssembler, fingerprintPreparedToolSurface } from '../daemon/prepared-tool-surface';
 import { admitPreparedOffer } from '../daemon/prepared-offer-admission';
 import { type PreparedAgentMemoryState, preparedMemoryProjection } from '@byok-sdk/runtime';

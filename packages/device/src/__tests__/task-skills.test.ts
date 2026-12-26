@@ -10,7 +10,7 @@ import {
 } from '@byok-sdk/wire';
 import { describe, expect, it, vi } from 'vitest';
 import { PiAdapter } from '@byok-sdk/worker/pi';
-import type { PiRpcHostConfig } from '@byok-sdk/worker';
+import type { PiRpcHostConfig } from '@byok-sdk/worker/pi-runtime-host';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { adaptDaemonOfferOptions } from '../daemon/cloudflare-cli-offer';
 import { SkillRegistry } from '../daemon/skill-registry';
@@ -23,7 +23,7 @@ import { FRESH_OFFER, freshOfferRunnerDeps } from './fixtures/fresh-offer';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { freshTestAgentRef, testAgentHomeDeps } from './fixtures/test-agent';
 
-const FAKE_PI = fileURLToPath(new URL('./fixtures/fake-pi.mjs', import.meta.url));
+const FAKE_PI = fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/fake-pi.mjs', import.meta.url));
 const SKILL_ID = 'review';
 const TASK_ID = 'review-task';
 const skillText = (body: string) => `---\nname: review\ndescription: Review the task.\n---\n${body}\n`;

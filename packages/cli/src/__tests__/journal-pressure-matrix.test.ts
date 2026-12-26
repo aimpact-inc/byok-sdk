@@ -30,10 +30,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { createEnvelope } from '@byok-sdk/wire';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { connectControlClient } from '@byok-sdk/device';
+import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { formatLiveStatusLines } from '../diagnostics/format';
 import { type Daemon, createDaemonWithAdapters } from '@byok-sdk/device';
-import type { ControlStatusResult } from '@byok-sdk/device';
+import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
 import { CursorStore } from '@byok-sdk/device';
 import { type JournalIdentity, type ReceivedEnvelopeRecord, journalHash } from '@byok-sdk/device';
 import {
@@ -44,7 +44,7 @@ import {
   SqliteLocalTaskJournal,
   openJournalWithFaultsForTests,
 } from '@byok-sdk/device';
-import { openJournalDatabase } from '@byok-sdk/store';
+import { openJournalDatabase } from '@byok-sdk/store/sqlite';
 import { LocalStorageEmergencyError, StoragePressure } from '@byok-sdk/device';
 import { RetentionSweeper } from '@byok-sdk/device';
 import type { StorageBudgetInput } from '@byok-sdk/device';

@@ -164,7 +164,7 @@ describe('Streamable HTTP against the standard MCP client over real sockets', ()
 
   it('preserves public typed errors through the built HTTP distribution entry', async () => {
     const { createMcpHttpServer: createBuilt } = await import('../../dist/mcp-server/http.js');
-    const { McpServerToolError: PublicError } = await import('../mcp-server/index.js');
+    const { McpServerToolError: PublicError } = await import('../../dist/mcp-server/index.js');
     const server = await host({ callTool: async () => { throw new PublicError(-32001, 'declined', { retryable: false }); } }, createBuilt);
     const { peer } = await client(server);
     await expect(peer.callTool({ name: 'echo' })).rejects.toMatchObject({ code: -32001, data: { retryable: false } });

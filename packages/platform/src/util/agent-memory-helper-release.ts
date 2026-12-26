@@ -5,7 +5,7 @@ import { AGENT_MEMORY_HELPER_RELEASE } from './agent-memory-helper-release-pin.j
 import { agentMemoryHelperTargetDigest } from './agent-memory-helper-digest.js';
 
 function installedReleaseDirectory(): string {
-  const root = path.dirname(createRequire(import.meta.url).resolve('@byok-sdk/client/package.json'));
+  const root = path.dirname(createRequire(import.meta.url).resolve('@byok-sdk/platform/package.json'));
   return path.join(root, 'dist/native/agent-memory-fs');
 }
 

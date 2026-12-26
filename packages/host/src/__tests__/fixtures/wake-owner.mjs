@@ -1,4 +1,4 @@
-import { createByokServer } from '../../../dist/index.js';
+import { createByokServer } from '../../../dist/node.js';
 import { DatabaseSync } from 'node:sqlite';
 const [file, mode] = process.argv.slice(2);
 let server;

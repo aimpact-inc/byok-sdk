@@ -25,7 +25,7 @@ const constructed = vi.hoisted(() => ({
   codex: [] as CodexAdapterOptions[],
   grok: [] as GrokAdapterOptions[],
 }));
-vi.mock('../adapters/pi/pi-adapter', async (importOriginal) => {
+vi.mock('../../../worker/src/adapters/pi/pi-adapter', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@byok-sdk/worker/pi')>();
   class RecordingPiAdapter extends actual.PiAdapter {
     constructor(options: PiAdapterOptions = {}) {
@@ -35,7 +35,7 @@ vi.mock('../adapters/pi/pi-adapter', async (importOriginal) => {
   }
   return { ...actual, PiAdapter: RecordingPiAdapter };
 });
-vi.mock('../adapters/claude/claude-adapter', async (importOriginal) => {
+vi.mock('../../../worker/src/adapters/claude/claude-adapter', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@byok-sdk/worker/claude')>();
   class RecordingClaudeAdapter extends actual.ClaudeAdapter {
     constructor(options: ClaudeAdapterOptions = {}) {
@@ -45,7 +45,7 @@ vi.mock('../adapters/claude/claude-adapter', async (importOriginal) => {
   }
   return { ...actual, ClaudeAdapter: RecordingClaudeAdapter };
 });
-vi.mock('../adapters/codex/codex-adapter', async (importOriginal) => {
+vi.mock('../../../worker/src/adapters/codex/codex-adapter', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@byok-sdk/worker/codex')>();
   class RecordingCodexAdapter extends actual.CodexAdapter {
     constructor(options: CodexAdapterOptions = {}) {
@@ -55,7 +55,7 @@ vi.mock('../adapters/codex/codex-adapter', async (importOriginal) => {
   }
   return { ...actual, CodexAdapter: RecordingCodexAdapter };
 });
-vi.mock('../adapters/grok/grok-adapter', async (importOriginal) => {
+vi.mock('../../../worker/src/adapters/grok/grok-adapter', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@byok-sdk/worker/grok')>();
   class RecordingGrokAdapter extends actual.GrokAdapter {
     constructor(options: GrokAdapterOptions = {}) {

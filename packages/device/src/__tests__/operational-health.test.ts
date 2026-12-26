@@ -9,7 +9,7 @@ import { SecureDirHardeningError } from '@byok-sdk/platform';
 // Route the tracker's ensureSecureStoreRoot through the win32 icacls branch with a
 // fake runner so the hardening count is observable on any host OS.
 const icacls = vi.hoisted(() => ({ run: undefined as Runner | undefined }));
-vi.mock('../util/secure-dir', async (importOriginal) => {
+vi.mock('../../../platform/src/util/secure-dir', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@byok-sdk/platform')>();
   return {
     ...actual,

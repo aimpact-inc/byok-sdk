@@ -45,6 +45,10 @@
       "types": "./dist/mcp-server/http.d.ts",
       "import": "./dist/mcp-server/http.js"
     },
+    "./internal/cli-control": {
+      "types": "./dist/internal/cli-control.d.ts",
+      "import": "./dist/internal/cli-control.js"
+    },
     "./package.json": "./package.json"
   },
   "imports": {
@@ -55,6 +59,10 @@
     "#byok-mcp-server-http": {
       "types": "./dist/mcp-server/http.d.ts",
       "default": "./dist/mcp-server/http.js"
+    },
+    "#byok-device-cli-control": {
+      "types": "./dist/internal/cli-control.d.ts",
+      "default": "./dist/internal/cli-control.js"
     }
   },
   "files": [
@@ -84,10 +92,14 @@
     "zod": "^4.6.6"
   },
   "devDependencies": {
+    "@botiverse/oar": "0.159.1",
     "@byok-sdk/cli": "workspace:*",
     "@byok-sdk/conformance": "workspace:*",
     "@byok-sdk/host": "workspace:*",
     "@byok-sdk/worker": "workspace:*",
+    "@earendil-works/chord": "1.9.1",
+    "@earendil-works/pi-ai": "1.9.1",
+    "@earendil-works/pi-coding-agent": "1.9.1",
     "@hono/node-server": "^2.1.6",
     "esbuild": "0.28.2"
   }

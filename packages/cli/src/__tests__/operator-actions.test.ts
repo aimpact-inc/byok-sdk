@@ -14,8 +14,8 @@ import {
 } from '../diagnostics/operator-actions';
 import { currentAgentHomeLeaseWriter } from '@byok-sdk/device';
 import { DeviceStore } from '@byok-sdk/device';
-import { connectControlClient } from '@byok-sdk/device';
-import { acquireDaemonOwner } from '@byok-sdk/device';
+import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
+import { acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
 import { AgentMessageOutbox } from '@byok-sdk/device';
 import { OPERATIONAL_HEALTH_FILENAME } from '@byok-sdk/device';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
@@ -27,7 +27,7 @@ import {
 } from '@byok-sdk/device';
 import { readProcessTable } from '@byok-sdk/platform';
 
-vi.mock('../daemon/control-client', () => ({ connectControlClient: vi.fn() }));
+vi.mock('../../../device/src/daemon/control-client', () => ({ connectControlClient: vi.fn() }));
 let root: string;
 let config: DaemonConfig;
 const agentRef = { agentId: '11111111-1111-4111-8111-111111111111', profileRevision: '2' };

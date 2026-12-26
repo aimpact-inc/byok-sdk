@@ -14,7 +14,7 @@ import { startPreparedOperation } from './fixtures/prepared-operation';
 
 // #2299: a user extension can start a Pi run of its own (from `session_start`,
 // a timer or its hooks). A task's turn is only the run its own prompt joined.
-const rpcHost = path.resolve(import.meta.dirname, '../../dist/bin/byok-pi-rpc.js');
+const rpcHost = path.resolve(import.meta.dirname, '../../../cli/dist/bin/byok-pi-rpc.js');
 const PROVIDER = 'bootstrap-loopback';
 const BOOT = 'BYOK-BOOT-2299';
 const TASK = 'BYOK-TASK-2299';

@@ -19,7 +19,7 @@ import {
   isCloudError,
 } from '@byok-sdk/store';
 import type { TenantId } from '@byok-sdk/kernel';
-import { generateEd25519KeyPair } from '@byok-sdk/wire';
+import { generateEd25519KeyPair } from '@byok-sdk/wire/crypto';
 import {
   BYOK_MESSAGES_PATH,
   BYOK_PAIR_PATH,

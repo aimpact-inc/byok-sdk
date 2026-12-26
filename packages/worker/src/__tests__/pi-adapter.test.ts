@@ -93,7 +93,7 @@ describe('Pi native model selection', () => {
 
   it.each([false, true])('returns provider-qualified native model IDs through the SDK helper (self-hosted=%s)', async selfHosted => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-pi-catalog-'));
-    const entry = fileURLToPath(new URL('../../dist/bin/byok-pi-rpc.js', import.meta.url));
+    const entry = fileURLToPath(new URL('../../../cli/dist/bin/byok-pi-rpc.js', import.meta.url));
     const catalog = new PiAdapter({ ...(selfHosted ? { sdkHelperHost: { mode: 'self-executable', entry } } : {}),
       runtimeEnvironment: { base: 'allowlist' } });
     const environment = await catalog.runtimeEnvironment();
@@ -238,9 +238,13 @@ describe('PiAdapter against the fake-pi fixture', () => {
     let session: Session | undefined;
     try {
       const script = path.join(dir, 'entry.mjs');
-      await fs.copyFile(FIXTURE_PATH, script);
+      const fakePiSource = (await fs.readFile(FIXTURE_PATH, 'utf8')).replace(
+        "'../../../../platform/src/__tests__/fixtures/process-tree-receipt.mjs'",
+        "'./process-tree-receipt.mjs'",
+      );
+      await fs.writeFile(script, fakePiSource);
       await fs.chmod(script, 0o600);
-      await fs.copyFile(path.join(path.dirname(FIXTURE_PATH), 'process-tree-receipt.mjs'), path.join(dir, 'process-tree-receipt.mjs'));
+      await fs.copyFile(fileURLToPath(new URL('../../../platform/src/__tests__/fixtures/process-tree-receipt.mjs', import.meta.url)), path.join(dir, 'process-tree-receipt.mjs'));
       const adapter = new PiAdapter({ resolveBin: () => ({ command: script, source: 'package' }) });
       session = await startAdapter(adapter, baseTask, { workspaceDir: dir, env: process.env });
       expect(session.sessionRef.length).toBeGreaterThan(0);

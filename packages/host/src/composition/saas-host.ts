@@ -13,7 +13,7 @@
  */
 import { type TenantId, isCoreError, isTenantId } from '@byok-sdk/kernel';
 import type { Clock, PresenceHint } from '@byok-sdk/store';
-import { sha256 as coreSha256 } from '@byok-sdk/wire';
+import { sha256 as coreSha256 } from '@byok-sdk/wire/crypto';
 import {
   type AgentRef,
   TerminalProjectionSelectionSchema,

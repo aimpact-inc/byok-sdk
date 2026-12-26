@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { readFile } from 'node:fs/promises';
-import { PostgresQuotaStore } from '@byok-sdk/store';
+import {  PostgresQuotaStore  } from '@byok-sdk/store/postgres';
 import { createByokPool } from '@byok-sdk/store/postgres';
 import { isTenantId } from '@byok-sdk/kernel';
 import type { HostConfig } from '@byok-sdk/example-hosted-bot-collaboration/src/index';

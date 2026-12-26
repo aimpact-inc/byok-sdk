@@ -10,14 +10,15 @@ import path from 'node:path';
  */
 
 /**
- * The public packages released together as one train; client stays first.
- * The client cannot read the repository's release scripts, so
+ * The public packages released together as one train; cli stays first.
+ * The cli cannot read the repository's release scripts, so
  * scripts/release/check-package-graph.mjs fails when this list differs from
  * the published set.
  */
 const UPGRADE_TRAIN_PACKAGES = [
-  '@byok-sdk/client', '@byok-sdk/bot-collaboration', '@byok-sdk/cloud', '@byok-sdk/cloud-dataplane', '@byok-sdk/core',
-  '@byok-sdk/keys', '@byok-sdk/market-data', '@byok-sdk/protocol', '@byok-sdk/server', '@byok-sdk/watch-worker',
+  '@byok-sdk/cli', '@byok-sdk/bot-collaboration', '@byok-sdk/device', '@byok-sdk/host', '@byok-sdk/kernel',
+  '@byok-sdk/market-data', '@byok-sdk/platform', '@byok-sdk/runtime', '@byok-sdk/store', '@byok-sdk/watch-worker',
+  '@byok-sdk/wire', '@byok-sdk/worker',
 ] as const;
 
 /** The first release whose manifest is in the history. An older `from` has no manifest to read. */
@@ -115,10 +116,10 @@ export function checkUpgradeFrom(fromVersion: string, options: { readonly resolv
     from: fromVersion, to, breaking: [], additiveCount: 0, train: { version: to, packages }, verdict: 'refused', refusal: { code, message },
   });
   if (client.file === undefined) {
-    return refused(null, 'upgrade_train_unresolved', `@byok-sdk/client does not resolve from ${options.resolveFrom ?? process.cwd()}`);
+    return refused(null, 'upgrade_train_unresolved', `@byok-sdk/cli does not resolve from ${options.resolveFrom ?? process.cwd()}`);
   }
   const current = client.version;
-  if (compareVersions(fromVersion, current) > 0) throw new Error(`upgrade check --from: ${fromVersion} is newer than @byok-sdk/client ${current}`);
+  if (compareVersions(fromVersion, current) > 0) throw new Error(`upgrade check --from: ${fromVersion} is newer than @byok-sdk/cli ${current}`);
   if (compareVersions(fromVersion, UPGRADE_HISTORY_START) < 0) {
     return refused(current, 'upgrade_from_unsupported',
       `the upgrade manifest history starts at ${UPGRADE_HISTORY_START}; read docs/releases/host-upgrade-${current}.md to upgrade from ${fromVersion}`);
@@ -127,7 +128,7 @@ export function checkUpgradeFrom(fromVersion: string, options: { readonly resolv
   const historyDir = path.join(clientDir, 'upgrade-history');
   const manifestFile = path.join(clientDir, 'upgrade-manifest.json');
   if (!existsSync(historyDir) || !existsSync(manifestFile)) {
-    return refused(current, 'upgrade_history_unavailable', `@byok-sdk/client at ${clientDir} has no upgrade-history/ or upgrade-manifest.json`);
+    return refused(current, 'upgrade_history_unavailable', `@byok-sdk/cli at ${clientDir} has no upgrade-history/ or upgrade-manifest.json`);
   }
   const files = [...readdirSync(historyDir).filter((name) => name.endsWith('.json')).map((name) => path.join(historyDir, name)), manifestFile];
   const breaking: UpgradeFromBreakingEntry[] = [];

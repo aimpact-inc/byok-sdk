@@ -2,7 +2,7 @@ import { defineConfig } from 'tsup';
 import { journalWorkerSource } from './scripts/journal-worker-source';
 
 export default defineConfig({
-  entry: ["src/index.ts","src/host-layout.ts","src/agent-memory/index.ts","src/assertion-client/index.ts","src/mcp-server/index.ts","src/mcp-server/http.ts"],
+  entry: ["src/index.ts","src/host-layout.ts","src/agent-memory/index.ts","src/assertion-client/index.ts","src/mcp-server/index.ts","src/mcp-server/http.ts","src/internal/cli-control.ts"],
   format: ['esm'],
   target: 'es2022',
   platform: 'node',
@@ -33,8 +33,18 @@ export default defineConfig({
         return undefined;
       });
     },
+  }, {
+    name: 'device-cli-control-entry',
+    setup(build) {
+      build.onResolve({ filter: /\/util\/daemon-owner\.js$/ }, args => {
+        if (!args.importer.replace(/\\/g, '/').endsWith('/src/internal/cli-control.ts')) {
+          return { path: '#byok-device-cli-control', external: true, sideEffects: false };
+        }
+        return undefined;
+      });
+    },
   }],
-  external: ["#byok-mcp-server", "#byok-mcp-server-http"],
+  external: ["#byok-mcp-server", "#byok-mcp-server-http", "#byok-device-cli-control", "@earendil-works/pi-coding-agent"],
   define: {
     __BYOK_JOURNAL_WORKER_SOURCE__: JSON.stringify(journalWorkerSource()),
   },

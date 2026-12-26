@@ -10,8 +10,8 @@ function sourceFiles(path: string): string[] {
 }
 it('keeps the request projection confined to its authority and the Postgres driver', () => {
   // The embedded server's SQLite store expires no receipt (#2286 D13).
-  const allowed = new Set(['packages/cloud/src/receipt-retention.ts', 'packages/cloud/src/index.ts', 'packages/cloud-dataplane/src/stores/receipts.ts']);
-  const readers = ['cloud', 'server', 'cloud-dataplane'].flatMap(name => sourceFiles(join(root, 'packages', name, 'src'))).filter(path => readFileSync(path, 'utf8').includes('REQUEST_RECEIPT_PREFIXES')).map(path => relative(root, path));
+  const allowed = new Set(['packages/store/src/receipt-retention.ts', 'packages/store/src/index.ts', 'packages/store/src/stores/receipts.ts']);
+  const readers = ['host', 'store'].flatMap(name => sourceFiles(join(root, 'packages', name, 'src'))).filter(path => readFileSync(path, 'utf8').includes('REQUEST_RECEIPT_PREFIXES')).map(path => relative(root, path));
   expect(readers.sort()).toEqual([...allowed].sort());
   expect(REQUEST_RECEIPT_PREFIXES).toEqual([]);
 });

@@ -1,4 +1,4 @@
-import { InputPreparationCompileError } from '@byok-sdk/worker';
+import { InputPreparationCompileError } from '@byok-sdk/runtime';
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
@@ -10,7 +10,7 @@ import {
   InputPreparationOptionsSchema,
 } from '@byok-sdk/wire';
 import { parseInputPreparationRequestParams } from '../daemon/control-protocol';
-import { parsePreparedExpectedModel } from '@byok-sdk/worker';
+import { parsePreparedExpectedModel } from '@byok-sdk/worker/pi-runtime-host';
 import { InputPreparationStore, type ReserveInput } from '../daemon/input-preparation-store';
 import {
   INPUT_PREPARATION_REQUEST_FORMAT,
@@ -18,14 +18,14 @@ import {
   type InputPreparationBindingV1,
   type InputPreparationModelV1,
 } from '@byok-sdk/runtime';
+import { type CompilePreparedInputRequest, canonicalPreparedValue } from '@byok-sdk/runtime';
 import {
-  type CompilePreparedInputRequest,
   createPiInputPreparationCompiler,
   resolvePinnedPiRuntimeIdentity,
   verifyPreparedPiInput,
 } from '@byok-sdk/worker';
-import { PreparedSessionError, canonicalPreparedValue } from '@byok-sdk/worker';
-import { createPreparedGate, registerPreparedProvider } from '@byok-sdk/worker';
+import { PreparedSessionError } from '@byok-sdk/worker';
+import { createPreparedGate, registerPreparedProvider } from '@byok-sdk/worker/pi-runtime-host';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { MODEL_THINKING_LEVELS } from '@earendil-works/pi-ai/providers/model-schema';
 // Relative, and test-only: the release graph

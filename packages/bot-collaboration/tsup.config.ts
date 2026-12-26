@@ -25,11 +25,13 @@ export default defineConfig([
     dts: false,
     sourcemap: true,
     clean: false,
-    splitting: false,
+    splitting: true,
     treeshake: true,
     minifyWhitespace: true,
+    external: ["@byok-sdk/device", "@byok-sdk/platform", "@byok-sdk/runtime", "@byok-sdk/worker", "@hono/node-server"],
     esbuildOptions(options) {
       options.legalComments = 'inline';
+      options.chunkNames = "chunk-node-[hash]";
     },
   },
 ]);

@@ -128,7 +128,7 @@ const CLOUD_EMITTED: readonly MessageType[] = ['agent.message.disposition'];
 /** The gated server-to-daemon types this cloud has no Host enqueue for. */
 const NOT_HOSTED: readonly MessageType[] = ['provider.provisioning.available', 'agent.memory.intent.available'];
 
-const corpusPath = fileURLToPath(new URL('../../../../protocol/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url));
+const corpusPath = fileURLToPath(new URL('../../../../wire/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url));
 const gatedLines = readFileSync(corpusPath, 'utf8')
   .split('\n')
   .filter((line) => line.length > 0)

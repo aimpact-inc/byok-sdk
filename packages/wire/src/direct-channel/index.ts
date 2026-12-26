@@ -10,11 +10,11 @@
  */
 
 export {
-  DIRECT_CHANNEL_MAX_PLAINTEXT_BYTES,
-  DIRECT_CHANNEL_MAX_WIRE_FRAME_BYTES,
   type DirectChannelJsonObject,
   type DirectChannelJsonPrimitive,
   type DirectChannelJsonValue,
+  MAX_PLAINTEXT_BYTES,
+  MAX_WIRE_FRAME_BYTES,
 } from './codec.js';
 
 export {
@@ -24,13 +24,13 @@ export {
 } from './errors.js';
 
 export {
+  DEFAULT_MAX_FRAMES_PER_KEY,
   DIRECT_CHANNEL_AEAD_TAG_BYTES,
-  DIRECT_CHANNEL_DEFAULT_MAX_FRAMES_PER_KEY,
   DIRECT_CHANNEL_FRAME_HEADER_BYTES,
   DIRECT_CHANNEL_PROTOCOL_MAX_FRAMES_PER_KEY,
-  deriveFrameNonce,
   type DirectChannelDirection,
   type DirectChannelRole,
+  deriveFrameNonce,
 } from './framing.js';
 
 export {
@@ -65,42 +65,42 @@ export {
 } from './keys.js';
 
 export {
-  DIRECT_CHANNEL_DEFAULT_CLOCK_SKEW_MS,
   DIRECT_CHANNEL_NONCE_BYTES,
   DIRECT_CHANNEL_PAIRING_SECRET_BYTES,
-  createPairingRequest,
-  decodeQrPairingPayload,
-  encodeQrPairingPayload,
-  generatePairingSecret,
-  redeemPairingRequest,
-  verifyPairingConfirmation,
+  MAX_CLOCK_SKEW_MS,
   type PairingCommitInput,
   type PairingCommitResult,
   type PairingConfirmationMessage,
   type PairingRequestMessage,
   type PendingPairingState,
   type QrPairingPayload,
+  createPairingRequest,
+  decodeQrPairingPayload,
+  encodeQrPairingPayload,
+  generatePairingSecret,
+  redeemPairingRequest,
+  verifyPairingConfirmation,
 } from './pairing.js';
 
 export {
-  DIRECT_CHANNEL_DEFAULT_MAX_CHALLENGE_AGE_MS,
+  type ClientConfirmMessage,
+  type ClientDirectChannelSession,
+  type ClientHelloMessage,
   DIRECT_CHANNEL_SESSION_ID_BYTES,
+  type DirectChannelHandshakeMessage,
+  type HostActivationFenceResult,
+  type HostDirectChannelSession,
+  type HostPhoneLookupResult,
+  MAX_CHALLENGE_AGE_MS,
+  type RevocationNoticeMessage,
+  type ServerActivateMessage,
+  type ServerChallengeMessage,
+  type ServerHelloMessage,
   createClientDirectChannelSession,
   createHostDirectChannelSession,
   extractClaimedPhoneId,
   parseHandshakeMessage,
   verifyRevocationNotice,
-  type ClientConfirmMessage,
-  type ClientDirectChannelSession,
-  type ClientHelloMessage,
-  type DirectChannelHandshakeMessage,
-  type HostActivationFenceResult,
-  type HostDirectChannelSession,
-  type HostPhoneLookupResult,
-  type RevocationNoticeMessage,
-  type ServerActivateMessage,
-  type ServerChallengeMessage,
-  type ServerHelloMessage,
 } from './session.js';
 
 export {

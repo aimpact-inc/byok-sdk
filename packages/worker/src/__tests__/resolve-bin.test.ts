@@ -90,19 +90,19 @@ describe('Pi exact version authority', () => {
     const root = mkdtempSync(path.join(tmpdir(), 'byok-pin-projection-'));
     try {
       mkdirSync(path.join(root, 'scripts'));
-      const manifest = JSON.parse(readFileSync(path.join(repoRoot, 'packages/client/package.json'), 'utf8'));
+      const manifest = JSON.parse(readFileSync(path.join(repoRoot, 'packages/worker/package.json'), 'utf8'));
       manifest.byok.piRuntimePin = '9.9.9';
       writeFileSync(path.join(root, 'package.json'), JSON.stringify(manifest));
       const entry = path.join(root, 'scripts/check-adapters-entry.mjs');
-      copyFileSync(path.join(repoRoot, 'packages/client/scripts/check-adapters-entry.mjs'), entry);
+      copyFileSync(path.join(repoRoot, 'packages/worker/scripts/check-adapters-entry.mjs'), entry);
       const result = spawnSync(process.execPath, [entry], { encoding: 'utf8', timeout: 10_000 });
       expect(result.status).not.toBe(0);
-      expect(result.stderr).toContain('client byok.piRuntimePin must exactly project dependency alias');
+      expect(result.stderr).toContain('worker byok.piRuntimePin must exactly project dependency alias');
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
 
   it('is literally identical in the TS runtime and the mjs release gate', () => {
-    const ts = exactVersionSource('packages/client/src/adapters/pi/resolve-bin.ts');
+    const ts = exactVersionSource('packages/worker/src/adapters/pi/resolve-bin.ts');
     const mjs = exactVersionSource('scripts/release/pi-runtime-identity.mjs');
     expect(mjs).toBe(ts);
 

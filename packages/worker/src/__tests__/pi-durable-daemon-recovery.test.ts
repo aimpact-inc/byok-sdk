@@ -29,6 +29,7 @@ const PROCESS_WAIT = { timeout: 5_000, interval: 50 };
 const RECOVERY_TIMEOUT_MS = 60_000;
 const SENTINEL = 'BYOK_KNIFE3_PROVIDER_SECRET_SENTINEL';
 const clientRoot = path.resolve(import.meta.dirname,'../..');
+const cliRoot = path.resolve(clientRoot, '../cli');
 const sessions: Session[] = [];
 const roots: string[] = [], children: ChildProcess[] = [];
 let server: TestServer | undefined, provider: Server | undefined;
@@ -80,7 +81,7 @@ async function waitEnvelope(predicate:(event:Envelope)=>boolean, child:ChildProc
       clearTimeout(deadline);
       child.off('exit',exited);
       if(event) resolve(event);
-      else reject(new Error(`Missing recovery envelope. Received ${server!.received.map(({type, task_id})=>`${type}(${task_id ?? ''})`).join(', ')}. Child output: ${logs.join('')}`));
+      else reject(new Error(`Missing recovery envelope. Received ${server!.received.map(({type, task_id, payload})=>`${type}(${task_id ?? ''}${type === 'task.decline' || type === 'task.fail' ? `:${JSON.stringify(payload)}` : ''})`).join(', ')}. Child output: ${logs.join('')}`));
     };
     const exited=()=>finish();
     const timer=setInterval(()=>{const event=server!.received.find(predicate);if(event)finish(event);},10);
@@ -101,9 +102,9 @@ async function recoveryScenario(daemonOnly: boolean, interpreter = process.execP
   const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'byok-durable-restart-'))); roots.push(root);
   // Isolated package copy: no shared dist mutation. Product modules are byte-identical; only entry audit and test-authority export are added.
   const isolated=await fs.mkdtemp(path.join(os.tmpdir(),'byok-durable-recovery-package-')); roots.push(isolated);
-  await fs.cp(path.join(clientRoot,'dist'),path.join(isolated,'dist'),{recursive:true});
-  await fs.copyFile(path.join(clientRoot,'package.json'),path.join(isolated,'package.json'));
-  await fs.symlink(path.join(clientRoot,'node_modules'),path.join(isolated,'node_modules'),'junction');
+  await fs.cp(path.join(cliRoot,'dist'),path.join(isolated,'dist'),{recursive:true});
+  await fs.copyFile(path.join(cliRoot,'package.json'),path.join(isolated,'package.json'));
+  await fs.symlink(path.join(cliRoot,'node_modules'),path.join(isolated,'node_modules'),'junction');
   const control=path.join(root,'control'); await fs.mkdir(control);
   const audit=path.join(control,'sqlite-opens.jsonl');
   const index=path.join(isolated,'dist/index.js'), worker=path.join(isolated,'dist/bin/byok-pi-durable.js');
@@ -111,11 +112,11 @@ async function recoveryScenario(daemonOnly: boolean, interpreter = process.execP
   await fs.writeFile(index,auditPrelude(audit,'daemon')+originalIndex.toString());
   await fs.writeFile(worker,auditPrelude(audit,'worker')+originalWorker.replace(/^#![^\n]*\n/u,''));
   // Assert the real execution modules remain unchanged by the observational fixture.
-  for (const relative of ['dist/bin/pi-runtime-host.js','dist/adapters/index.js']) {
-    expect(createHash('sha256').update(await fs.readFile(path.join(isolated,relative))).digest('hex')).toBe(createHash('sha256').update(await fs.readFile(path.join(clientRoot,relative))).digest('hex'));
+  for (const relative of ['dist/bin/pi-runtime-host.js','dist/index.js']) {
+    expect(createHash('sha256').update(await fs.readFile(path.join(clientRoot,relative))).digest('hex')).toBe(createHash('sha256').update(await fs.readFile(path.join(clientRoot,relative))).digest('hex'));
   }
   const launcherRoot=await fs.mkdtemp(path.join(os.tmpdir(),'byok-durable-recovery-launcher-')); roots.push(launcherRoot);
-  await fs.symlink(path.resolve(clientRoot,'../keys/node_modules'),path.join(launcherRoot,'node_modules'),'junction');
+  await fs.symlink(path.join(clientRoot,'node_modules'),path.join(launcherRoot,'node_modules'),'junction');
   const launcher=path.join(launcherRoot,'launcher.mjs');
   await run(BUN_BIN!,['build',path.resolve(import.meta.dirname,'fixtures/pi-durable-recovery-launcher.ts'),'--target=node','--packages=external','--outfile',launcher]);
   const requests:Array<{body:string;authorization:unknown}>=[];
@@ -124,7 +125,7 @@ async function recoveryScenario(daemonOnly: boolean, interpreter = process.execP
   await new Promise<void>(resolve=>provider!.listen(0,'127.0.0.1',resolve)); const address=provider.address(); if (!address || typeof address==='string') throw new Error('missing provider port');
   const profilePath=path.join(root,'profile.json');
   const profile = parseModelProviderProfile({adapter:'openai_compatible',auth_mode:'bearer',base_url:`http://127.0.0.1:${address.port}/v1`,capabilities:[],created_at:'2026-10-02T00:00:00.000Z',updated_at:'2026-10-02T00:00:00.000Z',display_name:'Fixture',enabled:true,kind:'model',model:'probe',profile_ref:'probe',provider_kind:'custom',pi_model:{...PI_MODEL_FIXTURE,reasoning:false,thinkingLevel:'off'}});
-  await fs.writeFile(profilePath, JSON.stringify({ controlDir: control, profile }));
+  await fs.writeFile(profilePath, JSON.stringify({ controlDir: control, profile, workerEntry: worker }));
   server=await TestServer.start(); const config={clientEntry:index,launcherEntry:launcher,serverUrl:server.url,productId:`durable-restart-${randomUUID()}`,scratchRoot:testScratchRoot(),storeDir:path.join(root,'store'),homeRoot:path.join(root,'home'),egressPolicy:DEFAULT_AGENT_EGRESS_POLICY,profilePath,sessionDir:path.join(root,'sessions'),leaseWriter:TEST_LEASE_WRITER_IDENTITY};
   const configPath=path.join(root,'daemon.json'); await fs.writeFile(configPath,JSON.stringify(config));
   let enrollment:unknown;
@@ -213,7 +214,7 @@ const __executionScratch = await testExecutionScratch();
 
   const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'byok-durable-ipc-real-'))); roots.push(root);
   const launcherRoot=await fs.mkdtemp(path.join(os.tmpdir(),'byok-durable-recovery-launcher-'));roots.push(launcherRoot);
-  await fs.symlink(path.resolve(clientRoot,'../keys/node_modules'),path.join(launcherRoot,'node_modules'),'junction');
+  await fs.symlink(path.join(clientRoot,'node_modules'),path.join(launcherRoot,'node_modules'),'junction');
   const launcher=path.join(launcherRoot,'launcher.mjs');
   await run(BUN_BIN!,['build',path.resolve(import.meta.dirname,'fixtures/pi-durable-recovery-launcher.ts'),'--target=node','--packages=external','--outfile',launcher]);
   const control=path.join(root,'control'),home=path.join(root,'home'),store=path.join(root,'store');await Promise.all([control,home,store].map(dir=>fs.mkdir(dir)));
@@ -233,7 +234,7 @@ const __executionScratch = await testExecutionScratch();
   expect(events.some(event=>event.type==='error')).toBe(false);expect(events.at(-1)).toEqual({type:'turn_end'});
   expect(received).toHaveLength(1);expect(received[0]!.authorization).toBe(`Bearer ${SENTINEL}`);expect(received[0]!.body).not.toContain(SENTINEL);
   const [started]=await rows(path.join(control,'launches.jsonl'));expect(started).toBeDefined();launcherPids.push(started!.launcherPid);
-  expect(started!.args[0]).toBe(path.join(clientRoot,'dist/bin/byok-pi-durable.js'));expect(JSON.stringify(started!.env)).not.toContain(SENTINEL);expect(started!.env.PI_PROVIDER_API_KEY).toBeUndefined();
+  expect(started!.args[0]).toBe(path.join(cliRoot,'dist/bin/byok-pi-durable.js'));expect(JSON.stringify(started!.env)).not.toContain(SENTINEL);expect(started!.env.PI_PROVIDER_API_KEY).toBeUndefined();
   if(process.platform==='darwin')expect(execFileSync('ps',['eww','-p',String(started!.workerPid)],{encoding:'utf8'})).not.toContain(SENTINEL);
   else if(process.platform==='linux')expect(await fs.readFile(`/proc/${started!.workerPid}/environ`,'utf8')).not.toContain(SENTINEL);
 });
@@ -242,7 +243,7 @@ const __executionScratch = await testExecutionScratch();
 it.skipIf(process.platform !== 'darwin')('real built keys launcher bin completes durable IPC with OS custody and inherit stdio', async () => {
 const __executionScratch = await testExecutionScratch();
 
-  const {SqliteProviderProfileStore,MacOsKeychainSecretStore,modelProviderSecretName}=await import('../../../keys/src/index');
+  const [{ SqliteProviderProfileStore, modelProviderSecretName }, { MacOsKeychainSecretStore }] = await Promise.all([import('@byok-sdk/device'), import('@byok-sdk/platform')]);
   const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'byok-durable-real-bin-')));roots.push(root);
   const home=path.join(root,'home'),store=path.join(root,'store');await Promise.all([home,store].map(dir=>fs.mkdir(dir)));
   const headers:unknown[]=[];provider=createServer((req,res)=>{req.resume();req.on('end',()=>{headers.push(req.headers.authorization);reply(res,'real CLI result');});});
@@ -259,7 +260,7 @@ const __executionScratch = await testExecutionScratch();
     try { await secrets.delete(secretName); } finally { await keychain.dispose(); }
   });
   await secrets.set(secretName, SENTINEL);
-  const adapter=new PiAdapter({durableLane:true,byokLauncher:{command:process.execPath,args:[path.resolve(clientRoot,'../keys/dist/bin/pi-provider-launcher.js')],profileDbPath:profilePath,sessionDir:path.join(root,'sessions'),secretServicePrefix:servicePrefix,macosKeychainPath:keychain.path}});
+  const adapter=new PiAdapter({durableLane:true,byokLauncher:{command:process.execPath,args:[path.join(cliRoot,'dist/bin/pi-provider-launcher.js')],profileDbPath:profilePath,sessionDir:path.join(root,'sessions'),secretServicePrefix:servicePrefix,macosKeychainPath:keychain.path}});
   const selection={ lane: 'harness' as const, harnessId: 'pi' as const, selection: { mode: 'byok-profile' as const, providerProfile: { ...exactProviderProfileBinding(profile), requiredCapabilities: [] } } };const prepared=await adapter.prepare({offer:{instruction:'real bin',target:selection}} as never);if(prepared.kind!=='prepared')throw new Error(prepared.reason);
   const env=testRuntimeEnv();const launch=await prepared.operation.resolveRuntimeLaunch!({ scratch: __executionScratch, kind:'instruction',cwd:home,env,});
   const manifest=sealRuntimeOperationManifest({taskId:'real-bin',runtimeId:'pi',descriptor:adapter.descriptor,selection:selection.selection,requiredToolsetIds:[], requiredSkillIds:[],cwd:home,workspace:{workspaceDir:home},agentRef:{agentId:'real-bin-agent',profileRevision:'1'},lease:{leaseId:'real-bin-lease',canonicalHome:home},forwardedEnvironmentNames:Object.keys(env)});

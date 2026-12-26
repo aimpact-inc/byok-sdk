@@ -169,7 +169,14 @@ export type {
   ProviderModelCapability,
   ProviderProfileRef,
 } from './provider-profile.js';
-export { AGENT_MEMORY_RECALL_TOOL_NAME, AGENT_MEMORY_SAVE_TOOL_NAME } from './runtime-contract/agent-memory-manifest.js';
+export {
+  AGENT_MEMORY_MCP_SERVER_INFO,
+  AGENT_MEMORY_RECALL_TOOL_NAME,
+  AGENT_MEMORY_SAVE_TOOL_NAME,
+  AGENT_MEMORY_TOOLS,
+  PREPARED_AGENT_MEMORY_OPERATION_META_KEY,
+} from './runtime-contract/agent-memory-manifest.js';
+export type { AgentMemoryOperation, AgentMemoryToolDefinition } from './runtime-contract/agent-memory-manifest.js';
 export { DURABLE_REPLICA_DIRNAME } from './runtime-contract/durable-replica.js';
 export type { DurableReplicaRetentionOps, SqliteFileProbe } from './runtime-contract/durable-replica.js';
 export { assertRuntimeEnvironmentPolicy } from './runtime-contract/environment.js';
@@ -184,6 +191,9 @@ export type {
 } from './runtime-contract/environment.js';
 export { boundRuntimeFailureReason } from './runtime-contract/failure-reason.js';
 export { bindFileScopeGate, fileScopeGateBinding } from './runtime-contract/file-scope-gate-binding.js';
+export type { FileScopeGateBinding } from './runtime-contract/file-scope-gate-binding.js';
+export { parseSerializedFileScopeGrant, serializeFileScopeGrant } from './runtime-contract/file-scope-serialization.js';
+export type { SerializedFileScopeGrant, SerializedFileScopeRoot } from './runtime-contract/file-scope-serialization.js';
 export { MCP_DEFAULT_REQUEST_TIMEOUT_MS, MCP_OBSERVATION_MAX_STDOUT_BYTES } from './runtime-contract/mcp-types.js';
 export type { McpServerSpec, McpStdioServerSpec } from './runtime-contract/mcp-types.js';
 export {
@@ -213,7 +223,18 @@ export type {
   PreparedRequestOptionsV1,
   PreparedTranscriptV1,
 } from './runtime-contract/prepared-input.js';
-export { PREPARED_PROMPT_COMMAND_ID, buildPreparedPromptCommand } from './runtime-contract/prepared-prompt-frame.js';
+export {
+  PREPARED_GATE_REFUSAL_CODES,
+  PREPARED_PROMPT_COMMAND_ID,
+  buildPreparedPromptCommand,
+  parsePreparedPromptCommand,
+  readFirstJsonlFrame,
+} from './runtime-contract/prepared-prompt-frame.js';
+export type {
+  PreparedGateRefusalCode,
+  PreparedPromptResponseV1,
+  PreparedRunRefusalFrame,
+} from './runtime-contract/prepared-prompt-frame.js';
 export {
   CODEX_SANDBOX_WITHOUT_ASKING,
   DEFAULT_RUNTIME_IDS,

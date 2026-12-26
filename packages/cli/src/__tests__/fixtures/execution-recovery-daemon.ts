@@ -1,5 +1,5 @@
 import { testRuntimeEnvironment, installTestLeaseWriterProbe } from '../../../../device/src/__tests__/fixtures/runtime-env';
-import type { RuntimeEnvironment } from '@byok-sdk/worker';
+import type { RuntimeEnvironment } from '@byok-sdk/runtime';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, promises as fs, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -12,7 +12,7 @@ import {
   requestOwnedProcessTreeTermination,
   withOwnedProcessTree,
 } from '@byok-sdk/platform';
-import { connectControlClient } from '@byok-sdk/device';
+import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { runSdkReservedHelperCommand } from '../../lifecycle/sdk-reserved-helper-command';
 import type { AgentEvent } from '@byok-sdk/wire';
 import { type DaemonOverrides, createDaemonWithAdapters } from '@byok-sdk/device';

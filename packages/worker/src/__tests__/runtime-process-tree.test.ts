@@ -19,7 +19,7 @@ import {
   withOwnedProcessTree,
 } from '@byok-sdk/platform';
 import { startPreparedOperation } from './fixtures/prepared-operation';
-import * as processTree from '@byok-sdk/platform';
+import * as processTree from '../../../platform/src/platform/process-tree';
 import { captureProcessIdentity, expectProcessNotLive, isProcessLive, processGroupSnapshotDenied, type ProcessIdentity } from '../../../platform/src/__tests__/support/process-liveness';
 
 vi.mock('node:child_process', { spy: true });
@@ -30,7 +30,7 @@ const nativeTableDenied = process.platform === 'darwin' && processGroupSnapshotD
 const PI_FIXTURE = fileURLToPath(new URL('./fixtures/fake-pi.mjs', import.meta.url));
 const CLAUDE_FIXTURE = fileURLToPath(new URL('./fixtures/fake-claude.mjs', import.meta.url));
 const CODEX_FIXTURE = fileURLToPath(new URL('./fixtures/fake-codex.mjs', import.meta.url));
-const DESCENDANT_FIXTURE = fileURLToPath(new URL('./fixtures/process-tree-descendant.mjs', import.meta.url));
+const DESCENDANT_FIXTURE = fileURLToPath(new URL('../../../platform/src/__tests__/fixtures/process-tree-descendant.mjs', import.meta.url));
 
 describe.skipIf(process.platform === 'win32')('POSIX process liveness assertions', () => {
   const live = { pid: 42, ppid: 41, pgid: 40, start: 'first' };

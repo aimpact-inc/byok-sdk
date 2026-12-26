@@ -616,22 +616,22 @@ export const fileSubpathRules = Object.freeze({
     Object.freeze({ match: /^src\/run\.ts$/, subpath: 'run', onlyColliding: true }),
   ]),
   wire: Object.freeze([
-    Object.freeze({ match: /^src\/crypto\.ts$/, subpath: 'crypto' }),
+    Object.freeze({ match: /^src\/(?:crypto|hpke|webcrypto)\.ts$/, subpath: 'crypto' }),
     Object.freeze({ match: /^src\/direct-channel\//, subpath: 'direct-channel' }),
     Object.freeze({ match: /^src\/sealed-payload\//, subpath: 'sealed-payload' }),
     Object.freeze({ match: /^src\/agent-memory\.ts$/, subpath: 'agent-memory' }),
   ]),
   store: Object.freeze([
-    Object.freeze({ match: /^src\/(?:sqlite-node|sqlite-support)\.ts$/, subpath: 'sqlite' }),
+    Object.freeze({ match: /^src\/(?:sqlite-node|sqlite-support|util\/sqlite-support)\.ts$/, subpath: 'sqlite' }),
     Object.freeze({ match: /^src\/(?:sqlite|stores\/sqlite)\//, subpath: 'sqlite' }),
     Object.freeze({ match: /^src\/execution-core\/ledger\.ts$/, subpath: 'sqlite' }),
     Object.freeze({ match: /^src\/(?:migrate|migrations-dir|cleanup|tenant-erasure)\.ts$/, subpath: 'postgres/migrate' }),
     Object.freeze({ match: /^src\/(?:runtime|pool|pool-brand|truth-committer|maintenance-errors)\.ts$/, subpath: 'postgres' }),
-    Object.freeze({ match: /^src\/stores\/postgres/, subpath: 'postgres' }),
+    Object.freeze({ match: /^src\/stores\/(?:postgres|core\/|index\.ts$|(?:agent-egress|agent-message-draft|approvals|dedup|device-assertion-replay|devices|e2ee-member|extension-rows|nonces|pairing-codes|proof-receipts|r2-blobs|rate-limiter|receipts|runs|saas-host|steer-refusals|store-epoch|task-archive|task-attempts|task-cancellations|task-redaction|task-retirement)\.ts$)/, subpath: 'postgres' }),
   ]),
   host: Object.freeze([
     Object.freeze({ match: /^src\/(?:loopback|server|execution-core\/(?:core|ledger))\.ts$/, subpath: 'node' }),
-    Object.freeze({ match: /^src\/experimental\/saas-host\.ts$/, subpath: 'experimental/saas-host' }),
+    Object.freeze({ match: /^src\/(?:experimental|composition)\/saas-host\.ts$/, subpath: 'experimental/saas-host' }),
   ]),
   'bot-collaboration': Object.freeze([
     Object.freeze({ match: /^src\/rules\//, subpath: 'rules' }),
@@ -652,14 +652,18 @@ export const fileSubpathRules = Object.freeze({
     Object.freeze({ match: /^src\/adapters\/opencode\/opencode-adapter\.ts$/, subpath: 'opencode' }),
     Object.freeze({ match: /^src\/adapters\/dsh\/dsh-adapter\.ts$/, subpath: 'dsh' }),
     Object.freeze({ match: /^src\/adapters\/grok\/grok-adapter\.ts$/, subpath: 'grok' }),
+    Object.freeze({ match: /^src\/adapters\/pi\/prepared-session\.ts$/, subpath: 'pi-runtime-host' }),
+    Object.freeze({ match: /^src\/bin\/pi-(?:prepared|rpc|durable)-host\.ts$/, subpath: 'pi-runtime-host' }),
     Object.freeze({ match: /^src\/testing\//, subpath: 'testing' }),
   ]),
   device: Object.freeze([
     Object.freeze({ match: /^src\/host-layout\.ts$/, subpath: 'host-layout' }),
-    Object.freeze({ match: /^src\/agent-memory\//, subpath: 'agent-memory' }),
+    Object.freeze({ match: /^src\/agent-memory\/index\.ts$/, subpath: 'agent-memory' }),
     Object.freeze({ match: /^src\/assertion-client\//, subpath: 'assertion-client' }),
     Object.freeze({ match: /^src\/mcp-server\/http\.ts$/, subpath: 'mcp-server/http' }),
     Object.freeze({ match: /^src\/mcp-server\//, subpath: 'mcp-server' }),
+    Object.freeze({ match: /^src\/daemon\/control-(?:client|protocol)\.ts$/, subpath: 'internal/cli-control' }),
+    Object.freeze({ match: /^src\/util\/daemon-owner\.ts$/, subpath: 'internal/cli-control' }),
   ]),
   cli: Object.freeze([
     Object.freeze({ match: /^src\/adapters\/packaging\.ts$/, subpath: 'packaging' }),
@@ -687,6 +691,7 @@ const DEFAULT_SCRIPTS = Object.freeze({
 export const packageTemplates = Object.freeze({
   kernel: Object.freeze({
     description: 'BYOK SDK kernel: pure execution state-machine rules, branded identity, digests, and retention bounds',
+    stripInternal: true,
     exports: Object.freeze({
       '.': { types: './dist/index.d.ts', import: './dist/index.js' },
       './approval': { types: './dist/approval.d.ts', import: './dist/approval.js' },
@@ -711,6 +716,7 @@ export const packageTemplates = Object.freeze({
 
   wire: Object.freeze({
     description: 'BYOK SDK wire protocol: v9 envelopes, schemas, proofs, HPKE sealing, and direct-channel crypto',
+    stripInternal: true,
     exports: Object.freeze({
       '.': { types: './dist/index.d.ts', import: './dist/index.js' },
       './constants': { types: './dist/constants.d.ts', import: './dist/constants.js' },
@@ -753,6 +759,7 @@ export const packageTemplates = Object.freeze({
 
   platform: Object.freeze({
     description: 'BYOK SDK platform OS boundary: process trees, directory handles, native memory helper, login shell, and key stores',
+    tsconfigLib: Object.freeze(['ES2024']),
     exports: Object.freeze({
       '.': { types: './dist/index.d.ts', import: './dist/index.js' },
       './testing': { types: './dist/testing/device-credentials.d.ts', import: './dist/testing/device-credentials.js' },
@@ -767,7 +774,9 @@ export const packageTemplates = Object.freeze({
     optionalDependencies: Object.freeze({
       koffi: '3.3.7',
     }),
-    devDependencies: Object.freeze({}),
+    devDependencies: Object.freeze({
+      '@botiverse/oar': '0.159.1',
+    }),
     tsup: Object.freeze({
       builds: Object.freeze([
         Object.freeze({
@@ -783,6 +792,7 @@ export const packageTemplates = Object.freeze({
 
   runtime: Object.freeze({
     description: 'BYOK SDK runtime contract: coding-agent adapter interfaces, frames, capabilities, and conformance helpers',
+    tsconfigLib: Object.freeze(['ES2024']),
     exports: Object.freeze({
       '.': { types: './dist/index.d.ts', import: './dist/index.js' },
       './testing': { types: './dist/testing/stub-runtime-descriptor.d.ts', import: './dist/testing/stub-runtime-descriptor.js' },
@@ -791,6 +801,7 @@ export const packageTemplates = Object.freeze({
     files: Object.freeze(['dist', 'README.md', 'LICENSE']),
     scripts: DEFAULT_SCRIPTS,
     externalDependencies: Object.freeze({
+      '@modelcontextprotocol/client': '2.4.0',
       zod: '^4.6.6',
     }),
     devDependencies: Object.freeze({}),
@@ -837,19 +848,61 @@ export const packageTemplates = Object.freeze({
       undici: '8.12.4',
       wrangler: '4.158.0',
     }),
+    extraBarrelExports: Object.freeze({
+      'postgres/migrate': Object.freeze([
+        'MigrationChecksumMismatchError',
+        'MigrationFilenameError',
+        'MigrationStateMismatchError',
+        'PostgresCloudCleanup',
+        'PostgresCloudCleanupOptions',
+        'TenantErasureError',
+        'verifyMigrations',
+      ]),
+    }),
     tsup: Object.freeze({
       builds: Object.freeze([
         // Portable root + Workers-loadable Postgres online surface (`platform: 'neutral'`).
+        // Error/contract modules shared with Node entries are built as neutral entries with
+        // splitting so `instanceof` sees a single constructor across all subpaths.
         Object.freeze({
           platform: 'neutral',
           clean: false,
-          entry: Object.freeze(['src/index.ts', 'src/runtime.ts']),
+          splitting: true,
+          chunkSideEffectTreeshake: true,
+          entry: Object.freeze([
+            'src/index.ts',
+            'src/runtime.ts',
+            'src/errors.ts',
+            'src/head-approval.ts',
+            'src/mailbox.ts',
+            'src/run-store.ts',
+            'src/wakes/types.ts',
+            'src/truth/errors.ts',
+            'src/maintenance-errors.ts',
+            'src/stores/process-local/presence.ts',
+            'src/stores/process-local/pairing-codes.ts',
+            'src/stores/process-local/agent-message-draft.ts',
+          ]),
         }),
         // Node-only SQLite stores and Postgres migration/maintenance CLI helpers.
         Object.freeze({
           platform: 'node',
           clean: false,
           removeNodeProtocol: false,
+          splitting: true,
+          chunkNames: 'chunk-node-[hash]',
+          sharedNeutralModules: Object.freeze([
+            'errors.ts',
+            'head-approval.ts',
+            'mailbox.ts',
+            'run-store.ts',
+            'wakes/types.ts',
+            'truth/errors.ts',
+            'maintenance-errors.ts',
+            'stores/process-local/presence.ts',
+            'stores/process-local/pairing-codes.ts',
+            'stores/process-local/agent-message-draft.ts',
+          ]),
           entry: Object.freeze(['src/sqlite.ts', 'src/postgres-migrate.ts']),
         }),
       ]),
@@ -857,11 +910,17 @@ export const packageTemplates = Object.freeze({
     vitest: Object.freeze({
       globalSetup: true,
       setupFiles: Object.freeze(['./src/__tests__/support/disable-fetch-keepalive.ts']),
+      selfAlias: Object.freeze([
+        Object.freeze({ specifier: '@byok-sdk/store', entry: './src/index.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/store/sqlite', entry: './src/sqlite.ts' }),
+      ]),
     }),
   }),
 
   worker: Object.freeze({
     description: 'BYOK SDK worker drivers: coding-agent process adapters, Pi/OAR runtime host, and per-driver subpaths',
+    tsconfigLib: Object.freeze(['ES2024']),
+    tsconfigBuildExclude: Object.freeze(['src/adapters/pi/mcp-extension.ts']),
     byok: Object.freeze({
       piRuntimePin: '1.9.1',
     }),
@@ -910,6 +969,7 @@ export const packageTemplates = Object.freeze({
       '@earendil-works/pi-ai': '1.9.1',
       '@earendil-works/pi-coding-agent': '1.9.1',
       '@earendil-works/pi-durable': '1.9.1',
+      '@modelcontextprotocol/client': '2.4.0',
       'pi-subagents': '0.88.1',
       'pi-web-access': '0.47.0',
       typebox: '1.3.27',
@@ -953,8 +1013,6 @@ export const packageTemplates = Object.freeze({
             'src/adapters/pi/mcp-extension.ts',
             'src/testing/index.ts',
             'src/bin/pi-runtime-host.ts',
-            'src/bin/pi-subagent-gate.ts',
-            'src/bin/pi-subagent-file-scope.ts',
             'src/runtime/acp-terminal.ts',
           ]),
           external: Object.freeze([
@@ -970,11 +1028,46 @@ export const packageTemplates = Object.freeze({
             'undici',
           ]),
         }),
+        // Standalone Pi child extensions copied into isolated product asset roots without node_modules:
+        // resolve workspace barrels to source so esbuild tree-shakes leaf modules cleanly with 0 non-node imports.
+        Object.freeze({
+          platform: 'node',
+          outDir: 'dist/bin',
+          removeNodeProtocol: false,
+          preserveSymlinks: true,
+          useWorkspaceExternals: false,
+          inlineWorkspaceSource: true,
+          noExternal: Object.freeze([/^@byok-sdk\//]),
+          entry: Object.freeze([
+            'src/bin/pi-subagent-gate.ts',
+            'src/bin/pi-subagent-file-scope.ts',
+          ]),
+          external: Object.freeze([
+            /^@earendil-works\//,
+          ]),
+        }),
       ]),
     }),
     vitest: Object.freeze({
       globalSetup: true,
       defineClientVersion: true,
+      defineJournalWorker: '../device/scripts/journal-worker-source',
+      selfAlias: Object.freeze([
+        Object.freeze({ specifier: '@byok-sdk/platform', entry: '../platform/src/index.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/runtime', entry: '../runtime/src/index.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/device', entry: '../device/src/index.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/device/internal/cli-control', entry: '../device/src/internal/cli-control.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/worker', entry: './src/index.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/worker/pi', entry: './src/adapters/pi/pi-adapter.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/worker/claude', entry: './src/adapters/claude/claude-adapter.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/worker/codex', entry: './src/adapters/codex/codex-adapter.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/worker/agy', entry: './src/adapters/antigravity/agy-adapter.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/worker/opencode', entry: './src/adapters/opencode/opencode-adapter.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/worker/dsh', entry: './src/adapters/dsh/dsh-adapter.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/worker/grok', entry: './src/adapters/grok/grok-adapter.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/worker/testing', entry: './src/testing/index.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/cli', entry: '../cli/src/index.ts' }),
+      ]),
       setupFiles: Object.freeze([
         '../device/src/__tests__/setup-device-credentials.ts',
         '../device/src/__tests__/setup-runtime-environment.ts',
@@ -987,6 +1080,7 @@ export const packageTemplates = Object.freeze({
 
   device: Object.freeze({
     description: 'BYOK SDK device installation: identity, journal, admission, agent homes, skills, plugins, providers, memory, and MCP gateway',
+    tsconfigLib: Object.freeze(['ES2024']),
     exports: Object.freeze({
       '.': { types: './dist/index.d.ts', import: './dist/index.js' },
       './host-layout': { types: './dist/host-layout.d.ts', import: './dist/host-layout.js' },
@@ -994,11 +1088,13 @@ export const packageTemplates = Object.freeze({
       './assertion-client': { types: './dist/assertion-client/index.d.ts', import: './dist/assertion-client/index.js' },
       './mcp-server': { types: './dist/mcp-server/index.d.ts', import: './dist/mcp-server/index.js' },
       './mcp-server/http': { types: './dist/mcp-server/http.d.ts', import: './dist/mcp-server/http.js' },
+      './internal/cli-control': { types: './dist/internal/cli-control.d.ts', import: './dist/internal/cli-control.js' },
       './package.json': './package.json',
     }),
     imports: Object.freeze({
       '#byok-mcp-server': { types: './dist/mcp-server/index.d.ts', default: './dist/mcp-server/index.js' },
       '#byok-mcp-server-http': { types: './dist/mcp-server/http.d.ts', default: './dist/mcp-server/http.js' },
+      '#byok-device-cli-control': { types: './dist/internal/cli-control.d.ts', default: './dist/internal/cli-control.js' },
     }),
     files: Object.freeze(['dist', 'README.md', 'LICENSE', 'daemon-config.schema.json']),
     scripts: Object.freeze({
@@ -1010,13 +1106,32 @@ export const packageTemplates = Object.freeze({
       zod: '^4.6.6',
     }),
     devDependencies: Object.freeze({
+      '@botiverse/oar': '0.159.1',
       '@byok-sdk/conformance': 'workspace:*',
+      '@earendil-works/chord': '1.9.1',
+      '@earendil-works/pi-ai': '1.9.1',
+      '@earendil-works/pi-coding-agent': '1.9.1',
       '@hono/node-server': '^2.1.6',
       esbuild: '0.28.2',
+    }),
+    extraBarrelExports: Object.freeze({
+      '': Object.freeze([
+        'localStateRelocation',
+        'LocalStateRelocationError',
+        'LocalStateRelocationBusyError',
+        'LocalStateRelocationIntegrityError',
+        'LocalStateRelocationInput',
+        'LocalStateRelocationLease',
+      ]),
+      'internal/cli-control': Object.freeze([
+        'assertDaemonOwnerAvailable',
+        'assertDaemonStoreQuiescent',
+      ]),
     }),
     tsup: Object.freeze({
       defineJournalWorker: true,
       mcpHttpCorePlugin: true,
+      deviceCliControlPlugin: true,
       builds: Object.freeze([
         Object.freeze({
           platform: 'node',
@@ -1028,14 +1143,32 @@ export const packageTemplates = Object.freeze({
             'src/assertion-client/index.ts',
             'src/mcp-server/index.ts',
             'src/mcp-server/http.ts',
+            'src/internal/cli-control.ts',
           ]),
-          external: Object.freeze(['#byok-mcp-server', '#byok-mcp-server-http']),
+          external: Object.freeze(['#byok-mcp-server', '#byok-mcp-server-http', '#byok-device-cli-control', '@earendil-works/pi-coding-agent']),
         }),
       ]),
     }),
     vitest: Object.freeze({
       globalSetup: true,
+      defineClientVersion: true,
       defineJournalWorker: true,
+      selfAlias: Object.freeze([
+        Object.freeze({ specifier: '@byok-sdk/platform', entry: '../platform/src/index.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/runtime', entry: '../runtime/src/index.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/device', entry: './src/index.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/device/internal/cli-control', entry: './src/internal/cli-control.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/worker', entry: '../worker/src/index.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/worker/pi', entry: '../worker/src/adapters/pi/pi-adapter.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/worker/claude', entry: '../worker/src/adapters/claude/claude-adapter.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/worker/codex', entry: '../worker/src/adapters/codex/codex-adapter.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/worker/agy', entry: '../worker/src/adapters/antigravity/agy-adapter.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/worker/opencode', entry: '../worker/src/adapters/opencode/opencode-adapter.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/worker/dsh', entry: '../worker/src/adapters/dsh/dsh-adapter.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/worker/grok', entry: '../worker/src/adapters/grok/grok-adapter.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/worker/testing', entry: '../worker/src/testing/index.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/cli', entry: '../cli/src/index.ts' }),
+      ]),
       setupFiles: Object.freeze([
         './src/__tests__/setup-device-credentials.ts',
         './src/__tests__/setup-runtime-environment.ts',
@@ -1071,19 +1204,44 @@ export const packageTemplates = Object.freeze({
         Object.freeze({
           platform: 'neutral',
           clean: false,
-          entry: Object.freeze(['src/index.ts', 'src/experimental/saas-host.ts']),
+          splitting: true,
+          chunkSideEffectTreeshake: true,
+          entry: Object.freeze([
+            'src/index.ts',
+            'src/experimental/saas-host.ts',
+            'src/execution-core/submit.ts',
+            'src/task-assertion.ts',
+            'src/types.ts',
+            'src/steer-control.ts',
+          ]),
         }),
         // Node-only loopback listener, embedded SQLite server, and lazy image upload entry.
         Object.freeze({
           platform: 'node',
           clean: false,
           removeNodeProtocol: false,
+          splitting: true,
+          chunkNames: 'chunk-node-[hash]',
+          sharedNeutralModules: Object.freeze([
+            'execution-core/submit.ts',
+            'task-assertion.ts',
+            'types.ts',
+            'steer-control.ts',
+          ]),
           lazyInputImageUploadPlugin: true,
           entry: Object.freeze(['src/node.ts', 'src/input-image-upload.ts']),
         }),
       ]),
     }),
-    vitest: Object.freeze({ globalSetup: true }),
+    vitest: Object.freeze({
+      globalSetup: true,
+      selfAlias: Object.freeze([
+        Object.freeze({ specifier: '@byok-sdk/host', entry: './src/index.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/host/node', entry: './src/node.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/store', entry: '../store/src/index.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/store/sqlite', entry: '../store/src/sqlite.ts' }),
+      ]),
+    }),
   }),
 
   'bot-collaboration': Object.freeze({
@@ -1128,15 +1286,31 @@ export const packageTemplates = Object.freeze({
           platform: 'node',
           clean: false,
           removeNodeProtocol: false,
+          splitting: true,
+          chunkNames: 'chunk-node-[hash]',
           entry: Object.freeze(['src/node.ts', 'src/testing-host.ts']),
+          external: Object.freeze([
+            '@byok-sdk/device',
+            '@byok-sdk/platform',
+            '@byok-sdk/runtime',
+            '@byok-sdk/worker',
+            '@hono/node-server',
+          ]),
         }),
       ]),
     }),
-    vitest: Object.freeze({ globalSetup: true }),
+    vitest: Object.freeze({
+      dir: 'src',
+      globalSetup: true,
+      maxWorkers: 1,
+      testTimeout: 30000,
+      hookTimeout: 10000,
+    }),
   }),
 
   cli: Object.freeze({
     description: 'BYOK SDK CLI executable: headless daemon composition, default drivers, diagnostics, lifecycle, and packaging helpers',
+    tsconfigLib: Object.freeze(['ES2024']),
     bin: Object.freeze({
       'byok-agent': './dist/bin/byok-agent.js',
       'byok-agent-message-mcp': './dist/bin/byok-agent-message-mcp.js',
@@ -1156,6 +1330,8 @@ export const packageTemplates = Object.freeze({
     scripts: DEFAULT_SCRIPTS,
     externalDependencies: Object.freeze({}),
     devDependencies: Object.freeze({
+      '@earendil-works/chord': '1.9.1',
+      '@earendil-works/pi-coding-agent': '1.9.1',
       '@hono/node-server': '^2.1.6',
       esbuild: '0.28.2',
     }),
@@ -1185,11 +1361,30 @@ export const packageTemplates = Object.freeze({
     vitest: Object.freeze({
       globalSetup: true,
       defineClientVersion: true,
+      defineJournalWorker: '../device/scripts/journal-worker-source',
+      selfAlias: Object.freeze([
+        Object.freeze({ specifier: '@byok-sdk/platform', entry: '../platform/src/index.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/runtime', entry: '../runtime/src/index.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/device', entry: '../device/src/index.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/device/internal/cli-control', entry: '../device/src/internal/cli-control.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/worker', entry: '../worker/src/index.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/worker/pi', entry: '../worker/src/adapters/pi/pi-adapter.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/worker/claude', entry: '../worker/src/adapters/claude/claude-adapter.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/worker/codex', entry: '../worker/src/adapters/codex/codex-adapter.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/worker/agy', entry: '../worker/src/adapters/antigravity/agy-adapter.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/worker/opencode', entry: '../worker/src/adapters/opencode/opencode-adapter.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/worker/dsh', entry: '../worker/src/adapters/dsh/dsh-adapter.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/worker/grok', entry: '../worker/src/adapters/grok/grok-adapter.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/worker/testing', entry: '../worker/src/testing/index.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/cli', entry: './src/index.ts' }),
+      ]),
       setupFiles: Object.freeze([
         '../device/src/__tests__/setup-device-credentials.ts',
         '../device/src/__tests__/setup-runtime-environment.ts',
         '../device/src/__tests__/setup-gate-root.ts',
       ]),
+      maxWorkers: 4,
+      testTimeout: 10000,
     }),
   }),
 });

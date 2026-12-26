@@ -25,7 +25,7 @@ import { __hostExitBackstopForTests, adoptOwnedProcessTree, withOwnedProcessTree
  * resolve hook — see that file).
  */
 
-const HOOK = fileURLToPath(new URL('./fixtures/ts-source-resolve-hook.mjs', import.meta.url));
+const HOOK = fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/ts-source-resolve-hook.mjs', import.meta.url));
 const HELPER = fileURLToPath(new URL('./fixtures/host-exit-backstop-helper.mjs', import.meta.url));
 const execFileAsync = promisify(execFile);
 

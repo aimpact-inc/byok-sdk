@@ -23,6 +23,7 @@ export {
   stableAgentHomeOwnerId,
 } from './agent-home.js';
 export type { AgentHomeLeaseBlock, AgentHomeLeaseMarkerName } from './agent-home.js';
+export { serveAgentMemoryDescriptorOverStdio, serveGrantedAgentMemoryMcpOverStdio } from './agent-memory/mcp-server.js';
 export { configurationPendingError, withConfigurationLock } from './custody.js';
 export { versionPolicyConfigIssues } from './daemon-config-version-policy.js';
 export { AgentEgressController } from './daemon/agent-egress-controller.js';
@@ -59,48 +60,12 @@ export { BlobClient } from './daemon/blob-client.js';
 export type { BlobResolver } from './daemon/blob-client.js';
 export { describeEffectiveDaemonConfig } from './daemon/config-schema/effective.js';
 export type { DaemonEffectiveConfig } from './daemon/config-schema/effective.js';
-export { DAEMON_CONFIG_SCHEMA_VERSION } from './daemon/config-schema/generate-schema.mjs';
 export type { DaemonConfigJsonSchema } from './daemon/config-schema/schema-types.js';
-export { DAEMON_CONFIG_SCHEMA } from './daemon/config-schema/schema.generated.js';
+export { DAEMON_CONFIG_SCHEMA, DAEMON_CONFIG_SCHEMA_VERSION } from './daemon/config-schema/schema.generated.js';
 export { toolAuthorizationIssues } from './daemon/config-schema/static-tool-authorization.js';
 export { validateDaemonConfig } from './daemon/config-schema/validate.js';
 export type { DaemonConfigSource } from './daemon/config-schema/validate.js';
-export { connectControlClient, isControlDaemonGone } from './daemon/control-client.js';
-export type { ConnectControlResult, ControlClient } from './daemon/control-client.js';
-export {
-  ASSERTION_AUDIENCE_MAX_BYTES,
-  CONTROL_PROTOCOL_VERSION,
-  ControlError,
-  MAX_AUTHENTICATED_REQUEST_LINE_BYTES,
-  MAX_LINE_BYTES,
-  NdjsonLineReader,
-  RUNTIMES_ENVIRONMENT_METHOD,
-  TASK_ASSERTION_CONTEXT_TOKEN_MAX_BYTES,
-  TASK_ASSERTION_ISSUE_ERROR_CODES,
-  computeClientAuth,
-  computeServerProof,
-  controlEndpointPath,
-  controlSocketPath,
-  controlTokenPath,
-  encodeFrame,
-  isRecord,
-  parseAgentMessagePublishParams,
-  parseServerHello,
-  parseServerReady,
-  randomNonceHex,
-  toControlSkillRegistryStatus,
-} from './daemon/control-protocol.js';
-export type {
-  AgentResultDescribeResult,
-  AgentResultSubmitResult,
-  ApprovalsListResult,
-  AssertionIssueResult,
-  ControlRuntimeEnvironment,
-  ControlRuntimesEnvironmentResult,
-  ControlStatusResult,
-  TaskAssertionIssueResult,
-} from './daemon/control-protocol.js';
-export { buildDaemonWithAdapters, buildSdkDaemon, createDaemonWithAdapters } from './daemon/create-daemon.js';
+export { buildSdkDaemon, createDaemonWithAdapters } from './daemon/create-daemon.js';
 export type {
   AgentEgressConfig,
   Daemon,
@@ -141,6 +106,7 @@ export { createDeviceCredentialStore } from './daemon/device-credential-provider
 export { DeviceCredentialStore } from './daemon/device-credential-store.js';
 export { exportPrivateKeyPem, generateDeviceKeyPair } from './daemon/device-keys.js';
 export { DeviceMemberKeyStore, DeviceMemberRecords } from './daemon/device-member-custody.js';
+export { PAIRING_VERIFICATION_TTL_MS } from './daemon/device-member.js';
 export { createStoredDeviceProofSigner } from './daemon/device-proof-signer.js';
 export {
   DeviceEnrollmentClearError,
@@ -263,6 +229,13 @@ export {
   SKILL_PACK_MAX_FILES,
   isSkillPackPathSafe,
 } from './local-skill.js';
+export {
+  LocalStateRelocationBusyError,
+  LocalStateRelocationError,
+  LocalStateRelocationIntegrityError,
+  localStateRelocation,
+} from './local-state-relocation.js';
+export type { LocalStateRelocationInput, LocalStateRelocationLease } from './local-state-relocation.js';
 export { startMcpLoopbackGateway } from './mcp/loopback-gateway.js';
 export type { McpLoopbackGateway } from './mcp/loopback-gateway.js';
 export { observeMcpServer } from './mcp/observe-server.js';
@@ -284,12 +257,3 @@ export { readMcpContextFile, sdkReservedHelperArgumentCount } from './sdk-reserv
 export { SqliteProviderProfileStore } from './sqlite-profile-store.js';
 export { isSqliteAvailable, openSqliteDatabase } from './sqlite-support.js';
 export { inspectProviderProfileStore } from './store-compatibility.js';
-export {
-  DAEMON_OWNER_FILENAME,
-  DaemonOwnerActiveError,
-  DaemonOwnerReclaimingError,
-  acquireDaemonOwner,
-  inspectDaemonStoreLock,
-  storeMutexEndpoint,
-} from './util/daemon-owner.js';
-export type { DaemonOwnerLease } from './util/daemon-owner.js';

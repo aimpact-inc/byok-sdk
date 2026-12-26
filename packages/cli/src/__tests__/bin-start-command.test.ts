@@ -18,8 +18,8 @@ import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 import { readyGate } from './fixtures/start-ready';
-import { connectControlClient } from '@byok-sdk/device';
-import type { ControlStatusResult } from '@byok-sdk/device';
+import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
+import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '@byok-sdk/device';
 
 // A sessionless v3 Agent offer is a fresh one in v4, and a fresh offer carries the egress policy.

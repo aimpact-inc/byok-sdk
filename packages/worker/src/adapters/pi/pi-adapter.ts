@@ -181,9 +181,7 @@ export class PiAdapter implements RuntimeAdapter {
     const { signal } = options;
     signal?.throwIfAborted();
     const { env } = await this.runtimeEnvironment();
-    const helper = this.options.sdkHelperHost === undefined
-      ? { command: process.execPath, args: [path.join(clientPackageRoot(), 'dist', 'bin', 'byok-pi-rpc.js')] }
-      : resolveSdkReservedHelperBin('pi-rpc', this.options.sdkHelperHost);
+    const helper = resolveSdkReservedHelperBin('pi-rpc', this.options.sdkHelperHost);
     try {
       const { stdout } = await execFileAsync(helper.command, [...helper.args, '--list-models-json'], {
         env: { ...withoutProviderCredentials(env), PI_OFFLINE: '1' }, signal, timeout: 15_000, killSignal: 'SIGKILL', maxBuffer: 1024 * 1024,
@@ -360,10 +358,10 @@ export class PiAdapter implements RuntimeAdapter {
               }
               // Resolve the installed Pi package before choosing the SDK entry.
               const bin = this.resolveBin();
-              if (kind === 'pi-durable') return { command: process.execPath, entry: path.join(clientPackageRoot(), 'dist', 'bin', 'byok-pi-durable.js') };
+              if (kind === 'pi-durable') return { command: process.execPath, entry: resolveSdkReservedHelperBin('pi-durable').args[0]! };
               if (kind === 'pi-prepared') return { command: process.execPath, entry: preparedPiLaunchBin() };
               return this.options.resolveBin === undefined
-                ? { command: process.execPath, entry: path.join(clientPackageRoot(), 'dist', 'bin', 'byok-pi-rpc.js') }
+                ? { command: process.execPath, entry: resolveSdkReservedHelperBin('pi-rpc').args[0]! }
                 : piInvocation(bin);
             },
             ...(providerProfile !== undefined

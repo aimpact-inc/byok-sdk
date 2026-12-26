@@ -21,7 +21,7 @@ import {
 } from '@byok-sdk/runtime';
 import { RuntimeDisposalFailure } from '@byok-sdk/platform';
 import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
-import * as processTree from '@byok-sdk/platform';
+import * as processTree from '../../../platform/src/platform/process-tree';
 import { testScratchOwner } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { startPreparedOperation, type PreparedOperationResources } from './fixtures/prepared-operation';
 import { captureProcessIdentity, expectProcessNotLive, isProcessLive, type ProcessIdentity } from '../../../platform/src/__tests__/support/process-liveness';

@@ -13,7 +13,7 @@ import { createDaemonWithAdapters, type Daemon, type DaemonConfig } from '../dae
 import { createDaemon } from '@byok-sdk/cli';
 import { createRuntimeAdapters } from '@byok-sdk/worker';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
-import type { RuntimeEnvironmentPolicy } from '@byok-sdk/worker';
+import type { RuntimeEnvironmentPolicy } from '@byok-sdk/runtime';
 import {
   type LoginShellSnapshot,
   RuntimeEnvironmentUnavailableError,

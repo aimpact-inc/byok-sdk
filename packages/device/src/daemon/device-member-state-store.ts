@@ -2,7 +2,7 @@ import { existsSync, lstatSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { SQLITE_USER_OBJECT, readSqliteFileUnchanged } from '@byok-sdk/store/sqlite';
-import { openJournalDatabase, secureJournalFilePermissions } from '@byok-sdk/store';
+import { openJournalDatabase, secureJournalFilePermissions } from '@byok-sdk/store/sqlite';
 import { DeviceMemberCustodyError } from './device-member-custody-error.js';
 
 /** Single-row SQLite database for public device member state (`<storeDir>/member.db`). */

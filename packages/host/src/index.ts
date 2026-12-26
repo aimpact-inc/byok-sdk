@@ -28,13 +28,6 @@ export {
   createByokCloud,
 } from './cloud.js';
 export type { ByokCloud, ByokCloudOptions, EnqueuedOffer, TaskOfferReadback } from './cloud.js';
-export {
-  SaasHostRefusalError,
-  createExperimentalSaasHost,
-  operationDigest,
-  operationKey,
-} from './composition/saas-host.js';
-export type { ExperimentalSaasHost, SaasHostCapability } from './composition/saas-host.js';
 export { authenticateDeviceAssertion } from './device-assertion-auth.js';
 export type {
   AuthenticatedDeviceAssertion,

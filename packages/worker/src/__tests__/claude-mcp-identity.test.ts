@@ -16,7 +16,7 @@ import { memoryClaude } from './fixtures/memory-claude';
 const CLAUDE_TARGET = { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } } as const;
 
 const CLAUDE_FIXTURE = fileURLToPath(new URL('./fixtures/fake-claude.mjs', import.meta.url));
-const HOST_MCP_FIXTURE = fileURLToPath(new URL('./fixtures/fake-host-mcp.mjs', import.meta.url));
+const HOST_MCP_FIXTURE = fileURLToPath(new URL('../../../device/src/__tests__/fixtures/fake-host-mcp.mjs', import.meta.url));
 
 const server = (name: string) => ({ command: process.execPath, args: [`/opt/${name}.mjs`] });
 const configured = (...names: string[]) => new Map(names.map(name => [name, server(name)]));

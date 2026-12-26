@@ -289,7 +289,7 @@ describe.skipIf(process.platform === 'win32')('durable ordinary worker through c
   }, 30_000);
   it('a task MCP tool result reaches the model and the tool_result event (#1303)', async () => {
     const audit = path.join(await realpath(await mkdtemp(path.join(os.tmpdir(), 'byok-durable-mcp-'))), 'audit.jsonl'); roots.push(path.dirname(audit));
-    const server = { command: process.execPath, args: [path.resolve(import.meta.dirname, 'fixtures/toolset-echo-mcp.mjs'), audit] };
+    const server = { command: process.execPath, args: [path.resolve(import.meta.dirname, '../../../device/src/__tests__/fixtures/toolset-echo-mcp.mjs'), audit] };
     // The real observation of the real server, as the daemon admits it.
     const observed = await probeMcpServer('echo', server, { env: { PATH: process.env.PATH! } });
     const f = await fixture((res, n) => { if (n === 1) tool(res, 'ECHO_MARKER', 'mcp__echo__echo'); else finish(res, 'echoed'); }, undefined, undefined,

@@ -95,8 +95,16 @@ function record(folder: string): string[] {
   // #3524 Step 4b (Correction #13): `reportCardDecisions` was removed because card settle/cancel/reject now commits
   // the `action_result` Turn in one transaction. Drop only that removed hook from the temporary pre-Step-4b recorder copy.
   const recorder = readFileSync(join(COPIES, 'record.ts'), 'utf8')
-    .replace(", reportCardDecisions: state => onAsks('cards')(state)", '');
+    .replace(", reportCardDecisions: state => onAsks('cards')(state)", '')
+    .replace("'../server/src/index.ts'", "'../host/src/node.ts'");
   writeFileSync(join(folder, 'record.ts'), recorder);
+  // #3526 Stage E: update dissolved package imports on the temporary copy only (pinned snapshot in tests/rule-cases/ stays byte-identical).
+  const withoutHost = readFileSync(join(COPIES, 'without-host.test.ts'), 'utf8')
+    .replace(
+      "import { hash, type LedgerState } from '@byok-sdk/server/execution-core';",
+      "import type { LedgerState } from '@byok-sdk/host';\nimport { hash } from '@byok-sdk/kernel';",
+    );
+  writeFileSync(join(folder, 'without-host.test.ts'), withoutHost);
   try { run('bun', [join(folder, 'export.ts'), ROOT], env); } catch (error) {
     throw new Error('The recorder of byok-rust runs the unit tests of the rules, and it stopped. Fix a failing test first. A test that '
       + 'needs a Host belongs in a file that export.ts does not list, such as coalesce-host.test.ts. A change of the recorder starts in '
@@ -427,34 +435,35 @@ check('gives the results that byok-rust recorded', { timeout: 120_000 }, () => {
 
 /** SHA-256 of the code of each rule file, without comments and white space. */
 const RULE_FILES: Record<string, string> = {
-  'autonomy.ts': '9911dabebc377c22933449767fcfe21747ff79e286738d0114ff449eeec2efed',
+  'autonomy.ts': 'd4ea80cc096785a316b7bef3c683e4a4d120fd8fd537b096d1af711d8eda2021',
   'budget.ts': '6fe6e83c2b2ba51c78a90c13940e49dc088f16452e36982e23528d954dcda501',
   'cancel.ts': '6813e1db410081444ed1f8d063927ce4457e668050b335a51ce1016e50a813b9',
-  'cards.ts': '61c54c295f441ff71c7af37969f6424ae27ee4d5dcdb96e07557222e2fa9a8c1',
-  'coalesce.ts': 'e0b6d45085fc63a40f4aa9a79321dfd1e04133bcb13e6b64d6a8992c028b4aa8',
-  'commands.ts': '9056889b72704a3c997178200ece6cc0b6e2dcc1da2126ad75e2395a96af34b2',
-  'commit.ts': '59e2436807f53ddc0b8dbd555f65235887fcd35f67a8496fb376dc51abef1ea6',
+  'cards.ts': '118b6966ea80b14f1f0d39f0e91feb9388b1f919acbe0a4f088e8f35081ce4bd',
+  'coalesce.ts': '601b01b36f1f5d03a8f2473a58c7cdf35f992315124e9e76929aa475fe6aa934',
+  'commands.ts': '004150281e6ce18439c84936e630b6c302792069b773bb9e8b365290eae97a32',
+  'commit.ts': 'b3ab0720e8d5aa66b9b378312356d5c85cfa14502438da350a15e2d45f8f9417',
   'compaction.ts': 'b2395242d007130b30be946490956351b02c4f32542801478eb71cffbd3191cd',
   'context-scope.ts': 'd8ad6dfc241be36e4fc881b740934fbf89fdadc64b89390261b544165401d1df',
-  'context.ts': '6aa58bfbf0c006f2e7225f1b6cdd980f1a2f1a50b63125b5ef83231e9feb4500',
-  'due.ts': '6e10333fdd295eb21275a86bccbb577e5efce720fa4bcc6c172e1d13b1a33f71',
-  'frame.ts': '41c2e71f65d52c180dc2daa992895833fc2d5b69a6b7433cde0722f42785a81c',
-  'history.ts': '1e4b801838676c08c9f70bf3eeba4330880d49c3164176cf739024b0baaad5c8',
+  'context.ts': '8ae5eb4244a5eca4fc52b50f0d12c5c827a0fa429d853c5ab510a2aca39c4a10',
+  'due.ts': '24543e925c07f635b66d403dcb59764338900ff78316e625c45d259930660a94',
+  'frame.ts': 'b2588e297a1220335cb6171ca535df9d32a4973062e472c67edb55523b3ee2b4',
+  'history.ts': '35954dbe04a39a0baf51e90388788bbd245fbd7445a666f88988c4ae58dee6e3',
   'inbound.ts': 'dc094ca17155b93296f2e0aba70e5c9a0fe0fd78a4a12a3a23ab4e41cfdff0f2',
-  'index.ts': '5d19c6940aacbde8e668004da360bc262f38c9dcc575b1d35499d24e2147a5f9',
-  'mailbox.ts': '8cfe4427efedf34be58ea599ebe1c405bdf60e0f7165a198464041de0468efc4',
+  'index.ts': '1014d5cb08d2bd5fff918ec6bb1dd72519ea9ba1acf0c320485d39adf87896fc',
+  'mailbox.ts': '76e9fbea8713a3105290ca3b4c3b9753b8be22196a9bdb53e039dbd570cf0e9e',
   'message.ts': 'c1b263c05d102b4f15d176f5aa3c3b21ba9867293291102041d3a1530ba1c6f9',
-  'outcome.ts': 'd745427080201c7535c86099d504091f7856714004d05773d92077a7e6dbc3d5',
-  'priority.ts': '2aeba81c3e3b26563cd562ec2749a318b2a66ad122276d405e032b4405322a04',
-  'questions.ts': 'f2f8b5248833c95b8318f14d8c353856b96a4bc1bf084010890fa76e7b6e818d',
-  'schema.ts': '18b5cbd4062aa798964a9e9bdb1fdcfc6b87214db27d54f06344b81f36c12d89',
-  'standing-rules.ts': '50e2c73ba64a929c4d1639d1594d2b669228e8bab7319656be687e76ea376a7b',
-  'sync.ts': '9f5b1f9d9e6f00bfc150b31b560a171c2c6f78969d1c3397077675e15cce589b',
-  'team.ts': '300a32b0adae41e599d4a483c8655f607221f0c1f7a06a0d2d8d09bb5c243fb2',
-  'terminal-facts.ts': '2e3e3348bbf6f5c74180fd346c65da907ed5e61ee7fd7e6418a1eec9b50fdfe2',
-  'thread-actions.ts': '7e7c1e4cb6ded0f5cff35afbbbc76a5dcc610ee5c6438a012acee666d2fc3a7e',
-  'threads.ts': 'a42a06123eb48fe039e658c722383490aaa74ae3d1798d016c00b5088fb87e88',
-  'turn.ts': 'dd02abd4acf96848972ae8ca5399a09ae332556093a9f545e1c10ba5af9cc280',
+  'outcome.ts': 'f693b90c6e5093e2c1108008b4b6583027423338649b1edf5777ffcf2ff9f4c9',
+  'priority.ts': '8dfc1b4f5a5c5040e9ff950dd70852d3a7113fd3a3fcf3ed4fd494eb3a4456de',
+  'questions.ts': 'fef01ce6ef0c8ce21c87ab2a3ddd23cf431b84aefddebe9d105254ae291172cd',
+  'schema.ts': '710f40076291fc39bff5148251ec31cee324e2b4fc9590873168bde94b5a8705',
+  'standing-rules.ts': '4795c0f30a59f0b1bdc02564f834e27b88dcff2c52430d325933a9898a655c52',
+  'sync.ts': '48df12eaf427ee48fc60bafd12438d443beb057053def098534aba39f08713d2',
+  'team.ts': '47de8426bdf6a02fe9ba2f219c79bfe38eb63f10745b9d45dc9f113a092b308d',
+  'terminal-facts.ts': 'f3730d0db240af9ee9cad8300e2960b37dcbbadfde9c439608b32bd929039438',
+  'thread-actions.ts': 'bea3ac6b2c1adbdc8aef24c899cc467d56be4611b546fb50ccd42be9614c6fb2',
+  'threads.ts': '3d8ebeb8e8545dda4e63c23a600e5c0623acf9a97bfdec313e67c470fe287def',
+  'turn.ts': 'f31c1067cb6b417013ca4175b629686f0bec4dc67d0f7a08b25637e7a07f5b0a',
+  'utf8.ts': '0a2be65484423ff1c6486cd935154aa6bf5c407df393ff8c8abc5bf9ff1ce9e7',
 };
 /** The compiler only says where a text, a template or a pattern ends, so that `//` in a prompt is no comment. Its version does not change the hash. */
 function codeHash(file: SourceFile): string {

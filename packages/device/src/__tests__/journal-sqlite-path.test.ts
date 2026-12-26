@@ -93,11 +93,11 @@ describe.runIf(BUN !== undefined)('SQLite files after close under Bun (#2347)', 
     import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
     import { SqliteLocalTaskJournal } from '../daemon/journal/sqlite-journal';
     import { JournalCorruptError } from '../daemon/journal/journal';
-    import { acquireReplicaLock, resetReplica } from '../adapters/pi-durable/replica';
-    import { openLocalDurableStorage } from '../adapters/pi-durable/storage';
-    import { sqliteFileProbe } from '../util/sqlite-support';
-    import { inspectDaemonStores } from '../diagnostics/store-compatibility';
-    import { collectDiagnostics } from '../diagnostics/diagnostics';
+    import { acquireReplicaLock, resetReplica } from '../../../worker/src/adapters/pi-durable/replica';
+    import { openLocalDurableStorage } from '../../../worker/src/adapters/pi-durable/storage';
+    import { sqliteFileProbe } from '../../../store/src/util/sqlite-support';
+    import { inspectDaemonStores } from '../../../cli/src/diagnostics/store-compatibility';
+    import { collectDiagnostics } from '../../../cli/src/diagnostics/diagnostics';
 
     const root = process.argv[2];
     const failures = [];
@@ -169,7 +169,7 @@ describe.runIf(BUN !== undefined)('SQLite files after close under Bun (#2347)', 
   it('removes or renames every file a closed connection used, without GC', () => {
     const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'byok-bun-close-')));
     // Inside this package's node_modules, so the bundle's external imports resolve as the package's own.
-    const cacheDir = fileURLToPath(new URL('../../node_modules/.cache/', import.meta.url));
+    const cacheDir = fileURLToPath(new URL('../../../worker/node_modules/.cache/', import.meta.url));
     mkdirSync(cacheDir, { recursive: true });
     const bundleDir = mkdtempSync(path.join(cacheDir, 'bun-close-child-'));
     try {

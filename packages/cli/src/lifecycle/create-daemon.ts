@@ -8,7 +8,7 @@ import {
   buildSdkDaemon,
 } from '@byok-sdk/device';
 import { assertCodexSandboxSetting, assertRuntimeEnvironmentPolicies } from '@byok-sdk/runtime';
-import { sqliteFileProbe } from '@byok-sdk/store';
+import { sqliteFileProbe } from '@byok-sdk/store/sqlite';
 
 /**
  * Public white-label entry point (M0-M3): composes the device daemon with

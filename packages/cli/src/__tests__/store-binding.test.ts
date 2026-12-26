@@ -33,19 +33,19 @@ import {
   clearDeviceEnrollment,
   inspectDeviceEnrollmentClear,
 } from '@byok-sdk/device';
-import { DAEMON_OWNER_FILENAME, acquireDaemonOwner } from '@byok-sdk/device';
+import { DAEMON_OWNER_FILENAME, acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
 import { repairDeviceEnrollmentMetadata } from '../diagnostics/device-doctor';
-import { connectControlClient } from '@byok-sdk/device';
+import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { OPEN_LIFECYCLE, waitForDaemonOpen } from '../../../device/src/__tests__/fixtures/lifecycle-barrier';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 
-vi.mock('../daemon/control-client', () => ({ connectControlClient: vi.fn() }));
-vi.mock('../util/path-mutation-gate', async (importOriginal) => {
+vi.mock('../../../device/src/daemon/control-client', () => ({ connectControlClient: vi.fn() }));
+vi.mock('../../../platform/src/util/path-mutation-gate', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@byok-sdk/platform')>();
   return { ...actual, acquirePathMutationGate: vi.fn(actual.acquirePathMutationGate) };
 });
-vi.mock('../daemon/enrollment-gate', async (importOriginal) => {
+vi.mock('../../../device/src/daemon/enrollment-gate', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@byok-sdk/device')>();
   return { ...actual, acquireEnrollmentGate: vi.fn(actual.acquireEnrollmentGate) };
 });
@@ -97,7 +97,7 @@ describe('#1094 a storeDir only uses the enrollment it paired', () => {
   ]);
 
   async function trackGate() {
-    const { acquireEnrollmentGate: acquire } = await vi.importActual<typeof import('@byok-sdk/device')>('../daemon/enrollment-gate');
+    const { acquireEnrollmentGate: acquire } = await vi.importActual<typeof import('@byok-sdk/device')>('../../../device/src/daemon/enrollment-gate');
     const gate = {
       held: 0,
       taken: 0,

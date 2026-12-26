@@ -8,7 +8,7 @@ import { createAssistantMessageEventStream, type AssistantMessage, type Model } 
 import { openDurableEngine } from '../adapters/pi-durable/engine';
 import { admitReplica } from '../adapters/pi-durable/replica';
 import { openLocalDurableStorage } from '../adapters/pi-durable/storage';
-import { sqliteFileProbe } from '@byok-sdk/store';
+import { sqliteFileProbe } from '@byok-sdk/store/sqlite';
 
 const roots: string[] = [];
 afterEach(async () => { await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))); });

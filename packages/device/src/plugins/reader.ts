@@ -6,7 +6,7 @@ import {
   SKILL_PACK_FILE_MAX_BYTES,
   parseLocalSkillEntry,
 } from '../local-skill.js';
-import { withinRoot } from './copy.ts';
+import { withinRoot } from './copy.js';
 
 export const PLUGIN_SCHEMA_1_1_0 = 'https://agent-plugins.org/schemas/1.1.0/plugin.schema.json';
 export const MCP_SCHEMA_1_1_0 = 'https://agent-plugins.org/schemas/1.1.0/mcp.schema.json';

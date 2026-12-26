@@ -27,10 +27,10 @@ import type { Runner } from '@byok-sdk/platform';
 import { PlatformCommandTimeoutError } from '@byok-sdk/platform';
 import { DRIFTED_MARKED_UNIT, memoryServiceFs } from '../../../platform/src/__tests__/support/service-fs';
 import { SERVICE_UNIT_MARKER, ServiceUnitError, withServiceOwnerGate } from '@byok-sdk/platform';
-import * as daemonOwner from '@byok-sdk/device';
-import * as mutationGate from '@byok-sdk/platform';
-import * as secureDir from '@byok-sdk/platform';
-import { acquireDaemonOwner } from '@byok-sdk/device';
+import * as daemonOwner from '../../../device/src/util/daemon-owner';
+import * as mutationGate from '../../../platform/src/util/path-mutation-gate';
+import * as secureDir from '../../../platform/src/util/secure-dir';
+import { acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
 import { PathMutationGateBusyError, acquirePathMutationGate } from '@byok-sdk/platform';
 import {
   OwnedProcessLedger,

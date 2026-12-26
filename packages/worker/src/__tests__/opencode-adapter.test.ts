@@ -3,11 +3,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { type AgentEvent, type Envelope, createEnvelope } from '@byok-sdk/wire';
-import { TaskRunner } from '@byok-sdk/device';
+import { AgentEgressController, DEFAULT_AGENT_EGRESS_POLICY, TaskRunner } from '@byok-sdk/device';
 import { AgentHomeManager } from '@byok-sdk/device';
 import { AgentSessionHandoffStore } from '@byok-sdk/device';
 import { ApprovalRegistry } from '@byok-sdk/device';
-import { FRESH_OFFER, freshOfferRunnerDeps } from '../../../device/src/__tests__/fixtures/fresh-offer';
+import { FRESH_OFFER } from '../../../device/src/__tests__/fixtures/fresh-offer';
+import { advertiseEveryDeviceFlag } from '../../../device/src/__tests__/support/advertised-capabilities';
 import { testExecutionScratch, testScratchOwner } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from '../../../device/src/__tests__/fixtures/activity-ingress';
 import { RuntimeDisposalFailure } from '@byok-sdk/platform';
@@ -502,7 +503,7 @@ it('reports native model refusal after claim as task.fail', async () => {
   const descriptor = adapter.descriptor;
   vi.spyOn(adapter, 'descriptor', 'get').mockReturnValue({ ...descriptor, platforms: [process.platform] });
   const sent: Envelope[] = [];
-  const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, ...freshOfferRunnerDeps(),
+  const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, advertisedCapabilities: advertiseEveryDeviceFlag, agentEgressPolicy: DEFAULT_AGENT_EGRESS_POLICY, agentEgress: new AgentEgressController({ policy: DEFAULT_AGENT_EGRESS_POLICY }),
     getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
     adapters: [adapter], agentHome: new AgentHomeManager({ hostStorageRoot: path.join(box.cwd, 'homes') }),
     agentSessionHandoffs: new AgentSessionHandoffStore(),
@@ -538,7 +539,7 @@ it('keeps the admitted native identity in task.complete and persisted terminal e
   const sent: Envelope[] = [];
   const handoffs = new AgentSessionHandoffStore();
   const recorded = vi.spyOn(handoffs, 'recordTerminal');
-  const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, ...freshOfferRunnerDeps(), getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
+  const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, advertisedCapabilities: advertiseEveryDeviceFlag, agentEgressPolicy: DEFAULT_AGENT_EGRESS_POLICY, agentEgress: new AgentEgressController({ policy: DEFAULT_AGENT_EGRESS_POLICY }), getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
     adapters: [box.adapter], agentHome: new AgentHomeManager({ hostStorageRoot: path.join(box.cwd, 'homes') }), agentSessionHandoffs: handoffs,
     deviceId: 'device-1', productId: 'opencode-test', storeDir: path.join(box.cwd, 'store'),
     send: envelope => { sent.push(envelope); }, approvalRegistry: new ApprovalRegistry(), runWithoutAsking: true,

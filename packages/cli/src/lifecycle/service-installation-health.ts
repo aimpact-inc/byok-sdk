@@ -1,8 +1,12 @@
 import { promises as fs } from 'node:fs';
 import { createConnection } from 'node:net';
 import path from 'node:path';
-import { connectControlClient } from '@byok-sdk/device';
-import { type ControlStatusResult, controlEndpointPath, controlTokenPath } from '@byok-sdk/device';
+import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
+import {
+  type ControlStatusResult,
+  controlEndpointPath,
+  controlTokenPath,
+} from '@byok-sdk/device/internal/cli-control';
 import { type DaemonLifecycle, daemonLifecycleHealth } from '@byok-sdk/device';
 import { OwnedProcessLedger, OwnedProcessResidueError } from '@byok-sdk/device';
 import {
@@ -10,7 +14,7 @@ import {
   type DaemonOwnerLease,
   DaemonOwnerReclaimingError,
   acquireDaemonOwner,
-} from '@byok-sdk/device';
+} from '@byok-sdk/device/internal/cli-control';
 import {
   type PathMutationGate,
   PathMutationGateBusyError,

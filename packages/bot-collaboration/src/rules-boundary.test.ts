@@ -9,13 +9,14 @@ import { code, imports } from './import-scan.test-support';
  * #884: the K4 root entry loads `node:sqlite` and `node:async_hooks`, so the rules never import it.
  */
 const RULES = new URL('./rules/', import.meta.url);
-const K4_CANONICAL = new URL('../../../packages/server/src/execution-core/canonical.ts', import.meta.url);
-const K4 = '@byok-sdk/server/execution-core/canonical';
+const K4_CANONICAL = new URL('../../../packages/kernel/src/execution-core/canonical.ts', import.meta.url);
+const K4 = '@byok-sdk/kernel';
 const K4_NAMES = new Set(['hash', 'canonical']);
 const HOST_STATE = /\b(?:LedgerState|HostLedger|stateOf|CollaborationState)\b/;
 
 function violations(file: string, source: string): string[] {
-  const allowed = ({ from, names }: { from: string; names?: string[] }) => from === '@byok-sdk/protocol'
+  const allowed = ({ from, names }: { from: string; names?: string[] }) => from === '@byok-sdk/wire'
+    || from === '../handoff-pack.js'
     || from === K4 && !!names?.length && names.every(name => K4_NAMES.has(name))
     || from.startsWith('./') && !from.includes('..')
     || file.endsWith('.test.ts') && from === 'vitest';
@@ -44,7 +45,7 @@ it('finds a boundary break in each import form that it reads', () => {
     'sample.ts: @byok-sdk/server/execution-core', 'sample.ts: vitest {expect}', 'sample.ts: node:fs', 'sample.ts: ./../team',
     'sample.ts: names Host ledger state',
   ]);
-  expect(violations('sample.test.ts', "import { expect } from 'vitest';\nimport { canonical, hash } from '@byok-sdk/server/execution-core/canonical';")).toEqual([]);
+  expect(violations('sample.test.ts', "import { expect } from 'vitest';\nimport { canonical, hash } from '@byok-sdk/kernel';")).toEqual([]);
   expect(violations('sample.ts', "import { hash } from '@byok-sdk/server/execution-core';"))
     .toEqual(['sample.ts: @byok-sdk/server/execution-core {hash}']);
 });

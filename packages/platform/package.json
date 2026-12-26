@@ -52,6 +52,7 @@
     "koffi": "3.3.7"
   },
   "devDependencies": {
+    "@botiverse/oar": "0.159.1",
     "@byok-sdk/device": "workspace:*",
     "@byok-sdk/runtime": "workspace:*",
     "@byok-sdk/worker": "workspace:*"

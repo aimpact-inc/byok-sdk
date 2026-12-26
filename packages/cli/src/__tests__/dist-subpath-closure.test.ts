@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-const PACKAGE_ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const PACKAGE_ROOT = fileURLToPath(new URL('../../../worker/', import.meta.url));
 const DIST = path.join(PACKAGE_ROOT, 'dist');
 
 function staticImports(source: string): string[] {

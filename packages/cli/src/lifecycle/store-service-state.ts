@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { inspectDaemonStoreLock } from '@byok-sdk/device';
+import { inspectDaemonStoreLock } from '@byok-sdk/device/internal/cli-control';
 import { resolvePathWithoutCreate } from '@byok-sdk/platform';
 import { type LaunchdDeps, queryLaunchdService } from '@byok-sdk/platform';
 import { type ServiceManagerQuery, sanitizeServiceName } from '@byok-sdk/platform';

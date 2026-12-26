@@ -35,7 +35,7 @@ import type { TokenSigner } from './auth/tokens.js';
 import type { InboundRefusalReason } from './inbound.js';
 import type { WakeConsumer } from '@byok-sdk/store';
 import type { RateLimiterOptions } from '@byok-sdk/store';
-import type { ByokServerStorage } from '@byok-sdk/store/sqlite';
+import type { ByokServerStorage } from '@byok-sdk/store';
 import type { HostMcpTaskContextOptions } from './task-assertion.js';
 
 export type { ByokServerStorage };

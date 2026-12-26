@@ -177,8 +177,8 @@ describe('package-owned migration verification', () => {
     );
   });
 
-  it('defaults to the migration projection shipped beside the built root entry', async () => {
-    const built = (await import(new URL('../../dist/index.js', import.meta.url).href)) as {
+  it('defaults to the migration projection shipped beside the built postgres/migrate entry', async () => {
+    const built = (await import(new URL('../../dist/postgres-migrate.js', import.meta.url).href)) as {
       migrationsDir(): string;
       verifyMigrations(pool: Pool): Promise<readonly LedgerRow[]>;
     };

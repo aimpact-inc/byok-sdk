@@ -33,8 +33,8 @@ const PACKAGES_URL = new URL('../../../', import.meta.url);
 
 /** The surviving files that each held their own copy of the literal before this authority existed. */
 const FORMER_DEFINITION_SITES = [
-  'client/src/daemon/device-keys.ts',
-  'cloud/src/auth/verify.ts',
+  'device/src/daemon/device-keys.ts',
+  'host/src/auth/verify.ts',
 ] as const;
 
 describe('nonce signing domain', () => {
@@ -66,7 +66,7 @@ describe('nonce signing domain', () => {
       // …and the public surface of each package is unchanged: the name still
       // resolves there, now as core's binding.
       expect(source, `${site} no longer exports NONCE_SIGNING_DOMAIN`).toMatch(
-        /export\s*\{[^}]*NONCE_SIGNING_DOMAIN[^}]*\}\s*from\s*'@byok-sdk\/core'/,
+        /export\s*\{[^}]*NONCE_SIGNING_DOMAIN[^}]*\}\s*from\s*'@byok-sdk\/wire'/,
       );
     }
   });

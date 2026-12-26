@@ -50,14 +50,8 @@ const SQLITE_SCHEMA_VERSION = '12';
 /** Matches the current wire major; pinned to `PROTOCOL_VERSION` by `mailbox-protocol.test.ts` and injected by Host. */
 const SQLITE_WIRE_EPOCH = 9;
 
-/** Storage authority of the embedded server. */
-export interface ByokServerStorage {
-  readonly kind: 'sqlite';
-  /** File-backed SQLite database. `:memory:` is accepted for tests only. */
-  readonly path: string;
-  /** Lifetime of signed blob upload/download URLs. Default 15 minutes. */
-  readonly urlTtlMs?: number;
-}
+import type { ByokServerStorage } from '../../store-compatibility.js';
+export type { ByokServerStorage };
 
 export interface SqliteEmbeddedStoreOptions {
   readonly path: string;

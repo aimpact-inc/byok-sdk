@@ -270,7 +270,7 @@ async function prompt(message) {
   if (input === 'hold' || process.env.FAKE_ACP_HANG === '1') { pending.set(message.id, 'hold'); return; }
   if (input === 'hold-silent') { pending.set(message.id, 'silent'); return; }
   if (input === 'orphan-tool') {
-    const tree = new URL('./process-tree-descendant.mjs', import.meta.url).pathname;
+    const tree = new URL('../../../../platform/src/__tests__/fixtures/process-tree-descendant.mjs', import.meta.url).pathname;
     toolParent = spawn(process.execPath, [tree, process.env.FAKE_ACP_TOOL_TREE, String(process.pid), '0', '', '1'], { stdio: 'ignore' });
     pending.set(message.id, 'hold');
     return;

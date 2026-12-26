@@ -23,7 +23,7 @@ const pin = readClientPiRuntimePin();
 if (pin === undefined) throw new Error('packages/client/package.json has no byok.piRuntimePin');
 const mode = contractMode();
 // The ordinary RPC host the daemon launches; `bun run build` writes it.
-const rpcHost = path.resolve(import.meta.dirname, '../../../dist/bin/byok-pi-rpc.js');
+const rpcHost = path.resolve(import.meta.dirname, '../../../../cli/dist/bin/byok-pi-rpc.js');
 const turnAdapter = (options: PiAdapterOptions = {}) => new PiAdapter({ resolveBin: () => ({ command: rpcHost, source: 'package' }), ...options });
 const PROJECT_MARKER = 'BYOK-CONTRACT-PI-PROJECT-91c4';
 const USER_MARKER = 'BYOK-CONTRACT-PI-USER-0d6b';

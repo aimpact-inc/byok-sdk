@@ -21,7 +21,7 @@ import {
   deviceAssertionSigningInput,
   taskAssertionSigningInput,
 } from '@byok-sdk/wire';
-import { generateEd25519KeyPair, signEd25519 } from '@byok-sdk/wire';
+import { generateEd25519KeyPair, signEd25519 } from '@byok-sdk/wire/crypto';
 import {
   authenticateHostedDeviceAssertion,
   authenticateHostedTaskAssertion,

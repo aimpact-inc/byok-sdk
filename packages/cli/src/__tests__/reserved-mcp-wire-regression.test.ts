@@ -39,7 +39,7 @@ import { AGENT_MESSAGE_TOOL_NAME, AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runti
 /** The commit the frozen bytes below were captured from: `codex/c07-g4b-merge`, not `main`. */
 const BASELINE_CAPTURE_SHA = '5fd5e503';
 
-const BASELINE_FILE = fileURLToPath(new URL('./fixtures/reserved-mcp-wire-baseline.json', import.meta.url));
+const BASELINE_FILE = fileURLToPath(new URL('../../../device/src/__tests__/fixtures/reserved-mcp-wire-baseline.json', import.meta.url));
 
 const UPDATING = process.env.BYOK_UPDATE_RESERVED_MCP_WIRE_BASELINE === '1';
 

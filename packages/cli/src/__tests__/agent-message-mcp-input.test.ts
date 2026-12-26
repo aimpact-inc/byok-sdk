@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AGENT_MESSAGE_TOOLS, handleAgentMessageToolCall } from '../bin/agent-message-mcp-server.js';
-import { parseAgentMessagePublishParams } from '@byok-sdk/device';
+import { parseAgentMessagePublishParams } from '@byok-sdk/device/internal/cli-control';
 import { AGENT_MESSAGE_TOOL_NAME } from '@byok-sdk/runtime';
 
 // The offer's message contract fixes the content type. Offering the model a choice the offer refuses made
