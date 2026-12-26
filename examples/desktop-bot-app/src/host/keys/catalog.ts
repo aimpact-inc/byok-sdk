@@ -1,12 +1,12 @@
 import type { BotExecutionTemplate } from '@byok-sdk/bot-collaboration';
 import { exactProviderProfileBinding, inspectProviderProfileStore, SqliteProviderProfileStore, type ModelProviderProfile } from '@byok-sdk/keys';
-import { isLogicalModelId, MODEL_PROFILES } from '@byok-sdk/protocol';
+import { isLogicalModelId, MODEL_PROFILES, type ModelProfile } from '@byok-sdk/protocol';
 
-/** Matches a Pi provider profile's configured model to a built-in SDK logical model id, when one exists (ADR-064 D2). */
-function piLogicalModelId(model: string): string | undefined {
-  if (isLogicalModelId(model)) return model;
+/** Matches a Pi provider profile's configured model to a built-in SDK logical model profile, when one exists (ADR-064 D2). */
+function piModelProfile(model: string): ModelProfile | undefined {
+  if (isLogicalModelId(model)) return MODEL_PROFILES[model];
   for (const profile of Object.values(MODEL_PROFILES)) {
-    if (profile.routes.some(route => route.runtimeId === 'pi' && route.model === model)) return profile.id;
+    if (profile.routes.some(route => route.runtimeId === 'pi' && route.model === model)) return profile;
   }
   return undefined;
 }
@@ -23,10 +23,10 @@ export function catalogEntryFor(profile: ModelProviderProfile, base: BotExecutio
   if (target.lane !== 'harness' || target.harnessId !== 'pi') throw new Error('A provider profile pins only Pi entries');
   if (profile.pi_model === undefined) return undefined;
   const binding = exactProviderProfileBinding(profile);
-  const logicalModelId = piLogicalModelId(profile.model);
+  const modelProfile = piModelProfile(profile.model);
   return {
     ...base,
-    ...(logicalModelId === undefined ? {} : { logicalModelId }),
+    ...(modelProfile === undefined ? {} : { logicalModelId: modelProfile.id, modelProfile }),
     payload: { ...base.payload, target: {
       lane: 'harness', harnessId: 'pi', selection: {
         mode: 'byok-profile',

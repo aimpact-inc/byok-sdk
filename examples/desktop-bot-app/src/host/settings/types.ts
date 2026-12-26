@@ -221,7 +221,7 @@ export interface ProviderModelView {
   /** Whether the runtime admits this row's catalog template now; false when there is no template. */
   readonly admitted: boolean;
   readonly keyProfile: boolean;
-  /** App-level merged effective profile (`mergeModelProfile(logicalModelId, configuration.overlays?.[id])`). */
+  /** App-level merged effective profile (`mergeModelProfileBase(modelProfile, logicalModelId, configuration.overlays?.[id])`). */
   readonly effective: EffectiveModelProfile;
   /** Latest sanitized quota read for `(deviceId, runtime)`, when present. */
   readonly quota?: ProviderQuotaSummary;

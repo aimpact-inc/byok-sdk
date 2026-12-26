@@ -102,6 +102,10 @@ describe('readPluginPackage', () => {
     ['double dot name', JSON.stringify({ $schema: PLUGIN_SCHEMA_1_1_0, name: 'too..dots' }), 'invalid_name'],
     ['leading hyphen name', JSON.stringify({ $schema: PLUGIN_SCHEMA_1_1_0, name: '-start' }), 'invalid_name'],
     ['65-char name', JSON.stringify({ $schema: PLUGIN_SCHEMA_1_1_0, name: 'a'.repeat(65) }), 'invalid_name'],
+    ['Windows reserved device name (con)', JSON.stringify({ $schema: PLUGIN_SCHEMA_1_1_0, name: 'con' }), 'invalid_name'],
+    ['Windows reserved device stem (nul.plugin)', JSON.stringify({ $schema: PLUGIN_SCHEMA_1_1_0, name: 'nul.plugin' }), 'invalid_name'],
+    ['Windows reserved device name (com1)', JSON.stringify({ $schema: PLUGIN_SCHEMA_1_1_0, name: 'com1' }), 'invalid_name'],
+    ['Windows reserved device name (lpt9)', JSON.stringify({ $schema: PLUGIN_SCHEMA_1_1_0, name: 'lpt9' }), 'invalid_name'],
     ['bad keywords type', JSON.stringify({ $schema: PLUGIN_SCHEMA_1_1_0, name: 'ok', keywords: [1] }), 'invalid_schema'],
     ['unknown author field', JSON.stringify({ $schema: PLUGIN_SCHEMA_1_1_0, name: 'ok', author: { handle: '@x' } }), 'invalid_schema'],
     ['non-object extensions value', JSON.stringify({ $schema: PLUGIN_SCHEMA_1_1_0, name: 'ok', extensions: { 'com.example.x': 'bad' } }), 'invalid_schema'],
@@ -405,6 +409,7 @@ describe('readPluginPackage', () => {
     const claude = await makeTmpDir('plugin-claude-');
     await writeTree(claude, {
       '.claude-plugin/plugin.json': JSON.stringify({ name: 'claude-pkg', version: '1.0.0', commands: './commands', hooks: './hooks/hooks.json' }),
+      'hooks/hooks.json': '{}',
       '.mcp.json': JSON.stringify({
         remote: { type: 'http', url: 'https://claude.example.com/mcp' },
         local: { command: 'npx', args: ['-y', 'srv'] },
@@ -419,6 +424,8 @@ describe('readPluginPackage', () => {
     expect(claudeRes.plugin.skills.map(s => s.id)).toEqual(['c-skill']);
     expect(claudeRes.plugin.mcpServers.map(s => s.name)).toEqual(['remote']);
     expect(claudeRes.plugin.problems).toEqual(expect.arrayContaining([
+      expect.objectContaining({ component: 'manifest', id: 'hooks', code: 'hooks_unsupported' }),
+      expect.objectContaining({ component: 'manifest', id: 'hooks/hooks.json', code: 'hooks_unsupported' }),
       expect.objectContaining({ component: 'mcp', id: 'local', code: 'mcp_unsupported_transport' }),
       expect.objectContaining({ component: 'mcp', id: 'legacy', code: 'mcp_unsupported_transport' }),
     ]));
@@ -457,5 +464,38 @@ describe('readPluginPackage', () => {
     const escMcpRes = await readPluginPackage(badMcpPath);
     expect(escMcpRes.ok).toBe(false);
     if (!escMcpRes.ok) expect(escMcpRes.problems[0]).toMatchObject({ component: 'manifest', code: 'path_escape' });
+
+    const reservedSkillsPath = await makeTmpDir('plugin-reserved-skills-path-');
+    await writeTree(reservedSkillsPath, { '.claude-plugin/plugin.json': JSON.stringify({ name: 'win-path', skills: './con' }) });
+    const resSkillsPath = await readPluginPackage(reservedSkillsPath);
+    expect(resSkillsPath.ok).toBe(false);
+    if (!resSkillsPath.ok) expect(resSkillsPath.problems[0]).toMatchObject({ component: 'manifest', code: 'path_escape' });
+  });
+
+  it('reports hooks.json and hooks/hooks.json as non-fatal hooks_unsupported and skips Windows reserved skill names', async () => {
+    const root = await makeTmpDir('plugin-hooks-win-');
+    await writeTree(root, {
+      'plugin.json': VALID_MANIFEST,
+      'hooks.json': JSON.stringify({ hooks: {} }),
+      'hooks/hooks.json': JSON.stringify({ hooks: {} }),
+      'skills/good/SKILL.md': VALID_SKILL('good'),
+      ...(process.platform === 'win32' ? {} : {
+        'skills/nul/SKILL.md': VALID_SKILL('nul'),
+        'skills/aux.skill/SKILL.md': VALID_SKILL('aux.skill'),
+      }),
+    });
+
+    const result = await readPluginPackage(root);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.plugin.skills.map(s => s.id)).toEqual(['good']);
+    expect(result.plugin.problems).toEqual(expect.arrayContaining([
+      expect.objectContaining({ component: 'manifest', id: 'hooks.json', code: 'hooks_unsupported' }),
+      expect.objectContaining({ component: 'manifest', id: 'hooks/hooks.json', code: 'hooks_unsupported' }),
+      ...(process.platform === 'win32' ? [] : [
+        expect.objectContaining({ component: 'skills', id: 'nul', code: 'invalid_name' }),
+        expect.objectContaining({ component: 'skills', id: 'aux.skill', code: 'invalid_name' }),
+      ]),
+    ]));
   });
 });

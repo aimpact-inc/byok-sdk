@@ -11,6 +11,7 @@ import {
   type ModelProviderSecretName, type ProviderConfiguration, type ProviderStatus, type SecretStore,
 } from '@byok-sdk/keys';
 import type { RuntimeAdapter } from '@byok-sdk/client';
+import { MODEL_PROFILES } from '@byok-sdk/protocol';
 import type { ExecutionTemplate } from '@byok-sdk/server/execution-core';
 import { executionCatalog } from '../host/conversation/catalog.ts';
 import { CREATE_BOT_GUIDANCE } from '../host/conversation/create-bot-guidance.ts';
@@ -88,6 +89,11 @@ describe('custody child', () => {
       selection: { mode: 'byok-profile', providerProfile: { profileRef: 'writer', profileRevision: status.profile_revision, profileHash: status.profile_hash,
         requiredCapabilities: [] } },
     });
+    expect(catalogEntryFor({ ...profile!, model: 'zai/glm-5.3-flash' }, base)).toMatchObject({
+      logicalModelId: 'glm-5.3-flash',
+      modelProfile: MODEL_PROFILES['glm-5.3-flash'],
+    });
+    expect(catalogEntryFor(profile!, base)?.modelProfile).toBeUndefined();
     // K8's catalog: the composed runtimes, then one pinned Pi entry per profile Pi can launch; nothing for a profile without
     // pi_model, and none at all without the Pi adapter.
     const { pi_model: _piModel, ...withoutPi } = profile!;
@@ -104,9 +110,10 @@ describe('custody child', () => {
     const withProviders = executionCatalog(brand, 'device', [subscribed], []);
     expect(withProviders.choices.map(choice => choice.id)).toEqual(['claude']);
     expect(withProviders.providers.map(choice => choice.id)).toEqual(['claude:opus', 'claude:sonnet', 'claude:fable', 'claude:haiku']);
-    expect(withProviders.models['claude:opus']).toMatchObject({ logicalModelId: 'opus',
+    expect(withProviders.models['claude:opus']).toMatchObject({ logicalModelId: 'opus', modelProfile: MODEL_PROFILES.opus,
       payload: { target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'subscription', modelId: 'opus' } } } });
     expect(withProviders.models.claude!.logicalModelId).toBeUndefined();
+    expect(withProviders.models.claude!.modelProfile).toBeUndefined();
     expect((withProviders.models['claude:opus']!.payload.target as { effort?: string }).effort).toBeUndefined();
     const effortful = { descriptor: { ...subscribed.descriptor, supportsEffort: true } } as unknown as Pick<RuntimeAdapter, 'descriptor'>;
     expect(executionCatalog(brand, 'device', [effortful], []).models['claude:opus']!.payload.target).toMatchObject({ effort: 'high' });

@@ -2,11 +2,17 @@ import { promises as fsp, type Stats } from 'node:fs';
 import path from 'node:path';
 import { GRANTABLE_MCP_SERVER_NAME, isReservedMcpServerName } from '@byok-sdk/client';
 import { parseLocalSkillEntry, SKILL_PACK_ENTRY_PATH, SKILL_PACK_FILE_MAX_BYTES } from '@byok-sdk/core';
+import { withinRoot } from './copy.ts';
 
 export const PLUGIN_SCHEMA_1_1_0 = 'https://agent-plugins.org/schemas/1.1.0/plugin.schema.json';
 export const MCP_SCHEMA_1_1_0 = 'https://agent-plugins.org/schemas/1.1.0/mcp.schema.json';
 
 const PLUGIN_NAME = /^[a-z0-9](?:[a-z0-9.-]{0,62}[a-z0-9])?$/u;
+const WINDOWS_RESERVED_DEVICES = new Set<string>([
+  'con', 'prn', 'aux', 'nul',
+  'com1', 'com2', 'com3', 'com4', 'com5', 'com6', 'com7', 'com8', 'com9',
+  'lpt1', 'lpt2', 'lpt3', 'lpt4', 'lpt5', 'lpt6', 'lpt7', 'lpt8', 'lpt9',
+]);
 const MANIFEST_STRINGS = ['displayName', 'version', 'description', 'homepage', 'repository', 'license', 'privacyPolicyUrl', 'termsOfServiceUrl'] as const;
 const MANIFEST_FIELDS = new Set<string>(['$schema', 'name', 'author', 'keywords', 'extensions', ...MANIFEST_STRINGS]);
 const VENDOR_META_FIELDS = new Set<string>([
@@ -30,7 +36,7 @@ const utf8 = new TextDecoder('utf-8', { fatal: true });
 export type PluginProblemComponent = 'manifest' | 'skills' | 'mcp';
 export type PluginProblemCode =
   | 'path_escape' | 'unreadable' | 'wrong_file_kind' | 'size_limit_exceeded' | 'invalid_json' | 'invalid_schema'
-  | 'unsupported_schema_version' | 'unknown_field' | 'invalid_name' | 'skill_invalid_frontmatter'
+  | 'unsupported_schema_version' | 'unknown_field' | 'hooks_unsupported' | 'invalid_name' | 'skill_invalid_frontmatter'
   | 'mcp_unsupported_transport' | 'mcp_invalid_server_name'
   | 'mcp_invalid_url' | 'mcp_invalid_header';
 
@@ -64,7 +70,12 @@ const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isExtensions = (v: unknown): boolean => isRecord(v) && Object.values(v).every(isRecord);
 const fsCode = (e: unknown): string => typeof e === 'object' && e !== null && typeof (e as { code?: unknown }).code === 'string' ? (e as { code: string }).code : 'EIO';
-const withinRoot = (root: string, candidate: string): boolean => candidate === root || candidate.startsWith(root.endsWith(path.sep) ? root : `${root}${path.sep}`);
+
+/** True when the dot-delimited stem of `name` is a Windows reserved device name (case-insensitive). */
+export function isWindowsReservedDeviceName(name: string): boolean {
+  const stem = name.split('.', 1)[0] ?? name;
+  return WINDOWS_RESERVED_DEVICES.has(stem.toLowerCase());
+}
 
 function recordError(problems: PluginProblem[], component: PluginProblemComponent, id: string | null, error: unknown): void {
   if (error instanceof PluginReadError) problems.push({ component, id: error.id ?? id, code: error.code, message: error.message });
@@ -107,7 +118,7 @@ function normalizeVendorRelPath(field: string, raw: string): string {
   const trimmed = raw.endsWith('/') ? raw.slice(0, -1) : raw;
   const parts = trimmed.split('/');
   while (parts[0] === '.') parts.shift();
-  if (parts.length === 0 || parts.some(seg => seg.length === 0 || seg === '.' || seg === '..')) {
+  if (parts.length === 0 || parts.some(seg => seg.length === 0 || seg === '.' || seg === '..' || isWindowsReservedDeviceName(seg))) {
     fail('path_escape', `unsafe relative path in "${field}"`, field);
   }
   return parts.join('/');
@@ -133,7 +144,16 @@ function parseManifest(
       warnings.push({ component: 'manifest', id: key, code: 'unknown_field', message: `unknown top-level manifest field "${key}" was ignored` });
     }
   }
-  if (typeof raw.name !== 'string' || !PLUGIN_NAME.test(raw.name) || raw.name.includes('--') || raw.name.includes('..')) {
+  if (isVendor && raw.hooks !== undefined && raw.hooks !== null) {
+    warnings.push({ component: 'manifest', id: 'hooks', code: 'hooks_unsupported', message: 'manifest "hooks" are not supported and will not be loaded' });
+  }
+  if (
+    typeof raw.name !== 'string'
+    || !PLUGIN_NAME.test(raw.name)
+    || raw.name.includes('--')
+    || raw.name.includes('..')
+    || isWindowsReservedDeviceName(raw.name)
+  ) {
     fail('invalid_name', `invalid plugin name ${JSON.stringify(raw.name)}`, 'name');
   }
   const manifest: Record<string, unknown> = raw.$schema === undefined ? { name: raw.name } : { $schema: PLUGIN_SCHEMA_1_1_0, name: raw.name };
@@ -182,6 +202,7 @@ function parseManifest(
 
 /** Checks only what makes a folder a Skill. The Skill library checks its files when a Skill is installed. */
 async function readOneSkill(realRoot: string, id: string, dir: string): Promise<PluginSkill | undefined> {
+  if (isWindowsReservedDeviceName(id)) fail('invalid_name', `invalid skill name ${JSON.stringify(id)}`);
   const names = await fsp.readdir(dir).catch(e => fail('unreadable', `skills/${id} cannot be read (${fsCode(e)})`));
   // Check exact casing from readdir so case-insensitive filesystems (macOS APFS) do not treat `skill.md` as `SKILL.md`.
   if (!names.includes(SKILL_PACK_ENTRY_PATH)) return undefined;
@@ -213,6 +234,7 @@ async function readSkillsContainer(
   for (const entry of entries) {
     if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
     try {
+      if (isWindowsReservedDeviceName(entry.name)) fail('invalid_name', `invalid skill name ${JSON.stringify(entry.name)}`);
       const child = await inspectPath(realRoot, path.join(dirReal, entry.name), `${containerLabel}/${entry.name}`);
       if (child === undefined || !child.stats.isDirectory()) continue;
       const skill = await readOneSkill(realRoot, entry.name, child.realPath);
@@ -357,6 +379,17 @@ async function readMcpServers(
   return servers;
 }
 
+async function readUnsupportedHooks(realRoot: string, problems: PluginProblem[]): Promise<void> {
+  for (const rel of ['hooks.json', 'hooks/hooks.json'] as const) {
+    try {
+      const loc = await inspectPath(realRoot, path.join(realRoot, rel), rel);
+      if (loc !== undefined) {
+        problems.push({ component: 'manifest', id: rel, code: 'hooks_unsupported', message: `${rel} is not supported and will not be loaded` });
+      }
+    } catch (e) { recordError(problems, 'manifest', rel, e); }
+  }
+}
+
 /** Reads one Agent Plugins 1.1.0 or vendor plugin directory into plain data, isolating non-fatal component failures. */
 export async function readPluginPackage(root: string): Promise<PluginPackageReadResult> {
   const problems: PluginProblem[] = [];
@@ -381,6 +414,7 @@ export async function readPluginPackage(root: string): Promise<PluginPackageRead
     const err = e instanceof PluginReadError ? e : new PluginReadError('unreadable', `plugin root cannot be opened (${fsCode(e)})`);
     return { ok: false, problems: [{ component: 'manifest', id: err.id, code: err.code, message: err.message }] };
   }
+  await readUnsupportedHooks(realRoot, problems);
   const skills = await readSkills(realRoot, parsed.skillPaths, problems);
   return {
     ok: true,

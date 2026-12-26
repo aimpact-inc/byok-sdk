@@ -3,13 +3,23 @@ import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { GRANTABLE_MCP_SERVER_NAME, isReservedMcpServerName } from '@byok-sdk/client';
 import { CONFIGURED_SKILLS_MAX_ITEMS, CONFIGURED_TOOLSETS_MAX_ITEMS, SkillIdSchema, ToolsetIdSchema } from '@byok-sdk/protocol';
-import { BRAVE } from '../tools/connections.ts';
 import { copySkillFolder, PluginCopyError, type CopiedFileDigest } from './copy.ts';
-import { readPluginPackage, type PluginMcpServer, type PluginPackage } from './reader.ts';
-import type { PluginInstallProblem, PluginProblemComponent } from './types.ts';
+import { readPluginPackage, type PluginMcpServer, type PluginPackage, type PluginProblemComponent } from './reader.ts';
 
-const isValidServerId = (name: string): boolean =>
-  name !== BRAVE && ToolsetIdSchema.safeParse(name).success && GRANTABLE_MCP_SERVER_NAME.test(name) && !isReservedMcpServerName(name);
+export interface PluginInstallProblem {
+  readonly component: PluginProblemComponent;
+  readonly id: string | null;
+  readonly code: string;
+  readonly message: string;
+}
+
+export interface StagePluginOptions {
+  /** Product-reserved MCP server names that plugins may not claim (mirrors Rust `Plugins::reserve_toolset`). */
+  readonly reservedServerNames?: ReadonlySet<string>;
+}
+
+const isValidServerId = (name: string, reservedServerNames?: ReadonlySet<string>): boolean =>
+  !reservedServerNames?.has(name) && ToolsetIdSchema.safeParse(name).success && GRANTABLE_MCP_SERVER_NAME.test(name) && !isReservedMcpServerName(name);
 export const pluginIssue = (component: PluginProblemComponent, id: string | null, code: string, message: string): PluginInstallProblem =>
   ({ component, id, code, message });
 export const serverIssue = (name: string, code: string): PluginInstallProblem => pluginIssue(
@@ -25,7 +35,11 @@ export type StagePluginResult =
  * Reads one plugin folder, copies its valid Skills into `createCopyDir(name)`, and hashes what an install would use: the
  * bytes that were copied, never the source. `servers` are those that can be installed. Used by the check and the install.
  */
-export async function stagePluginPackage(folderPath: string, createCopyDir: (pluginName: string) => string | Promise<string>): Promise<StagePluginResult> {
+export async function stagePluginPackage(
+  folderPath: string,
+  createCopyDir: (pluginName: string) => string | Promise<string>,
+  options?: StagePluginOptions,
+): Promise<StagePluginResult> {
   const sourceRead = await readPluginPackage(folderPath);
   if (!sourceRead.ok) return { ok: false, problems: sourceRead.problems };
   const pkg = sourceRead.plugin;
@@ -56,7 +70,7 @@ export async function stagePluginPackage(folderPath: string, createCopyDir: (plu
   const servers: PluginMcpServer[] = [];
   for (const server of pkg.mcpServers) {
     const code = Object.keys(server.headers).length > 0 ? 'mcp_unsupported_headers'
-      : !isValidServerId(server.name) ? 'name_invalid'
+      : !isValidServerId(server.name, options?.reservedServerNames) ? 'name_invalid'
         : servers.length >= CONFIGURED_TOOLSETS_MAX_ITEMS ? 'mcp_toolset_limit_exceeded' : undefined;
     if (code === undefined) servers.push(server);
     else problems.push(serverIssue(server.name, code));

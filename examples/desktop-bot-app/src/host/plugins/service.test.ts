@@ -19,7 +19,7 @@ import { skillsFile, skillsStore } from '../settings/skills-store.ts';
 import {
   canBotTakeEntry, HostStore, newBotDefaults, USER_BOT_SKILLS_MAX, USER_BOT_TOOLSETS_MAX, type BotEntryEligibility,
 } from '../store/store.ts';
-import { remoteSecrets, ToolConnections } from '../tools/connections.ts';
+import { BRAVE, remoteSecrets, ToolConnections } from '../tools/connections.ts';
 import { toolsDomain } from '../tools/domain.ts';
 import { pluginsDomain } from './domain.ts';
 import { installPluginConnector, resolveBotPluginFolder } from './creator.ts';
@@ -642,7 +642,8 @@ describe('PluginsService', () => {
       name: 'alpha', version: '1.0.0', skills: [{ id: 'greet', body: 'Hello v1.' }], servers: { srv: { url: URL1 } },
     });
     const checkCopy = path.join(f.root, 'tmp-check-1');
-    const staged = await stagePluginPackage(pkg, () => checkCopy);
+    const reserved = { reservedServerNames: new Set([BRAVE]) };
+    const staged = await stagePluginPackage(pkg, () => checkCopy, reserved);
     await rm(checkCopy, { recursive: true, force: true });
     expect(staged.ok).toBe(true);
     if (!staged.ok) throw new Error('expected staged');
@@ -652,7 +653,7 @@ describe('PluginsService', () => {
       name: 'beta', version: '1.0.0', skills: [{ id: 'greet', body: 'Original.' }], servers: { srv: { url: URL1 } },
     });
     const check2 = path.join(f.root, 'tmp-check-2');
-    const staged2 = await stagePluginPackage(pkgChanged, () => check2);
+    const staged2 = await stagePluginPackage(pkgChanged, () => check2, reserved);
     await rm(check2, { recursive: true, force: true });
     if (!staged2.ok) throw new Error('expected staged2');
 
@@ -662,7 +663,7 @@ describe('PluginsService', () => {
     expect(await access(path.join(pluginsCopyRoot(f.root), 'beta')).then(() => true, () => false)).toBe(false);
 
     const check3 = path.join(f.root, 'tmp-check-3');
-    const staged3 = await stagePluginPackage(pkgChanged, () => check3);
+    const staged3 = await stagePluginPackage(pkgChanged, () => check3, reserved);
     await rm(check3, { recursive: true, force: true });
     if (!staged3.ok) throw new Error('expected staged3');
     await writeFile(path.join(pkgChanged, 'mcp.json'), JSON.stringify({
@@ -715,7 +716,7 @@ describe('PluginsService', () => {
     const runDir = path.join(agentHomes, 'bot-1', '.byok', 'runs', 'run-1');
     const pkg = await writePluginFolder(runDir, 'gamma', { name: 'gamma', version: '1.2.0', skills: [{ id: 'helper' }], servers: { keyed: { url: 'https://keyed.example/v1', headers: { 'X-Key': 'v' } }, open: { url: 'https://open.example/v1' } } });
     const tmpStage = path.join(f.root, 'stage-gamma');
-    const staged = await stagePluginPackage(pkg, () => tmpStage);
+    const staged = await stagePluginPackage(pkg, () => tmpStage, { reservedServerNames: new Set([BRAVE]) });
     await rm(tmpStage, { recursive: true, force: true });
     if (!staged.ok) throw new Error('expected staged');
     // The check already names what the install will leave out.
@@ -939,5 +940,30 @@ describe('PluginsService', () => {
     await expect(f.live.pluginHandlers['plugins.remove']({ name: 'acme' })).rejects.toThrow('simulated mcp-toolsets.json write failure');
     await f.live.pluginHandlers['plugins.setEnabled']({ name: 'acme', enabled: true });
     expect(f.live.decisions()).toEqual({ docs: 'ask' });
+  });
+
+  it('rejects product-reserved server names via stagePluginPackage options and PluginsService.install', async () => {
+    const f = await setup();
+    const pkg = await writePluginFolder(f.root, 'reserved-srv', {
+      name: 'reserved-test',
+      skills: [{ id: 'greet' }],
+      servers: { [BRAVE]: { url: 'https://brave.example/mcp' }, allowed: { url: 'https://allowed.example/mcp' } },
+    });
+
+    const openCopy = path.join(f.root, 'stage-open');
+    const unstaged = await stagePluginPackage(pkg, () => openCopy);
+    await rm(openCopy, { recursive: true, force: true });
+    expect(unstaged.ok).toBe(true);
+    if (!unstaged.ok) return;
+    expect(unstaged.servers.map(s => s.name)).toEqual(['allowed', BRAVE]);
+
+    const res = await f.live.pluginHandlers['plugins.addFolder']({ path: pkg });
+    expect(res).toMatchObject({
+      ok: true,
+      plugin: {
+        servers: [{ name: 'allowed', toolsetId: 'allowed', state: 'usable' }],
+        problems: [expect.objectContaining({ component: 'mcp', id: BRAVE, code: 'name_invalid' })],
+      },
+    });
   });
 });

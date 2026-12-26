@@ -8,7 +8,7 @@ import path from 'node:path';
 import { TeamModeError, type ProviderConfiguration } from '@byok-sdk/bot-collaboration';
 import { autonomyOf, stateOf, ThreadError, turnIntentKey, wouldDoRows, type DraftChoices } from '@byok-sdk/bot-collaboration/host-kit';
 import type { RuntimeModelEntry } from '@byok-sdk/client/adapters';
-import { mergeModelProfile } from '@byok-sdk/protocol';
+import { mergeModelProfileBase } from '@byok-sdk/protocol';
 import { occurrenceIntentKey } from '@byok-sdk/server/execution-core';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
 import brand from '../../../brand.config.ts';
@@ -391,7 +391,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
         && descriptor.capabilities.resume === true
         && descriptor.capabilities.durableLane !== true;
       const overlay = configuration.overlays && Object.hasOwn(configuration.overlays, choice.id) ? configuration.overlays[choice.id] : undefined;
-      const effective = mergeModelProfile(template.logicalModelId, overlay);
+      const effective = mergeModelProfileBase(template.modelProfile, template.logicalModelId, overlay);
       const rawUsage = nativeDefault ? undefined : usage[hash([deviceId, choice.runtime])];
       const quota: ProviderQuotaSummary | undefined = rawUsage === undefined ? undefined : rawUsage.kind === 'available'
         ? {

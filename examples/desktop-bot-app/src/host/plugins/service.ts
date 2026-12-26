@@ -5,7 +5,7 @@ import { CONFIGURED_SKILLS_MAX_ITEMS } from '@byok-sdk/protocol';
 import type { PermissionsController } from '../permissions/domain.ts';
 import type { McpToolsetsController } from '../settings/domain.ts';
 import type { SkillsController } from '../settings/skills-controller.ts';
-import { ToolDisconnectError, type ToolConnections } from '../tools/connections.ts';
+import { BRAVE, ToolDisconnectError, type ToolConnections } from '../tools/connections.ts';
 import { prunePluginCopies } from './copy.ts';
 import { pluginIssue, serverIssue, stagePluginPackage } from './stage.ts';
 import { PLUGINS_SCHEMA_VERSION, type InstalledPluginRecord, type InstalledPluginServer, type OpenedPluginsStore } from './store.ts';
@@ -32,6 +32,7 @@ export interface PluginsServiceOptions {
 }
 
 const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+const RESERVED_PLUGIN_SERVERS: ReadonlySet<string> = new Set([BRAVE]);
 
 function pluginStateOf(skills: readonly PluginSkillView[], servers: readonly PluginServerView[], problems: readonly PluginInstallProblem[]): PluginState {
   if (servers.some(s => s.state === 'error') || skills.some(s => s.status === 'missing' || s.status === 'invalid')) return 'error';
@@ -128,7 +129,11 @@ export class PluginsService {
 
   install(folderPath: string, expectedDigest?: string): Promise<PluginsAddFolderResult> {
     return this.exclusive(async () => {
-      const staged = await stagePluginPackage(folderPath, name => path.join(this.options.copyRoot, name, randomUUID()));
+      const staged = await stagePluginPackage(
+        folderPath,
+        name => path.join(this.options.copyRoot, name, randomUUID()),
+        { reservedServerNames: RESERVED_PLUGIN_SERVERS },
+      );
       if (!staged.ok) {
         return { ok: false, code: 'invalid_package', message: staged.problems[0]?.message ?? 'Invalid plugin package', problems: staged.problems };
       }
