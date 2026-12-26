@@ -10,6 +10,7 @@ import {
   type Conclusion,
   type HostExecutionCore,
   type HostLedger,
+  type HostRowTransaction,
   type Intent,
   type IntentInput,
   type Json,
@@ -94,7 +95,7 @@ export function inputCommandId(key: string, threadId: string): string {
 }
 
 export function deliverPortForHost(
-  ledger: HostLedger,
+  ledgerState: LedgerState,
   channel: ChannelOptions | undefined,
   now: () => number,
   state: CollaborationState,
@@ -102,7 +103,7 @@ export function deliverPortForHost(
 ): Pick<CommandPorts, 'deliver' | 'promote'> {
   if (!channel) return {};
   return {
-    deliver: (turn, key, text, staged) => queueDelivery(ledger.snapshot(), state, turn, taskId, key, text, now(), staged, channel.threadLink)?.id,
+    deliver: (turn, key, text, staged) => queueDelivery(ledgerState, state, turn, taskId, key, text, now(), staged, channel.threadLink)?.id,
     promote: id => promoteStaged(state, id),
   };
 }
@@ -190,7 +191,7 @@ export interface BotOutcomeContext {
     command: Command,
     ports: Omit<CommandPorts, 'now'>,
   ) => CommitResult;
-  readonly deliverPort: (state: CollaborationState, taskId: string) => Pick<CommandPorts, 'deliver' | 'promote'>;
+  readonly deliverPort: (ledger: LedgerState, state: CollaborationState, taskId: string) => Pick<CommandPorts, 'deliver' | 'promote'>;
   readonly selectProviders: (state: CollaborationState, botId: string, now?: number) => ThreadProviderSelection<{ readonly key: string }>;
   readonly schedulerFacts: (s: LedgerState, thread: Thread) => ThreadRuntimeFacts;
 }
@@ -203,7 +204,7 @@ export function commitBotOutcomeInHost(
   document: unknown,
   tx: OutcomeTransaction,
 ): void {
-  const committed = ctx.ledger.snapshot();
+  const committed = tx.ledgerState ?? ctx.ledger.snapshot();
   // Settle this execution's observed duration/tokens before applying its outcome so root budget gates see this Turn's spend immediately (idempotent by taskId).
   const turn = state.turns[key];
   if (turn && turn.budgetSettledTaskId !== taskId) {
@@ -220,7 +221,7 @@ export function commitBotOutcomeInHost(
   }
   ctx.commitCallback(state, tx.rows, taskId, { kind: 'outcome', turnId: key, taskId, document: document as Json }, {
     publish: tx.publish,
-    ...ctx.deliverPort(state, taskId),
+    ...ctx.deliverPort(committed, state, taskId),
     outcome: {
       ...botOutcomePorts({
         taskId,
@@ -282,13 +283,15 @@ export function applyHostMessage(
     command: Command,
     ports: Omit<CommandPorts, 'now'>,
   ) => CommitResult,
-  deliverPort: (state: CollaborationState, taskId: string) => Pick<CommandPorts, 'deliver' | 'promote'>,
+  deliverPort: (ledger: LedgerState, state: CollaborationState, taskId: string) => Pick<CommandPorts, 'deliver' | 'promote'>,
+  ledger?: HostLedger,
 ): { outcome: 'accepted' | 'refused'; reasonCode?: string } {
   const state = stateOf(tx.application);
   refuseExported(state);
   const name = hostIntent(state, tx.intent.key)?.handler, handler = name === undefined ? undefined : hostIntentMessageHandlers.get(name);
   let disposition;
   try {
+    const ledgerState = tx.ledgerState ?? ledger?.snapshot();
     ({ disposition } = commitCallback(
       state,
       tx.rows,
@@ -296,7 +299,7 @@ export function applyHostMessage(
       { kind: 'message', turnId: turnForIntent(state.turns, tx.intent.key)?.id ?? tx.intent.key, message: { taskId: input.taskId, payload: input.payload } },
       {
         publish: tx.publish,
-        ...deliverPort(state, input.taskId),
+        ...(ledgerState ? deliverPort(ledgerState, state, input.taskId) : {}),
         ...(handler ? { hostMessage: () => hostMessageDisposition(handler(input, tx)) } : {}),
       },
     ));
@@ -414,27 +417,27 @@ export async function failStuckIntentInHost(
   await process();
 }
 
-function readBareCollaboration(ledger: HostLedger): CollaborationState {
-  const raw = ledger.readRows(tx => tx.loadRow('k4.application', 'collaboration'));
+function readBareCollaboration(ledger: HostLedger, tx?: HostRowTransaction): CollaborationState {
+  const raw = tx ? tx.loadRow('k4.application', 'collaboration') : ledger.readRows(r => r.loadRow('k4.application', 'collaboration'));
   return raw ? stateOf({ collaboration: JSON.parse(raw.value) as Json }) : stateOf({});
 }
 
 /** #957: O(1) device-refusal admission check without mutating an open K4 state's empty `application`. */
-export function admitsDevice(intent: Intent, ledger: LedgerState, hostLedger?: HostLedger): boolean {
+export function admitsDevice(intent: Intent, ledger: LedgerState, hostLedger?: HostLedger, tx?: HostRowTransaction): boolean {
   if (Object.hasOwn(ledger.application, 'collaboration')) {
     return !deviceRefusal(stateOf(ledger.application), intent.execution.deviceId);
   }
   if (hostLedger) {
-    if (usesK8RowStore(hostLedger)) return !deviceRefusalFromRows(hostLedger, intent.execution.deviceId);
-    return !deviceRefusal(readBareCollaboration(hostLedger), intent.execution.deviceId);
+    if (usesK8RowStore(hostLedger)) return !deviceRefusalFromRows(hostLedger, intent.execution.deviceId, tx);
+    return !deviceRefusal(readBareCollaboration(hostLedger, tx), intent.execution.deviceId);
   }
   return true;
 }
 
-export function admitsThreadSubmit(intent: Intent, ledger: LedgerState, hostLedger?: HostLedger): boolean {
+export function admitsThreadSubmit(intent: Intent, ledger: LedgerState, hostLedger?: HostLedger, tx?: HostRowTransaction): boolean {
   if (!Object.hasOwn(ledger.application, 'collaboration') && hostLedger) {
-    if (usesK8RowStore(hostLedger)) return admitsThreadSubmitFromRows(hostLedger, intent, ledger);
-    const state = readBareCollaboration(hostLedger), turn = turnForIntent(state.turns, intent.key);
+    if (usesK8RowStore(hostLedger)) return admitsThreadSubmitFromRows(hostLedger, intent, ledger, tx);
+    const state = readBareCollaboration(hostLedger, tx), turn = turnForIntent(state.turns, intent.key);
     if (!turn?.threadId) return true;
     return !Object.values(state.turns).some(previous => previous.threadId === turn.threadId && !previous.conclusion
       && intentFor(ledger, previous.id)?.conclusion !== undefined);
@@ -447,10 +450,10 @@ export function admitsThreadSubmit(intent: Intent, ledger: LedgerState, hostLedg
 }
 
 /** The slot admission of one device (#1229 item 1): user-source work may take the last slot, other work may not. */
-export function admitsDeviceSlot(intent: Intent, state: LedgerState, deviceConcurrency: number, hostLedger?: HostLedger): boolean {
+export function admitsDeviceSlot(intent: Intent, state: LedgerState, deviceConcurrency: number, hostLedger?: HostLedger, tx?: HostRowTransaction): boolean {
   if (!Object.hasOwn(state.application, 'collaboration') && hostLedger) {
-    if (usesK8RowStore(hostLedger)) return admitsDeviceSlotFromRows(hostLedger, intent, state, deviceConcurrency);
-    const collaboration = readBareCollaboration(hostLedger);
+    if (usesK8RowStore(hostLedger)) return admitsDeviceSlotFromRows(hostLedger, intent, state, deviceConcurrency, tx);
+    const collaboration = readBareCollaboration(hostLedger, tx);
     const rows = Object.values(state.intents).map(row => dispatchRow(state, collaboration, row));
     return admitDeviceSlot(dispatchRow(state, collaboration, intent), rows, deviceConcurrency);
   }
@@ -505,7 +508,7 @@ export function askFromTaskInHost(
   reason: string,
   now: () => number,
   write: <T>(apply: (state: LedgerState, rows: ApplicationRows) => T) => T,
-  deliverPort: (state: CollaborationState, taskId: string) => Pick<CommandPorts, 'deliver' | 'promote'>,
+  deliverPort: (ledger: LedgerState, state: CollaborationState, taskId: string) => Pick<CommandPorts, 'deliver' | 'promote'>,
   schedulePass: () => void,
 ): boolean {
   const asked = write(s => {
@@ -519,7 +522,7 @@ export function askFromTaskInHost(
     const id = hash([task.taskId, 'host_ask_user', reason]);
     const previous = state.questions[id];
     if (previous) return previous.answer === undefined && !previous.closed;
-    const { deliver } = deliverPort(state, task.taskId);
+    const { deliver } = deliverPort(s, state, task.taskId);
     recordAskUser(state, turn, id, { answerKind: 'text', question: reason }, {
       now,
       publish: (key, value) => project(s, key, value),

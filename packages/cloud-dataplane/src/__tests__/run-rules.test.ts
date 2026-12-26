@@ -1,16 +1,26 @@
 import { fileURLToPath } from 'node:url';
 import { runRunStoreConformance } from '@byok-sdk/conformance';
-import { encodeCanonicalRunMailbox } from '@byok-sdk/cloud';
+import {
+  attemptReportFromEnvelopeJson,
+  createInProcessMailboxWake,
+  encodeCanonicalRunMailbox,
+  handleInboundEnvelope,
+  parseCanonicalTerminalReceipt,
+  tenantStoresFor,
+} from '@byok-sdk/cloud';
 import { createEnvelope, decodeEnvelope, encodeEnvelope, PROTOCOL_VERSION } from '@byok-sdk/protocol';
 import {
   createMutableClock,
+  reportRunStep,
   RUN_ATTEMPT_EXTENSION_AREA,
+  runConclusion,
   runLaneKey,
   runQueuedAt,
   runQueueKey,
   runWake,
   serializeRun,
   submitRun,
+  submitRunStep,
   tenantId,
   type RunQueue,
   type RunQueueKey,
@@ -20,7 +30,12 @@ import {
 } from '@byok-sdk/core';
 import { describe, expect, it } from 'vitest';
 import { migrate } from '../migrate';
+import { PostgresAgentMessageDraftStore } from '../stores/agent-message-draft';
+import { PostgresDeviceDirectory } from '../stores/devices';
+import { PostgresInboundDedupStore } from '../stores/dedup';
+import { PostgresRequestReceiptStore } from '../stores/receipts';
 import { PostgresRunStore } from '../stores/runs';
+import { PostgresTaskAttemptStore } from '../stores/task-attempts';
 import {
   createDataplaneScope,
   POSTGRES_URL,
@@ -120,7 +135,7 @@ if (POSTGRES_URL === undefined) {
       async readMessages(tenant: TenantId, installation: string) {
         const res = await scope.pool.query<{ readonly body: string }>(
           `SELECT body FROM outbox
-           WHERE tenant_id = $1 AND device_id = $2 AND message_id LIKE 'run:%'
+           WHERE tenant_id = $1 AND device_id = $2
            ORDER BY seq`,
           [tenant, installation],
         );
@@ -210,6 +225,8 @@ if (POSTGRES_URL === undefined) {
           { name: 'attempt', table: 'extension_rows', whenClause: `WHEN (NEW.area = '${RUN_ATTEMPT_EXTENSION_AREA}')` },
           { name: 'ext_row', table: 'extension_rows', whenClause: "WHEN (NEW.area = 'bot.thread')" },
           { name: 'ext_place', table: 'extension_places' },
+          { name: 'task', table: 'task' },
+          { name: 'receipt', table: 'device_request_receipts' },
           { name: 'outbox', table: 'outbox' },
         ];
 
@@ -220,6 +237,8 @@ if (POSTGRES_URL === undefined) {
             scope.pool.query<{ readonly n: string }>('SELECT count(*)::text AS n FROM requests WHERE tenant_id = $1', [tenant]),
             scope.pool.query<{ readonly n: string }>('SELECT count(*)::text AS n FROM extension_rows WHERE tenant_id = $1', [tenant]),
             scope.pool.query<{ readonly n: string }>('SELECT count(*)::text AS n FROM extension_places WHERE tenant_id = $1', [tenant]),
+            scope.pool.query<{ readonly n: string }>('SELECT count(*)::text AS n FROM task WHERE tenant_id = $1', [tenant]),
+            scope.pool.query<{ readonly n: string }>('SELECT count(*)::text AS n FROM device_request_receipts WHERE tenant_id = $1', [tenant]),
             scope.pool.query<{ readonly n: string }>('SELECT count(*)::text AS n FROM outbox WHERE tenant_id = $1', [tenant]),
           ]);
           return {
@@ -228,7 +247,9 @@ if (POSTGRES_URL === undefined) {
             requests: Number(counts[2].rows[0]?.n ?? 0),
             extRows: Number(counts[3].rows[0]?.n ?? 0),
             extPlaces: Number(counts[4].rows[0]?.n ?? 0),
-            outbox: Number(counts[5].rows[0]?.n ?? 0),
+            tasks: Number(counts[5].rows[0]?.n ?? 0),
+            receipts: Number(counts[6].rows[0]?.n ?? 0),
+            outbox: Number(counts[7].rows[0]?.n ?? 0),
           };
         };
 
@@ -244,6 +265,8 @@ if (POSTGRES_URL === undefined) {
             requests: 0,
             extRows: 0,
             extPlaces: 0,
+            tasks: 0,
+            receipts: 0,
             outbox: 0,
           });
         }
@@ -255,8 +278,102 @@ if (POSTGRES_URL === undefined) {
           requests: 1,
           extRows: 2,
           extPlaces: 1,
+          tasks: 1,
+          receipts: 1,
           outbox: 2,
         });
+
+        // GK4B2-001: End-to-end Postgres RunStore offer -> inbound task.claim -> task.started -> task.complete -> reportRunStep!
+        const e2eTenant = tenantId('pg-e2e-run-tenant');
+        const deviceId = 'pg-dev-e2e-1';
+        await scope.pool.query(
+          `INSERT INTO storage_entitlement
+             (tenant_id, version, hard_limit_bytes, max_object_bytes, max_inline_bytes, mailbox_limit_bytes, retention_policy_id, downgrade_grace_until)
+           VALUES ($1, 1, 1073741824, 16777216, 65536, 67108864, 'default', NULL)
+           ON CONFLICT (tenant_id) DO NOTHING`,
+          [e2eTenant],
+        );
+        const e2eSub: RunSubmission = {
+          id: 'pg-run-e2e-1',
+          installation: deviceId,
+          agent: 'main',
+          home: { access: 'writer' },
+          wait: 60_000n,
+          retry: { delays: [], failures: false },
+        };
+        expect(await submitRunStep(store, e2eTenant, e2eSub, '{"prompt":"pg-hello"}', 2_000n)).toBe('committed');
+        const attemptId = 'pg-run-e2e-1.1';
+        const tasksStore = new PostgresTaskAttemptStore(scope.pool, clock, parseCanonicalTerminalReceipt);
+        const receiptsStore = new PostgresRequestReceiptStore(scope.pool, clock);
+        const dedupStore = new PostgresInboundDedupStore(scope.pool);
+        const devicesStore = new PostgresDeviceDirectory(scope.pool, clock);
+        await devicesStore.register(e2eTenant, {
+          productId: 'pg-e2e',
+          deviceId,
+          deviceName: 'PG E2E Device',
+          devicePublicKey: 'pub-pg-e2e',
+          proofKeyId: 'proof-1',
+          proofKeyEpoch: 1,
+          expectedDeviceDigest: null,
+        });
+        const attemptRow = await tasksStore.get(e2eTenant, attemptId);
+        expect(attemptRow).toMatchObject({ taskId: attemptId, deviceId, status: 'offered' });
+
+        const bound = tenantStoresFor(
+          { kind: 'device', tenantId: e2eTenant, productId: 'pg-e2e', deviceId },
+          {
+            core: {
+              objects: { get: async () => undefined },
+              board: { get: async () => undefined },
+            } as never,
+            cloud: {
+              tasks: tasksStore,
+              receipts: receiptsStore,
+              dedup: dedupStore,
+              devices: devicesStore,
+              agentMessageDraft: new PostgresAgentMessageDraftStore(scope.pool),
+              rateLimiter: { consume: async () => ({ allowed: true }) },
+            } as never,
+            mailboxWake: createInProcessMailboxWake(),
+          },
+        );
+        const helloEnv = createEnvelope('conn.hello', {
+          protocolVersions: [PROTOCOL_VERSION],
+          harnesses: [{ id: 'pi', capabilities: { selectionModes: ['device-default'], effort: true } }],
+          capabilities: [],
+          deviceId,
+          productId: 'pg-e2e',
+        });
+        expect((await handleInboundEnvelope(bound, deviceId, helloEnv)).outcome).toBe('accepted');
+
+        const claimEnv = createEnvelope('task.claim', {
+          deviceId,
+          executor: { id: 'pi' },
+          agentRef: attemptRow!.agentRef,
+        }, { taskId: attemptId });
+        expect((await handleInboundEnvelope(bound, deviceId, claimEnv)).outcome).toBe('accepted');
+
+        const startEnv = createEnvelope('task.started', {}, { taskId: attemptId });
+        expect((await handleInboundEnvelope(bound, deviceId, startEnv)).outcome).toBe('accepted');
+
+        const completeEnv = createEnvelope('task.complete', {
+          executor: { id: 'pi' },
+          agentRef: attemptRow!.agentRef,
+          summary: 'PG Done',
+          finalMessage: 'PG E2E completed',
+          sessionRef: 'pg-sess-1',
+        }, { taskId: attemptId });
+        expect((await handleInboundEnvelope(bound, deviceId, completeEnv)).outcome).toBe('accepted');
+
+        expect((await tasksStore.get(e2eTenant, attemptId))?.status).toBe('complete');
+        const report = attemptReportFromEnvelopeJson(encodeEnvelope(completeEnv), attemptId);
+        expect(report).toBeDefined();
+        await reportRunStep(store, e2eTenant, attemptId, { type: 'claim', by: deviceId, executor: 'pi' }, 2_100n);
+        await reportRunStep(store, e2eTenant, attemptId, { type: 'start', by: deviceId }, 2_200n);
+        await reportRunStep(store, e2eTenant, attemptId, { type: 'settle', by: deviceId, executor: 'pi', report: report! }, 2_500n);
+        const settledRun = await store.loadRun(e2eTenant, 'pg-run-e2e-1');
+        expect(settledRun?.ended).toBe(2_500n);
+        expect(runConclusion(settledRun!)).toMatchObject({ kind: 'completed' });
       } finally {
         await scope.dispose();
       }

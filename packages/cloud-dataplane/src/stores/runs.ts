@@ -247,7 +247,57 @@ async function deliverRunMessagesInTx(
   encoder: RunMailboxEncoder,
 ): Promise<void> {
   for (const msg of messages) {
-    const messageId = `run:${msg.type}:${msg.attempt}`;
+    if (msg.type === 'offer') {
+      if (encoder.prepareOffer === undefined) {
+        throw new Error('PostgresRunStore mailboxEncoder must implement prepareOffer for durable offer delivery');
+      }
+      const requestBody = (await client.query<{ readonly body: string }>(
+        'SELECT body FROM requests WHERE tenant_id = $1 AND run = $2',
+        [tenant, runIdFromAttemptId(msg.attempt)],
+      )).rows[0]?.body ?? null;
+      const prepared = await encoder.prepareOffer({
+        tenant,
+        installation,
+        ts: nowIso,
+        message: msg,
+        requestBody,
+      });
+      await client.query(
+        `INSERT INTO task (
+           tenant_id, task_id, device_id, agent_id, agent_profile_revision,
+           owner_device_id, status, offered_at, updated_at
+         )
+         VALUES ($1, $2, $3, $4, $5, NULL, 'offered', $6, $6)
+         ON CONFLICT (tenant_id, task_id) DO NOTHING`,
+        [tenant, msg.attempt, installation, prepared.agentRef.agentId, prepared.agentRef.profileRevision, nowIso],
+      );
+      await client.query(
+        `INSERT INTO device_request_receipts (tenant_id, key, body, recorded_at)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (tenant_id, key) DO NOTHING`,
+        [tenant, prepared.offerReceipt.key, prepared.offerReceipt.body, nowIso],
+      );
+      await postOutboxRowInTx(
+        client,
+        tenant,
+        installation,
+        prepared.messageId,
+        async (seq) => prepared.encodeAtSeq(seq),
+        'limited',
+        nowIso,
+      );
+      continue;
+    }
+    await client.query(
+      `UPDATE task
+       SET status = 'cancel_requested',
+           cancel_requested_at = COALESCE(cancel_requested_at, $3),
+           cancel_reason = COALESCE(cancel_reason, $4),
+           updated_at = $3
+       WHERE tenant_id = $1 AND task_id = $2 AND status IN ('offered', 'claimed', 'running')`,
+      [tenant, msg.attempt, nowIso, msg.reason],
+    );
+    const messageId = `run:cancel:${msg.attempt}`;
     await postOutboxRowInTx(
       client,
       tenant,
@@ -255,15 +305,9 @@ async function deliverRunMessagesInTx(
       messageId,
       async (seq) => {
         const id = await deterministicUuidPortable(`${tenant}\0${installation}\0${messageId}`);
-        const requestBody = msg.type === 'offer'
-          ? ((await client.query<{ readonly body: string }>(
-              'SELECT body FROM requests WHERE tenant_id = $1 AND run = $2',
-              [tenant, runIdFromAttemptId(msg.attempt)],
-            )).rows[0]?.body ?? null)
-          : null;
-        return encoder.encodeMessage({ id, ts: nowIso, seq, message: msg, requestBody });
+        return encoder.encodeMessage({ id, ts: nowIso, seq, message: msg, requestBody: null });
       },
-      msg.type === 'cancel' ? 'cancellation' : 'limited',
+      'cancellation',
       nowIso,
     );
   }
@@ -518,11 +562,31 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
       }
       await client.query('DELETE FROM requests WHERE tenant_id = $1 AND run = $2', [tenant, id]);
       if (this.#deliverMailbox) {
+        const idsToDelete: string[] = [];
         for (const attemptId of runAttemptIds(run)) {
+          idsToDelete.push(`run:offer:${attemptId}`, `run:cancel:${attemptId}`);
+          if (this.#mailboxEncoder?.offerMessageId !== undefined) {
+            const taskRow = (await client.query<{ readonly agent_id: string; readonly agent_profile_revision: string }>(
+              'SELECT agent_id, agent_profile_revision FROM task WHERE tenant_id = $1 AND task_id = $2',
+              [tenant, attemptId],
+            )).rows[0];
+            if (taskRow !== undefined) {
+              idsToDelete.push(
+                await this.#mailboxEncoder.offerMessageId({
+                  tenant,
+                  installation: run.submission.installation,
+                  taskId: attemptId,
+                  agentRef: { agentId: taskRow.agent_id, profileRevision: taskRow.agent_profile_revision },
+                }),
+              );
+            }
+          }
+        }
+        if (idsToDelete.length > 0) {
           await client.query(
             `DELETE FROM outbox
              WHERE tenant_id = $1 AND device_id = $2 AND message_id = ANY($3::text[])`,
-            [tenant, run.submission.installation, [`run:offer:${attemptId}`, `run:cancel:${attemptId}`]],
+            [tenant, run.submission.installation, idsToDelete],
           );
         }
       }

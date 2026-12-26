@@ -3,7 +3,7 @@ import type { ByokServer } from '../index.js';
 import { isInputImageRefError } from '../input-image-ref-error.js';
 import type { ByokServerEvent, CreateByokServerOptions } from '../types.js';
 import type { DueWake } from '../wakes/types.js';
-import { HostLedger, OutboxFullError, type ApplicationRows } from './ledger.js';
+import { HostLedger, OutboxFullError, type ApplicationRows, type HostRowTransaction } from './ledger.js';
 import { canonical, frozenInput, hash, isSealed, project, taskId, time, validateJson, type FrozenExecutionInput, type HostJobHandler, type HostOccurrenceRun, type Attempt,
   type Intent, type IntentInput, type Json, type LedgerState, type Occurrence, type Routine, type RoutineDefinition, type SealedAgentExecutionInput, type Terminal } from './model.js';
 import { nextIntervalOccurrence, type NextOccurrence } from './schedule.js';
@@ -41,6 +41,8 @@ export class WakeDispatchError extends AggregateError {
 export interface OutcomeTransaction {
   readonly intent: Readonly<Intent>;
   readonly terminal: Terminal;
+  /** The open transaction's ledger state; read from this instead of calling `ledger.snapshot()` inside the callback. */
+  readonly ledgerState?: Readonly<LedgerState>;
   /** Business state participates in the same SQLite commit. Do not do external I/O here. */
   application: Record<string, Json>;
   /** The application rows of the same commit. The port closes when the transaction ends. */
@@ -61,6 +63,8 @@ export type AgentMessageInput = Parameters<NonNullable<CreateByokServerOptions['
 export type MessageDecision = { outcome: 'accepted' | 'refused'; reasonCode?: string };
 export interface MessageTransaction {
   readonly intent: Readonly<Intent>;
+  /** The open transaction's ledger state; read from this instead of calling `ledger.snapshot()` inside the callback. */
+  readonly ledgerState?: Readonly<LedgerState>;
   /** Synchronous business updates share the receipt/projection commit. No external I/O. */
   application: Record<string, Json>;
   /** The application rows of the same commit. The port closes when the hook returns. */
@@ -102,7 +106,7 @@ export interface HostOptions {
    * Host drains after it admits again. A cancel still settles a held intent. Covers every
    * submit of this core, the timer drain and direct `enqueue` calls included. Must be synchronous. Absent: every submit is admitted.
    */
-  admitSubmit?: (intent: Readonly<Intent>, state: Readonly<LedgerState>) => boolean;
+  admitSubmit?: (intent: Readonly<Intent>, state: Readonly<LedgerState>, tx?: HostRowTransaction) => boolean;
   /**
    * Yield of unclaimed work (#2334): asked in the reconcile of a delivered intent that has no terminal, no cancel reason and no
    * observed claim, with the ledger state and the intent. A reason cancels the task only if no device has claimed it, in one
@@ -314,7 +318,7 @@ export class HostExecutionCore {
       let decision: MessageDecision;
       try {
         decision = this.options.applyMessage(structuredClone(input), {
-          intent: structuredClone(intent), application: state.application, rows,
+          intent: structuredClone(intent), ledgerState: state, application: state.application, rows,
           publish: (id, value) => {
             if (!open) throw new Error('Message transaction is closed');
             project(state, id, value);
@@ -758,14 +762,15 @@ export class HostExecutionCore {
     return { failures, failedKeys, mutated };
   }
   private armScan(readyAt?: number, notBefore = 0, snapshot?: LedgerState): boolean {
-    const admits = (intent: Intent, state: LedgerState) => this.admits(intent, state);
+    const previewAdmits = (intent: Intent, state: LedgerState) => this.admits(intent, state);
     const preview = snapshot ?? this.ledger.k4OpenSnapshot();
     const previewNow = this.now();
-    const previewDue = scanDue(preview, readyAt ?? previewNow + 1, notBefore, previewNow, this.reconcileMs, this.eventsActive, this.liveTasks, admits);
+    const previewDue = scanDue(preview, readyAt ?? previewNow + 1, notBefore, previewNow, this.reconcileMs, this.eventsActive, this.liveTasks, previewAdmits);
     if (scanWakeSatisfied(preview, previewDue, notBefore, previewNow)) return false;
-    this.ledger.k4OpenTransaction(state => {
+    this.ledger.k4OpenTransaction((state, tx) => {
       const now = this.now();
-      const due = scanDue(state, readyAt ?? now + 1, notBefore, now, this.reconcileMs, this.eventsActive, this.liveTasks, admits);
+      const txAdmits = (intent: Intent, cur: LedgerState) => this.admits(intent, cur, tx);
+      const due = scanDue(state, readyAt ?? now + 1, notBefore, now, this.reconcileMs, this.eventsActive, this.liveTasks, txAdmits);
       if (due === undefined) {
         if (state.scanWake) cancelWake(state, state.scanWake.dedupKey);
         state.scanWake = null; return;
@@ -802,9 +807,9 @@ export class HostExecutionCore {
   private delivered(input: FrozenExecutionInput): Promise<boolean> {
     return frozenDelivered({ offer: taskId => this.server.tasks.offer(taskId) }, input);
   }
-  private admits(intent: Intent, state: LedgerState): boolean {
+  private admits(intent: Intent, state: LedgerState, tx?: HostRowTransaction): boolean {
     if (!this.options.admitSubmit) return true;
-    const admitted: unknown = this.options.admitSubmit(intent, state);
+    const admitted: unknown = this.options.admitSubmit(intent, state, tx);
     if (typeof admitted !== 'boolean') throw new Error('Submit admission must return a boolean synchronously');
     return admitted;
   }
@@ -847,12 +852,12 @@ export class HostExecutionCore {
     });
   }
   private begin(intent: Intent): Intent | undefined {
-    return this.ledger.k4OpenTransaction(state => {
+    return this.ledger.k4OpenTransaction((state, tx) => {
       const row = state.intents[intent.id]!;
       if (row.conclusion || row.cancelReason || this.now() >= row.waitUntil
         || this.now() >= (row.retryUntil ?? Infinity) || row.phase === 'inflight') return undefined;
       // A held intent keeps its phase and generation, so a backoff intent gets no new task id.
-      if (!this.admits(row, state)) return undefined;
+      if (!this.admits(row, state, tx)) return undefined;
       if (isSealed(row.execution) && !this.server.executions.submitSealed) {
         // Fail before any submit, as a refused preparation does, so the drain never retries a submit that cannot exist.
         row.preparationError = new SealedDispatchUnavailableError().code;
@@ -964,7 +969,7 @@ export class HostExecutionCore {
         if (imageRefused) delete row.preparationError;
         if (!state.applied[row.taskId]) {
           const result = this.options.applyOutcome?.(envelope.payload.document, {
-            intent: structuredClone(row), terminal: structuredClone(terminal), application: state.application, rows,
+            intent: structuredClone(row), terminal: structuredClone(terminal), ledgerState: state, application: state.application, rows,
             publish: (id, value) => project(state, id, value), routines: this.routineCommands(state),
           });
           if (result && typeof (result as { then?: unknown }).then === 'function') throw new Error('Outcome handler must be synchronous');

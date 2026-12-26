@@ -22,6 +22,7 @@ import {
 } from '@byok-sdk/protocol';
 import { stableJson, type ParsedTerminalReceipt } from './attempt-report.js';
 import { ByokCloudError } from './errors.js';
+import { hashOfferBytes, taskOfferMessageId } from './offer-identity.js';
 import { assertTaskContentPresent } from './task-redaction.js';
 import type { RequestReceipt } from './stores/ports.js';
 
@@ -471,6 +472,35 @@ export const encodeCanonicalRunMailbox: RunMailboxEncoder = Object.freeze<RunMai
         );
     decodeEnvelope(body);
     return body;
+  },
+  async prepareOffer({ tenant, installation, ts, message, requestBody }) {
+    const payload = buildCanonicalOfferPayload(message.agent, requestBody);
+    const agentRef = { agentId: payload.agentRef.agentId, profileRevision: payload.agentRef.profileRevision };
+    const messageId = await taskOfferMessageId(tenant, message.attempt, installation, agentRef, hashOfferBytes);
+    const offerReceipt = {
+      key: `task-offer:${messageId}`,
+      body: JSON.stringify({
+        deviceId: installation,
+        type: 'task.offer',
+        delivery: 'atomic',
+        payload,
+      }),
+    };
+    return {
+      messageId,
+      agentRef,
+      offerReceipt,
+      encodeAtSeq(seq: number): string {
+        const body = encodeEnvelope(
+          createEnvelope('task.offer', payload, { id: messageId, ts, taskId: message.attempt, seq }),
+        );
+        decodeEnvelope(body);
+        return body;
+      },
+    };
+  },
+  offerMessageId({ tenant, installation, taskId, agentRef }) {
+    return taskOfferMessageId(tenant, taskId, installation, agentRef, hashOfferBytes);
   },
   stampMail(body, seq) {
     const parsed = decodeEnvelope(body);

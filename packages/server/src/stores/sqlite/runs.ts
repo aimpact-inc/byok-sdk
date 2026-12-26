@@ -15,6 +15,7 @@ import {
   validateRunCommit,
   type Clock,
   type DueRun,
+  type EncodedRunOffer,
   type MailboxStreamCloseCause,
   type RowChange,
   type Run,
@@ -287,11 +288,36 @@ function deliverRunMessagesInTx(
   tenant: TenantId,
   installation: string,
   messages: readonly RunMessage[],
+  preparedOffers: ReadonlyMap<string, EncodedRunOffer>,
   nowIso: string,
   encoder: RunMailboxEncoder,
 ): void {
   for (const msg of messages) {
-    const messageId = `run:${msg.type}:${msg.attempt}`;
+    if (msg.type === 'offer') {
+      const prepared = preparedOffers.get(msg.attempt);
+      if (prepared === undefined) {
+        throw new Error(`Missing prepared offer metadata for attempt ${msg.attempt}`);
+      }
+      db.prepare(
+        `INSERT OR IGNORE INTO task_attempt
+           (tenant_id, task_id, device_id, agent_ref_json, status, offered_at, updated_at)
+         VALUES (?, ?, ?, ?, 'offered', ?, ?)`,
+      ).run(tenant, msg.attempt, installation, JSON.stringify(prepared.agentRef), nowIso, nowIso);
+      db.prepare(
+        `INSERT OR IGNORE INTO request_receipt (tenant_id, key, body, recorded_at) VALUES (?, ?, ?, ?)`,
+      ).run(tenant, prepared.offerReceipt.key, prepared.offerReceipt.body, nowIso);
+      postMailboxRowInTx(db, tenant, installation, prepared.messageId, prepared.encodeAtSeq, nowIso);
+      continue;
+    }
+    db.prepare(
+      `UPDATE task_attempt
+       SET status = 'cancel_requested',
+           cancellation_requested_at = COALESCE(cancellation_requested_at, ?),
+           cancellation_reason = COALESCE(cancellation_reason, ?),
+           updated_at = ?
+       WHERE tenant_id = ? AND task_id = ? AND status IN ('offered', 'claimed', 'running')`,
+    ).run(nowIso, msg.reason, nowIso, tenant, msg.attempt);
+    const messageId = `run:cancel:${msg.attempt}`;
     postMailboxRowInTx(
       db,
       tenant,
@@ -426,8 +452,58 @@ export class SqliteRunStore extends SqliteExtensionRowStore implements RunStore 
     if (hasDelivery && encoder === undefined) {
       throw new Error('SqliteRunStore commit carries mail or run messages without a mailboxEncoder');
     }
+    const nowIso = this.#clock ? this.#clock.now().toISOString() : new Date(0).toISOString();
+
+    // Precompute async WebCrypto offer identities BEFORE opening SQLite's synchronous BEGIN IMMEDIATE tx.
+    const preparedOffers = new Map<string, EncodedRunOffer>();
+    if (this.#deliverMailbox) {
+      const offersToPrepare: {
+        readonly installation: string;
+        readonly message: Extract<RunMessage, { readonly type: 'offer' }>;
+        readonly inlineRequest: string | undefined;
+      }[] = [];
+      for (const write of commit.runs) {
+        for (const msg of write.change.messages) {
+          if (msg.type === 'offer') {
+            offersToPrepare.push({ installation: write.key.installation, message: msg, inlineRequest: write.request });
+          }
+        }
+      }
+      if (offersToPrepare.length > 0) {
+        if (encoder?.prepareOffer === undefined) {
+          throw new Error('SqliteRunStore mailboxEncoder must implement prepareOffer for durable offer delivery');
+        }
+        const missingRunIds = [...new Set(
+          offersToPrepare.filter((o) => o.inlineRequest === undefined).map((o) => runIdFromAttemptId(o.message.attempt)),
+        )];
+        const storedRequests = missingRunIds.length === 0
+          ? new Map<string, string>()
+          : await this.runner.run((db) => {
+              const out = new Map<string, string>();
+              const stmt = db.prepare('SELECT body FROM requests WHERE tenant_id = ? AND run = ?');
+              for (const runId of missingRunIds) {
+                const row = stmt.get(tenant, runId) as { body: string } | undefined;
+                if (row !== undefined) out.set(runId, row.body);
+              }
+              return out;
+            });
+        for (const offer of offersToPrepare) {
+          const requestBody = offer.inlineRequest ?? storedRequests.get(runIdFromAttemptId(offer.message.attempt)) ?? null;
+          preparedOffers.set(
+            offer.message.attempt,
+            await encoder.prepareOffer({
+              tenant,
+              installation: offer.installation,
+              ts: nowIso,
+              message: offer.message,
+              requestBody,
+            }),
+          );
+        }
+      }
+    }
+
     return this.runner.transaction((db) => {
-      const nowIso = this.#clock ? this.#clock.now().toISOString() : new Date(0).toISOString();
       if (commit.mail !== undefined && this.#requireRegisteredDevice) {
         assertDeviceRegisteredInTx(db, tenant, commit.mail.installation);
       }
@@ -445,7 +521,7 @@ export class SqliteRunStore extends SqliteExtensionRowStore implements RunStore 
           putAttemptInTx(db, tenant, write.change.started, null, this.metrics);
         }
         if (this.#deliverMailbox && write.change.messages.length > 0) {
-          deliverRunMessagesInTx(db, tenant, write.key.installation, write.change.messages, nowIso, encoder!);
+          deliverRunMessagesInTx(db, tenant, write.key.installation, write.change.messages, preparedOffers, nowIso, encoder!);
         }
       }
       for (const check of commit.checks) {
@@ -468,8 +544,37 @@ export class SqliteRunStore extends SqliteExtensionRowStore implements RunStore 
     return this.runner.run((db) => readDueRunsFromDb(db, 'ended', until, options));
   }
 
-  forgetRun(tenant: TenantId, run: Run, rows: readonly RowChange[] = []): Promise<void> {
+  async forgetRun(tenant: TenantId, run: Run, rows: readonly RowChange[] = []): Promise<void> {
     validateRunCommit({ runs: [], checks: [], rows });
+    const attemptIds = runAttemptIds(run);
+    const messageIdsToDelete: string[] = [];
+    if (this.#deliverMailbox && attemptIds.length > 0) {
+      const agentRefs = await this.runner.run((db) => {
+        const out = new Map<string, { readonly agentId: string; readonly profileRevision: string }>();
+        const stmt = db.prepare('SELECT agent_ref_json FROM task_attempt WHERE tenant_id = ? AND task_id = ?');
+        for (const attemptId of attemptIds) {
+          const row = stmt.get(tenant, attemptId) as { agent_ref_json: string } | undefined;
+          if (row !== undefined) {
+            out.set(attemptId, JSON.parse(row.agent_ref_json) as { agentId: string; profileRevision: string });
+          }
+        }
+        return out;
+      });
+      for (const attemptId of attemptIds) {
+        messageIdsToDelete.push(`run:offer:${attemptId}`, `run:cancel:${attemptId}`);
+        const agentRef = agentRefs.get(attemptId);
+        if (agentRef !== undefined && this.#mailboxEncoder?.offerMessageId !== undefined) {
+          messageIdsToDelete.push(
+            await this.#mailboxEncoder.offerMessageId({
+              tenant,
+              installation: run.submission.installation,
+              taskId: attemptId,
+              agentRef,
+            }),
+          );
+        }
+      }
+    }
     return this.runner.transaction((db) => {
       const id = run.submission.id;
       const res = db.prepare(
@@ -480,12 +585,12 @@ export class SqliteRunStore extends SqliteExtensionRowStore implements RunStore 
         throw new StoreConflictError(`Run ${id} is not ended or was already forgotten`);
       }
       db.prepare('DELETE FROM requests WHERE tenant_id = ? AND run = ?').run(tenant, id);
-      if (this.#deliverMailbox) {
-        for (const attemptId of runAttemptIds(run)) {
-          db.prepare(
-            `DELETE FROM mailbox_message
-             WHERE tenant_id = ? AND device_id = ? AND message_id IN (?, ?)`,
-          ).run(tenant, run.submission.installation, `run:offer:${attemptId}`, `run:cancel:${attemptId}`);
+      if (this.#deliverMailbox && messageIdsToDelete.length > 0) {
+        const delStmt = db.prepare(
+          'DELETE FROM mailbox_message WHERE tenant_id = ? AND device_id = ? AND message_id = ?',
+        );
+        for (const messageId of messageIdsToDelete) {
+          delStmt.run(tenant, run.submission.installation, messageId);
         }
       }
       for (const row of rows) {

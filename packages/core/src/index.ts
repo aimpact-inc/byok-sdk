@@ -172,6 +172,7 @@ export type {
   RunJoinFn,
   RunJoined,
   RunMail,
+  EncodedRunOffer,
   RunMailboxEncoder,
   RunScope,
   RunStep,

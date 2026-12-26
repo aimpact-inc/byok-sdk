@@ -84,7 +84,7 @@ export interface HostFlushContext {
     command: Command,
     extra?: (s: LedgerState, state: CollaborationState) => Partial<CommandPorts>,
   ) => CommitResult;
-  readonly deliverPort: (state: CollaborationState, taskId: string) => Pick<CommandPorts, 'deliver' | 'promote'>;
+  readonly deliverPort: (ledger: LedgerState, state: CollaborationState, taskId: string) => Pick<CommandPorts, 'deliver' | 'promote'>;
   readonly offer: () => CheckedOffer;
   readonly connectorStartTimeoutMs: number;
   readonly deliveryTimeoutMs: number;
@@ -392,7 +392,7 @@ export async function flushHostPendingCards(
       state.cards[card.id] = card;
       project(s, `card:${card.id}`, json(card));
       if (card.state === 'pending') {
-        ctx.deliverPort(state, live.taskId).deliver?.(turn, `card:${card.id}`, live.action.summary, false);
+        ctx.deliverPort(s, state, live.taskId).deliver?.(turn, `card:${card.id}`, live.action.summary, false);
       }
       return card.state === 'confirmed';
     });

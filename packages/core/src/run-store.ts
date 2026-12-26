@@ -102,6 +102,18 @@ export interface RunMail {
 }
 
 /**
+ * Authoritative offer metadata produced by {@link RunMailboxEncoder.prepareOffer} so a
+ * `RunStore` commit writes `task_attempt`/`task`, `request_receipt`/`device_request_receipts`,
+ * and the canonical `task.offer` mailbox/outbox row in one atomic transaction.
+ */
+export interface EncodedRunOffer {
+  readonly messageId: string;
+  readonly agentRef: { readonly agentId: string; readonly profileRevision: string };
+  readonly offerReceipt: { readonly key: string; readonly body: string };
+  readonly encodeAtSeq: (seq: number) => string;
+}
+
+/**
  * Host/wire codec injected into row-based {@link RunStore} implementations so the `store`
  * layer never imports wire schemas directly while still emitting valid current-protocol envelopes.
  */
@@ -113,6 +125,19 @@ export interface RunMailboxEncoder {
     readonly message: RunMessage;
     readonly requestBody: string | null;
   }): string;
+  prepareOffer?(input: {
+    readonly tenant: TenantId;
+    readonly installation: string;
+    readonly ts: string;
+    readonly message: Extract<RunMessage, { readonly type: 'offer' }>;
+    readonly requestBody: string | null;
+  }): EncodedRunOffer | Promise<EncodedRunOffer>;
+  offerMessageId?(input: {
+    readonly tenant: TenantId;
+    readonly installation: string;
+    readonly taskId: string;
+    readonly agentRef: { readonly agentId: string; readonly profileRevision: string };
+  }): string | Promise<string>;
   stampMail(body: string, seq: number): string;
 }
 

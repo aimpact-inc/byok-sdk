@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { PROVIDER_ENUM_MAX, type AgentRef, type HandoffPackBudgets, type UpdateRoutineAction } from '@byok-sdk/protocol';
 import type { ByokServer, CreateByokServerOptions, DueWake } from '@byok-sdk/server';
-import { HostExecutionCore, type ExecutionServer, type HostOptions, type Intent, type IntentInput, type OutcomeTransaction,
+import { HostExecutionCore, type ExecutionServer, type HostOptions, type HostRowTransaction, type Intent, type IntentInput, type OutcomeTransaction,
   type MessageTransaction } from '@byok-sdk/server/execution-core';
 import type { HostJobHandler, Routine } from '@byok-sdk/server/execution-core';
 import { HostLedger, MIN_TOMBSTONE_RETENTION_MS, time, type CompactionResult, type Conclusion } from '@byok-sdk/server/execution-core';
@@ -382,8 +382,8 @@ export class BotCollaboration {
       applyMessage: (input, tx) => this.applyMessage(input, tx),
       applyOutcome: (document, tx) => this.applyOutcome(document, tx),
       onSettled: () => this.schedulePass(),
-      admitsThreadSubmit: (intent, state) => this.admitsThreadSubmit(intent, state),
-      admitsDeviceSlot: (intent, state) => this.admitsDeviceSlot(intent, state),
+      admitsThreadSubmit: (intent, state, tx) => this.admitsThreadSubmit(intent, state, tx),
+      admitsDeviceSlot: (intent, state, tx) => this.admitsDeviceSlot(intent, state, tx),
     });
     const models = () => this.models();
     const offer = () => this.offer;
@@ -414,7 +414,7 @@ export class BotCollaboration {
         server, ledger, core: this.core, options: this.options, now: this.now, models, snapshot, write,
         exclusive: work => this.exclusive(work), isClosed: () => this.closed, owner: this.owner,
         ownerOnly: (by, action, target) => this.ownerOnly(by, action, target), commitOwner,
-        deliverPort: (st, taskId) => this.deliverPort(st, taskId),
+        deliverPort: (s, st, taskId) => this.deliverPort(s, st, taskId),
         offer, connectorStartTimeoutMs: this.connectorStartTimeoutMs,
         deliveryTimeoutMs: this.deliveryTimeoutMs, runs: this.runs, unread: this.unread, intentFailures: this.intentFailures,
         setApprovals: next => { this.approvals = next; },
@@ -709,14 +709,14 @@ export class BotCollaboration {
       confirmable: this.options.confirmableForBot(botId, this.offer.confirmable ?? []),
     });
   }
-  private resolveCardContract(botId: string | undefined, action: string): { readonly actionDigest: string; readonly target: StandingRuleTarget } | undefined {
+  private resolveCardContract(botId: string | undefined, action: string, state?: CollaborationState): { readonly actionDigest: string; readonly target: StandingRuleTarget } | undefined {
     let spec: ConfirmableSpec | undefined;
     if (botId !== undefined) {
       spec = confirmableSpecOf(this.effectiveOfferForBot(botId), action);
     } else {
       spec = confirmableSpecOf(this.offer, action);
       if (spec === undefined && this.options.confirmableForBot) {
-        const bots = Object.values(this.snapshot().team.bots)
+        const bots = Object.values((state ?? this.snapshot()).team.bots)
           .filter(bot => !bot.archived)
           .sort((a, b) => a.id.localeCompare(b.id));
         for (const bot of bots) {
@@ -735,9 +735,9 @@ export class BotCollaboration {
     commitBotOutcomeInHost({
       ledger: this.ledger, now: this.now, owner: this.owner.id, rootBudget: this.rootBudget, connector: this.options.connector, pendingTurnCancels: this.pendingTurnCancels,
       matchStandingRule: this.options.matchStandingRule,
-      resolveCardContract: (action, _draft, botId) => this.resolveCardContract(botId, action),
+      resolveCardContract: (action, _draft, botId) => this.resolveCardContract(botId, action, state),
       commitCallback: (st, rows, id, cmd, ports) => this.commitCallback(st, rows, id, cmd, ports),
-      deliverPort: (st, id) => this.deliverPort(st, id),
+      deliverPort: (s, st, id) => this.deliverPort(s, st, id),
       selectProviders: (st, botId, now) => this.selectProviders(st, botId, now),
       schedulerFacts: (s, thread) => this.schedulerFacts(s, thread),
     }, state, key, taskId, document, tx);
@@ -765,8 +765,8 @@ export class BotCollaboration {
       return failStuckIntentInHost(key, this.ledger, this.core, this.intentFailures, this.auditedFailures, apply => this.write(apply), () => this.process());
     });
   }
-  private deliverPort(state: CollaborationState, taskId: string): Pick<CommandPorts, 'deliver' | 'promote'> {
-    return deliverPortForHost(this.ledger, this.options.channel, this.now, state, taskId);
+  private deliverPort(ledgerState: LedgerState, state: CollaborationState, taskId: string): Pick<CommandPorts, 'deliver' | 'promote'> {
+    return deliverPortForHost(ledgerState, this.options.channel, this.now, state, taskId);
   }
   private commitOwner(commandId: string, command: Command, extra?: (s: LedgerState, state: CollaborationState) => Partial<CommandPorts>): CommitResult {
     return commitOwnerCommand(this.ledger, this.now, this.coalesce, () => this.models(), commandId, command, extra);
@@ -790,10 +790,10 @@ export class BotCollaboration {
   }
   private applyMessage(input: AgentMessageInput, tx: MessageTransaction): { outcome: 'accepted' | 'refused'; reasonCode?: string } {
     return applyHostMessage(input, tx, this.hostIntentMessageHandlers,
-      (st, rows, id, cmd, ports) => this.commitCallback(st, rows, id, cmd, ports), (st, id) => this.deliverPort(st, id));
+      (st, rows, id, cmd, ports) => this.commitCallback(st, rows, id, cmd, ports), (s, st, id) => this.deliverPort(s, st, id), this.ledger);
   }
-  private admitsThreadSubmit(intent: Intent, ledger: LedgerState): boolean { return admitsThreadSubmit(intent, ledger, this.ledger); }
-  private admitsDeviceSlot(intent: Intent, state: LedgerState): boolean { return admitsDeviceSlot(intent, state, this.deviceConcurrency, this.ledger); }
+  private admitsThreadSubmit(intent: Intent, ledger: LedgerState, tx?: HostRowTransaction): boolean { return admitsThreadSubmit(intent, ledger, this.ledger, tx); }
+  private admitsDeviceSlot(intent: Intent, state: LedgerState, tx?: HostRowTransaction): boolean { return admitsDeviceSlot(intent, state, this.deviceConcurrency, this.ledger, tx); }
   private async deliverTurnCancels(): Promise<boolean> { return deliverPendingTurnCancels(this.ledger, this.core, this.pendingTurnCancels); }
   /** Host persona mode (#879): records an applied persona revision. */
   async personaReady(botId: string, revision: string): Promise<void> {
@@ -832,7 +832,7 @@ export class BotCollaboration {
   }
   /** A Host-controlled tool can ask in its authenticated, still-active thread Turn. */
   askFromTask(task: { taskId: string; turnId: string; botId: string; threadId: string }, reason: string): Promise<boolean> {
-    return this.exclusive(async () => askFromTaskInHost(task, reason, this.now, apply => this.write(apply), (state, id) => this.deliverPort(state, id), () => this.schedulePass()));
+    return this.exclusive(async () => askFromTaskInHost(task, reason, this.now, apply => this.write(apply), (s, state, id) => this.deliverPort(s, state, id), () => this.schedulePass()));
   }
   async answer(id: string, answer: string, ...by: PrincipalArg): Promise<void> {
     await this.exclusive(() => { this.ownerOnly(by, 'answer', id); return answerHostQuestion(hostContexts.get(this)!.cmd, id, answer); });

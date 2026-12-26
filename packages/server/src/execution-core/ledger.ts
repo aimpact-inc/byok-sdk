@@ -304,6 +304,13 @@ export interface LedgerDump {
     last: string;
     holder: string | null;
   }[];
+  /** Unified Step 4 `actions` rows of this tenant carried across switches. */
+  actions?: {
+    key: string;
+    revision: number;
+    wake: string | null;
+    body: string;
+  }[];
 }
 
 const TOMBSTONE_KINDS: ReadonlySet<string> = new Set(['intent', 'application', 'slot', 'row']);
@@ -698,6 +705,50 @@ export class HostLedger {
   /** Unified row-based Run + Queue + Extension store sharing this SQLite database. */
   readonly runs: SqliteRunStore;
   readonly #tenantId: TenantId;
+  #activeWriter = false;
+
+  #assertNoActiveTx(kind: 'read' | 'write'): void {
+    if (this.#activeWriter || this.db.isTransaction) {
+      throw new Error(
+        kind === 'write'
+          ? 'Cannot start a nested HostLedger transaction'
+          : 'Cannot start an independent HostLedger read while a transaction is active',
+      );
+    }
+  }
+
+  #runSyncWrite<T>(fn: () => T): T {
+    this.#assertNoActiveTx('write');
+    this.#activeWriter = true;
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const value = fn();
+      if (value && typeof (value as { then?: unknown }).then === 'function') {
+        throw new Error('Host transactions must be synchronous');
+      }
+      this.db.exec('COMMIT');
+      return value;
+    } catch (error) {
+      if (this.db.isTransaction) this.db.exec('ROLLBACK');
+      throw error;
+    } finally {
+      this.#activeWriter = false;
+    }
+  }
+
+  #runSyncRead<T>(fn: () => T): T {
+    if (!this.db.isOpen) this.db.prepare('SELECT 1 FROM extension_rows LIMIT 1');
+    this.#assertNoActiveTx('read');
+    this.db.exec('BEGIN');
+    try {
+      const value = fn();
+      this.db.exec('COMMIT');
+      return value;
+    } catch (error) {
+      if (this.db.isTransaction) this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
 
   /** Post-commit hints for newly inserted projections. The durable outbox is the authority. */
   onOutbox(listener: () => void): () => void {
@@ -756,26 +807,24 @@ export class HostLedger {
       this.db.exec('PRAGMA journal_mode=WAL');
 
       let serialTail: Promise<void> = Promise.resolve();
-      const serialize = <T>(fn: () => Promise<T>): Promise<T> => {
-        const next = serialTail.then(fn, fn);
+      const serialize = <T>(fn: () => T): Promise<T> => {
+        const next = serialTail.then(() => fn(), () => fn());
         serialTail = next.then(() => undefined, () => undefined);
         return next;
       };
+      // Keep BEGIN IMMEDIATE, all SQLite mutations, and COMMIT inside one synchronous execution
+      // segment with zero intervening await so sync and async callers share one tx authority (GK4B2-002).
       const runner: SqliteRowRunner = {
         run: <T>(operation: (db: DatabaseSync) => T | Promise<T>): Promise<T> =>
-          serialize(async () => operation(this.db)),
-        transaction: <T>(operation: (db: DatabaseSync) => T | Promise<T>): Promise<T> =>
-          serialize(async () => {
-            this.db.exec('BEGIN IMMEDIATE');
-            try {
-              const value = await operation(this.db);
-              this.db.exec('COMMIT');
-              return value;
-            } catch (error) {
-              if (this.db.isTransaction) this.db.exec('ROLLBACK');
-              throw error;
+          serialize(() => this.#runSyncRead(() => {
+            const value = operation(this.db);
+            if (value && typeof (value as { then?: unknown }).then === 'function') {
+              throw new Error('HostLedger SQLite read operations must be synchronous');
             }
-          }),
+            return value as T;
+          })),
+        transaction: <T>(operation: (db: DatabaseSync) => T | Promise<T>): Promise<T> =>
+          serialize(() => this.#runSyncWrite(() => operation(this.db) as T)),
       };
       this.extensionRows = new SqliteExtensionRowStore(runner, this.metrics);
       this.runs = new SqliteRunStore(runner, {
@@ -870,60 +919,54 @@ export class HostLedger {
   readRows<T>(
     apply: (tx: Pick<HostRowTransaction, 'db' | 'tenant' | 'loadRow' | 'loadRows' | 'places' | 'countPlaces' | 'wakingRows' | 'rows'>) => T,
   ): T {
-    if (!this.db.isOpen) this.db.prepare('SELECT 1 FROM extension_rows LIMIT 1');
-    const inTx = this.db.isTransaction;
-    if (!inTx) this.db.exec('BEGIN');
-    const port = this.#openApplicationRows();
-    let open = true;
-    const assertOpen = () => {
-      if (!open) throw new Error('The row read transaction is closed');
-    };
-    const tx = Object.freeze({
-      db: this.db,
-      tenant: this.#tenantId,
-      loadRow: (area: string, key: string) => {
-        assertOpen();
-        return loadRowFromDb(this.db, this.#tenantId, area, key, this.metrics);
-      },
-      loadRows: (keys: readonly RowKey[]) => {
-        assertOpen();
-        return loadRowsFromDb(this.db, this.#tenantId, keys, this.metrics);
-      },
-      places: (
-        area: string,
-        index: string,
-        group: string,
-        options?: { readonly after?: { readonly at: bigint; readonly key: string }; readonly limit?: number },
-      ) => {
-        assertOpen();
-        return readPlacesFromDb(this.db, this.#tenantId, area, index, group, options, this.metrics);
-      },
-      countPlaces: (
-        area: string,
-        index: string,
-        group: string,
-        options?: { readonly upTo?: { readonly at: bigint; readonly key: string } },
-      ) => {
-        assertOpen();
-        return countPlacesFromDb(this.db, this.#tenantId, area, index, group, options, this.metrics);
-      },
-      wakingRows: (area: string, until: bigint, options?: { readonly after?: WakingRow; readonly limit?: number }) => {
-        assertOpen();
-        return readWakingRowsFromDb(this.db, area, until, options, this.metrics);
-      },
-      rows: port.rows,
+    return this.#runSyncRead(() => {
+      const port = this.#openApplicationRows();
+      let open = true;
+      const assertOpen = () => {
+        if (!open) throw new Error('The row read transaction is closed');
+      };
+      const tx = Object.freeze({
+        db: this.db,
+        tenant: this.#tenantId,
+        loadRow: (area: string, key: string) => {
+          assertOpen();
+          return loadRowFromDb(this.db, this.#tenantId, area, key, this.metrics);
+        },
+        loadRows: (keys: readonly RowKey[]) => {
+          assertOpen();
+          return loadRowsFromDb(this.db, this.#tenantId, keys, this.metrics);
+        },
+        places: (
+          area: string,
+          index: string,
+          group: string,
+          options?: { readonly after?: { readonly at: bigint; readonly key: string }; readonly limit?: number },
+        ) => {
+          assertOpen();
+          return readPlacesFromDb(this.db, this.#tenantId, area, index, group, options, this.metrics);
+        },
+        countPlaces: (
+          area: string,
+          index: string,
+          group: string,
+          options?: { readonly upTo?: { readonly at: bigint; readonly key: string } },
+        ) => {
+          assertOpen();
+          return countPlacesFromDb(this.db, this.#tenantId, area, index, group, options, this.metrics);
+        },
+        wakingRows: (area: string, until: bigint, options?: { readonly after?: WakingRow; readonly limit?: number }) => {
+          assertOpen();
+          return readWakingRowsFromDb(this.db, area, until, options, this.metrics);
+        },
+        rows: port.rows,
+      });
+      try {
+        return apply(tx);
+      } finally {
+        open = false;
+        port.close();
+      }
     });
-    try {
-      const result = apply(tx);
-      if (!inTx) this.db.exec('COMMIT');
-      return result;
-    } catch (error) {
-      if (!inTx && this.db.isTransaction) this.db.exec('ROLLBACK');
-      throw error;
-    } finally {
-      open = false;
-      port.close();
-    }
   }
 
   /**
@@ -931,17 +974,7 @@ export class HostLedger {
    * routines, open occurrences, and open outbox rows). Never scans settled history or application rows.
    */
   k4OpenSnapshot(): LedgerState {
-    if (!this.db.isOpen) this.db.prepare('SELECT 1 FROM extension_rows LIMIT 1');
-    const inTx = this.db.isTransaction;
-    if (!inTx) this.db.exec('BEGIN');
-    try {
-      const state = this.#readK4OpenState().state;
-      if (!inTx) this.db.exec('COMMIT');
-      return state;
-    } catch (error) {
-      if (!inTx && this.db.isTransaction) this.db.exec('ROLLBACK');
-      throw error;
-    }
+    return this.#runSyncRead(() => this.#readK4OpenState().state);
   }
 
   #readK4OpenState(extraIntentIds: readonly string[] = []): {
@@ -1063,9 +1096,8 @@ export class HostLedger {
     apply: (state: LedgerState, tx: HostRowTransaction) => T,
     options?: { readonly extraIntentIds?: readonly string[] },
   ): T {
-    this.db.exec('BEGIN IMMEDIATE');
-    let result: T;
     let addedProjection = false;
+    const result = this.#runSyncWrite(() => {
     const port = this.#openApplicationRows();
     let open = true;
     const assertOpen = () => {
@@ -1112,7 +1144,6 @@ export class HostLedger {
       }
       return mutated;
     };
-    try {
       const loaded = this.#readK4OpenState(options?.extraIntentIds);
       const { state } = loaded;
       const existingIntents = new Set(Object.keys(state.intents));
@@ -1170,13 +1201,14 @@ export class HostLedger {
         },
         rows: port.rows,
       });
+      let innerResult: T;
       try {
-        result = apply(state, tx);
+        innerResult = apply(state, tx);
       } finally {
         open = false;
         port.close();
       }
-      if (result && typeof (result as { then?: unknown }).then === 'function') {
+      if (innerResult && typeof (innerResult as { then?: unknown }).then === 'function') {
         throw new Error('Host transactions must be synchronous');
       }
       const retiredCheck = this.db.prepare(
@@ -1231,12 +1263,8 @@ export class HostLedger {
       if (outboxChanged) {
         addedProjection = Object.entries(state.outbox).some(([key, row]) => row.kind === 'projection' && !priorOutbox.has(key));
       }
-      result = structuredClone(result);
-      this.db.exec('COMMIT');
-    } catch (error) {
-      if (this.db.isTransaction) this.db.exec('ROLLBACK');
-      throw error;
-    }
+      return structuredClone(innerResult);
+    });
     if (addedProjection) this.#notifyOutboxListeners();
     return result;
   }
@@ -1248,17 +1276,7 @@ export class HostLedger {
 
   /** Reconstructs the full tenant {@link LedgerState} from its row tables (for snapshots, diagnostics, and switch dumps). */
   snapshot(): LedgerState {
-    if (!this.db.isOpen) this.db.prepare('SELECT 1 FROM extension_rows LIMIT 1');
-    const inTx = this.db.isTransaction;
-    if (!inTx) this.db.exec('BEGIN');
-    try {
-      const state = this.#readFullState().state;
-      if (!inTx) this.db.exec('COMMIT');
-      return state;
-    } catch (error) {
-      if (!inTx && this.db.isTransaction) this.db.exec('ROLLBACK');
-      throw error;
-    }
+    return this.#runSyncRead(() => this.#readFullState().state);
   }
 
   #readFullState(): {
@@ -1331,9 +1349,8 @@ export class HostLedger {
    * `extension_places` / `runs` / `queues`, without ever reading or rewriting unrelated history rows.
    */
   rowTransaction<T>(apply: (tx: HostRowTransaction) => T): T {
-    this.db.exec('BEGIN IMMEDIATE');
-    let result: T;
     let addedProjection = false;
+    const result = this.#runSyncWrite(() => {
     const port = this.#openApplicationRows();
     let open = true;
     const assertOpen = () => {
@@ -1415,22 +1432,18 @@ export class HostLedger {
       },
       rows: port.rows,
     });
+    let innerResult: T;
     try {
-      try {
-        result = apply(tx);
-      } finally {
-        open = false;
-        port.close();
-      }
-      if (result && typeof (result as { then?: unknown }).then === 'function') {
-        throw new Error('Host transactions must be synchronous');
-      }
-      result = structuredClone(result);
-      this.db.exec('COMMIT');
-    } catch (error) {
-      if (this.db.isTransaction) this.db.exec('ROLLBACK');
-      throw error;
+      innerResult = apply(tx);
+    } finally {
+      open = false;
+      port.close();
     }
+    if (innerResult && typeof (innerResult as { then?: unknown }).then === 'function') {
+      throw new Error('Host transactions must be synchronous');
+    }
+    return structuredClone(innerResult);
+    });
     if (addedProjection) this.#notifyOutboxListeners();
     return result;
   }
@@ -1440,10 +1453,8 @@ export class HostLedger {
    * ONLY the modified individual rows in `extension_rows` + `extension_places`.
    */
   transaction<T>(apply: (state: LedgerState, rows: ApplicationRows) => T): T {
-    this.db.exec('BEGIN IMMEDIATE');
-    let result: T;
     let addedProjection = false;
-    try {
+    const result = this.#runSyncWrite(() => {
       const loaded = this.#readFullState();
       const { state } = loaded;
       const existingIntents = new Set(Object.keys(state.intents));
@@ -1452,12 +1463,13 @@ export class HostLedger {
         ? projectionUsageFromOutbox(Object.entries(state.outbox))
         : undefined;
       const port = this.#openApplicationRows();
+      let innerResult: T;
       try {
-        result = apply(state, port.rows);
+        innerResult = apply(state, port.rows);
       } finally {
         port.close();
       }
-      if (result && typeof (result as { then?: unknown }).then === 'function') {
+      if (innerResult && typeof (innerResult as { then?: unknown }).then === 'function') {
         throw new Error('Host transactions must be synchronous');
       }
       const retiredCheck = this.db.prepare(
@@ -1529,12 +1541,8 @@ export class HostLedger {
       if (outboxChanged) {
         addedProjection = Object.entries(state.outbox).some(([key, row]) => row.kind === 'projection' && !priorOutbox.has(key));
       }
-      result = structuredClone(result);
-      this.db.exec('COMMIT');
-    } catch (error) {
-      if (this.db.isTransaction) this.db.exec('ROLLBACK');
-      throw error;
-    }
+      return structuredClone(innerResult);
+    });
     if (addedProjection) this.#notifyOutboxListeners();
     return result;
   }
@@ -1789,15 +1797,7 @@ export class HostLedger {
 
   /** Reads every stored row of this tenant in one read transaction (#975). */
   dumpForSwitch(): LedgerDump {
-    this.db.exec('BEGIN');
-    try {
-      const dump = this.#readDump();
-      this.db.exec('COMMIT');
-      return dump;
-    } catch (error) {
-      if (this.db.isTransaction) this.db.exec('ROLLBACK');
-      throw error;
-    }
+    return this.#runSyncRead(() => this.#readDump());
   }
 
   #readDump(): LedgerDump {
@@ -1897,6 +1897,22 @@ export class HostLedger {
       holder: row.holder === null ? null : String(row.holder),
     }));
 
+    const actionsStmt = this.db.prepare(
+      'SELECT key, revision, wake, body FROM actions WHERE tenant_id = ? ORDER BY key',
+    );
+    actionsStmt.setReadBigInts(true);
+    const actions = (actionsStmt.all(this.tenant) as {
+      key: string;
+      revision: bigint;
+      wake: bigint | null;
+      body: string;
+    }[]).map((row) => ({
+      key: String(row.key),
+      revision: Number(row.revision),
+      wake: row.wake === null ? null : row.wake.toString(),
+      body: String(row.body),
+    }));
+
     return {
       version: 2,
       body,
@@ -1907,6 +1923,7 @@ export class HostLedger {
       ...(runs.length === 0 ? {} : { runs }),
       ...(requests.length === 0 ? {} : { requests }),
       ...(queues.length === 0 ? {} : { queues }),
+      ...(actions.length === 0 ? {} : { actions }),
     };
   }
 
@@ -1966,8 +1983,7 @@ export class HostLedger {
     }
     serialized(body, 'body');
 
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
+    this.#runSyncWrite(() => {
       const existingNonMeta = this.db.prepare(
         `SELECT 1 FROM extension_rows WHERE tenant_id = ? AND NOT (area = '${AREA_META}' AND key = '${META_KEY}') LIMIT 1`,
       ).get(this.tenant);
@@ -1996,7 +2012,7 @@ export class HostLedger {
       persistOrdered(AREA_INTENT, body.intents, intentPlaces);
       persistOrdered(AREA_EXECUTION, body.executions);
       persistOrdered(AREA_ROUTINE, body.routines);
-      persistOrdered(AREA_OCCURRENCE, body.occurrences);
+      persistOrdered(AREA_OCCURRENCE, body.occurrences, occurrencePlaces);
       persistOrdered(AREA_SLOT, body.slots);
       persistOrdered(AREA_OUTBOX, body.outbox, (val, key) => outboxPlacesFor(this.db, this.tenant, key, val));
       persistOrdered(AREA_APPLIED, body.applied);
@@ -2099,27 +2115,51 @@ export class HostLedger {
           insertQueue.run(this.tenant, q.installation, q.agent, q.lane, revision, last, q.holder);
         }
       }
+      if (dump.actions !== undefined) {
+        if (!Array.isArray(dump.actions)) throw new Error('Invalid switch dump actions');
+        const insertAction = this.db.prepare(
+          `INSERT INTO actions (tenant_id, key, revision, wake, body)
+           VALUES (?, ?, ?, ?, ?)`,
+        );
+        for (const action of dump.actions) {
+          const item = record(action, 'action');
+          const key = text(item.key, 'action key');
+          assertNoNulText(key, 'action key');
+          if (!Number.isSafeInteger(item.revision) || (item.revision as number) < 1) {
+            throw new RangeError(`Invalid revision in switch dump action ${key}`);
+          }
+          const wake = item.wake === null ? null : BigInt(text(item.wake, 'action wake'));
+          if (wake !== null && wake < 0n) {
+            throw new RangeError(`Negative wake in switch dump action ${key}`);
+          }
+          const actionBody = typeof item.body === 'string' ? item.body : (() => { throw new Error(`Invalid body in switch dump action ${key}`); })();
+          assertNoNulText(actionBody, 'action body');
+          insertAction.run(this.tenant, key, item.revision as number, wake, actionBody);
+        }
+      }
+      // Verify reconstructed open occurrence index matches imported occurrence bodies (GK4B2-004).
+      const expectedOpenOcc = Object.entries(body.occurrences)
+        .filter(([, occ]) => occ.conclusion === undefined)
+        .map(([k]) => k)
+        .sort();
+      const actualOpenOcc = readPlacesFromDb(this.db, this.#tenantId, AREA_OCCURRENCE, 'open', '', { limit: 100_000 })
+        .map((p) => p.key)
+        .sort();
+      if (expectedOpenOcc.length !== actualOpenOcc.length || expectedOpenOcc.some((k, i) => actualOpenOcc[i] !== k)) {
+        throw new Error('Switch dump open occurrence index mismatch after import');
+      }
       verify(this.#readDump());
-      this.db.exec('COMMIT');
-    } catch (error) {
-      if (this.db.isTransaction) this.db.exec('ROLLBACK');
-      throw error;
-    }
+    });
   }
 
   /** Deletes every row of this tenant in one transaction, then closes this ledger (#975). Irreversible. */
   discard(): void {
     if (this.outboxListeners.size) throw new Error('Close the core bound to this ledger before discarding it');
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
+    this.#runSyncWrite(() => {
       for (const table of TENANT_ROW_TABLES) {
         this.db.prepare(`DELETE FROM ${table} WHERE tenant_id = ?`).run(this.tenant);
       }
-      this.db.exec('COMMIT');
-    } catch (error) {
-      if (this.db.isTransaction) this.db.exec('ROLLBACK');
-      throw error;
-    }
+    });
     this.db.close();
   }
 

@@ -2,18 +2,29 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runRunStoreConformance } from '@byok-sdk/conformance';
-import { encodeCanonicalRunMailbox } from '@byok-sdk/cloud';
+import {
+  attemptReportFromEnvelopeJson,
+  createInProcessMailboxWake,
+  createWebCrypto,
+  encodeCanonicalRunMailbox,
+  handleInboundEnvelope,
+  parseCanonicalTerminalReceipt,
+  tenantStoresFor,
+} from '@byok-sdk/cloud';
 import { createEnvelope, decodeEnvelope, encodeEnvelope, PROTOCOL_VERSION } from '@byok-sdk/protocol';
 import {
   createMutableClock,
   MailboxStreamClosedError,
+  reportRunStep,
   RUN_ATTEMPT_EXTENSION_AREA,
+  runConclusion,
   runLaneKey,
   runQueuedAt,
   runQueueKey,
   runWake,
   serializeRun,
   submitRun,
+  submitRunStep,
   tenantId,
   type RunQueue,
   type RunQueueKey,
@@ -23,7 +34,7 @@ import {
 } from '@byok-sdk/core';
 import { describe, expect, it } from 'vitest';
 import { HostLedger } from '../../../execution-core/ledger';
-import { openSqliteCoordinatorForCheck, SqliteRunStore } from '..';
+import { createSqliteEmbeddedStores, openSqliteCoordinatorForCheck, SqliteRunStore } from '..';
 import { isSqliteAvailable } from '../../../sqlite-support';
 
 const describeSqlite = (isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1') ? describe : describe.skip;
@@ -104,7 +115,7 @@ describeSqlite('SQLite RunStore', () => {
         return coordinator.run((db) => {
           const rows = db.prepare(
             `SELECT body FROM mailbox_message
-             WHERE tenant_id = ? AND device_id = ? AND message_id LIKE 'run:%'
+             WHERE tenant_id = ? AND device_id = ?
              ORDER BY seq`,
           ).all(tenant, installation) as { body: string }[];
           return rows.map((row) => {
@@ -201,6 +212,14 @@ describeSqlite('SQLite RunStore', () => {
         triggerSql: "CREATE TRIGGER fault_inject BEFORE INSERT ON extension_places BEGIN SELECT RAISE(ABORT, 'fault:ext_place'); END;",
       },
       {
+        name: 'task_attempt write',
+        triggerSql: "CREATE TRIGGER fault_inject BEFORE INSERT ON task_attempt BEGIN SELECT RAISE(ABORT, 'fault:task_attempt'); END;",
+      },
+      {
+        name: 'request_receipt write',
+        triggerSql: "CREATE TRIGGER fault_inject BEFORE INSERT ON request_receipt BEGIN SELECT RAISE(ABORT, 'fault:request_receipt'); END;",
+      },
+      {
         name: 'mailbox_message write',
         triggerSql: "CREATE TRIGGER fault_inject BEFORE INSERT ON mailbox_message BEGIN SELECT RAISE(ABORT, 'fault:mailbox'); END;",
       },
@@ -212,6 +231,8 @@ describeSqlite('SQLite RunStore', () => {
       requests: Number((db.prepare('SELECT count(*) AS n FROM requests WHERE tenant_id = ?').get(tenant) as { n: number }).n),
       extRows: Number((db.prepare('SELECT count(*) AS n FROM extension_rows WHERE tenant_id = ?').get(tenant) as { n: number }).n),
       extPlaces: Number((db.prepare('SELECT count(*) AS n FROM extension_places WHERE tenant_id = ?').get(tenant) as { n: number }).n),
+      taskAttempts: Number((db.prepare('SELECT count(*) AS n FROM task_attempt WHERE tenant_id = ?').get(tenant) as { n: number }).n),
+      receipts: Number((db.prepare('SELECT count(*) AS n FROM request_receipt WHERE tenant_id = ?').get(tenant) as { n: number }).n),
       mail: Number((db.prepare('SELECT count(*) AS n FROM mailbox_message WHERE tenant_id = ?').get(tenant) as { n: number }).n),
     }));
 
@@ -226,6 +247,8 @@ describeSqlite('SQLite RunStore', () => {
           requests: 0,
           extRows: 0,
           extPlaces: 0,
+          taskAttempts: 0,
+          receipts: 0,
           mail: 0,
         });
       }
@@ -238,6 +261,8 @@ describeSqlite('SQLite RunStore', () => {
         requests: 1,
         extRows: 2,
         extPlaces: 1,
+        taskAttempts: 1,
+        receipts: 1,
         mail: 2,
       });
 
@@ -300,7 +325,22 @@ describeSqlite('SQLite RunStore', () => {
         ]);
         expect(settled.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']);
 
-        // GK4B-002: Commit a queued run (no mail) + request + queue + attempt row, dumpForSwitch, loadForSwitch into fresh ledger, verify 100% preserved!
+        // GK4B2-002: Interleaving async extensionRows.writeRows + microtask + sync rowTransaction & dumpForSwitch never throws nested tx!
+        const asyncWrite = ledger.extensionRows.writeRows(tenantId('host-fault'), {
+          rows: [{ area: 'bot.concurrent', key: 'k3', expected: null, body: '{"n":3}' }],
+        });
+        await Promise.resolve();
+        expect(() => ledger.rowTransaction((tx) => {
+          tx.putRow({ area: 'bot.concurrent', key: 'k4', expected: null, body: '{"n":4}' });
+        })).not.toThrow();
+        expect(() => ledger.dumpForSwitch()).not.toThrow();
+        await asyncWrite;
+        // Re-entering sync read or write inside an active writer transaction fails closed.
+        expect(() => ledger.rowTransaction(() => {
+          ledger.snapshot();
+        })).toThrow(/active/i);
+
+        // GK4B-002 + GK4B2-003 + GK4B2-004: Commit a queued run + action + open occurrence, dumpForSwitch -> loadForSwitch!
         const queuedSub: RunSubmission = {
           id: 'run-switch-q1',
           installation: 'dev-1',
@@ -322,10 +362,31 @@ describeSqlite('SQLite RunStore', () => {
           checks: [],
           rows: [],
         });
+        // Seed one tenant action row (GK4B2-003) and one open occurrence (GK4B2-004).
+        ledger.rowTransaction((tx) => {
+          tx.db.prepare(
+            'INSERT INTO actions (tenant_id, key, revision, wake, body) VALUES (?, ?, ?, ?, ?)',
+          ).run(tx.tenant, 'act-1', 2, 9_000n, '{"kind":"ping"}');
+        });
+        ledger.transaction((s) => {
+          s.occurrences['occ-open-1'] = {
+            key: 'occ-open-1',
+            routineId: 'r-1',
+            definitionVersion: 1,
+            trigger: { kind: 'scheduled', plannedAt: 5_000 },
+            wakeKey: 'routine:r-1:1:5000',
+            recordedAt: 5_000,
+            nextAt: null,
+            attempts: 0,
+            job: { attempts: 0 },
+          };
+        });
+        expect(ledger.openOccurrences().map((o) => o.key)).toEqual(['occ-open-1']);
         const exported = ledger.dumpForSwitch();
         expect(exported.runs?.map((r) => r.id)).toEqual(['run-switch-q1']);
         expect(exported.requests?.map((r) => r.run)).toEqual(['run-switch-q1']);
         expect(exported.queues?.length).toBe(1);
+        expect(exported.actions).toEqual([{ key: 'act-1', revision: 2, wake: '9000', body: '{"kind":"ping"}' }]);
 
         const targetLedger = new HostLedger(join(directory, 'host-switch-target.sqlite'), 'host-fault');
         try {
@@ -335,6 +396,11 @@ describeSqlite('SQLite RunStore', () => {
           expect((await targetLedger.runs.loadRun(tenantId('host-fault'), 'run-switch-q1'))?.submission.id).toBe('run-switch-q1');
           expect(await targetLedger.runs.loadRequest(tenantId('host-fault'), 'run-switch-q1')).toBe('{"cmd":"switch"}');
           expect((await targetLedger.runs.loadQueue(tenantId('host-fault'), runQueueKey(queuedSub)))?.value.last).toBe(2n);
+          expect(targetLedger.openOccurrences().map((o) => o.key)).toEqual(['occ-open-1']);
+          const targetActions = targetLedger.readRows((tx) =>
+            tx.db.prepare('SELECT key, revision, wake, body FROM actions WHERE tenant_id = ?').all(tx.tenant),
+          );
+          expect(targetActions).toHaveLength(1);
         } finally {
           targetLedger.close();
         }
@@ -360,6 +426,92 @@ describeSqlite('SQLite RunStore', () => {
         expect(ledger.outboxRows('projection')).toEqual([]);
       } finally {
         ledger.close();
+      }
+
+      // GK4B2-001: End-to-end RunStore offer -> inbound task.claim -> task.started -> task.complete -> reportRunStep!
+      const e2eClock = createMutableClock(new Date(10_000));
+      const e2eStores = createSqliteEmbeddedStores(
+        { path: join(directory, 'e2e-run-device.sqlite') },
+        {
+          clock: e2eClock,
+          crypto: createWebCrypto(),
+          parseTerminalReceipt: parseCanonicalTerminalReceipt,
+          mailboxEncoder: encodeCanonicalRunMailbox,
+        },
+      );
+      try {
+        const e2eTenant = tenantId('e2e-run-tenant');
+        const deviceId = 'dev-e2e-1';
+        await e2eStores.cloud.devices.register(e2eTenant, {
+          productId: 'e2e',
+          deviceId,
+          deviceName: 'E2E Device',
+          devicePublicKey: 'pub-e2e',
+          proofKeyId: 'proof-1',
+          proofKeyEpoch: 1,
+          expectedDeviceDigest: null,
+        });
+        const sub: RunSubmission = {
+          id: 'run-e2e-1',
+          installation: deviceId,
+          agent: 'main',
+          home: { access: 'writer' },
+          wait: 60_000n,
+          retry: { delays: [], failures: false },
+        };
+        expect(await submitRunStep(e2eStores.runs, e2eTenant, sub, '{"prompt":"hello"}', 10_000n)).toBe('committed');
+        const attemptId = 'run-e2e-1.1';
+        const attemptRow = await e2eStores.cloud.tasks.get(e2eTenant, attemptId);
+        expect(attemptRow).toMatchObject({ taskId: attemptId, deviceId, status: 'offered' });
+
+        const bound = tenantStoresFor(
+          { kind: 'device', tenantId: e2eTenant, productId: 'e2e', deviceId },
+          {
+            core: e2eStores.core,
+            cloud: { ...e2eStores.cloud, rateLimiter: { consume: async () => ({ allowed: true }) } },
+            mailboxWake: createInProcessMailboxWake(),
+          },
+        );
+        const helloEnv = createEnvelope('conn.hello', {
+          protocolVersions: [PROTOCOL_VERSION],
+          harnesses: [{ id: 'pi', capabilities: { selectionModes: ['device-default'], effort: true } }],
+          capabilities: [],
+          deviceId,
+          productId: 'e2e',
+        });
+        expect((await handleInboundEnvelope(bound, deviceId, helloEnv)).outcome).toBe('accepted');
+
+        const claimEnv = createEnvelope('task.claim', {
+          deviceId,
+          executor: { id: 'pi' },
+          agentRef: attemptRow!.agentRef,
+        }, { taskId: attemptId });
+        expect((await handleInboundEnvelope(bound, deviceId, claimEnv)).outcome).toBe('accepted');
+
+        const startEnv = createEnvelope('task.started', {}, { taskId: attemptId });
+        expect((await handleInboundEnvelope(bound, deviceId, startEnv)).outcome).toBe('accepted');
+
+        const completeEnv = createEnvelope('task.complete', {
+          executor: { id: 'pi' },
+          agentRef: attemptRow!.agentRef,
+          summary: 'Done',
+          finalMessage: 'E2E completed',
+          sessionRef: 'sess-e2e',
+        }, { taskId: attemptId });
+        expect((await handleInboundEnvelope(bound, deviceId, completeEnv)).outcome).toBe('accepted');
+
+        const finalTask = await e2eStores.cloud.tasks.get(e2eTenant, attemptId);
+        expect(finalTask?.status).toBe('complete');
+        const report = attemptReportFromEnvelopeJson(encodeEnvelope(completeEnv), attemptId);
+        expect(report).toBeDefined();
+        await reportRunStep(e2eStores.runs, e2eTenant, attemptId, { type: 'claim', by: deviceId, executor: 'pi' }, 10_100n);
+        await reportRunStep(e2eStores.runs, e2eTenant, attemptId, { type: 'start', by: deviceId }, 10_200n);
+        await reportRunStep(e2eStores.runs, e2eTenant, attemptId, { type: 'settle', by: deviceId, executor: 'pi', report: report! }, 10_500n);
+        const settledRun = await e2eStores.runs.loadRun(e2eTenant, 'run-e2e-1');
+        expect(settledRun?.ended).toBe(10_500n);
+        expect(runConclusion(settledRun!)).toMatchObject({ kind: 'completed' });
+      } finally {
+        await e2eStores.close();
       }
     } finally {
       await coordinator.close().catch(() => undefined);

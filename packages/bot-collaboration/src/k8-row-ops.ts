@@ -1218,19 +1218,29 @@ export function hasOpenHostWorkFromRows(
 }
 
 /** O(1) device refusal check when `HostExecutionCore` supplies an open K4 state without `application.collaboration`. */
-export function deviceRefusalFromRows(ledger: HostLedger, deviceId: string): ReturnType<typeof deviceRefusal> {
-  return ledger.readRows(tx => {
+export function deviceRefusalFromRows(
+  ledger: HostLedger,
+  deviceId: string,
+  activeTx?: ReadRowTx,
+): ReturnType<typeof deviceRefusal> {
+  const run = (tx: ReadRowTx) => {
     const row = parseJson<CollaborationState['topology'] extends infer T ? T extends Record<string, infer V> ? V : never : never>(
       tx.loadRow('k8.topology', deviceId),
     );
     return deviceRefusal({ ...stateOf({}), topology: row ? { [deviceId]: row } : {} }, deviceId);
-  });
+  };
+  return activeTx ? run(activeTx) : ledger.readRows(run);
 }
 
 /** O(open) `admitsThreadSubmit` when `HostExecutionCore` supplies an open K4 state without `application.collaboration`. */
-export function admitsThreadSubmitFromRows(ledger: HostLedger, intent: Intent, k4State: LedgerState): boolean {
+export function admitsThreadSubmitFromRows(
+  ledger: HostLedger,
+  intent: Intent,
+  k4State: LedgerState,
+  activeTx?: ReadRowTx,
+): boolean {
   const baseKey = intent.key.replace(/:fresh(?::account-\d+)?$|:account-\d+$/, '');
-  return ledger.readRows(tx => {
+  const run = (tx: ReadRowTx) => {
     const targetRow = parseJson<Turn>(tx.loadRow('k8.turn', baseKey)) ?? parseJson<Turn>(tx.loadRow('k8.turn', intent.key));
     if (!targetRow?.threadId) return true;
     const openIds = tx.places('k8.turn', 'open_by_thread', targetRow.threadId, { limit: 1_000 }).map(p => p.key);
@@ -1242,11 +1252,13 @@ export function admitsThreadSubmitFromRows(ledger: HostLedger, intent: Intent, k
       const prev = JSON.parse(row.value) as Turn;
       if (prev.conclusion) continue;
       const prevIntentKey = turnIntentKey(prev);
-      const prevIntent = k4State.intents[hash(prevIntentKey)] ?? ledger.getIntent(hash(prevIntentKey));
+      const prevIntentId = hash(prevIntentKey);
+      const prevIntent = k4State.intents[prevIntentId] ?? parseJson<Intent>(tx.loadRow('k4.intent', prevIntentId));
       if (prevIntent?.conclusion !== undefined) return false;
     }
     return true;
-  });
+  };
+  return activeTx ? run(activeTx) : ledger.readRows(run);
 }
 
 /** O(open) `admitsDeviceSlot` when `HostExecutionCore` supplies an open K4 state without `application.collaboration`. */
@@ -1255,10 +1267,11 @@ export function admitsDeviceSlotFromRows(
   intent: Intent,
   k4State: LedgerState,
   deviceConcurrency: number,
+  activeTx?: ReadRowTx,
 ): boolean {
   const openIntents = Object.values(k4State.intents);
   const keys = new Set<string>([intent.key, ...openIntents.map(r => r.key)]);
-  const collaboration = ledger.readRows(tx => {
+  const run = (tx: ReadRowTx) => {
     const slice = openK8Slice(tx);
     const turnKeys: RowKey[] = [];
     for (const k of keys) {
@@ -1273,7 +1286,8 @@ export function admitsDeviceSlotFromRows(
     }
     loadSliceKeys(tx, slice, threadKeys);
     return slice.state;
-  });
+  };
+  const collaboration = activeTx ? run(activeTx) : ledger.readRows(run);
   const rows = openIntents.map(row => dispatchRow(k4State, collaboration, row));
   return admitDeviceSlot(dispatchRow(k4State, collaboration, intent), rows, deviceConcurrency);
 }

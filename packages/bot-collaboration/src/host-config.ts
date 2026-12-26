@@ -6,6 +6,7 @@ import {
   type ApplicationRows,
   type ExecutionServer,
   type HostLedger,
+  type HostRowTransaction,
   type Intent,
   type LedgerState,
   type MessageTransaction,
@@ -242,8 +243,8 @@ export interface HostCoreCallbacks {
   readonly applyMessage: (input: AgentMessageInput, tx: MessageTransaction) => { outcome: 'accepted' | 'refused'; reasonCode?: string };
   readonly applyOutcome: (document: unknown, tx: OutcomeTransaction) => void;
   readonly onSettled: () => void;
-  readonly admitsThreadSubmit: (intent: Intent, state: LedgerState) => boolean;
-  readonly admitsDeviceSlot: (intent: Intent, state: LedgerState) => boolean;
+  readonly admitsThreadSubmit: (intent: Intent, state: LedgerState, tx?: HostRowTransaction) => boolean;
+  readonly admitsDeviceSlot: (intent: Intent, state: LedgerState, tx?: HostRowTransaction) => boolean;
 }
 
 export function createHostExecutionCore(
@@ -286,8 +287,8 @@ export function createHostExecutionCore(
     onSettled: () => cb.onSettled(),
     // #957: K4 sends nothing to a device that is frozen or owned by H: not the timer drain, not a `bot.core` call.
     // #1229: the Host also reserves one slot of each device for main-thread work.
-    admitSubmit: (intent, state) => admitsDevice(intent, state, ledger)
-      && cb.admitsThreadSubmit(intent, state) && cb.admitsDeviceSlot(intent, state),
+    admitSubmit: (intent, state, tx) => admitsDevice(intent, state, ledger, tx)
+      && cb.admitsThreadSubmit(intent, state, tx) && cb.admitsDeviceSlot(intent, state, tx),
     // #2334: a dream that no device has claimed yields to user input of its Bot.
     yieldUnclaimed: (state, intent) => dreamYield(stateOf(state.application as LedgerState['application']), intent.key),
   });

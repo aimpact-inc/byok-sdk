@@ -292,3 +292,24 @@ it('refuses to open a ledger with a malformed export record', () => {
     .toThrow('Invalid switch export record');
   expect(() => checkSwitchRecords({ ...state, switchExport: { digest: 'd', exportedAt: 1, devices: [{ deviceId: 'x', frozenRevision: 1 }] } })).not.toThrow();
 });
+
+it('GK4B2-005: fails closed before sealing when Step 4 run, extension, or action rows exist', async () => {
+  await setup();
+  await bot.freezeForSwitch(device(), 0);
+  await bot.drain();
+  await bot.core.flushProjections(async () => {});
+  const exported = await bot.exportForSwitch([{ deviceId: device(), expectedRevision: 1 }]);
+  const base = fixture!.ledger.dumpForSwitch();
+  const tenant = fixture!.ledger.tenant;
+  const header = headerOf(exported);
+  const cases: readonly [string, Partial<typeof base>][] = [
+    ['runs', { runs: [{ id: 'r1', installation: 'd', agent: 'a', lane: '', queuedAt: null, wake: null, ended: null, body: '{}' }] }],
+    ['requests', { requests: [{ run: 'r1', body: '{}' }] }],
+    ['queues', { queues: [{ installation: 'd', agent: 'a', lane: '', revision: '1', last: '1', holder: null }] }],
+    ['extensionRows', { extensionRows: [{ area: 'bot', key: 'b1', revision: 1, wake: null, body: '{}', places: [] }] }],
+    ['actions', { actions: [{ key: 'act1', revision: 1, wake: null, body: '{}' }] }],
+  ];
+  for (const [label, extra] of cases) {
+    expect(() => switchContent({ ...base, ...extra }, tenant, header), label).toThrow(SwitchExportError);
+  }
+});
