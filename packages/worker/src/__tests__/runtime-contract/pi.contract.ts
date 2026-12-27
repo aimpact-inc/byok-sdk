@@ -20,7 +20,7 @@ import { callOnceThenReply, mcpTool, startLoopbackProvider, type ProviderScript,
  * the only installed one.
  */
 const pin = readClientPiRuntimePin();
-if (pin === undefined) throw new Error('packages/client/package.json has no byok.piRuntimePin');
+if (pin === undefined) throw new Error('packages/worker/package.json has no byok.piRuntimePin');
 const mode = contractMode();
 // The ordinary RPC host the daemon launches; `bun run build` writes it.
 const rpcHost = path.resolve(import.meta.dirname, '../../../../cli/dist/bin/byok-pi-rpc.js');

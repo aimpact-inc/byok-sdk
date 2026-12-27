@@ -5,8 +5,8 @@
 // .superRefine() rules do not appear in JSON Schema).
 //
 // Usage:
-//   bun packages/protocol/src/__tests__/generate-wire-json-schema.ts          write golden
-//   bun packages/protocol/src/__tests__/generate-wire-json-schema.ts --check  exit 1 if missing or stale
+//   bun packages/wire/src/__tests__/generate-wire-json-schema.ts          write golden
+//   bun packages/wire/src/__tests__/generate-wire-json-schema.ts --check  exit 1 if missing or stale
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -16,7 +16,7 @@ import { EnvelopeSchema } from '../envelope.js';
 import { MESSAGE_TYPES } from '../messages.js';
 import { VERSION } from '../version.js';
 
-export const WIRE_SCHEMA_RELATIVE_PATH = `packages/protocol/src/__tests__/golden/wire-v${VERSION}.schema.json`;
+export const WIRE_SCHEMA_RELATIVE_PATH = `packages/wire/src/__tests__/golden/wire-v${VERSION}.schema.json`;
 export const WIRE_SCHEMA_GOLDEN_URL = new URL(`./golden/wire-v${VERSION}.schema.json`, import.meta.url);
 
 export const WIRE_JSON_SCHEMA_OPTIONS = {
@@ -62,7 +62,7 @@ function main(argv: readonly string[]): void {
   if (check) {
     process.stderr.write(
       `stale or missing wire JSON Schema golden: ${WIRE_SCHEMA_RELATIVE_PATH}\n`
-      + 'run: bun packages/protocol/src/__tests__/generate-wire-json-schema.ts\n',
+      + 'run: bun packages/wire/src/__tests__/generate-wire-json-schema.ts\n',
     );
     process.exitCode = 1;
     return;
