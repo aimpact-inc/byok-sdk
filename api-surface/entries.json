@@ -5880,367 +5880,124 @@
   "bin:byok-agent-memory-mcp": {
     "kind": "bin",
     "policy": {
-      "purpose": "Reserved stdio MCP helper for Agent memory tools",
-      "budgetBytes": 2603295,
-      "zod": true,
-      "codegen": true,
+      "purpose": "Agent memory MCP helper",
+      "budgetBytes": 49485,
+      "zod": false,
+      "codegen": false,
       "nodeBuiltins": {
         "workspace": true,
         "thirdParty": true
       },
-      "thirdParty": [
-        "@cfworker/json-schema",
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/core",
-        "eventsource",
-        "eventsource-parser",
-        "pkce-challenge",
-        "zod"
-      ]
+      "thirdParty": []
     },
     "facts": {
       "target": "packages/cli/dist/bin/byok-agent-memory-mcp.js",
       "conditions": [],
       "types": [],
       "bareImports": [
-        "#byok-device-cli-control",
-        "#byok-mcp-server",
-        "#byok-mcp-server-http",
-        "@byok-sdk/device",
-        "@byok-sdk/device/agent-memory",
-        "@byok-sdk/device/internal/cli-control",
-        "@byok-sdk/device/mcp-server",
-        "@byok-sdk/kernel",
-        "@byok-sdk/kernel/attempt",
-        "@byok-sdk/platform",
-        "@byok-sdk/runtime",
-        "@byok-sdk/store/sqlite",
-        "@byok-sdk/wire",
-        "@byok-sdk/wire/agent-memory",
-        "@byok-sdk/wire/crypto",
-        "@byok-sdk/wire/sealed-payload",
-        "@cfworker/json-schema",
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/client/validators/cf-worker",
-        "node:child_process",
         "node:crypto",
-        "node:events",
         "node:fs",
-        "node:fs/promises",
-        "node:http",
-        "node:module",
         "node:net",
-        "node:os",
-        "node:path",
-        "node:stream",
-        "node:string_decoder",
-        "node:util",
-        "node:worker_threads",
-        "zod"
+        "node:path"
       ],
       "lazyImports": [
-        "@byok-sdk/worker/pi-runtime-host",
-        "@earendil-works/pi-coding-agent",
-        "koffi"
+        "@byok-sdk/worker/pi-runtime-host"
       ],
-      "thirdParty": [
-        "@cfworker/json-schema",
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/core",
-        "eventsource",
-        "eventsource-parser",
-        "pkce-challenge",
-        "zod"
-      ],
+      "thirdParty": [],
       "unavailableOptional": [],
       "opaqueImports": [],
       "nodeBuiltins": {
         "workspace": [
-          "node:child_process",
           "node:crypto",
-          "node:events",
           "node:fs",
-          "node:fs/promises",
-          "node:http",
-          "node:module",
           "node:net",
-          "node:os",
-          "node:path",
-          "node:stream",
-          "node:string_decoder",
-          "node:util",
-          "node:worker_threads"
+          "node:path"
         ],
-        "thirdParty": [
-          "node:crypto"
-        ]
+        "thirdParty": []
       },
-      "codegen": [
-        {
-          "file": "@modelcontextprotocol/client/dist/ajvProvider-BIwGVY6G.mjs",
-          "line": 2594,
-          "rule": "Function constructor"
-        },
-        {
-          "file": "zod/v4/core/compile.js",
-          "line": 180,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/doc.js",
-          "line": 33,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/util.js",
-          "line": 228,
-          "rule": "Function reference"
-        }
-      ]
+      "codegen": []
     }
   },
   "bin:byok-agent-message-mcp": {
     "kind": "bin",
     "policy": {
-      "purpose": "Reserved stdio MCP helper for Agent message publishing",
-      "budgetBytes": 2603299,
-      "zod": true,
-      "codegen": true,
+      "purpose": "Agent message MCP helper",
+      "budgetBytes": 49489,
+      "zod": false,
+      "codegen": false,
       "nodeBuiltins": {
         "workspace": true,
         "thirdParty": true
       },
-      "thirdParty": [
-        "@cfworker/json-schema",
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/core",
-        "eventsource",
-        "eventsource-parser",
-        "pkce-challenge",
-        "zod"
-      ]
+      "thirdParty": []
     },
     "facts": {
       "target": "packages/cli/dist/bin/byok-agent-message-mcp.js",
       "conditions": [],
       "types": [],
       "bareImports": [
-        "#byok-device-cli-control",
-        "#byok-mcp-server",
-        "#byok-mcp-server-http",
-        "@byok-sdk/device",
-        "@byok-sdk/device/agent-memory",
-        "@byok-sdk/device/internal/cli-control",
-        "@byok-sdk/device/mcp-server",
-        "@byok-sdk/kernel",
-        "@byok-sdk/kernel/attempt",
-        "@byok-sdk/platform",
-        "@byok-sdk/runtime",
-        "@byok-sdk/store/sqlite",
-        "@byok-sdk/wire",
-        "@byok-sdk/wire/agent-memory",
-        "@byok-sdk/wire/crypto",
-        "@byok-sdk/wire/sealed-payload",
-        "@cfworker/json-schema",
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/client/validators/cf-worker",
-        "node:child_process",
         "node:crypto",
-        "node:events",
         "node:fs",
-        "node:fs/promises",
-        "node:http",
-        "node:module",
         "node:net",
-        "node:os",
-        "node:path",
-        "node:stream",
-        "node:string_decoder",
-        "node:util",
-        "node:worker_threads",
-        "zod"
+        "node:path"
       ],
       "lazyImports": [
-        "@byok-sdk/worker/pi-runtime-host",
-        "@earendil-works/pi-coding-agent",
-        "koffi"
+        "@byok-sdk/worker/pi-runtime-host"
       ],
-      "thirdParty": [
-        "@cfworker/json-schema",
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/core",
-        "eventsource",
-        "eventsource-parser",
-        "pkce-challenge",
-        "zod"
-      ],
+      "thirdParty": [],
       "unavailableOptional": [],
       "opaqueImports": [],
       "nodeBuiltins": {
         "workspace": [
-          "node:child_process",
           "node:crypto",
-          "node:events",
           "node:fs",
-          "node:fs/promises",
-          "node:http",
-          "node:module",
           "node:net",
-          "node:os",
-          "node:path",
-          "node:stream",
-          "node:string_decoder",
-          "node:util",
-          "node:worker_threads"
+          "node:path"
         ],
-        "thirdParty": [
-          "node:crypto"
-        ]
+        "thirdParty": []
       },
-      "codegen": [
-        {
-          "file": "@modelcontextprotocol/client/dist/ajvProvider-BIwGVY6G.mjs",
-          "line": 2594,
-          "rule": "Function constructor"
-        },
-        {
-          "file": "zod/v4/core/compile.js",
-          "line": 180,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/doc.js",
-          "line": 33,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/util.js",
-          "line": 228,
-          "rule": "Function reference"
-        }
-      ]
+      "codegen": []
     }
   },
   "bin:byok-agent-result-mcp": {
     "kind": "bin",
     "policy": {
-      "purpose": "Reserved stdio MCP helper for Agent result submission",
-      "budgetBytes": 2603295,
-      "zod": true,
-      "codegen": true,
+      "purpose": "Task-bound structured outcome MCP helper",
+      "budgetBytes": 49485,
+      "zod": false,
+      "codegen": false,
       "nodeBuiltins": {
         "workspace": true,
         "thirdParty": true
       },
-      "thirdParty": [
-        "@cfworker/json-schema",
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/core",
-        "eventsource",
-        "eventsource-parser",
-        "pkce-challenge",
-        "zod"
-      ]
+      "thirdParty": []
     },
     "facts": {
       "target": "packages/cli/dist/bin/byok-agent-result-mcp.js",
       "conditions": [],
       "types": [],
       "bareImports": [
-        "#byok-device-cli-control",
-        "#byok-mcp-server",
-        "#byok-mcp-server-http",
-        "@byok-sdk/device",
-        "@byok-sdk/device/agent-memory",
-        "@byok-sdk/device/internal/cli-control",
-        "@byok-sdk/device/mcp-server",
-        "@byok-sdk/kernel",
-        "@byok-sdk/kernel/attempt",
-        "@byok-sdk/platform",
-        "@byok-sdk/runtime",
-        "@byok-sdk/store/sqlite",
-        "@byok-sdk/wire",
-        "@byok-sdk/wire/agent-memory",
-        "@byok-sdk/wire/crypto",
-        "@byok-sdk/wire/sealed-payload",
-        "@cfworker/json-schema",
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/client/validators/cf-worker",
-        "node:child_process",
         "node:crypto",
-        "node:events",
         "node:fs",
-        "node:fs/promises",
-        "node:http",
-        "node:module",
         "node:net",
-        "node:os",
-        "node:path",
-        "node:stream",
-        "node:string_decoder",
-        "node:util",
-        "node:worker_threads",
-        "zod"
+        "node:path"
       ],
       "lazyImports": [
-        "@byok-sdk/worker/pi-runtime-host",
-        "@earendil-works/pi-coding-agent",
-        "koffi"
+        "@byok-sdk/worker/pi-runtime-host"
       ],
-      "thirdParty": [
-        "@cfworker/json-schema",
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/core",
-        "eventsource",
-        "eventsource-parser",
-        "pkce-challenge",
-        "zod"
-      ],
+      "thirdParty": [],
       "unavailableOptional": [],
       "opaqueImports": [],
       "nodeBuiltins": {
         "workspace": [
-          "node:child_process",
           "node:crypto",
-          "node:events",
           "node:fs",
-          "node:fs/promises",
-          "node:http",
-          "node:module",
           "node:net",
-          "node:os",
-          "node:path",
-          "node:stream",
-          "node:string_decoder",
-          "node:util",
-          "node:worker_threads"
+          "node:path"
         ],
-        "thirdParty": [
-          "node:crypto"
-        ]
+        "thirdParty": []
       },
-      "codegen": [
-        {
-          "file": "@modelcontextprotocol/client/dist/ajvProvider-BIwGVY6G.mjs",
-          "line": 2594,
-          "rule": "Function constructor"
-        },
-        {
-          "file": "zod/v4/core/compile.js",
-          "line": 180,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/doc.js",
-          "line": 33,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/util.js",
-          "line": 228,
-          "rule": "Function reference"
-        }
-      ]
+      "codegen": []
     }
   },
   "bin:byok-pi-durable": {
@@ -6311,8 +6068,8 @@
   "bin:byok-pi-provider-launcher": {
     "kind": "bin",
     "policy": {
-      "purpose": "Reserved helper binary for Pi provider secret projection launcher",
-      "budgetBytes": 3295902,
+      "purpose": "Provider credential custody launcher",
+      "budgetBytes": 243265,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -6320,12 +6077,6 @@
         "thirdParty": true
       },
       "thirdParty": [
-        "@cfworker/json-schema",
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/core",
-        "eventsource",
-        "eventsource-parser",
-        "pkce-challenge",
         "zod"
       ]
     },
@@ -6334,67 +6085,17 @@
       "conditions": [],
       "types": [],
       "bareImports": [
-        "#byok-device-cli-control",
-        "#byok-mcp-server",
-        "#byok-mcp-server-http",
-        "@byok-sdk/device",
-        "@byok-sdk/kernel",
-        "@byok-sdk/kernel/attempt",
-        "@byok-sdk/platform",
-        "@byok-sdk/runtime",
-        "@byok-sdk/store/sqlite",
-        "@byok-sdk/wire",
-        "@byok-sdk/wire/agent-memory",
-        "@byok-sdk/wire/crypto",
-        "@byok-sdk/wire/sealed-payload",
-        "@byok-sdk/worker",
-        "@cfworker/json-schema",
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/client/validators/cf-worker",
         "node:child_process",
         "node:crypto",
-        "node:events",
         "node:fs",
-        "node:fs/promises",
-        "node:http",
-        "node:https",
-        "node:module",
-        "node:net",
         "node:os",
         "node:path",
-        "node:stream",
-        "node:string_decoder",
-        "node:url",
-        "node:util",
-        "node:worker_threads",
-        "node:zlib",
         "zod"
       ],
       "lazyImports": [
-        "#byok-npm-acp",
-        "#byok-npm-child",
-        "#byok-npm-claude",
-        "#byok-npm-codex",
-        "#byok-npm-dsh",
-        "#byok-npm-opencode",
-        "#byok-pi-runtime-host",
-        "@earendil-works/chord/context",
-        "@earendil-works/pi-ai",
-        "@earendil-works/pi-ai/api/openai-completions",
-        "@earendil-works/pi-ai/providers/model-schema",
-        "@earendil-works/pi-coding-agent",
-        "@earendil-works/pi-durable/storage/sqlite",
-        "@earendil-works/pi-durable/storage/sqlite/node",
-        "koffi",
-        "node:http"
+        "koffi"
       ],
       "thirdParty": [
-        "@cfworker/json-schema",
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/core",
-        "eventsource",
-        "eventsource-parser",
-        "pkce-challenge",
         "zod"
       ],
       "unavailableOptional": [],
@@ -6403,32 +6104,13 @@
         "workspace": [
           "node:child_process",
           "node:crypto",
-          "node:events",
           "node:fs",
-          "node:fs/promises",
-          "node:http",
-          "node:https",
-          "node:module",
-          "node:net",
           "node:os",
-          "node:path",
-          "node:stream",
-          "node:string_decoder",
-          "node:url",
-          "node:util",
-          "node:worker_threads",
-          "node:zlib"
+          "node:path"
         ],
-        "thirdParty": [
-          "node:crypto"
-        ]
+        "thirdParty": []
       },
       "codegen": [
-        {
-          "file": "@modelcontextprotocol/client/dist/ajvProvider-BIwGVY6G.mjs",
-          "line": 2594,
-          "rule": "Function constructor"
-        },
         {
           "file": "zod/v4/core/compile.js",
           "line": 180,

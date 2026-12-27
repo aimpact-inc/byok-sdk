@@ -87,12 +87,12 @@ Third-party dependencies and code-generation evidence follow static dependency e
 | `@byok-sdk/worker#byok-pi-runtime-host` | Private single-identity alias for Pi runtime host | `@earendil-works/chord`, `@earendil-works/pi-agent-core`, `@earendil-works/pi-ai`, `@earendil-works/pi-codemode`, `@earendil-works/pi-coding-agent`, `@earendil-works/pi-durable`, `@earendil-works/pi-mcp`, `@earendil-works/pi-schema`, `@earendil-works/pi-telemetry`, `@earendil-works/pi-tui`, `@isaacs/nonrecursive-glob-match`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `balanced-match`, `brace-expansion`, `chalk`, `cross-spawn`, `diff`, `eventsource`, `eventsource-parser`, `get-east-asian-width`, `graceful-fs`, `highlight.js`, `hosted-git-info`, `ignore`, `isexe`, `lovely-mermaid`, `lru-cache`, `marked`, `marked-cjk-friendly`, `minimatch`, `openai`, `p-limit`, `partial-json`, `path-key`, `pi-web-access`, `pkce-challenge`, `proper-lockfile`, `retry`, `semver`, `shebang-command`, `shebang-regex`, `signal-exit`, `typebox`, `undici`, `which`, `yaml`, `yocto-queue`, `zod` | allowed | 772797 B |
 | `@byok-sdk/worker#byok-pi-todo-runtime` | Private single-identity alias for bundled Pi todo runtime | — | forbidden | 409847 B |
 | `bin:byok-agent` | BYOK headless daemon and CLI executable | `@cfworker/json-schema`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 3475795 B |
-| `bin:byok-agent-memory-mcp` | Reserved stdio MCP helper for Agent memory tools | `@cfworker/json-schema`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 2603295 B |
-| `bin:byok-agent-message-mcp` | Reserved stdio MCP helper for Agent message publishing | `@cfworker/json-schema`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 2603299 B |
-| `bin:byok-agent-result-mcp` | Reserved stdio MCP helper for Agent result submission | `@cfworker/json-schema`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 2603295 B |
+| `bin:byok-agent-memory-mcp` | Agent memory MCP helper | — | forbidden | 49485 B |
+| `bin:byok-agent-message-mcp` | Agent message MCP helper | — | forbidden | 49489 B |
+| `bin:byok-agent-result-mcp` | Task-bound structured outcome MCP helper | — | forbidden | 49485 B |
 | `bin:byok-pi-durable` | Reserved helper binary for Pi durable-lane runtime | — | forbidden | 600 B |
 | `bin:byok-pi-prepared` | Reserved helper binary for Pi prepared-lane runtime | — | forbidden | 578 B |
-| `bin:byok-pi-provider-launcher` | Reserved helper binary for Pi provider secret projection launcher | `@cfworker/json-schema`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 3295902 B |
+| `bin:byok-pi-provider-launcher` | Provider credential custody launcher | `zod` | allowed | 243265 B |
 | `bin:byok-pi-rpc` | Reserved helper binary for Pi RPC runtime | — | forbidden | 556 B |
 
 <!-- END generated: api-surface/entries.json -->

@@ -52,8 +52,8 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsup && tsc -p tsconfig.build.json",
-    "dev": "tsup --watch",
+    "build": "rm -rf dist && tsup && tsc -p tsconfig.build.json",
+    "dev": "rm -rf dist && tsup --watch",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
@@ -67,7 +67,11 @@
     "@byok-sdk/runtime": "workspace:*",
     "@byok-sdk/store": "workspace:*",
     "@byok-sdk/wire": "workspace:*",
-    "@byok-sdk/worker": "workspace:*"
+    "@byok-sdk/worker": "workspace:*",
+    "zod": "^4.6.6"
+  },
+  "optionalDependencies": {
+    "koffi": "3.3.7"
   },
   "devDependencies": {
     "@earendil-works/chord": "1.9.1",

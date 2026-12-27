@@ -456,7 +456,7 @@ if (workerManifest?.optionalDependencies?.[PI_DEPENDENCY_SPECIFIER]) {
   errors.push('packages/worker/package.json: pi must be required, not optional');
 }
 
-// `koffi` optional native carve-out is scoped to packages/platform ONLY.
+// packages/platform owns the `koffi` optional native carve-out.
 const platformDirectory = path.join(repoRoot, 'packages/platform');
 const platformManifest = manifests.get('@byok-sdk/platform');
 const platformOptionalDependencies = Object.entries(platformManifest?.optionalDependencies ?? {});
@@ -497,10 +497,20 @@ for (const dependency of Object.keys(OPTIONAL_NATIVE_ALLOWLIST)) {
     );
   }
 }
+// The Pi provider launcher in cli bundles the Credential Manager binding of platform, so it resolves the koffi that
+// platform pins and audits above. A packaged Host injects one koffi into both: a second version is a mismatch.
+const cliManifest = manifests.get('@byok-sdk/cli');
+if (cliManifest?.optionalDependencies?.koffi !== platformManifest?.optionalDependencies?.koffi) {
+  errors.push(`packages/cli/package.json: optional dependency koffi must pin ${platformManifest?.optionalDependencies?.koffi} exactly as packages/platform does, got ${cliManifest?.optionalDependencies?.koffi}`);
+}
+if (cliManifest?.dependencies?.koffi !== undefined) {
+  errors.push('packages/cli/package.json: koffi is an optionalDependency; POSIX must never need it');
+}
 for (const [directory, packageName] of publicPackages) {
   if (packageName === '@byok-sdk/platform') continue;
   const manifest = manifests.get(packageName);
   for (const dependency of Object.keys(manifest?.optionalDependencies ?? {})) {
+    if (packageName === '@byok-sdk/cli' && dependency === 'koffi') continue;
     errors.push(`${directory}/package.json: optional dependency ${dependency} is only allowed in packages/platform`);
   }
 }

@@ -1402,8 +1402,17 @@ export const packageTemplates = Object.freeze({
       './package.json': './package.json',
     }),
     files: Object.freeze(['dist', 'README.md', 'LICENSE', 'upgrade-manifest.json', 'upgrade-history']),
-    scripts: DEFAULT_SCRIPTS,
-    externalDependencies: Object.freeze({}),
+    scripts: Object.freeze({
+      ...DEFAULT_SCRIPTS,
+      build: 'rm -rf dist && tsup && tsc -p tsconfig.build.json',
+      dev: 'rm -rf dist && tsup --watch',
+    }),
+    externalDependencies: Object.freeze({
+      zod: '^4.6.6',
+    }),
+    optionalDependencies: Object.freeze({
+      koffi: '3.3.7',
+    }),
     devDependencies: Object.freeze({
       '@earendil-works/chord': '1.9.1',
       '@earendil-works/pi-coding-agent': '1.9.1',
@@ -1422,13 +1431,26 @@ export const packageTemplates = Object.freeze({
             'src/index.ts',
             'src/adapters/packaging.ts',
             'src/bin/byok-agent.ts',
+            'src/bin/byok-pi-durable.ts',
+            'src/bin/byok-pi-prepared.ts',
+            'src/bin/byok-pi-rpc.ts',
+          ]),
+        }),
+        // A task or a Pi session starts a new process for each of these. An import of a package root
+        // would load the whole daemon first, so each one carries the code that it uses.
+        Object.freeze({
+          platform: 'node',
+          removeNodeProtocol: false,
+          sdkTreeshake: true,
+          outDir: 'dist/bin',
+          workspaceSources: true,
+          noExternal: Object.freeze([/^@byok-sdk\//]),
+          external: Object.freeze(['koffi']),
+          entry: Object.freeze([
             'src/bin/byok-agent-message-mcp.ts',
             'src/bin/byok-agent-result-mcp.ts',
             'src/bin/byok-agent-memory-mcp.ts',
             'src/bin/byok-agent-memory-describe.ts',
-            'src/bin/byok-pi-durable.ts',
-            'src/bin/byok-pi-prepared.ts',
-            'src/bin/byok-pi-rpc.ts',
             'src/bin/pi-provider-launcher.ts',
           ]),
         }),
