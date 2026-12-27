@@ -254,7 +254,7 @@ export function evaluateSaasHostEnvironment(operation: Operation): SaasHostEnvir
     blockers.push({
       code: 'write_operation_unsupported',
       resolver: 'operator',
-      message: `Operation ${key} has effect "${binding.effect}"; @byok-sdk/cloud/experimental/saas-host admits read-only operations only.`,
+      message: `Operation ${key} has effect "${binding.effect}"; @byok-sdk/host/experimental/saas-host admits read-only operations only.`,
     });
   }
   return Object.freeze({ supported: blockers.length === 0, blockers: Object.freeze(blockers) });
@@ -1402,7 +1402,7 @@ export function createExperimentalSaasHost(options: ExperimentalSaasHostOptions)
       if (attempt === undefined && result === undefined) {
         throw new SaasHostRefusalError(
           'task_outcome_missing',
-          `Task ${taskId} has no attempt or terminal result in @byok-sdk/cloud; refusing to assume recovery or re-dispatch.`,
+          `Task ${taskId} has no attempt or terminal result in @byok-sdk/host; refusing to assume recovery or re-dispatch.`,
           Object.freeze({ taskId }),
         );
       }
@@ -1454,14 +1454,14 @@ export function createExperimentalSaasHost(options: ExperimentalSaasHostOptions)
       if (existing.status !== 'offered') {
         throw new SaasHostRefusalError(
           'task_outcome_missing',
-          `Previously settled task ${taskId} is missing its terminal result in @byok-sdk/cloud.`,
+          `Previously settled task ${taskId} is missing its terminal result in @byok-sdk/host.`,
           Object.freeze({ taskId, recordedStatus: existing.status }),
         );
       }
       if (attempt === undefined) {
         throw new SaasHostRefusalError(
           'task_outcome_missing',
-          `Task ${taskId} has no attempt or terminal result in @byok-sdk/cloud; refusing to assume recovery or re-dispatch.`,
+          `Task ${taskId} has no attempt or terminal result in @byok-sdk/host; refusing to assume recovery or re-dispatch.`,
           Object.freeze({ taskId }),
         );
       }

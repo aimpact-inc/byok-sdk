@@ -5,7 +5,7 @@ Operator CLI (`byok-agent`), SDK-reserved helper binaries (`byok-agent-memory-mc
 Installs and runs cleanly without `@byok-sdk/bot-collaboration`.
 
 ```ts
-import { createDaemon, diagnoseDevice, inspectStoreServiceState } from '@byok-sdk/cli';
+import { createDaemon, diagnoseDevice, inspectDaemonStores } from '@byok-sdk/cli';
 import { byokSdkPackaging } from '@byok-sdk/cli/packaging';
 ```
 

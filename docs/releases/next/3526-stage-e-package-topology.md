@@ -15,9 +15,15 @@ Stage E (#3526) replaces the 7 legacy split packages (`@byok-sdk/core`, `@byok-s
 Host migration steps:
 
 1. Update `package.json` dependencies from the dissolved package names to the target Stage E packages above.
-2. Move Node-only host and bot-collaboration composition imports (`createByokServer`, `HostLedger`, `BotCollaboration`, `connectPersonalHostBot`) to `@byok-sdk/host/node` and `@byok-sdk/bot-collaboration/node`; keep Worker/QuickJS consumers on the neutral roots (`@byok-sdk/kernel`, `@byok-sdk/wire`, `@byok-sdk/runtime/provider-profile`, `@byok-sdk/store`, `@byok-sdk/store/postgres`, `@byok-sdk/host`, `@byok-sdk/bot-collaboration`).
-3. Install `@byok-sdk/cli` for operator commands (`byok-agent`, `byok-pi-*`, `byok-agent-*-mcp`); `@byok-sdk/cli` installs and runs without `@byok-sdk/bot-collaboration`.
+2. Move Node-only host and bot-collaboration composition imports (`createByokServer`, `HostLedger`, `BotCollaboration`, `connectPersonalHostBot`) to `@byok-sdk/host/node` and `@byok-sdk/bot-collaboration/node`; keep Worker consumers on the neutral roots (`@byok-sdk/kernel`, `@byok-sdk/wire`, `@byok-sdk/runtime/provider-profile`, `@byok-sdk/store`, `@byok-sdk/store/postgres`, `@byok-sdk/host`, `@byok-sdk/bot-collaboration`).
+3. Install `@byok-sdk/cli` for operator commands (`byok-agent`, `byok-pi-*`, `byok-agent-*-mcp`). A Host that embeds `@byok-sdk/device` with `createDaemonWithAdapters` needs it too, because the daemon and the Pi adapter start its helper scripts; a single-file product sets `sdkHelperHost` instead. `@byok-sdk/cli` installs and runs without `@byok-sdk/bot-collaboration`.
 4. Update any direct imports of Stage E aligned Rust-named symbols in `@byok-sdk/kernel` and `@byok-sdk/bot-collaboration` (`Kind`, `ACTIVE_THREADS_MAX`, `Deed`, `Row`, `Standing`, etc.).
+
+### Behavior to check in a Host
+
+- **Input preparation with your own adapter list.** `createDaemonWithAdapters` takes the input compiler from the `PiAdapter` in the list. A list with no `PiAdapter`, or with a wrapper object around it, cannot prepare input, and the daemon says so when it is asked. Pass `inputPreparationCompiler` in that case. Older versions used the Pi compiler for every list.
+- **Bot model profiles.** The SDK ships no model catalog. A `BotExecutionTemplate` with only `logicalModelId` is now unclassified, so it gets no new work by itself. Set `modelProfile` on the template.
+- **Dead-letter replay.** `PostgresCloudCleanup` needs `rebindEnvelopeSeq` from `@byok-sdk/host` to run `replayDeadLetter`. Without it the call throws `cleanup_invalid_input`.
 
 ### Worker declaration boundary
 

@@ -1431,7 +1431,6 @@ import { type AgentHomeExecutionStatus, type AgentHomeProjection } from '../agen
 import type { AgentRef } from '../agent-home.js';
 import { type LocalAgentReleaseIdentity } from '../release-identity.js';
 import type { CodexSandboxSetting, DaemonRuntimesConfig, PiByokLauncherConfig } from '@byok-sdk/runtime';
-import type { DurableReplicaRetentionOps } from '@byok-sdk/runtime';
 import type { InputPreparationCompiler } from '@byok-sdk/runtime';
 import type { RuntimeEnvironmentPolicy } from '@byok-sdk/runtime';
 import { type LocalToolApprovalPolicy } from './approvals.js';
@@ -1688,7 +1687,6 @@ export interface DaemonOverrides {
     };
     journal?: LocalTaskJournal;
     inputPreparationCompiler?: () => InputPreparationCompiler;
-    durableReplicaRetention?: DurableReplicaRetentionOps;
 }
 // support
 export interface AssertionIssueProbe {

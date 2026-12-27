@@ -203,6 +203,7 @@ export const workspaceGraph = {
   "packages/platform": {
     "name": "@byok-sdk/platform",
     "dependencies": [
+      "@byok-sdk/cli",
       "@byok-sdk/device",
       "@byok-sdk/runtime",
       "@byok-sdk/worker"

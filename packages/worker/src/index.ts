@@ -7,7 +7,7 @@ export {
 } from './adapters/managed-runtime-path.js';
 export type { ManagedRuntimeId, ManagedRuntimePointer } from './adapters/managed-runtime-path.js';
 export { runNpmChild } from './adapters/npm-child.js';
-export { createDurableReplicaRetention, durableReplicaFiles, isReplicaWriterLock } from './adapters/pi-durable/replica.js';
+export { durableReplicaFiles } from './adapters/pi-durable/replica.js';
 export { runBundledSubagentCommand } from './adapters/pi/bundled-subagent-runtime.js';
 export { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from './adapters/pi/input-preparation.js';
 export { PI_PACKAGE_NAME } from './adapters/pi/resolve-bin.js';

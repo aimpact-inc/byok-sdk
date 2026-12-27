@@ -859,6 +859,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/testing/host	ResultStubAdapter	class	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/testing/host	ResultStubSession	class	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/testing/host	openLTestHost	function	bot-collaboration	-	-	-	internal	-	-
+@byok-sdk/cli	DaemonConfigCheck	interface	cli	-	-	-	TypeScript only	-	Embedded config check documented in docs/device-setup.md
+@byok-sdk/cli	DaemonConfigCheckOptions	interface	cli	-	-	-	TypeScript only	-	Embedded config check documented in docs/device-setup.md
 @byok-sdk/cli	DeviceMetadataRepairError	class	cli	-	-	-	TypeScript only	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/cli	DeviceOperatorError	class	cli	-	-	-	TypeScript only	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/cli	DiagnoseDeviceOptions	interface	cli	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
@@ -879,6 +881,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cli	agentServiceInstallation	function	cli	-	-	-	internal	-	-
 @byok-sdk/cli	archiveAgentTerminalMessages	function	cli	-	-	-	TypeScript only	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/cli	assertPiPreparedProviderProfile	function	cli	-	-	-	internal	-	-
+@byok-sdk/cli	checkDaemonConfig	function	cli	-	-	-	TypeScript only	-	Embedded config check documented in docs/device-setup.md
 @byok-sdk/cli	checkUpgradeFrom	function	cli	-	-	-	TypeScript only	-	ADR-0094 §3: upgrade check kept for AiphaBee updater
 @byok-sdk/cli	createDaemon	function	device	byok_device::tasks::Tasks::new	all	-	behavior first	aiphabee	ADR-0003/M2: explicit device runner & task orchestration (Stage D)
 @byok-sdk/cli	createDaemonRuntimeAccess	function	cli	-	-	-	internal	-	-
@@ -1267,6 +1270,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/host	project	function	host	-	-	-	internal	-	-
 @byok-sdk/host	promoteOccurrence	function	host	-	-	-	internal	-	-
 @byok-sdk/host	queuedExpiry	function	host	-	-	-	internal	-	-
+@byok-sdk/host	rebindEnvelopeSeq	function	host	-	-	-	internal	-	-
 @byok-sdk/host	recordOccurrence	function	host	-	-	-	internal	-	-
 @byok-sdk/host	routineCommands	function	host	-	-	-	internal	-	-
 @byok-sdk/host	routineTemplateBinding	function	host	-	-	-	internal	-	-
@@ -1808,7 +1812,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/runtime	DshModelSelection	interface	runtime	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/runtime	DshSandboxMode	type	runtime	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/runtime	DurableLifecycle	interface	runtime	-	-	-	internal	-	-
-@byok-sdk/runtime	DurableReplicaRetentionOps	interface	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	ExactProviderProfileBinding	interface	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	ExecutionScratch	interface	platform	-	-	-	internal	-	-
 @byok-sdk/runtime	ExecutionTarget	type	wire	byok_wire::v9::offer::ExecutionTarget	all	-	rename	-	proof: same 2 wire variants (auto/harness)
@@ -2091,6 +2094,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/runtime	ToolRiskReason	type	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	UpgradeableRuntimeId	type	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	accountEnvironment	function	runtime	-	-	-	internal	-	-
+@byok-sdk/runtime	acquireReplicaLock	function	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	agyVersionToken	function	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	agyWorkspaceCwd	function	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	assertCodexSandboxSetting	function	runtime	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
@@ -2103,6 +2107,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/runtime	bindVerifiedDetection	function	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	boundRuntimeFailureReason	function	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	boundRuntimeRead	function	runtime	-	-	-	internal	-	-
+@byok-sdk/runtime	brandInputPreparationCompiler	function	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	buildPreparedPromptCommand	function	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	buildToolExecutorsFromObservation	function	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	canonicalInputPreparationJson	function	runtime	-	-	-	internal	-	-
@@ -2126,10 +2131,12 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/runtime	formatToolAuthorizationDenial	function	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	freezeRuntimeAdapterDescriptor	function	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	grokVersionToken	function	runtime	-	-	-	internal	-	-
+@byok-sdk/runtime	inputPreparationCompilerOf	function	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	inputPreparationDigest	function	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	inputPreparationRuntimeIdentityString	function	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	isLoopbackProviderUrl	function	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	isMcpHttpServerConfig	function	runtime	-	-	-	internal	-	-
+@byok-sdk/runtime	isReplicaWriterLock	function	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	isReservedMcpServerName	function	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	isRuntimeExecutionFailure	function	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	isRuntimeStartupDisposalFailure	function	runtime	-	-	-	internal	-	-
@@ -2181,6 +2188,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/runtime	qualifiedMcpToolName	function	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	readFirstJsonlFrame	function	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	registerAdmissionDetect	function	runtime	-	-	-	internal	-	-
+@byok-sdk/runtime	replicaLockPath	function	runtime	-	-	-	internal	-	-
+@byok-sdk/runtime	resetReplica	function	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	resolveAdmittedMcpIdentity	function	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	resolvePiByokLauncherWith	function	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	resolveRuntimeVersionPolicy	function	runtime	-	-	-	internal	-	-
@@ -3407,12 +3416,10 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/worker	checkExistingDurableReplica	function	worker	-	-	-	internal	-	-
 @byok-sdk/worker	copyPiRuntimeAssets	function	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/worker	copySdkNativeAssets	function	worker	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
-@byok-sdk/worker	createDurableReplicaRetention	function	worker	-	-	-	internal	-	-
 @byok-sdk/worker	createPiInputPreparationCompiler	function	worker	-	-	-	internal	-	-
 @byok-sdk/worker	createRuntimeAdapters	function	worker	-	-	-	TypeScript only	aiphabee	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/worker	durableReplicaFiles	function	worker	-	-	-	internal	-	-
 @byok-sdk/worker	findRuntimeCommandOnPath	function	worker	-	-	-	internal	-	-
-@byok-sdk/worker	isReplicaWriterLock	function	worker	-	-	-	internal	-	-
 @byok-sdk/worker	managedRuntimeDirectory	function	worker	-	-	-	internal	-	-
 @byok-sdk/worker	piProjectionProviderId	function	worker	-	-	-	internal	-	-
 @byok-sdk/worker	probeRuntimeVersion	function	worker	-	-	-	internal	-	-

@@ -26,6 +26,13 @@ const releasePackSource = readFileSync(
   'utf8',
 );
 
+test('the packed dependency check rejects the stale core edge that keys 0.2.0 was published with', () => {
+  const script = fileURLToPath(new URL('./pack-and-smoke.mjs', import.meta.url));
+  const result = spawnSync(process.execPath, [script, '--self-test-stale-keys-edge'], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /negative control detected the registry @byok-sdk\/keys@0\.2\.0 -> @byok-sdk\/core@0\.4\.2 stale edge/);
+});
+
 test('installed package graph rejects unexpected, nested, and missing versions', t => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'byok-install-graph-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));

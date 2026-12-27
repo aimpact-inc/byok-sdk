@@ -365,6 +365,12 @@
       "optionalDependencies": {
         "koffi": "3.3.7",
       },
+      "peerDependencies": {
+        "@byok-sdk/cli": "workspace:*",
+      },
+      "optionalPeers": [
+        "@byok-sdk/cli",
+      ],
     },
     "packages/runtime": {
       "name": "@byok-sdk/runtime",

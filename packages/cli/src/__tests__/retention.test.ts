@@ -29,7 +29,6 @@ import {
   type JournalIdentity,
   JournalIntegrityError,
 } from '../../../device/src/daemon/journal/journal.js';
-import { createDurableReplicaRetention } from '@byok-sdk/worker';
 import { acquireReplicaLock } from '../../../worker/src/adapters/pi-durable/replica.js';
 import { sqliteFileProbe } from '@byok-sdk/store/sqlite';
 import {
@@ -73,7 +72,7 @@ async function fixture(input:{max?:number;journal?:SqliteLocalTaskJournal;home?:
  const store=input.store??testScratchRoot();let time=Date.parse('2026-10-14T00:00:00.000Z');const clock=()=>new Date(time);
  const config=resolveStorageConfig(store,{scratchRoot:testScratchRoot(),retention:{maxDeletionsPerPass:input.max??256,ttlMs:input.ttlMs,maxPassDurationMs:input.maxPassDurationMs??DAY},...(input.budget?{budget:input.budget}:{})});
  const scratch=new ScratchRoot(config.scratchRoot,clock);await scratch.open();
- const registry=createRetentionRegistry({storeDir:store,scratch,config,clock,journal:()=>input.journal,identity:()=>identity,preparation:()=>undefined,durableReplica:createDurableReplicaRetention(sqliteFileProbe),
+ const registry=createRetentionRegistry({storeDir:store,scratch,config,clock,journal:()=>input.journal,identity:()=>identity,preparation:()=>undefined,
   ...(input.home?{home:input.home,handoffs:new AgentSessionHandoffStore()}:{}),...(input.usageScanLimit===undefined?{}:{usageScanLimit:input.usageScanLimit}),...(input.piSessionDir===undefined?{}:{piSessionDir:input.piSessionDir}),...(input.agySessionStore===undefined?{}:{agySessionStore:input.agySessionStore}),limits:input.limits??untimedLimits});
  const pressure=new StoragePressure(config.budget),failures:string[]=[];
  const sweeper=new RetentionSweeper({registry,config,clock,pressure,freeBytes:async()=>input.freeBytes??1_000_000_000,jitter:(_s,ms)=>ms,onFailure:(_t,id,code,taskId,file)=>{failures.push([id,code,...(taskId===undefined?[]:[taskId]),...(file===undefined?[]:[file])].join(':'));}});
@@ -91,8 +90,8 @@ async function idleHome(files=0){
 }
 const exists=(file:string)=>fs.lstat(file).then(()=>true,(error:NodeJS.ErrnoException)=>{if(error.code==='ENOENT')return false;throw error;});
 async function old(file:string){const when=new Date('2026-10-01T00:00:00Z');await fs.utimes(file,when,when);}
-async function terminal(journal:SqliteLocalTaskJournal,taskId:string,state:'pending'|'confirmed',at='2026-09-01T00:00:00.000Z') {
- const bytes=JSON.stringify({task_id:taskId});await journal.appendEnvelope({identity,taskId,envelopeId:taskId,seq:1,bytes,bytesHash:journalHash(bytes),receivedAt:at,opensTask:true});
+async function terminal(journal:SqliteLocalTaskJournal,taskId:string,state:'pending'|'confirmed',at='2026-09-01T00:00:00.000Z',owner:JournalIdentity=identity) {
+ const bytes=JSON.stringify({task_id:taskId});await journal.appendEnvelope({identity:owner,taskId,envelopeId:taskId,seq:1,bytes,bytesHash:journalHash(bytes),receivedAt:at,opensTask:true});
  await journal.recordTerminal({taskId,terminalType:'complete',bytes,payloadHash:journalHash(bytes),truthState:state,attempt:1,recordedAt:at});
 }
 it('disposal deletes SDK secrets and execution directory immediately without a released marker; abandoned runs expire by mtime',async()=>{
@@ -306,6 +305,15 @@ it('locked and unknown replicas survive; journal-terminal replicas require an ex
  const root=path.join(store,'durable-replicas','a'.repeat(64));await fs.mkdir(root,{recursive:true});const files=Object.fromEntries(['locked','closed','unknown'].map(id=>[id,path.join(root,`durable-${id}.sqlite`)]));
  for(const file of Object.values(files))await fs.writeFile(file,'transcript');const lock=await acquireReplicaLock(files.locked!,'test',sqliteFileProbe);cleanups.push(async()=>lock.release());
  const f=await fixture({store,journal});await f.sweeper.runPass('startup');expect(await exists(files.locked!)).toBe(true);expect(await exists(files.unknown!)).toBe(true);expect(await exists(files.closed!)).toBe(false);
+});
+it('a daemon built with createDaemonWithAdapters and no replica option removes the replica of an ended task at startup',async()=>{
+ const server=await TestServer.start();cleanups.push(()=>server.close());const store=testScratchRoot();
+ const daemon=createDaemonWithAdapters({localAgentRelease:{version:'0.0.0-test'},productName:'Retention',productId:'retention',serverUrl:server.url,storeDir:store,storage:{scratchRoot:testScratchRoot()}},[new StubRuntimeAdapter()]);
+ cleanups.push(()=>daemon.stop());const device=await daemon.pair('pairing-code');
+ const journal=new SqliteLocalTaskJournal({storeDir:store});
+ await terminal(journal,'ended','confirmed',new Date().toISOString(),{productId:'retention',tenantId:'tenant-test',deviceId:device.deviceId});await journal.close();
+ const root=path.join(store,'durable-replicas','a'.repeat(64));await fs.mkdir(root,{recursive:true});const file=path.join(root,'durable-ended.sqlite');await fs.writeFile(file,'transcript');
+ await daemon.start();await vi.waitFor(async()=>expect(await exists(file)).toBe(false));
 });
 it('home maintenance shares the Attempt base lease, preserves tombstones and releases reservations on corrupt-marker refusal',async()=>{
  const home=new AgentHomeManager({hostStorageRoot:testScratchRoot()}),binding=await home.prepare({agentId:'agent',profileRevision:'1'}),directory=binding.resolution.canonicalHome;

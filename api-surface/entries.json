@@ -3200,8 +3200,7 @@
       "thirdParty": [
         "@cfworker/json-schema",
         "zod"
-      ],
-      "portableQuickJS": true
+      ]
     },
     "facts": {
       "target": "packages/wire/dist/index.js",
@@ -4254,7 +4253,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Pi runtime adapter subpath",
-      "budgetBytes": 604102,
+      "budgetBytes": 677633,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -4299,6 +4298,8 @@
         "zod"
       ],
       "lazyImports": [
+        "@earendil-works/pi-ai",
+        "@earendil-works/pi-ai/api/openai-completions",
         "@earendil-works/pi-ai/providers/model-schema",
         "koffi",
         "node:http"
@@ -4701,7 +4702,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Worker testing helpers and fake runtime utilities",
-      "budgetBytes": 968589,
+      "budgetBytes": 1009004,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -4755,6 +4756,8 @@
         "#byok-npm-claude",
         "#byok-npm-codex",
         "#byok-npm-dsh",
+        "@earendil-works/pi-ai",
+        "@earendil-works/pi-ai/api/openai-completions",
         "@earendil-works/pi-ai/providers/model-schema",
         "koffi",
         "node:http"

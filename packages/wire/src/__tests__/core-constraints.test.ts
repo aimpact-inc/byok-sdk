@@ -115,16 +115,24 @@ describe('dependency isolation', () => {
     expect(offenders.map((file) => file.path).sort()).toEqual([]);
   });
 
-  it('exercises portable SDK entries in the hardened QuickJS smoke suite', () => {
+  it('exercises exactly the portable SDK entries in the hardened QuickJS smoke suite', () => {
     const root = new URL('../../../', SRC_URL);
     const smoke = new URL('packages/wire/tests/nsh-quickjs/portable-subpaths.test.ts', root);
     const imports = [...readFileSync(smoke, 'utf8').matchAll(/import \* as \w+ from '([^']+)'/g)]
       .map(match => new URL(match[1]!, smoke).href).sort();
-    expect(imports.length).toBeGreaterThanOrEqual(7);
-    expect(imports.some(href => href.endsWith('/packages/kernel/dist/index.js'))).toBe(true);
-    expect(imports.some(href => href.endsWith('/packages/wire/dist/crypto.js'))).toBe(true);
-    expect(imports.some(href => href.endsWith('/packages/wire/dist/direct-channel/index.js'))).toBe(true);
-    expect(imports.some(href => href.endsWith('/packages/wire/dist/sealed-payload/index.js'))).toBe(true);
+    const entries = JSON.parse(readFileSync(new URL('api-surface/entries.json', root), 'utf8')) as Record<string, {
+      policy: { portableQuickJS?: boolean };
+      facts: { target: string };
+    }>;
+    const portable = Object.keys(entries).filter(name => entries[name]!.policy.portableQuickJS).sort();
+    // The wire root needs Intl.Segmenter, which hardened QuickJS does not have.
+    expect(portable).toEqual([
+      '@byok-sdk/kernel', '@byok-sdk/kernel/approval', '@byok-sdk/kernel/attempt', '@byok-sdk/kernel/run',
+      '@byok-sdk/runtime/provider-profile',
+      '@byok-sdk/watch-worker', '@byok-sdk/watch-worker/contract', '@byok-sdk/watch-worker/custody', '@byok-sdk/watch-worker/inbox',
+      '@byok-sdk/wire/agent-memory', '@byok-sdk/wire/constants', '@byok-sdk/wire/crypto', '@byok-sdk/wire/direct-channel', '@byok-sdk/wire/sealed-payload',
+    ]);
+    expect(imports).toEqual(portable.map(name => new URL(entries[name]!.facts.target, root).href).sort());
   });
 
   it('never imports any @byok-sdk package other than @byok-sdk/kernel in shipped source', () => {

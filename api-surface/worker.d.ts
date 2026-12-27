@@ -30,12 +30,10 @@
 //   checkExistingDurableReplica -> dist/pi-replica-check.d.ts
 //   copyPiRuntimeAssets -> dist/adapters/pi/runtime-assets.d.ts
 //   copySdkNativeAssets -> dist/sdk-native-assets.d.ts
-//   createDurableReplicaRetention -> dist/adapters/pi-durable/replica.d.ts
 //   createPiInputPreparationCompiler -> dist/adapters/pi/input-preparation.d.ts
 //   createRuntimeAdapters -> dist/adapters/runtime-adapters.d.ts
 //   durableReplicaFiles -> dist/adapters/pi-durable/replica.d.ts
 //   findRuntimeCommandOnPath -> dist/adapters/runtime-invocation.d.ts
-//   isReplicaWriterLock -> dist/adapters/pi-durable/replica.d.ts
 //   managedRuntimeDirectory -> dist/adapters/managed-runtime-path.d.ts
 //   piProjectionProviderId -> dist/pi-provider-projection.d.ts
 //   probeRuntimeVersion -> dist/adapters/detect-outcome.d.ts
@@ -407,11 +405,8 @@ export declare class OpenCodeAdapter implements RuntimeAdapter {
     private start;
 }
 // ==== @byok-sdk/worker dist/adapters/pi-durable/replica.d.ts ====
-import type { DurableReplicaRetentionOps, SqliteFileProbe } from '@byok-sdk/runtime';
 export type { SqliteFileProbe } from '@byok-sdk/runtime';
 export declare function durableReplicaFiles(names: readonly string[]): string[];
-export declare function isReplicaWriterLock(file: string, probe: SqliteFileProbe): boolean;
-export declare function createDurableReplicaRetention(probe: SqliteFileProbe): DurableReplicaRetentionOps;
 // ==== @byok-sdk/worker dist/adapters/pi/bundled-subagent-runtime.d.ts ====
 export declare function runBundledSubagentCommand(argv: readonly string[]): Promise<boolean>;
 // ==== @byok-sdk/worker dist/adapters/pi/input-preparation.d.ts ====
@@ -542,7 +537,7 @@ export { probeRuntimeVersion } from './adapters/detect-outcome.js';
 export { ManagedRuntimeUnavailableError, managedRuntimeDirectory, resolveManagedRuntime, } from './adapters/managed-runtime-path.js';
 export type { ManagedRuntimeId, ManagedRuntimePointer } from './adapters/managed-runtime-path.js';
 export { runNpmChild } from './adapters/npm-child.js';
-export { createDurableReplicaRetention, durableReplicaFiles, isReplicaWriterLock } from './adapters/pi-durable/replica.js';
+export { durableReplicaFiles } from './adapters/pi-durable/replica.js';
 export { runBundledSubagentCommand } from './adapters/pi/bundled-subagent-runtime.js';
 export { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from './adapters/pi/input-preparation.js';
 export { PI_PACKAGE_NAME } from './adapters/pi/resolve-bin.js';

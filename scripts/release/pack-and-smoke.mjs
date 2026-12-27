@@ -190,6 +190,54 @@ function assertTarballInternalEdges(tarballPath, packageName, expectedPackageVer
   console.log(`[release-pack] ${path.basename(tarballPath)} internal @byok-sdk edges all pin ${releaseVersion}`);
 }
 
+// Proves the guard above on a real registry artifact: keys 0.2.0 was published with a stale core edge.
+function runStaleKeysEdgeNegativeControl() {
+  const fixturePath = path.join(repoRoot, 'scripts', 'release', 'fixtures', 'keys-0.2.0-stale-core-edge.json');
+  let fixture;
+  try { fixture = JSON.parse(readFileSync(fixturePath, 'utf8')); }
+  catch (cause) { throw new Error(`Invalid stale-edge fixture: ${fixturePath}`, { cause }); }
+  const staleCoreVersion = fixture.dependencies?.['@byok-sdk/core'];
+  if (
+    fixture.schemaVersion !== 1 ||
+    fixture.package !== '@byok-sdk/keys' ||
+    fixture.version !== '0.2.0' ||
+    staleCoreVersion !== '0.4.2'
+  ) {
+    throw new Error(`${fixturePath}: stale registry edge fixture identity is invalid`);
+  }
+
+  const fixtureRoot = mkdtempSync(path.join(os.tmpdir(), 'byok-stale-keys-edge-'));
+  try {
+    const tarballDirectory = path.join(fixtureRoot, 'tarballs');
+    mkdirSync(tarballDirectory);
+    writeFileSync(
+      path.join(fixtureRoot, 'package.json'),
+      `${JSON.stringify({ name: fixture.package, version: fixture.version, dependencies: fixture.dependencies }, null, 2)}\n`,
+    );
+    run(npmInvocation.command, [...npmInvocation.prefix, 'pack', '--pack-destination', tarballDirectory], fixtureRoot);
+    const tarballs = readdirSync(tarballDirectory).filter((entry) => entry.endsWith('.tgz'));
+    if (tarballs.length !== 1) throw new Error(`${fixturePath}: expected one synthetic stale keys tarball, found ${tarballs.length}`);
+    let rejection;
+    try {
+      assertTarballInternalEdges(path.join(tarballDirectory, tarballs[0]), fixture.package, fixture.version);
+    } catch (error) {
+      rejection = error instanceof Error ? error.message : String(error);
+    }
+    const expected = `dependencies.@byok-sdk/core is ${staleCoreVersion}, expected ${releaseVersion}`;
+    if (!rejection?.includes(expected)) {
+      throw new Error(`${fixturePath}: stale keys edge was not rejected as expected; got ${rejection ?? '(no rejection)'}`);
+    }
+    console.log(`[release-pack] negative control detected the registry ${fixture.package}@${fixture.version} -> @byok-sdk/core@${staleCoreVersion} stale edge`);
+  } finally {
+    rmSync(fixtureRoot, { recursive: true, force: true });
+  }
+}
+
+if (process.argv.includes('--self-test-stale-keys-edge')) {
+  runStaleKeysEdgeNegativeControl();
+  process.exit(0);
+}
+
 /**
  * Clean `@byok-sdk/cli` install leg: installs ONLY the `@byok-sdk/cli` tarball
  * closure (explicitly excluding `@byok-sdk/bot-collaboration`, `market-data`,
@@ -322,6 +370,49 @@ async function runCleanCliInstallSmoke(tarballs) {
     console.log('[release-pack] clean @byok-sdk/cli install without @byok-sdk/bot-collaboration passed (--version, config check, runtimes, start)');
   } finally {
     rmSync(cliOnlyDir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * An isolated linker gives each package only the dependencies that it declares.
+ * The daemon and the adapters resolve the helper scripts of cli from platform,
+ * so platform must reach cli in such an install too. Resolves; starts nothing.
+ */
+function runIsolatedHelperInstallSmoke(tarballs) {
+  const directory = mkdtempSync(path.join(os.tmpdir(), 'byok-release-isolated-'));
+  try {
+    const files = Object.fromEntries(tarballs.filter((entry) => cliClosurePackageNames.has(entry.package))
+      .map((entry) => [entry.package, `file:${path.join(outDir, entry.file)}`]));
+    const direct = ['@byok-sdk/cli', '@byok-sdk/device', '@byok-sdk/worker'];
+    writeFileSync(path.join(directory, 'package.json'), `${JSON.stringify({
+      name: 'byok-release-isolated-smoke', private: true, workspaces: ['app'], overrides: files,
+    }, null, 2)}\n`);
+    // In a workspace app, no parent folder of the linked platform package holds cli.
+    const app = path.join(directory, 'app');
+    mkdirSync(app);
+    writeFileSync(path.join(app, 'package.json'), `${JSON.stringify({
+      name: 'app', private: true, type: 'module', dependencies: Object.fromEntries(direct.map((name) => [name, files[name]])),
+    }, null, 2)}\n`);
+    // Without this, bun also links every package into a shared directory, which hides an undeclared edge.
+    writeFileSync(path.join(directory, 'bunfig.toml'), '[install]\nhoistPattern = []\n');
+    run(bunBin, ['install', '--linker', 'isolated', '--ignore-scripts'], directory);
+    writeFileSync(path.join(app, 'resolve.mjs'), `import assert from 'node:assert/strict';
+import { existsSync, realpathSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+const worker = realpathSync('node_modules/@byok-sdk/worker/package.json');
+assert.equal(existsSync('node_modules/@byok-sdk/platform'), false, 'the install is not isolated');
+const platform = createRequire(worker).resolve('@byok-sdk/platform/package.json').replace(/package\\.json$/, 'dist/index.js');
+const { resolveSdkReservedHelperBin, sdkReservedHelperKinds } = await import(pathToFileURL(platform).href);
+for (const kind of sdkReservedHelperKinds) {
+  const { args } = resolveSdkReservedHelperBin(kind);
+  assert.equal(existsSync(args[0]), true, kind + ': ' + args[0]);
+}
+console.log('[release-pack] isolated install resolves ' + sdkReservedHelperKinds.length + ' helper scripts');
+`);
+    console.log(run(nodeBin, ['resolve.mjs'], app));
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
@@ -589,6 +680,7 @@ try {
     rmSync(smokeDir, { recursive: true, force: true });
   }
   await runCleanCliInstallSmoke(tarballs);
+  runIsolatedHelperInstallSmoke(tarballs);
 
   const manifest = {
     schemaVersion: 3,

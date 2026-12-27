@@ -4,7 +4,7 @@ import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, sdkLaneReport,
 import { PI_DURABLE_RUNTIME_CAPABILITIES, PI_RUNTIME_CAPABILITIES } from './pi-capabilities.js';
 import { parsePiAgentResources, INHERITED_PI_AGENT_RESOURCES, type PiAgentResources } from './agent-resources.js';
 import type { RuntimeListModelsOptions, RuntimeModelCatalog } from '@byok-sdk/runtime';
-import { offerSelection } from '@byok-sdk/runtime';
+import { brandInputPreparationCompiler, offerSelection } from '@byok-sdk/runtime';
 import { startDurablePi } from '../pi-durable/session.js';
 import { parsePiMcpEnvironment, projectPiMcpEnvironment } from './mcp-environment.js';
 import { PI_PREPARED_ENV_ALLOW, resolvePiRuntimeLaunch, type PiRuntimeLaunchResources } from './runtime-launch.js';
@@ -57,6 +57,7 @@ import {
   withPiPackageDirEnv,
 } from './pi-config.js';
 import { preparedPiLaunchBin, startPreparedPiOperation } from './pi-prepared-launch.js';
+import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from './input-preparation.js';
 import { startPiRpcOperation } from './pi-rpc-launch.js';
 import { createPiUnattendedGate } from './unattended-gate.js';
 
@@ -165,6 +166,7 @@ export class PiAdapter implements RuntimeAdapter {
     if (options.durableLane === true) this.descriptor = freezeRuntimeAdapterDescriptor({ ...this.descriptor, supportsEffort: false, coordinator: undefined, readerResourceFolders: false, memoryLane: undefined, trajectoryEvidence: undefined, scopedReaderRpc: undefined, platforms: ['darwin', 'linux'], capabilities: PI_DURABLE_RUNTIME_CAPABILITIES });
     validatePiByokLauncherConfig(options.byokLauncher);
     if (options.sdkHelperHost !== undefined) resolveSdkReservedHelperBin('pi-rpc', options.sdkHelperHost);
+    brandInputPreparationCompiler(this, () => createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity()));
   }
 
   async runtimeEnvironment(): Promise<RuntimeEnvironment> {

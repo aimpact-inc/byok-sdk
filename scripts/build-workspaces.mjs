@@ -5,9 +5,11 @@ import { fileURLToPath } from 'node:url';
 
 // Test fixtures depend on downstream packages. Including devDependencies in the
 // build graph puts consumers in the same cycle as the dist files they import.
+// An optional peer is resolved at run time, so it is no build input either.
 export function buildLayers(manifests) {
   const pending = new Map(manifests.filter(pkg => pkg.scripts?.build).map(pkg => [
-    pkg.name, Object.keys({ ...pkg.dependencies, ...pkg.optionalDependencies, ...pkg.peerDependencies }),
+    pkg.name, Object.keys({ ...pkg.dependencies, ...pkg.optionalDependencies, ...pkg.peerDependencies })
+      .filter(name => pkg.peerDependenciesMeta?.[name]?.optional !== true),
   ]));
   const layers = [];
   while (pending.size) {

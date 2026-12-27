@@ -105,7 +105,7 @@ export function resolvePinnedPiRuntimeIdentity(): InputPreparationRuntimeIdentit
   const official = `${OFFICIAL_PI_PROVENANCE.packageName}@${OFFICIAL_PI_PROVENANCE.packageVersion}`;
   if (`${pinned.name}@${pinned.version}` !== official) {
     throw new InputPreparationRuntimeIdentityError(
-      `@byok-sdk/client pins ${pinned.name}@${pinned.version}, but this build prepares input only against ${official}`,
+      `@byok-sdk/worker pins ${pinned.name}@${pinned.version}, but this build prepares input only against ${official}`,
     );
   }
   return Object.freeze({

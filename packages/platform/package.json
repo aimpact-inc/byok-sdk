@@ -51,6 +51,14 @@
   "optionalDependencies": {
     "koffi": "3.3.7"
   },
+  "peerDependencies": {
+    "@byok-sdk/cli": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@byok-sdk/cli": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@botiverse/oar": "0.159.1",
     "@byok-sdk/device": "workspace:*",

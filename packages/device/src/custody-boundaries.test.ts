@@ -1,21 +1,30 @@
 /**
- * Static boundaries of key custody: keys adds no
- * network listener, never imports the dispatch packages, and never logs.
+ * Static boundaries of key custody: the credential sources add no
+ * network listener, never import the dispatch packages, and never log.
  */
 import { readFileSync, readdirSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-const SRC = new URL('./', import.meta.url);
+const PACKAGES = new URL('../../', import.meta.url);
 
-function shippedSources(directory: URL = SRC, prefix = ''): Array<{ path: string; text: string }> {
-  const files: Array<{ path: string; text: string }> = [];
-  for (const entry of readdirSync(directory, { withFileTypes: true })) {
-    if (entry.isDirectory()) continue;
-    if (!entry.name.endsWith('.ts') || entry.name.endsWith('.test.ts') || entry.name === 'index.ts') continue;
-    files.push({ path: `${prefix}${entry.name}`, text: readFileSync(new URL(entry.name, directory), 'utf8') });
-  }
-  return files;
+/** Credential sources outside the source roots of device and platform. */
+const LISTED = [
+  'cli/src/bin/pi-provider-launcher.ts',
+  'cli/src/pi-provider-launcher-core.ts',
+  'runtime/src/pi-api.ts',
+  'runtime/src/pi-model-config.ts',
+  'runtime/src/provider-profile-binding.ts',
+  'runtime/src/provider-profile.ts',
+  'runtime/src/url.ts',
+  'worker/src/pi-provider-projection.ts',
+];
+
+function shippedSources(): Array<{ path: string; text: string }> {
+  const roots = ['device/src/', 'platform/src/'].flatMap((root) => readdirSync(new URL(root, PACKAGES), { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts'))
+    .map((entry) => `${root}${entry.name}`));
+  return [...roots, ...LISTED].map((path) => ({ path, text: readFileSync(new URL(path, PACKAGES), 'utf8') }));
 }
 
 function code(text: string): string {
@@ -29,8 +38,10 @@ describe('keys custody boundaries', () => {
     expect(sources.filter((file) => /\bcreateServer\b|\.listen\(/u.test(code(file.text))).map((file) => file.path)).toEqual([]);
   });
 
-  it('never imports client, protocol, server or cloud', () => {
-    expect(sources.filter((file) => /from '@byok-sdk\/(?:client|protocol|server|cloud)/u.test(code(file.text))).map((file) => file.path)).toEqual([]);
+  it('never imports the dispatch packages', () => {
+    // Agent home files share the device source root; they hold no credential and read wire types.
+    const custody = sources.filter((file) => !/^device\/src\/(?:agent-home|persona|resident-memory)/u.test(file.path));
+    expect(custody.filter((file) => /from '@byok-sdk\/(?:cli|host|wire|bot-collaboration)/u.test(code(file.text))).map((file) => file.path)).toEqual([]);
   });
 
   it('never writes to the console', () => {

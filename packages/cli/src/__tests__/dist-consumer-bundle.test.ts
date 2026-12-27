@@ -22,6 +22,8 @@ import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 const execFileAsync = promisify(execFile);
 const clientRoot = fileURLToPath(new URL('../..', import.meta.url));
 const requireFromClient = createRequire(path.join(clientRoot, 'package.json'));
+/** Loads a built entry outside vitest, whose aliases resolve every `@byok-sdk/*` import to source. */
+const builtEntry = (entry: string): unknown => requireFromClient(path.resolve(clientRoot, '..', entry));
 // esbuild is the bundler downstream hosts use; take tsup's copy instead of a new dependency.
 const esbuild = createRequire(requireFromClient.resolve('tsup'))('esbuild') as {
   build(options: Record<string, unknown>): Promise<unknown>;
@@ -66,10 +68,10 @@ describe('dist/index.js inside a consumer single-file bundle', () => {
  */
 describe.skipIf(process.platform === 'win32')('packaged root and adapters entries (#2505)', () => {
   it('a root-entry daemon keeps an adapters-entry delegation and reuses its verified detection in prepare()', async () => {
-    const deviceMod = await import('@byok-sdk/device') as typeof DeviceEntry;
-    const runtimeMod = await import('@byok-sdk/runtime') as typeof RuntimeEntry;
-    const claudeMod = await import('@byok-sdk/worker/claude') as typeof ClaudeEntry;
-    const platformTesting = await import('@byok-sdk/platform/testing') as typeof PlatformTestingEntry;
+    const deviceMod = builtEntry('device/dist/index.js') as typeof DeviceEntry;
+    const runtimeMod = builtEntry('runtime/dist/index.js') as typeof RuntimeEntry;
+    const claudeMod = builtEntry('worker/dist/adapters/claude/claude-adapter.js') as typeof ClaudeEntry;
+    const platformTesting = builtEntry('platform/dist/testing/device-credentials.js') as typeof PlatformTestingEntry;
     const command = fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/fake-claude.mjs', import.meta.url));
     const resolveBin = vi.fn(() => ({ command, source: 'env' as const }));
     const claude = new claudeMod.ClaudeAdapter({ resolveBin });

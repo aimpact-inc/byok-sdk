@@ -128,7 +128,7 @@ function assertProviderProfileSchemaIsCurrent(
   ) return;
   throw new ByokKeysError(
     'PROVIDER_STORE_SCHEMA_STALE',
-    `Provider profile store at ${path} was created by a different @byok-sdk/keys schema`,
+    `Provider profile store at ${path} was created by a different @byok-sdk/device schema`,
   );
 }
 

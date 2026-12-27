@@ -15,6 +15,7 @@ export type {
   AuthenticatedTaskAssertion,
   DeviceAssertionExpectedBinding,
 } from './device-assertion-auth.js';
+export { rebindEnvelopeSeq } from './envelope-seq.js';
 export {
   CompactVetoError,
   DEFAULT_RETRY,

@@ -8,7 +8,7 @@ test('build prerequisites finish before consumers even when tests import consume
   deepStrictEqual(buildLayers([
     pkg('device', { dependencies: { store: '*' }, optionalDependencies: { native: '*' } }),
     pkg('store', { dependencies: { kernel: '*' }, devDependencies: { device: '*' } }),
-    pkg('kernel', { devDependencies: { device: '*' } }),
+    pkg('kernel', { devDependencies: { device: '*' }, peerDependencies: { device: '*' }, peerDependenciesMeta: { device: { optional: true } } }),
     pkg('native', { peerDependencies: { kernel: '*' } }),
     { name: 'no-build', scripts: { test: 'vitest' } },
   ]), [['kernel'], ['native', 'store'], ['device']]);

@@ -102,6 +102,7 @@
 //   project -> dist/execution-core/model.d.ts
 //   promoteOccurrence -> dist/execution-core/routines.d.ts
 //   queuedExpiry -> dist/execution-core/transitions.d.ts
+//   rebindEnvelopeSeq -> dist/envelope-seq.d.ts
 //   recordOccurrence -> dist/execution-core/routines.d.ts
 //   routineCommands -> dist/execution-core/routines.d.ts
 //   routineTemplateBinding -> dist/execution-core/sealed-routine.d.ts
@@ -1076,6 +1077,8 @@ export interface AuthenticatedTaskAssertion extends AuthenticatedAssertionBase {
     readonly toolsetId: string;
 }
 export declare function authenticateDeviceAssertion(input: unknown, deps: AuthenticateDeviceAssertionDeps): Promise<AuthenticatedDeviceAssertion | undefined>;
+// ==== @byok-sdk/host dist/envelope-seq.d.ts ====
+export declare function rebindEnvelopeSeq(body: string, seq: number): string;
 // ==== @byok-sdk/host dist/execution-core/core.d.ts ====
 import type { ByokServer } from '../server.js';
 import type { CreateByokServerOptions } from '../types.js';
@@ -1899,6 +1902,7 @@ export { AGENT_HOME_CONTRACT_CAPABILITY, createByokCloud } from './cloud.js';
 export type { ByokCloud, ByokCloudOptions, TaskOfferReadback } from './cloud.js';
 export { authenticateDeviceAssertion } from './device-assertion-auth.js';
 export type { AuthenticatedDeviceAssertion, AuthenticatedTaskAssertion, DeviceAssertionExpectedBinding, } from './device-assertion-auth.js';
+export { rebindEnvelopeSeq } from './envelope-seq.js';
 export { CompactVetoError, DEFAULT_RETRY, MIN_TOMBSTONE_RETENTION_MS, RetiredIntentIdentityError, frozenInput, isOccurrenceIntentKey, isSealed, occurrenceIntentKey, occurrenceOfIntentKey, project, taskId, time, validateJson, validateRetry, } from './execution-core/model.js';
 export type { AgentRoutineDefinition, ApplicationRowEntry, Conclusion, ExecutionTemplate, FrozenExecutionInput, HostJobHandler, HostJobResult, HostJobRoutineDefinition, HostJobRun, HostOccurrenceRoutineDefinition, HostOccurrenceRun, Intent, IntentExecution, IntentInput, Json, LedgerDumpTombstone, LedgerState, Occurrence, RetryPolicy, Routine, RoutineDefinition, SealedExecutionTemplate, TombstoneKind, } from './execution-core/model.js';
 export { IGNORED_WAKE_AUDIT_LIMIT, WAKE_HORIZON_MS, applyPlan, auditCalendarError, concludeOccurrence, createRoutine, nextWake, occurrenceRun, parseRoutineWakeKey, promoteOccurrence, recordOccurrence, routineCommands, routineWakeKey, scheduleNext, setLifecycle, switchVersion, versionSwitchDue, } from './execution-core/routines.js';

@@ -75,7 +75,8 @@ export interface PostgresCloudCleanupOptions {
   /**
    * Wire-layer envelope seq rebinder injected by the host for dead-letter
    * replay. Validates the stored envelope is server-to-daemon, rebinds `seq`,
-   * and returns the canonical re-encoded JSON body.
+   * and returns the canonical re-encoded JSON body. `rebindEnvelopeSeq` of
+   * `@byok-sdk/host` is the implementation.
    */
   readonly rebindEnvelopeSeq?: (body: string, seq: number) => string;
 }
@@ -184,7 +185,7 @@ export class PostgresCloudCleanup {
     if (rebindEnvelopeSeq === undefined) {
       throw new CloudCleanupError(
         'cleanup_invalid_input',
-        'PostgresCloudCleanup requires rebindEnvelopeSeq to replay dead letters.',
+        'PostgresCloudCleanup requires rebindEnvelopeSeq (exported by @byok-sdk/host) to replay dead letters.',
       );
     }
     const client = await this.#pool.connect();

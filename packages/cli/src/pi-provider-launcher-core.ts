@@ -144,7 +144,7 @@ export function parsePiProviderLauncherOptions(
   const rawProfileRef = required('--provider');
   const profileRef = ProviderProfileRefSchema.safeParse(rawProfileRef);
   if (!profileRef.success) {
-    throw new Error(`provider profile ref ${rawProfileRef} is not a valid @byok-sdk/keys identifier`);
+    throw new Error(`provider profile ref ${rawProfileRef} is not a valid provider profile identifier`);
   }
 
   const modelId = values.get('--model');

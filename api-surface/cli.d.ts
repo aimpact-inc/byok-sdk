@@ -4,6 +4,8 @@
 // `// support` marks a declaration no entry exports; it is listed because an exported
 // signature reaches it, so changing it still changes the public surface.
 // entry @byok-sdk/cli
+//   DaemonConfigCheck -> dist/daemon/config-schema/check.d.ts
+//   DaemonConfigCheckOptions -> dist/daemon/config-schema/check.d.ts
 //   DeviceMetadataRepairError -> dist/diagnostics/device-doctor.d.ts
 //   DeviceOperatorError -> dist/diagnostics/operator-actions.d.ts
 //   DiagnoseDeviceOptions -> dist/diagnostics/device-doctor.d.ts
@@ -24,6 +26,7 @@
 //   agentServiceInstallation -> dist/lifecycle/agent-service.d.ts
 //   archiveAgentTerminalMessages -> dist/diagnostics/operator-actions.d.ts
 //   assertPiPreparedProviderProfile -> dist/pi-provider-launcher-core.d.ts
+//   checkDaemonConfig -> dist/daemon/config-schema/check.d.ts
 //   checkUpgradeFrom -> dist/lifecycle/upgrade-from.d.ts
 //   createDaemon -> dist/lifecycle/create-daemon.d.ts
 //   createDaemonRuntimeAccess -> dist/personal-host-device.d.ts
@@ -128,6 +131,23 @@ export interface SdkPackagingAssets {
     readonly agentMemoryHelperAssetRoot?: string;
 }
 export declare function copySdkPackagingAssets(options: CopySdkPackagingAssetsOptions): Promise<SdkPackagingAssets>;
+// ==== @byok-sdk/cli dist/daemon/config-schema/check.d.ts ====
+import type { LocalAgentReleaseIdentity } from '@byok-sdk/device';
+import { type DaemonConfigIssue } from '@byok-sdk/runtime';
+import type { RuntimeAdapter } from '@byok-sdk/runtime';
+import { type DaemonEffectiveConfig } from '@byok-sdk/device';
+import { type DaemonConfigSource } from '@byok-sdk/device';
+export interface DaemonConfigCheckOptions {
+    readonly source: DaemonConfigSource;
+    readonly localAgentRelease?: LocalAgentReleaseIdentity;
+    readonly adapters?: readonly RuntimeAdapter[];
+}
+export interface DaemonConfigCheck {
+    readonly ok: boolean;
+    readonly issues: readonly DaemonConfigIssue[];
+    readonly effective?: DaemonEffectiveConfig;
+}
+export declare function checkDaemonConfig(input: unknown, options: DaemonConfigCheckOptions): DaemonConfigCheck;
 // ==== @byok-sdk/cli dist/diagnostics/device-doctor.d.ts ====
 import type { DaemonConfig } from '@byok-sdk/device';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
@@ -403,6 +423,8 @@ export type OperationalHealthFixResult = {
     sizeBytes: number;
 };
 // ==== @byok-sdk/cli dist/index.d.ts ====
+export { checkDaemonConfig } from './daemon/config-schema/check.js';
+export type { DaemonConfigCheck, DaemonConfigCheckOptions } from './daemon/config-schema/check.js';
 export { DeviceMetadataRepairError, diagnoseDevice, repairDeviceEnrollmentMetadata, } from './diagnostics/device-doctor.js';
 export type { DiagnoseDeviceOptions } from './diagnostics/device-doctor.js';
 export { DeviceOperatorError, archiveAgentTerminalMessages, exportDeviceSupportBundle, quarantineDeviceOperationalHealth, } from './diagnostics/operator-actions.js';

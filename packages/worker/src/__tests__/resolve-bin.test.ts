@@ -61,7 +61,7 @@ describe('resolvePiBin', () => {
   ])('rejects a Pi dependency spec that is not one exact version: %s', (spec) => {
     pinSpec(spec);
     expect(() => resolvePiRuntimeIdentity()).toThrow(
-      `@byok-sdk/client pins ${PI_PACKAGE_NAME} to ${spec}, which is not one exact x.y.z version; the Pi runtime identity must be exact`,
+      `@byok-sdk/worker pins ${PI_PACKAGE_NAME} to ${spec}, which is not one exact x.y.z version; the Pi runtime identity must be exact`,
     );
   });
 
@@ -69,7 +69,7 @@ describe('resolvePiBin', () => {
     delete process.env.BYOK_PI_BIN;
     pinSpec('9.9.9');
     expect(() => resolvePiBin()).toThrow(
-      /resolved to @earendil-works\/pi-coding-agent@\S+, but @byok-sdk\/client pins @earendil-works\/pi-coding-agent@9\.9\.9/,
+      /resolved to @earendil-works\/pi-coding-agent@\S+, but @byok-sdk\/worker pins @earendil-works\/pi-coding-agent@9\.9\.9/,
     );
     // The throw itself is the assertion that no unversioned global `pi` is
     // silently substituted: there is no second authority to fall back to.

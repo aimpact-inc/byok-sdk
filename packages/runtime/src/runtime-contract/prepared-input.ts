@@ -182,6 +182,18 @@ export interface InputPreparationCompiler {
   compile(request: CompilePreparedInputRequest): Promise<CompiledPreparedInput>;
 }
 
+// A registered symbol: the daemon and a Host-built adapter can come from different bundles, so neither class identity nor a WeakMap crosses.
+const INPUT_PREPARATION_COMPILER = Symbol.for('byok.adapters.input-preparation-compiler');
+
+/** Brands an adapter with the compiler for its pinned runtime; the daemon that gets the adapter prepares input with it. Not on the public type. */
+export function brandInputPreparationCompiler(adapter: object, factory: () => InputPreparationCompiler): void {
+  Object.defineProperty(adapter, INPUT_PREPARATION_COMPILER, { value: factory });
+}
+
+export function inputPreparationCompilerOf(adapter: object): (() => InputPreparationCompiler) | undefined {
+  return (adapter as Record<symbol, (() => InputPreparationCompiler) | undefined>)[INPUT_PREPARATION_COMPILER];
+}
+
 /** Whether the frozen provider request D carries text content parts only. */
 export function preparedRequestContentIsTextOnly(requestBody: string): boolean {
   let parsed: unknown;

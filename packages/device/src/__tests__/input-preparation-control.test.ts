@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AGENT_INPUT_PREPARATION_CAPABILITY, createEnvelope } from '@byok-sdk/wire';
 import { createDaemonWithAdapters, type Daemon, type DaemonConfig } from '../daemon/create-daemon';
 import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '@byok-sdk/worker';
+import { PiAdapter } from '@byok-sdk/worker/pi';
 import {
   ControlError,
   INPUT_PREPARATION_CANCEL_METHOD,
@@ -35,6 +36,7 @@ import {
 } from '@byok-sdk/runtime';
 import type { InputPreparationCounterRequestV1 } from '../../../runtime/src/input-preparation.js';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { testRuntimeEnvironment } from './fixtures/runtime-env';
 import { TestServer } from './fixtures/test-server';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { FRESH_OFFER } from './fixtures/fresh-offer';
@@ -212,7 +214,7 @@ describe('B-P2 control surface: end to end over the real control socket', () => 
     await server.close();
   });
 
-  async function start(options: { enabled: boolean; productId: string }): Promise<{ storeDir: string; config: DaemonConfig }> {
+  async function start(options: { enabled: boolean; productId: string; adapters?: Parameters<typeof createDaemonWithAdapters>[1] }): Promise<{ storeDir: string; config: DaemonConfig }> {
     const storeDir = await tmpDir(`byok-prep-${options.productId}-store-`);
     const config: DaemonConfig = {
       localAgentRelease: { version: '0.0.0-test' },
@@ -226,8 +228,8 @@ describe('B-P2 control surface: end to end over the real control socket', () => 
     };
     daemon = createDaemonWithAdapters(
       { agentHome: testAgentHomeConfig(), storage: { scratchRoot: testScratchRoot() }, ...config },
-      [new StubRuntimeAdapter('pi')],
-      { inputPreparationCompiler: () => createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity()) },
+      options.adapters ?? [new StubRuntimeAdapter('pi')],
+      options.adapters ? undefined : { inputPreparationCompiler: () => createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity()) },
     );
     await daemon.pair('pairing-code');
     await daemon.start();
@@ -396,6 +398,15 @@ describe('B-P2 control surface: end to end over the real control socket', () => 
     expect(stat.mode & 0o777).toBe(0o600);
   });
 
+  it('prepares an artifact when the Host passes only a PiAdapter', async () => {
+    const adapter = new PiAdapter();
+    vi.spyOn(adapter, 'detect').mockResolvedValue({ kind: 'not-found' });
+    vi.spyOn(adapter, 'runtimeEnvironment').mockResolvedValue(testRuntimeEnvironment());
+    await start({ enabled: true, productId: 'acme-prep-adapter', adapters: [adapter] });
+
+    expect((await requestInputPreparation(client!, preparationRequest())).state).toBe('prepared');
+  });
+
   it('collects expired artifacts at daemon restart before any preparation RPC', async () => {
     const { storeDir, config } = await start({ enabled: true, productId: 'acme-prep-startup-gc' });
     await requestInputPreparation(client!, preparationRequest());
@@ -432,7 +443,7 @@ describe('B-P2 control surface: end to end over the real control socket', () => 
     // A scope the authority DOES trust but that has no such record is a plain
     // not-found, and cancelling a settled record is a no-op.
     expect(await controlErrorCode(lookupInputPreparation(client!, { requestId: 'prep-missing', scope: { ...TRUSTED } }))).toBe(
-      'not_found',
+      'not-found',
     );
     expect((await cancelInputPreparation(client!, { requestId: 'prep-1', scope: { ...TRUSTED } })).state).toBe('prepared');
     expect(counter.calls).toHaveLength(1);

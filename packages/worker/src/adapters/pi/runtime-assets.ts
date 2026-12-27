@@ -32,7 +32,7 @@ const THEME_DIR: Readonly<Record<PiRuntimeAssetForm, string>> = Object.freeze({
 });
 const THEME_FILES = ['dark.json', 'light.json'] as const;
 const PHOTON_WASM = 'photon_rs_bg.wasm';
-const REMEDY = 'install @byok-sdk/client with its dependencies on the build machine';
+const REMEDY = 'install @byok-sdk/worker with its dependencies on the build machine';
 
 interface PlannedCopy {
   readonly from: string;

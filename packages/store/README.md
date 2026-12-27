@@ -3,7 +3,7 @@
 Tenant-first store ports, in-memory reference stores, SQLite local stores, and Postgres/R2 hosted stores with schema migrations and truth committers.
 
 ```ts
-import { createInMemoryCoreStores, createInProcessMailboxWake } from '@byok-sdk/store';
+import { createInProcessMailboxWake, createProcessLocalSaasHostStore } from '@byok-sdk/store';
 import { createByokPool, createPostgresCoreStores } from '@byok-sdk/store/postgres';
 import { migrate, migrationsDir } from '@byok-sdk/store/postgres/migrate';
 import { readSqliteSnapshot } from '@byok-sdk/store/sqlite';

@@ -1,4 +1,5 @@
 import { createByokCloud, createHmacTokenSigner, createWebCrypto } from '@byok-sdk/host';
+import { rebindEnvelopeSeq } from '../../../host/src/envelope-seq.js';
 import type { MaintenanceReport, RetentionPolicy } from '../maintenance.js';
 import { createInProcessMailboxWake } from '../stores/in-process-wake.js';
 import { createPostgresCoreStores } from '../stores/core/index';
@@ -9,13 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { type ContentHash, type TenantId, contentHash, tenantId } from '@byok-sdk/kernel';
 import type { Clock } from '../stores.js';
 import type { BlobObservation } from '../stores/ports.js';
-import {
-  EnvelopeSchema,
-  createEnvelope,
-  decodeEnvelope,
-  encodeEnvelope,
-  isServerToDaemonType,
-} from '@byok-sdk/wire';
+import { createEnvelope, decodeEnvelope, encodeEnvelope } from '@byok-sdk/wire';
 import type { PoolClient } from 'pg';
 import type { ByokPool } from '../pool';
 import { PostgresCloudCleanup } from '../cleanup';
@@ -43,14 +38,6 @@ const TENANT = tenantId('tenant-cleanup');
 const HASH_A = contentHash(`sha256:${'a'.repeat(64)}`);
 const HASH_B = contentHash(`sha256:${'b'.repeat(64)}`);
 const HASH_C = contentHash(`sha256:${'c'.repeat(64)}`);
-
-const rebindEnvelopeSeq = (body: string, seq: number): string => {
-  const envelope = decodeEnvelope(body);
-  if (!isServerToDaemonType(envelope.type)) {
-    throw new Error(`Envelope type ${envelope.type} is not server-to-daemon.`);
-  }
-  return encodeEnvelope(EnvelopeSchema.parse({ ...envelope, seq }));
-};
 
 function opaqueBody(body: string, bodyHash: ContentHash) {
   return () => ({

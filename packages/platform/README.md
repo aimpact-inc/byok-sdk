@@ -8,6 +8,8 @@ import { createServiceLifecycle, resolveSdkReservedHelperBin } from '@byok-sdk/p
 
 Subpaths: `./testing`.
 
+`resolveSdkReservedHelperBin` finds the helper scripts of `@byok-sdk/cli`, an optional peer. Install it in the same project, or pass a `SdkHelperHostConfig`.
+
 Apache-2.0 licensed. Node.js 24.22.3 or newer.
 
 Runtime dependencies and size budgets: [entry dependency contract](../../README.md#entry-dependencies).

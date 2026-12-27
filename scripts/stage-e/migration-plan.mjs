@@ -775,6 +775,13 @@ export const packageTemplates = Object.freeze({
     optionalDependencies: Object.freeze({
       koffi: '3.3.7',
     }),
+    // The default helper scripts are the bins of cli. A strict linker resolves them only through this edge.
+    peerDependencies: Object.freeze({
+      '@byok-sdk/cli': 'workspace:*',
+    }),
+    peerDependenciesMeta: Object.freeze({
+      '@byok-sdk/cli': Object.freeze({ optional: true }),
+    }),
     devDependencies: Object.freeze({
       '@botiverse/oar': '0.159.1',
     }),

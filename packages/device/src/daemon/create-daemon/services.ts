@@ -1,3 +1,4 @@
+import { inputPreparationCompilerOf } from '@byok-sdk/runtime';
 import { createInputPreparationService, type InputPreparationService, InputPreparationRequestError } from '../input-preparation-service.js';
 import type { InputPreparationResult } from '../control-protocol.js';
 import { ControlError } from '../control-protocol.js';
@@ -16,14 +17,14 @@ import type { DaemonScope } from './scope.js';
 /** The daemon's lazily initialized local services: input preparation, the owned hosted journal and the Agent memory backend (#926). */
 
 export function initializeInputPreparation(daemonScope: DaemonScope): Promise<void> {
-  const { daemonState, config, inputPreparationLimits, storeDir, preparedToolSurface, overrides } = daemonScope;
+  const { adapters, daemonState, config, inputPreparationLimits, storeDir, preparedToolSurface, overrides } = daemonScope;
   return daemonState.inputPreparationInitialization ??= (async () => {
     if (config.inputPreparation === undefined || inputPreparationLimits === undefined) return;
-    const compilerFactory = overrides.inputPreparationCompiler;
+    const compilerFactory = overrides.inputPreparationCompiler ?? adapters.map(inputPreparationCompilerOf).find(factory => factory !== undefined);
     if (compilerFactory === undefined) {
       throw new ControlError(
         'runtime_identity_unavailable',
-        'input preparation requires createDaemon or DaemonOverrides.inputPreparationCompiler',
+        'input preparation requires createDaemon, a PiAdapter, or DaemonOverrides.inputPreparationCompiler',
       );
     }
     const compiler = compilerFactory();

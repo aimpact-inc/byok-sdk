@@ -58,7 +58,7 @@ function readPackageJson(dir: string): MinimalPackageJson | undefined {
 }
 
 /**
- * Read the exact Pi runtime identity this build of `@byok-sdk/client` pins,
+ * Read the exact Pi runtime identity this build of `@byok-sdk/worker` pins,
  * from the one place that declares it: the client's own manifest dependency on
  * `PI_PACKAGE_NAME`.
  */
@@ -66,12 +66,12 @@ export function resolvePiRuntimeIdentity(): PiRuntimeIdentity {
   const spec = readClientPiRuntimePin();
   if (spec === undefined) {
     throw new Error(
-      `@byok-sdk/client does not declare a ${PI_PACKAGE_NAME} dependency; ${PI_BIN_REMEDY}`,
+      `@byok-sdk/worker does not declare a ${PI_PACKAGE_NAME} dependency; ${PI_BIN_REMEDY}`,
     );
   }
   if (!PI_EXACT_VERSION.test(spec)) {
     throw new Error(
-      `@byok-sdk/client pins ${PI_PACKAGE_NAME} to ${spec}, which is not one exact x.y.z version; the Pi runtime identity must be exact`,
+      `@byok-sdk/worker pins ${PI_PACKAGE_NAME} to ${spec}, which is not one exact x.y.z version; the Pi runtime identity must be exact`,
     );
   }
   return { name: PI_PACKAGE_NAME, version: spec };
@@ -117,7 +117,7 @@ export function resolvePinnedPiPackage(remedy: string): {
   }
   if (manifest.name !== expected.name || manifest.version !== expected.version) {
     throw new Error(
-      `${PI_PACKAGE_NAME} resolved to ${String(manifest.name)}@${String(manifest.version)}, but @byok-sdk/client pins ${expected.name}@${expected.version}; ${remedy}`,
+      `${PI_PACKAGE_NAME} resolved to ${String(manifest.name)}@${String(manifest.version)}, but @byok-sdk/worker pins ${expected.name}@${expected.version}; ${remedy}`,
     );
   }
   return { dir, identity: expected, bin: manifest.bin };
@@ -125,15 +125,15 @@ export function resolvePinnedPiPackage(remedy: string): {
 
 /** Canonical installed extension loader URL; a changed Pi layout fails closed. */
 export function resolveInstalledPiLoaderUrl(): string {
-  const { dir } = resolvePinnedPiPackage('reinstall @byok-sdk/client dependencies');
+  const { dir } = resolvePinnedPiPackage('reinstall @byok-sdk/worker dependencies');
   return pathToFileURL(realpathSync(path.join(dir, 'dist/core/extensions/loader.js'))).href;
 }
 
-const PI_BIN_REMEDY = 'reinstall @byok-sdk/client dependencies, or ship pi through sdkHelperHost and copyPiRuntimeAssets';
+const PI_BIN_REMEDY = 'reinstall @byok-sdk/worker dependencies, or ship pi through sdkHelperHost and copyPiRuntimeAssets';
 
 /**
  * Resolve the pi CLI executable from the required package installed alongside
- * `@byok-sdk/client`. There is intentionally no automatic PATH fallback: a
+ * `@byok-sdk/worker`. There is intentionally no automatic PATH fallback: a
  * global `pi` would create a second, unversioned authority for this contract.
  *
  * `BYOK_PI_BIN` overrides the package for tests and e2e runs only.

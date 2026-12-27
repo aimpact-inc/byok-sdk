@@ -22,7 +22,7 @@ import { executorTurn } from './thread-scheduling.js';
 
 export type BotExecutionTemplate = ExecutionTemplate & {
   readonly logicalModelId?: string;
-  /** Optional Host-supplied model profile; bypasses the legacy `@byok-sdk/protocol` built-in catalog when set. */
+  /** The Host's model profile. The SDK ships no catalog, so a template without one is unclassified (ADR-0094). */
   readonly modelProfile?: ModelProfileBase;
 };
 export interface ProviderSettings {

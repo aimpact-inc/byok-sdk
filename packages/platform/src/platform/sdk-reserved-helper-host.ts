@@ -74,7 +74,7 @@ export function resolveSdkReservedHelperBin(
       cliManifest = createRequire(import.meta.url).resolve('@byok-sdk/cli/package.json');
     } catch (cause) {
       throw new Error(
-        'Cannot resolve @byok-sdk/cli/package.json for SDK reserved helper scripts; install @byok-sdk/cli or pass SdkHelperHostConfig / distBinDir',
+        'Cannot resolve @byok-sdk/cli/package.json for SDK reserved helper scripts; install @byok-sdk/cli next to the packages that run the daemon, or set sdkHelperHost',
         { cause },
       );
     }

@@ -122,10 +122,11 @@ async function recoveryScenario(daemonOnly: boolean, interpreter = process.execP
   const originalIndex=await fs.readFile(index), originalWorker=await fs.readFile(worker,'utf8');
   await fs.writeFile(index,auditPrelude(audit,'daemon')+originalIndex.toString());
   await fs.writeFile(worker,auditPrelude(audit,'worker')+originalWorker.replace(/^#![^\n]*\n/u,''));
-  // Assert the real execution modules remain unchanged by the observational fixture.
-  for (const relative of ['dist/bin/pi-runtime-host.js','dist/index.js']) {
-    expect(createHash('sha256').update(await fs.readFile(path.join(clientRoot,relative))).digest('hex')).toBe(createHash('sha256').update(await fs.readFile(path.join(clientRoot,relative))).digest('hex'));
-  }
+  // The daemon loads the worker through this link, so its execution modules are the built originals.
+  expect(await fs.realpath(path.join(isolated,'node_modules/@byok-sdk/worker'))).toBe(await fs.realpath(clientRoot));
+  // The fixture only adds a prelude to the two entries that it observes.
+  expect((await fs.readFile(index,'utf8')).endsWith(originalIndex.toString())).toBe(true);
+  expect(createHash('sha256').update(await fs.readFile(path.join(isolated,'dist/bin/byok-agent.js'))).digest('hex')).toBe(createHash('sha256').update(await fs.readFile(path.join(cliRoot,'dist/bin/byok-agent.js'))).digest('hex'));
   const launcher = await buildRecoveryLauncher();
   const requests:Array<{body:string;authorization:unknown}>=[];
   const command=`${JSON.stringify(process.execPath)} -e 'const fs=require("fs");fs.writeFileSync("tool-pid",String(process.pid));fs.appendFileSync("old-effect.log","once\\n");${daemonOnly ? 'setInterval(()=>{fs.appendFileSync("orphan-writes.log","tick\\n");console.log("tick");},50);' : ''}console.log(JSON.stringify(process.env));setInterval(()=>{},1000)'`;

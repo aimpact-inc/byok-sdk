@@ -38,7 +38,6 @@
 //   DshModelSelection -> dist/runtime-contract/runtime-config.d.ts
 //   DshSandboxMode -> dist/runtime-contract/runtime-config.d.ts
 //   DurableLifecycle -> dist/types.d.ts
-//   DurableReplicaRetentionOps -> dist/runtime-contract/durable-replica.d.ts
 //   ExactProviderProfileBinding -> dist/provider-profile-binding.d.ts
 //   ExecutionScratch -> dist/runtime-contract/types.d.ts
 //   ExecutionTarget -> dist/runtime-contract/types.d.ts
@@ -321,6 +320,7 @@
 //   ToolRiskReason -> dist/tool-authorization.d.ts
 //   UpgradeableRuntimeId -> dist/runtime-contract/runtime-upgrade.d.ts
 //   accountEnvironment -> dist/runtime-contract/runtime-read.d.ts
+//   acquireReplicaLock -> dist/runtime-contract/durable-replica.d.ts
 //   agyVersionToken -> dist/runtime-contract/runtime-version-tokens.d.ts
 //   agyWorkspaceCwd -> dist/runtime-contract/workspace-cwd.d.ts
 //   assertCodexSandboxSetting -> dist/runtime-contract/runtime-config.d.ts
@@ -333,6 +333,7 @@
 //   bindVerifiedDetection -> dist/runtime-detection.d.ts
 //   boundRuntimeFailureReason -> dist/runtime-contract/failure-reason.d.ts
 //   boundRuntimeRead -> dist/runtime-contract/runtime-read.d.ts
+//   brandInputPreparationCompiler -> dist/runtime-contract/prepared-input.d.ts
 //   buildPreparedPromptCommand -> dist/runtime-contract/prepared-prompt-frame.d.ts
 //   buildToolExecutorsFromObservation -> dist/mcp/projection.d.ts
 //   canonicalInputPreparationJson -> dist/input-preparation.d.ts
@@ -356,10 +357,12 @@
 //   formatToolAuthorizationDenial -> dist/tool-authorization.d.ts
 //   freezeRuntimeAdapterDescriptor -> dist/types.d.ts
 //   grokVersionToken -> dist/runtime-contract/runtime-version-tokens.d.ts
+//   inputPreparationCompilerOf -> dist/runtime-contract/prepared-input.d.ts
 //   inputPreparationDigest -> dist/input-preparation.d.ts
 //   inputPreparationRuntimeIdentityString -> dist/input-preparation.d.ts
 //   isLoopbackProviderUrl -> dist/url.d.ts
 //   isMcpHttpServerConfig -> dist/types.d.ts
+//   isReplicaWriterLock -> dist/runtime-contract/durable-replica.d.ts
 //   isReservedMcpServerName -> dist/sdk-reserved-mcp.d.ts
 //   isRuntimeExecutionFailure -> dist/runtime-failure.d.ts
 //   isRuntimeStartupDisposalFailure -> dist/runtime-failure.d.ts
@@ -411,6 +414,8 @@
 //   qualifiedMcpToolName -> dist/mcp/projection.d.ts
 //   readFirstJsonlFrame -> dist/runtime-contract/prepared-prompt-frame.d.ts
 //   registerAdmissionDetect -> dist/runtime-detection.d.ts
+//   replicaLockPath -> dist/runtime-contract/durable-replica.d.ts
+//   resetReplica -> dist/runtime-contract/durable-replica.d.ts
 //   resolveAdmittedMcpIdentity -> dist/mcp/event-identity.d.ts
 //   resolvePiByokLauncherWith -> dist/runtime-contract/runtime-config.d.ts
 //   resolveRuntimeVersionPolicy -> dist/runtime-version-policy.d.ts
@@ -650,8 +655,8 @@ export { MODEL_PROVIDER_ADAPTERS, MODEL_PROVIDER_KINDS, MODEL_PROVIDER_VENDOR_ID
 export type { ModelProviderAdapter, ModelProviderKind, ModelProviderProfile, ModelProviderVendorId, ProviderAuthMode, ProviderModelCapability, ProviderProfileRef, } from './provider-profile.js';
 export { AGENT_MEMORY_MCP_SERVER_INFO, AGENT_MEMORY_RECALL_TOOL_NAME, AGENT_MEMORY_SAVE_TOOL_NAME, AGENT_MEMORY_TOOLS, PREPARED_AGENT_MEMORY_OPERATION_META_KEY, } from './runtime-contract/agent-memory-manifest.js';
 export type { AgentMemoryOperation, AgentMemoryToolDefinition } from './runtime-contract/agent-memory-manifest.js';
-export { DURABLE_REPLICA_DIRNAME } from './runtime-contract/durable-replica.js';
-export type { DurableReplicaRetentionOps, SqliteFileProbe } from './runtime-contract/durable-replica.js';
+export { DURABLE_REPLICA_DIRNAME, acquireReplicaLock, isReplicaWriterLock, replicaLockPath, resetReplica } from './runtime-contract/durable-replica.js';
+export type { SqliteFileProbe } from './runtime-contract/durable-replica.js';
 export { assertRuntimeEnvironmentPolicy } from './runtime-contract/environment.js';
 export type { RuntimeEnvironment, RuntimeEnvironmentConflictRule, RuntimeEnvironmentLaneReport, RuntimeEnvironmentPolicy, RuntimeEnvironmentRemovalRule, RuntimeEnvironmentReport, RuntimeEnvironmentSource, } from './runtime-contract/environment.js';
 export { boundRuntimeFailureReason } from './runtime-contract/failure-reason.js';
@@ -661,7 +666,7 @@ export { parseSerializedFileScopeGrant, serializeFileScopeGrant } from './runtim
 export type { SerializedFileScopeGrant, SerializedFileScopeRoot } from './runtime-contract/file-scope-serialization.js';
 export { MCP_DEFAULT_REQUEST_TIMEOUT_MS, MCP_OBSERVATION_MAX_STDOUT_BYTES } from './runtime-contract/mcp-types.js';
 export type { McpServerSpec, McpStdioServerSpec } from './runtime-contract/mcp-types.js';
-export { InputPreparationCompileError, InputPreparationRuntimeIdentityError, PREPARED_ENVELOPE_FORMAT, PREPARED_REQUEST_FORMAT, SUPPORTED_PREPARED_COMPILER_VERSION, canonicalPreparedDigest, canonicalPreparedValue, mcpToolObservationFingerprint, nativeToolObservationFingerprint, preparedRequestContentIsTextOnly, sha256Hex, } from './runtime-contract/prepared-input.js';
+export { InputPreparationCompileError, InputPreparationRuntimeIdentityError, PREPARED_ENVELOPE_FORMAT, PREPARED_REQUEST_FORMAT, SUPPORTED_PREPARED_COMPILER_VERSION, brandInputPreparationCompiler, canonicalPreparedDigest, canonicalPreparedValue, inputPreparationCompilerOf, mcpToolObservationFingerprint, nativeToolObservationFingerprint, preparedRequestContentIsTextOnly, sha256Hex, } from './runtime-contract/prepared-input.js';
 export type { CompilePreparedInputRequest, CompiledPreparedInput, InputPreparationCompiler, McpToolFingerprintInput, NativeToolFingerprintInput, PreparedPiBindingV1, PreparedPiExpectedV1, PreparedPiInputV1, PreparedPiProviderRequestV1, PreparedPiToolManifestV1, PreparedRequestOptionsV1, PreparedTranscriptV1, } from './runtime-contract/prepared-input.js';
 export { PREPARED_GATE_REFUSAL_CODES, PREPARED_PROMPT_COMMAND_ID, buildPreparedPromptCommand, parsePreparedPromptCommand, readFirstJsonlFrame, } from './runtime-contract/prepared-prompt-frame.js';
 export type { PreparedGateRefusalCode, PreparedPromptResponseV1, PreparedRunRefusalFrame, } from './runtime-contract/prepared-prompt-frame.js';
@@ -1617,12 +1622,12 @@ export interface SqliteFileProbe {
     openCopyReadOnly(file: string): import('node:sqlite').DatabaseSync;
     readFileUnchanged<T>(file: string, readMetadata: (db: import('node:sqlite').DatabaseSync) => T): T | undefined;
 }
-export interface DurableReplicaRetentionOps {
-    acquireReplicaLock(file: string, leaseId: string): Promise<{
-        release(): void;
-    }>;
-    resetReplica(file: string): Promise<void>;
-}
+export declare function replicaLockPath(file: string): string;
+export declare function isReplicaWriterLock(file: string, probe: SqliteFileProbe): boolean;
+export declare function acquireReplicaLock(file: string, leaseId: string, probe: SqliteFileProbe): Promise<{
+    release(): void;
+}>;
+export declare function resetReplica(file: string): Promise<void>;
 // ==== @byok-sdk/runtime dist/runtime-contract/environment.d.ts ====
 export type RuntimeEnvironmentPolicy = {
     readonly base?: 'login-shell';
@@ -1800,6 +1805,8 @@ export interface InputPreparationCompiler {
     readonly runtime: InputPreparationRuntimeIdentityV1;
     compile(request: CompilePreparedInputRequest): Promise<CompiledPreparedInput>;
 }
+export declare function brandInputPreparationCompiler(adapter: object, factory: () => InputPreparationCompiler): void;
+export declare function inputPreparationCompilerOf(adapter: object): (() => InputPreparationCompiler) | undefined;
 export declare function preparedRequestContentIsTextOnly(requestBody: string): boolean;
 export interface McpToolFingerprintInput {
     readonly toolsetId: string;

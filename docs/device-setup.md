@@ -148,6 +148,12 @@ Embedded callbacks such as a `toolAuthorization` function and
 `agentHome.projection` cannot be encoded in CLI JSON. They remain typed Host
 integration points; a config file sets the static `toolAuthorization` policy
 instead (see [Configuration](#configuration)).
+An embedded daemon starts helper scripts that `@byok-sdk/cli` ships: the Pi
+hosts and the Agent message, result and memory servers. Install
+`@byok-sdk/cli` in the same project as `@byok-sdk/device` and
+`@byok-sdk/worker`. A single-file product sets `sdkHelperHost` instead.
+Without either, the start fails and the error names the missing package.
+
 Custom adapters belong in `createDaemonWithAdapters`; the effective report
 marks them `injected`, without claiming SDK-built isolation settings for them.
 

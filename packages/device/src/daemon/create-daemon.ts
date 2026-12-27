@@ -33,7 +33,6 @@ import type {
   DaemonRuntimesConfig,
   PiByokLauncherConfig,
 } from '@byok-sdk/runtime';
-import type { DurableReplicaRetentionOps } from '@byok-sdk/runtime';
 import type { InputPreparationCompiler } from '@byok-sdk/runtime';
 import type { RuntimeEnvironmentPolicy } from '@byok-sdk/runtime';
 import { ApprovalRegistry, type LocalToolApprovalPolicy } from './approvals.js';
@@ -919,10 +918,8 @@ export interface DaemonOverrides {
    * owns its lifetime.
    */
   journal?: LocalTaskJournal;
-  /** Worker-supplied input-preparation compiler factory (automatically injected by `createDaemon` and `PiAdapter`). */
+  /** The input-preparation compiler. Default: the one that `createDaemon` or the first `PiAdapter` in the adapter list supplies. */
   inputPreparationCompiler?: () => InputPreparationCompiler;
-  /** Worker-supplied durable-replica retention lock/reset hooks (automatically injected by `createDaemon`). */
-  durableReplicaRetention?: DurableReplicaRetentionOps;
 }
 
 /**
@@ -1031,11 +1028,9 @@ function buildDaemon(
     reclaimsResidue: () => daemonState.reconciledOwnerLease !== undefined && daemonState.reconciledOwnerLease.lease === daemonState.daemonOwnerLease,
   });
 
-  const durableReplica = overrides.durableReplicaRetention;
   const retentionRegistry = createRetentionRegistry({
     storeDir, scratch: scratchRoot, config: storageConfig, clock: retentionClock,
     journal: () => daemonState.journal, identity: () => daemonState.retentionIdentity, preparation: () => daemonState.inputPreparationService,
-    ...(durableReplica === undefined ? {} : { durableReplica }),
     ...(agentHomeManager === undefined ? {} : { home: agentHomeManager }),
     ...(agentSessionHandoffs === undefined ? {} : { handoffs: agentSessionHandoffs }),
     ...(piByokLauncher === undefined ? {} : { piSessionDir: piByokLauncher.sessionDir }),

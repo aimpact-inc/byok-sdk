@@ -166,8 +166,8 @@ export {
   PREPARED_AGENT_MEMORY_OPERATION_META_KEY,
 } from './runtime-contract/agent-memory-manifest.js';
 export type { AgentMemoryOperation, AgentMemoryToolDefinition } from './runtime-contract/agent-memory-manifest.js';
-export { DURABLE_REPLICA_DIRNAME } from './runtime-contract/durable-replica.js';
-export type { DurableReplicaRetentionOps, SqliteFileProbe } from './runtime-contract/durable-replica.js';
+export { DURABLE_REPLICA_DIRNAME, acquireReplicaLock, isReplicaWriterLock, replicaLockPath, resetReplica } from './runtime-contract/durable-replica.js';
+export type { SqliteFileProbe } from './runtime-contract/durable-replica.js';
 export { assertRuntimeEnvironmentPolicy } from './runtime-contract/environment.js';
 export type {
   RuntimeEnvironment,
@@ -191,8 +191,10 @@ export {
   PREPARED_ENVELOPE_FORMAT,
   PREPARED_REQUEST_FORMAT,
   SUPPORTED_PREPARED_COMPILER_VERSION,
+  brandInputPreparationCompiler,
   canonicalPreparedDigest,
   canonicalPreparedValue,
+  inputPreparationCompilerOf,
   mcpToolObservationFingerprint,
   nativeToolObservationFingerprint,
   preparedRequestContentIsTextOnly,
