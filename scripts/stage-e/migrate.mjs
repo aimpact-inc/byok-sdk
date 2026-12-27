@@ -924,6 +924,7 @@ function renderTsupConfig(pkg, template, existingPkgFiles) {
 
   const hasSharedNeutralModules = filteredBuilds.some((b) => Boolean(b.sharedNeutralModules?.length));
   const hasInlineWorkspaceSource = filteredBuilds.some((b) => Boolean(b.inlineWorkspaceSource));
+  const hasWorkspaceSources = filteredBuilds.some((b) => Boolean(b.workspaceSources)) && existingPkgFiles.has(`packages/${pkg}/scripts/workspace-sources.ts`);
 
   const imports = [];
   if (hasClientVersion) imports.push(`import { readFileSync } from 'node:fs';`);
@@ -933,6 +934,7 @@ function renderTsupConfig(pkg, template, existingPkgFiles) {
   imports.push(`import { defineConfig } from 'tsup';`);
   if (hasJournalHelper) imports.push(`import { journalWorkerSource } from './scripts/journal-worker-source';`);
   if (hasWorkspaceExternals) imports.push(`import { workspaceExternals } from './scripts/workspace-externals';`);
+  if (hasWorkspaceSources) imports.push(`import { workspaceSources } from './scripts/workspace-sources';`);
 
   const preamble = [];
   if (hasClientVersion) {
@@ -976,6 +978,7 @@ function renderTsupConfig(pkg, template, existingPkgFiles) {
     if (b.noExternal?.length) lines.push(`    noExternal: ${formatJsArrayLiteral(b.noExternal)},`);
     const plugins = [];
     if (hasWorkspaceExternals && b.useWorkspaceExternals !== false) plugins.push(`workspaceExternals()`);
+    if (hasWorkspaceSources && b.workspaceSources) plugins.push(`workspaceSources()`);
     if (b.inlineWorkspaceSource) {
       plugins.push(`{
       name: 'inline-workspace-source',
@@ -1033,7 +1036,7 @@ function renderTsupConfig(pkg, template, existingPkgFiles) {
       },
     }`);
     }
-    if (tsup.thinPiBinHelperPlugin && existingPkgFiles.has(`packages/${pkg}/src/bin/byok-pi-rpc.ts`)) {
+    if (tsup.thinPiBinHelperPlugin && b.entry.includes('src/bin/byok-pi-rpc.ts') && existingPkgFiles.has(`packages/${pkg}/src/bin/byok-pi-rpc.ts`)) {
       plugins.push(`{
       name: 'thin-pi-bin-helper-entry',
       setup(build) {
