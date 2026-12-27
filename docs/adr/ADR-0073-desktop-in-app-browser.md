@@ -10,6 +10,8 @@ appliesTo:
 
 # ADR-0073：右侧面板内置浏览器
 
+> **被 [ADR-0095](./ADR-0095-web-sourced-figures.md) 修订 D1**（2026-12-27，尚未实现）：为研报读取网页来源时另开一个空资料、不带登录的会话。Bot 平时上网仍用共用的浏览器资料。
+
 > **[ADR-0090](./ADR-0090-one-answer-one-object.md) 补充 D5**（2026-12-16，[#3275](https://github.com/aimpact-inc/byok-sdk/issues/3275)）：右侧面板顶栏在可关闭页签之前加入用户置顶的看板研报页签（「看板 · 标题」，无 ✕，每个 Bot 至多 3 份）；其余页签顺序与压缩规则不变。
 
 > **来源与追踪**：[#3054](https://github.com/aimpact-inc/byok-sdk/issues/3054)。Owner 2026-12-11 要求在右侧面板直接看网页、不切窗口，人和 Bot 用同一个浏览器，可以从 Chrome 导入登录。
