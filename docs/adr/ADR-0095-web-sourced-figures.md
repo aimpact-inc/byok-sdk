@@ -11,7 +11,7 @@ appliesTo:
 # ADR-0095: Web-sourced figures
 
 > **Source**: the owner approved this direction on 2026-12-27. [#3614](https://github.com/aimpact-inc/byok-sdk/pull/3614) adds this file; merging it approves the text.
-> **Revises**: [ADR-0053](./ADR-0053-chat-dynamic-widgets.md) D5, D7.4 and § 3, [ADR-0056](./ADR-0056-desktop-dynamic-reports.md) D3, D8, D12, O4, O11 and § 3, [ADR-0058](./ADR-0058-external-effect-tools.md) D1 and D3, [ADR-0068](./ADR-0068-gen-ui-a2ui.md) D3.3, D3.6 and § 4, [ADR-0073](./ADR-0073-desktop-in-app-browser.md) D1, [ADR-0090](./ADR-0090-one-answer-one-object.md) D2 and D7. Each of them links back here.
+> **Revises**: [ADR-0053](./ADR-0053-chat-dynamic-widgets.md) D5, D7.4, D8 and § 3, [ADR-0056](./ADR-0056-desktop-dynamic-reports.md) D3, D8, D12, O4, O11 and § 3, [ADR-0058](./ADR-0058-external-effect-tools.md) D1 and D3, [ADR-0068](./ADR-0068-gen-ui-a2ui.md) D3.3, D3.6 and § 4, [ADR-0073](./ADR-0073-desktop-in-app-browser.md) D1, [ADR-0090](./ADR-0090-one-answer-one-object.md) D2 and D7. Each of them links back here.
 > **State**: nothing in this ADR is built. Until the work in § 5 lands, the current rules apply as written.
 
 ## 1. Context
@@ -83,7 +83,7 @@ A new read tool in the `byok-desktop-browser` toolset takes `{ url, find? }`. It
 `at` is a pointer into the fin-ui snapshot of the view. The model sends that snapshot's shape without its numbers. Every number in the shape is in `figures` or in `missing`, once.
 
 - **Version 1 views**: `kpi_strip`, `metric_table`, `statement_chart`, `peer_comparison`. Price charts stay with market data tools.
-- **Several companies**: `metric_table` and `peer_comparison` take `companies: [{ code, currency }]` in place of `subject` and `currency`. Each company has its own code check and its own currency quote. A `metric_table` figure also carries its own `asOf` with a quote. `peer_comparison` has one data date, and each company quotes it. The rules of the fin-ui snapshot, such as one currency in a peer comparison, still apply.
+- **Several companies**: `metric_table` and `peer_comparison` take `companies: [{ code, currency, asOf }]` in place of the block's `currency` and `asOf`. Each company has its own code check and its own quotes for currency and data date. `peer_comparison` keeps `subject`, which is one of those codes, and its companies must share one data date. `metric_table` has no `subject`, and each of its figures may carry its own `asOf` with a quote. The rules of the fin-ui snapshot, such as one currency in a peer comparison, still apply.
 
 The model names every part of a figure. The Host checks each part:
 
@@ -111,7 +111,7 @@ These digits were in this sentence on this public page when the Host read it. It
 ### D5. Binding and catalog
 
 - The `web_data` resolver returns `sourceId: "web-evidence"`. The desktop's trusted sources become `task-observation` and `web-evidence`. `read_web_source` and `render_widget` are **not** added to `snapshotSources`, so the ban on echo tools in ADR-0068 D3.3 stands.
-- fin-ui publishes one component, `WebSourced`, in a **separate catalog**, `aimpact-inc/fin-ui/finance-web/v1`. It wraps an existing fin-ui snapshot and draws it with the existing chart code. Its snapshot adds `sources[]` (address, site, title, publish date or null, capture time, text hash), `quotes[]`, and the quote of each figure, date, currency and scale.
+- fin-ui publishes one component, `WebSourced`, in a **separate catalog**, `aimpact-inc/fin-ui/finance-web/v1`. It wraps an existing fin-ui snapshot and draws it with the existing chart code. Its snapshot adds `sources[]` (address, site, title, publish date or null, capture time, text hash), `quotes[]`, the quote of each figure, date, currency and scale, and each figure's `row`, `digits`, `sign` and `scale` as sent. The drawing takes the page's wording from these fields and never from the quote.
 - The class is not an optional field on today's snapshots. An older renderer would ignore the field and draw the figures as verified. An unknown catalog is replaced with `UpgradeRequired`.
 - The desktop Host derives the catalog and the `sourceId` of a binding from its class, in one place, and refuses a pair that disagrees before it submits the surface. gen-ui cannot do this: its trusted sources are one flat set, checked without the catalog. The renderer and the exports do not receive `sourceId`; they go by catalog.
 - `ReportSourceKindClass` gains `web_sourced`, and `read_report` returns the class, so that a later Turn cannot take the figures for verified ones.
