@@ -31,7 +31,7 @@ import {
   setOverviewPanelBot,
   setPanelThreadView,
   setSelectedBot,
-  setSelectedGroupId,
+  setSelectedChannelId,
   setSidebarFolded,
   showInspectorTab,
   showPanelThread,
@@ -140,14 +140,14 @@ export function openThread(botId: string, threadId: string | null): void {
   batch(() => {
     if (route().mode !== "bots") navigate({ mode: "bots" });
     setBotSheet(null);
-    // Over the overview or a group a thread opens in the right panel and the centre stays (owner 2026-12-10); `main` is the Bot's page.
+    // Over the overview or a channel a thread opens in the right panel and the centre stays (owner 2026-12-10); `main` is the Bot's page.
     if (panel && overviewShown()) {
       setOverviewPanelBot(botId);
       showPanelThread(threadId);
       return;
     }
     setSelectedBot(botId);
-    setSelectedGroupId(null);
+    setSelectedChannelId(null);
     setBoardShown(false);
     if (panel) showPanelThread(threadId);
   });
@@ -310,7 +310,7 @@ export function openBotSheet(_request: BotSheetRequest): void {
     if (route().mode !== "bots" || showOnboarding()) navigate({ mode: "bots" });
     // The overview's panel thread belongs to no selected Bot, so it leaves with the overview.
     if (untracked(boardShown)) leavePanelThread();
-    setSelectedGroupId(null);
+    setSelectedChannelId(null);
     setBoardShown(false);
     setBotSheet({ profile });
   });
@@ -327,7 +327,7 @@ export function openBotSettings(botId: string | null = untracked(selectedBotId),
   batch(() => {
     if (route().mode !== "bots" || showOnboarding()) navigate({ mode: "bots" });
     setSelectedBot(botId);
-    setSelectedGroupId(null);
+    setSelectedChannelId(null);
     setBoardShown(false);
     if (section !== undefined) setBotSettingsSection(section);
     showInspectorTab("settings");
@@ -346,7 +346,7 @@ export function closeBotSheet(entry: BotSheet, saved: string | undefined): void 
     setBotSheet(null);
     if (saved !== undefined && saved !== untracked(selectedBotId)) {
       setSelectedBot(saved);
-      setSelectedGroupId(null);
+      setSelectedChannelId(null);
       setBoardShown(false);
     }
   });

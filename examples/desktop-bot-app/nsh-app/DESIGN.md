@@ -848,7 +848,7 @@ of §16 and moved §17's Activity tab under Profile (retired 2026-12-06, §17). 
 
 A Bot's main conversation (`main`) coordinates its work. Each task is a thread of that same Bot (§24, §42).
 An executor can continue work in place with `continue_thread` (ADR-0083). For work across Bots the owner can
-forward a message (§24) or post to a group's topic board (BBS, §38). Each called Bot uses its own `main` and tasks.
+forward a message (§24) or post to a channel's topic board (BBS, §38). Each called Bot uses its own `main` and tasks.
 
 - **Status is the Host's.** `board.view` returns every thread with its status and a structured reason, already
   grouped in the order Needs you → Working → Ready for review → Waiting → Idle → Resolved
@@ -865,7 +865,7 @@ forward a message (§24) or post to a group's topic board (BBS, §38). Each call
   the activity pill selects its Bot and opens that thread in the right panel's Threads tab. Over the overview (owner
   2026-12-10) a thread of any Bot opens in the right panel and the centre stays on the overview: `selectedBotId()` is
   then that thread's Bot, `centreBotId()` stays null (the sidebar and the Bots menu mark no Bot), and ‹ Back returns the
-  panel to every Bot's list; a `main` row opens its Bot. A group (§38) keeps the same every-Bot panel
+  panel to every Bot's list; a `main` row opens its Bot. A channel (§38) keeps the same every-Bot panel
   (`allBotsPanel()`). Another Bot takes the panel's thread and the documents away.
 - **Left pane** (`w-60`, §16's frame): the `…` and `+` row, the search field, then **Summaries** (概览; `Item` with the
   `layout-dashboard` icon; trailing `warning` `Badge` `! n` while threads need the owner, its label "n need you"), then the
@@ -911,7 +911,7 @@ forward a message (§24) or post to a group's topic board (BBS, §38). Each call
   - **A thread in the panel** (owner 2026-12-08, the Claude app's Projects Threads panel: "子线程可以在右侧panel展示，用Back回退到线程主面板，这样可以两侧一起看"):
     a task row, task reference, activity pill or **Open task** opens a task in place of the list in the Tasks
     tab. New Task, Previous / Next Task, Forward to a task and Open after sending with `@` use that same panel.
-    The panel shows one task at a time. The centre keeps the main conversation, overview or group
+    The panel shows one task at a time. The centre keeps the main conversation, overview or channel
     topic in view. The owner can read the task transcript and write directly in its composer. `ThreadChat.tsx` shows
     ‹ Back ("Back to tasks"), title, Rename, Close / Reopen, status and progress. A task with a parent shows
     "Opened from" and a link to that parent. The Host supplies the task through `board.view` when it opens and on
@@ -1035,7 +1035,7 @@ report with its thread. The renderer treats thread IDs as opaque.
 - **Forward (ADR-0057 D7).** For a message the owner can forward, the `DropdownMenu` offers the Bot's other
   open tasks first, then each other listed Bot's `main`. Choosing a target forwards the message and opens its
   destination. A failure shows once above the transcript as `role="alert"`.
-- **Group topics (BBS, §38).** When a Bot names another Bot with `@Name` in a topic reply, the Host forwards the
+- **Channel topics (BBS, §38).** When a Bot names another Bot with `@Name` in a topic reply, the Host forwards the
   reply to the named Bot's `main` with Bot authority and the topic context as a note. The two-call limit counts
   recipients across all Bot replies to the latest owner post. Each Bot coordinates its own tasks.
 - **Quoted prompts.** `../src/host/conversation/service.ts` supplies the prompt origin to `Transcript.tsx`.
@@ -1066,7 +1066,7 @@ through the thread shown (often `main`, the coordinator).
 - **What `@` offers**: the Bot's other open threads, `main` included when another thread shows, most recent first. They
   are the same-Bot entries of the thread's forward targets (`board.view`'s `forwardTargets`, §24), so the composer and
   Forward offer one list; the Host caps it at the 8 most recent. Other Bots' threads are not offered: writing to another
-  Bot is Forward's (§24) or a group topic's (§38). A Bot with no other open thread offers nothing, and its placeholder stays
+  Bot is Forward's (§24) or a channel topic's (§38). A Bot with no other open thread offers nothing, and its placeholder stays
   "Message".
 - **When the list shows**: while the field has the focus and its text ends with an `@` at the start of a word (the
   text's start, or after a space or an opening bracket) followed by at most 80 characters on one line (K8's title
@@ -1447,14 +1447,14 @@ Settings › General › Notifications, under "Notify me when something needs me
 - **Never sends.** Done or Return ends listening and leaves the text to check; Cancel or Escape puts the draft back as it was; typing ends listening and keeps the field as it shows.
 - **Problems.** A warning `Alert` under the box says why in one sentence: permission off (macOS: allow microphone and speech recognition in Privacy & Security; Windows: online speech recognition or the microphone is off) with `Open System Settings` / `Open Settings` (`shell.openVoiceSettings`), didn't catch that, no microphone, can't reach recognition, language not supported, not working right now. ✕ dismisses it; the next session clears it.
 
-## 38. Groups: boards of topics (ADR-0080, #3048)
+## 38. Channels: boards of topics (ADR-0080, #3048)
 
-A group looks like a group to the owner and works like a BBS: no members, no host, no one talks over another. It
+A channel looks like a chat channel to the owner and works like a BBS: no members, no host, no one talks over another. It
 replaces the Rooms group chat (archived at tag `archive/rooms`).
 
-- **Sidebar**: the **Groups** header with `+` (New Group: name and announcement only) under the Bot list; a row shows
+- **Sidebar**: the **Channels** header with `+` (New Channel: name and announcement only) under the Bot list; a row shows
   `#`, the name, "n topics", and the unread dot while a Bot replied in a topic the owner has not opened.
-- **Group page** (centre): header `#` name and `…` (Edit Group, Archive Group); no rule line, the composer's
+- **Channel page** (centre): header `#` name and `…` (Edit Channel, Archive Channel); no rule line, the composer's
   recipient chip already shows where a post goes. Then the announcement, the new-topic composer, and the topic list. Topics that need
   the owner lead, then pinned ones, then the latest; archived topics fold under "n archived topics". `#tag` chips above
   the list filter it; tags come from the owner's posts.
@@ -1462,7 +1462,7 @@ replaces the Rooms group chat (archived at tag `archive/rooms`).
   current conclusion), the Bots on it, the status glyph and words (§23's thread statuses: the most pressing of the
   Bots' `main` and the threads they opened for it), a reply-count icon and number, tags. One control; its label says
   title, status, replies and "new replies".
-- **Topic page**: ‹ Back to the group, the title, `…` (Pin / Unpin, Archive Topic: closes the threads working it).
+- **Topic page**: ‹ Back to the channel, the title, `…` (Pin / Unpin, Archive Topic: closes the threads working it).
   **Who's on it** (a bordered box, no heading) lists each called Bot with its status and the threads its `main` opened
   for the topic; a thread chip opens that thread in the right panel (the every-Bot panel, as over the overview) and the topic
   stays, so a question or a card is answered beside the topic. Then the **timeline** (owner 2026-12-11 picked it over forum rows, after GitHub's timeline and

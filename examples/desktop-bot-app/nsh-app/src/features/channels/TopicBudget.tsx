@@ -1,7 +1,7 @@
 import { Text, View } from "nsh";
 import { formatNumber, t } from "../../i18n.ts";
 import { setTopicBudget } from "../../store.ts";
-import type { TopicBudget } from "../../../../src/host/groups/view.ts";
+import type { TopicBudget } from "../../../../src/host/channels/view.ts";
 import { createCommand } from "../conversation/command.ts";
 import { Button, DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuSeparator, Icon } from "../../ui/index.ts";
 import { cn } from "../../ui/index.ts";
@@ -16,7 +16,7 @@ export const nearLimit = (budget: TopicBudget) => budget.spent * 5 >= budget.lim
 
 /** `6万 / 50万`: the spend over the limit, both compact. */
 export function budgetText(budget: TopicBudget): string {
-  return t("groups.budgetUsed", { spent: compact(budget.spent), limit: compact(budget.limit) });
+  return t("channels.budgetUsed", { spent: compact(budget.spent), limit: compact(budget.limit) });
 }
 
 /** A topic's budget in its header: a gauge with the spend over the limit, and a menu of limits. */
@@ -34,7 +34,7 @@ export function TopicBudgetMenu(props: { topicId: string; budget: TopicBudget | 
           size="sm"
           testID="topic-budget"
           disabled={command.busy()}
-          accessibilityLabel={props.budget === null ? t("groups.budget") : t("groups.budgetLabel", { used: budgetText(props.budget) })}
+          accessibilityLabel={props.budget === null ? t("channels.budget") : t("channels.budgetLabel", { used: budgetText(props.budget) })}
         >
           <Icon name="gauge" class={cn(near() ? "text-warning" : "text-muted-foreground")} />
           <If when={props.budget}>
@@ -61,7 +61,7 @@ export function TopicBudgetMenu(props: { topicId: string; budget: TopicBudget | 
       </Each>
       <DropdownMenuSeparator />
       <DropdownMenuCheckboxItem testID="topic-budget-none" indicator="radio" checked={props.budget === null} onSelect={() => set(null)}>
-        {t("groups.budgetNone")}
+        {t("channels.budgetNone")}
       </DropdownMenuCheckboxItem>
     </DropdownMenu>
   );

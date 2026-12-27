@@ -100,7 +100,7 @@ import {
 import { lateWidgetRoute } from './widgets/service.ts';
 import { localTool, remoteSecrets, ToolConnections } from './tools/connections.ts';
 import { catalogRuntimePath, catalogToolsRoot } from './tools/dependency-plan.ts';
-import { lateTaskFileSink, observeAdapterFiles } from './groups/touched-files.ts';
+import { lateTaskFileSink, observeAdapterFiles } from './channels/touched-files.ts';
 
 export interface HostCompositionOptions extends SdkHostCompositionExtensions {
   /** `HostIdentity.storageProductId`: the device enrollment and local stores. */

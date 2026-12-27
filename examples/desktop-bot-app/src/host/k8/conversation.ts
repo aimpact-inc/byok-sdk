@@ -61,7 +61,7 @@ import type { ExtensionCardPreview } from '../conversation/cards.ts';
 import { CREATE_BOT_BRANCH } from '../conversation/create-bot.ts';
 import { CREATE_BOT_ACTION } from '../conversation/create-bot-guidance.ts';
 import { splitReply } from '../conversation/next-prompt.ts';
-import { cardDecisionRecord, questionDecisionRecord, toolApprovalDecisionRecord } from '../groups/decisions.ts';
+import { cardDecisionRecord, questionDecisionRecord, toolApprovalDecisionRecord } from '../channels/decisions.ts';
 import type { NotionService } from '../notion/service.ts';
 import { INSTALL_PLUGIN_ACTION, INSTALL_PLUGIN_BRANCH } from '../plugins/creator-protocol.ts';
 import { StandingRulesService } from '../rules/service.ts';
@@ -843,7 +843,7 @@ export class Conversation {
 
   /**
    * K8 `history`: the thread's ended Turns after the thread's clear epoch, with the reply the user saw; `threadId: null`
-   * (a dream) reads every thread. Projections flush first. On main, a group topic's Turn reads only that topic's Turns and
+   * (a dream) reads every thread. Projections flush first. On main, a channel topic's Turn reads only that topic's Turns and
    * any other Turn reads none of a topic's (ADR-0080): the topic so far comes in the Turn's own request.
    */
   private async history({ botId, threadId, turnId }: { botId: string; threadId: string | null; turnId: string }): Promise<readonly ContextTurn[]> {
@@ -876,7 +876,7 @@ export class Conversation {
       .map(turn => historyRowFromTurn({ ...turn.projection, ...(turn.reply === undefined ? {} : { reply: splitReply(turn.reply).text }) }));
   }
 
-  /** The roots of the Bot's `main` Turns that group topics started, each with its topic (ADR-0080). */
+  /** The roots of the Bot's `main` Turns that channel topics started, each with its topic (ADR-0080). */
   topicRoots(botId: string): Map<string, string> {
     const { inputs, forwards } = this.options.store.botTopicKeys(botId);
     const threadId = this.bot.mainThreadId(botId);

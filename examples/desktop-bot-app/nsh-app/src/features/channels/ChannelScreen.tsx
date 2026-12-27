@@ -3,28 +3,28 @@ import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
 import { shortcutLabel } from "../../desktop.ts";
 import { bridgeErrorText } from "../../statusCopy.ts";
 import {
-  archiveGroup,
+  archiveChannel,
   archiveTopic,
   boardView,
   botById,
   botName,
   closeTopic,
-  groupRead,
+  channelRead,
   hostReady,
-  openGroupSheet,
+  openChannelSheet,
   openThread,
   openTopic,
   pinTopic,
-  postToGroup,
-  reloadGroups,
-  selectedGroupId,
-  selectedGroupView,
+  postToChannel,
+  reloadChannels,
+  selectedChannelId,
+  selectedChannelView,
   selectedTopicId,
   selectedTopicView,
   similarTopics,
   topicRead,
 } from "../../store.ts";
-import type { GroupView, SimilarTopic, TopicDecision, TopicItem, TopicSummary, TopicView, TopicWorker } from "../../../../src/host/groups/view.ts";
+import type { ChannelView, SimilarTopic, TopicDecision, TopicItem, TopicSummary, TopicView, TopicWorker } from "../../../../src/host/channels/view.ts";
 import { STALL_MS } from "../threads/Inbox.tsx";
 import { createCommand } from "../conversation/command.ts";
 import { statusText } from "../threads/copy.ts";
@@ -46,12 +46,12 @@ const nameOf = (id: string) => botName(id) ?? id;
 const callableBots = () => (boardView()?.bots ?? []).filter((bot) => !bot.archived).map((bot) => ({ id: bot.id, name: bot.name }));
 
 /**
- * One group in the centre (ADR-0080): a board of topics. The group list shows while no topic is open; a topic opens in
+ * One channel in the centre (ADR-0080): a board of topics. The channel list shows while no topic is open; a topic opens in
  * its place under ‹ Back. The right panel lists every Bot's threads, so a topic's thread opens there and the topic stays.
  */
-export function GroupScreen() {
+export function ChannelScreen() {
   return (
-    <If when={selectedTopicId()} else={<GroupTopics />}>
+    <If when={selectedTopicId()} else={<ChannelTopics />}>
       {(topicId) => (
         // Keyed by topic: each topic gets a fresh composer, so a draft never carries over.
         <Each of={[topicId()]} key={(id) => id}>
@@ -70,14 +70,14 @@ function ReadState(props: { error: unknown; testID: string }) {
       else={
         <View class="flex-row items-center gap-2" accessibilityState={{ busy: true }}>
           <Spinner />
-          <Text class="text-sm text-muted-foreground">{hostReady() ? t("groups.loading") : t("conversation.offline")}</Text>
+          <Text class="text-sm text-muted-foreground">{hostReady() ? t("channels.loading") : t("conversation.offline")}</Text>
         </View>
       }
     >
       {(failure) => (
         <View role="alert" testID={`${props.testID}-error`} class="flex-row items-center gap-3">
-          <Text class="text-sm text-destructive flex-1">{t("groups.unavailable", { error: failure() })}</Text>
-          <Button testID={`${props.testID}-retry`} variant="outline" size="sm" onPress={reloadGroups}>
+          <Text class="text-sm text-destructive flex-1">{t("channels.unavailable", { error: failure() })}</Text>
+          <Button testID={`${props.testID}-retry`} variant="outline" size="sm" onPress={reloadChannels}>
             {t("common.retry")}
           </Button>
         </View>
@@ -86,28 +86,28 @@ function ReadState(props: { error: unknown; testID: string }) {
   );
 }
 
-// The group's topic list.
+// The channel's topic list.
 
-function GroupTopics() {
+function ChannelTopics() {
   const tag = signal<string | null>(null);
   return (
-    <View testID="group-section" class="flex-1">
-      <If when={selectedGroupView()}>{(view) => <GroupHeader view={view()} />}</If>
-      <Scroll testID="group-scroll" class="flex-1" contentClass="p-6 gap-5 max-w-4xl w-full self-center">
-        <If when={selectedGroupView()} else={<ReadState error={groupRead.error()} testID="group-view" />}>
+    <View testID="channel-section" class="flex-1">
+      <If when={selectedChannelView()}>{(view) => <ChannelHeader view={view()} />}</If>
+      <Scroll testID="channel-scroll" class="flex-1" contentClass="p-6 gap-5 max-w-4xl w-full self-center">
+        <If when={selectedChannelView()} else={<ReadState error={channelRead.error()} testID="channel-view" />}>
           {(view) => (
-            <Each of={[view().group.id]} key={(id) => id}>
+            <Each of={[view().channel.id]} key={(id) => id}>
               {() => (
                 <View class="gap-5">
-                  <If when={view().group.announcement}>
+                  <If when={view().channel.announcement}>
                     {(text) => (
-                      <View testID="group-announcement" class="flex-row gap-2.5 rounded-xl bg-muted px-4 py-3">
+                      <View testID="channel-announcement" class="flex-row gap-2.5 rounded-xl bg-muted px-4 py-3">
                         <Icon name="info" class="size-4 text-muted-foreground" />
-                        <Text class="flex-1 text-sm text-foreground">{t("groups.announcement", { text: text() })}</Text>
+                        <Text class="flex-1 text-sm text-foreground">{t("channels.announcement", { text: text() })}</Text>
                       </View>
                     )}
                   </If>
-                  <PostComposer target={{ groupId: view().group.id }} defaults={view().mainBotId === null ? [] : [view().mainBotId!]} main={view().mainBotId} />
+                  <PostComposer target={{ channelId: view().channel.id }} defaults={view().mainBotId === null ? [] : [view().mainBotId!]} main={view().mainBotId} />
                   <TopicList view={view()} tag={tag()} onTag={(next) => tag.set(next)} />
                 </View>
               )}
@@ -119,41 +119,41 @@ function GroupTopics() {
   );
 }
 
-function GroupHeader(props: { view: GroupView }) {
+function ChannelHeader(props: { view: ChannelView }) {
   const archiving = createCommand();
   const archive = async () => {
     const answer = await showAlertDialog({
-      title: t("groups.confirmArchive"),
-      description: t("groups.confirmArchiveDetail", { name: props.view.group.name }),
+      title: t("channels.confirmArchive"),
+      description: t("channels.confirmArchiveDetail", { name: props.view.channel.name }),
       actions: [
         { label: t("common.cancel"), role: "cancel", id: "cancel" },
-        { label: t("groups.archive"), role: "destructive", id: "archive" },
+        { label: t("channels.archive"), role: "destructive", id: "archive" },
       ],
       closeOnEscape: true,
     });
-    if (answer.action === "archive") await archiving.run(() => archiveGroup(props.view.group.id));
+    if (answer.action === "archive") await archiving.run(() => archiveChannel(props.view.channel.id));
   };
   return (
     <View class="shrink-0">
-      <ColumnHeader testID="group-header" column="page" class="h-13 flex-row items-center justify-between gap-3 pl-2.5 pr-2.5">
+      <ColumnHeader testID="channel-header" column="page" class="h-13 flex-row items-center justify-between gap-3 pl-2.5 pr-2.5">
         <View class="flex-1 min-w-0 flex-row items-center gap-2">
           <SidebarToggle />
           <Icon name="hash" class="size-4 text-muted-foreground" />
           <Text role="header" accessibilityLevel={1} class="min-w-0 shrink line-clamp-1 text-sm font-medium text-foreground">
-            {props.view.group.name}
+            {props.view.channel.name}
           </Text>
         </View>
         <DropdownMenu
-          testID="group-more-menu"
-          trigger={<Button variant="ghost" testID="group-more" size="icon-sm" accessibilityLabel={t("shell.moreActions")}><Icon name="ellipsis" /></Button>}
+          testID="channel-more-menu"
+          trigger={<Button variant="ghost" testID="channel-more" size="icon-sm" accessibilityLabel={t("shell.moreActions")}><Icon name="ellipsis" /></Button>}
         >
-          <DropdownMenuItem testID="group-edit" icon="pencil" onSelect={() => openGroupSheet({ mode: "edit", groupId: props.view.group.id })}>{t("groups.edit")}</DropdownMenuItem>
-          <DropdownMenuItem testID="group-archive" icon="archive" disabled={archiving.busy()} onSelect={() => void archive()} variant="destructive">{t("groups.archive")}</DropdownMenuItem>
+          <DropdownMenuItem testID="channel-edit" icon="pencil" onSelect={() => openChannelSheet({ mode: "edit", channelId: props.view.channel.id })}>{t("channels.edit")}</DropdownMenuItem>
+          <DropdownMenuItem testID="channel-archive" icon="archive" disabled={archiving.busy()} onSelect={() => void archive()} variant="destructive">{t("channels.archive")}</DropdownMenuItem>
         </DropdownMenu>
         <InspectorShowButton />
       </ColumnHeader>
       <If when={archiving.error()}>
-        <View role="alert" testID="group-archive-error" class="px-5 pb-2">
+        <View role="alert" testID="channel-archive-error" class="px-5 pb-2">
           <Text class="text-xs text-destructive">{archiving.error()}</Text>
         </View>
       </If>
@@ -161,8 +161,8 @@ function GroupHeader(props: { view: GroupView }) {
   );
 }
 
-/** The group's topics: what needs the owner first, then pinned, then the latest; archived ones fold away. `#tag` filters. */
-function TopicList(props: { view: GroupView; tag: string | null; onTag: (tag: string | null) => void }) {
+/** The channel's topics: what needs the owner first, then pinned, then the latest; archived ones fold away. `#tag` filters. */
+function TopicList(props: { view: ChannelView; tag: string | null; onTag: (tag: string | null) => void }) {
   const archivedOpen = signal(false);
   const tags = () => [...new Set(props.view.topics.flatMap((topic) => topic.tags))];
   const shown = (archived: boolean) =>
@@ -170,20 +170,20 @@ function TopicList(props: { view: GroupView; tag: string | null; onTag: (tag: st
   return (
     <View class="gap-2">
       <View class="flex-row flex-wrap items-center gap-1.5">
-        <Text role="header" accessibilityLevel={2} class="mr-2 text-sm font-medium text-foreground">{t("groups.topicsTitle")}</Text>
+        <Text role="header" accessibilityLevel={2} class="mr-2 text-sm font-medium text-foreground">{t("channels.topicsTitle")}</Text>
         <If when={tags().length > 0}>
-          <View testID="group-tags" role="group" accessibilityLabel={t("groups.tagFilter")} class="flex-row flex-wrap gap-1.5">
-            <TagChip testID="group-tag-all" label={t("groups.allTags")} selected={props.tag === null} onPress={() => props.onTag(null)} />
+          <View testID="channel-tags" role="group" accessibilityLabel={t("channels.tagFilter")} class="flex-row flex-wrap gap-1.5">
+            <TagChip testID="channel-tag-all" label={t("channels.allTags")} selected={props.tag === null} onPress={() => props.onTag(null)} />
             <Each of={tags()} key={(tag) => tag}>
               {(tag) => (
-                <TagChip testID={`group-tag-${tag()}`} label={`#${tag()}`} selected={props.tag === tag()} onPress={() => props.onTag(props.tag === tag() ? null : tag())} />
+                <TagChip testID={`channel-tag-${tag()}`} label={`#${tag()}`} selected={props.tag === tag()} onPress={() => props.onTag(props.tag === tag() ? null : tag())} />
               )}
             </Each>
           </View>
         </If>
       </View>
-      <If when={shown(false).length > 0} else={<Text class="py-2 text-sm text-muted-foreground">{t("groups.noTopics")}</Text>}>
-        <View role="list" accessibilityLabel={t("groups.topicsTitle")} class="gap-0">
+      <If when={shown(false).length > 0} else={<Text class="py-2 text-sm text-muted-foreground">{t("channels.noTopics")}</Text>}>
+        <View role="list" accessibilityLabel={t("channels.topicsTitle")} class="gap-0">
           <Each of={shown(false)} key={(topic) => topic.id}>
             {(topic) => <TopicRow topic={topic()} />}
           </Each>
@@ -191,15 +191,15 @@ function TopicList(props: { view: GroupView; tag: string | null; onTag: (tag: st
       </If>
       <If when={shown(true).length > 0}>
         <Collapsible
-          testID="group-archived"
+          testID="channel-archived"
           open={archivedOpen()}
           trigger={
-            <CollapsibleTrigger look="heading" testID="group-archived-toggle" open={archivedOpen()} onOpenChange={(open) => archivedOpen.set(open)}>
-              {tCount("groups.archivedTopics", shown(true).length)}
+            <CollapsibleTrigger look="heading" testID="channel-archived-toggle" open={archivedOpen()} onOpenChange={(open) => archivedOpen.set(open)}>
+              {tCount("channels.archivedTopics", shown(true).length)}
             </CollapsibleTrigger>
           }
         >
-          <View role="list" accessibilityLabel={t("groups.archivedTitle")} class="gap-0">
+          <View role="list" accessibilityLabel={t("channels.archivedTitle")} class="gap-0">
             <Each of={shown(true)} key={(topic) => topic.id}>
               {(topic) => <TopicRow topic={topic()} />}
             </Each>
@@ -239,25 +239,25 @@ function TopicRow(props: { topic: TopicSummary }) {
       ? ""
       : props.topic.latest.from === "user"
       ? props.topic.latest.text.split("\n")[0]!
-      : t("groups.latestReply", { bot: nameOf(props.topic.latest.from), text: firstSentence(props.topic.latest.text) });
+      : t("channels.latestReply", { bot: nameOf(props.topic.latest.from), text: firstSentence(props.topic.latest.text) });
   return (
     <View
       testID={id()}
       accessible
       role="button"
       focusable
-      accessibilityLabel={t("groups.topicLabel", {
+      accessibilityLabel={t("channels.topicLabel", {
         title: props.topic.title,
-        status: props.topic.archived ? t("groups.archived") : statusText(props.topic.status),
-        replies: tCount("groups.replies", props.topic.replies),
-        unread: props.topic.unread ? t("groups.unread") : "",
+        status: props.topic.archived ? t("channels.archived") : statusText(props.topic.status),
+        replies: tCount("channels.replies", props.topic.replies),
+        unread: props.topic.unread ? t("channels.unread") : "",
       })}
       onPress={() => openTopic(props.topic.id)}
       class="gap-1.5 rounded-md border-b border-border px-1 py-3.5 hover:bg-accent/50 active:bg-accent"
     >
       <View class="flex-row items-start gap-3">
         <If when={props.topic.pinned}>
-          <Badge variant="secondary">{t("groups.pinned")}</Badge>
+          <Badge variant="secondary">{t("channels.pinned")}</Badge>
         </If>
         <Text class={cn("flex-1 min-w-0 line-clamp-1 text-sm text-foreground", props.topic.unread ? "font-semibold" : "font-medium")}>
           {props.topic.title}
@@ -278,7 +278,7 @@ function TopicRow(props: { topic: TopicSummary }) {
         </View>
         <View testID={`${id()}-status`} class="flex-row items-center gap-1">
           <StatusGlyph status={props.topic.status} />
-          <Text class="text-xs text-muted-foreground">{props.topic.archived ? t("groups.archived") : statusText(props.topic.status)}</Text>
+          <Text class="text-xs text-muted-foreground">{props.topic.archived ? t("channels.archived") : statusText(props.topic.status)}</Text>
         </View>
         <View class="flex-row items-center gap-1">
           <Icon name="message-square" class="size-3.5 text-muted-foreground" />
@@ -307,7 +307,7 @@ function TopicScreen() {
             <View class="gap-5">
               <Workers view={view()} />
               <Decisions decisions={view().decisions} />
-              <View role="list" accessibilityLabel={t("groups.items")} class="gap-0 pt-2">
+              <View role="list" accessibilityLabel={t("channels.items")} class="gap-0 pt-2">
                 <Each of={speakerRuns(view().items, view().lastSeenAt)} key={(run) => run.key}>
                   {(run) => <SpeakerRun run={run()} />}
                 </Each>
@@ -321,7 +321,7 @@ function TopicScreen() {
           <View class="shrink-0 px-6 pb-5 pt-2 max-w-4xl w-full self-center">
             <If
               when={!view().topic.archived}
-              else={<Text testID="topic-archived" class="px-1 text-sm text-muted-foreground">{t("groups.topicArchived")}</Text>}
+              else={<Text testID="topic-archived" class="px-1 text-sm text-muted-foreground">{t("channels.topicArchived")}</Text>}
             >
               <PostComposer
                 target={{ topicId: view().topic.id }}
@@ -347,11 +347,11 @@ function TopicHeader(props: { view: TopicView }) {
   const command = createCommand();
   const archive = async () => {
     const answer = await showAlertDialog({
-      title: t("groups.confirmArchiveTopic"),
-      description: t("groups.confirmArchiveTopicDetail", { title: props.view.topic.title }),
+      title: t("channels.confirmArchiveTopic"),
+      description: t("channels.confirmArchiveTopicDetail", { title: props.view.topic.title }),
       actions: [
         { label: t("common.cancel"), role: "cancel", id: "cancel" },
-        { label: t("groups.archiveTopic"), role: "destructive", id: "archive" },
+        { label: t("channels.archiveTopic"), role: "destructive", id: "archive" },
       ],
       closeOnEscape: true,
     });
@@ -361,16 +361,16 @@ function TopicHeader(props: { view: TopicView }) {
     <View class="shrink-0">
       <ColumnHeader testID="topic-header" column="page" class="h-13 flex-row items-center justify-between gap-2 pl-2.5 pr-2.5">
         <SidebarToggle />
-        <Button variant="ghost" testID="topic-back" size="icon-sm" accessibilityLabel={t("groups.back", { name: props.view.topic.groupName })} onPress={closeTopic}>
+        <Button variant="ghost" testID="topic-back" size="icon-sm" accessibilityLabel={t("channels.back", { name: props.view.topic.channelName })} onPress={closeTopic}>
           <Icon name="chevron-left" />
         </Button>
         <View class="flex-1 min-w-0 flex-row items-center gap-2">
           <Text role="header" accessibilityLevel={1} class="min-w-0 shrink line-clamp-1 text-sm font-medium text-foreground">
             {props.view.topic.title}
           </Text>
-          <Text class="min-w-0 shrink line-clamp-1 text-xs text-muted-foreground">{`# ${props.view.topic.groupName}`}</Text>
+          <Text class="min-w-0 shrink line-clamp-1 text-xs text-muted-foreground">{`# ${props.view.topic.channelName}`}</Text>
           <If when={props.view.topic.pinned}>
-            <Badge variant="secondary" testID="topic-pinned">{t("groups.pinned")}</Badge>
+            <Badge variant="secondary" testID="topic-pinned">{t("channels.pinned")}</Badge>
           </If>
         </View>
         <If when={!props.view.topic.archived}>
@@ -385,10 +385,10 @@ function TopicHeader(props: { view: TopicView }) {
               disabled={command.busy()}
               onSelect={() => void command.run(() => pinTopic(props.view.topic.id, !props.view.topic.pinned))}
             >
-              {props.view.topic.pinned ? t("groups.unpin") : t("groups.pin")}
+              {props.view.topic.pinned ? t("channels.unpin") : t("channels.pin")}
             </DropdownMenuItem>
             <DropdownMenuItem testID="topic-archive" icon="archive" disabled={command.busy()} onSelect={() => void archive()} variant="destructive">
-              {t("groups.archiveTopic")}
+              {t("channels.archiveTopic")}
             </DropdownMenuItem>
           </DropdownMenu>
         </If>
@@ -407,7 +407,7 @@ function TopicHeader(props: { view: TopicView }) {
 function Workers(props: { view: TopicView }) {
   return (
     <If when={props.view.workers.length > 0}>
-      <View testID="topic-workers" role="list" accessibilityLabel={t("groups.workers")} class="gap-2 rounded-xl border border-border px-4 py-3">
+      <View testID="topic-workers" role="list" accessibilityLabel={t("channels.workers")} class="gap-2 rounded-xl border border-border px-4 py-3">
         <Each of={props.view.workers} key={(worker) => worker.botId}>
           {(worker) => <WorkerRow worker={worker()} />}
         </Each>
@@ -440,7 +440,7 @@ function WorkerRow(props: { worker: TopicWorker }) {
                 testID={`topic-thread-${thread().threadId}`}
                 size="xs"
                 variant="outline"
-                accessibilityLabel={t("groups.openThread", { title: thread().title, status: statusText(thread().status) })}
+                accessibilityLabel={t("channels.openThread", { title: thread().title, status: statusText(thread().status) })}
                 onPress={() => openThread(props.worker.botId, thread().threadId)}
                 class="rounded-full"
               >
@@ -463,7 +463,7 @@ function WorkerRow(props: { worker: TopicWorker }) {
 /** "Quiet for 40 min": a clock and the time since the last row, in the warning colour. */
 function StalledMark(props: { testID: string; lastAt: number }) {
   return (
-    <View testID={props.testID} accessible accessibilityLabel={t("groups.stalled", { time: formatAgo(props.lastAt) })} class="flex-row items-center gap-1">
+    <View testID={props.testID} accessible accessibilityLabel={t("channels.stalled", { time: formatAgo(props.lastAt) })} class="flex-row items-center gap-1">
       <Icon name="clock" class="size-3.5 text-warning" />
       <Text class="text-xs text-warning tabular-nums">{formatAgo(props.lastAt)}</Text>
     </View>
@@ -490,20 +490,20 @@ function Decisions(props: { decisions: readonly TopicDecision[] }) {
         open={open()}
         trigger={
           <CollapsibleTrigger look="heading" testID="topic-decisions-toggle" open={open()} onOpenChange={(next) => open.set(next)}>
-            {tCount("groups.decisions", props.decisions.length)}
+            {tCount("channels.decisions", props.decisions.length)}
           </CollapsibleTrigger>
         }
       >
-        <View role="list" accessibilityLabel={t("groups.decisionsTitle")} class="gap-1.5 pt-2">
+        <View role="list" accessibilityLabel={t("channels.decisionsTitle")} class="gap-1.5 pt-2">
           <Each of={[...props.decisions]} key={(decision) => `${decision.at}:${decision.botId}:${decision.question}`}>
             {(decision, index) => (
               <View
                 testID={`topic-decision-${index()}`}
                 accessible
-                accessibilityLabel={t("groups.decisionLabel", {
+                accessibilityLabel={t("channels.decisionLabel", {
                   question: decision().question,
                   answer: decisionAnswer(decision()),
-                  by: t(`groups.decisionBy.${decision().by}`),
+                  by: t(`channels.decisionBy.${decision().by}`),
                 })}
                 class="flex-row items-start gap-2"
               >
@@ -525,7 +525,7 @@ function Decisions(props: { decisions: readonly TopicDecision[] }) {
 
 /** A decision's answer in words: the option or text, or Approved / Declined. */
 function decisionAnswer(decision: TopicDecision): string {
-  return decision.kind === "approve" ? t("groups.approved") : decision.kind === "decline" ? t("groups.declined") : decision.answer;
+  return decision.kind === "approve" ? t("channels.approved") : decision.kind === "decline" ? t("channels.declined") : decision.answer;
 }
 
 /** One speaker's consecutive items: the owner's posts, or one Bot's replies with the calls it made. */
@@ -576,9 +576,9 @@ function SpeakerRun(props: { run: Run }) {
   return (
     <>
     <If when={props.run.fresh}>
-      <View testID="topic-last-seen" accessible accessibilityLabel={t("groups.lastSeen")} class="flex-row items-center gap-2 pb-4">
+      <View testID="topic-last-seen" accessible accessibilityLabel={t("channels.lastSeen")} class="flex-row items-center gap-2 pb-4">
         <View class="h-px flex-1 bg-status-unread/60" />
-        <Text class="text-xs font-medium text-status-unread">{t("groups.newSince")}</Text>
+        <Text class="text-xs font-medium text-status-unread">{t("channels.newSince")}</Text>
         <View class="h-px flex-1 bg-status-unread/60" />
       </View>
     </If>
@@ -587,8 +587,8 @@ function SpeakerRun(props: { run: Run }) {
       role="group"
       accessibilityLabel={
         owner()
-          ? t("groups.ownerRunLabel", { posts: tCount("groups.posts", replies()) })
-          : t("groups.runLabel", { name: nameOf(props.run.speaker), replies: tCount("groups.replies", replies()) })
+          ? t("channels.ownerRunLabel", { posts: tCount("channels.posts", replies()) })
+          : t("channels.runLabel", { name: nameOf(props.run.speaker), replies: tCount("channels.replies", replies()) })
       }
       class="flex-row gap-3"
     >
@@ -609,7 +609,7 @@ function SpeakerRun(props: { run: Run }) {
       </View>
       <View class={cn("flex-1 min-w-0 gap-2", props.run.last ? "pb-1" : "pb-7")}>
         <View class="h-8 flex-row items-center gap-2">
-          <Text class="text-sm font-semibold text-foreground">{owner() ? t("groups.you") : nameOf(props.run.speaker)}</Text>
+          <Text class="text-sm font-semibold text-foreground">{owner() ? t("channels.you") : nameOf(props.run.speaker)}</Text>
           <Text class="text-xs text-muted-foreground">{formatListTime(props.run.items[0]!.at)}</Text>
         </View>
         <Each of={[...props.run.items]} key={(item) => item.id}>
@@ -629,7 +629,7 @@ function RunItem(props: { item: TopicItem }) {
       <View
         testID={`topic-item-${item.id}`}
         accessible
-        accessibilityLabel={t(item.kind === "synthesis" ? "groups.synthesis" : "groups.verify", { targets: formatNames(item.targets.map(nameOf)) })}
+        accessibilityLabel={t(item.kind === "synthesis" ? "channels.synthesis" : "channels.verify", { targets: formatNames(item.targets.map(nameOf)) })}
         class="flex-row items-center gap-1.5"
       >
         <Icon name={item.kind === "synthesis" ? "sparkles" : "badge-check"} class="size-3.5 text-muted-foreground" />
@@ -642,7 +642,7 @@ function RunItem(props: { item: TopicItem }) {
       <View
         testID={`topic-item-${item.id}`}
         accessible
-        accessibilityLabel={t("groups.call", { bot: nameOf(item.botId), targets: formatNames(item.targets.map(nameOf)) })}
+        accessibilityLabel={t("channels.call", { bot: nameOf(item.botId), targets: formatNames(item.targets.map(nameOf)) })}
         class="flex-row items-center gap-1.5"
       >
         <Icon name="reply" class="size-3.5 text-muted-foreground" />
@@ -673,8 +673,8 @@ function RunItem(props: { item: TopicItem }) {
 /** Whom an owner post went to, in words for a screen reader. */
 function postTo(item: Extract<TopicItem, { kind: "post" }>): string {
   return item.mentioned
-    ? t("groups.postTo", { bots: formatNames(item.targets.map(nameOf)) })
-    : t("groups.postToWorking", { bots: formatNames(item.targets.map(nameOf)) });
+    ? t("channels.postTo", { bots: formatNames(item.targets.map(nameOf)) })
+    : t("channels.postToWorking", { bots: formatNames(item.targets.map(nameOf)) });
 }
 
 /** Who something goes to, as avatars, with the names when `names` is set. Callers carry the sentence for screen readers. */
@@ -698,38 +698,38 @@ function Recipients(props: { bots: readonly string[]; names?: boolean }) {
 /**
  * A post's field: the `@` menu adds `@name`, Return sends, Shift-Return adds a line. The chip says who gets it: the Bots
  * it names, or else `defaults` (the Bots on the topic, or the Main Bot). The send keeps its action id until it succeeds
- * (`postToGroup`), so a retry of the same text adds no second post.
+ * (`postToChannel`), so a retry of the same text adds no second post.
  */
-function PostComposer(props: { target: { groupId: string } | { topicId: string }; defaults: readonly string[]; main: string | null }) {
+function PostComposer(props: { target: { channelId: string } | { topicId: string }; defaults: readonly string[]; main: string | null }) {
   const text = signal("");
   const command = createCommand();
   let mounted = true;
   cleanup(() => {
     mounted = false;
   });
-  const fresh = "groupId" in props.target;
+  const fresh = "channelId" in props.target;
   const mentions = () => topicMentions(text(), callableBots());
-  const disabled = () => !hostReady() || selectedGroupId() === null || props.defaults.length === 0 && mentions().length === 0;
+  const disabled = () => !hostReady() || selectedChannelId() === null || props.defaults.length === 0 && mentions().length === 0;
   const send = async () => {
     const sent = text();
     if (sent.trim() === "" || command.busy() || disabled()) return;
-    if ((await command.run(() => postToGroup(props.target, sent, mentions()))) && mounted && text() === sent) text.set("");
+    if ((await command.run(() => postToChannel(props.target, sent, mentions()))) && mounted && text() === sent) text.set("");
   };
   const recipients = () => (mentions().length > 0 ? mentions() : props.defaults);
   const to = () => {
     const named = mentions();
-    if (named.length > 0) return t("groups.sendTo", { bots: formatNames(named.map(nameOf)) });
-    if (props.defaults.length === 1 && props.defaults[0] === props.main) return t("groups.sendToMain", { bot: nameOf(props.main!) });
-    return t("groups.sendToWorking", { bots: formatNames(props.defaults.map(nameOf)) });
+    if (named.length > 0) return t("channels.sendTo", { bots: formatNames(named.map(nameOf)) });
+    if (props.defaults.length === 1 && props.defaults[0] === props.main) return t("channels.sendToMain", { bot: nameOf(props.main!) });
+    return t("channels.sendToWorking", { bots: formatNames(props.defaults.map(nameOf)) });
   };
   const keys = () => ({ send: shortcutLabel("enter") });
-  const placeholder = () => (!hostReady() ? t("conversation.hostOffline") : fresh ? t("groups.newTopic") : t("groups.reply"));
+  const placeholder = () => (!hostReady() ? t("conversation.hostOffline") : fresh ? t("channels.newTopic") : t("channels.reply"));
   return (
     <View class="gap-1.5">
       <InputGroup class="rounded-2xl" disabled={!hostReady()}>
         <InputGroupTextarea
-          testID="group-composer-input"
-          accessibilityLabel={fresh ? t("groups.newTopic") : t("groups.reply")}
+          testID="channel-composer-input"
+          accessibilityLabel={fresh ? t("channels.newTopic") : t("channels.reply")}
           placeholder={placeholder()}
           value={text()}
           disabled={!hostReady()}
@@ -740,29 +740,29 @@ function PostComposer(props: { target: { groupId: string } | { topicId: string }
         <InputGroupAddon>
           <View class="min-w-0 flex-1 flex-row flex-wrap items-center gap-1.5">
             <If when={recipients().length > 0}>
-              <View testID="group-composer-to" accessible accessibilityLabel={to()} class="flex-row items-center gap-1 rounded-full bg-secondary py-0.5 pl-1 pr-2.5">
+              <View testID="channel-composer-to" accessible accessibilityLabel={to()} class="flex-row items-center gap-1 rounded-full bg-secondary py-0.5 pl-1 pr-2.5">
                 <Recipients bots={recipients()} names />
               </View>
             </If>
             <DropdownMenu
-              testID="group-mention-menu"
+              testID="channel-mention-menu"
               trigger={
-                <Button testID="group-mention" variant="ghost" size="icon-xs" accessibilityLabel={t("groups.mention")} disabled={!hostReady()} class="rounded-full">
+                <Button testID="channel-mention" variant="ghost" size="icon-xs" accessibilityLabel={t("channels.mention")} disabled={!hostReady()} class="rounded-full">
                   <Text class="text-sm font-medium text-muted-foreground">@</Text>
                 </Button>
               }
             >
               <Each of={callableBots()} key={(bot) => bot.id}>
                 {(bot) => (
-                  <DropdownMenuItem testID={`group-mention-${bot().id}`} onSelect={() => text.set(withMention(text(), bot().name))}>
-                    {bot().id === props.main ? t("groups.mentionMain", { bot: bot().name }) : bot().name}
+                  <DropdownMenuItem testID={`channel-mention-${bot().id}`} onSelect={() => text.set(withMention(text(), bot().name))}>
+                    {bot().id === props.main ? t("channels.mentionMain", { bot: bot().name }) : bot().name}
                   </DropdownMenuItem>
                 )}
               </Each>
             </DropdownMenu>
           </View>
           <Button
-            testID="group-send"
+            testID="channel-send"
             size="sm"
             accessibilityHint={keys().send}
             loading={command.busy()}
@@ -771,15 +771,15 @@ function PostComposer(props: { target: { groupId: string } | { topicId: string }
             class="rounded-full"
           >
             <Icon name="arrow-up" />
-            {fresh ? t("groups.post") : t("groups.replyButton")}
+            {fresh ? t("channels.post") : t("channels.replyButton")}
           </Button>
         </InputGroupAddon>
       </InputGroup>
-      <If when={fresh ? (props.target as { groupId: string }).groupId : undefined}>
-        {(groupId) => <SimilarTopics groupId={groupId()} text={text()} />}
+      <If when={fresh ? (props.target as { channelId: string }).channelId : undefined}>
+        {(channelId) => <SimilarTopics channelId={channelId()} text={text()} />}
       </If>
       <If when={command.error()}>
-        <View role="alert" testID="group-composer-error" class="px-4">
+        <View role="alert" testID="channel-composer-error" class="px-4">
           <Text class="text-xs text-destructive">{command.error()}</Text>
         </View>
       </If>
@@ -795,13 +795,13 @@ const SIMILAR_MIN_CHARS = 4;
  * Topics that read like the new topic's draft (#3049): up to three, each opening the topic. An archived one shows the
  * archive icon. Nothing shows until the Host finds one.
  */
-function SimilarTopics(props: { groupId: string; text: string }) {
+function SimilarTopics(props: { channelId: string; text: string }) {
   const found = signal<readonly SimilarTopic[]>([]);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let asked = 0;
   effect(() => {
     const draft = props.text;
-    const groupId = props.groupId;
+    const channelId = props.channelId;
     clearTimeout(timer);
     const ask = ++asked;
     if (draft.trim().length < SIMILAR_MIN_CHARS) {
@@ -809,7 +809,7 @@ function SimilarTopics(props: { groupId: string; text: string }) {
       return;
     }
     timer = setTimeout(() => {
-      void similarTopics(groupId, draft).then((topics) => {
+      void similarTopics(channelId, draft).then((topics) => {
         if (ask === asked) found.set(topics);
       }, () => undefined);
     }, SIMILAR_DELAY_MS);
@@ -817,16 +817,16 @@ function SimilarTopics(props: { groupId: string; text: string }) {
   cleanup(() => clearTimeout(timer));
   return (
     <If when={found().length > 0}>
-      <View testID="group-similar" role="list" accessibilityLabel={t("groups.similar")} class="flex-row flex-wrap items-center gap-1.5 px-1">
+      <View testID="channel-similar" role="list" accessibilityLabel={t("channels.similar")} class="flex-row flex-wrap items-center gap-1.5 px-1">
         <Icon name="search" class="size-3.5 text-muted-foreground" />
         <Each of={[...found()]} key={(topic) => topic.topicId}>
           {(topic) => (
             <Button
-              testID={`group-similar-${topic().topicId}`}
+              testID={`channel-similar-${topic().topicId}`}
               size="xs"
               variant="outline"
               class="max-w-64 rounded-full"
-              accessibilityLabel={t("groups.similarTopic", { title: topic().title })}
+              accessibilityLabel={t("channels.similarTopic", { title: topic().title })}
               onPress={() => openTopic(topic().topicId)}
             >
               <Icon name={topic().archived ? "archive" : "message-square"} />

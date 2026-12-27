@@ -31,7 +31,7 @@ import { CONFLICT_CHECK_MS, ConflictChecker } from './conflict-check.ts';
 import { TopicService } from './service.ts';
 import { pickVerifier } from './synthesis.ts';
 import { filesFromToolInput, lateTaskFileSink, observeAdapterFiles } from './touched-files.ts';
-import { groupProfile } from './view.ts';
+import { channelProfile } from './view.ts';
 
 const productId = 'desktop-bbs-synthesis-test';
 const policy: AgentEgressPolicy = {
@@ -223,10 +223,10 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
     const fx = await openFixture();
     for (const bot of [WRITER, READER, ANALYST]) await fx.conversation.saveBot(bot);
     const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, changed: () => {} });
-    topics.saveGroup(groupProfile({ id: 'desk', name: 'Desk', announcement: 'Be concise.' }));
+    topics.saveChannel(channelProfile({ id: 'desk', name: 'Desk', announcement: 'Be concise.' }));
 
     // Single-Bot topic must never trigger synthesis, and @Bot inside a next-prompt marker must not trigger a call.
-    const soloTopic = await topics.post({ actionId: 'solo-1', groupId: 'desk', text: 'Solo task', mentions: [WRITER.id] });
+    const soloTopic = await topics.post({ actionId: 'solo-1', channelId: 'desk', text: 'Solo task', mentions: [WRITER.id] });
     const soloTurn = lastInput(fx, WRITER.id).turnId;
     await (await running(fx, soloTurn)).finish({}, true, 'Solo done.\n\n<!-- next: @Reader double check -->');
     await ended(fx, soloTurn, WRITER.id);
@@ -238,7 +238,7 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
     // Multi-Bot topic: lead = WRITER (first target of first owner post).
     const multiTopic = await topics.post({
       actionId: 'multi-1',
-      groupId: 'desk',
+      channelId: 'desk',
       text: 'Analyze Q3 numbers',
       mentions: [WRITER.id, READER.id, ANALYST.id],
     });
@@ -292,9 +292,9 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
     const fx = await openFixture();
     for (const bot of [WRITER, READER]) await fx.conversation.saveBot(bot);
     const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, changed: () => {} });
-    topics.saveGroup(groupProfile({ id: 'desk', name: 'Desk', announcement: '' }));
+    topics.saveChannel(channelProfile({ id: 'desk', name: 'Desk', announcement: '' }));
 
-    const topicId = await topics.post({ actionId: 'ret-1', groupId: 'desk', text: 'Check filings', mentions: [WRITER.id, READER.id] });
+    const topicId = await topics.post({ actionId: 'ret-1', channelId: 'desk', text: 'Check filings', mentions: [WRITER.id, READER.id] });
     await (await running(fx, lastInput(fx, WRITER.id).turnId)).finish({}, true, 'Working on outline.');
     await ended(fx, lastInput(fx, WRITER.id).turnId, WRITER.id);
     await (await running(fx, lastInput(fx, READER.id).turnId)).finish({}, true, 'Q3 revenue was $42M.');
@@ -328,10 +328,10 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
     const fx = await openFixture();
     for (const bot of [MAIN, WRITER, READER]) await fx.conversation.saveBot(bot);
     const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, changed: () => {} });
-    topics.saveGroup(groupProfile({ id: 'desk', name: 'Desk', announcement: '' }));
+    topics.saveChannel(channelProfile({ id: 'desk', name: 'Desk', announcement: '' }));
 
     // Case 1: Single-Bot pinned topic where Main Bot did NOT work the topic -> picks Main Bot as verifier.
-    const pinnedSolo = await topics.post({ actionId: 'pin-solo', groupId: 'desk', text: 'Check invoice totals', mentions: [WRITER.id] });
+    const pinnedSolo = await topics.post({ actionId: 'pin-solo', channelId: 'desk', text: 'Check invoice totals', mentions: [WRITER.id] });
     topics.pin(pinnedSolo, true);
     const wTurn = lastInput(fx, WRITER.id).turnId;
     await (await running(fx, wTurn)).finish({
@@ -373,7 +373,7 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
     // Case 2: Multi-Bot pinned topic where Main Bot DID work the topic -> picks oldest other live Bot (READER).
     const pinnedMulti = await topics.post({
       actionId: 'pin-multi',
-      groupId: 'desk',
+      channelId: 'desk',
       text: 'Release checklist',
       mentions: [MAIN.id, WRITER.id],
     });
@@ -407,7 +407,7 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
     const fx = await openFixture({ models: ['default', 'spare'] });
     for (const bot of [MAIN, WRITER]) await fx.conversation.saveBot(bot);
     const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, changed: () => {} });
-    topics.saveGroup(groupProfile({ id: 'eng', name: 'Engineering', announcement: '' }));
+    topics.saveChannel(channelProfile({ id: 'eng', name: 'Engineering', announcement: '' }));
 
     const checker = new ConflictChecker({
       store: fx.store,
@@ -442,7 +442,7 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
       expect(await checker.checkNow()).toEqual({ checked: false, activeTopics: 0 });
 
       // 1 active topic + 1 archived topic -> still < 2 active unarchived topics -> skipped.
-      const topicA = await topics.post({ actionId: 'cc-a', groupId: 'eng', text: 'Refactor auth module to JWT cookies', mentions: [WRITER.id] });
+      const topicA = await topics.post({ actionId: 'cc-a', channelId: 'eng', text: 'Refactor auth module to JWT cookies', mentions: [WRITER.id] });
       const turnA = lastInput(fx, WRITER.id).turnId;
       await (await running(fx, turnA)).finish({
         ask_user: {
@@ -464,7 +464,7 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
       await (await running(fx, authAnswerTurn.id)).finish({}, true, 'Using HttpOnly cookies for auth.\n\n<!-- next: Add CSRF tests -->');
       await ended(fx, authAnswerTurn.id, WRITER.id);
 
-      const archivedTopic = await topics.post({ actionId: 'cc-arch', groupId: 'eng', text: 'Old topic', mentions: [WRITER.id] });
+      const archivedTopic = await topics.post({ actionId: 'cc-arch', channelId: 'eng', text: 'Old topic', mentions: [WRITER.id] });
       await (await running(fx, lastInput(fx, WRITER.id).turnId)).finish({}, true, 'Done.');
       await ended(fx, lastInput(fx, WRITER.id).turnId, WRITER.id);
       await topics.archiveTopic(archivedTopic);
@@ -481,7 +481,7 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
       await ended(fx, threadATurn.id, WRITER.id);
 
       // Second active unarchived topic touching the same file in one burst on provider 'spare', plus low/exhausted provider quota.
-      const topicB = await topics.post({ actionId: 'cc-b', groupId: 'eng', text: 'Fix login bug using bearer header tokens', mentions: [WRITER.id] });
+      const topicB = await topics.post({ actionId: 'cc-b', channelId: 'eng', text: 'Fix login bug using bearer header tokens', mentions: [WRITER.id] });
       const turnB = lastInput(fx, WRITER.id).turnId;
       await (await running(fx, turnB)).finish({
         open_thread: [{ localId: 'new_thread_1', title: 'Patch login', request: 'Patch auth', provider: 'spare', reason: 'Fix' }],
@@ -615,9 +615,9 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
     // Standing rule auto-confirms `create_bot` cards proposed by READER with `by: 'rule'`.
     await fx.conversation.bot.allowRule({ scope: { scope: 'bot', botId: READER.id }, action: CREATE_BOT_ACTION });
     const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, changed: () => {} });
-    topics.saveGroup(groupProfile({ id: 'desk', name: 'Desk', announcement: '' }));
+    topics.saveChannel(channelProfile({ id: 'desk', name: 'Desk', announcement: '' }));
 
-    const topicId = await topics.post({ actionId: 'dec-ret-1', groupId: 'desk', text: 'Ship retention-safe decisions', mentions: [READER.id] });
+    const topicId = await topics.post({ actionId: 'dec-ret-1', channelId: 'desk', text: 'Ship retention-safe decisions', mentions: [READER.id] });
     const mainTurnId = lastInput(fx, READER.id).turnId;
     await (await running(fx, mainTurnId)).finish({
       open_thread: [{ localId: 'new_thread_1', title: 'Release work', request: 'Run checks', provider: 'default', reason: 'Checks' }],
