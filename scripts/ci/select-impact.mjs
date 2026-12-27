@@ -905,6 +905,8 @@ export function selectImpact(paths, context = {}) {
     if (/^scripts\/agent-memory-a7\/(?:(?:bridge|evidence|run|verify|verifier\.test)\.mjs|result\.schema\.json)$/.test(path)) {
       scripts = true; continue;
     }
+    // The stale-edge check moved to pack-and-smoke.test.mjs; its old file stays an input of the PR that deleted it.
+    if (path === 'tests/unit/keys-release-graph.test.ts') { scripts = true; continue; }
     // #1105: the dedicated schedule/dispatch workflow runs the soak and its smoke.
     // Changes to either script select the PR's CI script checks.
     if (path === 'scripts/soak/client-retention-soak.mjs' || path === 'scripts/soak/client-retention-soak.test.mjs') {
