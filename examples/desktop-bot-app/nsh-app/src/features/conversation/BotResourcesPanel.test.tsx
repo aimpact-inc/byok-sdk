@@ -28,7 +28,7 @@ function profileShell(calls: Call[], resources: () => BotResourcesView, answer: 
         if (method === "bot.memory") return { resident: null, notes: null, lastDream: null, nextDream: null };
         if (method === "routine.list") return [];
         if (method === "bot.autonomy") return { autonomy: "observe", suggested: [] };
-        if (method === "group.list") return [];
+        if (method === "channel.list") return [];
         if (method === "bot.resources") return resources();
         return answer(method, params);
       },

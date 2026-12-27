@@ -63,11 +63,11 @@ describe('similarTopics (#3049)', () => {
     expect(similarTopics(candidates, 'abcdef').map(item => item.topicId)).toEqual(['above']);
   });
 
-  it('validates group.similar params at the bridge boundary', () => {
-    expect(similarParams({ groupId: 'desk', text: '' })).toEqual({ groupId: 'desk', text: '' });
-    expect(similarParams({ groupId: 'desk', text: 'Deploy checklist' })).toEqual({ groupId: 'desk', text: 'Deploy checklist' });
+  it('validates channel.similar params at the bridge boundary', () => {
+    expect(similarParams({ channelId: 'desk', text: '' })).toEqual({ channelId: 'desk', text: '' });
+    expect(similarParams({ channelId: 'desk', text: 'Deploy checklist' })).toEqual({ channelId: 'desk', text: 'Deploy checklist' });
     expect(() => similarParams(null)).toThrow(BridgeError);
-    expect(() => similarParams({ groupId: '', text: 'abcdef' })).toThrow(BridgeError);
-    expect(() => similarParams({ groupId: 'desk', text: 123 })).toThrow(BridgeError);
+    expect(() => similarParams({ channelId: '', text: 'abcdef' })).toThrow(BridgeError);
+    expect(() => similarParams({ channelId: 'desk', text: 123 })).toThrow(BridgeError);
   });
 });

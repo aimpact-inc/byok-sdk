@@ -31,7 +31,7 @@ import { ColumnHeader } from "./src/features/shell/ColumnHeader.tsx";
 import { ShellSidebar } from "./src/features/shell/ShellSidebar.tsx";
 import { BrandPageScreen, shownBrandPage } from "./src/features/shell/BrandPages.tsx";
 import { BoardScreen } from "./src/features/threads/BoardScreen.tsx";
-import { GroupScreen } from "./src/features/groups/GroupScreen.tsx";
+import { ChannelScreen } from "./src/features/channels/ChannelScreen.tsx";
 import { errorText } from "./src/statusCopy.ts";
 import {
   boardShown,
@@ -78,8 +78,8 @@ import {
   stepThread,
   stopSelectedTurn,
   threadStep,
-  groupList,
-  selectedGroupId,
+  channelList,
+  selectedChannelId,
   toggleInspector,
   totalPendingApprovals,
   type Route,
@@ -104,8 +104,8 @@ function routeTitle(current: Route): string {
     return page === null ? "" : t(page.label);
   }
   if (boardShown()) return t("shell.all");
-  const groupId = selectedGroupId();
-  if (groupId !== null) return groupList()?.find((group) => group.id === groupId)?.name ?? t("groups.title");
+  const channelId = selectedChannelId();
+  if (channelId !== null) return channelList()?.find((channel) => channel.id === channelId)?.name ?? t("channels.title");
   return selectedBot()?.name ?? t("shell.bots");
 }
 
@@ -402,11 +402,11 @@ export function App() {
             <If when={route().mode === "bots" && boardShown()}>
               <BoardScreen />
             </If>
-            <If when={route().mode === "bots" && !boardShown() && selectedGroupId() === null}>
+            <If when={route().mode === "bots" && !boardShown() && selectedChannelId() === null}>
               <ConversationScreen />
             </If>
-            <If when={route().mode === "bots" && !boardShown() && selectedGroupId() !== null}>
-              <GroupScreen />
+            <If when={route().mode === "bots" && !boardShown() && selectedChannelId() !== null}>
+              <ChannelScreen />
             </If>
 
             <If when={shownBrandPage()}>

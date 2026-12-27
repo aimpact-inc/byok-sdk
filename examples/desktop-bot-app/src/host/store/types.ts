@@ -60,29 +60,29 @@ export interface BotResource {
 }
 
 /**
- * One group (ADR-0080): a board of topics. It has no members: the owner calls any Bot into a topic with `@`, and a topic
- * that calls nobody goes to the Main Bot. K8 knows nothing of groups; each called Bot works the topic in its own thread.
+ * One channel (ADR-0080): a board of topics. It has no members: the owner calls any Bot into a topic with `@`, and a topic
+ * that calls nobody goes to the Main Bot. K8 knows nothing of channels; each called Bot works the topic in its own thread.
  */
-export interface GroupProfile {
+export interface ChannelProfile {
   readonly id: string;
   readonly name: string;
-  /** Given to every Bot called into one of the group's topics; empty when none. */
+  /** Given to every Bot called into one of the channel's topics; empty when none. */
   readonly announcement: string;
 }
 
-/** A group row: archived groups included. Archive is irreversible: nothing can be posted in the group again. */
-export interface GroupRow extends GroupProfile {
+/** A channel row: archived channels included. Archive is irreversible: nothing can be posted in the channel again. */
+export interface ChannelRow extends ChannelProfile {
   readonly archived: boolean;
   readonly created: number;
 }
 
 /**
- * One topic of a group: its title is the first line of its first post. A pinned topic lists first. Archive is
+ * One topic of a channel: its title is the first line of its first post. A pinned topic lists first. Archive is
  * irreversible: nothing can be posted in the topic again, and the threads of the Bots working it close.
  */
 export interface TopicRow {
   readonly id: string;
-  readonly groupId: string;
+  readonly channelId: string;
   readonly title: string;
   readonly created: number;
   readonly pinned: boolean;

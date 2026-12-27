@@ -214,11 +214,11 @@ async function maybeSynthesize(ctx: TopicSynthesisContext): Promise<boolean> {
   const quoteReply = pickQuote(otherReplies) ?? pickQuote(windowReplies);
   if (!quoteReply) return false;
 
-  const group = store.group(topic.groupId);
+  const channel = store.channel(topic.channelId);
   const name = botNameOf(store);
   const note = [
-    `[Group topic] Group "${group.name}", topic "${topic.title}".`,
-    ...(group.announcement ? [`Group announcement: ${group.announcement}`] : []),
+    `[Channel topic] Channel "${channel.name}", topic "${topic.title}".`,
+    ...(channel.announcement ? [`Channel announcement: ${channel.announcement}`] : []),
     'All other Bots have replied for the latest owner post. Write one concise summary reply for the owner that synthesizes everyone\'s findings.',
     'Refer to other Bots by plain name (without @) so you do not call them again.',
     '',
@@ -323,7 +323,7 @@ async function maybeVerify(ctx: TopicSynthesisContext): Promise<boolean> {
   if (verifierId === null) return false;
   if (alreadyForwardedTo(store, conversation, state, resultReply, verifierId)) return false;
 
-  const group = store.group(topic.groupId);
+  const channel = store.channel(topic.channelId);
   const name = botNameOf(store);
   // A Bot never closes its thread (ADR-057 D7), so the evidence is the other replies under the owner post.
   const evidenceLines: string[] = [];
@@ -335,8 +335,8 @@ async function maybeVerify(ctx: TopicSynthesisContext): Promise<boolean> {
   }
 
   const note = [
-    `[Group topic verification] Group "${group.name}", topic "${topic.title}".`,
-    ...(group.announcement ? [`Group announcement: ${group.announcement}`] : []),
+    `[Channel topic verification] Channel "${channel.name}", topic "${topic.title}".`,
+    ...(channel.announcement ? [`Channel announcement: ${channel.announcement}`] : []),
     `This topic is pinned. Check ${name(resultReply.botId)}'s forwarded result against the owner request and the evidence below.`,
     'Reply with what passes and what does not. Refer to other Bots by plain name (without @).',
     '',

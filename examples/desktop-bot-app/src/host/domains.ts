@@ -74,7 +74,7 @@ import { createSettingsDomain, type McpToolsetsController } from './settings/dom
 import type { SkillsController } from './settings/skills-controller.ts';
 import type { ProvidersView } from './settings/types.ts';
 import { TaskLinks } from './task-links.ts';
-import type { TaskFileRecorder } from './groups/touched-files.ts';
+import type { TaskFileRecorder } from './channels/touched-files.ts';
 import type { latePageRoute } from './pages/service.ts';
 import type { ReportExtensions, ReportExtensionsFactory } from './reports/extensions.ts';
 import type { WidgetToolsetHandlers } from './widgets/service.ts';
