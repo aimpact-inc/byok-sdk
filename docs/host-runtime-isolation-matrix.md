@@ -69,7 +69,7 @@ not enforce any of them at the mechanism level today.
       device. `runWithoutAsking` is off by default. A product that offers it
       passes a function that reads the user's own setting. Without a
       `toolAuthorization` gate, Pi refuses commands and writes only in the
-      working folder and writable shared folders while it is off. agy, Grok and
+      working folder and writable shared folders, outside `.git` and `.agents`, while it is off. agy, Grok and
       OpenCode are not used while it is off.
 - [ ] **Which `codexSandbox` value do you set?** Unset, the user's sandbox
       applies, or `workspace-write` if they chose none. `inherit` never adds one.

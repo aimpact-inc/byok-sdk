@@ -11,9 +11,11 @@ const COMMAND_REFUSED = 'The user of this device does not let agents run command
 const TIMEOUT_MS = 30_000;
 /**
  * What is in these folders takes effect later, when the user runs `git` there or Codex looks for skills, and nobody is
- * asked then. A volume may take any letter case for the name.
+ * asked then. A volume may take any letter case for the name, APFS also the long s, which `iu` covers.
  */
 const RUNS_LATER = /^\.(?:git|agents)$/iu;
+/** HFS+ takes a name with these characters for the name without them. */
+const IGNORED_BY_HFS = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/gu;
 
 /**
  * The rule for a Pi task that nobody can answer, while the user of this device
@@ -64,7 +66,7 @@ async function writeRefusal(grant: FileScopeGrant, call: ToolCall, osHome: strin
     // Each folder that holds the file counts: a shared folder can lie in the `.agents` of the working folder.
     const names = [grant.home, ...grant.roots].filter(root => isWithinPath(root.path, target.path))
       .flatMap(root => nodePath.relative(root.path, target.path).split(nodePath.sep));
-    return names.some(name => RUNS_LATER.test(name))
+    return names.some(name => RUNS_LATER.test(name.replace(IGNORED_BY_HFS, '')))
       ? `The user of this device does not let agents write in .git or .agents without asking, so ${given} was not changed.`
       : undefined;
   } catch (error) {

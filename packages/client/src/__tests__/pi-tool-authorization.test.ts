@@ -598,7 +598,9 @@ describe('Pi unattended gate, folder listing, and project isolation (#3559)', ()
     }
     // Folders whose contents run or load later: at any depth, in any case, as a file, and before they exist.
     await fs.mkdir(path.join(cwd, '.git', 'hooks'), { recursive: true });
-    for (const later of ['.git/hooks/pre-commit', path.join(cwd, '.git', 'config'), 'sub/.GIT/config', 'sub/.git', '.agents/skills/x/SKILL.md']) {
+    for (const later of ['.git/hooks/pre-commit', path.join(cwd, '.git', 'config'), 'sub/.GIT/config', 'sub/.git', '.agents/skills/x/SKILL.md',
+      // APFS takes the long s for an s, and HFS+ ignores the character of no width.
+      '.agent\u017f/skills/x/SKILL.md', '.g\u200cit/config']) {
       for (const toolName of ['write', 'edit']) {
         expect(await noSharedGate.authorize(call(toolName, { path: later }))).toEqual({
           decision: 'deny', code: 'tool_authorization_denied',
