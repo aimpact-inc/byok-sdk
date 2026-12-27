@@ -281,15 +281,17 @@ test('adding an event union member demands an entry', (t) => {
   ));
   const result = f.gate();
   assert.equal(result.status, 1);
+  assert.match(result.output, /export:@byok-sdk\/wire#AgentEvent changed since \S+ without a manifest entry/);
   assert.match(result.output, /union:agent-event#plan_update added since \S+ without a manifest entry/);
   f.entries([{
     id: 'plan-update-event',
     impact: 'additive',
     summary: 'Runtimes may emit plan_update; an exhaustive switch must handle it.',
     migration: `${DOC}#new-event`,
-    items: ['export:@byok-sdk/wire#AgentEventSchema', 'union:agent-event#plan_update'],
+    items: ['export:@byok-sdk/wire#AgentEvent', 'union:agent-event#plan_update'],
   }]);
-  assert.equal(f.gate('--write').status, 0);
+  const written = f.gate('--write');
+  assert.equal(written.status, 0, written.output);
 });
 
 test('bumping a store format version demands an entry with an acceptance policy', (t) => {
