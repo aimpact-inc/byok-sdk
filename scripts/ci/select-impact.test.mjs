@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -656,9 +656,12 @@ test('OpenCode adapter, its contract and the shared spawn code select the OpenCo
     'packages/worker/src/__tests__/runtime-contract/opencode1.contract.ts',
     'packages/platform/src/runtime/owned-terminal-process.ts',
     'packages/platform/src/runtime/owned-line-process.ts',
+    'packages/platform/src/platform/owned-terminal-process.ts',
+    'packages/platform/src/platform/owned-line-process.ts',
     'packages/worker/src/runtime/environment.ts',
     'packages/platform/src/windows-logon-registry.ts',
     'packages/platform/src/runtime/process-table.ts',
+    'packages/platform/src/platform/process-table.ts',
     'packages/worker/src/adapters/runtime-invocation.ts',
     'packages/worker/src/adapters/detect-outcome.ts',
     'packages/worker/src/util/async-queue.ts',
@@ -667,9 +670,32 @@ test('OpenCode adapter, its contract and the shared spawn code select the OpenCo
 
 test('the shared runtime helpers select every runtime and platform family that depends on them', () => {
   const expected = ['adapter-lifecycle-smoke', 'agy-real-windows', 'credential-isolation-audit', 'execution-recovery-native', 'opencode-real-windows', 'runtime-contract'];
-  for (const helper of ['acp-terminal-host', 'credential-redactor', 'pipe-close', 'process-table', 'query-deadline', 'redact-text']) {
-    const { families } = selectImpact([`packages/worker/src/runtime/${helper}.ts`]);
-    assert.deepEqual(expected.filter(family => !families.includes(family)), [], helper);
+  for (const path of [
+    'packages/worker/src/runtime/acp-terminal-host.ts',
+    'packages/worker/src/runtime/credential-redactor.ts',
+    'packages/worker/src/runtime/json-record.ts',
+    'packages/worker/src/runtime/query-deadline.ts',
+    'packages/worker/src/runtime/redact-text.ts',
+    'packages/platform/src/platform/json-record.ts',
+    'packages/platform/src/platform/pipe-close.ts',
+    'packages/platform/src/platform/process-table.ts',
+  ]) {
+    assert.equal(existsSync(new URL(path, root)), true, path);
+    const { families } = selectImpact([path]);
+    assert.deepEqual(expected.filter(family => !families.includes(family)), [], path);
+  }
+  const platformOwners = [
+    ['packages/platform/src/platform/win32-job-object.ts', ['windows-client']],
+    ['packages/platform/src/platform/scratch.ts', ['windows-client']],
+    ['packages/platform/src/platform/sdk-reserved-helper-host.ts', ['packageability-smoke', 'packaging-consistency']],
+    ['packages/platform/src/platform/os-credential-entry.ts', ['credential-isolation-audit']],
+    ['packages/platform/src/platform/win32-credential-api.ts', ['credential-isolation-audit']],
+    ['packages/platform/src/platform/scratch-held-login.ts', ['credential-isolation-audit']],
+  ];
+  for (const [path, required] of platformOwners) {
+    assert.equal(existsSync(new URL(path, root)), true, path);
+    const { families } = selectImpact([path]);
+    assert.deepEqual(required.filter(family => !families.includes(family)), [], path);
   }
 });
 

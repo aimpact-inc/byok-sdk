@@ -274,7 +274,7 @@ export const knownFamilies = Object.freeze([
   'agy-real-windows', 'opencode-real-windows', 'runtime-contract', 'desktop',
 ]);
 // The process, terminal, redaction and query helpers every runtime shares (ADR-0092).
-const sharedRuntimeHelpers = /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/runtime\/(?:acp-terminal(?:-host)?|credential-redactor|json-record|pipe-close|process-table|query-deadline|redact-text)\.ts$/;
+const sharedRuntimeHelpers = /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:runtime|platform)\/(?:acp-terminal(?:-host)?|credential-redactor|json-record|pipe-close|process-table|query-deadline|redact-text)\.ts$/;
 
 // A routine PR selects a platform family only when it changes a path that the
 // family owns: its tests, smoke scripts and the source they qualify. Package
@@ -316,7 +316,7 @@ export const familyOwners = Object.freeze({
   'adapter-lifecycle-smoke': [
     /^examples\/desktop-bot-app\/src\/host\/personal-host\.ts$/,
     /^packages\/(?:cli\/src\/personal-host-device|device\/src\/persona|kernel\/src\/execution-core\/(?:canonical|run-decide))\.ts$/,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:adapters|runtime)\//,
+    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:adapters|runtime|platform)\//,
     /^packages\/worker\/scripts\/adapter-task-smoke\.mjs$/,
     /^examples\/host-execution-core\//,
     /^packages\/bot-collaboration\//,
@@ -344,10 +344,10 @@ export const familyOwners = Object.freeze({
     // #1317: the win32 runtime environment base and the suite that reads the real registry.
     /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:runtime\/environment\.ts|(?:login-shell-environment|windows-logon-registry)\.ts|__tests__\/environment\.test\.ts)$/,
     // The reserved MCP context file on win32: the writer, the scratch ACL it relies on and the suite.
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:daemon\/task-runner\/mcp-contexts\.ts|daemon\/retention\/scratch\.ts|__tests__\/task-assertion-broker\.test\.ts)$/,
+    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:daemon\/task-runner\/mcp-contexts\.ts|(?:daemon\/retention|platform)\/scratch\.ts|__tests__\/task-assertion-broker\.test\.ts)$/,
     // #1710: the Pi host payload forms and the projection ACL on win32, with the code they qualify.
     /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/__tests__\/(?:pi-host-payload|pi-runtime-launch)\.test\.ts$/,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:adapters\/pi\/runtime-launch|adapters\/win32-job-object|sdk-native-assets-runtime)\.ts$/,
+    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:adapters\/pi\/runtime-launch|(?:adapters|platform)\/win32-job-object|sdk-native-assets-runtime)\.ts$/,
   ],
   // The real agy run on Windows, its contract suite and the code it qualifies.
   'agy-real-windows': [
@@ -363,7 +363,7 @@ export const familyOwners = Object.freeze({
     /^packages\/worker\/src\/adapters\/agent-persona\.ts$/,
     /^packages\/worker\/src\/adapters\/acp-types\.ts$/,
     // The shared spawn, environment, ownership and cleanup code the adapter runs on.
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/runtime\/(?:environment|owned-line-process|owned-terminal-process)\.ts$/,
+    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:runtime|platform)\/(?:environment|owned-line-process|owned-terminal-process)\.ts$/,
     sharedRuntimeHelpers,
     /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/adapters\/(?:runtime-invocation|runtime-executable|detect-outcome)\.ts$/,
     /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:runtime-failure|runtime-version-policy|login-shell-environment|windows-logon-registry)\.ts$/,
@@ -375,7 +375,7 @@ export const familyOwners = Object.freeze({
     /^examples\/packaging\//,
     /^templates\/packaging\//,
     /^packages\/platform\/native\/agent-memory-fs\//,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:sdk-native-assets|sdk-reserved-helper-host|lifecycle\/sdk-reserved-helper-command)/,
+    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:sdk-native-assets|(?:platform\/)?sdk-reserved-helper-host|lifecycle\/sdk-reserved-helper-command)/,
     /^packages\/cli\/scripts\/single-file-sdk-helper-smoke\.mjs$/,
     /^packages\/host\/src\/(?:__tests__\/)?loopback[^/]*$/,
     /^examples\/byok-mcp-server\/src\/loopback[^/]*$/,
@@ -383,7 +383,7 @@ export const familyOwners = Object.freeze({
   // #1104: the embedded Host bundled as ESM, CJS and SEA on each OS, and the SDK bundle and asset code it qualifies.
   'packaging-consistency': [
     /^examples\/packaging\/(?:embedded-host-(?:fixture\.ts|smoke\.mjs)|fake-acp-cli\.ts|bundle-import-meta\.test\.ts)$/,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:adapters\/(?:packaging|npm-[^/]+|npm-acp\/[^/]+|opencode\/(?:npm-[^/]+|opencode-driver|relay[^/]*))|sdk-native-assets|sdk-reserved-helper-host|sdk-distribution-bins|lifecycle\/sdk-reserved-helper-command)\b/,
+    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:adapters\/(?:packaging|npm-[^/]+|npm-acp\/[^/]+|opencode\/(?:npm-[^/]+|opencode-driver|relay[^/]*))|sdk-native-assets|(?:platform\/)?sdk-reserved-helper-host|sdk-distribution-bins|lifecycle\/sdk-reserved-helper-command)\b/,
     /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/adapters\/pi\/(?:(?:runtime-assets|todo-locale-assets|client-manifest)\.ts|jiti-seed\.mjs)$/,
     /^packages\/cli\/src\/pi-provider-launcher-core\.ts$/,
   ],
@@ -433,7 +433,7 @@ export const familyOwners = Object.freeze({
   // adapter and runtime code it qualifies, and its installer.
   'runtime-contract': [
     /^packages\/worker\/src\/bin\/pi-/,
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:adapters|runtime|mcp)\//,
+    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:adapters|runtime|platform|mcp)\//,
     /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:tool-authorization[a-z-]*|runtime-detection|types)\.ts$/,
     /^packages\/cli\/src\/bin\/pi-[a-z-]+\.ts$/,
     /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/__tests__\/runtime-contract\//,
