@@ -98,6 +98,17 @@ function reply(res: ServerResponse, content: string, command?: string) {
   res.writeHead(200,{'content-type':'text/event-stream'});
   res.end([{...base,choices:[{index:0,delta,finish_reason:null}]},{...base,choices:[{index:0,delta:{},finish_reason:command?'tool_calls':'stop'}],usage:{prompt_tokens:2,completion_tokens:1,total_tokens:3}}].map(value=>`data: ${JSON.stringify(value)}\n\n`).join('')+'data: [DONE]\n\n');
 }
+async function buildRecoveryLauncher() {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-durable-recovery-launcher-'));
+  roots.push(root);
+  // The bundled CLI launcher imports Worker by package name, just like the installed CLI.
+  await fs.symlink(path.join(cliRoot, 'node_modules'), path.join(root, 'node_modules'), 'junction');
+  const launcher = path.join(root, 'launcher.mjs');
+  await run(BUN_BIN!, ['build', path.resolve(import.meta.dirname, 'fixtures/pi-durable-recovery-launcher.ts'),
+    '--target=node', '--external=@byok-sdk/*', '--outfile', launcher]);
+  return launcher;
+}
+
 async function recoveryScenario(daemonOnly: boolean, interpreter = process.execPath, waitingModel = false) {
   const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'byok-durable-restart-'))); roots.push(root);
   // Isolated package copy: no shared dist mutation. Product modules are byte-identical; only entry audit and test-authority export are added.
@@ -115,10 +126,7 @@ async function recoveryScenario(daemonOnly: boolean, interpreter = process.execP
   for (const relative of ['dist/bin/pi-runtime-host.js','dist/index.js']) {
     expect(createHash('sha256').update(await fs.readFile(path.join(clientRoot,relative))).digest('hex')).toBe(createHash('sha256').update(await fs.readFile(path.join(clientRoot,relative))).digest('hex'));
   }
-  const launcherRoot=await fs.mkdtemp(path.join(os.tmpdir(),'byok-durable-recovery-launcher-')); roots.push(launcherRoot);
-  await fs.symlink(path.join(clientRoot,'node_modules'),path.join(launcherRoot,'node_modules'),'junction');
-  const launcher=path.join(launcherRoot,'launcher.mjs');
-  await run(BUN_BIN!,['build',path.resolve(import.meta.dirname,'fixtures/pi-durable-recovery-launcher.ts'),'--target=node','--packages=external','--outfile',launcher]);
+  const launcher = await buildRecoveryLauncher();
   const requests:Array<{body:string;authorization:unknown}>=[];
   const command=`${JSON.stringify(process.execPath)} -e 'const fs=require("fs");fs.writeFileSync("tool-pid",String(process.pid));fs.appendFileSync("old-effect.log","once\\n");${daemonOnly ? 'setInterval(()=>{fs.appendFileSync("orphan-writes.log","tick\\n");console.log("tick");},50);' : ''}console.log(JSON.stringify(process.env));setInterval(()=>{},1000)'`;
   provider=createServer((req,res)=>{ let body='';req.on('data',chunk=>body+=chunk);req.on('end',()=>{requests.push({body,authorization:req.headers.authorization}); const old=body.includes('OLD_HOST_CONTEXT');if(old&&waitingModel)return;reply(res,old?'':'fresh result',old?command:undefined);});});
@@ -213,10 +221,7 @@ recoveryTest('N1 real custody startPiProvider and unmodified built worker agree 
 const __executionScratch = await testExecutionScratch();
 
   const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'byok-durable-ipc-real-'))); roots.push(root);
-  const launcherRoot=await fs.mkdtemp(path.join(os.tmpdir(),'byok-durable-recovery-launcher-'));roots.push(launcherRoot);
-  await fs.symlink(path.join(clientRoot,'node_modules'),path.join(launcherRoot,'node_modules'),'junction');
-  const launcher=path.join(launcherRoot,'launcher.mjs');
-  await run(BUN_BIN!,['build',path.resolve(import.meta.dirname,'fixtures/pi-durable-recovery-launcher.ts'),'--target=node','--packages=external','--outfile',launcher]);
+  const launcher = await buildRecoveryLauncher();
   const control=path.join(root,'control'),home=path.join(root,'home'),store=path.join(root,'store');await Promise.all([control,home,store].map(dir=>fs.mkdir(dir)));
   const received:Array<{authorization:unknown;body:string}>=[];
   provider=createServer((req,res)=>{let body='';req.on('data',chunk=>body+=chunk);req.on('end',()=>{received.push({authorization:req.headers.authorization,body});reply(res,'real IPC result');});});
