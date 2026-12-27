@@ -623,6 +623,14 @@ describe('Pi unattended gate, folder listing, and project isolation (#3559)', ()
       decision: 'deny', code: 'tool_authorization_denied',
       reason: `The user of this device does not let agents write in .git or .agents without asking, so ${sharedHook} was not changed.`,
     });
+    // A shared folder does not open the `.agents` that it lies in.
+    const nested = path.join(cwd, '.agents', 'skills');
+    await fs.mkdir(nested, { recursive: true });
+    const nestedGate = await createPiUnattendedGate({ cwd, sharedFolders: [nested], env: { HOME: cwd, USERPROFILE: cwd } });
+    expect(await nestedGate.authorize(call('write', { path: '.agents/skills/SKILL.md' }))).toEqual({
+      decision: 'deny', code: 'tool_authorization_denied',
+      reason: 'The user of this device does not let agents write in .git or .agents without asking, so .agents/skills/SKILL.md was not changed.',
+    });
     expect(await sharedGate.authorize(call('write', { path: path.join(outside, 'nope.txt') }))).toEqual({
       decision: 'deny', code: 'tool_authorization_denied',
       reason: 'The user of this device does not let agents write outside the working folder and the folders shared for writing without asking. Use a path in one of them.',

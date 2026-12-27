@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs';
 import { homedir } from 'node:os';
 import nodePath from 'node:path';
 import { FileScopeGuardError, resolveFileScopeGrant, resolveFileScopeTarget, type FileScopeGrant } from '../../file-scope-guard.js';
+import { isWithinPath } from '../../platform/safe-file.js';
 import type { ToolAuthorizationGate, ToolAuthorizationVerdict, ToolCall } from '../../tool-authorization.js';
 import { normalizeDurableToolPath } from '../pi-durable/guard.js';
 
@@ -60,7 +61,10 @@ async function writeRefusal(grant: FileScopeGrant, call: ToolCall, osHome: strin
   if (/^file:/iu.test(path)) return outside;
   try {
     const target = await resolveFileScopeTarget({ grant, path, access: 'write', cwd: call.cwd, osHome });
-    return nodePath.relative(target.root.path, target.path).split(nodePath.sep).some(name => RUNS_LATER.test(name))
+    // Each folder that holds the file counts: a shared folder can lie in the `.agents` of the working folder.
+    const names = [grant.home, ...grant.roots].filter(root => isWithinPath(root.path, target.path))
+      .flatMap(root => nodePath.relative(root.path, target.path).split(nodePath.sep));
+    return names.some(name => RUNS_LATER.test(name))
       ? `The user of this device does not let agents write in .git or .agents without asking, so ${given} was not changed.`
       : undefined;
   } catch (error) {
