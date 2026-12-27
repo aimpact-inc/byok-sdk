@@ -18,7 +18,7 @@ import { createWebCrypto } from '../auth/web-crypto.js';
 import { type Envelope, createEnvelope } from '@byok-sdk/wire';
 import { createByokServer, createHmacTokenSigner } from '../server';
 import { isSqliteAvailable } from '@byok-sdk/store/sqlite';
-import { createSqliteEmbeddedStores } from '@byok-sdk/store/sqlite';
+import { createSqliteEmbeddedStores } from '../../../store/src/stores/sqlite/index.js';
 import { connectFakeDaemonLongPoll, startServer, stopServer, TEST_CLAIMED_EXECUTOR } from './test-support';
 
 const describeSqlite = (isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1') ? describe : describe.skip;

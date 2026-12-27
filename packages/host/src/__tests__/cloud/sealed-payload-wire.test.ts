@@ -16,25 +16,20 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { JsonObject } from '@byok-sdk/wire';
 import {
-  SEALED_CATEGORIES,
-  SEALED_CONTENT_SUITE,
-  SEALED_CONTENT_VERSION,
   type SealedBinding,
   SealedContentHeaderV2Schema,
   openSealedContent,
   sealContent,
 } from '@byok-sdk/wire/sealed-payload';
 import {
+  SEALED_CATEGORIES,
+  SEALED_CONTENT_SUITE,
+  SEALED_CONTENT_VERSION,
+} from '../../../../wire/src/sealed-payload/sealed-content.js';
+import {
   type Envelope,
   type MessageType,
-  SEALED_DECLINE_CODES,
-  SEALED_PAYLOAD_CATEGORIES,
-  SEALED_PAYLOAD_SUITE,
-  SEALED_PAYLOAD_VERSION,
   SEALED_SPLIT_TABLE,
-  SealedPayloadSchema,
-  TaskOfferSealedPayloadSchema,
-  TaskSealingSchema,
   createEnvelope,
   isSealableMessageType,
   isSealedPayload,
@@ -42,6 +37,15 @@ import {
   requiredReceiverCapabilities,
   sealedPayloadPaddedLength,
 } from '@byok-sdk/wire';
+import { TaskOfferSealedPayloadSchema } from '../../../../wire/src/messages-task-offer.js';
+import {
+  SEALED_DECLINE_CODES,
+  SEALED_PAYLOAD_CATEGORIES,
+  SEALED_PAYLOAD_SUITE,
+  SEALED_PAYLOAD_VERSION,
+  SealedPayloadSchema,
+  TaskSealingSchema,
+} from '../../../../wire/src/sealed-payload.js';
 
 import { SealedAgentExecutionInputSchema } from '../../agent-execution';
 import type { SealedAgentExecutionInput } from '../../agent-execution';

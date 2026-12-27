@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import * as protocol from '@byok-sdk/wire';
+import { RESULT_DOCUMENT_MAX_BYTES } from '../../wire/src/messages-task-terminal.js';
+import { RESULT_SCHEMA_MAX_BYTES, resultOutcomeMaxBytes } from '../../wire/src/result-schema.js';
 import { type LedgerState, project } from '@byok-sdk/host';
 import { type ExecutionServer, HostLedger } from '@byok-sdk/host/node';
 import { canonical, hash } from '@byok-sdk/kernel';
@@ -126,8 +128,8 @@ const LONG_ZONES = ['America/Argentina/ComodRivadavia', 'America/North_Dakota/Ne
 it('keeps both bounds with eight long time zones at the eight-routine limit', () => {
   const offer = outcomeOffer({ timeZones: LONG_ZONES });
   const schema = outcomeSchema('main', stateOf({}), undefined, ['default'], routineViews('main', 8, 'report'), offer);
-  expect(Buffer.byteLength(JSON.stringify(schema))).toBeLessThanOrEqual(protocol.RESULT_SCHEMA_MAX_BYTES);
-  expect(protocol.resultOutcomeMaxBytes(schema)).toBeLessThanOrEqual(protocol.RESULT_DOCUMENT_MAX_BYTES);
+  expect(Buffer.byteLength(JSON.stringify(schema))).toBeLessThanOrEqual(RESULT_SCHEMA_MAX_BYTES);
+  expect(resultOutcomeMaxBytes(schema)).toBeLessThanOrEqual(RESULT_DOCUMENT_MAX_BYTES);
   expect(zones(schema, 'update_routine')).toEqual(offer.timeZones);
 });
 
@@ -135,16 +137,16 @@ it('keeps both bounds with the most confirmable actions on executor and worst-ca
   const { state, turn, exec } = ownerState(true);
   const confirmable = Array.from({ length: CONFIRMABLE_MAX }, (_, n) => ({ action: `confirm_${n}`.padEnd(64, '_'), draft: DEFAULT_CONFIRMABLE[0].draft, runDeadlineMs: 60_000 }));
   const execSchema = outcomeSchema('main', state, exec, ['default'], [], outcomeOffer({ confirmable }));
-  expect(Buffer.byteLength(JSON.stringify(execSchema))).toBeLessThanOrEqual(protocol.RESULT_SCHEMA_MAX_BYTES);
-  expect(protocol.resultOutcomeMaxBytes(execSchema)).toBeLessThanOrEqual(protocol.RESULT_DOCUMENT_MAX_BYTES);
+  expect(Buffer.byteLength(JSON.stringify(execSchema))).toBeLessThanOrEqual(RESULT_SCHEMA_MAX_BYTES);
+  expect(resultOutcomeMaxBytes(execSchema)).toBeLessThanOrEqual(RESULT_DOCUMENT_MAX_BYTES);
   expect(execSchema.properties!.confirmable_action!.items!.oneOf).toHaveLength(CONFIRMABLE_MAX);
 
   // Coordinator `main` at 16 overview threads, 16 providers, 8 long time zones and 8 routines fits both bounds.
   for (let i = 0; i < 16; i++) state.threads[`t-${i}`] = { id: `t-${i}`, botId: 'main', title: `Thread ${i}`, origin: 'owner', state: 'open', createdAt: i + 10, lastTurnOrdinal: 0 };
   const providers = Array.from({ length: protocol.PROVIDER_ENUM_MAX }, (_, i) => `provider_${i}`);
   const mainSchema = outcomeSchema('main', state, turn, ['default'], routineViews('main', 8, 'report'), outcomeOffer({ timeZones: LONG_ZONES }), undefined, undefined, providers);
-  expect(Buffer.byteLength(JSON.stringify(mainSchema))).toBeLessThanOrEqual(protocol.RESULT_SCHEMA_MAX_BYTES);
-  expect(protocol.resultOutcomeMaxBytes(mainSchema)).toBeLessThanOrEqual(protocol.RESULT_DOCUMENT_MAX_BYTES);
+  expect(Buffer.byteLength(JSON.stringify(mainSchema))).toBeLessThanOrEqual(RESULT_SCHEMA_MAX_BYTES);
+  expect(resultOutcomeMaxBytes(mainSchema)).toBeLessThanOrEqual(RESULT_DOCUMENT_MAX_BYTES);
 });
 
 it('keeps schema and draft bounds at DRAFT_CHOICE_VALUES_MAX (16) for single-select and multi-select choices', () => {
@@ -171,9 +173,9 @@ it('keeps schema and draft bounds at DRAFT_CHOICE_VALUES_MAX (16) for single-sel
   const createSchema = outcomeSchema('main', state, exec, ['default'], [], outcomeOffer({
     confirmable: [{ action: 'create_bot', draft: multiDraft, runDeadlineMs: 15_000 }],
   }), multiChoices);
-  expect(Buffer.byteLength(JSON.stringify(createSchema))).toBeLessThanOrEqual(protocol.RESULT_SCHEMA_MAX_BYTES);
-  expect(protocol.resultOutcomeMaxBytes(createSchema)).toBeLessThanOrEqual(protocol.RESULT_DOCUMENT_MAX_BYTES);
-  expect(protocol.resultOutcomeMaxBytes(createSchema.properties!.confirmable_action!.items!.properties!.draft!))
+  expect(Buffer.byteLength(JSON.stringify(createSchema))).toBeLessThanOrEqual(RESULT_SCHEMA_MAX_BYTES);
+  expect(resultOutcomeMaxBytes(createSchema)).toBeLessThanOrEqual(RESULT_DOCUMENT_MAX_BYTES);
+  expect(resultOutcomeMaxBytes(createSchema.properties!.confirmable_action!.items!.properties!.draft!))
     .toBeLessThanOrEqual(protocol.BOT_TURN_OUTCOME_LIMITS.confirmableDraftMaxBytes);
 
   // Every branch at CONFIRMABLE_MAX carrying a maximal 16 x 64-byte choice enum still fits both bounds.
@@ -185,8 +187,8 @@ it('keeps schema and draft bounds at DRAFT_CHOICE_VALUES_MAX (16) for single-sel
   }));
   const allChoices: DraftChoices = Object.fromEntries(confirmable.map(({ action }, n) => [action, { pick: maxValues(`b${n}`) }]));
   const maxChoiceSchema = outcomeSchema('main', state, exec, ['default'], [], outcomeOffer({ confirmable }), allChoices);
-  expect(Buffer.byteLength(JSON.stringify(maxChoiceSchema))).toBeLessThanOrEqual(protocol.RESULT_SCHEMA_MAX_BYTES);
-  expect(protocol.resultOutcomeMaxBytes(maxChoiceSchema)).toBeLessThanOrEqual(protocol.RESULT_DOCUMENT_MAX_BYTES);
+  expect(Buffer.byteLength(JSON.stringify(maxChoiceSchema))).toBeLessThanOrEqual(RESULT_SCHEMA_MAX_BYTES);
+  expect(resultOutcomeMaxBytes(maxChoiceSchema)).toBeLessThanOrEqual(RESULT_DOCUMENT_MAX_BYTES);
 });
 
 const server = {

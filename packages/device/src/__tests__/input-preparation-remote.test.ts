@@ -11,11 +11,11 @@ import {
 } from '@byok-sdk/wire';
 import {
   type InputPreparationAuthorityResolver,
-  type InputPreparationCounterRequestV1,
   type InputPreparationCounterResultV1,
   type InputPreparationLimitsPolicyV1,
   validateInputPreparationLimits,
 } from '@byok-sdk/runtime';
+import type { InputPreparationCounterRequestV1 } from '../../../runtime/src/input-preparation.js';
 import {
   createInputPreparationService,
   type InputPreparationService,

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { DeviceStore } from '../daemon/store';
 import { DeviceCredentialStore } from '../daemon/device-credential-store';
-import type { DeviceCommandRunner } from '@byok-sdk/platform';
+import type { DeviceCommandRunner } from '../../../platform/src/util/system-command.js';
 import { exportPrivateKeyPem, generateDeviceKeyPair } from '../daemon/device-keys';
 
 describe('device credential identity', () => {

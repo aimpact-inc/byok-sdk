@@ -6,10 +6,8 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEnvelope } from '@byok-sdk/wire';
 import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
-import {
-  RUNTIME_ADAPTER_CONTRACT_VIOLATION_REASON,
-  RuntimeExecutionFailure,
-} from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RUNTIME_ADAPTER_CONTRACT_VIOLATION_REASON } from '../../../runtime/src/runtime-failure.js';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';

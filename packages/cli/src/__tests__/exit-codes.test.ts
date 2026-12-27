@@ -3,10 +3,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { daemonExitCode, EXIT_CODE_CONTRACT } from '../lifecycle/exit-codes';
-import { generateLaunchdPlist } from '@byok-sdk/platform';
-import { generateSystemdUnit } from '@byok-sdk/platform';
-import { generateWinswXml } from '@byok-sdk/platform';
-import { DAEMON_HALT_REASONS } from '@byok-sdk/device';
+import { generateLaunchdPlist } from '../../../platform/src/lifecycle/launchd.js';
+import { generateSystemdUnit } from '../../../platform/src/lifecycle/systemd.js';
+import { generateWinswXml } from '../../../platform/src/lifecycle/winsw.js';
+import { DAEMON_HALT_REASONS } from '../../../device/src/daemon/daemon-lifecycle.js';
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 

@@ -7,7 +7,7 @@ import { tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '@byok-sdk/store';
 import { VERSION, createEnvelope } from '@byok-sdk/wire';
 import { createByokServer, type ByokServer } from '../server';
-import { ProcessLocalPresenceStore } from '@byok-sdk/store';
+import { ProcessLocalPresenceStore } from '../../../store/src/stores/process-local/presence.js';
 import { connectFakeDaemonLongPoll, startServer, stopServer } from './test-support';
 
 const productId = 'presence-clock-rollback';

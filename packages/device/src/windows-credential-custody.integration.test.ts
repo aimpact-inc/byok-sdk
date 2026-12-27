@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { ProviderRegistry, type ProviderConfiguration } from './registry';
-import { readProviderCustodySnapshot } from '@byok-sdk/cli';
+import { readProviderCustodySnapshot } from '../../cli/src/pi-provider-launcher-core.js';
 import { modelProviderSecretName } from './provider-credential-store';
 import { SqliteProviderProfileStore } from './sqlite-profile-store';
 import { runCommand } from '@byok-sdk/platform';

@@ -37,7 +37,8 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ACCESS_TOKEN_TTL_SECONDS, DEFAULT_LONG_POLL_HOLD_MS } from '@byok-sdk/host';
+import { ACCESS_TOKEN_TTL_SECONDS } from '../../../host/src/auth/tokens.js';
+import { DEFAULT_LONG_POLL_HOLD_MS } from '../../../host/src/cloud.js';
 import {
   type AgentEgressPolicy,
   type AgentMessagePublishPayload,

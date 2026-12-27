@@ -10,7 +10,7 @@ import {
 } from '@byok-sdk/wire';
 import { describe, expect, it, vi } from 'vitest';
 import { PiAdapter } from '@byok-sdk/worker/pi';
-import type { PiRpcHostConfig } from '@byok-sdk/worker/pi-runtime-host';
+import type { PiRpcHostConfig } from '../../../worker/src/bin/pi-rpc-host.js';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { adaptDaemonOfferOptions } from '../daemon/cloudflare-cli-offer';
 import { SkillRegistry } from '../daemon/skill-registry';

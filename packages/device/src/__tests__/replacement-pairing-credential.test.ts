@@ -6,7 +6,7 @@ import { pairDeviceDigest } from '@byok-sdk/wire';
 import { AuthManager, AuthResponseInvalidError } from '../daemon/auth-manager';
 import { PairingBusyError, PairingCodeRejectedError, PairingInputInvalidError, PairingSupersededError } from '../daemon/daemon-errors';
 import { DeviceCredentialStore } from '../daemon/device-credential-store';
-import type { DeviceCommandRunner } from '@byok-sdk/platform';
+import type { DeviceCommandRunner } from '../../../platform/src/util/system-command.js';
 import { publicKeyOfPrivateKeyPem } from '../daemon/device-keys';
 import { acquireEnrollmentGate } from '../daemon/enrollment-gate';
 import { DeviceRecordRePairRequiredError } from '../daemon/store';

@@ -12,12 +12,14 @@ import { CodexAdapter } from '../adapters/codex/codex-adapter';
 import { isRuntimeDisposalFailure } from '@byok-sdk/platform';
 import { taskRuntimeTarget } from '@byok-sdk/runtime';
 import {
-  OWNED_TREE_OBSERVE_MS,
   adoptOwnedProcessTree,
   disposeOwnedProcessTree,
-  readOwnedProcessTable,
   withOwnedProcessTree,
 } from '@byok-sdk/platform';
+import {
+  OWNED_TREE_OBSERVE_MS,
+  readOwnedProcessTable,
+} from '../../../platform/src/platform/process-tree.js';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import * as processTree from '../../../platform/src/platform/process-tree';
 import { captureProcessIdentity, expectProcessNotLive, isProcessLive, processGroupSnapshotDenied, type ProcessIdentity } from '../../../platform/src/__tests__/support/process-liveness';

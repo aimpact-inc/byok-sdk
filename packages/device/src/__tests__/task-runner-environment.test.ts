@@ -9,7 +9,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { type Envelope, createEnvelope } from '@byok-sdk/wire';
-import { PROVIDER_CREDENTIAL_ENV_DENY_NAMES } from '@byok-sdk/worker';
+import {
+  PROVIDER_CREDENTIAL_ENV_DENY_NAMES,
+} from '../../../worker/src/adapters/provider-credential-environment.js';
 import { PiAdapter } from '@byok-sdk/worker/pi';
 import type { SpawnFn as PiSpawnFn } from '@byok-sdk/worker';
 import { ClaudeAdapter } from '@byok-sdk/worker/claude';

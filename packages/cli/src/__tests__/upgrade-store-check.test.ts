@@ -5,7 +5,8 @@ import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { LocalStoreId, StoreCompatibility } from '@byok-sdk/store';
+import type { StoreCompatibility } from '@byok-sdk/store';
+import type { LocalStoreId } from '../../../store/src/store-compatibility.js';
 import { inspectDaemonStores } from '../diagnostics/store-compatibility';
 import { runUpgradeFromCheckCommand, runUpgradeStoreCheckCommand, UPGRADE_CHECK_REFUSED_EXIT_CODE } from '../bin/commands/upgrade';
 import { checkUpgradeFrom, type UpgradeFromReport } from '../lifecycle/upgrade-from';
@@ -17,7 +18,7 @@ import {
   admitReplica,
   replicaLockPath,
   resetReplica,
-} from '@byok-sdk/worker';
+} from '../../../worker/src/adapters/pi-durable/replica.js';
 import { openLocalDurableStorage } from '../../../worker/src/__tests__/fixtures/durable-storage';
 
 /** #2530: hooks into the precheck's file reads, so a store file can vanish at an exact step. */

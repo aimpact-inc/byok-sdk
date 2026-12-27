@@ -6,8 +6,6 @@ export { preparedResultProjection } from './agent-memory/prepared-agent-result.j
 export {
   canonicalPreparedAgentMemoryJson,
   parsePreparedAgentMemoryMode,
-  preparedAgentMemoryDescriptorDigest,
-  preparedAgentMemoryExecutorFingerprints,
   preparedAgentMemoryModeWithinCeiling,
   preparedAgentMemoryTools,
   validatePreparedAgentMemoryObservation,
@@ -36,7 +34,6 @@ export {
   INPUT_PREPARATION_RECORD_FORMAT,
   INPUT_PREPARATION_REQUEST_FORMAT,
   INPUT_PREPARATION_VERSION,
-  InputPreparationPolicyError,
   canonicalInputPreparationJson,
   inputPreparationDigest,
   inputPreparationRuntimeIdentityString,
@@ -53,16 +50,13 @@ export type {
   InputPreparationBindingV1,
   InputPreparationCancelParamsV1,
   InputPreparationCompiledPromptSnapshotV1,
-  InputPreparationCompiledSnapshotV1,
   InputPreparationCounterAdapter,
   InputPreparationCounterEvidenceV1,
   InputPreparationCounterProviderEvidenceV1,
-  InputPreparationCounterRequestV1,
   InputPreparationCounterResultV1,
   InputPreparationCounterTargetV1,
   InputPreparationDenialReasonV1,
   InputPreparationErrorCodeV1,
-  InputPreparationHostCanonicalAssistantMessageV1,
   InputPreparationLimitsPolicyV1,
   InputPreparationLookupParamsV1,
   InputPreparationMessageV1,
@@ -89,13 +83,11 @@ export { McpStdioClient, McpTransportError } from './mcp/client.js';
 export type { McpStdioClientOptions } from './mcp/client.js';
 export { mcpEventIdentities, resolveAdmittedMcpIdentity } from './mcp/event-identity.js';
 export type { McpEventIdentities, McpEventIdentity } from './mcp/event-identity.js';
-export { MCP_MAX_FRAME_BYTES, MCP_MAX_READ_BYTES, oversizeToolResult } from './mcp/frame-limit.js';
+export { MCP_MAX_FRAME_BYTES, oversizeToolResult } from './mcp/frame-limit.js';
 export {
   GRANTABLE_MCP_SERVER_NAME,
   GRANTABLE_TOOL_NAME,
   bindMcpToolsetServerObservation,
-  diffMcpObservation,
-  jsonEquals,
   parseMcpToolDescriptors,
 } from './mcp/observation.js';
 export type { McpServerObservation, McpToolDescriptor, McpToolsetServerObservation } from './mcp/observation.js';
@@ -139,12 +131,10 @@ export {
 export type { PiModelApi, PiModelConfig, PiThinkingLevel } from './pi-model-config.js';
 export { PI_PROVIDER_MODEL_UNAVAILABLE_EXIT, classifyModelProviderHttpError } from './provider-model.js';
 export {
-  assertExactProviderProfileBinding,
   assertProviderProfileIdentity,
   exactProviderProfileBinding,
 } from './provider-profile-binding.js';
 export type { ExactProviderProfileBinding } from './provider-profile-binding.js';
-export { ProviderProfileError } from './provider-profile-error.js';
 export {
   MODEL_PROVIDER_ADAPTERS,
   MODEL_PROVIDER_KINDS,
@@ -163,7 +153,6 @@ export type {
   ModelProviderAdapter,
   ModelProviderKind,
   ModelProviderProfile,
-  ModelProviderProfileInput,
   ModelProviderVendorId,
   ProviderAuthMode,
   ProviderModelCapability,
@@ -300,13 +289,11 @@ export {
   HARNESS_SERVICE_TIER_MAX_LENGTH,
   HARNESS_SERVICE_TIER_TOKEN,
   HARNESS_TODO_TOOLS,
-  INPUT_PREPARATION_CONTRACT_VERSION,
   PREPARED_AGENT_MEMORY_MODES,
   RUNTIME_FAILURE_CLASSES,
   RUNTIME_IDS,
   RUNTIME_QUOTA_SCOPES,
   RUNTIME_UNAVAILABLE_CAUSES,
-  TASK_DECLINE_CODES,
   TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH,
 } from './runtime-contract/types.js';
 export type {
@@ -333,7 +320,6 @@ export type {
 } from './runtime-contract/types.js';
 export { agyWorkspaceCwd } from './runtime-contract/workspace-cwd.js';
 export {
-  ControlStatusShapeUnsupportedError,
   bindVerifiedDetection,
   delegateAdmissionDetection,
   detectedRuntimeCapabilities,
@@ -350,13 +336,11 @@ export {
 } from './runtime-detection.js';
 export type { RuntimeObservation, RuntimeVersionChange, RuntimeVersionChangeDirection } from './runtime-detection.js';
 export {
-  RUNTIME_ADAPTER_CONTRACT_VIOLATION_REASON,
   RuntimeExecutionFailure,
   RuntimeStartupDisposalFailure,
   isRuntimeExecutionFailure,
   isRuntimeStartupDisposalFailure,
   projectRuntimeBoundaryFailure,
-  projectRuntimeExecutionFailure,
   runtimeFailureClassOf,
 } from './runtime-failure.js';
 export type {
@@ -371,14 +355,11 @@ export {
 } from './runtime-unavailable.js';
 export type { RuntimeUnavailableAdmission } from './runtime-unavailable.js';
 export {
-  InvalidRuntimeVersionPolicyError,
   resolveRuntimeVersionPolicy,
   runtimeNativeVersionRefusal,
   runtimeVersionDetectionFields,
   runtimeVersionFloorRefusal,
-  runtimeVersionPolicyIssues,
   runtimeVersionPolicyProjection,
-  runtimeVersionVerdict,
 } from './runtime-version-policy.js';
 export { compareRuntimeSemver } from './runtime/compare-runtime-semver.js';
 export type {
@@ -399,7 +380,6 @@ export {
   AGENT_RESULT_MCP_SERVER_NAME,
   AGENT_RESULT_TOOL_DESCRIPTION,
   AGENT_RESULT_TOOL_NAME,
-  RESERVED_MCP_SERVER_NAMES,
   SDK_RESERVED_MCP_TOOL_NAMES,
   isReservedMcpServerName,
 } from './sdk-reserved-mcp.js';
@@ -412,7 +392,6 @@ export {
   createAutoToolAuthorizationGate,
   describeHighRiskToolCall,
   formatToolAuthorizationDenial,
-  parseToolAuthorizationMode,
   parseToolAuthorizationPolicy,
   toolAuthorizationMode,
   toolAuthorizationResolver,
@@ -428,15 +407,12 @@ export type {
   ToolAuthorizationPolicy,
   ToolAuthorizationReason,
   ToolAuthorizationResolver,
-  ToolAuthorizationRules,
-  ToolAuthorizationTask,
   ToolAuthorizationVerdict,
   ToolCall,
   ToolFileAccess,
   ToolFileScope,
   ToolReminder,
   ToolRiskReason,
-  ToolRule,
 } from './tool-authorization.js';
 export {
   PolicyUnsupportedError,
@@ -448,7 +424,6 @@ export {
   sealRuntimeOperationManifest,
 } from './types.js';
 export type {
-  ApprovalChannel,
   ControlSkillEntryStatus,
   ControlSkillRegistryStatus,
   ControlSkillReloadReceipt,
@@ -487,13 +462,10 @@ export type {
   RuntimeInputImage,
   RuntimeInputOptions,
   RuntimeIsolationAbsentSources,
-  RuntimeIsolationCapabilities,
-  RuntimeIsolationSource,
   RuntimeLaunchResources,
   RuntimeOperationInstructionStartInput,
   RuntimeOperationManifest,
   RuntimeOperationStartInput,
-  RuntimePreparedLaunchExpectationV1,
   RuntimePreparedLaunchV1,
   RuntimeSessionLease,
   RuntimeTaskInput,

@@ -5,13 +5,11 @@ import { afterEach, beforeEach, describe, expect, expectTypeOf, it } from 'vites
 import {
   type AgentEvent as WireAgentEvent,
   type AgentRef as WireAgentRef,
-  DECLINE_CODES as WIRE_DECLINE_CODES,
   type DefaultModelSelectionMode as WireDefaultModelSelectionMode,
   type ExecutionTarget as WireExecutionTarget,
   HARNESS_TODO_TOOLS as WIRE_HARNESS_TODO_TOOLS,
   type HarnessSelection as WireHarnessSelection,
   type HarnessTodoTool as WireHarnessTodoTool,
-  PROVIDER_MODEL_CAPABILITIES as WIRE_PROVIDER_MODEL_CAPABILITIES,
   type PreparedAgentMemoryMode as WirePreparedAgentMemoryMode,
   type ProviderProfileBinding as WireProviderProfileBinding,
   type RuntimeFailureClass as WireRuntimeFailureClass,
@@ -25,25 +23,37 @@ import {
   type TerminalProjectionSelection as WireTerminalProjectionSelection,
   TerminalProjectionSelectionSchema,
 } from '@byok-sdk/wire';
+import { DECLINE_CODES as WIRE_DECLINE_CODES } from '../../../wire/src/messages-task-lifecycle.js';
+import {
+  PROVIDER_MODEL_CAPABILITIES as WIRE_PROVIDER_MODEL_CAPABILITIES,
+} from '../../../wire/src/provider-profile-binding.js';
+import {
+  INPUT_PREPARATION_WIRE_VERSION,
+  RUNTIME_IDS as WIRE_RUNTIME_IDS,
+  type RuntimeUnavailableCause as WireRuntimeUnavailableCause,
+} from '@byok-sdk/wire';
 import {
   HARNESS_SERVICE_TIER_MAX_LENGTH as WIRE_HARNESS_SERVICE_TIER_MAX_LENGTH,
   HARNESS_SERVICE_TIER_TOKEN as WIRE_HARNESS_SERVICE_TIER_TOKEN,
-  INPUT_PREPARATION_WIRE_VERSION,
   PREPARED_AGENT_MEMORY_MODES as WIRE_PREPARED_AGENT_MEMORY_MODES,
   RUNTIME_FAILURE_CLASSES as WIRE_RUNTIME_FAILURE_CLASSES,
-  RUNTIME_IDS as WIRE_RUNTIME_IDS,
   RUNTIME_QUOTA_SCOPES as WIRE_RUNTIME_QUOTA_SCOPES,
+} from '../../../wire/src/capability-constants.js';
+import {
   RUNTIME_UNAVAILABLE_CAUSES as WIRE_RUNTIME_UNAVAILABLE_CAUSES,
-  type RuntimeUnavailableCause as WireRuntimeUnavailableCause,
   TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH as WIRE_TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH,
-  boundFailureReason,
-} from '@byok-sdk/wire';
+} from '../../../wire/src/constants.js';
+import { boundFailureReason } from '../../../wire/src/failure-reason.js';
 import { runtimeTaskInput } from '../daemon/task-runner/support';
 import type { AcceptedOfferPayload } from '../daemon/task-runner/deps';
 import type { FileScopeGuardCode, FileScopeGuardReason } from '@byok-sdk/runtime';
-import type { LoginShellUnavailableCode } from '@byok-sdk/platform';
+import type { LoginShellUnavailableCode } from '../../../platform/src/login-shell-environment.js';
 import type { ServiceEnvironmentUnavailableCode } from '@byok-sdk/runtime';
-import type { SafeFileAccess, SafeFileGuardCode, SafeFileGuardReason } from '@byok-sdk/platform';
+import type {
+  SafeFileAccess,
+  SafeFileGuardCode,
+  SafeFileGuardReason,
+} from '../../../platform/src/platform/safe-file.js';
 import type { ExecutionScratch as PlatformExecutionScratch } from '@byok-sdk/platform';
 import { boundRuntimeFailureReason } from '@byok-sdk/runtime';
 import { parseTerminalProjectionSelection } from '@byok-sdk/runtime';
@@ -65,7 +75,6 @@ import {
   HARNESS_TODO_TOOLS,
   type HarnessSelection,
   type HarnessTodoTool,
-  INPUT_PREPARATION_CONTRACT_VERSION,
   PREPARED_AGENT_MEMORY_MODES,
   PROVIDER_MODEL_CAPABILITIES,
   type PreparedAgentMemoryMode,
@@ -81,19 +90,22 @@ import {
   type RuntimeVersionPolicyProjection,
   type SelectionMode,
   type SkillId,
-  TASK_DECLINE_CODES,
   TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH,
   type TaskDeclineCode,
   type TaskFailure,
   type TerminalProjectionSelection,
 } from '@byok-sdk/runtime';
 import {
+  INPUT_PREPARATION_CONTRACT_VERSION,
+  TASK_DECLINE_CODES,
+} from '../../../runtime/src/runtime-contract/types.js';
+import {
   type RuntimeAdapterDescriptor,
   type RuntimeCapabilities,
   type RuntimeDetectResult,
-  type RuntimeIsolationCapabilities,
   freezeRuntimeAdapterDescriptor,
 } from '@byok-sdk/runtime';
+import type { RuntimeIsolationCapabilities } from '../../../runtime/src/types.js';
 import {
   CONTRACT_CASES,
   absent,

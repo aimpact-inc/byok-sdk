@@ -5,9 +5,9 @@ import {
   type AgentEgressPolicy,
   type AgentMessagePublishPlainPayload,
   type Envelope,
-  RESULT_SCHEMA_MAX_BYTES,
   createEnvelope,
 } from '@byok-sdk/wire';
+import { RESULT_SCHEMA_MAX_BYTES } from '../../../wire/src/result-schema.js';
 import { createByokServer, type ByokServer, type CreateByokServerOptions } from '../server';
 import { connectFakeDaemonLongPoll, startServer, stopServer, type FakeLongPollDaemon } from './test-support';
 

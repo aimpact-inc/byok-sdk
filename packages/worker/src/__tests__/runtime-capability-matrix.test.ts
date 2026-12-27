@@ -4,7 +4,7 @@ import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { ClaudeAdapter } from '../adapters/claude/claude-adapter';
 import { CodexAdapter } from '../adapters/codex/codex-adapter';
 import { GrokAdapter } from '../adapters/grok/grok-adapter';
-import { toRuntimeInfoCapabilities } from '@byok-sdk/device';
+import { toRuntimeInfoCapabilities } from '../../../device/src/daemon/runtime-capabilities.js';
 import type { RuntimeAdapter, RuntimeCapabilities } from '@byok-sdk/runtime';
 
 /**

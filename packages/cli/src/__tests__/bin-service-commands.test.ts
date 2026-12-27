@@ -16,7 +16,7 @@ import {
   runServiceStopCommand,
   runUninstallCommand,
 } from '../bin/commands/service';
-import { generateWinswXml } from '@byok-sdk/platform';
+import { generateWinswXml } from '../../../platform/src/lifecycle/winsw.js';
 import { AGENT_PAYLOAD_ENTRY, agentServiceDefinition, agentServiceInstallation } from '../lifecycle/agent-service';
 import { ServiceInstallationError, type ServiceInstallation, type ServiceUpgradeReceipt } from '../lifecycle/service-installation';
 import { runUpgradeRecoverCommand } from '../bin/commands/upgrade';

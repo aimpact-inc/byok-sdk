@@ -1,9 +1,9 @@
 import {
-  type AgentHomeProjectionValue,
   type AgentRef,
   byokAgentHomeProjectionCompletionPath,
   decodeEnvelope,
 } from '@byok-sdk/wire';
+import type { AgentHomeProjectionValue } from '../../../../wire/src/agent-home-projection.js';
 import { describe, expect, it, vi } from 'vitest';
 import { agentHomeProjectionRequestKey } from '../../agent-home-projections';
 import { TENANT_A, createHarness } from './support/harness';

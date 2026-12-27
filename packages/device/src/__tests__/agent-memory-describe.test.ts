@@ -10,12 +10,14 @@ import {
   serveAgentMemoryDescriptorOverStdio,
 } from '../agent-memory/mcp-server';
 import {
-  preparedAgentMemoryDescriptorDigest,
-  preparedAgentMemoryExecutorFingerprints,
   preparedAgentMemoryModeWithinCeiling,
   preparedAgentMemoryTools,
   validatePreparedAgentMemoryObservation,
 } from '@byok-sdk/runtime';
+import {
+  preparedAgentMemoryDescriptorDigest,
+  preparedAgentMemoryExecutorFingerprints,
+} from '../../../runtime/src/agent-memory/prepared-capability.js';
 
 function descriptor(): unknown {
   return {

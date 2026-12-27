@@ -35,8 +35,6 @@ export {
   readWakingRowsFromDb,
 } from './stores/sqlite/extension-rows.js';
 export type { ExtensionRowMetrics, SqliteRowRunner } from './stores/sqlite/extension-rows.js';
-export { createSqliteEmbeddedStores } from './stores/sqlite/index.js';
-export type { SqliteEmbeddedStores } from './stores/sqlite/index.js';
 export { SqliteRunStore } from './stores/sqlite/runs.js';
 export { STEP4_TABLES_SCHEMA } from './stores/sqlite/schema.js';
 export {
@@ -46,4 +44,4 @@ export {
   openSqliteCopyReadOnly,
   secureJournalFilePermissions,
 } from './util/sqlite-support.js';
-export type { JournalOpenFaultSeam, JournalOpenStep } from './util/sqlite-support.js';
+export type { JournalOpenFaultSeam } from './util/sqlite-support.js';

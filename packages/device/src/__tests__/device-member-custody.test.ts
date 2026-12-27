@@ -15,7 +15,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DeviceCredentialStore } from '../daemon/device-credential-store';
-import type { DeviceCommandRunner } from '@byok-sdk/platform';
+import type { DeviceCommandRunner } from '../../../platform/src/util/system-command.js';
 import {
   DeviceMemberCustodyError,
   DeviceMemberRecords,
@@ -23,7 +23,10 @@ import {
   type DeviceMemberEntry,
 } from '../daemon/device-member-custody';
 import { MEMBER_STATE_DB_FILENAME, SqliteDeviceMemberStateStore } from '../daemon/device-member-state-store';
-import type { Win32CredentialBindings, Win32CredentialCallback } from '@byok-sdk/platform';
+import type {
+  Win32CredentialBindings,
+  Win32CredentialCallback,
+} from '../../../platform/src/platform/win32-credential-api.js';
 import { InMemoryDeviceMemberCustody, InMemoryDeviceMemberStateStore } from '../../../platform/src/__tests__/fixtures/credential-backend';
 
 const DEVICE = { tenantId: 'tenant-a', deviceId: 'device-1' };

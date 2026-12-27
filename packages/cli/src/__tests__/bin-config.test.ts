@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { argValue, ConfigError, hasFlag, loadConfig, positionalArgs, resolveStoreDir } from '../bin/config';
 import { OFFICIAL_LOCAL_AGENT_RELEASE } from '../bin/official-release';
 import { DeviceStore } from '@byok-sdk/device';
-import { defaultStoreDir } from '@byok-sdk/device';
+import { defaultStoreDir } from '../../../device/src/daemon/host-layout.js';
 
 async function tmpDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));

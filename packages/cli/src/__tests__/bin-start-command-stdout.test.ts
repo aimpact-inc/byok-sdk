@@ -7,21 +7,24 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentEvent } from '@byok-sdk/wire';
 import type { DaemonConfig } from '@byok-sdk/device';
 import type { Daemon } from '@byok-sdk/device';
-import type { DaemonEvent, DaemonEventListener } from '@byok-sdk/device';
+import type { DaemonEvent } from '@byok-sdk/device';
+import type { DaemonEventListener } from '../../../device/src/daemon/observer.js';
 import type { DaemonRecord } from '@byok-sdk/device';
 import {
-  AUDIT_LOG_TRIM_TARGET_LINES,
-  MAX_AUDIT_LOG_BYTES,
   auditLogPath,
   createAuditAppender,
   readAuditRecords,
   readLastEnvironmentRecord,
 } from '@byok-sdk/device';
+import {
+  AUDIT_LOG_TRIM_TARGET_LINES,
+  MAX_AUDIT_LOG_BYTES,
+} from '../../../device/src/daemon/audit-log.js';
 import { appendAuditRecord } from '../../../device/src/__tests__/fixtures/audit-records';
 import { runStartCommand } from '../bin/commands/start';
 import { runDoctorCommand } from '../bin/commands/doctor';
 import { runStatusCommand } from '../bin/commands/status';
-import type { ConnectControlResult } from '@byok-sdk/device/internal/cli-control';
+import type { ConnectControlResult } from '../../../device/src/daemon/control-client.js';
 import { createSupportBundle } from '../diagnostics/support-bundle';
 
 const dirs: string[] = [];

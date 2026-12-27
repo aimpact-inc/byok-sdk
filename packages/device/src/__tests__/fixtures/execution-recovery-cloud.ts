@@ -14,17 +14,18 @@ import {
   parseCanonicalTerminalReceipt,
 } from '@byok-sdk/host';
 import { tenantId } from '@byok-sdk/kernel';
+import type { DeviceDirectory, DeviceRecord, DeviceRegistration } from '@byok-sdk/store';
 import type {
-  DeviceDirectory,
-  DeviceRecord,
-  DeviceRegistration,
   DeviceRegistrationResult,
   InboundDedupStore,
-} from '@byok-sdk/store';
-import { ProcessLocalPairingCodeStore } from '@byok-sdk/store';
-import { createSqliteEmbeddedStores } from '@byok-sdk/store/sqlite';
+} from '../../../../store/src/stores/ports.js';
+import {
+  ProcessLocalPairingCodeStore,
+} from '../../../../store/src/stores/process-local/pairing-codes.js';
+import { createSqliteEmbeddedStores } from '../../../../store/src/stores/sqlite/index.js';
 import type { TenantId } from '@byok-sdk/kernel';
-import { PRESENCE_LEVELS, type PresenceStore, type TenantReadiness } from '@byok-sdk/store';
+import type { PresenceStore, TenantReadiness } from '@byok-sdk/store';
+import { PRESENCE_LEVELS } from '../../../../store/src/presence.js';
 import {
   AGENT_EGRESS_FRESH_SESSION_CAPABILITY,
   type AgentRef,

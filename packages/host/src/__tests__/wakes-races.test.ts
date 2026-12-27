@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createWebCrypto } from '../auth/web-crypto.js';
 import { tenantId } from '@byok-sdk/kernel';
-import { type SqliteEmbeddedStores, createSqliteEmbeddedStores } from '@byok-sdk/store/sqlite';
+import {
+  type SqliteEmbeddedStores,
+  createSqliteEmbeddedStores,
+} from '../../../store/src/stores/sqlite/index.js';
 import { WakeScheduler } from '../wakes/scheduler';
 import { WakeClosedError, type WakeConsumer } from '@byok-sdk/store';
 

@@ -9,7 +9,6 @@
 //   APPROVAL_EXTENSION_AREA -> dist/approval.d.ts
 //   Attempt -> dist/attempt.d.ts
 //   ByokCoreError -> dist/errors.d.ts
-//   CONTENT_HASH_PATTERN -> dist/digest.d.ts
 //   Change -> dist/run.d.ts
 //   Closing -> dist/attempt.d.ts
 //   CollectExpiredCounts -> dist/retention.d.ts
@@ -44,7 +43,6 @@
 //   MAX_COMMITS -> dist/attempt.d.ts
 //   MAX_DURATION_EXCEEDED_REASON_PREFIX -> dist/daemon/task-runner/constants.d.ts
 //   MAX_OUTPUT_BYTES_EXCEEDED_REASON_PREFIX -> dist/daemon/task-runner/constants.d.ts
-//   MAX_PENDING_APPROVALS_PER_TASK -> dist/daemon/task-runner/constants.d.ts
 //   MAX_RUN_TIME -> dist/run.d.ts
 //   MAX_SETTLED_HISTORY -> dist/approval.d.ts
 //   MAX_TRACKED_TASK_IDS -> dist/daemon/task-runner/constants.d.ts
@@ -92,7 +90,6 @@
 //   executionReport -> dist/daemon/task-runner/device-machine.d.ts
 //   forgetRun -> dist/run.d.ts
 //   hash -> dist/execution-core/canonical.d.ts
-//   isCanonicalTimestamp -> dist/time.d.ts
 //   isContentHash -> dist/digest.d.ts
 //   isCoreConflictError -> dist/errors.d.ts
 //   isCoreError -> dist/errors.d.ts
@@ -388,7 +385,6 @@ export declare const DEFAULT_MAX_CONCURRENT_TASKS = 16;
 export declare const DEFAULT_APPROVAL_TIMEOUT_MS: number;
 export declare const DEFAULT_SHUTDOWN_INTERRUPT_TIMEOUT_MS = 5000;
 export declare const AGENT_TERMINAL_EVIDENCE_MAX_ATTEMPTS = 3;
-export declare const MAX_PENDING_APPROVALS_PER_TASK = 16;
 export declare const MAX_TRACKED_TASK_IDS = 2000;
 export declare const MAX_DURATION_EXCEEDED_REASON_PREFIX = "resource limit exceeded: maxDurationMs";
 export declare const MAX_OUTPUT_BYTES_EXCEEDED_REASON_PREFIX = "resource limit exceeded: maxTaskOutputBytes";
@@ -597,7 +593,6 @@ export type DeviceDecision = {
 export declare function executionReport(execution: DeviceExecution): DeviceReport | null;
 export declare function decideDevice(current: DeviceExecution | null, input: DeviceInput): DeviceDecision;
 // ==== @byok-sdk/kernel dist/digest.d.ts ====
-export declare const CONTENT_HASH_PATTERN: RegExp;
 export type ContentHash = string & {
     readonly __byokContentHash: unique symbol;
 };
@@ -671,10 +666,10 @@ export { APPROVAL_EXTENSION_AREA, Idle, MAX_SETTLED_HISTORY, closedHeadApprovalB
 export type { HeadApproval, Verdict } from './approval.js';
 export { MAX_COMMITS, admits_calls, admits_output, offer, outcome, } from './attempt.js';
 export type { Attempt, Closing, Message, Outcome, Report, Settlement, } from './attempt.js';
-export { ACTIVITY_INGRESS_EXCEEDED_REASON_PREFIX, AGENT_TERMINAL_EVIDENCE_MAX_ATTEMPTS, DEFAULT_APPROVAL_TIMEOUT_MS, DEFAULT_MAX_CONCURRENT_READER_ATTEMPTS_PER_AGENT_HOME, DEFAULT_MAX_CONCURRENT_TASKS, DEFAULT_MAX_TASK_OUTPUT_BYTES, DEFAULT_SHUTDOWN_INTERRUPT_TIMEOUT_MS, MAX_DURATION_EXCEEDED_REASON_PREFIX, MAX_OUTPUT_BYTES_EXCEEDED_REASON_PREFIX, MAX_PENDING_APPROVALS_PER_TASK, MAX_TRACKED_TASK_IDS, PREPARED_CONTEXT_OVERFLOW_REASON_PREFIX, PREPARED_USAGE_UNAVAILABLE_REASON_PREFIX, } from './daemon/task-runner/constants.js';
+export { ACTIVITY_INGRESS_EXCEEDED_REASON_PREFIX, AGENT_TERMINAL_EVIDENCE_MAX_ATTEMPTS, DEFAULT_APPROVAL_TIMEOUT_MS, DEFAULT_MAX_CONCURRENT_READER_ATTEMPTS_PER_AGENT_HOME, DEFAULT_MAX_CONCURRENT_TASKS, DEFAULT_MAX_TASK_OUTPUT_BYTES, DEFAULT_SHUTDOWN_INTERRUPT_TIMEOUT_MS, MAX_DURATION_EXCEEDED_REASON_PREFIX, MAX_OUTPUT_BYTES_EXCEEDED_REASON_PREFIX, MAX_TRACKED_TASK_IDS, PREPARED_CONTEXT_OVERFLOW_REASON_PREFIX, PREPARED_USAGE_UNAVAILABLE_REASON_PREFIX, } from './daemon/task-runner/constants.js';
 export { DEVICE_MAX_WAITING_APPROVALS, DEVICE_SEALED_KEY_UNAVAILABLE, decideDevice, executionReport, } from './daemon/task-runner/device-machine.js';
 export type { DeviceDecision, DeviceEffect, DeviceExecution, DeviceInput, DeviceNotSteered, DeviceOffer, DeviceOpenFault, DeviceReport, DeviceVerdict, } from './daemon/task-runner/device-machine.js';
-export { CONTENT_HASH_PATTERN, contentHash, isContentHash } from './digest.js';
+export { contentHash, isContentHash } from './digest.js';
 export type { ContentHash } from './digest.js';
 export { ByokCoreError, CoreConflictError, isCoreConflictError, isCoreError } from './errors.js';
 export type { CoreErrorCode } from './errors.js';
@@ -690,7 +685,7 @@ export { TASK_STATES, TASK_TRANSITIONS } from './task-state.js';
 export type { TaskState } from './task-state.js';
 export { TENANT_ID_MAX_LENGTH, isTenantId, tenantId, tenantKey } from './tenant.js';
 export type { TenantId } from './tenant.js';
-export { assertCanonicalTimestamp, isCanonicalTimestamp } from './time.js';
+export { assertCanonicalTimestamp } from './time.js';
 // ==== @byok-sdk/kernel dist/principals.d.ts ====
 import type { TenantId } from './tenant.js';
 export interface DevicePrincipal {
@@ -967,5 +962,4 @@ export declare function tenantId(value: string): TenantId;
 export declare function isTenantId(value: unknown): value is TenantId;
 export declare function tenantKey(tenant: TenantId, ...parts: readonly string[]): string;
 // ==== @byok-sdk/kernel dist/time.d.ts ====
-export declare function isCanonicalTimestamp(value: unknown): value is string;
 export declare function assertCanonicalTimestamp(value: string, field: string): string;

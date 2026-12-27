@@ -20,15 +20,15 @@ import type { Server as HttpServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { type TaskEventsWake, pendingApproval } from '@byok-sdk/store';
 import {
   DEFAULT_TASK_EVENTS_WAKE_FALLBACK_MS,
-  type TaskEventsWake,
   createInProcessTaskEventsWake,
-  pendingApproval,
-} from '@byok-sdk/store';
+} from '../../../store/src/stores/in-process-wake.js';
 import { createWebCrypto } from '../auth/web-crypto.js';
 import { contentHash, tenantId } from '@byok-sdk/kernel';
-import { type MutableClock, createMutableClock } from '@byok-sdk/store';
+import { createMutableClock } from '@byok-sdk/store';
+import type { MutableClock } from '../../../store/src/stores.js';
 import {
   type AgentEventOrUnknown,
   createEnvelope,
@@ -51,7 +51,10 @@ import {
   isSqliteAvailable,
   openSqliteDatabase,
 } from '@byok-sdk/store/sqlite';
-import { type SqliteEmbeddedStores, createSqliteEmbeddedStores } from '@byok-sdk/store/sqlite';
+import {
+  type SqliteEmbeddedStores,
+  createSqliteEmbeddedStores,
+} from '../../../store/src/stores/sqlite/index.js';
 import { readTaskEvents, type TaskEventFacts, type TaskEventSources } from '../task-events';
 import {
   connectFakeDaemonLongPoll,

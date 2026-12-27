@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { ownedProcessGroupRecord } from '@byok-sdk/platform';
+import { ownedProcessGroupRecord } from '../../../platform/src/platform/process-tree.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, promises as fs, type BigIntStats, type Stats } from 'node:fs';
 import os from 'node:os';
@@ -15,28 +15,30 @@ import {
 import { setInstallPointer } from '../lifecycle/service-installation-receipt';
 import { installationHoldsStart, readServiceInstallationRecord } from '@byok-sdk/platform';
 import { collisionKey, SERVICE_PAYLOAD_MANIFEST, sha256File, writeServicePayloadManifest, type ServicePayloadManifest } from '../service-payload-manifest';
+import type { HeldServiceLifecycle, ManagedServiceLifecycle } from '@byok-sdk/platform';
 import {
-  type HeldServiceLifecycle,
-  type ManagedServiceLifecycle,
   type PlatformUnit,
   createManagedLifecycle,
-} from '@byok-sdk/platform';
-import { createLaunchdLifecycle } from '@byok-sdk/platform';
-import { createWindowsUserLifecycle } from '@byok-sdk/platform';
-import type { Runner } from '@byok-sdk/platform';
-import { PlatformCommandTimeoutError } from '@byok-sdk/platform';
+} from '../../../platform/src/lifecycle/managed-lifecycle.js';
+import { createLaunchdLifecycle } from '../../../platform/src/lifecycle/launchd.js';
+import { createWindowsUserLifecycle } from '../../../platform/src/lifecycle/windows-user.js';
+import type { Runner } from '../../../platform/src/util/exec-runner.js';
+import { PlatformCommandTimeoutError } from '../../../platform/src/util/command-timeouts.js';
 import { DRIFTED_MARKED_UNIT, memoryServiceFs } from '../../../platform/src/__tests__/support/service-fs';
-import { SERVICE_UNIT_MARKER, ServiceUnitError, withServiceOwnerGate } from '@byok-sdk/platform';
+import { ServiceUnitError } from '@byok-sdk/platform';
+import {
+  SERVICE_UNIT_MARKER,
+  withServiceOwnerGate,
+} from '../../../platform/src/lifecycle/service-unit.js';
 import * as daemonOwner from '../../../device/src/util/daemon-owner';
 import * as mutationGate from '../../../platform/src/util/path-mutation-gate';
 import * as secureDir from '../../../platform/src/util/secure-dir';
 import { acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
 import { PathMutationGateBusyError, acquirePathMutationGate } from '@byok-sdk/platform';
-import {
-  OwnedProcessLedger,
-  type OwnedProcessReconciliation,
-  OwnedProcessResidueError,
-} from '@byok-sdk/device';
+import { OwnedProcessLedger, OwnedProcessResidueError } from '@byok-sdk/device';
+import type {
+  OwnedProcessReconciliation,
+} from '../../../device/src/daemon/owned-process-ledger.js';
 import { AgentHomeLeaseHeldError } from '@byok-sdk/device';
 import { useInProcessServiceLifecycleGate } from '../../../platform/src/__tests__/support/service-lifecycle-gate';
 

@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createByokServer, WakeClosedError, WakeConflictError, WakeHookMissingError, WAKE_MAX_FUTURE_MS, type ByokServer, type DueWake } from '../server';
-import { createSqliteEmbeddedStores } from '@byok-sdk/store/sqlite';
+import { createSqliteEmbeddedStores } from '../../../store/src/stores/sqlite/index.js';
 import { createWebCrypto } from '../auth/web-crypto.js';
 import { tenantId } from '@byok-sdk/kernel';
-import { WAKE_RETENTION_MS } from '@byok-sdk/store';
+import { WAKE_RETENTION_MS } from '../../../store/src/wakes/types.js';
 
 const NOW = Date.UTC(2026, 0, 1);
 const deferred = () => { let resolve!: () => void; const promise = new Promise<void>(r => { resolve = r; }); return { promise, resolve }; };

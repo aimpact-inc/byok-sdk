@@ -39,7 +39,8 @@ import {
   type SqliteLocalTaskJournalOptions,
 } from '../daemon/journal/sqlite-journal';
 import { TASK_ENVELOPE_ROWS } from '../daemon/journal/journal-store';
-import { type JournalOpenStep, openJournalDatabase } from '@byok-sdk/store/sqlite';
+import { openJournalDatabase } from '@byok-sdk/store/sqlite';
+import type { JournalOpenStep } from '../../../store/src/util/sqlite-support.js';
 
 const IDENTITY: JournalIdentity = { tenantId: 'tenant-a', productId: 'test-product', deviceId: 'dev_1' };
 

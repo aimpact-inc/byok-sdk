@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { checkAgentMemoryHome } from '@byok-sdk/device';
+import { checkAgentMemoryHome } from '../../../device/src/daemon/agent-memory-home-check.js';
 import { MOST_RESIDENT_BYTES } from '@byok-sdk/wire';
 import { validateAgentMemoryPath } from '@byok-sdk/wire/agent-memory';
 import { type ExecutionTemplate, type Routine, occurrenceIntentKey } from '@byok-sdk/host';

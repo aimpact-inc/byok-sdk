@@ -31,7 +31,6 @@ import {
   SEALED_SPLIT_TABLE,
   type SealableMessageType,
   TASK_CONTEXT_CAPABILITY,
-  TASK_FAIL_REASON_MAX_BYTES,
   type TaskSealing,
   VERSION,
   createEnvelope,
@@ -41,6 +40,7 @@ import {
   isSealedTaskPlainOutput,
   steerRefusalEnvelopeId,
 } from '@byok-sdk/wire';
+import { TASK_FAIL_REASON_MAX_BYTES } from '../../../wire/src/failure-reason.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
 import { CursorStore } from '../daemon/cursor-store';

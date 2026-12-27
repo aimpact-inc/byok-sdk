@@ -34,12 +34,8 @@ export {
 export type { PersonalHostPaths } from './personal-host-device.js';
 export {
   assertPiPreparedProviderProfile,
-  assertProviderCustodyIdle,
-  buildPiProviderChildEnvironment,
   parsePiProviderLauncherOptions,
-  readProviderCustodySnapshot,
   runPiProviderLauncher,
-  startPiProvider,
 } from './pi-provider-launcher-core.js';
 export { SdkHostingAssetsMissingError, resolveSdkHosting } from './sdk-hosting.js';
 export type { SdkHosting, SdkHostingOptions } from './sdk-hosting.js';

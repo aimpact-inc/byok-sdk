@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type AgentMessagePublishPlainPayload, createEnvelope } from '@byok-sdk/wire';
 import { createByokServer, createHmacTokenSigner, type ByokServer } from '../server';
 import { TaskEventRelay } from '../relay';
-import { ProcessLocalAgentMessageDraftStore } from '@byok-sdk/store';
+import {
+  ProcessLocalAgentMessageDraftStore,
+} from '../../../store/src/stores/process-local/agent-message-draft.js';
 import { connectFakeDaemonLongPoll, startServer, stopServer, type FakeLongPollDaemon } from './test-support';
 
 const agentRef = { agentId: 'draft-agent', profileRevision: '1' };

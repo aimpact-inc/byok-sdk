@@ -4,7 +4,7 @@
  * field of the schema fails the first test until it is classified here and in
  * `sealed-comparison.ts`.
  */
-import { SealedTaskInputSchema } from '@byok-sdk/wire';
+import { SealedTaskInputSchema } from '../../../wire/src/sealed-payload.js';
 import { describe, expect, it } from 'vitest';
 import { sameSealedProjection } from '../sealed-comparison';
 

@@ -8,7 +8,6 @@ export type {
 } from './agent-message-draft.js';
 export { canonicalReportJson, stableJson, terminalReceiptKey } from './attempt-report.js';
 export type { ParsedTerminalReceipt } from './attempt-report.js';
-export { decideStoredAttempt } from './attempt-transition.js';
 export { BLOB_URL_TTL_MS } from './blob-url-ttl.js';
 export { BOARD_STATUSES } from './board.js';
 export type { BoardItem, BoardItemInput, BoardListQuery } from './board.js';
@@ -49,10 +48,8 @@ export type { MailboxWake } from './mailbox-wake.js';
 export type { MailboxCursorState, MailboxMessage, MailboxStore } from './mailbox.js';
 export {
   DEFAULT_MAINTENANCE_LIMIT,
-  DEFAULT_PROOF_RECEIPT_RETENTION_MS,
   DEFAULT_RETENTION_POLICY,
   MAINTENANCE_STEPS,
-  PROOF_RECEIPT_RETENTION_FLOOR_MS,
   resolveProofReceiptRetention,
   resolveRetentionPolicy,
 } from './maintenance.js';
@@ -61,27 +58,22 @@ export type {
   MaintenanceReport,
   MaintenanceStep,
   MaintenanceStepReport,
-  ProofReceiptRetentionAuthority,
   ProofReceiptRetentionOptions,
   ResolvedProofReceiptRetention,
   RetentionPolicy,
 } from './maintenance.js';
 export { CORE_PORT_METHODS } from './ports-contract.js';
-export { PRESENCE_LEVELS } from './presence.js';
 export type {
-  PresenceHarnessFact,
   PresenceHint,
   PresenceLevel,
-  PresenceRuntimeCapabilities,
   PresenceStore,
   TenantReadiness,
   TenantReadinessPresence,
 } from './presence.js';
 export { STORAGE_ERROR_CODES, STORAGE_ERROR_HTTP_STATUS } from './quota.js';
 export type { StorageErrorCode, StorageReservation, TenantStorageEntitlement } from './quota.js';
-export { RateLimiter } from './rate-limiter.js';
 export type { RateLimiterOptions } from './rate-limiter.js';
-export { RECEIPT_RETENTION, REQUEST_RECEIPT_PREFIXES } from './receipt-retention.js';
+export { REQUEST_RECEIPT_PREFIXES } from './receipt-retention.js';
 export {
   NEWEST_FIRST,
   RunNotFoundError,
@@ -120,22 +112,12 @@ export type {
   WakingRow,
 } from './run-store.js';
 export { sameSealedProjection } from './sealed-comparison.js';
-export type {
-  ByokServerStorage,
-  LocalStoreId,
-  StoreCompatibility,
-  StoreCompatibilityVerdict,
-} from './store-compatibility.js';
+export type { ByokServerStorage, StoreCompatibility, StoreCompatibilityVerdict } from './store-compatibility.js';
 export { CORE_STORE_NAMES } from './stores.js';
-export type { Clock, CoreStoreName, CoreStores, MutableClock } from './stores.js';
-export {
-  DEFAULT_TASK_EVENTS_WAKE_FALLBACK_MS,
-  createInProcessMailboxWake,
-  createInProcessTaskEventsWake,
-} from './stores/in-process-wake.js';
+export type { Clock, CoreStores } from './stores.js';
+export { createInProcessMailboxWake } from './stores/in-process-wake.js';
 export { CLOUD_PORT_METHODS } from './stores/ports-contract.js';
 export {
-  CLOUD_STORE_NAMES,
   DEDUP_RING_CAPACITY,
   NONCE_TTL_MS,
   TASK_ABANDON_CAUSES,
@@ -149,27 +131,17 @@ export type {
   BlobDeclaration,
   BlobObservation,
   BlobReadErrorCode,
-  BlobReadResult,
   CloudBlobStore,
   CloudStores,
   DeviceDirectory,
   DeviceRecord,
   DeviceRegistration,
-  DeviceRegistrationResult,
-  InboundDedupStore,
-  InboundRateLimiter,
   PairingCodeInfo,
   PairingEnrollmentInput,
   PairingEnrollmentResult,
-  RateLimitUnit,
   RequestReceipt,
   RequestReceiptStore,
   SteerRefusalRecord,
-  StoreAgentRef,
-  StoredAgentEgressPayload,
-  StoredClaimedExecutor,
-  StoredHarnessInfo,
-  StoredRuntimeCapabilities,
   TaskAbandonCause,
   TaskAttempt,
   TaskAttemptCounts,
@@ -179,10 +151,7 @@ export type {
   TaskAttemptStore,
 } from './stores/ports.js';
 export { ProcessLocalSaasHostStore, createProcessLocalSaasHostStore } from './stores/process-local-saas-host.js';
-export { ProcessLocalAgentMessageDraftStore } from './stores/process-local/agent-message-draft.js';
 export { ProcessLocalDeviceAssertionReplayAuthority } from './stores/process-local/device-assertion-replay.js';
-export { ProcessLocalPairingCodeStore } from './stores/process-local/pairing-codes.js';
-export { ProcessLocalPresenceStore } from './stores/process-local/presence.js';
 export type {
   CapabilityActor,
   DesensitizedTenantAccount,
@@ -213,7 +182,6 @@ export type {
   TaskRedactionCodec,
   TaskRedactionResult,
   TaskRedactionStore,
-  TaskRedactionStoreInput,
   TaskRedactionTaskResult,
 } from './task-redaction.js';
 export { tenantStoresFor } from './tenant-stores.js';
@@ -225,7 +193,7 @@ export type {
   TenantStores,
 } from './tenant-stores.js';
 export { TRUTH_RECORD_KINDS } from './truth.js';
-export type { TruthManifestQuery, TruthRecord, TruthRecordKind, TruthStore } from './truth.js';
+export type { TruthManifestQuery, TruthRecord, TruthRecordKind } from './truth.js';
 export {
   TRUTH_MANIFEST_MAX_LIMIT,
   TRUTH_REQUEST_ID_MAX_LENGTH,
@@ -238,17 +206,14 @@ export type {
   PreparedTruthWrite,
   TruthBodyInput,
   TruthCommitInput,
-  TruthCommitResponse,
-  TruthCommitResult,
   TruthCommitter,
   TruthObjectDownloads,
   TruthRecordMetadata,
 } from './truth/contract.js';
-export { TruthCommitError, isTruthCommitError } from './truth/errors.js';
+export { isTruthCommitError } from './truth/errors.js';
 export type { StoredWake, WakeStore } from './wakes/store.js';
 export {
   WAKE_MAX_FUTURE_MS,
-  WAKE_RETENTION_MS,
   WAKE_WAIT_MS,
   WakeClosedError,
   WakeConflictError,

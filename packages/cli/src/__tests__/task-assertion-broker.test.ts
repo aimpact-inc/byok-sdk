@@ -16,14 +16,14 @@ import {
 import { type Daemon, type DaemonConfig, buildDaemonWithAdapters } from '../../../device/src/daemon/create-daemon';
 import * as agentMemory from '../../../device/src/daemon/agent-memory';
 import * as deviceAssertionSigner from '../../../device/src/daemon/device-assertion-signer';
+import { ControlError } from '@byok-sdk/device/internal/cli-control';
 import {
   ASSERTION_AUDIENCE_MAX_BYTES,
   type AssertionIssueResult,
-  ControlError,
   TASK_ASSERTION_CONTEXT_TOKEN_MAX_BYTES,
   TASK_ASSERTION_ISSUE_ERROR_CODES,
   type TaskAssertionIssueResult,
-} from '@byok-sdk/device/internal/cli-control';
+} from '../../../device/src/daemon/control-protocol.js';
 import { type ControlClient, connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { auditLogPath, createAuditAppender } from '@byok-sdk/device';
 import { createDaemonRecordProjector } from '@byok-sdk/device';
@@ -32,7 +32,7 @@ import type { DaemonEvent } from '@byok-sdk/device';
 import type { RuntimeCapabilities } from '@byok-sdk/runtime';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
-import { DEFAULT_AGENT_EGRESS_POLICY } from '@byok-sdk/device';
+import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
 import { FRESH_OFFER } from '../../../device/src/__tests__/fixtures/fresh-offer';
 import { hostToolsetToken, reservedMcpContext, reservedMcpToken } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { requestTaskAssertion } from '@byok-sdk/device';

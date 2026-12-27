@@ -18,7 +18,7 @@ import { observationOf } from '../../../runtime/src/__tests__/fixtures/mcp-obser
 import { startPreparedOperation, type PreparedOperationResources } from './fixtures/prepared-operation';
 import { StubRuntimeAdapter } from './fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
-import { DEFAULT_AGENT_EGRESS_POLICY } from '@byok-sdk/device';
+import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
 import { FRESH_OFFER } from '../../../device/src/__tests__/fixtures/fresh-offer';
 
 /**

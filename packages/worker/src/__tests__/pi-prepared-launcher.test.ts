@@ -29,9 +29,11 @@ import {
   type McpToolsetServerObservation,
   bindMcpToolsetServerObservation,
 } from '@byok-sdk/runtime';
-import { probeMcpServer } from '@byok-sdk/device';
-import { McpToolsetRegistry } from '@byok-sdk/device';
-import { createPreparedToolSurfaceAssembler } from '@byok-sdk/device';
+import { probeMcpServer } from '../../../device/src/daemon/mcp-tools-probe.js';
+import { McpToolsetRegistry } from '../../../device/src/daemon/toolset-registry.js';
+import {
+  createPreparedToolSurfaceAssembler,
+} from '../../../device/src/daemon/prepared-tool-surface.js';
 import { PiAdapter, type PiAdapterOptions } from '../adapters/pi/pi-adapter';
 import { PREPARED_PROJECTION_COMPARED_MODEL_FIELDS } from '../bin/pi-prepared-host';
 import { resolvePinnedPiRuntimeIdentity, createPiInputPreparationCompiler } from '../adapters/pi/input-preparation';
@@ -39,7 +41,8 @@ import { canonicalPreparedValue } from '../adapters/pi/prepared-request';
 import { parsePiMcpEnvironment } from '../adapters/pi/mcp-environment';
 import { type ModelProviderProfile, parseModelProviderProfile } from '@byok-sdk/runtime';
 import { buildPiPreparedArgs, buildPiProviderProjection } from '../pi-provider-projection';
-import { buildPiProviderChildEnvironment, parsePiProviderLauncherOptions } from '@byok-sdk/cli';
+import { parsePiProviderLauncherOptions } from '@byok-sdk/cli';
+import { buildPiProviderChildEnvironment } from '../../../cli/src/pi-provider-launcher-core.js';
 import { PI_MODEL_FIXTURE } from '../../../runtime/src/fixtures/pi-model-config';
 
 /**

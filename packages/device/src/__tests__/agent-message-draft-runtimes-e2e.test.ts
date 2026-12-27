@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentMessagePublishPlainPayload, Envelope } from '@byok-sdk/wire';
-import type { AgentMessageDraftEvent } from '@byok-sdk/host';
+import type { AgentMessageDraftEvent } from '../../../host/src/types.js';
 import { ClaudeAdapter } from '@byok-sdk/worker/claude';
 import { CodexAdapter } from '@byok-sdk/worker/codex';
 import { GrokAdapter } from '@byok-sdk/worker/grok';

@@ -3,11 +3,11 @@ import {
   type ClaimedExecutor,
   HarnessIdSchema,
   type HarnessInfo,
-  HarnessInventorySchema,
   type HarnessSelection,
   VERSION,
   createEnvelope,
 } from '@byok-sdk/wire';
+import { HarnessInventorySchema } from '../../../../wire/src/messages-conn.js';
 import { projectTerminalResult } from '../../terminal-result';
 import { handleInboundEnvelope } from '../../inbound';
 import { AGENT_HOME_CONTRACT_CAPABILITY } from '../../cloud';

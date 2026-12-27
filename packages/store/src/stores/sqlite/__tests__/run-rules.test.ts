@@ -3,12 +3,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runRunStoreConformance } from '@byok-sdk/conformance';
 import {
-  attemptReportFromEnvelopeJson,
   createWebCrypto,
-  encodeCanonicalRunMailbox,
   handleInboundEnvelope,
   parseCanonicalTerminalReceipt,
 } from '@byok-sdk/host';
+import {
+  attemptReportFromEnvelopeJson,
+  encodeCanonicalRunMailbox,
+} from '../../../../../host/src/terminal-result.js';
 import { tenantStoresFor } from '../../../tenant-stores.js';
 import { createInProcessMailboxWake } from '../../in-process-wake.js';
 import { VERSION, createEnvelope, decodeEnvelope, encodeEnvelope } from '@byok-sdk/wire';

@@ -12,8 +12,8 @@ import {
   ExecutionRecordAccumulator,
   type ExecutionRecordGap,
   MAX_OPEN_TOOL_CALLS,
-} from '@byok-sdk/device';
-import { DaemonObserver, MAX_TRACKED_TASKS } from '@byok-sdk/device';
+} from '../../../device/src/daemon/execution-record.js';
+import { DaemonObserver, MAX_TRACKED_TASKS } from '../../../device/src/daemon/observer.js';
 import { type DaemonEvent, createDaemonRecordProjector } from '@byok-sdk/device';
 import type { SessionEvidence } from '@byok-sdk/runtime';
 

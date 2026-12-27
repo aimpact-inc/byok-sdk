@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY, VERSION, createEnvelope } from '@byok-sdk/wire';
 import { createWebCrypto } from '../auth/web-crypto.js';
 import { composeFacadeStores, serverTenantId } from '@byok-sdk/store/sqlite';
-import { ProcessLocalPresenceStore } from '@byok-sdk/store';
+import { ProcessLocalPresenceStore } from '../../../store/src/stores/process-local/presence.js';
 import { createByokServer, type ByokServer } from '../server';
 import { connectFakeDaemonLongPoll, nextEnvelope, sendOne, startServer, stopServer, waitFor, TEST_AGENT_DISPATCH } from './test-support';
 

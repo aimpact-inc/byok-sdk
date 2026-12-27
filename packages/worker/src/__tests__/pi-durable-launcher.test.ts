@@ -19,10 +19,11 @@ import {
 import { parseModelProviderProfile } from '@byok-sdk/runtime';
 import { PI_MODEL_FIXTURE } from '../../../runtime/src/fixtures/pi-model-config';
 import { buildPiPreparedArgs, buildPiProviderProjection, piProjectionProviderId } from '../pi-provider-projection';
-import { buildPiProviderChildEnvironment, parsePiProviderLauncherOptions } from '@byok-sdk/cli';
+import { parsePiProviderLauncherOptions } from '@byok-sdk/cli';
+import { buildPiProviderChildEnvironment } from '../../../cli/src/pi-provider-launcher-core.js';
 import { projectPiMcpEnvironment } from '../adapters/pi/mcp-environment';
 import { testRuntimeEnv } from '../../../device/src/__tests__/fixtures/runtime-env';
-import { probeMcpServer } from '@byok-sdk/device';
+import { probeMcpServer } from '../../../device/src/daemon/mcp-tools-probe.js';
 import type { ToolAuthorizationGate } from '@byok-sdk/runtime';
 vi.mock('node:child_process', { spy: true });
 const ownedGroups=new Set<number>();

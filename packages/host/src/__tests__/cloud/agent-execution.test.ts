@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   HARNESS_SERVICE_TIER_CAPABILITY,
-  RESULT_SCHEMA_MAX_BYTES,
   SKILL_SELECTION_CAPABILITY,
   checkResultSchema,
 } from '@byok-sdk/wire';
+import { RESULT_SCHEMA_MAX_BYTES } from '../../../../wire/src/result-schema.js';
 import { AgentExecutionInputSchema } from '../../agent-execution';
 import { TEST_HARNESSES, TENANT_A, createHarness } from './support/harness';
 

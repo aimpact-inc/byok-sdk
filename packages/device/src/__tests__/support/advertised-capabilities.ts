@@ -1,4 +1,4 @@
-import { WIRE_ADDITIONS } from '@byok-sdk/wire';
+import { WIRE_ADDITIONS } from '../../../../wire/src/wire-additions.js';
 
 /**
  * Every device flag a `WIRE_ADDITIONS` row names. A TaskRunner test that is not

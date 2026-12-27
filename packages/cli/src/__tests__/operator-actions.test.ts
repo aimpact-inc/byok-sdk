@@ -12,20 +12,17 @@ import {
   quarantineDeviceOperationalHealth,
   releaseAgentHomeLeases,
 } from '../diagnostics/operator-actions';
-import { currentAgentHomeLeaseWriter } from '@byok-sdk/device';
+import { currentAgentHomeLeaseWriter } from '../../../device/src/agent-home-writer.js';
 import { DeviceStore } from '@byok-sdk/device';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
 import { AgentMessageOutbox } from '@byok-sdk/device';
 import { OPERATIONAL_HEALTH_FILENAME } from '@byok-sdk/device';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
-import { currentBootId } from '@byok-sdk/platform';
-import {
-  OWNED_PROCESSES_DIRECTORY,
-  OwnedProcessLedger,
-  OwnedProcessResidueError,
-} from '@byok-sdk/device';
-import { readProcessTable } from '@byok-sdk/platform';
+import { currentBootId } from '../../../platform/src/platform/process-tree.js';
+import { OwnedProcessLedger, OwnedProcessResidueError } from '@byok-sdk/device';
+import { OWNED_PROCESSES_DIRECTORY } from '../../../device/src/daemon/owned-process-ledger.js';
+import { readProcessTable } from '../../../platform/src/platform/process-table.js';
 
 vi.mock('../../../device/src/daemon/control-client', () => ({ connectControlClient: vi.fn() }));
 let root: string;

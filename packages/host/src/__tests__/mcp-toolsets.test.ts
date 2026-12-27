@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   CONFIGURED_TOOLSETS_MAX_ITEMS,
-  ConfiguredToolsetsSchema,
-  MESSAGE_PAYLOAD_SCHEMAS,
   ToolsetIdSchema,
   collidingMcpToolsetServerName,
   createEnvelope,
 } from '@byok-sdk/wire';
+import { ConfiguredToolsetsSchema } from '../../../wire/src/messages-conn.js';
+import { MESSAGE_PAYLOAD_SCHEMAS } from '../../../wire/src/messages.js';
 import {
   declareReadToolset,
   inspectOperation,
@@ -15,7 +15,7 @@ import {
   type HostEvidence,
   type Operation,
 } from '../extension-preview';
-import { ConnHelloPayloadSchema } from '@byok-sdk/wire';
+import { ConnHelloPayloadSchema } from '../../../wire/src/messages-conn.js';
 
 const AGENT_REF = { agentId: 'agent-1', profileRevision: 'rev-1' };
 const RESUME_SESSION = { mode: 'resume', sessionRef: 'session-1' } as const;

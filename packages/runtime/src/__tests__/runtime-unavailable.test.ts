@@ -1,4 +1,5 @@
-import { RUNTIME_UNAVAILABLE_CAUSES, type RuntimeUnavailableCause } from '@byok-sdk/wire';
+import type { RuntimeUnavailableCause } from '@byok-sdk/wire';
+import { RUNTIME_UNAVAILABLE_CAUSES } from '../../../wire/src/constants.js';
 import { describe, expect, it } from 'vitest';
 import { runtimeUnavailableForDetection, runtimeUnavailableRetryable } from '../runtime-unavailable';
 import type { RuntimeDetectResult } from '../types';

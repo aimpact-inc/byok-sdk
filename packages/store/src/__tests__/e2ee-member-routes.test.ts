@@ -6,9 +6,9 @@ import { generateKeyPairSync, randomUUID, sign, type KeyObject } from 'node:cryp
 import {
   type ByokCloudOptions,
   CLOUD_CAPABILITIES,
-  capabilityDeclarationForPorts,
   fullCapabilityDeclaration,
 } from '@byok-sdk/host';
+import { capabilityDeclarationForPorts } from '../../../host/src/capabilities.js';
 import { TRUTH_REQUEST_ID_MAX_LENGTH } from '../truth/contract.js';
 import type { TenantId } from '@byok-sdk/kernel';
 import {

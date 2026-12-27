@@ -360,7 +360,7 @@ describe('SDK-owned Agent home contract', () => {
     const ownerId = 'store-product:stable-owner';
     // Another process of the same owner (a running daemon beside a memory export): its own SDK copy, so its own registry.
     vi.resetModules();
-    (await import('@byok-sdk/platform')).setPosixGateRootForTests(gateRoot);
+    (await import('../../../platform/src/util/path-mutation-gate.js')).setPosixGateRootForTests(gateRoot);
     const other = await import('../agent-home');
     const running = await new other.AgentHomeManager({ hostStorageRoot: root,
       leaseManager: new other.AgentHomeLeaseManager({ ownerId }) }).acquire(ref('one'));
@@ -521,7 +521,7 @@ describe('SDK-owned Agent home contract', () => {
       // export beside a running daemon is: its acquire runs while this one
       // holds a synced temp file, before the link.
       vi.resetModules();
-      (await import('@byok-sdk/platform')).setPosixGateRootForTests(gateRoot);
+      (await import('../../../platform/src/util/path-mutation-gate.js')).setPosixGateRootForTests(gateRoot);
       const second = await import('../agent-home');
       const other = await new second.AgentHomeManager({ hostStorageRoot: root,
         leaseManager: new second.AgentHomeLeaseManager({ ownerId }) }).acquire(ref('one'));

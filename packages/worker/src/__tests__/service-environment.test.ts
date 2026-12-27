@@ -4,8 +4,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { composeRuntimeEnvironment } from '../runtime/environment';
-import { captureAndApply } from '@byok-sdk/platform';
-import { LOGIN_SHELL_SEED_PATH, captureLoginShellSnapshot } from '@byok-sdk/platform';
+import { captureAndApply } from '../../../platform/src/lifecycle/service-environment.js';
+import {
+  LOGIN_SHELL_SEED_PATH,
+  captureLoginShellSnapshot,
+} from '../../../platform/src/login-shell-environment.js';
 import { testRuntimeEnv } from '../../../device/src/__tests__/fixtures/runtime-env';
 import { resolveBunBin } from '../../../platform/src/__tests__/support/test-bun-bin';
 

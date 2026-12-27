@@ -4,7 +4,8 @@ import type { Server as HttpServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createInProcessTaskEventsWake, isCloudError } from '@byok-sdk/store';
+import { isCloudError } from '@byok-sdk/store';
+import { createInProcessTaskEventsWake } from '../../../store/src/stores/in-process-wake.js';
 import { tenantId } from '@byok-sdk/kernel';
 import { type AgentEventOrUnknown, type Envelope, createEnvelope } from '@byok-sdk/wire';
 import {

@@ -42,7 +42,6 @@
 //   AgentEgressReliablePayloadSchema -> dist/messages-agent.d.ts
 //   AgentEvent -> dist/agent-event.d.ts
 //   AgentEventOrUnknown -> dist/agent-event.d.ts
-//   AgentEventSchema -> dist/agent-event.d.ts
 //   AgentEventSpill -> dist/agent-event.d.ts
 //   AgentHomeAccess -> dist/messages-task-offer.d.ts
 //   AgentHomeProjectionAgentRefSchema -> dist/messages-common.d.ts
@@ -55,7 +54,6 @@
 //   AgentHomeProjectionProfileRevisionSchema -> dist/agent-home-projection.d.ts
 //   AgentHomeProjectionReadback -> dist/http-api.d.ts
 //   AgentHomeProjectionReadbackSchema -> dist/http-api.d.ts
-//   AgentHomeProjectionValue -> dist/agent-home-projection.d.ts
 //   AgentHomeProjectionValueSchema -> dist/agent-home-projection.d.ts
 //   AgentInputPreparationPayload -> dist/messages-agent.d.ts
 //   AgentInputPreparationPayloadSchema -> dist/messages-agent.d.ts
@@ -119,24 +117,19 @@
 //   ChallengeResponseSchema -> dist/http-api.d.ts
 //   ClaimedExecutor -> dist/messages-common.d.ts
 //   ClaimedExecutorSchema -> dist/messages-common.d.ts
-//   ConfiguredToolsetsSchema -> dist/messages-conn.d.ts
 //   ConfirmableAction -> dist/bot-turn-outcome.d.ts
 //   ConnHelloPayload -> dist/messages-conn.d.ts
-//   ConnHelloPayloadSchema -> dist/messages-conn.d.ts
 //   ContentReadPolicy -> dist/agent-egress.d.ts
 //   CreateBlobRequestSchema -> dist/http-api.d.ts
 //   CreateBlobResponse -> dist/http-api.d.ts
 //   CreateRoutineAction -> dist/bot-turn-outcome.d.ts
 //   DAEMON_TO_SERVER_TYPES -> dist/messages.d.ts
-//   DECLINE_CODES -> dist/messages-task-lifecycle.d.ts
 //   DEFAULT_MAX_INLINE_EVENT_BYTES -> dist/constants.d.ts
 //   DEVICE_ASSERTION_AUDIENCE_MAX_BYTES -> dist/device-assertion.d.ts
 //   DEVICE_ASSERTION_DEFAULT_TTL_MS -> dist/device-assertion.d.ts
-//   DEVICE_ASSERTION_DOMAIN_PREFIX -> dist/device-assertion.d.ts
 //   DEVICE_ASSERTION_MAX_TTL_MS -> dist/device-assertion.d.ts
 //   DEVICE_ASSERTION_SCHEMA_ID -> dist/device-assertion.d.ts
 //   DEVICE_NOT_REGISTERED_CODE -> dist/http-api.d.ts
-//   DEVICE_PROOF_DOMAIN_PREFIX -> dist/attestation.d.ts
 //   DEVICE_PROOF_HEADER -> dist/attestation.d.ts
 //   DEVICE_PROOF_SCHEMA_ID -> dist/attestation.d.ts
 //   DefaultModelSelectionMode -> dist/messages-conn.d.ts
@@ -151,7 +144,6 @@
 //   DeviceProofProtectedClaims -> dist/attestation.d.ts
 //   DeviceProofProtectedClaimsSchema -> dist/attestation.d.ts
 //   DeviceProofVerifier -> dist/attestation.d.ts
-//   E2EE_MEMBER_CHAIN_OPS -> dist/e2ee-member.d.ts
 //   E2EE_MEMBER_CHAIN_READ_MAX_ENTRIES -> dist/e2ee-member.d.ts
 //   E2EE_SCOPE_ID_MAX_LENGTH -> dist/e2ee-member.d.ts
 //   E2EE_SCOPE_KEY_PACKAGE_PAGE_MAX -> dist/e2ee-member.d.ts
@@ -177,12 +169,9 @@
 //   ExecutionTarget -> dist/messages-task-offer.d.ts
 //   ExecutionTargetSchema -> dist/messages-task-offer.d.ts
 //   HARNESS_SERVICE_TIER_CAPABILITY -> dist/capability-constants.d.ts
-//   HARNESS_SERVICE_TIER_MAX_LENGTH -> dist/capability-constants.d.ts
-//   HARNESS_SERVICE_TIER_TOKEN -> dist/capability-constants.d.ts
 //   HARNESS_TODO_TOOLS -> dist/agent-event.d.ts
 //   HarnessIdSchema -> dist/messages-common.d.ts
 //   HarnessInfo -> dist/messages-conn.d.ts
-//   HarnessInventorySchema -> dist/messages-conn.d.ts
 //   HarnessSelection -> dist/messages-task-offer.d.ts
 //   HarnessTodoTool -> dist/agent-event.d.ts
 //   HostOfferPlainPayload -> dist/host-offer-input.d.ts
@@ -203,14 +192,12 @@
 //   InputPreparationModelSchema -> dist/input-preparation.d.ts
 //   InputPreparationOfferBinding -> dist/input-preparation.d.ts
 //   InputPreparationOfferBindingSchema -> dist/input-preparation.d.ts
-//   InputPreparationOptionsSchema -> dist/input-preparation.d.ts
 //   InputPreparationReadback -> dist/http-api.d.ts
 //   InputPreparationReadbackSchema -> dist/http-api.d.ts
 //   InputPreparationReadinessReason -> dist/input-preparation.d.ts
 //   InputPreparationReceiptSummary -> dist/input-preparation.d.ts
 //   InputPreparationRejectionReason -> dist/input-preparation.d.ts
 //   InputPreparationRejectionReasonSchema -> dist/input-preparation.d.ts
-//   InputPreparationSelection -> dist/input-preparation.d.ts
 //   InputPreparationSelectionSchema -> dist/input-preparation.d.ts
 //   InputPreparationStatusQuerySchema -> dist/http-api.d.ts
 //   JsonObject -> dist/attestation.d.ts
@@ -225,7 +212,6 @@
 //   MCP_OBSERVATION_INDEX_MAX_ENTRIES -> dist/constants.d.ts
 //   MCP_OBSERVATION_MAX_STRUCTURED_BYTES -> dist/constants.d.ts
 //   MEMBER_KEY_PATH -> dist/http-api.d.ts
-//   MESSAGE_PAYLOAD_SCHEMAS -> dist/messages.d.ts
 //   MESSAGE_TYPES -> dist/messages.d.ts
 //   MOST_IMAGE_BYTES -> dist/messages-common.d.ts
 //   MOST_RESIDENT_BYTES -> dist/constants.d.ts
@@ -245,16 +231,12 @@
 //   PAIRING_SUPERSEDED_CODE -> dist/http-api.d.ts
 //   PAIR_REQUEST_DEVICE_NAME_MAX_LENGTH -> dist/http-api.d.ts
 //   PAIR_RESPONSE_DEVICE_ID_MAX_LENGTH -> dist/http-api.d.ts
-//   PAIR_RESPONSE_TENANT_ID_MAX_LENGTH -> dist/http-api.d.ts
-//   PREPARED_AGENT_MEMORY_MODES -> dist/capability-constants.d.ts
 //   PROVIDER_ENUM_MAX -> dist/bot-turn-outcome.d.ts
-//   PROVIDER_MODEL_CAPABILITIES -> dist/provider-profile-binding.d.ts
 //   PUT_OPERATION -> dist/e2ee-member.d.ts
 //   PairRequest -> dist/http-api.d.ts
 //   PairRequestSchema -> dist/http-api.d.ts
 //   PairResponse -> dist/http-api.d.ts
 //   PairResponseSchema -> dist/http-api.d.ts
-//   PairResponseTenantIdSchema -> dist/http-api.d.ts
 //   PairSupersededResponse -> dist/http-api.d.ts
 //   PairSupersededResponseSchema -> dist/http-api.d.ts
 //   PairingCodeInvalidResponse -> dist/http-api.d.ts
@@ -272,15 +254,8 @@
 //   ProviderProvisioningAvailablePayload -> dist/provider-provisioning.d.ts
 //   REACTION_EMOJI_MAX_BYTES -> dist/reaction-emoji.d.ts
 //   REGISTER_OPERATION -> dist/e2ee-member.d.ts
-//   RESULT_DOCUMENT_MAX_BYTES -> dist/messages-task-terminal.d.ts
-//   RESULT_ISSUES_MAX_COUNT -> dist/result-schema.d.ts
-//   RESULT_SCHEMA_MAX_BYTES -> dist/result-schema.d.ts
-//   ROUTINE_HORIZON_MS -> dist/routine-schedule.d.ts
 //   RUNTIME_ACCOUNTS_CAPABILITY -> dist/capability-constants.d.ts
-//   RUNTIME_FAILURE_CLASSES -> dist/capability-constants.d.ts
 //   RUNTIME_IDS -> dist/constants.d.ts
-//   RUNTIME_QUOTA_SCOPES -> dist/capability-constants.d.ts
-//   RUNTIME_UNAVAILABLE_CAUSES -> dist/constants.d.ts
 //   ReasoningEffort -> dist/messages-task-offer.d.ts
 //   RequiredSkillsSchema -> dist/messages-task-offer.d.ts
 //   RequiredToolsetsSchema -> dist/messages-task-offer.d.ts
@@ -297,21 +272,15 @@
 //   RuntimeUnavailableEntry -> dist/messages-conn.d.ts
 //   RuntimeVersionPolicyProjection -> dist/messages-conn.d.ts
 //   SEALED_CONTENT_CAPABILITY -> dist/capability-constants.d.ts
-//   SEALED_DECLINE_CODES -> dist/sealed-payload.d.ts
 //   SEALED_INLINE_MAX_PADDED_LENGTH -> dist/sealed-payload.d.ts
-//   SEALED_PAYLOAD_CATEGORIES -> dist/sealed-payload.d.ts
 //   SEALED_PAYLOAD_MAX_CONTENT_LENGTH -> dist/sealed-payload.d.ts
-//   SEALED_PAYLOAD_SUITE -> dist/sealed-payload.d.ts
 //   SEALED_PAYLOAD_V2_CAPABILITY -> dist/capability-constants.d.ts
-//   SEALED_PAYLOAD_VERSION -> dist/sealed-payload.d.ts
 //   SEALED_SPLIT_TABLE -> dist/sealed-split-table.d.ts
 //   SKILL_SELECTION_CAPABILITY -> dist/capability-constants.d.ts
 //   SealableMessageType -> dist/sealed-split-table.d.ts
 //   SealedDeclineCode -> dist/sealed-payload.d.ts
 //   SealedPayloadCategory -> dist/sealed-payload.d.ts
-//   SealedPayloadSchema -> dist/sealed-payload.d.ts
 //   SealedSplitEntry -> dist/sealed-split-table.d.ts
-//   SealedTaskInputSchema -> dist/sealed-payload.d.ts
 //   SealingPublicJwkSchema -> dist/sealed-provider-secret.d.ts
 //   SelectionMode -> dist/messages-conn.d.ts
 //   SessionSelection -> dist/messages-task-offer.d.ts
@@ -320,19 +289,15 @@
 //   SkillIdSchema -> dist/messages-common.d.ts
 //   SteerRefusalReason -> dist/messages-task-lifecycle.d.ts
 //   SteerRefusalReasonReading -> dist/messages-task-lifecycle.d.ts
-//   TASK_ASSERTION_DOMAIN_PREFIX -> dist/device-assertion.d.ts
 //   TASK_ASSERTION_SCHEMA_ID -> dist/device-assertion.d.ts
 //   TASK_CONTEXT_CAPABILITY -> dist/capability-constants.d.ts
-//   TASK_FAIL_REASON_MAX_BYTES -> dist/failure-reason.d.ts
 //   TASK_STEER_TEXT_MAX_BYTES -> dist/messages-task-lifecycle.d.ts
 //   TERMINAL_INFERENCE_USAGE_MAX_DURATION_MS -> dist/messages-task-terminal.d.ts
 //   TERMINAL_INFERENCE_USAGE_MAX_STEPS -> dist/messages-task-terminal.d.ts
 //   TERMINAL_INFERENCE_USAGE_MAX_TOKENS -> dist/messages-task-terminal.d.ts
-//   TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH -> dist/constants.d.ts
 //   TaskApprovalResolvedPayload -> dist/messages-task-lifecycle.d.ts
 //   TaskArtifactPayload -> dist/messages-task-lifecycle.d.ts
 //   TaskAssertionAgentRef -> dist/device-assertion.d.ts
-//   TaskAssertionAgentRefSchema -> dist/device-assertion.d.ts
 //   TaskAssertionClaims -> dist/device-assertion.d.ts
 //   TaskAssertionClaimsSchema -> dist/device-assertion.d.ts
 //   TaskAssertionEnvelopeV1 -> dist/device-assertion.d.ts
@@ -346,11 +311,8 @@
 //   TaskOfferPayload -> dist/messages-task-offer.d.ts
 //   TaskOfferPayloadSchema -> dist/messages-task-offer.d.ts
 //   TaskOfferPlainPayload -> dist/messages-task-offer.d.ts
-//   TaskOfferPlainPayloadSchema -> dist/messages-task-offer.d.ts
 //   TaskOfferSealedPayload -> dist/messages-task-offer.d.ts
-//   TaskOfferSealedPayloadSchema -> dist/messages-task-offer.d.ts
 //   TaskSealing -> dist/sealed-payload.d.ts
-//   TaskSealingSchema -> dist/sealed-payload.d.ts
 //   TaskSteerRefusedPayload -> dist/messages-task-lifecycle.d.ts
 //   TaskSteerSealedPayload -> dist/messages-task-lifecycle.d.ts
 //   TaskSteerSealedPayloadSchema -> dist/messages-task-lifecycle.d.ts
@@ -370,9 +332,7 @@
 //   UnknownMessageTypeError -> dist/errors.d.ts
 //   UpdateRoutineAction -> dist/bot-turn-outcome.d.ts
 //   VERSION -> dist/version.d.ts
-//   WIRE_ADDITIONS -> dist/wire-additions.d.ts
 //   botTurnOutcomeFragments -> dist/bot-turn-outcome.d.ts
-//   boundFailureReason -> dist/failure-reason.d.ts
 //   byokAgentHomeProjectionCompletionPath -> dist/http-api.d.ts
 //   byokBlobContentPath -> dist/http-api.d.ts
 //   byokBlobFinalizePath -> dist/http-api.d.ts
@@ -386,15 +346,12 @@
 //   composeBotTurnOutcomeSchema -> dist/bot-turn-outcome.d.ts
 //   createEnvelope -> dist/codec.d.ts
 //   decodeEnvelope -> dist/codec.d.ts
-//   deviceAssertionCanonicalClaims -> dist/device-assertion.d.ts
-//   deviceAssertionCanonicalJson -> dist/device-assertion.d.ts
 //   deviceAssertionSigningInput -> dist/device-assertion.d.ts
 //   deviceProofSigningInput -> dist/attestation.d.ts
 //   encodeEnvelope -> dist/codec.d.ts
 //   harnessSelectionNeedsModel -> dist/messages-task-offer.d.ts
 //   harnessSupportsTarget -> dist/messages-task-offer.d.ts
 //   hasCapability -> dist/capabilities.d.ts
-//   isKnownAgentEvent -> dist/agent-event.d.ts
 //   isPairingText -> dist/http-api.d.ts
 //   isReactionEmoji -> dist/reaction-emoji.d.ts
 //   isSealableMessageType -> dist/sealed-split-table.d.ts
@@ -416,14 +373,11 @@
 //   readTaskFailure -> dist/messages-task-terminal.d.ts
 //   redactSecrets -> dist/failure-reason.d.ts
 //   requiredReceiverCapabilities -> dist/wire-additions.d.ts
-//   resultOutcomeMaxBytes -> dist/result-schema.d.ts
 //   sealedAgentMessageMaxContentLength -> dist/sealed-payload.d.ts
 //   sealedMovedFields -> dist/sealed-split-table.d.ts
 //   sealedPayloadPaddedLength -> dist/sealed-payload.d.ts
 //   steerRefusalEnvelopeId -> dist/steer-refusal.d.ts
 //   targetsPi -> dist/messages-task-offer.d.ts
-//   taskAssertionCanonicalClaims -> dist/device-assertion.d.ts
-//   taskAssertionCanonicalJson -> dist/device-assertion.d.ts
 //   taskAssertionSigningInput -> dist/device-assertion.d.ts
 //   truncateUtf8 -> dist/failure-reason.d.ts
 //   unknownSdkResultContract -> dist/bot-turn-outcome-contract.d.ts
@@ -610,7 +564,6 @@
 //   verifyPairingConfirmation -> dist/direct-channel/pairing.d.ts
 //   verifyRevocationNotice -> dist/direct-channel/session.d.ts
 // entry @byok-sdk/wire/sealed-payload
-//   MEMBER_CHAIN_OPS -> dist/sealed-payload/member-chain.d.ts
 //   MemberChainEntryV1 -> dist/sealed-payload/member-chain.d.ts
 //   MemberChainOp -> dist/sealed-payload/member-chain.d.ts
 //   MemberChainScope -> dist/sealed-payload/member-chain-walk.d.ts
@@ -620,9 +573,6 @@
 //   MemberKeyBundleV1 -> dist/sealed-payload/member-bundle.d.ts
 //   MemberKeyStore -> dist/sealed-payload/member-key-record.d.ts
 //   MemberKeys -> dist/sealed-payload/member-key-record.d.ts
-//   SEALED_CATEGORIES -> dist/sealed-payload/sealed-content.d.ts
-//   SEALED_CONTENT_SUITE -> dist/sealed-payload/sealed-content.d.ts
-//   SEALED_CONTENT_VERSION -> dist/sealed-payload/sealed-content.d.ts
 //   ScopeKeyPackage -> dist/sealed-payload/scope-key.d.ts
 //   ScopeKeyPackageOpenResult -> dist/sealed-payload/scope-key.d.ts
 //   SealedBinding -> dist/sealed-payload/sealed-content.d.ts
@@ -660,7 +610,6 @@
 //   signMemberChainEntry -> dist/sealed-payload/member-chain.d.ts
 //   verifyClientPairingMac -> dist/sealed-payload/pairing-verification.d.ts
 //   verifyDevicePairingMac -> dist/sealed-payload/pairing-verification.d.ts
-//   verifyMemberChainEntry -> dist/sealed-payload/member-chain.d.ts
 //   verifyMemberChainFromAnchor -> dist/sealed-payload/member-chain-walk.d.ts
 //   verifyMemberKem -> dist/sealed-payload/member-bundle.d.ts
 // ==== @byok-sdk/wire dist/agent-egress.d.ts ====
@@ -755,6 +704,7 @@ export declare const AgentEventSpillSchema: z.ZodObject<{
     unstoredReason: z.ZodOptional<z.ZodString>;
 }, z.core.$strict>;
 export type AgentEventSpill = z.infer<typeof AgentEventSpillSchema>;
+// support
 export declare const AgentEventSchema: z.ZodDiscriminatedUnion<[z.ZodObject<{
     type: z.ZodLiteral<"progress">;
     text: z.ZodString;
@@ -956,7 +906,6 @@ export declare const AgentEventOrUnknownSchema: z.ZodUnion<readonly [z.ZodDiscri
     type: z.ZodString;
 }, z.core.$loose>]>;
 export type AgentEventOrUnknown = z.infer<typeof AgentEventOrUnknownSchema>;
-export declare function isKnownAgentEvent(event: AgentEventOrUnknown): event is AgentEvent;
 export declare function partitionAgentEvents(events: readonly AgentEventOrUnknown[]): {
     known: AgentEvent[];
     unknown: UnknownAgentEvent[];
@@ -973,6 +922,7 @@ export declare const AgentHomeProjectionOutcomeSchema: z.ZodEnum<{
     stale: "stale";
 }>;
 export type AgentHomeProjectionOutcome = z.infer<typeof AgentHomeProjectionOutcomeSchema>;
+// support
 export type AgentHomeProjectionValue = string | number | boolean | null | AgentHomeProjectionValue[] | {
     [key: string]: AgentHomeProjectionValue;
 };
@@ -1004,7 +954,6 @@ export declare function validateAgentMemoryPath(value: unknown): string;
 // ==== @byok-sdk/wire dist/attestation.d.ts ====
 import { z } from 'zod';
 export declare const DEVICE_PROOF_SCHEMA_ID = "byok-device-proof-v1";
-export declare const DEVICE_PROOF_DOMAIN_PREFIX = "byok-device-proof-v1\n";
 // support
 export declare const DEVICE_PROOF_ALGORITHMS: readonly ['ed25519'];
 // support
@@ -1556,11 +1505,8 @@ export { deriveEd25519PublicKeyFromPkcs8, exportEd25519PrivateKeyPkcs8, generate
 export type { Ed25519KeyPair, P256KeyPair, P256PrivateJwk, P256PublicJwk, WebCryptoKey, } from './webcrypto.js';
 // ==== @byok-sdk/wire dist/device-assertion.d.ts ====
 import { z } from 'zod';
-import { type JsonObject } from './attestation.js';
 export declare const DEVICE_ASSERTION_SCHEMA_ID = "byok-device-assertion-v1";
-export declare const DEVICE_ASSERTION_DOMAIN_PREFIX = "byok-device-assertion-v1\n";
 export declare const TASK_ASSERTION_SCHEMA_ID = "byok-task-assertion-v1";
-export declare const TASK_ASSERTION_DOMAIN_PREFIX = "byok-task-assertion-v1\n";
 // support
 export declare const DEVICE_ASSERTION_ALGORITHMS: readonly ['ed25519'];
 // support
@@ -1599,8 +1545,6 @@ export declare const DeviceAssertionEnvelopeV1Schema: z.ZodObject<{
 }, z.core.$strict>;
 export type DeviceAssertionEnvelopeV1 = z.infer<typeof DeviceAssertionEnvelopeV1Schema>;
 export declare function parseDeviceAssertionEnvelope(input: unknown): DeviceAssertionEnvelopeV1;
-export declare function deviceAssertionCanonicalClaims(claims: DeviceAssertionClaims): JsonObject;
-export declare function deviceAssertionCanonicalJson(claims: DeviceAssertionClaims): string;
 export declare function deviceAssertionSigningInput(claims: DeviceAssertionClaims): Uint8Array;
 // support
 export interface DeviceAssertionVerifyInput {
@@ -1624,6 +1568,7 @@ export interface DeviceAssertionVerifyDeps {
     readonly maxLifetimeMs?: number;
 }
 export declare function verifyDeviceAssertion(input: unknown, deps: DeviceAssertionVerifyDeps): Promise<DeviceAssertionClaims | undefined>;
+// support
 export declare const TaskAssertionAgentRefSchema: z.ZodObject<{
     agentId: z.ZodString;
     profileRevision: z.ZodString;
@@ -1672,8 +1617,6 @@ export declare const TaskAssertionEnvelopeV1Schema: z.ZodObject<{
 }, z.core.$strict>;
 export type TaskAssertionEnvelopeV1 = z.infer<typeof TaskAssertionEnvelopeV1Schema>;
 export declare function parseTaskAssertionEnvelope(input: unknown): TaskAssertionEnvelopeV1;
-export declare function taskAssertionCanonicalClaims(claims: TaskAssertionClaims): JsonObject;
-export declare function taskAssertionCanonicalJson(claims: TaskAssertionClaims): string;
 export declare function taskAssertionSigningInput(claims: TaskAssertionClaims): Uint8Array;
 export declare function verifyTaskAssertion(input: unknown, deps: DeviceAssertionVerifyDeps): Promise<TaskAssertionClaims | undefined>;
 // ==== @byok-sdk/wire dist/direct-channel/codec.d.ts ====
@@ -2145,7 +2088,6 @@ export declare const E2eeMemberKeyBundleSchema: z.ZodObject<{
     deviceId: z.ZodOptional<z.ZodString>;
 }, z.core.$strict>;
 export type E2eeMemberKeyBundle = z.infer<typeof E2eeMemberKeyBundleSchema>;
-export declare const E2EE_MEMBER_CHAIN_OPS: readonly ['add', 'remove', 'rotate', 'scope-policy', 'shred'];
 export declare const E2eeMemberChainEntrySchema: z.ZodObject<{
     v: z.ZodLiteral<1>;
     tenantId: z.ZodString;
@@ -2663,8 +2605,6 @@ export declare const PairSupersededResponseSchema: z.ZodObject<{
     currentDeviceDigest: z.ZodNullable<z.ZodString>;
 }, z.core.$strip>;
 export type PairSupersededResponse = z.infer<typeof PairSupersededResponseSchema>;
-export declare const PAIR_RESPONSE_TENANT_ID_MAX_LENGTH = 200;
-export declare const PairResponseTenantIdSchema: z.ZodString;
 export declare const PairResponseSchema: z.ZodObject<{
     deviceId: z.ZodString;
     accessToken: z.ZodString;
@@ -3280,11 +3220,11 @@ export declare function byokBlobContentPath(blobId: string): string;
 // ==== @byok-sdk/wire dist/index.d.ts ====
 export { AGENT_MESSAGE_DRAFT_FRAME_MAX_BYTES, AgentEgressPolicySchema, AgentMessageEgressRequirementSchema, AgentMessageServerContextSchema, } from './agent-egress.js';
 export type { AgentEgressDropReason, AgentEgressPolicy, AgentMessageContentType, AgentMessageEgressRequirement, AgentMessageServerContext, ContentReadPolicy, } from './agent-egress.js';
-export { AgentEventSchema, HARNESS_TODO_TOOLS, isKnownAgentEvent, partitionAgentEvents, } from './agent-event.js';
+export { HARNESS_TODO_TOOLS, partitionAgentEvents } from './agent-event.js';
 export type { AgentEvent, AgentEventOrUnknown, AgentEventSpill, HarnessTodoTool } from './agent-event.js';
 export { AgentHomeProjectionHostRevisionSchema, AgentHomeProjectionProfileRevisionSchema, AgentHomeProjectionValueSchema, } from './agent-home-projection.js';
-export type { AgentHomeProjectionOutcome, AgentHomeProjectionValue } from './agent-home-projection.js';
-export { DEVICE_PROOF_DOMAIN_PREFIX, DEVICE_PROOF_HEADER, DEVICE_PROOF_SCHEMA_ID, DeviceProofProtectedClaimsSchema, canonicalizeJson, deviceProofSigningInput, parseDeviceProofEnvelope, } from './attestation.js';
+export type { AgentHomeProjectionOutcome } from './agent-home-projection.js';
+export { DEVICE_PROOF_HEADER, DEVICE_PROOF_SCHEMA_ID, DeviceProofProtectedClaimsSchema, canonicalizeJson, deviceProofSigningInput, parseDeviceProofEnvelope, } from './attestation.js';
 export type { DeviceProofEnvelopeV1, DeviceProofProtectedClaims, DeviceProofVerifier, JsonObject, JsonValue, } from './attestation.js';
 export type { BlobRef } from './blob.js';
 export { CONTRACT, unknownSdkResultContract } from './bot-turn-outcome-contract.js';
@@ -3292,50 +3232,49 @@ export { BOT_TURN_OUTCOME_LIMITS, BotTurnOutcomeSchemaError, PROVIDER_ENUM_MAX, 
 export type { AskUserAction, BotTurnOutcome, BotTurnOutcomeFragments, ConfirmableAction, CreateRoutineAction, NonEmptyIds, RoutineScheduleFields, UpdateRoutineAction, } from './bot-turn-outcome.js';
 export { CapabilityDeclarationSchema, hasCapability, parseCapabilityDeclaration } from './capabilities.js';
 export type { CapabilityDeclaration } from './capabilities.js';
-export { AGENT_CONTENT_ARTIFACT_READ_CAPABILITY, AGENT_CONTENT_TRANSCRIPT_READ_CAPABILITY, AGENT_CONTENT_WORKSPACE_READ_CAPABILITY, AGENT_EGRESS_FRESH_SESSION_CAPABILITY, AGENT_EGRESS_POLICY_CAPABILITY, AGENT_EGRESS_RELIABLE_ACK_CAPABILITY, AGENT_HOME_PROJECTION_CAPABILITY, AGENT_HOME_PROJECTION_HOST_REVISION_CAPABILITY, AGENT_INPUT_PREPARATION_CAPABILITY, AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY, AGENT_MEMORY_READ_IF_ADMITTED_CAPABILITY, AGENT_MEMORY_READ_WRITE_IF_ADMITTED_CAPABILITY, AGENT_MEMORY_SELECTION_CAPABILITY, AGENT_MESSAGE_EGRESS_CAPABILITY, EXTENDED_TOOLSET_SELECTION_CAPABILITY, HARNESS_SERVICE_TIER_CAPABILITY, HARNESS_SERVICE_TIER_MAX_LENGTH, HARNESS_SERVICE_TIER_TOKEN, INPUT_IMAGES_CAPABILITY, INPUT_PREPARATION_WIRE_VERSION, NATIVE_SESSIONS_CAPABILITY, PREPARED_AGENT_MEMORY_MODES, RUNTIME_ACCOUNTS_CAPABILITY, RUNTIME_FAILURE_CLASSES, RUNTIME_QUOTA_SCOPES, SEALED_CONTENT_CAPABILITY, SEALED_PAYLOAD_V2_CAPABILITY, SKILL_SELECTION_CAPABILITY, TASK_CONTEXT_CAPABILITY, } from './capability-constants.js';
+export { AGENT_CONTENT_ARTIFACT_READ_CAPABILITY, AGENT_CONTENT_TRANSCRIPT_READ_CAPABILITY, AGENT_CONTENT_WORKSPACE_READ_CAPABILITY, AGENT_EGRESS_FRESH_SESSION_CAPABILITY, AGENT_EGRESS_POLICY_CAPABILITY, AGENT_EGRESS_RELIABLE_ACK_CAPABILITY, AGENT_HOME_PROJECTION_CAPABILITY, AGENT_HOME_PROJECTION_HOST_REVISION_CAPABILITY, AGENT_INPUT_PREPARATION_CAPABILITY, AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY, AGENT_MEMORY_READ_IF_ADMITTED_CAPABILITY, AGENT_MEMORY_READ_WRITE_IF_ADMITTED_CAPABILITY, AGENT_MEMORY_SELECTION_CAPABILITY, AGENT_MESSAGE_EGRESS_CAPABILITY, EXTENDED_TOOLSET_SELECTION_CAPABILITY, HARNESS_SERVICE_TIER_CAPABILITY, INPUT_IMAGES_CAPABILITY, INPUT_PREPARATION_WIRE_VERSION, NATIVE_SESSIONS_CAPABILITY, RUNTIME_ACCOUNTS_CAPABILITY, SEALED_CONTENT_CAPABILITY, SEALED_PAYLOAD_V2_CAPABILITY, SKILL_SELECTION_CAPABILITY, TASK_CONTEXT_CAPABILITY, } from './capability-constants.js';
 export type { AgentMemoryStartRefusal } from './capability-constants.js';
 export { createEnvelope, decodeEnvelope, encodeEnvelope, parseMessage } from './codec.js';
-export { AGENT_MEMORY_MAX_FILE_BYTES, AGENT_MEMORY_MAX_SNAPSHOT_BYTES, AGENT_MEMORY_MAX_SNAPSHOT_ENTRIES, AGENT_MEMORY_MAX_SNAPSHOT_FILES, DEFAULT_MAX_INLINE_EVENT_BYTES, MCP_OBSERVATION_INDEX_MAX_BYTES, MCP_OBSERVATION_INDEX_MAX_ENTRIES, MCP_OBSERVATION_MAX_STRUCTURED_BYTES, MOST_RESIDENT_BYTES, RUNTIME_IDS, RUNTIME_UNAVAILABLE_CAUSES, TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH, collidingMcpToolsetServerName, } from './constants.js';
+export { AGENT_MEMORY_MAX_FILE_BYTES, AGENT_MEMORY_MAX_SNAPSHOT_BYTES, AGENT_MEMORY_MAX_SNAPSHOT_ENTRIES, AGENT_MEMORY_MAX_SNAPSHOT_FILES, DEFAULT_MAX_INLINE_EVENT_BYTES, MCP_OBSERVATION_INDEX_MAX_BYTES, MCP_OBSERVATION_INDEX_MAX_ENTRIES, MCP_OBSERVATION_MAX_STRUCTURED_BYTES, MOST_RESIDENT_BYTES, RUNTIME_IDS, collidingMcpToolsetServerName, } from './constants.js';
 export type { RuntimeUnavailableCause } from './constants.js';
-export { DEVICE_ASSERTION_AUDIENCE_MAX_BYTES, DEVICE_ASSERTION_DEFAULT_TTL_MS, DEVICE_ASSERTION_DOMAIN_PREFIX, DEVICE_ASSERTION_MAX_TTL_MS, DEVICE_ASSERTION_SCHEMA_ID, DeviceAssertionClaimsSchema, TASK_ASSERTION_DOMAIN_PREFIX, TASK_ASSERTION_SCHEMA_ID, TaskAssertionAgentRefSchema, TaskAssertionClaimsSchema, deviceAssertionCanonicalClaims, deviceAssertionCanonicalJson, deviceAssertionSigningInput, parseDeviceAssertionEnvelope, parseTaskAssertionEnvelope, taskAssertionCanonicalClaims, taskAssertionCanonicalJson, taskAssertionSigningInput, verifyDeviceAssertion, verifyTaskAssertion, } from './device-assertion.js';
+export { DEVICE_ASSERTION_AUDIENCE_MAX_BYTES, DEVICE_ASSERTION_DEFAULT_TTL_MS, DEVICE_ASSERTION_MAX_TTL_MS, DEVICE_ASSERTION_SCHEMA_ID, DeviceAssertionClaimsSchema, TASK_ASSERTION_SCHEMA_ID, TaskAssertionClaimsSchema, deviceAssertionSigningInput, parseDeviceAssertionEnvelope, parseTaskAssertionEnvelope, taskAssertionSigningInput, verifyDeviceAssertion, verifyTaskAssertion, } from './device-assertion.js';
 export type { DeviceAssertionClaims, DeviceAssertionDeviceRow, DeviceAssertionEnvelopeV1, DeviceAssertionVerifier, TaskAssertionAgentRef, TaskAssertionClaims, TaskAssertionEnvelopeV1, } from './device-assertion.js';
-export { APPEND_OPERATION, E2EE_MEMBER_CHAIN_OPS, E2EE_MEMBER_CHAIN_READ_MAX_ENTRIES, E2EE_SCOPE_ID_MAX_LENGTH, E2EE_SCOPE_KEY_PACKAGE_PAGE_MAX, E2EE_SCOPE_KEY_PACKAGE_PUT_MAX, E2eeClientPairingMacSchema, E2eeKeyPackageAvailablePayloadSchema, E2eeMemberChainEntrySchema, E2eeMemberKeyBundleSchema, E2eeMemberKeyRegisterRequestSchema, E2eeScopeKeyPackageSchema, MAX_APPENDED_ENTRIES, MAX_CHAIN_ENTRY_BYTES, PUT_OPERATION, REGISTER_OPERATION, } from './e2ee-member.js';
+export { APPEND_OPERATION, E2EE_MEMBER_CHAIN_READ_MAX_ENTRIES, E2EE_SCOPE_ID_MAX_LENGTH, E2EE_SCOPE_KEY_PACKAGE_PAGE_MAX, E2EE_SCOPE_KEY_PACKAGE_PUT_MAX, E2eeClientPairingMacSchema, E2eeKeyPackageAvailablePayloadSchema, E2eeMemberChainEntrySchema, E2eeMemberKeyBundleSchema, E2eeMemberKeyRegisterRequestSchema, E2eeScopeKeyPackageSchema, MAX_APPENDED_ENTRIES, MAX_CHAIN_ENTRY_BYTES, PUT_OPERATION, REGISTER_OPERATION, } from './e2ee-member.js';
 export type { E2eeClientPairingMac, E2eeKeyPackageAvailablePayload, E2eeMemberChainEntry, E2eeMemberKeyBundle, E2eeScopeKeyPackage, } from './e2ee-member.js';
 export { EnvelopeSchema, isServerToDaemonType } from './envelope.js';
 export type { Envelope } from './envelope.js';
 export { EnvelopeParseError, EnvelopeValidationError, ProtocolError, ProtocolNegotiationError, UnknownMessageTypeError, } from './errors.js';
-export { TASK_FAIL_REASON_MAX_BYTES, boundFailureReason, redactSecrets, truncateUtf8, } from './failure-reason.js';
+export { redactSecrets, truncateUtf8 } from './failure-reason.js';
 export { HostOfferPlainPayloadSchema, HostOfferSealedPayloadSchema } from './host-offer-input.js';
 export type { HostOfferPlainPayload, HostOfferSealedPayload } from './host-offer-input.js';
-export { AgentHomeProjectionCompletionRequestSchema, AgentHomeProjectionReadbackSchema, BYOK_AGENT_HOME_PROJECTION_COMPLETION_ROUTE, BYOK_BLOBS_PATH, BYOK_BLOB_CONTENT_ROUTE, BYOK_BLOB_FINALIZE_ROUTE, BYOK_BLOB_URL_ROUTE, BYOK_BOARD_CLAIM_ROUTE, BYOK_BOARD_PATH, BYOK_BOARD_STATUS_ROUTE, BYOK_BOARD_STREAM_PATH, BYOK_BOARD_UNCLAIM_ROUTE, BYOK_CAPABILITIES_PATH, BYOK_CHALLENGE_PATH, BYOK_EVENTS_PATH, BYOK_INPUT_PREPARATION_COMPLETION_ROUTE, BYOK_INPUT_PREPARATION_STATUS_ROUTE, BYOK_MESSAGES_PATH, BYOK_PAIR_PATH, BYOK_PRESENCE_PATH, BYOK_RECORDS_PATH, BYOK_RECORD_ROUTE, BYOK_TOKEN_PATH, CHAIN_PATH, ChallengeRequestSchema, ChallengeResponseSchema, CreateBlobRequestSchema, DEVICE_NOT_REGISTERED_CODE, DeviceNotRegisteredResponseSchema, EventsPollResponseSchema, InputPreparationCompletionRequestSchema, InputPreparationReadbackSchema, InputPreparationStatusQuerySchema, KEY_PACKAGES_PATH, MAX_BODY, MAX_MESSAGES, MEMBER_KEY_PATH, MessagesSendRequestSchema, MessagesSendResponseSchema, OUTBOUND_REFUSAL_REASONS, PAIRING_CODE_INVALID_CODE, PAIRING_MAC_PATH, PAIRING_SUPERSEDED_CODE, PAIR_REQUEST_DEVICE_NAME_MAX_LENGTH, PAIR_RESPONSE_DEVICE_ID_MAX_LENGTH, PAIR_RESPONSE_TENANT_ID_MAX_LENGTH, PairRequestSchema, PairResponseSchema, PairResponseTenantIdSchema, PairSupersededResponseSchema, PairingCodeInvalidResponseSchema, PresencePublishRequestSchema, TokenRequestSchema, TokenResponseSchema, byokAgentHomeProjectionCompletionPath, byokBlobContentPath, byokBlobFinalizePath, byokBlobUrlPath, byokInputPreparationCompletionPath, byokInputPreparationStatusPath, isPairingText, } from './http-api.js';
+export { AgentHomeProjectionCompletionRequestSchema, AgentHomeProjectionReadbackSchema, BYOK_AGENT_HOME_PROJECTION_COMPLETION_ROUTE, BYOK_BLOBS_PATH, BYOK_BLOB_CONTENT_ROUTE, BYOK_BLOB_FINALIZE_ROUTE, BYOK_BLOB_URL_ROUTE, BYOK_BOARD_CLAIM_ROUTE, BYOK_BOARD_PATH, BYOK_BOARD_STATUS_ROUTE, BYOK_BOARD_STREAM_PATH, BYOK_BOARD_UNCLAIM_ROUTE, BYOK_CAPABILITIES_PATH, BYOK_CHALLENGE_PATH, BYOK_EVENTS_PATH, BYOK_INPUT_PREPARATION_COMPLETION_ROUTE, BYOK_INPUT_PREPARATION_STATUS_ROUTE, BYOK_MESSAGES_PATH, BYOK_PAIR_PATH, BYOK_PRESENCE_PATH, BYOK_RECORDS_PATH, BYOK_RECORD_ROUTE, BYOK_TOKEN_PATH, CHAIN_PATH, ChallengeRequestSchema, ChallengeResponseSchema, CreateBlobRequestSchema, DEVICE_NOT_REGISTERED_CODE, DeviceNotRegisteredResponseSchema, EventsPollResponseSchema, InputPreparationCompletionRequestSchema, InputPreparationReadbackSchema, InputPreparationStatusQuerySchema, KEY_PACKAGES_PATH, MAX_BODY, MAX_MESSAGES, MEMBER_KEY_PATH, MessagesSendRequestSchema, MessagesSendResponseSchema, OUTBOUND_REFUSAL_REASONS, PAIRING_CODE_INVALID_CODE, PAIRING_MAC_PATH, PAIRING_SUPERSEDED_CODE, PAIR_REQUEST_DEVICE_NAME_MAX_LENGTH, PAIR_RESPONSE_DEVICE_ID_MAX_LENGTH, PairRequestSchema, PairResponseSchema, PairSupersededResponseSchema, PairingCodeInvalidResponseSchema, PresencePublishRequestSchema, TokenRequestSchema, TokenResponseSchema, byokAgentHomeProjectionCompletionPath, byokBlobContentPath, byokBlobFinalizePath, byokBlobUrlPath, byokInputPreparationCompletionPath, byokInputPreparationStatusPath, isPairingText, } from './http-api.js';
 export type { ActivityIngress, AgentHomeProjectionCompletionRequest, AgentHomeProjectionReadback, BlobDownloadUrlResponse, ChallengeRequest, ChallengeResponse, CreateBlobResponse, DeviceNotRegisteredResponse, EventsPollResponse, InputPreparationCompletionRequest, InputPreparationReadback, MessagesSendResponse, OutboundRefusalReason, PairRequest, PairResponse, PairSupersededResponse, PairingCodeInvalidResponse, TokenResponse, } from './http-api.js';
-export { InputPreparationBindingSchema, InputPreparationContextDocumentSchema, InputPreparationModelSchema, InputPreparationOfferBindingSchema, InputPreparationOptionsSchema, InputPreparationRejectionReasonSchema, InputPreparationSelectionSchema, PreparedAgentMemoryModeSchema, } from './input-preparation.js';
-export type { InputPreparationContextDocument, InputPreparationMessage, InputPreparationOfferBinding, InputPreparationReadinessReason, InputPreparationReceiptSummary, InputPreparationRejectionReason, InputPreparationSelection, PreparedAgentMemoryMode, PreparedOfferDeclineCode, } from './input-preparation.js';
+export { InputPreparationBindingSchema, InputPreparationContextDocumentSchema, InputPreparationModelSchema, InputPreparationOfferBindingSchema, InputPreparationRejectionReasonSchema, InputPreparationSelectionSchema, PreparedAgentMemoryModeSchema, } from './input-preparation.js';
+export type { InputPreparationContextDocument, InputPreparationMessage, InputPreparationOfferBinding, InputPreparationReadinessReason, InputPreparationReceiptSummary, InputPreparationRejectionReason, PreparedAgentMemoryMode, PreparedOfferDeclineCode, } from './input-preparation.js';
 export { AgentContentReadPayloadSchema, AgentContentReceiptPayloadSchema, AgentEgressAckPayloadSchema, AgentEgressReliablePayloadSchema, AgentHomeProjectionPayloadSchema, AgentInputPreparationPayloadSchema, AgentMessageDispositionPayloadSchema, AgentMessageDraftPayloadSchema, AgentMessagePublishPayloadSchema, } from './messages-agent.js';
 export type { AgentContentReadPayload, AgentContentReceiptPayload, AgentEgressAckPayload, AgentEgressReliablePayload, AgentHomeProjectionPayload, AgentInputPreparationPayload, AgentMemoryIntentAvailablePayload, AgentMessageDispositionPayload, AgentMessagePublishPayload, AgentMessagePublishPlainPayload, AgentMessagePublishSealedPayload, } from './messages-agent.js';
 export { AgentHomeProjectionAgentRefSchema, AgentRefSchema, CONFIGURED_SKILLS_MAX_ITEMS, CONFIGURED_TOOLSETS_MAX_ITEMS, ClaimedExecutorSchema, HarnessIdSchema, InputImageBlobRefSchema, InputImagesSchema, MOST_IMAGE_BYTES, RuntimeIdSchema, SkillIdSchema, ToolsetIdSchema, } from './messages-common.js';
 export type { AgentRef, ClaimedExecutor, InputImageBlobRef, RuntimeCapabilities, RuntimeId, SkillId, ToolsetId, } from './messages-common.js';
-export { ConfiguredToolsetsSchema, ConnHelloPayloadSchema, HarnessInventorySchema } from './messages-conn.js';
 export type { ConnHelloPayload, DefaultModelSelectionMode, HarnessInfo, RuntimeUnavailableEntry, RuntimeVersionPolicyProjection, SelectionMode, } from './messages-conn.js';
-export { DECLINE_CODES, OFFER_ADMISSION_MAX_DURATION_MS, TASK_STEER_TEXT_MAX_BYTES, TaskSteerSealedPayloadSchema, readDeclineCode, readSteerRefusalReason, } from './messages-task-lifecycle.js';
+export { OFFER_ADMISSION_MAX_DURATION_MS, TASK_STEER_TEXT_MAX_BYTES, TaskSteerSealedPayloadSchema, readDeclineCode, readSteerRefusalReason, } from './messages-task-lifecycle.js';
 export type { OfferAdmissionTimings, SteerRefusalReason, SteerRefusalReasonReading, TaskApprovalResolvedPayload, TaskArtifactPayload, TaskClaimPayload, TaskDeclineCode, TaskDeclineCodeReading, TaskDeclinePayload, TaskSteerRefusedPayload, TaskSteerSealedPayload, } from './messages-task-lifecycle.js';
-export { ExecutionTargetSchema, RequiredSkillsSchema, RequiredToolsetsSchema, SessionSelectionSchema, TaskOfferPayloadSchema, TaskOfferPlainPayloadSchema, TaskOfferSealedPayloadSchema, harnessSelectionNeedsModel, harnessSupportsTarget, offerSelectionViolation, targetsPi, } from './messages-task-offer.js';
+export { ExecutionTargetSchema, RequiredSkillsSchema, RequiredToolsetsSchema, SessionSelectionSchema, TaskOfferPayloadSchema, harnessSelectionNeedsModel, harnessSupportsTarget, offerSelectionViolation, targetsPi, } from './messages-task-offer.js';
 export type { AgentHomeAccess, AgentMemoryCommit, AgentMemorySelection, ExecutionTarget, HarnessSelection, ReasoningEffort, SessionSelection, TaskOfferPayload, TaskOfferPlainPayload, TaskOfferSealedPayload, } from './messages-task-offer.js';
-export { AGENT_HOME_MEMORY_DIGEST_MAX_BYTES, AGENT_HOME_MEMORY_DIGEST_MAX_FILES, AGENT_HOME_MEMORY_PATH_MAX_LENGTH, RESULT_DOCUMENT_MAX_BYTES, TERMINAL_INFERENCE_USAGE_MAX_DURATION_MS, TERMINAL_INFERENCE_USAGE_MAX_STEPS, TERMINAL_INFERENCE_USAGE_MAX_TOKENS, readTaskFailure, } from './messages-task-terminal.js';
+export { AGENT_HOME_MEMORY_DIGEST_MAX_BYTES, AGENT_HOME_MEMORY_DIGEST_MAX_FILES, AGENT_HOME_MEMORY_PATH_MAX_LENGTH, TERMINAL_INFERENCE_USAGE_MAX_DURATION_MS, TERMINAL_INFERENCE_USAGE_MAX_STEPS, TERMINAL_INFERENCE_USAGE_MAX_TOKENS, readTaskFailure, } from './messages-task-terminal.js';
 export type { RuntimeFailureClass, RuntimeQuotaScope, TaskFailPayload, TaskFailure, TaskFailureReading, TerminalAgentHomeMemoryChange, TerminalAgentHomeProjection, TerminalInferenceUsage, TerminalInferenceUsageStep, TerminalPreparedObservation, TerminalResidentMemoryOverLimit, } from './messages-task-terminal.js';
-export { DAEMON_TO_SERVER_TYPES, MESSAGE_PAYLOAD_SCHEMAS, MESSAGE_TYPES } from './messages.js';
+export { DAEMON_TO_SERVER_TYPES, MESSAGE_TYPES } from './messages.js';
 export type { MessageType } from './messages.js';
 export { pairDeviceDigest } from './pair-device-digest.js';
 export { NONCE_SIGNING_DOMAIN, nonceSigningBytes } from './pairing.js';
-export { PROVIDER_MODEL_CAPABILITIES, ProviderProfileBindingSchema } from './provider-profile-binding.js';
+export { ProviderProfileBindingSchema } from './provider-profile-binding.js';
 export type { ProviderModelCapability, ProviderProfileBinding, ProviderProfileRef } from './provider-profile-binding.js';
 export type { ProviderProvisioningAvailablePayload } from './provider-provisioning.js';
 export { REACTION_EMOJI_MAX_BYTES, isReactionEmoji } from './reaction-emoji.js';
-export { RESULT_ISSUES_MAX_COUNT, RESULT_SCHEMA_MAX_BYTES, checkResultSchema, resultOutcomeMaxBytes, validateResultOutcome, } from './result-schema.js';
+export { checkResultSchema, validateResultOutcome } from './result-schema.js';
 export type { ResultIssue, ResultSchema } from './result-schema.js';
-export { ROUTINE_HORIZON_MS, checkRoutineSchedule, nextRoutineOccurrence } from './routine-schedule.js';
+export { checkRoutineSchedule, nextRoutineOccurrence } from './routine-schedule.js';
 export type { RoutineSchedule } from './routine-schedule.js';
-export { SEALED_DECLINE_CODES, SEALED_INLINE_MAX_PADDED_LENGTH, SEALED_PAYLOAD_CATEGORIES, SEALED_PAYLOAD_MAX_CONTENT_LENGTH, SEALED_PAYLOAD_SUITE, SEALED_PAYLOAD_VERSION, SealedPayloadSchema, SealedTaskInputSchema, TaskSealingSchema, isSealedTaskPlainOutput, sealedAgentMessageMaxContentLength, sealedPayloadPaddedLength, } from './sealed-payload.js';
+export { SEALED_INLINE_MAX_PADDED_LENGTH, SEALED_PAYLOAD_MAX_CONTENT_LENGTH, isSealedTaskPlainOutput, sealedAgentMessageMaxContentLength, sealedPayloadPaddedLength, } from './sealed-payload.js';
 export type { SealedDeclineCode, SealedPayloadCategory, TaskSealing } from './sealed-payload.js';
 export { SealingPublicJwkSchema } from './sealed-provider-secret.js';
 export { SEALED_SPLIT_TABLE, isSealableMessageType, isSealedPayload, sealedMovedFields, } from './sealed-split-table.js';
@@ -3345,7 +3284,7 @@ export { TerminalProjectionSelectionSchema } from './terminal-projection.js';
 export type { TerminalProjectionSelection } from './terminal-projection.js';
 export { AGENT_HOME_READERS_CAPABILITY, CAPABILITY_FLAGS, MAX_AHEAD, VERSION } from './version.js';
 export type { CapabilityFlag } from './version.js';
-export { WIRE_ADDITIONS, requiredReceiverCapabilities } from './wire-additions.js';
+export { requiredReceiverCapabilities } from './wire-additions.js';
 // ==== @byok-sdk/wire dist/input-preparation.d.ts ====
 import { z } from 'zod';
 export declare const PreparedAgentMemoryModeSchema: z.ZodEnum<{
@@ -3406,27 +3345,6 @@ export declare const InputPreparationModelSchema: z.ZodObject<{
         }>>;
         zaiToolStream: z.ZodOptional<z.ZodBoolean>;
     }, z.core.$strict>>;
-}, z.core.$strict>;
-export declare const InputPreparationOptionsSchema: z.ZodObject<{
-    cacheRetention: z.ZodEnum<{
-        long: "long";
-        none: "none";
-        short: "short";
-    }>;
-    maxTokens: z.ZodNumber;
-    temperature: z.ZodOptional<z.ZodNumber>;
-    toolChoice: z.ZodOptional<z.ZodEnum<{
-        auto: "auto";
-        none: "none";
-    }>>;
-    reasoningEffort: z.ZodOptional<z.ZodEnum<{
-        high: "high";
-        low: "low";
-        max: "max";
-        medium: "medium";
-        minimal: "minimal";
-        xhigh: "xhigh";
-    }>>;
 }, z.core.$strict>;
 export declare const InputPreparationSelectionSchema: z.ZodObject<{
     model: z.ZodObject<{
@@ -3504,7 +3422,6 @@ export declare const InputPreparationSelectionSchema: z.ZodObject<{
         }>>;
     }, z.core.$strict>;
 }, z.core.$strict>;
-export type InputPreparationSelection = z.infer<typeof InputPreparationSelectionSchema>;
 // support
 export declare const InputPreparationMessageSchema: z.ZodDiscriminatedUnion<[z.ZodObject<{
     role: z.ZodLiteral<"user">;
@@ -4429,57 +4346,6 @@ export declare const HarnessInfoSchema: z.ZodObject<{
     }, z.core.$strip>>;
 }, z.core.$strip>;
 export type HarnessInfo = z.infer<typeof HarnessInfoSchema>;
-export declare const HarnessInventorySchema: z.ZodArray<z.ZodObject<{
-    id: z.ZodString;
-    version: z.ZodOptional<z.ZodString>;
-    authPresent: z.ZodOptional<z.ZodBoolean>;
-    readerResourceFolders: z.ZodOptional<z.ZodBoolean>;
-    capabilities: z.ZodObject<{
-        steer: z.ZodOptional<z.ZodBoolean>;
-        images: z.ZodOptional<z.ZodBoolean>;
-        resume: z.ZodOptional<z.ZodBoolean>;
-        approvalInteractive: z.ZodOptional<z.ZodBoolean>;
-        mcpToolsets: z.ZodOptional<z.ZodBoolean>;
-        skills: z.ZodOptional<z.ZodBoolean>;
-        messageDraft: z.ZodOptional<z.ZodBoolean>;
-        toolAuthorizationAuto: z.ZodOptional<z.ZodBoolean>;
-        durableLane: z.ZodOptional<z.ZodBoolean>;
-        preparedLane: z.ZodOptional<z.ZodBoolean>;
-        isolation: z.ZodOptional<z.ZodObject<{
-            userInstructions: z.ZodOptional<z.ZodBoolean>;
-            userOutputStyle: z.ZodOptional<z.ZodBoolean>;
-            userMemory: z.ZodOptional<z.ZodBoolean>;
-            userSkills: z.ZodOptional<z.ZodBoolean>;
-            userHookContext: z.ZodOptional<z.ZodBoolean>;
-            userMcpServers: z.ZodOptional<z.ZodBoolean>;
-            sessionPersistence: z.ZodOptional<z.ZodBoolean>;
-        }, z.core.$strip>>;
-        selectionModes: z.ZodArray<z.ZodEnum<{
-            "adapter-model": "adapter-model";
-            byok: "byok";
-            "byok-profile": "byok-profile";
-            "device-default": "device-default";
-            subscription: "subscription";
-        }>>;
-        defaultModelModes: z.ZodOptional<z.ZodArray<z.ZodEnum<{
-            "adapter-model": "adapter-model";
-            byok: "byok";
-            "byok-profile": "byok-profile";
-        }>>>;
-        effort: z.ZodBoolean;
-        serviceTier: z.ZodOptional<z.ZodBoolean>;
-        serviceTierFallback: z.ZodOptional<z.ZodBoolean>;
-        accounts: z.ZodOptional<z.ZodBoolean>;
-        byokProviderId: z.ZodOptional<z.ZodString>;
-    }, z.core.$strip>;
-    versionPolicy: z.ZodOptional<z.ZodObject<{
-        state: z.ZodEnum<{
-            allow: "allow";
-            block: "block";
-        }>;
-        minimumVersion: z.ZodString;
-    }, z.core.$strip>>;
-}, z.core.$strip>>;
 // support
 export declare const RuntimeUnavailableEntrySchema: z.ZodObject<{
     id: z.ZodString;
@@ -4502,7 +4368,7 @@ export declare const RuntimeUnavailableEntrySchema: z.ZodObject<{
     retryable: z.ZodBoolean;
 }, z.core.$strip>;
 export type RuntimeUnavailableEntry = z.infer<typeof RuntimeUnavailableEntrySchema>;
-export declare const ConfiguredToolsetsSchema: z.ZodArray<z.ZodString>;
+// support
 export declare const ConnHelloPayloadSchema: z.ZodObject<{
     protocolVersions: z.ZodArray<z.ZodNumber>;
     capabilities: z.ZodArray<z.ZodString>;
@@ -4735,6 +4601,7 @@ export declare const TaskClaimPayloadSchema: z.ZodObject<{
 export type TaskClaimPayload = z.infer<typeof TaskClaimPayloadSchema>;
 // support
 export declare const TaskStartedPayloadSchema: z.ZodObject<{}, z.core.$strip>;
+// support
 export declare const DECLINE_CODES: readonly ["agent_home_writer_busy", "agent_home_reader_busy", "sealed_key_unavailable", "sealed_open_failed", "sealed_content_mac_mismatch", "sealing_policy_mismatch", "native_sessions_unsupported", "agent_memory_selection_invalid", "native_sessions_selection_invalid", "invalid_request", "model_unavailable", "runtime_unavailable", "offer_capability_missing", "preparation_store_unavailable", "agent_memory_commit_unavailable", "agent_memory_unavailable", "tool_authorization_unsupported", "file_scope_conflicts_with_all", "file_scope_unsupported", "result_contract_unknown", "preparation_lane_unconfigured", "preparation_result_schema_mismatch", "preparation_not_found", "preparation_not_ready", "preparation_device_mismatch", "preparation_agent_mismatch", "preparation_profile_revision_mismatch", "preparation_policy_revision_mismatch", "preparation_request_digest_mismatch", "preparation_artifact_digest_mismatch", "agent_memory_mismatch", "preparation_runtime_identity_mismatch", "preparation_tool_set_mismatch", "preparation_tool_binding_digest_mismatch", "preparation_observation_digest_mismatch", "preparation_tool_surface_unfingerprintable", "preparation_already_pinned", ...("authority_unavailable" | "bad_request" | "cancelled" | "context_hash_mismatch" | "context_unresolvable" | "counter_interrupted" | "counter_unavailable" | "deadline_elapsed" | "durable_write_failed" | "input_preparation_record_log_unsupported" | "input_preparation_unconfigured" | "limit_exceeded" | "not_found" | "observation_drift" | "policy_revision_mismatch" | "request_conflict" | "rpc_frame_too_large" | "runtime_identity_unavailable" | "scope_denied" | "toolsets_unobservable" | "unsupported_input")[], "reader_session_unavailable", "coordinator_unsupported"];
 export type TaskDeclineCode = (typeof DECLINE_CODES)[number];
 export type TaskDeclineCodeReading = {
@@ -5352,6 +5219,7 @@ export declare function offerSelectionViolation(payload: {
         readonly runtimeId?: string;
     };
 }): OfferSelectionViolation | undefined;
+// support
 export declare const TaskOfferPlainPayloadSchema: z.ZodObject<{
     sealed: z.ZodOptional<z.ZodNever>;
     sealing: z.ZodOptional<z.ZodNever>;
@@ -5493,6 +5361,7 @@ export declare const TaskOfferPlainPayloadSchema: z.ZodObject<{
     coordinator: z.ZodOptional<z.ZodLiteral<true>>;
 }, z.core.$strict>;
 export type TaskOfferPlainPayload = z.infer<typeof TaskOfferPlainPayloadSchema>;
+// support
 export declare const TaskOfferSealedPayloadSchema: z.ZodObject<{
     agentRef: z.ZodObject<{
         agentId: z.ZodString;
@@ -5985,7 +5854,6 @@ export type TaskOfferPayload = z.infer<typeof TaskOfferPayloadSchema>;
 // ==== @byok-sdk/wire dist/messages-task-terminal.d.ts ====
 import { z } from 'zod';
 import { type AgentMemoryStartRefusal } from './constants.js';
-export declare const RESULT_DOCUMENT_MAX_BYTES = 1048576;
 export declare const TERMINAL_INFERENCE_USAGE_MAX_TOKENS = 1000000000;
 export declare const TERMINAL_INFERENCE_USAGE_MAX_STEPS = 256;
 export declare const TERMINAL_INFERENCE_USAGE_MAX_DURATION_MS = 604800000;
@@ -6723,6 +6591,7 @@ import { TaskOfferPayloadSchema } from './messages-task-offer.js';
 import { AgentContentReadPayloadSchema, AgentContentReceiptPayloadSchema, AgentEgressAckPayloadSchema, AgentEgressReliablePayloadSchema, AgentHomeProjectionPayloadSchema, AgentInputPreparationPayloadSchema, AgentMemoryIntentAvailablePayloadSchema, AgentMessageDispositionPayloadSchema, AgentMessageDraftPayloadSchema, AgentMessagePublishPayloadSchema } from './messages-agent.js';
 import { TaskApprovalResolvedPayloadSchema, TaskApprovePayloadSchema, TaskArtifactPayloadSchema, TaskAwaitApprovalPayloadSchema, TaskCancelPayloadSchema, TaskClaimPayloadSchema, TaskDeclinePayloadSchema, TaskProgressPayloadSchema, TaskRejectPayloadSchema, TaskStartedPayloadSchema, TaskSteerPayloadSchema, TaskSteerRefusedPayloadSchema } from './messages-task-lifecycle.js';
 import { TaskCancelledPayloadSchema, TaskCompletePayloadSchema, TaskFailPayloadSchema } from './messages-task-terminal.js';
+// support
 export declare const MESSAGE_PAYLOAD_SCHEMAS: {
     readonly 'conn.hello': typeof ConnHelloPayloadSchema;
     readonly 'task.offer': typeof TaskOfferPayloadSchema;
@@ -6773,7 +6642,6 @@ import { z } from 'zod';
 // support
 export declare const ProviderProfileRefSchema: z.ZodString;
 export type ProviderProfileRef = z.infer<typeof ProviderProfileRefSchema>;
-export declare const PROVIDER_MODEL_CAPABILITIES: readonly ['image-input'];
 // support
 export declare const ProviderModelCapabilitySchema: z.ZodEnum<{
     "image-input": "image-input";
@@ -6799,8 +6667,6 @@ export type ProviderProvisioningAvailablePayload = z.infer<typeof ProviderProvis
 export declare const REACTION_EMOJI_MAX_BYTES = 32;
 export declare function isReactionEmoji(emoji: unknown): emoji is string;
 // ==== @byok-sdk/wire dist/result-schema.d.ts ====
-export declare const RESULT_SCHEMA_MAX_BYTES = 32768;
-export declare const RESULT_ISSUES_MAX_COUNT = 20;
 // support
 export declare const RESULT_SCHEMA_INSTANCE_TYPES: readonly ["object", "array", "string", "number", "integer", "boolean", "null"];
 // support
@@ -6856,7 +6722,6 @@ export declare function validateResultOutcome(projection: {
     readonly contract: string;
     readonly schema: unknown;
 }, outcome: unknown): ResultOutcomeCheck;
-export declare function resultOutcomeMaxBytes(schema: ResultSchema): number | null;
 // ==== @byok-sdk/wire dist/routine-schedule.d.ts ====
 // support
 export declare const ROUTINE_DAYS_OF_WEEK: readonly ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -6870,7 +6735,6 @@ export interface RoutineSchedule {
     readonly month?: number;
     readonly tz: string;
 }
-export declare const ROUTINE_HORIZON_MS: number;
 // support
 export type RoutineScheduleIssueCode = 'schedule_invalid' | 'schedule_unreachable' | 'schedule_beyond_horizon' | 'tz_invalid';
 // support
@@ -6885,10 +6749,10 @@ export declare function checkRoutineSchedule(schedule: RoutineSchedule): Routine
 export declare function nextRoutineOccurrence(schedule: RoutineSchedule, now: number): number | null;
 // ==== @byok-sdk/wire dist/sealed-payload.d.ts ====
 import { z } from 'zod';
-export declare const SEALED_PAYLOAD_VERSION = 2;
-export declare const SEALED_PAYLOAD_SUITE = "byok-sealed-v1.hkdf-sha256.aes-256-gcm";
+// support
 export declare const SEALED_PAYLOAD_CATEGORIES: readonly ['task-input', 'agent-message', 'task-output', 'memory-projection'];
 export type SealedPayloadCategory = (typeof SEALED_PAYLOAD_CATEGORIES)[number];
+// support
 export declare const SEALED_DECLINE_CODES: readonly ['sealed_key_unavailable', 'sealed_open_failed', 'sealed_content_mac_mismatch', 'sealing_policy_mismatch', 'native_sessions_unsupported'];
 export type SealedDeclineCode = (typeof SEALED_DECLINE_CODES)[number];
 export declare function isSealedTaskPlainOutput(type: string, payload: object, categories: readonly SealedPayloadCategory[]): boolean;
@@ -6896,65 +6760,7 @@ export declare const SEALED_INLINE_MAX_PADDED_LENGTH: number;
 export declare const SEALED_PAYLOAD_MAX_CONTENT_LENGTH: number;
 export declare function sealedAgentMessageMaxContentLength(maxBytes: number): number;
 export declare function sealedPayloadPaddedLength(frameLength: number): number;
-export declare const SealedPayloadSchema: z.ZodObject<{
-    v: z.ZodLiteral<2>;
-    suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
-    category: z.ZodEnum<{
-        "agent-message": "agent-message";
-        "memory-projection": "memory-projection";
-        "task-input": "task-input";
-        "task-output": "task-output";
-    }>;
-    scope: z.ZodObject<{
-        id: z.ZodString;
-        epoch: z.ZodNumber;
-        keyId: z.ZodString;
-    }, z.core.$strict>;
-    chainHead: z.ZodObject<{
-        seq: z.ZodNumber;
-        hash: z.ZodString;
-    }, z.core.$strict>;
-    sender: z.ZodString;
-    salt: z.ZodString;
-    nonce: z.ZodString;
-    paddedLength: z.ZodNumber;
-    contentMac: z.ZodString;
-    sig: z.ZodString;
-    ciphertext: z.ZodOptional<z.ZodString>;
-    ciphertextRef: z.ZodOptional<z.ZodObject<{
-        blobId: z.ZodString;
-        contentHash: z.ZodString;
-        size: z.ZodNumber;
-        contentType: z.ZodString;
-    }, z.core.$strict>>;
-}, z.core.$strict>;
-export declare const SealedTaskInputSchema: z.ZodObject<{
-    v: z.ZodLiteral<2>;
-    suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
-    category: z.ZodLiteral<"task-input">;
-    scope: z.ZodObject<{
-        id: z.ZodString;
-        epoch: z.ZodNumber;
-        keyId: z.ZodString;
-    }, z.core.$strict>;
-    chainHead: z.ZodObject<{
-        seq: z.ZodNumber;
-        hash: z.ZodString;
-    }, z.core.$strict>;
-    sender: z.ZodString;
-    salt: z.ZodString;
-    nonce: z.ZodString;
-    paddedLength: z.ZodNumber;
-    contentMac: z.ZodString;
-    sig: z.ZodString;
-    ciphertext: z.ZodOptional<z.ZodString>;
-    ciphertextRef: z.ZodOptional<z.ZodObject<{
-        blobId: z.ZodString;
-        contentHash: z.ZodString;
-        size: z.ZodNumber;
-        contentType: z.ZodString;
-    }, z.core.$strict>>;
-}, z.core.$strict>;
+// support
 export declare const TaskSealingSchema: z.ZodObject<{
     scopeId: z.ZodString;
     epoch: z.ZodNumber;
@@ -6967,11 +6773,11 @@ export declare const TaskSealingSchema: z.ZodObject<{
 }, z.core.$strict>;
 export type TaskSealing = z.infer<typeof TaskSealingSchema>;
 // ==== @byok-sdk/wire dist/sealed-payload/index.d.ts ====
-export { SEALED_CATEGORIES, SEALED_CONTENT_SUITE, SEALED_CONTENT_VERSION, SealedContentHeaderV2Schema, openSealedContent, sealContent, } from './sealed-content.js';
+export { SealedContentHeaderV2Schema, openSealedContent, sealContent } from './sealed-content.js';
 export type { SealedBinding, SealedCategory, SealedContent, SealedContentHeaderV2, SealedContentOpenFailure, } from './sealed-content.js';
 export { deriveScopeKeyId, generateScopeKey, openScopeKeyPackage, sealScopeKeyPackage } from './scope-key.js';
 export type { ScopeKeyPackage, ScopeKeyPackageOpenResult, } from './scope-key.js';
-export { MEMBER_CHAIN_OPS, deriveMemberId, memberChainEntryHash, signMemberChainEntry, verifyMemberChainEntry, } from './member-chain.js';
+export { deriveMemberId, memberChainEntryHash, signMemberChainEntry } from './member-chain.js';
 export type { MemberChainEntryV1, MemberChainOp, UnsignedMemberChainEntryV1, } from './member-chain.js';
 export { createMemberKeyBundle, parseMemberKeyBundle, verifyMemberKem, } from './member-bundle.js';
 export type { MemberKeyBundleV1, } from './member-bundle.js';
@@ -7076,6 +6882,7 @@ import type { WebCryptoKey } from '../webcrypto.js';
 import { type P256PublicJwk } from './primitives.js';
 // support
 export declare const MEMBER_CHAIN_VERSION = 1;
+// support
 export declare const MEMBER_CHAIN_OPS: readonly ['add', 'remove', 'rotate', 'scope-policy', 'shred'];
 export type MemberChainOp = (typeof MEMBER_CHAIN_OPS)[number];
 export interface UnsignedMemberChainEntryV1 {
@@ -7096,16 +6903,6 @@ export declare function signMemberChainEntry(entry: UnsignedMemberChainEntryV1, 
     readonly publicJwk: P256PublicJwk;
     readonly privateKey: WebCryptoKey;
 }): Promise<MemberChainEntryV1>;
-// support
-export type MemberChainEntryVerifyResult = {
-    readonly ok: true;
-    readonly entry: MemberChainEntryV1;
-    readonly hash: string;
-} | {
-    readonly ok: false;
-    readonly reason: 'member_chain_entry_invalid' | 'member_chain_signature_invalid';
-};
-export declare function verifyMemberChainEntry(entry: unknown, signerPublicJwk: P256PublicJwk): Promise<MemberChainEntryVerifyResult>;
 // ==== @byok-sdk/wire dist/sealed-payload/member-fingerprint.d.ts ====
 import { type P256PublicJwk } from './primitives.js';
 export declare function memberApprovalCode(tenantId: string, first: P256PublicJwk, second: P256PublicJwk): Promise<string>;
@@ -7242,8 +7039,7 @@ import { z } from 'zod';
 import { type JsonObject } from '../attestation.js';
 import { type WebCryptoKey } from '../webcrypto.js';
 import { type P256PublicJwk } from './primitives.js';
-export declare const SEALED_CONTENT_VERSION = 2;
-export declare const SEALED_CONTENT_SUITE = "byok-sealed-v1.hkdf-sha256.aes-256-gcm";
+// support
 export declare const SEALED_CATEGORIES: readonly ['task-input', 'agent-message', 'task-output', 'memory-projection'];
 export type SealedCategory = (typeof SEALED_CATEGORIES)[number];
 // support
@@ -7577,20 +7373,4 @@ export declare function importEcdhP256PrivateKeyJwk(jwk: P256PrivateJwk): Promis
 // ==== @byok-sdk/wire dist/wire-additions.d.ts ====
 import type { MessageType } from './messages.js';
 import type { CapabilityFlag } from './version.js';
-// support
-interface FieldMatch {
-    readonly field: string;
-    readonly value?: string;
-    readonly arrayLengthGreaterThan?: number;
-}
-// support
-export interface WireAddition extends Partial<FieldMatch> {
-    readonly surface: MessageType;
-    readonly when?: {
-        readonly field: string;
-        readonly value: string;
-    };
-    readonly capability: CapabilityFlag;
-}
-export declare const WIRE_ADDITIONS: readonly WireAddition[];
 export declare function requiredReceiverCapabilities(type: MessageType, payload: unknown): CapabilityFlag[];

@@ -10,9 +10,11 @@ import {
 import {
   INPUT_PREPARATION_REQUEST_FORMAT,
   INPUT_PREPARATION_VERSION,
-  type InputPreparationHostCanonicalAssistantMessageV1,
   type InputPreparationMessageV1,
 } from '@byok-sdk/runtime';
+import type {
+  InputPreparationHostCanonicalAssistantMessageV1,
+} from '../../../runtime/src/input-preparation.js';
 
 /**
  * The input-preparation MESSAGE support set: text-only user history,

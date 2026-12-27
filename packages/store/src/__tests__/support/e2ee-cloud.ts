@@ -2,11 +2,11 @@ import { fileURLToPath } from 'node:url';
 import {
   type ByokCloud,
   type ByokCloudOptions,
-  capabilityDeclarationForPorts,
   createByokCloud,
   createHmacTokenSigner,
   createWebCrypto,
 } from '@byok-sdk/host';
+import { capabilityDeclarationForPorts } from '../../../../host/src/capabilities.js';
 import { createInProcessMailboxWake } from '../../stores/in-process-wake.js';
 import { tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '../../clock.js';

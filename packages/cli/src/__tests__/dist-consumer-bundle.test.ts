@@ -12,7 +12,7 @@ import type * as RuntimeEntry from '@byok-sdk/runtime';
 import type * as ClaudeEntry from '@byok-sdk/worker/claude';
 import type * as PlatformTestingEntry from '@byok-sdk/platform/testing';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
-import { DEFAULT_AGENT_EGRESS_POLICY } from '@byok-sdk/device';
+import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { FRESH_OFFER } from '../../../device/src/__tests__/fixtures/fresh-offer';
 import { testRuntimeEnvironment } from '../../../device/src/__tests__/fixtures/runtime-env';

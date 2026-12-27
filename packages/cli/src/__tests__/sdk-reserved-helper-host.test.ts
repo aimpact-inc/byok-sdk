@@ -12,8 +12,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BYOK_SDK_HELPER_SUBCOMMAND, resolveSdkReservedHelperBin } from '@byok-sdk/platform';
 import { sdkReservedHelperArgumentCount } from '@byok-sdk/device';
 import { runSdkReservedHelperCommand } from '../lifecycle/sdk-reserved-helper-command';
-import { pinBunSubagentAssets } from '@byok-sdk/worker';
-import { preflightAgentMessageMcp } from '@byok-sdk/device';
+import { pinBunSubagentAssets } from '../../../worker/src/adapters/pi/bundled-subagent-runtime.js';
+import {
+  preflightAgentMessageMcp,
+} from '../../../device/src/daemon/agent-message-mcp-preflight.js';
 
 const roots: string[] = [];
 afterEach(async () => {

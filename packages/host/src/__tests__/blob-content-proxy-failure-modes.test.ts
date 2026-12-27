@@ -11,7 +11,8 @@ import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 import { BYOK_BLOB_CONTENT_ROUTE } from '@byok-sdk/wire';
 import { blobDownloadContentHandler } from '../handlers/blobs';
-import type { BlobContentProxy, BlobReadResult } from '@byok-sdk/store';
+import type { BlobContentProxy } from '@byok-sdk/store';
+import type { BlobReadResult } from '../../../store/src/stores/ports.js';
 
 function appFor(read: BlobReadResult | undefined): Hono {
   const contentProxy: BlobContentProxy = {

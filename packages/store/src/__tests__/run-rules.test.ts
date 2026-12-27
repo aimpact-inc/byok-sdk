@@ -1,11 +1,10 @@
 import { fileURLToPath } from 'node:url';
 import { runRunStoreConformance } from '@byok-sdk/conformance';
+import { handleInboundEnvelope, parseCanonicalTerminalReceipt } from '@byok-sdk/host';
 import {
   attemptReportFromEnvelopeJson,
   encodeCanonicalRunMailbox,
-  handleInboundEnvelope,
-  parseCanonicalTerminalReceipt,
-} from '@byok-sdk/host';
+} from '../../../host/src/terminal-result.js';
 import { createInProcessMailboxWake } from '../stores/in-process-wake.js';
 import { tenantStoresFor } from '../tenant-stores.js';
 import { VERSION, createEnvelope, decodeEnvelope, encodeEnvelope } from '@byok-sdk/wire';

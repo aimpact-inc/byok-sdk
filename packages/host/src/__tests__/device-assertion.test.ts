@@ -22,39 +22,38 @@ import { describe, expect, it } from 'vitest';
 import {
   DEVICE_ASSERTION_AUDIENCE_MAX_BYTES,
   DEVICE_ASSERTION_DEFAULT_TTL_MS,
-  DEVICE_ASSERTION_DOMAIN_PREFIX,
   DEVICE_ASSERTION_MAX_TTL_MS,
   DEVICE_ASSERTION_SCHEMA_ID,
   type DeviceAssertionClaims,
   DeviceAssertionClaimsSchema,
   type DeviceAssertionEnvelopeV1,
   type DeviceAssertionVerifier,
-  TASK_ASSERTION_DOMAIN_PREFIX,
   TASK_ASSERTION_SCHEMA_ID,
   type TaskAssertionClaims,
   TaskAssertionClaimsSchema,
   type TaskAssertionEnvelopeV1,
-  deviceAssertionCanonicalClaims,
-  deviceAssertionCanonicalJson,
   deviceAssertionSigningInput,
   parseDeviceAssertionEnvelope,
   parseTaskAssertionEnvelope,
-  taskAssertionCanonicalClaims,
-  taskAssertionCanonicalJson,
   taskAssertionSigningInput,
   verifyDeviceAssertion,
   verifyTaskAssertion,
 } from '@byok-sdk/wire';
 import {
+  DEVICE_ASSERTION_DOMAIN_PREFIX,
+  TASK_ASSERTION_DOMAIN_PREFIX,
+  deviceAssertionCanonicalClaims,
+  deviceAssertionCanonicalJson,
+  taskAssertionCanonicalClaims,
+  taskAssertionCanonicalJson,
+} from '../../../wire/src/device-assertion.js';
+import {
   authenticateDeviceAssertion,
   authenticateTaskAssertion,
 } from '../device-assertion-auth';
 import type { DeviceAssertionReplayAuthority } from '@byok-sdk/store';
-import {
-  DEVICE_PROOF_DOMAIN_PREFIX,
-  DeviceProofProtectedClaimsSchema,
-  deviceProofSigningInput,
-} from '@byok-sdk/wire';
+import { DeviceProofProtectedClaimsSchema, deviceProofSigningInput } from '@byok-sdk/wire';
+import { DEVICE_PROOF_DOMAIN_PREFIX } from '../../../wire/src/attestation.js';
 import { isCoreError } from '@byok-sdk/kernel';
 import { tenantId } from '@byok-sdk/kernel';
 

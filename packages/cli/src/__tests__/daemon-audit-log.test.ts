@@ -4,16 +4,18 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { DaemonRecord } from '@byok-sdk/device';
 import {
-  AUDIT_LOG_TRIM_TARGET_LINES,
-  MAX_AUDIT_LOG_BYTES,
-  MAX_LIVE_TASK_ANCHORS,
   auditLogPath,
   createAuditAppender,
-  formatDaemonRecordLine,
   readAuditRecords,
   readLastEnvironmentRecord,
   readLastLifecycleRecord,
 } from '@byok-sdk/device';
+import {
+  AUDIT_LOG_TRIM_TARGET_LINES,
+  MAX_AUDIT_LOG_BYTES,
+  MAX_LIVE_TASK_ANCHORS,
+  formatDaemonRecordLine,
+} from '../../../device/src/daemon/audit-log.js';
 import { appendAuditRecord } from '../../../device/src/__tests__/fixtures/audit-records';
 import { atomicWriteFile } from '@byok-sdk/platform';
 import { deriveTasksFromRecords } from '../diagnostics/tasks-view';

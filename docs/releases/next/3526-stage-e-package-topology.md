@@ -24,3 +24,9 @@ Host migration steps:
 Stage E preview consumers should call `checkExistingDurableReplica(file, probe)` on a disposable replica copy. It opens and closes the existing replica inside Worker. It rejects invalid replicas without creating a database. The preview exports `openLocalDurableStorage`, `openExistingLocalDurableStorage` and `closeLocalDurableStorage` are now internal. The persisted format is unchanged.
 
 The test-only symbols `PREPARED_HOST_ASSISTANT_PROVENANCE`, `PreparedRequestError`, `PreparedSessionError` and `buildPreparedTranscriptMessages` leave the Worker root. `createPreparedGate` and `registerPreparedProvider` leave `@byok-sdk/worker/pi-runtime-host`. Applications should use the public input preparation compiler and runtime host operations. The Pi-specific model, message and storage types stay inside Worker.
+
+### Test-only imports in the Stage E preview
+
+The preview removes 339 test-only exports from CLI, Device, Host, Kernel, Platform, Runtime, Store, Wire and Worker. Applications should use the supported package entries listed above. For example, derive the daemon listener type from `Parameters<Daemon['subscribe']>[0]`. Workspace tests import implementation details from their source modules. Those source paths are private and are unavailable in the npm packages.
+
+The CLI still loads `runPiPreparedHost` and `runPiRpcHost` dynamically from `@byok-sdk/worker/pi-runtime-host`. Both remain available at that entry.

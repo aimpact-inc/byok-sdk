@@ -15,7 +15,7 @@ import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import * as runtimeStart from '../daemon/runtime-start';
 import { RuntimeExecutionFailure, isRuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
-import { projectPiMcpEnvironment } from '@byok-sdk/worker';
+import { projectPiMcpEnvironment } from '../../../worker/src/adapters/pi/mcp-environment.js';
 import { type Session, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';

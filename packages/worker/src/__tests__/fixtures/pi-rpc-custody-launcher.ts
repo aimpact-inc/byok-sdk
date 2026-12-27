@@ -1,7 +1,8 @@
 import { appendFileSync, readFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
-import { parsePiProviderLauncherOptions, startPiProvider } from '@byok-sdk/cli';
+import { parsePiProviderLauncherOptions } from '@byok-sdk/cli';
+import { startPiProvider } from '../../../../cli/src/pi-provider-launcher-core.js';
 import { parseModelProviderProfile } from '@byok-sdk/runtime';
 import { InMemoryProviderProfileStore } from '@byok-sdk/device';
 import { InMemorySecretStore } from '@byok-sdk/platform';

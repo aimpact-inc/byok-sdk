@@ -4,36 +4,37 @@ import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  type Daemon,
-  type DaemonConfig,
-  type EmbeddedPairingServer,
-  createDaemonWithAdapters,
-} from '@byok-sdk/device';
+import { type Daemon, type DaemonConfig, createDaemonWithAdapters } from '@byok-sdk/device';
+import type { EmbeddedPairingServer } from '../../../device/src/daemon/create-daemon.js';
 import { DaemonHaltError } from '@byok-sdk/device';
+import { readDeviceEnrollmentStatus } from '@byok-sdk/device';
 import {
   DeviceRecordRePairRequiredError,
   DeviceStore,
   readDeviceEnrollmentIdentity,
-  readDeviceEnrollmentStatus,
-} from '@byok-sdk/device';
-import { DeviceStoreBindingMismatchError, PairingAttemptRefusedError } from '@byok-sdk/device';
-import { acquireEnrollmentGate, writeUnderBinding } from '@byok-sdk/device';
+} from '../../../device/src/daemon/store.js';
+import {
+  DeviceStoreBindingMismatchError,
+  PairingAttemptRefusedError,
+} from '../../../device/src/daemon/daemon-errors.js';
+import {
+  acquireEnrollmentGate,
+  writeUnderBinding,
+} from '../../../device/src/daemon/enrollment-gate.js';
 import {
   type PathMutationGate,
   PathMutationGateBusyError,
   acquirePathMutationGate,
 } from '@byok-sdk/platform';
 import { createTestDeviceStore, InMemoryDeviceCredentialBackend } from '../../../device/src/__tests__/fixtures/device-credentials';
-import { AuthManager } from '@byok-sdk/device';
-import { DeviceMemberKeyStore, DeviceMemberRecords } from '@byok-sdk/device';
+import { AuthManager } from '../../../device/src/daemon/auth-manager.js';
+import { DeviceMemberRecords } from '@byok-sdk/device';
+import { DeviceMemberKeyStore } from '../../../device/src/daemon/device-member-custody.js';
 import { InMemoryDeviceMemberStateStore, testDeviceCredentials, testDeviceMemberCustody } from '../../../platform/src/__tests__/fixtures/credential-backend';
-import {
-  DeviceEnrollmentClearError,
-  clearDeviceEnrollment,
-  inspectDeviceEnrollmentClear,
-} from '@byok-sdk/device';
-import { DAEMON_OWNER_FILENAME, acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
+import { DeviceEnrollmentClearError, clearDeviceEnrollment } from '@byok-sdk/device';
+import { inspectDeviceEnrollmentClear } from '../../../device/src/daemon/enrollment-clear.js';
+import { acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
+import { DAEMON_OWNER_FILENAME } from '../../../device/src/util/daemon-owner.js';
 import { repairDeviceEnrollmentMetadata } from '../diagnostics/device-doctor';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { OPEN_LIFECYCLE, waitForDaemonOpen } from '../../../device/src/__tests__/fixtures/lifecycle-barrier';
@@ -46,7 +47,7 @@ vi.mock('../../../platform/src/util/path-mutation-gate', async (importOriginal) 
   return { ...actual, acquirePathMutationGate: vi.fn(actual.acquirePathMutationGate) };
 });
 vi.mock('../../../device/src/daemon/enrollment-gate', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@byok-sdk/device')>();
+  const actual = await importOriginal<typeof import('../../../device/src/daemon/enrollment-gate.js')>();
   return { ...actual, acquireEnrollmentGate: vi.fn(actual.acquireEnrollmentGate) };
 });
 
@@ -97,7 +98,7 @@ describe('#1094 a storeDir only uses the enrollment it paired', () => {
   ]);
 
   async function trackGate() {
-    const { acquireEnrollmentGate: acquire } = await vi.importActual<typeof import('@byok-sdk/device')>('../../../device/src/daemon/enrollment-gate');
+    const { acquireEnrollmentGate: acquire } = await vi.importActual<typeof import('../../../device/src/daemon/enrollment-gate.js')>('../../../device/src/daemon/enrollment-gate');
     const gate = {
       held: 0,
       taken: 0,

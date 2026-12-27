@@ -3,7 +3,7 @@ import {
   agentHomeProjectionRequestKey,
   readAgentHomeProjectionStatus,
   recordAgentHomeProjectionCompletion,
-} from '@byok-sdk/host';
+} from '../../../host/src/agent-home-projections.js';
 import type { TenantBoundReceipts } from '../tenant-stores.js';
 import { tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '../clock.js';

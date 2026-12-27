@@ -4,13 +4,11 @@
 // `// support` marks a declaration no entry exports; it is listed because an exported
 // signature reaches it, so changing it still changes the public surface.
 // entry @byok-sdk/host
-//   ACCESS_TOKEN_TTL_SECONDS -> dist/auth/tokens.d.ts
 //   AGENT_HOME_CONTRACT_CAPABILITY -> dist/cloud.d.ts
 //   AgentExecutionInput -> dist/agent-execution.d.ts
 //   AgentExecutionInputSchema -> dist/agent-execution.d.ts
 //   AgentHomeProjectionRequest -> dist/types.d.ts
 //   AgentMessageConsumers -> dist/agent-message-disposition.d.ts
-//   AgentMessageDraftEvent -> dist/types.d.ts
 //   AgentRoutineDefinition -> dist/execution-core/model.d.ts
 //   ApplicationRowEntry -> dist/execution-core/model.d.ts
 //   AuthenticatedDeviceAssertion -> dist/device-assertion-auth.d.ts
@@ -18,19 +16,13 @@
 //   ByokCloud -> dist/cloud.d.ts
 //   ByokCloudObserver -> dist/inbound.d.ts
 //   ByokCloudOptions -> dist/cloud.d.ts
-//   ByokServerEvent -> dist/types.d.ts
 //   CLOUD_CAPABILITIES -> dist/capabilities.d.ts
 //   CompactVetoError -> dist/execution-core/model.d.ts
 //   Conclusion -> dist/execution-core/model.d.ts
 //   CreateByokServerOptions -> dist/types.d.ts
-//   DEFAULT_LONG_POLL_HOLD_MS -> dist/cloud.d.ts
 //   DEFAULT_RETRY -> dist/execution-core/model.d.ts
-//   DEVICE_IDENTITY_PROOF_KEY_EPOCH -> dist/auth/plane.d.ts
-//   DEVICE_IDENTITY_PROOF_KEY_ID -> dist/auth/plane.d.ts
 //   DeviceAssertionExpectedBinding -> dist/device-assertion-auth.d.ts
 //   DeviceTerminal -> dist/terminal-result.d.ts
-//   DispatchInput -> dist/types.d.ts
-//   EnqueuedOffer -> dist/cloud.d.ts
 //   ExecutionTemplate -> dist/execution-core/model.d.ts
 //   FrozenExecutionInput -> dist/execution-core/model.d.ts
 //   FrozenInput -> dist/execution-core/submit.d.ts
@@ -62,7 +54,6 @@
 //   Operation -> dist/extension-preview.d.ts
 //   OperationInspection -> dist/extension-preview.d.ts
 //   OperationSource -> dist/extension-preview.d.ts
-//   PAIRING_CODE_TTL_MS -> dist/auth/plane.d.ts
 //   ReadToolsetDeclaration -> dist/extension-preview.d.ts
 //   RetiredIntentIdentityError -> dist/execution-core/model.d.ts
 //   RetryPolicy -> dist/execution-core/model.d.ts
@@ -76,37 +67,27 @@
 //   ServerTaskEvent -> dist/types.d.ts
 //   TaskEventEntry -> dist/types.d.ts
 //   TaskEventsUnavailableError -> dist/types.d.ts
-//   TaskHandle -> dist/types.d.ts
 //   TaskOfferReadback -> dist/cloud.d.ts
-//   TaskResult -> dist/types.d.ts
 //   TaskSnapshot -> dist/types.d.ts
-//   TerminalResult -> dist/terminal-result.d.ts
 //   TombstoneKind -> dist/execution-core/model.d.ts
 //   WAKE_HORIZON_MS -> dist/execution-core/routines.d.ts
-//   agentHomeProjectionRequestKey -> dist/agent-home-projections.d.ts
 //   agentKey -> dist/execution-core/transitions.d.ts
 //   applyPlan -> dist/execution-core/routines.d.ts
-//   attemptReportFromEnvelopeJson -> dist/terminal-result.d.ts
 //   auditCalendarError -> dist/execution-core/routines.d.ts
 //   authenticateDeviceAssertion -> dist/device-assertion-auth.d.ts
-//   authenticateDeviceProof -> dist/auth/device-proof.d.ts
 //   authenticateHostedDeviceAssertion -> dist/auth/device-assertion.d.ts
 //   authenticateHostedTaskAssertion -> dist/auth/device-assertion.d.ts
-//   capabilityDeclarationForPorts -> dist/capabilities.d.ts
 //   concludeOccurrence -> dist/execution-core/routines.d.ts
 //   createByokCloud -> dist/cloud.d.ts
 //   createHmacTokenSigner -> dist/auth/tokens.d.ts
 //   createRoutine -> dist/execution-core/routines.d.ts
 //   createWebCrypto -> dist/auth/web-crypto.d.ts
 //   declareReadToolset -> dist/extension-preview.d.ts
-//   encodeCanonicalRunMailbox -> dist/terminal-result.d.ts
 //   enqueue -> dist/execution-core/transitions.d.ts
 //   fifoHeads -> dist/execution-core/transitions.d.ts
 //   frozenInput -> dist/execution-core/model.d.ts
 //   fullCapabilityDeclaration -> dist/capabilities.d.ts
 //   handleInboundEnvelope -> dist/inbound.d.ts
-//   inputPreparationCompletionKey -> dist/input-preparations.d.ts
-//   inputPreparationRequestKey -> dist/input-preparations.d.ts
 //   inspectOperation -> dist/extension-preview.d.ts
 //   isOccurrenceIntentKey -> dist/execution-core/model.d.ts
 //   isSealed -> dist/execution-core/model.d.ts
@@ -121,8 +102,6 @@
 //   project -> dist/execution-core/model.d.ts
 //   promoteOccurrence -> dist/execution-core/routines.d.ts
 //   queuedExpiry -> dist/execution-core/transitions.d.ts
-//   readAgentHomeProjectionStatus -> dist/agent-home-projections.d.ts
-//   recordAgentHomeProjectionCompletion -> dist/agent-home-projections.d.ts
 //   recordOccurrence -> dist/execution-core/routines.d.ts
 //   routineCommands -> dist/execution-core/routines.d.ts
 //   routineTemplateBinding -> dist/execution-core/sealed-routine.d.ts
@@ -546,18 +525,13 @@ export declare const SealedAgentExecutionInputSchema: z.ZodObject<{
 }, z.core.$strict>;
 export type SealedAgentExecutionInput = z.infer<typeof SealedAgentExecutionInputSchema>;
 // ==== @byok-sdk/host dist/agent-home-projections.d.ts ====
-import { type AgentHomeProjectionCompletionRequest, type AgentHomeProjectionPayload, type AgentHomeProjectionReadback } from '@byok-sdk/wire';
-import type { TenantId } from '@byok-sdk/kernel';
-import type { TenantBoundReceipts } from '@byok-sdk/store';
+import { type AgentHomeProjectionPayload } from '@byok-sdk/wire';
 // support
 export interface AgentHomeProjectionReceiptInput {
     readonly requestId: string;
     readonly agentRef: AgentHomeProjectionPayload['agentRef'];
     readonly projectionHash: AgentHomeProjectionPayload['projectionHash'];
 }
-export declare function agentHomeProjectionRequestKey(deviceId: string, agentRef: AgentHomeProjectionPayload['agentRef'], requestId: string): string;
-export declare function readAgentHomeProjectionStatus(receipts: TenantBoundReceipts, tenant: TenantId, deviceId: string, input: AgentHomeProjectionReceiptInput): Promise<AgentHomeProjectionReadback | undefined>;
-export declare function recordAgentHomeProjectionCompletion(receipts: TenantBoundReceipts, tenant: TenantId, deviceId: string, receiptInput: AgentHomeProjectionCompletionRequest): Promise<AgentHomeProjectionReadback>;
 // ==== @byok-sdk/host dist/agent-message-disposition.d.ts ====
 import { type AgentMessagePublishPlainPayload, type AgentMessagePublishSealedPayload, type AgentMessageServerContext } from '@byok-sdk/wire';
 import type { TenantId } from '@byok-sdk/kernel';
@@ -595,46 +569,8 @@ export interface HostedDeviceAssertionAuthDeps {
 export declare function authenticateHostedDeviceAssertion(input: unknown, deps: HostedDeviceAssertionAuthDeps): Promise<AuthenticatedDeviceAssertion | undefined>;
 export type HostedTaskAssertionAuthDeps = HostedDeviceAssertionAuthDeps;
 export declare function authenticateHostedTaskAssertion(input: unknown, deps: HostedTaskAssertionAuthDeps): Promise<AuthenticatedTaskAssertion | undefined>;
-// ==== @byok-sdk/host dist/auth/device-proof.d.ts ====
-import { type DevicePrincipal } from '@byok-sdk/kernel';
-import type { Clock } from '@byok-sdk/store';
-import type { CloudCrypto } from '@byok-sdk/store';
-import type { DeviceDirectory } from '@byok-sdk/store';
-// support
-export interface DeviceProofRequestBinding {
-    readonly method: string;
-    readonly path: string;
-    readonly operation: string;
-    readonly resource: string;
-    readonly body: Uint8Array;
-}
-// support
-export interface DeviceProofAuthDeps {
-    readonly devices: DeviceDirectory;
-    readonly crypto: CloudCrypto;
-    readonly clock: Clock;
-    readonly clockSkewMs?: number;
-    readonly maxLifetimeMs?: number;
-}
-// support
-export interface AuthenticatedDeviceProof {
-    readonly device: DevicePrincipal;
-    readonly requestId: string;
-    readonly operation: string;
-    readonly resource: string;
-    readonly bodySha256: string;
-    readonly bodySize: bigint;
-    readonly keyId: string;
-    readonly keyEpoch: number;
-}
-export declare function authenticateDeviceProof(input: unknown, request: DeviceProofRequestBinding, deps: DeviceProofAuthDeps): Promise<AuthenticatedDeviceProof | undefined>;
-// ==== @byok-sdk/host dist/auth/plane.d.ts ====
-export declare const PAIRING_CODE_TTL_MS: number;
-export declare const DEVICE_IDENTITY_PROOF_KEY_ID = "identity";
-export declare const DEVICE_IDENTITY_PROOF_KEY_EPOCH = 0;
 // ==== @byok-sdk/host dist/auth/tokens.d.ts ====
 import type { Clock } from '@byok-sdk/store';
-export declare const ACCESS_TOKEN_TTL_SECONDS: number;
 // support
 export interface AccessTokenClaims {
     readonly deviceId: string;
@@ -652,8 +588,6 @@ import type { CloudCrypto } from '@byok-sdk/store';
 export declare function createWebCrypto(): CloudCrypto;
 // ==== @byok-sdk/host dist/capabilities.d.ts ====
 import { type CapabilityDeclaration } from '@byok-sdk/wire';
-import type { ByokCloudOptions } from './cloud.js';
-import type { CloudStores } from '@byok-sdk/store';
 export declare const CLOUD_CAPABILITIES: {
     readonly eventsLongPoll: 'events.longpoll';
     readonly messagesBatch: 'messages.batch';
@@ -675,19 +609,6 @@ export interface FullCapabilityDeclarationOptions {
     readonly includeHostMcpTaskContext?: boolean;
     readonly includeE2eeMember?: boolean;
 }
-// support
-export declare const CAPABILITY_PORTS: {
-    readonly "blobs.contentproxy": readonly ["blobContentProxy"];
-    readonly "truth.records": readonly ["truthCommitter", "truthObjectDownloads"];
-    readonly "e2ee.member": readonly ["cloud.e2eeMember"];
-};
-// support
-export type CapabilityPortName = (typeof CAPABILITY_PORTS)[keyof typeof CAPABILITY_PORTS][number];
-// support
-export type CapabilityPorts = Pick<ByokCloudOptions, Exclude<CapabilityPortName, 'cloud.e2eeMember'>> & {
-    readonly cloud?: Pick<CloudStores, 'e2eeMember'>;
-};
-export declare function capabilityDeclarationForPorts(ports: CapabilityPorts, version?: number, options?: Pick<FullCapabilityDeclarationOptions, 'includeHostMcpTaskContext'>): CapabilityDeclaration;
 export declare function fullCapabilityDeclaration(version?: number, options?: FullCapabilityDeclarationOptions): CapabilityDeclaration;
 // ==== @byok-sdk/host dist/cloud.d.ts ====
 import type { HostOfferPlainPayload, InputImageBlobRef } from '@byok-sdk/wire';
@@ -714,7 +635,6 @@ import { type DeviceTerminal, type TerminalResult } from './terminal-result.js';
 import type { MailboxWake } from '@byok-sdk/store';
 import type { TaskRedactionResult, TaskRedactionStore } from '@byok-sdk/store';
 import type { TruthCommitter, TruthObjectDownloads } from '@byok-sdk/store';
-export declare const DEFAULT_LONG_POLL_HOLD_MS = 50000;
 export declare const AGENT_HOME_CONTRACT_CAPABILITY = "agent-home-contract";
 export interface ByokCloudOptions {
     readonly deviceAssertionReplay?: DeviceAssertionReplayAuthority;
@@ -840,6 +760,7 @@ export interface TaskOfferReadback {
     readonly recordedAt: string;
     readonly delivered: boolean;
 }
+// support
 export interface EnqueuedOffer {
     readonly taskId: string;
     readonly seq: number;
@@ -1968,17 +1889,14 @@ export declare function handleInboundEnvelope(stores: TenantStores, deviceId: st
 // ==== @byok-sdk/host dist/index.d.ts ====
 export { AgentExecutionInputSchema } from './agent-execution.js';
 export type { AgentExecutionInput, SealedAgentExecutionInput } from './agent-execution.js';
-export { agentHomeProjectionRequestKey, readAgentHomeProjectionStatus, recordAgentHomeProjectionCompletion, } from './agent-home-projections.js';
 export type { AgentMessageConsumers } from './agent-message-disposition.js';
 export { authenticateHostedDeviceAssertion, authenticateHostedTaskAssertion } from './auth/device-assertion.js';
 export type { HostedTaskAssertionAuthDeps } from './auth/device-assertion.js';
-export { authenticateDeviceProof } from './auth/device-proof.js';
-export { DEVICE_IDENTITY_PROOF_KEY_EPOCH, DEVICE_IDENTITY_PROOF_KEY_ID, PAIRING_CODE_TTL_MS, } from './auth/plane.js';
-export { ACCESS_TOKEN_TTL_SECONDS, createHmacTokenSigner } from './auth/tokens.js';
+export { createHmacTokenSigner } from './auth/tokens.js';
 export { createWebCrypto } from './auth/web-crypto.js';
-export { CLOUD_CAPABILITIES, capabilityDeclarationForPorts, fullCapabilityDeclaration, } from './capabilities.js';
-export { AGENT_HOME_CONTRACT_CAPABILITY, DEFAULT_LONG_POLL_HOLD_MS, createByokCloud, } from './cloud.js';
-export type { ByokCloud, ByokCloudOptions, EnqueuedOffer, TaskOfferReadback } from './cloud.js';
+export { CLOUD_CAPABILITIES, fullCapabilityDeclaration } from './capabilities.js';
+export { AGENT_HOME_CONTRACT_CAPABILITY, createByokCloud } from './cloud.js';
+export type { ByokCloud, ByokCloudOptions, TaskOfferReadback } from './cloud.js';
 export { authenticateDeviceAssertion } from './device-assertion-auth.js';
 export type { AuthenticatedDeviceAssertion, AuthenticatedTaskAssertion, DeviceAssertionExpectedBinding, } from './device-assertion-auth.js';
 export { CompactVetoError, DEFAULT_RETRY, MIN_TOMBSTONE_RETENTION_MS, RetiredIntentIdentityError, frozenInput, isOccurrenceIntentKey, isSealed, occurrenceIntentKey, occurrenceOfIntentKey, project, taskId, time, validateJson, validateRetry, } from './execution-core/model.js';
@@ -1997,12 +1915,11 @@ export type { HostEvidence, Operation, OperationInspection, OperationSource, Rea
 export { MAX_DEVICE_PROOF_HEADER_BYTES } from './handlers/device-proof-request.js';
 export { handleInboundEnvelope } from './inbound.js';
 export type { ByokCloudObserver, InboundRefusalReason } from './inbound.js';
-export { inputPreparationCompletionKey, inputPreparationRequestKey } from './input-preparations.js';
 export { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion } from './task-assertion.js';
-export { attemptReportFromEnvelopeJson, encodeCanonicalRunMailbox, parseCanonicalTerminalReceipt, } from './terminal-result.js';
-export type { DeviceTerminal, TerminalResult } from './terminal-result.js';
+export { parseCanonicalTerminalReceipt } from './terminal-result.js';
+export type { DeviceTerminal } from './terminal-result.js';
 export { TaskEventsUnavailableError } from './types.js';
-export type { AgentHomeProjectionRequest, AgentMessageDraftEvent, ByokServerEvent, CreateByokServerOptions, DispatchInput, MachineInfo, ServerTaskEvent, TaskEventEntry, TaskHandle, TaskResult, TaskSnapshot, } from './types.js';
+export type { AgentHomeProjectionRequest, CreateByokServerOptions, MachineInfo, ServerTaskEvent, TaskEventEntry, TaskSnapshot, } from './types.js';
 // ==== @byok-sdk/host dist/input-preparations.d.ts ====
 import { type AgentInputPreparationPayload } from '@byok-sdk/wire';
 // support
@@ -2010,8 +1927,6 @@ export interface InputPreparationReceiptInput {
     readonly requestId: string;
     readonly agentRef: AgentInputPreparationPayload['agentRef'];
 }
-export declare function inputPreparationRequestKey(deviceId: string, agentRef: AgentInputPreparationPayload['agentRef'], requestId: string): string;
-export declare function inputPreparationCompletionKey(deviceId: string, agentRef: AgentInputPreparationPayload['agentRef'], requestId: string): string;
 // ==== @byok-sdk/host dist/loopback.d.ts ====
 export interface LoopbackPortStore {
     read(): Promise<number | null>;
@@ -2200,8 +2115,6 @@ export declare class HostMcpTaskAssertionError extends Error {
 }
 export declare function verifyHostMcpTaskAssertion(server: object, input: VerifyHostMcpTaskAssertionInput): Promise<AuthenticatedTaskAssertion>;
 // ==== @byok-sdk/host dist/terminal-result.d.ts ====
-import type { Report } from '@byok-sdk/kernel';
-import type { RunMailboxEncoder } from '@byok-sdk/store';
 import { type AgentRef, type BlobRef, type ClaimedExecutor, type Envelope, type TaskDeclineCodeReading, type TaskFailPayload, type TaskFailureReading, type TerminalAgentHomeMemoryChange, type TerminalAgentHomeProjection, type TerminalInferenceUsage, type TerminalPreparedObservation, type TerminalResidentMemoryOverLimit } from '@byok-sdk/wire';
 import { type ParsedTerminalReceipt } from '@byok-sdk/store';
 // support
@@ -2213,7 +2126,7 @@ export interface DeviceTerminal {
     readonly recordedAt: string;
 }
 export declare function parseCanonicalTerminalReceipt(taskId: string, body: string): ParsedTerminalReceipt | undefined;
-export declare function attemptReportFromEnvelopeJson(body: string, expectedTaskId?: string): Report | undefined;
+// support
 export interface TerminalResult {
     readonly taskId: string;
     readonly executor?: ClaimedExecutor;
@@ -2238,7 +2151,6 @@ export interface TerminalResult {
     readonly failure?: TaskFailureReading;
     readonly recordedAt: string;
 }
-export declare const encodeCanonicalRunMailbox: RunMailboxEncoder;
 // ==== @byok-sdk/host dist/types.d.ts ====
 import type { CapabilityFlag, HarnessInfo } from '@byok-sdk/wire';
 import type { TaskState } from '@byok-sdk/kernel';
@@ -2310,6 +2222,7 @@ export interface AgentResumeDispatchInput extends DispatchInputBase {
     agentRef: AgentRef;
     sessionRef: string;
 }
+// support
 export type DispatchInput = AgentResumeDispatchInput;
 // support
 export interface AgentContentReadRequest {
@@ -2329,6 +2242,7 @@ export interface AgentEgressReceipt {
     readonly receiptId: string;
     readonly recordedAt: string;
 }
+// support
 export interface TaskResult {
     state: Extract<TaskState, 'Complete' | 'Failed' | 'Cancelled'>;
     summary?: string;
@@ -2386,6 +2300,7 @@ export interface SteerRefusal {
     readonly at: string;
     readonly revision: number;
 }
+// support
 export interface TaskHandle {
     readonly taskId: string;
     events(): AsyncIterable<ServerTaskEvent>;
@@ -2428,6 +2343,7 @@ export interface TaskSnapshot {
     claimedExecutor?: ClaimedExecutor;
     claimedRuntimeCapabilities?: RuntimeCapabilities;
 }
+// support
 export type ByokServerEvent = {
     readonly kind: 'maintenance.completed';
     readonly report: MaintenanceReport;
@@ -2468,6 +2384,7 @@ export interface HubStats {
     inboundRefusals: Record<InboundRefusalReason, number>;
     uptimeMs: number;
 }
+// support
 export type AgentMessageDraftEvent = {
     readonly kind: 'append';
     readonly revision: number;

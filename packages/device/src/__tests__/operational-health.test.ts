@@ -3,8 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MAX_OPERATIONAL_HEALTH_FILE_BYTES, OperationalHealthTracker } from '../daemon/operational-health';
-import type { Runner } from '@byok-sdk/platform';
-import { SecureDirHardeningError } from '@byok-sdk/platform';
+import type { Runner } from '../../../platform/src/util/exec-runner.js';
+import { SecureDirHardeningError } from '../../../platform/src/util/secure-dir.js';
 
 // Route the tracker's ensureSecureStoreRoot through the win32 icacls branch with a
 // fake runner so the hardening count is observable on any host OS.

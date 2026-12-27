@@ -4,8 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DeviceStore, type DeviceMetadata } from '../daemon/store';
-import { SecureDirHardeningError } from '@byok-sdk/platform';
-import type { Runner } from '@byok-sdk/platform';
+import { SecureDirHardeningError } from '../../../platform/src/util/secure-dir.js';
+import type { Runner } from '../../../platform/src/util/exec-runner.js';
 
 async function tmpDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));

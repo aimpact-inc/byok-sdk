@@ -145,6 +145,8 @@ function createSyntheticRepo(extraFiles = {}, { tsvRows = [], homesJs, extraPlan
       `export function unusedInternalCoreHelper(): number { return 1; }`,
       `export function crossPkgInternalCoreHelper(): number { return 2; }`,
       `export function crossPkgTestInternalCoreHelper(): number { return 3; }`,
+      `export function loadedDynamically(): number { return 4; }`,
+      `export function previouslyPruned(): number { return 5; }`,
     ].join('\n') + '\n',
     'packages/core/src/tenant.ts': `export type TenantId = string;\n`,
     'packages/core/src/attempt.ts': [
@@ -225,7 +227,9 @@ function createSyntheticRepo(extraFiles = {}, { tsvRows = [], homesJs, extraPlan
     'packages/client/src/testing/index.ts': `export { unmappedTestingSeam } from '../platform/helper.js';\n`,
     'packages/client/src/mcp-server/http.ts': `export const mcpHttp = true;\n`,
     'packages/client/src/__tests__/cross-pkg-test-internal.test.ts': [
-      `import { crossPkgTestInternalCoreHelper } from '@byok-sdk/core';`,
+      `import { crossPkgTestInternalCoreHelper, loadedDynamically } from '@byok-sdk/kernel';`,
+      `export const loaded = loadedDynamically();`,
+      `export const replay = async () => (await import('@byok-sdk/kernel')).previouslyPruned();`,
       `import { unmappedTestingSeam } from '@byok-sdk/client/testing';`,
       `import { DaemonRunner } from '../daemon/runner.js';`,
       `export const check = [crossPkgTestInternalCoreHelper(), unmappedTestingSeam(), DaemonRunner.name];`,
@@ -237,6 +241,7 @@ function createSyntheticRepo(extraFiles = {}, { tsvRows = [], homesJs, extraPlan
       `export class PiAdapter implements RuntimeAdapter { readonly id = platformHelper(); }`,
     ].join('\n') + '\n',
     'packages/client/src/daemon/runner.ts': [
+      `export async function dynamic() { return (await import('@byok-sdk/kernel')).loadedDynamically(); }`,
       `// Keep this comment above the split import!`,
       `import { ByokCoreError, crossPkgInternalCoreHelper, decideAttempt, type AttemptPhase, type RunPhase, type TenantId } from '@byok-sdk/core';`,
       `import { encodeEnvelope, PROTOCOL_VERSION } from '@byok-sdk/protocol';`,
@@ -448,7 +453,8 @@ describe('scripts/stage-e/migrate.mjs', () => {
       // Unmapped `/testing` entry fallback via `preMoveOldEntryOrigins` + cross-package test internal reporting (Fix #3 & #5)
       const crossPkgTest = readFileSync(path.join(dir, 'packages/device/src/__tests__/cross-pkg-test-internal.test.ts'), 'utf8');
       assert.match(crossPkgTest, /import \{ unmappedTestingSeam \} from '@byok-sdk\/platform';/);
-      assert.ok(run1.unusedReport.keptInternalCrossPackageTests.some((x) => x.symbol === 'crossPkgTestInternalCoreHelper'));
+      assert.match(crossPkgTest, /import\('\.\.\/\.\.\/\.\.\/kernel\/src\/errors\.js'\)\)\.previouslyPruned/);
+      assert.ok(run1.unusedReport.redirectedInternalCrossPackageTests.some((x) => x.symbol === 'crossPkgTestInternalCoreHelper'));
 
       // Kept package (`market-data`) namespace import rewritten, `devDependencies` created, `peerDependencies` cleaned (Fix #3 & #5)
       const mdTest = readFileSync(path.join(dir, 'packages/market-data/src/index.test.ts'), 'utf8');
@@ -465,7 +471,10 @@ describe('scripts/stage-e/migrate.mjs', () => {
       assert.match(kernelIndex, /ByokCoreError/);
       assert.match(kernelIndex, /TenantId/);
       assert.match(kernelIndex, /crossPkgInternalCoreHelper/); // kept because device imports it
-      assert.match(kernelIndex, /crossPkgTestInternalCoreHelper/); // kept for cross-package test
+      assert.match(kernelIndex, /loadedDynamically/);
+      assert.doesNotMatch(kernelIndex, /previouslyPruned/);
+      assert.doesNotMatch(kernelIndex, /crossPkgTestInternalCoreHelper/);
+      assert.match(crossPkgTest, /import \{ crossPkgTestInternalCoreHelper \} from '\.\.\/\.\.\/\.\.\/kernel\/src\/errors\.js';/);
       assert.doesNotMatch(kernelIndex, /unusedInternalCoreHelper/); // pruned!
       assert.doesNotMatch(kernelIndex, /\b(?:Phase|Command|Decision|Refusal|decide)\b/); // excluded from root!
 

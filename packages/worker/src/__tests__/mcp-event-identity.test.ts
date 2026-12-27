@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { type AgentEvent, AgentEventSchema } from '@byok-sdk/wire';
+import type { AgentEvent } from '@byok-sdk/wire';
+import { AgentEventSchema } from '../../../wire/src/agent-event.js';
 import { AGENT_RESULT_MCP_SERVER_NAME, AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runtime';
 import type { MessageDraftDelta } from '@byok-sdk/runtime';
 import { mcpEventIdentities } from '@byok-sdk/runtime';

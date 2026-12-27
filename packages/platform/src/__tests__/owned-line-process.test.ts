@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { spawn, type SpawnOptions } from 'node:child_process';
 import { createOwnedLineProcessSpawn, spawnOwnedLineProcess } from '../runtime/owned-line-process';
-import { sessionCredentialRedactor } from '@byok-sdk/worker';
+import { sessionCredentialRedactor } from '../../../worker/src/runtime/credential-redactor.js';
 import { __hostExitBackstopForTests, attachOwnedProcessGroupLedger } from '../adapters/process-tree';
-import { createOwnedTerminalSpawn } from '@byok-sdk/worker';
-import { PiRpcClient } from '@byok-sdk/worker';
+import { createOwnedTerminalSpawn } from '../../../worker/src/adapters/owned-terminal-spawn.js';
+import { PiRpcClient } from '../../../worker/src/adapters/pi/rpc-client.js';
 import { McpStdioClient } from '@byok-sdk/runtime';
 import { spawnStartError } from '../system-tool.js';
 import { createSessionKernel } from '@botiverse/oar/kernel';

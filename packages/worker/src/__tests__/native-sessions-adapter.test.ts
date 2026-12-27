@@ -9,9 +9,11 @@ import { resolveFileScopeGrant } from '../file-scope-guard';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import type { RuntimeAdapter, RuntimeOperationStartInput } from '@byok-sdk/runtime';
 import * as trees from '../../../platform/src/platform/process-tree';
-import { AgentSessionHandoffStore } from '@byok-sdk/device';
-import { renderNativeSessions } from '@byok-sdk/device';
-import { nativeSessionsIO } from '@byok-sdk/device';
+import {
+  AgentSessionHandoffStore,
+} from '../../../device/src/daemon/agent-session-handoff-store.js';
+import { renderNativeSessions } from '../../../device/src/daemon/native-sessions/renderer.js';
+import { nativeSessionsIO } from '../../../device/src/daemon/native-sessions/io.js';
 
 // These transport tests own no OS process. Real-host suites retain process-tree enforcement.
 vi.mock('../../../platform/src/platform/process-tree', () => ({

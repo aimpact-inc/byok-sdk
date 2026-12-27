@@ -6,11 +6,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CONTRACT,
   type Envelope,
-  RESULT_ISSUES_MAX_COUNT,
   botTurnOutcomeFragments,
   composeBotTurnOutcomeSchema,
   createEnvelope,
 } from '@byok-sdk/wire';
+import { RESULT_ISSUES_MAX_COUNT } from '../../../wire/src/result-schema.js';
 import { AgentHomeManager } from '../agent-home';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store';

@@ -12,7 +12,8 @@ import {
   buildPiProviderProjection,
   piProjectionProviderId,
 } from '../pi-provider-projection';
-import { type ModelProviderProfileInput, parseModelProviderProfile } from '@byok-sdk/runtime';
+import { parseModelProviderProfile } from '@byok-sdk/runtime';
+import type { ModelProviderProfileInput } from '../../../runtime/src/provider-profile.js';
 import { PI_MODEL_FIXTURE } from '../../../runtime/src/fixtures/pi-model-config';
 
 /**

@@ -22,7 +22,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { ConfigureArgs, CustodyCutPoint } from './fixtures/custody-child';
 import { FileSecretStore } from '../../platform/src/fixtures/file-secret-store';
-import { readProviderCustodySnapshot } from '@byok-sdk/cli';
+import { readProviderCustodySnapshot } from '../../cli/src/pi-provider-launcher-core.js';
 import { ProviderRegistry, type ProviderConfiguration } from './registry';
 import { SqliteProviderProfileStore } from './sqlite-profile-store';
 import { isSqliteAvailable } from './sqlite-support';

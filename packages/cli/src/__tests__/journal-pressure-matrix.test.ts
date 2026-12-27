@@ -35,23 +35,32 @@ import { formatLiveStatusLines } from '../diagnostics/format';
 import { type Daemon, createDaemonWithAdapters } from '@byok-sdk/device';
 import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
 import { CursorStore } from '@byok-sdk/device';
-import { type JournalIdentity, type ReceivedEnvelopeRecord, journalHash } from '@byok-sdk/device';
+import { journalHash } from '@byok-sdk/device';
+import type {
+  JournalIdentity,
+  ReceivedEnvelopeRecord,
+} from '../../../device/src/daemon/journal/journal.js';
 import {
-  DEFAULT_JOURNAL_BUSY_TIMEOUT_MS,
   JOURNAL_DB_FILENAME,
   JOURNAL_QUARANTINE_DIRNAME,
-  type JournalFaultStep,
   SqliteLocalTaskJournal,
-  openJournalWithFaultsForTests,
 } from '@byok-sdk/device';
+import {
+  DEFAULT_JOURNAL_BUSY_TIMEOUT_MS,
+  type JournalFaultStep,
+  openJournalWithFaultsForTests,
+} from '../../../device/src/daemon/journal/sqlite-journal.js';
 import { openJournalDatabase } from '@byok-sdk/store/sqlite';
-import { LocalStorageEmergencyError, StoragePressure } from '@byok-sdk/device';
-import { RetentionSweeper } from '@byok-sdk/device';
-import type { StorageBudgetInput } from '@byok-sdk/device';
+import {
+  LocalStorageEmergencyError,
+  StoragePressure,
+} from '../../../device/src/daemon/retention/pressure.js';
+import { RetentionSweeper } from '../../../device/src/daemon/retention/sweeper.js';
+import type { StorageBudgetInput } from '../../../device/src/daemon/retention/config.js';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
-import { DEFAULT_AGENT_EGRESS_POLICY } from '@byok-sdk/device';
+import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
 
 // A sessionless v3 Agent offer is a fresh one in v4, and a fresh offer carries the egress policy.
 const FRESH_OFFER = { session: { mode: 'fresh' as const }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY, target: { lane: 'auto' as const } };

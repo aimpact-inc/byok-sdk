@@ -13,11 +13,11 @@ import {
 } from '@byok-sdk/wire';
 import {
   type InputPreparationAuthorityResolver,
-  type InputPreparationCounterRequestV1,
   type InputPreparationCounterResultV1,
   type InputPreparationLimitsPolicyV1,
   validateInputPreparationLimits,
 } from '@byok-sdk/runtime';
+import type { InputPreparationCounterRequestV1 } from '../../../runtime/src/input-preparation.js';
 import { createInputPreparationService } from '../daemon/input-preparation-service';
 import { createRemoteInputPreparationHandler } from '../daemon/input-preparation-remote';
 import { InputPreparationCompletionClient } from '../daemon/input-preparation-completion-client';
@@ -31,7 +31,10 @@ import type {
   InputPreparationCompiler,
 } from '@byok-sdk/runtime';
 import { createHarness, TENANT_A } from '../../../host/src/__tests__/cloud/support/harness';
-import { inputPreparationCompletionKey, inputPreparationRequestKey } from '@byok-sdk/host';
+import {
+  inputPreparationCompletionKey,
+  inputPreparationRequestKey,
+} from '../../../host/src/input-preparations.js';
 
 // Real service/filesystem, completion HTTP client, authenticated cloud handlers,
 // first-write-wins receipt store, and cumulative cursor. Only native compilation,

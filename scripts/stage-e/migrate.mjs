@@ -194,6 +194,74 @@ function isTypeOnlyDeclaration(node) {
   return node.kind === K.InterfaceDeclaration || node.kind === K.TypeAliasDeclaration;
 }
 
+function extractDynamicSymbols(sf, callNode) {
+  const syms = new Set();
+  const addFromBinding = (nameNode) => {
+    if (!nameNode) return;
+    if (nameNode.kind === K.ObjectBindingPattern) {
+      for (const el of nameNode.elements ?? []) {
+        const prop = el.propertyName?.text ?? (el.name?.kind === K.Identifier ? el.name.text : undefined);
+        if (prop) syms.add(prop);
+      }
+    } else if (nameNode.kind === K.Identifier) {
+      const walk = (n) => {
+        if (!n) return;
+        if (
+          n.kind === K.PropertyAccessExpression &&
+          n.expression?.kind === K.Identifier &&
+          n.expression.text === nameNode.text &&
+          n.name?.text
+        ) {
+          syms.add(n.name.text);
+        }
+        n.forEachChild(walk);
+      };
+      walk(sf);
+    }
+  };
+
+  // Pattern: `import('...').then(({ a }) => ...)`
+  if (
+    callNode.parent?.kind === K.PropertyAccessExpression &&
+    callNode.parent.name?.text === 'then' &&
+    callNode.parent.parent?.kind === K.CallExpression
+  ) {
+    const cb = callNode.parent.parent.arguments?.[0];
+    if (cb && (cb.kind === K.ArrowFunction || cb.kind === K.FunctionExpression) && cb.parameters?.[0]) {
+      addFromBinding(cb.parameters[0].name);
+    }
+    return syms;
+  }
+
+  // Pattern: `const { a } = await import('...')`, `const ns = await import('...')`, `(await import('...')).a`
+  let cur = callNode.parent;
+  while (cur?.kind === K.AwaitExpression || cur?.kind === K.ParenthesizedExpression) cur = cur.parent;
+  if (cur?.kind === K.VariableDeclaration) {
+    addFromBinding(cur.name);
+  } else if (
+    cur?.kind === K.PropertyAccessExpression &&
+    cur.name?.text &&
+    !['then', 'catch', 'finally'].includes(cur.name.text)
+  ) {
+    syms.add(cur.name.text);
+  } else if (
+    cur?.kind === K.ArrayLiteralExpression &&
+    cur.parent?.kind === K.CallExpression &&
+    cur.parent.expression?.kind === K.PropertyAccessExpression &&
+    cur.parent.expression.name?.text === 'all'
+  ) {
+    // Pattern: `const [..., sdk] = await Promise.all([..., import('...')])`
+    const idx = cur.elements.indexOf(callNode);
+    let p = cur.parent.parent;
+    while (p?.kind === K.AwaitExpression || p?.kind === K.ParenthesizedExpression) p = p.parent;
+    if (idx >= 0 && p?.kind === K.VariableDeclaration && p.name?.kind === K.ArrayBindingPattern) {
+      const el = p.name.elements[idx];
+      if (el?.name) addFromBinding(el.name);
+    }
+  }
+  return syms;
+}
+
 /** Extracts top-level exported declarations, forwards, star exports, and module imports from an AST. */
 function inspectSourceFile(sf) {
   const declared = new Map(); // name -> { kind: 'value' | 'type', node }
@@ -2149,15 +2217,8 @@ export async function runMigration({
         const targetInExamples = targetNew.startsWith('examples/');
         const currentInExamples = relPath.startsWith('examples/');
         const currentIsTest = isTestOrFixtureFile(relPath);
-        const isTestNamespaceSpy = currentIsTest && !isExport && stmt.importClause?.namedBindings?.kind === K.NamespaceImport;
-        const isTestSetupLeaf = /(?:^|\/)setup-[^/]+\.ts$/.test(relPath);
-        const isTestInternalSeam = currentIsTest && !isExport && (
-          getNamedElements()?.some((el) => el.imported === 'buildDaemonWithAdapters') ||
-          (relPath === 'packages/cli/scripts/fixtures/packed-cli-mcp-codex.mjs' && targetNew === 'packages/device/src/daemon/memory-guidance.ts')
-        );
-
-        // Same package, or test->asset/fixture, or test namespace spy / setup leaf / internal test seam import (must target the concrete module, not a barrel), or both in examples, or repo scripts: rewrite relative path + handle any renames/duplicates
-        if (bothInSamePkg || targetIsTestOrAsset || isTestNamespaceSpy || isTestSetupLeaf || isTestInternalSeam || (currentInExamples && targetInExamples) || (currentIsTest && targetPkg === undefined) || relPath.startsWith('scripts/')) {
+        // Tests may exercise concrete modules across packages without publishing those names.
+        if (bothInSamePkg || currentIsTest || targetIsTestOrAsset || (currentInExamples && targetInExamples) || relPath.startsWith('scripts/')) {
           const elements = getNamedElements();
           if (elements) {
             const groups = new Map();
@@ -2389,74 +2450,6 @@ export async function runMigration({
     }
 
     // 2e. Dynamic `import('...')` / `require('...')` / `import('...').T` specifiers
-    const extractDynamicSymbols = (callNode) => {
-      const syms = new Set();
-      const addFromBinding = (nameNode) => {
-        if (!nameNode) return;
-        if (nameNode.kind === K.ObjectBindingPattern) {
-          for (const el of nameNode.elements ?? []) {
-            const prop = el.propertyName?.text ?? (el.name?.kind === K.Identifier ? el.name.text : undefined);
-            if (prop) syms.add(prop);
-          }
-        } else if (nameNode.kind === K.Identifier) {
-          const walk = (n) => {
-            if (!n) return;
-            if (
-              n.kind === K.PropertyAccessExpression &&
-              n.expression?.kind === K.Identifier &&
-              n.expression.text === nameNode.text &&
-              n.name?.text
-            ) {
-              syms.add(n.name.text);
-            }
-            n.forEachChild(walk);
-          };
-          walk(sf);
-        }
-      };
-
-      // Pattern: `import('...').then(({ a }) => ...)`
-      if (
-        callNode.parent?.kind === K.PropertyAccessExpression &&
-        callNode.parent.name?.text === 'then' &&
-        callNode.parent.parent?.kind === K.CallExpression
-      ) {
-        const cb = callNode.parent.parent.arguments?.[0];
-        if (cb && (cb.kind === K.ArrowFunction || cb.kind === K.FunctionExpression) && cb.parameters?.[0]) {
-          addFromBinding(cb.parameters[0].name);
-        }
-        return syms;
-      }
-
-      // Pattern: `const { a } = await import('...')`, `const ns = await import('...')`, `(await import('...')).a`
-      let cur = callNode.parent;
-      while (cur?.kind === K.AwaitExpression || cur?.kind === K.ParenthesizedExpression) cur = cur.parent;
-      if (cur?.kind === K.VariableDeclaration) {
-        addFromBinding(cur.name);
-      } else if (
-        cur?.kind === K.PropertyAccessExpression &&
-        cur.name?.text &&
-        !['then', 'catch', 'finally'].includes(cur.name.text)
-      ) {
-        syms.add(cur.name.text);
-      } else if (
-        cur?.kind === K.ArrayLiteralExpression &&
-        cur.parent?.kind === K.CallExpression &&
-        cur.parent.expression?.kind === K.PropertyAccessExpression &&
-        cur.parent.expression.name?.text === 'all'
-      ) {
-        // Pattern: `const [..., sdk] = await Promise.all([..., import('...')])`
-        const idx = cur.elements.indexOf(callNode);
-        let p = cur.parent.parent;
-        while (p?.kind === K.AwaitExpression || p?.kind === K.ParenthesizedExpression) p = p.parent;
-        if (idx >= 0 && p?.kind === K.VariableDeclaration && p.name?.kind === K.ArrayBindingPattern) {
-          const el = p.name.elements[idx];
-          if (el?.name) addFromBinding(el.name);
-        }
-      }
-      return syms;
-    };
-
     const visitDynamic = (node) => {
       if (node.kind === K.ImportType && node.argument?.literal?.kind === K.StringLiteral) {
         const litNode = node.argument.literal;
@@ -2496,7 +2489,7 @@ export async function runMigration({
           const targetNew = targetOld ? canonicalTargetOf(targetOld) : undefined;
           if (targetNew) {
             const targetPkg = packageOfPath(targetNew);
-            if (targetPkg && targetPkg !== currentPkg && isProdSourceFile(targetNew) && targetPkgSet.has(targetPkg)) {
+            if (!isTestOrFixtureFile(relPath) && targetPkg && targetPkg !== currentPkg && isProdSourceFile(targetNew) && targetPkgSet.has(targetPkg)) {
               const relWithinPkg = targetNew.slice(`packages/${targetPkg}/`.length);
               nextSpec = targetSpecifier(targetPkg, subpathForFile(targetPkg, relWithinPkg, qualName ?? '', plan));
             } else {
@@ -2532,7 +2525,7 @@ export async function runMigration({
           nextSpec = privateRedirect.targetSpecifier;
         } else if (oldPackageNames.has(packageNameFromSpecifier(spec))) {
           // Resolve by destructured/accessed symbols first (e.g. `import('@byok-sdk/client/adapters').then(({ assignOwnedProcessToJob }) => ...)` -> `@byok-sdk/platform`).
-          const dynSyms = extractDynamicSymbols(node);
+          const dynSyms = extractDynamicSymbols(sf, node);
           if (dynSyms.size > 0) {
             const targets = new Set();
             let allResolved = true;
@@ -2567,7 +2560,7 @@ export async function runMigration({
           const targetNew = targetOld ? canonicalTargetOf(targetOld) : undefined;
           if (targetNew) {
             const targetPkg = packageOfPath(targetNew);
-            if (targetPkg && targetPkg !== currentPkg && isProdSourceFile(targetNew) && targetPkgSet.has(targetPkg)) {
+            if (!isTestOrFixtureFile(relPath) && targetPkg && targetPkg !== currentPkg && isProdSourceFile(targetNew) && targetPkgSet.has(targetPkg)) {
               const relWithinPkg = targetNew.slice(`packages/${targetPkg}/`.length);
               nextSpec = targetSpecifier(targetPkg, subpathForFile(targetPkg, relWithinPkg, '', plan));
             } else {
@@ -2712,6 +2705,12 @@ export async function runMigration({
         }
         continue;
       }
+      if (imp.form === 'dynamic-import') {
+        for (const member of extractDynamicSymbols(postPhase2Asts.get(rel), imp.node)) {
+          recordCrossPkgSymbol(bucket, fromPkg, imp.specifier, member);
+        }
+        continue;
+      }
       for (const sym of imp.symbols) {
         if (sym.imported === '*' && sym.local && sym.local !== '*') {
           const sf = postPhase2Asts.get(rel);
@@ -2765,10 +2764,11 @@ export async function runMigration({
   const unusedReport = {
     prunedInternalSamePackageOrUnused: [],
     keptInternalCrossPackage: [],
-    keptInternalCrossPackageTests: [],
+    redirectedInternalCrossPackageTests: [],
     removeSymbols: [...removeSymbolNames].sort(compareStrings),
     unreachableProdFiles: [],
   };
+  const testSources = new Map();
   const seenInternalKey = new Set();
   for (const desc of symbolByEntryAndName.values()) {
     if (desc.decision === 'remove' || !targetPkgSet.has(desc.targetPackage)) continue;
@@ -2789,9 +2789,10 @@ export async function runMigration({
         publicAllowedByPkgSub.get(key).add(desc.newName);
         unusedReport.keptInternalCrossPackage.push({ package: desc.targetPackage, subpath: desc.targetSubpath, symbol: desc.newName });
       } else if (isCrossTestUsed) {
-        if (!publicAllowedByPkgSub.has(key)) publicAllowedByPkgSub.set(key, new Set());
-        publicAllowedByPkgSub.get(key).add(desc.newName);
-        unusedReport.keptInternalCrossPackageTests.push({ package: desc.targetPackage, subpath: desc.targetSubpath, symbol: desc.newName });
+        const source = postDeclByPkgSub.get(key)?.get(desc.newName)?.file;
+        if (!source) throw new Error(`Cannot resolve test-only import ${desc.targetPackage}/${desc.targetSubpath}#${desc.newName}`);
+        unusedReport.redirectedInternalCrossPackageTests.push({ package: desc.targetPackage, subpath: desc.targetSubpath, symbol: desc.newName });
+        testSources.set(`${targetSpecifier(desc.targetPackage, desc.targetSubpath)}\0${desc.newName}`, source);
       } else {
         unusedReport.prunedInternalSamePackageOrUnused.push({ package: desc.targetPackage, subpath: desc.targetSubpath, symbol: desc.newName });
       }
@@ -2800,11 +2801,26 @@ export async function runMigration({
     if (!publicAllowedByPkgSub.has(key)) publicAllowedByPkgSub.set(key, new Set());
     publicAllowedByPkgSub.get(key).add(desc.newName);
   }
-  // Also preserve any cross-package imported symbol declared in `pkg` (even if absent from TSV, e.g. synthetic tests).
-  for (const map of [crossPkgImportedSymbols, crossPkgTestImportedSymbols]) {
-    for (const [key, symSet] of map) {
-      if (!publicAllowedByPkgSub.has(key)) publicAllowedByPkgSub.set(key, new Set());
-      for (const sym of symSet) publicAllowedByPkgSub.get(key).add(sym);
+  for (const [key, symSet] of crossPkgImportedSymbols) {
+    if (!publicAllowedByPkgSub.has(key)) publicAllowedByPkgSub.set(key, new Set());
+    for (const sym of symSet) publicAllowedByPkgSub.get(key).add(sym);
+  }
+
+  // An entry can have the same name as another package or subpath. Check the exact
+  // entry before relying on historical origins. A test cannot recreate a pruned TSV row.
+  for (const [key, symSet] of crossPkgTestImportedSymbols) {
+    const [pkg, subpath] = key.split('\0');
+    const spec = targetSpecifier(pkg, subpath);
+    for (const sym of symSet) {
+      const id = `${spec}\0${sym}`;
+      if (testSources.has(id) || publicAllowedByPkgSub.get(key)?.has(sym)) continue;
+      if (symbolByEntryAndName.has(id)) {
+        if (!publicAllowedByPkgSub.has(key)) publicAllowedByPkgSub.set(key, new Set());
+        publicAllowedByPkgSub.get(key).add(sym);
+      } else {
+        const source = postDeclByPkgSub.get(key)?.get(sym)?.file;
+        if (source) testSources.set(id, source);
+      }
     }
   }
 
@@ -2816,6 +2832,41 @@ export async function runMigration({
     if (prev !== content) writes.set(relPath, content);
     else writes.delete(relPath);
   };
+
+  const rewrittenTests = [];
+  for (const [rel, info] of postPhase2Info) {
+    if (!rel.startsWith('packages/') || !isTestOrFixtureFile(rel)) continue;
+    const sf = postPhase2Asts.get(rel);
+    const edits = [];
+    for (const { specifier, symbols, form, node } of info.imports) {
+      if (!specifier.startsWith('@byok-sdk/')) continue;
+      if (symbols[0]?.imported === '*' && form === 'import') {
+        for (const member of collectNamespaceMemberAccesses(sf, symbols[0].local)) {
+          if (testSources.has(`${specifier}\0${member}`)) throw new Error(`Use a named import for ${specifier}#${member} in ${rel}`);
+        }
+      }
+      const groups = new Map();
+      const names = form === 'dynamic-import' ? [...extractDynamicSymbols(sf, node)].map(imported => ({ imported })) : symbols;
+      for (const sym of names) {
+        const source = testSources.get(`${specifier}\0${sym.imported}`);
+        const dest = source ? formatRelativeSpecifier(rel, source, './index.js') : specifier;
+        if (!groups.has(dest)) groups.set(dest, []);
+        groups.get(dest).push(sym);
+        if (source) allImportedFiles.add(source);
+      }
+      if (!groups.size || (groups.size === 1 && groups.has(specifier))) continue;
+      if (form === 'import' || form === 'export') {
+        edits.push({ start: node.getStart(sf), end: node.getEnd(), replacement: formatImportExportStatements(form, groups) });
+      } else {
+        if (groups.size !== 1) throw new Error(`Split the mixed dynamic import of ${specifier} in ${rel}`);
+        const literal = form === 'import-type' ? node.argument.literal : node.arguments[0];
+        edits.push({ start: literal.getStart(sf), end: literal.getEnd(), replacement: `'${[...groups.keys()][0]}'` });
+      }
+    }
+    if (!edits.length) continue;
+    stageWrite(rel, applyTextEdits(sf.text, edits));
+    rewrittenTests.push(rel);
+  }
 
   // Generate allowlist barrels for active target packages.
   const activeTargetPackages = plan.TARGET_PACKAGES.filter((pkg) => prodFilesByTargetPkg.get(pkg).length > 0);
@@ -2878,11 +2929,11 @@ export async function runMigration({
     }
   }
 
-  // Incrementally parse only newly generated barrels so Phase 3 dependency derivation sees the complete package graph.
+  // Reparse generated entries and redirected tests before deriving package dependencies.
   const finalInfo = new Map(postPhase2Info);
-  if (generatedBarrels.length > 0) {
-    const barrelAsts = parseVirtualSources(absRoot, generatedBarrels, virtualFiles);
-    for (const [rel, sf] of barrelAsts) {
+  if (generatedBarrels.length || rewrittenTests.length) {
+    const updatedAsts = parseVirtualSources(absRoot, [...generatedBarrels, ...rewrittenTests], virtualFiles);
+    for (const [rel, sf] of updatedAsts) {
       finalInfo.set(rel, inspectSourceFile(sf));
     }
   }
@@ -2919,6 +2970,11 @@ export async function runMigration({
       const isChecks = homeOf(origPath) === 'checks' || homeOf(rel) === 'checks';
       const isProd = isProdSourceFile(rel) && !isChecks;
       for (const imp of info.imports) {
+        if (!isProd && imp.specifier.startsWith('.')) {
+          const sourcePkg = packageOfPath(path.posix.join(path.posix.dirname(rel), imp.specifier));
+          if (sourcePkg && sourcePkg !== pkg && targetPkgSet.has(sourcePkg)) derivedDevDeps.add(sourcePkg);
+          continue;
+        }
         if (!imp.specifier.startsWith('@byok-sdk/')) continue;
         const toPkg = packageNameFromSpecifier(imp.specifier).slice('@byok-sdk/'.length);
         if (toPkg === pkg) continue;
@@ -3263,7 +3319,7 @@ if (import.meta.main) {
           console.log(`  --report-unused:`);
           console.log(`    internal exports pruned (same-package or zero-caller): ${u.prunedInternalSamePackageOrUnused.length}`);
           console.log(`    internal exports kept (cross-package prod/examples): ${u.keptInternalCrossPackage.length}`);
-          console.log(`    internal exports kept (cross-package tests): ${u.keptInternalCrossPackageTests.length}`);
+          console.log(`    internal names redirected to source (cross-package tests): ${u.redirectedInternalCrossPackageTests.length}`);
           console.log(`    unreachable prod files: ${u.unreachableProdFiles.length}`);
           for (const f of u.unreachableProdFiles.slice(0, 30)) console.log(`      - ${f}`);
           if (u.unreachableProdFiles.length > 30) console.log(`      ... and ${u.unreachableProdFiles.length - 30} more`);

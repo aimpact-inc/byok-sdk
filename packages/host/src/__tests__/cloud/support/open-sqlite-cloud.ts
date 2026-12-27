@@ -14,7 +14,10 @@ import {
 } from '../../../capabilities.js';
 import { type ByokCloud, type ByokCloudOptions, createByokCloud } from '../../../cloud.js';
 import { parseCanonicalTerminalReceipt } from '../../../terminal-result.js';
-import { type SqliteEmbeddedStores, createSqliteEmbeddedStores } from '@byok-sdk/store/sqlite';
+import {
+  type SqliteEmbeddedStores,
+  createSqliteEmbeddedStores,
+} from '../../../../../store/src/stores/sqlite/index.js';
 
 /** What the composition owns; everything else of {@link ByokCloudOptions} is the test's. */
 type Composed = 'core' | 'cloud' | 'proofReceiptRetention' | 'blobContentProxy';

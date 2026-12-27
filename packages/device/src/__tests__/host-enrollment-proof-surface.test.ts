@@ -11,11 +11,11 @@ import { deviceProofSigningInput, parseDeviceProofEnvelope } from '@byok-sdk/wir
 import { afterEach, describe, expect, it } from 'vitest';
 // Sibling source by relative path, test-only (see fixtures/real-cloud.ts): the
 // client package gains no dependency on the hosted surface.
+import { authenticateDeviceProof } from '../../../host/src/auth/device-proof.js';
 import {
   DEVICE_IDENTITY_PROOF_KEY_EPOCH,
   DEVICE_IDENTITY_PROOF_KEY_ID,
-  authenticateDeviceProof,
-} from '@byok-sdk/host';
+} from '../../../host/src/auth/plane.js';
 import { tenantId } from '@byok-sdk/kernel';
 import { createSqliteByokCloud, type SqliteByokCloud } from '../../../host/src/__tests__/cloud/support/sqlite-cloud';
 import {

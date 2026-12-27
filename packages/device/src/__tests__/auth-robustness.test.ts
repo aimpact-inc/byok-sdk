@@ -9,11 +9,11 @@ import {
   DeviceCredentialCommandAbortedError,
   DeviceCredentialStore,
 } from '../daemon/device-credential-store';
-import {
-  type DeviceCommandResult,
-  type DeviceCommandRunner,
-  runDeviceCommand,
-} from '@byok-sdk/platform';
+import { runDeviceCommand } from '@byok-sdk/platform';
+import type {
+  DeviceCommandResult,
+  DeviceCommandRunner,
+} from '../../../platform/src/util/system-command.js';
 import { DeviceStore } from '../daemon/store';
 import { createTestDeviceStore } from './fixtures/device-credentials';
 import { OPEN_LIFECYCLE, waitForDaemonOpen } from './fixtures/lifecycle-barrier';

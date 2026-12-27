@@ -13,7 +13,7 @@ import { type Envelope, type MessageType, createEnvelope } from '@byok-sdk/wire'
 import { describe, expect, it } from 'vitest';
 import { handleInboundEnvelope } from '../../inbound';
 import { tenantStoresFor } from '@byok-sdk/store';
-import { createSqliteEmbeddedStores } from '@byok-sdk/store/sqlite';
+import { createSqliteEmbeddedStores } from '../../../../store/src/stores/sqlite/index.js';
 import { PRODUCT_ID, TENANT_A, TEST_AGENT_REF, createHarness, grantAgentHome, offerPayload } from './support/harness';
 
 describe('task attempt phase instants (#980)', () => {

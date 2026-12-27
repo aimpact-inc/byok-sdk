@@ -1,5 +1,5 @@
 import type { RuntimeEnvironment } from '@byok-sdk/runtime';
-import { composeRuntimeEnvironment } from '@byok-sdk/worker';
+import { composeRuntimeEnvironment } from '../../../../worker/src/runtime/environment.js';
 import {
   installTestLeaseWriterProbe,
   TEST_LEASE_WRITER_IDENTITY,

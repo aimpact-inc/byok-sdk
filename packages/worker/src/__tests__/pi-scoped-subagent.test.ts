@@ -12,11 +12,8 @@ import {
   resolveFileScopeGrant, type FileScopeGrant, type FileScopeIdentity,
 } from '../file-scope-guard';
 import { serializeFileScopeGrant, type SerializedFileScopeGrant } from '../file-scope-serialization';
-import {
-  type ToolAuthorizationRules,
-  type ToolCall,
-  createAutoToolAuthorizationGate,
-} from '@byok-sdk/runtime';
+import { type ToolCall, createAutoToolAuthorizationGate } from '@byok-sdk/runtime';
+import type { ToolAuthorizationRules } from '../../../runtime/src/tool-authorization.js';
 import type { ToolAuthorizationIpcConfig } from '../tool-authorization-ipc';
 import type { Session } from '@byok-sdk/runtime';
 

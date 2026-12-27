@@ -12,8 +12,8 @@ import {
   resetDeviceCursor,
 } from '../diagnostics/device-doctor';
 import type { DeviceRecord } from '@byok-sdk/platform';
-import { DeviceStore } from '@byok-sdk/device';
-import { AuthManager } from '@byok-sdk/device';
+import { DeviceStore } from '../../../device/src/daemon/store.js';
+import { AuthManager } from '../../../device/src/daemon/auth-manager.js';
 import { acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { runDoctorCommand } from '../bin/commands/doctor';

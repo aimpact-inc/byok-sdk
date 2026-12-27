@@ -8,11 +8,11 @@ import {
   type MessageType,
   SKILL_SELECTION_CAPABILITY,
   type TaskSteerSealedPayload,
-  WIRE_ADDITIONS,
   createEnvelope,
   isServerToDaemonType,
   requiredReceiverCapabilities,
 } from '@byok-sdk/wire';
+import { WIRE_ADDITIONS } from '../../../../wire/src/wire-additions.js';
 import { describe, expect, it, vi } from 'vitest';
 import { AgentExecutionInputSchema, SealedAgentExecutionInputSchema, type AgentExecutionInput } from '../../agent-execution';
 import type { ByokCloud } from '../../cloud';

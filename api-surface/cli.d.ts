@@ -24,8 +24,6 @@
 //   agentServiceInstallation -> dist/lifecycle/agent-service.d.ts
 //   archiveAgentTerminalMessages -> dist/diagnostics/operator-actions.d.ts
 //   assertPiPreparedProviderProfile -> dist/pi-provider-launcher-core.d.ts
-//   assertProviderCustodyIdle -> dist/pi-provider-launcher-core.d.ts
-//   buildPiProviderChildEnvironment -> dist/pi-provider-launcher-core.d.ts
 //   checkUpgradeFrom -> dist/lifecycle/upgrade-from.d.ts
 //   createDaemon -> dist/lifecycle/create-daemon.d.ts
 //   createDaemonRuntimeAccess -> dist/personal-host-device.d.ts
@@ -38,12 +36,10 @@
 //   parsePiProviderLauncherOptions -> dist/pi-provider-launcher-core.d.ts
 //   personalHostPaths -> dist/personal-host-device.d.ts
 //   quarantineDeviceOperationalHealth -> dist/diagnostics/operator-actions.d.ts
-//   readProviderCustodySnapshot -> dist/pi-provider-launcher-core.d.ts
 //   repairDeviceEnrollmentMetadata -> dist/diagnostics/device-doctor.d.ts
 //   resolveSdkHosting -> dist/sdk-hosting.d.ts
 //   runPiProviderLauncher -> dist/pi-provider-launcher-core.d.ts
 //   runSdkReservedHelperCommand -> dist/lifecycle/sdk-reserved-helper-command.d.ts
-//   startPiProvider -> dist/pi-provider-launcher-core.d.ts
 //   writeServicePayloadManifest -> dist/service-payload-manifest.d.ts
 // entry @byok-sdk/cli/packaging
 //   ByokSdkPackagingOptions -> dist/adapters/packaging.d.ts
@@ -420,7 +416,7 @@ export { checkUpgradeFrom } from './lifecycle/upgrade-from.js';
 export type { UpgradeFromBreakingEntry, UpgradeFromRefusalCode, UpgradeFromReport, UpgradeTrainPackage, } from './lifecycle/upgrade-from.js';
 export { PersonalHostPairingError, createDaemonRuntimeAccess, filePortStore, openPersonalHostDevice, personalHostPaths, } from './personal-host-device.js';
 export type { PersonalHostPaths } from './personal-host-device.js';
-export { assertPiPreparedProviderProfile, assertProviderCustodyIdle, buildPiProviderChildEnvironment, parsePiProviderLauncherOptions, readProviderCustodySnapshot, runPiProviderLauncher, startPiProvider, } from './pi-provider-launcher-core.js';
+export { assertPiPreparedProviderProfile, parsePiProviderLauncherOptions, runPiProviderLauncher, } from './pi-provider-launcher-core.js';
 export { SdkHostingAssetsMissingError, resolveSdkHosting } from './sdk-hosting.js';
 export type { SdkHosting, SdkHostingOptions } from './sdk-hosting.js';
 export { writeServicePayloadManifest } from './service-payload-manifest.js';
@@ -668,9 +664,7 @@ export interface PersonalHostDevice {
 }
 export declare function openPersonalHostDevice<TExtension extends Record<string, unknown>>(options: PersonalHostDeviceOptions, attach: (context: PersonalHostDeviceContext) => Promise<TExtension>): Promise<PersonalHostDevice & TExtension>;
 // ==== @byok-sdk/cli dist/pi-provider-launcher-core.d.ts ====
-import { type ChildProcess } from 'node:child_process';
 import { type PiLauncherRuntimeEntry } from '@byok-sdk/worker';
-import type { ProviderProfileStore } from '@byok-sdk/device';
 import { type ModelProviderProfile, type ProviderProfileRef } from '@byok-sdk/runtime';
 import { type ExactProviderProfileBinding } from '@byok-sdk/runtime';
 import type { SecretStore } from '@byok-sdk/platform';
@@ -695,37 +689,6 @@ export interface PiProviderLauncherOptions {
 }
 export declare function parsePiProviderLauncherOptions(args: string[]): PiProviderLauncherOptions;
 export declare function assertPiPreparedProviderProfile(profile: ModelProviderProfile): void;
-export declare function readProviderCustodySnapshot(options: {
-    profiles: ProviderProfileStore;
-    profile: ModelProviderProfile;
-    createSecretStore: () => SecretStore;
-}): Promise<string | undefined>;
-export declare function assertProviderCustodyIdle(options: {
-    profiles: ProviderProfileStore;
-    profile: ModelProviderProfile;
-}): Promise<void>;
-export declare function buildPiProviderChildEnvironment(options: {
-    ambient: NodeJS.ProcessEnv;
-    projectionDir: string;
-    sessionDir: string;
-    platform?: NodeJS.Platform;
-}): Record<string, string>;
-// support
-export interface PiProviderLaunchDependencies {
-    ambient: NodeJS.ProcessEnv;
-    createSecretStore: () => SecretStore;
-    profiles: ProviderProfileStore;
-    spawn?: (command: string, args: string[], options: {
-        cwd: string;
-        env: Record<string, string>;
-        stdio: 'inherit' | ['inherit', 'inherit', 'inherit', 'ipc'];
-        serialization?: 'json';
-    }) => ChildProcess;
-}
-export declare function startPiProvider(profile: ModelProviderProfile, options: PiProviderLauncherOptions, dependencies: PiProviderLaunchDependencies): Promise<{
-    child: ChildProcess;
-    cleanup: () => Promise<void>;
-}>;
 // support
 export interface PiProviderLauncherHost {
     createSecretStore: () => SecretStore;

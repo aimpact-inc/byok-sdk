@@ -2,7 +2,8 @@
  * The E2EE member control plane (#654 E2c): shape and tenant checks, the
  * first-writer rules as Host errors, and fail-closed behavior without a store.
  */
-import { PAIRING_CODE_TTL_MS, capabilityDeclarationForPorts } from '@byok-sdk/host';
+import { PAIRING_CODE_TTL_MS } from '../../../host/src/auth/plane.js';
+import { capabilityDeclarationForPorts } from '../../../host/src/capabilities.js';
 import { isCloudError } from '../errors.js';
 import type { TenantId } from '@byok-sdk/kernel';
 import { type JsonValue, canonicalizeJson } from '@byok-sdk/wire';

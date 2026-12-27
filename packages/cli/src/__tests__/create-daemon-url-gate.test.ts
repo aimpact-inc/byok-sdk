@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Daemon } from '@byok-sdk/device';
 import { createDaemon } from '../lifecycle/create-daemon';
-import { InsecureServerUrlError } from '@byok-sdk/device';
+import { InsecureServerUrlError } from '../../../device/src/daemon/url.js';
 
 async function tmpDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));

@@ -10,13 +10,17 @@ import { type Envelope, createEnvelope } from '@byok-sdk/wire';
 import { mapPiMessageToAgentEvent, ROUTINE_PI_EVENT_TYPES } from '../adapters/pi/events';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { PiRpcClient, type PiRpcMessage, type SpawnFn } from '../adapters/pi/rpc-client';
-import { AgentHomeManager, AgentSessionHandoffStore, ApprovalRegistry } from '@byok-sdk/device';
-import type { ExecutionRecord } from '@byok-sdk/device';
-import { TaskRunner } from '@byok-sdk/device';
+import { AgentHomeManager } from '../../../device/src/agent-home.js';
+import {
+  AgentSessionHandoffStore,
+} from '../../../device/src/daemon/agent-session-handoff-store.js';
+import { ApprovalRegistry } from '../../../device/src/daemon/approvals.js';
+import type { ExecutionRecord } from '../../../device/src/daemon/execution-record.js';
+import { TaskRunner } from '../../../device/src/daemon/task-runner.js';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from '../../../device/src/__tests__/fixtures/activity-ingress';
-import { DEFAULT_AGENT_EGRESS_POLICY } from '@byok-sdk/device';
+import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
 import { advertiseEveryDeviceFlag } from '../../../device/src/__tests__/support/advertised-capabilities';
-import { AgentEgressController } from '@byok-sdk/device';
+import { AgentEgressController } from '../../../device/src/daemon/agent-egress-controller.js';
 
 // A sessionless v3 Agent offer is a fresh one in v4, and a fresh offer carries the egress policy.
 const FRESH_OFFER = { session: { mode: 'fresh' as const }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY };

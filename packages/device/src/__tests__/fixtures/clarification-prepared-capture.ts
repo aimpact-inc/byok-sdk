@@ -32,7 +32,7 @@ import { McpToolsetRegistry } from '../../daemon/toolset-registry';
 import { createPreparedToolSurfaceAssembler } from '../../daemon/prepared-tool-surface';
 import { PiAdapter } from '@byok-sdk/worker/pi';
 import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '@byok-sdk/worker';
-import { projectPiMcpEnvironment } from '@byok-sdk/worker';
+import { projectPiMcpEnvironment } from '../../../../worker/src/adapters/pi/mcp-environment.js';
 
 const FIXTURE = fileURLToPath(new URL('./mcp-fixture-server.mjs', import.meta.url));
 const RUNTIME_IDENTITY_TOOLSET = 'team';

@@ -18,8 +18,8 @@ import {
 } from '../accounts/account-rules';
 import { formatToml, parseToml, TomlSyntaxError } from '../accounts/toml';
 import { SignInSessions, type SignInProcess } from '../accounts/account-sign-in';
-import { createCodexAgentHome } from '@byok-sdk/worker';
-import { accountEnvironment } from '@byok-sdk/worker';
+import { createCodexAgentHome } from '../../../worker/src/adapters/codex/agent-user-context.js';
+import { accountEnvironment } from '../../../worker/src/runtime/runtime-readers.js';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
 
 let root: string;

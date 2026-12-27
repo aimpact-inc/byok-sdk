@@ -6,7 +6,7 @@ import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { DurableRecovery } from '../adapters/pi-durable/recovery';
 import { pathToFileURL } from 'node:url';
 import { durableToolDenial } from '../adapters/pi-durable/guard';
-import { toRuntimeInfoCapabilities } from '@byok-sdk/device';
+import { toRuntimeInfoCapabilities } from '../../../device/src/daemon/runtime-capabilities.js';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 const roots: string[] = [];
 afterEach(async () => { vi.restoreAllMocks(); await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))); });

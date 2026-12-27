@@ -11,10 +11,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { AgentSession, ModelRuntime, type ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { startToolAuthorizationIpc, type ToolAuthorizationIpcConfig } from '../../../tool-authorization-ipc';
 import { InMemoryCredentialStore } from '@earendil-works/pi-ai';
+import type { InputPreparationModelV1 } from '@byok-sdk/runtime';
 import type {
   InputPreparationCompiledSnapshotV1,
-  InputPreparationModelV1,
-} from '@byok-sdk/runtime';
+} from '../../../../../runtime/src/input-preparation.js';
 import {
   createPiInputPreparationCompiler,
   InputPreparationCompileError,

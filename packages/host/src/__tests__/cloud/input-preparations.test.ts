@@ -3,11 +3,11 @@ import {
   type AgentRef,
   type InputPreparationReceiptSummary,
   type InputPreparationRejectionReason,
-  type InputPreparationSelection,
   byokInputPreparationCompletionPath,
   byokInputPreparationStatusPath,
   decodeEnvelope,
 } from '@byok-sdk/wire';
+import type { InputPreparationSelection } from '../../../../wire/src/input-preparation.js';
 import { describe, expect, it } from 'vitest';
 import { inputPreparationCompletionKey, inputPreparationRequestKey } from '../../input-preparations';
 import { TENANT_A, createHarness } from './support/harness';

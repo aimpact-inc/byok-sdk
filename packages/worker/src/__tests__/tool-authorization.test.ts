@@ -5,14 +5,16 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
   type ToolAuthorizationReason,
-  type ToolAuthorizationRules,
   type ToolCall,
-  type ToolRule,
   classifyToolCall,
   createAutoToolAuthorizationGate,
-  parseToolAuthorizationMode,
   parseToolAuthorizationPolicy,
 } from '@byok-sdk/runtime';
+import {
+  type ToolAuthorizationRules,
+  type ToolRule,
+  parseToolAuthorizationMode,
+} from '../../../runtime/src/tool-authorization.js';
 import { parseToolAuthorizationIpcConfig, requestToolAuthorization, startToolAuthorizationIpc } from '../tool-authorization-ipc';
 
 const ROOT = realpathSync(mkdtempSync(join(tmpdir(), 'byok-tool-rule-unit-')));
