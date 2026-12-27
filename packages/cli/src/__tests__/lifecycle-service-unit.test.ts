@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { buildSync } from 'esbuild';
 import { promises as nodeFs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -456,10 +457,10 @@ describe('lifecycle (#1097) owner record mutations across a change of owner', ()
     const { storeDir, marker, done } = await store();
     try {
       await claimServiceLifecycleOwner({ storeDir, owner: 'cli', service: 'acme' });
-      // The child is the stale CLI releaser: the built package, its rm of the
-      // record paused until the parent writes a line to its stdin.
+      // Bundle the private implementation for a real second Node process.
+      // Its rm pauses until the parent writes a line to stdin.
       const childSource = `
-        const { releaseServiceLifecycleOwner } = await import(process.argv[1]);
+        import { releaseServiceLifecycleOwner } from '../../../platform/src/lifecycle/service-unit.js';
         const fs = await import('node:fs/promises');
         const marker = process.argv[3];
         const resume = new Promise((resolve) => process.stdin.once('data', resolve));
@@ -471,8 +472,12 @@ describe('lifecycle (#1097) owner record mutations across a change of owner', ()
         process.stdout.write('released\\n');
         process.exit(0);
       `;
-      const clientEntry = new URL('../../../platform/dist/index.js', import.meta.url).href;
-      const child = spawn(process.execPath, ['--input-type=module', '-e', childSource, clientEntry, storeDir, marker], { stdio: ['pipe', 'pipe', 'inherit'] });
+      const bundle = path.join(storeDir, 'release-owner.mjs');
+      buildSync({
+        stdin: { contents: childSource, resolveDir: import.meta.dirname },
+        bundle: true, platform: 'node', format: 'esm', packages: 'external', outfile: bundle,
+      });
+      const child = spawn(process.execPath, [bundle, storeDir, marker], { stdio: ['pipe', 'pipe', 'inherit'] });
       let stdout = '';
       const line = (text: string) => new Promise<void>((resolve, reject) => {
         const check = () => { if (stdout.includes(`${text}\n`)) resolve(); };
