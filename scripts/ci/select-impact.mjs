@@ -878,6 +878,10 @@ export function selectImpact(paths, context = {}) {
       'packages/worker/scripts/generate-pi-provider-env.mjs'].includes(path)) {
       dirs.add('packages/worker'); families.add('npm-release-pack'); families.add('packaging-consistency'); continue;
     }
+    // The cli build config bundles its helper processes and the Pi provider launcher through it.
+    if (path === 'packages/cli/scripts/workspace-sources.ts') {
+      dirs.add('packages/cli'); families.add('npm-release-pack'); families.add('packaging-consistency'); continue;
+    }
     if (path === 'packages/worker/scripts/build-pi-jiti-seed.mjs') {
       dirs.add('packages/worker'); families.add('npm-release-pack'); families.add('packaging-consistency'); continue;
     }
