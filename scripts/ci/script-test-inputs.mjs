@@ -4,7 +4,7 @@ export const credentialSources = Object.freeze([
   /^examples\/desktop-bot-app\/src\/keys\//,
   /^packages\/cli\/src\/(?:bin\/pi-provider-launcher|pi-provider-launcher-|pi-projection-windows)/,
   /^packages\/device\/src\/(?:__tests__\/acl-evidence|index\.ts$|anthropic-client|credential-namespace|custody|fixtures\/|headers|http|model-discovery|openai-client|profile-store|provider-|registry|sqlite-|store-compatibility|windows-credential)/,
-  /^packages\/platform\/src\/(?:command-runner|errors|fixtures\/|linux-secret-service|macos-keychain|secret-|windows-credential)/,
+  /^packages\/platform\/src\/(?:command-runner|errors|fixtures\/|linux-secret-service|macos-keychain|platform\/(?:os-credential-entry|scratch(?:-held-login)?|win32-credential-api)|secret-|windows-credential)/,
   /^packages\/runtime\/src\/(?:fixtures\/|pi-api|pi-model-config|provider-profile|url\.)/,
   /^packages\/worker\/src\/pi-(?:image-models|provider-projection)/,
 ]);
