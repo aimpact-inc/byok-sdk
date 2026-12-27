@@ -45,7 +45,7 @@ The app adds only what shadcn/ui has no token for:
 | `status-attention` | `#ab6400` | `var(--warning)` | thread needs you (`circle-alert`) |
 | `status-working` / `status-idle` | `var(--muted-foreground)` | same | working spinner; waiting and idle (`circle-pause`, `circle-dashed`) |
 | `status-unread` | `var(--link)` | same | the dot on a result not seen yet, a topic's "New" line |
-| `bubble-user` / `-foreground` | `#f8ece6` / `var(--foreground)` | `#2c1f19` / `var(--foreground)` | the user's own message bubble and avatar in a group topic, clay-tinted so it never reads as the Bot's `muted` bubble (owner 2026-12-12) |
+| `bubble-user` / `-foreground` | `#f8ece6` / `var(--foreground)` | `#2c1f19` / `var(--foreground)` | the user's own message bubble and avatar in a channel topic, clay-tinted so it never reads as the Bot's `muted` bubble (owner 2026-12-12) |
 | `ai-narrative` / `-foreground` / `-rule` | `#f6eee6` / `foreground` / `var(--link)` | `#2b221c` / `foreground` / `var(--link)` | model-written report text (ADR-056 D9, `AiNarrative` only) |
 | `price-up` / `price-down` | `#008932` / `#d70015` | `#30db5b` / `#ff6961` | price colors (convention-aware) |
 | `heat-low` / `heat-high` | `#2257d6` / `#f2b705` | `#6d9eff` / `#f0b90b` | fin-ui heatmap fills (`Heatmap`, funding heatmaps; fin-ui 0.8 and later), fin-ui's `starlight` palette values. No catalog card draws a heatmap yet |

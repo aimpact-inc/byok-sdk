@@ -32,8 +32,8 @@ import { HostStore, StoreConflictError, StoreFormatError, WidgetActionInputError
 import type { WidgetActionSubmission } from '../store/types.ts';
 import type { PendingApprovals } from '../task-links.ts';
 import { mainThreadId, reactionMessageKey } from '@byok-sdk/bot-collaboration/rules';
-import { TOPIC_STALE_DAYS, TopicService } from '../groups/service.ts';
-import { groupProfile, hashtags, similarParams, topicTitle } from '../groups/view.ts';
+import { TOPIC_STALE_DAYS, TopicService } from '../channels/service.ts';
+import { channelProfile, hashtags, similarParams, topicTitle } from '../channels/view.ts';
 import { lifecycleParams, routineViews } from '../routines/view.ts';
 import { autonomyParams, autonomyView } from '../autonomy/view.ts';
 import { autonomyOf, confirmableActionDigest, NO_ACCOUNT_TARGET, PROPOSE_RULE_ACTION, retainInLedger, stateOf, ThreadError, wouldDoRows, type ConfirmableSpec } from '@byok-sdk/bot-collaboration/host-kit';
@@ -704,8 +704,8 @@ it('preserves terminal facts, progress, decline reason, taskOwners, and topicOfT
     await service.saveBot({ ...WRITER, autonomy: 'auto' }, checkSkills);
 
     // 1. Topic Turn on `main` emits Pi todo progress (2/3) and succeeds.
-    topics.saveGroup(groupProfile({ id: 'ops', name: 'Ops', announcement: '' }));
-    const topicId = await topics.post({ actionId: 'compact-topic', groupId: 'ops', text: 'Track rollout', mentions: [WRITER.id] });
+    topics.saveChannel(channelProfile({ id: 'ops', name: 'Ops', announcement: '' }));
+    const topicId = await topics.post({ actionId: 'compact-topic', channelId: 'ops', text: 'Track rollout', mentions: [WRITER.id] });
     const todoTurn = fx.store.transcript(main).find(entry => entry.kind === 'input' && entry.turnId !== undefined);
     if (!todoTurn || todoTurn.kind !== 'input' || todoTurn.turnId === undefined) throw new Error('Topic Turn was not recorded');
     const todoTurnId = todoTurn.turnId;
@@ -1958,14 +1958,14 @@ const lastInput = (fx: Fixture, botId: string) => {
   return { turnId: input.turnId, text: input.text };
 };
 
-it('works a group topic from the called Bots\' main, and a Bot calls another by name in its reply (ADR-0080)', async () => {
+it('works a channel topic from the called Bots\' main, and a Bot calls another by name in its reply (ADR-0080)', async () => {
   const fx = await open();
   await fx.conversation.saveBot(WRITER);
   await fx.conversation.saveBot(READER);
   const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, changed: () => {} });
   expect(topics.mainBotId()).toBe(WRITER.id);
-  expect(() => groupProfile({ id: 'desk', name: ' ' })).toThrow(BridgeError);
-  topics.saveGroup(groupProfile({ id: 'desk', name: 'News desk', announcement: 'Be brief.' }));
+  expect(() => channelProfile({ id: 'desk', name: ' ' })).toThrow(BridgeError);
+  topics.saveChannel(channelProfile({ id: 'desk', name: 'News desk', announcement: 'Be brief.' }));
   expect(hashtags('Markets #港股 and #Macro, not a#tag')).toEqual(['港股', 'macro']);
   expect(topicTitle('\n  First line  \nsecond')).toBe('First line');
 
@@ -1973,13 +1973,13 @@ it('works a group topic from the called Bots\' main, and a Bot calls another by 
   await (await running(fx, chat)).finish({}, true, 'Plain reply');
   await ended(fx, chat);
 
-  // A post that calls nobody goes to the Main Bot's main, with the group and the post.
-  const topicId = await topics.post({ actionId: 'p1', groupId: 'desk', text: 'What happened today? #markets', mentions: [] });
-  expect(await topics.post({ actionId: 'p1', groupId: 'desk', text: 'What happened today? #markets', mentions: [] })).toBe(topicId);
-  await expect(topics.post({ actionId: 'p1', groupId: 'desk', text: 'Something else', mentions: [] })).rejects.toBeInstanceOf(StoreConflictError);
+  // A post that calls nobody goes to the Main Bot's main, with the channel and the post.
+  const topicId = await topics.post({ actionId: 'p1', channelId: 'desk', text: 'What happened today? #markets', mentions: [] });
+  expect(await topics.post({ actionId: 'p1', channelId: 'desk', text: 'What happened today? #markets', mentions: [] })).toBe(topicId);
+  await expect(topics.post({ actionId: 'p1', channelId: 'desk', text: 'Something else', mentions: [] })).rejects.toBeInstanceOf(StoreConflictError);
   const first = lastInput(fx, WRITER.id);
-  expect(first.text).toContain('Group "News desk", topic "What happened today? #markets"');
-  expect(first.text).toContain('Group announcement: Be brief.');
+  expect(first.text).toContain('Channel "News desk", topic "What happened today? #markets"');
+  expect(first.text).toContain('Channel announcement: Be brief.');
   expect(first.text).toContain('as the Main Bot');
   expect(fx.store.transcript(mainThreadId(READER.id))).toEqual([]);
 
@@ -2051,19 +2051,19 @@ it('works a group topic from the called Bots\' main, and a Bot calls another by 
   await topics.archiveTopic(topicId);
   expect(topics.view('desk').topics[0]).toMatchObject({ archived: true, pinned: false, status: 'resolved' });
   await expect(topics.post({ actionId: 'p4', topicId, text: 'Hello?', mentions: [] })).rejects.toBeInstanceOf(StoreConflictError);
-  await topics.archiveGroup('desk');
+  await topics.archiveChannel('desk');
   expect(topics.list()).toEqual([]);
 }, 90_000);
 
-describe('group topic P2 follow-ups (#3048)', () => {
+describe('channel topic P2 follow-ups (#3048)', () => {
   it('closes all open child threads across archive retries without touching other topics', async () => {
     const fx = await open();
     await fx.conversation.saveBot(WRITER);
     const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, changed: () => {} });
-    topics.saveGroup(groupProfile({ id: 'desk', name: 'News desk', announcement: '' }));
-    topics.saveGroup(groupProfile({ id: 'other', name: 'Other board', announcement: '' }));
+    topics.saveChannel(channelProfile({ id: 'desk', name: 'News desk', announcement: '' }));
+    topics.saveChannel(channelProfile({ id: 'other', name: 'Other board', announcement: '' }));
 
-    const topic1 = await topics.post({ actionId: 'arch-1', groupId: 'desk', text: 'Topic one', mentions: [] });
+    const topic1 = await topics.post({ actionId: 'arch-1', channelId: 'desk', text: 'Topic one', mentions: [] });
     const t1Turn = lastInput(fx, WRITER.id).turnId;
     await (await running(fx, t1Turn)).finish({ open_thread: [
       { localId: 'new_thread_1', title: 'T1 part A', request: 'Work A', provider: 'default', reason: 'Split' },
@@ -2071,18 +2071,18 @@ describe('group topic P2 follow-ups (#3048)', () => {
     ] }, true, 'Opened two threads for topic 1.');
     await ended(fx, t1Turn);
 
-    const topic2 = await topics.post({ actionId: 'arch-2', groupId: 'desk', text: 'Topic two', mentions: [] });
+    const topic2 = await topics.post({ actionId: 'arch-2', channelId: 'desk', text: 'Topic two', mentions: [] });
     const t2Turn = lastInput(fx, WRITER.id).turnId;
     await (await running(fx, t2Turn)).finish({ open_thread: [
       { localId: 'new_thread_1', title: 'T2 part A', request: 'Work T2', provider: 'default', reason: 'Split' },
     ] }, true, 'Opened one thread for topic 2.');
     await ended(fx, t2Turn);
 
-    const otherTopic = await topics.post({ actionId: 'arch-3', groupId: 'other', text: 'Other topic', mentions: [] });
+    const otherTopic = await topics.post({ actionId: 'arch-3', channelId: 'other', text: 'Other topic', mentions: [] });
     const otherTurn = lastInput(fx, WRITER.id).turnId;
     await (await running(fx, otherTurn)).finish({ open_thread: [
       { localId: 'new_thread_1', title: 'Other part', request: 'Work other', provider: 'default', reason: 'Split' },
-    ] }, true, 'Opened thread in other group.');
+    ] }, true, 'Opened thread in other channel.');
     await ended(fx, otherTurn);
 
     const t1Threads = (await topics.topic(topic1)).workers[0]!.threads.map(thread => thread.threadId);
@@ -2110,24 +2110,24 @@ describe('group topic P2 follow-ups (#3048)', () => {
     expect(fx.conversation.bot.snapshot().threads[t2Thread]?.state).toBe('open');
     expect(fx.conversation.bot.snapshot().threads[otherThread]?.state).toBe('open');
 
-    // Inject a failure during archiveGroup as well; retrying archiveGroup closes topic2's thread without touching `other`.
+    // Inject a failure during archiveChannel as well; retrying archiveChannel closes topic2's thread without touching `other`.
     closeSpy.mockRejectedValueOnce(new Error('Group close failure'));
-    await expect(topics.archiveGroup('desk')).rejects.toThrow('Group close failure');
+    await expect(topics.archiveChannel('desk')).rejects.toThrow('Group close failure');
     expect(fx.conversation.bot.snapshot().threads[t2Thread]?.state).toBe('open');
-    await topics.archiveGroup('desk');
+    await topics.archiveChannel('desk');
     expect(fx.conversation.bot.snapshot().threads[t2Thread]?.state).toBe('closed');
     expect(fx.conversation.bot.snapshot().threads[otherThread]?.state).toBe('open');
     closeSpy.mockRestore();
   }, 90_000);
 
-  it('rejects concurrent posts and mutations while a group or topic is archiving, and releases the guard on close failure', async () => {
+  it('rejects concurrent posts and mutations while a channel or topic is archiving, and releases the guard on close failure', async () => {
     const fx = await open();
     await fx.conversation.saveBot(WRITER);
     const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, changed: () => {} });
-    topics.saveGroup(groupProfile({ id: 'desk', name: 'News desk', announcement: '' }));
-    topics.saveGroup(groupProfile({ id: 'other', name: 'Other board', announcement: '' }));
+    topics.saveChannel(channelProfile({ id: 'desk', name: 'News desk', announcement: '' }));
+    topics.saveChannel(channelProfile({ id: 'other', name: 'Other board', announcement: '' }));
 
-    const topicA = await topics.post({ actionId: 'race-a', groupId: 'desk', text: 'Topic A', mentions: [] });
+    const topicA = await topics.post({ actionId: 'race-a', channelId: 'desk', text: 'Topic A', mentions: [] });
     const turnA = lastInput(fx, WRITER.id).turnId;
     await (await running(fx, turnA)).finish({ open_thread: [
       { localId: 'new_thread_1', title: 'A work', request: 'Do A', provider: 'default', reason: 'Split' },
@@ -2135,11 +2135,11 @@ describe('group topic P2 follow-ups (#3048)', () => {
     await ended(fx, turnA);
     const threadA = (await topics.topic(topicA)).workers[0]!.threads[0]!.threadId;
 
-    const otherTopic = await topics.post({ actionId: 'race-other', groupId: 'other', text: 'Other topic', mentions: [] });
+    const otherTopic = await topics.post({ actionId: 'race-other', channelId: 'other', text: 'Other topic', mentions: [] });
     const otherTurn = lastInput(fx, WRITER.id).turnId;
     await (await running(fx, otherTurn)).finish({ open_thread: [
       { localId: 'new_thread_1', title: 'Other work', request: 'Do other', provider: 'default', reason: 'Split' },
-    ] }, true, 'Opened thread in other group.');
+    ] }, true, 'Opened thread in other channel.');
     await ended(fx, otherTurn);
     const otherThread = (await topics.topic(otherTopic)).workers[0]!.threads[0]!.threadId;
 
@@ -2158,29 +2158,29 @@ describe('group topic P2 follow-ups (#3048)', () => {
       return realClose(threadId);
     });
 
-    const archivingGroup = topics.archiveGroup('desk');
-    const duplicateArchive = topics.archiveGroup('desk');
+    const archivingGroup = topics.archiveChannel('desk');
+    const duplicateArchive = topics.archiveChannel('desk');
     await groupCloseEntered;
 
-    // Concurrent writes to the archiving group and its topic are explicitly rejected; another group stays writable.
-    await expect(topics.post({ actionId: 'race-b', groupId: 'desk', text: 'Sneak topic B', mentions: [] })).rejects.toBeInstanceOf(StoreConflictError);
+    // Concurrent writes to the archiving channel and its topic are explicitly rejected; another channel stays writable.
+    await expect(topics.post({ actionId: 'race-b', channelId: 'desk', text: 'Sneak topic B', mentions: [] })).rejects.toBeInstanceOf(StoreConflictError);
     await expect(topics.post({ actionId: 'race-a-fu', topicId: topicA, text: 'Sneak follow-up', mentions: [] })).rejects.toBeInstanceOf(StoreConflictError);
-    expect(() => topics.saveGroup(groupProfile({ id: 'desk', name: 'Renamed mid-archive', announcement: '' }))).toThrow(StoreConflictError);
+    expect(() => topics.saveChannel(channelProfile({ id: 'desk', name: 'Renamed mid-archive', announcement: '' }))).toThrow(StoreConflictError);
     expect(() => topics.pin(topicA, true)).toThrow(StoreConflictError);
     expect(fx.store.topics('desk').map(topic => topic.id)).toEqual([topicA]);
     expect(fx.store.topicPosts(topicA).map(post => post.actionId)).toEqual(['race-a']);
 
-    const otherTopic2 = await topics.post({ actionId: 'race-other-2', groupId: 'other', text: 'Still writable', mentions: [] });
+    const otherTopic2 = await topics.post({ actionId: 'race-other-2', channelId: 'other', text: 'Still writable', mentions: [] });
     expect(fx.store.topics('other').map(topic => topic.id)).toEqual([otherTopic, otherTopic2]);
 
-    // Failing the barriered close releases the guard so retrying archiveGroup closes threadA cleanly.
+    // Failing the barriered close releases the guard so retrying archiveChannel closes threadA cleanly.
     releaseGroupClose(new Error('Close barrier failed'));
     await expect(archivingGroup).rejects.toThrow('Close barrier failed');
     await expect(duplicateArchive).rejects.toThrow('Close barrier failed');
     expect(fx.conversation.bot.snapshot().threads[threadA]?.state).toBe('open');
 
     closeSpy.mockImplementation(realClose);
-    await topics.archiveGroup('desk');
+    await topics.archiveChannel('desk');
     expect(fx.conversation.bot.snapshot().threads[threadA]?.state).toBe('closed');
     expect(fx.store.topics('desk').map(topic => [topic.id, topic.archived])).toEqual([[topicA, true]]);
 
@@ -2215,9 +2215,9 @@ describe('group topic P2 follow-ups (#3048)', () => {
     await fx.conversation.saveBot(WRITER);
     await fx.conversation.saveBot(READER);
     const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, changed: () => {} });
-    topics.saveGroup(groupProfile({ id: 'desk', name: 'News desk', announcement: '' }));
+    topics.saveChannel(channelProfile({ id: 'desk', name: 'News desk', announcement: '' }));
 
-    const topicId = await topics.post({ actionId: 'retry-p1', groupId: 'desk', text: 'Start topic', mentions: [] });
+    const topicId = await topics.post({ actionId: 'retry-p1', channelId: 'desk', text: 'Start topic', mentions: [] });
     await (await running(fx, lastInput(fx, WRITER.id).turnId)).finish({}, true, 'Working on it.');
     await ended(fx, lastInput(fx, WRITER.id).turnId);
 
@@ -2238,7 +2238,7 @@ describe('group topic P2 follow-ups (#3048)', () => {
     // Branch 3: new-topic retry still succeeds even after the original Main Bot is archived.
     await fx.conversation.archiveBot(WRITER.id);
     expect(topics.mainBotId()).toBe(READER.id);
-    expect(await topics.post({ actionId: 'retry-p1', groupId: 'desk', text: 'Start topic', mentions: [] })).toBe(topicId);
+    expect(await topics.post({ actionId: 'retry-p1', channelId: 'desk', text: 'Start topic', mentions: [] })).toBe(topicId);
   }, 60_000);
 
   it('caps Bot-to-Bot calls by called Bot targets per owner post and does not double-count on retry', async () => {
@@ -2248,9 +2248,9 @@ describe('group topic P2 follow-ups (#3048)', () => {
     const fx = await open();
     for (const bot of [WRITER, ALPHA, BETA, GAMMA]) await fx.conversation.saveBot(bot);
     const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, changed: () => {} });
-    topics.saveGroup(groupProfile({ id: 'desk', name: 'News desk', announcement: '' }));
+    topics.saveChannel(channelProfile({ id: 'desk', name: 'News desk', announcement: '' }));
 
-    const topicId = await topics.post({ actionId: 'cap-1', groupId: 'desk', text: 'Check everything', mentions: [] });
+    const topicId = await topics.post({ actionId: 'cap-1', channelId: 'desk', text: 'Check everything', mentions: [] });
     const firstTurn = lastInput(fx, WRITER.id).turnId;
     await (await running(fx, firstTurn)).finish({}, true, 'Looping in @Al, @Bob, and @Charlotte.');
     await ended(fx, firstTurn);
@@ -2306,15 +2306,15 @@ describe('group topic P2 follow-ups (#3048)', () => {
     });
     await fx.conversation.saveBot(WRITER);
     const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, changed: () => {} });
-    topics.saveGroup(groupProfile({ id: 'desk', name: 'News desk', announcement: '' }));
+    topics.saveChannel(channelProfile({ id: 'desk', name: 'News desk', announcement: '' }));
 
-    const topicB = await topics.post({ actionId: 'att-b', groupId: 'desk', text: 'Quiet topic', mentions: [] });
+    const topicB = await topics.post({ actionId: 'att-b', channelId: 'desk', text: 'Quiet topic', mentions: [] });
     const bTurn = lastInput(fx, WRITER.id).turnId;
     await (await running(fx, bTurn)).finish({}, true, 'Quiet reply.');
     await ended(fx, bTurn);
 
     // 1. Open ask_user question on main puts topicA in needs_you and sorts it first, without affecting topicB.
-    const topicA = await topics.post({ actionId: 'att-a', groupId: 'desk', text: 'Needs owner input', mentions: [] });
+    const topicA = await topics.post({ actionId: 'att-a', channelId: 'desk', text: 'Needs owner input', mentions: [] });
     const aTurn = lastInput(fx, WRITER.id).turnId;
     await (await running(fx, aTurn)).finish({ ask_user: { question: 'Which region?', answerKind: 'text' } }, true, 'Need region.');
     await ended(fx, aTurn);
@@ -2363,13 +2363,13 @@ describe('group topic P2 follow-ups (#3048)', () => {
     await fx.conversation.saveBot(WRITER);
     await fx.conversation.saveBot(READER);
     const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, changed: () => {} });
-    topics.saveGroup(groupProfile({ id: 'desk', name: 'News desk', announcement: '' }));
+    topics.saveChannel(channelProfile({ id: 'desk', name: 'News desk', announcement: '' }));
 
     const plainBefore = await fx.conversation.send('ans-plain-1', WRITER.id, mainThreadId(WRITER.id), 'Plain secret');
     await (await running(fx, plainBefore)).finish({}, true, 'Plain reply before');
     await ended(fx, plainBefore);
 
-    const topicId = await topics.post({ actionId: 'ans-p1', groupId: 'desk', text: 'Draft Q3 memo', mentions: [] });
+    const topicId = await topics.post({ actionId: 'ans-p1', channelId: 'desk', text: 'Draft Q3 memo', mentions: [] });
     const firstTurn = lastInput(fx, WRITER.id).turnId;
     await (await running(fx, firstTurn)).finish({ ask_user: { question: 'Include forecast?', answerKind: 'text' } }, true, 'Need forecast decision.');
     await ended(fx, firstTurn);
@@ -2414,13 +2414,13 @@ describe('group topic P2 follow-ups (#3048)', () => {
     const fx = await open();
     await fx.conversation.saveBot(WRITER);
     const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, changed: () => {} });
-    topics.saveGroup(groupProfile({ id: 'desk', name: 'News desk', announcement: '' }));
+    topics.saveChannel(channelProfile({ id: 'desk', name: 'News desk', announcement: '' }));
 
     const plainEarly = await fx.conversation.send('exp-plain-1', WRITER.id, mainThreadId(WRITER.id), 'Early plain');
     await (await running(fx, plainEarly)).finish({}, true, 'Early plain reply');
     await ended(fx, plainEarly);
 
-    const topicId = await topics.post({ actionId: 'exp-p1', groupId: 'desk', text: 'Aged topic note', mentions: [] });
+    const topicId = await topics.post({ actionId: 'exp-p1', channelId: 'desk', text: 'Aged topic note', mentions: [] });
     const topicTurn = lastInput(fx, WRITER.id).turnId;
     await (await running(fx, topicTurn)).finish({}, true, 'Aged topic reply');
     await ended(fx, topicTurn);
@@ -2458,16 +2458,16 @@ describe('group topic P2 follow-ups (#3048)', () => {
   }, 90_000);
 });
 
-describe('group topic memory follow-ups (#3049)', () => {
+describe('channel topic memory follow-ups (#3049)', () => {
   it('preserves TopicView.decisions for two Bots across a HostStore restart', async () => {
     const fx = await open();
     await fx.conversation.saveBot(WRITER);
     await fx.conversation.saveBot(READER);
     const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, changed: () => {} });
-    topics.saveGroup(groupProfile({ id: 'desk', name: 'News desk', announcement: '' }));
+    topics.saveChannel(channelProfile({ id: 'desk', name: 'News desk', announcement: '' }));
 
     // Another topic with an answered question must never leak into `topicId`.
-    const otherTopic = await topics.post({ actionId: 'dec-other', groupId: 'desk', text: 'Unrelated topic', mentions: [] });
+    const otherTopic = await topics.post({ actionId: 'dec-other', channelId: 'desk', text: 'Unrelated topic', mentions: [] });
     const otherTurn = lastInput(fx, WRITER.id).turnId;
     await (await running(fx, otherTurn)).finish({ ask_user: { question: 'Other question?', answerKind: 'text' } }, true, 'Other ask.');
     await ended(fx, otherTurn);
@@ -2478,7 +2478,7 @@ describe('group topic memory follow-ups (#3049)', () => {
     await ended(fx, otherAnsTurn);
 
     // 1. WRITER asks a single_choice question with consequence, then calls @Reader in its answer continuation.
-    const topicId = await topics.post({ actionId: 'dec-main', groupId: 'desk', text: 'Plan Q4 release', mentions: [] });
+    const topicId = await topics.post({ actionId: 'dec-main', channelId: 'desk', text: 'Plan Q4 release', mentions: [] });
     const wTurn = lastInput(fx, WRITER.id).turnId;
     await (await running(fx, wTurn)).finish({
       ask_user: {
@@ -2596,9 +2596,9 @@ describe('group topic memory follow-ups (#3049)', () => {
     clock = 1_000_001;
     await fx.conversation.saveBot(READER);
     const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, changed: () => {} });
-    topics.saveGroup(groupProfile({ id: 'desk', name: 'News desk', announcement: '' }));
+    topics.saveChannel(channelProfile({ id: 'desk', name: 'News desk', announcement: '' }));
 
-    const topicId = await topics.post({ actionId: 'seen-p1', groupId: 'desk', text: 'Track rollout', mentions: [] });
+    const topicId = await topics.post({ actionId: 'seen-p1', channelId: 'desk', text: 'Track rollout', mentions: [] });
     clock = 1_010_000;
     const firstTurn = lastInput(fx, WRITER.id).turnId;
     await (await running(fx, firstTurn)).finish({}, true, 'First update.');
@@ -2635,10 +2635,10 @@ describe('group topic memory follow-ups (#3049)', () => {
     await fx.conversation.saveBot(WRITER);
     await fx.conversation.saveBot(READER);
     const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, changed: () => {} });
-    topics.saveGroup(groupProfile({ id: 'desk', name: 'News desk', announcement: '' }));
+    topics.saveChannel(channelProfile({ id: 'desk', name: 'News desk', announcement: '' }));
 
     // 1. Stale ready_for_review with an open child thread (cancelled so no 3s thread_report wakes main) -> eligible; child thread must close.
-    const staleReady = await topics.post({ actionId: 'sw-ready', groupId: 'desk', text: 'Old review topic', mentions: [WRITER.id] });
+    const staleReady = await topics.post({ actionId: 'sw-ready', channelId: 'desk', text: 'Old review topic', mentions: [WRITER.id] });
     const readyTurn = lastInput(fx, WRITER.id).turnId;
     await (await running(fx, readyTurn)).finish({
       open_thread: [{ localId: 'new_thread_1', title: 'Old work', request: 'Do work', provider: 'default', reason: 'Split' }],
@@ -2651,27 +2651,27 @@ describe('group topic memory follow-ups (#3049)', () => {
     await ended(fx, staleChildTurn);
 
     // 2. Stale idle (owner-cancelled Turn, no reply) -> eligible.
-    const staleIdle = await topics.post({ actionId: 'sw-idle', groupId: 'desk', text: 'Old idle topic', mentions: [WRITER.id] });
+    const staleIdle = await topics.post({ actionId: 'sw-idle', channelId: 'desk', text: 'Old idle topic', mentions: [WRITER.id] });
     const idleTurn = lastInput(fx, WRITER.id).turnId;
     await running(fx, idleTurn);
     await fx.conversation.bot.cancelTurn(idleTurn);
     await ended(fx, idleTurn);
 
     // 3. Stale but pinned -> kept.
-    const stalePinned = await topics.post({ actionId: 'sw-pin', groupId: 'desk', text: 'Old pinned topic', mentions: [WRITER.id] });
+    const stalePinned = await topics.post({ actionId: 'sw-pin', channelId: 'desk', text: 'Old pinned topic', mentions: [WRITER.id] });
     const pinTurn = lastInput(fx, WRITER.id).turnId;
     await (await running(fx, pinTurn)).finish({}, true, 'Pinned reply.');
     await ended(fx, pinTurn);
     topics.pin(stalePinned, true);
 
     // 4. Stale needs_you -> kept.
-    const staleNeedsYou = await topics.post({ actionId: 'sw-ask', groupId: 'desk', text: 'Old question topic', mentions: [WRITER.id] });
+    const staleNeedsYou = await topics.post({ actionId: 'sw-ask', channelId: 'desk', text: 'Old question topic', mentions: [WRITER.id] });
     const askTurn = lastInput(fx, WRITER.id).turnId;
     await (await running(fx, askTurn)).finish({ ask_user: { question: 'Still needed?', answerKind: 'text' } }, true, 'Waiting for owner.');
     await ended(fx, askTurn);
 
     // 5. Stale working (running Turn) -> kept.
-    const staleWorking = await topics.post({ actionId: 'sw-work', groupId: 'desk', text: 'Old working topic', mentions: [WRITER.id] });
+    const staleWorking = await topics.post({ actionId: 'sw-work', channelId: 'desk', text: 'Old working topic', mentions: [WRITER.id] });
     const workTurn = lastInput(fx, WRITER.id).turnId;
     await running(fx, workTurn);
 
@@ -2708,18 +2708,18 @@ describe('group topic memory follow-ups (#3049)', () => {
     const fx = await open();
     await fx.conversation.saveBot(WRITER);
     const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, changed: () => {} });
-    topics.saveGroup(groupProfile({ id: 'desk', name: 'News desk', announcement: '' }));
+    topics.saveChannel(channelProfile({ id: 'desk', name: 'News desk', announcement: '' }));
 
-    const zhArch = await topics.post({ actionId: 'sim-1', groupId: 'desk', text: '港股财报季复盘清单', mentions: [] });
+    const zhArch = await topics.post({ actionId: 'sim-1', channelId: 'desk', text: '港股财报季复盘清单', mentions: [] });
     await (await running(fx, lastInput(fx, WRITER.id).turnId)).finish({}, true, 'Done.');
     await ended(fx, lastInput(fx, WRITER.id).turnId);
     await topics.archiveTopic(zhArch);
 
-    const zhLive = await topics.post({ actionId: 'sim-2', groupId: 'desk', text: '港股财报季复盘\n补充行业对比', mentions: [] });
+    const zhLive = await topics.post({ actionId: 'sim-2', channelId: 'desk', text: '港股财报季复盘\n补充行业对比', mentions: [] });
     await (await running(fx, lastInput(fx, WRITER.id).turnId)).finish({}, true, 'Done.');
     await ended(fx, lastInput(fx, WRITER.id).turnId);
 
-    const enLive = await topics.post({ actionId: 'sim-3', groupId: 'desk', text: 'Desktop release checklist\nRun build and tests', mentions: [] });
+    const enLive = await topics.post({ actionId: 'sim-3', channelId: 'desk', text: 'Desktop release checklist\nRun build and tests', mentions: [] });
     await (await running(fx, lastInput(fx, WRITER.id).turnId)).finish({}, true, 'Done.');
     await ended(fx, lastInput(fx, WRITER.id).turnId);
 
@@ -2730,7 +2730,7 @@ describe('group topic memory follow-ups (#3049)', () => {
     expect(topics.similar('desk', 'desktop release checklist run build and tests').map(row => row.topicId)).toEqual([enLive]);
     expect(topics.similar('desk', '短词')).toEqual([]);
     expect(() => topics.similar('missing', 'desktop release checklist')).toThrow(StoreConflictError);
-    expect(() => similarParams({ groupId: 'desk', text: 42 })).toThrow(BridgeError);
+    expect(() => similarParams({ channelId: 'desk', text: 42 })).toThrow(BridgeError);
   }, 90_000);
 
   it('reports TopicThread.lastAt and TopicWorker.lastAt isolated from plain chat and updated on new rows', async () => {
@@ -2742,10 +2742,10 @@ describe('group topic memory follow-ups (#3049)', () => {
     clock = base + 2_000;
     await fx.conversation.saveBot(READER);
     const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, changed: () => {} });
-    topics.saveGroup(groupProfile({ id: 'desk', name: 'News desk', announcement: '' }));
+    topics.saveChannel(channelProfile({ id: 'desk', name: 'News desk', announcement: '' }));
 
     clock = base + 5_000;
-    const topicId = await topics.post({ actionId: 'la-1', groupId: 'desk', text: 'Check stall times', mentions: [] });
+    const topicId = await topics.post({ actionId: 'la-1', channelId: 'desk', text: 'Check stall times', mentions: [] });
     const wTurn = lastInput(fx, WRITER.id).turnId;
     clock = base + 10_000;
     await (await running(fx, wTurn)).finish({

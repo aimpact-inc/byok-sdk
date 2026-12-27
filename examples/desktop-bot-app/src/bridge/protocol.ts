@@ -38,7 +38,7 @@ import { WECOM_ROBOT_DOMAIN, type WecomRobotAuthEvent, type WecomRobotMethods } 
 import { WECHAT_DOMAIN, type WechatAuthEvent, type WechatMethods } from './domains/wechat.ts';
 import { WATCH_DOMAIN, type CloudflareLoginEvent, type WatchMethods } from './domains/watch.ts';
 import { KEYS_DOMAIN, type KeysMethods } from './domains/keys.ts';
-import { GROUP_DOMAIN, type GroupMethods } from './domains/group.ts';
+import { CHANNEL_DOMAIN, type ChannelMethods } from './domains/channel.ts';
 import { TOPIC_DOMAIN, type TopicMethods } from './domains/topic.ts';
 import { ROUTINE_DOMAIN, type RoutineMethods } from './domains/routine.ts';
 import { SETTINGS_DOMAIN, type SettingsMethods } from './domains/settings.ts';
@@ -47,7 +47,7 @@ import { DINGTALK_DOMAIN, FEISHU_DOMAIN, type CliAuthProgress, type CliConnector
 import { PRODUCT_DOMAIN, type ProductMethods } from './domains/product.ts';
 import { THREAD_DOMAIN, type ThreadMethods, type ThreadPreparedEvent } from './domains/thread.ts';
 
-export const BRIDGE_VERSION = 36;
+export const BRIDGE_VERSION = 37;
 
 /**
  * What the Host is doing. `stopped` is final for this Host process: a store
@@ -97,14 +97,14 @@ export interface CoreMethods {
  * fails to compile, so no two modules can declare one name.
  */
 export interface BridgeMethods extends CoreMethods, CliConnectorMethods, Prefixed<BoardMethods, 'board'>, Prefixed<BotMethods, 'bot'>,
-  Prefixed<ThreadMethods, 'thread'>, Prefixed<RoutineMethods, 'routine'>, Prefixed<GroupMethods, 'group'>, Prefixed<TopicMethods, 'topic'>, Prefixed<ActivityMethods, 'activity'>,
+  Prefixed<ThreadMethods, 'thread'>, Prefixed<RoutineMethods, 'routine'>, Prefixed<ChannelMethods, 'channel'>, Prefixed<TopicMethods, 'topic'>, Prefixed<ActivityMethods, 'activity'>,
   Prefixed<SettingsMethods, 'settings'>, Prefixed<KeysMethods, 'keys'>, Prefixed<ShellMethods, 'shell'>,
   Prefixed<EffectsMethods, 'effects'>, Prefixed<ExtensionMethods, 'extension'>,
   Prefixed<WatchMethods, 'watch'>, Prefixed<GoogleMethods, 'google'>, Prefixed<DriveMethods, 'drive'>, Prefixed<ConnectMethods, 'connect'>, Prefixed<UsageMethods, 'usage'>, Prefixed<PermissionsMethods, 'permissions'>, Prefixed<RulesMethods, 'rules'>, Prefixed<AgentsMethods, 'agents'>, Prefixed<ToolsMethods, 'tools'>, Prefixed<PluginsMethods, 'plugins'>,
   Prefixed<BrowserMethods, 'browser'>, Prefixed<MicrosoftMethods, 'microsoft'>, Prefixed<OneDriveMethods, 'onedrive'>, Prefixed<NotionMethods, 'notion'>, Prefixed<WechatMethods, 'wechat'>, Prefixed<DingtalkRobotMethods, 'dingtalkRobot'>, Prefixed<WecomRobotMethods, 'wecomRobot'>, Prefixed<ImPushMethods, 'imPush'>, Prefixed<ProductMethods, 'product'> {}
 export type BridgeMethod = keyof BridgeMethods;
 
-const DOMAINS = [BOARD_DOMAIN, BOT_DOMAIN, THREAD_DOMAIN, ROUTINE_DOMAIN, GROUP_DOMAIN, TOPIC_DOMAIN, ACTIVITY_DOMAIN, SETTINGS_DOMAIN, KEYS_DOMAIN, SHELL_DOMAIN, EFFECTS_DOMAIN, EXTENSION_DOMAIN, WATCH_DOMAIN, GOOGLE_DOMAIN, DRIVE_DOMAIN, CONNECT_DOMAIN, USAGE_DOMAIN, PERMISSIONS_DOMAIN, RULES_DOMAIN, AGENTS_DOMAIN, TOOLS_DOMAIN, PLUGINS_DOMAIN, BROWSER_DOMAIN, MICROSOFT_DOMAIN, ONEDRIVE_DOMAIN, FEISHU_DOMAIN, DINGTALK_DOMAIN, NOTION_DOMAIN, WECHAT_DOMAIN, DINGTALK_ROBOT_DOMAIN, WECOM_ROBOT_DOMAIN, IM_PUSH_DOMAIN, PRODUCT_DOMAIN] as const;
+const DOMAINS = [BOARD_DOMAIN, BOT_DOMAIN, THREAD_DOMAIN, ROUTINE_DOMAIN, CHANNEL_DOMAIN, TOPIC_DOMAIN, ACTIVITY_DOMAIN, SETTINGS_DOMAIN, KEYS_DOMAIN, SHELL_DOMAIN, EFFECTS_DOMAIN, EXTENSION_DOMAIN, WATCH_DOMAIN, GOOGLE_DOMAIN, DRIVE_DOMAIN, CONNECT_DOMAIN, USAGE_DOMAIN, PERMISSIONS_DOMAIN, RULES_DOMAIN, AGENTS_DOMAIN, TOOLS_DOMAIN, PLUGINS_DOMAIN, BROWSER_DOMAIN, MICROSOFT_DOMAIN, ONEDRIVE_DOMAIN, FEISHU_DOMAIN, DINGTALK_DOMAIN, NOTION_DOMAIN, WECHAT_DOMAIN, DINGTALK_ROBOT_DOMAIN, WECOM_ROBOT_DOMAIN, IM_PUSH_DOMAIN, PRODUCT_DOMAIN] as const;
 
 /** The methods the UI (renderer) may call. The shell answers {@link MAIN_METHODS} itself and forwards the rest to the Host. */
 export const RENDERER_METHODS = ['status', ...DOMAINS.flatMap(domain => domain.renderer), ...DOMAINS.flatMap(domain => domain.main)] as const satisfies readonly BridgeMethod[];

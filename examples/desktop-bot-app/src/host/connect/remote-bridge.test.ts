@@ -221,7 +221,7 @@ describe('PHONE_REMOTE_METHODS gate & thread.act restriction', () => {
       'thread.cancelCard', 'bot.save', 'bot.setAutonomy', 'bot.archive',
       'routine.list', 'routine.setLifecycle',
       'extension.dryRun', 'routine.dryRun', 'routine.grants', 'routine.setGrant',
-      'group.list', 'group.save', 'topic.setBudget',
+      'channel.list', 'channel.save', 'topic.setBudget',
       'watch.view', 'watch.setState',
       'usage.view',
       'thread.clear', 'thread.rename', 'thread.close', 'thread.reopen', 'thread.review', 'thread.forward', 'thread.retryReportBlock',

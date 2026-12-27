@@ -1,10 +1,10 @@
 /**
- * Groups as boards of topics (ADR-0080), on top of each Bot's `main` and threads. A group has no members. A post calls
+ * Channels as boards of topics (ADR-0080), on top of each Bot's `main` and threads. A channel has no members. A post calls
  * Bots with `@`; one that calls nobody goes to the Bots already working the topic, or else to the Main Bot. Each called
  * Bot gets the post, with what it has not seen of the topic yet, as an input to its `main`: the coordinator splits the
  * work and opens threads for it, and its replies are the topic's replies. A Bot calls another Bot by writing `@name` in its
  * reply: the Host forwards that reply to the called Bot's `main` with bot authority (ADR-057 D4b), so a Bot never speaks
- * as the owner. Such calls are capped per owner post, so Bots never talk over each other. K8 knows nothing of groups: the
+ * as the owner. Such calls are capped per owner post, so Bots never talk over each other. K8 knows nothing of channels: the
  * Host ties each input's and forward's Turn root to its topic.
  */
 import { stateOf, threadFacts } from '@byok-sdk/bot-collaboration/host-kit';
@@ -14,7 +14,7 @@ import { splitReply } from '../conversation/next-prompt.ts';
 import type { Conversation } from '../k8/conversation.ts';
 import { OWNER_PRINCIPAL } from '../k8/conversation.ts';
 import { StoreConflictError, type HostStore } from '../store/store.ts';
-import type { BotRow, GroupProfile, InputEntry, TopicBotRow, TopicPostRecord, TopicRow, TranscriptEntry } from '../store/types.ts';
+import type { BotRow, ChannelProfile, InputEntry, TopicBotRow, TopicPostRecord, TopicRow, TranscriptEntry } from '../store/types.ts';
 import type { ThreadStatus } from '../threads/project.ts';
 import { expandTopicRoots } from './decisions.ts';
 import { hasSimilarQuery, similarTopics, type SimilarTopic } from './similar.ts';
@@ -22,7 +22,7 @@ import {
   rootTokenLimit, topicBudgetExhausted, topicBudgetNeedsYou, topicBudgetView, type TopicNeedsYou,
 } from './budget.ts';
 import {
-  hashtags, topicTitle, topStatus, type GroupBot, type GroupSummary, type GroupView, type TopicItem, type TopicSummary, type TopicView, type TopicWorker,
+  hashtags, topicTitle, topStatus, type ChannelBot, type ChannelSummary, type ChannelView, type TopicItem, type TopicSummary, type TopicView, type TopicWorker,
 } from './view.ts';
 import { processTopicFollowUps, topicForwardOriginMap, type WorkerDetail } from './synthesis.ts';
 
@@ -80,7 +80,7 @@ export class TopicService {
   #running: Promise<void> | undefined;
   #again = false;
   #sweepTimer: ReturnType<typeof setInterval> | undefined;
-  readonly #archivingGroups = new Map<string, Promise<void>>();
+  readonly #archivingChannels = new Map<string, Promise<void>>();
   readonly #archivingTopics = new Map<string, Promise<void>>();
 
   constructor(options: TopicServiceOptions) {
@@ -94,28 +94,28 @@ export class TopicService {
     return this.#bots().find(bot => !bot.archived)?.id ?? null;
   }
 
-  list(): GroupSummary[] {
-    const listed = this.#store.groups().filter(group => !group.archived).map(group => this.#summary(group.id));
+  list(): ChannelSummary[] {
+    const listed = this.#store.channels().filter(channel => !channel.archived).map(channel => this.#summary(channel.id));
     return listed.sort((a, b) => (b.at ?? -1) - (a.at ?? -1));
   }
 
-  view(groupId: string): GroupView {
-    this.#store.group(groupId);
-    const topics = this.#store.topics(groupId).map(topic => this.#topicSummary(topic, this.#tags(groupId).get(topic.id) ?? []));
+  view(channelId: string): ChannelView {
+    this.#store.channel(channelId);
+    const topics = this.#store.topics(channelId).map(topic => this.#topicSummary(topic, this.#tags(channelId).get(topic.id) ?? []));
     // What needs the owner leads, then pinned topics, then the latest activity; archived topics go last.
     const needsYou = (topic: TopicSummary) => Number(topic.status === 'needs_you');
     topics.sort((a, b) => Number(a.archived) - Number(b.archived) || needsYou(b) - needsYou(a) || Number(b.pinned) - Number(a.pinned) || b.at - a.at);
     const open = new Set(topics.filter(topic => !topic.archived).map(topic => topic.id));
     const bots = new Map<string, { topics: number; needsYou: number; joined: number }>();
-    for (const row of this.#store.groupBots(groupId)) {
+    for (const row of this.#store.channelBots(channelId)) {
       if (!open.has(row.topicId)) continue;
       const entry = bots.get(row.botId) ?? { topics: 0, needsYou: 0, joined: 0 };
       const worker = this.#worker(row.topicId, row);
       bots.set(row.botId, { topics: entry.topics + 1, needsYou: entry.needsYou + (worker.status === 'needs_you' ? 1 : 0), joined: Math.max(entry.joined, row.joined) });
     }
-    const groupBots: GroupBot[] = [...bots].sort(([, a], [, b]) => b.joined - a.joined)
+    const channelBots: ChannelBot[] = [...bots].sort(([, a], [, b]) => b.joined - a.joined)
       .map(([botId, { topics: count, needsYou }]) => ({ botId, topics: count, needsYou }));
-    return { group: this.#summary(groupId), topics, bots: groupBots, mainBotId: this.mainBotId() };
+    return { channel: this.#summary(channelId), topics, bots: channelBots, mainBotId: this.mainBotId() };
   }
 
   /** One topic; reading it marks its replies so far as seen by the owner. */
@@ -125,7 +125,7 @@ export class TopicService {
     const replies = this.#replies(topicId);
     if (replies.length) this.#store.markTopicViewed(topicId, Math.max(...replies.map(reply => reply.seq)));
     const topic = this.#store.topic(topicId);
-    const group = this.#store.groups().find(row => row.id === topic.groupId)!;
+    const channel = this.#store.channels().find(row => row.id === topic.channelId)!;
     const posts = this.#store.topicPosts(topicId);
     const lastSeenAt = computeLastSeenAt(previousViewed, replies, posts);
     const items: TopicItem[] = [];
@@ -145,20 +145,20 @@ export class TopicService {
     const rank = (item: TopicItem) => (item.kind === 'reply' ? 0 : 1);
     items.sort((a, b) => a.at - b.at || rank(a) - rank(b));
     const workers = this.#store.topicBots(topicId).map(row => this.#worker(topicId, row));
-    const summary = this.#topicSummary(topic, this.#tags(topic.groupId).get(topicId) ?? []);
+    const summary = this.#topicSummary(topic, this.#tags(topic.channelId).get(topicId) ?? []);
     const mainBotId = this.mainBotId();
     const decisions = this.#store.topicDecisions(topicId);
     return {
-      topic: { ...summary, groupId: group.id, groupName: group.name },
+      topic: { ...summary, channelId: channel.id, channelName: channel.name },
       items, workers, decisions, lastSeenAt, mainBotId,
     };
   }
 
-  /** Up to 3 topics of `groupId` similar to draft `text` (archived topics included), best match first. */
-  similar(groupId: string, text: string): SimilarTopic[] {
-    this.#store.group(groupId);
+  /** Up to 3 topics of `channelId` similar to draft `text` (archived topics included), best match first. */
+  similar(channelId: string, text: string): SimilarTopic[] {
+    this.#store.channel(channelId);
     if (!hasSimilarQuery(text)) return [];
-    const candidates = this.#store.topics(groupId).map(topic => {
+    const candidates = this.#store.topics(channelId).map(topic => {
       const posts = this.#store.topicPosts(topic.id);
       const firstPost = posts.find(post => post.author === 'user')!;
       const { at } = this.#latestActivity(posts, this.#replies(topic.id));
@@ -167,35 +167,35 @@ export class TopicService {
     return similarTopics(candidates, text);
   }
 
-  saveGroup(group: GroupProfile): void {
-    this.#requireNotArchiving(group.id);
-    this.#store.saveGroup(group);
+  saveChannel(channel: ChannelProfile): void {
+    this.#requireNotArchiving(channel.id);
+    this.#store.saveChannel(channel);
     this.#changed();
   }
 
-  async archiveGroup(groupId: string): Promise<void> {
-    if (!this.#store.groups().some(group => group.id === groupId)) throw new StoreConflictError(`Unknown group ${groupId}`);
-    const active = this.#archivingGroups.get(groupId);
+  async archiveChannel(channelId: string): Promise<void> {
+    if (!this.#store.channels().some(channel => channel.id === channelId)) throw new StoreConflictError(`Unknown channel ${channelId}`);
+    const active = this.#archivingChannels.get(channelId);
     if (active) return active;
     const run = Promise.resolve().then(async () => {
       try {
-        for (const topic of this.#store.topics(groupId)) {
+        for (const topic of this.#store.topics(channelId)) {
           await this.#archivingTopics.get(topic.id)?.catch(() => {});
           await this.#closeThreads(topic.id);
         }
-        this.#store.archiveGroup(groupId);
+        this.#store.archiveChannel(channelId);
       } finally {
-        this.#archivingGroups.delete(groupId);
+        this.#archivingChannels.delete(channelId);
         this.#changed();
       }
     });
-    this.#archivingGroups.set(groupId, run);
+    this.#archivingChannels.set(channelId, run);
     return run;
   }
 
   pin(topicId: string, pinned: boolean): void {
     const topic = this.#store.topic(topicId);
-    this.#requireNotArchiving(topic.groupId, topic.id);
+    this.#requireNotArchiving(topic.channelId, topic.id);
     this.#store.pinTopic(topicId, pinned);
     this.#changed();
   }
@@ -206,7 +206,7 @@ export class TopicService {
    */
   async setBudget(topicId: string, budget: number | null): Promise<void> {
     const topic = this.#store.topic(topicId);
-    this.#requireNotArchiving(topic.groupId, topic.id);
+    this.#requireNotArchiving(topic.channelId, topic.id);
     this.#store.setTopicBudget(topicId, budget);
     const updated = this.#store.topic(topicId);
     await this.#syncTopicBudgets(updated);
@@ -214,7 +214,7 @@ export class TopicService {
       for (const post of this.#store.undeliveredTopicPosts()) {
         if (post.topicId !== topicId) continue;
         const latest = this.#store.topic(topicId);
-        if (latest.archived || this.#isArchiving(latest.groupId, latest.id)) break;
+        if (latest.archived || this.#isArchiving(latest.channelId, latest.id)) break;
         await this.#deliver(post);
       }
     }
@@ -223,18 +223,18 @@ export class TopicService {
 
   /** Unarchived topics whose own state needs the owner (spend >= 80 % of budget), newest activity first. */
   needsYou(): TopicNeedsYou[] {
-    const groups = new Map(this.#store.groups().map(group => [group.id, group] as const));
+    const channels = new Map(this.#store.channels().map(channel => [channel.id, channel] as const));
     const items: TopicNeedsYou[] = [];
     for (const topic of this.#store.liveTopics()) {
       if (topic.budget === null) continue;
       const spent = this.#topicSpend(topic.id).total;
       if (!topicBudgetNeedsYou(spent, topic.budget)) continue;
-      const group = groups.get(topic.groupId)!;
+      const channel = channels.get(topic.channelId)!;
       const latest = this.#latestActivity(this.#store.topicPosts(topic.id), this.#replies(topic.id));
       items.push({
         topicId: topic.id,
-        groupId: group.id,
-        groupName: group.name,
+        channelId: channel.id,
+        channelName: channel.name,
         title: topic.title,
         reason: { kind: 'budget' },
         budget: topicBudgetView(topic, spent)!,
@@ -246,7 +246,7 @@ export class TopicService {
 
   async archiveTopic(topicId: string): Promise<void> {
     const topic = this.#store.topic(topicId);
-    if (this.#archivingGroups.has(topic.groupId)) throw new StoreConflictError(`Group ${topic.groupId} is archiving`);
+    if (this.#archivingChannels.has(topic.channelId)) throw new StoreConflictError(`Channel ${topic.channelId} is archiving`);
     const active = this.#archivingTopics.get(topicId);
     if (active) return active;
     const run = Promise.resolve().then(async () => {
@@ -263,25 +263,25 @@ export class TopicService {
   }
 
   /**
-   * One owner post, keyed by the renderer's action id (reused on retry): a new topic in a group, or a follow-up. The store
+   * One owner post, keyed by the renderer's action id (reused on retry): a new topic in a channel, or a follow-up. The store
    * writes it with its targets first; then each target's `main` takes it.
    */
-  async post(input: { actionId: string; text: string; mentions: string[] } & ({ groupId: string } | { topicId: string })): Promise<string> {
-    if ('groupId' in input) {
-      this.#requireNotArchiving(input.groupId);
+  async post(input: { actionId: string; text: string; mentions: string[] } & ({ channelId: string } | { topicId: string })): Promise<string> {
+    if ('channelId' in input) {
+      this.#requireNotArchiving(input.channelId);
     } else {
       const topic = this.#store.topic(input.topicId);
-      this.#requireNotArchiving(topic.groupId, topic.id);
+      this.#requireNotArchiving(topic.channelId, topic.id);
     }
-    const prior = this.#store.topicPosts('groupId' in input ? `topic-${input.actionId}` : input.topicId)
+    const prior = this.#store.topicPosts('channelId' in input ? `topic-${input.actionId}` : input.topicId)
       .find(post => post.actionId === input.actionId);
     if (!prior) for (const botId of input.mentions) this.#requireLive(botId);
     const tags = hashtags(input.text);
     let record: TopicPostRecord;
-    if ('groupId' in input) {
+    if ('channelId' in input) {
       const targets = prior ? [...prior.targets] : input.mentions.length ? input.mentions : [this.#requireMain()];
       record = this.#store.recordTopicPost({ actionId: input.actionId, author: 'user', text: input.text, mentions: input.mentions, targets, tags,
-        groupId: input.groupId, title: topicTitle(input.text) });
+        channelId: input.channelId, title: topicTitle(input.text) });
     } else {
       const targets = prior ? [...prior.targets] : input.mentions.length ? input.mentions : (() => {
         const working = this.#store.topicBots(input.topicId).map(row => row.botId).filter(botId => this.#live(botId));
@@ -300,12 +300,12 @@ export class TopicService {
   /** Gives the posts that some target has not taken yet again (Host start), then reads new replies for calls. */
   async recover(): Promise<void> {
     for (const topic of this.#store.liveTopics()) {
-      if (this.#isArchiving(topic.groupId, topic.id)) continue;
+      if (this.#isArchiving(topic.channelId, topic.id)) continue;
       if (topic.budget !== null) await this.#syncTopicBudgets(topic);
     }
     for (const post of this.#store.undeliveredTopicPosts()) {
       const topic = this.#store.topic(post.topicId);
-      if (topic.archived || this.#isArchiving(topic.groupId, topic.id)) continue;
+      if (topic.archived || this.#isArchiving(topic.channelId, topic.id)) continue;
       await this.#deliver(post);
     }
     await this.#scanOnce();
@@ -337,7 +337,7 @@ export class TopicService {
     const now = Date.now();
     const archived: string[] = [];
     for (const topic of this.#store.liveTopics()) {
-      if (topic.pinned || this.#isArchiving(topic.groupId, topic.id)) continue;
+      if (topic.pinned || this.#isArchiving(topic.channelId, topic.id)) continue;
       const summary = this.#topicSummary(topic, []);
       if (now - summary.at <= TOPIC_STALE_MS || !ARCHIVABLE_STATUSES.has(summary.status)) continue;
       await this.archiveTopic(topic.id);
@@ -368,7 +368,7 @@ export class TopicService {
   async #scanOnce(): Promise<void> {
     const conversation = this.#conversation();
     for (const topic of this.#store.liveTopics()) {
-      if (this.#isArchiving(topic.groupId, topic.id)) continue;
+      if (this.#isArchiving(topic.channelId, topic.id)) continue;
       if (topic.budget !== null) await this.#syncTopicBudgets(topic);
       const bots = this.#store.topicBots(topic.id);
       if (!bots.length) continue;
@@ -378,7 +378,7 @@ export class TopicService {
         const rootOf = new Map(this.#store.turns(row.botId).map(turn => [turn.turnId, turn.root]));
         const replies = this.#botReplies(row.botId, roots.get(row.botId)).filter(reply => reply.seq > row.scanned);
         for (const reply of replies) {
-          if (this.#store.topic(topic.id).archived || this.#isArchiving(topic.groupId, topic.id)) break;
+          if (this.#store.topic(topic.id).archived || this.#isArchiving(topic.channelId, topic.id)) break;
           const originKind = kindByRoot.get(rootOf.get(reply.turnId) ?? '');
           if (originKind !== 'synthesis' && originKind !== 'verify') {
             const actionId = `${CALL_PREFIX}${reply.seq}`;
@@ -401,7 +401,7 @@ export class TopicService {
           this.#store.markTopicScanned(topic.id, row.botId, reply.seq);
         }
       }
-      if (this.#store.topic(topic.id).archived || this.#isArchiving(topic.groupId, topic.id)) continue;
+      if (this.#store.topic(topic.id).archived || this.#isArchiving(topic.channelId, topic.id)) continue;
       const currentBots = this.#store.topicBots(topic.id);
       await processTopicFollowUps({
         store: this.#store,
@@ -450,7 +450,7 @@ export class TopicService {
     const conversation = this.#conversation();
     for (const botId of post.targets) {
       if (!this.#live(botId)) continue;
-      this.#requireNotArchiving(topic.groupId, topic.id);
+      this.#requireNotArchiving(topic.channelId, topic.id);
       const current = this.#store.topic(topic.id);
       if (current.archived) throw new StoreConflictError(`Topic ${topic.id} is archived`);
       const spent = current.budget === null ? 0 : this.#topicSpend(topic.id).total;
@@ -493,12 +493,12 @@ export class TopicService {
   }
 
   /**
-   * The input a called Bot's `main` takes: the group, what it has not seen of the topic up to the post (other Bots'
+   * The input a called Bot's `main` takes: the channel, what it has not seen of the topic up to the post (other Bots'
    * replies and the owner's posts since the last post it was given), and the post. It depends only on what was written
    * before the post, so a retry after a lost reply sends the input already written.
    */
   #input(topic: TopicRow, post: TopicPostRecord, botId: string): string {
-    const group = this.#store.group(topic.groupId);
+    const channel = this.#store.channel(topic.channelId);
     const name = (id: string) => (id === 'user' ? 'Owner' : this.#bots().find(bot => bot.id === id)?.name ?? id);
     const roots = this.#topicRoots(topic.id);
     const posts = this.#store.topicPosts(topic.id);
@@ -520,8 +520,8 @@ export class TopicService {
       : post.mentions.includes(botId) ? 'The owner called you by name.'
         : joined >= post.at ? 'The owner called nobody by name, so the topic comes to you as the Main Bot.' : 'You are working this topic.';
     return [
-      `[Group topic] Group "${group.name}", topic "${topic.title}".`,
-      ...(group.announcement ? [`Group announcement: ${group.announcement}`] : []),
+      `[Channel topic] Channel "${channel.name}", topic "${topic.title}".`,
+      ...(channel.announcement ? [`Channel announcement: ${channel.announcement}`] : []),
       `${why} Your replies to this input are posted in the topic for everyone to read. Split the work and dispatch it to your threads as usual.`,
       `To bring in another Bot, write @ followed by its exact roster name in your reply; it then reads the whole topic. At most ${BOT_CALLS_PER_POST} such calls follow each owner post, so call only when needed.`,
       ...(earlier.length ? ['', 'Topic so far, since you last saw it:', ...earlier.map(entry => entry.line)] : []),
@@ -702,16 +702,16 @@ export class TopicService {
     };
   }
 
-  #summary(groupId: string): GroupSummary {
-    const group = this.#store.groups().find(row => row.id === groupId)!;
-    const topics = this.#store.topics(groupId).filter(topic => !topic.archived).map(topic => this.#topicSummary(topic, []));
+  #summary(channelId: string): ChannelSummary {
+    const channel = this.#store.channels().find(row => row.id === channelId)!;
+    const topics = this.#store.topics(channelId).filter(topic => !topic.archived).map(topic => this.#topicSummary(topic, []));
     return {
-      id: group.id, name: group.name, announcement: group.announcement, topics: topics.length,
+      id: channel.id, name: channel.name, announcement: channel.announcement, topics: topics.length,
       at: topics.reduce<number | null>((at, topic) => Math.max(at ?? 0, topic.at), null), unread: topics.some(topic => topic.unread),
     };
   }
 
-  #tags(groupId: string): Map<string, string[]> { return this.#store.topicTags(groupId); }
+  #tags(channelId: string): Map<string, string[]> { return this.#store.topicTags(channelId); }
 
   async #closeThreads(topicId: string): Promise<void> {
     const conversation = this.#conversation();
@@ -722,11 +722,11 @@ export class TopicService {
     }
   }
 
-  #isArchiving(groupId: string, topicId?: string): boolean {
-    return this.#archivingGroups.has(groupId) || (topicId !== undefined && this.#archivingTopics.has(topicId));
+  #isArchiving(channelId: string, topicId?: string): boolean {
+    return this.#archivingChannels.has(channelId) || (topicId !== undefined && this.#archivingTopics.has(topicId));
   }
-  #requireNotArchiving(groupId: string, topicId?: string): void {
-    if (this.#archivingGroups.has(groupId)) throw new StoreConflictError(`Group ${groupId} is archiving`);
+  #requireNotArchiving(channelId: string, topicId?: string): void {
+    if (this.#archivingChannels.has(channelId)) throw new StoreConflictError(`Channel ${channelId} is archiving`);
     if (topicId !== undefined && this.#archivingTopics.has(topicId)) throw new StoreConflictError(`Topic ${topicId} is archiving`);
   }
   #bots(): BotRow[] { return this.#store.bots(); }

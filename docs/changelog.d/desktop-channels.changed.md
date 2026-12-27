@@ -1,0 +1,1 @@
+- **Changed (desktop example).** Groups are called channels, in the window (Channels, 频道, 頻道) and in the code. The bridge methods `group.*` are `channel.*` and the bridge version is 37, so the shell and the Host update together. The store keeps its tables `groups` and `topics.group_id`, and existing channels, topics and posts open as before.

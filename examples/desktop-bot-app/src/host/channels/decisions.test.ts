@@ -172,13 +172,13 @@ describe('topic_decisions store & record builders (#3049)', () => {
     try {
       store.saveBot({ id: 'writer', name: 'Writer', role: 'Writes', persona: '', model: 'default' }, () => {});
       store.saveBot({ id: 'reader', name: 'Reader', role: 'Reads', persona: '', model: 'default' }, () => {});
-      store.saveGroup({ id: 'desk', name: 'Desk', announcement: '' });
+      store.saveChannel({ id: 'desk', name: 'Desk', announcement: '' });
       const topicA = store.recordTopicPost({
-        actionId: 'a1', author: 'user', groupId: 'desk', title: 'Topic A', text: 'Topic A',
+        actionId: 'a1', author: 'user', channelId: 'desk', title: 'Topic A', text: 'Topic A',
         mentions: ['writer'], targets: ['writer'], tags: [],
       }).topicId;
       const topicB = store.recordTopicPost({
-        actionId: 'b1', author: 'user', groupId: 'desk', title: 'Topic B', text: 'Topic B',
+        actionId: 'b1', author: 'user', channelId: 'desk', title: 'Topic B', text: 'Topic B',
         mentions: ['reader'], targets: ['reader'], tags: [],
       }).topicId;
 
@@ -251,7 +251,7 @@ describe('conflictCheckPrompt bounded topic content (#3049)', () => {
     const digest: ActiveTopicDigest = {
       topicId: 'topic-1',
       title: 'Auth refactor',
-      groupName: 'Engineering',
+      channelName: 'Engineering',
       bots: ['Writer'],
       openThreads: [],
       files: ['src/auth.ts'],
@@ -296,10 +296,10 @@ describe('conflictCheckPrompt bounded topic content (#3049)', () => {
     const checker = () => new ConflictChecker({ store, conversation: () => conversation, runtime: {}, changed: () => {} });
     try {
       store.saveBot({ id: 'writer', name: 'Writer', role: 'Writes', persona: '', model: 'default' }, () => {});
-      store.saveGroup({ id: 'desk', name: 'Desk', announcement: '' });
+      store.saveChannel({ id: 'desk', name: 'Desk', announcement: '' });
       for (const name of ['A', 'B', 'C']) {
         const { topicId } = store.recordTopicPost({
-          actionId: name, author: 'user', groupId: 'desk', title: name, text: name,
+          actionId: name, author: 'user', channelId: 'desk', title: name, text: name,
           mentions: ['writer'], targets: ['writer'], tags: [],
         });
         store.recordTopicFiles(topicId, [name === 'A' ? 'other.ts' : 'shared.ts']);
@@ -341,7 +341,7 @@ describe('conflictCheckPrompt bounded topic content (#3049)', () => {
     const manyTopics: ActiveTopicDigest[] = Array.from({ length: 40 }, (_, i) => ({
       topicId: `topic-${i}`,
       title: `Topic ${i} — Cross-module migration workstream`,
-      groupName: 'Engineering',
+      channelName: 'Engineering',
       bots: ['Writer', 'Reader'],
       openThreads: [{ title: `Thread ${i}`, bot: 'Writer', status: 'working', provider: 'default' }],
       files: [`src/module-${i}/index.ts`, `src/module-${i}/store.ts`],

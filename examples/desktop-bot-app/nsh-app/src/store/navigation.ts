@@ -132,9 +132,9 @@ const boardShownSignal = signal(true);
 const overviewPanelBotSignal = signal<string | null>(null);
 /** The overview's right panel shows one Bot's threads and artifacts; null shows every Bot's. */
 const overviewBotFilterSignal = signal<string | null>(null);
-/** The group the centre shows, or null; a group shows instead of All and of any Bot thread. */
-const selectedGroupIdSignal = signal<string | null>(null);
-/** The group's topic the centre shows, or null for the group's topic list. */
+/** The channel the centre shows, or null; a channel shows instead of All and of any Bot thread. */
+const selectedChannelIdSignal = signal<string | null>(null);
+/** The channel's topic the centre shows, or null for the channel's topic list. */
 const selectedTopicIdSignal = signal<string | null>(null);
 const widgetDetailSignal = signal<WidgetDetail | null>(null);
 const docTabsSignal = signal<readonly DocTab[]>([]);
@@ -215,18 +215,18 @@ export function openGallery(): void {
 }
 
 /**
- * The right panel is about every Bot: the overview or a group shows in the centre (ADR-0080). Its Threads and Library
+ * The right panel is about every Bot: the overview or a channel shows in the centre (ADR-0080). Its Threads and Library
  * list every Bot's, and a thread opens there under ‹ Back while the centre stays.
  */
-export const allBotsPanel = () => boardShownSignal() || selectedGroupIdSignal() !== null;
+export const allBotsPanel = () => boardShownSignal() || selectedChannelIdSignal() !== null;
 
 /**
  * The Bot the centre and the right panel are about: the selected one; over the overview, the Bot of the thread the right
- * panel shows (null while it lists every Bot's); the same while a group shows.
+ * panel shows (null while it lists every Bot's); the same while a channel shows.
  */
 export const selectedBotId = () => (allBotsPanel() ? overviewPanelBotSignal() : selectedBotIdSignal());
 
-/** The Bot whose `main` the centre shows: the selected one, unless the overview or a group shows. */
+/** The Bot whose `main` the centre shows: the selected one, unless the overview or a channel shows. */
 export const centreBotId = () => (allBotsPanel() ? null : selectedBotId());
 
 /** The thread the right panel's Threads tab shows; null while it shows the list. */
@@ -247,14 +247,14 @@ export function setBoardShown(shown: boolean): void {
   boardShownSignal.set(shown);
 }
 
-/** The group the centre shows, or null. */
-export const selectedGroupId = () => selectedGroupIdSignal();
+/** The channel the centre shows, or null. */
+export const selectedChannelId = () => selectedChannelIdSignal();
 
-export function setSelectedGroupId(groupId: string | null): void {
-  selectedGroupIdSignal.set(groupId);
+export function setSelectedChannelId(channelId: string | null): void {
+  selectedChannelIdSignal.set(channelId);
 }
 
-/** The topic the centre shows, or null while the group's topic list shows. */
+/** The topic the centre shows, or null while the channel's topic list shows. */
 export const selectedTopicId = () => selectedTopicIdSignal();
 
 export function setSelectedTopicId(topicId: string | null): void {
@@ -282,7 +282,7 @@ export function setComposerFocusedFlag(focused: boolean): void {
   composerFocusedSignal.set(focused);
 }
 
-/** The right panel's thread goes: another Bot, All or a group shows, so it and every document leave with it. */
+/** The right panel's thread goes: another Bot, All or a channel shows, so it and every document leave with it. */
 export function leavePanelThread(): void {
   panelThreadIdSignal.set(null);
   panelThreadViewSignal.set(undefined);
@@ -306,7 +306,7 @@ export function setOverviewPanelBot(botId: string | null): void {
   overviewPanelBotSignal.set(botId);
 }
 
-/** Whether the right panel is about every Bot (the overview or a group shows), read untracked. */
+/** Whether the right panel is about every Bot (the overview or a channel shows), read untracked. */
 export const overviewShown = () => untracked(allBotsPanel);
 
 /** A thread that leaves the panel: its documents go, and Stop Turn goes back to `main`. */
@@ -332,7 +332,7 @@ export function setPanelThread(threadId: string | null): void {
 export function selectBot(id: string | null): void {
   batch(() => {
     setSelectedBot(id);
-    selectedGroupIdSignal.set(null);
+    selectedChannelIdSignal.set(null);
     boardShownSignal.set(false);
   });
 }
@@ -342,7 +342,7 @@ export function openBoard(): void {
   batch(() => {
     if (routeSignal().mode !== "bots") navigate({ mode: "bots" });
     botSheetSignal.set(null);
-    selectedGroupIdSignal.set(null);
+    selectedChannelIdSignal.set(null);
     boardShownSignal.set(true);
     leavePanelThread();
     overviewPanelBotSignal.set(null);

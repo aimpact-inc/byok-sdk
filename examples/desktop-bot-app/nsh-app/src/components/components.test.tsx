@@ -4,7 +4,7 @@ import trayIcon from "../../assets/tray/tray.png";
 import brand from "../../../brand.config.ts";
 import type { BoardView } from "../../../src/host/conversation/types.ts";
 import type { BotView } from "../../../src/host/conversation/view.ts";
-import type { GroupSummary, GroupView, TopicSummary, TopicView } from "../../../src/host/groups/view.ts";
+import type { ChannelSummary, ChannelView, TopicSummary, TopicView } from "../../../src/host/channels/view.ts";
 import type { ThreadSummary } from "../../../src/host/threads/project.ts";
 import { mainId, mainSummary } from "../features/threads/testkit.ts";
 import { botAvatar, validateBrandAvatars } from "./bot-avatar.tsx";
@@ -167,7 +167,7 @@ describe("app components on the kit", () => {
       approvals: [],
       at: 2,
     };
-    const GROUP: GroupSummary = { id: "group-1", name: "Hive", announcement: "", topics: 1, at: Date.now(), unread: false };
+    const CHANNEL: ChannelSummary = { id: "channel-1", name: "Hive", announcement: "", topics: 1, at: Date.now(), unread: false };
     const TOPIC: TopicSummary = {
       id: "topic-1", title: "Launch", tags: [], pinned: false, archived: false, created: Date.now() - 30_000, at: Date.now() - 5_000,
       latest: { from: "r", text: "Sources verified." }, bots: ["w", "c", "r"], status: "ready_for_review", budget: null, replies: 3, unread: false, toMain: false,
@@ -181,14 +181,14 @@ describe("app components on the kit", () => {
           calls.push({ method, params });
           if (method === "keys.list" || method === "activity.cards" || method === "routine.list") return [];
           if (method === "connect.view") return { account: null, inboundMcp: null };
-          if (method === "group.list") return [GROUP];
-          if (method === "group.view") {
-            const view: GroupView = { group: GROUP, topics: [TOPIC], bots: [], mainBotId: "w" };
+          if (method === "channel.list") return [CHANNEL];
+          if (method === "channel.view") {
+            const view: ChannelView = { group: CHANNEL, topics: [TOPIC], bots: [], mainBotId: "w" };
             return view;
           }
-          if (method === "group.topic") {
+          if (method === "channel.topic") {
             const view: TopicView = {
-              topic: { ...TOPIC, groupId: GROUP.id, groupName: GROUP.name },
+              topic: { ...TOPIC, channelId: CHANNEL.id, channelName: CHANNEL.name },
               items: [
                 { kind: "reply", id: "m-w", botId: "w", text: "Draft is ready.", at: Date.now() - 20_000 },
                 { kind: "reply", id: "m-c", botId: "c", text: "Checking now.", at: Date.now() - 10_000 },
@@ -252,7 +252,7 @@ describe("app components on the kit", () => {
       },
     });
 
-    /** Checks all 4 Bot surfaces: sidebar, board thread rows, Inspector Library, group topic replies. */
+    /** Checks all 4 Bot surfaces: sidebar, board thread rows, Inspector Library, channel topic replies. */
     async function assertSurfaces(
       app: App,
       options: { writerInitials: string; writerHasImage: boolean },
@@ -279,9 +279,9 @@ describe("app components on the kit", () => {
       await expectAvatar("id:conv-bot-c-avatar", "CH", false);
       await expectAvatar("id:conv-bot-r-avatar", "RL", false);
 
-      // 3. A group topic's replies
-      await app.waitFor("id:group-row-group-1");
-      await app.press("id:group-row-group-1");
+      // 3. A channel topic's replies
+      await app.waitFor("id:channel-row-channel-1");
+      await app.press("id:channel-row-channel-1");
       await app.press("id:topic-row-topic-1");
       await app.waitFor("id:topic-section");
       await expectAvatar("id:topic-run-m-w-avatar", options.writerInitials, options.writerHasImage);

@@ -51,7 +51,7 @@ export interface ProviderQuotaIssue {
 export interface ActiveTopicDigest {
   readonly topicId: string;
   readonly title: string;
-  readonly groupName: string;
+  readonly channelName: string;
   readonly bots: readonly string[];
   readonly openThreads: readonly { readonly title: string; readonly bot: string; readonly status: string; readonly provider?: string }[];
   readonly files: readonly string[];
@@ -88,7 +88,7 @@ function formatTopicBlock(
   maxBytes = Infinity,
 ): string {
   const lines = [
-    `- Topic "${topic.title}" (group "${topic.groupName}"):`,
+    `- Topic "${topic.title}" (channel "${topic.channelName}"):`,
     `  Bots: ${topic.bots.length ? topic.bots.join(', ') : 'none'}`,
     `  Open threads: ${topic.openThreads.length
       ? topic.openThreads.map(t => `"${t.title}" (${t.bot}, ${t.status}${t.provider ? `, provider: ${t.provider}` : ''})`).join('; ')
@@ -335,7 +335,7 @@ export class ConflictChecker {
     const lastCheckAt = this.#store.conflictCheckAt();
     const progress = this.#store.conflictCheckProgress();
     const now = Date.now();
-    const groupsById = new Map(this.#store.groups().map(group => [group.id, group.name] as const));
+    const channelsById = new Map(this.#store.channels().map(channel => [channel.id, channel.name] as const));
     const botsById = new Map(this.#store.bots().map(bot => [bot.id, bot] as const));
     const botName = (id: string) => botsById.get(id)?.name ?? id;
     const threadTimes = this.#store.threadTimes();
@@ -446,7 +446,7 @@ export class ConflictChecker {
         digest: {
           topicId: topic.id,
           title: topic.title,
-          groupName: groupsById.get(topic.groupId) ?? topic.groupId,
+          channelName: channelsById.get(topic.channelId) ?? topic.channelId,
           bots: topicBots.map(row => botName(row.botId)),
           openThreads,
           files: [...files].sort().slice(0, FILES_PER_TOPIC_MAX),
