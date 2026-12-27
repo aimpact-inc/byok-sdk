@@ -1,5 +1,5 @@
 import { testAgentHomeConfig } from '../../../device/src/__tests__/fixtures/test-agent';
-import { DEFAULT_AGENT_EGRESS_POLICY } from '@byok-sdk/device';
+import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';

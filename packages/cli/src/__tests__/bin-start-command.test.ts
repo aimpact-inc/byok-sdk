@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEnvelope } from '@byok-sdk/wire';
 import { type Daemon, createDaemonWithAdapters } from '@byok-sdk/device';
-import type { DaemonEventListener } from '@byok-sdk/device';
+import type { DaemonEventListener } from '../../../device/src/daemon/observer.js';
 import type { DaemonRecord } from '@byok-sdk/device';
 import { auditLogPath, readAuditRecords } from '@byok-sdk/device';
 import { DaemonCrashedError, formatStartErrorReason, runStartCommand } from '../bin/commands/start';
@@ -20,7 +20,7 @@ import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 import { readyGate } from './fixtures/start-ready';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
-import { DEFAULT_AGENT_EGRESS_POLICY } from '@byok-sdk/device';
+import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
 
 // A sessionless v3 Agent offer is a fresh one in v4, and a fresh offer carries the egress policy.
 const FRESH_OFFER = { session: { mode: 'fresh' as const }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY, target: { lane: 'auto' as const } };

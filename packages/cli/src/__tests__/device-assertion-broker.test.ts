@@ -8,20 +8,22 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentRefSchema, ToolsetIdSchema, createEnvelope } from '@byok-sdk/wire';
 import {
-  DEVICE_ASSERTION_DOMAIN_PREFIX,
   DEVICE_ASSERTION_MAX_TTL_MS,
   DEVICE_ASSERTION_SCHEMA_ID,
-  DEVICE_PROOF_DOMAIN_PREFIX,
   DeviceAssertionClaimsSchema,
   type DeviceAssertionDeviceRow,
   type DeviceAssertionVerifier,
-  TASK_ASSERTION_DOMAIN_PREFIX,
-  TaskAssertionAgentRefSchema,
   TaskAssertionClaimsSchema,
   deviceAssertionSigningInput,
   parseDeviceAssertionEnvelope,
   verifyDeviceAssertion,
 } from '@byok-sdk/wire';
+import { DEVICE_PROOF_DOMAIN_PREFIX } from '../../../wire/src/attestation.js';
+import {
+  DEVICE_ASSERTION_DOMAIN_PREFIX,
+  TASK_ASSERTION_DOMAIN_PREFIX,
+  TaskAssertionAgentRefSchema,
+} from '../../../wire/src/device-assertion.js';
 import {
   type Daemon,
   type DaemonConfig,
@@ -30,11 +32,11 @@ import {
   createDaemonWithAdapters,
 } from '../../../device/src/daemon/create-daemon';
 import {
-  type AssertionIssueResult,
   ControlError,
   type ControlStatusResult,
   controlTokenPath,
 } from '@byok-sdk/device/internal/cli-control';
+import type { AssertionIssueResult } from '../../../device/src/daemon/control-protocol.js';
 import {
   type ControlClient,
   connectControlClient,
@@ -46,12 +48,13 @@ import { createDaemonRecordProjector } from '@byok-sdk/device';
 import { formatDaemonEventLine } from '../diagnostics/format';
 import { NONCE_SIGNING_DOMAIN } from '@byok-sdk/wire';
 import * as deviceAssertionSigner from '../../../device/src/daemon/device-assertion-signer';
-import { type DaemonEvent, DaemonObserver } from '@byok-sdk/device';
-import type { DaemonScope } from '@byok-sdk/device';
-import { performControlShutdown } from '@byok-sdk/device';
+import type { DaemonEvent } from '@byok-sdk/device';
+import { DaemonObserver } from '../../../device/src/daemon/observer.js';
+import type { DaemonScope } from '../../../device/src/daemon/create-daemon/scope.js';
+import { performControlShutdown } from '../../../device/src/daemon/create-daemon/shutdown.js';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
-import { DEFAULT_AGENT_EGRESS_POLICY } from '@byok-sdk/device';
+import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
 import { FRESH_OFFER } from '../../../device/src/__tests__/fixtures/fresh-offer';
 import * as daemonOwner from '../../../device/src/util/daemon-owner';
 import * as serviceInstallation from '../../../platform/src/util/service-installation-record';

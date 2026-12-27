@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { AgentEvent } from '@byok-sdk/wire';
 import { bindMcpToolsetServerObservation } from '@byok-sdk/runtime';
-import { observeMcpServer } from '@byok-sdk/device';
+import { observeMcpServer } from '../../../../device/src/mcp/observe-server.js';
 import type {
   McpStdioServerConfig,
   McpToolsetToolObservation,
@@ -13,13 +13,13 @@ import type {
   RuntimeAdapterDescriptor,
   RuntimeDetectResult,
   RuntimeIsolationAbsentSources,
-  RuntimeIsolationSource,
   RuntimeTaskInput,
   Session,
 } from '@byok-sdk/runtime';
+import type { RuntimeIsolationSource } from '../../../../runtime/src/types.js';
 import { startPreparedOperation, type PreparedOperationResources } from '../fixtures/prepared-operation';
 import { runtimeVersionPolicyProjection } from '@byok-sdk/runtime';
-import { bindDeclaredSessionMembers } from '@byok-sdk/device';
+import { bindDeclaredSessionMembers } from '../../../../device/src/daemon/session-contract.js';
 import { startEgressRecorder, type EgressAttempt, type EgressRecorder } from './loopback';
 
 /**

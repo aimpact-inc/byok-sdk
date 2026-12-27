@@ -5,7 +5,7 @@ import { existsSync, promises as fs, readFileSync, renameSync, writeFileSync } f
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import type { McpServerConfig } from '@byok-sdk/runtime';
-import { DEFAULT_AGENT_EGRESS_POLICY } from '@byok-sdk/device';
+import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../../device/src/daemon/agent-egress-policy.js';
 import {
   adoptOwnedProcessTree,
   disposeOwnedProcessTree,
@@ -16,7 +16,10 @@ import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { runSdkReservedHelperCommand } from '../../lifecycle/sdk-reserved-helper-command';
 import type { AgentEvent } from '@byok-sdk/wire';
 import { type DaemonOverrides, createDaemonWithAdapters } from '@byok-sdk/device';
-import { type JournalFaultStep, openJournalWithFaultsForTests } from '@byok-sdk/device';
+import {
+  type JournalFaultStep,
+  openJournalWithFaultsForTests,
+} from '../../../../device/src/daemon/journal/sqlite-journal.js';
 import { CursorStore } from '@byok-sdk/device';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { waitForDaemonOpen } from '../../../../device/src/__tests__/fixtures/lifecycle-barrier';

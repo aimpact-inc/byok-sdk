@@ -10,7 +10,8 @@ import {
   McpTransportError,
 } from '@byok-sdk/runtime';
 import { MCP_MAX_FRAME_BYTES } from '@byok-sdk/runtime';
-import { type McpServerObservation, diffMcpObservation, jsonEquals } from '@byok-sdk/runtime';
+import type { McpServerObservation } from '@byok-sdk/runtime';
+import { diffMcpObservation, jsonEquals } from '../../../runtime/src/mcp/observation.js';
 import { observeMcpServer } from '../mcp/observe-server';
 
 /**

@@ -30,7 +30,10 @@ import { AgyAdapter, agyProbeTimeouts, type AgyAdapterOptions } from '../adapter
 import { agyAdapterWithEndpoint } from '../adapters/antigravity/agy-endpoint';
 import { agyMcpEventIdentities } from '../adapters/antigravity/projection';
 import { observeAdmissionDetection } from '@byok-sdk/runtime';
-import { projectReaderResourceFolders, removeReaderResourceWorktrees } from '@byok-sdk/device';
+import {
+  projectReaderResourceFolders,
+  removeReaderResourceWorktrees,
+} from '../../../device/src/daemon/task-runner/resource-worktrees.js';
 
 const GROK_TARGET = { lane: 'harness', harnessId: 'grok', selection: { mode: 'device-default' } } as const;
 

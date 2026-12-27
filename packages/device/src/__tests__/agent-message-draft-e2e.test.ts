@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentMessagePublishPlainPayload, Envelope } from '@byok-sdk/wire';
-import type { AgentMessageDraftEvent } from '@byok-sdk/host';
+import type { AgentMessageDraftEvent } from '../../../host/src/types.js';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
 import { PiAdapter } from '@byok-sdk/worker/pi';
 import { type Daemon, createDaemonWithAdapters } from '../daemon/create-daemon.js';

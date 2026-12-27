@@ -3,12 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '../../../clock.js';
-import {
-  capabilityDeclarationForPorts,
-  createByokCloud,
-  createHmacTokenSigner,
-  createWebCrypto,
-} from '@byok-sdk/host';
+import { createByokCloud, createHmacTokenSigner, createWebCrypto } from '@byok-sdk/host';
+import { capabilityDeclarationForPorts } from '../../../../../host/src/capabilities.js';
 import { createInProcessMailboxWake } from '../../in-process-wake.js';
 import type { CloudStores } from '../../ports.js';
 import {

@@ -37,7 +37,6 @@ export {
   DEFAULT_SHUTDOWN_INTERRUPT_TIMEOUT_MS,
   MAX_DURATION_EXCEEDED_REASON_PREFIX,
   MAX_OUTPUT_BYTES_EXCEEDED_REASON_PREFIX,
-  MAX_PENDING_APPROVALS_PER_TASK,
   MAX_TRACKED_TASK_IDS,
   PREPARED_CONTEXT_OVERFLOW_REASON_PREFIX,
   PREPARED_USAGE_UNAVAILABLE_REASON_PREFIX,
@@ -59,7 +58,7 @@ export type {
   DeviceReport,
   DeviceVerdict,
 } from './daemon/task-runner/device-machine.js';
-export { CONTENT_HASH_PATTERN, contentHash, isContentHash } from './digest.js';
+export { contentHash, isContentHash } from './digest.js';
 export type { ContentHash } from './digest.js';
 export { ByokCoreError, CoreConflictError, isCoreConflictError, isCoreError } from './errors.js';
 export type { CoreErrorCode } from './errors.js';
@@ -112,4 +111,4 @@ export { TASK_STATES, TASK_TRANSITIONS } from './task-state.js';
 export type { TaskState } from './task-state.js';
 export { TENANT_ID_MAX_LENGTH, isTenantId, tenantId, tenantKey } from './tenant.js';
 export type { TenantId } from './tenant.js';
-export { assertCanonicalTimestamp, isCanonicalTimestamp } from './time.js';
+export { assertCanonicalTimestamp } from './time.js';

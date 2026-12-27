@@ -18,10 +18,10 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as publicApi from '../index';
-import { CONTENT_HASH_PATTERN } from '@byok-sdk/kernel';
+import { CONTENT_HASH_PATTERN } from '../../../kernel/src/digest.js';
 import { CORE_PORT_METHODS } from '@byok-sdk/store';
-import type { CoreStoreName } from '@byok-sdk/store';
-import { isCanonicalTimestamp } from '@byok-sdk/kernel';
+import type { CoreStoreName } from '../../../store/src/stores.js';
+import { isCanonicalTimestamp } from '../../../kernel/src/time.js';
 import { WIRE_CONTENT_HASH_PATTERN, isWireCanonicalTimestamp } from '../wire-scalars';
 
 /** Source interface names are test data; the shipped method inventory is the contract. */
@@ -205,10 +205,6 @@ describe('public API surface', () => {
   it('keeps sealed payload v1 on its own subpath, with a frozen runtime export list', async () => {
     const subpath = await import('../sealed-payload/index');
     expect(Object.keys(subpath).sort()).toEqual([
-      'MEMBER_CHAIN_OPS',
-      'SEALED_CATEGORIES',
-      'SEALED_CONTENT_SUITE',
-      'SEALED_CONTENT_VERSION',
       'SealedContentHeaderV2Schema',
       'applyMemberChainEntries',
       'beginMemberKemRotation',
@@ -238,7 +234,6 @@ describe('public API surface', () => {
       'signMemberChainEntry',
       'verifyClientPairingMac',
       'verifyDevicePairingMac',
-      'verifyMemberChainEntry',
       'verifyMemberChainFromAnchor',
       'verifyMemberKem',
     ]);

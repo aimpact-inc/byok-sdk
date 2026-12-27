@@ -1,9 +1,12 @@
 import { appendFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { parsePiProviderLauncherOptions, startPiProvider } from '@byok-sdk/cli';
+import { parsePiProviderLauncherOptions } from '@byok-sdk/cli';
+import { startPiProvider } from '../../../../cli/src/pi-provider-launcher-core.js';
 import { parseModelProviderProfile } from '@byok-sdk/runtime';
-import { assertExactProviderProfileBinding } from '@byok-sdk/runtime';
+import {
+  assertExactProviderProfileBinding,
+} from '../../../../runtime/src/provider-profile-binding.js';
 import { InMemoryProviderProfileStore } from '@byok-sdk/device';
 import { InMemorySecretStore } from '@byok-sdk/platform';
 import { modelProviderSecretName } from '@byok-sdk/device';

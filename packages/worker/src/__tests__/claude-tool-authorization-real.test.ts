@@ -9,11 +9,11 @@ import { describe, expect, it } from 'vitest';
 import { ClaudeAdapter } from '../adapters/claude/claude-adapter';
 import {
   type ToolAuthorizationGate,
-  type ToolAuthorizationRules,
   type ToolAuthorizationVerdict,
   type ToolCall,
   createAutoToolAuthorizationGate,
 } from '@byok-sdk/runtime';
+import type { ToolAuthorizationRules } from '../../../runtime/src/tool-authorization.js';
 import type { Session } from '@byok-sdk/runtime';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 

@@ -10,11 +10,11 @@ import {
 } from '../local-state-relocation';
 import { setAgentHomeLeaseFaultsForTests } from '../agent-home-lease-markers';
 import { acquireDaemonOwner, DaemonOwnerActiveError } from '../util/daemon-owner';
+import { ServiceUnitError } from '@byok-sdk/platform';
 import {
-  ServiceUnitError,
   claimServiceLifecycleOwner,
   releaseServiceLifecycleOwner,
-} from '@byok-sdk/platform';
+} from '../../../platform/src/lifecycle/service-unit.js';
 import * as mutationGate from '../../../platform/src/util/path-mutation-gate';
 import { useInProcessServiceLifecycleGate } from '../../../platform/src/__tests__/support/service-lifecycle-gate';
 

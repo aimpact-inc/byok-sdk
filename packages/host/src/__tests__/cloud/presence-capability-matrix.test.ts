@@ -6,7 +6,10 @@
  * the two equal.
  */
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import type { PresenceHarnessFact, PresenceRuntimeCapabilities } from '@byok-sdk/store';
+import type {
+  PresenceHarnessFact,
+  PresenceRuntimeCapabilities,
+} from '../../../../store/src/presence.js';
 import type { HarnessInfo } from '@byok-sdk/wire';
 import { createHarness, TENANT_A } from './support/harness';
 

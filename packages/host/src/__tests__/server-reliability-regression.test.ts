@@ -1,4 +1,5 @@
-import { createInProcessMailboxWake, createInProcessTaskEventsWake } from '@byok-sdk/store';
+import { createInProcessMailboxWake } from '@byok-sdk/store';
+import { createInProcessTaskEventsWake } from '../../../store/src/stores/in-process-wake.js';
 import type { Server as HttpServer } from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createHmacTokenSigner } from '../auth/tokens.js';

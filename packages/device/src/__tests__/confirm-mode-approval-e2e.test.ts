@@ -21,7 +21,7 @@ import {
   type Session,
   freezeRuntimeAdapterDescriptor,
 } from '@byok-sdk/runtime';
-import { AsyncQueue } from '@byok-sdk/worker';
+import { AsyncQueue } from '../../../worker/src/util/async-queue.js';
 import { TestServer } from './fixtures/test-server';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 

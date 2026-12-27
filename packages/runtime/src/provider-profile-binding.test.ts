@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import * as keys from './index';
+import { assertExactProviderProfileBinding } from './provider-profile-binding.js';
 import { buildPiProviderProjection } from '@byok-sdk/worker';
 import { PI_MODEL_FIXTURE } from './fixtures/pi-model-config';
 
@@ -68,14 +69,14 @@ describe('Agent-scoped provider profile binding', () => {
     });
     expect(binding.profileHash).toMatch(/^sha256:[0-9a-f]{64}$/u);
     expect(JSON.stringify(binding)).not.toContain(profile.base_url);
-    expect(() => keys.assertExactProviderProfileBinding(profile, binding)).not.toThrow();
-    expect(() => keys.assertExactProviderProfileBinding({ ...profile, model: 'other-default' }, binding))
+    expect(() => assertExactProviderProfileBinding(profile, binding)).not.toThrow();
+    expect(() => assertExactProviderProfileBinding({ ...profile, model: 'other-default' }, binding))
       .toThrow(/hash mismatch/);
-    expect(() => keys.assertExactProviderProfileBinding(profile, {
+    expect(() => assertExactProviderProfileBinding(profile, {
       ...binding,
       profileRevision: String(Number(binding.profileRevision) + 1),
     })).toThrow(/revision mismatch/);
-    expect(() => keys.assertExactProviderProfileBinding(profile, {
+    expect(() => assertExactProviderProfileBinding(profile, {
       ...binding,
       requiredCapabilities: ['image-input', 'image-input'],
     })).toThrow(/unsupported|repeat|unique/);

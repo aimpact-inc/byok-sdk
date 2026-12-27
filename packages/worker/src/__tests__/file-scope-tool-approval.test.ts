@@ -8,11 +8,11 @@ import { startPreparedOperation } from './fixtures/prepared-operation';
 import { observationOf } from '../../../runtime/src/__tests__/fixtures/mcp-observation';
 import {
   type ToolAuthorizationGate,
-  type ToolAuthorizationRules,
   type ToolCall,
   classifyToolCall,
   createAutoToolAuthorizationGate,
 } from '@byok-sdk/runtime';
+import type { ToolAuthorizationRules } from '../../../runtime/src/tool-authorization.js';
 import { bindFileScopeGate } from '../file-scope-gate-binding';
 import { resolveFileScopeGrant, type FileScopeGrant, type FileScopeIdentity } from '../file-scope-guard';
 import type { Session } from '@byok-sdk/runtime';

@@ -17,14 +17,12 @@
 //   BlobDeclaration -> dist/stores/ports.d.ts
 //   BlobObservation -> dist/stores/ports.d.ts
 //   BlobReadErrorCode -> dist/stores/ports.d.ts
-//   BlobReadResult -> dist/stores/ports.d.ts
 //   BoardItem -> dist/board.d.ts
 //   BoardItemInput -> dist/board.d.ts
 //   BoardListQuery -> dist/board.d.ts
 //   ByokCloudError -> dist/errors.d.ts
 //   ByokServerStorage -> dist/store-compatibility.d.ts
 //   CLOUD_PORT_METHODS -> dist/stores/ports-contract.d.ts
-//   CLOUD_STORE_NAMES -> dist/stores/ports.d.ts
 //   CORE_PORT_METHODS -> dist/ports-contract.d.ts
 //   CORE_STORE_NAMES -> dist/stores.d.ts
 //   CapabilityActor -> dist/stores/saas-host-port.d.ts
@@ -35,7 +33,6 @@
 //   CloudRootStores -> dist/tenant-stores.d.ts
 //   CloudStores -> dist/stores/ports.d.ts
 //   Commit -> dist/run-store.d.ts
-//   CoreStoreName -> dist/stores.d.ts
 //   CoreStores -> dist/stores.d.ts
 //   DEDUP_RING_CAPACITY -> dist/stores/ports.d.ts
 //   DEFAULT_ACTIVITY_BOUNDS -> dist/coordination.d.ts
@@ -45,15 +42,12 @@
 //   DEFAULT_PRESENCE_DETAIL_MAX_BYTES -> dist/coordination.d.ts
 //   DEFAULT_PRESENCE_MINIMUM_INTERVAL_MS -> dist/coordination.d.ts
 //   DEFAULT_PRESENCE_TTL_MS -> dist/coordination.d.ts
-//   DEFAULT_PROOF_RECEIPT_RETENTION_MS -> dist/maintenance.d.ts
 //   DEFAULT_RETENTION_POLICY -> dist/maintenance.d.ts
-//   DEFAULT_TASK_EVENTS_WAKE_FALLBACK_MS -> dist/stores/in-process-wake.d.ts
 //   DesensitizedTenantAccount -> dist/stores/saas-host-port.d.ts
 //   DeviceAssertionReplayAuthority -> dist/device-assertion-replay.d.ts
 //   DeviceDirectory -> dist/stores/ports.d.ts
 //   DeviceRecord -> dist/stores/ports.d.ts
 //   DeviceRegistration -> dist/stores/ports.d.ts
-//   DeviceRegistrationResult -> dist/stores/ports.d.ts
 //   DeviceRetiredError -> dist/errors.d.ts
 //   Due -> dist/run-store.d.ts
 //   DueWake -> dist/wakes/types.d.ts
@@ -65,10 +59,7 @@
 //   E2eeScopeShred -> dist/e2ee-member.d.ts
 //   EmbeddedBlobAccess -> dist/embedded-blob-access.d.ts
 //   ExtensionRowStore -> dist/run-store.d.ts
-//   InboundDedupStore -> dist/stores/ports.d.ts
-//   InboundRateLimiter -> dist/stores/ports.d.ts
 //   Joined -> dist/run-store.d.ts
-//   LocalStoreId -> dist/store-compatibility.d.ts
 //   MAINTENANCE_STEPS -> dist/maintenance.d.ts
 //   MAX_DEVICE_PROOF_CLOCK_SKEW_MS -> dist/crypto/device-proof-bounds.d.ts
 //   Mail -> dist/run-store.d.ts
@@ -80,11 +71,8 @@
 //   MaintenanceReport -> dist/maintenance.d.ts
 //   MaintenanceStep -> dist/maintenance.d.ts
 //   MaintenanceStepReport -> dist/maintenance.d.ts
-//   MutableClock -> dist/stores.d.ts
 //   NEWEST_FIRST -> dist/run-store.d.ts
 //   NONCE_TTL_MS -> dist/stores/ports.d.ts
-//   PRESENCE_LEVELS -> dist/presence.d.ts
-//   PROOF_RECEIPT_RETENTION_FLOOR_MS -> dist/maintenance.d.ts
 //   PairingCodeInfo -> dist/stores/ports.d.ts
 //   PairingEnrollmentInput -> dist/stores/ports.d.ts
 //   PairingEnrollmentResult -> dist/stores/ports.d.ts
@@ -92,22 +80,13 @@
 //   PendingApproval -> dist/head-approval.d.ts
 //   Place -> dist/run-store.d.ts
 //   PreparedTruthWrite -> dist/truth/contract.d.ts
-//   PresenceHarnessFact -> dist/presence.d.ts
 //   PresenceHint -> dist/presence.d.ts
 //   PresenceLevel -> dist/presence.d.ts
-//   PresenceRuntimeCapabilities -> dist/presence.d.ts
 //   PresenceStore -> dist/presence.d.ts
-//   ProcessLocalAgentMessageDraftStore -> dist/stores/process-local/agent-message-draft.d.ts
 //   ProcessLocalDeviceAssertionReplayAuthority -> dist/stores/process-local/device-assertion-replay.d.ts
-//   ProcessLocalPairingCodeStore -> dist/stores/process-local/pairing-codes.d.ts
-//   ProcessLocalPresenceStore -> dist/stores/process-local/presence.d.ts
 //   ProcessLocalSaasHostStore -> dist/stores/process-local-saas-host.d.ts
-//   ProofReceiptRetentionAuthority -> dist/maintenance.d.ts
 //   ProofReceiptRetentionOptions -> dist/maintenance.d.ts
-//   RECEIPT_RETENTION -> dist/receipt-retention.d.ts
 //   REQUEST_RECEIPT_PREFIXES -> dist/receipt-retention.d.ts
-//   RateLimitUnit -> dist/stores/ports.d.ts
-//   RateLimiter -> dist/rate-limiter.d.ts
 //   RateLimiterOptions -> dist/rate-limiter.d.ts
 //   RequestReceipt -> dist/stores/ports.d.ts
 //   RequestReceiptStore -> dist/stores/ports.d.ts
@@ -139,15 +118,10 @@
 //   Step -> dist/run-store.d.ts
 //   StorageErrorCode -> dist/quota.d.ts
 //   StorageReservation -> dist/quota.d.ts
-//   StoreAgentRef -> dist/stores/ports.d.ts
 //   StoreCompatibility -> dist/store-compatibility.d.ts
 //   StoreCompatibilityVerdict -> dist/store-compatibility.d.ts
 //   StoreConflictError -> dist/run-store.d.ts
 //   StoreNulByteError -> dist/run-store.d.ts
-//   StoredAgentEgressPayload -> dist/stores/ports.d.ts
-//   StoredClaimedExecutor -> dist/stores/ports.d.ts
-//   StoredHarnessInfo -> dist/stores/ports.d.ts
-//   StoredRuntimeCapabilities -> dist/stores/ports.d.ts
 //   StoredWake -> dist/wakes/store.d.ts
 //   TASK_ABANDON_CAUSES -> dist/stores/ports.d.ts
 //   TASK_ATTEMPT_ACTIVE_STATUSES -> dist/stores/ports.d.ts
@@ -172,7 +146,6 @@
 //   TaskRedactionCodec -> dist/task-redaction.d.ts
 //   TaskRedactionResult -> dist/task-redaction.d.ts
 //   TaskRedactionStore -> dist/task-redaction.d.ts
-//   TaskRedactionStoreInput -> dist/task-redaction.d.ts
 //   TaskRedactionTaskResult -> dist/task-redaction.d.ts
 //   TenantAccountStatus -> dist/stores/saas-host-port.d.ts
 //   TenantBoundBoard -> dist/tenant-stores.d.ts
@@ -185,10 +158,7 @@
 //   TenantStorageEntitlement -> dist/quota.d.ts
 //   TenantStores -> dist/tenant-stores.d.ts
 //   TruthBodyInput -> dist/truth/contract.d.ts
-//   TruthCommitError -> dist/truth/errors.d.ts
 //   TruthCommitInput -> dist/truth/contract.d.ts
-//   TruthCommitResponse -> dist/truth/contract.d.ts
-//   TruthCommitResult -> dist/truth/contract.d.ts
 //   TruthCommitter -> dist/truth/contract.d.ts
 //   TruthManifestQuery -> dist/truth.d.ts
 //   TruthObjectDownloads -> dist/truth/contract.d.ts
@@ -196,11 +166,9 @@
 //   TruthRecordKeySchema -> dist/truth/contract.d.ts
 //   TruthRecordKind -> dist/truth.d.ts
 //   TruthRecordMetadata -> dist/truth/contract.d.ts
-//   TruthStore -> dist/truth.d.ts
 //   TruthWriteRequestSchema -> dist/truth/contract.d.ts
 //   Versioned -> dist/run-store.d.ts
 //   WAKE_MAX_FUTURE_MS -> dist/wakes/types.d.ts
-//   WAKE_RETENTION_MS -> dist/wakes/types.d.ts
 //   WAKE_WAIT_MS -> dist/wakes/types.d.ts
 //   WakeClosedError -> dist/wakes/types.d.ts
 //   WakeConflictError -> dist/wakes/types.d.ts
@@ -220,10 +188,8 @@
 //   assertTaskContentPresent -> dist/task-redaction.d.ts
 //   canonicalReportJson -> dist/attempt-report.d.ts
 //   createInProcessMailboxWake -> dist/stores/in-process-wake.d.ts
-//   createInProcessTaskEventsWake -> dist/stores/in-process-wake.d.ts
 //   createMutableClock -> dist/clock.d.ts
 //   createProcessLocalSaasHostStore -> dist/stores/process-local-saas-host.d.ts
-//   decideStoredAttempt -> dist/attempt-transition.d.ts
 //   executeRunStep -> dist/run-store.d.ts
 //   extensionRowMapKey -> dist/run-store.d.ts
 //   forgetRunStep -> dist/run-store.d.ts
@@ -336,10 +302,8 @@
 //   FacadeStoreComposition -> dist/sqlite/facade-stores.d.ts
 //   JournalHandleCleanupError -> dist/util/sqlite-support.d.ts
 //   JournalOpenFaultSeam -> dist/util/sqlite-support.d.ts
-//   JournalOpenStep -> dist/util/sqlite-support.d.ts
 //   SQLITE_USER_OBJECT -> dist/sqlite-node.d.ts
 //   STEP4_TABLES_SCHEMA -> dist/stores/sqlite/schema.d.ts
-//   SqliteEmbeddedStores -> dist/stores/sqlite/index.d.ts
 //   SqliteExtensionRowStore -> dist/stores/sqlite/extension-rows.d.ts
 //   SqliteOwnershipError -> dist/sqlite-support.d.ts
 //   SqliteReadOnlyOpenError -> dist/sqlite-node.d.ts
@@ -354,7 +318,6 @@
 //   composeFacadeStores -> dist/sqlite/facade-stores.d.ts
 //   copySqliteStoreFiles -> dist/sqlite-node.d.ts
 //   countPlacesFromDb -> dist/stores/sqlite/extension-rows.d.ts
-//   createSqliteEmbeddedStores -> dist/stores/sqlite/index.d.ts
 //   inspectSqliteStore -> dist/sqlite/store-compatibility.d.ts
 //   isSqliteAvailable -> dist/sqlite-support.d.ts
 //   loadRowFromDb -> dist/stores/sqlite/extension-rows.d.ts
@@ -435,36 +398,6 @@ export type TerminalReceiptParser = (taskId: string, body: string) => ParsedTerm
 export declare function terminalReceiptKey(taskId: string): string;
 export declare function stableJson(value: unknown): string;
 export declare function canonicalReportJson(report: Report): string;
-// ==== @byok-sdk/store dist/attempt-transition.d.ts ====
-import type { Attempt } from '@byok-sdk/kernel';
-import { type Command, type Refusal } from '@byok-sdk/kernel/attempt';
-import { type TerminalReceiptParser } from './attempt-report.js';
-import type { TaskAttempt, TaskAttemptStatus } from './stores/ports.js';
-// support
-export interface DecideStoredAttemptOptions {
-    readonly installationTerminalCause?: string;
-    readonly parseTerminalReceipt?: TerminalReceiptParser;
-    readonly proposedTerminalReceiptBody?: string;
-    readonly terminalBodySha256?: string;
-    readonly reportSha256?: string;
-}
-// support
-export type StoredAttemptDecision = {
-    readonly decision: 'commit';
-    readonly next: Attempt;
-    readonly status: TaskAttemptStatus;
-    readonly terminalCause: string | null;
-    readonly settlementKind: 'installation' | 'host' | 'retired' | null;
-} | {
-    readonly decision: 'replay';
-    readonly redacted?: true;
-} | {
-    readonly decision: 'refuse';
-    readonly refusal: Refusal;
-} | {
-    readonly decision: 'corrupt_receipt';
-};
-export declare function decideStoredAttempt(attempt: TaskAttempt, terminalReceiptBody: string | undefined, command: Command, options?: DecideStoredAttemptOptions): StoredAttemptDecision;
 // ==== @byok-sdk/store dist/blob-url-ttl.d.ts ====
 export declare const BLOB_URL_TTL_MS: number;
 // ==== @byok-sdk/store dist/blob.d.ts ====
@@ -1062,7 +995,6 @@ export { agentMessageDraftSuffix } from './agent-message-draft.js';
 export type { AgentMessageDraftApplyInput, AgentMessageDraftCursor, AgentMessageDraftReadback, AgentMessageDraftStore, } from './agent-message-draft.js';
 export { canonicalReportJson, stableJson, terminalReceiptKey } from './attempt-report.js';
 export type { ParsedTerminalReceipt } from './attempt-report.js';
-export { decideStoredAttempt } from './attempt-transition.js';
 export { BLOB_URL_TTL_MS } from './blob-url-ttl.js';
 export { BOARD_STATUSES } from './board.js';
 export type { BoardItem, BoardItemInput, BoardListQuery } from './board.js';
@@ -1082,45 +1014,40 @@ export type { PendingApproval, TaskApprovalDecideInput, TaskApprovalRecord } fro
 export { liveDedupFor } from './live-dedup/in-process.js';
 export type { MailboxWake } from './mailbox-wake.js';
 export type { MailboxCursorState, MailboxMessage, MailboxStore } from './mailbox.js';
-export { DEFAULT_MAINTENANCE_LIMIT, DEFAULT_PROOF_RECEIPT_RETENTION_MS, DEFAULT_RETENTION_POLICY, MAINTENANCE_STEPS, PROOF_RECEIPT_RETENTION_FLOOR_MS, resolveProofReceiptRetention, resolveRetentionPolicy, } from './maintenance.js';
-export type { MaintenanceInput, MaintenanceReport, MaintenanceStep, MaintenanceStepReport, ProofReceiptRetentionAuthority, ProofReceiptRetentionOptions, ResolvedProofReceiptRetention, RetentionPolicy, } from './maintenance.js';
+export { DEFAULT_MAINTENANCE_LIMIT, DEFAULT_RETENTION_POLICY, MAINTENANCE_STEPS, resolveProofReceiptRetention, resolveRetentionPolicy, } from './maintenance.js';
+export type { MaintenanceInput, MaintenanceReport, MaintenanceStep, MaintenanceStepReport, ProofReceiptRetentionOptions, ResolvedProofReceiptRetention, RetentionPolicy, } from './maintenance.js';
 export { CORE_PORT_METHODS } from './ports-contract.js';
-export { PRESENCE_LEVELS } from './presence.js';
-export type { PresenceHarnessFact, PresenceHint, PresenceLevel, PresenceRuntimeCapabilities, PresenceStore, TenantReadiness, TenantReadinessPresence, } from './presence.js';
+export type { PresenceHint, PresenceLevel, PresenceStore, TenantReadiness, TenantReadinessPresence, } from './presence.js';
 export { STORAGE_ERROR_CODES, STORAGE_ERROR_HTTP_STATUS } from './quota.js';
 export type { StorageErrorCode, StorageReservation, TenantStorageEntitlement } from './quota.js';
-export { RateLimiter } from './rate-limiter.js';
 export type { RateLimiterOptions } from './rate-limiter.js';
-export { RECEIPT_RETENTION, REQUEST_RECEIPT_PREFIXES } from './receipt-retention.js';
+export { REQUEST_RECEIPT_PREFIXES } from './receipt-retention.js';
 export { NEWEST_FIRST, RunNotFoundError, RunRefusedError, RunStoreError, StoreConflictError, StoreNulByteError, applyRunStep, assertNoNulText, executeRunStep, extensionRowMapKey, forgetRunStep, reportRunStep, submitRunStep, tellExtensionRow, validateRunCommit, writeExtensionRows, } from './run-store.js';
 export type { Applied, Commit, Due, ExtensionRowStore, Joined, Mail, Place, RowChange, RowCheck, RowKey, RunChange, RunMailboxEncoder, RunStore, Scope, Step, Versioned, WakingRow, } from './run-store.js';
 export { sameSealedProjection } from './sealed-comparison.js';
-export type { ByokServerStorage, LocalStoreId, StoreCompatibility, StoreCompatibilityVerdict, } from './store-compatibility.js';
+export type { ByokServerStorage, StoreCompatibility, StoreCompatibilityVerdict } from './store-compatibility.js';
 export { CORE_STORE_NAMES } from './stores.js';
-export type { Clock, CoreStoreName, CoreStores, MutableClock } from './stores.js';
-export { DEFAULT_TASK_EVENTS_WAKE_FALLBACK_MS, createInProcessMailboxWake, createInProcessTaskEventsWake, } from './stores/in-process-wake.js';
+export type { Clock, CoreStores } from './stores.js';
+export { createInProcessMailboxWake } from './stores/in-process-wake.js';
 export { CLOUD_PORT_METHODS } from './stores/ports-contract.js';
-export { CLOUD_STORE_NAMES, DEDUP_RING_CAPACITY, NONCE_TTL_MS, TASK_ABANDON_CAUSES, TASK_ATTEMPT_ACTIVE_STATUSES, TASK_ATTEMPT_STATUSES, isTaskAbandonCause, } from './stores/ports.js';
-export type { AgentEgressRecord, BlobContentProxy, BlobDeclaration, BlobObservation, BlobReadErrorCode, BlobReadResult, CloudBlobStore, CloudStores, DeviceDirectory, DeviceRecord, DeviceRegistration, DeviceRegistrationResult, InboundDedupStore, InboundRateLimiter, PairingCodeInfo, PairingEnrollmentInput, PairingEnrollmentResult, RateLimitUnit, RequestReceipt, RequestReceiptStore, SteerRefusalRecord, StoreAgentRef, StoredAgentEgressPayload, StoredClaimedExecutor, StoredHarnessInfo, StoredRuntimeCapabilities, TaskAbandonCause, TaskAttempt, TaskAttemptCounts, TaskAttemptListQuery, TaskAttemptPage, TaskAttemptStatus, TaskAttemptStore, } from './stores/ports.js';
+export { DEDUP_RING_CAPACITY, NONCE_TTL_MS, TASK_ABANDON_CAUSES, TASK_ATTEMPT_ACTIVE_STATUSES, TASK_ATTEMPT_STATUSES, isTaskAbandonCause, } from './stores/ports.js';
+export type { AgentEgressRecord, BlobContentProxy, BlobDeclaration, BlobObservation, BlobReadErrorCode, CloudBlobStore, CloudStores, DeviceDirectory, DeviceRecord, DeviceRegistration, PairingCodeInfo, PairingEnrollmentInput, PairingEnrollmentResult, RequestReceipt, RequestReceiptStore, SteerRefusalRecord, TaskAbandonCause, TaskAttempt, TaskAttemptCounts, TaskAttemptListQuery, TaskAttemptPage, TaskAttemptStatus, TaskAttemptStore, } from './stores/ports.js';
 export { ProcessLocalSaasHostStore, createProcessLocalSaasHostStore } from './stores/process-local-saas-host.js';
-export { ProcessLocalAgentMessageDraftStore } from './stores/process-local/agent-message-draft.js';
 export { ProcessLocalDeviceAssertionReplayAuthority } from './stores/process-local/device-assertion-replay.js';
-export { ProcessLocalPairingCodeStore } from './stores/process-local/pairing-codes.js';
-export { ProcessLocalPresenceStore } from './stores/process-local/presence.js';
 export type { CapabilityActor, DesensitizedTenantAccount, SaasHostAccountLookup, SaasHostAccountPort, SaasHostGrantRevocation, SaasHostReceiptSettleResult, SaasHostStore, SaasHostTaskIntent, SaasHostTaskOwnership, SaasHostTaskOwnershipClaim, SaasHostTaskOwnershipClaimInput, TenantAccountStatus, TenantCapabilityGrant, TenantExecutionReceipt, } from './stores/saas-host-port.js';
 export type { TaskArchiveListInput, TaskArchiveStepCounts, TaskArchiveStoreInput } from './task-archive.js';
 export type { TaskEventsWake } from './task-events-wake.js';
 export { assertTaskContentPresent, isTaskRedactionTombstone, parseTaskRedactionInput, sameTaskBody, taskRedactionCodec, taskRedactionReceiptKey, } from './task-redaction.js';
-export type { TaskRedactionCodec, TaskRedactionResult, TaskRedactionStore, TaskRedactionStoreInput, TaskRedactionTaskResult, } from './task-redaction.js';
+export type { TaskRedactionCodec, TaskRedactionResult, TaskRedactionStore, TaskRedactionTaskResult, } from './task-redaction.js';
 export { tenantStoresFor } from './tenant-stores.js';
 export type { CloudRootStores, TenantBoundBoard, TenantBoundObjects, TenantBoundReceipts, TenantStores, } from './tenant-stores.js';
 export { TRUTH_RECORD_KINDS } from './truth.js';
-export type { TruthManifestQuery, TruthRecord, TruthRecordKind, TruthStore } from './truth.js';
+export type { TruthManifestQuery, TruthRecord, TruthRecordKind } from './truth.js';
 export { TRUTH_MANIFEST_MAX_LIMIT, TRUTH_REQUEST_ID_MAX_LENGTH, TruthRecordKeySchema, TruthWriteRequestSchema, truthManifestMetadata, truthRecordMetadata, } from './truth/contract.js';
-export type { PreparedTruthWrite, TruthBodyInput, TruthCommitInput, TruthCommitResponse, TruthCommitResult, TruthCommitter, TruthObjectDownloads, TruthRecordMetadata, } from './truth/contract.js';
-export { TruthCommitError, isTruthCommitError } from './truth/errors.js';
+export type { PreparedTruthWrite, TruthBodyInput, TruthCommitInput, TruthCommitter, TruthObjectDownloads, TruthRecordMetadata, } from './truth/contract.js';
+export { isTruthCommitError } from './truth/errors.js';
 export type { StoredWake, WakeStore } from './wakes/store.js';
-export { WAKE_MAX_FUTURE_MS, WAKE_RETENTION_MS, WAKE_WAIT_MS, WakeClosedError, WakeConflictError, WakeHookMissingError, WakeInputError, validateWakeInput, validateWakeKey, } from './wakes/types.js';
+export { WAKE_MAX_FUTURE_MS, WAKE_WAIT_MS, WakeClosedError, WakeConflictError, WakeHookMissingError, WakeInputError, validateWakeInput, validateWakeKey, } from './wakes/types.js';
 export type { DueWake, WakeConsumer, WakeInputErrorCode, WakeRecord, WakeScheduleInput, WakeScheduleResult, } from './wakes/types.js';
 // ==== @byok-sdk/store dist/live-dedup/in-process.d.ts ====
 // support
@@ -1282,6 +1209,7 @@ export declare const MAINTENANCE_STEPS: readonly ["mailbox", "tasks", "receipts"
 export interface ProofReceiptCollectExpiredInput extends CollectExpiredInput {
     readonly recordedBefore: string;
 }
+// support
 export interface ProofReceiptRetentionAuthority {
     collectExpired(tenant: TenantId, input: ProofReceiptCollectExpiredInput): Promise<CollectExpiredResult>;
 }
@@ -1289,8 +1217,6 @@ export interface ProofReceiptRetentionOptions {
     readonly authority: ProofReceiptRetentionAuthority;
     readonly proofReceiptRetentionMs?: bigint;
 }
-export declare const PROOF_RECEIPT_RETENTION_FLOOR_MS: bigint;
-export declare const DEFAULT_PROOF_RECEIPT_RETENTION_MS = 86400000n;
 export interface ResolvedProofReceiptRetention {
     readonly authority: ProofReceiptRetentionAuthority;
     readonly proofReceiptRetentionMs: bigint;
@@ -1414,8 +1340,10 @@ export { PostgresTenantErasure, TenantErasureError } from './tenant-erasure.js';
 // ==== @byok-sdk/store dist/presence.d.ts ====
 import type { CollectExpiredInput, CollectExpiredResult } from '@byok-sdk/kernel';
 import type { TenantId } from '@byok-sdk/kernel';
+// support
 export declare const PRESENCE_LEVELS: readonly ['online', 'thinking', 'working', 'error', 'offline'];
 export type PresenceLevel = (typeof PRESENCE_LEVELS)[number];
+// support
 export interface PresenceRuntimeCapabilities {
     readonly steer?: boolean;
     readonly images?: boolean;
@@ -1444,6 +1372,7 @@ export interface PresenceRuntimeCapabilities {
         readonly sessionPersistence?: boolean;
     };
 }
+// support
 export interface PresenceHarnessFact {
     readonly id: string;
     readonly version?: string;
@@ -1637,25 +1566,7 @@ export interface RateLimiterOptions {
     burst?: number;
     maxTrackedDevices?: number;
 }
-export declare class RateLimiter {
-    private readonly messagesPerSecond;
-    private readonly burst;
-    private readonly buckets;
-    private readonly maxTrackedDevices;
-    private callsSinceSweep;
-    constructor(opts?: RateLimiterOptions);
-    consume(key: string, cost: number): boolean;
-    retryAfterMs(key: string): number;
-    private evictIdleBucketsIfDue;
-    private evictOldestIfAtCapacity;
-}
 // ==== @byok-sdk/store dist/receipt-retention.d.ts ====
-// support
-export type ReceiptRetentionClass = 'identity' | 'request';
-export declare const RECEIPT_RETENTION: readonly Readonly<{
-    prefix: string;
-    class: ReceiptRetentionClass;
-}>[];
 export declare const REQUEST_RECEIPT_PREFIXES: readonly string[];
 // ==== @byok-sdk/store dist/run-store.d.ts ====
 import type { Change, Queue, QueueKey, Run, RunAttempt, RunAttemptCommand, RunMessage, Submission } from '@byok-sdk/kernel';
@@ -1971,12 +1882,10 @@ export type { FacadeStoreComposition } from './sqlite/facade-stores.js';
 export { inspectSqliteStore } from './sqlite/store-compatibility.js';
 export { SqliteExtensionRowStore, checkRowInTx, countPlacesFromDb, loadRowFromDb, loadRowsFromDb, putRowInTx, readPlacesFromDb, readWakingRowsFromDb, } from './stores/sqlite/extension-rows.js';
 export type { ExtensionRowMetrics, SqliteRowRunner } from './stores/sqlite/extension-rows.js';
-export { createSqliteEmbeddedStores } from './stores/sqlite/index.js';
-export type { SqliteEmbeddedStores } from './stores/sqlite/index.js';
 export { SqliteRunStore } from './stores/sqlite/runs.js';
 export { STEP4_TABLES_SCHEMA } from './stores/sqlite/schema.js';
 export { JournalHandleCleanupError, openJournalConnection, openJournalDatabase, openSqliteCopyReadOnly, secureJournalFilePermissions, } from './util/sqlite-support.js';
-export type { JournalOpenFaultSeam, JournalOpenStep } from './util/sqlite-support.js';
+export type { JournalOpenFaultSeam } from './util/sqlite-support.js';
 // ==== @byok-sdk/store dist/sqlite/facade-stores.d.ts ====
 import { type TenantId } from '@byok-sdk/kernel';
 import type { DeviceAssertionReplayAuthority } from '../device-assertion-replay.js';
@@ -2037,6 +1946,7 @@ export declare function composeFacadeStores(options: FacadeStoreOptions): Facade
 import type { StoreCompatibility } from '../store-compatibility.js';
 export declare function inspectSqliteStore(path: string): Promise<StoreCompatibility>;
 // ==== @byok-sdk/store dist/store-compatibility.d.ts ====
+// support
 export type LocalStoreId = 'server-sqlite' | 'client-journal' | 'keys-profile-store' | 'pi-durable' | 'bot-collaboration-ledger';
 export type StoreCompatibilityVerdict = 'accepted' | 'migration-required' | 'new-path-repair' | 'rejected' | 'absent';
 export interface StoreCompatibility {
@@ -2061,6 +1971,7 @@ import type { TruthStore } from './truth.js';
 export interface Clock {
     now(): Date;
 }
+// support
 export interface MutableClock extends Clock {
     advance(ms: number): void;
     set(instant: Date): void;
@@ -2074,6 +1985,7 @@ export interface CoreStores {
     readonly quota: QuotaStore;
 }
 export declare const CORE_STORE_NAMES: readonly ['mailbox', 'board', 'truth', 'presence', 'objects', 'quota'];
+// support
 export type CoreStoreName = (typeof CORE_STORE_NAMES)[number];
 // ==== @byok-sdk/store dist/stores/agent-message-draft.d.ts ====
 import type { TenantId } from '@byok-sdk/kernel';
@@ -2372,18 +2284,11 @@ export declare class PostgresExtensionRowStore implements ExtensionRowStore {
 }
 // ==== @byok-sdk/store dist/stores/in-process-wake.d.ts ====
 import type { MailboxWake } from '../mailbox-wake.js';
-import type { TaskEventsWake } from '../task-events-wake.js';
-export declare const DEFAULT_TASK_EVENTS_WAKE_FALLBACK_MS = 5000;
 // support
 export interface InProcessMailboxWakeOptions {
     readonly fallbackMs?: number;
 }
-// support
-export interface InProcessTaskEventsWakeOptions {
-    readonly fallbackMs?: number;
-}
 export declare function createInProcessMailboxWake(options?: InProcessMailboxWakeOptions): MailboxWake;
-export declare function createInProcessTaskEventsWake(options?: InProcessTaskEventsWakeOptions): TaskEventsWake;
 // ==== @byok-sdk/store dist/stores/index.d.ts ====
 export { PostgresAgentMessageDraftStore } from './agent-message-draft.js';
 import type { TerminalReceiptParser } from '../attempt-report.js';
@@ -2474,13 +2379,16 @@ import type { PresenceStore, TenantReadiness } from '../presence.js';
 import type { StorageReservation } from '../quota.js';
 import type { TaskApprovalStore } from '../head-approval.js';
 import type { TerminalReceiptParser } from '../attempt-report.js';
+// support
 export interface StoreAgentRef {
     readonly agentId: string;
     readonly profileRevision: string;
 }
+// support
 export interface StoredClaimedExecutor {
     readonly id: string;
 }
+// support
 export interface StoredRuntimeCapabilities {
     steer?: boolean;
     images?: boolean;
@@ -2502,6 +2410,7 @@ export interface StoredRuntimeCapabilities {
         sessionPersistence?: boolean;
     };
 }
+// support
 export interface StoredHarnessInfo {
     id: string;
     version?: string;
@@ -2525,6 +2434,7 @@ export interface StoredHarnessInfo {
 export type StoredJsonValue = string | number | boolean | null | StoredJsonValue[] | {
     [key: string]: StoredJsonValue;
 };
+// support
 export interface StoredAgentEgressPayload {
     agentRef: {
         agentId: string;
@@ -2562,6 +2472,7 @@ export interface DeviceRegistration {
     readonly expectedDeviceDigest: string | null;
     readonly parseTerminalReceipt?: TerminalReceiptParser;
 }
+// support
 export type DeviceRegistrationResult = {
     readonly outcome: 'registered';
     readonly device: DeviceRecord;
@@ -2632,6 +2543,7 @@ export interface NonceStore {
     deleteDevice(tenant: TenantId, deviceId: string): Promise<void>;
 }
 export declare const DEDUP_RING_CAPACITY = 1024;
+// support
 export interface InboundDedupStore {
     checkAndRecord(tenant: TenantId, deviceId: string, envelopeId: string): Promise<boolean>;
     checkAndRecordAgent(tenant: TenantId, deviceId: string, agentRef: StoreAgentRef, envelopeId: string): Promise<boolean>;
@@ -2963,6 +2875,7 @@ export interface BlobContent {
 // support
 export declare const BLOB_READ_ERROR_CODES: readonly ['blob_upstream_unavailable', 'blob_upstream_stream_interrupted'];
 export type BlobReadErrorCode = (typeof BLOB_READ_ERROR_CODES)[number];
+// support
 export type BlobReadResult = {
     readonly ok: true;
     readonly content: BlobContent;
@@ -2985,6 +2898,7 @@ export interface BlobContentProxy {
     writeContent(blobId: string, data: Uint8Array): Promise<BlobWriteResult>;
     readContent(blobId: string): Promise<BlobReadResult | undefined>;
 }
+// support
 export type RateLimitUnit = 'envelope' | 'request';
 // support
 export type RateLimitDecision = {
@@ -2993,6 +2907,7 @@ export type RateLimitDecision = {
     readonly allowed: false;
     readonly retryAfterMs: number;
 };
+// support
 export interface InboundRateLimiter {
     consume(tenant: TenantId, deviceId: string, unit: RateLimitUnit, count: number): Promise<RateLimitDecision>;
 }
@@ -3015,6 +2930,7 @@ export interface CloudStores {
     readonly taskArchive: TaskArchiveStore;
     readonly e2eeMember?: E2eeMemberStore;
 }
+// support
 export declare const CLOUD_STORE_NAMES: readonly ['approvals', 'agentMessageDraft', 'devices', 'pairingCodes', 'pairing', 'nonces', 'dedup', 'tasks', 'cancellations', 'receipts', 'steerRefusals', 'egress', 'proofReceipts', 'blobs', 'rateLimiter', 'taskArchive'];
 // support
 export type CloudStoreName = (typeof CLOUD_STORE_NAMES)[number];
@@ -3045,49 +2961,12 @@ export declare class ProcessLocalSaasHostStore implements SaasHostStore {
     listReceipts(tenant: TenantId): Promise<readonly TenantExecutionReceipt[]>;
 }
 export declare function createProcessLocalSaasHostStore(): ProcessLocalSaasHostStore;
-// ==== @byok-sdk/store dist/stores/process-local/agent-message-draft.d.ts ====
-import type { AgentMessageDraftApplyInput, AgentMessageDraftApplyResult, AgentMessageDraftRow, AgentMessageDraftStore } from '../../agent-message-draft.js';
-import { type TenantId } from '@byok-sdk/kernel';
-import type { Clock } from '../../stores.js';
-export declare class ProcessLocalAgentMessageDraftStore implements AgentMessageDraftStore {
-    #private;
-    private readonly clock;
-    constructor(clock: Clock);
-    apply(tenant: TenantId, input: AgentMessageDraftApplyInput): Promise<AgentMessageDraftApplyResult>;
-    read(tenant: TenantId, taskId: string): Promise<AgentMessageDraftRow | undefined>;
-    delete(tenant: TenantId, taskId: string): Promise<void>;
-    sweepExpired(now: string): Promise<void>;
-}
 // ==== @byok-sdk/store dist/stores/process-local/device-assertion-replay.d.ts ====
 import { type CollectExpiredInput, type CollectExpiredResult, type TenantId } from '@byok-sdk/kernel';
 import type { DeviceAssertionReplayAuthority, DeviceAssertionReplayConsumeInput } from '../../device-assertion-replay.js';
 export declare class ProcessLocalDeviceAssertionReplayAuthority implements DeviceAssertionReplayAuthority {
     #private;
     consume(input: DeviceAssertionReplayConsumeInput): Promise<boolean>;
-    collectExpired(tenant: TenantId, input: CollectExpiredInput): Promise<CollectExpiredResult>;
-}
-// ==== @byok-sdk/store dist/stores/process-local/pairing-codes.d.ts ====
-import type { DeviceDirectory, PairingCodeInfo, PairingCodeIssueInput, PairingCodeStore, PairingEnrollment, PairingEnrollmentInput, PairingEnrollmentResult } from '../ports.js';
-import { type CollectExpiredInput, type CollectExpiredResult, type TenantId } from '@byok-sdk/kernel';
-import type { Clock } from '../../stores.js';
-export declare class ProcessLocalPairingCodeStore implements PairingCodeStore, PairingEnrollment {
-    #private;
-    constructor(clock: Clock, devices: DeviceDirectory);
-    collectExpired(tenant: TenantId, input: CollectExpiredInput): Promise<CollectExpiredResult>;
-    issue(tenant: TenantId, input: PairingCodeIssueInput): Promise<PairingCodeInfo>;
-    redeemAndRegister(input: PairingEnrollmentInput): Promise<PairingEnrollmentResult>;
-}
-// ==== @byok-sdk/store dist/stores/process-local/presence.d.ts ====
-import { type CollectExpiredInput, type CollectExpiredResult, type TenantId } from '@byok-sdk/kernel';
-import { type PresenceHint, type PresenceHintInput, type PresenceStore } from '../../presence.js';
-import type { Clock } from '../../stores.js';
-export declare class ProcessLocalPresenceStore implements PresenceStore {
-    #private;
-    constructor(clock: Clock);
-    publish(tenant: TenantId, input: PresenceHintInput): Promise<PresenceHint>;
-    read(tenant: TenantId, deviceId: string): Promise<PresenceHint | undefined>;
-    list(tenant: TenantId): Promise<readonly PresenceHint[]>;
-    deleteDevice(tenant: TenantId, deviceId: string): Promise<void>;
     collectExpired(tenant: TenantId, input: CollectExpiredInput): Promise<CollectExpiredResult>;
 }
 // ==== @byok-sdk/store dist/stores/proof-receipts.d.ts ====
@@ -3466,49 +3345,8 @@ export declare class SqliteExtensionRowStore implements ExtensionRowStore {
     }): Promise<void>;
 }
 // ==== @byok-sdk/store dist/stores/sqlite/index.d.ts ====
-import type { TenantId } from '@byok-sdk/kernel';
-import type { RunMailboxEncoder } from '../../run-store.js';
-import type { Clock, CoreStores } from '../../stores.js';
-import type { TerminalReceiptParser } from '../../attempt-report.js';
-import type { CloudCrypto } from '../../crypto/port.js';
-import type { ProofReceiptRetentionAuthority } from '../../maintenance.js';
-import type { TaskEventsWake } from '../../task-events-wake.js';
-import type { BlobContentProxy, CloudStores } from '../ports.js';
-import type { EmbeddedBlobAccess } from '../../embedded-blob-access.js';
-import type { WakeStore } from '../../wakes/store.js';
-import type { WakeConsumer } from '../../wakes/types.js';
-import { type DeviceDigestFn } from './device-directory.js';
-import { SqliteExtensionRowStore } from './extension-rows.js';
-import { SqliteRunStore } from './runs.js';
 import type { ByokServerStorage } from '../../store-compatibility.js';
 export type { ByokServerStorage };
-// support
-export interface SqliteEmbeddedStoreOptions {
-    readonly path: string;
-    readonly urlTtlMs?: number;
-}
-export interface SqliteEmbeddedStores {
-    readonly core: CoreStores;
-    readonly cloud: Omit<CloudStores, 'rateLimiter'>;
-    readonly blobContentProxy: BlobContentProxy;
-    readonly embeddedBlobs: EmbeddedBlobAccess;
-    readonly proofReceiptAuthority: ProofReceiptRetentionAuthority;
-    readonly taskEventsWake: TaskEventsWake;
-    readonly runs: SqliteRunStore;
-    readonly extensionRows: SqliteExtensionRowStore;
-    wakes(tenant: TenantId): WakeStore;
-    close(): Promise<void>;
-}
-export declare function createSqliteEmbeddedStores(options: SqliteEmbeddedStoreOptions, dependencies: {
-    readonly clock: Clock;
-    readonly crypto: CloudCrypto;
-    readonly wake?: WakeConsumer;
-    readonly protocolVersion?: number;
-    readonly blobContentPath?: (blobId: string) => string;
-    readonly deviceDigest?: DeviceDigestFn;
-    readonly parseTerminalReceipt?: TerminalReceiptParser;
-    readonly mailboxEncoder?: RunMailboxEncoder;
-}): SqliteEmbeddedStores;
 // ==== @byok-sdk/store dist/stores/sqlite/runs.d.ts ====
 import { type Queue, type QueueKey, type Run, type RunAttempt, type TenantId } from '@byok-sdk/kernel';
 import { type Commit, type Due, type RowChange, type RunMailboxEncoder, type RunStore, type Scope, type Versioned } from '../../run-store.js';
@@ -3785,6 +3623,7 @@ export interface TaskRedactionCodec {
     isTombstone(body: string): boolean;
     blobHashes(body: string): readonly ContentHash[];
 }
+// support
 export interface TaskRedactionStoreInput {
     readonly tenantId: TenantId;
     readonly taskId: string;
@@ -4159,6 +3998,7 @@ export interface TruthManifestQuery {
     readonly keyPrefix?: string;
     readonly limit?: number;
 }
+// support
 export interface TruthStore {
     writeTerminal(tenant: TenantId, input: TerminalWriteInput): Promise<TruthRecord>;
     writeSnapshot(tenant: TenantId, input: SnapshotWriteInput): Promise<TruthRecord>;
@@ -4248,10 +4088,12 @@ export interface TruthRecordMetadata {
     readonly label?: string;
     readonly updatedAt: string;
 }
+// support
 export interface TruthCommitResponse {
     readonly primary: TruthRecordMetadata;
     readonly snapshots: readonly TruthRecordMetadata[];
 }
+// support
 export interface TruthCommitResult {
     readonly response: TruthCommitResponse;
     readonly replayed: boolean;
@@ -4271,6 +4113,7 @@ export declare function truthManifestMetadata(entry: TruthManifestEntry): TruthR
 export declare const TRUTH_COMMIT_ERROR_CODES: readonly ['proof_request_conflict', 'truth_object_not_committed'];
 // support
 export type TruthCommitErrorCode = (typeof TRUTH_COMMIT_ERROR_CODES)[number];
+// support
 export declare class TruthCommitError extends Error {
     readonly code: TruthCommitErrorCode;
     readonly current?: unknown;
@@ -4279,6 +4122,7 @@ export declare class TruthCommitError extends Error {
 export declare function isTruthCommitError(value: unknown): value is TruthCommitError;
 // ==== @byok-sdk/store dist/util/sqlite-support.d.ts ====
 import type { DatabaseSync } from 'node:sqlite';
+// support
 export type JournalOpenStep = 'after-open' | 'after-auto-vacuum' | 'after-wal' | 'after-foreign-keys' | 'after-synchronous' | 'after-header-read';
 export interface JournalOpenFaultSeam {
     onStep?(step: JournalOpenStep): void;
@@ -4355,7 +4199,6 @@ export declare class WakeClosedError extends Error {
     constructor();
 }
 export declare const WAKE_WAIT_MS = 60000;
-export declare const WAKE_RETENTION_MS: number;
 export declare const WAKE_MAX_FUTURE_MS: number;
 export declare function validateWakeKey(key: unknown): asserts key is string;
 export declare function validateWakeInput(input: WakeScheduleInput, now: number): WakeScheduleInput;

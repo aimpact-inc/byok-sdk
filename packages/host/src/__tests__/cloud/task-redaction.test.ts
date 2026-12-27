@@ -17,12 +17,12 @@ import { describe, expect, it } from 'vitest';
 import { createSqliteByokCloud } from './support/sqlite-cloud';
 import {
   type TaskRedactionStore,
-  type TaskRedactionStoreInput,
   isTaskRedactionTombstone,
   parseTaskRedactionInput,
   sameTaskBody,
   taskRedactionCodec,
 } from '@byok-sdk/store';
+import type { TaskRedactionStoreInput } from '../../../../store/src/task-redaction.js';
 import { createWebCrypto } from '../../auth/web-crypto';
 import { parseCanonicalTerminalReceipt } from '../../terminal-result';
 import { TEST_HARNESSES, TENANT_A, TENANT_B, CLOUD_ORIGIN, createDeviceKeys, type PairedDevice } from './support/harness';

@@ -10,7 +10,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DaemonConfig } from '@byok-sdk/device';
-import type { ConnectControlResult, ControlClient } from '@byok-sdk/device/internal/cli-control';
+import type { ControlClient } from '@byok-sdk/device/internal/cli-control';
+import type { ConnectControlResult } from '../../../device/src/daemon/control-client.js';
 import { appendAuditRecord } from '../../../device/src/__tests__/fixtures/audit-records';
 
 const auditRead = vi.hoisted(() => ({ fail: false }));
@@ -35,16 +36,13 @@ import {
   MAX_QUARANTINE_ENTRIES,
   quarantineCorruptOperationalHealth,
 } from '../diagnostics/diagnostics';
-import {
-  MAX_OPERATIONAL_HEALTH_FILE_BYTES,
-  OPERATIONAL_HEALTH_FILENAME,
-  OperationalHealthTracker,
-} from '@byok-sdk/device';
+import { MAX_OPERATIONAL_HEALTH_FILE_BYTES, OPERATIONAL_HEALTH_FILENAME } from '@byok-sdk/device';
+import { OperationalHealthTracker } from '../../../device/src/daemon/operational-health.js';
 import { loadSqliteModule } from '@byok-sdk/store/sqlite';
 import { stableAgentHomeOwnerId } from '@byok-sdk/device';
-import { currentAgentHomeLeaseWriter } from '@byok-sdk/device';
+import { currentAgentHomeLeaseWriter } from '../../../device/src/agent-home-writer.js';
 import { DaemonOwnerActiveError, acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
-import { DAEMON_OWNER_FILENAME } from '@byok-sdk/device/internal/cli-control';
+import { DAEMON_OWNER_FILENAME } from '../../../device/src/util/daemon-owner.js';
 import { type RuntimeAdapter, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
 import { RUNTIMES_ENVIRONMENT_METHOD } from '@byok-sdk/device/internal/cli-control';
 

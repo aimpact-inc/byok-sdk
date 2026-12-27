@@ -5,14 +5,11 @@
 // signature reaches it, so changing it still changes the public surface.
 // entry @byok-sdk/device
 //   ACCOUNT_LABEL_MAX -> dist/accounts/account-store.d.ts
-//   AGENT_HOME_DIRECTORY -> dist/agent-home.d.ts
 //   AGENT_HOME_INTERNAL_DIRECTORY -> dist/agent-home.d.ts
 //   AGENT_MESSAGE_DIRECTORY -> dist/daemon/agent-message-outbox.d.ts
 //   AGENT_MESSAGE_OUTBOX_FILENAME -> dist/daemon/agent-message-outbox.d.ts
 //   APPROVAL_REQUIRES_HOST -> dist/daemon/approvals.d.ts
-//   AUDIT_LOG_TRIM_TARGET_LINES -> dist/daemon/audit-log.d.ts
 //   AgentEgressConfig -> dist/daemon/create-daemon.d.ts
-//   AgentEgressController -> dist/daemon/agent-egress-controller.d.ts
 //   AgentEgressPolicyError -> dist/daemon/agent-egress-policy.d.ts
 //   AgentHomeAccessMode -> dist/agent-home-readers.d.ts
 //   AgentHomeBusyError -> dist/agent-home.d.ts
@@ -26,59 +23,32 @@
 //   AgentHomeResolutionError -> dist/agent-home.d.ts
 //   AgentMemoryFilesystem -> dist/daemon/agent-memory-filesystem.d.ts
 //   AgentMessageOutbox -> dist/daemon/agent-message-outbox.d.ts
-//   AgentSessionHandoffStore -> dist/daemon/agent-session-handoff-store.d.ts
-//   ApprovalRegistry -> dist/daemon/approvals.d.ts
-//   AuthManager -> dist/daemon/auth-manager.d.ts
 //   BlobClient -> dist/daemon/blob-client.d.ts
-//   BlobResolver -> dist/daemon/blob-client.d.ts
-//   ClassAuthority -> dist/daemon/retention/registry.d.ts
-//   ClassUsage -> dist/daemon/retention/registry.d.ts
 //   CursorStore -> dist/daemon/cursor-store.d.ts
-//   DAEMON_CONFIG_SCHEMA -> dist/daemon/config-schema/schema.generated.d.ts
-//   DAEMON_CONFIG_SCHEMA_VERSION -> dist/daemon/config-schema/schema.generated.d.ts
-//   DAEMON_HALT_REASONS -> dist/daemon/daemon-lifecycle.d.ts
-//   DAEMON_RECORD_KINDS -> dist/daemon/daemon-record.d.ts
-//   DEFAULT_AGENT_EGRESS_POLICY -> dist/daemon/agent-egress-policy.d.ts
-//   DEFAULT_JOURNAL_BUSY_TIMEOUT_MS -> dist/daemon/journal/sqlite-journal.d.ts
 //   Daemon -> dist/daemon/create-daemon.d.ts
 //   DaemonBranding -> dist/daemon/create-daemon.d.ts
 //   DaemonConfig -> dist/daemon/create-daemon.d.ts
-//   DaemonConfigJsonSchema -> dist/daemon/config-schema/schema-types.d.ts
 //   DaemonConfigSource -> dist/daemon/config-schema/validate.d.ts
 //   DaemonEffectiveConfig -> dist/daemon/config-schema/effective.d.ts
 //   DaemonEvent -> dist/daemon/observer.d.ts
-//   DaemonEventListener -> dist/daemon/observer.d.ts
 //   DaemonHaltError -> dist/daemon/daemon-lifecycle.d.ts
 //   DaemonHaltReason -> dist/daemon/daemon-lifecycle.d.ts
 //   DaemonLifecycle -> dist/daemon/daemon-lifecycle.d.ts
-//   DaemonObserver -> dist/daemon/observer.d.ts
 //   DaemonOfferOptions -> dist/daemon/create-daemon.d.ts
 //   DaemonOverrides -> dist/daemon/create-daemon.d.ts
 //   DaemonRecord -> dist/daemon/daemon-record.d.ts
 //   DaemonRecordKind -> dist/daemon/daemon-record.d.ts
-//   DaemonScope -> dist/daemon/create-daemon/scope.d.ts
 //   DaemonTaskInfo -> dist/daemon/observer.d.ts
 //   DaemonTaskMcpObservation -> dist/daemon/task-mcp-observations.d.ts
 //   DaemonTaskMcpObservations -> dist/daemon/task-mcp-observations.d.ts
 //   DesktopHostExtensions -> dist/host-extensions.d.ts
 //   DeviceCredentialStore -> dist/daemon/device-credential-store.d.ts
-//   DeviceEnrollment -> dist/daemon/store.d.ts
 //   DeviceEnrollmentClearError -> dist/daemon/enrollment-clear.d.ts
 //   DeviceEnrollmentStatus -> dist/daemon/store.d.ts
-//   DeviceMemberKeyStore -> dist/daemon/device-member-custody.d.ts
 //   DeviceMemberRecords -> dist/daemon/device-member-custody.d.ts
-//   DeviceRecordRePairRequiredError -> dist/daemon/store.d.ts
-//   DeviceRevokedError -> dist/daemon/auth-manager.d.ts
 //   DeviceStore -> dist/daemon/store.d.ts
-//   DeviceStoreBindingMismatchError -> dist/daemon/daemon-errors.d.ts
 //   DiscoveredModel -> dist/model-discovery.d.ts
-//   EXPIRING_CLASS_IDS -> dist/daemon/retention/registry.d.ts
 //   EmbeddedPairingError -> dist/daemon/daemon-errors.d.ts
-//   EmbeddedPairingServer -> dist/daemon/create-daemon.d.ts
-//   ExecutionRecord -> dist/daemon/execution-record.d.ts
-//   ExecutionRecordAccumulator -> dist/daemon/execution-record.d.ts
-//   ExecutionRecordGap -> dist/daemon/execution-record.d.ts
-//   ExpiringClassId -> dist/daemon/retention/registry.d.ts
 //   HostArgvRoleContext -> dist/host-extensions.d.ts
 //   HostCompositionExtensions -> dist/host-extensions.d.ts
 //   HostConfirmableActionDeclaration -> dist/host-extensions.d.ts
@@ -88,13 +58,9 @@
 //   HostReadOperationDeclaration -> dist/host-extensions.d.ts
 //   HostReportDeclaration -> dist/host-extensions.d.ts
 //   InMemoryProviderProfileStore -> dist/profile-store.d.ts
-//   InsecureServerUrlError -> dist/daemon/url.d.ts
 //   JOURNAL_DB_FILENAME -> dist/daemon/journal/sqlite-journal.d.ts
 //   JOURNAL_QUARANTINE_DIRNAME -> dist/daemon/journal/sqlite-journal.d.ts
 //   JournalCorruptError -> dist/daemon/journal/journal.d.ts
-//   JournalFaultStep -> dist/daemon/journal/sqlite-journal.d.ts
-//   JournalIdentity -> dist/daemon/journal/journal.d.ts
-//   JournalIntegrityError -> dist/daemon/journal/journal.d.ts
 //   JournalUnavailableError -> dist/daemon/journal/journal.d.ts
 //   LocalAgentReleaseIdentity -> dist/release-identity.d.ts
 //   LocalStateRelocationBusyError -> dist/local-state-relocation.d.ts
@@ -102,14 +68,7 @@
 //   LocalStateRelocationInput -> dist/local-state-relocation.d.ts
 //   LocalStateRelocationIntegrityError -> dist/local-state-relocation.d.ts
 //   LocalStateRelocationLease -> dist/local-state-relocation.d.ts
-//   LocalStorageConfigError -> dist/daemon/retention/config.d.ts
-//   LocalStorageEmergencyError -> dist/daemon/retention/pressure.d.ts
-//   LongPollClient -> dist/daemon/long-poll-transport.d.ts
-//   MAX_AUDIT_LOG_BYTES -> dist/daemon/audit-log.d.ts
-//   MAX_LIVE_TASK_ANCHORS -> dist/daemon/audit-log.d.ts
-//   MAX_OPEN_TOOL_CALLS -> dist/daemon/execution-record.d.ts
 //   MAX_OPERATIONAL_HEALTH_FILE_BYTES -> dist/daemon/operational-health.d.ts
-//   MAX_TRACKED_TASKS -> dist/daemon/observer.d.ts
 //   MCP_SCHEMA_1_1_0 -> dist/plugins/reader.d.ts
 //   McpAuthorizationEvent -> dist/daemon/remote-mcp-oauth.d.ts
 //   McpLoopbackGateway -> dist/mcp/loopback-gateway.d.ts
@@ -118,45 +77,30 @@
 //   McpRemoteOAuth -> dist/daemon/remote-mcp-oauth.d.ts
 //   McpToolsetDefinitionRevisionConflictError -> dist/daemon/toolset-registry.d.ts
 //   McpToolsetRefusalCode -> dist/daemon/toolset-registry.d.ts
-//   McpToolsetRegistry -> dist/daemon/toolset-registry.d.ts
 //   McpToolsetRevisionConflictError -> dist/daemon/toolset-registry.d.ts
 //   McpToolsetValidationError -> dist/daemon/toolset-registry.d.ts
 //   ModelProviderSecretName -> dist/provider-credential-store.d.ts
 //   OPERATIONAL_HEALTH_FILENAME -> dist/daemon/operational-health.d.ts
-//   OWNED_PROCESSES_DIRECTORY -> dist/daemon/owned-process-ledger.d.ts
 //   OperationalHealthFileInspection -> dist/daemon/operational-health.d.ts
-//   OperationalHealthTracker -> dist/daemon/operational-health.d.ts
 //   OutboundStatus -> dist/daemon/outbound-settlement.d.ts
 //   OwnedProcessLedger -> dist/daemon/owned-process-ledger.d.ts
-//   OwnedProcessReconciliation -> dist/daemon/owned-process-ledger.d.ts
 //   OwnedProcessResidueError -> dist/daemon/owned-process-ledger.d.ts
 //   PAIRING_VERIFICATION_TTL_MS -> dist/daemon/device-member.d.ts
 //   PLUGIN_SCHEMA_1_1_0 -> dist/plugins/reader.d.ts
-//   PROTECTED_CLASS_BOUNDS -> dist/daemon/retention/registry.d.ts
-//   PROTECTED_CLASS_IDS -> dist/daemon/retention/registry.d.ts
-//   PairingAttemptRefusedError -> dist/daemon/daemon-errors.d.ts
 //   PendingApproval -> dist/daemon/approvals.d.ts
-//   PreparedToolSurface -> dist/daemon/prepared-tool-surface.d.ts
 //   ProductReservedToolsetSpec -> dist/host-extensions.d.ts
-//   ProtectedClassId -> dist/daemon/retention/registry.d.ts
 //   ProviderConfiguration -> dist/registry.d.ts
 //   ProviderProfileStore -> dist/profile-store.d.ts
 //   ProviderRegistry -> dist/registry.d.ts
 //   ProviderStatus -> dist/registry.d.ts
-//   RETENTION_LIMITS -> dist/daemon/retention/runtime-accounting.d.ts
-//   ReceivedEnvelopeRecord -> dist/daemon/journal/journal.d.ts
-//   RetentionClassId -> dist/daemon/retention/registry.d.ts
 //   RetentionLimits -> dist/daemon/retention/runtime-accounting.d.ts
-//   RetentionRegistry -> dist/daemon/retention/registry.d.ts
 //   RetentionSnapshot -> dist/daemon/retention/sweeper.d.ts
-//   RetentionSweeper -> dist/daemon/retention/sweeper.d.ts
 //   RuntimeAccountStoreError -> dist/accounts/account-store.d.ts
 //   RuntimeAccounts -> dist/accounts/runtime-accounts.d.ts
 //   RuntimeAccountsView -> dist/accounts/runtime-accounts.d.ts
 //   SDK_HOST_COMPOSITION_EXTENSION_KEYS -> dist/host-extensions.d.ts
 //   SIGN_IN_ARGS -> dist/accounts/account-sign-in.d.ts
 //   SIGN_IN_ORIGINS -> dist/accounts/account-sign-in.d.ts
-//   SKILL_PACK_ENTRY_PATH -> dist/local-skill.d.ts
 //   SKILL_PACK_FILE_MAX_BYTES -> dist/local-skill.d.ts
 //   SKILL_PACK_MAX_BYTES -> dist/local-skill.d.ts
 //   SKILL_PACK_MAX_FILES -> dist/local-skill.d.ts
@@ -164,7 +108,6 @@
 //   SignInError -> dist/accounts/account-sign-in.d.ts
 //   SignInPhase -> dist/accounts/account-sign-in.d.ts
 //   SignInView -> dist/accounts/account-sign-in.d.ts
-//   SkillProjectionIntegrityError -> dist/daemon/skill-projection.d.ts
 //   SkillRegistry -> dist/daemon/skill-registry.d.ts
 //   SkillRegistryError -> dist/daemon/skill-registry.d.ts
 //   SkillRegistryErrorCode -> dist/daemon/skill-registry.d.ts
@@ -172,18 +115,10 @@
 //   SnapshotSource -> dist/host-extensions.d.ts
 //   SqliteLocalTaskJournal -> dist/daemon/journal/sqlite-journal.d.ts
 //   SqliteProviderProfileStore -> dist/sqlite-profile-store.d.ts
-//   StorageBudgetInput -> dist/daemon/retention/config.d.ts
-//   StoragePressure -> dist/daemon/retention/pressure.d.ts
-//   SweepBudget -> dist/daemon/retention/registry.d.ts
-//   TaskRunner -> dist/daemon/task-runner.d.ts
-//   TaskRunnerDeps -> dist/daemon/task-runner/deps.d.ts
-//   acquireEnrollmentGate -> dist/daemon/enrollment-gate.d.ts
 //   agentHomeLeaseGuidance -> dist/agent-home-lease-markers.d.ts
 //   auditLogPath -> dist/daemon/audit-log.d.ts
-//   bindDeclaredSessionMembers -> dist/daemon/session-contract.d.ts
 //   bindProviderCredentialStore -> dist/provider-credential-store.d.ts
 //   buildSdkDaemon -> dist/daemon/create-daemon.d.ts
-//   checkAgentMemoryHome -> dist/daemon/agent-memory-home-check.d.ts
 //   clearDeviceEnrollment -> dist/daemon/enrollment-clear.d.ts
 //   configurationPendingError -> dist/custody.d.ts
 //   connectMcpHttp -> dist/daemon/remote-mcp-oauth.d.ts
@@ -194,56 +129,35 @@
 //   createDaemonRecordProjector -> dist/daemon/daemon-record.d.ts
 //   createDaemonWithAdapters -> dist/daemon/create-daemon.d.ts
 //   createDeviceCredentialStore -> dist/daemon/device-credential-provider.d.ts
-//   createPreparedToolSurfaceAssembler -> dist/daemon/prepared-tool-surface.d.ts
-//   createRetentionRegistry -> dist/daemon/retention/producers.d.ts
-//   createStoredDeviceProofSigner -> dist/daemon/device-proof-signer.d.ts
-//   currentAgentHomeLeaseWriter -> dist/agent-home-writer.d.ts
 //   daemonLifecycleHealth -> dist/daemon/daemon-lifecycle.d.ts
-//   defaultStoreDir -> dist/daemon/host-layout.d.ts
 //   describeEffectiveDaemonConfig -> dist/daemon/config-schema/effective.d.ts
-//   detectRuntimes -> dist/daemon/create-daemon/support.d.ts
 //   discoverProviderModels -> dist/model-discovery.d.ts
 //   duplicateAdapterIdIssues -> dist/daemon/create-daemon/support.d.ts
 //   ensureDirectoryNoSymlink -> dist/agent-home.d.ts
 //   exportPrivateKeyPem -> dist/daemon/device-keys.d.ts
-//   formatDaemonRecordLine -> dist/daemon/audit-log.d.ts
 //   generateDeviceKeyPair -> dist/daemon/device-keys.d.ts
 //   injectedAdapterConfigConflicts -> dist/daemon/create-daemon/support.d.ts
-//   inspectDeviceEnrollmentClear -> dist/daemon/enrollment-clear.d.ts
 //   inspectOperationalHealthFile -> dist/daemon/operational-health.d.ts
 //   inspectOperationalHealthHandle -> dist/daemon/operational-health.d.ts
 //   inspectProviderProfileStore -> dist/store-compatibility.d.ts
 //   isDaemonRecordKind -> dist/daemon/daemon-record.d.ts
 //   isSkillPackPathSafe -> dist/local-skill.d.ts
-//   isSqliteAvailable -> dist/sqlite-support.d.ts
 //   journalHash -> dist/daemon/journal/journal.d.ts
 //   localStateRelocation -> dist/local-state-relocation.d.ts
 //   mcpToolApprovalSummary -> dist/daemon/task-runner/host-mcp-permissions.d.ts
 //   modelProviderSecretName -> dist/provider-credential-store.d.ts
-//   nativeSessionsIO -> dist/daemon/native-sessions/io.d.ts
-//   observeMcpServer -> dist/mcp/observe-server.d.ts
-//   openJournalWithFaultsForTests -> dist/daemon/journal/sqlite-journal.d.ts
 //   openOperationalHealthFile -> dist/daemon/operational-health.d.ts
-//   openSqliteDatabase -> dist/sqlite-support.d.ts
 //   parseDaemonLifecycle -> dist/daemon/daemon-lifecycle.d.ts
 //   parseEnvironmentRecord -> dist/daemon/daemon-record.d.ts
-//   performControlShutdown -> dist/daemon/create-daemon/shutdown.d.ts
 //   pluginIssue -> dist/plugins/stage.d.ts
-//   preflightAgentMessageMcp -> dist/daemon/agent-message-mcp-preflight.d.ts
-//   probeMcpServer -> dist/daemon/mcp-tools-probe.d.ts
-//   projectReaderResourceFolders -> dist/daemon/task-runner/resource-worktrees.d.ts
-//   projectResolvedSkills -> dist/daemon/skill-projection.d.ts
 //   prunePluginCopies -> dist/plugins/copy.d.ts
 //   readAuditRecords -> dist/daemon/audit-log.d.ts
-//   readDeviceEnrollmentIdentity -> dist/daemon/store.d.ts
 //   readDeviceEnrollmentStatus -> dist/daemon/store.d.ts
 //   readLastEnvironmentRecord -> dist/daemon/audit-log.d.ts
 //   readLastLifecycleRecord -> dist/daemon/audit-log.d.ts
 //   readMcpContextFile -> dist/sdk-reserved-helper-context.d.ts
 //   readPluginPackage -> dist/plugins/reader.d.ts
 //   releaseAgentHomeLeaseMarkers -> dist/agent-home-lease-scan.d.ts
-//   removeReaderResourceWorktrees -> dist/daemon/task-runner/resource-worktrees.d.ts
-//   renderNativeSessions -> dist/daemon/native-sessions/renderer.d.ts
 //   requestDeviceAssertion -> dist/daemon/assertion-client.d.ts
 //   requestTaskAssertion -> dist/daemon/assertion-client.d.ts
 //   resolveAgentEgressPolicy -> dist/daemon/agent-egress-policy.d.ts
@@ -252,17 +166,13 @@
 //   resolveHostLayout -> dist/daemon/host-layout.d.ts
 //   resolveLocalAgentReleaseIdentity -> dist/release-identity.d.ts
 //   resolveStorageConfig -> dist/daemon/retention/config.d.ts
-//   runtimeReclaimedBytes -> dist/daemon/retention/runtime-accounting.d.ts
 //   scanAgentHomeLeaseMarkers -> dist/agent-home-lease-scan.d.ts
 //   sdkReservedHelperArgumentCount -> dist/sdk-reserved-helper-context.d.ts
 //   serverIssue -> dist/plugins/stage.d.ts
 //   serviceLogDir -> dist/daemon/host-layout.d.ts
-//   sessionFileName -> dist/daemon/agent-session-handoff-store.d.ts
 //   stableAgentHomeOwnerId -> dist/agent-home.d.ts
 //   stagePluginPackage -> dist/plugins/stage.d.ts
 //   startMcpLoopbackGateway -> dist/mcp/loopback-gateway.d.ts
-//   startOwnedRuntime -> dist/daemon/runtime-start.d.ts
-//   toRuntimeInfoCapabilities -> dist/daemon/runtime-capabilities.d.ts
 //   toolAuthorizationIssues -> dist/daemon/config-schema/static-tool-authorization.d.ts
 //   unmeasuredRetentionSnapshot -> dist/daemon/retention/sweeper.d.ts
 //   validateDaemonConfig -> dist/daemon/config-schema/validate.d.ts
@@ -271,7 +181,6 @@
 //   versionPolicyConfigIssues -> dist/daemon-config-version-policy.d.ts
 //   withConfigurationLock -> dist/custody.d.ts
 //   withinRoot -> dist/plugins/copy.d.ts
-//   writeUnderBinding -> dist/daemon/enrollment-gate.d.ts
 // entry @byok-sdk/device/agent-memory
 //   AGENT_MEMORY_GUIDANCE -> dist/daemon/memory-guidance.d.ts
 //   AGENT_MEMORY_RECALL_TOOL_NAME -> @byok-sdk/runtime#AGENT_MEMORY_RECALL_TOOL_NAME
@@ -317,50 +226,29 @@
 //   HostLayoutPlatform -> dist/daemon/host-layout.d.ts
 //   resolveHostLayout -> dist/daemon/host-layout.d.ts
 // entry @byok-sdk/device/internal/cli-control
-//   ASSERTION_AUDIENCE_MAX_BYTES -> dist/daemon/control-protocol.d.ts
 //   AgentResultDescribeResult -> dist/daemon/control-protocol.d.ts
 //   AgentResultSubmitResult -> dist/daemon/control-protocol.d.ts
 //   ApprovalsListResult -> dist/daemon/control-protocol.d.ts
-//   AssertionIssueResult -> dist/daemon/control-protocol.d.ts
-//   CONTROL_PROTOCOL_VERSION -> dist/daemon/control-protocol.d.ts
-//   ConnectControlResult -> dist/daemon/control-client.d.ts
 //   ControlClient -> dist/daemon/control-client.d.ts
 //   ControlError -> dist/daemon/control-protocol.d.ts
 //   ControlRuntimeEnvironment -> dist/daemon/control-protocol.d.ts
 //   ControlRuntimesEnvironmentResult -> dist/daemon/control-protocol.d.ts
 //   ControlStatusResult -> dist/daemon/control-protocol.d.ts
-//   DAEMON_OWNER_FILENAME -> dist/util/daemon-owner.d.ts
 //   DaemonOwnerActiveError -> dist/util/daemon-owner.d.ts
 //   DaemonOwnerLease -> dist/util/daemon-owner.d.ts
 //   DaemonOwnerReclaimingError -> dist/util/daemon-owner.d.ts
-//   MAX_AUTHENTICATED_REQUEST_LINE_BYTES -> dist/daemon/control-protocol.d.ts
-//   MAX_LINE_BYTES -> dist/daemon/control-protocol.d.ts
-//   NdjsonLineReader -> dist/daemon/control-protocol.d.ts
 //   RUNTIMES_ENVIRONMENT_METHOD -> dist/daemon/control-protocol.d.ts
-//   TASK_ASSERTION_CONTEXT_TOKEN_MAX_BYTES -> dist/daemon/control-protocol.d.ts
-//   TASK_ASSERTION_ISSUE_ERROR_CODES -> dist/daemon/control-protocol.d.ts
-//   TaskAssertionIssueResult -> dist/daemon/control-protocol.d.ts
 //   acquireDaemonOwner -> dist/util/daemon-owner.d.ts
 //   assertDaemonOwnerAvailable -> dist/util/daemon-owner.d.ts
 //   assertDaemonStoreQuiescent -> dist/util/daemon-owner.d.ts
-//   computeClientAuth -> dist/daemon/control-protocol.d.ts
-//   computeServerProof -> dist/daemon/control-protocol.d.ts
 //   connectControlClient -> dist/daemon/control-client.d.ts
 //   controlEndpointPath -> dist/daemon/control-protocol.d.ts
-//   controlSocketPath -> dist/daemon/control-protocol.d.ts
 //   controlTokenPath -> dist/daemon/control-protocol.d.ts
-//   encodeFrame -> dist/daemon/control-protocol.d.ts
 //   inspectDaemonStoreLock -> dist/util/daemon-owner.d.ts
 //   isControlDaemonGone -> dist/daemon/control-client.d.ts
 //   isRecord -> dist/daemon/control-protocol.d.ts
-//   parseAgentMessagePublishParams -> dist/daemon/control-protocol.d.ts
-//   parseServerHello -> dist/daemon/control-protocol.d.ts
-//   parseServerReady -> dist/daemon/control-protocol.d.ts
-//   randomNonceHex -> dist/daemon/control-protocol.d.ts
 //   serveAgentMemoryDescriptorOverStdio -> dist/agent-memory/mcp-server.d.ts
 //   serveGrantedAgentMemoryMcpOverStdio -> dist/agent-memory/mcp-server.d.ts
-//   storeMutexEndpoint -> dist/util/daemon-owner.d.ts
-//   toControlSkillRegistryStatus -> dist/daemon/control-protocol.d.ts
 // entry @byok-sdk/device/mcp-server
 //   MCP_SERVER_MAX_FRAME_BYTES -> @byok-sdk/runtime#MCP_MAX_FRAME_BYTES
 //   MCP_SERVER_MAX_IN_FLIGHT -> dist/mcp-server/index.d.ts
@@ -529,22 +417,12 @@ export declare function releaseAgentHomeLeaseMarkers(hostStorageRoot: string, ow
 export type AgentHomeAccessMode = 'memory-writer' | 'memory-reader';
 // ==== @byok-sdk/device dist/agent-home-writer.d.ts ====
 // support
-export interface AgentHomeLeaseWriter {
-    readonly pid: number;
-    readonly start?: string;
-    readonly host: string;
-    readonly boot: string;
-    readonly pidNamespace?: string;
-}
-// support
 export type AgentHomeLeaseWriterBlock = 'unverifiable' | 'other-host' | 'other-pid-namespace' | 'writer-running';
-export declare function currentAgentHomeLeaseWriter(): Promise<AgentHomeLeaseWriter | null>;
 // ==== @byok-sdk/device dist/agent-home.d.ts ====
 import { type AgentHomeProjectionOutcome, type AgentHomeProjectionPayload, type AgentRef, type TerminalAgentHomeProjection } from '@byok-sdk/wire';
 import { type AgentHomeLeaseWriterBlock } from './agent-home-writer.js';
 import { type AgentHomeAccessMode } from './agent-home-readers.js';
 export type { AgentRef } from '@byok-sdk/wire';
-export declare const AGENT_HOME_DIRECTORY = "agents";
 export declare const AGENT_HOME_INTERNAL_DIRECTORY = ".byok";
 // support
 export declare class AgentHomeError extends Error {
@@ -858,14 +736,6 @@ export declare function configurationPendingError(): ByokKeysError;
 import { type DaemonConfigIssue } from '@byok-sdk/runtime';
 export declare function versionPolicyConfigIssues(config: unknown): DaemonConfigIssue[];
 // ==== @byok-sdk/device dist/daemon/agent-content-read.d.ts ====
-import { type AgentRef } from '../agent-home.js';
-// support
-export interface AgentContentSessionIdentity {
-    readonly agentRef: AgentRef;
-    readonly sessionRef: string;
-    readonly runtimeId: string;
-    readonly cwd: string;
-}
 // support
 export type AgentContentReadRoot = {
     readonly kind: 'agent-home';
@@ -873,53 +743,9 @@ export type AgentContentReadRoot = {
     readonly kind: 'runtime-allowlisted';
     readonly root: string;
 };
-// support
-export interface AgentContentReadPolicy {
-    readonly enabled: true;
-    readonly capability: string;
-    readonly root: AgentContentReadRoot;
-    readonly policyRevision: string;
-    readonly maxBytes: number;
-    readonly maxTextBytes: number;
-    readonly allowedMimeTypes: readonly string[];
-    readonly textMimeTypes: readonly string[];
-    readonly sensitiveNames?: readonly string[];
-    readonly expectedTranscriptIdentity?: AgentContentSessionIdentity;
-}
-// support
-export type AgentContentReadPolicySelection = 'disabled' | AgentContentReadPolicy;
 // ==== @byok-sdk/device dist/daemon/agent-egress-controller.d.ts ====
-import { type AgentEvent } from '@byok-sdk/wire';
-import type { AgentRef } from '../agent-home.js';
-import { type AgentEgressDropReason, type AgentEgressPolicy, type AgentEgressStatus } from './agent-egress-policy.js';
-import { type AgentReliableAck, type AgentContentReceiptWithoutReliableIdentity, type AgentReliableEgressRecord } from './agent-egress-spool.js';
-// support
-export interface AgentEgressControllerOptions {
-    readonly policy: Readonly<AgentEgressPolicy>;
-    readonly tenantId?: string;
-}
-// support
-export interface AgentEgressProgressInput {
-    readonly agentRef: AgentRef;
-    readonly taskId: string;
-    readonly events: readonly AgentEvent[];
-}
-// support
-export interface AgentEgressReliableInput {
-    readonly homeDir: string;
-    readonly agentRef: AgentRef;
-    readonly payload: unknown;
-    readonly sessionRef: string;
-    readonly taskId?: string;
-    readonly eventId?: string;
-}
-// support
-export interface AgentEgressContentReceiptInput {
-    readonly homeDir: string;
-    readonly agentRef: AgentRef;
-    readonly payload: AgentContentReceiptWithoutReliableIdentity;
-    readonly taskId?: string;
-}
+import { type AgentEgressDropReason } from './agent-egress-policy.js';
+import { type AgentReliableEgressRecord } from './agent-egress-spool.js';
 // support
 export type AgentEgressReliableAppendResult = Readonly<{
     ok: true;
@@ -928,35 +754,9 @@ export type AgentEgressReliableAppendResult = Readonly<{
     ok: false;
     reason: AgentEgressDropReason;
 }>;
-export declare class AgentEgressController {
-    private readonly options;
-    private readonly latest;
-    private readonly spools;
-    private readonly spoolOpens;
-    private reliableAppendTail;
-    private readonly latestStatus;
-    private readonly reliableStatus;
-    private active;
-    constructor(options: AgentEgressControllerOptions);
-    get policy(): Readonly<AgentEgressPolicy>;
-    deactivate(): void;
-    status(): AgentEgressStatus;
-    noteTransportDrop(reason: AgentEgressDropReason): void;
-    projectLatestValue(input: AgentEgressProgressInput): readonly AgentEvent[];
-    appendReliable(input: AgentEgressReliableInput): Promise<AgentEgressReliableAppendResult>;
-    appendContentReceipt(input: AgentEgressContentReceiptInput): Promise<AgentEgressReliableAppendResult>;
-    acknowledge(ack: AgentReliableAck): Promise<boolean>;
-    recover(agentsRoot: string): Promise<void>;
-    reliableRecords(): readonly AgentReliableEgressRecord[];
-    private spoolFor;
-    private bindSpool;
-    private tenantPendingBytes;
-    private withAppendTail;
-    private noteDrop;
-}
 // ==== @byok-sdk/device dist/daemon/agent-egress-policy.d.ts ====
 import { type AgentEgressDropReason, type AgentEgressPolicy } from '@byok-sdk/wire';
-export type { AgentEgressDropReason, AgentEgressPolicy } from '@byok-sdk/wire';
+export type { AgentEgressDropReason } from '@byok-sdk/wire';
 // support
 export interface AgentEgressLaneStatus {
     pendingEvents: number;
@@ -971,7 +771,6 @@ export interface AgentEgressStatus {
     latestValue: AgentEgressLaneStatus;
     reliable: AgentEgressLaneStatus;
 }
-export declare const DEFAULT_AGENT_EGRESS_POLICY: Readonly<AgentEgressPolicy>;
 export declare class AgentEgressPolicyError extends Error {
     readonly issues: readonly {
         path: readonly (string | number)[];
@@ -984,16 +783,11 @@ export declare class AgentEgressPolicyError extends Error {
 }
 export declare function resolveAgentEgressPolicy(policy: AgentEgressPolicy | undefined): Readonly<AgentEgressPolicy>;
 // ==== @byok-sdk/device dist/daemon/agent-egress-spool.d.ts ====
-import { type AgentContentReceiptPayload } from '@byok-sdk/wire';
 import type { AgentRef } from '../agent-home.js';
 // support
 export declare const AGENT_RELIABLE_WIRE_TYPES: readonly ['agent.egress.reliable', 'agent.content.receipt'];
 // support
 export type AgentReliableWireType = (typeof AGENT_RELIABLE_WIRE_TYPES)[number];
-// support
-type OmitReliableIdentity<T> = T extends unknown ? Omit<T, 'eventId' | 'cursor'> : never;
-// support
-export type AgentContentReceiptWithoutReliableIdentity = OmitReliableIdentity<AgentContentReceiptPayload>;
 // support
 export interface AgentReliableEgressRecord {
     readonly schema: 1;
@@ -1009,25 +803,6 @@ export interface AgentReliableEgressRecord {
     readonly createdAt: string;
     readonly sessionRef?: string;
     readonly taskId?: string;
-}
-// support
-export interface AgentReliableAck {
-    readonly agentRef: AgentRef;
-    readonly tenantId: string;
-    readonly sessionRef: string;
-    readonly policyRevision: string;
-    readonly eventId: string;
-    readonly cursor: number;
-}
-// ==== @byok-sdk/device dist/daemon/agent-memory-commit.d.ts ====
-import { type AgentHomeLease } from '../agent-home.js';
-// support
-export type AgentMemoryCommitHome = Pick<AgentHomeLease, 'canonicalHome' | 'homeIdentity'>;
-// support
-export interface AgentMemoryCommitStore {
-    copy(home: AgentMemoryCommitHome, taskId: string): Promise<void>;
-    refusal(home: AgentMemoryCommitHome, taskId: string): Promise<Error | undefined>;
-    settle(home: AgentMemoryCommitHome): Promise<void>;
 }
 // ==== @byok-sdk/device dist/daemon/agent-memory-export.d.ts ====
 // support
@@ -1150,9 +925,6 @@ export declare class AgentMemoryService {
     }): Promise<Readonly<AgentMemorySaveResult>>;
 }
 export declare function captureAgentMemorySnapshot(input: AgentMemoryTaskContext): Promise<AgentMemorySnapshot>;
-// ==== @byok-sdk/device dist/daemon/agent-message-mcp-preflight.d.ts ====
-import type { McpStdioServerConfig } from '@byok-sdk/runtime';
-export declare function preflightAgentMessageMcp(server: Readonly<McpStdioServerConfig>, env: Readonly<Record<string, string>>, timeoutMs?: number): Promise<void>;
 // ==== @byok-sdk/device dist/daemon/agent-message-outbox.d.ts ====
 import { type AgentMessageContentType, type AgentMessageEgressRequirement, type AgentMessagePublishPayload, type AgentMessagePublishSealedPayload } from '@byok-sdk/wire';
 import type { AgentRef } from '../agent-home.js';
@@ -1226,87 +998,9 @@ export declare class AgentMessageOutbox {
     private compact;
     private exclusive;
 }
-// ==== @byok-sdk/device dist/daemon/agent-session-handoff-store.d.ts ====
-import { type AgentRef } from '../agent-home.js';
-// support
-export type AgentTerminalCause = 'complete' | 'failed' | 'cancelled';
-// support
-export interface AgentSessionHandoff {
-    readonly agentRef: AgentRef;
-    readonly taskId: string;
-    readonly sessionRef: string;
-    readonly runtimeId: string;
-    readonly cwd: string;
-    readonly runtimeCwd?: string;
-    readonly withoutAsking?: boolean;
-    readonly homeAccess?: 'memory-reader';
-    readonly leaseId: string;
-    readonly terminalCause?: AgentTerminalCause;
-    readonly terminalReason?: string;
-    readonly updatedAt: string;
-}
-// support
-export interface AgentSessionHandoffMatch {
-    readonly agentRef: AgentRef;
-    readonly sessionRef: string;
-    readonly runtimeId: string;
-    readonly home?: string;
-    readonly cwd: string;
-    readonly homeAccess?: 'memory-reader';
-}
-// support
-export interface AgentTaskTerminalEvidence {
-    readonly agentRef: AgentRef;
-    readonly taskId: string;
-    readonly runtimeId: string;
-    readonly cwd: string;
-    readonly homeAccess?: 'memory-reader';
-    readonly leaseId: string;
-    readonly sessionRef?: string;
-    readonly terminalCause: 'failed';
-    readonly terminalReason: string;
-    readonly updatedAt: string;
-}
-export declare function sessionFileName(runtimeId: string, sessionRef: string): string;
-export declare class AgentSessionHandoffStore {
-    private readonly queues;
-    private readonly readerPins;
-    private readonly releasedReaderPins;
-    pinReaderSessions(agentRef: AgentRef, sessionRefs: readonly string[]): void;
-    hasReleasedReaderPins(agentId: string): boolean;
-    private isPinnedReader;
-    isPinnedReaderLedger(agentId: string, filePath: string): Promise<boolean>;
-    get(expected: AgentSessionHandoffMatch): Promise<AgentSessionHandoff | undefined>;
-    history(expected: AgentSessionHandoffMatch): Promise<readonly AgentSessionHandoff[]>;
-    requireMatch(expected: AgentSessionHandoffMatch): Promise<AgentSessionHandoff>;
-    readerSessionCwd(expected: Omit<AgentSessionHandoffMatch, 'home' | 'cwd' | 'homeAccess'> & {
-        readonly home: string;
-    }, runtimeIds?: readonly string[]): Promise<string>;
-    readerRunReferences(home: string): Promise<ReadonlyMap<string, number>>;
-    readerRunReferences(home: string, canContinue: () => boolean, releasedRuns?: Map<string, () => void>): Promise<ReadonlyMap<string, number> | undefined>;
-    record(input: Omit<AgentSessionHandoff, 'updatedAt' | 'terminalCause' | 'terminalReason'> & {
-        readonly home?: string;
-    }): Promise<AgentSessionHandoff>;
-    recordTerminal(expected: AgentSessionHandoffMatch, cause: AgentTerminalCause, reason?: string): Promise<AgentSessionHandoff>;
-    recordTaskTerminal(input: Omit<AgentTaskTerminalEvidence, 'updatedAt' | 'terminalCause'> & {
-        readonly home?: string;
-    }): Promise<AgentTaskTerminalEvidence>;
-    private filePath;
-    private taskTerminalFilePath;
-    private enqueue;
-    private load;
-    private loadSessionLedger;
-    private loadAll;
-    private loadTaskTerminal;
-    private append;
-}
 // ==== @byok-sdk/device dist/daemon/approvals.d.ts ====
 // support
-export type ApprovalDecision = 'approve' | 'reject';
-// support
 export type ApprovalKind = 'task-terminal' | 'tool-authorization';
-// support
-export type ApprovalOrigin = 'wire' | 'in-process' | 'control' | 'fail-closed';
 // support
 export type LocalToolApprovalPolicy = 'allow';
 export interface PendingApproval {
@@ -1317,18 +1011,6 @@ export interface PendingApproval {
     createdAt: string;
 }
 export declare const APPROVAL_REQUIRES_HOST = "approval_requires_host";
-// support
-type ResolveCallback = (decision: ApprovalDecision, reason: string | undefined, origin: ApprovalOrigin) => void;
-export declare class ApprovalRegistry {
-    private readonly pending;
-    private readonly localToolApproval;
-    constructor(options?: {
-        localToolApproval?: LocalToolApprovalPolicy;
-    });
-    register(approval: PendingApproval, onResolve: ResolveCallback): void;
-    list(): PendingApproval[];
-    resolve(approvalId: string, decision: ApprovalDecision, reason: string | undefined, origin: ApprovalOrigin): void;
-}
 // ==== @byok-sdk/device dist/daemon/assertion-client.d.ts ====
 import { type DeviceAssertionEnvelopeV1, type TaskAssertionEnvelopeV1 } from '@byok-sdk/wire';
 import { type AssertionIssueErrorCode, type TaskAssertionIssueErrorCode } from './control-protocol.js';
@@ -1370,10 +1052,6 @@ import { type DaemonLifecycle } from './daemon-lifecycle.js';
 import { type DaemonRecord } from './daemon-record.js';
 import type { ServiceEnvironmentRecord } from '@byok-sdk/platform';
 export declare function auditLogPath(storeDir: string): string;
-export declare const MAX_AUDIT_LOG_BYTES: number;
-export declare const AUDIT_LOG_TRIM_TARGET_LINES = 5000;
-export declare const MAX_LIVE_TASK_ANCHORS = 500;
-export declare function formatDaemonRecordLine(record: DaemonRecord): string;
 export declare function createAuditAppender(storeDir: string, onError?: (err: unknown) => void): AuditAppender;
 // support
 export interface AuditAppender {
@@ -1391,9 +1069,6 @@ export declare function readLastLifecycleRecord(storeDir: string): Promise<{
 // ==== @byok-sdk/device dist/daemon/auth-manager.d.ts ====
 import { DeviceStore, type DeviceRecord } from './store.js';
 import { type DeviceCredentialBackend } from './device-credential-store.js';
-export declare class DeviceRevokedError extends Error {
-    constructor(message?: string);
-}
 // support
 export interface ClockSkewObservation {
     readonly deviceAheadMs: number;
@@ -1411,6 +1086,7 @@ export interface AuthManagerOptions {
     onRevoked?: () => void;
     onBindingLost?: (reason: 'store_not_bound' | 're_pair_required') => void;
 }
+// support
 export declare class AuthManager {
     private readonly opts;
     private record;
@@ -1473,6 +1149,7 @@ export interface BlobClientOptions {
 export interface BlobRequestOptions {
     signal?: AbortSignal;
 }
+// support
 export interface BlobResolver {
     resolveInstruction(blobRef: BlobRef, options?: BlobRequestOptions): Promise<string>;
     uploadArtifact(content: string | Uint8Array, contentType: string, options?: BlobRequestOptions & {
@@ -1589,30 +1266,6 @@ export interface EffectiveDaemonConfigInput {
     readonly platform?: NodeJS.Platform;
 }
 export declare function describeEffectiveDaemonConfig(input: EffectiveDaemonConfigInput): DaemonEffectiveConfig;
-// ==== @byok-sdk/device dist/daemon/config-schema/schema-types.d.ts ====
-// support
-export type DaemonConfigSurface = 'embedded-only' | 'distribution-owned';
-export interface DaemonConfigJsonSchema {
-    readonly type?: 'object' | 'array' | 'string' | 'number' | 'boolean' | 'null';
-    readonly const?: string | number | boolean;
-    readonly enum?: readonly (string | number | boolean)[];
-    readonly anyOf?: readonly DaemonConfigJsonSchema[];
-    readonly properties?: Readonly<Record<string, DaemonConfigJsonSchema>>;
-    readonly required?: readonly string[];
-    readonly additionalProperties?: DaemonConfigJsonSchema | false;
-    readonly items?: DaemonConfigJsonSchema;
-    readonly prefixItems?: readonly DaemonConfigJsonSchema[];
-    readonly minItems?: number;
-    readonly maxItems?: number;
-    readonly not?: Readonly<Record<string, never>>;
-    readonly 'x-byok-surface'?: DaemonConfigSurface;
-    readonly 'x-byok-embeddedAlternative'?: 'function' | DaemonConfigJsonSchema;
-    readonly 'x-byok-schemaVersion'?: number;
-}
-// ==== @byok-sdk/device dist/daemon/config-schema/schema.generated.d.ts ====
-import type { DaemonConfigJsonSchema } from './schema-types.js';
-export declare const DAEMON_CONFIG_SCHEMA_VERSION = 1;
-export declare const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema;
 // ==== @byok-sdk/device dist/daemon/config-schema/static-tool-authorization.d.ts ====
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
 import type { DaemonConfig } from '../create-daemon.js';
@@ -1631,151 +1284,6 @@ export interface DaemonConfigValidation {
 export declare function validateDaemonConfig(input: unknown, options: {
     readonly source: DaemonConfigSource;
 }): DaemonConfigValidation;
-// ==== @byok-sdk/device dist/daemon/connection-manager.d.ts ====
-import type { HarnessInfo } from '@byok-sdk/wire';
-import { type ActivityIngress, type CapabilityFlag, type Envelope, type OutboundRefusalReason, type RuntimeUnavailableEntry, type ToolsetId } from '@byok-sdk/wire';
-import { AuthManager } from './auth-manager.js';
-import type { CursorStore } from './cursor-store.js';
-import type { DaemonHalt, DaemonHaltReason } from './daemon-lifecycle.js';
-import { type FleetJitter } from './deterministic-jitter.js';
-// support
-export type ConnectionState = 'connecting' | 'open';
-// support
-export type ConnectionHaltReason = Extract<DaemonHaltReason, 'device_revoked' | 'handshake_rejected' | 'protocol_negotiation_failed' | 'replay_cursor_too_old' | 'store_not_bound' | 're_pair_required'>;
-// support
-export type ConnectionHalt = {
-    reason: Exclude<ConnectionHaltReason, 'protocol_negotiation_failed'>;
-} | Extract<DaemonHalt, {
-    reason: 'protocol_negotiation_failed';
-}>;
-// support
-export interface AcceptedHelloSnapshot {
-    readonly revision: number;
-    readonly capabilities: readonly CapabilityFlag[];
-}
-// support
-export interface ConnectionManagerOptions {
-    serverUrl: string;
-    deviceId: string;
-    productId: string;
-    capabilities: CapabilityFlag[];
-    getCapabilityRevision?: () => number;
-    clientVersion?: string;
-    harnesses: HarnessInfo[];
-    runtimeUnavailable?: readonly RuntimeUnavailableEntry[];
-    getConfiguredToolsets?: () => readonly ToolsetId[];
-    auth: AuthManager;
-    cursorStore: CursorStore;
-    onEnvelope: (envelope: Envelope) => void | Promise<void>;
-    onStateChange?: (state: ConnectionState, acceptedHello?: AcceptedHelloSnapshot) => void;
-    onHelloAccepted?: (accepted: AcceptedHelloSnapshot) => void;
-    onOutboundSettled?: (settlements: readonly OutboundSettlement[]) => Promise<void>;
-    onOutboundQueued?: (envelope: Envelope) => void;
-    onOutboundDropped?: (envelope: Envelope) => void;
-    beforeOutboundPost?: (envelopes: readonly Envelope[]) => void;
-    longPollRetryDelayMs?: number;
-    longPollIdleDelayMs?: number;
-    fleetJitter?: FleetJitter;
-    onOperationalOutcome?: (outcome: 'success' | 'failure', source: 'reconnect' | 'upload') => void;
-    onHalted?: (halt: ConnectionHalt) => void;
-    onCrashed?: (error: unknown) => void;
-}
-// support
-export type OutboundSettlement = {
-    readonly envelope: Envelope;
-    readonly outcome: 'accepted' | 'duplicate';
-} | {
-    readonly envelope: Envelope;
-    readonly outcome: 'rejected';
-    readonly reason: OutboundRefusalReason;
-};
-// support
-export declare class ConnectionManager {
-    private readonly opts;
-    private readonly fleetJitter;
-    private readonly longPoll;
-    private uploadRetryAttempt;
-    private reconnectAttempt;
-    private started;
-    private state;
-    private readonly lifetime;
-    private endSession;
-    private acceptedHarnesses;
-    private readonly helloSnapshots;
-    private refreshInventory;
-    private inFlightHelloPost;
-    private sessionGeneration;
-    private cursor;
-    private stalledAtSeq;
-    private processingChain;
-    private cursorInitialization;
-    private completionTail;
-    private readonly controlTails;
-    private readonly steerTails;
-    private readonly outbox;
-    private ingressBudget;
-    private inFlightBatch;
-    private readonly queuedIds;
-    private ephemeralBytes;
-    private readonly postAlone;
-    private readonly restingLanes;
-    private laneTimer;
-    private draining;
-    private stopped;
-    private haltReason;
-    private crashed;
-    private pendingCursorSave;
-    private readonly inFlightSeqs;
-    private readonly processedSeqs;
-    private readonly failedEnvelopes;
-    private readonly unresolvedSeqs;
-    private readonly heldSeqs;
-    private cancelPendingDrainRetry;
-    private retryAfterMs;
-    private readonly unsupportedTypes;
-    constructor(opts: ConnectionManagerOptions);
-    start(): Promise<void>;
-    advertisedHarnesses(): readonly HarnessInfo[];
-    updateHarnessInventory(harnesses: HarnessInfo[], runtimeUnavailable: readonly RuntimeUnavailableEntry[]): boolean;
-    private createHelloEnvelope;
-    private run;
-    private nextReconnectDelayMs;
-    private serveSession;
-    private breakSession;
-    private haltOnNegotiation;
-    private setState;
-    private notify;
-    private isEnded;
-    send(envelope: Envelope): void;
-    private forget;
-    private dropOldestEphemeral;
-    refreshHello(): void;
-    private drainOutbox;
-    private takeBatch;
-    private restLane;
-    private drainWhenLaneRested;
-    private drainRetryDelay;
-    isOpen(): boolean;
-    getHaltReason(): ConnectionHaltReason | undefined;
-    noteDeviceRevoked(): void;
-    noteBindingLost(reason: 'store_not_bound' | 're_pair_required'): void;
-    stop(drainTimeoutMs?: number): Promise<void>;
-    outboxLength(): number;
-    getIngressBudget(): Readonly<ActivityIngress>;
-    private waitForOutboxDrained;
-    private deliver;
-    retryTaskReceipts(taskId: string): void;
-    private dedupWatermark;
-    private process;
-    private recomputeStalledAtSeq;
-    private pendingCursorCommit;
-    private enqueueCursorPrefixCommit;
-    private noteValidationFailure;
-    private reconcileObservedPage;
-    private advanceCursor;
-    private halt;
-    private crash;
-}
 // ==== @byok-sdk/device dist/daemon/control-client.d.ts ====
 // support
 export interface ControlClientOptions {
@@ -1791,6 +1299,7 @@ export interface ControlClient {
     };
     close(): void;
 }
+// support
 export type ConnectControlResult = {
     ok: true;
     client: ControlClient;
@@ -1814,44 +1323,14 @@ import type { ServiceEnvironmentStatus } from '@byok-sdk/platform';
 import type { ServiceEnvironmentUnavailableCode } from '@byok-sdk/runtime';
 import type { RuntimeEnvironmentReport } from '@byok-sdk/runtime';
 import type { LocalAgentReleaseIdentity } from '../release-identity.js';
-import type { ControlSkillRegistryStatus, McpToolsetRegistryStatus, SkillRegistryStatus } from '@byok-sdk/runtime';
+import type { ControlSkillRegistryStatus, McpToolsetRegistryStatus } from '@byok-sdk/runtime';
 import type { AgentHomeExecutionStatus } from '../agent-home.js';
-import type { InputPreparationReceiptV1 } from '@byok-sdk/runtime';
-export declare const CONTROL_PROTOCOL_VERSION = 1;
-export declare function controlSocketPath(storeDir: string): string;
 export declare function controlEndpointPath(productId: string, storeDir: string, platform?: NodeJS.Platform): string;
 export declare function controlTokenPath(storeDir: string): string;
-export declare function randomNonceHex(): string;
-export declare function computeServerProof(token: string, clientNonce: string): string;
-export declare function computeClientAuth(token: string, serverNonce: string): string;
-// support
-export interface ServerHello {
-    v: 1;
-    hello: 'server';
-    proof: string;
-    nonce: string;
-}
-// support
-export interface ServerReady {
-    v: 1;
-    ready: true;
-}
 export declare function isRecord(value: unknown): value is Record<string, unknown>;
-export declare function parseServerHello(value: unknown): ServerHello | undefined;
-export declare function parseServerReady(value: unknown): ServerReady | undefined;
-export declare function encodeFrame(frame: unknown): string;
 export declare class ControlError extends Error {
     readonly code: string;
     constructor(code: string, message: string);
-}
-export declare const MAX_LINE_BYTES: number;
-export declare const MAX_AUTHENTICATED_REQUEST_LINE_BYTES: number;
-export declare class NdjsonLineReader {
-    private pending;
-    private maxLineBytes;
-    constructor(maxLineBytes?: number);
-    setMaxLineBytes(maxLineBytes: number): void;
-    push(chunk: Buffer): string[];
 }
 // support
 export interface ControlActiveTask {
@@ -1909,29 +1388,13 @@ export interface ControlStatusResult {
     clockSkew?: ClockSkewObservation;
     stuckStartups?: readonly StuckStartupRecord[];
 }
-export declare function toControlSkillRegistryStatus(status: SkillRegistryStatus): ControlSkillRegistryStatus;
 export interface ApprovalsListResult {
     approvals: PendingApproval[];
-}
-// support
-export interface AgentMessagePublishParams {
-    contextToken: string;
-    body: string;
-}
-export declare function parseAgentMessagePublishParams(value: unknown): AgentMessagePublishParams | undefined;
-// support
-export interface AgentResultDescribeParams {
-    contextToken: string;
 }
 export interface AgentResultDescribeResult {
     name: string;
     description: string;
     inputSchema: Record<string, unknown>;
-}
-// support
-export interface AgentResultSubmitParams {
-    contextToken: string;
-    outcome: unknown;
 }
 // support
 export interface AgentResultIssue {
@@ -1948,52 +1411,14 @@ export type AgentResultSubmitResult = {
     issues: AgentResultIssue[];
     truncated: boolean;
 };
-export declare const ASSERTION_AUDIENCE_MAX_BYTES = 256;
-export interface AssertionIssueResult {
-    assertion: unknown;
-    expiresAt: string;
-}
 // support
 export declare const ASSERTION_ISSUE_ERROR_CODES: readonly ['assertion_disabled', 'bad_request', 'audience_denied', 'shutting_down', 'revoked', 'not_paired'];
 // support
 export type AssertionIssueErrorCode = (typeof ASSERTION_ISSUE_ERROR_CODES)[number];
-export declare const TASK_ASSERTION_CONTEXT_TOKEN_MAX_BYTES = 256;
-export interface TaskAssertionIssueResult {
-    assertion: unknown;
-    expiresAt: string;
-}
+// support
 export declare const TASK_ASSERTION_ISSUE_ERROR_CODES: readonly ['assertion_disabled', 'capability_undeclared', 'bad_request', 'audience_denied', 'shutting_down', 'revoked', 'not_paired', 'context_token_invalid', 'context_revoked'];
 // support
 export type TaskAssertionIssueErrorCode = (typeof TASK_ASSERTION_ISSUE_ERROR_CODES)[number];
-// support
-export type ShutdownReason = 'unpair' | 'operator';
-// support
-export interface InputPreparationResult {
-    receipt: InputPreparationReceiptV1;
-}
-// ==== @byok-sdk/device dist/daemon/control-server.d.ts ====
-// support
-export interface ControlMethodContext {
-    emit: (event: unknown) => void;
-    signal: AbortSignal;
-}
-// support
-export type UnaryMethod = (params: unknown, signal: AbortSignal) => Promise<unknown> | unknown;
-// support
-export type StreamMethod = (params: unknown, ctx: ControlMethodContext) => Promise<void>;
-// support
-export interface ControlMethods {
-    unary: Record<string, UnaryMethod>;
-    stream: Record<string, StreamMethod>;
-}
-// support
-export interface ControlServerHandle {
-    endpoint: string;
-    readonly isServing: () => boolean;
-    stopServing(): Promise<void>;
-    close(): Promise<void>;
-    setMethods(methods: ControlMethods): void;
-}
 // ==== @byok-sdk/device dist/daemon/create-daemon.d.ts ====
 import { RuntimeAccounts } from '../accounts/runtime-accounts.js';
 import type { OutboundStatus } from './outbound-settlement.js';
@@ -2187,6 +1612,7 @@ export interface DaemonStatus {
     stuckStartups?: readonly StuckStartupRecord[];
     config: DaemonEffectiveConfig;
 }
+// support
 export interface EmbeddedPairingServer {
     readonly pairing: {
         createPairingCode(input: {
@@ -2291,136 +1717,6 @@ export declare function resolveDaemonConfig(input: Pick<DaemonInputs, 'overrides
     memoryHelper: DaemonMemoryHelperResolution;
     toolAuthorizationResolver: ToolAuthorizationResolver | undefined;
 };
-// support
-export type DaemonConfigScope = ReturnType<typeof resolveDaemonConfig>;
-// ==== @byok-sdk/device dist/daemon/create-daemon/egress.d.ts ====
-import type { AgentReliableEgressRecord } from '../agent-egress-spool.js';
-import type { AgentEgressReliableAppendResult } from '../agent-egress-controller.js';
-import type { AgentReliableEgressInput } from '../create-daemon.js';
-import type { DaemonScope } from './scope.js';
-// support
-export declare function dispatchReliableRecord(daemonScope: DaemonScope, record: AgentReliableEgressRecord): void;
-// support
-export declare function publishReliableAgentEgress(daemonScope: DaemonScope, input: AgentReliableEgressInput): Promise<AgentEgressReliableAppendResult>;
-// ==== @byok-sdk/device dist/daemon/create-daemon/functions.d.ts ====
-import { initializeInputPreparation, runInputPreparation, initializeOwnedHostedStorage } from './services.js';
-import { memberClient, startDeviceMember } from './member.js';
-import { checkServerUrl, pair, pairEmbedded, pairUnderLease, unpair, unpairUnderLease } from './pairing.js';
-import { runLifecycleMutation, replaceControlServer, notifyCapabilitySettlement, setLifecycle, halted, crashed, start, startupHaltReason, startUnderLease, stop, requestShutdown, whenOpen, whenCapabilitiesSettled } from './lifecycle.js';
-import { runStartUnderLease } from './start.js';
-import { taskContextCapabilityAvailable, applyCapabilityDeclaration, setHelloCapability, startPresenceProducer, waitForHostTaskContext, runPresenceDiscovery } from './presence.js';
-import { runShutdownSequence, performControlShutdown } from './shutdown.js';
-import { approve, reject, subscribe, tasks, readTaskMcpObservations, waitForTaskMcpObservations, reloadMcpToolsets, reportMcpToolsetObservation, reloadSkills } from './operations.js';
-import { buildStorageStatus, buildControlStatus, agentHomeExecutionStatus, outboundStatus, status } from './status.js';
-import { dispatchReliableRecord, publishReliableAgentEgress } from './egress.js';
-import type { DaemonScope } from './scope.js';
-// support
-declare const daemonFunctions: {
-    initializeInputPreparation: typeof initializeInputPreparation;
-    runInputPreparation: typeof runInputPreparation;
-    initializeOwnedHostedStorage: typeof initializeOwnedHostedStorage;
-    memberClient: typeof memberClient;
-    startDeviceMember: typeof startDeviceMember;
-    checkServerUrl: typeof checkServerUrl;
-    pair: typeof pair;
-    pairEmbedded: typeof pairEmbedded;
-    pairUnderLease: typeof pairUnderLease;
-    unpair: typeof unpair;
-    unpairUnderLease: typeof unpairUnderLease;
-    runLifecycleMutation: typeof runLifecycleMutation;
-    replaceControlServer: typeof replaceControlServer;
-    notifyCapabilitySettlement: typeof notifyCapabilitySettlement;
-    setLifecycle: typeof setLifecycle;
-    halted: typeof halted;
-    crashed: typeof crashed;
-    start: typeof start;
-    startupHaltReason: typeof startupHaltReason;
-    startUnderLease: typeof startUnderLease;
-    stop: typeof stop;
-    requestShutdown: typeof requestShutdown;
-    whenOpen: typeof whenOpen;
-    whenCapabilitiesSettled: typeof whenCapabilitiesSettled;
-    runStartUnderLease: typeof runStartUnderLease;
-    taskContextCapabilityAvailable: typeof taskContextCapabilityAvailable;
-    applyCapabilityDeclaration: typeof applyCapabilityDeclaration;
-    setHelloCapability: typeof setHelloCapability;
-    startPresenceProducer: typeof startPresenceProducer;
-    waitForHostTaskContext: typeof waitForHostTaskContext;
-    runPresenceDiscovery: typeof runPresenceDiscovery;
-    runShutdownSequence: typeof runShutdownSequence;
-    performControlShutdown: typeof performControlShutdown;
-    approve: typeof approve;
-    reject: typeof reject;
-    subscribe: typeof subscribe;
-    tasks: typeof tasks;
-    readTaskMcpObservations: typeof readTaskMcpObservations;
-    waitForTaskMcpObservations: typeof waitForTaskMcpObservations;
-    reloadMcpToolsets: typeof reloadMcpToolsets;
-    reportMcpToolsetObservation: typeof reportMcpToolsetObservation;
-    reloadSkills: typeof reloadSkills;
-    buildStorageStatus: typeof buildStorageStatus;
-    buildControlStatus: typeof buildControlStatus;
-    agentHomeExecutionStatus: typeof agentHomeExecutionStatus;
-    outboundStatus: typeof outboundStatus;
-    status: typeof status;
-    dispatchReliableRecord: typeof dispatchReliableRecord;
-    publishReliableAgentEgress: typeof publishReliableAgentEgress;
-};
-// support
-type Bound<F> = F extends (daemonScope: DaemonScope, ...args: infer A) => infer R ? (...args: A) => R : never;
-// support
-export type DaemonFunctions = {
-    readonly [K in Exclude<keyof typeof daemonFunctions, 'runLifecycleMutation'>]: Bound<(typeof daemonFunctions)[K]>;
-} & {
-    readonly runLifecycleMutation: <T>(operation: () => Promise<T>) => Promise<T>;
-};
-// ==== @byok-sdk/device dist/daemon/create-daemon/lifecycle.d.ts ====
-import { type DaemonCapabilitiesSettlement, type DaemonHalt, type DaemonLifecycle, type DaemonHaltReason } from '../daemon-lifecycle.js';
-import type { DaemonScope } from './scope.js';
-// support
-export declare function runLifecycleMutation<T>(daemonScope: DaemonScope, operation: () => Promise<T>): Promise<T>;
-// support
-export declare function replaceControlServer(daemonScope: DaemonScope, required: boolean, enrollmentOnly?: boolean): Promise<void>;
-// support
-export declare function notifyCapabilitySettlement(daemonScope: DaemonScope): void;
-// support
-export declare function setLifecycle(daemonScope: DaemonScope, next: DaemonLifecycle): void;
-// support
-export declare function whenOpen(daemonScope: DaemonScope, options: {
-    readonly signal: AbortSignal;
-}): Promise<void>;
-// support
-export declare function whenCapabilitiesSettled(daemonScope: DaemonScope, options: {
-    readonly signal: AbortSignal;
-}): Promise<DaemonCapabilitiesSettlement>;
-// support
-export declare function halted(daemonScope: DaemonScope, halt: DaemonHalt): void;
-// support
-export declare function crashed(daemonScope: DaemonScope): void;
-// support
-export declare function start(daemonScope: DaemonScope): Promise<void>;
-// support
-export declare function startupHaltReason(daemonScope: DaemonScope, err: unknown): Exclude<DaemonHaltReason, 'protocol_negotiation_failed'> | undefined;
-// support
-export declare function startUnderLease(daemonScope: DaemonScope, requestEpoch: number): Promise<void>;
-// support
-export declare function stop(daemonScope: DaemonScope, opts?: {
-    drainTimeoutMs?: number;
-    reason?: string;
-}): Promise<void>;
-// support
-export declare function requestShutdown(daemonScope: DaemonScope, reason: string, opts?: {
-    drainTimeoutMs?: number;
-    beforeTeardown?: () => Promise<void> | void;
-}): Promise<void>;
-// ==== @byok-sdk/device dist/daemon/create-daemon/member.d.ts ====
-import { type DeviceRecord } from '../store.js';
-import { E2eeMemberClient } from '../e2ee-member-client.js';
-import type { DaemonScope } from './scope.js';
-// support
-export declare function memberClient(daemonScope: DaemonScope, record: DeviceRecord, signal?: AbortSignal): E2eeMemberClient;
-// support
-export declare function startDeviceMember(daemonScope: DaemonScope, record: DeviceRecord): void;
 // ==== @byok-sdk/device dist/daemon/create-daemon/operational-config.d.ts ====
 import type { DaemonConfig } from '../create-daemon.js';
 export declare function resolveDaemonOperationalConfig(config: Pick<DaemonConfig, 'presence' | 'deviceAssertion' | 'inputPreparation'>): {
@@ -2433,93 +1729,9 @@ export declare function resolveDaemonOperationalConfig(config: Pick<DaemonConfig
     deviceAssertionTtlMs: number;
     inputPreparationLimits: import("@byok-sdk/runtime").InputPreparationLimitsPolicyV1 | undefined;
 };
-// ==== @byok-sdk/device dist/daemon/create-daemon/operations.d.ts ====
-import type { DaemonEventListener, Unsubscribe, DaemonTaskInfo } from '../observer.js';
-import type { McpToolsetConfig, McpToolsetObservation, McpToolsetReloadReceipt, SkillReloadReceipt, SkillSource } from '@byok-sdk/runtime';
-import type { DaemonScope } from './scope.js';
-import type { DaemonTaskMcpObservations } from '../task-mcp-observations.js';
-// support
-export declare function approve(daemonScope: DaemonScope, taskId: string, opts: {
-    approvalId: string;
-}): Promise<void>;
-// support
-export declare function reject(daemonScope: DaemonScope, taskId: string, opts: {
-    approvalId: string;
-    reason?: string;
-}): Promise<void>;
-// support
-export declare function subscribe(daemonScope: DaemonScope, listener: DaemonEventListener): Unsubscribe;
-// support
-export declare function tasks(daemonScope: DaemonScope): DaemonTaskInfo[];
-// support
-export declare function readTaskMcpObservations({ daemonState }: DaemonScope, taskId: string): DaemonTaskMcpObservations;
-// support
-export declare function waitForTaskMcpObservations({ daemonState }: DaemonScope, taskId: string, afterRevision: number, signal: AbortSignal): Promise<void>;
-// support
-export declare function reloadMcpToolsets(daemonScope: DaemonScope, mcpToolsets: Record<string, McpToolsetConfig> | undefined, expectedRevision: string): McpToolsetReloadReceipt;
-// support
-export declare function reportMcpToolsetObservation(daemonScope: DaemonScope, toolsetId: string, expectedDefinitionRevision: string, observation: McpToolsetObservation): void;
-// support
-export declare function reloadSkills(daemonScope: DaemonScope, skills: Record<string, SkillSource> | undefined, expectedRevision: string): SkillReloadReceipt;
-// ==== @byok-sdk/device dist/daemon/create-daemon/pairing.d.ts ====
-import { type DeviceEnrollment, type DeviceRecord } from '../store.js';
-import type { DaemonScope } from './scope.js';
-import type { EmbeddedPairingServer } from '../create-daemon.js';
-// support
-export declare function checkServerUrl(daemonScope: DaemonScope): void;
-// support
-export declare function pair(daemonScope: DaemonScope, pairingCode: string, options?: {
-    readonly verificationSecret?: string;
-    readonly replaceOtherStore?: boolean;
-}): Promise<DeviceEnrollment>;
-// support
-export declare function pairEmbedded(daemonScope: DaemonScope, server: EmbeddedPairingServer): Promise<DeviceEnrollment>;
-// support
-export declare function pairUnderLease(daemonScope: DaemonScope, pairingCode: string, verificationSecret?: string, replaceOtherStore?: boolean): Promise<DeviceRecord>;
-// support
-export declare function unpair(daemonScope: DaemonScope): Promise<void>;
-// support
-export declare function unpairUnderLease(daemonScope: DaemonScope): Promise<void>;
-// ==== @byok-sdk/device dist/daemon/create-daemon/presence.d.ts ====
-import type { CapabilityDeclaration } from '@byok-sdk/wire';
-import type { CapabilityFlag } from '@byok-sdk/wire';
-import type { DaemonScope } from './scope.js';
-// support
-export declare function taskContextCapabilityAvailable(daemonScope: DaemonScope): boolean;
-// support
-export declare function applyCapabilityDeclaration(daemonScope: DaemonScope, declaration: CapabilityDeclaration | undefined, options?: {
-    readonly refresh?: boolean;
-}): void;
-// support
-export declare function setHelloCapability(daemonScope: DaemonScope, flag: CapabilityFlag, wanted: boolean): boolean;
-// support
-export declare function startPresenceProducer(daemonScope: DaemonScope): void;
-// support
-export declare function waitForHostTaskContext(daemonScope: DaemonScope, taskId: string, signal: AbortSignal): Promise<void>;
-// support
-export declare function runPresenceDiscovery(daemonScope: DaemonScope, generation: number): void;
 // ==== @byok-sdk/device dist/daemon/create-daemon/scope.d.ts ====
-import type { Envelope } from '@byok-sdk/wire';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
-import type { RuntimeAccounts } from '../../accounts/runtime-accounts.js';
-import type { AgentReliableEgressRecord } from '../agent-egress-spool.js';
-import type { ApprovalRegistry } from '../approvals.js';
-import type { AuthManager } from '../auth-manager.js';
-import type { ControlMethods } from '../control-server.js';
 import type { AssertionIssueProbe, DaemonConfig, DaemonOverrides } from '../create-daemon.js';
-import type { DeviceMemberStatus } from '../e2ee-key-package-notice.js';
-import type { DaemonObserver } from '../observer.js';
-import type { OutboundStatus } from '../outbound-settlement.js';
-import type { RetentionRegistry } from '../retention/registry.js';
-import type { RetentionSweeper } from '../retention/sweeper.js';
-import type { TerminalCommitQueue } from '../terminal-commit-queue.js';
-import type { TaskSettlementRegistry } from '../task-settlement.js';
-import type { DaemonConfigScope } from './config.js';
-import type { DaemonFunctions } from './functions.js';
-import type { DaemonState } from './state.js';
-import type { DaemonStoreScope } from './stores.js';
-import type { DaemonWorkspaceScope } from './workspaces.js';
-import type { DaemonEffectiveConfig } from '../config-schema/effective.js';
 // support
 export interface DaemonInputs {
     readonly config: DaemonConfig;
@@ -2527,280 +1739,10 @@ export interface DaemonInputs {
     readonly overrides: DaemonOverrides;
     readonly assertionProbe: AssertionIssueProbe | undefined;
 }
-// support
-interface DaemonBodyValues {
-    readonly memberStatus: () => DeviceMemberStatus;
-    readonly retentionRegistry: RetentionRegistry;
-    readonly retentionSweeper: RetentionSweeper;
-    readonly terminalCommits: TerminalCommitQueue;
-    readonly outbound: OutboundStatus;
-    readonly observer: DaemonObserver;
-    readonly taskSettlement: TaskSettlementRegistry;
-    readonly approvalRegistry: ApprovalRegistry;
-    readonly capabilityDiscoveryTimeoutMs: number;
-    readonly pendingLateMutationBarriers: Set<Promise<void>>;
-    readonly buildAuthManager: () => AuthManager;
-    readonly daemonState: DaemonState;
-    readonly runtimeAccounts: RuntimeAccounts;
-    readonly controlMethods: ControlMethods;
-    readonly reliableEnvelopes: WeakMap<AgentReliableEgressRecord, Envelope>;
-    readonly effectiveConfig: DaemonEffectiveConfig;
-}
-export type DaemonScope = DaemonInputs & DaemonConfigScope & DaemonStoreScope & DaemonWorkspaceScope & DaemonBodyValues & DaemonFunctions;
-// ==== @byok-sdk/device dist/daemon/create-daemon/services.d.ts ====
-import { type InputPreparationService } from '../input-preparation-service.js';
-import type { InputPreparationResult } from '../control-protocol.js';
-import type { LocalTaskJournal } from '../journal/journal.js';
-import type { DaemonScope } from './scope.js';
-// support
-export declare function initializeInputPreparation(daemonScope: DaemonScope): Promise<void>;
-// support
-export declare function runInputPreparation(daemonScope: DaemonScope, call: (service: InputPreparationService) => Promise<InputPreparationResult['receipt']>): Promise<InputPreparationResult>;
-// support
-export declare function initializeOwnedHostedStorage(daemonScope: DaemonScope): LocalTaskJournal;
-// ==== @byok-sdk/device dist/daemon/create-daemon/shutdown.d.ts ====
-import type { ShutdownReason } from '../control-protocol.js';
-import type { DaemonScope } from './scope.js';
-// support
-export declare function runShutdownSequence(daemonScope: DaemonScope, reason: string, opts?: {
-    drainTimeoutMs?: number;
-}): Promise<void>;
-export declare function performControlShutdown(daemonScope: DaemonScope, reason: ShutdownReason | undefined, opts?: {
-    deferTeardown?: boolean;
-}): Promise<void>;
-// ==== @byok-sdk/device dist/daemon/create-daemon/start.d.ts ====
-import type { DaemonScope } from './scope.js';
-// support
-export declare function runStartUnderLease(daemonScope: DaemonScope, requestEpoch: number): Promise<void>;
-// ==== @byok-sdk/device dist/daemon/create-daemon/state.d.ts ====
-import type { CapabilityDeclaration } from '@byok-sdk/wire';
-import type { CapabilityFlag, HarnessInfo, RuntimeUnavailableEntry } from '@byok-sdk/wire';
-import type { ServiceEnvironmentStatus } from '@byok-sdk/platform';
-import type { RuntimeObservation } from '@byok-sdk/runtime';
-import type { AgentEgressController } from '../agent-egress-controller.js';
-import type { AuthManager } from '../auth-manager.js';
-import type { BlobClient } from '../blob-client.js';
-import type { ConnectionManager } from '../connection-manager.js';
-import type { ControlServerHandle } from '../control-server.js';
-import type { DaemonLifecycle } from '../daemon-lifecycle.js';
-import type { DaemonOwnerLease } from '../../util/daemon-owner.js';
-import type { FleetJitter } from '../deterministic-jitter.js';
-import type { DeviceMemberKeyring, MemberFreshness } from '../e2ee-keyring.js';
-import type { InputPreparationService } from '../input-preparation-service.js';
-import type { JournalIdentity, LocalTaskJournal } from '../journal/journal.js';
-import type { SqliteLocalTaskJournal } from '../journal/sqlite-journal.js';
-import type { PresencePublisher } from '../presence-publisher.js';
-import type { SealedTasks } from '../sealed-task.js';
-import type { TaskRunner } from '../task-runner.js';
-import type { ScannedRuntimeEntry } from './support.js';
-// support
-declare const reconciledOwnerLeaseBrand: unique symbol;
-// support
-export interface ReconciledOwnerLease {
-    readonly [reconciledOwnerLeaseBrand]: true;
-    readonly lease: DaemonOwnerLease;
-}
-// support
-export interface DaemonState {
-    shuttingDown: boolean;
-    retentionIdentity: JournalIdentity | undefined;
-    inputPreparationService: InputPreparationService | undefined;
-    inputPreparationInitialization: Promise<void> | undefined;
-    inputPreparationLaneOff: {
-        readonly code: 'input_preparation_record_log_unsupported';
-        readonly message: string;
-    } | undefined;
-    deviceMember: DeviceMemberKeyring | undefined;
-    memberResuming: boolean;
-    activateSealedTasks: ((keyring: DeviceMemberKeyring) => void) | undefined;
-    carriedFreshness: MemberFreshness | undefined;
-    memberAbort: AbortController | undefined;
-    memberResume: Promise<void> | undefined;
-    detachOwnedProcessGroupLedger: (() => void) | undefined;
-    fleetJitter: FleetJitter | undefined;
-    agentEgress: AgentEgressController;
-    ownedJournal: SqliteLocalTaskJournal | undefined;
-    journal: LocalTaskJournal | undefined;
-    hostedStorageInitializationBarrierComplete: boolean;
-    connection: ConnectionManager | undefined;
-    blobLifecycleAbort: AbortController | undefined;
-    sealedUploadAbort: AbortController | undefined;
-    sealedUploads: BlobClient | undefined;
-    startInProgress: boolean;
-    pendingAuthOperations: number;
-    authCancellationEpoch: number;
-    latestSealedTasks: SealedTasks | undefined;
-    latestSealIdentity: (() => string | undefined) | undefined;
-    retireSealedMember: (() => void) | undefined;
-    sealedOutputSettled: (() => Promise<void>) | undefined;
-    inputPreparationStatusAbort: AbortController | undefined;
-    lifecycle: DaemonLifecycle;
-    daemonStarted: boolean;
-    tenantRebinding: boolean;
-    runner: TaskRunner | undefined;
-    controlServerHandle: ControlServerHandle | undefined;
-    serviceEnrollmentEpoch: number | undefined;
-    serviceEnrollmentTransitioning: boolean;
-    daemonOwnerLease: DaemonOwnerLease | undefined;
-    scratchOwnerLease: DaemonOwnerLease | undefined;
-    reconciledOwnerLease: ReconciledOwnerLease | undefined;
-    presencePublisher: PresencePublisher | undefined;
-    detectedHarnessFacts: readonly HarnessInfo[];
-    detectedRuntimeUnavailable: readonly RuntimeUnavailableEntry[];
-    detectedRuntimeScan: readonly ScannedRuntimeEntry[];
-    runtimeObservations: RuntimeObservation[];
-    resolvedEnvironment: ServiceEnvironmentStatus;
-    environmentResolvedAt: string | undefined;
-    presenceDiscovery: AbortController | undefined;
-    presenceDiscoveryPass: {
-        generation: number;
-        controller: AbortController;
-        completion: Promise<void>;
-        outcome: 'pending' | 'read' | 'failed' | 'timeout' | 'aborted';
-        answered?: boolean;
-    } | undefined;
-    connectionGeneration: number;
-    helloCapabilityRevision: number;
-    acceptedHello: {
-        readonly generation: number;
-        readonly revision: number;
-        readonly capabilities: readonly CapabilityFlag[];
-    } | undefined;
-    capabilitySettlementListeners: Set<() => void>;
-    deploymentDeclaration: CapabilityDeclaration | undefined;
-    helloCapabilities: CapabilityFlag[];
-    shutdownPromise: Promise<void> | undefined;
-    startedAt: number | undefined;
-    auth: AuthManager;
-    lifecycleMutationTail: Promise<void>;
-}
-// ==== @byok-sdk/device dist/daemon/create-daemon/status.d.ts ====
-import { type ControlStorageStatus, type ControlStatusResult } from '../control-protocol.js';
-import type { AgentHomeExecutionStatus } from '../../agent-home.js';
-import type { OutboundStatus } from '../outbound-settlement.js';
-import type { DaemonStatus } from '../create-daemon.js';
-import type { DaemonScope } from './scope.js';
-// support
-export declare function buildStorageStatus(daemonScope: DaemonScope): ControlStorageStatus;
-// support
-export declare function buildControlStatus(daemonScope: DaemonScope): ControlStatusResult;
-// support
-export declare function agentHomeExecutionStatus(daemonScope: DaemonScope): AgentHomeExecutionStatus;
-// support
-export declare function outboundStatus(daemonScope: DaemonScope): OutboundStatus;
-// support
-export declare function status(daemonScope: DaemonScope): DaemonStatus;
-// ==== @byok-sdk/device dist/daemon/create-daemon/stores.d.ts ====
-import type { ProgressBatcherOptions } from '../progress-batcher.js';
-import { DeviceStore, type DeviceRecord } from '../store.js';
-import { SkillRegistry } from '../skill-registry.js';
-import { ScratchRoot } from '@byok-sdk/platform';
-import { StoragePressure } from '../retention/pressure.js';
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
-import { DeviceMemberRecords } from '../device-member-custody.js';
-import type { DeviceMemberKeyring } from '../e2ee-keyring.js';
-import type { DaemonInputs } from './scope.js';
-import type { DaemonConfigScope } from './config.js';
-// support
-export declare function composeDaemonStores(input: Pick<DaemonInputs & DaemonConfigScope, 'config' | 'overrides' | 'agentMemoryMcpEnabled' | 'resolveAgentMemoryFilesystemHelperBin' | 'toolsetRegistry' | 'agentMemoryDescribeBin'> & {
-    adapters: readonly RuntimeAdapter[];
-}): {
-    agentHomeReaderLimit: number;
-    egressPolicy: Readonly<{
-        policyRevision: string;
-        activity: {
-            delivery: "latest-value";
-            maxCoalesceMs: number;
-            maxEventBytes: number;
-        };
-        reliable: {
-            maxPendingEventsPerAgent: number;
-            maxPendingBytesPerAgent: number;
-            maxPendingBytesPerTenant: number;
-        };
-        transfers: {
-            workspace: "disabled" | {
-                maxBytes: number;
-                allowedMimeTypes: string[];
-            };
-            transcript: "disabled" | {
-                maxBytes: number;
-                allowedMimeTypes: string[];
-            };
-            artifact: "disabled" | {
-                maxBytes: number;
-                allowedMimeTypes: string[];
-            };
-        };
-    }>;
-    egressBatcherOptions: ProgressBatcherOptions | undefined;
-    presenceCadence: {
-        intervalMs: number;
-        ttlMs: number;
-        minimumIntervalMs: number;
-    };
-    deviceAssertionAudiences: Set<string> | undefined;
-    deviceAssertionTtlMs: number;
-    storeDir: string;
-    skillRegistry: SkillRegistry;
-    storageConfig: Readonly<{
-        scratchRoot: string;
-        budget: import("../retention/config.js").StorageBudget | undefined;
-        sweepIntervalMs: number;
-        pressureSweepIntervalMs: number;
-        maxDeletionsPerPass: number;
-        maxPassDurationMs: number;
-        ttlMs: Readonly<{
-            "agy-session-store": number;
-            "codex-session-store": number;
-            "confirmed-journal": number;
-            "daemon-temp": number;
-            "durable-replica": number;
-            "exec-runtime": number;
-            "exec-sdk": number;
-            "grok-session-store": number;
-            "home-temp": number;
-            "input-preparation": number;
-            "pi-session-dir": number;
-            "reader-run": number;
-            "session-ledger": number;
-            "terminal-evidence": number;
-        }>;
-    }>;
-    retentionClock: () => Date;
-    scratchRoot: ScratchRoot;
-    storagePressure: StoragePressure;
-    inputPreparationLimits: import("@byok-sdk/runtime").InputPreparationLimitsPolicyV1 | undefined;
-    preparedToolSurface: import("../prepared-tool-surface.js").PreparedToolSurfaceAssembler;
-    store: DeviceStore;
-    memberRecords: DeviceMemberRecords | undefined;
-    sealIdentityOf: (record: DeviceRecord, member: DeviceMemberKeyring | undefined) => string | undefined;
-};
-// support
-export type DaemonStoreScope = ReturnType<typeof composeDaemonStores>;
 // ==== @byok-sdk/device dist/daemon/create-daemon/support.d.ts ====
-import type { RuntimeUnavailableEntry } from '@byok-sdk/wire';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
 import type { DaemonConfigIssue } from '../config-schema/validate.js';
-import { type HarnessInfo } from '@byok-sdk/wire';
-import { type RuntimeObservation } from '@byok-sdk/runtime';
 import type { DaemonConfig } from '../create-daemon.js';
-// support
-export type ScannedRuntimeEntry = {
-    readonly kind: 'available';
-    readonly harness: HarnessInfo;
-    readonly onlyWithoutAsking: boolean;
-    readonly toolsOffCoordinator: boolean;
-} | {
-    readonly kind: 'unavailable';
-    readonly entry: RuntimeUnavailableEntry;
-};
-export declare function detectRuntimes(adapters: RuntimeAdapter[], allowlist?: readonly string[], signal?: AbortSignal, runWithoutAsking?: boolean): Promise<{
-    harnesses: HarnessInfo[];
-    observations: RuntimeObservation[];
-    runtimeUnavailable: RuntimeUnavailableEntry[];
-    scanned: ScannedRuntimeEntry[];
-}>;
 // support
 declare const CREATE_DAEMON_ONLY_KEYS: readonly [readonly ['codexSandbox', 'configure the injected Codex adapter directly'], readonly ['runtimeEnvironment', 'pass runtimeEnvironment to each injected adapter'], readonly ['runtimeInstallRoot', 'pass runtimeInstallRoot to each injected adapter'], readonly ['runtimes', 'pass the isolation options to each injected adapter']];
 export declare function injectedAdapterConfigConflicts(config: Pick<DaemonConfig, (typeof CREATE_DAEMON_ONLY_KEYS)[number][0]>): {
@@ -2808,28 +1750,6 @@ export declare function injectedAdapterConfigConflicts(config: Pick<DaemonConfig
     readonly message: string;
 }[];
 export declare function duplicateAdapterIdIssues(adapters: readonly RuntimeAdapter[]): DaemonConfigIssue[];
-// ==== @byok-sdk/device dist/daemon/create-daemon/workspaces.d.ts ====
-import { OperationalHealthTracker } from '../operational-health.js';
-import { OwnedProcessLedger } from '../owned-process-ledger.js';
-import { CursorStore } from '../cursor-store.js';
-import { AgentHomeManager, type AgentHomeLeaseManagerOptions } from '../../agent-home.js';
-import { AgentSessionHandoffStore } from '../agent-session-handoff-store.js';
-import { AgentEgressController } from '../agent-egress-controller.js';
-import type { DaemonInputs } from './scope.js';
-import type { DaemonStoreScope } from './stores.js';
-// support
-export declare function composeDaemonWorkspaces(input: Pick<DaemonInputs & DaemonStoreScope, 'storeDir' | 'config' | 'egressPolicy'> & Required<Pick<AgentHomeLeaseManagerOptions, 'settleAgentMemoryCommit' | 'reclaimsResidue'>>): {
-    logMember: (message: string) => void;
-    operationalHealth: OperationalHealthTracker;
-    ownedProcessLedger: OwnedProcessLedger;
-    cursorStore: CursorStore;
-    agentHomeManager: AgentHomeManager | undefined;
-    agentSessionHandoffs: AgentSessionHandoffStore | undefined;
-    agentContentReadPolicies: Readonly<Record<"artifact" | "transcript" | "workspace", import("../agent-content-read.js").AgentContentReadPolicySelection>>;
-    initialAgentEgress: AgentEgressController;
-};
-// support
-export type DaemonWorkspaceScope = ReturnType<typeof composeDaemonWorkspaces>;
 // ==== @byok-sdk/device dist/daemon/cursor-store.d.ts ====
 export declare class CursorStore {
     private readonly storeDir;
@@ -2840,22 +1760,6 @@ export declare class CursorStore {
     clear(serverUrl: string, deviceId: string): Promise<void>;
 }
 // ==== @byok-sdk/device dist/daemon/daemon-errors.d.ts ====
-import type { DeviceMetadata } from './device-credential-store.js';
-export declare class DeviceStoreBindingMismatchError extends Error {
-    readonly code: 'device_store_not_bound';
-    readonly stored: {
-        readonly deviceId: string;
-        readonly tenantId: string;
-    };
-    readonly bound: {
-        readonly deviceId: string;
-        readonly tenantId: string;
-    } | undefined;
-    constructor(stored: DeviceMetadata, bound: DeviceMetadata | undefined);
-}
-export declare class PairingAttemptRefusedError extends Error {
-    constructor();
-}
 export declare class EmbeddedPairingError extends Error {
     readonly reason: 'enrollment_missing' | 'device_unknown' | 're_pair_required' | 'store_not_bound';
     constructor(reason: 'enrollment_missing' | 'device_unknown' | 're_pair_required' | 'store_not_bound', options?: {
@@ -2864,6 +1768,7 @@ export declare class EmbeddedPairingError extends Error {
 }
 // ==== @byok-sdk/device dist/daemon/daemon-lifecycle.d.ts ====
 import type { CapabilityFlag } from '@byok-sdk/wire';
+// support
 export declare const DAEMON_HALT_REASONS: readonly [
 'unpaired',
 're_pair_required',
@@ -3099,7 +2004,6 @@ export interface DaemonTurnRecord {
     totalTokens?: number;
 }
 export type DaemonRecordKind = DaemonRecord['kind'];
-export declare const DAEMON_RECORD_KINDS: readonly DaemonRecordKind[];
 export declare function isDaemonRecordKind(value: unknown): value is DaemonRecordKind;
 // support
 export interface DaemonRecordProjector {
@@ -3108,15 +2012,6 @@ export interface DaemonRecordProjector {
 }
 export declare function parseEnvironmentRecord(value: unknown): ServiceEnvironmentRecord | undefined;
 export declare function createDaemonRecordProjector(): DaemonRecordProjector;
-// ==== @byok-sdk/device dist/daemon/deterministic-jitter.d.ts ====
-// support
-export type JitterDomain = 'reconnect' | 'upload' | 'maintenance';
-// support
-export type FleetBackoffDomain = Exclude<JitterDomain, 'maintenance'>;
-// support
-export interface FleetJitter {
-    delay(domain: FleetBackoffDomain, attempt: number, baseMs: number): number;
-}
 // ==== @byok-sdk/device dist/daemon/device-credential-provider.d.ts ====
 import { DeviceCredentialStore, type DeviceCredentialConfig } from './device-credential-store.js';
 // support
@@ -3159,6 +2054,7 @@ export interface DeviceMemberCustodyBackend {
     replace(entry: DeviceMemberEntry, value: string, signal?: AbortSignal): Promise<void>;
     delete(entry: DeviceMemberEntry, signal?: AbortSignal): Promise<void>;
 }
+// support
 export declare class DeviceMemberKeyStore implements MemberKeyStore {
     #private;
     private readonly custody;
@@ -3217,175 +2113,7 @@ export interface DeviceMemberStateStore {
     delete(signal?: AbortSignal): Promise<void>;
 }
 // ==== @byok-sdk/device dist/daemon/device-member.d.ts ====
-import { type MemberChainEntryV1, type MemberChainState, type MemberKeyBundleV1, type MemberKeys } from '@byok-sdk/wire/sealed-payload';
-import type { DeviceMemberState } from './device-member-custody.js';
 export declare const PAIRING_VERIFICATION_TTL_MS: number;
-// support
-export interface DeviceMemberSession {
-    readonly keys: MemberKeys;
-    readonly member: MemberKeyBundleV1;
-    readonly anchor: NonNullable<DeviceMemberState['anchor']>;
-    readonly state: MemberChainState;
-    readonly entries: readonly MemberChainEntryV1[];
-    readonly hashes: readonly string[];
-}
-// support
-export interface DeviceMemberLog {
-    (message: string): void;
-}
-// ==== @byok-sdk/device dist/daemon/device-proof-signer.d.ts ====
-import { type DeviceProofEnvelopeV1 } from '@byok-sdk/wire';
-import { type DeviceEnrollmentIdentity } from './store.js';
-// support
-export interface DeviceProofRequest {
-    readonly method: string;
-    readonly path: string;
-    readonly operation: string;
-    readonly resource: string;
-    readonly requestId: string;
-    readonly body: Uint8Array;
-    readonly issuedAt?: string;
-    readonly expiresAt?: string;
-    readonly nonce?: string;
-}
-// support
-export interface DeviceProofSigner {
-    sign(request: DeviceProofRequest): Promise<DeviceProofEnvelopeV1>;
-}
-// support
-export interface CreateStoredDeviceProofSignerOptions {
-    readonly productId: string;
-    readonly deviceCredentials?: import('./device-credential-store.js').DeviceCredentialConfig;
-    readonly storeDir?: string;
-    readonly nativeAssetRoot?: string;
-    readonly identity: Pick<DeviceEnrollmentIdentity, 'tenantId' | 'deviceId' | 'proofKeyId' | 'proofKeyEpoch'>;
-    readonly operations: readonly string[];
-    readonly clock?: () => Date;
-}
-// support
-export interface HostDeviceProofSigner extends DeviceProofSigner {
-    readonly operations: readonly string[];
-}
-export declare function createStoredDeviceProofSigner(options: CreateStoredDeviceProofSignerOptions): HostDeviceProofSigner;
-// ==== @byok-sdk/device dist/daemon/e2ee-key-package-notice.d.ts ====
-import type { DeviceMemberKeyring } from './e2ee-keyring.js';
-// support
-export type DeviceMemberStatus = 'resuming' | 'none' | DeviceMemberKeyring;
-// ==== @byok-sdk/device dist/daemon/e2ee-keyring.d.ts ====
-import { type MemberKeyBundleV1, type ScopeKeyPackageOpenResult, type SealedCategory, type SealedContentHeaderV2 } from '@byok-sdk/wire/sealed-payload';
-import type { DeviceMemberRecords, MemberChainPoint } from './device-member-custody.js';
-import { type DeviceMemberLog, type DeviceMemberSession } from './device-member.js';
-import { type E2eeMemberClient } from './e2ee-member-client.js';
-import type { SealedScopeKeyring, SealingKey } from './sealed-task.js';
-// support
-export interface ScopeKey {
-    readonly scopeKey: Uint8Array;
-    readonly keyId: string;
-    readonly sender: string;
-}
-// support
-type ScopeFailure = 'scope_unknown' | 'not_a_scope_member' | 'scope_shared_with_device' | 'key_package_sender_invalid';
-// support
-export type ScopeKeyFetchFailure = 'member_lost' | ScopeFailure | 'key_package_missing' | Extract<ScopeKeyPackageOpenResult, {
-    ok: false;
-}>['reason'];
-// support
-export type ScopeKeyFetchResult = {
-    readonly ok: true;
-    readonly key: ScopeKey;
-} | {
-    readonly ok: false;
-    readonly reason: ScopeKeyFetchFailure;
-};
-// support
-type P256PublicJwk = MemberKeyBundleV1['signingPublicJwk'];
-// support
-export type KemRotationFailure = 'member_lost'
- | 'kem_epoch_unknown'
- | 'rotate_entry_invalid'
- | 'scope_epochs_exceeded'
- | 'key_package_missing'
- | 'rewrap_unverified'
- | 'chain_moved';
-// support
-export type KemRotationResult = {
-    readonly ok: true;
-    readonly epoch: number;
-} | {
-    readonly ok: false;
-    readonly reason: KemRotationFailure;
-};
-// support
-export interface MemberFreshness {
-    readonly tenantId: string;
-    readonly deviceId: string;
-    readonly memberId: string;
-    readonly points: ReadonlyMap<string, ReadonlyMap<number, MemberChainPoint>>;
-    readonly rotated: ReadonlyMap<string, number>;
-}
-// support
-export interface DeviceMemberKeyringOptions {
-    readonly records: DeviceMemberRecords;
-    readonly client: E2eeMemberClient;
-    readonly tenantId: string;
-    readonly deviceId: string;
-    readonly log: DeviceMemberLog;
-    readonly signal: AbortSignal;
-    readonly requestTimeoutMs?: number;
-    readonly onLost?: () => void;
-    readonly carried?: MemberFreshness;
-    readonly kemRotation?: () => boolean;
-}
-// support
-export declare class DeviceMemberKeyring implements SealedScopeKeyring {
-    #private;
-    private readonly options;
-    constructor(session: DeviceMemberSession, options: DeviceMemberKeyringOptions);
-    get session(): DeviceMemberSession | undefined;
-    cached(scopeId: string, epoch: number): ScopeKey | undefined;
-    catchUp(): Promise<void>;
-    fetch(scopeId: string, epoch: number): Promise<ScopeKeyFetchResult>;
-    scopeCategories(scopeId: string): Promise<readonly SealedCategory[] | undefined>;
-    openingKey(scope: {
-        readonly id: string;
-        readonly epoch: number;
-    }): Promise<Uint8Array | undefined>;
-    senderKey(header: SealedContentHeaderV2): Promise<P256PublicJwk | undefined>;
-    acceptHeader(header: SealedContentHeaderV2): Promise<boolean>;
-    sealingKey(scopeId: string, minEpoch: number): Promise<SealingKey | undefined>;
-    rotateKem(): Promise<KemRotationResult>;
-    retire(): MemberFreshness | undefined;
-    kemRotationSettled(): Promise<void>;
-    checkKemRotation(): void;
-}
-// ==== @byok-sdk/device dist/daemon/e2ee-member-client.d.ts ====
-import type { MemberChainEntryV1, MemberKeyBundleV1, ScopeKeyPackage } from '@byok-sdk/wire/sealed-payload';
-import type { AuthManager } from './auth-manager.js';
-import type { DeviceProofSigner } from './device-proof-signer.js';
-// support
-export interface E2eeMemberClientOptions {
-    readonly serverUrl: string;
-    readonly auth: AuthManager;
-    readonly signer: DeviceProofSigner;
-    readonly signal?: AbortSignal;
-}
-// support
-export declare class E2eeMemberClient {
-    #private;
-    private readonly options;
-    constructor(options: E2eeMemberClientOptions);
-    register(member: MemberKeyBundleV1, mac: string, signal?: AbortSignal): Promise<void>;
-    putKeyPackages(packages: readonly ScopeKeyPackage[], signal?: AbortSignal): Promise<void>;
-    appendChain(entries: readonly MemberChainEntryV1[], signal?: AbortSignal): Promise<void>;
-    readChain(afterSeq: number, signal?: AbortSignal): Promise<readonly unknown[]>;
-    readChainFrom(afterSeq: number, signal?: AbortSignal): Promise<readonly unknown[]>;
-    readPairingMac(signal?: AbortSignal): Promise<unknown>;
-    readKeyPackages(scopeId: string, epoch: number, signal?: AbortSignal): Promise<readonly unknown[]>;
-    readOwnKeyPackages(scopeId: string, afterEpoch: number, signal?: AbortSignal): Promise<{
-        readonly packages: ReadonlyMap<number, unknown>;
-        readonly scopeHeadEpoch: number | undefined;
-    }>;
-}
 // ==== @byok-sdk/device dist/daemon/enrollment-clear.d.ts ====
 import { type DeviceEnrollmentStatusOptions } from './store.js';
 import { type DeviceCredentialBackend } from './device-credential-store.js';
@@ -3406,31 +2134,17 @@ type EnrollmentClearOverrides = {
     readonly deviceCredentials?: DeviceCredentialBackend;
     readonly replaceOtherStore?: boolean;
 };
-export declare function inspectDeviceEnrollmentClear(options: DeviceEnrollmentStatusOptions & {
-    readonly storeDir: string;
-}, overrides?: EnrollmentClearOverrides): Promise<{
-    ok: true;
-} | {
-    ok: false;
-    code: 'store_owned' | 'store_not_bound';
-}>;
 export declare function clearDeviceEnrollment(options: DeviceEnrollmentStatusOptions & {
     readonly storeDir: string;
 }, overrides?: EnrollmentClearOverrides): Promise<void>;
-// ==== @byok-sdk/device dist/daemon/enrollment-gate.d.ts ====
-import { type PathMutationGate } from '@byok-sdk/platform';
-import type { AuthManager } from './auth-manager.js';
-export declare function acquireEnrollmentGate(productId: string, signal?: AbortSignal): Promise<PathMutationGate>;
-export declare function writeUnderBinding<T>(auth: AuthManager, write: () => Promise<T>, signal: AbortSignal): Promise<T>;
 // ==== @byok-sdk/device dist/daemon/execution-record.d.ts ====
-import type { AgentEvent } from '@byok-sdk/wire';
-import type { RuntimeAdapterDescriptor } from '@byok-sdk/runtime';
-import type { DeclaredSessionMembers } from './session-contract.js';
 // support
 export type ExecutionRecordStatus = 'complete' | 'partial' | 'unknown';
+// support
 export type ExecutionRecordGap = 'unpaired_tool_call' | 'orphan_tool_result' | 'duplicate_tool_result' | 'synthetic_tool_result' | 'decode_dropped' | 'unmapped_frame' | 'stream_ended_early' | 'no_turn_end' | 'spill_unstored';
 // support
 export type ExecutionRecordUnknown = 'source_not_declared' | 'evidence_missing' | 'evidence_overflow';
+// support
 export interface ExecutionRecord {
     taskId: string;
     terminal: 'complete' | 'failed' | 'cancelled';
@@ -3441,25 +2155,6 @@ export interface ExecutionRecord {
         count: number;
     }>;
     unknownReason?: ExecutionRecordUnknown;
-}
-export declare const MAX_OPEN_TOOL_CALLS = 4096;
-export declare class ExecutionRecordAccumulator {
-    private readonly taskId;
-    private readonly source;
-    private readonly evidence;
-    private readonly open;
-    private readonly answered;
-    private readonly counts;
-    private turnEnded;
-    private streamEndedEarly;
-    private overflowed;
-    constructor(taskId: string, source: RuntimeAdapterDescriptor['trajectoryEvidence'],
-    evidence: DeclaredSessionMembers['evidence']);
-    observe(event: AgentEvent): void;
-    streamEnded(): void;
-    finish(terminal: ExecutionRecord['terminal']): ExecutionRecord;
-    private openCall;
-    private answerCall;
 }
 // ==== @byok-sdk/device dist/daemon/host-layout.d.ts ====
 export declare class HostLayoutInputError extends Error {
@@ -3489,189 +2184,17 @@ export interface HostLayout {
     readonly agentHomes: string;
     readonly logDir: string;
 }
-export declare function defaultStoreDir(productId: string, homeDir?: string, platform?: NodeJS.Platform): string;
 export declare function serviceLogDir(storeDir: string, platform?: NodeJS.Platform): string;
 export declare function resolveHostLayout(options: HostLayoutOptions): HostLayout;
-// ==== @byok-sdk/device dist/daemon/input-preparation-service.d.ts ====
-import { type InputPreparationBindingV1, type InputPreparationCancelParamsV1, type InputPreparationLookupParamsV1, type InputPreparationReceiptV1, type InputPreparationRequestV1, type InputPreparationRuntimeIdentityV1 } from '@byok-sdk/runtime';
-import { InputPreparationStore } from './input-preparation-store.js';
-// support
-export interface InputPreparationCallOptions {
-    readonly deadlineAt?: number;
-    readonly signal?: AbortSignal;
-}
-// support
-export interface InputPreparationService {
-    open(): Promise<void>;
-    collectExpired(nowMs: number, limit: number): Promise<{
-        artifactsRemoved: number;
-        recordsRemoved: number;
-        bytesReclaimed: number;
-    }>;
-    authorizeAgentMemory(binding: InputPreparationBindingV1): Promise<void>;
-    prepare(request: InputPreparationRequestV1, options?: InputPreparationCallOptions): Promise<InputPreparationReceiptV1>;
-    lookup(params: InputPreparationLookupParamsV1): Promise<InputPreparationReceiptV1>;
-    cancel(params: InputPreparationCancelParamsV1): Promise<InputPreparationReceiptV1>;
-    stop(): Promise<void>;
-    readonly runtime: InputPreparationRuntimeIdentityV1;
-    readonly store: InputPreparationStore;
-}
-// ==== @byok-sdk/device dist/daemon/input-preparation-store.d.ts ====
-import { INPUT_PREPARATION_ARTIFACT_FORMAT, INPUT_PREPARATION_RECORD_FORMAT, INPUT_PREPARATION_VERSION, type InputPreparationArtifactSummaryV1, type InputPreparationBindingV1, type InputPreparationCounterEvidenceV1, type InputPreparationModelV1, type InputPreparationPinV1, type InputPreparationProjectionV1, type InputPreparationResidualKeyV1, type InputPreparationStateV1 } from '@byok-sdk/runtime';
-// support
-export declare const INPUT_PREPARATION_RECORD_VERSION = 11;
-// support
-export interface InputPreparationRecordKey {
-    readonly scopeId: string;
-    readonly agentRef: string;
-    readonly requestId: string;
-}
-// support
-export interface InputPreparationRecord {
-    readonly format: typeof INPUT_PREPARATION_RECORD_FORMAT;
-    readonly version: typeof INPUT_PREPARATION_RECORD_VERSION;
-    readonly recordId: string;
-    readonly key: InputPreparationRecordKey;
-    readonly requestDigest: string;
-    readonly state: InputPreparationStateV1;
-    readonly binding: InputPreparationBindingV1;
-    readonly model: InputPreparationModelV1;
-    readonly artifact?: InputPreparationArtifactSummaryV1;
-    readonly requestContentTextOnly?: boolean;
-    readonly counter?: InputPreparationCounterEvidenceV1;
-    readonly artifactBytes: number;
-    readonly counterCalls: number;
-    readonly detail?: string;
-    readonly createdAt: string;
-    readonly updatedAt: string;
-    readonly artifactExpiresAt: string;
-    readonly recordExpiresAt: string;
-    readonly pin?: InputPreparationPinV1;
-}
-// support
-export interface InputPreparationArtifact {
-    readonly format: typeof INPUT_PREPARATION_ARTIFACT_FORMAT;
-    readonly version: typeof INPUT_PREPARATION_VERSION;
-    readonly recordId: string;
-    readonly requestDigest: string;
-    readonly envelopeDigest: string;
-    readonly toolManifestDigest: string;
-    readonly requestBody: string;
-    readonly counterProjection: string;
-    readonly projection: InputPreparationProjectionV1;
-    readonly residual: readonly InputPreparationResidualKeyV1[];
-    readonly envelope: unknown;
-}
-// support
-export interface InputPreparationStoreOptions {
-    readonly storeDir: string;
-    readonly retentionMs: number;
-    readonly retryHorizonMs: number;
-    readonly now?: () => number;
-}
-// support
-export interface ReserveInput {
-    readonly key: InputPreparationRecordKey;
-    readonly requestDigest: string;
-    readonly binding: InputPreparationBindingV1;
-    readonly model: InputPreparationModelV1;
-    readonly maxInFlight: number;
-}
-// support
-export interface ArtifactCommitBounds {
-    readonly maxScopeAggregateBytes: number;
-}
-// support
-export interface CounterReservationBounds extends ArtifactCommitBounds {
-    readonly maxCounterCallsPerScope: number;
-}
-// support
-export interface ArtifactCommitInput {
-    readonly recordId: string;
-    readonly artifact: InputPreparationArtifact;
-    readonly summary: InputPreparationArtifactSummaryV1;
-    readonly requestContentTextOnly: boolean;
-    readonly bounds: ArtifactCommitBounds;
-}
-// support
-export interface CounterReservationInput extends ArtifactCommitInput {
-    readonly bounds: CounterReservationBounds;
-}
-// support
-export type ReserveOutcome = {
-    readonly kind: 'created';
-    readonly record: InputPreparationRecord;
-} | {
-    readonly kind: 'existing';
-    readonly record: InputPreparationRecord;
-};
-// support
-export type PinOutcome = {
-    readonly kind: 'pinned';
-    readonly record: InputPreparationRecord;
-} | {
-    readonly kind: 'occupied';
-    readonly record: InputPreparationRecord;
-};
-// support
-export interface RecordPatch {
-    readonly state?: InputPreparationStateV1;
-    readonly artifact?: InputPreparationArtifactSummaryV1;
-    readonly counter?: InputPreparationCounterEvidenceV1;
-    readonly artifactBytes?: number;
-    readonly counterCalls?: number;
-    readonly detail?: string;
-}
-// support
-export interface ScopeUsage {
-    readonly artifactBytes: number;
-    readonly counterCalls: number;
-    readonly liveRecords: number;
-}
-// support
-export declare class InputPreparationStore {
-    private readonly options;
-    private readonly root;
-    private readonly artifactDir;
-    private readonly now;
-    private log;
-    private records;
-    private tail;
-    private opened;
-    constructor(options: InputPreparationStoreOptions);
-    open(): Promise<void>;
-    private replay;
-    revalidate(): Promise<void>;
-    close(): void;
-    private assertOpen;
-    private enqueue;
-    private append;
-    reserve(input: ReserveInput): Promise<ReserveOutcome>;
-    update(recordId: string, patch: RecordPatch): Promise<InputPreparationRecord>;
-    get(recordId: string): InputPreparationRecord | undefined;
-    find(key: InputPreparationRecordKey): InputPreparationRecord | undefined;
-    list(): readonly InputPreparationRecord[];
-    scopeUsage(scopeId: string): ScopeUsage;
-    inFlightCount(nowMs?: number): number;
-    private artifactPath;
-    commitCounterReservation(input: CounterReservationInput): Promise<InputPreparationRecord>;
-    commitPreparedArtifact(input: ArtifactCommitInput): Promise<InputPreparationRecord>;
-    private commitArtifact;
-    artifactPathOf(record: InputPreparationRecord): string;
-    pin(recordId: string, pin: InputPreparationPinV1): Promise<PinOutcome>;
-    unpin(recordId: string, taskId: string): Promise<InputPreparationRecord>;
-    gc(nowMs?: number, preserveInFlight?: boolean, limit?: number, onRemoval?: (bytes: number) => void): Promise<{
-        artifactsRemoved: number;
-        recordsRemoved: number;
-    }>;
-}
 // ==== @byok-sdk/device dist/daemon/journal/journal.d.ts ====
 export declare function journalHash(bytes: string): string;
+// support
 export interface JournalIdentity {
     readonly tenantId: string;
     readonly productId: string;
     readonly deviceId: string;
 }
+// support
 export interface ReceivedEnvelopeRecord {
     readonly identity: JournalIdentity;
     readonly envelopeId: string;
@@ -3823,30 +2346,10 @@ export declare class JournalCorruptError extends Error {
         cause?: unknown;
     });
 }
-export declare class JournalIntegrityError extends Error {
-    readonly taskId: string;
-    constructor(taskId: string, cause: unknown);
-}
 // ==== @byok-sdk/device dist/daemon/journal/sqlite-journal.d.ts ====
 import { type AdmissionRecord, type CompactOptions, type CompactResult, type JournalIdentity, type JournalReceipt, type LocalStorageUsage, type LocalTaskJournal, type LocalTerminalRecord, type LocalTransitionRecord, type RecoverableTask, type RecoveryOutcome, type ReceivedEnvelopeRecord, type WithheldOfferRecord, type WithheldOfferTask } from './journal.js';
-import { type JournalOpenFaultSeam } from '@byok-sdk/store/sqlite';
 export declare const JOURNAL_DB_FILENAME = "daemon.db";
 export declare const JOURNAL_QUARANTINE_DIRNAME = "quarantine";
-export declare const DEFAULT_JOURNAL_BUSY_TIMEOUT_MS = 5000;
-export type JournalFaultStep = 'append:before-begin' | 'append:after-envelope' | 'append:after-task' | 'append:after-receipt' | 'append:before-commit' | 'append:after-commit' | 'admission:before-commit' | 'transition:before-commit' | 'execution:before-commit' | 'terminal:before-commit' | 'terminal:after-commit' | 'recovery:after-commit' | 'confirm:before-commit' | 'confirm:after-commit' | 'replace:before-commit' | 'replace:after-commit' | 'recovery:before-commit' | 'cleanup:before-commit' | 'prune:before-commit'
- | 'batch:commit';
-// support
-export interface JournalFaultSeam {
-    onStep?(step: JournalFaultStep): void;
-    exitWorkerAt?: JournalFaultStep | 'open';
-    workerOpenTimeoutMs?: number;
-}
-// support
-export interface JournalTestFaults {
-    readonly faults?: JournalFaultSeam;
-    readonly openFaults?: JournalOpenFaultSeam;
-}
-export declare function openJournalWithFaultsForTests(options: SqliteLocalTaskJournalOptions, faults: JournalTestFaults): SqliteLocalTaskJournal;
 // support
 export interface SqliteLocalTaskJournalOptions {
     readonly storeDir: string;
@@ -3886,140 +2389,14 @@ export declare class SqliteLocalTaskJournal implements LocalTaskJournal {
     compact(options: CompactOptions): Promise<CompactResult>;
     close(): Promise<void>;
 }
-// ==== @byok-sdk/device dist/daemon/long-poll-transport.d.ts ====
-import { type ActivityIngress, type Envelope, type OutboundRefusalReason } from '@byok-sdk/wire';
-import { AuthManager } from './auth-manager.js';
-import { ReplayCursorTooOldError } from './replay-cursor.js';
-// support
-export interface LongPollClientOptions {
-    serverUrl: string;
-    auth: AuthManager;
-    getCursor: () => number | undefined;
-    onEnvelope: (envelope: Envelope) => boolean | void;
-    onIngress?: (ingress: ActivityIngress) => void;
-    onLoopFailure?: () => void;
-    onRetryAfter?: (delayMs: number) => void;
-    onRevoked?: () => void;
-    onReplayCursorTooOld?: (error: ReplayCursorTooOldError) => void;
-    onValidationFailedSeq?: (seq: number) => void;
-    onPageObserved?: (observation: {
-        readonly afterSeq: number;
-        readonly pageCursor: number;
-        readonly presentSeqs: ReadonlySet<number>;
-        readonly empty: boolean;
-    }) => void;
-    isStalled?: () => boolean;
-    retryDelayMs?: number;
-    retryDelayForAttempt?: (attempt: number, baseDelayMs: number) => number;
-    onOperationalOutcome?: (outcome: 'success' | 'failure') => void;
-    idleDelayMs?: number;
-}
-// support
-export type CorrelatedOutcome = {
-    readonly id: string;
-    readonly outcome: 'accepted' | 'duplicate';
-} | {
-    readonly id: string;
-    readonly outcome: 'rejected';
-    readonly reason: OutboundRefusalReason;
-};
-// support
-export interface MessageBatchPostResult {
-    readonly ingress?: ActivityIngress;
-    readonly outcomes: readonly CorrelatedOutcome[];
-    readonly accepted: number;
-    readonly rejected?: number;
-}
-// support
-export interface MessageBatchRefusal {
-    readonly refusedStatus: number;
-}
-export declare class LongPollClient {
-    private readonly opts;
-    private running;
-    private loopAbortController;
-    private readonly warnedValidationFailureSeqs;
-    private readonly warnedRouteFailures;
-    private readonly eventsEndpoint;
-    private readonly messagesEndpoint;
-    constructor(opts: LongPollClientOptions);
-    private warnRouteFailure;
-    private noteRevoked;
-    start(): void;
-    stop(): void;
-    postBatch(envelopes: Envelope[], signal?: AbortSignal): Promise<MessageBatchPostResult | MessageBatchRefusal | undefined>;
-    private loop;
-    private noteRetryAfter;
-    private failLoop;
-}
-// ==== @byok-sdk/device dist/daemon/mcp-tools-probe.d.ts ====
-import type { McpServerConfig } from '@byok-sdk/runtime';
-import type { McpServerObservation } from '@byok-sdk/runtime';
-// support
-export interface McpToolsProbeOptions {
-    label?: string;
-    timeoutMs?: number;
-    env: Readonly<Record<string, string>>;
-}
-export declare function probeMcpServer(serverName: string, server: Readonly<McpServerConfig>, options: McpToolsProbeOptions): Promise<McpServerObservation>;
 // ==== @byok-sdk/device dist/daemon/memory-guidance.d.ts ====
 export declare const AGENT_MEMORY_GUIDANCE: string;
 export declare function prependAgentMemoryGuidance(instruction: string): string;
-// ==== @byok-sdk/device dist/daemon/native-sessions/io.d.ts ====
-import type { NativeSessionsIO } from './renderer.js';
-export declare const nativeSessionsIO: NativeSessionsIO;
-// ==== @byok-sdk/device dist/daemon/native-sessions/renderer.d.ts ====
-// support
-export interface NativeSessionFile {
-    readonly size: number;
-    read(offset: number, length: number, signal: AbortSignal): Promise<Uint8Array>;
-    close(): Promise<void>;
-}
-// support
-export interface NativeSessionsIO {
-    lstat(file: string, signal: AbortSignal): Promise<{
-        readonly kind: 'directory' | 'file' | 'symlink' | 'other';
-    }>;
-    realpath(file: string, signal: AbortSignal): Promise<string>;
-    list(directory: string, signal: AbortSignal): AsyncIterable<string>;
-    open(file: string, signal: AbortSignal): Promise<NativeSessionFile>;
-}
-// support
-export interface NativeSessionsInput {
-    readonly home: string;
-    readonly sessionDir: string;
-    readonly window: {
-        readonly fromMs: number;
-        readonly toMs: number;
-    };
-    readonly signal: AbortSignal;
-    readonly deadlineMs: number;
-    readonly io: NativeSessionsIO;
-}
-// support
-export interface NativeSessionsCounts {
-    ledgers: number;
-    files: number;
-    skippedFiles: number;
-    skippedRecords: number;
-    calls: number;
-    omittedCalls: number;
-    bytesRead: number;
-    skippedFilesByReason: Partial<Record<SkipReason, number>>;
-}
-// support
-export interface NativeSessionsOutput {
-    readonly jsonLine: string;
-    readonly counts: Readonly<NativeSessionsCounts>;
-}
-// support
-type SkipReason = 'bad_line' | 'oversized_record' | 'unknown_version' | 'id_mismatch' | 'cwd_mismatch' | 'ledger_mismatch' | 'ambiguous_session' | 'session_missing';
-export declare function renderNativeSessions(input: NativeSessionsInput): Promise<NativeSessionsOutput>;
 // ==== @byok-sdk/device dist/daemon/observer.d.ts ====
 import type { RetentionClassId, RetentionTrigger, SweepReport } from './retention/registry.js';
 import type { ToolAuthorizationDecision, ToolFileAccess, ToolReminder } from '@byok-sdk/runtime';
 import { type TaskState } from '@byok-sdk/kernel';
-import { type AgentEvent, type BlobRef, type Envelope, type OfferAdmissionTimings } from '@byok-sdk/wire';
+import { type AgentEvent, type BlobRef, type OfferAdmissionTimings } from '@byok-sdk/wire';
 import type { DaemonLifecycle } from './daemon-lifecycle.js';
 import type { ExecutionRecord } from './execution-record.js';
 import type { RuntimeObservation } from '@byok-sdk/runtime';
@@ -4201,6 +2578,7 @@ export type DaemonEvent = ({
 };
 // support
 export type AssertionLane = 'device' | 'task';
+// support
 export type DaemonEventListener = (event: DaemonEvent) => void;
 // support
 export type Unsubscribe = () => void;
@@ -4215,67 +2593,10 @@ export interface DaemonTaskInfo {
     delivery?: 'rejected';
     updatedAt: string;
 }
-export declare const MAX_TRACKED_TASKS = 2000;
-export declare class DaemonObserver {
-    private readonly listeners;
-    private readonly taskInfo;
-    private readonly approvalIdByEnvelope;
-    private readonly pendingApprovalIdByTask;
-    private readonly heldExecutionRecords;
-    subscribe(listener: DaemonEventListener): Unsubscribe;
-    tasks(): DaemonTaskInfo[];
-    handleInboundEnvelope(envelope: Envelope): void;
-    captureOutboundApproval(envelope: Envelope): void;
-    handleOutboundEnvelope(envelope: Envelope): void;
-    noteOutboundRejected(envelope: Envelope, rejection: OutboundRejection): void;
-    noteLifecycle(lifecycle: DaemonLifecycle): void;
-    notePaired(deviceId: string): void;
-    noteUnpaired(): void;
-    noteRuntimesDetected(runtimes: RuntimeObservation[]): void;
-    noteEnvironmentResolved(status: ServiceEnvironmentStatus, ts?: string): void;
-    noteShutdownRequested(reason: string): void;
-    noteShutdownComplete(reason: string, undeliveredOutboxCount?: number): void;
-    noteDeviceAssertion(event: {
-        result: 'issued';
-        lane?: AssertionLane;
-        taskId?: string;
-        audience: string;
-        jti: string;
-        expiresAt: string;
-    } | {
-        result: 'denied';
-        lane?: AssertionLane;
-        taskId?: string;
-        reason: string;
-        audience?: string;
-    }): void;
-    noteToolReminder(reminder: ToolReminder): void;
-    noteToolAuthorizationDecision(decision: ToolAuthorizationDecision): void;
-    noteFileScopeAudit(event: Omit<Extract<DaemonEvent, {
-        kind: 'file-scope';
-    }>, 'kind' | 'ts'>): void;
-    noteStaleApprovalDecision(taskId: string, decision: 'approve' | 'reject', reason?: string): void;
-    noteRuntimeDisposalFailure(event: {
-        taskId: string;
-        runtimeId: string;
-        stage: 'signal' | 'quiescence' | 'cleanup';
-        reason: string;
-    }): void;
-    noteExecutionRecord(record: ExecutionRecord): void;
-    private releaseExecutionRecord;
-    noteApprovalDispatched(taskId: string, approvalId: string): void;
-    private upsertTask;
-    private evictIfNeeded;
-    noteRetentionSweep(report: SweepReport): void;
-    noteRetentionFailure(trigger: RetentionTrigger, classId: RetentionClassId, code: string, taskId?: string, path?: string): void;
-    private emit;
-}
 // ==== @byok-sdk/device dist/daemon/operational-health.d.ts ====
 import { promises as fs } from 'node:fs';
 // support
 export type OperationalHealthState = 'healthy' | 'degraded' | 'recovering';
-// support
-export type OperationalFailureSource = 'reconnect' | 'upload' | 'maintenance' | 'lifecycle';
 export declare const OPERATIONAL_HEALTH_FILENAME = "operational-health.json";
 export declare const MAX_OPERATIONAL_HEALTH_FILE_BYTES: number;
 // support
@@ -4322,28 +2643,6 @@ export type OperationalHealthSnapshot = {
     availability: 'unavailable';
     reason: string;
 };
-// support
-export interface OperationalHealthOptions {
-    windowMs?: number;
-    failureThreshold?: number;
-    maxFailures?: number;
-    maxCrashes?: number;
-    clock?: () => Date;
-    runId?: () => string;
-    pid?: number;
-}
-export declare class OperationalHealthTracker {
-    #private;
-    constructor(storeDir: string, options?: OperationalHealthOptions);
-    startRun(): Promise<OperationalHealthSnapshot>;
-    noteControlEndpoint(refusal: Omit<NonNullable<Extract<OperationalHealthFileInspection, {
-        status: 'valid';
-    }>['controlEndpointRefusal']>, 'at'> | undefined): Promise<void>;
-    recordFailure(source: OperationalFailureSource): Promise<void>;
-    recordSuccess(_source: OperationalFailureSource): Promise<void>;
-    markCleanStop(): Promise<void>;
-    snapshot(): OperationalHealthSnapshot;
-}
 declare function inspectOperationalHealthHandle(handle: Awaited<ReturnType<typeof fs.open>>, expected?: import('node:fs').BigIntStats): Promise<Exclude<OperationalHealthFileInspection, {
     status: 'missing';
 }>>;
@@ -4370,7 +2669,7 @@ export interface OutboundStatus {
 }
 // ==== @byok-sdk/device dist/daemon/owned-process-ledger.d.ts ====
 import { type OwnedProcessGroupLedger, type OwnedProcessGroupReap, type OwnedProcessGroupRecord } from '@byok-sdk/platform';
-export declare const OWNED_PROCESSES_DIRECTORY = "owned-processes";
+// support
 export interface OwnedProcessReconciliation extends Omit<OwnedProcessGroupReap, 'ended' | 'survivors'> {
     recorded: number;
 }
@@ -4387,122 +2686,6 @@ export declare class OwnedProcessLedger implements OwnedProcessGroupLedger {
     adopted(record: OwnedProcessGroupRecord): Promise<void>;
     disposed(record: OwnedProcessGroupRecord): Promise<void>;
     reconcile(): Promise<OwnedProcessReconciliation>;
-}
-// ==== @byok-sdk/device dist/daemon/prepared-tool-surface.d.ts ====
-import type { PreparedAgentMemoryMode } from '@byok-sdk/wire';
-import { type PreparedAgentMemoryHelper, type PreparedAgentMemoryState } from '@byok-sdk/runtime';
-import { type InputPreparationToolV1 } from '@byok-sdk/runtime';
-import { type McpStdioServerConfig } from '@byok-sdk/runtime';
-import { probeMcpServer } from './mcp-tools-probe.js';
-import { type McpToolsetRegistry } from './toolset-registry.js';
-// support
-export type PreparedToolSurfaceRefusalCode =
-'unsupported_input'
- | 'toolsets_unobservable';
-// support
-export interface PreparedToolSurfaceRefusal {
-    readonly ok: false;
-    readonly code: PreparedToolSurfaceRefusalCode;
-    readonly detail: string;
-    readonly message: string;
-}
-// support
-export interface PreparedToolServerBinding {
-    readonly serverName: string;
-    readonly toolsetId: string;
-    readonly server: Readonly<McpStdioServerConfig>;
-}
-// support
-export interface PreparedToolBinding {
-    readonly agentMemory: PreparedAgentMemoryMode;
-    readonly requiredToolsets: readonly string[];
-    readonly toolsetDefinitionRevisions: Readonly<Record<string, string>>;
-    readonly servers: readonly PreparedToolServerBinding[];
-    readonly toolBindingDigest: string;
-    readonly launchEnv: Readonly<Record<string, string>>;
-}
-export interface PreparedToolSurface {
-    readonly memory: PreparedAgentMemoryState | null;
-    readonly tools: readonly InputPreparationToolV1[];
-    readonly toolExecutors: Readonly<Record<string, string>>;
-    readonly observationDigest: string;
-    readonly toolBindingDigest: string;
-    readonly toolNames: readonly string[];
-    readonly toolsetDefinitionRevisions: Readonly<Record<string, string>>;
-}
-// support
-export type PreparedToolBindingResult = {
-    readonly ok: true;
-    readonly binding: PreparedToolBinding;
-} | PreparedToolSurfaceRefusal;
-// support
-export type PreparedToolSurfaceResult = {
-    readonly ok: true;
-    readonly surface: PreparedToolSurface;
-} | PreparedToolSurfaceRefusal;
-// support
-export interface PreparedToolSurfaceAssembler {
-    resolveBinding(input: {
-        readonly requiredToolsets: readonly string[];
-        readonly agentMemory: PreparedAgentMemoryMode;
-    }): Promise<PreparedToolBindingResult>;
-    assemble(input: PreparedToolSurfaceInput): Promise<PreparedToolSurfaceResult>;
-}
-// support
-export interface PreparedToolSurfaceInput {
-    readonly terminalProjection?: import('@byok-sdk/wire').TerminalProjectionSelection;
-    readonly agentMemory: PreparedAgentMemoryMode;
-    readonly requiredToolsets: readonly string[];
-    readonly runtimeIdentity: string;
-}
-// support
-export interface PreparedToolSurfaceDeps {
-    readonly memoryAvailable?: () => boolean;
-    readonly agentMemoryDescribe?: PreparedAgentMemoryHelper;
-    readonly toolsetRegistry: Pick<McpToolsetRegistry, 'snapshot' | 'status' | 'recordObservedTools'>;
-    readonly runtimeEnv?: () => Promise<Readonly<Record<string, string>>>;
-    readonly projectMcpEnvironment?: (env: Readonly<Record<string, string>>) => Readonly<Record<string, string>>;
-    readonly probe?: typeof probeMcpServer;
-    readonly probeTimeoutMs?: number;
-}
-export declare function createPreparedToolSurfaceAssembler(deps: PreparedToolSurfaceDeps): PreparedToolSurfaceAssembler;
-// ==== @byok-sdk/device dist/daemon/presence-publisher.d.ts ====
-import { type HarnessInfo, type RuntimeUnavailableEntry, type ToolsetId } from '@byok-sdk/wire';
-import type { AuthManager } from './auth-manager.js';
-// support
-export interface PresencePublisherOptions {
-    serverUrl: string;
-    auth: AuthManager;
-    getConfiguredToolsets?: () => readonly ToolsetId[];
-    clientVersion?: string;
-    harnesses?: readonly HarnessInfo[];
-    runtimeUnavailable?: readonly RuntimeUnavailableEntry[];
-    protocolVersions?: readonly number[];
-    intervalMs?: number;
-    ttlMs?: number;
-    minimumIntervalMs?: number;
-    onDegraded?: (reason: string) => void;
-}
-// support
-export declare class PresencePublisher {
-    private readonly opts;
-    private readonly url;
-    private readonly intervalMs;
-    private readonly minimumIntervalMs;
-    private timer;
-    private running;
-    private inFlight;
-    private pendingRefresh;
-    private lastPublishedAt;
-    private stoppedPermanently;
-    constructor(opts: PresencePublisherOptions);
-    start(): void;
-    stop(): void;
-    private remainingMinimumIntervalMs;
-    private scheduleSoon;
-    private schedule;
-    private beat;
-    private stopPermanently;
 }
 // ==== @byok-sdk/device dist/daemon/progress-batcher.d.ts ====
 // support
@@ -4559,26 +2742,15 @@ export declare class McpRemoteOAuth {
     connect(serverUrl: string, signal?: AbortSignal): Promise<McpRemoteClient>;
     disconnect(serverUrl: string): Promise<void>;
 }
-// ==== @byok-sdk/device dist/daemon/replay-cursor.d.ts ====
-// support
-export declare class ReplayCursorTooOldError extends Error {
-    readonly recoverableFrom?: number | undefined;
-    constructor(recoverableFrom?: number | undefined);
-}
 // ==== @byok-sdk/device dist/daemon/resolve-agent-memory-mcp-bin.d.ts ====
 // support
 export interface ResolvedAgentMemoryMcpBin {
     readonly command: string;
     readonly args: readonly string[];
 }
-// ==== @byok-sdk/device dist/daemon/result-reply-failure.d.ts ====
-// support
-export type ResultReplyFailure = 'required-reply-result-missing' | 'required-reply-result-unreadable';
 // ==== @byok-sdk/device dist/daemon/retention/config.d.ts ====
 import { type ExpiringClassId } from './registry.js';
-export declare class LocalStorageConfigError extends Error {
-    constructor(field: string, reason?: string);
-}
+// support
 export interface StorageBudgetInput {
     maxStoreBytes: number;
     minFreeBytes: number;
@@ -4636,69 +2808,23 @@ export declare function resolveStorageConfig(storeDir: string, input?: StorageCo
         "terminal-evidence": number;
     }>;
 }>;
-// support
-export type ResolvedStorageConfig = ReturnType<typeof resolveStorageConfig>;
 // ==== @byok-sdk/device dist/daemon/retention/pressure.d.ts ====
-import type { StorageBudget } from './config.js';
 // support
 export type StoragePressureState = 'normal' | 'pressure' | 'hard-pressure' | 'emergency';
-export declare class LocalStorageEmergencyError extends Error {
-    constructor(reason: string);
-}
-export declare class StoragePressure {
-    readonly budget?: StorageBudget | undefined;
-    state: StoragePressureState;
-    private failure?;
-    constructor(budget?: StorageBudget | undefined);
-    update(usedBytes: number, freeBytes: number): void;
-    noteAckCriticalFailure(reason: string): void;
-    admissionGuard(): {
-        admit: true;
-        reason?: undefined;
-        retryable?: undefined;
-    } | {
-        admit: false;
-        reason: string;
-        retryable: boolean;
-    };
-    assertAckCriticalAllowed(): void;
-}
-// ==== @byok-sdk/device dist/daemon/retention/producers.d.ts ====
-import type { AgentHomeManager } from '../../agent-home.js';
-import type { DurableReplicaRetentionOps } from '@byok-sdk/runtime';
-import { type AgentSessionHandoffStore } from '../agent-session-handoff-store.js';
-import type { InputPreparationService } from '../input-preparation-service.js';
-import type { JournalIdentity, LocalTaskJournal } from '../journal/journal.js';
-import { type ResolvedStorageConfig } from './config.js';
-import { RetentionRegistry } from './registry.js';
-import { type ScratchRoot } from '@byok-sdk/platform';
-import { type RetentionLimits } from './runtime-accounting.js';
-// support
-interface ProducerOptions {
-    readonly storeDir: string;
-    readonly scratch: ScratchRoot;
-    readonly config: ResolvedStorageConfig;
-    readonly journal: () => LocalTaskJournal | undefined;
-    readonly identity: () => JournalIdentity | undefined;
-    readonly preparation: () => InputPreparationService | undefined;
-    readonly durableReplica?: DurableReplicaRetentionOps;
-    readonly home?: AgentHomeManager;
-    readonly handoffs?: AgentSessionHandoffStore;
-    readonly piSessionDir?: string;
-    readonly agySessionStore?: string;
-    readonly clock: () => Date;
-    readonly usageScanLimit?: number;
-    readonly limits?: RetentionLimits;
-}
-export declare function createRetentionRegistry(options: ProducerOptions): RetentionRegistry;
 // ==== @byok-sdk/device dist/daemon/retention/registry.d.ts ====
+// support
 export declare const EXPIRING_CLASS_IDS: readonly ['exec-sdk', 'daemon-temp', 'exec-runtime', 'durable-replica', 'input-preparation', 'confirmed-journal', 'reader-run', 'home-temp', 'session-ledger', 'terminal-evidence', 'pi-session-dir', 'agy-session-store', 'codex-session-store', 'grok-session-store'];
+// support
 export declare const PROTECTED_CLASS_IDS: readonly ['journal', 'quarantine', 'owned-processes', 'durable-replica-live', 'agent-content', 'byok-authority', 'agent-home-lease', 'store-authority', 'runtime-session-external'];
+// support
 export type ExpiringClassId = typeof EXPIRING_CLASS_IDS[number];
+// support
 export type ProtectedClassId = typeof PROTECTED_CLASS_IDS[number];
+// support
 export type RetentionClassId = ExpiringClassId | ProtectedClassId;
 // support
 export type RetentionTrigger = 'startup' | 'periodic' | 'pressure' | 'home-lease';
+// support
 export interface ClassUsage {
     readonly classId: RetentionClassId;
     readonly protected: boolean;
@@ -4719,65 +2845,6 @@ export interface SweepReport {
     readonly busyHomes: number;
     readonly durationMs: number;
 }
-export interface SweepBudget {
-    readonly now: Date;
-    readonly trigger: RetentionTrigger;
-    available(): boolean;
-    remaining(): number;
-    removed(bytes: number): void;
-    truncate(): void;
-    busy(home: string): void;
-    report(classId: RetentionClassId, code: string, path: string): void;
-}
-// support
-export type RetentionBound = {
-    readonly kind: 'ttl';
-    readonly ttlMs: number;
-    readonly maxEntries?: number;
-} | {
-    readonly kind: 'count';
-    readonly maxEntries: number;
-    readonly per: 'agent-home';
-} | {
-    readonly kind: 'exempt';
-    readonly reason: string;
-    readonly cleanedBy: 'sdk' | 'host' | 'operator';
-    readonly api: string;
-};
-// support
-export type ProtectedRetentionBound = Exclude<RetentionBound, {
-    readonly kind: 'ttl';
-}>;
-export declare const PROTECTED_CLASS_BOUNDS: Readonly<Record<ProtectedClassId, ProtectedRetentionBound>>;
-export interface ClassAuthority {
-    readonly roots: readonly string[];
-    readonly owner: 'sdk' | 'host';
-    readonly scope: 'store' | 'agent-home' | 'replica' | 'host';
-    readonly bound: RetentionBound;
-}
-// support
-export type RetentionClass = {
-    readonly authority: ClassAuthority;
-} & ({
-    readonly id: ExpiringClassId;
-    measure(): Promise<ClassUsage>;
-    sweep(budget: SweepBudget): Promise<void>;
-} | {
-    readonly id: ProtectedClassId;
-    measure(): Promise<ClassUsage>;
-    readonly sweep?: never;
-});
-export declare class RetentionRegistry {
-    private readonly dispose;
-    private readonly beforeMeasure;
-    private readonly prepareMaintenance;
-    readonly classes: readonly RetentionClass[];
-    constructor(classes: readonly RetentionClass[], dispose?: () => Promise<void>, beforeMeasure?: () => void, prepareMaintenance?: (budget: SweepBudget, underPressure: boolean) => Promise<void>);
-    prepare(budget: SweepBudget, underPressure: boolean): Promise<void>;
-    close(): Promise<void>;
-    sweep(id: ExpiringClassId, budget: SweepBudget): Promise<void>;
-    measure(): Promise<ClassUsage[]>;
-}
 // ==== @byok-sdk/device dist/daemon/retention/runtime-accounting.d.ts ====
 export interface RetentionLimits {
     readonly passInspections: number;
@@ -4785,12 +2852,8 @@ export interface RetentionLimits {
     readonly shares: Readonly<Record<'exec-runtime' | 'exec-sdk' | 'daemon-temp' | 'reader-run', number>>;
     readonly homeDeletionWindowMs: number;
 }
-export declare const RETENTION_LIMITS: RetentionLimits;
-export declare const runtimeReclaimedBytes: WeakMap<object, number>;
 // ==== @byok-sdk/device dist/daemon/retention/sweeper.d.ts ====
-import type { ResolvedStorageConfig } from './config.js';
-import { type ClassUsage, type RetentionClassId, type RetentionTrigger, type SweepReport, RetentionRegistry } from './registry.js';
-import { StoragePressure } from './pressure.js';
+import { type ClassUsage, type SweepReport } from './registry.js';
 // support
 export interface RetentionTimers {
     setTimeout(handler: () => void, ms: number): unknown;
@@ -4804,150 +2867,6 @@ export interface RetentionSnapshot {
     readonly lastSweep: SweepReport | null;
 }
 export declare function unmeasuredRetentionSnapshot(): RetentionSnapshot;
-// support
-export interface RetentionSweeperOptions {
-    readonly config: ResolvedStorageConfig;
-    readonly registry: RetentionRegistry;
-    readonly pressure: StoragePressure;
-    readonly freeBytes: () => Promise<number>;
-    readonly clock?: () => Date;
-    readonly timers?: RetentionTimers;
-    readonly jitter: (sequence: number, baseMs: number) => number;
-    readonly onSweep?: (report: SweepReport) => void;
-    readonly onFailure?: (trigger: RetentionTrigger, classId: RetentionClassId, code: string, taskId?: string, path?: string) => void;
-}
-export declare class RetentionSweeper {
-    private readonly options;
-    private timer;
-    private running?;
-    private stopped;
-    private sequence;
-    private readonly clock;
-    private readonly timers;
-    private status;
-    constructor(options: RetentionSweeperOptions);
-    snapshot(): RetentionSnapshot;
-    runPass(trigger: RetentionTrigger): Promise<SweepReport>;
-    private pass;
-    start(): void;
-    private arm;
-    stop(): Promise<void>;
-}
-// ==== @byok-sdk/device dist/daemon/runtime-capabilities.d.ts ====
-import type { RuntimeCapabilities as ProtocolRuntimeCapabilities } from '@byok-sdk/wire';
-import type { RuntimeCapabilities } from '@byok-sdk/runtime';
-export declare function toRuntimeInfoCapabilities(caps: RuntimeCapabilities): ProtocolRuntimeCapabilities;
-// ==== @byok-sdk/device dist/daemon/runtime-start.d.ts ====
-import type { RuntimeAdapterDescriptor, RuntimeOperationStartInput, Session } from '@byok-sdk/runtime';
-import { type DeclaredSessionMembers } from './session-contract.js';
-// support
-export interface OwnedRuntime {
-    readonly session: Session;
-    readonly members: DeclaredSessionMembers;
-}
-export declare function startOwnedRuntime(start: (input: RuntimeOperationStartInput) => Promise<Session>, input: RuntimeOperationStartInput, descriptor: RuntimeAdapterDescriptor, signal: AbortSignal, timeoutMs: number): Promise<OwnedRuntime>;
-// ==== @byok-sdk/device dist/daemon/sealed-task.d.ts ====
-import { type MemberKeyBundleV1, type SealedCategory, type SealedContentHeaderV2, type SealedContentOpenFailure, sealContent } from '@byok-sdk/wire/sealed-payload';
-import { type AgentMessagePublishSealedPayload, type BlobRef, type Envelope, type InputImageBlobRef } from '@byok-sdk/wire';
-// support
-export interface SealingKey {
-    readonly scopeKey: Uint8Array;
-    readonly epoch: number;
-    readonly sender: Parameters<typeof sealContent>[0]['sender'];
-    readonly chainHead: {
-        readonly seq: number;
-        readonly hash: string;
-    };
-}
-// support
-export interface SealedScopeKeyring {
-    scopeCategories(scopeId: string): Promise<readonly SealedCategory[] | undefined>;
-    openingKey(scope: {
-        readonly id: string;
-        readonly epoch: number;
-    }): Promise<Uint8Array | undefined>;
-    senderKey(header: SealedContentHeaderV2): Promise<MemberKeyBundleV1['signingPublicJwk'] | undefined>;
-    acceptHeader(header: SealedContentHeaderV2): Promise<boolean>;
-    sealingKey(scopeId: string, minEpoch: number): Promise<SealingKey | undefined>;
-}
-// support
-export interface SealedCiphertextBlobs {
-    download(ref: BlobRef): Promise<Uint8Array>;
-    upload(ciphertext: Uint8Array): Promise<BlobRef>;
-}
-// support
-export interface SealedTasksOptions {
-    readonly keyring: SealedScopeKeyring;
-    readonly tenantId: string;
-    readonly deviceId: string;
-    readonly blobs: SealedCiphertextBlobs;
-}
-// support
-export type SealedOfferOpenResult = {
-    readonly ok: true;
-    readonly offer: Envelope;
-} | {
-    readonly ok: false;
-    readonly code: SealedContentOpenFailure;
-};
-// support
-export declare class SealedTasks {
-    #private;
-    private readonly options;
-    constructor(options: SealedTasksOptions);
-    sealsOutput(taskId: string | undefined): boolean;
-    isSealed(taskId: string | undefined): boolean;
-    sealsMessages(taskId: string | undefined): boolean;
-    sealsInput(taskId: string | undefined): boolean;
-    sealsOutbound(envelope: Envelope): boolean;
-    openOffer(envelope: Envelope): Promise<SealedOfferOpenResult>;
-    applySteer(envelope: Envelope, apply: (text: string, images?: readonly InputImageBlobRef[]) => Promise<void>): Promise<void>;
-    sealOutbound(envelope: Envelope): Promise<Envelope | undefined>;
-    settled(): Promise<void>;
-    sealArtifact(taskId: string, artifact: {
-        readonly name: string;
-        readonly contentType: string;
-        readonly inline: string;
-    }): Promise<Envelope | undefined>;
-    sealRecovered(offer: Envelope, terminal: Envelope, sealable?: boolean): Promise<Envelope>;
-    plainOf(envelope: Envelope): Envelope;
-    sealPublish(taskId: string, draft: {
-        readonly messageId: string;
-        readonly cursor: number;
-        readonly body: string;
-        readonly maxBytes: number;
-    }): Promise<AgentMessagePublishSealedPayload['sealed']>;
-    refusedReplacement(refused: Envelope, reason: string | undefined): Envelope | undefined;
-    unsealable(envelope: Envelope, categories: readonly SealedCategory[]): Envelope | undefined;
-}
-// ==== @byok-sdk/device dist/daemon/session-contract.d.ts ====
-import type { AgentEvent } from '@byok-sdk/wire';
-import type { RuntimeAdapterDescriptor, Session, SessionEvidence } from '@byok-sdk/runtime';
-// support
-export interface DeclaredSessionMembers {
-    readonly progressStartsMessage?: (event: Extract<AgentEvent, {
-        type: 'progress';
-    }>) => boolean;
-    readonly evidence?: (() => SessionEvidence) | 'missing';
-}
-export declare function bindDeclaredSessionMembers(descriptor: RuntimeAdapterDescriptor, session: Session): DeclaredSessionMembers;
-// ==== @byok-sdk/device dist/daemon/skill-projection.d.ts ====
-import type { ProjectedSkill } from '@byok-sdk/runtime';
-import type { ResolvedSkillSnapshot } from './skill-registry.js';
-// support
-export declare const SKILL_PROJECTION_INTEGRITY_REASONS: readonly ['target_unsafe', 'root_missing', 'root_unsafe', 'symlink_detected', 'hardlink_detected', 'unexpected_entry', 'unexpected_file', 'file_missing', 'file_size_mismatch', 'file_hash_mismatch', 'file_changed_during_read', 'path_unsafe'];
-// support
-export type SkillProjectionIntegrityReason = (typeof SKILL_PROJECTION_INTEGRITY_REASONS)[number];
-export declare class SkillProjectionIntegrityError extends Error {
-    readonly reason: SkillProjectionIntegrityReason;
-    readonly skillId: string;
-    readonly filePath: string | undefined;
-    constructor(reason: SkillProjectionIntegrityReason, skillId: string, message: string, options?: {
-        readonly cause?: unknown;
-        readonly filePath?: string;
-    });
-}
-export declare function projectResolvedSkills(skills: readonly ResolvedSkillSnapshot[], targetRootDir: string): Promise<readonly ProjectedSkill[]>;
 // ==== @byok-sdk/device dist/daemon/skill-registry.d.ts ====
 import { type ContentHash } from '@byok-sdk/kernel';
 import { type SkillId } from '@byok-sdk/wire';
@@ -5015,6 +2934,7 @@ export interface StuckStartupRecord {
 import { type EnsureSecureDirOptions } from '@byok-sdk/platform';
 import { type DeviceCredentialBackend, type DeviceCredentialConfig, type DeviceMetadata } from './device-credential-store.js';
 export type { DeviceRecord } from './device-credential-store.js';
+// support
 export interface DeviceEnrollment {
     readonly deviceId: string;
 }
@@ -5033,24 +2953,6 @@ export type DeviceEnrollmentStatus = {
 } | {
     state: 're_pair_required';
 };
-// support
-export interface DeviceEnrollmentIdentity {
-    readonly tenantId: string;
-    readonly deviceId: string;
-    readonly proofKeyId: string;
-    readonly proofKeyEpoch: number;
-}
-// support
-export type DeviceEnrollmentIdentityStatus = {
-    readonly state: 'unpaired';
-} | {
-    readonly state: 're_pair_required';
-} | ({
-    readonly state: 'paired';
-} & DeviceEnrollmentIdentity);
-export declare class DeviceRecordRePairRequiredError extends Error {
-    constructor();
-}
 export declare class DeviceStore {
     readonly productId: string;
     readonly credentials: DeviceCredentialBackend;
@@ -5067,7 +2969,6 @@ export declare class DeviceStore {
     private openBounded;
 }
 export declare function readDeviceEnrollmentStatus(options: DeviceEnrollmentStatusOptions): Promise<DeviceEnrollmentStatus>;
-export declare function readDeviceEnrollmentIdentity(options: DeviceEnrollmentStatusOptions): Promise<DeviceEnrollmentIdentityStatus>;
 // ==== @byok-sdk/device dist/daemon/task-mcp-observations.d.ts ====
 // support
 export interface DaemonTaskMcpServerBinding {
@@ -5103,301 +3004,9 @@ export type DaemonTaskMcpObservations = {
 } | {
     readonly status: 'unavailable';
 };
-// ==== @byok-sdk/device dist/daemon/task-runner.d.ts ====
-import type { Envelope } from '@byok-sdk/wire';
-import type { AgentRef } from '../agent-home.js';
-import type { AgentMemoryAuditWarning } from './agent-memory.js';
-import type { ApprovalDecision, ApprovalKind } from './approvals.js';
-import type { AgentResultDescribeParams, AgentResultDescribeResult, AgentResultSubmitParams, AgentResultSubmitResult, TaskQueueWatermark } from './control-protocol.js';
-import type { StuckStartupRecord } from './startup-ownership.js';
-import type { DaemonTaskMcpObservations } from './task-mcp-observations.js';
-import type { HostToolsetContextLookup, TaskRunnerDeps } from './task-runner/deps.js';
-export declare class TaskRunner {
-    private readonly ctx;
-    constructor(deps: TaskRunnerDeps);
-    get activeTaskCount(): number;
-    getStuckStartups(): readonly StuckStartupRecord[];
-    getQueueWatermarks(): TaskQueueWatermark[];
-    hasPublishedExecutionRecord(taskId: string): boolean;
-    offerHasOwner(taskId: string): boolean;
-    declineExpiredSealedOffer(envelope: Extract<Envelope, {
-        type: 'task.offer';
-    }>): Promise<void>;
-    publishAgentMessage(input: {
-        readonly contextToken: string;
-        readonly body: string;
-    }): Promise<{
-        messageId: string;
-        state: 'staged' | 'pending';
-    }>;
-    describeAgentResult(input: AgentResultDescribeParams): AgentResultDescribeResult;
-    submitAgentResult(input: AgentResultSubmitParams): Promise<AgentResultSubmitResult>;
-    recallAgentMemory(input: {
-        readonly contextToken: string;
-        readonly path: string;
-        readonly ifRevision?: string;
-    }): Promise<{
-        path: string;
-        revision: string;
-        content: string;
-        auditWarning?: AgentMemoryAuditWarning;
-    }>;
-    saveAgentMemory(input: {
-        readonly contextToken: string;
-        readonly op: 'replace' | 'delete';
-        readonly path: string;
-        readonly expectedRevision: string;
-        readonly content?: string;
-    }): Promise<{
-        path: string;
-        revision?: string;
-        deleted: boolean;
-    }>;
-    recoverAgentMessageOutboxes(agentsRoot: string, resultFailureTasks?: ReadonlyMap<string, {
-        agentRef: AgentRef;
-        contract: string;
-    }>, isCancelled?: (taskId: string) => Promise<boolean>): Promise<void>;
-    hasPendingRecoveredAgentMessage(taskId: string): boolean;
-    cancelRecoveredAgentMessage(taskId: string, persist: () => Promise<void>): Promise<void>;
-    recoveredAgentMessageState(taskId: string): 'pending' | 'held' | 'refused' | 'missing';
-    retryRecoveredAgentMessages(): void;
-    stopAcceptingOffers(): void;
-    readTaskMcpObservations(taskId: string): DaemonTaskMcpObservations;
-    waitForTaskMcpObservations(taskId: string, afterRevision: number, signal: AbortSignal): Promise<void>;
-    closeTaskMcpObservations(): void;
-    shutdownActiveTasks(reason: string, interruptTimeoutMs?: number): Promise<void>;
-    handleEnvelope(envelope: Envelope): Promise<void>;
-    hostToolsetContext(contextToken: string): HostToolsetContextLookup;
-    requestApproval(taskId: string, summary: string, signal?: AbortSignal, kind?: ApprovalKind): Promise<{
-        approved: boolean;
-        reason?: string;
-    }>;
-    resolveApprovalLocally(taskId: string, approvalId: string, decision: ApprovalDecision, reason?: string): Promise<void>;
-    retryTerminalFinalization(taskId: string): Promise<void>;
-    waitForHomeProjectionFinalizations(agentRef: AgentRef, signal: AbortSignal): Promise<void>;
-}
-// ==== @byok-sdk/device dist/daemon/task-runner/deps.d.ts ====
-import type { ActivityIngress, AgentEgressPolicy, Envelope, HarnessInfo, RuntimeId, TaskOfferPlainPayload } from '@byok-sdk/wire';
-import type { AgentHomeManager, AgentRef } from '../../agent-home.js';
-import type { FileScopeAudit } from '@byok-sdk/runtime';
-import type { InputPreparationBindingV1, InputPreparationRuntimeIdentityV1 } from '@byok-sdk/runtime';
-import type { McpServerObservation } from '@byok-sdk/runtime';
-import type { LocalAgentReleaseIdentity } from '../../release-identity.js';
-import type { RuntimeDisposalStage } from '@byok-sdk/platform';
-import type { ToolAuthorizationDecision, ToolAuthorizationResolver, ToolReminder } from '@byok-sdk/runtime';
-import type { McpServerConfig, McpStdioServerConfig, RuntimeAdapter } from '@byok-sdk/runtime';
-import type { AgentEgressController } from '../agent-egress-controller.js';
-import type { AgentMemoryCommitStore } from '../agent-memory-commit.js';
-import type { AgentSessionHandoffStore, AgentTerminalCause } from '../agent-session-handoff-store.js';
-import type { ApprovalDecision, ApprovalRegistry } from '../approvals.js';
-import type { BlobClient, BlobResolver } from '../blob-client.js';
-import type { ExecutionRecord } from '../execution-record.js';
-import type { InputPreparationStore } from '../input-preparation-store.js';
-import type { McpToolsProbeOptions } from '../mcp-tools-probe.js';
-import type { ProgressBatcherOptions } from '../progress-batcher.js';
-import type { ResolvedAgentMemoryMcpBin } from '../resolve-agent-memory-mcp-bin.js';
-import type { ResultReplyFailure } from '../result-reply-failure.js';
-import type { ScratchRoot } from '@byok-sdk/platform';
-import type { SealedTasks } from '../sealed-task.js';
-import type { SkillRegistrySnapshot } from '../skill-registry.js';
-import type { TaskRuntimeOwnership } from '../task-settlement.js';
-import type { McpToolsetRegistrySnapshot, RecordMcpToolsetObservedTools } from '../toolset-registry.js';
-// support
-type ResolvedAgentMessageMcpBin = ResolvedAgentMemoryMcpBin;
-// support
-export type AcceptedOfferPayload = TaskOfferPlainPayload;
-// support
-export interface TaskRunnerOfferCliSkill {
-    readonly binDir: string;
-    readonly skillId: string;
-    readonly skillDir: string;
-}
-// support
-export interface TaskRunnerOfferOptions {
-    readonly resourceFolders?: readonly {
-        readonly path: string;
-        readonly access: 'read' | 'write';
-    }[];
-    readonly mcpToolRules?: readonly import('@byok-sdk/runtime').HostMcpToolRule[];
-    readonly authorizeMcpToolCall?: import('../create-daemon.js').HostMcpToolAuthorizer;
-    readonly cliSkills?: readonly TaskRunnerOfferCliSkill[];
-    readonly nativeArtifacts?: import('@byok-sdk/runtime').NativeArtifactHost;
-}
-export interface TaskRunnerDeps {
-    readonly nativeSessions?: {
-        readonly sessionDir: string;
-    };
-    adapters: RuntimeAdapter[];
-    advertisedHarnesses: () => readonly HarnessInfo[];
-    accountConfigDir?: (runtime: string, accountId: string) => string | undefined;
-    runtimeAllowlist?: string[];
-    runtimePreference?: RuntimeId[];
-    getMcpToolsetSnapshot?: () => Pick<McpToolsetRegistrySnapshot, 'toolsets' | 'definitionRevisions' | 'resolveMcpConnection'>;
-    recordMcpToolsetObservedTools?: RecordMcpToolsetObservedTools;
-    getSkillSnapshot?: () => SkillRegistrySnapshot;
-    inputPreparationLane?: {
-        readonly store: InputPreparationStore;
-        readonly authorizeAgentMemory: (binding: InputPreparationBindingV1) => Promise<void>;
-        readonly open: () => Promise<void>;
-        readonly runtime: InputPreparationRuntimeIdentityV1;
-        readonly policyRevision: string;
-    };
-    agentHome?: AgentHomeManager;
-    maxConcurrentReaderAttemptsPerAgentHome?: number;
-    maxConcurrentTasks?: number;
-    defaultMaxDurationMs?: number;
-    agentEgressPolicy?: Readonly<AgentEgressPolicy>;
-    agentEgress?: AgentEgressController;
-    agentSessionHandoffs?: AgentSessionHandoffStore;
-    deviceId: string;
-    send: (envelope: Envelope) => void;
-    awaitTerminalCommit?: (taskId: string) => Promise<void>;
-    beforeClaim?: (taskId: string, runtime: string) => Promise<void>;
-    awaitClaimSettlement: (taskId: string, claimId: string, signal: AbortSignal) => Promise<{
-        readonly outcome: 'accepted' | 'duplicate';
-    } | {
-        readonly outcome: 'rejected';
-        readonly reason: string;
-    } | undefined>;
-    blobClient: BlobResolver;
-    inputImages?: Pick<BlobClient, 'downloadBlob'>;
-    batcherOptions?: ProgressBatcherOptions;
-    runtimeOwnership?: TaskRuntimeOwnership;
-    onRuntimeDisposalFailure?: (event: {
-        taskId: string;
-        runtimeId: string;
-        stage: RuntimeDisposalStage;
-        reason: string;
-    }) => void;
-    onOfferScratchDisposalFailure?: (event: {
-        taskId: string;
-        reason: string;
-    }) => void;
-    onExecutionRecord?: (record: ExecutionRecord) => void;
-    onAgentTerminalEvidenceFailure?: (event: {
-        taskId: string;
-        agentRef: AgentRef;
-        runtimeId: string;
-        cwd: string;
-        cause: AgentTerminalCause;
-        reason?: string;
-        attempts: number;
-        error: string;
-    }) => void;
-    approvalRegistry: ApprovalRegistry;
-    storeDir: string;
-    scratchRoot: ScratchRoot;
-    productId: string;
-    tenantId?: string;
-    localAgentRelease?: Readonly<LocalAgentReleaseIdentity>;
-    approvalTimeoutMs?: number;
-    onStaleApprovalDecision?: (taskId: string, decision: ApprovalDecision, reason?: string) => void;
-    onApprovalDispatched?: (taskId: string, approvalId: string) => void;
-    toolAuthorization?: ToolAuthorizationResolver;
-    runWithoutAsking?: import('../create-daemon.js').DaemonConfig['runWithoutAsking'];
-    resolveOfferOptions?: (offer: {
-        readonly taskId: string;
-        readonly agentRef: AgentRef;
-    }) => TaskRunnerOfferOptions | undefined;
-    readerToolsetDefaults?: readonly string[];
-    onToolReminder?: (reminder: ToolReminder) => void;
-    onToolAuthorizationDecision?: (decision: ToolAuthorizationDecision) => void;
-    onFileScopeAudit?: (event: FileScopeAudit) => void;
-    shutdownInterruptTimeoutMs?: number;
-    startupTimeoutMs?: number;
-    maxTaskOutputBytes?: number;
-    artifactLimits?: {
-        maxFileBytes: number;
-        maxTaskBytes: number;
-    };
-    maxInlineEventBytes?: number;
-    advertisedCapabilities: () => readonly string[];
-    sealedTasks?: SealedTasks;
-    getIngressBudget: () => Readonly<ActivityIngress>;
-    hostTaskContextAvailable?: () => boolean;
-    prepareHostTaskContext?: (taskId: string, signal: AbortSignal) => Promise<void>;
-    admissionGuard?: (offer: {
-        readonly taskId: string;
-        readonly payload: AcceptedOfferPayload;
-    }) => AdmissionGuardDecision;
-    recordResultReplyFailure?(taskId: string, failure: ResultReplyFailure): Promise<void>;
-    recordAgentMessageAccepted?(taskId: string): Promise<void>;
-    recordDurableTransition?(taskId: string, leaseId: string, kind: string, ordinal: number): Promise<void>;
-    agentMessageMcpBin?: Readonly<ResolvedAgentMessageMcpBin>;
-    agentResultMcpBin?: Readonly<ResolvedAgentMessageMcpBin>;
-    agentResultMcpPreflight?: (server: Readonly<McpStdioServerConfig>, env: Readonly<Record<string, string>>) => Promise<void>;
-    agentMessageMcpPreflight?: (server: Readonly<McpStdioServerConfig>, env: Readonly<Record<string, string>>) => Promise<void>;
-    mcpToolsetToolsProbe?: (serverName: string, server: Readonly<McpServerConfig>, options: McpToolsProbeOptions) => Promise<McpServerObservation>;
-    agentMemoryMcpBin?: Readonly<ResolvedAgentMemoryMcpBin>;
-    agentMemoryMcp?: 'auto' | 'off';
-    agentMemoryDescribeBin?: Readonly<ResolvedAgentMemoryMcpBin>;
-    resolveAgentMemoryFilesystemHelperBin?: () => string;
-    agentMemoryHelperAssetRoot?: string;
-    agentMemoryCommit?: AgentMemoryCommitStore;
-    persistExecution?: (event: {
-        readonly taskId: string;
-        readonly input: import('@byok-sdk/kernel').DeviceInput;
-        readonly execution: import('@byok-sdk/kernel').DeviceExecution;
-        readonly meta: import('./host.js').HostInputMeta;
-    }) => Promise<void> | void;
-    requirePersist?: boolean;
-}
-// support
-export type AdmissionGuardDecision = {
-    readonly admit: true;
-} | {
-    readonly admit: false;
-    readonly reason: string;
-    readonly retryable: boolean;
-};
-// support
-export type HostToolsetContextLookup = {
-    readonly status: 'active';
-    readonly taskId: string;
-    readonly agentRef: AgentRef;
-    readonly toolsetId: string;
-} | {
-    readonly status: 'revoked';
-} | {
-    readonly status: 'unknown';
-};
 // ==== @byok-sdk/device dist/daemon/task-runner/host-mcp-permissions.d.ts ====
 export declare function mcpToolApprovalSummary(server: string, tool: string): string;
-// ==== @byok-sdk/device dist/daemon/task-runner/host.d.ts ====
-import { type Envelope, type TaskDeclineCode } from '@byok-sdk/wire';
-// support
-export type TerminalKind = 'complete' | 'failed' | 'cancelled' | 'declined';
-// support
-export type TerminalCause = 'complete' | 'failed' | 'cancelled' | 'declined' | 'rejected' | 'shutdown';
-// support
-export interface HostTerminalPlan {
-    readonly kind: TerminalKind;
-    readonly cause: TerminalCause;
-    readonly reason?: string;
-    readonly retryable?: boolean;
-    readonly interrupt?: () => Promise<void>;
-    readonly prepare: () => Promise<Envelope>;
-}
-// support
-export interface HostInputMeta {
-    readonly generation?: number;
-    readonly atMs?: number;
-    readonly cancelReason?: string;
-    readonly declineCode?: TaskDeclineCode;
-    readonly strict?: boolean;
-    readonly suppressWireSettle?: boolean;
-    readonly terminalPlan?: HostTerminalPlan;
-}
-// ==== @byok-sdk/device dist/daemon/task-runner/resource-worktrees.d.ts ====
-import type { DaemonOfferOptions } from '../create-daemon.js';
-// support
-type ResourceFolder = NonNullable<DaemonOfferOptions['resourceFolders']>[number];
-export declare function projectReaderResourceFolders(runDir: string, home: string, folders: readonly ResourceFolder[]): Promise<readonly ResourceFolder[]>;
-export declare function removeReaderResourceWorktrees(runDir: string): Promise<void>;
 // ==== @byok-sdk/device dist/daemon/task-settlement.d.ts ====
-import { type JournalIdentity, type LocalTaskJournal, type TerminalTruthState } from './journal/journal.js';
-// support
-export declare function hasTaskCancellation(journal: Pick<LocalTaskJournal, 'readTaskCancellation'>, taskId: string, offerSeq: number, identity: JournalIdentity): Promise<boolean>;
 // support
 export type DaemonTaskTerminal = 'complete' | 'failed' | 'cancelled' | 'declined';
 // support
@@ -5405,55 +3014,6 @@ export interface DaemonTaskSettlement {
     readonly terminal: DaemonTaskTerminal;
     readonly delivery: 'accepted' | 'rejected' | 'not-required';
     readonly disposal: 'disposed' | 'failed' | 'none';
-}
-// support
-export interface TaskSettlementJournal {
-    readTask(taskId: string): Promise<{
-        readonly localState: string;
-        readonly seq: number;
-    } | undefined>;
-    hasTaskCancellation(taskId: string, offerSeq: number): Promise<boolean>;
-    unconfirmedTerminal(taskId: string): Promise<TerminalTruthState | undefined>;
-}
-// support
-export interface TaskRuntimeOwnership {
-    runtimeHeld(taskId: string): void;
-    runtimeDisposed(taskId: string): void;
-}
-// support
-export declare class TaskSettlementRegistry implements TaskRuntimeOwnership {
-    #private;
-    bindJournal(journal: TaskSettlementJournal): void;
-    offerSeen(taskId: string): void;
-    offerJournaled(taskId: string): void;
-    offerRefused(taskId: string, reason: unknown): void;
-    runtimeHeld(taskId: string): void;
-    runtimeDisposed(taskId: string): void;
-    runtimeDisposalFailed(taskId: string): void;
-    terminalSettled(taskId: string, terminal: DaemonTaskTerminal, delivery: DaemonTaskSettlement['delivery']): void;
-    cancelledBeforeAdmission(taskId: string): void;
-    isCancelledBeforeAdmission(taskId: string): boolean;
-    wait(taskId: string, signal?: AbortSignal): Promise<DaemonTaskSettlement>;
-}
-// ==== @byok-sdk/device dist/daemon/terminal-commit-queue.d.ts ====
-// support
-export declare class TerminalCommitQueue {
-    private readonly committed;
-    private readonly pending;
-    private tail;
-    private timer;
-    private stopped;
-    private retryAttempt;
-    constructor(committed: (taskId: string) => void);
-    get pendingCount(): number;
-    hasPending(taskId: string): boolean;
-    enqueue(taskId: string, commit: () => Promise<void>, prepare?: () => Promise<void>): void;
-    receipt(taskId: string): Promise<void>;
-    retry(taskId: string): Promise<void>;
-    resume(): void;
-    stop(): Promise<void>;
-    private attempt;
-    private armRetry;
 }
 // ==== @byok-sdk/device dist/daemon/toolset-registry.d.ts ====
 import { type ToolsetId } from '@byok-sdk/wire';
@@ -5497,7 +3057,6 @@ export declare class McpToolsetDefinitionRevisionConflictError extends Error {
 }
 export type McpToolsetRefusalCode = McpToolsetValidationErrorCode | McpToolsetRevisionConflictError['code'] | McpToolsetDefinitionRevisionConflictError['code'];
 // support
-export type RecordMcpToolsetObservedTools = (toolsetId: string, expectedDefinitionRevision: string, servers: Readonly<Record<string, readonly string[]>>, observedAt: string) => void;
 export declare class McpToolsetRegistry {
     private readonly resolveMcpConnection?;
     private readonly reserved;
@@ -5511,10 +3070,6 @@ export declare class McpToolsetRegistry {
     report(toolsetId: string, expectedDefinitionRevision: string, observation: McpToolsetObservation): void;
     recordObservedTools(toolsetId: string, expectedDefinitionRevision: string, servers: Readonly<Record<string, readonly string[]>>, observedAt: string): void;
     private statusRows;
-}
-// ==== @byok-sdk/device dist/daemon/url.d.ts ====
-export declare class InsecureServerUrlError extends Error {
-    constructor(message: string);
 }
 // ==== @byok-sdk/device dist/host-extensions.d.ts ====
 import type { HostLayout } from './daemon/host-layout.js';
@@ -5606,109 +3161,69 @@ export { agentHomeLeaseGuidance } from './agent-home-lease-markers.js';
 export { releaseAgentHomeLeaseMarkers, scanAgentHomeLeaseMarkers } from './agent-home-lease-scan.js';
 export type { AgentHomeLeaseScan } from './agent-home-lease-scan.js';
 export type { AgentHomeAccessMode } from './agent-home-readers.js';
-export { currentAgentHomeLeaseWriter } from './agent-home-writer.js';
-export { AGENT_HOME_DIRECTORY, AGENT_HOME_INTERNAL_DIRECTORY, AgentHomeBusyError, AgentHomeLeaseHeldError, AgentHomeLeaseManager, AgentHomeLeaseMarkerMismatchError, AgentHomeManager, AgentHomeResolutionError, createAgentHomeProjectionConsumer, ensureDirectoryNoSymlink, stableAgentHomeOwnerId, } from './agent-home.js';
+export { AGENT_HOME_INTERNAL_DIRECTORY, AgentHomeBusyError, AgentHomeLeaseHeldError, AgentHomeLeaseManager, AgentHomeLeaseMarkerMismatchError, AgentHomeManager, AgentHomeResolutionError, createAgentHomeProjectionConsumer, ensureDirectoryNoSymlink, stableAgentHomeOwnerId, } from './agent-home.js';
 export type { AgentHomeLeaseBlock, AgentHomeLeaseMarkerName } from './agent-home.js';
 export { configurationPendingError, withConfigurationLock } from './custody.js';
 export { versionPolicyConfigIssues } from './daemon-config-version-policy.js';
-export { AgentEgressController } from './daemon/agent-egress-controller.js';
-export { AgentEgressPolicyError, DEFAULT_AGENT_EGRESS_POLICY, resolveAgentEgressPolicy, } from './daemon/agent-egress-policy.js';
+export { AgentEgressPolicyError, resolveAgentEgressPolicy } from './daemon/agent-egress-policy.js';
 export type { AgentMemoryFilesystem } from './daemon/agent-memory-filesystem.js';
-export { checkAgentMemoryHome } from './daemon/agent-memory-home-check.js';
-export { preflightAgentMessageMcp } from './daemon/agent-message-mcp-preflight.js';
 export { AGENT_MESSAGE_DIRECTORY, AGENT_MESSAGE_OUTBOX_FILENAME, AgentMessageOutbox, } from './daemon/agent-message-outbox.js';
-export { AgentSessionHandoffStore, sessionFileName } from './daemon/agent-session-handoff-store.js';
-export { APPROVAL_REQUIRES_HOST, ApprovalRegistry } from './daemon/approvals.js';
+export { APPROVAL_REQUIRES_HOST } from './daemon/approvals.js';
 export type { PendingApproval } from './daemon/approvals.js';
 export { requestDeviceAssertion, requestTaskAssertion } from './daemon/assertion-client.js';
-export { AUDIT_LOG_TRIM_TARGET_LINES, MAX_AUDIT_LOG_BYTES, MAX_LIVE_TASK_ANCHORS, auditLogPath, createAuditAppender, formatDaemonRecordLine, readAuditRecords, readLastEnvironmentRecord, readLastLifecycleRecord, } from './daemon/audit-log.js';
-export { AuthManager, DeviceRevokedError } from './daemon/auth-manager.js';
+export { auditLogPath, createAuditAppender, readAuditRecords, readLastEnvironmentRecord, readLastLifecycleRecord, } from './daemon/audit-log.js';
 export { BlobClient } from './daemon/blob-client.js';
-export type { BlobResolver } from './daemon/blob-client.js';
 export { describeEffectiveDaemonConfig } from './daemon/config-schema/effective.js';
 export type { DaemonEffectiveConfig } from './daemon/config-schema/effective.js';
-export type { DaemonConfigJsonSchema } from './daemon/config-schema/schema-types.js';
-export { DAEMON_CONFIG_SCHEMA, DAEMON_CONFIG_SCHEMA_VERSION } from './daemon/config-schema/schema.generated.js';
 export { toolAuthorizationIssues } from './daemon/config-schema/static-tool-authorization.js';
 export { validateDaemonConfig } from './daemon/config-schema/validate.js';
 export type { DaemonConfigSource } from './daemon/config-schema/validate.js';
 export { buildSdkDaemon, createDaemonWithAdapters } from './daemon/create-daemon.js';
-export type { AgentEgressConfig, Daemon, DaemonBranding, DaemonConfig, DaemonOfferOptions, DaemonOverrides, EmbeddedPairingServer, HostMcpToolAuthorizer, HostMcpToolCallContext, } from './daemon/create-daemon.js';
+export type { AgentEgressConfig, Daemon, DaemonBranding, DaemonConfig, DaemonOfferOptions, DaemonOverrides, HostMcpToolAuthorizer, HostMcpToolCallContext, } from './daemon/create-daemon.js';
 export { resolveDaemonConfig } from './daemon/create-daemon/config.js';
 export { resolveDaemonOperationalConfig } from './daemon/create-daemon/operational-config.js';
-export type { DaemonScope } from './daemon/create-daemon/scope.js';
-export { performControlShutdown } from './daemon/create-daemon/shutdown.js';
-export { detectRuntimes, duplicateAdapterIdIssues, injectedAdapterConfigConflicts } from './daemon/create-daemon/support.js';
+export { duplicateAdapterIdIssues, injectedAdapterConfigConflicts } from './daemon/create-daemon/support.js';
 export { CursorStore } from './daemon/cursor-store.js';
-export { DeviceStoreBindingMismatchError, EmbeddedPairingError, PairingAttemptRefusedError, } from './daemon/daemon-errors.js';
-export { DAEMON_HALT_REASONS, DaemonHaltError, daemonLifecycleHealth, parseDaemonLifecycle, } from './daemon/daemon-lifecycle.js';
+export { EmbeddedPairingError } from './daemon/daemon-errors.js';
+export { DaemonHaltError, daemonLifecycleHealth, parseDaemonLifecycle } from './daemon/daemon-lifecycle.js';
 export type { DaemonHaltReason, DaemonLifecycle } from './daemon/daemon-lifecycle.js';
-export { DAEMON_RECORD_KINDS, createDaemonRecordProjector, isDaemonRecordKind, parseEnvironmentRecord, } from './daemon/daemon-record.js';
+export { createDaemonRecordProjector, isDaemonRecordKind, parseEnvironmentRecord } from './daemon/daemon-record.js';
 export type { DaemonRecord, DaemonRecordKind } from './daemon/daemon-record.js';
 export { createDeviceCredentialStore } from './daemon/device-credential-provider.js';
 export { DeviceCredentialStore } from './daemon/device-credential-store.js';
 export { exportPrivateKeyPem, generateDeviceKeyPair } from './daemon/device-keys.js';
-export { DeviceMemberKeyStore, DeviceMemberRecords } from './daemon/device-member-custody.js';
+export { DeviceMemberRecords } from './daemon/device-member-custody.js';
 export { PAIRING_VERIFICATION_TTL_MS } from './daemon/device-member.js';
-export { createStoredDeviceProofSigner } from './daemon/device-proof-signer.js';
-export { DeviceEnrollmentClearError, clearDeviceEnrollment, inspectDeviceEnrollmentClear, } from './daemon/enrollment-clear.js';
-export { acquireEnrollmentGate, writeUnderBinding } from './daemon/enrollment-gate.js';
-export { ExecutionRecordAccumulator, MAX_OPEN_TOOL_CALLS } from './daemon/execution-record.js';
-export type { ExecutionRecord, ExecutionRecordGap } from './daemon/execution-record.js';
-export { defaultStoreDir, resolveHostLayout, serviceLogDir } from './daemon/host-layout.js';
-export { JournalCorruptError, JournalIntegrityError, JournalUnavailableError, journalHash, } from './daemon/journal/journal.js';
-export type { JournalIdentity, ReceivedEnvelopeRecord } from './daemon/journal/journal.js';
-export { DEFAULT_JOURNAL_BUSY_TIMEOUT_MS, JOURNAL_DB_FILENAME, JOURNAL_QUARANTINE_DIRNAME, SqliteLocalTaskJournal, openJournalWithFaultsForTests, } from './daemon/journal/sqlite-journal.js';
-export type { JournalFaultStep } from './daemon/journal/sqlite-journal.js';
-export { LongPollClient } from './daemon/long-poll-transport.js';
-export { probeMcpServer } from './daemon/mcp-tools-probe.js';
-export { nativeSessionsIO } from './daemon/native-sessions/io.js';
-export { renderNativeSessions } from './daemon/native-sessions/renderer.js';
-export { DaemonObserver, MAX_TRACKED_TASKS } from './daemon/observer.js';
-export type { DaemonEvent, DaemonEventListener, DaemonTaskInfo } from './daemon/observer.js';
-export { MAX_OPERATIONAL_HEALTH_FILE_BYTES, OPERATIONAL_HEALTH_FILENAME, OperationalHealthTracker, inspectOperationalHealthFile, inspectOperationalHealthHandle, openOperationalHealthFile, } from './daemon/operational-health.js';
+export { DeviceEnrollmentClearError, clearDeviceEnrollment } from './daemon/enrollment-clear.js';
+export { resolveHostLayout, serviceLogDir } from './daemon/host-layout.js';
+export { JournalCorruptError, JournalUnavailableError, journalHash } from './daemon/journal/journal.js';
+export { JOURNAL_DB_FILENAME, JOURNAL_QUARANTINE_DIRNAME, SqliteLocalTaskJournal } from './daemon/journal/sqlite-journal.js';
+export type { DaemonEvent, DaemonTaskInfo } from './daemon/observer.js';
+export { MAX_OPERATIONAL_HEALTH_FILE_BYTES, OPERATIONAL_HEALTH_FILENAME, inspectOperationalHealthFile, inspectOperationalHealthHandle, openOperationalHealthFile, } from './daemon/operational-health.js';
 export type { OperationalHealthFileInspection } from './daemon/operational-health.js';
 export type { OutboundStatus } from './daemon/outbound-settlement.js';
-export { OWNED_PROCESSES_DIRECTORY, OwnedProcessLedger, OwnedProcessResidueError } from './daemon/owned-process-ledger.js';
-export type { OwnedProcessReconciliation } from './daemon/owned-process-ledger.js';
-export { createPreparedToolSurfaceAssembler } from './daemon/prepared-tool-surface.js';
-export type { PreparedToolSurface } from './daemon/prepared-tool-surface.js';
+export { OwnedProcessLedger, OwnedProcessResidueError } from './daemon/owned-process-ledger.js';
 export { McpRemoteOAuth, connectMcpHttp, connectMcpStdio } from './daemon/remote-mcp-oauth.js';
 export type { McpAuthorizationEvent, McpRemoteAuthRequirement, McpRemoteConnectionState, } from './daemon/remote-mcp-oauth.js';
-export { LocalStorageConfigError, resolveStorageConfig } from './daemon/retention/config.js';
-export type { StorageBudgetInput } from './daemon/retention/config.js';
-export { LocalStorageEmergencyError, StoragePressure } from './daemon/retention/pressure.js';
-export { createRetentionRegistry } from './daemon/retention/producers.js';
-export { EXPIRING_CLASS_IDS, PROTECTED_CLASS_BOUNDS, PROTECTED_CLASS_IDS, RetentionRegistry, } from './daemon/retention/registry.js';
-export type { ClassAuthority, ClassUsage, ExpiringClassId, ProtectedClassId, RetentionClassId, SweepBudget, } from './daemon/retention/registry.js';
-export { RETENTION_LIMITS, runtimeReclaimedBytes } from './daemon/retention/runtime-accounting.js';
+export { resolveStorageConfig } from './daemon/retention/config.js';
 export type { RetentionLimits } from './daemon/retention/runtime-accounting.js';
-export { RetentionSweeper, unmeasuredRetentionSnapshot } from './daemon/retention/sweeper.js';
+export { unmeasuredRetentionSnapshot } from './daemon/retention/sweeper.js';
 export type { RetentionSnapshot } from './daemon/retention/sweeper.js';
-export { toRuntimeInfoCapabilities } from './daemon/runtime-capabilities.js';
-export { startOwnedRuntime } from './daemon/runtime-start.js';
-export { bindDeclaredSessionMembers } from './daemon/session-contract.js';
-export { SkillProjectionIntegrityError, projectResolvedSkills } from './daemon/skill-projection.js';
 export { SkillRegistry, SkillRegistryError, SkillRevisionConflictError } from './daemon/skill-registry.js';
 export type { SkillRegistryErrorCode } from './daemon/skill-registry.js';
-export { DeviceRecordRePairRequiredError, DeviceStore, readDeviceEnrollmentIdentity, readDeviceEnrollmentStatus, } from './daemon/store.js';
-export type { DeviceEnrollment, DeviceEnrollmentStatus } from './daemon/store.js';
+export { DeviceStore, readDeviceEnrollmentStatus } from './daemon/store.js';
+export type { DeviceEnrollmentStatus } from './daemon/store.js';
 export type { DaemonTaskMcpObservation, DaemonTaskMcpObservations } from './daemon/task-mcp-observations.js';
-export { TaskRunner } from './daemon/task-runner.js';
-export type { TaskRunnerDeps } from './daemon/task-runner/deps.js';
 export { mcpToolApprovalSummary } from './daemon/task-runner/host-mcp-permissions.js';
-export { projectReaderResourceFolders, removeReaderResourceWorktrees } from './daemon/task-runner/resource-worktrees.js';
-export { McpToolsetDefinitionRevisionConflictError, McpToolsetRegistry, McpToolsetRevisionConflictError, McpToolsetValidationError, } from './daemon/toolset-registry.js';
+export { McpToolsetDefinitionRevisionConflictError, McpToolsetRevisionConflictError, McpToolsetValidationError, } from './daemon/toolset-registry.js';
 export type { McpToolsetRefusalCode } from './daemon/toolset-registry.js';
-export { InsecureServerUrlError } from './daemon/url.js';
 export { SDK_HOST_COMPOSITION_EXTENSION_KEYS, validateDesktopHostExtensions, validateHostCompositionExtensions, } from './host-extensions.js';
 export type { DesktopHostExtensions, HostArgvRoleContext, HostCompositionExtensions, HostConfirmableActionDeclaration, HostExtensionContext, HostReadOperationDeclaration, HostReportDeclaration, ProductReservedToolsetSpec, SnapshotSource, } from './host-extensions.js';
-export { SKILL_PACK_ENTRY_PATH, SKILL_PACK_FILE_MAX_BYTES, SKILL_PACK_MAX_BYTES, SKILL_PACK_MAX_FILES, isSkillPackPathSafe, } from './local-skill.js';
+export { SKILL_PACK_FILE_MAX_BYTES, SKILL_PACK_MAX_BYTES, SKILL_PACK_MAX_FILES, isSkillPackPathSafe, } from './local-skill.js';
 export { LocalStateRelocationBusyError, LocalStateRelocationError, LocalStateRelocationIntegrityError, localStateRelocation, } from './local-state-relocation.js';
 export type { LocalStateRelocationInput, LocalStateRelocationLease } from './local-state-relocation.js';
 export { startMcpLoopbackGateway } from './mcp/loopback-gateway.js';
 export type { McpLoopbackGateway } from './mcp/loopback-gateway.js';
-export { observeMcpServer } from './mcp/observe-server.js';
 export { discoverProviderModels } from './model-discovery.js';
 export type { DiscoveredModel } from './model-discovery.js';
 export { createBotPersonaProjection } from './persona.js';
@@ -5725,18 +3240,16 @@ export { resolveLocalAgentReleaseIdentity } from './release-identity.js';
 export type { LocalAgentReleaseIdentity } from './release-identity.js';
 export { readMcpContextFile, sdkReservedHelperArgumentCount } from './sdk-reserved-helper-context.js';
 export { SqliteProviderProfileStore } from './sqlite-profile-store.js';
-export { isSqliteAvailable, openSqliteDatabase } from './sqlite-support.js';
 export { inspectProviderProfileStore } from './store-compatibility.js';
 // ==== @byok-sdk/device dist/internal/cli-control.d.ts ====
 export { serveAgentMemoryDescriptorOverStdio, serveGrantedAgentMemoryMcpOverStdio } from '../agent-memory/mcp-server.js';
 export { connectControlClient, isControlDaemonGone } from '../daemon/control-client.js';
-export type { ConnectControlResult, ControlClient } from '../daemon/control-client.js';
-export { ASSERTION_AUDIENCE_MAX_BYTES, CONTROL_PROTOCOL_VERSION, ControlError, MAX_AUTHENTICATED_REQUEST_LINE_BYTES, MAX_LINE_BYTES, NdjsonLineReader, RUNTIMES_ENVIRONMENT_METHOD, TASK_ASSERTION_CONTEXT_TOKEN_MAX_BYTES, TASK_ASSERTION_ISSUE_ERROR_CODES, computeClientAuth, computeServerProof, controlEndpointPath, controlSocketPath, controlTokenPath, encodeFrame, isRecord, parseAgentMessagePublishParams, parseServerHello, parseServerReady, randomNonceHex, toControlSkillRegistryStatus, } from '../daemon/control-protocol.js';
-export type { AgentResultDescribeResult, AgentResultSubmitResult, ApprovalsListResult, AssertionIssueResult, ControlRuntimeEnvironment, ControlRuntimesEnvironmentResult, ControlStatusResult, TaskAssertionIssueResult, } from '../daemon/control-protocol.js';
-export { DAEMON_OWNER_FILENAME, DaemonOwnerActiveError, DaemonOwnerReclaimingError, acquireDaemonOwner, assertDaemonOwnerAvailable, assertDaemonStoreQuiescent, inspectDaemonStoreLock, storeMutexEndpoint, } from '../util/daemon-owner.js';
+export type { ControlClient } from '../daemon/control-client.js';
+export { ControlError, RUNTIMES_ENVIRONMENT_METHOD, controlEndpointPath, controlTokenPath, isRecord, } from '../daemon/control-protocol.js';
+export type { AgentResultDescribeResult, AgentResultSubmitResult, ApprovalsListResult, ControlRuntimeEnvironment, ControlRuntimesEnvironmentResult, ControlStatusResult, } from '../daemon/control-protocol.js';
+export { DaemonOwnerActiveError, DaemonOwnerReclaimingError, acquireDaemonOwner, assertDaemonOwnerAvailable, assertDaemonStoreQuiescent, inspectDaemonStoreLock, } from '../util/daemon-owner.js';
 export type { DaemonOwnerLease } from '../util/daemon-owner.js';
 // ==== @byok-sdk/device dist/local-skill.d.ts ====
-export declare const SKILL_PACK_ENTRY_PATH = "SKILL.md";
 export declare const SKILL_PACK_FILE_MAX_BYTES = 262144;
 export declare const SKILL_PACK_MAX_BYTES = 4194304;
 export declare const SKILL_PACK_MAX_FILES = 128;
@@ -5964,15 +3477,6 @@ export interface McpLoopbackGateway {
     }): Promise<void>;
 }
 export declare function startMcpLoopbackGateway(options: McpLoopbackGatewayOptions): Promise<McpLoopbackGateway>;
-// ==== @byok-sdk/device dist/mcp/observe-server.d.ts ====
-import { type McpServerSpec, type McpStdioClientOptions } from '@byok-sdk/runtime';
-import { type McpServerObservation } from '@byok-sdk/runtime';
-// support
-export interface ObserveMcpServerOptions extends Omit<McpStdioClientOptions, 'maxStdoutBytes'> {
-    readonly timeoutMs?: number;
-    readonly signal?: AbortSignal;
-}
-export declare function observeMcpServer(serverName: string, server: McpServerSpec, options: ObserveMcpServerOptions): Promise<McpServerObservation>;
 // ==== @byok-sdk/device dist/model-discovery.d.ts ====
 import { type ProviderFetch } from './http.js';
 import type { ProviderAuthMode } from '@byok-sdk/runtime';
@@ -6289,24 +3793,10 @@ export declare class SqliteProviderProfileStore implements ProviderProfileStore 
     commitCustody(commit: ProviderCustodyCommit): Promise<void>;
     setEnabled(profileRef: ProviderProfileRef): Promise<ModelProviderProfile>;
 }
-// ==== @byok-sdk/device dist/sqlite-support.d.ts ====
-import type { DatabaseSync, DatabaseSyncOptions } from 'node:sqlite';
-// support
-export type SqliteOpenStep = 'after-open' | 'after-wal' | 'after-synchronous';
-// support
-export interface SqliteOpenFaultSeam {
-    onStep?(step: SqliteOpenStep): void;
-    close?(database: DatabaseSync): void;
-}
-export declare function isSqliteAvailable(): boolean;
-export declare function openSqliteDatabase(path: string, options?: DatabaseSyncOptions & {
-    validateSchema?: (database: DatabaseSync) => void;
-}, faults?: SqliteOpenFaultSeam): DatabaseSync;
 // ==== @byok-sdk/device dist/store-compatibility.d.ts ====
 import type { StoreCompatibility } from '@byok-sdk/store';
 export declare function inspectProviderProfileStore(path: string): Promise<StoreCompatibility>;
 // ==== @byok-sdk/device dist/util/daemon-owner.d.ts ====
-export declare const DAEMON_OWNER_FILENAME = "daemon-owner.json";
 // support
 interface OwnerRecord {
     version: 2;
@@ -6320,7 +3810,6 @@ interface OwnerRecord {
 export interface DaemonOwnerLease {
     release(): Promise<void>;
 }
-export declare function storeMutexEndpoint(canonicalStoreDir: string, identity: string, platform?: NodeJS.Platform): string;
 export declare class DaemonOwnerActiveError extends Error {
     readonly role: OwnerRecord['role'] | 'unknown';
     constructor(role: OwnerRecord['role'] | 'unknown', options?: ErrorOptions);

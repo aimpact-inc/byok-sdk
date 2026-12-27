@@ -18,13 +18,12 @@ import {
   withOwnedProcessTree,
   type OwnedProcessGroupRecord,
 } from '../adapters/process-tree';
-import { disposeDurableShellGroups } from '@byok-sdk/worker';
-import { isLiveProcessState, processSignalState, readProcessGroupRows } from '../util/process-signal-state';
 import {
-  OWNED_PROCESSES_DIRECTORY,
-  OwnedProcessLedger,
-  OwnedProcessResidueError,
-} from '@byok-sdk/device';
+  disposeDurableShellGroups,
+} from '../../../worker/src/adapters/pi-durable/process-groups.js';
+import { isLiveProcessState, processSignalState, readProcessGroupRows } from '../util/process-signal-state';
+import { OwnedProcessLedger, OwnedProcessResidueError } from '@byok-sdk/device';
+import { OWNED_PROCESSES_DIRECTORY } from '../../../device/src/daemon/owned-process-ledger.js';
 import { readProcessTable, type ProcessEntry } from '../runtime/process-table.js';
 
 vi.mock('node:child_process', { spy: true });

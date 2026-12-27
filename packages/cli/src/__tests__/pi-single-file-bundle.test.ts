@@ -9,17 +9,19 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { getDocsPath, getExamplesPath, getReadmePath } from '@earendil-works/pi-coding-agent';
-import { assemblePreparedPiToolSurface } from '@byok-sdk/worker';
+import { assemblePreparedPiToolSurface } from '../../../worker/src/adapters/pi/prepared-tools.js';
 import { copyPiRuntimeAssets, createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '@byok-sdk/worker';
 import { resolveSdkReservedHelperBin } from '@byok-sdk/platform';
-import { createPreparedToolSurfaceAssembler } from '@byok-sdk/device';
-import { McpToolsetRegistry } from '@byok-sdk/device';
+import {
+  createPreparedToolSurfaceAssembler,
+} from '../../../device/src/daemon/prepared-tool-surface.js';
+import { McpToolsetRegistry } from '../../../device/src/daemon/toolset-registry.js';
 import { McpStdioClient } from '@byok-sdk/runtime';
 import { bindMcpToolsetServerObservation } from '@byok-sdk/runtime';
-import { observeMcpServer } from '@byok-sdk/device';
+import { observeMcpServer } from '../../../device/src/mcp/observe-server.js';
 import { INPUT_PREPARATION_ARTIFACT_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/runtime';
 import { resolveBunBin } from '../../../platform/src/__tests__/support/test-bun-bin';
-import { serializePiHostConfig } from '@byok-sdk/worker';
+import { serializePiHostConfig } from '../../../worker/src/adapters/pi/runtime-host-binding.js';
 import { sdkBundleImportMetaExemptions } from '../adapters/packaging';
 
 const execFileAsync = promisify(execFile);

@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
-  RUNTIME_ADAPTER_CONTRACT_VIOLATION_REASON,
   RuntimeExecutionFailure,
   isRuntimeExecutionFailure,
   projectRuntimeBoundaryFailure,
-  projectRuntimeExecutionFailure,
 } from '@byok-sdk/runtime';
+import {
+  RUNTIME_ADAPTER_CONTRACT_VIOLATION_REASON,
+  projectRuntimeExecutionFailure,
+} from '../../../runtime/src/runtime-failure.js';
 import type { RuntimeFailurePhase } from '@byok-sdk/runtime';
 import { promises as fs } from 'node:fs';
 import { fileURLToPath } from 'node:url';

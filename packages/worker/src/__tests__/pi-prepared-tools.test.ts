@@ -6,9 +6,12 @@ import { projectedServerBindings } from '../bin/pi-prepared-host';
 import { parseTaskScopedMcpConfig } from '../adapters/pi/mcp-server-pool';
 import { bindMcpToolsetServerObservation } from '@byok-sdk/runtime';
 import type { McpToolsetServerObservation } from '@byok-sdk/runtime';
-import { probeMcpServer } from '@byok-sdk/device';
-import { McpToolsetRegistry } from '@byok-sdk/device';
-import { type PreparedToolSurface, createPreparedToolSurfaceAssembler } from '@byok-sdk/device';
+import { probeMcpServer } from '../../../device/src/daemon/mcp-tools-probe.js';
+import { McpToolsetRegistry } from '../../../device/src/daemon/toolset-registry.js';
+import {
+  type PreparedToolSurface,
+  createPreparedToolSurfaceAssembler,
+} from '../../../device/src/daemon/prepared-tool-surface.js';
 import {
   assemblePreparedPiToolSurface,
   type PreparedPiServerBinding,

@@ -12,12 +12,12 @@ import {
   INPUT_PREPARATION_REQUEST_FORMAT,
   INPUT_PREPARATION_VERSION,
   type InputPreparationAuthorityResolver,
-  type InputPreparationCounterRequestV1,
   type InputPreparationCounterResultV1,
   type InputPreparationLimitsPolicyV1,
   type InputPreparationRequestV1,
   validateInputPreparationLimits,
 } from '@byok-sdk/runtime';
+import type { InputPreparationCounterRequestV1 } from '../../../runtime/src/input-preparation.js';
 import { createInputPreparationService, type InputPreparationServiceOptions } from '../daemon/input-preparation-service';
 import { createRemoteInputPreparationHandler, type RemoteInputPreparationDeps } from '../daemon/input-preparation-remote';
 import type { InputPreparationCompletionClient } from '../daemon/input-preparation-completion-client';

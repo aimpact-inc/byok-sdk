@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ByokServerEvent } from '@byok-sdk/host';
+import type { ByokServerEvent } from '../../../host/src/types.js';
 import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
 import { connectControlClient } from '../daemon/control-client';
 import type { ApprovalsListResult, ApprovalsRequestResult } from '../daemon/control-protocol';

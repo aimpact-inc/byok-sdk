@@ -13,10 +13,8 @@ import {
   steerRefusalEnvelopeId,
 } from '@byok-sdk/wire';
 import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
-import {
-  RUNTIME_ADAPTER_CONTRACT_VIOLATION_REASON,
-  RuntimeExecutionFailure,
-} from '@byok-sdk/runtime';
+import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
+import { RUNTIME_ADAPTER_CONTRACT_VIOLATION_REASON } from '../../../runtime/src/runtime-failure.js';
 import { TestServer } from './fixtures/test-server';
 import { CursorStore } from '../daemon/cursor-store';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';

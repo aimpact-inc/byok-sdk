@@ -6,9 +6,9 @@ import {
   createEnvelope,
   decodeEnvelope,
   encodeEnvelope,
-  isKnownAgentEvent,
   partitionAgentEvents,
 } from '@byok-sdk/wire';
+import { isKnownAgentEvent } from '../../../wire/src/agent-event.js';
 import { ApprovalRegistry } from '../daemon/approvals';
 import type { BlobResolver } from '../daemon/blob-client';
 import { TaskRunner } from '../daemon/task-runner';

@@ -19,7 +19,7 @@ import { createWebCrypto } from '../../auth/web-crypto';
 import { attemptReportFromEnvelopeJson } from '../../terminal-result';
 import { isCloudError } from '@byok-sdk/store';
 import { type TenantStores, tenantStoresFor } from '@byok-sdk/store';
-import { createSqliteEmbeddedStores } from '@byok-sdk/store/sqlite';
+import { createSqliteEmbeddedStores } from '../../../../store/src/stores/sqlite/index.js';
 import { openSqliteByokCloud } from './support/open-sqlite-cloud';
 import { TENANT_A, TEST_AGENT_REF, createHarness, grantAgentHome, offerPayload, TEST_HARNESSES } from './support/harness';
 

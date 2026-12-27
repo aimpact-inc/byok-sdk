@@ -4,13 +4,10 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  InputPreparationContextDocumentSchema,
-  InputPreparationModelSchema,
-  InputPreparationOptionsSchema,
-} from '@byok-sdk/wire';
+import { InputPreparationContextDocumentSchema, InputPreparationModelSchema } from '@byok-sdk/wire';
+import { InputPreparationOptionsSchema } from '../../../wire/src/input-preparation.js';
 import { parseInputPreparationRequestParams } from '../daemon/control-protocol';
-import { parsePreparedExpectedModel } from '@byok-sdk/worker/pi-runtime-host';
+import { parsePreparedExpectedModel } from '../../../worker/src/bin/pi-prepared-host.js';
 import { InputPreparationStore, type ReserveInput } from '../daemon/input-preparation-store';
 import {
   INPUT_PREPARATION_REQUEST_FORMAT,
@@ -19,11 +16,8 @@ import {
   type InputPreparationModelV1,
 } from '@byok-sdk/runtime';
 import { type CompilePreparedInputRequest, canonicalPreparedValue } from '@byok-sdk/runtime';
-import {
-  createPiInputPreparationCompiler,
-  resolvePinnedPiRuntimeIdentity,
-  verifyPreparedPiInput,
-} from '@byok-sdk/worker';
+import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '@byok-sdk/worker';
+import { verifyPreparedPiInput } from '../../../worker/src/adapters/pi/input-preparation.js';
 import { createPreparedGate, PreparedSessionError, registerPreparedProvider } from '../../../worker/src/__tests__/fixtures/prepared-input';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { MODEL_THINKING_LEVELS } from '@earendil-works/pi-ai/providers/model-schema';

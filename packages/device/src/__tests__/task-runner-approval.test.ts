@@ -7,7 +7,10 @@ import { ApprovalRegistry } from '../daemon/approvals';
 import type { BlobResolver } from '../daemon/blob-client';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
-import { DEFAULT_APPROVAL_TIMEOUT_MS, MAX_PENDING_APPROVALS_PER_TASK } from '@byok-sdk/kernel';
+import { DEFAULT_APPROVAL_TIMEOUT_MS } from '@byok-sdk/kernel';
+import {
+  MAX_PENDING_APPROVALS_PER_TASK,
+} from '../../../kernel/src/daemon/task-runner/constants.js';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { FRESH_OFFER, freshOfferEgressDeps } from './fixtures/fresh-offer';

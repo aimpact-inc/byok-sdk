@@ -6,7 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ByokKeysError } from '@byok-sdk/platform';
 import { PI_MODEL_FIXTURE } from '../../runtime/src/fixtures/pi-model-config';
-import { assertProviderCustodyIdle, readProviderCustodySnapshot } from '@byok-sdk/cli';
+import {
+  assertProviderCustodyIdle,
+  readProviderCustodySnapshot,
+} from '../../cli/src/pi-provider-launcher-core.js';
 import { InMemoryProviderProfileStore } from './profile-store';
 import { ProviderRegistry, type ProviderConfiguration } from './registry';
 import type { CommandRunner } from '@byok-sdk/platform';

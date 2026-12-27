@@ -3,11 +3,11 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  SKILL_PACK_ENTRY_PATH,
   SKILL_PACK_FILE_MAX_BYTES,
   SKILL_PACK_MAX_BYTES,
   SKILL_PACK_MAX_FILES,
 } from '@byok-sdk/device';
+import { SKILL_PACK_ENTRY_PATH } from '../../../device/src/local-skill.js';
 import { CONFIGURED_SKILLS_MAX_ITEMS } from '@byok-sdk/wire';
 import { afterEach, describe, expect, it } from 'vitest';
 import { OFFICIAL_LOCAL_AGENT_RELEASE } from '../bin/official-release';
@@ -15,23 +15,28 @@ import { checkDaemonConfig } from '../daemon/config-schema/check';
 import { validateDaemonConfig } from '@byok-sdk/device';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import {
-  CONTROL_PROTOCOL_VERSION,
   type ControlStatusResult,
+  controlEndpointPath,
+  controlTokenPath,
+} from '@byok-sdk/device/internal/cli-control';
+import {
+  CONTROL_PROTOCOL_VERSION,
   MAX_AUTHENTICATED_REQUEST_LINE_BYTES,
   MAX_LINE_BYTES,
   NdjsonLineReader,
   computeClientAuth,
   computeServerProof,
-  controlEndpointPath,
-  controlTokenPath,
   encodeFrame,
   parseServerHello,
   parseServerReady,
   randomNonceHex,
   toControlSkillRegistryStatus,
-} from '@byok-sdk/device/internal/cli-control';
+} from '../../../device/src/daemon/control-protocol.js';
 import { type Daemon, type DaemonConfig, createDaemonWithAdapters } from '@byok-sdk/device';
-import { SkillProjectionIntegrityError, projectResolvedSkills } from '@byok-sdk/device';
+import {
+  SkillProjectionIntegrityError,
+  projectResolvedSkills,
+} from '../../../device/src/daemon/skill-projection.js';
 import { SkillRegistry, SkillRegistryError, SkillRevisionConflictError } from '@byok-sdk/device';
 import type { ControlSkillReloadReceipt, SkillSource } from '@byok-sdk/runtime';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';

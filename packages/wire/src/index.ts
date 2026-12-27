@@ -13,21 +13,15 @@ export type {
   AgentMessageServerContext,
   ContentReadPolicy,
 } from './agent-egress.js';
-export {
-  AgentEventSchema,
-  HARNESS_TODO_TOOLS,
-  isKnownAgentEvent,
-  partitionAgentEvents,
-} from './agent-event.js';
+export { HARNESS_TODO_TOOLS, partitionAgentEvents } from './agent-event.js';
 export type { AgentEvent, AgentEventOrUnknown, AgentEventSpill, HarnessTodoTool } from './agent-event.js';
 export {
   AgentHomeProjectionHostRevisionSchema,
   AgentHomeProjectionProfileRevisionSchema,
   AgentHomeProjectionValueSchema,
 } from './agent-home-projection.js';
-export type { AgentHomeProjectionOutcome, AgentHomeProjectionValue } from './agent-home-projection.js';
+export type { AgentHomeProjectionOutcome } from './agent-home-projection.js';
 export {
-  DEVICE_PROOF_DOMAIN_PREFIX,
   DEVICE_PROOF_HEADER,
   DEVICE_PROOF_SCHEMA_ID,
   DeviceProofProtectedClaimsSchema,
@@ -80,15 +74,10 @@ export {
   AGENT_MESSAGE_EGRESS_CAPABILITY,
   EXTENDED_TOOLSET_SELECTION_CAPABILITY,
   HARNESS_SERVICE_TIER_CAPABILITY,
-  HARNESS_SERVICE_TIER_MAX_LENGTH,
-  HARNESS_SERVICE_TIER_TOKEN,
   INPUT_IMAGES_CAPABILITY,
   INPUT_PREPARATION_WIRE_VERSION,
   NATIVE_SESSIONS_CAPABILITY,
-  PREPARED_AGENT_MEMORY_MODES,
   RUNTIME_ACCOUNTS_CAPABILITY,
-  RUNTIME_FAILURE_CLASSES,
-  RUNTIME_QUOTA_SCOPES,
   SEALED_CONTENT_CAPABILITY,
   SEALED_PAYLOAD_V2_CAPABILITY,
   SKILL_SELECTION_CAPABILITY,
@@ -107,29 +96,20 @@ export {
   MCP_OBSERVATION_MAX_STRUCTURED_BYTES,
   MOST_RESIDENT_BYTES,
   RUNTIME_IDS,
-  RUNTIME_UNAVAILABLE_CAUSES,
-  TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH,
   collidingMcpToolsetServerName,
 } from './constants.js';
 export type { RuntimeUnavailableCause } from './constants.js';
 export {
   DEVICE_ASSERTION_AUDIENCE_MAX_BYTES,
   DEVICE_ASSERTION_DEFAULT_TTL_MS,
-  DEVICE_ASSERTION_DOMAIN_PREFIX,
   DEVICE_ASSERTION_MAX_TTL_MS,
   DEVICE_ASSERTION_SCHEMA_ID,
   DeviceAssertionClaimsSchema,
-  TASK_ASSERTION_DOMAIN_PREFIX,
   TASK_ASSERTION_SCHEMA_ID,
-  TaskAssertionAgentRefSchema,
   TaskAssertionClaimsSchema,
-  deviceAssertionCanonicalClaims,
-  deviceAssertionCanonicalJson,
   deviceAssertionSigningInput,
   parseDeviceAssertionEnvelope,
   parseTaskAssertionEnvelope,
-  taskAssertionCanonicalClaims,
-  taskAssertionCanonicalJson,
   taskAssertionSigningInput,
   verifyDeviceAssertion,
   verifyTaskAssertion,
@@ -145,7 +125,6 @@ export type {
 } from './device-assertion.js';
 export {
   APPEND_OPERATION,
-  E2EE_MEMBER_CHAIN_OPS,
   E2EE_MEMBER_CHAIN_READ_MAX_ENTRIES,
   E2EE_SCOPE_ID_MAX_LENGTH,
   E2EE_SCOPE_KEY_PACKAGE_PAGE_MAX,
@@ -177,12 +156,7 @@ export {
   ProtocolNegotiationError,
   UnknownMessageTypeError,
 } from './errors.js';
-export {
-  TASK_FAIL_REASON_MAX_BYTES,
-  boundFailureReason,
-  redactSecrets,
-  truncateUtf8,
-} from './failure-reason.js';
+export { redactSecrets, truncateUtf8 } from './failure-reason.js';
 export { HostOfferPlainPayloadSchema, HostOfferSealedPayloadSchema } from './host-offer-input.js';
 export type { HostOfferPlainPayload, HostOfferSealedPayload } from './host-offer-input.js';
 export {
@@ -231,10 +205,8 @@ export {
   PAIRING_SUPERSEDED_CODE,
   PAIR_REQUEST_DEVICE_NAME_MAX_LENGTH,
   PAIR_RESPONSE_DEVICE_ID_MAX_LENGTH,
-  PAIR_RESPONSE_TENANT_ID_MAX_LENGTH,
   PairRequestSchema,
   PairResponseSchema,
-  PairResponseTenantIdSchema,
   PairSupersededResponseSchema,
   PairingCodeInvalidResponseSchema,
   PresencePublishRequestSchema,
@@ -273,7 +245,6 @@ export {
   InputPreparationContextDocumentSchema,
   InputPreparationModelSchema,
   InputPreparationOfferBindingSchema,
-  InputPreparationOptionsSchema,
   InputPreparationRejectionReasonSchema,
   InputPreparationSelectionSchema,
   PreparedAgentMemoryModeSchema,
@@ -285,7 +256,6 @@ export type {
   InputPreparationReadinessReason,
   InputPreparationReceiptSummary,
   InputPreparationRejectionReason,
-  InputPreparationSelection,
   PreparedAgentMemoryMode,
   PreparedOfferDeclineCode,
 } from './input-preparation.js';
@@ -336,7 +306,6 @@ export type {
   SkillId,
   ToolsetId,
 } from './messages-common.js';
-export { ConfiguredToolsetsSchema, ConnHelloPayloadSchema, HarnessInventorySchema } from './messages-conn.js';
 export type {
   ConnHelloPayload,
   DefaultModelSelectionMode,
@@ -346,7 +315,6 @@ export type {
   SelectionMode,
 } from './messages-conn.js';
 export {
-  DECLINE_CODES,
   OFFER_ADMISSION_MAX_DURATION_MS,
   TASK_STEER_TEXT_MAX_BYTES,
   TaskSteerSealedPayloadSchema,
@@ -372,8 +340,6 @@ export {
   RequiredToolsetsSchema,
   SessionSelectionSchema,
   TaskOfferPayloadSchema,
-  TaskOfferPlainPayloadSchema,
-  TaskOfferSealedPayloadSchema,
   harnessSelectionNeedsModel,
   harnessSupportsTarget,
   offerSelectionViolation,
@@ -395,7 +361,6 @@ export {
   AGENT_HOME_MEMORY_DIGEST_MAX_BYTES,
   AGENT_HOME_MEMORY_DIGEST_MAX_FILES,
   AGENT_HOME_MEMORY_PATH_MAX_LENGTH,
-  RESULT_DOCUMENT_MAX_BYTES,
   TERMINAL_INFERENCE_USAGE_MAX_DURATION_MS,
   TERMINAL_INFERENCE_USAGE_MAX_STEPS,
   TERMINAL_INFERENCE_USAGE_MAX_TOKENS,
@@ -414,34 +379,21 @@ export type {
   TerminalPreparedObservation,
   TerminalResidentMemoryOverLimit,
 } from './messages-task-terminal.js';
-export { DAEMON_TO_SERVER_TYPES, MESSAGE_PAYLOAD_SCHEMAS, MESSAGE_TYPES } from './messages.js';
+export { DAEMON_TO_SERVER_TYPES, MESSAGE_TYPES } from './messages.js';
 export type { MessageType } from './messages.js';
 export { pairDeviceDigest } from './pair-device-digest.js';
 export { NONCE_SIGNING_DOMAIN, nonceSigningBytes } from './pairing.js';
-export { PROVIDER_MODEL_CAPABILITIES, ProviderProfileBindingSchema } from './provider-profile-binding.js';
+export { ProviderProfileBindingSchema } from './provider-profile-binding.js';
 export type { ProviderModelCapability, ProviderProfileBinding, ProviderProfileRef } from './provider-profile-binding.js';
 export type { ProviderProvisioningAvailablePayload } from './provider-provisioning.js';
 export { REACTION_EMOJI_MAX_BYTES, isReactionEmoji } from './reaction-emoji.js';
-export {
-  RESULT_ISSUES_MAX_COUNT,
-  RESULT_SCHEMA_MAX_BYTES,
-  checkResultSchema,
-  resultOutcomeMaxBytes,
-  validateResultOutcome,
-} from './result-schema.js';
+export { checkResultSchema, validateResultOutcome } from './result-schema.js';
 export type { ResultIssue, ResultSchema } from './result-schema.js';
-export { ROUTINE_HORIZON_MS, checkRoutineSchedule, nextRoutineOccurrence } from './routine-schedule.js';
+export { checkRoutineSchedule, nextRoutineOccurrence } from './routine-schedule.js';
 export type { RoutineSchedule } from './routine-schedule.js';
 export {
-  SEALED_DECLINE_CODES,
   SEALED_INLINE_MAX_PADDED_LENGTH,
-  SEALED_PAYLOAD_CATEGORIES,
   SEALED_PAYLOAD_MAX_CONTENT_LENGTH,
-  SEALED_PAYLOAD_SUITE,
-  SEALED_PAYLOAD_VERSION,
-  SealedPayloadSchema,
-  SealedTaskInputSchema,
-  TaskSealingSchema,
   isSealedTaskPlainOutput,
   sealedAgentMessageMaxContentLength,
   sealedPayloadPaddedLength,
@@ -460,4 +412,4 @@ export { TerminalProjectionSelectionSchema } from './terminal-projection.js';
 export type { TerminalProjectionSelection } from './terminal-projection.js';
 export { AGENT_HOME_READERS_CAPABILITY, CAPABILITY_FLAGS, MAX_AHEAD, VERSION } from './version.js';
 export type { CapabilityFlag } from './version.js';
-export { WIRE_ADDITIONS, requiredReceiverCapabilities } from './wire-additions.js';
+export { requiredReceiverCapabilities } from './wire-additions.js';

@@ -142,7 +142,7 @@ import { startRealServer, type RealServerHandle } from './fixtures/real-server';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testAgentHomeConfig } from './fixtures/test-agent';
 import { TestServer } from './fixtures/test-server';
-import { setPosixGateRootForTests } from '@byok-sdk/platform';
+import { setPosixGateRootForTests } from '../../../platform/src/util/path-mutation-gate.js';
 
 const platformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform')!;
 const archDescriptor = Object.getOwnPropertyDescriptor(process, 'arch')!;

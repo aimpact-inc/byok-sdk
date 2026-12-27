@@ -6,8 +6,8 @@ import { TestServer } from './fixtures/test-server';
 import { testAgentHomeConfig } from './fixtures/test-agent';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
-import { CodexProjection } from '@byok-sdk/worker';
-import { GrokProjection } from '@byok-sdk/worker';
+import { CodexProjection } from '../../../worker/src/adapters/codex/projection.js';
+import { GrokProjection } from '../../../worker/src/adapters/grok/projection.js';
 import { createDaemonRecordProjector } from '../daemon/daemon-record';
 import { DaemonObserver, type DaemonEvent } from '../daemon/observer';
 import { createSessionKernel } from '@botiverse/oar/kernel';
@@ -39,11 +39,11 @@ import {
 import {
   type ToolAuthorizationDecision,
   type ToolAuthorizationResolver,
-  type ToolAuthorizationTask,
   type ToolReminder,
   parseToolAuthorizationPolicy,
   toolAuthorizationResolver,
 } from '@byok-sdk/runtime';
+import type { ToolAuthorizationTask } from '../../../runtime/src/tool-authorization.js';
 
 const unusedBlobClient: BlobResolver = {
   resolveInstruction: async () => { throw new Error('not used in this test'); },

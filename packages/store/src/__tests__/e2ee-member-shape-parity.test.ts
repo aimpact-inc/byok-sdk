@@ -19,8 +19,8 @@ import {
   parseMemberKeyBundle,
   sealScopeKeyPackage,
   signMemberChainEntry,
-  verifyMemberChainEntry,
 } from '@byok-sdk/wire/sealed-payload';
+import { verifyMemberChainEntry } from '../../../wire/src/sealed-payload/member-chain.js';
 import {
   E2eeMemberChainEntrySchema,
   E2eeMemberKeyBundleSchema,

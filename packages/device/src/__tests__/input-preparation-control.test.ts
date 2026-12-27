@@ -27,13 +27,13 @@ import {
   type InputPreparationAuthorityResolver,
   type InputPreparationCancelParamsV1,
   type InputPreparationCounterAdapter,
-  type InputPreparationCounterRequestV1,
   type InputPreparationCounterResultV1,
   type InputPreparationLookupParamsV1,
   type InputPreparationReceiptV1,
   type InputPreparationRequestV1,
   validateInputPreparationLimits,
 } from '@byok-sdk/runtime';
+import type { InputPreparationCounterRequestV1 } from '../../../runtime/src/input-preparation.js';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';

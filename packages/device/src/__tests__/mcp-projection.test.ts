@@ -7,9 +7,9 @@ import { canonicalPreparedValue } from '@byok-sdk/runtime';
 import type { McpToolDescriptor, McpToolsetServerObservation } from '@byok-sdk/runtime';
 import { observeMcpServer } from '../mcp/observe-server';
 import { projectMcpTools, qualifiedMcpToolName } from '@byok-sdk/runtime';
-import { createPiMcpTools } from '@byok-sdk/worker';
+import { createPiMcpTools } from '../../../worker/src/adapters/pi/mcp-tools.js';
 import { buildToolExecutorsFromObservation } from '@byok-sdk/runtime';
-import { BYOK_PI_MCP_CONFIG_PATH } from '@byok-sdk/worker';
+import { BYOK_PI_MCP_CONFIG_PATH } from '../../../worker/src/adapters/pi/mcp-config.js';
 import { AGENT_MEMORY_MCP_SERVER_NAME, AGENT_MESSAGE_MCP_SERVER_NAME } from '@byok-sdk/runtime';
 
 

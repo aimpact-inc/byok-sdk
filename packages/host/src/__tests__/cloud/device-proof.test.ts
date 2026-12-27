@@ -13,7 +13,7 @@ import {
   MAX_DEVICE_PROOF_MAX_LIFETIME_MS,
   authenticateDeviceProof,
 } from '../../auth/device-proof';
-import { PROOF_RECEIPT_RETENTION_FLOOR_MS } from '@byok-sdk/store';
+import { PROOF_RECEIPT_RETENTION_FLOOR_MS } from '../../../../store/src/maintenance.js';
 import { createWebCrypto } from '../../auth/web-crypto';
 import type { DeviceDirectory } from '@byok-sdk/store';
 import { createSqliteStores } from './support/sqlite-cloud';

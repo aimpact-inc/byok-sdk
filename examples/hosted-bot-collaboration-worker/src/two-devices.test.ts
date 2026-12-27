@@ -17,6 +17,7 @@ import { PassThrough } from 'node:stream';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as client from '@byok-sdk/device';
+type DaemonEventListener = Parameters<client.Daemon['subscribe']>[0];
 import type * as runtime from '@byok-sdk/runtime';
 import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
 import * as runtimeAdapters from '@byok-sdk/worker';
@@ -109,7 +110,7 @@ describe('device runner boundaries', () => {
     ('rejects malformed or unsupported stdin commands (%#)', line => { expect(() => runnerCommand(line)).toThrow(); });
 
   it('forwards real adapter hooks and reports only task metadata, without running a model', async () => {
-    let listener!: client.DaemonEventListener;
+    let listener!: DaemonEventListener;
     let wrapped!: runtime.RuntimeAdapter;
     const send = vi.fn();
     const lease = vi.fn(), launch = vi.fn(), start = vi.fn(async () => ({ sessionRef: 'session' }));
@@ -119,7 +120,7 @@ describe('device runner boundaries', () => {
     const factory = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([adapter]);
     const compose = vi.spyOn(client, 'createDaemonWithAdapters').mockImplementation((_config, adapters) => {
       wrapped = adapters[0]!;
-      return { subscribe: (callback: client.DaemonEventListener) => { listener = callback; return () => {}; }, stop: vi.fn(),
+      return { subscribe: (callback: DaemonEventListener) => { listener = callback; return () => {}; }, stop: vi.fn(),
         pair: vi.fn(async () => ({ deviceId: 'device' })), start: vi.fn(),
         status: () => ({ lifecycle: { phase: 'running', connection: 'open' } }),
       } as unknown as client.Daemon;
@@ -528,14 +529,14 @@ sys.exit(child.wait())
 
   it.each(['stop', 'eof', 'signal', 'pre-aborted', 'invalid', 'halt', 'crash', 'pair-failure'])('stops and releases the runner on %s', async ending => {
     const input = new PassThrough(), output = new PassThrough(), controller = new AbortController();
-    let listener!: client.DaemonEventListener;
+    let listener!: DaemonEventListener;
     const finish = vi.fn(), canary = vi.fn(), stop = vi.fn(), unsubscribe = vi.fn();
     let paired!: () => void;
     const ready = new Promise<void>(resolve => { paired = resolve; });
     const pair = vi.fn(async () => { paired(); if (ending === 'pair-failure') throw new Error('pairing-secret'); });
     if (ending === 'pre-aborted') controller.abort();
     const running = runDeviceRunner([...runnerArgs, '--canary-controls'], input, output, controller.signal, (() => ({ pair, finish, canary, stop,
-      daemon: { subscribe: (callback: client.DaemonEventListener) => { listener = callback; return unsubscribe; } },
+      daemon: { subscribe: (callback: DaemonEventListener) => { listener = callback; return unsubscribe; } },
     })) as unknown as typeof createDeviceSession);
     const settled = expect(running);
     if (ending !== 'pre-aborted') await ready;

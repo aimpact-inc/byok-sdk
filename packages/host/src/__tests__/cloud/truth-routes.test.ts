@@ -1,6 +1,7 @@
 import { generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
 import { type ContentHash, type TenantId, contentHash, tenantId } from '@byok-sdk/kernel';
-import { type TruthRecord, type TruthStore, createMutableClock } from '@byok-sdk/store';
+import { type TruthRecord, createMutableClock } from '@byok-sdk/store';
+import type { TruthStore } from '../../../../store/src/truth.js';
 import {
   DEVICE_PROOF_SCHEMA_ID,
   type DeviceProofProtectedClaims,
@@ -11,15 +12,17 @@ import { CLOUD_CAPABILITIES, fullCapabilityDeclaration } from '../../capabilitie
 import { createByokCloud } from '../../cloud';
 import { createSqliteByokCloud, createSqliteStores, type SqliteByokCloud } from './support/sqlite-cloud';
 import { createWebCrypto } from '../../auth/web-crypto';
-import { TruthCommitError } from '@byok-sdk/store';
+import { TruthCommitError } from '../../../../store/src/truth/errors.js';
 import {
   type TruthCommitInput,
-  type TruthCommitResponse,
-  type TruthCommitResult,
   type TruthCommitter,
   type TruthObjectDownloads,
   truthRecordMetadata,
 } from '@byok-sdk/store';
+import type {
+  TruthCommitResponse,
+  TruthCommitResult,
+} from '../../../../store/src/truth/contract.js';
 import type { CloudBlobStore } from '@byok-sdk/store';
 
 const TENANT = tenantId('tenant-truth');

@@ -17,7 +17,8 @@
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { CLOUD_STORE_NAMES, tenantStoresFor } from '@byok-sdk/store';
+import { tenantStoresFor } from '@byok-sdk/store';
+import { CLOUD_STORE_NAMES } from '../../../store/src/stores/ports.js';
 import { NONCE_SIGNING_DOMAIN } from '@byok-sdk/wire';
 import type {
   AgentEgressReliablePayload,
@@ -34,7 +35,7 @@ import type {
   StoredClaimedExecutor,
   StoredHarnessInfo,
   StoredRuntimeCapabilities,
-} from '@byok-sdk/store';
+} from '../../../store/src/stores/ports.js';
 import type { CapabilityActor } from '@byok-sdk/store';
 
 const SRC_URL = new URL('../', import.meta.url);

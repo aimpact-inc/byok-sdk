@@ -7,7 +7,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { projectPiMcpEnvironment } from '@byok-sdk/worker';
+import { projectPiMcpEnvironment } from '../../../worker/src/adapters/pi/mcp-environment.js';
 import { PiAdapter } from '@byok-sdk/worker/pi';
 import type { SpawnFn } from '@byok-sdk/worker';
 import { validatePreparedAgentMemoryObservation } from '@byok-sdk/runtime';
@@ -15,7 +15,7 @@ import { AGENT_MEMORY_MCP_SERVER_INFO, AGENT_MEMORY_TOOLS } from '../agent-memor
 import { INPUT_PREPARATION_ARTIFACT_FORMAT, INPUT_PREPARATION_VERSION } from '@byok-sdk/runtime';
 import { AGENT_MEMORY_MCP_SERVER_NAME } from '@byok-sdk/runtime';
 import { type RuntimePreparedLaunchV1, sealRuntimeOperationManifest } from '@byok-sdk/runtime';
-import { openPreparedMemoryCall } from '@byok-sdk/worker/pi-runtime-host';
+import { openPreparedMemoryCall } from '../../../worker/src/bin/pi-prepared-host.js';
 import { McpStdioClient } from '@byok-sdk/runtime';
 
 const TIMING_HOST = fileURLToPath(new URL('../../../worker/src/__tests__/fixtures/prepared-response-timing-host.mjs', import.meta.url));

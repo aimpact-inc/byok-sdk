@@ -26,7 +26,8 @@ import { createSqliteByokCloud } from './support/sqlite-cloud';
 import { createInProcessMailboxWake } from '@byok-sdk/store';
 import type { E2eeMemberStore } from '@byok-sdk/store';
 import { routeKey } from '../../router/registry';
-import type { CloudStores, InboundRateLimiter, RateLimitUnit } from '@byok-sdk/store';
+import type { CloudStores } from '@byok-sdk/store';
+import type { InboundRateLimiter, RateLimitUnit } from '../../../../store/src/stores/ports.js';
 import type { TruthCommitter, TruthObjectDownloads } from '@byok-sdk/store';
 import { CLOUD_ORIGIN, PRODUCT_ID, TENANT_A, createDeviceKeys } from './support/harness';
 

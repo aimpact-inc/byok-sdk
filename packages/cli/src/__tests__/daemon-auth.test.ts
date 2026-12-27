@@ -12,14 +12,11 @@ import { createServer } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AuthManager, DeviceRevokedError } from '@byok-sdk/device';
+import { AuthManager, DeviceRevokedError } from '../../../device/src/daemon/auth-manager.js';
 import { type Daemon, createDaemonWithAdapters } from '@byok-sdk/device';
-import { DeviceStore } from '@byok-sdk/device';
-import {
-  DaemonOwnerActiveError,
-  acquireDaemonOwner,
-  storeMutexEndpoint,
-} from '@byok-sdk/device/internal/cli-control';
+import { DeviceStore } from '../../../device/src/daemon/store.js';
+import { DaemonOwnerActiveError, acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
+import { storeMutexEndpoint } from '../../../device/src/util/daemon-owner.js';
 import { DaemonHaltError } from '@byok-sdk/device';
 import { quarantineCorruptOperationalHealth } from '../diagnostics/diagnostics';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentEvent, BlobRef } from '@byok-sdk/wire';
-import { AgentEventSchema } from '@byok-sdk/wire';
+import { AgentEventSchema } from '../../../wire/src/agent-event.js';
 import {
   DEFAULT_MAX_INLINE_EVENT_BYTES,
   MAX_SPILL_DESCRIPTOR_BYTES,

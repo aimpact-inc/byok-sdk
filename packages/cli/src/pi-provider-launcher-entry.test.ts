@@ -8,17 +8,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createTestKeychain } from '../../../scripts/testing/macos-keychain.mjs';
 
-import type { CommandResult } from '@byok-sdk/platform';
-import { type ModelProviderProfileInput, parseModelProviderProfile } from '@byok-sdk/runtime';
+import type { CommandResult } from '../../platform/src/command-runner.js';
+import { parseModelProviderProfile } from '@byok-sdk/runtime';
+import type { ModelProviderProfileInput } from '../../runtime/src/provider-profile.js';
 import { exactProviderProfileBinding } from '@byok-sdk/runtime';
 import { MODEL_PROVIDER_VENDORS } from '../../../examples/desktop-bot-app/src/keys/provider-catalog';
 import { PI_MODEL_FIXTURE } from '../../runtime/src/fixtures/pi-model-config';
 import { MacOsKeychainSecretStore } from '@byok-sdk/platform';
 import { LinuxSecretServiceSecretStore } from '@byok-sdk/platform';
-import { PI_AUTH_NONE_API_KEY, PI_PROJECTED_KEY_ENV } from '@byok-sdk/worker';
+import { PI_PROJECTED_KEY_ENV } from '@byok-sdk/worker';
+import { PI_AUTH_NONE_API_KEY } from '../../worker/src/pi-provider-projection.js';
 import { parsePiProviderLauncherOptions, runPiProviderLauncher } from './pi-provider-launcher-core';
 import { SqliteProviderProfileStore } from '@byok-sdk/device';
-import { isSqliteAvailable, openSqliteDatabase } from '@byok-sdk/device';
+import { isSqliteAvailable, openSqliteDatabase } from '../../device/src/sqlite-support.js';
 import { ByokKeysError } from '@byok-sdk/platform';
 import { InMemorySecretStore } from '@byok-sdk/platform';
 import { modelProviderSecretName } from '@byok-sdk/device';

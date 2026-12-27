@@ -9,7 +9,7 @@ import {
   PREPARED_PROMPT_COMMAND_ID,
 } from '../adapters/pi/prepared-prompt-frame';
 import { PiRpcClient } from '../adapters/pi/rpc-client';
-import type { RuntimePreparedLaunchExpectationV1 } from '@byok-sdk/runtime';
+import type { RuntimePreparedLaunchExpectationV1 } from '../../../runtime/src/types.js';
 
 /**
  * The prepared lane's one command, as BYTES.

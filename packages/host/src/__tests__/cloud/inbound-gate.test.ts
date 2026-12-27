@@ -21,7 +21,7 @@ import {
 } from '@byok-sdk/wire';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { handleInboundEnvelope, terminalReceiptKey } from '../../inbound';
-import { decideStoredAttempt } from '@byok-sdk/store';
+import { decideStoredAttempt } from '../../../../store/src/attempt-transition.js';
 import { parseCanonicalTerminalReceipt } from '../../terminal-result';
 import { agentReliabilityKey } from '../../offer-identity';
 import { type TenantStores, tenantStoresFor } from '@byok-sdk/store';

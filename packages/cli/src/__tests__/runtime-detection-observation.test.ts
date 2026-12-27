@@ -5,7 +5,11 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { classifyDetectError, probeRuntimeVersion, runDetectCommand } from '@byok-sdk/worker';
+import { probeRuntimeVersion } from '@byok-sdk/worker';
+import {
+  classifyDetectError,
+  runDetectCommand,
+} from '../../../worker/src/adapters/detect-outcome.js';
 import { ClaudeAdapter } from '@byok-sdk/worker/claude';
 import { CodexAdapter } from '@byok-sdk/worker/codex';
 import { PiAdapter } from '@byok-sdk/worker/pi';

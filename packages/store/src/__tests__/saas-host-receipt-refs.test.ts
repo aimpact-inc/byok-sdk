@@ -22,7 +22,7 @@ import {
   tenantId,
 } from '@byok-sdk/kernel';
 import { createMutableClock } from '../clock.js';
-import type { TerminalResult } from '@byok-sdk/host';
+import type { TerminalResult } from '../../../host/src/terminal-result.js';
 import type { TenantExecutionReceipt } from '../stores/saas-host-port.js';
 import type { BlobRef } from '@byok-sdk/wire';
 import { migrate } from '../migrate';

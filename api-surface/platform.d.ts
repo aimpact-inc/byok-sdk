@@ -10,15 +10,12 @@
 //   BYOK_SDK_HELPER_SUBCOMMAND -> dist/platform/sdk-reserved-helper-host.d.ts
 //   ByokKeysError -> dist/errors.d.ts
 //   ByokKeysErrorCode -> dist/errors.d.ts
-//   CommandResult -> dist/command-runner.d.ts
 //   CommandRunner -> dist/command-runner.d.ts
 //   ConfiguredPathLinkError -> dist/util/fold-name-aliases.d.ts
 //   CopyAgentMemoryHelperAssetsOptions -> dist/util/agent-memory-helper-release.d.ts
 //   CreateServiceLifecycleOptions -> dist/lifecycle/create-service-lifecycle.d.ts
 //   DEFAULT_SECRET_SERVICE_PREFIX -> dist/secret-store.d.ts
 //   DEVICE_ENROLLMENT_ENTRY_ACCOUNT -> dist/platform/os-credential-entry.d.ts
-//   DeviceCommandResult -> dist/util/system-command.d.ts
-//   DeviceCommandRunner -> dist/util/system-command.d.ts
 //   DeviceCredentialBackend -> dist/platform/os-credential-entry.d.ts
 //   DeviceCredentialCommandAbortedError -> dist/platform/os-credential-entry.d.ts
 //   DeviceCredentialConfig -> dist/platform/os-credential-entry.d.ts
@@ -46,17 +43,14 @@
 //   InstallPointer -> dist/util/service-installation-record.d.ts
 //   JsonRecord -> dist/platform/json-record.d.ts
 //   KOFFI -> dist/sdk-native-assets-pin.d.ts
-//   LOGIN_SHELL_SEED_PATH -> dist/login-shell-environment.d.ts
 //   LaunchdDeps -> dist/lifecycle/launchd.d.ts
 //   LinuxSecretServiceSecretStore -> dist/linux-secret-service.d.ts
 //   LoginShellSnapshot -> dist/login-shell-environment.d.ts
-//   LoginShellUnavailableCode -> dist/login-shell-environment.d.ts
 //   MAX_SECRET_BYTES -> dist/secret-value.d.ts
 //   MAX_TIMER_DELAY_MS -> dist/util/timer-delay.d.ts
 //   MacOsKeychainSecretStore -> dist/macos-keychain.d.ts
 //   ManagedServiceLifecycle -> dist/lifecycle/managed-lifecycle.d.ts
 //   OS_CREDENTIAL_ENTRY_MAX_BYTES -> dist/platform/os-credential-entry.d.ts
-//   OWNED_TREE_OBSERVE_MS -> dist/platform/process-tree.d.ts
 //   OsCredentialEntry -> dist/platform/os-credential-entry.d.ts
 //   OsCredentialEntryOptions -> dist/platform/os-credential-entry.d.ts
 //   OwnedProcessGroupLedger -> dist/platform/process-tree.d.ts
@@ -68,8 +62,6 @@
 //   PathMutationGate -> dist/util/path-mutation-gate.d.ts
 //   PathMutationGateBusyError -> dist/util/path-mutation-gate.d.ts
 //   PiSessionRetentionLease -> dist/platform/pi-session-retention.d.ts
-//   PlatformCommandTimeoutError -> dist/util/command-timeouts.d.ts
-//   PlatformUnit -> dist/lifecycle/managed-lifecycle.d.ts
 //   PrivateDirectoryRefusedError -> dist/util/private-unix-socket.d.ts
 //   PrivateSocketInUseError -> dist/util/private-unix-socket.d.ts
 //   PrivateSocketModeError -> dist/util/private-unix-socket.d.ts
@@ -80,22 +72,16 @@
 //   ProcessTableSource -> dist/platform/process-table.d.ts
 //   ResolveFileScopeGrantInput -> dist/platform/safe-file.d.ts
 //   ResolvedSdkReservedHelperBin -> dist/platform/sdk-reserved-helper-host.d.ts
-//   Runner -> dist/util/exec-runner.d.ts
 //   RuntimeDisposalFailure -> dist/platform/disposal-failure.d.ts
 //   RuntimeDisposalFailureInput -> dist/platform/disposal-failure.d.ts
 //   RuntimeDisposalStage -> dist/platform/disposal-failure.d.ts
 //   RuntimeEnvironmentUnavailableError -> dist/login-shell-environment.d.ts
 //   SERVICE_FLAG -> dist/lifecycle/service-environment.d.ts
-//   SERVICE_UNIT_MARKER -> dist/lifecycle/service-unit.d.ts
-//   SafeFileAccess -> dist/platform/safe-file.d.ts
-//   SafeFileGuardCode -> dist/platform/safe-file.d.ts
-//   SafeFileGuardReason -> dist/platform/safe-file.d.ts
 //   ScratchRoot -> dist/platform/scratch.d.ts
 //   ScratchRootPathError -> dist/platform/scratch.d.ts
 //   SdkHelperHostConfig -> dist/platform/sdk-reserved-helper-host.d.ts
 //   SdkReservedHelperKind -> dist/platform/sdk-reserved-helper-host.d.ts
 //   SecretStore -> dist/secret-store.d.ts
-//   SecureDirHardeningError -> dist/util/secure-dir.d.ts
 //   ServiceDefinition -> dist/lifecycle/service-types.d.ts
 //   ServiceEnvironmentRecord -> dist/login-shell-environment.d.ts
 //   ServiceEnvironmentStatus -> dist/login-shell-environment.d.ts
@@ -103,7 +89,6 @@
 //   ServiceInstallationRecord -> dist/util/service-installation-record.d.ts
 //   ServiceLifecycle -> dist/lifecycle/service-types.d.ts
 //   ServiceManagerQuery -> dist/lifecycle/service-types.d.ts
-//   ServiceOwnerFs -> dist/lifecycle/service-unit.d.ts
 //   ServiceProgram -> dist/lifecycle/service-types.d.ts
 //   ServiceRegistration -> dist/lifecycle/service-unit.d.ts
 //   ServiceStatusResult -> dist/lifecycle/service-types.d.ts
@@ -111,11 +96,6 @@
 //   ServiceWindowsOptions -> dist/lifecycle/service-types.d.ts
 //   SystemdDeps -> dist/lifecycle/systemd.d.ts
 //   VERSION_ID -> dist/platform/version-id.d.ts
-//   WINDOWS_MACHINE_ENVIRONMENT_KEY -> dist/windows-logon-registry.d.ts
-//   WINDOWS_USER_ENVIRONMENT_KEY -> dist/windows-logon-registry.d.ts
-//   Win32CredentialBindings -> dist/platform/win32-credential-api.d.ts
-//   Win32CredentialCallback -> dist/platform/win32-credential-api.d.ts
-//   Win32CredentialWrite -> dist/platform/win32-credential-api.d.ts
 //   Win32JobObjectFailure -> dist/platform/win32-job-object.d.ts
 //   WindowsCredentialManagerSecretStore -> dist/windows-credential-manager.d.ts
 //   WindowsLogonRegistry -> dist/windows-logon-registry.d.ts
@@ -131,9 +111,6 @@
 //   acquirePiSessionRetention -> dist/platform/pi-session-retention.d.ts
 //   acquirePiSessionWriter -> dist/platform/pi-session-retention.d.ts
 //   adoptOwnedProcessTree -> dist/platform/process-tree.d.ts
-//   agentMemoryHelperDigest -> dist/util/agent-memory-helper-digest.d.ts
-//   agentMemoryHelperPeDigest -> dist/util/agent-memory-helper-digest.d.ts
-//   agentMemoryHelperTargetDigest -> dist/util/agent-memory-helper-digest.d.ts
 //   agySessionPaths -> dist/platform/agy-session-retention.d.ts
 //   agySessionStoreOf -> dist/platform/agy-session-retention.d.ts
 //   applyLoginShellEnvironment -> dist/lifecycle/service-environment.d.ts
@@ -147,25 +124,17 @@
 //   boundServiceRedirectLogs -> dist/lifecycle/service-log.d.ts
 //   brandAgySessionStore -> dist/platform/agy-session-retention.d.ts
 //   bundledSdkHelperHost -> dist/platform/sdk-reserved-helper-host.d.ts
-//   captureAndApply -> dist/lifecycle/service-environment.d.ts
-//   captureLoginShellSnapshot -> dist/login-shell-environment.d.ts
-//   claimHeldServiceLifecycleOwner -> dist/lifecycle/service-unit.d.ts
-//   claimServiceLifecycleOwner -> dist/lifecycle/service-unit.d.ts
 //   comparablePath -> dist/util/comparable-path.d.ts
 //   copyAgentMemoryHelperAssets -> dist/util/agent-memory-helper-release.d.ts
 //   createDaemonScratch -> dist/platform/scratch.d.ts
 //   createDirectoryNoSymlinkWith -> dist/platform/safe-file.d.ts
 //   createExecutionScratch -> dist/platform/scratch.d.ts
 //   createJsonlLineDecoder -> dist/util/jsonl-lines.d.ts
-//   createLaunchdLifecycle -> dist/lifecycle/launchd.d.ts
-//   createManagedLifecycle -> dist/lifecycle/managed-lifecycle.d.ts
 //   createManagedServiceLifecycle -> dist/lifecycle/create-service-lifecycle.d.ts
 //   createOwnedLineProcessSpawn -> dist/platform/owned-line-process.d.ts
 //   createOwnedTerminalProcessSpawn -> dist/platform/owned-terminal-process.d.ts
 //   createPrivateTempDir -> dist/util/secure-dir.d.ts
 //   createServiceLifecycle -> dist/lifecycle/create-service-lifecycle.d.ts
-//   createWindowsUserLifecycle -> dist/lifecycle/windows-user.d.ts
-//   currentBootId -> dist/platform/process-tree.d.ts
 //   defaultScratchRoot -> dist/platform/scratch.d.ts
 //   descendantsOf -> dist/platform/process-table.d.ts
 //   disposeOwnedProcessTree -> dist/platform/process-tree.d.ts
@@ -179,10 +148,6 @@
 //   foldNameAliases -> dist/util/fold-name-aliases.d.ts
 //   folderEntries -> dist/platform/folder-listing.d.ts
 //   folderListing -> dist/platform/folder-listing.d.ts
-//   generateLaunchdPlist -> dist/lifecycle/launchd.d.ts
-//   generateServiceLauncher -> dist/lifecycle/service-unit.d.ts
-//   generateSystemdUnit -> dist/lifecycle/systemd.d.ts
-//   generateWinswXml -> dist/lifecycle/winsw.d.ts
 //   heldLogin -> dist/platform/scratch-held-login.d.ts
 //   heldLogins -> dist/platform/scratch-held-login.d.ts
 //   inspectServiceLogs -> dist/lifecycle/service-log.d.ts
@@ -203,9 +168,7 @@
 //   nodeFileScopeIo -> dist/platform/safe-file.d.ts
 //   observeProcessTable -> dist/platform/process-table.d.ts
 //   openPrivatePipe -> dist/util/private-unix-socket.d.ts
-//   ownedProcessGroupRecord -> dist/platform/process-tree.d.ts
 //   ownedProcessGroupRuns -> dist/platform/process-tree.d.ts
-//   parseWindowsRegistryExport -> dist/windows-logon-registry.d.ts
 //   pinLiveHome -> dist/login-shell-environment.d.ts
 //   privateDirectory -> dist/platform/scratch.d.ts
 //   privateSocketEndpoint -> dist/util/private-unix-socket.d.ts
@@ -217,17 +180,11 @@
 //   queryWinswService -> dist/lifecycle/winsw.d.ts
 //   readInstallPointer -> dist/util/service-installation-record.d.ts
 //   readJsonlLines -> dist/util/jsonl-lines.d.ts
-//   readOwnedProcessTable -> dist/platform/process-tree.d.ts
 //   readProcessGroupRows -> dist/util/process-signal-state.d.ts
-//   readProcessTable -> dist/platform/process-table.d.ts
 //   readServiceInstallationRecord -> dist/util/service-installation-record.d.ts
-//   readServiceLifecycleOwner -> dist/lifecycle/service-unit.d.ts
-//   readWindowsLogonRegistry -> dist/windows-logon-registry.d.ts
-//   readWindowsRegistryKey -> dist/windows-logon-registry.d.ts
 //   reapOwnedProcessGroups -> dist/platform/process-tree.d.ts
 //   reclaimPrivateSocketFallbackDirectory -> dist/util/private-unix-socket.d.ts
 //   releaseAfterFailure -> dist/util/with-release.d.ts
-//   releaseServiceLifecycleOwner -> dist/lifecycle/service-unit.d.ts
 //   requestOwnedProcessTreeTermination -> dist/platform/process-tree.d.ts
 //   resolveAgentMemoryFilesystemHelper -> dist/util/agent-memory-helper-release.d.ts
 //   resolveExistingAncestor -> dist/util/existing-ancestor.d.ts
@@ -251,7 +208,6 @@
 //   serviceInstallationRecordPath -> dist/util/service-installation-record.d.ts
 //   serviceLauncherPath -> dist/lifecycle/service-unit.d.ts
 //   setLoginShellSnapshotSource -> dist/login-shell-environment.d.ts
-//   setPosixGateRootForTests -> dist/util/path-mutation-gate.d.ts
 //   setWindowsLogonRegistrySource -> dist/login-shell-environment.d.ts
 //   signalEntries -> dist/platform/process-table.d.ts
 //   spawnOwnedLineProcess -> dist/platform/owned-line-process.d.ts
@@ -269,10 +225,10 @@
 //   withGateReleaseFailures -> dist/util/path-mutation-gate.d.ts
 //   withOwnedProcessTree -> dist/platform/process-tree.d.ts
 //   withRelease -> dist/util/with-release.d.ts
-//   withServiceOwnerGate -> dist/lifecycle/service-unit.d.ts
 // entry @byok-sdk/platform/testing
 //   InMemoryDeviceCredentialBackend -> dist/testing/device-credentials.d.ts
 // ==== @byok-sdk/platform dist/command-runner.d.ts ====
+// support
 export interface CommandResult {
     exitCode: number | null;
     signal?: NodeJS.Signals;
@@ -342,30 +298,29 @@ export declare const BYOK_KEYS_ERROR_CODES: {
 export type ByokKeysErrorCode = (typeof BYOK_KEYS_ERROR_CODES)[keyof typeof BYOK_KEYS_ERROR_CODES];
 // ==== @byok-sdk/platform dist/index.d.ts ====
 export { runCommand } from './command-runner.js';
-export type { CommandResult, CommandRunner } from './command-runner.js';
+export type { CommandRunner } from './command-runner.js';
 export { BYOK_KEYS_ERROR_CODES, ByokKeysError } from './errors.js';
 export type { ByokKeysErrorCode } from './errors.js';
 export { createManagedServiceLifecycle, createServiceLifecycle } from './lifecycle/create-service-lifecycle.js';
 export type { CreateServiceLifecycleOptions } from './lifecycle/create-service-lifecycle.js';
-export { createLaunchdLifecycle, generateLaunchdPlist, queryLaunchdService } from './lifecycle/launchd.js';
+export { queryLaunchdService } from './lifecycle/launchd.js';
 export type { LaunchdDeps } from './lifecycle/launchd.js';
-export { createManagedLifecycle } from './lifecycle/managed-lifecycle.js';
-export type { HeldServiceLifecycle, ManagedServiceLifecycle, PlatformUnit } from './lifecycle/managed-lifecycle.js';
-export { SERVICE_FLAG, applyLoginShellEnvironment, captureAndApply } from './lifecycle/service-environment.js';
+export type { HeldServiceLifecycle, ManagedServiceLifecycle } from './lifecycle/managed-lifecycle.js';
+export { SERVICE_FLAG, applyLoginShellEnvironment } from './lifecycle/service-environment.js';
 export { boundServiceRedirectLogs, inspectServiceLogs, routeProcessOutputToDaemonLog, } from './lifecycle/service-log.js';
 export { nodeAgentProgram, sanitizeServiceName } from './lifecycle/service-types.js';
 export type { ServiceDefinition, ServiceInstallOptions, ServiceLifecycle, ServiceManagerQuery, ServiceProgram, ServiceStatusResult, ServiceWindowsOptions, } from './lifecycle/service-types.js';
-export { SERVICE_UNIT_MARKER, ServiceUnitError, claimHeldServiceLifecycleOwner, claimServiceLifecycleOwner, generateServiceLauncher, inspectServiceOwnerRecord, readServiceLifecycleOwner, releaseServiceLifecycleOwner, serviceLauncherPath, throwPublicCommandTimeout, withServiceOwnerGate, } from './lifecycle/service-unit.js';
-export type { ServiceOwnerFs, ServiceRegistration } from './lifecycle/service-unit.js';
-export { generateSystemdUnit, querySystemdService, systemdLocalUserUid } from './lifecycle/systemd.js';
+export { ServiceUnitError, inspectServiceOwnerRecord, serviceLauncherPath, throwPublicCommandTimeout, } from './lifecycle/service-unit.js';
+export type { ServiceRegistration } from './lifecycle/service-unit.js';
+export { querySystemdService, systemdLocalUserUid } from './lifecycle/systemd.js';
 export type { SystemdDeps } from './lifecycle/systemd.js';
-export { createWindowsUserLifecycle, queryWindowsUserService, resolveWindowsUserSid, } from './lifecycle/windows-user.js';
+export { queryWindowsUserService, resolveWindowsUserSid } from './lifecycle/windows-user.js';
 export type { WindowsSidResolver } from './lifecycle/windows-user.js';
-export { generateWinswXml, queryWinswService } from './lifecycle/winsw.js';
+export { queryWinswService } from './lifecycle/winsw.js';
 export type { WinswDeps } from './lifecycle/winsw.js';
 export { LinuxSecretServiceSecretStore } from './linux-secret-service.js';
-export { LOGIN_SHELL_SEED_PATH, RuntimeEnvironmentUnavailableError, captureLoginShellSnapshot, loginShellSnapshot, pinLiveHome, serviceEnvironmentStatus, setLoginShellSnapshotSource, setWindowsLogonRegistrySource, windowsLogonRegistry, } from './login-shell-environment.js';
-export type { LoginShellSnapshot, LoginShellUnavailableCode, ServiceEnvironmentRecord, ServiceEnvironmentStatus, } from './login-shell-environment.js';
+export { RuntimeEnvironmentUnavailableError, loginShellSnapshot, pinLiveHome, serviceEnvironmentStatus, setLoginShellSnapshotSource, setWindowsLogonRegistrySource, windowsLogonRegistry, } from './login-shell-environment.js';
+export type { LoginShellSnapshot, ServiceEnvironmentRecord, ServiceEnvironmentStatus } from './login-shell-environment.js';
 export { MacOsKeychainSecretStore } from './macos-keychain.js';
 export { AGY_COORDINATOR_STORE, acquireAgySessionRetention, agySessionPaths, agySessionStoreOf, brandAgySessionStore, isAgyConversationFileName, } from './platform/agy-session-retention.js';
 export { RuntimeDisposalFailure, isRuntimeDisposalFailure } from './platform/disposal-failure.js';
@@ -380,19 +335,18 @@ export type { OwnedSpawnDependencies } from './platform/owned-line-process.js';
 export { createOwnedTerminalProcessSpawn } from './platform/owned-terminal-process.js';
 export { acquirePiSessionDiscovery, acquirePiSessionRebinding, acquirePiSessionRetention, acquirePiSessionWriter, } from './platform/pi-session-retention.js';
 export type { PiSessionRetentionLease } from './platform/pi-session-retention.js';
-export { descendantsOf, observeProcessTable, readProcessTable, signalEntries } from './platform/process-table.js';
+export { descendantsOf, observeProcessTable, signalEntries } from './platform/process-table.js';
 export type { ProcessEntry, ProcessTable, ProcessTableObservation, ProcessTableSource } from './platform/process-table.js';
-export { OWNED_TREE_OBSERVE_MS, adoptOwnedProcessTree, attachOwnedProcessGroupLedger, currentBootId, disposeOwnedProcessTree, ownedProcessGroupRecord, ownedProcessGroupRuns, readOwnedProcessTable, reapOwnedProcessGroups, requestOwnedProcessTreeTermination, withOwnedProcessTree, } from './platform/process-tree.js';
+export { adoptOwnedProcessTree, attachOwnedProcessGroupLedger, disposeOwnedProcessTree, ownedProcessGroupRuns, reapOwnedProcessGroups, requestOwnedProcessTreeTermination, withOwnedProcessTree, } from './platform/process-tree.js';
 export type { OwnedProcessGroupLedger, OwnedProcessGroupReap, OwnedProcessGroupRecord } from './platform/process-tree.js';
 export { DirectoryNoSymlinkError, FileScopeGuardError, assertSupportedFileScopePlatform, createDirectoryNoSymlinkWith, ensureDirectoryNoSymlink, ensureDirectoryNoSymlinkWith, isFsErrno, isWithinPath, nodeFileScopeIo, resolveFileScopeGrant, syncDirectoryParent, syncDirectoryParents, syncExistingDirectoryChain, verifyRegularFileNoFollow, win32FileScopePath, } from './platform/safe-file.js';
-export type { FileScopeIo, FileScopeOpenFile, FileScopeStat, ResolveFileScopeGrantInput, SafeFileAccess, SafeFileGuardCode, SafeFileGuardReason, } from './platform/safe-file.js';
+export type { FileScopeIo, FileScopeOpenFile, FileScopeStat, ResolveFileScopeGrantInput, } from './platform/safe-file.js';
 export { GROK_HOME_DIRECTORY, HELD_LOGIN_RESOLUTION, heldLogin, heldLogins } from './platform/scratch-held-login.js';
 export { EXECUTION_SCRATCH_TOKEN, ScratchRoot, ScratchRootPathError, createDaemonScratch, createExecutionScratch, defaultScratchRoot, privateDirectory, scratchRootSocketBudget, validateScratchRoot, } from './platform/scratch.js';
 export type { ExecutionScratch } from './platform/scratch.js';
 export { BYOK_SDK_HELPER_SUBCOMMAND, bundledSdkHelperHost, resolveSdkReservedHelperBin, sdkReservedHelperKinds, } from './platform/sdk-reserved-helper-host.js';
 export type { ResolvedSdkReservedHelperBin, SdkHelperHostConfig, SdkReservedHelperKind } from './platform/sdk-reserved-helper-host.js';
 export { VERSION_ID } from './platform/version-id.js';
-export type { Win32CredentialBindings, Win32CredentialCallback, Win32CredentialWrite } from './platform/win32-credential-api.js';
 export { Win32JobObjectFailure, assignOwnedProcessToJob } from './platform/win32-job-object.js';
 export type { OwnedTreeJob } from './platform/win32-job-object.js';
 export { KOFFI } from './sdk-native-assets-pin.js';
@@ -403,35 +357,30 @@ export { DEFAULT_SECRET_SERVICE_PREFIX, InMemorySecretStore } from './secret-sto
 export type { SecretStore } from './secret-store.js';
 export { MAX_SECRET_BYTES, isPortableSecretValue } from './secret-value.js';
 export { assertNoNulSpawnInput, resolveSystemTool, spawnStartError } from './system-tool.js';
-export { agentMemoryHelperDigest, agentMemoryHelperPeDigest, agentMemoryHelperTargetDigest, } from './util/agent-memory-helper-digest.js';
 export { AGENT_MEMORY_HELPER_RELEASE } from './util/agent-memory-helper-release-pin.js';
 export { copyAgentMemoryHelperAssets, resolveAgentMemoryFilesystemHelper, verifyAgentMemoryFilesystemHelper, } from './util/agent-memory-helper-release.js';
 export type { CopyAgentMemoryHelperAssetsOptions } from './util/agent-memory-helper-release.js';
 export { atomicWriteFile } from './util/atomic-write.js';
-export { PlatformCommandTimeoutError } from './util/command-timeouts.js';
 export { comparablePath } from './util/comparable-path.js';
 export { DurableJsonlFile } from './util/durable-jsonl.js';
-export type { Runner } from './util/exec-runner.js';
 export { resolveExistingAncestor } from './util/existing-ancestor.js';
 export type { ExistingAncestor } from './util/existing-ancestor.js';
 export { sameContent, sameFile } from './util/file-state.js';
 export { ConfiguredPathLinkError, foldNameAliases } from './util/fold-name-aliases.js';
 export { createJsonlLineDecoder, readJsonlLines } from './util/jsonl-lines.js';
 export { resolveMachineId } from './util/machine-id.js';
-export { PathMutationGateBusyError, acquirePathMutationGate, acquirePathMutationGates, resolvePathWithoutCreate, setPosixGateRootForTests, withGateReleaseFailures, } from './util/path-mutation-gate.js';
+export { PathMutationGateBusyError, acquirePathMutationGate, acquirePathMutationGates, resolvePathWithoutCreate, withGateReleaseFailures, } from './util/path-mutation-gate.js';
 export type { PathMutationGate } from './util/path-mutation-gate.js';
 export { PrivateDirectoryRefusedError, PrivateSocketInUseError, PrivateSocketModeError, PrivateSocketPathError, ensureOwnedPrivateDirectory, listenPrivateUnixSocket, openPrivatePipe, privateSocketEndpoint, probeSocketListener, reclaimPrivateSocketFallbackDirectory, } from './util/private-unix-socket.js';
 export { isLiveProcessState, killProcessGroupsUntilGone, processSignalState, readProcessGroupRows, } from './util/process-signal-state.js';
-export { SecureDirHardeningError, createPrivateTempDir, ensurePiProjectionDir, ensureSecureDir, ensureSecureFile, ensureSecureStoreRoot, isModeNot0700, } from './util/secure-dir.js';
+export { createPrivateTempDir, ensurePiProjectionDir, ensureSecureDir, ensureSecureFile, ensureSecureStoreRoot, isModeNot0700, } from './util/secure-dir.js';
 export type { EnsureSecureDirOptions } from './util/secure-dir.js';
 export { installationHoldsStart, readInstallPointer, readServiceInstallationRecord, serviceInstallationRecordPath, } from './util/service-installation-record.js';
 export type { InstallPointer, ServiceInstallationRecord } from './util/service-installation-record.js';
 export { runDeviceCommand } from './util/system-command.js';
-export type { DeviceCommandResult, DeviceCommandRunner } from './util/system-command.js';
 export { MAX_TIMER_DELAY_MS, abortableSleep } from './util/timer-delay.js';
 export { releaseAfterFailure, withRelease } from './util/with-release.js';
 export { WindowsCredentialManagerSecretStore } from './windows-credential-manager.js';
-export { WINDOWS_MACHINE_ENVIRONMENT_KEY, WINDOWS_USER_ENVIRONMENT_KEY, parseWindowsRegistryExport, readWindowsLogonRegistry, readWindowsRegistryKey, } from './windows-logon-registry.js';
 export type { WindowsLogonRegistry, WindowsRegistryString } from './windows-logon-registry.js';
 // ==== @byok-sdk/platform dist/lifecycle/create-service-lifecycle.d.ts ====
 import { type LaunchdDeps } from './launchd.js';
@@ -449,8 +398,8 @@ export declare function createServiceLifecycle(def: ServiceDefinition, opts?: Cr
 export declare function createManagedServiceLifecycle(def: ServiceDefinition, opts?: CreateServiceLifecycleOptions): ManagedServiceLifecycle;
 // ==== @byok-sdk/platform dist/lifecycle/launchd.d.ts ====
 import { type Runner } from '../util/exec-runner.js';
-import { type ManagedLifecycleFs, type ManagedServiceLifecycle } from './managed-lifecycle.js';
-import { type ServiceDefinition, type ServiceManagerQuery } from './service-types.js';
+import { type ManagedLifecycleFs } from './managed-lifecycle.js';
+import { type ServiceManagerQuery } from './service-types.js';
 export interface LaunchdDeps {
     run?: Runner;
     fs?: ManagedLifecycleFs;
@@ -460,34 +409,11 @@ export interface LaunchdDeps {
     sleep?: (ms: number) => Promise<void>;
 }
 export declare function queryLaunchdService(label: string, { run, getuid }?: LaunchdDeps): Promise<ServiceManagerQuery>;
-export declare function generateLaunchdPlist(def: {
-    label: string;
-    launcherPath: string;
-    workingDirectory: string;
-    logDir: string;
-}): string;
-export declare function createLaunchdLifecycle(def: ServiceDefinition, deps?: LaunchdDeps, gateRoot?: string): ManagedServiceLifecycle;
 // ==== @byok-sdk/platform dist/lifecycle/managed-lifecycle.d.ts ====
 import { promises as fsp } from 'node:fs';
-import { type ServiceRegistration, type ServiceUnitFile } from './service-unit.js';
-import type { ServiceDefinition, ServiceInstallOptions, ServiceLifecycle, ServiceStatusResult } from './service-types.js';
+import type { ServiceInstallOptions, ServiceLifecycle } from './service-types.js';
 // support
 export type ManagedLifecycleFs = Pick<typeof fsp, 'mkdir' | 'writeFile' | 'readFile' | 'rm' | 'rename' | 'chmod'>;
-export interface PlatformUnit {
-    serviceName: string;
-    registration?(): Promise<ServiceRegistration | null> | ServiceRegistration | null;
-    unitPath: string;
-    launcherPath: string;
-    files(): ServiceUnitFile[];
-    activate(): Promise<void>;
-    deactivate(): Promise<void>;
-    removeFiles(): Promise<void>;
-    start(): Promise<void>;
-    stop(): Promise<void>;
-    query(): Promise<Pick<ServiceStatusResult, 'running' | 'determinate' | 'detail'>>;
-    prepare?(): Promise<void>;
-    preparedArtifactsExact?(): Promise<boolean>;
-}
 export interface HeldServiceLifecycle {
     install(opts?: ServiceInstallOptions): Promise<void>;
     deactivate(): Promise<void>;
@@ -496,12 +422,10 @@ export interface HeldServiceLifecycle {
 export interface ManagedServiceLifecycle extends ServiceLifecycle {
     owned<T>(operation: (held: HeldServiceLifecycle) => Promise<T>): Promise<T>;
 }
-export declare function createManagedLifecycle(def: ServiceDefinition, platform: PlatformUnit, fs?: ManagedLifecycleFs, gateRoot?: string): ManagedServiceLifecycle;
 // ==== @byok-sdk/platform dist/lifecycle/service-environment.d.ts ====
-import { type ApplyLoginShellEnvironmentOptions, type ServiceEnvironmentStatus } from '../login-shell-environment.js';
+import { type ServiceEnvironmentStatus } from '../login-shell-environment.js';
 export declare const SERVICE_FLAG = "--service";
 export declare function applyLoginShellEnvironment(): Promise<ServiceEnvironmentStatus>;
-export declare function captureAndApply(options: ApplyLoginShellEnvironmentOptions): Promise<ServiceEnvironmentStatus>;
 // ==== @byok-sdk/platform dist/lifecycle/service-log.d.ts ====
 // support
 export interface DaemonLogOptions {
@@ -584,9 +508,6 @@ export interface ServiceLifecycle {
 }
 export declare function sanitizeServiceName(name: string): string;
 // ==== @byok-sdk/platform dist/lifecycle/service-unit.d.ts ====
-import { promises as fsp } from 'node:fs';
-import type { ServiceProgram } from './service-types.js';
-export declare const SERVICE_UNIT_MARKER = "byok-sdk-service-unit: generated by @byok-sdk/client; repair() reverts local edits";
 // support
 export type ServiceUnitState = 'absent' | 'exact' | 'repairable' | 'foreign';
 // support
@@ -625,13 +546,6 @@ export declare class ServiceUnitError extends Error {
 }
 export declare function throwPublicCommandTimeout(error: unknown): never;
 export declare function serviceLauncherPath(storeDir: string, serviceName: string, platform?: NodeJS.Platform): string;
-export declare function generateServiceLauncher(program: ServiceProgram): string;
-// support
-export interface ServiceUnitFile {
-    path: string;
-    content: string;
-    mode?: number;
-}
 export type ServiceRegistration = {
     readonly manager: 'launchd';
     readonly uid: number;
@@ -652,22 +566,7 @@ interface OwnerRecord {
     service: string;
     registration?: ServiceRegistration;
 }
-// support
-export interface ServiceLifecycleOwnerInput {
-    storeDir: string;
-    owner: string;
-    service: string;
-}
-export type ServiceOwnerFs = Pick<typeof fsp, 'readFile' | 'writeFile' | 'rename' | 'rm' | 'mkdir'>;
-export declare function readServiceLifecycleOwner(storeDir: string, fs?: ServiceOwnerFs): Promise<{
-    owner: string;
-    service: string;
-} | undefined>;
 export declare function inspectServiceOwnerRecord(storeDir: string): Promise<OwnerRecord | undefined>;
-export declare function withServiceOwnerGate<T>(operation: () => Promise<T>, gateRoot?: string): Promise<T>;
-export declare function claimServiceLifecycleOwner(input: ServiceLifecycleOwnerInput, fs?: ServiceOwnerFs): Promise<void>;
-export declare function claimHeldServiceLifecycleOwner(input: ServiceLifecycleOwnerInput, fs: ServiceOwnerFs, registration?: ServiceRegistration | null): Promise<void>;
-export declare function releaseServiceLifecycleOwner(input: Omit<ServiceLifecycleOwnerInput, 'service'>, fs?: ServiceOwnerFs): Promise<void>;
 // ==== @byok-sdk/platform dist/lifecycle/systemd.d.ts ====
 import { type Runner } from '../util/exec-runner.js';
 import { type ManagedLifecycleFs } from './managed-lifecycle.js';
@@ -677,19 +576,12 @@ export interface SystemdDeps {
     fs?: ManagedLifecycleFs;
     homedir?: () => string;
 }
-export declare function generateSystemdUnit(def: {
-    name: string;
-    displayName: string;
-    launcherPath: string;
-    workingDirectory: string;
-    logDir: string;
-}): string;
 export declare function systemdLocalUserUid(getuid?: () => number | undefined): number | undefined;
 export declare function querySystemdService(name: string, { run }?: SystemdDeps): Promise<ServiceManagerQuery>;
 // ==== @byok-sdk/platform dist/lifecycle/windows-user.d.ts ====
 import { type Runner } from '../util/exec-runner.js';
-import { type ManagedLifecycleFs, type ManagedServiceLifecycle } from './managed-lifecycle.js';
-import { type ServiceDefinition, type ServiceManagerQuery, type ServiceProgram } from './service-types.js';
+import { type ManagedLifecycleFs } from './managed-lifecycle.js';
+import { type ServiceManagerQuery, type ServiceProgram } from './service-types.js';
 // support
 export interface WindowsUserDeps {
     run?: Runner;
@@ -701,30 +593,19 @@ export interface WindowsUserDeps {
     sleep?: (ms: number) => Promise<void>;
 }
 export type WindowsSidResolver = () => Promise<string | undefined> | string | undefined;
-// support
-export interface WindowsUserInternalDeps extends WindowsUserDeps {
-    getWindowsSid?: WindowsSidResolver;
-}
 export declare function resolveWindowsUserSid({ run, platform }?: Pick<WindowsUserDeps, 'run'> & {
     platform?: NodeJS.Platform;
 }): Promise<string | undefined>;
 export declare function queryWindowsUserService(launcherPath: string, { run }?: WindowsUserDeps): Promise<ServiceManagerQuery>;
-export declare function createWindowsUserLifecycle(def: ServiceDefinition, deps?: WindowsUserInternalDeps, gateRoot?: string): ManagedServiceLifecycle;
 // ==== @byok-sdk/platform dist/lifecycle/winsw.d.ts ====
 import { promises as fsp } from 'node:fs';
 import { type Runner } from '../util/exec-runner.js';
 import { type ManagedLifecycleFs } from './managed-lifecycle.js';
-import { type ServiceManagerQuery, type ServiceProgram } from './service-types.js';
+import { type ServiceManagerQuery } from './service-types.js';
 export interface WinswDeps {
     run?: Runner;
     fs?: ManagedLifecycleFs & Pick<typeof fsp, 'copyFile'>;
 }
-export declare function generateWinswXml(def: {
-    id: string;
-    displayName: string;
-    program: ServiceProgram;
-    logDir: string;
-}): string;
 export declare function queryWinswService(id: string, { run }?: WinswDeps): Promise<ServiceManagerQuery>;
 // ==== @byok-sdk/platform dist/linux-secret-service.d.ts ====
 import { type CommandRunner } from './command-runner.js';
@@ -750,8 +631,8 @@ export declare class LinuxSecretServiceSecretStore<TName extends string = string
 }
 // ==== @byok-sdk/platform dist/login-shell-environment.d.ts ====
 import { type WindowsLogonRegistry } from './windows-logon-registry.js';
+// support
 export type LoginShellUnavailableCode = 'account-shell-unavailable' | 'unsupported-shell' | 'spawn-failed' | 'timeout' | 'output-too-large' | 'bad-frame' | 'shell-exit-nonzero' | 'logon-registry-unavailable';
-export declare const LOGIN_SHELL_SEED_PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
 export type ServiceEnvironmentStatus = {
     source: 'login-shell';
     shell: string;
@@ -772,15 +653,6 @@ export interface ServiceEnvironmentRecord {
     status: ServiceEnvironmentStatus;
     ts: string;
 }
-// support
-export interface ApplyLoginShellEnvironmentOptions {
-    shell?: string;
-    accountCommand?: readonly [string, ...string[]];
-    env?: NodeJS.ProcessEnv;
-    timeoutMs?: number;
-    maxBytes?: number;
-    platform?: NodeJS.Platform;
-}
 export declare function serviceEnvironmentStatus(): ServiceEnvironmentStatus;
 export declare function loginShellSnapshot(): Promise<LoginShellSnapshot>;
 export declare function setLoginShellSnapshotSource(source: (() => Promise<LoginShellSnapshot>) | undefined): void;
@@ -792,7 +664,6 @@ export declare class RuntimeEnvironmentUnavailableError extends Error {
     constructor(reason: LoginShellUnavailableCode);
 }
 export declare function pinLiveHome(env: Record<string, string | undefined>, live: Readonly<Record<string, string | undefined>>): readonly string[];
-export declare function captureLoginShellSnapshot(options: ApplyLoginShellEnvironmentOptions): Promise<LoginShellSnapshot>;
 // ==== @byok-sdk/platform dist/macos-keychain.d.ts ====
 import { type CommandRunner } from './command-runner.js';
 import { type SecretStore } from './secret-store.js';
@@ -1051,7 +922,6 @@ export type ProcessTableObservation = ProcessTableFailure | (ProcessTableRead & 
     readonly elapsedMs: number;
 });
 export declare function observeProcessTable(source?: ProcessTableSource): ProcessTableObservation;
-export declare function readProcessTable(source?: ProcessTableSource): ProcessTable;
 export declare function descendantsOf(table: ProcessTable, pid: number, source?: ProcessTableSource): ProcessEntry[];
 // support
 export interface SignalReport {
@@ -1064,8 +934,7 @@ export interface SignalReport {
 export declare function signalEntries(entries: Iterable<ProcessEntry>, table: ProcessTable, mayKillGroup?: (group: number) => boolean, signal?: NodeJS.Signals, denied?: Set<number>): SignalReport;
 // ==== @byok-sdk/platform dist/platform/process-tree.d.ts ====
 import { spawn, spawnSync, type ChildProcess, type SpawnOptions } from 'node:child_process';
-import { type ProcessTable, type ProcessTableRead, type ProcessTableSource } from './process-table.js';
-export declare const OWNED_TREE_OBSERVE_MS = 1000;
+import { type ProcessTable, type ProcessTableRead } from './process-table.js';
 // support
 export type KillFn = (pid: number, signal: NodeJS.Signals | number) => void;
 // support
@@ -1098,7 +967,6 @@ export interface OwnedProcessGroupLedger {
     adopted(record: OwnedProcessGroupRecord): Promise<void>;
     disposed(record: OwnedProcessGroupRecord): Promise<void>;
 }
-export declare function currentBootId(): string;
 export declare function attachOwnedProcessGroupLedger(ledger: OwnedProcessGroupLedger): () => void;
 // support
 export interface AdoptOwnedProcessTreeOptions {
@@ -1117,7 +985,6 @@ export interface AdoptOwnedProcessTreeOptions {
     readProcessTableFn?: () => ProcessTable;
 }
 export declare function adoptOwnedProcessTree(options: AdoptOwnedProcessTreeOptions): Promise<void>;
-export declare function ownedProcessGroupRecord(child: ChildProcess, label: string, read?: () => ProcessTable, platform?: NodeJS.Platform): OwnedProcessGroupRecord | undefined;
 export interface OwnedProcessGroupReap {
     found: number;
     terminated: number;
@@ -1131,12 +998,14 @@ export declare function reapOwnedProcessGroups(groups: readonly OwnedProcessGrou
     platform?: NodeJS.Platform;
     killGraceMs?: number;
 }): Promise<OwnedProcessGroupReap>;
-export declare function readOwnedProcessTable(source?: ProcessTableSource, command?: string): ProcessTable;
 export declare function requestOwnedProcessTreeTermination(options: OwnedProcessTreeOptions): Promise<void>;
 export declare function disposeOwnedProcessTree(options: OwnedProcessTreeOptions): Promise<void>;
 // ==== @byok-sdk/platform dist/platform/safe-file.d.ts ====
+// support
 export type SafeFileAccess = 'read' | 'write';
+// support
 export type SafeFileGuardCode = 'file_scope_denied' | 'file_scope_unavailable' | 'file_scope_unsupported';
+// support
 export type SafeFileGuardReason = 'outside_scope' | 'read_only' | 'symlink' | 'hardlink' | 'not_regular_file' | 'cross_device' | 'path_syntax' | 'cwd_outside_scope' | 'internal_path' | 'root_identity_changed' | 'unsupported_platform' | 'root_missing' | 'not_directory' | 'io_error';
 // support
 export interface FileScopeIdentity {
@@ -1309,6 +1178,7 @@ export declare function bundledSdkHelperHost(): SdkHelperHostConfig & {
 // ==== @byok-sdk/platform dist/platform/version-id.d.ts ====
 export declare const VERSION_ID: RegExp;
 // ==== @byok-sdk/platform dist/platform/win32-credential-api.d.ts ====
+// support
 export interface Win32CredentialWrite {
     readonly Type: number;
     readonly TargetName: string;
@@ -1317,7 +1187,9 @@ export interface Win32CredentialWrite {
     readonly Persist: number;
     readonly UserName: string;
 }
+// support
 export type Win32CredentialCallback = (error: unknown, succeeded: number) => void;
+// support
 export interface Win32CredentialBindings {
     credRead(target: string, type: number, flags: number, credential: [bigint | null], done: Win32CredentialCallback): void;
     credWrite(credential: Win32CredentialWrite, flags: number, done: Win32CredentialCallback): void;
@@ -1412,10 +1284,6 @@ export declare class InMemoryDeviceCredentialBackend implements DeviceCredential
     replace(record: DeviceRecord): Promise<void>;
     clear(): Promise<boolean>;
 }
-// ==== @byok-sdk/platform dist/util/agent-memory-helper-digest.d.ts ====
-export declare function agentMemoryHelperDigest(bytes: Buffer, arch: string): string;
-export declare function agentMemoryHelperPeDigest(bytes: Buffer): string;
-export declare function agentMemoryHelperTargetDigest(target: string, bytes: Buffer): string;
 // ==== @byok-sdk/platform dist/util/agent-memory-helper-release-pin.d.ts ====
 export declare const AGENT_MEMORY_HELPER_RELEASE: {
     readonly version: 2;
@@ -1475,11 +1343,6 @@ export interface AtomicWriteOptions {
     fsync?: boolean;
 }
 export declare function atomicWriteFile(filePath: string, data: string | Uint8Array, options?: AtomicWriteOptions): Promise<void>;
-// ==== @byok-sdk/platform dist/util/command-timeouts.d.ts ====
-export declare class PlatformCommandTimeoutError extends Error {
-    readonly exitConfirmed: boolean;
-    constructor(message: string, exitConfirmed: boolean, options?: ErrorOptions);
-}
 // ==== @byok-sdk/platform dist/util/comparable-path.d.ts ====
 export declare function comparablePath(value: string): string;
 // ==== @byok-sdk/platform dist/util/durable-jsonl.d.ts ====
@@ -1500,6 +1363,7 @@ export interface RunResult {
     stdout: string;
     stderr: string;
 }
+// support
 export type Runner = (command: string, args: string[]) => Promise<RunResult>;
 // ==== @byok-sdk/platform dist/util/existing-ancestor.d.ts ====
 export interface ExistingAncestor {
@@ -1582,7 +1446,6 @@ export declare class PathMutationGateBusyError extends Error {
     readonly targetPath: string;
     constructor(scope: PathMutationGateScope, targetPath: string, options?: ErrorOptions);
 }
-export declare function setPosixGateRootForTests(root: string | undefined): void;
 export declare function resolvePathWithoutCreate(input: string): Promise<string>;
 export declare function withGateReleaseFailures(error: unknown, releaseFailures: readonly unknown[]): unknown;
 export declare function acquirePathMutationGates(inputs: readonly PathMutationGateInput[], options?: PathMutationGateAcquireOptions): Promise<readonly PathMutationGate[]>;
@@ -1638,14 +1501,6 @@ export interface EnsureSecureDirOptions {
     run?: Runner;
     platform?: NodeJS.Platform;
 }
-export declare class SecureDirHardeningError extends Error {
-    readonly dir: string;
-    readonly code: 'secure_dir_hardening' | 'secure_dir_command_timeout';
-    readonly exitConfirmed?: boolean;
-    constructor(dir: string, reason: string, timeout?: Error & {
-        readonly exitConfirmed: boolean;
-    });
-}
 export declare function ensureSecureDir(dir: string, opts?: EnsureSecureDirOptions): Promise<void>;
 export declare function ensureSecureStoreRoot(dir: string, opts?: EnsureSecureDirOptions): Promise<void>;
 export declare function ensurePiProjectionDir(dir: string, opts?: EnsureSecureDirOptions): Promise<void>;
@@ -1664,12 +1519,14 @@ export declare function readServiceInstallationRecord(storeDir: string): Promise
 export declare function readInstallPointer(installRoot: string, name: InstallPointer): Promise<string | undefined>;
 export declare function installationHoldsStart(storeDir: string): Promise<boolean>;
 // ==== @byok-sdk/platform dist/util/system-command.d.ts ====
+// support
 export interface DeviceCommandResult {
     readonly exitCode: number | null;
     readonly signal?: NodeJS.Signals;
     readonly stdout: string;
     readonly stderr: string;
 }
+// support
 export type DeviceCommandRunner = (executable: string, args: readonly string[], stdin?: string, signal?: AbortSignal) => Promise<DeviceCommandResult>;
 export declare function runDeviceCommand(executable: string, args: readonly string[], stdin?: string, signal?: AbortSignal): Promise<DeviceCommandResult>;
 // ==== @byok-sdk/platform dist/util/timer-delay.d.ts ====
@@ -1699,14 +1556,10 @@ export declare class WindowsCredentialManagerSecretStore<TName extends string = 
     set(name: TName, secret: string): Promise<void>;
 }
 // ==== @byok-sdk/platform dist/windows-logon-registry.d.ts ====
-export declare const WINDOWS_MACHINE_ENVIRONMENT_KEY = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment";
-export declare const WINDOWS_USER_ENVIRONMENT_KEY = "HKCU\\Environment";
 export interface WindowsRegistryString {
     readonly expand: boolean;
     readonly value: string;
 }
-// support
-export type WindowsRegistryReader = (key: string) => Promise<ReadonlyMap<string, WindowsRegistryString>>;
 export type WindowsLogonRegistry = {
     readonly source: 'registry';
     readonly machine: ReadonlyMap<string, WindowsRegistryString>;
@@ -1714,6 +1567,3 @@ export type WindowsLogonRegistry = {
 } | {
     readonly source: 'unavailable';
 };
-export declare function readWindowsLogonRegistry(reader: WindowsRegistryReader): Promise<WindowsLogonRegistry>;
-export declare function readWindowsRegistryKey(key: string): Promise<ReadonlyMap<string, WindowsRegistryString>>;
-export declare function parseWindowsRegistryExport(bytes: Uint8Array, key: string): Map<string, WindowsRegistryString>;

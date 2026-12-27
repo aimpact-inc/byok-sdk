@@ -9,11 +9,11 @@ import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import {
   type ToolAuthorizationGate,
-  type ToolAuthorizationRules,
   type ToolAuthorizationVerdict,
   type ToolCall,
   createAutoToolAuthorizationGate,
 } from '@byok-sdk/runtime';
+import type { ToolAuthorizationRules } from '../../../runtime/src/tool-authorization.js';
 import { readToolAuthorizationGateEnv, requestToolAuthorization, startToolAuthorizationIpc, TOOL_AUTHORIZATION_GATE_ENV } from '../tool-authorization-ipc';
 import { createPiToolAuthorizationHook } from '../adapters/pi/tool-authorization-hook';
 import { createPiUnattendedGate } from '../adapters/pi/unattended-gate';

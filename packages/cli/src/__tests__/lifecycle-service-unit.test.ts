@@ -5,25 +5,21 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createManagedServiceLifecycle, createServiceLifecycle } from '@byok-sdk/platform';
 import { inspectStoreServiceState, inspectStoreServiceStateWith } from '../lifecycle/store-service-state';
-import type { Runner } from '@byok-sdk/platform';
+import type { Runner } from '../../../platform/src/util/exec-runner.js';
 import type { ServiceDefinition, ServiceLifecycle } from '@byok-sdk/platform';
+import { type ServiceRegistration, ServiceUnitError } from '@byok-sdk/platform';
 import {
   SERVICE_UNIT_MARKER,
   type ServiceOwnerFs,
-  type ServiceRegistration,
-  ServiceUnitError,
   claimHeldServiceLifecycleOwner,
   claimServiceLifecycleOwner,
   generateServiceLauncher,
   readServiceLifecycleOwner,
   releaseServiceLifecycleOwner,
   withServiceOwnerGate,
-} from '@byok-sdk/platform';
-import {
-  DAEMON_OWNER_FILENAME,
-  type DaemonOwnerLease,
-  acquireDaemonOwner,
-} from '@byok-sdk/device/internal/cli-control';
+} from '../../../platform/src/lifecycle/service-unit.js';
+import { type DaemonOwnerLease, acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
+import { DAEMON_OWNER_FILENAME } from '../../../device/src/util/daemon-owner.js';
 import * as mutationGate from '../../../platform/src/util/path-mutation-gate';
 import { acquirePathMutationGate } from '@byok-sdk/platform';
 import { DRIFTED_MARKED_UNIT, memoryServiceFs, UNMARKED_UNIT, type MemoryServiceFs } from '../../../platform/src/__tests__/support/service-fs';

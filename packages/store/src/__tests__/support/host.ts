@@ -1,4 +1,5 @@
-import { capabilityDeclarationForPorts, createWebCrypto } from '@byok-sdk/host';
+import { createWebCrypto } from '@byok-sdk/host';
+import { capabilityDeclarationForPorts } from '../../../../host/src/capabilities.js';
 import type { ConformanceHostOptions } from '@byok-sdk/conformance';
 import type { Clock } from '../../stores.js';
 import type { ByokPool } from '../../pool';

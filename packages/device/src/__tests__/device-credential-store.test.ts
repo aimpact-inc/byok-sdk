@@ -3,9 +3,11 @@ import { createPrivateKey, generateKeyPairSync } from 'node:crypto';
 import {
   PAIR_REQUEST_DEVICE_NAME_MAX_LENGTH,
   PAIR_RESPONSE_DEVICE_ID_MAX_LENGTH,
+} from '@byok-sdk/wire';
+import {
   PAIR_RESPONSE_TENANT_ID_MAX_LENGTH,
   PairResponseTenantIdSchema,
-} from '@byok-sdk/wire';
+} from '../../../wire/src/http-api.js';
 import { TENANT_ID_MAX_LENGTH, isTenantId } from '@byok-sdk/kernel';
 import { inspect } from 'node:util';
 import { PassThrough } from 'node:stream';
@@ -30,12 +32,13 @@ import {
   OsCredentialEntry,
   type PairingAttempt,
 } from '../daemon/device-credential-store';
-import { type DeviceCommandRunner, runDeviceCommand } from '@byok-sdk/platform';
+import { runDeviceCommand } from '@byok-sdk/platform';
+import type { DeviceCommandRunner } from '../../../platform/src/util/system-command.js';
 import type {
   Win32CredentialBindings,
   Win32CredentialCallback,
   Win32CredentialWrite,
-} from '@byok-sdk/platform';
+} from '../../../platform/src/platform/win32-credential-api.js';
 
 function deviceKey() {
   const keys = generateKeyPairSync('ed25519');

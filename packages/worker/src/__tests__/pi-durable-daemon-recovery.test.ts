@@ -19,7 +19,7 @@ import { projectPiMcpEnvironment } from '../adapters/pi/mcp-environment';
 import { resolveBunBin } from '../../../platform/src/__tests__/support/test-bun-bin';
 import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 import { PI_MODEL_FIXTURE } from '../../../runtime/src/fixtures/pi-model-config';
-import { DEFAULT_AGENT_EGRESS_POLICY } from '@byok-sdk/device';
+import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
 import { FRESH_OFFER } from '../../../device/src/__tests__/fixtures/fresh-offer';
 import { captureProcessIdentity, expectProcessNotLive, processGroupSnapshotDenied, tryCaptureProcessIdentity } from '../../../platform/src/__tests__/support/process-liveness';
 const BUN_BIN = resolveBunBin();

@@ -9,15 +9,14 @@ import {
   assertRuntimeEnvironmentPolicy, buildAllowlistedEnv, buildRuntimeEnvironment, composeRuntimeEnvironment,
   type RuntimeEnvironmentPolicy,
 } from '../runtime/environment';
+import type { WindowsLogonRegistry, WindowsRegistryString } from '@byok-sdk/platform';
 import {
   WINDOWS_MACHINE_ENVIRONMENT_KEY,
   WINDOWS_USER_ENVIRONMENT_KEY,
-  type WindowsLogonRegistry,
-  type WindowsRegistryString,
   parseWindowsRegistryExport,
   readWindowsLogonRegistry,
   readWindowsRegistryKey,
-} from '@byok-sdk/platform';
+} from '../../../platform/src/windows-logon-registry.js';
 import {
   type LoginShellSnapshot,
   RuntimeEnvironmentUnavailableError,

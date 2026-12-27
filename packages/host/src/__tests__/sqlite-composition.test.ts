@@ -8,7 +8,7 @@ import { createWebCrypto } from '../auth/web-crypto.js';
 import { createByokServer } from '../server';
 import { isSqliteAvailable } from '@byok-sdk/store/sqlite';
 import { serverTenantId } from '@byok-sdk/store/sqlite';
-import { createSqliteEmbeddedStores } from '@byok-sdk/store/sqlite';
+import { createSqliteEmbeddedStores } from '../../../store/src/stores/sqlite/index.js';
 import { offerPayload } from './cloud/support/harness';
 import { openSqliteByokCloud } from './cloud/support/open-sqlite-cloud';
 import { submitFrozen, type FrozenInput } from '../execution-core/index';

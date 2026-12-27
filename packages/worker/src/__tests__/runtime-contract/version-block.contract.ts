@@ -13,12 +13,9 @@ import {
   type RuntimeVersionPolicy,
   freezeRuntimeAdapterDescriptor,
 } from '@byok-sdk/runtime';
-import {
-  resolveRuntimeVersionPolicy,
-  runtimeVersionDetectionFields,
-  runtimeVersionVerdict,
-} from '@byok-sdk/runtime';
-import { DEFAULT_AGENT_EGRESS_POLICY } from '@byok-sdk/device';
+import { resolveRuntimeVersionPolicy, runtimeVersionDetectionFields } from '@byok-sdk/runtime';
+import { runtimeVersionVerdict } from '../../../../runtime/src/runtime-version-policy.js';
+import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../../device/src/daemon/agent-egress-policy.js';
 import { TestServer } from '../../../../device/src/__tests__/fixtures/test-server';
 import { StubRuntimeAdapter } from '../fixtures/stub-adapter';
 import { FRESH_OFFER } from '../../../../device/src/__tests__/fixtures/fresh-offer';

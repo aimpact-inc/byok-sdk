@@ -6,12 +6,12 @@ import { type Daemon, type DaemonConfig, createDaemonWithAdapters } from '@byok-
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import type { ControlStatusResult } from '@byok-sdk/device/internal/cli-control';
 import {
-  ControlStatusShapeUnsupportedError,
   parseControlStatusRuntimes,
   parseRuntimeObservations,
   projectRuntimeObservation,
   validateRuntimeDetectResult,
 } from '@byok-sdk/runtime';
+import { ControlStatusShapeUnsupportedError } from '../../../runtime/src/runtime-detection.js';
 import { runStatusCommand } from '../bin/commands/status';
 import { runDoctorCommand } from '../bin/commands/doctor';
 import { formatRuntimeLines } from '../diagnostics/format';

@@ -6,13 +6,8 @@ import { taskRuntimeTarget } from '@byok-sdk/runtime';
 import { expect, vi } from 'vitest';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../daemon/agent-egress-policy';
 import type { StubRuntimeAdapter, StubSession } from '../../../../worker/src/__tests__/fixtures/stub-adapter';
-import type {
-  CreateByokServerOptions,
-  DispatchInput,
-  ServerTaskEvent,
-  TaskHandle,
-  TaskResult,
-} from '@byok-sdk/host';
+import type { CreateByokServerOptions, ServerTaskEvent } from '@byok-sdk/host';
+import type { DispatchInput, TaskHandle, TaskResult } from '../../../../host/src/types.js';
 import type { PairingCodeInfo } from '@byok-sdk/store';
 import { type ByokServer, createByokServer } from '@byok-sdk/host/node';
 

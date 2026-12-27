@@ -22,7 +22,7 @@ import {
 import { McpStdioClient } from '@byok-sdk/runtime';
 import { AgyAdapter } from '@byok-sdk/worker/agy';
 import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
-import { resolveFileScopeTarget } from '@byok-sdk/worker';
+import { resolveFileScopeTarget } from '../../../worker/src/file-scope-guard.js';
 import { readResidentMemory } from '../resident-memory';
 import { selectReaderRuns } from '../agent-home-reader-retention';
 import { createDaemonWithAdapters, type Daemon, type DaemonConfig, type DaemonOfferOptions } from '../daemon/create-daemon';

@@ -5,11 +5,16 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, expect, it, vi } from 'vitest';
 import { type Envelope, createEnvelope } from '@byok-sdk/wire';
-import { AGENT_HOME_DIRECTORY, AgentEgressController, AgentHomeManager, DEFAULT_AGENT_EGRESS_POLICY } from '@byok-sdk/device';
+import { AgentHomeManager } from '../../../device/src/agent-home.js';
+import { AGENT_HOME_DIRECTORY } from '../../../device/src/agent-home.js';
+import { AgentEgressController } from '../../../device/src/daemon/agent-egress-controller.js';
+import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
 import { GrokAdapter } from '../adapters/grok/grok-adapter';
-import { AgentSessionHandoffStore } from '@byok-sdk/device';
-import { ApprovalRegistry } from '@byok-sdk/device';
-import { TaskRunner } from '@byok-sdk/device';
+import {
+  AgentSessionHandoffStore,
+} from '../../../device/src/daemon/agent-session-handoff-store.js';
+import { ApprovalRegistry } from '../../../device/src/daemon/approvals.js';
+import { TaskRunner } from '../../../device/src/daemon/task-runner.js';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from '../../../device/src/__tests__/fixtures/activity-ingress';
 import { FRESH_OFFER } from '../../../device/src/__tests__/fixtures/fresh-offer';
 import { advertiseEveryDeviceFlag } from '../../../device/src/__tests__/support/advertised-capabilities';

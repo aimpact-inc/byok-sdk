@@ -4,25 +4,16 @@
 // `// support` marks a declaration no entry exports; it is listed because an exported
 // signature reaches it, so changing it still changes the public surface.
 // entry @byok-sdk/worker
-//   AsyncQueue -> dist/util/async-queue.d.ts
-//   BYOK_PI_MCP_CONFIG_PATH -> dist/adapters/pi/mcp-config.d.ts
-//   ClaudeStreamSession -> dist/adapters/claude/stream-session.d.ts
-//   CodexProjection -> dist/adapters/codex/projection.d.ts
 //   CopyPiRuntimeAssetsOptions -> dist/adapters/pi/runtime-assets.d.ts
 //   CopySdkNativeAssetsOptions -> dist/sdk-native-assets.d.ts
-//   GrokProjection -> dist/adapters/grok/projection.d.ts
-//   MINIMUM_CLAUDE_VERSION -> dist/adapters/claude/claude-version.d.ts
 //   ManagedRuntimeId -> dist/adapters/managed-runtime-path.d.ts
 //   ManagedRuntimePointer -> dist/adapters/managed-runtime-path.d.ts
 //   ManagedRuntimeUnavailableError -> dist/adapters/managed-runtime-path.d.ts
-//   PI_AUTH_NONE_API_KEY -> dist/pi-provider-projection.d.ts
 //   PI_LAUNCHER_RUNTIME_ENTRIES -> dist/pi-provider-projection.d.ts
 //   PI_PACKAGE_NAME -> dist/adapters/pi/resolve-bin.d.ts
 //   PI_PROJECTED_KEY_ENV -> dist/adapters/provider-credential-environment.d.ts
 //   PI_WORKER_IMAGE_MODELS -> dist/pi-image-models.d.ts
-//   PROVIDER_CREDENTIAL_ENV_DENY_NAMES -> dist/adapters/provider-credential-environment.d.ts
 //   PiLauncherRuntimeEntry -> dist/pi-provider-projection.d.ts
-//   PiRpcClient -> dist/adapters/pi/rpc-client.d.ts
 //   PiRuntimeAssetForm -> dist/adapters/pi/runtime-assets.d.ts
 //   RuntimeAdaptersConfig -> dist/adapters/runtime-adapters.d.ts
 //   RuntimeInvocationHost -> dist/adapters/runtime-invocation.d.ts
@@ -30,12 +21,6 @@
 //   SdkDistributionBinRole -> dist/sdk-native-assets.d.ts
 //   SdkPackagingFormat -> dist/sdk-native-assets.d.ts
 //   SpawnFn -> dist/adapters/pi/rpc-client.d.ts
-//   accountEnvironment -> @byok-sdk/runtime#accountEnvironment
-//   acquireReplicaLock -> dist/adapters/pi-durable/replica.d.ts
-//   admitReplica -> dist/adapters/pi-durable/replica.d.ts
-//   agyAdapterWithEndpoint -> dist/adapters/antigravity/agy-endpoint.d.ts
-//   agyModels -> dist/adapters/antigravity/readers.d.ts
-//   assemblePreparedPiToolSurface -> dist/adapters/pi/prepared-tools.d.ts
 //   assertPiLaunchArgs -> dist/pi-provider-projection.d.ts
 //   buildPiPreparedArgs -> dist/pi-provider-projection.d.ts
 //   buildPiProviderArgs -> dist/pi-provider-projection.d.ts
@@ -43,37 +28,22 @@
 //   buildRuntimeAdapters -> dist/adapters/runtime-adapters.d.ts
 //   buildRuntimeEnvironment -> dist/runtime/environment.d.ts
 //   checkExistingDurableReplica -> dist/pi-replica-check.d.ts
-//   classifyDetectError -> dist/adapters/detect-outcome.d.ts
-//   composeRuntimeEnvironment -> dist/runtime/environment.d.ts
 //   copyPiRuntimeAssets -> dist/adapters/pi/runtime-assets.d.ts
 //   copySdkNativeAssets -> dist/sdk-native-assets.d.ts
-//   createCodexAgentHome -> dist/adapters/codex/agent-user-context.d.ts
 //   createDurableReplicaRetention -> dist/adapters/pi-durable/replica.d.ts
-//   createOwnedTerminalSpawn -> dist/adapters/owned-terminal-spawn.d.ts
 //   createPiInputPreparationCompiler -> dist/adapters/pi/input-preparation.d.ts
-//   createPiMcpTools -> dist/adapters/pi/mcp-tools.d.ts
 //   createRuntimeAdapters -> dist/adapters/runtime-adapters.d.ts
-//   createRuntimeReaders -> dist/runtime/runtime-readers.d.ts
-//   disposeDurableShellGroups -> dist/adapters/pi-durable/process-groups.d.ts
 //   durableReplicaFiles -> dist/adapters/pi-durable/replica.d.ts
 //   findRuntimeCommandOnPath -> dist/adapters/runtime-invocation.d.ts
 //   isReplicaWriterLock -> dist/adapters/pi-durable/replica.d.ts
 //   managedRuntimeDirectory -> dist/adapters/managed-runtime-path.d.ts
-//   mapPiMessageToAgentEvent -> dist/adapters/pi/events.d.ts
 //   piProjectionProviderId -> dist/pi-provider-projection.d.ts
-//   pinBunSubagentAssets -> dist/adapters/pi/bundled-subagent-runtime.d.ts
 //   probeRuntimeVersion -> dist/adapters/detect-outcome.d.ts
-//   projectPiMcpEnvironment -> dist/adapters/pi/mcp-environment.d.ts
-//   replicaLockPath -> dist/adapters/pi-durable/replica.d.ts
-//   resetReplica -> dist/adapters/pi-durable/replica.d.ts
-//   resolveFileScopeTarget -> dist/file-scope-guard.d.ts
 //   resolveManagedRuntime -> dist/adapters/managed-runtime-path.d.ts
 //   resolvePiByokLauncher -> dist/adapters/runtime-adapters.d.ts
 //   resolvePinnedPiRuntimeIdentity -> dist/adapters/pi/input-preparation.d.ts
-//   resolveRuntimeCommand -> dist/adapters/runtime-executable.d.ts
 //   resolveRuntimeInvocation -> dist/adapters/runtime-invocation.d.ts
 //   runBundledSubagentCommand -> dist/adapters/pi/bundled-subagent-runtime.d.ts
-//   runDetectCommand -> dist/adapters/detect-outcome.d.ts
 //   runNpmChild -> dist/adapters/npm-child.d.ts
 //   runtimeInvocationHost -> dist/adapters/runtime-invocation.d.ts
 //   runtimeRelease -> dist/runtime/runtime-releases.d.ts
@@ -82,10 +52,6 @@
 //   sdkPackagingAssetLayout -> dist/sdk-native-assets.d.ts
 //   sdkPackagingFormats -> dist/sdk-native-assets.d.ts
 //   sdkPackagingTarget -> dist/sdk-native-assets.d.ts
-//   serializePiHostConfig -> dist/adapters/pi/runtime-host-binding.d.ts
-//   sessionCredentialRedactor -> dist/runtime/credential-redactor.d.ts
-//   verifyCompiledPreparedInput -> dist/adapters/pi/input-preparation.d.ts
-//   verifyPreparedPiInput -> dist/adapters/pi/input-preparation.d.ts
 //   withoutProviderCredentials -> dist/adapters/provider-credential-environment.d.ts
 // entry @byok-sdk/worker/agy
 //   AgyAdapter -> dist/adapters/antigravity/agy-adapter.d.ts
@@ -118,9 +84,6 @@
 //   PiAdapterOptions -> dist/adapters/pi/pi-adapter.d.ts
 //   PiByokLauncherConfig -> @byok-sdk/runtime#PiByokLauncherConfig
 // entry @byok-sdk/worker/pi-runtime-host
-//   PiRpcHostConfig -> dist/bin/pi-rpc-host.d.ts
-//   openPreparedMemoryCall -> dist/bin/pi-prepared-host.d.ts
-//   parsePreparedExpectedModel -> dist/bin/pi-prepared-host.d.ts
 //   runPiDurableHost -> dist/bin/pi-durable-host.d.ts
 //   runPiPreparedHost -> dist/bin/pi-prepared-host.d.ts
 //   runPiRpcHost -> dist/bin/pi-rpc-host.d.ts
@@ -135,29 +98,6 @@
 //   setLoginShellSnapshotSource -> @byok-sdk/platform#setLoginShellSnapshotSource
 //   setWindowsLogonRegistrySource -> @byok-sdk/platform#setWindowsLogonRegistrySource
 //   stubRuntimeDescriptor -> @byok-sdk/runtime/testing#stubRuntimeDescriptor
-// ==== @byok-sdk/worker dist/adapters/acp-dialect.d.ts ====
-import type { RuntimeFailureClass } from '@byok-sdk/runtime';
-// support
-export type AcpTurnOutcome = {
-    readonly kind: 'completed';
-} | {
-    readonly kind: 'aborted';
-} | {
-    readonly kind: 'failed';
-    readonly failure: RuntimeFailureClass;
-    readonly reason: string;
-    readonly fromText?: true;
-    readonly resetsAt?: string;
-};
-// ==== @byok-sdk/worker dist/adapters/acp-types.d.ts ====
-// support
-export interface AcpRecord {
-    readonly seq: number;
-    readonly sessionId: string;
-    readonly agentPath: readonly string[];
-    readonly kind: string;
-    readonly body: unknown;
-}
 // ==== @byok-sdk/worker dist/adapters/antigravity/agy-adapter.d.ts ====
 import type { RuntimeAccountUsage, RuntimeListModelsOptions, RuntimeModelCatalog, RuntimeReadOptions } from '@byok-sdk/runtime';
 import type { spawn as nodeSpawn } from 'node:child_process';
@@ -206,11 +146,6 @@ export declare class AgyAdapter implements RuntimeAdapter {
     prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult>;
     private start;
 }
-// ==== @byok-sdk/worker dist/adapters/antigravity/agy-endpoint.d.ts ====
-export declare function agyAdapterWithEndpoint<T extends object>(adapter: T, upstreamOrigin: string): T;
-// ==== @byok-sdk/worker dist/adapters/antigravity/readers.d.ts ====
-import type { OwnedReaderOptions, ReaderInstallation } from '../../runtime/oar-reader-contract.js';
-export declare const agyModels: (installation: ReaderInstallation, reader: OwnedReaderOptions) => Promise<import("@byok-sdk/runtime").RuntimeModelCatalog>;
 // ==== @byok-sdk/worker dist/adapters/claude/claude-adapter.d.ts ====
 import type { RuntimeAccountUsage, RuntimeAccountUsageOptions, RuntimeListModelsOptions, RuntimeModelCatalog } from '@byok-sdk/runtime';
 import { type RuntimeAdapter, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeDetectResult, type RuntimeVersionPolicy } from '@byok-sdk/runtime';
@@ -267,163 +202,12 @@ export declare class ClaudeAdapter implements RuntimeAdapter {
     private startPrepared;
     private resolveBin;
 }
-// ==== @byok-sdk/worker dist/adapters/claude/claude-version.d.ts ====
-export declare const MINIMUM_CLAUDE_VERSION = "2.1.336";
-// ==== @byok-sdk/worker dist/adapters/claude/projection.d.ts ====
-import type { AgentEvent } from '@byok-sdk/runtime';
-// support
-export interface ClaudeRecord {
-    readonly seq: number;
-    readonly sessionId: string;
-    readonly agentPath: readonly string[];
-    readonly kind: string;
-    readonly id?: string;
-    readonly direction?: string;
-    readonly requestId?: string;
-    readonly body: unknown;
-}
-// support
-export interface ClaudeStreamMessage {
-    type: string;
-    [key: string]: unknown;
-}
-// support
-export interface ClaudeFrame {
-    readonly native: ClaudeStreamMessage;
-    readonly agentPath: readonly string[];
-    readonly context?: Record<string, unknown>;
-    readonly serviceTier?: Extract<AgentEvent, {
-        type: 'service_tier';
-    }>;
-    readonly textTail?: {
-        readonly text: string;
-        readonly continues: boolean;
-    };
-    readonly outcome?: 'completed' | 'aborted' | 'failed';
-}
-// support
-export declare function claudeServiceTierEvent(message: Record<string, unknown> | undefined): Extract<AgentEvent, {
-    type: 'service_tier';
-}> | undefined;
-// support
-export declare class ClaudeRawProjection {
-    #private;
-    get agents(): ReadonlyMap<string, readonly string[]>;
-    get abortRequested(): boolean;
-    attribute(message: ClaudeStreamMessage): readonly string[];
-    observe(record: ClaudeRecord, textTail?: {
-        readonly text: string;
-        readonly continues: boolean;
-    }): ClaudeFrame | undefined;
-}
 // ==== @byok-sdk/worker dist/adapters/claude/resolve-bin.d.ts ====
 // support
 export interface ResolvedBin {
     command: string;
     source: 'env' | 'path';
 }
-// ==== @byok-sdk/worker dist/adapters/claude/stream-session.d.ts ====
-import { AsyncQueue } from '../../util/async-queue.js';
-import type { RuntimeInputImage, RuntimeTaskInput } from '@byok-sdk/runtime';
-import type { createOwnedLineProcessSpawn } from '@byok-sdk/platform';
-import type { CredentialRedactor } from '../../runtime/credential-redactor.js';
-import { ClaudeRawProjection, claudeServiceTierEvent, type ClaudeFrame, type ClaudeRecord, type ClaudeStreamMessage } from './projection.js';
-// support
-type OwnedLineProcess = ReturnType<ReturnType<typeof createOwnedLineProcessSpawn>>;
-// support
-export interface ClaudeControl {
-    readonly response: {
-        readonly body: {
-            readonly kind: string;
-            readonly code?: string | number | null;
-            readonly reason?: string;
-        };
-    };
-}
-// support
-export interface RawClaudeSession {
-    readonly id: string;
-    readonly capabilities: {
-        readonly images: boolean;
-    };
-    prompt(input: string, options?: {
-        readonly inputId?: string;
-        readonly images?: readonly RuntimeInputImage[];
-    }): Promise<ClaudeControl>;
-    queue(input: string, options?: {
-        readonly inputId?: string;
-        readonly images?: readonly RuntimeInputImage[];
-    }): Promise<ClaudeControl>;
-    withdraw(inputId: string): Promise<ClaudeControl>;
-    abort(): Promise<ClaudeControl>;
-    records(): readonly ClaudeRecord[];
-    dispose(): Promise<void>;
-}
-// support
-export type ClaudeAppRequest = (message: ClaudeStreamMessage, respond: (reply: Record<string, unknown>) => Promise<void>) => void;
-// support
-type ClaudeExecutionOptions = Pick<RuntimeTaskInput, 'effort' | 'serviceTier' | 'serviceTierFallback'>;
-// support
-export interface ClaudeStreamSessionOptions extends ClaudeExecutionOptions {
-    readonly cwd?: string;
-    readonly model?: string;
-    readonly resume?: string;
-    readonly disallowedTools?: readonly string[];
-    readonly additionalDirectories?: readonly string[];
-    readonly launchArgs?: readonly string[];
-    readonly userQuestions?: 'host';
-    readonly installationVersion?: string;
-    readonly home?: string;
-    readonly claudeConfigDir?: string;
-    readonly settings?: {
-        readonly path: string;
-        readonly values: Readonly<Record<string, unknown>>;
-    };
-    readonly maxRetainedBytes: number;
-    readonly initialize?: {
-        readonly hooks: Readonly<Record<string, unknown>> | null;
-    };
-    readonly onAppRequest: ClaudeAppRequest;
-    onFrame(frame: ClaudeStreamMessage): void;
-    onExit(): void;
-}
-// support
-export type ClaudeChildTarget = OwnedLineProcess | {
-    readonly spawn: (args: readonly string[]) => OwnedLineProcess;
-};
-export declare class ClaudeStreamSession {
-    #private;
-    readonly credentials: CredentialRedactor;
-    readonly frames: AsyncQueue<ClaudeFrame>;
-    readonly sessionRef: Promise<string>;
-    readonly projection: ClaudeRawProjection;
-    hooksApplied: boolean | undefined;
-    redactDiagnostic: (text: string) => string;
-    constructor(target: ClaudeChildTarget, credentials: CredentialRedactor);
-    get child(): OwnedLineProcess | undefined;
-    get effort(): string | undefined;
-    get serviceTier(): string | undefined;
-    get serviceTierFallback(): "default" | undefined;
-    takeInitialServiceTier(): ReturnType<typeof claudeServiceTierEvent>;
-    open(options: ClaudeStreamSessionOptions): Promise<void>;
-    prompt(input: string, images?: readonly RuntimeInputImage[]): Promise<ClaudeControl>;
-    queue(input: string, images?: readonly RuntimeInputImage[]): Promise<ClaudeControl>;
-    get raw(): RawClaudeSession;
-    get initModel(): string | undefined;
-    get processExited(): boolean;
-    get terminalError(): Error;
-    startupExit(): {
-        class: 'runtime_exited';
-    } | undefined;
-    halt(error: Error): void;
-    fail(error: Error): void;
-    dispose(): Promise<void>;
-    mcpStatus(): Promise<unknown>;
-    interruptAndSettle(timeoutMs: number): Promise<boolean>;
-    recordUnmappedFrame(label: string): void;
-}
-// ==== @byok-sdk/worker dist/adapters/codex/agent-user-context.d.ts ====
-export declare function createCodexAgentHome(env: Readonly<Record<string, string | undefined>>, dir: string, agentHome: string | undefined, platform?: NodeJS.Platform): Promise<string>;
 // ==== @byok-sdk/worker dist/adapters/codex/codex-adapter.d.ts ====
 import type { RuntimeAccountUsage, RuntimeAccountUsageOptions, RuntimeListModelsOptions, RuntimeModelCatalog } from '@byok-sdk/runtime';
 import { type NativeInteractionHostOptions } from '@byok-sdk/runtime';
@@ -478,31 +262,6 @@ export declare class CodexAdapter implements RuntimeAdapter {
     prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult>;
     private start;
 }
-// ==== @byok-sdk/worker dist/adapters/codex/projection.d.ts ====
-import type { AgentEvent } from '@byok-sdk/runtime';
-import type { MessageDraftDelta } from '@byok-sdk/runtime';
-// support
-export interface CodexRecord {
-    readonly seq: number;
-    readonly sessionId: string;
-    readonly agentPath: readonly string[];
-    readonly kind: string;
-    readonly body: unknown;
-}
-// support
-type CodexEvent = AgentEvent | MessageDraftDelta;
-export declare class CodexProjection {
-    private readonly workspaceDir;
-    private readonly rootThreadId;
-    private readonly fresh;
-    private readonly streams;
-    constructor(workspaceDir: string, rootThreadId: string, fresh?: boolean);
-    consume(stream: object, input: CodexRecord, emit: (event: CodexEvent) => void): void;
-    takePendingUsage(stream: object): Extract<AgentEvent, {
-        type: 'usage';
-    }> | undefined;
-    private project;
-}
 // ==== @byok-sdk/worker dist/adapters/codex/resolve-bin.d.ts ====
 // support
 export interface ResolvedBin {
@@ -521,34 +280,6 @@ type VersionProbeResult = ProbeFailure | {
     stdout: string;
     stderr: string;
 };
-export declare function classifyDetectError(error: unknown): ProbeFailure;
-// support
-export type DetectCommandOutcome = {
-    readonly kind: 'ok';
-    readonly stdout: string;
-    readonly stderr: string;
-} | {
-    readonly kind: 'nonzero';
-    readonly exitCode: number;
-    readonly stdout: string;
-    readonly stderr: string;
-} | {
-    readonly kind: 'timeout';
-} | {
-    readonly kind: 'aborted';
-    readonly reason: unknown;
-} | {
-    readonly kind: 'failed';
-    readonly error: unknown;
-};
-// support
-export interface DetectCommandOptions {
-    readonly timeoutMs: number;
-    readonly env: Readonly<Record<string, string>>;
-    readonly cwd?: string;
-    readonly signal?: AbortSignal;
-}
-export declare function runDetectCommand(command: string, args: readonly string[], options: DetectCommandOptions): Promise<DetectCommandOutcome>;
 export declare function probeRuntimeVersion(command: string, timeoutMs: number, env: Readonly<Record<string, string>>, prefixArgs?: readonly string[], signal?: AbortSignal): Promise<VersionProbeResult>;
 // ==== @byok-sdk/worker dist/adapters/dsh/dsh-adapter.d.ts ====
 import type { RuntimeListModelsOptions, RuntimeModelCatalog } from '@byok-sdk/runtime';
@@ -628,40 +359,6 @@ export declare class GrokAdapter implements RuntimeAdapter {
     prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult>;
     private start;
 }
-// ==== @byok-sdk/worker dist/adapters/grok/projection.d.ts ====
-import { type AcpTurnOutcome } from '../acp-dialect.js';
-import type { AgentEvent } from '@byok-sdk/runtime';
-import type { AcpRecord } from '../acp-types.js';
-import type { McpToolsetToolObservation, MessageDraftDelta } from '@byok-sdk/runtime';
-// support
-type Usage = Extract<AgentEvent, {
-    type: 'usage';
-}>;
-// support
-export type GrokTurnOutcome = AcpTurnOutcome;
-export declare class GrokProjection {
-    private readonly root;
-    private readonly childCompletions;
-    private readonly children;
-    private readonly identities;
-    private readonly observation?;
-    private sdkTurn?;
-    private grokTurn;
-    private closedGrokTurns;
-    private sdkPrompt?;
-    constructor(rootSessionId: string, observation?: McpToolsetToolObservation, servers?: Readonly<Record<string, unknown>>);
-    beginSdkTurn(inputId: string): void;
-    endSdkTurn(): void;
-    get sdkPromptSuperseded(): boolean;
-    get grokTurnOpen(): boolean;
-    get grokTurnsClosed(): number;
-    private normalizeToolCall;
-    consume(input: AcpRecord, emit: (event: AgentEvent | MessageDraftDelta) => void, outcome: (turn: GrokTurnOutcome) => void): void;
-    private observeRunning;
-    private endTurn;
-    takePendingUsage(): Usage | undefined;
-    flushChildren(emit: (event: AgentEvent) => void): void;
-}
 // ==== @byok-sdk/worker dist/adapters/managed-runtime-path.d.ts ====
 export type ManagedRuntimeId = 'claude' | 'codex' | 'dsh' | 'opencode';
 export declare function managedRuntimeDirectory(installRoot: string, id: ManagedRuntimeId): string;
@@ -709,63 +406,19 @@ export declare class OpenCodeAdapter implements RuntimeAdapter {
     prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult>;
     private start;
 }
-// ==== @byok-sdk/worker dist/adapters/owned-terminal-spawn.d.ts ====
-import type { OwnedSpawnDependencies } from '@byok-sdk/platform';
-export declare function createOwnedTerminalSpawn(deps?: OwnedSpawnDependencies): (command: string, args: readonly string[], options: {
-    readonly cwd: string;
-    readonly env: Readonly<Record<string, string>>;
-    readonly shell: boolean;
-}) => {
-    child: import("child_process").ChildProcess;
-    spawned: Promise<void>;
-    terminate(): void;
-    dispose: () => Promise<void>;
-};
-// ==== @byok-sdk/worker dist/adapters/pi-durable/process-groups.d.ts ====
-export declare function disposeDurableShellGroups(groups: Set<number>): Promise<void>;
 // ==== @byok-sdk/worker dist/adapters/pi-durable/replica.d.ts ====
 import type { DurableReplicaRetentionOps, SqliteFileProbe } from '@byok-sdk/runtime';
 export type { SqliteFileProbe } from '@byok-sdk/runtime';
-export declare function replicaLockPath(file: string): string;
 export declare function durableReplicaFiles(names: readonly string[]): string[];
 export declare function isReplicaWriterLock(file: string, probe: SqliteFileProbe): boolean;
-// support
-export interface DurableReplicaBinding {
-    readonly agentRef: Readonly<{
-        tenantId: string;
-        agentId: string;
-        profileRevision: string;
-    }>;
-    readonly taskId: string;
-    readonly leaseId: string;
-    readonly canonicalHome: string;
-}
-export declare function admitReplica(root: string, binding: DurableReplicaBinding): Promise<string>;
-export declare function acquireReplicaLock(file: string, leaseId: string, probe: SqliteFileProbe): Promise<{
-    release(): void;
-}>;
-export declare function resetReplica(file: string): Promise<void>;
 export declare function createDurableReplicaRetention(probe: SqliteFileProbe): DurableReplicaRetentionOps;
 // ==== @byok-sdk/worker dist/adapters/pi/bundled-subagent-runtime.d.ts ====
-// support
-export interface TrustedBunSubagentAssets {
-    readonly root: string;
-    verify(): void;
-}
-export declare function pinBunSubagentAssets(): TrustedBunSubagentAssets | undefined;
 export declare function runBundledSubagentCommand(argv: readonly string[]): Promise<boolean>;
-// ==== @byok-sdk/worker dist/adapters/pi/events.d.ts ====
-import type { McpEventIdentities } from '@byok-sdk/runtime';
-import type { AgentEvent } from '@byok-sdk/runtime';
-import type { PiRpcMessage } from './rpc-client.js';
-export declare function mapPiMessageToAgentEvent(msg: PiRpcMessage, identities?: McpEventIdentities): AgentEvent | undefined;
 // ==== @byok-sdk/worker dist/adapters/pi/input-preparation.d.ts ====
 import type { InputPreparationRuntimeIdentityV1 } from '@byok-sdk/runtime';
-import { type CompiledPreparedInput, type InputPreparationCompiler, type PreparedPiInputV1 } from '@byok-sdk/runtime';
+import { type InputPreparationCompiler } from '@byok-sdk/runtime';
 export declare function resolvePinnedPiRuntimeIdentity(): InputPreparationRuntimeIdentityV1;
 export declare function createPiInputPreparationCompiler(runtime: InputPreparationRuntimeIdentityV1): InputPreparationCompiler;
-export declare function verifyCompiledPreparedInput(envelope: PreparedPiInputV1, runtime: InputPreparationRuntimeIdentityV1): CompiledPreparedInput;
-export declare function verifyPreparedPiInput(input: unknown, expectedInput: unknown): Promise<PreparedPiInputV1>;
 // ==== @byok-sdk/worker dist/adapters/pi/jiti-seed.d.mts ====
 // support
 export type PiJitiSeedGroup = 'parent' | 'runner' | 'host-peers';
@@ -774,64 +427,6 @@ export interface PiJitiSeedUse {
   materialize(group: PiJitiSeedGroup, root: string, hostSdkRoot?: string): void;
 }
 export function usePiJitiSeed(seedRoot: string | undefined, loaderUrls: readonly string[], report: (reason: string) => void): PiJitiSeedUse;
-// ==== @byok-sdk/worker dist/adapters/pi/mcp-config.d.ts ====
-export declare const BYOK_PI_MCP_CONFIG_PATH = "BYOK_PI_MCP_CONFIG_PATH";
-// ==== @byok-sdk/worker dist/adapters/pi/mcp-environment.d.ts ====
-export declare function projectPiMcpEnvironment(env: Readonly<Record<string, string | undefined>>): Readonly<Record<string, string>>;
-// ==== @byok-sdk/worker dist/adapters/pi/mcp-server-pool.d.ts ====
-import type { McpServerSpec } from '@byok-sdk/runtime';
-import { type McpToolsetServerObservation } from '@byok-sdk/runtime';
-// support
-type TaskScopedMcpServerSpec = McpServerSpec & {
-    readonly taskContext?: true;
-};
-// support
-export interface TaskScopedMcpConfig {
-    readonly mcpEnv: Readonly<Record<string, string>>;
-    readonly mcpServers: Readonly<Record<string, TaskScopedMcpServerSpec>>;
-    readonly observation: Readonly<Record<string, McpToolsetServerObservation>>;
-    readonly launchCwd?: string;
-}
-// ==== @byok-sdk/worker dist/adapters/pi/mcp-tools.d.ts ====
-import type { CallToolResult } from '@modelcontextprotocol/client';
-import { type McpToolProjection } from '@byok-sdk/runtime';
-// support
-export interface PiMcpToolDefinition {
-    readonly name: string;
-    readonly label: string;
-    readonly description: string;
-    readonly promptSnippet: string;
-    readonly parameters: unknown;
-    execute(toolCallId: string, params: unknown, signal: AbortSignal | undefined): Promise<{
-        content: Array<{
-            type: 'text';
-            text: string;
-        } | {
-            type: 'image';
-            data: string;
-            mimeType: string;
-        }>;
-        structuredContent?: unknown;
-        isError?: boolean;
-        details: PiMcpToolDetails;
-    }>;
-}
-// support
-export interface PiMcpToolDetails {
-    readonly toolsetId: string;
-    readonly serverName: string;
-    readonly toolName: string;
-    readonly isError: boolean;
-    readonly structuredContent?: unknown;
-    readonly rawContent?: readonly unknown[];
-}
-// support
-export interface McpToolCallHost {
-    call(tool: McpToolProjection, args: Readonly<Record<string, unknown>>, signal?: AbortSignal): Promise<CallToolResult>;
-}
-// support
-export type PiMcpToolNaming = 'qualified' | 'bare';
-export declare function createPiMcpTools(tools: readonly McpToolProjection[], host: McpToolCallHost, naming?: PiMcpToolNaming): readonly PiMcpToolDefinition[];
 // ==== @byok-sdk/worker dist/adapters/pi/pi-adapter.d.ts ====
 import { type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import type { RuntimeListModelsOptions, RuntimeModelCatalog } from '@byok-sdk/runtime';
@@ -870,66 +465,6 @@ export declare class PiAdapter implements RuntimeAdapter {
     prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult>;
     private resolveBin;
 }
-// ==== @byok-sdk/worker dist/adapters/pi/prepared-tools.d.ts ====
-import type { PreparedAgentMemoryMode, TerminalProjectionSelection } from '@byok-sdk/runtime';
-import type { CallToolResult } from '@modelcontextprotocol/client';
-import type { McpToolsetServerObservation } from '@byok-sdk/runtime';
-import { type McpToolCallHost, type PiMcpToolDefinition } from './mcp-tools.js';
-import { type PreparedAgentMemoryState } from '@byok-sdk/runtime';
-// support
-export interface PreparedPiAuthorizedTool {
-    readonly name: string;
-    readonly identity: string;
-    readonly tool: PiMcpToolDefinition;
-}
-// support
-export type PreparedPiToolSurfaceRefusalCode =
-'tool_surface_unfingerprintable'
- | 'tool_binding_drift'
- | 'tool_observation_drift';
-// support
-export interface PreparedPiToolSurfaceRefusal {
-    readonly ok: false;
-    readonly code: PreparedPiToolSurfaceRefusalCode;
-    readonly message: string;
-}
-// support
-export interface PreparedPiToolSurface {
-    readonly ok: true;
-    readonly tools: readonly PreparedPiAuthorizedTool[];
-    readonly toolNames: readonly string[];
-    readonly toolBindingDigest: string;
-    readonly observationDigest: string;
-}
-// support
-export type PreparedPiToolSurfaceResult = PreparedPiToolSurface | PreparedPiToolSurfaceRefusal;
-// support
-export interface PreparedPiServerBinding {
-    readonly serverName: string;
-    readonly toolsetId: string;
-    readonly command: string;
-    readonly args: readonly string[];
-}
-// support
-export interface PreparedPiToolSurfaceInput {
-    readonly terminalProjection?: TerminalProjectionSelection;
-    readonly resultCall?: PreparedPiHelperCall;
-    readonly agentMemory: PreparedAgentMemoryMode;
-    readonly memory: PreparedAgentMemoryState | null;
-    readonly observation: Readonly<Record<string, McpToolsetServerObservation>>;
-    readonly toolsetDefinitionRevisions: Readonly<Record<string, string>>;
-    readonly servers: readonly PreparedPiServerBinding[];
-    readonly runtimeIdentity: string;
-    readonly expectedToolBindingDigest: string;
-    readonly expectedObservationDigest: string;
-    readonly host: McpToolCallHost;
-    readonly memoryCall?: PreparedPiHelperCall;
-}
-// support
-export interface PreparedPiHelperCall {
-    call(toolName: string, args: Readonly<Record<string, unknown>>, signal?: AbortSignal): Promise<CallToolResult>;
-}
-export declare function assemblePreparedPiToolSurface(input: PreparedPiToolSurfaceInput): Promise<PreparedPiToolSurfaceResult>;
 // ==== @byok-sdk/worker dist/adapters/pi/resolve-bin.d.ts ====
 export declare const PI_PACKAGE_NAME = "@earendil-works/pi-coding-agent";
 // support
@@ -940,85 +475,6 @@ export interface ResolvedBin {
 // ==== @byok-sdk/worker dist/adapters/pi/rpc-client.d.ts ====
 import { spawn } from 'node:child_process';
 export type SpawnFn = typeof spawn;
-// support
-export interface PiRpcMessage {
-    type: string;
-    id?: string;
-    [key: string]: unknown;
-}
-// support
-export interface PiRpcClientOptions {
-    beforeDispose?: () => Promise<void>;
-    nativeAssetRoot?: string;
-    command: string;
-    args: string[];
-    cwd: string;
-    env: NodeJS.ProcessEnv;
-    spawnFn?: SpawnFn;
-    extensionUi?: {
-        mode: 'hold';
-        onRequest: (request: PiRpcMessage) => void;
-    };
-    onFrame?: (frame: PiRpcMessage) => void;
-    platform?: NodeJS.Platform;
-    jobObject?: {
-        assign(pid: number): Promise<{
-            release(): void;
-        }>;
-    };
-}
-export declare class PiRpcClient {
-    private readonly options;
-    private readonly child;
-    private readonly inputRedactor;
-    private hasImageInput;
-    private readonly lines;
-    private nextId;
-    private readonly pending;
-    private readonly failedWrites;
-    private readonly eventQueue;
-    private eventFrames;
-    private lastToolStartFrame;
-    private closed;
-    private exitError;
-    private exited;
-    private readonly closedPromise;
-    private resolveClosed;
-    private disposalAttempt;
-    private readonly adopted;
-    private adoptionFailure;
-    private readonly stderrRing;
-    private readonly unmappedFrameCounts;
-    private decodeDroppedLines;
-    constructor(options: PiRpcClientOptions);
-    send(command: Record<string, unknown> & {
-        type: string;
-        id?: string;
-    }, framesBefore?: (count: number, response: PiRpcMessage) => void): Promise<PiRpcMessage>;
-    get events(): AsyncIterable<PiRpcMessage>;
-    sawToolStartSince(firstFrame: number): boolean;
-    get terminalError(): Error | undefined;
-    get processExited(): boolean;
-    get decodeDropped(): number;
-    get unmappedFrames(): number;
-    recordUnmappedFrame(type: string): void;
-    kill(): void;
-    dispose(): Promise<void>;
-    private processTreeOptions;
-    private adoptOwnedTree;
-    private onLine;
-    respondExtensionUi(response: {
-        id: string;
-        cancelled?: true;
-        confirmed?: boolean;
-        value?: string;
-    }): Promise<void>;
-    private rejectAfterWriteError;
-    private respondToExtensionUiRequest;
-    private onStderr;
-    private buildExitError;
-    private onClosed;
-}
 // ==== @byok-sdk/worker dist/adapters/pi/runtime-assets.d.ts ====
 export type PiRuntimeAssetForm = 'interpreter+bundle' | 'compiled-executable';
 export interface CopyPiRuntimeAssetsOptions {
@@ -1026,14 +482,8 @@ export interface CopyPiRuntimeAssetsOptions {
     readonly form: PiRuntimeAssetForm;
 }
 export declare function copyPiRuntimeAssets(options: CopyPiRuntimeAssetsOptions): Promise<readonly string[]>;
-// ==== @byok-sdk/worker dist/adapters/pi/runtime-host-binding.d.ts ====
-export declare function serializePiHostConfig(value: unknown): {
-    bytes: Buffer;
-    digest: string;
-};
 // ==== @byok-sdk/worker dist/adapters/provider-credential-environment.d.ts ====
 export declare const PI_PROJECTED_KEY_ENV = "PI_PROVIDER_API_KEY";
-export declare const PROVIDER_CREDENTIAL_ENV_DENY_NAMES: readonly string[];
 export declare function withoutProviderCredentials(env: Readonly<Record<string, string>>): Record<string, string>;
 export declare function withoutProviderCredentials(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv;
 // ==== @byok-sdk/worker dist/adapters/runtime-adapters.d.ts ====
@@ -1058,24 +508,6 @@ export interface DaemonRuntimeAdaptersConfig extends RuntimeAdaptersConfig {
 export declare function createRuntimeAdapters(config: RuntimeAdaptersConfig): RuntimeAdapter[];
 export declare function buildRuntimeAdapters(config: DaemonRuntimeAdaptersConfig, piByokLauncher: PiByokLauncherConfig | undefined): RuntimeAdapter[];
 export declare function resolvePiByokLauncher(config: Pick<RuntimeAdaptersConfig, 'piByokLauncher'>): PiByokLauncherConfig | undefined;
-// ==== @byok-sdk/worker dist/adapters/runtime-executable.d.ts ====
-import type { RuntimeExecutableSource } from '@byok-sdk/runtime';
-// support
-export interface ResolvedRuntimeCommand<B extends {
-    readonly command: string;
-} = {
-    readonly command: string;
-}> {
-    readonly bin: B;
-    readonly source: RuntimeExecutableSource;
-}
-export declare function resolveRuntimeCommand<B extends {
-    readonly command: string;
-    readonly source: 'env' | 'path';
-}>(configured: (() => B) | undefined, builtIn: () => B, managed?: () => {
-    command: string;
-    source: 'managed';
-} | undefined): ResolvedRuntimeCommand;
 // ==== @byok-sdk/worker dist/adapters/runtime-invocation.d.ts ====
 // support
 export interface RuntimeInvocation {
@@ -1097,151 +529,44 @@ export declare function resolveRuntimeInvocation(command: string, host: RuntimeI
 import { type SqliteFileProbe } from '../adapters/pi-durable/replica.js';
 export declare function runPiDurableHost(argv: readonly string[], sqliteProbe: SqliteFileProbe): Promise<void>;
 // ==== @byok-sdk/worker dist/bin/pi-prepared-host.d.ts ====
-import type { PreparedAgentMemoryMode, TerminalProjectionSelection } from '@byok-sdk/runtime';
-import { type InputPreparationModelV1 } from '@byok-sdk/runtime';
-import { type TaskScopedMcpConfig } from '../adapters/pi/mcp-server-pool.js';
-import { McpStdioClient } from '@byok-sdk/runtime';
-import { type McpStdioServerSpec } from '@byok-sdk/runtime';
-import { type ToolAuthorizationIpcConfig } from '../tool-authorization-ipc.js';
-import { type PreparedAgentMemoryState } from '@byok-sdk/runtime';
-// support
-declare const CREDENTIAL_SOURCES: readonly ['pi-auth-store', 'keys-profile'];
-// support
-type CredentialSource = (typeof CREDENTIAL_SOURCES)[number];
-export declare function parsePreparedExpectedModel(value: unknown): InputPreparationModelV1;
-// support
-interface PreparedLaunchConfig {
-    readonly terminalProjection?: TerminalProjectionSelection;
-    readonly resultCall: McpStdioServerSpec | null;
-    readonly credentialSource: CredentialSource;
-    readonly cwd: string;
-    readonly model: InputPreparationModelV1;
-    readonly toolBindingDigest: string;
-    readonly observationDigest: string;
-    readonly toolsetDefinitionRevisions: Readonly<Record<string, string>>;
-    readonly agentMemory: PreparedAgentMemoryMode;
-    readonly memory: PreparedAgentMemoryState | null;
-    readonly memoryCall: McpStdioServerSpec | null;
-    readonly mcp: TaskScopedMcpConfig;
-    readonly toolAuthorization: ToolAuthorizationIpcConfig | null;
-}
-// support
-interface PreparedHelperCall {
-    call(toolName: string, args: Readonly<Record<string, unknown>>, signal?: AbortSignal): ReturnType<McpStdioClient['callTool']>;
-    close(): Promise<void>;
-}
-export declare function openPreparedMemoryCall(config: Pick<PreparedLaunchConfig, 'agentMemory' | 'memory' | 'memoryCall' | 'mcp' | 'cwd'>): Promise<PreparedHelperCall | undefined>;
 export declare function runPiPreparedHost(argv: readonly string[]): Promise<void>;
 // ==== @byok-sdk/worker dist/bin/pi-rpc-host.d.ts ====
-import { type TaskScopedMcpConfig } from '../adapters/pi/mcp-server-pool.js';
-import { type ToolAuthorizationIpcConfig } from '../tool-authorization-ipc.js';
-import { type SerializedFileScopeGrant } from '../file-scope-launch.js';
-// support
-declare const CREDENTIAL_SOURCES: readonly ['pi-auth-store', 'keys-profile'];
-export interface PiRpcHostConfig {
-    readonly format: 'byok.pi.rpc-launch';
-    readonly version: 14;
-    readonly disableNativeWriteTools: boolean;
-    readonly commandsRefused: boolean;
-    readonly credentialSource: (typeof CREDENTIAL_SOURCES)[number];
-    readonly cwd: string;
-    readonly agentUserContext: 'inherit' | 'excluded';
-    readonly agentHome: string | null;
-    readonly skillPaths: readonly string[];
-    readonly agentExtensionPaths: readonly string[];
-    readonly toolAuthorization: ToolAuthorizationIpcConfig | null;
-    readonly fileScope: SerializedFileScopeGrant | null;
-    readonly mcp: TaskScopedMcpConfig;
-}
 export declare function runPiRpcHost(argv: readonly string[], packaging?: 'installed' | 'bundled'): Promise<void>;
 // ==== @byok-sdk/worker dist/bin/pi-runtime-host.d.ts ====
-export { runPiRpcHost, type PiRpcHostConfig } from './pi-rpc-host.js';
-export { openPreparedMemoryCall, parsePreparedExpectedModel, runPiPreparedHost } from './pi-prepared-host.js';
+export { runPiRpcHost } from './pi-rpc-host.js';
+export { runPiPreparedHost } from './pi-prepared-host.js';
 export { runPiDurableHost } from './pi-durable-host.js';
 export { usePiJitiSeed } from '../adapters/pi/jiti-seed.mjs';
-// ==== @byok-sdk/worker dist/file-scope-guard.d.ts ====
-import type { ToolFileAccess } from '@byok-sdk/runtime';
-import type { FileScopeGrant, FileScopeIdentity, FileScopeRootGrant } from '@byok-sdk/runtime';
-import { type FileScopeIo } from '@byok-sdk/platform';
-// support
-export type FileScopeTargetKind = 'file' | 'directory' | 'entry';
-// support
-export interface FileScopeTargetGrant {
-    readonly path: string;
-    readonly root: FileScopeRootGrant;
-    readonly access: ToolFileAccess;
-    readonly exists: boolean;
-    readonly kind?: 'file' | 'directory';
-    readonly identity?: FileScopeIdentity;
-}
-// support
-export interface ResolveFileScopeTargetInput {
-    readonly grant: FileScopeGrant;
-    readonly path: string;
-    readonly access: ToolFileAccess;
-    readonly cwd: string;
-    readonly kind?: FileScopeTargetKind;
-    readonly platform?: NodeJS.Platform;
-    readonly io?: FileScopeIo;
-    readonly osHome?: string;
-}
-export declare function resolveFileScopeTarget(input: ResolveFileScopeTargetInput): Promise<FileScopeTargetGrant>;
-// ==== @byok-sdk/worker dist/file-scope-launch.d.ts ====
-export { type SerializedFileScopeGrant } from './file-scope-serialization.js';
-// ==== @byok-sdk/worker dist/file-scope-serialization.d.ts ====
-export type { SerializedFileScopeGrant } from '@byok-sdk/runtime';
 // ==== @byok-sdk/worker dist/index.d.ts ====
-export { agyAdapterWithEndpoint } from './adapters/antigravity/agy-endpoint.js';
-export { agyModels } from './adapters/antigravity/readers.js';
-export { MINIMUM_CLAUDE_VERSION } from './adapters/claude/claude-version.js';
-export { ClaudeStreamSession } from './adapters/claude/stream-session.js';
-export { createCodexAgentHome } from './adapters/codex/agent-user-context.js';
-export { CodexProjection } from './adapters/codex/projection.js';
-export { classifyDetectError, probeRuntimeVersion, runDetectCommand } from './adapters/detect-outcome.js';
-export { GrokProjection } from './adapters/grok/projection.js';
+export { probeRuntimeVersion } from './adapters/detect-outcome.js';
 export { ManagedRuntimeUnavailableError, managedRuntimeDirectory, resolveManagedRuntime, } from './adapters/managed-runtime-path.js';
 export type { ManagedRuntimeId, ManagedRuntimePointer } from './adapters/managed-runtime-path.js';
 export { runNpmChild } from './adapters/npm-child.js';
-export { createOwnedTerminalSpawn } from './adapters/owned-terminal-spawn.js';
-export { disposeDurableShellGroups } from './adapters/pi-durable/process-groups.js';
-export { acquireReplicaLock, admitReplica, createDurableReplicaRetention, durableReplicaFiles, isReplicaWriterLock, replicaLockPath, resetReplica, } from './adapters/pi-durable/replica.js';
-export { pinBunSubagentAssets, runBundledSubagentCommand } from './adapters/pi/bundled-subagent-runtime.js';
-export { mapPiMessageToAgentEvent } from './adapters/pi/events.js';
-export { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity, verifyCompiledPreparedInput, verifyPreparedPiInput, } from './adapters/pi/input-preparation.js';
-export { BYOK_PI_MCP_CONFIG_PATH } from './adapters/pi/mcp-config.js';
-export { projectPiMcpEnvironment } from './adapters/pi/mcp-environment.js';
-export { createPiMcpTools } from './adapters/pi/mcp-tools.js';
-export { assemblePreparedPiToolSurface } from './adapters/pi/prepared-tools.js';
+export { createDurableReplicaRetention, durableReplicaFiles, isReplicaWriterLock } from './adapters/pi-durable/replica.js';
+export { runBundledSubagentCommand } from './adapters/pi/bundled-subagent-runtime.js';
+export { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from './adapters/pi/input-preparation.js';
 export { PI_PACKAGE_NAME } from './adapters/pi/resolve-bin.js';
-export { PiRpcClient } from './adapters/pi/rpc-client.js';
 export type { SpawnFn } from './adapters/pi/rpc-client.js';
 export { copyPiRuntimeAssets } from './adapters/pi/runtime-assets.js';
 export type { CopyPiRuntimeAssetsOptions, PiRuntimeAssetForm } from './adapters/pi/runtime-assets.js';
-export { serializePiHostConfig } from './adapters/pi/runtime-host-binding.js';
-export { PI_PROJECTED_KEY_ENV, PROVIDER_CREDENTIAL_ENV_DENY_NAMES, withoutProviderCredentials, } from './adapters/provider-credential-environment.js';
+export { PI_PROJECTED_KEY_ENV, withoutProviderCredentials } from './adapters/provider-credential-environment.js';
 export { buildRuntimeAdapters, createRuntimeAdapters, resolvePiByokLauncher } from './adapters/runtime-adapters.js';
 export type { RuntimeAdaptersConfig } from './adapters/runtime-adapters.js';
-export { resolveRuntimeCommand } from './adapters/runtime-executable.js';
 export { findRuntimeCommandOnPath, resolveRuntimeInvocation, runtimeInvocationHost, } from './adapters/runtime-invocation.js';
 export type { RuntimeInvocationHost } from './adapters/runtime-invocation.js';
-export { resolveFileScopeTarget } from './file-scope-guard.js';
 export { PI_WORKER_IMAGE_MODELS } from './pi-image-models.js';
-export { PI_AUTH_NONE_API_KEY, PI_LAUNCHER_RUNTIME_ENTRIES, assertPiLaunchArgs, buildPiPreparedArgs, buildPiProviderArgs, buildPiProviderProjection, piProjectionProviderId, } from './pi-provider-projection.js';
+export { PI_LAUNCHER_RUNTIME_ENTRIES, assertPiLaunchArgs, buildPiPreparedArgs, buildPiProviderArgs, buildPiProviderProjection, piProjectionProviderId, } from './pi-provider-projection.js';
 export type { PiLauncherRuntimeEntry } from './pi-provider-projection.js';
 export { checkExistingDurableReplica } from './pi-replica-check.js';
-export { sessionCredentialRedactor } from './runtime/credential-redactor.js';
-export { buildRuntimeEnvironment, composeRuntimeEnvironment } from './runtime/environment.js';
-export { accountEnvironment, createRuntimeReaders } from './runtime/runtime-readers.js';
+export { buildRuntimeEnvironment } from './runtime/environment.js';
 export { runtimeRelease } from './runtime/runtime-releases.js';
 export { copySdkNativeAssets, sdkDistributionManifest, sdkNativeAssetTargets, sdkPackagingAssetLayout, sdkPackagingFormats, sdkPackagingTarget, } from './sdk-native-assets.js';
 export type { CopySdkNativeAssetsOptions, SdkDistributionBin, SdkDistributionBinRole, SdkPackagingFormat, } from './sdk-native-assets.js';
-export { AsyncQueue } from './util/async-queue.js';
 // ==== @byok-sdk/worker dist/pi-image-models.d.ts ====
 import type { PiModelApi } from '@byok-sdk/runtime';
 export declare const PI_WORKER_IMAGE_MODELS: Readonly<Record<string, Readonly<Partial<Record<PiModelApi, readonly string[]>>>>>;
 // ==== @byok-sdk/worker dist/pi-provider-projection.d.ts ====
 import type { ModelProviderProfile, ProviderModelCapability } from '@byok-sdk/runtime';
-export declare const PI_AUTH_NONE_API_KEY = "byok-sdk-auth-none";
 export declare const PI_LAUNCHER_RUNTIME_ENTRIES: readonly ['pi-rpc', 'pi-prepared', 'pi-durable'];
 export type PiLauncherRuntimeEntry = (typeof PI_LAUNCHER_RUNTIME_ENTRIES)[number];
 export declare function piProjectionProviderId(profile: ModelProviderProfile): string;
@@ -1252,146 +577,10 @@ export declare function buildPiPreparedArgs(delegatedArgs: readonly string[]): s
 // ==== @byok-sdk/worker dist/pi-replica-check.d.ts ====
 import type { SqliteFileProbe } from '@byok-sdk/runtime';
 export declare function checkExistingDurableReplica(file: string, probe: SqliteFileProbe): Promise<void>;
-// ==== @byok-sdk/worker dist/runtime/credential-redactor.d.ts ====
-import { type RedactionPath, type RedactionStructure } from "./redact-text.js";
-// support
-export interface CredentialSource {
-    readonly env?: Readonly<Record<string, string | null | undefined>>;
-    readonly mcpServers?: readonly ({
-        readonly name: string;
-        readonly command: string;
-        readonly env?: Readonly<Record<string, string>>;
-    } | {
-        readonly name: string;
-        readonly type: "http";
-        readonly url: string;
-        readonly headers?: Readonly<Record<string, string>>;
-    })[];
-}
-// support
-export interface CredentialRedactionTail {
-    readonly text: string;
-    readonly covered: number;
-    readonly continuesRedaction: boolean;
-}
-// support
-export interface CredentialRedactor {
-    values(this: void): readonly string[];
-    hasProtectedValues(this: void): boolean;
-    matches(this: void, text: string): boolean;
-    redactChunk(this: void, text: string, tail?: CredentialRedactionTail): {
-        readonly ready: string;
-        readonly pending?: CredentialRedactionTail;
-    };
-    finishRedaction(this: void, tail?: CredentialRedactionTail): string;
-    add(this: void, value: string | undefined): void;
-    addExplicit(this: void, value: string): void;
-    addImage(this: void, data: string): void;
-    redact(this: void, text: string): string;
-    redactValue<T>(this: void, value: T, jsonField?: (path: RedactionPath) => boolean, structure?: RedactionStructure): T;
-}
-export declare function sessionCredentialRedactor(options: CredentialSource): CredentialRedactor;
 // ==== @byok-sdk/worker dist/runtime/environment.d.ts ====
-import { type LoginShellSnapshot } from '@byok-sdk/platform';
-import type { WindowsLogonRegistry } from '@byok-sdk/platform';
 import { type RuntimeEnvironment, type RuntimeEnvironmentConflictRule, type RuntimeEnvironmentPolicy } from '@byok-sdk/runtime';
 export { type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '@byok-sdk/runtime';
-// support
-export interface ComposeRuntimeEnvironmentInput {
-    policy: RuntimeEnvironmentPolicy;
-    snapshot?: LoginShellSnapshot;
-    windowsLogon?: WindowsLogonRegistry;
-    live: Readonly<Record<string, string | undefined>>;
-    conflicts?: RuntimeEnvironmentConflictRule;
-    platform?: NodeJS.Platform;
-}
-export declare function composeRuntimeEnvironment(input: ComposeRuntimeEnvironmentInput): RuntimeEnvironment;
 export declare function buildRuntimeEnvironment(policy: RuntimeEnvironmentPolicy, conflicts?: RuntimeEnvironmentConflictRule): Promise<RuntimeEnvironment>;
-// ==== @byok-sdk/worker dist/runtime/oar-reader-contract.d.ts ====
-import type { spawnOwnedLineProcess } from '@byok-sdk/platform';
-import type { RuntimeUnsupportedVersion } from '@byok-sdk/runtime';
-// support
-export interface ReaderCommandOptions {
-    readonly env: Readonly<Record<string, string>>;
-    readonly cwd?: string;
-    readonly timeoutMs: number;
-    readonly signal?: AbortSignal;
-}
-// support
-export interface ReaderCommandResult {
-    readonly ok: boolean;
-    readonly exitCode: number | null;
-    readonly stdout: string;
-    readonly stderr: string;
-}
-// support
-export interface OwnedReaderOptions extends ReaderCommandOptions {
-    readonly spawn: typeof spawnOwnedLineProcess;
-    readonly run: (command: string, args: readonly string[], options: ReaderCommandOptions) => Promise<ReaderCommandResult>;
-    readonly redact: (text: string) => string;
-}
-// support
-export interface ReaderInstallation {
-    readonly kind: 'available';
-    readonly via: 'executable';
-    readonly command: string;
-    readonly version?: string;
-}
-// support
-export type VersionRefusal = RuntimeUnsupportedVersion & {
-    readonly kind: 'unsupported';
-    readonly code: 'version_unsupported';
-    readonly reason: string;
-};
-// ==== @byok-sdk/worker dist/runtime/redact-text.d.ts ====
-// support
-export type RedactionPath = readonly (string | number)[];
-// support
-export interface RedactionStructure {
-    readonly string: (path: RedactionPath, value: string) => boolean;
-    readonly keys: (path: RedactionPath, key: string) => boolean;
-}
-// ==== @byok-sdk/worker dist/runtime/runtime-readers.d.ts ====
-import type { RuntimeAdapter } from '@byok-sdk/runtime';
-import { createOwnedLineProcessSpawn } from '@byok-sdk/platform';
-import { accountEnvironment } from '@byok-sdk/runtime';
-import type { OwnedReaderOptions, ReaderInstallation, VersionRefusal } from './oar-reader-contract.js';
-import type { RuntimeAccountUsage, RuntimeAccountUsageOptions, RuntimeListModelsOptions, RuntimeModelCatalog } from '@byok-sdk/runtime';
-export { accountEnvironment };
-// support
-type ReaderEnv = Readonly<Record<string, string>>;
-// support
-interface ReaderEnvironment {
-    readonly env: ReaderEnv;
-    readonly credentials?: readonly string[];
-    readonly close?: () => Promise<void>;
-}
-// support
-interface ReaderConfig {
-    readonly nativeAssetRoot?: string;
-    readonly spawnFn?: NonNullable<Parameters<typeof createOwnedLineProcessSpawn>[0]>['spawnFn'];
-    readonly command: (env: ReaderEnv) => string;
-    readonly version: (stdout: string) => string | undefined;
-    readonly versionRefusal?: (version: string | undefined) => VersionRefusal | null | Promise<VersionRefusal | null>;
-    readonly environment?: (env: ReaderEnv) => ReaderEnvironment | Promise<ReaderEnvironment>;
-    readonly authenticate?: (env: ReaderEnv, signal: AbortSignal) => Promise<{
-        readonly env: ReaderEnv;
-        readonly credentials: readonly string[];
-        readonly close?: () => Promise<void>;
-    }>;
-}
-// support
-type ActiveReader = OwnedReaderOptions & {
-    readonly signal: AbortSignal;
-};
-// support
-type UsageQuery = (installation: ReaderInstallation, reader: ActiveReader) => Promise<RuntimeAccountUsage>;
-// support
-type AuthenticatedModelReader = (installation: ReaderInstallation, reader: ActiveReader, withAuthentication: (read: (reader: OwnedReaderOptions) => Promise<RuntimeModelCatalog>) => Promise<RuntimeModelCatalog>) => Promise<RuntimeModelCatalog>;
-export declare function createRuntimeReaders(adapter: RuntimeAdapter, config: ReaderConfig): {
-    listModels(options: RuntimeListModelsOptions, reader: AuthenticatedModelReader): Promise<RuntimeModelCatalog>;
-    accountUsage(options: RuntimeAccountUsageOptions, reader: UsageQuery): Promise<RuntimeAccountUsage>;
-};
 // ==== @byok-sdk/worker dist/runtime/runtime-releases.d.ts ====
 import { type UpgradeableRuntimeId } from '@byok-sdk/runtime';
 // support
@@ -1569,18 +758,3 @@ export { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 export { stubRuntimeDescriptor } from '@byok-sdk/runtime/testing';
 export { type LoginShellSnapshot, setLoginShellSnapshotSource, setWindowsLogonRegistrySource, } from '@byok-sdk/platform';
 export type { WindowsLogonRegistry } from '@byok-sdk/platform';
-// ==== @byok-sdk/worker dist/tool-authorization-ipc.d.ts ====
-export { type ToolAuthorizationIpcConfig } from '@byok-sdk/runtime';
-// ==== @byok-sdk/worker dist/util/async-queue.d.ts ====
-export declare class AsyncQueue<T> implements AsyncIterable<T> {
-    private readonly capacity;
-    private readonly buffered;
-    private readonly waiters;
-    private ended;
-    private failure;
-    constructor(capacity?: number);
-    push(item: T): void;
-    end(): void;
-    private fail;
-    [Symbol.asyncIterator](): AsyncIterator<T>;
-}

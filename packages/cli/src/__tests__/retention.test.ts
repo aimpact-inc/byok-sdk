@@ -1,22 +1,36 @@
 import { type Envelope, createEnvelope } from '@byok-sdk/wire';
-import { TaskRunner } from '@byok-sdk/device';
-import { AgentEgressController, ApprovalRegistry, DEFAULT_AGENT_EGRESS_POLICY } from '@byok-sdk/device';
+import { TaskRunner } from '../../../device/src/daemon/task-runner.js';
+import { AgentEgressController } from '../../../device/src/daemon/agent-egress-controller.js';
+import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
+import { ApprovalRegistry } from '../../../device/src/daemon/approvals.js';
 import { testScratchOwner } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from '../../../device/src/__tests__/fixtures/activity-ingress';
 import { FRESH_OFFER } from '../../../device/src/__tests__/fixtures/fresh-offer';
 import { advertiseEveryDeviceFlag } from '../../../device/src/__tests__/support/advertised-capabilities';
 import { acquireAgySessionRetention, acquirePiSessionRetention, acquirePiSessionWriter } from '@byok-sdk/platform';
-import { RETENTION_LIMITS, type RetentionLimits, runtimeReclaimedBytes } from '@byok-sdk/device';
+import type { RetentionLimits } from '@byok-sdk/device';
+import {
+  RETENTION_LIMITS,
+  runtimeReclaimedBytes,
+} from '../../../device/src/daemon/retention/runtime-accounting.js';
 import { promises as fs } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { AgentHomeManager } from '@byok-sdk/device';
-import { AgentSessionHandoffStore, sessionFileName } from '@byok-sdk/device';
+import { AgentHomeManager } from '../../../device/src/agent-home.js';
+import {
+  AgentSessionHandoffStore,
+  sessionFileName,
+} from '../../../device/src/daemon/agent-session-handoff-store.js';
 import { SqliteLocalTaskJournal } from '@byok-sdk/device';
-import { type JournalIdentity, JournalIntegrityError, journalHash } from '@byok-sdk/device';
-import { acquireReplicaLock, createDurableReplicaRetention } from '@byok-sdk/worker';
+import { journalHash } from '@byok-sdk/device';
+import {
+  type JournalIdentity,
+  JournalIntegrityError,
+} from '../../../device/src/daemon/journal/journal.js';
+import { createDurableReplicaRetention } from '@byok-sdk/worker';
+import { acquireReplicaLock } from '../../../worker/src/adapters/pi-durable/replica.js';
 import { sqliteFileProbe } from '@byok-sdk/store/sqlite';
 import {
   ScratchRoot,
@@ -24,14 +38,14 @@ import {
   defaultScratchRoot,
   validateScratchRoot,
 } from '@byok-sdk/platform';
-import { createRetentionRegistry } from '@byok-sdk/device';
-import { RetentionSweeper } from '@byok-sdk/device';
-import { StoragePressure } from '@byok-sdk/device';
+import { createRetentionRegistry } from '../../../device/src/daemon/retention/producers.js';
+import { RetentionSweeper } from '../../../device/src/daemon/retention/sweeper.js';
+import { StoragePressure } from '../../../device/src/daemon/retention/pressure.js';
+import { resolveStorageConfig } from '@byok-sdk/device';
 import {
   LocalStorageConfigError,
   type StorageBudgetInput,
-  resolveStorageConfig,
-} from '@byok-sdk/device';
+} from '../../../device/src/daemon/retention/config.js';
 import {
   type ClassAuthority,
   type ClassUsage,
@@ -43,7 +57,7 @@ import {
   type RetentionClassId,
   RetentionRegistry,
   type SweepBudget,
-} from '@byok-sdk/device';
+} from '../../../device/src/daemon/retention/registry.js';
 import { createDaemonWithAdapters } from '@byok-sdk/device';
 import { createSupportBundle } from '../diagnostics/support-bundle';
 import { testScratchRoot, testExecutionScratch } from '../../../platform/src/__tests__/fixtures/execution-scratch';

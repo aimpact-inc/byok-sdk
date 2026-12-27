@@ -8,15 +8,15 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { DaemonConfig } from '@byok-sdk/device';
 import { type RuntimeAdapter, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
-import type { ConnectControlResult } from '@byok-sdk/device/internal/cli-control';
+import type { ConnectControlResult } from '../../../device/src/daemon/control-client.js';
 import { runSupportBundleCommand } from '../bin/commands/support-bundle';
 import { runDoctorCommand } from '../bin/commands/doctor';
 import { auditLogPath } from '@byok-sdk/device';
 import { appendAuditRecord } from '../../../device/src/__tests__/fixtures/audit-records';
-import { DAEMON_RECORD_KINDS } from '@byok-sdk/device';
+import { DAEMON_RECORD_KINDS } from '../../../device/src/daemon/daemon-record.js';
 import { unmeasuredRetentionSnapshot } from '@byok-sdk/device';
 import { RUNTIMES_ENVIRONMENT_METHOD } from '@byok-sdk/device/internal/cli-control';
-import { OperationalHealthTracker } from '@byok-sdk/device';
+import { OperationalHealthTracker } from '../../../device/src/daemon/operational-health.js';
 import {
   createSupportBundle,
   isSupportBundleOutputInStore,
@@ -24,7 +24,7 @@ import {
   MAX_SUPPORT_AUDIT_TAIL_BYTES,
   writeSupportBundle,
 } from '../diagnostics/support-bundle';
-import { DEFAULT_AGENT_EGRESS_POLICY } from '@byok-sdk/device';
+import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
 
 // A sessionless v3 Agent offer is a fresh one in v4, and a fresh offer carries the egress policy.
 const FRESH_OFFER = { session: { mode: 'fresh' as const }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY, target: { lane: 'auto' as const } };

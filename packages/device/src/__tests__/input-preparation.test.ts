@@ -12,14 +12,16 @@ import {
   type InputPreparationAuthorityResolver,
   type InputPreparationCounterAdapter,
   type InputPreparationCounterProviderEvidenceV1,
-  type InputPreparationCounterRequestV1,
   type InputPreparationCounterResultV1,
   type InputPreparationLimitsPolicyV1,
-  InputPreparationPolicyError,
   type InputPreparationRequestV1,
   canonicalInputPreparationJson,
   validateInputPreparationLimits,
 } from '@byok-sdk/runtime';
+import {
+  type InputPreparationCounterRequestV1,
+  InputPreparationPolicyError,
+} from '../../../runtime/src/input-preparation.js';
 import { inputPreparationRuntimeIdentityString } from '@byok-sdk/runtime';
 import {
   createInputPreparationService,
@@ -38,11 +40,8 @@ import {
   buildPreparedPromptCommand,
   preparedRequestContentIsTextOnly,
 } from '@byok-sdk/runtime';
-import {
-  createPiInputPreparationCompiler,
-  resolvePinnedPiRuntimeIdentity,
-  verifyCompiledPreparedInput,
-} from '@byok-sdk/worker';
+import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '@byok-sdk/worker';
+import { verifyCompiledPreparedInput } from '../../../worker/src/adapters/pi/input-preparation.js';
 import { RPC_MAX_FRAME_BYTES, rpcFrameByteLength } from '@byok-sdk/runtime';
 
 /**

@@ -7,14 +7,16 @@ import { GROK_VERSION_POLICY, MINIMUM_GROK_VERSION } from '../adapters/grok/grok
 import { MINIMUM_OPENCODE_VERSION, OPENCODE_VERSION_POLICY } from '../adapters/opencode/opencode-version';
 import { MINIMUM_PI_VERSION, PI_VERSION_POLICY } from '../adapters/pi/pi-version';
 import {
-  InvalidRuntimeVersionPolicyError,
   resolveRuntimeVersionPolicy,
   runtimeNativeVersionRefusal,
   runtimeVersionDetectionFields,
   runtimeVersionFloorRefusal,
+} from '@byok-sdk/runtime';
+import {
+  InvalidRuntimeVersionPolicyError,
   runtimeVersionPolicyIssues,
   runtimeVersionVerdict,
-} from '@byok-sdk/runtime';
+} from '../../../runtime/src/runtime-version-policy.js';
 import type { RuntimeVersionPolicy } from '@byok-sdk/runtime';
 import { compareRuntimeSemver } from '@byok-sdk/runtime';
 

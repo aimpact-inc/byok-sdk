@@ -14,13 +14,10 @@ import {
   type DaemonOverrides,
   createDaemonWithAdapters,
 } from '@byok-sdk/device';
-import {
-  type ControlStatusResult,
-  controlSocketPath,
-  controlTokenPath,
-} from '@byok-sdk/device/internal/cli-control';
+import { type ControlStatusResult, controlTokenPath } from '@byok-sdk/device/internal/cli-control';
+import { controlSocketPath } from '../../../device/src/daemon/control-protocol.js';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
-import { LongPollClient } from '@byok-sdk/device';
+import { LongPollClient } from '../../../device/src/daemon/long-poll-transport.js';
 import type { DaemonEvent } from '@byok-sdk/device';
 import { runStartCommand } from '../bin/commands/start';
 import { runStatusCommand } from '../bin/commands/status';

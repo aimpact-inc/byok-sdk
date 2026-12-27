@@ -4,7 +4,7 @@ import { TestServer } from './fixtures/test-server';
 import { McpToolsetRegistry } from '../daemon/toolset-registry';
 import * as mcpProbe from '../daemon/mcp-tools-probe';
 import * as piInputPreparation from '../../../worker/src/adapters/pi/input-preparation';
-import { mapPiMessageToAgentEvent } from '@byok-sdk/worker';
+import { mapPiMessageToAgentEvent } from '../../../worker/src/adapters/pi/events.js';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
@@ -15,9 +15,9 @@ import {
   type InputPreparationOfferBinding,
   type PreparedOfferDeclineCode,
   type TaskOfferPlainPayload,
-  TaskOfferPlainPayloadSchema,
   createEnvelope,
 } from '@byok-sdk/wire';
+import { TaskOfferPlainPayloadSchema } from '../../../wire/src/messages-task-offer.js';
 import { AgentHomeManager } from '../agent-home';
 import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store';
 import { ApprovalRegistry } from '../daemon/approvals';

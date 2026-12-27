@@ -24,9 +24,9 @@ import { freshTestAgentRef } from './test-agent';
 import {
   AgentExecutionInputSchema,
   type ByokCloud,
-  type EnqueuedOffer,
   fullCapabilityDeclaration,
 } from '@byok-sdk/host';
+import type { EnqueuedOffer } from '../../../../host/src/cloud.js';
 import { type TenantId, tenantId } from '@byok-sdk/kernel';
 import type { PairingCodeInfo, TaskAttempt } from '@byok-sdk/store';
 import { createSqliteByokCloud } from '../../../../host/src/__tests__/cloud/support/sqlite-cloud';

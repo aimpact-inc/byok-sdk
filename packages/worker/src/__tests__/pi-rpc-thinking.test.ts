@@ -8,7 +8,8 @@ import { PI_MODEL_FIXTURE } from '../../../runtime/src/fixtures/pi-model-config'
 import { parseModelProviderProfile } from '@byok-sdk/runtime';
 import { InMemoryProviderProfileStore } from '@byok-sdk/device';
 import { InMemorySecretStore } from '@byok-sdk/platform';
-import { parsePiProviderLauncherOptions, startPiProvider } from '@byok-sdk/cli';
+import { parsePiProviderLauncherOptions } from '@byok-sdk/cli';
+import { startPiProvider } from '../../../cli/src/pi-provider-launcher-core.js';
 
 const helper = path.resolve(import.meta.dirname, '../../../cli/dist/bin/byok-pi-rpc.js');
 const digest = '0'.repeat(64);

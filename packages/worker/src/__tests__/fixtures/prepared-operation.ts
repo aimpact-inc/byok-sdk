@@ -3,7 +3,6 @@ import { isRuntimeStartupDisposalFailure } from '@byok-sdk/runtime';
 import { projectPiMcpEnvironment } from '../../adapters/pi/mcp-environment';
 import { testExecutionScratch } from '../../../../platform/src/__tests__/fixtures/execution-scratch';
 import {
-  type ApprovalChannel,
   type McpStdioServerConfig,
   type McpToolsetToolObservation,
   type ProjectedSkill,
@@ -11,6 +10,7 @@ import {
   type Session,
   sealRuntimeOperationManifest,
 } from '@byok-sdk/runtime';
+import type { ApprovalChannel } from '../../../../runtime/src/types.js';
 
 /** Test-only resources passed to a prepared operation after admission. */
 export interface PreparedOperationResources {

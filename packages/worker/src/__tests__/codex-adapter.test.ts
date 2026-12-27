@@ -21,12 +21,8 @@ import {
   RuntimeStartupDisposalFailure,
   projectRuntimeBoundaryFailure,
 } from '@byok-sdk/runtime';
-import {
-  TASK_FAIL_REASON_MAX_BYTES,
-  createEnvelope,
-  decodeEnvelope,
-  encodeEnvelope,
-} from '@byok-sdk/wire';
+import { createEnvelope, decodeEnvelope, encodeEnvelope } from '@byok-sdk/wire';
+import { TASK_FAIL_REASON_MAX_BYTES } from '../../../wire/src/failure-reason.js';
 import {
   startPreparedOperation,
   type PreparedOperationResources,

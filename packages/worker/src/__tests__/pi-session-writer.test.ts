@@ -8,9 +8,9 @@ import { acquirePiSessionDiscovery, acquirePiSessionRebinding, acquirePiSessionW
 import { PathMutationGateBusyError } from '@byok-sdk/platform';
 import { ScratchRoot } from '@byok-sdk/platform';
 import { resolveStorageConfig } from '@byok-sdk/device';
-import { createRetentionRegistry } from '@byok-sdk/device';
-import { RetentionSweeper } from '@byok-sdk/device';
-import { StoragePressure } from '@byok-sdk/device';
+import { createRetentionRegistry } from '../../../device/src/daemon/retention/producers.js';
+import { RetentionSweeper } from '../../../device/src/daemon/retention/sweeper.js';
+import { StoragePressure } from '../../../device/src/daemon/retention/pressure.js';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { useProductionGateRootForFile } from '../../../platform/src/__tests__/support/production-gate-root';
 

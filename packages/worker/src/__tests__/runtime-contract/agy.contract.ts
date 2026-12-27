@@ -8,7 +8,7 @@ import { AgyAdapter } from '../../adapters/antigravity/agy-adapter';
 import { agyAdapterWithEndpoint } from '../../adapters/antigravity/agy-endpoint';
 import { MINIMUM_AGY_VERSION } from '../../adapters/antigravity/agy-version';
 import { AGY_ABSENT_ISOLATION_SOURCES } from '../../adapters/antigravity/agy-capabilities';
-import { DEFAULT_AGENT_EGRESS_POLICY } from '@byok-sdk/device';
+import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../../device/src/daemon/agent-egress-policy.js';
 import { createDaemonWithAdapters } from '@byok-sdk/device';
 import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
 import type { Session } from '@byok-sdk/runtime';

@@ -2,7 +2,7 @@ import type { Server as HttpServer } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createEnvelope } from '@byok-sdk/wire';
 import { createByokServer, type ByokServer, type ByokServerEvent } from '../server';
-import { RateLimiter } from '@byok-sdk/store';
+import { RateLimiter } from '../../../store/src/rate-limiter.js';
 import {
   connectFakeDaemonLongPoll,
   startServer,

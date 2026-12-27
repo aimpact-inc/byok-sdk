@@ -8,9 +8,7 @@ export { agentHomeLeaseGuidance } from './agent-home-lease-markers.js';
 export { releaseAgentHomeLeaseMarkers, scanAgentHomeLeaseMarkers } from './agent-home-lease-scan.js';
 export type { AgentHomeLeaseScan } from './agent-home-lease-scan.js';
 export type { AgentHomeAccessMode } from './agent-home-readers.js';
-export { currentAgentHomeLeaseWriter } from './agent-home-writer.js';
 export {
-  AGENT_HOME_DIRECTORY,
   AGENT_HOME_INTERNAL_DIRECTORY,
   AgentHomeBusyError,
   AgentHomeLeaseHeldError,
@@ -25,42 +23,26 @@ export {
 export type { AgentHomeLeaseBlock, AgentHomeLeaseMarkerName } from './agent-home.js';
 export { configurationPendingError, withConfigurationLock } from './custody.js';
 export { versionPolicyConfigIssues } from './daemon-config-version-policy.js';
-export { AgentEgressController } from './daemon/agent-egress-controller.js';
-export {
-  AgentEgressPolicyError,
-  DEFAULT_AGENT_EGRESS_POLICY,
-  resolveAgentEgressPolicy,
-} from './daemon/agent-egress-policy.js';
+export { AgentEgressPolicyError, resolveAgentEgressPolicy } from './daemon/agent-egress-policy.js';
 export type { AgentMemoryFilesystem } from './daemon/agent-memory-filesystem.js';
-export { checkAgentMemoryHome } from './daemon/agent-memory-home-check.js';
-export { preflightAgentMessageMcp } from './daemon/agent-message-mcp-preflight.js';
 export {
   AGENT_MESSAGE_DIRECTORY,
   AGENT_MESSAGE_OUTBOX_FILENAME,
   AgentMessageOutbox,
 } from './daemon/agent-message-outbox.js';
-export { AgentSessionHandoffStore, sessionFileName } from './daemon/agent-session-handoff-store.js';
-export { APPROVAL_REQUIRES_HOST, ApprovalRegistry } from './daemon/approvals.js';
+export { APPROVAL_REQUIRES_HOST } from './daemon/approvals.js';
 export type { PendingApproval } from './daemon/approvals.js';
 export { requestDeviceAssertion, requestTaskAssertion } from './daemon/assertion-client.js';
 export {
-  AUDIT_LOG_TRIM_TARGET_LINES,
-  MAX_AUDIT_LOG_BYTES,
-  MAX_LIVE_TASK_ANCHORS,
   auditLogPath,
   createAuditAppender,
-  formatDaemonRecordLine,
   readAuditRecords,
   readLastEnvironmentRecord,
   readLastLifecycleRecord,
 } from './daemon/audit-log.js';
-export { AuthManager, DeviceRevokedError } from './daemon/auth-manager.js';
 export { BlobClient } from './daemon/blob-client.js';
-export type { BlobResolver } from './daemon/blob-client.js';
 export { describeEffectiveDaemonConfig } from './daemon/config-schema/effective.js';
 export type { DaemonEffectiveConfig } from './daemon/config-schema/effective.js';
-export type { DaemonConfigJsonSchema } from './daemon/config-schema/schema-types.js';
-export { DAEMON_CONFIG_SCHEMA, DAEMON_CONFIG_SCHEMA_VERSION } from './daemon/config-schema/schema.generated.js';
 export { toolAuthorizationIssues } from './daemon/config-schema/static-tool-authorization.js';
 export { validateDaemonConfig } from './daemon/config-schema/validate.js';
 export type { DaemonConfigSource } from './daemon/config-schema/validate.js';
@@ -72,139 +54,60 @@ export type {
   DaemonConfig,
   DaemonOfferOptions,
   DaemonOverrides,
-  EmbeddedPairingServer,
   HostMcpToolAuthorizer,
   HostMcpToolCallContext,
 } from './daemon/create-daemon.js';
 export { resolveDaemonConfig } from './daemon/create-daemon/config.js';
 export { resolveDaemonOperationalConfig } from './daemon/create-daemon/operational-config.js';
-export type { DaemonScope } from './daemon/create-daemon/scope.js';
-export { performControlShutdown } from './daemon/create-daemon/shutdown.js';
-export { detectRuntimes, duplicateAdapterIdIssues, injectedAdapterConfigConflicts } from './daemon/create-daemon/support.js';
+export { duplicateAdapterIdIssues, injectedAdapterConfigConflicts } from './daemon/create-daemon/support.js';
 export { CursorStore } from './daemon/cursor-store.js';
-export {
-  DeviceStoreBindingMismatchError,
-  EmbeddedPairingError,
-  PairingAttemptRefusedError,
-} from './daemon/daemon-errors.js';
-export {
-  DAEMON_HALT_REASONS,
-  DaemonHaltError,
-  daemonLifecycleHealth,
-  parseDaemonLifecycle,
-} from './daemon/daemon-lifecycle.js';
+export { EmbeddedPairingError } from './daemon/daemon-errors.js';
+export { DaemonHaltError, daemonLifecycleHealth, parseDaemonLifecycle } from './daemon/daemon-lifecycle.js';
 export type { DaemonHaltReason, DaemonLifecycle } from './daemon/daemon-lifecycle.js';
-export {
-  DAEMON_RECORD_KINDS,
-  createDaemonRecordProjector,
-  isDaemonRecordKind,
-  parseEnvironmentRecord,
-} from './daemon/daemon-record.js';
+export { createDaemonRecordProjector, isDaemonRecordKind, parseEnvironmentRecord } from './daemon/daemon-record.js';
 export type { DaemonRecord, DaemonRecordKind } from './daemon/daemon-record.js';
 export { createDeviceCredentialStore } from './daemon/device-credential-provider.js';
 export { DeviceCredentialStore } from './daemon/device-credential-store.js';
 export { exportPrivateKeyPem, generateDeviceKeyPair } from './daemon/device-keys.js';
-export { DeviceMemberKeyStore, DeviceMemberRecords } from './daemon/device-member-custody.js';
+export { DeviceMemberRecords } from './daemon/device-member-custody.js';
 export { PAIRING_VERIFICATION_TTL_MS } from './daemon/device-member.js';
-export { createStoredDeviceProofSigner } from './daemon/device-proof-signer.js';
-export {
-  DeviceEnrollmentClearError,
-  clearDeviceEnrollment,
-  inspectDeviceEnrollmentClear,
-} from './daemon/enrollment-clear.js';
-export { acquireEnrollmentGate, writeUnderBinding } from './daemon/enrollment-gate.js';
-export { ExecutionRecordAccumulator, MAX_OPEN_TOOL_CALLS } from './daemon/execution-record.js';
-export type { ExecutionRecord, ExecutionRecordGap } from './daemon/execution-record.js';
-export { defaultStoreDir, resolveHostLayout, serviceLogDir } from './daemon/host-layout.js';
-export {
-  JournalCorruptError,
-  JournalIntegrityError,
-  JournalUnavailableError,
-  journalHash,
-} from './daemon/journal/journal.js';
-export type { JournalIdentity, ReceivedEnvelopeRecord } from './daemon/journal/journal.js';
-export {
-  DEFAULT_JOURNAL_BUSY_TIMEOUT_MS,
-  JOURNAL_DB_FILENAME,
-  JOURNAL_QUARANTINE_DIRNAME,
-  SqliteLocalTaskJournal,
-  openJournalWithFaultsForTests,
-} from './daemon/journal/sqlite-journal.js';
-export type { JournalFaultStep } from './daemon/journal/sqlite-journal.js';
-export { LongPollClient } from './daemon/long-poll-transport.js';
-export { probeMcpServer } from './daemon/mcp-tools-probe.js';
-export { nativeSessionsIO } from './daemon/native-sessions/io.js';
-export { renderNativeSessions } from './daemon/native-sessions/renderer.js';
-export { DaemonObserver, MAX_TRACKED_TASKS } from './daemon/observer.js';
-export type { DaemonEvent, DaemonEventListener, DaemonTaskInfo } from './daemon/observer.js';
+export { DeviceEnrollmentClearError, clearDeviceEnrollment } from './daemon/enrollment-clear.js';
+export { resolveHostLayout, serviceLogDir } from './daemon/host-layout.js';
+export { JournalCorruptError, JournalUnavailableError, journalHash } from './daemon/journal/journal.js';
+export { JOURNAL_DB_FILENAME, JOURNAL_QUARANTINE_DIRNAME, SqliteLocalTaskJournal } from './daemon/journal/sqlite-journal.js';
+export type { DaemonEvent, DaemonTaskInfo } from './daemon/observer.js';
 export {
   MAX_OPERATIONAL_HEALTH_FILE_BYTES,
   OPERATIONAL_HEALTH_FILENAME,
-  OperationalHealthTracker,
   inspectOperationalHealthFile,
   inspectOperationalHealthHandle,
   openOperationalHealthFile,
 } from './daemon/operational-health.js';
 export type { OperationalHealthFileInspection } from './daemon/operational-health.js';
 export type { OutboundStatus } from './daemon/outbound-settlement.js';
-export { OWNED_PROCESSES_DIRECTORY, OwnedProcessLedger, OwnedProcessResidueError } from './daemon/owned-process-ledger.js';
-export type { OwnedProcessReconciliation } from './daemon/owned-process-ledger.js';
-export { createPreparedToolSurfaceAssembler } from './daemon/prepared-tool-surface.js';
-export type { PreparedToolSurface } from './daemon/prepared-tool-surface.js';
+export { OwnedProcessLedger, OwnedProcessResidueError } from './daemon/owned-process-ledger.js';
 export { McpRemoteOAuth, connectMcpHttp, connectMcpStdio } from './daemon/remote-mcp-oauth.js';
 export type {
   McpAuthorizationEvent,
   McpRemoteAuthRequirement,
   McpRemoteConnectionState,
 } from './daemon/remote-mcp-oauth.js';
-export { LocalStorageConfigError, resolveStorageConfig } from './daemon/retention/config.js';
-export type { StorageBudgetInput } from './daemon/retention/config.js';
-export { LocalStorageEmergencyError, StoragePressure } from './daemon/retention/pressure.js';
-export { createRetentionRegistry } from './daemon/retention/producers.js';
-export {
-  EXPIRING_CLASS_IDS,
-  PROTECTED_CLASS_BOUNDS,
-  PROTECTED_CLASS_IDS,
-  RetentionRegistry,
-} from './daemon/retention/registry.js';
-export type {
-  ClassAuthority,
-  ClassUsage,
-  ExpiringClassId,
-  ProtectedClassId,
-  RetentionClassId,
-  SweepBudget,
-} from './daemon/retention/registry.js';
-export { RETENTION_LIMITS, runtimeReclaimedBytes } from './daemon/retention/runtime-accounting.js';
+export { resolveStorageConfig } from './daemon/retention/config.js';
 export type { RetentionLimits } from './daemon/retention/runtime-accounting.js';
-export { RetentionSweeper, unmeasuredRetentionSnapshot } from './daemon/retention/sweeper.js';
+export { unmeasuredRetentionSnapshot } from './daemon/retention/sweeper.js';
 export type { RetentionSnapshot } from './daemon/retention/sweeper.js';
-export { toRuntimeInfoCapabilities } from './daemon/runtime-capabilities.js';
-export { startOwnedRuntime } from './daemon/runtime-start.js';
-export { bindDeclaredSessionMembers } from './daemon/session-contract.js';
-export { SkillProjectionIntegrityError, projectResolvedSkills } from './daemon/skill-projection.js';
 export { SkillRegistry, SkillRegistryError, SkillRevisionConflictError } from './daemon/skill-registry.js';
 export type { SkillRegistryErrorCode } from './daemon/skill-registry.js';
-export {
-  DeviceRecordRePairRequiredError,
-  DeviceStore,
-  readDeviceEnrollmentIdentity,
-  readDeviceEnrollmentStatus,
-} from './daemon/store.js';
-export type { DeviceEnrollment, DeviceEnrollmentStatus } from './daemon/store.js';
+export { DeviceStore, readDeviceEnrollmentStatus } from './daemon/store.js';
+export type { DeviceEnrollmentStatus } from './daemon/store.js';
 export type { DaemonTaskMcpObservation, DaemonTaskMcpObservations } from './daemon/task-mcp-observations.js';
-export { TaskRunner } from './daemon/task-runner.js';
-export type { TaskRunnerDeps } from './daemon/task-runner/deps.js';
 export { mcpToolApprovalSummary } from './daemon/task-runner/host-mcp-permissions.js';
-export { projectReaderResourceFolders, removeReaderResourceWorktrees } from './daemon/task-runner/resource-worktrees.js';
 export {
   McpToolsetDefinitionRevisionConflictError,
-  McpToolsetRegistry,
   McpToolsetRevisionConflictError,
   McpToolsetValidationError,
 } from './daemon/toolset-registry.js';
 export type { McpToolsetRefusalCode } from './daemon/toolset-registry.js';
-export { InsecureServerUrlError } from './daemon/url.js';
 export {
   SDK_HOST_COMPOSITION_EXTENSION_KEYS,
   validateDesktopHostExtensions,
@@ -222,7 +125,6 @@ export type {
   SnapshotSource,
 } from './host-extensions.js';
 export {
-  SKILL_PACK_ENTRY_PATH,
   SKILL_PACK_FILE_MAX_BYTES,
   SKILL_PACK_MAX_BYTES,
   SKILL_PACK_MAX_FILES,
@@ -237,7 +139,6 @@ export {
 export type { LocalStateRelocationInput, LocalStateRelocationLease } from './local-state-relocation.js';
 export { startMcpLoopbackGateway } from './mcp/loopback-gateway.js';
 export type { McpLoopbackGateway } from './mcp/loopback-gateway.js';
-export { observeMcpServer } from './mcp/observe-server.js';
 export { discoverProviderModels } from './model-discovery.js';
 export type { DiscoveredModel } from './model-discovery.js';
 export { createBotPersonaProjection } from './persona.js';
@@ -254,5 +155,4 @@ export { resolveLocalAgentReleaseIdentity } from './release-identity.js';
 export type { LocalAgentReleaseIdentity } from './release-identity.js';
 export { readMcpContextFile, sdkReservedHelperArgumentCount } from './sdk-reserved-helper-context.js';
 export { SqliteProviderProfileStore } from './sqlite-profile-store.js';
-export { isSqliteAvailable, openSqliteDatabase } from './sqlite-support.js';
 export { inspectProviderProfileStore } from './store-compatibility.js';

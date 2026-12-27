@@ -14,7 +14,7 @@ import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { RUNTIMES_ENVIRONMENT_METHOD } from '../daemon/control-protocol';
 import type { RuntimeEnvironment } from '@byok-sdk/runtime';
-import { composeRuntimeEnvironment } from '@byok-sdk/worker';
+import { composeRuntimeEnvironment } from '../../../worker/src/runtime/environment.js';
 import { RuntimeEnvironmentUnavailableError } from '@byok-sdk/platform';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';

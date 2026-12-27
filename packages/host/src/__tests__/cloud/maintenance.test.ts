@@ -7,14 +7,17 @@ import { fullCapabilityDeclaration } from '../../capabilities';
 import { createByokCloud, type ByokCloudOptions } from '../../cloud';
 import { ByokCloudError } from '@byok-sdk/store';
 import {
-  DEFAULT_PROOF_RECEIPT_RETENTION_MS,
   DEFAULT_RETENTION_POLICY,
   MAINTENANCE_STEPS,
-  PROOF_RECEIPT_RETENTION_FLOOR_MS,
-  type ProofReceiptRetentionAuthority,
   resolveRetentionPolicy,
 } from '@byok-sdk/store';
-import { RECEIPT_RETENTION, REQUEST_RECEIPT_PREFIXES } from '@byok-sdk/store';
+import {
+  DEFAULT_PROOF_RECEIPT_RETENTION_MS,
+  PROOF_RECEIPT_RETENTION_FLOOR_MS,
+  type ProofReceiptRetentionAuthority,
+} from '../../../../store/src/maintenance.js';
+import { REQUEST_RECEIPT_PREFIXES } from '@byok-sdk/store';
+import { RECEIPT_RETENTION } from '../../../../store/src/receipt-retention.js';
 
 const tenant = tenantId('maintenance-test');
 function setup() {

@@ -3,10 +3,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { type AgentEvent, type Envelope, createEnvelope } from '@byok-sdk/wire';
-import { AgentEgressController, DEFAULT_AGENT_EGRESS_POLICY, TaskRunner } from '@byok-sdk/device';
-import { AgentHomeManager } from '@byok-sdk/device';
-import { AgentSessionHandoffStore } from '@byok-sdk/device';
-import { ApprovalRegistry } from '@byok-sdk/device';
+import { AgentEgressController } from '../../../device/src/daemon/agent-egress-controller.js';
+import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
+import { TaskRunner } from '../../../device/src/daemon/task-runner.js';
+import { AgentHomeManager } from '../../../device/src/agent-home.js';
+import {
+  AgentSessionHandoffStore,
+} from '../../../device/src/daemon/agent-session-handoff-store.js';
+import { ApprovalRegistry } from '../../../device/src/daemon/approvals.js';
 import { FRESH_OFFER } from '../../../device/src/__tests__/fixtures/fresh-offer';
 import { advertiseEveryDeviceFlag } from '../../../device/src/__tests__/support/advertised-capabilities';
 import { testExecutionScratch, testScratchOwner } from '../../../platform/src/__tests__/fixtures/execution-scratch';

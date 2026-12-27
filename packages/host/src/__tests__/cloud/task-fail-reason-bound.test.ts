@@ -7,12 +7,12 @@
 import type { TenantId } from '@byok-sdk/kernel';
 import {
   type Envelope,
-  TASK_FAIL_REASON_MAX_BYTES,
   VERSION,
   createEnvelope,
   decodeEnvelope,
   encodeEnvelope,
 } from '@byok-sdk/wire';
+import { TASK_FAIL_REASON_MAX_BYTES } from '../../../../wire/src/failure-reason.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { handleInboundEnvelope, type ByokCloudObserver } from '../../inbound';
 import { type TenantStores, tenantStoresFor } from '@byok-sdk/store';

@@ -1,11 +1,7 @@
 import type { Server as HttpServer } from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  type MessagesSendResponse,
-  RESULT_DOCUMENT_MAX_BYTES,
-  VERSION,
-  createEnvelope,
-} from '@byok-sdk/wire';
+import { type MessagesSendResponse, VERSION, createEnvelope } from '@byok-sdk/wire';
+import { RESULT_DOCUMENT_MAX_BYTES } from '../../../wire/src/messages-task-terminal.js';
 import { createByokServer, type ByokServer, type TaskHandle } from '../server';
 import {
   connectFakeDaemonLongPoll,

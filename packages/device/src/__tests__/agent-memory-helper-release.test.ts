@@ -8,7 +8,7 @@ import {
   agentMemoryHelperDigest,
   agentMemoryHelperPeDigest,
   agentMemoryHelperTargetDigest,
-} from '@byok-sdk/platform';
+} from '../../../platform/src/util/agent-memory-helper-digest.js';
 import {
   resolveAgentMemoryFilesystemHelper,
   verifyAgentMemoryFilesystemHelper,

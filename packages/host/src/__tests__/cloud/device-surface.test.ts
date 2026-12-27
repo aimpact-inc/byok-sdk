@@ -17,7 +17,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { fullCapabilityDeclaration } from '../../capabilities';
 import { BLOB_URL_TTL_MS } from '@byok-sdk/store';
-import type { InboundRateLimiter } from '@byok-sdk/store';
+import type { InboundRateLimiter } from '../../../../store/src/stores/ports.js';
 import { terminalReceiptKey } from '../../inbound';
 import { TENANT_A, TENANT_B, TEST_AGENT_REF, createHarness, grantAgentHome, offerPayload } from './support/harness';
 

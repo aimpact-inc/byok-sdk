@@ -3,10 +3,16 @@ import { describe, expect, it, vi } from 'vitest';
 import { type Envelope, createEnvelope } from '@byok-sdk/wire';
 import type { FileScopeAudit } from '../file-scope-guard';
 import { fileScopeGateBinding } from '../file-scope-gate-binding';
-import { AgentEgressController, AgentHomeManager, AgentSessionHandoffStore, ApprovalRegistry, DEFAULT_AGENT_EGRESS_POLICY } from '@byok-sdk/device';
-import type { BlobResolver } from '@byok-sdk/device';
-import { TaskRunner } from '@byok-sdk/device';
-import type { TaskRunnerDeps } from '@byok-sdk/device';
+import { AgentHomeManager } from '../../../device/src/agent-home.js';
+import { AgentEgressController } from '../../../device/src/daemon/agent-egress-controller.js';
+import { DEFAULT_AGENT_EGRESS_POLICY } from '../../../device/src/daemon/agent-egress-policy.js';
+import {
+  AgentSessionHandoffStore,
+} from '../../../device/src/daemon/agent-session-handoff-store.js';
+import { ApprovalRegistry } from '../../../device/src/daemon/approvals.js';
+import type { BlobResolver } from '../../../device/src/daemon/blob-client.js';
+import { TaskRunner } from '../../../device/src/daemon/task-runner.js';
+import type { TaskRunnerDeps } from '../../../device/src/daemon/task-runner/deps.js';
 import type {
   RuntimeAdapterPrepareInput,
   RuntimeAdapterPrepareResult,
