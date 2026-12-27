@@ -16,14 +16,14 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration	CardEnding	type	bot-collaboration	byok_bot_collaboration::rules::CardEnding	all	-	rename	-	1:1 CardEnding union matching byok_bot_collaboration::rules::CardEnding
 @byok-sdk/bot-collaboration	CardRow	interface	bot-collaboration	byok_bot_collaboration::rules::Card	all	-	rename	-	1:1 Card row struct matching byok_bot_collaboration::rules::Card
 @byok-sdk/bot-collaboration	CardStart	interface	bot-collaboration	byok_bot_collaboration::store::Start	all	-	behavior first	aiphabee	commit start before external call (Stage D)
-@byok-sdk/bot-collaboration	ChannelPort	interface	bot-collaboration	byok_bot_collaboration::channel::Channel	all	-	behavior first	aiphabee	channel trait with read-only find (Stage D)
+@byok-sdk/bot-collaboration	ChannelPort	interface	bot-collaboration	byok_bot_collaboration::messaging::Platform	all	-	behavior first	aiphabee	Platform.send and find correspond to send and optional readback. Keep the TS port until adapters migrate.
 @byok-sdk/bot-collaboration	ClassifiedModelProfile	interface	bot-collaboration	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/bot-collaboration	CollaborationState	interface	bot-collaboration	byok_bot_collaboration::rules::State	all	-	behavior first	aiphabee	row-stored rules state (Stage D)
 @byok-sdk/bot-collaboration	Deed	type	bot-collaboration	byok_bot_collaboration::rules::Deed	all	-	rename	-	1:1 Bot deed union matching byok_bot_collaboration::rules::Deed
-@byok-sdk/bot-collaboration	Delivery	interface	bot-collaboration	byok_bot_collaboration::channel::Delivery	all	-	behavior first	-	different fields + channel recovery semantics (Stage D)
+@byok-sdk/bot-collaboration	Delivery	interface	bot-collaboration	byok_bot_collaboration::messaging::Delivery	all	-	behavior first	-	Platform delivery and recovery. TS channel and Rust platform name the same transport.
 @byok-sdk/bot-collaboration	DeviceSwitchingError	class	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration	DreamBudget	interface	bot-collaboration	byok_bot_collaboration::dream::Dream	all	-	behavior first	-	ADR-0012: dream configuration (Stage D)
-@byok-sdk/bot-collaboration	DreamRecord	interface	bot-collaboration	byok_bot_collaboration::dream::Dream	all	-	behavior first	aiphabee	ADR-0012: dream default off + row model (Stage D)
+@byok-sdk/bot-collaboration	DreamRecord	interface	bot-collaboration	byok_bot_collaboration::dream::DreamRecord	all	-	new shape	aiphabee	A completed or skipped night with placement, fallback and deferred turns. Dreaming::last_record reads the result.
 @byok-sdk/bot-collaboration	DreamSync	interface	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration	DreamWindow	interface	bot-collaboration	byok_bot_collaboration::dream::Night	all	-	behavior first	-	ADR-0012: dream default off + nightly window (Stage D)
 @byok-sdk/bot-collaboration	DreamingOptions	interface	bot-collaboration	-	-	-	internal	-	-
@@ -75,7 +75,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration	ProfileFieldSource	type	bot-collaboration	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/bot-collaboration	ProviderConfiguration	interface	bot-collaboration	byok_bot_collaboration::content::Model	all	-	behavior first	aiphabee	provider selection (Stage D)
 @byok-sdk/bot-collaboration	ProviderSettings	interface	bot-collaboration	byok_bot_collaboration::content::Model	all	-	behavior first	aiphabee	provider selection (Stage D)
-@byok-sdk/bot-collaboration	PushRoute	interface	bot-collaboration	byok_bot_collaboration::rules::channel::Route	all	-	behavior first	aiphabee	channel delivery route enum (Stage D)
+@byok-sdk/bot-collaboration	PushRoute	interface	bot-collaboration	byok_bot_collaboration::rules::messaging::Route	all	-	behavior first	aiphabee	The Push case uses messaging::To::Push and Messaging::allow. TS also carries the opt-in and conversation.
 @byok-sdk/bot-collaboration	QUOTA_ACCOUNTS	const	bot-collaboration	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
 @byok-sdk/bot-collaboration	Question	interface	bot-collaboration	byok_bot_collaboration::rules::Question	all	-	rename	-	1:1 Question row struct matching byok_bot_collaboration::rules::Question
 @byok-sdk/bot-collaboration	QuestionEnd	interface	bot-collaboration	byok_bot_collaboration::rules::QuestionEnd	all	-	rename	-	1:1 QuestionEnd row struct matching byok_bot_collaboration::rules::QuestionEnd
@@ -258,7 +258,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/host-kit	CardStep	type	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	CardTarget	type	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	ChannelOptions	interface	bot-collaboration	-	-	-	internal	-	-
-@byok-sdk/bot-collaboration/host-kit	ChannelPort	interface	bot-collaboration	byok_bot_collaboration::channel::Channel	all	-	behavior first	aiphabee	channel trait with read-only find (Stage D)
+@byok-sdk/bot-collaboration/host-kit	ChannelPort	interface	bot-collaboration	byok_bot_collaboration::messaging::Platform	all	-	behavior first	aiphabee	Platform.send and find correspond to send and optional readback. Keep the TS port until adapters migrate.
 @byok-sdk/bot-collaboration/host-kit	ChannelRouteRow	interface	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	CheckedOffer	type	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	ClearedMarker	interface	bot-collaboration	-	-	-	internal	-	-
@@ -284,18 +284,18 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/host-kit	DEVICE_CONCURRENCY	const	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	DEVICE_SLOTS_MAX	const	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	DRAFT_CHOICE_MAX_LENGTH	const	bot-collaboration	-	-	-	internal	-	-
-@byok-sdk/bot-collaboration/host-kit	DRAFT_CHOICE_VALUES_MAX	const	bot-collaboration	byok_bot_collaboration::rules::Choices	all	-	behavior first	aiphabee	choices limits (Stage D)
+@byok-sdk/bot-collaboration/host-kit	DRAFT_CHOICE_VALUES_MAX	const	bot-collaboration	byok_bot_collaboration::content::DRAFT_CHOICE_VALUES_MAX	all	-	behavior first	aiphabee	Both implementations cap the number of values for one draft property at 16.
 @byok-sdk/bot-collaboration/host-kit	DREAM_WAIT_MS	const	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	Deed	type	bot-collaboration	byok_bot_collaboration::rules::Deed	all	-	rename	-	1:1 Bot deed union matching byok_bot_collaboration::rules::Deed
-@byok-sdk/bot-collaboration/host-kit	Delivery	interface	bot-collaboration	byok_bot_collaboration::channel::Delivery	all	-	behavior first	-	different fields + channel recovery semantics (Stage D)
+@byok-sdk/bot-collaboration/host-kit	Delivery	interface	bot-collaboration	byok_bot_collaboration::messaging::Delivery	all	-	behavior first	-	Platform delivery and recovery. TS channel and Rust platform name the same transport.
 @byok-sdk/bot-collaboration/host-kit	DeliveryState	type	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	DeviceModeError	class	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	DeviceSwitchingError	class	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	DeviceTopology	interface	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	Disposition	type	bot-collaboration	-	-	-	internal	-	-
-@byok-sdk/bot-collaboration/host-kit	DraftChoices	type	bot-collaboration	byok_bot_collaboration::rules::Choices	all	-	behavior first	aiphabee	question/draft choices (Stage D)
+@byok-sdk/bot-collaboration/host-kit	DraftChoices	type	bot-collaboration	byok_bot_collaboration::content::DraftChoices	all	-	new shape	aiphabee	Opening::freeze captures the choices for each action and property at turn start.
 @byok-sdk/bot-collaboration/host-kit	DreamBot	interface	bot-collaboration	-	-	-	internal	-	-
-@byok-sdk/bot-collaboration/host-kit	DreamRecord	interface	bot-collaboration	byok_bot_collaboration::dream::Dream	all	-	behavior first	aiphabee	ADR-0012: dream default off + row model (Stage D)
+@byok-sdk/bot-collaboration/host-kit	DreamRecord	interface	bot-collaboration	byok_bot_collaboration::dream::DreamRecord	all	-	new shape	aiphabee	A completed or skipped night with placement, fallback and deferred turns. Dreaming::last_record reads the result.
 @byok-sdk/bot-collaboration/host-kit	DreamSkip	type	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	DreamState	interface	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	DreamSync	interface	bot-collaboration	-	-	-	internal	-	-
@@ -350,7 +350,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/host-kit	OutboxIntent	interface	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	OutboxRecord	interface	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	Outcome	type	bot-collaboration	byok_bot_collaboration::rules::Outcome	all	-	rename	-	1:1 Card outcome union matching byok_bot_collaboration::rules::Outcome
-@byok-sdk/bot-collaboration/host-kit	OutcomeOffer	interface	bot-collaboration	byok_bot_collaboration::rules::Offer	all	-	behavior first	aiphabee	card offer struct (Stage D)
+@byok-sdk/bot-collaboration/host-kit	OutcomeOffer	interface	bot-collaboration	byok_bot_collaboration::content::OutcomeOffer	all	-	new shape	aiphabee	Product::outcome_offer supplies the actions, time zones and draft choices frozen with the turn.
 @byok-sdk/bot-collaboration/host-kit	OutgoingRow	interface	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	PROPOSE_RULE_ACTION	const	bot-collaboration	byok_bot_collaboration::rules::Rule	all	-	behavior first	aiphabee	ADR-0084/0094: standing rule includes action def + account (Stage D)
 @byok-sdk/bot-collaboration/host-kit	PendingCard	interface	bot-collaboration	-	-	-	internal	-	-
@@ -358,7 +358,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/host-kit	PromptRole	type	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	ProposeRuleDraft	interface	bot-collaboration	byok_bot_collaboration::rules::Rule	all	-	behavior first	aiphabee	ADR-0084/0094: standing rule draft (Stage D)
 @byok-sdk/bot-collaboration/host-kit	ProviderSummary	interface	bot-collaboration	-	-	-	internal	-	-
-@byok-sdk/bot-collaboration/host-kit	PushRoute	interface	bot-collaboration	byok_bot_collaboration::rules::channel::Route	all	-	behavior first	aiphabee	channel delivery route enum (Stage D)
+@byok-sdk/bot-collaboration/host-kit	PushRoute	interface	bot-collaboration	byok_bot_collaboration::rules::messaging::Route	all	-	behavior first	aiphabee	The Push case uses messaging::To::Push and Messaging::allow. TS also carries the opt-in and conversation.
 @byok-sdk/bot-collaboration/host-kit	Question	interface	bot-collaboration	byok_bot_collaboration::rules::Question	all	-	rename	-	1:1 Question row struct matching byok_bot_collaboration::rules::Question
 @byok-sdk/bot-collaboration/host-kit	QuestionAnswers	type	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	QuestionDefaultAnswer	interface	bot-collaboration	-	-	-	internal	-	-
@@ -454,7 +454,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/host-kit	Turn	interface	bot-collaboration	byok_bot_collaboration::rules::Turn	all	-	behavior first	aiphabee	ADR-0057/0094: 6-field turn struct (Stage D)
 @byok-sdk/bot-collaboration/host-kit	TurnAction	type	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	TurnBlock	type	bot-collaboration	-	-	-	internal	-	-
-@byok-sdk/bot-collaboration/host-kit	TurnCancelResult	interface	bot-collaboration	byok_bot_collaboration::rules::Became	all	-	behavior first	aiphabee	turn cancellation result (Stage D)
+@byok-sdk/bot-collaboration/host-kit	TurnCancelResult	interface	bot-collaboration	byok_bot_collaboration::rules::TurnCancelResult	all	-	new shape	aiphabee	CancelOutcome distinguishes waiting, cancellation and settlement. Preserve the original conclusion on replay.
 @byok-sdk/bot-collaboration/host-kit	TurnEnd	interface	bot-collaboration	byok_bot_collaboration::rules::TurnEnd	all	-	rename	-	1:1 TurnEnd row struct matching byok_bot_collaboration::rules::TurnEnd
 @byok-sdk/bot-collaboration/host-kit	TurnEndRefusal	interface	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	TurnRole	type	bot-collaboration	-	-	-	internal	-	-
@@ -611,14 +611,14 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/host-kit	withholdTaskStaged	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	wouldDoRows	function	bot-collaboration	byok_bot_collaboration::rules::Wanted	all	-	behavior first	aiphabee	supervised mode proposed actions (Stage D)
 @byok-sdk/bot-collaboration/host-kit	writeSnapshotBot	function	bot-collaboration	-	-	-	internal	-	-
-@byok-sdk/bot-collaboration/node	AgentMessageInput	type	bot-collaboration	byok_bot_collaboration::content::message	all	-	behavior first	aiphabee	agent message input (Stage D)
+@byok-sdk/bot-collaboration/node	AgentMessageInput	type	host	byok_host::runs::AgentMessageInput	all	-	new shape	aiphabee	Host binds message payload to tenant, installation, run and attempt before invoking the product consumer.
 @byok-sdk/bot-collaboration/node	BotCollaboration	class	bot-collaboration	byok_bot_collaboration::turns::Turns	all	-	behavior first	aiphabee	ADR-0008/0094: row-stored bot collaboration without client dep (Stage D)
 @byok-sdk/bot-collaboration/node	BotOptions	interface	bot-collaboration	byok_bot_collaboration::turns::Turns	all	-	behavior first	aiphabee	bot collaboration config (Stage D)
-@byok-sdk/bot-collaboration/node	MessageServer	type	bot-collaboration	byok_bot_collaboration::turns::Product	all	-	behavior first	aiphabee	host product boundary trait (Stage D)
+@byok-sdk/bot-collaboration/node	MessageServer	type	host	byok_host::runs::Runs::agent_message	all	-	new shape	aiphabee	Host reads the task message via Runs::agent_message alongside get and offer. TS exposes a tasks facade.
 @byok-sdk/bot-collaboration/node	PersonalHostBotContext	interface	product	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/node	connectPersonalHostBot	function	bot-collaboration	-	-	-	TypeScript only	-	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/bot-collaboration/node	inspectLedger	function	bot-collaboration	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
-@byok-sdk/bot-collaboration/node	lateServerConsumers	function	product	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
+@byok-sdk/bot-collaboration/node	lateServerConsumers	function	host	byok_host::runs::LateServerConsumers	all	-	new shape	aiphabee	Binds wake and message handlers after host creation. Rust uses ServerConsumers and close instead of a rejected promise.
 @byok-sdk/bot-collaboration/node	personalHostLedgerTenant	const	product	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/bot-collaboration/rules	ACTIVE_THREADS_MAX	const	bot-collaboration	byok_bot_collaboration::rules::ACTIVE_THREADS_MAX	all	-	rename	aiphabee	proof: both equal 16
 @byok-sdk/bot-collaboration/rules	ACTIVE_THREAD_STATUSES	const	bot-collaboration	-	-	-	internal	-	-
@@ -947,8 +947,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/device	DaemonRecord	type	device	-	-	-	internal	-	-
 @byok-sdk/device	DaemonRecordKind	type	device	-	-	-	internal	-	-
 @byok-sdk/device	DaemonTaskInfo	interface	device	-	-	-	internal	-	-
-@byok-sdk/device	DaemonTaskMcpObservation	type	device	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
-@byok-sdk/device	DaemonTaskMcpObservations	type	device	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
+@byok-sdk/device	DaemonTaskMcpObservation	type	device	byok_device::gateway::McpObservation	all	-	new shape	aiphabee	TS has separate tool use and result events. Rust joins arguments and the successful answer by attempt.
+@byok-sdk/device	DaemonTaskMcpObservations	type	device	byok_device::gateway::McpObservations	all	-	new shape	aiphabee	Per-attempt gateway observations are read through Executions::mcp_observations. Toolset identity stays with the observation.
 @byok-sdk/device	DesktopHostExtensions	type	host	byok_host::extensions::Registry	all	-	new shape	aiphabee	unified extension registry
 @byok-sdk/device	DeviceCredentialStore	class	device	-	-	-	internal	-	-
 @byok-sdk/device	DeviceEnrollmentClearError	class	device	byok_device::identity::IdentityError	all	-	new shape	aiphabee	identity error enum
@@ -1860,7 +1860,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/runtime	InputPreparationLimitsPolicyV1	interface	runtime	-	-	-	TypeScript only	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/runtime	InputPreparationLookupParamsV1	interface	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	InputPreparationMessageV1	type	runtime	-	-	-	internal	-	-
-@byok-sdk/runtime	InputPreparationModelV1	interface	runtime	-	-	-	TypeScript only	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
+@byok-sdk/runtime	InputPreparationModelV1	interface	runtime	-	-	-	TypeScript only	salesko	The complete model descriptor is TS-specific. Its thinkingLevelMap and compat fields supply the resolved byok_runtime::PreparedReasoning.
 @byok-sdk/runtime	InputPreparationOptionsV1	interface	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	InputPreparationPinV1	interface	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	InputPreparationProjectionV1	interface	runtime	-	-	-	internal	-	-
@@ -2000,7 +2000,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/runtime	RuntimeAccountUsageWindow	interface	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	RuntimeAdapter	interface	runtime	byok_runtime::Runtime	all	-	behavior first	-	ADR-0004: unified runtime trait (Stage D)
 @byok-sdk/runtime	RuntimeAdapterDescriptor	interface	runtime	byok_runtime::Descriptor	all	-	behavior first	-	ADR-0004: single capability source of truth (Stage D)
-@byok-sdk/runtime	RuntimeAdapterPrepareInput	interface	runtime	-	-	-	internal	-	-
+@byok-sdk/runtime	RuntimeAdapterPrepareInput	interface	runtime	-	-	-	internal	-	Internal preparation boundary. Rust PrepareInput carries effort and reasoning.
 @byok-sdk/runtime	RuntimeAdapterPrepareResult	type	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	RuntimeAdapterPreparedOperation	interface	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	RuntimeAdapterRejectedOperation	interface	runtime	-	-	-	internal	-	-
@@ -2032,7 +2032,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/runtime	RuntimeOperationInstructionStartInput	interface	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	RuntimeOperationManifest	interface	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	RuntimeOperationStartInput	type	runtime	-	-	-	internal	-	-
-@byok-sdk/runtime	RuntimePreparedLaunchV1	interface	runtime	-	-	-	internal	-	-
+@byok-sdk/runtime	RuntimePreparedLaunchV1	interface	runtime	-	-	-	internal	-	Internal launch boundary. Rust PreparedLaunch carries resolved reasoning into the first request.
 @byok-sdk/runtime	RuntimeQuotaScope	type	wire	byok_wire::v9::terminal::QuotaScope	all	-	new shape	-	quota scope enum
 @byok-sdk/runtime	RuntimeReadOptions	interface	runtime	-	-	-	internal	-	-
 @byok-sdk/runtime	RuntimeRetryDisposition	type	runtime	-	-	-	internal	-	-
@@ -3478,45 +3478,12 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 -	-	struct	bot-collaboration	byok_bot_collaboration::ClaimId	all	-	Rust only	-	-
 -	-	struct	bot-collaboration	byok_bot_collaboration::PersonId	all	-	Rust only	-	-
 -	-	struct	bot-collaboration	byok_bot_collaboration::QuestionId	all	-	Rust only	-	-
--	-	struct	bot-collaboration	byok_bot_collaboration::channel::Allowed	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::channel::Attention	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::channel::Audience	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::channel::Became	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::channel::BlockKind	all	-	Rust only	-	-
--	-	struct	bot-collaboration	byok_bot_collaboration::channel::Channels	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::channel::Content	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::channel::DeliveryPolicy	all	-	Rust only	-	-
--	-	struct	bot-collaboration	byok_bot_collaboration::channel::Due	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::channel::Error	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::channel::Found	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::channel::Heard	all	-	Rust only	-	-
--	-	struct	bot-collaboration	byok_bot_collaboration::channel::Incoming	all	-	Rust only	-	-
--	-	struct	bot-collaboration	byok_bot_collaboration::channel::Outgoing	all	-	Rust only	-	-
--	-	struct	bot-collaboration	byok_bot_collaboration::channel::OutputDecision	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::channel::OutputKind	all	-	Rust only	-	-
--	-	struct	bot-collaboration	byok_bot_collaboration::channel::Received	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::channel::Refused	all	-	Rust only	-	-
--	-	struct	bot-collaboration	byok_bot_collaboration::channel::Reply	all	-	Rust only	-	-
--	-	constant	bot-collaboration	byok_bot_collaboration::channel::SEND	all	-	Rust only	-	-
--	-	constant	bot-collaboration	byok_bot_collaboration::channel::SEND_MS	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::channel::Sender	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::channel::Sent	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::channel::Shown	all	-	Rust only	-	-
--	-	struct	bot-collaboration	byok_bot_collaboration::channel::Strangers	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::channel::To	all	-	Rust only	-	-
--	-	struct	bot-collaboration	byok_bot_collaboration::channel::Token	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::channel::Unheard	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::channel::Waits	all	-	Rust only	-	-
--	-	function	bot-collaboration	byok_bot_collaboration::channel::attention	all	-	Rust only	-	-
--	-	function	bot-collaboration	byok_bot_collaboration::channel::decide_output	all	-	Rust only	-	-
--	-	function	bot-collaboration	byok_bot_collaboration::channel::ended	all	-	Rust only	-	-
--	-	function	bot-collaboration	byok_bot_collaboration::channel::queue	all	-	Rust only	-	-
--	-	function	bot-collaboration	byok_bot_collaboration::channel::send_action	all	-	Rust only	-	-
 -	-	struct	bot-collaboration	byok_bot_collaboration::content::Account	all	-	Rust only	-	-
 -	-	struct	bot-collaboration	byok_bot_collaboration::content::Asked	all	-	Rust only	-	-
 -	-	constant	bot-collaboration	byok_bot_collaboration::content::CONTRACT	all	-	Rust only	-	-
 -	-	enum	bot-collaboration	byok_bot_collaboration::content::Cause	all	-	Rust only	-	-
 -	-	struct	bot-collaboration	byok_bot_collaboration::content::Envelope	all	-	Rust only	-	-
+-	-	struct	bot-collaboration	byok_bot_collaboration::content::FrozenOpening	all	-	Rust only	-	TS freezes choices through OutcomeOffer without a separate public opening type.
 -	-	enum	bot-collaboration	byok_bot_collaboration::content::OfferError	all	-	Rust only	-	-
 -	-	struct	bot-collaboration	byok_bot_collaboration::content::Opening	all	-	Rust only	-	-
 -	-	struct	bot-collaboration	byok_bot_collaboration::content::Proposable	all	-	Rust only	-	-
@@ -3530,6 +3497,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 -	-	struct	bot-collaboration	byok_bot_collaboration::content::Unfit	all	-	Rust only	-	-
 -	-	function	bot-collaboration	byok_bot_collaboration::content::ended	all	-	Rust only	-	-
 -	-	function	bot-collaboration	byok_bot_collaboration::content::introduction	all	-	Rust only	-	-
+-	-	function	bot-collaboration	byok_bot_collaboration::content::message	all	-	Rust only	-	Formats Bot input. AgentMessageInput describes the host callback payload.
 -	-	function	bot-collaboration	byok_bot_collaboration::content::read_answer	all	-	Rust only	-	-
 -	-	enum	bot-collaboration	byok_bot_collaboration::dream::Became	all	-	Rust only	-	-
 -	-	enum	bot-collaboration	byok_bot_collaboration::dream::ConsolidationAction	all	-	Rust only	-	-
@@ -3539,6 +3507,9 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 -	-	struct	bot-collaboration	byok_bot_collaboration::dream::ConsolidationSnapshotFile	all	-	Rust only	-	-
 -	-	constant	bot-collaboration	byok_bot_collaboration::dream::DEFAULT_HOUR	all	-	Rust only	-	-
 -	-	constant	bot-collaboration	byok_bot_collaboration::dream::DEFAULT_MINUTE	all	-	Rust only	-	-
+-	-	enum	bot-collaboration	byok_bot_collaboration::dream::DreamOutcome	all	-	Rust only	-	TS exposes the closed night through DreamRecord without a separate export for this detail.
+-	-	struct	bot-collaboration	byok_bot_collaboration::dream::DreamPlacement	all	-	Rust only	-	TS exposes the closed night through DreamRecord without a separate export for this detail.
+-	-	enum	bot-collaboration	byok_bot_collaboration::dream::DreamReason	all	-	Rust only	-	TS exposes the closed night through DreamRecord without a separate export for this detail.
 -	-	enum	bot-collaboration	byok_bot_collaboration::dream::Error	all	-	Rust only	-	-
 -	-	struct	bot-collaboration	byok_bot_collaboration::dream::NightError	all	-	Rust only	-	-
 -	-	struct	bot-collaboration	byok_bot_collaboration::dream::Nightly	all	-	Rust only	-	-
@@ -3550,6 +3521,46 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 -	-	function	bot-collaboration	byok_bot_collaboration::dream::build_consolidation_plan	all	-	Rust only	-	-
 -	-	function	bot-collaboration	byok_bot_collaboration::dream::plan_rollback	all	-	Rust only	-	-
 -	-	function	bot-collaboration	byok_bot_collaboration::dream::preview_consolidation	all	-	Rust only	-	-
+-	-	struct	bot-collaboration	byok_bot_collaboration::evidence::Dispersion	all	-	Rust only	-	TS lacks the source-verified ranking contract. A promotion proposal still requires owner confirmation.
+-	-	struct	bot-collaboration	byok_bot_collaboration::evidence::Evidence	all	-	Rust only	-	TS lacks the source-verified ranking contract. A promotion proposal still requires owner confirmation.
+-	-	enum	bot-collaboration	byok_bot_collaboration::evidence::PromotionProposal	all	-	Rust only	-	TS lacks the source-verified ranking contract. A promotion proposal still requires owner confirmation.
+-	-	struct	bot-collaboration	byok_bot_collaboration::evidence::RankedCandidate	all	-	Rust only	-	TS lacks the source-verified ranking contract. A promotion proposal still requires owner confirmation.
+-	-	struct	bot-collaboration	byok_bot_collaboration::evidence::Thresholds	all	-	Rust only	-	TS lacks the source-verified ranking contract. A promotion proposal still requires owner confirmation.
+-	-	function	bot-collaboration	byok_bot_collaboration::evidence::rank_candidates	all	-	Rust only	-	TS lacks the source-verified ranking contract. A promotion proposal still requires owner confirmation.
+-	-	struct	bot-collaboration	byok_bot_collaboration::messaging::Allowed	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	enum	bot-collaboration	byok_bot_collaboration::messaging::Attention	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	enum	bot-collaboration	byok_bot_collaboration::messaging::Audience	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	enum	bot-collaboration	byok_bot_collaboration::messaging::Became	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	enum	bot-collaboration	byok_bot_collaboration::messaging::BlockKind	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	enum	bot-collaboration	byok_bot_collaboration::messaging::Content	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	enum	bot-collaboration	byok_bot_collaboration::messaging::DeliveryPolicy	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	struct	bot-collaboration	byok_bot_collaboration::messaging::Due	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	enum	bot-collaboration	byok_bot_collaboration::messaging::Error	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	enum	bot-collaboration	byok_bot_collaboration::messaging::Found	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	enum	bot-collaboration	byok_bot_collaboration::messaging::Heard	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	struct	bot-collaboration	byok_bot_collaboration::messaging::Incoming	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	struct	bot-collaboration	byok_bot_collaboration::messaging::Messaging	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	struct	bot-collaboration	byok_bot_collaboration::messaging::Outgoing	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	struct	bot-collaboration	byok_bot_collaboration::messaging::OutputDecision	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	enum	bot-collaboration	byok_bot_collaboration::messaging::OutputKind	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	struct	bot-collaboration	byok_bot_collaboration::messaging::Received	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	enum	bot-collaboration	byok_bot_collaboration::messaging::Refused	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	struct	bot-collaboration	byok_bot_collaboration::messaging::Reply	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	constant	bot-collaboration	byok_bot_collaboration::messaging::SEND	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	constant	bot-collaboration	byok_bot_collaboration::messaging::SEND_MS	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	enum	bot-collaboration	byok_bot_collaboration::messaging::Sender	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	enum	bot-collaboration	byok_bot_collaboration::messaging::Sent	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	enum	bot-collaboration	byok_bot_collaboration::messaging::Shown	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	struct	bot-collaboration	byok_bot_collaboration::messaging::Strangers	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	enum	bot-collaboration	byok_bot_collaboration::messaging::To	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	struct	bot-collaboration	byok_bot_collaboration::messaging::Token	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	enum	bot-collaboration	byok_bot_collaboration::messaging::Unheard	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	enum	bot-collaboration	byok_bot_collaboration::messaging::Waits	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	function	bot-collaboration	byok_bot_collaboration::messaging::attention	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	function	bot-collaboration	byok_bot_collaboration::messaging::decide_output	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	function	bot-collaboration	byok_bot_collaboration::messaging::ended	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	function	bot-collaboration	byok_bot_collaboration::messaging::queue	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
+-	-	function	bot-collaboration	byok_bot_collaboration::messaging::send_action	all	-	Rust only	-	Rust platform delivery API. TS exposes a narrower port through ChannelPort and ChannelOptions.
 -	-	constant	bot-collaboration	byok_bot_collaboration::outbox::ATTEMPT_ACTIVE	all	-	Rust only	-	-
 -	-	constant	bot-collaboration	byok_bot_collaboration::outbox::OWNER_OPEN	all	-	Rust only	-	-
 -	-	constant	bot-collaboration	byok_bot_collaboration::outbox::OWNER_SEQ	all	-	Rust only	-	-
@@ -3576,13 +3587,16 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 -	-	enum	bot-collaboration	byok_bot_collaboration::rules::Audience	all	-	Rust only	-	-
 -	-	enum	bot-collaboration	byok_bot_collaboration::rules::AuthDenial	all	-	Rust only	-	-
 -	-	enum	bot-collaboration	byok_bot_collaboration::rules::Authority	all	-	Rust only	-	-
+-	-	enum	bot-collaboration	byok_bot_collaboration::rules::Became	all	-	Rust only	-	Reports whether an input became a turn. Cancellation receipts use TurnCancelResult.
 -	-	enum	bot-collaboration	byok_bot_collaboration::rules::Block	all	-	Rust only	-	-
 -	-	enum	bot-collaboration	byok_bot_collaboration::rules::BlockKind	all	-	Rust only	-	-
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::Bot	all	-	Rust only	-	-
 -	-	constant	bot-collaboration	byok_bot_collaboration::rules::CARD_MS	all	-	Rust only	-	-
 -	-	constant	bot-collaboration	byok_bot_collaboration::rules::CONTINUED_PER_ROOT	all	-	Rust only	-	-
 -	-	constant	bot-collaboration	byok_bot_collaboration::rules::CONTINUED_PER_THREAD	all	-	Rust only	-	-
+-	-	enum	bot-collaboration	byok_bot_collaboration::rules::CancelOutcome	all	-	Rust only	-	TS carries the outcome inside TurnCancelResult.
 -	-	enum	bot-collaboration	byok_bot_collaboration::rules::Choice	all	-	Rust only	-	-
+-	-	struct	bot-collaboration	byok_bot_collaboration::rules::Choices	all	-	Rust only	-	Models question options. Draft choices are frozen separately in content.
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::ChoicesError	all	-	Rust only	-	-
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::Cleared	all	-	Rust only	-	-
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::CoalesceError	all	-	Rust only	-	-
@@ -3687,29 +3701,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 -	-	function	bot-collaboration	byok_bot_collaboration::rules::build_owner_anchor	all	-	Rust only	-	-
 -	-	function	bot-collaboration	byok_bot_collaboration::rules::can_auto_merge	all	-	Rust only	-	-
 -	-	function	bot-collaboration	byok_bot_collaboration::rules::can_auto_promote_global	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::rules::channel::Attention	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::rules::channel::Audience	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::rules::channel::Became	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::rules::channel::BlockKind	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::rules::channel::Content	all	-	Rust only	-	-
--	-	struct	bot-collaboration	byok_bot_collaboration::rules::channel::Delivery	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::rules::channel::DeliveryPolicy	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::rules::channel::Failed	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::rules::channel::NoRoute	all	-	Rust only	-	-
--	-	struct	bot-collaboration	byok_bot_collaboration::rules::channel::OutputDecision	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::rules::channel::OutputKind	all	-	Rust only	-	-
--	-	struct	bot-collaboration	byok_bot_collaboration::rules::channel::Received	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::rules::channel::Refused	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::rules::channel::Sender	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::rules::channel::Shown	all	-	Rust only	-	-
--	-	struct	bot-collaboration	byok_bot_collaboration::rules::channel::Strangers	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::rules::channel::Unheard	all	-	Rust only	-	-
--	-	enum	bot-collaboration	byok_bot_collaboration::rules::channel::Waits	all	-	Rust only	-	-
--	-	function	bot-collaboration	byok_bot_collaboration::rules::channel::attention	all	-	Rust only	-	-
--	-	function	bot-collaboration	byok_bot_collaboration::rules::channel::contents	all	-	Rust only	-	-
--	-	function	bot-collaboration	byok_bot_collaboration::rules::channel::decide_output	all	-	Rust only	-	-
--	-	function	bot-collaboration	byok_bot_collaboration::rules::channel::hear	all	-	Rust only	-	-
--	-	function	bot-collaboration	byok_bot_collaboration::rules::channel::way_out	all	-	Rust only	-	-
 -	-	function	bot-collaboration	byok_bot_collaboration::rules::check_admission	all	-	Rust only	-	-
 -	-	function	bot-collaboration	byok_bot_collaboration::rules::decide	all	-	Rust only	-	-
 -	-	function	bot-collaboration	byok_bot_collaboration::rules::decide_once	all	-	Rust only	-	-
@@ -3724,6 +3715,9 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 -	-	constant	bot-collaboration	byok_bot_collaboration::rules::dream::DEFAULT_HOUR	all	-	Rust only	-	-
 -	-	constant	bot-collaboration	byok_bot_collaboration::rules::dream::DEFAULT_MINUTE	all	-	Rust only	-	-
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::dream::Dream	all	-	Rust only	-	-
+-	-	enum	bot-collaboration	byok_bot_collaboration::rules::dream::DreamOutcome	all	-	Rust only	-	The public TS projection uses dream::DreamRecord. The underlying rule has no separate binding.
+-	-	enum	bot-collaboration	byok_bot_collaboration::rules::dream::DreamReason	all	-	Rust only	-	The public TS projection uses dream::DreamRecord. The underlying rule has no separate binding.
+-	-	struct	bot-collaboration	byok_bot_collaboration::rules::dream::DreamRecord	all	-	Rust only	-	The public TS projection uses dream::DreamRecord. The underlying rule has no separate binding.
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::dream::Night	all	-	Rust only	-	-
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::dream::NightError	all	-	Rust only	-	-
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::dream::Nightly	all	-	Rust only	-	-
@@ -3756,6 +3750,29 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 -	-	function	bot-collaboration	byok_bot_collaboration::rules::memory::exact_dedup_key	all	-	Rust only	-	-
 -	-	function	bot-collaboration	byok_bot_collaboration::rules::memory::origin_of	all	-	Rust only	-	-
 -	-	function	bot-collaboration	byok_bot_collaboration::rules::memory::verify_owner_anchor	all	-	Rust only	-	-
+-	-	enum	bot-collaboration	byok_bot_collaboration::rules::messaging::Attention	all	-	Rust only	-	Rust messaging rule. TS has no separate public binding for this rule.
+-	-	enum	bot-collaboration	byok_bot_collaboration::rules::messaging::Audience	all	-	Rust only	-	Rust messaging rule. TS has no separate public binding for this rule.
+-	-	enum	bot-collaboration	byok_bot_collaboration::rules::messaging::Became	all	-	Rust only	-	Rust messaging rule. TS has no separate public binding for this rule.
+-	-	enum	bot-collaboration	byok_bot_collaboration::rules::messaging::BlockKind	all	-	Rust only	-	Rust messaging rule. TS has no separate public binding for this rule.
+-	-	enum	bot-collaboration	byok_bot_collaboration::rules::messaging::Content	all	-	Rust only	-	Rust messaging rule. TS has no separate public binding for this rule.
+-	-	struct	bot-collaboration	byok_bot_collaboration::rules::messaging::Delivery	all	-	Rust only	-	Rust messaging rule. TS has no separate public binding for this rule.
+-	-	enum	bot-collaboration	byok_bot_collaboration::rules::messaging::DeliveryPolicy	all	-	Rust only	-	Rust messaging rule. TS has no separate public binding for this rule.
+-	-	enum	bot-collaboration	byok_bot_collaboration::rules::messaging::Failed	all	-	Rust only	-	Rust messaging rule. TS has no separate public binding for this rule.
+-	-	enum	bot-collaboration	byok_bot_collaboration::rules::messaging::NoRoute	all	-	Rust only	-	Rust messaging rule. TS has no separate public binding for this rule.
+-	-	struct	bot-collaboration	byok_bot_collaboration::rules::messaging::OutputDecision	all	-	Rust only	-	Rust messaging rule. TS has no separate public binding for this rule.
+-	-	enum	bot-collaboration	byok_bot_collaboration::rules::messaging::OutputKind	all	-	Rust only	-	Rust messaging rule. TS has no separate public binding for this rule.
+-	-	struct	bot-collaboration	byok_bot_collaboration::rules::messaging::Received	all	-	Rust only	-	Rust messaging rule. TS has no separate public binding for this rule.
+-	-	enum	bot-collaboration	byok_bot_collaboration::rules::messaging::Refused	all	-	Rust only	-	Rust messaging rule. TS has no separate public binding for this rule.
+-	-	enum	bot-collaboration	byok_bot_collaboration::rules::messaging::Sender	all	-	Rust only	-	Rust messaging rule. TS has no separate public binding for this rule.
+-	-	enum	bot-collaboration	byok_bot_collaboration::rules::messaging::Shown	all	-	Rust only	-	Rust messaging rule. TS has no separate public binding for this rule.
+-	-	struct	bot-collaboration	byok_bot_collaboration::rules::messaging::Strangers	all	-	Rust only	-	Rust messaging rule. TS has no separate public binding for this rule.
+-	-	enum	bot-collaboration	byok_bot_collaboration::rules::messaging::Unheard	all	-	Rust only	-	Rust messaging rule. TS has no separate public binding for this rule.
+-	-	enum	bot-collaboration	byok_bot_collaboration::rules::messaging::Waits	all	-	Rust only	-	Rust messaging rule. TS has no separate public binding for this rule.
+-	-	function	bot-collaboration	byok_bot_collaboration::rules::messaging::attention	all	-	Rust only	-	Rust messaging rule. TS has no separate public binding for this rule.
+-	-	function	bot-collaboration	byok_bot_collaboration::rules::messaging::contents	all	-	Rust only	-	Rust messaging rule. TS has no separate public binding for this rule.
+-	-	function	bot-collaboration	byok_bot_collaboration::rules::messaging::decide_output	all	-	Rust only	-	Rust messaging rule. TS has no separate public binding for this rule.
+-	-	function	bot-collaboration	byok_bot_collaboration::rules::messaging::hear	all	-	Rust only	-	Rust messaging rule. TS has no separate public binding for this rule.
+-	-	function	bot-collaboration	byok_bot_collaboration::rules::messaging::way_out	all	-	Rust only	-	Rust messaging rule. TS has no separate public binding for this rule.
 -	-	function	bot-collaboration	byok_bot_collaboration::rules::origin_of	all	-	Rust only	-	-
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::outbox::OpenItem	all	-	Rust only	-	-
 -	-	enum	bot-collaboration	byok_bot_collaboration::rules::outbox::OutboxEvent	all	-	Rust only	-	-
@@ -3893,6 +3910,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 -	-	struct	device	byok_device::gateway::StdioServer	all	-	Rust only	-	-
 -	-	struct	device	byok_device::gateway::StdioSpec	all	-	Rust only	-	-
 -	-	struct	device	byok_device::gateway::SubmitResult	all	-	Rust only	-	-
+-	-	struct	device	byok_device::gateway::ToolAnswer	all	-	Rust only	-	MCP results carry text and structured content without a standalone TS SDK answer type.
 -	-	struct	device	byok_device::home::HomeLease	all	-	Rust only	-	-
 -	-	struct	device	byok_device::http::Answer	all	-	Rust only	-	-
 -	-	enum	device	byok_device::http::Ask	all	-	Rust only	-	-
@@ -4061,6 +4079,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 -	-	struct	host	byok_host::http::Usage	all	-	Rust only	-	-
 -	-	struct	host	byok_host::http::Watch	all	-	Rust only	-	-
 -	-	struct	host	byok_host::runs::Added	all	-	Rust only	-	-
+-	-	trait	host	byok_host::runs::AgentMessageConsumer	all	-	Rust only	-	TS uses callbacks on the host options for message consumption.
+-	-	struct	host	byok_host::runs::AgentMessageDecision	all	-	Rust only	-	TS consumers return the disposition and optional reason code inline.
 -	-	struct	host	byok_host::runs::Alone	all	-	Rust only	-	-
 -	-	enum	host	byok_host::runs::ApprovalEvent	all	-	Rust only	-	-
 -	-	struct	host	byok_host::runs::Followed	all	-	Rust only	-	-
@@ -4073,7 +4093,9 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 -	-	enum	host	byok_host::runs::PreparationHostError	all	-	Rust only	-	-
 -	-	enum	host	byok_host::runs::PreparationNotTaken	all	-	Rust only	-	-
 -	-	enum	host	byok_host::runs::Refused	all	-	Rust only	-	-
+-	-	trait	host	byok_host::runs::ServerConsumers	all	-	Rust only	-	TS binds wake and message handlers through lateServerConsumers.
 -	-	enum	host	byok_host::runs::Step	all	-	Rust only	-	-
+-	-	struct	host	byok_host::runs::TaskAgentMessage	all	-	Rust only	-	TS reads task messages through MessageServer without a separate result export.
 -	-	struct	host	byok_host::runs::UnknownBlob	all	-	Rust only	-	-
 -	-	struct	host	byok_host::runs::Work	all	-	Rust only	-	-
 -	-	function	host	byok_host::runs::fits	all	-	Rust only	-	-
@@ -4152,6 +4174,107 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 -	-	function	platform	byok_platform::shell::bash	all	-	Rust only	-	-
 -	-	function	platform	byok_platform::shell::exit_code	all	-	Rust only	-	-
 -	-	function	platform	byok_platform::shell::native_path	all	-	Rust only	-	-
+-	-	enum	relay-wire	byok_relay_wire::AuthError	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	constant	relay-wire	byok_relay_wire::CLOSE_CODE_HOST_OFFLINE	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	constant	relay-wire	byok_relay_wire::CLOSE_CODE_HOST_RECONNECTED	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	constant	relay-wire	byok_relay_wire::CLOSE_CODE_RECONNECTED_SAME_INSTANCE	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	constant	relay-wire	byok_relay_wire::CLOSE_CODE_ROOM_FULL	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	constant	relay-wire	byok_relay_wire::CLOSE_CODE_SUPERSEDED	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	constant	relay-wire	byok_relay_wire::CLOSE_CODE_UNAUTHORIZED_HOST	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	constant	relay-wire	byok_relay_wire::CLOSE_REASON_HOST_OFFLINE	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	constant	relay-wire	byok_relay_wire::CLOSE_REASON_HOST_RECONNECTED	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	constant	relay-wire	byok_relay_wire::CLOSE_REASON_RECONNECTED_SAME_INSTANCE	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	constant	relay-wire	byok_relay_wire::CLOSE_REASON_ROOM_FULL	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	constant	relay-wire	byok_relay_wire::CLOSE_REASON_SUPERSEDED	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	constant	relay-wire	byok_relay_wire::CLOSE_REASON_UNAUTHORIZED_HOST	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	enum	relay-wire	byok_relay_wire::FrameKind	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	constant	relay-wire	byok_relay_wire::HOST_HELLO_MAX_CLOCK_SKEW_MS	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	constant	relay-wire	byok_relay_wire::HOST_HELLO_TIMEOUT_SECS	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	constant	relay-wire	byok_relay_wire::HOST_KEY_ID_DOMAIN	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	constant	relay-wire	byok_relay_wire::HOST_KEY_ID_ENCODED_LEN	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	struct	relay-wire	byok_relay_wire::HostHello	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	struct	relay-wire	byok_relay_wire::HostReady	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	enum	relay-wire	byok_relay_wire::HostToRelayMessage	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	constant	relay-wire	byok_relay_wire::MAX_INSTANCE_ID_LEN	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	constant	relay-wire	byok_relay_wire::MAX_PAIR_BODY_BYTES	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	constant	relay-wire	byok_relay_wire::MAX_PHONES_PER_ROOM	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	constant	relay-wire	byok_relay_wire::MAX_WAKE_ENDPOINT_LEN	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	constant	relay-wire	byok_relay_wire::MAX_WAKE_TOKEN_LEN	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	constant	relay-wire	byok_relay_wire::P256_PUBLIC_KEY_SEC1_LEN	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	constant	relay-wire	byok_relay_wire::P256_SIGNATURE_LEN	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	constant	relay-wire	byok_relay_wire::PAIR_REQUEST_TIMEOUT_SECS	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	enum	relay-wire	byok_relay_wire::PushWakeProvider	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	struct	relay-wire	byok_relay_wire::PushWakeTarget	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	constant	relay-wire	byok_relay_wire::RELAY_AUTH_DOMAIN	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	constant	relay-wire	byok_relay_wire::RELAY_PROTOCOL_VERSION	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	enum	relay-wire	byok_relay_wire::RelayToHostMessage	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	struct	relay-wire	byok_relay_wire::VerifiedHost	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	enum	relay-wire	byok_relay_wire::WireError	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	function	relay-wire	byok_relay_wire::compute_host_key_id	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	function	relay-wire	byok_relay_wire::decode_base64url	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	function	relay-wire	byok_relay_wire::encode_base64url	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	function	relay-wire	byok_relay_wire::host_hello_signing_bytes	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	function	relay-wire	byok_relay_wire::host_ws_url	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	function	relay-wire	byok_relay_wire::room_path	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	function	relay-wire	byok_relay_wire::room_url	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	function	relay-wire	byok_relay_wire::sign_host_hello	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	function	relay-wire	byok_relay_wire::validate_host_key_id	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	function	relay-wire	byok_relay_wire::validate_instance_id	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	function	relay-wire	byok_relay_wire::validate_wake_target	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	function	relay-wire	byok_relay_wire::verify_host_hello	all	-	Rust only	-	The relay transport has no public TS package. The direct channel remains in wire.
+-	-	enum	remote	byok_remote::Access	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	struct	remote	byok_remote::ActivePairingView	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	enum	remote	byok_remote::ActiveTransportRoute	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	struct	remote	byok_remote::AdmittedCall	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	enum	remote	byok_remote::ClientError	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	struct	remote	byok_remote::DirectRoute	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	enum	remote	byok_remote::FenceError	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	struct	remote	byok_remote::FilePhoneStore	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	struct	remote	byok_remote::ForPhone	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	constant	remote	byok_remote::HEARTBEAT_INTERVAL	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	constant	remote	byok_remote::HEARTBEAT_TIMEOUT	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	enum	remote	byok_remote::HostKeyError	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	struct	remote	byok_remote::HostKeyMaterial	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	struct	remote	byok_remote::InMemoryPhoneStore	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	struct	remote	byok_remote::LanDirectConfig	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	struct	remote	byok_remote::ListenerConfig	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	enum	remote	byok_remote::ListenerError	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	constant	remote	byok_remote::MOBILE_REMOTE_PAIR_PATH	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	constant	remote	byok_remote::MOBILE_REMOTE_WS_PATH	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	struct	remote	byok_remote::MobileAdmissionLimiterOptions	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	struct	remote	byok_remote::MobileRemoteService	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	struct	remote	byok_remote::MobileRemoteView	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	struct	remote	byok_remote::PairedPhoneRecord	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	trait	remote	byok_remote::PairedPhoneStore	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	trait	remote	byok_remote::PhoneBridge	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	struct	remote	byok_remote::PhoneClient	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	struct	remote	byok_remote::PhoneCommitCoordinator	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	struct	remote	byok_remote::PhoneConnection	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	struct	remote	byok_remote::PhoneConnectionOptions	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	enum	remote	byok_remote::PhoneInbound	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	struct	remote	byok_remote::PhoneRevokedError	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	enum	remote	byok_remote::PhoneStoreError	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	struct	remote	byok_remote::RelayConfig	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	enum	remote	byok_remote::RelayConnectionState	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	enum	remote	byok_remote::RelayError	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	enum	remote	byok_remote::RemoteEndpoint	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	struct	remote	byok_remote::RemoteEventSender	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	struct	remote	byok_remote::RevocationRecord	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	struct	remote	byok_remote::RevocationStore	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	enum	remote	byok_remote::RouteKind	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	struct	remote	byok_remote::SessionRegistration	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	trait	remote	byok_remote::SessionRevokeHook	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	struct	remote	byok_remote::StoredPhonePairing	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	struct	remote	byok_remote::TokenBucketConfig	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	function	remote	byok_remote::connect_managed	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	function	remote	byok_remote::connect_managed_with_options	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	function	remote	byok_remote::generate_phone_keypair	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	function	remote	byok_remote::now_unix_ms	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	function	remote	byok_remote::pair_with_host	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	function	remote	byok_remote::phones_path	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	function	remote	byok_remote::resolve_paired_endpoint	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	function	remote	byok_remote::resolve_pairing_endpoint	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
+-	-	function	remote	byok_remote::revocations_path	all	-	Rust only	-	Mobile access is an example in TS. No public TS remote package exists.
 -	-	struct	runtime	byok_runtime::AccountConfig	all	-	Rust only	-	-
 -	-	struct	runtime	byok_runtime::AccountCredits	all	-	Rust only	-	-
 -	-	struct	runtime	byok_runtime::AccountIdentity	all	-	Rust only	-	-
@@ -4177,6 +4300,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 -	-	struct	runtime	byok_runtime::PreparedHistoryMessage	all	-	Rust only	-	-
 -	-	struct	runtime	byok_runtime::PreparedLaunch	all	-	Rust only	-	-
 -	-	struct	runtime	byok_runtime::PreparedOutput	all	-	Rust only	-	-
+-	-	struct	runtime	byok_runtime::PreparedReasoning	all	-	Rust only	-	TS uses InputPreparationModelV1.thinkingLevelMap and compat settings to prepare the first request.
 -	-	enum	runtime	byok_runtime::PreparedRole	all	-	Rust only	-	-
 -	-	enum	runtime	byok_runtime::ProviderAccess	all	-	Rust only	-	-
 -	-	struct	runtime	byok_runtime::ProviderKey	all	-	Rust only	-	-
@@ -4270,6 +4394,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 -	-	struct	store	byok_store::devices::Revocation	all	-	Rust only	-	-
 -	-	struct	store	byok_store::devices::SecretHash	all	-	Rust only	-	-
 -	-	function	store	byok_store::offer	all	-	Rust only	-	-
+-	-	constant	store	byok_store::runs::AGENT_MESSAGES	all	-	Rust only	-	Rust store area for retained messages. TS exposes no store area constant.
 -	-	struct	store	byok_store::runs::Alone	all	-	Rust only	-	-
 -	-	struct	store	byok_store::runs::Cleaned	all	-	Rust only	-	-
 -	-	trait	store	byok_store::runs::Join	all	-	Rust only	-	-

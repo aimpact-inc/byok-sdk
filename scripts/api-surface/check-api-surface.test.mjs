@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { readArchitecture, rustArchitecture } from '../architecture/dependency-graph.mjs';
 import { inventoryFailures, PACKAGES } from './check-api-surface.mjs';
 import {
   buildRustOnlyRows,
@@ -463,6 +464,9 @@ test('checked-in public-name-map.tsv and byok-rust-api.tsv match the repository 
   assert.ok(summary.tsTotalRows > 0);
   assert.ok(summary.rustOnlyTotalRows > 0);
   assert.equal(summary.rustApiCommit, rustApi.commit);
+  assert.equal(rustArchitecture.commit, rustApi.commit);
+  const directions = readArchitecture(readFileSync(path.join(repoRoot, rustArchitecture.file), 'utf8'));
+  assert.deepEqual(rustApi.activeCrates, [...directions.keys()].map(name => `byok-${name}`).sort());
 });
 
 test('public-name-map fails closed on missing, stale, or kind-mismatched TS exports', (t) => {
@@ -554,5 +558,12 @@ test('public-name-map enforces decision boundaries, Rust only completeness, and 
   const synced = syncRustOnlyRows(root, { pruneRemoved: true, rustApiPin: pin });
   assert.equal(synced.pruned, 1);
   assert.equal(synced.rustOnlyCount, 2);
+  const uncovered = buildRustOnlyRows(tsRows, rustIndex.topLevel);
+  const store = uncovered.find(row => row.rust_path === 'byok_store::SqliteStore');
+  store.notes = 'SQLite is composed through the host in this fixture.';
+  const annotated = formatPublicNameMap(tsRows, uncovered);
+  writeMap(tsRows, uncovered);
+  syncRustOnlyRows(root, { rustApiPin: pin });
+  assert.equal(readFileSync(path.join(root, mapFile), 'utf8'), annotated);
   assert.deepEqual(checkPublicNameMap(root, { rustApiPin: pin }), []);
 });

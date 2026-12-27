@@ -30,8 +30,8 @@ const defaultRoot = path.resolve(scriptDir, '..', '..');
  */
 export const rustApi = Object.freeze({
   file: 'scripts/api-surface/byok-rust-api.tsv',
-  commit: 'b99e08a30ab7b7344c0df0ec360119ab949bfb21',
-  sha256: 'd89952094c5a019bdd5935624acfb8558dd1dea8bc0a85ae8b02712af4022cc2',
+  commit: '7b8d53736a5bdd725ce811db6bd07d11d9ae24d6',
+  sha256: 'd82c2fe309df4cdf2640530a42f43df5057eb0add95b51c1822d0f005ef7e96c',
   activeCrates: Object.freeze([
     'byok-bot-collaboration',
     'byok-cli',
@@ -39,6 +39,8 @@ export const rustApi = Object.freeze({
     'byok-host',
     'byok-kernel',
     'byok-platform',
+    'byok-relay-wire',
+    'byok-remote',
     'byok-runtime',
     'byok-store',
     'byok-wire',
@@ -619,6 +621,11 @@ export function syncRustOnlyRows(root, { pruneRemoved = false, rustApiPin = rust
     keptTs.push(next);
   }
   const rustOnly = buildRustOnlyRows(keptTs, rustIndex.topLevel);
+  // Recompute inventory metadata, retaining only the rationale for an unchanged public item.
+  for (const row of rustOnly) {
+    const previous = parsed.rustOnlyRows.get(row.rust_path);
+    if (previous?.kind === row.kind) row.notes = previous.notes;
+  }
   writeFileSync(mapPath, formatPublicNameMap(keptTs, rustOnly));
   return { tsCount: keptTs.length, rustOnlyCount: rustOnly.length, pruned };
 }
