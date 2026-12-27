@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TASK_STATES, TASK_TRANSITIONS, type TaskState } from '../task-state';
+import { TASK_STATES, TASK_TRANSITIONS, type TaskState } from '../index';
 
 const TERMINAL_STATES: readonly TaskState[] = ['Complete', 'Failed', 'Cancelled'];
 
