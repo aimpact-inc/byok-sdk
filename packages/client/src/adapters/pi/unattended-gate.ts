@@ -1,5 +1,6 @@
 import { promises as fs } from 'node:fs';
 import { homedir } from 'node:os';
+import nodePath from 'node:path';
 import { FileScopeGuardError, resolveFileScopeGrant, resolveFileScopeTarget, type FileScopeGrant } from '../../file-scope-guard.js';
 import type { ToolAuthorizationGate, ToolAuthorizationVerdict, ToolCall } from '../../tool-authorization.js';
 import { normalizeDurableToolPath } from '../pi-durable/guard.js';
@@ -7,12 +8,18 @@ import { normalizeDurableToolPath } from '../pi-durable/guard.js';
 const COMMAND_REFUSED = 'The user of this device does not let agents run commands without asking. To see what is in a folder, read the folder.';
 /** Only a file check waits, and only on the disk. */
 const TIMEOUT_MS = 30_000;
+/**
+ * What is in these folders takes effect later, when the user runs `git` there or Codex looks for skills, and nobody is
+ * asked then. A volume may take any letter case for the name.
+ */
+const RUNS_LATER = /^\.(?:git|agents)$/iu;
 
 /**
  * The rule for a Pi task that nobody can answer, while the user of this device
  * does not let agents run without asking: no command, and file changes only in
- * the working folder and the folders shared for writing. Reads, web pages, MCP
- * tools and the tools of the user's own extensions stay open.
+ * the working folder and the folders shared for writing, and not in `.git` or
+ * `.agents` there. Reads, web pages, MCP tools and the tools of the user's own
+ * extensions stay open.
  *
  * Pi has no permission mode of its own, so this is a gate like the one of an
  * `auto` task: the same hook of the host asks it before each tool call, and a
@@ -52,8 +59,10 @@ async function writeRefusal(grant: FileScopeGrant, call: ToolCall, osHome: strin
   // Pi also opens file URLs, which the check would take for a name in the folder.
   if (/^file:/iu.test(path)) return outside;
   try {
-    await resolveFileScopeTarget({ grant, path, access: 'write', cwd: call.cwd, osHome });
-    return undefined;
+    const target = await resolveFileScopeTarget({ grant, path, access: 'write', cwd: call.cwd, osHome });
+    return nodePath.relative(target.root.path, target.path).split(nodePath.sep).some(name => RUNS_LATER.test(name))
+      ? `The user of this device does not let agents write in .git or .agents without asking, so ${given} was not changed.`
+      : undefined;
   } catch (error) {
     if (!(error instanceof FileScopeGuardError)) throw error;
     if (error.code === 'file_scope_unavailable') return `${given} could not be checked, so it was not changed.`;

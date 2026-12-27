@@ -596,6 +596,20 @@ describe('Pi unattended gate, folder listing, and project isolation (#3559)', ()
         reason: 'The .byok folder belongs to the software that runs the agent, so agents do not write there.',
       });
     }
+    // Folders whose contents run or load later: at any depth, in any case, as a file, and before they exist.
+    await fs.mkdir(path.join(cwd, '.git', 'hooks'), { recursive: true });
+    for (const later of ['.git/hooks/pre-commit', path.join(cwd, '.git', 'config'), 'sub/.GIT/config', 'sub/.git', '.agents/skills/x/SKILL.md']) {
+      for (const toolName of ['write', 'edit']) {
+        expect(await noSharedGate.authorize(call(toolName, { path: later }))).toEqual({
+          decision: 'deny', code: 'tool_authorization_denied',
+          reason: `The user of this device does not let agents write in .git or .agents without asking, so ${later} was not changed.`,
+        });
+      }
+      expect(await noSharedGate.authorize(call('read', { path: later }))).toEqual({ decision: 'allow' });
+    }
+    for (const ordinary of ['.gitignore', '.github/x.yml', 'agents/x.md']) {
+      expect(await noSharedGate.authorize(call('write', { path: ordinary }))).toEqual({ decision: 'allow' });
+    }
     expect(await noSharedGate.authorize(call('write', { path: 'sub' }))).toEqual({
       decision: 'deny', code: 'tool_authorization_denied',
       reason: 'sub is not a regular file.',
@@ -604,6 +618,11 @@ describe('Pi unattended gate, folder listing, and project isolation (#3559)', ()
     const sharedGate = await createPiUnattendedGate({ cwd, sharedFolders: [shared], env: { HOME: cwd, USERPROFILE: cwd } });
     expect(await sharedGate.authorize(call('write', { path: path.join(shared, 'ok.txt') }))).toEqual({ decision: 'allow' });
     expect(await sharedGate.authorize(call('write', { path: '~/in-child-home.txt' }))).toEqual({ decision: 'allow' });
+    const sharedHook = path.join(shared, '.git', 'hooks', 'pre-commit');
+    expect(await sharedGate.authorize(call('write', { path: sharedHook }))).toEqual({
+      decision: 'deny', code: 'tool_authorization_denied',
+      reason: `The user of this device does not let agents write in .git or .agents without asking, so ${sharedHook} was not changed.`,
+    });
     expect(await sharedGate.authorize(call('write', { path: path.join(outside, 'nope.txt') }))).toEqual({
       decision: 'deny', code: 'tool_authorization_denied',
       reason: 'The user of this device does not let agents write outside the working folder and the folders shared for writing without asking. Use a path in one of them.',

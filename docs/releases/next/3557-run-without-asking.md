@@ -10,7 +10,7 @@ Until now every agent ran without asking: Claude Code with `--dangerously-skip-p
 | dsh | `workspace-write` | `danger-full-access` |
 | OpenCode | not used | as before: its default allows every tool, and it refuses what the user's own rules ask |
 | agy | not used, except for a main chat on macOS | as before |
-| Pi | without `toolAuthorization`, refuses commands immediately, writes only in the working folder and writable shared folders (no symlinks or hard links), keeps `read` (listing folders) and web pages open, and loads no project settings, extensions or subagents | as before |
+| Pi | without `toolAuthorization`, refuses commands immediately, writes only in the working folder and writable shared folders (no symlinks or hard links, and not in `.git` or `.agents` there), keeps `read` (listing folders) and web pages open, and loads no project settings, extensions or subagents | as before |
 
 A read-only turn (the main chat of a Bot) keeps its reads, web pages, connectors and memory. Claude Code now refuses there each tool that the SDK neither names nor denies, such as `RemoteTrigger` or `CronCreate`.
 
