@@ -5,7 +5,8 @@ decidedAt: 2026-12-05
 appliesTo:
   - capability.sdk.sdk-root
   - component.sdk.client-execution
-  - module.sdk.protocol
+  - module.sdk.wire
+  - module.sdk.runtime
 ---
 # ADR-060：运行时版本改为最低版本下限（`>= X`）而非固定限定版本
 

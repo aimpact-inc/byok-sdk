@@ -5,7 +5,7 @@ decidedAt: 2026-11-06
 appliesTo:
   - capability.sdk.sdk-root
   - module.sdk.bot-collaboration
-  - module.sdk.server
+  - module.sdk.host
 ---
 
 # ADR-049：做梦归 Host 层，K8 Bot 默认关闭（#3524 修订）

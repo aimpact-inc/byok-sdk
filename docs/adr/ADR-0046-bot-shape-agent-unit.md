@@ -5,7 +5,7 @@ decidedAt: 2026-11-03
 appliesTo:
   - capability.sdk.sdk-root
   - module.sdk.bot-collaboration
-  - module.sdk.server
+  - module.sdk.host
 ---
 # ADR-046：核心包不内置 Bot 产品形态，Agent 是核心包的单位
 

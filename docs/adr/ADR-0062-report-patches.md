@@ -5,7 +5,6 @@ decidedAt: 2026-12-06
 appliesTo:
   - capability.sdk.sdk-root
   - capability.desktop.desktop-bot-app
-  - module.sdk.protocol
 ---
 
 # ADR-062：动态研报增量补丁（`patch_report`）
