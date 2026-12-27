@@ -183,7 +183,7 @@ describe("app components on the kit", () => {
           if (method === "connect.view") return { account: null, inboundMcp: null };
           if (method === "channel.list") return [CHANNEL];
           if (method === "channel.view") {
-            const view: ChannelView = { group: CHANNEL, topics: [TOPIC], bots: [], mainBotId: "w" };
+            const view: ChannelView = { channel: CHANNEL, topics: [TOPIC], bots: [], mainBotId: "w" };
             return view;
           }
           if (method === "channel.topic") {
