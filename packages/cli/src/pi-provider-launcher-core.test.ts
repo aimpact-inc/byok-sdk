@@ -146,7 +146,7 @@ describe('Pi provider launcher core', () => {
       '--provider', '../escape',
       '--model', 'local-model',
       '--', '--mode', 'rpc',
-    ])).toThrow(/not a valid @byok-sdk\/keys identifier/);
+    ])).toThrow(/not a valid provider profile identifier/);
 
     expect(() => parsePiProviderLauncherOptions([
       '--pi-bin', '/opt/pi', '--runtime-entry', 'pi-rpc',
