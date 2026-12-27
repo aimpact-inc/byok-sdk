@@ -5,8 +5,8 @@ decidedAt: 2026-12-11
 appliesTo:
   - capability.sdk.sdk-root
   - capability.desktop.desktop-bot-app
-  - module.sdk.core
-  - module.sdk.server
+  - module.sdk.wire
+  - module.sdk.host
 ---
 
 # ADR-0079: Mobile remote control over the user's own tunnel

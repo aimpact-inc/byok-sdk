@@ -52,7 +52,7 @@ import {
   cardActivity, cardItem, cardPhase, sanitizeExtensionCardPreview, type CardCatalogLabels, type ExtensionCardValidationResult,
 } from './cards.ts';
 import { groupThreads, progressTurn, ThreadIndex, type ThreadApproval } from '../threads/project.ts';
-import type { TopicNeedsYou } from '../groups/budget.ts';
+import type { TopicNeedsYou } from '../channels/budget.ts';
 import type { BoardView, BotMemory, ProviderLabel } from './types.ts';
 import {
   botPreview, botViews, conversationItems, showsEnd, turnEnd, type ArtifactItem, type BotLibrary, type BotPreview, type ForwardTarget, type PromptItem,
@@ -166,7 +166,7 @@ export class ConversationService {
     skillLabels: () => ReadonlyMap<string, string>;
     /** Resolved gen-ui runtime for report headers and summaries (includes any custom domain catalogs). */
     genui?: GenUiRuntime;
-    /** Unarchived group topics needing owner action (e.g. budget warning), surfaced in the overview inbox. */
+    /** Unarchived channel topics needing owner action (e.g. budget warning), surfaced in the overview inbox. */
     topicNeedsYou?: () => readonly TopicNeedsYou[];
     /** Standing auto-confirm rules service (ADR-0084); defaults to a service over `store`. */
     standingRules?: StandingRulesService;

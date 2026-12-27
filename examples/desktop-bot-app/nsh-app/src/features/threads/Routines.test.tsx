@@ -34,7 +34,7 @@ function profileShell(calls: Call[], routines: () => RoutineView[], autonomy: ()
         if (method === "bot.memory") return { resident: null, notes: null, lastDream: null, nextDream: null };
         if (method === "routine.list") return routines();
         if (method === "bot.autonomy") return autonomy();
-        if (method === "group.list") return [];
+        if (method === "channel.list") return [];
         return null;
       },
     },

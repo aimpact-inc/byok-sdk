@@ -17,7 +17,7 @@ import {
 // with `{ io: 'input', unrepresentable: 'throw' }`. `.refine()` and
 // `.superRefine()` checks do not appear in JSON Schema, so this artifact never
 // replaces runtime Zod validation. Regenerate with:
-//   bun packages/protocol/src/__tests__/generate-wire-json-schema.ts
+//   bun packages/wire/src/__tests__/generate-wire-json-schema.ts
 describe(`wire v${VERSION} JSON Schema`, () => {
   it('matches the committed golden and covers every wire message type', () => {
     const schema = generateWireJsonSchema();
@@ -39,7 +39,7 @@ describe(`wire v${VERSION} JSON Schema`, () => {
       );
       if (golden === undefined) {
         expect.fail(
-          `missing golden schema ${WIRE_SCHEMA_RELATIVE_PATH}; regenerate with: bun packages/protocol/src/__tests__/generate-wire-json-schema.ts`,
+          `missing golden schema ${WIRE_SCHEMA_RELATIVE_PATH}; regenerate with: bun packages/wire/src/__tests__/generate-wire-json-schema.ts`,
         );
       }
       expect(golden).toBe(rendered);

@@ -33,7 +33,7 @@ import {
   topicBudgetView,
 } from './budget.ts';
 import { TopicService } from './service.ts';
-import { groupProfile } from './view.ts';
+import { channelProfile } from './view.ts';
 
 const productId = 'desktop-topic-budget-test';
 const policy: AgentEgressPolicy = {
@@ -232,9 +232,9 @@ describe('topic budget rules and store', () => {
     try {
       const store = HostStore.open(file);
       store.saveBot(WRITER, () => {});
-      store.saveGroup(groupProfile({ id: 'desk', name: 'News desk', announcement: '' }));
+      store.saveChannel(channelProfile({ id: 'desk', name: 'News desk', announcement: '' }));
       const post = store.recordTopicPost({
-        actionId: 'p1', author: 'user', groupId: 'desk', title: 'Budget topic', text: 'Budget topic',
+        actionId: 'p1', author: 'user', channelId: 'desk', title: 'Budget topic', text: 'Budget topic',
         mentions: [], targets: [WRITER.id], tags: [],
       });
       expect(store.topic(post.topicId).budget).toBeNull();
@@ -258,7 +258,7 @@ describe('topic budget rules and store', () => {
   });
 });
 
-describe('group topic budget lifecycle (#3049 item 9)', () => {
+describe('channel topic budget lifecycle (#3049 item 9)', () => {
   it('sums spend across two Bots, flags needs_you at 80%, stops chains and holds delivery at 100%, and releases when raised', async () => {
     const fx = await openFixture();
     await fx.conversation.saveBot(WRITER);
@@ -282,10 +282,10 @@ describe('group topic budget lifecycle (#3049 item 9)', () => {
       topicNeedsYou: () => topics.needsYou(),
     });
     try {
-      topics.saveGroup(groupProfile({ id: 'desk', name: 'News desk', announcement: '' }));
+      topics.saveChannel(channelProfile({ id: 'desk', name: 'News desk', announcement: '' }));
 
       // A topic without a budget behaves as before regardless of token spend.
-      const freeTopicId = await topics.post({ actionId: 'free-1', groupId: 'desk', text: 'Unbudgeted topic', mentions: [WRITER.id] });
+      const freeTopicId = await topics.post({ actionId: 'free-1', channelId: 'desk', text: 'Unbudgeted topic', mentions: [WRITER.id] });
       const freeTurn = lastInput(fx, WRITER.id).turnId;
       const freeSession = await running(fx, freeTurn);
       freeSession.emit({ type: 'usage', inputTokens: 1200, outputTokens: 300 });
@@ -295,7 +295,7 @@ describe('group topic budget lifecycle (#3049 item 9)', () => {
       expect((await topics.topic(freeTopicId)).topic.reason).toBeUndefined();
 
       // Create the budgeted topic, start with a post to Writer, and cap the topic at 1000 tokens.
-      const topicId = await topics.post({ actionId: 'b1', groupId: 'desk', text: 'Quarterly brief', mentions: [WRITER.id] });
+      const topicId = await topics.post({ actionId: 'b1', channelId: 'desk', text: 'Quarterly brief', mentions: [WRITER.id] });
       await topics.setBudget(topicId, 1000);
       const writerTurn1 = lastInput(fx, WRITER.id).turnId;
       expect(fx.conversation.bot.snapshot().budgets[writerTurn1]?.policy).toEqual({ maxTokens: 1000 });
@@ -338,8 +338,8 @@ describe('group topic budget lifecycle (#3049 item 9)', () => {
       expect(boardAt80.needsYou).toBe(1);
       expect(boardAt80.topicNeedsYou).toEqual([expect.objectContaining({
         topicId,
-        groupId: 'desk',
-        groupName: 'News desk',
+        channelId: 'desk',
+        channelName: 'News desk',
         title: 'Quarterly brief',
         reason: { kind: 'budget' },
         budget: { limit: 1000, spent: 800, unit: 'tokens' },

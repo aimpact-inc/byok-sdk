@@ -4,7 +4,7 @@ title: "byok MCP server for external Bots (beta)"
 decidedAt: 2026-10-19
 appliesTo:
   - capability.sdk.sdk-root
-  - module.sdk.client
+  - module.sdk.device
 ---
 # ADR-040: byok MCP server for external Bots (beta)
 

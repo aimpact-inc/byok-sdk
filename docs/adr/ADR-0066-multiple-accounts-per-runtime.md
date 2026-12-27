@@ -4,10 +4,10 @@ title: 每个 runtime 多账号：设备托管的 CLI 配置目录、线程绑�
 decidedAt: 2026-12-07
 appliesTo:
   - capability.sdk.sdk-root
-  - module.sdk.client
+  - module.sdk.device
   - component.sdk.client-execution
   - module.sdk.bot-collaboration
-  - module.sdk.protocol
+  - module.sdk.wire
 ---
 
 # ADR-066：每个 runtime 多账号

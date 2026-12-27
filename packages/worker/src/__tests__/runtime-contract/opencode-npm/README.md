@@ -4,7 +4,7 @@ Run on macOS with Node 24.22.3 or later and one or more installed OpenCode CLIs.
 
 ```sh
 bun ci && bun run build
-bash packages/client/src/__tests__/runtime-contract/opencode-npm/verify.sh "$(command -v opencode)"
+bash packages/worker/src/__tests__/runtime-contract/opencode-npm/verify.sh "$(command -v opencode)"
 ```
 
 ## Built adapter
@@ -21,7 +21,7 @@ Use a clean checkout and verified native helper inputs as described in the relea
 
 ```sh
 node scripts/release/pack-and-smoke.mjs --out-dir "$ARTIFACTS"
-SEA_NODE=/path/to/node26 node packages/client/src/__tests__/runtime-contract/opencode-npm/verify-package.mjs "$ARTIFACTS" all /absolute/path/to/opencode
+SEA_NODE=/path/to/node26 node packages/worker/src/__tests__/runtime-contract/opencode-npm/verify-package.mjs "$ARTIFACTS" all /absolute/path/to/opencode
 ```
 
 The probe checks SHA-256 against the release manifest and installs the client, server, cloud, core and protocol tarballs into a temporary Host. It loads the installed packaging plugin, compiles the Host outside the checkout and runs with a fresh home. An in-memory embedded server pairs a daemon and checks the final answer after dispatch to a real CLI using a loopback model. The client root, adapter factory and OpenCode subpath then exercise a fresh turn, history on resume, refusal of an unanswered permission request and interruption of a pending model request. The probe checks that the model-fetch opt-out prevents requests to the model catalog.

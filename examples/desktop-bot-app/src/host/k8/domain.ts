@@ -21,7 +21,7 @@ import brand from '../../../brand.config.ts';
 import type { BoardMethods } from '../../bridge/domains/board.ts';
 import type { BotMethods } from '../../bridge/domains/bot.ts';
 import type { ExtensionMethods } from '../../bridge/domains/extension.ts';
-import type { GroupMethods } from '../../bridge/domains/group.ts';
+import type { ChannelMethods } from '../../bridge/domains/channel.ts';
 import type { TopicMethods } from '../../bridge/domains/topic.ts';
 import type { RoutineMethods } from '../../bridge/domains/routine.ts';
 import type { ThreadMethods } from '../../bridge/domains/thread.ts';
@@ -43,9 +43,9 @@ import {
   checkConnectorSwitch, connectorsParams, connectorsView, driveConnection, MICROSOFT_CONNECTORS, microsoftConnection, notionConnection,
   setConnectorParams,
 } from '../connectors/view.ts';
-import { ConflictChecker } from '../groups/conflict-check.ts';
-import { TopicService } from '../groups/service.ts';
-import { budgetParams, groupProfile, idParam, pinParams, similarParams, topicPost } from '../groups/view.ts';
+import { ConflictChecker } from '../channels/conflict-check.ts';
+import { TopicService } from '../channels/service.ts';
+import { budgetParams, channelProfile, idParam, pinParams, similarParams, topicPost } from '../channels/view.ts';
 import {
   extensionDryRunParams, RoutineAuthorizationService, routineDryRunParams, routineGrantsParams, setRoutineGrantParams,
 } from '../routines/grants.ts';
@@ -68,7 +68,7 @@ import { Conversation, routineTimeZones, validateConfirmableExtensions } from '.
  * custody receipt (`ProviderProfiles`).
  * Closing first drains the widget calls, then ends the external-operation sessions, then closes the conversation (and its K8 ledger) before domain composition closes the store; the daemon stops after every domain closed.
  */
-export async function createK8Domain(context: HostContext): Promise<HostDomain<BoardMethods & BotMethods & ThreadMethods & RoutineMethods & ExtensionMethods & GroupMethods & TopicMethods>> {
+export async function createK8Domain(context: HostContext): Promise<HostDomain<BoardMethods & BotMethods & ThreadMethods & RoutineMethods & ExtensionMethods & ChannelMethods & TopicMethods>> {
   const { deviceId } = context.daemon.status();
   if (deviceId === undefined) throw new Error('The daemon has no device id after start');
   const hostDir = path.join(context.hostStorageRoot, 'host');
@@ -755,33 +755,33 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
         return result;
       },
       'extension.dryRun': async params => routineAuth.extensionDryRun(extensionDryRunParams(params)),
-      'group.list': () => topics.list(),
-      'group.view': params => topics.view(idParam(params, 'group.view', 'groupId')),
-      'group.save': params => {
-        topics.saveGroup(groupProfile(params));
+      'channel.list': () => topics.list(),
+      'channel.view': params => topics.view(idParam(params, 'channel.view', 'channelId')),
+      'channel.save': params => {
+        topics.saveChannel(channelProfile(params));
         return null;
       },
-      'group.archive': async params => {
-        await topics.archiveGroup(idParam(params, 'group.archive', 'id'));
+      'channel.archive': async params => {
+        await topics.archiveChannel(idParam(params, 'channel.archive', 'id'));
         service.changed();
         return null;
       },
-      'group.topic': params => topics.topic(idParam(params, 'group.topic', 'topicId')),
-      'group.post': async params => {
+      'channel.topic': params => topics.topic(idParam(params, 'channel.topic', 'topicId')),
+      'channel.post': async params => {
         try {
           return { topicId: await topics.post(topicPost(params)) };
         } finally {
           service.changed();
         }
       },
-      'group.pinTopic': params => {
+      'channel.pinTopic': params => {
         const { topicId, pinned } = pinParams(params);
         topics.pin(topicId, pinned);
         if (pinned) topics.scan();
         return null;
       },
-      'group.archiveTopic': async params => {
-        await topics.archiveTopic(idParam(params, 'group.archiveTopic', 'topicId'));
+      'channel.archiveTopic': async params => {
+        await topics.archiveTopic(idParam(params, 'channel.archiveTopic', 'topicId'));
         service.changed();
         return null;
       },
@@ -791,9 +791,9 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
         service.changed();
         return null;
       },
-      'group.similar': params => {
-        const { groupId, text } = similarParams(params);
-        return topics.similar(groupId, text);
+      'channel.similar': params => {
+        const { channelId, text } = similarParams(params);
+        return topics.similar(channelId, text);
       },
     },
     close: async () => {

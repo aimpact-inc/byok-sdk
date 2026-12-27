@@ -1,6 +1,6 @@
 import type { DreamRecord } from '@byok-sdk/bot-collaboration';
 import type { ModelChoice, RolePreset } from './catalog.ts';
-import type { TopicNeedsYou } from '../groups/budget.ts';
+import type { TopicNeedsYou } from '../channels/budget.ts';
 import type { ThreadGroup } from '../threads/project.ts';
 import type { BotView, ThreadView } from './view.ts';
 

@@ -5,7 +5,7 @@ decidedAt: 2026-12-07
 appliesTo:
   - capability.sdk.sdk-root
   - capability.desktop.desktop-bot-app
-  - module.sdk.protocol
+  - module.sdk.wire
 ---
 
 # ADR-065: Desktop Host Bridge Domains — Connect Apps, Usage, and Permission Rules

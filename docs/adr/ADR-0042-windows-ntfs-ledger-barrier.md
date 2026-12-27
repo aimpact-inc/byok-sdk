@@ -5,7 +5,7 @@ decidedAt: 2026-10-19
 appliesTo:
   - capability.sdk.sdk-root
   - component.sdk.client-session
-  - module.sdk.protocol
+  - module.sdk.device
 ---
 # ADR-042：Windows / NTFS strict ledger barrier（WO-09a 决策稿）
 

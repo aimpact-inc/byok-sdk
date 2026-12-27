@@ -5,10 +5,11 @@ decidedAt: 2026-12-09
 appliesTo:
   - capability.sdk.sdk-root
   - capability.desktop.desktop-bot-app
-  - module.sdk.protocol
 ---
 
 # ADR-068：生成式 UI 改用 A2UI v1.0
+
+> **被 [ADR-0095](./ADR-0095-web-sourced-figures.md) 修订 D3.3、D3.6 与 §4**（2026-12-27，[#3614](https://github.com/aimpact-inc/byok-sdk/pull/3614)，尚未实现）：可信来源增加 `web-evidence`，只用于独立目录 `aimpact-inc/fin-ui/finance-web/v1`。回显输入的工具仍不得登记。
 
 > **[ADR-0090](./ADR-0090-one-answer-one-object.md) 补充 D2**（2026-12-15，[#3275](https://github.com/aimpact-inc/byok-sdk/issues/3275)）：`card` / `report` 两种准入呈现不变；准入之后对话里怎么摆（动作卡、行内、收进研报、本轮数据）由 Host 按 Turn 判定。
 

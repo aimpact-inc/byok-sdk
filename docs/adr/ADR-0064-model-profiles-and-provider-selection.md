@@ -4,7 +4,7 @@ title: 模型档案与 provider 选择：SDK 内置逻辑模型档案、Host 模
 decidedAt: 2026-12-07
 appliesTo:
   - capability.sdk.sdk-root
-  - module.sdk.keys
+  - module.sdk.device
   - module.sdk.bot-collaboration
 ---
 

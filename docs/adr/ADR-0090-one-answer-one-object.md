@@ -11,6 +11,8 @@ appliesTo:
 
 # ADR-0090：一问一物
 
+> **被 [ADR-0095](./ADR-0095-web-sourced-figures.md) 修订 D2、D7**（2026-12-27，[#3614](https://github.com/aimpact-inc/byok-sdk/pull/3614)，尚未实现）：芯片与页眉的「数据截至」只算已核实的数据块；分享前的确认框同时列出研报引用的网页地址。网页来源的块没有头条数字，D5 不变。
+
 > **来源**：设计 issue [aimpact-inc/byok-sdk#3275](https://github.com/aimpact-inc/byok-sdk/issues/3275)。
 > **修订**：[ADR-053](./ADR-0053-chat-dynamic-widgets.md) D2（固定高度）只保留给动作卡；[ADR-056](./ADR-0056-desktop-dynamic-reports.md) O5（被引用的卡片留在对话里）与 D8 的摘要卡改为本 ADR 的 D2、D3；[ADR-068](./ADR-0068-gen-ui-a2ui.md) D2 的 `card` / `report` 两种准入呈现不变，本 ADR 只决定准入之后对话怎么摆；[ADR-0073](./ADR-0073-desktop-in-app-browser.md) D5（右侧面板顶栏页签顺序）在可关闭页签之前加入无 ✕ 的看板置顶页签（D6）。四份 ADR 的其余裁定不变。D7 复用了 ADR-056 D18 的本机研报 HTML，不影响 [ADR-0070](./ADR-0070-web-page-artifacts-mcp-apps.md) 的自由网页作品。
 

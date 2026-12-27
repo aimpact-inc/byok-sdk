@@ -124,7 +124,8 @@ test('workflow separates targeted, nightly and approved release validation', () 
   assert.deepEqual(JSON.parse(aggregate.match(/^    needs: (\[[^\]]*\])$/m)[1]), inventory);
   const macos = jobs.slice(jobs.indexOf('  macos-client:')).split(/\n  [a-z][a-z0-9-]+:/)[0];
   assert.match(macos, /runs-on: macos-latest/);
-  assert.match(macos, /run: bun run --filter @byok-sdk\/cli --filter @byok-sdk\/device --filter @byok-sdk\/kernel --filter @byok-sdk\/platform --filter @byok-sdk\/runtime --filter @byok-sdk\/worker test\n/);
+  // All six packages run, one after the other, and one red suite makes the job red.
+  assert.match(macos, /for name in kernel runtime platform cli device worker; do\n +bun run --filter "@byok-sdk\/\$name" test \|\| status=1\n +done\n +exit "\$status"\n/);
   assert.match(macos, /BYOK_REQUIRE_BUN: '1'/);
   assert.match(macos, /BYOK_REQUIRE_SQLITE: '1'/);
   assert.match(macos, /BYOK_TEST_BUN_BIN=/);

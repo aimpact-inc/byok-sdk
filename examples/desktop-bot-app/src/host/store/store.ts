@@ -30,7 +30,7 @@ import type { SavedRemote } from '../cli-connectors/vendors.ts';
 import type { TaskOwner } from '../task-links.ts';
 import type {
   AdmittedReport, AdmittedWidget, BotConnector, BotProfile, BotResource, BotRow, EffectShot, EffectShotOwner, HiddenRootKind, InputEntry,
-  PageCaller, PageRecord, ReportItemId, ReportRecord, GroupProfile, GroupRow, Roster, RoutineGrantRecord, RoutineGrantStatus,
+  PageCaller, PageRecord, ReportItemId, ReportRecord, ChannelProfile, ChannelRow, Roster, RoutineGrantRecord, RoutineGrantStatus,
   TopicDecision, TopicDecisionBy, TopicDecisionKind,
   TopicDecisionRecord, TopicFileRow, TopicForwardKind, TopicForwardRow, TopicPostKind,
   TopicPostRecord, TopicRow, TopicBotRow, StandingRule, TranscriptEntry, TurnExecutionFacts, TurnProjection, TurnRecord, WidgetActionSubmission,
@@ -89,7 +89,7 @@ const CONFLICT_TOPIC_PREFIX = 'conflict_check_topic:';
  * `entries.thread_id`: an input or a clear names its thread, a reply has its Turn's. `entries.refused`: K8's refusal code
  * of an input it will never take (its thread closed, ADR-057 D4a). 
  *
- * Groups (ADR-0080) are boards of topics and not part of the roster: K8 knows nothing of them. `topic_posts` are the
+ * Channels (ADR-0080) are boards of topics and not part of the roster: K8 knows nothing of them. `topic_posts` are the
  * posts that call Bots, keyed by action id: the owner's, and a Bot's reply that calls other Bots, with the Bots each one
  * goes to. An owner post is an input to each called Bot's `main` (`topic_inputs`, keyed by the input's action id); a Bot's
  * call is that reply forwarded to the called Bot's `main` with bot authority (`topic_forwards`, keyed by the forward
@@ -655,7 +655,7 @@ function routineGrantOf(row: RoutineGrantRow): RoutineGrantRecord {
   };
 }
 
-interface GroupRecord { id: string; name: string; announcement: string; archived: number; created: number }
+interface ChannelRecord { id: string; name: string; announcement: string; archived: number; created: number }
 interface TopicRecord { id: string; group_id: string; title: string; created: number; pinned: number; archived: number; viewed: number; budget: number | null }
 interface TopicPostRow {
   seq: number; topic_id: string; action_id: string; author: string; kind: TopicPostKind; text: string; mentions: string; targets: string;
@@ -672,12 +672,12 @@ const VISIBLE_ENTRY_SQL = `NOT EXISTS (SELECT 1 FROM hidden_roots hr WHERE hr.ac
   AND (e.turn_id IS NULL OR (e.turn_id NOT IN (${HIDDEN_ROOTS_SQL})
     AND NOT EXISTS (SELECT 1 FROM turns ht WHERE ht.turn_id = e.turn_id AND ht.root IN (${HIDDEN_ROOTS_SQL}))))`;
 
-function groupOf(row: GroupRecord): GroupRow {
+function channelOf(row: ChannelRecord): ChannelRow {
   return { id: row.id, name: row.name, announcement: row.announcement, archived: row.archived === 1, created: row.created };
 }
 
 function topicOf(row: TopicRecord): TopicRow {
-  return { id: row.id, groupId: row.group_id, title: row.title, created: row.created, pinned: row.pinned === 1, archived: row.archived === 1, viewed: row.viewed, budget: row.budget };
+  return { id: row.id, channelId: row.group_id, title: row.title, created: row.created, pinned: row.pinned === 1, archived: row.archived === 1, viewed: row.viewed, budget: row.budget };
 }
 
 function botIds(value: string, what: string): string[] {
@@ -1826,34 +1826,34 @@ export class HostStore {
     this.db.prepare(`DELETE FROM effect_shots WHERE bot_id = ?`).run(botId);
   }
 
-  /** Every group, archived ones included, oldest first. */
-  groups(): GroupRow[] {
-    return (this.db.prepare(`SELECT * FROM groups ORDER BY created, id`).all() as unknown as GroupRecord[]).map(groupOf);
+  /** Every channel, archived ones included, oldest first. */
+  channels(): ChannelRow[] {
+    return (this.db.prepare(`SELECT * FROM groups ORDER BY created, id`).all() as unknown as ChannelRecord[]).map(channelOf);
   }
 
-  /** One unarchived group; an unknown or archived one is refused. */
-  group(id: string): GroupRow {
-    const row = this.db.prepare(`SELECT * FROM groups WHERE id = ?`).get(id) as GroupRecord | undefined;
-    if (!row) throw new StoreConflictError(`Unknown group ${id}`);
-    if (row.archived === 1) throw new StoreConflictError(`Group ${id} is archived`);
-    return groupOf(row);
+  /** One unarchived channel; an unknown or archived one is refused. */
+  channel(id: string): ChannelRow {
+    const row = this.db.prepare(`SELECT * FROM groups WHERE id = ?`).get(id) as ChannelRecord | undefined;
+    if (!row) throw new StoreConflictError(`Unknown channel ${id}`);
+    if (row.archived === 1) throw new StoreConflictError(`Channel ${id} is archived`);
+    return channelOf(row);
   }
 
-  /** Creates a group under the renderer's id (reused on retry) or edits one. An archived group cannot be edited. */
-  saveGroup(group: GroupProfile): void {
+  /** Creates a channel under the renderer's id (reused on retry) or edits one. An archived channel cannot be edited. */
+  saveChannel(channel: ChannelProfile): void {
     this.transaction(() => {
-      const row = this.db.prepare(`SELECT archived FROM groups WHERE id = ?`).get(group.id) as { archived: number } | undefined;
-      if (row?.archived === 1) throw new StoreConflictError(`Group ${group.id} is archived`);
+      const row = this.db.prepare(`SELECT archived FROM groups WHERE id = ?`).get(channel.id) as { archived: number } | undefined;
+      if (row?.archived === 1) throw new StoreConflictError(`Channel ${channel.id} is archived`);
       this.db.prepare(`INSERT INTO groups (id, name, announcement, created) VALUES (?, ?, ?, ?)
-        ON CONFLICT (id) DO UPDATE SET name = excluded.name, announcement = excluded.announcement`).run(group.id, group.name, group.announcement, this.now());
+        ON CONFLICT (id) DO UPDATE SET name = excluded.name, announcement = excluded.announcement`).run(channel.id, channel.name, channel.announcement, this.now());
     });
   }
 
-  /** Archives a group for good with every topic in it, and returns the topics this archived. */
-  archiveGroup(id: string): string[] {
+  /** Archives a channel for good with every topic in it, and returns the topics this archived. */
+  archiveChannel(id: string): string[] {
     return this.transaction(() => {
       const row = this.db.prepare(`SELECT archived FROM groups WHERE id = ?`).get(id) as { archived: number } | undefined;
-      if (!row) throw new StoreConflictError(`Unknown group ${id}`);
+      if (!row) throw new StoreConflictError(`Unknown channel ${id}`);
       const topics = (this.db.prepare(`SELECT id FROM topics WHERE group_id = ? AND archived = 0 ORDER BY created, id`).all(id) as Array<{ id: string }>)
         .map(entry => entry.id);
       this.db.prepare(`UPDATE groups SET archived = 1 WHERE id = ?`).run(id);
@@ -1862,9 +1862,9 @@ export class HostStore {
     });
   }
 
-  /** A group's topics, archived ones included, oldest first. */
-  topics(groupId: string): TopicRow[] {
-    return (this.db.prepare(`SELECT * FROM topics WHERE group_id = ? ORDER BY created, id`).all(groupId) as unknown as TopicRecord[]).map(topicOf);
+  /** A channel's topics, archived ones included, oldest first. */
+  topics(channelId: string): TopicRow[] {
+    return (this.db.prepare(`SELECT * FROM topics WHERE group_id = ? ORDER BY created, id`).all(channelId) as unknown as TopicRecord[]).map(topicOf);
   }
 
   /** One topic; an unknown one is refused. */
@@ -1902,20 +1902,20 @@ export class HostStore {
   }
 
   /**
-   * Writes one owner post keyed by its action id: a new topic in `groupId` (titled `title`), or a follow-up in `topicId`.
-   * A retry with the same arguments returns the first record. The group and the topic must not be archived.
+   * Writes one owner post keyed by its action id: a new topic in `channelId` (titled `title`), or a follow-up in `topicId`.
+   * A retry with the same arguments returns the first record. The channel and the topic must not be archived.
    */
   recordTopicPost(post: {
     readonly actionId: string; readonly author: string; readonly kind?: TopicPostKind; readonly text: string;
     readonly mentions: readonly string[]; readonly targets: readonly string[]; readonly tags: readonly string[]; readonly refSeq?: number;
   }
-    & ({ readonly groupId: string; readonly title: string } | { readonly topicId: string })): TopicPostRecord {
+    & ({ readonly channelId: string; readonly title: string } | { readonly topicId: string })): TopicPostRecord {
     const kind: TopicPostKind = post.kind ?? (post.author === 'user' ? 'post' : 'call');
     return this.transaction(() => {
       const prior = this.db.prepare(`SELECT * FROM topic_posts WHERE action_id = ?`).get(post.actionId) as TopicPostRow | undefined;
       if (prior) {
         const record = topicPostOf(prior);
-        const topicId = 'topicId' in post ? post.topicId : this.topic(record.topicId).groupId === post.groupId ? record.topicId : undefined;
+        const topicId = 'topicId' in post ? post.topicId : this.topic(record.topicId).channelId === post.channelId ? record.topicId : undefined;
         if (record.topicId !== topicId || record.author !== post.author || record.kind !== kind || record.text !== post.text
           || record.refSeq !== post.refSeq || !sameList(record.mentions, post.mentions) || !sameList(record.targets, post.targets)) {
           throw new StoreConflictError(`Topic post ${post.actionId} was written with other arguments`);
@@ -1927,12 +1927,12 @@ export class HostStore {
       if ('topicId' in post) {
         const topic = this.topic(post.topicId);
         if (topic.archived) throw new StoreConflictError(`Topic ${topic.id} is archived`);
-        this.group(topic.groupId);
+        this.channel(topic.channelId);
         topicId = topic.id;
       } else {
-        this.group(post.groupId);
+        this.channel(post.channelId);
         topicId = `topic-${post.actionId}`;
-        this.db.prepare(`INSERT INTO topics (id, group_id, title, created) VALUES (?, ?, ?, ?)`).run(topicId, post.groupId, post.title, this.now());
+        this.db.prepare(`INSERT INTO topics (id, group_id, title, created) VALUES (?, ?, ?, ?)`).run(topicId, post.channelId, post.title, this.now());
       }
       const row = this.db.prepare(`INSERT INTO topic_posts (topic_id, action_id, author, kind, text, mentions, targets, ref_seq, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`)
         .get(topicId, post.actionId, post.author, kind, post.text, JSON.stringify(post.mentions), JSON.stringify(post.targets), post.refSeq ?? null, this.now()) as unknown as TopicPostRow;
@@ -1961,10 +1961,10 @@ export class HostStore {
     return (this.db.prepare(`SELECT * FROM topic_bots WHERE topic_id = ? ORDER BY joined, bot_id`).all(topicId) as unknown as TopicBotRecord[]).map(topicBotOf);
   }
 
-  /** Every Bot called into every topic of a group. */
-  groupBots(groupId: string): TopicBotRow[] {
+  /** Every Bot called into every topic of a channel. */
+  channelBots(channelId: string): TopicBotRow[] {
     return (this.db.prepare(`SELECT tb.* FROM topic_bots tb JOIN topics t ON t.id = tb.topic_id WHERE t.group_id = ? ORDER BY tb.joined, tb.bot_id`)
-      .all(groupId) as unknown as TopicBotRecord[]).map(topicBotOf);
+      .all(channelId) as unknown as TopicBotRecord[]).map(topicBotOf);
   }
 
   /** Records a Bot called into a topic once, by `calledBy` (`user` or a Bot id); calling it again changes nothing. */
@@ -2063,10 +2063,10 @@ export class HostStore {
     this.db.prepare(`UPDATE topic_bots SET scanned = MAX(scanned, ?) WHERE topic_id = ? AND bot_id = ?`).run(seq, topicId, botId);
   }
 
-  /** Each topic's hashtags of a group, sorted. */
-  topicTags(groupId: string): Map<string, string[]> {
+  /** Each topic's hashtags of a channel, sorted. */
+  topicTags(channelId: string): Map<string, string[]> {
     const rows = this.db.prepare(`SELECT tt.topic_id, tt.tag FROM topic_tags tt JOIN topics t ON t.id = tt.topic_id WHERE t.group_id = ? ORDER BY tt.tag`)
-      .all(groupId) as Array<{ topic_id: string; tag: string }>;
+      .all(channelId) as Array<{ topic_id: string; tag: string }>;
     const tags = new Map<string, string[]>();
     for (const row of rows) tags.set(row.topic_id, [...tags.get(row.topic_id) ?? [], row.tag]);
     return tags;

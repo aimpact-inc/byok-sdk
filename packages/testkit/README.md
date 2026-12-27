@@ -10,7 +10,7 @@ prefix is, and knowing the exact shapes of `pair` / `challenge` / `token` /
 `presence`. All of that is upstream knowledge. Hand-written downstream, it goes
 quietly green against nothing the moment upstream changes any of it.
 
-Runtime dependencies are `@byok-sdk/core` and `@byok-sdk/protocol`, and nothing
+Runtime dependencies are `@byok-sdk/kernel`, `@byok-sdk/store` and `@byok-sdk/wire`, and nothing
 else — **no test framework**. The negative assertions are async functions
 returning structured results, so the same checks run under vitest, under a plain
 CI script, and inside a Worker. Requires Node ≥ 24.15 (or any runtime exposing
@@ -115,7 +115,7 @@ write by hand before this package existed.
 | Hand-written detail | Replaced by | Verified by |
 |---|---|---|
 | `crypto.subtle.generateKey({name:'Ed25519'})` + JWK `x` export, base64url, 43 chars | `createDeviceIdentity()`, `simulator.identity.publicKeyBase64Url`, `DEVICE_PUBLIC_KEY_LENGTH` | `packages/testkit/src/__tests__/identity.test.ts` |
-| `byok-nonce-v1\n` + nonce domain-separated signing bytes | `simulator.identity.signNonce(nonce)` — bytes come from `@byok-sdk/core`'s `nonceSigningBytes`, the single authority; this package defines no domain literal | `packages/core/src/__tests__/pairing.test.ts` |
+| `byok-nonce-v1\n` + nonce domain-separated signing bytes | `simulator.identity.signNonce(nonce)` — bytes come from `@byok-sdk/wire`'s `nonceSigningBytes`, the single authority; this package defines no domain literal | `packages/core/src/__tests__/pairing.test.ts` |
 | `pair(pairingCode, deviceName, devicePublicKey) → {deviceId, accessToken}` | `simulator.pair(pairingCode, deviceName)` | conformance `pairing simulator › five primitives` |
 | `challenge → {nonce}` | `simulator.challenge(deviceId?)` | same |
 | `token(deviceId, nonce, signature)` | `simulator.token({deviceId, nonce, signature})`, or `renewAccessToken()` | same |

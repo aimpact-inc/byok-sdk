@@ -450,7 +450,14 @@ jobs:
       - run: bun ci
       - run: bun run build
       - name: Run every client test, including native macOS custody and recovery
-        run: bun run --filter @byok-sdk/cli --filter @byok-sdk/device --filter @byok-sdk/kernel --filter @byok-sdk/platform --filter @byok-sdk/runtime --filter @byok-sdk/worker test
+        # One package at a time: `bun --filter` starts all six suites together, and three of them
+        # start four workers each. On this runner that makes tests with a deadline time out.
+        run: |
+          status=0
+          for name in kernel runtime platform cli device worker; do
+            bun run --filter "@byok-sdk/$name" test || status=1
+          done
+          exit "$status"
 
   agent-memory-export-linux:
     needs: select

@@ -4,9 +4,9 @@ title: "托管 wire 按数据类别端到端加密（#654）"
 decidedAt: 2026-10-22
 appliesTo:
   - capability.sdk.sdk-root
-  - module.sdk.core
-  - module.sdk.protocol
-  - module.sdk.cloud
+  - module.sdk.wire
+  - module.sdk.host
+  - module.sdk.store
 ---
 # ADR-045：托管 wire 按数据类别端到端加密（#654）
 

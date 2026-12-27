@@ -30,7 +30,7 @@ import {
   SETTINGS_NAV,
   type SettingsPage,
 } from "../../store.ts";
-import { GroupList } from "../groups/GroupList.tsx";
+import { ChannelList } from "../channels/ChannelList.tsx";
 import { BrandPageRows } from "./BrandPages.tsx";
 import { ColumnHeader } from "./ColumnHeader.tsx";
 import { Badge, Button, DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuItem, DropdownMenuSub, Icon, InputGroup, InputGroupAddon, InputGroupInput, Item, Kbd, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle, Separator, type IconName } from "../../ui/index.ts";
@@ -77,7 +77,7 @@ export function brandMarkSource(mark: BrandMark, scheme: "light" | "dark"): Imag
 }
 
 /**
- * The sidebar of the window (DESIGN.md §16, §23): All, the Bot list and the Groups (ADR-0080) in Bots mode, the settings
+ * The sidebar of the window (DESIGN.md §16, §23): All, the Bot list and the Channels (ADR-0080) in Bots mode, the settings
  * pages in Settings mode.
  */
 export function ShellSidebar(props: { appMenu: () => readonly DesktopMenuItem[] }) {
@@ -283,7 +283,7 @@ function BotList(props: { appMenu: () => readonly DesktopMenuItem[] }) {
           </Item>
         )}
       </List>
-      <GroupList />
+      <ChannelList />
       <UpdateReadyNotice />
       <UsageButton />
       <StatusFooter>

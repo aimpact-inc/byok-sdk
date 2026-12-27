@@ -24,8 +24,8 @@ export type TopicReason = { readonly kind: 'budget' };
 /** One topic needing owner action (e.g. spend >= 80 % of its budget), projected onto `board.view` for the overview inbox. */
 export interface TopicNeedsYou {
   readonly topicId: string;
-  readonly groupId: string;
-  readonly groupName: string;
+  readonly channelId: string;
+  readonly channelName: string;
   readonly title: string;
   readonly reason: TopicReason;
   readonly budget: TopicBudget;

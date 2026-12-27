@@ -267,15 +267,15 @@ including the final dot. Linux inventory lookups use exact Secret Service
 attributes. The Host reports incomplete cleanup if the backend or ownership
 cannot be verified.
 
-`@byok-sdk/keys` can derive such a configuration from the pi-ai catalog that
-the client pins. The table is a checked-in generated file; a test fails until
-it is regenerated for the pinned pi-ai. Keys does not read pi-ai at run time. A derived configuration
+The desktop app (`examples/desktop-bot-app/src/keys`) can derive such a
+configuration from the pi-ai catalog that `@byok-sdk/worker` pins. The table is a checked-in generated file; a test fails until
+it is regenerated for the pinned pi-ai. This code does not read pi-ai at run time. A derived configuration
 is a value the Host stores in the local profile, and the same schema validates
 it. A catalog entry that the schema cannot express exactly is refused with its
 blocking fields, never narrowed.
 
-`@byok-sdk/keys/model-route` is the headless configuration logic for a Pi model
-route: vendor, model, thinking level and key. It is pure functions; the Host
+`examples/desktop-bot-app/src/keys/model-route.ts` is the headless configuration
+logic for a Pi model route: vendor, model, thinking level and key. It is pure functions; the Host
 renders the page, writes the copy and owns the transport. The entry loads in a
 browser: its closure has no Node builtins, and it imports no `SecretStore`,
 OS credential store, SQLite store or `ProviderRegistry`, reads no environment
@@ -321,7 +321,7 @@ and makes no network request.
   (`api/transform-messages.js:87`, `:120`),
   the error message prefix (`api/openai-responses.js:177`), and openrouter
   billed cost, read from the response only (`utils/openrouter-cost.js`). The pinned catalog
-  drift test in `@byok-sdk/client` keeps a review list of these branches, so a
+  drift test (`examples/desktop-bot-app/src/keys/pi-model-catalog-pinned.test.ts`) keeps a review list of these branches, so a
   pi-ai upgrade reviews them again.
 - The `custom` kind has no adapter, auth mode or base URL of its own; a Host
   passes defaults in its policy. A Host entry is marked `host`. It is offered
@@ -344,7 +344,7 @@ and makes no network request.
   functions, on a context it builds itself with `modelRouteContext()` from its
   own stored profile and policy; it never accepts a catalog, stored state or
   policy from the page. No view contains a key.
-- JSON fixture vectors under `packages/keys/src/fixtures/model-route/` give
+- JSON fixture vectors under `examples/desktop-bot-app/src/keys/fixtures/model-route/` give
   draft, change, new draft, view and submission for Hosts in other languages.
 
 The launcher accepts the adapter's bounded absolute extension paths and an
@@ -5541,7 +5541,7 @@ The bundled launcher executable reads the platform OS store with its default sto
 
 The ordinary `byok-pi-rpc` host launched under `credentialSource: keys-profile` receives its key the same way as the durable worker below (#385): over the launcher's private one-shot JSON IPC channel bound to the config digest, never in its environment, argv or stdio RPC. Its digest-bound launch config (`byok.pi.rpc-launch` version 13) states `credentialSource`, `disableNativeWriteTools`, and internal guard configuration when applicable; under `keys-profile` the host refuses a launch environment that carries a provider key, disconnects IPC before any extension, tool or session exists, and registers the key only in Pi's in-memory runtime credential overlay (`ModelRuntime.setRuntimeApiKey`). Its projection carries the non-secret `apiKey` marker `byok:rpc-ipc`; under `pi-auth-store` the host refuses an IPC channel it was not configured for. Conformance tests require no key in the output of Pi's real built-in bash tool running `env` and none in the host's OS-introspectable initial environment (`ps eww` / `/proc/<pid>/environ`). Pi subagents are unavailable in this lane: a pi-subagents child session opens its own model runtime from the projection, whose `apiKey` is the `byok:rpc-ipc` marker, and never sees the key held in the parent's memory, so the host does not load pi-subagents under `keys-profile`. No `subagent` tool is offered and the marker is never sent as a key. Only `byok-pi-prepared`, which registers MCP tools only, receives the key as `PI_PROVIDER_API_KEY` in its environment.
 
-The durable Pi lane runs in a separate `byok-pi-durable` executable launched through the same credential launcher contract as `byok-pi-prepared`. The credential launcher transfers the provider key over a private, one-shot JSON IPC channel bound to the launch config digest; it MUST NEVER place the key in the durable child's environment, argv, stdio RPC or replica files. The worker consumes it into model/provider memory and disconnects IPC before constructing tools or MCP children. Deleting process.env is not an isolation mechanism. Tool exec MUST force `inheritEnv: false` and an explicit allowlist. Conformance tests require no key in both inherited tool env and the worker's OS-introspectable initial environment (`ps eww` / `/proc/<pid>/environ`). The daemon communicates with it over stdio RPC, does not depend on `@byok-sdk/keys`, and never reads, proxies or forwards credentials. Its environment is rebuilt by the same EnvironmentBuilder allowlist with the `BYOK_*` deny. One child exclusively owns one durable storage; because upstream pi-durable provides no cross-process lock, the child MUST acquire an OS exclusive lock (flock or sidecar lockfile) bound to the current leaseId before opening storage, and MUST fail closed if it cannot. The child exists only while its daemon holds the home's single-writer lease; lease release requires the child's disposal receipt or confirmed process-tree death (wait after KILL).
+The durable Pi lane runs in a separate `byok-pi-durable` executable launched through the same credential launcher contract as `byok-pi-prepared`. The credential launcher transfers the provider key over a private, one-shot JSON IPC channel bound to the launch config digest; it MUST NEVER place the key in the durable child's environment, argv, stdio RPC or replica files. The worker consumes it into model/provider memory and disconnects IPC before constructing tools or MCP children. Deleting process.env is not an isolation mechanism. Tool exec MUST force `inheritEnv: false` and an explicit allowlist. Conformance tests require no key in both inherited tool env and the worker's OS-introspectable initial environment (`ps eww` / `/proc/<pid>/environ`). The daemon communicates with it over stdio RPC, does not depend on the provider key store of `@byok-sdk/device`, and never reads, proxies or forwards credentials. Its environment is rebuilt by the same EnvironmentBuilder allowlist with the `BYOK_*` deny. One child exclusively owns one durable storage; because upstream pi-durable provides no cross-process lock, the child MUST acquire an OS exclusive lock (flock or sidecar lockfile) bound to the current leaseId before opening storage, and MUST fail closed if it cannot. The child exists only while its daemon holds the home's single-writer lease; lease release requires the child's disposal receipt or confirmed process-tree death (wait after KILL).
 
 
 ### Durable Pi lane (experimental, flag-gated)
@@ -6405,7 +6405,8 @@ provider selection without hardcoding any provider in the SDK or Host.
   `retarget_thread.provider` name keys from that table. When no usable executor
   template is enabled, `main`'s provider enum is empty and the UI prompts the
   user to enable a provider in Settings.
-- **Built-in logical model profiles.** `@byok-sdk/protocol` ships a read-only
+- **Built-in logical model profiles.** The desktop Host
+  (`examples/desktop-bot-app/src/host/keys/model-profiles.ts`) has a read-only
   pure-data catalog (`MODEL_PROFILES`, merged via `mergeModelProfile`) keyed by
   logical model `id`, carrying `family` (`anthropic` | `google` | `openai` |
   `zhipu` | `deepseek`), `quotaAccount` (`claude` | `chatgpt` | `agy_gemini` |
@@ -6671,10 +6672,10 @@ sessions is a separate workstream.
 
 ## Dynamic report layout (#2704, #3216)
 
-`@byok-sdk/protocol/report-layout` is the layout layer (L1) of multi-block
-reports, `dynamic_report.v2`. It is the only definition: Hosts import the
-subpath and keep no copy or re-export. It depends only on zod, knows no
-component, product or field name, and imports no other protocol module.
+`examples/desktop-bot-app/src/reports/layout/report-layout.ts` is the layout
+layer (L1) of multi-block reports, `dynamic_report.v2`. The product owns it, and
+no public package exports it. It depends only on zod, knows no
+component, product or field name, and imports no `@byok-sdk/*` package.
 [ADR-056](adr/ADR-0056-desktop-dynamic-reports.md) records the rationale and
 how the desktop app uses it. Since #2975 the admitted surface, its number and
 text checks, block attempts and retries, and the summary envelope belong to
@@ -6826,18 +6827,13 @@ The desktop Host accepts up to four successful patches per Turn and accepts
 model patches while the report's revision is below 100. Single-block retry
 uses the existing per-block attempt limit.
 
-The golden fixtures (layouts, one invalid case per structural rule, and patches) are published as
-`@byok-sdk/protocol/report-layout/testing`
-(`packages/protocol/src/report-layout-testing.ts`). It is the only copy: every
-L1 host, including downstream ones, imports it and runs it unchanged rather
-than keeping its own. It is for test use only: import it from test code,
-never from runtime code. No runtime entry imports it, so it never reaches a
-runtime bundle, and `report-layout-testing-boundary.test.ts` fails if any
-workspace runtime source imports it. A downstream that resolves
-`@byok-sdk/protocol` only for tests should declare it in `devDependencies`;
-one that already depends on it at runtime needs nothing extra. The
-provider-facing JSON Schemas are the goldens `report-layout.schema.json` and
-`report-patch.schema.json` in `packages/protocol/src/__tests__/golden/`.
+The golden fixtures (layouts, one invalid case per structural rule, and patches) are in
+`examples/desktop-bot-app/src/reports/layout/testing.ts`. It is the only copy, and it is
+for test use only: import it from test code, never from runtime code. No runtime entry
+imports it, so it never reaches a runtime bundle, and `testing-boundary.test.ts` beside it
+fails if any workspace runtime source imports it. The provider-facing JSON Schemas are the
+goldens `report-layout.schema.json` and `report-patch.schema.json` in the `golden/` folder
+beside it.
 
 ### Desktop generative UI on gen-ui (#2975)
 
@@ -6849,7 +6845,7 @@ renderer draws the A2UI surfaces gen-ui projects for its catalogs.
   `compose_report`, `patch_report` and `read_report` with their names,
   results and error codes (ADR-068 O1 (b)). Each tool's translator sits beside
   its argument schema: `render_widget` in the desktop Host, the report tools in
-  `@byok-sdk/protocol/report-layout`. One table maps gen-ui admission codes to
+  `src/reports/layout`. One table maps gen-ui admission codes to
   the tool codes; a code a translator never lets through fails closed. The
   `render_widget` argument shapes carry only what the installed catalogs draw:
   a form field is a preset `select` (a yes/no question is a two-option
@@ -7117,7 +7113,7 @@ Windows SEA qualification requires the actual Windows CI process-ownership fixtu
 role for every published bin (`bins`: `cli`, `reserved-helper`, `pi-host`, or
 `provider-launcher` for the keys custody launcher), the three single-file formats
 (`formats`: ESM, CommonJS, SEA) and their shared asset layout. A new bin without a
-role fails CI. `@byok-sdk/client/packaging` is the build-time helper:
+role fails CI. `@byok-sdk/cli/packaging` is the build-time helper:
 `byokSdkPackaging` (an esbuild plugin with no esbuild dependency) sets each
 format's module `require` or `import.meta.url` and fails the build on any empty
 `import.meta` except the reviewed third-party `sdkBundleImportMetaExemptions`.
@@ -7410,7 +7406,7 @@ live task tool approval through
 ### Recommended host layout
 
 `resolveHostLayout({ productId, productName, platform?, homeDir?, env? })`
-from `@byok-sdk/client/host-layout` returns the recommended local directories of a Host product. It is pure (no
+from `@byok-sdk/device/host-layout` returns the recommended local directories of a Host product. It is pure (no
 file is read or created), so an installer can call it for any of `darwin`,
 `linux` and `win32`. It is the only definition of these paths:
 `DeviceStore.resolveDir`, `byok-agent service install` and
