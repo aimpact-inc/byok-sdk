@@ -48,7 +48,7 @@ function channelShell(calls: Call[], channels: ChannelSummary[], post: (params: 
         calls.push({ method, params });
         if (method === "keys.list") return [];
         if (method === "board.view") {
-          return { bots: BOTS, roles: [], models: [], channels: [], needsYou: 0, busy: false, ...(params?.botId ? mainThread(params.botId) : {}) };
+          return { bots: BOTS, roles: [], models: [], groups: [], needsYou: 0, busy: false, ...(params?.botId ? mainThread(params.botId) : {}) };
         }
         if (method === "channel.list") return channels;
         if (method === "channel.view") return channelView(channels.find((channel) => channel.id === params.channelId)!);
