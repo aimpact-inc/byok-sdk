@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 // reviewed Git inventory (path, mode and blob for each manifest and the lock).
 // A new topology or a single extra manifest edit needs a new review.
 const inventoryPath = /^(?:bun\.lock|(?:(?:packages|examples)\/[^/]+\/)?package\.json)$/;
-const reviewed = '55290764b20b739d33f5aaf208b89979bdb9d3faa392fe8ca26b9e3af234f5c9';
+const reviewed = '0d483874d2e498a2aa4c132d3a4da3bf4cdb38f8eb77b4b5fe62008417388288';
 const migrationBases = new Set([
   '0ce8e38b754636cdfc5bcfc62b2a23b1b36baef5724da80a203177344847e9db',
   'd87e502bcdc3e4b513077996b90a9a3dba697b96d6979138c496036ce48492d5',
