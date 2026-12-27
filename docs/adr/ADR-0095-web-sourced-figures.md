@@ -10,7 +10,7 @@ appliesTo:
 
 # ADR-0095: Web-sourced figures
 
-> **Source**: the owner approved this direction on 2026-12-27. The pull request that adds this file is its record; merging it approves the text.
+> **Source**: the owner approved this direction on 2026-12-27. [#3614](https://github.com/aimpact-inc/byok-sdk/pull/3614) adds this file; merging it approves the text.
 > **Revises**: [ADR-0053](./ADR-0053-chat-dynamic-widgets.md) D5, D7.4 and § 3, [ADR-0056](./ADR-0056-desktop-dynamic-reports.md) D3, D8, D12, O4, O11 and § 3, [ADR-0058](./ADR-0058-external-effect-tools.md) D1 and D3, [ADR-0068](./ADR-0068-gen-ui-a2ui.md) D3.3, D3.6 and § 4, [ADR-0073](./ADR-0073-desktop-in-app-browser.md) D1, [ADR-0090](./ADR-0090-one-answer-one-object.md) D2 and D7. Each of them links back here.
 > **State**: nothing in this ADR is built. Until the work in § 5 lands, the current rules apply as written.
 

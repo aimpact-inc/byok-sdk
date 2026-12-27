@@ -10,7 +10,7 @@ appliesTo:
 
 # ADR-053：对话动态 widget
 
-> **被 [ADR-0095](./ADR-0095-web-sourced-figures.md) 修订 D5、D7.4 与 §3**（2026-12-27，尚未实现）：除数据工具的结果外，增加第三类「网页来源」。`web_data` 不带 `snapshotRef`，数字由模型以类型化字段连同网页原句给出，Host 核对原句和数字确实在它读到的网页上。
+> **被 [ADR-0095](./ADR-0095-web-sourced-figures.md) 修订 D5、D7.4 与 §3**（2026-12-27，[#3614](https://github.com/aimpact-inc/byok-sdk/pull/3614)，尚未实现）：除数据工具的结果外，增加第三类「网页来源」。`web_data` 不带 `snapshotRef`，数字由模型以类型化字段连同网页原句给出，Host 核对原句和数字确实在它读到的网页上。
 
 > **被 [ADR-0090](./ADR-0090-one-answer-one-object.md) 修订 D2**（2026-12-15，[#3275](https://github.com/aimpact-inc/byok-sdk/issues/3275)）：固定高度只保留给动作卡；回答的数据块在 Turn 结束时一次落定，行内按内容高度显示，被研报引用的卡片收进研报。
 

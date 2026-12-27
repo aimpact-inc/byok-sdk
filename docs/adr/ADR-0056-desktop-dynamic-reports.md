@@ -10,7 +10,7 @@ appliesTo:
 
 # ADR-056：桌面多块动态研报
 
-> **被 [ADR-0095](./ADR-0095-web-sourced-figures.md) 修订 D3、D8、D12、O4、O11 与 §3**（2026-12-27，尚未实现）：研报数据块从「宿主绑定」一类变为「已核实」与「网页来源」两类，后者始终带标记。base 组件仍不能做数据块，也不是证据。
+> **被 [ADR-0095](./ADR-0095-web-sourced-figures.md) 修订 D3、D8、D12、O4、O11 与 §3**（2026-12-27，[#3614](https://github.com/aimpact-inc/byok-sdk/pull/3614)，尚未实现）：研报数据块从「宿主绑定」一类变为「已核实」与「网页来源」两类，后者始终带标记。base 组件仍不能做数据块，也不是证据。
 
 > **修订 2026-12-14（0.54.0，[#3214](https://github.com/aimpact-inc/byok-sdk/pull/3214) / [#3216](https://github.com/aimpact-inc/byok-sdk/pull/3216)）**：L1（`@byok-sdk/protocol/report-layout`）升级为 `dynamic_report.v2`，将核心通用目录 `aimpact-inc/byok/data/v1` 与可选金融扩展 `fin-ui` 解耦（无金融构建不再加载 `fin-ui`）；原延后至 [#2722](https://github.com/Ancienttwo/byok-sdk/issues/2722) 的真实模型检查已在 [ADR-0068](./ADR-0068-gen-ui-a2ui.md) S3 完成并归档于 [`docs/researches/2026-12-12-2968-s3-real-model-checks.md`](../researches/2026-12-12-2968-s3-real-model-checks.md)。
 
