@@ -398,9 +398,9 @@ An embedded Host uses the same implementation:
 
 ```ts
 import { agentServiceDefinition } from '@byok-sdk/cli';
-import { createServiceLifecycle } from '@byok-sdk/platform';
+import { createService } from '@byok-sdk/platform';
 
-const lifecycle = createServiceLifecycle(agentServiceDefinition({
+const lifecycle = createService(agentServiceDefinition({
   config, configPath, agentBin, owner: 'app',
 }));
 const unit = await lifecycle.inspect(); // absent | exact | repairable | foreign

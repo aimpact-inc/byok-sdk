@@ -179,7 +179,7 @@ private D-Bus session, mock manager, system service, or another supervisor.
 Lingering remains enabled only for this disposable runner's lifetime.
 
 The fixture is a harmless Node process independent of pairing and daemon
-network access. The smoke uses the public `createServiceLifecycle` API with
+network access. The smoke uses the public `createService` API with
 `program`, `storeDir`, and `owner`; proves `inspect`, install, stop, start,
 unit/launcher repair, and uninstall; and checks real `systemctl` state,
 enabled registration, MainPID, `/proc` command line, fixture readiness, and

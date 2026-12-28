@@ -21,7 +21,7 @@ assert.ok(process.env.DBUS_SESSION_BUS_ADDRESS, 'DBUS_SESSION_BUS_ADDRESS must i
 // A successful manager query is mandatory; missing user managers never turn into a skip.
 await systemctl('show-environment');
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const { createServiceLifecycle } = await import(pathToFileURL(path.join(repoRoot, 'packages/platform/dist/index.js')).href);
+const { createService } = await import(pathToFileURL(path.join(repoRoot, 'packages/platform/dist/index.js')).href);
 const name = `byok-systemd-smoke-${randomUUID()}`;
 const unit = `${name}.service`;
 const unitPath = path.join(os.homedir(), '.config/systemd/user', unit);
@@ -92,7 +92,7 @@ function assertExited() {
   }
 }
 
-const lifecycle = createServiceLifecycle({
+const lifecycle = createService({
   name, displayName: 'BYOK systemd lifecycle smoke', owner: 'smoke', storeDir,
   logDir: path.join(workDir, 'logs'),
   program: { command: process.execPath, args: [fixturePath, readyPath, name] },
