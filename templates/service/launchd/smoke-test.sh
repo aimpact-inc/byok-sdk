@@ -54,9 +54,9 @@ trap cleanup EXIT
 
 RUNNER="$WORK_DIR/run.mjs"
 cat > "$RUNNER" <<EOF
-import { createServiceLifecycle } from '$PLATFORM_DIST';
+import { createService } from '$PLATFORM_DIST';
 
-const lifecycle = createServiceLifecycle({
+const lifecycle = createService({
   name: '$LABEL',
   displayName: 'BYOK launchd smoke test',
   program: { command: process.execPath, args: ['-e', 'setInterval(() => {}, 60000)'] },

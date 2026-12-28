@@ -2,8 +2,8 @@ import { createLaunchdLifecycle, type LaunchdDeps } from './launchd.js';
 import { createSystemdLifecycle, type SystemdDeps } from './systemd.js';
 import { createWindowsUserLifecycle, type WindowsUserDeps } from './windows-user.js';
 import { createWinswLifecycle, type WinswDeps } from './winsw.js';
-import type { ManagedServiceLifecycle } from './managed-lifecycle.js';
-import type { ServiceDefinition, ServiceLifecycle } from './service-types.js';
+import type { ManagedService } from './managed-lifecycle.js';
+import type { ServiceDefinition, Service } from './service-types.js';
 
 export class UnsupportedServicePlatformError extends Error {
   constructor(platform: string) {
@@ -12,7 +12,7 @@ export class UnsupportedServicePlatformError extends Error {
   }
 }
 
-export interface CreateServiceLifecycleOptions {
+export interface CreateServiceOptions {
   /**
    * Overrides `process.platform` — test-only seam for exercising a
    * specific platform's generator/install logic from any host (combine
@@ -94,12 +94,12 @@ export interface CreateServiceLifecycleOptions {
  * populates correctly with the actual script path being run regardless of
  * how it was invoked, bundled or not.
  */
-export function createServiceLifecycle(def: ServiceDefinition, opts: CreateServiceLifecycleOptions = {}): ServiceLifecycle {
-  return createManagedServiceLifecycle(def, opts);
+export function createService(def: ServiceDefinition, opts: CreateServiceOptions = {}): Service {
+  return createManagedService(def, opts);
 }
 
-/** @internal `createServiceLifecycle` with the owner gate a service installation runs its steps behind. */
-export function createManagedServiceLifecycle(def: ServiceDefinition, opts: CreateServiceLifecycleOptions = {}): ManagedServiceLifecycle {
+/** @internal `createService` with the owner gate a service installation runs its steps behind. */
+export function createManagedService(def: ServiceDefinition, opts: CreateServiceOptions = {}): ManagedService {
   const platform = opts.platform ?? process.platform;
   switch (platform) {
     case 'darwin':

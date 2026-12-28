@@ -1,0 +1,1 @@
+- **Breaking (platform, #3609).** The background service has the name of `byok_platform::service`: `ServiceLifecycle` is `Service`, and `createServiceLifecycle(definition)` is `createService(definition)`. The methods, the unit files, the labels, the paths and the Windows service do not change, so an installed service needs no new installation.

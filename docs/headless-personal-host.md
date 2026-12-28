@@ -164,7 +164,7 @@ WantedBy=multi-user.target
 
 For user-scoped `systemd --user` services (which require
 `loginctl enable-linger <user>` on headless hosts without an active login
-session), `createServiceLifecycle` (platform-dispatched) and
+session), `createService` (platform-dispatched) and
 `generateSystemdUnit` in `@byok-sdk/platform` produce
 `~/.config/systemd/user/<name>.service` with `Restart=always`,
 `RestartPreventExitStatus=0`, and `RestartSec=10`, matching the `byok-agent`

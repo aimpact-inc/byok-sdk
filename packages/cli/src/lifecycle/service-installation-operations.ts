@@ -13,7 +13,7 @@ import {
   readInstallPointer,
   serviceInstallationRecordPath,
 } from '@byok-sdk/platform';
-import type { HeldServiceLifecycle, ManagedServiceLifecycle } from '@byok-sdk/platform';
+import type { HeldService, ManagedService } from '@byok-sdk/platform';
 import type {
   ServiceInstallation,
   ServiceInstallationOptions,
@@ -56,7 +56,7 @@ import { resolveTrusted } from './store-path-identity.js';
 
 export function createServiceInstallationOperations(
   opts: ServiceInstallationOptions,
-  lifecycle: ManagedServiceLifecycle,
+  lifecycle: ManagedService,
   Err: ServiceInstallationErrorCtor,
 ): ServiceInstallation {
   const root = path.resolve(opts.installRoot);
@@ -143,7 +143,7 @@ export function createServiceInstallationOperations(
   }
 
   /** Uninstalls the unit where no `current` exists, so nothing has to go between its two steps. */
-  async function removeUnit(held: HeldServiceLifecycle): Promise<void> {
+  async function removeUnit(held: HeldService): Promise<void> {
     await held.deactivate();
     await held.removeFiles();
   }
@@ -175,7 +175,7 @@ export function createServiceInstallationOperations(
    * `root` (#2001). Always uses the default gate root so installations under
    * different gate roots that share an install root still exclude each other.
    */
-  function rootOwned<T>(operation: (held: HeldServiceLifecycle) => Promise<T>): Promise<T> {
+  function rootOwned<T>(operation: (held: HeldService) => Promise<T>): Promise<T> {
     return lifecycle.owned(async (held) => {
       let gate: PathMutationGate;
       await prepareInstallRoot();

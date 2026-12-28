@@ -3,7 +3,7 @@
 OS platform primitives for device daemons and operator tooling: OS keychain/credential custody, process-group lifecycle and Windows Job Objects (via optional `koffi`), managed service wrappers (launchd, systemd user, WinSW), login shell environment capture, and native Agent memory filesystem helper bindings.
 
 ```ts
-import { createServiceLifecycle, resolveSdkReservedHelperBin } from '@byok-sdk/platform';
+import { createService, resolveSdkReservedHelperBin } from '@byok-sdk/platform';
 ```
 
 Subpaths: `./testing`.

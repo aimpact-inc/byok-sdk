@@ -238,8 +238,7 @@ the rest of the schema. Registry and launcher calls take the
 Host's base `KeyStore` and scope it once with that store's namespace. Native
 credential addresses have the form `<base>.scope.<namespace>.<name>`. Copies
 retain the same identity and credentials. An independently provisioned store
-gets its own identity. The envelope backend does not guarantee concurrent write
-safety across stores.
+gets its own identity.
 
 Stores without a namespace return `PROVIDER_STORE_SCHEMA_STALE`. The Host
 preserves the old database, provisions a current store on a new path and asks
@@ -1720,7 +1719,7 @@ encodes that one rule: launchd `KeepAlive.SuccessfulExit = false`, systemd
 `<onfailure action="restart">`, which fires on a non-zero exit only. A test
 scans `src/bin` and fails on an exit status the contract does not list.
 
-`createServiceLifecycle` is the one service implementation; `byok-agent
+`createService` is the one service implementation; `byok-agent
 install` builds its definition with the same `agentServiceDefinition` an
 embedded Host calls. A unit names only a stable launcher: on macOS and Linux
 `<storeDir>/service/<name>.launcher.sh`, which execs the program; on Windows the
@@ -1770,7 +1769,7 @@ own log, `<logDir>/daemon.log`, rotated by size while it runs at
 `service-stdout.log`/`service-stderr.log` receive only output from before that
 log opens and a fatal error Node prints itself; each service start rotates one over 1 MiB to a single `.1` copy, and
 WinSW rolls its redirect by the same limit (`SERVICE_REDIRECT_LIMITS`).
-`ServiceLifecycle.status()` and `inspectServiceLogs` report the log directory
+`Service.status()` and `inspectServiceLogs` report the log directory
 and every log file's size; the diagnostics snapshot and support bundle carry
 the sizes only.
 

@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { runIdempotent, runOrThrow, type IdempotentAbsence, type Runner } from '../util/exec-runner.js';
 import { defaultRunner } from './platform-command.js';
-import { createManagedLifecycle, type ManagedLifecycleFs, type ManagedServiceLifecycle } from './managed-lifecycle.js';
+import { createManagedLifecycle, type ManagedLifecycleFs, type ManagedService } from './managed-lifecycle.js';
 import { SERVICE_REDIRECT_STDERR_FILENAME, SERVICE_REDIRECT_STDOUT_FILENAME } from './service-log.js';
 import { sanitizeServiceName, type ServiceManagerQuery, type ServiceDefinition } from './service-types.js';
 import { generateServiceLauncher, SERVICE_UNIT_MARKER, serviceLauncherPath } from './service-unit.js';
@@ -190,7 +190,7 @@ WantedBy=default.target
  * systemd user session at all will fail every `systemctl --user` call here
  * with a clear error surfaced from `runOrThrow`, not a silent no-op.
  */
-export function createSystemdLifecycle(def: ServiceDefinition, deps: SystemdDeps = {}, gateRoot?: string): ManagedServiceLifecycle {
+export function createSystemdLifecycle(def: ServiceDefinition, deps: SystemdDeps = {}, gateRoot?: string): ManagedService {
   const run = deps.run ?? defaultRunner;
   const fs = deps.fs ?? fsp;
   const homedir = deps.homedir ?? (() => os.homedir());

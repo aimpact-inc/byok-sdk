@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createServiceLifecycle } from '../lifecycle/create-service-lifecycle';
+import { createService } from '../lifecycle/create-service-lifecycle';
 import { createWindowsUserLifecycle, resolveWindowsUserSid } from '../lifecycle/windows-user';
 import { COMMAND_TIMEOUT_MS, PlatformCommandTimeoutError } from '../util/command-timeouts';
 import { SERVICE_UNIT_MARKER, ServiceUnitError } from '../lifecycle/service-unit';
@@ -39,7 +39,7 @@ function harness(alive: boolean[], stopExit = 0, initial: Record<string, string>
     return { code: 0, stdout: up ? '4242\r\n' : '', stderr: '' };
   });
   fs.writeFile.mockImplementation(async (file: string, content: string) => { events.push(`write:${file}`); fs.files.set(file, content); });
-  const lifecycle = createServiceLifecycle(def(), {
+  const lifecycle = createService(def(), {
     platform: 'win32',
     deps: {
       fs,
@@ -77,13 +77,13 @@ describe('lifecycle/windows-user (#1337)', () => {
   });
 
   it.each(['say "hi"', '100%', 'line\nbreak'])('refuses a program value cmd.exe cannot carry (%j) at construction', (arg) => {
-    expect(() => createServiceLifecycle(def({ program: { command: 'C:\\node.exe', args: [arg] } }), {
+    expect(() => createService(def({ program: { command: 'C:\\node.exe', args: [arg] } }), {
       platform: 'win32', deps: { appData: () => 'C:\\AppData' },
     })).toThrow(/must not contain/);
   });
 
   it('refuses a store path the Startup line would split (& in the user name) at construction', () => {
-    expect(() => createServiceLifecycle(def({ storeDir: 'C:\\Users\\R&D\\.byok\\acme' }), {
+    expect(() => createService(def({ storeDir: 'C:\\Users\\R&D\\.byok\\acme' }), {
       platform: 'win32', deps: { appData: () => 'C:\\AppData' },
     })).toThrow(/must not contain/);
   });
@@ -126,7 +126,7 @@ describe('lifecycle/windows-user (#1337)', () => {
 
   it('#2452: the launcher query skips unreadable command lines and still fails closed on a WMI error', async () => {
     const run = vi.fn(async (): Promise<RunResult> => ({ code: 1, stdout: '', stderr: 'Get-CimInstance : Access denied' }));
-    const lifecycle = createServiceLifecycle(def(), { platform: 'win32', deps: { fs: memoryServiceFs(), run, appData: () => 'C:\\Users\\Jo Smith\\AppData\\Roaming' } });
+    const lifecycle = createService(def(), { platform: 'win32', deps: { fs: memoryServiceFs(), run, appData: () => 'C:\\Users\\Jo Smith\\AppData\\Roaming' } });
     expect(await lifecycle.status()).toMatchObject({ running: false, determinate: false });
     const script = (run.mock.calls[0] as unknown as [string, string[]])[1].at(-1)!;
     expect(script).toMatch(/^\$ErrorActionPreference = 'Stop'; /u);
@@ -203,7 +203,7 @@ describe('lifecycle/windows-user (#1337)', () => {
 
   it('#1971: the default Host stop program runs within the hostStop bound', async () => {
     const stop = { command: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'] };
-    const lifecycle = createServiceLifecycle(def({ windows: { scope: 'user', stop } }), {
+    const lifecycle = createService(def({ windows: { scope: 'user', stop } }), {
       platform: 'win32',
       deps: { fs: memoryServiceFs(), run: vi.fn(async () => ({ code: 0, stdout: '4242', stderr: '' })), appData: () => 'C:\\Users\\Jo Smith\\AppData\\Roaming' },
     });

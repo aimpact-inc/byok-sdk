@@ -7,7 +7,7 @@ import { PassThrough } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
 import type { Daemon, DaemonConfig } from '@byok-sdk/device';
 import type { DeviceEnrollment } from '../../../device/src/daemon/store.js';
-import type { ServiceLifecycle } from '@byok-sdk/platform';
+import type { Service } from '@byok-sdk/platform';
 import { ControlError } from '@byok-sdk/device/internal/cli-control';
 import type { ControlClient } from '@byok-sdk/device/internal/cli-control';
 import type { ConnectControlResult } from '../../../device/src/daemon/control-client.js';
@@ -81,7 +81,7 @@ function fakeLifecycle(status: {
   running: boolean;
   detail: string;
   determinate?: boolean;
-}): Pick<ServiceLifecycle, 'status'> {
+}): Pick<Service, 'status'> {
   return { status: vi.fn().mockResolvedValue({ determinate: true, ...status }) };
 }
 
@@ -573,7 +573,7 @@ describe('bin/commands/unpair: runUnpairCommand', () => {
 
     it('refuses (never calling daemon.unpair()) when the lifecycle\'s status() call itself rejects', async () => {
       const unpair = vi.fn().mockResolvedValue(undefined);
-      const lifecycle: Pick<ServiceLifecycle, 'status'> = { status: vi.fn().mockRejectedValue(new Error('sc.exe not found')) };
+      const lifecycle: Pick<Service, 'status'> = { status: vi.fn().mockRejectedValue(new Error('sc.exe not found')) };
 
       await expect(runUnpairCommand({ unpair }, { confirmed: true, lifecycle })).rejects.toThrow(UnpairUnknownDaemonStateError);
       expect(unpair).not.toHaveBeenCalled();
@@ -581,7 +581,7 @@ describe('bin/commands/unpair: runUnpairCommand', () => {
 
     it('--force proceeds anyway when status() rejects, and still logs the warning', async () => {
       const unpair = vi.fn().mockResolvedValue(undefined);
-      const lifecycle: Pick<ServiceLifecycle, 'status'> = { status: vi.fn().mockRejectedValue(new Error('sc.exe not found')) };
+      const lifecycle: Pick<Service, 'status'> = { status: vi.fn().mockRejectedValue(new Error('sc.exe not found')) };
       const { log, lines } = collectLog();
 
       await runUnpairCommand({ unpair }, { confirmed: true, force: true, lifecycle, log });

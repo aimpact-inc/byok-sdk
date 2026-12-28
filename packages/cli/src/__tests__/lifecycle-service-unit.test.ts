@@ -4,10 +4,10 @@ import { promises as nodeFs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createManagedServiceLifecycle, createServiceLifecycle } from '@byok-sdk/platform';
+import { createManagedService, createService } from '@byok-sdk/platform';
 import { inspectStoreServiceState, inspectStoreServiceStateWith } from '../lifecycle/store-service-state';
 import type { Runner } from '../../../platform/src/util/exec-runner.js';
-import type { ServiceDefinition, ServiceLifecycle } from '@byok-sdk/platform';
+import type { ServiceDefinition, Service } from '@byok-sdk/platform';
 import { type ServiceRegistration, ServiceUnitError } from '@byok-sdk/platform';
 import {
   SERVICE_UNIT_MARKER,
@@ -52,8 +52,8 @@ const PLATFORMS = [
   { platform: 'win32', unitPath: '/tmp/acme-service-unit-test-logs/acme.xml', launcherPath: '/tmp/acme-service-unit-test-logs/acme.exe' },
 ] as const;
 
-function lifecycleFor(platform: NodeJS.Platform, fs: MemoryServiceFs, run: Runner, overrides: Partial<ServiceDefinition> = {}): ServiceLifecycle {
-  return createServiceLifecycle(def(overrides), { platform, deps: { run, fs, homedir: () => '/h', getuid: () => 501 } });
+function lifecycleFor(platform: NodeJS.Platform, fs: MemoryServiceFs, run: Runner, overrides: Partial<ServiceDefinition> = {}): Service {
+  return createService(def(overrides), { platform, deps: { run, fs, homedir: () => '/h', getuid: () => 501 } });
 }
 
 /** Every command succeeds; `launchctl print` reports the job absent, as it is once a bootout has finished. */
@@ -303,7 +303,7 @@ describe.each(PLATFORMS)('lifecycle (#1097) unit classification on $platform', (
 
   it.each(['uninstall', 'held'] as const)('%s removes the unit, the launcher and the owner record; a held deactivate leaves them for removeFiles (#2279)', async (via) => {
     const fs = memoryServiceFs(WINSW_BIN);
-    const lifecycle = createManagedServiceLifecycle(def(), { platform, deps: { run: okRunner(), fs, homedir: () => '/h', getuid: () => 501 } });
+    const lifecycle = createManagedService(def(), { platform, deps: { run: okRunner(), fs, homedir: () => '/h', getuid: () => 501 } });
     await lifecycle.install();
     expect(fs.files.has(OWNER_RECORD)).toBe(true);
     if (via === 'uninstall') await lifecycle.uninstall();
@@ -367,7 +367,7 @@ describe('lifecycle (#1097) owner record', () => {
     const fs = memoryServiceFs({ [OWNER_RECORD]: '{not json' });
     expect(await codeOf(readServiceLifecycleOwner('/store', fs))).toBe('lifecycle_owner_unreadable');
     expect(await codeOf(claimServiceLifecycleOwner({ storeDir: '/s', owner: 'Bad Owner', service: 'x' }, memoryServiceFs()))).toBe('invalid_owner');
-    expect(() => createServiceLifecycle(def({ owner: '' }), { platform: 'linux', deps: { fs: memoryServiceFs() } })).toThrow(ServiceUnitError);
+    expect(() => createService(def({ owner: '' }), { platform: 'linux', deps: { fs: memoryServiceFs() } })).toThrow(ServiceUnitError);
   });
 });
 
@@ -618,7 +618,7 @@ describe.runIf(process.platform === 'darwin')('lifecycle (#1732) gateRoot', () =
             if (!paused) { paused = true; await pauses[index]!.wait(); }
             return okRunner()(...call);
           });
-          return createServiceLifecycle(def(), { platform: 'darwin', gateRoot, deps: { run, fs: memoryServiceFs(), homedir: () => '/h', getuid: () => 501 } }).install();
+          return createService(def(), { platform: 'darwin', gateRoot, deps: { run, fs: memoryServiceFs(), homedir: () => '/h', getuid: () => 501 } }).install();
         });
         // Both are inside their gate at once.
         await Promise.all(pauses.map((pause) => pause.hit));
@@ -634,7 +634,7 @@ describe.runIf(process.platform === 'darwin')('lifecycle (#1732) gateRoot', () =
 
   it('refuses a relative, symlink or foreign-owned root and sets an existing root to 0700', async () => {
     await withRoots(2, async ([target, parent]) => {
-      const install = (gateRoot: string) => createServiceLifecycle(def(), { platform: 'darwin', gateRoot, deps: { run: okRunner(), fs: memoryServiceFs(), homedir: () => '/h', getuid: () => 501 } }).install();
+      const install = (gateRoot: string) => createService(def(), { platform: 'darwin', gateRoot, deps: { run: okRunner(), fs: memoryServiceFs(), homedir: () => '/h', getuid: () => 501 } }).install();
       await expect(install('relative-root')).rejects.toThrow('path mutation gate root must be absolute');
       const link = path.join(parent!, 'link');
       await nodeFs.symlink(target!, link);

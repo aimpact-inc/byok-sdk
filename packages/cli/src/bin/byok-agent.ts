@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { type ServiceLifecycle, createServiceLifecycle } from '@byok-sdk/platform';
+import { type Service, createService } from '@byok-sdk/platform';
 import { createDaemon } from '../lifecycle/create-daemon.js';
 import { argValue, ConfigError, hasFlag, loadConfig, positionalArgs, resolveStoreDir } from './config.js';
 import { formatHaltRemedy } from '../diagnostics/format.js';
@@ -273,10 +273,10 @@ async function main(): Promise<void> {
     // `undefined` and `runUnpairCommand` treats that the same as any other
     // "cannot confirm no daemon is running" state (finding P1 #2 residual):
     // refused by default, bypassable with `--force`.
-    let lifecycle: ServiceLifecycle | undefined;
+    let lifecycle: Service | undefined;
     if (configPath) {
       try {
-        lifecycle = createServiceLifecycle(cliServiceDefinition(config, configPath, rest));
+        lifecycle = createService(cliServiceDefinition(config, configPath, rest));
       } catch {
         lifecycle = undefined;
       }

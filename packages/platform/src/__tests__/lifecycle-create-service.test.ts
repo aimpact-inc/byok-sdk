@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createServiceLifecycle, UnsupportedServicePlatformError } from '../lifecycle/create-service-lifecycle';
+import { createService, UnsupportedServicePlatformError } from '../lifecycle/create-service-lifecycle';
 import type { Runner } from '../util/exec-runner';
 import type { ServiceDefinition } from '../lifecycle/service-types';
 import { memoryServiceFs } from './support/service-fs';
@@ -20,26 +20,26 @@ const fakeFs = memoryServiceFs();
 
 useInProcessServiceLifecycleGate();
 
-describe('lifecycle/create-service-lifecycle: createServiceLifecycle', () => {
+describe('lifecycle/create-service-lifecycle: createService', () => {
   it('dispatches darwin -> launchd (invokes launchctl)', async () => {
     const run = vi.fn<Runner>().mockImplementation(async (_command, args) => (args[0] === 'print'
       ? { code: 113, stdout: '', stderr: 'Could not find service' }
       : { code: 0, stdout: '', stderr: '' }));
-    const lifecycle = createServiceLifecycle(def(), { platform: 'darwin', deps: { run, fs: fakeFs, homedir: () => '/h', getuid: () => 501 } });
+    const lifecycle = createService(def(), { platform: 'darwin', deps: { run, fs: fakeFs, homedir: () => '/h', getuid: () => 501 } });
     await lifecycle.install();
     expect(run).toHaveBeenCalledWith('launchctl', expect.any(Array));
   });
 
   it('dispatches linux -> systemd (invokes systemctl)', async () => {
     const run = vi.fn<Runner>().mockResolvedValue({ code: 0, stdout: '', stderr: '' });
-    const lifecycle = createServiceLifecycle(def(), { platform: 'linux', deps: { run, fs: fakeFs, homedir: () => '/h' } });
+    const lifecycle = createService(def(), { platform: 'linux', deps: { run, fs: fakeFs, homedir: () => '/h' } });
     await lifecycle.install();
     expect(run).toHaveBeenCalledWith('systemctl', expect.any(Array));
   });
 
   it('dispatches win32 -> WinSW (invokes the WinSW exe copy) when windows.winswBin is supplied', async () => {
     const run = vi.fn<Runner>().mockResolvedValue({ code: 0, stdout: '', stderr: '' });
-    const lifecycle = createServiceLifecycle(def({ windows: { winswBin: '/bundled/WinSW.exe' } }), {
+    const lifecycle = createService(def({ windows: { winswBin: '/bundled/WinSW.exe' } }), {
       platform: 'win32',
       deps: { run, fs: fakeFs },
     });
@@ -48,11 +48,11 @@ describe('lifecycle/create-service-lifecycle: createServiceLifecycle', () => {
   });
 
   it('win32 without windows.winswBin throws the WinSW-specific error, surfaced through the dispatcher', () => {
-    expect(() => createServiceLifecycle(def(), { platform: 'win32', deps: { fs: fakeFs } })).toThrow(/windows\.winswBin/);
+    expect(() => createService(def(), { platform: 'win32', deps: { fs: fakeFs } })).toThrow(/windows\.winswBin/);
   });
 
   it('throws UnsupportedServicePlatformError for an unsupported platform', () => {
-    expect(() => createServiceLifecycle(def(), { platform: 'aix' })).toThrow(UnsupportedServicePlatformError);
-    expect(() => createServiceLifecycle(def(), { platform: 'aix' })).toThrow(/no OS service lifecycle for platform "aix"/);
+    expect(() => createService(def(), { platform: 'aix' })).toThrow(UnsupportedServicePlatformError);
+    expect(() => createService(def(), { platform: 'aix' })).toThrow(/no OS service lifecycle for platform "aix"/);
   });
 });

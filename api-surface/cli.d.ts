@@ -470,9 +470,9 @@ export declare function createDaemon(config: DaemonConfig, overrides?: DaemonOve
 export declare function runSdkReservedHelperCommand(argv?: readonly string[]): Promise<boolean>;
 // ==== @byok-sdk/cli dist/lifecycle/service-installation.d.ts ====
 import type { StoreCompatibilityVerdict } from '@byok-sdk/store';
-import { type CreateServiceLifecycleOptions } from '@byok-sdk/platform';
+import { type CreateServiceOptions } from '@byok-sdk/platform';
 import { type ServicePayloadManifest } from '../service-payload-manifest.js';
-import type { ServiceDefinition, ServiceInstallOptions, ServiceLifecycle, ServiceProgram } from '@byok-sdk/platform';
+import type { ServiceDefinition, ServiceInstallOptions, Service, ServiceProgram } from '@byok-sdk/platform';
 // support
 export interface ServiceStoreVerdict {
     readonly store: string;
@@ -507,7 +507,7 @@ export interface ServiceInstallationOptions {
     daemonStores?(): Promise<readonly ServiceDaemonStore[]>;
     stopTimeoutMs?: number;
     verifyPayload?(stagedDir: string, manifest: ServicePayloadManifest): void | Promise<void>;
-    lifecycle?: CreateServiceLifecycleOptions;
+    lifecycle?: CreateServiceOptions;
 }
 // support
 export interface ServiceUpgradeReceipt {
@@ -524,7 +524,7 @@ export interface ServiceUpgradeReceipt {
 }
 // support
 export interface ServiceInstallation {
-    readonly lifecycle: ServiceLifecycle;
+    readonly lifecycle: Service;
     install(payloadDir: string, opts?: ServiceInstallOptions): Promise<void>;
     recover(): Promise<ServiceUpgradeReceipt | undefined>;
     uninstall(): Promise<ServiceUninstallResult>;

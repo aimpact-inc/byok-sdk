@@ -66,13 +66,13 @@ try {
 // what failed the first version of this script in CI on windows-latest).
 // `pathToFileURL` converts a native absolute path to a correct `file://`
 // URL on every platform, which `import()` always accepts.
-const { createServiceLifecycle, ensureSecureDir } = await import(pathToFileURL(platformDistIndex).href);
+const { createService, ensureSecureDir } = await import(pathToFileURL(platformDistIndex).href);
 
 const name = `byok-winsw-smoke-${process.pid}`;
 const workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-winsw-smoke-'));
 const logDir = path.join(workDir, 'logs');
 
-const lifecycle = createServiceLifecycle({
+const lifecycle = createService({
   name,
   displayName: 'BYOK WinSW smoke test',
   program: { command: process.execPath, args: ['-e', 'setInterval(() => {}, 60000)'] },
