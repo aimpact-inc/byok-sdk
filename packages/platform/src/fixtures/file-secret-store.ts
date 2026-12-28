@@ -1,26 +1,21 @@
 import { readFileSync, writeFileSync, existsSync, renameSync } from 'node:fs';
 
 import { assertSecretName, assertSecretNamespace } from '../secret-name';
-import { assertSharedSecretValue, type SecretStore } from '../secret-store';
+import { assertSharedSecretValue, type KeyStore } from '../secret-store';
 
 /**
- * Test-only SecretStore persisted to a JSON file, so a credential written by a
+ * Test-only KeyStore persisted to a JSON file, so a credential written by a
  * child process that is then SIGKILLed is still observable by the parent —
  * the property the crash tests need from a real OS credential store. Every
  * write is a whole-file atomic rename.
  */
-export class FileSecretStore<TName extends string = string> implements SecretStore<TName> {
-  readonly providerLabel = 'test file store';
+export class FileSecretStore<TName extends string = string> implements KeyStore<TName> {
   readonly #path: string;
   readonly #prefix: string;
 
   constructor(path: string, prefix = 'test') {
     this.#path = path;
     this.#prefix = prefix;
-  }
-
-  async available(): Promise<boolean> {
-    return true;
   }
 
   async delete(name: TName): Promise<boolean> {
@@ -32,19 +27,15 @@ export class FileSecretStore<TName extends string = string> implements SecretSto
     return existed;
   }
 
-  async get(name: TName): Promise<string | undefined> {
+  async read(name: TName): Promise<string | undefined> {
     return this.#read()[this.#key(name)];
   }
 
-  async has(name: TName): Promise<boolean> {
-    return (await this.get(name)) !== undefined;
-  }
-
-  scope(namespace: string): SecretStore<TName> {
+  scope(namespace: string): KeyStore<TName> {
     return new FileSecretStore<TName>(this.#path, `${this.#prefix}.scope.${assertSecretNamespace(namespace)}`);
   }
 
-  async set(name: TName, secret: string): Promise<void> {
+  async write(name: TName, secret: string): Promise<void> {
     assertSharedSecretValue(secret);
     const entries = this.#read();
     entries[this.#key(name)] = secret;

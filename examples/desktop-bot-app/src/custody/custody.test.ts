@@ -14,11 +14,7 @@ import {
   SqliteProviderProfileStore,
   modelProviderSecretName,
 } from '@byok-sdk/device';
-import {
-  InMemorySecretStore,
-  LinuxSecretServiceSecretStore,
-  type SecretStore,
-} from '@byok-sdk/platform';
+import { ByokKeysError, InMemoryKeyStore, type KeyStore } from '@byok-sdk/platform';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
 import { MODEL_PROFILES } from '../host/keys/model-profiles.ts';
 import type { ExecutionTemplate } from '@byok-sdk/host';
@@ -47,7 +43,7 @@ beforeEach(async () => {
 afterEach(async () => { await rm(root, { recursive: true, force: true }); });
 
 /** The custody child in process: one request on its stdin, around `runCustody` with an injected store; a refusal rejects with its code. */
-async function custody(secrets: SecretStore<ModelProviderSecretName>, request: CustodyRequest | string, receipts: string[] = []): Promise<CustodyAnswer> {
+async function custody(secrets: KeyStore<ModelProviderSecretName>, request: CustodyRequest | string, receipts: string[] = []): Promise<CustodyAnswer> {
   const stdin = new PassThrough();
   stdin.end(typeof request === 'string' ? request : JSON.stringify(request));
   const receipt: CustodyReceipt = await runCustody(stdin, keysDb, secrets).then(result => ({ ok: true as const, ...result }), refusalReceipt);
@@ -56,13 +52,13 @@ async function custody(secrets: SecretStore<ModelProviderSecretName>, request: C
   return receipt;
 }
 
-async function submitToCustody<C extends CustodyChange>(secrets: SecretStore<ModelProviderSecretName>, change: C, receipts?: string[]): Promise<CustodyStatusOf<C>> {
+async function submitToCustody<C extends CustodyChange>(secrets: KeyStore<ModelProviderSecretName>, change: C, receipts?: string[]): Promise<CustodyStatusOf<C>> {
   const answer = await custody(secrets, change, receipts);
   if (!('status' in answer)) throw new Error('Custody answered a change with a list');
   return answer.status as CustodyStatusOf<C>;
 }
 
-async function listFromCustody(secrets: SecretStore<ModelProviderSecretName>, receipts?: string[]): Promise<readonly ProviderStatus[]> {
+async function listFromCustody(secrets: KeyStore<ModelProviderSecretName>, receipts?: string[]): Promise<readonly ProviderStatus[]> {
   const answer = await custody(secrets, { op: 'list' }, receipts);
   if (!('statuses' in answer)) throw new Error('Custody answered a list with a change');
   return answer.statuses;
@@ -70,7 +66,7 @@ async function listFromCustody(secrets: SecretStore<ModelProviderSecretName>, re
 
 describe('custody child', () => {
   it('commits the profile and key from one stdin request and returns a receipt without the secret', async () => {
-    const secrets = new InMemorySecretStore<ModelProviderSecretName>();
+    const secrets = new InMemoryKeyStore<ModelProviderSecretName>();
     const receipts: string[] = [];
     const status = await submitToCustody(secrets, { op: 'configure', configuration: CONFIGURATION, secret: SECRET });
 
@@ -78,8 +74,8 @@ describe('custody child', () => {
     const store = new SqliteProviderProfileStore({ path: keysDb, readOnly: true });
     const name = modelProviderSecretName('writer');
     try {
-      expect(await secrets.scope(store.credentialNamespaceId).get(name)).toBe(SECRET);
-      expect(await secrets.get(name)).toBeUndefined();
+      expect(await secrets.scope(store.credentialNamespaceId).read(name)).toBe(SECRET);
+      expect(await secrets.read(name)).toBeUndefined();
     } finally {
       await store.close();
     }
@@ -143,14 +139,14 @@ describe('custody child', () => {
   });
 
   it('removes a profile and its key together, and answers whether the store held it (#2840)', async () => {
-    const secrets = new InMemorySecretStore<ModelProviderSecretName>();
+    const secrets = new InMemoryKeyStore<ModelProviderSecretName>();
     const receipts: string[] = [];
     await submitToCustody(secrets, { op: 'configure', configuration: CONFIGURATION, secret: SECRET });
     expect(await submitToCustody(secrets, { op: 'remove', profileRef: 'writer' }, receipts)).toEqual({ profileRef: 'writer', removed: true });
     expect(await listFromCustody(secrets)).toEqual([]);
     const store = new SqliteProviderProfileStore({ path: keysDb, readOnly: true });
     try {
-      expect(await secrets.scope(store.credentialNamespaceId).get(modelProviderSecretName('writer'))).toBeUndefined();
+      expect(await secrets.scope(store.credentialNamespaceId).read(modelProviderSecretName('writer'))).toBeUndefined();
     } finally {
       await store.close();
     }
@@ -163,15 +159,15 @@ describe('custody child', () => {
 
   it('refuses a new profile without its secret even when the OS store still holds one under its ref', async () => {
     // As after start fresh: the keys store moved aside, its secret stayed in the OS store.
-    const secrets = new InMemorySecretStore<ModelProviderSecretName>();
-    await secrets.set(modelProviderSecretName('writer'), SECRET);
+    const secrets = new InMemoryKeyStore<ModelProviderSecretName>();
+    await secrets.write(modelProviderSecretName('writer'), SECRET);
     await expect(submitToCustody(secrets, { op: 'configure', configuration: CONFIGURATION }))
       .rejects.toMatchObject({ code: 'custody_request_invalid' });
     expect(await listFromCustody(secrets)).toEqual([]);
   });
 
   it('lists every stored profile with the registry\'s own secret and pending state, and no secret', async () => {
-    const secrets = new InMemorySecretStore<ModelProviderSecretName>();
+    const secrets = new InMemoryKeyStore<ModelProviderSecretName>();
     expect(await listFromCustody(secrets)).toEqual([]);
     await submitToCustody(secrets, { op: 'configure', configuration: CONFIGURATION, secret: SECRET });
     await submitToCustody(secrets, { op: 'configure', configuration: { ...CONFIGURATION, auth_mode: 'none', profile_ref: 'local' } });
@@ -189,16 +185,16 @@ describe('custody child', () => {
   });
 
   it('fails closed on Linux without secret-tool and names the missing tool', async () => {
-    const missingTool = new LinuxSecretServiceSecretStore<ModelProviderSecretName>({
-      platform: 'linux', commandRunner: async () => { throw Object.assign(new Error('spawn secret-tool ENOENT'), { code: 'ENOENT' }); },
-    });
+    // What the Linux store reports when `secret-tool` is absent (packages/platform/src/secret-store.test.ts).
+    const absent = async (): Promise<never> => { throw new ByokKeysError('KEYCHAIN_UNAVAILABLE', 'spawn secret-tool ENOENT'); };
+    const missingTool: KeyStore<ModelProviderSecretName> = { read: absent, write: absent, delete: absent, scope() { return this; } };
     const refused = submitToCustody(missingTool, { op: 'configure', configuration: CONFIGURATION, secret: SECRET });
     await expect(refused).rejects.toMatchObject({ code: 'KEYCHAIN_UNAVAILABLE', message: expect.stringContaining('install secret-tool') });
   });
 
   it('refuses a malformed request without quoting it', async () => {
     const receipts: string[] = [];
-    await expect(custody(new InMemorySecretStore(), `{"op":"configure","secret":"${SECRET}"`, receipts)).rejects.toMatchObject({ code: 'custody_request_invalid' });
+    await expect(custody(new InMemoryKeyStore(), `{"op":"configure","secret":"${SECRET}"`, receipts)).rejects.toMatchObject({ code: 'custody_request_invalid' });
     expect(JSON.parse(receipts[0]!)).toEqual(refusalReceipt(new CustodyError('custody_request_invalid', 'Request is not JSON')));
   });
 
@@ -210,10 +206,10 @@ describe('custody child', () => {
     const script = `import { existsSync, readFileSync, writeFileSync } from 'node:fs';
       import { runCommand } from '@byok-sdk/platform';
       import { runCustodyCommand } from ${JSON.stringify(path.resolve('src/custody/child.ts'))};
-      const store = { providerLabel: 'test', available: async () => true, delete: async () => false,
-        get: async () => (existsSync(${JSON.stringify(osStore)}) ? readFileSync(${JSON.stringify(osStore)}, 'utf8') : undefined),
-        has: async () => existsSync(${JSON.stringify(osStore)}), scope() { return store; },
-        set: async (_name, secret) => { writeFileSync(${JSON.stringify(`${osStore}.started`)}, ''); await runCommand(process.execPath, ['-e', ${JSON.stringify(helper)}], secret); } };
+      const store = { delete: async () => false,
+        read: async () => (existsSync(${JSON.stringify(osStore)}) ? readFileSync(${JSON.stringify(osStore)}, 'utf8') : undefined),
+        scope() { return store; },
+        write: async (_name, secret) => { writeFileSync(${JSON.stringify(`${osStore}.started`)}, ''); await runCommand(process.execPath, ['-e', ${JSON.stringify(helper)}], secret); } };
       process.exitCode = await runCustodyCommand(${JSON.stringify(keysDb)}, () => store);`;
     await new ProviderProfiles(keysDb).load();
     const child = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['pipe', 'pipe', 'inherit'] });
@@ -221,8 +217,8 @@ describe('custody child', () => {
     child.stdin.end(JSON.stringify({ op: 'configure', configuration: CONFIGURATION, secret: 'sk-first-synthetic' }));
     while (!existsSync(`${osStore}.started`)) await sleep(20);
     const later = new ProviderRegistry({ profileStore: new SqliteProviderProfileStore({ path: keysDb, configurationLockWaitMs: 0 }), secretStore: {
-      providerLabel: 'test', available: async () => true, delete: async () => false, has: async () => existsSync(osStore), scope() { return this; },
-      get: async () => (existsSync(osStore) ? readFileSync(osStore, 'utf8') : undefined), set: async (_name, secret) => writeFileSync(osStore, secret) } });
+      delete: async () => false, scope() { return this; },
+      read: async () => (existsSync(osStore) ? readFileSync(osStore, 'utf8') : undefined), write: async (_name, secret) => writeFileSync(osStore, secret) } });
     try {
       await expect(later.configure(CONFIGURATION, 'sk-later-synthetic')).rejects.toMatchObject({ code: 'PROVIDER_CONFIGURATION_BUSY' });
       await exited;

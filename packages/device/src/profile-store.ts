@@ -14,7 +14,7 @@ import {
 
 /**
  * Storage contract for provider profiles — everything needed to address a
- * provider except the API key, which lives in a {@link SecretStore}.
+ * provider except the API key, which lives in a {@link KeyStore}.
  *
  * Shaped after `@byok-sdk/server`'s `TaskStore` (`packages/server/src/task-store.ts`)
  * as a *pattern*, not a dependency: `keys` must not import `server`, and

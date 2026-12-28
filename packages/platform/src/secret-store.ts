@@ -3,47 +3,24 @@ import { assertSecretName, assertSecretNamespace } from './secret-name.js';
 import { isSharedSecretValue } from './secret-value.js';
 
 /**
- * Storage contract for a single secret entry in an operating-system credential
- * store.
+ * Small secrets by name. A Host may give the SDK its own store.
  *
- * Ported from `aip-main-open@c6a5385` `apps/local-agent/src/index.ts:261-269`
- * with two deliberate changes:
- *
- * 1. `TName` is a generic parameter rather than aip's closed
- *    `KeychainSecretName` union. aip's union names device keys, refresh tokens,
- *    and market-data entries that this package has no business knowing about,
- *    so it stays in aip and consumers pin their own union. The compile-time
- *    closure it provided is replaced at runtime by {@link assertSecretName},
- *    which every implementation must apply on every name it receives.
- * 2. `scope()` is required, not optional. The source made it optional and its
- *    `scopeLocalAgentSecretStore` silently substituted an envelope
- *    implementation when a store did not provide one. Scope-envelope prefixing
- *    has no installed base, so this package removes the implicit substitution:
- *    every store scopes itself, and {@link EnvelopeScopedSecretStore} is a
- *    decorator a caller applies on purpose.
- *
- * A `get` may throw `KEYCHAIN_SECRET_CORRUPTED` only for an entry stored in
- * the SDK's storage-prefix format whose payload does not decode.
- * `ProviderRegistry.replaceSecret` and `configure` overwrite such an entry, so
- * a store a Host injects must report any other decode problem, including a
- * value without the prefix, under another code (such as
- * `KEYCHAIN_SECRET_DECODE_FAILED`); the registry never overwrites those.
+ * An implementation applies {@link assertSecretName} to every name. A `read`
+ * may throw `KEYCHAIN_SECRET_CORRUPTED` only for an entry in the storage format
+ * of the SDK whose payload does not decode. `ProviderRegistry.replaceSecret`
+ * and `configure` overwrite such an entry, so any other decode problem, such as
+ * a value without the prefix, has another code (`KEYCHAIN_SECRET_DECODE_FAILED`);
+ * the registry never overwrites those.
  */
-export interface SecretStore<TName extends string = string> {
-  /** Human-readable backend name, safe to show a user. Never contains a secret. */
-  readonly providerLabel: string;
-  /** Whether this backend can be used on the current machine. Must not throw. */
-  available(): Promise<boolean>;
+export interface KeyStore<TName extends string = string> {
   /** Remove `name`; `false` when it was already absent. */
   delete(name: TName): Promise<boolean>;
   /** Read `name`, or `undefined` when it is absent. */
-  get(name: TName): Promise<string | undefined>;
-  /** Whether `name` currently holds a secret. */
-  has(name: TName): Promise<boolean>;
+  read(name: TName): Promise<string | undefined>;
   /** A view of this store isolated under `namespace`. */
-  scope(namespace: string): SecretStore<TName>;
+  scope(namespace: string): KeyStore<TName>;
   /** Write `secret` at `name`, replacing any existing value. */
-  set(name: TName, secret: string): Promise<void>;
+  write(name: TName, secret: string): Promise<void>;
 }
 
 /**
@@ -90,7 +67,7 @@ export function decodeStrictBase64Utf8(encoded: string): string | undefined {
 }
 
 /**
- * A {@link SecretStore} held in process memory, for tests and for embedders
+ * A {@link KeyStore} held in process memory, for tests and for embedders
  * that supply their own persistence.
  *
  * It keys entries by the same `` `${servicePrefix}.${name}` `` string the OS
@@ -100,10 +77,9 @@ export function decodeStrictBase64Utf8(encoded: string): string | undefined {
  * the platform size ceilings deliberately are not simulated, since they differ
  * per backend.
  */
-export class InMemorySecretStore<TName extends string = string>
-  implements SecretStore<TName>
+export class InMemoryKeyStore<TName extends string = string>
+  implements KeyStore<TName>
 {
-  readonly providerLabel = 'in-memory';
   readonly #entries: Map<string, string>;
   readonly #servicePrefix: string;
 
@@ -118,30 +94,22 @@ export class InMemorySecretStore<TName extends string = string>
     this.#servicePrefix = options.servicePrefix ?? DEFAULT_SECRET_SERVICE_PREFIX;
   }
 
-  available(): Promise<boolean> {
-    return Promise.resolve(true);
-  }
-
   async delete(name: TName): Promise<boolean> {
     return this.#entries.delete(this.#service(name));
   }
 
-  async get(name: TName): Promise<string | undefined> {
+  async read(name: TName): Promise<string | undefined> {
     return this.#entries.get(this.#service(name));
   }
 
-  async has(name: TName): Promise<boolean> {
-    return (await this.get(name)) !== undefined;
-  }
-
-  scope(namespace: string): SecretStore<TName> {
-    return new InMemorySecretStore<TName>({
+  scope(namespace: string): KeyStore<TName> {
+    return new InMemoryKeyStore<TName>({
       entries: this.#entries,
       servicePrefix: `${this.#servicePrefix}.scope.${assertSecretNamespace(namespace)}`,
     });
   }
 
-  async set(name: TName, secret: string): Promise<void> {
+  async write(name: TName, secret: string): Promise<void> {
     const service = this.#service(name);
     assertSharedSecretValue(secret);
     this.#entries.set(service, secret);

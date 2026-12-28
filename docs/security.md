@@ -1465,7 +1465,7 @@ SHA-256, provider uniqueness, and the one-enabled invariant on every read.
 Object bodies, unknown or secret-shaped fields, duplicate providers, stale
 writes, and mismatched write confirmations fail closed. The adapter never
 auto-merges, retries, or dual-writes SQLite. Secrets stay in the local
-`SecretStore`; if a configure call changed a secret before its profile CAS
+`KeyStore`; if a configure call changed a secret before its profile CAS
 failed, the registry restores the previous local value and reports a distinct
 failure if restoration itself fails.
 

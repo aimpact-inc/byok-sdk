@@ -3,6 +3,8 @@ export { runCommand } from './command-runner.js';
 export type { CommandRunner } from './command-runner.js';
 export { BYOK_KEYS_ERROR_CODES, ByokKeysError } from './errors.js';
 export type { ByokKeysErrorCode } from './errors.js';
+export { openKeyStore } from './key-store.js';
+export type { KeyStoreOptions } from './key-store.js';
 export { createManagedServiceLifecycle, createServiceLifecycle } from './lifecycle/create-service-lifecycle.js';
 export type { CreateServiceLifecycleOptions } from './lifecycle/create-service-lifecycle.js';
 export { queryLaunchdService } from './lifecycle/launchd.js';
@@ -37,7 +39,6 @@ export { queryWindowsUserService, resolveWindowsUserSid } from './lifecycle/wind
 export type { WindowsSidResolver } from './lifecycle/windows-user.js';
 export { queryWinswService } from './lifecycle/winsw.js';
 export type { WinswDeps } from './lifecycle/winsw.js';
-export { LinuxSecretServiceSecretStore } from './linux-secret-service.js';
 export {
   RuntimeEnvironmentUnavailableError,
   loginShellSnapshot,
@@ -48,7 +49,6 @@ export {
   windowsLogonRegistry,
 } from './login-shell-environment.js';
 export type { LoginShellSnapshot, ServiceEnvironmentRecord, ServiceEnvironmentStatus } from './login-shell-environment.js';
-export { MacOsKeychainSecretStore } from './macos-keychain.js';
 export {
   AGY_COORDINATOR_STORE,
   acquireAgySessionRetention,
@@ -153,8 +153,8 @@ export { KOFFI } from './sdk-native-assets-pin.js';
 export { loadSdkKoffiAsset } from './sdk-native-assets-runtime.js';
 export { assertSecretName } from './secret-name.js';
 export { sanitizeSecretStoreError, secretStoreCall } from './secret-store-call.js';
-export { DEFAULT_SECRET_SERVICE_PREFIX, InMemorySecretStore } from './secret-store.js';
-export type { SecretStore } from './secret-store.js';
+export { DEFAULT_SECRET_SERVICE_PREFIX, InMemoryKeyStore } from './secret-store.js';
+export type { KeyStore } from './secret-store.js';
 export { MAX_SECRET_BYTES, isPortableSecretValue } from './secret-value.js';
 export { assertNoNulSpawnInput, resolveSystemTool, spawnStartError } from './system-tool.js';
 export { AGENT_MEMORY_HELPER_RELEASE } from './util/agent-memory-helper-release-pin.js';
@@ -218,5 +218,4 @@ export type { InstallPointer, ServiceInstallationRecord } from './util/service-i
 export { runDeviceCommand } from './util/system-command.js';
 export { MAX_TIMER_DELAY_MS, abortableSleep } from './util/timer-delay.js';
 export { releaseAfterFailure, withRelease } from './util/with-release.js';
-export { WindowsCredentialManagerSecretStore } from './windows-credential-manager.js';
 export type { WindowsLogonRegistry, WindowsRegistryString } from './windows-logon-registry.js';

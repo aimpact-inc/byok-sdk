@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { setTimeout as sleepWithAbort } from 'node:timers/promises';
 import type { ChannelPort } from '@byok-sdk/bot-collaboration';
-import type { SecretStore } from '@byok-sdk/platform';
+import type { KeyStore } from '@byok-sdk/platform';
 import type { ImPushDeliveryResult } from '../../bridge/domains/im-push.ts';
 import type { WecomRobotAuth, WecomRobotView } from '../../bridge/domains/wecom-robot.ts';
 import { BridgeError } from '../../bridge/protocol.ts';
@@ -60,7 +60,7 @@ export interface WecomRobotServiceOptions {
   /** Optional brand override for WeCom QR `source`; defaults to official `@wecom/cli` `wecom_cli_external`. */
   readonly qrSource?: string;
   readonly stateFile: string;
-  readonly secrets: Pick<SecretStore<string>, 'get' | 'set' | 'delete'>;
+  readonly secrets: Pick<KeyStore<string>, 'read' | 'write' | 'delete'>;
   readonly credentialName?: string;
   readonly outbox?: ImPushOutbox;
   readonly fetch?: typeof globalThis.fetch;
@@ -183,7 +183,7 @@ function errorKey(error: unknown): string {
 export class WecomRobotService {
   readonly #source: string;
   readonly #stateFile: string;
-  readonly #secrets: Pick<SecretStore<string>, 'get' | 'set' | 'delete'>;
+  readonly #secrets: Pick<KeyStore<string>, 'read' | 'write' | 'delete'>;
   readonly #credentialName: string;
   readonly #outbox?: ImPushOutbox;
   readonly #client: WecomRobotClient;
@@ -519,7 +519,7 @@ export class WecomRobotService {
   }
 
   async #readCredentials(): Promise<WecomRobotCredentials | undefined> {
-    const raw = await this.#secrets.get(this.#credentialName);
+    const raw = await this.#secrets.read(this.#credentialName);
     if (raw === undefined) return undefined;
     try {
       const parsed = asRecord(JSON.parse(raw));
@@ -668,7 +668,7 @@ export class WecomRobotService {
       // R7: store secrets ONLY in OS credential store and persist `unverified` BEFORE probing.
       const saved = await this.#exclusive(async () => {
         if (signal.aborted) return false;
-        await this.#secrets.set(this.#credentialName, JSON.stringify(credentials));
+        await this.#secrets.write(this.#credentialName, JSON.stringify(credentials));
         this.#activeBotId = credentials.botId;
         await this.#commitState({
           ...emptyState(),

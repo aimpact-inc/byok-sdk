@@ -21,7 +21,7 @@ import { readProviderCustodySnapshot } from '../../cli/src/pi-provider-launcher-
 import { modelProviderSecretName } from './provider-credential-store';
 import { SqliteProviderProfileStore } from './sqlite-profile-store';
 import { runCommand } from '@byok-sdk/platform';
-import { WindowsCredentialManagerSecretStore } from '@byok-sdk/platform';
+import { WindowsCredentialManagerSecretStore } from '@byok-sdk/platform/internal';
 
 const ENABLED = process.env.BYOK_TEST_WINDOWS_CREDENTIAL_MANAGER === '1';
 /** The independent probes below start PowerShell and compile; the store itself takes milliseconds. */
@@ -51,15 +51,15 @@ describe.skipIf(!ENABLED)('provider key custody on Windows Credential Manager', 
   }, REAL_BACKEND_TIMEOUT_MS);
 
   it('reports an absent credential as absent (read) and as false (delete)', async () => {
-    await expect(secrets.get('model-absent-probe-api-key')).resolves.toBeUndefined();
+    await expect(secrets.read('model-absent-probe-api-key')).resolves.toBeUndefined();
     await expect(secrets.delete('model-absent-probe-api-key')).resolves.toBe(false);
   }, REAL_BACKEND_TIMEOUT_MS);
 
   it('reads the Win32 error of a failed call from the async callback', async () => {
     const tooLong = new WindowsCredentialManagerSecretStore({ servicePrefix: `${prefix}-${'a'.repeat(33_000)}` });
     // Both calls fail in the RPC to lsass with RPC_S_INVALID_BOUND.
-    await expect(tooLong.get('model-absent-probe-api-key')).rejects.toThrow('win32=1734');
-    await expect(tooLong.set('model-absent-probe-api-key', 'sk-wincred-too-long')).rejects.toThrow('win32=1734');
+    await expect(tooLong.read('model-absent-probe-api-key')).rejects.toThrow('win32=1734');
+    await expect(tooLong.write('model-absent-probe-api-key', 'sk-wincred-too-long')).rejects.toThrow('win32=1734');
   }, REAL_BACKEND_TIMEOUT_MS);
 
   /**
@@ -146,13 +146,13 @@ namespace ByokEntryProbe {
     const secret = 'sk-wincred-format-余额';
     const target = `${prefix}.${name}`;
     try {
-      await secrets.set(name, secret);
+      await secrets.write(name, secret);
       await expect(readIndependently(target)).resolves.toBe(
         `0|1|2|0|||${base64('local-device')}|${base64(secret)}`,
       );
       await secrets.delete(name);
       await expect(independentEntry(`Write('${target}', 'local-device', 'sk-wincred-format-earlier')`)).resolves.toBe('written');
-      await expect(secrets.get(name)).resolves.toBe('sk-wincred-format-earlier');
+      await expect(secrets.read(name)).resolves.toBe('sk-wincred-format-earlier');
     } finally {
       await secrets.delete(name);
     }
@@ -161,8 +161,8 @@ namespace ByokEntryProbe {
   it('applies concurrent writes in call order', async () => {
     const name = 'model-queue-probe-api-key';
     try {
-      await Promise.all(Array.from({ length: 8 }, (_, index) => secrets.set(name, `sk-wincred-queue-${index}`)));
-      await expect(secrets.get(name)).resolves.toBe('sk-wincred-queue-7');
+      await Promise.all(Array.from({ length: 8 }, (_, index) => secrets.write(name, `sk-wincred-queue-${index}`)));
+      await expect(secrets.read(name)).resolves.toBe('sk-wincred-queue-7');
     } finally {
       await secrets.delete(name);
     }
@@ -178,13 +178,13 @@ namespace ByokEntryProbe {
     const first = new WindowsCredentialManagerSecretStore({ servicePrefix: firstPrefix, account: 'local-账' });
     const second = new WindowsCredentialManagerSecretStore({ servicePrefix: secondPrefix, account: 'local-户' });
     try {
-      await first.set(name, 'sk-wincred-unicode-first');
+      await first.write(name, 'sk-wincred-unicode-first');
       await expect(readIndependently(`${firstPrefix}.${name}`)).resolves.toContain(`|${base64('local-账')}|`);
       await expect(readIndependently(`${secondPrefix}.${name}`)).resolves.toBe('win32=1168');
-      await second.set(name, 'sk-wincred-unicode-second');
+      await second.write(name, 'sk-wincred-unicode-second');
       await expect(readIndependently(`${secondPrefix}.${name}`)).resolves.toContain(`|${base64('local-户')}|`);
-      await expect(first.get(name)).resolves.toBe('sk-wincred-unicode-first');
-      await expect(second.get(name)).resolves.toBe('sk-wincred-unicode-second');
+      await expect(first.read(name)).resolves.toBe('sk-wincred-unicode-first');
+      await expect(second.read(name)).resolves.toBe('sk-wincred-unicode-second');
     } finally {
       await first.delete(name).catch(() => false);
       await second.delete(name).catch(() => false);
@@ -192,7 +192,6 @@ namespace ByokEntryProbe {
   }, REAL_BACKEND_TIMEOUT_MS);
 
   it('configures, replaces and deletes a key, and the launcher reads only consistent pairs', async () => {
-    await expect(secrets.available()).resolves.toBe(true);
     const profileStore = new SqliteProviderProfileStore({ path: join(directory, 'provider-profile.sqlite') });
     providerScopes.add(profileStore.credentialNamespaceId);
     const registry = new ProviderRegistry({ profileStore, secretStore: secrets });
@@ -212,7 +211,7 @@ namespace ByokEntryProbe {
       .resolves.toBe('sk-wincred-canary-second');
 
     await expect(registry.delete(PROFILE_REF)).resolves.toBe(true);
-    await expect(secrets.scope(profileStore.credentialNamespaceId).has(modelProviderSecretName(PROFILE_REF))).resolves.toBe(false);
+    await expect(secrets.scope(profileStore.credentialNamespaceId).read(modelProviderSecretName(PROFILE_REF))).resolves.toBeUndefined();
     await registry.close();
   }, REAL_BACKEND_TIMEOUT_MS);
 
@@ -231,9 +230,9 @@ namespace ByokEntryProbe {
         await expect(readProviderCustodySnapshot({ profiles: store, profile, createSecretStore: () => secrets })).resolves.toBe(key);
       }
       await expect(configA.delete(PROFILE_REF)).resolves.toBe(true);
-      await expect(secrets.scope(first.credentialNamespaceId).has(name)).resolves.toBe(false);
-      await expect(secrets.scope(second.credentialNamespaceId).get(name)).resolves.toBe('sk-wincred-namespace-b');
-      await expect(secrets.has(name)).resolves.toBe(false);
+      await expect(secrets.scope(first.credentialNamespaceId).read(name)).resolves.toBeUndefined();
+      await expect(secrets.scope(second.credentialNamespaceId).read(name)).resolves.toBe('sk-wincred-namespace-b');
+      await expect(secrets.read(name)).resolves.toBeUndefined();
     } finally {
       await Promise.all([first.close(), second.close()]);
     }

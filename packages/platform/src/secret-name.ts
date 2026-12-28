@@ -5,7 +5,7 @@ import { ByokKeysError } from './errors.js';
  *
  * The source (`aip-main-open@c6a5385`, `apps/local-agent/src/index.ts:258-268`)
  * closed this set at compile time with the `KeychainSecretName` union, so it
- * needed no runtime check. `SecretStore<TName extends string>` is open by
+ * needed no runtime check. `KeyStore<TName extends string>` is open by
  * design — aip's closed union stays in aip — so the closure moves to runtime.
  *
  * The exclusion that matters is `.`: every backend composes its storage key as

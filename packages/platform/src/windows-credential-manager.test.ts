@@ -104,29 +104,18 @@ beforeEach(() => {
   koffi = new FakeKoffi();
 });
 
-describe('WindowsCredentialManagerSecretStore.available', () => {
-  it('returns false on a non-win32 platform without touching koffi', async () => {
-    const load = vi.spyOn(koffi, 'load');
-    await expect(store({ platform: 'darwin' }).available()).resolves.toBe(false);
-    expect(load).not.toHaveBeenCalled();
-  });
-
-  it('returns true when the credential API binds', async () => {
-    await expect(store().available()).resolves.toBe(true);
-  });
-
+describe('WindowsCredentialManagerSecretStore binding', () => {
   it('fails closed when koffi cannot bind the credential API', async () => {
     const unusable = { load: () => { throw new Error('no advapi32'); }, out: () => 0, pointer: () => 0, struct: () => 0 };
     const subject = store({ koffi: unusable });
-    await expect(subject.available()).resolves.toBe(false);
-    await expect(subject.get('model-openai-api-key')).rejects.toMatchObject({ code: 'CREDENTIAL_MANAGER_UNAVAILABLE' });
+    await expect(subject.read('model-openai-api-key')).rejects.toMatchObject({ code: 'CREDENTIAL_MANAGER_UNAVAILABLE' });
   });
 });
 
 describe('WindowsCredentialManagerSecretStore.get', () => {
   it('reads the generic credential at the target and frees the OS allocation', async () => {
     koffi.queue({ blob: Buffer.from(CANARY) });
-    await expect(store().get('model-openai-api-key')).resolves.toBe(CANARY);
+    await expect(store().read('model-openai-api-key')).resolves.toBe(CANARY);
     expect(koffi.calls[0]?.name).toBe('CredReadW');
     expect(koffi.calls[0]?.args.slice(0, 3)).toEqual([TARGET, 1, 0]);
     expect(koffi.freed).toHaveLength(1);
@@ -134,13 +123,13 @@ describe('WindowsCredentialManagerSecretStore.get', () => {
 
   it('treats ERROR_NOT_FOUND from the callback as an absent secret', async () => {
     koffi.queue(CRED_READ_NOT_FOUND);
-    await expect(store().get('model-openai-api-key')).resolves.toBeUndefined();
+    await expect(store().read('model-openai-api-key')).resolves.toBeUndefined();
     expect(koffi.freed).toHaveLength(0);
   });
 
   it('maps any other Win32 error to CREDENTIAL_MANAGER_READ_FAILED with its code', async () => {
     koffi.queue({ win32: 87 });
-    await expect(store().get('model-openai-api-key')).rejects.toMatchObject({
+    await expect(store().read('model-openai-api-key')).rejects.toMatchObject({
       code: 'CREDENTIAL_MANAGER_READ_FAILED',
       message: expect.stringContaining('win32=87') as string,
     });
@@ -149,7 +138,7 @@ describe('WindowsCredentialManagerSecretStore.get', () => {
   it('round-trips multi-byte utf-8', async () => {
     const secret = 'sk-余额-éà';
     koffi.queue({ blob: Buffer.from(secret) });
-    await expect(store().get('model-openai-api-key')).resolves.toBe(secret);
+    await expect(store().read('model-openai-api-key')).resolves.toBe(secret);
   });
 
   it.each([
@@ -157,7 +146,7 @@ describe('WindowsCredentialManagerSecretStore.get', () => {
     ['empty', Buffer.alloc(0)],
   ])('fails closed when the blob is %s, and still frees it', async (_label, blob) => {
     koffi.queue({ blob });
-    await expect(store().get('model-openai-api-key')).rejects.toThrowError(
+    await expect(store().read('model-openai-api-key')).rejects.toThrowError(
       expect.objectContaining({ code: 'CREDENTIAL_MANAGER_READ_FAILED' }),
     );
     expect(koffi.freed).toHaveLength(1);
@@ -167,7 +156,7 @@ describe('WindowsCredentialManagerSecretStore.get', () => {
 describe('WindowsCredentialManagerSecretStore.set', () => {
   it('writes the entry format of every earlier release, then zeroes the buffer', async () => {
     koffi.queue({});
-    await store().set('model-openai-api-key', CANARY);
+    await store().write('model-openai-api-key', CANARY);
     const call = koffi.calls[0];
     const entry = call?.args[0] as Record<string, unknown> & { CredentialBlob: Buffer };
     expect(call?.name).toBe('CredWriteW');
@@ -191,7 +180,7 @@ describe('WindowsCredentialManagerSecretStore.set', () => {
   it('maps a failed write to CREDENTIAL_MANAGER_WRITE_FAILED', async () => {
     koffi.queue({ win32: 1312 });
     await expect(
-      store().set('model-openai-api-key', CANARY),
+      store().write('model-openai-api-key', CANARY),
     ).rejects.toMatchObject({
       code: 'CREDENTIAL_MANAGER_WRITE_FAILED',
       message: expect.stringContaining('win32=1312') as string,
@@ -207,7 +196,7 @@ describe('WindowsCredentialManagerSecretStore.set', () => {
     ['over 2560 utf-8 bytes via multi-byte characters', '余'.repeat(854)],
   ])('rejects a %s secret before any native call', async (_label, secret) => {
     await expect(
-      store().set('model-openai-api-key', secret),
+      store().write('model-openai-api-key', secret),
     ).rejects.toThrowError(
       expect.objectContaining({ code: 'CREDENTIAL_MANAGER_SECRET_INVALID' }),
     );
@@ -217,7 +206,7 @@ describe('WindowsCredentialManagerSecretStore.set', () => {
   it('accepts a secret of exactly 2560 utf-8 bytes', async () => {
     koffi.queue({});
     await expect(
-      store().set('model-openai-api-key', 'a'.repeat(2_560)),
+      store().write('model-openai-api-key', 'a'.repeat(2_560)),
     ).resolves.toBeUndefined();
   });
 
@@ -225,7 +214,7 @@ describe('WindowsCredentialManagerSecretStore.set', () => {
     koffi.queue({});
     // 853 three-byte characters is 2559 bytes but only 853 characters.
     await expect(
-      store().set('model-openai-api-key', '余'.repeat(853)),
+      store().write('model-openai-api-key', '余'.repeat(853)),
     ).resolves.toBeUndefined();
   });
 });
@@ -280,9 +269,9 @@ describe('WindowsCredentialManagerSecretStore platform and scope', () => {
       const subject = store({ platform: 'darwin' });
       const call =
         operation === 'set'
-          ? subject.set('model-openai-api-key', CANARY)
+          ? subject.write('model-openai-api-key', CANARY)
           : operation === 'get'
-            ? subject.get('model-openai-api-key')
+            ? subject.read('model-openai-api-key')
             : subject.delete('model-openai-api-key');
       await expect(call).rejects.toThrowError(
         expect.objectContaining({ code: 'CREDENTIAL_MANAGER_UNAVAILABLE' }),
@@ -292,7 +281,7 @@ describe('WindowsCredentialManagerSecretStore platform and scope', () => {
   );
 
   it('validates the secret name before any native call', async () => {
-    await expect(store().get('bad name')).rejects.toThrowError(
+    await expect(store().read('bad name')).rejects.toThrowError(
       expect.objectContaining({ code: 'SECRET_NAME_INVALID' }),
     );
     expect(koffi.calls).toHaveLength(0);
@@ -300,7 +289,7 @@ describe('WindowsCredentialManagerSecretStore platform and scope', () => {
 
   it('namespaces a scoped store under .scope.<namespace>', async () => {
     koffi.queue(CRED_READ_NOT_FOUND);
-    await store().scope('acct_00000000').get('model-openai-api-key');
+    await store().scope('acct_00000000').read('model-openai-api-key');
     expect(koffi.calls[0]?.args[0]).toBe(
       `${DEFAULT_SECRET_SERVICE_PREFIX}.scope.acct_00000000.model-openai-api-key`,
     );
@@ -316,13 +305,10 @@ describe('WindowsCredentialManagerSecretStore platform and scope', () => {
     koffi.queue({});
     await store({ account: 'other-account' })
       .scope('acct_00000000')
-      .set('model-openai-api-key', CANARY);
+      .write('model-openai-api-key', CANARY);
     expect(koffi.calls[0]?.args[0]).toMatchObject({ UserName: 'other-account' });
   });
 
-  it('labels itself as the Windows Credential Manager', () => {
-    expect(store().providerLabel).toBe('Windows Credential Manager');
-  });
 });
 
 describe('WindowsCredentialManagerSecretStore native queue', () => {
@@ -341,7 +327,7 @@ describe('WindowsCredentialManagerSecretStore native queue', () => {
 
   it('reports a read that never returns at the deadline, and frees it when it returns late', async () => {
     koffi.queue({ hold: true });
-    const read = store().get('model-openai-api-key');
+    const read = store().read('model-openai-api-key');
     const outcome = expect(read).rejects.toMatchObject({
       code: 'CREDENTIAL_MANAGER_READ_FAILED',
       message: expect.stringContaining('deadline') as string,
@@ -355,7 +341,7 @@ describe('WindowsCredentialManagerSecretStore native queue', () => {
 
   it('zeroes the write buffer when the write returns after its deadline', async () => {
     koffi.queue({ hold: true });
-    const write = store().set('model-openai-api-key', CANARY);
+    const write = store().write('model-openai-api-key', CANARY);
     const outcome = expect(write).rejects.toMatchObject({ code: 'CREDENTIAL_MANAGER_WRITE_FAILED' });
     await vi.advanceTimersByTimeAsync(DEADLINE_MS);
     await outcome;
@@ -367,13 +353,13 @@ describe('WindowsCredentialManagerSecretStore native queue', () => {
 
   it('keeps a newer write behind a late older one across stores, in arrival order', async () => {
     koffi.queue({ hold: true }, {}, {});
-    const older = expect(store().set('model-openai-api-key', 'sk-older')).rejects.toMatchObject({
+    const older = expect(store().write('model-openai-api-key', 'sk-older')).rejects.toMatchObject({
       code: 'CREDENTIAL_MANAGER_WRITE_FAILED',
     });
     await vi.advanceTimersByTimeAsync(DEADLINE_MS);
     await older;
-    const second = store().set('model-openai-api-key', 'sk-second');
-    const third = store({ account: 'other-account' }).scope('acct_00000000').set('model-openai-api-key', 'sk-third');
+    const second = store().write('model-openai-api-key', 'sk-second');
+    const third = store({ account: 'other-account' }).scope('acct_00000000').write('model-openai-api-key', 'sk-third');
     await settled();
     expect(koffi.calls).toHaveLength(1);
     koffi.calls[0]?.complete({});
@@ -383,11 +369,11 @@ describe('WindowsCredentialManagerSecretStore native queue', () => {
 
   it('counts the wait toward the deadline, and an expired call never reaches the OS', async () => {
     koffi.queue({ hold: true }, {});
-    const stuck = expect(store().set('model-openai-api-key', 'sk-stuck')).rejects.toMatchObject({
+    const stuck = expect(store().write('model-openai-api-key', 'sk-stuck')).rejects.toMatchObject({
       code: 'CREDENTIAL_MANAGER_WRITE_FAILED',
     });
     await vi.advanceTimersByTimeAsync(DEADLINE_MS - 1_000);
-    const waiting = expect(store().set('model-openai-api-key', 'sk-waiting')).rejects.toMatchObject({
+    const waiting = expect(store().write('model-openai-api-key', 'sk-waiting')).rejects.toMatchObject({
       message: expect.stringContaining('deadline') as string,
     });
     await vi.advanceTimersByTimeAsync(DEADLINE_MS);
@@ -395,7 +381,7 @@ describe('WindowsCredentialManagerSecretStore native queue', () => {
     koffi.calls[0]?.complete({});
     await settled();
     expect(koffi.calls).toHaveLength(1);
-    await store().set('model-openai-api-key', 'sk-next');
+    await store().write('model-openai-api-key', 'sk-next');
     expect(koffi.calls[1]?.blobAtCall).toBe('sk-next');
   });
 });

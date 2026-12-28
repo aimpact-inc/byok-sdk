@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { setTimeout as sleepWithAbort } from 'node:timers/promises';
 import type { ChannelPort } from '@byok-sdk/bot-collaboration';
-import type { SecretStore } from '@byok-sdk/platform';
+import type { KeyStore } from '@byok-sdk/platform';
 import type {
   DingtalkRobotAuth,
   DingtalkRobotView,
@@ -58,7 +58,7 @@ export interface DingtalkRobotServiceOptions {
   /** Brand-owned DingTalk device registration `source` (`brand.dingtalkRobot?.source`). Absent hides and disables the channel. */
   readonly registrationSource?: string;
   readonly stateFile: string;
-  readonly secrets: Pick<SecretStore<string>, 'get' | 'set' | 'delete'>;
+  readonly secrets: Pick<KeyStore<string>, 'read' | 'write' | 'delete'>;
   readonly credentialName?: string;
   readonly outbox?: ImPushOutbox;
   readonly fetch?: typeof globalThis.fetch;
@@ -181,7 +181,7 @@ function errorKey(error: unknown): string {
 export class DingtalkRobotService {
   readonly #source: string | undefined;
   readonly #stateFile: string;
-  readonly #secrets: Pick<SecretStore<string>, 'get' | 'set' | 'delete'>;
+  readonly #secrets: Pick<KeyStore<string>, 'read' | 'write' | 'delete'>;
   readonly #credentialName: string;
   readonly #outbox?: ImPushOutbox;
   readonly #client: DingtalkRobotClient;
@@ -450,7 +450,7 @@ export class DingtalkRobotService {
   }
 
   async #readCredentials(): Promise<DingtalkRobotCredentials | undefined> {
-    const raw = await this.#secrets.get(this.#credentialName);
+    const raw = await this.#secrets.read(this.#credentialName);
     if (raw === undefined) return undefined;
     try {
       const parsed = asRecord(JSON.parse(raw));
@@ -551,7 +551,7 @@ export class DingtalkRobotService {
       // R7: store secrets ONLY in OS credential store and persist `unverified` BEFORE probing.
       const saved = await this.#exclusive(async () => {
         if (signal.aborted) return false;
-        await this.#secrets.set(this.#credentialName, JSON.stringify(credentials));
+        await this.#secrets.write(this.#credentialName, JSON.stringify(credentials));
         this.#state = {
           ...emptyState(),
           registered: true,

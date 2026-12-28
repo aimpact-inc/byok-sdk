@@ -5,7 +5,7 @@ import { LinuxSecretServiceSecretStore } from './linux-secret-service';
 import { ByokKeysError } from './errors';
 import {
   DEFAULT_SECRET_SERVICE_PREFIX,
-  InMemorySecretStore,
+  InMemoryKeyStore,
   decodeStrictBase64Utf8,
 } from './secret-store';
 import { modelProviderSecretName } from '@byok-sdk/device';
@@ -20,42 +20,40 @@ describe('Linux Secret Service', () => {
   const result = (exitCode = 0, stdout = '', stderr = '') => ({ exitCode, stdout, stderr });
   const store = (commandRunner: CommandRunner) => new LinuxSecretServiceSecretStore({ platform: 'linux', commandRunner });
 
-  it('#2184 keeps NUL account input distinct from unavailable tooling, except the boolean probe', async () => {
+  it('#2184 keeps NUL account input distinct from unavailable tooling', async () => {
     const runner = vi.fn<CommandRunner>(runCommand);
     const subject = new LinuxSecretServiceSecretStore({ platform: 'linux', account: CANARY + NUL, commandRunner: runner });
-    for (const operation of [() => subject.get(name), () => subject.delete(name), () => subject.set(name, 'value')]) {
+    for (const operation of [() => subject.read(name), () => subject.delete(name), () => subject.write(name, 'value')]) {
       const failure = await operation().catch((error: unknown) => error);
       expect(failure).toBeInstanceOf(Error);
       expect(failure).toHaveProperty('message', expect.stringMatching(/^spawn argument [45] contains a NUL byte$/));
       expect(failure).not.toHaveProperty('code');
       expect(String(failure)).not.toContain(CANARY);
     }
-    await expect(subject.available()).resolves.toBe(false);
     expect(runner).not.toHaveBeenCalled();
   });
 
   it('rejects oversized encoded stdin before spawning, including the storage prefix bytes', async () => {
     const runner = vi.fn<CommandRunner>().mockResolvedValue(result());
-    await expect(store(runner).set(name, 'x'.repeat(6144))).rejects.toMatchObject({ code: 'KEYCHAIN_SECRET_INVALID' });
+    await expect(store(runner).write(name, 'x'.repeat(6144))).rejects.toMatchObject({ code: 'KEYCHAIN_SECRET_INVALID' });
     const prefixed = new LinuxSecretServiceSecretStore({ platform: 'linux', commandRunner: runner, storagePrefix: 'é'.repeat(4095) });
-    await expect(prefixed.set(name, 'x')).rejects.toMatchObject({ code: 'KEYCHAIN_SECRET_INVALID' });
+    await expect(prefixed.write(name, 'x')).rejects.toMatchObject({ code: 'KEYCHAIN_SECRET_INVALID' });
     expect(runner).not.toHaveBeenCalled();
-    await store(runner).set(name, 'x'.repeat(6135));
+    await store(runner).write(name, 'x'.repeat(6135));
     expect(Buffer.byteLength(runner.mock.calls[0]![2]!)).toBe(8192);
   });
 
   it.runIf(process.platform !== 'win32')('#2184 distinguishes a signal-killed command from unavailable tooling', async () => {
     const subject = store(() => runCommand(process.execPath, ['-e', 'process.kill(process.pid, "SIGTERM")']));
-    expect(await Promise.allSettled([subject.get(name), subject.delete(name), subject.available()])).toMatchObject([
+    expect(await Promise.allSettled([subject.read(name), subject.delete(name)])).toMatchObject([
       { status: 'rejected', reason: { code: 'KEYCHAIN_READ_FAILED' } },
       { status: 'rejected', reason: { code: 'KEYCHAIN_DELETE_FAILED' } },
-      { status: 'fulfilled', value: false },
     ]);
   });
 
   it('stores the encoded secret only on stdin, including scoped addresses', async () => {
     const runner = vi.fn<CommandRunner>().mockResolvedValue(result());
-    await store(runner).scope('acct_00000000').set(name, CANARY);
+    await store(runner).scope('acct_00000000').write(name, CANARY);
     expect(runner).toHaveBeenCalledWith('secret-tool', [
       'store', `--label=com.byok.keys.scope.acct_00000000.${name}`,
       'service', `com.byok.keys.scope.acct_00000000.${name}`, 'account', 'local-device',
@@ -66,7 +64,7 @@ describe('Linux Secret Service', () => {
 
   it('looks up and decodes a present secret', async () => {
     const runner = vi.fn<CommandRunner>().mockResolvedValue(result(0, `${encoded}\n`));
-    await expect(store(runner).get(name)).resolves.toBe(CANARY);
+    await expect(store(runner).read(name)).resolves.toBe(CANARY);
     expect(runner).toHaveBeenCalledWith('secret-tool', ['lookup', ...attrs], undefined);
   });
 
@@ -76,46 +74,41 @@ describe('Linux Secret Service', () => {
     expect(runner).toHaveBeenCalledWith('secret-tool', ['clear', ...attrs], undefined);
   });
 
-  it('treats empty exit 1 as absent for lookup and clear, with an available service', async () => {
+  it('treats empty exit 1 as absent for lookup and clear', async () => {
     const subject = store(vi.fn<CommandRunner>().mockResolvedValue(result(1)));
-    await expect(subject.get(name)).resolves.toBeUndefined();
-    await expect(subject.has(name)).resolves.toBe(false);
+    await expect(subject.read(name)).resolves.toBeUndefined();
     await expect(subject.delete(name)).resolves.toBe(false);
-    await expect(subject.available()).resolves.toBe(true);
   });
 
   it.each([result(127), result(1, '', CANARY), result(1, CANARY)])(
     'fails closed on unavailable tooling or service without disclosing tool output (%#)', async (failure) => {
       const subject = store(vi.fn<CommandRunner>().mockResolvedValue(failure));
-      for (const operation of [subject.get(name), subject.delete(name), subject.set(name, CANARY)]) {
+      for (const operation of [subject.read(name), subject.delete(name), subject.write(name, CANARY)]) {
         const error = await operation.catch((error: unknown) => error);
         expect(error).toMatchObject({ code: 'KEYCHAIN_UNAVAILABLE' });
         expect(JSON.stringify(error)).not.toContain(CANARY);
         expect(String(error)).not.toContain(CANARY);
       }
-      await expect(subject.available()).resolves.toBe(false);
-    },
+      },
   );
 
   it('does not accept empty exit 1 from store', async () => {
-    await expect(store(vi.fn<CommandRunner>().mockResolvedValue(result(1))).set(name, CANARY))
+    await expect(store(vi.fn<CommandRunner>().mockResolvedValue(result(1))).write(name, CANARY))
       .rejects.toMatchObject({ code: 'KEYCHAIN_UNAVAILABLE' });
   });
 
   it('sanitizes runner failures including trusted resolver failure', async () => {
     const subject = store(async () => { throw new Error(CANARY); });
-    const error = await subject.get(name).catch((error: unknown) => error);
+    const error = await subject.read(name).catch((error: unknown) => error);
     expect(error).toMatchObject({ code: 'KEYCHAIN_UNAVAILABLE' });
     expect(error).not.toHaveProperty('cause');
     expect(String(error)).not.toContain(CANARY);
-    await expect(subject.available()).resolves.toBe(false);
   });
 
   it('refuses other platforms before starting the runner', async () => {
     const runner = vi.fn<CommandRunner>();
     const subject = new LinuxSecretServiceSecretStore({ platform: 'darwin', commandRunner: runner });
-    await expect(subject.available()).resolves.toBe(false);
-    await expect(subject.get(name)).rejects.toMatchObject({ code: 'KEYCHAIN_UNAVAILABLE' });
+    await expect(subject.read(name)).rejects.toMatchObject({ code: 'KEYCHAIN_UNAVAILABLE' });
     expect(runner).not.toHaveBeenCalled();
   });
 
@@ -125,7 +118,7 @@ describe('Linux Secret Service', () => {
     ['byok-b64-v1:', 'KEYCHAIN_SECRET_CORRUPTED'],
   ])(
     'refuses malformed stored secrets (%s)', async (value, code) => {
-      await expect(store(vi.fn<CommandRunner>().mockResolvedValue(result(0, value))).get(name))
+      await expect(store(vi.fn<CommandRunner>().mockResolvedValue(result(0, value))).read(name))
         .rejects.toMatchObject({ code });
     },
   );
@@ -186,38 +179,34 @@ describe('decodeStrictBase64Utf8', () => {
   });
 });
 
-describe('InMemorySecretStore', () => {
-  it('is always available', async () => {
-    await expect(new InMemorySecretStore().available()).resolves.toBe(true);
-  });
-
+describe('InMemoryKeyStore', () => {
   it('stores and reads a secret', async () => {
-    const store = new InMemorySecretStore();
-    await store.set('model-openai-api-key', CANARY);
-    await expect(store.get('model-openai-api-key')).resolves.toBe(CANARY);
-    await expect(store.has('model-openai-api-key')).resolves.toBe(true);
+    const store = new InMemoryKeyStore();
+    await store.write('model-openai-api-key', CANARY);
+    await expect(store.read('model-openai-api-key')).resolves.toBe(CANARY);
+    await expect(store.read('model-openai-api-key')).resolves.toEqual(expect.any(String));
   });
 
   it('reports an absent secret as undefined', async () => {
-    const store = new InMemorySecretStore();
-    await expect(store.get('model-openai-api-key')).resolves.toBeUndefined();
-    await expect(store.has('model-openai-api-key')).resolves.toBe(false);
+    const store = new InMemoryKeyStore();
+    await expect(store.read('model-openai-api-key')).resolves.toBeUndefined();
+    await expect(store.read('model-openai-api-key')).resolves.toBeUndefined();
   });
 
   it('returns false when deleting an absent secret and true when deleting a present one', async () => {
-    const store = new InMemorySecretStore();
+    const store = new InMemoryKeyStore();
     await expect(store.delete('model-openai-api-key')).resolves.toBe(false);
-    await store.set('model-openai-api-key', CANARY);
+    await store.write('model-openai-api-key', CANARY);
     await expect(store.delete('model-openai-api-key')).resolves.toBe(true);
-    await expect(store.get('model-openai-api-key')).resolves.toBeUndefined();
+    await expect(store.read('model-openai-api-key')).resolves.toBeUndefined();
   });
 
   it('validates the name on every operation, failing closed', async () => {
-    const store = new InMemorySecretStore();
-    await expect(store.get('bad name')).rejects.toThrowError(
+    const store = new InMemoryKeyStore();
+    await expect(store.read('bad name')).rejects.toThrowError(
       expect.objectContaining({ code: 'SECRET_NAME_INVALID' }),
     );
-    await expect(store.set('bad name', CANARY)).rejects.toThrowError(
+    await expect(store.write('bad name', CANARY)).rejects.toThrowError(
       expect.objectContaining({ code: 'SECRET_NAME_INVALID' }),
     );
     await expect(store.delete('bad name')).rejects.toThrowError(
@@ -231,17 +220,17 @@ describe('InMemorySecretStore', () => {
     ['carriage return', `sk-a\rb`],
     ['null byte', `sk-a${NUL}b`],
   ])('rejects a %s secret value', async (_label, secret) => {
-    const store = new InMemorySecretStore();
-    await expect(store.set('model-openai-api-key', secret)).rejects.toThrowError(
+    const store = new InMemoryKeyStore();
+    await expect(store.write('model-openai-api-key', secret)).rejects.toThrowError(
       expect.objectContaining({ code: 'SECRET_VALUE_INVALID' }),
     );
   });
 
   it('throws a ByokKeysError for an invalid value', async () => {
-    const store = new InMemorySecretStore();
+    const store = new InMemoryKeyStore();
     let thrown: unknown;
     try {
-      await store.set('model-openai-api-key', '');
+      await store.write('model-openai-api-key', '');
     } catch (error) {
       thrown = error;
     }
@@ -249,36 +238,36 @@ describe('InMemorySecretStore', () => {
   });
 
   it('isolates a scoped view from the unscoped store', async () => {
-    const store = new InMemorySecretStore();
+    const store = new InMemoryKeyStore();
     const scoped = store.scope('acct_00000000');
-    await store.set('model-openai-api-key', 'unscoped');
-    await scoped.set('model-openai-api-key', 'scoped');
-    await expect(store.get('model-openai-api-key')).resolves.toBe('unscoped');
-    await expect(scoped.get('model-openai-api-key')).resolves.toBe('scoped');
+    await store.write('model-openai-api-key', 'unscoped');
+    await scoped.write('model-openai-api-key', 'scoped');
+    await expect(store.read('model-openai-api-key')).resolves.toBe('unscoped');
+    await expect(scoped.read('model-openai-api-key')).resolves.toBe('scoped');
   });
 
   it('isolates two sibling scopes from each other', async () => {
-    const store = new InMemorySecretStore();
+    const store = new InMemoryKeyStore();
     const left = store.scope('acct_11111111');
     const right = store.scope('acct_22222222');
-    await left.set('model-openai-api-key', 'left');
-    await right.set('model-openai-api-key', 'right');
-    await expect(left.get('model-openai-api-key')).resolves.toBe('left');
-    await expect(right.get('model-openai-api-key')).resolves.toBe('right');
+    await left.write('model-openai-api-key', 'left');
+    await right.write('model-openai-api-key', 'right');
+    await expect(left.read('model-openai-api-key')).resolves.toBe('left');
+    await expect(right.read('model-openai-api-key')).resolves.toBe('right');
     await expect(left.delete('model-openai-api-key')).resolves.toBe(true);
-    await expect(right.get('model-openai-api-key')).resolves.toBe('right');
+    await expect(right.read('model-openai-api-key')).resolves.toBe('right');
   });
 
   it('nests scopes', async () => {
-    const store = new InMemorySecretStore();
+    const store = new InMemoryKeyStore();
     const nested = store.scope('acct_00000000').scope('workspace0');
-    await nested.set('model-openai-api-key', 'nested');
-    await expect(store.get('model-openai-api-key')).resolves.toBeUndefined();
-    await expect(nested.get('model-openai-api-key')).resolves.toBe('nested');
+    await nested.write('model-openai-api-key', 'nested');
+    await expect(store.read('model-openai-api-key')).resolves.toBeUndefined();
+    await expect(nested.read('model-openai-api-key')).resolves.toBe('nested');
   });
 
   it('validates the namespace when scoping, failing closed', () => {
-    const store = new InMemorySecretStore();
+    const store = new InMemoryKeyStore();
     expect(() => store.scope('short')).toThrowError(
       expect.objectContaining({ code: 'SECRET_NAMESPACE_INVALID' }),
     );
@@ -286,18 +275,15 @@ describe('InMemorySecretStore', () => {
 
   it('keys entries by the same service string shape the OS backends use', async () => {
     const entries = new Map<string, string>();
-    const store = new InMemorySecretStore({ entries });
-    await store.set('model-openai-api-key', CANARY);
+    const store = new InMemoryKeyStore({ entries });
+    await store.write('model-openai-api-key', CANARY);
     expect([...entries.keys()]).toEqual([
       `${DEFAULT_SECRET_SERVICE_PREFIX}.model-openai-api-key`,
     ]);
-    await store.scope('acct_00000000').set('model-openai-api-key', 'scoped');
+    await store.scope('acct_00000000').write('model-openai-api-key', 'scoped');
     expect([...entries.keys()]).toContain(
       `${DEFAULT_SECRET_SERVICE_PREFIX}.scope.acct_00000000.model-openai-api-key`,
     );
   });
 
-  it('labels itself so a caller can tell it apart from an OS backend', () => {
-    expect(new InMemorySecretStore().providerLabel).toBe('in-memory');
-  });
 });

@@ -1529,16 +1529,16 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/platform	GROK_HOME_DIRECTORY	const	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	HELD_LOGIN_RESOLUTION	const	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	HeldServiceLifecycle	interface	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	InMemorySecretStore	class	platform	-	-	-	TypeScript only	-	-	aiphabee,salesko	TS-only helper/type/test-double imported by downstream
+@byok-sdk/platform	InMemoryKeyStore	class	platform	-	-	-	TypeScript only	-	-	aiphabee,salesko	TS-only test double imported by downstream
 @byok-sdk/platform	InstallPointer	type	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	JsonRecord	type	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	KOFFI	const	platform	-	-	-	internal	-	-	-	-
+@byok-sdk/platform	KeyStore	interface	platform	byok_platform::key_store::KeyStore	all	-	new shape	done	packages/platform/src/key-store.test.ts#openKeyStore	aiphabee,salesko	read, write and delete as in Rust, with text and promises. An interface: a Host may give its own store. scope() stays: a name has no dot, so it cannot hold a namespace. No key file on Linux.
+@byok-sdk/platform	KeyStoreOptions	interface	platform	-	-	-	TypeScript only	-	-	-	the address of the entries (prefix, account, marker), the keychain file and the koffi module
 @byok-sdk/platform	LaunchdDeps	interface	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	LinuxSecretServiceSecretStore	class	platform	byok_platform::key_store::KeyStore::open_file	linux	-	new shape	open	-	aiphabee	a class for one system; Rust has one KeyStore, and open_file for a key file
 @byok-sdk/platform	LoginShellSnapshot	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	MAX_SECRET_BYTES	const	platform	byok_platform::key_store::MAX_SECRET_BYTES	all	-	rename	-	-	-	proof: both equal 2560
 @byok-sdk/platform	MAX_TIMER_DELAY_MS	const	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	MacOsKeychainSecretStore	class	platform	byok_platform::key_store::KeyStore::open_keychain	macos	-	new shape	open	-	aiphabee,salesko	a class for one system; Rust has one KeyStore, and open_keychain(path) for a named keychain
 @byok-sdk/platform	ManagedServiceLifecycle	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	OS_CREDENTIAL_ENTRY_MAX_BYTES	const	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	OsCredentialEntry	class	platform	-	-	-	internal	-	-	-	-
@@ -1571,7 +1571,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/platform	ScratchRootPathError	class	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	SdkHelperHostConfig	interface	platform	-	-	-	TypeScript only	-	-	aiphabee	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/platform	SdkReservedHelperKind	type	platform	-	-	-	TypeScript only	-	-	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
-@byok-sdk/platform	SecretStore	interface	platform	byok_platform::key_store::KeyStore	all	-	new shape	open	-	aiphabee,salesko	get, set, has, scope and available, with strings; Rust KeyStore has read and write of bytes, delete, file, open, open_file, open_keychain
 @byok-sdk/platform	ServiceDefinition	interface	platform	byok_platform::service::Definition	all	-	new shape	open	-	-	name, storeDir, logDir, owner and windows; Rust Definition has description, program, arguments and directory
 @byok-sdk/platform	ServiceEnvironmentRecord	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	ServiceEnvironmentStatus	type	platform	-	-	-	internal	-	-	-	-
@@ -1587,7 +1586,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/platform	SystemdDeps	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	VERSION_ID	const	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	Win32JobObjectFailure	class	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	WindowsCredentialManagerSecretStore	class	platform	byok_platform::key_store::KeyStore::open	all	-	new shape	open	-	aiphabee	a class for one system; Rust KeyStore::open picks the store of the system
 @byok-sdk/platform	WindowsLogonRegistry	type	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	WindowsRegistryString	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	WindowsSidResolver	type	platform	-	-	-	internal	-	-	-	-
@@ -1657,6 +1655,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/platform	nodeAgentProgram	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	nodeFileScopeIo	const	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	observeProcessTable	function	platform	-	-	-	internal	-	-	-	-
+@byok-sdk/platform	openKeyStore	function	platform	byok_platform::key_store::KeyStore::open	all	-	new shape	done	packages/platform/src/key-store.test.ts#openKeyStore	aiphabee,salesko	Picks the store of the system. keychainPath is KeyStore::open_keychain. Reads nothing: the first call reports a store that cannot be used.
 @byok-sdk/platform	openPrivatePipe	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	ownedProcessGroupRuns	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	pinLiveHome	function	platform	-	-	-	internal	-	-	-	-

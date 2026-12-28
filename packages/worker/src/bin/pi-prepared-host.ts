@@ -371,7 +371,7 @@ interface PreparedProviderRegistration {
  * so without this gate a Host-chosen URL would receive a device secret. The
  * profile the device configured is the only authority on where its own
  * credential may go, and the launcher-minted projection is that profile,
- * written by the process that read the SecretStore, into a directory only it
+ * written by the process that read the KeyStore, into a directory only it
  * and this child can see.
  *
  * Fail closed in every direction: a missing or unreadable projection, an

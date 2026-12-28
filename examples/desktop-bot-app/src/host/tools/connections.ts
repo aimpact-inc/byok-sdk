@@ -8,7 +8,7 @@ import {
   type McpToolsetConnectionResolver,
   isReservedMcpServerName,
 } from '@byok-sdk/runtime';
-import type { SecretStore } from '@byok-sdk/platform';
+import type { KeyStore } from '@byok-sdk/platform';
 import { ToolsetIdSchema } from '@byok-sdk/wire';
 import brand from '../../../brand.config.ts';
 import {
@@ -56,12 +56,12 @@ export class ToolDisconnectError extends Error {
 
 const DEFINITION_SCOPE = 'tool-remote-' + createHash('sha256').update(brand.productId).digest('hex');
 
-export function remoteSecrets(store: SecretStore<string>): RemoteSecrets {
+export function remoteSecrets(store: KeyStore<string>): RemoteSecrets {
   const definitions = store.scope(DEFINITION_SCOPE);
   const tokens = store.scope(TOOL_TOKEN_SCOPE);
   return {
     async definition(revision) {
-      const raw = await definitions.get(revision);
+      const raw = await definitions.read(revision);
       if (raw === undefined) return undefined;
       const value = JSON.parse(raw) as Partial<RemoteDefinition>;
       if (typeof value.url !== 'string' || (value.auth !== 'oauth' && value.auth !== 'token' && value.auth !== 'none')) {
@@ -69,8 +69,8 @@ export function remoteSecrets(store: SecretStore<string>): RemoteSecrets {
       }
       return { url: value.url, auth: value.auth };
     },
-    saveDefinition: (revision, definition) => definitions.set(revision, JSON.stringify(definition)),
-    token: revision => tokens.get(revision),
+    saveDefinition: (revision, definition) => definitions.write(revision, JSON.stringify(definition)),
+    token: revision => tokens.read(revision),
     async remove(revision) {
       let firstError: unknown;
       try { await tokens.delete(revision); } catch (error) { firstError = error; }

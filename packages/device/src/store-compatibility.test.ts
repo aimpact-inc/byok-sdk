@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readSqliteFileUnchanged } from '@byok-sdk/store/sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { InMemorySecretStore } from '@byok-sdk/platform';
+import { InMemoryKeyStore } from '@byok-sdk/platform';
 import {
   listProviderProfileSecretNames,
   removeRetiredProviderCredentials,
@@ -225,8 +225,8 @@ async function currentStore(name = 'profiles.db'): Promise<{ file: string; id: s
 }
 
 async function expectRecoveryRefused(file: string, error: { code: string }): Promise<void> {
-  const base = new InMemorySecretStore();
-  const scoped = new InMemorySecretStore();
+  const base = new InMemoryKeyStore();
+  const scoped = new InMemoryKeyStore();
   const scope = vi.spyOn(base, 'scope').mockReturnValue(scoped);
   const deletions = [vi.spyOn(base, 'delete'), vi.spyOn(scoped, 'delete')];
   const names = listProviderProfileSecretNames(file);
@@ -267,15 +267,15 @@ describeSqlite('offline provider credential recovery', () => {
     editFixture(retired.file, `${insertProfile('openai', 'bearer', 1)}${insertProfile('keyless', 'none')}${pending}`);
     editFixture(active.file, insertProfile('openai'));
     const before = directoryState(dirname(retired.file));
-    const base = new InMemorySecretStore();
+    const base = new InMemoryKeyStore();
     const retiredSecrets = base.scope(retired.id);
     const activeSecrets = base.scope(active.id);
     const names = ['model-keyless-api-key', 'model-openai-api-key', 'model-pending-api-key'];
     for (const name of ['model-openai-api-key', 'model-pending-api-key', 'model-unrelated-api-key']) {
-      await retiredSecrets.set(name, 'retired-key');
+      await retiredSecrets.write(name, 'retired-key');
     }
-    await activeSecrets.set('model-openai-api-key', 'active-key');
-    await base.set('model-openai-api-key', 'base-decoy');
+    await activeSecrets.write('model-openai-api-key', 'active-key');
+    await base.write('model-openai-api-key', 'base-decoy');
 
     expect(await listProviderProfileSecretNames(retired.file)).toEqual(names);
     const scope = vi.spyOn(base, 'scope').mockReturnValueOnce(retiredSecrets);
@@ -283,10 +283,10 @@ describeSqlite('offline provider credential recovery', () => {
     await expect(removeRetiredProviderCredentials(retired.file, base)).resolves.toBeUndefined();
     expect(scope).toHaveBeenCalledExactlyOnceWith(retired.id);
     expect(remove.mock.calls.flat()).toEqual(names);
-    for (const name of names) await expect(retiredSecrets.has(name)).resolves.toBe(false);
-    await expect(retiredSecrets.get('model-unrelated-api-key')).resolves.toBe('retired-key');
-    await expect(activeSecrets.get('model-openai-api-key')).resolves.toBe('active-key');
-    await expect(base.get('model-openai-api-key')).resolves.toBe('base-decoy');
+    for (const name of names) await expect(retiredSecrets.read(name)).resolves.toBeUndefined();
+    await expect(retiredSecrets.read('model-unrelated-api-key')).resolves.toBe('retired-key');
+    await expect(activeSecrets.read('model-openai-api-key')).resolves.toBe('active-key');
+    await expect(base.read('model-openai-api-key')).resolves.toBe('base-decoy');
     expect(directoryState(dirname(retired.file))).toEqual(before);
   });
 
@@ -294,10 +294,10 @@ describeSqlite('offline provider credential recovery', () => {
     const { file, id } = await currentStore();
     for (const ref of ['a', 'b', 'c']) editFixture(file, insertProfile(ref));
     const before = directoryState(dirname(file));
-    const base = new InMemorySecretStore();
+    const base = new InMemoryKeyStore();
     const secrets = base.scope(id);
     const names = ['model-a-api-key', 'model-b-api-key', 'model-c-api-key'];
-    for (const name of names) await secrets.set(name, 'test-credential');
+    for (const name of names) await secrets.write(name, 'test-credential');
     const deleteEntry = secrets.delete.bind(secrets);
     const remove = vi.spyOn(secrets, 'delete').mockImplementationOnce(deleteEntry)
       .mockRejectedValueOnce(new Error('backend echoed test-credential'));
@@ -306,12 +306,12 @@ describeSqlite('offline provider credential recovery', () => {
       code: 'PROVIDER_SECRET_STORE_FAILED', message: 'Provider credential store operation failed',
     });
     expect(remove.mock.calls.flat()).toEqual(names.slice(0, 2));
-    await expect(secrets.has(names[0]!)).resolves.toBe(false);
-    await expect(secrets.has(names[2]!)).resolves.toBe(true);
+    await expect(secrets.read(names[0]!)).resolves.toBeUndefined();
+    await expect(secrets.read(names[2]!)).resolves.toEqual(expect.any(String));
     remove.mockClear();
     await expect(removeRetiredProviderCredentials(file, base)).resolves.toBeUndefined();
     expect(remove.mock.calls.flat()).toEqual(names);
-    for (const name of names) await expect(secrets.has(name)).resolves.toBe(false);
+    for (const name of names) await expect(secrets.read(name)).resolves.toBeUndefined();
     expect(directoryState(dirname(file))).toEqual(before);
   });
 

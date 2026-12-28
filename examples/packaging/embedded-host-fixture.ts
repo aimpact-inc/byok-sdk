@@ -24,7 +24,7 @@ import { bundledSdkHelperHost } from '@byok-sdk/platform';
 import { AgyAdapter } from '@byok-sdk/worker/agy';
 import { parsePiProviderLauncherOptions, runPiProviderLauncher } from '@byok-sdk/cli';
 import { SqliteProviderProfileStore } from '@byok-sdk/device';
-import { InMemorySecretStore } from '@byok-sdk/platform';
+import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { exactProviderProfileBinding, parseModelProviderProfile } from '@byok-sdk/runtime';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { FAKE_CLI_MODEL, FAKE_CLI_REPLY, runFakeAcpCli } from './fake-acp-cli.js';
@@ -156,7 +156,7 @@ async function main(): Promise<void> {
   // A SEA repeats its executable as argv[1], so product arguments start at 2 in every format.
   const args = process.argv.slice(2);
   if (args[0] === LAUNCHER_COMMAND) {
-    process.exitCode = await runPiProviderLauncher(parsePiProviderLauncherOptions(args.slice(1)), { createSecretStore: () => new InMemorySecretStore() });
+    process.exitCode = await runPiProviderLauncher(parsePiProviderLauncherOptions(args.slice(1)), { createSecretStore: () => new InMemoryKeyStore() });
     return;
   }
   if (args[0] === 'host') return host();

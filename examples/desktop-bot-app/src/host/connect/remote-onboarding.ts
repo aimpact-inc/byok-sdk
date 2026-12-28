@@ -19,7 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { CardStart } from '@byok-sdk/bot-collaboration';
 import type { ConfirmableSpec } from '@byok-sdk/bot-collaboration/host-kit';
-import type { SecretStore } from '@byok-sdk/platform';
+import type { KeyStore } from '@byok-sdk/platform';
 import type { Json } from '@byok-sdk/host';
 import { z } from 'zod';
 import { parseHostExternalUrl } from '../external-url.ts';
@@ -132,7 +132,7 @@ export interface RemoteOnboardingServiceDeps {
   readonly productId: string;
   readonly hostStorageRoot: string;
   readonly mobile: MobileRemoteService;
-  readonly secrets: Pick<SecretStore<string>, 'get' | 'set' | 'delete'>;
+  readonly secrets: Pick<KeyStore<string>, 'read' | 'write' | 'delete'>;
   readonly changed: () => void;
   readonly shutdownSignal?: AbortSignal;
   readonly loopbackPort?: () => number | null;
@@ -212,7 +212,7 @@ const PAIRING_URI = /byok-remote:\/\/[^\s"'<>]+/g;
 const SECRET_PARAM = /([?&](?:p|token|secret|key|auth|code)=)[^&\s"'<>]+/gi;
 const BEARER_HEADER = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi;
 
-// SecretStore forbids newline/control characters across OS keychains; store multi-line PEM as canonical single-line base64.
+// KeyStore forbids newline/control characters across OS keychains; store multi-line PEM as canonical single-line base64.
 function encodePemForSecretStore(pem: string): string {
   return Buffer.from(pem, 'utf8').toString('base64');
 }
@@ -1256,7 +1256,7 @@ export class RemoteOnboardingService {
       } else {
         const certKey = remoteTunnelSecretName(this.#deps.productId, 'cloudflare', 'cert');
         const tokenKey = remoteTunnelSecretName(this.#deps.productId, 'cloudflare', 'token');
-        const [rawCert, token] = await Promise.all([this.#deps.secrets.get(certKey), this.#deps.secrets.get(tokenKey)]);
+        const [rawCert, token] = await Promise.all([this.#deps.secrets.read(certKey), this.#deps.secrets.read(tokenKey)]);
         this.#liveSignInDone = decodePemFromSecretStore(rawCert) !== null;
         this.#liveRouteDone = this.#liveSignInDone
           && this.#persisted.tunnelId !== null
@@ -1348,7 +1348,7 @@ export class RemoteOnboardingService {
       throw new RemoteOnboardingError('sign_in_failed', 'Could not check cloudflared');
     }
     const certKey = remoteTunnelSecretName(this.#deps.productId, 'cloudflare', 'cert');
-    const existingCert = decodePemFromSecretStore(await this.#deps.secrets.get(certKey));
+    const existingCert = decodePemFromSecretStore(await this.#deps.secrets.read(certKey));
     if (existingCert !== null) return;
 
     const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'byok-cf-login-'));
@@ -1373,7 +1373,7 @@ export class RemoteOnboardingService {
       if (certPem.length === 0) {
         throw new RemoteOnboardingError('sign_in_failed', 'Cloudflare sign-in did not produce an origin certificate');
       }
-      await this.#deps.secrets.set(certKey, encodePemForSecretStore(certPem));
+      await this.#deps.secrets.write(certKey, encodePemForSecretStore(certPem));
     } finally {
       await rm(tmpDir, { recursive: true, force: true });
     }
@@ -1432,14 +1432,14 @@ export class RemoteOnboardingService {
     }
     const certKey = remoteTunnelSecretName(this.#deps.productId, 'cloudflare', 'cert');
     const tokenKey = remoteTunnelSecretName(this.#deps.productId, 'cloudflare', 'token');
-    const certPem = decodePemFromSecretStore(await this.#deps.secrets.get(certKey));
+    const certPem = decodePemFromSecretStore(await this.#deps.secrets.read(certKey));
     if (certPem === null) {
       throw new RemoteOnboardingError('sign_in_required', 'Sign in to Cloudflare before setting up the tunnel');
     }
 
     let tunnelId = this.#persisted.tunnelId;
     let tunnelName = this.#persisted.tunnelName;
-    let token = await this.#deps.secrets.get(tokenKey);
+    let token = await this.#deps.secrets.read(tokenKey);
     const expectedHostUrl = `https://${hostname}`;
     const needsDnsRoute = this.#persisted.hostUrl !== expectedHostUrl;
 
@@ -1487,7 +1487,7 @@ export class RemoteOnboardingService {
           if (!tokenOut.ok || rawToken.length === 0 || /[\r\n\0]/.test(rawToken)) {
             throw new RemoteOnboardingError('route_failed', 'Could not obtain Cloudflare Tunnel token');
           }
-          await this.#deps.secrets.set(tokenKey, rawToken);
+          await this.#deps.secrets.write(tokenKey, rawToken);
           token = rawToken;
         }
         if (needsDnsRoute) {

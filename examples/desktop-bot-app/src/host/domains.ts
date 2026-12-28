@@ -15,7 +15,7 @@ import type {
 } from '@byok-sdk/device';
 import type { SdkHelperHostConfig } from '@byok-sdk/platform';
 import type { HostMcpToolRule, RuntimeAdapter } from '@byok-sdk/runtime';
-import type { SecretStore } from '@byok-sdk/platform';
+import type { KeyStore } from '@byok-sdk/platform';
 import type { BotRuntimeAccess, ProviderConfiguration } from '@byok-sdk/bot-collaboration';
 import type { AgentMessageInput, BotCollaboration } from '@byok-sdk/bot-collaboration/node';
 import type { CardStart } from '@byok-sdk/bot-collaboration';
@@ -235,7 +235,7 @@ function noWatchDomain(): Promise<HostDomain<WatchMethods>> {
 export interface HostContext {
   readonly daemon: Daemon;
   readonly store: HostStore;
-  readonly secrets: SecretStore<string>;
+  readonly secrets: KeyStore<string>;
   readonly bindMobileRemoteStarter?: (start: (bridge: RemoteBridgeHost) => Promise<void>) => void;
   /** Late-bound guided remote-access onboarding service, bound by connect domain and read by K8 confirm cards. */
   readonly remoteOnboarding?: () => RemoteOnboardingService | undefined;

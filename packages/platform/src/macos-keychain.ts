@@ -6,7 +6,7 @@ import { ByokKeysError } from './errors.js';
 import { assertSecretName, assertSecretNamespace } from './secret-name.js';
 import {
   DEFAULT_SECRET_SERVICE_PREFIX,
-  type SecretStore,
+  type KeyStore,
   decodeStrictBase64Utf8,
 } from './secret-store.js';
 
@@ -40,9 +40,8 @@ export interface MacOsKeychainSecretStoreOptions {
  * operation throws `KEYCHAIN_UNAVAILABLE` rather than degrading to a file.
  */
 export class MacOsKeychainSecretStore<TName extends string = string>
-  implements SecretStore<TName>
+  implements KeyStore<TName>
 {
-  readonly providerLabel = 'macOS Keychain';
   readonly #account: string;
   readonly #commandRunner: CommandRunner;
   readonly #keychainPath: string | undefined;
@@ -58,21 +57,6 @@ export class MacOsKeychainSecretStore<TName extends string = string>
     this.#servicePrefix = options.servicePrefix ?? DEFAULT_SECRET_SERVICE_PREFIX;
     this.#storagePrefix =
       options.storagePrefix ?? DEFAULT_KEYCHAIN_SECRET_STORAGE_PREFIX;
-  }
-
-  async available(): Promise<boolean> {
-    if (this.#platform !== 'darwin') return false;
-    try {
-      const result = await this.#commandRunner('/usr/bin/security', [
-        ...(this.#keychainPath === undefined
-          ? ['default-keychain', '-d', 'user']
-          : ['show-keychain-info', this.#keychainPath]),
-      ]);
-      return result.exitCode === 0;
-    } catch {
-      // Availability is a boolean probe, including when its input is invalid.
-      return false;
-    }
   }
 
   async delete(name: TName): Promise<boolean> {
@@ -96,7 +80,7 @@ export class MacOsKeychainSecretStore<TName extends string = string>
     return true;
   }
 
-  async get(name: TName): Promise<string | undefined> {
+  async read(name: TName): Promise<string | undefined> {
     const service = this.#service(name);
     this.#assertMacOs();
     const result = await this.#invoke('READ', [
@@ -118,11 +102,7 @@ export class MacOsKeychainSecretStore<TName extends string = string>
     return this.#decode(result.stdout.replace(/\r?\n$/u, ''));
   }
 
-  async has(name: TName): Promise<boolean> {
-    return (await this.get(name)) !== undefined;
-  }
-
-  scope(namespace: string): SecretStore<TName> {
+  scope(namespace: string): KeyStore<TName> {
     return new MacOsKeychainSecretStore<TName>({
       account: this.#account,
       commandRunner: this.#commandRunner,
@@ -133,7 +113,7 @@ export class MacOsKeychainSecretStore<TName extends string = string>
     });
   }
 
-  async set(name: TName, secret: string): Promise<void> {
+  async write(name: TName, secret: string): Promise<void> {
     const service = this.#service(name);
     this.#assertMacOs();
     if (

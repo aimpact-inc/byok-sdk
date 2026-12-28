@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { InMemorySecretStore } from '@byok-sdk/platform';
+import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DRIVE_LINK_ORIGINS } from '../../bridge/domains/drive.ts';
 import { GOOGLE_SERVICE_SCOPES, type GoogleLoginEvent, type GoogleService } from '../../bridge/domains/google.ts';
@@ -115,7 +115,7 @@ async function fixture(options: FakeOptions = {}) {
   const store = HostStore.open(':memory:');
   close.push(async () => store.close());
   store.saveBot({ id: 'bot', name: 'Writer', role: 'Writes', persona: 'Concise', model: 'pi' }, () => {});
-  const secrets = new InMemorySecretStore();
+  const secrets = new InMemoryKeyStore();
   const google = new GoogleConnection({
     oauth: new GoogleOAuth({
       clients: CLIENTS, origin: server.url, openBrowser: async url => browser.resolve(url),
@@ -162,7 +162,7 @@ describe('Google Drive Host', () => {
     });
     expect(login).toMatchObject({ status: 200, text: '已連接，可以回到 App 了', terminal: { state: 'succeeded', email: EMAIL } });
     expect(f.g['google.view'](undefined)).toEqual({ state: 'connected', email: EMAIL, services: { drive: true }, login: null });
-    expect(JSON.parse((await f.secrets.get(NAME))!)).toMatchObject({ mode: 'browser', refreshToken: 'refresh-only-in-os' });
+    expect(JSON.parse((await f.secrets.read(NAME))!)).toMatchObject({ mode: 'browser', refreshToken: 'refresh-only-in-os' });
     expect(JSON.stringify(f.store.googleAccount())).not.toContain('refresh-only-in-os');
   });
 
@@ -170,7 +170,7 @@ describe('Google Drive Host', () => {
     const f = await fixture();
     expect(await f.browserSignIn(true)).toMatchObject({ status: 400, terminal: { state: 'failed' } });
     expect(f.calls).toEqual([]);
-    expect(await f.secrets.has(NAME)).toBe(false);
+    expect(await f.secrets.read(NAME)).toBeUndefined();
   });
 
   it('emits the device challenge and increases the Google polling interval on slow_down', async () => {
@@ -188,7 +188,7 @@ describe('Google Drive Host', () => {
     await f.browser.promise;
     expect(await f.g['google.cancel'](undefined)).toMatchObject({ state: 'none', login: null });
     expect(await f.terminal.promise).toEqual({ state: 'cancelled' });
-    expect(await f.secrets.has(NAME)).toBe(false);
+    expect(await f.secrets.read(NAME)).toBeUndefined();
   });
 
   it('includes existing service grants in a new consent request', async () => {
@@ -326,7 +326,7 @@ describe('Google Drive Host', () => {
     f.store.setBotConnector('bot', 'google_drive', true);
     expect(await f.g['google.disconnect'](undefined)).toEqual({ state: 'none', email: null, services: { drive: false }, login: null });
     expect(f.calls.at(-1)).toMatchObject({ path: '/revoke', body: 'token=refresh-only-in-os' });
-    expect(await f.secrets.has(NAME)).toBe(false);
+    expect(await f.secrets.read(NAME)).toBeUndefined();
     expect(f.store.botConnectors('bot')).toEqual([]);
     expect(f.d['drive.view'](undefined)).toEqual({ folderUrl: null, saved: 0, lastSavedAt: null });
     expect(f.d['drive.saved']({ botId: 'bot' })).toEqual([]);

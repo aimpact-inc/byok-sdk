@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { type Daemon, type McpRemoteAuthRequirement, SkillRegistry } from '@byok-sdk/device';
 import type { McpRemoteClient, McpToolsetConfig } from '@byok-sdk/runtime';
-import { InMemorySecretStore } from '@byok-sdk/platform';
+import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { CONFIGURED_SKILLS_MAX_ITEMS, CONFIGURED_TOOLSETS_MAX_ITEMS } from '@byok-sdk/wire';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { storeToolToken } from '../../custody/tool.ts';
@@ -69,7 +69,7 @@ async function setup(
   onTestFinished(() => rm(root, { recursive: true, force: true }));
 
   const grants = new Set<string>();
-  const secrets = new InMemorySecretStore<string>();
+  const secrets = new InMemoryKeyStore<string>();
   const client: McpRemoteClient = {
     serverInfo: () => ({ name: 'fixture', version: '1' }),
     listTools: vi.fn(async () => [{ name: 'ping', inputSchema: { type: 'object' as const } }]),

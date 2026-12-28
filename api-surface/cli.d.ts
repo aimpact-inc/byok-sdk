@@ -689,7 +689,7 @@ export declare function openPersonalHostDevice<TExtension extends Record<string,
 import { type PiLauncherRuntimeEntry } from '@byok-sdk/worker';
 import { type ModelProviderProfile, type ProviderProfileRef } from '@byok-sdk/runtime';
 import { type ExactProviderProfileBinding } from '@byok-sdk/runtime';
-import type { SecretStore } from '@byok-sdk/platform';
+import type { KeyStore } from '@byok-sdk/platform';
 // support
 export interface PiProviderLauncherOptions {
     piBin: string;
@@ -713,7 +713,7 @@ export declare function parsePiProviderLauncherOptions(args: string[]): PiProvid
 export declare function assertPiPreparedProviderProfile(profile: ModelProviderProfile): void;
 // support
 export interface PiProviderLauncherHost {
-    createSecretStore: () => SecretStore;
+    createSecretStore: () => KeyStore;
 }
 export declare function runPiProviderLauncher(options: PiProviderLauncherOptions, host: PiProviderLauncherHost): Promise<number>;
 // ==== @byok-sdk/cli dist/sdk-hosting.d.ts ====

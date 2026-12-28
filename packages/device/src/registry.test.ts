@@ -6,7 +6,7 @@ import { OpenAiCompatibleChatClient } from './openai-client';
 import { InMemoryProviderProfileStore } from './profile-store';
 import type { ProviderProfileStore } from './profile-store';
 import { ProviderRegistry, type ProviderConfiguration } from './registry';
-import { InMemorySecretStore } from '@byok-sdk/platform';
+import { InMemoryKeyStore } from '@byok-sdk/platform';
 import type { ModelProviderSecretName } from './provider-credential-store';
 
 const CANARY = 'sk-canary-registry-0001';
@@ -33,7 +33,7 @@ const ANTHROPIC: ProviderConfiguration = {
   provider_kind: 'anthropic',
 };
 
-let secrets: InMemorySecretStore<ModelProviderSecretName>;
+let secrets: InMemoryKeyStore<ModelProviderSecretName>;
 let profiles: InMemoryProviderProfileStore;
 let clock: number;
 
@@ -45,7 +45,7 @@ const registry = () =>
   });
 
 beforeEach(() => {
-  secrets = new InMemorySecretStore<ModelProviderSecretName>();
+  secrets = new InMemoryKeyStore<ModelProviderSecretName>();
   profiles = new InMemoryProviderProfileStore();
   clock = Date.parse('2026-08-05T00:00:00.000Z');
 });
@@ -75,7 +75,7 @@ describe('ProviderRegistry.configure', () => {
       secret_configured: true,
     });
     expect((await profiles.get('openai'))?.model).toBe('gpt-5.2');
-    await expect(secrets.scope(profiles.credentialNamespaceId).get('model-openai-api-key')).resolves.toBe(CANARY);
+    await expect(secrets.scope(profiles.credentialNamespaceId).read('model-openai-api-key')).resolves.toBe(CANARY);
   });
 
   it('never puts the secret into the profile store', async () => {
@@ -123,7 +123,7 @@ describe('ProviderRegistry.configure', () => {
     await registry().configure(OPENAI, CANARY);
     const status = await registry().configure({ ...OPENAI, model: 'gpt-5.3' });
     expect(status.secret_configured).toBe(true);
-    await expect(secrets.scope(profiles.credentialNamespaceId).get('model-openai-api-key')).resolves.toBe(CANARY);
+    await expect(secrets.scope(profiles.credentialNamespaceId).read('model-openai-api-key')).resolves.toBe(CANARY);
   });
 
   it('fails closed when an authenticating provider has no secret at all', async () => {
@@ -141,7 +141,7 @@ describe('ProviderRegistry.configure', () => {
     await expect(registry().configure(OPENAI, '')).rejects.toThrowError(
       expect.objectContaining({ code: 'PROVIDER_SECRET_EMPTY' }),
     );
-    await expect(secrets.scope(profiles.credentialNamespaceId).has('model-openai-api-key')).resolves.toBe(false);
+    await expect(secrets.scope(profiles.credentialNamespaceId).read('model-openai-api-key')).resolves.toBeUndefined();
   });
 
   it('refuses a secret for an unauthenticated provider', async () => {
@@ -163,7 +163,7 @@ describe('ProviderRegistry.configure', () => {
       base_url: 'http://localhost:11434/v1',
     });
     expect(status.secret_configured).toBe(false);
-    await expect(secrets.scope(profiles.credentialNamespaceId).has('model-openai-api-key')).resolves.toBe(false);
+    await expect(secrets.scope(profiles.credentialNamespaceId).read('model-openai-api-key')).resolves.toBeUndefined();
   });
 
   it('propagates profile validation failures', async () => {
@@ -205,7 +205,7 @@ describe('ProviderRegistry.configure', () => {
     await expect(subject.configure(OPENAI, 'replacement-secret')).rejects.toMatchObject({
       code: 'PROVIDER_PROFILE_CONFLICT',
     });
-    await expect(secrets.scope(profiles.credentialNamespaceId).get('model-openai-api-key')).resolves.toBe(CANARY);
+    await expect(secrets.scope(profiles.credentialNamespaceId).read('model-openai-api-key')).resolves.toBe(CANARY);
     // The failed call restored the previous pair and cleared its own marker.
     await expect(profiles.getPending('openai')).resolves.toBeUndefined();
   });
@@ -253,10 +253,10 @@ describe('ProviderRegistry multi-profile custody', () => {
     await subject.configure(primary, 'sk-primary-canary');
     await subject.configure(backup, 'sk-backup-canary');
 
-    await expect(secrets.scope(profiles.credentialNamespaceId).get('model-openrouter-primary-api-key')).resolves.toBe(
+    await expect(secrets.scope(profiles.credentialNamespaceId).read('model-openrouter-primary-api-key')).resolves.toBe(
       'sk-primary-canary',
     );
-    await expect(secrets.scope(profiles.credentialNamespaceId).get('model-openrouter-backup-api-key')).resolves.toBe(
+    await expect(secrets.scope(profiles.credentialNamespaceId).read('model-openrouter-backup-api-key')).resolves.toBe(
       'sk-backup-canary',
     );
     expect((await subject.get('openrouter-primary'))?.capabilities).toEqual([
@@ -351,7 +351,7 @@ describe('ProviderRegistry lifecycle', () => {
     await subject.configure(OPENAI, CANARY);
     await expect(subject.delete('openai')).resolves.toBe(true);
     await expect(profiles.get('openai')).resolves.toBeUndefined();
-    await expect(secrets.scope(profiles.credentialNamespaceId).has('model-openai-api-key')).resolves.toBe(false);
+    await expect(secrets.scope(profiles.credentialNamespaceId).read('model-openai-api-key')).resolves.toBeUndefined();
   });
 
   it('reports false when deleting a provider that was never configured', async () => {

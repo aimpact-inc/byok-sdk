@@ -25,7 +25,7 @@ import {
   type ModelProviderSecretName,
 } from './provider-credential-store.js';
 import { exactProviderProfileBinding } from '@byok-sdk/runtime';
-import type { SecretStore } from '@byok-sdk/platform';
+import type { KeyStore } from '@byok-sdk/platform';
 import { secretStoreCall } from '@byok-sdk/platform';
 import { MAX_SECRET_BYTES, isPortableSecretValue } from '@byok-sdk/platform';
 
@@ -106,7 +106,7 @@ export interface ProviderRegistryOptions {
   now?: () => Date;
   profileStore: ProviderProfileStore;
   /** Base credential store. The registry adds the profile store’s namespace. */
-  secretStore: SecretStore<ModelProviderSecretName>;
+  secretStore: KeyStore<ModelProviderSecretName>;
 }
 
 /**
@@ -196,7 +196,7 @@ export function providerStatusOf(
  * Both halves of a provider's configuration are written here and nowhere
  * else: the non-secret profile goes to the injected
  * {@link ProviderProfileStore}, the API key goes to the injected
- * {@link SecretStore}.
+ * {@link KeyStore}.
  *
  * Every writer and every credential reader holds the store's configuration
  * lock (`custody.ts`). Writers record a secret-free pending marker before the
@@ -222,7 +222,7 @@ export class ProviderRegistry {
   readonly #fetch: ProviderFetch | undefined;
   readonly #now: () => Date;
   readonly #profiles: ProviderProfileStore;
-  readonly #secrets: SecretStore<ModelProviderSecretName>;
+  readonly #secrets: KeyStore<ModelProviderSecretName>;
 
   constructor(options: ProviderRegistryOptions) {
     this.#fetch = options.fetchImpl;
@@ -283,7 +283,7 @@ export class ProviderRegistry {
           previous === undefined
           || previous.auth_mode === 'none'
           || previous.base_url !== profile.base_url
-          || !(await secretStoreCall(() => this.#secrets.has(secretName)))
+          || (await secretStoreCall(() => this.#secrets.read(secretName))) === undefined
         ) {
           throw new ByokKeysError(
             'PROVIDER_SECRET_MISSING',
@@ -398,7 +398,7 @@ export class ProviderRegistry {
       if ((await this.#profiles.getPending(profile.profile_ref)) !== undefined) {
         throw configurationPendingError();
       }
-      const secret = await secretStoreCall(() => this.#secrets.get(
+      const secret = await secretStoreCall(() => this.#secrets.read(
         modelProviderSecretName(profile.profile_ref),
       ));
       return { profile, secret };
@@ -485,7 +485,7 @@ export class ProviderRegistry {
     let previous: { readable: true; secret: string | undefined } | { readable: false } = { readable: true, secret: undefined };
     if (secret !== undefined) {
       try {
-        previous = { readable: true, secret: await secretStoreCall(() => this.#secrets.get(secretName)) };
+        previous = { readable: true, secret: await secretStoreCall(() => this.#secrets.read(secretName)) };
       } catch (error) {
         if (!(error instanceof ByokKeysError && error.code === 'KEYCHAIN_SECRET_CORRUPTED')) throw error;
         previous = { readable: false };
@@ -497,7 +497,7 @@ export class ProviderRegistry {
       since: this.#now().toISOString(),
     });
     try {
-      if (secret !== undefined) await secretStoreCall(() => this.#secrets.set(secretName, secret));
+      if (secret !== undefined) await secretStoreCall(() => this.#secrets.write(secretName, secret));
       await this.#profiles.commitCustody(commit);
     } catch (cause) {
       // The store reports a commit it made but could not confirm; nothing to roll back.
@@ -508,7 +508,7 @@ export class ProviderRegistry {
           const restore = previous.secret;
           await secretStoreCall(() => restore === undefined
             ? this.#secrets.delete(secretName).then(() => undefined)
-            : this.#secrets.set(secretName, restore));
+            : this.#secrets.write(secretName, restore));
         } catch {
           throw new ByokKeysError(
             'PROVIDER_SECRET_ROLLBACK_FAILED',
@@ -529,7 +529,7 @@ export class ProviderRegistry {
 
   async #state(profileRef: ProviderProfileRef): Promise<{ secretConfigured: boolean; configurationPending: boolean }> {
     return {
-      secretConfigured: await secretStoreCall(() => this.#secrets.has(modelProviderSecretName(profileRef))),
+      secretConfigured: (await secretStoreCall(() => this.#secrets.read(modelProviderSecretName(profileRef)))) !== undefined,
       configurationPending: (await this.#profiles.getPending(profileRef)) !== undefined,
     };
   }

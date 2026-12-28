@@ -10,6 +10,7 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: /^@byok-sdk\/platform$/, replacement: fileURLToPath(new URL("../platform/src/index.ts", import.meta.url)) },
+      { find: /^@byok-sdk\/platform\/internal$/, replacement: fileURLToPath(new URL("../platform/src/internal.ts", import.meta.url)) },
       { find: /^@byok-sdk\/runtime$/, replacement: fileURLToPath(new URL("../runtime/src/index.ts", import.meta.url)) },
       { find: /^@byok-sdk\/device$/, replacement: fileURLToPath(new URL("./src/index.ts", import.meta.url)) },
       { find: /^@byok-sdk\/device\/internal\/cli-control$/, replacement: fileURLToPath(new URL("./src/internal/cli-control.ts", import.meta.url)) },

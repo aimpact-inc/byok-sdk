@@ -39,16 +39,16 @@
 //   GROK_HOME_DIRECTORY -> dist/platform/scratch-held-login.d.ts
 //   HELD_LOGIN_RESOLUTION -> dist/platform/scratch-held-login.d.ts
 //   HeldServiceLifecycle -> dist/lifecycle/managed-lifecycle.d.ts
-//   InMemorySecretStore -> dist/secret-store.d.ts
+//   InMemoryKeyStore -> dist/secret-store.d.ts
 //   InstallPointer -> dist/util/service-installation-record.d.ts
 //   JsonRecord -> dist/platform/json-record.d.ts
 //   KOFFI -> dist/sdk-native-assets-pin.d.ts
+//   KeyStore -> dist/secret-store.d.ts
+//   KeyStoreOptions -> dist/key-store.d.ts
 //   LaunchdDeps -> dist/lifecycle/launchd.d.ts
-//   LinuxSecretServiceSecretStore -> dist/linux-secret-service.d.ts
 //   LoginShellSnapshot -> dist/login-shell-environment.d.ts
 //   MAX_SECRET_BYTES -> dist/secret-value.d.ts
 //   MAX_TIMER_DELAY_MS -> dist/util/timer-delay.d.ts
-//   MacOsKeychainSecretStore -> dist/macos-keychain.d.ts
 //   ManagedServiceLifecycle -> dist/lifecycle/managed-lifecycle.d.ts
 //   OS_CREDENTIAL_ENTRY_MAX_BYTES -> dist/platform/os-credential-entry.d.ts
 //   OsCredentialEntry -> dist/platform/os-credential-entry.d.ts
@@ -81,7 +81,6 @@
 //   ScratchRootPathError -> dist/platform/scratch.d.ts
 //   SdkHelperHostConfig -> dist/platform/sdk-reserved-helper-host.d.ts
 //   SdkReservedHelperKind -> dist/platform/sdk-reserved-helper-host.d.ts
-//   SecretStore -> dist/secret-store.d.ts
 //   ServiceDefinition -> dist/lifecycle/service-types.d.ts
 //   ServiceEnvironmentRecord -> dist/login-shell-environment.d.ts
 //   ServiceEnvironmentStatus -> dist/login-shell-environment.d.ts
@@ -97,7 +96,6 @@
 //   SystemdDeps -> dist/lifecycle/systemd.d.ts
 //   VERSION_ID -> dist/platform/version-id.d.ts
 //   Win32JobObjectFailure -> dist/platform/win32-job-object.d.ts
-//   WindowsCredentialManagerSecretStore -> dist/windows-credential-manager.d.ts
 //   WindowsLogonRegistry -> dist/windows-logon-registry.d.ts
 //   WindowsRegistryString -> dist/windows-logon-registry.d.ts
 //   WindowsSidResolver -> dist/lifecycle/windows-user.d.ts
@@ -167,6 +165,7 @@
 //   nodeAgentProgram -> dist/lifecycle/service-types.d.ts
 //   nodeFileScopeIo -> dist/platform/safe-file.d.ts
 //   observeProcessTable -> dist/platform/process-table.d.ts
+//   openKeyStore -> dist/key-store.d.ts
 //   openPrivatePipe -> dist/util/private-unix-socket.d.ts
 //   ownedProcessGroupRuns -> dist/platform/process-tree.d.ts
 //   pinLiveHome -> dist/login-shell-environment.d.ts
@@ -290,7 +289,6 @@ export declare const BYOK_KEYS_ERROR_CODES: {
     readonly PROVIDER_STORE_SCHEMA_STALE: 'PROVIDER_STORE_SCHEMA_STALE';
     readonly PROVIDER_STORE_UNAVAILABLE: 'PROVIDER_STORE_UNAVAILABLE';
     readonly PROVIDER_URL_INVALID: 'PROVIDER_URL_INVALID';
-    readonly SECRET_ENVELOPE_INVALID: 'SECRET_ENVELOPE_INVALID';
     readonly SECRET_NAME_INVALID: 'SECRET_NAME_INVALID';
     readonly SECRET_NAMESPACE_INVALID: 'SECRET_NAMESPACE_INVALID';
     readonly SECRET_VALUE_INVALID: 'SECRET_VALUE_INVALID';
@@ -301,6 +299,8 @@ export { runCommand } from './command-runner.js';
 export type { CommandRunner } from './command-runner.js';
 export { BYOK_KEYS_ERROR_CODES, ByokKeysError } from './errors.js';
 export type { ByokKeysErrorCode } from './errors.js';
+export { openKeyStore } from './key-store.js';
+export type { KeyStoreOptions } from './key-store.js';
 export { createManagedServiceLifecycle, createServiceLifecycle } from './lifecycle/create-service-lifecycle.js';
 export type { CreateServiceLifecycleOptions } from './lifecycle/create-service-lifecycle.js';
 export { queryLaunchdService } from './lifecycle/launchd.js';
@@ -318,10 +318,8 @@ export { queryWindowsUserService, resolveWindowsUserSid } from './lifecycle/wind
 export type { WindowsSidResolver } from './lifecycle/windows-user.js';
 export { queryWinswService } from './lifecycle/winsw.js';
 export type { WinswDeps } from './lifecycle/winsw.js';
-export { LinuxSecretServiceSecretStore } from './linux-secret-service.js';
 export { RuntimeEnvironmentUnavailableError, loginShellSnapshot, pinLiveHome, serviceEnvironmentStatus, setLoginShellSnapshotSource, setWindowsLogonRegistrySource, windowsLogonRegistry, } from './login-shell-environment.js';
 export type { LoginShellSnapshot, ServiceEnvironmentRecord, ServiceEnvironmentStatus } from './login-shell-environment.js';
-export { MacOsKeychainSecretStore } from './macos-keychain.js';
 export { AGY_COORDINATOR_STORE, acquireAgySessionRetention, agySessionPaths, agySessionStoreOf, brandAgySessionStore, isAgyConversationFileName, } from './platform/agy-session-retention.js';
 export { RuntimeDisposalFailure, isRuntimeDisposalFailure } from './platform/disposal-failure.js';
 export type { RuntimeDisposalFailureInput, RuntimeDisposalStage } from './platform/disposal-failure.js';
@@ -353,8 +351,8 @@ export { KOFFI } from './sdk-native-assets-pin.js';
 export { loadSdkKoffiAsset } from './sdk-native-assets-runtime.js';
 export { assertSecretName } from './secret-name.js';
 export { sanitizeSecretStoreError, secretStoreCall } from './secret-store-call.js';
-export { DEFAULT_SECRET_SERVICE_PREFIX, InMemorySecretStore } from './secret-store.js';
-export type { SecretStore } from './secret-store.js';
+export { DEFAULT_SECRET_SERVICE_PREFIX, InMemoryKeyStore } from './secret-store.js';
+export type { KeyStore } from './secret-store.js';
 export { MAX_SECRET_BYTES, isPortableSecretValue } from './secret-value.js';
 export { assertNoNulSpawnInput, resolveSystemTool, spawnStartError } from './system-tool.js';
 export { AGENT_MEMORY_HELPER_RELEASE } from './util/agent-memory-helper-release-pin.js';
@@ -380,8 +378,17 @@ export type { InstallPointer, ServiceInstallationRecord } from './util/service-i
 export { runDeviceCommand } from './util/system-command.js';
 export { MAX_TIMER_DELAY_MS, abortableSleep } from './util/timer-delay.js';
 export { releaseAfterFailure, withRelease } from './util/with-release.js';
-export { WindowsCredentialManagerSecretStore } from './windows-credential-manager.js';
 export type { WindowsLogonRegistry, WindowsRegistryString } from './windows-logon-registry.js';
+// ==== @byok-sdk/platform dist/key-store.d.ts ====
+import type { KeyStore } from './secret-store.js';
+export interface KeyStoreOptions {
+    servicePrefix?: string;
+    account?: string;
+    storagePrefix?: string;
+    keychainPath?: string;
+    koffi?: unknown;
+}
+export declare function openKeyStore<TName extends string = string>(options?: KeyStoreOptions): KeyStore<TName>;
 // ==== @byok-sdk/platform dist/lifecycle/create-service-lifecycle.d.ts ====
 import { type LaunchdDeps } from './launchd.js';
 import { type SystemdDeps } from './systemd.js';
@@ -607,28 +614,6 @@ export interface WinswDeps {
     fs?: ManagedLifecycleFs & Pick<typeof fsp, 'copyFile'>;
 }
 export declare function queryWinswService(id: string, { run }?: WinswDeps): Promise<ServiceManagerQuery>;
-// ==== @byok-sdk/platform dist/linux-secret-service.d.ts ====
-import { type CommandRunner } from './command-runner.js';
-import { type SecretStore } from './secret-store.js';
-// support
-export interface LinuxSecretServiceSecretStoreOptions {
-    account?: string;
-    commandRunner?: CommandRunner;
-    platform?: NodeJS.Platform;
-    servicePrefix?: string;
-    storagePrefix?: string;
-}
-export declare class LinuxSecretServiceSecretStore<TName extends string = string> implements SecretStore<TName> {
-    #private;
-    readonly providerLabel = "Linux Secret Service";
-    constructor(options?: LinuxSecretServiceSecretStoreOptions);
-    available(): Promise<boolean>;
-    delete(name: TName): Promise<boolean>;
-    get(name: TName): Promise<string | undefined>;
-    has(name: TName): Promise<boolean>;
-    scope(namespace: string): SecretStore<TName>;
-    set(name: TName, secret: string): Promise<void>;
-}
 // ==== @byok-sdk/platform dist/login-shell-environment.d.ts ====
 import { type WindowsLogonRegistry } from './windows-logon-registry.js';
 // support
@@ -664,29 +649,6 @@ export declare class RuntimeEnvironmentUnavailableError extends Error {
     constructor(reason: LoginShellUnavailableCode);
 }
 export declare function pinLiveHome(env: Record<string, string | undefined>, live: Readonly<Record<string, string | undefined>>): readonly string[];
-// ==== @byok-sdk/platform dist/macos-keychain.d.ts ====
-import { type CommandRunner } from './command-runner.js';
-import { type SecretStore } from './secret-store.js';
-// support
-export interface MacOsKeychainSecretStoreOptions {
-    account?: string;
-    commandRunner?: CommandRunner;
-    keychainPath?: string;
-    platform?: NodeJS.Platform;
-    servicePrefix?: string;
-    storagePrefix?: string;
-}
-export declare class MacOsKeychainSecretStore<TName extends string = string> implements SecretStore<TName> {
-    #private;
-    readonly providerLabel = "macOS Keychain";
-    constructor(options?: MacOsKeychainSecretStoreOptions);
-    available(): Promise<boolean>;
-    delete(name: TName): Promise<boolean>;
-    get(name: TName): Promise<string | undefined>;
-    has(name: TName): Promise<boolean>;
-    scope(namespace: string): SecretStore<TName>;
-    set(name: TName, secret: string): Promise<void>;
-}
 // ==== @byok-sdk/platform dist/platform/agy-session-retention.d.ts ====
 // support
 export interface SessionRetentionLease {
@@ -1235,29 +1197,23 @@ import { ByokKeysError } from './errors.js';
 export declare function sanitizeSecretStoreError(error: unknown): ByokKeysError;
 export declare function secretStoreCall<T>(call: () => Promise<T>): Promise<T>;
 // ==== @byok-sdk/platform dist/secret-store.d.ts ====
-export interface SecretStore<TName extends string = string> {
-    readonly providerLabel: string;
-    available(): Promise<boolean>;
+export interface KeyStore<TName extends string = string> {
     delete(name: TName): Promise<boolean>;
-    get(name: TName): Promise<string | undefined>;
-    has(name: TName): Promise<boolean>;
-    scope(namespace: string): SecretStore<TName>;
-    set(name: TName, secret: string): Promise<void>;
+    read(name: TName): Promise<string | undefined>;
+    scope(namespace: string): KeyStore<TName>;
+    write(name: TName, secret: string): Promise<void>;
 }
 export declare const DEFAULT_SECRET_SERVICE_PREFIX = "com.byok.keys";
-export declare class InMemorySecretStore<TName extends string = string> implements SecretStore<TName> {
+export declare class InMemoryKeyStore<TName extends string = string> implements KeyStore<TName> {
     #private;
-    readonly providerLabel = "in-memory";
     constructor(options?: {
         entries?: Map<string, string>;
         servicePrefix?: string;
     });
-    available(): Promise<boolean>;
     delete(name: TName): Promise<boolean>;
-    get(name: TName): Promise<string | undefined>;
-    has(name: TName): Promise<boolean>;
-    scope(namespace: string): SecretStore<TName>;
-    set(name: TName, secret: string): Promise<void>;
+    read(name: TName): Promise<string | undefined>;
+    scope(namespace: string): KeyStore<TName>;
+    write(name: TName, secret: string): Promise<void>;
 }
 // ==== @byok-sdk/platform dist/secret-value.d.ts ====
 export declare const MAX_SECRET_BYTES = 2560;
@@ -1535,26 +1491,6 @@ export declare function abortableSleep(ms: number, signal: AbortSignal): Promise
 // ==== @byok-sdk/platform dist/util/with-release.d.ts ====
 export declare function releaseAfterFailure(error: unknown, release: () => void | Promise<void>, combine?: (error: unknown, failures: readonly unknown[]) => unknown): Promise<never>;
 export declare function withRelease<T>(work: () => Promise<T>, release: () => void | Promise<void>, combine?: (error: unknown, failures: readonly unknown[]) => unknown): Promise<T>;
-// ==== @byok-sdk/platform dist/windows-credential-manager.d.ts ====
-import { type SecretStore } from './secret-store.js';
-// support
-export interface WindowsCredentialManagerSecretStoreOptions {
-    account?: string;
-    koffi?: unknown;
-    platform?: NodeJS.Platform;
-    servicePrefix?: string;
-}
-export declare class WindowsCredentialManagerSecretStore<TName extends string = string> implements SecretStore<TName> {
-    #private;
-    readonly providerLabel = "Windows Credential Manager";
-    constructor(options?: WindowsCredentialManagerSecretStoreOptions);
-    available(): Promise<boolean>;
-    delete(name: TName): Promise<boolean>;
-    get(name: TName): Promise<string | undefined>;
-    has(name: TName): Promise<boolean>;
-    scope(namespace: string): SecretStore<TName>;
-    set(name: TName, secret: string): Promise<void>;
-}
 // ==== @byok-sdk/platform dist/windows-logon-registry.d.ts ====
 export interface WindowsRegistryString {
     readonly expand: boolean;

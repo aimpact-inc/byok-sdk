@@ -240,7 +240,7 @@ export async function startPreparedPiOperation(input: PreparedPiLaunchInput): Pr
   try {
     // Without a BYOK profile this is a direct spawn that reads the device's
     // own Pi auth store. With one, the keys launcher sits between this process
-    // and the host: it is the only code that opens the device SecretStore.
+    // and the host: it is the only code that opens the device KeyStore.
     const launch = piLaunchCommand(input.runtimeLaunch, 'pi-prepared', configDigest, ['--config', configPath], input.launcher);
     rpc = new PiRpcClient({
       command: launch.command,

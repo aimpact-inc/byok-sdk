@@ -8,7 +8,7 @@ import {
   assertSharedSecretValue,
   DEFAULT_SECRET_SERVICE_PREFIX,
   decodeStrictBase64Utf8,
-  type SecretStore,
+  type KeyStore,
 } from './secret-store.js';
 
 export interface LinuxSecretServiceSecretStoreOptions {
@@ -28,9 +28,8 @@ const LIBSECRET_STDIN_MAX_BYTES = 8192;
 
 /** Linux Secret Service through the trusted system secret-tool; no plaintext fallback. */
 export class LinuxSecretServiceSecretStore<TName extends string = string>
-  implements SecretStore<TName>
+  implements KeyStore<TName>
 {
-  readonly providerLabel = 'Linux Secret Service';
   readonly #account: string;
   readonly #commandRunner: CommandRunner;
   readonly #platform: NodeJS.Platform;
@@ -45,21 +44,11 @@ export class LinuxSecretServiceSecretStore<TName extends string = string>
     this.#storagePrefix = options.storagePrefix ?? DEFAULT_KEYCHAIN_SECRET_STORAGE_PREFIX;
   }
 
-  async available(): Promise<boolean> {
-    try {
-      await this.#invoke('lookup', 'availability-probe');
-      return true;
-    } catch {
-      // Availability is a boolean probe, including when its input is invalid.
-      return false;
-    }
-  }
-
   async delete(name: TName): Promise<boolean> {
     return (await this.#invoke('clear', name)).exitCode === 0;
   }
 
-  async get(name: TName): Promise<string | undefined> {
+  async read(name: TName): Promise<string | undefined> {
     const result = await this.#invoke('lookup', name);
     if (result.exitCode === 1) return undefined;
     const stored = result.stdout.replace(/\r?\n$/u, '');
@@ -79,11 +68,7 @@ export class LinuxSecretServiceSecretStore<TName extends string = string>
     return decoded;
   }
 
-  async has(name: TName): Promise<boolean> {
-    return (await this.get(name)) !== undefined;
-  }
-
-  scope(namespace: string): SecretStore<TName> {
+  scope(namespace: string): KeyStore<TName> {
     return new LinuxSecretServiceSecretStore<TName>({
       account: this.#account,
       commandRunner: this.#commandRunner,
@@ -93,7 +78,7 @@ export class LinuxSecretServiceSecretStore<TName extends string = string>
     });
   }
 
-  async set(name: TName, secret: string): Promise<void> {
+  async write(name: TName, secret: string): Promise<void> {
     assertSharedSecretValue(secret);
     const stored = `${this.#storagePrefix}${Buffer.from(secret, 'utf8').toString('base64')}`;
     if (Buffer.byteLength(stored, 'utf8') > LIBSECRET_STDIN_MAX_BYTES) {

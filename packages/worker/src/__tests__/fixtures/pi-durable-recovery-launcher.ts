@@ -7,7 +7,7 @@ import {
   assertExactProviderProfileBinding,
 } from '../../../../runtime/src/provider-profile-binding.js';
 import { InMemoryProviderProfileStore } from '@byok-sdk/device';
-import { InMemorySecretStore } from '@byok-sdk/platform';
+import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { modelProviderSecretName } from '@byok-sdk/device';
 // Deliberately only in launcher memory; not daemon config/env/argv or on-disk execution state.
 const SENTINEL = 'BYOK_KNIFE3_PROVIDER_SECRET_SENTINEL';
@@ -17,8 +17,8 @@ const profile = parseModelProviderProfile(fixture.profile);
 if (options.expectedBinding) assertExactProviderProfileBinding(profile, options.expectedBinding);
 if (options.validateOnly) process.exit(0);
 const profiles = new InMemoryProviderProfileStore(); await profiles.save(profile);
-const secrets = new InMemorySecretStore();
-await secrets.scope(profiles.credentialNamespaceId).set(modelProviderSecretName(profile.profile_ref), SENTINEL);
+const secrets = new InMemoryKeyStore();
+await secrets.scope(profiles.credentialNamespaceId).write(modelProviderSecretName(profile.profile_ref), SENTINEL);
 const launched = await startPiProvider(profile,options,{ambient:process.env,profiles,createSecretStore:()=>secrets,
   spawn:(command,args,spawnOptions) => {
     const effectiveArgs = fixture.workerEntry && args[0]?.endsWith('byok-pi-durable.js') ? [fixture.workerEntry, ...args.slice(1)] : args;

@@ -29,6 +29,10 @@
       "types": "./dist/testing/device-credentials.d.ts",
       "import": "./dist/testing/device-credentials.js"
     },
+    "./internal": {
+      "types": "./dist/internal.d.ts",
+      "import": "./dist/internal.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

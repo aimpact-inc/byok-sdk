@@ -17,7 +17,7 @@ import {
   openPhoneIdentityKeys,
   verifyPairingConfirmation,
 } from '@byok-sdk/wire/direct-channel';
-import { InMemorySecretStore } from '@byok-sdk/platform';
+import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
 import { composeHost, type HostCompositionOptions } from '../compose.ts';
 import { offlineFetch } from '../effects/fake-tools.ts';
@@ -42,7 +42,7 @@ afterEach(async () => {
   if (root) await rm(root, { recursive: true, force: true });
 });
 
-const baseOptions = (secrets: InMemorySecretStore<string>, extra?: Partial<HostCompositionOptions>): HostCompositionOptions => ({
+const baseOptions = (secrets: InMemoryKeyStore<string>, extra?: Partial<HostCompositionOptions>): HostCompositionOptions => ({
   productId: 'byok-desktop-mobile-test',
   productName: 'BYOK Mobile Test',
   releaseVersion: '0.53.0',
@@ -226,12 +226,12 @@ async function connectPhoneWs(
 }
 
 describe('Mobile remote listener & Host integration (#3091)', () => {
-  it('stays off by default without binding ports or touching SecretStore, and preserves connect.view & capabilities', async () => {
+  it('stays off by default without binding ports or touching KeyStore, and preserves connect.view & capabilities', async () => {
     await makeRoot();
     useFakeRuntimeAdapters();
-    const secrets = new InMemorySecretStore<string>();
-    const getSpy = vi.spyOn(secrets, 'get');
-    const setSpy = vi.spyOn(secrets, 'set');
+    const secrets = new InMemoryKeyStore<string>();
+    const readSpy = vi.spyOn(secrets, 'read');
+    const writeSpy = vi.spyOn(secrets, 'write');
     const host = await composeHost(baseOptions(secrets));
     try {
       expect(await host.domains.handlers['connect.view'](undefined)).toEqual({ account: null, inboundMcp: null });
@@ -245,8 +245,8 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
         phones: [],
       });
       await expect(lstat(remotePortFile(path.join(root, 'home')))).rejects.toMatchObject({ code: 'ENOENT' });
-      expect(getSpy).not.toHaveBeenCalled();
-      expect(setSpy).not.toHaveBeenCalled();
+      expect(readSpy).not.toHaveBeenCalled();
+      expect(writeSpy).not.toHaveBeenCalled();
       // Start pairing refuses while disabled.
       await expect(host.domains.handlers['connect.mobileStartPairing']({ hostUrl: 'https://host.example.ts.net' }))
         .resolves.toMatchObject({ ok: false, code: 'mobile_disabled' });
@@ -257,13 +257,13 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
     expect(caps.network).toEqual({ hosts: [], http: [] });
   });
 
-  it('pairs via single-use QR, runs E2EE PhoneRemoteBridgeHost RPC & events, enforces allowlist, and keeps private keys in SecretStore only', { timeout: 30_000 }, async () => {
+  it('pairs via single-use QR, runs E2EE PhoneRemoteBridgeHost RPC & events, enforces allowlist, and keeps private keys in KeyStore only', { timeout: 30_000 }, async () => {
     await makeRoot();
     const runtime = new DesktopResultRuntime('pi');
     const spy = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
     onTestFinished(() => spy.mockRestore());
 
-    const secrets = new InMemorySecretStore<string>();
+    const secrets = new InMemoryKeyStore<string>();
     const deviceCredentials = new InMemoryDeviceCredentialBackend();
     const host = await composeHost(baseOptions(secrets, { deviceCredentials }));
     let port!: number;
@@ -279,8 +279,8 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
       expect(enabled.hostKeyId).toMatch(/^[A-Za-z0-9_-]{43}$/);
       port = enabled.port!;
 
-      // Private keys live strictly in SecretStore (not in HostStore or marker file).
-      const storedSecret = await secrets.get(remoteHostSecretName('byok-desktop-mobile-test'));
+      // Private keys live strictly in KeyStore (not in HostStore or marker file).
+      const storedSecret = await secrets.read(remoteHostSecretName('byok-desktop-mobile-test'));
       expect(storedSecret).toBeTruthy();
       expect(await readFile(remoteHostKeyIdFile(path.join(root, 'home')), 'utf8')).toBe(`${enabled.hostKeyId}\n`);
 
@@ -482,7 +482,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
   it('enforces pre-crypto / pre-store per-phoneId handshake bucket, authenticated frame bucket, and PoP-gated revocation privacy', async () => {
     await makeRoot();
     useFakeRuntimeAdapters();
-    const secrets = new InMemorySecretStore<string>();
+    const secrets = new InMemoryKeyStore<string>();
     const remotePhoneSpy = vi.spyOn(HostStore.prototype, 'remotePhone');
     onTestFinished(() => remotePhoneSpy.mockRestore());
 
@@ -567,7 +567,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
   it('delivers PoP-verified RevocationNoticeMessage, linearizes revocation with racing mutation commits, survives S1 restoreSnapshot, fails closed on damaged ledger, and rotates keys on startFresh', { timeout: 60_000 }, async () => {
     await makeRoot();
     useFakeRuntimeAdapters();
-    const secrets = new InMemorySecretStore<string>();
+    const secrets = new InMemoryKeyStore<string>();
     const deviceCredentials = new InMemoryDeviceCredentialBackend();
     const layout = {
       storeDir: path.join(root, 'store'),
@@ -678,9 +678,9 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
     }
     await writeFile(revFile, validRevRaw);
 
-    // 5. shell.startFresh deletes Host remote-control static keys in SecretStore, clears damaged/old remote ledger, and rotates hostKeyId on next enable.
+    // 5. shell.startFresh deletes Host remote-control static keys in KeyStore, clears damaged/old remote ledger, and rotates hostKeyId on next enable.
     await writeFile(revFile, '{damaged-json');
-    expect(await secrets.has(remoteHostSecretName('byok-desktop-mobile-test'))).toBe(true);
+    expect(await secrets.read(remoteHostSecretName('byok-desktop-mobile-test'))).toEqual(expect.any(String));
     await startFresh({
       layout,
       productId: 'byok-desktop-mobile-test',
@@ -688,7 +688,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
       deviceCredentials,
       remoteSecrets: secrets,
     });
-    expect(await secrets.has(remoteHostSecretName('byok-desktop-mobile-test'))).toBe(false);
+    expect(await secrets.read(remoteHostSecretName('byok-desktop-mobile-test'))).toBeUndefined();
     await expect(lstat(revFile)).rejects.toMatchObject({ code: 'ENOENT' });
 
     const host5 = await composeHost(baseOptions(secrets, { deviceCredentials }));
@@ -708,7 +708,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
   it('retries the listener when remote control is turned on again after a transient startup failure', { timeout: 30_000 }, async () => {
     await makeRoot();
     useFakeRuntimeAdapters();
-    const secrets = new InMemorySecretStore<string>();
+    const secrets = new InMemoryKeyStore<string>();
     const deviceCredentials = new InMemoryDeviceCredentialBackend();
     const host1 = await composeHost(baseOptions(secrets, { deviceCredentials }));
     try {
@@ -717,7 +717,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
       await host1.close();
     }
 
-    vi.spyOn(secrets, 'get').mockRejectedValueOnce(new Error('keychain locked'));
+    vi.spyOn(secrets, 'read').mockRejectedValueOnce(new Error('keychain locked'));
     const host2 = await composeHost(baseOptions(secrets, { deviceCredentials }));
     try {
       const view = await host2.domains.handlers['connect.mobileView'](undefined);
@@ -735,7 +735,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
     const spy = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
     onTestFinished(() => spy.mockRestore());
 
-    const secrets = new InMemorySecretStore<string>();
+    const secrets = new InMemoryKeyStore<string>();
     const host = await composeHost(baseOptions(secrets));
     try {
       const enabled = await host.domains.handlers['connect.mobileSetEnabled']({ enabled: true });
@@ -836,7 +836,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
   it('enforces single-use QR under concurrent Promise.all pairing attempts', async () => {
     await makeRoot();
     useFakeRuntimeAdapters();
-    const secrets = new InMemorySecretStore<string>();
+    const secrets = new InMemoryKeyStore<string>();
     const host = await composeHost(baseOptions(secrets));
     try {
       const enabled = await host.domains.handlers['connect.mobileSetEnabled']({ enabled: true });
@@ -899,7 +899,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
     await makeRoot();
     useFakeRuntimeAdapters();
     let nowMs = Date.now();
-    const secrets = new InMemorySecretStore<string>();
+    const secrets = new InMemoryKeyStore<string>();
     const host = await composeHost(baseOptions(secrets, {
       connect: {
         mobileRemote: {
@@ -991,7 +991,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
       });
     });
 
-    const secrets = new InMemorySecretStore<string>();
+    const secrets = new InMemoryKeyStore<string>();
     const host = await composeHost(baseOptions(secrets, { connect: { productAccount: adapter } }));
     let phone: PhoneWsClient | undefined;
     try {

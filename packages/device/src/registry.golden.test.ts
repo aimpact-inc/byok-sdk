@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ProviderFetch } from './http';
 import { ProviderRegistry, type ProviderConfiguration } from './registry';
-import { InMemorySecretStore } from '@byok-sdk/platform';
+import { InMemoryKeyStore } from '@byok-sdk/platform';
 import type { ModelProviderSecretName } from './provider-credential-store';
 import { SqliteProviderProfileStore } from './sqlite-profile-store';
 import { isSqliteAvailable } from './sqlite-support';
@@ -63,7 +63,7 @@ const successfulCompletion = () =>
 let directory: string;
 let databasePath: string;
 let profiles: SqliteProviderProfileStore;
-let secrets: InMemorySecretStore<ModelProviderSecretName>;
+let secrets: InMemoryKeyStore<ModelProviderSecretName>;
 let providerRequests: Array<{
   authorization: string | null;
   url: string;
@@ -74,7 +74,7 @@ beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'byok-keys-golden-'));
   databasePath = join(directory, 'provider-profile.sqlite');
   profiles = new SqliteProviderProfileStore({ path: databasePath });
-  secrets = new InMemorySecretStore<ModelProviderSecretName>();
+  secrets = new InMemoryKeyStore<ModelProviderSecretName>();
   providerRequests = [];
   providerFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     providerRequests.push({
@@ -148,7 +148,7 @@ describe.skipIf(!sqliteReady)('BYOK registry golden parity (HANDOFF §4.3)', () 
 
   it('keeps the key only in the credential store', async () => {
     await registry().configure(OPENAI, CANARY);
-    await expect(secrets.scope(profiles.credentialNamespaceId).get('model-openai-api-key')).resolves.toBe(CANARY);
+    await expect(secrets.scope(profiles.credentialNamespaceId).read('model-openai-api-key')).resolves.toBe(CANARY);
   });
 
   it('locks the database file to owner-only read/write', async () => {

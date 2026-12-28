@@ -7,7 +7,7 @@ import { readSqliteFileUnchanged } from '@byok-sdk/store/sqlite';
 import { readCredentialNamespaceId } from './credential-namespace.js';
 import { ByokKeysError } from '@byok-sdk/platform';
 import { bindProviderCredentialStore, type ModelProviderSecretName } from './provider-credential-store.js';
-import type { SecretStore } from '@byok-sdk/platform';
+import type { KeyStore } from '@byok-sdk/platform';
 import { secretStoreCall } from '@byok-sdk/platform';
 
 // Frozen signature of the first namespaced layout. Normal store opens use
@@ -88,7 +88,7 @@ export async function listProviderProfileSecretNames(path: string): Promise<read
  */
 export async function removeRetiredProviderCredentials(
   path: string,
-  originalBaseSecretStore: SecretStore<ModelProviderSecretName>,
+  originalBaseSecretStore: KeyStore<ModelProviderSecretName>,
 ): Promise<void> {
   const { namespaceId, names } = readOfflineStore(path);
   const credentials = bindProviderCredentialStore(originalBaseSecretStore, namespaceId);

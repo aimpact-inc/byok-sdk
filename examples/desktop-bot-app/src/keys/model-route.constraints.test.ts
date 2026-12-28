@@ -43,6 +43,6 @@ describe('model-route entry boundary', () => {
   it('has no Node, network, environment or custody surface', () => {
     expect(closure.source).not.toMatch(/from ['"]node:/u);
     expect(closure.source).not.toMatch(/\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|process\.env|require\()/u);
-    expect(closure.source).not.toMatch(/\b(?:SecretStore|ProviderRegistry|Keychain|CredentialManager|Sqlite|DatabaseSync)\b/u);
+    expect(closure.source).not.toMatch(/\b(?:KeyStore|ProviderRegistry|Keychain|CredentialManager|Sqlite|DatabaseSync)\b/u);
   });
 });

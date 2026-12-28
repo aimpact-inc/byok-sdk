@@ -249,7 +249,7 @@ const __executionScratch = await testExecutionScratch();
 it.skipIf(process.platform !== 'darwin')('real built keys launcher bin completes durable IPC with OS custody and inherit stdio', async () => {
 const __executionScratch = await testExecutionScratch();
 
-  const [{ SqliteProviderProfileStore, modelProviderSecretName }, { MacOsKeychainSecretStore }] = await Promise.all([import('@byok-sdk/device'), import('@byok-sdk/platform')]);
+  const [{ SqliteProviderProfileStore, modelProviderSecretName }, { MacOsKeychainSecretStore }] = await Promise.all([import('@byok-sdk/device'), import('../../../platform/src/macos-keychain.js')]);
   const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'byok-durable-real-bin-')));roots.push(root);
   const home=path.join(root,'home'),store=path.join(root,'store');await Promise.all([home,store].map(dir=>fs.mkdir(dir)));
   const headers:unknown[]=[];provider=createServer((req,res)=>{req.resume();req.on('end',()=>{headers.push(req.headers.authorization);reply(res,'real CLI result');});});
@@ -265,7 +265,7 @@ const __executionScratch = await testExecutionScratch();
   secretCleanup.push(async () => {
     try { await secrets.delete(secretName); } finally { await keychain.dispose(); }
   });
-  await secrets.set(secretName, SENTINEL);
+  await secrets.write(secretName, SENTINEL);
   const adapter=new PiAdapter({durableLane:true,byokLauncher:{command:process.execPath,args:[path.join(cliRoot,'dist/bin/pi-provider-launcher.js')],profileDbPath:profilePath,sessionDir:path.join(root,'sessions'),secretServicePrefix:servicePrefix,macosKeychainPath:keychain.path}});
   const selection={ lane: 'harness' as const, harnessId: 'pi' as const, selection: { mode: 'byok-profile' as const, providerProfile: { ...exactProviderProfileBinding(profile), requiredCapabilities: [] } } };const prepared=await adapter.prepare({offer:{instruction:'real bin',target:selection}} as never);if(prepared.kind!=='prepared')throw new Error(prepared.reason);
   const env=testRuntimeEnv();const launch=await prepared.operation.resolveRuntimeLaunch!({ scratch: __executionScratch, kind:'instruction',cwd:home,env,});

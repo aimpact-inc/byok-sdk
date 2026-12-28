@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Daemon, McpRemoteAuthRequirement } from '@byok-sdk/device';
 import type { McpRemoteClient, McpToolsetConfig } from '@byok-sdk/runtime';
-import { InMemorySecretStore } from '@byok-sdk/platform';
+import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { storeToolToken } from '../../custody/tool.ts';
 import { McpToolsetsController } from '../settings/domain.ts';
@@ -31,7 +31,7 @@ async function setup(initial?: McpToolsetsFile) {
     callTool: vi.fn(), close: vi.fn(async () => {}),
   };
   const state = { grant: false, key: false, revision, server: 'oauth' as McpRemoteAuthRequirement | 'down' };
-  const secrets = new InMemorySecretStore<string>();
+  const secrets = new InMemoryKeyStore<string>();
   const ports: ConstructorParameters<typeof ToolConnections>[0] = {
     productId: 'fixture', shutdown: new AbortController().signal,
     oauth: {

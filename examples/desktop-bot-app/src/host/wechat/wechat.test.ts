@@ -1,4 +1,4 @@
-import { InMemorySecretStore } from '@byok-sdk/platform';
+import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { WechatAuth } from '../../bridge/domains/wechat.ts';
 import { BridgeError } from '../../bridge/protocol.ts';
@@ -77,7 +77,7 @@ describe('WeChat iLink connector', () => {
 
   it('runs QR → scanned → confirmed, waiting_hello → connected on owner hello, sends with stored context_token, and clears on disconnect', async () => {
     const store = HostStore.open(':memory:', () => 1_700_000_000_000);
-    const secrets = new InMemorySecretStore<string>();
+    const secrets = new InMemoryKeyStore<string>();
     const authEvents: WechatAuth[] = [];
     let changes = 0;
 
@@ -180,7 +180,7 @@ describe('WeChat iLink connector', () => {
       { state: 'succeeded' },
     ]);
     expect(await domain.handlers['wechat.view'](undefined)).toEqual({ state: 'waiting_hello' });
-    expect(await secrets.get(WECHAT_SECRET_NAME)).toBe(JSON.stringify({
+    expect(await secrets.read(WECHAT_SECRET_NAME)).toBe(JSON.stringify({
       botToken: 'bot-tok-1',
       ilinkUserId: 'owner-u-1',
       ilinkBotId: 'bot-id-1',
@@ -239,14 +239,14 @@ describe('WeChat iLink connector', () => {
     const pollsBeforeDisconnect = requests.filter(r => r.url.pathname === '/ilink/bot/getupdates').length;
     expect(await domain.handlers['wechat.disconnect'](undefined)).toEqual({ state: 'none' });
     expect(store.wechatAccount()).toBeUndefined();
-    expect(await secrets.get(WECHAT_SECRET_NAME)).toBeUndefined();
+    expect(await secrets.read(WECHAT_SECRET_NAME)).toBeUndefined();
     await new Promise(resolve => setTimeout(resolve, 20));
     expect(requests.filter(r => r.url.pathname === '/ilink/bot/getupdates').length).toBe(pollsBeforeDisconnect);
   });
 
   it('refreshes QR once on expiry then fails with sign_in_expired, and cancel stops login without emitting failed', async () => {
     const store = HostStore.open(':memory:');
-    const secrets = new InMemorySecretStore<string>();
+    const secrets = new InMemoryKeyStore<string>();
     const authEvents: WechatAuth[] = [];
     let qrCount = 0;
     const failed = deferred<void>();
@@ -314,8 +314,8 @@ describe('WeChat iLink connector', () => {
 
   it('transitions to expired and stops polling on HTTP 401 after transient backoff', async () => {
     const store = HostStore.open(':memory:');
-    const secrets = new InMemorySecretStore<string>();
-    await secrets.set(WECHAT_SECRET_NAME, JSON.stringify({
+    const secrets = new InMemoryKeyStore<string>();
+    await secrets.write(WECHAT_SECRET_NAME, JSON.stringify({
       botToken: 'tok-expiring',
       ilinkUserId: 'owner-2',
       ilinkBotId: 'bot-2',
@@ -360,11 +360,11 @@ describe('WeChat iLink connector', () => {
 
   it('marks expired on token-invalid errcode during sendToSelf and never leaks secrets in errors', async () => {
     const store = HostStore.open(':memory:');
-    const secrets = new InMemorySecretStore<string>();
+    const secrets = new InMemoryKeyStore<string>();
     const secretToken = 'secret-bot-token-xyz';
     const userId = 'secret-owner-user-id';
     const messageText = 'sensitive one-line notification';
-    await secrets.set(WECHAT_SECRET_NAME, JSON.stringify({
+    await secrets.write(WECHAT_SECRET_NAME, JSON.stringify({
       botToken: secretToken,
       ilinkUserId: userId,
       ilinkBotId: 'bot-3',
@@ -416,8 +416,8 @@ describe('WeChat iLink connector', () => {
 
   it('stops the active getupdates long-poll loop when close() is called', async () => {
     const store = HostStore.open(':memory:');
-    const secrets = new InMemorySecretStore<string>();
-    await secrets.set(WECHAT_SECRET_NAME, JSON.stringify({
+    const secrets = new InMemoryKeyStore<string>();
+    await secrets.write(WECHAT_SECRET_NAME, JSON.stringify({
       botToken: 'tok-close',
       ilinkUserId: 'owner-close',
       ilinkBotId: 'bot-close',

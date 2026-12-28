@@ -15,7 +15,7 @@ import {
   SqliteProviderProfileStore,
   inspectProviderProfileStore,
 } from '@byok-sdk/device';
-import { ByokKeysError, type SecretStore } from '@byok-sdk/platform';
+import { ByokKeysError, type KeyStore } from '@byok-sdk/platform';
 import { ProviderProfileRefSchema } from '@byok-sdk/runtime';
 import { storeToolKey, storeToolToken } from './tool.ts';
 import { ccSwitchDbPath, ccSwitchKey, readCcSwitch } from './cc-switch.ts';
@@ -104,20 +104,20 @@ function parseRequest(value: unknown): CustodyRequest {
  * An absent store has no profiles to list, and listing does not create it.
  */
 export async function runCustody(
-  input: Readable, keysDb: string, secretStore: SecretStore<ModelProviderSecretName>, ccSwitchDb: string = ccSwitchDbPath(),
+  input: Readable, keysDb: string, secretStore: KeyStore<ModelProviderSecretName>, ccSwitchDb: string = ccSwitchDbPath(),
 ): Promise<CustodyResult> {
   const request = await readRequest(input);
   if (request.op === 'tool_credential') {
-    return { status: await storeToolKey(secretStore as unknown as SecretStore, request.revision, request.secret) };
+    return { status: await storeToolKey(secretStore as unknown as KeyStore, request.revision, request.secret) };
   }
   if (request.op === 'tool_token') {
-    return { status: await storeToolToken(secretStore as unknown as SecretStore, request.revision, request.secret) };
+    return { status: await storeToolToken(secretStore as unknown as KeyStore, request.revision, request.secret) };
   }
   // ADR-0071: the owner's other setups are read here, the one process besides main that may hold a key.
   if (request.op === 'sources') return { sources: { ccSwitch: readCcSwitch(ccSwitchDb) } };
   if (request.op === 'watch_credential') {
     // ADR-058 D7: only the Cloudflare custody role reads these entries; nothing here touches the provider keys store.
-    await (secretStore as unknown as SecretStore<string>).scope(WATCH_CREDENTIAL_NAMESPACE).set(credentialEntry(request.credential), request.secret);
+    await (secretStore as unknown as KeyStore<string>).scope(WATCH_CREDENTIAL_NAMESPACE).write(credentialEntry(request.credential), request.secret);
     return { status: { credential: request.credential, stored: true } };
   }
   const store = await inspectProviderProfileStore(keysDb);
@@ -168,7 +168,7 @@ export function refusalReceipt(error: unknown): CustodyReceipt {
 }
 
 /** The re-entered command: one receipt line on stdout; exit 0 only when the change committed or the list was read. */
-export async function runCustodyCommand(keysDb: string, secretStore: () => SecretStore<ModelProviderSecretName>): Promise<number> {
+export async function runCustodyCommand(keysDb: string, secretStore: () => KeyStore<ModelProviderSecretName>): Promise<number> {
   let receipt: CustodyReceipt;
   try {
     receipt = { ok: true, ...await runCustody(process.stdin, keysDb, secretStore()) };

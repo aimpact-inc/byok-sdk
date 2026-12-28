@@ -2438,11 +2438,9 @@ describe('desktop Host composition', () => {
         return {
           ...actual,
           loadSdkKoffiAsset,
-          WindowsCredentialManagerSecretStore: class extends actual.WindowsCredentialManagerSecretStore {
-            constructor(opts?: ConstructorParameters<typeof actual.WindowsCredentialManagerSecretStore>[0]) {
-              super(opts);
-              capturedKoffi.push(opts?.koffi);
-            }
+          openKeyStore: (options?: Parameters<typeof actual.openKeyStore>[0]) => {
+            capturedKoffi.push(options?.koffi);
+            return actual.openKeyStore(options);
           },
         };
       });
@@ -2496,11 +2494,9 @@ describe('desktop Host composition', () => {
         const actual = await vi.importActual<typeof import('@byok-sdk/platform')>('@byok-sdk/platform');
         return {
           ...actual,
-          MacOsKeychainSecretStore: class extends actual.MacOsKeychainSecretStore {
-            constructor(opts?: ConstructorParameters<typeof actual.MacOsKeychainSecretStore>[0]) {
-              super(opts);
-              capturedKeychains.push(opts?.keychainPath);
-            }
+          openKeyStore: (options?: Parameters<typeof actual.openKeyStore>[0]) => {
+            capturedKeychains.push(options?.keychainPath);
+            return actual.openKeyStore(options);
           },
         };
       });

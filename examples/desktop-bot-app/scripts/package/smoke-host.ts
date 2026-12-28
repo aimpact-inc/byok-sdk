@@ -22,7 +22,7 @@ import { createDaemon, resolveSdkHosting, runSdkReservedHelperCommand } from '@b
 import { bundledSdkHelperHost } from '@byok-sdk/platform';
 import { parsePiProviderLauncherOptions, runPiProviderLauncher } from '@byok-sdk/cli';
 import { SqliteProviderProfileStore } from '@byok-sdk/device';
-import { InMemorySecretStore } from '@byok-sdk/platform';
+import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { exactProviderProfileBinding, parseModelProviderProfile } from '@byok-sdk/runtime';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 
@@ -179,7 +179,7 @@ async function main(): Promise<void> {
   if (await runSdkReservedHelperCommand()) return;
   const args = process.argv.slice(2);
   if (args[0] === LAUNCHER_COMMAND) {
-    process.exitCode = await runPiProviderLauncher(parsePiProviderLauncherOptions(args.slice(1)), { createSecretStore: () => new InMemorySecretStore() });
+    process.exitCode = await runPiProviderLauncher(parsePiProviderLauncherOptions(args.slice(1)), { createSecretStore: () => new InMemoryKeyStore() });
     return;
   }
   if (args.length === 0) return smoke();

@@ -7,7 +7,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Readable } from 'node:stream';
 import { z } from 'zod';
-import type { SecretStore } from '@byok-sdk/platform';
+import type { KeyStore } from '@byok-sdk/platform';
 import {
   parseWatchGenerationState, WATCH_ROUTES, WatchWireError, type WatchGenerationState,
 } from '@byok-sdk/watch-worker/contract';
@@ -50,7 +50,7 @@ export function parseCloudflareCustodyRequest(value: unknown): CloudflareCustody
 
 export interface CloudflareCustodyDeps {
   /** The OS credential store, already scoped to `WATCH_CREDENTIAL_NAMESPACE`. */
-  readonly secrets: SecretStore<string>;
+  readonly secrets: KeyStore<string>;
   /** The template this Host executable embeds; connect refuses without one. */
   readonly template: WatchTemplate | undefined;
   /** The catalog's managed secret names for `put_secret` and `delete_secret`. */
@@ -64,8 +64,8 @@ export interface CloudflareCustodyDeps {
 const sha256Hex = (text: string): string => createHash('sha256').update(text).digest('hex');
 const randomAdminKey = (): string => randomBytes(32).toString('base64url');
 
-async function required(secrets: SecretStore<string>, entry: string, code: string, message: string): Promise<string> {
-  const value = await secrets.get(entry);
+async function required(secrets: KeyStore<string>, entry: string, code: string, message: string): Promise<string> {
+  const value = await secrets.read(entry);
   if (value === undefined || value === '') throw new CloudflareCustodyError(code, message);
   return value;
 }
@@ -118,7 +118,7 @@ export async function runCloudflareCustody(request: CloudflareCustodyRequest, de
   const { secrets } = deps;
   switch (request.op) {
     case 'status': {
-      const has = (entry: string) => secrets.has(entry);
+      const has = async (entry: string) => await secrets.read(entry) !== undefined;
       const sources: Record<string, boolean> = {};
       for (const name of request.sources) sources[name] = await has(credentialEntry(`source:${name}`));
       return { adminKey: await has(ADMIN_KEY_ENTRY), sources };
@@ -139,7 +139,7 @@ export async function runCloudflareCustody(request: CloudflareCustodyRequest, de
         secrets: { [WATCH_INBOX_KEY_HASH_SECRET]: request.inboxKeyHash, [WATCH_ADMIN_KEY_HASH_SECRET]: adminKeyHash },
       });
       try {
-        await secrets.set(ADMIN_KEY_ENTRY, key);
+        await secrets.write(ADMIN_KEY_ENTRY, key);
       } catch (error) {
         // The Worker exists; without its admin key on this device it cannot be used, so the owner deletes it.
         throw new CloudflareCustodyError('connect_incomplete',

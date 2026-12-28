@@ -148,7 +148,7 @@ canonical, and unknown fields, duplicate providers, stale revisions, or
 malformed authority fail closed. The adapter never retries, merges, or mirrors
 to SQLite. A host resolves a CAS conflict against the current authority.
 
-Provider secrets remain exclusively in the host's local `SecretStore`; they
+Provider secrets remain exclusively in the host's local `KeyStore`; they
 never enter TruthStore, protocol, cloud provider clients, or status output. A
 failed profile write restores a secret changed by that same configure call or
 surfaces an explicit rollback failure. The standalone Pi custody launcher
@@ -161,7 +161,7 @@ that writes a provider secret.
 
 The user of a device enters a provider key on that device, through
 `ProviderRegistry.configure` or `replaceSecret`. The key is stored only in the
-local `SecretStore`, and each launch hands it to one runtime process.
+local `KeyStore`, and each launch hands it to one runtime process.
 
 - **Host requests are removed (#3504).** Until 0.57 a Host could collect a key in
   its web page, seal it to a key of the device and let the device fetch it. No
@@ -235,7 +235,7 @@ infer it.
 Each newly created provider store owns a stable `credentialNamespaceId` matching
 `ps_[0-9a-f]{32}`. SQLite creates the metadata row in the same transaction as
 the rest of the schema. Registry and launcher calls take the
-Host's base `SecretStore` and scope it once with that store's namespace. Native
+Host's base `KeyStore` and scope it once with that store's namespace. Native
 credential addresses have the form `<base>.scope.<namespace>.<name>`. Copies
 retain the same identity and credentials. An independently provisioned store
 gets its own identity. The envelope backend does not guarantee concurrent write
@@ -277,7 +277,7 @@ blocking fields, never narrowed.
 `examples/desktop-bot-app/src/keys/model-route.ts` is the headless configuration
 logic for a Pi model route: vendor, model, thinking level and key. It is pure functions; the Host
 renders the page, writes the copy and owns the transport. The entry loads in a
-browser: its closure has no Node builtins, and it imports no `SecretStore`,
+browser: its closure has no Node builtins, and it imports no `KeyStore`,
 OS credential store, SQLite store or `ProviderRegistry`, reads no environment
 and makes no network request.
 
@@ -5537,7 +5537,7 @@ complete ContextPack/Summary, native-runtime, migration or production acceptance
 
 Pi custody consumes the client-decided runtime launch: `--pi-bin`, optional `--pi-entry`, optional `--pi-fixed-args`, `--pi-cwd`, `--pi-projection-dir` and `--pi-config-digest`. Keys validates these fields and the projection directory before it reads credentials. The SDK-owned RPC entry receives explicit session cwd in its configuration. The installed SDK package, or the single-file product through `sdkHelperHost`, supplies the interpreter and entry. Version detection retains its existing timeout and error classification. No shell, argv0 fallback or inference from an executable suffix selects the runtime.
 
-The bundled launcher executable reads the platform OS store with its default storage options. `@byok-sdk/cli` also exports `runPiProviderLauncher(options, { createSecretStore })`, the same launcher with a host-built `SecretStore`, so a host with its own storage options supplies one launcher executable without a second store definition. On Windows the default store calls Credential Manager in process through the installed `koffi`; a packaged Host has no installed module, so it builds the store with `koffi: loadSdkKoffiAsset(nativeAssetRoot)`. Both apply the same exact profile, binding, runtime-entry and custody checks. They open the DB selected by `--profile-db` and derive the provider namespace from that DB. The factory supplies the base credential store. `--secret-service-prefix` carries the effective base prefix for the bundled launcher. Validation-only and keyless launches never call the factory. The provider projection keeps the profile URL convention of the direct clients: for the `anthropic` adapter it projects the keys endpoint `modelApiUrl(base_url, 'messages')` without its `/v1/messages` suffix, because Pi appends that suffix, and it refuses an endpoint without that suffix with `PROVIDER_URL_INVALID`. For `auth_mode: 'none'` the `pi-rpc` projection sets the fixed non-secret `apiKey` `byok-sdk-auth-none`, because Pi refuses a request without a key; the `pi-prepared` and `pi-durable` entries require a launcher-delivered key and refuse a keyless profile with `PROVIDER_PROFILE_INVALID` at admission.
+The bundled launcher executable reads the platform OS store with its default storage options. `@byok-sdk/cli` also exports `runPiProviderLauncher(options, { createSecretStore })`, the same launcher with a host-built `KeyStore`, so a host with its own storage options supplies one launcher executable without a second store definition. On Windows the default store calls Credential Manager in process through the installed `koffi`; a packaged Host has no installed module, so it builds the store with `koffi: loadSdkKoffiAsset(nativeAssetRoot)`. Both apply the same exact profile, binding, runtime-entry and custody checks. They open the DB selected by `--profile-db` and derive the provider namespace from that DB. The factory supplies the base credential store. `--secret-service-prefix` carries the effective base prefix for the bundled launcher. Validation-only and keyless launches never call the factory. The provider projection keeps the profile URL convention of the direct clients: for the `anthropic` adapter it projects the keys endpoint `modelApiUrl(base_url, 'messages')` without its `/v1/messages` suffix, because Pi appends that suffix, and it refuses an endpoint without that suffix with `PROVIDER_URL_INVALID`. For `auth_mode: 'none'` the `pi-rpc` projection sets the fixed non-secret `apiKey` `byok-sdk-auth-none`, because Pi refuses a request without a key; the `pi-prepared` and `pi-durable` entries require a launcher-delivered key and refuse a keyless profile with `PROVIDER_PROFILE_INVALID` at admission.
 
 The ordinary `byok-pi-rpc` host launched under `credentialSource: keys-profile` receives its key the same way as the durable worker below (#385): over the launcher's private one-shot JSON IPC channel bound to the config digest, never in its environment, argv or stdio RPC. Its digest-bound launch config (`byok.pi.rpc-launch` version 13) states `credentialSource`, `disableNativeWriteTools`, and internal guard configuration when applicable; under `keys-profile` the host refuses a launch environment that carries a provider key, disconnects IPC before any extension, tool or session exists, and registers the key only in Pi's in-memory runtime credential overlay (`ModelRuntime.setRuntimeApiKey`). Its projection carries the non-secret `apiKey` marker `byok:rpc-ipc`; under `pi-auth-store` the host refuses an IPC channel it was not configured for. Conformance tests require no key in the output of Pi's real built-in bash tool running `env` and none in the host's OS-introspectable initial environment (`ps eww` / `/proc/<pid>/environ`). Pi subagents are unavailable in this lane: a pi-subagents child session opens its own model runtime from the projection, whose `apiKey` is the `byok:rpc-ipc` marker, and never sees the key held in the parent's memory, so the host does not load pi-subagents under `keys-profile`. No `subagent` tool is offered and the marker is never sent as a key. Only `byok-pi-prepared`, which registers MCP tools only, receives the key as `PI_PROVIDER_API_KEY` in its environment.
 

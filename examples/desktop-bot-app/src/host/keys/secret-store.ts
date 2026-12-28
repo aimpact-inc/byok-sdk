@@ -1,13 +1,6 @@
 import path from 'node:path';
-import { loadSdkKoffiAsset } from '@byok-sdk/platform';
 import type { ModelProviderSecretName } from '@byok-sdk/device';
-import {
-  ByokKeysError,
-  LinuxSecretServiceSecretStore,
-  MacOsKeychainSecretStore,
-  type SecretStore,
-  WindowsCredentialManagerSecretStore,
-} from '@byok-sdk/platform';
+import { ByokKeysError, type KeyStore, loadSdkKoffiAsset, openKeyStore } from '@byok-sdk/platform';
 
 /**
  * CI-only macOS keychain path so self-hosted CI runners never write into the owner's login keychain.
@@ -43,21 +36,12 @@ export interface PlatformSecretStoreOptions {
  * fallback: Linux without `secret-tool` fails at the first operation with the
  * store's own message.
  */
-export function platformSecretStore<TName extends string = ModelProviderSecretName>(options: PlatformSecretStoreOptions): SecretStore<TName> {
-  const servicePrefix = options.secretServicePrefix;
-  switch (process.platform) {
-    case 'darwin': {
-      const keychainPath = options.macosKeychainPath ?? ciMacosKeychainPath();
-      return new MacOsKeychainSecretStore<TName>({ ...(keychainPath === undefined ? {} : { keychainPath }), servicePrefix });
-    }
-    case 'linux':
-      return new LinuxSecretServiceSecretStore<TName>({ servicePrefix });
-    case 'win32': {
-      // Packaged CJS and SEA Host processes pass nativeAssetRoot explicitly; workspace tests use node_modules.
-      const koffi = options.nativeAssetRoot === undefined ? undefined : loadSdkKoffiAsset(options.nativeAssetRoot);
-      return new WindowsCredentialManagerSecretStore<TName>({ servicePrefix, ...(koffi === undefined ? {} : { koffi }) });
-    }
-    default:
-      throw new ByokKeysError('KEYCHAIN_UNAVAILABLE', `No OS credential store on ${process.platform}`);
-  }
+export function platformSecretStore<TName extends string = ModelProviderSecretName>(options: PlatformSecretStoreOptions): KeyStore<TName> {
+  return openKeyStore<TName>({
+    servicePrefix: options.secretServicePrefix,
+    keychainPath: options.macosKeychainPath ?? ciMacosKeychainPath(),
+    // Packaged CJS and SEA Host processes pass nativeAssetRoot explicitly; workspace tests use node_modules.
+    koffi: process.platform === 'win32' && options.nativeAssetRoot !== undefined
+      ? loadSdkKoffiAsset(options.nativeAssetRoot) : undefined,
+  });
 }
