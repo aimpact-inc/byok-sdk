@@ -1,10 +1,11 @@
+import type { AgentId, AttemptId, InstallationId, Lane, RunId } from '@byok-sdk/kernel';
 import { readRules } from './rules-file';
 import type { Command as AttemptCommand, Message, Phase as AttemptPhase, Refusal as AttemptRefusal } from './attempt-table';
 
 /** The parts of `run.json`; its README in byok-rust explains them. */
 export type RunHome =
   | { readonly access: 'writer' }
-  | { readonly access: 'reader'; readonly lane: string };
+  | { readonly access: 'reader'; readonly lane: Lane };
 
 export interface RunRetry {
   readonly delays: readonly bigint[];
@@ -12,9 +13,9 @@ export interface RunRetry {
 }
 
 export interface RunSubmission {
-  readonly id: string;
-  readonly installation: string;
-  readonly agent: string;
+  readonly id: RunId;
+  readonly installation: InstallationId;
+  readonly agent: AgentId;
   readonly home: RunHome;
   readonly wait: bigint;
   readonly retry: RunRetry;
@@ -46,15 +47,15 @@ export interface RunRecord {
 }
 
 export interface RunQueue {
-  readonly holder: string | null;
+  readonly holder: RunId | null;
   readonly last: bigint;
 }
 
 export interface RunAttempt {
-  readonly id: string;
-  readonly run: string;
-  readonly installation: string;
-  readonly agent: string;
+  readonly id: AttemptId;
+  readonly run?: RunId;
+  readonly installation: InstallationId;
+  readonly agent: AgentId;
   readonly phase: AttemptPhase;
 }
 
@@ -75,7 +76,7 @@ export type RunRefusal = AttemptRefusal | 'Ended' | 'AttemptMissing' | 'WaitTooL
 
 /** Compact per-run diff recorded in `run.json` commits. */
 export interface RunWritten {
-  readonly id: string;
+  readonly id: RunId;
   readonly attempts: number;
   readonly phase: RunPhase;
   readonly ended: 'now' | null;
@@ -135,9 +136,9 @@ export interface RunTable {
 }
 
 interface RawRunSubmission {
-  readonly id: string;
-  readonly installation: string;
-  readonly agent: string;
+  readonly id: RunId;
+  readonly installation: InstallationId;
+  readonly agent: AgentId;
   readonly home: RunHome;
   readonly wait: number | string;
   readonly retry: { readonly delays: readonly (number | string)[]; readonly failures: boolean };
@@ -159,12 +160,12 @@ interface RawRunRecord {
 }
 
 interface RawRunQueue {
-  readonly holder: string | null;
+  readonly holder: RunId | null;
   readonly last: number | string;
 }
 
 interface RawRunWritten {
-  readonly id: string;
+  readonly id: RunId;
   readonly attempts: number;
   readonly phase: RawRunPhase;
   readonly ended: 'now' | null;

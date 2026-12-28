@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
-import { type Submission, runQueueKey, submitRun, tenantId } from '@byok-sdk/kernel';
+import { type Submission, runQueueKey, submitRun, tenantId, runId, agentId, installationId } from '@byok-sdk/kernel';
 import { StoreConflictError } from '@byok-sdk/store';
 import { taskId } from '@byok-sdk/host';
 import { hash } from '@byok-sdk/kernel';
@@ -165,9 +165,9 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
     await bot.send(t, { threadId: 'w1', turnId: 't1', messageId: 'm1', sender: 'owner', text: 'run linked', now: 1_010 });
 
     const submission: Submission = {
-      id: 'run-linked-1',
-      installation: 'dev1',
-      agent: 'b1',
+      id: runId('run-linked-1'),
+      installation: installationId('dev1'),
+      agent: agentId('b1'),
       home: { access: 'writer' },
       wait: 60_000n,
       retry: { delays: [], failures: false },
@@ -190,11 +190,11 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
         request: '{"turn":"t1"}',
       },
     })).rejects.toThrow(/deliverMailbox is disabled/i);
-    expect(await runs.loadRun(t, 'run-linked-1')).toBeNull();
+    expect(await runs.loadRun(t, runId('run-linked-1'))).toBeNull();
     expect((await bot.loadThread(t, 'w1'))!.value.running).toBeNull();
 
     // 2. A queued run (holder already busy -> messages: []) commits atomically into runs + requests + queues + extension_rows!
-    const queuedDecision = submitRun(submission, { holder: 'busy-run', last: 1n }, 1_011n);
+    const queuedDecision = submitRun(submission, { holder: runId('busy-run'), last: 1n }, 1_011n);
     if (queuedDecision.decision !== 'commit') throw new Error('expected queued commit');
     await bot.start(t, {
       threadId: 'w1',
@@ -212,9 +212,9 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
       },
     });
 
-    const loadedRun = await runs.loadRun(t, 'run-linked-1');
+    const loadedRun = await runs.loadRun(t, runId('run-linked-1'));
     expect(loadedRun?.submission.id).toBe('run-linked-1');
-    expect(await runs.loadRequest(t, 'run-linked-1')).toBe('{"turn":"t1"}');
+    expect(await runs.loadRequest(t, runId('run-linked-1'))).toBe('{"turn":"t1"}');
     expect(await runs.due(100_000n)).toContainEqual(expect.objectContaining({ tenantId: t, runId: 'run-linked-1' }));
     expect(await runs.ended(100_000n)).toEqual([]);
   });

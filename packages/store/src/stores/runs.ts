@@ -5,14 +5,18 @@
  * Portable across Node and Cloudflare Workers (`platform: 'neutral'`, zero `node:` imports).
  */
 import {
+  type Attempt,
+  type AttemptId,
   type ContentHash,
+  type InstallationId,
+  type Message,
   type Queue,
   type QueueKey,
   type Run,
-  type RunAttempt,
-  type RunMessage,
+  type RunId,
   type TenantId,
   deserializeRun,
+  runId as asRunId,
   runAttemptId,
   runAttemptIds,
   runQueueKey,
@@ -54,7 +58,7 @@ export interface PostgresRunStoreOptions {
   readonly clock?: Clock;
   /** Enforce that new runs and mail target an active registered row in `device`. Default `false`. */
   readonly requireRegisteredDevice?: boolean;
-  /** Deliver `RunMessage` and `RunMail` entries into `outbox` in the same transaction. Default `false`. */
+  /** Deliver `Message` and `RunMail` entries into `outbox` in the same transaction. Default `false`. */
   readonly deliverMailbox?: boolean;
   /** Wire-layer envelope encoder required when `deliverMailbox` is enabled. */
   readonly mailboxEncoder?: RunMailboxEncoder;
@@ -83,7 +87,7 @@ function asRevision(value: unknown): number {
   return num;
 }
 
-function queueCols(key: QueueKey): readonly [string, string, string] {
+function queueCols(key: QueueKey): readonly [InstallationId, string, string] {
   return [key.installation, key.agent, runLaneKey(key.home)];
 }
 
@@ -106,7 +110,7 @@ async function sha256HexPortable(body: string): Promise<{ readonly hash: string;
 async function lockRegisteredDeviceInTx(
   client: Querier,
   tenant: TenantId,
-  installation: string,
+  installation: InstallationId,
 ): Promise<void> {
   const res = await client.query(
     'SELECT 1 FROM device WHERE tenant_id = $1 AND device_id = $2 AND NOT revoked FOR KEY SHARE',
@@ -210,7 +214,7 @@ async function deterministicUuidPortable(seed: string): Promise<string> {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }
 
-function runIdFromAttemptId(attemptId: string): string {
+function runIdFromAttemptId(attemptId: AttemptId): string {
   const dot = attemptId.lastIndexOf('.');
   return dot > 0 ? attemptId.slice(0, dot) : attemptId;
 }
@@ -218,7 +222,7 @@ function runIdFromAttemptId(attemptId: string): string {
 async function postOutboxRowInTx(
   client: PoolClient,
   tenant: TenantId,
-  installation: string,
+  installation: InstallationId,
   messageId: string,
   materializeEnvelope: (seq: number) => Promise<string>,
   admission: MailboxAdmission,
@@ -244,8 +248,8 @@ async function postOutboxRowInTx(
 async function deliverRunMessagesInTx(
   client: PoolClient,
   tenant: TenantId,
-  installation: string,
-  messages: readonly RunMessage[],
+  installation: InstallationId,
+  messages: readonly Message[],
   nowIso: string,
   encoder: RunMailboxEncoder,
 ): Promise<void> {
@@ -360,13 +364,13 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
     this.#mailboxEncoder = options.mailboxEncoder;
   }
 
-  async loadRun(tenant: TenantId, runId: string): Promise<Run | null> {
+  async loadRun(tenant: TenantId, runId: RunId): Promise<Run | null> {
     const res = await this.pool.query<{ readonly body: string }>(RUN_SQL, [tenant, runId]);
     const row = res.rows[0];
     return row === undefined ? null : deserializeRun(row.body);
   }
 
-  async loadRequest(tenant: TenantId, runId: string): Promise<string | null> {
+  async loadRequest(tenant: TenantId, runId: RunId): Promise<string | null> {
     const res = await this.pool.query<{ readonly body: string }>(
       'SELECT body FROM requests WHERE tenant_id = $1 AND run = $2',
       [tenant, runId],
@@ -385,17 +389,17 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
     if (row === undefined) return null;
     return {
       revision: asRevision(row.revision),
-      value: { holder: row.holder, last: asBigInt(row.last) },
+      value: { holder: row.holder === null ? null : asRunId(row.holder), last: asBigInt(row.last) },
     };
   }
 
-  async loadAttempt(tenant: TenantId, attemptId: string): Promise<Versioned<RunAttempt> | null> {
+  async loadAttempt(tenant: TenantId, attemptId: AttemptId): Promise<Versioned<Attempt> | null> {
     const row = await loadExtensionRow(this.pool, tenant, RUN_ATTEMPT_EXTENSION_AREA, attemptId);
     if (row === null) return null;
-    return { revision: row.revision, value: JSON.parse(row.value) as RunAttempt };
+    return { revision: row.revision, value: JSON.parse(row.value) as Attempt };
   }
 
-  async scope(tenant: TenantId, runId: string, attemptId?: string): Promise<Scope | null> {
+  async scope(tenant: TenantId, runId: RunId, attemptId?: AttemptId): Promise<Scope | null> {
     const client = await this.pool.connect();
     try {
       // One repeatable-read snapshot across run, queue, next queued run, and attempt.
@@ -427,11 +431,11 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
         run,
         queue: {
           revision: asRevision(queueRow.revision),
-          value: { holder: queueRow.holder, last: asBigInt(queueRow.last) },
+          value: { holder: queueRow.holder === null ? null : asRunId(queueRow.holder), last: asBigInt(queueRow.last) },
         },
         attempt: attemptRow === null
           ? null
-          : { revision: attemptRow.revision, value: JSON.parse(attemptRow.value) as RunAttempt },
+          : { revision: attemptRow.revision, value: JSON.parse(attemptRow.value) as Attempt },
         next: nextRes.rows[0] === undefined ? null : deserializeRun(nextRes.rows[0].body),
       };
     } catch (error) {
@@ -544,7 +548,7 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
     return res.rows.map((row) => ({
       at: asBigInt(row.at),
       tenantId: row.tenant_id as TenantId,
-      runId: row.id,
+      runId: asRunId(row.id),
     }));
   }
 
@@ -621,7 +625,7 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
     return row === undefined ? null : asBigInt(row.wake);
   }
 
-  async openRun(tenant: TenantId, installation: string): Promise<string | null> {
+  async openRun(tenant: TenantId, installation: InstallationId): Promise<RunId | null> {
     const res = await this.pool.query<{ readonly id: string }>(
       `(SELECT 1 AS place, id FROM runs
         WHERE tenant_id = $1 AND installation = $2 AND queued_at IS NOT NULL
@@ -632,6 +636,7 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
        ORDER BY place LIMIT 1`,
       [tenant, installation],
     );
-    return res.rows[0]?.id ?? null;
+    const id = res.rows[0]?.id;
+    return id === undefined ? null : asRunId(id);
   }
 }

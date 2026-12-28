@@ -27,6 +27,11 @@ import {
   serializeRun,
   submitRun,
   tenantId,
+  runId,
+  attemptId,
+  agentId,
+  installationId,
+  executor,
 } from '@byok-sdk/kernel';
 import { createMutableClock } from '../../../clock.js';
 import { MailboxStreamClosedError } from '../../../mailbox.js';
@@ -128,10 +133,10 @@ describeSqlite('SQLite RunStore', () => {
             const env = decodeEnvelope(row.body);
             expect(env.v).toBe(VERSION);
             if (env.type === 'task.offer') {
-              return { type: 'offer' as const, attempt: env.task_id, agent: env.payload.agentRef.agentId };
+              return { type: 'offer' as const, attempt: attemptId(env.task_id!), agent: agentId(env.payload.agentRef.agentId) };
             }
             if (env.type === 'task.cancel') {
-              return { type: 'cancel' as const, attempt: env.task_id, reason: env.payload.reason ?? '' };
+              return { type: 'cancel' as const, attempt: attemptId(env.task_id!), reason: env.payload.reason ?? '' };
             }
             throw new Error(`unexpected envelope type ${env.type}`);
           });
@@ -156,9 +161,9 @@ describeSqlite('SQLite RunStore', () => {
     });
     const tenant = tenantId('fault-tenant');
     const submission: Submission = {
-      id: 'run-atomic-1',
-      installation: 'dev-1',
-      agent: 'agent-1',
+      id: runId('run-atomic-1'),
+      installation: installationId('dev-1'),
+      agent: agentId('agent-1'),
       home: { access: 'writer' },
       wait: 60_000n,
       retry: { delays: [], failures: false },
@@ -185,7 +190,7 @@ describeSqlite('SQLite RunStore', () => {
         },
       ],
       mail: {
-        installation: 'dev-1',
+        installation: installationId('dev-1'),
         messageId: 'run:fault:1',
         kind: 'offer' as const,
         body: encodeEnvelope(createEnvelope('task.cancel', { reason: 'fault-check' }, { taskId: 'run-atomic-1.1', seq: 1 })),
@@ -318,7 +323,7 @@ describeSqlite('SQLite RunStore', () => {
       try {
         // GK4B-004: HostLedger.runs has deliverMailbox: false -> fails closed before mutating any row when messages/mail exist!
         await expect(ledger.runs.commit(tenantId('host-fault'), commitPayload)).rejects.toThrow(/deliverMailbox is disabled/i);
-        expect(await ledger.runs.loadRun(tenantId('host-fault'), 'run-atomic-1')).toBeNull();
+        expect(await ledger.runs.loadRun(tenantId('host-fault'), runId('run-atomic-1'))).toBeNull();
 
         // GK4B-003: Concurrent async writes on HostLedger.extensionRows serialize without nested-transaction SQLite errors.
         const settled = await Promise.allSettled([
@@ -348,14 +353,14 @@ describeSqlite('SQLite RunStore', () => {
 
         // GK4B-002 + GK4B2-003 + GK4B2-004: Commit a queued run + action + open occurrence, dumpForSwitch -> loadForSwitch!
         const queuedSub: Submission = {
-          id: 'run-switch-q1',
-          installation: 'dev-1',
-          agent: 'agent-1',
+          id: runId('run-switch-q1'),
+          installation: installationId('dev-1'),
+          agent: agentId('agent-1'),
           home: { access: 'writer' },
           wait: 60_000n,
           retry: { delays: [], failures: false },
         };
-        const queuedDecision = submitRun(queuedSub, { holder: 'other-run', last: 1n }, 1_500n);
+        const queuedDecision = submitRun(queuedSub, { holder: runId('other-run'), last: 1n }, 1_500n);
         if (queuedDecision.decision !== 'commit') throw new Error('expected queued commit');
         await ledger.runs.commit(tenantId('host-fault'), {
           runs: [{
@@ -399,8 +404,8 @@ describeSqlite('SQLite RunStore', () => {
           targetLedger.loadForSwitch(exported, (readBack) => {
             expect(readBack).toEqual(exported);
           });
-          expect((await targetLedger.runs.loadRun(tenantId('host-fault'), 'run-switch-q1'))?.submission.id).toBe('run-switch-q1');
-          expect(await targetLedger.runs.loadRequest(tenantId('host-fault'), 'run-switch-q1')).toBe('{"cmd":"switch"}');
+          expect((await targetLedger.runs.loadRun(tenantId('host-fault'), runId('run-switch-q1')))?.submission.id).toBe('run-switch-q1');
+          expect(await targetLedger.runs.loadRequest(tenantId('host-fault'), runId('run-switch-q1'))).toBe('{"cmd":"switch"}');
           expect((await targetLedger.runs.loadQueue(tenantId('host-fault'), runQueueKey(queuedSub)))?.value.last).toBe(2n);
           expect(targetLedger.openOccurrences().map((o) => o.key)).toEqual(['occ-open-1']);
           const targetActions = targetLedger.readRows((tx) =>
@@ -467,17 +472,17 @@ describeSqlite('SQLite RunStore', () => {
           expectedDeviceDigest: null,
         });
         const sub: Submission = {
-          id: 'run-e2e-1',
-          installation: deviceId,
-          agent: 'main',
+          id: runId('run-e2e-1'),
+          installation: installationId(deviceId),
+          agent: agentId('main'),
           home: { access: 'writer' },
           wait: 60_000n,
           retry: { delays: [], failures: false },
         };
         expect(await submitRunStep(e2eStores.runs, e2eTenant, sub, '{"prompt":"hello"}', 10_000n)).toBe('committed');
-        const attemptId = 'run-e2e-1.1';
-        const attemptRow = await e2eStores.cloud.tasks.get(e2eTenant, attemptId);
-        expect(attemptRow).toMatchObject({ taskId: attemptId, deviceId, status: 'offered' });
+        const taskId = attemptId('run-e2e-1.1');
+        const attemptRow = await e2eStores.cloud.tasks.get(e2eTenant, taskId);
+        expect(attemptRow).toMatchObject({ taskId, deviceId, status: 'offered' });
 
         const bound = tenantStoresFor(
           { kind: 'device', tenantId: e2eTenant, productId: 'e2e', deviceId },
@@ -500,10 +505,10 @@ describeSqlite('SQLite RunStore', () => {
           deviceId,
           executor: { id: 'pi' },
           agentRef: attemptRow!.agentRef,
-        }, { taskId: attemptId });
+        }, { taskId });
         expect((await handleInboundEnvelope(bound, deviceId, claimEnv)).outcome).toBe('accepted');
 
-        const startEnv = createEnvelope('task.started', {}, { taskId: attemptId });
+        const startEnv = createEnvelope('task.started', {}, { taskId });
         expect((await handleInboundEnvelope(bound, deviceId, startEnv)).outcome).toBe('accepted');
 
         const completeEnv = createEnvelope('task.complete', {
@@ -512,22 +517,22 @@ describeSqlite('SQLite RunStore', () => {
           summary: 'Done',
           finalMessage: 'E2E completed',
           sessionRef: 'sess-e2e',
-        }, { taskId: attemptId });
+        }, { taskId });
         expect((await handleInboundEnvelope(bound, deviceId, completeEnv)).outcome).toBe('accepted');
 
-        const finalTask = await e2eStores.cloud.tasks.get(e2eTenant, attemptId);
+        const finalTask = await e2eStores.cloud.tasks.get(e2eTenant, taskId);
         expect(finalTask?.status).toBe('complete');
-        const report = attemptReportFromEnvelopeJson(encodeEnvelope(completeEnv), attemptId);
+        const report = attemptReportFromEnvelopeJson(encodeEnvelope(completeEnv), taskId);
         expect(report).toBeDefined();
-        await reportRunStep(e2eStores.runs, e2eTenant, attemptId, { type: 'claim', by: deviceId, executor: 'pi' }, 10_100n);
-        await reportRunStep(e2eStores.runs, e2eTenant, attemptId, { type: 'start', by: deviceId }, 10_200n);
-        await reportRunStep(e2eStores.runs, e2eTenant, attemptId, { type: 'settle', by: deviceId, executor: 'pi', report: report! }, 10_500n);
-        const settledRun = await e2eStores.runs.loadRun(e2eTenant, 'run-e2e-1');
+        await reportRunStep(e2eStores.runs, e2eTenant, taskId, { type: 'claim', by: installationId(deviceId), executor: executor('pi') }, 10_100n);
+        await reportRunStep(e2eStores.runs, e2eTenant, taskId, { type: 'start', by: installationId(deviceId) }, 10_200n);
+        await reportRunStep(e2eStores.runs, e2eTenant, taskId, { type: 'settle', by: installationId(deviceId), executor: executor('pi'), report: report! }, 10_500n);
+        const settledRun = await e2eStores.runs.loadRun(e2eTenant, runId('run-e2e-1'));
         expect(settledRun?.ended).toBe(10_500n);
         expect(runConclusion(settledRun!)).toMatchObject({ kind: 'completed' });
 
         // GK4B2-001 (#644): cancel sets cancellation_message_id and closes open head approval; colliding task_id fails closed!
-        const cancelSub: Submission = { ...sub, id: 'run-e2e-cancel' };
+        const cancelSub: Submission = { ...sub, id: runId('run-e2e-cancel') };
         expect(await submitRunStep(e2eStores.runs, e2eTenant, cancelSub, '{"prompt":"cancel-me"}', 11_000n)).toBe('committed');
         const cancelAttemptId = 'run-e2e-cancel.1';
         await e2eStores.extensionRows.writeRows(e2eTenant, {
@@ -538,7 +543,7 @@ describeSqlite('SQLite RunStore', () => {
             body: JSON.stringify({ state: 'pending', approvalId: 'apr-1' }),
           }],
         });
-        expect(await executeRunStep(e2eStores.runs, e2eTenant, 'run-e2e-cancel', { type: 'cancel', reason: 'owner_cancel' }, 11_100n)).toBe('committed');
+        expect(await executeRunStep(e2eStores.runs, e2eTenant, runId('run-e2e-cancel'), { type: 'cancel', reason: 'owner_cancel' }, 11_100n)).toBe('committed');
         const cancelledAttempt = await e2eStores.cloud.tasks.get(e2eTenant, cancelAttemptId);
         expect(cancelledAttempt?.status).toBe('cancel_requested');
         const replayCancel = await e2eStores.cloud.cancellations.request(e2eTenant, {
@@ -552,7 +557,7 @@ describeSqlite('SQLite RunStore', () => {
         expect(approvalAfterCancel).not.toBeNull();
         expect(JSON.parse(approvalAfterCancel!.value)).toMatchObject({ head: { state: 'closed' } });
 
-        const collideSub: Submission = { ...sub, id: 'run-e2e-collide' };
+        const collideSub: Submission = { ...sub, id: runId('run-e2e-collide') };
         await e2eStores.close();
         const rawCheck = openSqliteCoordinatorForCheck(join(directory, 'e2e-run-device.sqlite'));
         try {

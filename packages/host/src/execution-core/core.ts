@@ -11,7 +11,7 @@ import { applyPlan, auditCalendarError, auditIgnoredWake, deferSchedule, nextWak
   switchVersion, versionSwitchDue, WAKE_HORIZON_MS, type RoutineCommands } from './routines.js';
 import { cancelWake, enqueue, fifoHeads, queuedExpiry, settle } from './transitions.js';
 import { frozenDelivered, SealedDispatchUnavailableError, submitFrozen, type FrozenSubmitPort } from './submit.js';
-import { type RunAttemptReport, type Submission, reportRun, submitRun } from '@byok-sdk/kernel';
+import { type Report, type Submission, agentId, attemptId, executor, installationId, lane, reportRun, runId, submitRun } from '@byok-sdk/kernel';
 
 export type ExecutionServer = {
   /** `submitSealed` is the sealed lane (#654). Without it, the core fails a sealed intent before any submit. */
@@ -148,12 +148,13 @@ function decideIntentTerminalWithKernel(
   const envelope = terminal.envelope;
   const effectiveWaitUntil = Math.min(row.waitUntil, row.retryUntil ?? Number.MAX_SAFE_INTEGER);
   const waitMs = BigInt(Math.max(0, effectiveWaitUntil - now));
+  const installation = installationId(row.execution.deviceId);
   const submission: Submission = {
-    id: row.id,
-    installation: row.execution.deviceId,
-    agent: row.execution.payload.agentRef.agentId,
+    id: runId(row.id),
+    installation,
+    agent: agentId(row.execution.payload.agentRef.agentId),
     home: row.execution.payload.homeAccess === 'memory-reader'
-      ? { access: 'reader', lane: row.id }
+      ? { access: 'reader', lane: lane(row.id) }
       : { access: 'writer' },
     wait: waitMs,
     retry: {
@@ -168,15 +169,15 @@ function decideIntentTerminalWithKernel(
   }
   const claimed = isClaimed(attempt);
   const baseRun = { ...submitted.change.runs[0]!, attempts: row.attempts };
-  const attemptId = `${row.id}.${row.attempts}`;
+  const holder = claimed ? executor(attempt.claimedExecutor?.id ?? attempt.ownerDeviceId ?? 'device') : null;
   const runAttempt = {
     ...submitted.change.started,
-    id: attemptId,
-    phase: claimed
-      ? { phase: 'claimed' as const, executor: attempt.claimedExecutor?.id ?? attempt.ownerDeviceId ?? 'device' }
-      : { phase: 'offered' as const },
+    id: attemptId(`${row.id}.${row.attempts}`),
+    phase: holder === null
+      ? { phase: 'offered' as const }
+      : { phase: 'claimed' as const, executor: holder },
   };
-  let report: RunAttemptReport;
+  let report: Report;
   if (envelope.type === 'task.decline') {
     report = {
       kind: 'declined',
@@ -204,8 +205,8 @@ function decideIntentTerminalWithKernel(
     },
     {
       type: 'settle',
-      by: row.execution.deviceId,
-      executor: claimed ? (attempt.claimedExecutor?.id ?? attempt.ownerDeviceId ?? 'device') : null,
+      by: installation,
+      executor: holder,
       report,
     },
     nowBig,

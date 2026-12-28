@@ -34,6 +34,7 @@ export const CORE_ERROR_CODES = {
   retention_collect_failed: 'retention_collect_failed',
   // identity + content addressing
   tenant_id_invalid: 'tenant_id_invalid',
+  id_invalid: 'id_invalid',
   content_hash_invalid: 'content_hash_invalid',
 
   // caller-supplied instants (see `time.ts`)

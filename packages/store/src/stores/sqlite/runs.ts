@@ -1,12 +1,16 @@
 import { createHash } from 'node:crypto';
 import {
+  type Attempt,
+  type AttemptId,
+  type InstallationId,
+  type Message,
   type Queue,
   type QueueKey,
   type Run,
-  type RunAttempt,
-  type RunMessage,
+  type RunId,
   type TenantId,
   deserializeRun,
+  runId as asRunId,
   runAttemptId,
   runAttemptIds,
   runQueueKey,
@@ -49,7 +53,7 @@ export interface SqliteRunStoreOptions {
   readonly clock?: Clock;
   /** Enforce that new runs and mail target an enrolled device in `device_directory`. Default `false`. */
   readonly requireRegisteredDevice?: boolean;
-  /** Deliver `RunMessage` and `RunMail` entries into `mailbox_message` in the same transaction. Default `false`. */
+  /** Deliver `Message` and `RunMail` entries into `mailbox_message` in the same transaction. Default `false`. */
   readonly deliverMailbox?: boolean;
   /** Wire-layer envelope encoder required when `deliverMailbox` is enabled. */
   readonly mailboxEncoder?: RunMailboxEncoder;
@@ -75,7 +79,7 @@ function asRevision(value: unknown): number {
   return num;
 }
 
-function readRunFromDb(db: DatabaseSync, tenant: TenantId, runId: string): Run | null {
+function readRunFromDb(db: DatabaseSync, tenant: TenantId, runId: RunId): Run | null {
   const row = db.prepare('SELECT body FROM runs WHERE tenant_id = ? AND id = ?')
     .get(tenant, runId) as { body: string } | undefined;
   return row === undefined ? null : deserializeRun(row.body);
@@ -99,7 +103,7 @@ function readQueueFromDb(
   return {
     revision: asRevision(row.revision),
     value: {
-      holder: row.holder === null ? null : String(row.holder),
+      holder: row.holder === null ? null : asRunId(String(row.holder)),
       last: asBigInt(row.last),
     },
   };
@@ -108,17 +112,17 @@ function readQueueFromDb(
 function readAttemptFromDb(
   db: DatabaseSync,
   tenant: TenantId,
-  attemptId: string,
-): Versioned<RunAttempt> | null {
+  attemptId: AttemptId,
+): Versioned<Attempt> | null {
   const row = loadRowFromDb(db, tenant, RUN_ATTEMPT_EXTENSION_AREA, attemptId);
   if (row === null) return null;
   return {
     revision: row.revision,
-    value: JSON.parse(row.value) as RunAttempt,
+    value: JSON.parse(row.value) as Attempt,
   };
 }
 
-function assertDeviceRegisteredInTx(db: DatabaseSync, tenant: TenantId, installation: string): void {
+function assertDeviceRegisteredInTx(db: DatabaseSync, tenant: TenantId, installation: InstallationId): void {
   const row = db.prepare(
     'SELECT 1 FROM device_directory WHERE tenant_id = ? AND device_id = ?',
   ).get(tenant, installation);
@@ -198,7 +202,7 @@ function putRunInTx(
 function putAttemptInTx(
   db: DatabaseSync,
   tenant: TenantId,
-  attempt: RunAttempt,
+  attempt: Attempt,
   expectedRevision: number | null,
   metrics?: ExtensionRowMetrics,
 ): void {
@@ -227,7 +231,7 @@ function deterministicUuid(seed: string): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }
 
-function runIdFromAttemptId(attemptId: string): string {
+function runIdFromAttemptId(attemptId: AttemptId): string {
   const dot = attemptId.lastIndexOf('.');
   return dot > 0 ? attemptId.slice(0, dot) : attemptId;
 }
@@ -235,9 +239,9 @@ function runIdFromAttemptId(attemptId: string): string {
 function materializeRunMessageEnvelope(
   db: DatabaseSync,
   tenant: TenantId,
-  installation: string,
+  installation: InstallationId,
   messageId: string,
-  msg: RunMessage,
+  msg: Message,
   seq: number,
   nowIso: string,
   encoder: RunMailboxEncoder,
@@ -253,7 +257,7 @@ function materializeRunMessageEnvelope(
 function postMailboxRowInTx(
   db: DatabaseSync,
   tenant: TenantId,
-  installation: string,
+  installation: InstallationId,
   messageId: string,
   materialize: (seq: number) => string,
   nowIso: string,
@@ -288,8 +292,8 @@ function postMailboxRowInTx(
 function deliverRunMessagesInTx(
   db: DatabaseSync,
   tenant: TenantId,
-  installation: string,
-  messages: readonly RunMessage[],
+  installation: InstallationId,
+  messages: readonly Message[],
   preparedOffers: ReadonlyMap<string, EncodedRunOffer>,
   nowIso: string,
   encoder: RunMailboxEncoder,
@@ -381,7 +385,7 @@ function readDueRunsFromDb(
   return rows.map((row) => ({
     at: asBigInt(row.at),
     tenantId: String(row.tenant_id) as TenantId,
-    runId: String(row.id),
+    runId: asRunId(String(row.id)),
   }));
 }
 
@@ -405,11 +409,11 @@ export class SqliteRunStore extends SqliteExtensionRowStore implements RunStore 
     this.#mailboxEncoder = options.mailboxEncoder;
   }
 
-  loadRun(tenant: TenantId, runId: string): Promise<Run | null> {
+  loadRun(tenant: TenantId, runId: RunId): Promise<Run | null> {
     return this.runner.run((db) => readRunFromDb(db, tenant, runId));
   }
 
-  loadRequest(tenant: TenantId, runId: string): Promise<string | null> {
+  loadRequest(tenant: TenantId, runId: RunId): Promise<string | null> {
     return this.runner.run((db) => {
       const row = db.prepare('SELECT body FROM requests WHERE tenant_id = ? AND run = ?')
         .get(tenant, runId) as { body: string } | undefined;
@@ -421,11 +425,11 @@ export class SqliteRunStore extends SqliteExtensionRowStore implements RunStore 
     return this.runner.run((db) => readQueueFromDb(db, tenant, key));
   }
 
-  loadAttempt(tenant: TenantId, attemptId: string): Promise<Versioned<RunAttempt> | null> {
+  loadAttempt(tenant: TenantId, attemptId: AttemptId): Promise<Versioned<Attempt> | null> {
     return this.runner.run((db) => readAttemptFromDb(db, tenant, attemptId));
   }
 
-  scope(tenant: TenantId, runId: string, attemptId?: string): Promise<Scope | null> {
+  scope(tenant: TenantId, runId: RunId, attemptId?: AttemptId): Promise<Scope | null> {
     return this.runner.run((db) => {
       const run = readRunFromDb(db, tenant, runId);
       if (run === null) return null;
@@ -474,8 +478,8 @@ export class SqliteRunStore extends SqliteExtensionRowStore implements RunStore 
         }
       }
       const offersToPrepare: {
-        readonly installation: string;
-        readonly message: Extract<RunMessage, { readonly type: 'offer' }>;
+        readonly installation: InstallationId;
+        readonly message: Extract<Message, { readonly type: 'offer' }>;
         readonly inlineRequest: string | undefined;
       }[] = [];
       for (const write of commit.runs) {
@@ -627,18 +631,18 @@ export class SqliteRunStore extends SqliteExtensionRowStore implements RunStore 
     });
   }
 
-  openRun(tenant: TenantId, installation: string): Promise<string | null> {
+  openRun(tenant: TenantId, installation: InstallationId): Promise<RunId | null> {
     return this.runner.run((db) => {
       const queued = db.prepare(
         `SELECT id FROM runs
          WHERE tenant_id = ? AND installation = ? AND queued_at IS NOT NULL LIMIT 1`,
       ).get(tenant, installation) as { id: string } | undefined;
-      if (queued !== undefined) return String(queued.id);
+      if (queued !== undefined) return asRunId(String(queued.id));
       const held = db.prepare(
         `SELECT holder FROM queues
          WHERE tenant_id = ? AND installation = ? AND holder IS NOT NULL LIMIT 1`,
       ).get(tenant, installation) as { holder: string } | undefined;
-      return held === undefined ? null : String(held.holder);
+      return held === undefined ? null : asRunId(String(held.holder));
     });
   }
 }

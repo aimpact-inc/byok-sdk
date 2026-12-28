@@ -6,6 +6,8 @@
  * attempt that is still running has no outcome.
  */
 
+import type { AgentId, AttemptId, Executor, InstallationId, RunId } from './ids.js';
+
 /** The most commits that can follow an offer: claim, start, cancel, settle. */
 export const MAX_COMMITS = 4;
 
@@ -26,12 +28,12 @@ export type Closing =
 export type Settlement =
   | {
       readonly by: 'installation';
-      readonly executor: string | null;
+      readonly executor: Executor | null;
       readonly report: Report;
     }
   | {
       readonly by: 'host';
-      readonly executor: string | null;
+      readonly executor: Executor | null;
       readonly reason: string;
       readonly closed_by: Closing;
     }
@@ -42,17 +44,17 @@ export type Settlement =
 
 export type Phase =
   | { readonly phase: 'offered' }
-  | { readonly phase: 'claimed'; readonly executor: string }
-  | { readonly phase: 'running'; readonly executor: string }
-  | { readonly phase: 'cancelling'; readonly executor: string | null; readonly reason: string }
+  | { readonly phase: 'claimed'; readonly executor: Executor }
+  | { readonly phase: 'running'; readonly executor: Executor }
+  | { readonly phase: 'cancelling'; readonly executor: Executor | null; readonly reason: string }
   | { readonly phase: 'settled'; readonly settlement: Settlement };
 
 export interface Attempt {
-  readonly id: string;
+  readonly id: AttemptId;
   /** The run that this attempt can end or repeat. No rule of this module reads it. */
-  readonly run?: string;
-  readonly installation: string;
-  readonly agent: string;
+  readonly run?: RunId;
+  readonly installation: InstallationId;
+  readonly agent: AgentId;
   readonly phase: Phase;
 }
 
@@ -63,13 +65,13 @@ export type Outcome =
   | { readonly status: 'cancelled'; readonly reason: string | null };
 
 export type Command =
-  | { readonly type: 'claim'; readonly by: string; readonly executor: string }
-  | { readonly type: 'start'; readonly by: string }
+  | { readonly type: 'claim'; readonly by: InstallationId; readonly executor: Executor }
+  | { readonly type: 'start'; readonly by: InstallationId }
   | {
       readonly type: 'settle';
-      readonly by: string;
+      readonly by: InstallationId;
       /** The executor that the installation echoes. Absent before a claim, and always in a decline. */
-      readonly executor: string | null;
+      readonly executor: Executor | null;
       readonly report: Report;
     }
   | { readonly type: 'cancel'; readonly reason: string }
@@ -77,8 +79,8 @@ export type Command =
 
 /** A message to the installation. It is stored in the same commit as the state. */
 export type Message =
-  | { readonly type: 'offer'; readonly attempt: string; readonly agent: string }
-  | { readonly type: 'cancel'; readonly attempt: string; readonly reason: string };
+  | { readonly type: 'offer'; readonly attempt: AttemptId; readonly agent: AgentId }
+  | { readonly type: 'cancel'; readonly attempt: AttemptId; readonly reason: string };
 
 export type Refusal =
   | 'WrongInstallation'
@@ -103,10 +105,10 @@ export type AttemptAdmission =
 
 /** Creates an attempt together with its offer. Both must reach the store in one commit. */
 export function offer(
-  id: string,
-  installation: string,
-  agent: string,
-  run?: string,
+  id: AttemptId,
+  installation: InstallationId,
+  agent: AgentId,
+  run?: RunId,
 ): { readonly attempt: Attempt; readonly messages: readonly Message[] } {
   return {
     attempt: {
@@ -161,7 +163,7 @@ export function outcome(attempt: Attempt): Outcome | null {
  * does not end this, because the work goes on until the installation confirms
  * that it stopped.
  */
-export function admits_output(attempt: Attempt, by: string): AttemptAdmission {
+export function admits_output(attempt: Attempt, by: InstallationId): AttemptAdmission {
   if (attempt.installation !== by) return { admitted: false, refusal: 'WrongInstallation' };
   switch (attempt.phase.phase) {
     case 'claimed':
@@ -182,7 +184,7 @@ export function admits_output(attempt: Attempt, by: string): AttemptAdmission {
  * Whether the claimed work may ask the coordinator for something, such as a
  * tool. A cancellation ends this at once.
  */
-export function admits_calls(attempt: Attempt, by: string): AttemptAdmission {
+export function admits_calls(attempt: Attempt, by: InstallationId): AttemptAdmission {
   const output = admits_output(attempt, by);
   if (!output.admitted) return output;
   if (attempt.phase.phase === 'cancelling') return { admitted: false, refusal: 'Cancelled' };
@@ -217,7 +219,7 @@ function refuse(refusal: Refusal): Decision {
   return { decision: 'refuse', refusal };
 }
 
-function checkClaim(holder: string | null, echoed: string | null, report: Report): Refusal | undefined {
+function checkClaim(holder: Executor | null, echoed: Executor | null, report: Report): Refusal | undefined {
   // Without a claim, an echoed executor is not evidence of ownership. A decline
   // names none: its installation started nothing, for example because a
   // cancellation refused its repeated claim.
@@ -241,7 +243,7 @@ function sameReport(left: Report, right: Report): boolean {
   }
 }
 
-function claim(attempt: Attempt, by: string, executor: string): Decision {
+function claim(attempt: Attempt, by: InstallationId, executor: Executor): Decision {
   if (attempt.installation !== by) return refuse('WrongInstallation');
   switch (attempt.phase.phase) {
     case 'offered':
@@ -256,7 +258,7 @@ function claim(attempt: Attempt, by: string, executor: string): Decision {
   }
 }
 
-function start(attempt: Attempt, by: string): Decision {
+function start(attempt: Attempt, by: InstallationId): Decision {
   if (attempt.installation !== by) return refuse('WrongInstallation');
   switch (attempt.phase.phase) {
     case 'offered':
@@ -274,8 +276,8 @@ function start(attempt: Attempt, by: string): Decision {
 
 function settle(
   attempt: Attempt,
-  by: string,
-  executor: string | null,
+  by: InstallationId,
+  executor: Executor | null,
   report: Report,
 ): Decision {
   if (attempt.installation !== by) return refuse('WrongInstallation');
@@ -315,7 +317,7 @@ function settle(
     }
     case 'settled': {
       const { settlement } = attempt.phase;
-      let holder: string | null;
+      let holder: Executor | null;
       let recorded: Report | undefined;
       switch (settlement.by) {
         case 'installation':
@@ -338,7 +340,7 @@ function settle(
 }
 
 function cancel(attempt: Attempt, reason: string): Decision {
-  let executor: string | null;
+  let executor: Executor | null;
   switch (attempt.phase.phase) {
     case 'offered':
       executor = null;

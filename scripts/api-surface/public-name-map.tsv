@@ -1258,7 +1258,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/host	settle	function	host	-	-	-	internal	-	-	-	-
 @byok-sdk/host	submitFrozen	function	host	-	-	-	internal	-	-	-	-
 @byok-sdk/host	switchVersion	function	host	-	-	-	internal	-	-	-	-
-@byok-sdk/host	taskId	function	kernel	byok_kernel::RunId	all	-	behavior first	open	-	aiphabee	Hashes a key and a generation to a plain string. There is no branded RunId, and Rust names attempts <run>.<number>.
+@byok-sdk/host	taskId	function	kernel	byok_kernel::RunId	all	-	behavior first	open	-	aiphabee	Hashes a key and a generation to a plain string, not a RunId, and Rust names attempts <run>.<number>.
 @byok-sdk/host	time	function	host	-	-	-	internal	-	-	-	-
 @byok-sdk/host	validateJson	function	host	-	-	-	internal	-	-	-	-
 @byok-sdk/host	validateRetry	function	host	-	-	-	internal	-	-	-	-
@@ -1338,7 +1338,9 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/kernel	ACTIVITY_INGRESS_EXCEEDED_REASON_PREFIX	const	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	AGENT_TERMINAL_EVIDENCE_MAX_ATTEMPTS	const	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	APPROVAL_EXTENSION_AREA	const	kernel	-	-	-	internal	-	-	-	-
+@byok-sdk/kernel	AgentId	type	kernel	byok_kernel::AgentId	all	-	rename	-	-	-	proof: a checked string that no other ID can replace, with the limit of Rust
 @byok-sdk/kernel	Attempt	interface	kernel	byok_kernel::attempt::Attempt	all	-	rename	-	-	-	proof: 1:1 sum-type Attempt matching byok_kernel::attempt::Attempt
+@byok-sdk/kernel	AttemptId	type	kernel	byok_kernel::AttemptId	all	-	rename	-	-	-	proof: a checked string that no other ID can replace, with the limit of Rust
 @byok-sdk/kernel	ByokCoreError	class	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	Change	interface	kernel	byok_kernel::run::Change	all	-	rename	-	-	-	1:1 Change struct matching byok_kernel::run::Change
 @byok-sdk/kernel	Closing	type	kernel	byok_kernel::attempt::Closing	all	-	rename	-	-	-	proof: 1:1 Closing union matching byok_kernel::attempt::Closing
@@ -1354,7 +1356,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/kernel	DEFAULT_MAX_CONCURRENT_READER_ATTEMPTS_PER_AGENT_HOME	const	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	DEFAULT_MAX_CONCURRENT_TASKS	const	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	DEFAULT_MAX_TASK_OUTPUT_BYTES	const	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel	DEFAULT_RUN_RETRY	const	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	DEFAULT_SHUTDOWN_INTERRUPT_TIMEOUT_MS	const	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	DEVICE_MAX_WAITING_APPROVALS	const	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	DEVICE_SEALED_KEY_UNAVAILABLE	const	kernel	-	-	-	internal	-	-	-	-
@@ -1368,16 +1369,17 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/kernel	DevicePrincipal	interface	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	DeviceReport	type	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	DeviceVerdict	type	kernel	-	-	-	internal	-	-	-	-
+@byok-sdk/kernel	Executor	type	kernel	byok_kernel::Executor	all	-	rename	-	-	-	proof: a checked string that no other ID can replace, with the limit of Rust
 @byok-sdk/kernel	HeadApproval	type	kernel	byok_kernel::approval::HeadApproval	all	-	rename	-	-	-	proof: 1:1 HeadApproval sum type matching byok_kernel::approval::HeadApproval
 @byok-sdk/kernel	Home	type	kernel	byok_kernel::run::Home	all	-	rename	-	-	-	1:1 Home union matching byok_kernel::run::Home
 @byok-sdk/kernel	Idle	const	kernel	byok_kernel::approval::HeadApproval::Idle	all	-	rename	-	-	-	proof: constant Idle variant matching HeadApproval::Idle
+@byok-sdk/kernel	InstallationId	type	kernel	byok_kernel::InstallationId	all	-	rename	-	-	-	proof: a checked string that no other ID can replace, with the limit of Rust
+@byok-sdk/kernel	Lane	type	kernel	byok_kernel::Lane	all	-	rename	-	-	-	proof: a checked string that no other ID can replace, with the limit of Rust
 @byok-sdk/kernel	MAX_COMMITS	const	kernel	byok_kernel::attempt::Attempt::MAX_COMMITS	all	-	rename	-	-	-	proof: both equal 4
 @byok-sdk/kernel	MAX_DURATION_EXCEEDED_REASON_PREFIX	const	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	MAX_OUTPUT_BYTES_EXCEEDED_REASON_PREFIX	const	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel	MAX_RUN_TIME	const	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	MAX_SETTLED_HISTORY	const	kernel	byok_kernel::approval::MAX_SETTLED_HISTORY	all	-	rename	-	-	-	proof: both equal 128
 @byok-sdk/kernel	MAX_TRACKED_TASK_IDS	const	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel	MIN_RUN_KEEP_MS	const	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	Message	type	kernel	byok_kernel::attempt::Message	all	-	rename	-	-	-	proof: 1:1 Message union matching byok_kernel::attempt::Message
 @byok-sdk/kernel	Outcome	type	kernel	byok_kernel::attempt::Outcome	all	-	rename	-	-	-	proof: 1:1 Outcome union matching byok_kernel::attempt::Outcome
 @byok-sdk/kernel	PREPARED_CONTEXT_OVERFLOW_REASON_PREFIX	const	kernel	-	-	-	internal	-	-	-	-
@@ -1388,16 +1390,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/kernel	Report	type	kernel	byok_kernel::attempt::Report	all	-	rename	-	-	-	proof: 1:1 Report union matching byok_kernel::attempt::Report
 @byok-sdk/kernel	Retry	interface	kernel	byok_kernel::run::Retry	all	-	rename	-	-	-	1:1 Retry struct matching byok_kernel::run::Retry
 @byok-sdk/kernel	Run	interface	kernel	byok_kernel::run::Run	all	-	rename	-	-	-	1:1 Run struct matching byok_kernel::run::Run
-@byok-sdk/kernel	RunAttempt	interface	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel	RunAttemptClosing	type	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel	RunAttemptCommand	type	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel	RunAttemptOutcome	type	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel	RunAttemptPhase	type	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel	RunAttemptRefusal	type	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel	RunAttemptReport	type	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel	RunAttemptSettlement	type	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel	RunMessage	type	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel	RunSubmitDecision	type	kernel	-	-	-	internal	-	-	-	-
+@byok-sdk/kernel	RunId	type	kernel	byok_kernel::RunId	all	-	rename	-	-	-	proof: a checked string that no other ID can replace, with the limit of Rust
 @byok-sdk/kernel	Settlement	type	kernel	byok_kernel::attempt::Settlement	all	-	rename	-	-	-	proof: 1:1 Settlement union matching byok_kernel::attempt::Settlement
 @byok-sdk/kernel	State	interface	kernel	byok_kernel::run::State	all	-	rename	-	-	-	1:1 State struct matching byok_kernel::run::State
 @byok-sdk/kernel	Submission	interface	kernel	byok_kernel::run::Submission	all	-	rename	-	-	-	1:1 Submission struct matching byok_kernel::run::Submission
@@ -1409,8 +1402,10 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/kernel	Verdict	type	kernel	byok_kernel::approval::Verdict	all	-	rename	-	-	-	proof: 1:1 Verdict union matching byok_kernel::approval::Verdict
 @byok-sdk/kernel	admits_calls	function	kernel	byok_kernel::attempt::Attempt::admits_calls	all	-	rename	-	-	-	proof: 1:1 call admission check matching Attempt::admits_calls
 @byok-sdk/kernel	admits_output	function	kernel	byok_kernel::attempt::Attempt::admits_output	all	-	rename	-	-	-	proof: 1:1 output admission check matching Attempt::admits_output
+@byok-sdk/kernel	agentId	function	kernel	byok_kernel::AgentId::new	all	-	new shape	done	packages/kernel/src/__tests__/ids.test.ts#agentId	-	Checked constructor with the limit of Rust. Throws ByokCoreError id_invalid where Rust gives IdError.
 @byok-sdk/kernel	assertCanonicalTimestamp	function	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	assertCollectExpiredInput	function	kernel	byok_kernel::retention::Keep	all	-	new shape	open	-	-	Checks a timestamp and a page limit. Rust Keep::from_ms refuses a duration under seven days (TooShort).
+@byok-sdk/kernel	attemptId	function	kernel	byok_kernel::AttemptId::new	all	-	new shape	done	packages/kernel/src/__tests__/ids.test.ts#attemptId	-	Checked constructor with the limit of Rust. Throws ByokCoreError id_invalid where Rust gives IdError.
 @byok-sdk/kernel	canonical	function	wire	byok_wire::proof::canonical_json	all	-	new shape	open	-	aiphabee	takes any value, drops undefined and does not refuse unsafe or fractional numbers; Rust canonical_json refuses them, as wire canonicalizeJson does
 @byok-sdk/kernel	closedHeadApprovalBody	function	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	contentHash	function	store	byok_store::blobs::BlobStore	all	-	behavior first	open	-	-	Only checks a sha256 text. Rust BlobStore has size, version, load, stage and remove per tenant.
@@ -1419,14 +1414,17 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/kernel	decide_with_history	function	kernel	byok_kernel::approval::decide_with_history	all	-	rename	-	-	-	proof: 1:1 history-aware head approval transition matching decide_with_history
 @byok-sdk/kernel	deserializeRun	function	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	executionReport	function	kernel	-	-	-	internal	-	-	-	-
+@byok-sdk/kernel	executor	function	kernel	byok_kernel::Executor::new	all	-	new shape	done	packages/kernel/src/__tests__/ids.test.ts#executor	-	Checked constructor with the limit of Rust. Throws ByokCoreError id_invalid where Rust gives IdError.
 @byok-sdk/kernel	forgetRun	function	kernel	byok_kernel::run::Run::forget	all	-	behavior first	open	-	-	Same rule as run.json, but content is a plain string (Rust: Digest) and keepMs a bare bigint that throws (Rust: Keep).
 @byok-sdk/kernel	hash	function	kernel	byok_kernel::Digest	all	-	new shape	open	-	aiphabee	Hashes canonical JSON to bare hex. Rust Digest is a checked type; no such branded type here.
+@byok-sdk/kernel	installationId	function	kernel	byok_kernel::InstallationId::new	all	-	new shape	done	packages/kernel/src/__tests__/ids.test.ts#installationId	-	Checked constructor with the limit of Rust. Throws ByokCoreError id_invalid where Rust gives IdError.
 @byok-sdk/kernel	isContentHash	function	wire	byok_wire::v9::common::ContentHash	all	-	new shape	open	-	-	only a boolean guard, in kernel; Rust has the type ContentHash with new and as_str in wire
 @byok-sdk/kernel	isCoreConflictError	function	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	isCoreError	function	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	isProviderProfileModelId	function	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	isTenantId	function	kernel	byok_kernel::TenantId::new	all	-	new shape	done	packages/kernel/src/__tests__/tenant.test.ts#isTenantId	salesko	Boolean form of tenantId with the same branded type. Accepts what Rust wire TenantId accepts; kernel TenantId::new allows more.
 @byok-sdk/kernel	is_closed	function	kernel	byok_kernel::approval::HeadApproval::is_closed	all	-	rename	-	-	-	proof: 1:1 is_closed predicate matching HeadApproval::is_closed
+@byok-sdk/kernel	lane	function	kernel	byok_kernel::Lane::new	all	-	new shape	done	packages/kernel/src/__tests__/ids.test.ts#lane	-	Checked constructor with the limit of Rust. Throws ByokCoreError id_invalid where Rust gives IdError.
 @byok-sdk/kernel	offer	function	kernel	byok_kernel::attempt::Attempt::offer	all	-	rename	-	-	-	proof: 1:1 attempt constructor matching Attempt::offer
 @byok-sdk/kernel	outcome	function	kernel	byok_kernel::attempt::Attempt::outcome	all	-	rename	-	-	-	proof: 1:1 outcome projection matching Attempt::outcome
 @byok-sdk/kernel	principalTenant	function	kernel	-	-	-	internal	-	-	-	-
@@ -1435,7 +1433,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/kernel	runAttemptId	function	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	runAttemptIds	function	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	runConclusion	function	kernel	byok_kernel::run::Run::conclusion	all	-	behavior first	done	packages/kernel/src/run.ts#runConclusion	-	The same rule as Rust. The digest is a string. Only tests call it.
-@byok-sdk/kernel	runDeadline	function	kernel	-	-	-	internal	-	-	-	-
+@byok-sdk/kernel	runId	function	kernel	byok_kernel::RunId::new	all	-	new shape	done	packages/kernel/src/__tests__/ids.test.ts#runId	-	Checked constructor with the limit of Rust. Throws ByokCoreError id_invalid where Rust gives IdError.
 @byok-sdk/kernel	runQueueKey	function	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	runQueuedAt	function	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	runWake	function	kernel	byok_kernel::run::Run::wake	all	-	behavior first	done	packages/host/src/execution-core/__tests__/run-rules.test.ts#runWake	-	Same wake time per phase, checked against run.json. Both run stores use it for the stored wake.
@@ -1444,7 +1442,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/kernel	serializeRun	function	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	sha256Hex	function	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	should_close	function	kernel	byok_kernel::approval::should_close	all	-	rename	-	-	-	proof: 1:1 attempt close trigger matching byok_kernel::approval::should_close
-@byok-sdk/kernel	submitRun	function	kernel	byok_kernel::run::Run::submit	all	-	behavior first	open	-	-	Same decisions as run.json, but the IDs in Submission and Queue are plain strings (Rust: RunId, InstallationId, AgentId).
+@byok-sdk/kernel	submitRun	function	kernel	byok_kernel::run::Run::submit	all	-	behavior first	done	packages/host/src/execution-core/__tests__/run-rules.test.ts#submitRun	-	Same decisions as run.json, with the IDs of Rust.
 @byok-sdk/kernel	tenantId	function	kernel	byok_kernel::TenantId::new	all	-	new shape	done	packages/kernel/src/__tests__/tenant.test.ts#tenantId	-	Checked branded constructor. Also refuses outer spaces and control characters, as Rust does in the wire TenantId.
 @byok-sdk/kernel	tenantKey	function	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	waiting_id	function	kernel	byok_kernel::approval::HeadApproval::waiting_id	all	-	rename	-	-	-	proof: 1:1 waiting_id projection matching HeadApproval::waiting_id
@@ -1467,7 +1465,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/kernel/attempt	Attempt	interface	kernel	byok_kernel::attempt::Attempt	all	-	rename	-	-	-	proof: 1:1 sum-type Attempt matching byok_kernel::attempt::Attempt
 @byok-sdk/kernel/attempt	AttemptAdmission	type	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel/attempt	Closing	type	kernel	byok_kernel::attempt::Closing	all	-	rename	-	-	-	proof: 1:1 Closing union matching byok_kernel::attempt::Closing
-@byok-sdk/kernel/attempt	Command	type	kernel	byok_kernel::attempt::Command	all	-	behavior first	open	-	-	Claim, start and settle carry plain strings, not InstallationId and Executor.
+@byok-sdk/kernel/attempt	Command	type	kernel	byok_kernel::attempt::Command	all	-	behavior first	open	-	-	The IDs are those of Rust, but the result of a completed report is a plain string (Rust: Digest) until #3611.
 @byok-sdk/kernel/attempt	Decision	type	kernel	byok_kernel::attempt::Decision	all	-	rename	-	-	-	proof: 1:1 Decision union matching byok_kernel::attempt::Decision
 @byok-sdk/kernel/attempt	MAX_COMMITS	const	kernel	byok_kernel::attempt::Attempt::MAX_COMMITS	all	-	rename	-	-	-	proof: both equal 4
 @byok-sdk/kernel/attempt	Message	type	kernel	byok_kernel::attempt::Message	all	-	rename	-	-	-	proof: 1:1 Message union matching byok_kernel::attempt::Message
@@ -1482,7 +1480,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/kernel/attempt	offer	function	kernel	byok_kernel::attempt::Attempt::offer	all	-	rename	-	-	-	proof: 1:1 attempt constructor matching Attempt::offer
 @byok-sdk/kernel/attempt	outcome	function	kernel	byok_kernel::attempt::Attempt::outcome	all	-	rename	-	-	-	proof: 1:1 outcome projection matching Attempt::outcome
 @byok-sdk/kernel/run	Change	interface	kernel	byok_kernel::run::Change	all	-	rename	-	-	-	1:1 Change struct matching byok_kernel::run::Change
-@byok-sdk/kernel/run	Command	type	kernel	byok_kernel::run::Command	all	-	behavior first	open	-	-	An extra report command carries the change of the attempt; Rust keeps it out of the run commands.
+@byok-sdk/kernel/run	Command	type	kernel	byok_kernel::run::Command	all	-	behavior first	done	packages/kernel/src/run.ts#Command	-	The three commands of Rust. A report is reportRun, as in Rust.
 @byok-sdk/kernel/run	Conclusion	type	kernel	byok_kernel::run::Conclusion	all	-	behavior first	done	packages/kernel/src/run.ts#Conclusion	-	The same five variants and members. The digest is a string.
 @byok-sdk/kernel/run	DEFAULT_RUN_RETRY	const	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel/run	Decision	type	kernel	byok_kernel::run::Decision	all	-	rename	-	-	-	1:1 Decision union matching byok_kernel::run::Decision
@@ -1495,15 +1493,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/kernel/run	Refusal	type	kernel	byok_kernel::run::Refusal	all	-	rename	-	-	-	1:1 Refusal union matching byok_kernel::run::Refusal
 @byok-sdk/kernel/run	Retry	interface	kernel	byok_kernel::run::Retry	all	-	rename	-	-	-	1:1 Retry struct matching byok_kernel::run::Retry
 @byok-sdk/kernel/run	Run	interface	kernel	byok_kernel::run::Run	all	-	rename	-	-	-	1:1 Run struct matching byok_kernel::run::Run
-@byok-sdk/kernel/run	RunAttempt	interface	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel/run	RunAttemptClosing	type	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel/run	RunAttemptCommand	type	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel/run	RunAttemptOutcome	type	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel/run	RunAttemptPhase	type	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel/run	RunAttemptRefusal	type	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel/run	RunAttemptReport	type	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel/run	RunAttemptSettlement	type	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel/run	RunMessage	type	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel/run	RunSubmitDecision	type	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel/run	State	interface	kernel	byok_kernel::run::State	all	-	rename	-	-	-	1:1 State struct matching byok_kernel::run::State
 @byok-sdk/kernel/run	Submission	interface	kernel	byok_kernel::run::Submission	all	-	rename	-	-	-	1:1 Submission struct matching byok_kernel::run::Submission
@@ -1520,7 +1509,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/kernel/run	runWake	function	kernel	byok_kernel::run::Run::wake	all	-	behavior first	done	packages/host/src/execution-core/__tests__/run-rules.test.ts#runWake	-	Same wake time per phase, checked against run.json. Both run stores use it for the stored wake.
 @byok-sdk/kernel/run	sameRunSubmission	function	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel/run	serializeRun	function	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel/run	submitRun	function	kernel	byok_kernel::run::Run::submit	all	-	behavior first	open	-	-	Same decisions as run.json, but the IDs in Submission and Queue are plain strings (Rust: RunId, InstallationId, AgentId).
+@byok-sdk/kernel/run	submitRun	function	kernel	byok_kernel::run::Run::submit	all	-	behavior first	done	packages/host/src/execution-core/__tests__/run-rules.test.ts#submitRun	-	Same decisions as run.json, with the IDs of Rust.
 @byok-sdk/market-data	MARKET_TOOL_CATALOG	const	product	-	-	-	TypeScript only	-	-	aiphabee	ts-only product package (market-data, no Rust crate)
 @byok-sdk/market-data	MarketToolDescriptor	interface	product	-	-	-	TypeScript only	-	-	-	ts-only product package (market-data, no Rust crate)
 @byok-sdk/market-data	MarketToolName	type	product	-	-	-	TypeScript only	-	-	-	ts-only product package (market-data, no Rust crate)
@@ -2289,7 +2278,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store	DeviceRecord	interface	store	byok_store::devices::Device	all	-	new shape	open	-	-	deviceId is a plain string (Rust: InstallationId). platform adds credentials; store adds proof key, revoked, capabilities.
 @byok-sdk/store	DeviceRegistration	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	DeviceRetiredError	class	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	Due	interface	store	byok_store::runs::Due	all	-	behavior first	open	-	aiphabee	at and tenantId match, but runId is a plain string (Rust: RunId).
+@byok-sdk/store	Due	interface	store	byok_store::runs::Due	all	-	behavior first	done	packages/store/src/run-store.ts#Due	aiphabee	at, tenantId and a RunId, as in Rust.
 @byok-sdk/store	DueWake	interface	store	byok_store::runs::Due	all	-	behavior first	open	-	aiphabee	A scheduled wake with dedupKey and delivery counters. Rust Due is at, tenant and run.
 @byok-sdk/store	E2EE_SCOPE_SHRED_RECEIPT_PREFIX	const	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	E2eeMemberStore	interface	store	-	-	-	internal	-	-	-	-
@@ -2335,11 +2324,11 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store	RowChange	interface	store	byok_store::runs::RowChange	all	-	rename	-	-	-	1:1 RowChange struct matching byok_store::runs::RowChange
 @byok-sdk/store	RowCheck	interface	store	byok_store::runs::RowCheck	all	-	rename	-	-	-	1:1 RowCheck struct matching byok_store::runs::RowCheck
 @byok-sdk/store	RowKey	interface	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	RunChange	interface	store	byok_store::runs::RunChange	all	-	new shape	open	-	-	Plain members where Rust builds the change with checks; the IDs in it are strings.
+@byok-sdk/store	RunChange	interface	store	byok_store::runs::RunChange	all	-	new shape	open	-	-	Plain members where Rust builds the change with checks.
 @byok-sdk/store	RunMailboxEncoder	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	RunNotFoundError	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	RunRefusedError	class	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	RunStore	interface	store	byok_store::runs::RunStore	all	-	behavior first	open	-	-	Plain string IDs; no listen, listen_tenant, AttemptStore (commit, deliveries, last_seq) or DeviceStore. No product path writes.
+@byok-sdk/store	RunStore	interface	store	byok_store::runs::RunStore	all	-	behavior first	open	-	-	No listen, listen_tenant, AttemptStore (commit, deliveries, last_seq) or DeviceStore. No product path writes.
 @byok-sdk/store	RunStoreError	class	store	byok_store::runs::RunError	all	-	behavior first	open	-	-	No JoinRefused. The store part has only conflict, not registered and NUL; Uncertain, Foreign, Format, Backend are missing.
 @byok-sdk/store	STORAGE_ERROR_CODES	const	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	STORAGE_ERROR_HTTP_STATUS	const	store	-	-	-	internal	-	-	-	-
@@ -2430,9 +2419,9 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store	createInProcessMailboxWake	function	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	createMutableClock	function	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	createProcessLocalSaasHostStore	function	store	-	-	-	internal	-	-	-	experimental process-local SaaS host store (#3555)
-@byok-sdk/store	executeRunStep	function	store	byok_store::runs::execute	all	-	behavior first	open	-	-	Behaves like Rust, but runId is a plain string (Rust: RunId). Only tests call it.
+@byok-sdk/store	executeRunStep	function	store	byok_store::runs::execute	all	-	behavior first	done	packages/conformance/src/rules/run-store-rules.ts#executeRunStep	-	Behaves like Rust, with a RunId.
 @byok-sdk/store	extensionRowMapKey	function	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	forgetRunStep	function	store	byok_store::runs::forget	all	-	behavior first	open	-	-	runId is a plain string; the caller gives digest and rows. Rust releases blobs and agent messages itself. Only tests call it.
+@byok-sdk/store	forgetRunStep	function	store	byok_store::runs::forget	all	-	behavior first	open	-	-	The caller gives digest and rows. Rust releases blobs and agent messages itself. Only tests call it.
 @byok-sdk/store	isCloudError	function	store	byok_store::StoreError	all	-	new shape	open	-	salesko	Tests ByokCloudError and its product codes. Rust StoreError has seven variants, such as Conflict and Uncertain.
 @byok-sdk/store	isTaskAbandonCause	function	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	isTaskRedactionTombstone	function	store	-	-	-	internal	-	-	-	-
@@ -2440,7 +2429,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store	liveDedupFor	function	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	parseTaskRedactionInput	function	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	pendingApproval	function	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	reportRunStep	function	store	byok_store::runs::report	all	-	behavior first	open	-	-	Behaves like Rust, but attemptId is a plain string (Rust: AttemptId). Only tests call it.
+@byok-sdk/store	reportRunStep	function	store	byok_store::runs::report	all	-	behavior first	done	packages/conformance/src/rules/run-store-rules.ts#reportRunStep	-	Behaves like Rust, with an AttemptId.
 @byok-sdk/store	resolveProofReceiptRetention	function	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	resolveRetentionPolicy	function	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	sameSealedProjection	function	store	-	-	-	internal	-	-	-	-
@@ -2495,7 +2484,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store/postgres	PostgresQuotaStore	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresRateLimitOptions	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresRequestReceiptStore	class	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store/postgres	PostgresRunStore	class	store	byok_store::PostgresStore	all	postgres	behavior first	open	-	-	Only runs and rows, plain string IDs. Rust has one PostgresStore, also for attempts, devices and actions.
+@byok-sdk/store/postgres	PostgresRunStore	class	store	byok_store::PostgresStore	all	postgres	behavior first	open	-	-	Only runs and rows. Rust has one PostgresStore, also for attempts, devices and actions.
 @byok-sdk/store/postgres	PostgresRunStoreOptions	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresSaasHostStore	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresSaasHostStoreOptions	interface	store	-	-	-	internal	-	-	-	-
@@ -4078,13 +4067,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	function	host	byok_host::runs::fits	all	-	Rust only	-	-	-	language
 -	-	enum	host	byok_host::schedule::Unfit	all	-	Rust only	-	-	-	language
 -	-	enum	host	byok_host::schedule::Weekday	all	-	Rust only	-	-	-	#3611
--	-	struct	kernel	byok_kernel::AgentId	all	-	Rust only	-	-	-	language
 -	-	struct	kernel	byok_kernel::ApprovalId	all	-	Rust only	-	-	-	language
--	-	struct	kernel	byok_kernel::AttemptId	all	-	Rust only	-	-	-	#3609
--	-	struct	kernel	byok_kernel::Executor	all	-	Rust only	-	-	-	language
 -	-	enum	kernel	byok_kernel::IdError	all	-	Rust only	-	-	-	language
--	-	struct	kernel	byok_kernel::InstallationId	all	-	Rust only	-	-	-	#3609
--	-	struct	kernel	byok_kernel::Lane	all	-	Rust only	-	-	-	language
 -	-	struct	kernel	byok_kernel::MessageId	all	-	Rust only	-	-	-	language
 -	-	enum	kernel	byok_kernel::device::Decision	all	-	Rust only	-	-	-	#3609
 -	-	enum	kernel	byok_kernel::device::Effect	all	-	Rust only	-	-	-	#3609

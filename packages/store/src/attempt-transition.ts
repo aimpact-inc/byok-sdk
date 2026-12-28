@@ -7,7 +7,15 @@
  * (`server.store`) and Postgres (`cloud-dataplane.store`) execute the exact
  * same read-decide-write mapping inside one database transaction.
  */
-import type { Attempt, Report } from '@byok-sdk/kernel';
+import {
+  type Attempt,
+  type Executor,
+  type Report,
+  agentId,
+  attemptId,
+  executor as asExecutor,
+  installationId,
+} from '@byok-sdk/kernel';
 import { type Command, type Phase, type Refusal, decide } from '@byok-sdk/kernel/attempt';
 import {
   canonicalReportJson,
@@ -44,6 +52,32 @@ export interface DecideStoredAttemptOptions {
   readonly terminalBodySha256?: string;
   /** SHA-256 digest of `canonicalReportJson(command.report)`. */
   readonly reportSha256?: string;
+}
+
+/** A command as the task rows name its parties: a device ID and a harness ID. */
+export type StoredAttemptCommand =
+  | { readonly type: 'claim'; readonly by: string; readonly executor: string }
+  | { readonly type: 'start'; readonly by: string }
+  | { readonly type: 'settle'; readonly by: string; readonly executor: string | null; readonly report: Report }
+  | Extract<Command, { readonly type: 'cancel' | 'retire' }>;
+
+function kernelCommand(command: StoredAttemptCommand): Command {
+  switch (command.type) {
+    case 'claim':
+      return { type: 'claim', by: installationId(command.by), executor: asExecutor(command.executor) };
+    case 'start':
+      return { type: 'start', by: installationId(command.by) };
+    case 'settle':
+      return {
+        type: 'settle',
+        by: installationId(command.by),
+        executor: command.executor === null ? null : asExecutor(command.executor),
+        report: command.report,
+      };
+    case 'cancel':
+    case 'retire':
+      return command;
+  }
 }
 
 export type StoredRecordStatusDecision =
@@ -116,7 +150,7 @@ function isReceiptlessInstallationTerminal(
 
 function decideReceiptlessInstallationTerminal(
   attempt: TaskAttempt,
-  command: Command,
+  command: StoredAttemptCommand,
 ): StoredAttemptDecision {
   switch (command.type) {
     case 'retire':
@@ -136,11 +170,15 @@ function decideReceiptlessInstallationTerminal(
   }
 }
 
+function claimedBy(attempt: TaskAttempt): Executor | null {
+  return attempt.claimedExecutor === undefined ? null : asExecutor(attempt.claimedExecutor.id);
+}
+
 function reconstructPhase(
   attempt: TaskAttempt,
   report: Report | undefined,
 ): Phase {
-  const executor = attempt.claimedExecutor?.id ?? null;
+  const executor = claimedBy(attempt);
   if (attempt.cancellation !== undefined) {
     const reason = attempt.cancellation.reason ?? '';
     if (report !== undefined) {
@@ -216,7 +254,7 @@ function matchesRedactedReportType(tombstoneType: unknown, report: Report): bool
 function decideRedactedAttempt(
   attempt: TaskAttempt,
   tombstoneBody: string,
-  command: Command,
+  command: StoredAttemptCommand,
   options?: DecideStoredAttemptOptions,
 ): StoredAttemptDecision {
   let tombstone: {
@@ -264,7 +302,7 @@ function decideRedactedAttempt(
       } else {
         return { decision: 'refuse', refusal: 'AlreadySettled' };
       }
-      const holder = attempt.claimedExecutor?.id ?? null;
+      const holder = claimedBy(attempt);
       if (holder !== null && holder !== command.executor && command.report.kind !== 'declined') {
         return { decision: 'refuse', refusal: 'ExecutorMismatch' };
       }
@@ -314,9 +352,9 @@ export function reconstructStoredAttempt(
       : parseTerminalReceipt?.(attempt.taskId, terminalReceiptBody);
   if (terminalReceiptBody !== undefined && parsed === undefined) return undefined;
   return {
-    id: attempt.taskId,
-    installation: attempt.deviceId,
-    agent: attempt.agentRef.agentId,
+    id: attemptId(attempt.taskId),
+    installation: installationId(attempt.deviceId),
+    agent: agentId(attempt.agentRef.agentId),
     phase: reconstructPhase(attempt, parsed?.report),
   };
 }
@@ -329,7 +367,7 @@ export function reconstructStoredAttempt(
 export function decideStoredAttempt(
   attempt: TaskAttempt,
   terminalReceiptBody: string | undefined,
-  command: Command,
+  command: StoredAttemptCommand,
   options?: DecideStoredAttemptOptions,
 ): StoredAttemptDecision {
   if (command.type === 'settle' && options?.proposedTerminalReceiptBody !== undefined) {
@@ -381,12 +419,12 @@ export function decideStoredAttempt(
     };
   }
   const current: Attempt = {
-    id: attempt.taskId,
-    installation: attempt.deviceId,
-    agent: attempt.agentRef.agentId,
+    id: attemptId(attempt.taskId),
+    installation: installationId(attempt.deviceId),
+    agent: agentId(attempt.agentRef.agentId),
     phase: reconstructPhase(attempt, report),
   };
-  const decided = decide(current, command);
+  const decided = decide(current, kernelCommand(command));
   if (decided.decision === 'replay') {
     // Pre-upgrade crash between writing the terminal receipt and updating the
     // attempt row leaves a non-terminal status or null `terminalAt` beside a

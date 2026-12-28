@@ -1,3 +1,4 @@
+import type { AgentId, AttemptId, Executor, InstallationId } from '@byok-sdk/kernel';
 import { readRules } from './rules-file';
 
 /** The parts of `attempt.json`; its README in byok-rust explains them. */
@@ -10,13 +11,13 @@ export type Closing = { readonly report: Report } | { readonly retirement: { rea
 
 export type Phase =
   | { readonly phase: 'offered' }
-  | { readonly phase: 'claimed' | 'running'; readonly executor: string }
-  | { readonly phase: 'cancelling'; readonly executor: string | null; readonly reason: string }
+  | { readonly phase: 'claimed' | 'running'; readonly executor: Executor }
+  | { readonly phase: 'cancelling'; readonly executor: Executor | null; readonly reason: string }
   | {
       readonly phase: 'settled';
       readonly settlement:
-        | { readonly by: 'installation'; readonly executor: string | null; readonly report: Report }
-        | { readonly by: 'host'; readonly executor: string | null; readonly reason: string; readonly closed_by: Closing }
+        | { readonly by: 'installation'; readonly executor: Executor | null; readonly report: Report }
+        | { readonly by: 'host'; readonly executor: Executor | null; readonly reason: string; readonly closed_by: Closing }
         | { readonly by: 'retired'; readonly cause: string };
     };
 
@@ -26,15 +27,15 @@ export type Outcome =
   | { readonly status: 'cancelled'; readonly reason: string | null };
 
 export type Command =
-  | { readonly type: 'claim'; readonly by: string; readonly executor: string }
-  | { readonly type: 'start'; readonly by: string }
-  | { readonly type: 'settle'; readonly by: string; readonly executor: string | null; readonly report: Report }
+  | { readonly type: 'claim'; readonly by: InstallationId; readonly executor: Executor }
+  | { readonly type: 'start'; readonly by: InstallationId }
+  | { readonly type: 'settle'; readonly by: InstallationId; readonly executor: Executor | null; readonly report: Report }
   | { readonly type: 'cancel'; readonly reason: string }
   | { readonly type: 'retire'; readonly cause: string };
 
 export type Message =
-  | { readonly type: 'offer'; readonly attempt: string; readonly agent: string }
-  | { readonly type: 'cancel'; readonly attempt: string; readonly reason: string };
+  | { readonly type: 'offer'; readonly attempt: AttemptId; readonly agent: AgentId }
+  | { readonly type: 'cancel'; readonly attempt: AttemptId; readonly reason: string };
 
 export type Refusal =
   | 'WrongInstallation'
@@ -55,7 +56,7 @@ export interface AttemptState {
 }
 
 export interface AttemptTable {
-  readonly attempt: { readonly id: string; readonly installation: string; readonly agent: string };
+  readonly attempt: { readonly id: AttemptId; readonly installation: InstallationId; readonly agent: AgentId };
   readonly offer: Extract<Decision, { decision: 'commit' }>;
   readonly commands: readonly Command[];
   readonly states: readonly AttemptState[];

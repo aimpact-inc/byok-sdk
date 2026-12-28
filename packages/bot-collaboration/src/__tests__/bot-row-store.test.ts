@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { tenantId } from '@byok-sdk/kernel';
+import { tenantId, agentId, installationId } from '@byok-sdk/kernel';
 import { extensionRowMapKey } from '@byok-sdk/store';
 import { HostLedger } from '@byok-sdk/host/node';
 import type { ExtensionRowMetrics } from '@byok-sdk/store/sqlite';
@@ -655,7 +655,7 @@ describe('BotRowStore (13 row types, 20 improvements w/ 5 corrections, 18 settle
           setup: DEFAULT_SETUP,
           now: 1_011,
           runChange: {
-            key: { installation: 'dev1', agent: 'b1', home: { access: 'writer' } },
+            key: { installation: installationId('dev1'), agent: agentId('b1'), home: { access: 'writer' } },
             change: { runs: [], queue: null, attempt: null, started: null, messages: [] },
             expectedQueue: null,
             expectedAttempt: null,

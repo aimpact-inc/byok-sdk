@@ -18,7 +18,7 @@ import {
   createInProcessMailboxWake,
   isCloudError,
 } from '@byok-sdk/store';
-import type { TenantId } from '@byok-sdk/kernel';
+import { type TenantId, agentId, executor as asExecutor } from '@byok-sdk/kernel';
 import { generateEd25519KeyPair } from '@byok-sdk/wire/crypto';
 import {
   BYOK_MESSAGES_PATH,
@@ -243,7 +243,7 @@ export class AttemptHost {
   #message(envelope: Envelope): Message {
     switch (envelope.type) {
       case 'task.offer':
-        return { type: 'offer', attempt: this.names.id, agent: envelope.payload.agentRef.agentId };
+        return { type: 'offer', attempt: this.names.id, agent: agentId(envelope.payload.agentRef.agentId) };
       case 'task.cancel':
         return { type: 'cancel', attempt: this.names.id, reason: envelope.payload.reason! };
       default:
@@ -315,7 +315,7 @@ const STATUS_OF_REPORT = { completed: 'complete', failed: 'failed', declined: 'f
 
 /** Reads the row as the README of the rules says. A row that it does not describe is an error. */
 function phaseOf(attempt: TaskAttempt, evidence: Report | undefined): Phase {
-  const executor = attempt.claimedExecutor?.id ?? null;
+  const executor = attempt.claimedExecutor === undefined ? null : asExecutor(attempt.claimedExecutor.id);
   const cause = Object.keys(CAUSES).find((name) => CAUSES[name] === attempt.terminalCause);
   const undescribed = () => new Error(`the rules do not describe this attempt: ${JSON.stringify({ attempt, evidence })}`);
   if (attempt.cancellation !== undefined) {

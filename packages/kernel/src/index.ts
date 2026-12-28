@@ -63,15 +63,28 @@ export type { ContentHash } from './digest.js';
 export { ByokCoreError, CoreConflictError, isCoreConflictError, isCoreError } from './errors.js';
 export type { CoreErrorCode } from './errors.js';
 export { canonical, hash, sha256Hex } from './execution-core/canonical.js';
+export {
+  agentId,
+  attemptId,
+  executor,
+  installationId,
+  lane,
+  runId,
+} from './ids.js';
+export type {
+  AgentId,
+  AttemptId,
+  Executor,
+  InstallationId,
+  Lane,
+  RunId,
+} from './ids.js';
 export { principalTenant } from './principals.js';
 export type { ControlPlanePrincipal, DevicePrincipal, Principal } from './principals.js';
 export { isProviderProfileModelId } from './provider-model-id.js';
 export { CollectExpiredFailure, assertCollectExpiredInput } from './retention.js';
 export type { CollectExpiredCounts, CollectExpiredInput, CollectExpiredResult } from './retention.js';
 export {
-  DEFAULT_RUN_RETRY,
-  MAX_RUN_TIME,
-  MIN_RUN_KEEP_MS,
   decideRun,
   deserializeRun,
   forgetRun,
@@ -79,7 +92,6 @@ export {
   runAttemptId,
   runAttemptIds,
   runConclusion,
-  runDeadline,
   runQueueKey,
   runQueuedAt,
   runWake,
@@ -94,16 +106,6 @@ export type {
   QueueKey,
   Retry,
   Run,
-  RunAttempt,
-  RunAttemptClosing,
-  RunAttemptCommand,
-  RunAttemptOutcome,
-  RunAttemptPhase,
-  RunAttemptRefusal,
-  RunAttemptReport,
-  RunAttemptSettlement,
-  RunMessage,
-  RunSubmitDecision,
   State,
   Submission,
 } from './run.js';

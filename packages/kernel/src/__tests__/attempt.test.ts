@@ -14,6 +14,7 @@ import {
   offer,
   outcome,
 } from '../attempt';
+import { installationId } from '../ids';
 
 type TableDecision =
   | { readonly decision: 'commit'; readonly next: number; readonly messages: readonly Message[] }
@@ -22,7 +23,7 @@ type TableDecision =
 
 interface AttemptRulesTable {
   readonly maxCommits: number;
-  readonly attempt: { readonly id: string; readonly installation: string; readonly agent: string };
+  readonly attempt: Pick<Attempt, 'id' | 'installation' | 'agent'>;
   readonly offer: Extract<TableDecision, { decision: 'commit' }>;
   readonly commands: readonly Command[];
   readonly states: readonly {
@@ -92,7 +93,7 @@ describe('attempt kernel against byok-rust attempt.json', () => {
 
   it('enforces output and call admission across every phase', () => {
     const owner = table.attempt.installation;
-    const stranger = 'installation-2';
+    const stranger = installationId('installation-2');
     for (const state of table.states) {
       const attempt = makeAttempt(state.phase);
       expect(admits_output(attempt, stranger)).toEqual({ admitted: false, refusal: 'WrongInstallation' });
