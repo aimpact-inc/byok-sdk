@@ -7,13 +7,17 @@
 import { isDeepStrictEqual as same } from 'node:util';
 import { createEnvelope, encodeEnvelope } from '@byok-sdk/wire';
 import {
+  type AttemptId,
+  type InstallationId,
   type Queue,
   type QueueKey,
   type Run,
   type State,
   type TenantId,
-  decideRun,
+  attemptId,
+  reportRun,
   runAttemptId,
+  runId,
   runQueueKey,
   tenantId,
 } from '@byok-sdk/kernel';
@@ -40,7 +44,7 @@ export interface RunStoreConformanceHandle {
   /** Seeds a non-empty `queue` for a `run.json` submission case in `tenant`. */
   seedQueue(tenant: TenantId, key: QueueKey, queue: Queue): Promise<void>;
   /** Reads all mailbox messages delivered for `(tenant, installation)` in insertion order. */
-  readMessages(tenant: TenantId, installation: string): Promise<readonly Message[]>;
+  readMessages(tenant: TenantId, installation: InstallationId): Promise<readonly Message[]>;
   dispose(): Promise<void>;
 }
 
@@ -100,12 +104,12 @@ export function runRunStoreConformance(
             if (command.type === 'report' && row.attempt === null) {
               // Store lookup for a non-existent attempt throws RunNotFoundError while kernel refuses AttemptMissing.
               await expect(
-                reportRunStep(handle.store, tenant, `${row.run.submission.id}.1`, command.command, now),
+                reportRunStep(handle.store, tenant, attemptId(`${row.run.submission.id}.1`), command.command, now),
               ).rejects.toBeInstanceOf(RunNotFoundError);
               const scope = await handle.store.scope(tenant, row.run.submission.id);
-              const observed = decideRun(
+              const observed = reportRun(
                 { queue: scope!.queue.value, run: scope!.run, attempt: null, next: scope!.next },
-                command,
+                command.command,
                 now,
               );
               if (expected.decision !== 'refuse' || observed.decision !== 'refuse' || observed.refusal !== expected.refusal) {
@@ -193,7 +197,7 @@ export function runRunStoreConformance(
 
             // Detect newly started attempt (either a retry attempt of `run` or first attempt of `next`).
             let started = null;
-            const candidateIds = new Set<string>();
+            const candidateIds = new Set<AttemptId>();
             if (afterRun !== null) {
               const id = runAttemptId(afterRun);
               if (id !== null && id !== row.attempt?.id) candidateIds.add(id);
@@ -367,7 +371,7 @@ export function runRunStoreConformance(
       ]);
 
       // 2. Submit a run joined with a RowCheck (rev 1 + absent rule), RowChange (places + wake), and RowMail in ONE commit.
-      const submission = { ...table.submission, id: 'atomic-run-1' };
+      const submission = { ...table.submission, id: runId('atomic-run-1') };
       const applied = await submitRunStep(handle.store, tenant, submission, 'payload-1', 100n, {
         join: () => ({
           checks: [
@@ -405,12 +409,12 @@ export function runRunStoreConformance(
       await writeExtensionRows(handle.store, tenant, [], [
         { area: 'bot', key: 'b1', expected: 1, body: JSON.stringify({ standing: 'paused' }), places: [], wake: null },
       ]);
-      const conflictSub = { ...table.submission, id: 'atomic-run-conflict' };
+      const conflictSub = { ...table.submission, id: runId('atomic-run-conflict') };
       await expect(handle.store.commit(tenant, {
         runs: [{
           key: runQueueKey(conflictSub),
           change: {
-            queue: { holder: 'atomic-run-1', last: 2n },
+            queue: { holder: submission.id, last: 2n },
             runs: [{
               submission: conflictSub,
               submitted: 200n,
@@ -439,8 +443,8 @@ export function runRunStoreConformance(
       })).rejects.toBeInstanceOf(StoreConflictError);
 
       // Zero half-done state persisted on rollback:
-      expect(await handle.store.loadRun(tenant, 'atomic-run-conflict')).toBeNull();
-      expect(await handle.store.loadRequest(tenant, 'atomic-run-conflict')).toBeNull();
+      expect(await handle.store.loadRun(tenant, conflictSub.id)).toBeNull();
+      expect(await handle.store.loadRequest(tenant, conflictSub.id)).toBeNull();
       expect((await handle.store.loadQueue(tenant, runQueueKey(conflictSub)))?.revision).toBe(1);
       expect(await handle.store.loadRow(tenant, 'bot.thread', 't-should-rollback')).toBeNull();
 

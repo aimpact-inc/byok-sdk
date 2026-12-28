@@ -12,15 +12,16 @@ import {
   waiting_id,
 } from '../approval';
 import type { Attempt } from '../attempt';
+import { agentId, attemptId, executor, installationId } from '../ids';
 
 function attemptInPhase(phase: Attempt['phase']): Attempt {
-  return { id: 'task-1', installation: 'dev-1', agent: 'agent-1', phase };
+  return { id: attemptId('task-1'), installation: installationId('dev-1'), agent: agentId('agent-1'), phase };
 }
 
-const RUNNING = attemptInPhase({ phase: 'running', executor: 'pi' });
-const CLAIMED = attemptInPhase({ phase: 'claimed', executor: 'pi' });
+const RUNNING = attemptInPhase({ phase: 'running', executor: executor('pi') });
+const CLAIMED = attemptInPhase({ phase: 'claimed', executor: executor('pi') });
 const OFFERED = attemptInPhase({ phase: 'offered' });
-const CANCELLING = attemptInPhase({ phase: 'cancelling', executor: 'pi', reason: 'stop' });
+const CANCELLING = attemptInPhase({ phase: 'cancelling', executor: executor('pi'), reason: 'stop' });
 const SETTLED = attemptInPhase({
   phase: 'settled',
   settlement: { by: 'retired', cause: 'device_revoked' },

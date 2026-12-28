@@ -1569,7 +1569,8 @@ export interface RateLimiterOptions {
 // ==== @byok-sdk/store dist/receipt-retention.d.ts ====
 export declare const REQUEST_RECEIPT_PREFIXES: readonly string[];
 // ==== @byok-sdk/store dist/run-store.d.ts ====
-import type { Change, Queue, QueueKey, Run, RunAttempt, RunAttemptCommand, RunMessage, Submission } from '@byok-sdk/kernel';
+import type { Attempt, AttemptId, Change, InstallationId, Message, Queue, QueueKey, Run, RunId, Submission } from '@byok-sdk/kernel';
+import type { Command as AttemptCommand } from '@byok-sdk/kernel/attempt';
 import type { Command, Refusal } from '@byok-sdk/kernel/run';
 import type { TenantId } from '@byok-sdk/kernel';
 export declare const NEWEST_FIRST = 9223372036854775807n;
@@ -1603,7 +1604,7 @@ export interface RunChange {
     readonly request?: string;
 }
 export interface Mail {
-    readonly installation: string;
+    readonly installation: InstallationId;
     readonly messageId: string;
     readonly kind: 'row' | 'offer' | 'cancel';
     readonly body: string;
@@ -1626,21 +1627,21 @@ export interface RunMailboxEncoder {
         readonly id: string;
         readonly ts: string;
         readonly seq: number;
-        readonly message: RunMessage;
+        readonly message: Message;
         readonly requestBody: string | null;
     }): string;
     prepareOffer?(input: {
         readonly tenant: TenantId;
-        readonly installation: string;
+        readonly installation: InstallationId;
         readonly ts: string;
-        readonly message: Extract<RunMessage, {
+        readonly message: Extract<Message, {
             readonly type: 'offer';
         }>;
         readonly requestBody: string | null;
     }): EncodedRunOffer | Promise<EncodedRunOffer>;
     offerMessageId?(input: {
         readonly tenant: TenantId;
-        readonly installation: string;
+        readonly installation: InstallationId;
         readonly taskId: string;
         readonly agentRef: {
             readonly agentId: string;
@@ -1658,13 +1659,13 @@ export interface Commit {
 export interface Scope {
     readonly run: Run;
     readonly queue: Versioned<Queue>;
-    readonly attempt: Versioned<RunAttempt> | null;
+    readonly attempt: Versioned<Attempt> | null;
     readonly next: Run | null;
 }
 export interface Due {
     readonly at: bigint;
     readonly tenantId: TenantId;
-    readonly runId: string;
+    readonly runId: RunId;
 }
 export interface WakingRow {
     readonly at: bigint;
@@ -1727,11 +1728,11 @@ export interface ExtensionRowStore {
     }): Promise<void>;
 }
 export interface RunStore extends ExtensionRowStore {
-    loadRun(tenant: TenantId, runId: string): Promise<Run | null>;
-    loadRequest(tenant: TenantId, runId: string): Promise<string | null>;
+    loadRun(tenant: TenantId, runId: RunId): Promise<Run | null>;
+    loadRequest(tenant: TenantId, runId: RunId): Promise<string | null>;
     loadQueue(tenant: TenantId, key: QueueKey): Promise<Versioned<Queue> | null>;
-    loadAttempt(tenant: TenantId, attemptId: string): Promise<Versioned<RunAttempt> | null>;
-    scope(tenant: TenantId, runId: string, attemptId?: string): Promise<Scope | null>;
+    loadAttempt(tenant: TenantId, attemptId: AttemptId): Promise<Versioned<Attempt> | null>;
+    scope(tenant: TenantId, runId: RunId, attemptId?: AttemptId): Promise<Scope | null>;
     commit(tenant: TenantId, commit: Commit): Promise<void>;
     due(now: bigint, options?: {
         readonly after?: Due;
@@ -1743,7 +1744,7 @@ export interface RunStore extends ExtensionRowStore {
     }): Promise<readonly Due[]>;
     forgetRun(tenant: TenantId, run: Run, rows?: readonly RowChange[]): Promise<void>;
     nextWake(): Promise<bigint | null>;
-    openRun(tenant: TenantId, installation: string): Promise<string | null>;
+    openRun(tenant: TenantId, installation: InstallationId): Promise<RunId | null>;
 }
 export type Step = {
     readonly kind: 'submit';
@@ -1751,14 +1752,12 @@ export type Step = {
     readonly request: string;
 } | {
     readonly kind: 'execute';
-    readonly runId: string;
-    readonly command: Exclude<Command, {
-        readonly type: 'report';
-    }>;
+    readonly runId: RunId;
+    readonly command: Command;
 } | {
     readonly kind: 'report';
-    readonly attemptId: string;
-    readonly command: RunAttemptCommand;
+    readonly attemptId: AttemptId;
+    readonly command: AttemptCommand;
 };
 export interface Joined {
     readonly checks?: readonly RowCheck[];
@@ -1779,15 +1778,13 @@ export declare function submitRunStep(store: RunStore, tenant: TenantId, submiss
     readonly join?: RunJoinFn;
     readonly digest?: (content: string) => string | Promise<string>;
 }): Promise<Applied>;
-export declare function executeRunStep(store: RunStore, tenant: TenantId, runId: string, command: Exclude<Command, {
-    readonly type: 'report';
-}>, now: bigint, options?: {
+export declare function executeRunStep(store: RunStore, tenant: TenantId, runId: RunId, command: Command, now: bigint, options?: {
     readonly join?: RunJoinFn;
 }): Promise<Applied>;
-export declare function reportRunStep(store: RunStore, tenant: TenantId, attemptId: string, command: RunAttemptCommand, now: bigint, options?: {
+export declare function reportRunStep(store: RunStore, tenant: TenantId, attemptId: AttemptId, command: AttemptCommand, now: bigint, options?: {
     readonly join?: RunJoinFn;
 }): Promise<Applied>;
-export declare function forgetRunStep(store: RunStore, tenant: TenantId, runId: string, keepMs: bigint, now: bigint, digestFn: (content: string) => string | Promise<string>, rows?: readonly RowChange[]): Promise<boolean>;
+export declare function forgetRunStep(store: RunStore, tenant: TenantId, runId: RunId, keepMs: bigint, now: bigint, digestFn: (content: string) => string | Promise<string>, rows?: readonly RowChange[]): Promise<boolean>;
 export declare function writeExtensionRows(store: RunStore, tenant: TenantId, checks: readonly RowCheck[], rows: readonly RowChange[]): Promise<void>;
 export declare function tellExtensionRow(store: RunStore, tenant: TenantId, mail: Mail, row: RowChange, checks?: readonly RowCheck[], extraRows?: readonly RowChange[]): Promise<void>;
 // ==== @byok-sdk/store dist/runtime.d.ts ====
@@ -3093,7 +3090,7 @@ export declare class PostgresRequestReceiptStore implements RequestReceiptStore 
     get(tenant: TenantId, key: string): Promise<RequestReceipt | undefined>;
 }
 // ==== @byok-sdk/store dist/stores/runs.d.ts ====
-import { type Queue, type QueueKey, type Run, type RunAttempt, type TenantId } from '@byok-sdk/kernel';
+import { type Attempt, type AttemptId, type InstallationId, type Queue, type QueueKey, type Run, type RunId, type TenantId } from '@byok-sdk/kernel';
 import { type Commit, type Due, type RowChange, type RunMailboxEncoder, type RunStore, type Scope, type Versioned } from '../run-store.js';
 import type { Clock } from '../stores.js';
 import type { ByokPool } from '../pool.js';
@@ -3108,11 +3105,11 @@ export interface PostgresRunStoreOptions {
 export declare class PostgresRunStore extends PostgresExtensionRowStore implements RunStore {
     #private;
     constructor(pool: ByokPool, options?: PostgresRunStoreOptions);
-    loadRun(tenant: TenantId, runId: string): Promise<Run | null>;
-    loadRequest(tenant: TenantId, runId: string): Promise<string | null>;
+    loadRun(tenant: TenantId, runId: RunId): Promise<Run | null>;
+    loadRequest(tenant: TenantId, runId: RunId): Promise<string | null>;
     loadQueue(tenant: TenantId, key: QueueKey): Promise<Versioned<Queue> | null>;
-    loadAttempt(tenant: TenantId, attemptId: string): Promise<Versioned<RunAttempt> | null>;
-    scope(tenant: TenantId, runId: string, attemptId?: string): Promise<Scope | null>;
+    loadAttempt(tenant: TenantId, attemptId: AttemptId): Promise<Versioned<Attempt> | null>;
+    scope(tenant: TenantId, runId: RunId, attemptId?: AttemptId): Promise<Scope | null>;
     commit(tenant: TenantId, commit: Commit): Promise<void>;
     due(now: bigint, options?: {
         readonly after?: Due;
@@ -3124,7 +3121,7 @@ export declare class PostgresRunStore extends PostgresExtensionRowStore implemen
     }): Promise<readonly Due[]>;
     forgetRun(tenant: TenantId, run: Run, rows?: readonly RowChange[]): Promise<void>;
     nextWake(): Promise<bigint | null>;
-    openRun(tenant: TenantId, installation: string): Promise<string | null>;
+    openRun(tenant: TenantId, installation: InstallationId): Promise<RunId | null>;
 }
 // ==== @byok-sdk/store dist/stores/saas-host-port.d.ts ====
 import type { TenantId } from '@byok-sdk/kernel';
@@ -3348,7 +3345,7 @@ export declare class SqliteExtensionRowStore implements ExtensionRowStore {
 import type { ByokServerStorage } from '../../store-compatibility.js';
 export type { ByokServerStorage };
 // ==== @byok-sdk/store dist/stores/sqlite/runs.d.ts ====
-import { type Queue, type QueueKey, type Run, type RunAttempt, type TenantId } from '@byok-sdk/kernel';
+import { type Attempt, type AttemptId, type InstallationId, type Queue, type QueueKey, type Run, type RunId, type TenantId } from '@byok-sdk/kernel';
 import { type Commit, type Due, type RowChange, type RunMailboxEncoder, type RunStore, type Scope, type Versioned } from '../../run-store.js';
 import type { Clock } from '../../stores.js';
 import { SqliteExtensionRowStore, type ExtensionRowMetrics, type SqliteRowRunner } from './extension-rows.js';
@@ -3363,11 +3360,11 @@ export interface SqliteRunStoreOptions {
 export declare class SqliteRunStore extends SqliteExtensionRowStore implements RunStore {
     #private;
     constructor(runner: SqliteRowRunner, options?: SqliteRunStoreOptions);
-    loadRun(tenant: TenantId, runId: string): Promise<Run | null>;
-    loadRequest(tenant: TenantId, runId: string): Promise<string | null>;
+    loadRun(tenant: TenantId, runId: RunId): Promise<Run | null>;
+    loadRequest(tenant: TenantId, runId: RunId): Promise<string | null>;
     loadQueue(tenant: TenantId, key: QueueKey): Promise<Versioned<Queue> | null>;
-    loadAttempt(tenant: TenantId, attemptId: string): Promise<Versioned<RunAttempt> | null>;
-    scope(tenant: TenantId, runId: string, attemptId?: string): Promise<Scope | null>;
+    loadAttempt(tenant: TenantId, attemptId: AttemptId): Promise<Versioned<Attempt> | null>;
+    scope(tenant: TenantId, runId: RunId, attemptId?: AttemptId): Promise<Scope | null>;
     commit(tenant: TenantId, commit: Commit): Promise<void>;
     due(now: bigint, options?: {
         readonly after?: Due;
@@ -3379,7 +3376,7 @@ export declare class SqliteRunStore extends SqliteExtensionRowStore implements R
     }): Promise<readonly Due[]>;
     forgetRun(tenant: TenantId, run: Run, rows?: readonly RowChange[]): Promise<void>;
     nextWake(): Promise<bigint | null>;
-    openRun(tenant: TenantId, installation: string): Promise<string | null>;
+    openRun(tenant: TenantId, installation: InstallationId): Promise<RunId | null>;
 }
 // ==== @byok-sdk/store dist/stores/sqlite/schema.d.ts ====
 export declare const STEP4_TABLES_SCHEMA = "\nCREATE TABLE IF NOT EXISTS runs (\n  tenant_id TEXT NOT NULL,\n  id TEXT NOT NULL,\n  installation TEXT NOT NULL,\n  agent TEXT NOT NULL,\n  lane TEXT NOT NULL,\n  queued_at INTEGER,\n  wake INTEGER,\n  ended INTEGER,\n  body TEXT NOT NULL,\n  PRIMARY KEY (tenant_id, id)\n);\nCREATE UNIQUE INDEX queued_runs ON runs (tenant_id, installation, agent, lane, queued_at) WHERE queued_at IS NOT NULL;\nCREATE INDEX waking_runs ON runs (wake, tenant_id, id) WHERE wake IS NOT NULL;\nCREATE INDEX ended_runs ON runs (ended, tenant_id, id) WHERE ended IS NOT NULL;\nCREATE TABLE IF NOT EXISTS requests (\n  tenant_id TEXT NOT NULL,\n  run TEXT NOT NULL,\n  body TEXT NOT NULL,\n  PRIMARY KEY (tenant_id, run)\n);\nCREATE TABLE IF NOT EXISTS queues (\n  tenant_id TEXT NOT NULL,\n  installation TEXT NOT NULL,\n  agent TEXT NOT NULL,\n  lane TEXT NOT NULL,\n  revision INTEGER NOT NULL,\n  last INTEGER NOT NULL,\n  holder TEXT,\n  PRIMARY KEY (tenant_id, installation, agent, lane)\n);\nCREATE INDEX held_queues ON queues (tenant_id, installation) WHERE holder IS NOT NULL;\nCREATE TABLE IF NOT EXISTS extension_rows (\n  tenant_id TEXT NOT NULL,\n  area TEXT NOT NULL,\n  key TEXT NOT NULL,\n  revision INTEGER NOT NULL,\n  wake INTEGER,\n  body TEXT NOT NULL,\n  PRIMARY KEY (tenant_id, area, key)\n);\nCREATE INDEX waking_rows ON extension_rows (area, wake, tenant_id, key) WHERE wake IS NOT NULL;\nCREATE TABLE IF NOT EXISTS extension_places (\n  tenant_id TEXT NOT NULL,\n  area TEXT NOT NULL,\n  name TEXT NOT NULL,\n  grp TEXT NOT NULL,\n  at INTEGER NOT NULL,\n  key TEXT NOT NULL,\n  PRIMARY KEY (tenant_id, area, name, grp, at, key)\n);\nCREATE INDEX places_of_rows ON extension_places (tenant_id, area, key);\nCREATE TABLE IF NOT EXISTS actions (\n  tenant_id TEXT NOT NULL,\n  key TEXT NOT NULL,\n  revision INTEGER NOT NULL,\n  wake INTEGER,\n  body TEXT NOT NULL,\n  PRIMARY KEY (tenant_id, key)\n);\nCREATE INDEX waking_actions ON actions (wake, tenant_id, key) WHERE wake IS NOT NULL;\n";

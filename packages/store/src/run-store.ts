@@ -8,17 +8,20 @@
  */
 
 import type {
+  Attempt,
+  AttemptId,
   Change,
   Home,
+  InstallationId,
+  Message,
   Queue,
   QueueKey,
   Run,
-  RunAttempt,
-  RunAttemptCommand,
-  RunMessage,
+  RunId,
   State,
   Submission,
 } from '@byok-sdk/kernel';
+import type { Command as AttemptCommand } from '@byok-sdk/kernel/attempt';
 import type { Command, Refusal } from '@byok-sdk/kernel/run';
 import {
   decideRun,
@@ -36,7 +39,7 @@ export const RUN_STORE_MAX_CONFLICTS = 32;
 /** Maximum signed 64-bit integer used for newest-first descending place ordering (`NEWEST_FIRST - at`). */
 export const NEWEST_FIRST = 9_223_372_036_854_775_807n;
 
-/** Extension area used by `RunStore` to persist versioned `RunAttempt` records atomically alongside runs. */
+/** Extension area used by `RunStore` to persist versioned `Attempt` records atomically alongside runs. */
 export const RUN_ATTEMPT_EXTENSION_AREA = 'run.attempt';
 
 /** A stored value paired with its monotonically increasing optimistic revision (>= 1). */
@@ -94,7 +97,7 @@ export interface RunChange {
 
 /** A mailbox notification committed atomically alongside rows/runs. */
 export interface Mail {
-  readonly installation: string;
+  readonly installation: InstallationId;
   readonly messageId: string;
   readonly kind: 'row' | 'offer' | 'cancel';
   readonly body: string;
@@ -121,19 +124,19 @@ export interface RunMailboxEncoder {
     readonly id: string;
     readonly ts: string;
     readonly seq: number;
-    readonly message: RunMessage;
+    readonly message: Message;
     readonly requestBody: string | null;
   }): string;
   prepareOffer?(input: {
     readonly tenant: TenantId;
-    readonly installation: string;
+    readonly installation: InstallationId;
     readonly ts: string;
-    readonly message: Extract<RunMessage, { readonly type: 'offer' }>;
+    readonly message: Extract<Message, { readonly type: 'offer' }>;
     readonly requestBody: string | null;
   }): EncodedRunOffer | Promise<EncodedRunOffer>;
   offerMessageId?(input: {
     readonly tenant: TenantId;
-    readonly installation: string;
+    readonly installation: InstallationId;
     readonly taskId: string;
     readonly agentRef: { readonly agentId: string; readonly profileRevision: string };
   }): string | Promise<string>;
@@ -156,7 +159,7 @@ export interface Commit {
 export interface Scope {
   readonly run: Run;
   readonly queue: Versioned<Queue>;
-  readonly attempt: Versioned<RunAttempt> | null;
+  readonly attempt: Versioned<Attempt> | null;
   readonly next: Run | null;
 }
 
@@ -164,7 +167,7 @@ export interface Scope {
 export interface Due {
   readonly at: bigint;
   readonly tenantId: TenantId;
-  readonly runId: string;
+  readonly runId: RunId;
 }
 
 /** An extension row whose `wake` timestamp was returned by `wakingRows`. */
@@ -200,7 +203,7 @@ export class StoreConflictError extends RunStoreError {
 }
 
 export class StoreNotRegisteredError extends RunStoreError {
-  constructor(installation: string) {
+  constructor(installation: InstallationId) {
     super('not_registered', `Installation ${installation} is not registered in this tenant`);
     this.name = 'StoreNotRegisteredError';
   }
@@ -337,23 +340,23 @@ export interface ExtensionRowStore {
  * in ONE atomic transaction.
  */
 export interface RunStore extends ExtensionRowStore {
-  loadRun(tenant: TenantId, runId: string): Promise<Run | null>;
-  loadRequest(tenant: TenantId, runId: string): Promise<string | null>;
+  loadRun(tenant: TenantId, runId: RunId): Promise<Run | null>;
+  loadRequest(tenant: TenantId, runId: RunId): Promise<string | null>;
   loadQueue(tenant: TenantId, key: QueueKey): Promise<Versioned<Queue> | null>;
-  loadAttempt(tenant: TenantId, attemptId: string): Promise<Versioned<RunAttempt> | null>;
-  scope(tenant: TenantId, runId: string, attemptId?: string): Promise<Scope | null>;
+  loadAttempt(tenant: TenantId, attemptId: AttemptId): Promise<Versioned<Attempt> | null>;
+  scope(tenant: TenantId, runId: RunId, attemptId?: AttemptId): Promise<Scope | null>;
   commit(tenant: TenantId, commit: Commit): Promise<void>;
   due(now: bigint, options?: { readonly after?: Due; readonly limit?: number }): Promise<readonly Due[]>;
   ended(until: bigint, options?: { readonly after?: Due; readonly limit?: number }): Promise<readonly Due[]>;
   forgetRun(tenant: TenantId, run: Run, rows?: readonly RowChange[]): Promise<void>;
   nextWake(): Promise<bigint | null>;
-  openRun(tenant: TenantId, installation: string): Promise<string | null>;
+  openRun(tenant: TenantId, installation: InstallationId): Promise<RunId | null>;
 }
 
 export type Step =
   | { readonly kind: 'submit'; readonly submission: Submission; readonly request: string }
-  | { readonly kind: 'execute'; readonly runId: string; readonly command: Exclude<Command, { readonly type: 'report' }> }
-  | { readonly kind: 'report'; readonly attemptId: string; readonly command: RunAttemptCommand };
+  | { readonly kind: 'execute'; readonly runId: RunId; readonly command: Command }
+  | { readonly kind: 'report'; readonly attemptId: AttemptId; readonly command: AttemptCommand };
 
 /** Additional extension rows, checks, and chained run submissions joined to a run step commit. */
 export interface Joined {
@@ -437,8 +440,8 @@ async function decideStep(
   now: bigint,
   digestFn?: (content: string) => string | Promise<string>,
 ): Promise<RunChange | null> {
-  let runId: string;
-  let attemptId: string | undefined;
+  let runId: RunId;
+  let attemptId: AttemptId | undefined;
 
   if (step.kind === 'submit') {
     const existing = await store.loadRun(tenant, step.submission.id);
@@ -455,6 +458,8 @@ async function decideStep(
   } else {
     const found = await store.loadAttempt(tenant, step.attemptId);
     if (found === null) throw new RunNotFoundError(step.attemptId);
+    // An attempt that belongs to no run has no run to report to.
+    if (found.value.run === undefined) throw new RunNotFoundError(step.attemptId);
     runId = found.value.run;
     attemptId = step.attemptId;
   }
@@ -551,8 +556,8 @@ export function submitRunStep(
 export function executeRunStep(
   store: RunStore,
   tenant: TenantId,
-  runId: string,
-  command: Exclude<Command, { readonly type: 'report' }>,
+  runId: RunId,
+  command: Command,
   now: bigint,
   options?: { readonly join?: RunJoinFn },
 ): Promise<Applied> {
@@ -562,8 +567,8 @@ export function executeRunStep(
 export function reportRunStep(
   store: RunStore,
   tenant: TenantId,
-  attemptId: string,
-  command: RunAttemptCommand,
+  attemptId: AttemptId,
+  command: AttemptCommand,
   now: bigint,
   options?: { readonly join?: RunJoinFn },
 ): Promise<Applied> {
@@ -574,7 +579,7 @@ export function reportRunStep(
 export async function forgetRunStep(
   store: RunStore,
   tenant: TenantId,
-  runId: string,
+  runId: RunId,
   keepMs: bigint,
   now: bigint,
   digestFn: (content: string) => string | Promise<string>,

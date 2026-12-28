@@ -13,6 +13,7 @@
 import { isDeepStrictEqual as same } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { InboundRefusalReason } from '@byok-sdk/host';
+import { executor, installationId } from '@byok-sdk/kernel';
 import { DIFFERENCES, INVALID, UNREACHABLE, UNSENDABLE, type Difference, type Expected } from './attempt-differences';
 import { AttemptHost, type AttemptRulesFactory, type Observed, type Offered, type Snapshot } from './attempt-host';
 import { readAttemptTable, type AttemptTable, type Command, type Decision, type Refusal } from './attempt-table';
@@ -170,7 +171,7 @@ export function runAttemptRulesConformance(name: string, factory: AttemptRulesFa
 
     // One case that agrees and one that is listed as different.
     it.each([
-      ['an accepted claim', { type: 'claim', by: 'installation-1', executor: 'executor-a' }],
+      ['an accepted claim', { type: 'claim', by: installationId('installation-1'), executor: executor('executor-a') }],
       ['a cancellation', { type: 'cancel', reason: 'cancel-a' }],
     ] satisfies [string, Command][])('fails when the rules change %s', (_, changed) => {
       const c = table.commands.findIndex((command) => same(command, changed));

@@ -8,73 +8,36 @@
  * maximum persisted deadline).
  */
 
+import {
+  type Attempt,
+  type Command as AttemptCommand,
+  type Message,
+  type Outcome,
+  type Refusal as AttemptRefusal,
+  decide,
+  offer,
+  outcome as outcomeOf,
+} from './attempt.js';
+import {
+  type AgentId,
+  type AttemptId,
+  type InstallationId,
+  type Lane,
+  type RunId,
+} from './ids.js';
+
 export const MAX_RUN_TIME = 9_223_372_036_854_775_807n;
 const MAX_U64 = 18_446_744_073_709_551_615n;
 const MAX_U32 = 4_294_967_295;
 export const MIN_RUN_KEEP_MS = 7n * 24n * 60n * 60n * 1000n;
 
-export type RunAttemptReport =
-  | { readonly kind: 'completed'; readonly result: string }
-  | { readonly kind: 'failed'; readonly reason: string; readonly retryable: boolean }
-  | { readonly kind: 'declined'; readonly reason: string; readonly retryable: boolean }
-  | { readonly kind: 'cancelled' }
-  | { readonly kind: 'interrupted' };
-
-export type RunAttemptClosing =
-  | { readonly report: RunAttemptReport }
-  | { readonly retirement: { readonly cause: string } };
-
-export type RunAttemptSettlement =
-  | { readonly by: 'installation'; readonly executor: string | null; readonly report: RunAttemptReport }
-  | { readonly by: 'host'; readonly executor: string | null; readonly reason: string; readonly closed_by: RunAttemptClosing }
-  | { readonly by: 'retired'; readonly cause: string };
-
-export type RunAttemptPhase =
-  | { readonly phase: 'offered' }
-  | { readonly phase: 'claimed'; readonly executor: string }
-  | { readonly phase: 'running'; readonly executor: string }
-  | { readonly phase: 'cancelling'; readonly executor: string | null; readonly reason: string }
-  | { readonly phase: 'settled'; readonly settlement: RunAttemptSettlement };
-
-export type RunAttemptOutcome =
-  | { readonly status: 'completed'; readonly result: string }
-  | { readonly status: 'failed'; readonly reason: string; readonly retryable: boolean }
-  | { readonly status: 'cancelled'; readonly reason: string | null };
-
-export interface RunAttempt {
-  readonly id: string;
-  readonly run: string;
-  readonly installation: string;
-  readonly agent: string;
-  readonly phase: RunAttemptPhase;
-}
-
-export type RunAttemptCommand =
-  | { readonly type: 'claim'; readonly by: string; readonly executor: string }
-  | { readonly type: 'start'; readonly by: string }
-  | { readonly type: 'settle'; readonly by: string; readonly executor: string | null; readonly report: RunAttemptReport }
-  | { readonly type: 'cancel'; readonly reason: string }
-  | { readonly type: 'retire'; readonly cause: string };
-
-export type RunMessage =
-  | { readonly type: 'offer'; readonly attempt: string; readonly agent: string }
-  | { readonly type: 'cancel'; readonly attempt: string; readonly reason: string };
-
-export type RunAttemptRefusal =
-  | 'WrongInstallation'
-  | 'ExecutorMismatch'
-  | 'NotClaimed'
-  | 'AlreadyClaimed'
-  | 'Cancelled'
-  | 'AlreadySettled';
-
 export type Home =
   | { readonly access: 'writer' }
-  | { readonly access: 'reader'; readonly lane: string };
+  | { readonly access: 'reader'; readonly lane: Lane };
 
 export interface QueueKey {
-  readonly installation: string;
-  readonly agent: string;
+  readonly installation: InstallationId;
+  readonly agent: AgentId;
   readonly home: Home;
 }
 
@@ -89,9 +52,9 @@ export const DEFAULT_RUN_RETRY: Retry = Object.freeze({
 });
 
 export interface Submission {
-  readonly id: string;
-  readonly installation: string;
-  readonly agent: string;
+  readonly id: RunId;
+  readonly installation: InstallationId;
+  readonly agent: AgentId;
   readonly home: Home;
   readonly wait: bigint;
   readonly retry: Retry;
@@ -123,32 +86,31 @@ export interface Run {
 }
 
 export interface Queue {
-  readonly holder: string | null;
+  readonly holder: RunId | null;
   readonly last: bigint;
 }
 
 export type Command =
   | { readonly type: 'wake' }
   | { readonly type: 'cancel'; readonly reason: string }
-  | { readonly type: 'retire'; readonly cause: string }
-  | { readonly type: 'report'; readonly command: RunAttemptCommand };
+  | { readonly type: 'retire'; readonly cause: string };
 
 export interface State {
   readonly queue: Queue;
   readonly run: Run;
-  readonly attempt: RunAttempt | null;
+  readonly attempt: Attempt | null;
   readonly next: Run | null;
 }
 
 export interface Change {
   readonly queue: Queue | null;
   readonly runs: readonly Run[];
-  readonly attempt: RunAttempt | null;
-  readonly started: RunAttempt | null;
-  readonly messages: readonly RunMessage[];
+  readonly attempt: Attempt | null;
+  readonly started: Attempt | null;
+  readonly messages: readonly Message[];
 }
 
-export type Refusal = RunAttemptRefusal | 'Ended' | 'AttemptMissing' | 'WaitTooLong';
+export type Refusal = AttemptRefusal | 'Ended' | 'AttemptMissing' | 'WaitTooLong';
 
 export type Decision =
   | { readonly decision: 'commit'; readonly change: Change }
@@ -162,15 +124,10 @@ export type RunSubmitDecision =
 interface MutableChange {
   queue: Queue | null;
   runs: Run[];
-  attempt: RunAttempt | null;
-  started: RunAttempt | null;
-  messages: RunMessage[];
+  attempt: Attempt | null;
+  started: Attempt | null;
+  messages: Message[];
 }
-
-type AttemptDecision =
-  | { readonly decision: 'commit'; readonly next: RunAttempt; readonly messages: readonly RunMessage[] }
-  | { readonly decision: 'replay' }
-  | { readonly decision: 'refuse'; readonly refusal: RunAttemptRefusal };
 
 function assertU64(value: bigint, label: string): void {
   if (value < 0n || value > MAX_U64) {
@@ -191,216 +148,6 @@ function saturatingAddU64(a: bigint, b: bigint): bigint {
 
 function emptyChange(): MutableChange {
   return { queue: null, runs: [], attempt: null, started: null, messages: [] };
-}
-
-function sameReport(a: RunAttemptReport, b: RunAttemptReport): boolean {
-  if (a.kind !== b.kind) return false;
-  switch (a.kind) {
-    case 'completed':
-      return b.kind === 'completed' && a.result === b.result;
-    case 'failed':
-      return b.kind === 'failed' && a.reason === b.reason && a.retryable === b.retryable;
-    case 'declined':
-      return b.kind === 'declined' && a.reason === b.reason && a.retryable === b.retryable;
-    case 'cancelled':
-    case 'interrupted':
-      return true;
-  }
-}
-
-function checkClaim(
-  holder: string | null,
-  echoed: string | null,
-  report: RunAttemptReport,
-): RunAttemptRefusal | null {
-  if (holder === null || holder === echoed || report.kind === 'declined') return null;
-  return 'ExecutorMismatch';
-}
-
-function offerAttemptOfRun(
-  runId: string,
-  attemptId: string,
-  installation: string,
-  agent: string,
-): { readonly attempt: RunAttempt; readonly messages: readonly RunMessage[] } {
-  return {
-    attempt: { id: attemptId, run: runId, installation, agent, phase: { phase: 'offered' } },
-    messages: [{ type: 'offer', attempt: attemptId, agent }],
-  };
-}
-
-function attemptOutcome(attempt: RunAttempt): RunAttemptOutcome | null {
-  const { phase } = attempt;
-  switch (phase.phase) {
-    case 'offered':
-    case 'claimed':
-    case 'running':
-      return null;
-    case 'cancelling':
-      return { status: 'cancelled', reason: phase.reason };
-    case 'settled': {
-      const { settlement } = phase;
-      switch (settlement.by) {
-        case 'host':
-          return { status: 'cancelled', reason: settlement.reason };
-        case 'retired':
-          return { status: 'cancelled', reason: settlement.cause };
-        case 'installation': {
-          const { report } = settlement;
-          switch (report.kind) {
-            case 'completed':
-              return { status: 'completed', result: report.result };
-            case 'failed':
-            case 'declined':
-              return { status: 'failed', reason: report.reason, retryable: report.retryable };
-            case 'cancelled':
-              return { status: 'cancelled', reason: null };
-            case 'interrupted':
-              return { status: 'failed', reason: 'interrupted', retryable: false };
-          }
-        }
-      }
-    }
-  }
-}
-
-function decideAttempt(attempt: RunAttempt, command: RunAttemptCommand): AttemptDecision {
-  const commit = (phase: RunAttemptPhase, messages: readonly RunMessage[] = []): AttemptDecision => ({
-    decision: 'commit',
-    next: { ...attempt, phase },
-    messages,
-  });
-
-  switch (command.type) {
-    case 'claim': {
-      if (attempt.installation !== command.by) return { decision: 'refuse', refusal: 'WrongInstallation' };
-      switch (attempt.phase.phase) {
-        case 'offered':
-          return commit({ phase: 'claimed', executor: command.executor });
-        case 'claimed':
-        case 'running':
-          return attempt.phase.executor === command.executor
-            ? { decision: 'replay' }
-            : { decision: 'refuse', refusal: 'ExecutorMismatch' };
-        case 'cancelling':
-          return { decision: 'refuse', refusal: 'Cancelled' };
-        case 'settled':
-          return { decision: 'refuse', refusal: 'AlreadySettled' };
-      }
-    }
-    case 'start': {
-      if (attempt.installation !== command.by) return { decision: 'refuse', refusal: 'WrongInstallation' };
-      switch (attempt.phase.phase) {
-        case 'offered':
-          return { decision: 'refuse', refusal: 'NotClaimed' };
-        case 'claimed':
-          return commit({ phase: 'running', executor: attempt.phase.executor });
-        case 'running':
-          return { decision: 'replay' };
-        case 'cancelling':
-          return { decision: 'refuse', refusal: 'Cancelled' };
-        case 'settled':
-          return { decision: 'refuse', refusal: 'AlreadySettled' };
-      }
-    }
-    case 'settle': {
-      if (attempt.installation !== command.by) return { decision: 'refuse', refusal: 'WrongInstallation' };
-      const { phase } = attempt;
-      switch (phase.phase) {
-        case 'offered': {
-          if (command.report.kind === 'completed' || command.report.kind === 'failed') {
-            return { decision: 'refuse', refusal: 'NotClaimed' };
-          }
-          return commit({
-            phase: 'settled',
-            settlement: { by: 'installation', executor: null, report: command.report },
-          });
-        }
-        case 'claimed':
-        case 'running': {
-          const mismatch = checkClaim(phase.executor, command.executor, command.report);
-          if (mismatch !== null) return { decision: 'refuse', refusal: mismatch };
-          if (command.report.kind === 'declined') return { decision: 'refuse', refusal: 'AlreadyClaimed' };
-          return commit({
-            phase: 'settled',
-            settlement: { by: 'installation', executor: command.executor, report: command.report },
-          });
-        }
-        case 'cancelling': {
-          const mismatch = checkClaim(phase.executor, command.executor, command.report);
-          if (mismatch !== null) return { decision: 'refuse', refusal: mismatch };
-          return commit({
-            phase: 'settled',
-            settlement: {
-              by: 'host',
-              executor: phase.executor,
-              reason: phase.reason,
-              closed_by: { report: command.report },
-            },
-          });
-        }
-        case 'settled': {
-          const { settlement } = phase;
-          if (settlement.by === 'retired') return { decision: 'refuse', refusal: 'AlreadySettled' };
-          const recorded = settlement.by === 'installation'
-            ? settlement.report
-            : 'report' in settlement.closed_by
-              ? settlement.closed_by.report
-              : null;
-          if (recorded === null || !sameReport(recorded, command.report)) {
-            return { decision: 'refuse', refusal: 'AlreadySettled' };
-          }
-          const mismatch = checkClaim(settlement.executor, command.executor, command.report);
-          if (mismatch !== null) return { decision: 'refuse', refusal: mismatch };
-          return { decision: 'replay' };
-        }
-      }
-    }
-    case 'cancel': {
-      const { phase } = attempt;
-      let executor: string | null;
-      switch (phase.phase) {
-        case 'offered':
-          executor = null;
-          break;
-        case 'claimed':
-        case 'running':
-          executor = phase.executor;
-          break;
-        case 'cancelling':
-          return { decision: 'replay' };
-        case 'settled':
-          return phase.settlement.by === 'host'
-            ? { decision: 'replay' }
-            : { decision: 'refuse', refusal: 'AlreadySettled' };
-      }
-      return commit(
-        { phase: 'cancelling', executor, reason: command.reason },
-        [{ type: 'cancel', attempt: attempt.id, reason: command.reason }],
-      );
-    }
-    case 'retire': {
-      const { phase } = attempt;
-      switch (phase.phase) {
-        case 'offered':
-        case 'claimed':
-        case 'running':
-          return commit({ phase: 'settled', settlement: { by: 'retired', cause: command.cause } });
-        case 'cancelling':
-          return commit({
-            phase: 'settled',
-            settlement: {
-              by: 'host',
-              executor: phase.executor,
-              reason: phase.reason,
-              closed_by: { retirement: { cause: command.cause } },
-            },
-          });
-        case 'settled':
-          return { decision: 'replay' };
-      }
-    }
-  }
 }
 
 export function runQueueKey(submission: Submission): QueueKey {
@@ -440,12 +187,17 @@ export function runConclusion(run: Run): Conclusion | null {
   return run.phase.phase === 'ended' ? run.phase.conclusion : null;
 }
 
-export function runAttemptId(run: Run): string | null {
+/** The attempt of a run with this number. No two runs of a tenant share one. */
+function attemptOf(run: Run, number: number): AttemptId {
+  return `${run.submission.id}.${number}` as AttemptId;
+}
+
+export function runAttemptId(run: Run): AttemptId | null {
   switch (run.phase.phase) {
     case 'offered':
     case 'working':
     case 'stopping':
-      return `${run.submission.id}.${run.attempts}`;
+      return attemptOf(run, run.attempts);
     case 'queued':
     case 'waiting':
     case 'ended':
@@ -453,11 +205,11 @@ export function runAttemptId(run: Run): string | null {
   }
 }
 
-export function runAttemptIds(run: Run): readonly string[] {
+export function runAttemptIds(run: Run): readonly AttemptId[] {
   assertU32(run.attempts, 'run.attempts');
-  const ids: string[] = [];
+  const ids: AttemptId[] = [];
   for (let n = 1; n <= run.attempts; n += 1) {
-    ids.push(`${run.submission.id}.${n}`);
+    ids.push(attemptOf(run, n));
   }
   return ids;
 }
@@ -488,18 +240,18 @@ function startRun(run: Run, at: bigint, now: bigint, change: MutableChange): voi
   }
   const attempts = run.attempts + 1;
   assertU32(attempts, 'run.attempts');
-  const offered = offerAttemptOfRun(
-    run.submission.id,
-    `${run.submission.id}.${attempts}`,
+  const offered = offer(
+    attemptOf(run, attempts),
     run.submission.installation,
     run.submission.agent,
+    run.submission.id,
   );
   change.started = offered.attempt;
   change.messages.push(...offered.messages);
   change.runs.push({ ...run, attempts, phase: { phase: 'offered' } });
 }
 
-function retryAt(run: Run, attempt: RunAttempt, now: bigint): bigint | null {
+function retryAt(run: Run, attempt: Attempt, now: bigint): bigint | null {
   if (attempt.phase.phase !== 'settled' || attempt.phase.settlement.by !== 'installation') {
     return null;
   }
@@ -529,7 +281,7 @@ function cancelled(reason: string): Conclusion {
   return { kind: 'cancelled', reason };
 }
 
-function conclude(attempt: RunAttempt, outcome: RunAttemptOutcome): Conclusion {
+function conclude(attempt: Attempt, outcome: Outcome): Conclusion {
   switch (outcome.status) {
     case 'completed':
       return { kind: 'completed', result: outcome.result };
@@ -570,12 +322,12 @@ function endRun(state: State, conclusion: Conclusion, now: bigint): Decision {
 
 function followAttempt(
   state: State,
-  attempt: RunAttempt,
+  attempt: Attempt,
   conclusionOverride: Conclusion | null,
   now: bigint,
   change: MutableChange,
 ): void {
-  const outcome = attemptOutcome(attempt);
+  const outcome = outcomeOf(attempt);
   let nextPhase: Phase;
   if (outcome === null) {
     nextPhase = { phase: 'working' };
@@ -601,12 +353,12 @@ function followAttempt(
 
 function forwardToAttempt(
   state: State,
-  command: RunAttemptCommand,
+  command: AttemptCommand,
   conclusionOverride: Conclusion | null,
   now: bigint,
 ): Decision {
   if (state.attempt === null) return { decision: 'refuse', refusal: 'AttemptMissing' };
-  const decided = decideAttempt(state.attempt, command);
+  const decided = decide(state.attempt, command);
   if (decided.decision === 'refuse') return decided;
   if (decided.decision === 'replay') return { decision: 'replay' };
 
@@ -655,18 +407,14 @@ export function submitRun(submission: Submission, queue: Queue, now: bigint): Ru
 }
 
 /** Applies an installation report command to `state.attempt` and cascades to the run and queue. */
-export function reportRun(state: State, command: RunAttemptCommand, now: bigint): Decision {
+export function reportRun(state: State, command: AttemptCommand, now: bigint): Decision {
   assertU64(now, 'now');
   return forwardToAttempt(state, command, null, now);
 }
 
-/** Decides one run command (`wake`, `cancel`, `retire`, or `report`) at timestamp `now`. */
+/** Decides one run command (`wake`, `cancel` or `retire`) at timestamp `now`. */
 export function decideRun(state: State, command: Command, now: bigint): Decision {
   assertU64(now, 'now');
-  if (command.type === 'report') {
-    return forwardToAttempt(state, command.command, null, now);
-  }
-
   const { phase } = state.run;
   switch (command.type) {
     case 'cancel': {
@@ -756,14 +504,17 @@ export function serializeRun(run: Run): string {
   });
 }
 
-/** Decodes a {@link Run} encoded with {@link serializeRun}. */
+/**
+ * Decodes a {@link Run} encoded with {@link serializeRun}. It does not check the IDs again: a store
+ * must be able to load, and so to end, each run that it has.
+ */
 export function deserializeRun(body: string): Run {
   const raw = JSON.parse(body) as {
     submission: {
-      id: string;
-      installation: string;
-      agent: string;
-      home: Home;
+      id: RunId;
+      installation: InstallationId;
+      agent: AgentId;
+      home: { access: 'writer' } | { access: 'reader'; lane: Lane };
       wait: string | number;
       retry: { delays: (string | number)[]; failures: boolean };
     };

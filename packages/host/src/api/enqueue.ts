@@ -4,6 +4,7 @@ import {
   type ContentHash,
   type ControlPlanePrincipal,
   type TenantId,
+  attemptId,
   contentHash,
   isProviderProfileModelId,
 } from '@byok-sdk/kernel';
@@ -102,7 +103,7 @@ interface Dependencies {
  * and by the device routes that acknowledge inbound messages.
  */
 export function createEnqueuePaths({ root, controlPlane, options }: Dependencies) {
-  /** Rejects an already-committed task id before capability admission; resolves conditional flags once against the device row. */
+  /** Rejects an invalid or already-committed task id before capability admission; resolves conditional flags once against the device row. */
   async function resolveOfferPayload(
     tenant: TenantId,
     deviceId: string,
@@ -110,7 +111,7 @@ export function createEnqueuePaths({ root, controlPlane, options }: Dependencies
     taskId?: string,
   ): Promise<TaskOfferPayload> {
     if (taskId !== undefined) {
-      const existing = await tenantStoresFor(controlPlane(tenant), root).tasks.get(taskId);
+      const existing = await tenantStoresFor(controlPlane(tenant), root).tasks.get(attemptId(taskId));
       if (existing !== undefined) {
         if (existing.deviceId !== deviceId || !sameAgentRef(payload.agentRef, existing.agentRef)) {
           throw new ByokCloudError('agent_ref_mismatch', `Task ${taskId} already has a different durable target or Agent identity.`);

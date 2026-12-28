@@ -21,6 +21,11 @@ import {
   serializeRun,
   submitRun,
   tenantId,
+  runId,
+  attemptId,
+  agentId,
+  installationId,
+  executor,
 } from '@byok-sdk/kernel';
 import { createMutableClock } from '../clock.js';
 import {
@@ -146,10 +151,10 @@ if (POSTGRES_URL === undefined) {
           const env = decodeEnvelope(row.body);
           expect(env.v).toBe(VERSION);
           if (env.type === 'task.offer') {
-            return { type: 'offer' as const, attempt: env.task_id, agent: env.payload.agentRef.agentId };
+            return { type: 'offer' as const, attempt: attemptId(env.task_id!), agent: agentId(env.payload.agentRef.agentId) };
           }
           if (env.type === 'task.cancel') {
-            return { type: 'cancel' as const, attempt: env.task_id, reason: env.payload.reason ?? '' };
+            return { type: 'cancel' as const, attempt: attemptId(env.task_id!), reason: env.payload.reason ?? '' };
           }
           throw new Error(`unexpected envelope type ${env.type}`);
         });
@@ -179,9 +184,9 @@ if (POSTGRES_URL === undefined) {
           [tenant],
         );
         const submission: Submission = {
-          id: 'pg-run-atomic-1',
-          installation: 'dev-1',
-          agent: 'agent-1',
+          id: runId('pg-run-atomic-1'),
+          installation: installationId('dev-1'),
+          agent: agentId('agent-1'),
           home: { access: 'writer' },
           wait: 60_000n,
           retry: { delays: [], failures: false },
@@ -206,7 +211,7 @@ if (POSTGRES_URL === undefined) {
             places: [{ index: 'open', group: 'bot-1', at: 1_000n }],
           }],
           mail: {
-            installation: 'dev-1',
+            installation: installationId('dev-1'),
             messageId: 'run:pg-fault:1',
             kind: 'offer' as const,
             body: encodeEnvelope(createEnvelope('task.cancel', { reason: 'pg-fault-check' }, { taskId: 'pg-run-atomic-1.1', seq: 1 })),
@@ -297,15 +302,15 @@ if (POSTGRES_URL === undefined) {
           [e2eTenant],
         );
         const e2eSub: Submission = {
-          id: 'pg-run-e2e-1',
-          installation: deviceId,
-          agent: 'main',
+          id: runId('pg-run-e2e-1'),
+          installation: installationId(deviceId),
+          agent: agentId('main'),
           home: { access: 'writer' },
           wait: 60_000n,
           retry: { delays: [], failures: false },
         };
         expect(await submitRunStep(store, e2eTenant, e2eSub, '{"prompt":"pg-hello"}', 2_000n)).toBe('committed');
-        const attemptId = 'pg-run-e2e-1.1';
+        const taskId = attemptId('pg-run-e2e-1.1');
         const tasksStore = new PostgresTaskAttemptStore(scope.pool, clock, parseCanonicalTerminalReceipt);
         const receiptsStore = new PostgresRequestReceiptStore(scope.pool, clock);
         const dedupStore = new PostgresInboundDedupStore(scope.pool);
@@ -319,8 +324,8 @@ if (POSTGRES_URL === undefined) {
           proofKeyEpoch: 1,
           expectedDeviceDigest: null,
         });
-        const attemptRow = await tasksStore.get(e2eTenant, attemptId);
-        expect(attemptRow).toMatchObject({ taskId: attemptId, deviceId, status: 'offered' });
+        const attemptRow = await tasksStore.get(e2eTenant, taskId);
+        expect(attemptRow).toMatchObject({ taskId, deviceId, status: 'offered' });
 
         const bound = tenantStoresFor(
           { kind: 'device', tenantId: e2eTenant, productId: 'pg-e2e', deviceId },
@@ -353,10 +358,10 @@ if (POSTGRES_URL === undefined) {
           deviceId,
           executor: { id: 'pi' },
           agentRef: attemptRow!.agentRef,
-        }, { taskId: attemptId });
+        }, { taskId });
         expect((await handleInboundEnvelope(bound, deviceId, claimEnv)).outcome).toBe('accepted');
 
-        const startEnv = createEnvelope('task.started', {}, { taskId: attemptId });
+        const startEnv = createEnvelope('task.started', {}, { taskId });
         expect((await handleInboundEnvelope(bound, deviceId, startEnv)).outcome).toBe('accepted');
 
         const completeEnv = createEnvelope('task.complete', {
@@ -365,21 +370,21 @@ if (POSTGRES_URL === undefined) {
           summary: 'PG Done',
           finalMessage: 'PG E2E completed',
           sessionRef: 'pg-sess-1',
-        }, { taskId: attemptId });
+        }, { taskId });
         expect((await handleInboundEnvelope(bound, deviceId, completeEnv)).outcome).toBe('accepted');
 
-        expect((await tasksStore.get(e2eTenant, attemptId))?.status).toBe('complete');
-        const report = attemptReportFromEnvelopeJson(encodeEnvelope(completeEnv), attemptId);
+        expect((await tasksStore.get(e2eTenant, taskId))?.status).toBe('complete');
+        const report = attemptReportFromEnvelopeJson(encodeEnvelope(completeEnv), taskId);
         expect(report).toBeDefined();
-        await reportRunStep(store, e2eTenant, attemptId, { type: 'claim', by: deviceId, executor: 'pi' }, 2_100n);
-        await reportRunStep(store, e2eTenant, attemptId, { type: 'start', by: deviceId }, 2_200n);
-        await reportRunStep(store, e2eTenant, attemptId, { type: 'settle', by: deviceId, executor: 'pi', report: report! }, 2_500n);
-        const settledRun = await store.loadRun(e2eTenant, 'pg-run-e2e-1');
+        await reportRunStep(store, e2eTenant, taskId, { type: 'claim', by: installationId(deviceId), executor: executor('pi') }, 2_100n);
+        await reportRunStep(store, e2eTenant, taskId, { type: 'start', by: installationId(deviceId) }, 2_200n);
+        await reportRunStep(store, e2eTenant, taskId, { type: 'settle', by: installationId(deviceId), executor: executor('pi'), report: report! }, 2_500n);
+        const settledRun = await store.loadRun(e2eTenant, runId('pg-run-e2e-1'));
         expect(settledRun?.ended).toBe(2_500n);
         expect(runConclusion(settledRun!)).toMatchObject({ kind: 'completed' });
 
         // GK4B2-001 (#644): Postgres cancel sets cancel_message_id and closes open head approval; colliding task_id fails closed!
-        const cancelSub: Submission = { ...e2eSub, id: 'pg-run-e2e-cancel' };
+        const cancelSub: Submission = { ...e2eSub, id: runId('pg-run-e2e-cancel') };
         expect(await submitRunStep(store, e2eTenant, cancelSub, '{"prompt":"pg-cancel"}', 2_600n)).toBe('committed');
         const cancelAttemptId = 'pg-run-e2e-cancel.1';
         await store.writeRows(e2eTenant, {
@@ -390,7 +395,7 @@ if (POSTGRES_URL === undefined) {
             body: JSON.stringify({ state: 'pending', approvalId: 'pg-apr-1' }),
           }],
         });
-        expect(await executeRunStep(store, e2eTenant, 'pg-run-e2e-cancel', { type: 'cancel', reason: 'owner_cancel' }, 2_700n)).toBe('committed');
+        expect(await executeRunStep(store, e2eTenant, runId('pg-run-e2e-cancel'), { type: 'cancel', reason: 'owner_cancel' }, 2_700n)).toBe('committed');
         const cancelledRow = await scope.pool.query<{ status: string; cancel_message_id: string | null }>(
           'SELECT status, cancel_message_id FROM task WHERE tenant_id = $1 AND task_id = $2',
           [e2eTenant, cancelAttemptId],
@@ -400,7 +405,7 @@ if (POSTGRES_URL === undefined) {
         expect(approvalAfterCancel).not.toBeNull();
         expect(JSON.parse(approvalAfterCancel!.value)).toMatchObject({ head: { state: 'closed' } });
 
-        const collideSub: Submission = { ...e2eSub, id: 'pg-run-e2e-collide' };
+        const collideSub: Submission = { ...e2eSub, id: runId('pg-run-e2e-collide') };
         await scope.pool.query(
           `INSERT INTO task
              (tenant_id, task_id, device_id, agent_id, agent_profile_revision, owner_device_id, status, offered_at, updated_at)

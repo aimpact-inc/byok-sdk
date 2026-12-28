@@ -8,7 +8,7 @@
  */
 import { isDeepStrictEqual as same } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import type { Message } from './attempt-table';
+import type { Command as AttemptCommand, Message } from './attempt-table';
 import {
   readRunTable,
   type RunAttempt,
@@ -44,7 +44,8 @@ export type RunSubmitDecision =
 /** Pure run kernel surface verified against `run.json`. */
 export interface RunRulesKernel {
   submit(submission: RunSubmission, queue: RunQueue, now: bigint): RunSubmitDecision;
-  decide(state: RunState, command: RunRuleCommand, now: bigint): RunKernelDecision;
+  decide(state: RunState, command: Exclude<RunRuleCommand, { readonly type: 'report' }>, now: bigint): RunKernelDecision;
+  report(state: RunState, command: AttemptCommand, now: bigint): RunKernelDecision;
   wake(run: RunRecord): bigint | null;
   forget(run: RunRecord, content: string, keepMs: bigint, now: bigint): RunRecord | null;
 }
@@ -156,7 +157,9 @@ export function compareRunStates(table: RunTable, kernel: RunRulesKernel): RunRu
         cases += 1;
         const command = deepFreeze(table.commands[c]!);
         const expected = byCommand.get(c)!;
-        const observed = kernel.decide(state, command, now);
+        const observed = command.type === 'report'
+          ? kernel.report(state, command.command, now)
+          : kernel.decide(state, command, now);
         const problem = compareDecision(expected, observed, now, knownRuns, row.attempt);
         if (problem !== null) {
           problems.push(`state ${s}, command ${c} at ${now}: ${problem}`);
@@ -229,7 +232,7 @@ export function compareRunForgets(table: RunTable, kernel: RunRulesKernel): RunR
  * Verifies a pure run kernel against 100% of `byok-rust`'s pinned `run.json`.
  *
  * @param name Implementation label, used only for test output.
- * @param kernel Pure run kernel functions (`submit`, `decide`, `wake`, `forget`).
+ * @param kernel Pure run kernel functions (`submit`, `decide`, `report`, `wake`, `forget`).
  * @param print Optional callback that receives a single summary line.
  */
 export function runRunRulesConformance(

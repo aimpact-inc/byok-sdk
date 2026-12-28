@@ -7,7 +7,9 @@
 //   ACTIVITY_INGRESS_EXCEEDED_REASON_PREFIX -> dist/daemon/task-runner/constants.d.ts
 //   AGENT_TERMINAL_EVIDENCE_MAX_ATTEMPTS -> dist/daemon/task-runner/constants.d.ts
 //   APPROVAL_EXTENSION_AREA -> dist/approval.d.ts
+//   AgentId -> dist/ids.d.ts
 //   Attempt -> dist/attempt.d.ts
+//   AttemptId -> dist/ids.d.ts
 //   ByokCoreError -> dist/errors.d.ts
 //   Change -> dist/run.d.ts
 //   Closing -> dist/attempt.d.ts
@@ -23,7 +25,6 @@
 //   DEFAULT_MAX_CONCURRENT_READER_ATTEMPTS_PER_AGENT_HOME -> dist/daemon/task-runner/constants.d.ts
 //   DEFAULT_MAX_CONCURRENT_TASKS -> dist/daemon/task-runner/constants.d.ts
 //   DEFAULT_MAX_TASK_OUTPUT_BYTES -> dist/daemon/task-runner/constants.d.ts
-//   DEFAULT_RUN_RETRY -> dist/run.d.ts
 //   DEFAULT_SHUTDOWN_INTERRUPT_TIMEOUT_MS -> dist/daemon/task-runner/constants.d.ts
 //   DEVICE_MAX_WAITING_APPROVALS -> dist/daemon/task-runner/device-machine.d.ts
 //   DEVICE_SEALED_KEY_UNAVAILABLE -> dist/daemon/task-runner/device-machine.d.ts
@@ -37,16 +38,17 @@
 //   DevicePrincipal -> dist/principals.d.ts
 //   DeviceReport -> dist/daemon/task-runner/device-machine.d.ts
 //   DeviceVerdict -> dist/daemon/task-runner/device-machine.d.ts
+//   Executor -> dist/ids.d.ts
 //   HeadApproval -> dist/approval.d.ts
 //   Home -> dist/run.d.ts
 //   Idle -> dist/approval.d.ts
+//   InstallationId -> dist/ids.d.ts
+//   Lane -> dist/ids.d.ts
 //   MAX_COMMITS -> dist/attempt.d.ts
 //   MAX_DURATION_EXCEEDED_REASON_PREFIX -> dist/daemon/task-runner/constants.d.ts
 //   MAX_OUTPUT_BYTES_EXCEEDED_REASON_PREFIX -> dist/daemon/task-runner/constants.d.ts
-//   MAX_RUN_TIME -> dist/run.d.ts
 //   MAX_SETTLED_HISTORY -> dist/approval.d.ts
 //   MAX_TRACKED_TASK_IDS -> dist/daemon/task-runner/constants.d.ts
-//   MIN_RUN_KEEP_MS -> dist/run.d.ts
 //   Message -> dist/attempt.d.ts
 //   Outcome -> dist/attempt.d.ts
 //   PREPARED_CONTEXT_OVERFLOW_REASON_PREFIX -> dist/daemon/task-runner/constants.d.ts
@@ -57,16 +59,7 @@
 //   Report -> dist/attempt.d.ts
 //   Retry -> dist/run.d.ts
 //   Run -> dist/run.d.ts
-//   RunAttempt -> dist/run.d.ts
-//   RunAttemptClosing -> dist/run.d.ts
-//   RunAttemptCommand -> dist/run.d.ts
-//   RunAttemptOutcome -> dist/run.d.ts
-//   RunAttemptPhase -> dist/run.d.ts
-//   RunAttemptRefusal -> dist/run.d.ts
-//   RunAttemptReport -> dist/run.d.ts
-//   RunAttemptSettlement -> dist/run.d.ts
-//   RunMessage -> dist/run.d.ts
-//   RunSubmitDecision -> dist/run.d.ts
+//   RunId -> dist/ids.d.ts
 //   Settlement -> dist/attempt.d.ts
 //   State -> dist/run.d.ts
 //   Submission -> dist/run.d.ts
@@ -78,8 +71,10 @@
 //   Verdict -> dist/approval.d.ts
 //   admits_calls -> dist/attempt.d.ts
 //   admits_output -> dist/attempt.d.ts
+//   agentId -> dist/ids.d.ts
 //   assertCanonicalTimestamp -> dist/time.d.ts
 //   assertCollectExpiredInput -> dist/retention.d.ts
+//   attemptId -> dist/ids.d.ts
 //   canonical -> dist/execution-core/canonical.d.ts
 //   closedHeadApprovalBody -> dist/approval.d.ts
 //   contentHash -> dist/digest.d.ts
@@ -88,14 +83,17 @@
 //   decide_with_history -> dist/approval.d.ts
 //   deserializeRun -> dist/run.d.ts
 //   executionReport -> dist/daemon/task-runner/device-machine.d.ts
+//   executor -> dist/ids.d.ts
 //   forgetRun -> dist/run.d.ts
 //   hash -> dist/execution-core/canonical.d.ts
+//   installationId -> dist/ids.d.ts
 //   isContentHash -> dist/digest.d.ts
 //   isCoreConflictError -> dist/errors.d.ts
 //   isCoreError -> dist/errors.d.ts
 //   isProviderProfileModelId -> dist/provider-model-id.d.ts
 //   isTenantId -> dist/tenant.d.ts
 //   is_closed -> dist/approval.d.ts
+//   lane -> dist/ids.d.ts
 //   offer -> dist/attempt.d.ts
 //   outcome -> dist/attempt.d.ts
 //   principalTenant -> dist/principals.d.ts
@@ -104,7 +102,7 @@
 //   runAttemptId -> dist/run.d.ts
 //   runAttemptIds -> dist/run.d.ts
 //   runConclusion -> dist/run.d.ts
-//   runDeadline -> dist/run.d.ts
+//   runId -> dist/ids.d.ts
 //   runQueueKey -> dist/run.d.ts
 //   runQueuedAt -> dist/run.d.ts
 //   runWake -> dist/run.d.ts
@@ -167,15 +165,6 @@
 //   Refusal -> dist/run.d.ts
 //   Retry -> dist/run.d.ts
 //   Run -> dist/run.d.ts
-//   RunAttempt -> dist/run.d.ts
-//   RunAttemptClosing -> dist/run.d.ts
-//   RunAttemptCommand -> dist/run.d.ts
-//   RunAttemptOutcome -> dist/run.d.ts
-//   RunAttemptPhase -> dist/run.d.ts
-//   RunAttemptRefusal -> dist/run.d.ts
-//   RunAttemptReport -> dist/run.d.ts
-//   RunAttemptSettlement -> dist/run.d.ts
-//   RunMessage -> dist/run.d.ts
 //   RunSubmitDecision -> dist/run.d.ts
 //   State -> dist/run.d.ts
 //   Submission -> dist/run.d.ts
@@ -254,6 +243,7 @@ export declare function decide(attempt: Attempt, state: HeadApproval, command: C
 export declare function decide_with_history(attempt: Attempt, state: HeadApproval, settled: readonly string[], command: Command): Decision;
 export declare function remember_settled(history: readonly string[], previous: HeadApproval, next: HeadApproval): readonly string[];
 // ==== @byok-sdk/kernel dist/attempt.d.ts ====
+import type { AgentId, AttemptId, Executor, InstallationId, RunId } from './ids.js';
 export declare const MAX_COMMITS = 4;
 export type Report = {
     readonly kind: 'completed';
@@ -280,11 +270,11 @@ export type Closing = {
 };
 export type Settlement = {
     readonly by: 'installation';
-    readonly executor: string | null;
+    readonly executor: Executor | null;
     readonly report: Report;
 } | {
     readonly by: 'host';
-    readonly executor: string | null;
+    readonly executor: Executor | null;
     readonly reason: string;
     readonly closed_by: Closing;
 } | {
@@ -295,23 +285,23 @@ export type Phase = {
     readonly phase: 'offered';
 } | {
     readonly phase: 'claimed';
-    readonly executor: string;
+    readonly executor: Executor;
 } | {
     readonly phase: 'running';
-    readonly executor: string;
+    readonly executor: Executor;
 } | {
     readonly phase: 'cancelling';
-    readonly executor: string | null;
+    readonly executor: Executor | null;
     readonly reason: string;
 } | {
     readonly phase: 'settled';
     readonly settlement: Settlement;
 };
 export interface Attempt {
-    readonly id: string;
-    readonly run?: string;
-    readonly installation: string;
-    readonly agent: string;
+    readonly id: AttemptId;
+    readonly run?: RunId;
+    readonly installation: InstallationId;
+    readonly agent: AgentId;
     readonly phase: Phase;
 }
 export type Outcome = {
@@ -327,15 +317,15 @@ export type Outcome = {
 };
 export type Command = {
     readonly type: 'claim';
-    readonly by: string;
-    readonly executor: string;
+    readonly by: InstallationId;
+    readonly executor: Executor;
 } | {
     readonly type: 'start';
-    readonly by: string;
+    readonly by: InstallationId;
 } | {
     readonly type: 'settle';
-    readonly by: string;
-    readonly executor: string | null;
+    readonly by: InstallationId;
+    readonly executor: Executor | null;
     readonly report: Report;
 } | {
     readonly type: 'cancel';
@@ -346,11 +336,11 @@ export type Command = {
 };
 export type Message = {
     readonly type: 'offer';
-    readonly attempt: string;
-    readonly agent: string;
+    readonly attempt: AttemptId;
+    readonly agent: AgentId;
 } | {
     readonly type: 'cancel';
-    readonly attempt: string;
+    readonly attempt: AttemptId;
     readonly reason: string;
 };
 export type Refusal = 'WrongInstallation' | 'ExecutorMismatch' | 'NotClaimed' | 'AlreadyClaimed' | 'Cancelled' | 'AlreadySettled';
@@ -370,13 +360,13 @@ export type AttemptAdmission = {
     readonly admitted: false;
     readonly refusal: Refusal;
 };
-export declare function offer(id: string, installation: string, agent: string, run?: string): {
+export declare function offer(id: AttemptId, installation: InstallationId, agent: AgentId, run?: RunId): {
     readonly attempt: Attempt;
     readonly messages: readonly Message[];
 };
 export declare function outcome(attempt: Attempt): Outcome | null;
-export declare function admits_output(attempt: Attempt, by: string): AttemptAdmission;
-export declare function admits_calls(attempt: Attempt, by: string): AttemptAdmission;
+export declare function admits_output(attempt: Attempt, by: InstallationId): AttemptAdmission;
+export declare function admits_calls(attempt: Attempt, by: InstallationId): AttemptAdmission;
 export declare function decide(attempt: Attempt, command: Command): Decision;
 // ==== @byok-sdk/kernel dist/daemon/task-runner/constants.d.ts ====
 export declare const DEFAULT_MAX_TASK_OUTPUT_BYTES: number;
@@ -604,6 +594,7 @@ export declare const CORE_ERROR_CODES: {
     readonly retention_input_invalid: 'retention_input_invalid';
     readonly retention_collect_failed: 'retention_collect_failed';
     readonly tenant_id_invalid: 'tenant_id_invalid';
+    readonly id_invalid: 'id_invalid';
     readonly content_hash_invalid: 'content_hash_invalid';
     readonly timestamp_not_canonical: 'timestamp_not_canonical';
     readonly capability_declaration_invalid: 'capability_declaration_invalid';
@@ -661,6 +652,31 @@ export declare function isCoreConflictError<TCurrent>(value: unknown, code?: Cor
 export declare function sha256Hex(text: string): string;
 export declare function hash(value: unknown): string;
 export declare function canonical(value: unknown): string;
+// ==== @byok-sdk/kernel dist/ids.d.ts ====
+export type RunId = string & {
+    readonly __byokRunId: unique symbol;
+};
+export declare function runId(value: string): RunId;
+export type AttemptId = string & {
+    readonly __byokAttemptId: unique symbol;
+};
+export declare function attemptId(value: string): AttemptId;
+export type InstallationId = string & {
+    readonly __byokInstallationId: unique symbol;
+};
+export declare function installationId(value: string): InstallationId;
+export type AgentId = string & {
+    readonly __byokAgentId: unique symbol;
+};
+export declare function agentId(value: string): AgentId;
+export type Executor = string & {
+    readonly __byokExecutor: unique symbol;
+};
+export declare function executor(value: string): Executor;
+export type Lane = string & {
+    readonly __byokLane: unique symbol;
+};
+export declare function lane(value: string): Lane;
 // ==== @byok-sdk/kernel dist/index.d.ts ====
 export { APPROVAL_EXTENSION_AREA, Idle, MAX_SETTLED_HISTORY, closedHeadApprovalBody, decide_with_history, is_closed, remember_settled, same_decision, should_close, waiting_id, } from './approval.js';
 export type { HeadApproval, Verdict } from './approval.js';
@@ -674,13 +690,15 @@ export type { ContentHash } from './digest.js';
 export { ByokCoreError, CoreConflictError, isCoreConflictError, isCoreError } from './errors.js';
 export type { CoreErrorCode } from './errors.js';
 export { canonical, hash, sha256Hex } from './execution-core/canonical.js';
+export { agentId, attemptId, executor, installationId, lane, runId, } from './ids.js';
+export type { AgentId, AttemptId, Executor, InstallationId, Lane, RunId, } from './ids.js';
 export { principalTenant } from './principals.js';
 export type { ControlPlanePrincipal, DevicePrincipal, Principal } from './principals.js';
 export { isProviderProfileModelId } from './provider-model-id.js';
 export { CollectExpiredFailure, assertCollectExpiredInput } from './retention.js';
 export type { CollectExpiredCounts, CollectExpiredInput, CollectExpiredResult } from './retention.js';
-export { DEFAULT_RUN_RETRY, MAX_RUN_TIME, MIN_RUN_KEEP_MS, decideRun, deserializeRun, forgetRun, reportRun, runAttemptId, runAttemptIds, runConclusion, runDeadline, runQueueKey, runQueuedAt, runWake, sameRunSubmission, serializeRun, submitRun, } from './run.js';
-export type { Change, Home, Queue, QueueKey, Retry, Run, RunAttempt, RunAttemptClosing, RunAttemptCommand, RunAttemptOutcome, RunAttemptPhase, RunAttemptRefusal, RunAttemptReport, RunAttemptSettlement, RunMessage, RunSubmitDecision, State, Submission, } from './run.js';
+export { decideRun, deserializeRun, forgetRun, reportRun, runAttemptId, runAttemptIds, runConclusion, runQueueKey, runQueuedAt, runWake, sameRunSubmission, serializeRun, submitRun, } from './run.js';
+export type { Change, Home, Queue, QueueKey, Retry, Run, State, Submission, } from './run.js';
 export { TASK_STATES, TASK_TRANSITIONS } from './task-state.js';
 export type { TaskState } from './task-state.js';
 export { TENANT_ID_MAX_LENGTH, isTenantId, tenantId, tenantKey } from './tenant.js';
@@ -725,116 +743,19 @@ export declare class CollectExpiredFailure extends ByokCoreError {
     constructor(committed: CollectExpiredCounts, failedRows: number, more?: boolean | undefined, options?: ErrorOptions);
 }
 // ==== @byok-sdk/kernel dist/run.d.ts ====
+import { type Attempt, type Command as AttemptCommand, type Message, type Refusal as AttemptRefusal } from './attempt.js';
+import { type AgentId, type AttemptId, type InstallationId, type Lane, type RunId } from './ids.js';
 export declare const MAX_RUN_TIME = 9223372036854775807n;
 export declare const MIN_RUN_KEEP_MS: bigint;
-export type RunAttemptReport = {
-    readonly kind: 'completed';
-    readonly result: string;
-} | {
-    readonly kind: 'failed';
-    readonly reason: string;
-    readonly retryable: boolean;
-} | {
-    readonly kind: 'declined';
-    readonly reason: string;
-    readonly retryable: boolean;
-} | {
-    readonly kind: 'cancelled';
-} | {
-    readonly kind: 'interrupted';
-};
-export type RunAttemptClosing = {
-    readonly report: RunAttemptReport;
-} | {
-    readonly retirement: {
-        readonly cause: string;
-    };
-};
-export type RunAttemptSettlement = {
-    readonly by: 'installation';
-    readonly executor: string | null;
-    readonly report: RunAttemptReport;
-} | {
-    readonly by: 'host';
-    readonly executor: string | null;
-    readonly reason: string;
-    readonly closed_by: RunAttemptClosing;
-} | {
-    readonly by: 'retired';
-    readonly cause: string;
-};
-export type RunAttemptPhase = {
-    readonly phase: 'offered';
-} | {
-    readonly phase: 'claimed';
-    readonly executor: string;
-} | {
-    readonly phase: 'running';
-    readonly executor: string;
-} | {
-    readonly phase: 'cancelling';
-    readonly executor: string | null;
-    readonly reason: string;
-} | {
-    readonly phase: 'settled';
-    readonly settlement: RunAttemptSettlement;
-};
-export type RunAttemptOutcome = {
-    readonly status: 'completed';
-    readonly result: string;
-} | {
-    readonly status: 'failed';
-    readonly reason: string;
-    readonly retryable: boolean;
-} | {
-    readonly status: 'cancelled';
-    readonly reason: string | null;
-};
-export interface RunAttempt {
-    readonly id: string;
-    readonly run: string;
-    readonly installation: string;
-    readonly agent: string;
-    readonly phase: RunAttemptPhase;
-}
-export type RunAttemptCommand = {
-    readonly type: 'claim';
-    readonly by: string;
-    readonly executor: string;
-} | {
-    readonly type: 'start';
-    readonly by: string;
-} | {
-    readonly type: 'settle';
-    readonly by: string;
-    readonly executor: string | null;
-    readonly report: RunAttemptReport;
-} | {
-    readonly type: 'cancel';
-    readonly reason: string;
-} | {
-    readonly type: 'retire';
-    readonly cause: string;
-};
-export type RunMessage = {
-    readonly type: 'offer';
-    readonly attempt: string;
-    readonly agent: string;
-} | {
-    readonly type: 'cancel';
-    readonly attempt: string;
-    readonly reason: string;
-};
-export type RunAttemptRefusal = 'WrongInstallation' | 'ExecutorMismatch' | 'NotClaimed' | 'AlreadyClaimed' | 'Cancelled' | 'AlreadySettled';
 export type Home = {
     readonly access: 'writer';
 } | {
     readonly access: 'reader';
-    readonly lane: string;
+    readonly lane: Lane;
 };
 export interface QueueKey {
-    readonly installation: string;
-    readonly agent: string;
+    readonly installation: InstallationId;
+    readonly agent: AgentId;
     readonly home: Home;
 }
 export interface Retry {
@@ -843,9 +764,9 @@ export interface Retry {
 }
 export declare const DEFAULT_RUN_RETRY: Retry;
 export interface Submission {
-    readonly id: string;
-    readonly installation: string;
-    readonly agent: string;
+    readonly id: RunId;
+    readonly installation: InstallationId;
+    readonly agent: AgentId;
     readonly home: Home;
     readonly wait: bigint;
     readonly retry: Retry;
@@ -890,7 +811,7 @@ export interface Run {
     readonly forgotten: string | null;
 }
 export interface Queue {
-    readonly holder: string | null;
+    readonly holder: RunId | null;
     readonly last: bigint;
 }
 export type Command = {
@@ -901,24 +822,21 @@ export type Command = {
 } | {
     readonly type: 'retire';
     readonly cause: string;
-} | {
-    readonly type: 'report';
-    readonly command: RunAttemptCommand;
 };
 export interface State {
     readonly queue: Queue;
     readonly run: Run;
-    readonly attempt: RunAttempt | null;
+    readonly attempt: Attempt | null;
     readonly next: Run | null;
 }
 export interface Change {
     readonly queue: Queue | null;
     readonly runs: readonly Run[];
-    readonly attempt: RunAttempt | null;
-    readonly started: RunAttempt | null;
-    readonly messages: readonly RunMessage[];
+    readonly attempt: Attempt | null;
+    readonly started: Attempt | null;
+    readonly messages: readonly Message[];
 }
-export type Refusal = RunAttemptRefusal | 'Ended' | 'AttemptMissing' | 'WaitTooLong';
+export type Refusal = AttemptRefusal | 'Ended' | 'AttemptMissing' | 'WaitTooLong';
 export type Decision = {
     readonly decision: 'commit';
     readonly change: Change;
@@ -939,12 +857,12 @@ export declare function runQueueKey(submission: Submission): QueueKey;
 export declare function sameRunSubmission(a: Submission, b: Submission): boolean;
 export declare function runDeadline(run: Run): bigint;
 export declare function runConclusion(run: Run): Conclusion | null;
-export declare function runAttemptId(run: Run): string | null;
-export declare function runAttemptIds(run: Run): readonly string[];
+export declare function runAttemptId(run: Run): AttemptId | null;
+export declare function runAttemptIds(run: Run): readonly AttemptId[];
 export declare function runQueuedAt(run: Run): bigint | null;
 export declare function runWake(run: Run): bigint | null;
 export declare function submitRun(submission: Submission, queue: Queue, now: bigint): RunSubmitDecision;
-export declare function reportRun(state: State, command: RunAttemptCommand, now: bigint): Decision;
+export declare function reportRun(state: State, command: AttemptCommand, now: bigint): Decision;
 export declare function decideRun(state: State, command: Command, now: bigint): Decision;
 export declare function forgetRun(run: Run, content: string, keepMs: bigint, now: bigint): Run | null;
 export declare function serializeRun(run: Run): string;
