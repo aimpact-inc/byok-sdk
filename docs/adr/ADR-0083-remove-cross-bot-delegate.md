@@ -5,7 +5,7 @@ decidedAt: 2026-12-12
 appliesTo:
   - capability.sdk.sdk-root
   - module.sdk.bot-collaboration
-  - module.sdk.protocol
+  - module.sdk.wire
 ---
 
 # ADR-0083：移除跨 Bot `delegate`，以 `continue_thread` 取代自委派续跑

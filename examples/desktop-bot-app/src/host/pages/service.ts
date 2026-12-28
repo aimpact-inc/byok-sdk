@@ -1,7 +1,9 @@
 import { closeSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import type { DaemonOfferOptions, NativeArtifactHost } from '@byok-sdk/client';
-import { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion, type ByokServer } from '@byok-sdk/server';
+import type { DaemonOfferOptions } from '@byok-sdk/device';
+import type { NativeArtifactHost } from '@byok-sdk/runtime';
+import { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion } from '@byok-sdk/host';
+import type { ByokServer } from '@byok-sdk/host/node';
 import { BridgeError } from '../../bridge/protocol.ts';
 import { PAGE_LIMITS, PAGE_MIME_TYPE } from '../../pages/limits.ts';
 import {

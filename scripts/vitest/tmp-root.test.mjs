@@ -34,7 +34,7 @@ test('setup and teardown never create or remove the path-mutation gate root', { 
 test('long-path IPC fixtures leave no fixed-root scratch directories', { skip: process.platform === 'win32' }, () => {
   const fixture = mkdtempSync(path.join(os.tmpdir(), 'ipc-cleanup-proof-'));
   const check = fileURLToPath(new URL('../ci/check-tmpdir-leaks.mjs', import.meta.url));
-  const client = fileURLToPath(new URL('../../packages/client/', import.meta.url));
+  const device = fileURLToPath(new URL('../../packages/device/', import.meta.url));
   const snapshot = path.join(fixture, 'before.json');
   const report = path.join(fixture, 'vitest.json');
   // Match the CI runner: fixed IPC fallbacks must be checked in /tmp even
@@ -45,7 +45,7 @@ test('long-path IPC fixtures leave no fixed-root scratch directories', { skip: p
     assert.equal(before.status, 0, before.stderr);
     const run = spawnSync(process.execPath, [vitest, 'run', 'control-server', 'daemon-owner-mutex-collision',
       '--testNamePattern', 'tmpdir.*fallback|storeDir too long', '--reporter=json', `--outputFile=${report}`], {
-      cwd: client, env, encoding: 'utf8', timeout: 30_000,
+      cwd: device, env, encoding: 'utf8', timeout: 30_000,
     });
     assert.equal(run.status, 0, run.stdout + run.stderr);
     assert.equal(JSON.parse(readFileSync(report, 'utf8')).numPassedTests, 4, 'all four real IPC scenarios must execute');

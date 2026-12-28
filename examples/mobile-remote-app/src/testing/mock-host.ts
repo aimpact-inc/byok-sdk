@@ -1,13 +1,13 @@
 import {
+  type HostDirectChannelSession,
+  type HostStaticKeys,
   createHostDirectChannelSession,
   encodeQrPairingPayload,
   generateHostStaticKeyRecord,
   generatePairingSecret,
   openHostStaticKeys,
   redeemPairingRequest,
-  type HostDirectChannelSession,
-  type HostStaticKeys,
-} from "@byok-sdk/core/direct-channel";
+} from "@byok-sdk/wire/direct-channel";
 import {
   MOBILE_REMOTE_PAIR_PATH,
   MOBILE_REMOTE_WS_PATH,
@@ -313,7 +313,7 @@ export interface MockHostController {
 }
 
 /**
- * Full-crypto stateful mock Host backed by `@byok-sdk/core/direct-channel` (`redeemPairingRequest`,
+ * Full-crypto stateful mock Host backed by `@byok-sdk/wire/direct-channel` (`redeemPairingRequest`,
  * `createHostDirectChannelSession`, real AEAD frames, real signed `revocation_notice`).
  */
 export async function createMockHost(

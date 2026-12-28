@@ -1,4 +1,8 @@
-import { McpServerToolError, serveMcpOverStdio, type McpServerToolCall } from '@byok-sdk/client/mcp-server';
+import {
+  type McpServerToolCall,
+  McpServerToolError,
+  serveMcpOverStdio,
+} from '@byok-sdk/device/mcp-server';
 import { callMarketTool, MARKET_TOOL_CATALOG, marketWidgetPointer } from '@byok-sdk/market-data';
 import type { ProductReservedToolsetSpec } from '../permissions/types.ts';
 import { MARKET_DATA_TOOLSET_ID } from './identity.ts';

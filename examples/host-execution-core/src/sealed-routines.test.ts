@@ -1,23 +1,23 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
-  hash,
+  type AgentRoutineDefinition,
+  type FrozenOffer,
+  type LedgerState,
+  type RoutineRef,
+  type SealedAgentExecutionInput,
+  type SealedExecutionTemplate,
+  enqueue,
   nextIntervalOccurrence,
   promoteOccurrence,
   recordOccurrence,
   routineCommands,
-  enqueue,
   routineTemplateBinding,
-  type AgentRoutineDefinition,
-  type LedgerState,
-  type SealedAgentExecutionInput,
-  type SealedExecutionTemplate,
-  type RoutineRef,
-  type ExecutionServer,
-  type FrozenOffer,
-} from '@byok-sdk/server/execution-core';
-import { sealContent } from '@byok-sdk/core/sealed-payload';
+} from '@byok-sdk/host';
+import type { ExecutionServer } from '@byok-sdk/host/node';
+import { hash } from '@byok-sdk/kernel';
+import { sealContent } from '@byok-sdk/wire/sealed-payload';
 import { openHost, sealRoutineTemplate, template, type TestHost } from './test-support';
-import { sealSigner } from '../../../packages/core/src/__tests__/support/seal-signer';
+import { sealSigner } from '../../../packages/wire/src/__tests__/support/seal-signer';
 
 let host: TestHost | undefined;
 afterEach(async () => { vi.useRealTimers(); await host?.close(); host = undefined; });

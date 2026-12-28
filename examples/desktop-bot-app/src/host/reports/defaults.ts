@@ -1,4 +1,4 @@
-import type { JsonValue } from '@byok-sdk/core';
+import type { JsonValue } from '@byok-sdk/wire';
 import { DATA_CATALOG_ID, DATA_TABLE_COMPONENT } from '../../widgets/data-table.ts';
 import { BASE_PROPS, DATA_TABLE_WIDGET_COMPONENT, isPlainObject } from '../../widgets/spec.ts';
 import type { HostStore } from '../store/store.ts';

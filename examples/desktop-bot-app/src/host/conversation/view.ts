@@ -1,4 +1,5 @@
-import type { CollaborationState, Turn } from '@byok-sdk/bot-collaboration/host-kit';
+import type { CollaborationState } from '@byok-sdk/bot-collaboration';
+import type { Turn } from '@byok-sdk/bot-collaboration/host-kit';
 import { reactionMessageKey, type QuestionAnsweredBy } from '@byok-sdk/bot-collaboration/rules';
 import type { PageItemId, PageVersionSummary } from '../../pages/types.ts';
 import type { WidgetItemId } from '../../widgets/spec.ts';

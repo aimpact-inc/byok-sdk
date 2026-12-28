@@ -5,7 +5,7 @@ decidedAt: 2026-12-04
 appliesTo:
   - capability.sdk.sdk-root
   - module.sdk.bot-collaboration
-  - module.sdk.server
+  - module.sdk.host
 ---
 
 # ADR-057：K8 Bot 线程

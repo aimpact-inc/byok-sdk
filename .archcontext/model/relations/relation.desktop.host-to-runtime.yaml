@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.desktop.host-to-runtime",
+  "kind": "depends-on",
+  "source": "component.desktop.host",
+  "target": "module.sdk.runtime",
+  "synchrony": "synchronous",
+  "intent": "Validate provider profiles and runtime adapter contracts."
+}

@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { freezeRuntimeAdapterDescriptor, type DaemonEvent } from '@byok-sdk/client';
+import type { DaemonEvent } from '@byok-sdk/device';
+import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
 import { BotStubAdapter } from '../../basic/goal-btw.test-support';
-import { taskId } from '@byok-sdk/server/execution-core';
+import { taskId } from '@byok-sdk/host';
 import { openHost, type TestHost } from './test-support';
 
 let host: TestHost;

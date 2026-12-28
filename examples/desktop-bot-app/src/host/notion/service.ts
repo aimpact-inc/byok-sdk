@@ -1,4 +1,4 @@
-import type { McpAuthorizationEvent, McpRemoteOAuth } from '@byok-sdk/client';
+import type { McpAuthorizationEvent, McpRemoteOAuth } from '@byok-sdk/device';
 import type { NotionArtifactRef, NotionLocale, NotionSaved, NotionView } from '../../bridge/domains/notion.ts';
 import { BridgeError } from '../../bridge/protocol.ts';
 import type { HostStore } from '../store/store.ts';

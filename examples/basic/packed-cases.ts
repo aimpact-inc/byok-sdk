@@ -4,9 +4,9 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createDaemonWithAdapters, type AgentEgressConfig, type Daemon } from '@byok-sdk/client';
-import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
-import type { TaskSnapshot } from '@byok-sdk/server';
+import { type AgentEgressConfig, type Daemon, createDaemonWithAdapters } from '@byok-sdk/device';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
+import type { TaskSnapshot } from '@byok-sdk/host';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { openWorkerEndpoint, type WorkerEndpoint } from '../hosted-bot-collaboration-worker/src/worker.test-endpoint';
 import { BotStubAdapter, waitForReady, waitForTaskCleanup } from './goal-btw.test-support';

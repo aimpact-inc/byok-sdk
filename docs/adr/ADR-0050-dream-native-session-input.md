@@ -4,7 +4,8 @@ title: 设备读取 Pi 原生会话的工具调用摘要，在 memory-only Pi RP
 decidedAt: 2026-11-07
 appliesTo:
   - capability.sdk.sdk-root
-  - module.sdk.client
+  - module.sdk.device
+  - module.sdk.worker
   - module.sdk.bot-collaboration
 ---
 

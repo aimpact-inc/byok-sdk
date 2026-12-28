@@ -1,16 +1,17 @@
 import {
-  mergeModelProfile,
-  mergeModelProfileBase,
-  PROVIDER_ENUM_MAX,
   type AgentRef,
+  PROVIDER_ENUM_MAX,
+  type RuntimeCapabilities,
+  type TaskDeclineCode,
+} from '@byok-sdk/wire';
+import {
   type EffectiveModelProfile,
   type ModelProfileBase,
   type ModelProfileOverlay,
-  type RuntimeCapabilities,
-  type TaskDeclineCode,
-} from '@byok-sdk/protocol';
-import type { ExecutionTemplate, LedgerState } from '@byok-sdk/server/execution-core';
-import { hash } from '@byok-sdk/server/execution-core/canonical';
+  mergeModelProfileBase,
+} from './model-profile-merge.js';
+import type { ExecutionTemplate, LedgerState } from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import { intentFor, type CollaborationState, type Turn } from './model.js';
 import type { ProviderSummary } from './rules/schema.js';
 import type { ResolveTurnExecution } from './rules/sync.js';
@@ -21,7 +22,7 @@ import { executorTurn } from './thread-scheduling.js';
 
 export type BotExecutionTemplate = ExecutionTemplate & {
   readonly logicalModelId?: string;
-  /** Optional Host-supplied model profile; bypasses the legacy `@byok-sdk/protocol` built-in catalog when set. */
+  /** The Host's model profile. The SDK ships no catalog, so a template without one is unclassified (ADR-0094). */
   readonly modelProfile?: ModelProfileBase;
 };
 export interface ProviderSettings {
@@ -215,8 +216,7 @@ function profileFor(state: CollaborationState, botId: string | undefined, key: s
   const config = state.providers?.configuration;
   const local = botId === undefined ? undefined : own(config?.bots, botId);
   const overlay: ModelProfileOverlay = { ...own(config?.overlays, key), ...own(local?.overlays, key) };
-  if (template.modelProfile !== undefined) return mergeModelProfileBase(template.modelProfile, template.logicalModelId, overlay);
-  return mergeModelProfile(template.logicalModelId, overlay);
+  return mergeModelProfileBase(template.modelProfile, template.logicalModelId, overlay);
 }
 
 /** The runtime-named device-default template already used by main can also serve its native non-subscription login. */

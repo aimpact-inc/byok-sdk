@@ -1,8 +1,8 @@
 import { statSync, type Stats } from 'node:fs';
 import { resolve } from 'node:path';
-import { readSqliteSnapshot, SqliteSnapshotError } from '@byok-sdk/core/sqlite-node';
-import { HostLedger, HostStoreFormatError } from '@byok-sdk/server/execution-core';
-import type { StoreCompatibility } from '@byok-sdk/core';
+import { SqliteSnapshotError, readSqliteSnapshot } from '@byok-sdk/store/sqlite';
+import { HostLedger, HostStoreFormatError } from '@byok-sdk/host/node';
+import type { StoreCompatibility } from '@byok-sdk/store';
 import { botLedgerOptions } from './compaction.js';
 import { stateOf } from './model.js';
 import { refuseUnmigratedWouldDo } from './rules/autonomy.js';

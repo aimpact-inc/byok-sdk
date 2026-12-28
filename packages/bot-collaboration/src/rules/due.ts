@@ -1,5 +1,5 @@
 import type { Card } from './turn.js';
-import { CARD_APPROVAL_START_MS, CARD_UNKNOWN_FIND_MS, cardCallDue, cardRunning } from './cards.js';
+import { CARD_APPROVAL_START_MS, LATER_MS, cardCallDue, cardRunning } from './cards.js';
 import type { CoalesceState } from './coalesce.js';
 import { mailboxDue, type MailboxState } from './mailbox.js';
 import { questionDue, type QuestionState } from './questions.js';
@@ -32,7 +32,7 @@ export function collaborationDue(
     ...Object.values(state.cards).filter(card => card.state === 'pending').map(card => card.expiresAt),
     ...Object.values(state.cards).filter(card => cardCallDue(card) && card.decidedAt !== undefined).map(card => card.decidedAt! + CARD_APPROVAL_START_MS),
     ...Object.values(state.cards).filter(cardRunning).map(card => card.run!.deadlineAt),
-    ...Object.values(state.cards).filter(card => card.outcome?.kind === 'unknown' && card.outcome.later.kind === 'open').map(card => card.outcome!.kind === 'unknown' ? card.outcome!.at + CARD_UNKNOWN_FIND_MS : 0),
+    ...Object.values(state.cards).filter(card => card.outcome?.kind === 'unknown' && card.outcome.later.kind === 'open').map(card => card.outcome!.kind === 'unknown' ? card.outcome!.at + LATER_MS : 0),
     ...(state.questions && state.turns && state.threads && state.budgets && state.team
       ? questionDue({
         questions: state.questions,

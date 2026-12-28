@@ -4,8 +4,8 @@ import {
   type BindingResolver, type CheckTextHook, type DomainComponentAdapter, type HostItemConfig, type NumberCheckScope,
   type NumberComparator, type NumberExemptionPredicate, type Presentation, type PresentationPolicy, type RegisteredCatalog,
 } from '@aimpact-inc/gen-ui-host';
-import { redactSecrets } from '@byok-sdk/protocol';
-import { REPORT_LIMITS } from '@byok-sdk/protocol/report-layout';
+import { redactSecrets } from '@byok-sdk/wire';
+import { REPORT_LIMITS } from '../../reports/layout/report-layout.ts';
 import { WIDGET_LIMITS } from '../../widgets/limits.ts';
 import type { ReportGenUiConfig } from '../reports/extensions.ts';
 import { CORE_DESKTOP_CATALOGS, STANDARD_CATALOG_ID } from './catalogs.ts';

@@ -1,5 +1,13 @@
 import { expect, it } from 'vitest';
-import { DEVICE_CONCURRENCY, MAIN_RESERVED_SLOTS, admitDeviceSlot, isUnsubmitted, userFirst, type DispatchIntent, type QueuedIntent } from './priority';
+import {
+  DEVICE_CONCURRENCY,
+  type DispatchIntent,
+  type QueuedIntent,
+  SLOTS_FOR_MAIN,
+  admitDeviceSlot,
+  isUnsubmitted,
+  userFirst,
+} from './priority';
 
 const row = (id: string, sequence: number, rest: Partial<QueuedIntent> = {}): QueuedIntent =>
   ({ id, agent: 'agent-a', sequence, phase: 'queued', attempts: 0, ...rest });
@@ -40,7 +48,7 @@ it('moves no intent that a submit already began, and counts only queued intents 
 
 it('reserves one device slot for main work, and never moves a submitted intent to make room', () => {
   expect(DEVICE_CONCURRENCY).toBe(16);
-  expect(MAIN_RESERVED_SLOTS).toBe(1);
+  expect(SLOTS_FOR_MAIN).toBe(1);
   const occupied = dispatch('running', false, 'device', true);
   expect(admitDeviceSlot(dispatch('executor', false), [occupied], 2)).toBe(false);
   expect(admitDeviceSlot(dispatch('main-report', true), [occupied], 2)).toBe(true);

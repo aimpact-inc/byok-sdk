@@ -29,7 +29,7 @@
  * does not exist, so the host surface arrives as a {@link SimulatorHost}
  * adapter the caller supplies — three methods, in-process or HTTP, its choice.
  */
-import type { PresenceHint, PresenceLevel } from '@byok-sdk/core';
+import type { PresenceHint, PresenceLevel } from '@byok-sdk/store';
 import {
   BYOK_CHALLENGE_PATH,
   BYOK_PAIR_PATH,
@@ -39,7 +39,7 @@ import {
   PairResponseSchema,
   TokenResponseSchema,
   type ToolsetId,
-} from '@byok-sdk/protocol';
+} from '@byok-sdk/wire';
 import { createDeviceIdentity, type DeviceIdentity } from './identity';
 
 /** The device-surface routes this simulator drives (docs/protocol.md §6, §12.3). */

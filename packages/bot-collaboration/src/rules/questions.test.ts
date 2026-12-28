@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { hash } from '@byok-sdk/server/execution-core/canonical';
+import { hash } from '@byok-sdk/kernel';
 import { addTurn, isOwnerAnswer, type Question } from './turn';
 import { addMainThread, addThread, mainThreadId, ownerThreadId } from './threads';
 import { expireQuestions, questionDue, recordQuestionAnswer, type QuestionState } from './questions';

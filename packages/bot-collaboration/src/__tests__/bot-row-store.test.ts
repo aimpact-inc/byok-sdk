@@ -3,18 +3,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { extensionRowMapKey, tenantId } from '@byok-sdk/core';
-import {
-  HostLedger,
-  type ExtensionRowMetrics,
-} from '@byok-sdk/server/execution-core';
+import { tenantId } from '@byok-sdk/kernel';
+import { extensionRowMapKey } from '@byok-sdk/store';
+import { HostLedger } from '@byok-sdk/host/node';
+import type { ExtensionRowMetrics } from '@byok-sdk/store/sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
+import { LATER_MS } from '../rules/cards.js';
 import {
   BOT_AREAS,
   BotRowRefusalError,
   BotRowStore,
   CARD_APPROVAL_START_MS,
-  CARD_UNKNOWN_FIND_MS,
   ROOT_THREAD_CONTINUATIONS_MAX,
   ROOT_TOTAL_CONTINUATIONS_MAX,
   THREAD_ASKS_MAX,
@@ -313,7 +312,7 @@ describe('BotRowStore (13 row types, 20 improvements w/ 5 corrections, 18 settle
       });
       await env.store.startCard(t, { cardId: 'c-nfo', claim: 'cn', offer: { kind: kindV2, target: TARGET_CONN('acct-1', 'S'), runMs: 1_000 }, actionResultTurnId: 'unused', now: 500_004 });
       await env.store.expireCard(t, { cardId: 'c-nfo', actionResultTurnId: 't-nfo-res', now: 501_004 });
-      await env.store.expireUnknownCard(t, { cardId: 'c-nfo', now: 501_004 + CARD_UNKNOWN_FIND_MS });
+      await env.store.expireUnknownCard(t, { cardId: 'c-nfo', now: 501_004 + LATER_MS });
       expect((await env.store.loadCardEnd(t, 'c-nfo'))!.value.ending).toMatchObject({
         ending: 'approved',
         outcome: { outcome: 'unknown', later: { later: 'learned', report: { kind: 'not_found_out' } } },
@@ -963,7 +962,7 @@ describe('BotRowStore (13 row types, 20 improvements w/ 5 corrections, 18 settle
         cardId: 'c-late',
         report: { kind: 'done', result: { delivered: true } },
         actionResultTurnId: 't-never-late',
-        now: 8_004 + CARD_UNKNOWN_FIND_MS,
+        now: 8_004 + LATER_MS,
       });
       expect((await env.store.loadCardEnd(t, 'c-late'))!.value.ending).toMatchObject({
         ending: 'approved',

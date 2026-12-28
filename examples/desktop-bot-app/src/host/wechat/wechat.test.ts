@@ -1,4 +1,4 @@
-import { InMemorySecretStore } from '@byok-sdk/keys';
+import { InMemorySecretStore } from '@byok-sdk/platform';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { WechatAuth } from '../../bridge/domains/wechat.ts';
 import { BridgeError } from '../../bridge/protocol.ts';

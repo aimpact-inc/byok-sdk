@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { hash, MIN_TOMBSTONE_RETENTION_MS, taskId, type Json } from '@byok-sdk/server/execution-core';
+import { type Json, taskId } from '@byok-sdk/host';
+import { MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import { template } from '@byok-sdk/example-host-execution-core/test-support';
-import { type CollaborationState, retainRoots, stateOf } from '@byok-sdk/bot-collaboration/host-kit';
+import { type CollaborationState, retainRoots, stateOf } from '@byok-sdk/bot-collaboration';
 import { RETENTION_NOW, type RetentionSubject, retentionVectors, seedCollaboration, SYNC_OPTIONS } from '@byok-sdk/bot-collaboration/testing';
 import { freezeIntent } from './intents';
 import { storedKey } from './layout';

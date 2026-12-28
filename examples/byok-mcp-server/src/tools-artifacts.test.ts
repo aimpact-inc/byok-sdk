@@ -1,4 +1,4 @@
-import { createEnvelope } from '@byok-sdk/protocol';
+import { createEnvelope } from '@byok-sdk/wire';
 import { afterEach, expect, it } from 'vitest';
 import { AGENT, call, cleanup, connect, openSimulatorHost } from './tools.test-support';
 

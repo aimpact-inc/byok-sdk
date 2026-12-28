@@ -3,7 +3,7 @@
  * extension declared (`productMethods` in `extensions/host.ts`). The Host serves only declared methods; a remote client
  * reaches one only when its declaration says `remote: true`.
  */
-import type { JsonValue as Json } from '@byok-sdk/core';
+import type { JsonValue as Json } from '@byok-sdk/wire';
 import type { BridgeDomain } from '../domain.ts';
 
 export interface ProductMethods {

@@ -1,4 +1,4 @@
-import { createEnvelope } from '@byok-sdk/protocol';
+import { createEnvelope } from '@byok-sdk/wire';
 import { expect, it } from 'vitest';
 import { failureOfTerminal, memoryWarningOfTerminal, tokensOfTerminalUsage, usageOfExecution } from './terminal-facts.js';
 

@@ -1,13 +1,13 @@
 import type { Readable, Writable } from 'node:stream';
-import {
-  type NativeInteractionChannel,
-  type NativeInteractionHostOptions,
-  type NativeInteractionReceipt,
-  type NativeInteractionRequest,
-  type NativeInteractionResponse,
-  type Session,
-} from '@byok-sdk/client';
-import { NativeInteractionError } from '@byok-sdk/client/adapters';
+import type {
+  NativeInteractionChannel,
+  NativeInteractionHostOptions,
+  NativeInteractionReceipt,
+  NativeInteractionRequest,
+  NativeInteractionResponse,
+  Session,
+} from '@byok-sdk/runtime';
+import { NativeInteractionError } from '@byok-sdk/runtime';
 
 const MAX_LINE_BYTES = 64 * 1024;
 const MAX_REQUESTS = 256;

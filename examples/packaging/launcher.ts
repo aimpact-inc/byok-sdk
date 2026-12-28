@@ -8,15 +8,15 @@
 // prove a real packageability hazard is actually handled rather than merely
 // asserted in prose.
 //
-// The hazard: `packages/client/src/adapters/pi/resolve-bin.ts` calls
+// The hazard: `packages/worker/src/adapters/pi/resolve-bin.ts` calls
 // `import.meta.resolve(PI_PACKAGE_NAME)` to find pi's required package
 // install. tsup marks that package `external` (never bundled into
-// @byok-sdk/client's own dist), so a single-file product must inject its
+// @byok-sdk/worker's own dist), so a single-file product must inject its
 // pi sidecar with BYOK_PI_BIN. Pi 1.9.1 declares Node >=22.19.0. `detect()` reports
 // kind: 'probe-failed' for package resolution failure, or kind: 'not-found'
 // when an explicit sidecar executable is missing. What's NOT
 // exercised anywhere else is whether `import.meta.resolve` still behaves
-// (throws catchably, degrades) once @byok-sdk/client's own code is itself
+// (throws catchably, degrades) once @byok-sdk/worker's own code is itself
 // flattened into a single-file compiled binary, run somewhere with no
 // node_modules of its own. That is what this launcher + the recipes in
 // templates/packaging/ actually prove, empirically, in CI.
@@ -48,7 +48,9 @@
 // resolution breaking module load instead of degrading) is unmistakable in
 // CI output rather than silently swallowed.
 
-import { createDaemon, PiAdapter, SqliteLocalTaskJournal } from '@byok-sdk/client';
+import { createDaemon } from '@byok-sdk/cli';
+import { SqliteLocalTaskJournal } from '@byok-sdk/device';
+import { PiAdapter } from '@byok-sdk/worker/pi';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';

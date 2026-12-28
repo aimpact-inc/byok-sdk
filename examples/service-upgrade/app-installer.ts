@@ -22,9 +22,18 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import {
-  agentServiceDefinition, agentServiceInstallation, clearDeviceEnrollment, createServiceInstallation, DeviceEnrollmentClearError,
-  readDeviceEnrollmentStatus, ServiceInstallationError, type DaemonConfig, type ServiceWindowsOptions,
-} from '@byok-sdk/client';
+  ServiceInstallationError,
+  agentServiceDefinition,
+  agentServiceInstallation,
+  createServiceInstallation,
+} from '@byok-sdk/cli';
+import {
+  type DaemonConfig,
+  DeviceEnrollmentClearError,
+  clearDeviceEnrollment,
+  readDeviceEnrollmentStatus,
+} from '@byok-sdk/device';
+import type { ServiceWindowsOptions } from '@byok-sdk/platform';
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,

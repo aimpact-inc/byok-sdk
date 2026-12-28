@@ -1,7 +1,14 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { HostOfferPlainPayloadSchema } from '@byok-sdk/protocol';
-import type { AgentExecutionInput } from '@byok-sdk/cloud';
-import { HostLedger, hash, occurrenceIntentKey, setLifecycle, type ExecutionTemplate, type Routine } from '@byok-sdk/server/execution-core';
+import { HostOfferPlainPayloadSchema } from '@byok-sdk/wire';
+import type { AgentExecutionInput } from '@byok-sdk/host';
+import {
+  type ExecutionTemplate,
+  type Routine,
+  occurrenceIntentKey,
+  setLifecycle,
+} from '@byok-sdk/host';
+import { HostLedger } from '@byok-sdk/host/node';
+import { hash } from '@byok-sdk/kernel';
 import { openHost, type TestHost } from '@byok-sdk/example-host-execution-core/test-support';
 import { template } from './k4-fixtures.test-support';
 import { testProviderOptions } from './provider-options.test-support';
@@ -12,7 +19,7 @@ import { BotCollaboration, type BotOptions } from './host';
 import { stateOf } from './model';
 import { BOT_DREAM, botRoutines, routineCalendar } from './routines';
 import { deliverRoutine, routineOf, seedRoutine } from './routines.test-support';
-import { TENANT_A, createHarness } from '../../server/src/__tests__/cloud/support/harness';
+import { TENANT_A, createHarness } from '../../host/src/__tests__/cloud/support/harness';
 import { seedCollaboration } from './commit-vectors.test-support';
 import { historyRowFromTurn } from './rules/context';
 import { OFFER_WAIT_MS } from './rules/sync';

@@ -1,16 +1,12 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { checkAgentMemoryHome } from '@byok-sdk/client/agent-memory';
-import { RESIDENT_MEMORY_MAX_BYTES } from '@byok-sdk/protocol/constants';
-import { validateAgentMemoryPath } from '@byok-sdk/protocol/agent-memory';
-import {
-  HostLedger,
-  hash,
-  occurrenceIntentKey,
-  type ExecutionTemplate,
-  type Routine,
-} from '@byok-sdk/server/execution-core';
+import { checkAgentMemoryHome } from '../../../device/src/daemon/agent-memory-home-check.js';
+import { MOST_RESIDENT_BYTES } from '@byok-sdk/wire';
+import { validateAgentMemoryPath } from '@byok-sdk/wire/agent-memory';
+import { type ExecutionTemplate, type Routine, occurrenceIntentKey } from '@byok-sdk/host';
+import { HostLedger } from '@byok-sdk/host/node';
+import { hash } from '@byok-sdk/kernel';
 import { openHost, type TestHost } from '@byok-sdk/example-host-execution-core/test-support';
 import { botLedgerOptions } from '../compaction';
 import { seedCollaboration } from '../commit-vectors.test-support';
@@ -722,7 +718,7 @@ describe('R8a Dream wait/yield and R8b file-authoritative rebuild (#3349)', () =
     // checkAgentMemoryHome (resident scope) reads straight from disk without any cached index.
     expect(await checkAgentMemoryHome(botHome, { scope: 'resident' })).toEqual({ ok: true });
     const validMemory = await fs.readFile(path.join(botHome, 'MEMORY.md'), 'utf8');
-    await fs.writeFile(path.join(botHome, 'MEMORY.md'), 'x'.repeat(RESIDENT_MEMORY_MAX_BYTES + 1), 'utf8');
+    await fs.writeFile(path.join(botHome, 'MEMORY.md'), 'x'.repeat(MOST_RESIDENT_BYTES + 1), 'utf8');
     const overLimit = await checkAgentMemoryHome(botHome, { scope: 'resident' });
     expect(overLimit).toMatchObject({ ok: false, code: 'agent_memory_resident_over_limit' });
     await fs.writeFile(path.join(botHome, 'MEMORY.md'), validMemory, 'utf8');

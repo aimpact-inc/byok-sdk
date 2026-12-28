@@ -2,7 +2,7 @@
 // The case values below are the doc's JavaScript without change. Do not edit
 // them: a changed byte is a different corpus and needs its own revision.
 import { createHash } from 'node:crypto';
-import { checkResultSchema, validateResultOutcome } from '@byok-sdk/protocol';
+import { checkResultSchema, validateResultOutcome } from '@byok-sdk/wire';
 import { resultDigest } from './digest.js';
 
 export const CORPUS_REVISION = 'submit-result-v1';

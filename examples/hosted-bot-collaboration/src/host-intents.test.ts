@@ -1,9 +1,10 @@
 import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { RetiredIntentIdentityError, taskId, type FrozenInput, type FrozenSubmitPort, type IntentInput } from '@byok-sdk/server/execution-core';
+import { type FrozenInput, type FrozenSubmitPort, type IntentInput, taskId } from '@byok-sdk/host';
+import { RetiredIntentIdentityError } from '@byok-sdk/host';
 import { template } from '@byok-sdk/example-host-execution-core/test-support';
-import { IntentOutcomeError as K8IntentOutcomeError } from '@byok-sdk/bot-collaboration/host-kit';
+import { IntentOutcomeError as K8IntentOutcomeError } from '@byok-sdk/bot-collaboration';
 import { seedCollaboration, SYNC_OPTIONS } from '@byok-sdk/bot-collaboration/testing';
 import { DeviceBindingError } from './binding';
 import { EntryRefusedError, HostedCommandEntry } from './entry';

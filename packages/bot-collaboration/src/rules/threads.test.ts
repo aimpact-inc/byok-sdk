@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import type { BotTurnOutcome } from '@byok-sdk/protocol';
-import { hash } from '@byok-sdk/server/execution-core/canonical';
+import type { BotTurnOutcome } from '@byok-sdk/wire';
+import { hash } from '@byok-sdk/kernel';
 import { addTurn, type Turn } from './turn';
 import { admitUserInput, COALESCE_DEFAULTS, type BotFacts, type InputFields } from './coalesce';
 import type { AutonomyGate } from './autonomy';
@@ -9,9 +9,28 @@ import { applyBotForward, applyBotReact, applyMessageThread, applyOpenThread, ap
   closeThread, markThreadViewed, openOwnerThread, ownerForward, readyThreadCleanups, recordThreadSession, reopenThread, settleThreadCleanups,
   type ThreadActionState } from './thread-actions';
 import { retryDeclinedResume } from './terminal-facts';
-import { addMainThread, addThread, BOT_ACTIVE_THREADS_MAX, cutTitle, forwardRefs, mainThreadId, REACT_TARGETS_MAX, REACTION_MAX_PER_MESSAGE, reactRefs,
-  reactionMessageKey, routineThreadId, stateThreadFacts, THREAD_OPEN_LIMIT, THREAD_OVERVIEW_MAX, ThreadError, threadMessageTurnId, threadOverview, threadStatus,
-  type ThreadFacts, type ThreadStatus } from './threads';
+import {
+  ACTIVE_THREADS_MAX,
+  REACTION_MAX_PER_MESSAGE,
+  REACT_TARGETS_MAX,
+  THREAD_OPEN_LIMIT,
+  THREAD_OVERVIEW_MAX,
+  ThreadError,
+  type ThreadFacts,
+  type ThreadStatus,
+  addMainThread,
+  addThread,
+  cutTitle,
+  forwardRefs,
+  mainThreadId,
+  reactRefs,
+  reactionMessageKey,
+  routineThreadId,
+  stateThreadFacts,
+  threadMessageTurnId,
+  threadOverview,
+  threadStatus,
+} from './threads';
 import { isAutonomous } from './priority';
 import { contextTurns } from './context';
 
@@ -97,7 +116,7 @@ it('D9: a Bot has at most 16 active threads with open work; idle threads do not 
   // Open idle threads (no open work) do not count toward BOT_ACTIVE_THREADS_MAX.
   for (let n = 0; n < 5; n++) addThread(state, { id: `idle-${n}`, botId: 'main', title: `Idle ${n}`, origin: 'bot', createdAt: 0 });
   // 16 open non-main threads with open work (queued Turn -> waiting) fill the cap.
-  for (let n = 0; n < BOT_ACTIVE_THREADS_MAX; n++) {
+  for (let n = 0; n < ACTIVE_THREADS_MAX; n++) {
     const id = `active-${n}`;
     addThread(state, { id, botId: 'main', title: `T${n}`, origin: 'bot', createdAt: 0 });
     addTurn(state, { id: `turn-${n}`, root: `turn-${n}`, source: 'thread_open', request: 'run', botId: 'main', threadId: id, authority: 'owner' });

@@ -24,11 +24,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { format } from 'node:util';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import type { AgentRef } from '@byok-sdk/cloud';
+import type { AgentRef } from '@byok-sdk/wire';
 import { template } from '@byok-sdk/example-host-execution-core/test-support';
-import { createObjectStorageScope, type ObjectStorageScope } from '../../../packages/cloud-dataplane/src/__tests__/support/dataplane';
+import { createObjectStorageScope, type ObjectStorageScope } from '../../../packages/store/src/__tests__/support/dataplane';
 import { canaryNeedles, objectLocation, readObjects, record, scanPostgres, type Hits, type Needle }
-  from '../../../packages/cloud-dataplane/src/__tests__/support/plaintext-scan';
+  from '../../../packages/store/src/__tests__/support/plaintext-scan';
 import { waitForTaskCleanup } from '../../basic/goal-btw.test-support';
 import type { SealedMember, TaskSealing } from './e2ee-member.test-support';
 import type { HostedCloudOptions, HostedCloud } from './hosted-cloud.test-support';

@@ -1,4 +1,5 @@
-import { mcpToolApprovalSummary, type HostMcpToolRule } from '@byok-sdk/client';
+import { mcpToolApprovalSummary } from '@byok-sdk/device';
+import type { HostMcpToolRule } from '@byok-sdk/runtime';
 import {
   BROWSER_TOOLSET_ID, BROWSER_TOOL_SPECS, DESKTOP_TOOLSET_ID, DESKTOP_TOOL_SPECS, type EffectToolSpec,
 } from '../../effects/protocol.ts';

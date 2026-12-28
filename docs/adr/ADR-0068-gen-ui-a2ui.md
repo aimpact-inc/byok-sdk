@@ -5,7 +5,6 @@ decidedAt: 2026-12-09
 appliesTo:
   - capability.sdk.sdk-root
   - capability.desktop.desktop-bot-app
-  - module.sdk.protocol
 ---
 
 # ADR-068：生成式 UI 改用 A2UI v1.0

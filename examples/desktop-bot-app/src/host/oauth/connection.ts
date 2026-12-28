@@ -1,4 +1,4 @@
-import type { SecretStore } from '@byok-sdk/keys';
+import type { SecretStore } from '@byok-sdk/platform';
 import { z } from 'zod';
 import type { OAuthConnect, OAuthLogin, OAuthLoginEvent, OAuthLoginMode, OAuthView } from '../../bridge/domains/oauth.ts';
 import { BridgeError, type BridgeErrorCode } from '../../bridge/protocol.ts';

@@ -1,4 +1,4 @@
-import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 // Quickstart smoke (#389 item 2, #384 item 1, #418): the README's "Run it" loop
 // against the unmodified `server.ts`, with every network and lifecycle default
 // left alone and a stub runtime in place of a real agent. No `longPollHoldMs`
@@ -10,7 +10,7 @@ import type { ChildProcess } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createDaemonWithAdapters, type AgentEgressConfig, type Daemon } from '@byok-sdk/client';
+import { type AgentEgressConfig, type Daemon, createDaemonWithAdapters } from '@byok-sdk/device';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BotStubAdapter } from './goal-btw.test-support';
 import { startExampleServer, stopExampleServer } from './quickstart-server.test-support';

@@ -1,5 +1,5 @@
 import type { ReportError, ReportErrorCode } from '@aimpact-inc/gen-ui-host';
-import type { ResultIssue } from '@byok-sdk/protocol';
+import type { ResultIssue } from '@byok-sdk/wire';
 import type { SourceRefRule } from '../reports/extensions.ts';
 import type { ReportToolErrorCode, ReportToolOutcome, ToolFailure, WidgetErrorCode } from '../../widgets/types.ts';
 

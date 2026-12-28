@@ -1,7 +1,14 @@
 import { describe, expect, it, beforeAll } from 'vitest';
-import { hash, promoteOccurrence, recordOccurrence, routineCommands, routineTemplateBinding, type LedgerState,
-  type Routine } from '@byok-sdk/server/execution-core';
-import { sealContent } from '@byok-sdk/core/sealed-payload';
+import {
+  type LedgerState,
+  type Routine,
+  promoteOccurrence,
+  recordOccurrence,
+  routineCommands,
+  routineTemplateBinding,
+} from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
+import { sealContent } from '@byok-sdk/wire/sealed-payload';
 import { sealRoutineTemplate } from '@byok-sdk/example-host-execution-core/test-support';
 import { template } from './k4-fixtures.test-support';
 import { BOT_ROUTINE, botRoutines, resealDefinition, routineCalendar, routineTurn, sealedDefinition, sealedTemplate,
@@ -11,7 +18,7 @@ import { syncTurn } from './rules/sync';
 import { stateOf } from './model';
 import { addMainThread } from './rules/threads';
 import { addRoutineThread } from './rules/thread-actions';
-import { sealSigner } from '../../core/src/__tests__/support/seal-signer';
+import { sealSigner } from '../../wire/src/__tests__/support/seal-signer';
 
 const sealedTestInstruction = (prompt: string) => `${SYSTEM_PROMPT}\n\nRequest:\n${prompt}`;
 const execution = template('device-1');

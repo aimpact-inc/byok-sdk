@@ -15,7 +15,7 @@ import { randomInt } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import path from 'node:path';
 import type { Duplex } from 'node:stream';
-import type { LoopbackPortStore } from '@byok-sdk/server';
+import type { LoopbackPortStore } from '@byok-sdk/host/node';
 import type { MobileAdmissionLimiters } from './mobile-rate-limit.ts';
 import { MobileWebSocketConnection, validateWebSocketUpgradeHeaders } from './mobile-ws.ts';
 

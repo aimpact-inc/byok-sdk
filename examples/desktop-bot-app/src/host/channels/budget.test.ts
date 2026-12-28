@@ -3,16 +3,19 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  createBotPersonaProjection,
-  type BotRuntimeAccess,
-  type ProviderConfiguration,
-} from '@byok-sdk/bot-collaboration';
+import type { BotRuntimeAccess, ProviderConfiguration } from '@byok-sdk/bot-collaboration';
+import { createBotPersonaProjection } from '@byok-sdk/device';
 import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
-import { createDaemonWithAdapters, type AgentEgressPolicy, type Daemon } from '@byok-sdk/client';
-import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
-import { createByokServer, listenLoopback, type ByokServer, type LoopbackListener } from '@byok-sdk/server';
-import type { ExecutionTemplate } from '@byok-sdk/server/execution-core';
+import { type Daemon, createDaemonWithAdapters } from '@byok-sdk/device';
+import type { AgentEgressPolicy } from '@byok-sdk/wire';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
+import {
+  type ByokServer,
+  type LoopbackListener,
+  createByokServer,
+  listenLoopback,
+} from '@byok-sdk/host/node';
+import type { ExecutionTemplate } from '@byok-sdk/host';
 import { BridgeError } from '../../bridge/protocol.ts';
 import { agentHomesDir } from '../../recovery/stores.ts';
 import { desktopStubDescriptor, DesktopResultRuntime } from '../../test/result-runtime.test-support.ts';
@@ -74,7 +77,7 @@ afterEach(async () => {
 });
 
 async function openFixture(): Promise<Fixture> {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'desktop-topic-budget-'));
+  const root = await mkdtemp(path.join(os.tmpdir(), 'tbudget-'));
   await mkdir(path.join(root, 'host'));
   let conversation: Conversation | undefined;
   const live = () => {

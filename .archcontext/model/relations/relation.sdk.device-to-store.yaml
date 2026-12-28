@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.device-to-store",
+  "kind": "depends-on",
+  "source": "module.sdk.device",
+  "target": "module.sdk.store",
+  "synchrony": "synchronous",
+  "intent": "Reuse SQLite and proof-bound store helpers on the device."
+}

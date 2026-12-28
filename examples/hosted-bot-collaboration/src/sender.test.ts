@@ -1,9 +1,17 @@
 import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { DeviceTerminal, TaskAttempt } from '@byok-sdk/cloud';
-import { MIN_TOMBSTONE_RETENTION_MS, taskId, type Json } from '@byok-sdk/server/execution-core';
-import { type ChannelPort, type Delivery, inboundKey, type InboundMessage, RetentionRefused } from '@byok-sdk/bot-collaboration/host-kit';
+import type { DeviceTerminal } from '@byok-sdk/host';
+import type { TaskAttempt } from '@byok-sdk/store';
+import { type Json, taskId } from '@byok-sdk/host';
+import { MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host';
+import {
+  type ChannelPort,
+  type Delivery,
+  type InboundMessage,
+  RetentionRefused,
+  inboundKey,
+} from '@byok-sdk/bot-collaboration';
 import { seedCollaboration, SYNC_OPTIONS } from '@byok-sdk/bot-collaboration/testing';
 import { storedKey } from './layout';
 import { TEST_HOST } from './memory-subject.test-support';

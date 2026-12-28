@@ -1,5 +1,5 @@
-import { requestTaskAssertion } from '@byok-sdk/client/assertion-client';
-import { McpServerToolError, serveMcpOverStdio } from '@byok-sdk/client/mcp-server';
+import { requestTaskAssertion } from '@byok-sdk/device';
+import { McpServerToolError, serveMcpOverStdio } from '@byok-sdk/device/mcp-server';
 import {
   CHECK_PLUGIN_FOLDER_INPUT_SCHEMA, CHECK_PLUGIN_FOLDER_TOOL, PLUGIN_CHECK_ROUTE,
   PLUGIN_CHECK_TOOLSET_AUDIENCE, PLUGIN_CHECK_TOOLSET_ID, type PluginCheckOutcome,

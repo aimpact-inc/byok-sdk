@@ -1,4 +1,8 @@
-import { ACCOUNT_LABEL_MAX, RuntimeAccountStoreError, type RuntimeAccounts } from '@byok-sdk/client';
+import {
+  ACCOUNT_LABEL_MAX,
+  RuntimeAccountStoreError,
+  type RuntimeAccounts,
+} from '@byok-sdk/device';
 import { z } from 'zod';
 import type { AgentsMethods } from '../../bridge/domains/agents.ts';
 import { BridgeError } from '../../bridge/protocol.ts';

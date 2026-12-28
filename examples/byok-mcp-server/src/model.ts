@@ -1,5 +1,11 @@
 import { createHash } from 'node:crypto';
-import { AgentRefSchema, RuntimeIdSchema, type AgentRef, type ExecutionTarget, type RuntimeId } from '@byok-sdk/protocol';
+import {
+  type AgentRef,
+  AgentRefSchema,
+  type ExecutionTarget,
+  type RuntimeId,
+  RuntimeIdSchema,
+} from '@byok-sdk/wire';
 
 export const SCOPES = ['tasks.dispatch', 'tasks.read', 'tasks.cancel', 'artifacts.read',
   'routines.read', 'routines.write', 'memory.read', 'memory.write'] as const;

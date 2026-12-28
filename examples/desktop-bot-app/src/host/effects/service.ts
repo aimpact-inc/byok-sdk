@@ -6,8 +6,9 @@
 import { randomUUID } from 'node:crypto';
 import { readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
-import type { Daemon } from '@byok-sdk/client';
-import { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion, type ByokServer } from '@byok-sdk/server';
+import type { Daemon } from '@byok-sdk/device';
+import { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion } from '@byok-sdk/host';
+import type { ByokServer } from '@byok-sdk/host/node';
 import {
   BROWSER_BOOTSTRAP, BROWSER_TOOLSET_ID, BROWSER_TOOL_SPECS, DESKTOP_TOOLSET_ID, DESKTOP_TOOL_SPECS,
   EFFECTS_BROWSER_ROUTE, EFFECTS_DESKTOP_ROUTE, EFFECTS_TOOLSET_AUDIENCE,

@@ -1,7 +1,7 @@
 {
   "name": "@byok-sdk/bot-collaboration",
   "version": "0.57.1",
-  "description": "K8 Bot collaboration for BYOK Hosts: the local Host, the modules a Host composes, the pure rules and shared test vectors, on the K4 execution core.",
+  "description": "BYOK SDK bot collaboration: Workers-portable turns, threads, rules, cards, dreams, routines, and views",
   "type": "module",
   "license": "Apache-2.0",
   "repository": {
@@ -29,10 +29,6 @@
       "types": "./dist/host-kit.d.ts",
       "import": "./dist/host-kit.js"
     },
-    "./personal-host": {
-      "types": "./dist/personal-host.d.ts",
-      "import": "./dist/personal-host.js"
-    },
     "./rules": {
       "types": "./dist/rules/index.d.ts",
       "import": "./dist/rules/index.js"
@@ -45,6 +41,10 @@
       "types": "./dist/testing-host.d.ts",
       "import": "./dist/testing-host.js"
     },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "import": "./dist/node.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -56,28 +56,49 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsup && tsc -p tsconfig.build.json",
-    "typecheck": "tsc --noEmit",
+    "build": "rm -rf dist && tsup && tsc -p tsconfig.build.json",
+    "dev": "rm -rf dist && tsup --watch",
     "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@byok-sdk/client": "workspace:*",
-    "@byok-sdk/core": "workspace:*",
-    "@byok-sdk/protocol": "workspace:*",
-    "@byok-sdk/server": "workspace:*"
+    "@byok-sdk/host": "workspace:*",
+    "@byok-sdk/kernel": "workspace:*",
+    "@byok-sdk/store": "workspace:*",
+    "@byok-sdk/wire": "workspace:*"
   },
   "peerDependencies": {
+    "@byok-sdk/device": "workspace:*",
+    "@byok-sdk/platform": "workspace:*",
+    "@byok-sdk/runtime": "workspace:*",
+    "@byok-sdk/worker": "workspace:*",
     "@hono/node-server": "^2.1.6"
   },
   "peerDependenciesMeta": {
+    "@byok-sdk/device": {
+      "optional": true
+    },
+    "@byok-sdk/platform": {
+      "optional": true
+    },
+    "@byok-sdk/runtime": {
+      "optional": true
+    },
+    "@byok-sdk/worker": {
+      "optional": true
+    },
     "@hono/node-server": {
       "optional": true
     }
   },
   "devDependencies": {
-    "@byok-sdk/cloud": "workspace:*",
+    "@byok-sdk/device": "workspace:*",
     "@byok-sdk/example-host-execution-core": "workspace:*",
+    "@byok-sdk/platform": "workspace:*",
+    "@byok-sdk/runtime": "workspace:*",
+    "@byok-sdk/worker": "workspace:*",
     "@hono/node-server": "^2.1.6",
     "@types/node": "^24",
     "typescript": "^7.0.2",

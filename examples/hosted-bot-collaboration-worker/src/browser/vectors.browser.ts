@@ -1,9 +1,9 @@
 import { beforeAll, inject, it } from 'vitest';
-import contents from '../../../../packages/core/src/__tests__/golden/sealed-content-v2.json';
-import sealed from '../../../../packages/core/src/__tests__/golden/sealed-payload-v1.json';
-import members from '../../../../packages/core/src/__tests__/golden/member-rules-v1.json';
-import { checkSealedPayloadVectors, type SealedContentVectors, type SealedPayloadVectors } from '../../../../packages/core/src/__tests__/support/sealed-payload-vectors';
-import { checkMemberRulesVectors, type MemberRulesVectors } from '../../../../packages/core/src/__tests__/support/member-rules-vectors';
+import contents from '../../../../packages/wire/src/__tests__/golden/sealed-content-v2.json';
+import sealed from '../../../../packages/wire/src/__tests__/golden/sealed-payload-v1.json';
+import members from '../../../../packages/wire/src/__tests__/golden/member-rules-v1.json';
+import { checkSealedPayloadVectors, type SealedContentVectors, type SealedPayloadVectors } from '../../../../packages/wire/src/__tests__/support/sealed-payload-vectors';
+import { checkMemberRulesVectors, type MemberRulesVectors } from '../../../../packages/wire/src/__tests__/support/member-rules-vectors';
 
 declare module 'vitest' {
   export interface ProvidedContext { playwrightVersion: string }

@@ -4,15 +4,27 @@ import { DatabaseSync } from 'node:sqlite';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createBotPersonaProjection, type BotRuntimeAccess, type ProviderConfiguration } from '@byok-sdk/bot-collaboration';
-import { defaultActionDigest, NO_ACCOUNT_TARGET, PROPOSE_RULE_ACTION, stateOf } from '@byok-sdk/bot-collaboration/host-kit';
+import type { BotRuntimeAccess, ProviderConfiguration } from '@byok-sdk/bot-collaboration';
+import { createBotPersonaProjection } from '@byok-sdk/device';
+import { stateOf } from '@byok-sdk/bot-collaboration';
+import {
+  NO_ACCOUNT_TARGET,
+  PROPOSE_RULE_ACTION,
+  defaultActionDigest,
+} from '@byok-sdk/bot-collaboration/host-kit';
 import { CARD_CANCELLED_BEFORE_START, CONNECTOR_OUTCOME_UNKNOWN } from '@byok-sdk/bot-collaboration/rules';
-import { createDaemonWithAdapters, type AgentEgressPolicy, type Daemon } from '@byok-sdk/client';
-import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
-import { createByokServer, listenLoopback, type ByokServer, type LoopbackListener } from '@byok-sdk/server';
-import type { ExecutionTemplate } from '@byok-sdk/server/execution-core';
+import { type Daemon, createDaemonWithAdapters } from '@byok-sdk/device';
+import type { AgentEgressPolicy } from '@byok-sdk/wire';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
+import {
+  type ByokServer,
+  type LoopbackListener,
+  createByokServer,
+  listenLoopback,
+} from '@byok-sdk/host/node';
+import type { ExecutionTemplate } from '@byok-sdk/host';
 import type { HostItemRecord } from '@aimpact-inc/gen-ui-host';
-import type { ReportLayoutSpec } from '@byok-sdk/protocol/report-layout';
+import type { ReportLayoutSpec } from '../../reports/layout/report-layout.ts';
 import appBrand from '../../../brand.config.ts';
 import type { HostMethods } from '../../bridge/protocol.ts';
 import { desktopStubDescriptor, DesktopResultRuntime } from '../../test/result-runtime.test-support.ts';
@@ -855,7 +867,7 @@ describe('K8 confirmable extension lifecycle, remote denial, standing-rule allow
   });
 
   it('refuses cross-action CardPort access, undisclosed preview parameters, and confirming unknown/removed actions', { timeout: 60_000 }, async () => {
-    const root = await tempDir('local-save-isolation-');
+    const root = await tempDir('lsave-');
     const outputDir = path.join(root, 'exports');
     const deviceCredentials = new InMemoryDeviceCredentialBackend();
     let crossActionResult: { owner: unknown; settleError?: string } | undefined;

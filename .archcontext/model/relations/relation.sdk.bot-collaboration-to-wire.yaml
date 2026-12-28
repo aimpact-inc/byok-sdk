@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.bot-collaboration-to-wire",
+  "kind": "depends-on",
+  "source": "module.sdk.bot-collaboration",
+  "target": "module.sdk.wire",
+  "synchrony": "synchronous",
+  "intent": "Reference wire message and attachment types in collaboration prompts and records."
+}

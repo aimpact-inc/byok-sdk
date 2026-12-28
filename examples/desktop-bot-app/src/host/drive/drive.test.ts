@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { InMemorySecretStore } from '@byok-sdk/keys';
+import { InMemorySecretStore } from '@byok-sdk/platform';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DRIVE_LINK_ORIGINS } from '../../bridge/domains/drive.ts';
 import { GOOGLE_SERVICE_SCOPES, type GoogleLoginEvent, type GoogleService } from '../../bridge/domains/google.ts';

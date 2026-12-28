@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { setTimeout as sleepWithAbort } from 'node:timers/promises';
-import type { ChannelPort } from '@byok-sdk/bot-collaboration/host-kit';
-import type { SecretStore } from '@byok-sdk/keys';
+import type { ChannelPort } from '@byok-sdk/bot-collaboration';
+import type { SecretStore } from '@byok-sdk/platform';
 import type { ImPushDeliveryResult } from '../../bridge/domains/im-push.ts';
 import type { WecomRobotAuth, WecomRobotView } from '../../bridge/domains/wecom-robot.ts';
 import { BridgeError } from '../../bridge/protocol.ts';
@@ -25,7 +25,7 @@ import {
   type WecomWsFrame,
 } from './wecom-client.ts';
 
-// `@byok-sdk/keys` forbids `.` in secret names (`SECRET_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]{2,95}$/`).
+// `@byok-sdk/platform` forbids `.` in secret names (`SECRET_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]{2,95}$/`).
 export const WECOM_ROBOT_SECRET_NAME = 'wecom-robot';
 
 const STATE_SCHEMA_VERSION = 1;
@@ -173,7 +173,7 @@ function errorKey(error: unknown): string {
  * Personal Host Stage A WeCom (企业微信) intelligent robot service (#3223).
  *
  * - QR auth only (`work.weixin.qq.com/ai/qc/{generate,query_result}`), zero manual secret entry.
- * - R7: stores `botId`/`secret` ONLY in OS credential store (`@byok-sdk/keys`), persists `unverified` first,
+ * - R7: stores `botId`/`secret` ONLY in OS credential store (`@byok-sdk/platform`), persists `unverified` first,
  *   and transitions to `waiting_hello` only after real `fetch_auth` + `aibot_subscribe` probe succeeds.
  * - Single connection per bot: maintains one WebSocket with bodyless `ping` heartbeats; on `disconnected_event`,
  *   fails closed to `used_elsewhere` with ZERO auto-reconnect (including across restarts) until explicit Owner action.

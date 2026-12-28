@@ -1,10 +1,15 @@
 import { createHash } from 'node:crypto';
+import { type McpRemoteOAuth, type connectMcpHttp, connectMcpStdio } from '@byok-sdk/device';
+import type { SdkHelperHostConfig } from '@byok-sdk/platform';
 import {
-  connectMcpStdio, GRANTABLE_MCP_SERVER_NAME, GRANTABLE_TOOL_NAME, isReservedMcpServerName, type connectMcpHttp,
-  type McpRemoteClient, type McpRemoteOAuth, type McpToolsetConnectionResolver, type SdkHelperHostConfig,
-} from '@byok-sdk/client';
-import type { SecretStore } from '@byok-sdk/keys';
-import { ToolsetIdSchema } from '@byok-sdk/protocol';
+  GRANTABLE_MCP_SERVER_NAME,
+  GRANTABLE_TOOL_NAME,
+  type McpRemoteClient,
+  type McpToolsetConnectionResolver,
+  isReservedMcpServerName,
+} from '@byok-sdk/runtime';
+import type { SecretStore } from '@byok-sdk/platform';
+import { ToolsetIdSchema } from '@byok-sdk/wire';
 import brand from '../../../brand.config.ts';
 import {
   braveBinding, deleteToolKey, TOOL_TOKEN_SCOPE, toolCustodyEnvironment, toolKeyPresent, toolLauncherArgs,

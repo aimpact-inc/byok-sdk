@@ -59,7 +59,7 @@ services:
     # database-scoped setting is the only schema authority shared by Node
     # migration and Hyperdrive's fresh Worker connections.
     volumes:
-      - ./packages/cloud-dataplane/src/__tests__/fixtures/schema-authority-bootstrap.sql:/docker-entrypoint-initdb.d/10-schema-authority-bootstrap.sql:ro
+      - ./packages/store/src/__tests__/fixtures/schema-authority-bootstrap.sql:/docker-entrypoint-initdb.d/10-schema-authority-bootstrap.sql:ro
 
   # The S3 substrate. It was MinIO until MinIO withdrew every anonymous image
   # (Docker Hub repository deleted, quay.io now 401, OSS repository archived),

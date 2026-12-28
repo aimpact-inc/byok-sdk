@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { NativeInteractionController, NativeInteractionError, type NativeInteractionRequest, type NativeInteractionTransport } from '@byok-sdk/client';
-import { hash, HostLedger, taskId as k4TaskId } from '@byok-sdk/server/execution-core';
+import {
+  NativeInteractionController,
+  NativeInteractionError,
+  type NativeInteractionRequest,
+  type NativeInteractionTransport,
+} from '@byok-sdk/runtime';
+import { taskId as k4TaskId } from '@byok-sdk/host';
+import { HostLedger } from '@byok-sdk/host/node';
+import { hash } from '@byok-sdk/kernel';
 import { openHost, type TestHost } from '@byok-sdk/example-host-execution-core/test-support';
 import { botLedgerOptions } from '../compaction';
 import { BotCollaboration, type BotOptions } from '../host';

@@ -7,7 +7,7 @@
 //   node scripts/package/bundle-host.mjs --format cjs|sea   (writes dist/host/)
 //
 // The assets of macOS and Windows include the Agent memory helper, built with
-// `bun run --filter @byok-sdk/client build:agent-memory-helper` from verified native inputs. SEA_NODE
+// `bun run --filter @byok-sdk/platform build:agent-memory-helper` from verified native inputs. SEA_NODE
 // names the official Node >= 25.5 binary (`--build-sea`) a SEA is made from (default: this Node);
 // some package-manager builds omit the SEA fuse or LIEF.
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -18,8 +18,12 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { PI_PACKAGE_NAME, sdkNativeAssetTargets, sdkPackagingAssetLayout } from '@byok-sdk/client';
-import { byokSdkPackaging, copySdkPackagingAssets, sdkBundleImportMetaExemptions } from '@byok-sdk/client/packaging';
+import { PI_PACKAGE_NAME, sdkNativeAssetTargets, sdkPackagingAssetLayout } from '@byok-sdk/worker';
+import {
+  byokSdkPackaging,
+  copySdkPackagingAssets,
+  sdkBundleImportMetaExemptions,
+} from '@byok-sdk/cli/packaging';
 import packaging from '../../extensions/packaging.mjs';
 import { licenseInventory } from './license-gate.mjs';
 import { rewriteMachoLcUuidFile } from './macho-uuid.mjs';
@@ -56,7 +60,7 @@ export async function bundleHost({ format, outDir }) {
   if (format !== 'cjs' && format !== 'sea') throw new Error(`Host bundle format must be cjs or sea, not ${JSON.stringify(format)}`);
   await copySdkPackagingAssets({ outDir, platform: process.platform, arch: process.arch }).catch(error => {
     if (error.code !== 'ENOENT' || !String(error.path).includes('agent-memory-fs')) throw error;
-    throw new Error('The Agent memory helper is not built: run `bun run --filter @byok-sdk/client build:agent-memory-helper` with verified native inputs, then build:host again', { cause: error });
+    throw new Error('The Agent memory helper is not built: run `bun run --filter @byok-sdk/platform build:agent-memory-helper` with verified native inputs, then build:host again', { cause: error });
   });
   copyGenUiHostWasm(outDir);
   return buildHostExecutable({ entry: path.join(root, 'src', 'host', 'supervise.ts'), format, executable: path.join(outDir, hostFile(format)) });
@@ -74,15 +78,16 @@ export function hostLicenseInventory({ root, host, metafiles, manifests = [] }) 
   const hostDir = path.relative(root, host).split(path.sep).join('/');
   const { native, pi } = sdkPackagingAssetLayout;
   const win32 = sdkNativeAssetTargets['win32-x64'];
-  const client = manifestOf(import.meta.url, '@byok-sdk/client');
-  const piManifest = manifestOf(client, PI_PACKAGE_NAME);
+  const worker = manifestOf(import.meta.url, '@byok-sdk/worker');
+  const platform = manifestOf(import.meta.url, '@byok-sdk/platform');
+  const piManifest = manifestOf(worker, PI_PACKAGE_NAME);
   const genUiHostManifest = manifestOf(import.meta.url, GEN_UI_HOST_PACKAGE);
   const unpackaged = Object.fromEntries([
     [hostFile('sea'), { provenance: "the app's Host: the bundled inputs above inside the official Node binary" }],
     [GEN_UI_HOST_WASM, { provenance: "@aimpact-inc/gen-ui-host's wasm, which bundleHost copies beside the Host executable", source: genUiHostManifest }],
     [`${pi}/photon_rs_bg.wasm`, { provenance: "photon-node's wasm, which copyPiRuntimeAssets adds to the Pi root", source: manifestOf(piManifest, '@silvia-odwyer/photon-node') }],
-    ...win32.files.map(file => [`${native}/${file}`, { provenance: `${win32.package} ${win32.version}, the official koffi addon @byok-sdk/client pins`, source: manifestOf(client, 'koffi') }]),
-    ...[...sdkNativeAssetTargets.darwin.files, ...win32.agentMemoryHelper.files].map(file => [`${native}/${file}`, { provenance: 'the Agent memory helper of @byok-sdk/client (this repository, Apache-2.0)' }]),
+    ...win32.files.map(file => [`${native}/${file}`, { provenance: `${win32.package} ${win32.version}, the official koffi addon @byok-sdk/platform pins`, source: manifestOf(platform, 'koffi') }]),
+    ...[...sdkNativeAssetTargets.darwin.files, ...win32.agentMemoryHelper.files].map(file => [`${native}/${file}`, { provenance: 'the Agent memory helper of @byok-sdk/platform (this repository, Apache-2.0)' }]),
   ].map(([file, entry]) => [`${hostDir}/${file}`, entry]));
   return licenseInventory({ root, metafiles, manifests, copiedRoots: [host], unpackaged, firstPartyPackages: packaging.firstPartyPackages });
 }

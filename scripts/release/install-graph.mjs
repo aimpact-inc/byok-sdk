@@ -1,6 +1,28 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
+// An internal peer describes a version constraint. Its installation source
+// must remain the tarball under test, including for optional peers.
+export function smokeInstallDependencies(tarballs) {
+  const artifacts = new Map(tarballs.map(entry => [entry.package, entry]));
+  const dependencies = Object.fromEntries(tarballs.map(entry => [entry.package, `file:./artifacts/${entry.file}`]));
+  for (const { runtimeDependencies } of tarballs) {
+    for (const [name, spec] of Object.entries(runtimeDependencies.peerDependencies)) {
+      if (name.startsWith('@byok-sdk/')) {
+        const peer = artifacts.get(name);
+        if (!peer) throw new Error(`missing packed peer: ${name}`);
+        if (peer.version !== spec) throw new Error(`${name}: packed version ${peer.version} does not match peer ${spec}`);
+        continue;
+      }
+      if (Object.hasOwn(dependencies, name) && dependencies[name] !== spec) {
+        throw new Error(`${name}: packed manifests declare different peer specs`);
+      }
+      dependencies[name] = spec;
+    }
+  }
+  return dependencies;
+}
+
 export function assertSingleVersionSet(installDirectory, expectedVersions, context) {
   const root = path.join(installDirectory, 'node_modules');
   const found = [];
@@ -60,7 +82,7 @@ export function assertSingleVersionSet(installDirectory, expectedVersions, conte
   console.log(`[${context}] install tree closes to exact package versions (${found.length} package(s))`);
 }
 
-export function assertNpmCoreClosure(tree, expectedVersion, context) {
+export function assertNpmKernelClosure(tree, expectedVersion, context) {
   const versions = new Set();
   function collect(value) {
     if (Array.isArray(value)) {
@@ -69,7 +91,7 @@ export function assertNpmCoreClosure(tree, expectedVersion, context) {
     }
     if (!value || typeof value !== 'object') return;
     for (const [name, entry] of Object.entries(value)) {
-      if (name === '@byok-sdk/core' && entry && typeof entry === 'object' && typeof entry.version === 'string') {
+      if (name === '@byok-sdk/kernel' && entry && typeof entry === 'object' && typeof entry.version === 'string') {
         versions.add(entry.version);
       }
       collect(entry);
@@ -78,9 +100,9 @@ export function assertNpmCoreClosure(tree, expectedVersion, context) {
   collect(tree);
   if (versions.size !== 1 || !versions.has(expectedVersion)) {
     throw new Error(
-      `npm ls @byok-sdk/core --all --json resolved ${[...versions].sort().join(', ') || '(none)'}, expected only ${expectedVersion}`,
+      `npm ls @byok-sdk/kernel --all --json resolved ${[...versions].sort().join(', ') || '(none)'}, expected only ${expectedVersion}`,
     );
   }
-  console.log(`[${context}] npm ls @byok-sdk/core --all --json resolves only ${expectedVersion}`);
+  console.log(`[${context}] npm ls @byok-sdk/kernel --all --json resolves only ${expectedVersion}`);
 }
 

@@ -1,6 +1,6 @@
 import type { PoolClient } from 'pg';
-import { CompactVetoError } from '@byok-sdk/server/execution-core';
-import type { CollaborationState } from '@byok-sdk/bot-collaboration/host-kit';
+import { CompactVetoError } from '@byok-sdk/host';
+import type { CollaborationState } from '@byok-sdk/bot-collaboration';
 import { compactVeto } from '@byok-sdk/bot-collaboration/rules';
 import { liveIntentKey } from './intents';
 import { storedKey } from './layout';

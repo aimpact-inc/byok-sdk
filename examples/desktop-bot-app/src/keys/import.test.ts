@@ -4,7 +4,13 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { InMemorySecretStore, modelProviderSecretName, SqliteProviderProfileStore, type ModelProviderSecretName, type ProviderStatus } from '@byok-sdk/keys';
+import {
+  type ModelProviderSecretName,
+  type ProviderStatus,
+  SqliteProviderProfileStore,
+  modelProviderSecretName,
+} from '@byok-sdk/device';
+import { InMemorySecretStore } from '@byok-sdk/platform';
 import { refusalReceipt, runCustody } from '../custody/child.ts';
 import type { CustodyReceipt, CustodyRequest, ProviderWrite } from '../custody/protocol.ts';
 import { findMagpie } from '../host/keys/magpie.ts';

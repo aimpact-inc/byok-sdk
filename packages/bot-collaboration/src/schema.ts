@@ -1,4 +1,4 @@
-import type { HandoffPackBudgets } from '@byok-sdk/protocol';
+import type { HandoffPackBudgets } from './handoff-pack.js';
 import type { CollaborationState, Turn } from './model.js';
 import type { BotRoutine } from './routines.js';
 import * as rules from './rules/context.js';

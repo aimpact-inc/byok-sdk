@@ -1,12 +1,12 @@
 import { beforeEach } from 'vitest';
-import { setLoginShellSnapshotSource, setWindowsLogonRegistrySource } from '@byok-sdk/client/testing';
+import { setLoginShellSnapshotSource, setWindowsLogonRegistrySource } from '@byok-sdk/platform';
 
 const sourceCallsKey = Symbol.for('byok.desktop-test.runtime-environment-source-calls');
-/** @type {import('@byok-sdk/client/testing').LoginShellSnapshot} */
+/** @type {import('@byok-sdk/platform').LoginShellSnapshot} */
 const snapshot = process.platform === 'win32'
   ? { status: { source: 'windows-session' } }
   : { status: { source: 'login-shell', shell: 'desktop-test', durationMs: 0 }, env: { PATH: '/byok-desktop-test/bin' } };
-/** @type {import('@byok-sdk/client/testing').WindowsLogonRegistry} */
+/** @type {import('@byok-sdk/platform').WindowsLogonRegistry} */
 const registry = {
   source: 'registry',
   machine: new Map([

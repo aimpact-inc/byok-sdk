@@ -1,4 +1,10 @@
-import { createByokCloud, createHmacTokenSigner, createInProcessMailboxWake, type ByokCloud, type ByokCloudOptions } from '@byok-sdk/cloud';
+import {
+  type ByokCloud,
+  type ByokCloudOptions,
+  createByokCloud,
+  createHmacTokenSigner,
+} from '@byok-sdk/host';
+import { createInProcessMailboxWake } from '@byok-sdk/store';
 
 /** What a composition contributes to a Host: its stores and what they were built with. */
 export type ConformanceHostOptions = Pick<

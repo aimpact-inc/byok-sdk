@@ -837,7 +837,7 @@ message consumer tests (`messages.test.ts`, `retention.test.ts`) build `hostedMe
 
 - **Database.** One Postgres database. The store takes its own `pg.Pool` and its own schema
   (`new HostedCollaborationStore(pool, schema, { host })`), and `migrate()` creates the H tables there. The SDK tables come from
-  the `@byok-sdk/cloud-dataplane` migrations (`migrate(pool, migrationsDir())`), in the same database or another one.
+  the `@byok-sdk/store/postgres/migrate` migrations (`migrate(pool, migrationsDir())`), in the same database or another one.
   No path assumes one atomic commit across the two (see Database). A scope row of an unknown store version is refused.
 - **Host config.** `host(scope)` resolves to the scope's model templates (each with the user's own device), as L's `models`.
   Every store over one schema must be built with the same `host`. It
@@ -902,8 +902,8 @@ message consumer tests (`messages.test.ts`, `retention.test.ts`) build `hostedMe
 
 ## Shared extension operations (#3167, #3218)
 
-The Topology H SaaS Host test harness lives at `@byok-sdk/cloud/experimental/saas-host` (`@experimental`, single-process,
-default process-local, read-only operations only, test-only). It registers the same `@byok-sdk/protocol/extension-preview`
+The Topology H SaaS Host test harness lives at `@byok-sdk/host/experimental/saas-host` (`@experimental`, single-process,
+default process-local, read-only operations only, test-only). It registers the same `@byok-sdk/host` extension-preview
 operation that a Personal Host loads (verified by identical `operationDigest(operation)`) and adds only Host-specific
 requirements: an active tenant account binding, device capabilities, and harness capabilities. The operation key is
 `<extensionId>/<id>`. An MCP operation runs in the device toolset that carries its extension id.
@@ -937,12 +937,12 @@ object store. With `BYOK_REQUIRE_DATAPLANE=1`, a missing value is a failure. The
 three and runs these suites.
 
 - The real paired-device SaaS Host isolation tests (`w10-saas-host-isolation.test.ts`, #3167, #3218) import
-  `@byok-sdk/cloud/experimental/saas-host` directly and run the desktop starter's `renewals` operation for two tenants on
+  `@byok-sdk/host/experimental/saas-host` directly and run the desktop starter's `renewals` operation for two tenants on
   two paired daemons with a scripted runtime and simulated contracts, covering identical declaration digests, write-op and
   environment refusals, dry-run zero-dispatch, tenant isolation, account consistency reconciliation, grant/account/device
   revocation, active task cancellation, lost-notification `syncTenantOutcome` reconciliation, and post-memory-reset
   fail-closed behavior. Simulated-port unit tests live separately in
-  `packages/server/src/__tests__/cloud/experimental-saas-host.test.ts`.
+  `packages/host/src/__tests__/cloud/experimental-saas-host.test.ts`.
 - The D1 commit vectors run on the store and on a reference subject (the pure rules in memory).
 - The D2b sync vectors run on the store.
 - The message consumer tests port the K4 Host-side message vectors (`host-execution-core/src/message.test.ts`).

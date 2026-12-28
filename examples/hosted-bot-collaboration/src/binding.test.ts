@@ -1,9 +1,9 @@
 import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { FrozenInput, FrozenSubmitPort } from '@byok-sdk/server/execution-core';
+import type { FrozenInput, FrozenSubmitPort } from '@byok-sdk/host';
 import { template } from '@byok-sdk/example-host-execution-core/test-support';
-import type { CollaborationState } from '@byok-sdk/bot-collaboration/host-kit';
+import type { CollaborationState } from '@byok-sdk/bot-collaboration';
 import { DEVICE_NOT_BOUND } from '@byok-sdk/bot-collaboration/rules';
 import { seedCollaboration, SYNC_OPTIONS } from '@byok-sdk/bot-collaboration/testing';
 import { DeviceBindingError } from './binding';

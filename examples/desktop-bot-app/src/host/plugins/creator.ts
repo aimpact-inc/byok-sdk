@@ -1,23 +1,26 @@
 import { promises as fsp } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { Card, CardStart } from '@byok-sdk/bot-collaboration/host-kit';
-import type { Json } from '@byok-sdk/server/execution-core';
-import { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion, type ByokServer } from '@byok-sdk/server';
+import type { CardStart } from '@byok-sdk/bot-collaboration';
+import type { Card } from '@byok-sdk/bot-collaboration/host-kit';
+import type { Json } from '@byok-sdk/host';
+import { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion } from '@byok-sdk/host';
+import type { ByokServer } from '@byok-sdk/host/node';
 import { sanitizeCardDisplayText } from '../conversation/card-sanitize.ts';
 import type { CardPhase, PluginInstallSubject } from '../conversation/card-types.ts';
 import { runCardAction } from '../conversation/create-bot.ts';
 import type { CardPort } from '../k8/conversation.ts';
 import type { HostStore } from '../store/store.ts';
 import type { BotResource } from '../store/types.ts';
-import { withinRoot } from './copy.ts';
+import { BRAVE } from '../tools/connections.ts';
+import { withinRoot } from '@byok-sdk/device';
 import {
   checkPluginFolderInputSchema, INSTALL_PLUGIN_ACTION, PLUGIN_CHECK_ROUTE, PLUGIN_CHECK_TOOLSET_AUDIENCE,
   PLUGIN_CHECK_TOOLSET_ID, type InstallPluginDraft, type InstallPluginResult, type PluginCheckOutcome, type PluginCheckValue,
 } from './creator-protocol.ts';
-import { readPluginPackage } from './reader.ts';
+import { readPluginPackage } from '@byok-sdk/device';
 import type { PluginsService } from './service.ts';
-import { stagePluginPackage } from './stage.ts';
+import { stagePluginPackage } from '@byok-sdk/device';
 
 export type PluginCheckHandler = (request: Request) => Promise<Response>;
 export interface PluginFolderScope { readonly botId: string; readonly agentHomes: string; readonly resources: readonly BotResource[] }
@@ -26,6 +29,7 @@ export type PluginFolderScopeResult =
   | { readonly ok: false; readonly code: 'plugin_gone' | 'resource_worktree_refused' | 'folder_out_of_scope' | 'unreadable' | 'wrong_file_kind'; readonly message: string };
 
 const RESOURCE_WORKTREES = '.byok-resource-worktrees';
+const RESERVED_PLUGIN_SERVERS: ReadonlySet<string> = new Set([BRAVE]);
 const refused = (status: number, error: string): Response => Response.json({ error }, { status });
 const fail = (error: string, message: string): Response => Response.json({ ok: false, failure: { error, message } } satisfies PluginCheckOutcome);
 
@@ -124,7 +128,11 @@ export function createPluginCheckService(options: {
     if (!scoped.ok) return fail(scoped.code, scoped.message);
     let copyDir: string | undefined;
     try {
-      const staged = await stagePluginPackage(scoped.path, async () => (copyDir = await fsp.mkdtemp(path.join(tmpdir(), 'byok-plugin-check-'))));
+      const staged = await stagePluginPackage(
+        scoped.path,
+        async () => (copyDir = await fsp.mkdtemp(path.join(tmpdir(), 'byok-plugin-check-'))),
+        { reservedServerNames: RESERVED_PLUGIN_SERVERS },
+      );
       const value: PluginCheckValue = staged.ok
         ? { ok: staged.problems.every(p => p.code === 'unknown_field'), name: staged.plugin.manifest.name, version: staged.plugin.manifest.version ?? null, skills: staged.copiedSkills.map(s => s.id), servers: staged.servers.map(s => ({ name: s.name, url: s.url })), problems: staged.problems, digest: staged.digest }
         : { ok: false, name: null, version: null, skills: [], servers: [], problems: staged.problems, digest: null };

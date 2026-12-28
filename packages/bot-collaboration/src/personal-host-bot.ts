@@ -1,7 +1,10 @@
 // Bot-collaboration half of Personal Host (home `bot-collaboration`): connects `HostLedger`, `BotCollaboration`,
 // wake/message consumers, and outbox flushing to an opened Host + device — zero imports of `@byok-sdk/client`.
-import type { ByokServer, CreateByokServerOptions, DueWake } from '@byok-sdk/server';
-import { HostLedger, type Json } from '@byok-sdk/server/execution-core';
+import type { CreateByokServerOptions } from '@byok-sdk/host';
+import type { ByokServer } from '@byok-sdk/host/node';
+import type { DueWake } from '@byok-sdk/store';
+import type { Json } from '@byok-sdk/host';
+import { HostLedger } from '@byok-sdk/host/node';
 import { botLedgerOptions } from './compaction.js';
 import { BotCollaboration, type AgentMessageInput, type BotOptions } from './host.js';
 import { SwitchExportedError } from './migration.js';

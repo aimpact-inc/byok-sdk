@@ -14,12 +14,14 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { createPostgresCoreStores, createByokPool, migrate, migrationsDir } from '@byok-sdk/cloud-dataplane';
+import { createByokPool, createPostgresCoreStores } from '@byok-sdk/store/postgres';
+import { migrate, migrationsDir } from '@byok-sdk/store/postgres/migrate';
 import { HostedCollaborationStore, type HostConfig } from '@byok-sdk/example-hosted-bot-collaboration/src/index';
-import type { Principal } from '@byok-sdk/bot-collaboration/host-kit';
+import type { Principal } from '@byok-sdk/bot-collaboration';
+import type { Turn } from '@byok-sdk/bot-collaboration/host-kit';
 import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
 import { seedCollaboration, template } from '@byok-sdk/bot-collaboration/testing';
-import { taskId } from '@byok-sdk/server/execution-core';
+import { taskId } from '@byok-sdk/host';
 import { storedKey } from '@byok-sdk/example-hosted-bot-collaboration/src/layout';
 import { hostProjectionDdl, hostScopeDdl } from './host-scopes';
 import { provisionScope } from './operator-provision';
@@ -109,9 +111,9 @@ export async function openSubstrate(): Promise<Substrate> {
     },
     async openObjects() {
       const { endpoint, bucket, accessKeyId, secretAccessKey, region } = s3(sdkSchema);
-      // The signer that the dataplane package itself depends on, so the example needs no dependency of its own.
-      const dataplane = createRequire(import.meta.url).resolve('@byok-sdk/cloud-dataplane/package.json');
-      const { AwsClient } = createRequire(dataplane)('aws4fetch') as {
+      // The signer that the store package itself depends on, so the example needs no dependency of its own.
+      const storePackage = createRequire(import.meta.url).resolve('@byok-sdk/store/package.json');
+      const { AwsClient } = createRequire(storePackage)('aws4fetch') as {
         AwsClient: new (options: Record<string, unknown>) => { fetch(url: string, init?: RequestInit): Promise<Response> } };
       const client = new AwsClient({ accessKeyId, secretAccessKey, region, service: 's3', retries: 0 });
       const send = async (route: string, init?: RequestInit) => {
@@ -406,7 +408,9 @@ export async function openHome(options: Omit<WorkerOptions, 'persist'> = {}, dre
     async bot() {
       const agentId = 'main', execution = template(device!.deviceId, agentId);
       // A classified model profile (ADR-064 D4), so routine and other executor threads have a provider.
-      const token = await substrate.provision(home, OWNER, { models: { default: { ...execution, logicalModelId: 'glm-5.4' } }, dreaming });
+      const token = await substrate.provision(home, OWNER, { models: { default: { ...execution, logicalModelId: 'glm-5.4',
+        modelProfile: { family: 'zhipu', quotaAccount: 'api_key', tier: 'fast', capabilities: ['coding', 'reasoning', 'tool_reliability'],
+          relativeSpeed: 'fast', relativeCost: 'low' } } }, dreaming });
       await substrate.store.seed(home, state => {
         seedCollaboration(state);
         Object.assign(state.turns.t1!, { status: 'succeeded', conclusion: 'succeeded', reported: true });
@@ -439,7 +443,7 @@ export async function openHome(options: Omit<WorkerOptions, 'persist'> = {}, dre
     /** The SDK attempt status of `task`, the durable fact that a device terminal committed. */
     taskStatus: async (task: string) => (await substrate.pool.query<{ status: string }>(
       `SELECT status FROM "${substrate.sdkSchema}".task WHERE tenant_id = $1 AND task_id = $2`, [home, task])).rows[0]?.status,
-    turn: async (turnId: string) => (await substrate.store.read(home)).turns[turnId],
+    turn: async (turnId: string): Promise<Turn | undefined> => (await substrate.store.read(home)).turns[turnId],
     /** The scope's routine rows: each one's next slot. */
     routines: async () => (await substrate.pool.query<{ next_at: string | null }>(
       `SELECT next_at::text FROM "${h}".routine WHERE scope = $1 ORDER BY ordinal`, [storedKey(home)])).rows

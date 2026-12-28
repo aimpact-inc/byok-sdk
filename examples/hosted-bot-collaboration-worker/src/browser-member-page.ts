@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import { BrowserMember, MemberFailure, memberTransport, type BrowserTaskTemplate } from './browser-member';
-import { parseMemberKeyBundle, type MemberKeyBundleV1 } from '@byok-sdk/core/sealed-payload';
+import { type MemberKeyBundleV1, parseMemberKeyBundle } from '@byok-sdk/wire/sealed-payload';
 const input = (id: string) => document.getElementById(id) as HTMLInputElement;
 const output = (id: string, text: string) => { document.getElementById(id)!.textContent = text; };
 let member: BrowserMember | undefined;

@@ -1,7 +1,7 @@
 /** Example-private hc transport. Operator credentials and member keys stay in the driver process. */
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import type { TenantId } from '@byok-sdk/cloud';
+import type { TenantId } from '@byok-sdk/kernel';
 import type { CanaryCloud } from '../../hosted-bot-collaboration/src/canary-cloud.test-support';
 import { HostedMember } from '../../hosted-bot-collaboration/src/e2ee-member.test-support';
 import { sealedCore, type DeviceCommand, type DeviceEvent } from './device-session.js';

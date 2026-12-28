@@ -1,4 +1,4 @@
-import { hash } from '@byok-sdk/server/execution-core';
+import { hash } from '@byok-sdk/kernel';
 
 /** A sender that the channel adapter took from authenticated platform data (docs/host-im-adapter.md R2). */
 export interface Principal { id: string; kind: 'human' | 'bot' }

@@ -1,5 +1,5 @@
-import { createMcpHttpServer, type McpHttpServer } from '@byok-sdk/client/mcp-server/http';
-import type { McpServerToolDefinition } from '@byok-sdk/client/mcp-server';
+import { type McpHttpServer, createMcpHttpServer } from '@byok-sdk/device/mcp-server/http';
+import type { McpServerToolDefinition } from '@byok-sdk/device/mcp-server';
 import { BetaLedger } from './ledger';
 import { BetaError, scope, type Caller, type Scope } from './model';
 

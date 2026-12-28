@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { setTimeout as sleepWithAbort } from 'node:timers/promises';
-import type { ChannelPort } from '@byok-sdk/bot-collaboration/host-kit';
-import type { SecretStore } from '@byok-sdk/keys';
+import type { ChannelPort } from '@byok-sdk/bot-collaboration';
+import type { SecretStore } from '@byok-sdk/platform';
 import type {
   DingtalkRobotAuth,
   DingtalkRobotView,
@@ -23,7 +23,7 @@ import {
 } from './dingtalk-client.ts';
 import type { ImPushOutbox } from './outbox.ts';
 
-// `@byok-sdk/keys` forbids `.` in secret names (`SECRET_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]{2,95}$/`).
+// `@byok-sdk/platform` forbids `.` in secret names (`SECRET_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]{2,95}$/`).
 export const DINGTALK_ROBOT_SECRET_NAME = 'dingtalk-robot';
 
 const STATE_SCHEMA_VERSION = 1;
@@ -172,7 +172,7 @@ function errorKey(error: unknown): string {
  * Personal Host Stage A DingTalk enterprise internal app robot service (#3223).
  *
  * - Brand-config gated: hidden/unavailable when `registrationSource` is absent; refuses borrowed `openClaw`/`DING_DWS_CLAW`.
- * - R7: stores `clientId`/`clientSecret` ONLY in OS credential store (`@byok-sdk/keys`), persists `unverified` first,
+ * - R7: stores `clientId`/`clientSecret` ONLY in OS credential store (`@byok-sdk/platform`), persists `unverified` first,
  *   and transitions to `waiting_hello` only after a real platform probe succeeds.
  * - Stage A Owner `staffId` binding: opens a temporary Stream WebSocket strictly while `waiting_hello`, persists verified
  *   1:1 `senderStaffId` + `data.msgId` dedup BEFORE sending ACK, audits group/bot/unverified messages without admitting

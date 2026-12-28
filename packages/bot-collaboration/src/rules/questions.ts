@@ -1,4 +1,4 @@
-import { hash } from '@byok-sdk/server/execution-core/canonical';
+import { hash } from '@byok-sdk/kernel';
 import { addTurn, json, type Question, type QuestionAnsweredBy, type TurnsState } from './turn.js';
 import type { Publish } from './turn.js';
 import { botStoppedSince, inactive } from './team.js';

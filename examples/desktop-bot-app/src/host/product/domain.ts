@@ -2,7 +2,7 @@
  * The product domain (#3290, ADR-0091 D2): `product.call` runs a method a fork declared in `productMethods`. A remote
  * web client reaches only methods declared `remote: true`; the phone bridge never lists `product.call`.
  */
-import type { JsonValue } from '@byok-sdk/core';
+import type { JsonValue } from '@byok-sdk/wire';
 import type { ProductMethods } from '../../bridge/domains/product.ts';
 import { BridgeError } from '../../bridge/protocol.ts';
 import { isRemoteBridgeCaller, RemoteMethodForbiddenError } from '../connect/caller-origin.ts';

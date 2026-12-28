@@ -1,7 +1,8 @@
 import type { BotExecutionTemplate } from '@byok-sdk/bot-collaboration';
-import type { AgentEgressPolicy, RuntimeAdapter, RuntimeAdapterDescriptor } from '@byok-sdk/client';
-import type { ModelProviderProfile } from '@byok-sdk/keys';
-import { MODEL_PROFILES } from '@byok-sdk/protocol';
+import type { RuntimeAdapter, RuntimeAdapterDescriptor } from '@byok-sdk/runtime';
+import type { AgentEgressPolicy } from '@byok-sdk/wire';
+import type { ModelProviderProfile } from '@byok-sdk/runtime';
+import { MODEL_PROFILES } from '../keys/model-profiles.ts';
 import { catalogEntryFor } from '../keys/catalog.ts';
 import { REMOTE_SETUP_GUIDANCE } from '../connect/remote-onboarding-guidance.ts';
 import { WIDGET_GUIDANCE, WIDGET_TOOLSET_ID } from '../widgets/protocol.ts';
@@ -156,7 +157,7 @@ export function executionCatalog(
       const id = `${descriptor.id}:${profile.id}`;
       const base = template(descriptor.id);
       models[id] = {
-        ...base, logicalModelId: profile.id,
+        ...base, logicalModelId: profile.id, modelProfile: profile,
         payload: { ...base.payload, target: { lane: 'harness', harnessId: descriptor.id, selection: { mode: 'subscription', modelId: route.model },
           // The profile's route effort, where the runtime takes one (offers with an unsupported effort are refused).
           ...(route.effort !== undefined && descriptor.supportsEffort === true ? { effort: route.effort } : {}) } },

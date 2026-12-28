@@ -2,7 +2,7 @@
  * Shared contract between the Host and its Outlook MCP child (ADR-0087). Plain Node loads the child in tests,
  * so neither this file nor `mcp-server.ts` imports Host composition code.
  */
-import type { HostReservedToolsetConfig } from '@byok-sdk/client';
+import type { HostReservedToolsetConfig } from '@byok-sdk/runtime';
 import { z } from 'zod';
 
 /** Single task-assertion audience that the desktop Host mints and verifies for its Outlook toolset. */

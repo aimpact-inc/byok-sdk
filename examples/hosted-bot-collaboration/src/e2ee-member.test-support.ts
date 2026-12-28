@@ -1,9 +1,13 @@
 /**
- * A web client member of a hosted tenant (#654 design §7.2), built on `@byok-sdk/core/sealed-payload` and the
+ * A web client member of a hosted tenant (#654 design §7.2), built on `@byok-sdk/wire/sealed-payload` and the
  * `ByokCloud` member methods only. It starts the member chain, checks the paired device's MAC, signs `add(device)`,
  * relays its own MAC and puts one scope's key packages, as a browser member does against a hosted Host.
  */
 import {
+  type MemberChainOp,
+  type MemberKeyBundleV1,
+  type MemberKeys,
+  type SealedBinding,
   computeClientPairingMac,
   createMemberKeyBundle,
   encodePairingVerificationSecret,
@@ -18,12 +22,9 @@ import {
   sealScopeKeyPackage,
   signMemberChainEntry,
   verifyDevicePairingMac,
-  type MemberChainOp,
-  type MemberKeyBundleV1,
-  type MemberKeys,
-  type SealedBinding,
-} from '@byok-sdk/core/sealed-payload';
-import type { AgentRef, ByokCloud } from '@byok-sdk/cloud';
+} from '@byok-sdk/wire/sealed-payload';
+import type { ByokCloud } from '@byok-sdk/host';
+import type { AgentRef } from '@byok-sdk/wire';
 
 type MemberCloud = Pick<ByokCloud, 'appendMemberChainEntries' | 'readMemberKeyRegistration' | 'relayClientPairingMac' | 'putScopeKeyPackages'>;
 

@@ -22,7 +22,7 @@ export interface AgentsMethods {
 
 /**
  * The sign-in pages each AI's login program may send the person to: the renderer opens only such a link. A copy of the
- * daemon's `SIGN_IN_ORIGINS` (`@byok-sdk/client` does not load in the renderer); the Host test keeps them equal.
+ * daemon's `SIGN_IN_ORIGINS` (`@byok-sdk/device` does not load in the renderer); the Host test keeps them equal.
  */
 export const AGENT_SIGN_IN_ORIGINS: Readonly<Record<string, readonly string[]>> = {
   claude: ['https://claude.ai', 'https://console.anthropic.com', 'https://platform.claude.com'],

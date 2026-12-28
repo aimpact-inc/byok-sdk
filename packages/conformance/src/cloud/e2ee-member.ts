@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { tenantId } from '@byok-sdk/core';
-import type { E2eeMemberStore, E2eeScopeKeyPackageRow, E2eeScopeShred, RequestReceiptStore } from '@byok-sdk/cloud';
+import { tenantId } from '@byok-sdk/kernel';
+import type {
+  E2eeMemberStore,
+  E2eeScopeKeyPackageRow,
+  E2eeScopeShred,
+  RequestReceiptStore,
+} from '@byok-sdk/store';
 
 export interface E2eeMemberCompositionHandle {
   readonly store: E2eeMemberStore;

@@ -4,11 +4,26 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { tenantId } from '@byok-sdk/core';
-import type { DeviceTerminal } from '@byok-sdk/cloud';
-import { DEFAULT_RETRY, enqueue, hash, HostLedger, project, taskId, type ExecutionTemplate, type FrozenInput } from '@byok-sdk/server/execution-core';
+import { tenantId } from '@byok-sdk/kernel';
+import type { DeviceTerminal } from '@byok-sdk/host';
+import {
+  DEFAULT_RETRY,
+  type ExecutionTemplate,
+  type FrozenInput,
+  enqueue,
+  project,
+  taskId,
+} from '@byok-sdk/host';
+import { HostLedger } from '@byok-sdk/host/node';
+import { hash } from '@byok-sdk/kernel';
 import { template } from '@byok-sdk/example-host-execution-core/test-support';
-import { availableProviders, boundThreadProvider, type CollaborationState, resolveTurnExecution, stateOf } from '@byok-sdk/bot-collaboration/host-kit';
+import {
+  type CollaborationState,
+  availableProviders,
+  boundThreadProvider,
+  resolveTurnExecution,
+  stateOf,
+} from '@byok-sdk/bot-collaboration';
 import { syncTurn } from '@byok-sdk/bot-collaboration/rules';
 import { type CardSubject, cardVectors, seedCollaboration, SYNC_OPTIONS, type SyncIntentRecord, type SyncSubject, syncVectors } from '@byok-sdk/bot-collaboration/testing';
 import { freezeIntent, type IntentFreeze } from './intents';
@@ -147,8 +162,13 @@ describe.skipIf(POSTGRES_URL === undefined)('H sync step on real Postgres (#793 
 
   it('an owner opens a thread on the picked model, or on a recorded fallback, never on the first listed model (#3464)', async () => {
     const config = testHostConfig(), base = config.models.default!;
-    const harness = (harnessId: string, logicalModelId: string): ExecutionTemplate & { logicalModelId: string } => ({ ...base, logicalModelId,
-      payload: { ...base.payload, target: { lane: 'harness', harnessId, selection: { mode: 'subscription', modelId: logicalModelId } } } });
+    const profiles = {
+      opus: { family: 'anthropic', quotaAccount: 'claude', tier: 'deep', capabilities: ['coding', 'frontend', 'vision', 'long_context', 'reasoning', 'tool_reliability'], relativeSpeed: 'slow', relativeCost: 'high' },
+      sol: { family: 'openai', quotaAccount: 'chatgpt', tier: 'deep', capabilities: ['coding', 'vision', 'reasoning', 'tool_reliability'], relativeSpeed: 'medium', relativeCost: 'medium' },
+      haiku: { family: 'anthropic', quotaAccount: 'claude', tier: 'fast', capabilities: ['coding', 'vision', 'tool_reliability'], relativeSpeed: 'fast', relativeCost: 'low' },
+    } as const;
+    const harness = (harnessId: string, logicalModelId: keyof typeof profiles) => ({ ...base, logicalModelId, modelProfile: profiles[logicalModelId],
+      payload: { ...base.payload, target: { lane: 'harness' as const, harnessId, selection: { mode: 'subscription' as const, modelId: logicalModelId } } } });
     const models = { 'claude:opus': harness('claude', 'opus'), 'codex:sol': harness('codex', 'sol'), 'claude:haiku': harness('claude', 'haiku') };
     const hostedStore = new HostedCollaborationStore(opened!.pool, store().schema, { host: async () => ({ ...config, models,
       providers: { coordinator: 'claude:opus', bots: { main: { threadModel: { model: 'claude:haiku' } } } },

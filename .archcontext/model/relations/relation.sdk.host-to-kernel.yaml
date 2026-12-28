@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.host-to-kernel",
+  "kind": "depends-on",
+  "source": "module.sdk.host",
+  "target": "module.sdk.kernel",
+  "synchrony": "synchronous",
+  "intent": "Enforce approval, attempt, and run invariants in the coordination Host."
+}

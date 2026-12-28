@@ -3,9 +3,20 @@ import { spawn } from 'node:child_process';
 import { EventEmitter, once } from 'node:events';
 import { createInterface } from 'node:readline';
 import { randomUUID } from 'node:crypto';
-import { buildRuntimeEnvironment, freezeRuntimeAdapterDescriptor, RuntimeDisposalFailure, type Daemon, type RuntimeAdapter, type RuntimeAdapterPrepareInput, type RuntimeEnvironment,
-  type RuntimeAdapterPrepareResult, type RuntimeOperationStartInput, type RuntimeDetectResult, type Session } from '@byok-sdk/client';
-import { stubRuntimeDescriptor } from '@byok-sdk/client/testing';
+import type { Daemon } from '@byok-sdk/device';
+import { RuntimeDisposalFailure } from '@byok-sdk/platform';
+import {
+  type RuntimeAdapter,
+  type RuntimeAdapterPrepareInput,
+  type RuntimeAdapterPrepareResult,
+  type RuntimeDetectResult,
+  type RuntimeEnvironment,
+  type RuntimeOperationStartInput,
+  type Session,
+  freezeRuntimeAdapterDescriptor,
+} from '@byok-sdk/runtime';
+import { buildRuntimeEnvironment } from '@byok-sdk/worker';
+import { stubRuntimeDescriptor } from '@byok-sdk/runtime/testing';
 import { expect, onTestFinished, vi } from 'vitest';
 
 /** Embedded tests exercise redelivery on loopback without the deployed client's reconnect backoff. */

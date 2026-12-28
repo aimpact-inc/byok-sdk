@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { template } from './k4-fixtures.test-support';
-import type { LedgerState } from '@byok-sdk/server/execution-core';
+import type { LedgerState } from '@byok-sdk/host';
 import { stateOf, type Turn } from './model';
 import { DEFAULT_HANDOFF_BUDGETS, turnContext } from './schema';
 import { HISTORY_MAX_BYTES } from './rules/history';

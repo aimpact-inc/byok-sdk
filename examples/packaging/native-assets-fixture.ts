@@ -1,8 +1,9 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { readDeviceEnrollmentStatus, runSdkReservedHelperCommand } from '@byok-sdk/client';
-import { DeviceCredentialStore } from '../../packages/client/src/daemon/device-credential-store';
-import { exportPrivateKeyPem, generateDeviceKeyPair } from '../../packages/client/src/daemon/device-keys';
-import { createOwnedLineProcessSpawn } from '../../packages/client/src/runtime/owned-line-process';
+import { runSdkReservedHelperCommand } from '@byok-sdk/cli';
+import { readDeviceEnrollmentStatus } from '@byok-sdk/device';
+import { DeviceCredentialStore } from '@byok-sdk/device';
+import { exportPrivateKeyPem, generateDeviceKeyPair } from '@byok-sdk/device';
+import { createOwnedLineProcessSpawn } from '@byok-sdk/platform';
 
 /** One Credential Manager round trip of the packaged Host, through its own native asset root. */
 async function credentialRoundTrip(nativeAssetRoot: string, storeDir: string): Promise<void> {

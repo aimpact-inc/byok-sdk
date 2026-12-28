@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg';
-import { type DreamSync, syncDreams } from '@byok-sdk/bot-collaboration/host-kit';
+import { type DreamSync, syncDreams } from '@byok-sdk/bot-collaboration';
 import { cancelIntent, freezeIntent } from './intents';
 import type { RoutineSlice } from './routines';
 

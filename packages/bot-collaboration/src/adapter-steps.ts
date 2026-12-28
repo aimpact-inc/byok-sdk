@@ -1,4 +1,4 @@
-import type { RoutineCommands } from '@byok-sdk/server/execution-core';
+import type { RoutineCommands } from '@byok-sdk/host';
 import { sealDueBatches, projectInputBatches, type CoalescePolicy } from './coalesce.js';
 import { cleanReplyTokens, withholdStaged, type IntentConclusions } from './delivery-routing.js';
 import { projectInboundDispositions } from './inbound.js';

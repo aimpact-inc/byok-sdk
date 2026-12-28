@@ -2,12 +2,16 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
-import { PROPOSE_RULE_ACTION, type Card, type ConfirmableSpec } from '@byok-sdk/bot-collaboration/host-kit';
+import {
+  type Card,
+  type ConfirmableSpec,
+  PROPOSE_RULE_ACTION,
+} from '@byok-sdk/bot-collaboration/host-kit';
 import { CARD_CANCELLED_BEFORE_START, CONNECTOR_OUTCOME_UNKNOWN } from '@byok-sdk/bot-collaboration/rules';
 import type { WatchConfig } from '@byok-sdk/watch-worker/contract';
 import type { WatchSubject } from './card-types.ts';
 import { inspectPluginInstallCard, pluginInstallSubject } from '../plugins/creator.ts';
-import { MCP_SCHEMA_1_1_0, PLUGIN_SCHEMA_1_1_0 } from '../plugins/reader.ts';
+import { MCP_SCHEMA_1_1_0, PLUGIN_SCHEMA_1_1_0 } from '@byok-sdk/device';
 import {
   cardActivity, cardItem, cardPhase, cardSubject, containsLocalFilesystemPath, sanitizeExtensionCardPreview,
   type CardCatalogLabels, type ExtensionCardPreview, type WatchCardResolver,

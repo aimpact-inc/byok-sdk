@@ -1,22 +1,19 @@
 import { t } from "../../i18n.ts";
 import { errorText } from "../../statusCopy.ts";
-import type { ProviderStatus } from "@byok-sdk/keys";
+import type { ProviderStatus } from "@byok-sdk/device";
+import type { PiModelApi, PiThinkingLevel, ProviderModelCapability } from "@byok-sdk/runtime/provider-profile";
 import {
+  type ModelRouteChange,
+  type ModelRouteContext,
+  type ModelRouteDraft,
+  type ModelRouteFieldError,
+  type ModelRouteFieldView,
+  type ModelRouteModelChoice,
   applyModelRouteChange,
   createModelRouteDraft,
   modelRouteContext,
   modelRouteView,
-  type ModelRouteChange,
-  type ModelRouteContext,
-  type ModelRouteDraft,
-
-  type ModelRouteFieldError,
-  type ModelRouteFieldView,
-  type ModelRouteModelChoice,
-  type PiModelApi,
-  type PiThinkingLevel,
-  type ProviderModelCapability,
-} from "@byok-sdk/keys/model-route";
+} from "../../../../src/keys/model-route.ts";
 import { cleanup, computed, effect, signal, Text, untracked, View, type JSX, type ViewRef } from "nsh";
 import {
   refusalOf,
@@ -164,7 +161,7 @@ export interface KeysScreenProps {
 /**
  * Settings › Agents › Pi API keys (Settings-PiKeys board): the header row (`leading`, the page's breadcrumb) with Reload
  * and Add key; the stored providers (`keys.list`) and the models Bots get from them (the store's shared `boardView`) on the
- * left; on the right the dynamic `@byok-sdk/keys/model-route` provider form and stored-profile key replacement
+ * left; on the right the dynamic `src/keys/model-route.ts` provider form and stored-profile key replacement
  * (`keys.submit` with ADR-052 D2 Option A pre-bridge secret signal clearing).
  */
 export function KeysScreen(props: KeysScreenProps) {

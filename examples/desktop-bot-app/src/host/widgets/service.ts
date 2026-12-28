@@ -1,6 +1,7 @@
 import { HostSurfaceItem, type HostItemRecord } from '@aimpact-inc/gen-ui-host';
-import type { Daemon } from '@byok-sdk/client';
-import { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion, type ByokServer } from '@byok-sdk/server';
+import type { Daemon } from '@byok-sdk/device';
+import { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion } from '@byok-sdk/host';
+import type { ByokServer } from '@byok-sdk/host/node';
 import {
   buildWidgetCatalog, CORE_WIDGET_CATALOG,
   type Catalog, type ModelArgs, type WidgetDomainAssembly, type WidgetItemId,

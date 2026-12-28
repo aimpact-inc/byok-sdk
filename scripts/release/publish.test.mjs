@@ -8,7 +8,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { assertRegistryAccountPolicy, parseArguments, verifyFrozenArtifacts } from './publish.mjs';
+import { assertRegistryAccountPolicy, parseArguments, readPublicManifests, topologicalOrder, verifyFrozenArtifacts } from './publish.mjs';
 
 const publishSource = fileURLToPath(new URL('./publish.mjs', import.meta.url));
 
@@ -338,6 +338,18 @@ test('the registry account gate requires an authenticated account with two facto
     () => assertRegistryAccountPolicy({ whoami: 'byok-releaser', profile: null }),
     /reports tfa\.mode null.*requires\s+tfa\.mode "auth-and-writes"/s,
   );
+});
+
+test('the public packages have a publication order, with every required package before its dependents', () => {
+  const entries = [...readPublicManifests(fileURLToPath(new URL('../../packages', import.meta.url))).values()]
+    .map(({ manifest }) => ({ name: manifest.name, manifest }));
+  const order = topologicalOrder(entries).map((entry) => entry.name);
+  assert.equal(order.length, entries.length);
+  for (const { name, manifest } of entries) {
+    for (const dependency of Object.keys(manifest.dependencies ?? {}).filter((key) => key.startsWith('@byok-sdk/'))) {
+      assert.ok(order.indexOf(dependency) < order.indexOf(name), `${dependency} before ${name}`);
+    }
+  }
 });
 
 test('the execute path checks the tag precondition first and creates the tag last', () => {

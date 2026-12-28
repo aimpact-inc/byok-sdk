@@ -1,10 +1,10 @@
 # examples/packaging
 
 M3-K packageability guarantee smoke: `launcher.ts` is a trivial entry point
-that forces a single-file bundler to pull in `@byok-sdk/client`'s daemon +
+that forces a single-file bundler to pull in `@byok-sdk/cli`, `@byok-sdk/device`, and `@byok-sdk/worker`'s daemon +
 adapter-resolution code paths, then exercises pi's required external-sidecar
 boundary at runtime — see the file's own header comment for the full
-rationale, and `packages/client/src/adapters/pi/resolve-bin.ts` for the
+rationale, and `packages/worker/src/adapters/pi/resolve-bin.ts` for the
 hazard being proven against.
 
 This is not a product example (contrast `examples/basic`, an end-to-end
@@ -39,7 +39,7 @@ baseline reproduction and platform evidence; this fixture does not qualify nativ
 `embedded-host-fixture.ts` is a complete embedded Host in one executable: an
 embedded server on `listenLoopback`, a daemon with the Pi adapter, and the SDK
 helper and keys launcher re-entered through its own argv. `embedded-host-smoke.mjs`
-bundles it with `byokSdkPackaging` from `@byok-sdk/client/packaging`, ships it in
+bundles it with `byokSdkPackaging` from `@byok-sdk/cli/packaging`, ships it in
 an empty directory beside only the files `copySdkPackagingAssets` writes, and runs
 it. The run pairs, starts Pi through the SDK helper re-entry and completes one
 dispatch against an in-process model endpoint, with no network and no OS
@@ -58,7 +58,7 @@ Every leg uses `node:sqlite` (server store and keys profile store). macOS and
 Windows also ship and admit the Agent memory helper, and Windows runs Pi under a
 Job Object through the shipped koffi addon. Linux memory needs no helper.
 The macOS and Windows legs stage the Rust helper from the verified CI target
-builds with `bun run --filter @byok-sdk/client build:agent-memory-helper`.
+builds with `bun run --filter @byok-sdk/platform build:agent-memory-helper`.
 Source builds supply the verified native target inputs through
 `BYOK_AGENT_MEMORY_HELPER_INPUT`. See the
 [source build instructions](../../docs/adr/ADR-0067-agent-memory-filesystem-helper-rust.md#source-releases).

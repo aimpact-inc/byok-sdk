@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { hash, taskId, nextIntervalOccurrence, parseRoutineWakeKey } from '@byok-sdk/server/execution-core';
+import { nextIntervalOccurrence, parseRoutineWakeKey, taskId } from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import { openHost, template, type TestHost } from './test-support';
 
 let host: TestHost;

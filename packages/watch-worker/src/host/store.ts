@@ -13,7 +13,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { secureSqliteFiles, sqliteOpenPath } from '@byok-sdk/core/sqlite-node';
+import { secureSqliteFiles, sqliteOpenPath } from '@byok-sdk/store/sqlite';
 
 function loadSqlite(): typeof import('node:sqlite') {
   const sqlite = process.getBuiltinModule('node:sqlite') as typeof import('node:sqlite') | undefined;

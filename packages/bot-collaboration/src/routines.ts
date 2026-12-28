@@ -1,7 +1,24 @@
-import { checkRoutineSchedule, nextRoutineOccurrence, HostOfferSealedPayloadSchema, type CreateRoutineAction, type RoutineSchedule, type RoutineScheduleFields,
-  type UpdateRoutineAction } from '@byok-sdk/protocol';
-import { canonical, concludeOccurrence, hash, occurrenceIntentKey, occurrenceOfIntentKey, type ExecutionTemplate, type HostOccurrenceRoutineDefinition, type HostOccurrenceRun, type LedgerState,
-  type NextOccurrence, type Routine } from '@byok-sdk/server/execution-core';
+import {
+  type CreateRoutineAction,
+  HostOfferSealedPayloadSchema,
+  type RoutineSchedule,
+  type RoutineScheduleFields,
+  type UpdateRoutineAction,
+  checkRoutineSchedule,
+  nextRoutineOccurrence,
+} from '@byok-sdk/wire';
+import {
+  type ExecutionTemplate,
+  type HostOccurrenceRoutineDefinition,
+  type HostOccurrenceRun,
+  type LedgerState,
+  type NextOccurrence,
+  type Routine,
+  concludeOccurrence,
+  occurrenceIntentKey,
+  occurrenceOfIntentKey,
+} from '@byok-sdk/host';
+import { canonical, hash } from '@byok-sdk/kernel';
 import { addTurn, json, type Authority, type CollaborationState, type Turn } from './model.js';
 import type { SealedRoutineTemplate } from './rules/sync.js';
 import type { SealedRoutineRef } from './rules/turn.js';

@@ -1,5 +1,5 @@
 import type { WouldDo } from '@byok-sdk/bot-collaboration/host-kit';
-import type { RoutineScheduleFields } from '@byok-sdk/protocol';
+import type { RoutineScheduleFields } from '@byok-sdk/wire';
 import { BridgeError } from '../../bridge/protocol.ts';
 
 /** `bot.autonomy` lists at most this many suggestions, the latest. */

@@ -1,9 +1,9 @@
 import { afterEach, expect, expectTypeOf, test, vi } from 'vitest';
 import { marketWidgetPointer } from '@byok-sdk/market-data';
-import type { DaemonTaskMcpObservations } from '@byok-sdk/client';
-import type { ByokServer } from '@byok-sdk/server';
+import type { DaemonTaskMcpObservations } from '@byok-sdk/device';
+import type { ByokServer } from '@byok-sdk/host/node';
 import { marketFetch, recordedDates } from '../../test/market-data/market-fetch.ts';
-import { declareReadToolset, inspectOperation } from '@byok-sdk/protocol/extension-preview';
+import { declareReadToolset, inspectOperation } from '@byok-sdk/host';
 import starter, { renewals } from '../../../extensions/starter.ts';
 import { checkConnectorSwitch, connectorsView } from '../connectors/view.ts';
 import type { DesktopHostExtensions } from '../launch.ts';
@@ -23,7 +23,8 @@ const agentRef = { agentId: bot.id, profileRevision: '1' };
 const taskId = 'market-task';
 const threadId = 'thread';
 
-vi.mock('@byok-sdk/server', () => ({
+vi.mock('@byok-sdk/host', async importOriginal => ({
+  ...await importOriginal<typeof import('@byok-sdk/host')>(),
   HostMcpTaskAssertionError: Error,
   verifyHostMcpTaskAssertion: async () => ({ taskId, agentRef }),
 }));

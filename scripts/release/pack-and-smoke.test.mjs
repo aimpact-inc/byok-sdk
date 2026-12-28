@@ -15,7 +15,7 @@ import {
   piCertificateIdentityPattern, readLockedPiClosure,
 } from './pi-runtime-identity.mjs';
 import { assertNoStorePaths } from './published-store-paths.mjs';
-import { assertNpmCoreClosure, assertSingleVersionSet } from './install-graph.mjs';
+import { assertNpmKernelClosure, assertSingleVersionSet, smokeInstallDependencies } from './install-graph.mjs';
 import { nodeNextConsumerProbe } from './node-next-consumer-probe.mjs';
 import { checkArchcontextModuleParity } from './check-package-graph.mjs';
 import { checkRetiredIdentities } from './check-retired-identities.mjs';
@@ -26,22 +26,44 @@ const releasePackSource = readFileSync(
   'utf8',
 );
 
+test('the packed dependency check rejects the stale core edge that keys 0.2.0 was published with', () => {
+  const script = fileURLToPath(new URL('./pack-and-smoke.mjs', import.meta.url));
+  const result = spawnSync(process.execPath, [script, '--self-test-stale-keys-edge'], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /negative control detected the registry @byok-sdk\/keys@0\.2\.0 -> @byok-sdk\/core@0\.4\.2 stale edge/);
+});
+
 test('installed package graph rejects unexpected, nested, and missing versions', t => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'byok-install-graph-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const pkg = path.join(root, 'node_modules/@byok-sdk/core');
+  const pkg = path.join(root, 'node_modules/@byok-sdk/kernel');
   mkdirSync(pkg, { recursive: true });
-  writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name: '@byok-sdk/core', version: '1.0.0' }));
-  assert.doesNotThrow(() => assertSingleVersionSet(root, { '@byok-sdk/core': '1.0.0' }, 'test'));
-  assert.throws(() => assertSingleVersionSet(root, { '@byok-sdk/core': '2.0.0' }, 'test'), /expected 2.0.0/);
+  writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name: '@byok-sdk/kernel', version: '1.0.0' }));
+  assert.doesNotThrow(() => assertSingleVersionSet(root, { '@byok-sdk/kernel': '1.0.0' }, 'test'));
+  assert.throws(() => assertSingleVersionSet(root, { '@byok-sdk/kernel': '2.0.0' }, 'test'), /expected 2.0.0/);
   assert.throws(() => assertSingleVersionSet(root, {}, 'test'), /unexpected/);
-  assert.throws(() => assertSingleVersionSet(root, { '@byok-sdk/core': '1.0.0', '@byok-sdk/keys': '1.0.0' }, 'test'), /missing/);
-  const nested = path.join(pkg, 'node_modules/@byok-sdk/core');
+  assert.throws(() => assertSingleVersionSet(root, { '@byok-sdk/kernel': '1.0.0', '@byok-sdk/cli': '1.0.0' }, 'test'), /missing/);
+  const nested = path.join(pkg, 'node_modules/@byok-sdk/kernel');
   mkdirSync(nested, { recursive: true });
-  writeFileSync(path.join(nested, 'package.json'), JSON.stringify({ name: '@byok-sdk/core', version: '1.0.0' }));
-  assert.throws(() => assertSingleVersionSet(root, { '@byok-sdk/core': '1.0.0' }, 'test'), /nested copies/);
-  assert.doesNotThrow(() => assertNpmCoreClosure({ dependencies: { '@byok-sdk/core': { version: '1.0.0' } } }, '1.0.0', 'test'));
-  assert.throws(() => assertNpmCoreClosure({ dependencies: { '@byok-sdk/core': { version: '2.0.0' } } }, '1.0.0', 'test'), /expected only/);
+  writeFileSync(path.join(nested, 'package.json'), JSON.stringify({ name: '@byok-sdk/kernel', version: '1.0.0' }));
+  assert.throws(() => assertSingleVersionSet(root, { '@byok-sdk/kernel': '1.0.0' }, 'test'), /nested copies/);
+  assert.doesNotThrow(() => assertNpmKernelClosure({ dependencies: { '@byok-sdk/kernel': { version: '1.0.0' } } }, '1.0.0', 'test'));
+  assert.throws(() => assertNpmKernelClosure({ dependencies: { '@byok-sdk/kernel': { version: '2.0.0' } } }, '1.0.0', 'test'), /expected only/);
+});
+
+test('a packed peer is installed from the matching local artifact and external peers must agree', () => {
+  const device = { package: '@byok-sdk/device', version: '1.0.0', file: 'device.tgz',
+    runtimeDependencies: { peerDependencies: { external: '^2.0.0' } } };
+  const bot = { package: '@byok-sdk/bot-collaboration', version: '1.0.0', file: 'bot.tgz',
+    runtimeDependencies: { peerDependencies: { '@byok-sdk/device': '1.0.0', external: '^2.0.0' } } };
+  assert.deepEqual(smokeInstallDependencies([bot, device]), {
+    '@byok-sdk/device': 'file:./artifacts/device.tgz', '@byok-sdk/bot-collaboration': 'file:./artifacts/bot.tgz', external: '^2.0.0',
+  });
+  assert.throws(() => smokeInstallDependencies([bot]), /missing packed peer/);
+  assert.throws(() => smokeInstallDependencies([bot, { ...device, version: '1.1.0' }]), /does not match/);
+  assert.throws(() => smokeInstallDependencies([bot, { ...device, runtimeDependencies: {
+    peerDependencies: { external: '^3.0.0' },
+  } }]), /different peer specs/);
 });
 
 test('a clean example install names only packed versions and accepts only the packed tarballs', () => {
@@ -85,11 +107,11 @@ test('NodeNext probe accepts real declarations and rejects an any-typed consumer
   for (const declaration of ['export declare function createDaemonWithAdapters(): void;', 'export declare const createDaemonWithAdapters: any;']) {
     const root = mkdtempSync(path.join(os.tmpdir(), 'byok-node-next-probe-'));
     t.after(() => rmSync(root, { recursive: true, force: true }));
-    const pkg = path.join(root, 'node_modules/@byok-sdk/client');
+    const pkg = path.join(root, 'node_modules/@byok-sdk/device');
     mkdirSync(pkg, { recursive: true });
-    writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name: '@byok-sdk/client', type: 'module', exports: { '.': { types: './index.d.ts' } } }));
+    writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name: '@byok-sdk/device', type: 'module', exports: { '.': { types: './index.d.ts' } } }));
     writeFileSync(path.join(pkg, 'index.d.ts'), declaration);
-    const probe = () => nodeNextConsumerProbe(root, ['@byok-sdk/client']);
+    const probe = () => nodeNextConsumerProbe(root, ['@byok-sdk/device']);
     if (declaration.includes(': any')) await assert.rejects(probe, /expected exactly the deliberate TS2322/);
     else await assert.doesNotReject(probe);
     const options = JSON.parse(readFileSync(path.join(root, 'node-next-consumer-node/tsconfig.json'), 'utf8')).compilerOptions;
@@ -98,29 +120,23 @@ test('NodeNext probe accepts real declarations and rejects an any-typed consumer
   }
 });
 
-test('release pack includes keys and verifies its packed core edge', () => {
-  assert.match(
-    releasePackSource,
-    /name:\s*'@byok-sdk\/keys',\s*directory:\s*'packages\/keys'/,
-    'the release pack must include the keys package',
-  );
-  assert.match(
-    releasePackSource,
-    /packed\.dependencies\?\.\['@byok-sdk\/core'\]\s*!==\s*releaseVersion/,
-    'the packed keys manifest must declare the aligned core release directly',
-  );
-  assert.match(
-    releasePackSource,
-    /packages\.map\(\(\{ name \}\) => \[name, releaseVersion\]\)/,
-    'every packed package, keys included, must carry the release train version',
-  );
-  assert.doesNotMatch(releasePackSource, /keysVersion/, 'keys has no version of its own to pack against');
+test('release pack includes all 12 Stage E packages and clean @byok-sdk/cli install smoke', () => {
+  for (const name of ['kernel', 'wire', 'platform', 'runtime', 'store', 'worker', 'device', 'host', 'cli', 'bot-collaboration', 'market-data', 'watch-worker']) {
+    assert.match(
+      releasePackSource,
+      new RegExp(`name:\\s*'@byok-sdk/${name}',\\s*directory:\\s*'packages/${name}'`),
+      `the release pack must include @byok-sdk/${name}`,
+    );
+  }
+  assert.match(releasePackSource, /runCleanCliInstallSmoke\(tarballs\)/);
+  assert.match(releasePackSource, /packages\.map\(\(\{ name \}\) => \[name, releaseVersion\]\)/);
+  assert.doesNotMatch(releasePackSource, /keysVersion/);
 });
 
 
-// #1927: the zero-transform gate itself is red/green-tested in the client's pi-host-payload suite.
+// #1927: the zero-transform gate itself is red/green-tested in the worker's pi-host-payload suite.
 test('release pack gates the Pi jiti seed of the isolated install', () => {
-  assert.match(releasePackSource, /'packages\/client\/scripts\/build-pi-jiti-seed\.mjs'\), '--verify-installed', smokeDir\]/);
+  assert.match(releasePackSource, /'packages\/worker\/scripts\/build-pi-jiti-seed\.mjs'\), '--verify-installed', smokeDir\]/);
 });
 
 test('a published file that names the install store fails the release pack', () => {
@@ -136,18 +152,18 @@ test('a published file that names the install store fails the release pack', () 
   assertNoStorePaths('@byok-sdk/client', tarball('__esm({"node_modules/typebox/build/guard/string.mjs"(){}})'));
 });
 
-test('release graph rejects dev-only declaration dependencies and off-train keys versions', (t) => {
-  // Run the real graph check on a copy of its inputs, so keys can move off the
+test('release graph rejects dev-only declaration dependencies and off-train package versions', (t) => {
+  // Run the real graph check on a copy of its inputs, so cli can move off the
   // train version without touching the checkout.
   const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
   const lockText = readFileSync(path.join(repoRoot, 'bun.lock'), 'utf8');
   const workspaces = Object.keys(parseBunLock(lockText).workspaces).filter((directory) => directory !== '');
   const manifestOf = (directory) => JSON.parse(readFileSync(path.join(repoRoot, directory, 'package.json'), 'utf8'));
   const publicDirectories = workspaces.filter((directory) => directory.startsWith('packages/') && manifestOf(directory).private !== true);
-  const releaseVersion = manifestOf('packages/core').version;
-  const keysRecord = /("packages\/keys": \{\r?\n\s+"name": "@byok-sdk\/keys",\r?\n\s+"version": ")[^"]+(")/;
-  assert.match(lockText, keysRecord);
-  const runGraph = (keysVersion, mutatePiRecord, referenceDevOnlyCloud = false, mutateFixture) => {
+  const releaseVersion = manifestOf('packages/kernel').version;
+  const cliRecord = /("packages\/cli": \{\r?\n\s+"name": "@byok-sdk\/cli",\r?\n\s+"version": ")[^"]+(")/;
+  assert.match(lockText, cliRecord);
+  const runGraph = (cliVersion, mutatePiRecord, referenceUndeclaredPkg = false, mutateFixture) => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'byok-release-graph-'));
     t.after(() => rmSync(root, { recursive: true, force: true }));
     const copy = (relative) => {
@@ -162,36 +178,36 @@ test('release graph rejects dev-only declaration dependencies and off-train keys
     }
     for (const name of ['dependency-graph.mjs', 'package-directions.mjs', 'package-homes.mjs', 'byok-rust-architecture.toml']) copy(`scripts/architecture/${name}`);
     copy('scripts/api-surface/module-scan.mjs');
-    for (const name of ['official-pi-installation.mjs', 'official-pi-closure.json']) copy(`packages/client/src/adapters/pi/${name}`);
-    copy('packages/client/src/lifecycle/upgrade-from.ts');
+    for (const name of ['official-pi-installation.mjs', 'official-pi-closure.json']) copy(`packages/worker/src/adapters/pi/${name}`);
+    copy('packages/cli/src/lifecycle/upgrade-from.ts');
     if (mutatePiRecord) {
-      const recordPath = path.join(root, 'packages/client/src/adapters/pi/official-pi-closure.json');
+      const recordPath = path.join(root, 'packages/worker/src/adapters/pi/official-pi-closure.json');
       const record = JSON.parse(readFileSync(recordPath, 'utf8'));
       mutatePiRecord(record);
       writeFileSync(recordPath, JSON.stringify(record));
     }
-    for (const relative of ['.node-version', 'LICENSE', 'package.json', 'packages/client/tsup.config.ts']) copy(relative);
+    for (const relative of ['.node-version', 'LICENSE', 'package.json', 'packages/platform/tsup.config.ts']) copy(relative);
     for (const directory of workspaces) copy(`${directory}/package.json`);
     for (const directory of publicDirectories) {
       for (const name of ['README.md', 'LICENSE']) copy(`${directory}/${name}`);
       mkdirSync(path.join(root, directory, 'dist'));
     }
     copy('packages/bot-collaboration/dist/store-compatibility.d.ts');
-    if (referenceDevOnlyCloud) {
+    if (referenceUndeclaredPkg) {
       const declaration = path.join(root, 'packages/bot-collaboration/dist/store-compatibility.d.ts');
       const contents = readFileSync(declaration, 'utf8');
-      assert.match(contents, /@byok-sdk\/core/);
-      writeFileSync(declaration, contents.replace('@byok-sdk/core', '@byok-sdk/cloud'));
+      assert.match(contents, /@byok-sdk\/store/);
+      writeFileSync(declaration, contents.replace('@byok-sdk/store', '@byok-sdk/watch-worker'));
     }
-    // The purity audit resolves the installed client dependencies.
-    for (const directory of ['', 'packages/client']) {
+    // The purity audit resolves installed dependencies for the device/CLI packages.
+    for (const directory of ['', 'packages/platform', 'packages/runtime', 'packages/worker', 'packages/device', 'packages/cli']) {
       const installed = path.join(repoRoot, directory, 'node_modules');
       if (existsSync(installed)) symlinkSync(installed, path.join(root, directory, 'node_modules'), 'junction');
     }
-    const keysManifestPath = path.join(root, 'packages/keys/package.json');
-    writeFileSync(keysManifestPath, `${JSON.stringify({ ...manifestOf('packages/keys'), version: keysVersion }, null, 2)}\n`);
+    const cliManifestPath = path.join(root, 'packages/cli/package.json');
+    writeFileSync(cliManifestPath, `${JSON.stringify({ ...manifestOf('packages/cli'), version: cliVersion }, null, 2)}\n`);
     // Keep the lock record equal to the manifest, so only the version rule can fail.
-    writeFileSync(path.join(root, 'bun.lock'), lockText.replace(keysRecord, `$1${keysVersion}$2`));
+    writeFileSync(path.join(root, 'bun.lock'), lockText.replace(cliRecord, `$1${cliVersion}$2`));
     if (mutateFixture) mutateFixture(root);
     // This synthetic manifest fixture has no Git history; CI_BASE belongs to
     // the real checkout, whose shrink-only history check runs separately.
@@ -202,11 +218,11 @@ test('release graph rejects dev-only declaration dependencies and off-train keys
 
   const aligned = runGraph(releaseVersion);
   assert.equal(aligned.status, 0, aligned.stderr);
-  assert.match(aligned.stdout, /\[release-graph\] OK: published set is exactly 10 packages at /);
+  assert.match(aligned.stdout, /\[release-graph\] OK: published set is exactly 12 packages at /);
 
-  const missingCloud = runGraph(releaseVersion, undefined, true);
-  assert.equal(missingCloud.status, 1);
-  assert.match(missingCloud.stderr, /store-compatibility\.d\.ts: @byok-sdk\/cloud is referenced by a published declaration but missing from dependencies or peerDependencies/);
+  const missingDep = runGraph(releaseVersion, undefined, true);
+  assert.equal(missingDep.status, 1);
+  assert.match(missingDep.stderr, /store-compatibility\.d\.ts: @byok-sdk\/watch-worker is referenced by a published declaration but missing from dependencies or peerDependencies/);
 
   const split = runGraph('0.13.1');
   assert.equal(split.status, 1);
@@ -214,7 +230,7 @@ test('release graph rejects dev-only declaration dependencies and off-train keys
   // with inherited stderr; on `api.close()`, tsgo can emit `context canceled`.
   assert.deepEqual(
     split.stderr.trim().split(/\r?\n/).filter((line) => line.startsWith('[release-graph]')),
-    [`[release-graph] packages/keys/package.json: expected version ${releaseVersion}, got 0.13.1`],
+    [`[release-graph] packages/cli/package.json: expected version ${releaseVersion}, got 0.13.1`],
   );
   const forgedPi = runGraph(releaseVersion, record => {
     record.packages.find(entry => entry.name === '@earendil-works/pi-mcp').tarballIntegrity = `sha512-${Buffer.alloc(64, 1).toString('base64')}`;
@@ -226,7 +242,7 @@ test('release graph rejects dev-only declaration dependencies and off-train keys
     writeFileSync(path.join(root, '.node-version'), '24.25.0\n');
   });
   assert.equal(floorDrift.status, 1, 'release graph must derive engines.node from .node-version');
-  for (const manifestPath of ['package.json', 'packages/core/package.json', 'packages/testkit/package.json', 'examples/desktop-bot-app/package.json']) {
+  for (const manifestPath of ['package.json', 'packages/kernel/package.json', 'packages/testkit/package.json', 'examples/desktop-bot-app/package.json']) {
     assert.match(floorDrift.stderr, new RegExp(`${manifestPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: engines\\.node must be >=24\\.25\\.0`));
   }
 
@@ -290,7 +306,7 @@ test('the Pi runtime identity authority admits only an exact official closure', 
   for (const name of PI_INDIRECT) {
     assert.throws(
       () => parsePiRuntimeIdentity({ dependencies: { ...exactClosure('1.9.1'), [name]: '1.9.1' } }),
-      new RegExp(`${name.replace('/', '\\/')} is not a direct client dependency; it must reach the install only through`),
+      new RegExp(`${name.replace('/', '\\/')} is not a direct worker dependency; it must reach the install only through`),
       `${name} must not be a direct dependency`,
     );
   }
@@ -322,10 +338,10 @@ test('the locked closure is exact, integrity-bearing and fork-free', () => {
 });
 
 test('the repo pins the official Pi closure the release gates verify', () => {
-  const clientManifest = JSON.parse(
-    readFileSync(fileURLToPath(new URL('../../packages/client/package.json', import.meta.url)), 'utf8'),
+  const workerManifest = JSON.parse(
+    readFileSync(fileURLToPath(new URL('../../packages/worker/package.json', import.meta.url)), 'utf8'),
   );
-  const identity = parsePiRuntimeIdentity(clientManifest);
+  const identity = parsePiRuntimeIdentity(workerManifest);
   assert.equal(identity.packageName, '@earendil-works/pi-coding-agent');
   assert.equal(identity.version, '1.9.1');
   assert.deepEqual(
@@ -334,13 +350,13 @@ test('the repo pins the official Pi closure the release gates verify', () => {
   );
   const locked = readLockedPiClosure(readFileSync(fileURLToPath(new URL('../../bun.lock', import.meta.url)), 'utf8'), identity);
   assert.equal(locked.get(PI_DEPENDENCY_SPECIFIER), 'sha512-IAzHs+gTRro5W8vYKXeiP2MX6XgfjcTdTO/bflQQRRdlYz5j3cQHAS1wpJne1/kBCOyTxnGMxqmk5DpQHZkmLw==');
-  assert.equal(clientManifest.optionalDependencies?.[PI_DEPENDENCY_SPECIFIER], undefined);
+  assert.equal(workerManifest.optionalDependencies?.[PI_DEPENDENCY_SPECIFIER], undefined);
 });
 
 function piIntegrityFixture() {
   const root = fileURLToPath(new URL('../..', import.meta.url));
-  const record = JSON.parse(readFileSync(path.join(root, 'packages/client/src/adapters/pi/official-pi-closure.json'), 'utf8'));
-  const identity = parsePiRuntimeIdentity(JSON.parse(readFileSync(path.join(root, 'packages/client/package.json'), 'utf8')));
+  const record = JSON.parse(readFileSync(path.join(root, 'packages/worker/src/adapters/pi/official-pi-closure.json'), 'utf8'));
+  const identity = parsePiRuntimeIdentity(JSON.parse(readFileSync(path.join(root, 'packages/worker/package.json'), 'utf8')));
   return { record, identity, locked: readLockedPiClosure(readFileSync(path.join(root, 'bun.lock'), 'utf8'), identity) };
 }
 const checkPiIntegrity = ({ record, locked, identity }) => assertRecordedPiClosureIntegrity(record, locked, identity);
@@ -503,8 +519,8 @@ test('the installed closure gates the direct pins and reports newer indirect pac
 
 test('published manifests carry the same direct Pi pins without relying on workspace overrides', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
-  const identity = parsePiRuntimeIdentity(JSON.parse(readFileSync(path.join(root, 'packages/client/package.json'), 'utf8')));
-  for (const directory of ['client']) {
+  const identity = parsePiRuntimeIdentity(JSON.parse(readFileSync(path.join(root, 'packages/worker/package.json'), 'utf8')));
+  for (const directory of ['worker']) {
     const manifest = JSON.parse(readFileSync(path.join(root, 'packages', directory, 'package.json'), 'utf8'));
     for (const [name, version] of Object.entries(manifest.dependencies ?? {})) {
       if (PI_RUNTIME_CLOSURE.includes(name)) assert.equal(version, identity.version, `${directory}: ${name} must match the installed closure`);
@@ -680,22 +696,22 @@ test('checkArchcontextModuleParity enforces 1-to-1 active module.sdk.* parity wi
   assert.match(extraActive.join('\n'), /module\.sdk\.cloud-do\.yaml: active archcontext module owns packages\/cloud-do/);
 
   const missingActive = makeFixture((_, nodesDir) => {
-    rmSync(path.join(nodesDir, 'module.sdk.keys.yaml'));
+    rmSync(path.join(nodesDir, 'module.sdk.cli.yaml'));
   });
-  assert.match(missingActive.join('\n'), /packages\/keys: workspace package has no active/);
+  assert.match(missingActive.join('\n'), /packages\/cli: workspace package has no active/);
 
   const duplicateActive = makeFixture((_, nodesDir) => {
     writeFileSync(
-      path.join(nodesDir, 'module.sdk.keys-dup.yaml'),
-      JSON.stringify({ id: 'module.sdk.keys-dup', status: 'active', source: { include: ['packages/keys/**'] } }),
+      path.join(nodesDir, 'module.sdk.cli-dup.yaml'),
+      JSON.stringify({ id: 'module.sdk.cli-dup', status: 'active', source: { include: ['packages/cli/**'] } }),
     );
   });
-  assert.match(duplicateActive.join('\n'), /packages\/keys: claimed by multiple active archcontext module nodes/);
+  assert.match(duplicateActive.join('\n'), /packages\/cli: claimed by multiple active archcontext module nodes/);
 
   const invalidInclude = makeFixture((_, nodesDir) => {
     writeFileSync(
-      path.join(nodesDir, 'module.sdk.keys.yaml'),
-      JSON.stringify({ id: 'module.sdk.keys', status: 'active', source: { include: ['packages/keys/src/**'] } }),
+      path.join(nodesDir, 'module.sdk.cli.yaml'),
+      JSON.stringify({ id: 'module.sdk.cli', status: 'active', source: { include: ['packages/cli/src/**'] } }),
     );
   });
   assert.match(invalidInclude.join('\n'), /active module node must own exactly one packages\/<dir>\/\*\* root/);
@@ -718,36 +734,36 @@ test('checkRetiredIdentities rejects retired package and product identities whil
     'docs/host-im-adapter.md',
     'docs/host-local-storage-layout.md',
     'docs/host-runtime-isolation-matrix.md',
-    'packages/client/src/index.ts',
-    'packages/client/node_modules/pkg/index.js',
-    'packages/client/dist/index.js',
+    'packages/device/src/index.ts',
+    'packages/device/node_modules/pkg/index.js',
+    'packages/device/dist/index.js',
     'deploy/sql/001.json',
     'docs/architecture/snapshots/old.md',
-    'packages/protocol/src/__tests__/golden/v2.json',
-    'packages/client/upgrade-history/0.42.0-0.43.0.json',
+    'packages/wire/src/__tests__/golden/v2.json',
+    'packages/cli/upgrade-history/0.42.0-0.43.0.json',
   ]) {
     write(cleanFile, 'clean content\n');
   }
   // Excluded paths may hold frozen historical identities without failing the gate.
-  write('packages/client/node_modules/pkg/index.js', `${retiredBrandCap} @byok/core`);
-  write('packages/client/dist/index.js', `${retiredBrandUpper} @byok/core`);
+  write('packages/device/node_modules/pkg/index.js', `${retiredBrandCap} @byok/core`);
+  write('packages/device/dist/index.js', `${retiredBrandUpper} @byok/core`);
   write('deploy/sql/001.json', `${retiredBrand} @byok/core`);
   write('docs/architecture/snapshots/old.md', `${retiredBrandCap} @byok/core`);
-  write('packages/protocol/src/__tests__/golden/v2.json', `${retiredBrand} @byok/core`);
-  write('packages/client/upgrade-history/0.42.0-0.43.0.json', `${retiredBrandCap} @byok/core`);
+  write('packages/wire/src/__tests__/golden/v2.json', `${retiredBrand} @byok/core`);
+  write('packages/cli/upgrade-history/0.42.0-0.43.0.json', `${retiredBrandCap} @byok/core`);
   assert.deepEqual(checkRetiredIdentities(root), []);
 
   write('docs/device-setup.md', 'Use @byok/client here\n');
   write('docs/host-im-adapter.md', `Connect ${retiredBrandCap} host\n`);
   write('docs/host-local-storage-layout.md', `${retiredBrandUpper}_ROOT\n`);
   write('docs/host-runtime-isolation-matrix.md', 'clean\n');
-  write('packages/client/src/index.ts', `const brand = "${retiredBrand}";\n`);
+  write('packages/device/src/index.ts', `const brand = "${retiredBrand}";\n`);
 
   const errors = checkRetiredIdentities(root).sort();
   assert.deepEqual(errors, [
     'docs/device-setup.md: contains retired @byok/ package identity',
     `docs/host-im-adapter.md: contains retired ${retiredBrand} product identity`,
     `docs/host-local-storage-layout.md: contains retired ${retiredBrand} product identity`,
-    `packages/client/src/index.ts: contains retired ${retiredBrand} product identity`,
+    `packages/device/src/index.ts: contains retired ${retiredBrand} product identity`,
   ]);
 });

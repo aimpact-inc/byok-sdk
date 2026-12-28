@@ -1,7 +1,10 @@
-import { requestTaskAssertion } from '@byok-sdk/client/assertion-client';
+import { requestTaskAssertion } from '@byok-sdk/device';
 import {
-  MCP_SERVER_MAX_FRAME_BYTES, McpServerToolError, serveMcpOverStdio, type McpServerToolCall,
-} from '@byok-sdk/client/mcp-server';
+  MCP_SERVER_MAX_FRAME_BYTES,
+  type McpServerToolCall,
+  McpServerToolError,
+  serveMcpOverStdio,
+} from '@byok-sdk/device/mcp-server';
 import { PAGE_LIMITS } from '../../pages/limits.ts';
 import type { PageOutcome } from '../../pages/types.ts';
 import {

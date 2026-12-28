@@ -10,7 +10,8 @@
  */
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import type { Daemon, DaemonTaskMcpObservation, HostMcpToolRule, McpToolsetConfig } from '@byok-sdk/client';
+import type { Daemon, DaemonTaskMcpObservation } from '@byok-sdk/device';
+import type { HostMcpToolRule, McpToolsetConfig } from '@byok-sdk/runtime';
 import type { RendererReadEnvelope } from '@aimpact-inc/gen-ui-host';
 import type { ComposedHost } from '../../src/host/compose.ts';
 import type { ComposedDomains } from '../../src/host/domains.ts';
@@ -58,7 +59,7 @@ export const ENGINES = {
   },
   pi: {
     model: 'pi', binEnv: 'BYOK_PI_BIN',
-    binary: '@earendil-works/pi-coding-agent 1.9.1, installed with @byok-sdk/client, or BYOK_PI_BIN',
+    binary: '@earendil-works/pi-coding-agent 1.9.1, installed with @byok-sdk/worker, or BYOK_PI_BIN',
     credential: "Pi's own provider login: ~/.pi/agent/auth.json or the provider key exported by the login shell, and defaultProvider and defaultModel in ~/.pi/agent/settings.json",
   },
 } as const;

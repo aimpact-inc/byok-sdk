@@ -7,32 +7,32 @@ import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertRecordedPiClosureIntegrity, parseBunLock, parsePiRuntimeIdentity, PI_DEPENDENCY_SPECIFIER, PI_RUNTIME_CLOSURE, readLockedPiClosure } from './pi-runtime-identity.mjs';
-import officialPiClosure from '../../packages/client/src/adapters/pi/official-pi-closure.json' with { type: 'json' };
+import officialPiClosure from '../../packages/worker/src/adapters/pi/official-pi-closure.json' with { type: 'json' };
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
-const dispatchPackages = [
-  ['packages/core', '@byok-sdk/core'],
-  ['packages/protocol', '@byok-sdk/protocol'],
-  ['packages/client', '@byok-sdk/client'],
-  ['packages/server', '@byok-sdk/server'],
-  ['packages/cloud', '@byok-sdk/cloud'],
-  ['packages/cloud-dataplane', '@byok-sdk/cloud-dataplane'],
-  ['packages/market-data', '@byok-sdk/market-data'],
+const alignedPackages = [
+  ['packages/kernel', '@byok-sdk/kernel'],
+  ['packages/wire', '@byok-sdk/wire'],
+  ['packages/platform', '@byok-sdk/platform'],
+  ['packages/runtime', '@byok-sdk/runtime'],
+  ['packages/store', '@byok-sdk/store'],
+  ['packages/worker', '@byok-sdk/worker'],
+  ['packages/device', '@byok-sdk/device'],
+  ['packages/host', '@byok-sdk/host'],
+  ['packages/cli', '@byok-sdk/cli'],
   ['packages/bot-collaboration', '@byok-sdk/bot-collaboration'],
+  ['packages/market-data', '@byok-sdk/market-data'],
   ['packages/watch-worker', '@byok-sdk/watch-worker'],
 ];
-const keys = ['packages/keys', '@byok-sdk/keys'];
-const alignedPackages = [...dispatchPackages];
-// The published set is exactly these packages: the aligned train plus keys,
-// all on the one release version. Every other workspace manifest under
-// packages/ must be private, because publish.mjs publishes every non-private
-// manifest it finds there. Since 0.21.0 the `byok-sdk` umbrella is retired
-// (ADR-035: no empty umbrella, alias package or dual export) and
+// The published set is exactly these 12 packages, all on the one release
+// version. Every other workspace manifest under packages/ must be private,
+// because publish.mjs publishes every non-private manifest it finds there.
+// Since 0.21.0 the `byok-sdk` umbrella is retired (ADR-035) and
 // `@byok-sdk/testkit` is private, consumed only by the private conformance
-// suite; the check below rejects either one coming back as a public package.
-// `@byok-sdk/implementation-identity` is retired after 0.23.0, `@byok-sdk/cloud-do`
-// in 0.43.0, and `@byok-sdk/ui-runtime` in 0.53.0 (#3071).
-const publicPackages = [...alignedPackages, keys];
+// suite. Stage E (#3526) dissolves the 7 legacy split names
+// (`core`, `protocol`, `keys`, `client`, `cloud`, `cloud-dataplane`, `server`)
+// into the Rust-aligned packages above.
+const publicPackages = [...alignedPackages];
 const privatePackages = [
   ['packages/conformance', '@byok-sdk/conformance'],
   ['packages/testkit', '@byok-sdk/testkit'],
@@ -42,6 +42,13 @@ const retiredPublicNames = [
   '@byok-sdk/implementation-identity',
   '@byok-sdk/cloud-do',
   '@byok-sdk/ui-runtime',
+  '@byok-sdk/core',
+  '@byok-sdk/protocol',
+  '@byok-sdk/keys',
+  '@byok-sdk/client',
+  '@byok-sdk/cloud',
+  '@byok-sdk/cloud-dataplane',
+  '@byok-sdk/server',
 ];
 const expectedWorkspacePackages = new Set([...publicPackages, ...privatePackages].map(([directory]) => directory));
 const archcontextModuleFilePattern = /^module\.sdk\..+\.yaml$/;
@@ -209,8 +216,8 @@ function readJson(relativePath) {
 }
 
 // Version authority: the manifests themselves, never a constant in this file.
-// The release train version is whatever packages/core ships, every public
-// package (keys included) carries it, and the pi pin comes from packages/client.
+// The release train version is whatever packages/kernel ships, every public
+// package carries it, and the pi pin comes from packages/worker.
 // Every check below compares against these derived values, so a train bump
 // cannot desync the gate from the manifests it guards.
 // Release packages may use an exact SemVer prerelease (for example
@@ -232,10 +239,10 @@ const rootManifest = readJson('package.json');
 if (expectedNodeEngine !== undefined && rootManifest.engines?.node !== expectedNodeEngine) {
   errors.push(`package.json: engines.node must be ${expectedNodeEngine}`);
 }
-const releaseVersion = readJson('packages/core/package.json').version;
+const releaseVersion = readJson('packages/kernel/package.json').version;
 let piRuntime;
 try {
-  piRuntime = parsePiRuntimeIdentity(readJson('packages/client/package.json'));
+  piRuntime = parsePiRuntimeIdentity(readJson('packages/worker/package.json'), 'packages/worker/package.json');
 } catch (error) {
   errors.push(error.message);
 }
@@ -250,7 +257,7 @@ if (piRuntime) for (const [directory] of publicPackages) {
   }
 }
 if (typeof releaseVersion !== 'string' || !exactReleaseVersion.test(releaseVersion)) {
-  errors.push('packages/core/package.json: version must be an exact SemVer release train version');
+  errors.push('packages/kernel/package.json: version must be an exact SemVer release train version');
 }
 
 const manifests = new Map();
@@ -406,15 +413,15 @@ for (const entry of readdirSync(path.join(repoRoot, 'examples'), { withFileTypes
 
 // `byok-agent upgrade check --from` resolves the train from a Host install and
 // cannot read this script, so it keeps its own list of the published set.
-const upgradeFromPath = 'packages/client/src/lifecycle/upgrade-from.ts';
+const upgradeFromPath = 'packages/cli/src/lifecycle/upgrade-from.ts';
 const upgradeTrainList = /const UPGRADE_TRAIN_PACKAGES = \[([^\]]*)\]/.exec(readFileSync(path.join(repoRoot, upgradeFromPath), 'utf8'))?.[1];
 if (upgradeTrainList === undefined) {
   errors.push(`${upgradeFromPath}: UPGRADE_TRAIN_PACKAGES not found`);
 } else {
   const upgradeTrain = [...upgradeTrainList.matchAll(/'([^']+)'/g)].map((match) => match[1]);
   const publishedNames = publicPackages.map(([, name]) => name).sort();
-  if (upgradeTrain[0] !== '@byok-sdk/client' || JSON.stringify([...upgradeTrain].sort()) !== JSON.stringify(publishedNames)) {
-    errors.push(`${upgradeFromPath}: UPGRADE_TRAIN_PACKAGES must list exactly the published set (${publishedNames.join(', ')}), @byok-sdk/client first`);
+  if (upgradeTrain[0] !== '@byok-sdk/cli' || JSON.stringify([...upgradeTrain].sort()) !== JSON.stringify(publishedNames)) {
+    errors.push(`${upgradeFromPath}: UPGRADE_TRAIN_PACKAGES must list exactly the published set (${publishedNames.join(', ')}), @byok-sdk/cli first`);
   }
 }
 
@@ -423,14 +430,19 @@ function runtimeEdges(manifest) {
   return runtimeFields.flatMap((field) => Object.keys(manifest[field] ?? {}));
 }
 
-for (const [, packageName] of alignedPackages) {
+// Clean CLI / core-layer isolation invariant: no other public package may reach
+// @byok-sdk/bot-collaboration through runtime dependencies.
+for (const [, packageName] of publicPackages) {
+  if (packageName === '@byok-sdk/bot-collaboration') continue;
   const seen = new Set();
   const queue = [packageName];
   while (queue.length > 0) {
     const current = queue.shift();
     if (seen.has(current)) continue;
     seen.add(current);
-    if (current === keys[1]) errors.push(`${packageName}: runtime dependency graph reaches ${keys[1]}`);
+    if (current === '@byok-sdk/bot-collaboration') {
+      errors.push(`${packageName}: runtime dependency graph reaches @byok-sdk/bot-collaboration`);
+    }
     const manifest = manifests.get(current);
     if (!manifest) continue;
     for (const dependency of runtimeEdges(manifest)) {
@@ -439,48 +451,29 @@ for (const [, packageName] of alignedPackages) {
   }
 }
 
-const keysManifest = manifests.get(keys[1]);
-for (const field of [...runtimeFields, 'devDependencies']) {
-  for (const dependency of Object.keys(keysManifest?.[field] ?? {})) {
-    if (
-      dependency.startsWith('@byok-sdk/') &&
-      dependency !== keys[1] &&
-      dependency !== '@byok-sdk/core'
-    ) {
-      errors.push(`packages/keys/package.json: ${field} crosses into dispatch package ${dependency}`);
-    }
-  }
-}
-if (keysManifest?.dependencies?.['@byok-sdk/core'] !== 'workspace:*') {
-  errors.push('packages/keys/package.json: @byok-sdk/core must be the one workspace contract dependency');
-}
-if (Object.keys(keysManifest?.dependencies ?? {}).includes('@byok-sdk/core') === false) {
-  errors.push('packages/keys/package.json: @byok-sdk/core dependency is required for the packed metadata edge');
-}
-if (runtimeEdges(keysManifest ?? {}).includes('@byok-sdk/protocol')) {
-  errors.push('packages/keys/package.json: keys must not depend on @byok-sdk/protocol');
+const workerManifest = manifests.get('@byok-sdk/worker');
+if (workerManifest?.optionalDependencies?.[PI_DEPENDENCY_SPECIFIER]) {
+  errors.push('packages/worker/package.json: pi must be required, not optional');
 }
 
-const clientManifest = manifests.get('@byok-sdk/client');
-if (clientManifest?.optionalDependencies?.[PI_DEPENDENCY_SPECIFIER]) {
-  errors.push('packages/client/package.json: pi must be required, not optional');
-}
-const clientDirectory = path.join(repoRoot, 'packages/client');
-const clientOptionalDependencies = Object.entries(clientManifest?.optionalDependencies ?? {});
-const clientTsupConfig = readFileSync(path.join(repoRoot, 'packages/client/tsup.config.ts'), 'utf8');
-const clientNoExternal = /noExternal\s*:\s*\[([^\]]*)\]/.exec(clientTsupConfig)?.[1] ?? '';
-for (const [dependency, range] of clientOptionalDependencies) {
+// packages/platform owns the `koffi` optional native carve-out.
+const platformDirectory = path.join(repoRoot, 'packages/platform');
+const platformManifest = manifests.get('@byok-sdk/platform');
+const platformOptionalDependencies = Object.entries(platformManifest?.optionalDependencies ?? {});
+const platformTsupConfig = readFileSync(path.join(repoRoot, 'packages/platform/tsup.config.ts'), 'utf8');
+const platformNoExternal = /noExternal\s*:\s*\[([^\]]*)\]/.exec(platformTsupConfig)?.[1] ?? '';
+for (const [dependency, range] of platformOptionalDependencies) {
   if (typeof range !== 'string' || !exactStableVersion.test(range)) {
-    errors.push(`packages/client/package.json: optional dependency ${dependency} must be pinned to an exact x.y.z version`);
+    errors.push(`packages/platform/package.json: optional dependency ${dependency} must be pinned to an exact x.y.z version`);
   }
-  if (clientManifest?.dependencies?.[dependency] !== undefined) {
-    errors.push(`packages/client/package.json: ${dependency} is both a dependency and an optionalDependency; the platform-required native exception applies to optionalDependencies only`);
+  if (platformManifest?.dependencies?.[dependency] !== undefined) {
+    errors.push(`packages/platform/package.json: ${dependency} is both a dependency and an optionalDependency; the platform-required native exception applies to optionalDependencies only`);
   }
-  if (clientNoExternal.includes(`'${dependency}'`) || clientNoExternal.includes(`"${dependency}"`)) {
-    errors.push(`packages/client/tsup.config.ts: optional dependency ${dependency} must not be inlined by noExternal; it has to stay a runtime resolution`);
+  if (platformNoExternal.includes(`'${dependency}'`) || platformNoExternal.includes(`"${dependency}"`)) {
+    errors.push(`packages/platform/tsup.config.ts: optional dependency ${dependency} must not be inlined by noExternal; it has to stay a runtime resolution`);
   }
-  const optionalLabel = `packages/client/package.json: optional dependency ${dependency}`;
-  const optionalDirectory = resolvePackageDir(clientDirectory, dependency);
+  const optionalLabel = `packages/platform/package.json: optional dependency ${dependency}`;
+  const optionalDirectory = resolvePackageDir(platformDirectory, dependency);
   if (!optionalDirectory) {
     errors.push(`${optionalLabel} could not be resolved under node_modules`);
     continue;
@@ -498,34 +491,44 @@ for (const [dependency, range] of clientOptionalDependencies) {
   }
 }
 for (const dependency of Object.keys(OPTIONAL_NATIVE_ALLOWLIST)) {
-  if (clientManifest?.optionalDependencies?.[dependency] === undefined) {
+  if (platformManifest?.optionalDependencies?.[dependency] === undefined) {
     errors.push(
-      `scripts/release/check-package-graph.mjs: OPTIONAL_NATIVE_ALLOWLIST carves out ${dependency}, which is no longer an optionalDependency of packages/client — remove the dead carve-out`,
+      `scripts/release/check-package-graph.mjs: OPTIONAL_NATIVE_ALLOWLIST carves out ${dependency}, which is no longer an optionalDependency of packages/platform — remove the dead carve-out`,
     );
   }
 }
-
-// keys calls Credential Manager through the koffi that client pins and audits above. A packaged Host
-// injects one koffi into both, so a second version is a mismatch rather than a choice. Hence no
-// audit of its own here, and no other optional dependency in keys.
-if (keysManifest?.optionalDependencies?.koffi !== clientManifest?.optionalDependencies?.koffi) {
-  errors.push(`packages/keys/package.json: optional dependency koffi must pin ${clientManifest?.optionalDependencies?.koffi} exactly as packages/client does, got ${keysManifest?.optionalDependencies?.koffi}`);
+// The Pi provider launcher in cli bundles the Credential Manager binding of platform, so it resolves the koffi that
+// platform pins and audits above. A packaged Host injects one koffi into both: a second version is a mismatch.
+const cliManifest = manifests.get('@byok-sdk/cli');
+if (cliManifest?.optionalDependencies?.koffi !== platformManifest?.optionalDependencies?.koffi) {
+  errors.push(`packages/cli/package.json: optional dependency koffi must pin ${platformManifest?.optionalDependencies?.koffi} exactly as packages/platform does, got ${cliManifest?.optionalDependencies?.koffi}`);
 }
-if (keysManifest?.dependencies?.koffi !== undefined) {
-  errors.push('packages/keys/package.json: koffi is an optionalDependency; POSIX must never need it');
+if (cliManifest?.dependencies?.koffi !== undefined) {
+  errors.push('packages/cli/package.json: koffi is an optionalDependency; POSIX must never need it');
 }
-for (const dependency of Object.keys(keysManifest?.optionalDependencies ?? {})) {
-  if (dependency !== 'koffi') errors.push(`packages/keys/package.json: optional dependency ${dependency} is not allowed; koffi is the only one`);
-}
-
-for (const dependency of Object.keys(clientManifest?.dependencies ?? {})) {
-  const label = `packages/client/package.json: direct dependency ${dependency}`;
-  const dependencyDirectory = resolvePackageDir(clientDirectory, dependency);
-  if (!dependencyDirectory) {
-    errors.push(`${label} could not be resolved under node_modules`);
-    continue;
+for (const [directory, packageName] of publicPackages) {
+  if (packageName === '@byok-sdk/platform') continue;
+  const manifest = manifests.get(packageName);
+  for (const dependency of Object.keys(manifest?.optionalDependencies ?? {})) {
+    if (packageName === '@byok-sdk/cli' && dependency === 'koffi') continue;
+    errors.push(`${directory}/package.json: optional dependency ${dependency} is only allowed in packages/platform`);
   }
-  errors.push(...auditPackagePurity(label, dependencyDirectory));
+}
+
+// Direct-dependency purity audit across all device/CLI packages.
+for (const devicePackage of ['packages/platform', 'packages/runtime', 'packages/worker', 'packages/device', 'packages/cli']) {
+  const pkgDirectory = path.join(repoRoot, devicePackage);
+  const manifest = readJson(`${devicePackage}/package.json`);
+  for (const dependency of Object.keys(manifest?.dependencies ?? {})) {
+    if (dependency.startsWith('@byok-sdk/')) continue;
+    const label = `${devicePackage}/package.json: direct dependency ${dependency}`;
+    const dependencyDirectory = resolvePackageDir(pkgDirectory, dependency);
+    if (!dependencyDirectory) {
+      errors.push(`${label} could not be resolved under node_modules`);
+      continue;
+    }
+    errors.push(...auditPackagePurity(label, dependencyDirectory));
+  }
 }
 
 errors.push(...checkRetiredIdentities(repoRoot));
@@ -538,7 +541,7 @@ if (errors.length > 0) {
   process.exit(1);
 }
 
-console.log(`[release-graph] OK: published set is exactly ${publicPackages.length} packages at ${releaseVersion} — ${alignedPackages.length} aligned manifests plus keys; ${privatePackages.map(([, name]) => name).join(', ')} private; no aligned package reaches keys`);
+console.log(`[release-graph] OK: published set is exactly ${publicPackages.length} packages at ${releaseVersion}; ${privatePackages.map(([, name]) => name).join(', ')} private; clean CLI/core isolation verified`);
 }
 
 if (import.meta.main) {

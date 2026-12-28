@@ -1,7 +1,7 @@
 import path from 'node:path';
-import type { SdkHelperHostConfig } from '@byok-sdk/client';
-import type { PiByokLauncherConfig } from '@byok-sdk/client/adapters';
-import { parsePiProviderLauncherOptions, runPiProviderLauncher } from '@byok-sdk/keys';
+import type { SdkHelperHostConfig } from '@byok-sdk/platform';
+import type { PiByokLauncherConfig } from '@byok-sdk/runtime';
+import { parsePiProviderLauncherOptions, runPiProviderLauncher } from '@byok-sdk/cli';
 import { ciMacosKeychainPath, platformSecretStore } from './secret-store.ts';
 
 /** The argv command under which the Host executable re-enters as the Pi provider launcher. */

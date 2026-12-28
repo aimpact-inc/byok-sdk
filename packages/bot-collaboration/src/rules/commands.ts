@@ -1,4 +1,4 @@
-import { hash } from '@byok-sdk/server/execution-core/canonical';
+import { hash } from '@byok-sdk/kernel';
 import { addBatchTurns, json, stampTurnEnded, type IntentRows, type Json, type Publish, type Turn } from './turn.js';
 import { activeBot, archiveBot, botStoppedSince, profileRevision, refuseExternalTeam, refuseSuspended, requireMain, teamSnapshot, TeamModeError,
   type ExternalTeam, type TeamSnapshot, type TeamSnapshotBot } from './team.js';

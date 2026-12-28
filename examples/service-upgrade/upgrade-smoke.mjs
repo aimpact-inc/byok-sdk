@@ -26,13 +26,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { sdkNativeAssetTargets } from '@byok-sdk/client';
-import { byokSdkPackaging, writeServicePayloadManifest } from '@byok-sdk/client/packaging';
-import { createByokServer, listenLoopback } from '@byok-sdk/server';
+import { sdkNativeAssetTargets } from '@byok-sdk/worker';
+import { writeServicePayloadManifest } from '@byok-sdk/cli';
+import { byokSdkPackaging } from '@byok-sdk/cli/packaging';
+import { createByokServer, listenLoopback } from '@byok-sdk/host/node';
 import { writeKoffiAssetRoot } from '../../scripts/testing/sdk-koffi-asset-root.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const agentCli = path.resolve(here, '../../packages/client/dist/bin/byok-agent.js');
+const agentCli = path.resolve(here, '../../packages/cli/dist/bin/byok-agent.js');
 const installer = path.join(here, 'app-installer.ts');
 const isWindows = process.platform === 'win32';
 const winswBin = process.env.WINSW_BIN;
@@ -194,9 +195,9 @@ async function diagnose(variant) {
  */
 async function captureStartError(variant, cmd) {
   await run(cmd.uninstall());
-  const { createDaemon } = await import('@byok-sdk/client');
+  const { createDaemon } = await import('@byok-sdk/cli');
   // byok-agent start adds its own release identity to the file's config.
-  const { version } = (await import('@byok-sdk/client/package.json', { with: { type: 'json' } })).default;
+  const { version } = (await import('@byok-sdk/cli/package.json', { with: { type: 'json' } })).default;
   let daemon;
   try {
     daemon = createDaemon({ ...JSON.parse(await fs.readFile(variant.config, 'utf8')), localAgentRelease: { version } });

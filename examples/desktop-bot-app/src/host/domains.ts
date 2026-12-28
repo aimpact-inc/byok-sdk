@@ -6,14 +6,23 @@
  */
 import path from 'node:path';
 import type {
-  Daemon, DaemonConfig, HostConfirmableActionDeclaration, HostMcpToolAuthorizer, HostMcpToolRule,
-  HostReadOperationDeclaration, HostReportDeclaration, RuntimeAdapter, SdkHelperHostConfig,
-} from '@byok-sdk/client';
-import type { SecretStore } from '@byok-sdk/keys';
-import type { AgentMessageInput, BotCollaboration, BotRuntimeAccess, ProviderConfiguration } from '@byok-sdk/bot-collaboration';
-import type { Card, CardStart, ConfirmableSpec, PendingCard } from '@byok-sdk/bot-collaboration/host-kit';
-import type { ByokServer, DueWake } from '@byok-sdk/server';
-import type { Json } from '@byok-sdk/server/execution-core';
+  Daemon,
+  DaemonConfig,
+  HostConfirmableActionDeclaration,
+  HostMcpToolAuthorizer,
+  HostReadOperationDeclaration,
+  HostReportDeclaration,
+} from '@byok-sdk/device';
+import type { SdkHelperHostConfig } from '@byok-sdk/platform';
+import type { HostMcpToolRule, RuntimeAdapter } from '@byok-sdk/runtime';
+import type { SecretStore } from '@byok-sdk/platform';
+import type { BotRuntimeAccess, ProviderConfiguration } from '@byok-sdk/bot-collaboration';
+import type { AgentMessageInput, BotCollaboration } from '@byok-sdk/bot-collaboration/node';
+import type { CardStart } from '@byok-sdk/bot-collaboration';
+import type { Card, ConfirmableSpec, PendingCard } from '@byok-sdk/bot-collaboration/host-kit';
+import type { ByokServer } from '@byok-sdk/host/node';
+import type { DueWake } from '@byok-sdk/store';
+import type { Json } from '@byok-sdk/host';
 import { joinHandlers, type MethodHandlers, type MethodTable } from '../bridge/domain.ts';
 import type { WatchMethods } from '../bridge/domains/watch.ts';
 import { BridgeError, MAIN_METHODS, type HostMethods, type MainMethod, type HostBridgeEvent } from '../bridge/protocol.ts';

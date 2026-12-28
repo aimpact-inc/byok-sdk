@@ -1,7 +1,12 @@
 // The scripted runtime of the sealed zero-hit run (#654 E6). No model runs: the test drives each session's events, and
 // the session records the instruction and the steer texts it received, as the device opened them.
-import { freezeRuntimeAdapterDescriptor, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult,
-  type RuntimeOperationStartInput, type RuntimeInputOptions } from '@byok-sdk/client';
+import {
+  type RuntimeAdapterPrepareInput,
+  type RuntimeAdapterPrepareResult,
+  type RuntimeInputOptions,
+  type RuntimeOperationStartInput,
+  freezeRuntimeAdapterDescriptor,
+} from '@byok-sdk/runtime';
 import { BotStubAdapter, BotStubSession } from '../../basic/goal-btw.test-support';
 
 export class ZeroHitSession extends BotStubSession {

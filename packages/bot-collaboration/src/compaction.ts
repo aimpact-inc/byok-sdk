@@ -1,17 +1,20 @@
 import { turnForIntent, turnIntentKey } from './rules/turn.js';
+import { utf8ByteLength } from './rules/utf8.js';
 import {
-  hash,
+  type Json,
+  type LedgerState,
   occurrenceIntentKey,
   occurrenceOfIntentKey,
   taskId,
-  type ApplicationRows,
-  type CompactionResult,
-  type CompactVeto,
-  type HostLedger,
-  type HostLedgerOptions,
-  type Json,
-  type LedgerState,
-} from '@byok-sdk/server/execution-core';
+} from '@byok-sdk/host';
+import type {
+  ApplicationRows,
+  CompactVeto,
+  CompactionResult,
+  HostLedger,
+  HostLedgerOptions,
+} from '@byok-sdk/host/node';
+import { hash } from '@byok-sdk/kernel';
 import { intentFor, type CollaborationState, type Turn } from './model.js';
 import { BOT_DREAM, BOT_ROUTINE, routineOccurrence } from './routines.js';
 import { compactVeto } from './rules/commands.js';
@@ -171,7 +174,7 @@ export function settledSchemaTurnIds(ledger: LedgerState, compactedIntentKeys: R
 
 /** The result of a `compact` that has nothing to compact. */
 export function unchangedCompaction(ledger: LedgerState): CompactionResult {
-  const bytes = Buffer.byteLength(JSON.stringify(ledger));
+  const bytes = utf8ByteLength(JSON.stringify(ledger));
   return { compactedIntents: 0, alreadyCompactedIntents: 0, executions: 0, occurrences: 0,
     expiredTombstones: 0, beforeBytes: bytes, afterBytes: bytes };
 }
@@ -189,5 +192,5 @@ export function archiveSettledSchemas(s: LedgerState, rows: ApplicationRows): nu
       delete schemas[turnId];
     }
   }
-  return Buffer.byteLength(JSON.stringify(s));
+  return utf8ByteLength(JSON.stringify(s));
 }

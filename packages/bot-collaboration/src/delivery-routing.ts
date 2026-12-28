@@ -1,4 +1,5 @@
-import { hash, type Conclusion } from '@byok-sdk/server/execution-core';
+import type { Conclusion } from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import type { CollaborationState, Turn } from './model.js';
 import { turnIntentKey } from './rules/turn.js';
 import { inboundKey, type Conversation, type Delivery, type InboundMessage, type PushRoute, type ReplyRoute, type ThreadNeedsYouNotice } from './channel.js';

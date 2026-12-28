@@ -12,8 +12,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
-import { resolveSdkReservedHelperBin, sdkDistributionManifest } from '@byok-sdk/client';
-import { byokSdkPackaging, sdkBundleImportMetaExemptions } from '@byok-sdk/client/packaging';
+import { resolveSdkReservedHelperBin } from '@byok-sdk/platform';
+import { sdkDistributionManifest } from '@byok-sdk/worker';
+import { byokSdkPackaging, sdkBundleImportMetaExemptions } from '@byok-sdk/cli/packaging';
 
 // A package manifest change runs this smoke, so a new bin in any package fails here until it has a role.
 const installedBins = {};
@@ -69,8 +70,9 @@ const { build } = await import(pathToFileURL(process.argv[esbuildArg + 1]).href)
 const MARKER = 'BYOK_PACKAGING_PLUGIN ';
 const entry = path.resolve('packaging-plugin-entry.mjs');
 writeFileSync(entry, [
-  "import { bundledSdkHelperHost, createDaemon, runSdkReservedHelperCommand } from '@byok-sdk/client';",
-  "import { createByokServer } from '@byok-sdk/server';",
+  "import { createDaemon, runSdkReservedHelperCommand } from '@byok-sdk/cli';",
+  "import { bundledSdkHelperHost } from '@byok-sdk/platform';",
+  "import { createByokServer } from '@byok-sdk/host/node';",
   '// No top-level await: the CommonJS bundle rejects it.',
   'void runSdkReservedHelperCommand().then(handled => {',
   '  if (handled) return;',

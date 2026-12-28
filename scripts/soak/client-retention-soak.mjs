@@ -20,7 +20,7 @@
 //   bun scripts/soak/client-retention-soak.mjs --tasks 1000
 //   bun scripts/soak/client-retention-soak.mjs --tasks 10000 --out soak-report.json
 //
-// The same tasks also drive the K4 Host ledger (`@byok-sdk/server/execution-core`,
+// The same tasks also drive the K4 Host ledger (`@byok-sdk/host/execution-core`,
 // #1106): each task enqueues and settles one intent through the real transitions,
 // and each batch's results are acknowledged and compacted. The ledger declares no
 // total bound, so only what the code guarantees is asserted: `ignoredWakes` never
@@ -35,26 +35,28 @@
 import { promises as fs, mkdtempSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createEnvelope, WIRE_ADDITIONS } from '../../packages/protocol/dist/index.js';
-import { HostLedger, MIN_TOMBSTONE_RETENTION_MS } from '../../packages/server/src/execution-core/ledger.ts';
-import { hash } from '../../packages/server/src/execution-core/model.ts';
-import { auditIgnoredWake, IGNORED_WAKE_AUDIT_LIMIT } from '../../packages/server/src/execution-core/routines.ts';
-import { enqueue, settle } from '../../packages/server/src/execution-core/transitions.ts';
-import { AgentHomeManager } from '../../packages/client/src/agent-home.ts';
-import { AgentEgressController } from '../../packages/client/src/daemon/agent-egress-controller.ts';
-import { DEFAULT_AGENT_EGRESS_POLICY } from '../../packages/client/src/daemon/agent-egress-policy.ts';
-import { AgentSessionHandoffStore } from '../../packages/client/src/daemon/agent-session-handoff-store.ts';
-import { ApprovalRegistry } from '../../packages/client/src/daemon/approvals.ts';
-import { resolveStorageConfig } from '../../packages/client/src/daemon/retention/config.ts';
-import { StoragePressure } from '../../packages/client/src/daemon/retention/pressure.ts';
-import { createRetentionRegistry } from '../../packages/client/src/daemon/retention/producers.ts';
-import { ScratchRoot } from '../../packages/client/src/daemon/retention/scratch.ts';
-import { RetentionSweeper } from '../../packages/client/src/daemon/retention/sweeper.ts';
-import { testHarnesses } from '../../packages/client/src/__tests__/fixtures/activity-ingress.ts';
-import { TaskRunner } from '../../packages/client/src/daemon/task-runner.ts';
-import { buildRuntimeEnvironment } from '../../packages/client/src/runtime/environment.ts';
-import { freezeRuntimeAdapterDescriptor } from '../../packages/client/src/types.ts';
-import { AsyncQueue } from '../../packages/client/src/util/async-queue.ts';
+import { createEnvelope } from '../../packages/wire/dist/index.js';
+import { advertiseEveryDeviceFlag } from '../../packages/device/src/__tests__/support/advertised-capabilities.ts';
+import { MIN_TOMBSTONE_RETENTION_MS } from '../../packages/host/src/execution-core/model.ts';
+import { HostLedger } from '../../packages/host/src/execution-core/ledger.ts';
+import { hash } from '../../packages/host/src/execution-core/model.ts';
+import { IGNORED_WAKE_AUDIT_LIMIT, auditIgnoredWake } from '../../packages/host/src/execution-core/routines.ts';
+import { enqueue, settle } from '../../packages/host/src/execution-core/transitions.ts';
+import { AgentHomeManager } from '../../packages/device/src/agent-home.ts';
+import { AgentEgressController } from '../../packages/device/src/daemon/agent-egress-controller.ts';
+import { DEFAULT_AGENT_EGRESS_POLICY } from '../../packages/device/src/daemon/agent-egress-policy.ts';
+import { AgentSessionHandoffStore } from '../../packages/device/src/daemon/agent-session-handoff-store.ts';
+import { ApprovalRegistry } from '../../packages/device/src/daemon/approvals.ts';
+import { resolveStorageConfig } from '../../packages/device/src/daemon/retention/config.ts';
+import { StoragePressure } from '../../packages/device/src/daemon/retention/pressure.ts';
+import { createRetentionRegistry } from '../../packages/device/src/daemon/retention/producers.ts';
+import { ScratchRoot } from '../../packages/platform/src/daemon/retention/scratch.ts';
+import { RetentionSweeper } from '../../packages/device/src/daemon/retention/sweeper.ts';
+import { testHarnesses } from '../../packages/device/src/__tests__/fixtures/activity-ingress.ts';
+import { TaskRunner } from '../../packages/device/src/daemon/task-runner.ts';
+import { buildRuntimeEnvironment } from '../../packages/worker/src/runtime/environment.ts';
+import { freezeRuntimeAdapterDescriptor } from '../../packages/runtime/src/types.ts';
+import { AsyncQueue } from '../../packages/worker/src/util/async-queue.ts';
 
 const DAY_MS = 86_400_000;
 const REPORT_SCHEMA = 'byok.client-retention-soak.v1';
@@ -64,9 +66,6 @@ const RESULT_SCHEMA = Object.freeze({
   properties: { ok: { type: 'boolean' } },
 });
 const PI_SESSION_REF = /^[A-Za-z0-9-]{1,128}$/u;
-// Every wire v7 row gates a server-to-daemon surface on a device flag.
-const ADVERTISED_CAPABILITIES = [...new Set(WIRE_ADDITIONS.map(function (row) { return row.capability; }))];
-
 const K4_PER_TASK_TABLES = ['intents', 'executions', 'occurrences', 'slots', 'outbox', 'applied', 'application'];
 const K4_TOMBSTONE_RETENTION_MS = Math.max(30 * DAY_MS, MIN_TOMBSTONE_RETENTION_MS);
 
@@ -338,7 +337,7 @@ async function main() {
     getIngressBudget: () => ({ activityMaxEvents: 50, activityMaxBytes: 65_536 }),
     // No cloud here: every claim is accepted, so the runtime starts (#2294).
     awaitClaimSettlement: async () => ({ outcome: 'accepted' }),
-    advertisedCapabilities: () => ADVERTISED_CAPABILITIES,
+    advertisedCapabilities: advertiseEveryDeviceFlag,
     advertisedHarnesses: () => harnesses,
     agentEgressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
     agentEgress: new AgentEgressController({ policy: DEFAULT_AGENT_EGRESS_POLICY }),

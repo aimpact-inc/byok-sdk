@@ -1,8 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { hash, type HostJobHandler, type HostJobResult, type HostJobRoutineDefinition, type RoutineDefinition } from '@byok-sdk/server/execution-core';
+import type {
+  HostJobHandler,
+  HostJobResult,
+  HostJobRoutineDefinition,
+  RoutineDefinition,
+} from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import { template } from '@byok-sdk/example-host-execution-core/test-support';
-import { createDefinition, routineCalendar } from '@byok-sdk/bot-collaboration/host-kit';
+import { createDefinition, routineCalendar } from '@byok-sdk/bot-collaboration';
 import { seedCollaboration, SYNC_OPTIONS } from '@byok-sdk/bot-collaboration/testing';
 import { storedKey } from './layout';
 import { TEST_HOST } from './memory-subject.test-support';

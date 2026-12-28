@@ -1,15 +1,33 @@
 /** The Host side of the settings bridge domain (`src/bridge/domains/settings.ts`). Owned by A5 #1809. */
 import { isDeepStrictEqual } from 'node:util';
 import {
-  McpToolsetDefinitionRevisionConflictError, McpToolsetRevisionConflictError, McpToolsetValidationError,
-  type Daemon, type McpToolsetConfig, type McpToolsetRegistryStatus, type McpToolsetReloadReceipt,
-} from '@byok-sdk/client';
+  type Daemon,
+  McpToolsetDefinitionRevisionConflictError,
+  McpToolsetRevisionConflictError,
+  McpToolsetValidationError,
+} from '@byok-sdk/device';
+import type {
+  McpToolsetConfig,
+  McpToolsetRegistryStatus,
+  McpToolsetReloadReceipt,
+} from '@byok-sdk/runtime';
 import {
-  MODEL_CAPABILITIES, MODEL_FAMILIES, MODEL_RELATIVE_COSTS, MODEL_RELATIVE_SPEEDS, MODEL_TIERS, QUOTA_ACCOUNTS,
-  type ModelCapability, type ModelClassification, type ModelFamily, type ModelProfileOverlay, type ModelRelativeCost,
-  type ModelRelativeSpeed, type ModelTier, type QuotaAccount,
-} from '@byok-sdk/protocol';
-import { collidingMcpToolsetServerName } from '@byok-sdk/protocol/constants';
+  MODEL_CAPABILITIES,
+  MODEL_FAMILIES,
+  MODEL_RELATIVE_COSTS,
+  MODEL_RELATIVE_SPEEDS,
+  MODEL_TIERS,
+  type ModelCapability,
+  type ModelClassification,
+  type ModelFamily,
+  type ModelProfileOverlay,
+  type ModelRelativeCost,
+  type ModelRelativeSpeed,
+  type ModelTier,
+  QUOTA_ACCOUNTS,
+  type QuotaAccount,
+} from '@byok-sdk/bot-collaboration';
+import { collidingMcpToolsetServerName } from '@byok-sdk/wire';
 import { BridgeError } from '../../bridge/protocol.ts';
 import type { BotToolsetRefusal } from '../../bridge/domains/bot.ts';
 import {

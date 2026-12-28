@@ -1,4 +1,4 @@
-import { hash } from '@byok-sdk/server/execution-core/canonical';
+import { hash } from '@byok-sdk/kernel';
 import type { Card } from './turn.js';
 
 /** Reserved card action name for a Bot's `propose_rule` proposal; never auto-confirmed by any standing rule. */

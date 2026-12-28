@@ -1,8 +1,19 @@
 /** Owner-deployed, disposable canary. The example-private RPC requires the operator bearer. */
 import { timingSafeEqual, createHash } from 'node:crypto';
-import { createByokCloud, createHmacTokenSigner, createInProcessMailboxWake, createWebCrypto, fullCapabilityDeclaration,
-  type ByokCloudObserver } from '@byok-sdk/cloud';
-import { createByokPool, createPostgresCloudStores, createPostgresCoreStores, PostgresProofReceiptRetentionAuthority } from '@byok-sdk/cloud-dataplane/runtime';
+import {
+  type ByokCloudObserver,
+  createByokCloud,
+  createHmacTokenSigner,
+  createWebCrypto,
+  fullCapabilityDeclaration,
+} from '@byok-sdk/host';
+import { createInProcessMailboxWake } from '@byok-sdk/store';
+import {
+  PostgresProofReceiptRetentionAuthority,
+  createByokPool,
+  createPostgresCloudStores,
+  createPostgresCoreStores,
+} from '@byok-sdk/store/postgres';
 import { memberAsset, readMemberCiphertext } from '../../member-readback';
 import { CANARY_METHODS, decodeCanaryRpc, encodeCanaryRpc } from '../../../../hosted-bot-collaboration/src/canary-cloud.test-support';
 

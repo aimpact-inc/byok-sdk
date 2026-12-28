@@ -1,7 +1,16 @@
 import type { PoolClient } from 'pg';
-import type { AgentMessageConsumers, TenantId } from '@byok-sdk/cloud';
-import { canonical } from '@byok-sdk/server/execution-core';
-import { type CollaborationState, CommitConflict, type CommitResult, type MessageDisposition, revisionOf, turnForIntent, turnIntentKey } from '@byok-sdk/bot-collaboration/host-kit';
+import type { AgentMessageConsumers } from '@byok-sdk/host';
+import type { TenantId } from '@byok-sdk/kernel';
+import { canonical } from '@byok-sdk/kernel';
+import type { CollaborationState } from '@byok-sdk/bot-collaboration';
+import {
+  CommitConflict,
+  type CommitResult,
+  type MessageDisposition,
+  revisionOf,
+  turnForIntent,
+  turnIntentKey,
+} from '@byok-sdk/bot-collaboration/host-kit';
 import { hostMessageDisposition } from '@byok-sdk/bot-collaboration/rules';
 import { earlierIntent, frozenIntent } from './intents';
 import { storedKey } from './layout';

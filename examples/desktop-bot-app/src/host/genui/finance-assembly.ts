@@ -8,7 +8,7 @@ import {
 } from '@aimpact-inc/fin-ui-spec/adapters';
 import { FINANCE_CATALOG } from '@aimpact-inc/fin-ui-spec/catalog';
 import { createNumberComparator } from '@aimpact-inc/gen-ui-host';
-import type { JsonValue } from '@byok-sdk/core';
+import type { JsonValue } from '@byok-sdk/wire';
 import { z } from 'zod';
 import {
   buildWidgetCatalog, DATA_TABLE_WIDGET_COMPONENT, snapshotWidgetCommon, unique, widgetIdentifier,

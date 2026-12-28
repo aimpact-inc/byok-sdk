@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { acquirePathMutationGate, PathMutationGateBusyError } from '../../packages/client/src/util/path-mutation-gate';
+import { PathMutationGateBusyError, acquirePathMutationGate } from '@byok-sdk/platform';
 
 async function main() {
   const targetPath = await realpath(await mkdtemp(join(tmpdir(), 'b-gate-')));

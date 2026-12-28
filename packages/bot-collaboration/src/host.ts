@@ -1,11 +1,25 @@
-import { randomUUID } from 'node:crypto';
-import { PROVIDER_ENUM_MAX, type AgentRef, type HandoffPackBudgets, type UpdateRoutineAction } from '@byok-sdk/protocol';
-import type { ByokServer, CreateByokServerOptions, DueWake } from '@byok-sdk/server';
-import { HostExecutionCore, type ExecutionServer, type HostOptions, type HostRowTransaction, type Intent, type IntentInput, type OutcomeTransaction,
-  type MessageTransaction } from '@byok-sdk/server/execution-core';
-import type { HostJobHandler, Routine } from '@byok-sdk/server/execution-core';
-import { HostLedger, MIN_TOMBSTONE_RETENTION_MS, time, type CompactionResult, type Conclusion } from '@byok-sdk/server/execution-core';
-import { canonical, hash, type ApplicationRows, type Json, type LedgerState } from '@byok-sdk/server/execution-core';
+import { type AgentRef, PROVIDER_ENUM_MAX, type UpdateRoutineAction } from '@byok-sdk/wire';
+import type { HandoffPackBudgets } from './handoff-pack.js';
+import { utf8ByteLength } from './rules/utf8.js';
+import type { CreateByokServerOptions } from '@byok-sdk/host';
+import type { ByokServer } from '@byok-sdk/host/node';
+import type { DueWake } from '@byok-sdk/store';
+import type { Intent, IntentInput } from '@byok-sdk/host';
+import {
+  type ExecutionServer,
+  HostExecutionCore,
+  type HostOptions,
+  type HostRowTransaction,
+  type MessageTransaction,
+  type OutcomeTransaction,
+} from '@byok-sdk/host/node';
+import type { HostJobHandler, Routine } from '@byok-sdk/host';
+import { type Conclusion, time } from '@byok-sdk/host';
+import { MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host';
+import { type CompactionResult, HostLedger } from '@byok-sdk/host/node';
+import type { Json, LedgerState } from '@byok-sdk/host';
+import type { ApplicationRows } from '@byok-sdk/host/node';
+import { canonical, hash } from '@byok-sdk/kernel';
 import { archiveSettledSchemas, settledCompactionTargets, settledSchemaTurnIds, unchangedCompaction } from './compaction.js';
 import { stateOf, type Budget, type CollaborationState, type MessageRef, type PendingCard, type Thread, type ThreadCleanupIntent, type Turn } from './model.js';
 import { newBudget } from './rules/turn.js';
@@ -774,7 +788,7 @@ export class BotCollaboration {
   private commitOwner(commandId: string, command: Command, extra?: (s: LedgerState, state: CollaborationState) => Partial<CommandPorts>): CommitResult {
     return commitOwnerCommand(this.ledger, this.now, this.coalesce, () => this.models(), commandId, command, extra);
   }
-  private commitKeyless(command: KeylessCommand): CommitResult { return this.commitOwner(randomUUID(), command); }
+  private commitKeyless(command: KeylessCommand): CommitResult { return this.commitOwner(globalThis.crypto.randomUUID(), command); }
   private commitCallback(state: CollaborationState, rows: ApplicationRows, commandId: string, command: Command, ports: Omit<CommandPorts, 'now'>): CommitResult {
     return commitInRows(state, this.ledger.tenant, { scope: this.ledger.tenant, commandId, command }, rows, { now: this.now, ...ports });
   }
@@ -971,7 +985,7 @@ export class BotCollaboration {
       const limits = { contextTurnLimit: this.contextTurnLimit, handoff: this.handoff };
       const acknowledgedRoots = retainableRoots(ledger, limits, now);
       if (!acknowledgedRoots.length) {
-        const bytes = Buffer.byteLength(JSON.stringify(state));
+        const bytes = utf8ByteLength(JSON.stringify(state));
         return {
           archivedRoots: 0, alreadyArchivedRoots: 0, archivedRows: 0, archivedCommands: 0,
           expiredCommands: 0, beforeBytes: bytes, afterBytes: bytes,

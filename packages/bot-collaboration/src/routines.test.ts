@@ -1,9 +1,16 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { WAKE_MAX_FUTURE_MS } from '@byok-sdk/server';
-import { ROUTINE_HORIZON_MS } from '@byok-sdk/protocol';
-import { BOT_TURN_OUTCOME_CONTRACT, validateResultOutcome, type RoutineScheduleFields } from '@byok-sdk/protocol';
+import { WAKE_MAX_FUTURE_MS } from '@byok-sdk/store';
+import { ROUTINE_HORIZON_MS } from '../../wire/src/routine-schedule.js';
+import { CONTRACT, type RoutineScheduleFields, validateResultOutcome } from '@byok-sdk/wire';
 import { join } from 'node:path';
-import { hash, HostLedger, MIN_TOMBSTONE_RETENTION_MS, WAKE_HORIZON_MS, type HostJobHandler, type HostJobRoutineDefinition } from '@byok-sdk/server/execution-core';
+import {
+  type HostJobHandler,
+  type HostJobRoutineDefinition,
+  WAKE_HORIZON_MS,
+} from '@byok-sdk/host';
+import { MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host';
+import { HostLedger } from '@byok-sdk/host/node';
+import { hash } from '@byok-sdk/kernel';
 import { openHost, type TestHost } from '@byok-sdk/example-host-execution-core/test-support';
 import { template } from './k4-fixtures.test-support';
 import { testProviderOptions } from './provider-options.test-support';
@@ -70,9 +77,9 @@ it('offers coordinator routine actions on main and rejects a target field', () =
   const routines = botRoutines([routineRow(createDefinition([], 'main', 'task-1', 0, action('old prompt'), 'bot'))]);
   const schema = outcomeSchema('main', stateOf({}), undefined, ['default'], routines);
   expect(Object.keys(schema.properties!)).toEqual(['ask_user', 'create_routine', 'update_routine', 'cancel_routine']);
-  expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema }, { create_routine: [{ localId: 'new_routine_1', schedule: DAILY, prompt: 'test', target: 'other' }] }).ok).toBe(false);
-  expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema }, { continue_thread: { request: 'test' } }).ok).toBe(false);
-  expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema }, { update_routine: [{ routineId: routines[0]!.id, prompt: 'new' }] }).ok).toBe(true);
+  expect(validateResultOutcome({ contract: CONTRACT, schema }, { create_routine: [{ localId: 'new_routine_1', schedule: DAILY, prompt: 'test', target: 'other' }] }).ok).toBe(false);
+  expect(validateResultOutcome({ contract: CONTRACT, schema }, { continue_thread: { request: 'test' } }).ok).toBe(false);
+  expect(validateResultOutcome({ contract: CONTRACT, schema }, { update_routine: [{ routineId: routines[0]!.id, prompt: 'new' }] }).ok).toBe(true);
 });
 
 it('builds a K4 hostOccurrence definition with the Bot policy: self only, at most eight open routines per owner', () => {

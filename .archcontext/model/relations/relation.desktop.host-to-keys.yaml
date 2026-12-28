@@ -1,9 +1,0 @@
-{
-  "schemaVersion": "archcontext.relation/v1",
-  "id": "relation.desktop.host-to-keys",
-  "kind": "depends-on",
-  "source": "component.desktop.host",
-  "target": "module.sdk.keys",
-  "synchrony": "synchronous",
-  "intent": "Hold provider keys through the key custody package."
-}

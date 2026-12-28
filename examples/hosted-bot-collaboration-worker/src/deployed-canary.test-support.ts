@@ -5,12 +5,12 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { setTimeout as delay } from 'node:timers/promises';
-import { tenantId } from '@byok-sdk/cloud';
-import { createByokPool, createPostgresCoreStores } from '@byok-sdk/cloud-dataplane';
+import { tenantId } from '@byok-sdk/kernel';
+import { createByokPool, createPostgresCoreStores } from '@byok-sdk/store/postgres';
 import { template } from '@byok-sdk/example-host-execution-core/test-support';
 import { waitForTaskCleanup } from '../../basic/goal-btw.test-support';
-import type { ObjectStorageScope } from '../../../packages/cloud-dataplane/src/__tests__/support/dataplane';
-import { canaryNeedles, objectLocation, readObjects, record, scanPostgres, type Hits, type Needle } from '../../../packages/cloud-dataplane/src/__tests__/support/plaintext-scan';
+import type { ObjectStorageScope } from '../../../packages/store/src/__tests__/support/dataplane';
+import { canaryNeedles, objectLocation, readObjects, record, scanPostgres, type Hits, type Needle } from '../../../packages/store/src/__tests__/support/plaintext-scan';
 import type { SealedMember } from '../../hosted-bot-collaboration/src/e2ee-member.test-support';
 import { CANARY_METHODS, decodeCanaryRpc, encodeCanaryRpc, type CanaryCloud } from '../../hosted-bot-collaboration/src/canary-cloud.test-support';
 import { openHostedDevice } from '../../hosted-bot-collaboration/src/hosted-device.test-support';
@@ -82,8 +82,8 @@ export async function runDeployedCanary(config: CanaryConfig, nodeLogs: () => st
   const pool = createByokPool({ connectionString: config.postgresUrl, max: 4 });
   const tenant = tenantId(`canary-${randomUUID()}`), clock = { now: () => new Date() };
   const objectStorage = { ...config.storage, signingClock: clock };
-  // Reuse the installed dataplane signer without adding an example dependency.
-  const require = createRequire(import.meta.resolve('@byok-sdk/cloud-dataplane'));
+  // Reuse the installed store signer without adding an example dependency.
+  const require = createRequire(import.meta.resolve('@byok-sdk/store'));
   const { AwsClient } = require('aws4fetch') as { AwsClient: new (options: Record<string, unknown>) => ObjectStorageScope['client'] };
   const storage: ObjectStorageScope = { bucket: objectStorage.bucket, config: objectStorage,
     client: new AwsClient({ ...objectStorage, service: 's3', retries: 0 }) };

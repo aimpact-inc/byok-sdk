@@ -1,4 +1,4 @@
-import { DEFAULT_SECRET_SERVICE_PREFIX } from '@byok-sdk/keys';
+import { DEFAULT_SECRET_SERVICE_PREFIX } from '@byok-sdk/platform';
 
 /** Selects a local data profile, so a test build never shares stores or keychain entries with the installed app. */
 export const PROFILE_ENV = 'BYOK_PROFILE';

@@ -1,6 +1,19 @@
-import { canonical, hash } from '@byok-sdk/server/execution-core/canonical';
-import { isOccurrenceIntentKey, occurrenceIntentKey, routineWakeKey, taskId as taskIdOf, validateJson, validateRetry, type Conclusion, type Intent, type Json, type Occurrence, type RetryPolicy, type Routine,
-  type RoutineDefinition } from '@byok-sdk/server/execution-core';
+import { canonical, hash } from '@byok-sdk/kernel';
+import {
+  type Conclusion,
+  type Intent,
+  type Json,
+  type Occurrence,
+  type RetryPolicy,
+  type Routine,
+  type RoutineDefinition,
+  isOccurrenceIntentKey,
+  occurrenceIntentKey,
+  routineWakeKey,
+  taskId as taskIdOf,
+  validateJson,
+  validateRetry,
+} from '@byok-sdk/host';
 import type { CollaborationState } from './model.js';
 import { DEVICE_SWITCHING } from './rules/sync.js';
 

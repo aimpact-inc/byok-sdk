@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseHTML } from 'linkedom';
-import type { HarnessInfo } from '@byok-sdk/protocol';
+import type { HarnessInfo } from '@byok-sdk/wire';
 import { describe, expect, it, vi } from 'vitest';
 
 const pagePath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public', 'index.html');

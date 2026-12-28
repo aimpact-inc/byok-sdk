@@ -5,21 +5,19 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, expect, it, vi } from 'vitest';
-import { tenantId } from '@byok-sdk/core';
+import { tenantId } from '@byok-sdk/kernel';
+import { type ExecutionTemplate, type LedgerState, enqueue } from '@byok-sdk/host';
+import { MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host';
 import {
-  CompactVetoError,
-  enqueue,
-  hash,
-  HostLedger,
-  HostStoreFormatError,
-  MIN_TOMBSTONE_RETENTION_MS,
-  RetiredIntentIdentityError,
   type AgentMessageInput,
+  CompactVetoError,
   type CompactionResult,
   type ExecutionServer,
-  type ExecutionTemplate,
-  type LedgerState,
-} from '@byok-sdk/server/execution-core';
+  HostLedger,
+  HostStoreFormatError,
+  RetiredIntentIdentityError,
+} from '@byok-sdk/host/node';
+import { hash } from '@byok-sdk/kernel';
 import { botLedgerOptions, K8_FORMAT, turnIntentRetired } from '../compaction';
 import { BotCollaboration, type BotOptions } from '../host';
 import { template as baseTemplate } from '../k4-fixtures.test-support';

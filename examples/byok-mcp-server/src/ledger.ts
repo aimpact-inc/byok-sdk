@@ -2,9 +2,9 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { closeSync, lstatSync, mkdirSync, openSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
-import { readSqliteFileUnchanged, sqliteOpenPath } from '@byok-sdk/core/sqlite-node';
-import type { ByokServer } from '@byok-sdk/server';
-import { AgentRefSchema } from '@byok-sdk/protocol';
+import { readSqliteFileUnchanged, sqliteOpenPath } from '@byok-sdk/store/sqlite';
+import type { ByokServer } from '@byok-sdk/host/node';
+import { AgentRefSchema } from '@byok-sdk/wire';
 import { BetaError, WINDOW_MS, agentScope, canonicalJson, freeze, hash, invalid, keySpec, runtimeTarget, taskArguments, text,
   type Caller, type KeyInfo, type KeySpec, type QuotaSnapshot, type RoutineReservation, type Scope, type TaskArguments,
   type TaskBinding, type TaskReservation } from './model';

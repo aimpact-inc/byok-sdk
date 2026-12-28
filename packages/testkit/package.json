@@ -28,7 +28,8 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@byok-sdk/core": "workspace:*",
-    "@byok-sdk/protocol": "workspace:*"
+    "@byok-sdk/kernel": "workspace:*",
+    "@byok-sdk/store": "workspace:*",
+    "@byok-sdk/wire": "workspace:*"
   }
 }

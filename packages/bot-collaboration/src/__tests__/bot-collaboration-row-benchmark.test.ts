@@ -3,15 +3,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { tenantId } from '@byok-sdk/core';
-import { createEnvelope } from '@byok-sdk/protocol';
-import {
-  hash,
-  HostLedger,
-  type ExecutionServer,
-  type ExtensionRowMetrics,
-  type Json,
-} from '@byok-sdk/server/execution-core';
+import { tenantId } from '@byok-sdk/kernel';
+import { createEnvelope } from '@byok-sdk/wire';
+import type { Json } from '@byok-sdk/host';
+import { type ExecutionServer, HostLedger } from '@byok-sdk/host/node';
+import { hash } from '@byok-sdk/kernel';
+import type { ExtensionRowMetrics } from '@byok-sdk/store/sqlite';
 import { BotCollaboration } from '../host.js';
 import { botLedgerOptions } from '../compaction.js';
 import { addTurn, stateOf } from '../model.js';
@@ -36,7 +33,13 @@ import { terminalSummaryText } from '../rules/terminal-facts.js';
 import { botHistory, botTurnInstruction, historyRowFromTurn } from '../rules/context.js';
 import { clearMainThreadContext } from '../rules/thread-actions.js';
 import { openAskCountForThread, threadQueueLoad } from '../rules/turn.js';
-import { CARD_UNKNOWN_FIND_MS, expireCard, recordCardLaterOutcome, settleCardRun, validateCardClaim } from '../rules/cards.js';
+import {
+  LATER_MS,
+  expireCard,
+  recordCardLaterOutcome,
+  settleCardRun,
+  validateCardClaim,
+} from '../rules/cards.js';
 import { commitCommand, decideCommand } from '../rules/commands.js';
 import { applyTurnOutcome } from '../rules/outcome.js';
 import { expireQuestions, questionDue } from '../rules/questions.js';
@@ -839,8 +842,8 @@ describe('GK4B-005: production BotCollaboration 10x-history constant row-read/wr
       runEnd: 'deadline' as const,
       outcome: { kind: 'unknown' as const, end: 'deadline' as const, at: now, later: { kind: 'open' as const } },
     };
-    expect(recordCardLaterOutcome(unknownCard, { result: { sent: true } }, now + CARD_UNKNOWN_FIND_MS)).toBe(false);
-    expect(unknownCard.outcome).toEqual({ kind: 'unknown', end: 'deadline', at: now, later: { kind: 'not_found_out', at: now + CARD_UNKNOWN_FIND_MS } });
+    expect(recordCardLaterOutcome(unknownCard, { result: { sent: true } }, now + LATER_MS)).toBe(false);
+    expect(unknownCard.outcome).toEqual({ kind: 'unknown', end: 'deadline', at: now, later: { kind: 'not_found_out', at: now + LATER_MS } });
   });
 
   it('#648 (GK4B2-010): pre-stop PendingCard whose prepareCard finishes after suspend+resume is dropped silently without creating a Card', async () => {
@@ -1556,17 +1559,17 @@ describe('GK4B-005: production BotCollaboration 10x-history constant row-read/wr
 
     // Before cutoff: card is in `unknown` place and `wakingRows`.
     expect(readK8UnknownCards(ledger).map(c => c.id)).toEqual(['c-late-24h']);
-    expect(ledger.readRows(tx => tx.wakingRows('k8.card', BigInt(now + CARD_UNKNOWN_FIND_MS)))).toHaveLength(1);
+    expect(ledger.readRows(tx => tx.wakingRows('k8.card', BigInt(now + LATER_MS)))).toHaveLength(1);
 
     // At 24h cutoff: recordK8CardLaterOutcome returns false AND persists `not_found_out`, clearing `wake` & `unknown` place, with NO `:learned` projection!
-    const ok = recordK8CardLaterOutcome(ledger, 'c-late-24h', { result: { sent: true } }, now + CARD_UNKNOWN_FIND_MS);
+    const ok = recordK8CardLaterOutcome(ledger, 'c-late-24h', { result: { sent: true } }, now + LATER_MS);
     expect(ok).toBe(false);
     expect(readK8UnknownCards(ledger)).toEqual([]);
-    expect(ledger.readRows(tx => tx.wakingRows('k8.card', BigInt(now + CARD_UNKNOWN_FIND_MS * 2)))).toEqual([]);
+    expect(ledger.readRows(tx => tx.wakingRows('k8.card', BigInt(now + LATER_MS * 2)))).toEqual([]);
     const persisted = stateOf(ledger.snapshot().application).cards['c-late-24h']!;
     expect(persisted.outcome).toEqual({
       kind: 'unknown', end: 'deadline', at: now,
-      later: { kind: 'not_found_out', at: now + CARD_UNKNOWN_FIND_MS },
+      later: { kind: 'not_found_out', at: now + LATER_MS },
     });
     expect(Object.values(ledger.snapshot().outbox).some(o => o.kind === 'projection' && o.id === 'card:c-late-24h:learned')).toBe(false);
 

@@ -1,4 +1,4 @@
-import type { McpServerToolDefinition } from '@byok-sdk/client/mcp-server';
+import type { McpServerToolDefinition } from '@byok-sdk/device/mcp-server';
 import type { RemoteBridgeHost } from './remote-bridge.ts';
 import type { InboundMcpScopeSpec, ProductAccountState } from './view-types.ts';
 

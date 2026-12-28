@@ -1,4 +1,4 @@
-import { assertNpmCoreClosure, assertSingleVersionSet } from './install-graph.mjs';
+import { assertNpmKernelClosure, assertSingleVersionSet, smokeInstallDependencies } from './install-graph.mjs';
 import { readRegistryExpectations, runtimeDependencyMetadata } from './registry-contract.mjs';
 import { nodeNextConsumerProbe, typesBearingEntries } from './node-next-consumer-probe.mjs';
 import { assertNoStorePaths } from './published-store-paths.mjs';
@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   assertInstalledPiRuntime, iterateTarballFiles, parsePiRuntimeIdentity, PI_DEPENDENCY_SPECIFIER, readLockedPiClosure,
@@ -17,30 +17,43 @@ import {
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 
 // Version authority: the manifests, never a constant here. The release train
-// version is whatever packages/core ships, every packed package (keys included)
-// carries it, and the pi pin comes from packages/client, parsed by the one
-// shared Pi runtime identity reader. Every assertion below compares against
-// these derived values.
+// version is whatever packages/kernel ships, every packed package carries it,
+// and the pi pin comes from packages/worker, parsed by the one shared Pi
+// runtime identity reader. Every assertion below compares against these derived values.
 const exactReleaseVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
-const releaseVersion = JSON.parse(readFileSync(path.join(repoRoot, 'packages/core/package.json'), 'utf8')).version;
+const releaseVersion = JSON.parse(readFileSync(path.join(repoRoot, 'packages/kernel/package.json'), 'utf8')).version;
 const piRuntime = parsePiRuntimeIdentity(
-  JSON.parse(readFileSync(path.join(repoRoot, 'packages/client/package.json'), 'utf8')),
+  JSON.parse(readFileSync(path.join(repoRoot, 'packages/worker/package.json'), 'utf8')),
+  'packages/worker/package.json',
 );
 if (typeof releaseVersion !== 'string' || !exactReleaseVersion.test(releaseVersion)) {
-  throw new Error('packages/core/package.json: version must be an exact SemVer release train version');
+  throw new Error('packages/kernel/package.json: version must be an exact SemVer release train version');
 }
 const packages = [
-  { name: '@byok-sdk/core', directory: 'packages/core' },
-  { name: '@byok-sdk/protocol', directory: 'packages/protocol' },
-  { name: '@byok-sdk/server', directory: 'packages/server' },
-  { name: '@byok-sdk/cloud', directory: 'packages/cloud' },
-  { name: '@byok-sdk/client', directory: 'packages/client' },
-  { name: '@byok-sdk/cloud-dataplane', directory: 'packages/cloud-dataplane' },
-  { name: '@byok-sdk/market-data', directory: 'packages/market-data' },
+  { name: '@byok-sdk/kernel', directory: 'packages/kernel' },
+  { name: '@byok-sdk/wire', directory: 'packages/wire' },
+  { name: '@byok-sdk/platform', directory: 'packages/platform' },
+  { name: '@byok-sdk/runtime', directory: 'packages/runtime' },
+  { name: '@byok-sdk/store', directory: 'packages/store' },
+  { name: '@byok-sdk/worker', directory: 'packages/worker' },
+  { name: '@byok-sdk/device', directory: 'packages/device' },
+  { name: '@byok-sdk/host', directory: 'packages/host' },
+  { name: '@byok-sdk/cli', directory: 'packages/cli' },
   { name: '@byok-sdk/bot-collaboration', directory: 'packages/bot-collaboration' },
+  { name: '@byok-sdk/market-data', directory: 'packages/market-data' },
   { name: '@byok-sdk/watch-worker', directory: 'packages/watch-worker' },
-  { name: '@byok-sdk/keys', directory: 'packages/keys' },
 ];
+const cliClosurePackageNames = new Set([
+  '@byok-sdk/cli',
+  '@byok-sdk/device',
+  '@byok-sdk/host',
+  '@byok-sdk/kernel',
+  '@byok-sdk/platform',
+  '@byok-sdk/runtime',
+  '@byok-sdk/store',
+  '@byok-sdk/wire',
+  '@byok-sdk/worker',
+]);
 const registryExpectations = readRegistryExpectations(repoRoot, packages.map(({ name }) => name));
 const expectedPackageVersions = Object.fromEntries(
   packages.map(({ name }) => [name, releaseVersion]),
@@ -162,13 +175,6 @@ function assertTarballInternalEdges(tarballPath, packageName, expectedPackageVer
   if (packed.version !== expectedPackageVersion) {
     throw new Error(`${path.basename(tarballPath)}: packed version is ${packed.version}, expected ${expectedPackageVersion}`);
   }
-  if (packageName === '@byok-sdk/keys' && packed.dependencies?.['@byok-sdk/core'] !== releaseVersion) {
-    throw new Error(
-      `${path.basename(tarballPath)}: packed keys dependency @byok-sdk/core is ` +
-        `${packed.dependencies?.['@byok-sdk/core'] ?? '(missing)'}, expected ${releaseVersion}; ` +
-        'the artifact must carry a published core version, not a workspace override',
-    );
-  }
   for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies']) {
     for (const [dependency, range] of Object.entries(packed[field] ?? {})) {
       if (dependency.startsWith('@byok-sdk/')) {
@@ -184,7 +190,7 @@ function assertTarballInternalEdges(tarballPath, packageName, expectedPackageVer
   console.log(`[release-pack] ${path.basename(tarballPath)} internal @byok-sdk edges all pin ${releaseVersion}`);
 }
 
-
+// Proves the guard above on a real registry artifact: keys 0.2.0 was published with a stale core edge.
 function runStaleKeysEdgeNegativeControl() {
   const fixturePath = path.join(repoRoot, 'scripts', 'release', 'fixtures', 'keys-0.2.0-stale-core-edge.json');
   let fixture;
@@ -217,7 +223,7 @@ function runStaleKeysEdgeNegativeControl() {
     } catch (error) {
       rejection = error instanceof Error ? error.message : String(error);
     }
-    const expected = `packed keys dependency @byok-sdk/core is ${staleCoreVersion}, expected ${releaseVersion}`;
+    const expected = `dependencies.@byok-sdk/core is ${staleCoreVersion}, expected ${releaseVersion}`;
     if (!rejection?.includes(expected)) {
       throw new Error(`${fixturePath}: stale keys edge was not rejected as expected; got ${rejection ?? '(no rejection)'}`);
     }
@@ -228,8 +234,190 @@ function runStaleKeysEdgeNegativeControl() {
 }
 
 if (process.argv.includes('--self-test-stale-keys-edge')) {
-  runStaleKeysEdgeNegativeControl();
+  try {
+    runStaleKeysEdgeNegativeControl();
+  } finally {
+    if (ephemeralRoot) rmSync(ephemeralRoot, { recursive: true, force: true });
+  }
   process.exit(0);
+}
+
+/**
+ * Clean `@byok-sdk/cli` install leg: installs ONLY the `@byok-sdk/cli` tarball
+ * closure (explicitly excluding `@byok-sdk/bot-collaboration`, `market-data`,
+ * and `watch-worker`) and proves `byok-agent --version`, `config check`,
+ * `runtimes`, and `start` work without `@byok-sdk/bot-collaboration` installed.
+ */
+async function runCleanCliInstallSmoke(tarballs) {
+  // The default Darwin TMPDIR can exceed the socket budget before the daemon starts.
+  const cliOnlyDir = mkdtempSync(path.join(process.platform === 'darwin' ? '/tmp' : os.tmpdir(), 'byok-release-cli-only-'));
+  try {
+    const cliArtifactsDir = path.join(cliOnlyDir, 'artifacts');
+    mkdirSync(cliArtifactsDir);
+    const cliTarballs = tarballs.filter((entry) => cliClosurePackageNames.has(entry.package));
+    for (const entry of cliTarballs) {
+      copyFileSync(path.join(outDir, entry.file), path.join(cliArtifactsDir, entry.file));
+    }
+    const cliDependencies = Object.fromEntries(
+      cliTarballs.map((entry) => [entry.package, `file:./artifacts/${entry.file}`]),
+    );
+    writeFileSync(
+      path.join(cliOnlyDir, 'package.json'),
+      `${JSON.stringify({ name: 'byok-release-cli-only-smoke', private: true, type: 'module', dependencies: cliDependencies }, null, 2)}\n`,
+    );
+    run(npmInvocation.command, [...npmInvocation.prefix, 'install', '--ignore-scripts', '--no-audit', '--no-fund'], cliOnlyDir);
+    if (existsSync(path.join(cliOnlyDir, 'node_modules', '@byok-sdk', 'bot-collaboration'))) {
+      throw new Error('clean @byok-sdk/cli install unexpectedly pulled in @byok-sdk/bot-collaboration');
+    }
+    const cliExpectedVersions = Object.fromEntries(cliTarballs.map((entry) => [entry.package, entry.version]));
+    assertSingleVersionSet(cliOnlyDir, cliExpectedVersions, 'release-pack-cli-only');
+
+    const installedCliBin = path.join(cliOnlyDir, 'node_modules', '@byok-sdk', 'cli', 'dist', 'bin', 'byok-agent.js');
+    const cleanHome = path.join(cliOnlyDir, 'clean-home');
+    const storeDir = path.join(cliOnlyDir, 'store');
+    mkdirSync(cleanHome);
+    const configPath = path.join(cliOnlyDir, 'agent-config.json');
+    writeFileSync(
+      configPath,
+      `${JSON.stringify({
+        productId: 'byok-clean-cli-smoke',
+        productName: 'BYOK Clean CLI Smoke',
+        deviceName: 'clean-cli-smoke',
+        // The standalone install starts before its first pairing (docs/spec.md, service enrollment).
+        serviceEnrollment: { enabled: true },
+        serverUrl: 'http://127.0.0.1:1',
+        storeDir,
+        runtimeAllowlist: ['pi'],
+        runtimeEnvironment: { base: 'allowlist' },
+      }, null, 2)}\n`,
+    );
+    const baseEnv = {
+      ...process.env,
+      HOME: cleanHome,
+      USERPROFILE: cleanHome,
+      APPDATA: cleanHome,
+      HTTP_PROXY: 'http://127.0.0.1:1',
+      HTTPS_PROXY: 'http://127.0.0.1:1',
+    };
+
+    const versionRun = spawnSync(nodeBin, [installedCliBin, '--version'], {
+      cwd: cliOnlyDir,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...baseEnv, BYOK_CONFIG: path.join(cleanHome, 'must-not-be-read.json') },
+    });
+    if (versionRun.status !== 0 || versionRun.stdout !== `${releaseVersion}\n` || versionRun.stderr !== '') {
+      throw new Error(
+        `clean CLI byok-agent --version failed (${versionRun.status}): stdout=${JSON.stringify(versionRun.stdout)} stderr=${JSON.stringify(versionRun.stderr)}`,
+      );
+    }
+
+    const configCheckRun = spawnSync(nodeBin, [installedCliBin, 'config', 'check', '--json', '--config', configPath], {
+      cwd: cliOnlyDir,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: baseEnv,
+    });
+    if (configCheckRun.status !== 0) {
+      throw new Error(`clean CLI byok-agent config check failed (${configCheckRun.status})\n${configCheckRun.stdout}${configCheckRun.stderr}`);
+    }
+    const configCheckReport = JSON.parse(configCheckRun.stdout);
+    if (configCheckReport.ok !== true) {
+      throw new Error(`clean CLI byok-agent config check returned ok !== true: ${configCheckRun.stdout}`);
+    }
+
+    const runtimesRun = spawnSync(nodeBin, [installedCliBin, 'runtimes', '--config', configPath], {
+      cwd: cliOnlyDir,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: baseEnv,
+    });
+    if (runtimesRun.status !== 0) {
+      throw new Error(`clean CLI byok-agent runtimes failed (${runtimesRun.status})\n${runtimesRun.stdout}${runtimesRun.stderr}`);
+    }
+
+    await new Promise((resolve, reject) => {
+      const child = spawn(nodeBin, [installedCliBin, 'start', '--config', configPath], {
+        cwd: cliOnlyDir,
+        env: baseEnv,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      let stdout = '';
+      let stderr = '';
+      let stopping = false;
+      const timer = setTimeout(() => {
+        child.kill('SIGKILL');
+        reject(new Error(`clean CLI byok-agent start timed out waiting for daemon-started\nstdout:\n${stdout}\nstderr:\n${stderr}`));
+      }, 20_000);
+      child.stdout.on('data', (chunk) => {
+        stdout += chunk.toString();
+        if (!stopping && stdout.includes('"kind":"daemon-started"')) {
+          stopping = true;
+          child.kill('SIGTERM');
+        }
+      });
+      child.stderr.on('data', (chunk) => { stderr += chunk.toString(); });
+      child.once('error', (error) => { clearTimeout(timer); reject(error); });
+      child.once('close', (code, signal) => {
+        clearTimeout(timer);
+        if (!stopping) {
+          reject(new Error(`clean CLI byok-agent start exited (${code}/${signal}) before daemon-started\nstdout:\n${stdout}\nstderr:\n${stderr}`));
+          return;
+        }
+        if (code !== 0 && !(process.platform === 'win32' && signal === 'SIGTERM')) {
+          reject(new Error(`clean CLI byok-agent start exited (${code}/${signal}) after SIGTERM\nstdout:\n${stdout}\nstderr:\n${stderr}`));
+          return;
+        }
+        resolve();
+      });
+    });
+    console.log('[release-pack] clean @byok-sdk/cli install without @byok-sdk/bot-collaboration passed (--version, config check, runtimes, start)');
+  } finally {
+    rmSync(cliOnlyDir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * An isolated linker gives each package only the dependencies that it declares.
+ * The daemon and the adapters resolve the helper scripts of cli from platform,
+ * so platform must reach cli in such an install too. Resolves; starts nothing.
+ */
+function runIsolatedHelperInstallSmoke(tarballs) {
+  const directory = mkdtempSync(path.join(os.tmpdir(), 'byok-release-isolated-'));
+  try {
+    const files = Object.fromEntries(tarballs.filter((entry) => cliClosurePackageNames.has(entry.package))
+      .map((entry) => [entry.package, `file:${path.join(outDir, entry.file)}`]));
+    const direct = ['@byok-sdk/cli', '@byok-sdk/device', '@byok-sdk/worker'];
+    writeFileSync(path.join(directory, 'package.json'), `${JSON.stringify({
+      name: 'byok-release-isolated-smoke', private: true, workspaces: ['app'], overrides: files,
+    }, null, 2)}\n`);
+    // In a workspace app, no parent folder of the linked platform package holds cli.
+    const app = path.join(directory, 'app');
+    mkdirSync(app);
+    writeFileSync(path.join(app, 'package.json'), `${JSON.stringify({
+      name: 'app', private: true, type: 'module', dependencies: Object.fromEntries(direct.map((name) => [name, files[name]])),
+    }, null, 2)}\n`);
+    // Without this, bun also links every package into a shared directory, which hides an undeclared edge.
+    writeFileSync(path.join(directory, 'bunfig.toml'), '[install]\nhoistPattern = []\n');
+    run(bunBin, ['install', '--linker', 'isolated', '--ignore-scripts'], directory);
+    writeFileSync(path.join(app, 'resolve.mjs'), `import assert from 'node:assert/strict';
+import { existsSync, realpathSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+const worker = realpathSync('node_modules/@byok-sdk/worker/package.json');
+assert.equal(existsSync('node_modules/@byok-sdk/platform'), false, 'the install is not isolated');
+const platform = createRequire(worker).resolve('@byok-sdk/platform/package.json').replace(/package\\.json$/, 'dist/index.js');
+const { resolveSdkReservedHelperBin, sdkReservedHelperKinds } = await import(pathToFileURL(platform).href);
+for (const kind of sdkReservedHelperKinds) {
+  const { args } = resolveSdkReservedHelperBin(kind);
+  assert.equal(existsSync(args[0]), true, kind + ': ' + args[0]);
+}
+console.log('[release-pack] isolated install resolves ' + sdkReservedHelperKinds.length + ' helper scripts');
+`);
+    console.log(run(nodeBin, ['resolve.mjs'], app));
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 }
 
 // sourceGitSha must identify the exact artifact contents: refuse to pack a dirty worktree.
@@ -269,7 +457,7 @@ try {
     const expectedPackageVersion = expectedPackageVersions[packageName];
     assertTarballInternalEdges(tarballPath, packageName, expectedPackageVersion);
     assertNoStorePaths(packageName, iterateTarballFiles(tarballPath));
-    if (packageName === '@byok-sdk/cloud-dataplane') {
+    if (packageName === '@byok-sdk/store') {
       migrationFiles = assertTarballCarriesMigrations(tarballPath);
     }
     tarballs.push({
@@ -298,19 +486,7 @@ try {
     for (const entry of tarballs) {
       copyFileSync(path.join(outDir, entry.file), path.join(smokeArtifactsDir, entry.file));
     }
-    // The smoke imports every entry, so it installs what a consumer of every entry
-    // installs: the optional peers too (#1845: vitest and @hono/node-server for
-    // @byok-sdk/bot-collaboration/testing/host), at the spec each packed manifest declares.
-    const dependencies = Object.fromEntries(
-      tarballs.map((entry) => [entry.package, `file:./artifacts/${entry.file}`]),
-    );
-    for (const entry of tarballs) {
-      const packed = JSON.parse(readTarballEntry(path.join(outDir, entry.file), 'package/package.json').toString('utf8'));
-      for (const [name, spec] of Object.entries(packed.peerDependencies ?? {})) {
-        if (dependencies[name] !== undefined && dependencies[name] !== spec) throw new Error(`${name}: packed manifests declare different peer specs`);
-        dependencies[name] = spec;
-      }
-    }
+    const dependencies = smokeInstallDependencies(tarballs);
     writeFileSync(
       path.join(smokeDir, 'package.json'),
       `${JSON.stringify({ name: 'byok-release-smoke', private: true, type: 'module', dependencies }, null, 2)}\n`,
@@ -325,13 +501,13 @@ try {
         `import path from 'node:path';\n` +
         `const require = createRequire(import.meta.url);\n` +
         `for (const name of ${JSON.stringify(smokeImports.node)}) await import(name);\n` +
-        `const { buildRuntimeEnvironment } = await import('@byok-sdk/client/adapters');\n` +
+        `const { buildRuntimeEnvironment } = await import('@byok-sdk/worker');\n` +
         `Object.assign(process.env, { CLAUDECODE: '1', BYOK_TEST: 'secret', NODE_OPTIONS: '--trace-warnings' });\n` +
         `const { env: smokeEnv } = await buildRuntimeEnvironment({ base: 'allowlist', allow: ['NODE_OPTIONS'] });\n` +
         `assert.equal(smokeEnv.NODE_OPTIONS, '--trace-warnings');\n` +
         `assert.equal('CLAUDECODE' in smokeEnv || 'BYOK_TEST' in smokeEnv, false);\n` +
         `for (const name of ['CLAUDECODE', 'BYOK_TEST', 'NODE_OPTIONS']) delete process.env[name];\n` +
-        `const { AgentHomeBusyError, AgentHomeManager } = await import('@byok-sdk/client');\n` +
+        `const { AgentHomeBusyError, AgentHomeManager } = await import('@byok-sdk/device');\n` +
         `const parallelRoot = mkdtempSync(path.join(tmpdir(), 'byok-packed-agent-session-'));\n` +
         `try {\n` +
         `  const manager = new AgentHomeManager({ hostStorageRoot: parallelRoot });\n` +
@@ -358,98 +534,70 @@ try {
         `  rmSync(parallelRoot, { recursive: true, force: true });\n` +
         `}\n` +
         `console.log('[release-pack] installed Agent sessions parallelize by session and serialize duplicates');\n` +
-        // The embedded-host memory subpath is the one entry whose VALUE is what
-        // it does not carry: an embedded product imports it precisely to avoid
-        // the daemon composition and the WebSocket transport the root entry
-        // pulls in. Proving that from the installed tarball is the only place
-        // the guarantee is real for a downstream consumer.
-        `const agentMemory = await import('@byok-sdk/client/agent-memory');\n` +
+        `const agentMemory = await import('@byok-sdk/device/agent-memory');\n` +
         `assert.equal(typeof agentMemory.AgentMemoryService, 'function');\n` +
         `assert.equal(typeof agentMemory.serveAgentMemoryMcpOverStdio, 'function');\n` +
         `assert.equal('connectControlClient' in agentMemory, false);\n` +
         `assert.equal('createDaemon' in agentMemory, false);\n` +
-        // Same argument for the assertion sub-path, and its value is likewise
-        // what it does NOT carry: a Host toolset server imports it precisely to
-        // request an assertion without the daemon graph — which drags
-        // `@modelcontextprotocol/client` and, through pi, `ajv`'s `new Function`
-        // provider in. Only the installed tarball proves that for a consumer.
-        `const assertionClient = await import('@byok-sdk/client/assertion-client');\n` +
+        `const assertionClient = await import('@byok-sdk/device/assertion-client');\n` +
         `assert.deepEqual(Object.keys(assertionClient).sort(), ['requestDeviceAssertion','requestTaskAssertion']);\n` +
-        `const assertionEntry = path.join('node_modules','@byok-sdk','client','dist','assertion-client','index.js');\n` +
+        `const assertionEntry = path.join('node_modules','@byok-sdk','device','dist','assertion-client','index.js');\n` +
         `const assertionSource = readFileSync(assertionEntry, 'utf8');\n` +
         `for (const needle of ['ajv','pi-coding-agent','@earendil-works','@modelcontextprotocol/client','new Function']) {\n` +
         `  assert.equal(assertionSource.includes(needle), false, assertionEntry + ' carries ' + needle);\n` +
         `}\n` +
-        // The MCP server core is the same argument a third time, and the
-        // sharpest: it is a SERVER a CSP-locked host spawns, and its whole
-        // reason to exist is that an SDK-reserved MCP server must not need
-        // `@modelcontextprotocol/sdk` (or anything that generates code) to
-        // answer a JSON-RPC line. The installed tarball is the only place that
-        // is true for a consumer.
-        `const mcpServer = await import('@byok-sdk/client/mcp-server');\n` +
+        `const mcpServer = await import('@byok-sdk/device/mcp-server');\n` +
         `assert.equal(typeof mcpServer.serveMcpOverStdio, 'function');\n` +
         `assert.deepEqual([...mcpServer.MCP_SERVER_SUPPORTED_PROTOCOL_VERSIONS], ['2025-11-25','2025-06-18','2024-11-05']);\n` +
-        `const mcpServerEntry = path.join('node_modules','@byok-sdk','client','dist','mcp-server','index.js');\n` +
+        `const mcpServerEntry = path.join('node_modules','@byok-sdk','device','dist','mcp-server','index.js');\n` +
         `const mcpServerSource = readFileSync(mcpServerEntry, 'utf8');\n` +
         `for (const needle of ['ajv','pi-coding-agent','@earendil-works','@modelcontextprotocol/client','@modelcontextprotocol/sdk','new Function']) {\n` +
         `  assert.equal(mcpServerSource.includes(needle), false, mcpServerEntry + ' carries ' + needle);\n` +
         `}\n` +
-        // A single-file product builds its Pi asset root from this installed
-        // tree. npm hoisting differs from the workspace linker, so only the
-        // installed tarball proves that the helper finds pi and its photon file.
-        `const { copyPiRuntimeAssets } = await import('@byok-sdk/client');\n` +
+        `const { copyPiRuntimeAssets } = await import('@byok-sdk/worker');\n` +
         `const piAssets = mkdtempSync(path.join(tmpdir(), 'byok-packed-pi-assets-'));\n` +
         `try {\n` +
         `  const files = await copyPiRuntimeAssets({ outDir: piAssets, form: 'interpreter+bundle' });\n` +
         `  for (const file of ['package.json','photon_rs_bg.wasm','dist/core/export-html/template.html','extensions/rpiv-todo/2.15.0/manifest.json']) assert.ok(files.includes(file), file);\n` +
-        `  assert.equal(JSON.parse(readFileSync(path.join(piAssets, 'package.json'), 'utf8')).version, require('@byok-sdk/client/package.json').byok.piRuntimePin);\n` +
+        `  assert.equal(JSON.parse(readFileSync(path.join(piAssets, 'package.json'), 'utf8')).version, require('@byok-sdk/worker/package.json').byok.piRuntimePin);\n` +
         `} finally {\n` +
         `  rmSync(piAssets, { recursive: true, force: true });\n` +
         `}\n` +
         `console.log('[release-pack] installed copyPiRuntimeAssets builds a Pi asset root');\n` +
-        `for (const [name, version] of [['@byok-sdk/core','${releaseVersion}'],['@byok-sdk/protocol','${releaseVersion}'],['@byok-sdk/client','${releaseVersion}'],['@byok-sdk/server','${releaseVersion}'],['@byok-sdk/cloud','${releaseVersion}'],['@byok-sdk/cloud-dataplane','${releaseVersion}'],['@byok-sdk/market-data','${releaseVersion}'],['@byok-sdk/bot-collaboration','${releaseVersion}'],['@byok-sdk/watch-worker','${releaseVersion}'],['@byok-sdk/keys','${releaseVersion}']]) {\n` +
+        `for (const [name, version] of ${JSON.stringify(packages.map(({ name }) => [name, releaseVersion]))}) {\n` +
         `  const manifest = require(name + '/package.json');\n` +
         `  assert.equal(manifest.version, version, name);\n` +
         `}\n` +
-        `const keysManifest = require('@byok-sdk/keys/package.json');\n` +
-        `assert.equal(keysManifest.dependencies?.['@byok-sdk/core'], '${releaseVersion}');\n` +
-        `assert.notEqual(keysManifest.dependencies?.['@byok-sdk/core'], 'workspace:*');\n` +
-        // The other half of the release-asset guarantee: the tarball check above
-        // proves the bytes are IN the package, this proves the installed package
-        // can point a runner at them without any source checkout in reach.
-        `const { migrationsDir } = await import('@byok-sdk/cloud-dataplane');\n` +
+        `const { migrationsDir } = await import('@byok-sdk/store/postgres/migrate');\n` +
         `const migrations = migrationsDir();\n` +
         `assert.equal(statSync(migrations).isDirectory(), true, migrations);\n` +
         `assert.deepEqual(readdirSync(migrations).sort(), ${JSON.stringify([...migrationFiles].sort())});\n` +
-        // The sealed-payload subpath bundle imports `ByokCoreError` from the
-        // package root by name. Only the installed tarball proves that this
-        // self-reference resolves, and that both entries share one error class.
-        `const sealedPayload = await import('@byok-sdk/core/sealed-payload');\n` +
-        `const { isCoreError } = await import('@byok-sdk/core');\n` +
+        `const sealedPayload = await import('@byok-sdk/wire/sealed-payload');\n` +
+        `const { isCoreError } = await import('@byok-sdk/kernel');\n` +
         `const sealedError = await sealedPayload.openSealedContent({ maxContentLength: -1 }).catch((error) => error);\n` +
         `assert.equal(isCoreError(sealedError, 'sealed_secret_invalid'), true, String(sealedError));\n` +
-        `console.log('[release-pack] @byok-sdk/core/sealed-payload imports and throws the root ByokCoreError');\n` +
+        `console.log('[release-pack] @byok-sdk/wire/sealed-payload imports and throws the @byok-sdk/kernel ByokCoreError');\n` +
         `console.log('[release-pack] isolated imports OK');\n`,
     );
     run(nodeBin, ['smoke.mjs'], smokeDir);
     await nodeNextConsumerProbe(smokeDir, typesBearingEntries(repoRoot, smokeImports));
     // The multi-tenant smokes drive the installed cloud over the SQLite Host's stores, which no package exports.
     run(bunBin, ['build', '--target=node', '--external', '@byok-sdk/*',
-      path.join(repoRoot, 'packages/server/src/__tests__/cloud/support/open-sqlite-cloud.ts'),
+      path.join(repoRoot, 'packages/host/src/__tests__/cloud/support/open-sqlite-cloud.ts'),
       '--outfile', path.join(smokeDir, 'sqlite-cloud.mjs')]);
     copyFileSync(path.join(repoRoot, 'scripts/release/execution-submit-smoke.mjs'), path.join(smokeDir, 'execution-submit-smoke.mjs'));
     run(nodeBin, ['execution-submit-smoke.mjs'], smokeDir);
     // #1104: the packaging plugin builds and runs single-file bundles from the installed tarballs.
     copyFileSync(path.join(repoRoot, 'scripts/release/packaging-plugin-smoke.mjs'), path.join(smokeDir, 'packaging-plugin-smoke.mjs'));
-    const esbuildMain = createRequire(path.join(repoRoot, 'packages/client/package.json')).resolve('esbuild');
+    const esbuildMain = createRequire(path.join(repoRoot, 'packages/cli/package.json')).resolve('esbuild');
     console.log(run(nodeBin, ['packaging-plugin-smoke.mjs', '--esbuild', esbuildMain], smokeDir));
     // Preserve the verifier's relative module graph in the isolated fixture.
     // These are test-oracle files, not a replacement runtime or mutable install evidence.
     for (const relative of [
       'scripts/release/pi-runtime-identity.mjs',
       'scripts/release/pi-launcher-smoke.mjs',
-      'packages/client/src/adapters/pi/official-pi-installation.mjs',
-      'packages/client/src/adapters/pi/official-pi-closure.json',
+      'packages/worker/src/adapters/pi/official-pi-installation.mjs',
+      'packages/worker/src/adapters/pi/official-pi-closure.json',
     ]) {
       const target = path.join(smokeDir, relative);
       mkdirSync(path.dirname(target), { recursive: true });
@@ -459,18 +607,19 @@ try {
     // the pinned Pi with extensions loaded); echo it instead of swallowing it.
     console.log(run(nodeBin, ['scripts/release/pi-launcher-smoke.mjs'], smokeDir));
     assertSingleVersionSet(smokeDir, expectedPackageVersions, 'release-pack');
-    assertNpmCoreClosure(JSON.parse(run(npmInvocation.command, [...npmInvocation.prefix, 'ls', '@byok-sdk/core', '--all', '--json'], smokeDir)), releaseVersion, 'release-pack');
-    const clientManifest = JSON.parse(readFileSync(path.join(smokeDir, 'node_modules', '@byok-sdk', 'client', 'package.json'), 'utf8'));
-    if (clientManifest.dependencies['@juicesharp/rpiv-todo'] !== undefined) throw new Error('packed client retained a second npm todo authority');
+    assertNpmKernelClosure(JSON.parse(run(npmInvocation.command, [...npmInvocation.prefix, 'ls', '@byok-sdk/kernel', '--all', '--json'], smokeDir)), releaseVersion, 'release-pack');
+    const workerManifest = JSON.parse(readFileSync(path.join(smokeDir, 'node_modules', '@byok-sdk', 'worker', 'package.json'), 'utf8'));
+    if (workerManifest.dependencies['@juicesharp/rpiv-todo'] !== undefined) throw new Error('packed worker retained a second npm todo authority');
     for (const bundledTodoInput of ['@juicesharp/rpiv-i18n', '@juicesharp/rpiv-config']) {
-      if (clientManifest.dependencies[bundledTodoInput] !== undefined) {
-        throw new Error(`packed client retained bundled todo build input ${bundledTodoInput} in runtime dependencies`);
+      if (workerManifest.dependencies[bundledTodoInput] !== undefined) {
+        throw new Error(`packed worker retained bundled todo build input ${bundledTodoInput} in runtime dependencies`);
       }
     }
-    console.log('[release-pack] client dependencies=' + Object.keys(clientManifest.dependencies).length +
-      '; delta from M1a: -rpiv-todo +typebox +official Pi closure (pi-ai, pi-agent-core, chord, pi-codemode, pi-mcp, pi-schema, pi-telemetry, pi-tui)');
+    console.log('[release-pack] worker dependencies=' + Object.keys(workerManifest.dependencies).length +
+      '; official Pi closure pinned in @byok-sdk/worker');
 
-    const installedAgentBin = path.join(smokeDir, 'node_modules', '@byok-sdk', 'client', 'dist', 'bin', 'byok-agent.js');
+    const cliManifest = JSON.parse(readFileSync(path.join(smokeDir, 'node_modules', '@byok-sdk', 'cli', 'package.json'), 'utf8'));
+    const installedAgentBin = path.join(smokeDir, 'node_modules', '@byok-sdk', 'cli', 'dist', 'bin', 'byok-agent.js');
     const emptyAgentHome = path.join(smokeDir, 'empty-agent-home');
     mkdirSync(emptyAgentHome);
     const missingAgentConfig = path.join(emptyAgentHome, 'must-not-be-read.json');
@@ -497,9 +646,9 @@ try {
           `${installedAgentVersion.stdout}${installedAgentVersion.stderr}`,
       );
     }
-    console.log(run(nodeBin, [path.join(repoRoot, 'packages/client/scripts/packed-agent-memory-helper-smoke.mjs'), smokeDir]));
-    console.log(run(nodeBin, [path.join(repoRoot, 'packages/client/scripts/packed-cli-mcp-smoke.mjs'), '--install-root', smokeDir]));
-    const expectedAgentVersionOutput = `${clientManifest.version}\n`;
+    console.log(run(nodeBin, [path.join(repoRoot, 'packages/platform/scripts/packed-agent-memory-helper-smoke.mjs'), smokeDir]));
+    console.log(run(nodeBin, [path.join(repoRoot, 'packages/cli/scripts/packed-cli-mcp-smoke.mjs'), '--install-root', smokeDir]));
+    const expectedAgentVersionOutput = `${cliManifest.version}\n`;
     if (installedAgentVersion.stdout !== expectedAgentVersionOutput || installedAgentVersion.stderr !== '') {
       throw new Error(
         `installed byok-agent --version reported stdout=${JSON.stringify(installedAgentVersion.stdout)} ` +
@@ -510,11 +659,11 @@ try {
     if (readdirSync(emptyAgentHome).length !== 0) {
       throw new Error('installed byok-agent --version touched the empty HOME despite being a zero-state command');
     }
-    if (clientManifest.dependencies?.[PI_DEPENDENCY_SPECIFIER] !== piRuntime.spec) {
-      throw new Error(`isolated client manifest must require pi ${piRuntime.spec}`);
+    if (workerManifest.dependencies?.[PI_DEPENDENCY_SPECIFIER] !== piRuntime.spec) {
+      throw new Error(`isolated worker manifest must require pi ${piRuntime.spec}`);
     }
-    if (clientManifest.optionalDependencies?.[PI_DEPENDENCY_SPECIFIER]) {
-      throw new Error('isolated client manifest must not make pi optional');
+    if (workerManifest.optionalDependencies?.[PI_DEPENDENCY_SPECIFIER]) {
+      throw new Error('isolated worker manifest must not make pi optional');
     }
     // The official package at the pinned version, and the isolated tree holds
     // exactly the direct Pi pins with the locked integrities. The indirect Pi
@@ -522,18 +671,20 @@ try {
     const piManifest = JSON.parse(readFileSync(path.join(smokeDir, 'node_modules', '@earendil-works', 'pi-coding-agent', 'package.json'), 'utf8'));
     if (piManifest.name !== piRuntime.packageName || piManifest.version !== piRuntime.version) {
       throw new Error(
-        `isolated client install resolved pi ${piManifest.name}@${piManifest.version}, expected ${piRuntime.packageName}@${piRuntime.version}`,
+        `isolated worker install resolved pi ${piManifest.name}@${piManifest.version}, expected ${piRuntime.packageName}@${piRuntime.version}`,
       );
     }
     const lockedPiClosure = readLockedPiClosure(readFileSync(path.join(repoRoot, 'bun.lock'), 'utf8'), piRuntime);
     assertInstalledPiRuntime(smokeDir, piRuntime, lockedPiClosure, 'release-pack', npmInvocation);
-    // #1927: the packed client carries the jiti seed of exactly the installed
+    // #1927: the packed worker carries the jiti seed of exactly the installed
     // pi-subagents and jiti, bound to bun.lock and the official Pi closure,
     // and a fresh execution from its copied asset root transforms nothing.
-    console.log(run(nodeBin, [path.join(repoRoot, 'packages/client/scripts/build-pi-jiti-seed.mjs'), '--verify-installed', smokeDir]));
+    console.log(run(nodeBin, [path.join(repoRoot, 'packages/worker/scripts/build-pi-jiti-seed.mjs'), '--verify-installed', smokeDir]));
   } finally {
     rmSync(smokeDir, { recursive: true, force: true });
   }
+  await runCleanCliInstallSmoke(tarballs);
+  runIsolatedHelperInstallSmoke(tarballs);
 
   const manifest = {
     schemaVersion: 3,

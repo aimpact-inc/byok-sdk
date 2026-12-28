@@ -15,7 +15,9 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@byok-sdk/client": "workspace:*"
+    "@byok-sdk/platform": "workspace:*",
+    "@byok-sdk/runtime": "workspace:*",
+    "@byok-sdk/worker": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^24",

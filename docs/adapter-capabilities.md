@@ -2,7 +2,7 @@
 
 This matrix describes BYOK's exposed adapter contract, not everything an
 upstream CLI might support. The production authority remains the immutable
-`RuntimeAdapter.descriptor.capabilities` snapshot in `@byok-sdk/client`.
+`RuntimeAdapter.descriptor.capabilities` snapshot in `@byok-sdk/runtime` / `@byok-sdk/worker`.
 This document and the conformance expectations are evidence of that contract;
 they are not a second runtime-selection registry.
 
@@ -34,14 +34,14 @@ A compiled Host
 the OpenCode, Grok, Antigravity and DSH reader paths, in its own executable. Its entry
 must call `runSdkReservedHelperCommand()` before it does anything else; it needs
 no other file and no Node beside it. A bundle that Node runs starts them from
-the installed `@byok-sdk/client`, so it keeps that package and its dependencies
+the installed `@byok-sdk/worker` / `@byok-sdk/cli`, so it keeps those packages and their dependencies
 on disk. Grok, Claude, Codex and DSH sessions retain the existing permission
 and process ownership paths.
 
 ## Capability matrix
 
 Generated from each adapter's capability constant
-(`packages/client/src/adapters/<id>/<id>-capabilities.ts`) by
+(`packages/worker/src/adapters/<id>/<id>-capabilities.ts`) by
 `bun run docs:capability-matrix`; do not edit the table by hand. The same values
 are each adapter's `descriptor.capabilities`, and the daemon reports them per
 runtime in `conn.hello` (`runtimes[].capabilities`, `harnesses[].capabilities`)
@@ -184,13 +184,13 @@ The daemon gates incoming steers on the claim's pre-open declaration.
 OpenCode enforces its own allow and deny rules. When it explicitly asks the
 client for permission, the unattended ACP client cancels that request.
 The daemon's `all` mode adds no preflight and conveys no new native grant.
-The [npm OAR qualification probe](../packages/client/src/__tests__/runtime-contract/opencode-npm/README.md)
+The [npm OAR qualification probe](../packages/worker/src/__tests__/runtime-contract/opencode-npm/README.md)
 checks this boundary on fresh and resumed sessions. The shipping adapter loads
 the public npm OAR runtime on demand. See the [Host upgrade notes](releases/host-upgrade-0.57.0.md#opencode-runtime).
-Its [built adapter check](../packages/client/src/__tests__/runtime-contract/opencode-npm/README.md#built-adapter)
+Its [built adapter check](../packages/worker/src/__tests__/runtime-contract/opencode-npm/README.md#built-adapter)
 also exercises error classification, model switching and catalog cleanup against
 published `@botiverse/oar`. Only a native provider rate limit can trigger a switch.
-The [installed package check](../packages/client/src/__tests__/runtime-contract/opencode-npm/README.md#installed-package-and-windows)
+The [installed package check](../packages/worker/src/__tests__/runtime-contract/opencode-npm/README.md#installed-package-and-windows)
 installs the actual SDK tarballs and pairs a daemon in ESM, CommonJS and Node SEA Hosts.
 An OpenCode interrupt bounds the wait for the native turn to end. It still
 waits for process cleanup before returning. A timely cancellation stays
@@ -224,7 +224,7 @@ sending the child then, and BYOK projects a `child_update` read then as
 `opencode/session/child_update/after_answer` with no events, which the adapter
 reports with a `console.warn` diagnostic (#2188). The turn stops reading at the
 root `turn_ended`, and the process tree is disposed. The
-[BYOK record observer](../packages/client/src/__tests__/runtime-contract/opencode-npm/README.md#child-updates-at-the-prompt-boundary)
+[BYOK record observer](../packages/worker/src/__tests__/runtime-contract/opencode-npm/README.md#child-updates-at-the-prompt-boundary)
 tracks that boundary in the BYOK relay before asynchronous event delivery. The
 [SDK live child-update run](researches/2026-11-14-opencode-2.3.0-live-child-update.md)
 (#2182) drove the real OpenCode 2.3.0 binary through `OpenCodeAdapter` on macOS
@@ -323,7 +323,7 @@ second registry.
   lacking `mcpLoopbackGateway: true` decline HTTP MCP offers before claim.
 - Shared `AcpDialect`: `AcpProjection`, `AcpBaseSession`,
   `verifyAdapterDetection`, and `startSessionWithCleanup`
-  (`packages/client/src/adapters/acp-dialect.ts`) unify ACP and OAR projection,
+  (`packages/worker/src/adapters/acp-dialect.ts`) unify ACP and OAR projection,
   verified detection reuse, owned process-tree disposal, interrupt settlement,
   and startup and scratch cleanup across `agy`, `OpenCode`, `Grok`, and
   `dsh`.
@@ -464,7 +464,7 @@ Trajectory evidence has its own Pi evidence; see
 
 An Agent home sets the execution's working directory and projected persona; it
 is not a promise that the runtime reads only that directory. The standard
-[environment builder](../packages/client/src/runtime/environment.ts) gives it the
+[environment builder](../packages/worker/src/runtime/environment.ts) gives it the
 user's login-shell environment except `CLAUDECODE` and `BYOK_*` (#1095). Paths such as `HOME`,
 `XDG_*`, `GROK_HOME` and `CODEX_HOME` are not reset by that builder. Task-scoped
 MCP configuration, a fresh native session, folder trust and filesystem permission
@@ -484,7 +484,7 @@ isolation bits the adapter declares `yes`.
 
 ### Claude: user-level configuration
 
-The [Claude adapter](../packages/client/src/adapters/claude/claude-adapter.ts)
+The [Claude adapter](../packages/worker/src/adapters/claude/claude-adapter.ts)
 adds task MCP servers with `--mcp-config`. By default it keeps the user's
 settings, deny rules, hooks, MCP servers, instruction files and auto memory. The evidence version is Claude Code 2.1.302;
 the adapter pins no Claude version. Claude's
@@ -617,7 +617,7 @@ Even with plugins disabled, eligible ChatGPT authentication can trigger a
 separate authenticated cloud-config request. See [custom-provider background
 services and evidence limits](researches/2026-10-28-codex-custom-provider-background-services.md).
 
-The [Codex adapter](../packages/client/src/adapters/codex/codex-adapter.ts)
+The [Codex adapter](../packages/worker/src/adapters/codex/codex-adapter.ts)
 starts the user's app server with the supplied environment. Native config remains
 in effect except for explicit adapter overrides such as sandbox and approval
 policy; `sandboxMode: 'inherit'` leaves even that sandbox choice to native config.
@@ -1009,7 +1009,7 @@ paths:
 
 ### Pi: user-level configuration
 
-The ordinary [Pi RPC host](../packages/client/src/bin/pi-rpc-host.ts) deliberately
+The ordinary [Pi RPC host](../packages/worker/src/bin/pi-rpc-host.ts) deliberately
 loads the user's extensions and skills beside SDK extensions. Its task MCP launch
 file does not disable the normal resource loader or all ambient context sources.
 Credential custody and environment filtering also do not establish prompt
@@ -1072,7 +1072,7 @@ before any provider request, instead of taking whichever provider has a key. A
 resumed session keeps the model its transcript recorded, and refuses to start
 when that model is no longer available.
 
-The [prepared Pi session](../packages/client/src/adapters/pi/prepared-session.ts)
+The [prepared Pi session](../packages/worker/src/adapters/pi/prepared-session.ts)
 is different: it uses in-memory settings and disables discovered extensions,
 skills, prompt templates, themes and context files, supplying the sealed system
 prompt and SDK extension explicitly. This is an existing prepared-execution
@@ -1083,7 +1083,7 @@ lane have separate contracts; this does not certify an OS-level sandbox.
 
 ### dsh: user-level configuration
 
-The [dsh adapter](../packages/client/src/adapters/dsh/dsh-adapter.ts) runs
+The [dsh adapter](../packages/worker/src/adapters/dsh/dsh-adapter.ts) runs
 every session in the Host's `home` as `DSH_HOME` and refuses `~/.dsh` and
 anything below it. It drops ambient `DSH_*` variables and sets `DSH_HOME`,
 `DSH_AGENTS_HOME` (an empty `byok-agents-home` directory in that root),
@@ -1108,7 +1108,7 @@ exercise it without installing another package.
 
 ### agy: user-level configuration
 
-The [agy adapter](../packages/client/src/adapters/antigravity/agy-adapter.ts)
+The [agy adapter](../packages/worker/src/adapters/antigravity/agy-adapter.ts)
 runs on two lanes:
 
 - **Native login lane (default, `device-default` / `subscription`)**: runs
@@ -1204,7 +1204,7 @@ What the upstream runtimes offer that the SDK does not use:
   folders; not probed with an SDK session or on 1.0.52.
 - Pi: Pi 1.9.1 has `SessionManager.inMemory` and the CLI flag `--no-session`
   ("Don't save session (ephemeral)"). The SDK
-  [host](../packages/client/src/bin/pi-session-runtime.ts) opens a saved session
+  [host](../packages/worker/src/bin/pi-session-runtime.ts) opens a saved session
   and accepts no such flag.
 
 #### `agentSessionPersistence`
@@ -1305,7 +1305,7 @@ and adding persona text alone does not establish isolation.
 (`onlyWithoutAsking`). It runs Grok Build over ACP: `grok agent --always-approve
 --no-leader stdio`, through the published `@botiverse/oar` Grok runtime
 and BYOK's private ACP relay. The ACP stack is a private entry that
-loads at session start, so `@byok-sdk/client/adapters` carries no ACP
+loads at session start, so `@byok-sdk/worker` carries no ACP
 dependency.
 
 - Identity: the descriptor id is `grok`. It is not a frozen wire runtime id,
@@ -1751,7 +1751,7 @@ updates.
 
 A Host reads the device’s advertised harness inventory. For an adapter that
 advertises `device-default`, `taskRuntimeTarget(descriptor)` from
-`@byok-sdk/client/adapters` constructs
+`@byok-sdk/runtime` constructs
 `{ lane: 'harness', harnessId: descriptor.id, selection: { mode: 'device-default' } }`.
 For other advertised modes, the Host supplies the matching selection.
 `descriptor.platforms` lists the supported `process.platform` values:
@@ -1760,11 +1760,11 @@ macOS and Linux. A descriptor without `platforms` has no platform
 restriction. `observeRuntimeDetection` refuses an unsupported platform with
 `platform_unsupported` before `detect()` runs, and `projectRuntimeObservation`
 gives the same fields the daemon emits in its `runtimes-detected` event. Both
-are in the transport-free `./adapters` entry. A refused adapter is not
+are in the transport-free `@byok-sdk/runtime` package. A refused adapter is not
 advertised in `conn.hello`, so the cloud rejects a submit for that harness
 before an offer exists. An explicit offer that does reach the daemon is
 declined with a `platform_unsupported:` reason and `retryable: true`.
-`@byok-sdk/client/testing` exports `fakeRuntimeAdapter(id, behavior)`, whose
+`@byok-sdk/worker/testing` exports `fakeRuntimeAdapter(id, behavior)`, whose
 descriptor is the real adapter's default descriptor.
 
 On Windows, Claude and Codex find their command as cmd.exe does: PATH order,
@@ -1786,7 +1786,7 @@ and it runs and cancels their tasks through the shims.
 
 ## What the qualification suite proves
 
-`packages/client/src/__tests__/adapter-capability-conformance.test.ts` runs the
+`packages/worker/src/__tests__/adapter-capability-conformance.test.ts` runs the
 same assertions for the actual Claude, Codex and Grok adapters. Its test-only runner
 lives in `fixtures/adapter-capability-conformance.ts`; it uses the established
 prepared-operation path and existing synthetic CLI fixtures. It adds no
@@ -1817,7 +1817,7 @@ fixture suites remain necessary evidence; this runner does not replace them.
 From the repository root, after the normal frozen dependency install and build:
 
 ```sh
-cd packages/client
+cd packages/worker
 bun run test src/__tests__/adapter-capability-conformance.test.ts
 ```
 
@@ -2057,7 +2057,7 @@ restrictions and migration.
 
 ## References and ownership
 
-- Source contract: `packages/client/src/types.ts`.
+- Source contract: `packages/runtime/src/types.ts`.
 - Adapter evidence: `claude-adapter.test.ts` and `codex-adapter.test.ts`.
 - MCP identity on tool events: `docs/protocol.md` §11.7 gives the source per
   adapter. Evidence: `mcp-event-identity.test.ts`,

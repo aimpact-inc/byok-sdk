@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { HostLedger } from '@byok-sdk/server/execution-core';
+import { HostLedger } from '@byok-sdk/host/node';
 import { template } from './k4-fixtures.test-support';
-import { createByokServer } from '@byok-sdk/server';
+import { createByokServer } from '@byok-sdk/host/node';
 import { BotCollaboration } from './host';
 import { addTurn, stateOf } from './model';
 import { inboundKey, type InboundMessage } from './channel';

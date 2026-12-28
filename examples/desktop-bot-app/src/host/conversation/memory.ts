@@ -1,6 +1,6 @@
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { RESIDENT_MEMORY_MAX_BYTES } from '@byok-sdk/protocol/constants';
+import { MOST_RESIDENT_BYTES } from '@byok-sdk/wire';
 import { MEMORY_PREVIEW_MAX_BYTES, type BotMemory, type MemoryNoteFile } from './types.ts';
 
 const errnoOf = (error: unknown): string | undefined =>
@@ -33,7 +33,7 @@ async function resident(home: string): Promise<BotMemory['resident']> {
   const stat = await lstat(file);
   if (!stat.isFile()) return null;
   return {
-    byteCount: stat.size, limitBytes: RESIDENT_MEMORY_MAX_BYTES, overLimit: stat.size > RESIDENT_MEMORY_MAX_BYTES,
+    byteCount: stat.size, limitBytes: MOST_RESIDENT_BYTES, overLimit: stat.size > MOST_RESIDENT_BYTES,
     modifiedAt: stat.mtime.toISOString(), text: await previewText(file, stat.size),
   };
 }

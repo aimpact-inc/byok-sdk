@@ -20,11 +20,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@byok-sdk/cloud": "workspace:*",
-    "@byok-sdk/core": "workspace:*",
-    "@byok-sdk/protocol": "workspace:*"
-  },
-  "devDependencies": {
-    "@byok-sdk/testkit": "workspace:*"
+    "@byok-sdk/host": "workspace:*",
+    "@byok-sdk/kernel": "workspace:*",
+    "@byok-sdk/store": "workspace:*",
+    "@byok-sdk/testkit": "workspace:*",
+    "@byok-sdk/wire": "workspace:*"
   }
 }

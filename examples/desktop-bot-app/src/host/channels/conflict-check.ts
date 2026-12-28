@@ -6,8 +6,9 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { BotRuntimeAccess } from '@byok-sdk/bot-collaboration';
-import { DEFAULT_CONTEXT_MAX_BYTES, type CollaborationState } from '@byok-sdk/bot-collaboration/host-kit';
-import { hash } from '@byok-sdk/server/execution-core/canonical';
+import type { CollaborationState } from '@byok-sdk/bot-collaboration';
+import { DEFAULT_CONTEXT_MAX_BYTES } from '@byok-sdk/bot-collaboration/host-kit';
+import { hash } from '@byok-sdk/kernel';
 import { splitReply } from '../conversation/next-prompt.ts';
 import { OWNER_PRINCIPAL, type Conversation } from '../k8/conversation.ts';
 import type { HostStore } from '../store/store.ts';

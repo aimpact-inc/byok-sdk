@@ -10,87 +10,89 @@ Third-party dependencies and code-generation evidence follow static dependency e
 
 | Import / command | Purpose | Third-party dependencies | Zod | Normalized budget |
 | --- | --- | --- | --- | ---: |
-| `@byok-sdk/bot-collaboration` | K8 local Host: BotCollaboration, persona projection, compaction veto, team snapshot | `@cfworker/json-schema`, `zod` | allowed | 3930679 B |
-| `@byok-sdk/bot-collaboration/host-kit` | K8 modules a Host adapter composes; Worker-loadable, no @byok-sdk/client | `@cfworker/json-schema`, `zod` | allowed | 874257 B |
-| `@byok-sdk/bot-collaboration/package.json` | Package metadata | — | forbidden | 2485 B |
-| `@byok-sdk/bot-collaboration/personal-host` | Headless Personal Host composition: loopback server, paired daemon, K8 HostLedger and lifecycle | `@cfworker/json-schema`, `@hono/node-server`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `hono`, `pkce-challenge`, `zod` | allowed | 4493067 B |
-| `@byok-sdk/bot-collaboration/rules` | K8 pure rules; Worker-safe, no node:sqlite | `@cfworker/json-schema`, `zod` | allowed | 406731 B |
-| `@byok-sdk/bot-collaboration/testing` | K8 shared conformance vectors and K4 fixtures; Worker-loadable, no @byok-sdk/client | `@cfworker/json-schema`, `zod` | allowed | 797550 B |
-| `@byok-sdk/bot-collaboration/testing/host` | K8 local L test Host and result-document stub runtime adapter | `@cfworker/json-schema`, `@hono/node-server`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `hono`, `pkce-challenge`, `zod` | allowed | 4047678 B |
-| `@byok-sdk/client` | Local daemon composition | `@cfworker/json-schema`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 3368892 B |
-| `@byok-sdk/client/adapters` | Runtime adapters; private hosts load lazily | — | forbidden | 951707 B |
-| `@byok-sdk/client/adapters/agy` | Antigravity runtime adapter; private hosts load lazily | — | forbidden | 245715 B |
-| `@byok-sdk/client/adapters/claude` | Claude runtime adapter; private hosts load lazily | — | forbidden | 373201 B |
-| `@byok-sdk/client/adapters/codex` | Codex runtime adapter; private hosts load lazily | — | forbidden | 447122 B |
-| `@byok-sdk/client/adapters/dsh` | DSH runtime adapter; private hosts load lazily | — | forbidden | 389068 B |
-| `@byok-sdk/client/adapters/grok` | Grok runtime adapter; private hosts load lazily | — | forbidden | 231774 B |
-| `@byok-sdk/client/adapters/opencode` | OpenCode runtime adapter; private hosts load lazily | — | forbidden | 134165 B |
-| `@byok-sdk/client/adapters/pi` | Pi runtime adapter; private hosts load lazily | — | forbidden | 245934 B |
-| `@byok-sdk/client/agent-memory` | Embedded Agent memory service | — | forbidden | 96025 B |
-| `@byok-sdk/client/assertion-client` | Task/device assertions; core includes protected Zod probes | `zod` | allowed | 142380 B |
-| `@byok-sdk/client/host-layout` | Pure Host directory layout for shells and installers; no client daemon or runtime SDKs | — | forbidden | 4589 B |
-| `@byok-sdk/client/mcp-server` | Tools-only MCP server | — | forbidden | 14999 B |
-| `@byok-sdk/client/mcp-server/http` | Tools-only MCP Streamable HTTP framing | — | forbidden | 31861 B |
-| `@byok-sdk/client/package.json` | Package metadata | — | forbidden | 7982 B |
-| `@byok-sdk/client/packaging` | Single-file Host build: esbuild packaging plugin and SDK asset copy | — | forbidden | 38704 B |
-| `@byok-sdk/client/testing` | Runtime adapter and device credential test doubles and runtime-environment source setters | — | forbidden | 890904 B |
-| `@byok-sdk/client#byok-mcp-server` | Private subpath sharing the tools-only MCP server core across root and gateway entries | — | forbidden | 14999 B |
-| `@byok-sdk/client#byok-mcp-server-http` | Private subpath sharing the MCP Streamable HTTP framing with the loopback gateway | — | forbidden | 31861 B |
-| `@byok-sdk/client#byok-npm-acp` | Private npm OAR sessions for Grok and Antigravity, loaded on first use | `@agentclientprotocol/sdk`, `@botiverse/oar`, `cross-spawn`, `isexe`, `path-key`, `shebang-command`, `shebang-regex`, `which`, `zod` | allowed | 9030 B |
-| `@byok-sdk/client#byok-npm-child` | Private relays and model reader that a compiled Host runs in its own executable | `@agentclientprotocol/sdk`, `zod` | allowed | 12471 B |
-| `@byok-sdk/client#byok-npm-claude` | Private npm OAR sessions for Claude, loaded on first use | `@botiverse/oar`, `cross-spawn`, `isexe`, `path-key`, `shebang-command`, `shebang-regex`, `which` | forbidden | 2734 B |
-| `@byok-sdk/client#byok-npm-codex` | Private npm OAR sessions for Codex, loaded on first use | `@botiverse/oar`, `cross-spawn`, `isexe`, `path-key`, `shebang-command`, `shebang-regex`, `which` | forbidden | 2714 B |
-| `@byok-sdk/client#byok-npm-dsh` | Private npm OAR sessions for DSH, loaded on first use | `@botiverse/oar`, `cross-spawn`, `isexe`, `path-key`, `shebang-command`, `shebang-regex`, `which` | forbidden | 16384 B |
-| `@byok-sdk/client#byok-npm-opencode` | Private npm OAR sessions and model reads for OpenCode, loaded on first use | `@agentclientprotocol/sdk`, `@botiverse/oar`, `cross-spawn`, `isexe`, `path-key`, `shebang-command`, `shebang-regex`, `which`, `zod` | allowed | 58332 B |
-| `@byok-sdk/client#byok-pi-runtime-host` | Private Pi runtime host | `@earendil-works/chord`, `@earendil-works/pi-agent-core`, `@earendil-works/pi-ai`, `@earendil-works/pi-codemode`, `@earendil-works/pi-coding-agent`, `@earendil-works/pi-durable`, `@earendil-works/pi-mcp`, `@earendil-works/pi-schema`, `@earendil-works/pi-telemetry`, `@earendil-works/pi-tui`, `@isaacs/nonrecursive-glob-match`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `balanced-match`, `brace-expansion`, `chalk`, `cross-spawn`, `diff`, `eventsource`, `eventsource-parser`, `get-east-asian-width`, `graceful-fs`, `highlight.js`, `hosted-git-info`, `ignore`, `isexe`, `lovely-mermaid`, `lru-cache`, `marked`, `marked-cjk-friendly`, `minimatch`, `openai`, `p-limit`, `partial-json`, `path-key`, `pi-web-access`, `pkce-challenge`, `proper-lockfile`, `retry`, `semver`, `shebang-command`, `shebang-regex`, `signal-exit`, `typebox`, `undici`, `which`, `yaml`, `yocto-queue`, `zod` | allowed | 702618 B |
-| `@byok-sdk/client#byok-pi-todo-runtime` | Private pure todo runtime | — | forbidden | 409847 B |
-| `@byok-sdk/client#byok-runtime-detection` | Private runtime detection state shared by every client entry | — | forbidden | 26625 B |
-| `@byok-sdk/client#byok-runtime-environment` | Private runtime environment caches and error identity shared by every client entry | — | forbidden | 22047 B |
-| `@byok-sdk/cloud` | Cloud coordination and HTTP handlers | `@cfworker/json-schema`, `hono`, `zod` | allowed | 669374 B |
-| `@byok-sdk/cloud-dataplane` | Postgres stores and Node operations | `@cfworker/json-schema`, `@nodable/entities`, `anynum`, `aws4fetch`, `fast-xml-builder`, `fast-xml-parser`, `hono`, `is-unsafe`, `path-expression-matcher`, `pg`, `pg-connection-string`, `pg-int8`, `pg-native`, `pg-pool`, `pg-protocol`, `pg-types`, `postgres-array`, `postgres-bytea`, `postgres-date`, `postgres-interval`, `strnum`, `xml-naming`, `xtend`, `zod` | allowed | 960919 B |
-| `@byok-sdk/cloud-dataplane/package.json` | Package metadata | — | forbidden | 1985 B |
-| `@byok-sdk/cloud-dataplane/runtime` | Worker online stores; pg requires nodejs_compat | `@cfworker/json-schema`, `@nodable/entities`, `anynum`, `aws4fetch`, `fast-xml-builder`, `fast-xml-parser`, `hono`, `is-unsafe`, `path-expression-matcher`, `pg`, `pg-connection-string`, `pg-int8`, `pg-native`, `pg-pool`, `pg-protocol`, `pg-types`, `postgres-array`, `postgres-bytea`, `postgres-date`, `postgres-interval`, `strnum`, `xml-naming`, `xtend`, `zod` | allowed | 926669 B |
-| `@byok-sdk/cloud/experimental/saas-host` | Experimental single-process Topology H SaaS Host test harness (read-only) | `@cfworker/json-schema`, `zod` | allowed | 368947 B |
-| `@byok-sdk/cloud/package.json` | Package metadata | — | forbidden | 1568 B |
-| `@byok-sdk/core` | Shared contracts and validation | `zod` | allowed | 111707 B |
-| `@byok-sdk/core/crypto` | Single portable WebCrypto entry: one-shot HPKE, Ed25519, P-256 ECDSA/ECDH, HMAC | — | forbidden | 19452 B |
-| `@byok-sdk/core/direct-channel` | Direct-channel E2EE pairing, handshake, activation, framed transport, and qr-pinned trust anchor | — | forbidden | 107881 B |
-| `@byok-sdk/core/package.json` | Package metadata | — | forbidden | 2357 B |
-| `@byok-sdk/core/provider-model` | Shared provider model validation and failure classification | — | forbidden | 1533 B |
-| `@byok-sdk/core/sealed-payload` | Sealed payload v1 byte rules | `zod` | allowed | 71636 B |
-| `@byok-sdk/core/sqlite-node` | Read-only SQLite format admission and private snapshots for Node stores | — | forbidden | 5648 B |
-| `@byok-sdk/core/system-tool` | Trusted system tools for Node hosts | — | forbidden | 2981 B |
-| `@byok-sdk/core#byok-core-errors` | Private error class identity shared across core entries without pulling zod into schema-free subpaths | — | forbidden | 3373 B |
-| `@byok-sdk/keys` | Local provider credential custody | `zod` | allowed | 321846 B |
-| `@byok-sdk/keys/model-route` | Headless Pi model route: choices, linkage, field errors and submission | `zod` | allowed | 367659 B |
-| `@byok-sdk/keys/package.json` | Package metadata | — | forbidden | 1779 B |
-| `@byok-sdk/keys/pi-catalog` | Pinned pi-ai catalog lookup for pi_model | `zod` | allowed | 336906 B |
+| `@byok-sdk/bot-collaboration` | Workers-portable bot collaboration: turns, threads, cards, dreams, routines, views, and BotRowStore | `@cfworker/json-schema`, `hono`, `zod` | allowed | 1063149 B |
+| `@byok-sdk/bot-collaboration/host-kit` | K8 modules a Host adapter composes; Worker-loadable, zero Node builtins | `@cfworker/json-schema`, `hono`, `zod` | allowed | 1068579 B |
+| `@byok-sdk/bot-collaboration/node` | Node-only SQLite HostLedger BotCollaboration, personal-host bot wiring, and ledger inspection | `@cfworker/json-schema`, `@hono/node-server`, `hono`, `zod` | allowed | 1821716 B |
+| `@byok-sdk/bot-collaboration/package.json` | Package metadata | — | forbidden | 3052 B |
+| `@byok-sdk/bot-collaboration/rules` | K8 pure rules; Worker-safe, zero Node builtins | `@cfworker/json-schema`, `zod` | allowed | 425300 B |
+| `@byok-sdk/bot-collaboration/testing` | K8 shared conformance vectors and K4 fixtures; Worker-loadable, zero Node builtins | `@cfworker/json-schema`, `hono`, `zod` | allowed | 929634 B |
+| `@byok-sdk/bot-collaboration/testing/host` | K8 local L test Host and result-document stub runtime adapter | `@cfworker/json-schema`, `@hono/node-server`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `hono`, `pkce-challenge`, `zod` | allowed | 3723929 B |
+| `@byok-sdk/cli` | CLI executable composition: daemon lifecycle, default drivers, diagnostics, and host wiring | `@cfworker/json-schema`, `@hono/node-server`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `hono`, `pkce-challenge`, `zod` | allowed | 3967466 B |
+| `@byok-sdk/cli/package.json` | Package metadata | — | forbidden | 2559 B |
+| `@byok-sdk/cli/packaging` | Bundler packaging plugin and import.meta exemptions for compiled Hosts | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 1221675 B |
+| `@byok-sdk/device` | Local device daemon: identity, journal, admission, agent homes, plugins, and delivery | `@cfworker/json-schema`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 2521764 B |
+| `@byok-sdk/device/agent-memory` | Embedded-host composition surface for Agent memory and stdio MCP server | `@cfworker/json-schema`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 711826 B |
+| `@byok-sdk/device/assertion-client` | Daemon-side device and task assertion request client | `@cfworker/json-schema`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 655820 B |
+| `@byok-sdk/device/host-layout` | Canonical per-host local storage layout helper (resolveHostLayout) | — | forbidden | 242751 B |
+| `@byok-sdk/device/internal/cli-control` | CLI-only daemon control client, protocol, store lock, and reserved MCP stdio runners | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 462920 B |
+| `@byok-sdk/device/mcp-server` | Device-side MCP server stdio and protocol surface | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 194863 B |
+| `@byok-sdk/device/mcp-server/http` | Device-side MCP server HTTP transport | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 211753 B |
+| `@byok-sdk/device/package.json` | Package metadata | — | forbidden | 3408 B |
+| `@byok-sdk/device#byok-device-cli-control` | Private single-identity alias for CLI daemon control and owner lock | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 462920 B |
+| `@byok-sdk/device#byok-mcp-server` | Private single-identity alias for device MCP server | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 194863 B |
+| `@byok-sdk/device#byok-mcp-server-http` | Private single-identity alias for device MCP HTTP transport | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 211753 B |
+| `@byok-sdk/host` | Workers-portable Host: runs, retries, Hono HTTP application, execution-core rules, and schedules | `@cfworker/json-schema`, `hono`, `zod` | allowed | 581482 B |
+| `@byok-sdk/host/experimental/saas-host` | Experimental hosted SaaS Host contract and terminal receipt helpers (Workers-portable) | `@cfworker/json-schema`, `zod` | allowed | 376937 B |
+| `@byok-sdk/host/node` | Node-only Host: loopback HTTP server, SQLite createByokServer, HostLedger, and HostExecutionCore | `@cfworker/json-schema`, `@hono/node-server`, `hono`, `zod` | allowed | 926332 B |
+| `@byok-sdk/host/package.json` | Package metadata | — | forbidden | 1892 B |
+| `@byok-sdk/kernel` | Pure zero-dependency execution kernel: tenants, runs, attempts, approvals, digests, and state transitions | — | forbidden | 45800 B |
+| `@byok-sdk/kernel/approval` | Kernel head-approval decision state machine | — | forbidden | 5245 B |
+| `@byok-sdk/kernel/attempt` | Kernel task-attempt decision state machine | — | forbidden | 6402 B |
+| `@byok-sdk/kernel/package.json` | Package metadata | — | forbidden | 1645 B |
+| `@byok-sdk/kernel/run` | Kernel run decision state machine | — | forbidden | 15624 B |
 | `@byok-sdk/market-data` | Device-local market data tools and validated finance snapshots | `@aimpact-inc/fin-ui-spec`, `stock-sdk`, `zod` | allowed | 32768 B |
 | `@byok-sdk/market-data/package.json` | Package version metadata | — | forbidden | 2048 B |
-| `@byok-sdk/protocol` | Wire schemas and codecs; codegen negative control | `@cfworker/json-schema`, `zod` | allowed | 188459 B |
-| `@byok-sdk/protocol/agent-memory` | Agent memory Host contract; schema-free | — | forbidden | 1560 B |
-| `@byok-sdk/protocol/constants` | Schema-free protocol values | — | forbidden | 11118 B |
-| `@byok-sdk/protocol/extension-preview` | Host-neutral capability declaration and dry-run preview; schema-free | — | forbidden | 4499 B |
-| `@byok-sdk/protocol/package.json` | Package metadata | — | forbidden | 2229 B |
-| `@byok-sdk/protocol/report-layout` | Report layout layer (dynamic_report.v2): spec, limits, validator, element-id patches, retry, envelope | `zod` | allowed | 25776 B |
-| `@byok-sdk/protocol/report-layout/testing` | Test-only golden fixtures for dynamic_report.v2 (report-layout); never imported by runtime code | — | forbidden | 17746 B |
-| `@byok-sdk/server` | Resident Node server | `@cfworker/json-schema`, `@hono/node-server`, `hono`, `zod` | allowed | 878922 B |
-| `@byok-sdk/server/execution-core` | Host execution core: FIFO, ledger, routines | `@cfworker/json-schema`, `zod` | allowed | 432914 B |
-| `@byok-sdk/server/execution-core/canonical` | Worker-safe canonical JSON hash | — | forbidden | 632 B |
-| `@byok-sdk/server/package.json` | Package metadata | — | forbidden | 2138 B |
-| `@byok-sdk/watch-worker` | Watch Worker template for workerd: createWatchWorker, WatchHub, pull channels and signed vendor ingress | — | forbidden | 101140 B |
-| `@byok-sdk/watch-worker/contract` | Watch catalog and ingress channels, numeric conditions, schedule, usage and watch-inbox.v1 contract | — | forbidden | 45000 B |
-| `@byok-sdk/watch-worker/custody` | Watch Worker admin-route operations for the custody role process | — | forbidden | 44867 B |
-| `@byok-sdk/watch-worker/host` | Watch plugin Host-side rules, watch.sqlite store, and crash-safe hit-confirm-once bridge | — | forbidden | 60000 B |
-| `@byok-sdk/watch-worker/inbox` | Host outbound watch-inbox.v1 reader | — | forbidden | 48714 B |
-| `@byok-sdk/watch-worker/package.json` | Package metadata | — | forbidden | 2048 B |
-| `bin:byok-agent` | Device daemon CLI | `@cfworker/json-schema`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 3299852 B |
+| `@byok-sdk/platform` | OS-level primitives: process trees, path mutation gate, file durability, service lifecycle, and key stores | — | forbidden | 239259 B |
+| `@byok-sdk/platform/package.json` | Package metadata | — | forbidden | 1818 B |
+| `@byok-sdk/platform/testing` | In-memory device credential backend for tests | — | forbidden | 829 B |
+| `@byok-sdk/runtime` | Runtime adapter contract, capability descriptors, MCP client bridge, and conformance types | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 179562 B |
+| `@byok-sdk/runtime/package.json` | Package metadata | — | forbidden | 2271 B |
+| `@byok-sdk/runtime/provider-profile` | Workers- and QuickJS-portable provider profile schemas, Pi model config, URL normalization, and secret rules | `zod` | allowed | 13720 B |
+| `@byok-sdk/runtime/testing` | Stub runtime descriptor helper for tests | — | forbidden | 422 B |
+| `@byok-sdk/store` | Workers-portable store ports, contracts, truth types, and process-local stores | `zod` | allowed | 145140 B |
+| `@byok-sdk/store/package.json` | Package metadata | — | forbidden | 2260 B |
+| `@byok-sdk/store/postgres` | Cloudflare Workers online Postgres (Hyperdrive/pg) and R2 object/blob stores | `@nodable/entities`, `anynum`, `aws4fetch`, `fast-xml-builder`, `fast-xml-parser`, `is-unsafe`, `path-expression-matcher`, `pg`, `pg-connection-string`, `pg-int8`, `pg-native`, `pg-pool`, `pg-protocol`, `pg-types`, `postgres-array`, `postgres-bytea`, `postgres-date`, `postgres-interval`, `strnum`, `xml-naming`, `xtend`, `zod` | allowed | 373933 B |
+| `@byok-sdk/store/postgres/migrate` | Node-only Postgres schema migration runner, cleanup, and tenant erasure | — | forbidden | 88589 B |
+| `@byok-sdk/store/sqlite` | Node-only SQLite store implementations and snapshot/compatibility utilities | — | forbidden | 292071 B |
+| `@byok-sdk/watch-worker` | Watch Worker template for workerd: createWatchWorker, WatchHub, pull channels and signed vendor ingress | — | forbidden | 127094 B |
+| `@byok-sdk/watch-worker/contract` | Watch catalog and ingress channels, numeric conditions, schedule, usage and watch-inbox.v1 contract | — | forbidden | 39244 B |
+| `@byok-sdk/watch-worker/custody` | Watch Worker admin-route operations for the custody role process | — | forbidden | 6519 B |
+| `@byok-sdk/watch-worker/host` | Watch plugin Host-side rules, watch.sqlite store, and crash-safe hit-confirm-once bridge | — | forbidden | 343345 B |
+| `@byok-sdk/watch-worker/inbox` | Host outbound watch-inbox.v1 reader | — | forbidden | 17041 B |
+| `@byok-sdk/watch-worker/package.json` | Package metadata | — | forbidden | 1986 B |
+| `@byok-sdk/wire` | Workers-portable wire frames, schemas, envelopes, and HTTP contracts; the subpaths also load in QuickJS | `@cfworker/json-schema`, `zod` | allowed | 217791 B |
+| `@byok-sdk/wire/agent-memory` | Portable Agent memory wire constants and contracts (zero Zod) | — | forbidden | 1560 B |
+| `@byok-sdk/wire/constants` | Portable wire version and capability constants (zero Zod) | — | forbidden | 10519 B |
+| `@byok-sdk/wire/crypto` | Portable WebCrypto Ed25519/HPKE/SHA-256 primitives (zero Zod) | — | forbidden | 61834 B |
+| `@byok-sdk/wire/direct-channel` | Portable direct-channel E2EE handshake and transport framing (zero Zod) | — | forbidden | 149805 B |
+| `@byok-sdk/wire/package.json` | Package metadata | — | forbidden | 2270 B |
+| `@byok-sdk/wire/sealed-payload` | Portable sealed task-payload schemas and encryption helpers | `zod` | allowed | 115201 B |
+| `@byok-sdk/worker` | Coding-agent worker adapters composition, runtime environment builder, and native asset helpers | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 1212272 B |
+| `@byok-sdk/worker/agy` | Antigravity runtime adapter subpath | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 520943 B |
+| `@byok-sdk/worker/claude` | Claude Code runtime adapter subpath | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 584182 B |
+| `@byok-sdk/worker/codex` | Codex runtime adapter subpath | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 568596 B |
+| `@byok-sdk/worker/dsh` | DSH runtime adapter subpath | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 527626 B |
+| `@byok-sdk/worker/grok` | Grok runtime adapter subpath | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 515806 B |
+| `@byok-sdk/worker/opencode` | OpenCode runtime adapter subpath | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 482717 B |
+| `@byok-sdk/worker/package.json` | Package metadata | — | forbidden | 5837 B |
+| `@byok-sdk/worker/pi` | Pi runtime adapter subpath | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 678254 B |
+| `@byok-sdk/worker/pi-runtime-host` | Isolated Pi RPC/prepared/durable runtime host entry (carries @earendil-works/* closure) | `@earendil-works/chord`, `@earendil-works/pi-agent-core`, `@earendil-works/pi-ai`, `@earendil-works/pi-codemode`, `@earendil-works/pi-coding-agent`, `@earendil-works/pi-durable`, `@earendil-works/pi-mcp`, `@earendil-works/pi-schema`, `@earendil-works/pi-telemetry`, `@earendil-works/pi-tui`, `@isaacs/nonrecursive-glob-match`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `balanced-match`, `brace-expansion`, `chalk`, `cross-spawn`, `diff`, `eventsource`, `eventsource-parser`, `get-east-asian-width`, `graceful-fs`, `highlight.js`, `hosted-git-info`, `ignore`, `isexe`, `lovely-mermaid`, `lru-cache`, `marked`, `marked-cjk-friendly`, `minimatch`, `openai`, `p-limit`, `partial-json`, `path-key`, `pi-web-access`, `pkce-challenge`, `proper-lockfile`, `retry`, `semver`, `shebang-command`, `shebang-regex`, `signal-exit`, `typebox`, `undici`, `which`, `yaml`, `yocto-queue`, `zod` | allowed | 772797 B |
+| `@byok-sdk/worker/testing` | Worker testing helpers and fake runtime utilities | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 1009625 B |
+| `@byok-sdk/worker#byok-npm-acp` | Private single-identity alias for published OAR ACP driver | `@agentclientprotocol/sdk`, `@botiverse/oar`, `cross-spawn`, `isexe`, `path-key`, `shebang-command`, `shebang-regex`, `which`, `zod` | allowed | 9030 B |
+| `@byok-sdk/worker#byok-npm-child` | Private single-identity alias for published OAR child roles | `@agentclientprotocol/sdk`, `zod` | allowed | 13668 B |
+| `@byok-sdk/worker#byok-npm-claude` | Private single-identity alias for published OAR Claude driver | `@botiverse/oar`, `cross-spawn`, `isexe`, `path-key`, `shebang-command`, `shebang-regex`, `which` | forbidden | 2584 B |
+| `@byok-sdk/worker#byok-npm-codex` | Private single-identity alias for published OAR Codex driver | `@botiverse/oar`, `cross-spawn`, `isexe`, `path-key`, `shebang-command`, `shebang-regex`, `which` | forbidden | 2810 B |
+| `@byok-sdk/worker#byok-npm-dsh` | Private single-identity alias for published OAR DSH driver | `@botiverse/oar`, `cross-spawn`, `isexe`, `path-key`, `shebang-command`, `shebang-regex`, `which` | forbidden | 3799 B |
+| `@byok-sdk/worker#byok-npm-opencode` | Private single-identity alias for published OAR OpenCode driver | `@agentclientprotocol/sdk`, `@botiverse/oar`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `cross-spawn`, `eventsource`, `eventsource-parser`, `isexe`, `path-key`, `pkce-challenge`, `shebang-command`, `shebang-regex`, `which`, `zod` | allowed | 441672 B |
+| `@byok-sdk/worker#byok-pi-runtime-host` | Private single-identity alias for Pi runtime host | `@earendil-works/chord`, `@earendil-works/pi-agent-core`, `@earendil-works/pi-ai`, `@earendil-works/pi-codemode`, `@earendil-works/pi-coding-agent`, `@earendil-works/pi-durable`, `@earendil-works/pi-mcp`, `@earendil-works/pi-schema`, `@earendil-works/pi-telemetry`, `@earendil-works/pi-tui`, `@isaacs/nonrecursive-glob-match`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `balanced-match`, `brace-expansion`, `chalk`, `cross-spawn`, `diff`, `eventsource`, `eventsource-parser`, `get-east-asian-width`, `graceful-fs`, `highlight.js`, `hosted-git-info`, `ignore`, `isexe`, `lovely-mermaid`, `lru-cache`, `marked`, `marked-cjk-friendly`, `minimatch`, `openai`, `p-limit`, `partial-json`, `path-key`, `pi-web-access`, `pkce-challenge`, `proper-lockfile`, `retry`, `semver`, `shebang-command`, `shebang-regex`, `signal-exit`, `typebox`, `undici`, `which`, `yaml`, `yocto-queue`, `zod` | allowed | 772797 B |
+| `@byok-sdk/worker#byok-pi-todo-runtime` | Private single-identity alias for bundled Pi todo runtime | — | forbidden | 409847 B |
+| `bin:byok-agent` | BYOK headless daemon and CLI executable | `@cfworker/json-schema`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 3475795 B |
 | `bin:byok-agent-memory-mcp` | Agent memory MCP helper | — | forbidden | 49485 B |
 | `bin:byok-agent-message-mcp` | Agent message MCP helper | — | forbidden | 49489 B |
 | `bin:byok-agent-result-mcp` | Task-bound structured outcome MCP helper | — | forbidden | 49485 B |
-| `bin:byok-pi-durable` | Pi durable launcher; host loads lazily | — | forbidden | 446 B |
-| `bin:byok-pi-prepared` | Pi prepared launcher; host loads lazily | — | forbidden | 517 B |
+| `bin:byok-pi-durable` | Reserved helper binary for Pi durable-lane runtime | — | forbidden | 600 B |
+| `bin:byok-pi-prepared` | Reserved helper binary for Pi prepared-lane runtime | — | forbidden | 578 B |
 | `bin:byok-pi-provider-launcher` | Provider credential custody launcher | `zod` | allowed | 243265 B |
-| `bin:byok-pi-rpc` | Pi RPC launcher; host loads lazily | — | forbidden | 495 B |
+| `bin:byok-pi-rpc` | Reserved helper binary for Pi RPC runtime | — | forbidden | 556 B |
 
 <!-- END generated: api-surface/entries.json -->

@@ -1,6 +1,6 @@
-import type { SkillId, ToolsetId } from '@byok-sdk/protocol';
-import type { AgentHomeProjectionRequest } from '@byok-sdk/server';
-import type { ExecutionTemplate } from '@byok-sdk/server/execution-core';
+import type { SkillId, ToolsetId } from '@byok-sdk/wire';
+import type { AgentHomeProjectionRequest } from '@byok-sdk/host';
+import type { ExecutionTemplate } from '@byok-sdk/host';
 import type { Autonomy } from './rules/autonomy.js';
 import type { ExternalTeam } from './rules/team.js';
 

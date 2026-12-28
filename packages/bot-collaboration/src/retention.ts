@@ -1,5 +1,7 @@
-import { buildHandoffPack, type HandoffPackBudgets } from '@byok-sdk/protocol';
-import { hash, MIN_TOMBSTONE_RETENTION_MS, time, type Json, type LedgerState } from '@byok-sdk/server/execution-core';
+import { type HandoffPackBudgets, buildHandoffPack } from './handoff-pack.js';
+import { type Json, type LedgerState, time } from '@byok-sdk/host';
+import { MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import { DEFAULT_CONTEXT_TURN_LIMIT, handoffFrameBytes, handoffTurn, turnReactionNote } from './rules/context.js';
 import { reactionMessageKey, turnReactionRefs } from './rules/threads.js';
 import { latestThreadReport } from './rules/mailbox.js';
@@ -7,6 +9,7 @@ import { intentFor, type CollaborationState, type Turn } from './model.js';
 import { routineOccurrence } from './routines.js';
 import { refuseUnmigratedWouldDo } from './rules/autonomy.js';
 import { supersededDeliveryIds } from './delivery-superseded.js';
+import { utf8ByteLength } from './rules/utf8.js';
 
 /**
  * Explicit retention (#798). The Host acknowledges settled roots. One call moves every row of each root out of the
@@ -167,7 +170,7 @@ function move<T>(store: RetentionStore, namespace: string, rows: Record<string, 
   return ids.length;
 }
 /** Bytes of the state, for the result. */
-const bytes = (state: CollaborationState) => Buffer.byteLength(JSON.stringify(state));
+const bytes = (state: CollaborationState) => utf8ByteLength(JSON.stringify(state));
 
 /**
  * Selects live roots outside the ContextPack window whose `protection(...)` is cleared

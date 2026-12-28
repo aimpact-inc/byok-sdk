@@ -24,41 +24,41 @@ Host 应用 ⇄ Server / Cloud 内核 ⇄ 本地守护进程（byok-agent）
 
 ### 自托管
 
-`server` 是共享 `cloud` 内核的 Hono/HTTP 接口，`client` 提供本地守护进程，`keys` 将模型服务商凭证保存在设备上。
+`host` 是在共享协调内核之上的 Hono/HTTP 接口（`@byok-sdk/host/node`），`cli` 提供 `byok-agent` 守护进程 CLI、运行时适配器以及设备本地凭证托管。
 
 ```sh
-npm install @byok-sdk/client@0.57.1 @byok-sdk/server@0.57.1 @byok-sdk/keys@0.57.1
+npm install @byok-sdk/cli@0.57.1 @byok-sdk/host@0.57.1
 ```
 
-同时安装 `@byok-sdk/cloud`、`@byok-sdk/core` 和 `@byok-sdk/protocol`。
+同时安装 `@byok-sdk/device`、`@byok-sdk/kernel`、`@byok-sdk/platform`、`@byok-sdk/runtime`、`@byok-sdk/store`、`@byok-sdk/wire` 和 `@byok-sdk/worker`。
 
 ```ts
-import { createByokServer } from '@byok-sdk/server';
+import { createByokServer } from '@byok-sdk/host/node';
 ```
 
 ### 托管 / Cloudflare
 
-`cloud` 提供设备路由和活动/审批时间线折叠，`cloud-dataplane` 提供 Postgres 和 R2 数据层。在 Workers 上，通过 Hyperdrive 使用 `@byok-sdk/cloud-dataplane/runtime`。
+`host` 提供 Worker-safe 协调内核以及活动/审批时间线折叠，`store` 提供 Postgres 和 R2 数据层（在 Workers 上通过 Hyperdrive 使用 `@byok-sdk/store/postgres`，在 Node 上使用 `@byok-sdk/store/postgres/migrate`）。
 
 ```sh
-npm install @byok-sdk/cloud@0.57.1 @byok-sdk/cloud-dataplane@0.57.1
+npm install @byok-sdk/host@0.57.1 @byok-sdk/store@0.57.1
 ```
 
-同时安装 `@byok-sdk/core` 和 `@byok-sdk/protocol`。
+同时安装 `@byok-sdk/kernel` 和 `@byok-sdk/wire`。
 
-按需安装扩展包。自托管安装组合已包含 `keys`。
+按需安装扩展包（`@byok-sdk/cli` 无需 `@byok-sdk/bot-collaboration` 即可安装运行）。
 
 ```sh
 npm install @byok-sdk/bot-collaboration@0.57.1
 npm install @byok-sdk/watch-worker@0.57.1
-npm install @byok-sdk/keys@0.57.1
+npm install @byok-sdk/market-data@0.57.1
 ```
 
 ### 配对设备并派发任务
 
-1. 启动基础示例，或在应用中使用 `@byok-sdk/server` 的 `createByokServer`，将 `server.hono` 挂载到 HTTP 应用中。通过 Host 中经过授权的路由调用 `server.pairing.createPairingCode({ productId })` 生成配对码。参见[服务端指南](packages/server/README.md#embed-the-server)。
+1. 启动基础示例，或在应用中使用 `@byok-sdk/host/node` 的 `createByokServer`，将 `server.hono` 挂载到 HTTP 应用中。通过 Host 中经过授权的路由调用 `server.pairing.createPairingCode({ productId })` 生成配对码。参见[Host 指南](packages/host/README.md)。
 2. 在设备上，以运行守护进程的系统用户登录至少一个受支持的运行时。准备 `device.json`，填写 Host 的 `productName`、匹配的 `productId` 和 `serverUrl`，并为守护进程存储和 Agent 主目录使用私有的绝对路径。[CLI 配置指南](docs/device-setup.md#cli-path)提供了本地示例 `http://localhost:8787` 的完整配置。
-3. 在安装了 `@byok-sdk/client` 的项目目录中，将 `PAIRING_CODE` 替换为实际配对码后运行以下命令。如果 Host 已部署，请改用它的服务地址。
+3. 在安装了 `@byok-sdk/cli` 的项目目录中，将 `PAIRING_CODE` 替换为实际配对码后运行以下命令。如果 Host 已部署，请改用它的服务地址。
 
 ```sh
 npm exec --no -- byok-agent config check --json --config device.json
@@ -66,24 +66,26 @@ npm exec --no -- byok-agent pair PAIRING_CODE --server http://localhost:8787 --c
 npm exec --no -- byok-agent start --config device.json
 ```
 
-另开一个终端，运行 `npm exec --no -- byok-agent status --config device.json`。看到 `phase=running connection=open` 后，在示例界面选择设备和运行时，点击 **Dispatch** 派发任务。嵌入式守护进程 API 和诊断功能见[客户端指南](packages/client/README.md)与[设备配置](docs/device-setup.md#embedded-path)。
+另开一个终端，运行 `npm exec --no -- byok-agent status --config device.json`。看到 `phase=running connection=open` 后，在示例界面选择设备和运行时，点击 **Dispatch** 派发任务。嵌入式守护进程 API 和诊断功能见 [CLI 指南](packages/cli/README.md)、[Device 指南](packages/device/README.md)与[设备配置](docs/device-setup.md#embedded-path)。
 
 ## 软件包
 
-本次发布的 10 个公开包统一为 **0.57.1**。
+本次发布的 12 个公开包统一为 **0.57.1**。
 
 | 软件包 | 用途 |
 | --- | --- |
-| [`@byok-sdk/client`](packages/client/README.md) | 设备守护进程、`byok-agent` CLI 和运行时适配器 |
-| [`@byok-sdk/server`](packages/server/README.md) | 自托管 Hono 接口和 Host 执行 API |
-| [`@byok-sdk/cloud`](packages/cloud/README.md) | 托管设备 HTTP 处理器、共享协调内核与时间线折叠 |
-| [`@byok-sdk/cloud-dataplane`](packages/cloud-dataplane/README.md) | Postgres 存储、R2/S3 对象存储和数据库迁移 |
-| [`@byok-sdk/market-data`](packages/market-data/README.md) | 设备本地只读行情数据工具与金融快照 |
+| [`@byok-sdk/kernel`](packages/kernel/README.md) | 零依赖品牌化标识类型、审批/尝试/运行规则与核心错误 |
+| [`@byok-sdk/wire`](packages/wire/README.md) | 通信协议消息结构、编解码、HTTP 路由常量、加密证明与密封载荷 |
+| [`@byok-sdk/platform`](packages/platform/README.md) | 操作系统钥匙串托管、进程组生命周期、后台服务封装与原生内存助手 |
+| [`@byok-sdk/runtime`](packages/runtime/README.md) | 运行时适配器契约、模型服务商配置校验（`./provider-profile`）与工具授权 |
+| [`@byok-sdk/store`](packages/store/README.md) | 租户优先存储接口、内存/SQLite 存储以及 Postgres/R2 存储与数据库迁移 |
+| [`@byok-sdk/worker`](packages/worker/README.md) | 具体运行时适配器（Pi、Claude、Codex、OpenCode、Antigravity、Grok、DSH）与 Pi 运行时宿主 |
+| [`@byok-sdk/device`](packages/device/README.md) | 设备守护进程、Agent 主目录、SQLite 日志/配置存储、Agent 记忆、断言客户端与 MCP 核心 |
+| [`@byok-sdk/host`](packages/host/README.md) | Worker-safe 协调内核（`createByokCloud`）、Host 执行核心与 Node 环回服务端（`./node`） |
+| [`@byok-sdk/cli`](packages/cli/README.md) | `byok-agent` 运维 CLI、SDK 辅助可执行程序、诊断、后台服务管理与 `./packaging` |
 | [`@byok-sdk/bot-collaboration`](packages/bot-collaboration/README.md) | 多 Bot 协作（K8）线程、连续追问、例行任务和监控协调 |
+| [`@byok-sdk/market-data`](packages/market-data/README.md) | 设备本地只读行情数据工具与金融快照 |
 | [`@byok-sdk/watch-worker`](packages/watch-worker/README.md) | 在用户的 Cloudflare 账户中定时检查数值，并记录触发结果 |
-| [`@byok-sdk/keys`](packages/keys/README.md) | 在设备本地管理模型服务商配置和托管凭证 |
-| [`@byok-sdk/core`](packages/core/README.md) | 租户与设备类型、存储接口和共享基础组件 |
-| [`@byok-sdk/protocol`](packages/protocol/README.md) | 通信协议的消息结构、编解码和版本协商 |
 
 停止发布的软件包及相关说明见 [`byok-sdk`](docs/releases/v0.21.0.md#packages-no-longer-published)、[`@byok-sdk/cloud-do`](docs/releases/host-upgrade-0.43.0.md#cloud-do-archived)和 [`@byok-sdk/implementation-identity`](docs/releases/v0.25.0-stable.md)。
 
@@ -91,10 +93,10 @@ npm exec --no -- byok-agent start --config device.json
 
 | 场景 | 组合方式 |
 | --- | --- |
-| 本地或嵌入式桌面（Topology L） | 在应用中嵌入 `@byok-sdk/server`，设备侧运行 `@byok-sdk/client`（或在自托管 Node.js 服务端下连接远端设备）。状态由 SQLite 持久化，设备通过经认证的 HTTP 长轮询通信。[桌面参考应用](examples/desktop-bot-app/README.md) |
-| 多租户托管（Topology H） | 在 Node.js VPS 上搭配 `@byok-sdk/cloud` 和 `@byok-sdk/cloud-dataplane`，接入 Postgres 和 R2。在 Cloudflare Workers 上，通过 Hyperdrive 使用 `@byok-sdk/cloud-dataplane/runtime` 并关闭查询缓存。Host 负责身份验证和运维。[部署指南](packages/cloud-dataplane/README.md#deployment-compositions) |
+| 本地或嵌入式桌面（Topology L） | 在应用中嵌入 `@byok-sdk/host/node` 和 `@byok-sdk/device`/`@byok-sdk/worker`（或在设备侧运行 `@byok-sdk/cli`）。使用 `@byok-sdk/store/sqlite` 持久化状态，并通过经认证的 HTTP 长轮询通信。[桌面参考应用](examples/desktop-bot-app/README.md) |
+| 多租户托管（Topology H） | 在 Node.js VPS 上搭配 `@byok-sdk/host` 与 `@byok-sdk/store/postgres`、`@byok-sdk/store/postgres/migrate` 接入 Postgres 和 R2。在 Cloudflare Workers 上，打包 `@byok-sdk/host`、`@byok-sdk/store/postgres` 和 `@byok-sdk/bot-collaboration`，通过 Hyperdrive 接入并关闭查询缓存。Host 负责身份验证和运维。[托管 Host 契约](docs/hosted-host-contract.md) |
 | 多 Bot 协作（K8） | 执行 Bot 用 `continue_thread` 继续当前线程。跨 Bot 协作使用显式转发或话题板。本地桌面（Topology L）Host 还可接收用户 Cloudflare Worker 发来的监控触发结果。[Bot 协作](packages/bot-collaboration/README.md) |
-| 设备本地凭证托管 | 在本地启动器或连接器进程中使用 `@byok-sdk/keys` 管理模型服务商配置，并从设备存储中读取密钥。[Keys 指南](packages/keys/README.md) |
+| 设备本地凭证托管 | 使用 `@byok-sdk/runtime/provider-profile` 做配置校验、`@byok-sdk/device` 管理本地 SQLite 模型服务商配置与密钥，并通过 `@byok-sdk/cli`（`byok-pi-provider-launcher`）将凭证投影给 Pi。[Device 指南](packages/device/README.md) |
 
 ## 支持的运行时
 
@@ -117,7 +119,7 @@ npm exec --no -- byok-agent start --config device.json
 ## 安全与 Agent 主目录
 
 - **统一的 Agent 主目录。** Host 提供绝对路径 `hostStorageRoot` 和 `AgentRef`。SDK 推导出 `<hostStorageRoot>/agents/<agentId>`，将其作为任务工作目录，并限制为单写入者。[Host 本地存储布局](docs/host-local-storage-layout.md)
-- **凭证隔离。** 守护进程把设备配对凭证放在操作系统凭证存储中。编程运行时自行管理登录，`@byok-sdk/keys` 管理的模型服务商密钥也留在设备上。[安全模型](docs/security.md)
+- **凭证隔离。** 守护进程把设备配对凭证放在操作系统凭证存储中。编程运行时自行管理登录，`@byok-sdk/device` 管理的可选模型服务商密钥也留在设备上。[安全模型](docs/security.md)
 - **Sealed payload v1。** 启用后，可对指定的任务输入、输出或两者进行端到端加密。路由元数据、草稿、外发内容和记忆记录不在这些类别内。[密封载荷协议](docs/protocol.md#25-sealed-payload-v1-654-gated-addition)
 - **最小安全约束。** SDK 负责约束任务派发和 Agent 主目录边界。无人值守的会话可能拥有较高的本地权限。沙箱和工具权限取决于所选运行时与 Host 配置。[最小安全约束](docs/adr/ADR-0037-minimal-guardrails.md)
 

@@ -13,7 +13,7 @@
  */
 import { createHash } from 'node:crypto';
 import { createDeviceSession, deviceConfig, type DeviceEvent } from './device-session.js';
-import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 
 export type ParentMessage =
   | { type: 'pair'; serverUrl: string; code: string; root: string }

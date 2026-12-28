@@ -10,13 +10,25 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve } from '@hono/node-server';
+import { type Daemon, createDaemonWithAdapters } from '@byok-sdk/device';
+import type {
+  MessageDraftDelta,
+  RuntimeAdapter,
+  RuntimeAdapterPrepareInput,
+  RuntimeAdapterPrepareResult,
+  RuntimeOperationStartInput,
+  Session,
+} from '@byok-sdk/runtime';
+import type { AgentEgressPolicy } from '@byok-sdk/wire';
 import {
-  createDaemonWithAdapters, type AgentEgressPolicy, type Daemon, type RuntimeAdapter, type RuntimeAdapterPrepareInput,
-  type MessageDraftDelta, type RuntimeAdapterPrepareResult, type RuntimeOperationStartInput, type Session,
-} from '@byok-sdk/client';
-import { BYOK_EVENTS_PATH, BYOK_MESSAGES_PATH, type AgentEvent, type ExecutionTarget, type OfferAdmissionTimings } from '@byok-sdk/protocol';
-import { createByokServer, type ByokServer } from '@byok-sdk/server';
-import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
+  type AgentEvent,
+  BYOK_EVENTS_PATH,
+  BYOK_MESSAGES_PATH,
+  type ExecutionTarget,
+  type OfferAdmissionTimings,
+} from '@byok-sdk/wire';
+import { type ByokServer, createByokServer } from '@byok-sdk/host/node';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { CORPUS, CORPUS_REVISION, corpusCase, corpusContract, preflightCorpus } from './corpus.js';
 import { resultDigest } from './digest.js';
 import {
@@ -239,7 +251,7 @@ const REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
  * imports in the built dist of client, server and protocol. A test recomputes
  * this closure from the dist files.
  */
-export const SDK_RUNTIME_PACKAGES = ['client', 'server', 'protocol', 'core', 'cloud'] as const;
+export const SDK_RUNTIME_PACKAGES = ['cli', 'device', 'host', 'kernel', 'platform', 'runtime', 'store', 'wire', 'worker'] as const;
 
 /** Hex SHA-256 over every built file in `dist` except type declarations and source maps; `null` without a dist. */
 export function distTreeSha256(distRoot: string): string | null {

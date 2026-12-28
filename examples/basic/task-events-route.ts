@@ -6,7 +6,8 @@
 // state: the pending approval request while it awaits one, then its state.
 import type { Context } from 'hono';
 import { streamSSE } from 'hono/streaming';
-import { TaskEventsUnavailableError, type ByokServer } from '@byok-sdk/server';
+import { TaskEventsUnavailableError } from '@byok-sdk/host';
+import type { ByokServer } from '@byok-sdk/host/node';
 
 export function taskEventsRoute(byok: { tasks: Pick<ByokServer['tasks'], 'get' | 'events'> }) {
   return async (c: Context) => {

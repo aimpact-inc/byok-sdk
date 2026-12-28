@@ -2,9 +2,9 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as runtimeAdapters from '@byok-sdk/client/adapters';
-import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
-import type { RuntimeOperationStartInput } from '@byok-sdk/client';
+import * as runtimeAdapters from '@byok-sdk/worker';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
+import type { RuntimeOperationStartInput } from '@byok-sdk/runtime';
 import { composeHost } from '../../src/host/compose.ts';
 import { Conversation } from '../../src/host/k8/conversation.ts';
 import {

@@ -1,9 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { hash, HostLedger } from '@byok-sdk/server/execution-core';
+import { HostLedger } from '@byok-sdk/host/node';
+import { hash } from '@byok-sdk/kernel';
 import { openHost, type TestHost } from '@byok-sdk/example-host-execution-core/test-support';
 import { template } from './k4-fixtures.test-support';
 import { testProviderOptions } from './provider-options.test-support';
-import type { ExecutionServer } from '@byok-sdk/server/execution-core';
+import type { ExecutionServer } from '@byok-sdk/host/node';
 import { BotCollaboration, type BotOptions } from './host';
 import { contextPack } from './schema';
 import { stateOf } from './model';

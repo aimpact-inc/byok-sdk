@@ -48,7 +48,7 @@ function writePackage(root, pkg, { exports: exportsField, dist }) {
 const singleEntry = { '.': { types: './dist/index.d.ts', import: './dist/index.js' } };
 
 function runCheck(root, args = []) {
-  const scoped = args.includes('--package') ? args : ['--package', 'core', ...args];
+  const scoped = args.includes('--package') ? args : ['--package', 'kernel', ...args];
   return spawnSync(process.execPath, [script, '--root', root, ...scoped], { encoding: 'utf8' });
 }
 
@@ -83,10 +83,10 @@ test('full CLI reports raw and normalized bytes and refuses normalized overflow 
   assert.equal(updated.status, 0, updated.stderr);
   const checked = full([]);
   assert.equal(checked.status, 0, checked.stderr);
-  assert.ok(checked.stdout.includes(`entry-closure: @byok-sdk/core: ${raw} raw bytes; ${budget}/${budget} normalized bytes/budget`));
+  assert.ok(checked.stdout.includes(`entry-closure: @byok-sdk/kernel: ${raw} raw bytes; ${budget}/${budget} normalized bytes/budget`));
   const entries = readFileSync(entriesPath, 'utf8'), surfaceDoc = readFileSync(surfaceDocPath, 'utf8');
   assert.match(surfaceDoc, /private top-level binding decimal suffixes cost one byte/);
-  writeFileSync(path.join(root, 'packages/core/dist/index.js'), source + '\n');
+  writeFileSync(path.join(root, 'packages/kernel/dist/index.js'), source + '\n');
   for (const args of [[], ['--update']]) {
     const failed = full(args);
     assert.equal(failed.status, 1);
@@ -95,7 +95,7 @@ test('full CLI reports raw and normalized bytes and refuses normalized overflow 
     assert.equal(readFileSync(surfaceDocPath, 'utf8'), surfaceDoc);
   }
   const calibrate = '--calibrate-release-budgets';
-  for (const args of [[calibrate], ['--update', calibrate, '--package', 'core']]) {
+  for (const args of [[calibrate], ['--update', calibrate, '--package', 'kernel']]) {
     const failed = full(args);
     assert.equal(failed.status, 1);
     assert.match(failed.stderr, /requires a full --update/);
@@ -105,20 +105,20 @@ test('full CLI reports raw and normalized bytes and refuses normalized overflow 
   assert.equal(calibration.status, 0, calibration.stderr);
   const calibrated = readFileSync(entriesPath, 'utf8');
   const calibratedBudget = budget + 1 + Math.ceil((budget + 1) / 10);
-  assert.equal(JSON.parse(calibrated)['@byok-sdk/core'].policy.budgetBytes, calibratedBudget);
+  assert.equal(JSON.parse(calibrated)['@byok-sdk/kernel'].policy.budgetBytes, calibratedBudget);
   assert.match(readFileSync(surfaceDocPath, 'utf8'), new RegExp(`\\| ${calibratedBudget} B \\|`));
-  writeFileSync(path.join(root, 'packages/core/dist/index.js'), source + '\n\n');
+  writeFileSync(path.join(root, 'packages/kernel/dist/index.js'), source + '\n\n');
   for (const args of [[], ['--update']]) {
     const result = full(args);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(readFileSync(entriesPath, 'utf8'), calibrated);
   }
   // Removing one mapping row makes the full check:api-surface CLI fail closed.
-  const withoutCore = fixtureTsRows.filter((row) => row.entry !== '@byok-sdk/core');
-  writeFileSync(path.join(root, mapFile), formatPublicNameMap(withoutCore, buildRustOnlyRows(withoutCore, rustIndex.topLevel)));
+  const withoutKernel = fixtureTsRows.filter((row) => row.entry !== '@byok-sdk/kernel');
+  writeFileSync(path.join(root, mapFile), formatPublicNameMap(withoutKernel, buildRustOnlyRows(withoutKernel, rustIndex.topLevel)));
   const missingRow = full([]);
   assert.equal(missingRow.status, 1);
-  assert.match(missingRow.stderr, /missing row for public export @byok-sdk\/core value/);
+  assert.match(missingRow.stderr, /missing row for public export @byok-sdk\/kernel value/);
 });
 
 // The golden after its generated header: the entry index and the sections.
@@ -135,36 +135,36 @@ test('renders only exported names and the declarations their signatures reach', 
     'nested/b.d.ts': 'export declare const b: boolean;\nexport declare const internalB: never;\n',
     'unreachable.d.ts': 'export declare const unreachable: never;\n',
   };
-  writePackage(root, 'core', { exports: singleEntry, dist });
+  writePackage(root, 'kernel', { exports: singleEntry, dist });
 
   assert.equal(runCheck(root, ['--update']).status, 0);
-  const golden = readFileSync(goldenPath(root, 'core'), 'utf8');
+  const golden = readFileSync(goldenPath(root, 'kernel'), 'utf8');
 
   assert.equal(
     fromIndex(golden),
     [
-      '// entry @byok-sdk/core',
+      '// entry @byok-sdk/kernel',
       '//   a -> dist/a.d.ts',
       '//   b -> dist/nested/b.d.ts',
       '//   entry -> dist/index.d.ts',
-      '// ==== @byok-sdk/core dist/a.d.ts ====',
+      '// ==== @byok-sdk/kernel dist/a.d.ts ====',
       "import { type Hidden } from './hidden.js';",
       'export declare const a: Hidden;',
-      '// ==== @byok-sdk/core dist/hidden.d.ts ====',
+      '// ==== @byok-sdk/kernel dist/hidden.d.ts ====',
       '// support',
       "export type Hidden = 'h';",
-      '// ==== @byok-sdk/core dist/index.d.ts ====',
+      '// ==== @byok-sdk/kernel dist/index.d.ts ====',
       "export * from './a.js';",
       "export { b } from './nested/b.js';",
       'export declare const entry: number;',
-      '// ==== @byok-sdk/core dist/nested/b.d.ts ====',
+      '// ==== @byok-sdk/kernel dist/nested/b.d.ts ====',
       'export declare const b: boolean;',
       '',
     ].join('\n'),
   );
 
   // An unexported sibling is not surface; a support type a signature reaches is.
-  const distFile = (relative) => path.join(root, 'packages', 'core', 'dist', relative);
+  const distFile = (relative) => path.join(root, 'packages', 'kernel', 'dist', relative);
   writeFileSync(distFile('nested/b.d.ts'), 'export declare const b: boolean;\nexport declare const internalB: string;\n');
   writeFileSync(distFile('hidden.d.ts'), "export type Hidden = 'h';\nexport type Unused = 'v';\n");
   assert.equal(runCheck(root).status, 0);
@@ -176,7 +176,7 @@ test('renders only exported names and the declarations their signatures reach', 
 
 test('template interpolations and namespace members are references, property names are not; a read module keeps its section', (t) => {
   const root = makeRoot(t);
-  writePackage(root, 'core', {
+  writePackage(root, 'kernel', {
     exports: singleEntry,
     dist: {
       'index.d.ts':
@@ -188,13 +188,13 @@ test('template interpolations and namespace members are references, property nam
   });
   assert.equal(runCheck(root, ['--update']).status, 0);
   assert.equal(
-    sections(readFileSync(goldenPath(root, 'core'), 'utf8')),
+    sections(readFileSync(goldenPath(root, 'kernel'), 'utf8')),
     [
-      '// ==== @byok-sdk/core dist/empty.d.ts ====',
-      '// ==== @byok-sdk/core dist/holder.d.ts ====',
+      '// ==== @byok-sdk/kernel dist/empty.d.ts ====',
+      '// ==== @byok-sdk/kernel dist/holder.d.ts ====',
       '// support',
       'export declare const holder: { ns: { Inner: number } };',
-      '// ==== @byok-sdk/core dist/index.d.ts ====',
+      '// ==== @byok-sdk/kernel dist/index.d.ts ====',
       "import * as ns from './ns.js';",
       "import { holder } from './holder.js';",
       "export * as Empty from './empty.js';",
@@ -203,7 +203,7 @@ test('template interpolations and namespace members are references, property nam
       'export type Tag = `t-${Hidden}`;',
       'export type Member = ns.Used;',
       'export type Prop = typeof holder.ns.Inner;',
-      '// ==== @byok-sdk/core dist/ns.d.ts ====',
+      '// ==== @byok-sdk/kernel dist/ns.d.ts ====',
       '// support',
       "export type Used = 'u';",
       '',
@@ -211,7 +211,7 @@ test('template interpolations and namespace members are references, property nam
   );
 
   // A global augmentation changes consumers without exporting a name.
-  writeFileSync(path.join(root, 'packages', 'core', 'dist', 'empty.d.ts'), 'export {};\ndeclare global { interface Window { api: number } }\n');
+  writeFileSync(path.join(root, 'packages', 'kernel', 'dist', 'empty.d.ts'), 'export {};\ndeclare global { interface Window { api: number } }\n');
   const refused = runCheck(root);
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /dist\/empty\.d\.ts: global statement is not supported/);
@@ -219,19 +219,19 @@ test('template interpolations and namespace members are references, property nam
 
 test('drift against the committed golden exits 1 with a diff', (t) => {
   const root = makeRoot(t);
-  writePackage(root, 'core', {
+  writePackage(root, 'kernel', {
     exports: singleEntry,
     dist: { 'index.d.ts': 'export declare const entry: number;\n' },
   });
   assert.equal(runCheck(root, ['--update']).status, 0);
 
   writeFileSync(
-    path.join(root, 'packages', 'core', 'dist', 'index.d.ts'),
+    path.join(root, 'packages', 'kernel', 'dist', 'index.d.ts'),
     'export declare const entry: string;\n',
   );
   const drifted = runCheck(root);
   assert.equal(drifted.status, 1);
-  assert.match(drifted.stderr, /api-surface\/core\.d\.ts/);
+  assert.match(drifted.stderr, /api-surface\/kernel\.d\.ts/);
   assert.match(drifted.stderr, /-export declare const entry: number;/);
   assert.match(drifted.stderr, /\+export declare const entry: string;/);
 
@@ -243,18 +243,18 @@ test('drift against the committed golden exits 1 with a diff', (t) => {
 
 test('a missing golden fails closed instead of silently passing', (t) => {
   const root = makeRoot(t);
-  writePackage(root, 'core', {
+  writePackage(root, 'kernel', {
     exports: singleEntry,
     dist: { 'index.d.ts': 'export declare const entry: number;\n' },
   });
   const result = runCheck(root);
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /api-surface\/core\.d\.ts is missing/);
+  assert.match(result.stderr, /api-surface\/kernel\.d\.ts is missing/);
 });
 
 test('normalises CRLF, sourceMappingURL comments, and trailing blank lines', (t) => {
   const root = makeRoot(t);
-  writePackage(root, 'core', {
+  writePackage(root, 'kernel', {
     exports: singleEntry,
     dist: {
       'index.d.ts':
@@ -263,9 +263,9 @@ test('normalises CRLF, sourceMappingURL comments, and trailing blank lines', (t)
   });
   assert.equal(runCheck(root, ['--update']).status, 0);
   assert.equal(
-    sections(readFileSync(goldenPath(root, 'core'), 'utf8')),
+    sections(readFileSync(goldenPath(root, 'kernel'), 'utf8')),
     [
-      '// ==== @byok-sdk/core dist/index.d.ts ====',
+      '// ==== @byok-sdk/kernel dist/index.d.ts ====',
       'export declare const entry: number;',
       'export declare const other: string;',
       '',
@@ -274,7 +274,7 @@ test('normalises CRLF, sourceMappingURL comments, and trailing blank lines', (t)
 
   // The same declarations written with LF must produce the identical golden.
   writeFileSync(
-    path.join(root, 'packages', 'core', 'dist', 'index.d.ts'),
+    path.join(root, 'packages', 'kernel', 'dist', 'index.d.ts'),
     'export declare const entry: number;\nexport declare const other: string;\n//# sourceMappingURL=index.d.ts.map\n',
   );
   assert.equal(runCheck(root).status, 0);
@@ -282,10 +282,10 @@ test('normalises CRLF, sourceMappingURL comments, and trailing blank lines', (t)
 
 test('a package with several exports entries walks every entry exactly once', (t) => {
   const root = makeRoot(t);
-  writePackage(root, 'cloud-dataplane', {
+  writePackage(root, 'store', {
     exports: {
       '.': { types: './dist/index.d.ts', import: './dist/index.js' },
-      './runtime': { types: './dist/runtime.d.ts', import: './dist/runtime.js' },
+      './postgres': { types: './dist/runtime.d.ts', import: './dist/runtime.js' },
       './package.json': './package.json',
     },
     dist: {
@@ -294,46 +294,46 @@ test('a package with several exports entries walks every entry exactly once', (t
       'shared.d.ts': 'export declare const shared: number;\n',
     },
   });
-  assert.equal(runCheck(root, ['--update', '--package', 'cloud-dataplane']).status, 0);
+  assert.equal(runCheck(root, ['--update', '--package', 'store']).status, 0);
 
-  const golden = readFileSync(goldenPath(root, 'cloud-dataplane'), 'utf8');
+  const golden = readFileSync(goldenPath(root, 'store'), 'utf8');
   const headers = golden.split('\n').filter((line) => line.startsWith('// ===='));
   assert.deepEqual(headers, [
-    '// ==== @byok-sdk/cloud-dataplane dist/index.d.ts ====',
-    '// ==== @byok-sdk/cloud-dataplane dist/runtime.d.ts ====',
-    '// ==== @byok-sdk/cloud-dataplane dist/shared.d.ts ====',
+    '// ==== @byok-sdk/store dist/index.d.ts ====',
+    '// ==== @byok-sdk/store dist/runtime.d.ts ====',
+    '// ==== @byok-sdk/store dist/shared.d.ts ====',
   ]);
   assert.equal(golden.split('dist/shared.d.ts ====').length - 1, 1);
 });
 
 test('directory specifiers resolve to index.d.ts and bare specifiers are skipped', (t) => {
   const root = makeRoot(t);
-  writePackage(root, 'core', {
+  writePackage(root, 'kernel', {
     exports: singleEntry,
     dist: {
       'index.d.ts':
-        "import type { Wire } from '@byok-sdk/protocol';\nexport * from './adapters';\nexport declare const entry: Wire;\n",
+        "import type { Wire } from '@byok-sdk/wire';\nexport * from './adapters';\nexport declare const entry: Wire;\n",
       'adapters/index.d.ts': 'export declare const adapter: number;\n',
     },
   });
   assert.equal(runCheck(root, ['--update']).status, 0);
-  const golden = readFileSync(goldenPath(root, 'core'), 'utf8');
+  const golden = readFileSync(goldenPath(root, 'kernel'), 'utf8');
   assert.match(golden, /dist\/adapters\/index\.d\.ts ====/);
-  assert.match(golden, /@byok-sdk\/protocol/);
+  assert.match(golden, /@byok-sdk\/wire/);
 });
 
 test('a missing dist tells the reader to build first', (t) => {
   const root = makeRoot(t);
-  writePackage(root, 'core', { exports: singleEntry });
+  writePackage(root, 'kernel', { exports: singleEntry });
   const result = runCheck(root);
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /packages\/core\/dist is missing/);
+  assert.match(result.stderr, /packages\/kernel\/dist is missing/);
   assert.match(result.stderr, /bun run build/);
 });
 
 test('an unresolvable relative dynamic import is refused, not skipped', (t) => {
   const root = makeRoot(t);
-  writePackage(root, 'core', {
+  writePackage(root, 'kernel', {
     exports: singleEntry,
     dist: {
       'index.d.ts': "export declare const lazy: typeof import('./gone.js');\n",
@@ -347,7 +347,7 @@ test('an unresolvable relative dynamic import is refused, not skipped', (t) => {
 
 test('a relative specifier escaping the package dist is refused, not skipped', (t) => {
   const root = makeRoot(t);
-  const packageDir = writePackage(root, 'core', {
+  const packageDir = writePackage(root, 'kernel', {
     exports: singleEntry,
     dist: {
       'index.d.ts': "export * from '../outside.js';\nexport declare const entry: number;\n",
@@ -357,14 +357,14 @@ test('a relative specifier escaping the package dist is refused, not skipped', (
 
   const result = runCheck(root);
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /packages\/core\/dist\/index\.d\.ts/);
+  assert.match(result.stderr, /packages\/kernel\/dist\/index\.d\.ts/);
   assert.match(result.stderr, /"\.\.\/outside\.js"/);
-  assert.match(result.stderr, /outside packages\/core\/dist/);
+  assert.match(result.stderr, /outside packages\/kernel\/dist/);
 });
 
 test('a resolvable relative dynamic import is part of the closure', (t) => {
   const root = makeRoot(t);
-  writePackage(root, 'core', {
+  writePackage(root, 'kernel', {
     exports: singleEntry,
     dist: {
       'index.d.ts': "export declare const lazy: typeof import('./lazy.js');\n",
@@ -372,7 +372,7 @@ test('a resolvable relative dynamic import is part of the closure', (t) => {
     },
   });
   assert.equal(runCheck(root, ['--update']).status, 0);
-  assert.match(readFileSync(goldenPath(root, 'core'), 'utf8'), /dist\/lazy\.d\.ts ====/);
+  assert.match(readFileSync(goldenPath(root, 'kernel'), 'utf8'), /dist\/lazy\.d\.ts ====/);
 });
 
 test('--package rejects a name outside the publishable set', (t) => {
@@ -384,13 +384,13 @@ test('--package rejects a name outside the publishable set', (t) => {
 
 test('a full run discovers every public package and rejects orphan goldens', (t) => {
   const root = makeRoot(t);
-  writePackage(root, 'core', { exports: singleEntry, dist: { 'index.d.ts': 'export declare const a: 1;\n' } });
+  writePackage(root, 'kernel', { exports: singleEntry, dist: { 'index.d.ts': 'export declare const a: 1;\n' } });
   writePackage(root, 'retired', { exports: singleEntry, dist: { 'index.d.ts': 'export declare const r: 1;\n' } });
   mkdirSync(path.join(root, 'api-surface'), { recursive: true });
   writeFileSync(goldenPath(root, 'testkit'), 'export declare const t: 1;\n');
   const result = spawnSync(process.execPath, [script, '--root', root], { encoding: 'utf8' });
   assert.equal(result.status, 1);
-  assert.deepEqual(publicPackageDirectories(root), ['core', 'retired']);
+  assert.deepEqual(publicPackageDirectories(root), ['kernel', 'retired']);
   assert.match(result.stderr, /retired/);
   assert.match(result.stderr, /inventory: api-surface\/testkit\.d\.ts is an orphan golden/);
 });
@@ -408,7 +408,7 @@ test('a private workspace package is outside the gated inventory', (t) => {
 
 function makeNameMapFixture(t) {
   const root = makeRoot(t);
-  writePackage(root, 'core', {
+  writePackage(root, 'kernel', {
     exports: singleEntry,
     dist: { 'index.d.ts': 'export declare const value: number;\nexport declare function verify(): void;\n' },
   });
@@ -416,9 +416,9 @@ function makeNameMapFixture(t) {
   writeFileSync(
     path.join(root, 'api-surface', 'entries.json'),
     JSON.stringify({
-      '@byok-sdk/core': {
+      '@byok-sdk/kernel': {
         kind: 'exports',
-        facts: { types: ['packages/core/dist/index.d.ts'] },
+        facts: { types: ['packages/kernel/dist/index.d.ts'] },
       },
     }),
   );
@@ -442,11 +442,11 @@ function makeNameMapFixture(t) {
   assert.deepEqual(rustIndex.errors, []);
   const tsRows = [
     {
-      entry: '@byok-sdk/core', name: 'value', kind: 'const', target_package: 'kernel',
+      entry: '@byok-sdk/kernel', name: 'value', kind: 'const', target_package: 'kernel',
       rust_path: '-', rust_os: '-', rust_features: '-', decision: 'internal', downstream: '-', notes: '-',
     },
     {
-      entry: '@byok-sdk/core', name: 'verify', kind: 'function', target_package: 'kernel',
+      entry: '@byok-sdk/kernel', name: 'verify', kind: 'function', target_package: 'kernel',
       rust_path: 'byok_kernel::TenantId::new', rust_os: 'all', rust_features: '-',
       decision: 'new shape', downstream: 'aiphabee', notes: 'constructor method',
     },
@@ -471,29 +471,29 @@ test('public-name-map fails closed on missing, stale, or kind-mismatched TS expo
 
   // Adding a TS export without adding a row to public-name-map.tsv fails closed.
   writeFileSync(
-    path.join(root, 'packages/core/dist/index.d.ts'),
+    path.join(root, 'packages/kernel/dist/index.d.ts'),
     'export declare const value: number;\nexport declare function verify(): void;\nexport declare const added: string;\n',
   );
   assert.equal(runCheck(root, ['--update']).status, 0);
   const missing = checkPublicNameMap(root, { rustApiPin: pin });
-  assert.ok(missing.some((e) => e.includes('missing row for public export @byok-sdk/core added (const)')), missing.join('\n'));
+  assert.ok(missing.some((e) => e.includes('missing row for public export @byok-sdk/kernel added (const)')), missing.join('\n'));
 
   // Stale row and kind mismatch fail closed.
   writeMap([
     { ...tsRows[0], kind: 'function' },
     tsRows[1],
     {
-      entry: '@byok-sdk/core', name: 'added', kind: 'const', target_package: 'kernel',
+      entry: '@byok-sdk/kernel', name: 'added', kind: 'const', target_package: 'kernel',
       rust_path: '-', rust_os: '-', rust_features: '-', decision: 'internal', downstream: '-', notes: '-',
     },
     {
-      entry: '@byok-sdk/core', name: 'ghost', kind: 'const', target_package: 'kernel',
+      entry: '@byok-sdk/kernel', name: 'ghost', kind: 'const', target_package: 'kernel',
       rust_path: '-', rust_os: '-', rust_features: '-', decision: 'internal', downstream: '-', notes: '-',
     },
   ]);
   const drifted = checkPublicNameMap(root, { rustApiPin: pin });
-  assert.ok(drifted.some((e) => e.includes('kind mismatch for @byok-sdk/core value')), drifted.join('\n'));
-  assert.ok(drifted.some((e) => e.includes('stale row for removed export @byok-sdk/core ghost')), drifted.join('\n'));
+  assert.ok(drifted.some((e) => e.includes('kind mismatch for @byok-sdk/kernel value')), drifted.join('\n'));
+  assert.ok(drifted.some((e) => e.includes('stale row for removed export @byok-sdk/kernel ghost')), drifted.join('\n'));
 });
 
 test('public-name-map fails closed on invalid Rust paths, crate/OS/feature drift, and tampered pin', (t) => {
@@ -547,7 +547,7 @@ test('public-name-map enforces decision boundaries, Rust only completeness, and 
   writeMap([
     ...tsRows,
     {
-      entry: '@byok-sdk/core', name: 'removed', kind: 'const', target_package: 'kernel',
+      entry: '@byok-sdk/kernel', name: 'removed', kind: 'const', target_package: 'kernel',
       rust_path: '-', rust_os: '-', rust_features: '-', decision: 'internal', downstream: '-', notes: '-',
     },
   ], []);

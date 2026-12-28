@@ -1,0 +1,306 @@
+import type { TenantId } from '@byok-sdk/kernel';
+import {
+  PRESENCE_LEVELS,
+  type PresenceStore,
+  type TenantReadiness,
+  type TenantReadinessDevice,
+} from '../../presence.js';
+import type { Clock } from '../../stores.js';
+import type { TerminalReceiptParser } from '../../attempt-report.js';
+import type {
+  DeviceDirectory,
+  DeviceRecord,
+  DeviceRegistration,
+  DeviceRegistrationResult,
+  DeviceScopedStores,
+} from '../ports.js';
+import type { DatabaseSync } from 'node:sqlite';
+import { reopenMailboxStream, retireDevice } from './task-retirement.js';
+
+type DeviceHarnessList = NonNullable<DeviceRecord['harnesses']>;
+export type DeviceDigestFn = (input: {
+  readonly tenantId: string;
+  readonly productId: string;
+  readonly deviceId: string;
+}) => Promise<string>;
+
+const DEVICE_FENCE_DIGEST_NAMESPACE = 'byok-pair-device-v1';
+
+async function defaultDeviceFenceDigest(input: {
+  readonly tenantId: string;
+  readonly productId: string;
+  readonly deviceId: string;
+}): Promise<string> {
+  const bytes = new TextEncoder().encode(
+    JSON.stringify([DEVICE_FENCE_DIGEST_NAMESPACE, input.tenantId, input.productId, input.deviceId]),
+  );
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  let binary = '';
+  for (const byte of digest) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/gu, '-').replace(/\//gu, '_').replace(/=+$/u, '');
+}
+
+export const DEVICE_SCHEMA = `
+CREATE TABLE device_directory (
+  tenant_id TEXT NOT NULL,
+  device_id TEXT NOT NULL UNIQUE,
+  product_id TEXT NOT NULL,
+  machine_id TEXT,
+  device_name TEXT NOT NULL,
+  device_public_key TEXT NOT NULL,
+  proof_key_id TEXT NOT NULL,
+  proof_key_epoch INTEGER NOT NULL CHECK (proof_key_epoch >= 0),
+  capabilities_json TEXT,
+  harnesses_json TEXT,
+  PRIMARY KEY (tenant_id, device_id)
+);
+CREATE UNIQUE INDEX device_directory_machine
+  ON device_directory (tenant_id, product_id, machine_id) WHERE machine_id IS NOT NULL;
+`;
+
+interface Coordinator {
+  run<T>(operation: (db: DatabaseSync) => T | Promise<T>): Promise<T>;
+  transaction<T>(operation: (db: DatabaseSync) => T | Promise<T>, afterCommit?: (result: T) => void | Promise<void>): Promise<T>;
+  transactionSync<T>(body: (db: DatabaseSync) => T, afterCommit: (result: T) => void | Promise<void>): Promise<T>;
+}
+
+type Row = Record<string, unknown>;
+function requiredString(row: Row, field: string): string {
+  const value = row[field];
+  if (typeof value !== 'string' || value.length === 0) throw new Error(`Invalid SQLite device ${field}`);
+  return value;
+}
+function capabilities(value: unknown): readonly string[] {
+  if (!Array.isArray(value) || value.some(item => typeof item !== 'string')) {
+    throw new Error('Invalid SQLite device capabilities');
+  }
+  return Object.freeze([...value]);
+}
+function parseStoredHarnesses(value: unknown): DeviceHarnessList {
+  if (!Array.isArray(value)) throw new Error('Invalid SQLite device harnesses');
+  return value as DeviceHarnessList;
+}
+function fromRow(row: Row): DeviceRecord {
+  const epoch = row.proof_key_epoch;
+  if (typeof epoch !== 'number' || !Number.isSafeInteger(epoch) || epoch < 0) {
+    throw new Error('Invalid SQLite device proof_key_epoch');
+  }
+  return {
+    tenantId: requiredString(row, 'tenant_id') as TenantId,
+    deviceId: requiredString(row, 'device_id'),
+    productId: requiredString(row, 'product_id'),
+    deviceName: requiredString(row, 'device_name'),
+    devicePublicKey: requiredString(row, 'device_public_key'),
+    proofKeyId: requiredString(row, 'proof_key_id'),
+    proofKeyEpoch: epoch,
+    revoked: false,
+    ...(row.machine_id === null ? {} : { machineId: requiredString(row, 'machine_id') }),
+    ...(row.capabilities_json === null ? {} : {
+      capabilities: capabilities(JSON.parse(requiredString(row, 'capabilities_json'))),
+    }),
+    ...(row.harnesses_json === null ? {} : {
+      harnesses: parseStoredHarnesses(JSON.parse(requiredString(row, 'harnesses_json'))),
+    }),
+  };
+}
+
+type RegisterOutcome =
+  | { readonly kind: 'conflict'; readonly currentDeviceDigest: string | null }
+  | { readonly kind: 'registered'; readonly record: DeviceRecord; readonly superseded: readonly string[] };
+
+/** The machine's current device id in (tenant, product); `device_directory_machine` keeps it to at most one. */
+function currentMachineDevice(db: DatabaseSync, tenant: TenantId, productId: string, machineId: string): string | null {
+  const row = db.prepare('SELECT device_id FROM device_directory WHERE tenant_id = ? AND product_id = ? AND machine_id = ?')
+    .get(tenant, productId, machineId);
+  return row === undefined ? null : requiredString(row, 'device_id');
+}
+
+/**
+ * Enrollment, capability admission and pre-tenant auth read the same durable
+ * row. The task and mailbox tables live in the same database, so retiring a
+ * device settles its attempts and dead-letters its pending rows in the
+ * transaction that deletes the row. Presence, nonces and dedup are process
+ * memory, so their state for a retired device is deleted after COMMIT, in the
+ * same coordinator slot: a rolled-back retirement deletes none of it, and no
+ * later registration of the id can start before the deletes finish.
+ */
+export class SqliteDeviceDirectory implements DeviceDirectory {
+  readonly #deviceDigest: DeviceDigestFn;
+  readonly #parseTerminalReceipt: TerminalReceiptParser | undefined;
+
+  constructor(
+    private readonly coordinator: Coordinator,
+    private readonly clock: Clock,
+    private readonly state: DeviceScopedStores,
+    deviceDigest: DeviceDigestFn = defaultDeviceFenceDigest,
+    parseTerminalReceipt?: TerminalReceiptParser,
+  ) {
+    this.#deviceDigest = deviceDigest;
+    this.#parseTerminalReceipt = parseTerminalReceipt;
+  }
+
+  /**
+   * One IMMEDIATE transaction holds the write lock from the fence read to the
+   * insert, so the fence compares against the device it supersedes (#2045).
+   * The WebCrypto digest is awaited inside it; the coordinator queue keeps
+   * every other operation of this process out until it settles.
+   */
+  async register(tenant: TenantId, input: DeviceRegistration): Promise<DeviceRegistrationResult> {
+    const machineId = input.machineId;
+    const outcome = await this.coordinator.transaction(async (db): Promise<RegisterOutcome> => {
+      // Global device IDs resolve a tenant before authentication. A collision must
+      // fail rather than replacing another tenant's authentication authority.
+      const owner = db.prepare('SELECT tenant_id FROM device_directory WHERE device_id = ?').get(input.deviceId);
+      if (owner !== undefined && owner.tenant_id !== tenant) throw new Error('Device ID already belongs to another tenant');
+      let superseded: readonly { device_id: string }[] = [];
+      if (machineId !== undefined) {
+        const current = currentMachineDevice(db, tenant, input.productId, machineId);
+        const currentDeviceDigest = current === null
+          ? null
+          : await this.#deviceDigest({ tenantId: tenant, productId: input.productId, deviceId: current });
+        if (currentDeviceDigest !== input.expectedDeviceDigest) return { kind: 'conflict', currentDeviceDigest };
+        superseded = db.prepare(
+          'DELETE FROM device_directory WHERE tenant_id = ? AND product_id = ? AND machine_id = ? AND device_id <> ? RETURNING device_id',
+        ).all(tenant, input.productId, machineId, input.deviceId) as unknown as { device_id: string }[];
+        const now = this.clock.now().toISOString();
+        const parser = input.parseTerminalReceipt ?? this.#parseTerminalReceipt;
+        for (const row of superseded) retireDevice(db, tenant, row.device_id, 'device_superseded', now, parser);
+      }
+      db.prepare(`INSERT INTO device_directory
+        (tenant_id, device_id, product_id, machine_id, device_name, device_public_key, proof_key_id, proof_key_epoch)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (tenant_id, device_id) DO UPDATE SET
+          product_id = excluded.product_id, machine_id = excluded.machine_id,
+          device_name = excluded.device_name, device_public_key = excluded.device_public_key,
+          proof_key_id = excluded.proof_key_id, proof_key_epoch = excluded.proof_key_epoch,
+          capabilities_json = NULL, harnesses_json = NULL`)
+        .run(tenant, input.deviceId, input.productId, machineId ?? null,
+          input.deviceName, input.devicePublicKey, input.proofKeyId, input.proofKeyEpoch);
+      reopenMailboxStream(db, tenant, input.deviceId);
+      return {
+        kind: 'registered',
+        record: fromRow(db.prepare('SELECT * FROM device_directory WHERE tenant_id = ? AND device_id = ?').get(tenant, input.deviceId)!),
+        superseded: superseded.map(row => row.device_id),
+      };
+    }, async (result) => {
+      if (result.kind !== 'registered') return;
+      for (const deviceId of result.superseded) await this.#deleteDeviceState(tenant, deviceId);
+    });
+    if (outcome.kind === 'conflict') return { outcome: 'conflict', currentDeviceDigest: outcome.currentDeviceDigest };
+    return { outcome: 'registered', device: outcome.record };
+  }
+
+  get(tenant: TenantId, deviceId: string): Promise<DeviceRecord | undefined> {
+    return this.coordinator.run(db => {
+      const row = db.prepare('SELECT * FROM device_directory WHERE tenant_id = ? AND device_id = ?').get(tenant, deviceId);
+      return row === undefined ? undefined : fromRow(row);
+    });
+  }
+
+  /** Deletes the device-scoped state whether or not a row was removed, so a retry recovers a failed cleanup. */
+  revoke(
+    tenant: TenantId,
+    deviceId: string,
+    options?: { readonly parseTerminalReceipt?: TerminalReceiptParser },
+  ): Promise<void> {
+    const parser = options?.parseTerminalReceipt ?? this.#parseTerminalReceipt;
+    return this.coordinator.transactionSync(db => {
+      const removed = db.prepare('DELETE FROM device_directory WHERE tenant_id = ? AND device_id = ?').run(tenant, deviceId);
+      if (Number(removed.changes) === 1) {
+        retireDevice(db, tenant, deviceId, 'device_revoked', this.clock.now().toISOString(), parser);
+      }
+    }, () => this.#deleteDeviceState(tenant, deviceId));
+  }
+
+  async #deleteDeviceState(tenant: TenantId, deviceId: string): Promise<void> {
+    await this.state.presence.deleteDevice(tenant, deviceId);
+    await this.state.nonces.deleteDevice(tenant, deviceId);
+    await this.state.dedup.deleteDevice(tenant, deviceId);
+  }
+
+  list(tenant: TenantId): Promise<readonly DeviceRecord[]> {
+    return this.coordinator.run(db => db.prepare('SELECT * FROM device_directory WHERE tenant_id = ? ORDER BY device_id')
+      .all(tenant).map(fromRow));
+  }
+
+  resolveByDeviceId(deviceId: string): Promise<DeviceRecord | undefined> {
+    return this.coordinator.run(db => {
+      const row = db.prepare('SELECT * FROM device_directory WHERE device_id = ?').get(deviceId);
+      return row === undefined ? undefined : fromRow(row);
+    });
+  }
+
+  recordCapabilities(tenant: TenantId, input: {
+    readonly deviceId: string; readonly capabilities: readonly string[]; readonly harnesses?: DeviceHarnessList;
+  }): Promise<DeviceRecord | undefined> {
+    return this.coordinator.transaction(db => {
+      const row = db.prepare('SELECT * FROM device_directory WHERE tenant_id = ? AND device_id = ?').get(tenant, input.deviceId);
+      if (row === undefined) return undefined;
+      fromRow(row);
+      const declaredCapabilities = capabilities(input.capabilities);
+      const harnesses = parseStoredHarnesses(input.harnesses ?? []);
+      db.prepare('UPDATE device_directory SET capabilities_json = ?, harnesses_json = ? WHERE tenant_id = ? AND device_id = ?')
+        .run(JSON.stringify(declaredCapabilities), JSON.stringify(harnesses), tenant, input.deviceId);
+      return fromRow(db.prepare('SELECT * FROM device_directory WHERE tenant_id = ? AND device_id = ?').get(tenant, input.deviceId)!);
+    });
+  }
+
+  async readiness(tenant: TenantId, presence: PresenceStore): Promise<TenantReadiness> {
+    const devices = await this.list(tenant);
+    const livePresence = await presence.list(tenant);
+    const presenceByDevice = new Map(livePresence.map((hint) => [hint.deviceId, hint]));
+    const activeDeviceIds = new Set(
+      devices.filter((device) => !device.revoked).map((device) => device.deviceId),
+    );
+    const observedPresenceByLevel = Object.fromEntries(
+      PRESENCE_LEVELS.map((level) => [level, 0]),
+    ) as Record<(typeof PRESENCE_LEVELS)[number], number>;
+    for (const hint of livePresence) {
+      if (!activeDeviceIds.has(hint.deviceId)) continue;
+      observedPresenceByLevel[hint.level] += 1;
+    }
+    return {
+      tenantId: tenant,
+      activePairedDeviceCount: devices.filter((device) => !device.revoked).length,
+      revokedDeviceCount: devices.filter((device) => device.revoked).length,
+      observedPresenceCount: Object.values(observedPresenceByLevel).reduce(
+        (total, count) => total + count,
+        0,
+      ),
+      observedPresenceByLevel,
+      devices: [...devices]
+        .sort((left, right) => left.deviceId.localeCompare(right.deviceId))
+        .map((device): TenantReadinessDevice => {
+          const hint = device.revoked ? undefined : presenceByDevice.get(device.deviceId);
+          return {
+            deviceId: device.deviceId,
+            productId: device.productId,
+            deviceName: device.deviceName,
+            revoked: device.revoked,
+            ...(hint === undefined
+              ? {}
+              : {
+                  presence: {
+                    level: hint.level,
+                    ...(hint.detail === undefined ? {} : { detail: hint.detail }),
+                    ...(hint.configuredToolsets === undefined
+                      ? {}
+                      : { configuredToolsets: hint.configuredToolsets }),
+                    ...(hint.clientVersion === undefined ? {} : { clientVersion: hint.clientVersion }),
+                    ...(hint.protocolVersions === undefined
+                      ? {}
+                      : { protocolVersions: hint.protocolVersions }),
+                    ...(hint.harnesses === undefined ? {} : { harnesses: hint.harnesses }),
+                    ...(hint.runtimeUnavailable === undefined
+                      ? {}
+                      : { runtimeUnavailable: hint.runtimeUnavailable }),
+                    observedAt: hint.observedAt,
+                    expiresAt: hint.expiresAt,
+                  },
+                }),
+          };
+        }),
+    };
+  }
+
+}

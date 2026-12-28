@@ -16,8 +16,8 @@ import { assertNoPartialPrereleaseRegistryState, assertPrereleaseReadyToPublish 
 
 const reviewed = JSON.parse(readFileSync(new URL('./registry-expectations.json', import.meta.url), 'utf8'));
 const names = Object.keys(reviewed.packages);
-const fresh = '@byok-sdk/bot-collaboration';
-const old = '@byok-sdk/core';
+const fresh = '@byok-sdk/cli';
+const old = '@byok-sdk/kernel';
 // Contract fixture: the 0.24.0-rc.1 baseline shape, with one declared first
 // publication, so the RC prior-publication paths are covered independently of
 // the reviewed file.
@@ -25,10 +25,9 @@ const plan = {
   schemaVersion: 1,
   packages: Object.fromEntries(names.map((name) => [name, name === fresh
     ? { priorPublication: 'none', previousLatest: null }
-    : { priorPublication: 'existing', previousLatest: name === '@byok-sdk/keys' ? '0.8.0' : '0.23.0' }])),
+    : { priorPublication: 'existing', previousLatest: '0.23.0' }])),
 };
 const rc = '0.24.0-rc.1';
-const keysRc = '0.8.1-rc.1';
 const good = (value) => ({ status: 0, stdout: JSON.stringify(value), stderr: '' });
 const failure = (code, summary) => ({ status: 1, stdout: JSON.stringify({ error: { code, summary } }), stderr: code });
 const absentPackage = () => failure('E404', `Not Found - GET https://registry.fixture/${fresh.replace('/', '%2f')} - Not found`);
@@ -64,8 +63,7 @@ function mockRegistry(responses) {
 
 function fixture({ stable = false } = {}) {
   const expectedVersion = stable ? '0.24.0' : rc;
-  const packageVersions = Object.fromEntries(names.map((name) =>
-    [name, name === '@byok-sdk/keys' ? (stable ? '0.8.1' : keysRc) : expectedVersion]));
+  const packageVersions = Object.fromEntries(names.map((name) => [name, expectedVersion]));
   const frozenPackages = new Map(names.map((name) =>
     [name, { version: packageVersions[name], sha512Integrity: `sha512-${createHash('sha512').update(name).digest('base64')}`,
       runtimeDependencies: runtimeDependencyMetadata({ dependencies: name === old ? {} : { [old]: expectedVersion } }, name) }]));
@@ -93,24 +91,33 @@ function mutateResponse(fixture, selector, change) {
   fixture.responses.set(selector, good(value));
 }
 
-// Independently pin the public registry baseline reviewed for the proposed 0.57.1 release.
+// Independently pin the public registry baseline reviewed for the Stage E release.
 // Do not derive expected versions from the file under test.
-test('the reviewed plan enumerates all ten packages with their prior stable latest', () => {
-  assert.equal(names.length, 10);
+test('the reviewed plan enumerates all twelve packages with explicit prior publication status', () => {
+  assert.equal(names.length, 12);
   assert.equal(validateRegistryExpectations(reviewed, names), reviewed);
-  assert.ok(!names.includes('@byok-sdk/implementation-identity'));
-  assert.ok(!names.includes('@byok-sdk/cloud-do'));
-  assert.ok(!names.includes('@byok-sdk/ui-runtime'));
+  for (const retired of [
+    '@byok-sdk/implementation-identity', '@byok-sdk/cloud-do', '@byok-sdk/ui-runtime',
+    '@byok-sdk/core', '@byok-sdk/protocol', '@byok-sdk/keys', '@byok-sdk/client',
+    '@byok-sdk/cloud', '@byok-sdk/cloud-dataplane', '@byok-sdk/server',
+  ]) {
+    assert.ok(!names.includes(retired), `${retired} must not be in registry-expectations.json`);
+  }
+  const existing = new Set(['@byok-sdk/bot-collaboration', '@byok-sdk/market-data', '@byok-sdk/watch-worker']);
   for (const name of names) {
-    assert.deepEqual(reviewed.packages[name], { priorPublication: 'existing', previousLatest: '0.57.0' });
+    assert.deepEqual(
+      reviewed.packages[name],
+      existing.has(name)
+        ? { priorPublication: 'existing', previousLatest: '0.57.0' }
+        : { priorPublication: 'none', previousLatest: null },
+    );
   }
 });
 
-test('the contract fixture enumerates all ten packages and explicitly distinguishes the first publication', () => {
+test('the contract fixture enumerates all twelve packages and explicitly distinguishes the first publication', () => {
   assert.equal(validateRegistryExpectations(plan, names), plan);
   assert.deepEqual(plan.packages[fresh], { priorPublication: 'none', previousLatest: null });
   assert.equal(plan.packages[old].previousLatest, '0.23.0');
-  assert.equal(plan.packages['@byok-sdk/keys'].previousLatest, '0.8.0');
   for (const change of [
     (p) => { delete p.packages[fresh]; },
     (p) => { p.packages['@byok-sdk/unreviewed'] = p.packages[fresh]; },
@@ -155,7 +162,7 @@ test('prerelease preflight accepts only declared package absence and exact old l
   const registry = mockRegistry(responses);
   const entries = names.map((name) => ({ name }));
   assert.doesNotThrow(() => assertPrereleaseRegistryBaseline(entries, plan, 'rc', registry));
-  assert.equal(registry.calls.length, 10);
+  assert.equal(registry.calls.length, 12);
   responses.set(old, failure('E404'));
   assert.throws(() => assertPrereleaseRegistryBaseline(entries, plan, 'rc', registry), /dist-tag ls.*failed/);
   responses.set(old, good({ latest: '0.23.1' }));
@@ -217,13 +224,13 @@ test('auth and transient errors also fail a declared first-publication preflight
   }
 });
 
-test('mixed old and first-publication RC readback verifies all ten exact artifacts and tags', () => {
+test('mixed old and first-publication RC readback verifies all twelve exact artifacts and tags', () => {
   const f = fixture();
-  assert.equal(f.read().length, 10);
-  assert.equal(f.calls.length, 20);
+  assert.equal(f.read().length, 12);
+  assert.equal(f.calls.length, 24);
   assert.ok(f.calls.every((call) => call.allowNotFound === false));
   assert.ok(f.calls.some((call) => call.selector === fresh + '@' + rc));
-  assert.ok(f.calls.some((call) => call.selector === '@byok-sdk/keys@' + keysRc));
+  assert.ok(f.calls.some((call) => call.selector === '@byok-sdk/host@' + rc));
 });
 
 test('a partial publication cannot masquerade as a first publication or resume the prerelease', () => {
@@ -283,9 +290,9 @@ test('wrong/missing RC tags and any accidental latest on the first publication f
   }
 });
 
-test('stable release readback requires exact latest for old and new packages, with independent keys version', () => {
+test('stable release readback requires exact latest for old and new packages', () => {
   const f = fixture({ stable: true });
-  assert.equal(f.read().length, 10);
+  assert.equal(f.read().length, 12);
   mutateResponse(f, fresh, (v) => { delete v.latest; });
   assert.throws(f.read, /dist-tag latest/);
   assert.doesNotThrow(() => assertPrereleaseRegistryBaseline(names.map((name) => ({ name })), plan, undefined,
@@ -314,7 +321,7 @@ test('maintainer identity accepts exact npm object and string representations, n
   for (const maintainers of [[{ name: 'ancienttwo' }], ['ancienttwo'], ['ancienttwo <owner@example.test>']]) {
     const f = fixture();
     mutateResponse(f, fresh + '@' + rc, (v) => { v.maintainers = maintainers; });
-    assert.equal(f.read().length, 10);
+    assert.equal(f.read().length, 12);
   }
   for (const maintainers of [[{ name: 'not-ancienttwo' }], [{ name: 'ancienttwo-attacker' }],
     ['not-ancienttwo <owner@example.test>'], ['Someone <ancienttwo@example.test>'], ['ancienttwo attacker']]) {
@@ -347,7 +354,7 @@ test('runtime dependency maps are mandatory in frozen metadata and exact in regi
 });
 
 test('the last prerelease gate refreshes exact version absence and the complete baseline before any write', () => {
-  const entries = names.map((name) => ({ name, version: name === '@byok-sdk/keys' ? keysRc : rc }));
+  const entries = names.map((name) => ({ name, version: rc }));
   const responses = new Map(names.map((name) => [name, name === fresh
     ? absentPackage() : good({ latest: plan.packages[name].previousLatest })]));
   const registry = { ...mockRegistry(responses), isPublished: () => false };

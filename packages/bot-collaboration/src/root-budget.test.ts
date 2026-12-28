@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { hash } from '@byok-sdk/server/execution-core';
+import { hash } from '@byok-sdk/kernel';
 import { openTeam, teamHelper, type TestTeam } from './__tests__/team.test-support.js';
 import { retainInLedger } from './commit.js';
 import { botThreadId } from './rules/threads.js';

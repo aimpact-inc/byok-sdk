@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { OFFICIAL_PI_PROVENANCE } from '../../packages/client/src/adapters/pi/official-pi-installation.mjs';
+import { OFFICIAL_PI_PROVENANCE } from '../../packages/worker/src/adapters/pi/official-pi-installation.mjs';
 
 import {
   exactReleaseVersion,
@@ -38,8 +38,8 @@ test('prerelease channel requires a safe non-latest tag and stable releases reta
 });
 
 test('beta releases reject partial registry state while stable releases retain resumable behavior', () => {
-  const entries = [{ name: '@byok-sdk/core' }, { name: '@byok-sdk/keys' }];
-  const partial = new Map([['@byok-sdk/core', true], ['@byok-sdk/keys', false]]);
+  const entries = [{ name: '@byok-sdk/kernel' }, { name: '@byok-sdk/cli' }];
+  const partial = new Map([['@byok-sdk/kernel', true], ['@byok-sdk/cli', false]]);
   assert.throws(
     () => assertNoPartialPrereleaseRegistryState(entries, partial, 'beta'),
     /partially published.*refuse automatic continuation/,
@@ -63,7 +63,7 @@ test('publish and readback reject a missing or latest prerelease tag before regi
     mkdirSync(path.join(fixtureRoot, 'scripts/ci'), { recursive: true });
     copyFileSync(path.resolve(releaseDirectory, '../ci/release-artifact.mjs'), path.join(fixtureRoot, 'scripts/ci/release-artifact.mjs'));
     // Keep the release identity oracle's relative imports intact in isolation.
-    const piOraclePath = 'packages/client/src/adapters/pi';
+    const piOraclePath = 'packages/worker/src/adapters/pi';
     mkdirSync(path.join(fixtureRoot, piOraclePath), { recursive: true });
     for (const name of ['official-pi-installation.mjs', 'official-pi-closure.json']) {
       copyFileSync(
@@ -71,11 +71,11 @@ test('publish and readback reject a missing or latest prerelease tag before regi
         path.join(fixtureRoot, piOraclePath, name),
       );
     }
-    for (const [name, version] of [['core', '0.8.0-beta.0'], ['keys', '0.8.0-beta.0'], ['client', '0.8.0-beta.0']]) {
+    for (const [name, version] of [['kernel', '0.8.0-beta.0'], ['worker', '0.8.0-beta.0'], ['cli', '0.8.0-beta.0']]) {
       const fixturePackage = path.join(fixtureRoot, 'packages', name);
       mkdirSync(fixturePackage, { recursive: true });
       const manifest = { name: `@byok-sdk/${name}`, version };
-      if (name === 'client') {
+      if (name === 'worker') {
         manifest.dependencies = Object.fromEntries(
           ['pi-coding-agent', 'pi-ai', 'pi-agent-core', 'pi-durable', 'chord'].map((pkg) => [`@earendil-works/${pkg}`, OFFICIAL_PI_PROVENANCE.packageVersion]),
         );
@@ -122,9 +122,12 @@ test('graph and readback use the same prerelease gate and readback checks a requ
   const graphSource = readFileSync(path.join(releaseDirectory, 'check-package-graph.mjs'), 'utf8');
   const readbackSource = readFileSync(path.join(releaseDirectory, 'registry-readback.mjs'), 'utf8');
   assert.match(graphSource, /exactReleaseVersion\.test\(releaseVersion\)/);
-  assert.match(graphSource, /parsePiRuntimeIdentity\(readJson\('packages\/client\/package\.json'\)\)/);
+  assert.match(graphSource, /parsePiRuntimeIdentity\(readJson\('packages\/worker\/package\.json'\), 'packages\/worker\/package\.json'\)/);
   assert.match(graphSource, /const privatePackages = \[\n(?:  \[[^\n]*\],\n)*  \['packages\/testkit', '@byok-sdk\/testkit'\],\n/);
-  assert.match(graphSource, /const retiredPublicNames = \[\n  'byok-sdk',\n  '@byok-sdk\/implementation-identity',\n  '@byok-sdk\/cloud-do',\n  '@byok-sdk\/ui-runtime',\n\];/);
+  for (const retired of ['byok-sdk', '@byok-sdk/implementation-identity', '@byok-sdk/cloud-do', '@byok-sdk/ui-runtime',
+    '@byok-sdk/core', '@byok-sdk/protocol', '@byok-sdk/keys', '@byok-sdk/client', '@byok-sdk/cloud', '@byok-sdk/cloud-dataplane', '@byok-sdk/server']) {
+    assert.ok(graphSource.includes(`'${retired}'`), `retiredPublicNames must include ${retired}`);
+  }
   assert.match(readbackSource, /const distTag = resolveReleaseDistTag\(expectedVersion, requestedTag\)/);
   const contractSource = readFileSync(path.join(releaseDirectory, 'registry-contract.mjs'), 'utf8');
   const publishSource = readFileSync(path.join(releaseDirectory, 'publish.mjs'), 'utf8');

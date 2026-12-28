@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Version-authority gate for the release train.
 //
-// `packages/core/package.json` is the release train version — the same
+// `packages/kernel/package.json` is the release train version — the same
 // authority `scripts/release/check-package-graph.mjs` already derives every
-// manifest assertion from. Since 0.28.2 keys carries that version too.
+// manifest assertion from. Every public workspace package carries that version.
 // Manifest alignment stays owned by `check:release-graph`. This check proves
 // that both READMEs and `docs/spec.md` advertise the release train version.
 //
@@ -127,7 +127,7 @@ function checkSpecPhrase(errors, relative, source, pattern, expected, label) {
 
 export function run(argv, out = console) {
   const { root } = parseArgs(argv);
-  const releaseVersion = readVersion(root, 'packages/core/package.json');
+  const releaseVersion = readVersion(root, 'packages/kernel/package.json');
   const errors = [];
 
   const trainNames = readTrainNames(root);
@@ -143,7 +143,7 @@ export function run(argv, out = console) {
     return 1;
   }
   out.log(
-    `version-authority: README.md, README.zh-CN.md and docs/spec.md agree with the release train ${releaseVersion} (packages/core/package.json)`,
+    `version-authority: README.md, README.zh-CN.md and docs/spec.md agree with the release train ${releaseVersion} (packages/kernel/package.json)`,
   );
   return 0;
 }

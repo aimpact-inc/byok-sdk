@@ -1,0 +1,19 @@
+{
+  "schemaVersion": "archcontext.node/v2",
+  "id": "module.sdk.runtime",
+  "kind": "module",
+  "name": "Runtime contracts and provider profiles",
+  "status": "active",
+  "parent": "capability.sdk.sdk-root",
+  "layer": "device",
+  "summary": "Runtime adapter interfaces, provider profile validation/routing, tool authorization contracts, prepared-prompt frames, and runtime environment policies.",
+  "source": {
+    "include": [
+      "packages/runtime/**"
+    ]
+  },
+  "notes": [
+    "Depends only on @byok-sdk/kernel. Aligned 1:1 with Rust crate byok-runtime.",
+    "Subpath ./provider-profile is neutral QuickJS-safe with zero Node builtins."
+  ]
+}

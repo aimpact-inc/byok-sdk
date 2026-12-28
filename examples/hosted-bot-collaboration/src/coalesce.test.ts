@@ -1,7 +1,8 @@
 import { withMainThread } from './threads.test-support';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { hash, type FrozenInput } from '@byok-sdk/server/execution-core';
+import type { FrozenInput } from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import { template } from '@byok-sdk/example-host-execution-core/test-support';
 import { coalescePolicy, type CoalescePolicy } from '@byok-sdk/bot-collaboration/rules';
 import { type CoalesceSubject, coalesceVectors, seedCollaboration, SYNC_OPTIONS, type SyncIntentRecord, VECTOR_NOW } from '@byok-sdk/bot-collaboration/testing';

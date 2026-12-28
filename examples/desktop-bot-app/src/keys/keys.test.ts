@@ -1,5 +1,11 @@
-import type { ProviderStatus } from '@byok-sdk/keys';
-import { applyModelRouteChange, createModelRouteDraft, modelRouteContext, modelRouteSubmission, type ModelRouteChange } from '@byok-sdk/keys/model-route';
+import type { ProviderStatus } from '@byok-sdk/device';
+import {
+  type ModelRouteChange,
+  applyModelRouteChange,
+  createModelRouteDraft,
+  modelRouteContext,
+  modelRouteSubmission,
+} from './model-route.ts';
 import { describe, expect, it, vi } from 'vitest';
 import type { CustodyChange } from '../custody/protocol.ts';
 import { BridgeCallError } from '../bridge/error.ts';

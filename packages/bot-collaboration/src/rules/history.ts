@@ -1,4 +1,5 @@
 import type { Card, Question } from './turn.js';
+import { utf8ByteLength } from './utf8.js';
 
 export const HISTORY_MAX_BYTES = 32 * 1024;
 export const HISTORY_MAX_ITEMS = 100;
@@ -28,12 +29,12 @@ export function fitHistory<T extends { historyWindow: HistoryWindow; rejectedAct
   trimFirst: readonly (() => boolean)[] = [],
 ): T {
   const window = context.historyWindow;
-  const requestBytes = Buffer.byteLength(request, 'utf8');
+  const requestBytes = utf8ByteLength(request);
   if (requestBytes > window.maxBytes) {
     throw new CurrentRequestTooLargeError(`Current Request is ${requestBytes} UTF-8 bytes; budget is ${window.maxBytes} bytes. Shorten the request and send it again.`);
   }
   window.currentRequestBytes = requestBytes;
-  const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value) ?? 'null', 'utf8');
+  const bytes = (value: unknown) => utf8ByteLength(JSON.stringify(value) ?? 'null');
   type Counter = 'omittedRejections' | 'omittedCards' | 'omittedQuestions' | 'omittedBackground';
   const pool = (values: unknown[], counter: Counter, pending = (_value: unknown) => false,
     pendingCounter?: 'omittedPendingCards' | 'omittedPendingQuestions') => {
@@ -48,8 +49,8 @@ export function fitHistory<T extends { historyWindow: HistoryWindow; rejectedAct
   if (background.length || leading.length) window.omittedBackground = 0;
   const pools = [...first, refusals, cards, questions, ...extras];
   // Measure required metadata once (recomputed only when a `trimFirst` summary is stripped). Each optional row is encoded once.
-  const computeBase = () => requestBytes + reserved + Buffer.byteLength(JSON.stringify(context, (_key, value) =>
-    pools.some(row => value === row.values) ? [] : value === window ? {} : value), 'utf8');
+  const computeBase = () => requestBytes + reserved + utf8ByteLength(JSON.stringify(context, (_key, value) =>
+    pools.some(row => value === row.values) ? [] : value === window ? {} : value));
   let base = computeBase();
   const notice = () => {
     window.notice = window.omittedRejections + window.omittedCards + window.omittedQuestions

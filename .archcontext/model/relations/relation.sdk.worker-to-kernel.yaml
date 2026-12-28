@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.worker-to-kernel",
+  "kind": "depends-on",
+  "source": "module.sdk.worker",
+  "target": "module.sdk.kernel",
+  "synchrony": "synchronous",
+  "intent": "Use kernel identifiers and bounds in runtime adapters."
+}

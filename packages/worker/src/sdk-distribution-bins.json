@@ -1,0 +1,10 @@
+{
+  "byok-agent": { "package": "@byok-sdk/cli", "role": "cli" },
+  "byok-agent-memory-mcp": { "package": "@byok-sdk/cli", "role": "reserved-helper", "kind": "agent-memory-mcp" },
+  "byok-agent-message-mcp": { "package": "@byok-sdk/cli", "role": "reserved-helper", "kind": "agent-message-mcp" },
+  "byok-agent-result-mcp": { "package": "@byok-sdk/cli", "role": "reserved-helper", "kind": "agent-result-mcp" },
+  "byok-pi-durable": { "package": "@byok-sdk/cli", "role": "pi-host", "kind": "pi-durable" },
+  "byok-pi-prepared": { "package": "@byok-sdk/cli", "role": "pi-host", "kind": "pi-prepared" },
+  "byok-pi-provider-launcher": { "package": "@byok-sdk/cli", "role": "provider-launcher" },
+  "byok-pi-rpc": { "package": "@byok-sdk/cli", "role": "pi-host", "kind": "pi-rpc" }
+}

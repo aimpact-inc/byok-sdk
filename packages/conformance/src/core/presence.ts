@@ -6,7 +6,7 @@
  * enough that nothing expires during the test.
  */
 import { describe, expect, it } from 'vitest';
-import { isCoreError } from '@byok-sdk/core';
+import { isCoreError } from '@byok-sdk/kernel';
 import { TENANT_A } from './fixtures';
 import { withComposition, type CoreCompositionFactory } from './harness';
 

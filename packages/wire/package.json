@@ -1,0 +1,77 @@
+{
+  "name": "@byok-sdk/wire",
+  "version": "0.57.1",
+  "description": "BYOK SDK wire protocol: v9 envelopes, schemas, proofs, HPKE sealing, and direct-channel crypto",
+  "type": "module",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aimpact-inc/byok-sdk.git",
+    "directory": "packages/wire"
+  },
+  "bugs": {
+    "url": "https://github.com/aimpact-inc/byok-sdk/issues"
+  },
+  "homepage": "https://github.com/aimpact-inc/byok-sdk#readme",
+  "engines": {
+    "node": ">=24.22.3"
+  },
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./constants": {
+      "types": "./dist/constants.d.ts",
+      "import": "./dist/constants.js"
+    },
+    "./agent-memory": {
+      "types": "./dist/agent-memory.d.ts",
+      "import": "./dist/agent-memory.js"
+    },
+    "./crypto": {
+      "types": "./dist/crypto.d.ts",
+      "import": "./dist/crypto.js"
+    },
+    "./direct-channel": {
+      "types": "./dist/direct-channel/index.d.ts",
+      "import": "./dist/direct-channel/index.js"
+    },
+    "./sealed-payload": {
+      "types": "./dist/sealed-payload/index.d.ts",
+      "import": "./dist/sealed-payload/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsup && tsc -p tsconfig.build.json",
+    "dev": "tsup --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@byok-sdk/kernel": "workspace:*",
+    "@cfworker/json-schema": "4.1.1",
+    "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "@byok-sdk/runtime": "workspace:*",
+    "@byok-sdk/store": "workspace:*",
+    "@hpke/core": "1.10.0",
+    "byok-protocol-previous": "https://registry.npmjs.org/@byok-sdk/protocol/-/protocol-0.48.0.tgz"
+  }
+}

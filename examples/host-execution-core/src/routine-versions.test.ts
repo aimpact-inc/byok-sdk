@@ -1,11 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import {
-  hash,
-  nextIntervalOccurrence,
   type AgentRoutineDefinition,
   type HostJobRoutineDefinition,
   type HostJobRun,
-} from '@byok-sdk/server/execution-core';
+  nextIntervalOccurrence,
+} from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import { openHost, template, type TestHost } from './test-support';
 
 const MINUTE = 60_000;

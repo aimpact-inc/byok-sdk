@@ -1,6 +1,6 @@
 import { appLocale, t } from "../../i18n.ts";
 import { computed, resource, Scroll, signal, Text, View } from "nsh";
-import { collidingMcpToolsetServerName } from "@byok-sdk/protocol/constants";
+import { collidingMcpToolsetServerName } from "@byok-sdk/wire/constants";
 import { rolePreset } from "../../../../brand.config.ts";
 import type { ModelChoice, RolePreset } from "../../../../src/host/conversation/catalog.ts";
 import type { BotProfile } from "../../../../src/host/store/types.ts";

@@ -14,16 +14,14 @@
  * in the tenant it guessed into.
  */
 import { describe, expect, it } from 'vitest';
-import { contentHash } from '@byok-sdk/core';
+import { contentHash } from '@byok-sdk/kernel';
 import {
   AGENT_HOME_CONTRACT_CAPABILITY,
   handleInboundEnvelope,
   parseCanonicalTerminalReceipt,
-  tenantStoresFor,
-  terminalReceiptKey,
-  TASK_ATTEMPT_STATUSES,
-} from '@byok-sdk/cloud';
-import { AGENT_MESSAGE_EGRESS_CAPABILITY, createEnvelope, encodeEnvelope } from '@byok-sdk/protocol';
+} from '@byok-sdk/host';
+import { TASK_ATTEMPT_STATUSES, tenantStoresFor, terminalReceiptKey } from '@byok-sdk/store';
+import { AGENT_MESSAGE_EGRESS_CAPABILITY, createEnvelope, encodeEnvelope } from '@byok-sdk/wire';
 import { PI_EXECUTOR, registration, TENANT_A, TENANT_B } from './fixtures';
 import { createConformanceHost } from './host';
 import { withCloudComposition, type CloudCompositionFactory } from './harness';

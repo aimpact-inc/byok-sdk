@@ -2,7 +2,7 @@
 
 `@byok-sdk/bot-collaboration` implements K8a and K8b in the Bot PRD. A Host
 installs it with the other SDK packages of the same version. It uses the K4
-Host execution core (`@byok-sdk/server/execution-core`) and the K8-S public
+Host execution core (`@byok-sdk/host` and `@byok-sdk/host/node`) and the K8-S public
 schema and calendar APIs. It has no paid runtime call. Tests use a synthetic
 adapter with the real SDK, daemon, HTTP transport, SQLite stores, and
 `submit_result` helper.
@@ -13,13 +13,14 @@ Each symbol has one entry (#1845). K4 needs Node 24.22.3 or later, because its l
 
 | Entry | Contents | Loads where |
 | --- | --- | --- |
-| `.` | `BotCollaboration` and its option types, `botLedgerOptions`, `botCompactVeto`, `createBotPersonaProjection`, `teamSnapshot` and its errors | Node only. It loads the L Host and `@byok-sdk/client`. |
-| `./host-kit` | The L modules a Host adapter composes: model, channel, delivery, routines, team, migration, retention, dreaming, adapter steps | Node or a Worker. It loads the K4 root entry, but not the L Host or `@byok-sdk/client`. The hosted Worker example bundles it. |
-| `./rules` | The pure rules that the two entries above do not export | Anywhere. It loads only `@byok-sdk/protocol` and `@byok-sdk/server/execution-core/canonical`, so no `node:sqlite`. |
+| `.` | The neutral types, rows and helpers, such as `botLedgerOptions`, `buildHandoffPack`, `teamSnapshot` and its errors | Anywhere. It loads no `node:sqlite`. |
+| `./node` | `BotCollaboration` and its option types, `connectPersonalHostBot`, `inspectLedger` | Node only. It loads the L Host. |
+| `./host-kit` | The L modules a Host adapter composes: model, channel, delivery, routines, team, migration, retention, dreaming, adapter steps | Node or a Worker. It does not load the L Host. The hosted Worker example bundles it. |
+| `./rules` | The pure rules that the entries above do not export | Anywhere. It loads only `@byok-sdk/wire` and `@byok-sdk/kernel`, so no `node:sqlite`. |
 | `./testing` | The shared vectors, the L test Host, and the K4 test data `policy` and `template` | Tests on Node. It needs the optional peer `@hono/node-server`. Pass the test runner API to the vectors. |
 
 `openLTestHost` requires a `deviceCredentials` backend from the caller. In tests,
-import `InMemoryDeviceCredentialBackend` from `@byok-sdk/client/testing` and pass
+import `InMemoryDeviceCredentialBackend` from `@byok-sdk/platform/testing` and pass
 `deviceCredentials: new InMemoryDeviceCredentialBackend()` along with `consume`.
 The fixture passes that backend to its daemon; it supplies no default.
 
@@ -410,7 +411,7 @@ actions of a Bot Turn, from `continue_thread`, `ask_user`,
 `confirmable_action` and the three routine actions. `actions.main` lists
 `team_note`. A list only removes actions, and
 an empty list removes all of that kind. `timeZones` holds 1 to 8 IANA zones for
-`create_routine` and `update_routine`, checked by the `@byok-sdk/protocol` routine
+`create_routine` and `update_routine`, checked by the `@byok-sdk/wire` routine
 calendar. The default is `UTC` and `America/New_York`. `confirmable` holds 0 to
 16 `confirmable_action` branches, each an action name, its draft schema and its
 `runDeadlineMs` (1 second to 15 minutes, required; ADR-058 D4). The run deadline
@@ -526,9 +527,8 @@ Bot's history as an argument. This example reads that history from the device
 ledger. The other `src/` files are the K8 adapter around these rules.
 
 From K4, the rules import only `hash` and `canonical`, from the
-`@byok-sdk/server/execution-core/canonical` entry (#884). That entry
-imports only `node:crypto`. The K4 root entry also loads `node:sqlite` and
-`node:async_hooks`, so the rules never import it. `src/rules-boundary.test.ts`
+`@byok-sdk/kernel` entry (#884). That entry
+loads no `node:sqlite`. `@byok-sdk/host/node` does, so the rules never import it. `src/rules-boundary.test.ts`
 holds both rules. The rules still need `node:crypto` and the global `Buffer`.
 Workers with `nodejs_compat` have both.
 
@@ -1190,7 +1190,7 @@ enums and required control metadata are not silently truncated. If non-history
 metadata plus the accepted Request exceeds the budget after history is removed,
 the notice reports that separate condition. That condition does not block.
 A Bot Turn carries its history in `history`, the
-`@byok-sdk/protocol` `buildHandoffPack` result (#1446). A row becomes a turn:
+`buildHandoffPack` result (#1446). A row becomes a turn:
 `lines` is `{ speaker: source, text: request }`, then
 `{ speaker: 'bot', text: reply }` when the row has a reply, and `meta` is
 `{ id, root, status, conclusion?, outcomeSummary }`. `history.recent`

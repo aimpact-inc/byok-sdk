@@ -8,7 +8,8 @@
  * overwrites the winner.
  */
 import { describe, expect, it } from 'vitest';
-import { isCoreConflictError, type BoardItem, type CoreConflictError } from '@byok-sdk/core';
+import { type CoreConflictError, isCoreConflictError } from '@byok-sdk/kernel';
+import type { BoardItem } from '@byok-sdk/store';
 import { TENANT_A } from './fixtures';
 import { withComposition, type CoreCompositionFactory } from './harness';
 

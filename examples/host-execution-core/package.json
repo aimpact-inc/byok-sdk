@@ -2,7 +2,7 @@
   "name": "@byok-sdk/example-host-execution-core",
   "version": "0.0.1",
   "private": true,
-  "description": "Demo Host composing @byok-sdk/server/execution-core with a real daemon; integration qualification for the published execution core",
+  "description": "Demo Host composing @byok-sdk/host and @byok-sdk/kernel execution-core with a real daemon; integration qualification for the published execution core",
   "type": "module",
   "license": "Apache-2.0",
   "engines": {
@@ -16,17 +16,19 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@byok-sdk/server": "workspace:*",
-    "@hono/node-server": "^2.1.3",
-    "@byok-sdk/core": "workspace:*",
-    "@byok-sdk/protocol": "workspace:*",
-    "@byok-sdk/client": "workspace:*"
+    "@byok-sdk/device": "workspace:*",
+    "@byok-sdk/host": "workspace:*",
+    "@byok-sdk/kernel": "workspace:*",
+    "@byok-sdk/platform": "workspace:*",
+    "@byok-sdk/store": "workspace:*",
+    "@byok-sdk/wire": "workspace:*",
+    "@hono/node-server": "^2.1.3"
   },
   "devDependencies": {
+    "@byok-sdk/runtime": "workspace:*",
     "@types/node": "^24",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.0",
-    "@byok-sdk/cloud": "workspace:*"
+    "vitest": "^5.1.0"
   }
 }

@@ -3,7 +3,7 @@
  * to its stdin and reads one receipt line from its stdout. Types only, no SDK
  * runtime code.
  */
-import type { ProviderConfiguration, ProviderStatus } from '@byok-sdk/keys';
+import type { ProviderConfiguration, ProviderStatus } from '@byok-sdk/device';
 import type { ImportSource, ImportSources } from '../keys/import-sources.ts';
 
 /**

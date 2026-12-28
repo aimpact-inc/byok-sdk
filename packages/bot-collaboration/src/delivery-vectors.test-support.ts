@@ -1,5 +1,5 @@
 import type { VectorTestApi } from './vector-test-api.js';
-import type { Json } from '@byok-sdk/server/execution-core';
+import type { Json } from '@byok-sdk/host';
 import { inboundKey, type ChannelPort, type Delivery } from './channel.js';
 import type { CollaborationState } from './model.js';
 

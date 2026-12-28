@@ -19,7 +19,7 @@
  * fence must close; a `conflict` writes nothing and consumes no code.
  */
 import { describe, expect, it } from 'vitest';
-import type { TenantId } from '@byok-sdk/core';
+import type { TenantId } from '@byok-sdk/kernel';
 import { deviceDigest, registration, TENANT_A, TENANT_B } from './fixtures';
 import { withCloudComposition, type CloudCompositionFactory } from './harness';
 

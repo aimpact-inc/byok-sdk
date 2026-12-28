@@ -1,17 +1,17 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
-import { runQueueKey, StoreConflictError, submitRun, tenantId, type RunSubmission } from '@byok-sdk/core';
-import { hash, taskId } from '@byok-sdk/server/execution-core';
+import { type Submission, runQueueKey, submitRun, tenantId } from '@byok-sdk/kernel';
+import { StoreConflictError } from '@byok-sdk/store';
+import { taskId } from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { type InboundMessage, type RunSetup, inboundKey } from '@byok-sdk/bot-collaboration';
 import {
-  confirmableActionDigest,
-  inboundKey,
   NO_ACCOUNT_TARGET,
+  type StoredStandingRule,
+  confirmableActionDigest,
   outcomeOffer,
   standingRuleKey,
-  type InboundMessage,
-  type RunSetup,
-  type StoredStandingRule,
 } from '@byok-sdk/bot-collaboration/host-kit';
 import { addTurn, coalescePolicy, mainThreadId } from '@byok-sdk/bot-collaboration/rules';
 import { seedCollaboration, SYNC_OPTIONS } from '@byok-sdk/bot-collaboration/testing';
@@ -164,7 +164,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
     await bot.openThread(t, { botId: 'b1', threadId: 'w1', title: 'Work', origin: { kind: 'owner' }, now: 1_001 });
     await bot.send(t, { threadId: 'w1', turnId: 't1', messageId: 'm1', sender: 'owner', text: 'run linked', now: 1_010 });
 
-    const submission: RunSubmission = {
+    const submission: Submission = {
       id: 'run-linked-1',
       installation: 'dev1',
       agent: 'b1',

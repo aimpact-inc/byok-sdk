@@ -9,19 +9,23 @@ import { DatabaseSync } from 'node:sqlite';
 import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, expectTypeOf, it, onTestFinished, vi } from 'vitest';
-import { BotCollaboration, botLedgerOptions } from '@byok-sdk/bot-collaboration';
-import { stateOf } from '@byok-sdk/bot-collaboration/host-kit';
-import { lateServerConsumers, personalHostLedgerTenant } from '@byok-sdk/bot-collaboration/personal-host';
+import { botLedgerOptions } from '@byok-sdk/bot-collaboration';
+import { BotCollaboration } from '@byok-sdk/bot-collaboration/node';
+import { stateOf } from '@byok-sdk/bot-collaboration';
+import { lateServerConsumers, personalHostLedgerTenant } from './personal-host.ts';
 import { ResultStubAdapter } from '@byok-sdk/bot-collaboration/testing/host';
-import * as runtimeAdapters from '@byok-sdk/client/adapters';
-import { requestDeviceAssertion, requestTaskAssertion } from '@byok-sdk/client/assertion-client';
-import * as client from '@byok-sdk/client';
-import type { DeviceCredentialBackend } from '@byok-sdk/client';
-import { fakeRuntimeAdapter, InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
-import { readSqliteFileUnchanged } from '@byok-sdk/core/sqlite-node';
-import { inspectProviderProfileStore, parseModelProviderProfile, SqliteProviderProfileStore } from '@byok-sdk/keys';
-import { createByokServer } from '@byok-sdk/server';
-import { HostLedger } from '@byok-sdk/server/execution-core';
+import * as runtimeAdapters from '@byok-sdk/worker';
+import { requestDeviceAssertion, requestTaskAssertion } from '@byok-sdk/device';
+import * as client from '@byok-sdk/device';
+import type { RuntimeModelCatalog } from '@byok-sdk/runtime';
+import type { DeviceCredentialBackend } from '@byok-sdk/platform';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
+import { fakeRuntimeAdapter } from '@byok-sdk/worker/testing';
+import { readSqliteFileUnchanged } from '@byok-sdk/store/sqlite';
+import { SqliteProviderProfileStore, inspectProviderProfileStore } from '@byok-sdk/device';
+import { parseModelProviderProfile } from '@byok-sdk/runtime';
+import { createByokServer } from '@byok-sdk/host/node';
+import { HostLedger } from '@byok-sdk/host/node';
 import { BridgeClient, type HostChild } from '../bridge/client.ts';
 import { BRIDGE_VERSION, encodeMessage, type HostMethods, type HostState } from '../bridge/protocol.ts';
 import { serveBridge } from '../bridge/server.ts';
@@ -1338,8 +1342,8 @@ describe('desktop Host composition', () => {
     Object.defineProperty(claude, 'descriptor', { value: {
       ...claude.descriptor, selectionModes: ['device-default', 'subscription'], supportsEffort: true,
     } });
-    let release!: (catalog: runtimeAdapters.RuntimeModelCatalog) => void;
-    const listModels = vi.fn(() => new Promise<runtimeAdapters.RuntimeModelCatalog>(resolve => { release = resolve; }));
+    let release!: (catalog: RuntimeModelCatalog) => void;
+    const listModels = vi.fn(() => new Promise<RuntimeModelCatalog>(resolve => { release = resolve; }));
     Object.defineProperty(claude, 'listModels', { value: listModels });
     const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([claude]);
     try {
@@ -2429,14 +2433,11 @@ describe('desktop Host composition', () => {
         return 0;
       });
       vi.resetModules();
-      vi.doMock('@byok-sdk/client/packaging', async () => {
-        const actual = await vi.importActual<typeof import('@byok-sdk/client/packaging')>('@byok-sdk/client/packaging');
-        return { ...actual, loadSdkKoffiAsset };
-      });
-      vi.doMock('@byok-sdk/keys', async () => {
-        const actual = await vi.importActual<typeof import('@byok-sdk/keys')>('@byok-sdk/keys');
+      vi.doMock('@byok-sdk/platform', async () => {
+        const actual = await vi.importActual<typeof import('@byok-sdk/platform')>('@byok-sdk/platform');
         return {
           ...actual,
+          loadSdkKoffiAsset,
           WindowsCredentialManagerSecretStore: class extends actual.WindowsCredentialManagerSecretStore {
             constructor(opts?: ConstructorParameters<typeof actual.WindowsCredentialManagerSecretStore>[0]) {
               super(opts);
@@ -2459,8 +2460,7 @@ describe('desktop Host composition', () => {
       expect(runCustodyCommand).toHaveBeenCalledTimes(1);
     } finally {
       stdoutSpy.mockRestore();
-      vi.doUnmock('@byok-sdk/client/packaging');
-      vi.doUnmock('@byok-sdk/keys');
+      vi.doUnmock('@byok-sdk/platform');
       vi.doUnmock('../custody/child.ts');
       vi.resetModules();
       vi.unstubAllGlobals();
@@ -2492,8 +2492,8 @@ describe('desktop Host composition', () => {
       const capturedKeychains: Array<string | undefined> = [];
       const clearCalls: Array<{ options: unknown; overrides: unknown }> = [];
       vi.resetModules();
-      vi.doMock('@byok-sdk/keys', async () => {
-        const actual = await vi.importActual<typeof import('@byok-sdk/keys')>('@byok-sdk/keys');
+      vi.doMock('@byok-sdk/platform', async () => {
+        const actual = await vi.importActual<typeof import('@byok-sdk/platform')>('@byok-sdk/platform');
         return {
           ...actual,
           MacOsKeychainSecretStore: class extends actual.MacOsKeychainSecretStore {
@@ -2504,8 +2504,8 @@ describe('desktop Host composition', () => {
           },
         };
       });
-      vi.doMock('@byok-sdk/client', async () => {
-        const actual = await vi.importActual<typeof import('@byok-sdk/client')>('@byok-sdk/client');
+      vi.doMock('@byok-sdk/device', async () => {
+        const actual = await vi.importActual<typeof import('@byok-sdk/device')>('@byok-sdk/device');
         return {
           ...actual,
           clearDeviceEnrollment: vi.fn(async (opts: unknown, overrides?: unknown) => {
@@ -2561,8 +2561,8 @@ describe('desktop Host composition', () => {
       expect((clearCalls[1]?.options as { deviceCredentials?: unknown }).deviceCredentials).toBeUndefined();
       expect(clearCalls[1]?.overrides).toMatchObject({ deviceCredentials: injected });
     } finally {
-      vi.doUnmock('@byok-sdk/keys');
-      vi.doUnmock('@byok-sdk/client');
+      vi.doUnmock('@byok-sdk/platform');
+      vi.doUnmock('@byok-sdk/device');
       vi.resetModules();
       vi.unstubAllGlobals();
     }

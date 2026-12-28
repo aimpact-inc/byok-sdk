@@ -18,7 +18,7 @@ export const WATCH_CREDENTIAL_NAMESPACE = 'cloudflare-watch';
 
 const SOURCE_SECRET = /^[A-Z][A-Z0-9_]{0,63}$/;
 
-/** The OS store entry of a data-source secret. Entry names are `[a-z0-9_-]` (`@byok-sdk/keys` `SECRET_NAME_PATTERN`). */
+/** The OS store entry of a data-source secret. Entry names are `[a-z0-9_-]` (`@byok-sdk/platform` `SECRET_NAME_PATTERN`). */
 export function credentialEntry(credential: WatchCredential): string {
   if (typeof credential !== 'string' || !credential.startsWith('source:')) {
     throw new TypeError('A source credential is source:<CATALOG_SECRET_NAME>');

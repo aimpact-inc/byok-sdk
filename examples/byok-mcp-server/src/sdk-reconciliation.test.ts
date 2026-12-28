@@ -2,9 +2,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import { createByokServer } from '@byok-sdk/server';
+import { createByokServer } from '@byok-sdk/host/node';
 import { createDeviceSimulator } from '@byok-sdk/testkit';
-import { createEnvelope, PROTOCOL_VERSION, type Envelope } from '@byok-sdk/protocol';
+import { type Envelope, VERSION, createEnvelope } from '@byok-sdk/wire';
 import { policy } from '@byok-sdk/example-host-execution-core/test-support';
 import { BetaLedger, type TaskArguments } from './index';
 import { runtimeTarget } from './model';
@@ -24,7 +24,7 @@ async function host() {
     const response = await device.request({ method: 'POST', path: '/byok/messages', body: { messages: [envelope] } });
     expect(response).toMatchObject({ status: 200, body: { accepted: 1 } });
   };
-  await send(createEnvelope('conn.hello', { protocolVersions: [PROTOCOL_VERSION], capabilities: AGENT_EXECUTION_CAPABILITIES,
+  await send(createEnvelope('conn.hello', { protocolVersions: [VERSION], capabilities: AGENT_EXECUTION_CAPABILITIES,
     productId: 'beta-b2-test', deviceId: session.deviceId, harnesses: [{ id: 'pi', capabilities: { steer: false, resume: false, approvalInteractive: false, selectionModes: ['device-default'], effort: false } }] }));
   const ledger = new BetaLedger(join(root, 'beta.sqlite'), 'tenant-a', { tasks: server.tasks }); cleanup.push(() => ledger.close());
   const issued = ledger.issueKey({ label: 'SDK integration', scopes: ['tasks.dispatch', 'tasks.read'], deviceIds: [session.deviceId], runtimes: ['pi'], agentRef: AGENT });

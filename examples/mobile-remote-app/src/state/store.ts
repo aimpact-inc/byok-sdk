@@ -1,6 +1,6 @@
 import { batch, signal } from "nsh";
 import type { ToastData, ToastType } from "nsh-design";
-import type { PairedHostRecord } from "@byok-sdk/core/direct-channel";
+import type { PairedHostRecord } from "@byok-sdk/wire/direct-channel";
 import type {
   DraftUpdate,
   HostState,

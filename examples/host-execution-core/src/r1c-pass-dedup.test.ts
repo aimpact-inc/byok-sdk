@@ -3,11 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, expect, it, vi } from 'vitest';
-import {
-  HostExecutionCore,
-  HostLedger,
-  type ExecutionServer,
-} from '@byok-sdk/server/execution-core';
+import { type ExecutionServer, HostExecutionCore, HostLedger } from '@byok-sdk/host/node';
 import { template } from './test-support';
 
 type Attempt = NonNullable<Awaited<ReturnType<ExecutionServer['tasks']['attempt']>>>;

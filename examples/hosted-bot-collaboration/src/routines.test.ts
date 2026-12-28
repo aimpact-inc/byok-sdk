@@ -1,10 +1,30 @@
 import { withMainThread } from './threads.test-support';
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DeviceTerminal, TaskAttempt } from '@byok-sdk/cloud';
-import { createRoutine, hash, MIN_TOMBSTONE_RETENTION_MS, occurrenceIntentKey, occurrenceOfIntentKey, promoteOccurrence, taskId, type FrozenSubmitPort, type Json, type RoutineDefinition } from '@byok-sdk/server/execution-core';
+import type { DeviceTerminal } from '@byok-sdk/host';
+import type { TaskAttempt } from '@byok-sdk/store';
+import {
+  type FrozenSubmitPort,
+  type Json,
+  type RoutineDefinition,
+  createRoutine,
+  occurrenceIntentKey,
+  occurrenceOfIntentKey,
+  promoteOccurrence,
+  taskId,
+} from '@byok-sdk/host';
+import { MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import { template } from '@byok-sdk/example-host-execution-core/test-support';
-import { BOT_DREAM, type CollaborationState, createDefinition, dreamYield, ROUTINE_WAIT_MS, routineCalendar, routineTurn } from '@byok-sdk/bot-collaboration/host-kit';
+import {
+  BOT_DREAM,
+  type CollaborationState,
+  ROUTINE_WAIT_MS,
+  createDefinition,
+  dreamYield,
+  routineCalendar,
+  routineTurn,
+} from '@byok-sdk/bot-collaboration';
 import { seedCollaboration, SYNC_OPTIONS } from '@byok-sdk/bot-collaboration/testing';
 import { freezeIntent, HostedSubmitter } from './intents';
 import { encodeCollaborationRows, storedKey } from './layout';

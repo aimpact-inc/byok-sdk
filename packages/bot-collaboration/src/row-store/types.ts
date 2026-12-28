@@ -1,5 +1,5 @@
-import type { InputImageBlobRef } from '@byok-sdk/protocol';
-import type { RowChange, RowCheck } from '@byok-sdk/core';
+import type { InputImageBlobRef } from '@byok-sdk/wire';
+import type { RowChange, RowCheck } from '@byok-sdk/store';
 import type { Json } from '../rules/turn.js';
 
 /**
@@ -12,29 +12,25 @@ export const THREAD_QUEUE_MAX = 64;
 /** Max simultaneous open questions + cards per thread (Settled #6, Correction #20). */
 export const THREAD_ASKS_MAX = 16;
 /** Max concurrent executor worker runs per Bot (Improvement #4). */
-export const BOT_WORKERS_MAX = 8;
 /** Max concurrent runs per device, with 1 slot reserved for main threads (Improvement #4). */
 export const DEVICE_SLOTS_MAX = 16;
-export const DEVICE_SLOTS_FOR_MAIN = 1;
 /** Max open active non-main threads per Bot. */
-export const BOT_ACTIVE_THREADS_LIMIT = 16;
 /** Per-root limits (Correction #18: BOTH per-thread 4 and per-root 16 kept). */
-export const ROOT_OPEN_THREADS_MAX = 4;
-export const ROOT_MESSAGES_MAX = 8;
+export const OPENED_PER_ROOT = 4;
+export const MESSAGES_PER_ROOT = 8;
 export const ROOT_THREAD_CONTINUATIONS_MAX = 4;
 export const ROOT_TOTAL_CONTINUATIONS_MAX = 16;
 /** Time limits (Settled #7, #13, #15). */
 export const CARD_PENDING_MS = 24 * 60 * 60 * 1000;
 export const CARD_APPROVAL_START_MS = 24 * 60 * 60 * 1000;
-export const CARD_UNKNOWN_FIND_MS = 24 * 60 * 60 * 1000;
 export const THREAD_REPORT_DEBOUNCE_MS = 3_000;
 export const THREAD_REVIEW_AFTER_MS = 3 * 24 * 60 * 60 * 1000;
 export const THREAD_AUTO_CLOSE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 export const DEFAULT_ROOT_MAX_MS = 2 * 60 * 60 * 1000;
 export const REACTIONS_PER_MESSAGE_MAX = 8;
 export const REACTIONS_PER_TURN_MAX = 3;
-export const FORWARDS_PER_TURN_MAX = 4;
-export const CARD_ERROR_MAX_CHARS = 1024;
+export const FORWARDS_PER_TURN = 4;
+export const ERROR_MAX_CHARS = 1024;
 export const CARD_RUN_MIN_MS = 1_000;
 export const CARD_RUN_MAX_MS = 15 * 60 * 1000;
 
@@ -51,20 +47,20 @@ export function minRowAuthority(a: RowAuthority, b: RowAuthority): RowAuthority 
   return ROW_AUTHORITY_RANK[a] <= ROW_AUTHORITY_RANK[b] ? a : b;
 }
 
-export type BotStanding = 'active' | 'suspended' | 'archived';
-export type BotMode = 'auto' | 'observe';
+export type Standing = 'active' | 'suspended' | 'archived';
+export type Mode = 'auto' | 'observe';
 
 /** Row 1: `bot` — fixed-size Bot header row. */
-export interface BotRow {
+export interface Row {
   readonly id: string;
   readonly main: string;
-  readonly standing: BotStanding;
-  readonly mode: BotMode;
+  readonly standing: Standing;
+  readonly mode: Mode;
   /** Timestamp when the owner last stopped/paused/archived the Bot (`Settled #14`). */
   readonly stoppedAt: number | null;
 }
 
-export type TurnLane = 'foreground' | 'background';
+export type Lane = 'foreground' | 'background';
 
 export type TurnBlock =
   | { readonly why: 'budget_exhausted' }
@@ -74,7 +70,7 @@ export interface QueuedTurnEntry {
   readonly turn: string;
   readonly root: string;
   readonly since: number;
-  readonly lane: TurnLane;
+  readonly lane: Lane;
   /** Until when consecutive messages from the same sender coalesce directly into this queued turn. */
   readonly joinsUntil: number | null;
   readonly block: TurnBlock | null;
@@ -128,7 +124,7 @@ export type SessionSlot =
 export interface RunningTurnEntry {
   readonly turn: string;
   readonly root: string;
-  readonly lane: TurnLane;
+  readonly lane: Lane;
   readonly tries: 0 | 1;
   readonly isDream?: boolean;
   readonly run: string;
@@ -140,12 +136,12 @@ export interface RunningTurnEntry {
   readonly cancelling: boolean;
 }
 
-export interface LastTurnSummary {
+export interface Last {
   readonly turn: string;
   readonly at: number;
   readonly kind: 'succeeded' | 'failed' | 'declined' | 'cancelled' | 'expired' | 'superseded';
   readonly viewed: boolean;
-  readonly failure?: RowTurnFailure;
+  readonly failure?: Failure;
   readonly memoryWarning?: readonly string[];
   readonly sessionReset?: RowSessionResetReason;
   readonly statusNote?: string;
@@ -169,12 +165,12 @@ export interface UntoldEntry {
   readonly at: number;
 }
 
-export type CardApprover =
+export type Approver =
   | { readonly kind: 'owner' }
   | { readonly kind: 'rule'; readonly scope: RuleScope };
 
 export interface CardApproval {
-  readonly by: CardApprover;
+  readonly by: Approver;
   readonly at: number;
 }
 
@@ -187,7 +183,7 @@ export type ThreadAsk =
   | { readonly kind: 'question'; readonly id: string; readonly root: string; readonly turn: string; readonly expiresAt: number | null; readonly createdAt: number }
   | { readonly kind: 'card'; readonly id: string; readonly root: string; readonly turn: string; readonly step: CardStep };
 
-export type ThreadOriginKind =
+export type Origin =
   | { readonly kind: 'main' }
   | { readonly kind: 'owner' }
   | { readonly kind: 'bot'; readonly openedIn: string }
@@ -198,7 +194,7 @@ export interface ThreadProviderReplacement {
   readonly reason: 'reauth_required' | 'provider_exhausted' | 'unavailable';
 }
 
-export type ThreadLifecycleState =
+export type Lifecycle =
   | {
       readonly state: 'open';
       readonly queue: readonly QueuedTurnEntry[];
@@ -212,7 +208,7 @@ export type ThreadLifecycleState =
 export interface ThreadRow {
   readonly id: string;
   readonly bot: string;
-  readonly origin: ThreadOriginKind;
+  readonly origin: Origin;
   readonly title: string;
   readonly createdAt: number;
   readonly turns: number;
@@ -220,9 +216,9 @@ export interface ThreadRow {
   readonly providerReason: string | null;
   readonly replaces: ThreadProviderReplacement | null;
   readonly account: AccountSelection | null;
-  readonly state: ThreadLifecycleState;
+  readonly state: Lifecycle;
   readonly running: RunningTurnEntry | null;
-  readonly last: LastTurnSummary | null;
+  readonly last: Last | null;
   readonly quietSince: number | null;
   readonly cleared: ClearedMarker | null;
   readonly untold: readonly UntoldEntry[];
@@ -267,7 +263,7 @@ export interface TurnRow {
   readonly createdAt: number;
 }
 
-export interface RowTurnFailure {
+export interface Failure {
   readonly class: string;
   readonly reason?: string;
   readonly resetsAt?: string;
@@ -282,28 +278,28 @@ export interface TurnEndRefusal {
 }
 
 /** Sum type for how a Turn ended (Improvement #2). */
-export type TurnEnding =
+export type Ending =
   | { readonly kind: 'succeeded'; readonly reply?: string; readonly statusNote?: string }
-  | { readonly kind: 'failed'; readonly failure?: RowTurnFailure; readonly reason?: string }
+  | { readonly kind: 'failed'; readonly failure?: Failure; readonly reason?: string }
   | { readonly kind: 'declined'; readonly reason?: string }
   | { readonly kind: 'cancelled'; readonly by: 'turn_stopped' | 'bot_stopped' | 'thread_closed' | 'expired' }
   | { readonly kind: 'expired' }
   | { readonly kind: 'superseded' };
 
 /** Row 4: `bot.turn_end` — written once when a Turn ends. */
-export interface TurnEndRow {
+export interface TurnEnd {
   readonly turn: string;
   readonly thread: string;
   readonly bot: string;
   readonly at: number;
-  readonly ending: TurnEnding;
+  readonly ending: Ending;
   readonly refused: readonly TurnEndRefusal[];
   readonly memoryWarning?: readonly string[];
   readonly sessionReset?: RowSessionResetReason;
 }
 
 /** Action contract metadata for standing rule invalidation (Settled #8). */
-export interface ActionKind {
+export interface Kind {
   readonly action: string;
   readonly actionDigest: string;
   readonly repeatable: boolean;
@@ -317,14 +313,14 @@ export type CardTarget =
 export type CardProposal =
   | {
       readonly proposal: 'action';
-      readonly kind: ActionKind;
+      readonly kind: Kind;
       readonly target: CardTarget;
       readonly summary: string;
       readonly draft: Json;
     }
   | {
       readonly proposal: 'rule';
-      readonly kind: ActionKind;
+      readonly kind: Kind;
       readonly target: CardTarget;
       readonly reason: string;
     };
@@ -343,8 +339,8 @@ export interface CardRow {
   readonly createdAt: number;
 }
 
-export type CardNotRunReason = 'cancelled' | 'too_late' | 'bot_stopped' | 'thread_closed' | 'rule_revoked' | 'not_offered' | 'contract_changed';
-export type CardLostReason = 'deadline' | 'cancelled' | 'host_restarted' | 'start_timeout';
+export type NotRun = 'cancelled' | 'too_late' | 'bot_stopped' | 'thread_closed' | 'rule_revoked' | 'not_offered' | 'contract_changed';
+export type Lost = 'deadline' | 'cancelled' | 'host_restarted' | 'start_timeout';
 
 export type CardActionReport =
   | { readonly kind: 'done'; readonly result?: Json }
@@ -352,15 +348,15 @@ export type CardActionReport =
   | { readonly kind: 'not_found_out' };
 
 /** Late discovery for an `unknown` card outcome (Settled #13). */
-export type CardLater =
+export type Later =
   | { readonly later: 'open' }
   | { readonly later: 'learned'; readonly at: number; readonly report: CardActionReport };
 
 export type CardActionOutcome =
   | { readonly outcome: 'done'; readonly result?: Json }
   | { readonly outcome: 'failed'; readonly error: string }
-  | { readonly outcome: 'not_run'; readonly why: CardNotRunReason }
-  | { readonly outcome: 'unknown'; readonly why: CardLostReason; readonly at: number; readonly later: CardLater };
+  | { readonly outcome: 'not_run'; readonly why: NotRun }
+  | { readonly outcome: 'unknown'; readonly why: Lost; readonly at: number; readonly later: Later };
 
 export type CardEnding =
   | { readonly ending: 'approved'; readonly approval: CardApproval; readonly outcome: CardActionOutcome }
@@ -368,7 +364,7 @@ export type CardEnding =
   | { readonly ending: 'expired' };
 
 /** Row 6: `bot.card_end` — written once, plus at most one update when `unknown.later` moves from `open` to `learned`. */
-export interface CardEndRow {
+export interface CardEnd {
   readonly card: string;
   readonly bot: string;
   readonly thread: string;
@@ -398,7 +394,7 @@ export type QuestionAnswers =
     };
 
 /** Row 7: `bot.question` — immutable question content written once. */
-export interface QuestionRow {
+export interface Question {
   readonly id: string;
   readonly bot: string;
   readonly thread: string;
@@ -416,7 +412,7 @@ export type QuestionEnding =
   | { readonly ending: 'closed'; readonly reason?: 'thread_closed' | 'bot_stopped' };
 
 /** Row 8: `bot.question_end` — written once when a question closes or is answered. */
-export interface QuestionEndRow {
+export interface QuestionEnd {
   readonly question: string;
   readonly bot: string;
   readonly thread: string;
@@ -432,7 +428,7 @@ export type RuleScope =
  * Row 9: `bot.rule` — owner standing rule keyed by `(owner, scope, action, action_digest, target)`.
  * Row remains after revocation (`allowedDigest: null`) so revisions monotonically advance.
  */
-export interface RuleRow {
+export interface Rule {
   readonly id: string;
   readonly owner: string;
   readonly scope: RuleScope;
@@ -443,7 +439,7 @@ export interface RuleRow {
   readonly changedAt: number;
 }
 
-export interface RootLimits {
+export interface Limits {
   readonly maxDurationMs?: number;
   readonly maxTokens?: number;
 }
@@ -464,7 +460,7 @@ export interface RootReports {
  * - Drops `maxCost`/`spentCost` (Improvement #10).
  * - Adds `ofMain` and `reports` (`turnId` only, Settled #15 & Correction #19).
  */
-export interface RootRow {
+export interface Root {
   readonly id: string;
   readonly bot: string;
   readonly ofMain: boolean;
@@ -472,7 +468,7 @@ export interface RootRow {
   readonly spentTokens: number;
   /** Active claimed runs (`runId -> claimedAt`). Settled runs are removed immediately. */
   readonly running: Readonly<Record<string, number>>;
-  readonly limits: RootLimits;
+  readonly limits: Limits;
   readonly openedThreads: number;
   readonly sentMessages: number;
   /** Per-thread self-continuation counts (sum <= 16, each <= 4). */
@@ -482,14 +478,14 @@ export interface RootRow {
 }
 
 /** Row 11: `bot.reactions` — keyed by turn id, max 8 reactions per message. */
-export interface ReactionsRow {
+export interface Reactions {
   readonly turn: string;
   readonly bot: string;
   readonly thread: string;
   readonly byMessage: Readonly<Record<string, readonly string[]>>;
 }
 
-export type SlotHolder =
+export type Holder =
   | { readonly by: 'thread'; readonly id: string }
   | { readonly by: 'run'; readonly id: string };
 
@@ -498,13 +494,13 @@ export type SlotsOf =
   | { readonly of: 'device'; readonly id: string };
 
 /** Row 12: `bot.slots` — optimistic concurrency slot ledger per Bot (8) and per Device (16, 1 reserved for main). */
-export interface SlotsRow {
+export interface Slots {
   readonly of: SlotsOf;
-  readonly holders: readonly SlotHolder[];
+  readonly holders: readonly Holder[];
 }
 
 /** Row 13: `bot.receipt` — fixed-size request idempotency receipt. */
-export interface ReceiptRow {
+export interface Receipt {
   readonly key: string;
   readonly digest: string;
   readonly reply: BotRowReply;
@@ -513,7 +509,7 @@ export interface ReceiptRow {
 }
 
 /** Auxiliary rows for outgoing effects, routines, dreaming, and channel delivery. */
-export type BotEffect =
+export type Effect =
   | { readonly effect: 'withdraw_work'; readonly bot: string }
   | { readonly effect: 'cancel_run'; readonly run: string; readonly device: string }
   | { readonly effect: 'release_session'; readonly device: string; readonly sessionRef: string }
@@ -522,7 +518,7 @@ export type BotEffect =
 
 export interface OutgoingRow {
   readonly key: string;
-  readonly effect: BotEffect;
+  readonly effect: Effect;
   readonly waitsSince: number | null;
 }
 

@@ -17,7 +17,7 @@ Operational contract for S4B-c on the Postgres + R2 composition. Authorities:
 3. Call the kernel from one hosted scheduler per tenant:
 
 ```ts
-// `policy` is the tenant's `RetentionPolicy` (from `@byok-sdk/cloud`), as the Host stores it.
+// `policy` is the tenant's `RetentionPolicy` (from `@byok-sdk/host`), as the Host stores it.
 const report = await cloud.runMaintenance({ tenant, now, policy, limit: 500 });
 ```
 
@@ -168,7 +168,9 @@ SELECT hash, state, ref_count, updated_at, delete_pending_at,
 ## Dead-letter operator surface
 
 `listDeadLetters` pages `expired` rows: every dead letter until its grace
-passes, then each device's highest-seq dead letter. `replayDeadLetter` requires an
+passes, then each device's highest-seq dead letter. `replayDeadLetter` needs
+`rebindEnvelopeSeq` from `@byok-sdk/host` in the `PostgresCloudCleanup`
+options; without it the call throws `cleanup_invalid_input`. It requires an
 operator-issued idempotency key, clones the original bytes to a new monotonic
 sequence, binds the new row to the exact source via `replay_source_seq`, and
 keeps the original as evidence. The clone is a limited mailbox append: it is

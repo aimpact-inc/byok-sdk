@@ -1,12 +1,22 @@
 import { HostSurfaceItem, type HostItemRecord, type RerunResult } from '@aimpact-inc/gen-ui-host';
 import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
+import { translateReportSpec } from '../../reports/layout/report-layout-surface.ts';
 import {
-  applyReportSpecPatch, REPORT_LIMITS, REPORT_SPEC_RULES, translateReportSpec,
-  type ReportLayoutError, type ReportLayoutSpec, type ReportPatchOp,
-} from '@byok-sdk/protocol/report-layout';
+  REPORT_LIMITS,
+  REPORT_SPEC_RULES,
+  type ReportLayoutError,
+  type ReportLayoutSpec,
+  type ReportPatchOp,
+  applyReportSpecPatch,
+} from '../../reports/layout/report-layout.ts';
 import {
-  FILTERED_SPEC, INVALID_CASES, INVALID_PATCH_CASES, PATCH_SCENARIO, PURE_NARRATIVE_SPEC, VALID_SPEC,
-} from '@byok-sdk/protocol/report-layout/testing';
+  FILTERED_SPEC,
+  INVALID_CASES,
+  INVALID_PATCH_CASES,
+  PATCH_SCENARIO,
+  PURE_NARRATIVE_SPEC,
+  VALID_SPEC,
+} from '../../reports/layout/testing.ts';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';

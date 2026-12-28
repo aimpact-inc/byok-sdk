@@ -1,6 +1,19 @@
 import type { VectorTestApi } from './vector-test-api.js';
-import { nextRoutineOccurrence, type RoutineSchedule, type RoutineScheduleFields, type UpdateRoutineAction } from '@byok-sdk/protocol';
-import { hash, taskId, type Conclusion, type Intent, type Json, type Occurrence, type Routine } from '@byok-sdk/server/execution-core';
+import {
+  type RoutineSchedule,
+  type RoutineScheduleFields,
+  type UpdateRoutineAction,
+  nextRoutineOccurrence,
+} from '@byok-sdk/wire';
+import {
+  type Conclusion,
+  type Intent,
+  type Json,
+  type Occurrence,
+  type Routine,
+  taskId,
+} from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import { json, type CollaborationState } from './model.js';
 import { ROUTINE_LATE_AFTER_MS, ROUTINE_WAIT_MS } from './routines.js';
 import { RetiredIdentityError } from './rules/commands.js';

@@ -1,6 +1,7 @@
-import type { ResultSchema } from '@byok-sdk/protocol';
+import type { ResultSchema } from '@byok-sdk/wire';
 import { emptyTeam, type TeamState } from './team-model.js';
-import { hash, type LedgerState, type Json } from '@byok-sdk/server/execution-core';
+import type { Json, LedgerState } from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import type { ChannelState } from './delivery-routing.js';
 import type { InputBatch, UserInput } from './rules/coalesce.js';
 import { json, turnIntentKey, type AcceptedReply, type ActiveBudgetRun, type Budget, type Card, type PendingCard, type Question, type Rejection, type Turn, type TurnFailure } from './rules/turn.js';
@@ -18,7 +19,22 @@ import type { ProviderLedger } from './providers.js';
 
 export type { Authority, InputBatch, SealReason, UserInput } from './rules/coalesce.js';
 export { addBatchTurns, addTurn, json } from './rules/turn.js';
-export type { AcceptedReply, ActiveBudgetRun, Budget, Card, CardConfirmer, CardOutcome, MessageRef, PendingCard, Question, Rejection, Turn, TurnFailure, TurnFields, TurnSource } from './rules/turn.js';
+export type {
+  AcceptedReply,
+  ActiveBudgetRun,
+  Budget,
+  Card,
+  CardConfirmer,
+  MessageRef,
+  Outcome,
+  PendingCard,
+  Question,
+  Rejection,
+  Turn,
+  TurnFailure,
+  TurnFields,
+  TurnSource,
+} from './rules/turn.js';
 export type { Thread, ThreadCleanupIntent, ThreadOrigin } from './rules/threads.js';
 export type { StandingRulesState, StoredStandingRule } from './rules/standing-rules.js';
 

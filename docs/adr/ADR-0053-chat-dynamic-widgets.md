@@ -5,7 +5,6 @@ decidedAt: 2026-11-27
 appliesTo:
   - capability.sdk.sdk-root
   - capability.desktop.desktop-bot-app
-  - module.sdk.protocol
 ---
 
 # ADR-053：对话动态 widget

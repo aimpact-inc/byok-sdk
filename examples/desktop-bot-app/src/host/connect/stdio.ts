@@ -1,6 +1,7 @@
 import type { Readable, Writable } from 'node:stream';
-import { MCP_SERVER_MAX_FRAME_BYTES, MCP_SERVER_MAX_IN_FLIGHT, MCP_SERVER_MAX_LINE_BYTES } from '@byok-sdk/client/mcp-server';
-import { filePortStore } from '@byok-sdk/bot-collaboration/personal-host';
+import { MCP_SERVER_MAX_IN_FLIGHT, MCP_SERVER_MAX_LINE_BYTES } from '@byok-sdk/device/mcp-server';
+import { MCP_SERVER_MAX_FRAME_BYTES } from '@byok-sdk/device/mcp-server';
+import { filePortStore } from '../personal-host.ts';
 import { inboundMcpPortFile, inboundMcpPost } from './endpoint.ts';
 import { INBOUND_MCP_KEY_ENV, INBOUND_MCP_STDIO_PATH } from './types.ts';
 

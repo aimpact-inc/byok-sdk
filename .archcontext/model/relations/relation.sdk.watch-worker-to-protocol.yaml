@@ -1,9 +1,0 @@
-{
-  "schemaVersion": "archcontext.relation/v1",
-  "id": "relation.sdk.watch-worker-to-protocol",
-  "kind": "depends-on",
-  "source": "module.sdk.watch-worker",
-  "target": "module.sdk.protocol",
-  "synchrony": "synchronous",
-  "intent": "Validate watch configs, compute the check calendar and speak watch-inbox.v1 from the one protocol watch module."
-}

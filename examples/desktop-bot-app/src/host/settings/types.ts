@@ -1,10 +1,22 @@
 import type { BotProviderSettings, ProviderConfiguration, ProviderSettings, ThreadModelPick } from '@byok-sdk/bot-collaboration';
 import type {
-  DaemonLifecycle, DiagnosticCheck, DiagnosticStatus, DiagnosticsSnapshot,
-  McpToolsetConfig, McpToolsetLifecycleState, McpToolsetObservedTools, McpToolsetRefusalCode, RuntimeAdapterDescriptor,
-  RuntimeObservation, SkillEntryStatus, SkillRegistryErrorCode,
-} from '@byok-sdk/client';
-import type { EffectiveModelProfile, ModelClassification, ModelProfileOverlay } from '@byok-sdk/protocol';
+  DaemonLifecycle,
+  McpToolsetRefusalCode,
+  SkillRegistryErrorCode,
+} from '@byok-sdk/device';
+import type {
+  McpToolsetConfig,
+  McpToolsetLifecycleState,
+  McpToolsetObservedTools,
+  RuntimeAdapterDescriptor,
+  RuntimeObservation,
+  SkillEntryStatus,
+} from '@byok-sdk/runtime';
+import type {
+  EffectiveModelProfile,
+  ModelClassification,
+  ModelProfileOverlay,
+} from '@byok-sdk/bot-collaboration';
 
 export type { EffectiveModelProfile, ModelClassification, ModelProfileOverlay, BotProviderSettings, ProviderConfiguration, ProviderSettings, ThreadModelPick };
 
@@ -36,6 +48,19 @@ export interface RuntimeView {
   readonly executableSource?: RuntimeObservation['executableSource'];
 }
 
+/** Pure bridge-wire projections of `@byok-sdk/cli` doctor shapes (keeps `nsh-app` / `mobile-remote-app` free of `@byok-sdk/cli` -> `@types/node`). */
+export type DeviceDiagnosticStatus = 'pass' | 'warn' | 'fail';
+
+export interface DeviceDiagnosticCheck {
+  readonly id: 'config' | 'device' | 'runtimes' | 'environment' | 'control' | 'lifecycle' | 'clock-skew' | 'health' | 'journal' | 'quarantine';
+  readonly status: DeviceDiagnosticStatus;
+  readonly summary: string;
+}
+
+export type DeviceClockSkew =
+  | { readonly status: 'unknown'; readonly reason: 'daemon-offline' | 'not-observed' }
+  | { readonly status: 'measured'; readonly deviceAheadMs: number; readonly uncertaintyMs: number; readonly observedAt: string };
+
 /** What the device page shows: the daemon's own status and the SDK doctor's checks, projected without reinterpretation. */
 export interface DeviceView {
   readonly paired: boolean;
@@ -44,8 +69,8 @@ export interface DeviceView {
   readonly activeTaskCount: number;
   readonly pendingTerminalCommits: number;
   readonly runtimes: readonly RuntimeView[];
-  readonly clockSkew: DiagnosticsSnapshot['clockSkew'];
-  readonly doctor: { readonly generatedAt: string; readonly worst: DiagnosticStatus; readonly checks: readonly DiagnosticCheck[] };
+  readonly clockSkew: DeviceClockSkew;
+  readonly doctor: { readonly generatedAt: string; readonly worst: DeviceDiagnosticStatus; readonly checks: readonly DeviceDiagnosticCheck[] };
 }
 
 /** The global dreaming switch and the `models` list K8's `dreaming` option takes (ADR-0049 D2: off by default). */
@@ -221,7 +246,7 @@ export interface ProviderModelView {
   /** Whether the runtime admits this row's catalog template now; false when there is no template. */
   readonly admitted: boolean;
   readonly keyProfile: boolean;
-  /** App-level merged effective profile (`mergeModelProfile(logicalModelId, configuration.overlays?.[id])`). */
+  /** App-level merged effective profile (`mergeModelProfileBase(modelProfile, logicalModelId, configuration.overlays?.[id])`). */
   readonly effective: EffectiveModelProfile;
   /** Latest sanitized quota read for `(deviceId, runtime)`, when present. */
   readonly quota?: ProviderQuotaSummary;

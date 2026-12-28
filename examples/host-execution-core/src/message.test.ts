@@ -2,15 +2,15 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
+import { enqueue } from '@byok-sdk/host';
 import {
-  HostExecutionCore,
-  HostLedger,
-  enqueue,
   type AgentMessageInput,
   type ExecutionServer,
+  HostExecutionCore,
+  HostLedger,
   type HostOptions,
   type MessageTransaction,
-} from '@byok-sdk/server/execution-core';
+} from '@byok-sdk/host/node';
 import { template } from './test-support';
 const ledgers: HostLedger[] = [];
 afterEach(() => { ledgers.splice(0).forEach(l => l.close()); });

@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { DeviceTerminal, TaskAttempt } from '@byok-sdk/cloud';
-import { hash, taskId, type Json } from '@byok-sdk/server/execution-core';
-import { type CollaborationState, type Command } from '@byok-sdk/bot-collaboration/host-kit';
+import type { DeviceTerminal } from '@byok-sdk/host';
+import type { TaskAttempt } from '@byok-sdk/store';
+import { type Json, taskId } from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
+import type { CollaborationState } from '@byok-sdk/bot-collaboration';
+import type { Command } from '@byok-sdk/bot-collaboration/host-kit';
 import { collaborationDue, mainThreadId, THREAD_REPORT_DEBOUNCE_MS } from '@byok-sdk/bot-collaboration/rules';
 import { seedCollaboration, SYNC_OPTIONS, VECTOR_NOW } from '@byok-sdk/bot-collaboration/testing';
 import { HostedDueScheduler, type DueSchedulerOptions } from './due';

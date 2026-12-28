@@ -1,9 +1,25 @@
 import type { Pool, PoolClient } from 'pg';
-import type { DeviceTerminal, TaskAttempt } from '@byok-sdk/cloud';
-import { canonical, FrozenOfferMismatchError, occurrenceOfIntentKey, sameFrozenOffer, type Conclusion, type FrozenExecutionInput, type FrozenSubmitPort,
-  type Json } from '@byok-sdk/server/execution-core';
-import { botOutcomePorts, type CollaborationState, IntentOutcomeError, type OutboxIntent, outcomeFailure, revisionOf, routeTerminal,
-  runHostIntentHandler, turnForIntent } from '@byok-sdk/bot-collaboration/host-kit';
+import type { DeviceTerminal } from '@byok-sdk/host';
+import type { TaskAttempt } from '@byok-sdk/store';
+import {
+  type Conclusion,
+  type FrozenExecutionInput,
+  FrozenOfferMismatchError,
+  type FrozenSubmitPort,
+  type Json,
+  occurrenceOfIntentKey,
+  sameFrozenOffer,
+} from '@byok-sdk/host';
+import { canonical } from '@byok-sdk/kernel';
+import {
+  type CollaborationState,
+  IntentOutcomeError,
+  botOutcomePorts,
+  outcomeFailure,
+  routeTerminal,
+  runHostIntentHandler,
+} from '@byok-sdk/bot-collaboration';
+import { type OutboxIntent, revisionOf, turnForIntent } from '@byok-sdk/bot-collaboration/host-kit';
 import { isMainThread, recordThreadSession } from '@byok-sdk/bot-collaboration/rules';
 import { STORE_VERSION } from './ddl';
 import { commitStored } from './retention';

@@ -201,6 +201,7 @@ export function readPublicManifests(directory) {
  * Orders a package set so every dependency publishes before its dependents. Edges come
  * from runtime dependency fields restricted to the set itself; ties break alphabetically
  * so the plan a dry run prints is the plan --execute follows. A cycle is unpublishable.
+ * An optional peer is no edge: npm installs the package without it.
  */
 export function topologicalOrder(entries) {
   const names = new Set(entries.map((entry) => entry.name));
@@ -209,7 +210,8 @@ export function topologicalOrder(entries) {
     const dependencies = new Set(
       runtimeFields
         .flatMap((field) => Object.keys(entry.manifest[field] ?? {}))
-        .filter((dependency) => names.has(dependency) && dependency !== entry.name),
+        .filter((dependency) => names.has(dependency) && dependency !== entry.name
+          && entry.manifest.peerDependenciesMeta?.[dependency]?.optional !== true),
     );
     pending.set(entry.name, dependencies);
   }

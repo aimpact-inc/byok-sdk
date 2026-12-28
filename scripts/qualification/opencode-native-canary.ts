@@ -7,8 +7,8 @@ import os from 'node:os';
 // Record the native side of the real relay. OAR never receives a request
 // which BYOK has already declined, so its session log cannot prove refusal.
 export async function recordPermissions(root: string, bin: string, env: NodeJS.ProcessEnv) {
-  const { npmNodeShim } = await import('../../packages/client/src/__tests__/fixtures/npm-node-shim');
-  const { resolveRuntimeInvocation, runtimeInvocationHost } = await import('../../packages/client/src/adapters/runtime-invocation');
+  const { npmNodeShim } = await import('../../packages/worker/src/__tests__/fixtures/npm-node-shim');
+  const { resolveRuntimeInvocation, runtimeInvocationHost } = await import('../../packages/worker/dist/index.js');
   const { command, args } = resolveRuntimeInvocation(bin, runtimeInvocationHost(env));
   const receipt = path.join(root, 'permission.jsonl');
   const script = path.join(root, 'record.cjs');
@@ -60,9 +60,9 @@ export function isCwdRefusal(error: unknown): boolean {
 }
 
 if (import.meta.main) {
-const { OpenCodeAdapter } = await import('../../packages/client/dist/adapters/index.js');
-const { sealRuntimeOperationManifest } = await import('../../packages/client/src/types');
-const { createExecutionScratch } = await import('../../packages/client/src/daemon/retention/scratch');
+const { OpenCodeAdapter } = await import('../../packages/worker/dist/adapters/opencode/opencode-adapter.js');
+const { sealRuntimeOperationManifest } = await import('../../packages/runtime/dist/index.js');
+const { createExecutionScratch } = await import('../../packages/platform/dist/index.js');
 
 const root = path.resolve(process.env.OC_CANARY_ROOT ?? '_ops/oc-canary');
 mkdirSync(root, { recursive: true });

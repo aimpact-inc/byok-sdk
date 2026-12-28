@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util';
-import { McpServerToolError, serveMcpOverStdio } from '@byok-sdk/client/mcp-server';
+import { McpServerToolError, serveMcpOverStdio } from '@byok-sdk/device/mcp-server';
 
 const { values } = parseArgs({
   args: process.argv.slice(2),

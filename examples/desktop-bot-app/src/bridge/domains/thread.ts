@@ -6,7 +6,7 @@
  */
 import type { TurnCancelResult } from '@byok-sdk/bot-collaboration/host-kit';
 import type { ThreadErrorCode } from '@byok-sdk/bot-collaboration/rules';
-import type { JsonValue as Json } from '@byok-sdk/core';
+import type { JsonValue as Json } from '@byok-sdk/wire';
 import type { ReportSurfaceRead } from '../../host/genui/wire.ts';
 import type { BridgeDomain } from '../domain.ts';
 

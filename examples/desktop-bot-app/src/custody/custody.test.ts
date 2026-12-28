@@ -7,11 +7,21 @@ import { PassThrough } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  InMemorySecretStore, LinuxSecretServiceSecretStore, ProviderRegistry, modelProviderSecretName, SqliteProviderProfileStore,
-  type ModelProviderSecretName, type ProviderConfiguration, type ProviderStatus, type SecretStore,
-} from '@byok-sdk/keys';
-import type { RuntimeAdapter } from '@byok-sdk/client';
-import type { ExecutionTemplate } from '@byok-sdk/server/execution-core';
+  type ModelProviderSecretName,
+  type ProviderConfiguration,
+  ProviderRegistry,
+  type ProviderStatus,
+  SqliteProviderProfileStore,
+  modelProviderSecretName,
+} from '@byok-sdk/device';
+import {
+  InMemorySecretStore,
+  LinuxSecretServiceSecretStore,
+  type SecretStore,
+} from '@byok-sdk/platform';
+import type { RuntimeAdapter } from '@byok-sdk/runtime';
+import { MODEL_PROFILES } from '../host/keys/model-profiles.ts';
+import type { ExecutionTemplate } from '@byok-sdk/host';
 import { executionCatalog } from '../host/conversation/catalog.ts';
 import { CREATE_BOT_GUIDANCE } from '../host/conversation/create-bot-guidance.ts';
 import { INSTALL_PLUGIN_GUIDANCE } from '../host/plugins/creator-protocol.ts';
@@ -88,6 +98,11 @@ describe('custody child', () => {
       selection: { mode: 'byok-profile', providerProfile: { profileRef: 'writer', profileRevision: status.profile_revision, profileHash: status.profile_hash,
         requiredCapabilities: [] } },
     });
+    expect(catalogEntryFor({ ...profile!, model: 'zai/glm-5.3-flash' }, base)).toMatchObject({
+      logicalModelId: 'glm-5.3-flash',
+      modelProfile: MODEL_PROFILES['glm-5.3-flash'],
+    });
+    expect(catalogEntryFor(profile!, base)?.modelProfile).toBeUndefined();
     // K8's catalog: the composed runtimes, then one pinned Pi entry per profile Pi can launch; nothing for a profile without
     // pi_model, and none at all without the Pi adapter.
     const { pi_model: _piModel, ...withoutPi } = profile!;
@@ -104,9 +119,10 @@ describe('custody child', () => {
     const withProviders = executionCatalog(brand, 'device', [subscribed], []);
     expect(withProviders.choices.map(choice => choice.id)).toEqual(['claude']);
     expect(withProviders.providers.map(choice => choice.id)).toEqual(['claude:opus', 'claude:sonnet', 'claude:fable', 'claude:haiku']);
-    expect(withProviders.models['claude:opus']).toMatchObject({ logicalModelId: 'opus',
+    expect(withProviders.models['claude:opus']).toMatchObject({ logicalModelId: 'opus', modelProfile: MODEL_PROFILES.opus,
       payload: { target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'subscription', modelId: 'opus' } } } });
     expect(withProviders.models.claude!.logicalModelId).toBeUndefined();
+    expect(withProviders.models.claude!.modelProfile).toBeUndefined();
     expect((withProviders.models['claude:opus']!.payload.target as { effort?: string }).effort).toBeUndefined();
     const effortful = { descriptor: { ...subscribed.descriptor, supportsEffort: true } } as unknown as Pick<RuntimeAdapter, 'descriptor'>;
     expect(executionCatalog(brand, 'device', [effortful], []).models['claude:opus']!.payload.target).toMatchObject({ effort: 'high' });
@@ -192,7 +208,7 @@ describe('custody child', () => {
     const helper = `process.stdin.setEncoding('utf8'); let v = ''; process.stdin.on('data', c => { v += c; });
       process.stdin.on('end', () => setTimeout(() => require('node:fs').writeFileSync(${JSON.stringify(osStore)}, v), 1500));`;
     const script = `import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-      import { runCommand } from '@byok-sdk/keys';
+      import { runCommand } from '@byok-sdk/platform';
       import { runCustodyCommand } from ${JSON.stringify(path.resolve('src/custody/child.ts'))};
       const store = { providerLabel: 'test', available: async () => true, delete: async () => false,
         get: async () => (existsSync(${JSON.stringify(osStore)}) ? readFileSync(${JSON.stringify(osStore)}, 'utf8') : undefined),

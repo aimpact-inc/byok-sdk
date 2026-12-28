@@ -12,5 +12,9 @@
   "minimum_harness_version": "0.45.0",
   "worktree_strategy": {
     "base_branch": "main"
+  },
+  "project_profile": {
+    "users": "production",
+    "confirmed_on": "2026-12-26"
   }
 }

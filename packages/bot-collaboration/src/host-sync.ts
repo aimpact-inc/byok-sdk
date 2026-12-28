@@ -1,23 +1,17 @@
-import type { HandoffPackBudgets } from '@byok-sdk/protocol';
-import {
-  canonical,
-  hash,
-  project,
-  type ApplicationRows,
-  type HostLedger,
-  type Json,
-  type LedgerState,
-} from '@byok-sdk/server/execution-core';
+import type { HandoffPackBudgets } from './handoff-pack.js';
+import { type Json, type LedgerState, project } from '@byok-sdk/host';
+import type { ApplicationRows, HostLedger } from '@byok-sdk/host/node';
+import { canonical, hash } from '@byok-sdk/kernel';
 import { inactive } from './rules/team.js';
 import { turnForIntent } from './rules/turn.js';
 import { intentFor, stateOf, type CollaborationState, type Thread, type Turn } from './model.js';
 import {
-  BOT_ACTIVE_THREADS_MAX,
-  isMainThread,
-  threadStatus,
+  ACTIVE_THREADS_MAX,
   type ThreadOverviewMeta,
   type ThreadRuntimeFacts,
   type ThreadStatus,
+  isMainThread,
+  threadStatus,
 } from './rules/threads.js';
 import { autoCloseIdleThreads, recordThreadSession, settleThreadCleanups } from './rules/thread-actions.js';
 import { consumeRootReports, flushThreadReports, flushThreadUntoldReports, latestThreadReport, recordUntoldTurn, renderThreadReportSummary } from './rules/mailbox.js';
@@ -187,7 +181,7 @@ export function pinBotThreadSessions(ctx: HostSyncContext, ledger?: LedgerState)
       }
     }
     sessions.sort((a, b) => Number(b.open) - Number(a.open) || b.recent - a.recent);
-    const refs = [...new Set(sessions.map(session => session.ref))].slice(0, BOT_ACTIVE_THREADS_MAX);
+    const refs = [...new Set(sessions.map(session => session.ref))].slice(0, ACTIVE_THREADS_MAX);
     const agent = bot.execution.payload.agentRef;
     const digest = hash([agent, threads.map(thread => [thread.id, thread.state, thread.session?.sessionRef ?? null]), refs]);
     if (ctx.sessionPins.get(bot.id) === digest) continue;

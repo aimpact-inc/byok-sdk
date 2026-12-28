@@ -1,5 +1,11 @@
-import { BOT_TURN_OUTCOME_CONTRACT, validateResultOutcome, type AskUserAction, type BotTurnOutcome, type ResultSchema } from '@byok-sdk/protocol';
-import { hash } from '@byok-sdk/server/execution-core/canonical';
+import {
+  type AskUserAction,
+  type BotTurnOutcome,
+  CONTRACT,
+  type ResultSchema,
+  validateResultOutcome,
+} from '@byok-sdk/wire';
+import { hash } from '@byok-sdk/kernel';
 import { json, THREAD_OPEN_ASKS_LIMIT, THREAD_QUEUE_LIMIT, threadQueueLoad, type Card, type Json, type PendingCard, type Publish, type Question, type Rejection, type Turn } from './turn.js';
 import type { RootBudgetPolicy } from './budget.js';
 import { botStoppedSince, inactive } from './team.js';
@@ -161,7 +167,7 @@ export function applyTurnOutcomeWithDisposition(
   const turn = state.turns[turnId];
   if (!turn) throw new Error('Missing Bot turn');
   const schema = state.schemas[turn.id];
-  if (!schema || !validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema }, document).ok) throw new Error('Outcome differs from the frozen schema');
+  if (!schema || !validateResultOutcome({ contract: CONTRACT, schema }, document).ok) throw new Error('Outcome differs from the frozen schema');
   const outcome = document as BotTurnOutcome;
   turn.outcome = json(document);
   // A refused action is visible to the next Turn of the same thread only (ADR-057 D4). A thread refusal records its code.

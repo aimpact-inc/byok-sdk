@@ -2,12 +2,27 @@ import { outcomeOffer } from '@byok-sdk/bot-collaboration/host-kit';
 import { withMainThread } from './threads.test-support';
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DeviceTerminal, TaskAttempt } from '@byok-sdk/cloud';
-import { hash, MIN_TOMBSTONE_RETENTION_MS, occurrenceIntentKey, taskId, type FrozenSubmitPort, type Json,
-  type RoutineDefinition } from '@byok-sdk/server/execution-core';
+import type { DeviceTerminal } from '@byok-sdk/host';
+import type { TaskAttempt } from '@byok-sdk/store';
+import {
+  type FrozenSubmitPort,
+  type Json,
+  type RoutineDefinition,
+  occurrenceIntentKey,
+  taskId,
+} from '@byok-sdk/host';
+import { MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import { template } from '@byok-sdk/example-host-execution-core/test-support';
-import { type InboundMessage, type IntentRecord, routineCalendar, sealSwitchExport, type SwitchContent,
-  type SwitchExport, verifySwitchExport } from '@byok-sdk/bot-collaboration/host-kit';
+import {
+  type InboundMessage,
+  type IntentRecord,
+  type SwitchContent,
+  type SwitchExport,
+  routineCalendar,
+  sealSwitchExport,
+  verifySwitchExport,
+} from '@byok-sdk/bot-collaboration';
 import { addTurn, DEVICE_SWITCHING } from '@byok-sdk/bot-collaboration/rules';
 import { seedCollaboration, SYNC_OPTIONS, VECTOR_NOW } from '@byok-sdk/bot-collaboration/testing';
 import { HostedDueScheduler } from './due';

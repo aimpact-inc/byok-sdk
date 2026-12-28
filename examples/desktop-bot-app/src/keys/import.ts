@@ -2,11 +2,20 @@
  * What an import offers (ADR-0071): each cc-switch provider and each Magpie model, as the keys change that would add it,
  * or the reason it cannot come in. Pure, so the renderer shows exactly what custody will be asked to store.
  */
-import type { ProviderStatus } from '@byok-sdk/keys';
+import type { ProviderStatus } from '@byok-sdk/device';
+import { MODEL_PROVIDER_VENDOR_IDS, type ModelProviderVendorId } from '@byok-sdk/runtime/provider-profile';
 import {
-  applyModelRouteChange, createModelRouteDraft, MODEL_PROVIDER_VENDOR_IDS, MODEL_PROVIDER_VENDORS, modelRouteContext, modelRouteSubmission, modelRouteView,
-  type ModelProviderVendorId, type ModelRouteChange, type ModelRouteContext, type ModelRouteDraft, type ModelRouteModelChoice,
-} from '@byok-sdk/keys/model-route';
+  type ModelRouteChange,
+  type ModelRouteContext,
+  type ModelRouteDraft,
+  type ModelRouteModelChoice,
+  applyModelRouteChange,
+  createModelRouteDraft,
+  modelRouteContext,
+  modelRouteSubmission,
+  modelRouteView,
+} from './model-route.ts';
+import { MODEL_PROVIDER_VENDORS } from './provider-catalog.ts';
 import type { ProviderWrite } from '../custody/protocol.ts';
 import type { CcSwitchProvider, MagpieGateway, MagpieModel } from './import-sources.ts';
 

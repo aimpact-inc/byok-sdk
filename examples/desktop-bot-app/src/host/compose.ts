@@ -2,18 +2,41 @@ import { createHash } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import {
-  connectMcpHttp, createDaemonWithAdapters, DaemonConfigInvalidError, DaemonHaltError, EmbeddedPairingError, McpRemoteOAuth, McpToolsetValidationError,
-  resolveSdkHosting, SdkHostingAssetsMissingError, validateHostCompositionExtensions,
-  type Daemon, type DaemonConfig, type DeviceCredentialBackend, type HostCompositionExtensions as SdkHostCompositionExtensions,
-  type HostMcpToolAuthorizer, type HostReadOperationDeclaration, type RuntimeAdapter, type RuntimeEnvironmentPolicy,
-  type SdkHosting, type SdkHostingOptions,
-} from '@byok-sdk/client';
-import { createRuntimeAdapters, delegateAdmissionDetection } from '@byok-sdk/client/adapters';
-import { createBotPersonaProjection } from '@byok-sdk/bot-collaboration';
+  type SdkHosting,
+  SdkHostingAssetsMissingError,
+  type SdkHostingOptions,
+  resolveSdkHosting,
+} from '@byok-sdk/cli';
 import {
-  daemonRuntimeAccess, filePortStore, lateServerConsumers, personalHostLedgerTenant,
-} from '@byok-sdk/bot-collaboration/personal-host';
-import { createByokServer, listenLoopback } from '@byok-sdk/server';
+  type Daemon,
+  type DaemonConfig,
+  DaemonHaltError,
+  EmbeddedPairingError,
+  type HostCompositionExtensions as SdkHostCompositionExtensions,
+  type HostMcpToolAuthorizer,
+  type HostReadOperationDeclaration,
+  McpRemoteOAuth,
+  McpToolsetValidationError,
+  connectMcpHttp,
+  createDaemonWithAdapters,
+  validateHostCompositionExtensions,
+} from '@byok-sdk/device';
+import type { DeviceCredentialBackend } from '@byok-sdk/platform';
+import {
+  DaemonConfigInvalidError,
+  type RuntimeAdapter,
+  type RuntimeEnvironmentPolicy,
+} from '@byok-sdk/runtime';
+import { delegateAdmissionDetection } from '@byok-sdk/runtime';
+import { createRuntimeAdapters } from '@byok-sdk/worker';
+import { createBotPersonaProjection } from '@byok-sdk/device';
+import {
+  daemonRuntimeAccess,
+  filePortStore,
+  lateServerConsumers,
+  personalHostLedgerTenant,
+} from './personal-host.ts';
+import { createByokServer, listenLoopback } from '@byok-sdk/host/node';
 import type { HostBridgeEvent, HostState } from '../bridge/protocol.ts';
 import { AGENT_EGRESS_POLICY } from './conversation/catalog.ts';
 import { openNotionUrl } from './notion/browser.ts';

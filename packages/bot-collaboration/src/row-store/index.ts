@@ -3,7 +3,6 @@ export * from './rows.js';
 export { BotRowStore } from './store.js';
 export type {
   BotCommitOutcome,
-  BotDeed,
   BotDeedContinueThread,
   BotDeedForward,
   BotDeedMessageThread,
@@ -12,9 +11,10 @@ export type {
   BotDeedResolveThread,
   BotDeedRetargetThread,
   BotDeedRetitleThread,
-  BotNewAsk,
   BotRowStoreOptions,
-  CardOfferSpec,
   CoalesceInputPolicy,
+  Deed,
   EndTurnReport,
+  NewAsk,
+  Offer,
 } from './store.js';

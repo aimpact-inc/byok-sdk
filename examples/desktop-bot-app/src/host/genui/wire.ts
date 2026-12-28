@@ -1,5 +1,5 @@
 import type { RendererReadEnvelope, SurfaceSummaryEnvelope } from '@aimpact-inc/gen-ui-host';
-import type { ReportLayoutElement, ReportLayoutSpec } from '@byok-sdk/protocol/report-layout';
+import type { ReportLayoutElement, ReportLayoutSpec } from '../../reports/layout/report-layout.ts';
 import type { WidgetItemId } from '../../widgets/spec.ts';
 import type { WidgetActionTable } from '../../widgets/translate.ts';
 

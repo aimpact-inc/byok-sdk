@@ -3,15 +3,17 @@ import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/client';
-import { InMemoryDeviceCredentialBackend, stubRuntimeDescriptor } from '@byok-sdk/client/testing';
-import { hash, taskId } from '@byok-sdk/server/execution-core';
+import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
+import { stubRuntimeDescriptor } from '@byok-sdk/runtime/testing';
+import { taskId } from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import { policy, template } from './k4-fixtures.test-support';
 import { testProviderOptions } from './provider-options.test-support';
 import { ResultStubAdapter } from './l-test-host.test-support';
 import { settlingConnector, type SettlingConnector } from './card-connector.test-support';
 import { stateOf } from './model';
-import { filePortStore, openPersonalHost, PersonalHostPairingError, personalHostPaths, type PersonalHost } from './personal-host';
+import { filePortStore, openPersonalHost, PersonalHostPairingError, personalHostPaths, type PersonalHost } from '../../../examples/desktop-bot-app/src/host/personal-host';
 
 // #3323 R2: the headless Personal Host on Linux, with a stub runtime. One Bot Turn, one approval, a restart that reads
 // the work back, a routine whose one slot schedules one occurrence across restarts and a redelivered wake, and no

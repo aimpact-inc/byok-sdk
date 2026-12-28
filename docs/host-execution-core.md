@@ -2,7 +2,7 @@
 
 Use this guide for unprepared Agent work (fresh executions and `memory-reader`
 session resumes) from user input, routines and Bot triggers.
-The Host execution core (K4) is `@byok-sdk/server/execution-core`; see the [API reference](#13-api-reference).
+The Host execution core (K4) ships from `@byok-sdk/host/node` (and pure models/transitions from `@byok-sdk/host`); see the [API reference](#13-api-reference).
 It runs inside the Host's embedded server. It is not a hosted BYOK executor.
 The rules come from [platform PRD sections 9.2 and 12](researches/2026-10-13_bot-platform-prd.md).
 The cancellation rule includes the owner's WO-05 ruling of 2026-10-18.
@@ -21,7 +21,7 @@ A retry can create another execution for the same occurrence, after eligible ter
 
 Topology L has an embedded server and daemon on the device. Its wakes are in the server's
 SQLite file. The daemon runs with the user's local credentials.
-Use the server package's [identity-stable loopback listener](../packages/server/README.md#identity-stable-loopback-listener)
+Use `@byok-sdk/host/node`'s `listenLoopback` ([host README](../packages/host/README.md))
 with an immutable Host-owned port assignment to preserve the daemon's cursor URL across restarts.
 Topology H has no device-local Host. Its service schedules calls to the Cloud
 unprepared-execution API (`submitAgentExecution` / `submitSealedAgentExecution`).
@@ -36,8 +36,7 @@ Construct one core per embedded tenant. Use a separate Host database.
 Assign the core before yielding to the event loop, so recovered wakes have a consumer.
 
 ```ts
-import { createByokServer } from '@byok-sdk/server';
-import { HostExecutionCore, HostLedger } from '@byok-sdk/server/execution-core';
+import { createByokServer, HostExecutionCore, HostLedger } from '@byok-sdk/host/node';
 
 let core: HostExecutionCore;
 const server = createByokServer({
@@ -91,7 +90,7 @@ Quiet hours can cross midnight. Defer the slot to their end; do not drop it.
 Inject a shared pure `nextOccurrence` function for cron, other zones, DST or business calendars.
 Use that same function in the Host service. Return a time strictly after the input time, or null.
 The core checks the SDK horizon, currently 368 days, before writing a schedule outbox row.
-The Host's `WAKE_HORIZON_MS` uses the public `WAKE_MAX_FUTURE_MS` export from `@byok-sdk/server`.
+The Host's `WAKE_HORIZON_MS` uses the public `WAKE_MAX_FUTURE_MS` export from `@byok-sdk/store`.
 It retains a later candidate on the routine with status `schedule_retrying`, without a schedule row.
 Process-local backoff starts at 60 seconds, doubles to one hour, and retries the same candidate.
 Startup also retries it. A wall-clock rollback rejection from the SDK enters the same state.
@@ -122,7 +121,7 @@ completed write, enqueue it after that writer settles. Other Agents can progress
 In K8, each Bot's `main` coordinator, dreaming, and persona projection run as writers on the
 per-Agent FIFO, while worker threads (`owner`, `bot`, `delegation`, `routine`, `watch`) run in
 parallel as `homeAccess: 'memory-reader'` intents (`fifoHeads` in
-`packages/server/src/execution-core/transitions.ts`). The hosted example's submitter
+`packages/host/src/execution-core/transitions.ts`). The hosted example's submitter
 (`HostedSubmitter.due()` reading `input->'payload'->>'homeAccess'` and `claim()` calling
 `fifoHeads`, alongside `admitsDeviceSlot` with `isMainIntent`, `DEVICE_CONCURRENCY = 16` and
 `MAIN_RESERVED_SLOTS = 1`, plus shared `supersedeWaitingRoutine`) enforces the same writer-only
@@ -623,24 +622,24 @@ incoming replay is checked against the retained frozen execution.
 
 ## 13. API reference
 
-`@byok-sdk/server/execution-core` is the Host execution core (K4). Hosts import it; they do not copy it (#1106).
-`@byok-sdk/server/execution-core/canonical` exports only `hash` and `canonical` and imports only `node:crypto`,
-so code that runs where `node:sqlite` and `node:async_hooks` do not exist (Workers with `nodejs_compat`, K8 `rules/`)
+`@byok-sdk/host/node` exports the SQLite-backed Host execution core (`HostExecutionCore`, `HostLedger`), while `@byok-sdk/host` exports the Worker-safe models, routines, and transitions.
+`@byok-sdk/kernel` exports `hash` and `canonical` with zero Node dependencies,
+so code that runs where `node:sqlite` and `node:async_hooks` do not exist (Workers, K8 `rules/`)
 can load it (#884). The Agent memory contract of the device (`AgentMemoryExport`,
-`validateAgentMemoryPath`, the memory error bases) comes from `@byok-sdk/protocol/agent-memory`. The [K4 demo](../examples/host-execution-core/README.md) composes these
+`validateAgentMemoryPath`, the memory error bases) comes from `@byok-sdk/wire/agent-memory`. The [K4 demo](../examples/host-execution-core/README.md) composes these
 entries with a real server and daemon.
 
-| Module (`packages/server/src/execution-core/`) | Responsibility |
+| Module (`packages/host/src/execution-core/`) | Responsibility |
 | --- | --- |
 | `core.ts` | FIFO dispatch, exact recovery, cancellation, retry, outcome application, occurrence hooks and outbox scans. |
 | `ledger.ts` | A separate Host SQLite ledger with synchronous transactions, and the tenant dump, load and discard of a topology switch. |
 | `model.ts`, `transitions.ts` | Durable records, stable identities, atomic state changes, and the FIFO head and queued expiry rules. |
-| `canonical.ts` | Canonical JSON and its SHA-256: the `./execution-core/canonical` entry. |
+| `packages/kernel/src/execution-core/canonical.ts` | Canonical JSON and its SHA-256 (`@byok-sdk/kernel`). |
 | `submit.ts` | The frozen-offer submit protocol: readback first, the frozen offer check and the stop hook. Shared with the hosted lane. |
 | `sealed-routine.ts` | The routine template binding, `routineTemplateBinding` (#953). |
 | `routines.ts` | Occurrence deduplication, next-slot commit, coalescing, lifecycle, version switches and Host occurrence transitions. |
 | `schedule.ts` | The default UTC interval calendar and the shared calendar callback type. |
-| `index.ts` | The `./execution-core` entry. |
+| `index.ts` | Internal execution-core barrel re-exported via `@byok-sdk/host` and `@byok-sdk/host/node`. |
 
 ### Migrating to the published core (#1106)
 
@@ -650,15 +649,13 @@ Before #1106 a Host copied `examples/host-execution-core/src/` and resolved
 1. Delete the copy, and any provenance record or check that compares its files
    with this repository. For AiphaBee that is `packages/byok-host/vendor/host-execution-core/`,
    `PROVENANCE.json` and the K4 part of `scripts/check-byok-sdk-compatibility.mjs`.
-2. Depend on `@byok-sdk/server` and `@byok-sdk/protocol` of the release you install.
-   Import the K4 root entry from `@byok-sdk/server/execution-core` and `hash`/`canonical`
-   from `@byok-sdk/server/execution-core/canonical`. The exported names and behavior are those
-   of the copy.
+2. Depend on `@byok-sdk/host`, `@byok-sdk/kernel`, and `@byok-sdk/wire` of the release you install.
+   Import `HostExecutionCore`/`HostLedger` from `@byok-sdk/host/node`, pure execution-core helpers
+   from `@byok-sdk/host`, and `hash`/`canonical` from `@byok-sdk/kernel`.
 3. Import `AgentMemoryFile`, `AgentMemorySnapshot`, `AgentMemoryExport`,
    `validateAgentMemoryPath`, `AgentMemoryError` and `AgentMemoryValidationError` from
-   `@byok-sdk/protocol/agent-memory`. `@byok-sdk/client` and `@byok-sdk/client/agent-memory`
-   no longer export them. The error classes now have one runtime definition, so
-   `instanceof AgentMemoryError` holds for an error thrown by either client entry.
+   `@byok-sdk/wire/agent-memory`. The error classes have one runtime definition, so
+   `instanceof AgentMemoryError` holds across all device and host entries.
 4. Keep the existing Host ledger file. The core opens it with the same tables and JSON body.
 
 A breaking change to these entries ships in a MINOR release before 1.0 and is
@@ -879,7 +876,7 @@ A `hostOccurrence` routine lets the Host write its own state in the commit that 
 occurrence. The Host decides later whether the occurrence needs an Agent execution:
 
 ```ts
-import { concludeOccurrence, promoteOccurrence } from '@byok-sdk/server/execution-core';
+import { concludeOccurrence, promoteOccurrence } from '@byok-sdk/host';
 
 const core = new HostExecutionCore(server, ledger, {
   occurrenceHooks: {
@@ -1165,7 +1162,7 @@ The default calendar supports fixed UTC intervals and UTC quiet hours.
 Inject a shared pure calendar for cron, other time zones, DST or business calendars.
 After you fix a `calendar_error`, await `lifecycle(id, 'paused')`, then await `lifecycle(id, 'active')`; `recover()` and same-definition `addRoutine()` do not recover that state.
 The SDK still receives only one-shot times.
-The Host's `WAKE_HORIZON_MS` uses the public `WAKE_MAX_FUTURE_MS` export from `@byok-sdk/server`, currently 368 days.
+The Host's `WAKE_HORIZON_MS` uses the public `WAKE_MAX_FUTURE_MS` export from `@byok-sdk/store`, currently 368 days.
 Candidates beyond that horizon use `schedule_retrying` backoff without blocking other work.
 
 The Host service owns definition versions, CAS commands, sync, authentication,

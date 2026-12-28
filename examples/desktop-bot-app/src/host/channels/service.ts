@@ -7,7 +7,7 @@
  * as the owner. Such calls are capped per owner post, so Bots never talk over each other. K8 knows nothing of channels: the
  * Host ties each input's and forward's Turn root to its topic.
  */
-import { stateOf, threadFacts } from '@byok-sdk/bot-collaboration/host-kit';
+import { stateOf, threadFacts } from '@byok-sdk/bot-collaboration';
 import { threadStatus } from '@byok-sdk/bot-collaboration/rules';
 import { BridgeError } from '../../bridge/protocol.ts';
 import { splitReply } from '../conversation/next-prompt.ts';

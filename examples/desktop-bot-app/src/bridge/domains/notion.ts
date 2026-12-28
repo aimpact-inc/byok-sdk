@@ -1,4 +1,4 @@
-import type { McpAuthorizationEvent, McpRemoteConnectionState } from '@byok-sdk/client';
+import type { McpAuthorizationEvent, McpRemoteConnectionState } from '@byok-sdk/device';
 import type { BridgeDomain } from '../domain.ts';
 
 export const NOTION_ORIGINS = ['https://mcp.notion.com', 'https://www.notion.so', 'https://notion.so'] as const;

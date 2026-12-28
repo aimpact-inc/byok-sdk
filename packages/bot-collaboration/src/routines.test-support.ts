@@ -1,5 +1,6 @@
-import type { RoutineScheduleFields } from '@byok-sdk/protocol';
-import { hash, type Routine, type RoutineDefinition } from '@byok-sdk/server/execution-core';
+import type { RoutineScheduleFields } from '@byok-sdk/wire';
+import type { Routine, RoutineDefinition } from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import type { BotCollaboration } from './host.js';
 import { botRoutines, createDefinition, type BotRoutine } from './routines.js';
 import { stateOf } from './model.js';

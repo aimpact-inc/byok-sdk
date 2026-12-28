@@ -1,4 +1,4 @@
-import { hash } from '@byok-sdk/server/execution-core';
+import { hash } from '@byok-sdk/kernel';
 import type { ChannelPort, Delivery } from './channel.js';
 
 const MAX_ATTEMPTS = 3;

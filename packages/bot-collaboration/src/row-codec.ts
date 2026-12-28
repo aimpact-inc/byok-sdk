@@ -1,5 +1,7 @@
-import type { RowPlace } from '@byok-sdk/core';
-import type { ApplicationRowCodec, ApplicationRowEntry, Json } from '@byok-sdk/server/execution-core';
+import type { Place } from '@byok-sdk/store';
+import type { Json } from '@byok-sdk/host';
+import type { ApplicationRowCodec, ApplicationRowEntry } from '@byok-sdk/host/node';
+import { utf8ByteLength } from './rules/utf8.js';
 
 const K8_AREA_PREFIX = 'k8.';
 const AREA_META = 'k8.meta';
@@ -23,7 +25,7 @@ function validGroup(value: unknown): value is string {
  * and Postgres `HostedCollaborationStore`). Completed history rows carry zero `open`/`claimable`/`unknown`/`active`
  * places so hot commands and due/open scans stay strictly O(1) / O(open) regardless of history size.
  */
-export function k8RowPlaces(area: string, _key: string, body: string): readonly RowPlace[] {
+export function k8RowPlaces(area: string, _key: string, body: string): readonly Place[] {
   let value: unknown;
   try {
     value = JSON.parse(body);
@@ -33,7 +35,7 @@ export function k8RowPlaces(area: string, _key: string, body: string): readonly 
   if (!plain(value)) return [];
   switch (area) {
     case 'k8.thread': {
-      const places: RowPlace[] = [];
+      const places: Place[] = [];
       if (value.state === 'open') {
         places.push({ index: 'open', group: '', at: 0n });
         if (validGroup(value.botId)) places.push({ index: 'by_bot_open', group: value.botId, at: 0n });
@@ -45,7 +47,7 @@ export function k8RowPlaces(area: string, _key: string, body: string): readonly 
     }
     case 'k8.turn': {
       const ord = clampAt(value.ordinal);
-      const places: RowPlace[] = [];
+      const places: Place[] = [];
       if (validGroup(value.threadId)) {
         places.push({ index: 'by_thread_desc', group: value.threadId, at: K8_DESC_BASE - ord });
       }
@@ -56,7 +58,7 @@ export function k8RowPlaces(area: string, _key: string, body: string): readonly 
       return places;
     }
     case 'k8.card': {
-      const places: RowPlace[] = [];
+      const places: Place[] = [];
       if (validGroup(value.turnId)) places.push({ index: 'by_turn', group: value.turnId, at: 0n });
       const settled = value.result !== undefined || value.error !== undefined || value.outcome !== undefined;
       if (value.state === 'pending' || (value.state === 'confirmed' && !settled)) {
@@ -73,7 +75,7 @@ export function k8RowPlaces(area: string, _key: string, body: string): readonly 
       return places;
     }
     case 'k8.question': {
-      const places: RowPlace[] = [];
+      const places: Place[] = [];
       if (validGroup(value.turnId)) places.push({ index: 'by_turn', group: value.turnId, at: 0n });
       if (value.answer === undefined && value.closed !== true) {
         places.push({ index: 'open', group: '', at: 0n });
@@ -83,7 +85,7 @@ export function k8RowPlaces(area: string, _key: string, body: string): readonly 
     case 'k8.batch': {
       if (value.state === 'open') {
         const at = clampAt(value.sealAt);
-        const places: RowPlace[] = [{ index: 'open', group: '', at }];
+        const places: Place[] = [{ index: 'open', group: '', at }];
         if (validGroup(value.threadId)) places.push({ index: 'open_by_thread', group: value.threadId, at });
         return places;
       }
@@ -98,7 +100,7 @@ export function k8RowPlaces(area: string, _key: string, body: string): readonly 
     }
     case 'k8.report': {
       const createdAt = clampAt(value.createdAt);
-      const places: RowPlace[] = [];
+      const places: Place[] = [];
       if (validGroup(value.threadId)) {
         places.push({ index: 'by_thread_desc', group: value.threadId, at: K8_DESC_BASE - createdAt });
       }
@@ -116,12 +118,12 @@ export function k8RowPlaces(area: string, _key: string, body: string): readonly 
       if (value.consumedBy !== undefined) {
         return validGroup(value.consumedBy) ? [{ index: 'by_turn', group: value.consumedBy, at: 0n }] : [];
       }
-      const places: RowPlace[] = [{ index: 'open', group: '', at: 0n }];
+      const places: Place[] = [{ index: 'open', group: '', at: 0n }];
       if (validGroup(value.threadId)) places.push({ index: 'open_by_thread', group: value.threadId, at: 0n });
       return places;
     }
     case 'k8.delivery': {
-      const places: RowPlace[] = [];
+      const places: Place[] = [];
       // GK4B4-006 / GK4B5-001 / GK4B5-002: superseded unknown originals retain their historical outcome without occupying actionable or reservation indexes.
       if (value.state !== 'accepted' && value.state !== 'rejected' && value.supersededBy === undefined) {
         places.push({ index: 'open', group: '', at: clampAt(value.nextAttemptAt) });
@@ -155,7 +157,7 @@ export function k8RowPlaces(area: string, _key: string, body: string): readonly 
     case 'k8.home_op': {
       const at = clampAt(value.sequence);
       if (value.status === 'pending') {
-        const places: RowPlace[] = [{ index: 'pending_all', group: '', at }];
+        const places: Place[] = [{ index: 'pending_all', group: '', at }];
         if (validGroup(value.botId)) places.push({ index: 'pending', group: value.botId, at });
         return places;
       }
@@ -175,7 +177,7 @@ export function k8RowPlaces(area: string, _key: string, body: string): readonly 
       return [{ index: 'open', group: '', at: clampAt(value.closedAt) }];
     case 'k8.inbound': {
       const seq = clampAt(value.sequence);
-      const places: RowPlace[] = [];
+      const places: Place[] = [];
       if (value.projectedDisposition === undefined && (value.filtered !== undefined || value.root !== undefined)) {
         places.push({ index: 'open_disposition', group: '', at: seq });
       }
@@ -383,7 +385,7 @@ export const botCollaborationRowCodec: ApplicationRowCodec = Object.freeze({
       }
     }
     const frame = JSON.stringify(root);
-    if (Buffer.byteLength(frame, 'utf8') > FRAME_MAX_BYTES) {
+    if (utf8ByteLength(frame) > FRAME_MAX_BYTES) {
       throw new Error('K8 collaboration frame is too large: a state field has no row layout');
     }
     metaEntries.unshift({ key: 'frame', body: frame });

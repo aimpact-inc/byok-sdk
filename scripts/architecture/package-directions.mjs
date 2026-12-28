@@ -4,27 +4,11 @@ import path from 'node:path';
 import {
   WHOLE_MODULE, SIDE_EFFECT, sourceFiles, parseSources, workspacePackages, resolveSpecifier, graphSourcePath,
   typeConditions, compareBaseline, compareBaselineWithBase, readBaseline,
+  rustArchitecture, typescriptDirections, readArchitecture,
 } from './dependency-graph.mjs';
 import { homes as sourceHomes } from './package-homes.mjs';
 
-/**
- * The target packages of this repository are the crates of byok-rust, and its `architecture.toml` says
- * which of them may import which. To follow a newer version, copy the whole file and update both values.
- */
-export const rustArchitecture = {
-  file: 'scripts/architecture/byok-rust-architecture.toml',
-  commit: '78179557fddac2cb3bd54c7824d3651d2775562d',
-  sha256: '60baa7060ff233e610716339e9f40e904a8a681219b4ec093f55b2f37b735c2e',
-};
-
-/** What TypeScript allows on top of the file above. */
-const typescriptDirections = [
-  { from: 'cli', to: 'worker', reason: 'The drivers run in the process of the daemon, so the executable creates them. In Rust they are a program of their own.' },
-  { from: 'cli', to: 'runtime', reason: 'The executable hands these drivers to the device as implementations of the runtime contract.' },
-  { from: 'cli', to: 'wire', reason: 'The commands show what the device returns, and that names types of the wire.' },
-  { from: 'wire', to: 'kernel', symbols: ['TenantId', 'isTenantId', 'ByokCoreError', 'CoreErrorCode'],
-    reason: 'The tenant and the base error have one definition for every package.' },
-];
+export { rustArchitecture, readArchitecture };
 
 /**
  * Homes that are no target package. They may import everything, and no target package may import them.
@@ -34,24 +18,6 @@ const typescriptDirections = [
 const outside = ['entry', 'product', 'checks'];
 
 export const baselineFile = 'scripts/architecture/package-directions-baseline.json';
-
-/** Reads the subset of TOML that the file uses, and refuses the rest. */
-export function readArchitecture(text) {
-  const crates = new Map();
-  let crate;
-  for (const line of text.split(/\r?\n/)) {
-    if (/^(?:#.*)?$/.test(line)) continue;
-    const table = /^\[crates\.byok-([a-z-]+)\]$/.exec(line), pair = /^(status|owns|milestone|internal|external|wasm) = (.+)$/.exec(line);
-    if (table) crates.set(table[1], crate = {});
-    else if (pair && crate) crate[pair[1]] = JSON.parse(pair[2]);
-    else throw new Error(`architecture.toml: unreadable line: ${line}`);
-  }
-  const directions = new Map([...crates].map(([name, { internal }]) => [name, internal.map(dependency => dependency.replace(/^byok-/, ''))]));
-  for (const [name, internal] of directions) for (const dependency of internal) {
-    if (!directions.has(dependency)) throw new Error(`architecture.toml: byok-${name} allows the unknown crate byok-${dependency}`);
-  }
-  return directions;
-}
 
 /** The home of a path. The longest entry wins, so a file can differ from its directory. */
 function readHomes(homes, directions) {

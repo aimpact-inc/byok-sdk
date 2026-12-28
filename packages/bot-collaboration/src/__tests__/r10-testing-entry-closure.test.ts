@@ -237,17 +237,27 @@ describe('@byok-sdk/bot-collaboration/testing and ./testing/host entry closures'
     expect(vectors.lazyImports).toEqual([]);
     expect(vectors.workerdConditionBoundaries).toEqual([]);
     expect(Object.keys(vectors.workerdBuiltins).filter(name => WORKERD_BLOCKERS.includes(name))).toEqual([]);
-    expect(Object.keys(vectors.byPackage)).toEqual(['@byok-sdk/bot-collaboration', '@byok-sdk/core', '@byok-sdk/protocol', '@byok-sdk/server']);
-    expect(Object.keys(host.byPackage)).toEqual(['@byok-sdk/bot-collaboration', '@byok-sdk/client', '@byok-sdk/cloud', '@byok-sdk/core', '@byok-sdk/protocol', '@byok-sdk/server']);
+    expect(Object.keys(vectors.byPackage)).toEqual(['@byok-sdk/bot-collaboration', '@byok-sdk/host', '@byok-sdk/kernel', '@byok-sdk/store', '@byok-sdk/wire']);
+    expect(Object.keys(host.byPackage)).toEqual([
+      '@byok-sdk/bot-collaboration',
+      '@byok-sdk/device',
+      '@byok-sdk/host',
+      '@byok-sdk/kernel',
+      '@byok-sdk/platform',
+      '@byok-sdk/runtime',
+      '@byok-sdk/store',
+      '@byok-sdk/wire',
+      '@byok-sdk/worker',
+    ]);
     expect(host.thirdParty).toContain('@hono/node-server');
     expect(host.nodeBuiltins.workspace.map(strip)).toContain('child_process');
-    expect(host.workerdConditionBoundaries).toEqual(['@byok-sdk/core/system-tool', 'pkce-challenge']);
+    expect(host.workerdConditionBoundaries).toEqual(['pkce-challenge']);
     expect(Object.keys(host.workerdBuiltins)).toContain('child_process');
   });
 });
 
 describe('repository consumers of @byok-sdk/bot-collaboration/testing and ./testing/host', () => {
-  const generated = /^(CHANGELOG\.md|api-surface\/|docs\/api-surface\.md|docs\/changelog\.d\/|docs\/releases\/|docs\/researches\/|packages\/client\/upgrade-history\/|packages\/client\/upgrade-manifest\.json$|scripts\/api-surface\/public-name-map\.tsv$|scripts\/release\/upgrade-manifest\/)/;
+  const generated = /^(CHANGELOG\.md|api-surface\/|docs\/api-surface\.md|docs\/changelog\.d\/|docs\/releases\/|docs\/researches\/|packages\/cli\/upgrade-history\/|packages\/cli\/upgrade-manifest\.json$|scripts\/api-surface\/public-name-map\.tsv$|scripts\/release\/upgrade-manifest\/)/;
   const codeExtension = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 
   interface AcornToken {

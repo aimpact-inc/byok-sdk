@@ -16,7 +16,7 @@
  *   without blind resend.
  */
 import { createHash, randomBytes } from 'node:crypto';
-import type { ChannelPort } from '@byok-sdk/bot-collaboration/host-kit';
+import type { ChannelPort } from '@byok-sdk/bot-collaboration';
 import { WECOM_ROBOT_LINK_ORIGINS } from '../../bridge/domains/wecom-robot.ts';
 import type { StreamWebSocketFactory, StreamWebSocketLike } from './dingtalk-client.ts';
 

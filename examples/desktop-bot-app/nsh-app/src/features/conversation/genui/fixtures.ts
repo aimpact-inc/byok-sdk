@@ -5,7 +5,7 @@
  */
 import { CATALOG_COMPONENTS, FINANCE_CATALOG_ID, type CatalogComponent } from "@aimpact-inc/fin-ui-spec/adapters";
 import type { SurfaceReadEnvelope } from "@aimpact-inc/gen-ui-host";
-import type { ReportLayoutSpec } from "@byok-sdk/protocol/report-layout";
+import type { ReportLayoutSpec } from "../../../../../src/reports/layout/report-layout.ts";
 import type { ConversationItem, WidgetShown } from "../../../../../src/host/conversation/view.ts";
 import type { ReportSurfaceRead, ReportViewItem, WidgetViewItem } from "../../../../../src/host/genui/wire.ts";
 

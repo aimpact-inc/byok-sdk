@@ -5,7 +5,6 @@ decidedAt: 2026-12-04
 appliesTo:
   - capability.sdk.sdk-root
   - capability.desktop.desktop-bot-app
-  - module.sdk.protocol
 ---
 
 # ADR-056：桌面多块动态研报

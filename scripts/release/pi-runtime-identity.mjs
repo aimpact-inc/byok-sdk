@@ -1,7 +1,7 @@
-import { OFFICIAL_PI_PROVENANCE } from '../../packages/client/src/adapters/pi/official-pi-installation.mjs';
+import { OFFICIAL_PI_PROVENANCE } from '../../packages/worker/src/adapters/pi/official-pi-installation.mjs';
 // Single authority for the Pi runtime identity across the release gates.
 //
-// `packages/client/package.json` pins the official
+// `packages/worker/package.json` pins the official
 // `@earendil-works/pi-coding-agent` to one exact version, and pins every
 // closure package the SDK imports directly to that same exact version.
 // `pi-tui` ships prebuilt `.node` addons and may not be a direct dependency
@@ -75,18 +75,18 @@ const PI_FORK_PREFIX = '@byok-sdk/pi-';
 const PI_EXACT_VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
 
 /**
- * Parse the exact Pi runtime identity out of a `@byok-sdk/client` manifest.
+ * Parse the exact Pi runtime identity out of a `@byok-sdk/worker` manifest.
  * Ranges, dist-tags and npm aliases are rejected: a release gate cannot verify
  * an installed runtime whose expected identity is not exact. Every closure
  * package except `PI_INDIRECT_CLOSURE` must be a required dependency pinned to
  * the coding-agent version; those must not be direct dependencies at all.
  *
- * @param {{ dependencies?: Record<string, string> }} clientManifest
+ * @param {{ dependencies?: Record<string, string> }} workerManifest
  * @param {string} [label] manifest origin, used in error messages
  * @returns {{ specifier: string, spec: string, packageName: string, version: string, closure: readonly string[] }}
  */
-export function parsePiRuntimeIdentity(clientManifest, label = 'packages/client/package.json') {
-  const spec = clientManifest?.dependencies?.[PI_DEPENDENCY_SPECIFIER];
+export function parsePiRuntimeIdentity(workerManifest, label = 'packages/worker/package.json') {
+  const spec = workerManifest?.dependencies?.[PI_DEPENDENCY_SPECIFIER];
   if (typeof spec !== 'string') {
     throw new Error(`${label}: ${PI_DEPENDENCY_SPECIFIER} must be a required dependency`);
   }
@@ -94,9 +94,9 @@ export function parsePiRuntimeIdentity(clientManifest, label = 'packages/client/
     throw new Error(`${label}: ${PI_DEPENDENCY_SPECIFIER} must be pinned to one exact official x.y.z version, got ${spec}`);
   }
   for (const name of PI_RUNTIME_CLOSURE) {
-    const pinned = clientManifest.dependencies[name];
+    const pinned = workerManifest.dependencies[name];
     if (PI_INDIRECT_CLOSURE.includes(name)) {
-      if (pinned !== undefined) throw new Error(`${label}: ${name} is not a direct client dependency; it must reach the install only through ${PI_DEPENDENCY_SPECIFIER}, got a direct ${pinned}`);
+      if (pinned !== undefined) throw new Error(`${label}: ${name} is not a direct worker dependency; it must reach the install only through ${PI_DEPENDENCY_SPECIFIER}, got a direct ${pinned}`);
       continue;
     }
     if (pinned !== spec) {

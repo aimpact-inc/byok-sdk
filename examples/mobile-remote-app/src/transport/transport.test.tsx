@@ -1,9 +1,9 @@
 import { describe, expect, open, test } from "nsh/test";
 import {
+  type ClientKeyStore,
   generatePhoneIdentityKeyRecord,
   openPhoneIdentityKeys,
-  type ClientKeyStore,
-} from "@byok-sdk/core/direct-channel";
+} from "@byok-sdk/wire/direct-channel";
 import { createMobileTransport, type TransportEvent } from "./client.ts";
 import {
   assertPairedOrigin,

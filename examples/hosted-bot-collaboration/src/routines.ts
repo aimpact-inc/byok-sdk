@@ -1,8 +1,27 @@
 import type { PoolClient } from 'pg';
-import { applyPlan, auditCalendarError, canonical, hash, nextWake, recordOccurrence, routineCommands, routineWakeKey, scheduleNext, switchVersion,
-  versionSwitchDue, type FrozenExecutionInput, type RetryPolicy, type HostJobHandler, type Intent, type Json, type LedgerState, type Occurrence, type Routine,
-  type RoutineCommands, type RoutineDefinition } from '@byok-sdk/server/execution-core';
-import { BOT_DREAM, BOT_ROUTINE, routineCalendar, routineTurn } from '@byok-sdk/bot-collaboration/host-kit';
+import {
+  type FrozenExecutionInput,
+  type HostJobHandler,
+  type Intent,
+  type Json,
+  type LedgerState,
+  type Occurrence,
+  type RetryPolicy,
+  type Routine,
+  type RoutineCommands,
+  type RoutineDefinition,
+  applyPlan,
+  auditCalendarError,
+  nextWake,
+  recordOccurrence,
+  routineCommands,
+  routineWakeKey,
+  scheduleNext,
+  switchVersion,
+  versionSwitchDue,
+} from '@byok-sdk/host';
+import { canonical, hash } from '@byok-sdk/kernel';
+import { BOT_DREAM, BOT_ROUTINE, routineCalendar, routineTurn } from '@byok-sdk/bot-collaboration';
 import { storedKey } from './layout';
 
 /**

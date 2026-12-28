@@ -1,5 +1,11 @@
-import { AgentHomeProjectionAgentRefSchema, AgentHomeProjectionProfileRevisionSchema, AgentHomeProjectionValueSchema, RequiredSkillsSchema, RequiredToolsetsSchema } from '@byok-sdk/protocol';
-import type { SkillId, ToolsetId } from '@byok-sdk/protocol';
+import {
+  AgentHomeProjectionAgentRefSchema,
+  AgentHomeProjectionProfileRevisionSchema,
+  AgentHomeProjectionValueSchema,
+  RequiredSkillsSchema,
+  RequiredToolsetsSchema,
+} from '@byok-sdk/wire';
+import type { SkillId, ToolsetId } from '@byok-sdk/wire';
 /** Team role checks as pure rules (#739 D1). They read only the Bot rows that the caller gives. */
 export function activeBot<B extends { readonly archived: boolean }>(team: { readonly bots: Readonly<Record<string, B>> }, id: string): B {
   const bot = team.bots[id];

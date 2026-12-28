@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { OsCredentialEntry } from '../../../packages/client/src/daemon/device-credential-store.ts';
-import { McpRemoteOAuth, type McpAuthorizationEvent } from '../../../packages/client/src/daemon/remote-mcp-oauth.ts';
-import { startFakeRemoteMcp, type FakeMcpRequest } from '../../../packages/client/src/__tests__/fixtures/fake-remote-mcp.ts';
+import { OsCredentialEntry } from '../../../packages/device/src/daemon/device-credential-store.ts';
+import { type McpAuthorizationEvent, McpRemoteOAuth } from '../../../packages/device/src/daemon/remote-mcp-oauth.ts';
+import { startFakeRemoteMcp, type FakeMcpRequest } from '../../../packages/device/src/__tests__/fixtures/fake-remote-mcp.ts';
 import { seedReport } from '../../../examples/desktop-bot-app/src/test/report-store.test-support.ts';
 import { HostStore } from '../../../examples/desktop-bot-app/src/host/store/store.ts';
 import { createNotionDomain } from '../../../examples/desktop-bot-app/src/host/notion/domain.ts';

@@ -1,11 +1,18 @@
 import { withMainThread } from './threads.test-support';
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FrozenSubmitPort } from '@byok-sdk/server/execution-core';
-import type { DeviceTerminal, TaskAttempt } from '@byok-sdk/cloud';
-import { hash, taskId, type Json, type RoutineDefinition } from '@byok-sdk/server/execution-core';
+import type { FrozenSubmitPort } from '@byok-sdk/host';
+import type { DeviceTerminal } from '@byok-sdk/host';
+import type { TaskAttempt } from '@byok-sdk/store';
+import { type Json, type RoutineDefinition, taskId } from '@byok-sdk/host';
+import { hash } from '@byok-sdk/kernel';
 import { template } from '@byok-sdk/example-host-execution-core/test-support';
-import { type CollaborationState, type Command, type InboundMessage, routineCalendar } from '@byok-sdk/bot-collaboration/host-kit';
+import {
+  type CollaborationState,
+  type InboundMessage,
+  routineCalendar,
+} from '@byok-sdk/bot-collaboration';
+import type { Command } from '@byok-sdk/bot-collaboration/host-kit';
 import { DEVICE_SWITCHING } from '@byok-sdk/bot-collaboration/rules';
 import { seedCollaboration, SYNC_OPTIONS, VECTOR_NOW } from '@byok-sdk/bot-collaboration/testing';
 import { storedKey } from './layout';

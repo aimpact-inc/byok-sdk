@@ -53,7 +53,7 @@ Run `migrate` with the installed package's migration directory, including
 `0024_mailbox_wake.sql`. The SDK ships no listener for its channel. Node Hosts
 inject one `createInProcessMailboxWake({ fallbackMs })` per process into the
 cloud and any directly constructed `CloudRootStores`; Workers Hosts use
-`@byok-sdk/cloud-dataplane/runtime` and inject a new
+`@byok-sdk/store/postgres` and inject a new
 `createInProcessMailboxWake({ fallbackMs: 1_000 })` per invocation. A write
 from another process reaches a hold within that fallback interval. The handler has one wake-driven hold contract across both Hosts.
 Trigger-first and code-first rollout are both correct: lost hints only delay

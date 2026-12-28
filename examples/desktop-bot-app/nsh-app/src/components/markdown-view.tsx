@@ -2,7 +2,7 @@ import { Text } from "nsh";
 import { TextView } from "nsh/base";
 import { openAllowedExternalUrl } from "../links.ts";
 import { cn, READING } from "../ui/index.ts";
-import { AiNarrative } from "../components/index.ts";
+import { AiNarrative } from "./index.ts";
 
 export interface MarkdownViewProps {
   markdown: string;

@@ -1,7 +1,11 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import type { DaemonTaskMcpObservation, DaemonTaskMcpObservations, SnapshotSource } from '@byok-sdk/client';
-export type { SnapshotSource } from '@byok-sdk/client';
+import type {
+  DaemonTaskMcpObservation,
+  DaemonTaskMcpObservations,
+  SnapshotSource,
+} from '@byok-sdk/device';
+export type { SnapshotSource } from '@byok-sdk/device';
 import { isPlainObject, type SnapshotRef } from '../../widgets/spec.ts';
 import type { WidgetOutcome } from '../../widgets/types.ts';
 import { refuseCall } from '../store/store.ts';

@@ -1,4 +1,4 @@
-import type { Json } from '@byok-sdk/server/execution-core';
+import type { Json } from '@byok-sdk/host';
 import { addBatchTurns, addTurn, json, type CollaborationState } from './model.js';
 import * as rules from './rules/coalesce.js';
 import { THREAD_QUEUE_LIMIT, threadQueueLoad } from './rules/turn.js';

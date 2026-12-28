@@ -1,7 +1,7 @@
 /**
  * Live Topology H durable SaaS Host validation (#3273):
  *   REAL Postgres 17 + REAL SeaweedFS S3 + 2 stateless SaaS Host HTTP workers +
- *   2 REAL paired `@byok-sdk/client` daemons + REAL stdio MCP server.
+ *   2 REAL paired `@byok-sdk/device` daemons + REAL stdio MCP server.
  *
  * Gated by the standard dataplane env pair (`BYOK_TEST_POSTGRES_URL` +
  * `BYOK_TEST_S3_ENDPOINT`; hard-fails when `BYOK_REQUIRE_DATAPLANE=1` and unset).
@@ -17,11 +17,8 @@ import { fileURLToPath } from 'node:url';
 import { serve } from '@hono/node-server';
 import pg from 'pg';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { type Daemon, createDaemonWithAdapters } from '@byok-sdk/device';
 import {
-  buildRuntimeEnvironment,
-  createDaemonWithAdapters,
-  freezeRuntimeAdapterDescriptor,
-  type Daemon,
   type McpStdioServerConfig,
   type RuntimeAdapter,
   type RuntimeAdapterPrepareInput,
@@ -30,42 +27,43 @@ import {
   type RuntimeEnvironment,
   type RuntimeOperationStartInput,
   type Session,
-} from '@byok-sdk/client';
-import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
+  freezeRuntimeAdapterDescriptor,
+} from '@byok-sdk/runtime';
+import { buildRuntimeEnvironment } from '@byok-sdk/worker';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import {
+  type ByokCloud,
   CLOUD_CAPABILITIES,
   createByokCloud,
   createHmacTokenSigner,
-  createInProcessMailboxWake,
   createWebCrypto,
   fullCapabilityDeclaration,
-  tenantId,
-  type ByokCloud,
-  type TenantId,
-} from '@byok-sdk/cloud';
+} from '@byok-sdk/host';
+import { type TenantId, tenantId } from '@byok-sdk/kernel';
+import { createInProcessMailboxWake } from '@byok-sdk/store';
 import {
+  type ExperimentalSaasHost,
+  type SaasHostCapability,
   createExperimentalSaasHost,
   operationKey,
-  type DesensitizedTenantAccount,
-  type ExperimentalSaasHost,
-  type SaasHostAccountLookup,
-  type SaasHostAccountPort,
-  type SaasHostCapability,
-} from '@byok-sdk/cloud/experimental/saas-host';
+} from '@byok-sdk/host/experimental/saas-host';
+import type {
+  DesensitizedTenantAccount,
+  SaasHostAccountLookup,
+  SaasHostAccountPort,
+} from '@byok-sdk/store';
 import {
+  type ByokPool,
+  PostgresProofReceiptRetentionAuthority,
+  type PostgresSaasHostStore,
+  R2ObjectMaintenanceStore,
   createByokPool,
   createPostgresCloudStores,
   createPostgresCoreStores,
   createPostgresSaasHostStore,
-  migrate,
-  migrationsDir,
-  PostgresProofReceiptRetentionAuthority,
-  PostgresTenantErasure,
-  R2ObjectMaintenanceStore,
-  type ByokPool,
-  type PostgresSaasHostStore,
-} from '@byok-sdk/cloud-dataplane';
-import { createObjectStorageScope } from '../../../packages/cloud-dataplane/src/__tests__/support/dataplane';
+} from '@byok-sdk/store/postgres';
+import { PostgresTenantErasure, migrate, migrationsDir } from '@byok-sdk/store/postgres/migrate';
+import { createObjectStorageScope } from '../../../packages/store/src/__tests__/support/dataplane';
 import { waitForReady } from '../../basic/goal-btw.test-support';
 import { renewals } from '../../desktop-bot-app/extensions/starter';
 import { SKIP_HOSTED_CLOUD } from './hosted-cloud.test-support';

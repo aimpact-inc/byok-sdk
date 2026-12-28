@@ -1,4 +1,4 @@
-import { canonical, hash } from '@byok-sdk/server/execution-core/canonical';
+import { canonical, hash } from '@byok-sdk/kernel';
 import type { Json } from './turn.js';
 
 /**

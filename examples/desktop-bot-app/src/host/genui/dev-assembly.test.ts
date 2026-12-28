@@ -5,7 +5,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { resolveHostLayout } from '@byok-sdk/client/host-layout';
+import { resolveHostLayout } from '@byok-sdk/device';
 import { afterEach, describe, expect, it } from 'vitest';
 import hostExtension from '../../../extensions/host.ts';
 import { WIDGET_LIMITS } from '../../widgets/limits.ts';

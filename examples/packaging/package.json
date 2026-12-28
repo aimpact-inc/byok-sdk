@@ -2,7 +2,7 @@
   "name": "@byok-sdk/example-packaging",
   "version": "0.0.1",
   "private": true,
-  "description": "M3-K packageability guarantee smoke: a trivial launcher that forces a single-file bundler (bun build --compile / Node SEA) to pull in @byok-sdk/client's daemon + adapter-resolution code paths, then verifies the external pi Node sidecar boundary with zero network I/O. See templates/packaging/{bun,sea} for the recipes that compile launcher.ts into a single executable, and .github/workflows/ci.yml for the automated smoke.",
+  "description": "M3-K packageability guarantee smoke: a trivial launcher that forces a single-file bundler (bun build --compile / Node SEA) to pull in @byok-sdk/cli, @byok-sdk/device, and @byok-sdk/worker's daemon + adapter-resolution code paths, then verifies the external pi Node sidecar boundary with zero network I/O. See templates/packaging/{bun,sea} for the recipes that compile launcher.ts into a single executable, and .github/workflows/ci.yml for the automated smoke.",
   "type": "module",
   "license": "Apache-2.0",
   "engines": {
@@ -14,9 +14,12 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@byok-sdk/client": "workspace:*",
-    "@byok-sdk/server": "workspace:*",
-    "@byok-sdk/keys": "workspace:*"
+    "@byok-sdk/cli": "workspace:*",
+    "@byok-sdk/device": "workspace:*",
+    "@byok-sdk/host": "workspace:*",
+    "@byok-sdk/platform": "workspace:*",
+    "@byok-sdk/runtime": "workspace:*",
+    "@byok-sdk/worker": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^24",

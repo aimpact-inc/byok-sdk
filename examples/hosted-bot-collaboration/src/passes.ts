@@ -1,12 +1,12 @@
 import type { Pool } from 'pg';
-import type { FrozenSubmitPort } from '@byok-sdk/server/execution-core';
+import type { FrozenSubmitPort } from '@byok-sdk/host';
 import { HostedDueScheduler, type DueSchedulerOptions } from './due';
 import { HostedSubmitter, type SubmitterOptions } from './intents';
 import { HostedReconciler, type HostedTaskPort, type ReconcilerOptions } from './reconcile';
 import { HostedRoutineScheduler, type SchedulerOptions } from './scheduler';
 import { HostedOutboxSender, type CardConnector, type HostedHomePort, type ProjectionPort, type SendFailure, type SenderOptions } from './sender';
 import type { HostedCollaborationStore, HostedSyncOptions, SyncResult } from './store';
-import { dreamYield, type ChannelPort } from '@byok-sdk/bot-collaboration/host-kit';
+import { type ChannelPort, dreamYield } from '@byok-sdk/bot-collaboration';
 
 /** Pass options that the deployment tunes. Each is the pass's own option type without the fields that `HostedPasses` wires. */
 export interface HostedPassTimings {

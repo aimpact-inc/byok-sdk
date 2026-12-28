@@ -1,12 +1,19 @@
-import { botTurnOutcomeFragments as f, checkRoutineSchedule, composeBotTurnOutcomeSchema, type NonEmptyIds, type BotTurnOutcomeFragments,
-  type ResultSchema } from '@byok-sdk/protocol';
+import {
+  type BotTurnOutcomeFragments,
+  type NonEmptyIds,
+  type ResultSchema,
+  botTurnOutcomeFragments as f,
+  checkRoutineSchedule,
+  composeBotTurnOutcomeSchema,
+} from '@byok-sdk/wire';
 import type { Turn } from './turn.js';
 import type { Autonomy } from './autonomy.js';
-import { RUN_DEADLINE_MAX_MS, RUN_DEADLINE_MIN_MS } from './cards.js';
+import { RUN_MAX_MS, RUN_MIN_MS } from './cards.js';
 import { forwardRefs, isMainThread, NEW_THREADS, reactRefs, threadOverview, type Thread, type ThreadOverviewMeta, type ThreadsState } from './threads.js';
 import { isValidActionDigest, isValidStandingRuleTarget, PROPOSE_RULE_ACTION, type StandingRuleTarget } from './standing-rules.js';
 import type { ContextBotWorkspace } from './context-scope.js';
 import type { MailboxState } from './mailbox.js';
+import { utf8ByteLength } from './utf8.js';
 
 /**
  * The frozen Bot Turn prompts and result schema as pure rules (#739 D1). The functions read only the
@@ -152,8 +159,8 @@ export function outcomeOffer(offer: OutcomeOffer): CheckedOffer {
     if (confirmable.length > CONFIRMABLE_MAX) throw new Error(`An offer has at most ${CONFIRMABLE_MAX} confirmable actions`);
     distinct(confirmable.map(spec => spec.action), 'confirmable action');
     for (const { action, runDeadlineMs } of confirmable) {
-      if (!Number.isSafeInteger(runDeadlineMs) || runDeadlineMs < RUN_DEADLINE_MIN_MS || runDeadlineMs > RUN_DEADLINE_MAX_MS) {
-        throw new Error(`Confirmable action ${action} needs runDeadlineMs from ${RUN_DEADLINE_MIN_MS} to ${RUN_DEADLINE_MAX_MS}`);
+      if (!Number.isSafeInteger(runDeadlineMs) || runDeadlineMs < RUN_MIN_MS || runDeadlineMs > RUN_MAX_MS) {
+        throw new Error(`Confirmable action ${action} needs runDeadlineMs from ${RUN_MIN_MS} to ${RUN_MAX_MS}`);
       }
     }
     // ADR-0084: `propose_rule` is reserved for Bot standing-rule proposals.
@@ -299,7 +306,7 @@ export function systemPrompt(actions?: readonly string[], role: PromptRole = 'co
 }
 export const COORDINATOR_SYSTEM_PROMPT = systemPrompt(undefined, 'coordinator');
 export const EXECUTOR_SYSTEM_PROMPT = systemPrompt(undefined, 'executor');
-const longerPrompt = (a: string, b: string) => Buffer.byteLength(a, 'utf8') >= Buffer.byteLength(b, 'utf8') ? a : b;
+const longerPrompt = (a: string, b: string) => utf8ByteLength(a) >= utf8ByteLength(b) ? a : b;
 /** Byte-longest role prompt, so `minimumInstructionBytes(SYSTEM_PROMPT)` bounds both coordinator and executor roles. */
 export const SYSTEM_PROMPT = [COORDINATOR_SYSTEM_PROMPT, EXECUTOR_SYSTEM_PROMPT].reduce(longerPrompt);
 /** Byte-longest Bot Turn prompt across both roles, so `minimumInstructionBytes(SYSTEM_PROMPT_MAX)` bounds every Turn. */

@@ -1,0 +1,66 @@
+{
+  "name": "@byok-sdk/host",
+  "version": "0.57.1",
+  "description": "BYOK SDK host coordinator: Workers-portable HTTP application, runs, extensions, schedules, and Node loopback server",
+  "type": "module",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aimpact-inc/byok-sdk.git",
+    "directory": "packages/host"
+  },
+  "bugs": {
+    "url": "https://github.com/aimpact-inc/byok-sdk/issues"
+  },
+  "homepage": "https://github.com/aimpact-inc/byok-sdk#readme",
+  "engines": {
+    "node": ">=24.22.3"
+  },
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "import": "./dist/node.js"
+    },
+    "./experimental/saas-host": {
+      "types": "./dist/experimental/saas-host.d.ts",
+      "import": "./dist/experimental/saas-host.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsup && tsc -p tsconfig.build.json",
+    "dev": "rm -rf dist && tsup --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@byok-sdk/kernel": "workspace:*",
+    "@byok-sdk/store": "workspace:*",
+    "@byok-sdk/wire": "workspace:*",
+    "@hono/node-server": "^2.1.6",
+    "hono": "^5.0.0",
+    "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "@byok-sdk/conformance": "workspace:*",
+    "tsx": "^4.23.15"
+  }
+}

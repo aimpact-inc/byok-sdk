@@ -2,21 +2,22 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { serve } from '@hono/node-server';
-import { createByokServer, type CreateByokServerOptions, type DueWake } from '@byok-sdk/server';
-import { createDaemonWithAdapters, type AgentEgressPolicy } from '@byok-sdk/client';
-import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
+import type { CreateByokServerOptions } from '@byok-sdk/host';
+import { createByokServer } from '@byok-sdk/host/node';
+import type { DueWake } from '@byok-sdk/store';
+import { createDaemonWithAdapters } from '@byok-sdk/device';
+import type { AgentEgressPolicy } from '@byok-sdk/wire';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { BotStubAdapter, TEST_LOOPBACK_LONG_POLL, waitForReady } from '../../basic/goal-btw.test-support';
-export { sealRoutineTemplate, type SealRoutineTemplateInput } from '../../../packages/server/src/__tests__/execution-core/sealed-routine.test-support';
+export { sealRoutineTemplate, type SealRoutineTemplateInput } from '../../../packages/host/src/__tests__/execution-core/sealed-routine.test-support';
+import type { AgentRoutineDefinition, ExecutionTemplate, IntentInput } from '@byok-sdk/host';
 import {
+  type ExecutionServer,
   HostExecutionCore,
   HostLedger,
-  type HostOptions,
-  type ExecutionServer,
   type HostLedgerOptions,
-  type ExecutionTemplate,
-  type IntentInput,
-  type AgentRoutineDefinition,
-} from '@byok-sdk/server/execution-core';
+  type HostOptions,
+} from '@byok-sdk/host/node';
 
 /** The fixture's routines run plain executions; sealed tests build their own. */
 type PlainAgentRoutineDefinition = AgentRoutineDefinition & { execution: ExecutionTemplate };

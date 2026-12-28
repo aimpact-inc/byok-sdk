@@ -217,7 +217,7 @@ their source value is logged locally only and is not copied to the wire.
 The typed `reason` is the adapter-authored operator reason. Bundled adapters
 fold their process-exit/stderr-tail diagnostics into it, and that raw text
 stays on the local `RuntimeExecutionFailure`. The `task.fail` schema bounds
-`reason` with `boundFailureReason` from `@byok-sdk/protocol` on every parse
+`reason` with `boundFailureReason` from `@byok-sdk/wire` on every parse
 (#1124), so `createEnvelope` bounds what the daemon sends, sealed or not, and
 every decode bounds what a receiver holds: Authorization and
 Bearer values, provider key shapes (`sk-`, `xai-`, `AIza`, `gh*_`,
@@ -270,16 +270,16 @@ Wire v4 removed the local Git checkpoint mode and the daemon's task workspace ro
 |---|---|---|
 | Device enrollment authority | One SDK-internal OS credential entry per OS user and `productId`, shared across `storeDir` paths (Keychain / Credential Manager / Secret Service) containing authenticated device/tenant/public-key metadata, expiry, access token, and private key | Daemon only. Keeping the full record in one replaceable entry prevents crash-time identity/key mixing. The private key signs **domain-separated** nonces at renewal time (`byok-nonce-v1\n` + nonce, S1); no plaintext fallback exists. |
 | Device metadata projection | `<storeDir>/device.json` (0600), exactly `{deviceId, tenantId, devicePublicKey}` | Credential-blind CLI/status and diagnostics only. It is deterministically repaired from the OS authority and never authors enrollment or secret bytes. |
-| Pairing code | Server-side only, minted out of band by the SaaS's own auth/device-flow UI | Server mints it already bound to `{tenantId, productId}` (S1); single-use, ~10min TTL. `PairRequest` carries neither field, so a device can never choose or influence the tenant it lands in (`@byok-sdk/cloud` pairing authority, `docs/protocol.md` §6.1) |
-| Control-socket HMAC token | `<storeDir>/control.token` (0600) | Daemon (generates + holds) and any local process that can read it and speak the handshake (`packages/client/src/daemon/control-protocol.ts`) |
+| Pairing code | Server-side only, minted out of band by the SaaS's own auth/device-flow UI | Server mints it already bound to `{tenantId, productId}` (S1); single-use, ~10min TTL. `PairRequest` carries neither field, so a device can never choose or influence the tenant it lands in (`@byok-sdk/host` pairing authority, `docs/protocol.md` §6.1) |
+| Control-socket HMAC token | `<storeDir>/control.token` (0600) | Daemon (generates + holds) and any local process that can read it and speak the handshake (`packages/device/src/daemon/control-protocol.ts`) |
 | Durable sinks: audit log and `start` output | `<storeDir>/audit.jsonl` (0600), and `byok-agent start` stdout — under `--service`, the daemon's own rotated `<storeDir>/service-logs/daemon.log` (0600, #1097) | Both hold the same content-free `DaemonRecord` JSON lines and nothing else (#395) — see below. Library stderr (`daemon.log` under `--service`; the bounded `service-stderr.log` before it opens) follows the same rule. Full task content travels only over the authenticated control socket |
 | The user's own runtime credentials (`~/.claude`, `~/.codex`, `~/.pi` auth state) | The user's home directory, owned entirely by the installed `claude`/`codex`/`pi` CLI | **The daemon never reads, proxies, or forwards these** — see the credential-isolation rule below and `docs/security-review-m4.md` for the empirical audit |
-| BYOK model-provider key | macOS Keychain or Windows Credential Manager, owned by `@byok-sdk/keys` | Only `@byok-sdk/keys` provider clients or the separate `byok-pi-provider-launcher` (or a host launcher executable built on `runPiProviderLauncher`) read it. Profile metadata may use a tenant-bound `TruthStore`, but truth bodies, hashes, labels, status, protocol, server, cloud provider code, and the client daemon never receive the value. The launcher keeps its explicit read-only SQLite profile composition and hands the key only to its Pi child: over private IPC into Pi's model memory for the rpc host and the durable worker, and through the environment only of the prepared host, which runs no native tool; `auth_mode: none` never constructs a keychain backend |
+| BYOK model-provider key | macOS Keychain or Windows Credential Manager, owned by `@byok-sdk/device` / `@byok-sdk/cli` | Only provider profile clients or the separate `byok-pi-provider-launcher` (or a host launcher executable built on `runPiProviderLauncher` from `@byok-sdk/cli`) read it. Profile metadata may use a tenant-bound `TruthStore`, but truth bodies, hashes, labels, status, protocol, server, cloud provider code, and the client daemon never receive the value. The launcher keeps its explicit read-only SQLite profile composition and hands the key only to its Pi child: over private IPC into Pi's model memory for the rpc host and the durable worker, and through the environment only of the prepared host, which runs no native tool; `auth_mode: none` never constructs a keychain backend |
 | The daemon's own ambient environment (`process.env` — may hold secrets the Host put there: provider API keys, `AWS_SECRET_ACCESS_KEY`, `DATABASE_URL`, `GITHUB_TOKEN`, etc.) | Whatever process/container/service manager launched the daemon, including an embedding Host | **Not inherited by task children (#1095).** A child gets the user's login-shell snapshot; a live variable reaches it only when the adapter's `runtimeEnvironment.pass` names it. `CLAUDECODE` and `BYOK_*` are always removed — see the environment paragraph below |
 
 Every sink that outlives the daemon process is a defended asset, not just a
 record. They all write one projection, `DaemonRecord`
-(`packages/client/src/daemon/daemon-record.ts`): lifecycle facts, ids, closed
+(`packages/device/src/daemon/daemon-record.ts`): lifecycle facts, ids, closed
 codes, configured identifiers (runtime/tool/toolset ids, the assertion
 audience allowlist), sizes, counts and timestamps. Model text, tool
 input/output (`z.unknown()` at the protocol level), artifact names and inline
@@ -293,11 +293,11 @@ over the control socket). Without this rule, "helpful audit trail" becomes
 "durable secret/credential/source leak" the moment anything else on the
 machine can read a service log.
 
-**Credential-isolation rule** (`packages/client/src/types.ts`'s
+**Credential-isolation rule** (`packages/runtime/src/types.ts`'s
 `RuntimeAdapter` contract): subscription adapters spawn only the runtime's
 official binary and never read, proxy, or forward that runtime's own credential
 storage. The BYOK Pi adapter may instead spawn the separately installed
-`@byok-sdk/keys` launcher, but passes it only non-secret provider/model ids and
+`byok-pi-provider-launcher` (`@byok-sdk/cli`), passing it only non-secret provider/model ids and
 local paths; the launcher, not the daemon, owns the keychain read and Pi child.
 The launcher opens an already-provisioned profile database read-only: a missing
 database/profile/model is an error and is never created or repaired on the
@@ -402,7 +402,7 @@ Other environment keys, including loader variables such as `NODE_OPTIONS`, `LD_*
 and `DYLD_*`, follow the configured environment policy.
 
 The durable Pi tool shell and the prepared Pi lane
-use the narrow form `buildAllowlistedEnv`. The `@byok-sdk/keys` launcher also rebuilds
+use the narrow form `buildAllowlistedEnv`. The `byok-pi-provider-launcher` also rebuilds
 its Pi child environment from a closed list, and adds the resolved key only for
 the prepared host (see the credential-isolation rule above). These are the BYOK key-custody lanes.
 
@@ -451,7 +451,7 @@ Three properties are load-bearing:
   revoked device are indistinguishable in responses — same `401`, same body.
   The registry is keyed by `(tenantId, deviceId)` so a wrong-tenant lookup
   simply finds nothing, and no naked global device lookup is exported from
-  `@byok-sdk/server` at all.
+  `@byok-sdk/host/node` at all.
 
 ### Breaking change and migration (2026-08-07)
 
@@ -490,7 +490,7 @@ larger than the burst overdraws the bucket and the device's next admission
 waits for that debt to be repaid; a refused batch applies nothing, so its
 resend never spends the budget on duplicates of an earlier attempt. A
 refusal answers 429 with `Retry-After`.
-The embedded server composes `packages/server/src/rate-limiter.ts`; the
+The embedded server composes `packages/store/src/rate-limiter.ts`; the
 Postgres data plane composes a per-process token bucket from its required
 `rateLimit` option. Every JSON route reads its body under its own byte
 ceiling and answers 413 above it; a presigned upload buffers only the bytes
@@ -507,7 +507,7 @@ at a time (a concurrent `PUT` of the same blob answers
 | Other local user | — | Read `device.json` (0600), anything else under `storeDir` (0700), or the owning user's OS credential entry |
 
 TLS termination itself is a deployment concern, not something this SDK
-provides: `packages/client/src/daemon/url.ts` accepts the configured HTTP(S)
+provides: `packages/device/src/daemon/url.ts` accepts the configured HTTP(S)
 server URL. Production deployments should use HTTPS; plain HTTP is intended
 for loopback development and is rejected for remote hosts.
 
@@ -525,7 +525,7 @@ accidental remote clear-text long-poll connection.
 
 Unix domain socket (darwin/linux) or Windows named pipe, mutually
 authenticated by an HMAC handshake over a token that never itself crosses
-the wire (`packages/client/src/daemon/control-protocol.ts`,
+the wire (`packages/device/src/daemon/control-protocol.ts`,
 `control-server.ts`).
 
 - **Handshake**: client and server each prove possession of the shared
@@ -717,7 +717,7 @@ elsewhere in this system, not a new one.
 
 ### 4. Service lifecycle (launchd / systemd / WinSW)
 
-`packages/client/src/lifecycle/{launchd,systemd,winsw}.ts`, driven by
+`packages/platform/src/lifecycle/{launchd,systemd,winsw}.ts`, driven by
 `bin/commands/service.ts`. Crash-restart is delegated entirely to the OS
 supervisor (`KeepAlive`/`Restart=always` with `RestartPreventExitStatus=0`/`<onfailure>`,
 the exit-code contract in `lifecycle/exit-codes.ts`) — none of them
@@ -784,8 +784,8 @@ makes at install time, not something this SDK can constrain from inside.
 
 ### 5. Local device-assertion broker (`assertion.issue`)
 
-`packages/core/src/device-assertion.ts` (envelope + verifier),
-`packages/client/src/daemon/device-assertion-signer.ts` (signing),
+`packages/wire/src/device-assertion.ts` (envelope + verifier),
+`packages/device/src/daemon/device-assertion-signer.ts` (signing),
 `create-daemon.ts`'s `assertion.issue` control method (gates),
 `daemon/assertion-client.ts` (`requestDeviceAssertion`, the one public entry
 point).
@@ -849,7 +849,7 @@ against an envelope-supplied key".
 
 **Signed bytes and domain separation.** The signing input is
 `byok-device-assertion-v1\n` followed by RFC 8785-subset canonical claim
-JSON, frozen by `packages/core/src/__tests__/golden/device-assertion-v1.canonical.json`.
+JSON, frozen by `packages/wire/src/__tests__/golden/device-assertion-v1.canonical.json`.
 That prefix is pairwise distinct from — and pairwise non-prefix with — the
 other two domains this same Ed25519 key signs under, `byok-nonce-v1\n`
 (challenge/token renewal) and `byok-device-proof-v1\n` (request-bound
@@ -925,7 +925,7 @@ explicitly.
 ## Hosted surface threat model
 
 This section states the current state of a hosted Host (Topology H).
-The Host runs `createByokCloud` from `@byok-sdk/cloud` with the `@byok-sdk/cloud-dataplane` stores on Postgres and R2.
+The Host runs `createByokCloud` from `@byok-sdk/host` with the `@byok-sdk/store/postgres` stores on Postgres and R2.
 The [hosted Host contract](hosted-host-contract.md) gives its rules.
 Code citations use `path:line` at commit `c824092b`, except in [Sealed tasks](#sealed-tasks) and [Measured sealed run](#measured-sealed-run), which cite `cc60408e9`.
 
@@ -1006,7 +1006,7 @@ Sealing does not protect against:
 - **The device's own storage.** The daemon's local journal and the runtime's files are plaintext on the device.
 - **Revocation.** Removing a member does not take back plaintext that it already opened.
 - **Backups.** A backup keeps the key packages and the ciphertext. See [Scope shred](#scope-shred).
-- **Other hosts.** `@byok-sdk/server` has no sealed dispatch and refuses `sealing` and `sealed`.
+- **Other hosts.** `@byok-sdk/host/node` (`createByokServer`) has no sealed dispatch and refuses `sealing` and `sealed`.
 
 ### Deletion paths
 
@@ -1118,7 +1118,7 @@ Limits:
 
 ### Measured inventory
 
-`packages/cloud-dataplane/src/__tests__/hosted-plaintext-inventory.test.ts` checks the table below on real Postgres and S3.
+`packages/store/src/__tests__/hosted-plaintext-inventory.test.ts` checks the table below on real Postgres and S3.
 One canary text goes through pairing (in the device name), task dispatch, progress, an Agent message and result return.
 The result return carries a summary, a final message, a result document and an artifact blob.
 The test reads the table list from `pg_class` with the tenant erasure query, so it also scans a new table.
@@ -1166,7 +1166,7 @@ The test runs the scan of [Measured inventory](#measured-inventory) on every tab
 
 The sealed `task.artifact` is in no store: the Host passes it to the observer only.
 The run sends no sealed input by reference.
-This run seals no Agent message. That category is measured at the store: `packages/server/src/__tests__/cloud/sealed-output-host.test.ts` admits a sealed message and reads it back without a body. [Measured inventory](#measured-inventory) covers where its plaintext form lands.
+This run seals no Agent message. That category is measured at the store: `packages/host/src/__tests__/cloud/sealed-output-host.test.ts` admits a sealed message and reads it back without a body. [Measured inventory](#measured-inventory) covers where its plaintext form lands.
 
 ### Plaintext that the canary run does not reach
 
@@ -1245,7 +1245,7 @@ The #654 design gives the digest rules for sealed categories (§9.3).
 - **Graceful shutdown is bounded and cooperative, not a delivery guarantee.**
   SIGINT/SIGTERM enters `bin/commands/start.ts`'s abort path, which now calls
   the public `daemon.stop()` and therefore the same `runShutdownSequence` in
-  `packages/client/src/daemon/create-daemon.ts` used by `unpair()` and the
+  `packages/device/src/daemon/create-daemon.ts` used by `unpair()` and the
   control-socket `shutdown` RPC. That sequence stops accepting offers,
   best-effort interrupts and reports every active task with a retryable
   `task.fail` while the connection remains open, waits up to
@@ -1410,67 +1410,53 @@ the limits as process-tree lifecycle governance, not a sandbox boundary — the 
 "Workspace confinement is a convention, not a sandbox" section already
 applies to filesystem confinement.
 
-## Key management (`@byok-sdk/keys`) is a separate package with a separate security model
+## Provider key custody (`byok-pi-provider-launcher`) and credential isolation
 
 Everything above describes the **agent-dispatch** side of the SDK
-(`@byok-sdk/protocol` / `@byok-sdk/server` / `@byok-sdk/client`). That side's defining
+(`@byok-sdk/wire` / `@byok-sdk/host` / `@byok-sdk/device` / `@byok-sdk/worker`). That side's defining
 security property is *credential-isolation*: the daemon dispatches tasks to
 runtime CLIs the device owner already authenticated, or to a credential-custody
 launcher through a credential-blind process boundary. The daemon itself never
 reads, proxies, or forwards any credential — the M5 pilot audit
 ([`docs/security-review-m5-pilot-entry.md`](security-review-m5-pilot-entry.md),
-rule at `packages/client/src/types.ts:120-124`) is the evidence ledger for
+rule at `packages/runtime/src/types.ts`) is the evidence ledger for
 exactly that claim.
 
 The durable Pi lane (`byok-pi-durable`) is a custody-launched child under the same rule; it does not move credentials into the daemon. The launcher transfers the key to worker model memory over private one-shot JSON IPC bound to the config digest. It never puts the key in the durable child initial environment, argv, stdio RPC or replica. The worker closes IPC before tools/MCP construction; deleting process.env is not protection. Tool exec forces `inheritEnv: false` and an explicit allowlist. Both inherited env and OS env introspection are regression-tested. Replica storage is under SDK-private storeDir, disjoint from canonicalHome, and bound to AgentRef/taskId/leaseId; overlapping paths fail before spawn. The replica remains untrusted input. Structured read/write/edit paths are checked at beforeTool only against the durable replica store; there is no workspace containment (ADR-037). Any round containing such a tool executes sequentially, including bash/MCP peers, to close the same-turn symlink/ACK race; YOLO bash is not a filesystem sandbox. An exclusive replica lock and confirmed child-tree disposal are required before lease release.
 
-`@byok-sdk/keys` sits on the **other** side of that line. Its whole job *is* to
-hold a provider API key: it stores the user's own key in the OS credential
-store and either calls the provider through its explicit client APIs or launches
-the pinned Pi runtime through `byok-pi-provider-launcher`. It is therefore a
-distinct package with a distinct threat model — a key custodian, not a task
-dispatcher — and the two are deliberately not merged.
+Provider key custody (`ProviderProfileStore` / `SqliteProviderProfileStore` in
+`@byok-sdk/device`, `provider-profile` validation in `@byok-sdk/runtime/provider-profile`,
+and `byok-pi-provider-launcher` / `runPiProviderLauncher` in `@byok-sdk/cli`) sits on the
+**other** side of that line. Its whole job *is* to hold a provider API key: it stores the
+user's own key in the OS credential store and launches the pinned Pi runtime through
+`byok-pi-provider-launcher` across a credential-blind process boundary.
 
 Three enforceable consequences, so the credential-isolation claim above is not
-diluted by the mere presence of a key-management package in the same repo:
+diluted:
 
-- **`protocol`, `server`, and `client` must not depend on `keys`.** The
-  dependency graph is the enforcement: the audited claim that the dispatch
-  path never touches a credential holds only while that path cannot import a
-  package whose purpose is to hold one. `@byok-sdk/keys` may depend only on
-  protocol-free `@byok-sdk/core` for the tenant-first `TruthStore` contract;
-  package-graph checks forbid `keys -> protocol`, every other dispatch-package
-  edge, and every reverse dispatch-to-keys edge.
-- **The isolation claim is scoped to the dispatch packages, never to
-  `@byok-sdk/keys`.** A consumer that installs `@byok-sdk/keys` is opting into a
-  key-custody component with its own posture (OS-credential-store backing,
-  fail-closed provider transports, no plaintext-key persistence); it is not
-  weakening, and does not fall under, the M5 credential-isolation guarantee,
-  which speaks only for `client`/`server`/`protocol`.
-- **The key custodian opens no listening port.** `@byok-sdk/keys` binds no socket
+- **The dispatch path never reads provider secrets.** Runtime adapters in
+  `@byok-sdk/worker` and the daemon loop in `@byok-sdk/device` pass only non-secret
+  provider/model ids and local paths to `byok-pi-provider-launcher` (`@byok-sdk/cli`);
+  the launcher subprocess owns the OS keychain read and hands the key only to Pi.
+- **The isolation claim applies to the dispatch boundary, never to the custody
+  launcher.** A consumer invoking `byok-pi-provider-launcher` or `runPiProviderLauncher`
+  is opting into a key-custody component with its own posture (OS-credential-store backing,
+  fail-closed provider transports, no plaintext-key persistence).
+- **The key custodian opens no listening port.** `byok-pi-provider-launcher` binds no socket
   and serves no HTTP: it is a library or stdio-inheriting launcher the host
   invokes. Network use belongs either to its explicit provider client or to the
-  Pi child it launches; the custody process itself exposes no network API. The upstream implementation
-  shipped a local settings-page HTTP server alongside the key store; that
-  server was deliberately not ported (milestone K3, recorded in
-  [`packages/keys/README.md`](../packages/keys/README.md) under *Not in this
-  package*), because every listener is an entry point into the process holding
-  the API key. A host that wants a settings UI renders its own and calls
-  `ProviderRegistry` directly — which also means the guarantee that the key
-  never leaves the machine is underwritten by that host page, not by this
-  package. `@byok-sdk/keys/model-route` gives that page the choices, linkage,
-  field errors and submission as pure functions; it listens on nothing, renders
-  nothing, imports no custody module and never returns a stored key, so it
-  changes neither the three reasons nor who underwrites the key. Local control-plane traffic in this repo is not HTTP at all: it runs
-  over `@byok-sdk/client`'s Unix domain control socket
-  (`packages/client/src/daemon/control-server.ts`), whose threat model is
+  Pi child it launches; the custody process itself exposes no network API. A host
+  that wants a settings UI renders its own — which also means the guarantee that
+  the key never leaves the machine is underwritten by that host page, not by this
+  SDK. Local control-plane traffic in this repo is not HTTP at all: it runs
+  over `@byok-sdk/device`'s Unix domain control socket
+  (`packages/device/src/daemon/control-server.ts`), whose threat model is
   section [*2. Control socket (local IPC)*](#2-control-socket-local-ipc) above.
 
-`@byok-sdk/keys`'s own security surface (OS credential store backing, tenant
-scope envelope, fail-closed provider transports) is documented in that
-package's `README.md` and will be expanded as its `SecretStore` (K1) and
-registry (K2) layers land; this section exists to fix the boundary between the
-two security models, not to restate that package's internals.
+The provider-custody security surface (OS credential store backing, tenant
+scope envelope, fail-closed provider transports) is documented in
+[`packages/device/README.md`](../packages/device/README.md) and
+[`packages/cli/README.md`](../packages/cli/README.md).
 
 The optional P5 TruthStore adapter persists the whole closed provider registry
 as one deterministic inline `profile` snapshot under `expectedRev` CAS. It

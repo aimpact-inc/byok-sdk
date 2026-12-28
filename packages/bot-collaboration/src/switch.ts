@@ -1,5 +1,15 @@
-import { agentKey, canonical, frozenInput, hash, isOccurrenceIntentKey, occurrenceIntentKey, parseRoutineWakeKey, routineWakeKey, taskId,
-  type HostLedger, type Json, type LedgerDump } from '@byok-sdk/server/execution-core';
+import {
+  type Json,
+  agentKey,
+  frozenInput,
+  isOccurrenceIntentKey,
+  occurrenceIntentKey,
+  parseRoutineWakeKey,
+  routineWakeKey,
+  taskId,
+} from '@byok-sdk/host';
+import type { HostLedger, LedgerDump } from '@byok-sdk/host/node';
+import { canonical, hash } from '@byok-sdk/kernel';
 import { stateOf, type CollaborationState } from './model.js';
 import { exportMarkOf, sealSwitchExport, switchAttempts, SWITCH_EXPORT_VERSION, SwitchExportedError, SwitchExportError, SwitchImportedError, type ExecutionRecord, type IntentRecord, type OccurrenceRecord, type OutboxRecord,
   type RoutineRecord, type SwitchContent, type SwitchExport, type SwitchExportRefusal, type SwitchHeader } from './migration.js';

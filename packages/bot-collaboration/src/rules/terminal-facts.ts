@@ -1,4 +1,9 @@
-import { readTaskFailure, type Envelope, type TerminalInferenceUsage, type TerminalInferenceUsageStep } from '@byok-sdk/protocol';
+import {
+  type Envelope,
+  type TerminalInferenceUsage,
+  type TerminalInferenceUsageStep,
+  readTaskFailure,
+} from '@byok-sdk/wire';
 import { inactive } from './team.js';
 import type { ExecutionUsageFact } from './sync.js';
 import { closeWaitingOn, type Thread, type ThreadsState } from './threads.js';

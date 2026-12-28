@@ -2,13 +2,19 @@ import { randomBytes } from 'node:crypto';
 import { statSync, type Stats } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { JsonValue, StoreCompatibilityVerdict } from '@byok-sdk/core';
+import type { StoreCompatibilityVerdict } from '@byok-sdk/store';
+import type { JsonValue } from '@byok-sdk/wire';
 import { NOTION_ARTIFACT_KINDS, type NotionArtifactRef, type NotionLocale, type NotionSaved } from '../../bridge/domains/notion.ts';
 import { BOT_CONNECTORS } from './types.ts';
-import { readSqliteSnapshot, SQLITE_USER_OBJECT, sqliteOpenPath, SqliteSnapshotError } from '@byok-sdk/core/sqlite-node';
-import { RequiredSkillsSchema, RequiredToolsetsSchema } from '@byok-sdk/protocol';
+import {
+  SQLITE_USER_OBJECT,
+  SqliteSnapshotError,
+  readSqliteSnapshot,
+  sqliteOpenPath,
+} from '@byok-sdk/store/sqlite';
+import { RequiredSkillsSchema, RequiredToolsetsSchema } from '@byok-sdk/wire';
 import type { HostItemRecord } from '@aimpact-inc/gen-ui-host';
-import { reportLayoutSpec } from '@byok-sdk/protocol/report-layout';
+import { reportLayoutSpec } from '../../reports/layout/report-layout.ts';
 import { PAGE_LIMITS } from '../../pages/limits.ts';
 import { pageTaskInactive, refusePage, type PageFailure, type PageOutcome, type PageVersionSummary, type PageWriteResult } from '../../pages/types.ts';
 import { DRIVE_SAVE_KINDS, type DrivePending, type DriveSaved, type DriveView } from '../../bridge/domains/drive.ts';

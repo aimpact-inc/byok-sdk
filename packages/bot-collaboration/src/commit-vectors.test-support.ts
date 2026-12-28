@@ -1,5 +1,5 @@
 import type { VectorTestApi } from './vector-test-api.js';
-import { hash } from '@byok-sdk/server/execution-core';
+import { hash } from '@byok-sdk/kernel';
 import { template } from './k4-fixtures.test-support.js';
 import type { CollaborationState } from './model.js';
 import { DEFAULT_CONFIRMABLE, outcomeSchema } from './schema.js';
@@ -9,7 +9,7 @@ import type { Command } from './rules/commands.js';
 import { CARD_CANCELLED_BEFORE_START, CONNECTOR_OUTCOME_UNKNOWN, type CardSettle, type CardSettleResult } from './rules/cards.js';
 import type { CardStart } from './commit.js';
 import { TeamModeError, type TeamSnapshotBot } from './rules/team.js';
-import { BOT_TURN_OUTCOME_CONTRACT } from '@byok-sdk/protocol';
+import { CONTRACT } from '@byok-sdk/wire';
 import { OFFER_WAIT_MS, syncTurn, type SyncFacts, type SyncOptions, type SyncStep } from './rules/sync.js';
 import { addTurn, type Conclusion, type Json } from './rules/turn.js';
 import { wouldDoRows } from './rules/autonomy.js';
@@ -296,7 +296,7 @@ export function syncVectors({ describe, it, expect }: VectorTestApi, name: strin
       expect(step).toMatchObject({ kind: 'freeze' });
       expect(await subject.intent('q1')).toEqual((step as Extract<typeof step, { kind: 'freeze' }>).input);
       expect(await subject.intent('q1')).toMatchObject({ key: 'q1', source: 'user', waitUntil: VECTOR_NOW + OFFER_WAIT_MS,
-        execution: { payload: { terminalProjection: { mode: 'result-document', contract: BOT_TURN_OUTCOME_CONTRACT, schema: after.schemas.q1 } } } });
+        execution: { payload: { terminalProjection: { mode: 'result-document', contract: CONTRACT, schema: after.schemas.q1 } } } });
       expect(await subject.intent('q2')).toMatchObject({ key: 'q2', source: 'bot' });
       expect(await subject.intent('t1')).toBeUndefined();
       expect([after.turns.q1!.status, after.turns.q2!.status]).toEqual(['processing', 'processing']);

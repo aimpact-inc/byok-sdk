@@ -5,7 +5,7 @@ import { mkdtemp, rm, writeFile, mkdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { writeServicePayloadManifest } from '@byok-sdk/client/packaging';
+import { writeServicePayloadManifest } from '@byok-sdk/cli';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
 const installer = path.join(path.dirname(fileURLToPath(import.meta.url)), 'app-installer.ts');

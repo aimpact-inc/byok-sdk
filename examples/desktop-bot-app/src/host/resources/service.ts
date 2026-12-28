@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { constants, realpathSync, type Stats } from 'node:fs';
 import { lstat, mkdir, open, rm } from 'node:fs/promises';
 import path from 'node:path';
-import type { DaemonOfferOptions } from '@byok-sdk/client';
+import type { DaemonOfferOptions } from '@byok-sdk/device';
 import {
   BOT_FILE_MAX_BYTES, BOT_FILES_MAX, BOT_FOLDERS_MAX, type BotResourceRefusal, type BotResourcesView, type BotResourceView,
 } from '../../bridge/domains/bot.ts';

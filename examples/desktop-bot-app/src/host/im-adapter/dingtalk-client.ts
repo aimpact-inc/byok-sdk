@@ -1,4 +1,4 @@
-import type { ChannelPort } from '@byok-sdk/bot-collaboration/host-kit';
+import type { ChannelPort } from '@byok-sdk/bot-collaboration';
 import { DINGTALK_ROBOT_LINK_ORIGINS } from '../../bridge/domains/dingtalk-robot.ts';
 
 export const DINGTALK_OAPI_BASE_URL = 'https://oapi.dingtalk.com';

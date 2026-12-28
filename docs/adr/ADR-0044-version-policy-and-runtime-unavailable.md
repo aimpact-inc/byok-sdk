@@ -5,7 +5,7 @@ decidedAt: 2026-10-31
 appliesTo:
   - capability.sdk.sdk-root
   - component.sdk.client-execution
-  - module.sdk.protocol
+  - module.sdk.wire
 ---
 # ADR-044：#1103 版本策略与 `runtime_unavailable` 设计包
 

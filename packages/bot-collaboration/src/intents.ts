@@ -1,4 +1,4 @@
-import type { LedgerState } from '@byok-sdk/server/execution-core';
+import type { LedgerState } from '@byok-sdk/host';
 import { intentFor } from './model.js';
 import type { IntentRows } from './rules/turn.js';
 

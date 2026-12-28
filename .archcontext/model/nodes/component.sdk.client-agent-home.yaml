@@ -4,17 +4,17 @@
   "kind": "component",
   "name": "Agent home and local storage",
   "status": "active",
-  "parent": "module.sdk.client",
+  "parent": "module.sdk.device",
   "layer": "device",
   "summary": "Device state under storeDir, the per-Agent home under the Host storage root, execution scratch and retention.",
   "source": {
     "include": [
-      "packages/client/src/agent-home.ts",
-      "packages/client/src/agent-home-readers.ts",
-      "packages/client/src/agent-home-reader-retention.ts",
-      "packages/client/src/daemon/store.ts",
-      "packages/client/src/daemon/host-layout.ts",
-      "packages/client/src/daemon/retention/**"
+      "packages/device/src/agent-home.ts",
+      "packages/device/src/agent-home-readers.ts",
+      "packages/device/src/agent-home-reader-retention.ts",
+      "packages/device/src/daemon/store.ts",
+      "packages/device/src/daemon/host-layout.ts",
+      "packages/device/src/daemon/retention/**"
     ]
   }
 }

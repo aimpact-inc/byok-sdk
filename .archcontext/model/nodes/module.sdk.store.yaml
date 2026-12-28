@@ -1,0 +1,19 @@
+{
+  "schemaVersion": "archcontext.node/v2",
+  "id": "module.sdk.store",
+  "kind": "module",
+  "name": "Storage ports and database implementations",
+  "status": "active",
+  "parent": "capability.sdk.sdk-root",
+  "layer": "storage",
+  "summary": "Tenant-first store ports, in-memory reference stores, SQLite local stores, and Postgres/R2 hosted stores with migrations and truth committers.",
+  "source": {
+    "include": [
+      "packages/store/**"
+    ]
+  },
+  "notes": [
+    "Depends only on @byok-sdk/kernel. Aligned 1:1 with Rust crate byok-store.",
+    "Root entry is neutral Worker-safe; ./postgres runs on Workers/Node (postgres driver); ./sqlite and ./postgres/migrate are Node-only."
+  ]
+}

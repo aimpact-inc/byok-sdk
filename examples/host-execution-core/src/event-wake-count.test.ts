@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { HostExecutionCore, HostLedger } from '@byok-sdk/server/execution-core';
+import { HostExecutionCore, HostLedger } from '@byok-sdk/host/node';
 import { openHost } from './test-support';
 
 it('counts initial scan wakes for submitted intents with and without event hints', async () => {

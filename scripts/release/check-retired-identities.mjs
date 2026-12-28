@@ -45,7 +45,7 @@ export function checkRetiredIdentities(repoRoot) {
         ['node_modules', 'dist'].includes(path.basename(relativePath)) ||
         normalizedPath === 'deploy/sql' ||
         normalizedPath === 'docs/architecture/snapshots' ||
-        normalizedPath === 'packages/client/upgrade-history' ||
+        normalizedPath === 'packages/cli/upgrade-history' ||
         normalizedPath.endsWith('/src/__tests__/golden')
       ) return;
       for (const entry of readdirSync(absolutePath)) collect(path.join(relativePath, entry));

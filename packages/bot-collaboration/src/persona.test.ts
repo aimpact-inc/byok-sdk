@@ -2,9 +2,9 @@ import { mkdtemp, readFile, realpath, rm, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { AgentHomeManager } from '@byok-sdk/client';
-import { hash } from '@byok-sdk/server/execution-core';
-import { createBotPersonaProjection } from './persona';
+import { AgentHomeManager } from '@byok-sdk/device';
+import { hash } from '@byok-sdk/kernel';
+import { createBotPersonaProjection } from '@byok-sdk/device';
 
 const roots: string[] = [];
 afterEach(async () => { await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))); });

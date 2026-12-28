@@ -22,11 +22,25 @@
  * restart without the var clears it.
  */
 import pg from 'pg';
-import { CLOUD_CAPABILITIES, createByokCloud, createHmacTokenSigner, createInProcessMailboxWake, createWebCrypto, fullCapabilityDeclaration,
-  tenantId, type ByokCloud, type ByokCloudObserver, type TenantId } from '@byok-sdk/cloud';
-import { createByokPool, createPostgresCloudStores, createPostgresCoreStores, PostgresProofReceiptRetentionAuthority } from '@byok-sdk/cloud-dataplane/runtime';
+import {
+  type ByokCloud,
+  type ByokCloudObserver,
+  CLOUD_CAPABILITIES,
+  createByokCloud,
+  createHmacTokenSigner,
+  createWebCrypto,
+  fullCapabilityDeclaration,
+} from '@byok-sdk/host';
+import { type TenantId, tenantId } from '@byok-sdk/kernel';
+import { createInProcessMailboxWake } from '@byok-sdk/store';
+import {
+  PostgresProofReceiptRetentionAuthority,
+  createByokPool,
+  createPostgresCloudStores,
+  createPostgresCoreStores,
+} from '@byok-sdk/store/postgres';
 import { COALESCE_DEFAULTS } from '@byok-sdk/bot-collaboration/rules';
-import type { FrozenSubmitPort } from '@byok-sdk/server/execution-core';
+import type { FrozenSubmitPort } from '@byok-sdk/host';
 import { EntryRefusedError, HostedCollaborationStore, HostedCommandEntry, HostedPasses, hostedMessageConsumer, runtimeFromPresence, UnauthenticatedError,
   type HostedSyncOptions, type HostedTaskPort, type PassReport } from '@byok-sdk/example-hosted-bot-collaboration/src/index';
 import { releaseAfterBody } from './body-lifetime';
@@ -130,7 +144,7 @@ async function compose(env: Env, notify: () => void): Promise<Host> {
   // the time of writing). The two pools together stay below that, with room for the object store's fetches.
   const sdkPool = createByokPool({ connectionString: env.BYOK_PG.connectionString, max: 3 });
   const hostPool = new pg.Pool({ connectionString: env.BYOK_PG.connectionString, max: 2 });
-  // A pg pool needs an 'error' listener, or an idle client's reset is an uncaught error (cloud-dataplane pool.ts).
+  // A pg pool needs an 'error' listener, or an idle client's reset is an uncaught error (@byok-sdk/store/postgres pool.ts).
   hostPool.on('error', error => { console.error('[h-worker] idle H pool client error', error); });
   const close = async () => { await Promise.all([sdkPool.end(), hostPool.end()]); };
   try {

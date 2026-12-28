@@ -3,12 +3,12 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createDaemonWithAdapters } from '@byok-sdk/client';
+import { createDaemonWithAdapters } from '@byok-sdk/device';
 import { expect, it, vi } from 'vitest';
-import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { BotStubAdapter, waitForReady } from '../../basic/goal-btw.test-support';
-import type { ByokServer } from '@byok-sdk/server';
-import { HostLedger } from '@byok-sdk/server/execution-core';
+import type { ByokServer } from '@byok-sdk/host/node';
+import { HostLedger } from '@byok-sdk/host/node';
 import { policy, template } from './test-support';
 
 type Attempt = NonNullable<Awaited<ReturnType<ByokServer['tasks']['attempt']>>>;

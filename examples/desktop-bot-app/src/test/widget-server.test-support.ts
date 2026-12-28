@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { RuntimeOperationStartInput } from '@byok-sdk/client';
+import type { RuntimeOperationStartInput } from '@byok-sdk/runtime';
 import { WIDGET_TOOLSET_ID } from '../host/widgets/protocol.ts';
 import { connectTestMcp } from './mcp-gateway.test-support.ts';
 

@@ -1,6 +1,12 @@
 import { expect, it } from 'vitest';
 import { addTurn, type Turn } from './turn';
-import { BotTurnOutcomeSchemaError, BOT_TURN_OUTCOME_CONTRACT, PROVIDER_ENUM_MAX, validateResultOutcome, type ResultSchema } from '@byok-sdk/protocol';
+import {
+  BotTurnOutcomeSchemaError,
+  CONTRACT,
+  PROVIDER_ENUM_MAX,
+  type ResultSchema,
+  validateResultOutcome,
+} from '@byok-sdk/wire';
 import { applyDraftChoices, COORDINATOR_SYSTEM_PROMPT, DEFAULT_CONFIRMABLE, DRAFT_CHOICE_MAX_LENGTH, DRAFT_CHOICE_VALUES_MAX, EXECUTOR_SYSTEM_PROMPT,
   outcomeOffer, outcomeSchema, runDeadlineOf, SYSTEM_PROMPT, SYSTEM_PROMPT_MAX, systemPrompt, type ContextState, type DraftChoices } from './schema';
 import { PROPOSE_RULE_ACTION } from './standing-rules';
@@ -119,10 +125,10 @@ it('replaces items.enum on top-level string-enum array properties and narrows op
   const turn: Turn = { id: 't1', root: 't1', botId: 'main', threadId: work, ordinal: 1, source: 'user', request: 'Make a Bot', status: 'queued', authority: 'owner' };
   const schema = outcomeSchema('main', state, turn, ['default'], [], multiOffer, { create_bot: { model: ['pi'], tools: [] } });
   const baseDraft = { model: 'pi', requiredTags: ['a'], notes: [], numbers: [] };
-  expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema }, {
+  expect(validateResultOutcome({ contract: CONTRACT, schema }, {
     confirmable_action: [{ action: 'create_bot', summary: 'Create', draft: { ...baseDraft, tools: [] } }],
   }).ok).toBe(true);
-  expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema }, {
+  expect(validateResultOutcome({ contract: CONTRACT, schema }, {
     confirmable_action: [{ action: 'create_bot', summary: 'Create', draft: { ...baseDraft, tools: ['default'] } }],
   }).ok).toBe(false);
 

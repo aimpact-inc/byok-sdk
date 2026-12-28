@@ -4,7 +4,7 @@
  *
  *   node scripts/report-checks/fixture-mcp.ts
  */
-import { McpServerToolError, serveMcpOverStdio } from '@byok-sdk/client/mcp-server';
+import { McpServerToolError, serveMcpOverStdio } from '@byok-sdk/device/mcp-server';
 import { callFixtureTool, FIXTURE_TOOLS, FIXTURE_TOOLSET_ID } from './fixture-data.ts';
 
 serveMcpOverStdio({

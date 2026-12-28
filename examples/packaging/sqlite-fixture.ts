@@ -4,10 +4,12 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createByokServer, createHmacTokenSigner } from '@byok-sdk/server';
-import { createDaemonWithAdapters, SqliteLocalTaskJournal, journalHash } from '@byok-sdk/client';
-import { SqliteProviderProfileStore, parseModelProviderProfile } from '@byok-sdk/keys';
-import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
+import { createHmacTokenSigner } from '@byok-sdk/host';
+import { createByokServer } from '@byok-sdk/host/node';
+import { SqliteLocalTaskJournal, createDaemonWithAdapters, journalHash } from '@byok-sdk/device';
+import { SqliteProviderProfileStore } from '@byok-sdk/device';
+import { parseModelProviderProfile } from '@byok-sdk/runtime';
+import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 
 async function main() {
   const root = await realpath(await mkdtemp(join(process.platform === 'win32' ? tmpdir() : '/tmp', 'b-sql-')));

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, type BuildOptions } from 'esbuild';
 import { afterEach, expect, it } from 'vitest';
-import { byokSdkPackaging, sdkBundleImportMetaExemptions } from '@byok-sdk/client/packaging';
+import { byokSdkPackaging, sdkBundleImportMetaExemptions } from '@byok-sdk/cli/packaging';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dirs: string[] = [];

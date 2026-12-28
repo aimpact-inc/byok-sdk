@@ -7,18 +7,5 @@
     "items": [
       "behavior:single-commit-offer-and-settle"
     ]
-  },
-  {
-    "id": "single-commit-attempt-exports",
-    "impact": "additive",
-    "summary": "@byok-sdk/cloud exports TaskOfferAcceptInput, TaskOfferAcceptResult, TaskAttemptSettleInput, TaskAttemptSettleResult, and TaskCiphertextRefInput for single-commit offer acceptance and terminal settlement, and adds CLOUD_ERROR_CODES.task_offer_receipt_legacy_unsupported (#3524).",
-    "migration": "https://github.com/aimpact-inc/byok-sdk/issues/3524",
-    "items": [
-      "export:@byok-sdk/cloud#TaskAttemptSettleInput",
-      "export:@byok-sdk/cloud#TaskAttemptSettleResult",
-      "export:@byok-sdk/cloud#TaskCiphertextRefInput",
-      "export:@byok-sdk/cloud#TaskOfferAcceptInput",
-      "export:@byok-sdk/cloud#TaskOfferAcceptResult"
-    ]
   }
 ]

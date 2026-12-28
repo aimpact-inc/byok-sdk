@@ -293,11 +293,11 @@ test('NodeNext includes typed conditional Node exports and excludes untyped expo
   assert.deepEqual(await typesBearingEntries(f.root, smokeImports), ['@byok-sdk/client', '@byok-sdk/protocol']);
 });
 
-test('host-kit closure excludes filesystem and path builtins', () => {
+test('host-kit closure excludes all Node builtins', () => {
   const entries = JSON.parse(readFileSync(new URL('../../api-surface/entries.json', import.meta.url), 'utf8'));
   const { policy, facts } = entries['@byok-sdk/bot-collaboration/host-kit'];
-  assert.deepEqual(policy.nodeBuiltins.forbidden, ['fs', 'path']);
-  assert.deepEqual(facts.nodeBuiltins.workspace, ['async_hooks', 'crypto']);
+  assert.deepEqual(policy.nodeBuiltins, { workspace: false, thirdParty: false });
+  assert.deepEqual(facts.nodeBuiltins.workspace, []);
   assert.deepEqual(facts.nodeBuiltins.thirdParty, []);
 });
 

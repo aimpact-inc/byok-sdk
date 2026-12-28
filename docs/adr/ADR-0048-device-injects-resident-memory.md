@@ -4,7 +4,7 @@ title: 设备在 fresh task 开头注入有上限的 MEMORY.md，不加第二个
 decidedAt: 2026-11-04
 appliesTo:
   - capability.sdk.sdk-root
-  - module.sdk.client
+  - module.sdk.device
   - component.sdk.client-agent-home
 ---
 

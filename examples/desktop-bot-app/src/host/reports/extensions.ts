@@ -7,8 +7,8 @@ import type {
   DomainComponentAdapter, NumberCheckScope, NumberComparatorConfig, NumberExemptionPredicate, RerunBlockContext,
   RerunResult,
 } from '@aimpact-inc/gen-ui-host';
-import type { JsonValue } from '@byok-sdk/core';
-import type { ReportSourceSpec } from '@byok-sdk/protocol/report-layout';
+import type { JsonValue } from '@byok-sdk/wire';
+import type { ReportSourceSpec } from '../../reports/layout/report-layout.ts';
 import type { ReportBlockMarkdownRenderer } from '../../widgets/report-markdown.ts';
 import type { ReportToolOutcome } from '../../widgets/types.ts';
 import type { WidgetDomainAssembly } from '../../widgets/spec.ts';

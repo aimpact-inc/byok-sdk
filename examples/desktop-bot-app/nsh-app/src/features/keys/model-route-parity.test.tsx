@@ -1,17 +1,17 @@
 import {
+  type ModelRouteChange,
+  type ModelRouteContext,
+  type ModelRouteDraft,
   applyModelRouteChange,
   createModelRouteDraft,
   modelRouteSubmission,
   modelRouteView,
-  type ModelRouteChange,
-  type ModelRouteContext,
-  type ModelRouteDraft,
-} from "@byok-sdk/keys/model-route";
+} from "../../../../src/keys/model-route.ts";
 import { describe, expect, test } from "nsh/test";
-import hostPolicy from "../../../../../../packages/keys/src/fixtures/model-route/host-policy.json";
-import storedCapabilities from "../../../../../../packages/keys/src/fixtures/model-route/stored-capabilities.json";
-import storedSecret from "../../../../../../packages/keys/src/fixtures/model-route/stored-secret.json";
-import vendorAndModel from "../../../../../../packages/keys/src/fixtures/model-route/vendor-and-model.json";
+import hostPolicy from "../../../../src/keys/fixtures/model-route/host-policy.json";
+import storedCapabilities from "../../../../src/keys/fixtures/model-route/stored-capabilities.json";
+import storedSecret from "../../../../src/keys/fixtures/model-route/stored-secret.json";
+import vendorAndModel from "../../../../src/keys/fixtures/model-route/vendor-and-model.json";
 
 interface FixtureVector {
   readonly name: string;
@@ -38,7 +38,7 @@ const FIXTURE_FILES: ReadonlyArray<readonly [string, ModelRouteFixtureFile]> = [
   ["vendor-and-model.json", vendorAndModel as unknown as ModelRouteFixtureFile],
 ];
 
-describe("@byok-sdk/keys/model-route 30-vector QuickJS parity", () => {
+describe("model-route 30-vector QuickJS parity", () => {
   // ADR-052 D2 / #2461 parity (b): the vectors run under Policy::harden, the release policy. `nsh test` loads test
   // files as `Bundle::bytecode`, whose `Policy::default()` hardens; a development policy would fail this first.
   test("runs under Policy::harden: no eval, no Function constructor, frozen shared prototypes", () => {

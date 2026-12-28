@@ -1,7 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { FrozenInput, Json } from '@byok-sdk/server/execution-core';
-import { allowStoredStandingRule, CARD_APPROVAL_START_MS, CARD_UNKNOWN_FIND_MS, confirmableActionDigest, CONNECTOR_OUTCOME_UNKNOWN, revokeStoredStandingRule, type CardSettle } from '@byok-sdk/bot-collaboration/rules';
+import type { FrozenInput, Json } from '@byok-sdk/host';
+import {
+  CARD_APPROVAL_START_MS,
+  CONNECTOR_OUTCOME_UNKNOWN,
+  type CardSettle,
+  LATER_MS,
+  allowStoredStandingRule,
+  confirmableActionDigest,
+  revokeStoredStandingRule,
+} from '@byok-sdk/bot-collaboration/rules';
 import { type CardCallSubject, cardCallVectors, seedCollaboration, SYNC_OPTIONS, type SyncIntentRecord, VECTOR_NOW } from '@byok-sdk/bot-collaboration/testing';
 import { storedKey } from './layout';
 import { testHostConfig, vectorClock } from './memory-subject.test-support';
@@ -318,7 +326,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H card runs on real Postgres (ADR-0
     await sender({ connector: { start: async () => {} } }).run();
     await h2.subject.sync(VECTOR_NOW + 30_000);
     const turnsBeforeLate = Object.keys((await h2.subject.state()).turns).length;
-    clock = VECTOR_NOW + 30_000 + CARD_UNKNOWN_FIND_MS;
+    clock = VECTOR_NOW + 30_000 + LATER_MS;
     await sender({
       connector: {
         start: async () => {},
@@ -326,7 +334,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H card runs on real Postgres (ADR-0
       },
     }).run();
     expect(await h2.card()).toMatchObject({
-      outcome: { kind: 'unknown', end: 'deadline', later: { kind: 'not_found_out', at: VECTOR_NOW + 30_000 + CARD_UNKNOWN_FIND_MS } },
+      outcome: { kind: 'unknown', end: 'deadline', later: { kind: 'not_found_out', at: VECTOR_NOW + 30_000 + LATER_MS } },
     });
     expect(Object.keys((await h2.subject.state()).turns)).toHaveLength(turnsBeforeLate);
     expect(await h2.subject.projection('card:c1:learned')).toEqual([]);

@@ -1,6 +1,10 @@
 import { ResultStubAdapter } from '@byok-sdk/bot-collaboration/testing/host';
-import { freezeRuntimeAdapterDescriptor, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult } from '@byok-sdk/client';
-import { stubRuntimeDescriptor } from '@byok-sdk/client/testing';
+import {
+  type RuntimeAdapterPrepareInput,
+  type RuntimeAdapterPrepareResult,
+  freezeRuntimeAdapterDescriptor,
+} from '@byok-sdk/runtime';
+import { stubRuntimeDescriptor } from '@byok-sdk/runtime/testing';
 
 export const desktopStubDescriptor = freezeRuntimeAdapterDescriptor({
   ...stubRuntimeDescriptor,

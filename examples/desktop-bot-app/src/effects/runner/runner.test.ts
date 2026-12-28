@@ -5,17 +5,20 @@
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { requestTaskAssertion } from '@byok-sdk/client/assertion-client';
-import { serveMcpOverStdio } from '@byok-sdk/client/mcp-server';
-import { TASK_ASSERTION_SCHEMA_ID } from '@byok-sdk/core';
+import { requestTaskAssertion } from '@byok-sdk/device';
+import { serveMcpOverStdio } from '@byok-sdk/device/mcp-server';
+import { TASK_ASSERTION_SCHEMA_ID } from '@byok-sdk/wire';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { DESKTOP_SESSION, DESKTOP_TOOLSET_ID, EFFECTS_DESKTOP_ROUTE, EFFECTS_TOOLSET_AUDIENCE, OBSERVATION_MAX_BYTES } from '../protocol.ts';
 import { runEffectsMcpProxy } from './mcp-proxy.ts';
 import { browserConfig, desktopConfig, fakeBackend, HOST_SECRET, removeFakeBackends, Runner, type FakeBackend } from './test/harness.ts';
 
-vi.mock('@byok-sdk/client/assertion-client', () => ({ requestTaskAssertion: vi.fn() }));
-vi.mock('@byok-sdk/client/mcp-server', async importOriginal => ({
-  ...await importOriginal<typeof import('@byok-sdk/client/mcp-server')>(),
+vi.mock('@byok-sdk/device', async importOriginal => ({
+  ...await importOriginal<typeof import('@byok-sdk/device')>(),
+  requestTaskAssertion: vi.fn(),
+}));
+vi.mock('@byok-sdk/device/mcp-server', async importOriginal => ({
+  ...await importOriginal<typeof import('@byok-sdk/device/mcp-server')>(),
   serveMcpOverStdio: vi.fn(),
 }));
 

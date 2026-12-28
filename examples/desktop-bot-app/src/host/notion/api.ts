@@ -1,4 +1,4 @@
-import type { McpRemoteClient } from '@byok-sdk/client';
+import type { McpRemoteClient } from '@byok-sdk/runtime';
 import { z } from 'zod';
 
 const page = z.object({ id: z.string().min(1), url: z.url({ protocol: /^https$/ }) });
