@@ -15,15 +15,17 @@ import {
   type Run,
   type RunId,
   type TenantId,
-  deserializeRun,
   runId as asRunId,
+  runQueueKey,
+  runWake,
+} from '@byok-sdk/kernel';
+import {
+  deserializeRun,
   runAttemptId,
   runAttemptIds,
-  runQueueKey,
   runQueuedAt,
-  runWake,
   serializeRun,
-} from '@byok-sdk/kernel';
+} from '@byok-sdk/kernel/internal';
 import type { MailboxAdmission } from '../mailbox.js';
 import {
   type Commit,

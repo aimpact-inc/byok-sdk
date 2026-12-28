@@ -42,12 +42,8 @@ import type { R2ObjectMaintenance } from '../r2-blobs.js';
  *   observed on the object store and what the client declared can differ
  *   (§12.7.7 step 4).
  */
-import {
-  ByokCoreError,
-  type ContentHash,
-  type TenantId,
-  assertCanonicalTimestamp,
-} from '@byok-sdk/kernel';
+import { ByokCoreError, type ContentHash, type TenantId } from '@byok-sdk/kernel';
+import { assertCanonicalTimestamp } from '@byok-sdk/kernel/internal';
 import type {
   ObjectCommitInput,
   ObjectListQuery,

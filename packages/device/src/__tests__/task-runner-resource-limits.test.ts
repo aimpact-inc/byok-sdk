@@ -12,7 +12,7 @@ import {
   DEFAULT_MAX_TASK_OUTPUT_BYTES,
   MAX_DURATION_EXCEEDED_REASON_PREFIX,
   MAX_OUTPUT_BYTES_EXCEEDED_REASON_PREFIX,
-} from '@byok-sdk/kernel';
+} from '@byok-sdk/kernel/internal';
 import { estimateEventBytes } from '../daemon/task-runner/support';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';

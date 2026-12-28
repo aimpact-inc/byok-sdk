@@ -13,7 +13,7 @@ import { SteerUnsupportedError } from '@byok-sdk/runtime';
 import { MAX_TIMER_DELAY_MS } from '@byok-sdk/platform';
 import { BlobIntegrityError } from '../blob-client.js';
 import { DAEMON_TASK_FAILURE } from '../task-failure.js';
-import { MAX_DURATION_EXCEEDED_REASON_PREFIX } from '@byok-sdk/kernel';
+import { MAX_DURATION_EXCEEDED_REASON_PREFIX } from '@byok-sdk/kernel/internal';
 import { notifyHomeChanged, type TaskRunnerContext } from './context.js';
 import { type DeviceNotSteered, decideDevice } from '@byok-sdk/kernel';
 import {

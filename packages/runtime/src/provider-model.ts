@@ -1,4 +1,4 @@
-export { isProviderProfileModelId } from '@byok-sdk/kernel';
+export { isProviderProfileModelId } from '@byok-sdk/kernel/internal';
 
 /** The Pi provider launcher refused the selected model before spawning Pi. */
 export const PI_PROVIDER_MODEL_UNAVAILABLE_EXIT = 79;

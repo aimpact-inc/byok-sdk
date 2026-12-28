@@ -16,9 +16,7 @@ import {
   type TenantId,
   runConclusion,
   runQueueKey,
-  runQueuedAt,
   runWake,
-  serializeRun,
   submitRun,
   tenantId,
   runId,
@@ -27,6 +25,7 @@ import {
   installationId,
   executor,
 } from '@byok-sdk/kernel';
+import { runQueuedAt, serializeRun } from '@byok-sdk/kernel/internal';
 import { createMutableClock } from '../clock.js';
 import {
   RUN_ATTEMPT_EXTENSION_AREA,

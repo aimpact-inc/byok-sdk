@@ -1,4 +1,5 @@
-import { APPROVAL_EXTENSION_AREA, type TenantId, closedHeadApprovalBody } from '@byok-sdk/kernel';
+import { type TenantId } from '@byok-sdk/kernel';
+import { APPROVAL_EXTENSION_AREA, closedHeadApprovalBody } from '@byok-sdk/kernel/internal';
 import type { DatabaseSync } from 'node:sqlite';
 
 /**

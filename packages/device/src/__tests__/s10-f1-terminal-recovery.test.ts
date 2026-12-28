@@ -11,7 +11,7 @@ import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store'
 import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { TaskRunner } from '../daemon/task-runner';
-import { PREPARED_USAGE_UNAVAILABLE_REASON_PREFIX } from '@byok-sdk/kernel';
+import { PREPARED_USAGE_UNAVAILABLE_REASON_PREFIX } from '@byok-sdk/kernel/internal';
 import { contextFor } from '../daemon/task-runner/context';
 import { hostFor } from '../daemon/task-runner/host';
 import { PI_MEMORY_LANE } from '@byok-sdk/runtime';

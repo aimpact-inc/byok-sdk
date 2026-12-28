@@ -27,10 +27,7 @@ import { TaskRunner } from '../daemon/task-runner';
 import { contextFor } from '../daemon/task-runner/context';
 import * as taskRunnerMcpContexts from '../daemon/task-runner/mcp-contexts';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
-import {
-  PREPARED_CONTEXT_OVERFLOW_REASON_PREFIX,
-  PREPARED_USAGE_UNAVAILABLE_REASON_PREFIX,
-} from '@byok-sdk/kernel';
+import { PREPARED_CONTEXT_OVERFLOW_REASON_PREFIX, PREPARED_USAGE_UNAVAILABLE_REASON_PREFIX } from '@byok-sdk/kernel/internal';
 import { RESULT_NOT_SUBMITTED_REASON_PREFIX } from '../daemon/task-runner/result-reason-prefixes';
 import {
   InputPreparationStore,

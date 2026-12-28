@@ -2,7 +2,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promises as fs, type Dirent } from 'node:fs';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { isProviderProfileModelId } from '@byok-sdk/kernel';
+import { isProviderProfileModelId } from '@byok-sdk/kernel/internal';
 import { PI_PROVIDER_MODEL_UNAVAILABLE_EXIT } from '@byok-sdk/runtime';
 import { assertNoNulSpawnInput, spawnStartError } from '@byok-sdk/platform';
 import { type CommandRunner, runCommand } from '@byok-sdk/platform';

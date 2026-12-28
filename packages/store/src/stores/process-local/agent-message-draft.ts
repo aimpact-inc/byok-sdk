@@ -4,7 +4,8 @@ import type {
   AgentMessageDraftRow,
   AgentMessageDraftStore,
 } from '../../agent-message-draft.js';
-import { type TenantId, tenantKey } from '@byok-sdk/kernel';
+import { type TenantId } from '@byok-sdk/kernel';
+import { tenantKey } from '@byok-sdk/kernel/internal';
 import type { Clock } from '../../stores.js';
 
 const AGENT_MESSAGE_DRAFT_TTL_MS = 10 * 60_000;

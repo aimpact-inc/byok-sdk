@@ -5,8 +5,8 @@ import {
   type CollectExpiredResult,
   type TenantId,
   assertCollectExpiredInput,
-  tenantKey,
 } from '@byok-sdk/kernel';
+import { tenantKey } from '@byok-sdk/kernel/internal';
 import type { Clock } from '../../stores.js';
 
 /**

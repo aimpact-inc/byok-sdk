@@ -15,7 +15,7 @@ import type { AgentRef } from '../../agent-home.js';
 import { compareAgentHomeMemory, digestAgentHomeMemory } from '../../agent-home-readers.js';
 import type { AgentTerminalCause } from '../agent-session-handoff-store.js';
 import { claimedExecutorFor } from '../terminal-identity.js';
-import { AGENT_TERMINAL_EVIDENCE_MAX_ATTEMPTS } from '@byok-sdk/kernel';
+import { AGENT_TERMINAL_EVIDENCE_MAX_ATTEMPTS } from '@byok-sdk/kernel/internal';
 import type { TaskRunnerContext } from './context.js';
 import {
   AGENT_TERMINAL_EVIDENCE_RETRY_DELAY_MS,

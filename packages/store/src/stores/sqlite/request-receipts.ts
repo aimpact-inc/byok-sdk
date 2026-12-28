@@ -1,9 +1,5 @@
-import {
-  type CollectExpiredResult,
-  type TenantId,
-  assertCanonicalTimestamp,
-  assertCollectExpiredInput,
-} from '@byok-sdk/kernel';
+import { type CollectExpiredResult, type TenantId, assertCollectExpiredInput } from '@byok-sdk/kernel';
+import { assertCanonicalTimestamp } from '@byok-sdk/kernel/internal';
 import type { Clock } from '../../stores.js';
 import type { ReceiptCollectExpiredInput, RequestReceipt, RequestReceiptStore } from '../ports.js';
 import type { DatabaseSync } from 'node:sqlite';

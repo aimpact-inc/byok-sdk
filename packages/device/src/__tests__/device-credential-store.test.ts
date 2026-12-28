@@ -8,7 +8,8 @@ import {
   PAIR_RESPONSE_TENANT_ID_MAX_LENGTH,
   PairResponseTenantIdSchema,
 } from '../../../wire/src/http-api.js';
-import { TENANT_ID_MAX_LENGTH, isTenantId } from '@byok-sdk/kernel';
+import { isTenantId } from '@byok-sdk/kernel';
+import { TENANT_ID_MAX_LENGTH } from '@byok-sdk/kernel/internal';
 import { inspect } from 'node:util';
 import { PassThrough } from 'node:stream';
 import { EventEmitter } from 'node:events';

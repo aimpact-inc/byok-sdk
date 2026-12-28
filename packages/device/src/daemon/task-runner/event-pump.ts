@@ -16,11 +16,7 @@ import { ProgressEventTooLargeError } from '../progress-batcher.js';
 import { resultReplyFailureReason, type ResultReplyFailure } from '../result-reply-failure.js';
 import { agentMemoryCommitRefusalReason } from './agent-memory.js';
 import { activateAgentMessage, canPublishAgentMessage, sendAgentMessageRecord } from './agent-message.js';
-import {
-  ACTIVITY_INGRESS_EXCEEDED_REASON_PREFIX,
-  MAX_OUTPUT_BYTES_EXCEEDED_REASON_PREFIX,
-  PREPARED_USAGE_UNAVAILABLE_REASON_PREFIX,
-} from '@byok-sdk/kernel';
+import { ACTIVITY_INGRESS_EXCEEDED_REASON_PREFIX, MAX_OUTPUT_BYTES_EXCEEDED_REASON_PREFIX, PREPARED_USAGE_UNAVAILABLE_REASON_PREFIX } from '@byok-sdk/kernel/internal';
 import { revokeAgentResultContext, type TaskRunnerContext } from './context.js';
 import {
   commitOrRetrySemanticTerminal,

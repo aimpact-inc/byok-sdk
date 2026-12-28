@@ -36,7 +36,7 @@ import { BYOK_SDK_HELPER_SUBCOMMAND, resolveSdkReservedHelperBin, type SdkHelper
 import { resolvePiBin, type ResolvedBin } from './resolve-bin.js';
 import { runtimeExecutableFields } from '../runtime-executable.js';
 import { PI_MODEL_UNAVAILABLE_REASON } from './events.js';
-import { isProviderProfileModelId } from '@byok-sdk/kernel';
+import { isProviderProfileModelId } from '@byok-sdk/kernel/internal';
 import { PI_PROVIDER_MODEL_UNAVAILABLE_EXIT } from '@byok-sdk/runtime';
 import { type SpawnFn } from './rpc-client.js';
 import { withoutProviderCredentials } from '../provider-credential-environment.js';

@@ -1,4 +1,5 @@
-import { CoreConflictError, type TenantId, tenantKey } from '@byok-sdk/kernel';
+import { CoreConflictError, type TenantId } from '@byok-sdk/kernel';
+import { tenantKey } from '@byok-sdk/kernel/internal';
 import type { Clock } from '../../stores.js';
 import type {
   SnapshotWriteInput,

@@ -1,4 +1,4 @@
-import { sha256Hex } from '@byok-sdk/kernel';
+import { sha256Hex } from '@byok-sdk/kernel/internal';
 import {
   type Conclusion,
   type Intent,

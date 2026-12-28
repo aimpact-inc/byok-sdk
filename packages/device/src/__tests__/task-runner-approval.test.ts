@@ -7,7 +7,7 @@ import { ApprovalRegistry } from '../daemon/approvals';
 import type { BlobResolver } from '../daemon/blob-client';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
-import { DEFAULT_APPROVAL_TIMEOUT_MS } from '@byok-sdk/kernel';
+import { DEFAULT_APPROVAL_TIMEOUT_MS } from '@byok-sdk/kernel/internal';
 import {
   MAX_PENDING_APPROVALS_PER_TASK,
 } from '../../../kernel/src/daemon/task-runner/constants.js';

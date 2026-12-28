@@ -18,7 +18,7 @@ import {
   openMemberKeyRecord,
   openScopeKeyPackage,
 } from '@byok-sdk/wire/sealed-payload';
-import { TENANT_ID_MAX_LENGTH } from '@byok-sdk/kernel';
+import { TENANT_ID_MAX_LENGTH } from '@byok-sdk/kernel/internal';
 import {
   E2EE_SCOPE_ID_MAX_LENGTH,
   E2EE_SCOPE_KEY_PACKAGE_PAGE_MAX,

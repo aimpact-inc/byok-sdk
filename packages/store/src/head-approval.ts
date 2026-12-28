@@ -13,15 +13,14 @@
  * settlement.
  */
 import {
-  APPROVAL_EXTENSION_AREA,
   type HeadApproval,
   Idle,
   type TenantId,
   type Verdict,
-  closedHeadApprovalBody,
   decide_with_history,
   remember_settled,
 } from '@byok-sdk/kernel';
+import { APPROVAL_EXTENSION_AREA, closedHeadApprovalBody } from '@byok-sdk/kernel/internal';
 import type { Refusal } from '@byok-sdk/kernel/approval';
 import type { MailboxBody, MailboxMessage } from './mailbox.js';
 import type { TerminalReceiptParser } from './attempt-report.js';

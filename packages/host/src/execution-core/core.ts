@@ -11,7 +11,8 @@ import { applyPlan, auditCalendarError, auditIgnoredWake, deferSchedule, nextWak
   switchVersion, versionSwitchDue, WAKE_HORIZON_MS, type RoutineCommands } from './routines.js';
 import { cancelWake, enqueue, fifoHeads, queuedExpiry, settle } from './transitions.js';
 import { frozenDelivered, SealedDispatchUnavailableError, submitFrozen, type FrozenSubmitPort } from './submit.js';
-import { type Report, type Submission, agentId, attemptId, executor, installationId, lane, reportRun, runId, submitRun } from '@byok-sdk/kernel';
+import { type Report, type Submission, agentId, attemptId, executor, installationId, lane, runId, submitRun } from '@byok-sdk/kernel';
+import { reportRun } from '@byok-sdk/kernel/internal';
 
 export type ExecutionServer = {
   /** `submitSealed` is the sealed lane (#654). Without it, the core fails a sealed intent before any submit. */

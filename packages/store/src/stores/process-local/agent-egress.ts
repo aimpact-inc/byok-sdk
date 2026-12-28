@@ -1,5 +1,6 @@
 import type { AgentEgressRecord, AgentEgressStore } from '../ports.js';
-import { type TenantId, tenantKey } from '@byok-sdk/kernel';
+import { type TenantId } from '@byok-sdk/kernel';
+import { tenantKey } from '@byok-sdk/kernel/internal';
 import type { Clock } from '../../stores.js';
 
 type AgentRef = AgentEgressRecord['payload']['agentRef'];

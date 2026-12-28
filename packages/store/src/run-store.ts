@@ -23,14 +23,8 @@ import type {
 } from '@byok-sdk/kernel';
 import type { Command as AttemptCommand } from '@byok-sdk/kernel/attempt';
 import type { Command, Refusal } from '@byok-sdk/kernel/run';
-import {
-  decideRun,
-  forgetRun,
-  reportRun,
-  runQueueKey,
-  sameRunSubmission,
-  submitRun,
-} from '@byok-sdk/kernel';
+import { forgetRun, runQueueKey, submitRun } from '@byok-sdk/kernel';
+import { decideRun, reportRun, sameRunSubmission } from '@byok-sdk/kernel/internal';
 import type { TenantId } from '@byok-sdk/kernel';
 
 /** Maximum conflict retries when contending writers race the same queue or row. */

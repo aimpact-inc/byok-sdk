@@ -57,7 +57,7 @@ import { claimedExecutorFor, terminalIdentity } from '../terminal-identity.js';
 import { settleAgentMemoryCommitCopy } from './agent-memory.js';
 import { revokeAgentMessageContext, revokeAgentResultContext } from './agent-message.js';
 import { requestApproval as requestTaskApproval } from './approvals.js';
-import { DEFAULT_APPROVAL_TIMEOUT_MS } from '@byok-sdk/kernel';
+import { DEFAULT_APPROVAL_TIMEOUT_MS } from '@byok-sdk/kernel/internal';
 import { resolveInstruction, type TaskRunnerContext } from './context.js';
 import type { AcceptedOfferPayload, TaskRunnerDeps } from './deps.js';
 import { failClaimedAgent, releasePreparationPin } from './finish.js';

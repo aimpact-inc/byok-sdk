@@ -45,12 +45,12 @@ import {
   ByokCoreError,
   type ContentHash,
   type TenantId,
-  assertCanonicalTimestamp,
   contentHash,
   isContentHash,
   isCoreError,
   isTenantId,
 } from '@byok-sdk/kernel';
+import { assertCanonicalTimestamp } from '@byok-sdk/kernel/internal';
 import type { Clock } from '../stores.js';
 import { ByokCloudError } from '../errors.js';
 import type {

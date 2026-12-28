@@ -7,11 +7,7 @@ import type { AgentMessageOutbox, AgentMessageOutboxRecord } from '../agent-mess
 import { DEFAULT_MAX_INLINE_EVENT_BYTES } from '../event-spill.js';
 import { StartupOwnership } from '../startup-ownership.js';
 import type { TaskRunner } from '../task-runner.js';
-import {
-  DEFAULT_MAX_CONCURRENT_READER_ATTEMPTS_PER_AGENT_HOME,
-  DEFAULT_MAX_CONCURRENT_TASKS,
-  DEFAULT_MAX_TASK_OUTPUT_BYTES,
-} from '@byok-sdk/kernel';
+import { DEFAULT_MAX_CONCURRENT_READER_ATTEMPTS_PER_AGENT_HOME, DEFAULT_MAX_CONCURRENT_TASKS, DEFAULT_MAX_TASK_OUTPUT_BYTES } from '@byok-sdk/kernel/internal';
 import type { TaskRunnerDeps } from './deps.js';
 import { hostFor, type TaskRunnerHost } from './host.js';
 import type {

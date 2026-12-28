@@ -4,9 +4,9 @@ import {
   type CollectExpiredResult,
   type ContentHash,
   type TenantId,
-  assertCanonicalTimestamp,
   assertCollectExpiredInput,
 } from '@byok-sdk/kernel';
+import { assertCanonicalTimestamp } from '@byok-sdk/kernel/internal';
 import {
   type ObjectCollectExpiredInput,
   type ObjectCommitInput,

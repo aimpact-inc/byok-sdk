@@ -1,4 +1,5 @@
-import { ByokCoreError, CoreConflictError, type TenantId, tenantKey } from '@byok-sdk/kernel';
+import { ByokCoreError, CoreConflictError, type TenantId } from '@byok-sdk/kernel';
+import { tenantKey } from '@byok-sdk/kernel/internal';
 import {
   type BoardClaimInput,
   type BoardItem,

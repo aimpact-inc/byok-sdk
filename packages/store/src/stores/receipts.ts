@@ -1,7 +1,7 @@
 import { REQUEST_RECEIPT_PREFIXES } from '../receipt-retention.js';
 import type { ReceiptCollectExpiredInput } from './ports.js';
 import { type CollectExpiredResult, assertCollectExpiredInput } from '@byok-sdk/kernel';
-import { assertCanonicalTimestamp } from '@byok-sdk/kernel';
+import { assertCanonicalTimestamp } from '@byok-sdk/kernel/internal';
 /**
  * Postgres {@link RequestReceiptStore}: the first write is the fact.
  *

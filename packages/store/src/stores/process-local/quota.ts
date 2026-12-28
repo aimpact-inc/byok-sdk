@@ -4,10 +4,9 @@ import {
   type CollectExpiredResult,
   CoreConflictError,
   type TenantId,
-  assertCanonicalTimestamp,
   assertCollectExpiredInput,
-  tenantKey,
 } from '@byok-sdk/kernel';
+import { assertCanonicalTimestamp, tenantKey } from '@byok-sdk/kernel/internal';
 import type { ObjectStore } from '../../blob.js';
 import type {
   QuotaCollectExpiredInput,

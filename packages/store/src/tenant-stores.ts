@@ -22,7 +22,8 @@ import type { AgentMessageDraftStore } from './agent-message-draft.js';
  * presigned blob calls) are deliberately absent from this surface: a
  * device-facing handler must not be able to reach them.
  */
-import { type ContentHash, type Principal, type TenantId, principalTenant } from '@byok-sdk/kernel';
+import { type ContentHash, type Principal, type TenantId } from '@byok-sdk/kernel';
+import { principalTenant } from '@byok-sdk/kernel/internal';
 import type { ObjectManifestEntry, ObjectReferenceInput } from './blob.js';
 import type {
   BoardClaimInput,
