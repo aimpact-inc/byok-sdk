@@ -7,8 +7,9 @@ import {
   type AgentMessagePublishSealedPayload,
   type AgentMessageServerContext,
   type AgentRef,
+  sealedAgentMessageMaxContentLength,
 } from '@byok-sdk/wire';
-import { sealedAgentMessageMaxContentLength, sealedPayloadPaddedLength } from '@byok-sdk/wire/internal';
+import { sealedPayloadPaddedLength } from '@byok-sdk/wire/internal';
 import type { TenantId } from '@byok-sdk/kernel';
 
 /** A product consumer's terminal decision on one Agent message. */

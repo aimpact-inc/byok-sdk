@@ -30,11 +30,11 @@ import {
   createEnvelope,
   decodeEnvelope,
   encodeEnvelope,
+  SEALED_INLINE_MAX_PADDED_LENGTH,
+  SEALED_PAYLOAD_MAX_CONTENT_LENGTH,
 } from '@byok-sdk/wire';
 import {
   EnvelopeSchema,
-  SEALED_INLINE_MAX_PADDED_LENGTH,
-  SEALED_PAYLOAD_MAX_CONTENT_LENGTH,
   SEALED_SPLIT_TABLE,
   type SealableMessageType,
   TASK_CONTEXT_CAPABILITY,

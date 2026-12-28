@@ -2658,6 +2658,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	RuntimeUnavailableCause	type	wire	byok_wire::v9::common::RuntimeUnavailableCause	all	-	new shape	open	-	-	extra needs_user_consent; no Unrecognized variant, a separate RuntimeUnavailableCauseReading holds the raw token
 @byok-sdk/wire	RuntimeUnavailableEntry	type	wire	byok_wire::v9::conn::UnavailableHarness	all	-	new shape	open	-	-	id, cause and retryable match, but cause has the extra known token needs_user_consent, which Rust reads as Unrecognized
 @byok-sdk/wire	RuntimeVersionPolicyProjection	type	wire	byok_wire::v9::conn::VersionPolicy	all	-	new shape	done	packages/wire/src/messages-conn.ts#RuntimeVersionPolicyProjection	-	state allow or block, and minimumVersion; plain string for MinimumVersion
+@byok-sdk/wire	SEALED_INLINE_MAX_PADDED_LENGTH	const	wire	-	-	-	TypeScript only	-	-	-	Sealer::seal picks the inline or the blob form in Rust. A caller of sealContent does that here.
+@byok-sdk/wire	SEALED_PAYLOAD_MAX_CONTENT_LENGTH	const	wire	-	-	-	TypeScript only	-	-	-	Sealer::seal and Opener know this limit in Rust. A caller of sealContent and openSealedContent passes it here.
 @byok-sdk/wire	SKILL_SELECTION_CAPABILITY	const	device	byok_device::skills::SKILL_SELECTION_CAPABILITY	all	-	rename	-	-	-	proof: both equal "skill-selection"
 @byok-sdk/wire	SealedPayloadCategory	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	SealingPublicJwkSchema	const	wire	byok_wire::provider_secret::SealingKeyClaim	all	-	new shape	open	-	-	only the public JWK; Rust SealingKeyClaim has epoch, key, a key_id check and canonical JSON (SealingKeyClaimV1 is nearer)
@@ -2711,6 +2713,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	parseMessage	function	wire	byok_wire::v9::Envelope::typed	all	-	new shape	open	-	-	Validates a whole unknown envelope; Rust typed() reads the Payload of an envelope that is already decoded
 @byok-sdk/wire	redactSecrets	function	wire	byok_wire::v9::FailureReason::new	all	-	new shape	open	-	aiphabee	Only redacts; FailureReason::new also cuts to 2048 bytes (TS boundFailureReason), and there is no FailureReason type
 @byok-sdk/wire	requiredReceiverCapabilities	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
+@byok-sdk/wire	sealedAgentMessageMaxContentLength	function	wire	-	-	-	TypeScript only	-	-	-	Sealer::seal and Opener know this limit in Rust. A caller of sealContent and openSealedContent passes it here.
 @byok-sdk/wire	taskAssertionSigningInput	function	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire	validateResultOutcome	function	wire	byok_wire::v9::ResultContract::admit	all	-	new shape	open	-	-	A function on contract, schema and outcome; Rust admits a document on a ResultContract and returns the mismatches.
 @byok-sdk/wire/agent-memory	AgentMemoryError	class	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol

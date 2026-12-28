@@ -29,17 +29,17 @@ import {
   type OutboundRefusalReason,
   type TaskSealing,
   createEnvelope,
+  SEALED_INLINE_MAX_PADDED_LENGTH,
+  SEALED_PAYLOAD_MAX_CONTENT_LENGTH,
+  sealedAgentMessageMaxContentLength,
 } from '@byok-sdk/wire';
 import {
   InputImagesSchema,
-  SEALED_INLINE_MAX_PADDED_LENGTH,
-  SEALED_PAYLOAD_MAX_CONTENT_LENGTH,
   SEALED_SPLIT_TABLE,
   type SealableMessageType,
   type SealedSplitEntry,
   isSealedPayload,
   isSealedTaskPlainOutput,
-  sealedAgentMessageMaxContentLength,
   sealedMovedFields,
 } from '@byok-sdk/wire/internal';
 import { BlobHttpError } from './blob-http-error.js';

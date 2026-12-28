@@ -160,6 +160,8 @@
 //   RuntimeUnavailableCause -> dist/protocol-values.d.ts
 //   RuntimeUnavailableEntry -> dist/messages-conn.d.ts
 //   RuntimeVersionPolicyProjection -> dist/messages-conn.d.ts
+//   SEALED_INLINE_MAX_PADDED_LENGTH -> dist/sealed-payload.d.ts
+//   SEALED_PAYLOAD_MAX_CONTENT_LENGTH -> dist/sealed-payload.d.ts
 //   SKILL_SELECTION_CAPABILITY -> dist/capability-constants.d.ts
 //   SealedPayloadCategory -> dist/sealed-payload.d.ts
 //   SealingPublicJwkSchema -> dist/sealed-provider-secret.d.ts
@@ -213,6 +215,7 @@
 //   parseMessage -> dist/codec.d.ts
 //   redactSecrets -> dist/failure-reason.d.ts
 //   requiredReceiverCapabilities -> dist/wire-additions.d.ts
+//   sealedAgentMessageMaxContentLength -> dist/sealed-payload.d.ts
 //   taskAssertionSigningInput -> dist/device-assertion.d.ts
 //   validateResultOutcome -> dist/result-schema.d.ts
 // entry @byok-sdk/wire/agent-memory
@@ -2421,6 +2424,7 @@ export type { ResultIssue, ResultSchema } from './result-schema.js';
 export { checkRoutineSchedule, nextRoutineOccurrence } from './routine-schedule.js';
 export type { RoutineSchedule } from './routine-schedule.js';
 export type { SealedPayloadCategory, TaskSealing } from './sealed-payload.js';
+export { SEALED_INLINE_MAX_PADDED_LENGTH, SEALED_PAYLOAD_MAX_CONTENT_LENGTH, sealedAgentMessageMaxContentLength, } from './sealed-payload.js';
 export { SealingPublicJwkSchema } from './sealed-provider-secret.js';
 export { TerminalProjectionSelectionSchema } from './terminal-projection.js';
 export type { TerminalProjectionSelection } from './terminal-projection.js';
@@ -5649,6 +5653,9 @@ import { z } from 'zod';
 // support
 export declare const SEALED_PAYLOAD_CATEGORIES: readonly ['task-input', 'agent-message', 'task-output', 'memory-projection'];
 export type SealedPayloadCategory = (typeof SEALED_PAYLOAD_CATEGORIES)[number];
+export declare const SEALED_INLINE_MAX_PADDED_LENGTH: number;
+export declare const SEALED_PAYLOAD_MAX_CONTENT_LENGTH: number;
+export declare function sealedAgentMessageMaxContentLength(maxBytes: number): number;
 // support
 export declare const TaskSealingSchema: z.ZodObject<{
     scopeId: z.ZodString;
