@@ -575,7 +575,7 @@ try {
         `assert.deepEqual(readdirSync(migrations).sort(), ${JSON.stringify([...migrationFiles].sort())});\n` +
         `const sealedPayload = await import('@byok-sdk/wire/sealed-payload');\n` +
         `const { isCoreError } = await import('@byok-sdk/kernel');\n` +
-        `const sealedError = await sealedPayload.openSealedContent({ maxContentLength: -1 }).catch((error) => error);\n` +
+        `const sealedError = await new sealedPayload.Sealer({ binding: null }).seal({}, -1).catch((error) => error);\n` +
         `assert.equal(isCoreError(sealedError, 'sealed_secret_invalid'), true, String(sealedError));\n` +
         `console.log('[release-pack] @byok-sdk/wire/sealed-payload imports and throws the @byok-sdk/kernel ByokCoreError');\n` +
         `console.log('[release-pack] isolated imports OK');\n`,
