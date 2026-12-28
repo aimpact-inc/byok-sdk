@@ -555,7 +555,8 @@ it('keeps the admitted native identity in task.complete and persisted terminal e
     expect(sent.some(envelope => envelope.type === 'task.started')).toBe(true);
     const published = box.facts().find(fact => fact.kind === 'native-session')!.sessionId;
     writeFileSync(gate, 'release');
-    await vi.waitFor(() => expect(sent.some(envelope => envelope.type === 'task.complete')).toBe(true));
+    // The fallback starts a second native process, which takes over 1s on a busy macOS runner.
+    await vi.waitFor(() => expect(sent.some(envelope => envelope.type === 'task.complete')).toBe(true), { timeout: 5_000 });
     const terminal = sent.find(envelope => envelope.type === 'task.complete')!;
     expect(terminal.payload).toMatchObject({ sessionRef: published, finalMessage: 'fallback reply' });
     expect(recorded).toHaveBeenCalledTimes(1);
