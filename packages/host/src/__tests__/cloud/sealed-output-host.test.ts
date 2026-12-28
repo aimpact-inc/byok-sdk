@@ -13,7 +13,6 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 import type { ContentHash, TenantId } from '@byok-sdk/kernel';
-import { type SealedContent, sealContent } from '@byok-sdk/wire/sealed-payload';
 import {
   type ClaimedExecutor,
   type Envelope,
@@ -37,7 +36,7 @@ import {
   uploadCiphertext,
   type CiphertextRef,
 } from './support/sealed';
-import { corpusScopeKey, sealSigner } from '../../../../wire/src/__tests__/support/seal-signer';
+import { corpusScopeKey, sealSigner, sealParts, type ContentParts } from '../../../../wire/src/__tests__/support/seal-signer';
 
 const SIGNER = await sealSigner();
 
@@ -97,8 +96,8 @@ async function sealAgentInput(
   type: SealableMessageType,
   identity: Readonly<Record<string, string>>,
   plaintext: Readonly<Record<string, string>>,
-): Promise<SealedContent> {
-  return sealContent({
+): Promise<ContentParts> {
+  return sealParts({
     scopeKey: SCOPE_KEY,
     scope: { id: SEALING.scopeId, epoch: SEALING.epoch },
     chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },

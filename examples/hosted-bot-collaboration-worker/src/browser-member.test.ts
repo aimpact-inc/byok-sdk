@@ -13,9 +13,8 @@ import {
   PairingVerification,
   memberApprovalCode,
   openScopeKeyPackage,
-  openSealedContent,
-  sealContent,
 } from '@byok-sdk/wire/sealed-payload';
+import { openParts, sealParts } from '../../../packages/wire/src/__tests__/support/seal-signer';
 import { SKIP_DATAPLANE } from '../../../packages/store/src/__tests__/support/dataplane';
 import { createE2eeComposition } from '../../../packages/store/src/__tests__/support/e2ee-cloud';
 import { template } from '../../host-execution-core/src/test-support';
@@ -81,7 +80,7 @@ async function fixture() {
     const { entries } = await cloud.readMemberChain(tenant);
     const walked = await MemberChain.empty(tenant).apply(entries);
     if (!walked.ok) throw new Error(walked.reason);
-    const sealed = await sealContent({ scopeKey: key.scopeKey, scope: { id: scopeId, epoch },
+    const sealed = await sealParts({ scopeKey: key.scopeKey, scope: { id: scopeId, epoch },
       chainHead: walked.chain.head!,
       sender: device.keys.signer, category: 'task-output',
       binding: { tenantId: tenant, family: 'task.complete', direction: 'daemon-to-server', identity: { taskId: task }, deviceId,
@@ -187,7 +186,7 @@ it.skipIf(SKIP_DATAPLANE)('generates and submits private C1, then opens the echo
     senderSigningPublicJwk: f.browser.member.signingPublicJwk });
   if (!key.ok || !('sealed' in offer.payload) || !offer.payload.sealed?.ciphertext) throw new Error('sealed C1 missing');
   const { ciphertext, ciphertextRef: _ref, ...header } = offer.payload.sealed;
-  const opened = await openSealedContent({ header, ciphertext: Buffer.from(ciphertext, 'base64url'),
+  const opened = await openParts({ header, ciphertext: Buffer.from(ciphertext, 'base64url'),
     senderSigningPublicJwk: f.browser.member.signingPublicJwk, scopeKey: async () => key.scopeKey,
     sealing: { scopeId, epoch: 1 }, maxContentLength: 2 * 1024 * 1024,
     binding: { tenantId: tenant, family: 'task.offer', direction: 'server-to-daemon', identity: { taskId: result.taskId }, deviceId,

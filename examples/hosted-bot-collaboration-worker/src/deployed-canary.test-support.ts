@@ -88,17 +88,17 @@ export async function runDeployedCanary(config: CanaryConfig, nodeLogs: () => st
   const storage: ObjectStorageScope = { bucket: objectStorage.bucket, config: objectStorage,
     client: new AwsClient({ ...objectStorage, service: 's3', retries: 0 }) };
   async function ciphertextOf(sealed: unknown): Promise<SealedMember & { needle: Needle }> {
-    const { ciphertext, ciphertextRef, ...header } = sealed as { ciphertext?: string; ciphertextRef?: { contentHash: string } } & Record<string, unknown>;
+    const { ciphertext, ciphertextRef } = sealed as { ciphertext?: string; ciphertextRef?: { contentHash: string } };
     if (ciphertext !== undefined) {
       const text = ciphertext.slice(8, 72);
-      return { header, ciphertext: Buffer.from(ciphertext, 'base64url'), needle: { form: 'ciphertext', text, bytes: Buffer.from(text) } };
+      return { fields: sealed, needle: { form: 'ciphertext', text, bytes: Buffer.from(text) } };
     }
     assert.ok(ciphertextRef, 'ciphertext reference missing');
     const hash = ciphertextRef.contentHash.slice('sha256:'.length);
     const response = await storage.client.fetch(`${objectStorage.endpoint}/${objectStorage.bucket}/tenants/${tenant}/objects/sha256/${hash}`);
     assert.ok(response.ok, 'ciphertext object unavailable');
     const bytes = Buffer.from(await response.arrayBuffer()), slice = bytes.subarray(16, 64);
-    return { header, ciphertext: bytes, needle: { form: 'ciphertext', text: slice.toString('base64url'), bytes: slice } };
+    return { fields: sealed, downloaded: bytes, needle: { form: 'ciphertext', text: slice.toString('base64url'), bytes: slice } };
   }
   const cloud = Object.fromEntries(CANARY_METHODS.map(method => [method, async (...args: unknown[]) => {
     const response = await fetch(`${config.base}/probe/call`, { method: 'POST', redirect: 'error',

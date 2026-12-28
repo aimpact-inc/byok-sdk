@@ -215,9 +215,13 @@ describe('public API surface', () => {
     expect(Object.keys(subpath).sort()).toEqual([
       'MemberChain',
       'MemberKeys',
+      'Opener',
       'PairingVerification',
+      'PendingUpload',
       'ScopeKey',
       'SealedContentHeaderV2Schema',
+      'Sealer',
+      'Verified',
       'beginMemberKemRotation',
       'deriveMemberId',
       'finishMemberKemRotation',
@@ -225,9 +229,7 @@ describe('public API surface', () => {
       'memberApprovalCode',
       'openMemberKeyRecord',
       'openScopeKeyPackage',
-      'openSealedContent',
       'parseMemberBundle',
-      'sealContent',
     ]);
     for (const name of Object.keys(subpath)) expect(Object.keys(publicApi)).not.toContain(name);
   });

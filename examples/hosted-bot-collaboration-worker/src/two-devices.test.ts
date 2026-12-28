@@ -674,9 +674,8 @@ it.skipIf(!RUN || process.env.BYOK_TEST_WORKER_SEALED_CANARY !== '1').each(['con
       expect(events().filter(event => event.type === 'started').map(event => event.taskId)).toEqual([task]);
     }
     if (automatic) {
-      const { ciphertext, ...header } = (terminal.payload as { sealed: { ciphertext: string } }).sealed;
       const opened = await member.open('task.complete', { taskId: task }, deviceId, payload.agentRef,
-        { header, ciphertext: Buffer.from(ciphertext, 'base64url') });
+        { fields: (terminal.payload as { sealed: unknown }).sealed });
       expect(opened).toHaveProperty('document.text', text);
       expect(events().find(event => event.type === 'canary-result')).toEqual({ type: 'canary-result', taskId: task,
         sha256: createHash('sha256').update(text, 'utf8').digest('hex'), runtime: 'stub' });

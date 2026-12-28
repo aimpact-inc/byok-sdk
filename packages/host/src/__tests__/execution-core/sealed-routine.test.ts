@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
-import { ScopeKey, openSealedContent } from '@byok-sdk/wire/sealed-payload';
+import { ScopeKey } from '@byok-sdk/wire/sealed-payload';
 import type { AgentRef, TaskSealing } from '@byok-sdk/wire';
 import { describe, expect, it } from 'vitest';
 import { routineTemplateBinding, type RoutineRef, type SealedTaskInput } from '../../execution-core/sealed-routine';
 import { sealRoutineTemplate } from './sealed-routine.test-support';
-import { corpusScopeKey, goldenSigningKey, sealSigner } from '../../../../wire/src/__tests__/support/seal-signer';
+import { corpusScopeKey, goldenSigningKey, sealSigner, openParts } from '../../../../wire/src/__tests__/support/seal-signer';
 
 const SIGNER = await sealSigner();
 
@@ -20,7 +20,7 @@ const routineLines = readFileSync(new URL('../../../../wire/src/__tests__/golden
 
 function open(sealed: SealedTaskInput, binding: ReturnType<typeof routineTemplateBinding>, sealing: TaskSealing, scopeKey = CORPUS_SCOPE_KEY) {
   const { ciphertext, ...header } = sealed as SealedTaskInput & { ciphertext: string };
-  return openSealedContent({ header, ciphertext: Buffer.from(ciphertext, 'base64url'), binding,
+  return openParts({ header, ciphertext: Buffer.from(ciphertext, 'base64url'), binding,
     senderSigningPublicJwk: goldenSigningKey(header.sender) ?? SIGNER.signingPublicJwk, scopeKey: async () => scopeKey,
     sealing: { scopeId: sealing.scopeId, epoch: sealing.epoch }, maxContentLength: MAX });
 }

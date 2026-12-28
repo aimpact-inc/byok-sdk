@@ -25,7 +25,6 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 import type { ContentHash, TenantId } from '@byok-sdk/kernel';
-import { type SealedContent, sealContent } from '@byok-sdk/wire/sealed-payload';
 import {
   type MessagesSendResponse,
   type RuntimeCapabilities,
@@ -54,7 +53,7 @@ import { TEST_HARNESSES,
   type PairedDevice,
 } from './support/harness';
 import { BY_REFERENCE_TEXT_LENGTH, SEALING, inlineMember, referenceMember, uploadCiphertext } from './support/sealed';
-import { corpusScopeKey, sealSigner } from '../../../../wire/src/__tests__/support/seal-signer';
+import { corpusScopeKey, sealSigner, sealParts, type ContentParts } from '../../../../wire/src/__tests__/support/seal-signer';
 
 const SIGNER = await sealSigner();
 
@@ -64,8 +63,8 @@ const SCOPE_KEY = await corpusScopeKey();
  * The sealed text of steer `steerId`, sealed now. `sealInput` binds no Agent;
  * a steer binds the Agent of its task's offer, {@link TEST_AGENT_REF}.
  */
-function sealSteer(deviceId: string, taskId: string, steerId: string, text: string): Promise<SealedContent> {
-  return sealContent({
+function sealSteer(deviceId: string, taskId: string, steerId: string, text: string): Promise<ContentParts> {
+  return sealParts({
     scopeKey: SCOPE_KEY,
     scope: { id: SEALING.scopeId, epoch: SEALING.epoch },
     chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },

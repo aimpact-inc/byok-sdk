@@ -10,9 +10,9 @@ import {
   SealedContentHeaderV2Schema,
   memberApprovalCode,
   openScopeKeyPackage,
-  openSealedContent,
+  Opener,
   parseMemberBundle,
-  sealContent,
+  Sealer,
 } from '@byok-sdk/wire/sealed-payload';
 import type { ByokCloud } from '@byok-sdk/host';
 
@@ -182,14 +182,15 @@ export class BrowserMember {
     const canary = `byok654browser${Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('')}`;
     try {
       const sealing = { scopeId, epoch, categories: ['task-input', 'task-output'] as const };
-      const { header, ciphertext } = await sealContent({ scopeKey: key, scope: { id: scopeId, epoch }, chainHead: chain.head!,
+      const content = await new Sealer({ scopeKey: key, scopeId, epoch, chainHead: chain.head!,
         sender: this.keys.signer,
         category: 'task-input', binding: { tenantId: this.tenant, family: 'task.offer',
           direction: 'server-to-daemon', identity: { taskId }, deviceId: template.deviceId, agentRef: template.payload.agentRef,
-          categories: sealing.categories, notAfter: null }, plaintext: { instruction: canary }, maxContentLength: 2 * 1024 * 1024 });
+          categories: sealing.categories, notAfter: null } }).seal({ instruction: canary }, 2 * 1024 * 1024);
+      if (content.kind !== 'inline') refuse('sealed_offer_not_inline');
       await this.host.submitSealedAgentExecution(this.tenant, { deviceId: template.deviceId, taskId, payload: { ...template.payload,
-        sealing: { ...sealing, categories: [...sealing.categories] }, sealed: { ...header, category: 'task-input',
-          ciphertext: base64Url(ciphertext) } } });
+        sealing: { ...sealing, categories: [...sealing.categories] }, sealed: { ...content.fields, category: 'task-input',
+          ciphertext: content.fields.ciphertext } } });
       return { taskId, sha256: await sha256(new TextEncoder().encode(canary)) };
     } finally { key.wipe(); }
   }
@@ -214,7 +215,7 @@ export class BrowserMember {
     if (!('sealing' in payload) || !payload.sealing || !payload.agentRef) refuse('sealed_offer_required');
     const wire = terminal.envelope.payload;
     if (!('sealed' in wire) || !wire.sealed) refuse('sealed_terminal_required');
-    const { ciphertext, ciphertextRef, ...rawHeader } = wire.sealed;
+    const { ciphertext: _inline, ciphertextRef, ...rawHeader } = wire.sealed;
     const header = SealedContentHeaderV2Schema.parse(rawHeader);
     if (header.category !== 'task-output' || header.scope.id !== payload.sealing.scopeId || header.scope.epoch !== payload.sealing.epoch) refuse('sealed_offer_scope_mismatch');
     if (!chain.member(this.member.memberId)) {
@@ -230,15 +231,15 @@ export class BrowserMember {
     if ((await this.refresh()).hashAt(header.chainHead.seq) !== header.chainHead.hash) refuse('terminal_chain_head_invalid');
     let scopeKey: ScopeKey | undefined;
     try {
-      const bytes = ciphertext === undefined ? await this.host.ciphertext(this.tenant, taskId)
-        : Uint8Array.from(atob(ciphertext.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
-      if (ciphertextRef && `sha256:${await sha256(bytes)}` !== ciphertextRef.contentHash) refuse('ciphertext_hash_invalid');
-      const opened = await openSealedContent({ header, ciphertext: bytes,
-        senderSigningPublicJwk: chain.member(header.sender)!.signingPublicJwk,
-        scopeKey: async () => scopeKey = await this.#scopeKey(chain, header.scope.id, header.scope.epoch, header.scope.keyId),
-        sealing: { scopeId: payload.sealing.scopeId, epoch: payload.sealing.epoch }, maxContentLength: 2 * 1024 * 1024,
+      const downloaded = ciphertextRef === undefined ? undefined : await this.host.ciphertext(this.tenant, taskId);
+      if (downloaded && `sha256:${await sha256(downloaded)}` !== ciphertextRef!.contentHash) refuse('ciphertext_hash_invalid');
+      const opener = new Opener({ scopeId: payload.sealing.scopeId, minEpoch: payload.sealing.epoch,
         binding: { tenantId: this.tenant, family: 'task.complete', direction: 'daemon-to-server', identity: { taskId },
           deviceId: offer.deviceId, agentRef: payload.agentRef, categories: payload.sealing.categories, notAfter: null } });
+      const checked = await opener.verify(wire.sealed, chain.member(header.sender)!, downloaded);
+      if (!checked.ok) refuse(checked.reason);
+      scopeKey = await this.#scopeKey(chain, header.scope.id, header.scope.epoch, header.scope.keyId);
+      const opened = await checked.verified.open(scopeKey, 2 * 1024 * 1024);
       if (!opened.ok) refuse(opened.reason);
       const document = opened.plaintext.document;
       if (!document || typeof document !== 'object' || !('text' in document) || typeof document.text !== 'string') refuse('canary_document_required');

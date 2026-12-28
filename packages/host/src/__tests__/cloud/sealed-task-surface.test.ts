@@ -9,7 +9,6 @@
 import { readFileSync } from 'node:fs';
 
 import type { TenantId } from '@byok-sdk/kernel';
-import { sealContent } from '@byok-sdk/wire/sealed-payload';
 import {
   type Envelope,
   type MessageType,
@@ -21,7 +20,7 @@ import { handleInboundEnvelope } from '../../inbound';
 import { tenantStoresFor } from '@byok-sdk/store';
 import { TEST_HARNESSES, corpusOfferInventory, PRODUCT_ID, TENANT_A, TEST_AGENT_REF, createHarness, type CloudHarness } from './support/harness';
 import { SEALING, inlineMember } from './support/sealed';
-import { corpusScopeKey, sealSigner } from '../../../../wire/src/__tests__/support/seal-signer';
+import { corpusScopeKey, sealSigner, sealParts } from '../../../../wire/src/__tests__/support/seal-signer';
 
 const SIGNER = await sealSigner();
 
@@ -62,7 +61,7 @@ async function sealAgentInstruction(
   agentRef: AgentRef = TEST_AGENT_REF,
   family = 'task.offer',
 ) {
-  const content = await sealContent({
+  const content = await sealParts({
     scopeKey: SCOPE_KEY,
     scope: { id: SEALING.scopeId, epoch: SEALING.epoch },
     chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },

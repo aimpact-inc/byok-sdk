@@ -17,9 +17,8 @@ import {
   type SealedCategory,
   type ScopeKey,
   MemberKeys,
-  openSealedContent,
-  sealContent,
 } from '@byok-sdk/wire/sealed-payload';
+import { openParts, sealParts } from '../../../wire/src/__tests__/support/seal-signer';
 import {
   type AgentRef,
   type Envelope,
@@ -186,7 +185,7 @@ function chainSigningKey(memberId: unknown): MemberBundle['signingPublicJwk'] {
 }
 
 async function sealedMember(member: ScopeMember, plaintext: Record<string, unknown>, bound: SealedBinding, category: 'task-input' | 'task-output' = 'task-input') {
-  const { header, ciphertext } = await sealContent({
+  const { header, ciphertext } = await sealParts({
     scopeKey: member.scopeKey, scope: { id: SCOPE, epoch: EPOCH }, chainHead: member.web.head!, sender: signerOf(member),
     category, binding: bound, plaintext: plaintext as never, maxContentLength: SEALED_PAYLOAD_MAX_CONTENT_LENGTH,
   });
@@ -212,7 +211,7 @@ async function openOutput(member: ScopeMember, envelope: Envelope, deviceId: str
   const { sealed, ...kept } = envelope.payload as Record<string, unknown> & { sealed: Record<string, unknown> & { ciphertext?: string; ciphertextRef?: { blobId: string } } };
   const { ciphertext, ciphertextRef, ...header } = sealed;
   const identity = { taskId: envelope.task_id!, ...Object.fromEntries(entry.identity.map((field) => [field, kept[field] as string | number])) };
-  const opened = await openSealedContent({
+  const opened = await openParts({
     header,
     ciphertext: ciphertext !== undefined ? Buffer.from(ciphertext, 'base64url') : server!.blobContent(ciphertextRef!.blobId)!,
     senderSigningPublicJwk: chainSigningKey(header.sender),
@@ -593,7 +592,7 @@ describe('sealed payload v1 on the daemon (#654 E3c)', () => {
   it('declines content whose sender view is not on the verified chain with sealed_open_failed', async () => {
     const { server, adapter, deviceId, member } = await start();
     const bound = binding('task.offer', 'server-to-daemon', { taskId: 'foreign-head' }, deviceId, BOTH);
-    const { header, ciphertext } = await sealContent({
+    const { header, ciphertext } = await sealParts({
       scopeKey: member.scopeKey, scope: { id: SCOPE, epoch: EPOCH }, chainHead: { seq: member.web.head!.seq, hash: `sha256:${'0'.repeat(64)}` },
       sender: signerOf(member), category: 'task-input', binding: bound, plaintext: { instruction: 'never runs' } as never,
       maxContentLength: SEALED_PAYLOAD_MAX_CONTENT_LENGTH,
@@ -1512,7 +1511,7 @@ async function runLargeResult(adapter: StubRuntimeAdapter, member: ScopeMember, 
  */
 async function seedRefusedResult(storeDir: string, deviceId: string, member: ScopeMember, taskId: string, sender: string): Promise<Envelope> {
   const offer = await sealedOffer(member, taskId, 1, deviceId, 'run');
-  const { header, ciphertext } = await sealContent({
+  const { header, ciphertext } = await sealParts({
     scopeKey: member.scopeKey, scope: { id: SCOPE, epoch: EPOCH }, chainHead: member.web.head!, sender: signerOf(member), category: 'task-output',
     binding: binding('task.complete', 'daemon-to-server', { taskId }, deviceId, BOTH),
     plaintext: { summary: `large summary ${'s'.repeat(300 * 1024)}` } as never, maxContentLength: SEALED_PAYLOAD_MAX_CONTENT_LENGTH,

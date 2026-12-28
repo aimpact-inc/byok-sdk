@@ -13,7 +13,6 @@ import vm from 'node:vm';
 import {
   type SealedCategory,
   ScopeKey,
-  openSealedContent,
 } from '@byok-sdk/wire/sealed-payload';
 import { type Envelope, type TaskSealing, createEnvelope, decodeEnvelope, encodeEnvelope, sealedAgentMessageMaxContentLength } from '@byok-sdk/wire';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -30,7 +29,7 @@ import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtu
 import { testScratchOwner } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
-import { sealSigner } from '../../../wire/src/__tests__/support/seal-signer';
+import { sealSigner, openParts } from '../../../wire/src/__tests__/support/seal-signer';
 
 const SIGNER = await sealSigner();
 
@@ -382,7 +381,7 @@ describe('sealed payload v2 on the device (#1045 S2)', () => {
     expect((await AgentMessageOutbox.open(messages.homeDir)).publishPayload(record)).toEqual(payload);
     if (payload.sealed === undefined) throw new Error('sealed publish expected');
     const { ciphertext, ciphertextRef: _ref, ...header } = payload.sealed;
-    const opened = await openSealedContent({
+    const opened = await openParts({
       header, ciphertext: Buffer.from(ciphertext!, 'base64url'), senderSigningPublicJwk: SIGNER.signingPublicJwk, scopeKey: () => keyring.openingKey(),
       binding: {
         tenantId: 'tenant-test', family: 'agent.message.publish', direction: 'daemon-to-server',
