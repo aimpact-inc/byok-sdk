@@ -11,7 +11,7 @@
 import { tenantId } from '@byok-sdk/kernel';
 import { type Clock, createMutableClock } from '@byok-sdk/store';
 import { type ChallengeResponse, type PairResponse, type TokenResponse } from '@byok-sdk/wire';
-import { pairDeviceDigest } from '@byok-sdk/wire/internal';
+import { pairDeviceDigest } from '@byok-sdk/wire';
 import { Hono } from 'hono';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PAIRING_CODE_PRODUCT_ID_MAX_LENGTH, type AuthPlane } from '../../auth/plane';

@@ -621,7 +621,7 @@ declare const RUNTIME_RELEASES: {
 };
 export declare function runtimeRelease(id: string): (typeof RUNTIME_RELEASES)[UpgradeableRuntimeId] | undefined;
 // ==== @byok-sdk/worker dist/sdk-native-assets.d.ts ====
-import { type SdkReservedHelperKind } from './sdk-reserved-helper-host.js';
+import type { SdkReservedHelperKind } from './sdk-reserved-helper-host.js';
 export declare const sdkNativeAssetTargets: Readonly<{
     'win32-x64': Readonly<{
         package: "@koromix/koffi-win32-x64";

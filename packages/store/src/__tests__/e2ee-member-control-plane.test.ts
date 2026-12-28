@@ -16,7 +16,8 @@ import {
   generateScopeKey,
 } from '@byok-sdk/wire/sealed-payload';
 import { MAX_APPENDED_ENTRIES } from '@byok-sdk/wire';
-import { E2EE_SCOPE_ID_MAX_LENGTH, pairDeviceDigest } from '@byok-sdk/wire/internal';
+import { pairDeviceDigest } from '@byok-sdk/wire';
+import { E2EE_SCOPE_ID_MAX_LENGTH } from '@byok-sdk/wire/internal';
 import { describe, expect, it } from 'vitest';
 import { PostgresE2eeMemberStore } from '../stores/e2ee-member';
 import { SKIP_DATAPLANE } from './support/dataplane';

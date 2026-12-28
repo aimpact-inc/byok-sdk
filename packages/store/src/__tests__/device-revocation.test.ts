@@ -25,7 +25,7 @@ import { createMutableClock } from '../clock.js';
 import { createWebCrypto, parseCanonicalTerminalReceipt } from '@byok-sdk/host';
 import { terminalReceiptKey } from '../attempt-report.js';
 import { VERSION, createEnvelope, encodeEnvelope } from '@byok-sdk/wire';
-import { pairDeviceDigest } from '@byok-sdk/wire/internal';
+import { pairDeviceDigest } from '@byok-sdk/wire';
 import { migrate } from '../migrate';
 import { PostgresDeviceDirectory } from '../stores/devices';
 import { PostgresTaskAttemptStore } from '../stores/task-attempts';

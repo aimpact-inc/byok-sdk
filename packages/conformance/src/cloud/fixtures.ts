@@ -8,7 +8,7 @@
 import { type TenantId, tenantId } from '@byok-sdk/kernel';
 import type { DeviceRegistration } from '@byok-sdk/store';
 import { type ClaimedExecutor } from '@byok-sdk/wire';
-import { pairDeviceDigest } from '@byok-sdk/wire/internal';
+import { pairDeviceDigest } from '@byok-sdk/wire';
 
 export const TENANT_A: TenantId = tenantId('tenant-a');
 export const TENANT_B: TenantId = tenantId('tenant-b');
