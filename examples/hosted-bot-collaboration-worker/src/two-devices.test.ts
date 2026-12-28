@@ -280,9 +280,8 @@ describe('device runner boundaries', () => {
     const core = await sealedCore();
     const cloud = { createPairingCode: vi.fn(async () => ({ code: 'pair-secret' })), appendMemberChainEntries: vi.fn() } as unknown as CanaryCloud;
     const member = await HostedMember.create(cloud, 'tenant' as never);
-    const keys = (await core.openMemberKeyRecord(await core.generateMemberKeyRecord({ tenantId: 'tenant', deviceId: 'physical' })))!;
-    const deviceBundle = await core.createMemberKeyBundle({ deviceId: 'physical', signingPublicJwk: keys.signing.publicJwk,
-      signingPrivateKey: keys.signing.privateKey, kemPublicJwk: keys.kem.publicJwk, kemEpoch: keys.kem.epoch });
+    const keys = await core.MemberKeys.generate({ tenantId: 'tenant', deviceId: 'physical' });
+    const deviceBundle = await keys.bundle();
     const mac = await member.verification.deviceMac({ tenantId: 'tenant', member: deviceBundle });
     cloud.readMemberKeyRegistration = vi.fn(async () => ({ member: deviceBundle, deviceMac: mode === 'bad-mac' ? 'invalid' : mac }));
     vi.spyOn(member, 'approve').mockResolvedValue(deviceBundle); vi.spyOn(member, 'putScope').mockResolvedValue();
@@ -333,9 +332,8 @@ describe('device runner boundaries', () => {
   it('computes the same approval code as the page and refuses private bundle fields', async () => {
     const core = await sealedCore();
     const bundle = async (deviceId?: string) => {
-      const keys = (await core.openMemberKeyRecord(await core.generateMemberKeyRecord({ tenantId: 'tenant', ...(deviceId ? { deviceId } : {}) })))!;
-      return core.createMemberKeyBundle({ signingPublicJwk: keys.signing.publicJwk, signingPrivateKey: keys.signing.privateKey,
-        kemPublicJwk: keys.kem.publicJwk, kemEpoch: keys.kem.epoch, ...(deviceId ? { deviceId } : {}) });
+      const keys = await core.MemberKeys.generate({ tenantId: 'tenant', ...(deviceId ? { deviceId } : {}) });
+      return keys.bundle();
     };
     const browser = await bundle(), device = await bundle('physical');
     const read = vi.spyOn(DeviceMemberRecords.prototype, 'readState').mockResolvedValue({ tenantId: 'tenant', deviceId: 'physical', member: device });

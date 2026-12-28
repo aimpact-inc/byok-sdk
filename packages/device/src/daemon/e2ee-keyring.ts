@@ -54,7 +54,7 @@ import {
   type MemberChain,
   type MemberChainEntryV1,
   type MemberKemKey,
-  type MemberKeyBundleV1,
+  type MemberBundle,
   type MemberKeys,
   type ScopeKeyPackage,
   type ScopeKeyPackageOpenResult,
@@ -98,7 +98,7 @@ export type ScopeKeyFetchResult =
   | { readonly ok: true; readonly key: OpenedScopeKey }
   | { readonly ok: false; readonly reason: ScopeKeyFetchFailure };
 
-type P256PublicJwk = MemberKeyBundleV1['signingPublicJwk'];
+type P256PublicJwk = MemberBundle['signingPublicJwk'];
 
 export type KemRotationFailure =
   | 'member_lost'
@@ -152,10 +152,6 @@ function keyOf(scopeId: string, epoch: number): string {
 }
 
 /** The member's signing key pair, as core signs with it. */
-function signingKey({ keys }: DeviceMemberSession): SealingKey['sender'] {
-  return { signingPublicJwk: keys.signing.publicJwk, signingPrivateKey: keys.signing.privateKey };
-}
-
 export class DeviceMemberKeyring implements SealedScopeKeyring {
   #session: DeviceMemberSession | undefined;
   readonly #keys = new Map<string, OpenedScopeKey>();
@@ -371,7 +367,7 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
       return undefined;
     }
     const now = current.chain.head!;
-    return { scopeKey: key, epoch, sender: signingKey(current), chainHead: { seq: now.seq, hash: now.hash } };
+    return { scopeKey: key, epoch, sender: current.keys.signer, chainHead: { seq: now.seq, hash: now.hash } };
   }
 
   /**
@@ -397,7 +393,7 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
     }
     const epoch = await this.#nextEpoch(scopeId, minEpoch);
     if (epoch === undefined) return;
-    const sender = signingKey(session);
+    const sender = session.keys.signer;
     const scopeKey = ScopeKey.generate();
     try {
       const packages = await Promise.all(recipients.map((recipient) => scopeKey.wrap({ tenantId: this.options.tenantId, scopeId, epoch }, recipient, sender)));
@@ -524,7 +520,7 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
       if (current.kemEpoch === next.epoch && sameJwk(current.kemPublicJwk, next.publicJwk)) return undefined;
       if (current.kemEpoch !== next.epoch - 1) return 'kem_epoch_unknown';
       if (attempt === 2) return 'rotate_entry_invalid';
-      const appended = await session.chain.append({ op: 'rotate', kemPublicJwk: next.publicJwk, kemEpoch: next.epoch }, signingKey(session));
+      const appended = await session.chain.append({ op: 'rotate', kemPublicJwk: next.publicJwk, kemEpoch: next.epoch }, session.keys.signer);
       if (!appended.ok) return 'rotate_entry_invalid';
       try {
         await this.options.client.appendChain([appended.entry], this.#requestSignal());

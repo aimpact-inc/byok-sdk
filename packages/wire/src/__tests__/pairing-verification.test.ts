@@ -10,8 +10,9 @@ import { inspect } from 'node:util';
 import { describe, expect, it } from 'vitest';
 
 import { ByokCoreError } from '@byok-sdk/kernel';
-import { canonicalizeJson } from '../attestation';
+import { canonicalizeJson, type JsonObject } from '../attestation';
 import type { P256PublicJwk } from '../sealed-payload/primitives';
+import type { MemberBundle } from '../sealed-payload/member-bundle';
 import { PairingVerification } from '../sealed-payload/pairing-verification';
 
 /** The secret bytes in hexadecimal, and their text. */
@@ -22,6 +23,7 @@ const VECTORS = [
   { hex: '00'.repeat(16), text: 'A'.repeat(26) },
 ];
 
+// A made-up bundle: a MAC covers the text of a bundle and checks nothing in it.
 const device = {
   v: 1 as const,
   memberId: 'A'.repeat(43),
@@ -30,7 +32,7 @@ const device = {
   kemEpoch: 1,
   kemSig: 'A'.repeat(86),
   deviceId: 'device-1',
-};
+} as unknown as MemberBundle;
 
 function expectInvalid(run: () => unknown): void {
   try {
@@ -51,7 +53,7 @@ describe('pairing verification secret', () => {
   });
 
   it('reads and writes RFC 4648 base32 without padding', async () => {
-    const data = `byok-pairing-device-mac-v1\n${canonicalizeJson({ tenantId: 'tenant-1', deviceId: 'device-1', member: device })}`;
+    const data = `byok-pairing-device-mac-v1\n${canonicalizeJson({ tenantId: 'tenant-1', deviceId: 'device-1', member: device as unknown as JsonObject })}`;
     for (const { hex, text } of VECTORS) {
       const verification = PairingVerification.fromSecretText(text);
       expect(verification.secretText()).toBe(text);

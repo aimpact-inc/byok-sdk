@@ -18,7 +18,7 @@ import { z } from 'zod';
 import { canonicalizeJsonBytes } from '../attestation.js';
 import type { WebCryptoKey } from '../webcrypto.js';
 import { safeParseTotal } from '../total-parse.js';
-import { deriveMemberId, MEMBER_ID_PATTERN } from './member-chain.js';
+import { deriveMemberId, MEMBER_ID_PATTERN, type MemberId } from './member-chain.js';
 import {
   P256PublicJwkSchema,
   base64UrlBytes,
@@ -37,9 +37,17 @@ export const MEMBER_KEY_BUNDLE_VERSION = 1;
 /** Prepended to the canonical KEM statement, so `kemSig` never verifies as another signed object. */
 export const MEMBER_KEM_DOMAIN_PREFIX = 'byok-member-kem-v1\n';
 
-export interface MemberKeyBundleV1 {
+declare const verified: unique symbol;
+
+/**
+ * The public half of a member. A value of this type was verified: the id
+ * belongs to the signing key, and the member itself signed its KEM key and
+ * epoch. The mark is only in the type, so its JSON is the wire form.
+ */
+export interface MemberBundle {
+  readonly [verified]: true;
   readonly v: typeof MEMBER_KEY_BUNDLE_VERSION;
-  readonly memberId: string;
+  readonly memberId: MemberId;
   readonly signingPublicJwk: P256PublicJwk;
   readonly kemPublicJwk: P256PublicJwk;
   readonly kemEpoch: number;
@@ -53,7 +61,7 @@ export const KemEpochSchema = z.number().int().positive().max(Number.MAX_SAFE_IN
 export const KemSigSchema = base64UrlBytes(64);
 
 /** @internal The strict bundle shape. Shared with `pairing-verification.ts`. */
-export const MemberKeyBundleV1Schema = z.strictObject({
+export const MemberBundleSchema = z.strictObject({
   v: z.literal(MEMBER_KEY_BUNDLE_VERSION),
   memberId: z.string().regex(MEMBER_ID_PATTERN),
   signingPublicJwk: P256PublicJwkSchema,
@@ -63,7 +71,7 @@ export const MemberKeyBundleV1Schema = z.strictObject({
   deviceId: z.string().min(1).optional(),
 });
 
-/** The caller data of `createMemberKeyBundle`, read once. The private key is kept as given; `ecdsaSign` checks it. */
+/** The caller data of `createMemberBundle`, read once. The private key is kept as given; `ecdsaSign` checks it. */
 const CreateInputSchema = z.object({
   signingPublicJwk: P256PublicJwkSchema,
   signingPrivateKey: z.custom<WebCryptoKey>(),
@@ -95,7 +103,7 @@ export async function signMemberKem(
   return ecdsaSign(signer.signingPublicJwk, signer.signingPrivateKey, memberKemSigningInput(memberId, kemPublicJwk, kemEpoch));
 }
 
-export interface CreateMemberKeyBundleInput {
+export interface CreateMemberBundleInput {
   readonly signingPublicJwk: P256PublicJwk;
   readonly signingPrivateKey: WebCryptoKey;
   readonly kemPublicJwk: P256PublicJwk;
@@ -104,7 +112,7 @@ export interface CreateMemberKeyBundleInput {
 }
 
 /** Build a bundle: derive the member id and sign the KEM statement. Bad input throws `sealed_secret_invalid`. */
-export async function createMemberKeyBundle(input: CreateMemberKeyBundleInput): Promise<MemberKeyBundleV1> {
+export async function createMemberBundle(input: CreateMemberBundleInput): Promise<MemberBundle> {
   const parsed = safeParseTotal(CreateInputSchema, input);
   if (!parsed.success) throw invalidInput('Member key bundle input is invalid');
   const { signingPublicJwk, signingPrivateKey, kemPublicJwk, kemEpoch, deviceId } = parsed.data;
@@ -118,7 +126,7 @@ export async function createMemberKeyBundle(input: CreateMemberKeyBundleInput): 
     kemEpoch,
     kemSig,
     ...(deviceId === undefined ? {} : { deviceId }),
-  };
+  } as MemberBundle;
 }
 
 /** Both keys are points on P-256, and the KEM key is not the signing key. */
@@ -157,8 +165,8 @@ export async function verifyMemberKem(
  * verifies. Returns `undefined` for anything else; it never throws for
  * hostile input.
  */
-export async function parseMemberKeyBundle(value: unknown): Promise<MemberKeyBundleV1 | undefined> {
-  const parsed = safeParseTotal(MemberKeyBundleV1Schema, value);
+export async function parseMemberBundle(value: unknown): Promise<MemberBundle | undefined> {
+  const parsed = safeParseTotal(MemberBundleSchema, value);
   if (!parsed.success) return undefined;
   const bundle = parsed.data;
   try {
@@ -167,5 +175,5 @@ export async function parseMemberKeyBundle(value: unknown): Promise<MemberKeyBun
     return undefined;
   }
   if (!(await verifyMemberKem(bundle, bundle))) return undefined;
-  return bundle;
+  return bundle as unknown as MemberBundle;
 }

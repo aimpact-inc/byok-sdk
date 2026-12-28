@@ -12,7 +12,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { ByokCoreError } from '@byok-sdk/kernel';
-import { createMemberKeyBundle, parseMemberKeyBundle, verifyMemberKem, type MemberKeyBundleV1 } from '../sealed-payload/member-bundle';
+import { createMemberBundle, parseMemberBundle, verifyMemberKem, type MemberBundle } from '../sealed-payload/member-bundle';
 import { memberChainEntryHash, signMemberChainEntry, verifyMemberChainEntry, type MemberChainEntryV1 } from '../sealed-payload/member-chain';
 import { MemberChain } from '../sealed-payload/member-chain-walk';
 import { memberApprovalCode } from '../sealed-payload/member-fingerprint';
@@ -150,9 +150,9 @@ async function p256Pair(name: 'ECDSA' | 'ECDH'): Promise<{ publicJwk: P256Public
   return { publicJwk: { kty: 'EC', crv: 'P-256', x: jwk.x!, y: jwk.y! }, privateKey: pair.privateKey };
 }
 
-async function newMember(deviceId?: string): Promise<{ bundle: MemberKeyBundleV1; signing: { publicJwk: P256PublicJwk; privateKey: WebCryptoKey } }> {
+async function newMember(deviceId?: string): Promise<{ bundle: MemberBundle; signing: { publicJwk: P256PublicJwk; privateKey: WebCryptoKey } }> {
   const signing = await p256Pair('ECDSA');
-  const bundle = await createMemberKeyBundle({
+  const bundle = await createMemberBundle({
     signingPublicJwk: signing.publicJwk,
     signingPrivateKey: signing.privateKey,
     kemPublicJwk: (await p256Pair('ECDH')).publicJwk,
@@ -190,8 +190,8 @@ const genesisWith = (subject: object) => ({ ...ENTRY, op: 'add', subject, sig: '
 
 /** E2 builders: each returns or throws a `ByokCoreError`. */
 const E2_BUILDERS: Record<string, (hostile: object) => unknown> = {
-  'createMemberKeyBundle signingPublicJwk': (h) => createMemberKeyBundle({ signingPublicJwk: h as never, signingPrivateKey: client.signing.privateKey, kemPublicJwk: JWK, kemEpoch: 1 }),
-  'createMemberKeyBundle kemPublicJwk': (h) => createMemberKeyBundle({ signingPublicJwk: client.signing.publicJwk, signingPrivateKey: client.signing.privateKey, kemPublicJwk: h as never, kemEpoch: 1 }),
+  'createMemberBundle signingPublicJwk': (h) => createMemberBundle({ signingPublicJwk: h as never, signingPrivateKey: client.signing.privateKey, kemPublicJwk: JWK, kemEpoch: 1 }),
+  'createMemberBundle kemPublicJwk': (h) => createMemberBundle({ signingPublicJwk: client.signing.publicJwk, signingPrivateKey: client.signing.privateKey, kemPublicJwk: h as never, kemEpoch: 1 }),
   'memberFingerprint signingPublicJwk': (h) => memberFingerprint({ tenantId: 'tenant-1', signingPublicJwk: h as never }),
   'memberApprovalCode first': (h) => memberApprovalCode('tenant-1', h as never, client.signing.publicJwk),
   'PairingVerification.deviceMac member': (h) => PV.deviceMac({ tenantId: 'tenant-1', member: h as never }),
@@ -202,8 +202,8 @@ const E2_BUILDERS: Record<string, (hostile: object) => unknown> = {
 
 /** E2 receivers that never throw: each returns its failure value for every hostile object. */
 const E2_RECEIVERS: Record<string, readonly [(hostile: object) => Promise<unknown>, (result: unknown) => boolean]> = {
-  'parseMemberKeyBundle value': [(h) => parseMemberKeyBundle(h), (r) => r === undefined],
-  'parseMemberKeyBundle signingPublicJwk': [(h) => parseMemberKeyBundle({ ...device.bundle, signingPublicJwk: h }), (r) => r === undefined],
+  'parseMemberBundle value': [(h) => parseMemberBundle(h), (r) => r === undefined],
+  'parseMemberBundle signingPublicJwk': [(h) => parseMemberBundle({ ...device.bundle, signingPublicJwk: h }), (r) => r === undefined],
   'verifyMemberKem member': [(h) => verifyMemberKem(h as never, device.bundle), (r) => r === false],
   'verifyMemberKem kem': [(h) => verifyMemberKem(device.bundle, h as never), (r) => r === false],
   'verifyMemberKem kemPublicJwk': [(h) => verifyMemberKem(device.bundle, { ...device.bundle, kemPublicJwk: h as never }), (r) => r === false],
@@ -250,7 +250,7 @@ const clientMacInput = { member: client.bundle, chainHead: HEAD };
 
 /** Each E2 export, its valid input, and the fields to make hostile. Receivers must not throw at all. */
 const E2_FIELDS: readonly { readonly name: string; readonly base: object; readonly fields: readonly string[]; readonly receiver: boolean; readonly call: (input: object) => unknown }[] = [
-  { name: 'createMemberKeyBundle', base: createInput, fields: Object.keys(createInput), receiver: false, call: (i) => createMemberKeyBundle(i as never) },
+  { name: 'createMemberBundle', base: createInput, fields: Object.keys(createInput), receiver: false, call: (i) => createMemberBundle(i as never) },
   { name: 'memberFingerprint', base: fingerprintInput, fields: Object.keys(fingerprintInput), receiver: false, call: (i) => memberFingerprint(i as never) },
   { name: 'memberFingerprint signingPublicJwk', base: client.signing.publicJwk, fields: ['x', 'y'], receiver: false, call: (i) => memberFingerprint({ tenantId: 'tenant-1', signingPublicJwk: i as never }) },
   { name: 'memberApprovalCode first', base: client.signing.publicJwk, fields: ['x', 'y'], receiver: false, call: (i) => memberApprovalCode('tenant-1', i as never, device.signing.publicJwk) },

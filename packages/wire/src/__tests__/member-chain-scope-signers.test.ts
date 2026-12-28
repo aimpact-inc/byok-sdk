@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { JsonObject } from '../attestation';
-import { createMemberKeyBundle, type MemberKeyBundleV1 } from '../sealed-payload/member-bundle';
+import { createMemberBundle, type MemberBundle } from '../sealed-payload/member-bundle';
 import { memberChainEntryHash, signMemberChainEntry, type MemberChainEntryV1, type MemberChainOp } from '../sealed-payload/member-chain';
 import { MemberChain } from '../sealed-payload/member-chain-walk';
 import type { P256PublicJwk } from '../sealed-payload/primitives';
@@ -15,7 +15,7 @@ import type { WebCryptoKey } from '../webcrypto';
 const TENANT = 'tenant-1';
 
 interface Member {
-  readonly bundle: MemberKeyBundleV1;
+  readonly bundle: MemberBundle;
   readonly signingPrivateKey: WebCryptoKey;
 }
 
@@ -31,7 +31,7 @@ async function p256Pair(use: 'sign' | 'kem'): Promise<{ publicJwk: P256PublicJwk
 
 async function newMember(deviceId?: string): Promise<Member> {
   const signing = await p256Pair('sign');
-  const bundle = await createMemberKeyBundle({
+  const bundle = await createMemberBundle({
     signingPublicJwk: signing.publicJwk,
     signingPrivateKey: signing.privateKey,
     kemPublicJwk: (await p256Pair('kem')).publicJwk,
@@ -41,7 +41,7 @@ async function newMember(deviceId?: string): Promise<Member> {
   return { bundle, signingPrivateKey: signing.privateKey };
 }
 
-function bundleJson(bundle: MemberKeyBundleV1): JsonObject {
+function bundleJson(bundle: MemberBundle): JsonObject {
   return JSON.parse(JSON.stringify(bundle)) as JsonObject;
 }
 

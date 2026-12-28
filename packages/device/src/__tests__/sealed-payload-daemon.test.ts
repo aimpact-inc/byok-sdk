@@ -12,13 +12,11 @@ import { promises as fs, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  type MemberKeyBundleV1,
+  type MemberBundle,
   type SealedBinding,
   type SealedCategory,
   type ScopeKey,
-  createMemberKeyBundle,
-  generateMemberKeyRecord,
-  openMemberKeyRecord,
+  MemberKeys,
   openSealedContent,
   sealContent,
 } from '@byok-sdk/wire/sealed-payload';
@@ -161,10 +159,8 @@ async function makeStale(member: ScopeMember, device: { readonly memberId: strin
 
 /** A member bundle of another device, added to the chain by the web client. */
 async function otherDevice(member: ScopeMember) {
-  const keys = (await openMemberKeyRecord(await generateMemberKeyRecord({ tenantId: TENANT, deviceId: 'device-other' })))!;
-  const bundle = await createMemberKeyBundle({
-    signingPublicJwk: keys.signing.publicJwk, signingPrivateKey: keys.signing.privateKey, kemPublicJwk: keys.kem.publicJwk, kemEpoch: keys.kem.epoch, deviceId: 'device-other',
-  });
+  const keys = await MemberKeys.generate({ tenantId: TENANT, deviceId: 'device-other' });
+  const bundle = await keys.bundle();
   await member.web.append('add', { member: bundle });
   return bundle;
 }
@@ -180,12 +176,12 @@ function binding(family: MessageType, direction: SealedBinding['direction'], ide
 
 /** The web client's signing key, as core seals with it. */
 function signerOf({ web }: ScopeMember) {
-  return { signingPublicJwk: web.keys.signing.publicJwk, signingPrivateKey: web.keys.signing.privateKey };
+  return web.keys.signer;
 }
 
 /** The signing key of a member, from the chain the Host holds. */
-function chainSigningKey(memberId: unknown): MemberKeyBundleV1['signingPublicJwk'] {
-  const added = (server!.e2ee.chain as { op: string; subject: { member?: MemberKeyBundleV1 } }[]).find((entry) => entry.op === 'add' && entry.subject.member?.memberId === memberId);
+function chainSigningKey(memberId: unknown): MemberBundle['signingPublicJwk'] {
+  const added = (server!.e2ee.chain as { op: string; subject: { member?: MemberBundle } }[]).find((entry) => entry.op === 'add' && entry.subject.member?.memberId === memberId);
   return added!.subject.member!.signingPublicJwk;
 }
 

@@ -26,7 +26,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import type { JsonObject } from '../attestation';
-import { createMemberKeyBundle, memberKemSigningInput, type MemberKeyBundleV1 } from '../sealed-payload/member-bundle';
+import { createMemberBundle, memberKemSigningInput, type MemberBundle } from '../sealed-payload/member-bundle';
 import { deriveMemberId, memberChainEntryHash, signMemberChainEntry } from '../sealed-payload/member-chain';
 import { memberApprovalCode } from '../sealed-payload/member-fingerprint';
 import { memberFingerprint } from './support/member-fingerprint';
@@ -68,7 +68,7 @@ async function buildVectors(): Promise<MemberRulesVectors> {
   for (const [name, deviceId] of [['client', undefined], ['device', 'device-vector-1'], ['stranger', undefined]] as const) {
     const signing = keyPair(`${name}-signing`);
     const kem = keyPair(`${name}-kem`);
-    const bundle = await createMemberKeyBundle({
+    const bundle = await createMemberBundle({
       signingPublicJwk: vectorPublicJwk(signing),
       signingPrivateKey: await signingKey(signing),
       kemPublicJwk: vectorPublicJwk(kem),
@@ -112,8 +112,8 @@ async function buildVectors(): Promise<MemberRulesVectors> {
   const pv = labelBytes('pv').subarray(0, 16);
   const verification = PairingVerification.fromSecretText(VECTOR_PAIRING_SECRET);
   const chainHead = { seq: 2, hash: addHash };
-  const deviceBundle = device.bundle as unknown as MemberKeyBundleV1;
-  const clientBundle = client.bundle as unknown as MemberKeyBundleV1;
+  const deviceBundle = device.bundle as unknown as MemberBundle;
+  const clientBundle = client.bundle as unknown as MemberBundle;
   const vectors = {
     note: 'Member rule vectors (#654 E2b; decisions 10a, 11a, 11b). Regenerate with BYOK_CORE_UPDATE_GOLDEN=1 bun run --filter @byok-sdk/core test. A diff in a deterministic field is a breaking change. kemSig and chain signatures are random at generation, so they are verify-only. All keys derive from public labels and are test values only.',
     tenantId: TENANT,

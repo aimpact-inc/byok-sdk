@@ -44,7 +44,7 @@
  *
  * Op rules:
  *
- * - `add` `{ member }`: a valid bundle (`parseMemberKeyBundle`) of a member
+ * - `add` `{ member }`: a valid bundle (`parseMemberBundle`) of a member
  *   that is not current and was never removed. A removed member id is final;
  *   a re-paired device is a new member (§7.5).
  * - `remove` `{ memberId }`: a current member. A member may remove itself,
@@ -67,10 +67,10 @@ import { safeParseTotal } from '../total-parse.js';
 import {
   KemEpochSchema,
   KemSigSchema,
-  parseMemberKeyBundle,
+  parseMemberBundle,
   signMemberKem,
   verifyMemberKem,
-  type MemberKeyBundleV1,
+  type MemberBundle,
 } from './member-bundle.js';
 import { MEMBER_CHAIN_VERSION, MEMBER_ID_PATTERN, deriveMemberId, signMemberChainEntry, verifyMemberChainEntry, type MemberChainEntryV1 } from './member-chain.js';
 import { P256PublicJwkSchema, type P256PublicJwk } from './primitives.js';
@@ -93,7 +93,7 @@ export interface MemberChainHead {
 
 /** The change of a new entry. */
 export type MemberChange =
-  | { readonly op: 'add'; readonly member: MemberKeyBundleV1 }
+  | { readonly op: 'add'; readonly member: MemberBundle }
   | { readonly op: 'remove'; readonly memberId: string }
   /** The signer's own next KEM key. */
   | { readonly op: 'rotate'; readonly kemPublicJwk: P256PublicJwk; readonly kemEpoch: number }
@@ -152,7 +152,7 @@ interface WalkState {
   readonly tenantId: string;
   /** The entry hash of each `seq`, so the one of `seq` 1 is first. */
   readonly hashes: string[];
-  readonly members: Map<string, MemberKeyBundleV1>;
+  readonly members: Map<string, MemberBundle>;
   /** The position of each removal. */
   readonly removed: Map<string, number>;
   /** Every policy that a scope had, oldest first. A shred keeps them. */
@@ -276,12 +276,12 @@ export class MemberChain {
   }
 
   /** A current member with its current KEM key. */
-  member(memberId: string): MemberKeyBundleV1 | undefined {
+  member(memberId: string): MemberBundle | undefined {
     return this.#state.members.get(memberId);
   }
 
   /** The current members in the order of their ids. */
-  members(): readonly MemberKeyBundleV1[] {
+  members(): readonly MemberBundle[] {
     return [...this.#state.members.keys()].sort().map((memberId) => this.#state.members.get(memberId)!);
   }
 
@@ -323,7 +323,7 @@ export class MemberChain {
   }
 
   /** The members that get the key of a scope: those of its policy that are still current. */
-  recipients(scopeId: string): readonly MemberKeyBundleV1[] {
+  recipients(scopeId: string): readonly MemberBundle[] {
     return (this.scope(scopeId)?.members ?? []).flatMap((memberId) => this.member(memberId) ?? []);
   }
 }
@@ -347,10 +347,10 @@ async function subjectOf(change: MemberChange, signerId: string, signer: MemberS
 }
 
 /** The genesis signer: the subject of a self-signed `add`, only from the empty chain (11a). */
-async function genesisSigner(state: WalkState, raw: unknown, signer: string): Promise<MemberKeyBundleV1 | undefined> {
+async function genesisSigner(state: WalkState, raw: unknown, signer: string): Promise<MemberBundle | undefined> {
   if (state.hashes.length > 0) return undefined;
   const entry = safeParseTotal(GenesisSchema, raw);
-  const member = entry.success ? await parseMemberKeyBundle(entry.data.subject.member) : undefined;
+  const member = entry.success ? await parseMemberBundle(entry.data.subject.member) : undefined;
   return member !== undefined && member.memberId === signer ? member : undefined;
 }
 
@@ -413,7 +413,7 @@ async function applySubject(state: WalkState, entry: MemberChainEntryV1): Promis
   switch (entry.op) {
     case 'add': {
       const subject = safeParseTotal(AddSubjectSchema, entry.subject);
-      const member = subject.success ? await parseMemberKeyBundle(subject.data.member) : undefined;
+      const member = subject.success ? await parseMemberBundle(subject.data.member) : undefined;
       if (member === undefined || state.members.has(member.memberId) || state.removed.has(member.memberId)) return false;
       state.members.set(member.memberId, member);
       return true;
@@ -486,7 +486,7 @@ export interface MemberChainAnchorInput {
   /** The whole chain, from the genesis entry (seq 1). */
   readonly entries: readonly unknown[];
   /** This member's own bundle, exactly as it was approved. */
-  readonly self: MemberKeyBundleV1;
+  readonly self: MemberBundle;
   /** The approver's signing key, pinned out of band: by the pv MAC or by the two-way fingerprint (10a). */
   readonly approverSigningPublicJwk: P256PublicJwk;
   /**

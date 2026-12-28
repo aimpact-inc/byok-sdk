@@ -28,13 +28,18 @@ import { z } from 'zod';
 import { canonicalizeJson } from '../attestation.js';
 import { safeParseTotal } from '../total-parse.js';
 import {
+  generateEcdhP256KeyPair,
   generateEcdhP256PrivateJwk,
+  generateEcdsaP256KeyPair,
   generateEcdsaP256PrivateJwk,
   importEcdhP256PrivateKeyJwk,
   importEcdsaP256PrivateKeyJwk,
   type WebCryptoKey,
 } from '../webcrypto.js';
+import { createMemberBundle, type MemberBundle } from './member-bundle.js';
+import { deriveMemberId, type MemberId } from './member-chain.js';
 import { P256PublicJwkSchema, base64UrlBytes, invalidInput, type P256PublicJwk } from './primitives.js';
+import type { MemberSigner } from './scope-key.js';
 
 export const MEMBER_KEY_RECORD_VERSION = 1;
 
@@ -47,14 +52,53 @@ export interface MemberKeyBinding {
   readonly deviceId?: string;
 }
 
-export interface MemberKeys {
+/** The parts of {@link MemberKeys}. A browser can keep them as they are, because no private key in them is extractable. */
+export interface MemberKeyParts {
   readonly binding: MemberKeyBinding;
   /** Signs chain entries and key packages. The private key is not extractable. */
   readonly signing: { readonly publicJwk: P256PublicJwk; readonly privateKey: WebCryptoKey };
   /** Opens key packages. The private key is not extractable. `epoch` starts at 1. */
   readonly kem: MemberKemKey;
   /** The KEM key of a rotation that has begun and not finished, at `kem.epoch + 1`. */
-  readonly nextKem?: MemberKemKey;
+  readonly nextKem?: MemberKemKey | undefined;
+}
+
+/** The keys of one member. */
+export class MemberKeys implements MemberKeyParts {
+  readonly binding: MemberKeyBinding;
+  readonly signing: MemberKeyParts['signing'];
+  readonly kem: MemberKemKey;
+  readonly nextKem: MemberKemKey | undefined;
+
+  constructor({ binding, signing, kem, nextKem }: MemberKeyParts) {
+    this.binding = binding;
+    this.signing = signing;
+    this.kem = kem;
+    this.nextKem = nextKem;
+  }
+
+  /** A new member whose private keys never leave WebCrypto. A device that stores them as text uses {@link generateMemberKeyRecord}. */
+  static async generate(binding: MemberKeyBinding): Promise<MemberKeys> {
+    const [signing, kem] = await Promise.all([generateEcdsaP256KeyPair(), generateEcdhP256KeyPair()]);
+    return new MemberKeys({ binding: parseBinding(binding), signing, kem: { epoch: 1, ...kem } });
+  }
+
+  /** What signs in the name of this member. */
+  get signer(): MemberSigner {
+    return { signingPublicJwk: this.signing.publicJwk, signingPrivateKey: this.signing.privateKey };
+  }
+
+  id(): Promise<MemberId> {
+    return deriveMemberId(this.signing.publicJwk);
+  }
+
+  /** The bundle with the current KEM key. */
+  bundle(): Promise<MemberBundle> {
+    const { deviceId } = this.binding;
+    return createMemberBundle({
+      ...this.signer, kemPublicJwk: this.kem.publicJwk, kemEpoch: this.kem.epoch, ...(deviceId === undefined ? {} : { deviceId }),
+    });
+  }
 }
 
 export interface MemberKemKey {
@@ -97,15 +141,20 @@ type MemberKeyRecordV1 = z.infer<typeof MemberKeyRecordV1Schema>;
 
 const BindingSchema = z.object({ tenantId: z.string().min(1), deviceId: z.string().min(1).optional() });
 
+function parseBinding(binding: MemberKeyBinding): MemberKeyBinding {
+  const parsed = safeParseTotal(BindingSchema, binding);
+  if (!parsed.success) throw invalidInput('Member key binding is invalid');
+  const { tenantId, deviceId } = parsed.data;
+  return deviceId === undefined ? { tenantId } : { tenantId, deviceId };
+}
+
 /**
  * A new member's record for `binding`: a fresh signing key and a fresh KEM
  * key at epoch 1, as one canonical JSON text. The text holds both private
  * scalars; only the member's own custody stores it.
  */
 export async function generateMemberKeyRecord(binding: MemberKeyBinding): Promise<string> {
-  const parsed = safeParseTotal(BindingSchema, binding);
-  if (!parsed.success) throw invalidInput('Member key binding is invalid');
-  const { tenantId, deviceId } = parsed.data;
+  const { tenantId, deviceId } = parseBinding(binding);
   return canonicalizeJson({
     v: MEMBER_KEY_RECORD_VERSION,
     tenantId,
@@ -143,9 +192,8 @@ export async function openMemberKeyRecord(text: unknown): Promise<MemberKeys | u
   try {
     const signing = await importSigningKey(record.signingJwk);
     const kem = { epoch: record.kemEpoch, ...(await importKemKey(record.kemJwk)) };
-    const binding = record.deviceId === undefined ? { tenantId: record.tenantId } : { tenantId: record.tenantId, deviceId: record.deviceId };
-    if (record.nextKem === undefined) return { binding, signing, kem };
-    return { binding, signing, kem, nextKem: { epoch: record.nextKem.epoch, ...(await importKemKey(record.nextKem.jwk)) } };
+    const nextKem = record.nextKem === undefined ? undefined : { epoch: record.nextKem.epoch, ...(await importKemKey(record.nextKem.jwk)) };
+    return new MemberKeys({ binding: parseBinding(record), signing, kem, nextKem });
   } catch {
     return undefined;
   }

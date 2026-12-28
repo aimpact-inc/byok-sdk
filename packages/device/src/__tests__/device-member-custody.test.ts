@@ -7,7 +7,6 @@
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import {
   PairingVerification,
-  createMemberKeyBundle,
   deriveMemberId,
 } from '@byok-sdk/wire/sealed-payload';
 import { promises as fs } from 'node:fs';
@@ -402,10 +401,7 @@ describe('DeviceMemberRecords', () => {
     const { stateStore, records } = makeRecords();
     // A bundle that parses, so each refusal below is the rule it names.
     const keys = await records.keys.loadOrCreate(DEVICE);
-    const member = await createMemberKeyBundle({
-      signingPublicJwk: keys.signing.publicJwk, signingPrivateKey: keys.signing.privateKey,
-      kemPublicJwk: keys.kem.publicJwk, kemEpoch: keys.kem.epoch, deviceId: DEVICE.deviceId,
-    });
+    const member = await keys.bundle();
     const anchor = { approverSigningPublicJwk: keys.signing.publicJwk, entry: { seq: 1, hash: `sha256:${'0'.repeat(64)}` } };
     stateStore.value = JSON.stringify({ v: 1, ...DEVICE, member, anchor, head: anchor.entry });
     expect((await records.readState())?.anchor).toEqual(anchor);

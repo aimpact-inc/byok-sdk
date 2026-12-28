@@ -26,8 +26,8 @@ import { canonicalizeJsonBytes } from '../attestation.js';
 import { safeParseTotal } from '../total-parse.js';
 import { hmacSha256Verify } from '../webcrypto.js';
 import { WIRE_CONTENT_HASH_PATTERN } from '../wire-scalars.js';
-import type { MemberKeyBundleV1 } from './member-bundle.js';
-import { MemberKeyBundleV1Schema } from './member-bundle.js';
+import type { MemberBundle } from './member-bundle.js';
+import { MemberBundleSchema } from './member-bundle.js';
 import {
   base64UrlBytes,
   concat,
@@ -97,12 +97,12 @@ const PairingMacSchema = base64UrlBytes(32);
 export interface DeviceMacInput {
   readonly tenantId: string;
   /** The device's own bundle. It names the device id. */
-  readonly member: MemberKeyBundleV1;
+  readonly member: MemberBundle;
 }
 
 export interface ClientMacInput {
   /** The client's own bundle. A client bundle has no `deviceId`. */
-  readonly member: MemberKeyBundleV1;
+  readonly member: MemberBundle;
   /** The chain head after the client signed `add(device)`. */
   readonly chainHead: { readonly seq: number; readonly hash: string };
 }
@@ -113,9 +113,9 @@ const ChainHeadSchema = z.strictObject({
 });
 
 /** The caller data of the two MAC inputs, read once into plain values. */
-const DeviceMacInputSchema = z.object({ tenantId: z.string().min(1), member: MemberKeyBundleV1Schema });
+const DeviceMacInputSchema = z.object({ tenantId: z.string().min(1), member: MemberBundleSchema });
 const ExpectedDeviceSchema = z.object({ deviceId: z.string().min(1) });
-const ClientMacInputSchema = z.object({ member: MemberKeyBundleV1Schema, chainHead: ChainHeadSchema });
+const ClientMacInputSchema = z.object({ member: MemberBundleSchema, chainHead: ChainHeadSchema });
 
 function deviceMacInput(input: DeviceMacInput, expected?: { readonly deviceId: string }): Bytes {
   const parsed = safeParseTotal(DeviceMacInputSchema, input);
@@ -186,7 +186,7 @@ export class PairingVerification {
 
   /**
    * Check a received device MAC. `deviceId` is the one that the caller
-   * expects. Parse the bundle with `parseMemberKeyBundle` first. Returns
+   * expects. Parse the bundle with `parseMemberBundle` first. Returns
    * `false` for a wrong or malformed MAC, or a bundle of another device.
    */
   async verifyDeviceMac(input: DeviceMacInput & { readonly deviceId: string }, mac: unknown): Promise<boolean> {
@@ -199,7 +199,7 @@ export class PairingVerification {
   }
 
   /**
-   * Check a received client MAC. Parse the bundle with `parseMemberKeyBundle`
+   * Check a received client MAC. Parse the bundle with `parseMemberBundle`
    * first. Returns `false` for a wrong or malformed MAC, a device bundle, or a
    * malformed chain head.
    */

@@ -1,19 +1,17 @@
 /** Example-private browser member. Private CryptoKeys and pairing secrets live only in this tab. */
-import { type WebCryptoKey, generateEcdhP256KeyPair, generateEcdsaP256KeyPair } from '@byok-sdk/wire/crypto';
 import {
   type MemberChainEntryV1,
   type MemberChange,
-  type MemberKeyBundleV1,
-  type MemberSigner,
+  type MemberBundle,
   MemberChain,
+  MemberKeys,
   ScopeKey,
   PairingVerification,
   SealedContentHeaderV2Schema,
-  createMemberKeyBundle,
   memberApprovalCode,
   openScopeKeyPackage,
   openSealedContent,
-  parseMemberKeyBundle,
+  parseMemberBundle,
   sealContent,
 } from '@byok-sdk/wire/sealed-payload';
 import type { ByokCloud } from '@byok-sdk/host';
@@ -26,12 +24,10 @@ export type BrowserTaskTemplate = Pick<Parameters<ByokCloud['submitSealedAgentEx
   payload: Omit<Parameters<ByokCloud['submitSealedAgentExecution']>[1]['payload'], 'sealed' | 'sealing'>;
 };
 export type MemberTransport = MemberCloud & { ciphertext(tenant: Tenant, taskId: string): Promise<Uint8Array> };
-type PublicJwk = MemberKeyBundleV1['signingPublicJwk'];
 export class MemberFailure extends Error {
   constructor(reason: string, readonly scopeKey?: 'absent') { super(reason); }
 }
 function refuse(reason: string): never { throw new MemberFailure(reason); }
-type CryptoKey = WebCryptoKey;
 export const sha256 = async (bytes: Uint8Array): Promise<string> =>
   Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(bytes))), b => b.toString(16).padStart(2, '0')).join('');
 
@@ -67,19 +63,15 @@ export function memberTransport(bearer: string, request: typeof fetch = fetch): 
 export class BrowserMember {
   readonly #verification = PairingVerification.generate();
   #chain: MemberChain;
-  #pending: MemberKeyBundleV1 | undefined;
+  #pending: MemberBundle | undefined;
   #pinnedGenesis: string | undefined;
-  private constructor(readonly tenant: Tenant, readonly member: MemberKeyBundleV1,
-    readonly signing: { publicJwk: PublicJwk; privateKey: CryptoKey }, readonly kem: { publicJwk: PublicJwk; privateKey: CryptoKey },
+  private constructor(readonly tenant: Tenant, readonly keys: MemberKeys, readonly member: MemberBundle,
     private readonly host: MemberTransport) {
     this.#chain = MemberChain.empty(tenant);
   }
   static async create(tenant: string, host: MemberTransport): Promise<BrowserMember> {
-    const signing = await generateEcdsaP256KeyPair();
-    const kem = await generateEcdhP256KeyPair();
-    const member = await createMemberKeyBundle({ signingPublicJwk: signing.publicJwk, signingPrivateKey: signing.privateKey,
-      kemPublicJwk: kem.publicJwk, kemEpoch: 1 });
-    return new BrowserMember(tenant as Tenant, member, signing, kem, host);
+    const keys = await MemberKeys.generate({ tenantId: tenant });
+    return new BrowserMember(tenant as Tenant, keys, await keys.bundle(), host);
   }
   get chainLength(): number { return this.#chain.head?.seq ?? 0; }
   async start(productId: string): Promise<string> {
@@ -92,7 +84,7 @@ export class BrowserMember {
   async verifyDevice(deviceId: string): Promise<string> {
     this.#pending = undefined;
     const registration = await this.host.readMemberKeyRegistration(this.tenant, deviceId);
-    const device = await parseMemberKeyBundle(registration?.member);
+    const device = await parseMemberBundle(registration?.member);
     if (!device || !(await this.#verification.verifyDeviceMac({ tenantId: this.tenant, deviceId, member: device }, registration?.deviceMac))) {
       refuse('device_pairing_mac_invalid');
     }
@@ -114,7 +106,7 @@ export class BrowserMember {
   /** An existing tab approves another browser's public bundle after a two-screen comparison. */
   async compareBrowser(bundle: unknown): Promise<string> {
     this.#pending = undefined;
-    const member = await parseMemberKeyBundle(bundle);
+    const member = await parseMemberBundle(bundle);
     if (!member || member.deviceId !== undefined) refuse('browser_bundle_invalid');
     this.#pending = member;
     return memberApprovalCode(this.tenant, this.member.signingPublicJwk, member.signingPublicJwk);
@@ -128,7 +120,7 @@ export class BrowserMember {
   }
   /** New tabs pin an approver's public bundle only after comparing the displayed code on both screens. */
   async join(approver: unknown): Promise<void> {
-    const pinned = await parseMemberKeyBundle(approver);
+    const pinned = await parseMemberBundle(approver);
     if (!pinned || pinned.deviceId !== undefined || this.#pending?.memberId !== pinned.memberId) refuse('compare_approver_first');
     const entries = await this.#entries();
     const result = await MemberChain.fromAnchor({ tenantId: this.tenant, entries, self: this.member,
@@ -164,7 +156,7 @@ export class BrowserMember {
     const key = ScopeKey.generate();
     try {
       const packages = await Promise.all(this.#chain.recipients(scopeId).map(recipient =>
-        key.wrap({ tenantId: this.tenant, scopeId, epoch }, recipient, this.#signer)));
+        key.wrap({ tenantId: this.tenant, scopeId, epoch }, recipient, this.keys.signer)));
       await this.host.putScopeKeyPackages(this.tenant, { packages });
     } finally { key.wipe(); }
   }
@@ -172,9 +164,8 @@ export class BrowserMember {
     await this.refresh();
     await this.#append({ op: 'remove', memberId });
   }
-  get #signer(): MemberSigner { return { signingPublicJwk: this.signing.publicJwk, signingPrivateKey: this.signing.privateKey }; }
   async #append(change: MemberChange): Promise<void> {
-    const result = await this.#chain.append(change, this.#signer);
+    const result = await this.#chain.append(change, this.keys.signer);
     if (!result.ok) refuse(result.reason);
     await this.host.appendMemberChainEntries(this.tenant, { entries: [result.entry] });
     this.#chain = result.chain;
@@ -192,7 +183,7 @@ export class BrowserMember {
     try {
       const sealing = { scopeId, epoch, categories: ['task-input', 'task-output'] as const };
       const { header, ciphertext } = await sealContent({ scopeKey: key, scope: { id: scopeId, epoch }, chainHead: chain.head!,
-        sender: this.#signer,
+        sender: this.keys.signer,
         category: 'task-input', binding: { tenantId: this.tenant, family: 'task.offer',
           direction: 'server-to-daemon', identity: { taskId }, deviceId: template.deviceId, agentRef: template.payload.agentRef,
           categories: sealing.categories, notAfter: null }, plaintext: { instruction: canary }, maxContentLength: 2 * 1024 * 1024 });
@@ -208,7 +199,7 @@ export class BrowserMember {
     const pkg = packages.find(p => (keyId === undefined || p.keyId === keyId) && chain.member(p.sender) && policy?.members.includes(p.sender));
     if (!pkg) refuse('scope_key_missing');
     const opened = await openScopeKeyPackage({ package: pkg, expected: { tenantId: this.tenant, scopeId, epoch },
-      recipient: { memberId: this.member.memberId, kemPublicJwk: this.kem.publicJwk, kemPrivateKey: this.kem.privateKey, kemEpoch: 1 },
+      recipient: { memberId: this.member.memberId, kemPublicJwk: this.keys.kem.publicJwk, kemPrivateKey: this.keys.kem.privateKey, kemEpoch: this.keys.kem.epoch },
       senderSigningPublicJwk: chain.member(pkg.sender)!.signingPublicJwk });
     if (!opened.ok) refuse(opened.reason);
     return opened.scopeKey;

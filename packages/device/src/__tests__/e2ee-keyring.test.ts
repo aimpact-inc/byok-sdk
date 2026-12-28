@@ -10,13 +10,10 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  type MemberKeyBundleV1,
-  type MemberKeys,
+  type MemberBundle,
+  MemberKeys,
   type SealedContentHeaderV2,
   ScopeKey,
-  createMemberKeyBundle,
-  generateMemberKeyRecord,
-  openMemberKeyRecord,
   openScopeKeyPackage,
 } from '@byok-sdk/wire/sealed-payload';
 import { TENANT_ID_MAX_LENGTH } from '@byok-sdk/kernel/internal';
@@ -346,10 +343,8 @@ describe('device member keyring (E2d-2)', () => {
 
 /** A member bundle of another device, added by the web client. */
 async function otherDevice(web: E2eeWebClient) {
-  const keys = (await openMemberKeyRecord(await generateMemberKeyRecord({ tenantId: 'tenant-test', deviceId: 'device-other' })))!;
-  const bundle = await createMemberKeyBundle({
-    signingPublicJwk: keys.signing.publicJwk, signingPrivateKey: keys.signing.privateKey, kemPublicJwk: keys.kem.publicJwk, kemEpoch: keys.kem.epoch, deviceId: 'device-other',
-  });
+  const keys = await MemberKeys.generate({ tenantId: 'tenant-test', deviceId: 'device-other' });
+  const bundle = await keys.bundle();
   await web.append('add', { member: bundle });
   return bundle;
 }
@@ -359,7 +354,7 @@ function header(scopeId: string, epoch: number, chainHead: { seq: number; hash: 
 }
 
 /** Open the stored package of one scope epoch for `recipient` with the KEM key pair given; it throws when there is none or it does not open. */
-async function openStored(host: E2eeTestHost, sender: MemberKeyBundleV1, scopeId: string, epoch: number, recipient: string, kem: MemberKeys['kem']): Promise<ScopeKey> {
+async function openStored(host: E2eeTestHost, sender: MemberBundle, scopeId: string, epoch: number, recipient: string, kem: MemberKeys['kem']): Promise<ScopeKey> {
   const pkg = host.packages.find((stored) => stored.scopeId === scopeId && stored.epoch === epoch && stored.recipient === recipient);
   const opened = await openScopeKeyPackage({
     package: pkg,
@@ -720,11 +715,9 @@ describe('device member keyring rotation (E2d-4)', () => {
     server.e2ee.holdPackagePuts = new Promise<void>((resolve) => { release = resolve; });
     const sealing = keyring.sealingKey('scope-a', 1);
     while (server.e2ee.devicePuts.length === 0) await new Promise((resolve) => setTimeout(resolve, 5));
-    const kem = (await openMemberKeyRecord(await generateMemberKeyRecord({ tenantId: 'tenant-test' })))!.kem;
+    const kem = (await MemberKeys.generate({ tenantId: 'tenant-test' })).kem;
     const kemEpoch = web.member.kemEpoch + 1;
-    const rotated = await createMemberKeyBundle({
-      signingPublicJwk: web.keys.signing.publicJwk, signingPrivateKey: web.keys.signing.privateKey, kemPublicJwk: kem.publicJwk, kemEpoch,
-    });
+    const rotated = await new MemberKeys({ ...web.keys, kem: { ...kem, epoch: kemEpoch } }).bundle();
     await web.append('rotate', { memberId: web.member.memberId, kemPublicJwk: rotated.kemPublicJwk, kemEpoch, kemSig: rotated.kemSig });
     await keyring.catchUp();
     release();
@@ -872,11 +865,9 @@ describe('device member keyring rotation (E2d-4)', () => {
     expect((await keyring.sealingKey('scope-a', 1))?.epoch).toBe(2);
     const session = keyring.session!;
     const carried = keyring.retire()!;
-    const kem = (await openMemberKeyRecord(await generateMemberKeyRecord({ tenantId: 'tenant-test' })))!.kem;
+    const kem = (await MemberKeys.generate({ tenantId: 'tenant-test' })).kem;
     const kemEpoch = web.member.kemEpoch + 1;
-    const rotated = await createMemberKeyBundle({
-      signingPublicJwk: web.keys.signing.publicJwk, signingPrivateKey: web.keys.signing.privateKey, kemPublicJwk: kem.publicJwk, kemEpoch,
-    });
+    const rotated = await new MemberKeys({ ...web.keys, kem: { ...kem, epoch: kemEpoch } }).bundle();
     await web.append('rotate', { memberId: web.member.memberId, kemPublicJwk: rotated.kemPublicJwk, kemEpoch, kemSig: rotated.kemSig });
     const resumed = new DeviceMemberKeyring(session, options);
     await resumed.catchUp();

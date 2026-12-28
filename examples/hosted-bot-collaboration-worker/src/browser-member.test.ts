@@ -9,8 +9,8 @@ import { tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '@byok-sdk/store';
 import {
   MemberChain,
+  MemberKeys,
   PairingVerification,
-  createMemberKeyBundle,
   memberApprovalCode,
   openScopeKeyPackage,
   openSealedContent,
@@ -56,8 +56,7 @@ async function fixture() {
   const transport = memberTransport('local-operator', request);
   const browser = await BrowserMember.create(tenant, transport);
   const device = await BrowserMember.create(tenant, transport);
-  const bundle = await createMemberKeyBundle({ signingPublicJwk: device.signing.publicJwk, signingPrivateKey: device.signing.privateKey,
-    kemPublicJwk: device.kem.publicJwk, kemEpoch: 1, deviceId });
+  const bundle = await new MemberKeys({ ...device.keys, binding: { tenantId: tenant, deviceId } }).bundle();
   const pairing = PairingVerification.fromInput(await browser.start('browser-product'));
   await base.stores.devices.register(tenant, { productId: 'browser-product', deviceId, deviceName: deviceId,
     devicePublicKey: 'proof-public-key', proofKeyId: 'identity', proofKeyEpoch: 0, expectedDeviceDigest: null });
@@ -76,7 +75,7 @@ async function fixture() {
   async function terminal(task = 'task-browser', epoch = 1, ref = false, text = summary) {
     const { packages } = await cloud.readScopeKeyPackages(tenant, { scopeId, epoch, recipient: bundle.memberId });
     const key = await openScopeKeyPackage({ package: packages[0], expected: { tenantId: tenant, scopeId, epoch },
-      recipient: { memberId: bundle.memberId, kemPublicJwk: bundle.kemPublicJwk, kemPrivateKey: device.kem.privateKey, kemEpoch: 1 },
+      recipient: { memberId: bundle.memberId, kemPublicJwk: bundle.kemPublicJwk, kemPrivateKey: device.keys.kem.privateKey, kemEpoch: 1 },
       senderSigningPublicJwk: browser.member.signingPublicJwk });
     if (!key.ok) throw new Error(key.reason);
     const { entries } = await cloud.readMemberChain(tenant);
@@ -84,7 +83,7 @@ async function fixture() {
     if (!walked.ok) throw new Error(walked.reason);
     const sealed = await sealContent({ scopeKey: key.scopeKey, scope: { id: scopeId, epoch },
       chainHead: walked.chain.head!,
-      sender: { signingPublicJwk: device.signing.publicJwk, signingPrivateKey: device.signing.privateKey }, category: 'task-output',
+      sender: device.keys.signer, category: 'task-output',
       binding: { tenantId: tenant, family: 'task.complete', direction: 'daemon-to-server', identity: { taskId: task }, deviceId,
         agentRef: { agentId: 'agent-browser', profileRevision: 'revision-browser' }, categories: ['task-input', 'task-output'], notAfter: null },
       plaintext: { summary: JSON.stringify({ text }), document: { text } }, maxContentLength: 2 * 1024 * 1024 });
@@ -134,7 +133,7 @@ it.skipIf(SKIP_DATAPLANE)('adds self at genesis and keeps both private keys non-
   const { entries } = await f.cloud.readMemberChain(tenant);
   expect(entries).toHaveLength(1);
   expect(entries[0]).toMatchObject({ op: 'add', signer: f.browser.member.memberId, subject: { member: f.browser.member } });
-  for (const key of [f.browser.signing.privateKey, f.browser.kem.privateKey]) {
+  for (const key of [f.browser.keys.signing.privateKey, f.browser.keys.kem.privateKey]) {
     expect(key.extractable).toBe(false);
     await expect(crypto.subtle.exportKey('jwk', key as Parameters<typeof crypto.subtle.exportKey>[1])).rejects.toThrow();
   }
@@ -184,7 +183,7 @@ it.skipIf(SKIP_DATAPLANE)('generates and submits private C1, then opens the echo
   const offer = (await f.cloud.readTaskOffer(tenant, result.taskId))!;
   const { packages } = await f.cloud.readScopeKeyPackages(tenant, { scopeId, epoch: 1, recipient: f.bundle.memberId });
   const key = await openScopeKeyPackage({ package: packages[0], expected: { tenantId: tenant, scopeId, epoch: 1 },
-    recipient: { memberId: f.bundle.memberId, kemPublicJwk: f.bundle.kemPublicJwk, kemPrivateKey: f.device.kem.privateKey, kemEpoch: 1 },
+    recipient: { memberId: f.bundle.memberId, kemPublicJwk: f.bundle.kemPublicJwk, kemPrivateKey: f.device.keys.kem.privateKey, kemEpoch: 1 },
     senderSigningPublicJwk: f.browser.member.signingPublicJwk });
   if (!key.ok || !('sealed' in offer.payload) || !offer.payload.sealed?.ciphertext) throw new Error('sealed C1 missing');
   const { ciphertext, ciphertextRef: _ref, ...header } = offer.payload.sealed;

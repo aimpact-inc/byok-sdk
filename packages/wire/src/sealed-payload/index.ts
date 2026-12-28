@@ -1,5 +1,5 @@
 /**
- * `@byok-sdk/core/sealed-payload` — sealed payload (#654): sealed contents,
+ * `@byok-sdk/wire/sealed-payload` — sealed payload (#654): sealed contents,
  * scope keys and key packages, and member chain entries. The browser, the
  * device and the hosted Host run this same WebCrypto code.
  *
@@ -24,22 +24,17 @@ export type {
   ScopeKeyPackageOpenResult,
 } from './scope-key.js';
 export { deriveMemberId } from './member-chain.js';
-export type { MemberChainEntryV1 } from './member-chain.js';
+export type { MemberChainEntryV1, MemberId } from './member-chain.js';
+export { parseMemberBundle } from './member-bundle.js';
+export type { MemberBundle } from './member-bundle.js';
 export {
-  createMemberKeyBundle,
-  parseMemberKeyBundle,
-  verifyMemberKem,
-} from './member-bundle.js';
-export type {
-  MemberKeyBundleV1,
-} from './member-bundle.js';
-export {
+  MemberKeys,
   beginMemberKemRotation,
   finishMemberKemRotation,
   generateMemberKeyRecord,
   openMemberKeyRecord,
 } from './member-key-record.js';
-export type { MemberKemKey, MemberKeyBinding, MemberKeyStore, MemberKeys } from './member-key-record.js';
+export type { MemberKemKey, MemberKeyBinding, MemberKeyParts, MemberKeyStore } from './member-key-record.js';
 export {
   memberApprovalCode,
 } from './member-fingerprint.js';

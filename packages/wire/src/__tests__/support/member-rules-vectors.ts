@@ -5,7 +5,7 @@
  * must produce the same bytes.
  */
 import type { JsonObject } from '../../attestation';
-import { memberKemSigningInput, parseMemberKeyBundle, type MemberKeyBundleV1 } from '../../sealed-payload/member-bundle';
+import { memberKemSigningInput, parseMemberBundle, type MemberBundle } from '../../sealed-payload/member-bundle';
 import { deriveMemberId, memberChainEntryHash, signMemberChainEntry, type MemberChainEntryV1 } from '../../sealed-payload/member-chain';
 import {
   MemberChain,
@@ -110,8 +110,8 @@ function findMember(vectors: Pick<MemberRulesVectors, 'members'>, name: string):
   return found;
 }
 
-async function parsedBundle(member: MemberRulesVectorMember): Promise<MemberKeyBundleV1> {
-  const bundle = await parseMemberKeyBundle(member.bundle);
+async function parsedBundle(member: MemberRulesVectorMember): Promise<MemberBundle> {
+  const bundle = await parseMemberBundle(member.bundle);
   if (bundle === undefined) throw new Error(`${member.name}: the vector bundle does not parse`);
   return bundle;
 }

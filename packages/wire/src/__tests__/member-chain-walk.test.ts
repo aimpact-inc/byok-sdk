@@ -8,10 +8,10 @@ import { describe, expect, it } from 'vitest';
 
 import type { JsonObject } from '../attestation';
 import {
-  createMemberKeyBundle,
+  createMemberBundle,
   memberKemSigningInput,
-  parseMemberKeyBundle,
-  type MemberKeyBundleV1,
+  parseMemberBundle,
+  type MemberBundle,
 } from '../sealed-payload/member-bundle';
 import {
   deriveMemberId,
@@ -35,7 +35,7 @@ import type { WebCryptoKey } from '../webcrypto';
 const TENANT = 'tenant-1';
 
 interface Member {
-  readonly bundle: MemberKeyBundleV1;
+  readonly bundle: MemberBundle;
   readonly signingPrivateKey: WebCryptoKey;
 }
 
@@ -55,7 +55,7 @@ async function kemJwk(): Promise<P256PublicJwk> {
 
 async function newMember(deviceId?: string): Promise<Member> {
   const signing = await p256Pair('sign');
-  const bundle = await createMemberKeyBundle({
+  const bundle = await createMemberBundle({
     signingPublicJwk: signing.publicJwk,
     signingPrivateKey: signing.privateKey,
     kemPublicJwk: await kemJwk(),
@@ -81,7 +81,7 @@ async function entryHash(entry: MemberChainEntryV1): Promise<string> {
   return memberChainEntryHash(unsigned);
 }
 
-function bundleJson(bundle: MemberKeyBundleV1): JsonObject {
+function bundleJson(bundle: MemberBundle): JsonObject {
   return JSON.parse(JSON.stringify(bundle)) as JsonObject;
 }
 
@@ -135,8 +135,8 @@ describe('member key bundle', () => {
   it('parses a device bundle and a client bundle', async () => {
     const device = await newMember('device-1');
     const client = await newMember();
-    await expect(parseMemberKeyBundle(bundleJson(device.bundle))).resolves.toEqual(device.bundle);
-    await expect(parseMemberKeyBundle(bundleJson(client.bundle))).resolves.toEqual(client.bundle);
+    await expect(parseMemberBundle(bundleJson(device.bundle))).resolves.toEqual(device.bundle);
+    await expect(parseMemberBundle(bundleJson(client.bundle))).resolves.toEqual(client.bundle);
   });
 
   it('accepts a bundle only when memberId is deriveMemberId of its signing key', async () => {
@@ -144,7 +144,7 @@ describe('member key bundle', () => {
     // core rule.
     const signing = await p256Pair('sign');
     const kem = await p256Pair('kem');
-    const bundle = await createMemberKeyBundle({
+    const bundle = await createMemberBundle({
       signingPublicJwk: signing.publicJwk,
       signingPrivateKey: signing.privateKey,
       kemPublicJwk: kem.publicJwk,
@@ -153,12 +153,12 @@ describe('member key bundle', () => {
     });
     const memberId = await deriveMemberId(signing.publicJwk);
     expect(bundle.memberId).toBe(memberId);
-    await expect(parseMemberKeyBundle(bundleJson(bundle))).resolves.toMatchObject({ memberId });
-    await expect(parseMemberKeyBundle({ ...bundle, memberId: await deriveMemberId(kem.publicJwk) })).resolves.toBeUndefined();
+    await expect(parseMemberBundle(bundleJson(bundle))).resolves.toMatchObject({ memberId });
+    await expect(parseMemberBundle({ ...bundle, memberId: await deriveMemberId(kem.publicJwk) })).resolves.toBeUndefined();
     // A wrong id with a valid kemSig by the real key: only the derivation check refuses it.
     const wrongId = await deriveMemberId(kem.publicJwk);
     const wrongIdKemSig = await ecdsaSign(signing.publicJwk, signing.privateKey, memberKemSigningInput(wrongId, kem.publicJwk, 1));
-    await expect(parseMemberKeyBundle({ ...bundleJson(bundle), memberId: wrongId, kemSig: wrongIdKemSig })).resolves.toBeUndefined();
+    await expect(parseMemberBundle({ ...bundleJson(bundle), memberId: wrongId, kemSig: wrongIdKemSig })).resolves.toBeUndefined();
   });
 
   it('rejects a bundle whose id, keys or shape is wrong', async () => {
@@ -187,7 +187,7 @@ describe('member key bundle', () => {
       Object.fromEntries(Object.entries(bundle).filter(([key]) => key !== 'kemSig')),
       'not an object',
     ]) {
-      await expect(parseMemberKeyBundle(bad)).resolves.toBeUndefined();
+      await expect(parseMemberBundle(bad)).resolves.toBeUndefined();
     }
   });
 });
@@ -199,7 +199,7 @@ describe('pairing MACs', () => {
     const client = await newMember();
     const head = { seq: 2, hash: `sha256:${'ab'.repeat(32)}` };
     const jwk = (key: P256PublicJwk) => `{"crv":"P-256","kty":"EC","x":"${key.x}","y":"${key.y}"}`;
-    const bundleText = (b: MemberKeyBundleV1) =>
+    const bundleText = (b: MemberBundle) =>
       `{${b.deviceId === undefined ? '' : `"deviceId":"${b.deviceId}",`}"kemEpoch":${b.kemEpoch},"kemPublicJwk":${jwk(b.kemPublicJwk)},`
       + `"kemSig":"${b.kemSig}","memberId":"${b.memberId}","signingPublicJwk":${jwk(b.signingPublicJwk)},"v":1}`;
     const hmac = (text: string) => createHmac('sha256', 'byok-pv-vector!!').update(text, 'utf8').digest('base64url');

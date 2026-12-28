@@ -214,11 +214,11 @@ describe('public API surface', () => {
     const subpath = await import('../sealed-payload/index');
     expect(Object.keys(subpath).sort()).toEqual([
       'MemberChain',
+      'MemberKeys',
       'PairingVerification',
       'ScopeKey',
       'SealedContentHeaderV2Schema',
       'beginMemberKemRotation',
-      'createMemberKeyBundle',
       'deriveMemberId',
       'finishMemberKemRotation',
       'generateMemberKeyRecord',
@@ -226,9 +226,8 @@ describe('public API surface', () => {
       'openMemberKeyRecord',
       'openScopeKeyPackage',
       'openSealedContent',
-      'parseMemberKeyBundle',
+      'parseMemberBundle',
       'sealContent',
-      'verifyMemberKem',
     ]);
     for (const name of Object.keys(subpath)) expect(Object.keys(publicApi)).not.toContain(name);
   });

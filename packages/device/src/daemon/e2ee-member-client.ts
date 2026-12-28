@@ -16,7 +16,7 @@ import { TENANT_ID_MAX_LENGTH } from '@byok-sdk/kernel/internal';
 import { DEVICE_PROOF_HEADER } from '@byok-sdk/wire';
 import type {
   MemberChainEntryV1,
-  MemberKeyBundleV1,
+  MemberBundle,
   ScopeKeyPackage,
 } from '@byok-sdk/wire/sealed-payload';
 import {
@@ -157,7 +157,7 @@ export class E2eeMemberClient {
    * step 3). The Host keeps the first bundle per device; a retry with the
    * same bundle replaces only the MAC and its expiry.
    */
-  async register(member: MemberKeyBundleV1, mac: string, signal?: AbortSignal): Promise<void> {
+  async register(member: MemberBundle, mac: string, signal?: AbortSignal): Promise<void> {
     const response = await this.#proofPost(MEMBER_KEY_PATH, REGISTER_OPERATION, { member, mac }, 'member key registration', signal);
     const result = await jsonOf(response, 'member key registration', MEMBER_OBJECT_MAX_BYTES);
     if (result.memberId !== member.memberId) throw new E2eeMemberClientError('member key registration named another member');

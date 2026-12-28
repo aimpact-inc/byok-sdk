@@ -25,12 +25,11 @@
  */
 import {
   type MemberChainEntryV1,
-  type MemberKeyBundleV1,
+  type MemberBundle,
   type MemberKeys,
   MemberChain,
   PairingVerification,
-  createMemberKeyBundle,
-  parseMemberKeyBundle,
+  parseMemberBundle,
 } from '@byok-sdk/wire/sealed-payload';
 import type { DeviceMemberRecords, DeviceMemberState, MemberChainPoint } from './device-member-custody.js';
 import { E2eeMemberClientError, type E2eeMemberClient } from './e2ee-member-client.js';
@@ -50,7 +49,7 @@ export const MEMBER_REWALK_MAX_DELAY_MS = 64_000;
 export interface DeviceMemberSession {
   readonly keys: MemberKeys;
   /** This device's own bundle, as registered. */
-  readonly member: MemberKeyBundleV1;
+  readonly member: MemberBundle;
   /** The pinned approver key and its `add(device)` entry, as stored. */
   readonly anchor: NonNullable<DeviceMemberState['anchor']>;
   readonly chain: MemberChain;
@@ -80,7 +79,7 @@ export function checkVerificationSecret(text: unknown): string {
   return text;
 }
 
-async function deviceMac(pv: string, tenantId: string, member: MemberKeyBundleV1): Promise<string> {
+async function deviceMac(pv: string, tenantId: string, member: MemberBundle): Promise<string> {
   const verification = PairingVerification.fromSecretText(pv);
   try {
     return await verification.deviceMac({ tenantId, member });
@@ -100,13 +99,7 @@ export async function enrollDeviceMember(options: DeviceMemberEnrollmentOptions 
   const { records, client, tenantId, deviceId, verificationSecret, log } = options;
   const now = options.now ?? Date.now;
   const keys = await records.keys.loadOrCreate({ tenantId, deviceId });
-  const member = await createMemberKeyBundle({
-    signingPublicJwk: keys.signing.publicJwk,
-    signingPrivateKey: keys.signing.privateKey,
-    kemPublicJwk: keys.kem.publicJwk,
-    kemEpoch: keys.kem.epoch,
-    deviceId,
-  });
+  const member = await keys.bundle();
   await records.savePending({ tenantId, deviceId, pv: verificationSecret, deadline: now() + PAIRING_VERIFICATION_TTL_MS });
   await records.saveState({ tenantId, deviceId, member });
   try {
@@ -243,10 +236,10 @@ async function completePairing(options: ResumeDeviceMemberOptions, state: Device
  * `undefined`. The Host can replace a relay, so a bad one only waits for the
  * next until the deadline.
  */
-async function checkRelay(relayed: unknown, pv: string, log: DeviceMemberLog): Promise<{ client: MemberKeyBundleV1; chainHead: MemberChainPoint } | undefined> {
+async function checkRelay(relayed: unknown, pv: string, log: DeviceMemberLog): Promise<{ client: MemberBundle; chainHead: MemberChainPoint } | undefined> {
   if (relayed === undefined) return undefined;
   const { mac, member, chainHead } = relayed as { mac?: unknown; member?: unknown; chainHead?: MemberChainPoint };
-  const client = await parseMemberKeyBundle(member);
+  const client = await parseMemberBundle(member);
   const verification = PairingVerification.fromSecretText(pv);
   try {
     if (client !== undefined && client.deviceId === undefined && chainHead !== undefined
@@ -296,7 +289,7 @@ async function rewalk(options: ResumeDeviceMemberOptions, state: DeviceMemberSta
 
 function session(
   keys: MemberKeys,
-  member: MemberKeyBundleV1,
+  member: MemberBundle,
   anchor: DeviceMemberSession['anchor'],
   chain: MemberChain,
   entries: readonly unknown[],

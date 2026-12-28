@@ -5,17 +5,14 @@
  */
 import {
   type MemberChainEntryV1,
-  type MemberKeyBundleV1,
-  type MemberKeys,
+  type MemberBundle,
+  MemberKeys,
   type ScopeKeyPackage,
   type SealedCategory,
   ScopeKey,
   PairingVerification,
-  createMemberKeyBundle,
-  generateMemberKeyRecord,
-  openMemberKeyRecord,
   openScopeKeyPackage,
-  parseMemberKeyBundle,
+  parseMemberBundle,
 } from '@byok-sdk/wire/sealed-payload';
 // Tests append entries that break a rule of the chain, which `MemberChain.append` refuses to sign.
 import { type MemberChainOp, memberChainEntryHash, signMemberChainEntry } from '../../../../wire/src/sealed-payload/member-chain.js';
@@ -27,14 +24,12 @@ export class E2eeWebClient {
   readonly verification = PairingVerification.generate();
   head: { seq: number; hash: string } | undefined;
 
-  private constructor(readonly tenantId: string, readonly keys: MemberKeys, readonly member: MemberKeyBundleV1, private readonly host: E2eeTestHost) {}
+  private constructor(readonly tenantId: string, readonly keys: MemberKeys, readonly member: MemberBundle, private readonly host: E2eeTestHost) {}
 
   /** A client with its genesis `add(self)` on the host's chain (11a). */
   static async create(host: E2eeTestHost, tenantId = 'tenant-test'): Promise<E2eeWebClient> {
-    const keys = (await openMemberKeyRecord(await generateMemberKeyRecord({ tenantId })))!;
-    const member = await createMemberKeyBundle({
-      signingPublicJwk: keys.signing.publicJwk, signingPrivateKey: keys.signing.privateKey, kemPublicJwk: keys.kem.publicJwk, kemEpoch: keys.kem.epoch,
-    });
+    const keys = await MemberKeys.generate({ tenantId });
+    const member = await keys.bundle();
     const client = new E2eeWebClient(tenantId, keys, member, host);
     await client.append('add', { member });
     return client;
@@ -65,10 +60,10 @@ export class E2eeWebClient {
    * Pairing step 4: check the device MAC over the registered bundle, sign
    * `add(device)`, and relay the client MAC with the new head.
    */
-  async approve(deviceId: string): Promise<MemberKeyBundleV1> {
+  async approve(deviceId: string): Promise<MemberBundle> {
     const registration = this.host.registration(deviceId);
     if (registration === undefined) throw new Error(`device ${deviceId} registered no member bundle`);
-    const device = await parseMemberKeyBundle(registration.member);
+    const device = await parseMemberBundle(registration.member);
     if (device === undefined || !(await this.verification.verifyDeviceMac({ tenantId: this.tenantId, deviceId, member: device }, registration.mac))) {
       throw new Error('the device pairing MAC does not verify');
     }
@@ -78,7 +73,7 @@ export class E2eeWebClient {
   }
 
   /** The relay body of step 4: the client MAC over `head`. */
-  async relayBody(head = this.head!): Promise<{ mac: string; member: MemberKeyBundleV1; chainHead: { seq: number; hash: string } }> {
+  async relayBody(head = this.head!): Promise<{ mac: string; member: MemberBundle; chainHead: { seq: number; hash: string } }> {
     return { mac: await this.verification.clientMac({ member: this.member, chainHead: head }), member: this.member, chainHead: head };
   }
 
@@ -88,7 +83,7 @@ export class E2eeWebClient {
    */
   async putScope(
     scopeId: string,
-    members: readonly MemberKeyBundleV1[],
+    members: readonly MemberBundle[],
     options: { readonly epoch?: number; readonly scopeKey?: ScopeKey; readonly categories?: readonly SealedCategory[] } = {},
   ): Promise<ScopeKey> {
     const scopeKey = options.scopeKey ?? ScopeKey.generate();
@@ -99,14 +94,12 @@ export class E2eeWebClient {
   }
 
   /** One key package of `scopeKey`, from this client to `recipient`. */
-  sealPackage(scopeId: string, recipient: MemberKeyBundleV1, scopeKey: ScopeKey, epoch = 1): Promise<ScopeKeyPackage> {
-    return scopeKey.wrap({ tenantId: this.tenantId, scopeId, epoch }, recipient, {
-      signingPublicJwk: this.keys.signing.publicJwk, signingPrivateKey: this.keys.signing.privateKey,
-    });
+  sealPackage(scopeId: string, recipient: MemberBundle, scopeKey: ScopeKey, epoch = 1): Promise<ScopeKeyPackage> {
+    return scopeKey.wrap({ tenantId: this.tenantId, scopeId, epoch }, recipient, this.keys.signer);
   }
 
   /** Open this client's package of one scope epoch, sealed by `sender`; it throws when there is none or it does not open. */
-  async openPackage(scopeId: string, epoch: number, sender: MemberKeyBundleV1): Promise<ScopeKey> {
+  async openPackage(scopeId: string, epoch: number, sender: MemberBundle): Promise<ScopeKey> {
     const pkg = this.host.packages.find((stored) => stored.scopeId === scopeId && stored.epoch === epoch && stored.recipient === this.member.memberId);
     const opened = await openScopeKeyPackage({
       package: pkg,

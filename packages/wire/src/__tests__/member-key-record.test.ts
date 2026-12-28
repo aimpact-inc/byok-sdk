@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { canonicalizeJson, type JsonObject } from '../attestation';
-import { createMemberKeyBundle } from '../sealed-payload/member-bundle';
+import { parseMemberBundle } from '../sealed-payload/member-bundle';
 import { deriveMemberId, signMemberChainEntry, verifyMemberChainEntry } from '../sealed-payload/member-chain';
 import {
   beginMemberKemRotation,
@@ -14,7 +14,7 @@ import {
   generateMemberKeyRecord,
   openMemberKeyRecord,
   type MemberKemKey,
-  type MemberKeys,
+  MemberKeys,
 } from '../sealed-payload/member-key-record';
 import { ScopeKey, openScopeKeyPackage } from '../sealed-payload/scope-key';
 
@@ -25,6 +25,27 @@ function edit(text: string, change: (record: Record<string, unknown>) => void): 
   change(record);
   return canonicalizeJson(record as JsonObject);
 }
+
+describe('member keys', () => {
+  it('generates a member whose private keys are not extractable', async () => {
+    const keys = await MemberKeys.generate(DEVICE);
+    expect(keys.binding).toEqual(DEVICE);
+    expect(keys.kem.epoch).toBe(1);
+    expect(keys.nextKem).toBeUndefined();
+    expect([keys.signing.privateKey.extractable, keys.kem.privateKey.extractable]).toEqual([false, false]);
+    expect(await parseMemberBundle(await keys.bundle())).toMatchObject({ memberId: await keys.id(), deviceId: DEVICE.deviceId });
+    expect(await (await MemberKeys.generate({ tenantId: 'tenant-a' })).bundle()).not.toHaveProperty('deviceId');
+    await expect(MemberKeys.generate({ tenantId: '' })).rejects.toMatchObject({ code: 'sealed_secret_invalid' });
+  });
+
+  it('is the same member again from its parts, which a browser store keeps', async () => {
+    const keys = await MemberKeys.generate(DEVICE);
+    const { binding, signing, kem } = structuredClone({ binding: keys.binding, signing: keys.signing, kem: keys.kem });
+    const again = new MemberKeys({ binding, signing, kem });
+    expect(await again.id()).toBe(await keys.id());
+    expect(await parseMemberBundle(await again.bundle())).toBeDefined();
+  });
+});
 
 describe('member key record', () => {
   it('creates a new member at KEM epoch 1, as one canonical line, and opens it non-extractable', async () => {
@@ -58,13 +79,9 @@ describe('member key record', () => {
 
   it('signs chain entries and opens key packages sealed to its KEM key', async () => {
     const keys = (await openMemberKeyRecord(await generateMemberKeyRecord(DEVICE)))!;
-    const member = await createMemberKeyBundle({
-      signingPublicJwk: keys.signing.publicJwk,
-      signingPrivateKey: keys.signing.privateKey,
-      kemPublicJwk: keys.kem.publicJwk,
-      kemEpoch: keys.kem.epoch,
-      deviceId: DEVICE.deviceId,
-    });
+    const member = await keys.bundle();
+    expect(member).toMatchObject({ memberId: await keys.id(), kemPublicJwk: keys.kem.publicJwk, kemEpoch: 1, deviceId: DEVICE.deviceId });
+    expect(await parseMemberBundle(member)).toEqual(member);
     const entry = await signMemberChainEntry(
       { v: 1, tenantId: DEVICE.tenantId, seq: 1, prev: null, op: 'add', subject: { member: member as unknown as JsonObject }, signer: member.memberId },
       keys.signing,
@@ -74,7 +91,7 @@ describe('member key record', () => {
     const pkg = await scopeKey.wrap(
       { tenantId: DEVICE.tenantId, scopeId: 'scope-a', epoch: 1 },
       member,
-      { signingPublicJwk: keys.signing.publicJwk, signingPrivateKey: keys.signing.privateKey },
+      keys.signer,
     );
     const opened = await openScopeKeyPackage({
       package: pkg,
@@ -110,7 +127,7 @@ async function selfPackage(keys: MemberKeys, kem: MemberKemKey, scopeKey: ScopeK
   return scopeKey.wrap(
     { tenantId: DEVICE.tenantId, scopeId: 'scope-a', epoch: 1 },
     { memberId: await deriveMemberId(keys.signing.publicJwk), kemPublicJwk: kem.publicJwk, kemEpoch: kem.epoch },
-    { signingPublicJwk: keys.signing.publicJwk, signingPrivateKey: keys.signing.privateKey },
+    keys.signer,
   );
 }
 

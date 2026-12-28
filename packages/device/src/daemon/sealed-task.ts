@@ -11,7 +11,7 @@
  * 12d), or it is not sent.
  */
 import {
-  type MemberKeyBundleV1,
+  type MemberBundle,
   type SealedBinding,
   type SealedCategory,
   type SealedContentHeaderV2,
@@ -70,7 +70,7 @@ export interface SealedScopeKeyring {
    * The signing key of a received header's sender, from the verified chain,
    * when it passes the sender-view check. The header is not authenticated yet.
    */
-  senderKey(header: SealedContentHeaderV2): Promise<MemberKeyBundleV1['signingPublicJwk'] | undefined>;
+  senderKey(header: SealedContentHeaderV2): Promise<MemberBundle['signingPublicJwk'] | undefined>;
   /** Whether the authenticated header of opened content still passes the sender-view check; then its head counts for freshness. */
   acceptHeader(header: SealedContentHeaderV2): Promise<boolean>;
   /** The newest fresh key of the scope at `minEpoch` or later, to seal output. */
