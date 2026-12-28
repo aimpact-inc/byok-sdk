@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { declarationGraph } from '../release/upgrade-manifest/dts-surface.mjs';
 import { checkEntryClosure, manifestEntries } from './entry-closure.mjs';
 import { checkPublicNameMap } from './public-name-map.mjs';
-import { publicPackageDirectories } from '../public-packages.mjs';
+import { isInternalEntry, publicPackageDirectories } from '../public-packages.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const defaultRoot = path.resolve(scriptDir, '..', '..');
@@ -114,12 +114,13 @@ function normalise(source) {
     .replace(/\n+$/, '');
 }
 
-// Type entries of one package, keyed by entry id (`@byok-sdk/x/sub`), from the
-// same manifest reading that produces `api-surface/entries.json`.
+// Public type entries of one package, keyed by entry id (`@byok-sdk/x/sub`), from
+// the same manifest reading that produces `api-surface/entries.json`.
 function typeEntries(root, packageDir) {
   const entries = new Map();
   for (const entry of manifestEntries(root)) {
     if (entry.kind !== 'exports' || entry.pkg.directory !== packageDir || entry.types.length === 0) continue;
+    if (isInternalEntry(entry.id)) continue;
     if (entry.types.length > 1) throw new Error(`${entry.id}: more than one types file`);
     entries.set(entry.id, path.resolve(root, entry.types[0]));
   }
@@ -391,6 +392,26 @@ export function inventoryFailures(root) {
   return failures;
 }
 
+/** Examples stand for a product, so they use the public API only. */
+function internalImportFailures(root) {
+  const failures = [];
+  const walk = (directory) => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const file = path.join(directory, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name !== 'node_modules' && entry.name !== 'dist') walk(file);
+      } else if (/\.[cm]?[jt]sx?$/.test(entry.name)) {
+        for (const [, id] of readFileSync(file, 'utf8').matchAll(/['"`](@byok-sdk\/[^'"`\s]+)['"`]/g)) {
+          if (isInternalEntry(id)) failures.push(`${toPosix(path.relative(root, file))}: an example must not import ${id}`);
+        }
+      }
+    }
+  };
+  const examples = path.join(root, 'examples');
+  if (existsSync(examples)) walk(examples);
+  return failures;
+}
+
 export function run(argv, out = console) {
   const options = parseArgs(argv);
   const targets = options.package === null ? publicPackageDirectories(options.root) : [options.package];
@@ -434,6 +455,7 @@ export function run(argv, out = console) {
   // cross-package runtime inventory, policies, the generated Host table,
   // and the public name mapping to byok-rust (#3510).
   if (options.package === null) {
+    failures.push(...internalImportFailures(options.root));
     try {
       const update = options.update && failures.length === 0;
       const result = checkEntryClosure(options.root, { update, calibrateReleaseBudgets: update && options.calibrateReleaseBudgets });

@@ -6,10 +6,15 @@
 // `scripts/api-surface/public-name-map.tsv`, that every Rust reference resolves
 // against the pinned `scripts/api-surface/byok-rust-api.tsv` (including crate,
 // OS, and Cargo feature columns), and that every unmapped top-level Rust public
-// item is listed as `Rust only`.
+// item is listed as `Rust only` with a reason in `notes`: `language`,
+// `not in TypeScript`, the number of the issue that brings it, or a sentence.
+//
+// `new shape` and `behavior first` rows also say in `state` whether the Rust
+// shape is built. A `done` row names in `evidence` the declaration or the test
+// that shows it, as `<file>#<identifier>`.
 //
 // Usage:
-//   node scripts/api-surface/public-name-map.mjs [--summary] [--root <dir>]
+//   node scripts/api-surface/public-name-map.mjs [--summary] [--require-complete] [--root <dir>]
 //   node scripts/api-surface/public-name-map.mjs --sync-rust-only [--prune-removed] [--root <dir>]
 
 import { createHash } from 'node:crypto';
@@ -17,7 +22,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
-import { publicPackageDirectories } from '../public-packages.mjs';
+import { isInternalEntry, publicPackageDirectories } from '../public-packages.mjs';
 import { declarationGraph, splitGolden } from '../release/upgrade-manifest/dts-surface.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
@@ -30,8 +35,8 @@ const defaultRoot = path.resolve(scriptDir, '..', '..');
  */
 export const rustApi = Object.freeze({
   file: 'scripts/api-surface/byok-rust-api.tsv',
-  commit: 'b99e08a30ab7b7344c0df0ec360119ab949bfb21',
-  sha256: 'd89952094c5a019bdd5935624acfb8558dd1dea8bc0a85ae8b02712af4022cc2',
+  commit: '7b8d53736a5bdd725ce811db6bd07d11d9ae24d6',
+  sha256: 'd82c2fe309df4cdf2640530a42f43df5057eb0add95b51c1822d0f005ef7e96c',
   activeCrates: Object.freeze([
     'byok-bot-collaboration',
     'byok-cli',
@@ -39,6 +44,8 @@ export const rustApi = Object.freeze({
     'byok-host',
     'byok-kernel',
     'byok-platform',
+    'byok-relay-wire',
+    'byok-remote',
     'byok-runtime',
     'byok-store',
     'byok-wire',
@@ -55,10 +62,12 @@ export const rustApi = Object.freeze({
 
 export const mapFile = 'scripts/api-surface/public-name-map.tsv';
 export const MAP_HEADER = Object.freeze([
-  'entry', 'name', 'kind', 'target_package', 'rust_path', 'rust_os', 'rust_features', 'decision', 'downstream', 'notes',
+  'entry', 'name', 'kind', 'target_package', 'rust_path', 'rust_os', 'rust_features', 'decision', 'state', 'evidence', 'downstream', 'notes',
 ]);
 export const RUST_API_HEADER = Object.freeze(['crate', 'path', 'kind', 'name', 'signature', 'os', 'features']);
 export const TS_DECISIONS = new Set(['rename', 'new shape', 'behavior first', 'TypeScript only', 'internal', 'remove']);
+/** Decisions that ask for the Rust shape, so their rows carry a `state`. */
+export const SHAPE_DECISIONS = new Set(['new shape', 'behavior first']);
 export const RUST_ONLY_DECISION = 'Rust only';
 export const RUST_TOP_KINDS = new Set(['struct', 'enum', 'trait', 'function', 'constant', 'type_alias']);
 export const VALID_DOWNSTREAM = new Set(['-', 'aiphabee', 'salesko', 'aiphabee,salesko']);
@@ -174,7 +183,7 @@ export function readTsSurface(root) {
   const entryFilesByPkg = new Map();
 
   for (const [id, info] of Object.entries(entriesJson)) {
-    if (info.kind !== 'exports') continue;
+    if (info.kind !== 'exports' || isInternalEntry(id)) continue;
     const types = info.facts?.types ?? [];
     if (types.length === 0) continue;
     if (types.length > 1) throw new Error(`api-surface/entries.json: ${id} lists more than one types file`);
@@ -296,8 +305,10 @@ export function parsePublicNameMap(text, label = mapFile) {
       rust_os: parts[5],
       rust_features: parts[6],
       decision: parts[7],
-      downstream: parts[8],
-      notes: parts[9],
+      state: parts[8],
+      evidence: parts[9],
+      downstream: parts[10],
+      notes: parts[11],
     };
     for (const col of MAP_HEADER) {
       if (row[col] === '' || row[col].trim() !== row[col]) {
@@ -381,6 +392,8 @@ export function buildRustOnlyRows(tsRows, rustTopLevel) {
       rust_os: item.os,
       rust_features: item.features,
       decision: RUST_ONLY_DECISION,
+      state: '-',
+      evidence: '-',
       downstream: '-',
       notes: '-',
     });
@@ -400,6 +413,22 @@ export function formatPublicNameMap(tsRows, rustOnlyRows) {
     lines.push(MAP_HEADER.map((col) => row[col]).join('\t'));
   }
   return `${lines.join('\n')}\n`;
+}
+
+/** Errors in the `state` and `evidence` of one TS row. `sources` caches the files that evidence names. */
+function stateErrors(root, row, loc, sources) {
+  if (!SHAPE_DECISIONS.has(row.decision)) {
+    return row.state === '-' && row.evidence === '-' ? [] : [`${loc}: decision "${row.decision}" must have "-", "-" for state, evidence`];
+  }
+  if (row.state === 'open') return row.evidence === '-' ? [] : [`${loc}: an open row must have "-" for evidence`];
+  if (row.state !== 'done') return [`${loc}: decision "${row.decision}" requires state "open" or "done", got "${row.state}"`];
+  const [, file, identifier] = /^((?:packages|examples|scripts|tests)\/[^#]+)#([\w$]+)$/.exec(row.evidence) ?? [];
+  if (!file || file.split('/').includes('..')) return [`${loc}: a done row requires evidence as <file>#<identifier>, got "${row.evidence}"`];
+  if (!sources.has(file)) {
+    const absolute = path.join(root, file);
+    sources.set(file, new Set(existsSync(absolute) ? readFileSync(absolute, 'utf8').match(/[\w$]+/g) : []));
+  }
+  return sources.get(file).has(identifier) ? [] : [`${loc}: evidence "${row.evidence}" does not exist`];
 }
 
 /**
@@ -451,7 +480,8 @@ export function checkPublicNameMap(root, { rustApiPin = rustApi, mapRelativePath
     }
   }
 
-  // 2. Per-row decision, target_package, downstream, and Rust cross-checks.
+  // 2. Per-row decision, state, target_package, downstream, and Rust cross-checks.
+  const sources = new Map();
   for (const row of parsed.tsRows.values()) {
     const loc = `${mapRelativePath}:${row.line} (${row.entry} ${row.name})`;
     if (!TS_DECISIONS.has(row.decision)) {
@@ -464,8 +494,9 @@ export function checkPublicNameMap(root, { rustApiPin = rustApi, mapRelativePath
     if (!VALID_DOWNSTREAM.has(row.downstream)) {
       errors.push(`${loc}: invalid downstream "${row.downstream}"`);
     }
+    errors.push(...stateErrors(root, row, loc, sources));
 
-    const expectsRust = row.decision === 'rename' || row.decision === 'new shape' || row.decision === 'behavior first';
+    const expectsRust = row.decision === 'rename' || SHAPE_DECISIONS.has(row.decision);
     if (expectsRust) {
       if (row.rust_path === '-') {
         errors.push(`${loc}: decision "${row.decision}" requires a rust_path`);
@@ -534,6 +565,8 @@ export function checkPublicNameMap(root, { rustApiPin = rustApi, mapRelativePath
     if (row.name !== '-') errors.push(`${loc}: name must be "-"`);
     if (row.decision !== RUST_ONLY_DECISION) errors.push(`${loc}: decision must be "${RUST_ONLY_DECISION}"`);
     if (row.downstream !== '-') errors.push(`${loc}: downstream must be "-"`);
+    if (row.state !== '-' || row.evidence !== '-') errors.push(`${loc}: state and evidence must be "-"`);
+    if (row.notes === '-') errors.push(`${loc}: notes must give the reason: "language", "not in TypeScript" or the issue that brings it`);
     if (row.kind !== item.kind) errors.push(`${loc}: kind "${row.kind}" does not match Rust "${item.kind}"`);
     if (row.target_package !== item.targetPackage) {
       errors.push(`${loc}: target_package "${row.target_package}" does not match Rust crate "${item.crate}"`);
@@ -567,6 +600,11 @@ export function summarizePublicNameMap(root, { rustApiPin = rustApi, mapRelative
   const rustOnly = [...parsed.rustOnlyRows.values()];
   const entries = new Set(ts.map((r) => r.entry));
   const distinctNames = new Set(ts.map((r) => r.name));
+  const shapes = ts.filter((r) => SHAPE_DECISIONS.has(r.decision));
+  const openByTargetPackage = Object.fromEntries(
+    [...new Set(ts.map((r) => r.target_package))].sort(compareStrings)
+      .map((pkg) => [pkg, shapes.filter((r) => r.target_package === pkg && r.state === 'open').length]),
+  );
   const mappedRustPaths = new Set(ts.filter((r) => r.rust_path !== '-').map((r) => r.rust_path));
   return {
     rustApiCommit: rustApiPin.commit,
@@ -574,6 +612,8 @@ export function summarizePublicNameMap(root, { rustApiPin = rustApi, mapRelative
     tsEntries: entries.size,
     tsDistinctNames: distinctNames.size,
     tsByDecision: count(ts, (r) => r.decision),
+    shapesByState: count(shapes, (r) => r.state),
+    openByTargetPackage,
     tsByKind: count(ts, (r) => r.kind),
     tsByTargetPackage: count(ts, (r) => r.target_package),
     tsByDownstream: count(ts, (r) => r.downstream),
@@ -583,6 +623,7 @@ export function summarizePublicNameMap(root, { rustApiPin = rustApi, mapRelative
     rustOnlyTotalRows: rustOnly.length,
     rustOnlyByTargetPackage: count(rustOnly, (r) => r.target_package),
     rustOnlyByKind: count(rustOnly, (r) => r.kind),
+    rustOnlyByIssue: count(rustOnly.filter((r) => /^#\d+$/.test(r.notes)), (r) => r.notes),
     rustOnlyNonAllOs: count(rustOnly.filter((r) => r.rust_os !== 'all'), (r) => r.rust_os),
     rustOnlyFeatureGated: count(rustOnly.filter((r) => r.rust_features !== '-'), (r) => r.rust_features),
   };
@@ -619,15 +660,21 @@ export function syncRustOnlyRows(root, { pruneRemoved = false, rustApiPin = rust
     keptTs.push(next);
   }
   const rustOnly = buildRustOnlyRows(keptTs, rustIndex.topLevel);
+  // Recompute inventory metadata, retaining only the rationale for an unchanged public item.
+  for (const row of rustOnly) {
+    const previous = parsed.rustOnlyRows.get(row.rust_path);
+    if (previous?.kind === row.kind) row.notes = previous.notes;
+  }
   writeFileSync(mapPath, formatPublicNameMap(keptTs, rustOnly));
   return { tsCount: keptTs.length, rustOnlyCount: rustOnly.length, pruned };
 }
 
 function parseCliArgs(argv) {
-  const options = { root: defaultRoot, summary: false, syncRustOnly: false, pruneRemoved: false };
+  const options = { root: defaultRoot, summary: false, requireComplete: false, syncRustOnly: false, pruneRemoved: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--summary') options.summary = true;
+    else if (arg === '--require-complete') options.requireComplete = true;
     else if (arg === '--sync-rust-only') options.syncRustOnly = true;
     else if (arg === '--prune-removed') options.pruneRemoved = true;
     else if (arg === '--root') {
@@ -668,6 +715,11 @@ if (import.meta.main) {
         console.log(
           `public-name-map: OK (${summary.tsTotalRows} TS exports across ${summary.tsEntries} entries, ${summary.rustOnlyTotalRows} Rust only items, pinned to byok-rust@${summary.rustApiCommit.slice(0, 8)})`,
         );
+      }
+      const open = summary.shapesByState.open ?? 0;
+      if (options.requireComplete && open > 0) {
+        console.error(`public-name-map: ${open} row(s) are open: their Rust shape is not built yet`);
+        process.exitCode = 1;
       }
     }
   } catch (error) {

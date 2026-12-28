@@ -19,6 +19,11 @@ export function publicPackages(root) {
     .sort((a, b) => a.manifest.name.localeCompare(b.manifest.name));
 }
 
+/** `@byok-sdk/<package>/internal` and below: names that only sibling packages use. Not part of the public API. */
+export function isInternalEntry(id) {
+  return /^@byok-sdk\/[^/]+\/internal(?:\/|$)/.test(id);
+}
+
 export function publicPackageDirectories(root) {
   return publicPackages(root).map(pkg => path.basename(pkg.directory));
 }

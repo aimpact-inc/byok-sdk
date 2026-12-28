@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { readArchitecture, rustArchitecture } from '../architecture/dependency-graph.mjs';
 import { inventoryFailures, PACKAGES } from './check-api-surface.mjs';
 import {
   buildRustOnlyRows,
@@ -75,9 +76,10 @@ test('full CLI reports raw and normalized bytes and refuses normalized overflow 
   writeFileSync(path.join(root, rustApi.file), rustApiText);
   const fixtureTsRows = PACKAGES.map(pkg => ({
     entry: `@byok-sdk/${pkg}`, name: 'value', kind: 'const', target_package: 'kernel',
-    rust_path: '-', rust_os: '-', rust_features: '-', decision: 'TypeScript only', downstream: '-', notes: 'fixture export',
+    rust_path: '-', rust_os: '-', rust_features: '-', decision: 'TypeScript only', state: '-', evidence: '-', downstream: '-', notes: 'fixture export',
   }));
-  writeFileSync(path.join(root, mapFile), formatPublicNameMap(fixtureTsRows, buildRustOnlyRows(fixtureTsRows, rustIndex.topLevel)));
+  const reasoned = (rows) => buildRustOnlyRows(rows, rustIndex.topLevel).map((row) => ({ ...row, notes: 'not in TypeScript' }));
+  writeFileSync(path.join(root, mapFile), formatPublicNameMap(fixtureTsRows, reasoned(fixtureTsRows)));
   const full = args => spawnSync(process.execPath, [script, '--root', root, ...args], { encoding: 'utf8' });
   const updated = full(['--update']);
   assert.equal(updated.status, 0, updated.stderr);
@@ -113,9 +115,19 @@ test('full CLI reports raw and normalized bytes and refuses normalized overflow 
     assert.equal(result.status, 0, result.stderr);
     assert.equal(readFileSync(entriesPath, 'utf8'), calibrated);
   }
+  // An example stands for a product: it cannot import what only sibling packages use.
+  const example = path.join(root, 'examples/app/src/main.ts');
+  mkdirSync(path.dirname(example), { recursive: true });
+  writeFileSync(example, "import { value } from '@byok-sdk/kernel';\n");
+  assert.equal(full([]).status, 0);
+  writeFileSync(example, "import { hidden } from '@byok-sdk/kernel/internal';\n");
+  const internalImport = full([]);
+  assert.equal(internalImport.status, 1);
+  assert.match(internalImport.stderr, /examples\/app\/src\/main\.ts: an example must not import @byok-sdk\/kernel\/internal/);
+  rmSync(example);
   // Removing one mapping row makes the full check:api-surface CLI fail closed.
   const withoutKernel = fixtureTsRows.filter((row) => row.entry !== '@byok-sdk/kernel');
-  writeFileSync(path.join(root, mapFile), formatPublicNameMap(withoutKernel, buildRustOnlyRows(withoutKernel, rustIndex.topLevel)));
+  writeFileSync(path.join(root, mapFile), formatPublicNameMap(withoutKernel, reasoned(withoutKernel)));
   const missingRow = full([]);
   assert.equal(missingRow.status, 1);
   assert.match(missingRow.stderr, /missing row for public export @byok-sdk\/kernel value/);
@@ -443,15 +455,16 @@ function makeNameMapFixture(t) {
   const tsRows = [
     {
       entry: '@byok-sdk/kernel', name: 'value', kind: 'const', target_package: 'kernel',
-      rust_path: '-', rust_os: '-', rust_features: '-', decision: 'internal', downstream: '-', notes: '-',
+      rust_path: '-', rust_os: '-', rust_features: '-', decision: 'internal', state: '-', evidence: '-', downstream: '-', notes: '-',
     },
     {
       entry: '@byok-sdk/kernel', name: 'verify', kind: 'function', target_package: 'kernel',
       rust_path: 'byok_kernel::TenantId::new', rust_os: 'all', rust_features: '-',
-      decision: 'new shape', downstream: 'aiphabee', notes: 'constructor method',
+      decision: 'new shape', state: 'open', evidence: '-', downstream: 'aiphabee', notes: 'constructor method',
     },
   ];
-  const writeMap = (rows, rustRows = buildRustOnlyRows(rows, rustIndex.topLevel)) =>
+  const reasoned = (rows) => buildRustOnlyRows(rows, rustIndex.topLevel).map((row) => ({ ...row, notes: 'not in TypeScript' }));
+  const writeMap = (rows, rustRows = reasoned(rows)) =>
     writeFileSync(path.join(root, mapFile), formatPublicNameMap(rows, rustRows));
   writeMap(tsRows);
   return { root, pin, rustIndex, rustTsv, tsRows, writeMap };
@@ -463,6 +476,9 @@ test('checked-in public-name-map.tsv and byok-rust-api.tsv match the repository 
   assert.ok(summary.tsTotalRows > 0);
   assert.ok(summary.rustOnlyTotalRows > 0);
   assert.equal(summary.rustApiCommit, rustApi.commit);
+  assert.equal(rustArchitecture.commit, rustApi.commit);
+  const directions = readArchitecture(readFileSync(path.join(repoRoot, rustArchitecture.file), 'utf8'));
+  assert.deepEqual(rustApi.activeCrates, [...directions.keys()].map(name => `byok-${name}`).sort());
 });
 
 test('public-name-map fails closed on missing, stale, or kind-mismatched TS exports', (t) => {
@@ -484,11 +500,11 @@ test('public-name-map fails closed on missing, stale, or kind-mismatched TS expo
     tsRows[1],
     {
       entry: '@byok-sdk/kernel', name: 'added', kind: 'const', target_package: 'kernel',
-      rust_path: '-', rust_os: '-', rust_features: '-', decision: 'internal', downstream: '-', notes: '-',
+      rust_path: '-', rust_os: '-', rust_features: '-', decision: 'internal', state: '-', evidence: '-', downstream: '-', notes: '-',
     },
     {
       entry: '@byok-sdk/kernel', name: 'ghost', kind: 'const', target_package: 'kernel',
-      rust_path: '-', rust_os: '-', rust_features: '-', decision: 'internal', downstream: '-', notes: '-',
+      rust_path: '-', rust_os: '-', rust_features: '-', decision: 'internal', state: '-', evidence: '-', downstream: '-', notes: '-',
     },
   ]);
   const drifted = checkPublicNameMap(root, { rustApiPin: pin });
@@ -525,7 +541,7 @@ test('public-name-map enforces decision boundaries, Rust only completeness, and 
   // rename without proof notes, internal with downstream usage, remove with wrong target_package
   writeMap([
     { ...tsRows[0], decision: 'internal', downstream: 'aiphabee' },
-    { ...tsRows[1], decision: 'rename', notes: '-' },
+    { ...tsRows[1], decision: 'rename', state: '-', notes: '-' },
   ]);
   const boundaryErrors = checkPublicNameMap(root, { rustApiPin: pin });
   assert.ok(boundaryErrors.some((e) => e.includes('decision "internal" is forbidden when downstream')), boundaryErrors.join('\n'));
@@ -536,7 +552,7 @@ test('public-name-map enforces decision boundaries, Rust only completeness, and 
     {
       entry: '-', name: '-', kind: 'struct', target_package: 'kernel',
       rust_path: 'byok_kernel::TenantId', rust_os: 'all', rust_features: '-',
-      decision: 'Rust only', downstream: '-', notes: '-',
+      decision: 'Rust only', state: '-', evidence: '-', downstream: '-', notes: 'language',
     },
   ]);
   const reverseErrors = checkPublicNameMap(root, { rustApiPin: pin });
@@ -548,11 +564,64 @@ test('public-name-map enforces decision boundaries, Rust only completeness, and 
     ...tsRows,
     {
       entry: '@byok-sdk/kernel', name: 'removed', kind: 'const', target_package: 'kernel',
-      rust_path: '-', rust_os: '-', rust_features: '-', decision: 'internal', downstream: '-', notes: '-',
+      rust_path: '-', rust_os: '-', rust_features: '-', decision: 'internal', state: '-', evidence: '-', downstream: '-', notes: '-',
     },
   ], []);
   const synced = syncRustOnlyRows(root, { pruneRemoved: true, rustApiPin: pin });
   assert.equal(synced.pruned, 1);
   assert.equal(synced.rustOnlyCount, 2);
+  const uncovered = buildRustOnlyRows(tsRows, rustIndex.topLevel);
+  const store = uncovered.find(row => row.rust_path === 'byok_store::SqliteStore');
+  store.notes = 'SQLite is composed through the host in this fixture.';
+  uncovered.find(row => row.rust_path === 'byok_platform::login_shell::environment').notes = 'language';
+  const annotated = formatPublicNameMap(tsRows, uncovered);
+  writeMap(tsRows, uncovered);
+  syncRustOnlyRows(root, { rustApiPin: pin });
+  assert.equal(readFileSync(path.join(root, mapFile), 'utf8'), annotated);
   assert.deepEqual(checkPublicNameMap(root, { rustApiPin: pin }), []);
+});
+
+test('public-name-map says which Rust shapes are built and refuses an unfinished map on request', (t) => {
+  const { root, pin, tsRows, writeMap } = makeNameMapFixture(t);
+  const check = () => checkPublicNameMap(root, { rustApiPin: pin });
+  const shape = (fields) => writeMap([tsRows[0], { ...tsRows[1], ...fields }]);
+
+  assert.equal(summarizePublicNameMap(root, { rustApiPin: pin }).openByTargetPackage.kernel, 1);
+  shape({ state: 'done', evidence: 'packages/kernel/dist/index.d.ts#verify' });
+  assert.deepEqual(check(), []);
+  assert.equal(summarizePublicNameMap(root, { rustApiPin: pin }).openByTargetPackage.kernel, 0);
+
+  for (const [fields, message] of [
+    [{ state: '-' }, 'requires state "open" or "done"'],
+    [{ state: 'done' }, 'a done row requires evidence'],
+    [{ state: 'done', evidence: 'packages/kernel/dist/index.d.ts#veri' }, 'does not exist'],
+    [{ state: 'done', evidence: 'packages/kernel/dist/missing.ts#verify' }, 'does not exist'],
+    [{ state: 'open', evidence: 'packages/kernel/dist/index.d.ts#verify' }, 'an open row must have "-" for evidence'],
+  ]) {
+    shape(fields);
+    assert.ok(check().some((e) => e.includes(message)), `${JSON.stringify(fields)}: ${check().join('\n')}`);
+  }
+
+  writeMap(tsRows, buildRustOnlyRows(tsRows, readRustApi(readFileSync(path.join(root, pin.file), 'utf8'), pin).topLevel));
+  assert.ok(check().some((e) => e.includes('byok_store::SqliteStore') && e.includes('notes must give the reason')));
+});
+
+test('public-name-map --require-complete exits 1 while the checked-in map has an open row', () => {
+  const script = path.join(repoRoot, 'scripts/api-surface/public-name-map.mjs');
+  const open = summarizePublicNameMap(repoRoot).shapesByState.open ?? 0;
+  const { status, stderr } = spawnSync(process.execPath, [script, '--require-complete'], { encoding: 'utf8' });
+  assert.equal(status, open > 0 ? 1 : 0, stderr);
+  if (open > 0) assert.match(stderr, new RegExp(`${open} row\\(s\\) are open`));
+});
+
+test('an internal subpath stays out of the golden', (t) => {
+  const root = makeRoot(t);
+  writePackage(root, 'kernel', {
+    exports: { ...singleEntry, './internal': { types: './dist/internal.d.ts', import: './dist/internal.js' } },
+    dist: { 'index.d.ts': 'export declare const value: number;\n', 'internal.d.ts': 'export declare const hidden: number;\n' },
+  });
+  assert.equal(runCheck(root, ['--update']).status, 0);
+  const golden = readFileSync(path.join(root, 'api-surface/kernel.d.ts'), 'utf8');
+  assert.match(golden, /value/);
+  assert.doesNotMatch(golden, /hidden/);
 });

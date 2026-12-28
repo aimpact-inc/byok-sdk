@@ -23,7 +23,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { packageSurface, sha256, splitGolden, splitStatements } from './dts-surface.mjs';
-import { publicPackageDirectories } from '../../public-packages.mjs';
+import { isInternalEntry, publicPackageDirectories } from '../../public-packages.mjs';
 
 export const SNAPSHOT_SCHEMA_VERSION = 1;
 
@@ -289,7 +289,7 @@ export function buildSnapshot(root) {
     const prefix = `packages/${pkg}/`;
     const entryFiles = new Map();
     for (const [specifier, entry] of Object.entries(entries)) {
-      if (entry.kind !== 'exports' || !entry.facts?.target?.startsWith(prefix)) continue;
+      if (entry.kind !== 'exports' || !entry.facts?.target?.startsWith(prefix) || isInternalEntry(specifier)) continue;
       add(`entry:${specifier}`, 'exports');
       const types = entry.facts.types ?? [];
       if (types.length > 1) throw new Error(`${specifier}: more than one types file`);

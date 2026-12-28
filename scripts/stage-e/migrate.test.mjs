@@ -9,7 +9,7 @@ import { defaultPlan } from './migration-plan.mjs';
 
 const REAL_ROOT = path.resolve(import.meta.dirname, '..', '..');
 const ARCH_TOML = readFileSync(path.join(REAL_ROOT, 'scripts/architecture/byok-rust-architecture.toml'), 'utf8');
-const TSV_HEADER = 'entry\tname\tkind\ttarget_package\trust_path\trust_os\trust_features\tdecision\tdownstream\tnotes';
+const TSV_HEADER = 'entry\tname\tkind\ttarget_package\trust_path\trust_os\trust_features\tdecision\tstate\tevidence\tdownstream\tnotes';
 
 function writeTree(root, files) {
   for (const [rel, content] of Object.entries(files)) {
@@ -128,7 +128,7 @@ function createSyntheticRepo(extraFiles = {}, { tsvRows = [], homesJs, extraPlan
     'tsconfig.json': `${JSON.stringify({ compilerOptions: { target: 'ES2022', module: 'NodeNext' } }, null, 2)}\n`,
     'scripts/architecture/byok-rust-architecture.toml': ARCH_TOML,
     'scripts/architecture/package-homes.mjs': defaultHomes,
-    'scripts/api-surface/public-name-map.tsv': `${TSV_HEADER}\n${baseTsvRows.join('\n')}\n`,
+    'scripts/api-surface/public-name-map.tsv': `${TSV_HEADER}\n${baseTsvRows.map((row) => row.split('\t').toSpliced(8, 0, '-', '-').join('\t')).join('\n')}\n`,
 
     // Old packages
     'packages/core/package.json': `${JSON.stringify({ name: '@byok-sdk/core', version: '0.57.1', exports: { '.': './dist/index.js', './crypto': './dist/crypto.js' } }, null, 2)}\n`,
