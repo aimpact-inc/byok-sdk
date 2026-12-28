@@ -102,8 +102,6 @@ export function isSealedTaskPlainOutput(type: string, payload: object, categorie
   return type !== 'task.decline' || record.reason === undefined || record.code === record.reason;
 }
 
-export { SEALED_INLINE_MAX_PADDED_LENGTH } from './wire-scalars.js';
-
 /** Plaintext limit of every category, in UTF-8 bytes of canonical JSON (D8). */
 export const SEALED_PAYLOAD_MAX_CONTENT_LENGTH = 2 * 1024 * 1024;
 

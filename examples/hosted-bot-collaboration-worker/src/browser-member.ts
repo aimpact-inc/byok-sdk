@@ -31,13 +31,6 @@ function refuse(reason: string): never { throw new MemberFailure(reason); }
 export const sha256 = async (bytes: Uint8Array): Promise<string> =>
   Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(bytes))), b => b.toString(16).padStart(2, '0')).join('');
 
-export function base64Url(bytes: Uint8Array): string {
-  let binary = '';
-  for (let offset = 0; offset < bytes.length; offset += 32_768) {
-    binary += String.fromCharCode(...bytes.subarray(offset, offset + 32_768));
-  }
-  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
-}
 export function memberTransport(bearer: string, request: typeof fetch = fetch): MemberTransport {
   const call = async (method: string, args: unknown[]) => {
     const response = await request('/probe/call', { method: 'POST', redirect: 'error', credentials: 'omit',

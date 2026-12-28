@@ -18,7 +18,7 @@ import { openParts, sealParts } from '../../../packages/wire/src/__tests__/suppo
 import { SKIP_DATAPLANE } from '../../../packages/store/src/__tests__/support/dataplane';
 import { createE2eeComposition } from '../../../packages/store/src/__tests__/support/e2ee-cloud';
 import { template } from '../../host-execution-core/src/test-support';
-import { BrowserMember, base64Url, memberTransport, sha256 } from './browser-member';
+import { BrowserMember, memberTransport, sha256 } from './browser-member';
 import { provisionEntitlement } from './operator-provision';
 import { memberAsset, readMemberCiphertext } from './member-readback';
 import deployable, { MEMBER_METHODS } from './fixtures/sealed-canary/deployable-worker';
@@ -120,11 +120,6 @@ it('builds isolated HTML and browser assets without touching operator output', (
 it('keeps every browser RPC method in the deployable allowlist', () => {
   const methods = Object.keys(memberTransport('local-operator')).filter(method => method !== 'ciphertext');
   expect(MEMBER_METHODS).toEqual(expect.arrayContaining(methods));
-});
-
-it.each([0, 1, 32_768, 262_144])('encodes %s ciphertext bytes in bounded base64 chunks', length => {
-  const bytes = Uint8Array.from({ length }, (_, index) => index % 256);
-  expect(base64Url(bytes)).toBe(Buffer.from(bytes).toString('base64url'));
 });
 
 it.skipIf(SKIP_DATAPLANE)('adds self at genesis and keeps both private keys non-extractable', async () => {

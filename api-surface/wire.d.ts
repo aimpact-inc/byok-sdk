@@ -2239,7 +2239,7 @@ export { checkResultSchema, validateResultOutcome } from './result-schema.js';
 export type { ResultIssue, ResultSchema } from './result-schema.js';
 export { checkRoutineSchedule, nextRoutineOccurrence } from './routine-schedule.js';
 export type { RoutineSchedule } from './routine-schedule.js';
-export { SEALED_INLINE_MAX_PADDED_LENGTH, SEALED_PAYLOAD_MAX_CONTENT_LENGTH, sealedAgentMessageMaxContentLength, } from './sealed-payload.js';
+export { SEALED_PAYLOAD_MAX_CONTENT_LENGTH, sealedAgentMessageMaxContentLength } from './sealed-payload.js';
 export type { SealedPayloadCategory, TaskSealing } from './sealed-payload.js';
 export { SealingPublicJwkSchema } from './sealed-provider-secret.js';
 export { TerminalProjectionSelectionSchema } from './terminal-projection.js';
@@ -2247,6 +2247,7 @@ export type { TerminalProjectionSelection } from './terminal-projection.js';
 export { MAX_AHEAD, VERSION } from './version.js';
 export type { CapabilityFlag } from './version.js';
 export { requiredReceiverCapabilities } from './wire-additions.js';
+export { SEALED_INLINE_MAX_PADDED_LENGTH } from './wire-scalars.js';
 // ==== @byok-sdk/wire dist/input-preparation.d.ts ====
 import { z } from 'zod';
 export declare const InputPreparationModelSchema: z.ZodObject<{
@@ -5469,7 +5470,6 @@ import { z } from 'zod';
 // support
 export declare const SEALED_PAYLOAD_CATEGORIES: readonly ['task-input', 'agent-message', 'task-output', 'memory-projection'];
 export type SealedPayloadCategory = (typeof SEALED_PAYLOAD_CATEGORIES)[number];
-export { SEALED_INLINE_MAX_PADDED_LENGTH } from './wire-scalars.js';
 export declare const SEALED_PAYLOAD_MAX_CONTENT_LENGTH: number;
 export declare function sealedAgentMessageMaxContentLength(maxBytes: number): number;
 // support
