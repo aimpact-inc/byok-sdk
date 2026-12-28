@@ -3,7 +3,7 @@ import path from 'node:path';
 import { COMMAND_TIMEOUT_MS, PlatformCommandTimeoutError } from '../util/command-timeouts.js';
 import { type Runner } from '../util/exec-runner.js';
 import { defaultRunner, launchUnit, runBounded } from './platform-command.js';
-import { createManagedLifecycle, type ManagedLifecycleFs, type ManagedServiceLifecycle } from './managed-lifecycle.js';
+import { createManagedLifecycle, type ManagedLifecycleFs, type ManagedService } from './managed-lifecycle.js';
 import { sanitizeServiceName, type ServiceDefinition, type ServiceManagerQuery, type ServiceProgram } from './service-types.js';
 import { cmdQuote, generateWindowsUserLauncher, SERVICE_UNIT_MARKER, serviceLauncherPath, serviceStateDir, ServiceUnitError } from './service-unit.js';
 
@@ -143,7 +143,7 @@ export async function queryWindowsUserService(launcherPath: string, { run = defa
  *   more, so `stop()` and `uninstall()` work without the program (#2279).
  * - `status()` reports the launcher process, found by its command line.
  */
-export function createWindowsUserLifecycle(def: ServiceDefinition, deps: WindowsUserInternalDeps = {}, gateRoot?: string): ManagedServiceLifecycle {
+export function createWindowsUserLifecycle(def: ServiceDefinition, deps: WindowsUserInternalDeps = {}, gateRoot?: string): ManagedService {
   const windows = def.windows;
   if (windows?.scope !== 'user') throw new Error("Windows user-scope lifecycle requires `ServiceDefinition.windows.scope: 'user'`");
   const hostStop = windows.stop;

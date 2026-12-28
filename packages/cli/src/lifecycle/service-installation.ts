@@ -1,15 +1,15 @@
 import path from 'node:path';
 import type { StoreCompatibilityVerdict } from '@byok-sdk/store';
 import {
-  type CreateServiceLifecycleOptions,
-  createManagedServiceLifecycle,
+  type CreateServiceOptions,
+  createManagedService,
 } from '@byok-sdk/platform';
-import type { ManagedServiceLifecycle } from '@byok-sdk/platform';
+import type { ManagedService } from '@byok-sdk/platform';
 import { type ServicePayloadManifest } from '../service-payload-manifest.js';
 import type {
   ServiceDefinition,
   ServiceInstallOptions,
-  ServiceLifecycle,
+  Service,
   ServiceProgram,
 } from '@byok-sdk/platform';
 import { releaseStoreLeasesForUninstallWith } from './service-installation-errors.js';
@@ -112,7 +112,7 @@ export interface ServiceInstallationOptions {
    */
   verifyPayload?(stagedDir: string, manifest: ServicePayloadManifest): void | Promise<void>;
   /** Test seams for the underlying lifecycle. */
-  lifecycle?: CreateServiceLifecycleOptions;
+  lifecycle?: CreateServiceOptions;
 }
 
 /**
@@ -141,7 +141,7 @@ export interface ServiceUpgradeReceipt {
  */
 export interface ServiceInstallation {
   /** The service lifecycle whose program runs `<installRoot>/current`. */
-  readonly lifecycle: ServiceLifecycle;
+  readonly lifecycle: Service;
   install(payloadDir: string, opts?: ServiceInstallOptions): Promise<void>;
   recover(): Promise<ServiceUpgradeReceipt | undefined>;
   uninstall(): Promise<ServiceUninstallResult>;
@@ -214,7 +214,7 @@ export function createServiceInstallation(opts: ServiceInstallationOptions): Ser
   const current = path.join(path.resolve(opts.installRoot), 'current');
   const program = opts.program(current);
   if (!runsFromCurrent(program, current, opts.lifecycle?.platform ?? process.platform)) throw new ServiceInstallationError('service_program_not_current');
-  return serviceInstallationOver(opts, createManagedServiceLifecycle({ ...opts.service, program }, opts.lifecycle));
+  return serviceInstallationOver(opts, createManagedService({ ...opts.service, program }, opts.lifecycle));
 }
 
 /**
@@ -222,7 +222,7 @@ export function createServiceInstallation(opts: ServiceInstallationOptions): Ser
  * fake service manager. Every mutation runs inside `lifecycle.owned()`, so
  * another recorded lifecycle owner is refused before anything is written.
  */
-export function serviceInstallationOver(opts: ServiceInstallationOptions, lifecycle: ManagedServiceLifecycle): ServiceInstallation {
+export function serviceInstallationOver(opts: ServiceInstallationOptions, lifecycle: ManagedService): ServiceInstallation {
   if (opts.daemonStores !== undefined && opts.healthCheck === undefined) {
     throw new TypeError('ServiceInstallationOptions.daemonStores requires healthCheck: the default health check reaches only productId\'s daemon');
   }

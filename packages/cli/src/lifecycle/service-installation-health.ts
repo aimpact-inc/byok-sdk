@@ -20,7 +20,7 @@ import {
   PathMutationGateBusyError,
   acquirePathMutationGates,
 } from '@byok-sdk/platform';
-import type { ManagedServiceLifecycle } from '@byok-sdk/platform';
+import type { ManagedService } from '@byok-sdk/platform';
 import type { ServiceDaemonStore, ServiceInstallationOptions } from './service-installation.js';
 import { delay, exists, joinLater, type ServiceInstallationErrorCtor } from './service-installation-errors.js';
 import { throwPublicCommandTimeout } from '@byok-sdk/platform';
@@ -149,7 +149,7 @@ async function removeStaleControlToken(
  */
 export async function stopQuiescentStores(
   opts: ServiceInstallationOptions,
-  lifecycle: ManagedServiceLifecycle,
+  lifecycle: ManagedService,
   storeDir: string,
   setServiceDirs: (dirs: string[]) => void,
   Err: ServiceInstallationErrorCtor,
@@ -194,7 +194,7 @@ export async function stopQuiescentStores(
  */
 export async function startHealthyService(
   opts: ServiceInstallationOptions,
-  lifecycle: ManagedServiceLifecycle,
+  lifecycle: ManagedService,
   storeDir: string,
 ): Promise<{ ok: true } | { ok: false; cause: unknown }> {
   const controller = new AbortController();

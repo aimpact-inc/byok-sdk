@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { runIdempotent, runOrThrow, type IdempotentAbsence, type RunResult, type Runner } from '../util/exec-runner.js';
 import { defaultRunner } from './platform-command.js';
-import { createManagedLifecycle, type ManagedLifecycleFs, type ManagedServiceLifecycle } from './managed-lifecycle.js';
+import { createManagedLifecycle, type ManagedLifecycleFs, type ManagedService } from './managed-lifecycle.js';
 import { SERVICE_REDIRECT_STDERR_FILENAME, SERVICE_REDIRECT_STDOUT_FILENAME } from './service-log.js';
 import { sanitizeServiceName, type ServiceDefinition, type ServiceManagerQuery } from './service-types.js';
 import { generateServiceLauncher, SERVICE_UNIT_MARKER, serviceLauncherPath, ServiceUnitError } from './service-unit.js';
@@ -62,7 +62,7 @@ export interface LaunchdDeps {
    * `process.geteuid` instead, since the effective uid is who owns them
    * (#2031). Under `sudo` both uids are 0 and the default is `gui/0`; a Host
    * that manages a user's session service from a root process passes that
-   * user's uid here (`createServiceLifecycle(def, { deps: { getuid: () => 501 } })`).
+   * user's uid here (`createService(def, { deps: { getuid: () => 501 } })`).
    * macOS/Linux only; this module is never constructed on `win32` (see
    * `create-service-lifecycle.ts`).
    */
@@ -203,7 +203,7 @@ function renderLaunchdPlist(def: { label: string; launcherPath: string; workingD
  * from the still-on-disk plist) — not `kickstart`, which only force-restarts
  * an ALREADY-loaded job.
  */
-export function createLaunchdLifecycle(def: ServiceDefinition, deps: LaunchdDeps = {}, gateRoot?: string): ManagedServiceLifecycle {
+export function createLaunchdLifecycle(def: ServiceDefinition, deps: LaunchdDeps = {}, gateRoot?: string): ManagedService {
   const run = deps.run ?? defaultRunner;
   const fs = deps.fs ?? fsp;
   const homedir = deps.homedir ?? (() => os.homedir());

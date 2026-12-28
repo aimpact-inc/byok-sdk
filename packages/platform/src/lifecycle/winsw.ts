@@ -3,7 +3,7 @@ import path from 'node:path';
 import { COMMAND_TIMEOUT_MS } from '../util/command-timeouts.js';
 import { runIdempotent, runOrThrow, type IdempotentAbsence, type Runner } from '../util/exec-runner.js';
 import { defaultRunner, runBounded } from './platform-command.js';
-import { createManagedLifecycle, type ManagedLifecycleFs, type ManagedServiceLifecycle } from './managed-lifecycle.js';
+import { createManagedLifecycle, type ManagedLifecycleFs, type ManagedService } from './managed-lifecycle.js';
 import { SERVICE_REDIRECT_LIMITS } from './service-log.js';
 import { sanitizeServiceName, type ServiceManagerQuery, type ServiceDefinition, type ServiceProgram } from './service-types.js';
 import { SERVICE_UNIT_MARKER } from './service-unit.js';
@@ -203,7 +203,7 @@ ${argXml}${cwdXml}
  * `status()` queries `sc.exe` (the real Windows SCM query tool, always
  * present) rather than parsing WinSW's own `status` subcommand text.
  */
-export function createWinswLifecycle(def: ServiceDefinition, deps: WinswDeps = {}, gateRoot?: string): ManagedServiceLifecycle {
+export function createWinswLifecycle(def: ServiceDefinition, deps: WinswDeps = {}, gateRoot?: string): ManagedService {
   const run = deps.run ?? defaultRunner;
   const runWinsw: Runner = deps.run ?? ((command, args) => runBounded(command, args, COMMAND_TIMEOUT_MS.winsw));
   const fs = deps.fs ?? fsp;

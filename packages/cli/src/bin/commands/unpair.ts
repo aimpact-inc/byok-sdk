@@ -1,6 +1,6 @@
 import { createInterface } from 'node:readline/promises';
 import type { Daemon } from '@byok-sdk/device';
-import type { ServiceLifecycle } from '@byok-sdk/platform';
+import type { Service } from '@byok-sdk/platform';
 import { connectControlClient, isControlDaemonGone } from '@byok-sdk/device/internal/cli-control';
 
 /** Thrown when `unpair` didn't get a `--yes`/confirmed and either declined interactively or has no TTY to prompt on. Caught by `byok-agent.ts`'s top-level handler like any other error (clean message, exit 1) — never left to hang. */
@@ -104,14 +104,14 @@ export interface UnpairDeps {
    * Finding P1 #2: an already-constructed lifecycle for the OS background
    * service this product MIGHT be installed as — `byok-agent.ts`'s `unpair`
    * dispatch builds this the same way `bin/commands/service.ts` does
-   * (`cliServiceDefinition` + `createServiceLifecycle`) and passes it
+   * (`cliServiceDefinition` + `createService`) and passes it
    * through. `undefined` means "could not even check" (unsupported
    * platform, or Windows without `--winsw-bin`) — this is NOT the same as
    * "confirmed not running": see {@link UnpairUnknownDaemonStateError} and
    * the module doc comment for what that residual gap means and why it's
    * refused by default (bypassable only via `--force`).
    */
-  lifecycle?: Pick<ServiceLifecycle, 'status'>;
+  lifecycle?: Pick<Service, 'status'>;
   /**
    * Finding P1 #2 (residual): explicit opt-in to proceed when the service
    * check could NOT positively confirm "not running" (lifecycle
@@ -167,7 +167,7 @@ type ServiceCheckResult =
   | { outcome: 'confirmed-running'; detail: string }
   | { outcome: 'unknown'; reason: string };
 
-async function checkServiceState(lifecycle: Pick<ServiceLifecycle, 'status'> | undefined): Promise<ServiceCheckResult> {
+async function checkServiceState(lifecycle: Pick<Service, 'status'> | undefined): Promise<ServiceCheckResult> {
   if (!lifecycle) {
     return { outcome: 'unknown', reason: 'no background-service lifecycle could be constructed for this platform/config' };
   }

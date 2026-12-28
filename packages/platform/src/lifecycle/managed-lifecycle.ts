@@ -14,7 +14,7 @@ import {
   type ServiceUnitFile,
   type ServiceUnitInspection,
 } from './service-unit.js';
-import type { ServiceDefinition, ServiceInstallOptions, ServiceLifecycle, ServiceStatusResult } from './service-types.js';
+import type { ServiceDefinition, ServiceInstallOptions, Service, ServiceStatusResult } from './service-types.js';
 
 export type ManagedLifecycleFs = Pick<typeof fsp, 'mkdir' | 'writeFile' | 'readFile' | 'rm' | 'rename' | 'chmod'>;
 
@@ -48,7 +48,7 @@ export interface PlatformUnit {
  * place while it stops, and the caller can take that away (a `current`
  * pointer) before the unit goes, so a unit whose removal fails starts nothing.
  */
-export interface HeldServiceLifecycle {
+export interface HeldService {
   install(opts?: ServiceInstallOptions): Promise<void>;
   /**
    * Stops and unregisters the service. Refuses a `foreign` unit and another
@@ -61,13 +61,13 @@ export interface HeldServiceLifecycle {
 }
 
 /** A lifecycle whose owner check other installation steps run behind (#1097). */
-export interface ManagedServiceLifecycle extends ServiceLifecycle {
+export interface ManagedService extends Service {
   /**
    * Runs `operation` inside the store's owner gate, after the same owner
    * check install, repair and uninstall make: another recorded owner throws
    * `lifecycle_owner_conflict` before `operation` writes anything.
    */
-  owned<T>(operation: (held: HeldServiceLifecycle) => Promise<T>): Promise<T>;
+  owned<T>(operation: (held: HeldService) => Promise<T>): Promise<T>;
 }
 
 /**
@@ -101,7 +101,7 @@ function publicTimeouts(platform: PlatformUnit): PlatformUnit {
  * repair and uninstall run whole inside the store's owner gate, so the owner
  * they checked is still the owner when they write, deactivate or release.
  */
-export function createManagedLifecycle(def: ServiceDefinition, platform: PlatformUnit, fs: ManagedLifecycleFs = fsp, gateRoot?: string): ManagedServiceLifecycle {
+export function createManagedLifecycle(def: ServiceDefinition, platform: PlatformUnit, fs: ManagedLifecycleFs = fsp, gateRoot?: string): ManagedService {
   assertServiceOwner(def.owner);
   const unit = publicTimeouts(platform);
   const owner = def.owner;
@@ -153,7 +153,7 @@ export function createManagedLifecycle(def: ServiceDefinition, platform: Platfor
     await releaseHeldServiceLifecycleOwner({ storeDir: def.storeDir, owner }, fs);
   }
 
-  function owned<T>(operation: (held: HeldServiceLifecycle) => Promise<T>): Promise<T> {
+  function owned<T>(operation: (held: HeldService) => Promise<T>): Promise<T> {
     return gated(async () => {
       await requireOwner();
       return operation({ install: heldInstall, deactivate, removeFiles });

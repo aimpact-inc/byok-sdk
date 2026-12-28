@@ -4,8 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { DaemonConfig } from '@byok-sdk/device';
-import type { ServiceLifecycle } from '@byok-sdk/platform';
-import type { HeldServiceLifecycle } from '@byok-sdk/platform';
+import type { Service } from '@byok-sdk/platform';
+import type { HeldService } from '@byok-sdk/platform';
 import {
   CLI_SERVICE_OWNER,
   cliServiceDefinition,
@@ -140,7 +140,7 @@ function statusOf(fields: { installed: boolean; running: boolean; determinate: b
   return { ...fields, unit: { ...UNIT }, logs: { ...LOGS, files: [...LOGS.files] } };
 }
 
-function fakeLifecycle(overrides: Partial<ServiceLifecycle> = {}): ServiceLifecycle {
+function fakeLifecycle(overrides: Partial<Service> = {}): Service {
   return {
     install: vi.fn().mockResolvedValue(undefined),
     repair: vi.fn().mockResolvedValue({ status: 'not-needed', state: 'exact' }),
@@ -174,7 +174,7 @@ describe('bin/commands/service: run*Command (DI lifecycle)', () => {
   });
 
   /** A managed lifecycle whose held uninstall steps record their order. */
-  const ownedLifecycle = (order: string[]) => fakeLifecycle({ owned: async (operation: (held: HeldServiceLifecycle) => Promise<unknown>) => operation({
+  const ownedLifecycle = (order: string[]) => fakeLifecycle({ owned: async (operation: (held: HeldService) => Promise<unknown>) => operation({
     install: async () => undefined, deactivate: async () => { order.push('deactivate'); }, removeFiles: async () => { order.push('removeFiles'); } }) } as never);
 
   it('runUninstallCommand deactivates and removes the unit through the managed lifecycle and honors --name for the logged label', async () => {
@@ -301,7 +301,7 @@ describe('#1097 slice 2: payload installations through the CLI', () => {
     const receipt: ServiceUpgradeReceipt = { format: 'byok-service-upgrade-receipt', version: 2, state: 'switched', from: '1', to: '2', at: 'now' };
     return {
       calls,
-      lifecycle: {} as ServiceLifecycle,
+      lifecycle: {} as Service,
       install: async (payload, opts) => { calls.push(`install ${payload} ${JSON.stringify(opts)}`); },
       recover: async () => { calls.push('recover'); return undefined; },
       uninstall: async () => { calls.push('uninstall'); return { keptAgentHomeLeases: 0 }; },

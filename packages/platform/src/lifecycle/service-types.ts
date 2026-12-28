@@ -129,7 +129,7 @@ export interface ServiceDefinition {
   windows?: ServiceWindowsOptions;
 }
 
-/** Options for {@link ServiceLifecycle.install}. */
+/** Options for {@link Service.install}. */
 export interface ServiceInstallOptions {
   /** Replace a `foreign` unit (one without the SDK marker) at the unit path. Explicit operator intent only; never a default. */
   replaceUnmarked?: boolean;
@@ -179,7 +179,7 @@ export interface ServiceStatusResult {
  * The lifecycle API M3-4 asks for: `install(opts) / uninstall() / start() /
  * stop() / status()`. Every method but `install` is deliberately
  * parameterless — the service's identity/program/logDir are already fixed
- * at `createServiceLifecycle(definition, ...)` construction time (mirrors
+ * at `createService(definition, ...)` construction time (mirrors
  * `createDaemon(config)`'s own "5-line launcher" shape), so `uninstall`/
  * `start`/`stop`/`status` always act on that one already-known service.
  *
@@ -212,7 +212,7 @@ export interface ServiceStatusResult {
  * still-running service never loses its control files and becomes an
  * orphan nobody can stop/uninstall (cross-model-review P1 #7).
  */
-export interface ServiceLifecycle {
+export interface Service {
   /**
    * Writes the unit and launcher, claims the lifecycle owner record and
    * registers + starts the service. Safe to call again: rewrites both and
@@ -249,7 +249,7 @@ export interface ServiceLifecycle {
  * sanitized name straight through as a CLI argument (cross-model-review P1
  * #8). Called independently by each platform module (not once centrally) so
  * every one of `launchd.ts`/`systemd.ts`/`winsw.ts` stays correct even when
- * used directly, without going through `createServiceLifecycle`'s
+ * used directly, without going through `createService`'s
  * dispatcher.
  */
 export function sanitizeServiceName(name: string): string {

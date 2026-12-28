@@ -15,7 +15,7 @@ import {
 import { setInstallPointer } from '../lifecycle/service-installation-receipt';
 import { installationHoldsStart, readServiceInstallationRecord } from '@byok-sdk/platform';
 import { collisionKey, SERVICE_PAYLOAD_MANIFEST, sha256File, writeServicePayloadManifest, type ServicePayloadManifest } from '../service-payload-manifest';
-import type { HeldServiceLifecycle, ManagedServiceLifecycle } from '@byok-sdk/platform';
+import type { HeldService, ManagedService } from '@byok-sdk/platform';
 import {
   type PlatformUnit,
   createManagedLifecycle,
@@ -87,9 +87,9 @@ let onHealth: (version: string) => Promise<void>;
 let installation: ServiceInstallation;
 
 const record = (event: string) => async () => { events.push(event); };
-const fakeHeld = (): HeldServiceLifecycle => ({ install: record('install'), deactivate: record('deactivate'), removeFiles: record('removeFiles') });
+const fakeHeld = (): HeldService => ({ install: record('install'), deactivate: record('deactivate'), removeFiles: record('removeFiles') });
 
-function fakeLifecycle(): ManagedServiceLifecycle {
+function fakeLifecycle(): ManagedService {
   return {
     install: record('install'), uninstall: record('uninstall'), start: record('start'), stop: record('stop'),
     owned: (operation) => withServiceOwnerGate(() => operation(fakeHeld())),
@@ -190,7 +190,7 @@ const crashState = { dead: (): boolean => false };
 let startedWithoutCurrent = false;
 
 /** The fake lifecycle, dead with the process after {@link crashAt}, noting any start while `current` is absent. */
-function crashingLifecycle(): ManagedServiceLifecycle {
+function crashingLifecycle(): ManagedService {
   const base = fakeLifecycle();
   const alive = <A extends unknown[], R>(call: (...args: A) => Promise<R>) => async (...args: A): Promise<R> => {
     if (crashState.dead()) throw new Error('process killed');
@@ -303,7 +303,7 @@ async function leaveRestore(from = '1.0.0', to = '2.0.0'): Promise<void> {
 }
 
 /** The installation over `lifecycle`, with this suite's health seam. */
-function installationOver(lifecycle: ManagedServiceLifecycle, extra: Partial<ServiceInstallationOptions> = {}): ServiceInstallation {
+function installationOver(lifecycle: ManagedService, extra: Partial<ServiceInstallationOptions> = {}): ServiceInstallation {
   return serviceInstallationOver({
     service: { name: 'svc', storeDir, logDir: path.join(storeDir, 'service-logs'), owner: 'app' },
     productId: 'svc',
@@ -1088,7 +1088,7 @@ describe('createServiceInstallation (#1097 slice 2)', () => {
 
       // Owner gates under different gate roots do not exclude each other; owned() without the gate models that.
       // The install-root gate does: while A holds it, every operation of B is lifecycle_owner_busy and writes nothing.
-      const ungated = (base: ManagedServiceLifecycle): ManagedServiceLifecycle => ({ ...base, owned: (operation) => operation(fakeHeld()) });
+      const ungated = (base: ManagedService): ManagedService => ({ ...base, owned: (operation) => operation(fakeHeld()) });
       // The root does not exist yet. On a case-insensitive volume B also spells it in another case.
       await fs.rm(installRoot, { recursive: true, force: true });
       const alias = installRoot.toUpperCase();

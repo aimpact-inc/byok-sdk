@@ -2,21 +2,21 @@ import path from 'node:path';
 import type { DaemonConfig } from '@byok-sdk/device';
 import {
   type ServiceDefinition,
-  type ServiceLifecycle,
-  createServiceLifecycle,
+  type Service,
+  createService,
 } from '@byok-sdk/platform';
 import { agentHomeLeaseRelease, agentServiceDefinition, agentServiceInstallation } from '../../lifecycle/agent-service.js';
 import { createServiceInstallation, releaseStoreLeasesForUninstall, ServiceInstallationError, type ServiceInstallation } from '../../lifecycle/service-installation.js';
 import { readServiceInstallationRecord } from '@byok-sdk/platform';
-import type { ManagedServiceLifecycle } from '@byok-sdk/platform';
+import type { ManagedService } from '@byok-sdk/platform';
 import { readLastLifecycleRecord } from '@byok-sdk/device';
 import { argValue, hasFlag, resolveStoreDir } from '../config.js';
 import { formatLifecycle, formatLifecycleRemedy } from '../../diagnostics/format.js';
 
 export interface ServiceCommandDeps {
   log?: (line: string) => void;
-  /** DI for tests: drive a pre-built lifecycle instead of the real platform-dispatched `createServiceLifecycle`. */
-  lifecycle?: ServiceLifecycle;
+  /** DI for tests: drive a pre-built lifecycle instead of the real platform-dispatched `createService`. */
+  lifecycle?: Service;
   /** DI for tests: drive a pre-built payload installation. */
   installation?: ServiceInstallation;
 }
@@ -76,10 +76,10 @@ export async function cliServiceInstallation(
 }
 
 /** A store with a payload installation is served by that installation's lifecycle, whose program runs `current`. */
-async function buildLifecycle(config: DaemonConfig, configPath: string, rest: string[], deps: ServiceCommandDeps): Promise<ServiceLifecycle> {
+async function buildLifecycle(config: DaemonConfig, configPath: string, rest: string[], deps: ServiceCommandDeps): Promise<Service> {
   if (deps.lifecycle) return deps.lifecycle;
   const installation = await cliServiceInstallation(config, configPath, rest, deps);
-  return installation?.lifecycle ?? createServiceLifecycle(cliServiceDefinition(config, configPath, rest));
+  return installation?.lifecycle ?? createService(cliServiceDefinition(config, configPath, rest));
 }
 
 function serviceNameFor(config: DaemonConfig, rest: string[]): string {
@@ -131,7 +131,7 @@ export async function runUninstallCommand(config: DaemonConfig, configPath: stri
     // As a payload installation does (#2333): the store's lease markers are
     // released between the lifecycle's own stop and the unit's removal, so a
     // refusal removes nothing. Every platform lifecycle is a managed one.
-    const lifecycle = await buildLifecycle(config, configPath, rest, deps) as ServiceLifecycle & Partial<ManagedServiceLifecycle>;
+    const lifecycle = await buildLifecycle(config, configPath, rest, deps) as Service & Partial<ManagedService>;
     if (lifecycle.owned === undefined) throw new Error('service uninstall needs a managed service lifecycle');
     kept = await lifecycle.owned(async (held) => {
       await held.deactivate();

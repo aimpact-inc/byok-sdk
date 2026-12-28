@@ -736,7 +736,7 @@ generated service definition.
 
 **Login-shell environment (#392, #1095).** On macOS, Linux and Windows, `byok-agent install`
 writes a launchd plist, systemd unit or WinSW XML that runs `byok-agent start
---service` (a Host program passed to `createServiceLifecycle` is written
+--service` (a Host program passed to `createService` is written
 unchanged). Every daemon start on POSIX runs the user's passwd login shell once
 per process (`-i -l -c`, including fish, 10 s and 1 MiB caps) from the closed
 seed described above; the capture ends when the shell has exited and the

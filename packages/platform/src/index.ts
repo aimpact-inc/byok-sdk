@@ -5,11 +5,11 @@ export { BYOK_KEYS_ERROR_CODES, ByokKeysError } from './errors.js';
 export type { ByokKeysErrorCode } from './errors.js';
 export { openKeyStore } from './key-store.js';
 export type { KeyStoreOptions } from './key-store.js';
-export { createManagedServiceLifecycle, createServiceLifecycle } from './lifecycle/create-service-lifecycle.js';
-export type { CreateServiceLifecycleOptions } from './lifecycle/create-service-lifecycle.js';
+export { createManagedService, createService } from './lifecycle/create-service-lifecycle.js';
+export type { CreateServiceOptions } from './lifecycle/create-service-lifecycle.js';
 export { queryLaunchdService } from './lifecycle/launchd.js';
 export type { LaunchdDeps } from './lifecycle/launchd.js';
-export type { HeldServiceLifecycle, ManagedServiceLifecycle } from './lifecycle/managed-lifecycle.js';
+export type { HeldService, ManagedService } from './lifecycle/managed-lifecycle.js';
 export { SERVICE_FLAG, applyLoginShellEnvironment } from './lifecycle/service-environment.js';
 export {
   boundServiceRedirectLogs,
@@ -18,9 +18,9 @@ export {
 } from './lifecycle/service-log.js';
 export { nodeAgentProgram, sanitizeServiceName } from './lifecycle/service-types.js';
 export type {
+  Service,
   ServiceDefinition,
   ServiceInstallOptions,
-  ServiceLifecycle,
   ServiceManagerQuery,
   ServiceProgram,
   ServiceStatusResult,

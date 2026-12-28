@@ -65,7 +65,7 @@ for (const [label, file] of [
   }
 }
 
-const { createServiceLifecycle, nodeAgentProgram } = await import(pathToFileURL(platformDistIndex).href);
+const { createService, nodeAgentProgram } = await import(pathToFileURL(platformDistIndex).href);
 const { createByokServer } = await import(pathToFileURL(serverDistIndex).href);
 const { serve } = await import('@hono/node-server');
 
@@ -131,7 +131,7 @@ try {
   );
 
   console.log(`==> installing unpaired scratch service (name=${name}) running the REAL byok-agent start`);
-  lifecycle = createServiceLifecycle({
+  lifecycle = createService({
     name,
     displayName: 'BYOK control socket check',
     program: nodeAgentProgram({ agentBin: byokAgentBin, configPath, nodeBin: process.execPath }),

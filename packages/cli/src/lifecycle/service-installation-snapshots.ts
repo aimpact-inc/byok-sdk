@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { constants as fsConstants, promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { StoreCompatibilityVerdict } from '@byok-sdk/store';
-import type { HeldServiceLifecycle, ManagedServiceLifecycle } from '@byok-sdk/platform';
+import type { HeldService, ManagedService } from '@byok-sdk/platform';
 import type { ServiceInstallationOptions, ServiceStoreVerdict } from './service-installation.js';
 import {
   exists,
@@ -42,7 +42,7 @@ const VERDICTS: ReadonlySet<StoreCompatibilityVerdict> = new Set(['accepted', 'm
 
 export interface SnapshotOpsContext {
   readonly opts: ServiceInstallationOptions;
-  readonly lifecycle: ManagedServiceLifecycle;
+  readonly lifecycle: ManagedService;
   readonly root: string;
   readonly versionsDir: string;
   readonly snapshotsDir: string;
@@ -51,7 +51,7 @@ export interface SnapshotOpsContext {
   getServiceDirs(): readonly string[];
   currentVersion(): Promise<string | undefined>;
   stopQuiescent(stopService?: boolean): Promise<() => Promise<unknown[]>>;
-  removeUnit(held: HeldServiceLifecycle): Promise<void>;
+  removeUnit(held: HeldService): Promise<void>;
 }
 
 export function createSnapshotOps(ctx: SnapshotOpsContext) {
@@ -272,7 +272,7 @@ export function createSnapshotOps(ctx: SnapshotOpsContext) {
    * install-root gate (#2010). When an earlier first install could not restore
    * its stores, restores them from its repair snapshot and retires it.
    */
-  async function restoreRepairs(held: HeldServiceLifecycle): Promise<void> {
+  async function restoreRepairs(held: HeldService): Promise<void> {
     if ((await ctx.currentVersion()) !== undefined) return;
     const repairs = (await listInstallSnapshots()).filter((name) => name.startsWith(REPAIR_SNAPSHOT_PREFIX));
     if (repairs.length === 0) return;

@@ -13,7 +13,7 @@
 //   CommandRunner -> dist/command-runner.d.ts
 //   ConfiguredPathLinkError -> dist/util/fold-name-aliases.d.ts
 //   CopyAgentMemoryHelperAssetsOptions -> dist/util/agent-memory-helper-release.d.ts
-//   CreateServiceLifecycleOptions -> dist/lifecycle/create-service-lifecycle.d.ts
+//   CreateServiceOptions -> dist/lifecycle/create-service-lifecycle.d.ts
 //   DEFAULT_SECRET_SERVICE_PREFIX -> dist/secret-store.d.ts
 //   DEVICE_ENROLLMENT_ENTRY_ACCOUNT -> dist/platform/os-credential-entry.d.ts
 //   DeviceCredentialBackend -> dist/platform/os-credential-entry.d.ts
@@ -38,7 +38,7 @@
 //   FileScopeStat -> dist/platform/safe-file.d.ts
 //   GROK_HOME_DIRECTORY -> dist/platform/scratch-held-login.d.ts
 //   HELD_LOGIN_RESOLUTION -> dist/platform/scratch-held-login.d.ts
-//   HeldServiceLifecycle -> dist/lifecycle/managed-lifecycle.d.ts
+//   HeldService -> dist/lifecycle/managed-lifecycle.d.ts
 //   InMemoryKeyStore -> dist/secret-store.d.ts
 //   InstallPointer -> dist/util/service-installation-record.d.ts
 //   JsonRecord -> dist/platform/json-record.d.ts
@@ -49,7 +49,7 @@
 //   LoginShellSnapshot -> dist/login-shell-environment.d.ts
 //   MAX_SECRET_BYTES -> dist/secret-value.d.ts
 //   MAX_TIMER_DELAY_MS -> dist/util/timer-delay.d.ts
-//   ManagedServiceLifecycle -> dist/lifecycle/managed-lifecycle.d.ts
+//   ManagedService -> dist/lifecycle/managed-lifecycle.d.ts
 //   OS_CREDENTIAL_ENTRY_MAX_BYTES -> dist/platform/os-credential-entry.d.ts
 //   OsCredentialEntry -> dist/platform/os-credential-entry.d.ts
 //   OsCredentialEntryOptions -> dist/platform/os-credential-entry.d.ts
@@ -81,12 +81,12 @@
 //   ScratchRootPathError -> dist/platform/scratch.d.ts
 //   SdkHelperHostConfig -> dist/platform/sdk-reserved-helper-host.d.ts
 //   SdkReservedHelperKind -> dist/platform/sdk-reserved-helper-host.d.ts
+//   Service -> dist/lifecycle/service-types.d.ts
 //   ServiceDefinition -> dist/lifecycle/service-types.d.ts
 //   ServiceEnvironmentRecord -> dist/login-shell-environment.d.ts
 //   ServiceEnvironmentStatus -> dist/login-shell-environment.d.ts
 //   ServiceInstallOptions -> dist/lifecycle/service-types.d.ts
 //   ServiceInstallationRecord -> dist/util/service-installation-record.d.ts
-//   ServiceLifecycle -> dist/lifecycle/service-types.d.ts
 //   ServiceManagerQuery -> dist/lifecycle/service-types.d.ts
 //   ServiceProgram -> dist/lifecycle/service-types.d.ts
 //   ServiceRegistration -> dist/lifecycle/service-unit.d.ts
@@ -128,11 +128,11 @@
 //   createDirectoryNoSymlinkWith -> dist/platform/safe-file.d.ts
 //   createExecutionScratch -> dist/platform/scratch.d.ts
 //   createJsonlLineDecoder -> dist/util/jsonl-lines.d.ts
-//   createManagedServiceLifecycle -> dist/lifecycle/create-service-lifecycle.d.ts
+//   createManagedService -> dist/lifecycle/create-service-lifecycle.d.ts
 //   createOwnedLineProcessSpawn -> dist/platform/owned-line-process.d.ts
 //   createOwnedTerminalProcessSpawn -> dist/platform/owned-terminal-process.d.ts
 //   createPrivateTempDir -> dist/util/secure-dir.d.ts
-//   createServiceLifecycle -> dist/lifecycle/create-service-lifecycle.d.ts
+//   createService -> dist/lifecycle/create-service-lifecycle.d.ts
 //   defaultScratchRoot -> dist/platform/scratch.d.ts
 //   descendantsOf -> dist/platform/process-table.d.ts
 //   disposeOwnedProcessTree -> dist/platform/process-tree.d.ts
@@ -301,15 +301,15 @@ export { BYOK_KEYS_ERROR_CODES, ByokKeysError } from './errors.js';
 export type { ByokKeysErrorCode } from './errors.js';
 export { openKeyStore } from './key-store.js';
 export type { KeyStoreOptions } from './key-store.js';
-export { createManagedServiceLifecycle, createServiceLifecycle } from './lifecycle/create-service-lifecycle.js';
-export type { CreateServiceLifecycleOptions } from './lifecycle/create-service-lifecycle.js';
+export { createManagedService, createService } from './lifecycle/create-service-lifecycle.js';
+export type { CreateServiceOptions } from './lifecycle/create-service-lifecycle.js';
 export { queryLaunchdService } from './lifecycle/launchd.js';
 export type { LaunchdDeps } from './lifecycle/launchd.js';
-export type { HeldServiceLifecycle, ManagedServiceLifecycle } from './lifecycle/managed-lifecycle.js';
+export type { HeldService, ManagedService } from './lifecycle/managed-lifecycle.js';
 export { SERVICE_FLAG, applyLoginShellEnvironment } from './lifecycle/service-environment.js';
 export { boundServiceRedirectLogs, inspectServiceLogs, routeProcessOutputToDaemonLog, } from './lifecycle/service-log.js';
 export { nodeAgentProgram, sanitizeServiceName } from './lifecycle/service-types.js';
-export type { ServiceDefinition, ServiceInstallOptions, ServiceLifecycle, ServiceManagerQuery, ServiceProgram, ServiceStatusResult, ServiceWindowsOptions, } from './lifecycle/service-types.js';
+export type { Service, ServiceDefinition, ServiceInstallOptions, ServiceManagerQuery, ServiceProgram, ServiceStatusResult, ServiceWindowsOptions, } from './lifecycle/service-types.js';
 export { ServiceUnitError, inspectServiceOwnerRecord, serviceLauncherPath, throwPublicCommandTimeout, } from './lifecycle/service-unit.js';
 export type { ServiceRegistration } from './lifecycle/service-unit.js';
 export { querySystemdService, systemdLocalUserUid } from './lifecycle/systemd.js';
@@ -394,15 +394,15 @@ import { type LaunchdDeps } from './launchd.js';
 import { type SystemdDeps } from './systemd.js';
 import { type WindowsUserDeps } from './windows-user.js';
 import { type WinswDeps } from './winsw.js';
-import type { ManagedServiceLifecycle } from './managed-lifecycle.js';
-import type { ServiceDefinition, ServiceLifecycle } from './service-types.js';
-export interface CreateServiceLifecycleOptions {
+import type { ManagedService } from './managed-lifecycle.js';
+import type { ServiceDefinition, Service } from './service-types.js';
+export interface CreateServiceOptions {
     platform?: NodeJS.Platform;
     deps?: LaunchdDeps & SystemdDeps & WinswDeps & WindowsUserDeps;
     gateRoot?: string;
 }
-export declare function createServiceLifecycle(def: ServiceDefinition, opts?: CreateServiceLifecycleOptions): ServiceLifecycle;
-export declare function createManagedServiceLifecycle(def: ServiceDefinition, opts?: CreateServiceLifecycleOptions): ManagedServiceLifecycle;
+export declare function createService(def: ServiceDefinition, opts?: CreateServiceOptions): Service;
+export declare function createManagedService(def: ServiceDefinition, opts?: CreateServiceOptions): ManagedService;
 // ==== @byok-sdk/platform dist/lifecycle/launchd.d.ts ====
 import { type Runner } from '../util/exec-runner.js';
 import { type ManagedLifecycleFs } from './managed-lifecycle.js';
@@ -418,16 +418,16 @@ export interface LaunchdDeps {
 export declare function queryLaunchdService(label: string, { run, getuid }?: LaunchdDeps): Promise<ServiceManagerQuery>;
 // ==== @byok-sdk/platform dist/lifecycle/managed-lifecycle.d.ts ====
 import { promises as fsp } from 'node:fs';
-import type { ServiceInstallOptions, ServiceLifecycle } from './service-types.js';
+import type { ServiceInstallOptions, Service } from './service-types.js';
 // support
 export type ManagedLifecycleFs = Pick<typeof fsp, 'mkdir' | 'writeFile' | 'readFile' | 'rm' | 'rename' | 'chmod'>;
-export interface HeldServiceLifecycle {
+export interface HeldService {
     install(opts?: ServiceInstallOptions): Promise<void>;
     deactivate(): Promise<void>;
     removeFiles(): Promise<void>;
 }
-export interface ManagedServiceLifecycle extends ServiceLifecycle {
-    owned<T>(operation: (held: HeldServiceLifecycle) => Promise<T>): Promise<T>;
+export interface ManagedService extends Service {
+    owned<T>(operation: (held: HeldService) => Promise<T>): Promise<T>;
 }
 // ==== @byok-sdk/platform dist/lifecycle/service-environment.d.ts ====
 import { type ServiceEnvironmentStatus } from '../login-shell-environment.js';
@@ -504,7 +504,7 @@ export interface ServiceStatusResult {
     unit: ServiceUnitInspection;
     logs: ServiceLogReport;
 }
-export interface ServiceLifecycle {
+export interface Service {
     install(opts?: ServiceInstallOptions): Promise<void>;
     repair(): Promise<ServiceRepairResult>;
     inspect(): Promise<ServiceUnitInspection>;

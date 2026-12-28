@@ -1503,7 +1503,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/platform	CommandRunner	type	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	ConfiguredPathLinkError	class	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	CopyAgentMemoryHelperAssetsOptions	interface	platform	-	-	-	TypeScript only	-	-	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
-@byok-sdk/platform	CreateServiceLifecycleOptions	interface	platform	-	-	-	internal	-	-	-	-
+@byok-sdk/platform	CreateServiceOptions	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	DEFAULT_SECRET_SERVICE_PREFIX	const	platform	-	-	-	TypeScript only	-	-	aiphabee	TS wire/runtime constant used by downstream
 @byok-sdk/platform	DEVICE_ENROLLMENT_ENTRY_ACCOUNT	const	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	DeviceCredentialBackend	interface	device	byok_device::identity::Secrets	all	-	new shape	open	-	aiphabee	Typed to DeviceRecord and PairingAttempt with signals; Rust Secrets is read/write/delete of bytes by name, and file()
@@ -1528,7 +1528,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/platform	FileScopeStat	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	GROK_HOME_DIRECTORY	const	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	HELD_LOGIN_RESOLUTION	const	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	HeldServiceLifecycle	interface	platform	-	-	-	internal	-	-	-	-
+@byok-sdk/platform	HeldService	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	InMemoryKeyStore	class	platform	-	-	-	TypeScript only	-	-	aiphabee,salesko	TS-only test double imported by downstream
 @byok-sdk/platform	InstallPointer	type	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	JsonRecord	type	platform	-	-	-	internal	-	-	-	-
@@ -1539,7 +1539,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/platform	LoginShellSnapshot	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	MAX_SECRET_BYTES	const	platform	byok_platform::key_store::MAX_SECRET_BYTES	all	-	rename	-	-	-	proof: both equal 2560
 @byok-sdk/platform	MAX_TIMER_DELAY_MS	const	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	ManagedServiceLifecycle	interface	platform	-	-	-	internal	-	-	-	-
+@byok-sdk/platform	ManagedService	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	OS_CREDENTIAL_ENTRY_MAX_BYTES	const	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	OsCredentialEntry	class	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	OsCredentialEntryOptions	interface	platform	-	-	-	internal	-	-	-	-
@@ -1571,16 +1571,16 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/platform	ScratchRootPathError	class	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	SdkHelperHostConfig	interface	platform	-	-	-	TypeScript only	-	-	aiphabee	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/platform	SdkReservedHelperKind	type	platform	-	-	-	TypeScript only	-	-	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
-@byok-sdk/platform	ServiceDefinition	interface	platform	byok_platform::service::Definition	all	-	new shape	open	-	-	name, storeDir, logDir, owner and windows; Rust Definition has description, program, arguments and directory
+@byok-sdk/platform	Service	interface	platform	byok_platform::service::Service	all	-	new shape	done	packages/platform/src/__tests__/lifecycle-create-service.test.ts#createService	salesko	install, uninstall, start and stop as in Rust. repair and inspect are extra: the unit runs a launcher that an update rewrites. status() gives running, and says so when the manager did not answer; Rust gives an error then. No restart: nothing needs it.
+@byok-sdk/platform	ServiceDefinition	interface	platform	byok_platform::service::Definition	all	-	new shape	done	packages/platform/src/__tests__/lifecycle-create-service.test.ts#createService	-	name, program with arguments and directory, displayName as the description. storeDir, logDir and owner place the launcher, the log and the owner record.
 @byok-sdk/platform	ServiceEnvironmentRecord	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	ServiceEnvironmentStatus	type	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	ServiceInstallOptions	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	ServiceInstallationRecord	interface	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	ServiceLifecycle	interface	platform	byok_platform::service::Service	all	-	new shape	open	-	salesko	has repair, inspect and status; Rust Service has file, installed, restart, state, needs_linger and name
 @byok-sdk/platform	ServiceManagerQuery	type	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	ServiceProgram	interface	platform	byok_platform::service::Definition	all	-	new shape	open	-	salesko	command, args and an optional cwd; Rust Definition also has a description and needs the directory
+@byok-sdk/platform	ServiceProgram	interface	platform	byok_platform::service::Definition	all	-	new shape	done	packages/platform/src/__tests__/lifecycle-create-service.test.ts#createService	salesko	command, args and cwd are program, arguments and directory. cwd may be absent: then the home directory.
 @byok-sdk/platform	ServiceRegistration	type	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	ServiceStatusResult	interface	platform	byok_platform::service::State	all	-	new shape	open	-	salesko	flags, unit and logs; Rust State is NotInstalled, Running(pid), Stopped or Waiting
+@byok-sdk/platform	ServiceStatusResult	interface	platform	byok_platform::service::State	all	-	new shape	done	packages/platform/src/__tests__/lifecycle-create-service.test.ts#createService	salesko	installed and running are the states of Rust; Waiting is not running. determinate is false where Rust gives an error. The unit and the logs come with it.
 @byok-sdk/platform	ServiceUnitError	class	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	ServiceWindowsOptions	type	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	SystemdDeps	interface	platform	-	-	-	internal	-	-	-	-
@@ -1618,11 +1618,11 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/platform	createDirectoryNoSymlinkWith	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	createExecutionScratch	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	createJsonlLineDecoder	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	createManagedServiceLifecycle	function	platform	-	-	-	internal	-	-	-	-
+@byok-sdk/platform	createManagedService	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	createOwnedLineProcessSpawn	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	createOwnedTerminalProcessSpawn	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	createPrivateTempDir	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	createServiceLifecycle	function	platform	byok_platform::service::Service	all	-	new shape	open	-	salesko	factory from a definition; in Rust Service::named makes it and install takes the definition
+@byok-sdk/platform	createService	function	platform	byok_platform::service::Service	all	-	new shape	done	packages/platform/src/__tests__/lifecycle-create-service.test.ts#createService	salesko	Takes the definition at once, where Rust names the service first and gives install the definition: uninstall and stop need the store of the definition too. Windows has a service here, and none in Rust.
 @byok-sdk/platform	defaultScratchRoot	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	descendantsOf	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	disposeOwnedProcessTree	function	platform	-	-	-	internal	-	-	-	-
