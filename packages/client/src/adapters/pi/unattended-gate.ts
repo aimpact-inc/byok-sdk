@@ -9,11 +9,10 @@ import { normalizeDurableToolPath } from '../pi-durable/guard.js';
 const COMMAND_REFUSED = 'The user of this device does not let agents run commands without asking. To see what is in a folder, read the folder.';
 /** Only a file check waits, and only on the disk. */
 const TIMEOUT_MS = 30_000;
-/**
- * What is in these folders takes effect later, when the user runs `git` there or Codex looks for skills, and nobody is
- * asked then. A volume may take any letter case for the name, APFS also the long s, which `iu` covers.
- */
-const RUNS_LATER = /^\.(?:git|agents)$/iu;
+/** The names of `.git` and `.agents` in upper case, with their short names, and with the dots and spaces that a volume drops. */
+const RUNS_LATER = /^(?:\.GIT|\.AGENTS|GIT~\d+|AGENTS~\d+)[. ]*$/u;
+/** macOS writes a character that exFAT does not allow as one of these, and reads some of them as a dot or as nothing. */
+const MAPPED_ON_EXFAT = /[\uf000-\uf0ff]/u;
 /** HFS+ takes a name with these characters for the name without them. */
 const IGNORED_BY_HFS = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/gu;
 
@@ -52,6 +51,17 @@ export async function createPiUnattendedGate(input: {
   });
 }
 
+/**
+ * What is in these folders takes effect later, when the user runs `git` there or Codex looks for skills, and nobody is
+ * asked then. The volume decides which spellings lead to the same folder, not the system: a FAT volume on Linux has
+ * short names and drops a dot at the end, as Windows does. The real path does not show it for a folder that does not
+ * exist yet, and on Linux never.
+ */
+function runsLater(name: string): boolean {
+  // Upper case, because APFS takes the long s for an s, and only the upper case of both is the same.
+  return MAPPED_ON_EXFAT.test(name) || RUNS_LATER.test(name.replace(IGNORED_BY_HFS, '').toUpperCase());
+}
+
 async function writeRefusal(grant: FileScopeGrant, call: ToolCall, osHome: string): Promise<string | undefined> {
   const shared = grant.roots.length > 0;
   const rule = `The user of this device does not let agents write outside the working folder${shared ? ' and the folders shared for writing' : ''} without asking`;
@@ -66,7 +76,7 @@ async function writeRefusal(grant: FileScopeGrant, call: ToolCall, osHome: strin
     // Each folder that holds the file counts: a shared folder can lie in the `.agents` of the working folder.
     const names = [grant.home, ...grant.roots].filter(root => isWithinPath(root.path, target.path))
       .flatMap(root => nodePath.relative(root.path, target.path).split(nodePath.sep));
-    return names.some(name => RUNS_LATER.test(name.replace(IGNORED_BY_HFS, '')))
+    return names.some(runsLater)
       ? `The user of this device does not let agents write in .git or .agents without asking, so ${given} was not changed.`
       : undefined;
   } catch (error) {

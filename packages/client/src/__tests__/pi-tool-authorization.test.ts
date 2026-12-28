@@ -600,11 +600,20 @@ describe('Pi unattended gate, folder listing, and project isolation (#3559)', ()
     await fs.mkdir(path.join(cwd, '.git', 'hooks'), { recursive: true });
     for (const later of ['.git/hooks/pre-commit', path.join(cwd, '.git', 'config'), 'sub/.GIT/config', 'sub/.git', '.agents/skills/x/SKILL.md',
       // APFS takes the long s for an s, and HFS+ ignores the character of no width.
-      '.agent\u017f/skills/x/SKILL.md', '.g\u200cit/config']) {
+      '.agent\u017f/skills/x/SKILL.md', '.g\u200cit/config',
+      // The short names of Windows, which a FAT volume has on Linux too.
+      'GIT~1/config', 'AGENTS~1/skills/x/SKILL.md',
+      // exFAT on macOS takes these for the dot and for nothing.
+      '\uf029git/config', '.git\uf000/config',
+      // A FAT volume on Linux drops the dot at the end.
+      '.git./config', '.agents./skills/x/SKILL.md']) {
+      // Windows drops it too, so every name with a dot at the end is refused there before this check.
+      const reason = process.platform === 'win32' && later.includes('./')
+        ? 'The user of this device does not let agents write outside the working folder without asking. Use a path relative to that folder.'
+        : `The user of this device does not let agents write in .git or .agents without asking, so ${later} was not changed.`;
       for (const toolName of ['write', 'edit']) {
         expect(await noSharedGate.authorize(call(toolName, { path: later }))).toEqual({
-          decision: 'deny', code: 'tool_authorization_denied',
-          reason: `The user of this device does not let agents write in .git or .agents without asking, so ${later} was not changed.`,
+          decision: 'deny', code: 'tool_authorization_denied', reason,
         });
       }
       expect(await noSharedGate.authorize(call('read', { path: later }))).toEqual({ decision: 'allow' });
