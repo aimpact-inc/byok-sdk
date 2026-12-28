@@ -15,12 +15,12 @@ import {
   panelThreadView,
   showEffectsPreview,
 } from "../../store.ts";
-import type { BotView, ThreadView } from "../../../../src/host/conversation/view.ts";
+import type { BotView, ConversationItem, ThreadView } from "../../../../src/host/conversation/view.ts";
 import { ProgressCount, StatusGlyph } from "../threads/StatusGlyph.tsx";
 import { progressLabel, statusLine, threadErrorText, threadFacts, threadName } from "../threads/copy.ts";
 import type { MentionTarget } from "../threads/mention.ts";
 import { createCommand } from "./command.ts";
-import { Composer } from "./Composer.tsx";
+import { Composer, type SuggestedMessages } from "./Composer.tsx";
 import { Transcript } from "./Transcript.tsx";
 import { Button, Icon, Input, Spinner } from "../../ui/index.ts";
 
@@ -58,17 +58,22 @@ export function ThreadChat(props: { bot: BotView; current: ThreadView; testID: s
           archived={props.bot.archived}
           hostRunning={hostReady()}
           bot={props.bot}
-          suggestion={suggestion(current())}
+          suggested={suggested(current())}
         />
       </View>
     </View>
   );
 }
 
-/** The next message the thread's last reply suggested, while that reply is the last thing in it and nothing runs. */
-function suggestion(current: ThreadView): string | undefined {
-  const last = current.items.at(-1);
-  return last?.kind === "reply" && current.cancellable.length === 0 ? last.suggestion : undefined;
+/** A row that only shows what the reply over it found: its Turn's figures, report, brief or updated reports (ADR-0090). */
+const showsAnswer = (item: ConversationItem) =>
+  item.kind === "report" || item.kind === "brief" || item.kind === "update" || (item.kind === "widget" && item.shown.as !== "action");
+
+/** The next messages the thread's last reply suggested, while only its own answer follows it and nothing runs. */
+function suggested(current: ThreadView): SuggestedMessages | undefined {
+  const last = current.items.findLast((item) => !showsAnswer(item));
+  if (last?.kind !== "reply" || last.suggestions === undefined || current.cancellable.length > 0) return undefined;
+  return { replyKey: last.key, messages: last.suggestions };
 }
 
 /** What the composer's `@` completes: the Bot's other open threads among the thread's forward targets (DESIGN.md §25). */

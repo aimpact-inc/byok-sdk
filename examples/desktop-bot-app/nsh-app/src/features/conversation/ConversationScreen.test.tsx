@@ -891,30 +891,68 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
     expect(sent.every((params) => params.botId === "a")).toBe(true);
   });
 
-  test("the last reply's next-message suggestion shows in grey with a → key; Tab takes it, and it does not come back", async () => {
+  test("the last reply's next messages are listed; a press sends one as it stands, keeps the draft and takes the list away", async () => {
     const calls: Call[] = [];
-    const suggestion = "Compare it with AMD";
+    let sends = 0;
+    const suggestions = ["Compare it with AMD", "Open the filing"];
     const items: ConversationItem[] = [
-      { kind: "reply", key: "e2", text: "Revenue rose 62%.", at: 2, folded: false, forwardable: true, suggestion },
+      { kind: "reply", key: "e2", text: "Revenue rose 62%.", at: 2, folded: false, forwardable: true, suggestions },
     ];
     const app = await openConversation(
-      conversationShell(calls, (params) => snapshot([bot("a")], params.botId === null ? undefined : { botId: "a", items })),
+      conversationShell(
+        calls,
+        (params) => snapshot([bot("a")], params.botId === null ? undefined : { botId: "a", items }),
+        (method) => {
+          if (method !== "thread.send") return null;
+          sends += 1;
+          if (sends === 1) throw Object.assign(new Error("Host restarting"), { code: "host_exited" });
+          return { turnId: "t1" };
+        },
+      ),
     );
     await app.press("id:conv-bot-a");
-    await app.waitFor("id:conv-suggestion-key");
-    expect(app.shows(`text:${suggestion}`)).toBe(true);
-    // The field takes the focus with nothing typed.
-    await app.type("id:conv-composer-input", "");
-    await app.keyboard.press("tab");
-    await app.waitUntil(() => app.value("id:conv-composer-input") === suggestion);
-    expect(app.shows("id:conv-suggestion-key")).toBe(false);
+    await app.waitFor("id:conv-suggestion-1");
+    for (const suggestion of suggestions) expect(app.shows(`text:${suggestion}`)).toBe(true);
+    expect(app.shows("id:conv-suggestion-2")).toBe(false);
+    await app.type("id:conv-composer-input", "My own words");
 
-    // Once taken or typed over, emptying the field does not bring it back.
-    await app.clear("id:conv-composer-input");
-    await app.type("id:conv-composer-input", "x");
-    await app.clear("id:conv-composer-input");
-    expect(app.shows("id:conv-suggestion-key")).toBe(false);
-    expect(app.shows(`text:${suggestion}`)).toBe(false);
+    // A failed send says so and leaves the list, so the same press tries the same command again.
+    await app.press("id:conv-suggestion-1");
+    await app.waitFor("id:conv-composer-error");
+    await app.waitUntil(() => app.enabled("id:conv-suggestion-1"));
+    await app.press("id:conv-suggestion-1");
+    await app.waitUntil(() => !app.shows("id:conv-suggestions"));
+
+    const sent = calls.filter((call) => call.method === "thread.send").map((call) => call.params);
+    expect(sent.length).toBe(2);
+    expect(sent[0]).toMatchObject({ botId: "a", threadId: "main:a", text: "Open the filing" });
+    expect(sent[1]).toEqual(sent[0]);
+    expect(app.value("id:conv-composer-input")).toBe("My own words");
+  });
+
+  test("next messages are offered under a reply's own report, but not once a later row asks something or a Turn runs", async () => {
+    const reply: ConversationItem = {
+      kind: "reply", key: "e2", text: "Revenue rose 62%.", at: 2, folded: false, forwardable: true, suggestions: ["Compare it with AMD"],
+    };
+    const report: ConversationItem = { ...READY.item, folded: false };
+    const question: ConversationItem = { kind: "question", key: "qq1", id: "q1", question: { question: "Audience?", answerKind: "text" } };
+    const threads: Record<string, { items: ConversationItem[]; cancellable?: string[] }> = {
+      a: { items: [reply, report] },
+      b: { items: [reply, question] },
+      c: { items: [reply], cancellable: ["t2"] },
+    };
+    const app = await openConversation(
+      conversationShell([], (params) =>
+        snapshot([bot("a"), bot("b"), bot("c")], params.botId === null ? undefined : { botId: params.botId, ...threads[params.botId]! })),
+    );
+    await app.press("id:conv-bot-a");
+    await app.waitFor("id:conv-suggestion-0");
+    await app.press("id:conv-bot-b");
+    await app.waitFor("text:Audience?");
+    expect(app.shows("id:conv-suggestions")).toBe(false);
+    await app.press("id:conv-bot-c");
+    await app.waitUntil(() => app.accessibility("id:conv-send-stop")?.label === "Stop");
+    expect(app.shows("id:conv-suggestions")).toBe(false);
   });
 
   test("text typed during a slow send stays in the field; the sent text goes out once", async () => {

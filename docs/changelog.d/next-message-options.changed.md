@@ -1,0 +1,1 @@
+- **Changed (desktop).** A Bot's reply now ends with 2 or 3 suggested next messages, listed right under it; pressing one sends it. They replace the single grey suggestion inside the message box that Tab or → accepted. On `board.view`, a reply item carries `suggestions: string[]` instead of `suggestion`.

@@ -7,7 +7,7 @@ import { clearComposerFill, clearReply, composerFill, quoteSnippet, replyDraft, 
 import { matchSkills, matchThreads, slashQuery, threadQuery, type MentionTarget } from "../threads/mention.ts";
 import { createCommand } from "./command.ts";
 import { ComposerModelPicker, ComposerPlusMenu, type SkillOption } from "./ComposerTools.tsx";
-import { Alert, AlertDescription, Button, Icon, InputGroupTextarea, Kbd, Tooltip, trackOverlay, type IconName } from "../../ui/index.ts";
+import { Alert, AlertDescription, Button, Icon, InputGroupTextarea, Tooltip, trackOverlay, type IconName } from "../../ui/index.ts";
 import { createVoiceInput, type VoiceProblem } from "./voice.ts";
 import { cn } from "../../ui/index.ts";
 
@@ -30,8 +30,14 @@ export interface ComposerProps {
   hostRunning: boolean;
   /** The Bot's name (the placeholder "回复 Captain…"), its own model (what its main runs on without an override) and its skills. */
   bot: { readonly name: string; readonly model: string; readonly skills?: readonly string[] };
-  /** The owner's likely next message the thread's last reply ended with, offered while the field is empty. */
-  suggestion?: string;
+  /** The owner's likely next messages the thread's last reply ended with, listed over the field. */
+  suggested?: SuggestedMessages;
+}
+
+/** The next messages one reply suggests, most likely first. */
+export interface SuggestedMessages {
+  readonly replyKey: string;
+  readonly messages: readonly string[];
 }
 
 /** One row of the list over the field: a thread `@` sends to, or a skill `/` starts the message with. */
@@ -61,9 +67,8 @@ const COMPLETION_KEYS = ["up", "down", "enter", "tab", "escape"] as const;
  * draft back; typing ends listening and keeps the field as it is. A session that could not listen says why under the box,
  * with the system settings page to open when a permission is off.
  *
- * The next-message suggestion (owner 2026-12-18): while the field is empty, the thread's last reply's suggestion shows as
- * the field's grey placeholder with a → key cap at the end of the line; Tab or → puts it in the field to edit or send.
- * Typing sets it aside until another reply brings a new one.
+ * The next messages the thread's last reply suggested (owner 2026-12-28) are listed over the box, right under the reply,
+ * one button each. A press sends that message to this thread as it stands and leaves the draft in the field alone.
  */
 export function Composer(props: ComposerProps) {
   let field: InputRef | undefined;
@@ -113,30 +118,17 @@ export function Composer(props: ComposerProps) {
   const running = () => props.cancellable.length > 0 && !props.archived;
   // A bubble's Reply quotes its message above this thread's field and puts the caret here.
   const reply = () => replyDraft(props.botId, props.threadId);
-  /** The suggestion typing set aside: it stays away until another reply brings another one. */
-  const setAside = signal<string | null>(null);
-  const offered = (): string | null => {
-    const next = props.suggestion;
-    if (next === undefined || next === setAside() || text() !== "" || target() !== null || skill() !== null) return null;
-    return reply() !== null || voice.listening() || disabled() ? null : next;
+  /** The reply a message was sent after: its list stays away while the view that shows the message is on its way. */
+  const answered = signal<string | null>(null);
+  const offered = (): readonly string[] => {
+    const next = props.suggested;
+    return next === undefined || next.replyKey === answered() || disabled() ? [] : next.messages;
   };
-  const accept = () => {
-    const next = offered();
-    if (next === null) return;
-    setAside.set(next);
-    draftRevision += 1;
-    text.set(next);
-    field?.focus();
+  const sendSuggestion = async (message: string) => {
+    if (command.busy() || disabled()) return;
+    // The pressed button leaves with the list, so the focus goes to the field.
+    if (await deliver(message, props.threadId)) field?.focus();
   };
-  // Memoize boolean keymap gates so boardView refreshes and query edits do not
-  // unbind and rebind with new IDs while active; the platform matches IDs asynchronously.
-  const suggestionActive = computed(() => offered() !== null && focused());
-  // Tab or → takes the suggestion while the field has the focus; elsewhere both keys keep their own work.
-  effect(() => {
-    if (!suggestionActive()) return;
-    const unbind = keymap.bind({ tab: accept, right: accept }, { when: "always", overFocused: true });
-    cleanup(unbind);
-  });
   effect(() => {
     if (replyRequests() > 0 && reply() !== null) untracked(() => field?.focus());
   });
@@ -189,6 +181,8 @@ export function Composer(props: ComposerProps) {
   // to offer, only a bare `@` does: typing on means the `@` was just text.
   const mentioning = () => focused() && completion()?.kind === "thread"
     && (props.mentionTargets.length > 0 || threadQuery(text())?.query === "");
+  // Memoize boolean keymap gates so boardView refreshes and query edits do not
+  // unbind and rebind with new IDs while active; the platform matches IDs asynchronously.
   const completing = computed(() => focused() && matches().length > 0);
   const emptyCompletion = computed(() => !completing() && (slashing() || mentioning()));
   trackOverlay(completing);
@@ -255,26 +249,35 @@ export function Composer(props: ComposerProps) {
     if (picked === null) return text();
     return text() === "" ? `/${picked.name}` : `/${picked.name} ${text()}`;
   };
-  const send = async () => {
-    const to = target();
-    const quoted = reply();
-    const revision = draftRevision;
-    const threadId = to?.threadId ?? props.threadId;
-    const typed = text();
-    const outgoing = quoted === null ? message() : withQuote(quoted, message());
+  /** Sends `outgoing` to a thread, reopening the one shown first when it is closed; true once the Host took it. */
+  const deliver = async (outgoing: string, threadId: string): Promise<boolean> => {
     const current = pending();
     const action =
       current !== null && current.text === outgoing && current.threadId === threadId
         ? current
         : { actionId: crypto.randomUUID(), text: outgoing, threadId };
     pending.set(action);
-    const reopen = props.closed && action.threadId === props.threadId;
+    const here = action.threadId === props.threadId;
+    const reopen = props.closed && here;
+    const replyKey = props.suggested?.replyKey;
     const sent = await command.run(async () => {
       if (reopen) await reopenThread(action.threadId);
       await sendMessage({ actionId: action.actionId, botId: props.botId, threadId: action.threadId, text: action.text });
     });
     if (sent) {
       pending.set(null);
+      if (here && replyKey !== undefined) answered.set(replyKey);
+    }
+    return sent;
+  };
+  const send = async () => {
+    const to = target();
+    const quoted = reply();
+    const revision = draftRevision;
+    const threadId = to?.threadId ?? props.threadId;
+    const typed = text();
+    const sent = await deliver(quoted === null ? message() : withQuote(quoted, message()), threadId);
+    if (sent) {
       // The field stays editable during a slow send: text typed since then is a new message, not the one sent.
       if (text() === typed) {
         text.set("");
@@ -306,7 +309,7 @@ export function Composer(props: ComposerProps) {
     if (!props.hostRunning) return t("conversation.hostOffline");
     const to = target();
     if (to !== null) return t("conversation.messageThread", { thread: to.name });
-    return offered() ?? t("composer.placeholder", { bot: props.bot.name });
+    return t("composer.placeholder", { bot: props.bot.name });
   };
   const keys = () => ({ send: shortcutLabel("enter"), newline: shortcutLabel("shift+enter"), stop: shortcutLabel("escape") });
   const fieldHint = () => {
@@ -315,12 +318,31 @@ export function Composer(props: ComposerProps) {
         ? t("composer.skills.hint", { up: shortcutLabel("up"), down: shortcutLabel("down"), choose: shortcutLabel("enter") })
         : t("conversation.mention.hint", { up: shortcutLabel("up"), down: shortcutLabel("down"), choose: shortcutLabel("enter") });
     }
-    if (offered() !== null) return t("composer.suggestionHint", { accept: shortcutLabel("right") });
     return running() ? t("conversation.composerHintRunning", keys()) : t("conversation.composerHint", keys());
   };
   const sendable = () => text() !== "" || skill() !== null;
   return (
     <View class="gap-1.5">
+      <If when={offered().length > 0}>
+        <View testID="conv-suggestions" role="list" accessibilityLabel={t("composer.suggestions")} class="items-start gap-1.5 pb-1.5">
+          <Each of={offered()} key={(message) => message}>
+            {(message, index) => (
+              <Button
+                testID={`conv-suggestion-${index()}`}
+                variant="outline"
+                size="sm"
+                class="h-auto max-w-full justify-start whitespace-normal rounded-xl py-1.5 text-left"
+                accessibilityHint={t("composer.suggestionHint")}
+                disabled={command.busy()}
+                onPress={() => void sendSuggestion(message())}
+              >
+                <Text class="min-w-0 shrink text-sm text-foreground">{message()}</Text>
+                <Icon name="arrow-up" class="text-muted-foreground" />
+              </Button>
+            )}
+          </Each>
+        </View>
+      </If>
       <If when={focused() && (completing() || slashing() || mentioning())}>
         <View
           testID={completion()?.kind === "skill" ? "conv-skill-list" : "conv-mention-list"}
@@ -454,7 +476,6 @@ export function Composer(props: ComposerProps) {
               // Typing during a session ends it; the field keeps what it shows.
               voice.release();
               draftRevision += 1;
-              if (e.value !== "" && props.suggestion !== undefined) setAside.set(props.suggestion);
               text.set(e.value);
               wantSkillsFor(e.value);
               if (e.value !== "") {
@@ -478,11 +499,6 @@ export function Composer(props: ComposerProps) {
               setComposerFocused(false);
             }}
           />
-          <If when={offered() !== null}>
-            <View testID="conv-suggestion-key" class="pt-3.5 pr-3" accessibilityElementsHidden>
-              <Kbd>→</Kbd>
-            </View>
-          </If>
         </View>
         <If when={voice.listening()}>
           <VoiceBar seconds={voice.seconds()} onCancel={() => voice.cancel()} onDone={() => voice.finish()} />
