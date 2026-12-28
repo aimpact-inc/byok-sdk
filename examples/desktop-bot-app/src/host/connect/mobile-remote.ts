@@ -644,7 +644,8 @@ export class MobileRemoteService {
         return await step();
       } catch (error) {
         if (!isDirectChannelError(error, 'handshake_rejected')) throw error;
-        ws.close(1008, 'handshake_rejected');
+        // A revocation that closed this session sends its notice and closes the socket with 4403.
+        if (!activeSession?.closed) ws.close(1008, 'handshake_rejected');
         return undefined;
       }
     };

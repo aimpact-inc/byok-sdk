@@ -38,11 +38,20 @@ export async function loadStoredPairing(store: PairingStore): Promise<StoredPair
     throw new TransportError("pairing_corrupted", "Stored pairing is incomplete");
   }
   const pairedHost = await PairedHost.decode(hostBytes);
-  const phoneKeys = await PhoneKeys.open(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(identityBytes)));
+  const phoneKeys = await PhoneKeys.open(parseIdentity(identityBytes));
   if (pairedHost.phoneId !== phoneKeys.id) {
     throw new TransportError("pairing_corrupted", "Stored pairing phoneId mismatch");
   }
   return { pairedHost, phoneKeys };
+}
+
+/** The error of `JSON.parse` can quote its input, which is a private key here, so it goes no further. */
+function parseIdentity(bytes: Uint8Array): unknown {
+  try {
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    throw new TransportError("pairing_corrupted", "Stored phone key is not valid JSON");
+  }
 }
 
 /**
