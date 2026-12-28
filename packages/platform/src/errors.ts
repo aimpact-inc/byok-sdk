@@ -31,10 +31,9 @@ export class ByokKeysError extends Error {
  * a named record so consumers (and K4's aip-main-open swap) can branch on
  * `error.code` without retyping string literals.
  *
- * Four codes have no source counterpart, and each guards a check the source did
+ * Three codes have no source counterpart, and each guards a check the source did
  * not make: `KEYCHAIN_SECRET_DECODE_FAILED` (the source returned an undecodable
- * stored value as-is), `SECRET_ENVELOPE_INVALID` (it reported a malformed
- * envelope as an absent secret), and `SECRET_NAME_INVALID` /
+ * stored value as-is), and `SECRET_NAME_INVALID` /
  * `SECRET_VALUE_INVALID` (the runtime replacements for the closed
  * `KeychainSecretName` union). `PROVIDER_STORE_SCHEMA_STALE` joins them: it
  * guards a persisted `provider_profile` DDL that differs from the one this
