@@ -1,12 +1,11 @@
 import {
-  type HostDirectChannelSession,
-  type HostStaticKeys,
-  createHostDirectChannelSession,
-  encodeQrPairingPayload,
-  generateHostStaticKeyRecord,
-  generatePairingSecret,
-  openHostStaticKeys,
-  redeemPairingRequest,
+  HostKeys,
+  HostSession,
+  PairingSecret,
+  type PhoneStatus,
+  QrPayload,
+  isDirectChannelError,
+  redeem,
 } from "@byok-sdk/wire/direct-channel";
 import {
   MOBILE_REMOTE_PAIR_PATH,
@@ -274,7 +273,7 @@ export interface TestRouteResponse {
 
 export interface MockHostController {
   readonly hostUrl: string;
-  readonly hostKeys: HostStaticKeys;
+  readonly hostKeys: HostKeys;
   readonly state: MockHostState;
   readonly rpcCalls: RecordedRpcCall[];
   readonly pairRequests: number[];
@@ -313,16 +312,16 @@ export interface MockHostController {
 }
 
 /**
- * Full-crypto stateful mock Host backed by `@byok-sdk/wire/direct-channel` (`redeemPairingRequest`,
- * `createHostDirectChannelSession`, real AEAD frames, real signed `revocation_notice`).
+ * Full-crypto stateful mock Host backed by `@byok-sdk/wire/direct-channel` (`redeem`,
+ * `HostSession`, real AEAD frames, real signed `revocation_notice`).
  */
 export async function createMockHost(
   initialState: MockHostState = createDefaultMockHostState(),
   hostUrl: string = MOCK_HOST_URL,
 ): Promise<MockHostController> {
-  const hostRecord = await generateHostStaticKeyRecord();
-  const hostKeys = await openHostStaticKeys(hostRecord);
-  let activeSecret = generatePairingSecret();
+  const hostKeys = await HostKeys.open(await HostKeys.generateRecord());
+  const newQr = () => new QrPayload(hostUrl, hostKeys.identity, PairingSecret.generate());
+  let activeQr = newQr();
   let pairingActive = true;
   let edgeAuthStatus: 401 | 403 | null = null;
   let forgeInvalidRevocation = false;
@@ -338,9 +337,10 @@ export async function createMockHost(
 
   interface ActiveHostSession {
     readonly id: string;
-    readonly dc: HostDirectChannelSession;
+    readonly dc: HostSession;
     readonly outbox: WireTestEnvelope[];
     phoneId: string | null;
+    sessionId: string | null;
     closed: boolean;
     closedCode?: number;
     closedReason?: string;
@@ -604,33 +604,32 @@ export async function createMockHost(
     if (!pairingActive) {
       return { status: 404, body: { error: "pairing_inactive" } };
     }
-    const result = await redeemPairingRequest({
-      request: rawBody,
-      hostKeys,
-      activeQr: {
-        hostUrl,
-        pairingSecret: new Uint8Array(activeSecret),
+    let redemption: Awaited<ReturnType<typeof redeem>>;
+    try {
+      redemption = await redeem({
+        request: rawBody,
+        hostKeys,
+        qr: activeQr,
         expiresAtMs: Date.now() + 600_000,
-      },
-      hostMetadata: {
-        productId: "byok-mobile-test",
-        productName: "BYOK Desktop",
-        deviceName: initialState.deviceName,
-        releaseVersion: "0.53.0",
-      },
-      nowMs: Date.now(),
-      commitPairing: async (commit) => {
-        if (!pairingActive) return { ok: false, reason: "pairing_inactive" };
-        if (revokedPhones.has(commit.phoneId)) return { ok: false, reason: "phone_revoked" };
-        pairingActive = false;
-        registeredPhones.set(commit.phoneId, new Uint8Array(commit.phoneSignPublicKey));
-        return { ok: true, committedAtMs: Date.now() };
-      },
-    });
-    if (!result.ok) {
-      return { status: 403, body: { error: result.reason } };
+        hostMetadata: {
+          productId: "byok-mobile-test",
+          productName: "BYOK Desktop",
+          deviceName: initialState.deviceName,
+          releaseVersion: "0.53.0",
+        },
+        nowMs: Date.now(),
+      });
+    } catch (error) {
+      if (!isDirectChannelError(error)) throw error;
+      return { status: 403, body: { error: error.reason } };
     }
-    return { status: 200, body: { confirmation: result.confirmation } };
+    if (!pairingActive || revokedPhones.has(redemption.phoneId)) {
+      redemption.wipe();
+      return { status: 403, body: { error: "pairing_commit_rejected" } };
+    }
+    pairingActive = false;
+    registeredPhones.set(redemption.phoneId, redemption.phoneKey);
+    return { status: 200, body: { confirmation: await redemption.confirm(Date.now()) } };
   }
 
   function openHostSession(
@@ -638,20 +637,33 @@ export async function createMockHost(
     liveClose?: (code: number, reason: string) => void,
   ): ActiveHostSession {
     const id = `sess-${++sessionSeq}`;
-    const dc = createHostDirectChannelSession({ hostKeys });
+    const dc = new HostSession(hostKeys, Date.now());
     const session: ActiveHostSession = {
       id,
       dc,
       outbox: [],
       phoneId: null,
+      sessionId: null,
       closed: false,
       liveDeliver,
       liveClose,
     };
     sessions.set(id, session);
-    const challenge = dc.createChallenge(Date.now());
-    emitEnvelope(session, { kind: "text", payload: JSON.stringify(challenge) });
+    emitEnvelope(session, { kind: "text", payload: JSON.stringify(dc.challenge) });
     return session;
+  }
+
+  function phoneStatus(phoneId: string): PhoneStatus {
+    const revoked = revokedPhones.get(phoneId);
+    if (revoked) {
+      return {
+        status: "revoked",
+        revokedAtMs: revoked.revokedAtMs,
+        ...(revoked.pubKey ? { signingKey: revoked.pubKey } : {}),
+      };
+    }
+    const signingKey = registeredPhones.get(phoneId);
+    return signingKey ? { status: "active", signingKey } : { status: "unknown" };
   }
 
   async function processClientEnvelope(
@@ -661,89 +673,57 @@ export async function createMockHost(
     if (session.closed) return {};
     const dc = session.dc;
 
-    if (dc.state === "awaiting_client_hello") {
+    if (!dc.isActive) {
       if (envelope.kind !== "text") {
         closeSession(session, 1002, "expected_text");
         return {};
       }
       const parsed = JSON.parse(envelope.payload) as unknown;
-      const outcome = await dc.acceptClientHello({
-        clientHello: parsed,
-        nowMs: Date.now(),
-        lookupPhone: async (phoneId) => {
-          const rev = revokedPhones.get(phoneId);
-          if (rev) {
-            return {
-              status: "revoked",
-              revokedAtMs: rev.revokedAtMs,
-              ...(rev.pubKey ? { phoneSignPublicKey: rev.pubKey } : {}),
-            };
-          }
-          const pub = registeredPhones.get(phoneId);
-          if (!pub) return { status: "unknown" };
-          return { status: "active", phoneSignPublicKey: pub };
-        },
-      });
-      if (!outcome.ok) {
+      try {
+        if (session.phoneId === null) {
+          const phoneId = dc.receiveHello(parsed, Date.now());
+          session.phoneId = phoneId;
+          const answer = await dc.answerHello(phoneStatus(phoneId));
+          emitEnvelope(session, { kind: "text", payload: JSON.stringify(answer.message) });
+          if (answer.kind === "revocation_notice") closeSession(session, 4403, "revoked");
+          return {};
+        }
+        session.sessionId = await dc.receiveConfirm(parsed);
+        const phone = phoneStatus(session.phoneId);
+        const answer = await dc.activate(
+          phone.status === "active"
+            ? { status: "registered" }
+            : phone.status === "revoked"
+              ? { status: "revoked", revokedAtMs: phone.revokedAtMs }
+              : { status: "refused" },
+        );
+        emitEnvelope(session, { kind: "text", payload: JSON.stringify(answer.message) });
+        if (answer.kind === "revocation_notice") closeSession(session, 4403, "revoked");
+      } catch (error) {
+        if (!isDirectChannelError(error, "handshake_rejected")) throw error;
         closeSession(session, 1008, "handshake_rejected");
-        return {};
       }
-      if (outcome.kind === "revocation_notice") {
-        emitEnvelope(session, { kind: "text", payload: JSON.stringify(outcome.notice) });
-        closeSession(session, 4403, "revoked");
-        return {};
-      }
-      session.phoneId = outcome.phoneId;
-      emitEnvelope(session, { kind: "text", payload: JSON.stringify(outcome.serverHello) });
       return {};
     }
 
-    if (dc.state === "awaiting_client_confirm") {
-      if (envelope.kind !== "text") {
-        closeSession(session, 1002, "expected_text");
-        return {};
-      }
-      const parsed = JSON.parse(envelope.payload) as unknown;
-      const outcome = await dc.acceptClientConfirm({
-        clientConfirm: parsed,
-        registerAndCheckFence: async ({ phoneId }) => {
-          const rev = revokedPhones.get(phoneId);
-          if (rev) return { allowed: false, revokedAtMs: rev.revokedAtMs };
-          if (!registeredPhones.has(phoneId)) return { allowed: false };
-          return { allowed: true };
-        },
-      });
-      if (!outcome.ok) {
-        closeSession(session, 1008, "handshake_rejected");
-        return {};
-      }
-      if (outcome.kind === "revocation_notice") {
-        emitEnvelope(session, { kind: "text", payload: JSON.stringify(outcome.notice) });
-        closeSession(session, 4403, "revoked");
-        return {};
-      }
-      emitEnvelope(session, { kind: "text", payload: JSON.stringify(outcome.serverActivate) });
-      return {};
-    }
-
-    if (dc.state !== "active" || envelope.kind !== "binary") {
+    if (envelope.kind !== "binary") {
       closeSession(session, 1002, "expected_binary");
       return {};
     }
 
     const bytes = base64ToBytes(envelope.payload);
     const req = await dc.openJson<MobileRpcRequestFrame>(bytes);
-    if (forgeInvalidRevocation && session.phoneId && dc.sessionId) {
+    if (forgeInvalidRevocation && session.phoneId && session.sessionId) {
       forgeInvalidRevocation = false;
       emitEnvelope(session, {
         kind: "text",
         payload: JSON.stringify({
           type: "revocation_notice",
           v: 1,
-          hostKeyId: hostKeys.hostKeyId,
+          hostKeyId: hostKeys.identity.id,
           phoneId: session.phoneId,
           bindingKind: "session",
-          sessionId: dc.sessionId,
+          sessionId: session.sessionId,
           revokedAtMs: Date.now(),
           hostRevocationSig: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
         }),
@@ -817,14 +797,9 @@ export async function createMockHost(
     pairRequests,
 
     async qrPayload(): Promise<string> {
-      activeSecret = generatePairingSecret();
+      activeQr = newQr();
       pairingActive = true;
-      return encodeQrPairingPayload({
-        hostUrl,
-        hostSignPublicKey: hostKeys.signingPublicKey,
-        hostKemPublicKey: hostKeys.kemPublicKey,
-        pairingSecret: activeSecret,
-      });
+      return activeQr.toUri();
     },
 
     rpcCount(method: string): number {
@@ -843,8 +818,8 @@ export async function createMockHost(
       revokedPhones.set(phoneId, { revokedAtMs, pubKey });
       for (const session of sessions.values()) {
         if (!session.closed && session.phoneId === phoneId) {
-          if (session.dc.state === "active" || session.dc.state === "awaiting_client_confirm") {
-            const notice = await session.dc.issueRevocationNotice(revokedAtMs);
+          const notice = await session.dc.revoke(revokedAtMs).catch(() => null);
+          if (notice !== null) {
             emitEnvelope(session, { kind: "text", payload: JSON.stringify(notice) });
           }
           closeSession(session, 4403, "revoked");
@@ -899,7 +874,7 @@ export async function createMockHost(
     async pushEvent(event: RemoteBridgeEvent): Promise<void> {
       const frame: MobileEventPushFrame = { kind: "event", event };
       for (const session of sessions.values()) {
-        if (!session.closed && session.dc.state === "active") {
+        if (!session.closed && session.dc.isActive) {
           const sealed = await session.dc.sealJson(frame);
           emitEnvelope(session, { kind: "binary", payload: bytesToBase64(sealed) });
         }

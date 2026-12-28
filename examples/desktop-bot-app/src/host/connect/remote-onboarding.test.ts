@@ -7,14 +7,11 @@ import { createDaemonRecordProjector } from '@byok-sdk/device';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { fakeRuntimeAdapter } from '@byok-sdk/worker/testing';
 import {
-  type PairedHostRecord,
-  type PhoneIdentityKeys,
-  createClientDirectChannelSession,
-  createPairingRequest,
-  decodeQrPairingPayload,
-  generatePhoneIdentityKeyRecord,
-  openPhoneIdentityKeys,
-  verifyPairingConfirmation,
+  type PairedHost,
+  PendingPairing,
+  PhoneKeys,
+  PhoneSession,
+  QrPayload,
 } from '@byok-sdk/wire/direct-channel';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { composeHost, type HostCompositionOptions } from '../compose.ts';
@@ -254,16 +251,16 @@ function hostOptions(
   };
 }
 
+function pairingSecretOf(qrPayload: string): string {
+  const secret = /[?&]p=([A-Za-z0-9_-]{22})$/u.exec(qrPayload)?.[1];
+  if (secret === undefined) throw new Error('the QR payload has no pairing secret');
+  return secret;
+}
+
 async function pairPhoneDirect(port: number, qrPayload: string, phoneLabel = 'iPhone 16') {
-  const keyRecord = await generatePhoneIdentityKeyRecord();
-  const phoneKeys = await openPhoneIdentityKeys(keyRecord);
-  const qr = await decodeQrPairingPayload(qrPayload);
-  const { request, pending } = await createPairingRequest({
-    qr,
-    phoneKeys,
-    phoneLabel,
-    issuedAtMs: Date.now(),
-  });
+  const phoneKeys = await PhoneKeys.open(await PhoneKeys.generateRecord());
+  const qr = await QrPayload.decode(qrPayload);
+  const { request, pending } = await PendingPairing.start(qr, phoneKeys, phoneLabel, Date.now());
   const response = await fetch(`http://127.0.0.1:${port}${MOBILE_REMOTE_PAIR_PATH}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', host: 'mac.tail123.ts.net' },
@@ -271,7 +268,7 @@ async function pairPhoneDirect(port: number, qrPayload: string, phoneLabel = 'iP
   });
   expect(response.status).toBe(200);
   const body = (await response.json()) as { confirmation: unknown };
-  const { pairedHost } = await verifyPairingConfirmation({ pending, confirmation: body.confirmation });
+  const pairedHost = await pending.finish(body.confirmation);
   return { phoneKeys, pairedHost };
 }
 
@@ -279,8 +276,8 @@ async function readLoopbackPort(hostStorageRoot: string): Promise<number> {
   return Number((await readFile(path.join(hostStorageRoot, 'host', 'loopback-port'), 'utf8')).trim());
 }
 
-async function connectPhoneWs(port: number, pairedHost: PairedHostRecord, phoneKeys: PhoneIdentityKeys) {
-  const dc = createClientDirectChannelSession({ pairedHost, phoneKeys });
+async function connectPhoneWs(port: number, pairedHost: PairedHost, phoneKeys: PhoneKeys) {
+  const dc = new PhoneSession(pairedHost, phoneKeys);
   const ws = new WebSocket(`ws://127.0.0.1:${port}${MOBILE_REMOTE_WS_PATH}`);
   let activateResolve!: () => void;
   let activateReject!: (err: Error) => void;
@@ -304,13 +301,13 @@ async function connectPhoneWs(port: number, pairedHost: PairedHostRecord, phoneK
       if (typeof event.data !== 'string') return;
       const msg = JSON.parse(event.data) as Record<string, unknown>;
       if (dc.state === 'awaiting_challenge') {
-        const hello = await dc.acceptChallenge({ challenge: msg });
+        const hello = await dc.receiveChallenge(msg);
         ws.send(JSON.stringify(hello));
-      } else if (dc.state === 'awaiting_server_hello') {
-        const res = await dc.acceptServerMessage(msg);
-        if (res.kind === 'client_confirm') ws.send(JSON.stringify(res.clientConfirm));
+      } else if (dc.state === 'awaiting_answer') {
+        const res = await dc.receiveAnswer(msg);
+        if (res.kind === 'client_confirm') ws.send(JSON.stringify(res.message));
       } else if (dc.state === 'awaiting_activation') {
-        await dc.acceptActivation(msg);
+        await dc.receiveActivation(msg);
         activateResolve();
       }
     });
@@ -388,7 +385,7 @@ describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
     if ('ok' in ready) throw new Error('expected setup view');
     expect(ready.activePairing).not.toBeNull();
     expect(ready.steps.find(s => s.id === 'reachability')?.status).toBe('done');
-    const decoded = await decodeQrPairingPayload(ready.activePairing!.qrPayload);
+    const decoded = await QrPayload.decode(ready.activePairing!.qrPayload);
     expect(decoded.hostUrl).toBe('https://studio-mac.tail123.ts.net');
 
     // Confirm sign-in and serve --bg were NOT re-run on the retry.
@@ -597,9 +594,8 @@ describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
     expect(await secrets.read(tokenKey)).toBe(SENTINEL_TOKEN);
 
     // Extract pairingSecret from the active QR payload to include in secret-leak assertions.
-    const decodedQr = await decodeQrPairingPayload(ready.activePairing!.qrPayload);
-    const pairingSecretB64 = Buffer.from(decodedQr.pairingSecret).toString('base64url');
-    const pairingSecretHex = Buffer.from(decodedQr.pairingSecret).toString('hex');
+    const pairingSecretB64 = pairingSecretOf(ready.activePairing!.qrPayload);
+    const pairingSecretHex = Buffer.from(pairingSecretB64, 'base64url').toString('hex');
     const forbiddenSecrets = [
       'SENTINEL_CF_CERT_SECRET_999111',
       storedCert!,
@@ -638,10 +634,10 @@ describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
     const standaloneReady = await standalone.continueSetup();
     expect('ok' in standaloneReady).toBe(false);
     if (!('ok' in standaloneReady) && standaloneReady.activePairing) {
-      const decodedStandalone = await decodeQrPairingPayload(standaloneReady.activePairing.qrPayload);
+      const standaloneSecret = pairingSecretOf(standaloneReady.activePairing.qrPayload);
       forbiddenSecrets.push(
-        Buffer.from(decodedStandalone.pairingSecret).toString('base64url'),
-        Buffer.from(decodedStandalone.pairingSecret).toString('hex'),
+        standaloneSecret,
+        Buffer.from(standaloneSecret, 'base64url').toString('hex'),
       );
     }
     const agentTools = createRemoteSetupAgentTools(standalone);

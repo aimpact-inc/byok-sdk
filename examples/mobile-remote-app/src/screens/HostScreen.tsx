@@ -88,7 +88,7 @@ export function HostScreen(props: HostScreenProps) {
             <View class="flex-row items-center justify-between">
               <Text class="text-xs text-muted-foreground">Key</Text>
               <Text class="font-mono text-xs text-foreground">
-                {host()!.hostKeyId.slice(0, 12)}
+                {host()!.host.id.slice(0, 12)}
               </Text>
             </View>
           </CardContent>
