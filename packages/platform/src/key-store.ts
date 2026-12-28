@@ -4,13 +4,15 @@ import { MacOsKeychainSecretStore } from './macos-keychain.js';
 import type { KeyStore } from './secret-store.js';
 import { WindowsCredentialManagerSecretStore } from './windows-credential-manager.js';
 
-/** `servicePrefix`, `account` and `storagePrefix` address the entries: another value finds other secrets. */
 export interface KeyStoreOptions {
-  /** Default: `DEFAULT_SECRET_SERVICE_PREFIX`. */
+  /** Part of the address of each entry: another value finds other secrets on every system. Default: `DEFAULT_SECRET_SERVICE_PREFIX`. */
   servicePrefix?: string;
-  /** Default: `local-device`. */
+  /**
+   * macOS and Linux: also part of the address. Windows finds an entry without it and only stores it as the user name, so it
+   * does not keep two products apart there. Default: `local-device`.
+   */
   account?: string;
-  /** macOS and Linux: the marker before each stored value. Default: `byok-b64-v1:`. */
+  /** macOS and Linux: the marker before each stored value, not a part of the address. A value with another marker is refused. Default: `byok-b64-v1:`. */
   storagePrefix?: string;
   /** macOS: an existing keychain file. Default: the default keychain of the user. */
   keychainPath?: string;
