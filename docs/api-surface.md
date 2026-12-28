@@ -2,6 +2,10 @@
 
 Every public package export and private subpath import across the `@byok-sdk/*` packages has a reviewed closure policy in [`api-surface/entries.json`](../api-surface/entries.json). `bun run check:api-surface` builds and walks each entry's emitted ESM graph to enforce its normalized byte budget, third-party dependency allowlist, `zod`/codegen restrictions, and Node builtin boundaries, and regenerates the summary table below with `node scripts/api-surface/check-api-surface.mjs --update`.
 
+An entry under `@byok-sdk/<package>/internal` holds names that only sibling packages use. It is no public API: the goldens, the name map and the upgrade notes leave it out, and an example cannot import it. Its closure policy still applies.
+
+[`public-name-map.tsv`](../scripts/api-surface/public-name-map.tsv) maps each public name to `byok-rust`. A `new shape` or `behavior first` row is `open` until the Rust shape is built, and a `done` row names the declaration or the test that shows it. `node scripts/api-surface/public-name-map.mjs --summary` counts the open rows of each package, and `--require-complete` fails while one is open.
+
 <!-- BEGIN generated: api-surface/entries.json -->
 
 Workspace static closure budgets exclude third-party bytes, sourcemaps and literal lazy imports.

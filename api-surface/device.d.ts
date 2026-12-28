@@ -225,30 +225,6 @@
 //   HostLayoutOptions -> dist/daemon/host-layout.d.ts
 //   HostLayoutPlatform -> dist/daemon/host-layout.d.ts
 //   resolveHostLayout -> dist/daemon/host-layout.d.ts
-// entry @byok-sdk/device/internal/cli-control
-//   AgentResultDescribeResult -> dist/daemon/control-protocol.d.ts
-//   AgentResultSubmitResult -> dist/daemon/control-protocol.d.ts
-//   ApprovalsListResult -> dist/daemon/control-protocol.d.ts
-//   ControlClient -> dist/daemon/control-client.d.ts
-//   ControlError -> dist/daemon/control-protocol.d.ts
-//   ControlRuntimeEnvironment -> dist/daemon/control-protocol.d.ts
-//   ControlRuntimesEnvironmentResult -> dist/daemon/control-protocol.d.ts
-//   ControlStatusResult -> dist/daemon/control-protocol.d.ts
-//   DaemonOwnerActiveError -> dist/util/daemon-owner.d.ts
-//   DaemonOwnerLease -> dist/util/daemon-owner.d.ts
-//   DaemonOwnerReclaimingError -> dist/util/daemon-owner.d.ts
-//   RUNTIMES_ENVIRONMENT_METHOD -> dist/daemon/control-protocol.d.ts
-//   acquireDaemonOwner -> dist/util/daemon-owner.d.ts
-//   assertDaemonOwnerAvailable -> dist/util/daemon-owner.d.ts
-//   assertDaemonStoreQuiescent -> dist/util/daemon-owner.d.ts
-//   connectControlClient -> dist/daemon/control-client.d.ts
-//   controlEndpointPath -> dist/daemon/control-protocol.d.ts
-//   controlTokenPath -> dist/daemon/control-protocol.d.ts
-//   inspectDaemonStoreLock -> dist/util/daemon-owner.d.ts
-//   isControlDaemonGone -> dist/daemon/control-client.d.ts
-//   isRecord -> dist/daemon/control-protocol.d.ts
-//   serveAgentMemoryDescriptorOverStdio -> dist/agent-memory/mcp-server.d.ts
-//   serveGrantedAgentMemoryMcpOverStdio -> dist/agent-memory/mcp-server.d.ts
 // entry @byok-sdk/device/mcp-server
 //   MCP_SERVER_MAX_FRAME_BYTES -> @byok-sdk/runtime#MCP_MAX_FRAME_BYTES
 //   MCP_SERVER_MAX_IN_FLIGHT -> dist/mcp-server/index.d.ts
@@ -656,11 +632,6 @@ export interface AgentMemoryMcpDeps {
 export declare function serveAgentMemoryMcpOverStdio(input: {
     deps: AgentMemoryMcpDeps;
     mode: 'read' | 'read-write';
-    stdin?: NodeJS.ReadableStream;
-    stdout?: NodeJS.WritableStream;
-}): void;
-export declare function serveGrantedAgentMemoryMcpOverStdio(input: Parameters<typeof serveAgentMemoryMcpOverStdio>[0]): void;
-export declare function serveAgentMemoryDescriptorOverStdio(input: {
     stdin?: NodeJS.ReadableStream;
     stdout?: NodeJS.WritableStream;
 }): void;
@@ -1284,65 +1255,9 @@ export interface DaemonConfigValidation {
 export declare function validateDaemonConfig(input: unknown, options: {
     readonly source: DaemonConfigSource;
 }): DaemonConfigValidation;
-// ==== @byok-sdk/device dist/daemon/control-client.d.ts ====
-// support
-export interface ControlClientOptions {
-    storeDir: string;
-    productId: string;
-    handshakeTimeoutMs?: number;
-    requestTimeoutMs?: number;
-}
-export interface ControlClient {
-    request<T = unknown>(method: string, params?: unknown): Promise<T>;
-    subscribe(method: string, params: unknown, onEvent: (event: unknown) => void): {
-        close: () => void;
-    };
-    close(): void;
-}
-// support
-export type ConnectControlResult = {
-    ok: true;
-    client: ControlClient;
-} | {
-    ok: false;
-    reason: string;
-};
-export declare function connectControlClient(opts: ControlClientOptions): Promise<ConnectControlResult>;
-export declare function isControlDaemonGone(storeDir: string, productId: string): Promise<boolean>;
 // ==== @byok-sdk/device dist/daemon/control-protocol.d.ts ====
-import type { TaskState } from '@byok-sdk/kernel';
-import type { PendingApproval } from './approvals.js';
-import type { ClockSkewObservation } from './auth-manager.js';
 import type { StoragePressureState } from './retention/pressure.js';
 import type { RetentionSnapshot } from './retention/sweeper.js';
-import type { OperationalHealthSnapshot } from './operational-health.js';
-import type { StuckStartupRecord } from './startup-ownership.js';
-import type { DaemonLifecycle } from './daemon-lifecycle.js';
-import type { RuntimeObservation } from '@byok-sdk/runtime';
-import type { ServiceEnvironmentStatus } from '@byok-sdk/platform';
-import type { ServiceEnvironmentUnavailableCode } from '@byok-sdk/runtime';
-import type { RuntimeEnvironmentReport } from '@byok-sdk/runtime';
-import type { LocalAgentReleaseIdentity } from '../release-identity.js';
-import type { ControlSkillRegistryStatus, McpToolsetRegistryStatus } from '@byok-sdk/runtime';
-import type { AgentHomeExecutionStatus } from '../agent-home.js';
-export declare function controlEndpointPath(productId: string, storeDir: string, platform?: NodeJS.Platform): string;
-export declare function controlTokenPath(storeDir: string): string;
-export declare function isRecord(value: unknown): value is Record<string, unknown>;
-export declare class ControlError extends Error {
-    readonly code: string;
-    constructor(code: string, message: string);
-}
-// support
-export interface ControlActiveTask {
-    taskId: string;
-    state: TaskState;
-}
-// support
-export interface TaskQueueWatermark {
-    taskId: string;
-    progressBatcherPending: number;
-    pendingApprovals: number;
-}
 // support
 export interface ControlStorageStatus extends RetentionSnapshot {
     readonly budget?: {
@@ -1350,67 +1265,6 @@ export interface ControlStorageStatus extends RetentionSnapshot {
         readonly pressureState: StoragePressureState;
     };
 }
-export declare const RUNTIMES_ENVIRONMENT_METHOD = "runtimes.environment";
-export type ControlRuntimeEnvironment = ({
-    readonly runtimeId: string;
-    readonly status: 'built';
-} & RuntimeEnvironmentReport) | {
-    readonly runtimeId: string;
-    readonly status: 'unavailable';
-    readonly code: ServiceEnvironmentUnavailableCode;
-} | {
-    readonly runtimeId: string;
-    readonly status: 'failed';
-};
-export interface ControlRuntimesEnvironmentResult {
-    readonly runtimes: readonly ControlRuntimeEnvironment[];
-}
-export interface ControlStatusResult {
-    localAgentRelease?: Readonly<LocalAgentReleaseIdentity>;
-    pid: number;
-    uptimeMs: number;
-    paired: boolean;
-    deviceId?: string;
-    lifecycle: DaemonLifecycle;
-    activeTasks: ControlActiveTask[];
-    runtimes?: RuntimeObservation[];
-    environment?: ServiceEnvironmentStatus;
-    environmentResolvedAt?: string;
-    queueWatermarks: TaskQueueWatermark[];
-    approvals: PendingApproval[];
-    approvalsPending: number;
-    storage: ControlStorageStatus;
-    operationalHealth: OperationalHealthSnapshot;
-    outbound: import('./outbound-settlement.js').OutboundStatus;
-    toolsets: McpToolsetRegistryStatus;
-    skills?: ControlSkillRegistryStatus;
-    agentHomeExecution?: AgentHomeExecutionStatus;
-    clockSkew?: ClockSkewObservation;
-    stuckStartups?: readonly StuckStartupRecord[];
-}
-export interface ApprovalsListResult {
-    approvals: PendingApproval[];
-}
-export interface AgentResultDescribeResult {
-    name: string;
-    description: string;
-    inputSchema: Record<string, unknown>;
-}
-// support
-export interface AgentResultIssue {
-    pointer: string;
-    keyword: string;
-    message: string;
-}
-export type AgentResultSubmitResult = {
-    state: 'staged';
-    receiptId: string;
-} | {
-    state: 'rejected';
-    reason: string;
-    issues: AgentResultIssue[];
-    truncated: boolean;
-};
 // support
 export declare const ASSERTION_ISSUE_ERROR_CODES: readonly ['assertion_disabled', 'bad_request', 'audience_denied', 'shutting_down', 'revoked', 'not_paired'];
 // support
@@ -3239,14 +3093,6 @@ export type { LocalAgentReleaseIdentity } from './release-identity.js';
 export { readMcpContextFile, sdkReservedHelperArgumentCount } from './sdk-reserved-helper-context.js';
 export { SqliteProviderProfileStore } from './sqlite-profile-store.js';
 export { inspectProviderProfileStore } from './store-compatibility.js';
-// ==== @byok-sdk/device dist/internal/cli-control.d.ts ====
-export { serveAgentMemoryDescriptorOverStdio, serveGrantedAgentMemoryMcpOverStdio } from '../agent-memory/mcp-server.js';
-export { connectControlClient, isControlDaemonGone } from '../daemon/control-client.js';
-export type { ControlClient } from '../daemon/control-client.js';
-export { ControlError, RUNTIMES_ENVIRONMENT_METHOD, controlEndpointPath, controlTokenPath, isRecord, } from '../daemon/control-protocol.js';
-export type { AgentResultDescribeResult, AgentResultSubmitResult, ApprovalsListResult, ControlRuntimeEnvironment, ControlRuntimesEnvironmentResult, ControlStatusResult, } from '../daemon/control-protocol.js';
-export { DaemonOwnerActiveError, DaemonOwnerReclaimingError, acquireDaemonOwner, assertDaemonOwnerAvailable, assertDaemonStoreQuiescent, inspectDaemonStoreLock, } from '../util/daemon-owner.js';
-export type { DaemonOwnerLease } from '../util/daemon-owner.js';
 // ==== @byok-sdk/device dist/local-skill.d.ts ====
 export declare const SKILL_PACK_FILE_MAX_BYTES = 262144;
 export declare const SKILL_PACK_MAX_BYTES = 4194304;
@@ -3794,28 +3640,3 @@ export declare class SqliteProviderProfileStore implements ProviderProfileStore 
 // ==== @byok-sdk/device dist/store-compatibility.d.ts ====
 import type { StoreCompatibility } from '@byok-sdk/store';
 export declare function inspectProviderProfileStore(path: string): Promise<StoreCompatibility>;
-// ==== @byok-sdk/device dist/util/daemon-owner.d.ts ====
-// support
-interface OwnerRecord {
-    version: 2;
-    pid: number;
-    nonce: string;
-    role: 'daemon' | 'doctor' | 'installer';
-    acquiredAt: string;
-    processStartedAt: string;
-    livenessPort: number;
-}
-export interface DaemonOwnerLease {
-    release(): Promise<void>;
-}
-export declare class DaemonOwnerActiveError extends Error {
-    readonly role: OwnerRecord['role'] | 'unknown';
-    constructor(role: OwnerRecord['role'] | 'unknown', options?: ErrorOptions);
-}
-export declare class DaemonOwnerReclaimingError extends Error {
-    constructor(options?: ErrorOptions);
-}
-export declare function inspectDaemonStoreLock(canonicalStoreDir: string): Promise<'held' | 'free' | 'unknown'>;
-export declare function assertDaemonOwnerAvailable(storeDir: string): Promise<void>;
-export declare function assertDaemonStoreQuiescent(storeDir: string): Promise<void>;
-export declare function acquireDaemonOwner(storeDir: string, role: OwnerRecord['role'], clock?: () => Date): Promise<DaemonOwnerLease>;
