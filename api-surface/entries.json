@@ -4253,7 +4253,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Pi runtime adapter subpath",
-      "budgetBytes": 677633,
+      "budgetBytes": 678254,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -4702,7 +4702,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Worker testing helpers and fake runtime utilities",
-      "budgetBytes": 1009004,
+      "budgetBytes": 1009625,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {

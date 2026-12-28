@@ -602,6 +602,31 @@ describe('Pi unattended gate, folder listing, and project isolation (#3559)', ()
         reason: 'The .byok folder belongs to the software that runs the agent, so agents do not write there.',
       });
     }
+    // Folders whose contents run or load later: at any depth, in any case, as a file, and before they exist.
+    await fs.mkdir(path.join(cwd, '.git', 'hooks'), { recursive: true });
+    for (const later of ['.git/hooks/pre-commit', path.join(cwd, '.git', 'config'), 'sub/.GIT/config', 'sub/.git', '.agents/skills/x/SKILL.md',
+      // APFS takes the long s for an s, and HFS+ ignores the character of no width.
+      '.agent\u017f/skills/x/SKILL.md', '.g\u200cit/config',
+      // The short names of Windows, which a FAT volume has on Linux too.
+      'GIT~1/config', 'AGENTS~1/skills/x/SKILL.md',
+      // exFAT on macOS takes these for the dot and for nothing.
+      '\uf029git/config', '.git\uf000/config',
+      // A FAT volume on Linux drops the dot at the end.
+      '.git./config', '.agents./skills/x/SKILL.md']) {
+      // Windows drops it too, so every name with a dot at the end is refused there before this check.
+      const reason = process.platform === 'win32' && later.includes('./')
+        ? 'The user of this device does not let agents write outside the working folder without asking. Use a path relative to that folder.'
+        : `The user of this device does not let agents write in .git or .agents without asking, so ${later} was not changed.`;
+      for (const toolName of ['write', 'edit']) {
+        expect(await noSharedGate.authorize(call(toolName, { path: later }))).toEqual({
+          decision: 'deny', code: 'tool_authorization_denied', reason,
+        });
+      }
+      expect(await noSharedGate.authorize(call('read', { path: later }))).toEqual({ decision: 'allow' });
+    }
+    for (const ordinary of ['.gitignore', '.github/x.yml', 'agents/x.md']) {
+      expect(await noSharedGate.authorize(call('write', { path: ordinary }))).toEqual({ decision: 'allow' });
+    }
     expect(await noSharedGate.authorize(call('write', { path: 'sub' }))).toEqual({
       decision: 'deny', code: 'tool_authorization_denied',
       reason: 'sub is not a regular file.',
@@ -610,6 +635,19 @@ describe('Pi unattended gate, folder listing, and project isolation (#3559)', ()
     const sharedGate = await createPiUnattendedGate({ cwd, sharedFolders: [shared], env: { HOME: cwd, USERPROFILE: cwd } });
     expect(await sharedGate.authorize(call('write', { path: path.join(shared, 'ok.txt') }))).toEqual({ decision: 'allow' });
     expect(await sharedGate.authorize(call('write', { path: '~/in-child-home.txt' }))).toEqual({ decision: 'allow' });
+    const sharedHook = path.join(shared, '.git', 'hooks', 'pre-commit');
+    expect(await sharedGate.authorize(call('write', { path: sharedHook }))).toEqual({
+      decision: 'deny', code: 'tool_authorization_denied',
+      reason: `The user of this device does not let agents write in .git or .agents without asking, so ${sharedHook} was not changed.`,
+    });
+    // A shared folder does not open the `.agents` that it lies in.
+    const nested = path.join(cwd, '.agents', 'skills');
+    await fs.mkdir(nested, { recursive: true });
+    const nestedGate = await createPiUnattendedGate({ cwd, sharedFolders: [nested], env: { HOME: cwd, USERPROFILE: cwd } });
+    expect(await nestedGate.authorize(call('write', { path: '.agents/skills/SKILL.md' }))).toEqual({
+      decision: 'deny', code: 'tool_authorization_denied',
+      reason: 'The user of this device does not let agents write in .git or .agents without asking, so .agents/skills/SKILL.md was not changed.',
+    });
     expect(await sharedGate.authorize(call('write', { path: path.join(outside, 'nope.txt') }))).toEqual({
       decision: 'deny', code: 'tool_authorization_denied',
       reason: 'The user of this device does not let agents write outside the working folder and the folders shared for writing without asking. Use a path in one of them.',

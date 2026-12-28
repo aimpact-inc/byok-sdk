@@ -284,7 +284,7 @@ and a static tool-authorization policy in `toolAuthorization`:
   commands without asking you. It is off by default: each agent then follows your
   own rules for it, and refuses what it would have asked you; without a
   `toolAuthorization` gate, Pi refuses commands and writes only in the working
-  folder and folders shared for writing. agy, Grok and OpenCode
+  folder and folders shared for writing, and not in `.git` or `.agents` there. agy, Grok and OpenCode
   are not used then, except agy for a main chat on macOS. The value holds from
   the next start. `config check`, `runtimes` and `doctor` show it.
 - `runtimes.pi.agentUserContext`, `runtimes.pi.packageDir`,
