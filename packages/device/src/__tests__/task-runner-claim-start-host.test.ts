@@ -142,6 +142,36 @@ describe('TaskRunner claim/start/cancel host wiring (S4)', () => {
     forgetHost(runner);
   });
 
+  it('interrupts the session when the cancel is still being written while the start is recorded', async () => {
+    const adapter = new StubRuntimeAdapter();
+    const sent: Envelope[] = [];
+    let writeCancel!: () => void;
+    const cancelWritten = new Promise<void>(resolve => { writeCancel = resolve; });
+    const { runner } = makeRunner(sent, {
+      adapters: [adapter],
+      requirePersist: true,
+      persistExecution: async ({ input }) => { if (input.kind === 'cancel') await cancelWritten; },
+    });
+    const taskId = 'task-s4-cancel-write-spans-start';
+    const releaseStart = adapter.blockStart();
+    const offer = runner.handleEnvelope(offerEnvelope(taskId));
+    await vi.waitFor(() => expect(adapter.startCalls).toHaveLength(1));
+
+    const cancel = runner.handleEnvelope(createEnvelope('task.cancel', { reason: 'stop during start' }, { taskId, seq: 2 }));
+    const recordStart = vi.spyOn(hostFor(runner), 'dispatch');
+    releaseStart();
+    await vi.waitFor(() => expect(recordStart).toHaveBeenCalledWith(taskId, { kind: 'worker_started' }));
+    writeCancel();
+    await Promise.all([offer, cancel]);
+
+    expect({ interrupted: adapter.sessions[0]?.interruptCalled, closed: adapter.sessions[0]?.closeCalled })
+      .toEqual({ interrupted: true, closed: true });
+    expect(wireTypes(sent, taskId)).toEqual(['task.claim', 'task.cancelled']);
+    expect(sent.at(-1)?.payload).toMatchObject({ reason: 'stop during start' });
+    expect(runner.activeTaskCount).toBe(0);
+    forgetHost(runner);
+  });
+
   it('declines a cancel reduced while the claim journal is in flight and never sends task.claim', async () => {
     const sent: Envelope[] = [];
     let enterJournal!: () => void;
