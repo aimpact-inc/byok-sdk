@@ -1673,7 +1673,7 @@ describe('Bot threads on the desktop (ADR-057, #2712)', () => {
       const items = board.thread!.items;
       const input = items.find(item => item.kind === 'input')!, reply = items.find(item => item.kind === 'reply')!;
       expect([input.kind === 'input' && input.forwardable, reply.kind === 'reply' && reply.forwardable]).toEqual([true, true]);
-      expect(reply).toMatchObject({ kind: 'reply', text: 'X is large', suggestion: 'Dig into X' });
+      expect(reply).toMatchObject({ kind: 'reply', text: 'X is large', suggestions: ['Dig into X'] });
       expect(board.bots.find(bot => bot.id === WRITER.id)!.last).toMatchObject({ kind: 'reply', text: 'X is large' });
       const forward = { botId: WRITER.id, threadId: main, toBotId: WRITER.id, toThreadId: topic };
       const first = (await service.forward({ ...forward, itemKey: input.key, note: 'Do it here' })).turnId;

@@ -535,6 +535,11 @@ filled `primary` Send); every other state is grey text (`text-muted-foreground`)
   Return sends (also while a Turn runs: the message queues), Shift-Return adds a line; the keys are the field's
   accessibility hint, not a line under it. Stop and Escape both cancel
   the oldest open Turn through the store's `stopSelectedTurn`; Escape first closes the topmost overlay (§16).
+- **Next messages** (owner 2026-12-28): the 2 or 3 messages the last reply suggests are listed right under it, over the
+  message box, one `outline` `sm` button each, as wide as its words and wrapping, with a muted `↑` after them because a
+  press sends the message as it stands. The draft in the box stays. The list shows only while nothing runs and nothing
+  but that reply's own figures, report or brief follows it; a failed send keeps it, with the error under the box.
+  Settings › "Suggest my next message" turns it off.
 
 | State Change | Tool & Tokens | Reduced Motion Behavior |
 | --- | --- | --- |
@@ -544,6 +549,7 @@ filled `primary` Send); every other state is grey text (`text-muted-foreground`)
 | Approval card appears | Instant mount with its `warning` outline; the reject button takes the keyboard focus once per approval (not while the message field has it, so typing is never redirected), and a held Return can only reject | Identical |
 | Approve / reject running, refused, or decided | Both buttons disabled and the pressed one shows `Button loading`; a refusal shows `role="alert"` text in the card; the view and the cards reload, and a decided approval leaves the transcript at once | Spinner stops under `motion-reduce:`; states stay explicit in text |
 | Send ⇄ Stop | Instant swap of the round `Button` (`size="icon"`)'s glyph, fill and label in place (one button, so keyboard focus stays on it); `motion.press` on press; `loading` while a send or stop runs | Press scale and spinner off under `motion-reduce:`; label and glyph change at once |
+| Next messages arrive or leave | Mount with the reply that carries them and unmount once a message is sent, at once: they are part of the reply, and moving them would shift the transcript; the focus goes to the message box | Identical |
 | Composer hint line | Text swap (adds "Esc stops the turn" while a Turn runs) | Identical |
 | Drag / swipe / throw | None in the conversation pane | N/A |
 
