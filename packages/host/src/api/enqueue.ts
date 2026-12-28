@@ -4,6 +4,7 @@ import {
   type ContentHash,
   type ControlPlanePrincipal,
   type TenantId,
+  attemptId,
   contentHash,
 } from '@byok-sdk/kernel';
 import { isProviderProfileModelId } from '@byok-sdk/kernel/internal';
@@ -161,7 +162,8 @@ export function createEnqueuePaths({ root, controlPlane, options }: Dependencies
     agentMessageOfferBody?: string,
   ): Promise<EnqueuedOffer> {
     const stores = tenantStoresFor(controlPlane(tenant), root);
-    const taskId = requestedTaskId ?? `task_${options.crypto.randomUuid()}`;
+    // Before the first write: an ID that no later step takes must not get a task.
+    const taskId = attemptId(requestedTaskId ?? `task_${options.crypto.randomUuid()}`);
     const messageId = await taskOfferMessageId(tenant, taskId, deviceId, agentRef, bytes => options.crypto.sha256(bytes));
     const proposed = buildEnvelope(taskId, 0, messageId);
     const sealedRef = sealedCiphertextRef(proposed.payload);
