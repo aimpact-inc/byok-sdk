@@ -96,7 +96,9 @@ describe('device member resume (E2d-1)', () => {
     const session = await resumed;
     expect(session?.member.deviceId).toBe(deviceId);
     expect(session?.chain.head).toEqual(web.head);
+    expect(session?.chain.hashAt(1)).toMatch(/^sha256:/u);
     expect(session?.chain.hashAt(2)).toBe(web.head!.hash);
+    expect(session?.chain.hashAt(3)).toBeUndefined();
     expect(custody.entries.has('pairing-verification')).toBe(false);
   });
 

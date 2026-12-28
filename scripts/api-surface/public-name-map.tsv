@@ -2866,7 +2866,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire/sealed-payload	ScopePolicy	interface	wire	byok_wire::member::ScopePolicy	all	-	new shape	done	packages/wire/src/sealed-payload/member-chain-walk.ts#ScopePolicy	-	categories, members and seq
 @byok-sdk/wire/sealed-payload	SealedBinding	interface	wire	byok_wire::sealed::Binding	all	-	new shape	done	packages/wire/src/sealed-payload/sealed-content.ts#SealedBinding	-	The same fields. target is deviceId and notAfter.
 @byok-sdk/wire/sealed-payload	SealedCategory	type	wire	byok_wire::v9::sealed::SealedCategory	all	-	rename	-	-	-	proof: same 4 variants (task-input/task-output/agent-message/memory-projection)
-@byok-sdk/wire/sealed-payload	SealedContent	interface	wire	byok_wire::sealed::SealedContent	all	-	new shape	done	packages/wire/src/sealed-payload/sealed-content.ts#SealedContent	-	Header and ciphertext. The device alone decides between inline and an upload, so there is no type for the two forms.
+@byok-sdk/wire/sealed-payload	SealedContent	interface	wire	byok_wire::sealed::SealedContent	all	-	new shape	open	-	-	Header and ciphertext; Rust is Inline(SealedFields) or Blob(PendingUpload). A caller picks the form with SEALED_INLINE_MAX_PADDED_LENGTH.
 @byok-sdk/wire/sealed-payload	SealedContentHeaderV2	type	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire/sealed-payload	SealedContentHeaderV2Schema	const	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire/sealed-payload	SealedContentOpenFailure	type	wire	-	-	-	internal	-	-	-	-
@@ -2877,7 +2877,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire/sealed-payload	memberApprovalCode	function	wire	byok_wire::member::approval_code	all	-	new shape	done	packages/wire/src/sealed-payload/member-fingerprint.ts#memberApprovalCode	-	Same inputs (tenant, two signing keys), the same 50 digits in either order, and it refuses the same member twice
 @byok-sdk/wire/sealed-payload	openMemberKeyRecord	function	wire	byok_wire::member::MemberKeys::from_record	all	-	new shape	done	packages/wire/src/__tests__/member-key-record.test.ts#openMemberKeyRecord	-	Gives MemberKeys, or undefined where Rust gives an error. A KEM key equal to the signing key fails at bundle() and not here.
 @byok-sdk/wire/sealed-payload	openScopeKeyPackage	function	wire	byok_wire::sealed::ScopeKeyPackage::open	all	-	new shape	done	packages/wire/src/__tests__/sealed-payload.test.ts#openScopeKeyPackage	-	Same checks in the same order, with the parse that from_json does. The failure is a value.
-@byok-sdk/wire/sealed-payload	openSealedContent	function	wire	byok_wire::sealed::Opener	all	-	new shape	done	packages/wire/src/__tests__/sealed-payload.test.ts#openSealedContent	-	One call for Opener::verify and Verified::open. It asks for the scope key only after the sender is certain, as Rust does.
+@byok-sdk/wire/sealed-payload	openSealedContent	function	wire	byok_wire::sealed::Opener	all	-	new shape	open	-	-	One function call; Rust Opener holds binding, min_epoch, scope_id and verify and opens many.
 @byok-sdk/wire/sealed-payload	parseMemberBundle	function	wire	byok_wire::member::MemberBundle::from_json	all	-	new shape	done	packages/wire/src/sealed-payload/member-bundle.ts#parseMemberBundle	-	Same checks. Takes a parsed value and returns undefined where Rust gives MemberError.
 @byok-sdk/wire/sealed-payload	sealContent	function	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/worker	CopyPiRuntimeAssetsOptions	interface	worker	-	-	-	TypeScript only	-	-	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
@@ -3908,7 +3908,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	struct	wire	byok_wire::member::Anchored	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::member::ChainError	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::member::ChainFailure	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::member::Effect	all	-	Rust only	-	-	-	not in TypeScript
+-	-	enum	wire	byok_wire::member::Effect	all	-	Rust only	-	-	-	The device keyring reads the op and the subject of an entry, which MemberChain verified
 -	-	constant	wire	byok_wire::member::MAX_CHAIN_ENTRIES	all	-	Rust only	-	-	-	#3609
 -	-	enum	wire	byok_wire::member::MemberError	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::member::http::ClientRelay	all	-	Rust only	-	-	-	#3609
@@ -3943,15 +3943,15 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	struct	wire	byok_wire::sealed::BlobSeal	all	-	Rust only	-	-	-	#3609
 -	-	enum	wire	byok_wire::sealed::IdentityValue	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::sealed::OpenError	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::sealed::Opened	all	-	Rust only	-	-	-	openSealedContent gives the plaintext and the header; the class would only hold them
+-	-	struct	wire	byok_wire::sealed::Opened	all	-	Rust only	-	-	-	#3609
 -	-	enum	wire	byok_wire::sealed::PackageError	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::sealed::PendingUpload	all	-	Rust only	-	-	-	the device alone uploads, in sealed-task.ts
+-	-	struct	wire	byok_wire::sealed::PendingUpload	all	-	Rust only	-	-	-	#3609
 -	-	enum	wire	byok_wire::sealed::SealError	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::sealed::SealedBlob	all	-	Rust only	-	-	-	#3609
 -	-	enum	wire	byok_wire::sealed::SealedDirection	all	-	Rust only	-	-	-	#3609
--	-	struct	wire	byok_wire::sealed::Sealer	all	-	Rust only	-	-	-	sealContent takes the same values as one argument
+-	-	struct	wire	byok_wire::sealed::Sealer	all	-	Rust only	-	-	-	#3609
 -	-	enum	wire	byok_wire::sealed::Target	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::sealed::Verified	all	-	Rust only	-	-	-	openSealedContent does both steps in one call
+-	-	struct	wire	byok_wire::sealed::Verified	all	-	Rust only	-	-	-	#3609
 -	-	trait	wire	byok_wire::v9::Check	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::Checked	all	-	Rust only	-	-	-	language
 -	-	type_alias	wire	byok_wire::v9::Count	all	-	Rust only	-	-	-	language

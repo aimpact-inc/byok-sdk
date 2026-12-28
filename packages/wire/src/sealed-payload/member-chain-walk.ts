@@ -215,6 +215,7 @@ export class MemberChain {
     } catch {
       return { ok: false, reason: 'member_chain_anchor_missing' };
     }
+    // The walk verified each entry with `signerKey`, so an entry that matches here verifies with the approver's key.
     const isAnchor = (entry: MemberChainEntryV1, signerKey: P256PublicJwk): boolean => {
       if (entry.op !== 'add' || entry.signer !== approverId || signerKey.x !== approver.x || signerKey.y !== approver.y) return false;
       try {
