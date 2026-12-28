@@ -234,7 +234,11 @@ function runStaleKeysEdgeNegativeControl() {
 }
 
 if (process.argv.includes('--self-test-stale-keys-edge')) {
-  runStaleKeysEdgeNegativeControl();
+  try {
+    runStaleKeysEdgeNegativeControl();
+  } finally {
+    if (ephemeralRoot) rmSync(ephemeralRoot, { recursive: true, force: true });
+  }
   process.exit(0);
 }
 
