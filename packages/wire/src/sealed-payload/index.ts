@@ -23,12 +23,8 @@ export type {
   ScopeKeyPackage,
   ScopeKeyPackageOpenResult,
 } from './scope-key.js';
-export { deriveMemberId, memberChainEntryHash, signMemberChainEntry } from './member-chain.js';
-export type {
-  MemberChainEntryV1,
-  MemberChainOp,
-  UnsignedMemberChainEntryV1,
-} from './member-chain.js';
+export { deriveMemberId } from './member-chain.js';
+export type { MemberChainEntryV1 } from './member-chain.js';
 export {
   createMemberKeyBundle,
   parseMemberKeyBundle,
@@ -50,8 +46,5 @@ export {
 
 export { PairingVerification } from './pairing-verification.js';
 
-export { applyMemberChainEntries, emptyMemberChainState, memberChainScopeRecipients, verifyMemberChainFromAnchor } from './member-chain-walk.js';
-export type {
-  MemberChainScope,
-  MemberChainState,
-} from './member-chain-walk.js';
+export { MemberChain } from './member-chain-walk.js';
+export type { MemberChainHead, MemberChange, ScopePolicy } from './member-chain-walk.js';

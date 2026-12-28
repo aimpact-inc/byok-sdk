@@ -5,7 +5,6 @@
  */
 import {
   type MemberChainEntryV1,
-  type MemberChainOp,
   type MemberKeyBundleV1,
   type MemberKeys,
   type ScopeKeyPackage,
@@ -14,12 +13,12 @@ import {
   PairingVerification,
   createMemberKeyBundle,
   generateMemberKeyRecord,
-  memberChainEntryHash,
   openMemberKeyRecord,
   openScopeKeyPackage,
   parseMemberKeyBundle,
-  signMemberChainEntry,
 } from '@byok-sdk/wire/sealed-payload';
+// Tests append entries that break a rule of the chain, which `MemberChain.append` refuses to sign.
+import { type MemberChainOp, memberChainEntryHash, signMemberChainEntry } from '../../../../wire/src/sealed-payload/member-chain.js';
 import type { E2eeTestHost } from './e2ee-test-host';
 
 type JsonObject = { [key: string]: never };

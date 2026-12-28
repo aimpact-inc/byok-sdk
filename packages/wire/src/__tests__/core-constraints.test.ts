@@ -213,26 +213,21 @@ describe('public API surface', () => {
   it('keeps sealed payload v1 on its own subpath, with a frozen runtime export list', async () => {
     const subpath = await import('../sealed-payload/index');
     expect(Object.keys(subpath).sort()).toEqual([
+      'MemberChain',
       'PairingVerification',
       'ScopeKey',
       'SealedContentHeaderV2Schema',
-      'applyMemberChainEntries',
       'beginMemberKemRotation',
       'createMemberKeyBundle',
       'deriveMemberId',
-      'emptyMemberChainState',
       'finishMemberKemRotation',
       'generateMemberKeyRecord',
       'memberApprovalCode',
-      'memberChainEntryHash',
-      'memberChainScopeRecipients',
       'openMemberKeyRecord',
       'openScopeKeyPackage',
       'openSealedContent',
       'parseMemberKeyBundle',
       'sealContent',
-      'signMemberChainEntry',
-      'verifyMemberChainFromAnchor',
       'verifyMemberKem',
     ]);
     for (const name of Object.keys(subpath)) expect(Object.keys(publicApi)).not.toContain(name);

@@ -84,6 +84,17 @@ export function memberKemSigningInput(memberId: string, kemPublicJwk: P256Public
   );
 }
 
+/** The member's signature over one of its KEM keys. */
+export async function signMemberKem(
+  memberId: string,
+  signer: { readonly signingPublicJwk: P256PublicJwk; readonly signingPrivateKey: WebCryptoKey },
+  kemPublicJwk: P256PublicJwk,
+  kemEpoch: number,
+): Promise<string> {
+  if (!(await isValidMemberKemKey(kemPublicJwk, signer.signingPublicJwk))) throw invalidInput('Member KEM key is invalid');
+  return ecdsaSign(signer.signingPublicJwk, signer.signingPrivateKey, memberKemSigningInput(memberId, kemPublicJwk, kemEpoch));
+}
+
 export interface CreateMemberKeyBundleInput {
   readonly signingPublicJwk: P256PublicJwk;
   readonly signingPrivateKey: WebCryptoKey;
@@ -98,8 +109,7 @@ export async function createMemberKeyBundle(input: CreateMemberKeyBundleInput): 
   if (!parsed.success) throw invalidInput('Member key bundle input is invalid');
   const { signingPublicJwk, signingPrivateKey, kemPublicJwk, kemEpoch, deviceId } = parsed.data;
   const memberId = await deriveMemberId(signingPublicJwk);
-  if (!(await isValidMemberKemKey(kemPublicJwk, signingPublicJwk))) throw invalidInput('Member KEM key is invalid');
-  const kemSig = await ecdsaSign(signingPublicJwk, signingPrivateKey, memberKemSigningInput(memberId, kemPublicJwk, kemEpoch));
+  const kemSig = await signMemberKem(memberId, { signingPublicJwk, signingPrivateKey }, kemPublicJwk, kemEpoch);
   return {
     v: MEMBER_KEY_BUNDLE_VERSION,
     memberId,

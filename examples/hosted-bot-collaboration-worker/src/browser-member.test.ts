@@ -8,6 +8,7 @@ import type { DeviceTerminal, TaskOfferReadback } from '@byok-sdk/host';
 import { tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '@byok-sdk/store';
 import {
+  MemberChain,
   PairingVerification,
   createMemberKeyBundle,
   memberApprovalCode,
@@ -79,10 +80,10 @@ async function fixture() {
       senderSigningPublicJwk: browser.member.signingPublicJwk });
     if (!key.ok) throw new Error(key.reason);
     const { entries } = await cloud.readMemberChain(tenant);
-    const { memberChainEntryHash } = await import('@byok-sdk/wire/sealed-payload');
-    const { sig: _sig, ...head } = entries.at(-1)!;
+    const walked = await MemberChain.empty(tenant).apply(entries);
+    if (!walked.ok) throw new Error(walked.reason);
     const sealed = await sealContent({ scopeKey: key.scopeKey, scope: { id: scopeId, epoch },
-      chainHead: { seq: head.seq, hash: await memberChainEntryHash(head as Parameters<typeof memberChainEntryHash>[0]) },
+      chainHead: walked.chain.head!,
       sender: { signingPublicJwk: device.signing.publicJwk, signingPrivateKey: device.signing.privateKey }, category: 'task-output',
       binding: { tenantId: tenant, family: 'task.complete', direction: 'daemon-to-server', identity: { taskId: task }, deviceId,
         agentRef: { agentId: 'agent-browser', profileRevision: 'revision-browser' }, categories: ['task-input', 'task-output'], notAfter: null },

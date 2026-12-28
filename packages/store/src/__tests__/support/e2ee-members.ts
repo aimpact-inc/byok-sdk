@@ -6,9 +6,9 @@ import {
   type MemberKeyBundleV1,
   createMemberKeyBundle,
   ScopeKey,
-  memberChainEntryHash,
-  signMemberChainEntry,
 } from '@byok-sdk/wire/sealed-payload';
+// Tests sign entries that break a rule of the chain, which `MemberChain.append` refuses to sign.
+import { memberChainEntryHash, signMemberChainEntry } from '../../../../wire/src/sealed-payload/member-chain.js';
 
 type Jwk = MemberKeyBundleV1['signingPublicJwk'];
 type CryptoKey = Parameters<typeof createMemberKeyBundle>[0]['signingPrivateKey'];

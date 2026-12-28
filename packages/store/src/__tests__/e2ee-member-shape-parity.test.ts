@@ -10,16 +10,13 @@
 import {
   type MemberChainEntryV1,
   type MemberKeyBundleV1,
-  applyMemberChainEntries,
+  MemberChain,
   createMemberKeyBundle,
-  emptyMemberChainState,
   ScopeKey,
-  memberChainEntryHash,
   openScopeKeyPackage,
   parseMemberKeyBundle,
-  signMemberChainEntry,
 } from '@byok-sdk/wire/sealed-payload';
-import { verifyMemberChainEntry } from '../../../wire/src/sealed-payload/member-chain.js';
+import { memberChainEntryHash, signMemberChainEntry, verifyMemberChainEntry } from '../../../wire/src/sealed-payload/member-chain.js';
 import { E2eeScopeKeyPackageSchema } from '@byok-sdk/wire';
 import { E2eeMemberChainEntrySchema, E2eeMemberKeyBundleSchema } from '@byok-sdk/wire/internal';
 import { describe, expect, it } from 'vitest';
@@ -152,7 +149,7 @@ describe('protocol E2EE member shapes match core', () => {
     ];
     for (const subject of subjects) {
       const shred = await signMemberChainEntry(unsigned(3, await memberChainEntryHash(policy), 'shred', subject), signer);
-      const core = (await applyMemberChainEntries(emptyMemberChainState('tenant-1'), [...prefix, shred])).ok;
+      const core = (await MemberChain.empty('tenant-1').apply([...prefix, shred])).ok;
       expect(E2eeMemberChainEntrySchema.safeParse(json(shred as unknown as Json)).success, JSON.stringify(subject)).toBe(core);
     }
   });

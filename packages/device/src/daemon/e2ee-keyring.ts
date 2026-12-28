@@ -51,24 +51,21 @@
  * the daemon asks; a failed one waits for the next `shred` or the next run.
  */
 import {
+  type MemberChain,
   type MemberChainEntryV1,
-  type MemberChainScope,
   type MemberKemKey,
   type MemberKeyBundleV1,
   type MemberKeys,
   type ScopeKeyPackage,
   type ScopeKeyPackageOpenResult,
   type SealedCategory,
+  type ScopePolicy,
   type SealedContentHeaderV2,
   ScopeKey,
-  applyMemberChainEntries,
-  createMemberKeyBundle,
-  memberChainScopeRecipients,
   openScopeKeyPackage,
-  signMemberChainEntry,
 } from '@byok-sdk/wire/sealed-payload';
 import type { DeviceMemberRecords, MemberChainPoint } from './device-member-custody.js';
-import { MEMBER_REQUEST_TIMEOUT_MS, entryHashes, type DeviceMemberLog, type DeviceMemberSession } from './device-member.js';
+import { MEMBER_REQUEST_TIMEOUT_MS, type DeviceMemberLog, type DeviceMemberSession } from './device-member.js';
 import { E2EE_SCOPE_KEY_PACKAGE_PAGE_MAX, E2EE_SCOPE_KEY_PACKAGE_PUT_MAX } from '@byok-sdk/wire/internal';
 import { E2eeMemberClientError, type E2eeMemberClient } from './e2ee-member-client.js';
 import type { SealedScopeKeyring, SealingKey } from './sealed-task.js';
@@ -150,12 +147,6 @@ export interface DeviceMemberKeyringOptions {
   readonly kemRotation?: () => boolean;
 }
 
-/** One `scope-policy` of a scope, at its chain seq. */
-interface PolicyVersion {
-  readonly seq: number;
-  readonly members: readonly string[];
-}
-
 function keyOf(scopeId: string, epoch: number): string {
   return `${epoch}\0${scopeId}`;
 }
@@ -168,8 +159,6 @@ function signingKey({ keys }: DeviceMemberSession): SealingKey['sender'] {
 export class DeviceMemberKeyring implements SealedScopeKeyring {
   #session: DeviceMemberSession | undefined;
   readonly #keys = new Map<string, OpenedScopeKey>();
-  readonly #policies = new Map<string, PolicyVersion[]>();
-  readonly #removals: Array<{ readonly seq: number; readonly memberId: string }> = [];
   /** The KEM key rotations of verified entries. */
   readonly #kemRotations: Array<{ readonly seq: number; readonly memberId: string }> = [];
   readonly #shreds: Array<{ readonly seq: number; readonly scopeId: string }> = [];
@@ -246,7 +235,7 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
     const pkg: unknown = packages[0];
     if (typeof pkg !== 'object' || pkg === null) return { ok: false, reason: 'key_package_invalid' };
     const senderId = (pkg as { readonly sender?: unknown }).sender;
-    const sender = typeof senderId === 'string' && this.#scopeFailure(session, scopeId, senderId) === undefined ? session.state.members.get(senderId) : undefined;
+    const sender = typeof senderId === 'string' && this.#scopeFailure(session, scopeId, senderId) === undefined ? session.chain.member(senderId) : undefined;
     if (sender === undefined) return { ok: false, reason: 'key_package_sender_invalid' };
     const read = this.#session;
     if (read === undefined) return { ok: false, reason: 'member_lost' };
@@ -272,7 +261,7 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
     await this.catchUp();
     const session = this.#session;
     if (session === undefined || this.#scope(session, scopeId) === undefined) return undefined;
-    return session.state.scopes.get(scopeId)!.categories;
+    return session.chain.scope(scopeId)!.categories;
   }
 
   /**
@@ -320,15 +309,15 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
    */
   async #checkSender(header: SealedContentHeaderV2): Promise<{ readonly signingPublicJwk: P256PublicJwk } | undefined> {
     const { scope, chainHead, sender } = header;
-    if (this.#session !== undefined && chainHead.seq > this.#session.state.head!.seq) await this.catchUp();
+    if (this.#session !== undefined && chainHead.seq > this.#session.chain.head!.seq) await this.catchUp();
     const session = this.#session;
     const refusal = session === undefined ? 'the member is lost'
-      : session.hashes[chainHead.seq - 1] !== chainHead.hash ? 'its chain head is not on the verified chain'
-      : !session.state.members.has(sender) ? 'its sender is no current member'
-      : this.#policyAt(scope.id, chainHead.seq)?.members.includes(sender) !== true ? 'its sender is not in the scope policy at its chain head'
-      : session.state.scopes.get(scope.id)?.members.includes(sender) !== true ? 'its sender is not in the scope policy now'
+      : session.chain.hashAt(chainHead.seq) !== chainHead.hash ? 'its chain head is not on the verified chain'
+      : session.chain.member(sender) === undefined ? 'its sender is no current member'
+      : session.chain.scopeAt(scope.id, chainHead.seq)?.members.includes(sender) !== true ? 'its sender is not in the scope policy at its chain head'
+      : session.chain.scope(scope.id)?.members.includes(sender) !== true ? 'its sender is not in the scope policy now'
       : undefined;
-    if (refusal === undefined) return session!.state.members.get(sender)!;
+    if (refusal === undefined) return session!.chain.member(sender)!;
     this.options.log(`sealed content at epoch ${scope.epoch} of scope ${JSON.stringify(scope.id)} refused: ${refusal}`);
     return undefined;
   }
@@ -342,7 +331,7 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
   async sealingKey(scopeId: string, minEpoch: number): Promise<SealingKey | undefined> {
     const session = this.#session;
     if (session === undefined || this.#scope(session, scopeId) === undefined) return undefined;
-    const fresh = this.#freshEpoch(scopeId, minEpoch, session.state.head!.seq);
+    const fresh = this.#freshEpoch(session.chain, scopeId, minEpoch);
     if (fresh !== undefined) return this.#sealingAt(scopeId, fresh);
     // A shared rotation may target an epoch below this call's `minEpoch`, so
     // a call that only joined one checks again and may rotate itself.
@@ -356,7 +345,7 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
       await rotation;
       const current = this.#session;
       if (current === undefined || this.#scope(current, scopeId) === undefined) return undefined;
-      const rotated = this.#freshEpoch(scopeId, minEpoch, current.state.head!.seq);
+      const rotated = this.#freshEpoch(current.chain, scopeId, minEpoch);
       if (rotated !== undefined) return this.#sealingAt(scopeId, rotated);
       if (!joined) break;
     }
@@ -364,9 +353,9 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
     return undefined;
   }
 
-  #freshEpoch(scopeId: string, minEpoch: number, headSeq: number): number | undefined {
+  #freshEpoch(chain: MemberChain, scopeId: string, minEpoch: number): number | undefined {
     const epochs = [...(this.#fresh.get(scopeId) ?? new Map<number, MemberChainPoint>())]
-      .filter(([epoch, point]) => epoch >= minEpoch && !this.#stale(scopeId, epoch, point.seq, headSeq))
+      .filter(([epoch, point]) => epoch >= minEpoch && !this.#stale(chain, scopeId, epoch, point.seq))
       .map(([epoch]) => epoch);
     return epochs.length === 0 ? undefined : Math.max(...epochs);
   }
@@ -377,11 +366,11 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
     // The key read can catch up: the scope and the epoch must still hold at the head it left.
     const current = this.#session;
     const point = this.#fresh.get(scopeId)?.get(epoch);
-    if (current === undefined || point === undefined || this.#scope(current, scopeId) === undefined || this.#stale(scopeId, epoch, point.seq, current.state.head!.seq)) {
+    if (current === undefined || point === undefined || this.#scope(current, scopeId) === undefined || this.#stale(current.chain, scopeId, epoch, point.seq)) {
       key.wipe();
       return undefined;
     }
-    const now = current.state.head!;
+    const now = current.chain.head!;
     return { scopeKey: key, epoch, sender: signingKey(current), chainHead: { seq: now.seq, hash: now.hash } };
   }
 
@@ -397,11 +386,11 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
     await this.catchUp();
     const session = this.#session;
     if (session === undefined || this.#scope(session, scopeId) === undefined) return;
-    const head = session.state.head!;
-    if (this.#freshEpoch(scopeId, minEpoch, head.seq) !== undefined) return;
+    const head = session.chain.head!;
+    if (this.#freshEpoch(session.chain, scopeId, minEpoch) !== undefined) return;
     const self = session.member.memberId;
     // This member's own package goes in the first put: after any put that landed, the next rotation sees the epoch and moves past it.
-    const recipients = [...memberChainScopeRecipients(session.state, scopeId)].sort((left, right) => Number(right.memberId === self) - Number(left.memberId === self));
+    const recipients = [...session.chain.recipients(scopeId)].sort((left, right) => Number(right.memberId === self) - Number(left.memberId === self));
     if (recipients.every((recipient) => recipient.memberId === self)) {
       this.options.log(`scope ${JSON.stringify(scopeId)} has no current member but this device; it is not rotated`);
       return;
@@ -531,23 +520,14 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
       const session = this.#session;
       if (session === undefined) return 'member_lost';
       const self = session.member.memberId;
-      const current = session.state.members.get(self)!;
+      const current = session.chain.member(self)!;
       if (current.kemEpoch === next.epoch && sameJwk(current.kemPublicJwk, next.publicJwk)) return undefined;
       if (current.kemEpoch !== next.epoch - 1) return 'kem_epoch_unknown';
       if (attempt === 2) return 'rotate_entry_invalid';
-      const { signing } = session.keys;
-      const { kemSig } = await createMemberKeyBundle({
-        signingPublicJwk: signing.publicJwk, signingPrivateKey: signing.privateKey, kemPublicJwk: next.publicJwk, kemEpoch: next.epoch,
-        ...(current.deviceId === undefined ? {} : { deviceId: current.deviceId }),
-      });
-      const head = session.state.head!;
-      const entry = await signMemberChainEntry({
-        v: 1, tenantId: this.options.tenantId, seq: head.seq + 1, prev: head.hash, op: 'rotate', signer: self,
-        subject: { memberId: self, kemPublicJwk: next.publicJwk, kemEpoch: next.epoch, kemSig },
-      }, signing);
-      if (!(await applyMemberChainEntries(session.state, [entry])).ok) return 'rotate_entry_invalid';
+      const appended = await session.chain.append({ op: 'rotate', kemPublicJwk: next.publicJwk, kemEpoch: next.epoch }, signingKey(session));
+      if (!appended.ok) return 'rotate_entry_invalid';
       try {
-        await this.options.client.appendChain([entry], this.#requestSignal());
+        await this.options.client.appendChain([appended.entry], this.#requestSignal());
       } catch (error) {
         if (!(error instanceof E2eeMemberClientError && error.code === 'e2ee_member_chain_conflict')) throw error;
       }
@@ -568,7 +548,7 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
     await Promise.allSettled([...this.#rotations.values()]);
     const session = this.#session;
     if (session === undefined) return 'member_lost';
-    for (const scopeId of session.state.scopes.keys()) {
+    for (const scopeId of session.chain.scopeIds()) {
       const failure = await this.#rewrapScope(scopeId, next);
       if (failure !== undefined) return failure;
     }
@@ -578,7 +558,7 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
     // the caught-up head: it must not open only with the old key; the next
     // run's resumed rotation re-wraps it.
     await this.catchUp();
-    for (const scopeId of this.#session?.state.scopes.keys() ?? []) {
+    for (const scopeId of this.#session?.chain.scopeIds() ?? []) {
       const view = this.#session;
       if (view === undefined) return 'member_lost';
       if (this.#scopeFailure(view, scopeId) !== undefined) continue;
@@ -714,7 +694,7 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
   async #openAccepted(view: DeviceMemberSession, scopeId: string, epoch: number, pkg: unknown, kem: MemberKemKey) {
     const sender = senderOf(pkg);
     if (sender === undefined || this.#scopeFailure(view, scopeId, sender) !== undefined) return undefined;
-    const result = await this.#openOwn(view, scopeId, epoch, pkg, view.state.members.get(sender)!.signingPublicJwk, [kem]);
+    const result = await this.#openOwn(view, scopeId, epoch, pkg, view.chain.member(sender)!.signingPublicJwk, [kem]);
     return result.ok ? { keyId: result.keyId, scopeKey: result.scopeKey } : undefined;
   }
 
@@ -768,7 +748,7 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
       || carried.memberId !== session.member.memberId) return;
     for (const [scopeId, epochs] of carried.points) {
       for (const [epoch, point] of epochs) {
-        if (session.hashes[point.seq - 1] !== point.hash) continue;
+        if (session.chain.hashAt(point.seq) !== point.hash) continue;
         const points = this.#fresh.get(scopeId) ?? new Map<number, MemberChainPoint>();
         this.#fresh.set(scopeId, points);
         points.set(epoch, point);
@@ -781,21 +761,19 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
   async #advance(): Promise<void> {
     const current = this.#session;
     if (current === undefined) return;
-    const head = current.state.head!;
+    const head = current.chain.head!;
     const entries = await this.options.client.readChainFrom(head.seq, this.#requestSignal());
     if (entries.length === 0 || this.#session !== current) return;
-    const applied = await applyMemberChainEntries(current.state, entries);
+    const applied = await current.chain.apply(entries);
     // A retire while the entries were checked ends the catch-up.
     if (this.#session !== current) return;
     if (!applied.ok) return this.#lose(`a member chain entry after seq ${head.seq} is invalid (${applied.reason}); E2EE stays off`);
-    if (!applied.state.members.has(current.member.memberId)) return this.#lose('this device is no longer a current member of the chain; E2EE stays off');
+    if (applied.chain.member(current.member.memberId) === undefined) return this.#lose('this device is no longer a current member of the chain; E2EE stays off');
     const { records, tenantId, deviceId } = this.options;
-    await records.saveState({ tenantId, deviceId, member: current.member, anchor: current.anchor, head: applied.state.head! });
+    await records.saveState({ tenantId, deviceId, member: current.member, anchor: current.anchor, head: applied.chain.head! });
     const verified = entries as MemberChainEntryV1[];
-    const session = {
-      ...current, state: applied.state, entries: [...current.entries, ...verified], hashes: [...current.hashes, ...await entryHashes(entries)],
-    };
     if (this.#session !== current) return;
+    const session = { ...current, chain: applied.chain, entries: [...current.entries, ...verified] };
     this.#session = session;
     this.#record(verified);
     // A shred drops the scope, and a policy can drop this device or the sender, or add another device: their keys go.
@@ -806,7 +784,7 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
       }
     }
     // A shredded scope id is final: drop its epoch state. Its policies stay, to tell whether a shred held this member.
-    for (const scopeId of session.state.shredded) {
+    for (const { scopeId } of this.#shreds) {
       this.#fresh.delete(scopeId);
       this.#taken.delete(scopeId);
       for (const at of scopeEpochs(this.#rotated.keys(), scopeId)) this.#rotated.delete(keyOf(scopeId, at));
@@ -831,9 +809,9 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
     const since = Math.max(this.#kemTried ?? 0, session.anchor.entry.seq,
       ...this.#kemRotations.filter((rotation) => rotation.memberId === self).map((rotation) => rotation.seq));
     const owed = (this.#kemTried === undefined && session.keys.nextKem !== undefined)
-      || this.#shreds.some((shred) => shred.seq > since && this.#policyAt(shred.scopeId, shred.seq)?.members.includes(self) === true);
+      || this.#shreds.some((shred) => shred.seq > since && session.chain.scopeAt(shred.scopeId, shred.seq)?.members.includes(self) === true);
     if (!owed) return;
-    this.#kemTried = session.state.head!.seq;
+    this.#kemTried = session.chain.head!.seq;
     // A success clears the attempt: a resumed rotation appends no `rotate`, so a shred after its entry is still owed.
     void this.rotateKem().then((result) => {
       if (result.ok) this.#kemTried = undefined;
@@ -848,17 +826,11 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
     return AbortSignal.any([this.options.signal, this.#retired.signal, AbortSignal.timeout(this.options.requestTimeoutMs ?? MEMBER_REQUEST_TIMEOUT_MS)]);
   }
 
-  /** Keep the policy versions and removals of verified entries. */
+  /** Keep the KEM rotations and shreds of verified entries: the chain holds only what they lead to. */
   #record(entries: readonly MemberChainEntryV1[]): void {
     for (const entry of entries) {
-      const subject = entry.subject as { readonly scopeId?: string; readonly members?: readonly string[]; readonly memberId?: string };
-      if (entry.op === 'scope-policy') {
-        const versions = this.#policies.get(subject.scopeId!) ?? [];
-        versions.push({ seq: entry.seq, members: subject.members! });
-        this.#policies.set(subject.scopeId!, versions);
-      } else if (entry.op === 'remove') {
-        this.#removals.push({ seq: entry.seq, memberId: subject.memberId! });
-      } else if (entry.op === 'rotate') {
+      const subject = entry.subject as { readonly scopeId?: string; readonly memberId?: string };
+      if (entry.op === 'rotate') {
         this.#kemRotations.push({ seq: entry.seq, memberId: subject.memberId! });
       } else if (entry.op === 'shred') {
         this.#shreds.push({ seq: entry.seq, scopeId: subject.scopeId! });
@@ -866,48 +838,41 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
     }
   }
 
-  #policyAt(scopeId: string, seq: number): PolicyVersion | undefined {
-    return (this.#policies.get(scopeId) ?? []).filter((version) => version.seq <= seq).at(-1);
-  }
-
   /**
-   * Whether a chain change after `from`, up to `to`, may have left a member
+   * Whether a chain change after `from` may have left a member
    * out of the epoch. Conservative: a member of any policy version counts.
    * An epoch this run rotated to holds packages for the members and KEM keys
    * at the seq it was wrapped at, so a member added to the scope, or a member
    * KEM rotation, after that seq also counts, even when opened content moved
    * `from` past it: the next seal rotates again.
    */
-  #stale(scopeId: string, epoch: number, from: number, to: number): boolean {
-    const versions = this.#policies.get(scopeId) ?? [];
-    const members = new Set(versions.flatMap((version) => version.members));
-    const between = (change: { readonly seq: number }, start: number): boolean => change.seq > start && change.seq <= to;
-    if (this.#removals.some((removal) => between(removal, from) && members.has(removal.memberId))) return true;
-    const dropped = versions.some((version, index) => between(version, from) && index > 0
-      && versions[index - 1]!.members.some((member) => !version.members.includes(member)));
-    if (dropped) return true;
+  #stale(chain: MemberChain, scopeId: string, epoch: number, from: number): boolean {
+    if (chain.lostReaderSince(scopeId, from)) return true;
     const wrapped = this.#rotated.get(keyOf(scopeId, epoch));
     if (wrapped === undefined) return false;
-    if (this.#kemRotations.some((rotation) => between(rotation, wrapped) && members.has(rotation.memberId))) return true;
-    return versions.some((version, index) => between(version, wrapped) && index > 0
+    const versions = chain.scopeHistory(scopeId);
+    const members = new Set(versions.flatMap((version) => version.members));
+    const head = chain.head!.seq;
+    if (this.#kemRotations.some((rotation) => rotation.seq > wrapped && rotation.seq <= head && members.has(rotation.memberId))) return true;
+    return versions.some((version, index) => version.seq > wrapped && index > 0
       && version.members.some((member) => !versions[index - 1]!.members.includes(member)));
   }
 
-  #scope(session: DeviceMemberSession, scopeId: string): MemberChainScope | undefined {
+  #scope(session: DeviceMemberSession, scopeId: string): ScopePolicy | undefined {
     const failure = this.#scopeFailure(session, scopeId);
-    if (failure === undefined) return session.state.scopes.get(scopeId);
+    if (failure === undefined) return session.chain.scope(scopeId);
     this.options.log(`scope ${JSON.stringify(scopeId)} is not usable (${failure})`);
     return undefined;
   }
 
   /** Why a key of this scope, from this sender, is not usable in the verified state; `undefined` when it is. */
   #scopeFailure(session: DeviceMemberSession, scopeId: string, sender?: string): ScopeFailure | undefined {
-    const scope = session.state.scopes.get(scopeId);
+    const scope = session.chain.scope(scopeId);
     if (scope === undefined) return 'scope_unknown';
     const self = session.member.memberId;
     if (!scope.members.includes(self)) return 'not_a_scope_member';
-    if (scope.members.some((id) => id !== self && session.state.members.get(id)?.deviceId !== undefined)) return 'scope_shared_with_device';
-    if (sender !== undefined && !(scope.members.includes(sender) && session.state.members.has(sender))) return 'key_package_sender_invalid';
+    if (scope.members.some((id) => id !== self && session.chain.member(id)?.deviceId !== undefined)) return 'scope_shared_with_device';
+    if (sender !== undefined && !(scope.members.includes(sender) && session.chain.member(sender) !== undefined)) return 'key_package_sender_invalid';
     return undefined;
   }
 

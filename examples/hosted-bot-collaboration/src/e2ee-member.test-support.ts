@@ -4,27 +4,26 @@
  * relays its own MAC and puts one scope's key packages, as a browser member does against a hosted Host.
  */
 import {
-  type MemberChainOp,
+  type MemberChange,
   type MemberKeyBundleV1,
   type MemberKeys,
+  type MemberSigner,
   type SealedBinding,
+  MemberChain,
   ScopeKey,
   PairingVerification,
   createMemberKeyBundle,
   generateMemberKeyRecord,
-  memberChainEntryHash,
   openMemberKeyRecord,
   openSealedContent,
   parseMemberKeyBundle,
   sealContent,
-  signMemberChainEntry,
 } from '@byok-sdk/wire/sealed-payload';
 import type { ByokCloud } from '@byok-sdk/host';
 import type { AgentRef } from '@byok-sdk/wire';
 
 type MemberCloud = Pick<ByokCloud, 'appendMemberChainEntries' | 'readMemberKeyRegistration' | 'relayClientPairingMac' | 'putScopeKeyPackages'>;
 
-type JsonObject = { [key: string]: never };
 type Tenant = Parameters<ByokCloud['appendMemberChainEntries']>[0];
 /** The `sealing` of a task offer: the scope, its epoch and the sealed categories. */
 export type TaskSealing = Parameters<ByokCloud['submitSealedAgentExecution']>[1]['payload']['sealing'];
@@ -39,11 +38,13 @@ export interface SealedMember {
 
 export class HostedMember {
   readonly verification = PairingVerification.generate();
-  #head: { seq: number; hash: string } | undefined;
+  #chain: MemberChain;
   #scope: { readonly sealing: TaskSealing; readonly key: ScopeKey; readonly device: MemberKeyBundleV1 } | undefined;
 
   private constructor(private readonly cloud: MemberCloud, private readonly tenant: Tenant, readonly keys: MemberKeys,
-    readonly member: MemberKeyBundleV1) {}
+    readonly member: MemberKeyBundleV1) {
+    this.#chain = MemberChain.empty(tenant);
+  }
 
   /** A member with its genesis `add(self)` on the tenant's chain. */
   static async create(cloud: MemberCloud, tenant: Tenant): Promise<HostedMember> {
@@ -52,7 +53,7 @@ export class HostedMember {
       signingPublicJwk: keys.signing.publicJwk, signingPrivateKey: keys.signing.privateKey, kemPublicJwk: keys.kem.publicJwk, kemEpoch: keys.kem.epoch,
     });
     const created = new HostedMember(cloud, tenant, keys, member);
-    await created.#append('add', { member });
+    await created.#append({ op: 'add', member });
     return created;
   }
 
@@ -79,8 +80,8 @@ export class HostedMember {
       || !(await this.verification.verifyDeviceMac({ tenantId: this.tenant, deviceId, member: device }, registration.deviceMac))) {
       throw new Error('the device pairing MAC does not verify');
     }
-    await this.#append('add', { member: device });
-    const chainHead = this.#head!;
+    await this.#append({ op: 'add', member: device });
+    const chainHead = this.#chain.head!;
     await this.cloud.relayClientPairingMac(this.tenant, deviceId, {
       mac: await this.verification.clientMac({ member: this.member, chainHead }), member: this.member, chainHead,
     });
@@ -90,9 +91,8 @@ export class HostedMember {
   /** Sign the `scope-policy` of `scopeId` for this member and `device`, then put a key package of a new scope key for each. */
   async putScope(scopeId: string, device: MemberKeyBundleV1, categories: TaskSealing['categories']): Promise<void> {
     const key = ScopeKey.generate(), epoch = 1;
-    await this.#append('scope-policy', { scopeId, categories, members: [this.member.memberId, device.memberId].sort() });
-    const sender = { signingPublicJwk: this.keys.signing.publicJwk, signingPrivateKey: this.keys.signing.privateKey };
-    const packages = await Promise.all([this.member, device].map((recipient) => key.wrap({ tenantId: this.tenant, scopeId, epoch }, recipient, sender)));
+    await this.#append({ op: 'scope-policy', scopeId, categories, members: [this.member.memberId, device.memberId].sort() });
+    const packages = await Promise.all([this.member, device].map((recipient) => key.wrap({ tenantId: this.tenant, scopeId, epoch }, recipient, this.#signer)));
     await this.cloud.putScopeKeyPackages(this.tenant, { packages });
     this.#scope = { sealing: { scopeId, epoch, categories: [...categories] }, key, device };
   }
@@ -100,8 +100,8 @@ export class HostedMember {
   /** One `task-input` member for the device, in the inline wire form. */
   async seal(family: string, identity: SealedBinding['identity'], deviceId: string, agentRef: AgentRef, plaintext: object) {
     const { header, ciphertext } = await sealContent({
-      scopeKey: this.#scope!.key, scope: { id: this.sealing.scopeId, epoch: this.sealing.epoch }, chainHead: this.#head!,
-      sender: { signingPublicJwk: this.keys.signing.publicJwk, signingPrivateKey: this.keys.signing.privateKey }, category: 'task-input', binding: this.#binding(family, 'server-to-daemon', identity, deviceId, agentRef),
+      scopeKey: this.#scope!.key, scope: { id: this.sealing.scopeId, epoch: this.sealing.epoch }, chainHead: this.#chain.head!,
+      sender: this.#signer, category: 'task-input', binding: this.#binding(family, 'server-to-daemon', identity, deviceId, agentRef),
       plaintext: plaintext as never, maxContentLength: FRAME_MAX_CONTENT_LENGTH,
     });
     return { ...header, category: 'task-input' as const, ciphertext: Buffer.from(ciphertext).toString('base64url') };
@@ -126,10 +126,14 @@ export class HostedMember {
       categories: this.sealing.categories, notAfter: null };
   }
 
-  async #append(op: MemberChainOp, subject: object): Promise<void> {
-    const seq = (this.#head?.seq ?? 0) + 1;
-    const unsigned = { v: 1 as const, tenantId: this.tenant, seq, prev: this.#head?.hash ?? null, op, subject: subject as JsonObject, signer: this.member.memberId };
-    await this.cloud.appendMemberChainEntries(this.tenant, { entries: [await signMemberChainEntry(unsigned, this.keys.signing)] });
-    this.#head = { seq, hash: await memberChainEntryHash(unsigned) };
+  get #signer(): MemberSigner {
+    return { signingPublicJwk: this.keys.signing.publicJwk, signingPrivateKey: this.keys.signing.privateKey };
+  }
+
+  async #append(change: MemberChange): Promise<void> {
+    const appended = await this.#chain.append(change, this.#signer);
+    if (!appended.ok) throw new Error(appended.reason);
+    await this.cloud.appendMemberChainEntries(this.tenant, { entries: [appended.entry] });
+    this.#chain = appended.chain;
   }
 }

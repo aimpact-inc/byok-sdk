@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest';
 import { ByokCoreError } from '@byok-sdk/kernel';
 import { createMemberKeyBundle, parseMemberKeyBundle, verifyMemberKem, type MemberKeyBundleV1 } from '../sealed-payload/member-bundle';
 import { memberChainEntryHash, signMemberChainEntry, verifyMemberChainEntry, type MemberChainEntryV1 } from '../sealed-payload/member-chain';
-import { applyMemberChainEntries, emptyMemberChainState, verifyMemberChainFromAnchor } from '../sealed-payload/member-chain-walk';
+import { MemberChain } from '../sealed-payload/member-chain-walk';
 import { memberApprovalCode } from '../sealed-payload/member-fingerprint';
 import { memberFingerprint } from './support/member-fingerprint';
 import {
@@ -212,15 +212,15 @@ const E2_RECEIVERS: Record<string, readonly [(hostile: object) => Promise<unknow
   'PairingVerification.verifyClientMac member': [(h) => PV.verifyClientMac({ member: h as never, chainHead: HEAD }, MAC), (r) => r === false],
   'PairingVerification.verifyClientMac chainHead': [(h) => PV.verifyClientMac({ member: client.bundle, chainHead: h as never }, MAC), (r) => r === false],
   'PairingVerification.verifyClientMac mac': [(h) => PV.verifyClientMac({ member: client.bundle, chainHead: HEAD }, h), (r) => r === false],
-  'applyMemberChainEntries entries': [(h) => applyMemberChainEntries(emptyMemberChainState('tenant-1'), h as never), (r) => (r as { ok: boolean }).ok === false],
-  'applyMemberChainEntries entry': [(h) => applyMemberChainEntries(emptyMemberChainState('tenant-1'), [h]), (r) => (r as { ok: boolean }).ok === false],
-  'applyMemberChainEntries genesis subject': [(h) => applyMemberChainEntries(emptyMemberChainState('tenant-1'), [genesisWith(h)]), (r) => (r as { ok: boolean }).ok === false],
-  'applyMemberChainEntries genesis member': [(h) => applyMemberChainEntries(emptyMemberChainState('tenant-1'), [genesisWith({ member: h })]), (r) => (r as { ok: boolean }).ok === false],
-  'verifyMemberChainFromAnchor entry': [(h) => verifyMemberChainFromAnchor({ ...anchorInput, entries: [genesis, h] }), (r) => (r as { ok: boolean }).ok === false],
-  'verifyMemberChainFromAnchor genesis subject': [(h) => verifyMemberChainFromAnchor({ ...anchorInput, entries: [genesisWith(h)] }), (r) => (r as { ok: boolean }).ok === false],
-  'verifyMemberChainFromAnchor self': [(h) => verifyMemberChainFromAnchor({ ...anchorInput, self: h as never }), (r) => (r as { ok: boolean }).ok === false],
-  'verifyMemberChainFromAnchor approverSigningPublicJwk': [(h) => verifyMemberChainFromAnchor({ ...anchorInput, approverSigningPublicJwk: h as never }), (r) => (r as { ok: boolean }).ok === false],
-  'verifyMemberChainFromAnchor authenticatedHead': [(h) => verifyMemberChainFromAnchor({ ...anchorInput, authenticatedHead: h as never }), (r) => (r as { ok: boolean }).ok === false],
+  'applyMemberChainEntries entries': [(h) => MemberChain.empty('tenant-1').apply(h as never), (r) => (r as { ok: boolean }).ok === false],
+  'applyMemberChainEntries entry': [(h) => MemberChain.empty('tenant-1').apply([h]), (r) => (r as { ok: boolean }).ok === false],
+  'applyMemberChainEntries genesis subject': [(h) => MemberChain.empty('tenant-1').apply([genesisWith(h)]), (r) => (r as { ok: boolean }).ok === false],
+  'applyMemberChainEntries genesis member': [(h) => MemberChain.empty('tenant-1').apply([genesisWith({ member: h })]), (r) => (r as { ok: boolean }).ok === false],
+  'verifyMemberChainFromAnchor entry': [(h) => MemberChain.fromAnchor({ ...anchorInput, entries: [genesis, h] }), (r) => (r as { ok: boolean }).ok === false],
+  'verifyMemberChainFromAnchor genesis subject': [(h) => MemberChain.fromAnchor({ ...anchorInput, entries: [genesisWith(h)] }), (r) => (r as { ok: boolean }).ok === false],
+  'verifyMemberChainFromAnchor self': [(h) => MemberChain.fromAnchor({ ...anchorInput, self: h as never }), (r) => (r as { ok: boolean }).ok === false],
+  'verifyMemberChainFromAnchor approverSigningPublicJwk': [(h) => MemberChain.fromAnchor({ ...anchorInput, approverSigningPublicJwk: h as never }), (r) => (r as { ok: boolean }).ok === false],
+  'verifyMemberChainFromAnchor authenticatedHead': [(h) => MemberChain.fromAnchor({ ...anchorInput, authenticatedHead: h as never }), (r) => (r as { ok: boolean }).ok === false],
 };
 
 /**
@@ -258,8 +258,8 @@ const E2_FIELDS: readonly { readonly name: string; readonly base: object; readon
   { name: 'PairingVerification.clientMac', base: clientMacInput, fields: Object.keys(clientMacInput), receiver: false, call: (i) => PV.clientMac(i as never) },
   { name: 'PairingVerification.verifyDeviceMac', base: expectedDeviceMacInput, fields: Object.keys(expectedDeviceMacInput), receiver: true, call: (i) => PV.verifyDeviceMac(i as never, MAC) },
   { name: 'PairingVerification.verifyClientMac', base: clientMacInput, fields: Object.keys(clientMacInput), receiver: true, call: (i) => PV.verifyClientMac(i as never, MAC) },
-  { name: 'verifyMemberChainFromAnchor', base: { ...anchorInput, authenticatedHead: HEAD }, fields: [...Object.keys(anchorInput), 'authenticatedHead'], receiver: true, call: (i) => verifyMemberChainFromAnchor(i as never) },
-  { name: 'verifyMemberChainFromAnchor approverSigningPublicJwk', base: client.signing.publicJwk, fields: ['x', 'y'], receiver: true, call: (i) => verifyMemberChainFromAnchor({ ...anchorInput, approverSigningPublicJwk: i as never }) },
+  { name: 'verifyMemberChainFromAnchor', base: { ...anchorInput, authenticatedHead: HEAD }, fields: [...Object.keys(anchorInput), 'authenticatedHead'], receiver: true, call: (i) => MemberChain.fromAnchor(i as never) },
+  { name: 'verifyMemberChainFromAnchor approverSigningPublicJwk', base: client.signing.publicJwk, fields: ['x', 'y'], receiver: true, call: (i) => MemberChain.fromAnchor({ ...anchorInput, approverSigningPublicJwk: i as never }) },
 ];
 
 /**
@@ -301,8 +301,8 @@ describe('member chain entries whose subject throws on the second inspection', (
 
   const receivers: Record<string, (subject: object) => Promise<{ readonly ok: boolean }>> = {
     verifyMemberChainEntry: (subject) => verifyMemberChainEntry({ ...unsigned(subject), sig: 'A'.repeat(86) }, client.signing.publicJwk),
-    applyMemberChainEntries: (subject) => applyMemberChainEntries(emptyMemberChainState('tenant-1'), [{ ...genesisWith(subject), signer: client.bundle.memberId }]),
-    verifyMemberChainFromAnchor: (subject) => verifyMemberChainFromAnchor({ ...anchorInput, entries: [genesis, { ...addDevice, subject }] }),
+    applyMemberChainEntries: (subject) => MemberChain.empty('tenant-1').apply([{ ...genesisWith(subject), signer: client.bundle.memberId }]),
+    verifyMemberChainFromAnchor: (subject) => MemberChain.fromAnchor({ ...anchorInput, entries: [genesis, { ...addDevice, subject }] }),
   };
   for (const [name, call] of Object.entries(receivers)) {
     it(`${name}: returns a failure and does not throw`, async () => {
@@ -316,12 +316,12 @@ describe('member chain entries whose subject throws on the second inspection', (
     return Object.defineProperty({ ...entry }, 'subject', { get: () => (reads++ === 0 ? entry.subject : trap()), enumerable: true });
   };
   it('applyMemberChainEntries: reads a signed subject once', async () => {
-    const afterGenesis = await applyMemberChainEntries(emptyMemberChainState('tenant-1'), [genesis]);
+    const afterGenesis = await MemberChain.empty('tenant-1').apply([genesis]);
     if (!afterGenesis.ok) throw new Error('the genesis fixture must apply');
-    await expect(applyMemberChainEntries(afterGenesis.state, [subjectReadOnce(addDevice)])).resolves.toMatchObject({ ok: true });
+    await expect(afterGenesis.chain.apply([subjectReadOnce(addDevice)])).resolves.toMatchObject({ ok: true });
   });
   it('verifyMemberChainFromAnchor: reads a signed subject once', async () => {
-    await expect(verifyMemberChainFromAnchor({ ...anchorInput, entries: [genesis, subjectReadOnce(addDevice)] })).resolves.toMatchObject({ ok: true, anchorSeq: 2 });
+    await expect(MemberChain.fromAnchor({ ...anchorInput, entries: [genesis, subjectReadOnce(addDevice)] })).resolves.toMatchObject({ ok: true, anchorSeq: 2 });
   });
 });
 
@@ -346,7 +346,7 @@ describe('E2 member entry points with one hostile field', () => {
 
 describe('E2 member entry points with hostile JavaScript objects', () => {
   it('the fixtures are valid: the anchor check accepts the real chain', async () => {
-    await expect(verifyMemberChainFromAnchor(anchorInput)).resolves.toMatchObject({ ok: true, anchorSeq: 2 });
+    await expect(MemberChain.fromAnchor(anchorInput)).resolves.toMatchObject({ ok: true, anchorSeq: 2 });
   });
 
   for (const [entryPoint, call] of Object.entries(E2_BUILDERS)) {

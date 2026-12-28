@@ -8,9 +8,7 @@ import type { JsonObject } from '../../attestation';
 import { memberKemSigningInput, parseMemberKeyBundle, type MemberKeyBundleV1 } from '../../sealed-payload/member-bundle';
 import { deriveMemberId, memberChainEntryHash, signMemberChainEntry, type MemberChainEntryV1 } from '../../sealed-payload/member-chain';
 import {
-  applyMemberChainEntries,
-  emptyMemberChainState,
-  verifyMemberChainFromAnchor,
+  MemberChain,
   type MemberChainWalkFailure,
 } from '../../sealed-payload/member-chain-walk';
 import { memberApprovalCode } from '../../sealed-payload/member-fingerprint';
@@ -185,11 +183,11 @@ export async function buildScopeSignerVectors(vectors: Pick<MemberRulesVectors, 
 export async function checkScopeSignerVectors(vectors: MemberRulesVectors): Promise<number> {
   const { entries, hashes, cases } = vectors.scopeSigners;
   for (const [index, entry] of entries.entries()) expectEqual(`scope signer entry ${index} hash`, await unsignedHash(entry), hashes[index]);
-  const prefix = await applyMemberChainEntries(emptyMemberChainState(vectors.tenantId), [...vectors.chain.entries, ...entries]);
+  const prefix = await MemberChain.empty(vectors.tenantId).apply([...vectors.chain.entries, ...entries]);
   if (!prefix.ok) throw new Error(`scope signer prefix: ${prefix.reason} at ${prefix.index}`);
   for (const vector of cases) {
     expectEqual(`scope signer case ${vector.name} hash`, await unsignedHash(vector.entry), vector.hash);
-    const result = await applyMemberChainEntries(prefix.state, [vector.entry]);
+    const result = await prefix.chain.apply([vector.entry]);
     expectEqual(`scope signer case ${vector.name}`, result.ok ? 'ok' : result.reason, vector.outcome);
   }
   return cases.length;
@@ -232,16 +230,16 @@ export async function checkShredVectors(vectors: MemberRulesVectors): Promise<nu
   const { entries, hashes, cases } = vectors.shred;
   expectEqual('shred entry 0', entries[0], shredCase(vectors).entry);
   for (const [index, entry] of entries.entries()) expectEqual(`shred entry ${index} hash`, await unsignedHash(entry), hashes[index]);
-  const prefix = await applyMemberChainEntries(emptyMemberChainState(vectors.tenantId), [
+  const prefix = await MemberChain.empty(vectors.tenantId).apply([
     ...vectors.chain.entries,
     ...vectors.scopeSigners.entries,
     ...entries,
   ]);
   if (!prefix.ok) throw new Error(`shred prefix: ${prefix.reason} at ${prefix.index}`);
-  expectEqual('shred prefix scopes', [[...prefix.state.scopes.keys()], [...prefix.state.shredded]], [['scope-client'], ['scope-device']]);
+  expectEqual('shred prefix scopes', [prefix.chain.scopeIds(), prefix.chain.scopeHistory('scope-device').length], [['scope-client'], 1]);
   for (const vector of cases) {
     expectEqual(`shred case ${vector.name} hash`, await unsignedHash(vector.entry), vector.hash);
-    const result = await applyMemberChainEntries(prefix.state, [vector.entry]);
+    const result = await prefix.chain.apply([vector.entry]);
     expectEqual(`shred case ${vector.name}`, result.ok ? 'ok' : result.reason, vector.outcome);
   }
   return cases.length;
@@ -288,7 +286,7 @@ export async function checkMemberRulesVectors(vectors: MemberRulesVectors): Prom
     expectEqual(`chain entry ${index} hash`, await memberChainEntryHash(unsigned), vectors.chain.hashes[index]);
   }
   const anchor = vectors.chain.anchor;
-  const result = await verifyMemberChainFromAnchor({
+  const result = await MemberChain.fromAnchor({
     tenantId: vectors.tenantId,
     entries: vectors.chain.entries,
     self: await parsedBundle(findMember(vectors, anchor.self)),

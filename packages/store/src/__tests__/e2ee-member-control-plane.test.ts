@@ -11,8 +11,7 @@ import { canonicalizeJson } from '@byok-sdk/wire/internal';
 import { createMutableClock } from '../clock.js';
 import {
   type MemberChainEntryV1,
-  applyMemberChainEntries,
-  emptyMemberChainState,
+  MemberChain,
   ScopeKey,
 } from '@byok-sdk/wire/sealed-payload';
 import { MAX_APPENDED_ENTRIES } from '@byok-sdk/wire';
@@ -83,8 +82,9 @@ describe.skipIf(SKIP_DATAPLANE)('E2EE member control plane', () => {
       { op: 'shred', subject: { scopeId: 'scope-1' } },
     ]);
     // Core walks the same entries: the shape the Host reads is the one members sign.
-    const walked = await applyMemberChainEntries(emptyMemberChainState(TENANT_A), entries);
-    expect(walked.ok && walked.state.shredded.has('scope-1')).toBe(true);
+    const walked = await MemberChain.empty(TENANT_A).apply(entries);
+    expect(walked.ok && walked.chain.scopeIds()).toEqual([]);
+    expect(walked.ok && walked.chain.scopeHistory('scope-1')).toHaveLength(1);
     await cloud.putScopeKeyPackages(TENANT_A, { packages: [await keyPackage(TENANT_A, client, client, 1)] });
     await cloud.putScopeKeyPackages(TENANT_B, { packages: [await keyPackage(TENANT_B, client, client, 1)] });
 

@@ -25,16 +25,12 @@
  */
 import {
   type MemberChainEntryV1,
-  type MemberChainState,
   type MemberKeyBundleV1,
   type MemberKeys,
-  type UnsignedMemberChainEntryV1,
+  MemberChain,
   PairingVerification,
-  applyMemberChainEntries,
   createMemberKeyBundle,
-  memberChainEntryHash,
   parseMemberKeyBundle,
-  verifyMemberChainFromAnchor,
 } from '@byok-sdk/wire/sealed-payload';
 import type { DeviceMemberRecords, DeviceMemberState, MemberChainPoint } from './device-member-custody.js';
 import { E2eeMemberClientError, type E2eeMemberClient } from './e2ee-member-client.js';
@@ -57,11 +53,9 @@ export interface DeviceMemberSession {
   readonly member: MemberKeyBundleV1;
   /** The pinned approver key and its `add(device)` entry, as stored. */
   readonly anchor: NonNullable<DeviceMemberState['anchor']>;
-  readonly state: MemberChainState;
+  readonly chain: MemberChain;
   /** The verified chain entries, from seq 1. */
   readonly entries: readonly MemberChainEntryV1[];
-  /** `hashes[seq - 1]` is the entry hash of chain entry `seq`. */
-  readonly hashes: readonly string[];
 }
 
 export interface DeviceMemberLog {
@@ -132,14 +126,6 @@ function samePublicKey(left: { readonly x: string; readonly y: string }, right: 
 
 function samePoint(left: MemberChainPoint | null | undefined, right: MemberChainPoint | null | undefined): boolean {
   return left !== null && left !== undefined && right !== null && right !== undefined && left.seq === right.seq && left.hash === right.hash;
-}
-
-export async function entryHashes(entries: readonly unknown[]): Promise<string[]> {
-  // Only called on entries the walk verified, so each one parses.
-  return Promise.all(entries.map((entry) => {
-    const { sig: _sig, ...unsigned } = entry as UnsignedMemberChainEntryV1 & { sig: string };
-    return memberChainEntryHash(unsigned);
-  }));
 }
 
 /** Waits `ms` or until `signal` aborts; `false` when aborted. */
@@ -240,13 +226,13 @@ async function completePairing(options: ResumeDeviceMemberOptions, state: Device
     const entries = relayed && await poll(options, deadline, (attempt) => client.readChainFrom(0, attempt));
     if (!relayed || !entries) return signal.aborted ? undefined : giveUp(EXPIRED);
     const anchor = { approverSigningPublicJwk: relayed.client.signingPublicJwk, entry: relayed.chainHead };
-    const anchored = await verifyMemberChainFromAnchor({
+    const anchored = await MemberChain.fromAnchor({
       tenantId, entries, self: member, approverSigningPublicJwk: relayed.client.signingPublicJwk, authenticatedHead: relayed.chainHead,
     });
     if (!anchored.ok) return giveUp(`the member chain does not hold the add(device) entry the client confirmed (${anchored.reason}); re-pair the device to enable E2EE`);
-    await records.saveState({ tenantId, deviceId, member, anchor, head: anchored.state.head! });
+    await records.saveState({ tenantId, deviceId, member, anchor, head: anchored.chain.head! });
     await records.deletePending();
-    return await session(keys, member, anchor, anchored.state, entries, log);
+    return session(keys, member, anchor, anchored.chain, entries, log);
   } catch (error) {
     return now() >= deadline ? giveUp(EXPIRED) : giveUp(`E2EE member pairing failed; re-pair the device to enable E2EE: ${describe(error)}`);
   }
@@ -290,33 +276,33 @@ async function rewalk(options: ResumeDeviceMemberOptions, state: DeviceMemberSta
     log(`the member chain is shorter than the verified head seq ${head.seq}; E2EE stays off`);
     return undefined;
   }
-  const prefix = await verifyMemberChainFromAnchor({
+  const prefix = await MemberChain.fromAnchor({
     tenantId, entries: entries.slice(0, head.seq), self: member, approverSigningPublicJwk: anchor.approverSigningPublicJwk,
   });
-  if (!prefix.ok || prefix.anchorSeq !== anchor.entry.seq || !samePoint(prefix.state.head, head)) {
+  if (!prefix.ok || prefix.anchorSeq !== anchor.entry.seq || !samePoint(prefix.chain.head, head)) {
     log(`the member chain does not extend the verified head at seq ${head.seq} (${prefix.ok ? 'another history' : prefix.reason}); E2EE stays off`);
     return undefined;
   }
-  const applied = await applyMemberChainEntries(prefix.state, entries.slice(head.seq));
+  const applied = await prefix.chain.apply(entries.slice(head.seq));
   if (!applied.ok) {
     log(`a member chain entry after seq ${head.seq} is invalid (${applied.reason}); E2EE stays off`);
     return undefined;
   }
-  if (!samePoint(applied.state.head, head)) {
-    await records.saveState({ tenantId, deviceId, member, anchor, head: applied.state.head! });
+  if (!samePoint(applied.chain.head, head)) {
+    await records.saveState({ tenantId, deviceId, member, anchor, head: applied.chain.head! });
   }
-  return session(keys, member, anchor, applied.state, entries, log);
+  return session(keys, member, anchor, applied.chain, entries, log);
 }
 
-async function session(
+function session(
   keys: MemberKeys,
   member: MemberKeyBundleV1,
   anchor: DeviceMemberSession['anchor'],
-  state: MemberChainState,
+  chain: MemberChain,
   entries: readonly unknown[],
   log: DeviceMemberLog,
-): Promise<DeviceMemberSession | undefined> {
-  const current = state.members.get(member.memberId);
+): DeviceMemberSession | undefined {
+  const current = chain.member(member.memberId);
   if (current === undefined) {
     log('this device is no longer a current member of the chain; E2EE stays off');
     return undefined;
@@ -327,5 +313,5 @@ async function session(
     return undefined;
   }
   // The walk verified every entry, so each one parses.
-  return { keys, member, anchor, state, entries: entries as MemberChainEntryV1[], hashes: await entryHashes(entries) };
+  return { keys, member, anchor, chain, entries: entries as MemberChainEntryV1[] };
 }

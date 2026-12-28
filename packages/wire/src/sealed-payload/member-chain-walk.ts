@@ -2,23 +2,23 @@
  * Member chain walk (#654 design §7.3, §7.4, §7.5, §11.2, E2b; owner
  * decisions 11a and 11b).
  *
- * `applyMemberChainEntries` checks entries forward from a state and returns
- * the new state. Each entry must:
+ * `MemberChain.apply` checks entries forward from a chain and returns the new
+ * chain. Each entry must:
  *
  * - be the next entry: same tenant, `seq = head.seq + 1`, `prev = head.hash`
- *   (from the empty state: `seq = 1`, `prev = null`);
+ *   (from the empty chain: `seq = 1`, `prev = null`);
  * - be signed by a current member (an `add`ed member that is not removed), or
  *   be the genesis entry (11a, below);
  * - have the subject shape and the rule of its op (below);
  * - for `scope-policy` and `shred`, after the subject rules, be signed by a
  *   member of the scope (below).
  *
- * One bad entry rejects the whole batch. The caller's state does not change.
+ * One bad entry rejects the whole batch. The caller's chain does not change.
  *
- * Genesis (11a): from the empty state only, the first entry is a self-signed
+ * Genesis (11a): from the empty chain only, the first entry is a self-signed
  * `add`: `subject.member.memberId === signer`, verified with the subject's
  * own signing key. Self-signing proves only that the member holds the key.
- * Trust comes from the anchor (11b, `verifyMemberChainFromAnchor`). An active
+ * Trust comes from the anchor (11b, `MemberChain.fromAnchor`). An active
  * Host can write a false first entry first; that only denies service.
  *
  * Precondition (D10, #655 D-I2): one tenant is one user. v1 has no per-user
@@ -68,19 +68,22 @@ import {
   KemEpochSchema,
   KemSigSchema,
   parseMemberKeyBundle,
+  signMemberKem,
   verifyMemberKem,
   type MemberKeyBundleV1,
 } from './member-bundle.js';
-import { MEMBER_ID_PATTERN, deriveMemberId, verifyMemberChainEntry, type MemberChainEntryV1 } from './member-chain.js';
+import { MEMBER_CHAIN_VERSION, MEMBER_ID_PATTERN, deriveMemberId, signMemberChainEntry, verifyMemberChainEntry, type MemberChainEntryV1 } from './member-chain.js';
 import { P256PublicJwkSchema, type P256PublicJwk } from './primitives.js';
+import type { MemberSigner } from './scope-key.js';
 import { SEALED_CATEGORIES, type SealedCategory } from './sealed-content.js';
 
-export interface MemberChainScope {
+/** One policy of a scope. */
+export interface ScopePolicy {
   readonly categories: readonly SealedCategory[];
-  /** Member ids from the latest `scope-policy` entry, sorted. Some may be removed since. */
+  /** Sorted. A member may have been removed since, so wrap to {@link MemberChain.recipients}. */
   readonly members: readonly string[];
-  /** `seq` of that entry. */
-  readonly policySeq: number;
+  /** The chain position of the entry. */
+  readonly seq: number;
 }
 
 export interface MemberChainHead {
@@ -88,16 +91,16 @@ export interface MemberChainHead {
   readonly hash: string;
 }
 
-export interface MemberChainState {
-  readonly tenantId: string;
-  /** `null` before the genesis entry. */
-  readonly head: MemberChainHead | null;
-  /** Current members by member id, with their current KEM key. */
-  readonly members: ReadonlyMap<string, MemberKeyBundleV1>;
-  readonly removed: ReadonlySet<string>;
-  readonly scopes: ReadonlyMap<string, MemberChainScope>;
-  readonly shredded: ReadonlySet<string>;
-}
+/** The change of a new entry. */
+export type MemberChange =
+  | { readonly op: 'add'; readonly member: MemberKeyBundleV1 }
+  | { readonly op: 'remove'; readonly memberId: string }
+  /** The signer's own next KEM key. */
+  | { readonly op: 'rotate'; readonly kemPublicJwk: P256PublicJwk; readonly kemEpoch: number }
+  /** Categories in canonical order, members sorted, both without repetition. */
+  | { readonly op: 'scope-policy'; readonly scopeId: string; readonly categories: readonly SealedCategory[]; readonly members: readonly string[] }
+  /** Ends a scope for good. */
+  | { readonly op: 'shred'; readonly scopeId: string };
 
 export type MemberChainWalkFailure =
   | 'member_chain_entry_invalid'
@@ -107,8 +110,12 @@ export type MemberChainWalkFailure =
   | 'member_chain_subject_invalid';
 
 export type MemberChainWalkResult =
-  | { readonly ok: true; readonly state: MemberChainState }
+  | { readonly ok: true; readonly chain: MemberChain }
   | { readonly ok: false; readonly reason: MemberChainWalkFailure; readonly index: number };
+
+export type MemberChainAppendResult =
+  | { readonly ok: true; readonly entry: MemberChainEntryV1; readonly chain: MemberChain }
+  | Extract<MemberChainWalkResult, { readonly ok: false }>;
 
 const MemberIdSchema = z.string().regex(MEMBER_ID_PATTERN);
 const ScopeIdSchema = z.string().min(1);
@@ -140,44 +147,211 @@ const AnchorInputSchema = z.object({
   authenticatedHead: z.unknown().optional(),
 });
 
-/** The state before the genesis entry of `tenantId`'s chain. */
-export function emptyMemberChainState(tenantId: string): MemberChainState {
-  return { tenantId, head: null, members: new Map(), removed: new Set(), scopes: new Map(), shredded: new Set() };
+/** The verified facts of a chain. A walk copies them, so a published value never changes. */
+interface WalkState {
+  readonly tenantId: string;
+  /** The entry hash of each `seq`, so the one of `seq` 1 is first. */
+  readonly hashes: string[];
+  readonly members: Map<string, MemberKeyBundleV1>;
+  /** The position of each removal. */
+  readonly removed: Map<string, number>;
+  /** Every policy that a scope had, oldest first. A shred keeps them. */
+  readonly scopes: Map<string, readonly ScopePolicy[]>;
+  readonly shredded: Set<string>;
 }
 
-/** The latest policy's members that are still current: the members that get key packages for the scope. */
-export function memberChainScopeRecipients(state: MemberChainState, scopeId: string): readonly MemberKeyBundleV1[] {
-  const scope = state.scopes.get(scopeId);
-  if (scope === undefined) return [];
-  return scope.members.flatMap((memberId) => {
-    const member = state.members.get(memberId);
-    return member === undefined ? [] : [member];
-  });
+function headOf(state: WalkState): MemberChainHead | null {
+  const seq = state.hashes.length;
+  return seq === 0 ? null : { seq, hash: state.hashes[seq - 1]! };
 }
 
-/** Apply `entries` in order after `state`. Never throws for hostile entries. */
-export async function applyMemberChainEntries(state: MemberChainState, entries: readonly unknown[]): Promise<MemberChainWalkResult> {
-  const list = safeParseTotal(EntriesSchema, entries);
-  if (!list.success) return { ok: false, reason: 'member_chain_entry_invalid', index: 0 };
-  const result = await walk(state, list.data, () => false);
-  return result.ok ? { ok: true, state: result.state } : result;
+function scopeOf(state: WalkState, scopeId: string): ScopePolicy | undefined {
+  return state.shredded.has(scopeId) ? undefined : state.scopes.get(scopeId)?.at(-1);
 }
 
-/** The genesis signer: the subject of a self-signed `add`, only from the empty state (11a). */
+/**
+ * A verified chain. A value only moves forward: {@link MemberChain.apply}
+ * returns a new one and leaves the old as it was. One tenant is one user, so
+ * every current member may add and remove members.
+ */
+export class MemberChain {
+  readonly #state: WalkState;
+
+  private constructor(state: WalkState) {
+    this.#state = state;
+  }
+
+  /**
+   * The chain of a tenant before its first entry. That entry is a member that
+   * adds itself, which proves nothing but the key: trust comes from
+   * {@link MemberChain.fromAnchor}.
+   */
+  static empty(tenantId: string): MemberChain {
+    return new MemberChain({ tenantId, hashes: [], members: new Map(), removed: new Map(), scopes: new Map(), shredded: new Set() });
+  }
+
+  /**
+   * Verify the whole chain of a member that joined after the genesis entry
+   * (11b):
+   *
+   * 1. The member pins the approver's signing key K out of band.
+   * 2. Entry E is an `add` whose `member` is byte-identical to `self` (KEM key
+   *    included) and whose signer is `memberId(K)`, verified with K.
+   * 3. The walk from genesis reaches E, so E is on the chain path.
+   * 4. The entries after E verify forward by signature.
+   *
+   * The first E counts; `self` can be added only once. Never throws for
+   * hostile entries.
+   */
+  static async fromAnchor(input: MemberChainAnchorInput): Promise<MemberChainAnchorResult> {
+    const parsed = safeParseTotal(AnchorInputSchema, input);
+    if (!parsed.success) return { ok: false, reason: 'member_chain_anchor_missing' };
+    const { tenantId, entries, self, approverSigningPublicJwk: approver, authenticatedHead } = parsed.data;
+    let approverId: string;
+    let selfText: string;
+    try {
+      approverId = await deriveMemberId(approver);
+      selfText = canonicalizeJson(self as JsonObject);
+    } catch {
+      return { ok: false, reason: 'member_chain_anchor_missing' };
+    }
+    const isAnchor = (entry: MemberChainEntryV1, signerKey: P256PublicJwk): boolean => {
+      if (entry.op !== 'add' || entry.signer !== approverId || signerKey.x !== approver.x || signerKey.y !== approver.y) return false;
+      try {
+        return canonicalizeJson((entry.subject as { member?: unknown }).member as JsonObject) === selfText;
+      } catch {
+        return false;
+      }
+    };
+    const outcome = await walk(MemberChain.empty(tenantId).#state, entries, isAnchor);
+    if (!outcome.ok) return outcome;
+    const anchor = outcome.marked;
+    if (anchor === undefined) return { ok: false, reason: 'member_chain_anchor_missing' };
+    if (authenticatedHead !== undefined) {
+      const head = safeParseTotal(HeadSchema, authenticatedHead);
+      if (!head.success || head.data.seq !== anchor.seq || head.data.hash !== anchor.hash) {
+        return { ok: false, reason: 'member_chain_head_mismatch', index: anchor.index };
+      }
+    }
+    return { ok: true, chain: new MemberChain(outcome.state), anchorSeq: anchor.seq };
+  }
+
+  /** Verify the entries that follow the head, in order. Never throws for hostile entries. */
+  async apply(entries: readonly unknown[]): Promise<MemberChainWalkResult> {
+    const list = safeParseTotal(EntriesSchema, entries);
+    if (!list.success) return { ok: false, reason: 'member_chain_entry_invalid', index: 0 };
+    const result = await walk(this.#state, list.data, () => false);
+    return result.ok ? { ok: true, chain: new MemberChain(result.state) } : result;
+  }
+
+  /** Sign the next entry, and return it with the chain that has it. A change that breaks a rule of the chain is refused. */
+  async append(change: MemberChange, signer: MemberSigner): Promise<MemberChainAppendResult> {
+    const signerId = await deriveMemberId(signer.signingPublicJwk);
+    const head = this.head;
+    const entry = await signMemberChainEntry({
+      v: MEMBER_CHAIN_VERSION,
+      tenantId: this.tenantId,
+      seq: (head?.seq ?? 0) + 1,
+      prev: head?.hash ?? null,
+      op: change.op,
+      subject: await subjectOf(change, signerId, signer),
+      signer: signerId,
+    }, { publicJwk: signer.signingPublicJwk, privateKey: signer.signingPrivateKey });
+    const applied = await this.apply([entry]);
+    return applied.ok ? { ok: true, entry, chain: applied.chain } : applied;
+  }
+
+  get tenantId(): string {
+    return this.#state.tenantId;
+  }
+
+  /** `null` before the first entry. */
+  get head(): MemberChainHead | null {
+    return headOf(this.#state);
+  }
+
+  /** The hash of the entry at `seq`, or `undefined` after the head. */
+  hashAt(seq: number): string | undefined {
+    return this.#state.hashes[seq - 1];
+  }
+
+  /** A current member with its current KEM key. */
+  member(memberId: string): MemberKeyBundleV1 | undefined {
+    return this.#state.members.get(memberId);
+  }
+
+  /** The current members in the order of their ids. */
+  members(): readonly MemberKeyBundleV1[] {
+    return [...this.#state.members.keys()].sort().map((memberId) => this.#state.members.get(memberId)!);
+  }
+
+  /** The scopes that have a policy and are not shredded. */
+  scopeIds(): readonly string[] {
+    return [...this.#state.scopes.keys()].filter((scopeId) => !this.#state.shredded.has(scopeId));
+  }
+
+  /** The policy of a scope. A scope that was shredded has none. */
+  scope(scopeId: string): ScopePolicy | undefined {
+    return scopeOf(this.#state, scopeId);
+  }
+
+  /** Every policy that a scope had, oldest first, also after its shred. */
+  scopeHistory(scopeId: string): readonly ScopePolicy[] {
+    return this.#state.scopes.get(scopeId) ?? [];
+  }
+
+  /**
+   * The policy that a scope had at the entry `seq`, or `undefined` before its
+   * first one and after the head. A scope that was shredded keeps the policies
+   * that it had: what was written under one is still judged by it.
+   */
+  scopeAt(scopeId: string, seq: number): ScopePolicy | undefined {
+    return this.hashAt(seq) === undefined ? undefined : this.scopeHistory(scopeId).filter((policy) => policy.seq <= seq).at(-1);
+  }
+
+  /**
+   * Whether an entry after `seq` took a scope away from a member: a removal of
+   * one that any policy of the scope named, or a policy without a member of the
+   * one before. That member may hold every key that was made up to `seq`, so
+   * nothing new is sealed with such a key.
+   */
+  lostReaderSince(scopeId: string, seq: number): boolean {
+    const versions = this.scopeHistory(scopeId);
+    return versions.some((policy) => policy.members.some((memberId) => (this.#state.removed.get(memberId) ?? 0) > seq))
+      || versions.some((policy, index) => index > 0 && policy.seq > seq
+        && versions[index - 1]!.members.some((memberId) => !policy.members.includes(memberId)));
+  }
+
+  /** The members that get the key of a scope: those of its policy that are still current. */
+  recipients(scopeId: string): readonly MemberKeyBundleV1[] {
+    return (this.scope(scopeId)?.members ?? []).flatMap((memberId) => this.member(memberId) ?? []);
+  }
+}
+
+async function subjectOf(change: MemberChange, signerId: string, signer: MemberSigner): Promise<JsonObject> {
+  switch (change.op) {
+    case 'add':
+      return { member: change.member as unknown as JsonObject };
+    case 'remove':
+      return { memberId: change.memberId };
+    case 'rotate': {
+      const { kemPublicJwk, kemEpoch } = change;
+      const kemSig = await signMemberKem(signerId, signer, kemPublicJwk, kemEpoch);
+      return { memberId: signerId, kemPublicJwk: { ...kemPublicJwk }, kemEpoch, kemSig };
+    }
+    case 'scope-policy':
+      return { scopeId: change.scopeId, categories: [...change.categories], members: [...change.members] };
+    case 'shred':
+      return { scopeId: change.scopeId };
+  }
+}
+
+/** The genesis signer: the subject of a self-signed `add`, only from the empty chain (11a). */
 async function genesisSigner(state: WalkState, raw: unknown, signer: string): Promise<MemberKeyBundleV1 | undefined> {
-  if (state.head !== null || state.members.size > 0) return undefined;
+  if (state.hashes.length > 0) return undefined;
   const entry = safeParseTotal(GenesisSchema, raw);
   const member = entry.success ? await parseMemberKeyBundle(entry.data.subject.member) : undefined;
   return member !== undefined && member.memberId === signer ? member : undefined;
-}
-
-interface WalkState {
-  tenantId: string;
-  head: MemberChainHead | null;
-  members: Map<string, MemberKeyBundleV1>;
-  removed: Set<string>;
-  scopes: Map<string, MemberChainScope>;
-  shredded: Set<string>;
 }
 
 /** The first entry that `mark` accepted: its index in the batch, its `seq` and its entry hash. */
@@ -188,7 +362,7 @@ interface MarkedEntry {
 }
 
 type WalkOutcome =
-  | { readonly ok: true; readonly state: MemberChainState; readonly marked: MarkedEntry | undefined }
+  | { readonly ok: true; readonly state: WalkState; readonly marked: MarkedEntry | undefined }
   | { readonly ok: false; readonly reason: MemberChainWalkFailure; readonly index: number };
 
 /**
@@ -196,15 +370,15 @@ type WalkOutcome =
  * signer's key; the outcome reports the first index it marked.
  */
 async function walk(
-  state: MemberChainState,
+  state: WalkState,
   entries: readonly unknown[],
   mark: (entry: MemberChainEntryV1, signerKey: P256PublicJwk) => boolean,
 ): Promise<WalkOutcome> {
   const next: WalkState = {
     tenantId: state.tenantId,
-    head: state.head,
+    hashes: [...state.hashes],
     members: new Map(state.members),
-    removed: new Set(state.removed),
+    removed: new Map(state.removed),
     scopes: new Map(state.scopes),
     shredded: new Set(state.shredded),
   };
@@ -217,14 +391,15 @@ async function walk(
     const verified = await verifyMemberChainEntry(raw, signerBundle.signingPublicJwk);
     if (!verified.ok) return { ok: false, reason: verified.reason, index };
     const entry = verified.entry;
-    const expected = next.head === null ? { seq: 1, prev: null } : { seq: next.head.seq + 1, prev: next.head.hash };
+    const head = headOf(next);
+    const expected = head === null ? { seq: 1, prev: null } : { seq: head.seq + 1, prev: head.hash };
     if (entry.tenantId !== next.tenantId || entry.seq !== expected.seq || entry.prev !== expected.prev) {
       return { ok: false, reason: 'member_chain_link_invalid', index };
     }
     if (marked === undefined && mark(entry, signerBundle.signingPublicJwk)) marked = { index, seq: entry.seq, hash: verified.hash };
     const applied = await applySubject(next, entry);
     if (applied !== true) return { ok: false, reason: applied === false ? 'member_chain_subject_invalid' : applied, index };
-    next.head = { seq: entry.seq, hash: verified.hash };
+    next.hashes.push(verified.hash);
   }
   return { ok: true, state: next, marked };
 }
@@ -247,7 +422,7 @@ async function applySubject(state: WalkState, entry: MemberChainEntryV1): Promis
       const subject = safeParseTotal(RemoveSubjectSchema, entry.subject);
       if (!subject.success || !state.members.has(subject.data.memberId) || state.members.size === 1) return false;
       state.members.delete(subject.data.memberId);
-      state.removed.add(subject.data.memberId);
+      state.removed.set(subject.data.memberId, entry.seq);
       return true;
     }
     case 'rotate': {
@@ -274,17 +449,16 @@ async function applySubject(state: WalkState, entry: MemberChainEntryV1): Promis
       if (!strictlyIncreasing(categories.map((category) => SEALED_CATEGORIES.indexOf(category)))) return false;
       if (!strictlyIncreasing(members) || !members.every((memberId) => state.members.has(memberId))) return false;
       // An existing scope's current policy names who may change it; a new scope's own list names who may create it.
-      if (!(state.scopes.get(subject.data.scopeId)?.members ?? members).includes(entry.signer)) return 'member_chain_signer_invalid';
-      state.scopes.set(subject.data.scopeId, { categories, members, policySeq: entry.seq });
+      if (!(scopeOf(state, subject.data.scopeId)?.members ?? members).includes(entry.signer)) return 'member_chain_signer_invalid';
+      state.scopes.set(subject.data.scopeId, [...state.scopes.get(subject.data.scopeId) ?? [], { categories, members, seq: entry.seq }]);
       return true;
     }
     case 'shred': {
       const subject = safeParseTotal(ShredSubjectSchema, entry.subject);
       if (!subject.success) return false;
-      const scope = state.scopes.get(subject.data.scopeId);
+      const scope = scopeOf(state, subject.data.scopeId);
       if (scope === undefined) return false;
       if (!scope.members.includes(entry.signer)) return 'member_chain_signer_invalid';
-      state.scopes.delete(subject.data.scopeId);
       state.shredded.add(subject.data.scopeId);
       return true;
     }
@@ -301,13 +475,13 @@ export type MemberChainAnchorFailure = MemberChainWalkFailure | 'member_chain_an
 export type MemberChainAnchorResult =
   | {
     readonly ok: true;
-    readonly state: MemberChainState;
+    readonly chain: MemberChain;
     /** `seq` of the anchor entry: the `add` of this member, signed by the pinned approver. */
     readonly anchorSeq: number;
   }
   | { readonly ok: false; readonly reason: MemberChainAnchorFailure; readonly index?: number };
 
-export interface VerifyMemberChainFromAnchorInput {
+export interface MemberChainAnchorInput {
   readonly tenantId: string;
   /** The whole chain, from the genesis entry (seq 1). */
   readonly entries: readonly unknown[];
@@ -320,50 +494,4 @@ export interface VerifyMemberChainFromAnchorInput {
    * head in the client pairing MAC. When given, it must be the anchor entry.
    */
   readonly authenticatedHead?: MemberChainHead;
-}
-
-/**
- * Verify a chain as a member that joined after the genesis entry (11b):
- *
- * 1. The member pins the approver's signing key K out of band.
- * 2. Entry E is an `add` whose `member` is byte-identical to `self` (KEM key
- *    included) and whose signer is `memberId(K)`, verified with K.
- * 3. The walk from genesis reaches E, so E is on the chain path.
- * 4. The entries after E verify forward by signature.
- *
- * The first E counts; `self` can be added only once. Never throws for
- * hostile entries.
- */
-export async function verifyMemberChainFromAnchor(input: VerifyMemberChainFromAnchorInput): Promise<MemberChainAnchorResult> {
-  const parsed = safeParseTotal(AnchorInputSchema, input);
-  if (!parsed.success) return { ok: false, reason: 'member_chain_anchor_missing' };
-  const { tenantId, entries, self, approverSigningPublicJwk: approver, authenticatedHead } = parsed.data;
-  let approverId: string;
-  let selfText: string;
-  try {
-    approverId = await deriveMemberId(approver);
-    selfText = canonicalizeJson(self as JsonObject);
-  } catch {
-    return { ok: false, reason: 'member_chain_anchor_missing' };
-  }
-  // The walk verified each entry with `signerKey`, so an entry that matches here verifies with the approver's key.
-  const isAnchor = (entry: MemberChainEntryV1, signerKey: P256PublicJwk): boolean => {
-    if (entry.op !== 'add' || entry.signer !== approverId || signerKey.x !== approver.x || signerKey.y !== approver.y) return false;
-    try {
-      return canonicalizeJson((entry.subject as { member?: unknown }).member as JsonObject) === selfText;
-    } catch {
-      return false;
-    }
-  };
-  const outcome = await walk(emptyMemberChainState(tenantId), entries, isAnchor);
-  if (!outcome.ok) return outcome;
-  const anchor = outcome.marked;
-  if (anchor === undefined) return { ok: false, reason: 'member_chain_anchor_missing' };
-  if (authenticatedHead !== undefined) {
-    const head = safeParseTotal(HeadSchema, authenticatedHead);
-    if (!head.success || head.data.seq !== anchor.seq || head.data.hash !== anchor.hash) {
-      return { ok: false, reason: 'member_chain_head_mismatch', index: anchor.index };
-    }
-  }
-  return { ok: true, state: outcome.state, anchorSeq: anchor.seq };
 }
