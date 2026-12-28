@@ -443,7 +443,7 @@ describe('B-P2 control surface: end to end over the real control socket', () => 
     // A scope the authority DOES trust but that has no such record is a plain
     // not-found, and cancelling a settled record is a no-op.
     expect(await controlErrorCode(lookupInputPreparation(client!, { requestId: 'prep-missing', scope: { ...TRUSTED } }))).toBe(
-      'not-found',
+      'not_found',
     );
     expect((await cancelInputPreparation(client!, { requestId: 'prep-1', scope: { ...TRUSTED } })).state).toBe('prepared');
     expect(counter.calls).toHaveLength(1);
