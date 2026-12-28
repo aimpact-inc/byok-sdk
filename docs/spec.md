@@ -238,8 +238,7 @@ the rest of the schema. Registry and launcher calls take the
 Host's base `KeyStore` and scope it once with that store's namespace. Native
 credential addresses have the form `<base>.scope.<namespace>.<name>`. Copies
 retain the same identity and credentials. An independently provisioned store
-gets its own identity. The envelope backend does not guarantee concurrent write
-safety across stores.
+gets its own identity.
 
 Stores without a namespace return `PROVIDER_STORE_SCHEMA_STALE`. The Host
 preserves the old database, provisions a current store on a new path and asks
