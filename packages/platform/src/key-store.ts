@@ -12,7 +12,7 @@ export interface KeyStoreOptions {
    * does not keep two products apart there. Default: `local-device`.
    */
   account?: string;
-  /** macOS and Linux: the marker before each stored value, not a part of the address. A value with another marker is refused. Default: `byok-b64-v1:`. */
+  /** macOS and Linux: the marker before each stored value, not a part of the address. A read refuses a value that does not start with it. Default: `byok-b64-v1:`. */
   storagePrefix?: string;
   /** macOS: an existing keychain file. Default: the default keychain of the user. */
   keychainPath?: string;
