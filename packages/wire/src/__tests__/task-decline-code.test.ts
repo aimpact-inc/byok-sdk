@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createEnvelope, decodeEnvelope } from '../codec';
-import { RUNTIME_UNAVAILABLE_CAUSES } from '../constants';
+import { RUNTIME_UNAVAILABLE_CAUSES } from '../protocol-values';
 import { readDeclineCode } from '../messages-task-lifecycle';
 import { VERSION } from '../version';
-import { TASK_FAIL_REASON_MAX_BYTES } from '../constants';
+import { TASK_FAIL_REASON_MAX_BYTES } from '../protocol-values';
 
 function wire(payload: Record<string, unknown>): string {
   return JSON.stringify({

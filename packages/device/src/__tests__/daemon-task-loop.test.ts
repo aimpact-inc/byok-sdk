@@ -7,11 +7,8 @@ import path from 'node:path';
 import { inspect } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { SteerNotDeliveredError } from '@byok-sdk/runtime';
-import {
-  HARNESS_SERVICE_TIER_CAPABILITY,
-  createEnvelope,
-  steerRefusalEnvelopeId,
-} from '@byok-sdk/wire';
+import { createEnvelope } from '@byok-sdk/wire';
+import { HARNESS_SERVICE_TIER_CAPABILITY, steerRefusalEnvelopeId } from '@byok-sdk/wire/internal';
 import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
 import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
 import { RUNTIME_ADAPTER_CONTRACT_VIOLATION_REASON } from '../../../runtime/src/runtime-failure.js';

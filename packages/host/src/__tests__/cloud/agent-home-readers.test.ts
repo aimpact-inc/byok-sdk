@@ -1,8 +1,5 @@
-import {
-  AGENT_HOME_READERS_CAPABILITY,
-  type AgentEgressPolicy,
-  decodeEnvelope,
-} from '@byok-sdk/wire';
+import { type AgentEgressPolicy, decodeEnvelope } from '@byok-sdk/wire';
+import { AGENT_HOME_READERS_CAPABILITY } from '@byok-sdk/wire/internal';
 import { describe, expect, it } from 'vitest';
 import { TEST_HARNESSES, TENANT_A, createHarness, type CloudHarness } from './support/harness';
 

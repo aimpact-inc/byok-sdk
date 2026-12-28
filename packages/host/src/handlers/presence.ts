@@ -1,5 +1,5 @@
 import { isCoreError } from '@byok-sdk/kernel';
-import { PresencePublishRequestSchema } from '@byok-sdk/wire';
+import { PresencePublishRequestSchema } from '@byok-sdk/wire/internal';
 import type { Context } from 'hono';
 import { admitDeviceRequest, readBoundedJsonBody, type DeviceRouteDeps } from './shared.js';
 

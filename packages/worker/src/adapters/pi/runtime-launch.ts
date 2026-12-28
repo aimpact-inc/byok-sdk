@@ -4,7 +4,8 @@ import { buildAllowlistedEnv } from '../../runtime/environment.js';
 import { withoutProviderCredentials } from '../provider-credential-environment.js';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { createPrivateTempDir, ensurePiProjectionDir, ensureSecureDir } from '@byok-sdk/platform';
+import { ensureSecureDir } from '@byok-sdk/platform';
+import { createPrivateTempDir, ensurePiProjectionDir } from '@byok-sdk/platform/internal';
 import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
 import { CONTROLLED_PI_DIRECTORY_ENV_NAMES } from './mcp-environment.js';
 

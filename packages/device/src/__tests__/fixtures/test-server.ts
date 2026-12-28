@@ -2,13 +2,8 @@ import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import { onTestFailed, TestRunner } from 'vitest';
 import type { AddressInfo } from 'node:net';
 import { createPublicKey, randomUUID, verify as edVerify } from 'node:crypto';
-import {
-  BYOK_CAPABILITIES_PATH,
-  type Envelope,
-  TASK_CONTEXT_CAPABILITY,
-  createEnvelope,
-  parseMessage,
-} from '@byok-sdk/wire';
+import { type Envelope, createEnvelope, parseMessage } from '@byok-sdk/wire';
+import { BYOK_CAPABILITIES_PATH, TASK_CONTEXT_CAPABILITY } from '@byok-sdk/wire/internal';
 import { NONCE_SIGNING_DOMAIN } from '../../daemon/device-keys';
 import { TEST_ACTIVITY_INGRESS } from './activity-ingress';
 import { E2eeTestHost } from './e2ee-test-host';

@@ -20,7 +20,8 @@ import type { Server as HttpServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { type TaskEventsWake, pendingApproval } from '@byok-sdk/store';
+import { type TaskEventsWake } from '@byok-sdk/store';
+import { pendingApproval } from '@byok-sdk/store/internal';
 import {
   DEFAULT_TASK_EVENTS_WAKE_FALLBACK_MS,
   createInProcessTaskEventsWake,
@@ -29,12 +30,8 @@ import { createWebCrypto } from '../auth/web-crypto.js';
 import { contentHash, tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '@byok-sdk/store';
 import type { MutableClock } from '../../../store/src/stores.js';
-import {
-  type AgentEventOrUnknown,
-  createEnvelope,
-  encodeEnvelope,
-  readSteerRefusalReason,
-} from '@byok-sdk/wire';
+import { type AgentEventOrUnknown, createEnvelope, encodeEnvelope } from '@byok-sdk/wire';
+import { readSteerRefusalReason } from '@byok-sdk/wire/internal';
 import {
   createByokServer,
   createHmacTokenSigner,

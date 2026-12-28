@@ -1,5 +1,5 @@
 import os from 'node:os';
-import { assertNoNulSpawnInput } from '@byok-sdk/platform';
+import { assertNoNulSpawnInput } from '@byok-sdk/platform/internal';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { describe, expect, it, vi, afterEach } from 'vitest';

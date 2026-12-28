@@ -8,11 +8,11 @@
  */
 import {
   type AgentHomeProjectionCompletionRequest,
-  AgentHomeProjectionCompletionRequestSchema,
   type AgentHomeProjectionPayload,
   AgentHomeProjectionPayloadSchema,
   type AgentHomeProjectionReadback,
 } from '@byok-sdk/wire';
+import { AgentHomeProjectionCompletionRequestSchema } from '@byok-sdk/wire/internal';
 import type { TenantId } from '@byok-sdk/kernel';
 import { sameAgentRef } from './agent-message-disposition.js';
 import { agentReliabilityKey } from './offer-identity.js';

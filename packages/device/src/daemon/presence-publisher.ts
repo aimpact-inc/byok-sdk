@@ -24,12 +24,8 @@
  * publisher permanently — there is no recourse but a fresh `pair()`, so
  * retrying would be a pure spin.
  */
-import {
-  BYOK_PRESENCE_PATH,
-  type HarnessInfo,
-  type RuntimeUnavailableEntry,
-  type ToolsetId,
-} from '@byok-sdk/wire';
+import { type HarnessInfo, type RuntimeUnavailableEntry, type ToolsetId } from '@byok-sdk/wire';
+import { BYOK_PRESENCE_PATH } from '@byok-sdk/wire/internal';
 import type { AuthManager } from './auth-manager.js';
 import { DeviceRevokedError } from './auth-manager.js';
 import { authedFetch } from './http-client.js';

@@ -35,28 +35,19 @@ if (!existsSync(DIST_RUNTIME)) {
 /** Every online symbol the subpath must carry, by name. */
 const ONLINE_EXPORTS = [
   // Portable maintenance policy and its shared error contract
-  'CLOUD_CLEANUP_ERROR_CODES',
   'CloudCleanupError',
   // pool
   'createByokPool',
   // cloud-local stores
   'PostgresDeviceAssertionReplayAuthority',
   'PostgresDeviceDirectory',
-  'PostgresInboundDedupStore',
-  'PostgresNonceStore',
   'PostgresPairingCodeStore',
   'PostgresProofReceiptRetentionAuthority',
-  'PostgresProofRequestReceiptStore',
-  'PostgresRequestReceiptStore',
   'PostgresTaskApprovalStore',
   'PostgresTaskAttemptStore',
-  'PostgresTaskSteerRefusalStore',
-  'PostgresTaskCancellationStore',
   'PostgresTaskRedactionStore',
-  'PostgresE2eeMemberStore',
   'PostgresExtensionRowStore',
   'PostgresRunStore',
-  'DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES',
   'PostgresSaasHostStore',
   'createPostgresSaasHostStore',
   'createPostgresCloudStores',
@@ -64,24 +55,13 @@ const ONLINE_EXPORTS = [
   'POSTGRES_STORE_EPOCH_UNSUPPORTED',
   'PostgresStoreEpochUnsupportedError',
   // R2 blobs
-  'DEFAULT_MAX_ATTEMPTS',
-  'DEFAULT_PRESIGN_TTL_SECONDS',
-  'DEFAULT_RETRY_DELAY_MS',
-  'MAX_PRESIGN_TTL_SECONDS',
-  'MIN_PRESIGN_TTL_SECONDS',
   'ObjectStoreRequestError',
-  'R2_BLOB_ERROR_CODES',
   'R2BlobStoreError',
   'R2CloudBlobStore',
   'R2ObjectMaintenanceStore',
   // core stores
-  'PostgresAgentMessageDraftStore',
-  'PostgresBoardStore',
-  'PostgresMailboxStore',
   'PostgresObjectStore',
-  'PostgresPresenceStore',
   'PostgresQuotaStore',
-  'PostgresTruthStore',
   'createPostgresCoreStores',
   // truth
   'PostgresTruthCommitter',

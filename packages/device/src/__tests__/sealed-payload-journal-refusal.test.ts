@@ -11,16 +11,13 @@ import { promises as fs, readFileSync } from 'node:fs';
 import { randomBytes, randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
+import { type Envelope, type MessageType, VERSION, encodeEnvelope } from '@byok-sdk/wire';
 import {
-  type Envelope,
   EnvelopeSchema,
-  type MessageType,
   SEALED_INLINE_MAX_PADDED_LENGTH,
   SEALED_SPLIT_TABLE,
-  VERSION,
-  encodeEnvelope,
   isServerToDaemonType,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
 import { CursorStore } from '../daemon/cursor-store';

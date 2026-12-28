@@ -4,12 +4,12 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { type AgentEvent, type BlobRef, type Envelope, createEnvelope } from '@byok-sdk/wire';
 import * as wire from '@byok-sdk/wire';
+import { DEFAULT_MAX_INLINE_EVENT_BYTES } from '@byok-sdk/wire';
 import {
-  DEFAULT_MAX_INLINE_EVENT_BYTES,
   MCP_OBSERVATION_INDEX_MAX_BYTES,
   MCP_OBSERVATION_INDEX_MAX_ENTRIES,
   MCP_OBSERVATION_MAX_STRUCTURED_BYTES,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import { ApprovalRegistry } from '../daemon/approvals';
 import type { BlobResolver } from '../daemon/blob-client';
 import { TaskRunner } from '../daemon/task-runner';

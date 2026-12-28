@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { AGENT_MEMORY_HELPER_RELEASE } from '@byok-sdk/platform';
+import { AGENT_MEMORY_HELPER_RELEASE } from '@byok-sdk/platform/internal';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -23,7 +23,7 @@ const wire = vi.hoisted(() => ({
 }));
 
 vi.mock('../../../platform/src/util/agent-memory-helper-release', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@byok-sdk/platform')>();
+  const actual = await importOriginal<typeof import('../../../platform/src/util/agent-memory-helper-release')>();
   return {
     ...actual,
     resolveAgentMemoryFilesystemHelper: () => {
@@ -122,11 +122,8 @@ vi.mock('node:child_process', async (importOriginal) => {
   };
 });
 
-import {
-  AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY,
-  type CapabilityFlag,
-  TASK_CONTEXT_CAPABILITY,
-} from '@byok-sdk/wire';
+import { type CapabilityFlag } from '@byok-sdk/wire';
+import { AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY, TASK_CONTEXT_CAPABILITY } from '@byok-sdk/wire/internal';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { AuthManager } from '../daemon/auth-manager';
 import { ConnectionManager, type AcceptedHelloSnapshot } from '../daemon/connection-manager';

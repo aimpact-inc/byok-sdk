@@ -35,16 +35,18 @@ import { createInProcessMailboxWake } from '../stores/in-process-wake.js';
 import {
   type AgentEgressPolicy,
   type AgentRef,
+  type BlobRef,
+  type Envelope,
+  VERSION,
+  createEnvelope,
+} from '@byok-sdk/wire';
+import {
   BYOK_BLOBS_PATH,
   BYOK_EVENTS_PATH,
   BYOK_MESSAGES_PATH,
-  type BlobRef,
-  type Envelope,
   EventsPollResponseSchema,
-  VERSION,
   byokBlobFinalizePath,
-  createEnvelope,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import { createDeviceSimulator } from '../../../testkit/src/index';
 import { migrate } from '../migrate';
 import { createPostgresCloudStores } from '../stores/index';

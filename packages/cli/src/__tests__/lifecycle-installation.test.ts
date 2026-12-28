@@ -13,7 +13,7 @@ import {
   type ServiceInstallationOptions,
 } from '../lifecycle/service-installation';
 import { setInstallPointer } from '../lifecycle/service-installation-receipt';
-import { installationHoldsStart, readServiceInstallationRecord } from '@byok-sdk/platform';
+import { installationHoldsStart, readServiceInstallationRecord } from '@byok-sdk/platform/internal';
 import { collisionKey, SERVICE_PAYLOAD_MANIFEST, sha256File, writeServicePayloadManifest, type ServicePayloadManifest } from '../service-payload-manifest';
 import type { HeldService, ManagedService } from '@byok-sdk/platform';
 import {

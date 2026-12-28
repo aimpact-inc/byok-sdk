@@ -9,28 +9,30 @@ import {
 } from '@byok-sdk/kernel';
 import { isProviderProfileModelId } from '@byok-sdk/kernel/internal';
 import {
-  AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY,
   type AgentContentReceiptPayload,
-  AgentContentReceiptPayloadSchema,
   type AgentEgressAckPayload,
-  AgentEgressAckPayloadSchema,
   type AgentMessageDispositionPayload,
   type AgentMessageServerContext,
   AgentMessageServerContextSchema,
   type AgentRef,
   type Envelope,
   type ExecutionTarget,
-  NATIVE_SESSIONS_CAPABILITY,
   type SessionSelection,
   type TaskOfferPayload,
   createEnvelope,
   decodeEnvelope,
   encodeEnvelope,
+  requiredReceiverCapabilities,
+} from '@byok-sdk/wire';
+import {
+  AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY,
+  AgentContentReceiptPayloadSchema,
+  AgentEgressAckPayloadSchema,
+  NATIVE_SESSIONS_CAPABILITY,
   harnessSelectionNeedsModel,
   harnessSupportsTarget,
-  requiredReceiverCapabilities,
   uuidFromSha256,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import { sameAgentRef } from '../agent-message-disposition.js';
 import { ByokCloudError, TaskOfferAppendRefusedError, isCloudError } from '@byok-sdk/store';
 import { taskOfferMessageId } from '../offer-identity.js';

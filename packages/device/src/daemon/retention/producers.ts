@@ -7,12 +7,13 @@ import { sqliteFileProbe } from '@byok-sdk/store/sqlite';
 import { sessionFileName, type AgentSessionHandoffStore } from '../agent-session-handoff-store.js';
 import type { InputPreparationService } from '../input-preparation-service.js';
 import type { JournalIdentity, LocalTaskJournal } from '../journal/journal.js';
-import { withRelease } from '@byok-sdk/platform';
-import { PathMutationGateBusyError, withGateReleaseFailures } from '@byok-sdk/platform';
+import { withRelease } from '@byok-sdk/platform/internal';
+import { PathMutationGateBusyError } from '@byok-sdk/platform';
+import { withGateReleaseFailures } from '@byok-sdk/platform/internal';
 import { LocalStorageConfigError, type ResolvedStorageConfig } from './config.js';
 import { EXPIRING_CLASS_IDS, PROTECTED_CLASS_BOUNDS, PROTECTED_CLASS_IDS, RetentionRegistry, type ClassAuthority, type ProtectedClassId, type ClassUsage, type ExpiringClassId, type RetentionClassId, type SweepBudget } from './registry.js';
-import { heldLogin } from '@byok-sdk/platform';
-import { EXECUTION_SCRATCH_TOKEN, type ScratchRoot } from '@byok-sdk/platform';
+import { heldLogin } from '@byok-sdk/platform/internal';
+import { EXECUTION_SCRATCH_TOKEN, type ScratchRoot } from '@byok-sdk/platform/internal';
 import { authorityBudget, classBudget, registryPassInspections, RETENTION_LIMITS, type RetentionLimits } from './runtime-accounting.js';
 import { TreeCleanup } from './tree-cleanup.js';
 import { removeReaderResourceWorktrees } from '../task-runner/resource-worktrees.js';
@@ -24,13 +25,13 @@ import {
   acquireAgySessionRetention,
   agySessionPaths,
   isAgyConversationFileName,
-} from '@byok-sdk/platform';
+} from '@byok-sdk/platform/internal';
 import {
   acquirePiSessionDiscovery,
   acquirePiSessionRebinding,
   acquirePiSessionRetention,
   acquirePiSessionWriter,
-} from '@byok-sdk/platform';
+} from '@byok-sdk/platform/internal';
 
 interface ProducerOptions {
   readonly storeDir: string;

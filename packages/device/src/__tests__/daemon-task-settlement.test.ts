@@ -1,18 +1,14 @@
 import { FRESH_DAEMON_EGRESS, FRESH_OFFER } from './fixtures/fresh-offer';
 import { freshTestAgentRef, testAgentHomeConfig } from './fixtures/test-agent';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
-import { ScratchRoot } from '@byok-sdk/platform';
+import { ScratchRoot } from '@byok-sdk/platform/internal';
 import type { RuntimeAdapterPrepareInput, RuntimeAdapterPrepareResult } from '@byok-sdk/runtime';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import {
-  TASK_CONTEXT_CAPABILITY,
-  createEnvelope,
-  encodeEnvelope,
-  isSealedTaskPlainOutput,
-} from '@byok-sdk/wire';
+import { createEnvelope, encodeEnvelope } from '@byok-sdk/wire';
+import { TASK_CONTEXT_CAPABILITY, isSealedTaskPlainOutput } from '@byok-sdk/wire/internal';
 import { createDaemonWithAdapters, type Daemon, type DaemonOverrides } from '../daemon/create-daemon';
 import { createDeviceOffer, encodePersistedDeviceExecution } from '../daemon/task-runner/host';
 import { DaemonTaskUnknownError, TaskSettlementRegistry, hasTaskCancellation, type DaemonTaskSettlement } from '../daemon/task-settlement';

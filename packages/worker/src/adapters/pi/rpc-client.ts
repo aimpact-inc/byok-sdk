@@ -1,7 +1,7 @@
 import { sessionCredentialRedactor } from '../../runtime/credential-redactor.js';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { AsyncQueue } from '../../util/async-queue.js';
-import { createJsonlLineDecoder } from '@byok-sdk/platform';
+import { createJsonlLineDecoder } from '@byok-sdk/platform/internal';
 import { observePiRpcSettlement, closePiRpcSettlement } from './interrupt-settlement.js';
 import { closePiSteers, observePiSteers } from './steer-delivery.js';
 import {
@@ -9,8 +9,8 @@ import {
   disposeOwnedProcessTree,
   requestOwnedProcessTreeTermination,
   withOwnedProcessTree,
-} from '@byok-sdk/platform';
-import { assertNoNulSpawnInput, spawnStartError } from '@byok-sdk/platform';
+} from '@byok-sdk/platform/internal';
+import { assertNoNulSpawnInput, spawnStartError } from '@byok-sdk/platform/internal';
 
 export type SpawnFn = typeof spawn;
 

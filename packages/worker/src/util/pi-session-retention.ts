@@ -3,5 +3,5 @@ export {
   acquirePiSessionRebinding,
   acquirePiSessionRetention,
   acquirePiSessionWriter,
-} from '@byok-sdk/platform';
-export type { PiSessionRetentionLease } from '@byok-sdk/platform';
+} from '@byok-sdk/platform/internal';
+export type { PiSessionRetentionLease } from '@byok-sdk/platform/internal';

@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { OwnedProcessGroupRecord } from '@byok-sdk/platform';
-import type { InstallPointer } from '@byok-sdk/platform';
+import type { InstallPointer } from '@byok-sdk/platform/internal';
 import type { ServiceInstallationErrorCode, ServiceUpgradeReceipt } from './service-installation.js';
 import { exists, writeFileAtomic, type ServiceInstallationErrorCtor } from './service-installation-errors.js';
 import type { ServiceProgram } from '@byok-sdk/platform';

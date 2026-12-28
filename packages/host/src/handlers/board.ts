@@ -1,5 +1,6 @@
 import { isCoreConflictError, isCoreError } from '@byok-sdk/kernel';
-import { BOARD_STATUSES, type BoardItem, type BoardListQuery } from '@byok-sdk/store';
+import { type BoardItem, type BoardListQuery } from '@byok-sdk/store';
+import { BOARD_STATUSES } from '@byok-sdk/store/internal';
 import type { Context } from 'hono';
 import { z } from 'zod';
 import { admitDeviceRequest, authenticateDevice, readBoundedJsonBody, type DeviceRouteDeps } from './shared.js';

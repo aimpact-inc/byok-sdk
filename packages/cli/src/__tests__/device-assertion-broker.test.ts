@@ -10,14 +10,16 @@ import { AgentRefSchema, ToolsetIdSchema, createEnvelope } from '@byok-sdk/wire'
 import {
   DEVICE_ASSERTION_MAX_TTL_MS,
   DEVICE_ASSERTION_SCHEMA_ID,
-  DeviceAssertionClaimsSchema,
   type DeviceAssertionDeviceRow,
   type DeviceAssertionVerifier,
-  TaskAssertionClaimsSchema,
   deviceAssertionSigningInput,
+} from '@byok-sdk/wire';
+import {
+  DeviceAssertionClaimsSchema,
+  TaskAssertionClaimsSchema,
   parseDeviceAssertionEnvelope,
   verifyDeviceAssertion,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import { DEVICE_PROOF_DOMAIN_PREFIX } from '../../../wire/src/attestation.js';
 import {
   DEVICE_ASSERTION_DOMAIN_PREFIX,
@@ -46,7 +48,7 @@ import * as controlServer from '../../../device/src/daemon/control-server';
 import { auditLogPath, createAuditAppender } from '@byok-sdk/device';
 import { createDaemonRecordProjector } from '@byok-sdk/device';
 import { formatDaemonEventLine } from '../diagnostics/format';
-import { NONCE_SIGNING_DOMAIN } from '@byok-sdk/wire';
+import { NONCE_SIGNING_DOMAIN } from '@byok-sdk/wire/internal';
 import * as deviceAssertionSigner from '../../../device/src/daemon/device-assertion-signer';
 import type { DaemonEvent } from '@byok-sdk/device';
 import { DaemonObserver } from '../../../device/src/daemon/observer.js';

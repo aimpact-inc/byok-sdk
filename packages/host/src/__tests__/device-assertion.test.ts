@@ -20,25 +20,27 @@ import { createPublicKey, generateKeyPairSync, randomBytes, sign, verify, type K
 import { readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  DEVICE_ASSERTION_AUDIENCE_MAX_BYTES,
-  DEVICE_ASSERTION_DEFAULT_TTL_MS,
   DEVICE_ASSERTION_MAX_TTL_MS,
   DEVICE_ASSERTION_SCHEMA_ID,
   type DeviceAssertionClaims,
-  DeviceAssertionClaimsSchema,
   type DeviceAssertionEnvelopeV1,
   type DeviceAssertionVerifier,
   TASK_ASSERTION_SCHEMA_ID,
   type TaskAssertionClaims,
-  TaskAssertionClaimsSchema,
   type TaskAssertionEnvelopeV1,
   deviceAssertionSigningInput,
+  taskAssertionSigningInput,
+} from '@byok-sdk/wire';
+import {
+  DEVICE_ASSERTION_AUDIENCE_MAX_BYTES,
+  DEVICE_ASSERTION_DEFAULT_TTL_MS,
+  DeviceAssertionClaimsSchema,
+  TaskAssertionClaimsSchema,
   parseDeviceAssertionEnvelope,
   parseTaskAssertionEnvelope,
-  taskAssertionSigningInput,
   verifyDeviceAssertion,
   verifyTaskAssertion,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import {
   DEVICE_ASSERTION_DOMAIN_PREFIX,
   TASK_ASSERTION_DOMAIN_PREFIX,
@@ -52,7 +54,7 @@ import {
   authenticateTaskAssertion,
 } from '../device-assertion-auth';
 import type { DeviceAssertionReplayAuthority } from '@byok-sdk/store';
-import { DeviceProofProtectedClaimsSchema, deviceProofSigningInput } from '@byok-sdk/wire';
+import { DeviceProofProtectedClaimsSchema, deviceProofSigningInput } from '@byok-sdk/wire/internal';
 import { DEVICE_PROOF_DOMAIN_PREFIX } from '../../../wire/src/attestation.js';
 import { isCoreError } from '@byok-sdk/kernel';
 import { tenantId } from '@byok-sdk/kernel';

@@ -407,7 +407,8 @@ import { pathToFileURL } from 'node:url';
 const worker = realpathSync('node_modules/@byok-sdk/worker/package.json');
 assert.equal(existsSync('node_modules/@byok-sdk/platform'), false, 'the install is not isolated');
 const platform = createRequire(worker).resolve('@byok-sdk/platform/package.json').replace(/package\\.json$/, 'dist/index.js');
-const { resolveSdkReservedHelperBin, sdkReservedHelperKinds } = await import(pathToFileURL(platform).href);
+const { resolveSdkReservedHelperBin } = await import(pathToFileURL(platform).href);
+const { sdkReservedHelperKinds } = await import(new URL('./internal.js', pathToFileURL(platform)).href);
 for (const kind of sdkReservedHelperKinds) {
   const { args } = resolveSdkReservedHelperBin(kind);
   assert.equal(existsSync(args[0]), true, kind + ': ' + args[0]);

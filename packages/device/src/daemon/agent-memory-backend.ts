@@ -1,7 +1,7 @@
 import type { AgentHomeLease } from '../agent-home.js';
 import type { AgentMemoryFilesystem } from './agent-memory-filesystem.js';
 import { openAgentMemoryFilesystemHelper } from './agent-memory-fs-helper.js';
-import { verifyAgentMemoryFilesystemHelper } from '@byok-sdk/platform';
+import { verifyAgentMemoryFilesystemHelper } from '@byok-sdk/platform/internal';
 
 /**
  * What one memory filesystem backend has PROVEN. A missing proof fails closed:

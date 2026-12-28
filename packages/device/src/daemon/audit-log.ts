@@ -2,13 +2,14 @@ import { EXPIRING_CLASS_IDS, PROTECTED_CLASS_IDS, type RetentionClassId, type Re
 import { constants as fsConstants, promises as fs } from 'node:fs';
 import path from 'node:path';
 import { TASK_STATES, type TaskState } from '@byok-sdk/kernel';
-import { OUTBOUND_REFUSAL_REASONS, type OutboundRefusalReason } from '@byok-sdk/wire';
+import { type OutboundRefusalReason } from '@byok-sdk/wire';
+import { OUTBOUND_REFUSAL_REASONS } from '@byok-sdk/wire/internal';
 import { parseDaemonLifecycle, type DaemonLifecycle } from './daemon-lifecycle.js';
 import { isDaemonRecordKind, type DaemonRecord } from './daemon-record.js';
 import type { ServiceEnvironmentRecord, ServiceEnvironmentStatus } from '@byok-sdk/platform';
 import { parseEnvironmentRecord } from './daemon-record.js';
 export { parseEnvironmentRecord } from './daemon-record.js';
-import { atomicWriteFile } from '@byok-sdk/platform';
+import { atomicWriteFile } from '@byok-sdk/platform/internal';
 import { parseRuntimeObservations } from '@byok-sdk/runtime';
 
 /**

@@ -10,8 +10,8 @@ import type {
   FileScopeIdentity,
   FileScopeRootGrant,
 } from '@byok-sdk/runtime';
+import { FileScopeGuardError } from '@byok-sdk/platform';
 import {
-  FileScopeGuardError,
   type FileScopeIo,
   type FileScopeOpenFile,
   type FileScopeStat,
@@ -22,7 +22,7 @@ import {
   resolveFileScopeGrant,
   verifyRegularFileNoFollow,
   win32FileScopePath,
-} from '@byok-sdk/platform';
+} from '@byok-sdk/platform/internal';
 
 export {
   FILE_SCOPE_GUARD_CODES,
@@ -35,15 +35,15 @@ export {
   type FileScopeIdentity,
   type FileScopeRootGrant,
 } from '@byok-sdk/runtime';
+export { FileScopeGuardError } from '@byok-sdk/platform';
 export {
-  FileScopeGuardError,
   type FileScopeIo,
   type FileScopeOpenFile,
   type FileScopeStat,
-  type ResolveFileScopeGrantInput,
   nodeFileScopeIo,
   resolveFileScopeGrant,
-} from '@byok-sdk/platform';
+  type ResolveFileScopeGrantInput,
+} from '@byok-sdk/platform/internal';
 
 /**
  * Worker-side target scope enforcement of the explicit file-scope policy

@@ -10,7 +10,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { parseCanonicalTerminalReceipt } from '@byok-sdk/host';
-import { type TaskApprovalDecideInput, pendingApproval } from '@byok-sdk/store';
+import { type TaskApprovalDecideInput } from '@byok-sdk/store';
+import { pendingApproval } from '@byok-sdk/store/internal';
 import { type TenantId, contentHash } from '@byok-sdk/kernel';
 import { createEnvelope, encodeEnvelope } from '@byok-sdk/wire';
 import { PI_EXECUTOR, TENANT_A, TENANT_B, registration } from './fixtures';

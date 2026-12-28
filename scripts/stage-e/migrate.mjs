@@ -984,9 +984,9 @@ function renderTsupConfig(pkg, template, existingPkgFiles) {
       name: 'inline-workspace-source',
       setup(build) {
         const packagesRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-        build.onResolve({ filter: /^@byok-sdk\\/(kernel|platform|runtime)$/ }, args => {
-          const pkg = args.path.slice('@byok-sdk/'.length);
-          return { path: path.join(packagesRoot, pkg, 'src/index.ts') };
+        build.onResolve({ filter: /^@byok-sdk\\/(kernel|platform|runtime)(\\/internal)?$/ }, args => {
+          const [pkg, entry = 'index'] = args.path.slice('@byok-sdk/'.length).split('/');
+          return { path: path.join(packagesRoot, pkg, 'src', \`\${entry}.ts\`) };
         });
       },
     }`);

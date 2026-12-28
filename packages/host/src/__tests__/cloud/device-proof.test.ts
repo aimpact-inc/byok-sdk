@@ -1,11 +1,8 @@
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '@byok-sdk/store';
-import {
-  DEVICE_PROOF_SCHEMA_ID,
-  type DeviceProofProtectedClaims,
-  deviceProofSigningInput,
-} from '@byok-sdk/wire';
+import { type DeviceProofProtectedClaims } from '@byok-sdk/wire';
+import { DEVICE_PROOF_SCHEMA_ID, deviceProofSigningInput } from '@byok-sdk/wire/internal';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_DEVICE_PROOF_CLOCK_SKEW_MS,

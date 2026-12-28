@@ -1,16 +1,13 @@
 import { readFileSync } from 'node:fs';
 import type { Clock } from '@byok-sdk/store';
+import { type Envelope, type EventsPollResponse, VERSION, createEnvelope } from '@byok-sdk/wire';
 import {
   BYOK_CHALLENGE_PATH,
   BYOK_MESSAGES_PATH,
   BYOK_TOKEN_PATH,
   DEVICE_NOT_REGISTERED_CODE,
   DeviceNotRegisteredResponseSchema,
-  type Envelope,
-  type EventsPollResponse,
-  VERSION,
-  createEnvelope,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import { describe, expect, it } from 'vitest';
 import { AgentExecutionInputSchema } from '../../agent-execution';
 import { createHmacTokenSigner } from '../../auth/tokens';

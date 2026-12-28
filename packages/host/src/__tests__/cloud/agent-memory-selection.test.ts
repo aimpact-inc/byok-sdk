@@ -1,11 +1,9 @@
+import { type AgentEgressPolicy, type AgentMemorySelection, decodeEnvelope } from '@byok-sdk/wire';
 import {
   AGENT_MEMORY_READ_IF_ADMITTED_CAPABILITY,
   AGENT_MEMORY_READ_WRITE_IF_ADMITTED_CAPABILITY,
   AGENT_MEMORY_SELECTION_CAPABILITY,
-  type AgentEgressPolicy,
-  type AgentMemorySelection,
-  decodeEnvelope,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import { describe, expect, it, vi } from 'vitest';
 import { TEST_HARNESSES, TENANT_A, createHarness, type CloudHarness } from './support/harness';
 

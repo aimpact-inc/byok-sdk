@@ -1,10 +1,7 @@
 // `TaskRunner` members that select the runtime adapter and prepare its operation for an offer.
 import path from 'node:path';
-import {
-  type ExecutionTarget,
-  harnessSelectionNeedsModel,
-  harnessSupportsTarget,
-} from '@byok-sdk/wire';
+import { type ExecutionTarget } from '@byok-sdk/wire';
+import { harnessSelectionNeedsModel, harnessSupportsTarget } from '@byok-sdk/wire/internal';
 import { AccountRulesSyncError, syncAccountUserRules } from '../../accounts/account-rules.js';
 import { RuntimeEnvironmentUnavailableError } from '@byok-sdk/platform';
 import { startMcpLoopbackGateway, type McpLoopbackGatewayUpstream } from '../../mcp/loopback-gateway.js';

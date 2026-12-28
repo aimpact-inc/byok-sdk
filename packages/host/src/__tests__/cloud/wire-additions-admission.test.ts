@@ -1,17 +1,19 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
-  EXTENDED_TOOLSET_SELECTION_CAPABILITY,
   ExecutionTargetSchema,
   type HarnessInfo,
-  INPUT_IMAGES_CAPABILITY,
   type MessageType,
   SKILL_SELECTION_CAPABILITY,
   type TaskSteerSealedPayload,
   createEnvelope,
-  isServerToDaemonType,
   requiredReceiverCapabilities,
 } from '@byok-sdk/wire';
+import {
+  EXTENDED_TOOLSET_SELECTION_CAPABILITY,
+  INPUT_IMAGES_CAPABILITY,
+  isServerToDaemonType,
+} from '@byok-sdk/wire/internal';
 import { WIRE_ADDITIONS } from '../../../../wire/src/wire-additions.js';
 import { describe, expect, it, vi } from 'vitest';
 import { AgentExecutionInputSchema, SealedAgentExecutionInputSchema, type AgentExecutionInput } from '../../agent-execution';

@@ -5,7 +5,7 @@ import type { DaemonConfig } from '@byok-sdk/device';
 import { HostLayoutInputError, resolveHostLayout } from '@byok-sdk/device/host-layout';
 import { DeviceStore } from '@byok-sdk/device';
 import { describeEffectiveDaemonConfig } from '@byok-sdk/device';
-import { scratchRootSocketBudget } from '@byok-sdk/platform';
+import { scratchRootSocketBudget } from '@byok-sdk/platform/internal';
 
 const product = { productId: 'acme', productName: 'Acme' } as const;
 

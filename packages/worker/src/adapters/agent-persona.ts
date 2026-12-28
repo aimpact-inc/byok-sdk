@@ -2,7 +2,7 @@ import { constants, promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { RuntimeOperationManifest } from '@byok-sdk/runtime';
 import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
-import { sameContent, sameFile } from '@byok-sdk/platform';
+import { sameContent, sameFile } from '@byok-sdk/platform/internal';
 
 // Session-local instructions have their own read budget, independent of model context size.
 const MAX_PERSONA_BYTES = 64 * 1024;

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { type TenantId, tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '../clock.js';
 import { runE2eeMemberStoreConformance } from '@byok-sdk/conformance';
-import { E2EE_SCOPE_ID_MAX_LENGTH, pairDeviceDigest } from '@byok-sdk/wire';
+import { E2EE_SCOPE_ID_MAX_LENGTH, pairDeviceDigest } from '@byok-sdk/wire/internal';
 import { describe, expect, it } from 'vitest';
 import type { Pool } from 'pg';
 import { migrate } from '../migrate';

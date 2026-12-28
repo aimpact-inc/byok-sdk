@@ -25,7 +25,7 @@ import {
   E2eeMemberChainEntrySchema,
   E2eeMemberKeyBundleSchema,
   E2eeScopeKeyPackageSchema,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import { describe, expect, it } from 'vitest';
 
 type Jwk = MemberKeyBundleV1['signingPublicJwk'];

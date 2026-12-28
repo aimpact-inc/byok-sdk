@@ -16,7 +16,7 @@
  * code, undomained against a properly domained signature, revoked against a
  * device that was never revoked.
  */
-import { DeviceNotRegisteredResponseSchema } from '@byok-sdk/wire';
+import { DeviceNotRegisteredResponseSchema } from '@byok-sdk/wire/internal';
 import type { DeviceSimulator, SimulatorRequest, SimulatorResponse } from './simulator';
 import { DEVICE_ROUTES } from './simulator';
 

@@ -5,7 +5,8 @@ import {
   configurationPendingError,
   withConfigurationLock,
 } from './custody.js';
-import { BYOK_KEYS_ERROR_CODES, ByokKeysError, type ByokKeysErrorCode } from '@byok-sdk/platform';
+import { ByokKeysError } from '@byok-sdk/platform';
+import { BYOK_KEYS_ERROR_CODES, type ByokKeysErrorCode } from '@byok-sdk/platform/internal';
 import type { ProviderFetch } from './http.js';
 import { OpenAiCompatibleChatClient } from './openai-client.js';
 import { type ProviderProfileStore, providerNotConfigured } from './profile-store.js';
@@ -26,8 +27,9 @@ import {
 } from './provider-credential-store.js';
 import { exactProviderProfileBinding } from '@byok-sdk/runtime';
 import type { KeyStore } from '@byok-sdk/platform';
-import { secretStoreCall } from '@byok-sdk/platform';
-import { MAX_SECRET_BYTES, isPortableSecretValue } from '@byok-sdk/platform';
+import { secretStoreCall } from '@byok-sdk/platform/internal';
+import { MAX_SECRET_BYTES } from '@byok-sdk/platform';
+import { isPortableSecretValue } from '@byok-sdk/platform/internal';
 
 /** A transport client for whichever dialect the resolved profile declares. */
 export type ModelProviderClient =

@@ -63,10 +63,9 @@ describe('nonce signing domain', () => {
         `${site} re-declares the nonce domain instead of re-exporting core's`,
       ).toBe(false);
 
-      // …and the public surface of each package is unchanged: the name still
-      // resolves there, now as core's binding.
+      // …and the name still resolves in the module, as the binding of wire.
       expect(source, `${site} no longer exports NONCE_SIGNING_DOMAIN`).toMatch(
-        /export\s*\{[^}]*NONCE_SIGNING_DOMAIN[^}]*\}\s*from\s*'@byok-sdk\/wire'/,
+        /export\s*\{[^}]*NONCE_SIGNING_DOMAIN[^}]*\}\s*from\s*'@byok-sdk\/wire\/internal'/,
       );
     }
   });

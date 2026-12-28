@@ -3,11 +3,8 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  AGENT_MEMORY_MAX_SNAPSHOT_BYTES,
-  AGENT_MEMORY_MAX_SNAPSHOT_FILES,
-  type AgentRef,
-} from '@byok-sdk/wire';
+import { type AgentRef } from '@byok-sdk/wire';
+import { AGENT_MEMORY_MAX_SNAPSHOT_BYTES, AGENT_MEMORY_MAX_SNAPSHOT_FILES } from '@byok-sdk/wire/internal';
 import { AgentHomeBusyError, AgentHomeLeaseHeldError, AgentHomeManager, stableAgentHomeOwnerId } from '../agent-home';
 import { currentAgentHomeLeaseWriter } from '../agent-home-writer';
 import { DeviceStore } from '../daemon/store';

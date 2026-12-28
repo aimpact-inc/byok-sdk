@@ -3,7 +3,7 @@ import {
   killProcessGroupsUntilGone,
   processSignalState,
   readProcessGroupRows as rows,
-} from '@byok-sdk/platform';
+} from '@byok-sdk/platform/internal';
 import { RuntimeDisposalFailure } from '@byok-sdk/platform';
 export function assertDurableShellOwner(pid: number, worker: number): void {
   if (!Number.isSafeInteger(pid) || pid <= 1 || pid === process.pid) throw new Error('invalid durable shell pid');

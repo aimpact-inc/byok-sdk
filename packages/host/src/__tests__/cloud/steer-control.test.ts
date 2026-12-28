@@ -33,12 +33,12 @@ import {
   type TaskSteerSealedPayload,
   VERSION,
   createEnvelope,
-  steerRefusalEnvelopeId,
 } from '@byok-sdk/wire';
+import { steerRefusalEnvelopeId } from '@byok-sdk/wire/internal';
 import { describe, expect, it } from 'vitest';
 import { isCloudError } from '@byok-sdk/store';
 import { handleInboundEnvelope } from '../../inbound';
-import { DEDUP_RING_CAPACITY } from '@byok-sdk/store';
+import { DEDUP_RING_CAPACITY } from '@byok-sdk/store/internal';
 import { SteerRejectedError } from '../../steer-control';
 import { tenantStoresFor } from '@byok-sdk/store';
 import { TEST_HARNESSES,

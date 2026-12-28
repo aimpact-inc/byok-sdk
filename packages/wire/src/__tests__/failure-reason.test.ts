@@ -7,7 +7,7 @@ import {
   truncateUtf8,
 } from '../failure-reason';
 import { VERSION } from '../version';
-import { boundFailureReason as constantsEntryBound } from '../constants';
+import { boundFailureReason as constantsEntryBound } from '../protocol-values';
 
 const TASK_ID = '7c5b6b0e-7d0b-4d5f-9b0a-2b9f8b4f0c11';
 const bytes = (text: string) => new TextEncoder().encode(text).length;

@@ -19,13 +19,12 @@ import type { Clock } from '@byok-sdk/store';
 import {
   type Envelope,
   type EventsPollResponse,
-  EventsPollResponseSchema,
   ExecutionTargetSchema,
   type HarnessInfo,
   type PairResponse,
-  pairDeviceDigest,
   parseMessage,
 } from '@byok-sdk/wire';
+import { EventsPollResponseSchema, pairDeviceDigest } from '@byok-sdk/wire/internal';
 import { createInProcessMailboxWake } from '@byok-sdk/store';
 import { AGENT_HOME_CONTRACT_CAPABILITY } from '../../../cloud.js';
 import { NONCE_SIGNING_DOMAIN } from '../../../auth/verify';

@@ -6,7 +6,8 @@
 // `release_workspace`). This module installs the IO handlers on `TaskRunnerHost`.
 import { type Envelope, createEnvelope } from '@byok-sdk/wire';
 import type { AgentRef } from '../../agent-home.js';
-import { RuntimeDisposalFailure, isRuntimeDisposalFailure } from '@byok-sdk/platform';
+import { RuntimeDisposalFailure } from '@byok-sdk/platform';
+import { isRuntimeDisposalFailure } from '@byok-sdk/platform/internal';
 import { DAEMON_TASK_FAILURE } from '../task-failure.js';
 import { terminalIdentity } from '../terminal-identity.js';
 import { quiesceAgentMemory, revokeAgentMemoryContext } from './agent-memory.js';

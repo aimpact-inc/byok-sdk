@@ -2,7 +2,8 @@
 // `TaskRunner`, one strict-FIFO mailbox per taskId, and the ordered effect
 // executor enforcing the Persist-first invariant.
 import { randomUUID } from 'node:crypto';
-import { type Envelope, type TaskDeclineCode, isSealedTaskPlainOutput } from '@byok-sdk/wire';
+import { type Envelope, type TaskDeclineCode } from '@byok-sdk/wire';
+import { isSealedTaskPlainOutput } from '@byok-sdk/wire/internal';
 import { MAX_TRACKED_TASK_IDS } from '@byok-sdk/kernel/internal';
 import {
   DEVICE_SEALED_KEY_UNAVAILABLE,

@@ -1,16 +1,18 @@
 import {
   type ActivityIngress,
-  BYOK_EVENTS_PATH,
-  BYOK_MESSAGES_PATH,
   type Envelope,
   type EventsPollResponse,
-  EventsPollResponseSchema,
   MAX_AHEAD,
-  MessagesSendResponseSchema,
   type OutboundRefusalReason,
   parseMessage,
 } from '@byok-sdk/wire';
-import { abortableSleep } from '@byok-sdk/platform';
+import {
+  BYOK_EVENTS_PATH,
+  BYOK_MESSAGES_PATH,
+  EventsPollResponseSchema,
+  MessagesSendResponseSchema,
+} from '@byok-sdk/wire/internal';
+import { abortableSleep } from '@byok-sdk/platform/internal';
 import { AuthManager, DeviceRevokedError } from './auth-manager.js';
 import { authedFetch } from './http-client.js';
 import { ReplayCursorTooOldError } from './replay-cursor.js';

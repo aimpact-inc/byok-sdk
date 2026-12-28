@@ -101,7 +101,7 @@ import { composeStartRunnerDeps } from '../daemon/create-daemon/start-runner';
 import { setHelloCapability } from '../daemon/create-daemon/presence';
 import type { DaemonScope } from '../daemon/create-daemon/scope';
 import type { StartRun } from '../daemon/create-daemon/start-run';
-import { AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY } from '@byok-sdk/wire';
+import { AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY } from '@byok-sdk/wire/internal';
 
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
 const arch = Object.getOwnPropertyDescriptor(process, 'arch')!;

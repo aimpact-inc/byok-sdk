@@ -5,7 +5,7 @@ import { resolveStorageConfig } from '../daemon/retention/config';
 import { createRetentionRegistry } from '../daemon/retention/producers';
 import type { SweepBudget } from '../daemon/retention/registry';
 import { RETENTION_LIMITS, type RetentionLimits } from '../daemon/retention/runtime-accounting';
-import { ScratchRoot } from '@byok-sdk/platform';
+import { ScratchRoot } from '@byok-sdk/platform/internal';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 
 // #2312: small class shares keep each tree and pass count-bound and small, so the cases do the same work

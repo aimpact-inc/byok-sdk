@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { WAKE_MAX_FUTURE_MS } from '@byok-sdk/store';
 import { ROUTINE_HORIZON_MS } from '../../wire/src/routine-schedule.js';
-import { CONTRACT, type RoutineScheduleFields, validateResultOutcome } from '@byok-sdk/wire';
+import { type RoutineScheduleFields, validateResultOutcome } from '@byok-sdk/wire';
+import { CONTRACT } from '@byok-sdk/wire/internal';
 import { join } from 'node:path';
 import {
   type HostJobHandler,

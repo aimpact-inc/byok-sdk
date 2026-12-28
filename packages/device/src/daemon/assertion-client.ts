@@ -1,9 +1,5 @@
-import {
-  type DeviceAssertionEnvelopeV1,
-  type TaskAssertionEnvelopeV1,
-  parseDeviceAssertionEnvelope,
-  parseTaskAssertionEnvelope,
-} from '@byok-sdk/wire';
+import { type DeviceAssertionEnvelopeV1, type TaskAssertionEnvelopeV1 } from '@byok-sdk/wire';
+import { parseDeviceAssertionEnvelope, parseTaskAssertionEnvelope } from '@byok-sdk/wire/internal';
 import { connectControlClient } from './control-client.js';
 import {
   ControlError,

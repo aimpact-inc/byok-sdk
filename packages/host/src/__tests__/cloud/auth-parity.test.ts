@@ -10,18 +10,14 @@
  */
 import { tenantId } from '@byok-sdk/kernel';
 import { type Clock, createMutableClock } from '@byok-sdk/store';
-import {
-  type ChallengeResponse,
-  type PairResponse,
-  type TokenResponse,
-  pairDeviceDigest,
-} from '@byok-sdk/wire';
+import { type ChallengeResponse, type PairResponse, type TokenResponse } from '@byok-sdk/wire';
+import { pairDeviceDigest } from '@byok-sdk/wire/internal';
 import { Hono } from 'hono';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PAIRING_CODE_PRODUCT_ID_MAX_LENGTH, type AuthPlane } from '../../auth/plane';
 import { ACCESS_TOKEN_TTL_SECONDS, createHmacTokenSigner } from '../../auth/tokens';
 import { tokenHandler } from '../../handlers/auth';
-import { NONCE_TTL_MS } from '@byok-sdk/store';
+import { NONCE_TTL_MS } from '@byok-sdk/store/internal';
 import {
   CLOUD_ORIGIN,
   PRODUCT_ID,

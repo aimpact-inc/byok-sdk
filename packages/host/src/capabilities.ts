@@ -15,7 +15,8 @@
  * that does not declare `blobs.contentproxy` does not mount the two `/content`
  * routes, so the declaration and the surface cannot disagree.
  */
-import { type CapabilityDeclaration, hasCapability } from '@byok-sdk/wire';
+import { type CapabilityDeclaration } from '@byok-sdk/wire';
+import { hasCapability } from '@byok-sdk/wire/internal';
 import type { ByokCloudOptions } from './cloud.js';
 import type { CloudStores } from '@byok-sdk/store';
 

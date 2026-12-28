@@ -19,7 +19,8 @@
  * port contract is wrong; escalate, do not branch.
  */
 import { describe, expect, it } from 'vitest';
-import type { BlobDeclaration, BlobObservation } from '@byok-sdk/store';
+import type { BlobObservation } from '@byok-sdk/store';
+import type { BlobDeclaration } from '@byok-sdk/store/internal';
 import type { TenantId } from '@byok-sdk/kernel';
 import type { StorageReservation } from '@byok-sdk/store';
 import { TENANT_A, TENANT_B } from './fixtures';

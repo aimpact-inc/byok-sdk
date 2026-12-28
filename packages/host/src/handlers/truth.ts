@@ -1,32 +1,32 @@
 import { contentHash, isCoreConflictError, isCoreError } from '@byok-sdk/kernel';
 import { principalTenant } from '@byok-sdk/kernel/internal';
+import { type TruthManifestQuery, type TruthRecord, type TruthRecordKind } from '@byok-sdk/store';
 import {
   STORAGE_ERROR_CODES,
   STORAGE_ERROR_HTTP_STATUS,
   type StorageErrorCode,
   TRUTH_RECORD_KINDS,
-  type TruthManifestQuery,
-  type TruthRecord,
-  type TruthRecordKind,
-} from '@byok-sdk/store';
+} from '@byok-sdk/store/internal';
 import { DEVICE_PROOF_HEADER } from '@byok-sdk/wire';
 import type { Context } from 'hono';
 import { parseJsonBytes } from '../json-bytes.js';
 import type { DeviceProofAuthDeps } from '../auth/device-proof.js';
 import {
   type PreparedTruthWrite,
-  TRUTH_MANIFEST_MAX_LIMIT,
-  type TruthBodyInput,
   type TruthCommitInput,
   type TruthCommitter,
   type TruthObjectDownloads,
-  TruthRecordKeySchema,
   type TruthRecordMetadata,
+} from '@byok-sdk/store';
+import {
+  TRUTH_MANIFEST_MAX_LIMIT,
+  type TruthBodyInput,
+  TruthRecordKeySchema,
   TruthWriteRequestSchema,
   truthManifestMetadata,
   truthRecordMetadata,
-} from '@byok-sdk/store';
-import { isTruthCommitError } from '@byok-sdk/store';
+} from '@byok-sdk/store/internal';
+import { isTruthCommitError } from '@byok-sdk/store/internal';
 import { authenticateProofRequest, readProofRequestBody } from './device-proof-request.js';
 
 // Re-exported from core (single source of truth for the wire header); still

@@ -1,12 +1,7 @@
 import { expect, it } from 'vitest';
 import { addTurn, type Turn } from './turn';
-import {
-  BotTurnOutcomeSchemaError,
-  CONTRACT,
-  PROVIDER_ENUM_MAX,
-  type ResultSchema,
-  validateResultOutcome,
-} from '@byok-sdk/wire';
+import { BotTurnOutcomeSchemaError, type ResultSchema, validateResultOutcome } from '@byok-sdk/wire';
+import { CONTRACT, PROVIDER_ENUM_MAX } from '@byok-sdk/wire/internal';
 import { applyDraftChoices, COORDINATOR_SYSTEM_PROMPT, DEFAULT_CONFIRMABLE, DRAFT_CHOICE_MAX_LENGTH, DRAFT_CHOICE_VALUES_MAX, EXECUTOR_SYSTEM_PROMPT,
   outcomeOffer, outcomeSchema, runDeadlineOf, SYSTEM_PROMPT, SYSTEM_PROMPT_MAX, systemPrompt, type ContextState, type DraftChoices } from './schema';
 import { PROPOSE_RULE_ACTION } from './standing-rules';

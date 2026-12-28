@@ -3,7 +3,8 @@ import { freshTestAgentRef, testAgentHomeConfig } from '../../../device/src/__te
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { HarnessIdSchema, RuntimeIdSchema, createEnvelope } from '@byok-sdk/wire';
+import { RuntimeIdSchema, createEnvelope } from '@byok-sdk/wire';
+import { HarnessIdSchema } from '@byok-sdk/wire/internal';
 import { RUNTIME_IDS } from '@byok-sdk/wire';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {

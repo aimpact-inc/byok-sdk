@@ -4,7 +4,8 @@ import { serviceLogDir } from '@byok-sdk/device';
 import { DeviceStore } from '@byok-sdk/device';
 import { releaseStoreAgentHomeLeases } from '../diagnostics/operator-actions.js';
 import type { ServiceInstallationOptions } from './service-installation.js';
-import { type ServiceDefinition, nodeAgentProgram } from '@byok-sdk/platform';
+import { type ServiceDefinition } from '@byok-sdk/platform';
+import { nodeAgentProgram } from '@byok-sdk/platform/internal';
 
 export interface AgentServiceDefinitionInput {
   config: Pick<DaemonConfig, 'productId' | 'productName' | 'storeDir' | 'branding'>;

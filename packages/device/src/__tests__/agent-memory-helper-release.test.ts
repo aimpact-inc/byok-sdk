@@ -9,10 +9,8 @@ import {
   agentMemoryHelperPeDigest,
   agentMemoryHelperTargetDigest,
 } from '../../../platform/src/util/agent-memory-helper-digest.js';
-import {
-  resolveAgentMemoryFilesystemHelper,
-  verifyAgentMemoryFilesystemHelper,
-} from '@byok-sdk/platform';
+import { resolveAgentMemoryFilesystemHelper } from '@byok-sdk/platform';
+import { verifyAgentMemoryFilesystemHelper } from '@byok-sdk/platform/internal';
 import { helperAgentMemoryBackend } from '../daemon/agent-memory-backend';
 import { hasAgentMemoryHelperBuild, helperDirectory } from './fixtures/agent-memory-helper-build';
 import { AgentHomeManager } from '../agent-home';

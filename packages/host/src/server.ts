@@ -21,12 +21,8 @@ export type {
   WakeScheduleResult,
 } from '@byok-sdk/store';
 import { MaintenanceScheduler, assertMaintenanceInterval, DEFAULT_MAINTENANCE_INTERVAL_MS } from './maintenance-scheduler.js';
-import {
-  ByokCloudError,
-  DEFAULT_MAINTENANCE_LIMIT,
-  type MaintenanceReport,
-  resolveRetentionPolicy,
-} from '@byok-sdk/store';
+import { ByokCloudError, type MaintenanceReport } from '@byok-sdk/store';
+import { DEFAULT_MAINTENANCE_LIMIT, resolveRetentionPolicy } from '@byok-sdk/store/internal';
 import { DEFAULT_LONG_POLL_HOLD_MS, DEFAULT_MAX_BLOB_SIZE_BYTES } from './cloud.js';
 export type { AgentExecutionInput } from './agent-execution.js';
 import { Hono } from 'hono';
@@ -34,12 +30,10 @@ import {
   type PairingCodeInfo,
   type PendingApproval,
   type SteerRefusalRecord,
-  TASK_ATTEMPT_ACTIVE_STATUSES,
-  TASK_ATTEMPT_STATUSES,
   type TaskApprovalRecord,
   type TaskAttempt,
-  pendingApproval,
 } from '@byok-sdk/store';
+import { TASK_ATTEMPT_ACTIVE_STATUSES, TASK_ATTEMPT_STATUSES, pendingApproval } from '@byok-sdk/store/internal';
 import type { AgentExecutionInput } from './agent-execution.js';
 import { agentHomeProjectionRequestKey } from './agent-home-projections.js';
 import { createHmacTokenSigner } from './auth/tokens.js';
@@ -54,23 +48,25 @@ import {
 } from './terminal-result.js';
 import { TASK_STATES, type TaskState } from '@byok-sdk/kernel';
 import {
-  AgentContentReadPayloadSchema,
   type AgentHomeProjectionPayload,
   AgentHomeProjectionPayloadSchema,
   type AgentMessageDispositionPayload,
   type AgentMessagePublishPayload,
   type AgentRef,
   AgentRefSchema,
-  BYOK_CAPABILITIES_PATH,
   type ClaimedExecutor,
   type InputImageBlobRef,
+  VERSION,
+} from '@byok-sdk/wire';
+import {
+  AgentContentReadPayloadSchema,
+  BYOK_CAPABILITIES_PATH,
   InputImagesSchema,
   MOST_IMAGE_BYTES,
-  VERSION,
   byokBlobContentPath,
   pairDeviceDigest,
   readSteerRefusalReason,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import { LiveProgressBuffer } from './live-progress.js';
 import { TaskEventRelay } from './relay.js';
 import { toMachineInfo, toTaskResult, toTaskSnapshot, taskStateOf } from './snapshot.js';
@@ -134,7 +130,7 @@ export { TaskEventsUnavailableError } from './types.js';
 export type { PendingApproval, TaskApprovalRecord } from '@byok-sdk/store';
 export type { TaskOfferReadback } from './cloud.js';
 export type { InboundRefusalReason } from './inbound.js';
-export { pendingApproval } from '@byok-sdk/store';
+export { pendingApproval } from '@byok-sdk/store/internal';
 /**
  * M5 (approval targeting, docs/protocol.md §5.3): `TaskHandle.approve`/`reject`'s
  * `opts.approvalId` targeting throws this when the id names an approval the

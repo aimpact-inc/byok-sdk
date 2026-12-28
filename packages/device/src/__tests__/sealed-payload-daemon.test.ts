@@ -24,22 +24,24 @@ import {
 import {
   type AgentRef,
   type Envelope,
-  EnvelopeSchema,
   type MessageType,
-  SEALED_INLINE_MAX_PADDED_LENGTH,
-  SEALED_PAYLOAD_MAX_CONTENT_LENGTH,
-  SEALED_SPLIT_TABLE,
-  type SealableMessageType,
-  TASK_CONTEXT_CAPABILITY,
   type TaskSealing,
   VERSION,
   createEnvelope,
   decodeEnvelope,
   encodeEnvelope,
+} from '@byok-sdk/wire';
+import {
+  EnvelopeSchema,
+  SEALED_INLINE_MAX_PADDED_LENGTH,
+  SEALED_PAYLOAD_MAX_CONTENT_LENGTH,
+  SEALED_SPLIT_TABLE,
+  type SealableMessageType,
+  TASK_CONTEXT_CAPABILITY,
   isSealedPayload,
   isSealedTaskPlainOutput,
   steerRefusalEnvelopeId,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import { TASK_FAIL_REASON_MAX_BYTES } from '../../../wire/src/failure-reason.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';

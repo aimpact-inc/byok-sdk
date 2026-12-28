@@ -11,17 +11,19 @@ import type { ByokCloud, ByokCloudOptions } from '../cloud.js';
 import type { CloudCrypto } from '@byok-sdk/store';
 import { ByokCloudError } from '@byok-sdk/store';
 import {
-  DEFAULT_MAINTENANCE_LIMIT,
-  DEFAULT_RETENTION_POLICY,
-  MAINTENANCE_STEPS,
   type MaintenanceInput,
   type MaintenanceReport,
   type MaintenanceStep,
   type MaintenanceStepReport,
+} from '@byok-sdk/store';
+import {
+  DEFAULT_MAINTENANCE_LIMIT,
+  DEFAULT_RETENTION_POLICY,
+  MAINTENANCE_STEPS,
   type ResolvedProofReceiptRetention,
   type resolveProofReceiptRetention,
   resolveRetentionPolicy,
-} from '@byok-sdk/store';
+} from '@byok-sdk/store/internal';
 import type { CloudStores } from '@byok-sdk/store';
 import { archiveTerminalTasks } from './task-archive.js';
 

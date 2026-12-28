@@ -1,5 +1,5 @@
 import type { Envelope } from '@byok-sdk/wire';
-import { MAX_TIMER_DELAY_MS, abortableSleep } from '@byok-sdk/platform';
+import { MAX_TIMER_DELAY_MS, abortableSleep } from '@byok-sdk/platform/internal';
 import { backoffCeilingMs } from '../deterministic-jitter.js';
 import type { DaemonScope } from './scope.js';
 import type { StartRun } from './start-run.js';

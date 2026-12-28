@@ -20,7 +20,7 @@ import {
   runtimeInvocationHost,
 } from '@byok-sdk/worker';
 import { acquirePathMutationGate } from '@byok-sdk/platform';
-import { ensureOwnedPrivateDirectory } from '@byok-sdk/platform';
+import { ensureOwnedPrivateDirectory } from '@byok-sdk/platform/internal';
 import { compareRuntimeSemver } from '@byok-sdk/runtime';
 import type { UpgradeableRuntimeId } from '@byok-sdk/runtime';
 import { runtimeRelease } from '@byok-sdk/worker';

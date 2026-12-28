@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { Socket } from 'node:net';
-import { openPrivatePipe } from '@byok-sdk/platform';
+import { openPrivatePipe } from '@byok-sdk/platform/internal';
 import type { AcpRecord, AcpPermissionRequest, AcpPermissionResponse, RawAcpSession, StartAcpSession } from '../acp-types.js';
-import type { spawnOwnedLineProcess } from '@byok-sdk/platform';
+import type { spawnOwnedLineProcess } from '@byok-sdk/platform/internal';
 import type { SpawnAcpTerminal } from '../../runtime/acp-terminal-host.js';
-import { createJsonlLineDecoder } from '@byok-sdk/platform';
+import { createJsonlLineDecoder } from '@byok-sdk/platform/internal';
 import { oarStartClassifier, runtimeStartFailure } from '../runtime-start-failure.js';
 import { objectRecord as record } from '../shared-rules.js';
 

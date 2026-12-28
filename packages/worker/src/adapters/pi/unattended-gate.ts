@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import { homedir } from 'node:os';
 import nodePath from 'node:path';
 import { FileScopeGuardError, resolveFileScopeGrant, resolveFileScopeTarget, type FileScopeGrant } from '../../file-scope-guard.js';
-import { isWithinPath } from '@byok-sdk/platform';
+import { isWithinPath } from '@byok-sdk/platform/internal';
 import type { ToolAuthorizationGate, ToolAuthorizationVerdict, ToolCall } from '@byok-sdk/runtime';
 import { normalizeDurableToolPath } from '../pi-durable/guard.js';
 

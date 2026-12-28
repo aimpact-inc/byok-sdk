@@ -31,7 +31,7 @@ import type {
   SkillSource,
 } from '@byok-sdk/runtime';
 import { compareCodeUnits } from '@byok-sdk/runtime';
-import { sameContent } from '@byok-sdk/platform';
+import { sameContent } from '@byok-sdk/platform/internal';
 
 const MAX_SKILL_PATH_BYTES = 4096;
 const C0_CONTROL_PATTERN = /[\u0000-\u001f]/u;

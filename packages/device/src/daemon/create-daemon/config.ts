@@ -11,7 +11,7 @@ import { LocalStorageConfigError } from '../retention/config.js';
 import type { LocalTaskJournal, RecoverableTask, WithheldOfferTask } from '../journal/journal.js';
 import { McpToolsetRegistry } from '../toolset-registry.js';
 import { resolvePiByokLauncherWith } from '@byok-sdk/runtime';
-import { foldNameAliases } from '@byok-sdk/platform';
+import { foldNameAliases } from '@byok-sdk/platform/internal';
 import { DEFAULT_MAX_CONCURRENT_READER_ATTEMPTS_PER_AGENT_HOME, DEFAULT_MAX_CONCURRENT_TASKS, DEFAULT_MAX_TASK_OUTPUT_BYTES } from '@byok-sdk/kernel/internal';
 import { MIN_MAX_INLINE_EVENT_BYTES, DEFAULT_MAX_INLINE_EVENT_BYTES } from '../event-spill.js';
 import { validateProgressBatcherOptions } from '../progress-batcher.js';

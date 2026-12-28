@@ -12,13 +12,10 @@ import {
   AGENT_CONTENT_ARTIFACT_READ_CAPABILITY,
   AGENT_CONTENT_TRANSCRIPT_READ_CAPABILITY,
   AGENT_CONTENT_WORKSPACE_READ_CAPABILITY,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import { AgentContentAuditStore, AgentContentAuditStoreError } from './agent-content-audit-store.js';
-import {
-  type ExistingAncestor,
-  resolveExistingAncestor as findExistingAncestor,
-} from '@byok-sdk/platform';
-import { sameContent } from '@byok-sdk/platform';
+import { type ExistingAncestor, resolveExistingAncestor as findExistingAncestor } from '@byok-sdk/platform/internal';
+import { sameContent } from '@byok-sdk/platform/internal';
 
 export const AGENT_CONTENT_READ_SURFACES = ['workspace', 'transcript', 'artifact'] as const;
 export type AgentContentReadSurface = (typeof AGENT_CONTENT_READ_SURFACES)[number];

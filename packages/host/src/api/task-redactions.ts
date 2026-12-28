@@ -4,13 +4,8 @@ import { ByokCloudError } from '@byok-sdk/store';
 import { terminalReceiptKey } from '../inbound.js';
 import { taskOfferMessageId } from '../offer-identity.js';
 import { SEALED_TASK_REFERENCE_KIND } from '../sealed-ciphertext.js';
-import {
-  type TaskRedactionResult,
-  type TaskRedactionTaskResult,
-  parseTaskRedactionInput,
-  taskRedactionCodec,
-  taskRedactionReceiptKey,
-} from '@byok-sdk/store';
+import { type TaskRedactionResult, type TaskRedactionTaskResult } from '@byok-sdk/store';
+import { parseTaskRedactionInput, taskRedactionCodec, taskRedactionReceiptKey } from '@byok-sdk/store/internal';
 import { type CloudRootStores, tenantStoresFor } from '@byok-sdk/store';
 import { parseCanonicalTerminalReceipt } from '../terminal-result.js';
 

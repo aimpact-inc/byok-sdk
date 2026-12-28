@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as protocol from '@byok-sdk/wire';
+import * as wireInternal from '@byok-sdk/wire/internal';
 import { DEVICE_NOT_BOUND, DEVICE_SWITCHING, syncTurn, type DeviceRefusal, type FreezeExecution, type SealedRoutineTemplate, type SyncFacts, type SyncOptions,
   type SyncRefusal, type SyncState } from './sync';
 import type { IntentFact, Json, Rejection, Turn } from './turn';
@@ -58,7 +59,7 @@ describe('syncTurn', () => {
 
   it('#2245: gives each block reason its own projection id, so a reason that comes back republishes the same row', () => {
     let size = 1;
-    const spy = vi.spyOn(protocol, 'composeBotTurnOutcomeSchema').mockImplementation(() => {
+    const spy = vi.spyOn(wireInternal, 'composeBotTurnOutcomeSchema').mockImplementation(() => {
       throw new protocol.BotTurnOutcomeSchemaError('schema-over-budget', `schema is ${size} bytes`);
     });
     try {
@@ -224,7 +225,7 @@ describe('draft choices (ADR-058 D2)', () => {
     expect(syncTurn(s, helper, facts(), options, () => {})?.kind).toBe('freeze');
     expect(asked).toEqual(['main', 'helper']);
     expect({ main: basedOn(s, 't1'), helper: basedOn(s, 't2') }).toEqual({ main: ['obs-main-3', 'fresh'], helper: ['fresh'] });
-    const model = { contract: protocol.CONTRACT, schema: s.schemas.t1! };
+    const model = { contract: wireInternal.CONTRACT, schema: s.schemas.t1! };
     const card = (value: string) => ({ confirmable_action: [{ action: 'browser_run', summary: 'Open', draft: { basedOn: value, url: 'https://example.com' } }] });
     expect(protocol.validateResultOutcome(model, card('obs-main-3')).ok).toBe(true);
     expect(protocol.validateResultOutcome(model, card('obs-main-2')).ok).toBe(false);
@@ -320,8 +321,8 @@ describe('a sealed routine Turn (#953)', () => {
   it('blocks a Turn whose outcome schema stays over budget, with no sealed failure, and freezes it once the state shrinks', () => {
     // The schema size depends on the state, not on the routine version, so a reseal cannot fix it and the Turn waits.
     let oversized = true;
-    const compose = protocol.composeBotTurnOutcomeSchema;
-    const spy = vi.spyOn(protocol, 'composeBotTurnOutcomeSchema').mockImplementation((...args) => {
+    const compose = wireInternal.composeBotTurnOutcomeSchema;
+    const spy = vi.spyOn(wireInternal, 'composeBotTurnOutcomeSchema').mockImplementation((...args) => {
       if (oversized) throw new protocol.BotTurnOutcomeSchemaError('schema-over-budget', 'still too large');
       return compose(...args);
     });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as previousRelease from 'byok-protocol-previous';
-import { RUNTIME_UNAVAILABLE_CAUSES } from '../constants';
+import { RUNTIME_UNAVAILABLE_CAUSES } from '../protocol-values';
 import { PresencePublishRequestSchema } from '../http-api';
 import { HarnessIdSchema } from '../messages-common';
 import { RuntimeVersionPolicyProjectionSchema } from '../messages-conn';

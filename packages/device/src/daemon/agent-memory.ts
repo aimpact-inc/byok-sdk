@@ -2,13 +2,13 @@ import { createHash, randomUUID } from 'node:crypto';
 import { constants as fsConstants, existsSync, promises as fs, type BigIntStats } from 'node:fs';
 import path from 'node:path';
 
+import { MOST_RESIDENT_BYTES } from '@byok-sdk/wire';
 import {
   AGENT_MEMORY_MAX_FILE_BYTES,
   AGENT_MEMORY_MAX_SNAPSHOT_BYTES as PROTOCOL_MEMORY_MAX_SNAPSHOT_BYTES,
   AGENT_MEMORY_MAX_SNAPSHOT_ENTRIES,
   AGENT_MEMORY_MAX_SNAPSHOT_FILES as PROTOCOL_MEMORY_MAX_SNAPSHOT_FILES,
-  MOST_RESIDENT_BYTES,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import { AGENT_HOME_INTERNAL_DIRECTORY, type AgentHomeLease, type AgentRef } from '../agent-home.js';
 import type { AgentMemoryFileObservation, AgentMemoryFilesystem, AgentMemoryFilesystemFileState, AgentMemoryRestoreCleanup, AgentMemoryRestoreRecord, AgentMemoryWalk, AgentMemoryWalkEntry } from './agent-memory-filesystem.js';
 import {

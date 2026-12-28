@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { TenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '../clock.js';
 import { createWebCrypto } from '@byok-sdk/host';
-import { pairDeviceDigest } from '@byok-sdk/wire';
+import { pairDeviceDigest } from '@byok-sdk/wire/internal';
 import { createSqliteEmbeddedStores } from '../stores/sqlite/index';
 
 const tenant = 'tenant-a' as TenantId;

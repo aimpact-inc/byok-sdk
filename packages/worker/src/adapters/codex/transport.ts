@@ -3,7 +3,7 @@ import type { Socket } from 'node:net';
 import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
 import type { CredentialRedactor } from '../../runtime/credential-redactor.js';
 import { asRecord, type JsonRecord } from '../../runtime/json-record.js';
-import type { spawnOwnedLineProcess } from '@byok-sdk/platform';
+import type { spawnOwnedLineProcess } from '@byok-sdk/platform/internal';
 import { openCommandPipe } from '../npm-acp/transport.js';
 import { oarStartClassifier, runtimeStartFailure } from '../runtime-start-failure.js';
 import { codexApprovalRefusal, type CodexNativeReply } from './native-interactions.js';

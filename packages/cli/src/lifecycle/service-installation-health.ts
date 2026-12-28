@@ -15,15 +15,12 @@ import {
   DaemonOwnerReclaimingError,
   acquireDaemonOwner,
 } from '@byok-sdk/device/internal/cli-control';
-import {
-  type PathMutationGate,
-  PathMutationGateBusyError,
-  acquirePathMutationGates,
-} from '@byok-sdk/platform';
+import { type PathMutationGate, PathMutationGateBusyError } from '@byok-sdk/platform';
+import { acquirePathMutationGates } from '@byok-sdk/platform/internal';
 import type { ManagedService } from '@byok-sdk/platform';
 import type { ServiceDaemonStore, ServiceInstallationOptions } from './service-installation.js';
 import { delay, exists, joinLater, type ServiceInstallationErrorCtor } from './service-installation-errors.js';
-import { throwPublicCommandTimeout } from '@byok-sdk/platform';
+import { throwPublicCommandTimeout } from '@byok-sdk/platform/internal';
 import { canonical } from './store-path-identity.js';
 
 /** How long a stale-token probe waits for the control endpoint to accept or refuse. */

@@ -1,4 +1,5 @@
-import { type InputImageBlobRef, InputImagesSchema } from '@byok-sdk/wire';
+import { type InputImageBlobRef } from '@byok-sdk/wire';
+import { InputImagesSchema } from '@byok-sdk/wire/internal';
 import { canonical, hash } from '@byok-sdk/kernel';
 import { frame } from './frame.js';
 import { botStoppedSince } from './team.js';

@@ -1,4 +1,4 @@
-import { BOT_TURN_OUTCOME_LIMITS, REACTION_EMOJI_MAX_BYTES, isReactionEmoji } from '@byok-sdk/wire';
+import { BOT_TURN_OUTCOME_LIMITS, REACTION_EMOJI_MAX_BYTES, isReactionEmoji } from '@byok-sdk/wire/internal';
 import { hash } from '@byok-sdk/kernel';
 import type { InputBatch } from './coalesce.js';
 import type { Card, MessageRef, Question, QuestionAnsweredBy, Turn, TurnFailure } from './turn.js';

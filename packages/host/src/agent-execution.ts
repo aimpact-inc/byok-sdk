@@ -1,11 +1,6 @@
 import { z } from 'zod';
-import {
-  type AgentHomeAccess,
-  AgentMessageServerContextSchema,
-  HostOfferPlainPayloadSchema,
-  HostOfferSealedPayloadSchema,
-  type SessionSelection,
-} from '@byok-sdk/wire';
+import { type AgentHomeAccess, AgentMessageServerContextSchema, type SessionSelection } from '@byok-sdk/wire';
+import { HostOfferPlainPayloadSchema, HostOfferSealedPayloadSchema } from '@byok-sdk/wire/internal';
 
 const UNPREPARED_EXECUTION = { preparation: z.never().optional() };
 const acceptsExecutionSession = (payload: { session: SessionSelection; homeAccess?: AgentHomeAccess }): boolean =>

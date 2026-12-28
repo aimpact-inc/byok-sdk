@@ -10,7 +10,7 @@ import {
 import { type ToolAuthorizationMode, toolAuthorizationMode } from '@byok-sdk/runtime';
 import type { RuntimeAdapter, RuntimeVersionPolicy, SkillRegistryStatus } from '@byok-sdk/runtime';
 import { serviceLogDir } from '../host-layout.js';
-import { scratchRootSocketBudget } from '@byok-sdk/platform';
+import { scratchRootSocketBudget } from '@byok-sdk/platform/internal';
 import { SkillRegistry } from '../skill-registry.js';
 import type { DaemonConfig, DaemonStatus } from '../create-daemon.js';
 import { DAEMON_CONFIG_SCHEMA_VERSION } from './schema.generated.js';

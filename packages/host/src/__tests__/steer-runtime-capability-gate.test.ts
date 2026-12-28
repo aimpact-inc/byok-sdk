@@ -1,12 +1,7 @@
 import type { Server as HttpServer } from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  type ClaimedExecutor,
-  type HarnessInfo,
-  type RuntimeCapabilities,
-  TASK_STEER_TEXT_MAX_BYTES,
-  createEnvelope,
-} from '@byok-sdk/wire';
+import { type ClaimedExecutor, type HarnessInfo, type RuntimeCapabilities, createEnvelope } from '@byok-sdk/wire';
+import { TASK_STEER_TEXT_MAX_BYTES } from '@byok-sdk/wire/internal';
 import { createByokServer, SteerRejectedError, type ByokServer, type TaskHandle } from '../server';
 import {
   announceHello,

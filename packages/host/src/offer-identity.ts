@@ -1,4 +1,5 @@
-import { type AgentRef, AgentRefSchema, uuidFromSha256 } from '@byok-sdk/wire';
+import { type AgentRef, AgentRefSchema } from '@byok-sdk/wire';
+import { uuidFromSha256 } from '@byok-sdk/wire/internal';
 
 /**
  * Exact, unambiguous storage identity for one Agent-scoped reliability fact.

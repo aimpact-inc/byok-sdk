@@ -8,7 +8,7 @@ import {
   isRuntimeExecutionFailure,
   runtimeFailureClassOf,
 } from '@byok-sdk/runtime';
-import { isRuntimeDisposalFailure } from '@byok-sdk/platform';
+import { isRuntimeDisposalFailure } from '@byok-sdk/platform/internal';
 import type { AcpRecord, RawAcpSession } from './acp-types.js';
 import type {
   MessageDraftDelta,

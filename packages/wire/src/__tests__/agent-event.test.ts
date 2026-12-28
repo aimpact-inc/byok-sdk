@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH } from '../constants';
+import { TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH } from '../protocol-values';
 import {
   type AgentEventOrUnknown,
   AgentEventOrUnknownSchema,

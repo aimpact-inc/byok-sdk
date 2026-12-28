@@ -1,11 +1,11 @@
 import type { Server as HttpServer } from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
+import { type Envelope } from '@byok-sdk/wire';
 import {
   AGENT_HOME_PROJECTION_CAPABILITY,
   AGENT_HOME_PROJECTION_HOST_REVISION_CAPABILITY,
-  type Envelope,
   byokAgentHomeProjectionCompletionPath,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import { createByokServer, type ByokServer } from '../server';
 import { connectFakeDaemonLongPoll, startServer, stopServer, type FakeLongPollDaemon } from './test-support';
 

@@ -1,12 +1,12 @@
 import {
   type CreateRoutineAction,
-  HostOfferSealedPayloadSchema,
   type RoutineSchedule,
   type RoutineScheduleFields,
   type UpdateRoutineAction,
   checkRoutineSchedule,
   nextRoutineOccurrence,
 } from '@byok-sdk/wire';
+import { HostOfferSealedPayloadSchema } from '@byok-sdk/wire/internal';
 import {
   type ExecutionTemplate,
   type HostOccurrenceRoutineDefinition,

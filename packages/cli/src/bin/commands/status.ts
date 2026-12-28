@@ -12,7 +12,7 @@ import { parseControlStatusRuntimes } from '@byok-sdk/runtime';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { resolveStoreDir } from '../config.js';
 import { serviceLogDir } from '@byok-sdk/device';
-import { inspectServiceLogs } from '@byok-sdk/platform';
+import { inspectServiceLogs } from '@byok-sdk/platform/internal';
 import { formatLiveStatusLines, formatStatusLines, type StatusView } from '../../diagnostics/format.js';
 import { deriveTasksFromRecords, lastLifecycle, tallyTaskStates } from '../../diagnostics/tasks-view.js';
 

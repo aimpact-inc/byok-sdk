@@ -9,7 +9,7 @@
  */
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
-import { BYOK_BLOB_CONTENT_ROUTE } from '@byok-sdk/wire';
+import { BYOK_BLOB_CONTENT_ROUTE } from '@byok-sdk/wire/internal';
 import { blobDownloadContentHandler } from '../handlers/blobs';
 import type { BlobContentProxy } from '@byok-sdk/store';
 import type { BlobReadResult } from '../../../store/src/stores/ports.js';

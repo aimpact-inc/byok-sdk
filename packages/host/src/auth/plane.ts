@@ -18,7 +18,7 @@
  */
 import type { TenantId } from '@byok-sdk/kernel';
 import type { Clock } from '@byok-sdk/store';
-import { PairResponseSchema } from '@byok-sdk/wire';
+import { PairResponseSchema } from '@byok-sdk/wire/internal';
 import type { CloudCrypto } from '@byok-sdk/store';
 import type {
   CloudStores,

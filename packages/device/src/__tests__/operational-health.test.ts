@@ -10,7 +10,7 @@ import { SecureDirHardeningError } from '../../../platform/src/util/secure-dir.j
 // fake runner so the hardening count is observable on any host OS.
 const icacls = vi.hoisted(() => ({ run: undefined as Runner | undefined }));
 vi.mock('../../../platform/src/util/secure-dir', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@byok-sdk/platform')>();
+  const actual = await importOriginal<typeof import('../../../platform/src/util/secure-dir')>();
   return {
     ...actual,
     ensureSecureStoreRoot: (dir: string) =>

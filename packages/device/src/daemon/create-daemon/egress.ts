@@ -1,5 +1,6 @@
 import type { AgentReliableEgressRecord } from '../agent-egress-spool.js';
-import { AgentContentReceiptPayloadSchema, createEnvelope } from '@byok-sdk/wire';
+import { createEnvelope } from '@byok-sdk/wire';
+import { AgentContentReceiptPayloadSchema } from '@byok-sdk/wire/internal';
 import type { AgentEgressReliablePayload } from '@byok-sdk/wire';
 import type { AgentEgressReliableAppendResult } from '../agent-egress-controller.js';
 import type { AgentReliableEgressInput } from '../create-daemon.js';

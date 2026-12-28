@@ -5,7 +5,8 @@ import { promises as fs, readFileSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AGENT_HOME_MEMORY_DIGEST_MAX_BYTES, type Envelope, createEnvelope } from '@byok-sdk/wire';
+import { type Envelope, createEnvelope } from '@byok-sdk/wire';
+import { AGENT_HOME_MEMORY_DIGEST_MAX_BYTES } from '@byok-sdk/wire/internal';
 import {
   AGENT_HOME_DIRECTORY,
   AgentHomeBusyError,

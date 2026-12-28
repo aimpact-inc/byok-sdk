@@ -119,7 +119,7 @@ vi.mock('node:fs', async (importOriginal) => {
 import { createDaemonWithAdapters } from '../daemon/create-daemon';
 import { isAgentMemorySecureFilesystemAvailable } from '../daemon/agent-memory';
 import { openAgentMemoryFilesystemHelper } from '../daemon/agent-memory-fs-helper';
-import { AGENT_MEMORY_HELPER_RELEASE } from '@byok-sdk/platform';
+import { AGENT_MEMORY_HELPER_RELEASE } from '@byok-sdk/platform/internal';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 
 async function withPlatform<T>(platform: NodeJS.Platform, operation: () => Promise<T> | T): Promise<T> {

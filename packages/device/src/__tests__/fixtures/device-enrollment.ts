@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from 'node:crypto';
-import { BYOK_CHALLENGE_PATH, BYOK_TOKEN_PATH } from '@byok-sdk/wire';
+import { BYOK_CHALLENGE_PATH, BYOK_TOKEN_PATH } from '@byok-sdk/wire/internal';
 import { AuthManager } from '../../daemon/auth-manager';
 import { DeviceStore, type DeviceRecord } from '../../daemon/store';
 

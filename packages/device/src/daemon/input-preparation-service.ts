@@ -1,7 +1,7 @@
 import { awaitAdmission } from './admission-wait.js';
 import { TerminalProjectionSelectionSchema } from '@byok-sdk/wire';
 import { preparedAgentMemoryModeWithinCeiling } from '@byok-sdk/runtime';
-import { type PreparedAgentMemoryMode, PreparedAgentMemoryModeSchema } from '@byok-sdk/wire';
+import { type PreparedAgentMemoryMode, PreparedAgentMemoryModeSchema } from '@byok-sdk/wire/internal';
 import {
   INPUT_PREPARATION_ARTIFACT_FORMAT,
   INPUT_PREPARATION_RECEIPT_FORMAT,
@@ -40,7 +40,7 @@ import { PREPARED_PROMPT_COMMAND_ID, buildPreparedPromptCommand } from '@byok-sd
 // off the peer. `util/rpc-frame.ts` is the one authority for the cap and the
 // length function.
 import { RPC_MAX_FRAME_BYTES, fitsRpcFrame, rpcFrameByteLength } from '@byok-sdk/runtime';
-import { MAX_TIMER_DELAY_MS } from '@byok-sdk/platform';
+import { MAX_TIMER_DELAY_MS } from '@byok-sdk/platform/internal';
 import type {
   PreparedToolSurface,
   PreparedToolSurfaceAssembler,

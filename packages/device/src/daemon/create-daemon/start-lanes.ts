@@ -1,5 +1,5 @@
 import { agentMemoryBackendProof, recoverAgentMemoryBackend } from './services.js';
-import { AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY } from '@byok-sdk/wire';
+import { AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY } from '@byok-sdk/wire/internal';
 import { computeCapabilities } from './support.js';
 import { AgentHomeProjectionCompletionClient } from '../agent-home-projection-client.js';
 import { InputPreparationCompletionClient } from '../input-preparation-completion-client.js';
@@ -8,7 +8,7 @@ import {
   HARNESS_SERVICE_TIER_CAPABILITY,
   INPUT_IMAGES_CAPABILITY,
   RUNTIME_ACCOUNTS_CAPABILITY,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import { BlobClient } from '../blob-client.js';
 import { SealedTasks } from '../sealed-task.js';
 import type { DaemonScope } from './scope.js';

@@ -4,7 +4,7 @@
  * does. Test data only.
  */
 import type { TenantId } from '@byok-sdk/kernel';
-import type { SealableMessageType } from '@byok-sdk/wire';
+import type { SealableMessageType } from '@byok-sdk/wire/internal';
 import { type SealedContent, sealContent } from '@byok-sdk/wire/sealed-payload';
 import type { CloudHarness, PairedDevice } from './harness';
 import { sealSigner } from '../../../../../wire/src/__tests__/support/seal-signer';

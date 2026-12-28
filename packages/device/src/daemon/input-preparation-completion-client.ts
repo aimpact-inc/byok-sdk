@@ -1,11 +1,13 @@
 import {
   type InputPreparationCompletionRequest,
-  InputPreparationCompletionRequestSchema,
   type InputPreparationReadback,
   InputPreparationReadbackSchema,
+} from '@byok-sdk/wire';
+import {
+  InputPreparationCompletionRequestSchema,
   byokInputPreparationCompletionPath,
   byokInputPreparationStatusPath,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import { sameAgentRef } from './agent-ref-equality.js';
 import type { AuthManager } from './auth-manager.js';
 import { authedFetch } from './http-client.js';

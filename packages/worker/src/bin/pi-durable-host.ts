@@ -17,7 +17,7 @@ import { mcpEventIdentities } from '@byok-sdk/runtime';
 import { type McpToolProjection, projectMcpTools } from '@byok-sdk/runtime';
 import { isReservedMcpServerName } from '@byok-sdk/runtime';
 import { RPC_MAX_FRAME_BYTES } from '@byok-sdk/runtime';
-import { readJsonlLines } from '@byok-sdk/platform';
+import { readJsonlLines } from '@byok-sdk/platform/internal';
 import { parseToolAuthorizationIpcConfig, requestToolAuthorization } from '../tool-authorization-ipc.js';
 import { formatToolAuthorizationDenial } from '@byok-sdk/runtime';
 

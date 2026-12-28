@@ -1,10 +1,5 @@
-import {
-  AGENT_MESSAGE_DRAFT_FRAME_MAX_BYTES,
-  type AgentEvent,
-  type AgentRef,
-  type Envelope,
-  createEnvelope,
-} from '@byok-sdk/wire';
+import { type AgentEvent, type AgentRef, type Envelope, createEnvelope } from '@byok-sdk/wire';
+import { AGENT_MESSAGE_DRAFT_FRAME_MAX_BYTES } from '@byok-sdk/wire/internal';
 
 interface AgentMessageDraftPublisherOptions {
   taskId: string;

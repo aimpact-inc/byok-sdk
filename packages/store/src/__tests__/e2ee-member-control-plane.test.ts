@@ -6,7 +6,8 @@ import { PAIRING_CODE_TTL_MS } from '../../../host/src/auth/plane.js';
 import { capabilityDeclarationForPorts } from '../../../host/src/capabilities.js';
 import { isCloudError } from '../errors.js';
 import type { TenantId } from '@byok-sdk/kernel';
-import { type JsonValue, canonicalizeJson } from '@byok-sdk/wire';
+import { type JsonValue } from '@byok-sdk/wire';
+import { canonicalizeJson } from '@byok-sdk/wire/internal';
 import { createMutableClock } from '../clock.js';
 import {
   type MemberChainEntryV1,
@@ -14,7 +15,8 @@ import {
   emptyMemberChainState,
   generateScopeKey,
 } from '@byok-sdk/wire/sealed-payload';
-import { E2EE_SCOPE_ID_MAX_LENGTH, MAX_APPENDED_ENTRIES, pairDeviceDigest } from '@byok-sdk/wire';
+import { MAX_APPENDED_ENTRIES } from '@byok-sdk/wire';
+import { E2EE_SCOPE_ID_MAX_LENGTH, pairDeviceDigest } from '@byok-sdk/wire/internal';
 import { describe, expect, it } from 'vitest';
 import { PostgresE2eeMemberStore } from '../stores/e2ee-member';
 import { SKIP_DATAPLANE } from './support/dataplane';

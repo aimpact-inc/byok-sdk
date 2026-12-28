@@ -1,7 +1,7 @@
 import { acquireDaemonOwner, DaemonOwnerActiveError } from '../../util/daemon-owner.js';
 import { DaemonHaltError } from '../daemon-lifecycle.js';
-import { serviceEnvironmentStatus } from '@byok-sdk/platform';
-import { installationHoldsStart } from '@byok-sdk/platform';
+import { serviceEnvironmentStatus } from '@byok-sdk/platform/internal';
+import { installationHoldsStart } from '@byok-sdk/platform/internal';
 import { AuthRequestAbortedError } from '../auth-manager.js';
 import { DeviceCredentialCommandAbortedError } from '../device-credential-store.js';
 import path from 'node:path';
@@ -9,7 +9,7 @@ import {
   HARNESS_SERVICE_TIER_CAPABILITY,
   INPUT_IMAGES_CAPABILITY,
   RUNTIME_ACCOUNTS_CAPABILITY,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import { TaskRunner } from '../task-runner.js';
 import type { DaemonScope } from './scope.js';
 import { openStartRun } from './start-run.js';
@@ -20,7 +20,7 @@ import { composeStartEnvelopes } from './start-envelopes.js';
 import { createStartConnection } from './start-connection.js';
 import { composeHeldOffers } from './held-offers.js';
 import { detectRuntimes, presentRunWithoutAsking, projectHarnessInventory } from './support.js';
-import { abortableSleep } from '@byok-sdk/platform';
+import { abortableSleep } from '@byok-sdk/platform/internal';
 
 const HARNESS_SCAN_INTERVAL_MS = 60_000;
 const RUN_WITHOUT_ASKING_WATCH_INTERVAL_MS = 250;

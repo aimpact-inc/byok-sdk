@@ -18,11 +18,12 @@ import { connectControlClient, isControlDaemonGone } from '../daemon/control-cli
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { RuntimeDisposalFailure } from '@byok-sdk/platform';
 import { resolveStorageConfig } from '../daemon/retention/config';
-import { ConfiguredPathLinkError, foldNameAliases } from '@byok-sdk/platform';
+import { ConfiguredPathLinkError } from '@byok-sdk/platform';
+import { foldNameAliases } from '@byok-sdk/platform/internal';
 import { resolveDaemonConfig } from '../daemon/create-daemon/config';
 import { DeviceStore } from '../daemon/store';
 import { stableAgentHomeOwnerId } from '../agent-home';
-import { defaultScratchRoot, privateDirectory } from '@byok-sdk/platform';
+import { defaultScratchRoot, privateDirectory } from '@byok-sdk/platform/internal';
 import type { RuntimeAdapterPrepareInput, RuntimeAdapterPrepareResult } from '@byok-sdk/runtime';
 import { TestServer } from './fixtures/test-server';
 import { nextEvent, until } from './fixtures/until';

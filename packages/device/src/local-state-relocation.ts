@@ -1,18 +1,14 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { ConfiguredPathLinkError, foldNameAliases } from '@byok-sdk/platform';
+import { ConfiguredPathLinkError } from '@byok-sdk/platform';
+import { foldNameAliases } from '@byok-sdk/platform/internal';
 import { AGENT_HOME_DIRECTORY, AGENT_HOME_INTERNAL_DIRECTORY } from './agent-home.js';
 import {
   assertDaemonStoreQuiescent,
   DaemonOwnerActiveError,
 } from './util/daemon-owner.js';
-import {
-  type PathMutationGate,
-  PathMutationGateBusyError,
-  acquirePathMutationGate,
-  acquirePathMutationGates,
-  resolvePathWithoutCreate,
-} from '@byok-sdk/platform';
+import { type PathMutationGate, PathMutationGateBusyError, acquirePathMutationGate } from '@byok-sdk/platform';
+import { acquirePathMutationGates, resolvePathWithoutCreate } from '@byok-sdk/platform/internal';
 
 export class LocalStateRelocationError extends Error {
   constructor(message: string, options?: ErrorOptions) {

@@ -1,8 +1,5 @@
-import {
-  BYOK_SDK_HELPER_SUBCOMMAND,
-  type SdkReservedHelperKind,
-  sdkReservedHelperKinds,
-} from '@byok-sdk/platform';
+import { BYOK_SDK_HELPER_SUBCOMMAND, type SdkReservedHelperKind } from '@byok-sdk/platform';
+import { sdkReservedHelperKinds } from '@byok-sdk/platform/internal';
 import { sdkReservedHelperArgumentCount } from '@byok-sdk/device';
 import { runSdkReservedHelper } from '../bin/sdk-reserved-helper-runners.js';
 import { runNpmChild } from '@byok-sdk/worker';

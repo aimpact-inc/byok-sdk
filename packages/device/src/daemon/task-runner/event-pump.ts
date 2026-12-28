@@ -1,12 +1,7 @@
 // `TaskRunner` members that drain a runtime session's events into progress,
 // approvals, artifacts and the terminal.
-import {
-  type AgentEvent,
-  type BlobRef,
-  SEALED_SPLIT_TABLE,
-  createEnvelope,
-  validateResultOutcome,
-} from '@byok-sdk/wire';
+import { type AgentEvent, type BlobRef, createEnvelope, validateResultOutcome } from '@byok-sdk/wire';
+import { SEALED_SPLIT_TABLE } from '@byok-sdk/wire/internal';
 import { projectRuntimeBoundaryFailure } from '@byok-sdk/runtime';
 import { AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runtime';
 import { classifyToolCall, describeHighRiskToolCall } from '@byok-sdk/runtime';

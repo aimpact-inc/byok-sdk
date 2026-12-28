@@ -30,6 +30,7 @@
  * adapter the caller supplies — three methods, in-process or HTTP, its choice.
  */
 import type { PresenceHint, PresenceLevel } from '@byok-sdk/store';
+import { type ToolsetId } from '@byok-sdk/wire';
 import {
   BYOK_CHALLENGE_PATH,
   BYOK_PAIR_PATH,
@@ -38,8 +39,7 @@ import {
   ChallengeResponseSchema,
   PairResponseSchema,
   TokenResponseSchema,
-  type ToolsetId,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import { createDeviceIdentity, type DeviceIdentity } from './identity';
 
 /** The device-surface routes this simulator drives (docs/protocol.md §6, §12.3). */
