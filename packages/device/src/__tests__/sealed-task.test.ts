@@ -29,7 +29,7 @@ import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtu
 import { testScratchOwner } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
-import { sealSigner, openParts } from '../../../wire/src/__tests__/support/seal-signer';
+import { sealSigner, openParts, sealParts } from '../../../wire/src/__tests__/support/seal-signer';
 
 const SIGNER = await sealSigner();
 
@@ -44,7 +44,9 @@ class GatedKeyring implements SealedScopeKeyring {
   lost = false;
   constructor(private readonly policy: readonly SealedCategory[] = []) {}
   async scopeCategories() { return this.policy; }
-  async openingKey() { return this.scopeKey; }
+  /** The device holds no key of the content's epoch. */
+  noOpeningKey = false;
+  async openingKey() { return this.noOpeningKey ? undefined : this.scopeKey; }
   async senderKey() { return SIGNER.signingPublicJwk; }
   async acceptHeader() { return true; }
   async sealingKey() {
@@ -53,6 +55,28 @@ class GatedKeyring implements SealedScopeKeyring {
     return { scopeKey: this.scopeKey, epoch: 1, sender: SIGNER, chainHead: { seq: 1, hash: `sha256:${'0'.repeat(64)}` } };
   }
 }
+
+describe('SealedTasks input', () => {
+  it('declines an offer whose sender is certain with sealed_key_unavailable when it holds no key to open it', async () => {
+    const keyring = new GatedKeyring();
+    const blobs = { download: async () => { throw new Error('unused'); }, upload: async () => { throw new Error('unused'); } };
+    const agentRef = freshTestAgentRef();
+    const sealing = { scopeId: 'scope-a', epoch: 1, categories: ['task-input' as const] };
+    const { header, ciphertext } = await sealParts({
+      scopeKey: keyring.scopeKey, scope: { id: 'scope-a', epoch: 1 }, chainHead: { seq: 1, hash: `sha256:${'0'.repeat(64)}` }, sender: SIGNER,
+      category: 'task-input', plaintext: { instruction: 'sealed instruction' }, maxContentLength: 1024,
+      binding: { tenantId: 'tenant-test', family: 'task.offer', direction: 'server-to-daemon', identity: { taskId: 'no-key' }, deviceId: 'dev_1',
+        agentRef: { agentId: agentRef.agentId, profileRevision: agentRef.profileRevision }, categories: sealing.categories, notAfter: null },
+    });
+    const offer = createEnvelope('task.offer', {
+      target: { lane: 'auto' }, agentRef, ...FRESH_OFFER, sealing, sealed: { ...header, ciphertext: Buffer.from(ciphertext).toString('base64url') },
+    } as never, { taskId: 'no-key', seq: 1 });
+    const open = () => new SealedTasks({ keyring, tenantId: 'tenant-test', deviceId: 'dev_1', blobs }).openOffer(offer);
+    expect(await open()).toMatchObject({ ok: true, offer: { payload: { instruction: 'sealed instruction' } } });
+    keyring.noOpeningKey = true;
+    expect(await open()).toEqual({ ok: false, code: 'sealed_key_unavailable' });
+  });
+});
 
 describe('SealedTasks send order (#654 E3c)', () => {
   it('keeps a plaintext outbound behind an earlier sealed outbound of the same task', async () => {

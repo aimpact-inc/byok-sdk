@@ -272,6 +272,17 @@ describe('Opener', () => {
     }
   });
 
+  it('refuses fields that are no sealed member, before the signature', async () => {
+    const sealed = await new Sealer(sealerParts(sealInput())).seal({ input: 'hello' }, 1024);
+    if (sealed.kind !== 'inline') throw new Error('the content is not inline');
+    const opener = new Opener({ scopeId: 'scope-1', minEpoch: 1, binding: BINDING });
+    const sender = { signingPublicJwk: SENDER.publicJwk };
+    expect(await opener.verify(sealed.fields, sender)).toMatchObject({ ok: true });
+    for (const fields of [undefined, null, 'fields', [], { ...sealed.fields, unknownField: 1 }]) {
+      expect(await opener.verify(fields, sender)).toEqual({ ok: false, reason: 'sealed_open_failed' });
+    }
+  });
+
   it('opens nothing under a signing key that is not a P-256 point', async () => {
     const sealed = await sealParts(sealInput());
     expect(await openParts({ ...OPEN, ...sealed, senderSigningPublicJwk: OFF_CURVE_JWK })).toEqual({ ok: false, reason: 'sealed_open_failed' });
