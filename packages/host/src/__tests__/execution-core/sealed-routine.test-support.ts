@@ -4,7 +4,7 @@
  * next to the plaintext `routineRef`. The Host never sees the scope key or the instruction. No product code seals a
  * routine template, so this lives with the tests; the binding stays the product's `routineTemplateBinding`.
  */
-import { sealContent } from '@byok-sdk/wire/sealed-payload';
+import { type ScopeKey, sealContent } from '@byok-sdk/wire/sealed-payload';
 import { type AgentRef, type TaskSealing } from '@byok-sdk/wire';
 import { SEALED_INLINE_MAX_PADDED_LENGTH } from '@byok-sdk/wire/internal';
 import { sealSigner, type SealSigner } from '../../../../wire/src/__tests__/support/seal-signer';
@@ -16,7 +16,7 @@ const TASK_INPUT_MAX_CONTENT_LENGTH = 2 * 1024 * 1024;
 export interface SealRoutineTemplateInput {
   /** The Host tenant the device's offer comes from. */
   readonly tenantId: string;
-  readonly scopeKey: Uint8Array;
+  readonly scopeKey: ScopeKey;
   /** The task sealing the offer will carry. Its epoch is the template's epoch. */
   readonly sealing: TaskSealing;
   /** The member chain head the member verified before sealing. */

@@ -87,7 +87,7 @@ async function fixture() {
       binding: { tenantId: tenant, family: 'task.complete', direction: 'daemon-to-server', identity: { taskId: task }, deviceId,
         agentRef: { agentId: 'agent-browser', profileRevision: 'revision-browser' }, categories: ['task-input', 'task-output'], notAfter: null },
       plaintext: { summary: JSON.stringify({ text }), document: { text } }, maxContentLength: 2 * 1024 * 1024 });
-    key.scopeKey.fill(0);
+    key.scopeKey.wipe();
     const blobId = `blob-${task}`;
     objects.set(taskKey(tenant, blobId), sealed.ciphertext);
     const wire = { ...sealed.header, ...(ref ? { ciphertextRef: { blobId, contentHash: `sha256:${await sha256(sealed.ciphertext)}`, size: sealed.ciphertext.length } }
@@ -199,7 +199,7 @@ it.skipIf(SKIP_DATAPLANE)('generates and submits private C1, then opens the echo
   expect(JSON.stringify(offer)).not.toContain(canary);
   await f.terminal(result.taskId, 1, true, canary);
   expect((await f.browser.decrypt(result.taskId, result.sha256)).result).toBe('PASS');
-  key.scopeKey.fill(0);
+  key.scopeKey.wipe();
 });
 
 it.skipIf(SKIP_DATAPLANE)('removes one tab, rotates the scope, refuses its next decrypt and lets the remaining tab decrypt', async () => {

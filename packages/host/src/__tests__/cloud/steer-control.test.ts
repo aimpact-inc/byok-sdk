@@ -54,11 +54,11 @@ import { TEST_HARNESSES,
   type PairedDevice,
 } from './support/harness';
 import { BY_REFERENCE_TEXT_LENGTH, SEALING, inlineMember, referenceMember, uploadCiphertext } from './support/sealed';
-import { sealSigner } from '../../../../wire/src/__tests__/support/seal-signer';
+import { corpusScopeKey, sealSigner } from '../../../../wire/src/__tests__/support/seal-signer';
 
 const SIGNER = await sealSigner();
 
-const SCOPE_KEY = Uint8Array.from({ length: 32 }, (_, index) => index + 1);
+const SCOPE_KEY = await corpusScopeKey();
 
 /**
  * The sealed text of steer `steerId`, sealed now. `sealInput` binds no Agent;

@@ -16,6 +16,7 @@ import {
   type SealedCategory,
   type SealedContentHeaderV2,
   type SealedContentOpenFailure,
+  type ScopeKey,
   openSealedContent,
   sealContent,
 } from '@byok-sdk/wire/sealed-payload';
@@ -51,7 +52,7 @@ type JsonObject = { [key: string]: unknown };
 
 /** The scope key this device seals a task's output with, and its view of the member chain. */
 export interface SealingKey {
-  readonly scopeKey: Uint8Array;
+  readonly scopeKey: ScopeKey;
   readonly epoch: number;
   /** This device's member signing key: it signs what the device seals. */
   readonly sender: Parameters<typeof sealContent>[0]['sender'];
@@ -64,7 +65,7 @@ export interface SealedScopeKeyring {
   /** The latest policy categories of a scope this device may use, or `undefined`. */
   scopeCategories(scopeId: string): Promise<readonly SealedCategory[] | undefined>;
   /** The key of one scope epoch, to open content sealed under it. */
-  openingKey(scope: { readonly id: string; readonly epoch: number }): Promise<Uint8Array | undefined>;
+  openingKey(scope: { readonly id: string; readonly epoch: number }): Promise<ScopeKey | undefined>;
   /**
    * The signing key of a received header's sender, from the verified chain,
    * when it passes the sender-view check. The header is not authenticated yet.

@@ -21,7 +21,7 @@ import { handleInboundEnvelope } from '../../inbound';
 import { tenantStoresFor } from '@byok-sdk/store';
 import { TEST_HARNESSES, corpusOfferInventory, PRODUCT_ID, TENANT_A, TEST_AGENT_REF, createHarness, type CloudHarness } from './support/harness';
 import { SEALING, inlineMember } from './support/sealed';
-import { sealSigner } from '../../../../wire/src/__tests__/support/seal-signer';
+import { corpusScopeKey, sealSigner } from '../../../../wire/src/__tests__/support/seal-signer';
 
 const SIGNER = await sealSigner();
 
@@ -46,7 +46,7 @@ let taskCount = 0;
 
 const PI_EXECUTOR = { id: 'pi' } as const;
 
-const SCOPE_KEY = Uint8Array.from({ length: 32 }, (_, index) => index + 1);
+const SCOPE_KEY = await corpusScopeKey();
 
 type AgentRef = { readonly agentId: string; readonly profileRevision: string };
 

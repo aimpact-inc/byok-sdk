@@ -22,7 +22,7 @@ import {
 } from '../sealed-payload/pairing-verification';
 import type { P256PublicJwk } from '../sealed-payload/primitives';
 import type { WebCryptoKey } from '../webcrypto';
-import { openScopeKeyPackage } from '../sealed-payload/scope-key';
+import { openScopeKeyPackage, scopeKeyFromBytes } from '../sealed-payload/scope-key';
 import { openSealedBlob, sealBlob, sealedBlobAad } from '../sealed-payload/sealed-blob';
 import {
   openSealedContent,
@@ -88,7 +88,7 @@ const HEADER: SealedContentHeaderV2 = {
   contentMac: `hmac-sha256:${'0'.repeat(64)}`,
   sig: 'A'.repeat(86),
 };
-const SCOPE_KEY = new Uint8Array(32).fill(3);
+const SCOPE_KEY = scopeKeyFromBytes(new Uint8Array(32).fill(3));
 const SEAL = {
   scopeKey: SCOPE_KEY,
   scope: { id: 'scope-1', epoch: 1 },

@@ -8,16 +8,15 @@ import {
   type MemberKeyBundleV1,
   type MemberKeys,
   type SealedBinding,
+  ScopeKey,
   PairingVerification,
   createMemberKeyBundle,
   generateMemberKeyRecord,
-  generateScopeKey,
   memberChainEntryHash,
   openMemberKeyRecord,
   openSealedContent,
   parseMemberKeyBundle,
   sealContent,
-  sealScopeKeyPackage,
   signMemberChainEntry,
 } from '@byok-sdk/wire/sealed-payload';
 import type { ByokCloud } from '@byok-sdk/host';
@@ -41,7 +40,7 @@ export interface SealedMember {
 export class HostedMember {
   readonly verification = PairingVerification.generate();
   #head: { seq: number; hash: string } | undefined;
-  #scope: { readonly sealing: TaskSealing; readonly key: Uint8Array; readonly device: MemberKeyBundleV1 } | undefined;
+  #scope: { readonly sealing: TaskSealing; readonly key: ScopeKey; readonly device: MemberKeyBundleV1 } | undefined;
 
   private constructor(private readonly cloud: MemberCloud, private readonly tenant: Tenant, readonly keys: MemberKeys,
     readonly member: MemberKeyBundleV1) {}
@@ -90,13 +89,10 @@ export class HostedMember {
 
   /** Sign the `scope-policy` of `scopeId` for this member and `device`, then put a key package of a new scope key for each. */
   async putScope(scopeId: string, device: MemberKeyBundleV1, categories: TaskSealing['categories']): Promise<void> {
-    const key = generateScopeKey(), epoch = 1;
+    const key = ScopeKey.generate(), epoch = 1;
     await this.#append('scope-policy', { scopeId, categories, members: [this.member.memberId, device.memberId].sort() });
     const sender = { signingPublicJwk: this.keys.signing.publicJwk, signingPrivateKey: this.keys.signing.privateKey };
-    const packages = await Promise.all([this.member, device].map((recipient) => sealScopeKeyPackage({
-      scopeKey: key, tenantId: this.tenant, scopeId, epoch, sender,
-      recipient: { memberId: recipient.memberId, kemPublicJwk: recipient.kemPublicJwk, kemEpoch: recipient.kemEpoch },
-    })));
+    const packages = await Promise.all([this.member, device].map((recipient) => key.wrap({ tenantId: this.tenant, scopeId, epoch }, recipient, sender)));
     await this.cloud.putScopeKeyPackages(this.tenant, { packages });
     this.#scope = { sealing: { scopeId, epoch, categories: [...categories] }, key, device };
   }

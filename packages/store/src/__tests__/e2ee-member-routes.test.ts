@@ -14,7 +14,7 @@ import type { TenantId } from '@byok-sdk/kernel';
 import { type DeviceProofProtectedClaims, type JsonValue } from '@byok-sdk/wire';
 import { DEVICE_PROOF_SCHEMA_ID, deviceProofSigningInput } from '@byok-sdk/wire/internal';
 import { createMutableClock } from '../clock.js';
-import { generateScopeKey } from '@byok-sdk/wire/sealed-payload';
+import { ScopeKey } from '@byok-sdk/wire/sealed-payload';
 import { APPEND_OPERATION, PUT_OPERATION, type PairResponse, REGISTER_OPERATION, decodeEnvelope } from '@byok-sdk/wire';
 import { SEALED_CONTENT_CAPABILITY } from '@byok-sdk/wire/internal';
 import { describe, expect, it } from 'vitest';
@@ -221,7 +221,7 @@ describe.skipIf(SKIP_DATAPLANE)('E2EE member device routes', () => {
     expect(await answer(await register(otherMac, 'register-1'))).toEqual({ status: 409, body: { error: 'proof_request_conflict' } });
 
     // Package put: a replay of an older wrap does not overwrite the newer one.
-    const key = generateScopeKey();
+    const key = ScopeKey.generate();
     const older = await keyPackage(TENANT_A, sender, member, 1, key);
     const newer = await keyPackage(TENANT_A, sender, member, 1, key);
     const put = (packages: unknown, requestId: string) => once('/byok/e2ee/key-packages', PUT_OPERATION, { packages }, requestId);
@@ -260,7 +260,7 @@ describe.skipIf(SKIP_DATAPLANE)('E2EE member device routes', () => {
     const member = await newMember(device.deviceId);
     const other = await newMember();
     expect((await env.write(device, '/byok/e2ee/member-key', REGISTER_OPERATION, { member: member.bundle, mac: MAC })).status).toBe(200);
-    const key = generateScopeKey();
+    const key = ScopeKey.generate();
     const mine = await keyPackage(TENANT_A, other, member, 1, key);
     const theirs = await keyPackage(TENANT_A, other, other, 1, key);
     const put = (value: unknown) => env.write(device, '/byok/e2ee/key-packages', PUT_OPERATION, value);

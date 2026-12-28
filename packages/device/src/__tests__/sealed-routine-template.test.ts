@@ -20,12 +20,12 @@ import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtu
 import { testScratchOwner } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
-import { goldenSigningKey, sealSigner } from '../../../wire/src/__tests__/support/seal-signer';
+import { corpusScopeKey, goldenSigningKey, sealSigner } from '../../../wire/src/__tests__/support/seal-signer';
 
 /** The fixed inputs the golden sealed lines were sealed with. Test data only. */
 const GOLDEN_TENANT = 'tenant-golden';
 const GOLDEN_SCOPE = { scopeId: 'scope-golden-device-1', epoch: 2 };
-const GOLDEN_SCOPE_KEY = Uint8Array.from({ length: 32 }, (_, index) => index + 1);
+const GOLDEN_SCOPE_KEY = await corpusScopeKey();
 const SIGNER = await sealSigner();
 const TEMPLATE_INSTRUCTION = 'Write the daily digest.';
 const TYPE = 'task.offer';

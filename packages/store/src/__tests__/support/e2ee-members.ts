@@ -5,9 +5,8 @@ import {
   type MemberChainEntryV1,
   type MemberKeyBundleV1,
   createMemberKeyBundle,
-  generateScopeKey,
+  ScopeKey,
   memberChainEntryHash,
-  sealScopeKeyPackage,
   signMemberChainEntry,
 } from '@byok-sdk/wire/sealed-payload';
 
@@ -73,14 +72,11 @@ export async function keyPackage(
   sender: Member,
   recipient: Member,
   epoch: number,
-  scopeKey: ReturnType<typeof generateScopeKey> = generateScopeKey(),
+  scopeKey: ScopeKey = ScopeKey.generate(),
 ) {
-  return sealScopeKeyPackage({
-    scopeKey,
-    tenantId: tenant,
-    scopeId: 'scope-1',
-    epoch,
-    recipient: { memberId: recipient.bundle.memberId, kemPublicJwk: recipient.bundle.kemPublicJwk, kemEpoch: recipient.bundle.kemEpoch },
-    sender: { signingPublicJwk: sender.signer.publicJwk, signingPrivateKey: sender.signer.privateKey },
-  });
+  return scopeKey.wrap(
+    { tenantId: tenant, scopeId: 'scope-1', epoch },
+    recipient.bundle,
+    { signingPublicJwk: sender.signer.publicJwk, signingPrivateKey: sender.signer.privateKey },
+  );
 }

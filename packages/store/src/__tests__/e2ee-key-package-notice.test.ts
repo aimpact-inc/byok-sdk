@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import type { TenantId } from '@byok-sdk/kernel';
 import { type JsonValue } from '@byok-sdk/wire';
 import { canonicalizeJson } from '@byok-sdk/wire/internal';
-import { generateScopeKey } from '@byok-sdk/wire/sealed-payload';
+import { ScopeKey } from '@byok-sdk/wire/sealed-payload';
 import { decodeEnvelope } from '@byok-sdk/wire';
 import { SEALED_CONTENT_CAPABILITY, uuidFromSha256 } from '@byok-sdk/wire/internal';
 import { describe, expect, it } from 'vitest';
@@ -77,7 +77,7 @@ describe.skipIf(SKIP_DATAPLANE)('e2ee.key_package.available after a key package 
     const sender = await newMember();
     const old = await env.device(TENANT_A, 'device-old', ['agent-home-contract']);
     const sealed = await env.device(TENANT_A, 'device-sealed', [SEALED_CONTENT_CAPABILITY]);
-    const key = generateScopeKey();
+    const key = ScopeKey.generate();
     const packages = [await keyPackage(TENANT_A, sender, old, 1, key), await keyPackage(TENANT_A, sender, sealed, 1, key)];
 
     expect(await env.cloud.putScopeKeyPackages(TENANT_A, { packages })).toEqual({ stored: 2, skippedDeviceIds: ['device-old'] });
@@ -93,7 +93,7 @@ describe.skipIf(SKIP_DATAPLANE)('e2ee.key_package.available after a key package 
     const browser = await newMember();
     const revoked = await env.device(TENANT_A, 'device-revoked', [SEALED_CONTENT_CAPABILITY]);
     await env.cloud.revokeDevice(TENANT_A, 'device-revoked');
-    const key = generateScopeKey();
+    const key = ScopeKey.generate();
     const packages = [await keyPackage(TENANT_A, sender, browser, 1, key), await keyPackage(TENANT_A, sender, revoked, 1, key)];
 
     expect(await env.cloud.putScopeKeyPackages(TENANT_A, { packages })).toEqual({ stored: 2, skippedDeviceIds: [] });
@@ -105,7 +105,7 @@ describe.skipIf(SKIP_DATAPLANE)('e2ee.key_package.available after a key package 
     const sender = await newMember();
     const retiring = await env.device(TENANT_A, 'device-retiring', [SEALED_CONTENT_CAPABILITY]);
     const kept = await env.device(TENANT_A, 'device-kept', [SEALED_CONTENT_CAPABILITY]);
-    const key = generateScopeKey();
+    const key = ScopeKey.generate();
     const packages = [await keyPackage(TENANT_A, sender, retiring, 1, key), await keyPackage(TENANT_A, sender, kept, 1, key)];
     // The revoke lands after the notice's capability check, as the first notice reaches the mailbox.
     const append = env.base.core.mailbox.append.bind(env.base.core.mailbox);

@@ -10,15 +10,14 @@ import {
   type MemberKeys,
   type ScopeKeyPackage,
   type SealedCategory,
+  ScopeKey,
   PairingVerification,
   createMemberKeyBundle,
   generateMemberKeyRecord,
-  generateScopeKey,
   memberChainEntryHash,
   openMemberKeyRecord,
   openScopeKeyPackage,
   parseMemberKeyBundle,
-  sealScopeKeyPackage,
   signMemberChainEntry,
 } from '@byok-sdk/wire/sealed-payload';
 import type { E2eeTestHost } from './e2ee-test-host';
@@ -91,9 +90,9 @@ export class E2eeWebClient {
   async putScope(
     scopeId: string,
     members: readonly MemberKeyBundleV1[],
-    options: { readonly epoch?: number; readonly scopeKey?: Uint8Array; readonly categories?: readonly SealedCategory[] } = {},
-  ): Promise<Uint8Array> {
-    const scopeKey = options.scopeKey ?? generateScopeKey();
+    options: { readonly epoch?: number; readonly scopeKey?: ScopeKey; readonly categories?: readonly SealedCategory[] } = {},
+  ): Promise<ScopeKey> {
+    const scopeKey = options.scopeKey ?? ScopeKey.generate();
     const ids = [this.member.memberId, ...members.map((member) => member.memberId)].sort();
     await this.append('scope-policy', { scopeId, categories: options.categories ?? ['task-input', 'task-output'], members: ids });
     this.host.clientPutPackages(...await Promise.all(members.map((member) => this.sealPackage(scopeId, member, scopeKey, options.epoch))));
@@ -101,16 +100,14 @@ export class E2eeWebClient {
   }
 
   /** One key package of `scopeKey`, from this client to `recipient`. */
-  sealPackage(scopeId: string, recipient: MemberKeyBundleV1, scopeKey: Uint8Array, epoch = 1): Promise<ScopeKeyPackage> {
-    return sealScopeKeyPackage({
-      scopeKey, tenantId: this.tenantId, scopeId, epoch,
-      recipient: { memberId: recipient.memberId, kemPublicJwk: recipient.kemPublicJwk, kemEpoch: recipient.kemEpoch },
-      sender: { signingPublicJwk: this.keys.signing.publicJwk, signingPrivateKey: this.keys.signing.privateKey },
+  sealPackage(scopeId: string, recipient: MemberKeyBundleV1, scopeKey: ScopeKey, epoch = 1): Promise<ScopeKeyPackage> {
+    return scopeKey.wrap({ tenantId: this.tenantId, scopeId, epoch }, recipient, {
+      signingPublicJwk: this.keys.signing.publicJwk, signingPrivateKey: this.keys.signing.privateKey,
     });
   }
 
   /** Open this client's package of one scope epoch, sealed by `sender`; it throws when there is none or it does not open. */
-  async openPackage(scopeId: string, epoch: number, sender: MemberKeyBundleV1): Promise<Uint8Array> {
+  async openPackage(scopeId: string, epoch: number, sender: MemberKeyBundleV1): Promise<ScopeKey> {
     const pkg = this.host.packages.find((stored) => stored.scopeId === scopeId && stored.epoch === epoch && stored.recipient === this.member.memberId);
     const opened = await openScopeKeyPackage({
       package: pkg,

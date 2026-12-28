@@ -15,8 +15,11 @@ export type {
   SealedContentHeaderV2,
   SealedContentOpenFailure,
 } from './sealed-content.js';
-export { deriveScopeKeyId, generateScopeKey, openScopeKeyPackage, sealScopeKeyPackage } from './scope-key.js';
+export { ScopeKey, openScopeKeyPackage } from './scope-key.js';
 export type {
+  KemRecipient,
+  MemberSigner,
+  ScopeEpoch,
   ScopeKeyPackage,
   ScopeKeyPackageOpenResult,
 } from './scope-key.js';

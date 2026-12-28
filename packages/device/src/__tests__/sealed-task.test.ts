@@ -12,7 +12,7 @@ import v8 from 'node:v8';
 import vm from 'node:vm';
 import {
   type SealedCategory,
-  generateScopeKey,
+  ScopeKey,
   openSealedContent,
 } from '@byok-sdk/wire/sealed-payload';
 import { type Envelope, type TaskSealing, createEnvelope, decodeEnvelope, encodeEnvelope } from '@byok-sdk/wire';
@@ -40,7 +40,7 @@ const FRESH_OFFER = { session: { mode: 'fresh' as const }, egressPolicy: DEFAULT
 
 /** A keyring whose sealing key waits for `gate`, so a test can hold a seal open. */
 class GatedKeyring implements SealedScopeKeyring {
-  readonly scopeKey = generateScopeKey();
+  readonly scopeKey = ScopeKey.generate();
   gate: Promise<void> = Promise.resolve();
   /** The key is gone, as after a stale epoch. */
   lost = false;

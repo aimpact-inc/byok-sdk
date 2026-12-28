@@ -19,7 +19,7 @@ import { z } from 'zod';
 import { canonicalizeJsonBytes } from '../attestation.js';
 import { safeParseTotal } from '../total-parse.js';
 import { copy, decodeBase64Url, encodeBase64Url, hex, invalidInput, randomBytes, sha256, base64UrlBytes, type Bytes } from './primitives.js';
-import { SEALED_SALT_BYTES, deriveScopeKeyId, deriveSealedContentKey } from './scope-key.js';
+import { SEALED_SALT_BYTES, deriveSealedContentKey, type ScopeKey } from './scope-key.js';
 import {
   AEAD_TAG_BYTES,
   PositiveIntegerSchema,
@@ -93,7 +93,7 @@ export function sealedBlobAad(header: SealedContentHeaderV2, binding: SealedBind
  * must be the ones of the outer content that will carry the BlobRef.
  */
 export interface SealBlobInput {
-  readonly scopeKey: Uint8Array;
+  readonly scopeKey: ScopeKey;
   readonly scope: { readonly id: string; readonly epoch: number };
   readonly chainHead: { readonly seq: number; readonly hash: string };
   readonly sender: string;
@@ -139,7 +139,7 @@ export async function sealBlobWithRandomness(input: SealBlobInput, randomness: S
     v: SEALED_CONTENT_VERSION,
     suite: SEALED_CONTENT_SUITE,
     category: input.category,
-    scope: { id: input.scope.id, epoch: input.scope.epoch, keyId: await deriveScopeKeyId(input.scopeKey) },
+    scope: { id: input.scope.id, epoch: input.scope.epoch, keyId: await input.scopeKey.id() },
     chainHead: { seq: input.chainHead.seq, hash: input.chainHead.hash },
     sender: input.sender,
   });
@@ -165,7 +165,7 @@ export interface OpenSealedBlobInput {
   readonly header: SealedContentHeaderV2;
   /** The binding the outer content opened under. */
   readonly binding: SealedBinding;
-  readonly scopeKey: Uint8Array;
+  readonly scopeKey: ScopeKey;
   /** The receiver derives it from where it found the BlobRef, never from a table. */
   readonly fieldPath: string;
   /** From the opened outer plaintext. Its shape is still checked here. */
@@ -200,7 +200,7 @@ export async function openSealedBlob(input: OpenSealedBlobInput): Promise<Sealed
     return failure('sealed_open_failed');
   }
   if ((await contentHashOf(input.ciphertext)) !== input.contentHash) return failure('sealed_open_failed');
-  if ((await deriveScopeKeyId(input.scopeKey)) !== header.data.scope.keyId) return failure('sealed_key_unavailable');
+  if ((await input.scopeKey.id()) !== header.data.scope.keyId) return failure('sealed_key_unavailable');
   const { salt, nonce, paddedLength } = params.data;
   if (input.ciphertext.byteLength !== paddedLength + AEAD_TAG_BYTES) return failure('sealed_open_failed');
 

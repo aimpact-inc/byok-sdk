@@ -1,15 +1,15 @@
 import { readFileSync } from 'node:fs';
-import { openSealedContent } from '@byok-sdk/wire/sealed-payload';
+import { ScopeKey, openSealedContent } from '@byok-sdk/wire/sealed-payload';
 import type { AgentRef, TaskSealing } from '@byok-sdk/wire';
 import { describe, expect, it } from 'vitest';
 import { routineTemplateBinding, type RoutineRef, type SealedTaskInput } from '../../execution-core/sealed-routine';
 import { sealRoutineTemplate } from './sealed-routine.test-support';
-import { goldenSigningKey, sealSigner } from '../../../../wire/src/__tests__/support/seal-signer';
+import { corpusScopeKey, goldenSigningKey, sealSigner } from '../../../../wire/src/__tests__/support/seal-signer';
 
 const SIGNER = await sealSigner();
 
 // The golden corpus seals its routine lines with this scope key, in tenant `tenant-golden` (cloud sealed-payload-wire test).
-const CORPUS_SCOPE_KEY = Uint8Array.from({ length: 32 }, (_, index) => index + 1);
+const CORPUS_SCOPE_KEY = await corpusScopeKey();
 const CORPUS_TENANT = 'tenant-golden';
 const MAX = 2 * 1024 * 1024;
 type Line = { payload: { routineRef?: RoutineRef; agentRef: AgentRef; sealing: TaskSealing; sealed: SealedTaskInput } };
@@ -28,7 +28,7 @@ function open(sealed: SealedTaskInput, binding: ReturnType<typeof routineTemplat
 const sealing: TaskSealing = { scopeId: 'scope-1', epoch: 3, categories: ['task-input'] };
 const routineRef: RoutineRef = { routineId: 'routine-1', definitionVersion: 2, notAfter: '2026-12-31T00:00:00.000Z' };
 const agentRef: AgentRef = { agentId: 'main', profileRevision: '4' };
-const scopeKey = Uint8Array.from({ length: 32 }, (_, index) => 255 - index);
+const scopeKey = ScopeKey.generate();
 const member = { tenantId: 'product:p', scopeKey, sealing, chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` }, sender: SIGNER };
 
 describe('the member side of a sealed routine (#953)', () => {

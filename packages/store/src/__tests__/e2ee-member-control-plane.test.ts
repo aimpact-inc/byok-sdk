@@ -13,7 +13,7 @@ import {
   type MemberChainEntryV1,
   applyMemberChainEntries,
   emptyMemberChainState,
-  generateScopeKey,
+  ScopeKey,
 } from '@byok-sdk/wire/sealed-payload';
 import { MAX_APPENDED_ENTRIES } from '@byok-sdk/wire';
 import { E2EE_SCOPE_ID_MAX_LENGTH, pairDeviceDigest } from '@byok-sdk/wire/internal';
@@ -230,7 +230,7 @@ describe.skipIf(SKIP_DATAPLANE)('E2EE member control plane', () => {
     const { cloud } = await setup();
     const sender = await newMember();
     const device = await newMember('device-1');
-    const key = generateScopeKey();
+    const key = ScopeKey.generate();
     const first = await keyPackage(TENANT_A, sender, sender, 1, key);
     const second = await keyPackage(TENANT_A, sender, device, 1, key);
     expect(await cloud.putScopeKeyPackages(TENANT_A, { packages: [first, second] })).toEqual({ stored: 2, skippedDeviceIds: [] });

@@ -5,19 +5,18 @@ import {
   type MemberChainOp,
   type MemberChainState,
   type MemberKeyBundleV1,
+  ScopeKey,
   PairingVerification,
   SealedContentHeaderV2Schema,
   applyMemberChainEntries,
   createMemberKeyBundle,
   emptyMemberChainState,
-  generateScopeKey,
   memberApprovalCode,
   memberChainEntryHash,
   openScopeKeyPackage,
   openSealedContent,
   parseMemberKeyBundle,
   sealContent,
-  sealScopeKeyPackage,
   signMemberChainEntry,
   verifyMemberChainFromAnchor,
 } from '@byok-sdk/wire/sealed-payload';
@@ -169,12 +168,12 @@ export class BrowserMember {
     if (!state.members.has(this.member.memberId)) refuse('member_revoked');
     const members = [...state.members.keys()].sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
     await this.#append('scope-policy', { scopeId, categories: ['task-input', 'task-output'], members });
-    const key = generateScopeKey();
+    const key = ScopeKey.generate();
     try {
-      const packages = await Promise.all(members.map(id => sealScopeKeyPackage({ scopeKey: key, tenantId: this.tenant, scopeId, epoch,
-        recipient: this.#state.members.get(id)!, sender: { signingPublicJwk: this.signing.publicJwk, signingPrivateKey: this.signing.privateKey } })));
+      const packages = await Promise.all(members.map(id => key.wrap({ tenantId: this.tenant, scopeId, epoch },
+        this.#state.members.get(id)!, { signingPublicJwk: this.signing.publicJwk, signingPrivateKey: this.signing.privateKey })));
       await this.host.putScopeKeyPackages(this.tenant, { packages });
-    } finally { key.fill(0); }
+    } finally { key.wipe(); }
   }
   async revoke(memberId: string): Promise<void> {
     await this.refresh();
@@ -210,9 +209,9 @@ export class BrowserMember {
         sealing: { ...sealing, categories: [...sealing.categories] }, sealed: { ...header, category: 'task-input',
           ciphertext: base64Url(ciphertext) } } });
       return { taskId, sha256: await sha256(new TextEncoder().encode(canary)) };
-    } finally { key.fill(0); }
+    } finally { key.wipe(); }
   }
-  async #scopeKey(state: MemberChainState, scopeId: string, epoch: number, keyId?: string): Promise<Uint8Array> {
+  async #scopeKey(state: MemberChainState, scopeId: string, epoch: number, keyId?: string): Promise<ScopeKey> {
     const { packages } = await this.host.readScopeKeyPackages(this.tenant, { scopeId, epoch, recipient: this.member.memberId });
     const policy = state.scopes.get(scopeId);
     const pkg = packages.find(p => (keyId === undefined || p.keyId === keyId) && state.members.has(p.sender) && policy?.members.includes(p.sender));
@@ -248,7 +247,7 @@ export class BrowserMember {
       || !policy.members.includes(header.sender) || !state.members.has(header.sender) || state.shredded.has(header.scope.id)) refuse('scope_not_authorized');
     const chainEntry = (await this.#entries())[header.chainHead.seq - 1];
     if (!chainEntry || await chainHash(chainEntry) !== header.chainHead.hash) refuse('terminal_chain_head_invalid');
-    let scopeKey: Uint8Array | undefined;
+    let scopeKey: ScopeKey | undefined;
     try {
       const bytes = ciphertext === undefined ? await this.host.ciphertext(this.tenant, taskId)
         : Uint8Array.from(atob(ciphertext.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
@@ -265,6 +264,6 @@ export class BrowserMember {
       const hash = await sha256(new TextEncoder().encode(document.text));
       if (hash !== expectedHash) refuse('canary_hash_mismatch');
       return { result: 'PASS', sha256: hash, chainLength: this.chainLength };
-    } finally { scopeKey?.fill(0); }
+    } finally { scopeKey?.wipe(); }
   }
 }

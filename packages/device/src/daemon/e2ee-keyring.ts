@@ -60,12 +60,11 @@ import {
   type ScopeKeyPackageOpenResult,
   type SealedCategory,
   type SealedContentHeaderV2,
+  ScopeKey,
   applyMemberChainEntries,
   createMemberKeyBundle,
-  generateScopeKey,
   memberChainScopeRecipients,
   openScopeKeyPackage,
-  sealScopeKeyPackage,
   signMemberChainEntry,
 } from '@byok-sdk/wire/sealed-payload';
 import type { DeviceMemberRecords, MemberChainPoint } from './device-member-custody.js';
@@ -83,8 +82,8 @@ const MAX_ROTATION_ROUNDS = 3;
  */
 const KEM_REWRAP_MAX_EPOCHS = 256 * E2EE_SCOPE_KEY_PACKAGE_PAGE_MAX;
 
-export interface ScopeKey {
-  readonly scopeKey: Uint8Array;
+export interface OpenedScopeKey {
+  readonly scopeKey: ScopeKey;
   readonly keyId: string;
   /** Member id of the member that sealed the package. */
   readonly sender: string;
@@ -99,7 +98,7 @@ export type ScopeKeyFetchFailure =
   | Extract<ScopeKeyPackageOpenResult, { ok: false }>['reason'];
 
 export type ScopeKeyFetchResult =
-  | { readonly ok: true; readonly key: ScopeKey }
+  | { readonly ok: true; readonly key: OpenedScopeKey }
   | { readonly ok: false; readonly reason: ScopeKeyFetchFailure };
 
 type P256PublicJwk = MemberKeyBundleV1['signingPublicJwk'];
@@ -168,7 +167,7 @@ function signingKey({ keys }: DeviceMemberSession): SealingKey['sender'] {
 
 export class DeviceMemberKeyring implements SealedScopeKeyring {
   #session: DeviceMemberSession | undefined;
-  readonly #keys = new Map<string, ScopeKey>();
+  readonly #keys = new Map<string, OpenedScopeKey>();
   readonly #policies = new Map<string, PolicyVersion[]>();
   readonly #removals: Array<{ readonly seq: number; readonly memberId: string }> = [];
   /** The KEM key rotations of verified entries. */
@@ -204,7 +203,7 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
   }
 
   /** The opened key of one scope epoch, if this run holds it and the scope and its sender are still usable. */
-  cached(scopeId: string, epoch: number): ScopeKey | undefined {
+  cached(scopeId: string, epoch: number): OpenedScopeKey | undefined {
     const key = this.#keys.get(keyOf(scopeId, epoch));
     return key !== undefined && this.#session !== undefined && this.#scopeFailure(this.#session, scopeId, key.sender) === undefined ? key : undefined;
   }
@@ -234,7 +233,7 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
    * cannot zero them.
    */
   async #fetch(scopeId: string, epoch: number, copy: boolean): Promise<ScopeKeyFetchResult> {
-    const own = (key: ScopeKey): ScopeKey => (copy ? { ...key, scopeKey: key.scopeKey.slice() } : key);
+    const own = (key: OpenedScopeKey): OpenedScopeKey => (copy ? { ...key, scopeKey: key.scopeKey.copy() } : key);
     await this.catchUp();
     const session = this.#session;
     if (session === undefined) return { ok: false, reason: 'member_lost' };
@@ -260,7 +259,7 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
     const current = this.#session;
     const lost = current === undefined ? 'member_lost' : this.#scopeFailure(current, scopeId, sender.memberId);
     if (raced !== undefined || lost !== undefined) {
-      opened.scopeKey.fill(0);
+      opened.scopeKey.wipe();
       return raced !== undefined ? { ok: true, key: own(raced) } : { ok: false, reason: lost! };
     }
     const key = { scopeKey: opened.scopeKey, keyId: opened.keyId, sender: sender.memberId };
@@ -281,9 +280,9 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
    * (E2d-e3). A catch-up zeroes the cached bytes, so an open or seal in
    * flight keeps its own.
    */
-  async openingKey(scope: { readonly id: string; readonly epoch: number }): Promise<Uint8Array | undefined> {
+  async openingKey(scope: { readonly id: string; readonly epoch: number }): Promise<ScopeKey | undefined> {
     const known = this.cached(scope.id, scope.epoch);
-    if (known !== undefined) return known.scopeKey.slice();
+    if (known !== undefined) return known.scopeKey.copy();
     const result = await this.#fetch(scope.id, scope.epoch, true);
     if (result.ok) return result.key.scopeKey;
     this.options.log(`no scope key for epoch ${scope.epoch} of scope ${JSON.stringify(scope.id)} (${result.reason})`);
@@ -379,7 +378,7 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
     const current = this.#session;
     const point = this.#fresh.get(scopeId)?.get(epoch);
     if (current === undefined || point === undefined || this.#scope(current, scopeId) === undefined || this.#stale(scopeId, epoch, point.seq, current.state.head!.seq)) {
-      key.fill(0);
+      key.wipe();
       return undefined;
     }
     const now = current.state.head!;
@@ -410,19 +409,16 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
     const epoch = await this.#nextEpoch(scopeId, minEpoch);
     if (epoch === undefined) return;
     const sender = signingKey(session);
-    const scopeKey = generateScopeKey();
+    const scopeKey = ScopeKey.generate();
     try {
-      const packages = await Promise.all(recipients.map((recipient) => sealScopeKeyPackage({
-        scopeKey, tenantId: this.options.tenantId, scopeId, epoch,
-        recipient: { memberId: recipient.memberId, kemPublicJwk: recipient.kemPublicJwk, kemEpoch: recipient.kemEpoch }, sender,
-      })));
+      const packages = await Promise.all(recipients.map((recipient) => scopeKey.wrap({ tenantId: this.options.tenantId, scopeId, epoch }, recipient, sender)));
       // The Host takes at most this many per put; the epoch is fresh only after every put.
       for (let at = 0; at < packages.length; at += E2EE_SCOPE_KEY_PACKAGE_PUT_MAX) {
         await this.options.client.putKeyPackages(packages.slice(at, at + E2EE_SCOPE_KEY_PACKAGE_PUT_MAX), this.#requestSignal());
       }
       const current = this.#session;
       if (current === undefined || this.#scopeFailure(current, scopeId) !== undefined) {
-        scopeKey.fill(0);
+        scopeKey.wipe();
         return;
       }
       // The notice of this device's own package may have cached this epoch's key during the puts.
@@ -434,7 +430,7 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
       points.set(epoch, { seq: head.seq, hash: head.hash });
       this.options.log(`rotated scope ${JSON.stringify(scopeId)} to epoch ${epoch} for ${recipients.length} members`);
     } catch (error) {
-      scopeKey.fill(0);
+      scopeKey.wipe();
       // Zero a key the notice cached for the abandoned epoch. A notice may cache it again; no seal uses it without a freshness point.
       this.#drop(keyOf(scopeId, epoch));
       const code = error instanceof E2eeMemberClientError ? error.code : undefined;
@@ -482,7 +478,7 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
 
   /** Zero and remove the cached key at `at`, if any. */
   #drop(at: string): void {
-    this.#keys.get(at)?.scopeKey.fill(0);
+    this.#keys.get(at)?.scopeKey.wipe();
     this.#keys.delete(at);
   }
 
@@ -620,7 +616,7 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
       const rewrapped: ScopeKeyPackage[] = [];
       for (const [epoch, pkg] of found) {
         const current = await this.#openAccepted(view, scopeId, epoch, pkg, next);
-        current?.scopeKey.fill(0);
+        current?.scopeKey.wipe();
         if (current !== undefined) {
           expected.set(epoch, current.keyId);
           continue;
@@ -630,12 +626,12 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
           this.options.log(`a key package of scope ${JSON.stringify(scopeId)} is not re-wrapped: its sender is not a current member of the scope policy, or no member KEM key opens it`);
           continue;
         }
-        const sealed = await sealScopeKeyPackage({
-          scopeKey: opened.scopeKey, tenantId: this.options.tenantId, scopeId, epoch,
-          recipient: { memberId: view.member.memberId, kemPublicJwk: next.publicJwk, kemEpoch: next.epoch },
-          sender: { signingPublicJwk: signing.publicJwk, signingPrivateKey: signing.privateKey },
-        });
-        opened.scopeKey.fill(0);
+        const sealed = await opened.scopeKey.wrap(
+          { tenantId: this.options.tenantId, scopeId, epoch },
+          { memberId: view.member.memberId, kemPublicJwk: next.publicJwk, kemEpoch: next.epoch },
+          { signingPublicJwk: signing.publicJwk, signingPrivateKey: signing.privateKey },
+        );
+        opened.scopeKey.wipe();
         rewrapped.push(sealed);
         expected.set(epoch, sealed.keyId);
       }
@@ -675,14 +671,14 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
     if (missing !== undefined) return missing;
     for (const [epoch, pkg] of found) {
       const current = await this.#openAccepted(view, scopeId, epoch, pkg, next);
-      current?.scopeKey.fill(0);
+      current?.scopeKey.wipe();
       if (current !== undefined) {
         if (expected.has(epoch) && expected.get(epoch) !== current.keyId) return unverified(epoch, 'reads back under another key id');
         continue;
       }
       if (expected.has(epoch) || held.has(epoch)) return unverified(epoch, 'reads back with a key package the next KEM key does not open');
       const stale = await this.#openAccepted(view, scopeId, epoch, pkg, old);
-      stale?.scopeKey.fill(0);
+      stale?.scopeKey.wipe();
       if (stale !== undefined) return unverified(epoch, 'holds a key package that opens only with the old KEM key');
     }
     return undefined;
@@ -753,7 +749,7 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
     const rotated = new Map(this.#rotated);
     this.#session = undefined;
     this.#retired.abort();
-    for (const key of this.#keys.values()) key.scopeKey.fill(0);
+    for (const key of this.#keys.values()) key.scopeKey.wipe();
     this.#keys.clear();
     this.#fresh.clear();
     this.#rotated.clear();
@@ -805,7 +801,7 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
     // A shred drops the scope, and a policy can drop this device or the sender, or add another device: their keys go.
     for (const [at, key] of this.#keys) {
       if (this.#scopeFailure(session, at.slice(at.indexOf('\0') + 1), key.sender) !== undefined) {
-        key.scopeKey.fill(0);
+        key.scopeKey.wipe();
         this.#keys.delete(at);
       }
     }
@@ -917,7 +913,7 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
 
   #lose(message: string): void {
     this.#session = undefined;
-    for (const key of this.#keys.values()) key.scopeKey.fill(0);
+    for (const key of this.#keys.values()) key.scopeKey.wipe();
     this.#keys.clear();
     this.options.log(message);
     this.options.onLost?.();

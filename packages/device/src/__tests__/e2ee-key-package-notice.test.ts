@@ -3,6 +3,7 @@
  * journal. It keeps the row while the member resumes or a Host read fails,
  * and acknowledges every other end, a final Host answer included.
  */
+import { ScopeKey } from '@byok-sdk/wire/sealed-payload';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
@@ -124,8 +125,8 @@ describe('e2ee.key_package.available (E2d-2)', () => {
     await daemon.start();
     await memberReady(server);
     await web.append('scope-policy', { scopeId: 'scope-a', categories: ['task-input'], members: [web.member.memberId, device.memberId].sort() });
-    const pkg = await web.sealPackage('scope-a', device, new Uint8Array(32).fill(5));
-    server.e2ee.clientPutPackages({ ...pkg, sig: (await web.sealPackage('scope-a', device, new Uint8Array(32).fill(6))).sig });
+    const pkg = await web.sealPackage('scope-a', device, ScopeKey.generate());
+    server.e2ee.clientPutPackages({ ...pkg, sig: (await web.sealPackage('scope-a', device, ScopeKey.generate())).sig });
     const envelope = notice(server, 'scope-a');
     server.pushLongPollEvent(envelope);
     await vi.waitFor(async () => expect(await cursor(deviceId)).toBe(envelope.seq), { timeout: 5_000 });

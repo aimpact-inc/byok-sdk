@@ -8,6 +8,7 @@
  * would refuse the sealed fields instead, naming `submitSealedAgentExecution`. A sealed run on a device needs the hosted
  * E2EE member setup (#654), which this example does not have.
  */
+import { ScopeKey } from '@byok-sdk/wire/sealed-payload';
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { sealRoutineTemplate, template } from '@byok-sdk/example-host-execution-core/test-support';
@@ -38,7 +39,7 @@ async function sealedAction(deviceId: string, agentId: string, schedule: SealedR
   const notAfter = '2099-01-01T00:00:00.000Z';
   const sealing = { scopeId: 'scope-1', epoch: 1, categories: ['task-input' as const] };
   const agentRef = template(deviceId, agentId).payload.agentRef;
-  const sealed = await sealRoutineTemplate({ tenantId: 'tenant', scopeKey: Uint8Array.from({ length: 32 }, (_, index) => index), sealing,
+  const sealed = await sealRoutineTemplate({ tenantId: 'tenant', scopeKey: ScopeKey.generate(), sealing,
     chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` }, routineRef: { routineId, definitionVersion, notAfter },
     agentRef, instruction: sealedTestInstruction(prompt) });
   return { routineId, definitionVersion, schedule,

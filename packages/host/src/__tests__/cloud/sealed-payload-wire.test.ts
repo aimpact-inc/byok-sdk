@@ -49,14 +49,14 @@ import type { SealedAgentExecutionInput } from '../../agent-execution';
 import { handleInboundEnvelope } from '../../inbound';
 import { tenantStoresFor } from '@byok-sdk/store';
 import { TEST_HARNESSES, corpusOfferInventory, PRODUCT_ID, TENANT_A, TEST_AGENT_REF, createHarness, grantAgentHome, offerPayload } from './support/harness';
-import { goldenSigningKey, sealSigner } from '../../../../wire/src/__tests__/support/seal-signer';
+import { corpusScopeKey, goldenSigningKey, sealSigner } from '../../../../wire/src/__tests__/support/seal-signer';
 
 const SIGNER = await sealSigner();
 
 type Json = { [key: string]: unknown };
 
 /** The fixed inputs the golden sealed lines were sealed with. Test data only. */
-const GOLDEN_SCOPE_KEY = Uint8Array.from({ length: 32 }, (_, index) => index + 1);
+const GOLDEN_SCOPE_KEY = await corpusScopeKey();
 const GOLDEN_TENANT = 'tenant-golden';
 const GOLDEN_DEVICE = 'device-golden-1';
 const GOLDEN_SCOPE = { scopeId: 'scope-golden-device-1', epoch: 2 };

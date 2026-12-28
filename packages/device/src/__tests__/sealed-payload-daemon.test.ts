@@ -15,6 +15,7 @@ import {
   type MemberKeyBundleV1,
   type SealedBinding,
   type SealedCategory,
+  type ScopeKey,
   createMemberKeyBundle,
   generateMemberKeyRecord,
   openMemberKeyRecord,
@@ -75,7 +76,7 @@ const corpus = readFileSync(new URL('../../../wire/src/__tests__/golden/v9.envel
 /** The web client member and the scope key of the device scope it created. */
 interface ScopeMember {
   readonly web: E2eeWebClient;
-  readonly scopeKey: Uint8Array;
+  readonly scopeKey: ScopeKey;
 }
 
 /** The Host declares the E2EE member routes and their KEM epoch rules, so a verified member advertises sealed-content-v2. */
