@@ -1,7 +1,6 @@
 import type { Server as HttpServer } from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
-import { VERSION, createEnvelope } from '@byok-sdk/wire';
-import { BYOK_CAPABILITIES_PATH, BYOK_CHALLENGE_PATH, BYOK_PAIR_PATH, BYOK_TOKEN_PATH } from '@byok-sdk/wire/internal';
+import { VERSION, createEnvelope, BYOK_CAPABILITIES_PATH, BYOK_CHALLENGE_PATH, BYOK_PAIR_PATH, BYOK_TOKEN_PATH } from '@byok-sdk/wire';
 import { createByokServer, type ByokServer, type CreateByokServerOptions } from '../server';
 import {
   generateFakeDeviceIdentity,

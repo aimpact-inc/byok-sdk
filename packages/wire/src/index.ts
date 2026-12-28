@@ -60,6 +60,7 @@ export type {
 } from './device-assertion.js';
 export {
   APPEND_OPERATION,
+  E2eeScopeKeyPackageSchema,
   MAX_APPENDED_ENTRIES,
   MAX_CHAIN_ENTRY_BYTES,
   PUT_OPERATION,
@@ -84,6 +85,10 @@ export { redactSecrets } from './failure-reason.js';
 export type { HostOfferPlainPayload, HostOfferSealedPayload } from './host-offer-input.js';
 export {
   AgentHomeProjectionReadbackSchema,
+  BYOK_CAPABILITIES_PATH,
+  BYOK_CHALLENGE_PATH,
+  BYOK_PAIR_PATH,
+  BYOK_TOKEN_PATH,
   CHAIN_PATH,
   InputPreparationReadbackSchema,
   KEY_PACKAGES_PATH,

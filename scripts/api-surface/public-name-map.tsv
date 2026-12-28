@@ -2546,6 +2546,10 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	AgentRef	type	wire	byok_wire::v9::common::AgentRef	all	-	rename	-	-	salesko	proof: same 2 wire fields (agent_id, profile_revision)
 @byok-sdk/wire	AgentRefSchema	const	wire	-	-	-	TypeScript only	-	-	salesko	TS Zod runtime validator (Rust uses serde derives)
 @byok-sdk/wire	AskUserAction	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
+@byok-sdk/wire	BYOK_CAPABILITIES_PATH	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
+@byok-sdk/wire	BYOK_CHALLENGE_PATH	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
+@byok-sdk/wire	BYOK_PAIR_PATH	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
+@byok-sdk/wire	BYOK_TOKEN_PATH	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	BlobDownloadUrlResponse	type	wire	byok_wire::v9::http::BlobDownloadUrlResponse	all	-	rename	-	-	-	proof: same wire HTTP field (download_url)
 @byok-sdk/wire	BlobRef	type	wire	byok_wire::v9::common::BlobRef	all	-	rename	-	-	-	proof: same 5 wire fields (blob_id, content_hash, content_type, size, url)
 @byok-sdk/wire	BotTurnOutcome	interface	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
@@ -2581,6 +2585,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	E2eeMemberChainEntry	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	E2eeMemberKeyBundle	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	E2eeScopeKeyPackage	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
+@byok-sdk/wire	E2eeScopeKeyPackageSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	Envelope	type	wire	byok_wire::v9::Envelope	all	-	rename	-	-	-	proof: same wire v9 envelope JSON format
 @byok-sdk/wire	EnvelopeParseError	class	wire	byok_wire::v9::DecodeError	all	-	new shape	open	-	-	message only; Rust DecodeError names the cause (Id, Json, SeqMissing, SeqRange, TaskId, Timestamp, Version, ...)
 @byok-sdk/wire	EnvelopeValidationError	class	wire	byok_wire::v9::PayloadError	all	-	new shape	open	-	-	holds a ZodError with all issues; Rust PayloadError has one path and one typed Rule

@@ -57,16 +57,9 @@ import {
   type ClaimedExecutor,
   type InputImageBlobRef,
   VERSION,
-} from '@byok-sdk/wire';
-import {
-  AgentContentReadPayloadSchema,
   BYOK_CAPABILITIES_PATH,
-  InputImagesSchema,
-  MOST_IMAGE_BYTES,
-  byokBlobContentPath,
-  pairDeviceDigest,
-  readSteerRefusalReason,
-} from '@byok-sdk/wire/internal';
+} from '@byok-sdk/wire';
+import { AgentContentReadPayloadSchema, InputImagesSchema, MOST_IMAGE_BYTES, byokBlobContentPath, pairDeviceDigest, readSteerRefusalReason } from '@byok-sdk/wire/internal';
 import { LiveProgressBuffer } from './live-progress.js';
 import { TaskEventRelay } from './relay.js';
 import { toMachineInfo, toTaskResult, toTaskSnapshot, taskStateOf } from './snapshot.js';

@@ -6,7 +6,7 @@
  * {@link E2eeMemberStore}.
  */
 import type { TenantId } from '@byok-sdk/kernel';
-import { type JsonValue } from '@byok-sdk/wire';
+import { type JsonValue, E2eeScopeKeyPackageSchema } from '@byok-sdk/wire';
 import { canonicalizeJson } from '@byok-sdk/wire/internal';
 import {
   type E2eeClientPairingMac,
@@ -18,17 +18,7 @@ import {
   MAX_CHAIN_ENTRY_BYTES,
   requiredReceiverCapabilities,
 } from '@byok-sdk/wire';
-import {
-  E2EE_MEMBER_CHAIN_READ_MAX_ENTRIES,
-  E2EE_SCOPE_ID_MAX_LENGTH,
-  E2EE_SCOPE_KEY_PACKAGE_PAGE_MAX,
-  E2EE_SCOPE_KEY_PACKAGE_PUT_MAX,
-  E2eeClientPairingMacSchema,
-  E2eeMemberChainEntrySchema,
-  E2eeMemberKeyBundleSchema,
-  E2eeMemberKeyRegisterRequestSchema,
-  E2eeScopeKeyPackageSchema,
-} from '@byok-sdk/wire/internal';
+import { E2EE_MEMBER_CHAIN_READ_MAX_ENTRIES, E2EE_SCOPE_ID_MAX_LENGTH, E2EE_SCOPE_KEY_PACKAGE_PAGE_MAX, E2EE_SCOPE_KEY_PACKAGE_PUT_MAX, E2eeClientPairingMacSchema, E2eeMemberChainEntrySchema, E2eeMemberKeyBundleSchema, E2eeMemberKeyRegisterRequestSchema } from '@byok-sdk/wire/internal';
 import { z } from 'zod';
 import { PAIRING_CODE_TTL_MS } from '../auth/plane.js';
 import {

@@ -21,11 +21,8 @@ import {
   signMemberChainEntry,
 } from '@byok-sdk/wire/sealed-payload';
 import { verifyMemberChainEntry } from '../../../wire/src/sealed-payload/member-chain.js';
-import {
-  E2eeMemberChainEntrySchema,
-  E2eeMemberKeyBundleSchema,
-  E2eeScopeKeyPackageSchema,
-} from '@byok-sdk/wire/internal';
+import { E2eeScopeKeyPackageSchema } from '@byok-sdk/wire';
+import { E2eeMemberChainEntrySchema, E2eeMemberKeyBundleSchema } from '@byok-sdk/wire/internal';
 import { describe, expect, it } from 'vitest';
 
 type Jwk = MemberKeyBundleV1['signingPublicJwk'];

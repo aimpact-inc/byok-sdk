@@ -72,7 +72,7 @@ Third-party dependencies and code-generation evidence follow static dependency e
 | `@byok-sdk/wire/constants` | Portable wire version and capability constants (zero Zod) | — | forbidden | 10519 B |
 | `@byok-sdk/wire/crypto` | Portable WebCrypto Ed25519/HPKE/SHA-256 primitives (zero Zod) | — | forbidden | 61834 B |
 | `@byok-sdk/wire/direct-channel` | Portable direct-channel E2EE handshake and transport framing (zero Zod) | — | forbidden | 149805 B |
-| `@byok-sdk/wire/internal` | Names that only the other SDK packages use | `@cfworker/json-schema`, `zod` | allowed | 188457 B |
+| `@byok-sdk/wire/internal` | Names that only the other SDK packages use | `@cfworker/json-schema`, `zod` | allowed | 188352 B |
 | `@byok-sdk/wire/package.json` | Package metadata | — | forbidden | 2270 B |
 | `@byok-sdk/wire/sealed-payload` | Portable sealed task-payload schemas and encryption helpers | `zod` | allowed | 115201 B |
 | `@byok-sdk/worker` | Coding-agent worker adapters composition, runtime environment builder, and native asset helpers | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 1212272 B |

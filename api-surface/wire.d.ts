@@ -48,6 +48,10 @@
 //   AgentRef -> dist/messages-common.d.ts
 //   AgentRefSchema -> dist/messages-common.d.ts
 //   AskUserAction -> dist/bot-turn-outcome.d.ts
+//   BYOK_CAPABILITIES_PATH -> dist/http-api.d.ts
+//   BYOK_CHALLENGE_PATH -> dist/http-api.d.ts
+//   BYOK_PAIR_PATH -> dist/http-api.d.ts
+//   BYOK_TOKEN_PATH -> dist/http-api.d.ts
 //   BlobDownloadUrlResponse -> dist/http-api.d.ts
 //   BlobRef -> dist/blob.d.ts
 //   BotTurnOutcome -> dist/bot-turn-outcome.d.ts
@@ -83,6 +87,7 @@
 //   E2eeMemberChainEntry -> dist/e2ee-member.d.ts
 //   E2eeMemberKeyBundle -> dist/e2ee-member.d.ts
 //   E2eeScopeKeyPackage -> dist/e2ee-member.d.ts
+//   E2eeScopeKeyPackageSchema -> dist/e2ee-member.d.ts
 //   Envelope -> dist/envelope.d.ts
 //   EnvelopeParseError -> dist/errors.d.ts
 //   EnvelopeValidationError -> dist/errors.d.ts
@@ -1713,7 +1718,6 @@ export declare const E2eeMemberChainEntrySchema: z.ZodObject<{
     sig: z.ZodString;
 }, z.core.$strict>;
 export type E2eeMemberChainEntry = z.infer<typeof E2eeMemberChainEntrySchema>;
-// support
 export declare const E2eeScopeKeyPackageSchema: z.ZodObject<{
     v: z.ZodLiteral<2>;
     tenantId: z.ZodString;
@@ -2361,6 +2365,10 @@ export declare const InputPreparationReadbackSchema: z.ZodObject<{
     completedAt: z.ZodOptional<z.ZodISODateTime>;
 }, z.core.$strict>;
 export type InputPreparationReadback = z.infer<typeof InputPreparationReadbackSchema>;
+export declare const BYOK_PAIR_PATH = "/byok/pair";
+export declare const BYOK_CHALLENGE_PATH = "/byok/challenge";
+export declare const BYOK_TOKEN_PATH = "/byok/token";
+export declare const BYOK_CAPABILITIES_PATH = "/byok/capabilities";
 export declare const MEMBER_KEY_PATH = "/byok/e2ee/member-key";
 export declare const CHAIN_PATH = "/byok/e2ee/chain";
 export declare const KEY_PACKAGES_PATH = "/byok/e2ee/key-packages";
@@ -2383,13 +2391,13 @@ export type { AgentMemoryStartRefusal } from './capability-constants.js';
 export { createEnvelope, decodeEnvelope, encodeEnvelope, parseMessage } from './codec.js';
 export { DEVICE_ASSERTION_MAX_TTL_MS, DEVICE_ASSERTION_SCHEMA_ID, TASK_ASSERTION_SCHEMA_ID, deviceAssertionSigningInput, taskAssertionSigningInput, } from './device-assertion.js';
 export type { DeviceAssertionClaims, DeviceAssertionDeviceRow, DeviceAssertionEnvelopeV1, DeviceAssertionVerifier, TaskAssertionAgentRef, TaskAssertionClaims, TaskAssertionEnvelopeV1, } from './device-assertion.js';
-export { APPEND_OPERATION, MAX_APPENDED_ENTRIES, MAX_CHAIN_ENTRY_BYTES, PUT_OPERATION, REGISTER_OPERATION, } from './e2ee-member.js';
+export { APPEND_OPERATION, E2eeScopeKeyPackageSchema, MAX_APPENDED_ENTRIES, MAX_CHAIN_ENTRY_BYTES, PUT_OPERATION, REGISTER_OPERATION, } from './e2ee-member.js';
 export type { E2eeClientPairingMac, E2eeKeyPackageAvailablePayload, E2eeMemberChainEntry, E2eeMemberKeyBundle, E2eeScopeKeyPackage, } from './e2ee-member.js';
 export type { Envelope } from './envelope.js';
 export { EnvelopeParseError, EnvelopeValidationError, ProtocolError, ProtocolNegotiationError, UnknownMessageTypeError, } from './errors.js';
 export { redactSecrets } from './failure-reason.js';
 export type { HostOfferPlainPayload, HostOfferSealedPayload } from './host-offer-input.js';
-export { AgentHomeProjectionReadbackSchema, CHAIN_PATH, InputPreparationReadbackSchema, KEY_PACKAGES_PATH, MAX_BODY, MAX_MESSAGES, MEMBER_KEY_PATH, MessagesSendRequestSchema, PAIRING_MAC_PATH, } from './http-api.js';
+export { AgentHomeProjectionReadbackSchema, BYOK_CAPABILITIES_PATH, BYOK_CHALLENGE_PATH, BYOK_PAIR_PATH, BYOK_TOKEN_PATH, CHAIN_PATH, InputPreparationReadbackSchema, KEY_PACKAGES_PATH, MAX_BODY, MAX_MESSAGES, MEMBER_KEY_PATH, MessagesSendRequestSchema, PAIRING_MAC_PATH, } from './http-api.js';
 export type { ActivityIngress, AgentHomeProjectionCompletionRequest, AgentHomeProjectionReadback, BlobDownloadUrlResponse, ChallengeRequest, ChallengeResponse, CreateBlobResponse, DeviceNotRegisteredResponse, EventsPollResponse, InputPreparationCompletionRequest, InputPreparationReadback, MessagesSendResponse, OutboundRefusalReason, PairRequest, PairResponse, PairSupersededResponse, PairingCodeInvalidResponse, TokenResponse, } from './http-api.js';
 export { InputPreparationBindingSchema, InputPreparationContextDocumentSchema, InputPreparationModelSchema, InputPreparationOfferBindingSchema, InputPreparationRejectionReasonSchema, InputPreparationSelectionSchema, } from './input-preparation.js';
 export type { InputPreparationContextDocument, InputPreparationMessage, InputPreparationOfferBinding, InputPreparationRejectionReason, } from './input-preparation.js';

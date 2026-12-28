@@ -70,7 +70,6 @@ export {
   E2eeMemberChainEntrySchema,
   E2eeMemberKeyBundleSchema,
   E2eeMemberKeyRegisterRequestSchema,
-  E2eeScopeKeyPackageSchema,
 } from './e2ee-member.js';
 export { EnvelopeSchema, isServerToDaemonType } from './envelope.js';
 export { truncateUtf8 } from './failure-reason.js';
@@ -87,17 +86,13 @@ export {
   BYOK_BOARD_STATUS_ROUTE,
   BYOK_BOARD_STREAM_PATH,
   BYOK_BOARD_UNCLAIM_ROUTE,
-  BYOK_CAPABILITIES_PATH,
-  BYOK_CHALLENGE_PATH,
   BYOK_EVENTS_PATH,
   BYOK_INPUT_PREPARATION_COMPLETION_ROUTE,
   BYOK_INPUT_PREPARATION_STATUS_ROUTE,
   BYOK_MESSAGES_PATH,
-  BYOK_PAIR_PATH,
   BYOK_PRESENCE_PATH,
   BYOK_RECORD_ROUTE,
   BYOK_RECORDS_PATH,
-  BYOK_TOKEN_PATH,
   byokAgentHomeProjectionCompletionPath,
   byokBlobContentPath,
   byokBlobFinalizePath,

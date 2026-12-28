@@ -1,4 +1,4 @@
-import type { CapabilityFlag, HarnessInfo } from '@byok-sdk/wire';
+import type { CapabilityFlag, HarnessInfo, BYOK_CAPABILITIES_PATH } from '@byok-sdk/wire';
 import type { TaskState } from '@byok-sdk/kernel';
 import type {
   AgentContentReadPayload,
@@ -28,7 +28,6 @@ import type {
   TerminalProjectionSelection,
   ToolsetId,
 } from '@byok-sdk/wire';
-import type { BYOK_CAPABILITIES_PATH } from '@byok-sdk/wire/internal';
 import type { TenantId } from '@byok-sdk/kernel';
 import type { MaintenanceReport, RetentionPolicy, TaskAbandonCause } from '@byok-sdk/store';
 import type { TokenSigner } from './auth/tokens.js';

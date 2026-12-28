@@ -49,7 +49,7 @@ import type {
   PresenceHint,
   TenantReadiness,
 } from '@byok-sdk/store';
-import { type CapabilityDeclaration } from '@byok-sdk/wire';
+import { type CapabilityDeclaration, BYOK_CAPABILITIES_PATH, BYOK_CHALLENGE_PATH, BYOK_PAIR_PATH, BYOK_TOKEN_PATH, type E2eeScopeKeyPackageSchema } from '@byok-sdk/wire';
 import { parseCapabilityDeclaration } from '@byok-sdk/wire/internal';
 import type { StaleApprovalError, TaskApprovalRecord } from '@byok-sdk/store';
 import {
@@ -79,30 +79,7 @@ import {
   type TaskOfferPayload,
   type TaskSteerSealedPayload,
 } from '@byok-sdk/wire';
-import {
-  BYOK_AGENT_HOME_PROJECTION_COMPLETION_ROUTE,
-  BYOK_BLOBS_PATH,
-  BYOK_BLOB_CONTENT_ROUTE,
-  BYOK_BLOB_FINALIZE_ROUTE,
-  BYOK_BLOB_URL_ROUTE,
-  BYOK_BOARD_CLAIM_ROUTE,
-  BYOK_BOARD_PATH,
-  BYOK_BOARD_STATUS_ROUTE,
-  BYOK_BOARD_STREAM_PATH,
-  BYOK_BOARD_UNCLAIM_ROUTE,
-  BYOK_CAPABILITIES_PATH,
-  BYOK_CHALLENGE_PATH,
-  BYOK_EVENTS_PATH,
-  BYOK_INPUT_PREPARATION_COMPLETION_ROUTE,
-  BYOK_INPUT_PREPARATION_STATUS_ROUTE,
-  BYOK_MESSAGES_PATH,
-  BYOK_PAIR_PATH,
-  BYOK_PRESENCE_PATH,
-  BYOK_RECORDS_PATH,
-  BYOK_RECORD_ROUTE,
-  BYOK_TOKEN_PATH,
-  type E2eeScopeKeyPackageSchema,
-} from '@byok-sdk/wire/internal';
+import { BYOK_AGENT_HOME_PROJECTION_COMPLETION_ROUTE, BYOK_BLOBS_PATH, BYOK_BLOB_CONTENT_ROUTE, BYOK_BLOB_FINALIZE_ROUTE, BYOK_BLOB_URL_ROUTE, BYOK_BOARD_CLAIM_ROUTE, BYOK_BOARD_PATH, BYOK_BOARD_STATUS_ROUTE, BYOK_BOARD_STREAM_PATH, BYOK_BOARD_UNCLAIM_ROUTE, BYOK_EVENTS_PATH, BYOK_INPUT_PREPARATION_COMPLETION_ROUTE, BYOK_INPUT_PREPARATION_STATUS_ROUTE, BYOK_MESSAGES_PATH, BYOK_PRESENCE_PATH, BYOK_RECORDS_PATH, BYOK_RECORD_ROUTE } from '@byok-sdk/wire/internal';
 import type { SteerRejectedError } from './steer-control.js';
 import { createAuthPlane, PAIRING_CODE_PRODUCT_ID_MAX_LENGTH, type AuthPlane } from './auth/plane.js';
 import type { TokenSigner } from './auth/tokens.js';
