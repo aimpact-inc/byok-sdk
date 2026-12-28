@@ -141,10 +141,10 @@ function fixture(t) {
   };
 }
 
-// Drops `name` from an `export { ... } from` list, as a removed public
-// re-export shows up in the golden.
+// Drops the `export { name } from` line, as a removed public re-export shows up
+// in the golden.
 function removeExport(text, name) {
-  return text.replace(new RegExp(`^(export \\{[^}\\n]*?)\\b${name}, `, 'm'), '$1');
+  return text.replace(new RegExp(`^export \\{ ${name} \\} from .*\\n`, 'm'), '');
 }
 
 test('an unchanged tree passes and the snapshot is deterministic', (t) => {
@@ -390,11 +390,11 @@ test('entries cannot cover unchanged items, repeat an item, or carry unknown fie
   const item = 'export:@byok-sdk/wire#DEVICE_PROOF_HEADER';
   const base = { impact: 'breaking', summary: 'x', migration: `${DOC}#removed-export` };
   f.entries([
-    { id: 'a', ...base, items: [item, 'export:@byok-sdk/wire#DEVICE_PROOF_DOMAIN_PREFIX'] },
+    { id: 'a', ...base, items: [item, 'export:@byok-sdk/wire#encodeEnvelope'] },
     { id: 'b', ...base, items: [item], note: 'extra' },
   ]);
   const output = f.gate().output;
-  assert.match(output, /entry a: export:@byok-sdk\/wire#DEVICE_PROOF_DOMAIN_PREFIX did not change since \S+; remove it/);
+  assert.match(output, /entry a: export:@byok-sdk\/wire#encodeEnvelope did not change since \S+; remove it/);
   assert.match(output, /entry b: .* is already covered by entry a/);
   assert.match(output, /entry b: unknown field note/);
 });

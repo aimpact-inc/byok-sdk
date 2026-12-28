@@ -15,7 +15,7 @@ const { join } = await import('node:path');
 const { execFile } = await import('node:child_process');
 const { promisify } = await import('node:util');
 const { spawnOwnedLineProcess } = await import(
-  '@byok-sdk/platform'
+  '@byok-sdk/platform/internal'
 );
 const { sessionCredentialRedactor } = await import(
   '../src/runtime/credential-redactor.ts'
