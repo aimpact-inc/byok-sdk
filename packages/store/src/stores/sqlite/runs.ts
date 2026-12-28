@@ -10,7 +10,6 @@ import {
   type RunId,
   type TenantId,
   deserializeRun,
-  runId as asRunId,
   runAttemptId,
   runAttemptIds,
   runQueueKey,
@@ -103,7 +102,7 @@ function readQueueFromDb(
   return {
     revision: asRevision(row.revision),
     value: {
-      holder: row.holder === null ? null : asRunId(String(row.holder)),
+      holder: row.holder === null ? null : String(row.holder) as RunId,
       last: asBigInt(row.last),
     },
   };
@@ -385,7 +384,7 @@ function readDueRunsFromDb(
   return rows.map((row) => ({
     at: asBigInt(row.at),
     tenantId: String(row.tenant_id) as TenantId,
-    runId: asRunId(String(row.id)),
+    runId: String(row.id) as RunId,
   }));
 }
 
@@ -637,12 +636,12 @@ export class SqliteRunStore extends SqliteExtensionRowStore implements RunStore 
         `SELECT id FROM runs
          WHERE tenant_id = ? AND installation = ? AND queued_at IS NOT NULL LIMIT 1`,
       ).get(tenant, installation) as { id: string } | undefined;
-      if (queued !== undefined) return asRunId(String(queued.id));
+      if (queued !== undefined) return String(queued.id) as RunId;
       const held = db.prepare(
         `SELECT holder FROM queues
          WHERE tenant_id = ? AND installation = ? AND holder IS NOT NULL LIMIT 1`,
       ).get(tenant, installation) as { holder: string } | undefined;
-      return held === undefined ? null : asRunId(String(held.holder));
+      return held === undefined ? null : String(held.holder) as RunId;
     });
   }
 }

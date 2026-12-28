@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { type AttemptId, agentId, attemptId, executor, installationId, lane, runId } from '../ids';
+import { deserializeRun, serializeRun, submitRun } from '../run';
+import { type AttemptId, type Lane, agentId, attemptId, executor, installationId, lane, runId } from '../ids';
 
 describe('IDs', () => {
   // The limits of `byok_kernel::ids`: bytes, but UTF-16 code units for an installation.
@@ -20,6 +21,16 @@ describe('IDs', () => {
       expect(() => make('a\0b')).toThrow(expect.objectContaining({ code: 'id_invalid' }));
     }
     expect(attemptId('a'.repeat(10_000))).toHaveLength(10_000);
+  });
+
+  it('loads a stored run whose lane is longer than the limit', () => {
+    const submitted = submitRun({
+      id: runId('run-1'), installation: installationId('device-1'), agent: agentId('agent-1'),
+      home: { access: 'reader', lane: 'a'.repeat(129) as Lane }, wait: 1_000n, retry: { delays: [], failures: false },
+    }, { holder: null, last: 0n }, 1n);
+    if (submitted.decision !== 'commit') throw new Error('the run was refused');
+    const run = submitted.change.runs[0]!;
+    expect(deserializeRun(serializeRun(run))).toEqual(run);
   });
 
   it('does not take one ID in the place of another', () => {

@@ -9,10 +9,11 @@
 import { ByokCoreError } from './errors.js';
 
 function checked(name: string, value: string, max = Infinity, unit = 'bytes'): string {
-  const size = unit === 'bytes' ? new TextEncoder().encode(value).length : value.length;
+  const length = unit === 'bytes' ? new TextEncoder().encode(value).length : value.length;
   // Postgres has no text with a NUL byte.
-  if (size < 1 || size > max || value.includes('\0')) {
-    throw new ByokCoreError('id_invalid', `${name} must have 1 to ${max} ${unit} and no NUL byte`);
+  if (length < 1 || length > max || value.includes('\0')) {
+    const size = max === Infinity ? 'at least 1 byte' : `1 to ${max} ${unit}`;
+    throw new ByokCoreError('id_invalid', `${name} must have ${size} and no NUL byte`);
   }
   return value;
 }
