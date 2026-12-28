@@ -457,7 +457,7 @@ function buildCanonicalOfferPayload(agent: string, requestBody: string | null): 
 }
 
 /**
- * Single source of truth for encoding kernel `RunMessage` (`offer`/`cancel`) and stamping `RunMail`
+ * Single source of truth for encoding kernel `Message` (`offer`/`cancel`) and stamping `RunMail`
  * into current-protocol wire envelopes, injected from the host layer into SQLite and Postgres `RunStore`s.
  */
 export const encodeCanonicalRunMailbox: RunMailboxEncoder = Object.freeze<RunMailboxEncoder>({

@@ -103,7 +103,7 @@ interface Dependencies {
  * and by the device routes that acknowledge inbound messages.
  */
 export function createEnqueuePaths({ root, controlPlane, options }: Dependencies) {
-  /** Rejects an already-committed task id before capability admission; resolves conditional flags once against the device row. */
+  /** Rejects an invalid or already-committed task id before capability admission; resolves conditional flags once against the device row. */
   async function resolveOfferPayload(
     tenant: TenantId,
     deviceId: string,
@@ -111,7 +111,7 @@ export function createEnqueuePaths({ root, controlPlane, options }: Dependencies
     taskId?: string,
   ): Promise<TaskOfferPayload> {
     if (taskId !== undefined) {
-      const existing = await tenantStoresFor(controlPlane(tenant), root).tasks.get(taskId);
+      const existing = await tenantStoresFor(controlPlane(tenant), root).tasks.get(attemptId(taskId));
       if (existing !== undefined) {
         if (existing.deviceId !== deviceId || !sameAgentRef(payload.agentRef, existing.agentRef)) {
           throw new ByokCloudError('agent_ref_mismatch', `Task ${taskId} already has a different durable target or Agent identity.`);
@@ -162,8 +162,7 @@ export function createEnqueuePaths({ root, controlPlane, options }: Dependencies
     agentMessageOfferBody?: string,
   ): Promise<EnqueuedOffer> {
     const stores = tenantStoresFor(controlPlane(tenant), root);
-    // Before the first write: an ID that no later step takes must not get a task.
-    const taskId = attemptId(requestedTaskId ?? `task_${options.crypto.randomUuid()}`);
+    const taskId = requestedTaskId ?? `task_${options.crypto.randomUuid()}`;
     const messageId = await taskOfferMessageId(tenant, taskId, deviceId, agentRef, bytes => options.crypto.sha256(bytes));
     const proposed = buildEnvelope(taskId, 0, messageId);
     const sealedRef = sealedCiphertextRef(proposed.payload);

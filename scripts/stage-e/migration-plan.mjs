@@ -710,6 +710,7 @@ export const packageTemplates = Object.freeze({
           platform: 'neutral',
           entry: Object.freeze(['src/index.ts', 'src/approval.ts', 'src/attempt.ts', 'src/run.ts', 'src/internal.ts']),
           splitting: true,
+          chunkSideEffectTreeshake: true,
         }),
       ]),
     }),
@@ -793,8 +794,14 @@ export const packageTemplates = Object.freeze({
         Object.freeze({
           platform: 'node',
           removeNodeProtocol: false,
-          entry: Object.freeze(['src/index.ts', 'src/testing/device-credentials.ts', 'src/internal.ts']),
+          // The last three are loaded on demand. As entries they have fixed names; the hash in the
+          // name of a chunk is another one on Windows, and entries.json pins these names.
+          entry: Object.freeze([
+            'src/index.ts', 'src/testing/device-credentials.ts', 'src/internal.ts',
+            'src/util/path-mutation-gate.ts', 'src/util/secure-dir.ts', 'src/platform/win32-job-object.ts',
+          ]),
           splitting: true,
+          chunkSideEffectTreeshake: true,
           external: Object.freeze(['koffi']),
         }),
       ]),

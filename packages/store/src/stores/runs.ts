@@ -15,7 +15,6 @@ import {
   type Run,
   type RunId,
   type TenantId,
-  runId as asRunId,
   runQueueKey,
   runWake,
 } from '@byok-sdk/kernel';
@@ -391,7 +390,7 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
     if (row === undefined) return null;
     return {
       revision: asRevision(row.revision),
-      value: { holder: row.holder === null ? null : asRunId(row.holder), last: asBigInt(row.last) },
+      value: { holder: row.holder === null ? null : row.holder as RunId, last: asBigInt(row.last) },
     };
   }
 
@@ -433,7 +432,7 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
         run,
         queue: {
           revision: asRevision(queueRow.revision),
-          value: { holder: queueRow.holder === null ? null : asRunId(queueRow.holder), last: asBigInt(queueRow.last) },
+          value: { holder: queueRow.holder === null ? null : queueRow.holder as RunId, last: asBigInt(queueRow.last) },
         },
         attempt: attemptRow === null
           ? null
@@ -550,7 +549,7 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
     return res.rows.map((row) => ({
       at: asBigInt(row.at),
       tenantId: row.tenant_id as TenantId,
-      runId: asRunId(row.id),
+      runId: row.id as RunId,
     }));
   }
 
@@ -639,6 +638,6 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
       [tenant, installation],
     );
     const id = res.rows[0]?.id;
-    return id === undefined ? null : asRunId(id);
+    return id === undefined ? null : id as RunId;
   }
 }

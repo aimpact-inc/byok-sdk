@@ -8,13 +8,12 @@
  * same read-decide-write mapping inside one database transaction.
  */
 import {
+  type AgentId,
   type Attempt,
+  type AttemptId,
   type Executor,
+  type InstallationId,
   type Report,
-  agentId,
-  attemptId,
-  executor as asExecutor,
-  installationId,
 } from '@byok-sdk/kernel';
 import { type Command, type Phase, type Refusal, decide } from '@byok-sdk/kernel/attempt';
 import {
@@ -64,14 +63,14 @@ export type StoredAttemptCommand =
 function kernelCommand(command: StoredAttemptCommand): Command {
   switch (command.type) {
     case 'claim':
-      return { type: 'claim', by: installationId(command.by), executor: asExecutor(command.executor) };
+      return { type: 'claim', by: command.by as InstallationId, executor: command.executor as Executor };
     case 'start':
-      return { type: 'start', by: installationId(command.by) };
+      return { type: 'start', by: command.by as InstallationId };
     case 'settle':
       return {
         type: 'settle',
-        by: installationId(command.by),
-        executor: command.executor === null ? null : asExecutor(command.executor),
+        by: command.by as InstallationId,
+        executor: command.executor === null ? null : command.executor as Executor,
         report: command.report,
       };
     case 'cancel':
@@ -170,8 +169,20 @@ function decideReceiptlessInstallationTerminal(
   }
 }
 
+/**
+ * A task row keeps the IDs that it was stored with, and this does not check them again. A check here
+ * could refuse the end of a stored task, and with it the revocation of its device.
+ */
+function storedIds(attempt: TaskAttempt): Pick<Attempt, 'id' | 'installation' | 'agent'> {
+  return {
+    id: attempt.taskId as AttemptId,
+    installation: attempt.deviceId as InstallationId,
+    agent: attempt.agentRef.agentId as AgentId,
+  };
+}
+
 function claimedBy(attempt: TaskAttempt): Executor | null {
-  return attempt.claimedExecutor === undefined ? null : asExecutor(attempt.claimedExecutor.id);
+  return attempt.claimedExecutor === undefined ? null : attempt.claimedExecutor.id as Executor;
 }
 
 function reconstructPhase(
@@ -352,9 +363,7 @@ export function reconstructStoredAttempt(
       : parseTerminalReceipt?.(attempt.taskId, terminalReceiptBody);
   if (terminalReceiptBody !== undefined && parsed === undefined) return undefined;
   return {
-    id: attemptId(attempt.taskId),
-    installation: installationId(attempt.deviceId),
-    agent: agentId(attempt.agentRef.agentId),
+    ...storedIds(attempt),
     phase: reconstructPhase(attempt, parsed?.report),
   };
 }
@@ -419,9 +428,7 @@ export function decideStoredAttempt(
     };
   }
   const current: Attempt = {
-    id: attemptId(attempt.taskId),
-    installation: installationId(attempt.deviceId),
-    agent: agentId(attempt.agentRef.agentId),
+    ...storedIds(attempt),
     phase: reconstructPhase(attempt, report),
   };
   const decided = decide(current, kernelCommand(command));
