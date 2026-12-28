@@ -1896,7 +1896,7 @@ export interface DeviceKeyPair {
 export declare function generateDeviceKeyPair(): Promise<DeviceKeyPair>;
 export declare function exportPrivateKeyPem(privateKey: WebCryptoKey): Promise<string>;
 // ==== @byok-sdk/device dist/daemon/device-member-custody.d.ts ====
-import { type MemberKeyBinding, type MemberKeyBundleV1, type MemberKeyStore, type MemberKeys } from '@byok-sdk/wire/sealed-payload';
+import { type MemberKeyBinding, type MemberBundle, type MemberKeyStore, type MemberKeys } from '@byok-sdk/wire/sealed-payload';
 import type { DeviceMemberStateStore } from './device-member-state-store.js';
 // support
 export type DeviceMemberEntry = 'member-keys' | 'pairing-verification';
@@ -1933,9 +1933,9 @@ export interface MemberChainPoint {
 export interface DeviceMemberState {
     readonly tenantId: string;
     readonly deviceId: string;
-    readonly member: MemberKeyBundleV1;
+    readonly member: MemberBundle;
     readonly anchor?: {
-        readonly approverSigningPublicJwk: MemberKeyBundleV1['signingPublicJwk'];
+        readonly approverSigningPublicJwk: MemberBundle['signingPublicJwk'];
         readonly entry: MemberChainPoint;
     };
     readonly head?: MemberChainPoint;

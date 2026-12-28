@@ -349,54 +349,41 @@
 //   verifyPairingConfirmation -> dist/direct-channel/pairing.d.ts
 //   verifyRevocationNotice -> dist/direct-channel/session.d.ts
 // entry @byok-sdk/wire/sealed-payload
+//   KemRecipient -> dist/sealed-payload/scope-key.d.ts
+//   MemberBundle -> dist/sealed-payload/member-bundle.d.ts
+//   MemberChain -> dist/sealed-payload/member-chain-walk.d.ts
 //   MemberChainEntryV1 -> dist/sealed-payload/member-chain.d.ts
-//   MemberChainOp -> dist/sealed-payload/member-chain.d.ts
-//   MemberChainScope -> dist/sealed-payload/member-chain-walk.d.ts
-//   MemberChainState -> dist/sealed-payload/member-chain-walk.d.ts
+//   MemberChainHead -> dist/sealed-payload/member-chain-walk.d.ts
+//   MemberChange -> dist/sealed-payload/member-chain-walk.d.ts
+//   MemberId -> dist/sealed-payload/member-chain.d.ts
 //   MemberKemKey -> dist/sealed-payload/member-key-record.d.ts
 //   MemberKeyBinding -> dist/sealed-payload/member-key-record.d.ts
-//   MemberKeyBundleV1 -> dist/sealed-payload/member-bundle.d.ts
+//   MemberKeyParts -> dist/sealed-payload/member-key-record.d.ts
 //   MemberKeyStore -> dist/sealed-payload/member-key-record.d.ts
 //   MemberKeys -> dist/sealed-payload/member-key-record.d.ts
+//   MemberSigner -> dist/sealed-payload/scope-key.d.ts
+//   PairingVerification -> dist/sealed-payload/pairing-verification.d.ts
+//   ScopeEpoch -> dist/sealed-payload/scope-key.d.ts
+//   ScopeKey -> dist/sealed-payload/scope-key.d.ts
 //   ScopeKeyPackage -> dist/sealed-payload/scope-key.d.ts
 //   ScopeKeyPackageOpenResult -> dist/sealed-payload/scope-key.d.ts
+//   ScopePolicy -> dist/sealed-payload/member-chain-walk.d.ts
 //   SealedBinding -> dist/sealed-payload/sealed-content.d.ts
 //   SealedCategory -> dist/sealed-payload/sealed-content.d.ts
 //   SealedContent -> dist/sealed-payload/sealed-content.d.ts
 //   SealedContentHeaderV2 -> dist/sealed-payload/sealed-content.d.ts
 //   SealedContentHeaderV2Schema -> dist/sealed-payload/sealed-content.d.ts
 //   SealedContentOpenFailure -> dist/sealed-payload/sealed-content.d.ts
-//   UnsignedMemberChainEntryV1 -> dist/sealed-payload/member-chain.d.ts
-//   applyMemberChainEntries -> dist/sealed-payload/member-chain-walk.d.ts
 //   beginMemberKemRotation -> dist/sealed-payload/member-key-record.d.ts
-//   computeClientPairingMac -> dist/sealed-payload/pairing-verification.d.ts
-//   computeDevicePairingMac -> dist/sealed-payload/pairing-verification.d.ts
-//   createMemberKeyBundle -> dist/sealed-payload/member-bundle.d.ts
-//   decodePairingVerificationSecret -> dist/sealed-payload/pairing-verification.d.ts
 //   deriveMemberId -> dist/sealed-payload/member-chain.d.ts
-//   deriveScopeKeyId -> dist/sealed-payload/scope-key.d.ts
-//   emptyMemberChainState -> dist/sealed-payload/member-chain-walk.d.ts
-//   encodePairingVerificationSecret -> dist/sealed-payload/pairing-verification.d.ts
 //   finishMemberKemRotation -> dist/sealed-payload/member-key-record.d.ts
-//   formatPairingInput -> dist/sealed-payload/pairing-verification.d.ts
 //   generateMemberKeyRecord -> dist/sealed-payload/member-key-record.d.ts
-//   generatePairingVerificationSecret -> dist/sealed-payload/pairing-verification.d.ts
-//   generateScopeKey -> dist/sealed-payload/scope-key.d.ts
 //   memberApprovalCode -> dist/sealed-payload/member-fingerprint.d.ts
-//   memberChainEntryHash -> dist/sealed-payload/member-chain.d.ts
-//   memberChainScopeRecipients -> dist/sealed-payload/member-chain-walk.d.ts
 //   openMemberKeyRecord -> dist/sealed-payload/member-key-record.d.ts
 //   openScopeKeyPackage -> dist/sealed-payload/scope-key.d.ts
 //   openSealedContent -> dist/sealed-payload/sealed-content.d.ts
-//   parseMemberKeyBundle -> dist/sealed-payload/member-bundle.d.ts
-//   parsePairingInput -> dist/sealed-payload/pairing-verification.d.ts
+//   parseMemberBundle -> dist/sealed-payload/member-bundle.d.ts
 //   sealContent -> dist/sealed-payload/sealed-content.d.ts
-//   sealScopeKeyPackage -> dist/sealed-payload/scope-key.d.ts
-//   signMemberChainEntry -> dist/sealed-payload/member-chain.d.ts
-//   verifyClientPairingMac -> dist/sealed-payload/pairing-verification.d.ts
-//   verifyDevicePairingMac -> dist/sealed-payload/pairing-verification.d.ts
-//   verifyMemberChainFromAnchor -> dist/sealed-payload/member-chain-walk.d.ts
-//   verifyMemberKem -> dist/sealed-payload/member-bundle.d.ts
 // ==== @byok-sdk/wire dist/agent-egress.d.ts ====
 import { z } from 'zod';
 // support
@@ -5664,92 +5651,117 @@ export type TaskSealing = z.infer<typeof TaskSealingSchema>;
 // ==== @byok-sdk/wire dist/sealed-payload/index.d.ts ====
 export { SealedContentHeaderV2Schema, openSealedContent, sealContent } from './sealed-content.js';
 export type { SealedBinding, SealedCategory, SealedContent, SealedContentHeaderV2, SealedContentOpenFailure, } from './sealed-content.js';
-export { deriveScopeKeyId, generateScopeKey, openScopeKeyPackage, sealScopeKeyPackage } from './scope-key.js';
-export type { ScopeKeyPackage, ScopeKeyPackageOpenResult, } from './scope-key.js';
-export { deriveMemberId, memberChainEntryHash, signMemberChainEntry } from './member-chain.js';
-export type { MemberChainEntryV1, MemberChainOp, UnsignedMemberChainEntryV1, } from './member-chain.js';
-export { createMemberKeyBundle, parseMemberKeyBundle, verifyMemberKem, } from './member-bundle.js';
-export type { MemberKeyBundleV1, } from './member-bundle.js';
-export { beginMemberKemRotation, finishMemberKemRotation, generateMemberKeyRecord, openMemberKeyRecord, } from './member-key-record.js';
-export type { MemberKemKey, MemberKeyBinding, MemberKeyStore, MemberKeys } from './member-key-record.js';
+export { ScopeKey, openScopeKeyPackage } from './scope-key.js';
+export type { KemRecipient, MemberSigner, ScopeEpoch, ScopeKeyPackage, ScopeKeyPackageOpenResult, } from './scope-key.js';
+export { deriveMemberId } from './member-chain.js';
+export type { MemberChainEntryV1, MemberId } from './member-chain.js';
+export { parseMemberBundle } from './member-bundle.js';
+export type { MemberBundle } from './member-bundle.js';
+export { MemberKeys, beginMemberKemRotation, finishMemberKemRotation, generateMemberKeyRecord, openMemberKeyRecord, } from './member-key-record.js';
+export type { MemberKemKey, MemberKeyBinding, MemberKeyParts, MemberKeyStore } from './member-key-record.js';
 export { memberApprovalCode, } from './member-fingerprint.js';
-export { computeClientPairingMac, computeDevicePairingMac, decodePairingVerificationSecret, encodePairingVerificationSecret, formatPairingInput, generatePairingVerificationSecret, parsePairingInput, verifyClientPairingMac, verifyDevicePairingMac, } from './pairing-verification.js';
-export { applyMemberChainEntries, emptyMemberChainState, memberChainScopeRecipients, verifyMemberChainFromAnchor } from './member-chain-walk.js';
-export type { MemberChainScope, MemberChainState, } from './member-chain-walk.js';
+export { PairingVerification } from './pairing-verification.js';
+export { MemberChain } from './member-chain-walk.js';
+export type { MemberChainHead, MemberChange, ScopePolicy } from './member-chain-walk.js';
 // ==== @byok-sdk/wire dist/sealed-payload/member-bundle.d.ts ====
-import type { WebCryptoKey } from '../webcrypto.js';
+import { type MemberId } from './member-chain.js';
 import { type P256PublicJwk } from './primitives.js';
 // support
 export declare const MEMBER_KEY_BUNDLE_VERSION = 1;
-export interface MemberKeyBundleV1 {
-    readonly v: typeof MEMBER_KEY_BUNDLE_VERSION;
-    readonly memberId: string;
-    readonly signingPublicJwk: P256PublicJwk;
-    readonly kemPublicJwk: P256PublicJwk;
-    readonly kemEpoch: number;
-    readonly kemSig: string;
-    readonly deviceId?: string;
-}
 // support
-export interface CreateMemberKeyBundleInput {
+declare const verified: unique symbol;
+export interface MemberBundle {
+    readonly [verified]: true;
+    readonly v: typeof MEMBER_KEY_BUNDLE_VERSION;
+    readonly memberId: MemberId;
     readonly signingPublicJwk: P256PublicJwk;
-    readonly signingPrivateKey: WebCryptoKey;
-    readonly kemPublicJwk: P256PublicJwk;
-    readonly kemEpoch: number;
-    readonly deviceId?: string;
-}
-export declare function createMemberKeyBundle(input: CreateMemberKeyBundleInput): Promise<MemberKeyBundleV1>;
-export declare function verifyMemberKem(member: {
-    readonly memberId: string;
-    readonly signingPublicJwk: P256PublicJwk;
-}, kem: {
     readonly kemPublicJwk: P256PublicJwk;
     readonly kemEpoch: number;
     readonly kemSig: string;
-}): Promise<boolean>;
-export declare function parseMemberKeyBundle(value: unknown): Promise<MemberKeyBundleV1 | undefined>;
+    readonly deviceId?: string;
+}
+export declare function parseMemberBundle(value: unknown): Promise<MemberBundle | undefined>;
 // ==== @byok-sdk/wire dist/sealed-payload/member-chain-walk.d.ts ====
-import { type MemberKeyBundleV1 } from './member-bundle.js';
+import { type MemberBundle } from './member-bundle.js';
+import { type MemberChainEntryV1 } from './member-chain.js';
 import { type P256PublicJwk } from './primitives.js';
+import type { MemberSigner } from './scope-key.js';
 import { type SealedCategory } from './sealed-content.js';
-export interface MemberChainScope {
+export interface ScopePolicy {
     readonly categories: readonly SealedCategory[];
     readonly members: readonly string[];
-    readonly policySeq: number;
+    readonly seq: number;
 }
-// support
 export interface MemberChainHead {
     readonly seq: number;
     readonly hash: string;
 }
-export interface MemberChainState {
-    readonly tenantId: string;
-    readonly head: MemberChainHead | null;
-    readonly members: ReadonlyMap<string, MemberKeyBundleV1>;
-    readonly removed: ReadonlySet<string>;
-    readonly scopes: ReadonlyMap<string, MemberChainScope>;
-    readonly shredded: ReadonlySet<string>;
+export type MemberChange = {
+    readonly op: 'add';
+    readonly member: MemberBundle;
+} | {
+    readonly op: 'remove';
+    readonly memberId: string;
 }
+ | {
+    readonly op: 'rotate';
+    readonly kemPublicJwk: P256PublicJwk;
+    readonly kemEpoch: number;
+}
+ | {
+    readonly op: 'scope-policy';
+    readonly scopeId: string;
+    readonly categories: readonly SealedCategory[];
+    readonly members: readonly string[];
+}
+ | {
+    readonly op: 'shred';
+    readonly scopeId: string;
+};
 // support
 export type MemberChainWalkFailure = 'member_chain_entry_invalid' | 'member_chain_link_invalid' | 'member_chain_signer_invalid' | 'member_chain_signature_invalid' | 'member_chain_subject_invalid';
 // support
 export type MemberChainWalkResult = {
     readonly ok: true;
-    readonly state: MemberChainState;
+    readonly chain: MemberChain;
 } | {
     readonly ok: false;
     readonly reason: MemberChainWalkFailure;
     readonly index: number;
 };
-export declare function emptyMemberChainState(tenantId: string): MemberChainState;
-export declare function memberChainScopeRecipients(state: MemberChainState, scopeId: string): readonly MemberKeyBundleV1[];
-export declare function applyMemberChainEntries(state: MemberChainState, entries: readonly unknown[]): Promise<MemberChainWalkResult>;
+// support
+export type MemberChainAppendResult = {
+    readonly ok: true;
+    readonly entry: MemberChainEntryV1;
+    readonly chain: MemberChain;
+} | Extract<MemberChainWalkResult, {
+    readonly ok: false;
+}>;
+export declare class MemberChain {
+    #private;
+    private constructor();
+    static empty(tenantId: string): MemberChain;
+    static fromAnchor(input: MemberChainAnchorInput): Promise<MemberChainAnchorResult>;
+    apply(entries: readonly unknown[]): Promise<MemberChainWalkResult>;
+    append(change: MemberChange, signer: MemberSigner): Promise<MemberChainAppendResult>;
+    get tenantId(): string;
+    get head(): MemberChainHead | null;
+    hashAt(seq: number): string | undefined;
+    member(memberId: string): MemberBundle | undefined;
+    members(): readonly MemberBundle[];
+    scopeIds(): readonly string[];
+    scope(scopeId: string): ScopePolicy | undefined;
+    scopeHistory(scopeId: string): readonly ScopePolicy[];
+    scopeAt(scopeId: string, seq: number): ScopePolicy | undefined;
+    lostReaderSince(scopeId: string, seq: number): boolean;
+    recipients(scopeId: string): readonly MemberBundle[];
+}
 // support
 export type MemberChainAnchorFailure = MemberChainWalkFailure | 'member_chain_anchor_missing' | 'member_chain_head_mismatch';
 // support
 export type MemberChainAnchorResult = {
     readonly ok: true;
-    readonly state: MemberChainState;
+    readonly chain: MemberChain;
     readonly anchorSeq: number;
 } | {
     readonly ok: false;
@@ -5757,23 +5769,23 @@ export type MemberChainAnchorResult = {
     readonly index?: number;
 };
 // support
-export interface VerifyMemberChainFromAnchorInput {
+export interface MemberChainAnchorInput {
     readonly tenantId: string;
     readonly entries: readonly unknown[];
-    readonly self: MemberKeyBundleV1;
+    readonly self: MemberBundle;
     readonly approverSigningPublicJwk: P256PublicJwk;
     readonly authenticatedHead?: MemberChainHead;
 }
-export declare function verifyMemberChainFromAnchor(input: VerifyMemberChainFromAnchorInput): Promise<MemberChainAnchorResult>;
 // ==== @byok-sdk/wire dist/sealed-payload/member-chain.d.ts ====
 import { type JsonObject } from '../attestation.js';
-import type { WebCryptoKey } from '../webcrypto.js';
 import { type P256PublicJwk } from './primitives.js';
 // support
 export declare const MEMBER_CHAIN_VERSION = 1;
 // support
 export declare const MEMBER_CHAIN_OPS: readonly ['add', 'remove', 'rotate', 'scope-policy', 'shred'];
+// support
 export type MemberChainOp = (typeof MEMBER_CHAIN_OPS)[number];
+// support
 export interface UnsignedMemberChainEntryV1 {
     readonly v: typeof MEMBER_CHAIN_VERSION;
     readonly tenantId: string;
@@ -5786,30 +5798,44 @@ export interface UnsignedMemberChainEntryV1 {
 export interface MemberChainEntryV1 extends UnsignedMemberChainEntryV1 {
     readonly sig: string;
 }
-export declare function deriveMemberId(signingPublicJwk: P256PublicJwk): Promise<string>;
-export declare function memberChainEntryHash(entry: UnsignedMemberChainEntryV1): Promise<string>;
-export declare function signMemberChainEntry(entry: UnsignedMemberChainEntryV1, signer: {
-    readonly publicJwk: P256PublicJwk;
-    readonly privateKey: WebCryptoKey;
-}): Promise<MemberChainEntryV1>;
+// support
+declare const memberId: unique symbol;
+export type MemberId = string & {
+    readonly [memberId]: true;
+};
+export declare function deriveMemberId(signingPublicJwk: P256PublicJwk): Promise<MemberId>;
 // ==== @byok-sdk/wire dist/sealed-payload/member-fingerprint.d.ts ====
 import { type P256PublicJwk } from './primitives.js';
 export declare function memberApprovalCode(tenantId: string, first: P256PublicJwk, second: P256PublicJwk): Promise<string>;
 // ==== @byok-sdk/wire dist/sealed-payload/member-key-record.d.ts ====
 import { type WebCryptoKey } from '../webcrypto.js';
+import { type MemberBundle } from './member-bundle.js';
+import { type MemberId } from './member-chain.js';
 import { type P256PublicJwk } from './primitives.js';
+import type { MemberSigner } from './scope-key.js';
 export interface MemberKeyBinding {
     readonly tenantId: string;
     readonly deviceId?: string;
 }
-export interface MemberKeys {
+export interface MemberKeyParts {
     readonly binding: MemberKeyBinding;
     readonly signing: {
         readonly publicJwk: P256PublicJwk;
         readonly privateKey: WebCryptoKey;
     };
     readonly kem: MemberKemKey;
-    readonly nextKem?: MemberKemKey;
+    readonly nextKem?: MemberKemKey | undefined;
+}
+export declare class MemberKeys implements MemberKeyParts {
+    readonly binding: MemberKeyBinding;
+    readonly signing: MemberKeyParts['signing'];
+    readonly kem: MemberKemKey;
+    readonly nextKem: MemberKemKey | undefined;
+    constructor({ binding, signing, kem, nextKem }: MemberKeyParts);
+    static generate(binding: MemberKeyBinding): Promise<MemberKeys>;
+    get signer(): MemberSigner;
+    id(): Promise<MemberId>;
+    bundle(): Promise<MemberBundle>;
 }
 export interface MemberKemKey {
     readonly epoch: number;
@@ -5825,49 +5851,71 @@ export declare function openMemberKeyRecord(text: unknown): Promise<MemberKeys |
 export declare function beginMemberKemRotation(text: string): Promise<string>;
 export declare function finishMemberKemRotation(text: string, epoch: number): string | undefined;
 // ==== @byok-sdk/wire dist/sealed-payload/pairing-verification.d.ts ====
-import type { MemberKeyBundleV1 } from './member-bundle.js';
-import { type Bytes } from './primitives.js';
-export declare function generatePairingVerificationSecret(): Bytes;
-export declare function encodePairingVerificationSecret(pv: Uint8Array): string;
-export declare function decodePairingVerificationSecret(text: string): Bytes;
-export declare function formatPairingInput(pairingCode: string, pv: Uint8Array): string;
+import type { MemberBundle } from './member-bundle.js';
 // support
-export interface PairingInput {
-    readonly pairingCode: string;
-    readonly pv: Bytes;
-}
-export declare function parsePairingInput(text: string): PairingInput;
-// support
-export interface DevicePairingMacInput {
+export interface DeviceMacInput {
     readonly tenantId: string;
-    readonly deviceId: string;
-    readonly member: MemberKeyBundleV1;
+    readonly member: MemberBundle;
 }
 // support
-export interface ClientPairingMacInput {
-    readonly member: MemberKeyBundleV1;
+export interface ClientMacInput {
+    readonly member: MemberBundle;
     readonly chainHead: {
         readonly seq: number;
         readonly hash: string;
     };
 }
-export declare function computeDevicePairingMac(pv: Uint8Array, input: DevicePairingMacInput): Promise<string>;
-export declare function computeClientPairingMac(pv: Uint8Array, input: ClientPairingMacInput): Promise<string>;
-export declare function verifyDevicePairingMac(pv: Uint8Array, input: DevicePairingMacInput, mac: unknown): Promise<boolean>;
-export declare function verifyClientPairingMac(pv: Uint8Array, input: ClientPairingMacInput, mac: unknown): Promise<boolean>;
+export declare class PairingVerification {
+    #private;
+    private constructor();
+    static generate(): PairingVerification;
+    static fromInput(text: string): {
+        readonly pairingCode: string;
+        readonly verification: PairingVerification;
+    };
+    static fromSecretText(text: string): PairingVerification;
+    toInput(pairingCode: string): string;
+    secretText(): string;
+    deviceMac(input: DeviceMacInput): Promise<string>;
+    verifyDeviceMac(input: DeviceMacInput & {
+        readonly deviceId: string;
+    }, mac: unknown): Promise<boolean>;
+    clientMac(input: ClientMacInput): Promise<string>;
+    verifyClientMac(input: ClientMacInput, mac: unknown): Promise<boolean>;
+    wipe(): void;
+}
 // ==== @byok-sdk/wire dist/sealed-payload/primitives.d.ts ====
 import { type SealingPublicJwk } from '../sealed-provider-secret.js';
-// support
-export type Bytes = Uint8Array<ArrayBuffer>;
 // support
 export type P256PublicJwk = SealingPublicJwk;
 // ==== @byok-sdk/wire dist/sealed-payload/scope-key.d.ts ====
 import type { WebCryptoKey } from '../webcrypto.js';
-import { type Bytes, type P256PublicJwk } from './primitives.js';
+import { type P256PublicJwk } from './primitives.js';
 // support
 export declare const SCOPE_KEY_PACKAGE_V2 = 2;
-export declare function generateScopeKey(): Bytes;
-export declare function deriveScopeKeyId(scopeKey: Uint8Array): Promise<string>;
+export declare class ScopeKey {
+    #private;
+    private constructor();
+    static generate(): ScopeKey;
+    id(): Promise<string>;
+    wrap(scope: ScopeEpoch, recipient: KemRecipient, sender: MemberSigner): Promise<ScopeKeyPackage>;
+    copy(): ScopeKey;
+    wipe(): void;
+}
+export interface ScopeEpoch {
+    readonly tenantId: string;
+    readonly scopeId: string;
+    readonly epoch: number;
+}
+export interface KemRecipient {
+    readonly memberId: string;
+    readonly kemPublicJwk: P256PublicJwk;
+    readonly kemEpoch: number;
+}
+export interface MemberSigner {
+    readonly signingPublicJwk: P256PublicJwk;
+    readonly signingPrivateKey: WebCryptoKey;
+}
 export interface ScopeKeyPackage {
     readonly v: typeof SCOPE_KEY_PACKAGE_V2;
     readonly tenantId: string;
@@ -5882,41 +5930,17 @@ export interface ScopeKeyPackage {
     readonly recipientKemEpoch: number;
 }
 // support
-export interface SealScopeKeyPackageInput {
-    readonly scopeKey: Uint8Array;
-    readonly tenantId: string;
-    readonly scopeId: string;
-    readonly epoch: number;
-    readonly recipient: {
-        readonly memberId: string;
-        readonly kemPublicJwk: P256PublicJwk;
-        readonly kemEpoch: number;
-    };
-    readonly sender: {
-        readonly signingPublicJwk: P256PublicJwk;
-        readonly signingPrivateKey: WebCryptoKey;
-    };
-}
-export declare function sealScopeKeyPackage(input: SealScopeKeyPackageInput): Promise<ScopeKeyPackage>;
-// support
 export interface OpenScopeKeyPackageInput {
     readonly package: unknown;
-    readonly expected: {
-        readonly tenantId: string;
-        readonly scopeId: string;
-        readonly epoch: number;
-    };
-    readonly recipient: {
-        readonly memberId: string;
-        readonly kemPublicJwk: P256PublicJwk;
+    readonly expected: ScopeEpoch;
+    readonly recipient: KemRecipient & {
         readonly kemPrivateKey: WebCryptoKey;
-        readonly kemEpoch: number;
     };
     readonly senderSigningPublicJwk: P256PublicJwk;
 }
 export type ScopeKeyPackageOpenResult = {
     readonly ok: true;
-    readonly scopeKey: Uint8Array;
+    readonly scopeKey: ScopeKey;
     readonly keyId: string;
 } | {
     readonly ok: false;
@@ -5928,6 +5952,7 @@ import { z } from 'zod';
 import { type JsonObject } from '../attestation.js';
 import { type WebCryptoKey } from '../webcrypto.js';
 import { type P256PublicJwk } from './primitives.js';
+import { type ScopeKey } from './scope-key.js';
 // support
 export declare const SEALED_CATEGORIES: readonly ['task-input', 'agent-message', 'task-output', 'memory-projection'];
 export type SealedCategory = (typeof SEALED_CATEGORIES)[number];
@@ -5978,7 +6003,7 @@ export interface SealedBinding {
 }
 // support
 export interface SealContentInput {
-    readonly scopeKey: Uint8Array;
+    readonly scopeKey: ScopeKey;
     readonly scope: {
         readonly id: string;
         readonly epoch: number;
@@ -6021,7 +6046,7 @@ export interface OpenSealedContentInput {
     readonly header: unknown;
     readonly ciphertext: Uint8Array;
     readonly senderSigningPublicJwk: P256PublicJwk;
-    readonly scopeKey: () => Promise<Uint8Array | undefined>;
+    readonly scopeKey: () => Promise<ScopeKey | undefined>;
     readonly binding: SealedBinding;
     readonly sealing: SealedScopePolicy;
     readonly maxContentLength: number;
