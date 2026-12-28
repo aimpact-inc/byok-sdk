@@ -360,12 +360,11 @@ const PORT_SOURCE_FILES: Readonly<Record<string, string>> = {
 };
 
 /**
- * Member/direct-channel custody ports belong to the device, and
+ * Member custody ports belong to the device, and
  * `ExtensionRowStore` / `RunStore` belong to the unified row-based execution store.
  */
 const MEMBER_CUSTODY_PORTS: ReadonlySet<string> = new Set([
   'MemberKeyStore',
-  'ClientKeyStore',
   'ExtensionRowStore',
   'RunStore',
 ]);
