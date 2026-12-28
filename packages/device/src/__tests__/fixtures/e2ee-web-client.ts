@@ -10,11 +10,9 @@ import {
   type MemberKeys,
   type ScopeKeyPackage,
   type SealedCategory,
-  computeClientPairingMac,
+  PairingVerification,
   createMemberKeyBundle,
-  encodePairingVerificationSecret,
   generateMemberKeyRecord,
-  generatePairingVerificationSecret,
   generateScopeKey,
   memberChainEntryHash,
   openMemberKeyRecord,
@@ -22,14 +20,13 @@ import {
   parseMemberKeyBundle,
   sealScopeKeyPackage,
   signMemberChainEntry,
-  verifyDevicePairingMac,
 } from '@byok-sdk/wire/sealed-payload';
 import type { E2eeTestHost } from './e2ee-test-host';
 
 type JsonObject = { [key: string]: never };
 
 export class E2eeWebClient {
-  readonly pv: Uint8Array = generatePairingVerificationSecret();
+  readonly verification = PairingVerification.generate();
   head: { seq: number; hash: string } | undefined;
 
   private constructor(readonly tenantId: string, readonly keys: MemberKeys, readonly member: MemberKeyBundleV1, private readonly host: E2eeTestHost) {}
@@ -47,7 +44,7 @@ export class E2eeWebClient {
 
   /** The base32 `pv` the device is given after the pairing code. */
   get verificationSecret(): string {
-    return encodePairingVerificationSecret(this.pv);
+    return this.verification.secretText();
   }
 
   /** Take the host chain's last entry as the head, after another member appended. */
@@ -74,7 +71,7 @@ export class E2eeWebClient {
     const registration = this.host.registration(deviceId);
     if (registration === undefined) throw new Error(`device ${deviceId} registered no member bundle`);
     const device = await parseMemberKeyBundle(registration.member);
-    if (device === undefined || !(await verifyDevicePairingMac(this.pv, { tenantId: this.tenantId, deviceId, member: device }, registration.mac))) {
+    if (device === undefined || !(await this.verification.verifyDeviceMac({ tenantId: this.tenantId, deviceId, member: device }, registration.mac))) {
       throw new Error('the device pairing MAC does not verify');
     }
     await this.append('add', { member: device });
@@ -84,7 +81,7 @@ export class E2eeWebClient {
 
   /** The relay body of step 4: the client MAC over `head`. */
   async relayBody(head = this.head!): Promise<{ mac: string; member: MemberKeyBundleV1; chainHead: { seq: number; hash: string } }> {
-    return { mac: await computeClientPairingMac(this.pv, { member: this.member, chainHead: head }), member: this.member, chainHead: head };
+    return { mac: await this.verification.clientMac({ member: this.member, chainHead: head }), member: this.member, chainHead: head };
   }
 
   /**

@@ -45,17 +45,7 @@ export {
   memberApprovalCode,
 } from './member-fingerprint.js';
 
-export {
-  computeClientPairingMac,
-  computeDevicePairingMac,
-  decodePairingVerificationSecret,
-  encodePairingVerificationSecret,
-  formatPairingInput,
-  generatePairingVerificationSecret,
-  parsePairingInput,
-  verifyClientPairingMac,
-  verifyDevicePairingMac,
-} from './pairing-verification.js';
+export { PairingVerification } from './pairing-verification.js';
 
 export { applyMemberChainEntries, emptyMemberChainState, memberChainScopeRecipients, verifyMemberChainFromAnchor } from './member-chain-walk.js';
 export type {

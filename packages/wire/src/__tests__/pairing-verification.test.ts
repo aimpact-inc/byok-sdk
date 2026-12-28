@@ -4,25 +4,33 @@
  * expected texts come from Python's `base64.b32encode` with the padding
  * removed.
  */
+import { createHmac, generateKeyPairSync } from 'node:crypto';
+import { inspect } from 'node:util';
+
 import { describe, expect, it } from 'vitest';
 
 import { ByokCoreError } from '@byok-sdk/kernel';
-import {
-  PAIRING_VERIFICATION_SECRET_BYTES,
-  PAIRING_VERIFICATION_TEXT_LENGTH,
-  decodePairingVerificationSecret,
-  encodePairingVerificationSecret,
-  formatPairingInput,
-  generatePairingVerificationSecret,
-  parsePairingInput,
-} from '../sealed-payload/pairing-verification';
+import { canonicalizeJson } from '../attestation';
+import type { P256PublicJwk } from '../sealed-payload/primitives';
+import { PairingVerification } from '../sealed-payload/pairing-verification';
 
-const VECTORS: ReadonlyArray<{ bytes: Uint8Array; text: string }> = [
-  { bytes: Uint8Array.from({ length: 16 }, (_, index) => index), text: 'AAAQEAYEAUDAOCAJBIFQYDIOB4' },
-  { bytes: new Uint8Array(16).fill(0xff), text: '77777777777777777777777774' },
-  { bytes: new TextEncoder().encode('byok-pv-vector!!'), text: 'MJ4W62ZNOB3C25TFMN2G64RBEE' },
-  { bytes: new Uint8Array(16), text: 'A'.repeat(26) },
+/** The secret bytes in hexadecimal, and their text. */
+const VECTORS = [
+  { hex: '000102030405060708090a0b0c0d0e0f', text: 'AAAQEAYEAUDAOCAJBIFQYDIOB4' },
+  { hex: 'ff'.repeat(16), text: '77777777777777777777777774' },
+  { hex: Buffer.from('byok-pv-vector!!').toString('hex'), text: 'MJ4W62ZNOB3C25TFMN2G64RBEE' },
+  { hex: '00'.repeat(16), text: 'A'.repeat(26) },
 ];
+
+const device = {
+  v: 1 as const,
+  memberId: 'A'.repeat(43),
+  signingPublicJwk: generateKeyPairSync('ec', { namedCurve: 'P-256' }).publicKey.export({ format: 'jwk' }) as P256PublicJwk,
+  kemPublicJwk: generateKeyPairSync('ec', { namedCurve: 'P-256' }).publicKey.export({ format: 'jwk' }) as P256PublicJwk,
+  kemEpoch: 1,
+  kemSig: 'A'.repeat(86),
+  deviceId: 'device-1',
+};
 
 function expectInvalid(run: () => unknown): void {
   try {
@@ -37,28 +45,25 @@ function expectInvalid(run: () => unknown): void {
 
 describe('pairing verification secret', () => {
   it('generates 128 fresh bits', () => {
-    const first = generatePairingVerificationSecret();
-    const second = generatePairingVerificationSecret();
-    expect(first.byteLength).toBe(PAIRING_VERIFICATION_SECRET_BYTES);
-    expect(PAIRING_VERIFICATION_SECRET_BYTES * 8).toBe(128);
-    expect(Array.from(first)).not.toEqual(Array.from(second));
-    expect(encodePairingVerificationSecret(first)).toHaveLength(PAIRING_VERIFICATION_TEXT_LENGTH);
+    const first = PairingVerification.generate().secretText();
+    expect(first).toMatch(/^[A-Z2-7]{26}$/u);
+    expect(first).not.toBe(PairingVerification.generate().secretText());
   });
 
-  it('encodes and decodes RFC 4648 base32 without padding', () => {
-    for (const { bytes, text } of VECTORS) {
-      expect(encodePairingVerificationSecret(bytes)).toBe(text);
-      expect(Array.from(decodePairingVerificationSecret(text))).toEqual(Array.from(bytes));
+  it('reads and writes RFC 4648 base32 without padding', async () => {
+    const data = `byok-pairing-device-mac-v1\n${canonicalizeJson({ tenantId: 'tenant-1', deviceId: 'device-1', member: device })}`;
+    for (const { hex, text } of VECTORS) {
+      const verification = PairingVerification.fromSecretText(text);
+      expect(verification.secretText()).toBe(text);
+      // The MAC says which bytes the text stands for.
+      await expect(verification.deviceMac({ tenantId: 'tenant-1', member: device }))
+        .resolves.toBe(createHmac('sha256', Buffer.from(hex, 'hex')).update(data).digest('base64url'));
     }
   });
 
-  it('accepts lower case input and encodes upper case', () => {
-    const { bytes, text } = VECTORS[0]!;
-    expect(Array.from(decodePairingVerificationSecret(text.toLowerCase()))).toEqual(Array.from(bytes));
-    const pv = generatePairingVerificationSecret();
-    const encoded = encodePairingVerificationSecret(pv);
-    expect(encoded).toBe(encoded.toUpperCase());
-    expect(Array.from(decodePairingVerificationSecret(encoded))).toEqual(Array.from(pv));
+  it('accepts lower case input and writes upper case', () => {
+    const { text } = VECTORS[2]!;
+    expect(PairingVerification.fromSecretText(text.toLowerCase()).secretText()).toBe(text);
   });
 
   it('rejects a wrong length, padding, characters outside the alphabet, and nonzero trailing bits', () => {
@@ -78,21 +83,18 @@ describe('pairing verification secret', () => {
       `\u017f${text.slice(1)}`,
       `\ufb00${text.slice(2)}`,
     ]) {
-      expectInvalid(() => decodePairingVerificationSecret(bad));
-    }
-    for (const length of [0, 15, 17, 32]) {
-      expectInvalid(() => encodePairingVerificationSecret(new Uint8Array(length)));
+      expectInvalid(() => PairingVerification.fromSecretText(bad));
     }
   });
 
   it('formats and parses <pairing code>.<pv>, splitting on the last dot', () => {
-    const pv = generatePairingVerificationSecret();
+    const verification = PairingVerification.generate();
     for (const code of ['ABCD2345', 'product.code.with.dots', 'x']) {
-      const input = formatPairingInput(code, pv);
-      expect(input).toBe(`${code}.${encodePairingVerificationSecret(pv)}`);
-      const parsed = parsePairingInput(input);
+      const input = verification.toInput(code);
+      expect(input).toBe(`${code}.${verification.secretText()}`);
+      const parsed = PairingVerification.fromInput(input);
       expect(parsed.pairingCode).toBe(code);
-      expect(Array.from(parsed.pv)).toEqual(Array.from(pv));
+      expect(parsed.verification.secretText()).toBe(verification.secretText());
     }
   });
 
@@ -106,8 +108,25 @@ describe('pairing verification secret', () => {
       `ABCD2345.${text}.`,
       `${text}`,
     ]) {
-      expectInvalid(() => parsePairingInput(bad));
+      expectInvalid(() => PairingVerification.fromInput(bad));
     }
-    expectInvalid(() => formatPairingInput('', generatePairingVerificationSecret()));
+    expectInvalid(() => PairingVerification.generate().toInput(''));
+  });
+
+  it('prints nothing of the secret', () => {
+    const { text } = VECTORS[2]!;
+    const verification = PairingVerification.fromSecretText(text);
+    expect(JSON.stringify(verification)).toBe('{}');
+    expect(inspect(verification, { showHidden: true })).not.toContain('Uint8Array');
+  });
+
+  it('makes and checks nothing after a wipe', async () => {
+    const verification = PairingVerification.generate();
+    // What a peer without the secret could compute if a wiped value still worked: a MAC under a key of zeros.
+    const forged = await PairingVerification.fromSecretText('A'.repeat(26)).deviceMac({ tenantId: 'tenant-1', member: device });
+    verification.wipe();
+    expectInvalid(() => verification.secretText());
+    await expect(verification.verifyDeviceMac({ tenantId: 'tenant-1', deviceId: 'device-1', member: device }, forged))
+      .rejects.toMatchObject({ code: 'sealed_secret_invalid' });
   });
 });

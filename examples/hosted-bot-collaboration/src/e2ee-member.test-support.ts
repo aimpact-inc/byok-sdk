@@ -8,11 +8,9 @@ import {
   type MemberKeyBundleV1,
   type MemberKeys,
   type SealedBinding,
-  computeClientPairingMac,
+  PairingVerification,
   createMemberKeyBundle,
-  encodePairingVerificationSecret,
   generateMemberKeyRecord,
-  generatePairingVerificationSecret,
   generateScopeKey,
   memberChainEntryHash,
   openMemberKeyRecord,
@@ -21,7 +19,6 @@ import {
   sealContent,
   sealScopeKeyPackage,
   signMemberChainEntry,
-  verifyDevicePairingMac,
 } from '@byok-sdk/wire/sealed-payload';
 import type { ByokCloud } from '@byok-sdk/host';
 import type { AgentRef } from '@byok-sdk/wire';
@@ -42,7 +39,7 @@ export interface SealedMember {
 }
 
 export class HostedMember {
-  readonly pv: Uint8Array = generatePairingVerificationSecret();
+  readonly verification = PairingVerification.generate();
   #head: { seq: number; hash: string } | undefined;
   #scope: { readonly sealing: TaskSealing; readonly key: Uint8Array; readonly device: MemberKeyBundleV1 } | undefined;
 
@@ -62,7 +59,7 @@ export class HostedMember {
 
   /** The base32 `pv` the device is given with the pairing code. */
   get verificationSecret(): string {
-    return encodePairingVerificationSecret(this.pv);
+    return this.verification.secretText();
   }
 
   /** The scope that {@link putScope} created. */
@@ -80,13 +77,13 @@ export class HostedMember {
     if (registration?.deviceMac === undefined) throw new Error(`device ${deviceId} registered no member bundle with a MAC`);
     const device = await parseMemberKeyBundle(registration.member);
     if (device === undefined
-      || !(await verifyDevicePairingMac(this.pv, { tenantId: this.tenant, deviceId, member: device }, registration.deviceMac))) {
+      || !(await this.verification.verifyDeviceMac({ tenantId: this.tenant, deviceId, member: device }, registration.deviceMac))) {
       throw new Error('the device pairing MAC does not verify');
     }
     await this.#append('add', { member: device });
     const chainHead = this.#head!;
     await this.cloud.relayClientPairingMac(this.tenant, deviceId, {
-      mac: await computeClientPairingMac(this.pv, { member: this.member, chainHead }), member: this.member, chainHead,
+      mac: await this.verification.clientMac({ member: this.member, chainHead }), member: this.member, chainHead,
     });
     return device;
   }

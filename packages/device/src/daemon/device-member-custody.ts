@@ -23,8 +23,8 @@ import {
   type MemberKeyBundleV1,
   type MemberKeyStore,
   type MemberKeys,
+  PairingVerification,
   beginMemberKemRotation,
-  decodePairingVerificationSecret,
   deriveMemberId,
   finishMemberKemRotation,
   generateMemberKeyRecord,
@@ -243,7 +243,7 @@ function parsePending(text: string): PendingPairingVerification | undefined {
   const { tenantId, deviceId, pv, deadline } = value;
   if (!isNonEmptyString(tenantId) || !isNonEmptyString(deviceId) || typeof pv !== 'string' || !Number.isSafeInteger(deadline)) return undefined;
   try {
-    decodePairingVerificationSecret(pv).fill(0);
+    PairingVerification.fromSecretText(pv).wipe();
   } catch {
     return undefined;
   }

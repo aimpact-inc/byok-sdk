@@ -15,14 +15,12 @@ import {
 } from '../../sealed-payload/member-chain-walk';
 import { memberApprovalCode } from '../../sealed-payload/member-fingerprint';
 import { memberFingerprint } from './member-fingerprint';
-import {
-  computeClientPairingMac,
-  computeDevicePairingMac,
-  verifyClientPairingMac,
-  verifyDevicePairingMac,
-} from '../../sealed-payload/pairing-verification';
+import { PairingVerification } from '../../sealed-payload/pairing-verification';
 import type { P256PublicJwk } from '../../sealed-payload/primitives';
-import { fromHex, toHex, type VectorKeyPair } from './sealed-payload-vectors';
+import { toHex, type VectorKeyPair } from './sealed-payload-vectors';
+
+/** The base32 text of `pairing.pv`, which the golden holds in hexadecimal. Computed apart from the SDK. */
+export const VECTOR_PAIRING_SECRET = 'PJ5GOFOJO6DSEOY7LPJUVQMTJY';
 
 export interface MemberRulesVectorMember {
   readonly name: string;
@@ -275,15 +273,15 @@ export async function checkMemberRulesVectors(vectors: MemberRulesVectors): Prom
     expectEqual(`approval code ${vector.members.join('+')} reversed`, await memberApprovalCode(vector.tenantId, second, first), vector.code);
   }
 
-  const pv = fromHex(vectors.pairing.pv);
+  const pairing = PairingVerification.fromSecretText(VECTOR_PAIRING_SECRET);
   const device = await parsedBundle(findMember(vectors, vectors.pairing.device));
   const client = await parsedBundle(findMember(vectors, vectors.pairing.client));
-  const deviceInput = { tenantId: vectors.tenantId, deviceId: device.deviceId!, member: device };
+  const deviceInput = { tenantId: vectors.tenantId, member: device };
   const clientInput = { member: client, chainHead: vectors.pairing.chainHead };
-  expectEqual('device pairing MAC', await computeDevicePairingMac(pv, deviceInput), vectors.pairing.deviceMac);
-  expectEqual('client pairing MAC', await computeClientPairingMac(pv, clientInput), vectors.pairing.clientMac);
-  expectEqual('device pairing MAC verify', await verifyDevicePairingMac(pv, deviceInput, vectors.pairing.deviceMac), true);
-  expectEqual('client pairing MAC verify', await verifyClientPairingMac(pv, clientInput, vectors.pairing.clientMac), true);
+  expectEqual('device pairing MAC', await pairing.deviceMac(deviceInput), vectors.pairing.deviceMac);
+  expectEqual('client pairing MAC', await pairing.clientMac(clientInput), vectors.pairing.clientMac);
+  expectEqual('device pairing MAC verify', await pairing.verifyDeviceMac({ ...deviceInput, deviceId: device.deviceId! }, vectors.pairing.deviceMac), true);
+  expectEqual('client pairing MAC verify', await pairing.verifyClientMac(clientInput, vectors.pairing.clientMac), true);
 
   for (const [index, entry] of vectors.chain.entries.entries()) {
     const { sig: _sig, ...unsigned } = entry;

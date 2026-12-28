@@ -5,13 +5,11 @@ import {
   type MemberChainOp,
   type MemberChainState,
   type MemberKeyBundleV1,
+  PairingVerification,
   SealedContentHeaderV2Schema,
   applyMemberChainEntries,
-  computeClientPairingMac,
   createMemberKeyBundle,
   emptyMemberChainState,
-  formatPairingInput,
-  generatePairingVerificationSecret,
   generateScopeKey,
   memberApprovalCode,
   memberChainEntryHash,
@@ -21,7 +19,6 @@ import {
   sealContent,
   sealScopeKeyPackage,
   signMemberChainEntry,
-  verifyDevicePairingMac,
   verifyMemberChainFromAnchor,
 } from '@byok-sdk/wire/sealed-payload';
 import type { ByokCloud } from '@byok-sdk/host';
@@ -74,7 +71,7 @@ export function memberTransport(bearer: string, request: typeof fetch = fetch): 
 }
 
 export class BrowserMember {
-  readonly #pv = generatePairingVerificationSecret();
+  readonly #verification = PairingVerification.generate();
   #state: MemberChainState;
   #pending: MemberKeyBundleV1 | undefined;
   #pinnedGenesis: string | undefined;
@@ -96,13 +93,13 @@ export class BrowserMember {
     this.#pinnedGenesis = this.member.memberId;
     await this.#append('add', { member: this.member });
     const pairing = await this.host.createPairingCode(this.tenant, { productId });
-    return formatPairingInput(pairing.code, this.#pv);
+    return this.#verification.toInput(pairing.code);
   }
   async verifyDevice(deviceId: string): Promise<string> {
     this.#pending = undefined;
     const registration = await this.host.readMemberKeyRegistration(this.tenant, deviceId);
     const device = await parseMemberKeyBundle(registration?.member);
-    if (!device || !(await verifyDevicePairingMac(this.#pv, { tenantId: this.tenant, deviceId, member: device }, registration?.deviceMac))) {
+    if (!device || !(await this.#verification.verifyDeviceMac({ tenantId: this.tenant, deviceId, member: device }, registration?.deviceMac))) {
       refuse('device_pairing_mac_invalid');
     }
     this.#pending = device;
@@ -116,9 +113,9 @@ export class BrowserMember {
     await this.#append('add', { member: device });
     const chainHead = this.#state.head!;
     await this.host.relayClientPairingMac(this.tenant, device.deviceId!, { member: this.member, chainHead,
-      mac: await computeClientPairingMac(this.#pv, { member: this.member, chainHead }) });
+      mac: await this.#verification.clientMac({ member: this.member, chainHead }) });
     this.#pending = undefined;
-    this.#pv.fill(0);
+    this.#verification.wipe();
   }
   /** An existing tab approves another browser's public bundle after a two-screen comparison. */
   async compareBrowser(bundle: unknown): Promise<string> {

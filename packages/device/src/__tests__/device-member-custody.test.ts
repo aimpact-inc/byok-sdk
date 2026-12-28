@@ -6,10 +6,9 @@
  */
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import {
+  PairingVerification,
   createMemberKeyBundle,
   deriveMemberId,
-  encodePairingVerificationSecret,
-  generatePairingVerificationSecret,
 } from '@byok-sdk/wire/sealed-payload';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -392,7 +391,7 @@ describe('SqliteDeviceMemberStateStore (T52)', () => {
 describe('DeviceMemberRecords', () => {
   it('round-trips the pending pv and refuses a malformed one', async () => {
     const { custody, records } = makeRecords();
-    const pv = encodePairingVerificationSecret(generatePairingVerificationSecret());
+    const pv = PairingVerification.generate().secretText();
     await records.savePending({ ...DEVICE, pv, deadline: 1_000 });
     expect(await records.readPending()).toEqual({ ...DEVICE, pv, deadline: 1_000 });
     custody.entries.set('pairing-verification', JSON.stringify({ v: 1, ...DEVICE, pv: 'short', deadline: 1_000 }));
@@ -423,7 +422,7 @@ describe('DeviceMemberRecords', () => {
     const custody = new KeepsEntries();
     const stateStore = new InMemoryDeviceMemberStateStore();
     const records = new DeviceMemberRecords(custody, stateStore);
-    await records.savePending({ ...DEVICE, pv: encodePairingVerificationSecret(generatePairingVerificationSecret()), deadline: 1 });
+    await records.savePending({ ...DEVICE, pv: PairingVerification.generate().secretText(), deadline: 1 });
     await expect(records.deletePending()).rejects.toThrow('the member entry pairing-verification, but it remains');
     await expect(records.clear()).rejects.toBeInstanceOf(DeviceMemberCustodyError);
     await records.keys.loadOrCreate(DEVICE);
@@ -442,7 +441,7 @@ describe('DeviceMemberRecords', () => {
   it('clears secret custody entries and SQLite public member state', async () => {
     const { custody, stateStore, records } = makeRecords();
     await records.keys.loadOrCreate(DEVICE);
-    await records.savePending({ ...DEVICE, pv: encodePairingVerificationSecret(generatePairingVerificationSecret()), deadline: 1 });
+    await records.savePending({ ...DEVICE, pv: PairingVerification.generate().secretText(), deadline: 1 });
     stateStore.value = '{}';
     await records.clear();
     expect(custody.entries.size).toBe(0);

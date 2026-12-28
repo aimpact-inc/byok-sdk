@@ -29,13 +29,11 @@ import {
   type MemberKeyBundleV1,
   type MemberKeys,
   type UnsignedMemberChainEntryV1,
+  PairingVerification,
   applyMemberChainEntries,
-  computeDevicePairingMac,
   createMemberKeyBundle,
-  decodePairingVerificationSecret,
   memberChainEntryHash,
   parseMemberKeyBundle,
-  verifyClientPairingMac,
   verifyMemberChainFromAnchor,
 } from '@byok-sdk/wire/sealed-payload';
 import type { DeviceMemberRecords, DeviceMemberState, MemberChainPoint } from './device-member-custody.js';
@@ -84,16 +82,16 @@ export interface DeviceMemberEnrollmentOptions {
 /** Decode `pv` before any network call, so a mistyped secret spends no pairing code. */
 export function checkVerificationSecret(text: unknown): string {
   if (typeof text !== 'string') throw new TypeError('verificationSecret must be the base32 pairing verification secret');
-  decodePairingVerificationSecret(text).fill(0);
+  PairingVerification.fromSecretText(text).wipe();
   return text;
 }
 
-async function deviceMac(pv: string, tenantId: string, deviceId: string, member: MemberKeyBundleV1): Promise<string> {
-  const secret = decodePairingVerificationSecret(pv);
+async function deviceMac(pv: string, tenantId: string, member: MemberKeyBundleV1): Promise<string> {
+  const verification = PairingVerification.fromSecretText(pv);
   try {
-    return await computeDevicePairingMac(secret, { tenantId, deviceId, member });
+    return await verification.deviceMac({ tenantId, member });
   } finally {
-    secret.fill(0);
+    verification.wipe();
   }
 }
 
@@ -118,7 +116,7 @@ export async function enrollDeviceMember(options: DeviceMemberEnrollmentOptions 
   await records.savePending({ tenantId, deviceId, pv: verificationSecret, deadline: now() + PAIRING_VERIFICATION_TTL_MS });
   await records.saveState({ tenantId, deviceId, member });
   try {
-    await client.register(member, await deviceMac(verificationSecret, tenantId, deviceId, member), AbortSignal.timeout(options.requestTimeoutMs ?? MEMBER_REQUEST_TIMEOUT_MS));
+    await client.register(member, await deviceMac(verificationSecret, tenantId, member), AbortSignal.timeout(options.requestTimeoutMs ?? MEMBER_REQUEST_TIMEOUT_MS));
   } catch (error) {
     log(`E2EE member registration failed; the daemon retries it until the pairing verification deadline: ${describe(error)}`);
   }
@@ -235,7 +233,7 @@ async function completePairing(options: ResumeDeviceMemberOptions, state: Device
   };
   try {
     const registered = await poll(options, deadline, async (attempt) => {
-      await client.register(member, await deviceMac(pv, tenantId, deviceId, member), attempt);
+      await client.register(member, await deviceMac(pv, tenantId, member), attempt);
       return true;
     });
     const relayed = registered && await poll(options, deadline, async (attempt) => checkRelay(await client.readPairingMac(attempt), pv, log));
@@ -263,14 +261,14 @@ async function checkRelay(relayed: unknown, pv: string, log: DeviceMemberLog): P
   if (relayed === undefined) return undefined;
   const { mac, member, chainHead } = relayed as { mac?: unknown; member?: unknown; chainHead?: MemberChainPoint };
   const client = await parseMemberKeyBundle(member);
-  const secret = decodePairingVerificationSecret(pv);
+  const verification = PairingVerification.fromSecretText(pv);
   try {
     if (client !== undefined && client.deviceId === undefined && chainHead !== undefined
-      && await verifyClientPairingMac(secret, { member: client, chainHead }, mac)) {
+      && await verification.verifyClientMac({ member: client, chainHead }, mac)) {
       return { client, chainHead: { seq: chainHead.seq, hash: chainHead.hash } };
     }
   } finally {
-    secret.fill(0);
+    verification.wipe();
   }
   log('the relayed client pairing MAC does not verify; waiting for a valid one until the deadline');
   return undefined;

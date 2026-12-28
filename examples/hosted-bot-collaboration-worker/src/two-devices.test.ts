@@ -283,7 +283,7 @@ describe('device runner boundaries', () => {
     const keys = (await core.openMemberKeyRecord(await core.generateMemberKeyRecord({ tenantId: 'tenant', deviceId: 'physical' })))!;
     const deviceBundle = await core.createMemberKeyBundle({ deviceId: 'physical', signingPublicJwk: keys.signing.publicJwk,
       signingPrivateKey: keys.signing.privateKey, kemPublicJwk: keys.kem.publicJwk, kemEpoch: keys.kem.epoch });
-    const mac = await core.computeDevicePairingMac(member.pv, { tenantId: 'tenant', deviceId: 'physical', member: deviceBundle });
+    const mac = await member.verification.deviceMac({ tenantId: 'tenant', member: deviceBundle });
     cloud.readMemberKeyRegistration = vi.fn(async () => ({ member: deviceBundle, deviceMac: mode === 'bad-mac' ? 'invalid' : mac }));
     vi.spyOn(member, 'approve').mockResolvedValue(deviceBundle); vi.spyOn(member, 'putScope').mockResolvedValue();
     const create = vi.spyOn(HostedMember, 'create').mockResolvedValue(member);

@@ -8,14 +8,12 @@ import type { DeviceTerminal, TaskOfferReadback } from '@byok-sdk/host';
 import { tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '@byok-sdk/store';
 import {
-  computeDevicePairingMac,
+  PairingVerification,
   createMemberKeyBundle,
   memberApprovalCode,
   openScopeKeyPackage,
   openSealedContent,
-  parsePairingInput,
   sealContent,
-  verifyClientPairingMac,
 } from '@byok-sdk/wire/sealed-payload';
 import { SKIP_DATAPLANE } from '../../../packages/store/src/__tests__/support/dataplane';
 import { createE2eeComposition } from '../../../packages/store/src/__tests__/support/e2ee-cloud';
@@ -59,7 +57,7 @@ async function fixture() {
   const device = await BrowserMember.create(tenant, transport);
   const bundle = await createMemberKeyBundle({ signingPublicJwk: device.signing.publicJwk, signingPrivateKey: device.signing.privateKey,
     kemPublicJwk: device.kem.publicJwk, kemEpoch: 1, deviceId });
-  const pairing = parsePairingInput(await browser.start('browser-product'));
+  const pairing = PairingVerification.fromInput(await browser.start('browser-product'));
   await base.stores.devices.register(tenant, { productId: 'browser-product', deviceId, deviceName: deviceId,
     devicePublicKey: 'proof-public-key', proofKeyId: 'identity', proofKeyEpoch: 0, expectedDeviceDigest: null });
   await base.stores.devices.recordCapabilities(tenant, { deviceId, capabilities: ['sealed-content-v2',
@@ -72,7 +70,7 @@ async function fixture() {
       macExpiresAt: new Date(Date.now() + 600_000).toISOString(), request: { requestId: crypto.randomUUID(),
         operation: 'e2ee-member-key.register', resource: '/byok/e2ee/member-key', bodySha256: 'sha256', bodySize: 1 } });
   }
-  await register(await computeDevicePairingMac(pairing.pv, { tenantId: tenant, deviceId, member: bundle }));
+  await register(await pairing.verification.deviceMac({ tenantId: tenant, member: bundle }));
   async function paired() { await browser.verifyDevice(deviceId); await browser.confirmDevice(); }
   async function terminal(task = 'task-browser', epoch = 1, ref = false, text = summary) {
     const { packages } = await cloud.readScopeKeyPackages(tenant, { scopeId, epoch, recipient: bundle.memberId });
@@ -150,13 +148,13 @@ it.skipIf(SKIP_DATAPLANE)('verifies pairing in both directions and displays the 
   expect(code).toBe(await memberApprovalCode(tenant, f.bundle.signingPublicJwk, f.browser.member.signingPublicJwk));
   await f.browser.confirmDevice();
   const relay = JSON.parse((await f.store.readClientPairingMac(tenant, { deviceId, now: new Date().toISOString() }))!);
-  expect(await verifyClientPairingMac(f.pairing.pv, relay, relay.mac)).toBe(true);
+  expect(await f.pairing.verification.verifyClientMac(relay, relay.mac)).toBe(true);
   expect((await f.cloud.readMemberChain(tenant)).entries).toHaveLength(2);
 });
 
 it.skipIf(SKIP_DATAPLANE)('refuses a substituted pairing MAC before adding the device', async () => {
   const f = await fixture();
-  await f.register(await computeDevicePairingMac(crypto.getRandomValues(new Uint8Array(16)), { tenantId: tenant, deviceId, member: f.bundle }));
+  await f.register(await PairingVerification.generate().deviceMac({ tenantId: tenant, member: f.bundle }));
   await expect(f.browser.verifyDevice(deviceId)).rejects.toThrow('device_pairing_mac_invalid');
   await expect(f.browser.confirmDevice()).rejects.toThrow('compare_code_first');
   expect((await f.cloud.readMemberChain(tenant)).entries).toHaveLength(1);

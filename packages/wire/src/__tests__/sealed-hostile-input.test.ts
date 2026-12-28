@@ -18,11 +18,7 @@ import { applyMemberChainEntries, emptyMemberChainState, verifyMemberChainFromAn
 import { memberApprovalCode } from '../sealed-payload/member-fingerprint';
 import { memberFingerprint } from './support/member-fingerprint';
 import {
-  computeClientPairingMac,
-  computeDevicePairingMac,
-  generatePairingVerificationSecret,
-  verifyClientPairingMac,
-  verifyDevicePairingMac,
+  PairingVerification,
 } from '../sealed-payload/pairing-verification';
 import type { P256PublicJwk } from '../sealed-payload/primitives';
 import type { WebCryptoKey } from '../webcrypto';
@@ -186,7 +182,7 @@ const addDevice = await signMemberChainEntry(
   client.signing,
 );
 const CHAIN: readonly MemberChainEntryV1[] = [genesis, addDevice];
-const PV = generatePairingVerificationSecret();
+const PV = PairingVerification.generate();
 const HEAD = { seq: 2, hash: `sha256:${'1'.repeat(64)}` };
 const MAC = 'A'.repeat(43);
 const anchorInput = { tenantId: 'tenant-1', entries: CHAIN, self: device.bundle, approverSigningPublicJwk: client.signing.publicJwk };
@@ -198,10 +194,10 @@ const E2_BUILDERS: Record<string, (hostile: object) => unknown> = {
   'createMemberKeyBundle kemPublicJwk': (h) => createMemberKeyBundle({ signingPublicJwk: client.signing.publicJwk, signingPrivateKey: client.signing.privateKey, kemPublicJwk: h as never, kemEpoch: 1 }),
   'memberFingerprint signingPublicJwk': (h) => memberFingerprint({ tenantId: 'tenant-1', signingPublicJwk: h as never }),
   'memberApprovalCode first': (h) => memberApprovalCode('tenant-1', h as never, client.signing.publicJwk),
-  'computeDevicePairingMac member': (h) => computeDevicePairingMac(PV, { tenantId: 'tenant-1', deviceId: 'device-1', member: h as never }),
-  'computeDevicePairingMac member signingPublicJwk': (h) => computeDevicePairingMac(PV, { tenantId: 'tenant-1', deviceId: 'device-1', member: { ...device.bundle, signingPublicJwk: h as never } }),
-  'computeClientPairingMac member': (h) => computeClientPairingMac(PV, { member: h as never, chainHead: HEAD }),
-  'computeClientPairingMac chainHead': (h) => computeClientPairingMac(PV, { member: client.bundle, chainHead: h as never }),
+  'PairingVerification.deviceMac member': (h) => PV.deviceMac({ tenantId: 'tenant-1', member: h as never }),
+  'PairingVerification.deviceMac member signingPublicJwk': (h) => PV.deviceMac({ tenantId: 'tenant-1', member: { ...device.bundle, signingPublicJwk: h as never } }),
+  'PairingVerification.clientMac member': (h) => PV.clientMac({ member: h as never, chainHead: HEAD }),
+  'PairingVerification.clientMac chainHead': (h) => PV.clientMac({ member: client.bundle, chainHead: h as never }),
 };
 
 /** E2 receivers that never throw: each returns its failure value for every hostile object. */
@@ -211,11 +207,11 @@ const E2_RECEIVERS: Record<string, readonly [(hostile: object) => Promise<unknow
   'verifyMemberKem member': [(h) => verifyMemberKem(h as never, device.bundle), (r) => r === false],
   'verifyMemberKem kem': [(h) => verifyMemberKem(device.bundle, h as never), (r) => r === false],
   'verifyMemberKem kemPublicJwk': [(h) => verifyMemberKem(device.bundle, { ...device.bundle, kemPublicJwk: h as never }), (r) => r === false],
-  'verifyDevicePairingMac member': [(h) => verifyDevicePairingMac(PV, { tenantId: 'tenant-1', deviceId: 'device-1', member: h as never }, MAC), (r) => r === false],
-  'verifyDevicePairingMac mac': [(h) => verifyDevicePairingMac(PV, { tenantId: 'tenant-1', deviceId: 'device-1', member: device.bundle }, h), (r) => r === false],
-  'verifyClientPairingMac member': [(h) => verifyClientPairingMac(PV, { member: h as never, chainHead: HEAD }, MAC), (r) => r === false],
-  'verifyClientPairingMac chainHead': [(h) => verifyClientPairingMac(PV, { member: client.bundle, chainHead: h as never }, MAC), (r) => r === false],
-  'verifyClientPairingMac mac': [(h) => verifyClientPairingMac(PV, { member: client.bundle, chainHead: HEAD }, h), (r) => r === false],
+  'PairingVerification.verifyDeviceMac member': [(h) => PV.verifyDeviceMac({ tenantId: 'tenant-1', deviceId: 'device-1', member: h as never }, MAC), (r) => r === false],
+  'PairingVerification.verifyDeviceMac mac': [(h) => PV.verifyDeviceMac({ tenantId: 'tenant-1', deviceId: 'device-1', member: device.bundle }, h), (r) => r === false],
+  'PairingVerification.verifyClientMac member': [(h) => PV.verifyClientMac({ member: h as never, chainHead: HEAD }, MAC), (r) => r === false],
+  'PairingVerification.verifyClientMac chainHead': [(h) => PV.verifyClientMac({ member: client.bundle, chainHead: h as never }, MAC), (r) => r === false],
+  'PairingVerification.verifyClientMac mac': [(h) => PV.verifyClientMac({ member: client.bundle, chainHead: HEAD }, h), (r) => r === false],
   'applyMemberChainEntries entries': [(h) => applyMemberChainEntries(emptyMemberChainState('tenant-1'), h as never), (r) => (r as { ok: boolean }).ok === false],
   'applyMemberChainEntries entry': [(h) => applyMemberChainEntries(emptyMemberChainState('tenant-1'), [h]), (r) => (r as { ok: boolean }).ok === false],
   'applyMemberChainEntries genesis subject': [(h) => applyMemberChainEntries(emptyMemberChainState('tenant-1'), [genesisWith(h)]), (r) => (r as { ok: boolean }).ok === false],
@@ -248,7 +244,8 @@ function hostileField(base: object, field: string): Record<string, () => object>
 
 const createInput = { signingPublicJwk: client.signing.publicJwk, signingPrivateKey: client.signing.privateKey, kemPublicJwk: device.bundle.kemPublicJwk, kemEpoch: 1, deviceId: 'device-9' };
 const fingerprintInput = { tenantId: 'tenant-1', signingPublicJwk: client.signing.publicJwk };
-const deviceMacInput = { tenantId: 'tenant-1', deviceId: 'device-1', member: device.bundle };
+const deviceMacInput = { tenantId: 'tenant-1', member: device.bundle };
+const expectedDeviceMacInput = { ...deviceMacInput, deviceId: 'device-1' };
 const clientMacInput = { member: client.bundle, chainHead: HEAD };
 
 /** Each E2 export, its valid input, and the fields to make hostile. Receivers must not throw at all. */
@@ -257,10 +254,10 @@ const E2_FIELDS: readonly { readonly name: string; readonly base: object; readon
   { name: 'memberFingerprint', base: fingerprintInput, fields: Object.keys(fingerprintInput), receiver: false, call: (i) => memberFingerprint(i as never) },
   { name: 'memberFingerprint signingPublicJwk', base: client.signing.publicJwk, fields: ['x', 'y'], receiver: false, call: (i) => memberFingerprint({ tenantId: 'tenant-1', signingPublicJwk: i as never }) },
   { name: 'memberApprovalCode first', base: client.signing.publicJwk, fields: ['x', 'y'], receiver: false, call: (i) => memberApprovalCode('tenant-1', i as never, device.signing.publicJwk) },
-  { name: 'computeDevicePairingMac', base: deviceMacInput, fields: Object.keys(deviceMacInput), receiver: false, call: (i) => computeDevicePairingMac(PV, i as never) },
-  { name: 'computeClientPairingMac', base: clientMacInput, fields: Object.keys(clientMacInput), receiver: false, call: (i) => computeClientPairingMac(PV, i as never) },
-  { name: 'verifyDevicePairingMac', base: deviceMacInput, fields: Object.keys(deviceMacInput), receiver: true, call: (i) => verifyDevicePairingMac(PV, i as never, MAC) },
-  { name: 'verifyClientPairingMac', base: clientMacInput, fields: Object.keys(clientMacInput), receiver: true, call: (i) => verifyClientPairingMac(PV, i as never, MAC) },
+  { name: 'PairingVerification.deviceMac', base: deviceMacInput, fields: Object.keys(deviceMacInput), receiver: false, call: (i) => PV.deviceMac(i as never) },
+  { name: 'PairingVerification.clientMac', base: clientMacInput, fields: Object.keys(clientMacInput), receiver: false, call: (i) => PV.clientMac(i as never) },
+  { name: 'PairingVerification.verifyDeviceMac', base: expectedDeviceMacInput, fields: Object.keys(expectedDeviceMacInput), receiver: true, call: (i) => PV.verifyDeviceMac(i as never, MAC) },
+  { name: 'PairingVerification.verifyClientMac', base: clientMacInput, fields: Object.keys(clientMacInput), receiver: true, call: (i) => PV.verifyClientMac(i as never, MAC) },
   { name: 'verifyMemberChainFromAnchor', base: { ...anchorInput, authenticatedHead: HEAD }, fields: [...Object.keys(anchorInput), 'authenticatedHead'], receiver: true, call: (i) => verifyMemberChainFromAnchor(i as never) },
   { name: 'verifyMemberChainFromAnchor approverSigningPublicJwk', base: client.signing.publicJwk, fields: ['x', 'y'], receiver: true, call: (i) => verifyMemberChainFromAnchor({ ...anchorInput, approverSigningPublicJwk: i as never }) },
 ];

@@ -30,11 +30,7 @@ import {
 import {
   CLIENT_PAIRING_MAC_DOMAIN,
   DEVICE_PAIRING_MAC_DOMAIN,
-  computeClientPairingMac,
-  computeDevicePairingMac,
-  generatePairingVerificationSecret,
-  verifyClientPairingMac,
-  verifyDevicePairingMac,
+  PairingVerification,
 } from '../sealed-payload/pairing-verification';
 import { ecdsaSign, type P256PublicJwk } from '../sealed-payload/primitives';
 import type { WebCryptoKey } from '../webcrypto';
@@ -201,7 +197,7 @@ describe('member key bundle', () => {
 
 describe('pairing MACs', () => {
   it('pins the MAC input bytes: a domain tag and the canonical JSON of the named fields', async () => {
-    const pv = generatePairingVerificationSecret();
+    const pv = PairingVerification.fromSecretText('MJ4W62ZNOB3C25TFMN2G64RBEE');
     const device = await newMember('device-1');
     const client = await newMember();
     const head = { seq: 2, hash: `sha256:${'ab'.repeat(32)}` };
@@ -209,58 +205,58 @@ describe('pairing MACs', () => {
     const bundleText = (b: MemberKeyBundleV1) =>
       `{${b.deviceId === undefined ? '' : `"deviceId":"${b.deviceId}",`}"kemEpoch":${b.kemEpoch},"kemPublicJwk":${jwk(b.kemPublicJwk)},`
       + `"kemSig":"${b.kemSig}","memberId":"${b.memberId}","signingPublicJwk":${jwk(b.signingPublicJwk)},"v":1}`;
-    const hmac = (text: string) => createHmac('sha256', pv).update(text, 'utf8').digest('base64url');
+    const hmac = (text: string) => createHmac('sha256', 'byok-pv-vector!!').update(text, 'utf8').digest('base64url');
 
-    await expect(computeDevicePairingMac(pv, { tenantId: TENANT, deviceId: 'device-1', member: device.bundle })).resolves.toBe(
+    await expect(pv.deviceMac({ tenantId: TENANT, member: device.bundle })).resolves.toBe(
       hmac(`${DEVICE_PAIRING_MAC_DOMAIN}{"deviceId":"device-1","member":${bundleText(device.bundle)},"tenantId":"${TENANT}"}`),
     );
-    await expect(computeClientPairingMac(pv, { member: client.bundle, chainHead: head })).resolves.toBe(
+    await expect(pv.clientMac({ member: client.bundle, chainHead: head })).resolves.toBe(
       hmac(`${CLIENT_PAIRING_MAC_DOMAIN}{"chainHead":{"hash":"${head.hash}","seq":2},"member":${bundleText(client.bundle)}}`),
     );
   });
 
   it('verifies the device MAC only for the same pv, tenant, device and bundle', async () => {
-    const pv = generatePairingVerificationSecret();
+    const pv = PairingVerification.generate();
     const device = await newMember('device-1');
     const input = { tenantId: TENANT, deviceId: 'device-1', member: device.bundle };
-    const mac = await computeDevicePairingMac(pv, input);
-    await expect(verifyDevicePairingMac(pv, input, mac)).resolves.toBe(true);
+    const mac = await pv.deviceMac({ tenantId: TENANT, member: device.bundle });
+    await expect(pv.verifyDeviceMac(input, mac)).resolves.toBe(true);
 
     const swapped = await newMember('device-1');
     for (const [key, changed] of [
-      ['pv', [generatePairingVerificationSecret(), input]],
+      ['pv', [PairingVerification.generate(), input]],
       ['tenant', [pv, { ...input, tenantId: 'tenant-2' }]],
       ['bundle', [pv, { ...input, member: swapped.bundle }]],
       ['kem', [pv, { ...input, member: { ...device.bundle, kemPublicJwk: swapped.bundle.kemPublicJwk } }]],
       ['device id', [pv, { ...input, deviceId: 'device-2', member: { ...device.bundle, deviceId: 'device-2' } }]],
       ['mismatched device id', [pv, { ...input, deviceId: 'device-2' }]],
     ] as const) {
-      await expect(verifyDevicePairingMac(changed[0], changed[1], mac), key).resolves.toBe(false);
+      await expect(changed[0].verifyDeviceMac(changed[1], mac), key).resolves.toBe(false);
     }
     for (const bad of [undefined, 42, '', mac.slice(1), `${mac}A`, mac.replace(/.$/u, mac.endsWith('A') ? 'B' : 'A')]) {
-      await expect(verifyDevicePairingMac(pv, input, bad)).resolves.toBe(false);
+      await expect(pv.verifyDeviceMac(input, bad)).resolves.toBe(false);
     }
-    await expect(computeDevicePairingMac(pv, { ...input, deviceId: 'device-2' })).rejects.toMatchObject({ code: 'sealed_secret_invalid' });
+    await expect(pv.deviceMac({ tenantId: TENANT, member: (await newMember()).bundle })).rejects.toMatchObject({ code: 'sealed_secret_invalid' });
   });
 
   it('verifies the client MAC only for the same pv, bundle and chain head, and never as a device MAC', async () => {
-    const pv = generatePairingVerificationSecret();
+    const pv = PairingVerification.generate();
     const client = await newMember();
     const head = { seq: 2, hash: `sha256:${'ab'.repeat(32)}` };
-    const mac = await computeClientPairingMac(pv, { member: client.bundle, chainHead: head });
-    await expect(verifyClientPairingMac(pv, { member: client.bundle, chainHead: head }, mac)).resolves.toBe(true);
-    await expect(verifyClientPairingMac(pv, { member: client.bundle, chainHead: { ...head, seq: 3 } }, mac)).resolves.toBe(false);
-    await expect(verifyClientPairingMac(pv, { member: client.bundle, chainHead: { ...head, hash: `sha256:${'cd'.repeat(32)}` } }, mac))
+    const mac = await pv.clientMac({ member: client.bundle, chainHead: head });
+    await expect(pv.verifyClientMac({ member: client.bundle, chainHead: head }, mac)).resolves.toBe(true);
+    await expect(pv.verifyClientMac({ member: client.bundle, chainHead: { ...head, seq: 3 } }, mac)).resolves.toBe(false);
+    await expect(pv.verifyClientMac({ member: client.bundle, chainHead: { ...head, hash: `sha256:${'cd'.repeat(32)}` } }, mac))
       .resolves.toBe(false);
-    await expect(verifyClientPairingMac(pv, { member: client.bundle, chainHead: { seq: 0, hash: 'x' } }, mac)).resolves.toBe(false);
-    await expect(verifyClientPairingMac(pv, { member: { ...client.bundle, deviceId: 'device-1' }, chainHead: head }, mac))
+    await expect(pv.verifyClientMac({ member: client.bundle, chainHead: { seq: 0, hash: 'x' } }, mac)).resolves.toBe(false);
+    await expect(pv.verifyClientMac({ member: { ...client.bundle, deviceId: 'device-1' }, chainHead: head }, mac))
       .resolves.toBe(false);
 
     // Domain separation: a device MAC over a bundle never verifies as a client MAC, and back.
     const device = await newMember('device-1');
-    const deviceMac = await computeDevicePairingMac(pv, { tenantId: TENANT, deviceId: 'device-1', member: device.bundle });
-    await expect(verifyClientPairingMac(pv, { member: client.bundle, chainHead: head }, deviceMac)).resolves.toBe(false);
-    await expect(verifyDevicePairingMac(pv, { tenantId: TENANT, deviceId: 'device-1', member: device.bundle }, mac)).resolves.toBe(false);
+    const deviceMac = await pv.deviceMac({ tenantId: TENANT, member: device.bundle });
+    await expect(pv.verifyClientMac({ member: client.bundle, chainHead: head }, deviceMac)).resolves.toBe(false);
+    await expect(pv.verifyDeviceMac({ tenantId: TENANT, deviceId: 'device-1', member: device.bundle }, mac)).resolves.toBe(false);
   });
 });
 

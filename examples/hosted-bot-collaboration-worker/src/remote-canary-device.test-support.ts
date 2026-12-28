@@ -63,7 +63,7 @@ export async function openRemoteCanaryDevice(cloud: CanaryCloud, tenant: TenantI
     const core = await sealedCore();
     const registration = await cloud.readMemberKeyRegistration(tenant, deviceId);
     const deviceBundle = await core.parseMemberKeyBundle(registration?.member);
-    if (!deviceBundle || !registration?.deviceMac || !(await core.verifyDevicePairingMac(member.pv,
+    if (!deviceBundle || !registration?.deviceMac || !(await member.verification.verifyDeviceMac(
       { tenantId: tenant, deviceId, member: deviceBundle }, registration.deviceMac))) throw new Error('remote device pairing MAC did not verify');
     const expected = (await core.memberApprovalCode(tenant, member.member.signingPublicJwk, deviceBundle.signingPublicJwk)).replaceAll(' ', '');
     await send({ type: 'member-bundle', bundle: member.member });
