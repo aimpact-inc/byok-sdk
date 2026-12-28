@@ -127,7 +127,7 @@ describe('dependency isolation', () => {
     const portable = Object.keys(entries).filter(name => entries[name]!.policy.portableQuickJS).sort();
     // The wire root needs Intl.Segmenter, which hardened QuickJS does not have.
     expect(portable).toEqual([
-      '@byok-sdk/kernel', '@byok-sdk/kernel/approval', '@byok-sdk/kernel/attempt', '@byok-sdk/kernel/run',
+      '@byok-sdk/kernel', '@byok-sdk/kernel/approval', '@byok-sdk/kernel/attempt', '@byok-sdk/kernel/internal', '@byok-sdk/kernel/run',
       '@byok-sdk/runtime/provider-profile',
       '@byok-sdk/watch-worker', '@byok-sdk/watch-worker/contract', '@byok-sdk/watch-worker/custody', '@byok-sdk/watch-worker/inbox',
       '@byok-sdk/wire/agent-memory', '@byok-sdk/wire/constants', '@byok-sdk/wire/crypto', '@byok-sdk/wire/direct-channel', '@byok-sdk/wire/sealed-payload',

@@ -132,6 +132,7 @@ describe('dependency boundaries', () => {
       '@byok-sdk/kernel',
       '@byok-sdk/kernel/approval',
       '@byok-sdk/kernel/attempt',
+      '@byok-sdk/kernel/internal',
       '@byok-sdk/kernel/run',
       '@byok-sdk/store',
       '@byok-sdk/store/sqlite',
