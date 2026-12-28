@@ -3189,7 +3189,7 @@
   "@byok-sdk/wire": {
     "kind": "exports",
     "policy": {
-      "purpose": "Workers- and QuickJS-portable wire frames, schemas, envelopes, and HTTP contracts",
+      "purpose": "Workers-portable wire frames, schemas, envelopes, and HTTP contracts; the subpaths also load in QuickJS",
       "budgetBytes": 217791,
       "zod": true,
       "codegen": true,

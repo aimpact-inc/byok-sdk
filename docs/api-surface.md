@@ -60,7 +60,7 @@ Third-party dependencies and code-generation evidence follow static dependency e
 | `@byok-sdk/watch-worker/host` | Watch plugin Host-side rules, watch.sqlite store, and crash-safe hit-confirm-once bridge | — | forbidden | 343345 B |
 | `@byok-sdk/watch-worker/inbox` | Host outbound watch-inbox.v1 reader | — | forbidden | 17041 B |
 | `@byok-sdk/watch-worker/package.json` | Package metadata | — | forbidden | 1986 B |
-| `@byok-sdk/wire` | Workers- and QuickJS-portable wire frames, schemas, envelopes, and HTTP contracts | `@cfworker/json-schema`, `zod` | allowed | 217791 B |
+| `@byok-sdk/wire` | Workers-portable wire frames, schemas, envelopes, and HTTP contracts; the subpaths also load in QuickJS | `@cfworker/json-schema`, `zod` | allowed | 217791 B |
 | `@byok-sdk/wire/agent-memory` | Portable Agent memory wire constants and contracts (zero Zod) | — | forbidden | 1560 B |
 | `@byok-sdk/wire/constants` | Portable wire version and capability constants (zero Zod) | — | forbidden | 10519 B |
 | `@byok-sdk/wire/crypto` | Portable WebCrypto Ed25519/HPKE/SHA-256 primitives (zero Zod) | — | forbidden | 61834 B |

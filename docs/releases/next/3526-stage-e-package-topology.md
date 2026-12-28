@@ -21,7 +21,7 @@ Host migration steps:
 
 ### Behavior to check in a Host
 
-- **Input preparation with your own adapter list.** `createDaemonWithAdapters` takes the input compiler from the `PiAdapter` in the list. A list with no `PiAdapter`, or with a wrapper object around it, cannot prepare input, and the daemon says so when it is asked. Pass `inputPreparationCompiler` in that case. Older versions used the Pi compiler for every list.
+- **Input preparation with your own adapter list.** `createDaemonWithAdapters` takes the input compiler from the `PiAdapter` in the list. A list with no `PiAdapter`, or with a wrapper object around it, cannot prepare input. With `inputPreparation` configured, `daemon.start()` then fails with a clear error. Pass `inputPreparationCompiler` in that case. Older versions used the Pi compiler for every list.
 - **Bot model profiles.** The SDK ships no model catalog. A `BotExecutionTemplate` with only `logicalModelId` is now unclassified, so it gets no new work by itself. Set `modelProfile` on the template.
 - **Dead-letter replay.** `PostgresCloudCleanup` needs `rebindEnvelopeSeq` from `@byok-sdk/host` to run `replayDeadLetter`. Without it the call throws `cleanup_invalid_input`.
 
