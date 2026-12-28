@@ -2564,6 +2564,12 @@ jobs:
         run: |
           Set-MpPreference -DisableRealtimeMonitoring $true
           Write-Output (Get-MpComputerStatus).RealTimeProtectionEnabled
+      # Spotlight indexes the files a build writes and can take more than one of
+      # the runner's four cores while the NSH tests run. NSH fails an app that
+      # draws nothing in 5 s, a limit it has no option for.
+      - name: Disable macOS Spotlight indexing
+        if: runner.os == 'macOS'
+        run: sudo mdutil -a -i off
       - name: Setup Node 26 for SEA builds
         if: matrix.lane == 'package'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
