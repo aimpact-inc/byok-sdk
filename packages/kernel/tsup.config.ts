@@ -9,7 +9,7 @@ export default defineConfig({
   sourcemap: true,
   clean: true,
   splitting: true,
-  treeshake: true,
+  treeshake: { moduleSideEffects: id => !(/(?:^|\/)chunk-[^/]+\.js$/.test(id) || id.startsWith('@byok-sdk/')) },
   minifyWhitespace: true,
   esbuildOptions(options) {
     options.legalComments = 'inline';

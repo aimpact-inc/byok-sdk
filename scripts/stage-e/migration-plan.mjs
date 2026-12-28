@@ -710,6 +710,7 @@ export const packageTemplates = Object.freeze({
           platform: 'neutral',
           entry: Object.freeze(['src/index.ts', 'src/approval.ts', 'src/attempt.ts', 'src/run.ts', 'src/internal.ts']),
           splitting: true,
+          chunkSideEffectTreeshake: true,
         }),
       ]),
     }),
