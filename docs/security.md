@@ -142,7 +142,8 @@ validation errors include Base URLs or credential values.
   Limits: while `runWithoutAsking` is off and no `toolAuthorization` gate is
   attached, Pi treats its session folder as untrusted (loading no project
   settings/extensions and no `pi-subagents`), refuses commands, and confines
-  `write`/`edit` to the working folder and writable shared folders (#3559). With
+  `write`/`edit` to the working folder and writable shared folders, and not in
+  `.git` or `.agents` there (#3559, #3605). With
   `runWithoutAsking` on, Pi trusts its session folder (ADR-037, D8), so an
   extension that another agent writes to `.pi/extensions` of the home runs at
   the next Pi turn unless the Host sets `runtimes.pi.agentUserContext: 'excluded'`. The SDK has no option of agy for this, and has not measured what the main
@@ -163,7 +164,7 @@ validation errors include Base URLs or credential values.
   denies, for example `RemoteTrigger` or `CronCreate`; it ran them before, and they
   do not only read. Pi follows the same switch (#3559): while it is off and no
   `toolAuthorization` gate is attached, Pi refuses commands immediately,
-  restricts `write`/`edit` to the working folder and writable shared folders
+  restricts `write`/`edit` to the working folder and writable shared folders, outside `.git` and `.agents`
   (rejecting symlinks, hard links, `.byok`, and `file:` URLs), keeps `read`
   (including folder listings) and web pages open, and loads no project
   settings/extensions or `pi-subagents`. The offer carries no permission
