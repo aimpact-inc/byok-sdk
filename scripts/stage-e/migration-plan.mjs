@@ -767,6 +767,7 @@ export const packageTemplates = Object.freeze({
     exports: Object.freeze({
       '.': { types: './dist/index.d.ts', import: './dist/index.js' },
       './testing': { types: './dist/testing/device-credentials.d.ts', import: './dist/testing/device-credentials.js' },
+      './internal': { types: './dist/internal.d.ts', import: './dist/internal.js' },
       './package.json': './package.json',
     }),
     files: Object.freeze(['dist', 'README.md', 'LICENSE']),
@@ -793,7 +794,14 @@ export const packageTemplates = Object.freeze({
         Object.freeze({
           platform: 'node',
           removeNodeProtocol: false,
-          entry: Object.freeze(['src/index.ts', 'src/testing/device-credentials.ts']),
+          // The last three are loaded on demand. As entries they have fixed names; the hash in the
+          // name of a chunk is another one on Windows, and entries.json pins these names.
+          entry: Object.freeze([
+            'src/index.ts', 'src/testing/device-credentials.ts', 'src/internal.ts',
+            'src/util/path-mutation-gate.ts', 'src/util/secure-dir.ts', 'src/platform/win32-job-object.ts',
+          ]),
+          splitting: true,
+          chunkSideEffectTreeshake: true,
           external: Object.freeze(['koffi']),
         }),
       ]),
@@ -1081,6 +1089,7 @@ export const packageTemplates = Object.freeze({
       defineJournalWorker: '../device/scripts/journal-worker-source',
       selfAlias: Object.freeze([
         Object.freeze({ specifier: '@byok-sdk/platform', entry: '../platform/src/index.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/platform/internal', entry: '../platform/src/internal.ts' }),
         Object.freeze({ specifier: '@byok-sdk/runtime', entry: '../runtime/src/index.ts' }),
         Object.freeze({ specifier: '@byok-sdk/device', entry: '../device/src/index.ts' }),
         Object.freeze({ specifier: '@byok-sdk/device/internal/cli-control', entry: '../device/src/internal/cli-control.ts' }),
@@ -1183,6 +1192,7 @@ export const packageTemplates = Object.freeze({
       defineJournalWorker: true,
       selfAlias: Object.freeze([
         Object.freeze({ specifier: '@byok-sdk/platform', entry: '../platform/src/index.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/platform/internal', entry: '../platform/src/internal.ts' }),
         Object.freeze({ specifier: '@byok-sdk/runtime', entry: '../runtime/src/index.ts' }),
         Object.freeze({ specifier: '@byok-sdk/device', entry: './src/index.ts' }),
         Object.freeze({ specifier: '@byok-sdk/device/internal/cli-control', entry: './src/internal/cli-control.ts' }),
@@ -1472,6 +1482,7 @@ export const packageTemplates = Object.freeze({
       defineJournalWorker: '../device/scripts/journal-worker-source',
       selfAlias: Object.freeze([
         Object.freeze({ specifier: '@byok-sdk/platform', entry: '../platform/src/index.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/platform/internal', entry: '../platform/src/internal.ts' }),
         Object.freeze({ specifier: '@byok-sdk/runtime', entry: '../runtime/src/index.ts' }),
         Object.freeze({ specifier: '@byok-sdk/device', entry: '../device/src/index.ts' }),
         Object.freeze({ specifier: '@byok-sdk/device/internal/cli-control', entry: '../device/src/internal/cli-control.ts' }),

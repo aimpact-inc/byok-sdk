@@ -6,7 +6,7 @@ import { Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLoginShellSnapshotSource } from '@byok-sdk/platform';
 import type { ModelProviderSecretName } from '@byok-sdk/device';
-import { InMemorySecretStore } from '@byok-sdk/platform';
+import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { refusalReceipt, runCustody } from './child.ts';
 import { runKeysCommand } from '../host/keys/commands.ts';
 import * as stores from '../host/keys/secret-store.ts';
@@ -18,7 +18,7 @@ const secret = 'synthetic-fixture-value';
 const revision = 'b'.repeat(64);
 const request = { op: 'tool_credential', revision, secret };
 let root: string;
-let keys: InMemorySecretStore<ModelProviderSecretName>;
+let keys: InMemoryKeyStore<ModelProviderSecretName>;
 
 async function submit(input = request) {
   return runCustody(Readable.from([Buffer.from(JSON.stringify(input))]), path.join(root, 'never.db'), keys);
@@ -26,7 +26,7 @@ async function submit(input = request) {
 
 beforeEach(async () => {
   root = await mkdtemp(path.join(tmpdir(), 'tool-custody-test-'));
-  keys = new InMemorySecretStore();
+  keys = new InMemoryKeyStore();
   vi.spyOn(stores, 'platformSecretStore').mockReturnValue(keys);
 });
 
@@ -57,7 +57,7 @@ describe('tool custody', () => {
     `);
     const answer = await submit();
     expect(answer).toEqual({ status: { revision, stored: true } });
-    expect(await keys.has(revision as ModelProviderSecretName)).toBe(false);
+    expect(await keys.read(revision as ModelProviderSecretName)).toBeUndefined();
     const argv = toolLauncherArgs(revision);
     expect(JSON.stringify({ answer, argv, binding })).not.toContain(secret);
     expect(await runKeysCommand(argv, root, { secretServicePrefix: undefined })).toBe(0);
@@ -109,7 +109,7 @@ describe('tool custody', () => {
   it('stores an access token for a server added by address where the Host reads it, and answers without it', async () => {
     const answer = await submit({ ...request, op: 'tool_token', secret: ` ${secret} ` });
     expect(answer).toEqual({ status: { revision, stored: true } });
-    expect(await remoteSecrets(keys as unknown as InMemorySecretStore<string>).token(revision)).toBe(secret);
+    expect(await remoteSecrets(keys as unknown as InMemoryKeyStore<string>).token(revision)).toBe(secret);
     await expect(submit({ ...request, op: 'tool_token', secret: 'two\nlines' })).rejects.toMatchObject({ code: 'custody_request_invalid' });
   });
 });

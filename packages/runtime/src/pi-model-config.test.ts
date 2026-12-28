@@ -11,7 +11,7 @@ import { assertPiPreparedProviderProfile } from '@byok-sdk/cli';
 import { SqliteProviderProfileStore } from '@byok-sdk/device';
 import { InMemoryProviderProfileStore } from '@byok-sdk/device';
 import { ProviderRegistry } from '@byok-sdk/device';
-import { InMemorySecretStore } from '@byok-sdk/platform';
+import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { ModelProviderProfileSchema } from './provider-profile';
 
 const profileInput = {
@@ -123,7 +123,7 @@ describe('explicit Pi model authority', () => {
   it.each(['memory', 'sqlite'] as const)('persists and returns Pi configuration through %s registry', async (kind) => {
     const store = kind === 'memory' ? new InMemoryProviderProfileStore() : new SqliteProviderProfileStore({ path: ':memory:' });
     try {
-      const registry = new ProviderRegistry({ profileStore: store, secretStore: new InMemorySecretStore(), now: () => new Date(profileInput.updated_at) });
+      const registry = new ProviderRegistry({ profileStore: store, secretStore: new InMemoryKeyStore(), now: () => new Date(profileInput.updated_at) });
       const original = parseModelProviderProfile(profileInput);
       const status = await registry.configure(original);
       expect((status as any).pi_model).toEqual(PI_MODEL_FIXTURE);
@@ -242,7 +242,7 @@ describe('Pi configuration without a thinkingLevelMap', () => {
   it.each(['memory', 'sqlite'] as const)('persists it through %s registry unchanged, with the same hash', async (kind) => {
     const store = kind === 'memory' ? new InMemoryProviderProfileStore() : new SqliteProviderProfileStore({ path: ':memory:' });
     try {
-      const registry = new ProviderRegistry({ profileStore: store, secretStore: new InMemorySecretStore(), now: () => new Date(profileInput.updated_at) });
+      const registry = new ProviderRegistry({ profileStore: store, secretStore: new InMemoryKeyStore(), now: () => new Date(profileInput.updated_at) });
       const original = parseModelProviderProfile({ ...profileInput, pi_model: NO_MAP });
       const status = await registry.configure(original);
       const stored = await store.get(original.profile_ref);

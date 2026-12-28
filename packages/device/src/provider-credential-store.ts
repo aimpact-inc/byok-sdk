@@ -2,7 +2,7 @@ import { isCredentialNamespaceId } from './credential-namespace.js';
 import { ByokKeysError } from '@byok-sdk/platform';
 import { type ProviderProfileRef, ProviderProfileRefSchema } from '@byok-sdk/runtime';
 import { assertSecretName } from '@byok-sdk/platform';
-import type { SecretStore } from '@byok-sdk/platform';
+import type { KeyStore } from '@byok-sdk/platform';
 import { sanitizeSecretStoreError } from '@byok-sdk/platform';
 
 /** Credential-store entry name for one provider profile (`model-<ref>-api-key`). */
@@ -26,7 +26,7 @@ export function modelProviderSecretName(
   return assertSecretName(`model-${parsed.data}-api-key` as const);
 }
 
-export function bindProviderCredentialStore<TName extends string>(base: SecretStore<TName>, namespaceId: string): SecretStore<TName> {
+export function bindProviderCredentialStore<TName extends string>(base: KeyStore<TName>, namespaceId: string): KeyStore<TName> {
   if (!isCredentialNamespaceId(namespaceId)) {
     throw new ByokKeysError('SECRET_NAMESPACE_INVALID', 'Provider store credential namespace is invalid');
   }

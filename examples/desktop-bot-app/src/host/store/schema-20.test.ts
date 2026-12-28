@@ -6,7 +6,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
-import { InMemorySecretStore } from '@byok-sdk/platform';
+import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { restoreSnapshot, snapshotStores, type StoreLayout } from '../../recovery/stores.ts';
 import { PermissionsDamagedError, permissionsFile, readPermissions } from '../permissions/domain.ts';
 import { startFresh } from '../recovery.ts';
@@ -333,7 +333,7 @@ describe('HostStore Schema 20 (#3361)', () => {
       productId: 'byok-schema20-test',
       stamp: '20261214T000000Z',
       deviceCredentials: new InMemoryDeviceCredentialBackend(),
-      remoteSecrets: new InMemorySecretStore<string>(),
+      remoteSecrets: new InMemoryKeyStore<string>(),
     });
     const asideStore = path.join(layout.hostStorageRoot, 'host.aside-20261214T000000Z', 'store.sqlite');
     expect(await readFile(asideStore)).toEqual(oldStoreBytes);

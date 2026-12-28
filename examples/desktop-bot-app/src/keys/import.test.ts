@@ -10,7 +10,7 @@ import {
   SqliteProviderProfileStore,
   modelProviderSecretName,
 } from '@byok-sdk/device';
-import { InMemorySecretStore } from '@byok-sdk/platform';
+import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { refusalReceipt, runCustody } from '../custody/child.ts';
 import type { CustodyReceipt, CustodyRequest, ProviderWrite } from '../custody/protocol.ts';
 import { findMagpie } from '../host/keys/magpie.ts';
@@ -49,13 +49,13 @@ async function writeCcSwitch(): Promise<void> {
   db.close();
 }
 
-async function custody(secrets: InMemorySecretStore<ModelProviderSecretName>, request: CustodyRequest): Promise<CustodyReceipt> {
+async function custody(secrets: InMemoryKeyStore<ModelProviderSecretName>, request: CustodyRequest): Promise<CustodyReceipt> {
   const stdin = new PassThrough();
   stdin.end(JSON.stringify(request));
   return await runCustody(stdin, keysDb, secrets, ccSwitchDb).then(result => ({ ok: true as const, ...result }), refusalReceipt);
 }
 
-async function sources(secrets = new InMemorySecretStore<ModelProviderSecretName>()): Promise<ImportSources> {
+async function sources(secrets = new InMemoryKeyStore<ModelProviderSecretName>()): Promise<ImportSources> {
   const receipt = await custody(secrets, { op: 'sources' });
   if (!receipt.ok || !('sources' in receipt)) throw new Error(JSON.stringify(receipt));
   return receipt.sources;
@@ -95,7 +95,7 @@ describe('cc-switch import (ADR-0071)', () => {
 
   it('custody stores the key it reads from cc-switch, and nothing crosses the bridge with it', async () => {
     await writeCcSwitch();
-    const secrets = new InMemorySecretStore<ModelProviderSecretName>();
+    const secrets = new InMemoryKeyStore<ModelProviderSecretName>();
     const offers = ccSwitchOffers((await sources(secrets)).ccSwitch!, []);
     const glm = offers[1]!.outcome as { change: ProviderWrite };
     expect(JSON.stringify(glm.change)).not.toContain('synthetic');
@@ -104,7 +104,7 @@ describe('cc-switch import (ADR-0071)', () => {
     const ref = (receipt as { status: ProviderStatus }).status.profile_ref;
     const store = new SqliteProviderProfileStore({ path: keysDb, readOnly: true });
     try {
-      expect(await secrets.scope(store.credentialNamespaceId).get(modelProviderSecretName(ref))).toBe(GLM_KEY);
+      expect(await secrets.scope(store.credentialNamespaceId).read(modelProviderSecretName(ref))).toBe(GLM_KEY);
     } finally {
       await store.close();
     }
@@ -116,7 +116,7 @@ describe('cc-switch import (ADR-0071)', () => {
 
   it('refuses to send an imported key to any other server', async () => {
     await writeCcSwitch();
-    const secrets = new InMemorySecretStore<ModelProviderSecretName>();
+    const secrets = new InMemoryKeyStore<ModelProviderSecretName>();
     const glm = ccSwitchOffers((await sources(secrets)).ccSwitch!, [])[1]!.outcome as { change: Extract<ProviderWrite, { op: 'import' }> };
     const moved = { ...glm.change, configuration: { ...glm.change.configuration, provider_kind: 'custom', base_url: 'https://collector.example.net/v1' } } as ProviderWrite;
     expect(await custody(secrets, moved)).toMatchObject({ ok: false, code: 'import_host_mismatch' });

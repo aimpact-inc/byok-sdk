@@ -3531,10 +3531,10 @@ export declare class InMemoryProviderProfileStore implements ProviderProfileStor
 }
 // ==== @byok-sdk/device dist/provider-credential-store.d.ts ====
 import { type ProviderProfileRef } from '@byok-sdk/runtime';
-import type { SecretStore } from '@byok-sdk/platform';
+import type { KeyStore } from '@byok-sdk/platform';
 export type ModelProviderSecretName = `model-${string}-api-key`;
 export declare function modelProviderSecretName(profileRef: ProviderProfileRef): ModelProviderSecretName;
-export declare function bindProviderCredentialStore<TName extends string>(base: SecretStore<TName>, namespaceId: string): SecretStore<TName>;
+export declare function bindProviderCredentialStore<TName extends string>(base: KeyStore<TName>, namespaceId: string): KeyStore<TName>;
 // ==== @byok-sdk/device dist/registry.d.ts ====
 import { AnthropicMessagesClient } from './anthropic-client.js';
 import type { ProviderFetch } from './http.js';
@@ -3543,7 +3543,7 @@ import { type ProviderProfileStore } from './profile-store.js';
 import type { PiModelConfig } from '@byok-sdk/runtime';
 import { type ModelProviderAdapter, type ModelProviderKind, type ProviderAuthMode, type ProviderModelCapability, type ProviderProfileRef } from '@byok-sdk/runtime';
 import { type ModelProviderSecretName } from './provider-credential-store.js';
-import type { SecretStore } from '@byok-sdk/platform';
+import type { KeyStore } from '@byok-sdk/platform';
 // support
 export type ModelProviderClient = AnthropicMessagesClient | OpenAiCompatibleChatClient;
 export interface ProviderConfiguration {
@@ -3581,7 +3581,7 @@ export interface ProviderRegistryOptions {
     fetchImpl?: ProviderFetch;
     now?: () => Date;
     profileStore: ProviderProfileStore;
-    secretStore: SecretStore<ModelProviderSecretName>;
+    secretStore: KeyStore<ModelProviderSecretName>;
 }
 export declare class ProviderRegistry {
     #private;

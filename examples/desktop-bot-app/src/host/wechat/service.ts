@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { SecretStore } from '@byok-sdk/platform';
+import type { KeyStore } from '@byok-sdk/platform';
 import type { WechatAuth, WechatView } from '../../bridge/domains/wechat.ts';
 import { BridgeError } from '../../bridge/protocol.ts';
 import type { HostStore } from '../store/store.ts';
@@ -25,7 +25,7 @@ type WechatStore = Pick<
 
 export interface WechatServiceOptions {
   readonly store: WechatStore;
-  readonly secrets: Pick<SecretStore<string>, 'get' | 'set' | 'delete'>;
+  readonly secrets: Pick<KeyStore<string>, 'read' | 'write' | 'delete'>;
   readonly credentialName?: string;
   readonly fetch?: typeof globalThis.fetch;
   readonly onAuth: (auth: WechatAuth) => void;
@@ -186,7 +186,7 @@ export class WechatService {
           };
           const committed = await this.#exclusive(async () => {
             if (signal.aborted) return false;
-            await this.options.secrets.set(this.#credentialName, JSON.stringify(credential));
+            await this.options.secrets.write(this.#credentialName, JSON.stringify(credential));
             this.options.store.setWechatAccount();
             return true;
           });
@@ -275,7 +275,7 @@ export class WechatService {
   }
 
   async #readCredential(): Promise<WechatCredential | undefined> {
-    const raw = await this.options.secrets.get(this.#credentialName);
+    const raw = await this.options.secrets.read(this.#credentialName);
     return raw === undefined ? undefined : JSON.parse(raw) as WechatCredential;
   }
 

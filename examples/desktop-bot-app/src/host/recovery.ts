@@ -10,7 +10,7 @@ import path from 'node:path';
 import { DeviceEnrollmentClearError, clearDeviceEnrollment } from '@byok-sdk/device';
 import type { DeviceCredentialBackend } from '@byok-sdk/platform';
 import { SqliteProviderProfileStore, inspectProviderProfileStore } from '@byok-sdk/device';
-import { ByokKeysError, type SecretStore } from '@byok-sdk/platform';
+import { ByokKeysError, type KeyStore } from '@byok-sdk/platform';
 import { RESTORE_COMMAND, SNAPSHOT_COMMAND, SNAPSHOT_STATUS_COMMAND, START_FRESH_COMMAND, type RestoreReceipt, type SnapshotReceipt, type SnapshotStatusReceipt, type StartFreshReceipt } from '../recovery/protocol.ts';
 import { allRemoteSecretNames } from './connect/mobile-custody.ts';
 import type { ProductAccountAdapter } from './connect/types.ts';
@@ -51,7 +51,7 @@ export interface StartFreshOptions {
   /** Tests inject the device credential backend, as the daemon takes one. */
   readonly deviceCredentials?: DeviceCredentialBackend;
   /** Tests inject an in-memory secret store for Host remote-control static keys. */
-  readonly remoteSecrets?: Pick<SecretStore<string>, 'delete'>;
+  readonly remoteSecrets?: Pick<KeyStore<string>, 'delete'>;
   /** CI-only macOS keychain override (defaults to `BYOK_CI_MACOS_KEYCHAIN_PATH` when `CI=true` on macOS). */
   readonly macosKeychainPath?: string;
   /** The user chose Start fresh after a store_not_bound refusal. */

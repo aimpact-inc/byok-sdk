@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ChannelPort } from '@byok-sdk/bot-collaboration';
-import { InMemorySecretStore } from '@byok-sdk/platform';
+import { InMemoryKeyStore } from '@byok-sdk/platform';
 import type { DingtalkRobotAuth } from '../../bridge/domains/dingtalk-robot.ts';
 import type { WecomRobotAuth } from '../../bridge/domains/wecom-robot.ts';
 import { BridgeError } from '../../bridge/protocol.ts';
@@ -81,7 +81,7 @@ describe('ADR-0088 D6 Stage A IM robot push capability declarations', () => {
 describe('DingTalk enterprise robot Stage A service (#3223)', () => {
   it('hides and disables the channel when brand registration source is absent, and refuses borrowed sources fail-closed', async () => {
     const dir = await makeTempDir();
-    const secrets = new InMemorySecretStore<string>();
+    const secrets = new InMemoryKeyStore<string>();
     const unconfigured = new DingtalkRobotService({
       stateFile: path.join(dir, 'dingtalk-robot.json'),
       secrets,
@@ -109,7 +109,7 @@ describe('DingTalk enterprise robot Stage A service (#3223)', () => {
     const dir = await makeTempDir();
     const stateFile = path.join(dir, 'dingtalk-robot.json');
     const outboxFile = path.join(dir, 'im-push-outbox.json');
-    const secrets = new InMemorySecretStore<string>();
+    const secrets = new InMemoryKeyStore<string>();
     const outbox = new ImPushOutbox({ file: outboxFile, sleep: async () => {} });
     await outbox.open();
     cleanups.push(() => outbox.close());
@@ -204,7 +204,7 @@ describe('DingTalk enterprise robot Stage A service (#3223)', () => {
     expect(authEvents.at(-1)).toEqual({ state: 'failed', code: 'probe_failed' });
 
     // Secrets MUST exist only in OS credential store, NEVER on disk or in bridge views.
-    expect(await secrets.get(DINGTALK_ROBOT_SECRET_NAME)).toBe(JSON.stringify({
+    expect(await secrets.read(DINGTALK_ROBOT_SECRET_NAME)).toBe(JSON.stringify({
       clientId: 'ding-client-secret-id',
       clientSecret: 'super-secret-value',
     }));
@@ -300,7 +300,7 @@ describe('DingTalk enterprise robot Stage A service (#3223)', () => {
 
     // 4. Disconnect clears OS keychain, resets state, and revokes DingTalk push route.
     expect(await domain.handlers['dingtalkRobot.disconnect'](undefined)).toEqual({ state: 'none' });
-    expect(await secrets.get(DINGTALK_ROBOT_SECRET_NAME)).toBeUndefined();
+    expect(await secrets.read(DINGTALK_ROBOT_SECRET_NAME)).toBeUndefined();
     expect(outbox.view().activeRoute).toBeNull();
   });
 });
@@ -446,7 +446,7 @@ describe('ImPushOutbox durable R1/R3/R4 delivery semantics', () => {
 describe('DingTalk robot org-policy needs_admin classification (#3223)', () => {
   it('maps DingTalk device registration policy refusal to needs_admin instead of generic sign_in_failed', async () => {
     const dir = await makeTempDir();
-    const secrets = new InMemorySecretStore<string>();
+    const secrets = new InMemoryKeyStore<string>();
     const authEvents: DingtalkRobotAuth[] = [];
     const fakeFetch: typeof globalThis.fetch = async input => {
       const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url);
@@ -496,7 +496,7 @@ describe('WeCom intelligent robot Stage A service (#3223)', () => {
     const dir = await makeTempDir();
     const stateFile = path.join(dir, 'wecom-robot.json');
     const outboxFile = path.join(dir, 'im-push-outbox.json');
-    const secrets = new InMemorySecretStore<string>();
+    const secrets = new InMemoryKeyStore<string>();
     const outbox = new ImPushOutbox({ file: outboxFile, sleep: async () => {} });
     await outbox.open();
     cleanups.push(() => outbox.close());
@@ -595,7 +595,7 @@ describe('WeCom intelligent robot Stage A service (#3223)', () => {
     expect(authEvents.some(e => e.state === 'challenge' && e.qrUrl === 'https://work.weixin.qq.com/ai/qc/scan?scode=scode-1' && e.pageUrl === 'https://work.weixin.qq.com/ai/qc/gen?source=wecom_cli_external&scode=scode-1')).toBe(true);
     expect(authEvents.at(-1)).toEqual({ state: 'failed', code: 'probe_failed' });
 
-    expect(await secrets.get(WECOM_ROBOT_SECRET_NAME)).toBe(JSON.stringify({
+    expect(await secrets.read(WECOM_ROBOT_SECRET_NAME)).toBe(JSON.stringify({
       botId: 'aib-wecom-1',
       secret: 'wecom-super-secret',
     }));
@@ -720,13 +720,13 @@ describe('WeCom intelligent robot Stage A service (#3223)', () => {
 
     // 5. Disconnect clears OS keychain, resets state, and revokes WeCom push route.
     expect(await reopened.disconnect()).toEqual({ state: 'none' });
-    expect(await secrets.get(WECOM_ROBOT_SECRET_NAME)).toBeUndefined();
+    expect(await secrets.read(WECOM_ROBOT_SECRET_NAME)).toBeUndefined();
     expect(outbox.view().activeRoute).toBeNull();
   });
 
   it('maps WeCom org-policy refusal during QR auth or probe to needs_admin instead of sign_in_failed', async () => {
     const dir = await makeTempDir();
-    const secrets = new InMemorySecretStore<string>();
+    const secrets = new InMemoryKeyStore<string>();
     const authEvents: WecomRobotAuth[] = [];
     const fakeFetch: typeof globalThis.fetch = async input => {
       const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url);
@@ -764,7 +764,7 @@ describe('WeCom intelligent robot Stage A service (#3223)', () => {
   it('preserves used_elsewhere without auto-reconnect when disconnected_event arrives right after aibot_subscribe during connect() or probe()', async () => {
     const dir = await makeTempDir();
     const stateFile = path.join(dir, 'wecom-early-kick.json');
-    const secrets = new InMemorySecretStore<string>();
+    const secrets = new InMemoryKeyStore<string>();
     const authEvents: WecomRobotAuth[] = [];
     const sockets: FakeStreamWebSocket[] = [];
 
@@ -868,8 +868,8 @@ describe('WeCom intelligent robot Stage A service (#3223)', () => {
     const dir = await makeTempDir();
 
     // WeCom: start probe(), disconnect() while fetch_auth is in flight, then reject fetch_auth with needs_admin.
-    const wecomSecrets = new InMemorySecretStore<string>();
-    await wecomSecrets.set(WECOM_ROBOT_SECRET_NAME, JSON.stringify({ botId: 'aib-race', secret: 'sec-race' }));
+    const wecomSecrets = new InMemoryKeyStore<string>();
+    await wecomSecrets.write(WECOM_ROBOT_SECRET_NAME, JSON.stringify({ botId: 'aib-race', secret: 'sec-race' }));
     const wecomStateFile = path.join(dir, 'wecom-race.json');
     await writeFile(wecomStateFile, JSON.stringify({
       schemaVersion: 1,
@@ -914,8 +914,8 @@ describe('WeCom intelligent robot Stage A service (#3223)', () => {
     expect(wecom.view()).toEqual({ state: 'none' });
 
     // DingTalk: same concurrent probe() vs disconnect() race.
-    const dtSecrets = new InMemorySecretStore<string>();
-    await dtSecrets.set(DINGTALK_ROBOT_SECRET_NAME, JSON.stringify({ clientId: 'dt-race', clientSecret: 'dt-sec' }));
+    const dtSecrets = new InMemoryKeyStore<string>();
+    await dtSecrets.write(DINGTALK_ROBOT_SECRET_NAME, JSON.stringify({ clientId: 'dt-race', clientSecret: 'dt-sec' }));
     const dtStateFile = path.join(dir, 'dt-race.json');
     await writeFile(dtStateFile, JSON.stringify({
       schemaVersion: 1,

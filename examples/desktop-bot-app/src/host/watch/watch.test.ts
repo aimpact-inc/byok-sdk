@@ -5,7 +5,7 @@ import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { InMemorySecretStore } from '@byok-sdk/platform';
+import { InMemoryKeyStore } from '@byok-sdk/platform';
 import type { CardStart } from '@byok-sdk/bot-collaboration';
 import { checkWatchCatalog, watchManagedSecrets, type WatchConfig, type WatchInboxHit, type WatchSourceDescriptor } from '@byok-sdk/watch-worker/contract';
 import { watchTemplateDigest, type WatchTemplate } from '@byok-sdk/watch-worker/custody';
@@ -269,13 +269,13 @@ async function createFakeCf(
 
 let root: string;
 let world: World;
-let secrets: InMemorySecretStore<string>;
+let secrets: InMemoryKeyStore<string>;
 let requests: CloudflareCustodyRequest[];
 let fakeCf: CfCommand;
 beforeEach(async () => {
   root = await mkdtemp(path.join(os.tmpdir(), 'byok-watch-'));
   world = new World();
-  secrets = new InMemorySecretStore<string>();
+  secrets = new InMemoryKeyStore<string>();
   requests = [];
   fakeCf = await createFakeCf(root, path.join(root, 'cf-auth-state.json'), { initialSignedIn: true });
 });
@@ -455,7 +455,7 @@ describe('Cloudflare cf CLI native login, whoami, secret stdin, and preinstall (
 
   it('writes data-source secrets through fake cf on stdin without leaking the sentinel in argv or receipts', async () => {
     const sentinel = 'SENTINEL-DATA-SECRET-9999';
-    await scoped().set(credentialEntry(`source:${DATA_SECRET}`), sentinel);
+    await scoped().write(credentialEntry(`source:${DATA_SECRET}`), sentinel);
     const runner = createCloudflareCliRunner(fakeCf);
     const result = await runCloudflareCustody(
       { op: 'put_secret', accountId: ACCOUNT, bindingId: 'abcd1234', name: DATA_SECRET },
@@ -581,7 +581,7 @@ describe('Cloudflare custody role', () => {
   it('connects through cf without storing any Cloudflare token, keeps the admin key, and answers without a credential', async () => {
     const result = await custody({ op: 'connect', accountId: ACCOUNT, bindingId: 'abcd1234', inboxKeyHash: 'f'.repeat(64) });
     expect(result).toMatchObject({ scriptName: 'byok-watch-abcd1234', url: 'https://byok-watch-abcd1234.acme.workers.dev', generation: 1 });
-    const adminKey = (await scoped().get(ADMIN_KEY_ENTRY))!;
+    const adminKey = (await scoped().read(ADMIN_KEY_ENTRY))!;
     expect(world.adminKeyHash).toBe(await hex(adminKey));
     expect(JSON.stringify(result)).not.toContain(adminKey);
   });
@@ -617,7 +617,7 @@ describe('keys custody child', () => {
     input.end(JSON.stringify({ op: 'watch_credential', credential: `source:${DATA_SECRET}`, secret: ` ${DATA_KEY} ` }));
     const result = await runCustody(input, path.join(root, 'keys.db'), secrets as never);
     expect(result).toEqual({ status: { credential: `source:${DATA_SECRET}`, stored: true } });
-    expect(await scoped().get(credentialEntry(`source:${DATA_SECRET}`))).toBe(DATA_KEY);
+    expect(await scoped().read(credentialEntry(`source:${DATA_SECRET}`))).toBe(DATA_KEY);
   });
 
   it('refuses legacy Cloudflare token credentials and names outside source:<CATALOG_SECRET>', async () => {
@@ -665,7 +665,7 @@ describe('WatchService', () => {
   it('moves a data secret from missing to in_custody to in_worker, offering cloudflare_put_secret only in between', async () => {
     const { watches } = await connected();
     expect(watches.facts().secrets[DATA_SECRET]).toBe('missing');
-    await scoped().set(credentialEntry(`source:${DATA_SECRET}`), DATA_KEY);
+    await scoped().write(credentialEntry(`source:${DATA_SECRET}`), DATA_KEY);
     await watches.credentialsChanged();
     expect(watches.facts().secrets[DATA_SECRET]).toBe('in_custody');
     expect(watches.confirmable('b').map(spec => spec.action)).toContain(CLOUDFLARE_PUT_SECRET);
@@ -851,12 +851,12 @@ describe('WatchService', () => {
 
   it('disconnects: custody deletes the admin key, the Host deletes its record and inbox key, data secrets stay', async () => {
     const { watches, k8 } = await connected();
-    await scoped().set(credentialEntry(`source:${DATA_SECRET}`), DATA_KEY);
+    await scoped().write(credentialEntry(`source:${DATA_SECRET}`), DATA_KEY);
     await watches.disconnect();
     await expect(readFile(watchBindingFile(root))).rejects.toMatchObject({ code: 'ENOENT' });
-    expect(await scoped().has(ADMIN_KEY_ENTRY)).toBe(false);
+    expect(await scoped().read(ADMIN_KEY_ENTRY)).toBeUndefined();
     // The owner's data secret stays theirs for the next connection.
-    expect(await scoped().has(credentialEntry(`source:${DATA_SECRET}`))).toBe(true);
+    expect(await scoped().read(credentialEntry(`source:${DATA_SECRET}`))).toEqual(expect.any(String));
     expect(watches.facts().connection).toBe('none');
     expect(k8.offers).toBeGreaterThan(1);
     await watches.close();
@@ -881,7 +881,7 @@ describe('WatchService', () => {
 
   it('offers cloudflare_put_secret after a restart when custody still holds a data secret', async () => {
     const first = await connected();
-    await scoped().set(credentialEntry(`source:${DATA_SECRET}`), DATA_KEY);
+    await scoped().write(credentialEntry(`source:${DATA_SECRET}`), DATA_KEY);
     await first.watches.close();
     const k8 = fakeK8();
     const { watches } = await service(k8);
@@ -1162,7 +1162,7 @@ describe('WatchService', () => {
       { name: PUSH_SECRET_OLD, state: 'missing', optional: true },
     ]);
 
-    await scoped().set(credentialEntry(`source:${PUSH_SECRET_OLD}`), 'retired-secret-value');
+    await scoped().write(credentialEntry(`source:${PUSH_SECRET_OLD}`), 'retired-secret-value');
     await watches.credentialsChanged();
     await watches.putSecret(PUSH_SECRET_OLD);
     expect(world.workerSecrets.get(PUSH_SECRET_OLD)).toBe('retired-secret-value');
@@ -1170,7 +1170,7 @@ describe('WatchService', () => {
 
     await watches.deleteSecret(PUSH_SECRET_OLD);
     expect(world.workerSecrets.has(PUSH_SECRET_OLD)).toBe(false);
-    expect(await scoped().has(credentialEntry(`source:${PUSH_SECRET_OLD}`))).toBe(false);
+    expect(await scoped().read(credentialEntry(`source:${PUSH_SECRET_OLD}`))).toBeUndefined();
     expect(watches.facts().secrets[PUSH_SECRET_OLD]).toBe('missing');
     await watches.close();
   });

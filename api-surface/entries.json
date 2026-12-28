@@ -474,6 +474,9 @@
         "#byok-npm-opencode",
         "#byok-pi-runtime-host",
         "./input-image-upload.js",
+        "./platform/win32-job-object.js",
+        "./util/path-mutation-gate.js",
+        "./util/secure-dir.js",
         "@earendil-works/chord/context",
         "@earendil-works/pi-ai",
         "@earendil-works/pi-ai/api/openai-completions",
@@ -636,6 +639,9 @@
         "#byok-npm-opencode",
         "#byok-pi-runtime-host",
         "./input-image-upload.js",
+        "./platform/win32-job-object.js",
+        "./util/path-mutation-gate.js",
+        "./util/secure-dir.js",
         "@byok-sdk/worker/pi-runtime-host",
         "@earendil-works/chord/context",
         "@earendil-works/pi-ai",
@@ -802,6 +808,9 @@
         "#byok-npm-dsh",
         "#byok-npm-opencode",
         "#byok-pi-runtime-host",
+        "./platform/win32-job-object.js",
+        "./util/path-mutation-gate.js",
+        "./util/secure-dir.js",
         "@earendil-works/chord/context",
         "@earendil-works/pi-ai",
         "@earendil-works/pi-ai/api/openai-completions",
@@ -932,6 +941,9 @@
         "zod"
       ],
       "lazyImports": [
+        "./platform/win32-job-object.js",
+        "./util/path-mutation-gate.js",
+        "./util/secure-dir.js",
         "@earendil-works/pi-coding-agent",
         "koffi"
       ],
@@ -1043,6 +1055,9 @@
         "zod"
       ],
       "lazyImports": [
+        "./platform/win32-job-object.js",
+        "./util/path-mutation-gate.js",
+        "./util/secure-dir.js",
         "koffi"
       ],
       "thirdParty": [
@@ -1149,6 +1164,9 @@
         "zod"
       ],
       "lazyImports": [
+        "./platform/win32-job-object.js",
+        "./util/path-mutation-gate.js",
+        "./util/secure-dir.js",
         "koffi"
       ],
       "thirdParty": [
@@ -1240,6 +1258,9 @@
         "node:util"
       ],
       "lazyImports": [
+        "./platform/win32-job-object.js",
+        "./util/path-mutation-gate.js",
+        "./util/secure-dir.js",
         "koffi"
       ],
       "thirdParty": [],
@@ -1311,6 +1332,9 @@
         "zod"
       ],
       "lazyImports": [
+        "./platform/win32-job-object.js",
+        "./util/path-mutation-gate.js",
+        "./util/secure-dir.js",
         "koffi"
       ],
       "thirdParty": [
@@ -1619,6 +1643,9 @@
         "zod"
       ],
       "lazyImports": [
+        "./platform/win32-job-object.js",
+        "./util/path-mutation-gate.js",
+        "./util/secure-dir.js",
         "koffi"
       ],
       "thirdParty": [
@@ -2431,6 +2458,9 @@
         "node:util"
       ],
       "lazyImports": [
+        "./platform/win32-job-object.js",
+        "./util/path-mutation-gate.js",
+        "./util/secure-dir.js",
         "koffi"
       ],
       "thirdParty": [],
@@ -2455,11 +2485,54 @@
       "codegen": []
     }
   },
+  "@byok-sdk/platform/internal": {
+    "kind": "exports",
+    "policy": {
+      "purpose": "Names that only the other SDK packages use",
+      "budgetBytes": 23344,
+      "zod": false,
+      "codegen": false,
+      "nodeBuiltins": {
+        "workspace": true,
+        "thirdParty": false
+      },
+      "thirdParty": []
+    },
+    "facts": {
+      "target": "packages/platform/dist/internal.js",
+      "conditions": [
+        "import"
+      ],
+      "types": [
+        "packages/platform/dist/internal.d.ts"
+      ],
+      "bareImports": [
+        "node:child_process",
+        "node:fs",
+        "node:path"
+      ],
+      "lazyImports": [
+        "koffi"
+      ],
+      "thirdParty": [],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [
+          "node:child_process",
+          "node:fs",
+          "node:path"
+        ],
+        "thirdParty": []
+      },
+      "codegen": []
+    }
+  },
   "@byok-sdk/platform/package.json": {
     "kind": "exports",
     "policy": {
       "purpose": "Package metadata",
-      "budgetBytes": 1818,
+      "budgetBytes": 1904,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -3579,6 +3652,9 @@
         "#byok-npm-dsh",
         "#byok-npm-opencode",
         "#byok-pi-runtime-host",
+        "./platform/win32-job-object.js",
+        "./util/path-mutation-gate.js",
+        "./util/secure-dir.js",
         "@earendil-works/chord/context",
         "@earendil-works/pi-ai",
         "@earendil-works/pi-ai/api/openai-completions",
@@ -3697,6 +3773,9 @@
       ],
       "lazyImports": [
         "#byok-npm-acp",
+        "./platform/win32-job-object.js",
+        "./util/path-mutation-gate.js",
+        "./util/secure-dir.js",
         "koffi"
       ],
       "thirdParty": [
@@ -3803,6 +3882,9 @@
       ],
       "lazyImports": [
         "#byok-npm-claude",
+        "./platform/win32-job-object.js",
+        "./util/path-mutation-gate.js",
+        "./util/secure-dir.js",
         "koffi"
       ],
       "thirdParty": [
@@ -3906,6 +3988,9 @@
       ],
       "lazyImports": [
         "#byok-npm-codex",
+        "./platform/win32-job-object.js",
+        "./util/path-mutation-gate.js",
+        "./util/secure-dir.js",
         "koffi"
       ],
       "thirdParty": [
@@ -4009,6 +4094,9 @@
       ],
       "lazyImports": [
         "#byok-npm-dsh",
+        "./platform/win32-job-object.js",
+        "./util/path-mutation-gate.js",
+        "./util/secure-dir.js",
         "koffi"
       ],
       "thirdParty": [
@@ -4112,6 +4200,9 @@
       ],
       "lazyImports": [
         "#byok-npm-acp",
+        "./platform/win32-job-object.js",
+        "./util/path-mutation-gate.js",
+        "./util/secure-dir.js",
         "koffi"
       ],
       "thirdParty": [
@@ -4214,6 +4305,9 @@
       ],
       "lazyImports": [
         "#byok-npm-opencode",
+        "./platform/win32-job-object.js",
+        "./util/path-mutation-gate.js",
+        "./util/secure-dir.js",
         "koffi"
       ],
       "thirdParty": [
@@ -4346,6 +4440,9 @@
         "zod"
       ],
       "lazyImports": [
+        "./platform/win32-job-object.js",
+        "./util/path-mutation-gate.js",
+        "./util/secure-dir.js",
         "@earendil-works/pi-ai",
         "@earendil-works/pi-ai/api/openai-completions",
         "@earendil-works/pi-ai/providers/model-schema",
@@ -4513,6 +4610,9 @@
       ],
       "lazyImports": [
         "#byok-pi-todo-runtime",
+        "./platform/win32-job-object.js",
+        "./util/path-mutation-gate.js",
+        "./util/secure-dir.js",
         "@earendil-works/pi-ai",
         "@earendil-works/pi-ai/api/anthropic-messages",
         "@earendil-works/pi-ai/api/openai-completions",
@@ -4804,6 +4904,9 @@
         "#byok-npm-claude",
         "#byok-npm-codex",
         "#byok-npm-dsh",
+        "./platform/win32-job-object.js",
+        "./util/path-mutation-gate.js",
+        "./util/secure-dir.js",
         "@earendil-works/pi-ai",
         "@earendil-works/pi-ai/api/openai-completions",
         "@earendil-works/pi-ai/providers/model-schema",
@@ -5328,6 +5431,9 @@
         "zod"
       ],
       "lazyImports": [
+        "./platform/win32-job-object.js",
+        "./util/path-mutation-gate.js",
+        "./util/secure-dir.js",
         "koffi"
       ],
       "thirdParty": [
@@ -5510,6 +5616,9 @@
       ],
       "lazyImports": [
         "#byok-pi-todo-runtime",
+        "./platform/win32-job-object.js",
+        "./util/path-mutation-gate.js",
+        "./util/secure-dir.js",
         "@earendil-works/pi-ai",
         "@earendil-works/pi-ai/api/anthropic-messages",
         "@earendil-works/pi-ai/api/openai-completions",
@@ -5859,6 +5968,9 @@
         "#byok-npm-dsh",
         "#byok-npm-opencode",
         "#byok-pi-runtime-host",
+        "./platform/win32-job-object.js",
+        "./util/path-mutation-gate.js",
+        "./util/secure-dir.js",
         "@earendil-works/chord/context",
         "@earendil-works/pi-ai",
         "@earendil-works/pi-ai/api/openai-completions",

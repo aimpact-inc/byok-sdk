@@ -335,7 +335,7 @@ interface ProfileRow {
 /**
  * SQLite-backed {@link ProviderProfileStore}, following `@byok-sdk/server`'s
  * `SqliteTaskStore` shape. Holds no secret: the API key lives in the injected
- * `SecretStore`, and `registry.golden.test.ts` asserts the plaintext key never
+ * `KeyStore`, and `registry.golden.test.ts` asserts the plaintext key never
  * appears in this file's bytes.
  */
 export class SqliteProviderProfileStore implements ProviderProfileStore {

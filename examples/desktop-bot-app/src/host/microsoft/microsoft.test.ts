@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { InMemorySecretStore } from '@byok-sdk/platform';
+import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MICROSOFT_LINK_ORIGINS, MICROSOFT_SERVICE_SCOPES, type MicrosoftService } from '../../bridge/domains/microsoft.ts';
 import type { OneDriveSaveTarget } from '../../bridge/domains/onedrive.ts';
@@ -145,7 +145,7 @@ async function fixture() {
   });
   cleanup.push(server.close);
 
-  const secrets = new InMemorySecretStore();
+  const secrets = new InMemoryKeyStore();
   const store = HostStore.open(':memory:');
   cleanup.push(async () => store.close());
   store.saveBot({ id: BOT, name: FOLDER, role: 'Writes', persona: 'Concise', model: 'pi' }, () => {});
@@ -214,7 +214,7 @@ describe('Microsoft 365 Host', () => {
     expect([parameters.get('client_id'), form.get('client_id'), form.has('client_secret')]).toEqual([CLIENT, CLIENT, false]);
     expect([profile?.url.pathname, profile?.authorization]).toEqual(['/v1.0/me', 'Bearer first-access']);
     expect(f.m['microsoft.view'](undefined)).toEqual({ state: 'connected', email: EMAIL, services: { onedrive: true, outlook: false }, login: null });
-    expect(JSON.parse((await f.secrets.get(CREDENTIAL))!)).toEqual({ mode: 'browser', refreshToken: 'first-refresh' });
+    expect(JSON.parse((await f.secrets.read(CREDENTIAL))!)).toEqual({ mode: 'browser', refreshToken: 'first-refresh' });
     expect(f.store.oauthAccounts('microsoft').read()).toEqual({
       subject: 'account-id', email: EMAIL, scopes: parameters.get('scope'), locale: 'zh-Hant', expired: 0,
     });
@@ -259,7 +259,7 @@ describe('Microsoft 365 Host', () => {
     await f.save(CSV);
     const refreshes = f.calls.filter(call => new URLSearchParams(call.body.toString()).has('refresh_token'));
     expect(refreshes.map(call => new URLSearchParams(call.body.toString()).get('refresh_token'))).toEqual(['first-refresh', 'rotated-refresh']);
-    expect(JSON.parse((await f.secrets.get(CREDENTIAL))!)).toEqual({ mode: 'browser', refreshToken: 'rotated-refresh' });
+    expect(JSON.parse((await f.secrets.read(CREDENTIAL))!)).toEqual({ mode: 'browser', refreshToken: 'rotated-refresh' });
     expect(f.calls.at(-1)?.authorization).toBe('Bearer latest-access');
   });
 
@@ -409,7 +409,7 @@ describe('Microsoft 365 Host', () => {
       state: 'none', email: null, services: { onedrive: false, outlook: false }, login: null,
     });
     expect(f.calls).toHaveLength(before);
-    expect(await f.secrets.has(CREDENTIAL)).toBe(false);
+    expect(await f.secrets.read(CREDENTIAL)).toBeUndefined();
     expect(f.store.botConnectors(BOT)).toEqual([]);
     expect(f.d['onedrive.saved']({ botId: BOT })).toEqual([]);
     expect(f.d['onedrive.view'](undefined)).toEqual({ saved: 0, lastSavedAt: null, folderUrl: null });

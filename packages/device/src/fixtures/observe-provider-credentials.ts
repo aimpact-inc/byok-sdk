@@ -1,10 +1,10 @@
 import { vi } from 'vitest';
 
 import type { ProviderProfileStore } from '../profile-store';
-import type { SecretStore } from '@byok-sdk/platform';
+import type { KeyStore } from '@byok-sdk/platform';
 
 /** Keep one real scoped view available for test spies and fault injection. */
-export function observeProviderCredentials<TName extends string>(base: SecretStore<TName>, profiles: ProviderProfileStore): SecretStore<TName> {
+export function observeProviderCredentials<TName extends string>(base: KeyStore<TName>, profiles: ProviderProfileStore): KeyStore<TName> {
   const id = profiles.credentialNamespaceId;
   const scope = base.scope.bind(base);
   const credentials = scope(id);

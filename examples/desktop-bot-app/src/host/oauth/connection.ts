@@ -1,4 +1,4 @@
-import type { SecretStore } from '@byok-sdk/platform';
+import type { KeyStore } from '@byok-sdk/platform';
 import { z } from 'zod';
 import type { OAuthConnect, OAuthLogin, OAuthLoginEvent, OAuthLoginMode, OAuthView } from '../../bridge/domains/oauth.ts';
 import { BridgeError, type BridgeErrorCode } from '../../bridge/protocol.ts';
@@ -44,7 +44,7 @@ export interface AccountStore {
 
 export interface ConnectionOptions {
   readonly oauth: NativeOAuth;
-  readonly secrets: SecretStore<string>;
+  readonly secrets: KeyStore<string>;
   readonly credentialName: string;
   readonly externalOrigins: readonly string[];
   readonly shutdownSignal: AbortSignal;
@@ -107,7 +107,7 @@ export class OAuthConnection<Service extends string> {
         const accept = async (grant: OAuthConsent, account: { subject: string; email: string }) => {
           signal.throwIfAborted();
           const credential: Credential = { mode, refreshToken: grant.refresh_token };
-          await this.options.secrets.set(this.options.credentialName, JSON.stringify(credential));
+          await this.options.secrets.write(this.options.credentialName, JSON.stringify(credential));
           this.accounts.set({ ...account, scopes: grant.scope, locale });
           this.#cache(grant);
           email = account.email;
@@ -174,7 +174,7 @@ export class OAuthConnection<Service extends string> {
         try {
           const token = await this.options.oauth.refresh(credential.mode, credential.refreshToken, this.options.shutdownSignal);
           if (token.refresh_token) {
-            await this.options.secrets.set(this.options.credentialName, JSON.stringify({ ...credential, refreshToken: token.refresh_token }));
+            await this.options.secrets.write(this.options.credentialName, JSON.stringify({ ...credential, refreshToken: token.refresh_token }));
           }
           if (token.scope !== undefined && token.scope !== account.scopes) {
             this.accounts.set({ ...account, scopes: token.scope });
@@ -221,7 +221,7 @@ export class OAuthConnection<Service extends string> {
   }
 
   async #credential(): Promise<Credential | undefined> {
-    const secret = await this.options.secrets.get(this.options.credentialName);
+    const secret = await this.options.secrets.read(this.options.credentialName);
     return secret === undefined ? undefined : decodeSecret(secret, credentialSchema, `The stored ${this.provider.name} credential could not be read`);
   }
 

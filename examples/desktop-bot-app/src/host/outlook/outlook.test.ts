@@ -13,7 +13,7 @@ import {
   type TaskAssertionClaims,
   taskAssertionSigningInput,
 } from '@byok-sdk/wire';
-import { InMemorySecretStore } from '@byok-sdk/platform';
+import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { type Envelope, VERSION, createEnvelope } from '@byok-sdk/wire';
 import { createByokServer } from '@byok-sdk/host/node';
 import { MICROSOFT_LINK_ORIGINS, type MicrosoftService } from '../../bridge/domains/microsoft.ts';
@@ -246,7 +246,7 @@ describe('Outlook Host-reserved MCP toolset (ADR-0087)', { timeout: 60_000 }, ()
     const store = HostStore.open(':memory:');
     cleanups.push(async () => store.close());
     store.saveBot(WRITER, () => {});
-    const secrets = new InMemorySecretStore();
+    const secrets = new InMemoryKeyStore();
     let finishLogin!: (event: OAuthLoginEvent) => void;
     let loginDone = new Promise<OAuthLoginEvent>(resolve => { finishLogin = resolve; });
     const microsoft = new MicrosoftConnection({

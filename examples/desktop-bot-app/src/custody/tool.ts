@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { SdkHelperHostConfig } from '@byok-sdk/platform';
-import type { SecretStore } from '@byok-sdk/platform';
+import type { KeyStore } from '@byok-sdk/platform';
 import brand from '../../brand.config.ts';
 import { PROFILE_ENV } from '../host/identity.ts';
 import { platformSecretStore } from '../host/keys/secret-store.ts';
@@ -28,15 +28,15 @@ function checkedRevision(revision: unknown): string {
 }
 
 /** Only the custody child sees the submitted value. Never forward a backend error containing the input. */
-export async function storeToolKey(store: SecretStore, revision: string, secret: string): Promise<ToolCredentialStored> {
+export async function storeToolKey(store: KeyStore, revision: string, secret: string): Promise<ToolCredentialStored> {
   const binding = await braveBinding();
   if (!binding || binding.revision !== checkedRevision(revision)) {
     throw new CustodyError('tool_binding_changed', 'Review the installed tool again.');
   }
   try {
     const keys = store.scope(SCOPE);
-    await keys.set(revision, secret);
-    if (!(await keys.has(revision))) throw unavailable();
+    await keys.write(revision, secret);
+    if (await keys.read(revision) === undefined) throw unavailable();
     return { revision, stored: true };
   } catch {
     throw unavailable();
@@ -44,12 +44,12 @@ export async function storeToolKey(store: SecretStore, revision: string, secret:
 }
 
 /** The Host checks the token against the server before it saves the tool, and removes it on a failed add. */
-export async function storeToolToken(store: SecretStore, revision: string, secret: string): Promise<ToolCredentialStored> {
+export async function storeToolToken(store: KeyStore, revision: string, secret: string): Promise<ToolCredentialStored> {
   const entry = checkedRevision(revision);
   try {
     const tokens = store.scope(TOOL_TOKEN_SCOPE);
-    await tokens.set(entry, secret);
-    if (!(await tokens.has(entry))) throw unavailable();
+    await tokens.write(entry, secret);
+    if (await tokens.read(entry) === undefined) throw unavailable();
     return { revision: entry, stored: true };
   } catch {
     throw unavailable();
@@ -73,7 +73,7 @@ export function toolCustodyEnvironment(): Record<string, string> {
   return Object.fromEntries(pass.flatMap(name => process.env[name] === undefined ? [] : [[name, process.env[name]!]]));
 }
 
-/** Some OS backends implement has() by reading. Run that operation outside the Host too. */
+/** The check reads the key, so it runs outside the Host too. */
 export async function toolKeyPresent(revision: string, helperHost: SdkHelperHostConfig): Promise<boolean> {
   const args = [...(helperHost.entry ? [helperHost.entry] : []), TOOL_LAUNCHER_COMMAND, 'present', checkedRevision(revision)];
   return new Promise((resolve, reject) => {
@@ -93,13 +93,13 @@ export function toolLauncherArgs(revision: string): string[] {
 }
 
 /** The launcher rechecks the program after the OS prompt, then gives its one named key only to the reviewed child. */
-export async function runToolLauncher(args: readonly string[], createStore: () => SecretStore): Promise<number> {
+export async function runToolLauncher(args: readonly string[], createStore: () => KeyStore): Promise<number> {
   if (args.length !== 2 || (args[0] !== 'launch' && args[0] !== 'present')) return 1;
   try {
     const revision = checkedRevision(args[1]);
     const keys = createStore().scope(SCOPE);
-    if (args[0] === 'present') return await keys.has(revision) ? 0 : KEY_ABSENT;
-    const key = await keys.get(revision);
+    if (args[0] === 'present') return await keys.read(revision) === undefined ? KEY_ABSENT : 0;
+    const key = await keys.read(revision);
     if (!key || /[\0\r\n]/u.test(key)) return 1;
     // Brave loads .env from cwd. Never launch in a user's project or inherit its environment.
     const cwd = await mkdtemp(path.join(tmpdir(), 'byok-tool-'));

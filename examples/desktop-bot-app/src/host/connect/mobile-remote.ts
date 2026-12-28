@@ -1,6 +1,6 @@
 /**
  * Host-side orchestrator for direct-channel mobile remote control (ADR-0079, #3091):
- * - Stores Host static P-256 signing & KEM private keys strictly in `SecretStore` (`platformSecretStore`).
+ * - Stores Host static P-256 signing & KEM private keys strictly in `KeyStore` (`platformSecretStore`).
  * - Stores paired phone public keys & non-secret metadata in `HostStore`.
  * - Persists monotonic revocations outside `host/` at `<hostStorageRoot>/remote/revocations.json`.
  * - Enforces mandatory pre-crypto/pre-store admission rate limits, active-QR atomic single-use redemption,
@@ -23,7 +23,7 @@ import {
   openHostStaticKeys,
   redeemPairingRequest,
 } from '@byok-sdk/wire/direct-channel';
-import type { SecretStore } from '@byok-sdk/platform';
+import type { KeyStore } from '@byok-sdk/platform';
 import { BridgeError, bridgeCallFailure } from '../../bridge/protocol.ts';
 import type { HostStore } from '../store/store.ts';
 import { PhoneCommitCoordinator, PhoneRevokedError, assertPhoneCommitAuthorized } from './commit-fence.ts';
@@ -46,7 +46,7 @@ const HANDSHAKE_IDLE_TIMEOUT_MS = 15_000;
 const REQUEST_ID_MAX_LEN = 128;
 
 export interface MobileRemoteOptions {
-  readonly secrets?: Pick<SecretStore<string>, 'get' | 'set' | 'delete'>;
+  readonly secrets?: Pick<KeyStore<string>, 'read' | 'write' | 'delete'>;
   readonly limiters?: MobileAdmissionLimiterOptions;
   readonly portRange?: { readonly min: number; readonly maxExclusive: number };
   readonly pairingTtlMs?: number;
@@ -63,7 +63,7 @@ export interface MobileRemoteServiceDeps {
   readonly releaseVersion: string;
   readonly hostStorageRoot: string;
   readonly store: HostStore;
-  readonly secrets: Pick<SecretStore<string>, 'get' | 'set' | 'delete'>;
+  readonly secrets: Pick<KeyStore<string>, 'read' | 'write' | 'delete'>;
   readonly changed: () => void;
   readonly shutdownSignal?: AbortSignal;
   readonly options?: MobileRemoteOptions;
@@ -143,7 +143,7 @@ export function guardRemoteHandlers<T extends Record<string, (params: unknown) =
 
 export class MobileRemoteService {
   readonly #deps: MobileRemoteServiceDeps;
-  readonly #secrets: Pick<SecretStore<string>, 'get' | 'set' | 'delete'>;
+  readonly #secrets: Pick<KeyStore<string>, 'read' | 'write' | 'delete'>;
   readonly #now: () => number;
   readonly #pairingTtlMs: number;
   readonly #limiters: MobileAdmissionLimiters;
@@ -408,7 +408,7 @@ export class MobileRemoteService {
   async #ensureHostKeys(): Promise<HostStaticKeys> {
     if (this.#hostKeys !== undefined) return this.#hostKeys;
     const secretName = remoteHostSecretName(this.#deps.productId);
-    const existingRaw = await this.#secrets.get(secretName);
+    const existingRaw = await this.#secrets.read(secretName);
     const hostDir = path.join(this.#deps.hostStorageRoot, 'host');
     const remoteDir = path.join(this.#deps.hostStorageRoot, 'remote');
     await mkdir(hostDir, { recursive: true, mode: 0o700 });
@@ -418,7 +418,7 @@ export class MobileRemoteService {
     if (existingRaw === undefined) {
       const record = await generateHostStaticKeyRecord();
       keys = await openHostStaticKeys(record);
-      await this.#secrets.set(secretName, JSON.stringify(record));
+      await this.#secrets.write(secretName, JSON.stringify(record));
     } else {
       let parsed: unknown;
       try {

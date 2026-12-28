@@ -2621,7 +2621,7 @@ jobs:
           printf 'ci-keyring' | gnome-keyring-daemon --unlock --replace --daemonize --components=secrets
           echo "DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS" >> "$GITHUB_ENV"
           dpkg -s libsecret-tools gnome-keyring | grep -E '^(Package|Version)'
-      - name: D0 Linux - LinuxSecretServiceSecretStore round trip and fail-closed
+      - name: D0 Linux - Secret Service round trip and fail-closed
         if: matrix.lane == 'app' && runner.os == 'Linux'
         shell: node {0}
         run: |
@@ -2629,19 +2629,18 @@ jobs:
           const { pathToFileURL } = require('node:url');
           const path = require('node:path');
           (async () => {
-            const { LinuxSecretServiceSecretStore } = await import(pathToFileURL(path.resolve('packages/platform/dist/index.js')).href);
-            const store = new LinuxSecretServiceSecretStore({ account: 'd0-probe' });
-            assert.equal(await store.available(), true);
+            const { openKeyStore } = await import(pathToFileURL(path.resolve('packages/platform/dist/index.js')).href);
+            const store = openKeyStore({ account: 'd0-probe' });
             const name = `d0-${process.env.GITHUB_RUN_ID}`;
-            await store.set(name, 'synthetic-d0-secret');
-            assert.equal(await store.get(name), 'synthetic-d0-secret');
+            await store.write(name, 'synthetic-d0-secret');
+            assert.equal(await store.read(name), 'synthetic-d0-secret');
             assert.equal(await store.delete(name), true);
-            assert.equal(await store.get(name), undefined);
-            // No session bus: the store reports unavailable and a write fails closed (no plaintext fallback).
+            assert.equal(await store.read(name), undefined);
+            // No session bus: a read and a write fail closed (no plaintext fallback).
             const bus = process.env.DBUS_SESSION_BUS_ADDRESS;
             process.env.DBUS_SESSION_BUS_ADDRESS = 'unix:path=/nonexistent/d0-bus';
-            assert.equal(await store.available(), false);
-            await assert.rejects(store.set(name, 'synthetic-d0-secret'));
+            await assert.rejects(store.read(name), { code: 'KEYCHAIN_UNAVAILABLE' });
+            await assert.rejects(store.write(name, 'synthetic-d0-secret'), { code: 'KEYCHAIN_UNAVAILABLE' });
             process.env.DBUS_SESSION_BUS_ADDRESS = bus;
             console.log('D0 libsecret: round trip ok, no-bus fails closed');
           })().catch(error => { console.error(error); process.exit(1); });

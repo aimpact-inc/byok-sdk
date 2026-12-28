@@ -14,15 +14,15 @@ import type { ModelProviderProfileInput } from '../../runtime/src/provider-profi
 import { exactProviderProfileBinding } from '@byok-sdk/runtime';
 import { MODEL_PROVIDER_VENDORS } from '../../../examples/desktop-bot-app/src/keys/provider-catalog';
 import { PI_MODEL_FIXTURE } from '../../runtime/src/fixtures/pi-model-config';
-import { MacOsKeychainSecretStore } from '@byok-sdk/platform';
-import { LinuxSecretServiceSecretStore } from '@byok-sdk/platform';
+import { MacOsKeychainSecretStore } from '@byok-sdk/platform/internal';
+import { LinuxSecretServiceSecretStore } from '@byok-sdk/platform/internal';
 import { PI_PROJECTED_KEY_ENV } from '@byok-sdk/worker';
 import { PI_AUTH_NONE_API_KEY } from '../../worker/src/pi-provider-projection.js';
 import { parsePiProviderLauncherOptions, runPiProviderLauncher } from './pi-provider-launcher-core';
 import { SqliteProviderProfileStore } from '@byok-sdk/device';
 import { isSqliteAvailable, openSqliteDatabase } from '../../device/src/sqlite-support.js';
 import { ByokKeysError } from '@byok-sdk/platform';
-import { InMemorySecretStore } from '@byok-sdk/platform';
+import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { modelProviderSecretName } from '@byok-sdk/device';
 
 /**
@@ -73,7 +73,6 @@ it('the executable selects Linux Secret Service with the requested service prefi
     await import('./bin/pi-provider-launcher');
     await vi.waitFor(() => expect(run).toHaveBeenCalledOnce());
     expect(selected).toBeInstanceOf(LinuxSecretServiceSecretStore);
-    expect((selected as LinuxSecretServiceSecretStore).providerLabel).toBe('Linux Secret Service');
   } finally {
     vi.doUnmock('./pi-provider-launcher-core');
     vi.unstubAllGlobals();
@@ -146,7 +145,7 @@ describe.skipIf(!(isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1'
   it('sanitizes a failed child spawn', async () => {
     const f = await fixture({ auth_mode: 'none' });
     const options = { ...f.launch(), piBin: path.join(f.root, CANARY, 'missing'), piFixedArgs: [CANARY] };
-    const error = await runPiProviderLauncher(options, { createSecretStore: () => new InMemorySecretStore() }).catch((e: unknown) => e);
+    const error = await runPiProviderLauncher(options, { createSecretStore: () => new InMemoryKeyStore() }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(Error);
     expect(error).toMatchObject({ code: 'ENOENT', message: 'spawn failed: ENOENT' });
     expect((error as Error).cause).toBeUndefined();
@@ -158,9 +157,9 @@ describe.skipIf(!(isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1'
 
   it('sanitizes credential store read errors', async () => {
     const f = await fixture();
-    const store = new InMemorySecretStore();
+    const store = new InMemoryKeyStore();
     const scoped = store.scope(f.namespaceId);
-    vi.spyOn(scoped, 'get').mockRejectedValue(new ByokKeysError('KEYCHAIN_UNAVAILABLE', CANARY, { cause: new Error(CANARY) }));
+    vi.spyOn(scoped, 'read').mockRejectedValue(new ByokKeysError('KEYCHAIN_UNAVAILABLE', CANARY, { cause: new Error(CANARY) }));
     vi.spyOn(store, 'scope').mockReturnValue(scoped);
     const error = await runPiProviderLauncher(f.launch(), { createSecretStore: () => store }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(Error);
@@ -261,7 +260,7 @@ describe.skipIf(!(isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1'
     const writer = openSqliteDatabase(f.profileDb);
     try { writer.prepare('UPDATE provider_store_metadata SET credential_namespace_id = ?').run('invalid'); }
     finally { writer.close(); }
-    const createSecretStore = vi.fn(() => new InMemorySecretStore());
+    const createSecretStore = vi.fn(() => new InMemoryKeyStore());
     await expect(runPiProviderLauncher(f.validate(), { createSecretStore })).rejects.toMatchObject({ code: 'PROVIDER_STORE_SCHEMA_STALE' });
     expect(createSecretStore).not.toHaveBeenCalled();
   });
@@ -327,16 +326,16 @@ it.skipIf(process.platform !== 'darwin' || process.env.BYOK_TEST_MACOS_PROVIDER_
       '--secret-service-prefix', prefix, '--macos-keychain-path', keychain.path,
     ])]);
     try {
-      await a.set(name, CANARY);
-      await b.set(name, 'second-canary');
-      await store.set(name, 'base-decoy');
+      await a.write(name, CANARY);
+      await b.write(name, 'second-canary');
+      await store.write(name, 'base-decoy');
       for (const [f, key] of [[first, CANARY], [second, 'second-canary']] as const) {
         await expect(run(f)).rejects.toMatchObject({ code: CHILD_EXIT_CODE });
         expect((await f.childOutput()).receipt.secret).toBe(key);
       }
       await expect(a.delete(name)).resolves.toBe(true);
       await expect(run(first)).rejects.toMatchObject({ code: 1, stderr: expect.stringContaining('requires a secret') });
-      await expect(b.get(name)).resolves.toBe('second-canary');
+      await expect(b.read(name)).resolves.toBe('second-canary');
     } finally {
       try { await Promise.all([a.delete(name), b.delete(name), store.delete(name)]); }
       finally { await keychain.dispose(); }

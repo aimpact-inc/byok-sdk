@@ -50,8 +50,8 @@ async function main(): Promise<void> {
   const scope = secretStore.scope.bind(secretStore);
   secretStore.scope = (namespace) => {
     const scoped = scope(namespace);
-    const set = scoped.set.bind(scoped);
-    scoped.set = async (name, secret) => { await set(name, secret); killAt('after-secret-write'); };
+    const set = scoped.write.bind(scoped);
+    scoped.write = async (name, secret) => { await set(name, secret); killAt('after-secret-write'); };
     return scoped;
   };
 

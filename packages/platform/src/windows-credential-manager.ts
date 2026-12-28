@@ -1,6 +1,6 @@
 import { ByokKeysError } from './errors.js';
 import { assertSecretName, assertSecretNamespace } from './secret-name.js';
-import { DEFAULT_SECRET_SERVICE_PREFIX, type SecretStore } from './secret-store.js';
+import { DEFAULT_SECRET_SERVICE_PREFIX, type KeyStore } from './secret-store.js';
 
 const CRED_TYPE_GENERIC = 1;
 const CRED_PERSIST_LOCAL_MACHINE = 2;
@@ -218,9 +218,8 @@ export interface WindowsCredentialManagerSecretStoreOptions {
  * `CREDENTIAL_MANAGER_UNAVAILABLE`.
  */
 export class WindowsCredentialManagerSecretStore<TName extends string = string>
-  implements SecretStore<TName>
+  implements KeyStore<TName>
 {
-  readonly providerLabel = 'Windows Credential Manager';
   readonly #account: string;
   readonly #koffi: unknown;
   readonly #platform: NodeJS.Platform;
@@ -231,16 +230,6 @@ export class WindowsCredentialManagerSecretStore<TName extends string = string>
     this.#koffi = options.koffi;
     this.#platform = options.platform ?? process.platform;
     this.#servicePrefix = options.servicePrefix ?? DEFAULT_SECRET_SERVICE_PREFIX;
-  }
-
-  async available(): Promise<boolean> {
-    if (this.#platform !== 'win32') return false;
-    try {
-      await this.#bindings();
-      return true;
-    } catch {
-      return false;
-    }
   }
 
   /**
@@ -275,7 +264,7 @@ export class WindowsCredentialManagerSecretStore<TName extends string = string>
     );
   }
 
-  async get(name: TName): Promise<string | undefined> {
+  async read(name: TName): Promise<string | undefined> {
     const target = this.#service(name);
     this.#assertWindows();
     const result = await runNativeCall(readCredential(await this.#bindings(), target));
@@ -295,11 +284,7 @@ export class WindowsCredentialManagerSecretStore<TName extends string = string>
     return result.value;
   }
 
-  async has(name: TName): Promise<boolean> {
-    return (await this.get(name)) !== undefined;
-  }
-
-  scope(namespace: string): SecretStore<TName> {
+  scope(namespace: string): KeyStore<TName> {
     return new WindowsCredentialManagerSecretStore<TName>({
       account: this.#account,
       koffi: this.#koffi,
@@ -308,7 +293,7 @@ export class WindowsCredentialManagerSecretStore<TName extends string = string>
     });
   }
 
-  async set(name: TName, secret: string): Promise<void> {
+  async write(name: TName, secret: string): Promise<void> {
     const target = this.#service(name);
     this.#assertWindows();
     assertWindowsCredentialSecret(secret);

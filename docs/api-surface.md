@@ -48,7 +48,8 @@ Third-party dependencies and code-generation evidence follow static dependency e
 | `@byok-sdk/market-data` | Device-local market data tools and validated finance snapshots | `@aimpact-inc/fin-ui-spec`, `stock-sdk`, `zod` | allowed | 32768 B |
 | `@byok-sdk/market-data/package.json` | Package version metadata | — | forbidden | 2048 B |
 | `@byok-sdk/platform` | OS-level primitives: process trees, path mutation gate, file durability, service lifecycle, and key stores | — | forbidden | 239259 B |
-| `@byok-sdk/platform/package.json` | Package metadata | — | forbidden | 1818 B |
+| `@byok-sdk/platform/internal` | Names that only the other SDK packages use | — | forbidden | 23344 B |
+| `@byok-sdk/platform/package.json` | Package metadata | — | forbidden | 1904 B |
 | `@byok-sdk/platform/testing` | In-memory device credential backend for tests | — | forbidden | 829 B |
 | `@byok-sdk/runtime` | Runtime adapter contract, capability descriptors, MCP client bridge, and conformance types | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 179562 B |
 | `@byok-sdk/runtime/package.json` | Package metadata | — | forbidden | 2271 B |

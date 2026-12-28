@@ -33,7 +33,7 @@ import {
   assertProviderProfileIdentity,
   exactProviderProfileBinding,
 } from '@byok-sdk/runtime';
-import type { SecretStore } from '@byok-sdk/platform';
+import type { KeyStore } from '@byok-sdk/platform';
 import { secretStoreCall } from '@byok-sdk/platform';
 
 export interface PiProviderLauncherOptions {
@@ -304,22 +304,16 @@ export function assertPiPreparedProviderProfile(profile: ModelProviderProfile): 
 export async function resolvePiProviderSecret(
   profile: ModelProviderProfile,
   profiles: ProviderProfileStore,
-  createStore: () => SecretStore,
+  createStore: () => KeyStore,
 ): Promise<string | undefined> {
   if (profile.auth_mode === 'none') return undefined;
 
   const secrets = bindProviderCredentialStore(createStore(), profiles.credentialNamespaceId);
-  if (!(await secretStoreCall(() => secrets.available()))) {
-    throw new ByokKeysError(
-      'KEYCHAIN_UNAVAILABLE',
-      `${secrets.providerLabel} is unavailable`,
-    );
-  }
-  const secret = await secretStoreCall(() => secrets.get(modelProviderSecretName(profile.profile_ref)));
+  const secret = await secretStoreCall(() => secrets.read(modelProviderSecretName(profile.profile_ref)));
   if (!secret) {
     throw new ByokKeysError(
       'PROVIDER_SECRET_MISSING',
-      `${profile.profile_ref} provider profile requires a secret in ${secrets.providerLabel}`,
+      `${profile.profile_ref} provider profile requires a secret in the key store of the operating system`,
     );
   }
   return secret;
@@ -350,7 +344,7 @@ function assertSameProfileRecord(current: ModelProviderProfile | undefined, expe
 export async function readProviderCustodySnapshot(options: {
   profiles: ProviderProfileStore;
   profile: ModelProviderProfile;
-  createSecretStore: () => SecretStore;
+  createSecretStore: () => KeyStore;
 }): Promise<string | undefined> {
   return withConfigurationLock(options.profiles, async () => {
     const current = assertSameProfileRecord(await options.profiles.get(options.profile.profile_ref), options.profile);
@@ -622,7 +616,7 @@ export async function assertPiProjectionDirectory(projectionDir: string): Promis
 
 export interface PiProviderLaunchDependencies {
   ambient: NodeJS.ProcessEnv;
-  createSecretStore: () => SecretStore;
+  createSecretStore: () => KeyStore;
   /** The profile store the profile was read from; its custody lock guards the key read. */
   profiles: ProviderProfileStore;
   spawn?: (command: string, args: string[], options: {
@@ -743,12 +737,11 @@ export interface PiProviderLauncherHost {
    * Builds the base credential store. The launcher adds the namespace of
    * the database it opened. It calls the factory only for a profile that
    * requires a credential and only under the store's configuration lock.
-   * A host that stores keys with
-   * its own options (for example a `MacOsKeychainSecretStore` `storagePrefix`
-   * or `account`) builds that store here. The parsed launcher options carry
+   * A host that stores keys under its own `account` or `storagePrefix`
+   * passes them to `openKeyStore` here. The parsed launcher options carry
    * `secretServicePrefix` and `macosKeychainPath` for the host to apply.
    */
-  createSecretStore: () => SecretStore;
+  createSecretStore: () => KeyStore;
 }
 
 /**

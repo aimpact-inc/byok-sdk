@@ -903,7 +903,7 @@ interface LauncherRecord {
  * `buildPiPreparedArgs`, `buildPiProviderProjection` and
  * `buildPiProviderChildEnvironment` are the REAL ones, composed in the order
  * `startPiProvider` composes them. What is left out is `startPiProvider`'s
- * async half — the projection-directory layout assertion and the SecretStore
+ * async half — the projection-directory layout assertion and the KeyStore
  * read — because `PiRpcClient` hands a spawn function that must return a
  * child synchronously. Those two are
  * covered directly, against the real code, in

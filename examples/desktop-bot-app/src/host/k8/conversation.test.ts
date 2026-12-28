@@ -61,7 +61,7 @@ import {
   confirmableActionDigest,
   wouldDoRows,
 } from '@byok-sdk/bot-collaboration/host-kit';
-import { InMemorySecretStore } from '@byok-sdk/platform';
+import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { createWatchHitController, newWatchId, watchBranches, watchContextPack, WatchPluginStore, watchPromptGuidance } from '@byok-sdk/watch-worker/host';
 import { watchTemplateDigest, type WatchTemplate } from '@byok-sdk/watch-worker/custody';
 import { WATCH_CATALOG } from '../../watch/sources.ts';
@@ -3369,7 +3369,7 @@ describe('create_bot confirmation card & #3019 autonomy', () => {
     const hex = async (text: string) => Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))).toString('hex');
     const jsonResp = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
 
-    const secrets = new InMemorySecretStore<string>();
+    const secrets = new InMemoryKeyStore<string>();
     const workerWatches = new Map<string, { version: number; state: string }>();
     let bindingId = '';
     let inboxKeyHash = '';
@@ -3632,7 +3632,7 @@ describe('create_bot confirmation card & #3019 autonomy', () => {
     const hex = async (text: string) => Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))).toString('hex');
     const jsonResp = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
 
-    const secrets = new InMemorySecretStore<string>();
+    const secrets = new InMemoryKeyStore<string>();
     const workerWrites: string[] = [];
     let dryRunCalls = 0;
     let servedDigest = digest;

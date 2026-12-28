@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { PI_MODEL_FIXTURE } from '../../../runtime/src/fixtures/pi-model-config';
 import { parseModelProviderProfile } from '@byok-sdk/runtime';
 import { InMemoryProviderProfileStore } from '@byok-sdk/device';
-import { InMemorySecretStore } from '@byok-sdk/platform';
+import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { parsePiProviderLauncherOptions } from '@byok-sdk/cli';
 import { startPiProvider } from '../../../cli/src/pi-provider-launcher-core.js';
 
@@ -43,7 +43,7 @@ describe('Pi RPC thinking level boundary (#515)', () => {
     let childArgs: string[] = [];
     const launched = await startPiProvider(profile, options, {
       ambient: { PATH: process.env.PATH, HOME: root }, profiles,
-      createSecretStore: () => new InMemorySecretStore(),
+      createSecretStore: () => new InMemoryKeyStore(),
       spawn: (command, args, spawnOptions) => {
         childArgs = args;
         // Run the real helper. Capture only its output; keep the IPC channel.
