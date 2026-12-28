@@ -6,8 +6,8 @@ import {
   type TenantId,
   attemptId,
   contentHash,
-  isProviderProfileModelId,
 } from '@byok-sdk/kernel';
+import { isProviderProfileModelId } from '@byok-sdk/kernel/internal';
 import {
   AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY,
   type AgentContentReceiptPayload,

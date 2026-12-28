@@ -45,8 +45,8 @@ import {
   type ContentHash,
   CoreConflictError,
   type TenantId,
-  assertCanonicalTimestamp,
 } from '@byok-sdk/kernel';
+import { assertCanonicalTimestamp } from '@byok-sdk/kernel/internal';
 import type {
   QuotaStore,
   StorageFinalizeInput,

@@ -7,12 +7,8 @@ import type {
   ProofRequestReceiptInput,
   ProofRequestReceiptStore,
 } from './ports.js';
-import {
-  type CollectExpiredResult,
-  type TenantId,
-  assertCanonicalTimestamp,
-  assertCollectExpiredInput,
-} from '@byok-sdk/kernel';
+import { type CollectExpiredResult, type TenantId, assertCollectExpiredInput } from '@byok-sdk/kernel';
+import { assertCanonicalTimestamp } from '@byok-sdk/kernel/internal';
 import type { Clock } from '../stores.js';
 import type { Pool } from 'pg';
 import type { ByokPool } from '../pool.js';

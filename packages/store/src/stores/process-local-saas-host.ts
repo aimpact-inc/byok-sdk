@@ -7,7 +7,8 @@
  * Resetting or replacing an instance drops all grants, ownership, and
  * receipts — durability and cross-instance recovery are outside this test entry.
  */
-import { type TenantId, isTenantId, tenantKey } from '@byok-sdk/kernel';
+import { type TenantId, isTenantId } from '@byok-sdk/kernel';
+import { tenantKey } from '@byok-sdk/kernel/internal';
 import { ByokCloudError } from '../errors.js';
 import type {
   SaasHostGrantRevocation,

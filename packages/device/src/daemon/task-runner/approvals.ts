@@ -10,7 +10,7 @@ import { createEnvelope } from '@byok-sdk/wire';
 import { NON_INTERACTIVE_REFUSAL } from '@byok-sdk/runtime';
 import type { ApprovalDecision, ApprovalKind, ApprovalOrigin } from '../approvals.js';
 import { DAEMON_TASK_FAILURE } from '../task-failure.js';
-import { DEFAULT_APPROVAL_TIMEOUT_MS } from '@byok-sdk/kernel';
+import { DEFAULT_APPROVAL_TIMEOUT_MS } from '@byok-sdk/kernel/internal';
 import type { TaskRunnerContext } from './context.js';
 import { DEVICE_MAX_WAITING_APPROVALS, type DeviceVerdict } from '@byok-sdk/kernel';
 import {

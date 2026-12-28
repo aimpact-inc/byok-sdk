@@ -32,9 +32,9 @@ import {
   type ContentHash,
   CoreConflictError,
   type TenantId,
-  assertCanonicalTimestamp,
   tenantId,
 } from '@byok-sdk/kernel';
+import { assertCanonicalTimestamp } from '@byok-sdk/kernel/internal';
 import {
   type MailboxAdvanceCursorInput,
   type MailboxAppendInput,

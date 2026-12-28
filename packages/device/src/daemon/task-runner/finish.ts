@@ -10,7 +10,7 @@ import { RuntimeDisposalFailure, isRuntimeDisposalFailure } from '@byok-sdk/plat
 import { DAEMON_TASK_FAILURE } from '../task-failure.js';
 import { terminalIdentity } from '../terminal-identity.js';
 import { quiesceAgentMemory, revokeAgentMemoryContext } from './agent-memory.js';
-import { DEFAULT_SHUTDOWN_INTERRUPT_TIMEOUT_MS } from '@byok-sdk/kernel';
+import { DEFAULT_SHUTDOWN_INTERRUPT_TIMEOUT_MS } from '@byok-sdk/kernel/internal';
 import {
   expectHomeRelease,
   releaseHomeHolder,

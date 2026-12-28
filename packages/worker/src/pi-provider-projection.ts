@@ -1,4 +1,4 @@
-import { isProviderProfileModelId } from '@byok-sdk/kernel';
+import { isProviderProfileModelId } from '@byok-sdk/kernel/internal';
 import type { ModelProviderProfile, ProviderModelCapability } from '@byok-sdk/runtime';
 import { isAbsolute } from 'node:path';
 import { ByokKeysError } from '@byok-sdk/platform';

@@ -3,7 +3,7 @@
 // executor enforcing the Persist-first invariant.
 import { randomUUID } from 'node:crypto';
 import { type Envelope, type TaskDeclineCode, isSealedTaskPlainOutput } from '@byok-sdk/wire';
-import { MAX_TRACKED_TASK_IDS } from '@byok-sdk/kernel';
+import { MAX_TRACKED_TASK_IDS } from '@byok-sdk/kernel/internal';
 import {
   DEVICE_SEALED_KEY_UNAVAILABLE,
   type DeviceDecision,

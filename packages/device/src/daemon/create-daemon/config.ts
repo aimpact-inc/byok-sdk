@@ -12,11 +12,7 @@ import type { LocalTaskJournal, RecoverableTask, WithheldOfferTask } from '../jo
 import { McpToolsetRegistry } from '../toolset-registry.js';
 import { resolvePiByokLauncherWith } from '@byok-sdk/runtime';
 import { foldNameAliases } from '@byok-sdk/platform';
-import {
-  DEFAULT_MAX_CONCURRENT_READER_ATTEMPTS_PER_AGENT_HOME,
-  DEFAULT_MAX_CONCURRENT_TASKS,
-  DEFAULT_MAX_TASK_OUTPUT_BYTES,
-} from '@byok-sdk/kernel';
+import { DEFAULT_MAX_CONCURRENT_READER_ATTEMPTS_PER_AGENT_HOME, DEFAULT_MAX_CONCURRENT_TASKS, DEFAULT_MAX_TASK_OUTPUT_BYTES } from '@byok-sdk/kernel/internal';
 import { MIN_MAX_INLINE_EVENT_BYTES, DEFAULT_MAX_INLINE_EVENT_BYTES } from '../event-spill.js';
 import { validateProgressBatcherOptions } from '../progress-batcher.js';
 import type { DaemonConfig, DaemonStatus } from '../create-daemon.js';

@@ -53,10 +53,7 @@ import type { TaskRunnerContext } from './context.js';
 import type { AcceptedOfferPayload } from './deps.js';
 import type { ResolvedMcpServers } from './mcp-contexts.js';
 import type { admitOfferLimits } from './offer-admission.js';
-import {
-  PREPARED_CONTEXT_OVERFLOW_REASON_PREFIX,
-  PREPARED_USAGE_UNAVAILABLE_REASON_PREFIX,
-} from '@byok-sdk/kernel';
+import { PREPARED_CONTEXT_OVERFLOW_REASON_PREFIX, PREPARED_USAGE_UNAVAILABLE_REASON_PREFIX } from '@byok-sdk/kernel/internal';
 import type { HostOfferContext } from './host.js';
 import type { OfferAdmissionTiming } from './offer-admission-timing.js';
 

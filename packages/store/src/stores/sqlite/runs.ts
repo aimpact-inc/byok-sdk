@@ -9,14 +9,16 @@ import {
   type Run,
   type RunId,
   type TenantId,
+  runQueueKey,
+  runWake,
+} from '@byok-sdk/kernel';
+import {
   deserializeRun,
   runAttemptId,
   runAttemptIds,
-  runQueueKey,
   runQueuedAt,
-  runWake,
   serializeRun,
-} from '@byok-sdk/kernel';
+} from '@byok-sdk/kernel/internal';
 import { type MailboxStreamCloseCause, MailboxStreamClosedError } from '../../mailbox.js';
 import {
   type Commit,

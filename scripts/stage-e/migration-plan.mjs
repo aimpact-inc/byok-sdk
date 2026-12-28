@@ -697,6 +697,7 @@ export const packageTemplates = Object.freeze({
       './approval': { types: './dist/approval.d.ts', import: './dist/approval.js' },
       './attempt': { types: './dist/attempt.d.ts', import: './dist/attempt.js' },
       './run': { types: './dist/run.d.ts', import: './dist/run.js' },
+      './internal': { types: './dist/internal.d.ts', import: './dist/internal.js' },
       './package.json': './package.json',
     }),
     files: Object.freeze(['dist', 'README.md', 'LICENSE']),
@@ -707,7 +708,9 @@ export const packageTemplates = Object.freeze({
       builds: Object.freeze([
         Object.freeze({
           platform: 'neutral',
-          entry: Object.freeze(['src/index.ts', 'src/approval.ts', 'src/attempt.ts', 'src/run.ts']),
+          entry: Object.freeze(['src/index.ts', 'src/approval.ts', 'src/attempt.ts', 'src/run.ts', 'src/internal.ts']),
+          splitting: true,
+          chunkSideEffectTreeshake: true,
         }),
       ]),
     }),

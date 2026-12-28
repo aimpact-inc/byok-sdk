@@ -11,7 +11,7 @@ import { TaskRunner } from '../daemon/task-runner';
 import * as agentMemoryFs from '../daemon/task-runner/agent-memory-fs';
 import { hostFor } from '../daemon/task-runner/host';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
-import { AGENT_TERMINAL_EVIDENCE_MAX_ATTEMPTS } from '@byok-sdk/kernel';
+import { AGENT_TERMINAL_EVIDENCE_MAX_ATTEMPTS } from '@byok-sdk/kernel/internal';
 import { RuntimeDisposalFailure } from '@byok-sdk/platform';
 import { builtAgentMemoryFilesystemHelperBin } from './fixtures/agent-memory-helper-build';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';

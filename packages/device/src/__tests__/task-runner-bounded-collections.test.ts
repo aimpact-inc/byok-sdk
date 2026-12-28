@@ -8,7 +8,7 @@ import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store'
 import type { BlobResolver } from '../daemon/blob-client';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
-import { MAX_TRACKED_TASK_IDS } from '@byok-sdk/kernel';
+import { MAX_TRACKED_TASK_IDS } from '@byok-sdk/kernel/internal';
 import { hostFor } from '../daemon/task-runner/host';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';

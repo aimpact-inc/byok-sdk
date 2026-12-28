@@ -28,6 +28,7 @@
         "@byok-sdk/host",
         "@byok-sdk/kernel",
         "@byok-sdk/kernel/attempt",
+        "@byok-sdk/kernel/internal",
         "@byok-sdk/store",
         "@byok-sdk/wire",
         "@byok-sdk/wire/crypto",
@@ -95,6 +96,7 @@
         "@byok-sdk/host",
         "@byok-sdk/kernel",
         "@byok-sdk/kernel/attempt",
+        "@byok-sdk/kernel/internal",
         "@byok-sdk/store",
         "@byok-sdk/wire",
         "@byok-sdk/wire/crypto",
@@ -164,6 +166,7 @@
         "@byok-sdk/host/node",
         "@byok-sdk/kernel",
         "@byok-sdk/kernel/attempt",
+        "@byok-sdk/kernel/internal",
         "@byok-sdk/store",
         "@byok-sdk/store/sqlite",
         "@byok-sdk/wire",
@@ -348,6 +351,7 @@
         "@byok-sdk/host",
         "@byok-sdk/kernel",
         "@byok-sdk/kernel/attempt",
+        "@byok-sdk/kernel/internal",
         "@byok-sdk/store",
         "@byok-sdk/wire",
         "@byok-sdk/wire/crypto",
@@ -425,6 +429,7 @@
         "@byok-sdk/host/node",
         "@byok-sdk/kernel",
         "@byok-sdk/kernel/attempt",
+        "@byok-sdk/kernel/internal",
         "@byok-sdk/platform",
         "@byok-sdk/runtime",
         "@byok-sdk/store",
@@ -587,6 +592,7 @@
         "@byok-sdk/host/node",
         "@byok-sdk/kernel",
         "@byok-sdk/kernel/attempt",
+        "@byok-sdk/kernel/internal",
         "@byok-sdk/platform",
         "@byok-sdk/runtime",
         "@byok-sdk/store",
@@ -764,7 +770,7 @@
         "packages/cli/dist/adapters/packaging.d.ts"
       ],
       "bareImports": [
-        "@byok-sdk/kernel",
+        "@byok-sdk/kernel/internal",
         "@byok-sdk/platform",
         "@byok-sdk/runtime",
         "@byok-sdk/worker",
@@ -898,6 +904,7 @@
         "#byok-mcp-server-http",
         "@byok-sdk/kernel",
         "@byok-sdk/kernel/attempt",
+        "@byok-sdk/kernel/internal",
         "@byok-sdk/platform",
         "@byok-sdk/runtime",
         "@byok-sdk/store/sqlite",
@@ -1872,6 +1879,7 @@
       "bareImports": [
         "@byok-sdk/kernel",
         "@byok-sdk/kernel/attempt",
+        "@byok-sdk/kernel/internal",
         "@byok-sdk/store",
         "@byok-sdk/wire",
         "@byok-sdk/wire/crypto",
@@ -1937,6 +1945,7 @@
       "bareImports": [
         "@byok-sdk/kernel",
         "@byok-sdk/kernel/attempt",
+        "@byok-sdk/kernel/internal",
         "@byok-sdk/store",
         "@byok-sdk/wire",
         "@byok-sdk/wire/crypto",
@@ -2002,6 +2011,7 @@
       "bareImports": [
         "@byok-sdk/kernel",
         "@byok-sdk/kernel/attempt",
+        "@byok-sdk/kernel/internal",
         "@byok-sdk/store",
         "@byok-sdk/store/sqlite",
         "@byok-sdk/wire",
@@ -2199,6 +2209,40 @@
       "codegen": []
     }
   },
+  "@byok-sdk/kernel/internal": {
+    "kind": "exports",
+    "policy": {
+      "purpose": "Names that only the other SDK packages use",
+      "budgetBytes": 27770,
+      "zod": false,
+      "codegen": false,
+      "nodeBuiltins": {
+        "workspace": false,
+        "thirdParty": false
+      },
+      "thirdParty": [],
+      "portableQuickJS": true
+    },
+    "facts": {
+      "target": "packages/kernel/dist/internal.js",
+      "conditions": [
+        "import"
+      ],
+      "types": [
+        "packages/kernel/dist/internal.d.ts"
+      ],
+      "bareImports": [],
+      "lazyImports": [],
+      "thirdParty": [],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [],
+        "thirdParty": []
+      },
+      "codegen": []
+    }
+  },
   "@byok-sdk/kernel/package.json": {
     "kind": "exports",
     "policy": {
@@ -2232,7 +2276,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Kernel run decision state machine",
-      "budgetBytes": 15624,
+      "budgetBytes": 16983,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -2704,6 +2748,7 @@
       "bareImports": [
         "@byok-sdk/kernel",
         "@byok-sdk/kernel/attempt",
+        "@byok-sdk/kernel/internal",
         "zod"
       ],
       "lazyImports": [],
@@ -2811,6 +2856,7 @@
       "bareImports": [
         "@byok-sdk/kernel",
         "@byok-sdk/kernel/attempt",
+        "@byok-sdk/kernel/internal",
         "aws4fetch",
         "fast-xml-parser",
         "pg",
@@ -2945,6 +2991,7 @@
       "bareImports": [
         "@byok-sdk/kernel",
         "@byok-sdk/kernel/attempt",
+        "@byok-sdk/kernel/internal",
         "node:crypto",
         "node:fs",
         "node:os",
@@ -3095,6 +3142,7 @@
       "bareImports": [
         "@byok-sdk/kernel",
         "@byok-sdk/kernel/attempt",
+        "@byok-sdk/kernel/internal",
         "@byok-sdk/store/sqlite",
         "crypto",
         "fs",
@@ -3500,7 +3548,7 @@
         "packages/worker/dist/index.d.ts"
       ],
       "bareImports": [
-        "@byok-sdk/kernel",
+        "@byok-sdk/kernel/internal",
         "@byok-sdk/platform",
         "@byok-sdk/runtime",
         "@modelcontextprotocol/client",
@@ -4278,7 +4326,7 @@
         "packages/worker/dist/adapters/pi/pi-adapter.d.ts"
       ],
       "bareImports": [
-        "@byok-sdk/kernel",
+        "@byok-sdk/kernel/internal",
         "@byok-sdk/platform",
         "@byok-sdk/runtime",
         "@modelcontextprotocol/client",
@@ -4727,7 +4775,7 @@
         "packages/worker/dist/testing/index.d.ts"
       ],
       "bareImports": [
-        "@byok-sdk/kernel",
+        "@byok-sdk/kernel/internal",
         "@byok-sdk/platform",
         "@byok-sdk/platform/testing",
         "@byok-sdk/runtime",
@@ -5771,6 +5819,7 @@
         "@byok-sdk/device/internal/cli-control",
         "@byok-sdk/kernel",
         "@byok-sdk/kernel/attempt",
+        "@byok-sdk/kernel/internal",
         "@byok-sdk/platform",
         "@byok-sdk/runtime",
         "@byok-sdk/store/sqlite",

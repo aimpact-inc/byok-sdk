@@ -15,12 +15,11 @@ import {
   type State,
   type TenantId,
   attemptId,
-  reportRun,
-  runAttemptId,
   runId,
   runQueueKey,
   tenantId,
 } from '@byok-sdk/kernel';
+import { reportRun, runAttemptId } from '@byok-sdk/kernel/internal';
 import {
   RunNotFoundError,
   RunRefusedError,

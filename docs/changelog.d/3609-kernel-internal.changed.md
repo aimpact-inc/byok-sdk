@@ -1,0 +1,1 @@
+- **Changed (kernel, #3609).** 28 names that only the other SDK packages use, such as `serializeRun`, `tenantKey` and the default limits of the daemon, are no longer exported from `@byok-sdk/kernel`. They are in `@byok-sdk/kernel/internal`, which is no public API and can change without a note. An error from any entry of the kernel is now the same `ByokCoreError` class.

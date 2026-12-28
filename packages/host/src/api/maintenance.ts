@@ -3,9 +3,9 @@ import {
   type CollectExpiredCounts,
   CollectExpiredFailure,
   type CollectExpiredResult,
-  assertCanonicalTimestamp,
   assertCollectExpiredInput,
 } from '@byok-sdk/kernel';
+import { assertCanonicalTimestamp } from '@byok-sdk/kernel/internal';
 import type { Clock, CoreStores, DeviceAssertionReplayAuthority } from '@byok-sdk/store';
 import type { ByokCloud, ByokCloudOptions } from '../cloud.js';
 import type { CloudCrypto } from '@byok-sdk/store';

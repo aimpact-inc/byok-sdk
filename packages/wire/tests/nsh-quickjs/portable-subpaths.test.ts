@@ -6,6 +6,7 @@ import { describe, expect, test } from 'nsh/test';
 import * as kernel from '../../../kernel/dist/index.js';
 import * as approval from '../../../kernel/dist/approval.js';
 import * as attempt from '../../../kernel/dist/attempt.js';
+import * as internal from '../../../kernel/dist/internal.js';
 import * as run from '../../../kernel/dist/run.js';
 import * as providerProfile from '../../../runtime/dist/provider-profile-entry.js';
 import * as watchWorker from '../../../watch-worker/dist/index.js';
@@ -28,7 +29,7 @@ describe('Portable SDK entries under hardened QuickJS', () => {
 
   test('loads the public runtime exports', () => {
     for (const entry of [
-      kernel, approval, attempt, run, providerProfile, watchWorker, watchContract, watchCustody, watchInbox,
+      kernel, approval, attempt, internal, run, providerProfile, watchWorker, watchContract, watchCustody, watchInbox,
       memory, constants, cryptoEntry, directChannel, sealed,
     ]) {
       expect(Object.keys(entry).length > 0).toBe(true);

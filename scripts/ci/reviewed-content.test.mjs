@@ -813,6 +813,39 @@ test('#3218: cloud admits only the exact experimental/saas-host export shape', t
   }
 });
 
+test('an SDK package may add exactly one ./internal entry, and no other manifest change comes with it', t => {
+  const f = fixture(t);
+  const path = 'packages/store/package.json';
+  const root = { types: './dist/index.d.ts', import: './dist/index.js' };
+  const base = { name: '@byok-sdk/store', version: '0.57.1', exports: { '.': root, './package.json': './package.json' } };
+  f.write(path, base);
+  rebase(f, 'before the internal entry');
+
+  const internal = { types: './dist/internal.d.ts', import: './dist/internal.js' };
+  const withExports = (exports, rest = {}) => ({ ...base, ...rest, exports: { ...base.exports, ...exports } });
+  f.write(path, withExports({ './internal': internal }));
+  assert.ok(selectImpact([path], f).dirs.includes('packages/store'));
+
+  for (const refused of [
+    withExports({ './internal': { ...internal, import: './dist/index.js' } }),
+    withExports({ './internal': { ...internal, node: './dist/internal.js' } }),
+    withExports({ './internal': './dist/internal.js' }),
+    withExports({ './internal/rows': internal }),
+    withExports({ './internal': internal, './other': internal }),
+    withExports({ './internal': internal, '.': { ...root, import: './dist/internal.js' } }),
+    withExports({ './internal': internal }, { dependencies: { leftpad: '1.0.0' } }),
+    withExports({ './internal': internal }, { scripts: { postinstall: 'node x.js' } }),
+  ]) {
+    f.write(path, refused);
+    assert.throws(() => selectImpact([path], f), /Reviewed CI mapping required/);
+  }
+
+  f.write(path, withExports({ './internal': internal }));
+  rebase(f, 'with the internal entry');
+  f.write(path, withExports({ './internal': { ...internal, import: './dist/other.js' } }));
+  assert.throws(() => selectImpact([path], f), /Reviewed CI mapping required/);
+});
+
 test('client admits only the exact per-runtime adapter subpath export shapes', t => {
   const f = fixture(t);
   const clientPath = 'packages/device/package.json';

@@ -42,8 +42,9 @@ Third-party dependencies and code-generation evidence follow static dependency e
 | `@byok-sdk/kernel` | Pure zero-dependency execution kernel: tenants, runs, attempts, approvals, digests, and state transitions | — | forbidden | 45800 B |
 | `@byok-sdk/kernel/approval` | Kernel head-approval decision state machine | — | forbidden | 5245 B |
 | `@byok-sdk/kernel/attempt` | Kernel task-attempt decision state machine | — | forbidden | 6402 B |
+| `@byok-sdk/kernel/internal` | Names that only the other SDK packages use | — | forbidden | 27770 B |
 | `@byok-sdk/kernel/package.json` | Package metadata | — | forbidden | 1645 B |
-| `@byok-sdk/kernel/run` | Kernel run decision state machine | — | forbidden | 15624 B |
+| `@byok-sdk/kernel/run` | Kernel run decision state machine | — | forbidden | 16983 B |
 | `@byok-sdk/market-data` | Device-local market data tools and validated finance snapshots | `@aimpact-inc/fin-ui-spec`, `stock-sdk`, `zod` | allowed | 32768 B |
 | `@byok-sdk/market-data/package.json` | Package version metadata | — | forbidden | 2048 B |
 | `@byok-sdk/platform` | OS-level primitives: process trees, path mutation gate, file durability, service lifecycle, and key stores | — | forbidden | 239259 B |

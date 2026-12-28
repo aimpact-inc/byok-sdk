@@ -12,7 +12,7 @@
  * verifies the pairing MAC, the chain walk and each key package.
  */
 import { randomUUID } from 'node:crypto';
-import { TENANT_ID_MAX_LENGTH } from '@byok-sdk/kernel';
+import { TENANT_ID_MAX_LENGTH } from '@byok-sdk/kernel/internal';
 import { DEVICE_PROOF_HEADER } from '@byok-sdk/wire';
 import type {
   MemberChainEntryV1,

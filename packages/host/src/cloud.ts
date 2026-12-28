@@ -43,12 +43,8 @@ import {
  * quietly undo that — a Running/session map — is asserted absent by
  * `src/__tests__/constraints.test.ts`.
  */
-import {
-  type ControlPlanePrincipal,
-  type DevicePrincipal,
-  type TenantId,
-  principalTenant,
-} from '@byok-sdk/kernel';
+import { type ControlPlanePrincipal, type DevicePrincipal, type TenantId } from '@byok-sdk/kernel';
+import { principalTenant } from '@byok-sdk/kernel/internal';
 import type {
   BoardItem,
   BoardItemInput,

@@ -1,4 +1,5 @@
-import { contentHash, isCoreConflictError, isCoreError, principalTenant } from '@byok-sdk/kernel';
+import { contentHash, isCoreConflictError, isCoreError } from '@byok-sdk/kernel';
+import { principalTenant } from '@byok-sdk/kernel/internal';
 import {
   STORAGE_ERROR_CODES,
   STORAGE_ERROR_HTTP_STATUS,

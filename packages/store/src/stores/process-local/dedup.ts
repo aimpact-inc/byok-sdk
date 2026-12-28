@@ -1,5 +1,6 @@
 import { DEDUP_RING_CAPACITY, type InboundDedupStore } from '../ports.js';
-import { type TenantId, tenantKey } from '@byok-sdk/kernel';
+import { type TenantId } from '@byok-sdk/kernel';
+import { tenantKey } from '@byok-sdk/kernel/internal';
 
 type StoreAgentRef = Parameters<InboundDedupStore['checkAndRecordAgent']>[2];
 

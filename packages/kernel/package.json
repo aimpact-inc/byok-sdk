@@ -37,6 +37,10 @@
       "types": "./dist/run.d.ts",
       "import": "./dist/run.js"
     },
+    "./internal": {
+      "types": "./dist/internal.d.ts",
+      "import": "./dist/internal.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

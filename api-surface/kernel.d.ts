@@ -4,9 +4,6 @@
 // `// support` marks a declaration no entry exports; it is listed because an exported
 // signature reaches it, so changing it still changes the public surface.
 // entry @byok-sdk/kernel
-//   ACTIVITY_INGRESS_EXCEEDED_REASON_PREFIX -> dist/daemon/task-runner/constants.d.ts
-//   AGENT_TERMINAL_EVIDENCE_MAX_ATTEMPTS -> dist/daemon/task-runner/constants.d.ts
-//   APPROVAL_EXTENSION_AREA -> dist/approval.d.ts
 //   AgentId -> dist/ids.d.ts
 //   Attempt -> dist/attempt.d.ts
 //   AttemptId -> dist/ids.d.ts
@@ -21,11 +18,6 @@
 //   ControlPlanePrincipal -> dist/principals.d.ts
 //   CoreConflictError -> dist/errors.d.ts
 //   CoreErrorCode -> dist/errors.d.ts
-//   DEFAULT_APPROVAL_TIMEOUT_MS -> dist/daemon/task-runner/constants.d.ts
-//   DEFAULT_MAX_CONCURRENT_READER_ATTEMPTS_PER_AGENT_HOME -> dist/daemon/task-runner/constants.d.ts
-//   DEFAULT_MAX_CONCURRENT_TASKS -> dist/daemon/task-runner/constants.d.ts
-//   DEFAULT_MAX_TASK_OUTPUT_BYTES -> dist/daemon/task-runner/constants.d.ts
-//   DEFAULT_SHUTDOWN_INTERRUPT_TIMEOUT_MS -> dist/daemon/task-runner/constants.d.ts
 //   DEVICE_MAX_WAITING_APPROVALS -> dist/daemon/task-runner/device-machine.d.ts
 //   DEVICE_SEALED_KEY_UNAVAILABLE -> dist/daemon/task-runner/device-machine.d.ts
 //   DeviceDecision -> dist/daemon/task-runner/device-machine.d.ts
@@ -45,14 +37,9 @@
 //   InstallationId -> dist/ids.d.ts
 //   Lane -> dist/ids.d.ts
 //   MAX_COMMITS -> dist/attempt.d.ts
-//   MAX_DURATION_EXCEEDED_REASON_PREFIX -> dist/daemon/task-runner/constants.d.ts
-//   MAX_OUTPUT_BYTES_EXCEEDED_REASON_PREFIX -> dist/daemon/task-runner/constants.d.ts
 //   MAX_SETTLED_HISTORY -> dist/approval.d.ts
-//   MAX_TRACKED_TASK_IDS -> dist/daemon/task-runner/constants.d.ts
 //   Message -> dist/attempt.d.ts
 //   Outcome -> dist/attempt.d.ts
-//   PREPARED_CONTEXT_OVERFLOW_REASON_PREFIX -> dist/daemon/task-runner/constants.d.ts
-//   PREPARED_USAGE_UNAVAILABLE_REASON_PREFIX -> dist/daemon/task-runner/constants.d.ts
 //   Principal -> dist/principals.d.ts
 //   Queue -> dist/run.d.ts
 //   QueueKey -> dist/run.d.ts
@@ -65,23 +52,18 @@
 //   Submission -> dist/run.d.ts
 //   TASK_STATES -> dist/task-state.d.ts
 //   TASK_TRANSITIONS -> dist/task-state.d.ts
-//   TENANT_ID_MAX_LENGTH -> dist/tenant.d.ts
 //   TaskState -> dist/task-state.d.ts
 //   TenantId -> dist/tenant.d.ts
 //   Verdict -> dist/approval.d.ts
 //   admits_calls -> dist/attempt.d.ts
 //   admits_output -> dist/attempt.d.ts
 //   agentId -> dist/ids.d.ts
-//   assertCanonicalTimestamp -> dist/time.d.ts
 //   assertCollectExpiredInput -> dist/retention.d.ts
 //   attemptId -> dist/ids.d.ts
 //   canonical -> dist/execution-core/canonical.d.ts
-//   closedHeadApprovalBody -> dist/approval.d.ts
 //   contentHash -> dist/digest.d.ts
 //   decideDevice -> dist/daemon/task-runner/device-machine.d.ts
-//   decideRun -> dist/run.d.ts
 //   decide_with_history -> dist/approval.d.ts
-//   deserializeRun -> dist/run.d.ts
 //   executionReport -> dist/daemon/task-runner/device-machine.d.ts
 //   executor -> dist/ids.d.ts
 //   forgetRun -> dist/run.d.ts
@@ -90,30 +72,20 @@
 //   isContentHash -> dist/digest.d.ts
 //   isCoreConflictError -> dist/errors.d.ts
 //   isCoreError -> dist/errors.d.ts
-//   isProviderProfileModelId -> dist/provider-model-id.d.ts
 //   isTenantId -> dist/tenant.d.ts
 //   is_closed -> dist/approval.d.ts
 //   lane -> dist/ids.d.ts
 //   offer -> dist/attempt.d.ts
 //   outcome -> dist/attempt.d.ts
-//   principalTenant -> dist/principals.d.ts
 //   remember_settled -> dist/approval.d.ts
-//   reportRun -> dist/run.d.ts
-//   runAttemptId -> dist/run.d.ts
-//   runAttemptIds -> dist/run.d.ts
 //   runConclusion -> dist/run.d.ts
 //   runId -> dist/ids.d.ts
 //   runQueueKey -> dist/run.d.ts
-//   runQueuedAt -> dist/run.d.ts
 //   runWake -> dist/run.d.ts
-//   sameRunSubmission -> dist/run.d.ts
 //   same_decision -> dist/approval.d.ts
-//   serializeRun -> dist/run.d.ts
-//   sha256Hex -> dist/execution-core/canonical.d.ts
 //   should_close -> dist/approval.d.ts
 //   submitRun -> dist/run.d.ts
 //   tenantId -> dist/tenant.d.ts
-//   tenantKey -> dist/tenant.d.ts
 //   waiting_id -> dist/approval.d.ts
 // entry @byok-sdk/kernel/approval
 //   APPROVAL_EXTENSION_AREA -> dist/approval.d.ts
@@ -368,19 +340,6 @@ export declare function outcome(attempt: Attempt): Outcome | null;
 export declare function admits_output(attempt: Attempt, by: InstallationId): AttemptAdmission;
 export declare function admits_calls(attempt: Attempt, by: InstallationId): AttemptAdmission;
 export declare function decide(attempt: Attempt, command: Command): Decision;
-// ==== @byok-sdk/kernel dist/daemon/task-runner/constants.d.ts ====
-export declare const DEFAULT_MAX_TASK_OUTPUT_BYTES: number;
-export declare const DEFAULT_MAX_CONCURRENT_READER_ATTEMPTS_PER_AGENT_HOME = 8;
-export declare const DEFAULT_MAX_CONCURRENT_TASKS = 16;
-export declare const DEFAULT_APPROVAL_TIMEOUT_MS: number;
-export declare const DEFAULT_SHUTDOWN_INTERRUPT_TIMEOUT_MS = 5000;
-export declare const AGENT_TERMINAL_EVIDENCE_MAX_ATTEMPTS = 3;
-export declare const MAX_TRACKED_TASK_IDS = 2000;
-export declare const MAX_DURATION_EXCEEDED_REASON_PREFIX = "resource limit exceeded: maxDurationMs";
-export declare const MAX_OUTPUT_BYTES_EXCEEDED_REASON_PREFIX = "resource limit exceeded: maxTaskOutputBytes";
-export declare const ACTIVITY_INGRESS_EXCEEDED_REASON_PREFIX = "resource limit exceeded: activity ingress budget";
-export declare const PREPARED_CONTEXT_OVERFLOW_REASON_PREFIX = "context_overflow";
-export declare const PREPARED_USAGE_UNAVAILABLE_REASON_PREFIX = "usage_unavailable";
 // ==== @byok-sdk/kernel dist/daemon/task-runner/device-machine.d.ts ====
 export declare const DEVICE_MAX_WAITING_APPROVALS = 16;
 export declare const DEVICE_SEALED_KEY_UNAVAILABLE = "sealed_key_unavailable";
@@ -649,7 +608,6 @@ export declare class CoreConflictError<TCurrent> extends ByokCoreError {
 export declare function isCoreError(value: unknown, code?: CoreErrorCode): value is ByokCoreError;
 export declare function isCoreConflictError<TCurrent>(value: unknown, code?: CoreErrorCode): value is CoreConflictError<TCurrent>;
 // ==== @byok-sdk/kernel dist/execution-core/canonical.d.ts ====
-export declare function sha256Hex(text: string): string;
 export declare function hash(value: unknown): string;
 export declare function canonical(value: unknown): string;
 // ==== @byok-sdk/kernel dist/ids.d.ts ====
@@ -678,32 +636,28 @@ export type Lane = string & {
 };
 export declare function lane(value: string): Lane;
 // ==== @byok-sdk/kernel dist/index.d.ts ====
-export { APPROVAL_EXTENSION_AREA, Idle, MAX_SETTLED_HISTORY, closedHeadApprovalBody, decide_with_history, is_closed, remember_settled, same_decision, should_close, waiting_id, } from './approval.js';
+export { Idle, MAX_SETTLED_HISTORY, decide_with_history, is_closed, remember_settled, same_decision, should_close, waiting_id, } from './approval.js';
 export type { HeadApproval, Verdict } from './approval.js';
 export { MAX_COMMITS, admits_calls, admits_output, offer, outcome, } from './attempt.js';
 export type { Attempt, Closing, Message, Outcome, Report, Settlement, } from './attempt.js';
-export { ACTIVITY_INGRESS_EXCEEDED_REASON_PREFIX, AGENT_TERMINAL_EVIDENCE_MAX_ATTEMPTS, DEFAULT_APPROVAL_TIMEOUT_MS, DEFAULT_MAX_CONCURRENT_READER_ATTEMPTS_PER_AGENT_HOME, DEFAULT_MAX_CONCURRENT_TASKS, DEFAULT_MAX_TASK_OUTPUT_BYTES, DEFAULT_SHUTDOWN_INTERRUPT_TIMEOUT_MS, MAX_DURATION_EXCEEDED_REASON_PREFIX, MAX_OUTPUT_BYTES_EXCEEDED_REASON_PREFIX, MAX_TRACKED_TASK_IDS, PREPARED_CONTEXT_OVERFLOW_REASON_PREFIX, PREPARED_USAGE_UNAVAILABLE_REASON_PREFIX, } from './daemon/task-runner/constants.js';
 export { DEVICE_MAX_WAITING_APPROVALS, DEVICE_SEALED_KEY_UNAVAILABLE, decideDevice, executionReport, } from './daemon/task-runner/device-machine.js';
 export type { DeviceDecision, DeviceEffect, DeviceExecution, DeviceInput, DeviceNotSteered, DeviceOffer, DeviceOpenFault, DeviceReport, DeviceVerdict, } from './daemon/task-runner/device-machine.js';
 export { contentHash, isContentHash } from './digest.js';
 export type { ContentHash } from './digest.js';
 export { ByokCoreError, CoreConflictError, isCoreConflictError, isCoreError } from './errors.js';
 export type { CoreErrorCode } from './errors.js';
-export { canonical, hash, sha256Hex } from './execution-core/canonical.js';
+export { canonical, hash } from './execution-core/canonical.js';
 export { agentId, attemptId, executor, installationId, lane, runId, } from './ids.js';
 export type { AgentId, AttemptId, Executor, InstallationId, Lane, RunId, } from './ids.js';
-export { principalTenant } from './principals.js';
 export type { ControlPlanePrincipal, DevicePrincipal, Principal } from './principals.js';
-export { isProviderProfileModelId } from './provider-model-id.js';
 export { CollectExpiredFailure, assertCollectExpiredInput } from './retention.js';
 export type { CollectExpiredCounts, CollectExpiredInput, CollectExpiredResult } from './retention.js';
-export { decideRun, deserializeRun, forgetRun, reportRun, runAttemptId, runAttemptIds, runConclusion, runQueueKey, runQueuedAt, runWake, sameRunSubmission, serializeRun, submitRun, } from './run.js';
+export { forgetRun, runConclusion, runQueueKey, runWake, submitRun, } from './run.js';
 export type { Change, Home, Queue, QueueKey, Retry, Run, State, Submission, } from './run.js';
 export { TASK_STATES, TASK_TRANSITIONS } from './task-state.js';
 export type { TaskState } from './task-state.js';
-export { TENANT_ID_MAX_LENGTH, isTenantId, tenantId, tenantKey } from './tenant.js';
+export { isTenantId, tenantId } from './tenant.js';
 export type { TenantId } from './tenant.js';
-export { assertCanonicalTimestamp } from './time.js';
 // ==== @byok-sdk/kernel dist/principals.d.ts ====
 import type { TenantId } from './tenant.js';
 export interface DevicePrincipal {
@@ -718,9 +672,6 @@ export interface ControlPlanePrincipal {
     readonly operatorId: string;
 }
 export type Principal = DevicePrincipal | ControlPlanePrincipal;
-export declare function principalTenant(principal: Principal): TenantId;
-// ==== @byok-sdk/kernel dist/provider-model-id.d.ts ====
-export declare function isProviderProfileModelId(value: unknown): value is string;
 // ==== @byok-sdk/kernel dist/retention.d.ts ====
 import { ByokCoreError } from './errors.js';
 export interface CollectExpiredInput {
@@ -875,9 +826,5 @@ export declare const TASK_TRANSITIONS: Readonly<Record<TaskState, readonly TaskS
 export type TenantId = string & {
     readonly __byokTenantId: unique symbol;
 };
-export declare const TENANT_ID_MAX_LENGTH = 200;
 export declare function tenantId(value: string): TenantId;
 export declare function isTenantId(value: unknown): value is TenantId;
-export declare function tenantKey(tenant: TenantId, ...parts: readonly string[]): string;
-// ==== @byok-sdk/kernel dist/time.d.ts ====
-export declare function assertCanonicalTimestamp(value: string, field: string): string;

@@ -4,9 +4,9 @@ import {
   type ContentHash,
   CoreConflictError,
   type TenantId,
-  assertCanonicalTimestamp,
   assertCollectExpiredInput,
 } from '@byok-sdk/kernel';
+import { assertCanonicalTimestamp } from '@byok-sdk/kernel/internal';
 import {
   type MailboxAdvanceCursorInput,
   type MailboxAppendInput,

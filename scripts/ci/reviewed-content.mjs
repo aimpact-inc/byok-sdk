@@ -799,6 +799,12 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
       qualify.push('packages/host');
     }
   }
+  // Names that only SDK packages share live in one `./internal` entry. Admit its first addition, never a change of it.
+  if (publicManifests.includes(path) && !Object.hasOwn(before.exports ?? {}, './internal')
+    && isDeepStrictEqual(after.exports?.['./internal'], { types: './dist/internal.d.ts', import: './dist/internal.js' })) {
+    delete after.exports['./internal'];
+    qualify.push(path.slice(0, -'/package.json'.length));
+  }
   // #3166: hosted-bot-collaboration imports the shared @byok-sdk/wire/extension-preview entry directly.
   if (path === `${HOSTED.dir}/package.json`
     && !Object.hasOwn(before.dependencies ?? {}, '@byok-sdk/wire')
