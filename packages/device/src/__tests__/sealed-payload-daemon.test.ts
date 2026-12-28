@@ -1401,6 +1401,8 @@ describe('sealed output by ciphertextRef (#654 §58a)', () => {
     vi.spyOn(adapter.sessions[0]!, 'interrupt').mockImplementation(() => new Promise<void>((resolve) => { releaseInterrupt = resolve; }));
     const stopErrors = await daemon!.stop().then(() => [], (error: unknown) => (error instanceof AggregateError ? error.errors : [error]).map(String));
     expect(stopErrors).toContainEqual(expect.stringContaining('active task teardown did not settle'));
+    // On a busy machine the grace deadline can pass before the interrupt begins.
+    await vi.waitFor(() => expect(adapter.sessions[0]!.interrupt).toHaveBeenCalled(), BUDGET_MS);
 
     // The failure is made once the next start is under way, before its
     // recovery step (which follows the cursor read), so the commit queue
