@@ -174,9 +174,6 @@ export { NONCE_SIGNING_DOMAIN, nonceSigningBytes } from './pairing.js';
 export { isReactionEmoji, REACTION_EMOJI_MAX_BYTES } from './reaction-emoji.js';
 export {
   isSealedTaskPlainOutput,
-  SEALED_INLINE_MAX_PADDED_LENGTH,
-  SEALED_PAYLOAD_MAX_CONTENT_LENGTH,
-  sealedAgentMessageMaxContentLength,
   sealedPayloadPaddedLength,
 } from './sealed-payload.js';
 export type { SealedDeclineCode } from './sealed-payload.js';

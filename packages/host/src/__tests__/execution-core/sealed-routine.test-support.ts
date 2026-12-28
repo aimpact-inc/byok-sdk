@@ -5,8 +5,7 @@
  * routine template, so this lives with the tests; the binding stays the product's `routineTemplateBinding`.
  */
 import { type ScopeKey, sealContent } from '@byok-sdk/wire/sealed-payload';
-import { type AgentRef, type TaskSealing } from '@byok-sdk/wire';
-import { SEALED_INLINE_MAX_PADDED_LENGTH } from '@byok-sdk/wire/internal';
+import { type AgentRef, type TaskSealing, SEALED_INLINE_MAX_PADDED_LENGTH } from '@byok-sdk/wire';
 import { sealSigner, type SealSigner } from '../../../../wire/src/__tests__/support/seal-signer';
 import { routineTemplateBinding, type RoutineRef, type SealedTaskInput } from '../../execution-core/sealed-routine';
 
