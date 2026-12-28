@@ -24,10 +24,6 @@ import {
   type InstallationId,
   type Lane,
   type RunId,
-  agentId,
-  installationId,
-  lane,
-  runId,
 } from './ids.js';
 
 export const MAX_RUN_TIME = 9_223_372_036_854_775_807n;
@@ -508,14 +504,17 @@ export function serializeRun(run: Run): string {
   });
 }
 
-/** Decodes a {@link Run} encoded with {@link serializeRun}. */
+/**
+ * Decodes a {@link Run} encoded with {@link serializeRun}. It does not check the IDs again: a store
+ * must be able to load, and so to end, each run that it has.
+ */
 export function deserializeRun(body: string): Run {
   const raw = JSON.parse(body) as {
     submission: {
-      id: string;
-      installation: string;
-      agent: string;
-      home: { access: 'writer' } | { access: 'reader'; lane: string };
+      id: RunId;
+      installation: InstallationId;
+      agent: AgentId;
+      home: { access: 'writer' } | { access: 'reader'; lane: Lane };
       wait: string | number;
       retry: { delays: (string | number)[]; failures: boolean };
     };
@@ -529,13 +528,12 @@ export function deserializeRun(body: string): Run {
     ended: string | number | null;
     forgotten: string | null;
   };
-  const { home } = raw.submission;
   return {
     submission: {
-      id: runId(raw.submission.id),
-      installation: installationId(raw.submission.installation),
-      agent: agentId(raw.submission.agent),
-      home: home.access === 'writer' ? home : { access: 'reader', lane: lane(home.lane) },
+      id: raw.submission.id,
+      installation: raw.submission.installation,
+      agent: raw.submission.agent,
+      home: raw.submission.home,
       wait: BigInt(raw.submission.wait),
       retry: {
         delays: raw.submission.retry.delays.map((delay) => BigInt(delay)),

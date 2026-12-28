@@ -11,7 +11,7 @@ import { applyPlan, auditCalendarError, auditIgnoredWake, deferSchedule, nextWak
   switchVersion, versionSwitchDue, WAKE_HORIZON_MS, type RoutineCommands } from './routines.js';
 import { cancelWake, enqueue, fifoHeads, queuedExpiry, settle } from './transitions.js';
 import { frozenDelivered, SealedDispatchUnavailableError, submitFrozen, type FrozenSubmitPort } from './submit.js';
-import { type Report, type Submission, agentId, attemptId, executor, installationId, lane, runId, submitRun } from '@byok-sdk/kernel';
+import { type AgentId, type AttemptId, type Executor, type InstallationId, type Lane, type Report, type RunId, type Submission, submitRun } from '@byok-sdk/kernel';
 import { reportRun } from '@byok-sdk/kernel/internal';
 
 export type ExecutionServer = {
@@ -138,7 +138,8 @@ const isTaskAlreadySettledError = (error: unknown): boolean =>
 
 /**
  * Evaluates retry/backoff vs terminal conclusion through the pure `decideRun` / `reportRun`
- * kernel so `HostExecutionCore` shares ONE transition authority with `run.json`.
+ * kernel so `HostExecutionCore` shares ONE transition authority with `run.json`. The IDs come from the
+ * ledger, so this does not check them again.
  */
 function decideIntentTerminalWithKernel(
   row: Intent,
@@ -149,13 +150,13 @@ function decideIntentTerminalWithKernel(
   const envelope = terminal.envelope;
   const effectiveWaitUntil = Math.min(row.waitUntil, row.retryUntil ?? Number.MAX_SAFE_INTEGER);
   const waitMs = BigInt(Math.max(0, effectiveWaitUntil - now));
-  const installation = installationId(row.execution.deviceId);
+  const installation = row.execution.deviceId as InstallationId;
   const submission: Submission = {
-    id: runId(row.id),
+    id: row.id as RunId,
     installation,
-    agent: agentId(row.execution.payload.agentRef.agentId),
+    agent: row.execution.payload.agentRef.agentId as AgentId,
     home: row.execution.payload.homeAccess === 'memory-reader'
-      ? { access: 'reader', lane: lane(row.id) }
+      ? { access: 'reader', lane: row.id as Lane }
       : { access: 'writer' },
     wait: waitMs,
     retry: {
@@ -170,10 +171,10 @@ function decideIntentTerminalWithKernel(
   }
   const claimed = isClaimed(attempt);
   const baseRun = { ...submitted.change.runs[0]!, attempts: row.attempts };
-  const holder = claimed ? executor(attempt.claimedExecutor?.id ?? attempt.ownerDeviceId ?? 'device') : null;
+  const holder = claimed ? (attempt.claimedExecutor?.id ?? attempt.ownerDeviceId ?? 'device') as Executor : null;
   const runAttempt = {
     ...submitted.change.started,
-    id: attemptId(`${row.id}.${row.attempts}`),
+    id: `${row.id}.${row.attempts}` as AttemptId,
     phase: holder === null
       ? { phase: 'offered' as const }
       : { phase: 'claimed' as const, executor: holder },
