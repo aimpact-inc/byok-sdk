@@ -679,6 +679,7 @@ describe('official Pi in a host payload (sdkHelperHost + copyPiRuntimeAssets)', 
     const bodies: string[] = [];
     const childBodies: string[] = [];
     const configuredMarker = path.join(runDir, 'configured-bootstrap-executed');
+    let finalReplies = 0;
     const background = form === 'compiled-executable';
     const workflowText = '```js workflow\nreturn runs.run("main", { agent: "payload-child", task: "Read child-input.txt and reply.", model: "host-stub/host-payload-model" });\n```';
     const provider = createServer((request, response) => {
@@ -707,7 +708,7 @@ describe('official Pi in a host payload (sdkHelperHost + copyPiRuntimeAssets)', 
           { name: 'subagent', arguments: JSON.stringify({ workflow: true, async: false }) }, workflowText);
         else if (form === 'compiled-executable (configured assets)' && bodies.length === 6) completion(response, 'wait-missing-assets',
           { name: 'bg_wait', arguments: JSON.stringify({ timeoutMs: 15_000 }) });
-        else completion(response, 'HOST_PAYLOAD_OK');
+        else { finalReplies += 1; completion(response, 'HOST_PAYLOAD_OK'); }
       });
     });
     await new Promise<void>(resolve => provider.listen(0, '127.0.0.1', resolve));
@@ -790,7 +791,9 @@ describe('official Pi in a host payload (sdkHelperHost + copyPiRuntimeAssets)', 
       const events = report.events!;
       expect(events.filter(event => event.type === 'error')).toEqual([]);
       expect(events.filter(event => event.type === 'progress').map(event => event.text).join(''))
-        .toBe(workflowText.repeat(background ? 1 : 2) + 'HOST_PAYLOAD_OK');
+        // The notice of a finished background run can wake the parent for one more reply. Each reply arrives once.
+        .toBe(workflowText.repeat(background ? 1 : 2) + 'HOST_PAYLOAD_OK'.repeat(finalReplies));
+      expect(finalReplies).toBeGreaterThan(0);
       expect(events.at(-1)).toEqual({ type: 'turn_end' });
       expect(bodies.length).toBeGreaterThanOrEqual(background ? 7 : 3);
       expect(bodies[0]).toContain('Reply with the host payload marker.');

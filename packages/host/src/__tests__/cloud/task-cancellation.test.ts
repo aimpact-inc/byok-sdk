@@ -377,7 +377,7 @@ describe('host task cancellation', () => {
     await grantAgentHome(harness, TENANT_A, device.deviceId);
     const first = await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, { taskId: 'yield', payload: offerPayload('first') });
     const second = await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, {
-      taskId: 'yield\u0000ifUnclaimed', payload: offerPayload('second'),
+      taskId: 'yield:ifUnclaimed', payload: offerPayload('second'),
     });
     const [conditional, unconditional] = await Promise.all([
       harness.cloud.cancelTask(TENANT_A, first.taskId, 'idle', { ifUnclaimed: true }),
@@ -385,6 +385,16 @@ describe('host task cancellation', () => {
     ]);
     expect(conditional).toMatchObject({ taskId: first.taskId, status: 'cancel_requested', cancellation: { reason: 'idle' } });
     expect(unconditional).toMatchObject({ taskId: second.taskId, status: 'cancel_requested', cancellation: { reason: 'forced' } });
+  });
+
+  it('refuses a task id with a NUL byte before it stores a task', async () => {
+    const harness = createHarness();
+    const device = await harness.pairDevice(TENANT_A);
+    await grantAgentHome(harness, TENANT_A, device.deviceId);
+    const taskId = 'yield\u0000ifUnclaimed';
+    await expect(harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, { taskId, payload: offerPayload() }))
+      .rejects.toMatchObject({ code: 'id_invalid' });
+    await expect(harness.cloud.readTaskAttempt(TENANT_A, taskId)).resolves.toBeUndefined();
   });
 
   it('fails closed for unknown and cross-tenant task ids without changing the real task', async () => {
