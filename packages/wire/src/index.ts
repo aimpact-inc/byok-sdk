@@ -230,13 +230,12 @@ export { checkResultSchema, validateResultOutcome } from './result-schema.js';
 export type { ResultIssue, ResultSchema } from './result-schema.js';
 export { checkRoutineSchedule, nextRoutineOccurrence } from './routine-schedule.js';
 export type { RoutineSchedule } from './routine-schedule.js';
-export type { SealedPayloadCategory, TaskSealing } from './sealed-payload.js';
-// A caller of `sealContent` or `openSealedContent` passes these limits and picks the inline or the blob form.
 export {
   SEALED_INLINE_MAX_PADDED_LENGTH,
   SEALED_PAYLOAD_MAX_CONTENT_LENGTH,
   sealedAgentMessageMaxContentLength,
 } from './sealed-payload.js';
+export type { SealedPayloadCategory, TaskSealing } from './sealed-payload.js';
 export { SealingPublicJwkSchema } from './sealed-provider-secret.js';
 export { TerminalProjectionSelectionSchema } from './terminal-projection.js';
 export type { TerminalProjectionSelection } from './terminal-projection.js';

@@ -1548,8 +1548,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/platform	ServiceEnvironmentRecord	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	ServiceEnvironmentStatus	type	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	ServiceInstallOptions	interface	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	ServiceProgram	interface	platform	byok_platform::service::Definition	all	-	new shape	done	packages/platform/src/__tests__/lifecycle-create-service.test.ts#createService	salesko	command, args and cwd are program, arguments and directory. cwd may be absent: then the home directory.
-@byok-sdk/platform	ServiceStatusResult	interface	platform	byok_platform::service::State	all	-	new shape	done	packages/platform/src/__tests__/lifecycle-create-service.test.ts#createService	salesko	installed and running are the states of Rust; Waiting is not running. determinate is false where Rust gives an error. The unit and the logs come with it.
+@byok-sdk/platform	ServiceProgram	interface	platform	byok_platform::service::Definition	all	-	new shape	done	packages/platform/src/__tests__/lifecycle-create-service.test.ts#createService	salesko	command, args and cwd are program, arguments and directory. cwd may be absent: then the home directory on macOS and Linux, and the install directory of WinSW.
+@byok-sdk/platform	ServiceStatusResult	interface	platform	byok_platform::service::State	all	-	new shape	done	packages/platform/src/__tests__/lifecycle-launchd.test.ts#determinate	salesko	installed and running are the states of Rust; Waiting is not running. determinate is false when the answer of the manager names no known state: Rust gives an error, or Waiting for some of them. A query that times out rejects. The unit and the logs come with it.
 @byok-sdk/platform	ServiceUnitError	class	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	ServiceWindowsOptions	type	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	SystemdDeps	interface	platform	-	-	-	internal	-	-	-	-
