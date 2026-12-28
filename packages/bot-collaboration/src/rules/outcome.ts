@@ -1,4 +1,4 @@
-import { type AskUserAction, type BotTurnOutcome, type ResultSchema, validateResultOutcome } from '@byok-sdk/wire';
+import { type AskUserAction, type BotTurnOutcome, ResultContract, ResultSchema, type ResultSchemaJson } from '@byok-sdk/wire';
 import { CONTRACT } from '@byok-sdk/wire/internal';
 import { hash } from '@byok-sdk/kernel';
 import { json, THREAD_OPEN_ASKS_LIMIT, THREAD_QUEUE_LIMIT, threadQueueLoad, type Card, type Json, type PendingCard, type Publish, type Question, type Rejection, type Turn } from './turn.js';
@@ -36,7 +36,7 @@ export interface OutcomeBot {
 }
 export interface OutcomeState extends ThreadActionState, AutonomyState, StandingRulesState {
   team: { bots: Readonly<Record<string, OutcomeBot>> };
-  schemas: Record<string, ResultSchema>; cards: Record<string, Card>; pendingCards?: Record<string, PendingCard>; questions: Record<string, Question>;
+  schemas: Record<string, ResultSchemaJson>; cards: Record<string, Card>; pendingCards?: Record<string, PendingCard>; questions: Record<string, Question>;
   rejected: Rejection[]; audit: string[]; sequence: number;
 }
 export interface OutcomePorts {
@@ -86,7 +86,7 @@ export interface OutcomePorts {
     botId: string,
   ) => { readonly actionDigest?: string; readonly target?: StandingRuleTarget } | undefined;
 }
-function draftSchemaFromOutcomeSchema(schema: ResultSchema, action: string): ResultSchema | undefined {
+function draftSchemaFromOutcomeSchema(schema: ResultSchemaJson, action: string): ResultSchemaJson | undefined {
   const branches = schema.properties?.confirmable_action?.items?.oneOf;
   if (!Array.isArray(branches)) return undefined;
   for (const branch of branches) {
@@ -135,7 +135,7 @@ export function recordAskUser(
 function resolveValidatedCardContract(
   contract: { readonly actionDigest?: string; readonly target?: StandingRuleTarget } | undefined,
   action: string,
-  schema: ResultSchema,
+  schema: ResultSchemaJson,
 ): { readonly actionDigest: string; readonly target: StandingRuleTarget } | undefined {
   const schemaDraft = contract?.actionDigest === undefined ? draftSchemaFromOutcomeSchema(schema, action) : undefined;
   const actionDigest = contract?.actionDigest === undefined
@@ -162,7 +162,7 @@ export function applyTurnOutcomeWithDisposition(
   const turn = state.turns[turnId];
   if (!turn) throw new Error('Missing Bot turn');
   const schema = state.schemas[turn.id];
-  if (!schema || !validateResultOutcome({ contract: CONTRACT, schema }, document).ok) throw new Error('Outcome differs from the frozen schema');
+  if (!schema || !new ResultContract(CONTRACT, new ResultSchema(schema)).admit(document).ok) throw new Error('Outcome differs from the frozen schema');
   const outcome = document as BotTurnOutcome;
   turn.outcome = json(document);
   // A refused action is visible to the next Turn of the same thread only (ADR-057 D4). A thread refusal records its code.

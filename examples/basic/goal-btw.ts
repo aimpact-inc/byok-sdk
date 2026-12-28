@@ -5,7 +5,7 @@
 // owns authentication, selected context, semantic acceptance and scheduling.
 import type { AgentExecutionInput } from '@byok-sdk/host';
 import type { ByokServer } from '@byok-sdk/host/node';
-import { type ExecutionTarget, ExecutionTargetSchema, type ResultSchema } from '@byok-sdk/wire';
+import { type ExecutionTarget, ExecutionTargetSchema, type ResultSchemaJson } from '@byok-sdk/wire';
 import { HostRevisionConflict, SqliteGoalBtwStore, type HostSnapshot } from './goal-btw-store';
 
 export const GOAL_RESULT_CONTRACT = 'host-goal-step-v1';
@@ -21,11 +21,11 @@ export const GOAL_RESULT_SCHEMA = {
       properties: { contract: { const: GOAL_RESULT_CONTRACT }, outcome: { const: 'wait' }, reason: { type: 'string', minLength: 1 },
         resumeAt: { type: ['integer', 'null'], minimum: 0, maximum: Number.MAX_SAFE_INTEGER } } },
   ],
-} as const satisfies ResultSchema;
+} as const satisfies ResultSchemaJson;
 export const BTW_RESULT_SCHEMA = {
   type: 'object', additionalProperties: false, required: ['contract', 'answer'],
   properties: { contract: { const: BTW_RESULT_CONTRACT }, answer: { type: 'string', minLength: 1 } },
-} as const satisfies ResultSchema;
+} as const satisfies ResultSchemaJson;
 export type BotTarget = Pick<AgentExecutionInput, 'deviceId'> & Pick<AgentExecutionInput['payload'], 'agentRef' | 'egressPolicy'> & {
   target: ExecutionTarget;
   requiredToolsets?: AgentExecutionInput['payload']['requiredToolsets'];

@@ -38,6 +38,7 @@ export interface OfferActivationInput
   readonly sessionMembers: DeclaredSessionMembers;
   readonly messageRequirement: ActiveTask['messageRequirement'];
   readonly terminalProjection: ActiveTask['terminalProjection'];
+  readonly resultContract: ActiveTask['resultContract'];
   readonly residentMemoryStart: ActiveTask['residentMemoryStart'];
   readonly activationSettlement: ActivationSettlementState;
 }
@@ -51,7 +52,7 @@ export async function activateOffer(ctx: TaskRunnerContext, phase: OfferPhaseCon
   const { taskId } = phase;
   const {
     agentBinding, readerAttempt, pick, scratch, appliedAgentHomeProjection, readerMemoryBaseline, preparedObservation,
-    workspaceDir, runtimeCwd, handoffWithoutAsking, blobAbort, payload, session, sessionMembers, messageRequirement, terminalProjection, toolAuthorization, residentMemoryStart, resolvedMcp, activationSettlement,
+    workspaceDir, runtimeCwd, handoffWithoutAsking, blobAbort, payload, session, sessionMembers, messageRequirement, terminalProjection, resultContract, toolAuthorization, residentMemoryStart, resolvedMcp, activationSettlement,
   } = input;
   const failActivation = async (reason: string, retryable = false): Promise<boolean> => {
     activationSettlement.failureReason = reason;
@@ -132,7 +133,7 @@ export async function activateOffer(ctx: TaskRunnerContext, phase: OfferPhaseCon
         messageOutbox: ctx.pendingMessageTasks.get(taskId)!.outbox,
       }),
       ...(terminalProjection === undefined ? {} : { terminalProjection }),
-      ...(terminalProjection?.mode !== 'result-document' ? {} : { resultContract: ctx.resultContextByTask.get(taskId)?.resultContract }),
+      ...(resultContract === undefined ? {} : { resultContract }),
     };
     if (active.messageRequirement !== undefined
       && pick.descriptor.capabilities.messageDraft === true

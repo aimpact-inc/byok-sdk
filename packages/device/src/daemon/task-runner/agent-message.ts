@@ -4,7 +4,6 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   type AgentMessageDispositionPayload,
   createEnvelope,
-  validateResultOutcome,
 } from '@byok-sdk/wire';
 import type { AgentRef } from '../../agent-home.js';
 import { AGENT_RESULT_TOOL_DESCRIPTION, AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runtime';
@@ -82,7 +81,7 @@ export function describeAgentResult(ctx: TaskRunnerContext, input: AgentResultDe
   return {
     name: AGENT_RESULT_TOOL_NAME,
     description: AGENT_RESULT_TOOL_DESCRIPTION,
-    inputSchema: context.resultContract.schema as Record<string, unknown>,
+    inputSchema: context.resultContract.schema.json as Record<string, unknown>,
   };
 }
 
@@ -106,22 +105,22 @@ export async function submitAgentResult(ctx: TaskRunnerContext, input: AgentResu
   if (agentRef === undefined || tenantId === undefined) {
     throw new Error('the Agent result context is not bound for this task');
   }
-  const check = validateResultOutcome(resultContract, input.outcome);
+  const check = resultContract.admit(input.outcome);
   if (!check.ok) {
     return {
       state: 'rejected',
       reason: check.reason,
-      issues: check.issues.map((issue) => ({ pointer: issue.pointer, keyword: issue.keyword, message: issue.message })),
+      issues: check.mismatches.map(({ pointer, keyword, problem }) => ({ pointer, keyword, message: problem })),
       truncated: check.truncated,
     };
   }
-  const schemaDigest = resultDigest(resultContract.schema);
-  const contentHash = resultDigest(check.canonical);
+  const schemaDigest = resultDigest(resultContract.schema.json);
+  const contentHash = resultDigest(check.document);
   const existing = context.staged;
   if (existing !== undefined) {
     if (existing.tenantId !== tenantId || existing.contract !== resultContract.contract
       || existing.schemaDigest !== schemaDigest || !sameAgentRef(existing.agentRef, agentRef)
-      || existing.contentHash !== contentHash || !isDeepStrictEqual(existing.outcome, check.canonical)) {
+      || existing.contentHash !== contentHash || !isDeepStrictEqual(existing.outcome, check.document)) {
       throw new Error('this task already staged a different result; a staged result is immutable');
     }
     return { state: 'staged', receiptId: existing.receiptId };
@@ -131,7 +130,7 @@ export async function submitAgentResult(ctx: TaskRunnerContext, input: AgentResu
     agentRef: Object.freeze({ ...agentRef }),
     contract: resultContract.contract,
     schemaDigest,
-    outcome: check.canonical,
+    outcome: check.document,
     contentHash,
     byteCount: check.bytes,
     receiptId: randomUUID(),

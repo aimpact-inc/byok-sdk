@@ -2,7 +2,7 @@
 // The case values below are the doc's JavaScript without change. Do not edit
 // them: a changed byte is a different corpus and needs its own revision.
 import { createHash } from 'node:crypto';
-import { checkResultSchema, validateResultOutcome } from '@byok-sdk/wire';
+import { PayloadError, ResultContract, ResultSchema } from '@byok-sdk/wire';
 import { resultDigest } from './digest.js';
 
 export const CORPUS_REVISION = 'submit-result-v1';
@@ -69,9 +69,13 @@ export function corpusCase(id: string): CorpusCase {
   return found;
 }
 
+export function corpusResultContract(entry: CorpusCase): ResultContract {
+  return new ResultContract(corpusContract(entry.id), new ResultSchema(entry.schema));
+}
+
 export interface PreflightResult {
   readonly ok: boolean;
-  readonly failures: readonly { readonly caseId: string; readonly step: 'checkResultSchema' | 'validateResultOutcome'; readonly reason: string }[];
+  readonly failures: readonly { readonly caseId: string; readonly step: 'schema' | 'result'; readonly reason: string }[];
 }
 
 /**
@@ -79,12 +83,15 @@ export interface PreflightResult {
  * before any trial: the corpus or the pinned package is wrong.
  */
 export function preflightCorpus(corpus: readonly CorpusCase[] = CORPUS): PreflightResult {
-  const failures: { caseId: string; step: 'checkResultSchema' | 'validateResultOutcome'; reason: string }[] = [];
+  const failures: { caseId: string; step: 'schema' | 'result'; reason: string }[] = [];
   for (const entry of corpus) {
-    const schema = checkResultSchema(entry.schema);
-    if (!schema.ok) { failures.push({ caseId: entry.id, step: 'checkResultSchema', reason: schema.reason }); continue; }
-    const outcome = validateResultOutcome({ contract: corpusContract(entry.id), schema: entry.schema }, entry.target);
-    if (!outcome.ok) failures.push({ caseId: entry.id, step: 'validateResultOutcome', reason: outcome.reason });
+    try {
+      const result = corpusResultContract(entry).admit(entry.target);
+      if (!result.ok) failures.push({ caseId: entry.id, step: 'result', reason: result.reason });
+    } catch (error) {
+      if (!(error instanceof PayloadError)) throw error;
+      failures.push({ caseId: entry.id, step: 'schema', reason: error.message });
+    }
   }
   return { ok: failures.length === 0, failures };
 }

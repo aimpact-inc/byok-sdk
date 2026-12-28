@@ -1026,9 +1026,8 @@ contract (#1374, #1375, #2856, #3021): a violation refuses `submit_result`, so t
 corrects it in the same Turn. Checks that read Host state, and application,
 stay with the Host. Only v4 exists (ADR-057, #2856, #3021). A contract
 id that starts with `bot-turn-outcome.` and that this build does not implement
-(`unknownSdkResultContract`) fails closed: the daemon declines the offer with
-`result_contract_unknown` before claim, and `validateResultOutcome` returns
-`contract-unknown`.
+fails closed: `new ResultContract` throws `UnknownContract`, and the daemon
+declines the offer with `result_contract_unknown` before claim.
 
 The outcome root is a closed object. Each action kind is one optional property;
 `{}` means no actions. Every array has `maxItems` and every string has

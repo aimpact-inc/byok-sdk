@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  checkResultSchema, RESULT_OUTCOME_MAX_BYTES, RESULT_SCHEMA_MAX_BYTES, resultOutcomeMaxBytes, validateResultOutcome, type ResultSchema,
+  checkResultSchema, RESULT_OUTCOME_MAX_BYTES, RESULT_SCHEMA_MAX_BYTES, ResultContract, ResultSchema, resultOutcomeMaxBytes, UnknownContract, type ResultSchemaJson,
 } from '../result-schema';
+import { admitResult } from './admit-result';
 import { TerminalProjectionSelectionSchema } from '../terminal-projection';
 import {
   BOT_TURN_OUTCOME_LIMITS,
@@ -11,7 +12,6 @@ import {
   PROVIDER_ENUM_MAX,
   botTurnOutcomeFragments as F,
   composeBotTurnOutcomeSchema,
-  unknownSdkResultContract,
 } from '../bot-turn-outcome';
 import {
   type BotTurnOutcome,
@@ -56,7 +56,7 @@ const roster = [self, ...team] as unknown as NonEmptyIds;
 
 // Host-defined drafts. Each must stay inside confirmableDraftMaxBytes.
 const addr = { type: 'string', minLength: 3, maxLength: 254 } as const;
-const sendEmailDraft: ResultSchema = {
+const sendEmailDraft: ResultSchemaJson = {
   type: 'object', additionalProperties: false, required: ['to', 'subject', 'body'],
   properties: {
     to: { type: 'array', minItems: 1, maxItems: 3, items: addr },
@@ -64,7 +64,7 @@ const sendEmailDraft: ResultSchema = {
     body: { type: 'string', minLength: 1, maxLength: 1_800 },
   },
 };
-const sendMessageDraft: ResultSchema = {
+const sendMessageDraft: ResultSchemaJson = {
   type: 'object', additionalProperties: false, required: ['channel', 'text'],
   properties: { channel: { enum: ['telegram', 'slack', 'sms'] }, text: { type: 'string', minLength: 1, maxLength: 2_700 } },
 };
@@ -147,17 +147,17 @@ describe('Bot turn outcome fragments', () => {
     expect(checkResultSchema(schema).ok).toBe(true);
     expect(TerminalProjectionSelectionSchema.safeParse({ mode: 'result-document', contract: CONTRACT, schema }).success).toBe(true);
     const outcome: BotTurnOutcome = { continue_thread: action };
-    expect(validateResultOutcome({ contract: CONTRACT, schema }, outcome).ok).toBe(true);
-    expect(validateResultOutcome({ contract: CONTRACT, schema: worker() }, outcome).ok).toBe(true);
-    expect(validateResultOutcome({ contract: CONTRACT, schema: coordinator() }, outcome).ok).toBe(false);
-    expect(validateResultOutcome({ contract: CONTRACT, schema }, {}).ok).toBe(true);
+    expect(admitResult({ contract: CONTRACT, schema }, outcome).ok).toBe(true);
+    expect(admitResult({ contract: CONTRACT, schema: worker() }, outcome).ok).toBe(true);
+    expect(admitResult({ contract: CONTRACT, schema: coordinator() }, outcome).ok).toBe(false);
+    expect(admitResult({ contract: CONTRACT, schema }, {}).ok).toBe(true);
     for (const continue_thread of [
       {}, { request: '' }, { request: '   ' }, { request: 'x'.repeat(1001) },
       { request: 'ok', extra: true }, [{ request: 'ok' }], 'ok',
-    ]) expect(validateResultOutcome({ contract: CONTRACT, schema }, { continue_thread }).ok).toBe(false);
-    expect(validateResultOutcome({ contract: CONTRACT, schema }, { continue_thread: { request: ' ' } })).toMatchObject({
+    ]) expect(admitResult({ contract: CONTRACT, schema }, { continue_thread }).ok).toBe(false);
+    expect(admitResult({ contract: CONTRACT, schema }, { continue_thread: { request: ' ' } })).toMatchObject({
       ok: false, reason: 'contract-mismatch',
-      issues: [{ pointer: '/continue_thread/request', keyword: 'blank-text', message: 'Blank text' }],
+      mismatches: [{ pointer: '/continue_thread/request', keyword: 'blank-text', problem: 'Blank text' }],
     });
   });
 
@@ -176,7 +176,7 @@ describe('Bot turn outcome fragments', () => {
     expect(witness.resolve_thread).toHaveLength(4);
     expect(witness.retitle_thread).toHaveLength(4);
     expect(witness.retarget_thread).toHaveLength(4);
-    expect(validateResultOutcome({ contract: SCHEMA_ONLY, schema }, witness).ok).toBe(true);
+    expect(admitResult({ contract: SCHEMA_ONLY, schema }, witness).ok).toBe(true);
     expect(bytes(witness)).toBeLessThanOrEqual(bound);
   });
 
@@ -194,7 +194,7 @@ describe('Bot turn outcome fragments', () => {
     const bound = resultOutcomeMaxBytes(schema)!;
     expect(bound).toBeLessThanOrEqual(RESULT_OUTCOME_MAX_BYTES);
     const witness = worstCaseInstance(schema);
-    expect(validateResultOutcome({ contract: SCHEMA_ONLY, schema }, witness).ok).toBe(true);
+    expect(admitResult({ contract: SCHEMA_ONLY, schema }, witness).ok).toBe(true);
     expect(bytes(witness)).toBeLessThanOrEqual(bound);
   });
 
@@ -222,12 +222,12 @@ describe('Bot turn outcome fragments', () => {
     ['unknown field', { cron: '0 9 * * *' }, false],
   ])('matches the three-branch schedule schema under the contract: %s', (_name, dayFields, validDayFields) => {
     const schema = coordinator();
-    const time: Record<string, ResultSchema> = {
+    const time: Record<string, ResultSchemaJson> = {
       minute: { type: 'integer', minimum: 0, maximum: 59 },
       hour: { type: 'integer', minimum: 0, maximum: 23 },
       tz: { enum: ['Asia/Shanghai', 'UTC'] },
     };
-    const threeBranch: ResultSchema = { oneOf: [
+    const threeBranch: ResultSchemaJson = { oneOf: [
       { type: 'object', additionalProperties: false, required: ['minute', 'hour', 'tz'], properties: { ...time } },
       { type: 'object', additionalProperties: false, required: ['minute', 'hour', 'tz', 'daysOfWeek'], properties: {
         ...time, daysOfWeek: { type: 'array', minItems: 1, maxItems: 7, items: { enum: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] } },
@@ -236,7 +236,7 @@ describe('Bot turn outcome fragments', () => {
         ...time, dayOfMonth: { type: 'integer', minimum: 1, maximum: 31 }, month: { type: 'integer', minimum: 1, maximum: 12 },
       } },
     ] };
-    const root = (schedule: ResultSchema): ResultSchema => ({
+    const root = (schedule: ResultSchemaJson): ResultSchemaJson => ({
       type: 'object', additionalProperties: false, required: ['schedule'], properties: { schedule },
     });
     const refRoot = root(threeBranch);
@@ -249,8 +249,8 @@ describe('Bot turn outcome fragments', () => {
             ...(minute === undefined ? {} : { minute }),
             ...(hour === undefined ? {} : { hour }), tz, ...dayFields,
           };
-          const actual = validateResultOutcome({ contract: CONTRACT, schema }, create(schedule)).ok;
-          const reference = validateResultOutcome({ contract: CONTRACT, schema: refRoot }, { schedule }).ok;
+          const actual = admitResult({ contract: CONTRACT, schema }, create(schedule)).ok;
+          const reference = admitResult({ contract: CONTRACT, schema: refRoot }, { schedule }).ok;
           const expected = validDayFields && (minute === 0 || minute === 59)
             && (hour === 0 || hour === 23) && tz !== 'Mars/Phobos';
           const context = JSON.stringify(schedule);
@@ -260,15 +260,15 @@ describe('Bot turn outcome fragments', () => {
       }
     }
     for (const schedule of [null, [], 'daily']) {
-      expect(validateResultOutcome({ contract: CONTRACT, schema }, create(schedule)).ok).toBe(false);
-      expect(validateResultOutcome({ contract: CONTRACT, schema: refRoot }, { schedule }).ok).toBe(false);
+      expect(admitResult({ contract: CONTRACT, schema }, create(schedule)).ok).toBe(false);
+      expect(admitResult({ contract: CONTRACT, schema: refRoot }, { schedule }).ok).toBe(false);
     }
   });
 
   it('leaves schedule field combinations to the contract: the schema alone admits them', () => {
     const outcome = { create_routine: [{ localId: routineSlots[0], schedule: { minute: 0, hour: 9, tz: 'UTC', month: 3 }, prompt: 'check' }] };
-    expect(validateResultOutcome({ contract: SCHEMA_ONLY, schema: coordinator() }, outcome).ok).toBe(true);
-    expect(validateResultOutcome({ contract: CONTRACT, schema: coordinator() }, outcome)).toMatchObject({ ok: false, reason: 'contract-mismatch' });
+    expect(admitResult({ contract: SCHEMA_ONLY, schema: coordinator() }, outcome).ok).toBe(true);
+    expect(admitResult({ contract: CONTRACT, schema: coordinator() }, outcome)).toMatchObject({ ok: false, reason: 'contract-mismatch' });
   });
 
   it.each([
@@ -277,7 +277,7 @@ describe('Bot turn outcome fragments', () => {
     { tz: 'Mars/Phobos' }, { cron: '0 9 * * *' },
   ])('refuses invalid schedule fields %j', extra => {
     const schema = coordinator();
-    expect(validateResultOutcome({ contract: CONTRACT, schema }, { create_routine: [{ localId: routineSlots[0], schedule: { minute: 0, hour: 9, tz: 'UTC', ...extra }, prompt: 'check' }] }).ok).toBe(false);
+    expect(admitResult({ contract: CONTRACT, schema }, { create_routine: [{ localId: routineSlots[0], schedule: { minute: 0, hour: 9, tz: 'UTC', ...extra }, prompt: 'check' }] }).ok).toBe(false);
   });
 
   it('enforces role, enum and action boundaries', () => {
@@ -292,16 +292,16 @@ describe('Bot turn outcome fragments', () => {
       { ask_user: { question: 'why', answerKind: 'text', undoable: true } },
       { ask_user: { question: 'why', answerKind: 'text', expires: { minutes: 10, default: 'a' } } },
       { actions: [] }, { unknown: true },
-    ]) expect(validateResultOutcome({ contract: CONTRACT, schema: coordinator() }, value).ok).toBe(false);
-    expect(validateResultOutcome({ contract: CONTRACT, schema: worker() }, {
+    ]) expect(admitResult({ contract: CONTRACT, schema: coordinator() }, value).ok).toBe(false);
+    expect(admitResult({ contract: CONTRACT, schema: worker() }, {
       confirmable_action: [{ action: 'send_email', summary: 'check', draft: { channel: 'sms', text: 'hi' } }],
     }).ok).toBe(false);
     for (const value of [
       { create_bot: [{ localId: 'new_bot_1', name: 'a', role: 'b', persona: 'c', model: models[0] }] },
       { update_bot: [{ botId: team[0], name: 'a' }] },
       { delete_bot: [{ botId: team[0] }] },
-    ]) expect(validateResultOutcome({ contract: CONTRACT, schema: mainBot() }, value).ok).toBe(false);
-    expect(validateResultOutcome({ contract: CONTRACT, schema: coordinator() }, {}).ok).toBe(true);
+    ]) expect(admitResult({ contract: CONTRACT, schema: mainBot() }, value).ok).toBe(false);
+    expect(admitResult({ contract: CONTRACT, schema: coordinator() }, {}).ok).toBe(true);
   });
 
   it('refuses an oversized enum set as schema-over-budget', () => {
@@ -315,7 +315,7 @@ describe('Bot turn outcome fragments', () => {
       expect(build).toThrow(BotTurnOutcomeSchemaError);
       expect(build).toThrow(expect.objectContaining({ code }));
     };
-    check(() => composeBotTurnOutcomeSchema({ team_note: { type: 'string', pattern: 'x' } as ResultSchema }), 'not-subset');
+    check(() => composeBotTurnOutcomeSchema({ team_note: { type: 'string', pattern: 'x' } as ResultSchemaJson }), 'not-subset');
     check(() => composeBotTurnOutcomeSchema({ team_note: { type: 'string', maxLength: 22000 } }), 'over-budget');
     check(() => composeBotTurnOutcomeSchema({ team_note: { type: 'object' } }), 'over-budget');
     for (const draft of [{ type: 'object' }, { type: 'string', maxLength: 3000 }] as const) {
@@ -329,38 +329,38 @@ describe('Bot turn outcome fragments', () => {
     const ask = (question: string, options: { id: string; label: string; consequence?: string }[], recommended = 'a',
       expires?: { minutes: number; default: string }) =>
       ({ ask_user: { question, answerKind: 'single_choice', options, recommended, undoable: true, ...(expires ? { expires } : {}) } });
-    expect(validateResultOutcome(contract, ask('which', [{ id: 'a', label: 'A' }, { id: 'a', label: 'B' }]))).toMatchObject({
+    expect(admitResult(contract, ask('which', [{ id: 'a', label: 'A' }, { id: 'a', label: 'B' }]))).toMatchObject({
       ok: false, reason: 'contract-mismatch', truncated: false,
-      issues: [{ pointer: '/ask_user/options/1/id', keyword: 'duplicate-option-id', message: 'Duplicate option id' }],
+      mismatches: [{ pointer: '/ask_user/options/1/id', keyword: 'duplicate-option-id', problem: 'Duplicate option id' }],
     });
-    expect(validateResultOutcome(contract, ask('which', [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], 'c'))).toMatchObject({
+    expect(admitResult(contract, ask('which', [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], 'c'))).toMatchObject({
       ok: false, reason: 'contract-mismatch', truncated: false,
-      issues: [{ pointer: '/ask_user/recommended', keyword: 'recommended-not-option', message: 'Recommended must be an option id' }],
+      mismatches: [{ pointer: '/ask_user/recommended', keyword: 'recommended-not-option', problem: 'Recommended must be an option id' }],
     });
-    expect(validateResultOutcome(contract, ask('which', [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], 'a', { minutes: 10, default: 'c' }))).toMatchObject({
+    expect(admitResult(contract, ask('which', [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], 'a', { minutes: 10, default: 'c' }))).toMatchObject({
       ok: false, reason: 'contract-mismatch', truncated: false,
-      issues: [{ pointer: '/ask_user/expires/default', keyword: 'default-not-option', message: 'Expiry default must be an option id' }],
+      mismatches: [{ pointer: '/ask_user/expires/default', keyword: 'default-not-option', problem: 'Expiry default must be an option id' }],
     });
     const blank = {
       ...ask('\u3000', [{ id: 'a', label: 'A', consequence: '  ' }, { id: 'b', label: '\u00a0' }], 'a'),
       status_note: ' ',
     };
-    const refused = validateResultOutcome(contract, blank);
+    const refused = admitResult(contract, blank);
     expect(refused).toMatchObject({ ok: false, reason: 'contract-mismatch' });
     if (refused.ok) throw new Error('unreachable');
-    expect(refused.issues).toHaveLength(4);
-    expect(refused.issues).toEqual(expect.arrayContaining([
+    expect(refused.mismatches).toHaveLength(4);
+    expect(refused.mismatches).toEqual(expect.arrayContaining([
       '/ask_user/question', '/ask_user/options/0/consequence', '/ask_user/options/1/label', '/status_note',
-    ].map(pointer => ({ pointer, keyword: 'blank-text', message: 'Blank text' }))));
-    expect(validateResultOutcome({ contract: CONTRACT, schema: worker() }, {
+    ].map(pointer => ({ pointer, keyword: 'blank-text', problem: 'Blank text' }))));
+    expect(admitResult({ contract: CONTRACT, schema: worker() }, {
       confirmable_action: [{ action: 'send_message', summary: 'Send', draft: { channel: 'sms', text: ' ' } }],
     }).ok).toBe(true);
-    expect(validateResultOutcome({ contract: 'other.v1', schema: coordinator() }, blank).ok).toBe(true);
+    expect(admitResult({ contract: 'other.v1', schema: coordinator() }, blank).ok).toBe(true);
   });
 
   const schedule = (extra: Record<string, unknown>) => ({ minute: 0, hour: 9, tz: 'UTC', ...extra });
   const routineAt = (extra: Record<string, unknown>) => ({ create_routine: [{ localId: routineSlots[0], schedule: schedule(extra), prompt: 'check' }] });
-  it.each<[string, () => ResultSchema, unknown, string, string]>([
+  it.each<[string, () => ResultSchemaJson, unknown, string, string]>([
     ['open_thread localId', coordinator, { open_thread: [
       { localId: threadSlots[0], title: 'a', request: 'b', provider: models[0], reason: 'fast' },
       { localId: threadSlots[0], title: 'c', request: 'd', provider: models[1], reason: 'deep' },
@@ -401,28 +401,25 @@ describe('Bot turn outcome fragments', () => {
       '/update_routine/0/schedule', 'schedule-beyond-horizon'],
   ])('refuses %s under the bot-turn-outcome contract', (_name, build, outcome, pointer, keyword) => {
     const schema = build();
-    expect(validateResultOutcome({ contract: SCHEMA_ONLY, schema }, outcome).ok).toBe(true);
-    const refused = validateResultOutcome({ contract: CONTRACT, schema }, outcome);
+    expect(admitResult({ contract: SCHEMA_ONLY, schema }, outcome).ok).toBe(true);
+    const refused = admitResult({ contract: CONTRACT, schema }, outcome);
     expect(refused).toMatchObject({ ok: false, reason: 'contract-mismatch' });
     if (refused.ok) throw new Error('unreachable');
-    expect(refused.issues.map(issue => [issue.pointer, issue.keyword])).toEqual([[pointer, keyword]]);
+    expect(refused.mismatches.map(issue => [issue.pointer, issue.keyword])).toEqual([[pointer, keyword]]);
   });
 });
 
 describe('bot-turn-outcome.v4 threads and decision cards', () => {
   const contract = () => ({ contract: CONTRACT, schema: coordinator() });
 
-  it('is v4, and refuses v1, v2, v3 and every other SDK outcome contract before the schema', () => {
+  it('is v4, and refuses v1, v2, v3 and every other SDK outcome contract before any result', () => {
     expect(CONTRACT).toBe('bot-turn-outcome.v4');
-    expect(unknownSdkResultContract('bot-turn-outcome.v1')).toBe(true);
-    expect(unknownSdkResultContract('bot-turn-outcome.v2')).toBe(true);
-    expect(unknownSdkResultContract('bot-turn-outcome.v3')).toBe(true);
-    expect(unknownSdkResultContract('bot-turn-outcome.v5')).toBe(true);
-    expect(unknownSdkResultContract(CONTRACT)).toBe(false);
-    expect(unknownSdkResultContract('example.schema-only.v1')).toBe(false);
-    // Even an outcome that the schema admits, and a schema the guard would refuse, are refused by the contract first.
-    expect(validateResultOutcome({ contract: 'bot-turn-outcome.v3', schema: coordinator() }, {})).toMatchObject({ ok: false, reason: 'contract-unknown' });
-    expect(validateResultOutcome({ contract: 'bot-turn-outcome.v3', schema: { pattern: 'x' } }, {})).toMatchObject({ ok: false, reason: 'contract-unknown' });
+    const schema = new ResultSchema(coordinator());
+    for (const version of ['v1', 'v2', 'v3', 'v5']) {
+      expect(() => new ResultContract(`bot-turn-outcome.${version}`, schema)).toThrow(UnknownContract);
+    }
+    expect(new ResultContract(CONTRACT, schema).contract).toBe(CONTRACT);
+    expect(new ResultContract('example.schema-only.v1', schema).contract).toBe('example.schema-only.v1');
   });
 
   it('bounds open_thread (with provider and reason), forward_to_thread, status_note and enum caps', () => {
@@ -432,21 +429,21 @@ describe('bot-turn-outcome.v4 threads and decision cards', () => {
     const open = (n: number): { open_thread: OpenThreadAction[] } => ({
       open_thread: threadSlots.slice(0, n).map(localId => ({ localId, title: 'T', request: 'R', provider: models[0], reason: 'Fast lookup' })),
     });
-    expect(validateResultOutcome(contract(), open(4)).ok).toBe(true);
-    expect(validateResultOutcome(contract(), {
+    expect(admitResult(contract(), open(4)).ok).toBe(true);
+    expect(admitResult(contract(), {
       open_thread: [...open(4).open_thread, { localId: 'new_thread_5', title: 'T', request: 'R', provider: models[0], reason: 'extra' }],
     }).ok).toBe(false);
     // Missing provider or reason, unknown provider, oversized reason, blank reason are refused.
-    expect(validateResultOutcome(contract(), { open_thread: [{ localId: threadSlots[0], title: 'T', request: 'R' }] }).ok).toBe(false);
-    expect(validateResultOutcome(contract(), { open_thread: [{ localId: threadSlots[0], title: 'T', request: 'R', provider: 'unknown', reason: 'ok' }] }).ok).toBe(false);
-    expect(validateResultOutcome(contract(), { open_thread: [{ localId: threadSlots[0], title: 'T', request: 'R', provider: models[0], reason: 'x'.repeat(81) }] }).ok).toBe(false);
-    expect(validateResultOutcome(contract(), { open_thread: [{ localId: threadSlots[0], title: 'T', request: 'R', provider: models[0], reason: '   ' }] })).toMatchObject({ ok: false, reason: 'contract-mismatch' });
-    expect(validateResultOutcome(contract(), { open_thread: [{ localId: threadSlots[0], title: ' ', request: 'R', provider: models[0], reason: 'ok' }] })).toMatchObject({ ok: false, reason: 'contract-mismatch' });
+    expect(admitResult(contract(), { open_thread: [{ localId: threadSlots[0], title: 'T', request: 'R' }] }).ok).toBe(false);
+    expect(admitResult(contract(), { open_thread: [{ localId: threadSlots[0], title: 'T', request: 'R', provider: 'unknown', reason: 'ok' }] }).ok).toBe(false);
+    expect(admitResult(contract(), { open_thread: [{ localId: threadSlots[0], title: 'T', request: 'R', provider: models[0], reason: 'x'.repeat(81) }] }).ok).toBe(false);
+    expect(admitResult(contract(), { open_thread: [{ localId: threadSlots[0], title: 'T', request: 'R', provider: models[0], reason: '   ' }] })).toMatchObject({ ok: false, reason: 'contract-mismatch' });
+    expect(admitResult(contract(), { open_thread: [{ localId: threadSlots[0], title: ' ', request: 'R', provider: models[0], reason: 'ok' }] })).toMatchObject({ ok: false, reason: 'contract-mismatch' });
     // Shared thread-overview enum admits 16 threads and refuses 17.
-    expect(validateResultOutcome(contract(), { forward_to_thread: [{ messageRef: inputIds[1], threadId: threadIds[15], note: 'see' }] }).ok).toBe(true);
-    expect(validateResultOutcome(contract(), { forward_to_thread: [{ messageRef: 'other', threadId: threadIds[0] }] }).ok).toBe(false);
-    expect(validateResultOutcome(contract(), { status_note: 'x'.repeat(120) }).ok).toBe(true);
-    expect(validateResultOutcome(contract(), { status_note: 'x'.repeat(121) }).ok).toBe(false);
+    expect(admitResult(contract(), { forward_to_thread: [{ messageRef: inputIds[1], threadId: threadIds[15], note: 'see' }] }).ok).toBe(true);
+    expect(admitResult(contract(), { forward_to_thread: [{ messageRef: 'other', threadId: threadIds[0] }] }).ok).toBe(false);
+    expect(admitResult(contract(), { status_note: 'x'.repeat(120) }).ok).toBe(true);
+    expect(admitResult(contract(), { status_note: 'x'.repeat(121) }).ok).toBe(false);
     const tooManyThreads = [...threadIds, id('thread', 16)] as unknown as NonEmptyIds;
     const tooManyProviders = [...providers, id('prov', 16)] as unknown as NonEmptyIds;
     expect(() => F.forwardToThread({ messageRefs: inputIds, threadIds: tooManyThreads })).toThrow(BotTurnOutcomeSchemaError);
@@ -470,42 +467,42 @@ describe('bot-turn-outcome.v4 threads and decision cards', () => {
     const retitles: RetitleThreadAction[] = threadIds.slice(0, 4).map(threadId => ({ threadId, title: 'x'.repeat(80) }));
     const retargets: RetargetThreadAction[] = threadIds.slice(0, 4).map(threadId => ({ threadId, provider: models[0], reason: 'x'.repeat(80) }));
     // Distinct actions may reference the same threadId in one outcome; only repeats within one action list are refused.
-    expect(validateResultOutcome(contract(), {
+    expect(admitResult(contract(), {
       message_thread: msgs,
       resolve_thread: resolves,
       retitle_thread: retitles,
       retarget_thread: retargets,
     }).ok).toBe(true);
-    expect(validateResultOutcome(contract(), { message_thread: [] }).ok).toBe(false);
-    expect(validateResultOutcome(contract(), { message_thread: [...msgs, { threadId: threadIds[4], text: 'too many' }] }).ok).toBe(false);
-    expect(validateResultOutcome(contract(), { message_thread: [{ threadId: threadIds[0], text: 'x'.repeat(1001) }] }).ok).toBe(false);
-    expect(validateResultOutcome(contract(), { message_thread: [{ threadId: threadIds[0], text: ' ' }] })).toMatchObject({ ok: false, reason: 'contract-mismatch' });
-    expect(validateResultOutcome(contract(), { resolve_thread: [] }).ok).toBe(false);
-    expect(validateResultOutcome(contract(), { resolve_thread: [...resolves, { threadId: threadIds[4], evidence: sampleEvidence }] }).ok).toBe(false);
+    expect(admitResult(contract(), { message_thread: [] }).ok).toBe(false);
+    expect(admitResult(contract(), { message_thread: [...msgs, { threadId: threadIds[4], text: 'too many' }] }).ok).toBe(false);
+    expect(admitResult(contract(), { message_thread: [{ threadId: threadIds[0], text: 'x'.repeat(1001) }] }).ok).toBe(false);
+    expect(admitResult(contract(), { message_thread: [{ threadId: threadIds[0], text: ' ' }] })).toMatchObject({ ok: false, reason: 'contract-mismatch' });
+    expect(admitResult(contract(), { resolve_thread: [] }).ok).toBe(false);
+    expect(admitResult(contract(), { resolve_thread: [...resolves, { threadId: threadIds[4], evidence: sampleEvidence }] }).ok).toBe(false);
     // resolve_thread requires 1..3 valid evidence items (ADR-0082).
     const maxEvidence: readonly ResolveThreadEvidence[] = [
       { kind: 'diff', ref: 'commit:abc1234' },
       { kind: 'test', ref: 'vitest: 12 passed' },
       { kind: 'file', ref: 'out/report.md' },
     ];
-    expect(validateResultOutcome(contract(), { resolve_thread: [{ threadId: threadIds[0], evidence: maxEvidence }] }).ok).toBe(true);
-    expect(validateResultOutcome(contract(), { resolve_thread: [{ threadId: threadIds[0] }] }).ok).toBe(false);
-    expect(validateResultOutcome(contract(), { resolve_thread: [{ threadId: threadIds[0], evidence: [] }] }).ok).toBe(false);
-    expect(validateResultOutcome(contract(), { resolve_thread: [{ threadId: threadIds[0], evidence: [...maxEvidence, { kind: 'file', ref: 'extra.md' }] }] }).ok).toBe(false);
-    expect(validateResultOutcome(contract(), { resolve_thread: [{ threadId: threadIds[0], evidence: [{ kind: 'other', ref: 'x' }] }] }).ok).toBe(false);
-    expect(validateResultOutcome(contract(), { resolve_thread: [{ threadId: threadIds[0], evidence: [{ kind: 'link', ref: 'x'.repeat(201) }] }] }).ok).toBe(false);
-    expect(validateResultOutcome(contract(), { resolve_thread: [{ threadId: threadIds[0], evidence: [{ kind: 'link', ref: 'https://example.com', note: 'x'.repeat(81) }] }] }).ok).toBe(false);
-    expect(validateResultOutcome(contract(), { resolve_thread: [{ threadId: threadIds[0], evidence: [{ kind: 'link', ref: '   ' }] }] })).toMatchObject({ ok: false, reason: 'contract-mismatch' });
-    expect(validateResultOutcome(contract(), { resolve_thread: [{ threadId: threadIds[0], evidence: [{ kind: 'link', ref: 'https://example.com', note: '  ' }] }] })).toMatchObject({ ok: false, reason: 'contract-mismatch' });
-    expect(validateResultOutcome(contract(), { retitle_thread: [{ threadId: threadIds[0], title: 'x'.repeat(81) }] }).ok).toBe(false);
-    expect(validateResultOutcome(contract(), { retitle_thread: [{ threadId: threadIds[0], title: ' ' }] })).toMatchObject({ ok: false, reason: 'contract-mismatch' });
-    expect(validateResultOutcome(contract(), { retarget_thread: [{ threadId: threadIds[0], provider: 'unknown', reason: 'r' }] }).ok).toBe(false);
-    expect(validateResultOutcome(contract(), { retarget_thread: [{ threadId: threadIds[0], provider: models[0], reason: 'x'.repeat(81) }] }).ok).toBe(false);
-    expect(validateResultOutcome(contract(), { retarget_thread: [{ threadId: threadIds[0], provider: models[0], reason: ' ' }] })).toMatchObject({ ok: false, reason: 'contract-mismatch' });
+    expect(admitResult(contract(), { resolve_thread: [{ threadId: threadIds[0], evidence: maxEvidence }] }).ok).toBe(true);
+    expect(admitResult(contract(), { resolve_thread: [{ threadId: threadIds[0] }] }).ok).toBe(false);
+    expect(admitResult(contract(), { resolve_thread: [{ threadId: threadIds[0], evidence: [] }] }).ok).toBe(false);
+    expect(admitResult(contract(), { resolve_thread: [{ threadId: threadIds[0], evidence: [...maxEvidence, { kind: 'file', ref: 'extra.md' }] }] }).ok).toBe(false);
+    expect(admitResult(contract(), { resolve_thread: [{ threadId: threadIds[0], evidence: [{ kind: 'other', ref: 'x' }] }] }).ok).toBe(false);
+    expect(admitResult(contract(), { resolve_thread: [{ threadId: threadIds[0], evidence: [{ kind: 'link', ref: 'x'.repeat(201) }] }] }).ok).toBe(false);
+    expect(admitResult(contract(), { resolve_thread: [{ threadId: threadIds[0], evidence: [{ kind: 'link', ref: 'https://example.com', note: 'x'.repeat(81) }] }] }).ok).toBe(false);
+    expect(admitResult(contract(), { resolve_thread: [{ threadId: threadIds[0], evidence: [{ kind: 'link', ref: '   ' }] }] })).toMatchObject({ ok: false, reason: 'contract-mismatch' });
+    expect(admitResult(contract(), { resolve_thread: [{ threadId: threadIds[0], evidence: [{ kind: 'link', ref: 'https://example.com', note: '  ' }] }] })).toMatchObject({ ok: false, reason: 'contract-mismatch' });
+    expect(admitResult(contract(), { retitle_thread: [{ threadId: threadIds[0], title: 'x'.repeat(81) }] }).ok).toBe(false);
+    expect(admitResult(contract(), { retitle_thread: [{ threadId: threadIds[0], title: ' ' }] })).toMatchObject({ ok: false, reason: 'contract-mismatch' });
+    expect(admitResult(contract(), { retarget_thread: [{ threadId: threadIds[0], provider: 'unknown', reason: 'r' }] }).ok).toBe(false);
+    expect(admitResult(contract(), { retarget_thread: [{ threadId: threadIds[0], provider: models[0], reason: 'x'.repeat(81) }] }).ok).toBe(false);
+    expect(admitResult(contract(), { retarget_thread: [{ threadId: threadIds[0], provider: models[0], reason: ' ' }] })).toMatchObject({ ok: false, reason: 'contract-mismatch' });
   });
 
   it('bounds ask_user single_choice recommended, undoable, optional expires, and optional per-option consequence', () => {
-    expect(validateResultOutcome(contract(), {
+    expect(admitResult(contract(), {
       ask_user: {
         question: 'Route this to an existing thread or open a new one?',
         answerKind: 'single_choice',
@@ -518,7 +515,7 @@ describe('bot-turn-outcome.v4 threads and decision cards', () => {
         expires: { minutes: 5, default: 't1' },
       },
     }).ok).toBe(true);
-    expect(validateResultOutcome(contract(), {
+    expect(admitResult(contract(), {
       ask_user: {
         question: 'Publish release?',
         answerKind: 'single_choice',
@@ -535,7 +532,7 @@ describe('bot-turn-outcome.v4 threads and decision cards', () => {
       { minutes: 10 },
       { default: 'a' },
     ]) {
-      expect(validateResultOutcome(contract(), {
+      expect(admitResult(contract(), {
         ask_user: {
           question: 'Choose',
           answerKind: 'single_choice',
@@ -546,7 +543,7 @@ describe('bot-turn-outcome.v4 threads and decision cards', () => {
         },
       }).ok, JSON.stringify(badExpires)).toBe(false);
     }
-    expect(validateResultOutcome(contract(), {
+    expect(admitResult(contract(), {
       ask_user: {
         question: 'Choose',
         answerKind: 'single_choice',
@@ -558,7 +555,7 @@ describe('bot-turn-outcome.v4 threads and decision cards', () => {
         undoable: true,
       },
     }).ok).toBe(false);
-    expect(validateResultOutcome(contract(), {
+    expect(admitResult(contract(), {
       ask_user: { question: 'Need a date?', answerKind: 'text' },
     }).ok).toBe(true);
   });
@@ -570,26 +567,26 @@ describe('bot-turn-outcome.v4 threads and decision cards', () => {
     // Valid RGI emoji variants: plain, variation selector, skin tone, flag, keycap, ZWJ family (<=32 UTF-8 bytes).
     for (const emoji of ['👍', '❤️', '⚠️', '🎉', '👀', '👍🏽', '🇺🇸', '1️⃣', '👨‍👩‍👧‍👦']) {
       expect(isReactionEmoji(emoji), emoji).toBe(true);
-      expect(validateResultOutcome(contract(), react([{ messageRef: inputIds[0], emoji }])).ok, emoji).toBe(true);
+      expect(admitResult(contract(), react([{ messageRef: inputIds[0], emoji }])).ok, emoji).toBe(true);
     }
-    expect(validateResultOutcome(contract(), react([
+    expect(admitResult(contract(), react([
       { messageRef: inputIds[0], emoji: '👍' },
       { messageRef: inputIds[0], emoji: '🎉' },
       { messageRef: inputIds[1]!, emoji: '👍' },
     ])).ok).toBe(true);
-    expect(validateResultOutcome(contract(), react([])).ok).toBe(false);
-    expect(validateResultOutcome(contract(), react([
+    expect(admitResult(contract(), react([])).ok).toBe(false);
+    expect(admitResult(contract(), react([
       { messageRef: inputIds[0], emoji: '👍' },
       { messageRef: inputIds[0], emoji: '❤️' },
       { messageRef: inputIds[0], emoji: '🎉' },
       { messageRef: inputIds[1]!, emoji: '👀' },
     ])).ok).toBe(false);
-    expect(validateResultOutcome(contract(), react([{ messageRef: 'other', emoji: '👍' }])).ok).toBe(false);
+    expect(admitResult(contract(), react([{ messageRef: 'other', emoji: '👍' }])).ok).toBe(false);
     const tooManyRefs = Array.from({ length: BOT_TURN_OUTCOME_LIMITS.reactTargetsMaxItems + 1 }, (_, i) => id('input', i)) as unknown as NonEmptyIds;
     expect(() => F.react({ messageRefs: tooManyRefs })).toThrow(BotTurnOutcomeSchemaError);
     for (const bad of ['', ' ', 'a', '1', '#', '©', '👍👎', '👍 ', '❤', '⚠', '👨‍👩‍👧‍👦‍👧', '👩🏻‍❤️‍💋‍👨🏽', 'x'.repeat(33)]) {
       expect(isReactionEmoji(bad), JSON.stringify(bad)).toBe(false);
-      expect(validateResultOutcome(contract(), react([{ messageRef: inputIds[0], emoji: bad }])).ok, JSON.stringify(bad)).toBe(false);
+      expect(admitResult(contract(), react([{ messageRef: inputIds[0], emoji: bad }])).ok, JSON.stringify(bad)).toBe(false);
     }
   });
 
@@ -598,15 +595,15 @@ describe('bot-turn-outcome.v4 threads and decision cards', () => {
     const proposal: ProposeRuleAction = { action: 'send_email', reason: 'x'.repeat(200) };
     const outcome: BotTurnOutcome = { propose_rule: proposal };
     expect(BOT_TURN_OUTCOME_LIMITS.proposeRuleReasonMaxLength).toBe(200);
-    expect(validateResultOutcome(workerContract, outcome).ok).toBe(true);
-    expect(validateResultOutcome(workerContract, { propose_rule: { action: 'unknown', reason: 'Confirmed twice' } }).ok).toBe(false);
-    expect(validateResultOutcome(workerContract, { propose_rule: { action: 'send_email', reason: '' } }).ok).toBe(false);
-    expect(validateResultOutcome(workerContract, { propose_rule: { action: 'send_email', reason: 'x'.repeat(201) } }).ok).toBe(false);
-    expect(validateResultOutcome(workerContract, { propose_rule: { action: 'send_email', reason: '   ' } })).toMatchObject({
+    expect(admitResult(workerContract, outcome).ok).toBe(true);
+    expect(admitResult(workerContract, { propose_rule: { action: 'unknown', reason: 'Confirmed twice' } }).ok).toBe(false);
+    expect(admitResult(workerContract, { propose_rule: { action: 'send_email', reason: '' } }).ok).toBe(false);
+    expect(admitResult(workerContract, { propose_rule: { action: 'send_email', reason: 'x'.repeat(201) } }).ok).toBe(false);
+    expect(admitResult(workerContract, { propose_rule: { action: 'send_email', reason: '   ' } })).toMatchObject({
       ok: false, reason: 'contract-mismatch',
-      issues: [{ pointer: '/propose_rule/reason', keyword: 'blank-text', message: 'Blank text' }],
+      mismatches: [{ pointer: '/propose_rule/reason', keyword: 'blank-text', problem: 'Blank text' }],
     });
-    expect(validateResultOutcome(workerContract, { propose_rule: { action: 'send_email', reason: 'ok', extra: true } }).ok).toBe(false);
-    expect(validateResultOutcome(contract(), outcome).ok).toBe(false);
+    expect(admitResult(workerContract, { propose_rule: { action: 'send_email', reason: 'ok', extra: true } }).ok).toBe(false);
+    expect(admitResult(contract(), outcome).ok).toBe(false);
   });
 });

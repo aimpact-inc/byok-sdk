@@ -2626,6 +2626,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	MessageType	type	wire	byok_wire::v9::MessageType	all	-	rename	-	-	-	proof: same 29 wire v9 message type tags
 @byok-sdk/wire	MessagesSendRequestSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	MessagesSendResponse	type	wire	byok_wire::v9::http::MessagesSendResponse	all	-	rename	-	-	-	proof: same 4 wire HTTP fields (accepted, ingress, outcomes, rejected)
+@byok-sdk/wire	Mismatch	interface	wire	byok_wire::v9::Mismatch	all	-	new shape	done	packages/wire/src/__tests__/result-schema.test.ts#ResultContract	aiphabee	pointer and problem. keyword is extra: tests and programs read the rule code
 @byok-sdk/wire	OfferAdmissionTimings	type	wire	byok_wire::v9::lifecycle::AdmissionTimings	all	-	new shape	done	packages/wire/src/messages-task-lifecycle.ts#OfferAdmissionTimings	-	the same 6 members and the 7-day limit
 @byok-sdk/wire	OutboundRefusalReason	type	wire	byok_wire::v9::http::RefusalReason	all	-	new shape	done	packages/wire/src/http-api.ts#OutboundRefusalReason	-	the same 7 reasons and unknown
 @byok-sdk/wire	PAIRING_MAC_PATH	const	wire	byok_wire::member::http::PAIRING_MAC_PATH	all	-	rename	-	-	-	proof: both equal "/byok/e2ee/pairing-mac"
@@ -2634,6 +2635,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	PairResponse	type	wire	byok_wire::v9::http::PairResponse	all	-	rename	-	-	-	proof: same 5 wire HTTP pair response fields
 @byok-sdk/wire	PairSupersededResponse	type	wire	byok_wire::v9::http::PairSupersededResponse	all	-	rename	-	-	-	proof: same 3 wire HTTP fields
 @byok-sdk/wire	PairingCodeInvalidResponse	type	wire	byok_wire::v9::http::PairingCodeInvalidResponse	all	-	rename	-	-	-	proof: same 2 wire HTTP fields
+@byok-sdk/wire	PayloadError	class	wire	byok_wire::v9::PayloadError	all	-	new shape	done	packages/wire/src/__tests__/result-schema.test.ts#ResultContract	-	Only ResultSchema throws it. The other payloads are read with zod schemas
 @byok-sdk/wire	ProtocolError	class	wire	byok_wire::v9::DecodeError	all	-	new shape	open	-	-	base class with a message; no typed cause as in Rust DecodeError
 @byok-sdk/wire	ProtocolNegotiationError	class	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	ProviderModelCapability	type	wire	byok_wire::v9::common::ProviderModelCapability	all	-	rename	-	-	-	proof: same wire capability enum (image_input)
@@ -2646,8 +2648,10 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	ReasoningEffort	type	wire	byok_wire::v9::common::ReasoningEffort	all	-	rename	-	-	-	proof: same wire reasoning effort token
 @byok-sdk/wire	RequiredSkillsSchema	const	wire	-	-	-	TypeScript only	-	-	aiphabee	TS Zod runtime validator (Rust uses serde derives)
 @byok-sdk/wire	RequiredToolsetsSchema	const	wire	-	-	-	TypeScript only	-	-	aiphabee	TS Zod runtime validator (Rust uses serde derives)
-@byok-sdk/wire	ResultIssue	interface	wire	byok_wire::v9::Mismatch	all	-	new shape	open	-	aiphabee	pointer, keyword and message; Rust Mismatch has pointer and problem
-@byok-sdk/wire	ResultSchema	interface	wire	byok_wire::v9::ResultSchema	all	-	new shape	open	-	-	open keyword interface that any object can fill; the Rust type is opaque and only new makes one, after the subset check
+@byok-sdk/wire	ResultAdmission	type	wire	-	-	-	TypeScript only	-	-	-	What ResultContract.admit gives: the document and its bytes, or reason, mismatches and truncated. Rust gives a Result, without reason and truncated
+@byok-sdk/wire	ResultContract	class	wire	byok_wire::v9::ResultContract	all	-	new shape	done	packages/wire/src/__tests__/result-schema.test.ts#ResultContract	-	new and admit. contract is readable too, because the staged record of the device names it
+@byok-sdk/wire	ResultSchema	class	wire	byok_wire::v9::ResultSchema	all	-	new shape	done	packages/wire/src/__tests__/result-schema.test.ts#ResultContract	-	new and json. The constructor throws PayloadError
+@byok-sdk/wire	ResultSchemaJson	interface	wire	-	-	-	TypeScript only	-	-	-	The type of a schema literal, and what an offer carries. Rust builds the schema from Json
 @byok-sdk/wire	RoutineSchedule	interface	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	RoutineScheduleFields	type	host	byok_host::schedule::Fields	all	-	new shape	done	packages/wire/src/bot-turn-outcome.ts#RoutineScheduleFields	aiphabee	Same six fields. The union says in the type what Rust checks: no week and month day together, month needs a day.
 @byok-sdk/wire	RuntimeCapabilities	type	wire	byok_wire::v9::common::RuntimeCapabilities	all	-	rename	-	-	-	proof: same 11 wire capability flags
@@ -2699,10 +2703,10 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	TokenResponse	type	wire	byok_wire::v9::http::TokenResponse	all	-	rename	-	-	-	proof: same 2 wire HTTP fields (access_token, expires_in)
 @byok-sdk/wire	ToolsetId	type	wire	byok_wire::v9::common::ToolsetId	all	-	rename	-	-	-	proof: same wire toolset identifier newtype
 @byok-sdk/wire	ToolsetIdSchema	const	wire	-	-	-	TypeScript only	-	-	aiphabee	TS Zod runtime validator (Rust uses serde derives)
+@byok-sdk/wire	UnknownContract	class	wire	byok_wire::v9::UnknownContract	all	-	rename	-	-	-	proof: ResultContract throws it for a bot-turn-outcome version that this build does not know, as ResultContract::new does
 @byok-sdk/wire	UnknownMessageTypeError	class	wire	byok_wire::v9::UnrecognizedToken	all	-	new shape	open	-	-	Error class with type: unknown for an envelope type; Rust is a well-formed token of an open vocabulary with as_str()
 @byok-sdk/wire	UpdateRoutineAction	interface	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	VERSION	const	wire	byok_wire::v9::VERSION	all	-	rename	-	-	-	proof: both equal 9
-@byok-sdk/wire	checkResultSchema	function	wire	byok_wire::v9::ResultSchema::new	all	-	new shape	open	-	-	The same guard, but the result is a report with issues and canonical bytes; Rust gives a checked ResultSchema or a PayloadError.
 @byok-sdk/wire	checkRoutineSchedule	function	host	byok_host::schedule::Schedule	all	-	new shape	open	-	-	Checks a schedule, as Rust Schedule::try_from does. There is no Schedule with next and local.
 @byok-sdk/wire	collidingMcpToolsetServerName	function	wire	-	-	-	TypeScript only	-	-	aiphabee	TS-only helper/type/test-double imported by downstream
 @byok-sdk/wire	createEnvelope	function	wire	byok_wire::v9::Envelope::new	all	-	new shape	open	-	salesko	Fills id and ts from random and clock and takes the type as its own argument; Rust takes a Header and a Payload, which gives the type
@@ -2715,7 +2719,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	requiredReceiverCapabilities	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	sealedAgentMessageMaxContentLength	function	wire	-	-	-	TypeScript only	-	-	-	The limit of a sealed Agent message from the maxBytes of the task. A client member needs the same limit.
 @byok-sdk/wire	taskAssertionSigningInput	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire	validateResultOutcome	function	wire	byok_wire::v9::ResultContract::admit	all	-	new shape	open	-	-	A function on contract, schema and outcome; Rust admits a document on a ResultContract and returns the mismatches.
 @byok-sdk/wire/agent-memory	AgentMemoryError	class	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire/agent-memory	AgentMemoryExport	interface	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire/agent-memory	AgentMemoryFile	interface	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
@@ -3917,7 +3920,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	type_alias	wire	byok_wire::v9::SafeInteger	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::True	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::UniqueList	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::UnknownContract	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::agent::AbsoluteCwd	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::agent::Actor	all	-	Rust only	-	-	-	#3609
 -	-	struct	wire	byok_wire::v9::agent::ActorId	all	-	Rust only	-	-	-	language

@@ -3,7 +3,7 @@ import {
   type AgentRef,
   BotTurnOutcomeSchemaError,
   type HostOfferPlainPayload,
-  type ResultSchema,
+  type ResultSchemaJson,
   type SessionSelection,
   type TaskOfferSealedPayload,
   type TaskSealing,
@@ -67,7 +67,7 @@ export interface SyncState<E extends FreezeExecution> extends ContextState, BotH
     homeOperations: ReadonlyArray<{ readonly sequence: number; readonly botId: string; readonly status: string; readonly error?: string;
       readonly request: { readonly payload: { readonly agentRef: { readonly profileRevision: string } } } }>;
   };
-  schemas: Record<string, ResultSchema>; audit: string[];
+  schemas: Record<string, ResultSchemaJson>; audit: string[];
   /** Per-root budgets (ADR-0083), updated on execution reserve/settle when present. */
   budgets?: Record<string, Budget>;
   /** The K8 `sequence` counter. Every terminal path stamps `endSeq` from it (ADR-057 D9). */
@@ -366,7 +366,7 @@ export function syncTurn<E extends FreezeExecution, R extends ContextRoutine>(st
     ? { ...(options.providerSummaries ? { providers: options.providerSummaries } : {}),
       ...(options.threadOverviewMeta ? { threadMeta: options.threadOverviewMeta } : {}),
       ...(facts.terminalText ? { resolveReportText: facts.terminalText } : {}) } : undefined;
-  let schema: ResultSchema, frozen: ReturnType<typeof botTurnInstruction>;
+  let schema: ResultSchemaJson, frozen: ReturnType<typeof botTurnInstruction>;
   try {
     const effectiveOffer = options.confirmableForBot
       ? outcomeOffer({
@@ -447,7 +447,7 @@ function freezeSealed<E extends FreezeExecution, R extends ContextRoutine>(state
   };
   if (!template) return fail(SEALED_ROUTINE_TEMPLATE_MISSING);
   if (template.agentRef.agentId !== current?.agentId || template.agentRef.profileRevision !== current.profileRevision) return fail(SEALED_ROUTINE_AGENT_CHANGED);
-  let schema: ResultSchema;
+  let schema: ResultSchemaJson;
   try { schema = outcomeSchema(turn.botId, state, turn, options.models, options.routines, options.offer, options.draftChoices?.(turn.botId), undefined, options.providers ?? [], options.threadOverviewMeta); }
   catch (error) {
     if (!(error instanceof BotTurnOutcomeSchemaError) || error.code !== 'schema-over-budget') throw error;

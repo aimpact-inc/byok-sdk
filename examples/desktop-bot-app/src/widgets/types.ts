@@ -1,4 +1,3 @@
-import type { ResultIssue } from '@byok-sdk/wire';
 import type { ReportErrorCode } from '../reports/layout/report-layout.ts';
 import type { BaseComponent, BasePropsMap, ISODate, WidgetItemId } from './spec.ts';
 
@@ -62,6 +61,13 @@ export type ReportToolErrorCode =
   | 'REPORT_TURN_LIMIT'
   | 'WIDGET_TASK_INACTIVE';
 
+/** One place in the arguments that a tool refuses, as the model reads it. */
+export interface ToolIssue {
+  readonly pointer: string;
+  readonly keyword: string;
+  readonly message: string;
+}
+
 /**
  * The body of a refused call of the widget toolset, returned with `isError: true`; the shape of a `submit_result`
  * rejection (ADR-053 D6).
@@ -70,7 +76,7 @@ export interface ToolFailure<E extends string> {
   error: E;
   reason: string;
   /** Pointers go into the arguments, except for `SNAPSHOT_INVALID`, where they go into the referenced tool result. */
-  issues: ResultIssue[];
+  issues: ToolIssue[];
   /** True when issues beyond the limit were dropped. */
   truncated: boolean;
 }

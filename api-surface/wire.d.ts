@@ -128,6 +128,7 @@
 //   MessageType -> dist/messages.d.ts
 //   MessagesSendRequestSchema -> dist/http-api.d.ts
 //   MessagesSendResponse -> dist/http-api.d.ts
+//   Mismatch -> dist/result-schema.d.ts
 //   OfferAdmissionTimings -> dist/messages-task-lifecycle.d.ts
 //   OutboundRefusalReason -> dist/http-api.d.ts
 //   PAIRING_MAC_PATH -> dist/http-api.d.ts
@@ -136,6 +137,7 @@
 //   PairResponse -> dist/http-api.d.ts
 //   PairSupersededResponse -> dist/http-api.d.ts
 //   PairingCodeInvalidResponse -> dist/http-api.d.ts
+//   PayloadError -> dist/errors.d.ts
 //   ProtocolError -> dist/errors.d.ts
 //   ProtocolNegotiationError -> dist/errors.d.ts
 //   ProviderModelCapability -> dist/provider-profile-binding.d.ts
@@ -148,8 +150,10 @@
 //   ReasoningEffort -> dist/messages-task-offer.d.ts
 //   RequiredSkillsSchema -> dist/messages-task-offer.d.ts
 //   RequiredToolsetsSchema -> dist/messages-task-offer.d.ts
-//   ResultIssue -> dist/result-schema.d.ts
+//   ResultAdmission -> dist/result-schema.d.ts
+//   ResultContract -> dist/result-schema.d.ts
 //   ResultSchema -> dist/result-schema.d.ts
+//   ResultSchemaJson -> dist/result-schema.d.ts
 //   RoutineSchedule -> dist/routine-schedule.d.ts
 //   RoutineScheduleFields -> dist/bot-turn-outcome.d.ts
 //   RuntimeCapabilities -> dist/messages-common.d.ts
@@ -201,10 +205,10 @@
 //   TokenResponse -> dist/http-api.d.ts
 //   ToolsetId -> dist/messages-common.d.ts
 //   ToolsetIdSchema -> dist/messages-common.d.ts
+//   UnknownContract -> dist/result-schema.d.ts
 //   UnknownMessageTypeError -> dist/errors.d.ts
 //   UpdateRoutineAction -> dist/bot-turn-outcome.d.ts
 //   VERSION -> dist/version.d.ts
-//   checkResultSchema -> dist/result-schema.d.ts
 //   checkRoutineSchedule -> dist/routine-schedule.d.ts
 //   collidingMcpToolsetServerName -> dist/protocol-values.d.ts
 //   createEnvelope -> dist/codec.d.ts
@@ -217,7 +221,6 @@
 //   requiredReceiverCapabilities -> dist/wire-additions.d.ts
 //   sealedAgentMessageMaxContentLength -> dist/sealed-payload.d.ts
 //   taskAssertionSigningInput -> dist/device-assertion.d.ts
-//   validateResultOutcome -> dist/result-schema.d.ts
 // entry @byok-sdk/wire/agent-memory
 //   AgentMemoryError -> dist/agent-memory.d.ts
 //   AgentMemoryExport -> dist/agent-memory.d.ts
@@ -1607,6 +1610,9 @@ import type { ZodError } from 'zod';
 export declare class ProtocolError extends Error {
     constructor(message: string, options?: ErrorOptions);
 }
+export declare class PayloadError extends Error {
+    constructor(message: string, options?: ErrorOptions);
+}
 export declare class EnvelopeParseError extends ProtocolError {
     constructor(message: string, cause?: unknown);
 }
@@ -1841,7 +1847,7 @@ export declare const InputPreparationCompletionRequestSchema: z.ZodDiscriminated
             }, z.core.$strict>, z.ZodObject<{
                 mode: z.ZodLiteral<"result-document">;
                 contract: z.ZodString;
-                schema: z.ZodType<import("./result-schema.js").ResultSchema, import("./result-schema.js").ResultSchema, z.core.$ZodTypeInternals<import("./result-schema.js").ResultSchema, import("./result-schema.js").ResultSchema>>;
+                schema: z.ZodType<import("./result-schema.js").ResultSchemaJson, import("./result-schema.js").ResultSchemaJson, z.core.$ZodTypeInternals<import("./result-schema.js").ResultSchemaJson, import("./result-schema.js").ResultSchemaJson>>;
             }, z.core.$strict>], "mode">>;
             agentMemory: z.ZodEnum<{
                 none: "none";
@@ -2032,7 +2038,7 @@ export declare const InputPreparationReadbackSchema: z.ZodObject<{
             }, z.core.$strict>, z.ZodObject<{
                 mode: z.ZodLiteral<"result-document">;
                 contract: z.ZodString;
-                schema: z.ZodType<import("./result-schema.js").ResultSchema, import("./result-schema.js").ResultSchema, z.core.$ZodTypeInternals<import("./result-schema.js").ResultSchema, import("./result-schema.js").ResultSchema>>;
+                schema: z.ZodType<import("./result-schema.js").ResultSchemaJson, import("./result-schema.js").ResultSchemaJson, z.core.$ZodTypeInternals<import("./result-schema.js").ResultSchemaJson, import("./result-schema.js").ResultSchemaJson>>;
             }, z.core.$strict>], "mode">>;
             agentMemory: z.ZodEnum<{
                 none: "none";
@@ -2213,7 +2219,7 @@ export type { DeviceAssertionClaims, DeviceAssertionDeviceRow, DeviceAssertionEn
 export { APPEND_OPERATION, E2eeScopeKeyPackageSchema, MAX_APPENDED_ENTRIES, MAX_CHAIN_ENTRY_BYTES, PUT_OPERATION, REGISTER_OPERATION, } from './e2ee-member.js';
 export type { E2eeClientPairingMac, E2eeKeyPackageAvailablePayload, E2eeMemberChainEntry, E2eeMemberKeyBundle, E2eeScopeKeyPackage, } from './e2ee-member.js';
 export type { Envelope } from './envelope.js';
-export { EnvelopeParseError, EnvelopeValidationError, ProtocolError, ProtocolNegotiationError, UnknownMessageTypeError, } from './errors.js';
+export { EnvelopeParseError, EnvelopeValidationError, PayloadError, ProtocolError, ProtocolNegotiationError, UnknownMessageTypeError, } from './errors.js';
 export { redactSecrets } from './failure-reason.js';
 export type { HostOfferPlainPayload, HostOfferSealedPayload } from './host-offer-input.js';
 export { AgentHomeProjectionReadbackSchema, BYOK_CAPABILITIES_PATH, BYOK_CHALLENGE_PATH, BYOK_PAIR_PATH, BYOK_TOKEN_PATH, CHAIN_PATH, InputPreparationReadbackSchema, KEY_PACKAGES_PATH, MAX_BODY, MAX_MESSAGES, MEMBER_KEY_PATH, MessagesSendRequestSchema, PAIRING_MAC_PATH, } from './http-api.js';
@@ -2235,8 +2241,8 @@ export type { RuntimeUnavailableCause } from './protocol-values.js';
 export { ProviderProfileBindingSchema } from './provider-profile-binding.js';
 export type { ProviderModelCapability, ProviderProfileBinding, ProviderProfileRef } from './provider-profile-binding.js';
 export type { ProviderProvisioningAvailablePayload } from './provider-provisioning.js';
-export { checkResultSchema, validateResultOutcome } from './result-schema.js';
-export type { ResultIssue, ResultSchema } from './result-schema.js';
+export { ResultContract, ResultSchema, UnknownContract } from './result-schema.js';
+export type { Mismatch, ResultAdmission, ResultSchemaJson } from './result-schema.js';
 export { checkRoutineSchedule, nextRoutineOccurrence } from './routine-schedule.js';
 export type { RoutineSchedule } from './routine-schedule.js';
 export { SEALED_PAYLOAD_MAX_CONTENT_LENGTH, sealedAgentMessageMaxContentLength } from './sealed-payload.js';
@@ -2413,7 +2419,7 @@ export declare const InputPreparationBindingSchema: z.ZodObject<{
     }, z.core.$strict>, z.ZodObject<{
         mode: z.ZodLiteral<"result-document">;
         contract: z.ZodString;
-        schema: z.ZodType<import("./result-schema.js").ResultSchema, import("./result-schema.js").ResultSchema, z.core.$ZodTypeInternals<import("./result-schema.js").ResultSchema, import("./result-schema.js").ResultSchema>>;
+        schema: z.ZodType<import("./result-schema.js").ResultSchemaJson, import("./result-schema.js").ResultSchemaJson, z.core.$ZodTypeInternals<import("./result-schema.js").ResultSchemaJson, import("./result-schema.js").ResultSchemaJson>>;
     }, z.core.$strict>], "mode">>;
     agentMemory: z.ZodEnum<{
         none: "none";
@@ -4036,7 +4042,7 @@ export declare const TaskOfferPlainPayloadSchema: z.ZodObject<{
     }, z.core.$strict>, z.ZodObject<{
         mode: z.ZodLiteral<"result-document">;
         contract: z.ZodString;
-        schema: z.ZodType<import("./result-schema.js").ResultSchema, import("./result-schema.js").ResultSchema, z.core.$ZodTypeInternals<import("./result-schema.js").ResultSchema, import("./result-schema.js").ResultSchema>>;
+        schema: z.ZodType<import("./result-schema.js").ResultSchemaJson, import("./result-schema.js").ResultSchemaJson, z.core.$ZodTypeInternals<import("./result-schema.js").ResultSchemaJson, import("./result-schema.js").ResultSchemaJson>>;
     }, z.core.$strict>], "mode">>;
     limits: z.ZodOptional<z.ZodObject<{
         maxDurationMs: z.ZodOptional<z.ZodNumber>;
@@ -4171,7 +4177,7 @@ export declare const TaskOfferSealedPayloadSchema: z.ZodObject<{
     }, z.core.$strict>, z.ZodObject<{
         mode: z.ZodLiteral<"result-document">;
         contract: z.ZodString;
-        schema: z.ZodType<import("./result-schema.js").ResultSchema, import("./result-schema.js").ResultSchema, z.core.$ZodTypeInternals<import("./result-schema.js").ResultSchema, import("./result-schema.js").ResultSchema>>;
+        schema: z.ZodType<import("./result-schema.js").ResultSchemaJson, import("./result-schema.js").ResultSchemaJson, z.core.$ZodTypeInternals<import("./result-schema.js").ResultSchemaJson, import("./result-schema.js").ResultSchemaJson>>;
     }, z.core.$strict>], "mode">>;
     limits: z.ZodOptional<z.ZodObject<{
         maxDurationMs: z.ZodOptional<z.ZodNumber>;
@@ -4354,7 +4360,7 @@ export declare const TaskOfferPayloadSchema: z.ZodUnion<readonly [z.ZodObject<{
     }, z.core.$strict>, z.ZodObject<{
         mode: z.ZodLiteral<"result-document">;
         contract: z.ZodString;
-        schema: z.ZodType<import("./result-schema.js").ResultSchema, import("./result-schema.js").ResultSchema, z.core.$ZodTypeInternals<import("./result-schema.js").ResultSchema, import("./result-schema.js").ResultSchema>>;
+        schema: z.ZodType<import("./result-schema.js").ResultSchemaJson, import("./result-schema.js").ResultSchemaJson, z.core.$ZodTypeInternals<import("./result-schema.js").ResultSchemaJson, import("./result-schema.js").ResultSchemaJson>>;
     }, z.core.$strict>], "mode">>;
     limits: z.ZodOptional<z.ZodObject<{
         maxDurationMs: z.ZodOptional<z.ZodNumber>;
@@ -4486,7 +4492,7 @@ export declare const TaskOfferPayloadSchema: z.ZodUnion<readonly [z.ZodObject<{
     }, z.core.$strict>, z.ZodObject<{
         mode: z.ZodLiteral<"result-document">;
         contract: z.ZodString;
-        schema: z.ZodType<import("./result-schema.js").ResultSchema, import("./result-schema.js").ResultSchema, z.core.$ZodTypeInternals<import("./result-schema.js").ResultSchema, import("./result-schema.js").ResultSchema>>;
+        schema: z.ZodType<import("./result-schema.js").ResultSchemaJson, import("./result-schema.js").ResultSchemaJson, z.core.$ZodTypeInternals<import("./result-schema.js").ResultSchemaJson, import("./result-schema.js").ResultSchemaJson>>;
     }, z.core.$strict>], "mode">>;
     limits: z.ZodOptional<z.ZodObject<{
         maxDurationMs: z.ZodOptional<z.ZodNumber>;
@@ -5389,17 +5395,17 @@ export type ProviderProvisioningAvailablePayload = z.infer<typeof ProviderProvis
 export declare const RESULT_SCHEMA_INSTANCE_TYPES: readonly ["object", "array", "string", "number", "integer", "boolean", "null"];
 // support
 export type ResultSchemaInstanceType = (typeof RESULT_SCHEMA_INSTANCE_TYPES)[number];
-export interface ResultSchema {
+export interface ResultSchemaJson {
     readonly type?: ResultSchemaInstanceType | readonly ResultSchemaInstanceType[];
     readonly properties?: {
-        readonly [name: string]: ResultSchema;
+        readonly [name: string]: ResultSchemaJson;
     };
     readonly required?: readonly string[];
     readonly additionalProperties?: false;
-    readonly items?: ResultSchema;
+    readonly items?: ResultSchemaJson;
     readonly enum?: readonly unknown[];
     readonly const?: unknown;
-    readonly oneOf?: readonly ResultSchema[];
+    readonly oneOf?: readonly ResultSchemaJson[];
     readonly minLength?: number;
     readonly maxLength?: number;
     readonly minItems?: number;
@@ -5408,10 +5414,10 @@ export interface ResultSchema {
     readonly maximum?: number;
     readonly description?: string;
 }
-export interface ResultIssue {
+export interface Mismatch {
     readonly pointer: string;
     readonly keyword: string;
-    readonly message: string;
+    readonly problem: string;
 }
 // support
 export type ResultDocumentFailureReason = 'not-serializable' | 'not-plain-json' | 'over-cap' | 'too-deep';
@@ -5420,26 +5426,28 @@ interface ResultFailure<Reason extends string> {
     readonly ok: false;
     readonly reason: Reason;
     readonly bytes?: number;
-    readonly issues: readonly ResultIssue[];
+    readonly mismatches: readonly Mismatch[];
     readonly truncated: boolean;
 }
-// support
-export type ResultSchemaCheck = {
+export type ResultAdmission = {
     readonly ok: true;
+    readonly document: unknown;
     readonly bytes: number;
-    readonly canonical: ResultSchema;
-} | ResultFailure<ResultDocumentFailureReason | 'not-subset'>;
-// support
-export type ResultOutcomeCheck = {
-    readonly ok: true;
-    readonly bytes: number;
-    readonly canonical: unknown;
-} | ResultFailure<'contract-unknown' | 'schema-not-admitted' | ResultDocumentFailureReason | 'schema-mismatch' | 'contract-mismatch'>;
-export declare function checkResultSchema(schema: unknown): ResultSchemaCheck;
-export declare function validateResultOutcome(projection: {
+} | ResultFailure<ResultDocumentFailureReason | 'schema-mismatch' | 'contract-mismatch'>;
+export declare class ResultSchema {
+    #private;
+    constructor(json: unknown);
+    get json(): ResultSchemaJson;
+}
+export declare class UnknownContract extends Error {
+    constructor(contract: string);
+}
+export declare class ResultContract {
     readonly contract: string;
-    readonly schema: unknown;
-}, outcome: unknown): ResultOutcomeCheck;
+    readonly schema: ResultSchema;
+    constructor(contract: string, schema: ResultSchema);
+    admit(result: unknown): ResultAdmission;
+}
 // ==== @byok-sdk/wire dist/routine-schedule.d.ts ====
 // support
 export declare const ROUTINE_DAYS_OF_WEEK: readonly ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -5957,13 +5965,13 @@ export declare const SealingPublicJwkSchema: z.ZodObject<{
 export type SealingPublicJwk = z.infer<typeof SealingPublicJwkSchema>;
 // ==== @byok-sdk/wire dist/terminal-projection.d.ts ====
 import { z } from 'zod';
-import { type ResultSchema } from './result-schema.js';
+import { type ResultSchemaJson } from './result-schema.js';
 export declare const TerminalProjectionSelectionSchema: z.ZodDiscriminatedUnion<[z.ZodObject<{
     mode: z.ZodLiteral<"none">;
 }, z.core.$strict>, z.ZodObject<{
     mode: z.ZodLiteral<"result-document">;
     contract: z.ZodString;
-    schema: z.ZodType<ResultSchema, ResultSchema, z.core.$ZodTypeInternals<ResultSchema, ResultSchema>>;
+    schema: z.ZodType<ResultSchemaJson, ResultSchemaJson, z.core.$ZodTypeInternals<ResultSchemaJson, ResultSchemaJson>>;
 }, z.core.$strict>], "mode">;
 export type TerminalProjectionSelection = z.infer<typeof TerminalProjectionSelectionSchema>;
 // ==== @byok-sdk/wire dist/version.d.ts ====

@@ -225,10 +225,10 @@ describe('draft choices (ADR-058 D2)', () => {
     expect(syncTurn(s, helper, facts(), options, () => {})?.kind).toBe('freeze');
     expect(asked).toEqual(['main', 'helper']);
     expect({ main: basedOn(s, 't1'), helper: basedOn(s, 't2') }).toEqual({ main: ['obs-main-3', 'fresh'], helper: ['fresh'] });
-    const model = { contract: wireInternal.CONTRACT, schema: s.schemas.t1! };
+    const model = new protocol.ResultContract(wireInternal.CONTRACT, new protocol.ResultSchema(s.schemas.t1!));
     const card = (value: string) => ({ confirmable_action: [{ action: 'browser_run', summary: 'Open', draft: { basedOn: value, url: 'https://example.com' } }] });
-    expect(protocol.validateResultOutcome(model, card('obs-main-3')).ok).toBe(true);
-    expect(protocol.validateResultOutcome(model, card('obs-main-2')).ok).toBe(false);
+    expect(model.admit(card('obs-main-3')).ok).toBe(true);
+    expect(model.admit(card('obs-main-2')).ok).toBe(false);
 
     const plain = twoBots();
     syncTurn(plain.s, plain.main, facts(), { ...OPTIONS, offer }, () => {});

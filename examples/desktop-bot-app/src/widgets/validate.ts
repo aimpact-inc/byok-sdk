@@ -1,4 +1,3 @@
-import type { ResultIssue } from '@byok-sdk/wire';
 import type { z } from 'zod';
 import { validateDataTableSnapshot } from './data-table.ts';
 import { WIDGET_LIMITS } from './limits.ts';
@@ -6,7 +5,7 @@ import {
   DATA_TABLE_WIDGET_COMPONENT, isPlainObject,
   type Catalog, type ModelArgs, type SnapshotModelArgs, type WidgetDomainAssembly,
 } from './spec.ts';
-import type { WidgetErrorCode, WidgetFailure, WidgetOutcome } from './types.ts';
+import type { ToolIssue, WidgetErrorCode, WidgetFailure, WidgetOutcome } from './types.ts';
 
 /**
  * The single validation of a `render_widget` call (ADR-053 D3, D5 rule 4, D6; #3216). Both steps are pure and carry
@@ -18,7 +17,7 @@ export function pointerOf(path: readonly PropertyKey[]): string {
   return path.map(token => `/${String(token).replace(/~/g, '~0').replace(/\//g, '~1')}`).join('');
 }
 
-export function refuseWidget(error: WidgetErrorCode, reason: string, issues: ResultIssue[]): { ok: false; failure: WidgetFailure } {
+export function refuseWidget(error: WidgetErrorCode, reason: string, issues: ToolIssue[]): { ok: false; failure: WidgetFailure } {
   return { ok: false, failure: { error, reason, issues: issues.slice(0, WIDGET_LIMITS.issues), truncated: issues.length > WIDGET_LIMITS.issues } };
 }
 
@@ -36,7 +35,7 @@ function keywordOf(issue: z.core.$ZodIssue): string {
   }
 }
 
-function issuesOf(error: z.ZodError, base = ''): ResultIssue[] {
+function issuesOf(error: z.ZodError, base = ''): ToolIssue[] {
   return error.issues.flatMap(issue => issue.code === 'unrecognized_keys'
     ? issue.keys.map(key => ({ pointer: base + pointerOf([...issue.path, key]), keyword: 'additionalProperties', message: 'Unrecognized key' }))
     : [{ pointer: base + pointerOf(issue.path), keyword: keywordOf(issue), message: issue.message }]);
@@ -82,7 +81,7 @@ function tooLarge(what: string, cap: number) {
  * The first place where a value is not JSON data, such as a `Date` or the `Infinity` that `JSON.parse` makes of
  * `1e999`, or nests too deep. It descends no further than the limit.
  */
-function jsonFault(value: unknown, base = '', path: readonly string[] = []): ResultIssue | undefined {
+function jsonFault(value: unknown, base = '', path: readonly string[] = []): ToolIssue | undefined {
   if (value === null || typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value)) return undefined;
   const pointer = base + pointerOf(path);
   if (!Array.isArray(value) && !isPlainObject(value)) return { pointer, keyword: 'not-plain-json', message: 'Not a JSON value' };

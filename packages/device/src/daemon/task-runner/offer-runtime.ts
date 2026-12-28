@@ -61,7 +61,7 @@ import {
 export async function prepareOfferRuntime(ctx: TaskRunnerContext, phase: OfferPhaseContext, input: OfferRuntimeInput) {
   const { taskId, decline, admissionWithdrawn } = phase;
   const {
-    payload, agentRef, preparation, preparedMemorySelected, ordinaryMemoryMode, ordinaryMemoryMcp, messageRequirement, terminalProjection,
+    payload, agentRef, preparation, preparedMemorySelected, ordinaryMemoryMode, ordinaryMemoryMcp, messageRequirement, resultContract,
     readerAttempt, requiredToolsets, resolvedMcp, resolvedSkills, localOptions, blobAbort,
   } = input;
   const offered = runtimeTaskInput(payload);
@@ -75,7 +75,7 @@ export async function prepareOfferRuntime(ctx: TaskRunnerContext, phase: OfferPh
       target,
       {
         mcpToolsets: resolvedMcp?.ok === true
-          || (preparation === undefined && (messageRequirement !== undefined || terminalProjection?.mode === 'result-document'))
+          || (preparation === undefined && (messageRequirement !== undefined || resultContract !== undefined))
           || requiresAgentMemoryMcp || preparedMemorySelected,
         skills: resolvedSkills !== undefined,
         resume: offered.sessionRef !== undefined,
@@ -242,7 +242,7 @@ export async function prepareOfferRuntime(ctx: TaskRunnerContext, phase: OfferPh
     if (preparation === undefined) {
       taskMcpServers = await withAgentMessageMcp(ctx, taskMcpServers, taskId, messageRequirement, scratch);
     }
-    taskMcpServers = await withAgentResultMcp(ctx, taskMcpServers, taskId, terminalProjection, scratch);
+    taskMcpServers = await withAgentResultMcp(ctx, taskMcpServers, taskId, resultContract, scratch);
   } catch (error) {
     if (!admissionWithdrawn()) decline({ reason: `execution scratch unavailable: ${outboundErrorMessage(error)}`, retryable: true });
     return undefined;
@@ -260,7 +260,7 @@ export async function prepareOfferRuntime(ctx: TaskRunnerContext, phase: OfferPh
       return undefined;
     }
   }
-  if (preparation === undefined && terminalProjection?.mode === 'result-document' && ctx.deps.agentResultMcpPreflight !== undefined) {
+  if (preparation === undefined && resultContract !== undefined && ctx.deps.agentResultMcpPreflight !== undefined) {
     try {
       const preflight = ctx.deps.agentResultMcpPreflight;
       const resultServer = taskMcpServers![AGENT_RESULT_MCP_SERVER_NAME]!;

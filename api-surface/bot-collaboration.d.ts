@@ -2033,7 +2033,7 @@ export interface ModelProfileBase extends ModelClassification {
 }
 export declare function mergeModelProfileBase(base: ModelProfileBase | undefined, logicalModelId: string | undefined, overlay?: ModelProfileOverlay): EffectiveModelProfile;
 // ==== @byok-sdk/bot-collaboration dist/model.d.ts ====
-import type { ResultSchema } from '@byok-sdk/wire';
+import type { ResultSchemaJson } from '@byok-sdk/wire';
 import { type TeamState } from './team-model.js';
 import type { Json } from '@byok-sdk/host';
 import type { ChannelState } from './delivery-routing.js';
@@ -2059,7 +2059,7 @@ export interface CollaborationState extends AutonomyState, ThreadsState, Standin
     turns: Record<string, Turn>;
     budgets: Record<string, Budget>;
     replies: Record<string, AcceptedReply>;
-    schemas: Record<string, ResultSchema>;
+    schemas: Record<string, ResultSchemaJson>;
     questions: Record<string, Question>;
     cards: Record<string, Card>;
     rejected: Rejection[];
@@ -4276,7 +4276,7 @@ export type MessageDisposition = {
 };
 export declare function hostMessageDisposition(result: unknown): MessageDisposition;
 // ==== @byok-sdk/bot-collaboration dist/rules/outcome.d.ts ====
-import { type BotTurnOutcome, type ResultSchema } from '@byok-sdk/wire';
+import { type BotTurnOutcome, type ResultSchemaJson } from '@byok-sdk/wire';
 import { type Card, type Json, type PendingCard, type Publish, type Question, type Rejection, type Turn } from './turn.js';
 import type { RootBudgetPolicy } from './budget.js';
 import { type Autonomy, type AutonomyState } from './autonomy.js';
@@ -4303,7 +4303,7 @@ export interface OutcomeState extends ThreadActionState, AutonomyState, Standing
     team: {
         bots: Readonly<Record<string, OutcomeBot>>;
     };
-    schemas: Record<string, ResultSchema>;
+    schemas: Record<string, ResultSchemaJson>;
     cards: Record<string, Card>;
     pendingCards?: Record<string, PendingCard>;
     questions: Record<string, Question>;
@@ -4379,7 +4379,7 @@ export declare function recordQuestionAnswer(state: TurnsState, question: Questi
 export declare function expireQuestions(state: QuestionState, now: number, publish: Publish): string[];
 export declare function questionDue(state: QuestionState): number[];
 // ==== @byok-sdk/bot-collaboration dist/rules/schema.d.ts ====
-import { type ResultSchema } from '@byok-sdk/wire';
+import { type ResultSchemaJson } from '@byok-sdk/wire';
 import type { Turn } from './turn.js';
 import type { Autonomy } from './autonomy.js';
 import { type Thread, type ThreadOverviewMeta, type ThreadsState } from './threads.js';
@@ -4447,7 +4447,7 @@ export type TurnRole = 'coordinator' | 'executor';
 export declare function turnRole(state: Pick<ThreadsState, 'threads'>, botId: string, turn?: Pick<Turn, 'threadId'>): TurnRole;
 export interface ConfirmableSpec {
     readonly action: string;
-    readonly draft: ResultSchema;
+    readonly draft: ResultSchemaJson;
     readonly runDeadlineMs: number;
     readonly actionDigest?: string;
     readonly target?: StandingRuleTarget;
@@ -4485,7 +4485,7 @@ export declare const COORDINATOR_SYSTEM_PROMPT: string;
 export declare const EXECUTOR_SYSTEM_PROMPT: string;
 export declare const SYSTEM_PROMPT: string;
 export declare const SYSTEM_PROMPT_MAX: string;
-export declare function outcomeSchema(botId: string, state: ContextState, turn?: Turn, models?: readonly string[], routines?: readonly ContextRoutine[], offer?: CheckedOffer, choices?: DraftChoices, historyTurnIds?: ReadonlySet<string>, providers?: readonly string[], threadMeta?: Readonly<Record<string, ThreadOverviewMeta>>): ResultSchema;
+export declare function outcomeSchema(botId: string, state: ContextState, turn?: Turn, models?: readonly string[], routines?: readonly ContextRoutine[], offer?: CheckedOffer, choices?: DraftChoices, historyTurnIds?: ReadonlySet<string>, providers?: readonly string[], threadMeta?: Readonly<Record<string, ThreadOverviewMeta>>): ResultSchemaJson;
 // ==== @byok-sdk/bot-collaboration dist/rules/standing-rules.d.ts ====
 import type { Card } from './turn.js';
 export declare const PROPOSE_RULE_ACTION = "propose_rule";
@@ -4549,7 +4549,7 @@ export declare function revokeStoredStandingRule(state: StandingRulesState, id: 
 export declare function activeStandingRules(state: StandingRulesState, owner?: string): StoredStandingRule[];
 export declare function applyStandingRule(card: Card, botId: string, match: MatchStandingRule | undefined, now: number, storedRules?: Readonly<Record<string, StoredStandingRule>>): boolean;
 // ==== @byok-sdk/bot-collaboration dist/rules/sync.d.ts ====
-import { type AgentMemorySelection, type AgentRef, type HostOfferPlainPayload, type ResultSchema, type SessionSelection, type TaskOfferSealedPayload, type TaskSealing } from '@byok-sdk/wire';
+import { type AgentMemorySelection, type AgentRef, type HostOfferPlainPayload, type ResultSchemaJson, type SessionSelection, type TaskOfferSealedPayload, type TaskSealing } from '@byok-sdk/wire';
 import { type Budget, type IntentRows, type Json, type Publish, type SealedRoutineRef, type Turn, type TurnFailure } from './turn.js';
 import { type RootBudgetPolicy } from './budget.js';
 import { type ConfirmableSpec, type ContextBot, type ContextRoutine, type ContextState, type CheckedOffer, type DraftChoices, type ProviderSummary } from './schema.js';
@@ -4608,7 +4608,7 @@ export interface SyncState<E extends FreezeExecution> extends ContextState, BotH
             };
         }>;
     };
-    schemas: Record<string, ResultSchema>;
+    schemas: Record<string, ResultSchemaJson>;
     audit: string[];
     budgets?: Record<string, Budget>;
     sequence: number;

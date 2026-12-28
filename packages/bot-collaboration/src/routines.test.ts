@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { WAKE_MAX_FUTURE_MS } from '@byok-sdk/store';
 import { ROUTINE_HORIZON_MS } from '../../wire/src/routine-schedule.js';
-import { type RoutineScheduleFields, validateResultOutcome } from '@byok-sdk/wire';
+import { ResultContract, ResultSchema, type RoutineScheduleFields } from '@byok-sdk/wire';
 import { CONTRACT } from '@byok-sdk/wire/internal';
 import { join } from 'node:path';
 import {
@@ -23,6 +23,8 @@ import { settleOutsideK8 } from './__tests__/team.test-support';
 import { outcomeSchema } from './schema';
 import { botLedgerOptions } from './compaction';
 import { routineThreadId } from './rules/threads';
+
+const admit = (contract: string, schema: unknown, result: unknown) => new ResultContract(contract, new ResultSchema(schema)).admit(result);
 
 const action = (prompt: string, schedule = DAILY) => ({ localId: 'new_routine_1', schedule, prompt });
 const hostJob = (id: string, schedule = DAILY): HostJobRoutineDefinition => ({ id, version: 1, timeZone: schedule.tz, rule: json(schedule),
@@ -78,9 +80,9 @@ it('offers coordinator routine actions on main and rejects a target field', () =
   const routines = botRoutines([routineRow(createDefinition([], 'main', 'task-1', 0, action('old prompt'), 'bot'))]);
   const schema = outcomeSchema('main', stateOf({}), undefined, ['default'], routines);
   expect(Object.keys(schema.properties!)).toEqual(['ask_user', 'create_routine', 'update_routine', 'cancel_routine']);
-  expect(validateResultOutcome({ contract: CONTRACT, schema }, { create_routine: [{ localId: 'new_routine_1', schedule: DAILY, prompt: 'test', target: 'other' }] }).ok).toBe(false);
-  expect(validateResultOutcome({ contract: CONTRACT, schema }, { continue_thread: { request: 'test' } }).ok).toBe(false);
-  expect(validateResultOutcome({ contract: CONTRACT, schema }, { update_routine: [{ routineId: routines[0]!.id, prompt: 'new' }] }).ok).toBe(true);
+  expect(admit(CONTRACT, schema, { create_routine: [{ localId: 'new_routine_1', schedule: DAILY, prompt: 'test', target: 'other' }] }).ok).toBe(false);
+  expect(admit(CONTRACT, schema, { continue_thread: { request: 'test' } }).ok).toBe(false);
+  expect(admit(CONTRACT, schema, { update_routine: [{ routineId: routines[0]!.id, prompt: 'new' }] }).ok).toBe(true);
 });
 
 it('builds a K4 hostOccurrence definition with the Bot policy: self only, at most eight open routines per owner', () => {

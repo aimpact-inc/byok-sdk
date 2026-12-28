@@ -313,7 +313,7 @@ export type TerminalResidentMemoryOverLimit = z.infer<typeof TerminalResidentMem
  * (the v2 `result-document` flag is gone). For a
  * `terminalProjection.mode: 'result-document'` offer it carries the outcome
  * the daemon validated against the offer's frozen schema
- * (`validateResultOutcome`, `result-schema.ts`, at most
+ * (`ResultContract.admit`, `result-schema.ts`, at most
  * `RESULT_OUTCOME_MAX_BYTES`).
  */
 const TaskCompletePlainPayloadSchema = z.object({

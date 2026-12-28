@@ -8,6 +8,14 @@ export class ProtocolError extends Error {
   }
 }
 
+/** A value is not what its place in a payload needs. */
+export class PayloadError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = 'PayloadError';
+  }
+}
+
 /** The input was not valid JSON at all (only thrown by `decodeEnvelope`). */
 export class EnvelopeParseError extends ProtocolError {
   constructor(message: string, cause?: unknown) {
