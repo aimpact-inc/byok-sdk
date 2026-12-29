@@ -102,7 +102,7 @@ const failureOf = ({ result }: Reply) => {
 };
 
 /** A real Host: server, listener, daemon, Bots and store. Only the runtime that would run the model is a stub. */
-async function openHost(options: Pick<HostCompositionOptions, 'reportExtensions'> = {}) {
+async function openHost({ inMain = false, ...options }: Pick<HostCompositionOptions, 'reportExtensions'> & { readonly inMain?: boolean } = {}) {
   const adapter = new DesktopResultRuntime();
   vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([adapter]);
   const openStore = vi.spyOn(HostStore, 'open');
@@ -129,7 +129,8 @@ async function openHost(options: Pick<HostCompositionOptions, 'reportExtensions'
     coordinator: 'pi', overlays: { pi: { classification: { tier: 'fast', capabilities: ['coding'] } } },
   } });
   await handlers['bot.save']({ ...WRITER, autonomy: 'auto' });
-  const { threadId } = await handlers['thread.open']({ requestId: 'widgets', botId: WRITER.id, title: THREAD_TITLE, provider: 'pi' });
+  const { threadId } = inMain ? { threadId: mainThread(botId(WRITER.id)) }
+    : await handlers['thread.open']({ requestId: 'widgets', botId: WRITER.id, title: THREAD_TITLE, provider: 'pi' });
 
   // Only a call of a toolset asks the Host for this.
   const { app } = await (openEmbedded.mock.results.at(-1)!.value as Promise<sdkServer.EmbeddedHost>);
@@ -340,7 +341,8 @@ describe('render_widget through the real Host and child', { timeout: 60_000 }, (
   });
 
   it('reads the turn and the target again after any wait', async () => {
-    const { handlers, store, first, threadId, render, duringNextCall } = await openHost();
+    // The owner can clear only the main thread.
+    const { handlers, store, first, threadId, render, duringNextCall } = await openHost({ inMain: true });
     const inactive = { ok: false, failure: { error: 'WIDGET_TASK_INACTIVE' } };
     /** The assertion is good, and `act` lands before the call goes on. */
     const duringWait = async (act: () => unknown, args: BaseModelArgs) => {

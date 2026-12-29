@@ -7,10 +7,11 @@ import { asksOf } from '@byok-sdk/bot-collaboration/rules';
 import { MOST_RESIDENT_BYTES } from '@byok-sdk/wire';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BotsStage, greeting } from '../../test/bots-stage.test-support.ts';
-import { testCaller } from '../../test/report-store.test-support.ts';
+import { seedReport, testCaller } from '../../test/report-store.test-support.ts';
 import { type CardFace, mainThread } from '../bots/contract.ts';
 import { runWithBridgeCallerOrigin } from '../connect/caller-origin.ts';
 import { DEFAULT_GENUI_RUNTIME } from '../genui/config.ts';
+import { FINANCE_GENUI_RUNTIME } from '../genui/finance-assembly.ts';
 import { INSTALL_PLUGIN_ACTION } from '../plugins/creator-protocol.ts';
 import { writeRenderedWidget } from '../widgets/service.ts';
 import { ConversationService } from './service.ts';
@@ -169,6 +170,36 @@ describe('a thread', () => {
     const prepared = await service.prepare(request);
     expect(await rows(threadId(prepared.threadId))).toMatchObject([{ kind: 'input', text: 'Plan it' }, { kind: 'working', turnId: prepared.turnId }]);
     expect(await service.prepare(request)).toEqual(prepared);
+  });
+
+  it('goes on with its turn after a clear, and the turn reaches nothing from before it', async () => {
+    service.close();
+    open({ genui: FINANCE_GENUI_RUNTIME });
+    await send('Draw');
+    const { attempt, offer: { agentRef } } = await stage.running(MAIN);
+    const caller = async () => (await stage.callers.running(attempt, agentRef))!;
+    const draw = async (replaces?: `w${number}`) =>
+      writeRenderedWidget(stage.store, await caller(), { component: 'progress', props: { label: 'Work', value: 1 }, ...(replaces === undefined ? {} : { replaces }) });
+    const { widgetId, reportId } = seedReport(stage.store, await caller());
+    stage.clock.advance(1);
+    await service.clear({ actionId: 'clear', botId: BOT, threadId: MAIN });
+    stage.clock.advance(1);
+
+    expect(await draw(widgetId)).toMatchObject({ ok: false, failure: { error: 'WIDGET_NOT_FOUND' } });
+    expect(stage.store.widgetSource(BOT, widgetId, (await caller()).clearedAt)).toMatchObject({ folded: true });
+    expect(stage.store.visibleReport(await caller(), reportId)).toBeUndefined();
+    expect(await draw()).toEqual({ ok: true, value: { id: 'w2', rev: 1 } });
+    expect(await draw('w2')).toEqual({ ok: true, value: { id: 'w2', rev: 2 } });
+    const drawn = (await rows()).flatMap(row => row.kind === 'widget' || row.kind === 'report' ? [[row.key, row.folded]] : []);
+    expect(Object.fromEntries(drawn)).toEqual({ w1: true, r1: true, w2: false });
+
+    await stage.finish(MAIN, { text: 'Drawn.' });
+    expect((await rows()).find(({ kind }) => kind === 'reply')).toMatchObject({ text: 'Drawn.', folded: true });
+  });
+
+  it('that is not the main one takes no clear', async () => {
+    const { threadId: thread } = await service.openThread({ requestId: 'open', botId: BOT, title: 'Work' });
+    await expect(service.clear({ actionId: 'clear', botId: BOT, threadId: thread })).rejects.toMatchObject(refused('not_main_thread'));
   });
 
   it('gets the words of the owner and of a Bot along with his note, once for each thread', async () => {

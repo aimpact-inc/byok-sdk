@@ -27,7 +27,7 @@ export interface TurnCancelResult {
 export interface ThreadMethods {
   /** One send to an open thread of the Bot, keyed by the renderer's action id, reused on retry. */
   'thread.send': { params: { actionId: string; botId: string; threadId: string; text: string }; result: { turnId: string } };
-  /** The Bot starts anew in the thread. Every message stays. */
+  /** The Bot starts anew in its main thread, the only one that takes this. Every message stays. */
   'thread.clear': { params: { actionId: string; botId: string; threadId: string }; result: null };
   /**
    * Gets a message ready for the owner (#3291, ADR-0091 D1): on Bot `botId`'s thread `threadId`, on a new thread titled
