@@ -3158,9 +3158,9 @@ the validated outcome, and delivers it only as `task.complete.document`
 successful runtime that staged no outcome ends in a non-retryable `task.fail`;
 failure, cancellation and interruption never carry a document.
 
-`schema` is a restricted subset of JSON Schema 2020-12, checked by one guard,
-`checkResultSchema` (`result-schema.ts`). The zod refinement on the offer calls
-it, so every decode (Host submit, server and cloud parse, daemon admission)
+`schema` is a restricted subset of JSON Schema 2020-12, checked by one guard
+(`result-schema.ts`). `new ResultSchema(json)` runs it and throws `PayloadError`,
+and the zod refinement on the offer runs it, so every decode (Host submit, server and cloud parse, daemon admission)
 applies the same rule:
 
 - Allowed keywords only: `type`, `properties`, `required`,
@@ -3181,35 +3181,35 @@ applies the same rule:
   subschema nesting at most `RESULT_SCHEMA_MAX_DEPTH` = 32 below the root and
   JSON container nesting at most `RESULT_JSON_MAX_DEPTH` = 128.
 
-A failed check returns capped issues: at most `RESULT_ISSUES_MAX_COUNT` = 20
-and `RESULT_ISSUES_MAX_BYTES` = 4 KiB as JSON. Each issue is
-`{ pointer, keyword, message }` with an RFC 6901 pointer into the checked
-document; `truncated` says issues were dropped.
+A failed check returns a capped list: at most `RESULT_ISSUES_MAX_COUNT` = 20
+and `RESULT_ISSUES_MAX_BYTES` = 4 KiB as JSON. Each `Mismatch` is
+`{ pointer, keyword, problem }` with an RFC 6901 pointer into the checked
+document; `truncated` says that some were dropped. The body of a refused
+`submit_result` calls the list `issues` and the text `message`.
 
-`validateResultOutcome({ contract, schema }, outcome)` is the outcome check. It re-runs the
-guard first (a refused schema is `schema-not-admitted` and never reaches the
-validator). The outcome must then be plain JSON data in well-formed Unicode of
+`new ResultContract(contract, schema).admit(outcome)` is the outcome check. It takes a
+`ResultSchema`, so a schema that the guard refuses never reaches the validator.
+The outcome must be plain JSON data in well-formed Unicode of
 at most `RESULT_OUTCOME_MAX_BYTES` = 128 KiB (131 072) canonical JSON UTF-8 and
 JSON nesting at most 128. Only then is it validated with
 `@cfworker/json-schema` (exact pin 4.1.1, draft 2020-12, interpreted: no code
 generation and no Node builtins in the protocol closure). Property presence is
 own-property only. Validation stops at the first failing path at each level,
-so the issue list stays short. Input size and depth are bounded; the CPU cost
+so the list stays short. Input size and depth are bounded; the CPU cost
 of nested `oneOf` over a 128 KiB outcome is bounded by schema nodes times
 outcome nodes, not by a measured timing.
 
 <a id="sdk-defined-contract-rules"></a>
 **SDK-defined contracts add rules.** Once the schema passes,
-`validateResultOutcome` runs the rules of the projection's contract when it is
+`admit` runs the rules of the projection's contract when it is
 one the SDK defines (today only `bot-turn-outcome.v4`; older versions such as
 `bot-turn-outcome.v1`, `bot-turn-outcome.v2` and `bot-turn-outcome.v3` are not
 accepted). A contract
 id that starts with `bot-turn-outcome.` but that this build does not implement
-(`unknownSdkResultContract`) fails closed as reason `contract-unknown` before
-any other check, and a device declines such an offer with
+fails closed: `new ResultContract` throws `UnknownContract`, and a device declines such an offer with
 `result_contract_unknown` before claim (#2712, #2856, #3021). Any other contract id
 gets the schema check only. A rule failure is reason `contract-mismatch`, with
-the same `bytes`, `issues` and `truncated` fields. The device calls it on
+the same `bytes`, `mismatches` and `truncated` fields. The device calls it on
 `submit_result`, so the model corrects the outcome in the same Turn; a Host
 that checks the same outcome refuses it whole. The `bot-turn-outcome.v4` rules
 cover what the K7 subset cannot express (ADR-057 D5, ADR-064 D4):

@@ -1,7 +1,6 @@
 import type { ReportError, ReportErrorCode } from '@aimpact-inc/gen-ui-host';
-import type { ResultIssue } from '@byok-sdk/wire';
 import type { SourceRefRule } from '../reports/extensions.ts';
-import type { ReportToolErrorCode, ReportToolOutcome, ToolFailure, WidgetErrorCode } from '../../widgets/types.ts';
+import type { ReportToolErrorCode, ReportToolOutcome, ToolFailure, ToolIssue, WidgetErrorCode } from '../../widgets/types.ts';
 
 /**
  * The one table from gen-ui admission codes to the codes the widget and report tools answer (#2975 O1 (b), #3216).
@@ -136,7 +135,7 @@ function argumentPointer(pointer: string, context: RefusalContext, bindingPointe
 const ISSUES = 20;
 
 function failure<E extends string>(entries: readonly { entry: Mapped<E>; error: ReportError }[], pointers: readonly string[]): ToolFailure<E> {
-  const issues: ResultIssue[] = entries.map(({ entry, error }, index) => ({
+  const issues: ToolIssue[] = entries.map(({ entry, error }, index) => ({
     pointer: pointers[index]!, keyword: entry.rule, message: entry.modelText ? `${error.message}. ${entry.message}` : entry.message,
   }));
   return { error: entries[0]!.entry.error, reason: entries[0]!.entry.rule, issues: issues.slice(0, ISSUES), truncated: issues.length > ISSUES };

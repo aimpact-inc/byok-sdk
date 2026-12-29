@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
-import { validateResultOutcome } from '@byok-sdk/wire';
+import { ResultContract, ResultSchema } from '@byok-sdk/wire';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -23,6 +23,7 @@ const policy: AgentEgressPolicy = {
   transfers: { workspace: 'disabled', transcript: 'disabled', artifact: 'disabled' },
 };
 const KEEP_MS = 7n * 24n * 60n * 60n * 1000n;
+const admit = (contract: string, schema: unknown, result: unknown) => new ResultContract(contract, new ResultSchema(schema)).admit(result);
 const result = (outcome: string, rest: object = {}) => ({ contract: GOAL_RESULT_CONTRACT, outcome, ...rest });
 
 describe('copy-and-own goal/btw Host, public SDK over real HTTP', () => {
@@ -285,13 +286,13 @@ describe('copy-and-own goal/btw Host, public SDK over real HTTP', () => {
   });
 
   it('frozen schemas require the exact contract, JSON data and declared fields', () => {
-    expect(validateResultOutcome({ contract: GOAL_RESULT_CONTRACT, schema: GOAL_RESULT_SCHEMA }, { contract: 'some-other-contract', outcome: 'complete' }).ok).toBe(false);
-    expect(validateResultOutcome({ contract: GOAL_RESULT_CONTRACT, schema: GOAL_RESULT_SCHEMA }, '```json\n{}\n```').ok).toBe(false);
-    expect(validateResultOutcome({ contract: BTW_RESULT_CONTRACT, schema: BTW_RESULT_SCHEMA }, { contract: BTW_RESULT_CONTRACT, answer: 'x', extra: 1 }).ok).toBe(false);
-    const valid = validateResultOutcome({ contract: GOAL_RESULT_CONTRACT, schema: GOAL_RESULT_SCHEMA }, result('complete'));
+    expect(admit(GOAL_RESULT_CONTRACT, GOAL_RESULT_SCHEMA, { contract: 'some-other-contract', outcome: 'complete' }).ok).toBe(false);
+    expect(admit(GOAL_RESULT_CONTRACT, GOAL_RESULT_SCHEMA, '```json\n{}\n```').ok).toBe(false);
+    expect(admit(BTW_RESULT_CONTRACT, BTW_RESULT_SCHEMA, { contract: BTW_RESULT_CONTRACT, answer: 'x', extra: 1 }).ok).toBe(false);
+    const valid = admit(GOAL_RESULT_CONTRACT, GOAL_RESULT_SCHEMA, result('complete'));
     expect(valid.ok).toBe(true);
     if (!valid.ok) throw new Error('valid goal outcome was refused');
-    expect(valid.canonical).toEqual(result('complete'));
+    expect(valid.document).toEqual(result('complete'));
   });
 
   it('sending a reserved step after its deadline never creates an SDK offer', async () => {

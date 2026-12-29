@@ -7,7 +7,7 @@ import {
   WATCH_PUSH_MAX_CLOCK_SKEW_SEC_DEFAULT, WATCH_PUSH_REPLAY_WINDOW_SEC_DEFAULT,
   type WatchCatalog, type WatchConfig, type WatchPullChannelDescriptor, type WatchPushChannelDescriptor, type WatchSourceDescriptor, type WatchUpgradeEntry,
 } from '../contract.js';
-import { checkResultSchema, validateResultOutcome } from '@byok-sdk/wire';
+import { ResultContract, ResultSchema } from '@byok-sdk/wire';
 
 const HK_CHANNEL: WatchPullChannelDescriptor = {
   mode: 'do_alarm_pull', cadence: '1m',
@@ -173,14 +173,14 @@ describe('projectWatchUsage', () => {
 
 describe('watchDraftSchemas', () => {
   it('admits a push draft only without polling fields', () => {
-    const projection = { contract: 'watch-config', schema: watchDraftSchemas(CATALOG, [])[0]!.draft };
-    expect(validateResultOutcome(projection, { config: ALERT }).ok).toBe(true);
-    expect(validateResultOutcome(projection, { config: { ...ALERT, every: '5m', window: 'source' } }).ok).toBe(false);
+    const contract = new ResultContract('watch-config', new ResultSchema(watchDraftSchemas(CATALOG, [])[0]!.draft));
+    expect(contract.admit({ config: ALERT }).ok).toBe(true);
+    expect(contract.admit({ config: { ...ALERT, every: '5m', window: 'source' } }).ok).toBe(false);
   });
   it('derives admitted result schemas from the catalog', () => {
     const drafts = watchDraftSchemas(CATALOG, ['w1', 'w2']);
     expect(drafts.map(d => d.action)).toEqual(['watch_create', 'watch_update', 'watch_pause', 'watch_resume', 'watch_remove']);
-    for (const { draft } of drafts) expect(checkResultSchema(draft).ok, JSON.stringify(draft)).toBe(true);
+    for (const { draft } of drafts) expect(() => new ResultSchema(draft), JSON.stringify(draft)).not.toThrow();
     expect(watchDraftSchemas(CATALOG, []).map(d => d.action)).toEqual(['watch_create']);
   });
 });

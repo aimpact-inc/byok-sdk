@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { checkResultSchema, resultOutcomeMaxBytes, validateResultOutcome, type ResultSchema } from '../result-schema';
+import { checkResultSchema, resultOutcomeMaxBytes, type ResultSchemaJson } from '../result-schema';
+import { admitResult } from './admit-result';
 
 const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
-const object = (value: ResultSchema): ResultSchema => ({ type: 'object', additionalProperties: false, properties: { n: value } });
+const object = (value: ResultSchemaJson): ResultSchemaJson => ({ type: 'object', additionalProperties: false, properties: { n: value } });
 
 describe('canonical outcome byte bounds', () => {
   it('covers the 25-byte number and 24-byte integer representations', () => {
@@ -13,7 +14,7 @@ describe('canonical outcome byte bounds', () => {
     expect(resultOutcomeMaxBytes(object({ type: 'number', minimum: -1, maximum: 1 }))).toBe(31);
     expect(resultOutcomeMaxBytes(object({ type: 'integer', minimum: 0, maximum: 1e21 }))).toBe(30);
     const value = { n: 999999999999999900000 };
-    expect(validateResultOutcome({ contract: 'example.v1', schema: object({ type: 'integer', minimum: 0, maximum: 1e21 }) }, value).ok).toBe(true);
+    expect(admitResult({ contract: 'example.v1', schema: object({ type: 'integer', minimum: 0, maximum: 1e21 }) }, value).ok).toBe(true);
     expect(bytes(value)).toBeLessThanOrEqual(30);
   });
   it.each([[0, 100, 3], [-100, 100, 4], [0, 999999999999999900000, 21], [-Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER, 17]])
@@ -49,12 +50,12 @@ describe('canonical outcome byte bounds', () => {
     Object.defineProperty(accessor, 'toJSON', { get() { calls++; return undefined; } });
     expect(resultOutcomeMaxBytes({ const: accessor })).toBeNull();
     expect(calls).toBe(0);
-    const cycle: { type: 'object'; properties?: Record<string, ResultSchema> } = { type: 'object' };
+    const cycle: { type: 'object'; properties?: Record<string, ResultSchemaJson> } = { type: 'object' };
     cycle.properties = { self: cycle };
     expect(resultOutcomeMaxBytes(cycle)).toBeNull();
   });
   it('accepts the full K7 subschema depth without adding a wrapper level', () => {
-    let schema: ResultSchema = { const: 0 };
+    let schema: ResultSchemaJson = { const: 0 };
     for (let depth = 0; depth < 32; depth++) schema = { type: 'object', additionalProperties: false, properties: { x: schema } };
     expect(checkResultSchema(schema).ok).toBe(true);
     expect(resultOutcomeMaxBytes(schema)).toBe(32 * 6 + 1);
@@ -68,7 +69,7 @@ describe('canonical outcome byte bounds', () => {
       const outcome = { n: Array(maxItems).fill(value) };
       expect(bytes(outcome)).toBeGreaterThan(131072);
       expect(resultOutcomeMaxBytes(schema)).toBeGreaterThanOrEqual(bytes(outcome));
-      expect(validateResultOutcome({ contract: 'example.v1', schema }, outcome)).toMatchObject({ ok: false, reason: 'over-cap' });
+      expect(admitResult({ contract: 'example.v1', schema }, outcome)).toMatchObject({ ok: false, reason: 'over-cap' });
     }
   });
 });

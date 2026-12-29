@@ -1,5 +1,5 @@
 /** What a product allows in one turn. It is applied once, before the digest of the session and the offer are made. */
-import { BotTurnOutcomeSchemaError, type ResultSchema, checkRoutineSchedule } from '@byok-sdk/wire';
+import { BotTurnOutcomeSchemaError, type ResultSchemaJson, checkRoutineSchedule } from '@byok-sdk/wire';
 import { botTurnOutcomeFragments } from '@byok-sdk/wire/internal';
 import { CONFIRM, OfferError, type Proposable, RULE, admitted } from './schema.js';
 
@@ -73,8 +73,8 @@ export function narrow(role: 'main' | 'worker', available: readonly Proposable[]
 }
 
 function draft(action: Proposable, choices: Readonly<Record<string, readonly string[]>>): string {
-  const schema = JSON.parse(action.inputSchema) as ResultSchema;
-  const properties: Record<string, ResultSchema> = { ...schema.properties };
+  const schema = JSON.parse(action.inputSchema) as ResultSchemaJson;
+  const properties: Record<string, ResultSchemaJson> = { ...schema.properties };
   for (const [name, values] of Object.entries(choices)) {
     const chosen = values.length <= DRAFT_CHOICE_VALUES_MAX && areDistinct(values) && values.every(value => value.length <= DRAFT_CHOICE_MAX_LENGTH)
       && Object.hasOwn(properties, name) ? choose(properties[name] ?? {}, values) : null;
@@ -95,7 +95,7 @@ export function checkDraft(action: string, inputSchema: string): void {
   bounded(action, JSON.parse(inputSchema));
 }
 
-function bounded(action: string, schema: unknown): ResultSchema {
+function bounded(action: string, schema: unknown): ResultSchemaJson {
   const known = admitted(schema);
   try {
     // The wire owns the rule for how long a draft can be.
@@ -108,7 +108,7 @@ function bounded(action: string, schema: unknown): ResultSchema {
 }
 
 /** The field with these values in an order that does not depend on the caller, or `null` when it does not take them. */
-function choose(field: ResultSchema, chosen: readonly string[]): ResultSchema | null {
+function choose(field: ResultSchemaJson, chosen: readonly string[]): ResultSchemaJson | null {
   const values = [...chosen].sort();
   if (isStringEnum(field) && values.length > 0) return { ...field, enum: values };
   const { items } = field;
@@ -120,7 +120,7 @@ function choose(field: ResultSchema, chosen: readonly string[]): ResultSchema | 
   return { ...field, maxItems: 0, items: { ...rest, type: 'string' } };
 }
 
-function isStringEnum(schema: ResultSchema): boolean {
+function isStringEnum(schema: ResultSchemaJson): boolean {
   return (schema.type === undefined || schema.type === 'string') && schema.enum !== undefined && schema.enum.length > 0
     && schema.enum.every(value => typeof value === 'string');
 }

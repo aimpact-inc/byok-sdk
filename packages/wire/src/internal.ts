@@ -1,10 +1,9 @@
 // @stage-e-manual-barrel
 /** Names that only the other SDK packages use. No public API: they change without a note. */
-export { AGENT_MESSAGE_DRAFT_FRAME_MAX_BYTES, AgentMessageEgressRequirementSchema } from './agent-egress.js';
+export { AGENT_MESSAGE_DRAFT_FRAME_MAX_BYTES } from './agent-egress.js';
 export { partitionAgentEvents } from './agent-event.js';
 export {
   AgentHomeProjectionHostRevisionSchema,
-  AgentHomeProjectionProfileRevisionSchema,
   compareProjectionOrder,
 } from './agent-home-projection.js';
 export {
@@ -14,14 +13,13 @@ export {
   deviceProofSigningInput,
   parseDeviceProofEnvelope,
 } from './attestation.js';
-export { CONTRACT, unknownSdkResultContract } from './bot-turn-outcome-contract.js';
+export { CONTRACT } from './bot-turn-outcome-contract.js';
 export {
   BOT_TURN_OUTCOME_LIMITS,
   botTurnOutcomeFragments,
   composeBotTurnOutcomeSchema,
   PROVIDER_ENUM_MAX,
 } from './bot-turn-outcome.js';
-export type { BotTurnOutcomeFragments, NonEmptyIds } from './bot-turn-outcome.js';
 export { CapabilityDeclarationSchema, hasCapability, parseCapabilityDeclaration } from './capabilities.js';
 export {
   AGENT_CONTENT_ARTIFACT_READ_CAPABILITY,
@@ -133,12 +131,9 @@ export type {
 export {
   AgentContentReadPayloadSchema,
   AgentContentReceiptPayloadSchema,
-  AgentEgressAckPayloadSchema,
   AgentEgressReliablePayloadSchema,
-  AgentMessageDraftPayloadSchema,
 } from './messages-agent.js';
 export {
-  AgentHomeProjectionAgentRefSchema,
   ClaimedExecutorSchema,
   HarnessIdSchema,
   InputImageBlobRefSchema,
@@ -148,17 +143,12 @@ export {
 export {
   OFFER_ADMISSION_MAX_DURATION_MS,
   readDeclineCode,
-  readSteerRefusalReason,
-  TASK_STEER_TEXT_MAX_BYTES,
   TaskSteerPayloadSchema,
-  TaskSteerSealedPayloadSchema,
 } from './messages-task-lifecycle.js';
 export {
   harnessSelectionNeedsModel,
   harnessSupportsTarget,
   offerSelectionViolation,
-  SessionSelectionSchema,
-  targetsPi,
   TaskOfferPayloadSchema,
 } from './messages-task-offer.js';
 export {
@@ -172,7 +162,6 @@ export {
 } from './messages-task-terminal.js';
 export { DAEMON_TO_SERVER_TYPES, MESSAGE_TYPES } from './messages.js';
 export { NONCE_SIGNING_DOMAIN, nonceSigningBytes } from './pairing.js';
-export { isReactionEmoji, REACTION_EMOJI_MAX_BYTES } from './reaction-emoji.js';
 export {
   isSealedTaskPlainOutput,
   sealedPayloadPaddedLength,

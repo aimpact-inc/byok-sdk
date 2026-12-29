@@ -206,7 +206,7 @@ const OFFER_ADMISSION_DECLINE_CODES = [
   'tool_authorization_unsupported',
   'file_scope_conflicts_with_all',
   'file_scope_unsupported',
-  /** The offer names a `bot-turn-outcome.*` result contract that this build does not implement (`unknownSdkResultContract`). */
+  /** The offer names a `bot-turn-outcome.*` result contract that this build does not implement (`UnknownContract`). */
   'result_contract_unknown',
 ] as const;
 /**

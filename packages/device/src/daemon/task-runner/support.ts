@@ -20,6 +20,7 @@ import {
   type ExecutionTarget as WireExecutionTarget,
   type HarnessSelection as WireHarnessSelection,
   type InputPreparationOfferBinding,
+  type ResultContract,
   type RuntimeId,
   RuntimeIdSchema,
   type TaskDeclineCode,
@@ -259,7 +260,7 @@ export interface ActiveTask {
   messageRequirement?: Readonly<AgentMessageEgressRequirement>;
   messageDraft?: AgentMessageDraftPublisher;
   terminalProjection?: Readonly<TerminalProjectionSelection>;
-  /** Frozen result contract built once when the offer is read (T54). */
+  /** What the result must be, built once when the offer is read. Set for a result-document offer. */
   resultContract?: ResultContract;
   messageOutbox?: AgentMessageOutbox;
   /** Retained when outbox accepted a disposition before `message_decided` / terminal commit. */
@@ -280,12 +281,6 @@ export interface ActiveTask {
   };
   resultReplyFailure?: ResultReplyFailure;
   messageRetryTimer?: ReturnType<typeof setTimeout>;
-}
-
-/** One frozen `(contract, schema)` value constructed when reading a result-document offer. */
-export interface ResultContract {
-  readonly contract: string;
-  readonly schema: unknown;
 }
 
 /** One immutable canonical `submit_result` outcome staged in memory for a live execution. */
@@ -372,7 +367,7 @@ export interface OfferRuntimeInput {
   /** Whether an ordinary Agent offer binds the memory MCP, decided once at offer time. */
   readonly ordinaryMemoryMcp: boolean;
   readonly messageRequirement: Readonly<AgentMessageEgressRequirement> | undefined;
-  readonly terminalProjection: Readonly<TerminalProjectionSelection> | undefined;
+  readonly resultContract: ResultContract | undefined;
   readonly readerAttempt: boolean;
   readonly requiredToolsets: readonly string[] | undefined;
   readonly resolvedMcp: ResolvedMcpServers | undefined;

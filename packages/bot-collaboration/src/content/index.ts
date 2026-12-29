@@ -7,7 +7,7 @@
  * text of the tools and the schema stay as they are.
  */
 import type {
-  AgentEgressPolicy, AgentMemorySelection, AgentMessageEgressRequirement, ExecutionTarget, HostOfferPlainPayload, InputImageBlobRef, ResultSchema,
+  AgentEgressPolicy, AgentMemorySelection, AgentMessageEgressRequirement, ExecutionTarget, HostOfferPlainPayload, InputImageBlobRef, ResultSchemaJson,
 } from '@byok-sdk/wire';
 import { CONTRACT, HostOfferPlainPayloadSchema } from '@byok-sdk/wire/internal';
 import type { BotId } from '../ids.js';
@@ -87,7 +87,7 @@ export interface Envelope {
 export interface FrozenOpening {
   readonly opening: Opening;
   /** `null` for a dream, which asks for nothing. */
-  readonly schema: ResultSchema | null;
+  readonly schema: ResultSchemaJson | null;
   /** What the Bot can propose, by name. */
   readonly actions: readonly Proposable[];
 }

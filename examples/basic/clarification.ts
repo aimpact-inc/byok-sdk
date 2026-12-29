@@ -4,7 +4,7 @@
 // No per-step timer: Host must call tick/recover. Notification is at-least-once;
 // the receiver must durably deduplicate deliveryId. Never use SDK/Agent DBs here.
 import { randomUUID } from 'node:crypto';
-import { ExecutionTargetSchema, type ResultSchema } from '@byok-sdk/wire';
+import { ExecutionTargetSchema, type ResultSchemaJson } from '@byok-sdk/wire';
 import { HostRevisionConflict, type HostSnapshot } from './goal-btw-store';
 import { type BotTarget, type Input, type RunHost, endOf, stopRun, submitInput } from './goal-btw';
 import { SqliteClarificationStore } from './clarification-store';
@@ -29,7 +29,7 @@ export const CLARIFICATION_SCHEMA = {
         items: { type: 'object', additionalProperties: false, required: ['id', 'label'],
           properties: { id: { type: 'string', minLength: 1, maxLength: 100 }, label: { type: 'string', minLength: 1, maxLength: 500 } } } } } },
   ],
-} as const satisfies ResultSchema;
+} as const satisfies ResultSchemaJson;
 export type ClarificationResult =
   | { contract: typeof CLARIFICATION_CONTRACT; outcome: 'complete' }
   | { contract: typeof CLARIFICATION_CONTRACT; outcome: 'blocked'; reason: string }

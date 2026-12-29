@@ -5,7 +5,7 @@
  * before the digest of the session is computed, and no id of a thread, a model or a message is in it: those
  * change, and stand in the message.
  */
-import { type ResultSchema, checkResultSchema } from '@byok-sdk/wire';
+import { PayloadError, ResultSchema, type ResultSchemaJson } from '@byok-sdk/wire';
 import { BOT_TURN_OUTCOME_LIMITS as LIMITS } from '@byok-sdk/wire/internal';
 import type { OutcomeOffer } from './outcome.js';
 
@@ -42,16 +42,16 @@ const LOCAL_ID_MAX_CHARS = 24;
 const MESSAGE_REF_MAX_CHARS = 4;
 const TIME_ZONE_MAX_CHARS = 64;
 
-type Fields = Readonly<Record<string, ResultSchema>>;
+type Fields = Readonly<Record<string, ResultSchemaJson>>;
 
-const text = (maxLength: number): ResultSchema => ({ type: 'string', minLength: 1, maxLength });
-const integer = (minimum: number, maximum: number): ResultSchema => ({ type: 'integer', minimum, maximum });
-const upTo = (maxItems: number, items: ResultSchema): ResultSchema => ({ type: 'array', minItems: 1, maxItems, items });
-const closed = (required: Fields, optional: Fields = {}): ResultSchema =>
+const text = (maxLength: number): ResultSchemaJson => ({ type: 'string', minLength: 1, maxLength });
+const integer = (minimum: number, maximum: number): ResultSchemaJson => ({ type: 'integer', minimum, maximum });
+const upTo = (maxItems: number, items: ResultSchemaJson): ResultSchemaJson => ({ type: 'array', minItems: 1, maxItems, items });
+const closed = (required: Fields, optional: Fields = {}): ResultSchemaJson =>
   ({ type: 'object', additionalProperties: false, required: Object.keys(required), properties: { ...required, ...optional } });
 
 /** @throws {OfferError} when the policy names an action that there is not, or the schema is too large. */
-export function outcomeSchema(role: 'main' | 'worker', actions: readonly Proposable[], policy: OutcomeOffer | null): ResultSchema {
+export function outcomeSchema(role: 'main' | 'worker', actions: readonly Proposable[], policy: OutcomeOffer | null): ResultSchemaJson {
   const zones = policy?.timeZones ?? null;
   const own = role === 'main' ? mainFields(zones) : { ...workerFields(), ...proposals(actions) };
   const names = policy?.actions ?? null;
@@ -68,10 +68,13 @@ export function outcomeSchema(role: 'main' | 'worker', actions: readonly Proposa
 }
 
 /** @throws {OfferError} when the wire does not take this schema. */
-export function admitted(schema: unknown): ResultSchema {
-  const check = checkResultSchema(schema);
-  if (check.ok) return check.canonical;
-  throw new OfferError(`invalid result schema: ${check.issues.map(({ pointer, message }) => `${pointer}: ${message}`).join('; ')}`);
+export function admitted(schema: unknown): ResultSchemaJson {
+  try {
+    return new ResultSchema(schema).json;
+  } catch (error) {
+    if (error instanceof PayloadError) throw new OfferError(`invalid ${error.message}`);
+    throw error;
+  }
 }
 
 function mainFields(zones: readonly string[] | null): Fields {
@@ -110,12 +113,12 @@ function workerFields(): Fields {
 function proposals(actions: readonly Proposable[]): Fields {
   const about = (action: Proposable): Fields =>
     ({ action: { const: action.name }, ...(action.hasAccount ? { account: text(ID_MAX_CHARS) } : {}) });
-  const drafts = actions.map((action): ResultSchema => ({
+  const drafts = actions.map((action): ResultSchemaJson => ({
     description: action.description,
     ...closed({
       ...about(action),
       summary: text(LIMITS.confirmableSummaryMaxLength),
-      draft: JSON.parse(action.inputSchema) as ResultSchema,
+      draft: JSON.parse(action.inputSchema) as ResultSchemaJson,
     }),
   }));
   const rules = actions.filter(action => action.isRepeatable)
@@ -126,12 +129,12 @@ function proposals(actions: readonly Proposable[]): Fields {
   };
 }
 
-function react(): ResultSchema {
+function react(): ResultSchemaJson {
   return upTo(LIMITS.reactMaxItems, closed({ messageRef: text(MESSAGE_REF_MAX_CHARS), emoji: text(LIMITS.reactEmojiMaxLength) }));
 }
 
 /** The fields only. The contract of the result knows what fits together. */
-function schedule(zones: readonly string[] | null): ResultSchema {
+function schedule(zones: readonly string[] | null): ResultSchemaJson {
   return closed(
     { minute: integer(0, 59), hour: integer(0, 23), tz: zones === null ? text(TIME_ZONE_MAX_CHARS) : { enum: [...zones].sort() } },
     {
@@ -142,7 +145,7 @@ function schedule(zones: readonly string[] | null): ResultSchema {
   );
 }
 
-function askUser(): ResultSchema {
+function askUser(): ResultSchemaJson {
   const question = text(LIMITS.askUserQuestionMaxLength);
   const optionId = text(LIMITS.askUserOptionIdMaxLength);
   const option = closed(

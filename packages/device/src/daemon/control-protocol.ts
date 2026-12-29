@@ -691,7 +691,7 @@ export function parseAgentResultSubmitParams(value: unknown): AgentResultSubmitP
   return { contextToken: value.contextToken, outcome: value.outcome };
 }
 
-/** One bounded validation issue, as the protocol's `validateResultOutcome` reports it. */
+/** One `Mismatch` of `@byok-sdk/wire`, as the Agent reads it. */
 export interface AgentResultIssue {
   pointer: string;
   keyword: string;

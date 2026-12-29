@@ -1,6 +1,6 @@
 /** What a turn answers, as the rules take it. */
 import { ByokCoreError } from '@byok-sdk/kernel';
-import { type AskUserAction, type BotTurnOutcome, type ConfirmableAction, type TerminalProjectionSelection, validateResultOutcome } from '@byok-sdk/wire';
+import { type AskUserAction, type BotTurnOutcome, type ConfirmableAction, PayloadError, ResultContract, ResultSchema, type TerminalProjectionSelection, UnknownContract } from '@byok-sdk/wire';
 import { type CardId, type ThreadId, type TurnId, cardId, questionId, threadId, turnId } from '../ids.js';
 import type { NewAsk } from '../rules/ask.js';
 import { UnfitError } from '../rules/decision.js';
@@ -56,9 +56,9 @@ export function readAnswer(turn: Turn, offer: { readonly terminalProjection?: Te
   if (document === undefined) return NOTHING;
   const projection = offer.terminalProjection;
   if (projection?.mode !== 'result-document') throw new UnfitError('the offer asks for no result');
-  const check = validateResultOutcome(projection, document);
-  if (!check.ok) throw new UnfitError(check.issues.map(({ pointer, message }) => `${pointer}: ${message}`).join('; '));
-  const result = check.canonical as Result;
+  const admission = contractOf(projection).admit(document);
+  if (!admission.ok) throw new UnfitError(admission.mismatches.map(({ pointer, problem }) => `${pointer}: ${problem}`).join('; '));
+  const result = admission.document as Result;
   const { deeds, unfit } = deedsOf(turn, result);
   return {
     note: result.status_note ?? null,
@@ -67,6 +67,16 @@ export function readAnswer(turn: Turn, offer: { readonly terminalProjection?: Te
     deeds,
     unfit,
   };
+}
+
+/** @throws {UnfitError} when this version does not know the contract, for example of an offer that an older one made. */
+function contractOf({ contract, schema }: Extract<TerminalProjectionSelection, { mode: 'result-document' }>): ResultContract {
+  try {
+    return new ResultContract(contract, new ResultSchema(schema));
+  } catch (error) {
+    if (error instanceof UnknownContract || error instanceof PayloadError) throw new UnfitError(error.message);
+    throw error;
+  }
 }
 
 function proposalsOf(turn: TurnId, result: Result): readonly Proposed[] {
