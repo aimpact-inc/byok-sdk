@@ -5,7 +5,8 @@ import { defineConfig } from 'tsup';
  * needs Node gets a chunk of its own, and `index` and `extensions` never load it.
  */
 export default defineConfig({
-  entry: ['src/index.ts', 'src/extensions/index.ts', 'src/node.ts'],
+  // `input-image-upload` is loaded when it is needed. As an entry its name has no hash, which differs between systems.
+  entry: ['src/index.ts', 'src/extensions/index.ts', 'src/node.ts', 'src/input-image-upload.ts'],
   format: ['esm'],
   target: 'es2022',
   platform: 'neutral',
