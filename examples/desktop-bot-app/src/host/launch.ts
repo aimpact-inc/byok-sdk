@@ -354,6 +354,7 @@ export async function runDesktopHost(
     productName: brand.productName,
     secretServicePrefix: identity.secretServicePrefix,
     releaseVersion: manifest.version,
+    versionsOn057: brand.versionsOn057,
     storeDir: layout.storeDir,
     hostStorageRoot: layout.hostStorageRoot,
     reportsDir: path.join(homedir(), 'Downloads'),

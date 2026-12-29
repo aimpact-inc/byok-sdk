@@ -84,7 +84,7 @@ const writeReceipt = async <T extends { readonly ok: boolean }>(receipt: T): Pro
  * `host/` so Windows does not reject directory renames (`EBUSY`), relying on the
  * shell `MaintenanceLock` custody exclusion against new custody spawns.
  */
-async function withKeysConfigurationIdle<T>(hostStorageRoot: string, action: () => Promise<T>): Promise<T> {
+export async function withKeysConfigurationIdle<T>(hostStorageRoot: string, action: () => Promise<T>): Promise<T> {
   const keysDb = keysDbPath(hostStorageRoot);
   const inspection = await inspectProviderProfileStore(keysDb);
   if (inspection.verdict !== 'accepted') return action();

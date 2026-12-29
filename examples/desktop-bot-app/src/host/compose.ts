@@ -80,6 +80,7 @@ import {
   CHECK_PLUGIN_FOLDER_TOOL, PLUGIN_CHECK_TOOLSET_AUDIENCE, PLUGIN_CHECK_TOOLSET_ID, pluginCheckToolset,
   type PluginCheckServerCommand,
 } from './plugins/creator-protocol.ts';
+import { upgradeFrom057 } from './upgrade/from-057.ts';
 import { latePluginCheckRoute } from './plugins/creator.ts';
 import { PluginsService } from './plugins/service.ts';
 import { openPluginsStore, pluginsCopyRoot, PluginsDamagedError, pluginsFile } from './plugins/store.ts';
@@ -115,6 +116,8 @@ export interface HostCompositionOptions extends SdkHostCompositionExtensions {
   readonly usage?: UsageOptions;
   /** The app's release version, reported as the daemon's Local Agent release. */
   readonly releaseVersion: string;
+  /** `versionsOn057` of `brand.config.ts`. Omitted, only a user whom the updater brought here keeps the data of 0.57. */
+  readonly versionsOn057?: readonly string[];
   /** `resolveHostLayout` output: the SDK's `storeDir` and the Host's `hostStorageRoot`. */
   readonly storeDir: string;
   readonly hostStorageRoot: string;
@@ -378,6 +381,10 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
   const hostDir = path.join(options.hostStorageRoot, 'host');
   const hostDb = path.join(hostDir, 'host.sqlite');
   const hostStoreDb = path.join(hostDir, 'store.sqlite');
+  await upgradeFrom057({
+    productId: options.productId, storeDir: options.storeDir, hostStorageRoot: options.hostStorageRoot, versions: options.versionsOn057 ?? [],
+    stopped: (message, cause) => new HostStoppedError(message, { cause }),
+  });
   await precheckHostStores({
     storeDir: options.storeDir,
     hostDb,

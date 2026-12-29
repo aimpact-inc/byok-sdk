@@ -63,7 +63,11 @@ export type { AgentRef } from '@byok-sdk/wire';
 
 export const AGENT_HOME_DIRECTORY = 'agents';
 export const AGENT_HOME_INTERNAL_DIRECTORY = '.byok';
-export const AGENT_HOME_PROJECTION_STATE_FILE = 'agent-home-projection.json';
+/**
+ * Up to 0.57 the name was `agent-home-projection.json`. A Host of that time counts its revisions from 1, and a newer one
+ * takes the time, so with one file a user who goes back to 0.57 could change no agent any more. Nothing reads the old file.
+ */
+export const AGENT_HOME_PROJECTION_STATE_FILE = 'applied-projection.json';
 
 export class AgentHomeError extends Error {
   constructor(message: string) {

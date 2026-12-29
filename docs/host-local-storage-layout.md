@@ -19,7 +19,7 @@ owns the only Agent-home composition rule:
       notes/                          create-if-missing, preserve existing
       .byok/                           SDK-reserved internal namespace
         agent-home.lease
-        agent-home-projection.json     exact applied revision/hash ordering
+        applied-projection.json        exact applied revision/hash ordering
         egress/
           reliable-v1.jsonl           append/fsync, exact-ack retirement
         content-read-audit-v1.jsonl   content-free per-Agent decisions

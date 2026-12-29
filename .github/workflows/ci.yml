@@ -2050,6 +2050,32 @@ jobs:
         if: always()
         run: docker compose -f docker-compose.test.yml down -v
 
+  # The data of a user of the desktop app have to survive the update from 0.57 and the way back. The script builds the
+  # released tag and this checkout, and runs the Host and the device of both over the same folders: a turn in 0.57.1, the
+  # update and a turn, back to 0.57.1 and a turn. Linux needs no native memory helper, which the old tree does not have.
+  # Delete it with `examples/desktop-bot-app/src/host/upgrade`.
+  desktop-way-back:
+    needs: select
+    if: ${{ contains(fromJSON(needs.select.outputs.families), 'desktop-way-back') }}
+    name: Desktop update from 0.57.1 and way back
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the script reads the tag v0.57.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Verify pinned Bun archive
+        shell: node {0}
+        run: *verify-bun
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: bun ci
+      - run: bun run build
+      - name: A turn in 0.57.1, in this version, and in 0.57.1 again
+        run: node examples/desktop-bot-app/src/host/upgrade/way-back/run.mjs "$RUNNER_TEMP/way-back"
+
   # M3-4 Windows Service guarantee: proves the generated WinSW service
   # descriptor (packages/platform/src/lifecycle/winsw.ts) actually installs,
   # runs, stops, restarts, and uninstalls as a REAL Windows Service via the
@@ -2999,7 +3025,7 @@ jobs:
             "execution-recovery-native", "adapter-lifecycle-smoke", "dataplane",
             "windows-client", "packageability-smoke", "packaging-consistency",
             "npm-release-pack", "release-pack-migrate", "packed-examples",
-            "service-upgrade-smoke", "linux-systemd-smoke",
+            "desktop-way-back", "service-upgrade-smoke", "linux-systemd-smoke",
             "windows-service-smoke", "ipc-smoke",
             "credential-isolation-audit", "agy-real-windows",
             "opencode-real-windows", "runtime-contract", "desktop"]

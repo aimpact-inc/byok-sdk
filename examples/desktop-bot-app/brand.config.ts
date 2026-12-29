@@ -19,6 +19,12 @@ export interface BrandConfig extends ConversationBrand {
   readonly externalOrigins: readonly string[];
   /** The https page where users get a new version by hand; a link only when its origin is in `externalOrigins`. */
   readonly releasePageUrl?: string;
+  /**
+   * The versions of your app (`nsh.json` `version`) that you released on the SDK 0.57. The next version takes over the
+   * data of their users, and keeps a copy under each of these versions, because 0.57 looks for a copy under its own.
+   * Name every one: who comes from a version that is missing here cannot go back to it. `[]` when you had no release.
+   */
+  readonly versionsOn057: readonly string[];
   /** First-run seeding: which role presets OnboardingScreen creates (default: `{ bots: 'first' }`). */
   readonly firstRun?: FirstRunConfig;
   /** Omit these skills from the app catalog. Existing installations and owner-imported skills stay available. */
@@ -104,6 +110,7 @@ export function firstRunRoleIds(roles: readonly RolePreset[], firstRun?: FirstRu
 const brand: BrandConfig = {
   productName: 'BYOK Bots',
   productId: 'byok-desktop-bots',
+  versionsOn057: ['0.1.0'],
   externalOrigins: [],
   instruction: 'This Bot works in a desktop app for everyday people. Answer the user in their language. When the owner asks for the same kind of task a second time, offer once to run it on a schedule. When you talk about your threads, call them tasks (任务 in Chinese) and name each by its exact title, so the app can link it.',
   roles: Object.keys(rolePresets).map((id) => ({ id })),

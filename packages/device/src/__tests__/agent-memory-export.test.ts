@@ -113,7 +113,7 @@ describe.skipIf(!supported)('native task-free raw memory export (synthetic homes
     try {
       await homes.initializeTaskFree(binding);
       await fs.mkdir(path.join(binding.lease.canonicalHome, '.byok'), { recursive: true });
-      await fs.writeFile(path.join(binding.lease.canonicalHome, '.byok/agent-home-projection.json'), JSON.stringify({
+      await fs.writeFile(path.join(binding.lease.canonicalHome, '.byok/applied-projection.json'), JSON.stringify({
         version: 1, agentRef: AGENT, requestId: 'synthetic-projection', projectionHash: sha('synthetic'),
       }));
     } finally { await binding.lease.release(); }
