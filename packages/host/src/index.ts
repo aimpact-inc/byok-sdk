@@ -104,6 +104,7 @@ export { MAX_DEVICE_PROOF_HEADER_BYTES } from './handlers/device-proof-request.j
 export { handleInboundEnvelope } from './inbound.js';
 export type { ByokCloudObserver, InboundRefusalReason } from './inbound.js';
 export { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion } from './task-assertion.js';
+export type { VerifyHostMcpTaskAssertionInput } from './task-assertion.js';
 export { parseCanonicalTerminalReceipt } from './terminal-result.js';
 export type { DeviceTerminal } from './terminal-result.js';
 export { TaskEventsUnavailableError } from './types.js';

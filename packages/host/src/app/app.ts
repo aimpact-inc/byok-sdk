@@ -47,6 +47,8 @@ import type { ByokCloudObserver } from '../inbound.js';
 import { type CloudRouteHandler, CloudRouteRegistry, type RouteDescriptor } from '../router/registry.js';
 import type { Runs } from '../runs/runs.js';
 import { toMachineInfo } from '../snapshot.js';
+import type { AuthenticatedTaskAssertion } from '../device-assertion-auth.js';
+import type { VerifyHostMcpTaskAssertionInput } from '../task-assertion.js';
 import type { AgentMessageDraftEvent, MachineInfo } from '../types.js';
 import { homeCompletionHandler, preparationCompletionHandler, preparationStatusHandler } from './controls.js';
 import { eventsHandler } from './events.js';
@@ -54,6 +56,7 @@ import { DEFAULT_LIVE_KEEP_CHARS, Live, type LiveDeps, type Seen, watchDraft, wa
 import { Members } from './members.js';
 import { messagesHandler } from './messages.js';
 import { type ResourceOptions, mountResources } from './resources.js';
+import { type TaskContext, type VerifyTaskAssertion, taskAssertionVerifier } from './task-assertions.js';
 
 export { DEFAULT_MAX_BLOB_BYTES } from './resources.js';
 
@@ -98,6 +101,12 @@ export interface AppOptions extends ResourceOptions {
   readonly proofReceiptRetention: ProofReceiptRetentionOptions;
   /** The used ids of task assertions, when the Host checks them. */
   readonly deviceAssertionReplay?: DeviceAssertionReplayAuthority;
+  /**
+   * Lets {@link App.verifyTaskAssertion} check who calls a tool of this Host, and tells the devices so. It needs
+   * {@link instanceProductId} and {@link deviceAssertionReplay}. Every process that serves the same tenant has to
+   * share that authority, or an assertion can be used once in each of them.
+   */
+  readonly taskContext?: TaskContext;
   readonly boardChannelMaxBytes?: number;
   readonly boardTitleMaxBytes?: number;
   readonly observer?: ByokCloudObserver;
@@ -113,6 +122,7 @@ export class App {
   readonly #live: LiveDeps;
   readonly #proofReceiptRetention: ResolvedProofReceiptRetention;
   readonly #registry = new CloudRouteRegistry();
+  readonly #verifyTaskAssertion: VerifyTaskAssertion;
 
   constructor(options: AppOptions) {
     const { runs, stores, clock, tokenSigner } = options;
@@ -135,6 +145,7 @@ export class App {
     };
     this.#auth = auth;
     this.#options = options;
+    this.#verifyTaskAssertion = taskAssertionVerifier(options);
     this.#proofReceiptRetention = resolveProofReceiptRetention(options.proofReceiptRetention);
     const live = new Live(options.liveKeepChars ?? DEFAULT_LIVE_KEEP_CHARS);
     const rereadMs = options.rereadMs ?? REREAD_MS;
@@ -142,8 +153,15 @@ export class App {
     this.#live = { live, runs, drafts: stores.agentMessageDraft, rereadMs, ...stop };
     this.members = new Members({ runs, stores, clock });
     const ports = { ...options, cloud: stores };
-    const declaration = parseDeclaration(options.capabilities ?? capabilityDeclarationForPorts(ports));
+    const declaration = parseDeclaration(options.capabilities ?? capabilityDeclarationForPorts(ports, 1, {
+      includeHostMcpTaskContext: options.taskContext !== undefined,
+    }));
     assertDeclarationMatchesPorts(declaration, ports);
+    if (options.taskContext !== undefined && !declares(declaration, CLOUD_CAPABILITIES.hostMcpTaskContext)) {
+      throw new ByokCloudError(
+        'capability_port_undeclared', `taskContext needs the capability ${CLOUD_CAPABILITIES.hostMcpTaskContext}, or no device sends an assertion.`,
+      );
+    }
     this.capabilities = declaration;
     const pair = pairHandler({ auth });
     this.#public({ method: 'POST', path: BYOK_PAIR_PATH }, async (c) => {
@@ -276,6 +294,16 @@ export class App {
     options: { readonly after?: AgentMessageDraftCursor; readonly signal?: AbortSignal } = {},
   ): AsyncIterableIterator<AgentMessageDraftEvent> {
     return watchDraft(this.#live, tenant, attempt, options.after, options.signal);
+  }
+
+  /**
+   * Proves which device, which of its running attempts and which Agent calls a tool of this Host, and uses the
+   * assertion up. `issuer`, `audience` and `toolset` are what the Host expects, never what the caller says.
+   *
+   * @throws {HostMcpTaskAssertionError} for every other caller, and without {@link AppOptions.taskContext}.
+   */
+  verifyTaskAssertion(input: VerifyHostMcpTaskAssertionInput): Promise<AuthenticatedTaskAssertion> {
+    return this.#verifyTaskAssertion(input);
   }
 
   /** A code with which one device can pair, once. */

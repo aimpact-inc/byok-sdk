@@ -12,14 +12,15 @@ import { authenticateHostedTaskAssertion } from './auth/device-assertion.js';
 import type { ByokCloud } from './cloud.js';
 import { type AgentRef, type ToolsetId, ToolsetIdSchema } from '@byok-sdk/wire';
 import { ProcessLocalDeviceAssertionReplayAuthority } from '@byok-sdk/store/internal';
+import type { TaskOfferPayload } from '@byok-sdk/wire';
 
 /**
  * Opt-in configuration for the task-scoped host MCP tool-authority lane
  * (`byok-task-assertion-v1`, spec §8).
  *
- * Omit `CreateByokServerOptions.hostMcpTaskContext` to keep the lane off:
- * `host-mcp-task-context` is not declared and {@link verifyHostMcpTaskAssertion}
- * refuses every call with `task_context_disabled`.
+ * Omit it to keep the lane off: `host-mcp-task-context` is not declared, and
+ * {@link verifyHostMcpTaskAssertion} and `App.verifyTaskAssertion` refuse every
+ * call with `task_context_disabled`.
  */
 export interface HostMcpTaskContextOptions {
   /** Must be `true`; omit the option to keep the lane disabled. */
@@ -88,7 +89,8 @@ export interface ResolvedHostMcpTaskContext {
   readonly enforceStartFloor: boolean;
 }
 
-export interface HostMcpTaskContextBinding {
+/** What an assertion is checked against, before anybody asks which task it names. */
+export interface TaskAssertionAuthority {
   readonly tenant: TenantId;
   readonly productId: string;
   readonly devices: DeviceDirectory;
@@ -102,6 +104,9 @@ export interface HostMcpTaskContextBinding {
    * an explicit replay authority is supplied.
    */
   readonly serverStartedAtMs?: number;
+}
+
+export interface HostMcpTaskContextBinding extends TaskAssertionAuthority {
   readonly cloud: ByokCloud;
   isClosed(): boolean;
   track<T>(operation: Promise<T>): Promise<T>;
@@ -167,7 +172,7 @@ function isNonEmptyExactString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.trim() === value;
 }
 
-function sameAgentRef(expected: AgentRef, actual: AgentRef): boolean {
+export function sameAgentRef(expected: AgentRef, actual: AgentRef): boolean {
   return actual.agentId === expected.agentId && actual.profileRevision === expected.profileRevision;
 }
 
@@ -178,7 +183,7 @@ function sameAgentRef(expected: AgentRef, actual: AgentRef): boolean {
  * Never returns a principal and never touches the replay store.
  */
 async function isAudienceMismatchOnly(
-  binding: HostMcpTaskContextBinding,
+  binding: TaskAssertionAuthority,
   input: VerifyHostMcpTaskAssertionInput,
   now: Date,
 ): Promise<boolean> {
@@ -262,6 +267,17 @@ async function verifyAgainstBinding(
       'Host MCP task-context verification is not enabled on this server.',
     );
   }
+  return assertTaskActive(binding, input, await authenticateTask(binding, input));
+}
+
+/**
+ * §8.2(2): the assertion is authentic, meant for this Host and used for the first time. It says
+ * nothing about the task that it names.
+ */
+export async function authenticateTask(
+  binding: TaskAssertionAuthority,
+  input: VerifyHostMcpTaskAssertionInput,
+): Promise<AuthenticatedTaskAssertion> {
   if (
     input === null ||
     typeof input !== 'object' ||
@@ -391,7 +407,14 @@ async function verifyAgainstBinding(
       );
     }
   }
+  return authenticated;
+}
 
+async function assertTaskActive(
+  binding: HostMcpTaskContextBinding,
+  input: VerifyHostMcpTaskAssertionInput,
+  authenticated: AuthenticatedTaskAssertion,
+): Promise<AuthenticatedTaskAssertion> {
   // §8.2(3): confirm the claimed task, owning device, and frozen AgentRef
   // belong to an active Execution whose frozen offer still authorizes `toolset`.
   const attempt = await binding.cloud.readTaskAttempt(binding.tenant, authenticated.taskId);
@@ -422,15 +445,23 @@ async function verifyAgainstBinding(
     );
   }
 
+  assertToolsetOffered(input, authenticated, offer.payload);
+  return authenticated;
+}
+
+/** The assertion is for the toolset that is called, and the frozen offer has it. */
+export function assertToolsetOffered(
+  input: VerifyHostMcpTaskAssertionInput,
+  authenticated: AuthenticatedTaskAssertion,
+  offer: Pick<TaskOfferPayload, 'homeAccess' | 'requiredToolsets'>,
+): void {
   const toolsetOffered = input.readerDefaultToolset === true
-    ? offer.payload.homeAccess === 'memory-reader'
-    : offer.payload.requiredToolsets?.includes(input.toolset) === true;
+    ? offer.homeAccess === 'memory-reader'
+    : offer.requiredToolsets?.includes(input.toolset) === true;
   if (authenticated.toolsetId !== input.toolset || !toolsetOffered) {
     throw new HostMcpTaskAssertionError(
       'toolset_not_offered',
       `Toolset ${input.toolset} is not authorized by the frozen offer for task ${authenticated.taskId}.`,
     );
   }
-
-  return authenticated;
 }

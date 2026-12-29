@@ -20,6 +20,7 @@ import { INBOUND_REFUSAL_REASONS, type InboundRefusalReason } from './inbound.js
 import { DEFAULT_MAINTENANCE_INTERVAL_MS, MaintenanceScheduler, assertMaintenanceInterval } from './maintenance-scheduler.js';
 import { type Follower, Runs } from './runs/runs.js';
 import { parseCanonicalTerminalReceipt } from './terminal-result.js';
+import { type HostMcpTaskContextOptions, resolveHostMcpTaskContext } from './task-assertion.js';
 import type { UploadInputImage } from './types.js';
 
 /** Time beyond a held poll for a device to come back, before it counts as gone. */
@@ -27,7 +28,7 @@ const PRESENCE_GRACE_MS = 15_000;
 
 /** What {@link openEmbeddedHost} sets itself. */
 type Composed = 'runs' | 'stores' | 'core' | 'crypto' | 'clock' | 'tokenSigner' | 'instanceProductId' | 'blobContentProxy'
-  | 'proofReceiptRetention' | 'onContact' | 'presenceMinimumIntervalMs' | 'signal';
+  | 'proofReceiptRetention' | 'onContact' | 'presenceMinimumIntervalMs' | 'signal' | 'taskContext';
 
 export interface EmbeddedHostOptions extends Omit<AppOptions, Composed> {
   /** The one product of this Host. */
@@ -47,6 +48,11 @@ export interface EmbeddedHostOptions extends Omit<AppOptions, Composed> {
   readonly follower?: Follower;
   readonly agentMessage?: AgentMessageConsumers;
   readonly rateLimit?: RateLimiterOptions;
+  /**
+   * Lets `App.verifyTaskAssertion` check who calls a tool of this Host. Without `replay` and without
+   * {@link deviceAssertionReplay}, this process keeps the used ids, and refuses what was issued before it opened the Host.
+   */
+  readonly hostMcpTaskContext?: HostMcpTaskContextOptions;
   /** Hears once when a device starts to exceed its rate, until a request of it passes again. */
   readonly onRateLimited?: (installation: string, at: string) => void;
   /** Hears of work of the timer that failed. It is tried again. */
@@ -88,7 +94,7 @@ export interface EmbeddedHost {
 }
 
 export async function openEmbeddedHost(options: EmbeddedHostOptions): Promise<EmbeddedHost> {
-  const { productId, path, keepMs, store = (own) => own, tokenSigner, follower, agentMessage, rateLimit, onRateLimited, maintenanceIntervalMs, healthz, ...rest } = options;
+  const { productId, path, keepMs, store = (own) => own, tokenSigner, follower, agentMessage, rateLimit, onRateLimited, maintenanceIntervalMs, healthz, hostMcpTaskContext, ...rest } = options;
   const intervalMs = maintenanceIntervalMs ?? DEFAULT_MAINTENANCE_INTERVAL_MS;
   assertMaintenanceInterval(intervalMs);
   if (keepMs < MIN_RUN_KEEP_MS) throw new RangeError(`keepMs (${keepMs}) must be at least ${MIN_RUN_KEEP_MS} (7 days)`);
@@ -98,6 +104,8 @@ export async function openEmbeddedHost(options: EmbeddedHostOptions): Promise<Em
   if (!Number.isSafeInteger(presenceTtlMs) || presenceTtlMs <= longPollHoldMs) {
     throw new RangeError(`presenceTtlMs (${presenceTtlMs}) must be an integer above longPollHoldMs (${longPollHoldMs})`);
   }
+
+  const taskContext = resolveHostMcpTaskContext(hostMcpTaskContext, rest.deviceAssertionReplay);
 
   const opened = Date.now();
   const tenant = serverTenantId(productId);
@@ -138,6 +146,10 @@ export async function openEmbeddedHost(options: EmbeddedHostOptions): Promise<Em
     });
     app = new App({
       ...rest,
+      ...(taskContext === undefined ? {} : {
+        deviceAssertionReplay: taskContext.replay,
+        taskContext: { tenant, ...(taskContext.enforceStartFloor ? { issuedAfterMs: clock.now().getTime() } : {}) },
+      }),
       runs,
       core,
       stores,
