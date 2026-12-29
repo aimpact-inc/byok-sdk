@@ -1,6 +1,6 @@
 /**
- * The tool with which a Bot looks at its watches: what the Host and its MCP child have to agree on. It imports nothing of
- * the watch packages, so that `compose.ts` builds without them.
+ * The tool with which a Bot looks at its watches: what the Host and its MCP child have to agree on. It is not in
+ * `watch/`, because a product can leave that folder out, and the rest of the Host has to build without it.
  */
 import type { HostReservedToolsetConfig } from '@byok-sdk/runtime';
 

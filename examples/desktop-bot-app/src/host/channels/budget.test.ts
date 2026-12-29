@@ -10,7 +10,7 @@ import { channelProfile } from './view.ts';
 const WRITER = { id: 'writer', name: 'Writer', role: 'Writes drafts', persona: 'Short answers.', model: 'default' };
 
 describe('the budget of a topic', () => {
-  it('validates topic.setBudget params and computes 80% / 100% thresholds and per-root caps', () => {
+  it('validates topic.setBudget params and computes 80% / 100% thresholds', () => {
     expect(budgetParams({ topicId: 'topic-1', budget: 1000 })).toEqual({ topicId: 'topic-1', budget: 1000 });
     expect(budgetParams({ topicId: 'topic-1', budget: null })).toEqual({ topicId: 'topic-1', budget: null });
     for (const bad of [

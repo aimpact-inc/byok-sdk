@@ -31,7 +31,7 @@ import type { ActionGroup, ActionGroupFactory, CardFace, TaskCallers, WatchPort 
 import type { CardFailureCode, Undoability } from '../conversation/card-types.ts';
 import type { ConnectedBinding, WatchBinding, WatchBindingStore } from './binding.ts';
 import type { AskCustody } from './custody-process.ts';
-import { WATCH_LIST_TOOL, WATCH_TOOLSET_AUDIENCE, WATCH_TOOLSET_ID, type WatchListHandler, type WatchListOutcome } from './protocol.ts';
+import { WATCH_LIST_TOOL, WATCH_TOOLSET_AUDIENCE, WATCH_TOOLSET_ID, type WatchListHandler, type WatchListOutcome } from '../bots/watch-tool.ts';
 import type {
   CloudflareAuthState, CloudflareLoginEvent, CloudflareLoginState, WatchConnectionView, WatchRowView, WatchView,
 } from './types.ts';

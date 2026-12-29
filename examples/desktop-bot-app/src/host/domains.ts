@@ -81,7 +81,7 @@ import type { WidgetToolsetHandlers } from './widgets/service.ts';
 import type { SnapshotSource } from './widgets/snapshot.ts';
 import { createProductDomain } from './product/domain.ts';
 import type { ProductMethodsExtension } from './product/types.ts';
-import type { lateWatchRoute } from './watch/protocol.ts';
+import type { lateWatchRoute } from './bots/watch-tool.ts';
 
 /** Structural Cloudflare CLI readiness passed to optional plugins and daemon offers without coupling core composition to `src/watch/*`. */
 export interface HostCloudflareCliProvisioning {

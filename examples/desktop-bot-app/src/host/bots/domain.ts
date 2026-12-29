@@ -46,7 +46,7 @@ import { StandingRulesService } from '../rules/service.ts';
 import { settingsFile, settingsStore, type HostSettings } from '../settings/store.ts';
 import { type BotEntryEligibility, canBotTakeEntry, newBotDefaults, StoreConflictError } from '../store/store.ts';
 import type { TurnUsageSink } from '../usage/types.ts';
-import { WATCH_TOOLSET_ID } from '../watch/protocol.ts';
+import { WATCH_TOOLSET_ID } from './watch-tool.ts';
 import { checkExtension } from './action-registry.ts';
 import { type FullPicture, ThreadBoard } from './board.ts';
 import { type ActionGroupFactory, type EndedTurn, OWNER, type Roster } from './contract.ts';

@@ -150,6 +150,8 @@ export async function saveBotRecord(deps: BotSaveDeps, input: BotSaveInput): Pro
   if (prior && model?.resources !== true && deps.hasResources(profile.id)) {
     return { ok: false, code: 'resource_model_unsupported', message: `Model ${profile.model} cannot use this Bot's folders and files` };
   }
+  // A Bot whose model is gone keeps it until the owner chooses another one. No Bot gets such a model anew.
+  if (model === undefined && prior?.model !== profile.model) throw new Error(`Unavailable model: ${profile.model}`);
   await deps.roster.save({
     ...profile,
     ...(selected === undefined ? {} : { toolsets: selected }),
