@@ -1,7 +1,6 @@
 import { HostSurfaceItem, type HostItemRecord } from '@aimpact-inc/gen-ui-host';
 import type { Daemon } from '@byok-sdk/device';
-import { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion } from '@byok-sdk/host';
-import type { ByokServer } from '@byok-sdk/host/node';
+import { HostMcpTaskAssertionError } from '@byok-sdk/host';
 import {
   buildWidgetCatalog, CORE_WIDGET_CATALOG,
   type Catalog, type ModelArgs, type WidgetDomainAssembly, type WidgetItemId,
@@ -9,12 +8,12 @@ import {
 import { translateWidget } from '../../widgets/translate.ts';
 import type { RenderWidgetResult, ReportToolOutcome, ToolOutcome, WidgetOutcome } from '../../widgets/types.ts';
 import { validateSnapshot, validateWidgetArgs } from '../../widgets/validate.ts';
+import type { Caller, TaskCallers } from '../bots/contract.ts';
 import { DEFAULT_GENUI_RUNTIME, TASK_OBSERVATION_SOURCE, type GenUiRuntime } from '../genui/config.ts';
 import { widgetRefusal } from '../genui/errors.ts';
-import type { Conversation } from '../k8/conversation.ts';
 import type { ReportToolRead } from '../reports/service.ts';
 import { refuseCall, widgetTaskInactive, type HostStore } from '../store/store.ts';
-import type { AdmittedWidget, ReportWriteResult, WidgetCaller } from '../store/types.ts';
+import type { AdmittedWidget, ReportWriteResult } from '../store/types.ts';
 import { WIDGET_TOOL_ROUTES, WIDGET_TOOLSET_AUDIENCE, WIDGET_TOOLSET_ID, type WidgetToolRoute } from './protocol.ts';
 import { type SnapshotSource, resolveSnapshot, snapshotRefUnavailable, snapshotRefUnresolved } from './snapshot.ts';
 
@@ -58,7 +57,7 @@ export function admitWidget(args: ModelArgs, snapshot: unknown, options?: Widget
  */
 export function writeRenderedWidget(
   store: Pick<HostStore, 'writeWidget'>,
-  caller: WidgetCaller,
+  caller: Caller,
   args: ModelArgs,
   result?: unknown,
   options?: WidgetRuntimeOptions,
@@ -78,8 +77,8 @@ const refused = (status: number, error: string): Response => Response.json({ err
 export type WidgetToolsetHandlers = Readonly<Record<WidgetToolRoute, WidgetHandler>>;
 
 /**
- * The widget toolset's routes on the loopback listener. The k8 domain binds
- * their handlers once the conversation is open. Until then, they answer 503 at once: the listener waits for its
+ * The widget toolset's routes on the loopback listener. Their handlers are bound
+ * once the Bots are open. Until then, they answer 503 at once: the listener waits for its
  * requests when it closes, so a waiting one could block the cleanup of a failed start.
  */
 export function lateWidgetRoute(): { readonly matches: (request: Request) => boolean; readonly handle: WidgetHandler; bind(handlers: WidgetToolsetHandlers): void } {
@@ -107,15 +106,12 @@ export interface WidgetServiceOptions {
   readonly snapshotSources?: readonly SnapshotSource[] | undefined;
   readonly genui?: GenUiRuntime | undefined;
   readonly widgetAssemblies?: readonly WidgetDomainAssembly[] | undefined;
-  readonly server: ByokServer;
+  readonly callers: TaskCallers;
   readonly daemon: Pick<Daemon, 'readTaskMcpObservations' | 'waitForTaskMcpObservations'>;
-  /** The listener's URL. Its origin is the issuer of every accepted assertion. */
-  readonly serverUrl: string;
-  readonly conversation: Pick<Conversation, 'widgetCaller'>;
   readonly store: Pick<HostStore, 'writeWidget'>;
-  readonly composeReport: (args: unknown, caller: WidgetCaller) => ReportToolOutcome<ReportWriteResult>;
-  readonly patchReport: (args: unknown, caller: WidgetCaller) => ReportToolOutcome<ReportWriteResult>;
-  readonly readReport: (args: unknown, caller: WidgetCaller) => ReportToolOutcome<ReportToolRead>;
+  readonly composeReport: (args: unknown, caller: Caller) => ReportToolOutcome<ReportWriteResult>;
+  readonly patchReport: (args: unknown, caller: Caller) => ReportToolOutcome<ReportWriteResult>;
+  readonly readReport: (args: unknown, caller: Caller) => ReportToolOutcome<ReportToolRead>;
   readonly changed: () => void;
   /** Aborts when the Host starts to shut down, which can be long before `close()`. */
   readonly shutdownSignal?: AbortSignal | undefined;
@@ -161,7 +157,7 @@ export class WidgetService {
     return call.finally(() => this.#calls.delete(call));
   }
 
-  /** Refuses new calls and waits for the admitted ones, so the conversation and the store can close after it. */
+  /** Refuses new calls and waits for the admitted ones, so the store can close after it. */
   async close(): Promise<void> {
     this.#closing = true;
     await Promise.all(this.#calls);
@@ -182,24 +178,13 @@ export class WidgetService {
     return Response.json(outcome);
   }
 
-  /** The task and Agent of a call: one new assertion, spent once. */
-  #verify(envelope: Envelope) {
-    const { server, serverUrl } = this.#options;
-    return verifyHostMcpTaskAssertion(server, {
-      assertion: envelope.assertion, issuer: new URL(serverUrl).origin, audience: WIDGET_TOOLSET_AUDIENCE, toolset: WIDGET_TOOLSET_ID,
-    });
+  #verify({ assertion }: Envelope) {
+    return this.#options.callers.verify({ assertion, audience: WIDGET_TOOLSET_AUDIENCE, toolset: WIDGET_TOOLSET_ID });
   }
 
-  /**
-   * After the assertion and attempt read, report operations run in one synchronous step.
-   */
-  async #reportCall<T>(envelope: Envelope, run: (args: unknown, caller: WidgetCaller) => ReportToolOutcome<T>): Promise<ReportToolOutcome<T>> {
-    const { server, conversation } = this.#options;
-    const { taskId, agentRef } = await this.#verify(envelope);
-    const caller = conversation.widgetCaller(taskId, agentRef);
-    const attempt = await server.tasks.attempt(taskId);
-    if (!attempt || attempt.cancellation !== undefined || (attempt.status !== 'claimed' && attempt.status !== 'running')) return widgetTaskInactive();
-    return run(envelope.arguments, caller);
+  async #reportCall<T>(envelope: Envelope, run: (args: unknown, caller: Caller) => ReportToolOutcome<T>): Promise<ReportToolOutcome<T>> {
+    const { caller } = await this.#verify(envelope);
+    return caller === null ? widgetTaskInactive() : run(envelope.arguments, caller);
   }
 
   async #render(envelope: Envelope): Promise<WidgetOutcome<RenderWidgetResult>> {
@@ -212,23 +197,21 @@ export class WidgetService {
   }
 
   async #renderChecked(envelope: Envelope): Promise<WidgetOutcome<RenderWidgetResult>> {
-    const { server, conversation, store, daemon, shutdownSignal } = this.#options;
-    const { taskId, agentRef } = await this.#verify(envelope);
+    const { callers, store, daemon, shutdownSignal } = this.#options;
+    const { taskId, agent, caller: first } = await this.#verify(envelope);
     const args = validateWidgetArgs(envelope.arguments, this.#catalog);
     if (!args.ok) return args;
-    const caller = conversation.widgetCaller(taskId, agentRef);
+    let caller = first;
     let waitSignal: AbortSignal | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       for (;;) {
-        const attempt = await server.tasks.attempt(taskId);
-        if (!attempt || attempt.cancellation !== undefined || (attempt.status !== 'claimed' && attempt.status !== 'running')) return widgetTaskInactive();
+        // From here to the write nothing waits, so the caller and the data tool results still hold when it is written.
+        if (caller === null) return widgetTaskInactive();
         if (!('snapshotRef' in args.value)) return writeRenderedWidget(store, caller, args.value, undefined, this.#runtimeOptions);
-        if (!caller.activeTurn()) return widgetTaskInactive();
         if (shutdownSignal?.aborted) return snapshotRefUnavailable();
         if (waitSignal?.aborted) return snapshotRefUnresolved();
 
-        // Keep the final index read and the store's transactional K8 check and write in one synchronous step.
         const snapshot = resolveSnapshot(daemon.readTaskMcpObservations(taskId), args.value.snapshotRef, taskId, this.#sources);
         if (!('afterRevision' in snapshot)) {
           if (!snapshot.ok) return snapshot;
@@ -247,6 +230,7 @@ export class WidgetService {
         } catch (error) {
           if (!waitSignal.aborted || error !== waitSignal.reason) throw error;
         }
+        caller = await callers.running(taskId, agent);
       }
     } finally {
       if (timer !== undefined) clearTimeout(timer);
