@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { canonical, runId } from '@byok-sdk/kernel';
 import { expect, it } from 'vitest';
+import { freeze, numberOf, walk } from '../__tests__/support/walk.js';
 import { DEVICES, NOW, NO_REACH, OWNER, type Step, type World, after, commandOf, ended, found, newWorld } from '../__tests__/support/world.js';
 import type { TurnId } from '../ids.js';
 import {
@@ -62,48 +63,40 @@ it.each<[string, 'main' | 'owner' | 'routine', Bounds, readonly string[]]>([
     { turns: 2, runs: 2, devices: 1, steps: ['send', 'start', 'succeed', 'fail', 'view', 'review', 'close', 'close_idle', 'reopen'] }, EVERY_STATUS,
   ],
 ])('keeps the rules in every state of %s', (_, kind, bounds, statuses) => {
-  expect(walk(newWorld(kind), bounds)).toEqual(statuses);
+  expect(statusesFrom(newWorld(kind), bounds)).toEqual(statuses);
 });
 
-function walk(world: World, bounds: Bounds): readonly string[] {
-  const first: State = { world: freeze(world), messages: 0, sessions: [], forgotten: [] };
-  const seen = new Set([keyOf(first)]);
-  const open = [first];
+/** Every status that the thread has on the way. */
+function statusesFrom(world: World, bounds: Bounds): readonly string[] {
   const statuses = new Set<string>();
-  for (let state = open.pop(); state; state = open.pop()) {
+  const first: State = { world: freeze(world), messages: 0, sessions: [], forgotten: [] };
+  walk(first, keyOf, state => {
     checkState(state);
     statuses.add(threadStatus(state.world.thread).kind);
-    for (const [now, step] of stepsFrom(state, bounds)) {
-      const decision = tried(state.world, step, now);
-      if (step.kind === 'cancel') checkCancel(state.world, step.turn, decision);
-      if (!decision) continue;
-      const next = afterStep(state, step, freeze(decision));
-      if (settles(step)) assert.notEqual(tried(next.world, step, now)?.kind, 'commit', step.kind);
-      const key = keyOf(next);
-      if (!seen.has(key)) open.push(next);
-      seen.add(key);
-    }
-  }
+    return stepsFrom(state, bounds).flatMap(([now, step]) => afterEach(state, step, now));
+  });
   return [...statuses].sort();
 }
 
-const keys = new WeakMap<object, string>();
+/** The state after the step, or none when the rules refuse it. */
+function afterEach(state: State, step: Step, now: number): readonly State[] {
+  const decision = tried(state.world, step, now);
+  if (step.kind === 'cancel') checkCancel(state.world, step.turn, decision);
+  if (!decision) return [];
+  const next = afterStep(state, step, freeze(decision));
+  if (settles(step)) assert.notEqual(tried(next.world, step, now)?.kind, 'commit', step.kind);
+  return [next];
+}
 
-/** The same text for equal states. Most states share most of their rows, so each row is written once. */
 function keyOf({ world, messages, sessions, forgotten }: State): string {
   const rows = [world.bot, world.thread, world.workers, ...world.devices, ...[world.turns, world.ends, world.roots].flatMap(Object.values)];
-  const texts = rows.map((row: object) => {
-    const text = keys.get(row) ?? canonical(row);
-    keys.set(row, text);
-    return text;
-  });
-  return canonical([...texts, world.runs, messages, sessions, forgotten]);
+  return canonical([...rows.map(numberOf), world.runs, messages, sessions, forgotten]);
 }
 
 /** `null` when the rules refuse the step. */
 function tried(world: World, step: Step, now: number): Decision | null {
   try {
-    return decide(commandOf(world, step, now), now);
+    return decide(freeze(commandOf(world, step, now)), now);
   } catch (error) {
     if (error instanceof Refused) return null;
     throw error;
@@ -339,12 +332,4 @@ function checkLateRun({ bot, thread, roots, turns, workers, devices: [device] }:
   const end = decide({ kind: 'end', bot, thread, root, workers, device, run, turn, owner: OWNER, rules: [], reach: NO_REACH, report }, NOW);
   assert.equal(end.kind, 'unchanged');
   assert.equal(decide({ kind: 'claimed', thread, root, run }, NOW).kind, 'unchanged');
-}
-
-function freeze<T>(value: T): T {
-  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    Object.values(value).forEach(freeze);
-  }
-  return value;
 }
