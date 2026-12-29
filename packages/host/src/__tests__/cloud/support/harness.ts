@@ -1,16 +1,6 @@
 /**
- * Test support for the cloud handler suites.
- *
- * Two things this file is allowed to do that the shipped source is not: import
- * `node:crypto` (a device's private key lives on a real machine, and the tests
- * play that role) and read the source tree. The shipped source's freedom from
- * both is what `constraints.test.ts` asserts.
- *
- * Requests go straight through `cloud.fetch` — no HTTP server. The handlers
- * are WHATWG fetch handlers, so a `Request` in and a `Response` out is the
- * whole contract; the end-to-end proof that a REAL daemon over a REAL socket
- * cannot tell this from `@byok-sdk/server` lives in
- * `packages/client/src/__tests__/real-cloud-longpoll.test.ts`.
+ * Test support for the suites of `App`. Requests go straight through `app.fetch`, without an HTTP server: a
+ * `Request` in and a `Response` out is the whole contract. `node:crypto` plays the machine of the device here.
  */
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -29,17 +19,9 @@ import {
 } from '@byok-sdk/wire';
 import { pairDeviceDigest } from '@byok-sdk/wire';
 import { EventsPollResponseSchema } from '@byok-sdk/wire/internal';
-import { createInProcessMailboxWake } from '@byok-sdk/store';
 import type { Work } from '../../../runs/work.js';
 import { NONCE_SIGNING_DOMAIN } from '../../../auth/verify';
-import {
-  type SqliteApp,
-  type SqliteAppOptions,
-  type SqliteByokCloud,
-  type SqliteByokCloudOptions,
-  createSqliteApp,
-  createSqliteByokCloud,
-} from './sqlite-cloud';
+import { type SqliteApp, type SqliteAppOptions, createSqliteApp } from './sqlite-cloud';
 
 export const TENANT_A = tenantId('tenant-a');
 export const TENANT_B = tenantId('tenant-b');
@@ -92,8 +74,7 @@ export interface PairedDevice {
   readonly authorization: { readonly authorization: string };
 }
 
-/** What both compositions can be asked in a test. */
-interface Requests {
+export interface AppHarness extends SqliteApp {
   request(path: string, init?: RequestInit): Promise<Response>;
   json(path: string, init?: RequestInit): Promise<{ readonly status: number; readonly body: unknown }>;
   /**
@@ -105,26 +86,10 @@ interface Requests {
   pairDevice(tenant: TenantId, productId?: string, machineId?: string): Promise<PairedDevice>;
 }
 
-export type CloudHarness = SqliteByokCloud & Requests;
-export type AppHarness = SqliteApp & Requests;
-
-export function createHarness(options: SqliteByokCloudOptions = {}): CloudHarness {
-  const composition = createSqliteByokCloud({ longPollHoldMs: 20, mailboxWake: createInProcessMailboxWake({ fallbackMs: 5 }), ...options });
-  return withRequests(composition, composition.cloud);
-}
-
 export function createAppHarness(options: SqliteAppOptions = {}): AppHarness {
   const composition = createSqliteApp({ longPollHoldMs: 20, rereadMs: 5, ...options });
-  return withRequests(composition, composition.app);
-}
-
-function withRequests<T extends Pick<SqliteApp, 'core' | 'stores'>>(
-  composition: T,
-  front: Pick<SqliteApp['app'], 'fetch' | 'createPairingCode'>,
-): T & Requests {
-
   const request = (path: string, init: RequestInit = {}): Promise<Response> =>
-    Promise.resolve(front.fetch(new Request(`${CLOUD_ORIGIN}${path}`, init)));
+    Promise.resolve(composition.app.fetch(new Request(`${CLOUD_ORIGIN}${path}`, init)));
 
   return {
     ...composition,
@@ -146,7 +111,7 @@ function withRequests<T extends Pick<SqliteApp, 'core' | 'stores'>>(
         });
       }
       const keys = createDeviceKeys();
-      const pairing = await front.createPairingCode(tenant, { productId });
+      const pairing = await composition.app.createPairingCode(tenant, { productId });
       const current = machineId === undefined
         ? undefined
         : (await composition.stores.devices.list(tenant))
@@ -178,13 +143,10 @@ function withRequests<T extends Pick<SqliteApp, 'core' | 'stores'>>(
   };
 }
 
-/** The Agent of {@link offerPayload}. Wire v4 offers are Agent-bound. */
+/** The Agent of {@link offerPayload}. */
 export const TEST_AGENT_REF = { agentId: 'test-agent', profileRevision: 'rev-1' } as const;
 
-/**
- * The minimal Host Agent resume payload for `enqueueAgentOffer`. Cloud admits
- * any `sessionRef`; only a daemon checks that the session exists.
- */
+/** The least that an offer needs. The Host takes any `sessionRef`; only a daemon checks that the session exists. */
 export function offerPayload(instruction = 'do the thing') {
   return { instruction, agentRef: TEST_AGENT_REF, session: { mode: 'resume', sessionRef: 'test-session' }, target: { lane: 'auto' } } as const;
 }

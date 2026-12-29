@@ -25,6 +25,7 @@ describe('work with a prepared input', () => {
   it.each([
     ['an instruction', { instruction: 'something else' }], ['a session', { sessionRef: 'earlier' }],
     ['a session to resume', { session: { mode: 'resume', sessionRef: 'earlier' } }], ['no egress policy', { egressPolicy: undefined }],
+    ['skills', { requiredSkills: ['review'] }],
   ])('is refused with %s', async (_, more) => {
     await expect(submitRun(harness, device, 'work', { offer: { ...offer, ...more } as Work['offer'], messageContext })).rejects.toThrow();
     expect(await harness.runs.get(TENANT_A, runId('work'))).toBeNull();
