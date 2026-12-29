@@ -1,6 +1,6 @@
 /** Saving a Bot, for the editor and for the card on which a Bot proposes a new one. */
-import { type BotId, botId, DRAFT_CHOICE_VALUES_MAX, type DraftChoices } from '@byok-sdk/bot-collaboration/next';
-import { type Card, type Mode, UnfitError } from '@byok-sdk/bot-collaboration/next/rules';
+import { type BotId, botId, DRAFT_CHOICE_VALUES_MAX, type DraftChoices } from '@byok-sdk/bot-collaboration';
+import { type Card, type Mode, UnfitError } from '@byok-sdk/bot-collaboration/rules';
 import type { ActionDefinition, Call, Outcome } from '@byok-sdk/host/extensions';
 import { RequiredSkillsSchema } from '@byok-sdk/wire';
 import type { BotResourceModelRefusal, BotSkillRefusal, BotToolsetRefusal } from '../../bridge/domains/bot.ts';

@@ -21,7 +21,7 @@ tells your product about each turn that ended (`onEnded`). This is the shortest
 form of it:
 
 ```ts
-import { Dreaming, Ear, type Product, Routines, Turns, Views, botId, personId, threadId } from '@byok-sdk/bot-collaboration/next';
+import { Dreaming, Ear, type Product, Routines, Turns, Views, botId, personId, threadId } from '@byok-sdk/bot-collaboration';
 import { openPersonalHostDevice } from '@byok-sdk/cli';
 import { createBotPersonaProjection } from '@byok-sdk/device';
 import { Registry } from '@byok-sdk/host/extensions';

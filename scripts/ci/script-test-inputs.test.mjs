@@ -36,7 +36,6 @@ test('reader inventory includes copied fixtures, native identity and built cross
     ['packages/cli/upgrade-history/0.33.0-0.34.0.json', upgrade],
     ['scripts/release/upgrade-manifest/history.mjs', upgrade],
     ['api-surface/core.d.ts', upgrade],
-    ['packages/bot-collaboration/src/retention.ts', upgrade],
     ['packages/platform/native/agent-memory-fs/src/main.rs', 'scripts/release/agent-memory-helper-source.test.mjs'],
     ['packages/platform/native/agent-memory-fs/Cargo.lock', 'scripts/release/agent-memory-helper-source.test.mjs'],
     ['packages/platform/src/util/agent-memory-helper-release-pin.ts', 'scripts/release/agent-memory-helper-source.test.mjs'],

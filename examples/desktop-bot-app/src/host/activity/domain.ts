@@ -1,5 +1,5 @@
 /** The Host side of the activity bridge domain (`src/bridge/domains/activity.ts`). */
-import { BotError } from '@byok-sdk/bot-collaboration/next';
+import { BotError } from '@byok-sdk/bot-collaboration';
 import { type AttemptId, attemptId } from '@byok-sdk/kernel';
 import type { ActivityMethods } from '../../bridge/domains/activity.ts';
 import { BridgeError } from '../../bridge/protocol.ts';

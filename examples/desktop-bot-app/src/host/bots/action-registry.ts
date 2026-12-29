@@ -1,5 +1,5 @@
 /** Everything that the Bots of this app can propose. */
-import { type BotId, type DraftChoices, OfferError, Reader, cardId, checkDraft } from '@byok-sdk/bot-collaboration/next';
+import { type BotId, type DraftChoices, OfferError, Reader, cardId, checkDraft } from '@byok-sdk/bot-collaboration';
 import { type Call, type Outcome, Registry } from '@byok-sdk/host/extensions';
 import type { CardFailureCode } from '../conversation/card-types.ts';
 import type { ActionGroup, Asker } from './contract.ts';

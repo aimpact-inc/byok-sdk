@@ -6,9 +6,9 @@ import type { App, Runs, VerifyHostMcpTaskAssertionInput } from '@byok-sdk/host'
 import type { Action, Call as ActionCall } from '@byok-sdk/host/extensions';
 import type {
   BotView as PackageBotView, BotId, Call, Dreaming, DraftChoices, Routines, ThreadId, TurnId, TurnView, Turns, Views,
-} from '@byok-sdk/bot-collaboration/next';
-import { botId, personId, threadId } from '@byok-sdk/bot-collaboration/next';
-import type { Authority, Card, CardEnd, Mode, Reply, Spent, Status, Turn } from '@byok-sdk/bot-collaboration/next/rules';
+} from '@byok-sdk/bot-collaboration';
+import { botId, personId, threadId } from '@byok-sdk/bot-collaboration';
+import type { Authority, Card, CardEnd, Mode, Reply, Spent, Status, Turn } from '@byok-sdk/bot-collaboration/rules';
 import type { AgentRef, TerminalInferenceUsage } from '@byok-sdk/wire';
 import type { AttemptId, RunId, TenantId } from '@byok-sdk/kernel';
 import type { WatchMethods } from '../../bridge/domains/watch.ts';

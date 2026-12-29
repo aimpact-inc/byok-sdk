@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { describe, it } from 'vitest';
 // By its path, because that package depends on this one, and the suite is no part of what it publishes.
-import { runBotStoreRules } from '../../../bot-collaboration/src/next/store/__tests__/store-rules.js';
+import { runBotStoreRules } from '../../../bot-collaboration/src/store/__tests__/store-rules.js';
 import { createMutableClock } from '../clock.js';
 import { migrate } from '../migrate';
 import { PostgresObjectStore } from '../stores/core/objects';

@@ -77,21 +77,6 @@ export const workspaceGraph = {
       "@byok-sdk/wire"
     ]
   },
-  "examples/hosted-bot-collaboration": {
-    "name": "@byok-sdk/example-hosted-bot-collaboration",
-    "dependencies": [
-      "@byok-sdk/bot-collaboration",
-      "@byok-sdk/device",
-      "@byok-sdk/example-host-execution-core",
-      "@byok-sdk/host",
-      "@byok-sdk/kernel",
-      "@byok-sdk/platform",
-      "@byok-sdk/runtime",
-      "@byok-sdk/store",
-      "@byok-sdk/wire",
-      "@byok-sdk/worker"
-    ]
-  },
   "examples/hosted-bot-collaboration-worker": {
     "name": "@byok-sdk/example-hosted-bot-collaboration-worker",
     "dependencies": [
@@ -130,15 +115,10 @@ export const workspaceGraph = {
   "packages/bot-collaboration": {
     "name": "@byok-sdk/bot-collaboration",
     "dependencies": [
-      "@byok-sdk/device",
-      "@byok-sdk/example-host-execution-core",
       "@byok-sdk/host",
       "@byok-sdk/kernel",
-      "@byok-sdk/platform",
-      "@byok-sdk/runtime",
       "@byok-sdk/store",
-      "@byok-sdk/wire",
-      "@byok-sdk/worker"
+      "@byok-sdk/wire"
     ]
   },
   "packages/cli": {
@@ -335,7 +315,7 @@ export const familyOwners = Object.freeze({
     // #1165: service enrollment's handover on a named-pipe control endpoint.
     /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/daemon\/(?:control-server|create-daemon\/(?:control-methods|lifecycle|start-run|start))\.ts$/,
     // #738: the Agent-home file write crash test, its child process and the code it qualifies.
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:agent-home\.ts|__tests__\/(?:fixtures\/)?agent-home-write-file[^/]*)$/,
+    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:agent-home\.ts|persona\.ts|__tests__\/(?:persona\.test\.ts|(?:fixtures\/)?agent-home-write-file[^/]*))$/,
     // #1423: the file-scope guard on win32, the code it qualifies and the suites the job runs.
     /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:file-scope-[^/]+\.ts|tool-authorization\.ts|daemon\/task-runner\/file-scope-admission\.ts)$/,
     /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/__tests__\/(?:file-scope-(?:guard|policy|launch|tool-approval|discovery-tools)|pi-scoped-file-tools)\.test\.ts$/,
@@ -625,7 +605,6 @@ export const vitestTmpRootConsumers = Object.freeze([
   'examples/codex-interaction-host',
   'examples/desktop-bot-app',
   'examples/host-execution-core',
-  'examples/hosted-bot-collaboration',
   'examples/hosted-bot-collaboration-worker',
   'examples/packaging',
   'examples/service-upgrade',
@@ -815,7 +794,7 @@ export function selectImpact(paths, context = {}) {
     }
     if (path === 'examples/basic/goal-btw.test-support.ts') {
       // Shared runtime fixture is imported directly across these example suites.
-      for (const dir of ['examples/basic', 'examples/byok-mcp-server', 'examples/host-execution-core', 'packages/bot-collaboration']) dirs.add(dir);
+      for (const dir of ['examples/basic', 'examples/byok-mcp-server', 'examples/host-execution-core', 'examples/hosted-bot-collaboration-worker']) dirs.add(dir);
       continue;
     }
     if (path === 'examples/basic/clarification.ts' || path === 'examples/basic/clarification.test.ts'
@@ -849,10 +828,8 @@ export function selectImpact(paths, context = {}) {
       families.add('execution-recovery-native'); families.add('service-upgrade-smoke'); families.add('windows-client');
       continue;
     }
-    // #2704: the committed-Turn wait shared by the bot-collaboration and desktop Host timing tests.
-    if (path === 'scripts/testing/host-turn.ts') {
-      dirs.add('packages/bot-collaboration'); dirs.add('examples/desktop-bot-app'); continue;
-    }
+    // The removed wait of the old Bot tests stays an input of the PR and push that deleted it.
+    if (path === 'scripts/testing/host-turn.ts') { scripts = true; continue; }
     if (path === 'scripts/testing/desktop/notion.test.ts') {
       dirs.add('examples/desktop-bot-app'); families.add('desktop'); continue;
     }
@@ -1136,8 +1113,6 @@ export function selectImpact(paths, context = {}) {
     if (/^examples\/desktop-bot-app\/scripts\/report-checks\/(?:[a-z-]+(?:\.test)?\.(?:ts|mjs)|scenarios\.json)$/.test(path)) { dirs.add(dir); continue; }
     if (/^examples\/service-upgrade\/(?:app-installer(?:\.test)?\.ts|upgrade-smoke\.mjs)$/.test(path)) { dirs.add(dir); continue; }
     if (path === 'examples/desktop-bot-app/scripts/package/appimage-runtime-notice.txt') { dirs.add(dir); continue; }
-    // The hosted example loads the same declaration and starter operation (#3167).
-    if (/^examples\/desktop-bot-app\/extensions\/(?:preview|starter)\.ts$/.test(path)) dirs.add('examples/hosted-bot-collaboration');
     if (/^examples\/desktop-bot-app\/(?:brand\.config\.ts|extensions\/(?:host\.ts|packaging\.mjs|inspect\.ts|(?:starter|preview)(?:\.test)?\.ts)|src\/renderer\/index\.html|src\/host\/browser\/viewer\.html|src\/renderer\/(?:[^/]+\/)*[^/]+\.css|assets\/tray\/(?:[A-Za-z0-9@-]+\.png|trayTemplate\.svg)|electron-builder\.config\.mjs|scripts\/package\/[a-z0-9-]+(?:\.test)?\.(?:mjs|ts|plist))$/.test(path)) { dirs.add(dir); continue; }
     if (/^packages\/worker\/src\/__tests__\/fixtures\/pi-1\.3-trajectory\/(?:interrupted|killed|normal|tool-error)\.jsonl$/.test(path)) {
       dirs.add('packages/worker'); families.add('runtime-contract'); continue;
@@ -1182,9 +1157,8 @@ export function selectImpact(paths, context = {}) {
   // This is test coverage only, not a reverse runtime dependency.
   if (dirs.has('packages/device') || dirs.has('packages/kernel')) leafDirs.add('packages/wire');
   for (const dir of leafDirs) dirs.add(dir);
-  // #793 O5: the hosted example also runs in the dataplane job, the only job with a real Postgres.
-  // #794 D3: so does its Worker composition, which needs that Postgres and wrangler.
-  if (dirs.has('packages/store') || dirs.has('packages/conformance') || dirs.has('examples/hosted-bot-collaboration')
+  // The Worker example also runs in the dataplane job, the only job with a real Postgres, which it needs.
+  if (dirs.has('packages/store') || dirs.has('packages/conformance')
     || dirs.has('examples/hosted-bot-collaboration-worker')) families.add('dataplane');
   if (fullMatrixReason) for (const family of knownFamilies) families.add(family);
   const checks = scriptChecksForPaths([...files]);

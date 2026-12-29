@@ -6,7 +6,7 @@
  * {@link BotsDomain.start} lets the Bots work when everything else is there.
  */
 import { hostname } from 'node:os';
-import { botId } from '@byok-sdk/bot-collaboration/next';
+import { botId } from '@byok-sdk/bot-collaboration';
 import { hash } from '@byok-sdk/kernel';
 import { serverTenantId } from '@byok-sdk/store/sqlite';
 import brand from '../../../brand.config.ts';

@@ -1,5 +1,5 @@
 /** Which turn is behind a task of the device: see `TaskCallers`. */
-import { BotError } from '@byok-sdk/bot-collaboration/next';
+import { BotError } from '@byok-sdk/bot-collaboration';
 import type { App } from '@byok-sdk/host';
 import { attemptId } from '@byok-sdk/kernel';
 import type { AgentRef } from '@byok-sdk/wire';

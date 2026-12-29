@@ -1,6 +1,6 @@
 /** Tells the app of each turn that ended, and remembers what it wants to know of it later. */
-import type { ThreadId, TurnView } from '@byok-sdk/bot-collaboration/next';
-import { type Thread, queueOf } from '@byok-sdk/bot-collaboration/next/rules';
+import type { ThreadId, TurnView } from '@byok-sdk/bot-collaboration';
+import { type Thread, queueOf } from '@byok-sdk/bot-collaboration/rules';
 import type { DeviceTerminal } from '@byok-sdk/host';
 import type { AttemptId } from '@byok-sdk/kernel';
 import type { TerminalInferenceUsage } from '@byok-sdk/wire';

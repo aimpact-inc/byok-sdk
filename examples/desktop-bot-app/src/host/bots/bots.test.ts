@@ -2,8 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { RunStore } from '@byok-sdk/store';
 import { attemptId } from '@byok-sdk/kernel';
-import { type ThreadId, botId, threadId, turnId } from '@byok-sdk/bot-collaboration/next';
-import { DEFAULT_LIMITS, asksOf } from '@byok-sdk/bot-collaboration/next/rules';
+import { type ThreadId, botId, threadId, turnId } from '@byok-sdk/bot-collaboration';
+import { DEFAULT_LIMITS, asksOf } from '@byok-sdk/bot-collaboration/rules';
 import { BotsStage, greeting } from '../../test/bots-stage.test-support.ts';
 import { modelCatalog } from '../conversation/catalog.ts';
 import type { ProviderConfiguration } from '../settings/types.ts';

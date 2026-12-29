@@ -3,8 +3,8 @@
  * and the times that he saw and for the account and the scope that he saw. Every tool call asks again.
  */
 import { createHash } from 'node:crypto';
-import { type Cursor, type RoutineView as RoutineRow, BotError, botId as toBotId, threadId } from '@byok-sdk/bot-collaboration/next';
-import type { Routine } from '@byok-sdk/bot-collaboration/next/rules';
+import { type Cursor, type RoutineView as RoutineRow, BotError, botId as toBotId, threadId } from '@byok-sdk/bot-collaboration';
+import type { Routine } from '@byok-sdk/bot-collaboration/rules';
 import type { HostConfirmableActionDeclaration, HostMcpToolAuthorizer, HostReadOperationDeclaration } from '@byok-sdk/device';
 import type {
   HostMcpToolRule,

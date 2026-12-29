@@ -2,8 +2,8 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { type ThreadId, botId, threadId } from '@byok-sdk/bot-collaboration/next';
-import { asksOf } from '@byok-sdk/bot-collaboration/next/rules';
+import { type ThreadId, botId, threadId } from '@byok-sdk/bot-collaboration';
+import { asksOf } from '@byok-sdk/bot-collaboration/rules';
 import { MOST_RESIDENT_BYTES } from '@byok-sdk/wire';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BotsStage, greeting } from '../../test/bots-stage.test-support.ts';

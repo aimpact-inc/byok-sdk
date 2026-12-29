@@ -9,8 +9,8 @@
  * `store.sqlite` has the posts, and the Host has what the Bots answered. A post is written first and then sent. A turn
  * has an id that follows from its post, so sending a post again never starts it twice.
  */
-import { type BotId, type Page, type ThreadId, type TurnView, type Which, botId, turnId } from '@byok-sdk/bot-collaboration/next';
-import { DIRECT_OWNER, type Thread, threadStatus, toTitle } from '@byok-sdk/bot-collaboration/next/rules';
+import { type BotId, type Page, type ThreadId, type TurnView, type Which, botId, turnId } from '@byok-sdk/bot-collaboration';
+import { DIRECT_OWNER, type Thread, threadStatus, toTitle } from '@byok-sdk/bot-collaboration/rules';
 import type { MethodHandlers } from '../../bridge/domain.ts';
 import type { ChannelMethods } from '../../bridge/domains/channel.ts';
 import type { TopicMethods } from '../../bridge/domains/topic.ts';

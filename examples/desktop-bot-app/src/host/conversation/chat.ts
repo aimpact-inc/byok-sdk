@@ -1,6 +1,6 @@
 /** Makes the rows of one chat from the turns of its thread. `view.ts` has the types that the window gets. */
-import type { CardView as PackageCardView, QuestionView, TurnView } from '@byok-sdk/bot-collaboration/next';
-import { type Queued, type Step, type Thread, asksOf, queueOf } from '@byok-sdk/bot-collaboration/next/rules';
+import type { CardView as PackageCardView, QuestionView, TurnView } from '@byok-sdk/bot-collaboration';
+import { type Queued, type Step, type Thread, asksOf, queueOf } from '@byok-sdk/bot-collaboration/rules';
 import type { ReportViewItem, WidgetViewItem } from '../genui/wire.ts';
 import { newestFirst } from '../threads/artifacts.ts';
 import type { ThreadSummary, TurnConclusion } from '../threads/project.ts';

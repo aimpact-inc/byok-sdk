@@ -5,7 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 import type { AttemptId } from '@byok-sdk/kernel';
-import type { TurnId } from '@byok-sdk/bot-collaboration/next';
+import type { TurnId } from '@byok-sdk/bot-collaboration';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { mainThread } from './host-scopes';
 import { until } from './substrate.test-support';

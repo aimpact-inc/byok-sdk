@@ -17,7 +17,7 @@ import { type AttemptId, type TenantId, tenantId } from '@byok-sdk/kernel';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import type * as runtime from '@byok-sdk/runtime';
 import * as runtimeAdapters from '@byok-sdk/worker';
-import { type TurnId, turnId } from '@byok-sdk/bot-collaboration/next';
+import { type TurnId, turnId } from '@byok-sdk/bot-collaboration';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createTestKeychain } from '../../../scripts/testing/macos-keychain.mjs';
 import { runDeviceRunner, runnerCommand, runnerOptions } from './device-runner.js';

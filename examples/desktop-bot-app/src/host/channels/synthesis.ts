@@ -2,7 +2,7 @@
  * What follows from the answers in a topic: the calls of other Bots, one summary when several Bots have worked for a post,
  * and one check of the result of a pinned topic. Everything here is computed from what is written, and nothing waits.
  */
-import { type TurnId, type TurnView, turnId } from '@byok-sdk/bot-collaboration/next';
+import { type TurnId, type TurnView, turnId } from '@byok-sdk/bot-collaboration';
 import { splitReply } from '../conversation/next-prompt.ts';
 import type { BotRow, ChannelProfile, TopicPostRecord, TopicRow } from '../store/types.ts';
 

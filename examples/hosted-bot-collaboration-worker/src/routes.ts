@@ -4,8 +4,8 @@
  * Everything below `/host/` is `POST` with a JSON object. The owner has the session token of his scope as bearer token, and
  * the operator has `HOST_ADMIN_TOKEN`.
  */
-import { BotError, type TurnId, cardId, threadId, turnId } from '@byok-sdk/bot-collaboration/next';
-import { DEFAULT_COALESCE, UnfitError } from '@byok-sdk/bot-collaboration/next/rules';
+import { BotError, type TurnId, cardId, threadId, turnId } from '@byok-sdk/bot-collaboration';
+import { DEFAULT_COALESCE, UnfitError } from '@byok-sdk/bot-collaboration/rules';
 import { ByokCoreError, type TenantId, tenantId } from '@byok-sdk/kernel';
 import { releaseAfterBody } from './body-lifetime';
 import { type Seams, onHost, passAfter, ringBy } from './clock';

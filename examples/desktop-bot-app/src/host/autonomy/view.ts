@@ -1,4 +1,4 @@
-import type { Mode, TurnEnd } from '@byok-sdk/bot-collaboration/next/rules';
+import type { Mode, TurnEnd } from '@byok-sdk/bot-collaboration/rules';
 import type { RoutineScheduleFields } from '@byok-sdk/wire';
 import { BridgeError } from '../../bridge/protocol.ts';
 
@@ -17,7 +17,7 @@ export interface BotAutonomyView {
   readonly suggested: readonly SuggestionView[];
 }
 
-/** What this file reads of a `TurnView`. The window imports the file, so it takes types only from `next/rules`. */
+/** What this file reads of a `TurnView`. The window imports the file, so it takes types only from the entry `./rules`. */
 type Observed = { readonly end: TurnEnd | null };
 
 /** What the Bot would have done in one turn, the last first. A changed routine is no suggestion: the routine stays as the owner knows it. */

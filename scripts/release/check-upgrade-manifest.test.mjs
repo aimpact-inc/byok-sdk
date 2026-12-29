@@ -61,7 +61,6 @@ function fixture(t) {
   copy('api-surface');
   for (const pkg of publicPackageDirectories(repo)) copy(`packages/${pkg}/package.json`);
   for (const store of STORES) copy(store.source);
-  copy('packages/bot-collaboration/src/compaction.ts');
   copy('packages/store/src/stores/sqlite/schema.ts');
   for (const protocol of INTERPROCESS_PROTOCOLS) copy(protocol.source);
   copy('packages/device/src');

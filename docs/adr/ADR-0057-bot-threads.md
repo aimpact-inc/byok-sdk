@@ -22,6 +22,7 @@ appliesTo:
 > - **消息合并（规则 2、3）**：合并键移除 `configKey`（模型/profile 变更不再切分已开批次），字节上限仅计正文 UTF-8 字节数。
 > - **取消、停用与主线程续接（规则 4、5、14、16）**：取消未开始的 Turn 保留线程之前的 `Thread.last` 事实；停用/归档 Bot（`SetStanding`/`BotStopped`）同时中止运行中的 Run 并推进 `Bot::clock`；主线程支持 `Setup::can_resume` 与显式 `clearContext`（清上下文不丢未决卡片、问题与线程）。
 > - **权限层级、回报、续跑与重新排队（规则 15、17、18；修正 #10、#13、#18、#19）**：`Authority` 扩展为 `'outside' < 'bot' < 'owner'`，`'outside'` 权限 Turn 仅可回复或 `ask_user`；保留 `resolve_thread` 显式拒绝（`not_own_thread`）与 `consumeRootReports`；卡片结算/取消/拒绝与 `action_result` Turn 合并为单次提交并移除 `decisionReported`；保留每线程 4 次与每 root 16 次两项 `continue_thread` 上限并移除冗余存储字段 `Budget.continuation`；`ThreadReport` 仅存 `turnId` 与结构事实（读取时按需渲染摘要），`Budget.ofMain` 仅对主线程派生工作回传 3 秒去抖回报；`Report::NotStarted` 在队头重试一次后转为 `Declined`；`forward` 通过 `Receipt` 去重；`wouldDo` 拒绝并入 `TurnEnd`。
+> **修订**（2026-12-29，[ADR-0094](ADR-0094-align-with-rust.md) 第 1 节第 7 条）：线程和回合的规则、上限、状态和存储改用 Rust 版。冲突时以 [spec 的 K8 Bot threads](../spec.md#k8-bot-threads-2712) 为准。
 
 ## 1. 背景与目标模型
 

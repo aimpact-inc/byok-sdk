@@ -1,6 +1,6 @@
 /** Writes the Bots: into `store.sqlite`, and what the Host needs of them into its file. */
-import { type BotId, type Profile, botId } from '@byok-sdk/bot-collaboration/next';
-import { type Mode, UnfitError } from '@byok-sdk/bot-collaboration/next/rules';
+import { type BotId, type Profile, botId } from '@byok-sdk/bot-collaboration';
+import { type Mode, UnfitError } from '@byok-sdk/bot-collaboration/rules';
 import type { HostStore } from '../store/store.ts';
 import type { BotProfile, BotRow } from '../store/types.ts';
 import { type BotsHost, OWNER, type Roster, mainThread } from './contract.ts';

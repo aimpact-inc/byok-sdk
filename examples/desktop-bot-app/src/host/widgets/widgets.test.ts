@@ -17,7 +17,7 @@ import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import * as sdkHost from '@byok-sdk/host';
 import * as sdkServer from '@byok-sdk/host/node';
 import { DEFAULT_MAX_INLINE_EVENT_BYTES } from '@byok-sdk/wire';
-import { botId } from '@byok-sdk/bot-collaboration/next';
+import { botId } from '@byok-sdk/bot-collaboration';
 import { testCaller } from '../../test/report-store.test-support.ts';
 import { DesktopResultRuntime } from '../../test/result-runtime.test-support.ts';
 import { widgetTestLaunch, widgetTestServer } from '../../test/widget-server.test-support.ts';

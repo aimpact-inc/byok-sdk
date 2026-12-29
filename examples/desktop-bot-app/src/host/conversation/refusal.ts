@@ -1,6 +1,6 @@
 /** How the Host says no to a command of the owner, as the window reads it. */
-import { BotError } from '@byok-sdk/bot-collaboration/next';
-import { type Refusal, UnfitError } from '@byok-sdk/bot-collaboration/next/rules';
+import { BotError } from '@byok-sdk/bot-collaboration';
+import { type Refusal, UnfitError } from '@byok-sdk/bot-collaboration/rules';
 import type { ThreadRefusalCode } from '../../bridge/domains/thread.ts';
 import { BridgeError } from '../../bridge/protocol.ts';
 

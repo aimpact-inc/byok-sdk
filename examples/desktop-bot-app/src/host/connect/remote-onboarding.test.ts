@@ -17,8 +17,8 @@ import {
   verifyPairingConfirmation,
 } from '@byok-sdk/wire/direct-channel';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
-import { botId, cardId, personId, threadId, turnId, type CardView } from '@byok-sdk/bot-collaboration/next';
-import { DIRECT_OWNER } from '@byok-sdk/bot-collaboration/next/rules';
+import { botId, cardId, personId, threadId, turnId, type CardView } from '@byok-sdk/bot-collaboration';
+import { DIRECT_OWNER } from '@byok-sdk/bot-collaboration/rules';
 import type { Outcome } from '@byok-sdk/host/extensions';
 import { tenantId } from '@byok-sdk/kernel';
 import { composeHost, type HostCompositionOptions } from '../compose.ts';
