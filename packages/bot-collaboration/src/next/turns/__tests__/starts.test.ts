@@ -73,6 +73,23 @@ describe('a place', () => {
   });
 });
 
+it('a run of the product in the lane of a thread is told as the reason why its turn does not start', async () => {
+  stage = await Stage.open();
+  const work = await stage.worker();
+  await stage.completes(work, 'done');
+  const [thread] = await stage.open();
+  if (!thread) throw new Error('No thread is open');
+  await stage.host.runs.submit(TENANT, {
+    run: runId('foreign'), installation: stage.device, offer: work.offer, home: { access: 'reader', lane: thread.id }, wait: 1_000n,
+    retry: { delays: [], failures: false },
+  }, stage.now);
+  await stage.says('more', { thread: thread.id });
+  expect((await stage.turns.advance(stage.now)).failed).toMatchObject([{ what: `thread ${thread.id}`, error: { refusal: 'thread_busy' } }]);
+  stage.clock.advance(1_000);
+  await stage.host.runs.advance(stage.now);
+  expect((await stage.workerOffer()).text).toContain('more');
+});
+
 describe('what the product read for its answer', () => {
   const SETTINGS = { area: 'product', key: 'settings' };
   const read = async () => (await stage.host.stores.runs.loadRow(TENANT, SETTINGS.area, SETTINGS.key))?.revision ?? null;
