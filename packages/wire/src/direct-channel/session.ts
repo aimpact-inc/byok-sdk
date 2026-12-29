@@ -833,7 +833,8 @@ export class HostSession {
     if (fence.status === 'revoked') requireTime(fence.revokedAtMs, 'revokedAtMs');
     return this.#step<'awaiting_registration', ConfirmAnswer>('awaiting_registration', async ({ handshake }) => {
       const { phoneId, sessionId, nonces, secrets } = handshake;
-      if (fence.status === 'refused') throw hostRejection();
+      // Without types a caller can forget to await its registration, and a promise has no status.
+      if (fence.status !== 'registered' && fence.status !== 'revoked') throw hostRejection();
       if (fence.status === 'revoked') {
         const message = await revocationNotice(this.#keys, phoneId, { kind: 'handshake', nonces }, fence.revokedAtMs);
         wipeSessionSecrets(secrets);
