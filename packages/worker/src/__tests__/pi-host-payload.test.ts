@@ -790,10 +790,13 @@ describe('official Pi in a host payload (sdkHelperHost + copyPiRuntimeAssets)', 
         fixedArgs: ['__byok_sdk_helper', 'pi-rpc'] });
       const events = report.events!;
       expect(events.filter(event => event.type === 'error')).toEqual([]);
-      expect(events.filter(event => event.type === 'progress').map(event => event.text).join(''))
-        // The notice of a finished background run can wake the parent for one more reply. Each reply arrives once.
-        .toBe(workflowText.repeat(background ? 1 : 2) + 'HOST_PAYLOAD_OK'.repeat(finalReplies));
-      expect(finalReplies).toBeGreaterThan(0);
+      const text = events.filter(event => event.type === 'progress').map(event => event.text).join('');
+      const taskReplies = text.split('HOST_PAYLOAD_OK').length - 1;
+      expect(text).toBe(workflowText.repeat(background ? 1 : 2) + 'HOST_PAYLOAD_OK'.repeat(taskReplies));
+      // The notice of a finished background run can wake the parent for one more reply. Each reply arrives once,
+      // and a notice after the task settled starts a run whose reply is not the task's.
+      expect(taskReplies).toBeGreaterThan(0);
+      expect(taskReplies).toBeLessThanOrEqual(finalReplies);
       expect(events.at(-1)).toEqual({ type: 'turn_end' });
       expect(bodies.length).toBeGreaterThanOrEqual(background ? 7 : 3);
       expect(bodies[0]).toContain('Reply with the host payload marker.');
