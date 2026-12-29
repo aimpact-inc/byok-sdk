@@ -1,5 +1,4 @@
 import { createTestDeviceStore } from './fixtures/device-credentials';
-import { createInProcessMailboxWake } from '@byok-sdk/store';
 import { createPublicKey, generateKeyPairSync, verify } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import type { Server as HttpServer } from 'node:http';
@@ -17,7 +16,7 @@ import {
   DEVICE_IDENTITY_PROOF_KEY_ID,
 } from '../../../host/src/auth/plane.js';
 import { tenantId } from '@byok-sdk/kernel';
-import { createSqliteByokCloud, type SqliteByokCloud } from '../../../host/src/__tests__/cloud/support/sqlite-cloud';
+import { createSqliteApp, type SqliteApp } from '../../../host/src/__tests__/cloud/support/sqlite-cloud';
 import {
   type DeviceProofRequest,
   DeviceProofSignerError,
@@ -54,14 +53,14 @@ async function tmpDir(prefix: string): Promise<string> {
 }
 
 interface HostedCloud {
-  readonly hosted: SqliteByokCloud;
+  readonly hosted: SqliteApp;
   readonly url: string;
 }
 
 async function startCloud(): Promise<HostedCloud> {
-  const hosted = createSqliteByokCloud({ longPollHoldMs: 50, mailboxWake: createInProcessMailboxWake({ fallbackMs: 10 }) });
+  const hosted = createSqliteApp({ longPollHoldMs: 50, rereadMs: 10 });
   const server = await new Promise<{ http: HttpServer; url: string }>((resolve) => {
-    const http = serve({ fetch: (request: Request) => hosted.cloud.fetch(request), port: 0, hostname: '127.0.0.1' }, (info) => {
+    const http = serve({ fetch: (request: Request) => hosted.app.fetch(request), port: 0, hostname: '127.0.0.1' }, (info) => {
       resolve({ http: http as unknown as HttpServer, url: `http://127.0.0.1:${info.port}` });
     });
   });
@@ -73,7 +72,7 @@ async function startCloud(): Promise<HostedCloud> {
 }
 
 async function pairAgainst(cloud: HostedCloud, storeDir: string): Promise<DeviceRecord> {
-  const code = await cloud.hosted.cloud.createPairingCode(tenantId(TENANT), { productId: PRODUCT });
+  const code = await cloud.hosted.app.createPairingCode(tenantId(TENANT), { productId: PRODUCT });
   const auth = new AuthManager({ serverUrl: cloud.url, store: createTestDeviceStore(storeDir, undefined, PRODUCT) });
   const record = await auth.pair(code.code);
   await auth.stop();

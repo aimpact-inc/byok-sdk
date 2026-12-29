@@ -9,6 +9,7 @@ import { DeviceRevokedError } from '../daemon/auth-manager';
 import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
 import { PresencePublisher } from '../daemon/presence-publisher';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { agentWork, now, submitAgentRun, waitForConclusion } from './fixtures/agent-run';
 import { startRealCloud, type RealCloudHandle } from './fixtures/real-cloud';
 import { TestServer } from './fixtures/test-server';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
@@ -16,8 +17,6 @@ import { AgyAdapter } from '@byok-sdk/worker/agy';
 import { GrokAdapter } from '@byok-sdk/worker/grok';
 import { OpenCodeAdapter } from '@byok-sdk/worker/opencode';
 import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
-import { AgentExecutionInputSchema } from '@byok-sdk/host';
-import { freshTestAgentRef } from './fixtures/test-agent';
 
 async function tmpDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
@@ -335,12 +334,12 @@ describe('PresencePublisher', () => {
 });
 
 /**
- * The wiring, against the real `@byok-sdk/cloud` composition: whether the
+ * The wiring, against a real Host: whether the
  * daemon publishes at all is decided by the deployment's declaration and
  * nothing else (ADR-010), and stopping the daemon is the only offline signal
  * there is.
  */
-describe('daemon presence wiring against the real @byok-sdk/cloud', () => {
+describe('daemon presence wiring against a real Host', () => {
   let cloud: RealCloudHandle | undefined;
   let daemon: Daemon | undefined;
   let originalFetch: typeof globalThis.fetch;
@@ -387,7 +386,7 @@ describe('daemon presence wiring against the real @byok-sdk/cloud', () => {
     cloud = await startRealCloud({
       productId: 'test-product',
       longPollHoldMs: 200,
-      mailboxFallbackMs: 20,
+      rereadMs: 20,
       presenceTtlMs: 1_000,
       presenceMinimumIntervalMs: 0,
     });
@@ -429,7 +428,7 @@ describe('daemon presence wiring against the real @byok-sdk/cloud', () => {
     cloud = await startRealCloud({
       productId: 'test-product',
       longPollHoldMs: 200,
-      mailboxFallbackMs: 20,
+      rereadMs: 20,
       omitCapabilities: ['presence.hints'],
     });
     daemon = (await startDaemon(cloud)).daemon;
@@ -450,7 +449,7 @@ describe('daemon presence wiring against the real @byok-sdk/cloud', () => {
       return originalFetch(input, init);
     }) as typeof globalThis.fetch;
 
-    cloud = await startRealCloud({ productId: 'test-product', longPollHoldMs: 200, mailboxFallbackMs: 20 });
+    cloud = await startRealCloud({ productId: 'test-product', longPollHoldMs: 200, rereadMs: 20 });
     const started = await startDaemon(cloud);
     daemon = started.daemon;
 
@@ -462,14 +461,12 @@ describe('daemon presence wiring against the real @byok-sdk/cloud', () => {
     // full offer -> claim -> complete round trip still travels while discovery
     // is broken, because nothing on the task path ever consults a declaration.
     const handle = cloud;
-    const offer = await handle.submitFreshAgent(started.deviceId, { instruction: 'work while discovery is broken' });
+    const { run } = await submitAgentRun(handle, { deviceId: started.deviceId, instruction: 'work while discovery is broken' });
     await vi.waitFor(() => expect(started.adapter.sessions).toHaveLength(1));
     const session = started.adapter.sessions[0]!;
     session.emit({ type: 'progress', text: 'still working' });
     session.emit({ type: 'turn_end' });
-    await vi.waitFor(async () => {
-      expect((await handle.readTaskAttempt(offer.taskId))?.status).toBe('complete');
-    });
+    expect(await waitForConclusion(handle, run)).toMatchObject({ kind: 'completed' });
     expect(presenceRequests).toEqual([]);
   }, 20000);
 
@@ -477,7 +474,7 @@ describe('daemon presence wiring against the real @byok-sdk/cloud', () => {
     cloud = await startRealCloud({
       productId: 'test-product',
       longPollHoldMs: 200,
-      mailboxFallbackMs: 20,
+      rereadMs: 20,
       presenceTtlMs: 90_000,
       presenceMinimumIntervalMs: 20,
     });
@@ -529,28 +526,15 @@ describe('daemon presence wiring against the real @byok-sdk/cloud', () => {
     }, { timeout: 5_000 });
 
     // Negative: agy's read-only main chat on macOS (`coordinator: 'tools-off'`) is still accepted at enqueue and claimed while off.
-    const mainChatTaskId = globalThis.crypto.randomUUID();
-    await handle.cloud.submitAgentExecution(handle.tenant, AgentExecutionInputSchema.parse({
-      taskId: mainChatTaskId,
-      deviceId: record.deviceId,
-      payload: {
-        instruction: 'main chat while consent is off',
-        coordinator: true,
-        target: { lane: 'harness', harnessId: 'agy', selection: { mode: 'device-default' } },
-        agentRef: freshTestAgentRef(),
-        session: { mode: 'fresh' },
-        egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
-        terminalProjection: { mode: 'none' },
-      },
-    }));
+    const mainChat = await submitAgentRun(handle, {
+      deviceId: record.deviceId, instruction: 'main chat while consent is off', harness: 'agy', offer: { coordinator: true },
+    });
     await vi.waitFor(() => expect(agy.sessions).toHaveLength(1), { timeout: 5_000 });
     agy.sessions[0]!.emit({ type: 'turn_end' });
-    await vi.waitFor(async () => {
-      expect((await handle.readTaskAttempt(mainChatTaskId))?.status).toBe('complete');
-    }, { timeout: 5_000 });
+    expect(await waitForConclusion(handle, mainChat.run)).toMatchObject({ kind: 'completed' });
 
-    // Grok is not in harnesses while off, so cloud enqueue rejects it before reaching the device.
-    await expect(handle.submitFreshAgent(record.deviceId, { instruction: 'grok while off', harnessId: 'grok' }))
+    // Grok is not in harnesses while off, so the Host refuses it before reaching the device.
+    await expect(handle.runs.submit(handle.tenant, agentWork({ deviceId: record.deviceId, instruction: 'grok while off', harness: 'grok' }), now()))
       .rejects.toThrow(/does not advertise the requested harness/);
 
     // Turning the setting on publishes all three as available without restarting the daemon or waiting 30s/60s.
@@ -562,12 +546,10 @@ describe('daemon presence wiring against the real @byok-sdk/cloud', () => {
       expect(hints[0]?.runtimeUnavailable).toEqual([]);
     }, { timeout: 5_000 });
 
-    const grokOffer = await handle.submitFreshAgent(record.deviceId, { instruction: 'grok after consent', harnessId: 'grok' });
+    const grokRun = await submitAgentRun(handle, { deviceId: record.deviceId, instruction: 'grok after consent', harness: 'grok' });
     await vi.waitFor(() => expect(grok.sessions).toHaveLength(1), { timeout: 5_000 });
     grok.sessions[0]!.emit({ type: 'turn_end' });
-    await vi.waitFor(async () => {
-      expect((await handle.readTaskAttempt(grokOffer.taskId))?.status).toBe('complete');
-    }, { timeout: 5_000 });
+    expect(await waitForConclusion(handle, grokRun.run)).toMatchObject({ kind: 'completed' });
 
     // Turning it back off promptly restores needs_user_consent on presence.
     consent = false;
@@ -587,7 +569,7 @@ describe('daemon presence wiring against the real @byok-sdk/cloud', () => {
     cloud = await startRealCloud({
       productId: 'test-product',
       longPollHoldMs: 200,
-      mailboxFallbackMs: 20,
+      rereadMs: 20,
       presenceTtlMs: 90_000,
       presenceMinimumIntervalMs: 20,
     });

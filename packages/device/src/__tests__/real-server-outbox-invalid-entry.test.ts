@@ -15,7 +15,7 @@ import { openBarrier } from './fixtures/lifecycle-barrier';
  * payload_invalid` on its own. The rest of its batch lands, and the rejected
  * envelope settles once and is never resent, so it cannot hold the queue.
  */
-describe('an invalid envelope does not hold the report queue (real @byok-sdk/server)', () => {
+describe('an invalid envelope does not hold the report queue (real Host)', () => {
   let real: RealServerHandle;
   let connection: ConnectionManager | undefined;
   let originalFetch: typeof globalThis.fetch;

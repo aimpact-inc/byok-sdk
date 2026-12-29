@@ -205,14 +205,37 @@ async function waitForFile(file: string, timeoutMs = 10_000): Promise<void> {
   }
 }
 
-async function waitForAttempt(cloud: JsonChild, taskId: string, status: string, timeoutMs = 10_000): Promise<Record<string, unknown>> {
+interface AttemptState {
+  readonly phase: { readonly phase: string; readonly reason?: string };
+  readonly conclusion: { readonly kind: string; readonly reason?: string | null } | null;
+}
+
+async function readAttempt(cloud: JsonChild, taskId: string): Promise<AttemptState> {
+  return await cloud.rpc('readAttempt', { taskId }) as AttemptState;
+}
+
+/** How the run of the attempt ended, or the phase of the attempt while the run is open. */
+async function stateOf(cloud: JsonChild, taskId: string): Promise<string> {
+  const { phase, conclusion } = await readAttempt(cloud, taskId);
+  return conclusion?.kind ?? phase.phase;
+}
+
+async function waitForState(cloud: JsonChild, taskId: string, state: string, timeoutMs = 10_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    const attempt = await cloud.rpc('readTaskAttempt', { taskId }) as Record<string, unknown> | undefined;
-    if (attempt?.status === status) return attempt;
-    if (Date.now() >= deadline) throw new Error(`task ${taskId} did not reach ${status}; last=${JSON.stringify(attempt)}`);
+    const reached = await stateOf(cloud, taskId);
+    if (reached === state) return;
+    if (Date.now() >= deadline) throw new Error(`task ${taskId} did not reach ${state}; last=${reached}`);
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
+}
+
+/** The run failed because the daemon that ran it died, and the device said so in its terminal. */
+async function waitForInterrupted(cloud: JsonChild, taskId: string): Promise<void> {
+  await waitForState(cloud, taskId, 'failed');
+  expect((await readAttempt(cloud, taskId)).conclusion).toEqual({ kind: 'failed', reason: 'interrupted' });
+  expect(decodeEnvelope(String(await cloud.rpc('readTerminalBody', { taskId }))))
+    .toMatchObject({ type: 'task.fail', payload: { reason: 'daemon_interrupted', retryable: false } });
 }
 
 function journalRows(sql: string): Record<string, unknown>[] {
@@ -410,7 +433,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
   it('publishes completion input atomically while the compiled runtime polls during a paused write', async () => {
     const cloud = await startCloud();
     const { deviceId } = await pair(cloud);
-    const offer = await cloud.rpc('enqueueFreshOffer', { deviceId, instruction: 'read a complete fixture command' }) as { taskId: string };
+    const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'read a complete fixture command' }) as { taskId: string };
     await waitForFile(path.join(current!.daemonBase.controlDir, 'runtime-starts.jsonl'));
     const writeFile = fs.writeFile.bind(fs);
     const pausedWrite = vi.spyOn(fs, 'writeFile').mockImplementationOnce(async (file, data, options) => {
@@ -425,7 +448,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     } finally {
       pausedWrite.mockRestore();
     }
-    await waitForAttempt(cloud, offer.taskId, 'complete');
+    await waitForState(cloud, offer.taskId, 'completed');
     expect(starts()).toHaveLength(1);
   }, 30_000);
 
@@ -433,9 +456,9 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     skip(process.platform === 'darwin' && processGroupSnapshotDenied(), 'requires /bin/ps to verify the orphaned runtime groups');
     const cloud = await startCloud();
     const { daemon, deviceId } = await pair(cloud, { ownedRuntimeTree: true });
-    const offer = await cloud.rpc('enqueueFreshOffer', { deviceId, instruction: 'own a runtime process group' }) as { taskId: string };
+    const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'own a runtime process group' }) as { taskId: string };
     const tree = await runtimeTree();
-    await waitForAttempt(cloud, offer.taskId, 'running');
+    await waitForState(cloud, offer.taskId, 'running');
     const recorded = await ownedProcessRecords();
     // The record is the group id and the root's start time; nothing names a command or a path.
     expect(recorded.map(({ record }) => record)).toEqual([{
@@ -463,13 +486,12 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     expect(groupAlive(tree.rootPid)).toBe(false);
     descendants.forEach(expectProcessNotLive);
     expect(second.stderr).toContain('recorded=1 found=1 terminated=1 survived=0');
-    expect((await cloud.rpc('readTaskAttempt', { taskId: offer.taskId }) as { status: string }).status).toBe('running');
+    expect(await stateOf(cloud, offer.taskId)).toBe('running');
     expect(await ownedProcessRecords()).toEqual([]);
 
     await fs.rm(path.join(current!.daemonBase.controlDir, 'terminal-before-send.arm'));
     const third = await startDaemon({ ownedRuntimeTree: true });
-    const attempt = await waitForAttempt(cloud, offer.taskId, 'failed');
-    expect(attempt.terminalCause).toBe('daemon_interrupted');
+    await waitForInterrupted(cloud, offer.taskId);
     // Nothing was recorded for the third start to end.
     expect(third.stderr).not.toContain('owned runtime process groups');
     expect(starts()).toHaveLength(1);
@@ -479,13 +501,13 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     skip(process.platform === 'darwin' && processGroupSnapshotDenied(), 'requires /bin/ps to verify the owned runtime groups');
     const cloud = await startCloud();
     const { daemon, deviceId } = await pair(cloud, { ownedRuntimeTree: true });
-    const offer = await cloud.rpc('enqueueFreshOffer', { deviceId, instruction: 'dispose an owned runtime process group' }) as { taskId: string };
+    const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'dispose an owned runtime process group' }) as { taskId: string };
     const tree = await runtimeTree();
-    await waitForAttempt(cloud, offer.taskId, 'running');
+    await waitForState(cloud, offer.taskId, 'running');
     expect(await ownedProcessRecords()).toHaveLength(1);
     const tool = captureProcessIdentity(tree.sessionPid);
     await finish(offer.taskId, 'disposed normally');
-    await waitForAttempt(cloud, offer.taskId, 'complete');
+    await waitForState(cloud, offer.taskId, 'completed');
     await waitForFile(path.join(current!.daemonBase.controlDir, `${offer.taskId}.closed`));
     expect(groupAlive(tree.rootPid)).toBe(false);
     expectProcessNotLive(tool);
@@ -500,7 +522,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     const cloud = await startCloud();
     const { daemon, deviceId } = await pair(cloud, { agentHome: true });
     await fs.writeFile(`${current!.cloudDb}.message-outage`, '503');
-    const offer = await cloud.rpc('enqueueMessageOffer', { deviceId, taskId: globalThis.crypto.randomUUID() }) as { taskId: string };
+    const offer = await cloud.rpc('submitMessageRun', { deviceId, taskId: globalThis.crypto.randomUUID() }) as { taskId: string };
     await waitForFile(`${current!.cloudDb}.message-blocked`);
     const originalPayload = JSON.parse(await fs.readFile(`${current!.cloudDb}.message-blocked`, 'utf8'));
     expect(await cloud.rpc('readMessages')).toEqual([]);
@@ -511,7 +533,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     await new Promise((resolve) => setTimeout(resolve, 250));
     const [pending] = journalRows('SELECT bytes, truth_state FROM journal_terminal');
     expect(pending?.truth_state).toBe('pending');
-    expect((await cloud.rpc('readTaskAttempt', { taskId: offer.taskId }) as { status: string }).status).toBe('running');
+    expect(await stateOf(cloud, offer.taskId)).toBe('running');
     second.kill();
     await second.exited();
     cloud.kill();
@@ -521,10 +543,10 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     await arm('terminal:before-send');
     const afterDisposition = await spawnDaemon({ agentHome: true, recoveryFault: 'terminal:before-send' });
     expect((await afterDisposition.exited()).signal).toBe('SIGKILL');
-    expect((await restoredCloud.rpc('readTaskAttempt', { taskId: offer.taskId }) as { status: string }).status).toBe('running');
+    expect(await stateOf(restoredCloud, offer.taskId)).toBe('running');
     expect(journalRows('SELECT bytes, truth_state FROM journal_terminal')).toEqual([pending]);
     const third = await startDaemon({ agentHome: true });
-    await waitForAttempt(restoredCloud, offer.taskId, 'failed');
+    await waitForInterrupted(restoredCloud, offer.taskId);
     await waitForJournalTruth('confirmed');
     const messages = await restoredCloud.rpc('readMessages') as Array<{ task_id: string; payload: string }>;
     expect(messages).toHaveLength(1);
@@ -550,19 +572,19 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     await fs.writeFile(`${current!.cloudDb}.message-outage`, '503');
     // task.started waits for the publish, so both leave in one request.
     await fs.writeFile(`${current!.cloudDb}.started-gate`, '');
-    const offer = await cloud.rpc('enqueueMessageOffer', { deviceId, taskId: globalThis.crypto.randomUUID() }) as { taskId: string };
+    const offer = await cloud.rpc('submitMessageRun', { deviceId, taskId: globalThis.crypto.randomUUID() }) as { taskId: string };
     await waitForFile(`${current!.cloudDb}.message-blocked`);
     await fs.rm(`${current!.cloudDb}.started-gate`);
     // The race this test exists for: task.started left in the request the outage refused.
     const [blocked] = (await fs.readFile(`${current!.cloudDb}.message-blocked-batches`, 'utf8')).trim().split('\n')
       .map((line) => JSON.parse(line) as string[]);
     expect(blocked!.slice(0, blocked!.indexOf('agent.message.publish'))).toContain('task.started');
-    expect((await cloud.rpc('readTaskAttempt', { taskId: offer.taskId }) as { status: string }).status).toBe('running');
+    expect(await stateOf(cloud, offer.taskId)).toBe('running');
     daemon.kill();
     await daemon.exited();
 
     await startDaemon({ agentHome: true });
-    expect((await cloud.rpc('readTaskAttempt', { taskId: offer.taskId }) as { status: string }).status).toBe('running');
+    expect(await stateOf(cloud, offer.taskId)).toBe('running');
     expect(await cloud.rpc('readMessages')).toEqual([]);
     expect(starts()).toHaveLength(1);
   }, 30_000);
@@ -571,16 +593,16 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     const cloud = await startCloud();
     const { daemon, deviceId } = await pair(cloud, { agentHome: true });
     await fs.writeFile(`${current!.cloudDb}.message-outage`, '503');
-    const offer = await cloud.rpc('enqueueMessageOffer', { deviceId, taskId: globalThis.crypto.randomUUID() }) as { taskId: string };
+    const offer = await cloud.rpc('submitMessageRun', { deviceId, taskId: globalThis.crypto.randomUUID() }) as { taskId: string };
     await waitForFile(`${current!.cloudDb}.message-blocked`);
     daemon.kill();
     await daemon.exited();
-    await cloud.rpc('cancelTask', { taskId: offer.taskId, reason: 'cancel before message admission' });
+    await cloud.rpc('cancelRun', { taskId: offer.taskId, reason: 'cancel before message admission' });
     await fs.unlink(`${current!.cloudDb}.message-outage`);
     const restarted = await startDaemon({ agentHome: true });
     await restarted.waitFor((event) => event.event?.kind === 'outbound-rejected', 5000);
     expect(await cloud.rpc('readMessages')).toEqual([]);
-    expect(await cloud.rpc('readTaskAttempt', { taskId: offer.taskId })).toMatchObject({ cancellation: { reason: 'cancel before message admission' } });
+    expect(await readAttempt(cloud, offer.taskId)).toMatchObject({ phase: { phase: 'cancelling', reason: 'cancel before message admission' }, conclusion: null });
     expect(journalRows('SELECT truth_state FROM journal_terminal')).toEqual([{ truth_state: 'pending' }]);
     expect(starts()).toHaveLength(1);
   }, 30_000);
@@ -588,15 +610,14 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
   it('terminal:before-commit restarts as one non-retryable daemon_interrupted failure without runtime re-execution', async () => {
     const cloud = await startCloud();
     const { daemon, deviceId } = await pair(cloud, { journalFault: 'terminal:before-commit' });
-    const offer = await cloud.rpc('enqueueFreshOffer', { deviceId, instruction: 'crash before terminal commit' }) as { taskId: string };
+    const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'crash before terminal commit' }) as { taskId: string };
     await waitForFile(path.join(current!.daemonBase.controlDir, 'runtime-starts.jsonl'));
     await finish(offer.taskId, 'must roll back');
     expect((await daemon.exited()).signal).toBe('SIGKILL');
     expect(journalRows('SELECT * FROM journal_terminal')).toHaveLength(0);
 
     const restarted = await startDaemon();
-    const attempt = await waitForAttempt(cloud, offer.taskId, 'failed');
-    expect(attempt.terminalCause).toBe('daemon_interrupted');
+    await waitForInterrupted(cloud, offer.taskId);
     expect(starts()).toHaveLength(1);
     const terminal = decodeEnvelope(String(await cloud.rpc('readTerminalBody', { taskId: offer.taskId })));
     expect(terminal.type).toBe('task.fail');
@@ -613,7 +634,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
   it('terminal:after-commit replays the original canonical terminal bytes', async () => {
     const cloud = await startCloud();
     const { daemon, deviceId } = await pair(cloud, { journalFault: 'terminal:after-commit' });
-    const offer = await cloud.rpc('enqueueFreshOffer', { deviceId, instruction: 'commit exact terminal bytes' }) as { taskId: string };
+    const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'commit exact terminal bytes' }) as { taskId: string };
     await waitForFile(path.join(current!.daemonBase.controlDir, 'runtime-starts.jsonl'));
     await finish(offer.taskId, 'original summary bytes');
     expect((await daemon.exited()).signal).toBe('SIGKILL');
@@ -621,7 +642,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     expect(pending).toMatchObject({ terminal_type: 'complete', truth_state: 'pending' });
 
     await startDaemon();
-    await waitForAttempt(cloud, offer.taskId, 'complete');
+    await waitForState(cloud, offer.taskId, 'completed');
     expect(await cloud.rpc('readTerminalBody', { taskId: offer.taskId })).toBe(pending?.bytes);
     await waitForJournalTruth('confirmed');
     expect(journalRows('SELECT truth_state FROM journal_terminal')).toEqual([{ truth_state: 'confirmed' }]);
@@ -635,10 +656,10 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
       const cloud = await startCloud();
       const { daemon, deviceId } = await pair(cloud, { agentHome: true, journalFault: fault });
       const agentRef = { agentId: 'cancel-recovery-agent', profileRevision: '1' };
-      const offer = await cloud.rpc('enqueueFreshOffer', {
+      const offer = await cloud.rpc('submitRun', {
         deviceId, taskId: randomUUID(), instruction: 'cancel before runtime completion', agentRef,
       }) as { taskId: string };
-      await waitForAttempt(cloud, offer.taskId, 'running');
+      await waitForState(cloud, offer.taskId, 'running');
       const homes = new AgentHomeManager({ hostStorageRoot: path.join(current!.daemonBase.storeDir, 'agent-home') });
       const { canonicalHome } = await homes.layout.resolve(agentRef);
       const marker = path.join(canonicalHome, '.byok', 'agent-home.lease');
@@ -647,7 +668,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
 
       // The real cloud RPC appends task.cancel to the live daemon mailbox.
       // No finish command or turn_end can select the terminal in this test.
-      await cloud.rpc('cancelTask', { taskId: offer.taskId, reason: 'operator cancel before kill' });
+      await cloud.rpc('cancelRun', { taskId: offer.taskId, reason: 'operator cancel before kill' });
       expect((await daemon.exited()).signal).toBe('SIGKILL');
       await waitForFile(path.join(current!.daemonBase.controlDir, `${offer.taskId}.interrupted`));
       await waitForFile(path.join(current!.daemonBase.controlDir, `${fault.replaceAll(':', '-')}.reached`));
@@ -664,7 +685,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
       }
 
       await startDaemon({ agentHome: true });
-      await waitForAttempt(cloud, offer.taskId, 'cancelled');
+      await waitForState(cloud, offer.taskId, 'cancelled');
       await waitForJournalTruth('confirmed');
       const body = String(await cloud.rpc('readTerminalBody', { taskId: offer.taskId }));
       if (beforeCommit) {
@@ -685,18 +706,18 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
       // path through a new real offer, rather than using another owner id.
       expect(await fs.readFile(marker, 'utf8')).toBe(originalMarker);
       await expect(homes.acquire(agentRef)).rejects.toBeInstanceOf(AgentHomeBusyError);
-      const successor = await cloud.rpc('enqueueFreshOffer', {
+      const successor = await cloud.rpc('submitRun', {
         deviceId, taskId: randomUUID(), instruction: 'take the recovered writer lease', agentRef,
       }) as { taskId: string };
-      await waitForAttempt(cloud, successor.taskId, 'running');
+      await waitForState(cloud, successor.taskId, 'running');
       expect(starts().map(start => start.taskId)).toEqual([offer.taskId, successor.taskId]);
       const recoveredMarker = JSON.parse(await fs.readFile(marker, 'utf8')) as { ownerId: string; leaseId: string };
       const priorMarker = JSON.parse(originalMarker) as { ownerId: string; leaseId: string };
       expect(recoveredMarker.ownerId).toBe(priorMarker.ownerId);
       expect(recoveredMarker.leaseId).not.toBe(priorMarker.leaseId);
       await expect(homes.acquire(agentRef)).rejects.toBeInstanceOf(AgentHomeBusyError);
-      await cloud.rpc('cancelTask', { taskId: successor.taskId, reason: 'release recovered writer' });
-      await waitForAttempt(cloud, successor.taskId, 'cancelled');
+      await cloud.rpc('cancelRun', { taskId: successor.taskId, reason: 'release recovered writer' });
+      await waitForState(cloud, successor.taskId, 'cancelled');
       const next = await vi.waitFor(() => homes.acquire(agentRef));
       try { await expect(homes.acquire(agentRef)).rejects.toBeInstanceOf(AgentHomeBusyError); }
       finally { await next.lease.release(); }
@@ -709,11 +730,11 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     const cloud = await startCloud();
     const { daemon, deviceId } = await pair(cloud, { agentHome: true });
     const agentRef = { agentId: 'agent-overflow', profileRevision: 'profile-v1' };
-    const offer = await cloud.rpc('enqueueFreshOffer', { deviceId, taskId: globalThis.crypto.randomUUID(), instruction: 'produce an oversized result', agentRef }) as { taskId: string };
+    const offer = await cloud.rpc('submitRun', { deviceId, taskId: globalThis.crypto.randomUUID(), instruction: 'produce an oversized result', agentRef }) as { taskId: string };
     await waitForFile(path.join(current!.daemonBase.controlDir, 'runtime-starts.jsonl'));
     await finish(offer.taskId, 'x'.repeat(300 * 1024));
-    const attempt = await waitForAttempt(cloud, offer.taskId, 'failed');
-    expect(attempt.terminalCause).toBe('terminal_result_too_large');
+    await waitForState(cloud, offer.taskId, 'failed');
+    expect((await readAttempt(cloud, offer.taskId)).conclusion).toEqual({ kind: 'failed', reason: 'terminal_result_too_large' });
     const terminal = decodeEnvelope(String(await cloud.rpc('readTerminalBody', { taskId: offer.taskId })));
     expect(terminal.type).toBe('task.fail');
     if (terminal.type === 'task.fail') expect(terminal.payload).toMatchObject({ reason: 'terminal_result_too_large', retryable: false, agentRef });
@@ -743,12 +764,12 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     async (faultStep, terminalCommittedAfterSecond, confirmedAfterSecond) => {
       const cloud = await startCloud();
       const { daemon, deviceId } = await pair(cloud);
-      const offer = await cloud.rpc('enqueueFreshOffer', { deviceId, instruction: `external kill then ${faultStep}` }) as { taskId: string };
+      const offer = await cloud.rpc('submitRun', { deviceId, instruction: `external kill then ${faultStep}` }) as { taskId: string };
       await waitForFile(path.join(current!.daemonBase.controlDir, 'runtime-starts.jsonl'));
-      await waitForAttempt(cloud, offer.taskId, 'running');
+      await waitForState(cloud, offer.taskId, 'running');
       daemon.kill();
       expect((await daemon.exited()).signal).toBe('SIGKILL');
-      expect((await cloud.rpc('readTaskAttempt', { taskId: offer.taskId }) as { status: string }).status).toBe('running');
+      expect(await stateOf(cloud, offer.taskId)).toBe('running');
 
       const second = await spawnDaemon({ journalFault: faultStep });
       expect((await second.exited()).signal).toBe('SIGKILL');
@@ -761,8 +782,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
       expect(markerAfterSecond?.recovery_marker === null).toBe(!terminalCommittedAfterSecond);
 
       await startDaemon();
-      const attempt = await waitForAttempt(cloud, offer.taskId, 'failed');
-      expect(attempt.terminalCause).toBe('daemon_interrupted');
+      await waitForInterrupted(cloud, offer.taskId);
       expect(starts()).toHaveLength(1);
       await waitForJournalTruth('confirmed');
       const [settled] = journalRows('SELECT bytes, terminal_type, truth_state FROM journal_terminal');
@@ -780,18 +800,18 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
   it('a terminal queued only in the memory outbox survives SIGKILL before POST', async () => {
     const cloud = await startCloud();
     const { daemon, deviceId } = await pair(cloud, { recoveryFault: 'terminal:queued' });
-    const offer = await cloud.rpc('enqueueFreshOffer', { deviceId, instruction: 'kill after queue' }) as { taskId: string };
+    const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'kill after queue' }) as { taskId: string };
     await waitForFile(path.join(current!.daemonBase.controlDir, 'runtime-starts.jsonl'));
     // Runtime start precedes the cloud's task.started receipt. Establish the
     // running precondition before SIGKILL can discard that in-memory envelope.
-    await waitForAttempt(cloud, offer.taskId, 'running');
+    await waitForState(cloud, offer.taskId, 'running');
     await arm('terminal:queued');
     await finish(offer.taskId, 'queued terminal');
     expect((await daemon.exited()).signal).toBe('SIGKILL');
-    expect((await cloud.rpc('readTaskAttempt', { taskId: offer.taskId }) as { status: string }).status).toBe('running');
+    expect(await stateOf(cloud, offer.taskId)).toBe('running');
 
     await startDaemon();
-    await waitForAttempt(cloud, offer.taskId, 'complete');
+    await waitForState(cloud, offer.taskId, 'completed');
     expect(starts()).toHaveLength(1);
     await waitForJournalTruth('confirmed');
     expect(journalRows('SELECT truth_state FROM journal_terminal')).toEqual([{ truth_state: 'confirmed' }]);
@@ -800,7 +820,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
   it('reconstructs attempts, devices and receipts after cloud receipt commit precedes its response and local confirmation', async () => {
     const cloud = await startCloud();
     const { deviceId } = await pair(cloud);
-    const offer = await cloud.rpc('enqueueFreshOffer', { deviceId, instruction: 'cloud dies after durable receipt' }) as { taskId: string };
+    const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'cloud dies after durable receipt' }) as { taskId: string };
     await waitForFile(path.join(current!.daemonBase.controlDir, 'runtime-starts.jsonl'));
     writeFileSync(path.join(current!.root, 'cloud-after-commit.arm'), 'armed\n');
     await finish(offer.taskId, 'receipt survived cloud restart');
@@ -808,7 +828,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     await waitForFile(path.join(current!.root, 'cloud-after-commit.reached'));
 
     const reconstructed = await startCloud();
-    await waitForAttempt(reconstructed, offer.taskId, 'complete');
+    await waitForState(reconstructed, offer.taskId, 'completed');
     await waitForFile(path.join(current!.daemonBase.controlDir, `${offer.taskId}.closed`));
     await waitForJournalTruth('confirmed');
     const terminalBody = await reconstructed.rpc('readTerminalBody', { taskId: offer.taskId });
@@ -818,26 +838,26 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     expect(await reconstructed.exited()).toEqual({ code: 0, signal: null });
     const [receipt] = (() => {
       const db = new DatabaseSync(current!.cloudDb, { readOnly: true });
-      try { return db.prepare('SELECT body FROM request_receipt WHERE key = ?').all(`task:${offer.taskId}:terminal`) as Record<string, unknown>[]; }
+      try { return db.prepare("SELECT body FROM extension_rows WHERE area = 'attempt.terminal' AND key = ?").all(offer.taskId) as Record<string, unknown>[]; }
       finally { db.close(); }
     })();
-    expect(receipt?.body).toBe(terminalBody);
+    expect(JSON.parse(String(receipt?.body)).envelope).toBe(terminalBody);
     expect(journalRows('SELECT truth_state FROM journal_terminal')).toEqual([{ truth_state: 'confirmed' }]);
     expect(starts()).toHaveLength(1);
   }, 30_000);
 
-  it('reconstructs a first receipt committed inside the store before attempt status and HTTP response', async () => {
+  it('reconstructs a terminal that the store committed before anything else of the Host saw it', async () => {
     const cloud = await startCloud();
     const { deviceId } = await pair(cloud);
-    const offer = await cloud.rpc('enqueueFreshOffer', { deviceId, instruction: 'receipt insert is the first durable cloud fact' }) as { taskId: string };
+    const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'the terminal is the last thing this Host writes' }) as { taskId: string };
     await waitForFile(path.join(current!.daemonBase.controlDir, 'runtime-starts.jsonl'));
     writeFileSync(path.join(current!.root, 'cloud-receipt-insert.arm'), 'armed\n');
-    await finish(offer.taskId, 'resume cloud apply after receipt insert');
+    await finish(offer.taskId, 'resume after the terminal is stored');
     expect((await cloud.exited()).signal).toBe('SIGKILL');
     await waitForFile(path.join(current!.root, 'cloud-receipt-insert.reached'));
 
     const reconstructed = await startCloud();
-    await waitForAttempt(reconstructed, offer.taskId, 'complete');
+    await waitForState(reconstructed, offer.taskId, 'completed');
     await waitForJournalTruth('confirmed');
     const body = await reconstructed.rpc('readTerminalBody', { taskId: offer.taskId });
     expect(decodeEnvelope(String(body))).toMatchObject({ type: 'task.complete', task_id: offer.taskId });
@@ -847,12 +867,12 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
   it('replays exact bytes when SIGKILL lands after an accepted response but before local confirmation', async () => {
     const cloud = await startCloud();
     const { daemon, deviceId } = await pair(cloud, { recoveryFault: 'outbound:after-ack' });
-    const offer = await cloud.rpc('enqueueFreshOffer', { deviceId, instruction: 'kill after authenticated ack' }) as { taskId: string };
+    const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'kill after authenticated ack' }) as { taskId: string };
     await waitForFile(path.join(current!.daemonBase.controlDir, 'runtime-starts.jsonl'));
     await arm('outbound:after-ack');
     await finish(offer.taskId, 'accepted before local confirmation');
     expect((await daemon.exited()).signal).toBe('SIGKILL');
-    await waitForAttempt(cloud, offer.taskId, 'complete');
+    await waitForState(cloud, offer.taskId, 'completed');
     const [pending] = journalRows('SELECT bytes, truth_state FROM journal_terminal');
     expect(pending?.truth_state).toBe('pending');
 
@@ -865,14 +885,14 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
   it('preserves a cancellation tombstone over a late original terminal across repeated daemon deaths', async () => {
     const cloud = await startCloud();
     const { daemon, deviceId } = await pair(cloud, { recoveryFault: 'terminal:queued' });
-    const offer = await cloud.rpc('enqueueFreshOffer', { deviceId, instruction: 'cancel across restarts' }) as { taskId: string };
+    const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'cancel across restarts' }) as { taskId: string };
     await waitForFile(path.join(current!.daemonBase.controlDir, 'runtime-starts.jsonl'));
     await arm('terminal:queued');
     await finish(offer.taskId, 'late completion cannot erase cancellation');
     expect((await daemon.exited()).signal).toBe('SIGKILL');
     const [original] = journalRows('SELECT bytes, terminal_type, truth_state FROM journal_terminal');
     expect(original).toMatchObject({ terminal_type: 'complete', truth_state: 'pending' });
-    await cloud.rpc('cancelTask', { taskId: offer.taskId, reason: 'operator cancellation race' });
+    await cloud.rpc('cancelRun', { taskId: offer.taskId, reason: 'operator cancellation race' });
 
     const second = new JsonChild(daemonBin, await writeConfig('daemon-repeat', { ...current!.daemonBase, recoveryFault: 'terminal:queued' }));
     current!.children.push(second);
@@ -881,7 +901,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     await fs.rm(path.join(current!.daemonBase.controlDir, 'terminal-queued.arm'));
     await startDaemon({ holdTerminalConfirmation: true });
     await waitForFile(path.join(current!.daemonBase.controlDir, 'terminal-confirmation.reached'));
-    await waitForAttempt(cloud, offer.taskId, 'cancelled');
+    await waitForState(cloud, offer.taskId, 'cancelled');
     expect(starts()).toHaveLength(1);
     const terminal = decodeEnvelope(String(await cloud.rpc('readTerminalBody', { taskId: offer.taskId })));
     expect(terminal.type).toBe('task.complete');
@@ -916,8 +936,8 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
   it('#468: SIGKILL after submit_result staged but before turn_end recovers as daemon_interrupted with no document and no disk result files', async () => {
     const cloud = await startCloud();
     const { daemon, deviceId } = await pair(cloud, { agentHome: true });
-    const offer = await cloud.rpc('enqueueResultOffer', { deviceId, taskId: globalThis.crypto.randomUUID() }) as { taskId: string };
-    await waitForAttempt(cloud, offer.taskId, 'running');
+    const offer = await cloud.rpc('submitResultRun', { deviceId, taskId: globalThis.crypto.randomUUID() }) as { taskId: string };
+    await waitForState(cloud, offer.taskId, 'running');
     const receipt = await submitResult(offer.taskId, { verdict: 'pass', score: 7 });
     expect(receipt).toMatchObject({ state: 'staged', receiptId: expect.any(String) });
     daemon.kill();
@@ -925,8 +945,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     expect(journalRows('SELECT * FROM journal_terminal')).toHaveLength(0);
 
     await startDaemon({ agentHome: true });
-    const attempt = await waitForAttempt(cloud, offer.taskId, 'failed');
-    expect(attempt.terminalCause).toBe('daemon_interrupted');
+    await waitForInterrupted(cloud, offer.taskId);
     const body = String(await cloud.rpc('readTerminalBody', { taskId: offer.taskId }));
     const terminal = decodeEnvelope(body);
     expect(terminal.type).toBe('task.fail');
@@ -939,8 +958,8 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
   it('#468: a task.complete with the staged document recorded before send is delivered exactly once after SIGKILL', async () => {
     const cloud = await startCloud();
     const { daemon, deviceId } = await pair(cloud, { agentHome: true, recoveryFault: 'terminal:before-send' });
-    const offer = await cloud.rpc('enqueueResultOffer', { deviceId, taskId: globalThis.crypto.randomUUID() }) as { taskId: string };
-    await waitForAttempt(cloud, offer.taskId, 'running');
+    const offer = await cloud.rpc('submitResultRun', { deviceId, taskId: globalThis.crypto.randomUUID() }) as { taskId: string };
+    await waitForState(cloud, offer.taskId, 'running');
     expect(await submitResult(offer.taskId, { score: 3, verdict: 'fail' })).toMatchObject({ state: 'staged' });
     await arm('terminal:before-send');
     await finish(offer.taskId, 'result submitted');
@@ -953,7 +972,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     expect(recorded.payload.document).toEqual({ score: 3, verdict: 'fail' });
 
     await startDaemon({ agentHome: true });
-    await waitForAttempt(cloud, offer.taskId, 'complete');
+    await waitForState(cloud, offer.taskId, 'completed');
     await waitForJournalTruth('confirmed');
     expect(await cloud.rpc('readTerminalBody', { taskId: offer.taskId })).toBe(pending?.bytes);
     const wire = await cloud.rpc('readWire') as Array<{ type: string; task_id?: string }>;
@@ -964,33 +983,33 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
   it('redelivers an offer killed before local append commit and starts runtime exactly once', async () => {
     const cloud = await startCloud();
     const { daemon, deviceId } = await pair(cloud, { journalFault: 'append:before-commit' });
-    const offer = await cloud.rpc('enqueueFreshOffer', { deviceId, instruction: 'redeliver unacked offer' }) as { taskId: string };
+    const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'redeliver unacked offer' }) as { taskId: string };
     expect((await daemon.exited()).signal).toBe('SIGKILL');
     expect(starts()).toHaveLength(0);
-    expect((await cloud.rpc('readCursor', { deviceId }) as { ackedSeq: number }).ackedSeq).toBe(0);
+    expect(await cloud.rpc('readCursor')).toBe(0);
 
     await startDaemon();
     await waitForFile(path.join(current!.daemonBase.controlDir, 'runtime-starts.jsonl'));
     expect(starts()).toEqual([expect.objectContaining({ taskId: offer.taskId })]);
     await finish(offer.taskId, 'redelivered once');
-    await waitForAttempt(cloud, offer.taskId, 'complete');
+    await waitForState(cloud, offer.taskId, 'completed');
     expect(starts()).toHaveLength(1);
   }, 30_000);
 
   it('redelivers an offer killed after durable append but before execution and starts runtime exactly once', async () => {
     const cloud = await startCloud();
     const { daemon, deviceId } = await pair(cloud, { journalFault: 'append:after-commit' });
-    const offer = await cloud.rpc('enqueueFreshOffer', { deviceId, instruction: 'durable append precedes execution' }) as { taskId: string };
+    const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'durable append precedes execution' }) as { taskId: string };
     expect((await daemon.exited()).signal).toBe('SIGKILL');
     expect(starts()).toHaveLength(0);
-    expect((await cloud.rpc('readCursor', { deviceId }) as { ackedSeq: number }).ackedSeq).toBe(0);
+    expect(await cloud.rpc('readCursor')).toBe(0);
     expect(journalRows('SELECT local_state FROM journal_task')).toEqual([{ local_state: 'received' }]);
 
     await startDaemon();
     await waitForFile(path.join(current!.daemonBase.controlDir, 'runtime-starts.jsonl'));
     expect(starts()).toEqual([expect.objectContaining({ taskId: offer.taskId })]);
     await finish(offer.taskId, 'redelivered from cloud authority');
-    await waitForAttempt(cloud, offer.taskId, 'complete');
+    await waitForState(cloud, offer.taskId, 'completed');
     expect(starts()).toHaveLength(1);
   }, 30_000);
 
@@ -998,14 +1017,13 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
   it('fails a claimed task with daemon_interrupted after a SIGKILL and restart with the default config', async () => {
     const cloud = await startCloud();
     const { daemon, deviceId } = await pair(cloud);
-    const offer = await cloud.rpc('enqueueFreshOffer', { deviceId, instruction: 'default config kill' }) as { taskId: string };
-    await waitForAttempt(cloud, offer.taskId, 'running');
+    const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'default config kill' }) as { taskId: string };
+    await waitForState(cloud, offer.taskId, 'running');
     daemon.kill();
     expect((await daemon.exited()).signal).toBe('SIGKILL');
 
     await startDaemon();
-    const attempt = await waitForAttempt(cloud, offer.taskId, 'failed');
-    expect(attempt.terminalCause).toBe('daemon_interrupted');
+    await waitForInterrupted(cloud, offer.taskId);
     const terminal = decodeEnvelope(String(await cloud.rpc('readTerminalBody', { taskId: offer.taskId })));
     expect(terminal).toMatchObject({ type: 'task.fail', payload: { reason: 'daemon_interrupted', retryable: false } });
     expect(starts()).toHaveLength(1);
@@ -1014,15 +1032,15 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
   it('ends a task the Host cancelled while its daemon was down, with the default config', async () => {
     const cloud = await startCloud();
     const { daemon, deviceId } = await pair(cloud);
-    const offer = await cloud.rpc('enqueueFreshOffer', { deviceId, instruction: 'cancel while down' }) as { taskId: string };
-    await waitForAttempt(cloud, offer.taskId, 'running');
+    const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'cancel while down' }) as { taskId: string };
+    await waitForState(cloud, offer.taskId, 'running');
     daemon.kill();
     expect((await daemon.exited()).signal).toBe('SIGKILL');
-    await cloud.rpc('cancelTask', { taskId: offer.taskId, reason: 'cancel while the daemon is down' });
-    expect((await cloud.rpc('readTaskAttempt', { taskId: offer.taskId }) as { status: string }).status).toBe('cancel_requested');
+    await cloud.rpc('cancelRun', { taskId: offer.taskId, reason: 'cancel while the daemon is down' });
+    expect(await stateOf(cloud, offer.taskId)).toBe('cancelling');
 
     await startDaemon();
-    await waitForAttempt(cloud, offer.taskId, 'cancelled');
+    await waitForState(cloud, offer.taskId, 'cancelled');
     const wire = await cloud.rpc('readWire') as Array<{ type: string; task_id?: string }>;
     expect(wire.filter((row) => row.task_id === offer.taskId && ['task.complete', 'task.fail', 'task.cancelled'].includes(row.type)))
       .toEqual([expect.objectContaining({ type: 'task.fail' })]);
@@ -1032,20 +1050,19 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
   it('does not run a claimed offer again when the daemon died before it saved the cursor past it', async () => {
     const cloud = await startCloud();
     const { daemon, deviceId } = await pair(cloud, { holdCursorSave: true });
-    const offer = await cloud.rpc('enqueueFreshOffer', { deviceId, instruction: 'claimed before cursor save' }) as { taskId: string };
-    await waitForAttempt(cloud, offer.taskId, 'running');
+    const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'claimed before cursor save' }) as { taskId: string };
+    await waitForState(cloud, offer.taskId, 'running');
     await waitForFile(path.join(current!.daemonBase.controlDir, 'cursor-save-held.reached'));
     daemon.kill();
     expect((await daemon.exited()).signal).toBe('SIGKILL');
-    expect((await cloud.rpc('readCursor', { deviceId }) as { ackedSeq: number }).ackedSeq).toBe(0);
+    expect(await cloud.rpc('readCursor')).toBe(0);
     expect(journalRows('SELECT local_state FROM journal_task')).toEqual([{ local_state: 'admitted' }]);
 
     await startDaemon();
-    const attempt = await waitForAttempt(cloud, offer.taskId, 'failed');
-    expect(attempt.terminalCause).toBe('daemon_interrupted');
+    await waitForInterrupted(cloud, offer.taskId);
     await waitForJournalTruth('confirmed');
     // The mailbox redelivers the offer; the restarted daemon acks it and only retries the recovery terminal.
-    for (const deadline = Date.now() + 10_000; (await cloud.rpc('readCursor', { deviceId }) as { ackedSeq: number }).ackedSeq === 0;) {
+    for (const deadline = Date.now() + 10_000; await cloud.rpc('readCursor') === 0;) {
       if (Date.now() >= deadline) throw new Error('the redelivered offer was never acked');
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
@@ -1059,16 +1076,15 @@ describe.runIf(process.platform === 'win32')('compiled daemon taskkill /F execut
   it('fails a claimed task once with daemon_interrupted after taskkill /F and restart, without starting the runtime again', async () => {
     const cloud = await startCloud();
     const { daemon, deviceId } = await pair(cloud);
-    const offer = await cloud.rpc('enqueueFreshOffer', { deviceId, instruction: 'hang until taskkill' }) as { taskId: string };
-    await waitForAttempt(cloud, offer.taskId, 'running');
+    const offer = await cloud.rpc('submitRun', { deviceId, instruction: 'hang until taskkill' }) as { taskId: string };
+    await waitForState(cloud, offer.taskId, 'running');
     expect(starts().map((start) => start.taskId)).toEqual([offer.taskId]);
     await run('taskkill', ['/F', '/PID', String(daemon.child.pid)]);
     expect(await daemon.exited()).toEqual({ code: 1, signal: null });
-    expect((await cloud.rpc('readTaskAttempt', { taskId: offer.taskId }) as { status: string }).status).toBe('running');
+    expect(await stateOf(cloud, offer.taskId)).toBe('running');
 
     await startDaemon();
-    const attempt = await waitForAttempt(cloud, offer.taskId, 'failed');
-    expect(attempt.terminalCause).toBe('daemon_interrupted');
+    await waitForInterrupted(cloud, offer.taskId);
     const terminal = decodeEnvelope(String(await cloud.rpc('readTerminalBody', { taskId: offer.taskId })));
     expect(terminal).toMatchObject({ type: 'task.fail', task_id: offer.taskId, payload: { reason: 'daemon_interrupted', retryable: false } });
     await waitForJournalTruth('confirmed');

@@ -20,6 +20,7 @@ import { journalHash, type LocalTerminalRecord } from '../daemon/journal/journal
 import { CursorStore } from '../daemon/cursor-store';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
+import { now, submitAgentRun, terminalBytes, waitForConclusion } from './fixtures/agent-run';
 import { startRealCloud } from './fixtures/real-cloud';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 
@@ -49,6 +50,14 @@ async function post(url: string, token: string, envelope: Envelope) {
   expect(response.status).toBe(200);
   const body = await response.json() as { accepted: number };
   expect(body.accepted).toBe(1);
+}
+/** The offer as the device receives it. */
+async function polledOffer(url: string, token: string) {
+  const response = await fetch(`${url}/byok/events?cursor=0`, { headers: { authorization: `Bearer ${token}` } });
+  const { events } = await response.json() as { events: unknown[] };
+  const envelope = decodeEnvelope(JSON.stringify(events[0]));
+  if (envelope.type !== 'task.offer' || envelope.seq === undefined) throw new Error(`the first message is ${envelope.type}, not an offer`);
+  return { envelope, seq: envelope.seq };
 }
 
 describe('terminal durability and actual harness boundaries', () => {
@@ -148,51 +157,51 @@ describe('terminal durability and actual harness boundaries', () => {
         }));
         // Never run, only recovered from the crash image: the offer names the harness or lets the device pick.
         const agentRef = freshTestAgentRef();
-        const offer = await cloud.cloud.enqueueAgentOffer(cloud.tenant, device.deviceId, { payload: {
-          instruction: 'interrupted', agentRef, session: { mode: 'resume', sessionRef: 'interrupted-session' },
+        const { run, attempt: taskId } = await submitAgentRun(cloud, {
+          deviceId: device.deviceId, instruction: 'interrupted', agentRef, session: { mode: 'resume', sessionRef: 'interrupted-session' },
           target: explicit ? { lane: 'harness', harnessId: 'acme-harness', selection: { mode: 'device-default' } } : { lane: 'auto' },
-        } });
+        });
+        const offer = await polledOffer(cloud.url, accessToken);
         const journal = new SqliteLocalTaskJournal({ storeDir: cfg.storeDir! });
         const bytes = encodeEnvelope(offer.envelope);
         await journal.appendEnvelope({ identity: { tenantId: device.tenantId, productId: cfg.productId, deviceId: device.deviceId },
-          taskId: offer.taskId, envelopeId: offer.envelope.id, seq: offer.seq, bytes, bytesHash: journalHash(bytes),
+          taskId, envelopeId: offer.envelope.id, seq: offer.seq, bytes, bytesHash: journalHash(bytes),
           opensTask: true, receivedAt: new Date().toISOString() });
-        await journal.recordAdmission({ taskId: offer.taskId, admitted: true, claimedRuntime: 'acme-harness', decidedAt: new Date().toISOString() });
-        if (claimed) await post(cloud.url, accessToken, createEnvelope('task.claim', { deviceId: device.deviceId, executor: { id: 'acme-harness' }, agentRef }, { taskId: offer.taskId }));
+        await journal.recordAdmission({ taskId, admitted: true, claimedRuntime: 'acme-harness', decidedAt: new Date().toISOString() });
+        if (claimed) await post(cloud.url, accessToken, createEnvelope('task.claim', { deviceId: device.deviceId, executor: { id: 'acme-harness' }, agentRef }, { taskId }));
         await journal.close(); // Persisted crash image; no graceful task finalization.
         await daemon.start();
-        await vi.waitFor(async () => expect((await cloud.readTaskAttempt(offer.taskId))?.status).toBe('failed'), { timeout: 4000 });
-        const terminal = decodeEnvelope((await cloud.readTerminalBody(offer.taskId))!);
+        expect(await waitForConclusion(cloud, run, 4000)).toEqual({ kind: 'failed', reason: 'interrupted' });
+        const terminal = decodeEnvelope((await terminalBytes(cloud, taskId))!);
         expect(terminal.payload).toMatchObject({ reason: 'daemon_interrupted', executor: { id: 'acme-harness' }, retryable: false,
           recovery: { kind: 'daemon_interrupted', offerId: offer.envelope.id } });
-        // An unclaimed recovery settles the attempt without making the device its owner.
-        const attempt = await cloud.readTaskAttempt(offer.taskId);
-        expect(attempt?.claimedExecutor).toEqual(claimed ? { id: 'acme-harness' } : undefined);
-        expect(attempt?.ownerDeviceId).toBe(claimed ? device.deviceId : undefined);
+        // An unclaimed recovery settles the attempt without making its harness the executor.
+        expect((await cloud.runs.attempt(cloud.tenant, taskId))?.phase).toMatchObject({
+          phase: 'settled', settlement: { by: 'installation', executor: claimed ? 'acme-harness' : null, report: { kind: 'interrupted' } },
+        });
         expect(adapter.startCalls).toHaveLength(0);
       });
     }
   }
-  // A fresh hosted execution always names its target (`submitAgentExecution`), so only the explicit harness remains.
-  it('R3: oversized custom terminal accepted by cloud', async () => {
+  it('R3: oversized custom terminal accepted by the Host', async () => {
     const cloud = await startRealCloud({ productId: 'terminal-boundaries' }); cleanup.push(() => cloud.close());
     const cfg = await config(cloud.url);
     const adapter = new StubRuntimeAdapter('acme-harness');
     const daemon = createDaemonWithAdapters({agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },  ...cfg, storage: { ...cfg.storage, scratchRoot: testScratchRoot() } }, [adapter]); cleanup.push(() => daemon.stop());
     const device = await daemon.pair((await cloud.createPairingCode()).code); await daemon.start();
-    await vi.waitFor(async () => expect((await cloud.cloud.listDevices(cloud.tenant))[0]?.harnesses?.[0]?.id).toBe('acme-harness'));
-    const offer = await cloud.submitFreshAgent(device.deviceId, { instruction: 'large result', harnessId: 'acme-harness' });
+    await vi.waitFor(async () => expect((await cloud.app.listDevices(cloud.tenant))[0]?.harnesses?.[0]?.id).toBe('acme-harness'));
+    const { run, attempt } = await submitAgentRun(cloud, { deviceId: device.deviceId, instruction: 'large result', harness: 'acme-harness' });
     await vi.waitFor(() => expect(adapter.sessions).toHaveLength(1));
     adapter.sessions[0]!.emit({ type: 'progress', text: 'x'.repeat(8192) });
     adapter.sessions[0]!.emit({ type: 'turn_end' });
-    await vi.waitFor(async () => expect((await cloud.readTaskAttempt(offer.taskId))?.status).toBe('failed'), { timeout: 4000 });
-    expect(decodeEnvelope((await cloud.readTerminalBody(offer.taskId))!).payload).toMatchObject({ reason: 'terminal_result_too_large', retryable: false, executor: { id: 'acme-harness' } });
+    expect(await waitForConclusion(cloud, run, 4000)).toEqual({ kind: 'failed', reason: 'terminal_result_too_large' });
+    expect(decodeEnvelope((await terminalBytes(cloud, attempt))!).payload).toMatchObject({ reason: 'terminal_result_too_large', retryable: false, executor: { id: 'acme-harness' } });
     expect(adapter.startCalls).toHaveLength(1);
   });
 });
 
 it('R1/R6: committed decline settles its failed receipt after cancellation filters the offer', async () => {
-  const cloud = await startRealCloud({ productId: 'terminal-boundaries', eventsPageLimit: 2, longPollHoldMs: 20, mailboxFallbackMs: 5 });
+  const cloud = await startRealCloud({ productId: 'terminal-boundaries', eventsPageLimit: 2, longPollHoldMs: 20, rereadMs: 5 });
   cleanup.push(() => cloud.close());
   const cfg = await config(cloud.url);
   const adapter = new StubRuntimeAdapter();
@@ -213,18 +222,18 @@ it('R1/R6: committed decline settles its failed receipt after cancellation filte
     harnesses: [{ id: 'pi', capabilities: { selectionModes: ['device-default', 'byok-profile'], effort: true } }, { id: 'claude', capabilities: { selectionModes: ['device-default', 'subscription'], effort: true } }, { id: 'codex', capabilities: { selectionModes: ['device-default', 'subscription'], effort: true } }],
     capabilities: ['agent-home-contract', 'agent-egress-policy', 'agent-egress-reliable-ack', 'agent-egress-fresh-session', 'terminal-projection-selection'],
   }));
-  const a = await cloud.submitFreshAgent(device.deviceId, { instruction: 'declined while temporarily unavailable' });
-  const b = await cloud.submitFreshAgent(device.deviceId, { instruction: 'second offer' });
+  const a = await submitAgentRun(cloud, { deviceId: device.deviceId, instruction: 'declined while temporarily unavailable' });
+  const b = await submitAgentRun(cloud, { deviceId: device.deviceId, instruction: 'second offer' });
   await daemon.start();
-  await vi.waitFor(() => expect(candidates.some(record => record.taskId === a.taskId)).toBe(true));
-  const first = candidates.find(record => record.taskId === a.taskId)!.bytes;
-  await cloud.cancelTask(a.taskId, 'filter failed offer');
+  await vi.waitFor(() => expect(candidates.some(record => record.taskId === a.attempt)).toBe(true));
+  const first = candidates.find(record => record.taskId === a.attempt)!.bytes;
+  await cloud.runs.cancel(cloud.tenant, a.run, 'filter failed offer', now());
   available = true;
   expect(await new CursorStore(cfg.storeDir!).load(cloud.url, device.deviceId)).toBe(0);
   fail = false;
   await vi.waitFor(async () => expect(await new CursorStore(cfg.storeDir!).load(cloud.url, device.deviceId)).toBe(3), { timeout: 3500 });
-  expect(await cloud.readTerminalBody(a.taskId)).toBe(first);
-  expect(candidates.filter(record => record.taskId === a.taskId).every(record => record.bytes === first)).toBe(true);
+  expect(await terminalBytes(cloud, a.attempt)).toBe(first);
+  expect(candidates.filter(record => record.taskId === a.attempt).every(record => record.bytes === first)).toBe(true);
   expect(adapter.startCalls).toHaveLength(0);
-  expect((await cloud.readTaskAttempt(b.taskId))?.status).toBe('failed');
+  expect(await waitForConclusion(cloud, b.run)).toMatchObject({ kind: 'declined' });
 });

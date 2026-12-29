@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { access, mkdir, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createByokServer, listenLoopback } from '@byok-sdk/host/node';
+import { listenLoopback, openEmbeddedHost } from '@byok-sdk/host/node';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { createDaemon, runSdkReservedHelperCommand } from '@byok-sdk/cli';
 import { bundledSdkHelperHost } from '@byok-sdk/platform';
@@ -22,10 +22,10 @@ async function dispatch(home, command, runtimeEnvironment, target, model) {
     reliable: { maxPendingEventsPerAgent: 256, maxPendingBytesPerAgent: 4 * 1024 * 1024, maxPendingBytesPerTenant: 16 * 1024 * 1024 },
     transfers: { workspace: 'disabled', transcript: 'disabled', artifact: 'disabled' },
   };
-  const server = createByokServer({ productId, storage: { kind: 'sqlite', path: ':memory:' }, longPollHoldMs: 100 });
+  const host = await openEmbeddedHost({ productId, path: path.join(home, 'host.sqlite'), keepMs: 7n * 86_400_000n, longPollHoldMs: 100 });
   let port = null;
   const listener = await listenLoopback({ portStore: { read: async () => port, claim: async p => port ??= p },
-    createHandler: () => request => server.hono.fetch(request) });
+    createHandler: () => host.fetch });
   let daemon;
   try {
     daemon = createDaemon({
@@ -34,19 +34,23 @@ async function dispatch(home, command, runtimeEnvironment, target, model) {
       agentHome: { hostStorageRoot: path.join(home, 'agents') }, agentEgress: { policy }, runWithoutAsking: true, sdkHelperHost: bundledSdkHelperHost(),
       runtimeAllowlist: ['opencode'], runtimes: { opencode: { executable: command, models: [model], runtimeEnvironment } },
     }, { deviceCredentials: new InMemoryDeviceCredentialBackend() });
-    const { deviceId } = await daemon.pairEmbedded(server);
+    const { deviceId } = await daemon.pairEmbedded({
+      pairing: { createPairingCode: () => host.createPairingCode() },
+      machines: { list: () => host.app.listMachines(host.tenant) },
+    });
     await daemon.start();
     await daemon.whenOpen({ signal: AbortSignal.timeout(60_000) });
-    const { taskId } = await server.executions.submit({ taskId: randomUUID(), deviceId, payload: {
+    const run = randomUUID();
+    await host.runs.submit(host.tenant, { run, installation: deviceId, offer: {
       instruction: 'Reply once.', session: { mode: 'fresh' }, agentRef: { agentId: 'test', profileRevision: '1' },
       egressPolicy: policy, terminalProjection: { mode: 'none' }, target,
-    } });
+    }, home: { access: 'writer' }, wait: 86_400_000n, retry: { delays: [], failures: false } }, BigInt(Date.now()));
     const deadline = AbortSignal.timeout(60_000);
     for (;;) {
-      const task = await server.tasks.get(taskId);
-      if (task && ['Complete', 'Cancelled', 'Failed'].includes(task.state)) {
-        assert.equal(task.state, 'Complete', JSON.stringify(task.result));
-        assert.equal(task.result.finalMessage, 'Local answer');
+      const terminal = await host.runs.terminal(host.tenant, `${run}.1`);
+      if (terminal) {
+        assert.equal(terminal.envelope.type, 'task.complete', JSON.stringify(terminal.envelope.payload));
+        assert.equal(terminal.envelope.payload.finalMessage, 'Local answer');
         return;
       }
       await delay(100, undefined, { signal: deadline });
@@ -54,7 +58,7 @@ async function dispatch(home, command, runtimeEnvironment, target, model) {
   } finally {
     await daemon?.stop();
     await listener.close();
-    await server.close();
+    await host.close();
   }
 }
 

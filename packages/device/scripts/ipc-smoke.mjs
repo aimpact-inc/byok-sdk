@@ -31,11 +31,8 @@
 //   5. The control socket/pipe and its token file are gone afterward.
 //
 // Uses the REAL `@byok-sdk/host/node` reference implementation (not a hand-rolled
-// stub) to give the daemon something genuine to pair/connect against. That
-// server is the self-hosted `@byok-sdk/host/node` façade and serves
-// the wire over HTTP only (WP3B Step 2 removed the WS attachment), so the
-// daemon here runs the protocol §8 long-poll transport. What this script
-// asserts is the LOCAL control socket, which is transport-independent — both
+// stub) to give the daemon something genuine to pair/connect against. What this
+// script asserts is the LOCAL control socket, which is transport-independent — both
 // `@byok-sdk/host/node` and `@hono/node-server` are already `@byok-sdk/cli`
 // devDependencies (see `src/__tests__/fixtures/real-server.ts`, which this
 // mirrors) and are built by the same `bun run build` this script requires
@@ -72,7 +69,7 @@ for (const [label, file] of [
   }
 }
 
-const { createByokServer } = await import(pathToFileURL(serverDistIndex).href);
+const { openEmbeddedHost } = await import(pathToFileURL(serverDistIndex).href);
 const { serve } = await import(honoNodeServerSpecifier);
 
 const productId = `byok-ipc-smoke-${process.pid}`;
@@ -84,7 +81,7 @@ const configPath = path.join(workDir, 'config.json');
 // in-flight `GET /byok/events` (`LongPollClient.stop()` aborts the loop's
 // signal), so the `start` child must exit within seconds of `unpair` even
 // while a poll is being held. A hold override here would hide a regression.
-const byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId });
+const host = await openEmbeddedHost({ productId, path: path.join(workDir, 'host.sqlite'), keepMs: 7n * 86_400_000n });
 /** @type {import('node:http').Server} */
 let httpServer;
 let startChild;
@@ -202,15 +199,15 @@ async function timedCleanup(label, operation) {
   }
 }
 
-async function diagnosticFetch(request, env) {
-  if (new URL(request.url).pathname !== '/byok/pair') return byok.hono.fetch(request, env);
+async function diagnosticFetch(request) {
+  if (new URL(request.url).pathname !== '/byok/pair') return host.fetch(request);
   const started = performance.now();
   const entry = { arrived_ms: Math.ceil(started - startedAt) };
   pairRequests.push(entry);
   const onAbort = () => { entry.aborted_ms = Math.ceil(performance.now() - startedAt); };
   request.signal.addEventListener('abort', onAbort, { once: true });
   try {
-    const response = await byok.hono.fetch(request, env);
+    const response = await host.fetch(request);
     entry.status = response.status;
     return response;
   } finally {
@@ -266,7 +263,7 @@ try {
   const serverUrl = `http://127.0.0.1:${port}`;
   log(`==> real @byok-sdk/host/node reference implementation listening at ${serverUrl}`);
 
-  const { code: pairingCode } = await byok.pairing.createPairingCode({ productId });
+  const { code: pairingCode } = await host.createPairingCode();
 
   await fs.writeFile(
     configPath,
@@ -350,6 +347,7 @@ try {
       httpServer.closeAllConnections?.();
     }));
   }
+  await timedCleanup('Host close', () => host.close());
   await timedCleanup('work directory remove', () => fs.rm(workDir, { recursive: true, force: true }).catch(() => {}));
 }
 

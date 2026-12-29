@@ -3,16 +3,18 @@ import { testScratchRoot, reservedMcpToken } from '../../../platform/src/__tests
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { runId } from '@byok-sdk/kernel';
 import { expect, it, vi } from 'vitest';
-import { createByokServer } from '@byok-sdk/host/node';
+import { type EmbeddedHost, openEmbeddedHost } from '@byok-sdk/host/node';
 import type { AgentMessagePublishPlainPayload } from '@byok-sdk/wire';
-import { startServer, stopServer } from '../../../host/src/__tests__/test-support';
 import { createDaemonWithAdapters } from '../daemon/create-daemon.js';
 import { testDeviceCredentials } from './fixtures/device-credentials';
 import { connectControlClient } from '../daemon/control-client';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
+import { firstAttempt, now, submitAgentRun, waitForTerminal } from './fixtures/agent-run';
 import { OPEN_LIFECYCLE } from './fixtures/lifecycle-barrier';
+import { KEEP_MS, startRealServer } from './fixtures/real-server';
 
 // #195 S2: a synthetic Host. Everything Host-owned below (transcript,
 // Summary, SummaryJob, CAS, ContextPack) lives only in this file; the SDK is
@@ -31,6 +33,8 @@ interface SummaryDocument { schemaVersion: 'synthetic-host.summary.v1'; jobId: s
 interface ContextPack { summary: Summary; recentHistory: Turn[]; input: string }
 type ApplyResult = 'applied' | 'replayed' | 'stale';
 
+/** The synthetic Host names each run with its own task id. */
+const attemptOf = (taskId: string) => firstAttempt(runId(taskId));
 const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 
 class SyntheticHost {
@@ -102,12 +106,12 @@ it('synthetic Host: ContextPack turns cross Summary updates with CAS, replay, st
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-summary-boundary-'));
   const accepted: Array<{ taskId: string; body: string }> = [];
   const options = { productId: 'summary-boundary', longPollHoldMs: 50,
-    storage: { kind: 'sqlite' as const, path: path.join(root, 'server.sqlite') },
+    path: path.join(root, 'host.sqlite'),
     agentMessage: { consume: async ({ taskId, payload }: { taskId: string; payload: AgentMessagePublishPlainPayload }) => {
       accepted.push({ taskId, body: payload.body }); return { outcome: 'accepted' as const };
     } } };
-  let sdk = createByokServer(options);
-  const http = await startServer(sdk);
+  const real = await startRealServer(options);
+  let sdk: EmbeddedHost = real.host;
   const adapter = new StubRuntimeAdapter('pi');
   const selector = { mode: 'result-document' as const, contract: 'synthetic-host.summary.v1', schema: {
     type: 'object' as const, additionalProperties: false as const,
@@ -124,34 +128,35 @@ it('synthetic Host: ContextPack turns cross Summary updates with CAS, replay, st
   const daemon = createDaemonWithAdapters({
     storage: { scratchRoot: testScratchRoot() },
     localAgentRelease: { version: '0.0.0-summary-boundary-test' }, productName: 'summary boundary test', productId: options.productId,
-    serverUrl: http.baseUrl, storeDir,
+    serverUrl: real.url, storeDir,
     agentHome: { hostStorageRoot: path.join(root, 'home') }, agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
     // A result-document offer is admitted only by a daemon that journals its terminals.
   }, [adapter], { deviceCredentials: testDeviceCredentials(options.productId) });
   const host = new SyntheticHost();
   const summaryTaskIds: string[] = [];
   let daemonStopped = false;
-  let httpStopped = false;
   try {
-    const pairing = await sdk.pairing.createPairingCode({ productId: options.productId });
+    const pairing = await real.createPairingCode();
     const { deviceId } = await daemon.pair(pairing.code);
     await daemon.start();
     await vi.waitFor(() => expect(daemon.status().lifecycle).toEqual(OPEN_LIFECYCLE));
 
+    const terminalOf = (taskId: string) => sdk.runs.terminal(sdk.tenant, attemptOf(taskId));
+    const messageOf = (taskId: string) => sdk.runs.agentMessage(sdk.tenant, attemptOf(taskId));
     const expectFrozenOffer = async (taskId: string) => {
-      const offer = await sdk.tasks.offer(taskId);
-      if (!offer || !('instruction' in offer.payload) || typeof offer.payload.instruction !== 'string') {
+      const offer = await sdk.runs.offer(sdk.tenant, attemptOf(taskId));
+      if (!offer || !('instruction' in offer) || typeof offer.instruction !== 'string') {
         throw new Error(`synthetic Host: missing frozen instruction for ${taskId}`);
       }
-      const bytes = Buffer.from(offer.payload.instruction, 'utf8');
+      const bytes = Buffer.from(offer.instruction, 'utf8');
       expect(bytes).toEqual(host.frozen.get(taskId)!.bytes);
       expect(sha256(bytes)).toBe(host.frozen.get(taskId)!.sha256);
       return offer;
     };
     const settledTerminal = async (taskId: string, type: 'task.complete' | 'task.fail' | 'task.cancelled') => {
-      await vi.waitFor(async () => expect(await sdk.tasks.deviceTerminal(taskId)).toMatchObject({ envelope: { type } }), { timeout: 10000 });
+      await waitForTerminal(sdk, attemptOf(taskId), type, 10_000);
       await vi.waitFor(() => expect(daemon.status().activeTaskCount).toBe(0));
-      return (await sdk.tasks.deviceTerminal(taskId))!;
+      return (await terminalOf(taskId))!;
     };
 
     const runUserTurn = async (input: string, mode: 'reply' | 'no-reply' | 'reply-then-fail' | 'reply-then-cancel') => {
@@ -162,20 +167,18 @@ it('synthetic Host: ContextPack turns cross Summary updates with CAS, replay, st
       const instruction = host.freeze(taskId, pack);
       const index = adapter.sessions.length;
       const messageEgress = { mode: 'required', contract: 'conversation-turn/v1', contentType: 'text/markdown', maxBytes: 1024 } as const;
-      const enqueued = await sdk.executions.submit({ taskId, deviceId, payload: {
-        agentRef, target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, instruction,
-        session: { mode: 'fresh' as const }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY, terminalProjection: { mode: 'none' }, messageEgress,
-      }, agentMessageContext: { destinationBinding: 'conversation', freshnessCursor: `turn-${seq}` } });
-      expect(enqueued).toMatchObject({ taskId, envelope: { type: 'task.offer' } });
+      await submitAgentRun(sdk, {
+        deviceId, run: taskId, instruction, agentRef, offer: { messageEgress },
+        messageContext: { destinationBinding: 'conversation', freshnessCursor: `turn-${seq}` },
+      });
       await vi.waitFor(() => expect(adapter.sessions).toHaveLength(index + 1), { timeout: 10000 });
       expect(adapter.startCalls[index]?.task.sessionRef).toBeUndefined();
       expect(adapter.startCalls[index]?.task.instruction).toContain(instruction);
       // User turns and SummaryJobs share the one fresh submit path; only the projection/egress differ.
       const offer = await expectFrozenOffer(taskId);
-      expect(offer).toMatchObject({ type: 'task.offer',
-        payload: { agentRef, terminalProjection: { mode: 'none' }, messageEgress } });
-      expect(offer.payload).toMatchObject({ session: { mode: 'fresh' } });
-      expect((offer.payload as { session: object }).session).not.toHaveProperty('sessionRef');
+      expect(offer).toMatchObject({ agentRef, terminalProjection: { mode: 'none' }, messageEgress });
+      expect(offer).toMatchObject({ session: { mode: 'fresh' } });
+      expect(offer.session).not.toHaveProperty('sessionRef');
       const session = adapter.sessions[index]!;
       const reply = `A${seq}`;
       let outcome: TurnOutcome;
@@ -188,7 +191,7 @@ it('synthetic Host: ContextPack turns cross Summary updates with CAS, replay, st
         session.emit({ type: 'turn_end' });
         const terminal = await settledTerminal(taskId, 'task.fail');
         if (terminal.envelope.type !== 'task.fail' || terminal.envelope.payload.sealed !== undefined) throw new Error('unreachable');
-        expect(await sdk.tasks.agentMessage(taskId, deviceId, agentRef)).toBeUndefined();
+        expect(await messageOf(taskId)).toBeNull();
         outcome = { kind: 'settled-without-reply', executionTerminal: 'task.fail',
           reason: terminal.envelope.payload.reason, retryable: terminal.envelope.payload.retryable };
       } else {
@@ -202,7 +205,7 @@ it('synthetic Host: ContextPack turns cross Summary updates with CAS, replay, st
         try {
           await connected.client.request('agent_messages.publish', { contextToken: token, body: reply });
         } finally { connected.client.close(); }
-        await vi.waitFor(async () => expect(await sdk.tasks.agentMessage(taskId, deviceId, agentRef)).toMatchObject({
+        await vi.waitFor(async () => expect(await messageOf(taskId)).toMatchObject({
           payload: { body: reply }, disposition: { outcome: 'accepted' },
         }), { timeout: 10000 });
         if (mode === 'reply-then-fail') {
@@ -211,7 +214,7 @@ it('synthetic Host: ContextPack turns cross Summary updates with CAS, replay, st
           outcome = { kind: 'reply', text: reply, executionTerminal: 'task.fail' };
         } else {
           // Host cancellation reaches the native session; the runtime ends the turn as an interrupt would.
-          await sdk.tasks.cancel(taskId, 'synthetic Host: user cancelled after the reply was accepted');
+          await sdk.runs.cancel(sdk.tenant, runId(taskId), 'synthetic Host: user cancelled after the reply was accepted', now());
           await vi.waitFor(() => expect(session.interruptCalled).toBe(true), { timeout: 10000 });
           session.emit({ type: 'turn_end' });
           await settledTerminal(taskId, 'task.cancelled');
@@ -219,9 +222,7 @@ it('synthetic Host: ContextPack turns cross Summary updates with CAS, replay, st
         }
       }
       if (outcome.kind === 'reply') {
-        const message = await sdk.tasks.agentMessage(taskId, deviceId, agentRef);
-        expect(message).toMatchObject({ payload: { body: reply }, disposition: { outcome: 'accepted' } });
-        expect(await sdk.tasks.messageDisposition(taskId, deviceId, message!.payload)).toMatchObject({ outcome: 'accepted' });
+        expect(await messageOf(taskId)).toMatchObject({ payload: { body: reply }, disposition: { outcome: 'accepted' } });
       }
       host.settle({ seq, taskId, input, outcome });
       return pack;
@@ -234,18 +235,15 @@ it('synthetic Host: ContextPack turns cross Summary updates with CAS, replay, st
       const instruction = host.freeze(job.taskId, input);
       const index = adapter.sessions.length;
       summaryTaskIds.push(job.taskId);
-      const enqueued = await sdk.executions.submit({ taskId: job.taskId, deviceId, payload: {
-        agentRef, target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, instruction, session: { mode: 'fresh' as const }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY, terminalProjection: selector,
-      } });
-      expect(enqueued).toMatchObject({ taskId: job.taskId, envelope: { type: 'task.offer' } });
+      await submitAgentRun(sdk, { deviceId, run: job.taskId, instruction, agentRef, offer: { terminalProjection: selector } });
       await vi.waitFor(() => expect(adapter.sessions).toHaveLength(index + 1), { timeout: 10000 });
       expect(adapter.startCalls[index]?.task.sessionRef).toBeUndefined();
       expect(adapter.startCalls[index]?.task.instruction).toContain(instruction);
       const offer = await expectFrozenOffer(job.taskId);
-      expect(offer).toMatchObject({ type: 'task.offer', payload: { agentRef, terminalProjection: selector } });
-      expect(offer.payload).toMatchObject({ session: { mode: 'fresh' } });
-      expect((offer.payload as { session: object }).session).not.toHaveProperty('sessionRef');
-      expect(offer.payload).not.toHaveProperty('messageEgress');
+      expect(offer).toMatchObject({ agentRef, terminalProjection: selector });
+      expect(offer).toMatchObject({ session: { mode: 'fresh' } });
+      expect(offer.session).not.toHaveProperty('sessionRef');
+      expect(offer).not.toHaveProperty('messageEgress');
       const document: SummaryDocument = { schemaVersion: 'synthetic-host.summary.v1', jobId: job.jobId,
         coveredThroughTurnSeq: job.targetCoveredThrough, text };
       // The runtime submits the Summary through the route the SDK result helper uses.
@@ -260,13 +258,13 @@ it('synthetic Host: ContextPack turns cross Summary updates with CAS, replay, st
       adapter.sessions[index]!.emit({ type: 'progress', text: 'summary submitted' });
       adapter.sessions[index]!.emit({ type: 'turn_end' });
       const terminal = await settledTerminal(job.taskId, 'task.complete');
-      expect(await sdk.tasks.agentMessage(job.taskId, deviceId, agentRef)).toBeUndefined();
-      expect(accepted.map(item => item.taskId)).not.toContain(job.taskId);
+      expect(await messageOf(job.taskId)).toBeNull();
+      expect(accepted.map(item => item.taskId)).not.toContain(attemptOf(job.taskId));
       expect(adapter.sessions).toHaveLength(index + 1);
       return { terminal, document };
     };
     /** The Host reads the document only from the device terminal's `document`, never `summary` text. */
-    const documentOf = (terminal: Awaited<ReturnType<typeof sdk.tasks.deviceTerminal>>): SummaryDocument => {
+    const documentOf = (terminal: Awaited<ReturnType<typeof terminalOf>>): SummaryDocument => {
       if (terminal?.envelope.type !== 'task.complete' || terminal.envelope.payload.sealed !== undefined || terminal.envelope.payload.document === undefined) {
         throw new Error('synthetic Host: Summary terminal carries no result document');
       }
@@ -288,13 +286,13 @@ it('synthetic Host: ContextPack turns cross Summary updates with CAS, replay, st
     const job1 = host.createJob('j1', 3);
     const startsBeforeJob1 = adapter.startCalls.length;
     const run1 = await runSummary(job1, 'S1: 中文 🐝; export U2 settled without reply; U3 cancelled it.');
-    const reread = await sdk.tasks.deviceTerminal(job1.taskId);
+    const reread = await terminalOf(job1.taskId);
     expect(reread).toEqual(run1.terminal);
     expect(documentOf(reread)).toEqual(run1.document);
     expect(adapter.startCalls.length - startsBeforeJob1).toBe(1);
     expect(host.apply(job1, documentOf(reread))).toBe('applied');
     // (b) Duplicate terminal delivery applies once: the version moved by exactly 1.
-    expect(host.apply(job1, documentOf(await sdk.tasks.deviceTerminal(job1.taskId)))).toBe('replayed');
+    expect(host.apply(job1, documentOf(await terminalOf(job1.taskId)))).toBe('replayed');
     expect(host.summary).toEqual({ version: 1, coveredThroughTurnSeq: 3, text: run1.document.text });
 
     const pack4 = await runUserTurn('U4: what did I ask about the export?', 'reply');
@@ -348,33 +346,31 @@ it('synthetic Host: ContextPack turns cross Summary updates with CAS, replay, st
     expect(new Set(adapter.sessions.map(session => session.sessionRef)).size).toBe(adapter.sessions.length);
     expect(adapter.startCalls).toHaveLength(host.transcript.length + summaryTaskIds.length);
     expect(adapter.startCalls.filter(call => call.ctx.mcpServers?.byokagentresult !== undefined)).toHaveLength(summaryTaskIds.length);
-    expect(accepted.map(item => item.taskId)).toEqual(['user-turn-1', 'user-turn-3', 'user-turn-4', 'user-turn-5', 'user-turn-6', 'user-turn-7', 'user-turn-8']);
+    expect(accepted.map(item => item.taskId)).toEqual(['user-turn-1', 'user-turn-3', 'user-turn-4', 'user-turn-5', 'user-turn-6', 'user-turn-7', 'user-turn-8'].map(attemptOf));
 
     // (d) Restart on the same SQLite file: offers, terminals and frozen bytes read back identically.
     const taskIds = [...host.frozen.keys()];
     const before = new Map<string, unknown>();
     for (const taskId of taskIds) {
-      before.set(taskId, { offer: await sdk.tasks.offer(taskId), terminal: await sdk.tasks.deviceTerminal(taskId) });
+      before.set(taskId, { offer: await sdk.runs.offer(sdk.tenant, attemptOf(taskId)), terminal: await terminalOf(taskId) });
     }
-    const replyMessage = await sdk.tasks.agentMessage('user-turn-3', deviceId, agentRef);
-    const cancelledReply = await sdk.tasks.agentMessage('user-turn-7', deviceId, agentRef);
+    const replyMessage = await messageOf('user-turn-3');
+    const cancelledReply = await messageOf('user-turn-7');
     await daemon.stop(); daemonStopped = true;
-    await stopServer(http.server); httpStopped = true;
-    await sdk.close();
-    sdk = createByokServer(options);
+    await real.close();
+    sdk = await openEmbeddedHost({ ...options, keepMs: KEEP_MS });
     for (const taskId of taskIds) {
-      expect({ offer: await sdk.tasks.offer(taskId), terminal: await sdk.tasks.deviceTerminal(taskId) }).toEqual(before.get(taskId));
+      expect({ offer: await sdk.runs.offer(sdk.tenant, attemptOf(taskId)), terminal: await terminalOf(taskId) }).toEqual(before.get(taskId));
       await expectFrozenOffer(taskId);
     }
-    for (const taskId of summaryTaskIds) expect(await sdk.tasks.agentMessage(taskId, deviceId, agentRef)).toBeUndefined();
-    expect(await sdk.tasks.agentMessage('user-turn-3', deviceId, agentRef)).toEqual(replyMessage);
-    expect(await sdk.tasks.agentMessage('user-turn-7', deviceId, agentRef)).toEqual(cancelledReply);
+    for (const taskId of summaryTaskIds) expect(await messageOf(taskId)).toBeNull();
+    expect(await messageOf('user-turn-3')).toEqual(replyMessage);
+    expect(await messageOf('user-turn-7')).toEqual(cancelledReply);
     expect(cancelledReply).toMatchObject({ payload: { body: 'A7' }, disposition: { outcome: 'accepted' } });
-    expect(await sdk.tasks.agentMessage('user-turn-2', deviceId, agentRef)).toBeUndefined();
+    expect(await messageOf('user-turn-2')).toBeNull();
   } finally {
     if (!daemonStopped) await daemon.stop();
-    if (!httpStopped) await stopServer(http.server);
-    await sdk.close();
+    await real.close(); await sdk.close();
     await fs.rm(root, { recursive: true, force: true });
   }
 }, 60000);

@@ -11,12 +11,12 @@ import { startRealCloud, type RealCloudHandle } from './fixtures/real-cloud';
 /**
  * The slice's falsifier, run FIRST: the whole design rests on ADR-010's
  * declaration-not-probe posture, so before any daemon code exists the real
- * `@byok-sdk/cloud` composition must actually serve a declaration that core's
+ * Host must actually serve a declaration that core's
  * schema accepts and that can carry `presence.hints`. If it could not, the
  * publisher would have nothing to gate on but a status code, which ADR-010
  * forbids outright.
  */
-describe('GET /byok/capabilities against the real @byok-sdk/cloud composition', () => {
+describe('GET /byok/capabilities against a real Host', () => {
   let cloud: RealCloudHandle | undefined;
 
   afterEach(async () => {

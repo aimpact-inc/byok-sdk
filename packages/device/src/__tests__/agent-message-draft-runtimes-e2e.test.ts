@@ -4,7 +4,6 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentMessagePublishPlainPayload, Envelope } from '@byok-sdk/wire';
-import type { AgentMessageDraftEvent } from '../../../host/src/types.js';
 import { ClaudeAdapter } from '@byok-sdk/worker/claude';
 import { CodexAdapter } from '@byok-sdk/worker/codex';
 import { GrokAdapter } from '@byok-sdk/worker/grok';
@@ -15,11 +14,11 @@ import type { RuntimeAdapter } from '@byok-sdk/runtime';
 import { InMemoryDeviceCredentialBackend } from './fixtures/device-credentials';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 import { waitForDaemonOpen } from './fixtures/lifecycle-barrier';
-import { startRealServer, type RealServerHandle } from './fixtures/real-server';
+import { submitAgentRun, waitForTerminal } from './fixtures/agent-run';
+import { type AgentMessageDraftEvent, startRealServer, type RealServerHandle } from './fixtures/real-server';
 
 const fixture = (name: string) => fileURLToPath(new URL(`../../../worker/src/__tests__/fixtures/${name}`, import.meta.url));
 const agentRef = { agentId: 'draft-runtime-agent', profileRevision: '1' };
-const taskId = 'draft-runtime-task';
 const productId = 'draft-runtime-e2e';
 const policy = { ...DEFAULT_AGENT_EGRESS_POLICY,
   activity: { ...DEFAULT_AGENT_EGRESS_POLICY.activity, maxCoalesceMs: 25 } };
@@ -86,7 +85,7 @@ async function setup(runtime: RuntimeCase) {
   const adapter = runtime.adapter(await launcher(root, fixture(runtime.fixture), runtime.env(gate)));
   const accepted: AgentMessagePublishPlainPayload[] = [];
   const sent: Envelope[] = [];
-  real = await startRealServer({ productId, storage: { kind: 'sqlite', path: ':memory:' }, longPollHoldMs: 30,
+  real = await startRealServer({ productId, longPollHoldMs: 30,
     agentMessage: { consume: async ({ payload }) => { accepted.push(payload); return { outcome: 'accepted' }; } },
   });
   const server = real;
@@ -106,20 +105,20 @@ async function setup(runtime: RuntimeCase) {
   const { deviceId } = await daemon.pair((await server.createPairingCode()).code);
   await daemon.start();
   await waitForDaemonOpen(daemon);
-  await server.byok.executions.submit({ taskId, deviceId, payload: {
-    instruction: 'Write a reply.', agentRef, session: { mode: 'fresh' }, egressPolicy: policy, target: taskRuntimeTarget(adapter.descriptor),
-    messageEgress: { mode: 'required', contract: 'draft.v1', contentType: 'text/plain', maxBytes: 4096 },
-    terminalProjection: { mode: 'none' },
-  }, agentMessageContext: { destinationBinding: 'chat' } });
+  const { attempt } = await submitAgentRun(server.host, {
+    deviceId, agentRef, instruction: 'Write a reply.', target: taskRuntimeTarget(adapter.descriptor),
+    offer: { egressPolicy: policy, messageEgress: { mode: 'required', contract: 'draft.v1', contentType: 'text/plain', maxBytes: 4096 } },
+    messageContext: { destinationBinding: 'chat' },
+  });
   readerAbort = new AbortController();
   const events: AgentMessageDraftEvent[] = [];
   const done = (async () => {
-    for await (const event of server.byok.tasks.messageDraft(taskId, deviceId, agentRef, { signal: readerAbort!.signal })) events.push(event);
+    for await (const event of server.host.app.messageDraft(server.host.tenant, attempt, { signal: readerAbort!.signal })) events.push(event);
   })();
-  return { server, accepted, sent, events, done, release: () => fs.writeFile(path.join(gate, 'release'), '') };
+  return { server, attempt, accepted, sent, events, done, release: () => fs.writeFile(path.join(gate, 'release'), '') };
 }
 
-describe('Agent message drafts from each bundled runtime through the real server and daemon', () => {
+describe('Agent message drafts from each bundled runtime through the real Host and daemon', () => {
   // Grok declares darwin and linux only.
   it.skipIf(!posix).each(['grok'] as const)('%s shows the reply mid-turn and ends on the accepted text', id => runtimeCase(id), 40_000);
   it.each(['claude', 'codex'] as const)('%s shows the reply mid-turn and ends on the accepted text', id => runtimeCase(id), 40_000);
@@ -135,9 +134,7 @@ async function runtimeCase(id: keyof typeof cases): Promise<void> {
   expect(f.accepted).toEqual([]);
   await f.release();
   await f.done;
-  await vi.waitFor(async () => {
-    expect(await f.server.byok.tasks.deviceTerminal(taskId)).toMatchObject({ envelope: { type: 'task.complete' } });
-  }, { timeout: 15_000 });
+  await waitForTerminal(f.server.host, f.attempt, 'task.complete', 15_000);
   expect(f.accepted).toHaveLength(1);
   const body = f.accepted[0]!.body;
   expect(body).toBe(body.trim());

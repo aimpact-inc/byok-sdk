@@ -6,7 +6,8 @@ import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
 import { StubRuntimeAdapter } from '../../../worker/src/__tests__/fixtures/stub-adapter';
-import { dispatchResumedAgentTask, startRealServer, type RealServerHandle } from './fixtures/real-server';
+import { waitForConclusion, waitForPhase } from './fixtures/agent-run';
+import { startRealServer, submitResumedAgentRun, type RealServerHandle } from './fixtures/real-server';
 import { waitForDaemonOpen } from './fixtures/lifecycle-barrier';
 
 let daemon: Daemon | undefined;
@@ -45,11 +46,11 @@ it('default daemon/cloud limits deliver two 40 KiB tool results in separate acce
   });
   // A resumed Agent task without an egress policy: its activity is batched,
   // not coalesced to the latest value as an egress task's is.
-  const { handle, session } = await dispatchResumedAgentTask(server, adapter, { deviceId: record.deviceId, instruction: 'two large results' });
+  const { attempt, session } = await submitResumedAgentRun(server, adapter, { deviceId: record.deviceId, instruction: 'two large results' });
   session.emit({ type: 'tool_result', tool: 'read', output: 'a'.repeat(40 * 1024) });
   session.emit({ type: 'tool_result', tool: 'read', output: 'b'.repeat(40 * 1024) });
   session.emit({ type: 'turn_end' });
-  await vi.waitFor(() => expect(daemon!.tasks().some((task) => task.taskId === handle.taskId && task.state === 'Complete')).toBe(true));
+  await vi.waitFor(() => expect(daemon!.tasks().some((task) => task.taskId === attempt && task.state === 'Complete')).toBe(true));
   expect(accepted).toHaveLength(2);
   expect(accepted.every((batch) => batch.rejected === 0 && Buffer.byteLength(JSON.stringify(batch.events)) <= 65536)).toBe(true);
   expect(daemon.status().outbound.rejected).toBe(0);
@@ -70,7 +71,7 @@ it('starts the runtime when a claim whose answer was lost is resent and answered
   const nativeFetch = globalThis.fetch;
   const claimOutcomes: Array<{ id: string; outcome: string }> = [];
   let loseClaimAnswer = false;
-  const { handle, session } = await dispatchResumedAgentTask(server, adapter, { deviceId: record.deviceId, instruction: 'claim answer lost' }, {
+  const { run, attempt, session } = await submitResumedAgentRun(server, adapter, { deviceId: record.deviceId, instruction: 'claim answer lost' }, {
     beforeResume: async () => {
       loseClaimAnswer = true;
       vi.stubGlobal('fetch', async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -90,7 +91,7 @@ it('starts the runtime when a claim whose answer was lost is resent and answered
     },
   });
   expect(claimOutcomes).toEqual([{ id: expect.any(String), outcome: 'duplicate' }]);
-  await vi.waitFor(async () => expect((await server!.byok.tasks.get(handle.taskId))?.state).toBe('Running'));
+  await waitForPhase(server.host, attempt, 'running');
   session.emit({ type: 'turn_end' });
-  await expect(handle.result()).resolves.toMatchObject({ state: 'Complete' });
+  expect(await waitForConclusion(server.host, run)).toMatchObject({ kind: 'completed' });
 });
