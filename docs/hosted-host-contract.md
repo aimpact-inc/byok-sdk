@@ -86,7 +86,7 @@ is sealed, before it tells the device.
 | returns `accepted` | `accepted` | finishes the task |
 | returns `refused` | `refused` | fails the task, and does not try again |
 | returns `held` | `held` | waits. The run ends when the Host cancels it |
-| throws | nothing | sends the message again |
+| throws, or returns an invalid decision | nothing | sends the message again |
 | is missing | `held` with `consumer_unavailable` | waits, as above |
 
 1. The payload is stored before the consumer hears of it, and the first decision stays. A repeated message gets the stored
@@ -94,6 +94,8 @@ is sealed, before it tells the device.
 2. The consumer can hear of one message twice: when it threw, when its process ended before the decision was stored, or
    when two requests carry it. Find what you did before by the attempt (`taskId`), and give the same answer.
 3. Write the effect first, then return. If you do not know whether it is written, throw.
+   The error goes to the error log of the Host, and the device gets a 500. An invalid decision is such an error, and it names
+   what is wrong. A `reasonCode` has 1 to 160 characters: ASCII letters, digits and `._:-`, with a letter or a digit first.
 4. Return `held` only when the product has a way to end the run later.
 5. Give the consumers to every process that serves `POST /byok/messages`. An offer whose message is sealed is refused while
    there is no `consumeSealed`.

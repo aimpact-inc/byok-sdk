@@ -12,8 +12,8 @@ const OTHER_MESSAGE = '10000000-0000-4000-8000-000000000100';
 type Consume = NonNullable<NonNullable<Parameters<typeof createAppHarness>[0]>['agentMessage']>['consume'];
 
 async function setup(consume: Consume) {
-  const consumed = vi.fn(consume!);
-  const harness = createAppHarness({ agentMessage: { consume: consumed } });
+  const consumed = vi.fn(consume);
+  const harness = createAppHarness(consume === undefined ? {} : { agentMessage: { consume: consumed } });
   const device = await harness.pairDevice(TENANT_A);
   await grant(harness, device, ...EGRESS_CAPABILITIES);
   return { harness, device, consumed };
@@ -54,6 +54,33 @@ describe('the message of an agent to the product', () => {
     expect(await harness.runs.agentMessage(TENANT_B, task)).toBeNull();
     await harness.runs.cancel(TENANT_A, runId('message'), 'stop', nowOf(harness));
     expect(await harness.runs.agentMessage(TENANT_A, task)).toEqual(stored);
+  });
+
+  it.each([1, 2])('is held for the device without a consumer, also when write %i of the store fails', async (nth) => {
+    const { harness, device } = await setup(undefined);
+    const task = await runningRun(harness, device, 'mute', MESSAGE_WORK);
+    failCommit(harness, nth);
+    await say(harness, device, messageOf(task)).catch(() => {});
+    await say(harness, device, messageOf(task));
+    expect(await decisions(harness, device)).toMatchObject([{ task_id: task, payload: { outcome: 'held', reasonCode: 'consumer_unavailable' } }]);
+  });
+
+  it.each([
+    ['reasonCode', { outcome: 'held', reasonCode: 'not a code' }],
+    ['outcome', { outcome: 'later' }],
+    ['undefined', undefined],
+  ])('is not decided by an invalid answer, and the product reads what is wrong: %s', async (wrong, answer) => {
+    const { harness, device, consumed } = await setup(async () => answer as never);
+    const task = await runningRun(harness, device, 'invalid', MESSAGE_WORK);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(say(harness, device, messageOf(task))).rejects.toThrow('HTTP 500');
+    expect(String(log.mock.lastCall)).toContain('agentMessage.consume returned an invalid decision');
+    expect(String(log.mock.lastCall)).toContain(wrong);
+    log.mockRestore();
+    expect(await decisions(harness, device)).toEqual([]);
+    consumed.mockResolvedValue({ outcome: 'accepted', reasonCode: 'posted' });
+    expect(await say(harness, device, messageOf(task))).toEqual(['accepted']);
+    expect(await decisions(harness, device)).toMatchObject([{ payload: { outcome: 'accepted', reasonCode: 'posted' } }]);
   });
 
   it('leaves the work before it in a batch as it is, when it cannot be stored', async () => {
