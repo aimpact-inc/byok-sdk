@@ -260,6 +260,11 @@ describe('Sealer', () => {
     for (const wrong of [{ ...reference, contentHash: `sha256:${'0'.repeat(64)}` }, { ...reference, size: 1 }, {}]) {
       expect(await opener.verify({ ...fields, ciphertextRef: wrong }, sender, ciphertext)).toEqual(refused);
     }
+    // JavaScript can pass the buffer of a download. It is refused, because the opener could not keep it unchanged.
+    expect(await opener.verify(fields, sender, Uint8Array.from(ciphertext).buffer as never)).toEqual(refused);
+    // The scope decides before the reference.
+    const elsewhere = new Opener({ scopeId: 'scope-2', minEpoch: 1, binding: BINDING });
+    expect(await elsewhere.verify({ ...fields, ciphertextRef: {} }, sender, ciphertext)).toEqual({ ok: false, reason: 'sealing_policy_mismatch' });
     const { ciphertext: text, ...header } = short.fields;
     const bytes = new Uint8Array(Buffer.from(text, 'base64url'));
     const named = { contentHash: `sha256:${Buffer.from(await sha256(bytes)).toString('hex')}`, size: bytes.byteLength };

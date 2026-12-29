@@ -565,8 +565,7 @@ export interface OpenerParts {
 }
 
 const OpenerPartsSchema = z.strictObject({ scopeId: NonEmptyStringSchema, minEpoch: PositiveIntegerSchema, binding: SealedBindingSchema });
-const CiphertextRefSchema = z.looseObject({ contentHash: z.string(), size: z.number() });
-const SealedFieldsSchema = SealedContentHeaderV2Schema.extend({ ciphertext: z.string().optional(), ciphertextRef: CiphertextRefSchema.optional() });
+const SealedFieldsSchema = SealedContentHeaderV2Schema.extend({ ciphertext: z.string().optional(), ciphertextRef: z.looseObject({}).optional() });
 
 /** @internal Shared with `sealed-blob.ts`. Stripped from the published declarations. */
 export function failure(reason: SealedContentOpenFailure): { readonly ok: false; readonly reason: SealedContentOpenFailure } {
@@ -642,7 +641,7 @@ export class Opener {
 async function ciphertextOf(
   paddedLength: number,
   inline: string | undefined,
-  reference: z.infer<typeof CiphertextRefSchema> | undefined,
+  reference: Readonly<Record<string, unknown>> | undefined,
   downloaded: Uint8Array | undefined,
 ): Promise<Uint8Array | undefined> {
   try {
@@ -650,7 +649,8 @@ async function ciphertextOf(
       return inline === undefined || reference !== undefined || downloaded !== undefined ? undefined : decodeBase64Url(inline, 'ciphertext');
     }
     if (inline !== undefined || reference === undefined || downloaded === undefined) return undefined;
-    const ciphertext = new Uint8Array(downloaded);
+    // `from` copies a byte array and gives nothing for a raw buffer, where the constructor would share it.
+    const ciphertext = Uint8Array.from(downloaded);
     return ciphertext.byteLength === reference.size && (await contentHashOf(ciphertext)) === reference.contentHash ? ciphertext : undefined;
   } catch {
     return undefined;
