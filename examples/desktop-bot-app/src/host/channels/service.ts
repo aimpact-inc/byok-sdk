@@ -10,7 +10,7 @@
  * has an id that follows from its post, so sending a post again never starts it twice.
  */
 import { type BotId, type Page, type ThreadId, type TurnView, type Which, botId, turnId } from '@byok-sdk/bot-collaboration/next';
-import { DIRECT_OWNER, type Thread, threadStatus, toTitle } from '@byok-sdk/bot-collaboration/next/rules';
+import { DIRECT_OWNER, type Thread, queueOf, spentBy, threadStatus, toTitle } from '@byok-sdk/bot-collaboration/next/rules';
 import type { MethodHandlers } from '../../bridge/domain.ts';
 import type { ChannelMethods } from '../../bridge/domains/channel.ts';
 import type { TopicMethods } from '../../bridge/domains/topic.ts';
@@ -604,8 +604,26 @@ export class TopicService {
     }
   }
 
+  /**
+   * The tokens that the topic has used. `TopicSpend` reads the turn log, which takes a turn only when this has heard its
+   * end. So the work of such a turn is added here, or else the call that it makes would not see what it has cost.
+   */
   async #spentOn(topicId: string): Promise<number> {
-    return (await this.#spend.of(topicId)).tokens;
+    const { tenant, turns: { bots }, now } = this.#host;
+    const threads = this.#store.topicBots(topicId).map(({ botId: bot }) => topicThread(topicId, botId(bot)));
+    let { tokens } = await this.#spend.of(topicId);
+    const counted = new Set<string>(this.#store.loggedRoots(threads));
+    for (const id of threads) {
+      const thread = await bots.thread(tenant, id);
+      if (thread !== null) for (const { root } of [...queueOf(thread), ...(thread.running ? [thread.running] : [])]) counted.add(root);
+    }
+    for (const { turn, end } of [...(await this.#turnsIn(topicId)).values()].flat()) {
+      if (end === null || counted.has(turn.root)) continue;
+      counted.add(turn.root);
+      const root = await bots.root(tenant, turn.root);
+      if (root !== null) tokens += spentBy(root, Number(now())).tokens;
+    }
+    return tokens;
   }
 
   /** One thing after the other for each topic, so that no post goes out twice and no limit is passed by two at once. */
