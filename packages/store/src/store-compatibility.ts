@@ -6,12 +6,12 @@
  * code stays the one authority on what it accepts:
  *
  * - `server-sqlite`: `inspectSqliteStore` in `@byok-sdk/store/sqlite`
- * - `keys-profile-store`: `inspectProviderProfileStore` in `@byok-sdk/keys`
- * - `client-journal` and `pi-durable`: `inspectDaemonStores` in `@byok-sdk/client`
+ * - `keys-profile-store`: `inspectProviderProfileStore` in `@byok-sdk/device`
+ * - `client-journal` and `pi-durable`: `inspectDaemonStores` in `@byok-sdk/cli`
  *
  * The ids are the `store:<id>` items of the upgrade manifest
  * (`docs/upgrade-manifest.md`). The hosted Postgres store is checked by
- * `release-pack-migrate`, not here.
+ * `verifyMigrations`, not here.
  */
 export type LocalStoreId = 'server-sqlite' | 'client-journal' | 'keys-profile-store' | 'pi-durable';
 
