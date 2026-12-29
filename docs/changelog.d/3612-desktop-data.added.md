@@ -1,0 +1,1 @@
+- **Added (desktop template, #3612).** The first start takes over the data of a 0.57 user once and keeps a copy that 0.57 can go back to. Set `versionsOn057` in `brand.config.ts` ([Host steps](docs/releases/next/3612-desktop-data.md#desktop-template-the-data-of-a-057-user-3612)).
