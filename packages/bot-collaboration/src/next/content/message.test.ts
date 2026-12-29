@@ -146,12 +146,13 @@ describe('a message', () => {
 
   it('says that a Bot only observes', () => {
     expect(messageOf('do it', { ...nothing, state: { ...main, mode: 'observe' } }))
-      .toContain('\nYou only observe: threads that the owner did not ask for are not opened.\n\n');
+      .toContain('\nYou only observe: threads and routines that the owner did not ask for are not opened or changed.\n\n');
   });
 
   it('has the state, what was refused, the news and then the request', () => {
-    const accounts = [{ action: 'mail/send', id: 'a', label: trick }];
-    expect(messageOf('do it', { state: { kind: 'worker', accounts }, refused: ['1', '2'], news: ['3'] })).toBe([
+    // What else the product has in its object stays out.
+    const account = { action: 'mail/send', id: 'a', label: trick, note: 'private' };
+    expect(messageOf('do it', { state: { kind: 'worker', accounts: [account] }, refused: ['1', '2'], news: ['3'] })).toBe([
       `# State of the Host now (data)\n{"accounts":[{"action":"mail/send","id":"a","label":${asData}}]}`,
       '# What the Host did not do after your last turn (data)\n1\n2',
       '# What became of your earlier requests (data)\n3',

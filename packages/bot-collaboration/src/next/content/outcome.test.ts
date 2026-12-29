@@ -50,6 +50,14 @@ describe('the choices of a draft', () => {
     expect(openingDigest(chosen, envelope)).toBe(openingDigest(freeze({ confirmable: ['create_bot'], draftChoices: choices }), envelope));
   });
 
+  it('and the time zones have no order in the digest', () => {
+    const digest = (skills: string[], timeZones: string[]) => openingDigest(freeze({ timeZones, draftChoices: { create_bot: { skills } } }), envelope);
+    expect(digest(['b', 'c'], ['UTC', 'Asia/Tokyo'])).toBe(digest(['c', 'b'], ['Asia/Tokyo', 'UTC']));
+    const zones = (timeZones: string[]) => openingDigest(freeze({ timeZones }, catalog, 'main'), envelope);
+    expect(zones(['UTC', 'Asia/Tokyo'])).toBe(zones(['Asia/Tokyo', 'UTC']));
+    expect(zones(['UTC', 'Asia/Tokyo'])).not.toBe(zones(['UTC']));
+  });
+
   it('do not have to fit a turn that makes no draft', () => {
     const empty = { draftChoices: { create_bot: { model: [] } } };
     expect(() => freeze(empty)).toThrow(OfferError);

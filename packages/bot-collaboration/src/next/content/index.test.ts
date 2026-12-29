@@ -74,9 +74,10 @@ describe('the digest of an opening', () => {
   const two = { ...mail, name: 'mail/delete' };
   const first = digestOf({ toolsets: ['notes', 'web'], skills: ['review', 'write'], actions: [mail, two] });
 
-  it('stays with the same values in another order, and with other settings for events', () => {
+  it('stays with the same values in another order, and with what no agent reads', () => {
     expect(digestOf({ toolsets: ['web', 'notes'], skills: ['write', 'review'], actions: [two, mail] })).toBe(first);
     expect(digestOf({}, { ...envelope, egress: { ...envelope.egress, policyRevision: 'two' } })).toBe(digestOf({}));
+    expect(digestOf({ maxDurationMs: 1000 })).toBe(digestOf({}));
     const inOrder = { ...mail, inputSchema: '{"type":"object","description":"x"}' };
     const inAnother = { ...mail, inputSchema: '{"description":"x","type":"object"}' };
     expect(digestOf({ actions: [inOrder] })).toBe(digestOf({ actions: [inAnother] }));

@@ -133,7 +133,7 @@ function react(): ResultSchema {
 /** The fields only. The contract of the result knows what fits together. */
 function schedule(zones: readonly string[] | null): ResultSchema {
   return closed(
-    { minute: integer(0, 59), hour: integer(0, 23), tz: zones === null ? text(TIME_ZONE_MAX_CHARS) : { enum: zones } },
+    { minute: integer(0, 59), hour: integer(0, 23), tz: zones === null ? text(TIME_ZONE_MAX_CHARS) : { enum: [...zones].sort() } },
     {
       daysOfWeek: upTo(7, { enum: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] }),
       dayOfMonth: integer(1, 31),

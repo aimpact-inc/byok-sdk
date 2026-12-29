@@ -17,7 +17,7 @@ export type DraftChoices = Readonly<Record<string, Readonly<Record<string, reado
 
 /**
  * Restrictions of one turn. The Host still owns the schemas and time limits of the actions. A list can take
- * something away and never adds what the role or the place does not have.
+ * something away and never adds what the role or the place does not have. The order of a list does not matter.
  */
 export interface OutcomeOffer {
   /** Names of the contract of the result, for example `ask_user`. `null` keeps all of the role. `status_note` is none. */
@@ -92,8 +92,9 @@ function draft(action: Proposable, choices: Readonly<Record<string, readonly str
   return JSON.stringify(narrowed);
 }
 
-/** The field with these values, or `null` when it does not take them. */
-function choose(field: ResultSchema, values: readonly string[]): ResultSchema | null {
+/** The field with these values in an order that does not depend on the caller, or `null` when it does not take them. */
+function choose(field: ResultSchema, chosen: readonly string[]): ResultSchema | null {
+  const values = [...chosen].sort();
   if (isStringEnum(field) && values.length > 0) return { ...field, enum: values };
   const { items } = field;
   if (field.type !== 'array' || items === undefined || !isStringEnum(items)) return null;

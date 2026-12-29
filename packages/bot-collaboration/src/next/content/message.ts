@@ -99,7 +99,7 @@ export function messageOf(request: string, { state, refused, news }: Beside): st
   const parts: string[] = [];
   if (state !== null) {
     const observes = state.kind === 'main' && state.mode === 'observe'
-      ? '\nYou only observe: threads that the owner did not ask for are not opened.' : '';
+      ? '\nYou only observe: threads and routines that the owner did not ask for are not opened or changed.' : '';
     parts.push(`# State of the Host now (data)\n${data(stateShown(state))}${observes}`);
   }
   if (refused.length > 0) parts.push(['# What the Host did not do after your last turn (data)', ...refused].join('\n'));
@@ -107,10 +107,18 @@ export function messageOf(request: string, { state, refused, news }: Beside): st
   return [...parts, request].join('\n\n');
 }
 
+/** Member by member, because an object of the product can have more than the Bot may read. */
 function stateShown(state: State): object {
-  if (state.kind === 'worker') return { accounts: state.accounts };
+  if (state.kind === 'worker') return { accounts: state.accounts.map(({ action, id, label }) => ({ action, id, label })) };
   const { mode, threads, models, routines } = state;
-  return { mode, threads, models, ...(routines.length === 0 ? {} : { routines }) };
+  return {
+    mode,
+    threads: threads.map(({ id, title, status, model, last }) => ({ id, title, status, model, last })),
+    models: models.map(({ id, note }) => ({ id, note })),
+    ...(routines.length === 0 ? {} : {
+      routines: routines.map(({ id, schedule, prompt, status }) => ({ id, schedule, prompt, status })),
+    }),
+  };
 }
 
 /**
