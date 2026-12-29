@@ -252,10 +252,7 @@ export interface TaskRunnerDeps {
   toolAuthorization?: ToolAuthorizationResolver;
   /** `DaemonConfig.runWithoutAsking`, read once for each offer. */
   runWithoutAsking?: import('../create-daemon.js').DaemonConfig['runWithoutAsking'];
-  resolveOfferOptions?: (offer: {
-    readonly taskId: string;
-    readonly agentRef: AgentRef;
-  }) => TaskRunnerOfferOptions | undefined;
+  resolveOfferOptions?: (offer: Parameters<NonNullable<import('../create-daemon.js').DaemonConfig['resolveOfferOptions']>>[0]) => TaskRunnerOfferOptions | undefined;
   /** Host-reserved effects runner toolsets mounted on ordinary reader offers. */
   readerToolsetDefaults?: readonly string[];
   /** One high-risk tool call observed in an `all` task; local observability only. */

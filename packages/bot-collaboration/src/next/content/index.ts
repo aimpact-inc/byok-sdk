@@ -25,7 +25,7 @@ export { dreamRequest, withNightWork } from './dream.js';
 export type { Account, Beside, Cause, Earlier, Model, OpenRequest, Reported, RoutineShown, State, ThreadShown } from './message.js';
 export { HISTORY_TURNS, endedLine, messageOf, openCard, openQuestion, requestOf } from './message.js';
 export type { DraftChoices, OutcomeOffer } from './outcome.js';
-export { DEFAULT_OUTCOME_OFFER, DRAFT_CHOICE_VALUES_MAX } from './outcome.js';
+export { DEFAULT_OUTCOME_OFFER, DRAFT_CHOICE_VALUES_MAX, checkDraft } from './outcome.js';
 export type { Proposable } from './schema.js';
 export { OfferError } from './schema.js';
 export { cut, data, digestOf, name } from './text.js';

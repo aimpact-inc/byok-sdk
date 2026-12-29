@@ -437,6 +437,22 @@ describe('an action that a Bot can propose', () => {
     const always = { ...greet, definition: { ...greet.definition, repeatable: true } };
     expect(() => checkExtension('acme', { actions: [always] })).toThrow('repeatable');
   });
+
+  it('of a product is refused at the start when its drafts have no limit, because no turn could offer it', () => {
+    const withSchema = (inputSchema: object) => {
+      const { actions: [greet] } = greeting(['acme/greet'])({ askedBy: async () => null });
+      if (greet === undefined) throw new Error('The group has no action');
+      const { definition } = greet;
+      return { actions: [{ ...greet, definition: { ...definition, about: { ...definition.about, inputSchema: JSON.stringify(inputSchema) } } }] };
+    };
+    const schemaOf = (who: object) => ({ type: 'object', additionalProperties: false, required: ['who'], properties: { who } });
+    const text = { type: 'string', maxLength: 100 };
+    expect(() => checkExtension('acme', withSchema(schemaOf(text)))).not.toThrow();
+    for (const wrong of [
+      schemaOf({ type: 'string' }), schemaOf({ type: 'array', items: text }), schemaOf({ type: 'string', maxLength: 1_000_000 }),
+      { type: 'object', required: ['who'], properties: { who: text } },
+    ]) expect(() => checkExtension('acme', withSchema(wrong)), JSON.stringify(wrong)).toThrow('The input schema of acme/greet has to be closed and bounded');
+  });
 });
 
 describe('the work of a topic', () => {

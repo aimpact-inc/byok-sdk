@@ -581,7 +581,9 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       resolveOfferOptions: offer => {
         if (resourceFolders === undefined) throw new Error('The folders of the Bots are not known yet');
         const resolved = {
-          resourceFolders: resourceFolders(offer.agentRef.agentId), mcpToolRules: offerMcpToolRules(), authorizeMcpToolCall,
+          // The main thread and a night write to the home of the Bot, and such a run cannot have folders.
+          resourceFolders: offer.homeAccess === 'memory-reader' ? resourceFolders(offer.agentRef.agentId) : [],
+          mcpToolRules: offerMcpToolRules(), authorizeMcpToolCall,
           // Claude publishes pages with its own tool and the Host keeps the HTML (ADR-0070 D8).
           ...(pages ? { nativeArtifacts: pages.nativeArtifacts(offer) } : {}),
         };
