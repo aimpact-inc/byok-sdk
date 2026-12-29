@@ -2,6 +2,7 @@
 import type { InstallationId, TenantId } from '@byok-sdk/kernel';
 import { ByokCloudError, DEVICE_PLACES, DEVICE_ROW_AREAS, type ExtensionRowStore, type RowChange, type RunStore, type Versioned, tellExtensionRow } from '@byok-sdk/store';
 import type { AgentHomeProjectionCompletionRequest, AgentHomeProjectionPayload, AgentHomeProjectionReadback } from '@byok-sdk/wire';
+import { compareProjectionOrder } from '@byok-sdk/wire/internal';
 import {
   type AgentHomeProjectionReceiptInput,
   receiptMatchesAgentHomeProjection,
@@ -48,7 +49,7 @@ function readback(tenant: TenantId, installation: InstallationId, { request, com
   };
 }
 
-/** The same request again changes nothing. */
+/** The same request again changes nothing. A text that is older than the stored one is refused, because it would replace a newer one. */
 export function projectHome(
   store: RunStore,
   tenant: TenantId,
@@ -65,6 +66,12 @@ export function projectHome(
       throw new ByokCloudError(
         'agent_home_projection_request_conflict',
         `Agent-home projection request ${request.requestId} already exists with a different immutable desired body.`,
+      );
+    }
+    if (stored !== null && compareProjectionOrder(request, stored.value.request) < 0) {
+      throw new ByokCloudError(
+        'agent_home_projection_request_conflict',
+        `Agent-home projection request ${request.requestId} is older than the text that agent ${request.agentRef.agentId} has.`,
       );
     }
     const record: Record = { request, at };

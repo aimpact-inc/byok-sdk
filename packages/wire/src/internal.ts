@@ -5,6 +5,7 @@ export { partitionAgentEvents } from './agent-event.js';
 export {
   AgentHomeProjectionHostRevisionSchema,
   AgentHomeProjectionProfileRevisionSchema,
+  compareProjectionOrder,
 } from './agent-home-projection.js';
 export {
   canonicalizeJson,

@@ -53,7 +53,9 @@ export function runAppConformance(name: string, create: () => Promise<AppDatabas
 
     async function open({ follower, agentMessage, wrap = (store) => store, ...appOptions }: Opened = {}): Promise<Host> {
       const process = await database.open();
-      const runs = new Runs(wrap(process.store), { devices: process.cloud.devices, ...(follower === undefined ? {} : { follower }), ...(agentMessage === undefined ? {} : { agentMessage }) });
+      const runs = new Runs(wrap(process.store), {
+        devices: process.cloud.devices, drafts: process.cloud.agentMessageDraft, ...(follower === undefined ? {} : { follower }), ...(agentMessage === undefined ? {} : { agentMessage }),
+      });
       const app = new App({
         runs, stores: process.cloud, board: process.core.board, crypto: createWebCrypto(), clock: database.clock,
         tokenSigner: createHmacTokenSigner(secret, database.clock), accessTokenTtlSeconds: 1_000 * 86_400, longPollHoldMs: 0, ...appOptions,
@@ -204,7 +206,7 @@ export function runAppConformance(name: string, create: () => Promise<AppDatabas
             const request = await store.loadRequest(...args);
             if (isArmed) {
               isArmed = false;
-              expect((await new Runs(store, { devices: host.cloud.devices }).clean(KEEP, now())).failed).toEqual([]);
+              expect((await new Runs(store, { devices: host.cloud.devices, drafts: host.cloud.agentMessageDraft }).clean(KEEP, now())).failed).toEqual([]);
             }
             return request;
           },

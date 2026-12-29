@@ -89,7 +89,9 @@ export function sendSteer(
   return untilWritten(async () => {
     const existing = await load(store, tenant, keyOf(id, message));
     if (existing !== null) {
-      if (existing.value.payload !== undefined && sameSealedProjection(existing.value.payload, payload)) return 'replayed';
+      // `clean` removed its text, so nothing can say whether this is the same one.
+      if (existing.value.payload === undefined) throw new SteerNotTakenError(id, 'task_terminal');
+      if (sameSealedProjection(existing.value.payload, payload)) return 'replayed';
       throw new SteerReusedError(message);
     }
     const { attempt, unchanged } = await loadAttempt(store, tenant, id);

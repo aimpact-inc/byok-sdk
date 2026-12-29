@@ -4,7 +4,7 @@
  * Every entry has its own outcome. A device sends a batch again when it lost the answer. The kernel
  * recognizes a repeated report or refuses it, and neither changes anything.
  */
-import { type AttemptId, type Executor, attemptId, executor, isCoreError, runConclusion } from '@byok-sdk/kernel';
+import { type AttemptId, type Executor, attemptId, executor, isCoreError } from '@byok-sdk/kernel';
 import type { Refusal as ApprovalRefusal } from '@byok-sdk/kernel/approval';
 import { type Attempt, type AttemptAdmission, type Command, admits_calls, admits_output, decide, forgottenReport } from '@byok-sdk/kernel/attempt';
 import { sha256Hex } from '@byok-sdk/kernel/internal';
@@ -61,7 +61,7 @@ import { ApprovalRefusedError } from '../runs/approvals.js';
 import type { Runs } from '../runs/runs.js';
 import { sealedCiphertextRef } from '../sealed-ciphertext.js';
 import { type DeviceTerminal, reportFromDeviceTerminal } from '../terminal-result.js';
-import { type AdmissionDeps, type Caller, authenticate, spend, unauthorized } from './admission.js';
+import { type AdmissionDeps, type Caller, authenticate, refuseRevoked, spend, unauthorized } from './admission.js';
 import { offerId } from './render.js';
 
 export interface MessagesDeps extends AdmissionDeps {
@@ -107,7 +107,12 @@ export function messagesHandler(deps: MessagesDeps): CloudRouteHandler {
         continue;
       }
       const envelope = decoded.data;
-      const result = await receive(deps, caller, envelope);
+      let result: InboundResult;
+      try {
+        result = await receive(deps, caller, envelope);
+      } catch (error) {
+        return refuseRevoked(c, deps, error);
+      }
       outcomes.push({
         id: envelope.id,
         outcome: result.outcome,
@@ -250,6 +255,8 @@ async function handle(deps: MessagesDeps, caller: Caller, envelope: Envelope): P
       return outcomeOf(await deps.runs.awaitApproval(tenant, attempt.id, payload, now));
     }
     case 'task.approval_resolved': {
+      const admission = admits_output(attempt, installation);
+      if (!admission.admitted && admission.refusal === 'NotClaimed') assertAdmitted(admission, envelope);
       const { approvalId, decision } = envelope.payload;
       return outcomeOf(await deps.runs.resolveApproval(tenant, attempt.id, approvalId, { decision }));
     }
@@ -376,11 +383,10 @@ async function report(deps: MessagesDeps, { tenant }: Caller, attempt: Attempt, 
 }
 
 /** Moves the board item of a run to review when the run ended with an answer of its device. */
-async function showForReview({ runs, board }: MessagesDeps, tenant: Caller['tenant'], { run: id }: Attempt): Promise<void> {
+async function showForReview({ runs, board }: MessagesDeps, tenant: Caller['tenant'], { id: attempt, run: id }: Attempt): Promise<void> {
   if (board === undefined || id === undefined) return;
-  const run = await runs.get(tenant, id);
-  const kind = run === null ? undefined : runConclusion(run)?.kind;
-  if (kind === 'completed' || kind === 'failed' || kind === 'declined') {
+  const [run, ended] = [await runs.get(tenant, id), await runs.attempt(tenant, attempt)];
+  if (run?.ended != null && ended?.phase.phase === 'settled' && ended.phase.settlement.by === 'installation') {
     await projectTerminalToReview({ get: (item) => board.get(tenant, item), updateStatus: (input) => board.updateStatus(tenant, input) }, id);
   }
 }

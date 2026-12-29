@@ -67,7 +67,8 @@ export function messageCases(stage: Stage): void {
     const { tenant } = device;
     await submit(device, 'ask');
     const attempt = attemptId('ask.1');
-    expect(await device.say(stage.host, question(attempt, 'first'))).toEqual(['rejected: not_permitted']);
+    expect(await device.say(stage.host, question(attempt, 'first'), resolved(attempt, 'first', 'approve', at())))
+      .toEqual(['rejected: not_permitted', 'rejected: not_permitted']);
     expect(await device.say(stage.host, claim(device, attempt), question(attempt, 'first'), started(attempt)))
       .toEqual(['accepted', 'rejected: state_conflict', 'accepted']);
     const askedAt = at();
@@ -161,7 +162,11 @@ export function messageCases(stage: Stage): void {
     await expect(stage.host.runs.steer(tenant, attempt, other, now())).rejects.toBeInstanceOf(SteerReusedError);
     expect((await device.poll(stage.host, '?cursor=1')).body.events).toMatchObject([{ type: 'task.steer', id, payload: steer }]);
     expect(await references()).toBe(1);
-    await device.say(stage.host, about('task.fail', attempt, { executor: EXECUTOR, reason: 'daemon_interrupted', retryable: false, agentRef: AGENT }));
+    expect(await device.say(stage.host, about('task.fail', attempt, { executor: EXECUTOR, reason: 'daemon_interrupted', retryable: false, agentRef: AGENT })))
+      .toEqual(['accepted']);
+    stage.clock.advance(7 * DAY);
+    await stage.host.runs.clean(KEEP, now());
+    await expect(stage.host.runs.steer(tenant, attempt, steer, now())).rejects.toMatchObject({ code: 'task_terminal' });
   });
 
   it('gives the message of an agent to the product once, and tells the device what became of it', async () => {
@@ -254,10 +259,11 @@ export function messageCases(stage: Stage): void {
   it('keeps one text for each agent on a device, and takes the answer to the newest one', async () => {
     const device = await pair(tenantId('app-home'));
     const { tenant, id } = device;
-    const projection = (text: string) => ({ requestId: randomUUID(), agentRef: HOME_AGENT, projectionHash: SHA, projection: { text } });
-    const [older, newer] = [projection('private older'), projection('private newer')];
+    const projection = (text: string, hostRevision: number) =>
+      ({ requestId: randomUUID(), agentRef: HOME_AGENT, projectionHash: SHA, hostRevision, projection: { text } });
+    const [older, newer] = [projection('private older', 1), projection('private newer', 2)];
     await expect(stage.host.runs.projectHome(tenant, id, older, now())).rejects.toMatchObject({ code: 'agent_capability_missing' });
-    await device.greet(stage.host, [...CAPABILITIES, 'agent-home-projection']);
+    await device.greet(stage.host, [...CAPABILITIES, 'agent-home-projection', 'agent-home-projection-host-revision']);
     expect(await stage.host.runs.projectHome(tenant, id, older, now())).toMatchObject({ status: 'pending' });
     const first = await device.poll(stage.host);
     expect(first.body.events).toMatchObject([{ type: 'agent.home.projection', payload: older }]);
@@ -266,6 +272,8 @@ export function messageCases(stage: Stage): void {
     await expect(stage.host.runs.projectHome(tenant, id, { ...older, projection: { text: 'changed' } }, now()))
       .rejects.toMatchObject({ code: 'agent_home_projection_request_conflict' });
     await stage.host.runs.projectHome(tenant, id, newer, now());
+    // The call for the older text can be repeated late.
+    await expect(stage.host.runs.projectHome(tenant, id, older, now())).rejects.toMatchObject({ code: 'agent_home_projection_request_conflict' });
     expect((await device.poll(stage.host)).body.events.map(({ payload }) => payload)).toEqual([newer]);
     expect(privateRows(await dump(), device.tenant).join()).not.toContain('private older');
 
@@ -284,6 +292,8 @@ export function messageCases(stage: Stage): void {
     expect(await answer(newer)).toEqual([200, readback]);
     expect(await answer(newer, 'stale')).toEqual([409, { error: 'agent_home_projection_completion_conflict' }]);
     expect(await stage.host.runs.homeProjection(tenant, id, newer)).toEqual(readback);
+    // The device can lose the answer and ask again from its old cursor.
+    expect((await device.poll(stage.host, '?cursor=0')).body.events).toEqual([]);
   });
 
   it('prepares an input once, and lets go of it after its time', async () => {
@@ -319,6 +329,7 @@ export function messageCases(stage: Stage): void {
     expect([await answer('limit_exceeded'), await answer('limit_exceeded'), await answer('scope_denied')]).toEqual([200, 200, 409]);
     const readback = { status: 'rejected', reason: 'limit_exceeded', completedAt: at() };
     expect(await status()).toMatchObject([200, readback]);
+    expect((await device.poll(stage.host, '?cursor=0')).body.events).toEqual([]);
 
     stage.clock.advance(DAY - 1);
     await stage.host.runs.prunePreparations(BigInt(DAY), now());
@@ -429,6 +440,45 @@ export function messageCases(stage: Stage): void {
     expect(privateRows(await dump(), device.tenant).join()).not.toContain('private home');
   });
 
+  it('answers 401 to a device that is revoked during its request', async () => {
+    const device = await pair(tenantId('app-revoke-late'));
+    const { tenant, id } = device;
+    await stage.restart({
+      wrap: (store) => Object.assign(Object.create(store) as RunStore, {
+        commit: async (...args: Parameters<RunStore['commit']>) => {
+          await stage.host.cloud.devices.revoke(tenant, id);
+          return store.commit(...args);
+        },
+      }),
+    });
+    const body = JSON.stringify({ messages: [event(randomUUID())] });
+    expect((await device.request(stage.host, '/byok/messages', { method: 'POST', body })).status).toBe(401);
+    await stage.restart();
+    expect(await stage.host.app.finishRevocations()).toEqual([]);
+  });
+
+  it('removes the draft of a message with the device, and when a user asks', async () => {
+    const device = await pair(tenantId('app-draft-end'));
+    const { tenant, id } = device;
+    await device.greet(stage.host, [...CAPABILITIES, 'agent-message-egress']);
+    const messageEgress = { mode: 'required', contract: 'reply.v1', contentType: 'text/plain', maxBytes: 100 } as const;
+    const terms = { offer: { ...OFFER, messageEgress }, messageContext: { destinationBinding: 'destination' } };
+    const read = (attempt: string) => stage.host.cloud.agentMessageDraft.read(tenant, attempt);
+    const redacted = await running(device, 'draft-redacted', terms);
+    await device.say(stage.host, draft(redacted, 0, 'private draft'), complete(redacted));
+    // A process that stopped after the report leaves such a draft.
+    await stage.host.cloud.agentMessageDraft.apply(tenant, {
+      agentRef: AGENT, revision: 1, offset: 0, text: 'private draft', taskId: redacted, deviceId: id, maxBytes: 100, now: at(),
+    });
+    expect(await stage.host.runs.redact(tenant, runId('draft-redacted'))).toBe(true);
+    expect(await read(redacted)).toBeUndefined();
+    const open = await running(device, 'draft-open', terms);
+    await device.say(stage.host, draft(open, 0, 'private draft'));
+    expect((await read(open))?.text).toBe('private draft');
+    await stage.host.app.revokeDevice(tenant, id);
+    expect(await read(open)).toBeUndefined();
+  });
+
   it('closes the former device of a machine that pairs again', async () => {
     const tenant = tenantId('app-machine');
     const machineId = 'b'.repeat(64);
@@ -446,7 +496,7 @@ export function messageCases(stage: Stage): void {
     const device = await pair(tenantId('app-review'));
     const { tenant } = device;
     const status = async (item: string) => (await stage.host.core.board.get(tenant, item))?.status;
-    for (const itemId of ['review', 'review-cancelled']) {
+    for (const itemId of ['review', 'review-stopped', 'review-cancelled']) {
       await stage.host.core.board.create(tenant, { itemId, channel: 'channel', title: 'title', status: 'in_progress' });
     }
     const attempt = await running(device, 'review');
@@ -454,6 +504,10 @@ export function messageCases(stage: Stage): void {
     const done = complete(attempt);
     await device.say(stage.host, done);
     expect(await status('review')).toBe('in_review');
+    // The device can end the work itself.
+    const stopped = await running(device, 'review-stopped');
+    await device.say(stage.host, about('task.cancelled', stopped, { executor: EXECUTOR, reason: 'user_stopped', agentRef: AGENT } as never));
+    expect(await status('review-stopped')).toBe('in_review');
     const cancelled = await running(device, 'review-cancelled');
     await stage.host.runs.cancel(tenant, runId('review-cancelled'), 'not needed', now());
     await device.say(stage.host, complete(cancelled, 'late'));
@@ -462,6 +516,6 @@ export function messageCases(stage: Stage): void {
     expect(await stage.host.runs.redact(tenant, runId('review'))).toBe(true);
     expect(await stage.host.runs.redact(tenant, runId('review'))).toBe(false);
     expect(await device.say(stage.host, done)).toEqual(['duplicate']);
-    expect(privateRows(await dump(), tenant).filter((row) => !row.includes('review-cancelled'))).toEqual([]);
+    expect(privateRows(await dump(), tenant).filter((row) => !row.includes('review-cancelled') && !row.includes('review-stopped'))).toEqual([]);
   });
 }

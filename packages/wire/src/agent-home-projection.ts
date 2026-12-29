@@ -59,3 +59,18 @@ export const AgentHomeProjectionValueSchema: z.ZodType<AgentHomeProjectionValue>
     (value) => new TextEncoder().encode(JSON.stringify(value)).byteLength <= AGENT_HOME_PROJECTION_MAX_BYTES,
     `projection must not exceed ${AGENT_HOME_PROJECTION_MAX_BYTES} UTF-8 JSON bytes`,
   );
+
+interface ProjectionOrder {
+  readonly agentRef: { readonly profileRevision: string };
+  readonly hostRevision?: number | undefined;
+}
+
+/** Orders projections by `(profileRevision, hostRevision)`; an absent `hostRevision` is 0. */
+export function compareProjectionOrder(left: ProjectionOrder, right: ProjectionOrder): -1 | 0 | 1 {
+  const leftRevision = BigInt(left.agentRef.profileRevision);
+  const rightRevision = BigInt(right.agentRef.profileRevision);
+  if (leftRevision !== rightRevision) return leftRevision < rightRevision ? -1 : 1;
+  const leftHost = left.hostRevision ?? 0;
+  const rightHost = right.hostRevision ?? 0;
+  return leftHost < rightHost ? -1 : leftHost > rightHost ? 1 : 0;
+}

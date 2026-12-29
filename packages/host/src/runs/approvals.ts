@@ -143,4 +143,3 @@ export async function closedApprovals(store: RunStore, tenant: TenantId, attempt
     ? null
     : { area: APPROVALS, key: attempt.id, expected: revision, body: closedHeadApprovalBody() };
 }
-

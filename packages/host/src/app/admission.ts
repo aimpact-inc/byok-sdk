@@ -1,5 +1,5 @@
 import { type InstallationId, type TenantId, installationId } from '@byok-sdk/kernel';
-import type { CloudStores } from '@byok-sdk/store';
+import { type CloudStores, StoreNotRegisteredError } from '@byok-sdk/store';
 import type { Context } from 'hono';
 import { type BearerAuthDeps, authenticateBearer } from '../auth/bearer.js';
 import { rateLimited } from '../handlers/shared.js';
@@ -28,7 +28,14 @@ export async function authenticate(c: Context, deps: AdmissionDeps): Promise<Cal
     : { tenant: device.tenantId, installation: installationId(device.deviceId), product: device.productId };
 }
 
-/** Authenticates, and spends `count` units of the budget of the device. */
+/** The answer to a device that was revoked while its request ran. Any other error is thrown again. */
+export async function refuseRevoked(c: Context, deps: AdmissionDeps, error: unknown): Promise<Response> {
+  // The error can also be about another device, for which the product started work.
+  if (error instanceof StoreNotRegisteredError && await authenticate(c, deps) === undefined) return unauthorized(c);
+  throw error;
+}
+
+/** Spends `count` units of the budget of the device. */
 export async function spend(
   c: Context,
   deps: AdmissionDeps,

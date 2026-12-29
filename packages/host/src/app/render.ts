@@ -81,12 +81,13 @@ async function renderRow(
     }
     case HOMES: {
       const home = (await loadHome(store, tenant, key))?.value;
-      if (home?.request.requestId !== version) return null;
+      // A newer text has a message of its own, and what has an answer asks nothing.
+      if (home?.request.requestId !== version || home.completion !== undefined) return null;
       return say('agent.home.projection', home.request, await askId('byok:agent-home-projection', home.request), home.at);
     }
     case PREPARATIONS: {
       const preparation = (await loadPreparation(store, tenant, key))?.value;
-      if (preparation === undefined) return null;
+      if (preparation === undefined || preparation.completion !== undefined) return null;
       return say('agent.input.preparation', preparation.request, await askId('byok:agent-input-preparation', preparation.request), preparation.at);
     }
     case CONTENT_READS: {

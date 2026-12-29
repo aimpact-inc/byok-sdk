@@ -12,6 +12,7 @@ import { type Attempt, type Command as AttemptCommand, admits_output, withoutRea
 import { runAttemptIds } from '@byok-sdk/kernel/internal';
 import { type Command, MIN_RUN_KEEP_MS } from '@byok-sdk/kernel/run';
 import {
+  type AgentMessageDraftStore,
   type Applied,
   type BlobHold,
   ByokCloudError,
@@ -131,18 +132,21 @@ export class Runs {
   readonly #devices: Pick<DeviceDirectory, 'get'>;
   readonly #follower: Follower | undefined;
   readonly #agentMessage: AgentMessageConsumers | undefined;
+  readonly #drafts: Pick<AgentMessageDraftStore, 'delete'>;
 
   constructor(
     /** The product reads its own rows here. It changes runs only with the methods of this class. */
     readonly store: RunStore,
     options: {
       readonly devices: Pick<DeviceDirectory, 'get'>;
+      readonly drafts: Pick<AgentMessageDraftStore, 'delete'>;
       readonly follower?: Follower;
       /** Takes the message of the agent of a run, see {@link Work.messageContext}. */
       readonly agentMessage?: AgentMessageConsumers;
     },
   ) {
     this.#devices = options.devices;
+    this.#drafts = options.drafts;
     this.#follower = options.follower;
     this.#agentMessage = options.agentMessage;
   }
@@ -179,6 +183,8 @@ export class Runs {
       if (run === null) return;
       if (run === last) throw new Error(`The store still lists run ${run} as open after its end`);
       await this.apply(tenant, { kind: 'execute', run, command: { type: 'retire', cause } }, now);
+      const ended = await this.get(tenant, run);
+      if (ended !== null) await this.#deleteDrafts(tenant, ended);
       last = run;
     }
   }
@@ -440,7 +446,12 @@ export class Runs {
     const run = await this.get(tenant, id);
     if (run === null) throw new RunNotFoundError(id);
     if (run.ended === null) throw new ByokCloudError('coordination_input_invalid', `Run ${id} has not ended.`);
+    await this.#deleteDrafts(tenant, run);
     return forgetEndedRunStep(this.store, tenant, id, (stored) => this.#forgotten(tenant, stored));
+  }
+
+  async #deleteDrafts(tenant: TenantId, run: Run): Promise<void> {
+    for (const attempt of runAttemptIds(run)) await this.#drafts.delete(tenant, attempt);
   }
 
   /** The rows of a run without their content. */

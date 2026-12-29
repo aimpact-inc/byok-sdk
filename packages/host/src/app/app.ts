@@ -10,7 +10,7 @@ import {
   type Revocation,
 } from '@byok-sdk/store';
 import { DEFAULT_ACTIVITY_BOUNDS } from '@byok-sdk/store/internal';
-import { BYOK_CHALLENGE_PATH, BYOK_PAIR_PATH, BYOK_TOKEN_PATH } from '@byok-sdk/wire';
+import { BYOK_CHALLENGE_PATH, BYOK_PAIR_PATH, BYOK_TOKEN_PATH, type PairResponse } from '@byok-sdk/wire';
 import {
   BYOK_AGENT_HOME_PROJECTION_COMPLETION_ROUTE,
   BYOK_EVENTS_PATH,
@@ -83,8 +83,11 @@ export class App {
     const pair = pairHandler({ auth });
     this.#registry.register({ method: 'POST', path: BYOK_PAIR_PATH, class: 'public' }, async (c) => {
       const response = await pair(c);
-      // The machine is paired, also when its former device cannot be closed now. The timer of the Host closes it then.
-      if (response.ok) await this.finishRevocations().catch(() => undefined);
+      if (response.ok) {
+        const { tenantId: tenant } = await response.clone().json() as PairResponse;
+        // The machine is paired, also when its former device cannot be closed now. The timer of the Host closes it then.
+        await this.#finish((revocation) => revocation.tenant === tenant).catch(() => undefined);
+      }
       return response;
     });
     this.#registry.register({ method: 'POST', path: BYOK_CHALLENGE_PATH, class: 'public' }, challengeHandler({ auth }));
@@ -150,9 +153,13 @@ export class App {
    * calls it when it starts and then on a timer, because nobody repeats such a request. One that fails
    * stops no other one, and stays for the next call.
    */
-  async finishRevocations(): Promise<readonly { readonly revocation: Revocation; readonly error: unknown }[]> {
+  finishRevocations(): Promise<readonly { readonly revocation: Revocation; readonly error: unknown }[]> {
+    return this.#finish(() => true);
+  }
+
+  async #finish(isMeant: (revocation: Revocation) => boolean): Promise<{ readonly revocation: Revocation; readonly error: unknown }[]> {
     const failed: { revocation: Revocation; error: unknown }[] = [];
-    for (const revocation of await this.#options.stores.devices.revocations()) {
+    for (const revocation of (await this.#options.stores.devices.revocations()).filter(isMeant)) {
       try {
         await this.#close(revocation);
       } catch (error) {

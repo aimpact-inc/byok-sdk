@@ -13,7 +13,7 @@ import { readBoundedJsonBody } from '../handlers/shared.js';
 import type { ByokCloudObserver } from '../inbound.js';
 import type { CloudRouteHandler } from '../router/registry.js';
 import type { Runs } from '../runs/runs.js';
-import { type AdmissionDeps, type Caller, authenticate, spend, unauthorized } from './admission.js';
+import { type AdmissionDeps, type Caller, authenticate, refuseRevoked, spend, unauthorized } from './admission.js';
 
 export interface ControlsDeps extends AdmissionDeps {
   readonly runs: Runs;
@@ -31,7 +31,7 @@ function admitted(deps: ControlsDeps, answer: (c: Context, caller: Caller, now: 
       return await answer(c, caller, BigInt(deps.clock.now().getTime()));
     } catch (error) {
       const status = isCloudError(error) ? STATUS[error.code] : undefined;
-      if (status === undefined) throw error;
+      if (status === undefined) return refuseRevoked(c, deps, error);
       return c.json({ error: (error as { readonly code: string }).code }, status);
     }
   };
