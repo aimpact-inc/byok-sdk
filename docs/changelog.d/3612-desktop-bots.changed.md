@@ -1,0 +1,1 @@
+- **Changed (desktop template, #3612).** The app runs on the new Bots. What a user sees differently is in the [notes for your release](docs/releases/next/3612-bots.md#desktop-template-what-a-user-sees-differently-3612).

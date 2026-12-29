@@ -189,5 +189,5 @@ bun run --filter @byok-sdk/bot-collaboration test
 
 ## From 0.57
 
-Everything before this version has another API, and its ledger file is not read. See the
-[Host steps](../../docs/releases/next/3612-bots.md).
+The versions up to 0.57 have another API, and their ledger file is not read. The Host steps are in the release notes of the
+version after 0.57, in [`docs/releases`](../../docs/releases/README.md).
