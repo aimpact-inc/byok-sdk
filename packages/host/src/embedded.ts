@@ -78,7 +78,7 @@ export interface EmbeddedHost {
   /** Every route of {@link app}, and `/healthz`. */
   readonly fetch: (request: Request) => Promise<Response>;
   /**
-   * Wakes `source` together with the runs, for example the `Actions` of the product. {@link close}
+   * Wakes `source` on its time and soon after a run or a row changed, for example the `Actions` of the product. {@link close}
    * waits for its `advance`, so abort `ActionsOptions.signal` before.
    */
   wake(source: Waking): void;
@@ -203,7 +203,7 @@ export async function openEmbeddedHost(options: EmbeddedHostOptions): Promise<Em
   }, intervalMs, onError);
   // What a crash left open does not wait for the timer.
   void maintenance.runNow().catch(onError);
-  const alarm = new Alarm(clock, onError);
+  const alarm = new Alarm(clock, onError, () => composition.runs.listenTenant(tenant));
   alarm.add(runs);
   const uploadInputImage = createImageUploads(composition, tenant, Math.min(MOST_IMAGE_BYTES, maxBlobSizeBytes));
 

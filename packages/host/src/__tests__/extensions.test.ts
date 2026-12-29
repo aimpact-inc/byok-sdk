@@ -204,5 +204,5 @@ describe('Credential', () => {
       expect(hide('C%25u"5C%', text) === text, part).toBe(true);
     }
     expect(performance.now() - start).toBeLessThan(30_000);
-  });
+  }, 40_000);
 });

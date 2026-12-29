@@ -242,4 +242,57 @@ describe('Alarm', () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(calls).toHaveLength(3);
   });
+
+  it('asks soon after something was written, also during a pass, but not a source that failed', async () => {
+    vi.useFakeTimers();
+    let writes: (() => void)[] = [];
+    const write = () => writes.splice(0).forEach((tell) => tell());
+    const alarm = new Alarm({ now: () => new Date() }, () => undefined, async () => {
+      let tell = (): void => undefined;
+      const arrived = new Promise<void>((resolve) => { tell = resolve; });
+      writes.push(tell);
+      return { arrived, close: () => { writes = writes.filter((other) => other !== tell); } };
+    });
+    const begun = Date.now();
+    const asked: number[] = [];
+    let duringPass: (() => void) | undefined;
+    alarm.add({
+      nextWake: async () => {
+        asked.push(Date.now() - begun);
+        duringPass?.();
+        duringPass = undefined;
+        return null;
+      },
+      advance: async () => [],
+    });
+    let failures = 0;
+    alarm.add({ nextWake: async () => 0n, advance: async () => (failures += 1, write(), [{ error: 'broken' }]) });
+    await vi.advanceTimersByTimeAsync(1_000);
+    const before = asked.length;
+    write();
+    write();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(asked.slice(before)).toEqual([1_050]);
+    duringPass = write;
+    write();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(asked.slice(before)).toEqual([1_050, 2_050, 2_100]);
+    expect(failures).toBe(1);
+    await alarm.close();
+    expect(writes).toEqual([]);
+  });
+
+  it('starts what a command left due without waiting for the timer', async () => {
+    await open();
+    const device = await pair();
+    let due = false;
+    let heard: (at: number) => void = () => undefined;
+    const took = new Promise<number>((resolve) => { heard = resolve; });
+    host.wake({ nextWake: async () => due ? 0n : null, advance: async () => (due = false, heard(Date.now()), []) });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    due = true;
+    const written = Date.now();
+    await submit(device, 'written');
+    expect(await took - written).toBeLessThan(2_000);
+  });
 });

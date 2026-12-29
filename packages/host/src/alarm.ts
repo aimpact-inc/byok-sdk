@@ -1,9 +1,11 @@
-import type { Clock } from '@byok-sdk/store';
+import type { Clock, News } from '@byok-sdk/store';
 
 /** How long work that came due on its own can wait, and how long one that failed waits. */
 const PAUSE_MS = 5_000;
 /** Work that is due stays due while an advance goes on elsewhere. */
 const AT_ONCE_MS = 10;
+/** After something was written. A busy device writes many times a second. */
+const SOON_MS = 50;
 
 /** Something that has work to do at times that it knows itself, for example `Runs` or `Actions`. */
 export interface Waking {
@@ -13,28 +15,50 @@ export interface Waking {
   advance(now: bigint): Promise<readonly { readonly error: unknown }[]>;
 }
 
-/** Wakes each source on its time. One that fails holds no other one up, and is asked again after a pause. */
+/**
+ * Wakes each source on its time, and soon after something was written. One that fails holds no other one up, and is asked
+ * again after a pause, whatever is written meanwhile: a source can write before it fails.
+ */
 export class Alarm {
   readonly #stops = new Set<() => Promise<void>>();
   #isClosed = false;
 
-  /** The alarm goes on when `onError` throws. */
-  constructor(private readonly clock: Clock, private readonly onError: (error: unknown) => void) {}
+  /** The alarm goes on when `onError` throws. `listen` tells of the next write; without it only the time counts. */
+  constructor(
+    private readonly clock: Clock,
+    private readonly onError: (error: unknown) => void,
+    private readonly listen?: () => Promise<News>,
+  ) {}
 
   add(source: Waking): void {
     if (this.#isClosed) throw new Error('The alarm is closed.');
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let news: News | undefined;
     let pass: Promise<void> = Promise.resolve();
-    const ring = (): void => {
-      pass = this.#pass(source).then((wait) => {
-        if (this.#isClosed) return;
-        timer = setTimeout(ring, wait);
-        timer.unref();
+    const ringIn = (wait: number): void => {
+      clearTimeout(timer);
+      timer = setTimeout(ring, wait);
+      timer.unref();
+    };
+    const round = async (): Promise<void> => {
+      news?.close();
+      // Before the source is asked, so that what is written meanwhile counts.
+      const heard = news = await this.#listen();
+      const wait = await this.#pass(source);
+      if (this.#isClosed) return;
+      ringIn(wait ?? PAUSE_MS);
+      if (wait === null) return;
+      void heard?.arrived.then(() => {
+        if (!this.#isClosed && news === heard) ringIn(Math.min(wait, SOON_MS));
       });
     };
-    this.#stops.add(() => {
+    const ring = (): void => {
+      pass = round();
+    };
+    this.#stops.add(async () => {
       clearTimeout(timer);
-      return pass;
+      await pass;
+      news?.close();
     });
     ring();
   }
@@ -45,8 +69,17 @@ export class Alarm {
     await Promise.all([...this.#stops].map((stop) => stop()));
   }
 
-  /** How long to wait for the next one. */
-  async #pass(source: Waking): Promise<number> {
+  async #listen(): Promise<News | undefined> {
+    try {
+      return await this.listen?.();
+    } catch (error) {
+      this.#tell(error);
+      return undefined;
+    }
+  }
+
+  /** How long to wait for the next one. `null` when something failed. */
+  async #pass(source: Waking): Promise<number | null> {
     const now = BigInt(this.clock.now().getTime());
     try {
       const next = await source.nextWake();
@@ -54,10 +87,10 @@ export class Alarm {
       if (next > now) return Math.min(PAUSE_MS, Number(next - now));
       const failed = await source.advance(now);
       for (const { error } of failed) this.#tell(error);
-      return failed.length > 0 ? PAUSE_MS : AT_ONCE_MS;
+      return failed.length > 0 ? null : AT_ONCE_MS;
     } catch (error) {
       this.#tell(error);
-      return PAUSE_MS;
+      return null;
     }
   }
 
