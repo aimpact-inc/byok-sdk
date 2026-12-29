@@ -32,11 +32,12 @@ import {
   type OutboundRefusalReason,
   type TaskSealing,
   createEnvelope,
+  plainOffer,
+  plainSteer,
   SEALED_PAYLOAD_MAX_CONTENT_LENGTH,
   sealedAgentMessageMaxContentLength,
 } from '@byok-sdk/wire';
 import {
-  InputImagesSchema,
   SEALED_SPLIT_TABLE,
   type SealableMessageType,
   type SealedSplitEntry,
@@ -46,7 +47,7 @@ import {
 } from '@byok-sdk/wire/internal';
 import { BlobHttpError } from './blob-http-error.js';
 import { isFinalRefusal } from './http-client.js';
-import { routineTemplateBinding, routineTemplateExpired, type RoutineRef } from './sealed-routine-template.js';
+import { routineTemplateBinding, routineTemplateExpired } from './sealed-routine-template.js';
 import { DAEMON_TASK_FAILURE } from './task-failure.js';
 
 type JsonObject = { [key: string]: unknown };
@@ -199,41 +200,30 @@ export class SealedTasks {
   async openOffer(envelope: Envelope): Promise<SealedOfferOpenResult> {
     if (envelope.type !== 'task.offer' || envelope.payload.sealing === undefined) return { ok: false, code: 'sealing_policy_mismatch' };
     const taskId = envelope.task_id;
-    const entry = SEALED_SPLIT_TABLE['task.offer'];
-    const { sealing, sealed, routineRef, ...plain } = envelope.payload as JsonObject & { sealing: TaskSealing; sealed?: JsonObject; routineRef?: RoutineRef };
-    const agentRef = (plain.agentRef as AgentRef | undefined) ?? null;
+    const { sealing, sealed, routineRef, messageEgress } = envelope.payload;
+    const agentRef = envelope.payload.agentRef ?? null;
     if (routineRef !== undefined && routineTemplateExpired(routineRef, Date.now())) return { ok: false, code: 'sealing_policy_mismatch' };
     const below = await this.#belowPolicy(sealing);
     if (below !== undefined) return { ok: false, code: below };
     // No member signs `messageEgress`: a Host could add it to read in the Agent's message what the output seals.
-    if (plain.messageEgress !== undefined && sealing.categories.includes('task-output') && !sealing.categories.includes('agent-message')) {
+    if (messageEgress !== undefined && sealing.categories.includes('task-output') && !sealing.categories.includes('agent-message')) {
       return { ok: false, code: 'sealing_policy_mismatch' };
     }
-    let payload = plain;
+    let content: JsonObject | undefined;
     if (sealed !== undefined) {
       const binding = routineRef === undefined
         ? this.#binding('task.offer', 'server-to-daemon', { taskId }, sealing, agentRef)
         : routineTemplateBinding(this.options.tenantId, routineRef, agentRef, sealing);
       const opened = await this.#open(sealed, binding, sealing);
       if (!opened.ok) return { ok: false, code: opened.code };
-      if (Object.keys(opened.plaintext).some((field) => !(entry.moved as readonly string[]).includes(field))) {
-        return { ok: false, code: 'sealed_open_failed' };
-      }
-      // There is no sealing rule for blob bytes, so a sealed instruction is inline text.
-      if (typeof opened.plaintext.instruction === 'object' && opened.plaintext.instruction !== null) {
-        return { ok: false, code: 'sealing_policy_mismatch' };
-      }
-      payload = { ...plain, ...opened.plaintext };
+      content = opened.plaintext;
     }
+    const plain = plainOffer(envelope.payload, content);
+    if (!plain.ok) return plain;
     if ((sealing.categories.includes('task-output') || sealing.categories.includes('agent-message')) && await this.#sealingKey(sealing) === undefined) {
       return { ok: false, code: 'sealed_key_unavailable' };
     }
-    let offer: Envelope;
-    try {
-      offer = createEnvelope('task.offer', payload as never, { taskId, seq: envelope.seq });
-    } catch {
-      return { ok: false, code: 'sealed_open_failed' };
-    }
+    const offer = createEnvelope('task.offer', plain.offer, { taskId, seq: envelope.seq });
     if (!this.#tasks.has(taskId)) this.#tasks.set(taskId, { sealing, agentRef, steerIds: new Set(), tail: Promise.resolve() });
     return { ok: true, offer };
   }
@@ -255,13 +245,12 @@ export class SealedTasks {
     const { steerId, sealed } = envelope.payload as { steerId: string; sealed: JsonObject };
     const opened = await this.#open(sealed, this.#binding('task.steer', 'server-to-daemon', { taskId, steerId }, task.sealing, task.agentRef), task.sealing);
     if (!opened.ok) return drop(opened.code);
-    const { text, images, ...rest } = opened.plaintext;
-    const parsed = InputImagesSchema.optional().safeParse(images);
-    if (typeof text !== 'string' || !parsed.success || Object.keys(rest).length > 0) return drop('sealed_open_failed');
+    const plain = plainSteer(opened.plaintext);
+    if (!plain.ok) return drop(plain.code);
     if (task.steerIds.has(steerId)) return drop(`steer ${steerId} was already applied`);
     task.steerIds.add(steerId);
     try {
-      await apply(text, parsed.data);
+      await apply(plain.steer.text, plain.steer.images);
     } catch (error) {
       task.steerIds.delete(steerId);
       throw error;

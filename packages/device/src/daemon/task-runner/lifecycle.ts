@@ -1,5 +1,5 @@
 // `TaskRunner` members for shutdown, teardown, limits, cancel and steer.
-import { type InputImageBlobRef, type SteerRefusalReason, createEnvelope } from '@byok-sdk/wire';
+import { type InputImageBlobRef, type SteerRefusalReason, type UnrecognizedToken, createEnvelope } from '@byok-sdk/wire';
 import { steerRefusalEnvelopeId } from '@byok-sdk/wire/internal';
 import { INPUT_IMAGES_CAPABILITY } from '@byok-sdk/wire/internal';
 import { RuntimeDisposalFailure } from '@byok-sdk/platform';
@@ -264,7 +264,10 @@ export async function handleCancel(ctx: TaskRunnerContext, taskId: string, reaso
   }
 }
 
-function wireSteerRefusal(reason: DeviceNotSteered): SteerRefusalReason | 'invalid_request' {
+/** Wire v9 has no known reason for a steer whose content is invalid, so a Host reads this one as `unknown` and keeps the token. */
+const STEER_INVALID = 'invalid_request' as UnrecognizedToken;
+
+function wireSteerRefusal(reason: DeviceNotSteered): SteerRefusalReason {
   switch (reason) {
     case 'unsupported':
       return 'steer_unsupported';
@@ -273,7 +276,7 @@ function wireSteerRefusal(reason: DeviceNotSteered): SteerRefusalReason | 'inval
     case 'too_long':
       return 'input_too_large';
     case 'invalid':
-      return 'invalid_request';
+      return STEER_INVALID;
   }
 }
 
@@ -281,7 +284,7 @@ function wireSteerRefusal(reason: DeviceNotSteered): SteerRefusalReason | 'inval
  * Reports a steer this device received and did not deliver to the runtime
  * (wire v7, #2009).
  */
-export async function refuseSteer(ctx: TaskRunnerContext, taskId: string, steerMessageId: string, reason: SteerRefusalReason | 'invalid_request'): Promise<void> {
+export async function refuseSteer(ctx: TaskRunnerContext, taskId: string, steerMessageId: string, reason: SteerRefusalReason): Promise<void> {
   ctx.deps.send(createEnvelope('task.steer_refused', { steerMessageId, reason }, { taskId, id: await steerRefusalEnvelopeId(steerMessageId) }));
 }
 
@@ -334,7 +337,7 @@ export async function handleSteer(ctx: TaskRunnerContext, taskId: string, steerM
       return;
     }
     if (err instanceof BlobIntegrityError) {
-      await refuseSteer(ctx, taskId, steerMessageId, 'invalid_request');
+      await refuseSteer(ctx, taskId, steerMessageId, STEER_INVALID);
       return;
     }
     if (err instanceof SteerUnsupportedError) {

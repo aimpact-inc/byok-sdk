@@ -12,4 +12,4 @@ export {
   SKILL_SELECTION_CAPABILITY,
   VERSION,
 } from './protocol-values.js';
-export type { AgentMemoryStartRefusal, CapabilityFlag, RuntimeUnavailableCause } from './protocol-values.js';
+export type { AgentMemoryStartRefusal, CapabilityFlag, RuntimeUnavailableCause, UnrecognizedToken } from './protocol-values.js';

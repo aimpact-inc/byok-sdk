@@ -29,6 +29,7 @@ import {
   type MessagesSendResponse,
   type RuntimeCapabilities,
   type RuntimeId,
+  type SteerRefusalReason,
   type TaskSteerSealedPayload,
   VERSION,
   createEnvelope,
@@ -498,7 +499,7 @@ describe('steerTask (GAP-2)', () => {
 
 describe('task.steer_refused (wire v7, #2009)', () => {
   const PI = { id: 'pi' } as const;
-  const refusal = async (steerMessageId: string, reason: string, taskId: string) =>
+  const refusal = async (steerMessageId: string, reason: SteerRefusalReason, taskId: string) =>
     createEnvelope('task.steer_refused', { steerMessageId, reason }, { id: await steerRefusalEnvelopeId(steerMessageId), taskId });
 
   it('records the first refusal of a steer it sent, in any task state, and answers a replay duplicate', async () => {
@@ -510,7 +511,7 @@ describe('task.steer_refused (wire v7, #2009)', () => {
       { agentRef: TEST_AGENT_REF, executor: PI, summary: 'done', sessionRef: 'session-1' }, { taskId: task.taskId })))
       .toEqual({ outcome: 'accepted' });
 
-    const inbound = async (reason: string) => handleInboundEnvelope(deviceStores(harness, device), device.deviceId,
+    const inbound = async (reason: SteerRefusalReason) => handleInboundEnvelope(deviceStores(harness, device), device.deviceId,
       await refusal(steer.envelope.id, reason, task.taskId));
     expect(await inbound('task_not_active')).toEqual({ outcome: 'accepted' });
     expect(await inbound('input_too_large')).toEqual({ outcome: 'duplicate' });

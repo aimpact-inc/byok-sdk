@@ -77,8 +77,16 @@ export const RUNTIME_UNAVAILABLE_CAUSES = Object.freeze([
   'needs_user_consent',
 ] as const);
 
-/** One append-only `runtime_unavailable` cause. */
-export type RuntimeUnavailableCause = (typeof RUNTIME_UNAVAILABLE_CAUSES)[number];
+declare const unrecognized: unique symbol;
+/**
+ * A well-formed token of an open vocabulary (#1121) that this version does not
+ * know. A decode makes it. A sender that means such a token has to say so, so a
+ * typing error in a known one does not compile.
+ */
+export type UnrecognizedToken = string & { readonly [unrecognized]: true };
+
+/** One append-only `runtime_unavailable` cause, or one that this version does not know. */
+export type RuntimeUnavailableCause = (typeof RUNTIME_UNAVAILABLE_CAUSES)[number] | UnrecognizedToken;
 
 /** Maximum length of a served model name. */
 export const TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH = 160;

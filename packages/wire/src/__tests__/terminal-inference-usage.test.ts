@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseMessage } from '../codec';
 import { EnvelopeValidationError } from '../errors';
 import { TERMINAL_INFERENCE_USAGE_MAX_STEPS } from '../messages-task-terminal';
+import { tokensOfTerminalUsage } from '../terminal-usage';
 import { VERSION } from '../version';
 
 const HEADER = {
@@ -75,5 +76,33 @@ describe('TerminalInferenceUsage terminal payload contract', () => {
     for (const type of ['task.complete', 'task.fail', 'task.cancelled'] as const) {
       expect(() => parseMessage(terminal(type, invalidUsage))).toThrow(EnvelopeValidationError);
     }
+  });
+});
+
+describe('tokensOfTerminalUsage', () => {
+  it('counts all tokens with the counter of each runtime', () => {
+    const reportedAt = usage.reportedAt;
+    // Claude: inputTokens is uncached input; cache read & write are additive.
+    expect(tokensOfTerminalUsage({
+      runtime: 'claude', clientVersion: '1.0.0', reportedAt,
+      promptTokens: 2, cachedInputTokens: 7, completionTokens: 24, stepGranularity: 'turn_aggregate',
+      steps: [{ scope: 'root', inputTokens: 2, cachedInputTokens: 7, cacheWriteInputTokens: 35649, outputTokens: 24 }],
+    })).toBe(35682);
+
+    // Codex: inputTokens already includes cachedInputTokens; outputTokens includes reasoningTokens.
+    expect(tokensOfTerminalUsage({
+      runtime: 'codex', clientVersion: '1.0.0', reportedAt,
+      promptTokens: 100, cachedInputTokens: 60, completionTokens: 20, reasoningTokens: 5, stepGranularity: 'turn_aggregate',
+      steps: [{ scope: 'root', inputTokens: 100, cachedInputTokens: 60, outputTokens: 20, reasoningTokens: 5 }],
+    })).toBe(120);
+
+    // Fallback to top-level promptTokens + completionTokens when steps are absent.
+    expect(tokensOfTerminalUsage({
+      runtime: 'agy', clientVersion: '1.0.0', reportedAt,
+      promptTokens: 80, completionTokens: 20,
+    })).toBe(100);
+
+    // No number at all.
+    expect(tokensOfTerminalUsage({ runtime: 'pi', clientVersion: '1.0.0', reportedAt, steps: [{ scope: 'root' }] })).toBeUndefined();
   });
 });

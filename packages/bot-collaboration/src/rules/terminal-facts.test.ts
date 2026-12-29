@@ -1,12 +1,12 @@
-import { createEnvelope } from '@byok-sdk/wire';
+import { createEnvelope, type UnrecognizedToken } from '@byok-sdk/wire';
 import { expect, it } from 'vitest';
-import { failureOfTerminal, memoryWarningOfTerminal, tokensOfTerminalUsage, usageOfExecution } from './terminal-facts.js';
+import { failureOfTerminal, memoryWarningOfTerminal, usageOfExecution } from './terminal-facts.js';
 
 const taskId = 'task', claimedAt = '2026-12-01T00:00:00.000Z', terminalAt = '2026-12-01T00:00:03.000Z';
 
 it('reads quota evidence and normalizes an unrecognized failure class through the protocol', () => {
   const quota = createEnvelope('task.fail', { reason: 'Rate limited', failure: { class: 'quota', resetsAt: terminalAt, scope: 'account' } }, { taskId });
-  const unknown = createEnvelope('task.fail', { reason: 'Runtime failed', failure: { class: 'new_runtime_failure' } }, { taskId });
+  const unknown = createEnvelope('task.fail', { reason: 'Runtime failed', failure: { class: 'new_runtime_failure' as UnrecognizedToken } }, { taskId });
   expect(failureOfTerminal(quota)).toEqual({ class: 'quota', reason: 'Rate limited', resetsAt: terminalAt, scope: 'account' });
   expect(failureOfTerminal(unknown)).toEqual({ class: 'unknown', reason: 'Runtime failed' });
 });
@@ -46,24 +46,4 @@ it('extracts total tokens per runtime semantics without double-counting cache', 
     },
   }, { taskId });
   expect(usageOfExecution(taskId, true, { claimedAt, terminalAt }, piTerminal)?.tokens).toBe(357);
-
-  // Claude: inputTokens is uncached input; cache read & write are additive.
-  expect(tokensOfTerminalUsage({
-    runtime: 'claude', clientVersion: '1.0.0', reportedAt: terminalAt,
-    promptTokens: 2, cachedInputTokens: 7, completionTokens: 24, stepGranularity: 'turn_aggregate',
-    steps: [{ scope: 'root', inputTokens: 2, cachedInputTokens: 7, cacheWriteInputTokens: 35649, outputTokens: 24 }],
-  })).toBe(35682);
-
-  // Codex: inputTokens already includes cachedInputTokens; outputTokens includes reasoningTokens.
-  expect(tokensOfTerminalUsage({
-    runtime: 'codex', clientVersion: '1.0.0', reportedAt: terminalAt,
-    promptTokens: 100, cachedInputTokens: 60, completionTokens: 20, reasoningTokens: 5, stepGranularity: 'turn_aggregate',
-    steps: [{ scope: 'root', inputTokens: 100, cachedInputTokens: 60, outputTokens: 20, reasoningTokens: 5 }],
-  })).toBe(120);
-
-  // Fallback to top-level promptTokens + completionTokens when steps are absent.
-  expect(tokensOfTerminalUsage({
-    runtime: 'agy', clientVersion: '1.0.0', reportedAt: terminalAt,
-    promptTokens: 80, completionTokens: 20,
-  })).toBe(100);
 });
