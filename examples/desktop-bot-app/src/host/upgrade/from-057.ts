@@ -391,6 +391,7 @@ async function printsIn(host: string, sdk: string) {
     'host/store.sqlite': await print(path.join(host, 'store.sqlite')),
     'host/server.sqlite': await print(path.join(host, 'server.sqlite')),
     'host/k8.sqlite': await print(path.join(host, 'k8.sqlite')),
+    'host/keys.db': await print(path.join(host, 'keys.db')),
     'store/device.json': await print(path.join(sdk, 'device.json')),
   };
 }

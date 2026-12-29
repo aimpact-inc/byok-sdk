@@ -11,6 +11,7 @@ A sentence for the release notes of the app:
 > Your Bots come with you, with their memory, files, skills and tools, and so do your reports, pages, widgets, channels,
 > connections, AI accounts and paired phones. The new version starts with empty chats and without your topics and
 > routines, and every Bot asks again before it acts on its own. Nothing is deleted: if you want the previous version
-> back, install it again, open it, and choose "Go back to how it was before the update". You then have everything as it
-> was, without what you did in the new version. A Bot whose instructions you changed keeps the new ones until you save it
-> once.
+> back, install it again, open it, and choose "Go back to how it was before the update". You then have your chats,
+> topics and routines again, without what you did in the new version. Two things stay as the new version left them: what
+> your Bots remember, and the instructions they work with. A Bot takes its old instructions again when you change them and
+> save.

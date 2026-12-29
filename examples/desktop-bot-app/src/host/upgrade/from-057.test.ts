@@ -9,6 +9,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { botId } from '@byok-sdk/bot-collaboration/next';
+import { inspectProviderProfileStore } from '@byok-sdk/device';
 import { inspectSqliteStore, openSqliteDatabase } from '@byok-sdk/store/sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { restoreSnapshot, snapshotStores, stampOf } from '../../recovery/stores.ts';
@@ -16,6 +17,7 @@ import { BotsStage, PRODUCT } from '../../test/bots-stage.test-support.ts';
 import { mainThread } from '../bots/contract.ts';
 import { ConversationService } from '../conversation/service.ts';
 import { FINANCE_GENUI_RUNTIME } from '../genui/finance-assembly.ts';
+import { withKeysConfigurationIdle } from '../recovery.ts';
 import { inspectHostStore } from '../store/store.ts';
 import { POINTS, type Point, upgradeFrom057 } from './from-057.ts';
 
@@ -304,6 +306,24 @@ describe('a user whom the updater did not bring here', () => {
       await goBack(old, version);
       expect(kept(old), version).toEqual(before);
     }
+  });
+
+  it('keeps the keys of the AI accounts, and 0.57 gets the same file back', async () => {
+    const keys = path.join(root, 'host/keys.db');
+    cpSync(fileURLToPath(new URL('../../../../../scripts/release/fixtures/stores/0.57.1/keys-profile-store.db', import.meta.url)), keys);
+    // 0.57 makes it with the store, and that fixture has only the store.
+    writeFileSync(`${keys}.config-lock`, '');
+    const before = files();
+    await upgrade();
+    const after = files();
+    expect(after['host/keys.db']).toBe(before['host/keys.db']);
+    expect(after['host/snapshots/0.1.0/host/keys.db']).toBe(before['host/keys.db']);
+    expect(await inspectProviderProfileStore(keys)).toMatchObject({ verdict: 'accepted' });
+    await goBack();
+    // The copy was made under the lock, so the journal of the lock is in it, as in one that the updater makes.
+    const { 'host/keys.db.config-lock-journal': _journal, ...back } = kept();
+    expect(back).toEqual(before);
+    await expect(withKeysConfigurationIdle(root, async () => 'taken')).resolves.toBe('taken');
   });
 
   it('gets a new snapshot for one with older data, and keeps the one of another version', async () => {
