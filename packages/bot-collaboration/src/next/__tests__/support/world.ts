@@ -255,8 +255,9 @@ export function ended(
   return { kind: 'ended', outcome, session: null, used: null, memoryChanged: [], ...rest };
 }
 
-function newTurnIn({ turns }: World): TurnId {
-  return turnId(`t${Object.keys(turns).length}`);
+/** The name of the next turn, or of one that comes `place` turns later. */
+export function newTurnIn({ turns }: Pick<World, 'turns'>, place = 0): TurnId {
+  return turnId(`t${Object.keys(turns).length + place}`);
 }
 
 /** Of the results that the main thread has not heard of. */

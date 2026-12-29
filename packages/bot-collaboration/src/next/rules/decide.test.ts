@@ -1,12 +1,13 @@
 import { runId } from '@byok-sdk/kernel';
 import { describe, expect, it } from 'vitest';
+import { action, question, ruleProposal } from '../__tests__/support/asks.js';
 import {
-  COALESCE, DEVICES, NOW, OWNER, type Step, SUCCEEDED, type World, after, commandOf, effectsOf, endOf, ended, found, message, newWorld, only,
-  played, rowsIn, sendTo, setup, startOf, succeededWith,
+  COALESCE, DEVICES, NOW, OWNER, type Step, SUCCEEDED, type World, after, commandOf, effectsOf, endOf, ended, found, message, newWorld, onQuestion,
+  only, played, rowsIn, sendTo, setup, startOf, succeededWith,
 } from '../__tests__/support/world.js';
 import { botId, cardId, claimId, questionId, threadId, turnId } from '../ids.js';
 import {
-  AUTO_CLOSE_MS, type Command, type CommandOf, DEFAULT_ANSWER_MIN_MS, type Effect, LATER_MS, type Limits, type Live, NOTHING_LIVE, type Plan, QUEUE_MAX,
+  ASKS_MAX, AUTO_CLOSE_MS, type Command, type CommandOf, DEFAULT_ANSWER_MIN_MS, type Effect, LATER_MS, type Limits, type Live, NOTHING_LIVE, type Plan, QUEUE_MAX,
   REVIEW_AFTER_MS, type Refusal, Refused, type Reset, type Routine, type Setup, type Usage, WORKERS_PER_BOT, asksOf, closesAt, decide, decideOnce,
   isOpen, mayCloseAt, newRoutine, nextTurn, queueOf, reviewOf, threadStatus, toPrompt, toTitle,
 } from './index.js';
@@ -146,6 +147,18 @@ describe('the queue', () => {
     expect(refused(commandOf(world, { kind: 'trigger' }, NOW))).toBe('queue_full');
   });
 
+  it('replaces the occurrence of a routine that waits, and not the work of another thread', () => {
+    const root = turnId('of the main thread');
+    const waits = played([{ kind: 'trigger' }], newWorld('routine'));
+    // It was handed over, so another turn pays for it.
+    const queue = queueOf(waits.thread).map(queued => ({ ...queued, root }));
+    const { state } = waits.thread;
+    if (state.kind === 'closed') throw new Error('the thread is closed');
+    const { thread, ends } = played([{ kind: 'trigger' }, { kind: 'trigger' }], { ...waits, thread: { ...waits.thread, state: { ...state, queue } } });
+    expect(queueOf(thread).map(({ turn }) => turn)).toEqual([t0, 't2']);
+    expect(Object.keys(ends)).toEqual([t1]);
+  });
+
   it('has a default answer behind everything in the main thread, until the owner writes', () => {
     const working = played([send, start], newWorld('main'));
     const options = ['a', 'b'].map(id => ({ id, label: id, consequence: null }));
@@ -176,6 +189,33 @@ describe('the queue', () => {
     expect(into(played([{ kind: 'trigger' }], waiting))).toEqual({ kind: 'turn', turn: 'new' });
     const paused = played([{ kind: 'standing', standing: 'suspended' }, { kind: 'standing', standing: 'active' }], waiting);
     expect(into(paused, NOW + 1)).toEqual({ kind: 'turn', turn: 'new' });
+  });
+});
+
+describe('what a turn asks', () => {
+  const working = played([{ kind: 'trigger' }, start]);
+
+  it('can be a question, but no action, when it works on content from outside', () => {
+    const world: World = { ...working, turns: { [t0]: { ...found(working.turns, t0), authority: 'outside' } } };
+    const decision = decide(endOf(world, ended(succeededWith([question('q'), action('a'), ruleProposal('r')]))), NOW);
+    expect(only(rowsIn(decision, 'turn_end')).refused).toEqual([
+      { wanted: { kind: 'action', action: 'send', summary: 'Send' }, why: 'from_outside' },
+      { wanted: { kind: 'rule', action: 'send', reason: 'You always say yes' }, why: 'from_outside' },
+    ]);
+    // The owner can see where the question comes from.
+    expect(only(rowsIn(decision, 'question')).about.authority).toBe('outside');
+  });
+
+  it('keeps a place in the queue for its answer', () => {
+    const many = Array.from({ length: ASKS_MAX + 1 }, (_, place) => question(`q${place}`));
+    const decision = decide(endOf(working, ended(succeededWith(many))), NOW);
+    expect(only(rowsIn(decision, 'turn_end')).refused).toEqual([{ wanted: { kind: 'question', text: 'Go?' }, why: 'too_many' }]);
+    const full = played(Array.from({ length: QUEUE_MAX - ASKS_MAX }, () => ({ kind: 'trigger' })), after(working, decision));
+    expect(refused(commandOf(full, { kind: 'trigger' }, NOW))).toBe('queue_full');
+    const answered = Object.values(full.questions).reduce(
+      (world, { id }) => after(world, decide(onQuestion(world, id, { kind: 'answer', by: OWNER, answer: 'go', end: null }), NOW)), full,
+    );
+    expect([asksOf(answered.thread).length, queueOf(answered.thread).length]).toEqual([0, QUEUE_MAX]);
   });
 });
 
