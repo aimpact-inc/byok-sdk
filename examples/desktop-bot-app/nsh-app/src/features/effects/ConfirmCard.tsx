@@ -9,7 +9,8 @@ import {
 } from "../../store.ts";
 import { createCommand } from "../conversation/command.ts";
 import {
-  cardErrorText, cardTitle, conditionText, everyText, expiresText, phaseGlyph, phaseText, sourceText, windowText,
+  cardErrorText, cardTitle, conditionText, everyText, expiresText, lookText, phaseGlyph, phaseText, sourceText,
+  windowText,
 } from "./copy.ts";
 import { Button, Card, Icon } from "../../ui/index.ts";
 
@@ -72,6 +73,9 @@ export function ConfirmCard(props: { item: () => CardItem }) {
           <Text testID={`${testID()}-phase`} class="text-xs text-muted-foreground">
             {`${phaseGlyph(item())} ${phaseText(item())}`}
           </Text>
+          <If when={lookText(item())}>
+            {(text) => <Text testID={`${testID()}-look`} class="text-xs text-muted-foreground">{text()}</Text>}
+          </If>
           <If when={pending()}>
             <Text testID={`${testID()}-expires`} class="text-xs text-muted-foreground">{expiresText(item().expiresAt)}</Text>
           </If>

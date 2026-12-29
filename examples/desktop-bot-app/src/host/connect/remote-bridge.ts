@@ -9,7 +9,7 @@ export { PHONE_RESULT_PROJECTORS, sanitizePhoneBridgeEvent, sanitizePhoneCallRes
 
 export const REMOTE_BRIDGE_METHODS = Object.freeze([
   'status', 'board.view',
-  'bot.save', 'bot.archive', 'bot.memory', 'bot.library', 'bot.autonomy', 'bot.setAutonomy', 'bot.connectors',
+  'bot.save', 'bot.archive', 'bot.memory', 'bot.setDreaming', 'bot.library', 'bot.autonomy', 'bot.setAutonomy', 'bot.connectors',
   'thread.send', 'thread.clear', 'thread.open', 'thread.rename', 'thread.close', 'thread.reopen', 'thread.review',
   'thread.markViewed', 'thread.forward', 'thread.cancel', 'thread.decideCard', 'thread.cancelCard',
   'thread.act', 'thread.report', 'thread.retryReportBlock',
@@ -110,6 +110,7 @@ const PHONE_EXCLUDED_SETUP_HINTS = {
   'bot.save': 'desktop',
   'bot.archive': 'desktop',
   'bot.memory': 'bot.memory',
+  'bot.setDreaming': 'bot.memory',
   'bot.library': 'desktop',
   'bot.autonomy': 'desktop',
   'bot.setAutonomy': 'desktop',

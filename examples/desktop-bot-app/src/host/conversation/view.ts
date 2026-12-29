@@ -14,7 +14,7 @@ import type { BriefKey, UpdateKey, WidgetShown } from './presentation.ts';
 export type { ToolApprovalView };
 export type { BriefKey, UpdateKey, WidgetShown } from './presentation.ts';
 export type {
-  BotSubject, CardItem, CardLabelledId, CardPhase, CardSubject, ExtensionCardField, ExtensionCardReportRef,
+  BotSubject, CardFailureCode, CardItem, CardLabelledId, CardPhase, CardSubject, ExtensionCardField, ExtensionCardReportRef,
   ExtensionCardRisk, ExtensionCardSubject, PluginInstallSubject, RemoteSetupSubject, RuleProposalSubject, UnknownCardSubject, WatchSubject,
 } from './card-types.ts';
 

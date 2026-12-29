@@ -5,11 +5,10 @@
 import { BridgeError } from '../../bridge/protocol.ts';
 import { CHANNEL_ANNOUNCEMENT_MAX, CHANNEL_NAME_MAX, TOPIC_MENTIONS_MAX, TOPIC_TAGS_MAX } from '../../bridge/domains/channel.ts';
 import { THREAD_STATUSES, type ThreadStatus } from '../threads/project.ts';
-import type { ChannelProfile } from '../store/types.ts';
+import type { ChannelProfile, TopicDecision, TopicDecisionBy, TopicDecisionKind } from '../store/types.ts';
 import type { TopicBudget, TopicReason } from './budget.ts';
 
 export { budgetParams, type TopicBudget, type TopicNeedsYou, type TopicReason } from './budget.ts';
-import type { TopicDecision, TopicDecisionBy, TopicDecisionKind } from './decisions.ts';
 import type { SimilarTopic } from './similar.ts';
 
 export type { SimilarTopic, TopicDecision, TopicDecisionBy, TopicDecisionKind };

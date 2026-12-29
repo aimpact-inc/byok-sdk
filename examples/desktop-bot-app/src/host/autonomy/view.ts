@@ -1,5 +1,4 @@
-import type { TurnView } from '@byok-sdk/bot-collaboration/next';
-import type { Mode } from '@byok-sdk/bot-collaboration/next/rules';
+import type { Mode, TurnEnd } from '@byok-sdk/bot-collaboration/next/rules';
 import type { RoutineScheduleFields } from '@byok-sdk/wire';
 import { BridgeError } from '../../bridge/protocol.ts';
 
@@ -18,8 +17,11 @@ export interface BotAutonomyView {
   readonly suggested: readonly SuggestionView[];
 }
 
+/** What this file reads of a `TurnView`. The window imports the file, so it takes types only from `next/rules`. */
+type Observed = { readonly end: TurnEnd | null };
+
 /** What the Bot would have done in one turn, the last first. A changed routine is no suggestion: the routine stays as the owner knows it. */
-function suggestionsOf({ end }: TurnView): SuggestionView[] {
+function suggestionsOf({ end }: Observed): SuggestionView[] {
   if (end === null) return [];
   return end.refused.flatMap(({ wanted, why }, index): SuggestionView[] => {
     if (why !== 'only_observes' || wanted.kind !== 'deed') return [];
@@ -32,7 +34,7 @@ function suggestionsOf({ end }: TurnView): SuggestionView[] {
 }
 
 /** `observed` is the first page of `Views.observed`, so its turns come with the newest first. */
-export function autonomyView(mode: Mode, observed: readonly TurnView[]): BotAutonomyView {
+export function autonomyView(mode: Mode, observed: readonly Observed[]): BotAutonomyView {
   return { autonomy: mode, suggested: observed.flatMap(suggestionsOf).slice(0, SUGGESTIONS_MAX) };
 }
 
