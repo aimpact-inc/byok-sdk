@@ -101,7 +101,7 @@ const errnoOf = (error: unknown): string | undefined =>
     ? (error as { code: string }).code
     : undefined;
 
-/** Computes the 64-char lowercase hex SHA-256 correlation key per `#3214 §2.1`. */
+/** The mark of a save: 64 lowercase hex characters. */
 export function localReportSaveCorrelationKey(input: LocalReportSaveCorrelationInput): string {
   assertValidReportRef(input.reportId, input.rev, input.format);
   if (typeof input.botId !== 'string' || input.botId.trim() === '') {

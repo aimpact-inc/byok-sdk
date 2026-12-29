@@ -1,6 +1,6 @@
 # Forking the desktop Bot app
 
-This app is a template for a SaaS team's own desktop client. It has a native NSH Mixed shell, a supervised Host child, and Bots on the device. This guide covers five things: what to copy, what to rebrand, where the Bots and their history are, how to follow SDK upgrades, and how to ship updates. [README.md](README.md) describes the architecture, and #1499 records the design.
+This app is a template for a SaaS team's own desktop client. It has a native NSH Mixed shell, a supervised Host child, and Bots on the device. This guide covers five things: what to copy, what to rebrand, where your SaaS takes over the roster and history, how to follow SDK upgrades, and how to ship updates. [README.md](README.md) describes the architecture, and #1499 records the design.
 
 ## 1. Copy
 
@@ -70,7 +70,7 @@ Give the test build its own local data profile with `BYOK_PROFILE=<name>`. Start
 - A profile does not choose which backend a build talks to. Keep that in its own product setting.
 - Limits: the native shell's own folder (logs, updater state, the macOS host clone) is shared, so run a profile from the package folder and do not install it as a second app. The widget MCP server is started by the agent runtime, which does not pass `BYOK_PROFILE` on; an extension's `createExtensions` must not read local storage in that role. The inbound MCP stdio command that the app lists for external clients does not include the profile either.
 
-## 3. Where the Bots and their history are
+## 3. Your SaaS as the roster and history authority
 
 Two SQLite files under `<hostStorageRoot>/host/` hold everything:
 
