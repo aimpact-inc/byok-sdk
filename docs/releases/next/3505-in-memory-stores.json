@@ -2,7 +2,7 @@
   {
     "id": "in-memory-stores-removed",
     "impact": "breaking",
-    "summary": "The in-memory stores are removed: storage { kind: 'memory' } and the default of createByokServer, createInMemoryByokCloud with its stores in @byok-sdk/cloud, and the in-memory stores of @byok-sdk/core. createByokServer requires storage: { kind: 'sqlite', path } and throws a TypeError without it. A test passes path: ':memory:'. The store of the experimental SaaS Host is renamed to ProcessLocalSaasHostStore.",
+    "summary": "The stores in memory are gone: storage { kind: 'memory' }, which was the default of createByokServer of @byok-sdk/server, createInMemoryByokCloud with its stores of @byok-sdk/cloud, and the in-memory stores of @byok-sdk/core. A test opens openEmbeddedHost of @byok-sdk/host/node with path: ':memory:'. A product that ran without storage gives a file as path.",
     "migration": "docs/releases/next/3505-in-memory-stores.md#in-memory-stores-removed-3505",
     "items": [
       "export:@byok-sdk/cloud#AllowAllRateLimiter",
@@ -44,8 +44,7 @@
       "export:@byok-sdk/core#InMemoryTruthStore",
       "export:@byok-sdk/core#createInMemoryCoreCompositionWithClock",
       "export:@byok-sdk/core#createInMemoryCoreStores",
-      "export:@byok-sdk/server#ByokServerStorage",
-      "export:@byok-sdk/server#CreateByokServerOptions"
+      "export:@byok-sdk/server#ByokServerStorage"
     ]
   }
 ]

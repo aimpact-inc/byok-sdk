@@ -1,17 +1,18 @@
-## Fresh empty-DB schema cutover, HeadApproval (ADR-0019), LiveProgressBuffer (ADR-0018), and T39/T42/T48/T55
+## Approvals and live output of a task (`#3524`)
 
-### Fresh empty-DB storage cutover
+The Host no longer stores what an Agent does, nor a history of the approvals. This concerns a product that shows the steps of a task or a list of approvals.
 
-A Host opens only a database that this release made. Follow "New databases for a Host". `deploy/sql/0001_schema.sql` is the only migration, and `migrate` refuses a database that has any table. `TENANT_ERASURE_TABLES` lists the tables of today.
+- `readActivity`, `readApprovalTimeline`, `tasks.timeline`, `tasks.approvals`, `ActivityStore`, `ApprovalTimelineStore` with their Postgres stores, `todoProgress` and the types of a timeline are gone.
+- **Host steps:**
+  1. Show the output of a run with `app.watch`, in the process that received it, or take it from the `observer`. After a restart the steps are gone. The state, the result and the approval that waits are still there.
+  2. A page that shows steps or a list of things to do makes them from this output.
+  3. Read the approval that waits with `runs.approval`, and answer it with `runs.decideApproval` and its `approvalId`. When you need a history, write a row of your own when you decide.
+  4. It works when a running task shows its output live, and an approval that waits is still there after a restart of the Host.
 
-### HeadApproval (ADR-0019) and bounded live progress (ADR-0018)
+## The content type of a stored file (`#3524`)
 
-- The stored activity and the timeline of approvals are gone, with `ActivityStore`, `ApprovalTimelineStore`, their Postgres stores, `timeline-fold/*` and `todoProgress`.
-- An attempt has one row for its approvals, with the rules of `@byok-sdk/kernel/approval`. `Runs.approval` gives the one that waits. It closes with the end of the output.
-- `task.progress` and plaintext `task.artifact` are stored nowhere. `App.watch` shows them in the process that received them, and the `observer` hears of them. A page that shows steps or a list of things to do makes them from this output.
+The same bytes can be stored under two content types. So the reference of a file has the type, and the file itself has none.
 
-### Unified blob lifecycle (T39), reference-side `content_type` (T42), lock-free device registration (T48), and attempt settlement (T55)
-
-- `ObjectManifestInput`, `ObjectManifestEntry`, `ObjectCommitInput`, `StorageFinalizeInput`, `BlobObservation` and `BlobContent` have no `contentType` any more. The reference has it (`ObjectReference`, `ObjectReferenceInput`), and the routes that carry the bytes of a blob say `application/octet-stream`.
-- SQLite keeps the bytes in `object_manifest.data`, and the table `blob` is gone.
-- Postgres registers a device with row locks and a unique index in place of `pg_advisory_xact_lock`.
+- `ObjectManifestInput`, `ObjectManifestEntry`, `ObjectCommitInput`, `StorageFinalizeInput`, `BlobObservation` and `BlobContent` have no `contentType` any more. `ObjectReference` and `ObjectReferenceInput` have it.
+- These types are not exported any more, except `BlobObservation` of `@byok-sdk/store`. When you need one, take it from a call of `CoreStores['objects']` or `CloudBlobStore`, for example `Parameters<CoreStores['objects']['commit']>[1]`.
+- **Host steps:** This concerns a store of your own and a program that reads the tables. Read the type from the reference. The routes that carry the bytes of a file say `application/octet-stream`, so set the type yourself when you show the file.

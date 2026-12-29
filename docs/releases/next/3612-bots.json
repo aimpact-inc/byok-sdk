@@ -2,7 +2,7 @@
   {
     "id": "bots-with-the-rules-of-byok-rust",
     "impact": "breaking",
-    "summary": "@byok-sdk/bot-collaboration is a port of byok-bot-collaboration on Runs of @byok-sdk/host. BotCollaboration, the entries ./host-kit, ./personal-host and ./testing/host, the shared vectors and all peer dependencies are gone. A Host composes Ear, Turns, Routines, Dreaming, Views and Messaging with its own Product.",
+    "summary": "@byok-sdk/bot-collaboration is a new package under the old name, with the rules of byok-rust. BotCollaboration, the entries ./host-kit, ./personal-host and ./testing/host, the shared vectors and all peer dependencies are gone. Compose Ear, Turns, Routines, Dreaming, Views and Messaging over Runs of @byok-sdk/host, and answer in your Product where a turn runs and with which model. It works when a message to a Bot gets its answer.",
     "migration": "docs/releases/next/3612-bots.md#bots-with-the-rules-of-byok-rust-3612",
     "items": [
       "entry:@byok-sdk/bot-collaboration/host-kit",
@@ -774,7 +774,7 @@
     "id": "bot-ledger-of-057-not-read",
     "impact": "breaking",
     "acceptance": "reject",
-    "summary": "The Bots keep their rows in the database of the Host. The K8 ledger file of 0.57 is not read and stays unchanged; there is no migrator in the SDK. Keep the file for a rollback and open a new database.",
+    "summary": "The Bots keep their rows in the database of the Host. The ledger file of 0.57 (k8.sqlite) is not read and stays unchanged, and the SDK converts nothing. Let the work of the Bots end before you switch, open a new database, and keep the file for a way back.",
     "migration": "docs/releases/next/3612-bots.md#bots-with-the-rules-of-byok-rust-3612",
     "items": [
       "store:bot-collaboration-ledger"
@@ -792,7 +792,7 @@
   {
     "id": "bot-dreaming-default-off",
     "impact": "breaking",
-    "summary": "@byok-sdk/bot-collaboration starts no night by itself (ADR-0049 D2). The owner turns it on for each Bot with its own hour and time zone: Dreaming.enable.",
+    "summary": "@byok-sdk/bot-collaboration Dreaming.enable: no Bot tidies its memory at night until the owner turns it on, for each Bot with its own hour and time zone. BotOptions.dreaming of 0.57 is gone, and its setting is not taken over. Offer the owner a switch.",
     "migration": "docs/releases/next/3612-bots.md#bots-with-the-rules-of-byok-rust-3612",
     "items": [
       "behavior:bot-dreaming-default-off"

@@ -2,7 +2,7 @@
   {
     "id": "run-without-asking-default",
     "impact": "breaking",
-    "summary": "@byok-sdk/client: agents follow the user's own rules by default and refuse what they would ask. DaemonConfig.runWithoutAsking, set only by the user of the device, lets them run without asking. While it is off agy, Grok and OpenCode take no offer (tool_authorization_unsupported), except agy for a main chat on macOS, and a session of the other choice is declined on resume with reader_session_unavailable, for writers too. With it on or off Claude and Codex load no settings from the Agent home. A custom adapter must follow withoutAsking or set onlyWithoutAsking.",
+    "summary": "@byok-sdk/device DaemonConfig.runWithoutAsking (0.57: @byok-sdk/client): agents follow the user's own rules by default and refuse what they would ask. Only the user of the device can let them run without asking, with this setting. While it is off, agy, Grok and OpenCode take no offer (tool_authorization_unsupported), except agy for a main chat on macOS, and a session of the other choice is declined on resume with reader_session_unavailable. With it on or off, Claude Code and Codex load no settings from the Agent home. A custom adapter must follow withoutAsking or set onlyWithoutAsking.",
     "migration": "docs/releases/next/3557-run-without-asking.md#agents-follow-the-users-own-rules-by-default-3557",
     "items": [
       "behavior:run-without-asking-default"
@@ -11,7 +11,7 @@
   {
     "id": "run-without-asking-config",
     "impact": "additive",
-    "summary": "@byok-sdk/client: DaemonConfig.runWithoutAsking (a boolean, or a function in an embedded Host), the withoutAsking and readOnlyFolders inputs and the onlyWithoutAsking descriptor field of a runtime adapter, DaemonStatus.runWithoutAsking, the granted field of a tool authorization verdict, and the matching fields of the effective configuration.",
+    "summary": "DaemonConfig.runWithoutAsking (a boolean, or a function in an embedded Host), the inputs withoutAsking and readOnlyFolders and the descriptor field onlyWithoutAsking of a runtime adapter (@byok-sdk/runtime), runWithoutAsking in Daemon.status(), the field granted of a tool authorization verdict, and the matching fields of the effective configuration.",
     "migration": "docs/releases/next/3557-run-without-asking.md#agents-follow-the-users-own-rules-by-default-3557",
     "items": [
       "config:runWithoutAsking"

@@ -2,7 +2,7 @@
   {
     "id": "service-upgrade-apply-removed",
     "impact": "breaking",
-    "summary": "Removed byok-agent upgrade apply, rollback and status, ServiceInstallation.upgrade() and rollback(), and the codes installation_absent, version_current and no_rollback; replace a version with uninstall, then install. upgrade recover and recover() still finish an upgrade SDK 0.57 left pending (#3506).",
+    "summary": "An installed service no longer switches between versions: byok-agent upgrade apply, rollback and status, upgrade() and rollback() of the ServiceInstallation (createServiceInstallation, now of @byok-sdk/cli), and the codes installation_absent, version_current and no_rollback are gone. Replace a version with uninstall, then install. The stores and the pairing stay. byok-agent upgrade recover and recover() still finish an upgrade that 0.57 left pending. To go back to the previous version, do it with 0.57 before you update.",
     "migration": "docs/releases/next/3506-remove-upgrade-apply.md#applying-and-rolling-back-an-upgrade-removed-3506",
     "items": [
       "export:@byok-sdk/client#ServiceInstallation",

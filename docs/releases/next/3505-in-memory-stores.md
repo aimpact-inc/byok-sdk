@@ -8,4 +8,5 @@ A Host keeps its runs in SQLite or in Postgres. The third copy, in memory, is go
   2. A product Host that ran without `storage` chooses a file as its `path`. From then on the devices, the runs and the messages survive a restart. Pass a stable `tokenSigner` too, or each device renews its token after a restart.
   3. For several tenants in one process, compose `App` and `Runs` over `@byok-sdk/store/postgres` and a test database.
   4. A Host that passed `InMemoryDeviceAssertionReplayAuthority` to `hostMcpTaskContext` deletes `replay`: the default is the same authority, with a refusal of assertions from before the start of the Host. A Host that calls `authenticateDeviceAssertion` itself implements `DeviceAssertionReplayAuthority`, or uses `PostgresDeviceAssertionReplayAuthority`.
-  5. An admit-all rate limiter is `{ consume: async () => ({ allowed: true }) }`. `createMutableClock` takes a start date in place of `IN_MEMORY_CLOCK_EPOCH`.
+  5. An admit-all rate limiter is `{ consume: async () => ({ allowed: true }) }`. `createMutableClock` of `@byok-sdk/store` takes a start date in place of `IN_MEMORY_CLOCK_EPOCH`.
+  6. It works when your tests pass, and a product Host knows its devices and runs after a restart.

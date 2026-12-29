@@ -2,7 +2,7 @@
   {
     "id": "watch-extracted-from-core-and-protocol",
     "impact": "breaking",
-    "summary": "Price watch is extracted from @byok-sdk/bot-collaboration and @byok-sdk/protocol/watch into the composable @byok-sdk/watch-worker plugin (#3525, ADR-0059, ADR-0063, ADR-0094). @byok-sdk/protocol/watch and all core watch types, state, commands, standing watch threads, and rules are removed; a hit is a turn of the main thread of the Bot with the authority \"outside\".",
+    "summary": "Price watch is no longer part of @byok-sdk/bot-collaboration and @byok-sdk/protocol/watch. Compose @byok-sdk/watch-worker/contract, ./host and ./inbox beside the Bots. There is no standing watch thread any more: a hit is a turn of the main thread of the Bot with the authority \"outside\", so the Bot can tell the owner and ask, and work starts after the answer.",
     "migration": "docs/releases/next/3525-watch-plugin.md#price-watch-extracted-into-a-composable-plugin-3525",
     "items": [
       "entry:@byok-sdk/protocol/watch",
@@ -161,7 +161,7 @@
   {
     "id": "watch-worker-contract-and-host-plugin-entries",
     "impact": "additive",
-    "summary": "@byok-sdk/watch-worker adds the neutral ./contract entry (moved from @byok-sdk/protocol/watch), the Node ./host plugin entry (rules, WatchPluginStore over watch.sqlite including WatchPendingWrite, and crash-safe createWatchHitController), and WatchInboxReader.ackThrough / WatchInboxReaderOptions.onAck / contiguous commit ackThrough (#3525).",
+    "summary": "@byok-sdk/watch-worker has the entries ./contract (what was @byok-sdk/protocol/watch) and ./host (the rules, WatchPluginStore in a file of its own, and createWatchHitController, which confirms a hit once also after a crash), and WatchInboxReader.ackThrough with WatchInboxReaderOptions.onAck.",
     "migration": "docs/releases/next/3525-watch-plugin.md#price-watch-extracted-into-a-composable-plugin-3525",
     "items": [
       "entry:@byok-sdk/watch-worker/contract",
