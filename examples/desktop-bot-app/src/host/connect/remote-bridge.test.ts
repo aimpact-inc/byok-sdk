@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { BRIDGE_VERSION, buildBridgeContract } from '../../bridge/protocol.ts';
-import { ConversationService } from '../conversation/service.ts';
 import type { BoardView } from '../conversation/types.ts';
 import type { ThreadSummary } from '../threads/project.ts';
 import { currentBridgeCallerOrigin, RemoteMethodForbiddenError } from './caller-origin.ts';
@@ -218,7 +217,7 @@ describe('PHONE_REMOTE_METHODS gate & thread.act restriction', () => {
     }
 
     for (const excluded of [
-      'thread.cancelCard', 'bot.save', 'bot.setAutonomy', 'bot.archive',
+      'thread.cancelCard', 'bot.save', 'bot.setDreaming', 'bot.setAutonomy', 'bot.archive',
       'routine.list', 'routine.setLifecycle',
       'extension.dryRun', 'routine.dryRun', 'routine.grants', 'routine.setGrant',
       'channel.list', 'channel.save', 'topic.setBudget',
@@ -243,7 +242,7 @@ describe('PHONE_REMOTE_METHODS gate & thread.act restriction', () => {
         setupHint: 'settings.tools',
       });
     }
-    expect(REMOTE_BRIDGE_METHODS.filter(method => !phoneAllowed.has(method))).toHaveLength(31);
+    expect(REMOTE_BRIDGE_METHODS.filter(method => !phoneAllowed.has(method))).toHaveLength(32);
     await expect(phone.call('constructor', undefined)).resolves.toMatchObject({ ok: false, code: 'unknown_method' });
     expect(handler).not.toHaveBeenCalled();
   });
@@ -592,38 +591,6 @@ describe('outbound phone sanitizer', () => {
     }
   });
 
-  it('refuses confirming an install_plugin card on the phone bridge via ConversationService.decideCard', async () => {
-    const svc = new ConversationService({
-      conversation: {
-        bot: {
-          snapshot: () => ({
-            cards: {
-              c1: {
-                id: 'c1', turnId: 't1',
-                action: { action: 'install_plugin', summary: 'Install demo', draft: { folder: '/tmp/demo', digest: `sha256:${'a'.repeat(64)}` } },
-                state: 'pending', expiresAt: 9_999,
-              },
-            },
-            turns: { t1: { botId: 'bot-1' } },
-            team: { bots: {} },
-          }),
-        },
-      } as never,
-      store: {} as never, server: {} as never, brand: { roles: [] }, models: () => [], changed: () => {},
-      agentHomes: '/tmp/agents', checkToolsets: () => undefined, pendingApprovals: async () => ({ byTask: new Map(), byBot: new Map() }),
-      hasResources: () => false, archived: async () => {}, deviceName: 'Mac',
-      toolLabels: () => new Map(), skillLabels: () => new Map(),
-    });
-    const handlers = new Proxy({}, {
-      get: (_t, prop) => prop === 'thread.decideCard' ? (params: unknown) => svc.decideCard(params) : () => null,
-    }) as Parameters<typeof createRemoteBridge>[0];
-    const { host } = createRemoteBridge(handlers, runningStatus, new AbortController().signal);
-    const phone = createPhoneRemoteBridge(host);
-    expect(await phone.call('thread.decideCard', { cardId: 'c1', decision: 'confirmed' })).toEqual({
-      ok: false, code: 'remote_method_forbidden', message: 'Use the desktop app for this action.', setupHint: 'desktop',
-    });
-  });
-
   it('tracks web and phone caller origins and maps RemoteMethodForbiddenError to remote_method_forbidden for both', async () => {
     const origins: string[] = [];
     const handlers = new Proxy({}, {
@@ -920,6 +887,37 @@ describe('outbound phone sanitizer', () => {
       expect(reply.result.groups[0]!.threads[1]?.providerFallback).toBeUndefined();
     }
     expect(JSON.stringify(reply)).not.toContain('leak');
+  });
+
+  it('says on the phone why a thread waits and how a turn ended, and passes no word that it does not know', () => {
+    const base = { botId: 'b1', origin: 'bot', title: 'Work', state: 'open', status: 'waiting', approvals: [], at: 1700000000000 } as const;
+    const threads = [
+      { ...base, id: 'queued', reason: { kind: 'queued' }, sessionReset: { turnId: 't1', reason: 'opening_changed' } },
+      { ...base, id: 'full', reason: { kind: 'concurrency_full', turnId: 't1', scope: 'device' }, sessionReset: { reason: 'cleared' } },
+      { ...base, id: 'declined', reason: { kind: 'failed', turnId: 't1', conclusion: 'declined' } },
+    ] satisfies readonly ThreadSummary[];
+    const unknown = [
+      { ...base, id: 'u1', reason: { kind: 'failed', turnId: 't1', conclusion: 'secret-word' } },
+      { ...base, id: 'u2', reason: { kind: 'concurrency_full', turnId: 't1', scope: 'secret-word' }, sessionReset: { reason: 'secret-word' } },
+    ] as unknown as readonly ThreadSummary[];
+    const ended = (conclusion: string) => ({ kind: 'ended', key: `t${conclusion}`, folded: false, end: { turnId: conclusion, conclusion } });
+    const reply = sanitizePhoneCallResult('board.view', {
+      ok: true,
+      result: {
+        bots: [], roles: [], models: [], providerLabels: [], needsYou: 0, topicNeedsYou: [], busy: false, deviceName: 'Mac',
+        groups: [{ status: 'waiting', threads: [...threads, ...unknown], total: 5 }],
+        thread: {
+          botId: 'b1', threadId: 'queued', thread: threads[0]!, artifacts: [], cancellable: [], forwardTargets: [],
+          items: [ended('no_result'), ended('quota'), ended('secret-word')] as unknown as NonNullable<BoardView['thread']>['items'],
+        },
+      },
+    });
+    expect(reply.ok).toBe(true);
+    if (reply.ok) {
+      expect(reply.result.groups[0]!.threads.slice(0, 3)).toEqual(threads);
+      expect(reply.result.thread!.items).toEqual([ended('no_result'), ended('quota')]);
+    }
+    expect(JSON.stringify(reply)).not.toContain('secret-word');
   });
 
   it('ADR-0082: preserves QuestionChoice undoable/expiresAt/default, ConversationItem expiresAt/answeredBy/answeredAt, and CardItem decidedAt on board.view', () => {

@@ -1,7 +1,7 @@
-import type { TurnCancelResult } from '@byok-sdk/bot-collaboration/host-kit';
 import type { AgentEventSpill } from '@byok-sdk/wire';
 import type { SurfaceSummaryEnvelope } from '@aimpact-inc/gen-ui-host';
 import { logicalId } from '@byok-sdk/host';
+import type { TurnCancelResult } from '../../bridge/domains/thread.ts';
 import type { BridgeErrorCode, BridgeMethods, HostState } from '../../bridge/protocol.ts';
 import type { WidgetItemId } from '../../widgets/spec.ts';
 import type {
@@ -17,7 +17,7 @@ import type {
   ToolTimelineState,
 } from '../activity/cards.ts';
 import type {
-  CardLabelledId, CardSubject, ExtensionCardField, ExtensionCardReportRef, ExtensionCardRisk,
+  CardLabelledId, CardSubject, ExtensionCardField, ExtensionCardReportRef, ExtensionCardRisk, ToolApprovalView, Undoability,
   WatchCardCondition, WatchCardConfig, WatchCardUsage,
 } from '../conversation/card-types.ts';
 import {
@@ -33,12 +33,13 @@ import type {
   ConversationItem,
   Draft,
   ForwardTarget,
-  InlineApproval,
   PromptItem,
-  Question,
+  QuestionValue,
 } from '../conversation/view.ts';
 import type { ReportSurfaceRead } from '../genui/wire.ts';
-import type { BotActivity, ThreadApproval, ThreadGroup, ThreadReason, ThreadSummary } from '../threads/project.ts';
+import type {
+  BotActivity, ThreadApproval, ThreadGroup, ThreadReason, ThreadSessionReset, ThreadSummary, TurnConclusion,
+} from '../threads/project.ts';
 import type { PhoneBoardView, PhoneCallResult, PhoneConversationItem, PhoneMethodResult, PhoneReportRead, PhoneThreadView } from './phone-contract.ts';
 import type { PhoneRemoteMethod, RemoteBridgeEvent, RemoteCallResult } from './remote-bridge.ts';
 
@@ -78,9 +79,19 @@ const THREAD_ORIGINS: ReadonlySet<ThreadSummary['origin']> = new Set([
 const THREAD_STATUSES: ReadonlySet<ThreadSummary['status']> = new Set([
   'needs_you', 'working', 'ready_for_review', 'waiting', 'idle', 'resolved',
 ]);
-const SESSION_RESET_REASONS = new Set([
-  'retarget', 'reopen', 'resume_failed', 'runtime_changed', 'account_changed', 'profile_changed',
-]);
+/** Tells whether a value is one of these words. A union that gets another word does not compile until it stands here too. */
+const oneOf = <Word extends string>(words: Readonly<Record<Word, true>>) =>
+  (value: unknown): value is Word => typeof value === 'string' && Object.hasOwn(words, value);
+const isSessionReset = oneOf<ThreadSessionReset['reason']>({
+  cleared: true, retarget: true, device_changed: true, reopen: true, resume_failed: true, runtime_changed: true,
+  account_changed: true, opening_changed: true,
+});
+const isFailure = oneOf<Extract<ThreadReason, { kind: 'failed' }>['conclusion']>({
+  failed: true, declined: true, expired: true, no_result: true,
+});
+const isConclusion = oneOf<TurnConclusion>({
+  no_reply: true, failed: true, declined: true, expired: true, no_result: true, quota: true, cancelled: true, superseded: true,
+});
 const PROVIDER_FALLBACK_REASONS = new Set([
   'reauth_required', 'unavailable', 'provider_exhausted',
 ]);
@@ -181,7 +192,7 @@ function projectThreadCancel(raw: TurnCancelResult): TurnCancelResult | typeof B
   return {
     turnId: raw.turnId,
     result: raw.result as TurnCancelResult['result'],
-    ...(typeof raw.conclusion === 'string' ? { conclusion: raw.conclusion } : {}),
+    ...(isConclusion(raw.conclusion) || raw.conclusion === 'succeeded' ? { conclusion: raw.conclusion } : {}),
   };
 }
 
@@ -442,7 +453,7 @@ function projectActivityCards(raw: ActivityCard[]): ActivityCard[] | typeof BLOC
   return out;
 }
 
-function projectInlineApproval(raw: unknown): InlineApproval | undefined {
+function projectToolApproval(raw: unknown): ToolApprovalView | undefined {
   if (!isPlainRecord(raw) || typeof raw.approvalId !== 'string' || typeof raw.undoability !== 'string' || !UNDOABILITIES.has(raw.undoability)) {
     return undefined;
   }
@@ -451,14 +462,14 @@ function projectInlineApproval(raw: unknown): InlineApproval | undefined {
     : undefined;
   return {
     approvalId: raw.approvalId,
-    undoability: raw.undoability as InlineApproval['undoability'],
+    undoability: raw.undoability as Undoability,
     ...(typeof raw.summary === 'string' ? { summary: raw.summary } : {}),
     ...(tool !== undefined ? { tool } : {}),
   };
 }
 
 function projectThreadApproval(raw: unknown): ThreadApproval | undefined {
-  const base = projectInlineApproval(raw);
+  const base = projectToolApproval(raw);
   if (base === undefined || !isPlainRecord(raw) || typeof raw.taskId !== 'string') return undefined;
   return { ...base, taskId: raw.taskId };
 }
@@ -522,7 +533,7 @@ function projectThreadReason(raw: unknown): ThreadReason | undefined {
     case 'blocked':
       return { kind: 'blocked', code: 'blocked' };
     case 'failed':
-      if (typeof raw.turnId !== 'string' || typeof raw.conclusion !== 'string') return undefined;
+      if (typeof raw.turnId !== 'string' || !isFailure(raw.conclusion)) return undefined;
       return {
         kind: 'failed',
         turnId: raw.turnId,
@@ -542,26 +553,10 @@ function projectThreadReason(raw: unknown): ThreadReason | undefined {
         ...(raw.scope === 'account' || raw.scope === 'model' || raw.scope === 'unknown' ? { scope: raw.scope } : {}),
       };
     case 'concurrency_full':
-      if (typeof raw.turnId !== 'string') return undefined;
-      return {
-        kind: 'concurrency_full',
-        turnId: raw.turnId,
-        ...(raw.scope === 'bot' || raw.scope === 'device' ? { scope: raw.scope } : {}),
-      };
-    case 'queued': {
-      if (!isFiniteNumber(raw.ahead)) return undefined;
-      let after: Extract<ThreadReason, { kind: 'queued' }>['after'] = null;
-      if (isPlainRecord(raw.after)) {
-        if (raw.after.kind === 'dream') after = { kind: 'dream' };
-        else if (raw.after.kind === 'thread' && typeof raw.after.threadId === 'string'
-          && (typeof raw.after.title === 'string' || raw.after.title === null)) {
-          after = { kind: 'thread', threadId: raw.after.threadId, title: raw.after.title };
-        }
-      }
-      return { kind: 'queued', after, ahead: raw.ahead };
-    }
-    case 'batch':
-      return { kind: 'batch' };
+      if (typeof raw.turnId !== 'string' || (raw.scope !== 'bot' && raw.scope !== 'device')) return undefined;
+      return { kind: 'concurrency_full', turnId: raw.turnId, scope: raw.scope };
+    case 'queued':
+      return { kind: 'queued' };
     case 'scheduled':
       if (!isFiniteNumber(raw.nextRunAt)) return undefined;
       return { kind: 'scheduled', nextRunAt: raw.nextRunAt };
@@ -593,11 +588,10 @@ function projectThreadSummary(raw: unknown): ThreadSummary | undefined {
     ? { turnId: raw.memoryWarning.turnId, paths: [] as string[] }
     : undefined;
   const sessionReset = isPlainRecord(raw.sessionReset)
-    && typeof raw.sessionReset.reason === 'string'
-    && SESSION_RESET_REASONS.has(raw.sessionReset.reason)
+    && isSessionReset(raw.sessionReset.reason)
     ? {
       ...(typeof raw.sessionReset.turnId === 'string' ? { turnId: raw.sessionReset.turnId } : {}),
-      reason: raw.sessionReset.reason as NonNullable<ThreadSummary['sessionReset']>['reason'],
+      reason: raw.sessionReset.reason,
     }
     : undefined;
   const providerFallback = isPlainRecord(raw.providerFallback)
@@ -662,7 +656,7 @@ function projectBotPreview(raw: unknown): BotPreview | undefined {
     return { kind: raw.kind, text: raw.text, at: raw.at };
   }
   if (raw.kind === 'clear') return { kind: 'clear', at: raw.at };
-  if (raw.kind === 'ended' && typeof raw.conclusion === 'string') {
+  if (raw.kind === 'ended' && isConclusion(raw.conclusion)) {
     return { kind: 'ended', conclusion: raw.conclusion, at: raw.at };
   }
   return undefined;
@@ -705,7 +699,6 @@ function projectBotView(raw: unknown): BotView | undefined {
     ...(typeof raw.preset === 'string' ? { preset: raw.preset } : {}),
     ...(toolsets !== undefined ? { toolsets } : {}),
     ...(skills !== undefined ? { skills } : {}),
-    ...(raw.dreaming === false ? { dreaming: false as const } : {}),
     state: raw.state as BotView['state'],
     ...(typeof raw.reason === 'string' ? { reason: 'runtime_unavailable' } : {}),
     ...(last !== undefined ? { last } : {}),
@@ -740,7 +733,7 @@ function projectModelChoice(raw: unknown): ModelChoice | undefined {
   };
 }
 
-function projectQuestion(raw: unknown): Question['value'] | undefined {
+function projectQuestion(raw: unknown): QuestionValue | undefined {
   if (!isPlainRecord(raw) || typeof raw.question !== 'string') return undefined;
   if (raw.answerKind === 'text') return { question: raw.question, answerKind: 'text' };
   if (raw.answerKind === 'single_choice' && Array.isArray(raw.options) && typeof raw.recommended === 'string' && typeof raw.undoable === 'boolean') {
@@ -1022,7 +1015,6 @@ function projectConversationItem(raw: unknown): PhoneConversationItem | undefine
         folded: raw.folded,
         forwardable: raw.forwardable,
         reactions,
-        ...(typeof raw.refused === 'string' ? { refused: raw.refused } : {}),
       };
     }
     case 'reply':
@@ -1091,11 +1083,11 @@ function projectConversationItem(raw: unknown): PhoneConversationItem | undefine
     case 'working': {
       if (typeof raw.turnId !== 'string') return undefined;
       const draft = projectDraft(raw.draft);
-      let approvals: InlineApproval[] | undefined;
+      let approvals: ToolApprovalView[] | undefined;
       if (Array.isArray(raw.approvals)) {
         approvals = [];
         for (const approval of raw.approvals) {
-          const projected = projectInlineApproval(approval);
+          const projected = projectToolApproval(approval);
           if (projected !== undefined) approvals.push(projected);
         }
       }
@@ -1113,7 +1105,7 @@ function projectConversationItem(raw: unknown): PhoneConversationItem | undefine
     }
     case 'ended': {
       if (typeof raw.folded !== 'boolean' || !isPlainRecord(raw.end)
-        || typeof raw.end.turnId !== 'string' || typeof raw.end.conclusion !== 'string') {
+        || typeof raw.end.turnId !== 'string' || !isConclusion(raw.end.conclusion)) {
         return undefined;
       }
       const backgroundUnavailable = raw.end.backgroundUnavailable === true;
@@ -1203,7 +1195,7 @@ function projectConversationItem(raw: unknown): PhoneConversationItem | undefine
         id: raw.id,
         folded: raw.folded,
         subject,
-        undoability: raw.undoability as InlineApproval['undoability'],
+        undoability: raw.undoability as Undoability,
         summary: sanitizeCardDisplayText(raw.summary, 240) ?? '',
         phase: raw.phase as Extract<ConversationItem, { kind: 'card' }>['phase'],
         expiresAt: raw.expiresAt,
@@ -1255,7 +1247,7 @@ function projectThreadView(raw: unknown): PhoneThreadView | undefined {
   };
 }
 
-/** A closed `{ key, label }` pair (`providerLabels`, `bot.threadProviders`, #3270); anything else is dropped. */
+/** A closed `{ key, label }` pair (`providerLabels`, `bot.threadProviders`). Anything else is dropped. */
 function projectProviderLabels(raw: unknown): ProviderLabel[] {
   if (!Array.isArray(raw)) return [];
   const labels: ProviderLabel[] = [];
