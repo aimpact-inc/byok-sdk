@@ -241,9 +241,10 @@ async function runCloseHooks(hooks: readonly (() => Promise<void> | void)[]): Pr
 }
 
 /**
- * Opens the embedded Host on loopback, pairs one daemon to it, calls `attach`, and starts the daemon. So whatever
- * `attach` prepares is there before the device can report anything. Work that needs the device begins after this
- * returns, for example with `host.wake`. An error at any step closes what opened before it.
+ * Opens the embedded Host on loopback, pairs one daemon to it, calls `attach`, starts the daemon, and waits until the
+ * Host knows what the device can do. So whatever `attach` prepares is there before the device can report anything.
+ * Work that needs the device begins after this returns, for example with `host.wake`: until then the Host refuses
+ * each offer. An error at any step closes what opened before it, and so does a daemon that halts.
  */
 export async function openPersonalHostDevice<TExtension extends Record<string, unknown>>(
   options: PersonalHostDeviceOptions,
@@ -313,6 +314,7 @@ export async function openPersonalHostDevice<TExtension extends Record<string, u
       registerCloseBeforeDevice: hook => { beforeDeviceClose.push(hook); },
     });
     await daemon.start();
+    await daemon.whenOpen({ signal: shutdown.signal });
     return { ...extension, ...device, close };
   } catch (error) {
     await close();

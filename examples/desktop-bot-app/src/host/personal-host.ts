@@ -52,7 +52,8 @@ export interface PersonalHostOptions extends Omit<DeviceOptions, 'host' | 'defau
   readonly connectors?: Readonly<Record<string, Connector>>;
   /**
    * Hears of each turn that ended, those of a thread in their order. After an error or a crash it can hear the same one
-   * again, so it does its work by the id of the turn. A turn that ended while nobody listened comes at the next start.
+   * again, so it does its work by the id of the turn. A turn that ended while nobody listened comes at the next start,
+   * possibly before `openPersonalHost` has returned.
    */
   readonly onEnded?: (ended: EndedTurn) => Promise<void> | void;
   /**
@@ -132,7 +133,7 @@ export async function openPersonalHost(options: PersonalHostOptions): Promise<Pe
     }
     return { turns, views, routines: new Routines(turns.bots), dreaming: new Dreaming(turns.bots) };
   });
-  // A turn that starts before the device runs would find no runtime, and wait for the owner.
+  // Only now the Host knows what the device can do. A turn that started earlier would be blocked until the owner acts.
   const { host, turns, routines, dreaming } = opened;
   for (const source of [turns.waking(onError), turns.actions, routines, dreaming]) host.wake(source);
   return opened;

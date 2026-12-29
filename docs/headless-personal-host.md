@@ -12,8 +12,8 @@ Agent-home containment and retention, see the
 
 `openPersonalHostDevice` opens the embedded Host (`openEmbeddedHost` of
 `@byok-sdk/host/node`) on `127.0.0.1`, pairs the `@byok-sdk/device` daemon with it
-through `daemon.pairEmbedded`, calls your `attach` function, and then starts the
-daemon. It does not depend on `@byok-sdk/bot-collaboration`: you attach the Bots.
+through `daemon.pairEmbedded`, calls your `attach` function, starts the daemon,
+and waits until it is connected. It does not depend on `@byok-sdk/bot-collaboration`: you attach the Bots.
 
 [`examples/desktop-bot-app/src/host/personal-host.ts`](../examples/desktop-bot-app/src/host/personal-host.ts)
 is the complete composition, `openPersonalHost`. It also takes connectors, and
@@ -83,13 +83,18 @@ What you have to know about it:
 
 - **The order.** The `Ear` has to exist when the Host opens. `attach` runs after the
   pairing and before the daemon starts, so everything that a device can report to is
-  there. Wake the Bots only after `openPersonalHostDevice` has returned: before
-  that, the daemon has not looked for its runtimes yet, and a turn would find none.
+  there. Wake the Bots only after `openPersonalHostDevice` has returned: it waits
+  until the device has told the Host what it can do. A turn that starts before that
+  is blocked, and stays so until `turns.retry`.
 - **`Product` decides where a turn runs.** `place()` names the device, the model, the
   tools and the egress policy. The `runtime` of the `attach` context says what the
   daemon knows: `turnAdmitted({ deviceId, payload: { target } })`, accounts and quotas.
   When something changed that a waiting turn depends on, such as a login, call
   `turns.retry`.
+- **The Bots need the memory of the daemon.** `daemon.status().agentMemoryMcp` must be
+  `admitted`: Linux has what it needs, macOS and Windows x64 need the native helper
+  that ships with the SDK. With `agentMemoryMcp: 'off'` the device refuses every turn
+  of a Bot.
 - **Read with `Views`.** Messages, answers, questions and cards stay for good. To
   hear of changes, call `host.runs.store.listenTenant(host.tenant)`, then read, then wait.
 - **`agentEgress` is required.** It has no default. Pass an explicit
