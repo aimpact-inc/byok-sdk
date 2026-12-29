@@ -8,7 +8,7 @@
 import type { InstallationId, RunId } from '@byok-sdk/kernel';
 import type { BotId, CardId, QuestionId, ThreadId, TurnId } from '../ids.js';
 import type { Ask } from './ask.js';
-import type { Full } from './decision.js';
+import type { Effect, Full, Row } from './decision.js';
 import type { Audience } from './messaging.js';
 import type { Untold } from './report.js';
 import type { Authority, Ending, Failure, Quota, Source } from './turn.js';
@@ -292,6 +292,14 @@ export interface NewTurn {
   readonly audience: Audience;
   readonly source: Source;
   readonly joinsUntil: number | null;
+}
+
+/** A thread after a change, with the other rows and the effects that belong into the same commit. */
+export interface ThreadChange {
+  readonly thread: Thread;
+  /** Without the row of the thread. */
+  readonly rows: readonly Row[];
+  readonly effects: readonly Effect[];
 }
 
 export function isMain(thread: Thread): boolean {

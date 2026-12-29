@@ -45,7 +45,7 @@ export type {
 } from './dream.js';
 export { DREAM_HOUR, DREAM_MINUTE } from './dream.js';
 export type {
-  Audience, BecameOfMessage, Content, Delivery, DeliveryShown, DeliveryState, NamedContent, NoRoute, Received, Route, SendFailure, Sender,
+  Audience, BecameOfMessage, Content, Delivery, DeliveryShown, DeliveryState, NamedContent, NoRoute, Received, Route, SendEnd, SendFailure, Sender,
   Strangers, Unheard, WaitsFor, Way, WhyNotSent,
 } from './messaging.js';
 export { DIRECT_OWNER, STRANGERS_KEPT_MS, STRANGERS_MAX } from './messaging.js';
@@ -273,6 +273,9 @@ export type Command =
   }
   /** Sets the owner's limits for one root. */
   | { readonly kind: 'set_limits'; readonly root: Root; readonly limits: Limits };
+
+/** The command of one kind, for example `CommandOf<'send'>`. */
+export type CommandOf<Kind extends Command['kind']> = Extract<Command, { readonly kind: Kind }>;
 
 /** What the Host says about a run that ended. */
 export type RunReport =

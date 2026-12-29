@@ -155,3 +155,8 @@ export type SendFailure =
   }
   | { readonly kind: 'not_there' }
   | { readonly kind: 'no_route'; readonly why: NoRoute };
+
+/** How one attempt ended. `message` is the id of the message on the platform, when that told one. */
+export type SendEnd =
+  | { readonly kind: 'arrived'; readonly message: string | null }
+  | { readonly kind: 'failed'; readonly why: SendFailure };
