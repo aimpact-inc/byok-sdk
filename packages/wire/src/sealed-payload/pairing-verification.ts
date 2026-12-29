@@ -141,7 +141,8 @@ function clientMacInput(input: ClientMacInput): Bytes {
 /**
  * The verification secret of one pairing. The value prints nothing and has no
  * JSON form. Call {@link PairingVerification.wipe} when the pairing is over: a
- * wiped value throws, so no MAC is made or checked with a key of zeros.
+ * wiped value throws, and so does a call that still reads the secret, so no MAC
+ * is made or checked with a key of zeros.
  */
 export class PairingVerification {
   readonly #secret: Bytes;
@@ -181,7 +182,7 @@ export class PairingVerification {
 
   /** What a device sends: its own bundle, bound to the tenant and to the device id in the bundle. */
   async deviceMac(input: DeviceMacInput): Promise<string> {
-    return encodeBase64Url(await hmacSha256(this.#key(), deviceMacInput(input)));
+    return encodeBase64Url(await this.#with((key) => hmacSha256(key, deviceMacInput(input))));
   }
 
   /**
@@ -190,12 +191,12 @@ export class PairingVerification {
    * `false` for a wrong or malformed MAC, or a bundle of another device.
    */
   async verifyDeviceMac(input: DeviceMacInput & { readonly deviceId: string }, mac: unknown): Promise<boolean> {
-    return hmacVerify(this.#key(), () => deviceMacInput(input, input), mac);
+    return this.#with((key) => hmacVerify(key, () => deviceMacInput(input, input), mac));
   }
 
   /** What a client sends: its own bundle and the chain head after it added the device. */
   async clientMac(input: ClientMacInput): Promise<string> {
-    return encodeBase64Url(await hmacSha256(this.#key(), clientMacInput(input)));
+    return encodeBase64Url(await this.#with((key) => hmacSha256(key, clientMacInput(input))));
   }
 
   /**
@@ -204,13 +205,19 @@ export class PairingVerification {
    * malformed chain head.
    */
   async verifyClientMac(input: ClientMacInput, mac: unknown): Promise<boolean> {
-    return hmacVerify(this.#key(), () => clientMacInput(input), mac);
+    return this.#with((key) => hmacVerify(key, () => clientMacInput(input), mac));
   }
 
   /** Overwrite the secret. JavaScript has no drop, so the owner says when. */
   wipe(): void {
     this.#secret.fill(0);
     this.#wiped = true;
+  }
+
+  async #with<T>(use: (key: Bytes) => Promise<T>): Promise<T> {
+    const result = await use(this.#key());
+    this.#key();
+    return result;
   }
 
   #key(): Bytes {

@@ -418,7 +418,7 @@ function sealingRejections(sealing: OpenInput<ScopeKey>['sealing']): Rejection[]
   ];
 }
 
-function ciphertextRejections(ciphertext: Uint8Array, scopeKey: ScopeKey, contentLength: number): Rejection[] {
+function ciphertextRejections(ciphertext: Uint8Array, otherKey: ScopeKey, contentLength: number): Rejection[] {
   const failed = (label: string, value: Partial<Rejection>): Rejection => ({ label, ...value, expect: 'sealed_open_failed' });
   const appended = new Uint8Array(ciphertext.byteLength + 1);
   appended.set(ciphertext);
@@ -428,7 +428,7 @@ function ciphertextRejections(ciphertext: Uint8Array, scopeKey: ScopeKey, conten
     failed('ciphertext truncated', { ciphertext: ciphertext.subarray(0, ciphertext.byteLength - 1) }),
     failed('ciphertext extended', { ciphertext: appended }),
     failed('content limit', { maxContentLength: contentLength - 1 }),
-    { label: 'other scope key', scopeKey: ScopeKey.generate(), expect: 'sealed_key_unavailable' },
+    { label: 'other scope key', scopeKey: otherKey, expect: 'sealed_key_unavailable' },
   ];
 }
 
@@ -464,6 +464,11 @@ function checkNumbers(vectors: SealedPayloadVectors): void {
   for (const text of vectors.nonCanonicalNumbers) {
     if (canonicalizeSealedJson(JSON.parse(text) as number) === text) throw new Error(`number text ${text} is canonical`);
   }
+}
+
+/** The vector key with one bit flipped. */
+function otherScopeKey(vectors: SealedPayloadVectors): ScopeKey {
+  return scopeKeyFromBytes(flipByte(fromHex(vectors.scopeKey.key), 0));
 }
 
 async function checkScopeKey(vectors: SealedPayloadVectors): Promise<ScopeKey> {
@@ -564,7 +569,7 @@ async function checkSealed(vectors: SealedPayloadVectors, contents: SealedConten
       ...headerRejections(vector.header, vector.binding, other.memberId),
       ...bindingRejections(vector.category, vector.binding),
       ...sealingRejections(vector.sealing),
-      ...ciphertextRejections(sealed.ciphertext, scopeKey, contentLength),
+      ...ciphertextRejections(sealed.ciphertext, otherScopeKey(vectors), contentLength),
     ]) {
       const { scopeKey: otherKey } = rejection;
       const input: OpenInput<ScopeKey> = {
@@ -707,7 +712,7 @@ async function checkBlobs(vectors: SealedPayloadVectors, contents: SealedContent
       { label: 'ciphertext tag byte', ciphertext: flipByte(sealed.ciphertext, sealed.ciphertext.byteLength - 1), expect: 'sealed_open_failed' },
       { label: 'ciphertext truncated', ciphertext: sealed.ciphertext.subarray(0, sealed.ciphertext.byteLength - 1), expect: 'sealed_open_failed' },
       { label: 'ciphertext extended', ciphertext: appended, expect: 'sealed_open_failed' },
-      { label: 'other scope key', scopeKey: ScopeKey.generate(), expect: 'sealed_key_unavailable' },
+      { label: 'other scope key', scopeKey: otherScopeKey(vectors), expect: 'sealed_key_unavailable' },
       { label: 'crafted length overflow', ciphertext: await craftedBlobCiphertext(scopeKey, vector, outer, overflow), expect: 'sealed_open_failed' },
     ];
     if (padding.byteLength > 4 + bytes.byteLength) {
