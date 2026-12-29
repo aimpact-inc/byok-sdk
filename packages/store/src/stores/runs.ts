@@ -463,7 +463,7 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
     return this.news.listenTenant(tenant);
   }
 
-  async #readDue(
+  private async readDue(
     column: 'wake' | 'ended',
     until: bigint,
     options?: { readonly after?: Due; readonly limit?: number },
@@ -491,11 +491,11 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
   }
 
   due(now: bigint, options?: { readonly after?: Due; readonly limit?: number }): Promise<readonly Due[]> {
-    return this.#readDue('wake', now, options);
+    return this.readDue('wake', now, options);
   }
 
   ended(until: bigint, options?: { readonly after?: Due; readonly limit?: number }): Promise<readonly Due[]> {
-    return this.#readDue('ended', until, options);
+    return this.readDue('ended', until, options);
   }
 
   async forgetRun(tenant: TenantId, run: Run, rows: readonly RowChange[] = []): Promise<void> {

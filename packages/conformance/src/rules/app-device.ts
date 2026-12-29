@@ -149,7 +149,7 @@ export interface Stage {
   at(): string;
   /** A new process of the Host over the same database. Nothing of the old one is left. */
   restart(options?: Opened): Promise<void>;
-  pair(tenant: TenantId, machine?: { readonly machineId: string; readonly expectedDeviceDigest: string | null }): Promise<Device>;
+  pair(tenant: TenantId, machine?: { readonly machineId: string; readonly expectedDeviceDigest: string | null }, isGreeting?: boolean): Promise<Device>;
   submit(device: Device, run: string, more?: Partial<Work>): Promise<unknown>;
   conclusion(device: Device, run: string): Promise<unknown>;
   offered(poll: Poll): readonly string[];

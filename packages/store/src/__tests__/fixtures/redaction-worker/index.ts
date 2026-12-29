@@ -7,6 +7,8 @@
 import { runId, tenantId } from '@byok-sdk/kernel';
 import { type HostEnv, clock, openPool, openWorkerHost } from '../worker-host.js';
 
+const DAY_MS = 24 * 60 * 60 * 1_000;
+
 async function redact(env: HostEnv, body: { readonly tenant: string; readonly run: string }): Promise<Response> {
   const pool = openPool(env);
   try {
@@ -14,7 +16,8 @@ async function redact(env: HostEnv, body: { readonly tenant: string; readonly ru
     const { app, runs } = await openWorkerHost(env, pool, new Uint8Array(32).fill(1));
     const tenant = tenantId(body.tenant);
     const redacted = await runs.redact(tenant, runId(body.run));
-    const { steps } = await app.runMaintenance({ tenant, now: clock.now().toISOString() });
+    // The bytes that the run let go of stay for a day.
+    const { steps } = await app.runMaintenance({ tenant, now: new Date(clock.now().getTime() + DAY_MS + 1_000).toISOString() });
     const objects = steps.find(({ step }) => step === 'objects');
     return Response.json({ redacted, removedObjects: objects !== undefined && 'removed' in objects ? objects.removed : null });
   } finally {

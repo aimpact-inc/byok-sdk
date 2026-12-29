@@ -257,7 +257,7 @@ export class Actions {
    *
    * Repeating the call is safe at any time: it tells what is known and sends nothing.
    *
-   * `signal` stops this action only. Before that commit, nothing starts and the call throws. After it,
+   * `signal` stops this action only. Before that commit begins, nothing starts and the call throws. Later,
    * {@link Call.signal} is aborted and nobody waits any longer. The action may have happened, so it stays
    * open until {@link advance} finds out, and it is not run again.
    */

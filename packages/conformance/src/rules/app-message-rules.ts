@@ -284,6 +284,9 @@ export function messageCases(stage: Stage): void {
     const homeNow = async () => (await Home.load(stage.host.store, tenant, id, HOME_AGENT))!.home;
     await expect(give('private older')).rejects.toMatchObject({ code: 'agent_capability_missing' });
     expect(await Home.load(stage.host.store, tenant, id, HOME_AGENT)).toBeNull();
+    // Nobody knows yet what a device can do that has not said hello.
+    const silent = await pair(tenantId('app-home-silent'), undefined, false);
+    expect((await stage.host.runs.giveHome(silent.tenant, silent.id, HOME_AGENT, 'private home', now())).home.waitsSince).toBe(now());
     await device.greet(stage.host, [...CAPABILITIES, 'agent-home-projection']);
 
     const older = await give('private older');
