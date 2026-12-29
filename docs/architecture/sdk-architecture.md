@@ -336,140 +336,13 @@ stateDiagram-v2
 - observability unknown 可忽略；control/security unknown 必须 fail-closed。
 - server 只接受当前 major（v8，`PROTOCOL_VERSION = 8`，`packages/protocol/src/version.ts`）。v7 envelope 被拒绝；没有 N-1 reader，所以 server 与 client 必须一起升级。
 
-## 3. `@byok-sdk/server`：`@byok-sdk/cloud` domain kernel 的 self-hosted façade
+## 3. `@byok-sdk/host`：`App` 和 `Runs`
 
-### 3.1 组成与所有权
+2026-12 起 Host 只有一套（[#3611](https://github.com/aimpact-inc/byok-sdk/issues/3611)）。`App` 是设备访问的 HTTP 面，`Runs` 是产品提交、取消、批准和读结果的接口，两者用同一个 `RunStore`。单进程的 Host 用 `@byok-sdk/host/node` 的 `openEmbeddedHost`，它打开一个 SQLite 文件；Workers 和常驻 Node 自己把 `@byok-sdk/store` 的 Postgres 部件交给 `App`。
 
-```mermaid
-flowchart TB
-  classDef api fill:#1e40af,stroke:#bfdbfe,stroke-width:2px,color:#fff
-  classDef core fill:#5b21b6,stroke:#ddd6fe,stroke-width:2px,color:#fff
-  classDef store fill:#9a3412,stroke:#fed7aa,stroke-width:2px,color:#fff
-  classDef support fill:#0f766e,stroke:#99f6e4,stroke-width:2px,color:#fff
+状态的规则在 `@byok-sdk/kernel`，是没有 I/O 的函数；一次提交写完 run、它的行和给设备的消息。给设备的消息是对行的引用，`GET /byok/events` 每次读的时候再生成 envelope，所以没有 mailbox 正文、它的限额和 dead letter。
 
-  Factory(["createByokServer"]):::api
-  Hono(["Hono HTTP routes<br/>auth, events, messages, blobs"]):::api
-  Cloud(["@byok-sdk/cloud<br/>async domain kernel"]):::core
-  Stores(["Cloud stores<br/>memory or atomic SQLite subset"]):::store
-  Relay(["TaskEventRelay<br/>in-process wake-ups, server events"]):::support
-  Snapshot(["server projections<br/>tasks, machines, results"]):::support
-
-  Factory --> Hono
-  Factory --> Cloud
-  Factory --> Stores
-  Factory --> Relay
-  Hono --> Cloud
-  Cloud --> Stores
-  Cloud --> Snapshot
-  Cloud --> Relay
-```
-
-`createByokServer()` is the embedded composition entrypoint. It returns the
-Hono HTTP surface, async pairing/dispatch/task/device/blob/mailbox APIs, the
-bounded in-process `events.subscribe()` relay, lifecycle controls, and
-presence-based machine projections. The façade does not own a second pairing,
-auth, task, cancellation, mailbox, or terminal state machine: those semantics
-belong to `@byok-sdk/cloud` and its injected stores.
-
-The default composition is in-memory. `BYOK_STORE=sqlite` selects the explicit
-SQLite composition for durable interfaces sharing one database and
-transaction coordinator: device directory, request receipts, task attempts,
-cancellation, mailbox, object manifests, blob metadata/grants, blob bytes, and bounded approval timelines.
-Pairing and authentication share the device directory. Request receipts use a
-tenant/key primary key and atomic first-write-wins INSERT; immutable rows have
-no deletion/TTL path and outlive mailbox retention. Disk capacity is the first
-scaling limit; deleting receipts is not an admission strategy. Unredeemed pairing
-codes, nonces, presence and other ports remain in-memory.
-
-Schema v6 persists the bounded approval timeline through the existing approvals
-port. Requests and decisions retain their absolute expiry and revision across
-reopen. The SQLite transaction coordinator serializes conditional host resolution
-against the exact pending source/revision; readers project from this one store.
-New files create the table atomically. Existing v6 files must have valid approval
-authority; older schema versions fail closed without migration or mutation.
-Operators preserve old files and explicitly choose a new state path/enrollment.
-See `packages/server/README.md`.
-SQLite restores durable records, not process-owned promises, subscriptions or
-provider processes. The façade accepts a pre-persisted caller taskId with an
-explicit deviceId. `tasks.offer` projects `cloud.readTaskOffer` from immutable
-receipt authority; existing `tasks.get` includes the canonical terminal result;
-`tasks.cancel` calls kernel cancellation and projects the host notification.
-No recovered process handle, management HTTP route or consumer ACK authority is
-introduced. Host binding precedes enqueue; a dispatch conflict is accepted only
-after exact readback, never by error-code inference alone. Postgres generic receipt retention remains a separate gap.
-
-### 3.2 HTTP and kernel responsibilities
-
-| Module | Current responsibility |
-| --- | --- |
-| `index.ts` | Self-hosted façade, Hono routes, cloud-kernel composition, async public API |
-| `@byok-sdk/cloud` | Pairing/auth, capability admission, offer reservation, inbound ownership, cancellation, terminal authority, blobs, presence and mailbox handlers |
-| `stores.ts` / `stores/sqlite/` | Explicit memory or six-interface atomic SQLite composition |
-| `relay.ts` / `event-queue.ts` | Post-commit, content-free wake-ups for task readers and the bounded `events.subscribe()` feed; not durable audit history |
-| `task-events.ts` | `tasks.events` read-time projection of task state, approval timeline and the durable activity log, with a resumable cursor (#1113) |
-| `snapshot.ts` | Task result/snapshot and device-plus-presence projections |
-| `rate-limiter.ts` | Per-device inbound budget at the embedded edge |
-
-The Hono layer is a self-hosted HTTP façade over the same cloud domain kernel
-used by hosted compositions. Device ingress and egress use authenticated
-long-poll endpoints: `GET /byok/events` reads the durable mailbox after a
-cursor, while `POST /byok/messages` carries the first `conn.hello` snapshot and
-all daemon-to-server envelopes through the single inbound gate. No embedded
-transport-specific state machine remains beside the kernel.
-
-Held event polls use a required `MailboxWake` port. The tenant facade emits
-post-commit hints for append and cancellation and binds `watch` to the
-principal's tenant. The handler subscribes before reading, then waits for hints
-or the port's fallback interval (5 seconds by default), closing on every exit.
-Mailbox reads, delivery watermarks and client acknowledgement remain the only
-authorities; handlers carry no cross-request subscription state. Memory/SQLite
-compositions use an in-process wake. Postgres Hosts compose an in-process wake
-too: migration 0024's outbox trigger emits hints, but the SDK ships no listener
-for them, so a write from another process reaches a hold within the fallback
-interval. Workers compose a per-invocation wake and choose the fallback latency. At 10x device load the
-remaining pressure point is fallback reads and notification fan-out, rather
-than a 250 ms read loop per idle hold.
-
-### 3.3 Current boundaries
-
-- Pairing and token operations are out-of-band HTTP calls. A device's only
-  daemon transport is long-poll; there is no alternate transport mode or
-  recovery probe to reconcile.
-- `conn.hello` is a bounded session snapshot submitted as the first message on
-  the authenticated long-poll session. Presence is a lossy TTL hint, not an
-  execution, authorization, or connection-liveness authority.
-- `tasks.get()` and `tasks.list()` are asynchronous readbacks from
-  `TaskAttemptStore`; `list()` is bounded keyset pagination. The façade keeps
-  host-owned dispatch input outside the cloud snapshot rather than rebuilding a
-  second execution read model.
-- `machines.list()` joins durable device rows with unexpired presence hints.
-  Its `connected` projection is true exactly while the core hint is unexpired. The reference TTL remains
-  `longPollHoldMs + 15_000`; hello, accepted envelopes, polling and heartbeats
-  renew that one lease. Dispatch requires an explicit registered target and
-  never consults presence.
-- `events.subscribe()` is an in-process live stream fed after cloud commits. It
-  is intentionally not a cross-process replay or audit stream; durable mailbox
-  and task readbacks remain the recovery authorities. Dispatch provisions the
-  relay before mailbox publication. `tasks.events` and `TaskHandle.result()`
-  read the stores and treat a relay wake only as a reason to read again, so
-  relay timing is not a liveness authority.
-- Claim-time runtime capabilities are persisted on the attempt and are the
-  sole input to task-level `steer` admission. Connection or presence
-  observations cannot authorize a task control.
-- Daemon inbound dedup marks an envelope complete only after its lifecycle
-  writes converge. Activity append is exact-idempotent by source envelope;
-  terminal retries validate the first receipt and resume task/board projection;
-  unknown terminals allocate no receipt or dedup-completed fact. Agent-bound
-  dedup and reliable egress keys include exact `(tenant, device, AgentRef)`;
-  device-level facts such as `conn.hello` use a separate non-Agent keyspace and
-  commit their capability snapshot before the completed-envelope marker.
-- Offer and host-decision identities bind tenant, task, device and exact
-  AgentRef. A host decision names one `approvalId`; the server never infers a
-  resolution from later task activity, and a local resolution reaches it only
-  as `task.approval_resolved`. Tenant and device identity never imply one Profile: a tenant
-  has many devices and agents, one device may host many active AgentPlacements,
-  and the current separate placement contract limits each agent to at most one
-  active placement.
+接口、存储和定时调用见 [Host 指南](../host-execution-core.md)，托管部署见 [hosted Host contract](../hosted-host-contract.md)，wire 行为见 [protocol](../protocol.md)。
 
 ## 4. `@byok-sdk/client`：本机 daemon、CLI 与 runtime boundary
 
@@ -1592,6 +1465,8 @@ compaction hook。本节只陈述 `codex/agent-memory-phase2` 的 source 与本�
 
 ### 12.7 数据与存储架构（云端面为目标设计；本机 journal 面已实现）
 
+> 云端部分写在 [#3611](https://github.com/aimpact-inc/byok-sdk/issues/3611) 之前。mailbox 正文、receipts、`mailboxLimitBytes`、retention policy 表、`ByokCloud.runMaintenance` 和 `PostgresCloudCleanup` 已删除；内容按 `Runs.clean` 的期限删除，见 [hosted Host contract 第 6 节](../hosted-host-contract.md#6-data-retention) 和 [`cloud-cleanup.md`](../../deploy/runbooks/cloud-cleanup.md)。对象存储、reservation 和本机 journal 的设计没有变。
+
 主生产 composition 固定为 **Postgres + R2**：Postgres 持有租户、mailbox、board、truth metadata、quota、usage、reservation 与 object manifest；R2 持有按 daemon 声明的 canonical hash 命名、且由 cloud 观测 size/content-type 的对象 bytes。Node API 与 R2 可以跨供应商组合——R2 只需要 S3-compatible 的 signing/client adapter，不要求 `@byok-sdk/cloud` 运行在 Workers。Postgres 是 quota reservation、usage 与 object manifest 的 transaction authority。D1 只保留为可选 contract adapter，不再影响主线的容量、计费或 GC 语义。ADR-038 决策 3 把 VPS（Node + Postgres + S3 兼容对象存储）定为优化与主测试目标，Workers（Hyperdrive + R2）继续支持。
 
 #### 12.7.1 五类云端数据与一类本地连续态
@@ -1931,9 +1806,9 @@ SaaS 侧策划的声明式内容（agentskills.io 兼容的 `SKILL.md` + 静态�
 
 **状态：计划中，未实现。** [ADR-038](../adr/ADR-0038-bot-platform.md) 与 [PRD](../researches/2026-10-13_bot-platform-prd.md) 定义 BYOK Bot 平台的方向，本节只做指引，不描述现状：
 
-- Bot 的三种触发来源（用户输入、routine、其他 Bot）共用 Host 执行核心；执行核心以 `@byok-sdk/server/execution-core` 发布（ADR-038 2026-10-29 修订，#1106），在 Host 进程内运行，队列策略仍归 Host，SDK 不为它新增服务端 authority。
+- Bot 的三种触发来源（用户输入、routine、其他 Bot）共用一种 run；每次执行都经 `@byok-sdk/host` 的 `Runs` 提交（[#3611](https://github.com/aimpact-inc/byok-sdk/issues/3611)）。
 - Bot 协作由 Host 编排一次次 fresh execution（ADR-036 D1 的方案 A）；Local TeamWorkspace 不作为 Bot 协作底座。
-- routine 时钟在设备上（K2 wake 队列），hosted 真相层不计时；不计量执行，超额存储是收费单位。
+- routine 的时间存在 Host 的行里，由 Host 的定时调用推进；不计量执行，超额存储是收费单位。
 - SDK 侧计划重构：K5 `executions.submit`、K6 typed busy decline、K7 `submit_result` 结构化 outcome（wire major 升到 3，先排空再一起升级）。
 
 ## 13. RAFT 受限参考
