@@ -926,14 +926,13 @@ explicitly.
 ## Hosted surface threat model
 
 This section states the current state of a hosted Host (Topology H).
-The Host runs `createByokCloud` from `@byok-sdk/host` with the `@byok-sdk/store/postgres` stores on Postgres and R2.
+The Host runs `App` and `Runs` of `@byok-sdk/host` over the `@byok-sdk/store/postgres` stores on Postgres and R2.
 The [hosted Host contract](hosted-host-contract.md) gives its rules.
-Code citations use `path:line` at commit `c824092b`, except in [Sealed tasks](#sealed-tasks) and [Measured sealed run](#measured-sealed-run), which cite `cc60408e9`.
+`openEmbeddedHost` stores the same rows in one SQLite file on the computer of its user.
 
 Without sealed payload v1, the SDK does not encrypt task content on the hosted wire.
-The Host decodes each envelope that a device sends (`packages/protocol/src/http-api.ts:271-272`).
-It decodes each mailbox row again before delivery (`packages/cloud/src/handlers/events.ts:157`).
-The stores keep each payload as they get it.
+The Host decodes each envelope that a device sends, and builds each message for a device from the rows of the run.
+The stores keep the content as they get it.
 Issue [#654](https://github.com/aimpact-inc/byok-sdk/issues/654) asks for end-to-end encryption by data category.
 The decision record is [`docs/adr/ADR-0045-hosted-wire-e2ee.md`](adr/ADR-0045-hosted-wire-e2ee.md).
 A task whose offer has `sealing` keeps each category named in `sealing.categories` (task input, task output, or both) as ciphertext ([protocol §2.5](protocol.md#25-sealed-payload-v1-654-gated-addition)).
@@ -950,26 +949,28 @@ The categories are the ones that the #654 design uses (§6.1).
 
 | Category | Host operator | Postgres | R2 | Logs | Backups | Deleted by |
 | --- | --- | --- | --- | --- | --- | --- |
-| C1 Task input: `instruction` with the context that the Host adds, `agent.input.preparation` context, `task.steer` text | All | `device_request_receipts.body` (`task-offer:`, `agent-input-preparation-request:`); `outbox.body` | An instruction blob; large preparation context | None from the SDK | A copy | Task receipts, outbox bodies and R2: `redactTasks`. Other receipts: tenant erasure only. Outbox rows: maintenance, `discardDeadLetter` or tenant erasure. R2: also maintenance or tenant erasure. |
-| C1 sealed: `instruction` and `task.steer` text of a task whose `sealing` names `task-input` | Ciphertext and the metadata in [Sealed tasks](#sealed-tasks) | `device_request_receipts.body` (`task-offer:`) and `outbox.body` hold the sealed member | A ciphertext blob, if the member names `ciphertextRef` | None from the SDK | A copy of the ciphertext | As unsealed C1. A [scope shred](#scope-shred) also leaves the live ciphertext unopenable. |
-| C2 Agent message: `agent.message.publish` body | All | `agent_message_admission.payload_body` and `terminal_body` | — | None from the SDK | A copy | `redactTasks`. |
-| C2 sealed: the `agent.message.publish` body of a task whose `sealing` names `agent-message` | Ciphertext and the metadata in [Sealed tasks](#sealed-tasks) | `agent_message_admission.payload_body` and `terminal_body` hold the sealed member, with no `contentHash` or `byteCount` | A ciphertext blob, if the member names `ciphertextRef` | None from the SDK | A copy of the ciphertext | As unsealed C2. A [scope shred](#scope-shred) also leaves the live ciphertext unopenable. |
-| C2 egress and drafts: `agent.egress.reliable` payload, draft text. Not sealed by v2 | All | `agent_egress_event.payload_json`; `agent_message_draft.text` | — | None from the SDK | A copy | Egress rows: tenant erasure only. Drafts: `redactTasks`, at the terminal or after their TTL. |
-| C3 Task output: `summary`, `finalMessage`, `document`, artifacts, progress events, approval summaries, failure and cancel reasons, truth `task.terminal` | All | `device_request_receipts.body` (`task:<id>:terminal`); `activity_log_entry.body`; `approval_timeline_tail.entries`; `task.terminal_cause`; `attested_record.body_inline` | Artifact blobs | None from the SDK | A copy | Terminal receipt, `task.terminal_cause`, activity and approval entries, artifacts: `redactTasks`. Truth records and the `task` row: tenant erasure only. Activity and approval entries: also after their TTL. R2: also maintenance or tenant erasure. |
-| C3 sealed: `summary`, `finalMessage`, `document`, artifacts, progress events, approval summaries and failure reasons of a task whose `sealing` names `task-output` | Ciphertext, the closed plaintext codes and the metadata in [Sealed tasks](#sealed-tasks) | `device_request_receipts.body` (`task:<id>:terminal`), `activity_log_entry.body` and `approval_timeline_tail.entries` hold sealed members; `task.terminal_cause` holds only a closed code | A ciphertext blob, if the terminal names `ciphertextRef` | None from the SDK | A copy of the ciphertext | As unsealed C3. A [scope shred](#scope-shred) also leaves the live ciphertext unopenable. A truth `task.terminal` record is not sealed. |
-| C4 Memory projection from a Host before #3503: the redacted snapshot. No code writes or reads it now | All | `agent_memory_projection_head.redacted_snapshot` or `.sealed_member` | — | None from the SDK | A copy | Tenant erasure only. |
-| C4 sealed: the memory evidence of a task whose `sealing` names `memory-projection` | Ciphertext and the metadata in [Sealed tasks](#sealed-tasks) | The terminal's sealed member in `device_request_receipts.body` | — | None from the SDK | A copy of the ciphertext | As sealed C3. |
+| C1 Task input: `instruction` with the context that the Host adds, `task.steer` text | All | `requests.body`; a steer in `extension_rows.body` | An instruction blob; images | None from the SDK | A copy | `Runs.clean`, `Runs.redact`. R2: `App.runMaintenance` after the run let go of the object. |
+| C1 `agent.input.preparation` context and the text of the home of an Agent | All | `extension_rows.body` | Large preparation context | None from the SDK | A copy | A preparation: `Runs.prunePreparations`. A home: `App.revokeDevice`. |
+| C1 sealed: `instruction` and `task.steer` text of a task whose `sealing` names `task-input` | Ciphertext and the metadata in [Sealed tasks](#sealed-tasks) | `requests.body` and `extension_rows.body` hold the sealed member | A ciphertext blob, if the member names `ciphertextRef` | None from the SDK | A copy of the ciphertext | As unsealed C1. A [scope shred](#scope-shred) also leaves the live ciphertext unopenable. |
+| C2 Agent message: `agent.message.publish` body | All | `extension_rows.body` | — | None from the SDK | A copy | `Runs.clean`, `Runs.redact`. |
+| C2 sealed: the `agent.message.publish` body of a task whose `sealing` names `agent-message` | Ciphertext and the metadata in [Sealed tasks](#sealed-tasks) | `extension_rows.body` holds the sealed member, with no `contentHash` or `byteCount` | A ciphertext blob, if the member names `ciphertextRef` | None from the SDK | A copy of the ciphertext | As unsealed C2. A [scope shred](#scope-shred) also leaves the live ciphertext unopenable. |
+| C2 egress and drafts: `agent.egress.reliable` payload, draft text. Not sealed by v2 | All | `extension_rows.body`; `agent_message_draft.text` | — | None from the SDK | A copy | Egress events: tenant erasure only. Drafts: at the terminal, by `Runs.redact`, or after their TTL. |
+| C3 Task output: `summary`, `finalMessage`, `document`, artifacts, approval summaries, failure and cancel reasons, truth `task.terminal` | All | `extension_rows.body` (the last message of the device, the approval that waits, the reason of an attempt); `runs.body` (the reason of the end); `mailbox.body` (the reason of a cancellation, until the device has it); `attested_record.body_inline` | Artifact blobs | None from the SDK | A copy | `Runs.clean`, `Runs.redact`; an approval at the end of its attempt. Truth records: tenant erasure only. R2: as C1. |
+| C3 progress events and small artifacts | All, while they pass | — | — | None from the SDK | — | Never stored. The process that received them keeps the latest ones for `App.watch`. |
+| C3 sealed: `summary`, `finalMessage`, `document`, artifacts, progress events, approval summaries and failure reasons of a task whose `sealing` names `task-output` | Ciphertext, the closed plaintext codes and the metadata in [Sealed tasks](#sealed-tasks) | `extension_rows.body` holds sealed members; `runs.body` holds only a closed code as the reason | A ciphertext blob, if the message names `ciphertextRef` | None from the SDK | A copy of the ciphertext | As unsealed C3. A [scope shred](#scope-shred) also leaves the live ciphertext unopenable. A truth `task.terminal` record is not sealed. |
+| C4 sealed: the memory evidence of a task whose `sealing` names `memory-projection` | Ciphertext and the metadata in [Sealed tasks](#sealed-tasks) | The terminal's sealed member in `extension_rows.body` | — | None from the SDK | A copy of the ciphertext | As sealed C3. |
 | C4 truth `memory` records. Not sealed by v2 | All | `attested_record.body_inline` | — | None from the SDK | A copy | Tenant erasure only. |
-| Routing metadata: device name, ids, AgentRef, times, sizes, content digests | All | `device.device_name`; `device_request_receipts.body` (`pairing-completion:v1:`); key, id and digest columns | Object keys | Error logs can name ids | A copy | Device row: `revokeDevice` or tenant erasure. Other metadata goes with its row. |
+| Content of the product: rows of its own, `messageContext`, board titles | All | `extension_rows.body`; `requests.body`; `board_item.title` | — | None from the SDK | A copy | The product. `messageContext` and a board item with the id of a run go with the run. |
+| Routing metadata: device name, ids, AgentRef, times, sizes, content digests | All | `device.device_name`; `device_request_receipts.body` (`pairing-completion:v1:`); key, id and digest columns | Object keys | Error logs can name ids | A copy | Device row: `App.revokeDevice` or tenant erasure. Other metadata goes with its row. |
 
 The columns, one reader at a time:
 
 - **Host operator.** The operator runs the Host code and holds the Postgres and R2 credentials. So it reads every category in plaintext.
 - **Postgres** (with Hyperdrive and any replica) keeps the columns above, in plaintext.
-- **R2** keeps blob bytes. Each key holds the plaintext SHA-256 of the bytes (`packages/core/src/blob.ts:110`).
-- **Logs.** The SDK writes no payload to a log. The cloud sets no Hono `onError`. So the Hono default handler writes an uncaught route error with `console.error(err)`. An error that a product hook throws can carry content. The pool and the Postgres mailbox wake log only connection errors (`packages/cloud-dataplane/src/pool.ts:86`, `packages/cloud-dataplane/src/mailbox-wake.ts:46`).
+- **R2** keeps blob bytes. Each key holds the plaintext SHA-256 of the bytes.
+- **Logs.** The SDK writes no payload to a log. The Host sets no Hono `onError`. So the Hono default handler writes an uncaught route error with `console.error(err)`. An error that a product hook throws can carry content. The Postgres pool logs only errors of idle connections.
 - **Backups** hold a copy of Postgres and R2 from backup time. A delete in the live store does not reach a backup, and tenant erasure does not either. The operator sets backup retention.
-- **Product backend.** `agentMessage.consume` gets a plaintext message body; `agentMessage.consumeSealed` gets only the sealed member. The observer, `readTaskResult` and `readDeviceTerminal` give the terminal. What the product keeps or logs is outside the SDK.
+- **Product backend.** `agentMessage.consume` gets a plaintext message body; `agentMessage.consumeSealed` gets only the sealed member. The observer, the `Follower`, `App.watch` and `Runs.terminal` give what the device sent. What the product keeps or logs is outside the SDK.
 
 ### Sealed tasks
 
@@ -977,22 +978,39 @@ A member client seals the task input before it calls the Host, and the device se
 The Host keeps and returns the sealed members as they are.
 It cannot open them, because it never holds a scope key in plaintext: a key package is sealed to one member's KEM key.
 A key, decryption or policy failure is refused, and nothing falls back to plaintext.
-A device that cannot open a sealed offer declines it with one of the four sealed decline codes (`packages/protocol/src/sealed-payload.ts:51-56`).
+A device that cannot open a sealed offer declines it with one of the four sealed decline codes (`SEALED_DECLINE_CODES`).
+
+This table is `SEALED_SPLIT_TABLE` of `packages/wire/src/sealed-split-table.ts`, and a test compares the two. When `sealing` names the category of a message, the fields of the third column are in the ciphertext, and the message does not carry the fields of the last column at all.
+
+<!-- sealed-split:start -->
+| Message | Category | Sealed | Not sent |
+| --- | --- | --- | --- |
+| `task.offer` | `task-input` | `instruction`, `images` | `preparation` |
+| `task.steer` | `task-input` | `text`, `images` | — |
+| `task.complete` | `task-output` | `summary`, `finalMessage`, `document`; with `memory-projection` also `agentHomeMemoryChange`, `residentMemoryOverLimit` | `artifactRefs`, `preparedObservation` |
+| `task.fail` | `task-output` | `reason`; with `memory-projection` also `agentHomeMemoryChange`, `residentMemoryOverLimit` | `preparedObservation` |
+| `task.decline` | `task-output` | `reason` | — |
+| `task.cancelled` | `task-output` | `reason`; with `memory-projection` also `agentHomeMemoryChange`, `residentMemoryOverLimit` | — |
+| `task.progress` | `task-output` | `events` | — |
+| `task.artifact` | `task-output` | `inline` | `blobRef` |
+| `task.await_approval` | `task-output` | `summary` | — |
+| `agent.message.publish` | `agent-message` | `body` | `contentHash`, `byteCount` |
+<!-- sealed-split:end -->
 
 Each sealed task still shows the Host this plaintext:
 
-- **Each sealed member's header**: the suite, the category, the scope id, epoch and key id, the chain head, the sender and its signature, the salt and nonce, the padded length and `contentMac`. The padded length is a size bucket. A member above the inline frame also names `ciphertextRef`, with the SHA-256 and size of the ciphertext (`packages/protocol/src/sealed-payload.ts:174-220`).
-- **The offer's own fields**: `sealing`, `agentRef`, the runtime, the harness, the dispatch selection, the limits, the egress and toolset fields. A routine occurrence also keeps its `routineRef`. Only `instruction` is sealed (`packages/protocol/src/sealed-split-table.ts:92-107`).
-- **The output fields that `SEALED_SPLIT_TABLE` does not move**:
+- **Each sealed member's header**: the suite, the category, the scope id, epoch and key id, the chain head, the sender and its signature, the salt and nonce, the padded length and `contentMac`. The padded length is a size bucket. A member above the inline frame also names `ciphertextRef`, with the SHA-256 and size of the ciphertext.
+- **The offer's own fields**: `sealing`, `agentRef`, the runtime, the harness, the dispatch selection, the limits, the egress and toolset fields. A routine occurrence also keeps its `routineRef`. Only `instruction` and `images` are sealed.
+- **The output fields that the table does not name**:
   - `task.complete` keeps `harnessId`, `sessionRef`, `usage` and `agentHomeMemoryChange`. `usage` has the runtime, the provider, the model, the token counts and the duration ([#1014](https://github.com/aimpact-inc/byok-sdk/issues/1014)). `agentHomeMemoryChange` has the paths of the changed memory files; when `sealing` names `memory-projection`, it moves into the ciphertext of `task.complete`, `task.fail` and `task.cancelled`.
   - `task.fail` keeps `retryable`, `recovery` and `failure` (its class and reset time).
-  - `task.decline` keeps its `code`, which the Host records as `task.terminal_cause`.
+  - `task.decline` keeps its `code`, which the Host records as the reason of the end.
   - `task.artifact` keeps the artifact `name`, `contentType` and `artifactId`.
   - `task.progress` and `task.await_approval` keep `seq` and `approvalId`.
   - The runtime chooses the artifact name and the memory file paths, so they can say what the task is about.
 - **The words that a user gives as the reason of a cancel or of a refused approval.** They have no sealed form.
 - **A sealed Agent message** keeps `agentRef`, `sessionRef`, `contract`, `messageId`, `cursor` and `contentType`, and its disposition keeps the outcome and reason code. Only the body is sealed.
-- **The closed plaintext codes** in `SEALED_TASK_PLAIN_CODES` (`packages/protocol/src/sealed-payload.ts:69-73`). A plaintext output of a sealed task can only be one of them.
+- **The closed plaintext codes** in `SEALED_TASK_PLAIN_CODES`. A plaintext output of a sealed task can only be one of them.
 - **Each envelope's id, task id, sequence, time and type**, and the routing metadata in the table above.
 
 `contentMac` is keyed with the scope key, and the ciphertext SHA-256 is a digest of ciphertext.
@@ -1001,49 +1019,35 @@ The Host can only tell whether two submits of the same identity sealed the same 
 
 Sealing does not protect against:
 
-- **A truth `task.terminal` record that the product writes.** The truth route does not read the offer's `sealing` (`packages/cloud/src/handlers/truth.ts:191-227`). A product that writes a sealed task's terminal through the truth route stores that body as written, in plaintext if it was plaintext, in `attested_record.body_inline`. The SDK daemon never writes one. Writing only sealed content there is the product's obligation.
+- **A truth `task.terminal` record that the product writes.** The truth route does not read the offer's `sealing`. A product that writes a sealed task's terminal through the truth route stores that body as written, in plaintext if it was plaintext, in `attested_record.body_inline`. The SDK daemon never writes one. Writing only sealed content there is the product's obligation.
 - **The plaintext fields above.** An artifact name, a memory file path (unless the task seals `memory-projection`), the model or a failure class that a runtime chooses is visible to the Host.
 - **The categories v2 leaves plaintext.** Drafts, `agent.egress.reliable` payloads and truth `memory` records are stored as sent, and so is the message of a task that seals only its input. When a task seals its output and requests a message through `messageEgress`, the device declines it unless the message is sealed too.
 - **An active Host.** The Host serves the web client its code. It can also send the device any task, for example one that reads local files and returns them in plaintext.
 - **The device's own storage.** The daemon's local journal and the runtime's files are plaintext on the device.
 - **Revocation.** Removing a member does not take back plaintext that it already opened.
 - **Backups.** A backup keeps the key packages and the ciphertext. See [Scope shred](#scope-shred).
-- **Other hosts.** `@byok-sdk/host/node` (`createByokServer`) has no sealed dispatch and refuses `sealing` and `sealed`.
 
 ### Deletion paths
 
-Timed deletes run only when the Host calls `runMaintenance`.
-`DEFAULT_RETENTION_POLICY` sets the times (`packages/cloud/src/maintenance.ts:23-29`):
+Nothing on a hosted Host runs on its own: the Host calls these on a timer ([runbook](../deploy/runbooks/cloud-cleanup.md)).
+`openEmbeddedHost` has the timer.
 
-- **Outbox.** An acked row goes 1 day after it was appended. A pending row older than 7 days becomes `expired` (a dead letter) and keeps its body. Maintenance deletes a dead letter once it is older than `mailboxUnackedRetentionMs + mailboxDeadLetterRetentionMs` (7 + 30 days by default), except the highest-seq dead letter of each device, which stays as its `recoverableFrom` floor (`packages/cloud-dataplane/src/stores/core/mailbox.ts:321-372`). Before that, only `discardDeadLetter` (`packages/cloud-dataplane/src/cleanup.ts:262-286`) or tenant erasure deletes it. `discardDeadLetter` refuses the floor row with `cleanup_dead_letter_is_recovery_floor`; tenant erasure removes it with the rest of the tenant.
-- **Activity and approval timeline.** The default TTL is 10 minutes (`packages/cloud/src/coordination.ts:14`, `packages/cloud/src/approval-timeline.ts:7`).
-- **Drafts.** The terminal deletes the draft of its task (`packages/cloud/src/inbound.ts:882`). Otherwise the draft expires 10 minutes after its last write (`packages/cloud-dataplane/src/stores/agent-message-draft.ts:23`).
-- **R2.** Maintenance deletes an object that has no `object_reference` row and no change for 1 day (`objectOrphanGraceMs`, `packages/cloud-dataplane/src/stores/core/objects.ts:115-119`). The run holds the files that its result names in `artifactRefs`, and its input images, until its content is removed. An upload that nothing names goes about 1 day later.
-- **Receipts.** Every receipt family is `identity` class (`packages/cloud/src/receipt-retention.ts:4-13`). So `collectExpired` removes no receipt (`packages/cloud-dataplane/src/stores/receipts.ts:47`).
+- **`Runs.clean(keepMs, now)`** removes the content of the runs of all tenants that ended at least `keepMs` ago. The product chooses `keepMs`, at least 7 days. The request, the last message of the device, the Agent message, the steers and every reason go, and the run lets go of its objects.
+- **What stays of a run** is its id, device and Agent, its times, how it ended without a reason, the SHA-256 of its request and of its result, and rows without a body in the place of its messages. A person who can read the database can confirm a guessed request with the digest. The Host needs it: a repeated submission is a replay, and a late report of the device stores nothing. The hosted design accepts the trade-off (`docs/adr/ADR-0045-hosted-wire-e2ee.md` §11.3).
+- **`Runs.prunePreparations(keepMs, now)`** removes the content of prepared inputs, in all tenants.
+- **Messages for a device** (`mailbox`) go when the device has them, and with their run. They name rows. Only a cancellation carries text of its own, its reason.
+- **Drafts** go at the terminal of their task, and otherwise 10 minutes after their last write with the next maintenance.
+- **R2.** `App.runMaintenance` deletes an object that nothing has named for 1 day (`objectOrphanGraceMs`). The run holds its instruction, its images, its sealed content and the files that its result names in `artifactRefs` until its content is removed. An upload that nothing names goes about 1 day later. An object that two runs name stays until both let go of it.
+- **Receipts.** The receipts of a finished pairing and of a scope shred never go on their own.
 
 Deletes that a call starts:
 
-- `revokeDevice` deletes the device row and its presence, nonce and inbound dedup rows. Revoke and machine supersession keep the assertion replay rows until the assertion expires, and maintenance deletes them after that (#2264). It keeps the `task`, `agent_egress_event`, `outbox` and `device_stream` rows (`packages/cloud-dataplane/src/stores/devices.ts:71-99`, `:258-264`). The `pairing-completion:v1:` receipt keeps the device name (`packages/cloud-dataplane/src/stores/pairing-codes.ts:43-50`, `:232-236`).
-- `eraseAgentMemoryProjection(tenant, agentId)` revokes the consent grant. Then it deletes the head and its metering receipts, and keeps an epoch fence with no body (`packages/cloud/src/cloud.ts:1782`).
-- Tenant erasure (`PostgresTenantErasure`) deletes the rows of every tenant table (`packages/cloud-dataplane/src/tenant-erasure.ts:24-67`) and the tenant's R2 objects (`packages/cloud-dataplane/src/tenant-erasure.ts:339-362`). It is the only delete path for task receipts, `task` rows, admission rows, egress rows and truth records. It runs only on Node (`packages/cloud-dataplane/src/tenant-erasure.ts:9` imports `node:crypto`).
-- `redactTasks(tenant, { taskIds })` takes up to 100 terminal tasks. It needs a `taskRedactionStore` (`PostgresTaskRedactionStore`, which also runs on Workers).
-  For each task it replaces the bodies of the `task-offer:`, `task:<id>:terminal` and `agent-message-offer:` receipts, of the admission row and of the acked and expired outbox rows with a tombstone.
-  The tombstone keeps only the SHA-256 and the byte length of the body, and the envelope type.
-  It clears `task.terminal_cause` and `task.cancel_reason`, deletes the activity, approval and draft rows, and deletes the objects that the bodies name when nothing else references them.
-  It writes a `task-redaction:<taskId>` receipt with counts and no content.
-  When the task has no terminal receipt (for example, the Host cancelled it before a claim), it writes a tombstone under that key, so a late device terminal stores nothing.
-  It refuses a task that is not terminal or that still has a pending outbox row (`packages/cloud/src/task-redaction.ts`, `packages/cloud-dataplane/src/stores/task-redaction.ts`).
-  Limits of `redactTasks`:
-  - The tombstone keeps the SHA-256 and the byte length of the plaintext body. A person who can read the database can use them to confirm a guessed body. The replay fences need this digest; the hosted design accepts the trade-off (`docs/adr/ADR-0045-hosted-wire-e2ee.md` §11.3).
-  - The objects go in a first step, and the rows change in a second transaction. If the second step fails or refuses, the objects are gone but the bodies stay, so their `artifactRefs` name deleted objects. A retry completes the redaction and records `objectsDeleted: 0`.
-  - A body that a device writes between the two steps keeps its objects. Orphan GC deletes them after its grace period.
-  - It keeps an object when another receipt body or a pending outbox row of the tenant still names it, and leaves it to orphan GC. "Names" is a substring match on `sha256:<hex>`. So the same text in any other body, even plain text, also keeps the object; this fails safe. The check scans the tenant's receipt bodies and pending outbox rows without an index, once per object hash and before the upload gate is taken, so its cost grows with the tenant's receipt count.
-  - It cannot see an upload that no body names yet, such as the artifact of a running task that shares the hash. It also cannot see a task that the Host submits after the check and before the physical delete, when that task names the same BlobRef: the new task then names a deleted object. Both cases wait for `object_reference` rows (E3b).
-  - Known limit: a progress or approval report that a device sends while the redaction runs can add an activity or approval row after the second step. A second `redactTasks` call deletes that row and returns `redacted`. The row TTL also bounds it: the row expires 10 minutes after its last write by default, and maintenance collects it. The full fix needs a `delete` on the exported `ActivityStore` and `ApprovalTimelineStore` ports, so it waits for a later port change.
-  - `listDeadLetters` lists a redacted expired row with the tombstone as its body. `replayDeadLetter` refuses that row. `discardDeadLetter` deletes it unless it is the device's highest-seq dead letter, which it refuses with `cleanup_dead_letter_is_recovery_floor`; maintenance reaps it after the dead-letter window under the same floor rule.
+- `Runs.redact(tenant, run)` does what `Runs.clean` does, at once and for one run that ended. It also deletes the drafts of the run. It refuses a run that is open, so cancel it first. The rows change in one commit; the objects go with the maintenance after the grace period, not at once.
+- `App.revokeDevice` ends the access of a device and closes its runs, whose content stays until `Runs.clean` or `Runs.redact`. It deletes the device row, its presence, nonces and member state, the texts of the homes of its Agents and the messages for it that belong to no run. The assertion replay rows stay until the assertion expires (#2264), and the egress events stay. The `pairing-completion:v1:` receipt keeps the device name.
+- Tenant erasure (`PostgresTenantErasure`) deletes the rows of every tenant table and the tenant's R2 objects. It is the only delete path for egress events, truth records and pairing receipts. It runs only on Node, see the [runbook](../deploy/runbooks/tenant-erasure.md).
 - A `shred` member chain entry (#654 E5b-1, design §11.2) deletes the key packages of one sealed scope on the Host.
   See [Scope shred](#scope-shred) for what it removes, who can start it, and its limits.
-- No call deletes egress rows or truth records by task, or any content by device, Agent or time. The hosted Host contract lists this gap ([section 6](hosted-host-contract.md#6-data-retention)).
+- No call deletes egress events or truth records by run, or any content by device or Agent. The hosted Host contract lists this gap ([section 6](hosted-host-contract.md#6-data-retention)).
 
 ### Scope shred
 
@@ -1067,7 +1071,7 @@ What stays after a Host shred:
   The fences keep working, because they compare metadata and MACs only.
 - Metadata: the scope id, the epoch numbers in the ciphertext rows, member ids, row keys, sizes and times.
 - The plaintext categories of the scope's tasks (section [Readers by data category](#readers-by-data-category)).
-  There is no `redactScope` (owner batch §50i A). `redactTasks` with the scope's taskIds removes the task-keyed rows. Egress rows, truth records and receipts without a task key stay (see [Deletion paths](#deletion-paths)).
+  There is no `redactScope` (owner batch §50i A). `Runs.redact` for each run of the scope removes their content. Egress events and truth records stay (see [Deletion paths](#deletion-paths)).
 - Scope keys on members. Members hold scope keys locally (design §7.4); the daemon's device member holds them in memory only.
   When its catch-up applies the shred, the device keyring zeroes the scope's keys and drops its freshness points and rotated epochs (#654 E5b-2).
   A member that still holds a scope key can open the scope's ciphertext: a device that has not read the chain since the shred, or a client that does not purge.
@@ -1077,7 +1081,7 @@ Who can start a shred, and the unverified delete:
 
 - On the chain, only a member in the scope's current policy may sign a `shred` (owner batch §50f A).
   A `shred` of an unknown or already shredded scope is invalid, and so is any later `scope-policy` for that scope.
-  The golden vectors in `packages/core/src/__tests__/golden/member-rules-v1.json` (`scopeSigners` and `shred`) pin these rules.
+  The golden vectors in `packages/wire/src/__tests__/golden/member-rules-v1.json` (`scopeSigners` and `shred`) pin these rules.
 - The Host never verifies member signatures (design §7.3).
   So any paired device of the tenant can append a well-shaped `shred` for any scope, and the Host deletes that scope's packages for good.
   The scope id is closed on the Host for good: a later package put gets 409 `e2ee_scope_shredded`. Members recover only under a new scope id, and old content opens only with a scope key a member still holds.
@@ -1106,17 +1110,14 @@ What the Host does:
 - It reads the strict `{ memberId, kemPublicJwk, kemEpoch, kemSig }` subject of a `rotate` entry in the append that stores the entry, and raises that member's KEM floor to `kemEpoch` in the same transaction. The floor never falls.
 - A package put whose `recipientKemEpoch` is below its recipient's floor gets 409 `e2ee_scope_key_package_stale`, and nothing of that put is stored.
   In Postgres, the put and the append take a transaction advisory lock per member after the scope locks, so a put cannot land a package wrapped to an old KEM key after the `rotate` commits.
-- It takes and reads version 2 packages only, and core opens version 2 only (#1789). A stored version 1 row fails its whole read with `e2ee_member_state_unreadable`.
+- It takes, reads and opens version 2 packages only (#1789). A stored version 1 row fails its whole read with `e2ee_member_state_unreadable`.
 
 So once a member's `rotate` is on the Host, no put can store a package wrapped to its old KEM key: a held-back or retried put, a put that lands after the writer timed out, or a new epoch from a client that has not walked the `rotate`.
 
 Limits:
 
 - The Host never verifies member signatures (design §7.3). Any paired device of the tenant can append a well-shaped `rotate` for any member with a higher `kemEpoch`. The Host then refuses every package wrapped to that member's real KEM key, until the member rotates past the fake epoch. The fake entry breaks the chain walk for every member, so members refuse that chain. This is the same class of risk as a device appending a `shred` (above).
-- The floor starts empty. No 0.30.1 SDK path appends a `rotate` entry, but a Host client outside the SDK could have. Migration 0029, and the first 0.30.2 open of a SQLite store, refuse a chain that already holds a `rotate` entry instead of guessing its floor. Check before upgrading with `SELECT count(*) FROM e2ee_member_chain_entry WHERE (entry::jsonb)->>'op' = 'rotate'` on Postgres, or `SELECT count(*) FROM e2ee_member_chain_entry WHERE json_extract(entry, '$.op') = 'rotate'` on SQLite. A Host that finds `rotate` entries stays on 0.30.1 and opens an issue, because the SDK has no automatic way to set their floors.
-- A Host rolled back to 0.30.1 reads version 1 packages only. Any read that meets a stored version 2 package fails closed with `e2ee_member_state_unreadable` until the Host is upgraded again. While rolled back, it takes version 1 puts again, which can replace a version 2 row; after the upgrade those rows open as version 1. The floor table stays and is not raised. A 0.30.2 daemon does not rotate on a Host that does not declare `e2ee.member.kem-epoch`, but a `rotate` that the Host product's own client appends during the rollback is not in the floor after the upgrade.
-- Upgrade the Host first, then daemons and web clients. A 0.30.1 Host refuses version 2 puts, and a 0.30.2 Host refuses version 1 puts, so in between some writers cannot put packages. This fails closed; nothing leaks.
-- Version 1 packages are removed from the open and read paths (#1789). Before upgrading to that release, check every Host with `SELECT count(*) FROM e2ee_scope_key_package WHERE (package::jsonb)->>'v' = '1'` on Postgres, or `SELECT count(*) FROM e2ee_scope_key_package WHERE json_extract(package, '$.v') = 1` on SQLite. The count must be 0. A Host with version 1 rows runs a KEM rotation on each affected member on the previous release, which re-wraps as version 2 each package addressed to that member whose sender is still a current member of the scope, and checks again. If version 1 rows remain, the Host stays on the previous release and opens an issue. The SDK ships no migration for these rows.
+- The floor starts empty with a new database, which has no member either.
 
 ### Measured inventory
 
@@ -1172,18 +1173,14 @@ The device of this test is a member with keys in memory. The pairing with `pv` a
 These locations also hold content.
 The canary run does not write them, so the test does not check them.
 
-| Location | Content | Source |
-| --- | --- | --- |
-| `agent_egress_event.payload_json` | C2 reliable egress payload | `deploy/sql/0013_agent_egress_contract.sql:18` |
-| `agent_message_draft.text` | C2 draft text, until the terminal | `deploy/sql/0026_agent_message_draft.sql:11` |
-| `approval_timeline_tail.entries` | C3 approval summaries | `deploy/sql/0007_approval_timeline.sql:7` |
-| `attested_record.body_inline` | Truth records: `task.terminal`, `profile` and `memory` | `deploy/sql/0002_core_domain.sql:206` |
-| `task.terminal_cause` | The `reason` of `task.fail`, `task.decline` or `task.cancelled`. A `task.fail` reason is redacted and capped at `TASK_FAIL_REASON_MAX_BYTES` by the protocol schema on decode (#1124); rows recorded before that are not rewritten | `packages/cloud/src/inbound.ts` (`terminalReceiptBinding`) |
-| `task.cancel_reason` | The cancel reason from the Host | `deploy/sql/0009_task_cancellation.sql:5` |
-| `device_request_receipts.body` | `agent-input-preparation-request:` (preparation context) and `agent-home-projection-request:` (home projection values) | `packages/cloud/src/receipt-retention.ts:7-8` |
-| `agent_memory_projection_head.redacted_snapshot` | C4 redacted memory snapshot from a Host before the removal in #3503; no code writes it now | `deploy/sql/0014_agent_memory_projection.sql` |
-| `skill_pack_file.content` | Skill pack text from a Host before the removal in #3503; no code writes it now | `deploy/sql/0005_skill_packs.sql:76` |
-| `board_item.title` | Board titles from the Host | `deploy/sql/0002_core_domain.sql:163` |
+| Location | Content |
+| --- | --- |
+| `extension_rows.body` | Further areas: reliable egress events (C2), steers and waiting approvals (C1, C3), the texts of the homes of Agents, prepared inputs, and the rows of the product |
+| `runs.body` | The reason of a run that failed, was declined or was cancelled. The wire schema redacts the reason of a `task.fail` and caps it at `TASK_FAIL_REASON_MAX_BYTES` (#1124) |
+| `mailbox.body` | The reason of a cancellation, until the device has the message |
+| `agent_message_draft.text` | C2 draft text, until the terminal |
+| `attested_record.body_inline` | Truth records: `task.terminal`, `profile` and `memory` |
+| `board_item.title` | Board titles from the Host |
 
 ### Content digests
 
@@ -1192,18 +1189,15 @@ They never contain the canary, so the scan does not report them.
 A reader who guesses the content can confirm the guess with the digest.
 The #654 design gives the digest rules for sealed categories (§9.3).
 
-| Location | Digest of | Source |
-| --- | --- | --- |
-| `outbox.body_hash` | The envelope | `deploy/sql/0002_core_domain.sql:101` |
-| `agent_egress_event.content_hash` | The egress payload | `deploy/sql/0013_agent_egress_contract.sql:19` |
-| `agent_memory_projection_head.redacted_hash`, `agent_memory_projection_metering_receipt.redacted_hash` | The redacted snapshot, for a plaintext snapshot only; a sealed snapshot's rows keep `content_mac` instead | `deploy/sql/0014_agent_memory_projection.sql:22`, `:78`; `deploy/sql/0037_agent_memory_projection_sealed.sql` |
-| `attested_record.content_hash` | The truth record body | `deploy/sql/0002_core_domain.sql:203` |
-| `object_manifest.hash`, `object_reference.hash`, `storage_reservation.content_hash` and the R2 key | The blob bytes | `deploy/sql/0002_core_domain.sql:286`, `:311`, `:400` |
-| `contentHash` in `agent_message_admission.payload_body` | The message body, for a plaintext message only; a sealed message carries none | `packages/client/src/daemon/agent-message-outbox.ts:57-59` |
-| `skill_pack.content_hash`, `skill_pack_file.content_hash` | Skill pack text | `deploy/sql/0005_skill_packs.sql:44`, `:74` |
-| Input preparation receipt digests | The preparation request and its context | #654 design §9.3 |
-| `contentMac` in a sealed member | The sealed content, keyed with the scope key, so a reader without the key cannot test a guess | `packages/core/src/sealed-payload/sealed-content.ts` |
-| `ciphertextRef.contentHash` of a sealed member and the R2 key of its blob | The ciphertext, not the content | `packages/protocol/src/sealed-payload.ts:174-220` |
+| Location | Digest of |
+| --- | --- |
+| `runs.body` | The request of a run, once its content is gone |
+| `extension_rows.body` | The result of an attempt that completed; `contentHash` of a plaintext Agent message and of an egress event; the text of the home of an Agent; a prepared input and its request |
+| `attested_record.content_hash` | The truth record body |
+| `object_manifest.hash`, `object_reference.hash`, `storage_reservation.content_hash` and the R2 key | The blob bytes |
+| `proof_request_receipt.body_sha256` | The body of a request with a device proof, for its retention time |
+| `contentMac` in a sealed member | The sealed content, keyed with the scope key, so a reader without the key cannot test a guess |
+| `ciphertextRef.contentHash` of a sealed member and the R2 key of its blob | The ciphertext, not the content |
 
 ## Residual risks (explicit)
 
