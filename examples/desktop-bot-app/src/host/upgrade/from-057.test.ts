@@ -269,7 +269,9 @@ describe('the Bots of 0.57', () => {
   it('have the settings of the AI services: what is off, who leads, and which model a new thread has', async () => {
     const { configuration } = oldState().providers!;
     expect(configuration).toMatchObject({ overlays: { 'claude:opus': { enabled: false } }, bots: { writer: { overlays: { 'codex:sol': { enabled: false } } } } });
-    expect((await stage.bots.providers.view()).configuration).toEqual(configuration);
+    const view = await stage.bots.providers.view();
+    expect(view.configuration).toEqual(configuration);
+    expect(view.models.find(({ id }) => id === 'claude:opus')?.effective.enabled).toBe(false);
 
     await stage.changed();
     // The app has `claude`, and this Bot has its own.
