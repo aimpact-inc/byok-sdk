@@ -27,15 +27,16 @@ import type { Authority, Coalesce, Failure, Message, Turn, TurnEnd } from './tur
 
 export type { Decision, Effect, Full, Refusal, Reply, Row, RowTypes, TurnCancelResult, TurnConclusion } from './decision.js';
 export { Refused, UnfitError, refusalText } from './decision.js';
+export { LATER_MS, decide, decideOnce } from './decide.js';
 export type { About, Ask, Denied, NewAsk, Wanted, WhyNot } from './ask.js';
-export { ASKS_MAX } from './ask.js';
+export { ASKS_MAX, isPending } from './ask.js';
 export type { Bot, Mode, Standing } from './bot.js';
 export type { Limits, Root, Spent, Usage } from './budget.js';
 export { DEFAULT_LIMITS, isExhausted, spentBy, toLimits } from './budget.js';
 export type {
   ActionOutcome, ActionReport, Approval, Approver, Card, CardEnd, CardEnding, Gone, Later, Lost, NotRun, Offer, OnCard, Proposal, Step, Verdict,
 } from './card.js';
-export { APPROVAL_MS, CARD_MS, ERROR_MAX_CHARS } from './card.js';
+export { APPROVAL_MS, CARD_MS, ERROR_MAX_CHARS, stepEndsAt } from './card.js';
 export type { Deed, Reach, Reacted, Reactions } from './deed.js';
 export {
   ACTIVE_THREADS_MAX, CONTINUED_PER_ROOT, CONTINUED_PER_THREAD, FORWARDS_PER_TURN, MESSAGES_PER_ROOT, OPENED_PER_ROOT, REACTIONS_PER_MESSAGE,
@@ -44,24 +45,35 @@ export {
 export type {
   Dream, DreamDue, DreamOccurrence, DreamOffered, DreamOutcome, DreamRecord, DreamSkip, DreamState, Night, NightStart, Nightly, PassedNight,
 } from './dream.js';
-export { DREAM_HOUR, DREAM_MINUTE } from './dream.js';
+export {
+  DREAM_HOUR, DREAM_MINUTE, disableDream, dreamCursor, dreamDue, dreamKey, dreamPassed, dreamRecord, dreamRefused, enableDream, nextDreamAt, nightOf,
+  noDream, refusedOccurrence,
+} from './dream.js';
 export type {
   Audience, BecameOfMessage, Content, Delivery, DeliveryShown, DeliveryState, NamedContent, NoRoute, Received, Route, SendEnd, SendFailure, Sender,
   Strangers, Unheard, WaitsFor, Way, WhyNotSent,
 } from './messaging.js';
-export { DIRECT_OWNER, STRANGERS_KEPT_MS, STRANGERS_MAX } from './messaging.js';
+export {
+  DIRECT_OWNER, STRANGERS_KEPT_MS, STRANGERS_MAX, arrivedAs, canBeReplaced, contentsOf, deliverAgain, deliverInstead, deliveryShown, echoed,
+  forgetStrangersAt, isDue, isOnRoute, isSettled, newDelivery, noStrangers, recentStrangers, routeClosed, sendEnded, sendUnclear, sendingUntil,
+  unheardBecause, waitsUntil, wayOut, withStranger,
+} from './messaging.js';
 export type { AnswerOption, Answerer, Answers, DefaultAnswer, OnQuestion, Question, QuestionEnd, QuestionEnding } from './question.js';
-export { DEFAULT_ANSWER_MAX_MS, DEFAULT_ANSWER_MIN_MS } from './question.js';
+export { DEFAULT_ANSWER_MAX_MS, DEFAULT_ANSWER_MIN_MS, defaultOf, toAnswers } from './question.js';
 export type { Forwarded, Quote, QuotedWords } from './quote.js';
 export type { Reports, Untold } from './report.js';
-export { REPORT_MS } from './report.js';
+export { REPORT_MS, takesNews } from './report.js';
 export type { Receipt, ReceiptAnswer } from './retention.js';
 export { RECEIPT_KEEP_MS, forgetReceipt, receiptTurn } from './retention.js';
 export type {
   BecameOfStart, Lifecycle, OpenRoutines, PassedStart, PlannedStart, Prompt, Routine, RoutineDue, RoutineEdit,
 } from './routine.js';
-export { OPEN_ROUTINES_MAX, PROMPT_MAX_CHARS } from './routine.js';
+export {
+  OPEN_ROUTINES_MAX, PROMPT_MAX_CHARS, editRoutine, newRoutine, noRoutines, routineDue, routinePassed, routineRefused, titleOfPrompt, toPrompt,
+  withRoutine, withoutRoutine,
+} from './routine.js';
 export type { ActionKind, Rule, Scope, Target } from './rule.js';
+export { connectionOf, isAllowed } from './rule.js';
 export type { Holder, Room, Slots, SlotsOf } from './slots.js';
 export { SLOTS_FOR_MAIN, WORKERS_PER_BOT, freeSlot, fullFor, newSlots, slotsKey, takeSlot } from './slots.js';
 export type { Idle, Live, Need, QuotaNow, Review, Status } from './status.js';
@@ -75,9 +87,6 @@ export {
 } from './thread.js';
 export type { Authority, Coalesce, Ending, Failure, Message, Quota, Source, Turn, TurnEnd } from './turn.js';
 export { DEFAULT_COALESCE, IMAGES_PER_TURN, isDream, messageAuthority, toCoalesce, turnImages } from './turn.js';
-
-/** How long the choice `later` puts a result off. */
-export const LATER_MS = 24 * 60 * 60 * 1000;
 
 /** Whether the model that the owner names for a new thread can take work. */
 export type ProviderAvailability = 'available' | 'tool_authorization_unsupported' | 'unavailable';
