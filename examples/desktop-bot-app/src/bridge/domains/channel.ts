@@ -1,7 +1,7 @@
 /**
- * The channel bridge domain (ADR-0080): channels are boards of topics under the Bots in the rail. A channel has no members:
- * the owner calls any Bot into a topic with `@`, and a topic that calls nobody goes to the Main Bot. Each called Bot gets
- * the topic on its `main`, which splits the work into threads, so K8 knows nothing of channels. The Host handlers live in `src/host/k8/domain.ts`.
+ * Channels are boards of topics under the Bots in the rail. A channel has no members: the owner calls any Bot into a topic
+ * with `@`, and a topic that calls nobody goes to the Main Bot. Each called Bot works on the topic in a thread of its own.
+ * The handlers are in `src/host/channels/service.ts`.
  */
 import type { ChannelSummary, ChannelView, SimilarTopic, TopicView } from '../../host/channels/view.ts';
 import type { BridgeDomain } from '../domain.ts';

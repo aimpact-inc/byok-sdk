@@ -1,13 +1,35 @@
 /**
- * The view types of a thread's confirmation cards (DESIGN.md §26): what `board.view` carries to the renderer. Pure
- * types; `cards.ts` builds them from K8's cards.
+ * What the window shows of a card and of a tool that asks for permission. Only types, because the window imports this
+ * file; `cards.ts` makes them from the rows of a card.
  */
-import type { CardConfirmer } from '@byok-sdk/bot-collaboration/host-kit';
-import type { CardRunEnd } from '@byok-sdk/bot-collaboration/rules';
 import type { MobileRemoteProvider, RemoteSetupOperation } from '../connect/remote-onboarding-guidance.ts';
-import type { Undoability } from '../task-links.ts';
 
-/** Pure card-wire DTO types for watch confirmation cards (keeps core Host/UI type-free of `@byok-sdk/watch-worker`). */
+/** Whether the owner can take back what he allows. `unknown`: the Host cannot tell, for example for a tool of a runtime. */
+export type Undoability = 'undoable' | 'not-undoable' | 'unknown';
+
+/** A running agent asks whether it may use a tool. `activity.approve` and `activity.reject` answer it. */
+export interface ToolApprovalView {
+  readonly approvalId: string;
+  readonly undoability: Undoability;
+  /** What the runtime says about it, such as the command. Absent when it says nothing. */
+  readonly summary?: string;
+  /** A tool that Settings, Permissions knows: "always allow" can write a rule for it. */
+  readonly tool?: { readonly server: string; readonly tool: string };
+}
+
+/** Who said yes to a card: the owner, or a rule that he made earlier. */
+export type CardConfirmer = 'owner' | 'rule';
+
+/**
+ * Why nobody knows what became of an action.
+ * - `deadline`: it did not end in its time.
+ * - `cancelled`: the owner stopped it.
+ * - `restart`: the app closed while it ran.
+ * - `start_timeout`: it was handed out, and nobody took it over in time.
+ */
+export type CardRunEnd = 'deadline' | 'cancelled' | 'restart' | 'start_timeout';
+
+/** The watch types of a card stand here again, so that the window needs nothing of `@byok-sdk/watch-worker`. */
 export type WatchCardAction = 'watch_create' | 'watch_update' | 'watch_pause' | 'watch_resume' | 'watch_remove';
 export type WatchCardInterval = '1m' | '2m' | '5m' | '10m' | '15m' | '30m' | '1h' | '2h' | '4h' | '12h' | '1d';
 export type WatchCardEvery = WatchCardInterval | 'release';
@@ -54,13 +76,13 @@ export type WatchCardPreviewView =
     };
 
 /**
- * Where a card is. `unknown`: the owner stopped a card that had started, or its deadline, a Host restart or a start
- * timeout ended it with an unknown outcome (`runEnd` says which). `cancelled`: stopped before anything ran.
+ * Where a card is. `unknown`: it started, and nobody knows whether it happened; `runEnd` says why. The Host looks for
+ * up to a day, so it can still become `succeeded` or `failed`. `cancelled`: stopped before anything ran.
  */
 export type CardPhase =
   | 'pending' | 'rejected' | 'expired' | 'starting' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'unknown';
 
-/** A watch change (ADR-059 D9): the watch it names and, for a create or update, the configuration and its dry run. */
+/** A watch change: the watch it names and, for a create or update, the configuration and its dry run. */
 export interface WatchSubject {
   readonly kind: 'watch';
   readonly action: WatchCardAction;
@@ -89,7 +111,7 @@ export interface BotSubject {
   readonly autonomy: 'auto' | 'observe';
 }
 
-/** A Bot's proposal for a standing auto-confirm rule (`propose_rule` card, ADR-0084). */
+/** A Bot asks to be allowed this action for good. */
 export interface RuleProposalSubject {
   readonly kind: 'rule_proposal';
   readonly botId: string;
@@ -97,7 +119,7 @@ export interface RuleProposalSubject {
   readonly reason: string;
 }
 
-/** A Desktop Agent proposal for a guided mobile remote-access setup step (`remote_setup` card, #3093). */
+/** A Desktop Agent proposal for a guided mobile remote-access setup step (`remote_setup` card). */
 export interface RemoteSetupSubject {
   readonly kind: 'remote_setup';
   readonly operation: RemoteSetupOperation;
@@ -105,22 +127,22 @@ export interface RemoteSetupSubject {
   readonly hostname?: string;
 }
 
-/** Risk level displayed on a registered extension confirmation card (#3217). */
+/** Risk level displayed on a registered extension confirmation card. */
 export type ExtensionCardRisk = 'low' | 'medium' | 'high';
 
-/** One sanitized label/value row shown on an extension confirmation card (#3217). */
+/** One sanitized label/value row shown on an extension confirmation card. */
 export interface ExtensionCardField {
   readonly label: string;
   readonly value: string;
 }
 
-/** Fixed report revision pinned by an extension confirmation card (#3217). */
+/** Fixed report revision pinned by an extension confirmation card. */
 export interface ExtensionCardReportRef {
   readonly reportId: string;
   readonly rev: number;
 }
 
-/** Structured, Host-sanitized confirmation preview for a registered extension action (#3217). */
+/** Structured, Host-sanitized confirmation preview for a registered extension action. */
 export interface ExtensionCardSubject {
   readonly kind: 'extension';
   readonly extensionId: string;
@@ -133,7 +155,7 @@ export interface ExtensionCardSubject {
   readonly resultSummary?: string;
 }
 
-/** Unregistered or unpreviewable action: carries zero raw `draft` and cannot be confirmed (#3217). */
+/** An action that this build does not know, or cannot show. It carries nothing of the draft, and the owner cannot confirm it. */
 export interface UnknownCardSubject {
   readonly kind: 'unknown';
   readonly action: string;
@@ -154,41 +176,39 @@ export type CardSubject =
   | PluginInstallSubject
   | RuleProposalSubject
   | RemoteSetupSubject
-  /** `cloudflare_put_secret`: the data key's name, never its value (ADR-058 D5). */
+  /** `cloudflare_put_secret`: the data key's name, never its value. */
   | { readonly kind: 'secret'; readonly name: string }
   | ExtensionCardSubject
   | UnknownCardSubject;
 
-/** A card of the thread, after the reply of its Turn (`k<cardId>`). */
+/** A card of the thread, after the answer of its turn. Its key is `k<card id>`. */
 export interface CardItem {
   readonly kind: 'card';
   readonly key: string;
-  /** K8's card id: `thread.decideCard` and `thread.cancelCard` take it. */
+  /** `thread.decideCard` and `thread.cancelCard` take it. */
   readonly id: string;
   readonly folded: boolean;
   readonly subject: CardSubject;
-  /** Whether the Host knows an inverse for the approved effect. */
   readonly undoability: Undoability;
   /** The model's one-line summary of the card. The Bot's words, never the Host's: the subject is what runs. */
   readonly summary: string;
   readonly phase: CardPhase;
   /** When a pending card expires, epoch ms. */
   readonly expiresAt: number;
-  /** Epoch ms when the owner confirmed or rejected the card (ADR-0082). */
+  /** When the owner or a rule decided it, epoch ms. */
   readonly decidedAt?: number;
-  /** When a started card's outcome becomes unknown, epoch ms. */
+  /** When the Host stops waiting for a started card, epoch ms. */
   readonly deadlineAt?: number;
-  /** Why a card failed, as K8 or the connector wrote it (English, for Technical details). */
+  /** Why a card failed, as the action wrote it (English, for Technical details). */
   readonly error?: string;
   /** Why a started card's outcome is unknown. */
   readonly runEnd?: CardRunEnd;
-  /** Who confirmed the card: the owner directly, or a standing rule (ADR-0084). */
   readonly confirmedBy?: CardConfirmer;
-  /** Standing rule id that auto-confirmed the card when `confirmedBy === 'rule'`. */
+  /** The rule, for `rules.remove`. Only with `confirmedBy: 'rule'`. */
   readonly confirmedRuleId?: string;
 }
 
-/** The words a running card's thread status needs (ADR-058 D2): what runs and where. */
+/** What a running card does and where, for the status of its thread. */
 export interface CardActivity {
   readonly subject: CardSubject['kind'];
   /** The watch title, the data key's name, or the action. */

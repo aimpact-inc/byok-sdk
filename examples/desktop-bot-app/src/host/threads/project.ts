@@ -1,129 +1,149 @@
 /**
- * The Host's thread projection (#2712, ADR-057). K8 holds every thread as a `Thread` record and is the one authority of
- * its status: each status here is K8's `threadStatus` over `threadFacts` of one ledger snapshot (D6, D11). This file
- * only maps K8's structural reason to the words the renderer needs (a question's text, a thread's title) and adds facts
- * that are not a status: the thread's time, the thread it was opened from, and the pending tool
- * approvals of its running work.
+ * The threads as the window shows them. The status comes from `threadStatus` of the package; the board
+ * (`bots/board.ts`) turns it into the types of this file, which are also the types of the bridge.
  */
-import { type CollaborationState, botRoutines, threadFacts } from '@byok-sdk/bot-collaboration';
-import { type Thread, type Turn, turnIntentKey } from '@byok-sdk/bot-collaboration/host-kit';
-import {
-  threadStatus, type ThreadFacts, type ThreadMemoryWarning, type ThreadProviderFallback, type ThreadSessionReset,
-  type ThreadStatus as K8ThreadStatus, type ThreadStatusReason,
-} from '@byok-sdk/bot-collaboration/rules';
-import type { Envelope } from '@byok-sdk/wire';
-import type { LedgerState } from '@byok-sdk/host';
-import { hash } from '@byok-sdk/kernel';
 import type { TodoProgress } from '../activity/cards.ts';
-import type { BotRow, TurnRecord } from '../store/types.ts';
-import type { CardActivity } from '../conversation/card-types.ts';
-import type { InlineApproval, Undoability } from '../task-links.ts';
+import type { CardActivity, ToolApprovalView, Undoability } from '../conversation/card-types.ts';
 
 export type { TodoProgress };
 
-export type ThreadOrigin = Thread['origin'];
+/**
+ * Where a thread comes from. `owner`: the owner opened it, or a channel topic or a check did for him. `bot`: a Bot
+ * opened it from another thread.
+ */
+export type ThreadOrigin = 'main' | 'owner' | 'bot' | 'routine';
 
-/** K8's statuses, in the order the groups show (DESIGN.md §23). K8's own order is its priority order. */
+/** In the order of the groups (DESIGN.md §23). `working` also stands for an approved action that runs. */
 export const THREAD_STATUSES = ['needs_you', 'working', 'ready_for_review', 'waiting', 'idle', 'resolved'] as const;
 export type ThreadStatus = (typeof THREAD_STATUSES)[number];
 
-/** What a queued thread waits behind in the Bot's one writer queue: another thread's work, a dream, or nothing named. */
-export type QueueLead = { readonly kind: 'thread'; readonly threadId: string; readonly title: string | null } | { readonly kind: 'dream' };
-
 /**
- * K8's structural reason, with the words it names. `running`, `reply` and `closed` need none: the status says it all.
+ * How a turn ended that has no answer.
+ * - `no_reply`: it worked and said nothing.
+ * - `failed`: the run failed.
+ * - `declined`: this computer did not take the task, also not the second time.
+ * - `expired`: no device took it in time.
+ * - `no_result`: the result is lost.
+ * - `quota`: the model has used up its quota.
+ * - `cancelled`: the owner stopped it.
+ * - `superseded`: a newer event took its place before it started.
  */
+export type TurnConclusion = 'no_reply' | 'failed' | 'declined' | 'expired' | 'no_result' | 'quota' | 'cancelled' | 'superseded';
+
+/** Why a thread has its status. Absent when the status says it all. */
 export type ThreadReason =
-  /**
-   * An unanswered `ask_user` of the thread: the first one, which the owner can answer where it shows with `thread.act`
-   * (item key `q<questionId>`). A single choice names its options and the one the Bot recommends.
-   */
+  /** The first open question of the thread. `thread.act` answers it with the item key `q<question id>`. */
   | { readonly kind: 'question'; readonly questionId: string; readonly question: string; readonly choice?: QuestionChoice }
-  /** A pending confirmation card of the thread: the first one, which `thread.decideCard` confirms or rejects. */
+  /** The first card that waits for the owner. `thread.decideCard` decides it. */
   | { readonly kind: 'card'; readonly cardId: string; readonly summary: string; readonly undoability: Undoability }
-  /** A confirmed card of the thread runs (ADR-058 D2): what it does and where. */
+  /** An approved card runs: what it does and where. */
   | ({ readonly kind: 'action' } & CardActivity)
-  /** A Turn that could not run, with K8's blocked code or admission reason. */
+  /** The next turn cannot start until somebody acts: the budget is used up, or no model can take it. */
   | { readonly kind: 'blocked'; readonly code: string }
-  /** A failed Turn or pending tool approval or exhausted provider or device/bot concurrency cap (ADR-057 D9 / ADR-064). */
-  | Extract<ThreadStatusReason, { kind: 'failed' | 'tool_approval' | 'provider_exhausted' | 'concurrency_full' }>
-  /** Its next Turn waits in the Bot's writer queue: what runs first, and how many items are ahead (ADR-057 D2, D4a). */
-  | { readonly kind: 'queued'; readonly after: QueueLead | null; readonly ahead: number }
-  /** Its inputs wait for their batch to seal. */
-  | { readonly kind: 'batch' }
-  /** A routine thread's next run, epoch ms. */
+  /** The last turn failed. Only `failed` has the class and the words of the runtime. */
+  | {
+    readonly kind: 'failed';
+    readonly turnId: string;
+    readonly conclusion: Extract<TurnConclusion, 'failed' | 'declined' | 'expired' | 'no_result'>;
+    readonly failureClass?: string;
+    readonly reason?: string;
+  }
+  /** The running agent asks whether it may use a tool. `taskId` is for `activity.approve`. */
+  | { readonly kind: 'tool_approval'; readonly taskId: string; readonly approvalId: string }
+  /** The model has used up its quota. `resetsAt` is ISO 8601, and absent when the vendor did not say it. */
+  | {
+    readonly kind: 'provider_exhausted';
+    readonly turnId?: string;
+    readonly provider?: string;
+    readonly resetsAt?: string;
+    readonly scope?: 'account' | 'model' | 'unknown';
+  }
+  /** All places are taken: those of the Bot, or those of this computer. A Bot whose memory is in use counts as `bot`. */
+  | { readonly kind: 'concurrency_full'; readonly turnId: string; readonly scope: 'bot' | 'device' }
+  /** The next turn waits for its time. */
+  | { readonly kind: 'queued' }
+  /** When the routine of the thread runs next, epoch ms. */
   | { readonly kind: 'scheduled'; readonly nextRunAt: number };
 
-/** A single-choice question's options, recommendation, undoability and optional expiry (K8's `ask_user`, ADR-0082). */
+/** The options of a question with one choice. */
 export interface QuestionChoice {
   readonly options: readonly { readonly id: string; readonly label: string; readonly consequence?: string }[];
   readonly recommended: string;
-  /** Whether the owner can reverse the choice after it takes effect. */
+  /** Whether the owner can take the choice back later. */
   readonly undoable: boolean;
-  /** Epoch ms when an unanswered choice auto-answers with `default`. */
+  /** When the question answers itself with `default`, epoch ms. */
   readonly expiresAt?: number;
-  /** Option id chosen automatically when `expiresAt` passes with no owner answer. */
   readonly default?: string;
 }
 
-/** One pending tool approval of a thread's running work, decided with `activity.approve` / `activity.reject` on its task. */
-export interface ThreadApproval extends InlineApproval {
+/** A tool approval with the task that `activity.approve` and `activity.reject` take: the attempt of the running turn. */
+export interface ThreadApproval extends ToolApprovalView {
   readonly taskId: string;
 }
 
-/** One thread as the board, the Threads tab, a thread's header and a thread card show it. */
+/** The model that the owner picked for the thread could not take work, so it got another one. */
+export interface ThreadProviderFallback {
+  readonly picked: string;
+  readonly reason: 'reauth_required' | 'unavailable' | 'provider_exhausted';
+}
+
+/** The last run did not go on in the session of the runs before it, so the agent does not remember them by itself. */
+export interface ThreadSessionReset {
+  readonly turnId?: string;
+  readonly reason:
+    | 'cleared' | 'retarget' | 'device_changed' | 'reopen' | 'resume_failed' | 'runtime_changed' | 'account_changed' | 'opening_changed';
+}
+
+/** Files in the memory of the Bot that a turn changed although it may only read them. */
+export interface ThreadMemoryWarning {
+  readonly turnId: string;
+  readonly paths: readonly string[];
+}
+
+/** One thread as the board, the Threads tab, the header of a thread and a thread card show it. */
 export interface ThreadSummary {
-  /** K8's thread id. Opaque to the renderer: it passes the id back and never parses it. */
+  /** The window gives it back as it is and never reads it. */
   readonly id: string;
   readonly botId: string;
   readonly origin: ThreadOrigin;
-  /** Null for `main`, which the renderer names; K8's title for every other thread. */
+  /** Null for the main thread, which the window names. */
   readonly title: string | null;
-  readonly state: Thread['state'];
+  readonly state: 'open' | 'closed';
   readonly status: ThreadStatus;
   readonly reason?: ThreadReason;
-  /** The model's `status_note`, which K8 gives only when no structural reason applies. */
+  /** What the Bot says about where its work stands. Only when there is no reason. */
   readonly note?: string;
-  /** Bound provider template key for non-`main` threads (ADR-057 D1, ADR-064 D4). */
+  /** The model of the thread. Absent for a main thread. */
   readonly provider?: string;
-  /** Coordinator's selection rationale for `provider` (ADR-057 D5, ADR-064 D4). */
+  /** Why the Bot took this model, in its words. */
   readonly providerReason?: string;
-  /** Recorded when a new thread fell back from the owner's picked model (ADR-064 D6). */
   readonly providerFallback?: ThreadProviderFallback;
-  /** `main` has an unviewed completed Turn (ADR-057 D9). */
+  /** The main thread has an answer that the owner has not seen. */
   readonly unread?: true;
-  /** Reader-attributed memory write detected on an executor Turn (ADR-057 D9). */
   readonly memoryWarning?: ThreadMemoryWarning;
-  /** Thread started a fresh session instead of resuming (ADR-057 D4, D9). */
   readonly sessionReset?: ThreadSessionReset;
-  /** Queue reason while waiting behind another Host-wide desktop operation (ADR-058 D4). */
+  /** The thread waits until another Bot has finished with the desktop or the browser. */
   readonly desktopQueueReason?: string;
-  /** A thread a Bot opened (`open_thread`): the thread it was opened from. */
+  /** The thread in which the Bot opened this one. */
   readonly parent?: { readonly threadId: string; readonly title: string | null };
-  /** Pending tool approvals of the thread's running work. A fact beside the status, never a status of its own. */
+  /** The tools that the running agent asks about now. They stand beside the status. */
   readonly approvals: readonly ThreadApproval[];
-  /**
-   * The Bot's own todo list of the thread's newest Turn (running, else last ended; see `progressTurn`), while its
-   * activity timeline is retained. A fact beside the status: never a status and never affects grouping.
-   */
+  /** The to-do list of the running turn, or else of the last one. A turn that has written none shows none. */
   readonly progress?: TodoProgress;
-  /**
-   * Ready for review: the end position (K8's `endSeq`) of the Turn that made it so. A later Turn end makes the thread
-   * ready again with a greater value, even when that Turn wrote no transcript row.
-   */
+  /** Only with `ready_for_review`: when the turn with the result ended, epoch ms. Another result has a greater number. */
   readonly reviewSeq?: number;
-  /** The thread's latest transcript row, else its creation, epoch ms. */
+  /** When something was last said or done in the thread, epoch ms. */
   readonly at: number;
 }
 
-/** One status group, only when it has threads. `total` counts the threads before {@link GROUP_LIMIT} cut them. */
+/** The threads of one status, only when there are some. `total` also counts those after the first {@link GROUP_LIMIT}. */
 export interface ThreadGroup {
   readonly status: ThreadStatus;
   readonly threads: readonly ThreadSummary[];
   readonly total: number;
 }
 
-/** What a Bot is doing now, for the conversation header's pill: its working thread, else one that needs the owner, else one that waits. */
+/** What a Bot does now, for the header of its chat: a thread that works, else one that needs the owner, else one that waits. */
 export interface BotActivity {
   readonly status: 'working' | 'needs_you' | 'waiting';
   readonly threadId: string;
@@ -131,237 +151,13 @@ export interface BotActivity {
   readonly progress?: TodoProgress;
 }
 
-/**
- * A thread that this thread started, shown as a card after `anchorTurnId`: a thread the Bot opened from it (key `n<thread id>`).
- */
-export interface ThreadCardRef {
-  readonly key: string;
-  /** Absent when the starting Turn is unknown: the card then follows the thread's last row. */
-  readonly anchorTurnId?: string;
-  readonly thread: ThreadSummary;
-}
-
-/** A group lists at most this many threads (the most recent). */
+/** A group lists at most this many threads. */
 export const GROUP_LIMIT = 50;
-
-export interface ThreadSources {
-  /** Every roster Bot, archived ones too: a card can name an archived Bot's thread. */
-  readonly bots: readonly BotRow[];
-  /** One K4 ledger snapshot and K8's state in it: every status of one view comes from the same snapshot. */
-  readonly ledger: LedgerState;
-  readonly state: CollaborationState;
-  /** The owner principal whose last viewed position decides `ready_for_review`. */
-  readonly viewer: string;
-  /** The store's Turn records of each Bot, in transcript order. */
-  readonly records: ReadonlyMap<string, readonly TurnRecord[]>;
-  /** The latest transcript time of each thread, epoch ms. */
-  readonly times: ReadonlyMap<string, number>;
-  /** Pending approvals by Turn id. */
-  readonly approvals: ReadonlyMap<string, readonly ThreadApproval[]>;
-  /** What a running card does and where, for its thread's status (ADR-058 D2); undefined for a card K8 no longer holds. */
-  readonly cardActivity: (cardId: string) => CardActivity | undefined;
-  /** A pending card's summary and whether its action can be undone, for its thread's reason; undefined for a card K8 no longer holds. */
-  readonly cardAsk: (cardId: string) => { readonly summary: string; readonly undoability: Undoability } | undefined;
-  /** Queue reason for a thread waiting behind another Host-wide desktop operation (ADR-058 D4). */
-  readonly desktopQueueReason?: (threadId: string) => string | undefined;
-  /** Todo progress by Turn id, folded from retained task activity timelines. */
-  readonly progress: ReadonlyMap<string, TodoProgress>;
-  /** K8's own `threadStatus` (including scheduler/runtime facts such as `provider_exhausted`, `concurrency_full` and `tool_approval`), captured on the same ledger snapshot. */
-  readonly statusOf?: (threadId: string) => K8ThreadStatus | undefined;
-}
-
-/**
- * The Turn whose todo list is a thread's progress: its running Turn, else its most recently ended one (K8's `endSeq`).
- * Only that Turn's plan counts, so a new Turn shows none until it writes its own. Shared by `ThreadIndex` and the Host's
- * activity reader, so both read the same Turn.
- */
-export function progressTurn(facts: Pick<ThreadFacts, 'running' | 'turns'>): string | undefined {
-  if (facts.running !== undefined) return facts.running;
-  let latest: { readonly id: string; readonly endSeq: number } | undefined;
-  for (const turn of facts.turns) if (turn.endSeq !== undefined && (latest === undefined || turn.endSeq > latest.endSeq)) latest = { id: turn.id, endSeq: turn.endSeq };
-  return latest?.id;
-}
-
-/**
- * Why the device declined a Turn's task: its own words, except for the code that the window has words and a next step
- * for. In this Host only an agent with `onlyWithoutAsking` gets that code, while the owner lets no agent run without asking.
- */
-export function declineReasonOf(terminal: Envelope | undefined): string | undefined {
-  if (terminal?.type !== 'task.decline' || terminal.payload.sealed !== undefined) return undefined;
-  return terminal.payload.code === 'tool_authorization_unsupported' ? terminal.payload.code : terminal.payload.reason;
-}
-
-const display = (thread: Thread): string | null => thread.origin === 'main' ? null : thread.title;
-
-/**
- * One projection of every thread of the roster's Bots, built once per `board.view`. The board, a Bot's Threads tab, a
- * thread's header, a thread card and the activity pill all read it, so they always agree.
- */
-export class ThreadIndex {
-  readonly #summaries = new Map<string, ThreadSummary>();
-  /** Every Turn the Host knows by id: the store's records, then K8's live Turns over them. */
-  readonly #turns = new Map<string, Pick<Turn, 'id' | 'botId' | 'threadId' | 'root' | 'source'>>();
-  readonly #recordsByTurn = new Map<string, TurnRecord>();
-  readonly #sources: ThreadSources;
-
-  constructor(sources: ThreadSources) {
-    this.#sources = sources;
-    const { state, ledger, bots, records } = sources;
-    for (const list of records.values()) {
-      for (const record of list) {
-        this.#turns.set(record.turnId, record.projection);
-        this.#recordsByTurn.set(record.turnId, record);
-      }
-    }
-    for (const turn of Object.values(state.turns)) this.#turns.set(turn.id, turn);
-
-    const listed = new Set(bots.map(bot => bot.id));
-    const threads = Object.values(state.threads).filter(thread => listed.has(thread.botId));
-    const routines = botRoutines(Object.values(ledger.routines));
-    const approvals = new Map<string, ThreadApproval[]>();
-    for (const turn of Object.values(state.turns)) {
-      if (turn.conclusion !== undefined || turn.threadId === undefined) continue;
-      const pending = sources.approvals.get(turn.id);
-      if (pending !== undefined) approvals.set(turn.threadId, [...approvals.get(turn.threadId) ?? [], ...pending]);
-    }
-    const factsByThread = new Map(threads.map(thread => [thread.id, threadFacts(ledger, thread.id, sources.viewer, routines)] as const));
-    const titleOf = (id: string | undefined): string | null => {
-      const thread = id === undefined ? undefined : state.threads[id];
-      return thread === undefined ? null : display(thread);
-    };
-    for (const thread of threads) {
-      const facts = factsByThread.get(thread.id)!;
-      const { status, reason, note, unread, memoryWarning, sessionReset, providerFallback } = sources.statusOf?.(thread.id) ?? threadStatus(thread, facts);
-      const words = reason === undefined ? undefined : this.#reason(reason, titleOf);
-      const parent = thread.parentThreadId;
-      const progressOf = progressTurn(facts);
-      const progress = progressOf === undefined ? undefined : sources.progress.get(progressOf);
-      const desktopQueueReason = sources.desktopQueueReason?.(thread.id);
-      this.#summaries.set(thread.id, {
-        id: thread.id, botId: thread.botId, origin: thread.origin, title: display(thread), state: thread.state, status,
-        ...(words === undefined ? {} : { reason: words }), ...(note === undefined ? {} : { note }),
-        ...(thread.provider === undefined ? {} : { provider: thread.provider }),
-        ...(thread.reason === undefined ? {} : { providerReason: thread.reason }),
-        ...(providerFallback === undefined ? {} : { providerFallback }),
-        ...(unread ? { unread } : {}),
-        ...(memoryWarning === undefined ? {} : { memoryWarning }),
-        ...(sessionReset === undefined ? {} : { sessionReset }),
-        ...(desktopQueueReason === undefined ? {} : { desktopQueueReason }),
-        ...(parent === undefined ? {} : { parent: { threadId: parent, title: titleOf(parent) } }),
-        approvals: approvals.get(thread.id) ?? [], ...(progress === undefined ? {} : { progress }),
-        ...(reason?.kind === 'reply' ? { reviewSeq: reason.seq } : {}),
-        at: sources.times.get(thread.id) ?? thread.createdAt,
-      });
-    }
-  }
-
-  /** K8's reason in the renderer's words. */
-  #reason(reason: ThreadStatusReason, titleOf: (id: string | undefined) => string | null): ThreadReason | undefined {
-    const { state, ledger } = this.#sources;
-    switch (reason.kind) {
-      case 'question': {
-        const question = state.questions[reason.questionId];
-        if (question === undefined) return undefined;
-        const value = question.value;
-        return {
-          kind: 'question', questionId: reason.questionId, question: value.question,
-          ...(value.answerKind === 'single_choice' ? { choice: {
-            options: value.options,
-            recommended: value.recommended,
-            undoable: value.undoable,
-            ...(question.expiresAt === undefined ? {} : { expiresAt: question.expiresAt }),
-            ...(value.expires === undefined ? {} : { default: value.expires.default }),
-          } } : {}),
-        };
-      }
-      case 'card': {
-        const ask = this.#sources.cardAsk(reason.cardId);
-        return ask === undefined ? undefined : { kind: 'card', cardId: reason.cardId, ...ask };
-      }
-      case 'blocked': return { kind: 'blocked', code: reason.reason };
-      case 'failed': {
-        if (reason.conclusion !== 'declined') return reason;
-        const turn = state.turns[reason.turnId];
-        const intent = turn && ledger.intents[hash(turnIntentKey(turn))];
-        const terminal = intent && ledger.executions[intent.taskId]?.terminal?.envelope;
-        const detail = declineReasonOf(terminal) ?? this.#recordsByTurn.get(reason.turnId)?.declineReason;
-        return detail ? { kind: 'blocked', code: detail } : reason;
-      }
-      case 'tool_approval': case 'provider_exhausted': case 'concurrency_full': return reason;
-      case 'queued': {
-        const lead = reason.behind;
-        const after: QueueLead | null = lead === null ? null : lead.kind === 'dream' ? { kind: 'dream' }
-          : lead.threadId === undefined ? null : { kind: 'thread', threadId: lead.threadId, title: titleOf(lead.threadId) };
-        return { kind: 'queued', after, ahead: reason.ahead };
-      }
-      case 'batch': return { kind: 'batch' };
-      case 'scheduled': return { kind: 'scheduled', nextRunAt: reason.nextRunAt };
-      case 'action': {
-        const activity = this.#sources.cardActivity(reason.cardId);
-        return activity === undefined ? undefined : { kind: 'action', ...activity };
-      }
-      case 'running': case 'reply': case 'closed': return undefined;
-    }
-  }
-
-  /** The thread of one Turn the Host knows; undefined for an unknown Turn. */
-  threadOf(turnId: string): string | undefined {
-    return this.#turns.get(turnId)?.threadId;
-  }
-
-  thread(id: string): ThreadSummary | undefined {
-    return this.#summaries.get(id);
-  }
-
-  /** The Bot's threads, `main` first, then in K8's creation order. */
-  threads(botId: string): ThreadSummary[] {
-    return [...this.#summaries.values()].filter(thread => thread.botId === botId);
-  }
-
-  /** Every listed Bot's threads, grouped; `omitIdle` leaves idle threads out (the board: a Bot's idle threads are in its Threads tab). */
-  groups(botIds: readonly string[], options: { readonly omitIdle?: boolean } = {}): ThreadGroup[] {
-    const listed = new Set(botIds);
-    return groupThreads([...this.#summaries.values()].filter(thread => listed.has(thread.botId)), options);
-  }
-
-  /** The header pill: the Bot's working thread, else the first that needs the owner, else the first that waits. */
-  activity(botId: string): BotActivity | undefined {
-    const threads = this.threads(botId);
-    for (const status of ['working', 'needs_you', 'waiting'] as const) {
-      const thread = threads.find(candidate => candidate.status === status);
-      if (thread) return { status, threadId: thread.id, title: thread.title, ...(thread.progress === undefined ? {} : { progress: thread.progress }) };
-    }
-    return undefined;
-  }
-
-  /**
-   * The threads `threadId` started: each thread the Bot opened from it, after the thread's last Turn of the opening root.
-   */
-  cards(threadId: string): ThreadCardRef[] {
-    const { state, records } = this.#sources;
-    const cards = new Map<string, ThreadCardRef>();
-    const add = (key: string, target: string, anchorTurnId: string | undefined) => {
-      const thread = this.#summaries.get(target);
-      if (thread && !cards.has(key)) cards.set(key, { key, ...(anchorTurnId === undefined ? {} : { anchorTurnId }), thread });
-    };
-    const mine = [...this.#turns.values()].filter(turn => turn.threadId === threadId);
-    const order = new Map<string, number>();
-    for (const list of records.values()) for (const record of list) order.set(record.turnId, record.seq);
-    for (const child of Object.values(state.threads)) {
-      if (child.parentThreadId !== threadId) continue;
-      const opening = [...this.#turns.values()].find(turn => turn.threadId === child.id && turn.source === 'thread_open');
-      const opener = opening === undefined ? undefined : mine.filter(turn => turn.root === opening.root)
-        .sort((a, b) => (order.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (order.get(b.id) ?? Number.MAX_SAFE_INTEGER)).at(-1);
-      add(`n${child.id}`, child.id, opener?.id);
-    }
-    return [...cards.values()];
-  }
-}
 
 const recent = (a: ThreadSummary, b: ThreadSummary): number =>
   b.at - a.at || (a.origin === b.origin ? a.id.localeCompare(b.id) : a.origin === 'main' ? -1 : b.origin === 'main' ? 1 : a.id.localeCompare(b.id));
 
-/** Threads in status groups, in {@link THREAD_STATUSES} order, most recent first; empty groups are left out. */
+/** The groups in the order of {@link THREAD_STATUSES}, each with the newest thread first. `omitIdle` leaves the idle threads out. */
 export function groupThreads(threads: readonly ThreadSummary[], options: { readonly omitIdle?: boolean } = {}): ThreadGroup[] {
   return THREAD_STATUSES.flatMap(status => {
     if (options.omitIdle && status === 'idle') return [];

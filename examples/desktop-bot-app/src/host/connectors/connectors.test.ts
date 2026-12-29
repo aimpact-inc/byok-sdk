@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CliSaveParams } from '../../bridge/domains/cli-connectors.ts';
 import type { GoogleView } from '../../bridge/domains/google.ts';
 import type { NotionArtifactRef, NotionView } from '../../bridge/domains/notion.ts';
-import { seedReport } from '../../test/report-store.test-support.ts';
+import { seedReport, testCaller } from '../../test/report-store.test-support.ts';
 import { CliAutoSaveSkipped } from '../cli-connectors/service.ts';
 import { HostStore } from '../store/store.ts';
 import type { WatchConnectionView } from '../watch/types.ts';
@@ -11,8 +11,8 @@ import { checkConnectorSwitch, connectorsParams, connectorsView, driveConnection
 
 function store() {
   const s = HostStore.open(':memory:');
-  s.saveBot({ id: 'a', name: 'A', role: 'Reads', persona: 'Short.', model: 'pi' }, () => {});
-  s.saveBot({ id: 'b', name: 'B', role: 'Codes', persona: 'Short.', model: 'pi' }, () => {});
+  s.saveBot({ id: 'a', name: 'A', role: 'Reads', persona: 'Short.', model: 'pi' });
+  s.saveBot({ id: 'b', name: 'B', role: 'Codes', persona: 'Short.', model: 'pi' });
   return s;
 }
 const cloudflare = (connection: WatchConnectionView['state'], watches = 0) => ({ id: 'cloudflare', connection, watches } as const);
@@ -101,7 +101,7 @@ describe('Bot connector switches (ADR-059 D14)', () => {
 });
 
 function writeSimpleReport(s: HostStore, botId: string, turnId: string, title = 'Weekly Summary') {
-  const caller = { activeTurn: () => ({ id: turnId, botId, threadId: `main:${botId}`, source: 'user' as const }), inputRoot: () => undefined };
+  const caller = testCaller(botId, turnId);
   const { reportId } = seedReport(s, caller, { title, heading: 'Highlights', markdown: 'Revenue grew.' });
   return { id: reportId, rev: s.report(botId, reportId)!.record.rev };
 }
@@ -115,10 +115,7 @@ describe('Notion and CLI report auto-save (ADR-0087)', () => {
     const written = writeSimpleReport(s, 'a', 't1', 'Q4 Review');
     expect(written).toEqual({ id: 'r1', rev: 1 });
     // Pages (ADR-0070 g<n>) stay manual and must never be auto-saved.
-    s.createPage({
-      activeTurn: () => ({ id: 't1', botId: 'a', threadId: 'main:a', source: 'user' }),
-      inputRoot: () => undefined,
-    }, { title: 'Interactive Page', bytes: 42 }, () => () => {});
+    s.createPage(testCaller('a', 't1'), { title: 'Interactive Page', bytes: 42 }, () => () => {});
 
     let notionState: NotionView['state'] = 'connected';
     let feishuAccount: string | undefined = 'feishu-acct';

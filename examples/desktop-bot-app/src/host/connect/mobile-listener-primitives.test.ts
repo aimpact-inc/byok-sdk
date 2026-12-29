@@ -128,7 +128,7 @@ describe('PhoneCommitCoordinator', () => {
     const root = await makeTempDir();
     const store = HostStore.open(path.join(root, 'store.sqlite'));
     try {
-      store.saveBot({ id: 'b1', name: 'Bot', role: 'r', persona: 'p', model: 'pi' }, () => {});
+      store.saveBot({ id: 'b1', name: 'Bot', role: 'r', persona: 'p', model: 'pi' });
       const coordinator = new PhoneCommitCoordinator();
       const phoneId = 'P'.repeat(43);
       const controller = new AbortController();
@@ -140,7 +140,10 @@ describe('PhoneCommitCoordinator', () => {
 
       const racingCall = coordinator.runCall(phoneId, controller.signal, async () => {
         await paused;
-        store.recordInput('act-1', 'b1', 'main:b1', 'hello');
+        store.setRoutineGrant({
+          botId: 'b1', routineId: 'r1', extensionId: 'e1', operationId: 'o1', definitionDigest: 'd1', bindingDigest: 'd2',
+          scopeSummary: '', effect: 'read', status: 'granted', expectedRevision: 0,
+        });
         await runLocalCommitUnderPhoneFence(() => { committed(); });
       });
 
@@ -150,7 +153,7 @@ describe('PhoneCommitCoordinator', () => {
       await revoking;
       await expect(racingCall).rejects.toBeInstanceOf(PhoneRevokedError);
       expect(committed).not.toHaveBeenCalled();
-      expect(store.transcript('main:b1')).toEqual([]);
+      expect(store.routineGrants('b1')).toEqual([]);
     } finally {
       store.close();
     }

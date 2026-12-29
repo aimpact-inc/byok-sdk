@@ -26,7 +26,7 @@ const eligibility: BotEntryEligibility = {
 };
 const canTake = (kind: 'skills' | 'toolsets', profile: BotProfile, id: string, current: readonly string[]) =>
   canBotTakeEntry(eligibility, kind, profile.model, current, id);
-const notAddedTo = (store: HostStore, kind: 'skills' | 'toolsets', id: string) => store.roster().bots
+const notAddedTo = (store: HostStore, kind: 'skills' | 'toolsets', id: string) => store.bots()
   .filter(b => {
     const list = (kind === 'toolsets' ? b.toolsets : b.skills) ?? [];
     return !list.includes(id) && !canBotTakeEntry(eligibility, kind, b.model, list, id);
@@ -40,24 +40,24 @@ describe('HostStore plugin Bot defaults', () => {
     const fullSkills = Array.from({ length: USER_BOT_SKILLS_MAX }, (_, i) => `m-skill-${i}`);
     const fullToolsets = Array.from({ length: USER_BOT_TOOLSETS_MAX }, (_, i) => `m-tool-${i}`);
 
-    f.store.saveBot(bot('bot-ok', 'full'), () => {});
-    f.store.saveBot(bot('bot-drop', 'full'), () => {});
-    f.store.saveBot({ ...bot('bot-full', 'full'), skills: fullSkills, toolsets: fullToolsets }, () => {});
-    f.store.saveBot(bot('bot-basic', 'basic'), () => {});
+    f.store.saveBot(bot('bot-ok', 'full'));
+    f.store.saveBot(bot('bot-drop', 'full'));
+    f.store.saveBot({ ...bot('bot-full', 'full'), skills: fullSkills, toolsets: fullToolsets });
+    f.store.saveBot(bot('bot-basic', 'basic'));
 
-    expect(f.store.seedPluginDefaults({ skillIds: ['s1'], toolsetIds: ['t1'] }, canTake)).toBeDefined();
+    expect(f.store.seedPluginDefaults({ skillIds: ['s1'], toolsetIds: ['t1'] }, canTake).sort()).toEqual(['bot-drop', 'bot-ok']);
     expect(f.store.bots().find(b => b.id === 'bot-ok')).toMatchObject({ skills: ['s1'], toolsets: ['t1'] });
     expect(f.store.bots().find(b => b.id === 'bot-full')?.skills).not.toContain('s1');
     expect(f.store.bots().find(b => b.id === 'bot-basic')?.skills).toBeUndefined();
 
     // Owner manually removes s1 and t1 from bot-drop.
-    f.store.saveBot({ ...bot('bot-drop', 'full'), skills: [], toolsets: [] }, () => {});
+    f.store.saveBot({ ...bot('bot-drop', 'full'), skills: [], toolsets: [] });
     expect(notAddedTo(f.store, 'skills', 's1')).toEqual(['bot-basic', 'bot-full']);
     expect(notAddedTo(f.store, 'toolsets', 't1')).toEqual(['bot-basic', 'bot-full']);
 
     // Restart + update bringing s2/t2: s1/t1 stay off bot-drop, s2/t2 added once.
     const reopened = f.reopen();
-    expect(reopened.seedPluginDefaults({ skillIds: ['s1'], toolsetIds: ['t1'] }, canTake)).toBeUndefined();
+    expect(reopened.seedPluginDefaults({ skillIds: ['s1'], toolsetIds: ['t1'] }, canTake)).toEqual([]);
     reopened.seedPluginDefaults({ skillIds: ['s1', 's2'], toolsetIds: ['t1', 't2'] }, canTake);
     expect(reopened.bots().find(b => b.id === 'bot-drop')).toMatchObject({ skills: ['s2'], toolsets: ['t2'] });
 
