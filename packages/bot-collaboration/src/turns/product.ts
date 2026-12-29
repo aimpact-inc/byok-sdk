@@ -4,7 +4,7 @@ import type { RowCheck } from '@byok-sdk/store';
 import type { AgentEgressPolicy, AgentMessageEgressRequirement, AgentMessageServerContext, ExecutionTarget } from '@byok-sdk/wire';
 import type { Account, Model, OutcomeOffer } from '../content/index.js';
 import type { BotId, TurnId } from '../ids.js';
-import type { Limits, Replaced, SignIn, Thread, Turn } from '../rules/index.js';
+import type { Account as SignIn, Limits, Replaced, Thread, Turn } from '../rules/index.js';
 
 /**
  * The Host asks these questions before each start and at the end of a run. Only an error that can pass may come from

@@ -12,8 +12,8 @@ import {
   type Reply, type Setup, type Standing, type Target, type Verdict, toTitle,
 } from '../../rules/index.js';
 import {
-  type Act, Bots, type Call, type Find, type Freed, type Heard, type Intent, type Listener, type Offered, type PassOn, type Pending, type Start, type Started,
-  endOfAction, follow, introduced,
+  type ActionToClaim, Bots, type Call, type Find, type FreedRoom, type Heard, type Intent, type Listener, type Offered,
+  type PassOn, type PendingEffect, type RunStart, type StartOutcome, endOfAction, follow, introduced,
 } from '../index.js';
 
 /** What one process of a Host opens. */
@@ -83,7 +83,7 @@ export const tellsMain = (root: string, id: string): Intent => ({ kind: 'report'
 export const decides = (id: string, next: string, verdict: Verdict): Intent =>
   ({ kind: 'decide_card', card: cardId(id), new: turnId(next), by: OWNER, shown: id, verdict });
 
-export const acts = (id: string, next: string, claim: string): Act =>
+export const acts = (id: string, next: string, claim: string): ActionToClaim =>
   ({ card: cardId(id), new: turnId(next), claim: claimId(claim), offer: { action: MAIL, runMs: 60_000 } });
 
 export const action = (id: string): NewAsk =>
@@ -224,8 +224,8 @@ export class Host implements Listener {
   }
 
   /** The run has the id of its turn, when `more` does not say another one. */
-  async start(of: string, turn: string, now = 1, more: Partial<Start> = {}, sees: (plan: Plan) => void = () => {}): Promise<Started> {
-    const start: Start = {
+  async start(of: string, turn: string, now = 1, more: Partial<RunStart> = {}, sees: (plan: Plan) => void = () => {}): Promise<StartOutcome> {
+    const start: RunStart = {
       thread: threadId(of), turn: turnId(turn), turnRevision: await this.turnRevision(turn), run: runId(turn), owner: OWNER, setup: SETUP, replaces: null,
       device: this.device, deviceLimit: 16, limits: DEFAULT_LIMITS, wait: 1_000n, basis: [], beside: [], exhausted: async () => [], ...more,
     };
@@ -290,7 +290,7 @@ export class Host implements Listener {
   }
 
   /** Whether the action is the caller's now. */
-  async acts(act: Act, now = 1): Promise<boolean> {
+  async acts(act: ActionToClaim, now = 1): Promise<boolean> {
     for (;;) {
       const claim = await this.bots.claim(this.tenant, act, BigInt(now));
       if (!claim) return false;
@@ -337,11 +337,11 @@ export class Host implements Listener {
     return (await this.bots.find(this.tenant, what)).map(({ thread }) => thread);
   }
 
-  effects(): Promise<readonly Pending[]> {
+  effects(): Promise<readonly PendingEffect[]> {
     return this.#ofTenant(after => this.bots.effects(after), ({ row }) => row);
   }
 
-  rooms(): Promise<readonly Freed[]> {
+  rooms(): Promise<readonly FreedRoom[]> {
     return this.#ofTenant(after => this.bots.rooms(after), ({ row }) => row);
   }
 

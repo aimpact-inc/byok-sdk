@@ -11,14 +11,14 @@ import { RECEIPTS, TURN_ENDS } from './rows.js';
 import { change, load, write } from './table.js';
 
 /** A page of `Bots.clean`. */
-export interface Cleaned {
+export interface CleanedReceipts {
   /** Where the next page starts, or `null` after the last one. */
   readonly next: WakingRow | null;
   readonly failed: readonly { readonly row: WakingRow; readonly error: unknown }[];
 }
 
 /** See `Bots.clean`. */
-export async function cleanReceipts(store: RunStore, keepMs: bigint, now: bigint, after: WakingRow | null, limit: number): Promise<Cleaned> {
+export async function cleanReceipts(store: RunStore, keepMs: bigint, now: bigint, after: WakingRow | null, limit: number): Promise<CleanedReceipts> {
   if (keepMs < BigInt(RECEIPT_KEEP_MS)) throw new RangeError(`keepMs (${keepMs}) must be at least ${RECEIPT_KEEP_MS} (7 days)`);
   const due = await store.wakingRows(RECEIPTS.area, now, { limit, ...(after ? { after } : {}) });
   const failed: { readonly row: WakingRow; readonly error: unknown }[] = [];

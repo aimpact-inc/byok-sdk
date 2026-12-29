@@ -10,13 +10,14 @@ import { type BotId, type CardId, type PersonId, type QuestionId, type ThreadId,
 import {
   type Bot, type Card, type CardEnd, type CommandOf, type Decision, type Effect, type Full, type Limits, type Plan, type Question,
   type QuestionEnd, type Reactions, Refused, type Replaced, type Reply, type Root, type Rule, type Scope, type Setup, type Slots, type Thread,
-  type Turn, type TurnEnd, decide, decideOnce, isMain, nextTurn, slotsKey,
+  type Turn, type TurnEnd, decide, decideOnce, isMain, nextTurn,
 } from '../rules/index.js';
+import { slotsKey } from '../rules/slots.js';
 import { unblockNext } from '../rules/thread.js';
 import { BotError, toBotError } from './error.js';
-import { type Act, type Intent, claimOf, commandOf } from './intent.js';
+import { type ActionToClaim, type Intent, claimOf, commandOf } from './intent.js';
 import { untoldNews } from './news.js';
-import { type Cleaned, cleanReceipts } from './retention.js';
+import { type CleanedReceipts, cleanReceipts } from './retention.js';
 import {
   BOTS, CARDS, CARD_ENDS, EFFECTS, FREED, type Find, type Index, QUESTIONS, QUESTION_ENDS, REACTIONS, RECEIPTS, ROOTS, RULES, Rows, SLOTS, THREADS, TURNS,
   TURN_ENDS, TURN_RUNS, type TurnRun, WAITS, WAITS_MAIN, deadlines, earliest, fullIn, indexOf, readySince, roomOfHome, roomOfIntroduction, ruleKey,
@@ -52,7 +53,7 @@ export interface Claim {
 }
 
 /** Asks for a run of the next turn of a thread. */
-export interface Start {
+export interface RunStart {
   readonly thread: ThreadId;
   readonly turn: TurnId;
   /**
@@ -87,7 +88,7 @@ export interface Start {
 /** The content of a run. */
 export type RunContent = Pick<Work, 'offer' | 'messageContext'>;
 
-export type Started =
+export type StartOutcome =
   /** The run of this call exists. */
   | { readonly kind: 'run' }
   /** The thread waits, and is not due any more. `Bots.rooms` tells when something may be free again. */
@@ -103,7 +104,7 @@ export interface At {
 }
 
 /** An effect that nobody has carried out yet. An error is about this row alone. */
-export type Pending = {
+export type PendingEffect = {
   /** Its place in the order of `Bots.effects`. */
   readonly row: WakingRow;
 } & (
@@ -112,7 +113,7 @@ export type Pending = {
 );
 
 /** There may be something free for threads that wait for it. */
-export interface Freed {
+export interface FreedRoom {
   readonly row: WakingRow;
   readonly revision: number;
   /** What whoever waits here found full. `null`: they wait for the introduction of their Bot. */
@@ -228,10 +229,8 @@ export class Bots extends Reader {
    *
    * After an error of the commit the claim may have been written: read the thread, and when its step `acting` has this
    * claim, the action is this caller's.
-   *
-   * @internal
    */
-  claim(tenant: TenantId, act: Act, now: bigint): Promise<Claim | null> {
+  claim(tenant: TenantId, act: ActionToClaim, now: bigint): Promise<Claim | null> {
     const at = Number(now);
     return untilWritten(async () => {
       const rows = new Rows(this.store, tenant);
@@ -251,10 +250,8 @@ export class Bots extends Reader {
    * Starts the next turn of a thread in the commit that submits its run. A refusal writes nothing, and a turn without
    * room takes no slot and stays in {@link find}. `offer` makes the content of the run, once it is certain which session
    * the run gets.
-   *
-   * @internal
    */
-  async start(tenant: TenantId, start: Start, offer: (plan: Plan) => RunContent, now: bigint): Promise<Started> {
+  async start(tenant: TenantId, start: RunStart, offer: (plan: Plan) => RunContent, now: bigint): Promise<StartOutcome> {
     try {
       return await untilWritten(() => this.#tryStart(tenant, start, offer, now));
     } catch (error) {
@@ -266,7 +263,7 @@ export class Bots extends Reader {
     }
   }
 
-  async #tryStart(tenant: TenantId, start: Start, offer: (plan: Plan) => RunContent, now: bigint): Promise<Started> {
+  async #tryStart(tenant: TenantId, start: RunStart, offer: (plan: Plan) => RunContent, now: bigint): Promise<StartOutcome> {
     const at = Number(now);
     const rows = new Rows(this.store, tenant);
     const thread = await rows.need(THREADS, start.thread);
@@ -329,8 +326,6 @@ export class Bots extends Reader {
    * It is one of five things: its next turn can start, an approved action can, a card or a question is over, or the
    * thread closes by itself. A thread stays here until it is done or {@link postpone} is called. The first row for all
    * times says when to look again.
-   *
-   * @internal
    */
   due(until: bigint, after: WakingRow | null = null, limit = PAGE): Promise<readonly WakingRow[]> {
     return this.#waking(THREADS, until, after, limit);
@@ -345,7 +340,6 @@ export class Bots extends Reader {
    * its place among those that wait.
    *
    * @throws {BotError} `not_found`.
-   * @internal
    */
   async postpone(tenant: TenantId, id: ThreadId, now: bigint, until: bigint): Promise<void> {
     const thread = await load(this.store, tenant, THREADS, id);
@@ -357,8 +351,6 @@ export class Bots extends Reader {
   /**
    * Roots of all tenants with news for a main thread whose time has come, by that time, for the intent `report`. The key
    * of a row is the id of the root. It stays here until the main thread is told or {@link postponeReports} is called.
-   *
-   * @internal
    */
   reportsDue(until: bigint, after: WakingRow | null = null, limit = PAGE): Promise<readonly WakingRow[]> {
     return this.#waking(ROOTS, until, after, limit);
@@ -369,7 +361,6 @@ export class Bots extends Reader {
    * change of the root, for example new limits, makes it due again.
    *
    * @throws {BotError} `not_found`.
-   * @internal
    */
   async postponeReports(tenant: TenantId, id: TurnId, until: bigint): Promise<void> {
     const root = await load(this.store, tenant, ROOTS, id);
@@ -380,11 +371,9 @@ export class Bots extends Reader {
   /**
    * Effects of all tenants that wait to be carried out, the oldest first. `start_run` is never here: its run is a part
    * of the commit.
-   *
-   * @internal
    */
-  async effects(after: WakingRow | null = null, limit = PAGE): Promise<readonly Pending[]> {
-    const pending: Pending[] = [];
+  async effects(after: WakingRow | null = null, limit = PAGE): Promise<readonly PendingEffect[]> {
+    const pending: PendingEffect[] = [];
     for (const row of await this.#waking(EFFECTS, FOR_EVER, after, limit)) {
       try {
         const found = await load(this.store, row.tenantId, EFFECTS, row.key);
@@ -401,23 +390,17 @@ export class Bots extends Reader {
   /**
    * Notes that an effect was carried out. Until then {@link effects} lists it, also one that cannot be read, for which
    * this does nothing.
-   *
-   * @internal
    */
-  async done(pending: Pending): Promise<void> {
+  async done(pending: PendingEffect): Promise<void> {
     if (pending.kind === 'unreadable') return;
     const { tenantId, key } = pending.row;
     // Nothing else changes this row, so whoever is faster has noted the same.
     await write(this.store, tenantId, { rows: [change(EFFECTS, { key, waiting: null }, pending.revision)] });
   }
 
-  /**
-   * What came free in all tenants while threads could wait for it.
-   *
-   * @internal
-   */
-  async rooms(after: WakingRow | null = null, limit = PAGE): Promise<readonly Freed[]> {
-    const rooms: Freed[] = [];
+  /** What came free in all tenants while threads could wait for it. */
+  async rooms(after: WakingRow | null = null, limit = PAGE): Promise<readonly FreedRoom[]> {
+    const rooms: FreedRoom[] = [];
     for (const row of await this.#waking(FREED, FOR_EVER, after, limit)) {
       const found = await load(this.store, row.tenantId, FREED, row.key);
       if (found) rooms.push({ row, revision: found.revision, full: fullIn(row.key), unblocks: found.value.unblocks });
@@ -428,20 +411,16 @@ export class Bots extends Reader {
   /**
    * Threads that wait for this. The one that waits longest is first. `main`: only main threads, which can use the last
    * slot of a device.
-   *
-   * @internal
    */
-  waiting({ row }: Freed, who: 'main' | 'all', after: At | null = null, limit = PAGE): Promise<readonly At[]> {
+  waiting({ row }: FreedRoom, who: 'main' | 'all', after: At | null = null, limit = PAGE): Promise<readonly At[]> {
     return threadsIn(this.store, row.tenantId, { index: who === 'main' ? WAITS_MAIN : WAITS, group: row.key }, after, limit);
   }
 
   /**
    * Notes that a {@link start} of the waiting threads was tried, up to one that still waits for this. What came free
    * since then is not forgotten. Never call it after a start that threw: nothing else wakes that thread.
-   *
-   * @internal
    */
-  async used({ row, revision }: Freed): Promise<void> {
+  async used({ row, revision }: FreedRoom): Promise<void> {
     await write(this.store, row.tenantId, { rows: [change(FREED, { key: row.key, freedAt: null, unblocks: null }, revision)] });
   }
 
@@ -450,7 +429,6 @@ export class Bots extends Reader {
    * blocked the turn is over, because it is tried again.
    *
    * @throws {BotError} `outdated` when the device answered in the meantime.
-   * @internal
    */
   waitFor(tenant: TenantId, id: ThreadId, { home, check }: GivenHome, until: bigint, now: bigint): Promise<void> {
     return untilWritten(async () => {
@@ -468,10 +446,8 @@ export class Bots extends Reader {
    * Forgets the answers to requests that nobody needs any more, in all tenants, `limit` at a time. `keepMs` is at least
    * seven days. Each row has a short commit of its own, so that others never wait for a page. After a crash, start again
    * from the beginning. Once a day is enough.
-   *
-   * @internal
    */
-  clean(keepMs: bigint, now: bigint, after: WakingRow | null = null, limit = PAGE): Promise<Cleaned> {
+  clean(keepMs: bigint, now: bigint, after: WakingRow | null = null, limit = PAGE): Promise<CleanedReceipts> {
     return cleanReceipts(this.store, keepMs, now, after, limit);
   }
 
@@ -502,7 +478,7 @@ function ruled(decision: () => Decision): Decision {
   }
 }
 
-function isOf(start: Start, work: TurnRun): boolean {
+function isOf(start: RunStart, work: TurnRun): boolean {
   return work.thread === start.thread && work.turn === start.turn;
 }
 
@@ -527,7 +503,7 @@ function roomOf(full: Full, workers: Slots, device: Slots, { installation, agent
  * not repeat them: a device that has no room for a reader means that the slots were counted wrong, and that does not
  * pass by waiting.
  */
-function submissionOf(thread: Thread, { run: id, device: installation, wait }: Start): Submission {
+function submissionOf(thread: Thread, { run: id, device: installation, wait }: RunStart): Submission {
   const access = isMain(thread)
     ? { home: { access: 'writer' }, retry: DEFAULT_RUN_RETRY } as const
     : { home: { access: 'reader', lane: thread.id }, retry: { delays: [], failures: false } } as const;

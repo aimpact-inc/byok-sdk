@@ -49,7 +49,7 @@ export interface Thread {
    * The sign-in of the last run. The Host stays with it while it can take work, because another one cannot
    * continue the session or use the cache of the vendor.
    */
-  readonly account: SignIn | null;
+  readonly account: Account | null;
   readonly state: ThreadState;
   readonly running: Running | null;
   readonly last: Last | null;
@@ -163,7 +163,7 @@ export interface Running {
 export interface Setup {
   readonly provider: string;
   readonly runtime: string;
-  readonly account: SignIn;
+  readonly account: Account;
   /**
    * Digest of everything that stands before the first message: the persona, the standing instructions, the
    * tools with their schemas, and options that a vendor's cache depends on. What changes from turn to turn has
@@ -178,7 +178,7 @@ export interface Setup {
 }
 
 /** Which sign-in of the runtime pays. `default` is the one that the runtime uses by itself. */
-export type SignIn = { readonly kind: 'default' } | { readonly kind: 'named'; readonly name: string };
+export type Account = { readonly kind: 'default' } | { readonly kind: 'named'; readonly name: string };
 
 /** How a run gets its session. */
 export type Plan =

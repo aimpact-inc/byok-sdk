@@ -43,15 +43,14 @@ export {
   REACTIONS_PER_TURN,
 } from './deed.js';
 export type {
-  Dream, DreamDue, DreamOccurrence, DreamOffered, DreamOutcome, DreamRecord, DreamSkip, DreamState, Night, NightStart, Nightly, PassedNight,
+  Dream, DreamDue, DreamOutcome, DreamRecord, DreamSkip, DreamState, Night, NightStart, Nightly, PassedNight,
 } from './dream.js';
 export {
-  DREAM_HOUR, DREAM_MINUTE, disableDream, dreamCursor, dreamDue, dreamKey, dreamPassed, dreamRecord, dreamRefused, enableDream, nextDreamAt, nightOf,
-  noDream, refusedOccurrence,
+  DREAM_HOUR, DREAM_MINUTE, disableDream, dreamDue, dreamKey, dreamPassed, dreamRefused, enableDream, nextDreamAt, nightOf, noDream,
 } from './dream.js';
 export type {
-  Audience, BecameOfMessage, Content, Delivery, DeliveryShown, DeliveryState, NamedContent, NoRoute, Received, Route, SendEnd, SendFailure, Sender,
-  Strangers, Unheard, WaitsFor, Way, WhyNotSent,
+  Audience, BecameOfMessage, Content, Delivery, DeliveryShown, DeliveryState, NamedContent, NoRoute, Received, ReplacedDelivery, Route, SendEnd,
+  SendFailure, Sender, Strangers, Unheard, WaitsFor, Way, WhyNotSent,
 } from './messaging.js';
 export {
   DIRECT_OWNER, STRANGERS_KEPT_MS, STRANGERS_MAX, arrivedAs, canBeReplaced, contentsOf, deliverAgain, deliverInstead, deliveryShown, echoed,
@@ -60,7 +59,7 @@ export {
 } from './messaging.js';
 export type { AnswerOption, Answerer, Answers, DefaultAnswer, OnQuestion, Question, QuestionEnd, QuestionEnding } from './question.js';
 export { DEFAULT_ANSWER_MAX_MS, DEFAULT_ANSWER_MIN_MS, toAnswers } from './question.js';
-export type { Forwarded, Quote, QuotedWords } from './quote.js';
+export type { Forwarded, Quote, Said } from './quote.js';
 export type { Reports, Untold } from './report.js';
 export { REPORT_MS, takesNews } from './report.js';
 export type { Receipt, ReceiptAnswer } from './retention.js';
@@ -75,13 +74,13 @@ export {
 export type { ActionKind, Rule, Scope, Target } from './rule.js';
 export { connectionOf, isAllowed } from './rule.js';
 export type { Holder, Room, Slots, SlotsOf } from './slots.js';
-export { SLOTS_FOR_MAIN, WORKERS_PER_BOT, freeSlot, fullFor, newSlots, slotsKey, takeSlot } from './slots.js';
+export { SLOTS_FOR_MAIN, WORKERS_PER_BOT, freeSlot, fullFor, newSlots, takeSlot } from './slots.js';
 export type { Idle, Live, Need, QuotaNow, Review, Status } from './status.js';
 export { AUTO_CLOSE_MS, NOTHING_LIVE, REVIEW_AFTER_MS, closesAt, isActive, isUnread, mayCloseAt, reviewOf, threadStatus } from './status.js';
 export type { Approval, Approver, Step } from './step.js';
 export { APPROVAL_MS, CARD_MS, stepEndsAt } from './step.js';
 export type {
-  Block, Cleared, Lane, Last, OpenState, Origin, Plan, Queued, Replaced, Reset, Running, SessionSlot, Setup, Shelf, SignIn, Thread, ThreadState,
+  Account, Block, Cleared, Lane, Last, OpenState, Origin, Plan, Queued, Replaced, Reset, Running, SessionSlot, Setup, Shelf, Thread, ThreadState,
   Title, WhyReplaced,
 } from './thread.js';
 export {

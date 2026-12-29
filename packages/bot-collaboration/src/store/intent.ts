@@ -1,5 +1,5 @@
 /** What somebody wants to change, by the ids of the rows, and which rows that needs. */
-import type { CardId, ClaimId, PersonId, QuestionId, ThreadId, TurnId } from '../ids.js';
+import type { BotId, CardId, ClaimId, PersonId, QuestionId, ThreadId, TurnId } from '../ids.js';
 import {
   type Command, type CommandOf, type Forwarded, type Offer, type OnCard, type OnQuestion, type Proposal, type Scope, type Thread, type Verdict, asksOf,
   connectionOf, joinableTurn, takesNews, untoldRoots,
@@ -7,16 +7,14 @@ import {
 import { BotError } from './error.js';
 import { BOTS, CARDS, CARD_ENDS, QUESTIONS, QUESTION_ENDS, ROOTS, ROUTINES, RULES, type Rows, THREADS, TURNS, TURN_ENDS, ruleKey } from './rows.js';
 
-/** A command that has the ids `Names` where the rules have the rows `Loaded`. */
-type Named<Kind extends Command['kind'], Loaded extends string, Names> = Omit<CommandOf<Kind>, Loaded> & Names;
-type InThread = { readonly thread: ThreadId };
-type OfBot = { readonly bot: CommandOf<'create_bot'>['bot'] };
+/** The {@link Command} of one kind, with the ids `Ids` in the place of the rows `Loaded`. */
+export type CommandById<Kind extends Command['kind'], Loaded extends string, Ids> = Omit<CommandOf<Kind>, Loaded> & Ids;
 
-/** A step of a card. `new` is the turn that tells the Bot, if the card ends now. */
-type CardStep<Kind extends OnCard['kind']> = Omit<Extract<OnCard, { readonly kind: Kind }>, 'kind' | 'rule' | 'end'>
+/** A step of the card with this id. `new` is the turn that tells the Bot, if the card ends now. */
+export type CardStepById<Kind extends OnCard['kind']> = Omit<Extract<OnCard, { readonly kind: Kind }>, 'kind' | 'rule' | 'end'>
   & { readonly card: CardId; readonly new: TurnId };
-/** The same for a question, where `new` is the turn that brings the answer. */
-type QuestionStep<Kind extends OnQuestion['kind']> = Omit<Extract<OnQuestion, { readonly kind: Kind }>, 'kind' | 'end'>
+/** A step of the question with this id, where `new` is the turn that brings the answer. */
+export type QuestionStepById<Kind extends OnQuestion['kind']> = Omit<Extract<OnQuestion, { readonly kind: Kind }>, 'kind' | 'end'>
   & { readonly question: QuestionId; readonly new: TurnId };
 
 /**
@@ -25,35 +23,35 @@ type QuestionStep<Kind extends OnQuestion['kind']> = Omit<Extract<OnQuestion, { 
  */
 export type Intent =
   | CommandOf<'create_bot'>
-  | Named<'set_standing', 'bot', OfBot>
-  | Named<'set_mode', 'bot', OfBot>
-  | Named<'open_thread', 'bot', OfBot>
-  | Named<'send', 'bot' | 'thread' | 'joinable', InThread>
-  | Named<'trigger', 'bot' | 'thread', InThread>
-  | Named<'dream', 'bot' | 'thread', InThread>
-  | Named<'forward', 'bot' | 'thread' | 'what', InThread & { readonly what: PassOn }>
+  | CommandById<'set_standing', 'bot', { readonly bot: BotId }>
+  | CommandById<'set_mode', 'bot', { readonly bot: BotId }>
+  | CommandById<'open_thread', 'bot', { readonly bot: BotId }>
+  | CommandById<'send', 'bot' | 'thread' | 'joinable', { readonly thread: ThreadId }>
+  | CommandById<'trigger', 'bot' | 'thread', { readonly thread: ThreadId }>
+  | CommandById<'dream', 'bot' | 'thread', { readonly thread: ThreadId }>
+  | CommandById<'forward', 'bot' | 'thread' | 'what', { readonly thread: ThreadId; readonly what: PassOn }>
   /** When a turn that waits takes the news, `new` stays unused. */
-  | Named<'report', 'bot' | 'main' | 'root' | 'waiting', { readonly root: TurnId }>
-  | Named<'withdraw', 'bot' | 'thread', InThread>
-  | Named<'block', 'thread' | 'roots', InThread>
-  | Named<'cancel_turn', 'thread' | 'roots' | 'end', InThread>
-  | Named<'close_thread', 'thread' | 'roots' | 'routine', InThread>
-  | Named<'close_idle_thread', 'thread', InThread>
-  | Named<'reopen_thread', 'thread', InThread>
-  | Named<'clear_context', 'thread', InThread>
-  | Named<'rename_thread', 'thread', InThread>
-  | Named<'view_thread', 'thread', InThread>
-  | Named<'review_thread', 'thread', InThread>
-  | Named<'set_limits', 'root', { readonly root: TurnId }>
-  | Named<'allow', 'rule', unknown>
+  | CommandById<'report', 'bot' | 'main' | 'root' | 'waiting', { readonly root: TurnId }>
+  | CommandById<'withdraw', 'bot' | 'thread', { readonly thread: ThreadId }>
+  | CommandById<'block', 'thread' | 'roots', { readonly thread: ThreadId }>
+  | CommandById<'cancel_turn', 'thread' | 'roots' | 'end', { readonly thread: ThreadId }>
+  | CommandById<'close_thread', 'thread' | 'roots' | 'routine', { readonly thread: ThreadId }>
+  | CommandById<'close_idle_thread', 'thread', { readonly thread: ThreadId }>
+  | CommandById<'reopen_thread', 'thread', { readonly thread: ThreadId }>
+  | CommandById<'clear_context', 'thread', { readonly thread: ThreadId }>
+  | CommandById<'rename_thread', 'thread', { readonly thread: ThreadId }>
+  | CommandById<'view_thread', 'thread', { readonly thread: ThreadId }>
+  | CommandById<'review_thread', 'thread', { readonly thread: ThreadId }>
+  | CommandById<'set_limits', 'root', { readonly root: TurnId }>
+  | CommandById<'allow', 'rule', unknown>
   | { readonly kind: 'revoke'; readonly by: PersonId; readonly scope: Scope; readonly action: string; readonly connection: string | null }
-  | { readonly kind: 'decide_card' } & CardStep<'decide'>
-  | { readonly kind: 'end_action' } & CardStep<'end'>
-  | { readonly kind: 'lose_action' } & CardStep<'lose'>
-  | { readonly kind: 'cancel_action' } & CardStep<'cancel'>
-  | { readonly kind: 'expire_card' } & CardStep<'expire'>
-  | { readonly kind: 'answer' } & QuestionStep<'answer'>
-  | { readonly kind: 'expire_question' } & QuestionStep<'expire'>;
+  | { readonly kind: 'decide_card' } & CardStepById<'decide'>
+  | { readonly kind: 'end_action' } & CardStepById<'end'>
+  | { readonly kind: 'lose_action' } & CardStepById<'lose'>
+  | { readonly kind: 'cancel_action' } & CardStepById<'cancel'>
+  | { readonly kind: 'expire_card' } & CardStepById<'expire'>
+  | { readonly kind: 'answer' } & QuestionStepById<'answer'>
+  | { readonly kind: 'expire_question' } & QuestionStepById<'expire'>;
 
 /** What the owner passes on, by the turn that said it. See {@link Forwarded}. */
 export type PassOn =
@@ -63,7 +61,7 @@ export type PassOn =
   | { readonly kind: 'reply'; readonly turn: TurnId; readonly text: string };
 
 /** Claims the action of an approved card. */
-export interface Act {
+export interface ActionToClaim {
   readonly card: CardId;
   /** The turn that tells the Bot when the action cannot start. */
   readonly new: TurnId;
@@ -173,7 +171,7 @@ export async function commandOf(rows: Rows, intent: Intent, now: number): Promis
 }
 
 /** The command that claims an action, with the rule that approved it, when a rule did. */
-export async function claimOf(rows: Rows, act: Act): Promise<CommandOf<'card'>> {
+export async function claimOf(rows: Rows, act: ActionToClaim): Promise<CommandOf<'card'>> {
   const on = await cardIn(rows, act);
   const { proposal, about } = on.card;
   const ask = asksOf(on.thread).find(ask => ask.kind === 'card' && ask.card === act.card);

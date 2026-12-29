@@ -6,8 +6,9 @@ import {
   ACTIVE_THREADS_MAX, type About, type Bot, type Card, type CardEnd, type Decision, type Effect, type Full, type Lane, type OpenRoutines, type Question,
   type QuestionEnd, type Reactions, type Receipt, type Root, type Routine, type Row, type RowTypes, type Rule, type Scope, type Slots, type SlotsOf,
   type Thread, type Turn, type TurnEnd, NOTHING_LIVE, asksOf, cardDueAt, connectionOf, isActive, isAllowed, isMain, isOpen, mayCloseAt, movedAt, newSlots,
-  nextTurn, queueOf, questionDueAt, reviewOf, slotsKey, threadStatus, turnImages,
+  nextTurn, queueOf, questionDueAt, reviewOf, threadStatus, turnImages,
 } from '../rules/index.js';
+import { slotsKey } from '../rules/slots.js';
 import { BotError } from './error.js';
 import { type Table, change, load } from './table.js';
 
