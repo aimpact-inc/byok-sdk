@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import { EventEmitter, once } from 'node:events';
 import os from 'node:os';
 import path from 'node:path';
@@ -711,6 +711,29 @@ describe('desktop Host composition', () => {
     // A Host that no longer lists this device refuses the pairing; nothing re-pairs, and the window offers Start fresh.
     await rm(path.join(root, 'home', 'host', 'host.sqlite'));
     expect(await stoppedState(config)).toEqual({ state: 'stopped', pid: process.pid, storeRefused: true, reason: 'Pairing with the embedded server refused: device_unknown' });
+  });
+
+  describe('on the data of 0.57', () => {
+    /** The login of the fixture is in no keychain, so a Host that has taken the data over stops at the pairing. */
+    const from057 = async (versionsOn057: readonly string[]) => {
+      await makeRoot();
+      await cp(fileURLToPath(new URL('./upgrade/fixtures/0.57.1/', import.meta.url)), root, { recursive: true });
+      useFakeRuntimeAdapters();
+      return composeHost({ ...options(), productId: 'desktop-test', storeDir: path.join(root, 'sdk'), hostStorageRoot: root, versionsOn057 });
+    };
+    const storeFile = () => path.join(root, 'host', 'store.sqlite');
+
+    it('takes them over before it opens a store', async () => {
+      await expect(from057(['0.1.0'])).rejects.toMatchObject({ name: 'HostEnrollmentRefusedError', reason: 're_pair_required' });
+      expect(await inspectHostStore(storeFile())).toMatchObject({ verdict: 'accepted' });
+      expect(await readdir(path.join(root, 'host', 'snapshots'))).toEqual(['0.1.0']);
+    });
+
+    it('refuses them when nobody could go back', async () => {
+      const before = await readFile(fileURLToPath(new URL('./upgrade/fixtures/0.57.1/host/store.sqlite', import.meta.url)));
+      await expect(from057([])).rejects.toMatchObject({ name: 'HostStoreRefusedError' });
+      expect(await readFile(storeFile())).toEqual(before);
+    });
   });
 
   it('persists MCP changes after SDK validation, rolls back failed writes, and reloads the Host file', { timeout: 120_000 }, async () => {

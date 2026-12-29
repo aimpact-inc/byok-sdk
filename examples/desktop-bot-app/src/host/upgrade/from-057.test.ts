@@ -204,7 +204,8 @@ describe('the Bots of 0.57', () => {
     expect(bots.filter(({ archived }) => !archived).map(({ id, name }) => [id, name])).toEqual([['main', 'Ada'], ['writer', 'Writer']]);
     const thread = mainThread(botId('main'));
     expect((await service.view({ botId: 'main', threadId: thread })).thread?.items).toEqual([]);
-    expect((await stage.host.views.bots(stage.host.tenant, 'owner' as never, BigInt(stage.now))).items.map(({ bot }) => bot.mode)).toEqual(['observe', 'observe']);
+    expect((await stage.host.views.bots(stage.host.tenant, 'owner' as never, BigInt(stage.now))).items
+      .filter(({ bot }) => bot.standing !== 'archived').map(({ bot }) => bot.mode)).toEqual(['observe', 'observe']);
 
     await stage.changed();
     stage.store.saveBot({ ...stage.store.bot('main')!, model: 'claude' });
@@ -225,8 +226,7 @@ describe('the Bots of 0.57', () => {
     }
   });
 
-  // `BotRoster.repair` does not make an archived Bot in the Host, so the Host does not know the thread of its artifacts.
-  it.fails('show what an archived Bot made', async () => {
+  it('show what an archived Bot made', async () => {
     expect((await service.library({ botId: 'retired' })).threads.flatMap(({ artifacts }) => artifacts)).toHaveLength(2);
   });
 });
