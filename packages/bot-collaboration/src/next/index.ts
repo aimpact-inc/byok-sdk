@@ -19,6 +19,10 @@ export { Dreaming } from './dream.js';
 export type { FailedRoutine, NewRoutine, RoutineChange } from './routine.js';
 export { Routines } from './routine.js';
 export type {
+  Allowed, DueDelivery, Found, HeardMessage, Incoming, MessagingOptions, Outgoing, Platform, ReplyToken, Sent, To,
+} from './messaging/index.js';
+export { Messaging, MessagingError } from './messaging/index.js';
+export type {
   BotView, CardView, Cursor, Known, Listed, Located, Page, PageOf, QuestionView, RoutineView, ThreadView, TurnView, Which,
 } from './views.js';
 export { PAGE_MAX, UNCLEAR_MS, Views, WORDS_MAX } from './views.js';

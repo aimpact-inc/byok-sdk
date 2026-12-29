@@ -10,15 +10,13 @@ import type { TenantId } from '@byok-sdk/kernel';
 import { type Clock, RUN_STORE_MAX_CONFLICTS, type RowChange, type RunStore, StoreConflictError } from '@byok-sdk/store';
 import { name } from '../content/index.js';
 import { type CardId, type TurnId, cardId, claimId, turnId } from '../ids.js';
+import { SEND, endedSend } from '../messaging/out.js';
 import { type ActionReport, type Step, asksOf, connectionOf } from '../rules/index.js';
 import { BotError, type Bots, endOfAction } from '../store/index.js';
 import { kindOf, offeredAction } from './ear.js';
 
 /** How long an action waits that cannot start, for example because its account is gone. */
 const PAUSE_MS = 10n * 60n * 1000n;
-
-/** The action that sends a message on a chat platform. No Bot can propose it, and what it sends has no card. */
-export const SEND = 'channel/send';
 
 /** A card whose action has to start. See `Turns.act`. */
 export interface Approved {
@@ -124,11 +122,4 @@ function reportOf(ending: Ending): ActionReport {
     case 'not_done': return { kind: 'failed', error: ending.why };
     case 'unknown': return { kind: 'not_found_out' };
   }
-}
-
-/** Rows of a message to the owner whose action {@link SEND} ended, for the commit of the receipt. */
-export async function endedSend(
-  _store: RunStore, _tenant: TenantId, _request: Request, _ending: Ending, _now: bigint,
-): Promise<readonly RowChange[]> {
-  return [];
 }

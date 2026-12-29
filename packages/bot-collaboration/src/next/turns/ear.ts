@@ -5,6 +5,7 @@ import type { TenantId } from '@byok-sdk/kernel';
 import type { RowChange, RunStore } from '@byok-sdk/store';
 import type { Envelope, TaskFailure, TerminalInferenceUsage } from '@byok-sdk/wire';
 import { type Asked, type Proposed, data, digestOf, readAnswer } from '../content/index.js';
+import { messagesOf } from '../messaging/out.js';
 import {
   type ActionKind, DEFAULT_LIMITS, type Failure, type NewAsk, type Outcome, type Row, type Target, type Thread, type Usage, isDream,
 } from '../rules/index.js';
@@ -235,7 +236,7 @@ async function beside(ended: Ended, heard: Heard | null, made: readonly Row[]): 
     const read = told?.value.turn === turn.id ? told.value.news : [];
     rows.push(await newsAfter(store, tenant, thread.id, read, news));
   }
-  rows.push(...await queueOf(ended, text, made));
+  rows.push(...await messagesOf(ended, text, made));
   return rows.filter(row => row !== null);
 }
 
@@ -263,12 +264,4 @@ async function homeAfter(ended: Ended): Promise<RowChange | null> {
   if (said?.type !== 'task.complete') return null;
   const given = await Home.load(store, tenant, ended.running.device, ended.bot.id);
   return given && given.home.afterRun(given.check, (await offerOf(ended)).agentRef, said.payload.agentHomeProjection, now);
-}
-
-/**
- * Rows of the messages to the owner on a chat platform, for the commit that ends a turn. `text` is the answer of the
- * turn, and `made` are the rows of the decision that ended it: see `contentsOf`.
- */
-export async function queueOf(_ended: Ended, _text: string | null, _made: readonly Row[]): Promise<readonly RowChange[]> {
-  return [];
 }

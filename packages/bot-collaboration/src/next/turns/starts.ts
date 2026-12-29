@@ -7,11 +7,11 @@ import {
   type Opening, OfferError, type Proposable, digestOf, freezeOpening, introduction, makeOffer, memoryOf, messageOf, name, openingDigest,
 } from '../content/index.js';
 import type { ThreadId } from '../ids.js';
+import { SEND, blockedMessage } from '../messaging/out.js';
 import { type Full, type Queued, type Thread, type Turn, isDream, isMain, nextTurn, turnImages } from '../rules/index.js';
 import { BotError, type Bots, type Profile } from '../store/index.js';
 import { TURNS } from '../store/rows.js';
 import { change, load } from '../store/table.js';
-import { SEND } from './acts.js';
 import { type Context, contextOf, requestIn, stateOf } from './context.js';
 import { offeredAction } from './ear.js';
 import { type Night, nightOf } from './night.js';
@@ -156,7 +156,7 @@ export class Starts {
       wait: BigInt(place.waitMs),
       basis,
       beside: [...message.beside, ...night?.started ?? []],
-      exhausted: async () => [],
+      exhausted: async before => isDream(turn) ? [] : blockedMessage(this.#bots.store, tenant, before, turn, 'budget_exhausted', Number(now)),
     }, plan => ({
       offer: makeOffer(frozen, { plan, earlier: context.earlier, message: message.text(request, plan.kind === 'fresh'), images: turnImages(turn) }, envelope),
       ...(egress ? { messageContext: egress.context } : {}),
@@ -222,11 +222,15 @@ export class Starts {
   /** The turn waits for the owner. A night does not: nobody has to act for it, so it ends. */
   async #giveUp({ tenant, thread, turn, turnRevision, now, basis }: Next, reason: string, night: Night | null): Promise<void> {
     const of = { thread: thread.id, turn: turn.id };
-    await this.#bots.execute(tenant, {
-      basis: [...basis, { area: TURNS.area, key: turn.id, revision: turnRevision }],
-      beside: night?.skipped ?? [],
-      intent: isDream(turn) ? { kind: 'cancel_turn', ...of } : { kind: 'block', ...of, reason },
-    }, now);
+    const read = [...basis, { area: TURNS.area, key: turn.id, revision: turnRevision }];
+    if (isDream(turn)) {
+      await this.#bots.execute(tenant, { basis: read, beside: night?.skipped ?? [], intent: { kind: 'cancel_turn', ...of } }, now);
+      return;
+    }
+    const message = await blockedMessage(this.#bots.store, tenant, thread, turn, 'no_offer', Number(now));
+    // Another Host can block the turn at the same time, and then the message is there.
+    const isNew = message.map(({ area, key }) => ({ area, key, revision: null }));
+    await this.#bots.execute(tenant, { basis: [...read, ...isNew], beside: message, intent: { kind: 'block', ...of, reason } }, now);
   }
 }
 
