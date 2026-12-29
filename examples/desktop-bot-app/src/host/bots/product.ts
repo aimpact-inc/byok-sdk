@@ -1,16 +1,16 @@
 /** Where the turns of the Bots run and what they can use: the answers of the desktop to the Host. */
 import {
   type BotId, type Choice, type DreamPlacement, type MessageEgress, type Model, type OutcomeOffer, type Place, type Placed, type Product, Reader,
-  type ThreadId, botId,
+  type ThreadId, Views, botId,
 } from '@byok-sdk/bot-collaboration/next';
-import { DEFAULT_LIMITS, type Limits, type Root, type Spent, type Thread, isMain, nextTurn, queueOf, spentBy } from '@byok-sdk/bot-collaboration/next/rules';
+import { DEFAULT_LIMITS, type Limits, type Root, type Spent, type Thread, isMain, nextTurn, spentBy } from '@byok-sdk/bot-collaboration/next/rules';
 import { type TenantId, hash, installationId } from '@byok-sdk/kernel';
 import type { RowCheck } from '@byok-sdk/store';
 import { AGENT_EGRESS_POLICY, type ModelCatalog } from '../conversation/catalog.ts';
 import type { HostStore } from '../store/store.ts';
 import type { BotRow } from '../store/types.ts';
 import type { Offer } from './action-registry.ts';
-import { type TopicSpend, purposeOf, topicThread } from './contract.ts';
+import { OWNER, type TopicSpend, purposeOf, topicThread } from './contract.ts';
 import { type BotModels, type Providers, type RuntimeAccess, type Usable, type WhyNot, accountFor, canResume, signInOf } from './providers.ts';
 import { type HostRows, STAMP, again } from './rows.ts';
 
@@ -38,7 +38,7 @@ export interface ToolSwitches {
 
 export interface DesktopProductOptions {
   readonly rows: HostRows;
-  readonly store: Pick<HostStore, 'bot' | 'topic' | 'topicBots' | 'loggedRoots'>;
+  readonly store: Pick<HostStore, 'bot' | 'topic' | 'topicBots' | 'loggedRoots' | 'firstUnlogged'>;
   readonly providers: Providers;
   readonly catalog: () => ModelCatalog;
   readonly runtime: RuntimeAccess;
@@ -232,16 +232,20 @@ class TopicSpending implements TopicSpend {
     return { ...DEFAULT_LIMITS, tokens: Math.max(0, budget - sumOf(others, this.options.now()).tokens) };
   }
 
-  /** Those of the turns that ended are in the turn log, and the others in their threads. */
+  /** The turn log has those of the turns that all listeners have heard of. The Host has the others. */
   async #roots(topic: string): Promise<readonly Root[]> {
     const { rows, store } = this.options;
     const reader = new Reader(rows.store);
+    const views = new Views(rows.store);
     const threads: ThreadId[] = store.topicBots(topic).map(({ botId: bot }) => topicThread(topic, botId(bot)));
     const ids = new Set(store.loggedRoots(threads));
     for (const id of threads) {
-      const thread = await reader.thread(rows.tenant, id);
-      if (thread === null) continue;
-      for (const { root } of [...queueOf(thread), ...(thread.running ? [thread.running] : [])]) ids.add(root);
+      if (await reader.thread(rows.tenant, id) === null) continue;
+      for (let which: Parameters<Views['turns']>[3] | null = { after: store.firstUnlogged(id) - 1 }; which !== null;) {
+        const page: Awaited<ReturnType<Views['turns']>> = await views.turns(rows.tenant, OWNER, id, which);
+        for (const { turn } of page.items) ids.add(turn.root);
+        which = page.next;
+      }
     }
     const roots = await Promise.all([...ids].map(id => reader.root(rows.tenant, id as Root['id'])));
     return roots.filter(root => root !== null);

@@ -34,7 +34,7 @@ const URL_OF_HOST = 'http://127.0.0.1:1';
 
 const CAPABILITIES = [
   'agent-home-contract', 'agent-egress-policy', 'agent-egress-reliable-ack', 'agent-egress-fresh-session', 'agent-home-readers', 'agent-memory-selection',
-  'agent-home-projection', 'agent-message-egress', 'input-images', 'skill-selection', 'runtime-accounts', 'effort-target-selection',
+  'agent-home-projection', 'agent-message-egress', 'input-images', 'skill-selection', 'toolset-selection', 'runtime-accounts', 'effort-target-selection',
 ];
 
 /** A runtime that has every ability of a real one. `agy` never asks, so it needs the permission to run without asking. */

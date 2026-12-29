@@ -10,7 +10,7 @@
  * has an id that follows from its post, so sending a post again never starts it twice.
  */
 import { type BotId, type Page, type ThreadId, type TurnView, type Which, botId, turnId } from '@byok-sdk/bot-collaboration/next';
-import { DIRECT_OWNER, type Thread, queueOf, spentBy, threadStatus, toTitle } from '@byok-sdk/bot-collaboration/next/rules';
+import { DIRECT_OWNER, type Thread, threadStatus, toTitle } from '@byok-sdk/bot-collaboration/next/rules';
 import type { MethodHandlers } from '../../bridge/domain.ts';
 import type { ChannelMethods } from '../../bridge/domains/channel.ts';
 import type { TopicMethods } from '../../bridge/domains/topic.ts';
@@ -143,7 +143,7 @@ export class TopicService {
     const items: TopicNeedsYou[] = [];
     for (const topic of this.#store.liveTopics()) {
       if (topic.budget === null) continue;
-      const budget = topicBudgetView(topic, await this.#spentOn(topic.id));
+      const budget = topicBudgetView(topic, (await this.#spend.of(topic.id)).tokens);
       if (budget === null || !topicBudgetNeedsYou(budget.spent, budget.limit)) continue;
       const { at } = latestOf(this.#store.topicPosts(topic.id), await this.#repliesIn(topic.id));
       items.push({
@@ -252,7 +252,7 @@ export class TopicService {
     const bots = this.#store.topicBots(id).map(row => row.botId);
     const statuses: ThreadStatus[] = [];
     if (!archived) for (const bot of bots) statuses.push((await this.#statusOf(id, bot, picture)).status);
-    const budget = topic.budget === null ? null : topicBudgetView(topic, await this.#spentOn(id));
+    const budget = topic.budget === null ? null : topicBudgetView(topic, (await this.#spend.of(id)).tokens);
     const isShort = !archived && budget !== null && topicBudgetNeedsYou(budget.spent, budget.limit);
     const { from, text, at } = latestOf(posts, replies);
     return {
@@ -458,7 +458,7 @@ export class TopicService {
       for (const target of post.targets) {
         if (!this.#isLive(target) || await bots.turn(tenant, turnOfPost(post.actionId, target)) !== null) continue;
         const { budget } = this.#store.topic(topicId);
-        if (budget !== null && topicBudgetExhausted(await this.#spentOn(topicId), budget)) return false;
+        if (budget !== null && topicBudgetExhausted((await this.#spend.of(topicId)).tokens, budget)) return false;
         if (!this.#isOpen(topicId)) return false;
         this.#store.joinTopic(topicId, target, post.author);
         await this.#send(this.#store.topic(topicId), post, botId(target));
@@ -602,28 +602,6 @@ export class TopicService {
       if (!thread || !last || last.seen || !replies.some(reply => reply.turn === last.turn)) continue;
       await this.#host.command({ intent: { kind: 'view_thread', thread: thread.id, result: last.turn } });
     }
-  }
-
-  /**
-   * The tokens that the topic has used. `TopicSpend` reads the turn log, which takes a turn only when this has heard its
-   * end. So the work of such a turn is added here, or else the call that it makes would not see what it has cost.
-   */
-  async #spentOn(topicId: string): Promise<number> {
-    const { tenant, turns: { bots }, now } = this.#host;
-    const threads = this.#store.topicBots(topicId).map(({ botId: bot }) => topicThread(topicId, botId(bot)));
-    let { tokens } = await this.#spend.of(topicId);
-    const counted = new Set<string>(this.#store.loggedRoots(threads));
-    for (const id of threads) {
-      const thread = await bots.thread(tenant, id);
-      if (thread !== null) for (const { root } of [...queueOf(thread), ...(thread.running ? [thread.running] : [])]) counted.add(root);
-    }
-    for (const { turn, end } of [...(await this.#turnsIn(topicId)).values()].flat()) {
-      if (end === null || counted.has(turn.root)) continue;
-      counted.add(turn.root);
-      const root = await bots.root(tenant, turn.root);
-      if (root !== null) tokens += spentBy(root, Number(now())).tokens;
-    }
-    return tokens;
   }
 
   /** One thing after the other for each topic, so that no post goes out twice and no limit is passed by two at once. */

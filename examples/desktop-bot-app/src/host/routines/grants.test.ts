@@ -32,19 +32,16 @@ let handlers: ReturnType<typeof routineHandlers>;
 let grants: RoutineGrants;
 let evidence: () => ReadOperationRuntimeEvidence;
 let decisions: ReturnType<typeof toolDecisionStore>;
-/** What every Bot may use. The device of the stage takes no work with such tools, so only the grants hear of it. */
-let toolsets: readonly string[];
 
 beforeEach(async () => {
   stage = await BotsStage.open();
-  await stage.bot('crm', { name: 'CRM' });
-  await stage.bot('other', { name: 'Other' });
+  await stage.bot('crm', { name: 'CRM', toolsets: [READ.extensionId] });
+  await stage.bot('other', { name: 'Other', toolsets: [READ.extensionId] });
   const { host: { routines, tenant } } = stage;
   await routines.create(tenant, OWNER, { id: ROUTINE, bot: CRM, schedule: MONDAY, prompt: 'Check the renewals' }, BigInt(stage.now));
   stage.clock.advance(1);
   await routines.create(tenant, OWNER, { id: SECOND, bot: CRM, schedule: TUESDAY, prompt: 'Check them again' }, BigInt(stage.now));
   await routines.create(tenant, OWNER, { id: FOREIGN, bot: OTHER, schedule: MONDAY, prompt: 'Look around' }, BigInt(stage.now));
-  toolsets = ['example-renewals'];
   evidence = () => EVIDENCE;
   decisions = toolDecisionStore({});
   open();
@@ -54,11 +51,7 @@ afterEach(() => stage.dispose());
 function open(more: Partial<RoutineGrantsOptions> = {}): void {
   const { store, host, callers } = stage;
   grants = new RoutineGrants({
-    store: {
-      bots: () => store.bots().map(bot => ({ ...bot, toolsets: [...toolsets] })),
-      routineGrant: (...of) => store.routineGrant(...of), routineGrants: (...of) => store.routineGrants(...of), setRoutineGrant: wanted => store.setRoutineGrant(wanted),
-    },
-    host, callers, productToolsetSpecs: productToolsets, productToolsets: productToolsetPolicy(productToolsets, []), toolDecisions: decisions,
+    store, host, callers, productToolsetSpecs: productToolsets, productToolsets: productToolsetPolicy(productToolsets, []), toolDecisions: decisions,
     confirmableActions: [{
       ...{ extensionId: WRITE.extensionId, id: WRITE.operationId, action: 'example-renewals/save_report_local' },
       title: 'Save the report', risk: 'medium', effect: 'write', recovery: 'read-back',
@@ -191,7 +184,7 @@ describe('a permission of a routine', () => {
     }
     evidence = () => EVIDENCE;
     expect(await calls()).toEqual({ decision: 'allow' });
-    toolsets = [];
+    await stage.bot('crm', { toolsets: [] });
     expect(await dryRun()).toMatchObject({ allowed: false, denialCode: 'toolset_not_attached' });
   });
 
