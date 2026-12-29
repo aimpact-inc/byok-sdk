@@ -1,7 +1,7 @@
 /**
- * #654 §9.2: the Host compares two sealed submissions by their comparison
- * projection, not by their bytes. A sender may seal the same content again,
- * with a new salt and nonce, when it retries. The projection keeps every
+ * #654 §9.2: the Host compares two sealed steers by their comparison
+ * projection, not by their bytes. A sender may seal the same steer again,
+ * with a new salt and nonce, when it retries. An offer has to repeat its bytes. The projection keeps every
  * plaintext field and the stable outer fields of `sealed`. It drops `salt`,
  * `nonce`, `sig`, `ciphertext`, `ciphertextRef` and `sender`. The content MAC binds
  * the scope, the epoch, the category, the family, the identity and the

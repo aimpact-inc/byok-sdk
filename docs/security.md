@@ -1019,7 +1019,7 @@ Each sealed task still shows the Host this plaintext:
 
 `contentMac` is keyed with the scope key, and the ciphertext SHA-256 is a digest of ciphertext.
 So neither lets the Host confirm a guess about the content.
-The Host can only tell whether two submits of the same identity sealed the same content (#654 design §9.1).
+The Host can only tell whether two sealings of the same identity have the same content (#654 design §9.1).
 
 Sealing does not protect against:
 
@@ -1036,10 +1036,11 @@ Sealing does not protect against:
 Nothing on a hosted Host runs on its own: the Host calls these on a timer ([runbook](../deploy/runbooks/cloud-cleanup.md)).
 `openEmbeddedHost` has the timer.
 
-- **`Runs.clean(keepMs, now)`** removes the content of the runs of all tenants that ended at least `keepMs` ago. The product chooses `keepMs`, at least 7 days. The request, the last message of the device, the Agent message, the steers and every reason go, and the run lets go of its objects.
-- **What stays of a run** is its id, device and Agent, its times, how it ended without a reason, the SHA-256 of its request and of its result, and rows without a body in the place of its messages. A person who can read the database can confirm a guessed request with the digest. The Host needs it: a repeated submission is a replay, and a late report of the device stores nothing. The hosted design accepts the trade-off (`docs/adr/ADR-0045-hosted-wire-e2ee.md` §11.3).
+- **`Runs.clean(keepMs, now)`** removes the content of the runs of all tenants that ended at least `keepMs` ago. The product chooses `keepMs`, at least 7 days. The request, the last message of the device, the Agent message, the text of the steers, and the reasons of the run and its attempts go, and the run lets go of its objects.
+- **The questions and answers of approvals** go earlier, when their attempt ends or is cancelled.
+- **What stays of a run** is its id, device and Agent, its times, how it ended without a reason, the SHA-256 of its request and of its result, rows without a body in the place of its messages, and for each steer that the device refused the reason that the device gave, with its time. A person who can read the database can confirm a guessed request with the digest. The Host needs it: a repeated submission is a replay, and a late report of the device stores nothing. The hosted design accepts the trade-off (`docs/adr/ADR-0045-hosted-wire-e2ee.md` §11.3).
 - **`Runs.prunePreparations(keepMs, now)`** removes the content of prepared inputs, in all tenants.
-- **Messages for a device** (`mailbox`) go when the device has them, and with their run. They name rows. Only a cancellation carries text of its own, its reason.
+- **Messages for a device** (`mailbox`) that are about no run, such as the text of a home, go when the device acknowledges them. Those about a run, such as its offer, its cancellation, a steer or an answer to an approval, stay after that, until the content of the run goes. They name rows. Only a cancellation carries text of its own, its reason.
 - **Drafts** go at the terminal of their task, and otherwise 10 minutes after their last write with the next maintenance.
 - **R2.** `App.runMaintenance` deletes an object that nothing has named for 1 day (`objectOrphanGraceMs`). The run holds its instruction, its images, its sealed content and the files that its result names in `artifactRefs` until its content is removed. An upload that nothing names goes about 1 day later. An object that two runs name stays until both let go of it.
 - **Receipts.** The receipts of a finished pairing and of a scope shred never go on their own.
