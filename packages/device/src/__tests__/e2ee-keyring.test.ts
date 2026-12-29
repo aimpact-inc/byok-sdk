@@ -572,7 +572,7 @@ describe('device member keyring rotation (E2d-4)', () => {
     await keyring.catchUp();
     const [left, right] = await Promise.all([keyring.sealingKey('scope-a', 1), keyring.sealingKey('scope-a', 1)]);
     expect(server.e2ee.devicePuts).toHaveLength(1);
-    expect(left).toEqual(right);
+    expect(await named(left)).toEqual(await named(right));
     expect(left!.scopeKey).not.toBe(right!.scopeKey);
   });
 
