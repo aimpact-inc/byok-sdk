@@ -230,6 +230,14 @@ export class App {
     return devices.map((device) => toMachineInfo(device, presence.get(device.deviceId)));
   }
 
+  /**
+   * An address where anybody can read the bytes of a blob for a short time. `null` when the tenant has
+   * no such blob. The caller decides who may ask for it.
+   */
+  async blobUrl(tenant: TenantId, blobId: string): Promise<string | null> {
+    return await this.#options.stores.blobs.getDownloadUrl(tenant, blobId) ?? null;
+  }
+
   /** What devices said about themselves. It gives no rights, and says nothing about work. */
   listPresence(tenant: TenantId): Promise<readonly PresenceHint[]> {
     return this.#options.core.presence.list(tenant);

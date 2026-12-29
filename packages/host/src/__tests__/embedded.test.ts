@@ -122,6 +122,9 @@ describe('openEmbeddedHost', () => {
     await open();
     const image = await host.uploadInputImage({ bytes: PNG, contentType: 'image/png' });
     expect(image).toMatchObject({ mediaType: 'image/png', blob: { size: PNG.byteLength } });
+    const { pathname, search } = new URL((await host.app.blobUrl(host.tenant, image.blob.blobId))!, 'http://host.test');
+    expect(new Uint8Array(await (await request(pathname + search)).arrayBuffer())).toEqual(PNG);
+    expect(await host.app.blobUrl('other' as never, image.blob.blobId)).toBeNull();
     await expect(host.uploadInputImage({ bytes: Uint8Array.from([1]), contentType: 'image/png' })).rejects.toMatchObject({ code: 'storage_integrity_mismatch' });
   });
 
