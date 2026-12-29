@@ -786,16 +786,11 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
       }
       if (admitted) qualify.push('packages/wire');
     }
-    // #3218: admit exactly cloud's experimental Topology H SaaS Host test entry
-    // until the release containing it becomes the comparison base.
-    const cloudExperimentalSaasHost = {
-      types: './dist/experimental/saas-host.d.ts',
-      import: './dist/experimental/saas-host.js',
-    };
-    if (path === 'packages/host/package.json'
-      && !Object.hasOwn(before.exports ?? {}, './experimental/saas-host')
-      && isDeepStrictEqual(after.exports?.['./experimental/saas-host'], cloudExperimentalSaasHost)) {
-      delete after.exports['./experimental/saas-host'];
+    // #3611: admit exactly the entry of the Host's extensions until the comparison base has it.
+    const hostExtensions = { types: './dist/extensions/index.d.ts', import: './dist/extensions/index.js' };
+    if (path === 'packages/host/package.json' && !Object.hasOwn(before.exports ?? {}, './extensions')
+      && isDeepStrictEqual(after.exports?.['./extensions'], hostExtensions)) {
+      delete after.exports['./extensions'];
       qualify.push('packages/host');
     }
   }

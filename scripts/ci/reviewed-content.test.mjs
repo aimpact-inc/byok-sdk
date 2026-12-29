@@ -789,28 +789,31 @@ test('#3166: protocol extension-preview, client @types/node, and hosted protocol
   assert.throws(() => selectImpact([hostedPath], f), /changes more than the reviewed fields/);
 });
 
-test('#3218: cloud admits only the exact experimental/saas-host export shape', t => {
+test('the Host may add exactly the ./extensions entry, and an entry that exists cannot change', t => {
   const f = fixture(t);
-  const cloudPath = 'packages/host/package.json';
-  const cloudBase = {
+  const path = 'packages/host/package.json';
+  const base = {
     name: '@byok-sdk/host',
-    version: '0.53.0',
+    version: '0.57.1',
     exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' }, './package.json': './package.json' },
   };
-  f.write(cloudPath, cloudBase);
-  rebase(f, 'before 3218 experimental saas-host');
+  const withEntry = value => ({ ...base, exports: { ...base.exports, './extensions': value } });
+  f.write(path, base);
+  rebase(f, 'before the extensions entry');
 
-  const entry = { types: './dist/experimental/saas-host.d.ts', import: './dist/experimental/saas-host.js' };
-  f.write(cloudPath, { ...cloudBase, exports: { ...cloudBase.exports, './experimental/saas-host': entry } });
-  assert.ok(selectImpact([cloudPath], f).dirs.includes('packages/host'));
-  for (const bad of [
-    { ...entry, import: './dist/experimental/other.js' },
-    { ...entry, types: './dist/other.d.ts' },
-    './dist/experimental/saas-host.js',
-  ]) {
-    f.write(cloudPath, { ...cloudBase, exports: { ...cloudBase.exports, './experimental/saas-host': bad } });
-    assert.throws(() => selectImpact([cloudPath], f), /changes more than the reviewed fields/);
+  const entry = { types: './dist/extensions/index.d.ts', import: './dist/extensions/index.js' };
+  f.write(path, withEntry(entry));
+  assert.ok(selectImpact([path], f).dirs.includes('packages/host'));
+  const refused = [{ ...entry, import: './dist/extensions/other.js' }, { ...entry, types: './dist/other.d.ts' }, './dist/extensions/index.js'];
+  for (const bad of refused) {
+    f.write(path, withEntry(bad));
+    assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
   }
+
+  f.write(path, withEntry(entry));
+  rebase(f, 'with the extensions entry');
+  f.write(path, withEntry(refused[0]));
+  assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
 });
 
 test('an SDK package may add exactly one ./internal entry, and no other manifest change comes with it', t => {
