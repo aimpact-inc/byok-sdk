@@ -14,8 +14,8 @@ import {
 import { generateEd25519KeyPair } from '@byok-sdk/wire/crypto';
 import { expect } from 'vitest';
 import {
-  type Answer, type Approved, type Call, type Choice, Ear, type Intent, type Model, type OutcomeOffer, type Place, type Placed, type Product, type Profile,
-  Turns, botId, personId, threadId, turnId,
+  type Answer, type Approved, type Call, type Choice, type DreamPlacement, Ear, type Intent, type Model, type OutcomeOffer, type Place, type Placed, type Product, type Profile,
+  type TurnId, Turns, botId, personId, threadId, turnId,
 } from '../../index.js';
 import { type Card, DEFAULT_LIMITS, type Replaced, type Reply, type Thread, asksOf } from '../../rules/index.js';
 
@@ -60,6 +60,8 @@ export interface Settings {
   mainTools: boolean;
   outcome: OutcomeOffer | null;
   message: AgentMessageServerContext | null;
+  /** What the product says about a night, by the last turn that an earlier one covered. `null`: it has no opinion. */
+  night: ((after: TurnId | null) => Omit<DreamPlacement, 'placed'>) | null;
   /** Happens once, at this moment. */
   readonly meanwhile: Partial<Record<Moment, () => Promise<unknown>>>;
 }
@@ -118,6 +120,11 @@ class TestProduct implements Product {
 
   mainUsesTaskTools(): boolean {
     return this.settings.mainTools;
+  }
+
+  get dreamPlacement(): Product['dreamPlacement'] {
+    const { night } = this.settings;
+    return night ? async (_tenant, _thread, after) => ({ placed: await this.place(), ...night(after) }) : undefined;
   }
 }
 
@@ -219,11 +226,12 @@ export const proposes = (account: string, draft: string) => ({
 });
 
 export class Stage {
-  readonly clock: ReturnType<typeof createMutableClock> = createMutableClock(new Date());
+  readonly clock: ReturnType<typeof createMutableClock>;
   readonly mails = new Mails();
   readonly settings: Settings = {
     nowhere: null, isDown: false, deviceLimit: 16, models: [{ id: 'fast', note: null }], withheld: [], replaces: null, account: 'a', skills: null,
-    toolsVersion: '1', actions: [SEND], mainTools: false, outcome: null, message: null, meanwhile: {},
+    toolsVersion: '1', actions: [SEND], mainTools: false, outcome: null, message: null, night: null,
+    meanwhile: {},
   };
   /** What the device does with an introduction. `null` when it never answers. */
   takes: AgentHomeProjectionCompletionRequest['outcome'] | null = 'applied';
@@ -239,9 +247,13 @@ export class Stage {
   /** The last delivery that the device read. */
   #cursor = 0;
 
-  /** The device cannot do what `without` names. */
-  static async open({ without = [] }: { readonly without?: readonly string[] } = {}): Promise<Stage> {
-    const stage = new Stage();
+  private constructor(start: Date) {
+    this.clock = createMutableClock(start);
+  }
+
+  /** The device cannot do what `without` names. It is `at` now. */
+  static async open({ without = [], at = new Date() }: { readonly without?: readonly string[]; readonly at?: Date } = {}): Promise<Stage> {
+    const stage = new Stage(at);
     await stage.#pair();
     await stage.connects({ without });
     await stage.restart();
