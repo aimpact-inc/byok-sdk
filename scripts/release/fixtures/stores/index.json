@@ -384,20 +384,17 @@
     "main": {
       "source": "workspace at 51f2297695a20c6f308d0106f88a1e58dd42bd64",
       "piDurable": "1.9.1",
-      "ledgerTenant": "store-fixture",
       "stores": {
         "server-sqlite": "main/server-sqlite.db",
         "client-journal": "main/daemon-store/daemon.db",
         "pi-durable": "main/daemon-store/durable-replicas/fixture/durable-fixture.sqlite",
-        "keys-profile-store": "main/keys-profile-store.db",
-        "bot-collaboration-ledger": "main/bot-collaboration-ledger.sqlite"
+        "keys-profile-store": "main/keys-profile-store.db"
       },
       "expected": {
         "server-sqlite": "accepted",
         "client-journal": "accepted",
         "pi-durable": "accepted",
-        "keys-profile-store": "accepted",
-        "bot-collaboration-ledger": "accepted"
+        "keys-profile-store": "accepted"
       }
     }
   }

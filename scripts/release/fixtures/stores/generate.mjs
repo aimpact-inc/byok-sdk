@@ -5,8 +5,7 @@
 // them for the first time: the embedded server SQLite store, a daemon store
 // directory (journal `daemon.db` plus one pi-durable replica under
 // `durable-replicas/`), the provider profile store, and an exported
-// bot-collaboration Host ledger. The workspace ledger
-// also holds a settled threaded Turn. A released build is
+// bot-collaboration Host ledger, which only the releases have. A released build is
 // installed from npm into a temporary directory; `main` is this workspace
 // (run `bun run build` first). Each store is then copied, switched to a
 // rollback journal and vacuumed with 512-byte pages, which keeps the files
@@ -16,7 +15,7 @@
 //   node scripts/release/fixtures/stores/generate.mjs [--release <version>]... [--main]
 // With no arguments it regenerates every release in RELEASES and `main`.
 // The repository ignores *.db and *.sqlite: add a new fixture with `git add -f`.
-// The package tests (server, keys, client, bot-collaboration) assert, for every fixture in
+// The package tests (host, device, cli) assert, for every fixture in
 // index.json, the verdict its authored `expected` map gives each store. A new
 // fixture has no `expected` map, so those tests fail until one is written.
 
@@ -73,7 +72,7 @@ function packageEntry(packageDir, subpath = '.') {
 }
 
 /** Open every store once with the build whose packages live in `dirs`, writing into `out`. */
-async function writeStores(dirs, out, seedMainTurn = false) {
+async function writeStores(dirs, out) {
   const hostNode = await import(packageEntry(dirs.host, dirs.hostNodeSubpath ?? '.').url);
   const device = await import(packageEntry(dirs.device).url);
   const profilesPkg = dirs.keys ? await import(packageEntry(dirs.keys).url) : device;
@@ -90,12 +89,8 @@ async function writeStores(dirs, out, seedMainTurn = false) {
   try {
     if (dirs.botCollaboration) {
       const botRoot = await import(packageEntry(dirs.botCollaboration).url);
-      const botNode = dirs.botCollaborationNodeSubpath
-        ? await import(packageEntry(dirs.botCollaboration, dirs.botCollaborationNodeSubpath).url)
-        : botRoot;
-      const { BotCollaboration } = botNode;
-      const { botLedgerOptions } = botRoot;
-      const { HostLedger } = await import(packageEntry(dirs.host, dirs.executionCoreSubpath ?? './execution-core').url);
+      const { BotCollaboration, botLedgerOptions } = botRoot;
+      const { HostLedger } = await import(packageEntry(dirs.host, './execution-core').url);
       const ledger = new HostLedger(file('bot-collaboration-ledger'), 'store-fixture', botLedgerOptions);
       let bot;
       try {
@@ -111,18 +106,6 @@ async function writeStores(dirs, out, seedMainTurn = false) {
             terminalProjection: { mode: 'result-document', contract: 'store-fixture-v1', schema: { type: 'object' } },
           } },
         });
-        if (seedMainTurn) {
-          const { stateOf } = await import(packageEntry(dirs.botCollaboration, './host-kit').url);
-          const { addTurn, stampTurnEnded } = await import(packageEntry(dirs.botCollaboration, './rules').url);
-          const threadId = bot.mainThreadId();
-          ledger.transaction(({ application }) => {
-            const state = stateOf(application);
-            const turn = addTurn(state, { id: 'fixture-turn', root: 'fixture-turn', botId: 'main', threadId,
-              source: 'user', request: 'Fixture request.', hop: 0, authority: 'owner' });
-            Object.assign(turn, { status: 'succeeded', conclusion: 'succeeded', reported: true });
-            stampTurnEnded(state, turn, 1_000_000);
-          });
-        }
         await bot.freezeForSwitch('fixture-device', 0);
         await bot.core.flushProjections(async () => {});
         await bot.exportForSwitch([{ deviceId: 'fixture-device', expectedRevision: 1 }]);
@@ -201,13 +184,10 @@ async function generateMain() {
     const versions = await writeStores({
       host: path.join(repoRoot, 'packages/host'),
       hostNodeSubpath: './node',
-      executionCoreSubpath: './node',
       device: path.join(repoRoot, 'packages/device'),
-      botCollaboration: path.join(repoRoot, 'packages/bot-collaboration'),
-      botCollaborationNodeSubpath: './node',
       piDurable: realpathSync(path.join(workerModules, '@earendil-works/pi-durable')),
       chord: realpathSync(path.join(workerModules, '@earendil-works/chord')),
-    }, scratch, true);
+    }, scratch);
     const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).trim();
     return finish('main', scratch, { source: `workspace at ${commit}`, ...versions });
   } finally {

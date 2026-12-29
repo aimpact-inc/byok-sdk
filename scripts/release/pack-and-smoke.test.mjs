@@ -192,9 +192,9 @@ test('release graph rejects dev-only declaration dependencies and off-train pack
       for (const name of ['README.md', 'LICENSE']) copy(`${directory}/${name}`);
       mkdirSync(path.join(root, directory, 'dist'));
     }
-    copy('packages/bot-collaboration/dist/store-compatibility.d.ts');
+    copy('packages/bot-collaboration/dist/dream.d.ts');
     if (referenceUndeclaredPkg) {
-      const declaration = path.join(root, 'packages/bot-collaboration/dist/store-compatibility.d.ts');
+      const declaration = path.join(root, 'packages/bot-collaboration/dist/dream.d.ts');
       const contents = readFileSync(declaration, 'utf8');
       assert.match(contents, /@byok-sdk\/store/);
       writeFileSync(declaration, contents.replace('@byok-sdk/store', '@byok-sdk/watch-worker'));
@@ -222,7 +222,7 @@ test('release graph rejects dev-only declaration dependencies and off-train pack
 
   const missingDep = runGraph(releaseVersion, undefined, true);
   assert.equal(missingDep.status, 1);
-  assert.match(missingDep.stderr, /store-compatibility\.d\.ts: @byok-sdk\/watch-worker is referenced by a published declaration but missing from dependencies or peerDependencies/);
+  assert.match(missingDep.stderr, /dream\.d\.ts: @byok-sdk\/watch-worker is referenced by a published declaration but missing from dependencies or peerDependencies/);
 
   const split = runGraph('0.13.1');
   assert.equal(split.status, 1);
