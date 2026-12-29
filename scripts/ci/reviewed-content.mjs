@@ -129,6 +129,10 @@ const K8_EXPORTS = Object.freeze({
   './testing/host': { types: './dist/testing-host.d.ts', import: './dist/testing-host.js' },
   './package.json': './package.json',
 });
+const K8_NEXT_EXPORTS = Object.freeze({
+  './next': { types: './dist/next/index.d.ts', import: './dist/next/index.js' },
+  './next/rules': { types: './dist/next/rules/index.d.ts', import: './dist/next/rules/index.js' },
+});
 const K8_SCRIPTS = Object.freeze({ build: 'tsup && tsc -p tsconfig.build.json', typecheck: 'tsc --noEmit', test: 'vitest run', clean: 'rm -rf dist' });
 const K8_CORE = '@byok-sdk/kernel';
 const K8_RUNTIME = Object.freeze({ '@byok-sdk/store': 'workspace:*', [K8_CORE]: 'workspace:*', '@byok-sdk/wire': 'workspace:*', '@byok-sdk/host': 'workspace:*' });
@@ -480,6 +484,13 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
       after = JSON.parse(readFileSync(resolve(cwd, path), 'utf8'));
     } catch (error) {
       throw new Error(`Reviewed CI mapping required: could not read ${path}`, { cause: error });
+    }
+    // #3612: admit exactly the entries of the new rules until they take the place of the old ones and these entries go.
+    if (before !== undefined) {
+      for (const [key, entry] of Object.entries(K8_NEXT_EXPORTS)) {
+        if (!Object.hasOwn(before.exports ?? {}, key) && isDeepStrictEqual(after.exports?.[key], entry)) delete after.exports[key];
+      }
+      if (isDeepStrictEqual(before, after)) return { dirs: [K8.dir] };
     }
     if (before?.name === K8.name && before.private !== true) {
       admitPrivateDistImports(before, after);

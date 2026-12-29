@@ -41,6 +41,14 @@
       "types": "./dist/testing-host.d.ts",
       "import": "./dist/testing-host.js"
     },
+    "./next": {
+      "types": "./dist/next/index.d.ts",
+      "import": "./dist/next/index.js"
+    },
+    "./next/rules": {
+      "types": "./dist/next/rules/index.d.ts",
+      "import": "./dist/next/rules/index.js"
+    },
     "./node": {
       "types": "./dist/node.d.ts",
       "import": "./dist/node.js"

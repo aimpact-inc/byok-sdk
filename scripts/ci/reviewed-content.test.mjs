@@ -816,6 +816,35 @@ test('the Host may add exactly the ./extensions entry, and an entry that exists 
   assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
 });
 
+test('the Bot package may add exactly the ./next and ./next/rules entries, and an entry that exists cannot change', t => {
+  const { f, dir, path, manifest: base } = k8Fixture(t);
+  const withEntries = entries => ({ ...base, exports: { ...base.exports, ...entries } });
+  f.write(path, base);
+  rebase(f, 'before the next entries');
+
+  const next = { types: './dist/next/index.d.ts', import: './dist/next/index.js' };
+  const rules = { types: './dist/next/rules/index.d.ts', import: './dist/next/rules/index.js' };
+  const entries = { './next': next, './next/rules': rules };
+  f.write(path, withEntries(entries));
+  assert.ok(selectImpact([path], f).dirs.includes(dir));
+  const refused = [
+    { ...entries, './next': { ...next, import: './dist/next/other.js' } }, { ...entries, './next/rules': { ...rules, types: './dist/other.d.ts' } },
+    { ...entries, './next': './dist/next/index.js' }, { ...entries, './next/turns': next },
+  ];
+  for (const bad of refused) {
+    f.write(path, withEntries(bad));
+    assert.throws(() => selectImpact([path], f), /unreviewed shape/);
+  }
+  // No other change comes with them.
+  f.write(path, { ...withEntries(entries), files: [...base.files, 'src'] });
+  assert.throws(() => selectImpact([path], f), /unreviewed shape/);
+
+  f.write(path, withEntries(entries));
+  rebase(f, 'with the next entries');
+  f.write(path, withEntries(refused[0]));
+  assert.throws(() => selectImpact([path], f), /unreviewed shape/);
+});
+
 test('an SDK package may add exactly one ./internal entry, and no other manifest change comes with it', t => {
   const f = fixture(t);
   const path = 'packages/store/package.json';
