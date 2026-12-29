@@ -2,6 +2,7 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { knownFamilies, scriptChecksForPaths, selectImpact } from './select-impact.mjs';
+import { documentationTestsForPaths } from './documentation-checks.mjs';
 import { LOCKFILE_VERSION_REASON, WORKSPACE_REMOVED_REASON } from './dependency-impact.mjs';
 
 // Release validation remains exact-SHA dispatch only; full test coverage also
@@ -34,8 +35,10 @@ export function assertTargetedScope(plan) {
 }
 
 // The targeted job installs and builds for a selected workspace, a manifest or
-// lock change, or a reviewed script whose tests need installed packages.
+// lock change, or a reviewed script whose tests need installed packages. The
+// documentation tests import SDK source, which imports the built packages.
 export const needsBuild = plan => plan.dirs.length > 0 || scriptChecksForPaths(plan.files).install
+  || documentationTestsForPaths(plan.files).length > 0
   || plan.files.some(path => path === 'bun.lock' || /^packages\/[^/]+\/package\.json$/.test(path));
 
 export function changedPaths(base, cwd = process.cwd()) {
