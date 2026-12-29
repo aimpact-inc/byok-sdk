@@ -1,20 +1,12 @@
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { tenantId } from '@byok-sdk/kernel';
 import { type DeviceAssertionReplayAuthority, createMutableClock } from '@byok-sdk/store';
-import {
-  DEVICE_ASSERTION_SCHEMA_ID,
-  type DeviceAssertionClaims,
-  TASK_ASSERTION_SCHEMA_ID,
-  type TaskAssertionClaims,
-  deviceAssertionSigningInput,
-  taskAssertionSigningInput,
-} from '@byok-sdk/wire';
+import { deviceAssertion, type DeviceAssertionClaims, taskAssertion, type TaskAssertionClaims } from '@byok-sdk/wire';
 import { CapabilityDeclarationSchema } from '@byok-sdk/wire/internal';
 import { TASK_CONTEXT_CAPABILITY } from '@byok-sdk/wire/internal';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { authenticateHostedDeviceAssertion, authenticateHostedTaskAssertion } from '../../auth/device-assertion';
 import { CLOUD_CAPABILITIES, declares, fullCapabilityDeclaration } from '../../capabilities';
-import { createWebCrypto } from '../../auth/web-crypto';
 import type { DeviceDirectory } from '@byok-sdk/store';
 import { ProcessLocalDeviceAssertionReplayAuthority } from '@byok-sdk/store/internal';
 import { createSqliteStores } from './support/sqlite-cloud';
@@ -27,7 +19,6 @@ describe('hosted device assertion authentication', () => {
   const keys = generateKeyPairSync('ed25519');
   const publicJwk = keys.publicKey.export({ format: 'jwk' });
   if (publicJwk.x === undefined) throw new Error('Ed25519 JWK has no x');
-  const crypto = createWebCrypto();
   const clock = createMutableClock(new Date(NOW));
   let devices: DeviceDirectory;
 
@@ -58,17 +49,16 @@ describe('hosted device assertion authentication', () => {
       ...overrides,
     };
     return {
-      schema: DEVICE_ASSERTION_SCHEMA_ID,
+      schema: deviceAssertion.schema,
       algorithm: 'ed25519' as const,
       protected: claims,
-      signature: sign(null, deviceAssertionSigningInput(claims), keys.privateKey).toString('base64url'),
+      signature: sign(null, deviceAssertion.signingInput(claims), keys.privateKey).toString('base64url'),
     };
   }
 
   function authenticate(input: unknown, replay = new ProcessLocalDeviceAssertionReplayAuthority()) {
     return authenticateHostedDeviceAssertion(input, {
       devices,
-      crypto,
       replay,
       clock,
       expected: {
@@ -150,7 +140,6 @@ describe('hosted task assertion authentication', () => {
   const keys = generateKeyPairSync('ed25519');
   const publicJwk = keys.publicKey.export({ format: 'jwk' });
   if (publicJwk.x === undefined) throw new Error('Ed25519 JWK has no x');
-  const crypto = createWebCrypto();
   const clock = createMutableClock(new Date(NOW));
   let devices: DeviceDirectory;
 
@@ -190,10 +179,10 @@ describe('hosted task assertion authentication', () => {
   function taskEnvelope(overrides: Partial<TaskAssertionClaims> = {}) {
     const claims = taskClaims(overrides);
     return {
-      schema: TASK_ASSERTION_SCHEMA_ID,
+      schema: taskAssertion.schema,
       algorithm: 'ed25519' as const,
       protected: claims,
-      signature: sign(null, taskAssertionSigningInput(claims), keys.privateKey).toString('base64url'),
+      signature: sign(null, taskAssertion.signingInput(claims), keys.privateKey).toString('base64url'),
     };
   }
 
@@ -211,17 +200,16 @@ describe('hosted task assertion authentication', () => {
       ...overrides,
     };
     return {
-      schema: DEVICE_ASSERTION_SCHEMA_ID,
+      schema: deviceAssertion.schema,
       algorithm: 'ed25519' as const,
       protected: claims,
-      signature: sign(null, deviceAssertionSigningInput(claims), keys.privateKey).toString('base64url'),
+      signature: sign(null, deviceAssertion.signingInput(claims), keys.privateKey).toString('base64url'),
     };
   }
 
   function deps(replay: DeviceAssertionReplayAuthority, expectedAudience = 'connector-binding') {
     return {
       devices,
-      crypto,
       replay,
       clock,
       expected: { issuer: ISSUER, productId: 'product-a', audience: expectedAudience },

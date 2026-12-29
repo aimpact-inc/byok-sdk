@@ -1018,7 +1018,6 @@ export function createByokCloud(options: ByokCloudOptions): ByokCloud {
     const truthDeps = {
       proof: {
         devices: options.cloud.devices,
-        crypto: options.crypto,
         clock: options.clock,
       },
       truth: truthCommitter,
@@ -1041,7 +1040,7 @@ export function createByokCloud(options: ByokCloudOptions): ByokCloud {
 
   if (options.cloud.e2eeMember !== undefined && declares(declaration, CLOUD_CAPABILITIES.e2eeMember)) {
     const e2eeDeps = {
-      proof: { devices: options.cloud.devices, crypto: options.crypto, clock: options.clock },
+      proof: { devices: options.cloud.devices, clock: options.clock },
       device: deviceRouteDeps,
       context: (device: DevicePrincipal) => e2eeApi.e2eeMemberContext(principalTenant(device)),
       maxRequestBytes: options.maxE2eeRequestBytes ?? DEFAULT_MAX_E2EE_REQUEST_BYTES,

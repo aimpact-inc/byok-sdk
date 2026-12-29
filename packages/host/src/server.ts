@@ -1040,7 +1040,6 @@ export function createByokServer(opts: CreateByokServerOptions): ByokServer {
       tenant,
       productId: opts.productId,
       devices: composition.cloud.devices,
-      crypto: composition.crypto,
       clock: composition.clock,
       replay: taskContext.replay,
       ...(serverStartedAtMs === undefined ? {} : { serverStartedAtMs }),

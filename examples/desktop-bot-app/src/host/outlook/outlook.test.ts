@@ -8,11 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as sdkClient from '@byok-sdk/device';
 import * as runtimeAdapters from '@byok-sdk/worker';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
-import {
-  TASK_ASSERTION_SCHEMA_ID,
-  type TaskAssertionClaims,
-  taskAssertionSigningInput,
-} from '@byok-sdk/wire';
+import { taskAssertion, type TaskAssertionClaims } from '@byok-sdk/wire';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { type Envelope, VERSION, createEnvelope } from '@byok-sdk/wire';
 import { createByokServer } from '@byok-sdk/host/node';
@@ -321,10 +317,10 @@ describe('Outlook Host-reserved MCP toolset (ADR-0087)', { timeout: 60_000 }, ()
         toolsetId: OUTLOOK_TOOLSET_ID,
       };
       return {
-        schema: TASK_ASSERTION_SCHEMA_ID,
+        schema: taskAssertion.schema,
         algorithm: 'ed25519',
         protected: claims,
-        signature: sign(null, taskAssertionSigningInput(claims), privateKey).toString('base64url'),
+        signature: sign(null, taskAssertion.signingInput(claims), privateKey).toString('base64url'),
       };
     };
     const service = new OutlookService({

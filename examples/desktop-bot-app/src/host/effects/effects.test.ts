@@ -10,11 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { OwnedTreeJob } from '@byok-sdk/platform';
-import {
-  TASK_ASSERTION_SCHEMA_ID,
-  type TaskAssertionClaims,
-  taskAssertionSigningInput,
-} from '@byok-sdk/wire';
+import { taskAssertion, type TaskAssertionClaims } from '@byok-sdk/wire';
 import { type Envelope, type ToolsetId, VERSION, createEnvelope } from '@byok-sdk/wire';
 import { type ByokServer, createByokServer } from '@byok-sdk/host/node';
 import {
@@ -153,10 +149,10 @@ async function pairEffectsDevice(server: ByokServer) {
       taskId, agentRef, toolsetId,
     };
     return {
-      schema: TASK_ASSERTION_SCHEMA_ID,
+      schema: taskAssertion.schema,
       algorithm: 'ed25519',
       protected: claims,
-      signature: sign(null, taskAssertionSigningInput(claims), privateKey).toString('base64url'),
+      signature: sign(null, taskAssertion.signingInput(claims), privateKey).toString('base64url'),
     };
   };
   return { deviceId, startTask, assertion };

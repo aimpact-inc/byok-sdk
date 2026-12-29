@@ -14,18 +14,11 @@
  */
 import { contentHash, isCoreError, tenantId } from '@byok-sdk/kernel';
 import { type MailboxMessage, createMutableClock } from '@byok-sdk/store';
-import {
-  DEVICE_ASSERTION_SCHEMA_ID,
-  type DeviceAssertionClaims,
-  TASK_ASSERTION_SCHEMA_ID,
-  deviceAssertionSigningInput,
-  taskAssertionSigningInput,
-} from '@byok-sdk/wire';
+import { deviceAssertion, type DeviceAssertionClaims, taskAssertion } from '@byok-sdk/wire';
 import { generateEd25519KeyPair, signEd25519 } from '@byok-sdk/wire/crypto';
 import {
   authenticateHostedDeviceAssertion,
   authenticateHostedTaskAssertion,
-  createWebCrypto,
 } from '@byok-sdk/host';
 import type { TaskArchiveStoreInput, TaskAttempt, TaskRedactionCodec } from '@byok-sdk/store';
 import { describe, expect, it } from 'vitest';
@@ -383,25 +376,24 @@ export function runDeviceRetirementConformance(factory: CloudCompositionFactory)
           };
           const deps = {
             devices: stores.devices,
-            crypto: createWebCrypto(),
             replay,
             clock: createMutableClock(new Date('2026-08-12T04:45:30.000Z')),
             expected: { issuer: claims.issuer, productId: claims.productId, audience: claims.audience },
           };
           const present = lane === 'device'
             ? async () => authenticateHostedDeviceAssertion({
-              schema: DEVICE_ASSERTION_SCHEMA_ID,
+              schema: deviceAssertion.schema,
               algorithm: 'ed25519',
               protected: claims,
-              signature: Buffer.from(await signEd25519(keys.privateKey, deviceAssertionSigningInput(claims))).toString('base64url'),
+              signature: Buffer.from(await signEd25519(keys.privateKey, deviceAssertion.signingInput(claims))).toString('base64url'),
             }, deps)
             : async () => {
               const task = { ...claims, taskId: 'task-1', agentRef: AGENT_REF, toolsetId: 'toolset-1' };
               return authenticateHostedTaskAssertion({
-                schema: TASK_ASSERTION_SCHEMA_ID,
+                schema: taskAssertion.schema,
                 algorithm: 'ed25519',
                 protected: task,
-                signature: Buffer.from(await signEd25519(keys.privateKey, taskAssertionSigningInput(task))).toString('base64url'),
+                signature: Buffer.from(await signEd25519(keys.privateKey, taskAssertion.signingInput(task))).toString('base64url'),
               }, deps);
             };
 

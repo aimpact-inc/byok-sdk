@@ -1,15 +1,10 @@
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { tenantId } from '@byok-sdk/kernel';
-import {
-  DEVICE_ASSERTION_SCHEMA_ID,
-  type DeviceAssertionClaims,
-  TASK_ASSERTION_SCHEMA_ID,
-  deviceAssertionSigningInput,
-} from '@byok-sdk/wire';
+import { deviceAssertion, type DeviceAssertionClaims, taskAssertion } from '@byok-sdk/wire';
 import { createMutableClock } from '../clock.js';
 import type { DeviceAssertionReplayConsumeInput } from '../device-assertion-replay.js';
-import { authenticateHostedDeviceAssertion, createWebCrypto } from '@byok-sdk/host';
+import { authenticateHostedDeviceAssertion } from '@byok-sdk/host';
 import { runDeviceAssertionReplayConformance } from '@byok-sdk/conformance';
 import { describe, expect, it } from 'vitest';
 import { migrate } from '../migrate';
@@ -33,7 +28,7 @@ runDeviceAssertionReplayConformance('postgres', {
 function replayInput(
   jti: string,
   expiresAt = '2026-08-12T04:47:00.000Z',
-  schema: DeviceAssertionReplayConsumeInput['schema'] = DEVICE_ASSERTION_SCHEMA_ID,
+  schema: DeviceAssertionReplayConsumeInput['schema'] = deviceAssertion.schema,
 ): DeviceAssertionReplayConsumeInput {
   return {
     schema,
@@ -77,15 +72,14 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres device assertion replay authority', ()
         expiresAt: '2026-08-12T04:47:00.000Z',
       };
       const envelope = {
-        schema: DEVICE_ASSERTION_SCHEMA_ID,
+        schema: deviceAssertion.schema,
         algorithm: 'ed25519' as const,
         protected: claims,
-        signature: sign(null, deviceAssertionSigningInput(claims), keys.privateKey).toString('base64url'),
+        signature: sign(null, deviceAssertion.signingInput(claims), keys.privateKey).toString('base64url'),
       };
       const results = await Promise.all(
         Array.from({ length: 64 }, () => authenticateHostedDeviceAssertion(envelope, {
           devices,
-          crypto: createWebCrypto(),
           replay,
           clock: createMutableClock(new Date('2026-08-12T04:45:01.000Z')),
           expected: {
@@ -160,11 +154,11 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres device assertion replay authority', ()
       const replay = new PostgresDeviceAssertionReplayAuthority(scope.pool);
       await expect(replay.consume(replayInput('EEEEEEEEEEEEEEEEEEEEEE'))).resolves.toBe(true);
       await expect(
-        replay.consume(replayInput('EEEEEEEEEEEEEEEEEEEEEE', '2026-08-12T04:47:00.000Z', TASK_ASSERTION_SCHEMA_ID)),
+        replay.consume(replayInput('EEEEEEEEEEEEEEEEEEEEEE', '2026-08-12T04:47:00.000Z', taskAssertion.schema)),
       ).resolves.toBe(true);
       await expect(replay.consume(replayInput('EEEEEEEEEEEEEEEEEEEEEE'))).resolves.toBe(false);
       await expect(
-        replay.consume(replayInput('EEEEEEEEEEEEEEEEEEEEEE', '2026-08-12T04:47:00.000Z', TASK_ASSERTION_SCHEMA_ID)),
+        replay.consume(replayInput('EEEEEEEEEEEEEEEEEEEEEE', '2026-08-12T04:47:00.000Z', taskAssertion.schema)),
       ).resolves.toBe(false);
 
       await expect(

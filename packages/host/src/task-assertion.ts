@@ -1,16 +1,19 @@
 import type { TenantId } from '@byok-sdk/kernel';
 import type { Clock, DeviceAssertionReplayAuthority } from '@byok-sdk/store';
-import { type TaskAssertionEnvelopeV1 } from '@byok-sdk/wire';
 import {
-  DEVICE_ASSERTION_AUDIENCE_MAX_BYTES,
-  parseTaskAssertionEnvelope,
-  verifyTaskAssertion,
-} from '@byok-sdk/wire/internal';
-import type { AuthenticatedTaskAssertion } from './device-assertion-auth.js';
-import { ByokCloudError, type CloudCrypto, type DeviceDirectory } from '@byok-sdk/store';
+  type AgentRef,
+  type ProofEnvelope,
+  type TaskAssertionClaims,
+  type ToolsetId,
+  ProofVerifyError,
+  taskAssertion,
+  ToolsetIdSchema,
+} from '@byok-sdk/wire';
+import { DEVICE_ASSERTION_AUDIENCE_MAX_BYTES } from '@byok-sdk/wire/internal';
+import { type AuthenticatedTaskAssertion, deviceKeyRow } from './device-assertion-auth.js';
+import { ByokCloudError, type DeviceDirectory } from '@byok-sdk/store';
 import { authenticateHostedTaskAssertion } from './auth/device-assertion.js';
 import type { ByokCloud } from './cloud.js';
-import { type AgentRef, type ToolsetId, ToolsetIdSchema } from '@byok-sdk/wire';
 import { ProcessLocalDeviceAssertionReplayAuthority } from '@byok-sdk/store/internal';
 
 /**
@@ -92,7 +95,6 @@ export interface HostMcpTaskContextBinding {
   readonly tenant: TenantId;
   readonly productId: string;
   readonly devices: DeviceDirectory;
-  readonly crypto: CloudCrypto;
   readonly clock: Clock;
   readonly replay: DeviceAssertionReplayAuthority;
   /**
@@ -182,39 +184,25 @@ async function isAudienceMismatchOnly(
   input: VerifyHostMcpTaskAssertionInput,
   now: Date,
 ): Promise<boolean> {
-  let parsed: TaskAssertionEnvelopeV1;
+  let envelope: ProofEnvelope<TaskAssertionClaims>;
   try {
-    parsed = parseTaskAssertionEnvelope(input.assertion);
+    envelope = taskAssertion.decode(input.assertion);
   } catch {
     return false;
   }
-  if (parsed.protected.audience === input.audience) return false;
-  if (parsed.protected.issuer !== input.issuer || parsed.protected.productId !== binding.productId) {
-    return false;
+  const { audience, deviceId } = envelope.protected;
+  if (audience === input.audience) return false;
+  const row = await binding.devices.resolveByDeviceId(deviceId);
+  if (row === undefined || row.tenantId !== binding.tenant) return false;
+  try {
+    // Everything but the audience is checked against this server, the signature included.
+    const expected = { issuer: input.issuer, productId: binding.productId, audience };
+    await taskAssertion.verify(envelope, expected, deviceKeyRow(row), now);
+    return true;
+  } catch (error) {
+    if (error instanceof ProofVerifyError) return false;
+    throw error;
   }
-
-  let matchedAuthority = false;
-  const verified = await verifyTaskAssertion(input.assertion, {
-    verifier: {
-      verify: ({ publicKey, signingInput, signature }) =>
-        binding.crypto.verifyEd25519(publicKey, signingInput, signature),
-    },
-    lookupDevice: async (deviceId) => {
-      const row = await binding.devices.resolveByDeviceId(deviceId);
-      if (
-        row === undefined ||
-        row.tenantId !== binding.tenant ||
-        row.productId !== binding.productId ||
-        row.deviceId !== deviceId
-      ) {
-        return undefined;
-      }
-      matchedAuthority = true;
-      return { publicKeyJwkX: row.devicePublicKey, revoked: row.revoked };
-    },
-    now,
-  });
-  return verified !== undefined && matchedAuthority && verified.audience !== input.audience;
 }
 
 /**
@@ -323,7 +311,6 @@ async function verifyAgainstBinding(
   try {
     authenticated = await authenticateHostedTaskAssertion(input.assertion, {
       devices: binding.devices,
-      crypto: binding.crypto,
       replay,
       clock: frozenClock,
       expected: {

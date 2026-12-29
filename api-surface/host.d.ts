@@ -21,7 +21,6 @@
 //   Conclusion -> dist/execution-core/model.d.ts
 //   CreateByokServerOptions -> dist/types.d.ts
 //   DEFAULT_RETRY -> dist/execution-core/model.d.ts
-//   DeviceAssertionExpectedBinding -> dist/device-assertion-auth.d.ts
 //   DeviceTerminal -> dist/terminal-result.d.ts
 //   ExecutionTemplate -> dist/execution-core/model.d.ts
 //   FrozenExecutionInput -> dist/execution-core/model.d.ts
@@ -46,7 +45,6 @@
 //   Json -> dist/execution-core/model.d.ts
 //   LedgerDumpTombstone -> dist/execution-core/model.d.ts
 //   LedgerState -> dist/execution-core/model.d.ts
-//   MAX_DEVICE_PROOF_HEADER_BYTES -> dist/handlers/device-proof-request.d.ts
 //   MIN_TOMBSTONE_RETENTION_MS -> dist/execution-core/model.d.ts
 //   MachineInfo -> dist/types.d.ts
 //   NextOccurrence -> dist/execution-core/schedule.d.ts
@@ -554,17 +552,15 @@ export interface AgentMessageConsumers {
     consumeSealed?(input: AgentMessageConsumeInput<AgentMessagePublishSealedPayload>): Promise<AgentMessageDecision>;
 }
 // ==== @byok-sdk/host dist/auth/device-assertion.d.ts ====
-import type { Clock, DeviceAssertionReplayAuthority } from '@byok-sdk/store';
-import { type AuthenticatedDeviceAssertion, type AuthenticatedTaskAssertion, type DeviceAssertionExpectedBinding } from '../device-assertion-auth.js';
-import type { CloudCrypto } from '@byok-sdk/store';
-import type { DeviceDirectory } from '@byok-sdk/store';
+import type { Clock, DeviceAssertionReplayAuthority, DeviceDirectory } from '@byok-sdk/store';
+import type { ExpectedBinding } from '@byok-sdk/wire';
+import { type AuthenticatedDeviceAssertion, type AuthenticatedTaskAssertion } from '../device-assertion-auth.js';
 // support
 export interface HostedDeviceAssertionAuthDeps {
     readonly devices: DeviceDirectory;
-    readonly crypto: CloudCrypto;
     readonly replay: DeviceAssertionReplayAuthority;
     readonly clock: Clock;
-    readonly expected: DeviceAssertionExpectedBinding;
+    readonly expected: ExpectedBinding;
     readonly maxLifetimeMs?: number;
 }
 export declare function authenticateHostedDeviceAssertion(input: unknown, deps: HostedDeviceAssertionAuthDeps): Promise<AuthenticatedDeviceAssertion | undefined>;
@@ -1034,27 +1030,14 @@ export interface ExperimentalSaasHost {
 }
 export declare function createExperimentalSaasHost(options: ExperimentalSaasHostOptions): ExperimentalSaasHost;
 // ==== @byok-sdk/host dist/device-assertion-auth.d.ts ====
-import { type DeviceAssertionDeviceRow, type DeviceAssertionVerifier, type TaskAssertionAgentRef } from '@byok-sdk/wire';
+import { type DeviceKeyRow, type ExpectedBinding, type TaskAssertionAgentRef } from '@byok-sdk/wire';
 import type { DeviceAssertionReplayAuthority } from '@byok-sdk/store';
-import type { DevicePrincipal } from '@byok-sdk/kernel';
-import { type TenantId } from '@byok-sdk/kernel';
-// support
-export interface DeviceAssertionAuthorityRow extends DeviceAssertionDeviceRow {
-    readonly tenantId: TenantId;
-    readonly productId: string;
-    readonly deviceId: string;
-}
-export interface DeviceAssertionExpectedBinding {
-    readonly issuer: string;
-    readonly productId: string;
-    readonly audience: string;
-}
+import { type DevicePrincipal } from '@byok-sdk/kernel';
 // support
 export interface AuthenticateDeviceAssertionDeps {
-    readonly verifier: DeviceAssertionVerifier;
-    readonly lookupDevice: (deviceId: string) => Promise<DeviceAssertionAuthorityRow | undefined> | DeviceAssertionAuthorityRow | undefined;
+    readonly lookupDevice: (deviceId: string) => Promise<DeviceKeyRow | undefined> | DeviceKeyRow | undefined;
     readonly replay: DeviceAssertionReplayAuthority;
-    readonly expected: DeviceAssertionExpectedBinding;
+    readonly expected: ExpectedBinding;
     readonly now: Date;
     readonly maxLifetimeMs?: number;
 }
@@ -1840,8 +1823,6 @@ export declare function declareReadToolset<const Names extends readonly string[]
     readonly mcpToolset: Names;
 }): ReadToolsetDeclaration<Names>;
 export declare function inspectOperation(operation: Operation, host: HostEvidence): OperationInspection;
-// ==== @byok-sdk/host dist/handlers/device-proof-request.d.ts ====
-export declare const MAX_DEVICE_PROOF_HEADER_BYTES: number;
 // ==== @byok-sdk/host dist/inbound.d.ts ====
 import { type AgentMessageConsumers } from './agent-message-disposition.js';
 import { type AgentMessageDispositionPayload, type AgentMessagePublishPayload, type Envelope, type MessageType } from '@byok-sdk/wire';
@@ -1901,7 +1882,7 @@ export { CLOUD_CAPABILITIES, fullCapabilityDeclaration } from './capabilities.js
 export { AGENT_HOME_CONTRACT_CAPABILITY, createByokCloud } from './cloud.js';
 export type { ByokCloud, ByokCloudOptions, TaskOfferReadback } from './cloud.js';
 export { authenticateDeviceAssertion } from './device-assertion-auth.js';
-export type { AuthenticatedDeviceAssertion, AuthenticatedTaskAssertion, DeviceAssertionExpectedBinding, } from './device-assertion-auth.js';
+export type { AuthenticatedDeviceAssertion, AuthenticatedTaskAssertion, } from './device-assertion-auth.js';
 export { rebindEnvelopeSeq } from './envelope-seq.js';
 export { CompactVetoError, DEFAULT_RETRY, MIN_TOMBSTONE_RETENTION_MS, RetiredIntentIdentityError, frozenInput, isOccurrenceIntentKey, isSealed, occurrenceIntentKey, occurrenceOfIntentKey, project, taskId, time, validateJson, validateRetry, } from './execution-core/model.js';
 export type { AgentRoutineDefinition, ApplicationRowEntry, Conclusion, ExecutionTemplate, FrozenExecutionInput, HostJobHandler, HostJobResult, HostJobRoutineDefinition, HostJobRun, HostOccurrenceRoutineDefinition, HostOccurrenceRun, Intent, IntentExecution, IntentInput, Json, LedgerDumpTombstone, LedgerState, Occurrence, RetryPolicy, Routine, RoutineDefinition, SealedExecutionTemplate, TombstoneKind, } from './execution-core/model.js';
@@ -1916,7 +1897,6 @@ export type { FrozenInput, FrozenOffer, FrozenSubmitPort } from './execution-cor
 export { agentKey, enqueue, fifoHeads, queuedExpiry, settle, } from './execution-core/transitions.js';
 export { declareReadToolset, inspectOperation, logicalId } from './extension-preview.js';
 export type { HostEvidence, Operation, OperationInspection, OperationSource, ReadToolsetDeclaration } from './extension-preview.js';
-export { MAX_DEVICE_PROOF_HEADER_BYTES } from './handlers/device-proof-request.js';
 export { handleInboundEnvelope } from './inbound.js';
 export type { ByokCloudObserver, InboundRefusalReason } from './inbound.js';
 export { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion } from './task-assertion.js';
@@ -2094,8 +2074,8 @@ export interface TaskAgentMessage {
 }
 // ==== @byok-sdk/host dist/task-assertion.d.ts ====
 import type { DeviceAssertionReplayAuthority } from '@byok-sdk/store';
-import type { AuthenticatedTaskAssertion } from './device-assertion-auth.js';
 import { type ToolsetId } from '@byok-sdk/wire';
+import { type AuthenticatedTaskAssertion } from './device-assertion-auth.js';
 // support
 export interface HostMcpTaskContextOptions {
     readonly enabled: true;

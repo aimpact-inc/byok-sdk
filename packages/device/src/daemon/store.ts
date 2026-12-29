@@ -9,6 +9,7 @@ import {
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { isTenantId } from '@byok-sdk/kernel';
+import { DEVICE_PROOF_KEY } from '@byok-sdk/wire/constants';
 import { atomicWriteFile } from '@byok-sdk/platform/internal';
 import { pickPlainDataProperties } from '@byok-sdk/runtime';
 import { sameContent, sameFile } from '@byok-sdk/platform/internal';
@@ -55,21 +56,6 @@ export type DeviceEnrollmentStatus =
   | { state: 'unpaired' }
   | { state: 'paired'; deviceId: string }
   | { state: 're_pair_required' };
-
-/**
- * Device-proof key id of the one key a local enrollment holds: the Ed25519
- * identity key registered at pairing. The pairing contract registers that key
- * as proof key `identity` at epoch `0` (`@byok-sdk/cloud`
- * `DEVICE_IDENTITY_PROOF_KEY_ID` / `DEVICE_IDENTITY_PROOF_KEY_EPOCH`, stored as
- * the device row's `proof_key_id` / `proof_key_epoch`); the pairing response
- * carries neither value, so this is the local projection of that contract,
- * held equal to cloud by a drift test. A future proof-key rotation must carry
- * the epoch through its own authenticated response into the local record and
- * replace this projection in the same cut.
- */
-export const DEVICE_ENROLLMENT_PROOF_KEY_ID = 'identity';
-/** Epoch of {@link DEVICE_ENROLLMENT_PROOF_KEY_ID}; see its documentation. */
-export const DEVICE_ENROLLMENT_PROOF_KEY_EPOCH = 0;
 
 /**
  * Non-secret identity of the current authenticated enrollment: everything a
@@ -447,8 +433,8 @@ export function enrollmentIdentityOf(record: DeviceMetadata): DeviceEnrollmentId
   return {
     tenantId: record.tenantId,
     deviceId: record.deviceId,
-    proofKeyId: DEVICE_ENROLLMENT_PROOF_KEY_ID,
-    proofKeyEpoch: DEVICE_ENROLLMENT_PROOF_KEY_EPOCH,
+    proofKeyId: DEVICE_PROOF_KEY.id,
+    proofKeyEpoch: DEVICE_PROOF_KEY.epoch,
   };
 }
 

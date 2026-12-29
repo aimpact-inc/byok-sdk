@@ -1,7 +1,7 @@
 /** U5: real Postgres + SeaweedFS evidence for the package-owned erasure authority. */
 import { fileURLToPath } from 'node:url';
 import { type ContentHash, type TenantId, contentHash, tenantId } from '@byok-sdk/kernel';
-import { DEVICE_ASSERTION_SCHEMA_ID } from '@byok-sdk/wire';
+import { deviceAssertion } from '@byok-sdk/wire';
 import { objectKeyPrefix, tenantObjectKey } from '../blob.js';
 import type { Clock } from '../stores.js';
 import type { BlobObservation } from '../stores/ports.js';
@@ -262,7 +262,7 @@ async function seedEveryTenantTable(pool: Pool, tenant: TenantId, suffix: string
     `INSERT INTO device_assertion_replay (
        tenant_id, issuer, product_id, device_id, audience, schema, jti, expires_at
      ) VALUES ($1, 'issuer', 'product', $2, 'audience', $4, 'jti', $3)`,
-    [tenant, device, now, DEVICE_ASSERTION_SCHEMA_ID],
+    [tenant, device, now, deviceAssertion.schema],
   );
   await pool.query(
     `INSERT INTO agent_egress_event (

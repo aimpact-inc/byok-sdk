@@ -119,3 +119,6 @@ export function collidingMcpToolsetServerName(serverNamesByToolset: Iterable<rea
   }
   return undefined;
 }
+
+/** The name and the epoch of the key that a pairing registers. A device has no other one. */
+export const DEVICE_PROOF_KEY = { id: 'identity', epoch: 0 } as const;

@@ -13,7 +13,6 @@ export { authenticateDeviceAssertion } from './device-assertion-auth.js';
 export type {
   AuthenticatedDeviceAssertion,
   AuthenticatedTaskAssertion,
-  DeviceAssertionExpectedBinding,
 } from './device-assertion-auth.js';
 export { rebindEnvelopeSeq } from './envelope-seq.js';
 export {
@@ -97,7 +96,6 @@ export {
 } from './execution-core/transitions.js';
 export { declareReadToolset, inspectOperation, logicalId } from './extension-preview.js';
 export type { HostEvidence, Operation, OperationInspection, OperationSource, ReadToolsetDeclaration } from './extension-preview.js';
-export { MAX_DEVICE_PROOF_HEADER_BYTES } from './handlers/device-proof-request.js';
 export { handleInboundEnvelope } from './inbound.js';
 export type { ByokCloudObserver, InboundRefusalReason } from './inbound.js';
 export { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion } from './task-assertion.js';

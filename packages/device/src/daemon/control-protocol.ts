@@ -792,9 +792,9 @@ export function parseAssertionIssueParams(value: unknown): AssertionIssueParams 
 
 /**
  * Result of `assertion.issue`. `assertion` is the full signing envelope
- * (`DeviceAssertionEnvelopeV1`), carried as an opaque JSON value on this wire —
- * the caller hands it to the host's cloud, which parses and verifies it with
- * core's own `verifyDeviceAssertion`. `expiresAt` is repeated outside the
+ * (`ProofEnvelope<DeviceAssertionClaims>`), carried as an opaque JSON value on this wire —
+ * the caller hands it to the host's cloud, which decodes and verifies it with
+ * `deviceAssertion` of `@byok-sdk/wire`. `expiresAt` is repeated outside the
  * envelope purely so a caller can schedule a refresh without parsing claims it
  * has no business interpreting.
  */
@@ -891,7 +891,7 @@ export function parseTaskAssertionIssueParams(value: unknown): TaskAssertionIssu
 
 /**
  * Result of `task_assertion.issue`. `assertion` is a full
- * `TaskAssertionEnvelopeV1`, carried opaquely on this wire exactly as the
+ * `ProofEnvelope<TaskAssertionClaims>`, carried opaquely on this wire exactly as the
  * device lane carries its own envelope.
  */
 export interface TaskAssertionIssueResult {

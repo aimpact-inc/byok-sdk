@@ -48,6 +48,7 @@
 //   AgentRef -> dist/messages-common.d.ts
 //   AgentRefSchema -> dist/messages-common.d.ts
 //   AskUserAction -> dist/bot-turn-outcome.d.ts
+//   AssertionKind -> dist/proof.d.ts
 //   BYOK_CAPABILITIES_PATH -> dist/http-api.d.ts
 //   BYOK_CHALLENGE_PATH -> dist/http-api.d.ts
 //   BYOK_PAIR_PATH -> dist/http-api.d.ts
@@ -71,17 +72,14 @@
 //   CreateRoutineAction -> dist/bot-turn-outcome.d.ts
 //   DEFAULT_MAX_INLINE_EVENT_BYTES -> dist/protocol-values.d.ts
 //   DEVICE_ASSERTION_MAX_TTL_MS -> dist/device-assertion.d.ts
-//   DEVICE_ASSERTION_SCHEMA_ID -> dist/device-assertion.d.ts
 //   DEVICE_PROOF_HEADER -> dist/attestation.d.ts
+//   DEVICE_PROOF_KEY -> dist/protocol-values.d.ts
 //   DefaultModelSelectionMode -> dist/messages-conn.d.ts
 //   DeviceAssertionClaims -> dist/device-assertion.d.ts
-//   DeviceAssertionDeviceRow -> dist/device-assertion.d.ts
-//   DeviceAssertionEnvelopeV1 -> dist/device-assertion.d.ts
-//   DeviceAssertionVerifier -> dist/device-assertion.d.ts
+//   DeviceKeyRow -> dist/proof.d.ts
 //   DeviceNotRegisteredResponse -> dist/http-api.d.ts
-//   DeviceProofEnvelopeV1 -> dist/attestation.d.ts
-//   DeviceProofProtectedClaims -> dist/attestation.d.ts
-//   DeviceProofVerifier -> dist/attestation.d.ts
+//   DeviceProofClaims -> dist/attestation.d.ts
+//   DeviceProofKind -> dist/proof.d.ts
 //   E2eeClientPairingMac -> dist/e2ee-member.d.ts
 //   E2eeKeyPackageAvailablePayload -> dist/e2ee-member.d.ts
 //   E2eeMemberChainEntry -> dist/e2ee-member.d.ts
@@ -94,6 +92,7 @@
 //   EventsPollResponse -> dist/http-api.d.ts
 //   ExecutionTarget -> dist/messages-task-offer.d.ts
 //   ExecutionTargetSchema -> dist/messages-task-offer.d.ts
+//   ExpectedBinding -> dist/proof.d.ts
 //   HARNESS_TODO_TOOLS -> dist/agent-event.d.ts
 //   HarnessInfo -> dist/messages-conn.d.ts
 //   HarnessSelection -> dist/messages-task-offer.d.ts
@@ -122,6 +121,7 @@
 //   MAX_APPENDED_ENTRIES -> dist/e2ee-member.d.ts
 //   MAX_BODY -> dist/http-api.d.ts
 //   MAX_CHAIN_ENTRY_BYTES -> dist/e2ee-member.d.ts
+//   MAX_DEVICE_PROOF_HEADER_BYTES -> dist/attestation.d.ts
 //   MAX_MESSAGES -> dist/http-api.d.ts
 //   MEMBER_KEY_PATH -> dist/http-api.d.ts
 //   MOST_RESIDENT_BYTES -> dist/protocol-values.d.ts
@@ -141,6 +141,12 @@
 //   PayloadError -> dist/errors.d.ts
 //   PlainOfferResult -> dist/opened-payload.d.ts
 //   PlainSteerResult -> dist/opened-payload.d.ts
+//   ProofEnvelope -> dist/proof.d.ts
+//   ProofKind -> dist/proof.d.ts
+//   ProofLimits -> dist/proof.d.ts
+//   ProofRefusal -> dist/proof.d.ts
+//   ProofRequest -> dist/proof.d.ts
+//   ProofVerifyError -> dist/proof.d.ts
 //   ProtocolError -> dist/errors.d.ts
 //   ProtocolNegotiationError -> dist/errors.d.ts
 //   ProviderModelCapability -> dist/provider-profile-binding.d.ts
@@ -178,12 +184,10 @@
 //   SkillIdSchema -> dist/messages-common.d.ts
 //   SteerRefusalReason -> dist/messages-task-lifecycle.d.ts
 //   SteerRefusalReasonReading -> dist/messages-task-lifecycle.d.ts
-//   TASK_ASSERTION_SCHEMA_ID -> dist/device-assertion.d.ts
 //   TaskApprovalResolvedPayload -> dist/messages-task-lifecycle.d.ts
 //   TaskArtifactPayload -> dist/messages-task-lifecycle.d.ts
 //   TaskAssertionAgentRef -> dist/device-assertion.d.ts
 //   TaskAssertionClaims -> dist/device-assertion.d.ts
-//   TaskAssertionEnvelopeV1 -> dist/device-assertion.d.ts
 //   TaskClaimPayload -> dist/messages-task-lifecycle.d.ts
 //   TaskDeclineCode -> dist/messages-task-lifecycle.d.ts
 //   TaskDeclineCodeReading -> dist/messages-task-lifecycle.d.ts
@@ -217,7 +221,8 @@
 //   collidingMcpToolsetServerName -> dist/protocol-values.d.ts
 //   createEnvelope -> dist/codec.d.ts
 //   decodeEnvelope -> dist/codec.d.ts
-//   deviceAssertionSigningInput -> dist/device-assertion.d.ts
+//   deviceAssertion -> dist/proof.d.ts
+//   deviceProof -> dist/proof.d.ts
 //   encodeEnvelope -> dist/codec.d.ts
 //   nextRoutineOccurrence -> dist/routine-schedule.d.ts
 //   pairDeviceDigest -> dist/pair-device-digest.d.ts
@@ -227,7 +232,7 @@
 //   redactSecrets -> dist/failure-reason.d.ts
 //   requiredReceiverCapabilities -> dist/wire-additions.d.ts
 //   sealedAgentMessageMaxContentLength -> dist/sealed-payload.d.ts
-//   taskAssertionSigningInput -> dist/device-assertion.d.ts
+//   taskAssertion -> dist/proof.d.ts
 //   tokensOfTerminalUsage -> dist/terminal-usage.d.ts
 // entry @byok-sdk/wire/agent-memory
 //   AgentMemoryError -> dist/agent-memory.d.ts
@@ -244,6 +249,7 @@
 //   AGENT_MESSAGE_EGRESS_CAPABILITY -> dist/capability-constants.d.ts
 //   AgentMemoryStartRefusal -> dist/capability-constants.d.ts
 //   CapabilityFlag -> dist/version.d.ts
+//   DEVICE_PROOF_KEY -> dist/protocol-values.d.ts
 //   INPUT_PREPARATION_WIRE_VERSION -> dist/capability-constants.d.ts
 //   MAX_AHEAD -> dist/version.d.ts
 //   RuntimeUnavailableCause -> dist/protocol-values.d.ts
@@ -689,10 +695,7 @@ export interface AgentMemoryExport extends AgentMemorySnapshot {
 export declare function validateAgentMemoryPath(value: unknown): string;
 // ==== @byok-sdk/wire dist/attestation.d.ts ====
 import { z } from 'zod';
-// support
-export declare const DEVICE_PROOF_ALGORITHMS: readonly ['ed25519'];
-// support
-export type DeviceProofAlgorithm = (typeof DEVICE_PROOF_ALGORITHMS)[number];
+export declare const MAX_DEVICE_PROOF_HEADER_BYTES: number;
 export declare const DEVICE_PROOF_HEADER = "x-byok-device-proof";
 // support
 export type JsonPrimitive = string | number | boolean | null;
@@ -703,7 +706,7 @@ export type JsonObject = {
     readonly [key: string]: JsonValue;
 };
 // support
-export declare const DeviceProofProtectedClaimsSchema: z.ZodObject<{
+export declare const DeviceProofClaimsSchema: z.ZodObject<{
     version: z.ZodLiteral<1>;
     tenantId: z.ZodString;
     productId: z.ZodString;
@@ -722,45 +725,7 @@ export declare const DeviceProofProtectedClaimsSchema: z.ZodObject<{
     expiresAt: z.ZodOptional<z.ZodISODateTime>;
     nonce: z.ZodOptional<z.ZodString>;
 }, z.core.$strict>;
-export type DeviceProofProtectedClaims = z.infer<typeof DeviceProofProtectedClaimsSchema>;
-// support
-export declare const DeviceProofEnvelopeV1Schema: z.ZodObject<{
-    schema: z.ZodLiteral<"byok-device-proof-v1">;
-    algorithm: z.ZodEnum<{
-        ed25519: "ed25519";
-    }>;
-    protected: z.ZodObject<{
-        version: z.ZodLiteral<1>;
-        tenantId: z.ZodString;
-        productId: z.ZodString;
-        deviceId: z.ZodString;
-        keyId: z.ZodString;
-        keyEpoch: z.ZodNumber;
-        requestId: z.ZodString;
-        operation: z.ZodString;
-        resource: z.ZodString;
-        method: z.ZodOptional<z.ZodString>;
-        path: z.ZodOptional<z.ZodString>;
-        operationId: z.ZodOptional<z.ZodString>;
-        bodySha256: z.ZodString;
-        bodySize: z.ZodNumber;
-        issuedAt: z.ZodISODateTime;
-        expiresAt: z.ZodOptional<z.ZodISODateTime>;
-        nonce: z.ZodOptional<z.ZodString>;
-    }, z.core.$strict>;
-    signature: z.ZodString;
-}, z.core.$strict>;
-export type DeviceProofEnvelopeV1 = z.infer<typeof DeviceProofEnvelopeV1Schema>;
-// support
-export interface DeviceProofVerifyInput {
-    readonly algorithm: DeviceProofAlgorithm;
-    readonly publicKey: string;
-    readonly signature: string;
-    readonly signingInput: Uint8Array;
-}
-export interface DeviceProofVerifier {
-    verify(input: DeviceProofVerifyInput): Promise<boolean>;
-}
+export type DeviceProofClaims = z.infer<typeof DeviceProofClaimsSchema>;
 // ==== @byok-sdk/wire dist/blob.d.ts ====
 import { z } from 'zod';
 // support
@@ -1086,7 +1051,7 @@ export declare function createEnvelope<T extends MessageType>(type: T, payload: 
     type: T;
 }>;
 // ==== @byok-sdk/wire dist/constants.d.ts ====
-export { AGENT_EGRESS_FRESH_SESSION_CAPABILITY, AGENT_EGRESS_POLICY_CAPABILITY, AGENT_EGRESS_RELIABLE_ACK_CAPABILITY, AGENT_INPUT_PREPARATION_CAPABILITY, AGENT_MESSAGE_EGRESS_CAPABILITY, collidingMcpToolsetServerName, INPUT_PREPARATION_WIRE_VERSION, MAX_AHEAD, redactSecrets, SKILL_SELECTION_CAPABILITY, VERSION, } from './protocol-values.js';
+export { AGENT_EGRESS_FRESH_SESSION_CAPABILITY, AGENT_EGRESS_POLICY_CAPABILITY, AGENT_EGRESS_RELIABLE_ACK_CAPABILITY, AGENT_INPUT_PREPARATION_CAPABILITY, AGENT_MESSAGE_EGRESS_CAPABILITY, collidingMcpToolsetServerName, DEVICE_PROOF_KEY, INPUT_PREPARATION_WIRE_VERSION, MAX_AHEAD, redactSecrets, SKILL_SELECTION_CAPABILITY, VERSION, } from './protocol-values.js';
 export type { AgentMemoryStartRefusal, CapabilityFlag, RuntimeUnavailableCause, UnrecognizedToken } from './protocol-values.js';
 // ==== @byok-sdk/wire dist/crypto.d.ts ====
 export { HPKE_AEAD_TAG_BYTES, PUBLIC_KEY_BYTES, hpkeOpenBase, hpkeSealBase } from './hpke.js';
@@ -1094,12 +1059,10 @@ export { deriveEd25519PublicKeyFromPkcs8, exportEd25519PrivateKeyPkcs8, generate
 export type { Ed25519KeyPair, P256KeyPair, P256PrivateJwk, P256PublicJwk, WebCryptoKey, } from './webcrypto.js';
 // ==== @byok-sdk/wire dist/device-assertion.d.ts ====
 import { z } from 'zod';
+// support
 export declare const DEVICE_ASSERTION_SCHEMA_ID = "byok-device-assertion-v1";
+// support
 export declare const TASK_ASSERTION_SCHEMA_ID = "byok-task-assertion-v1";
-// support
-export declare const DEVICE_ASSERTION_ALGORITHMS: readonly ['ed25519'];
-// support
-export type DeviceAssertionAlgorithm = (typeof DEVICE_ASSERTION_ALGORITHMS)[number];
 export declare const DEVICE_ASSERTION_MAX_TTL_MS = 300000;
 // support
 export declare const DeviceAssertionClaimsSchema: z.ZodObject<{
@@ -1113,40 +1076,6 @@ export declare const DeviceAssertionClaimsSchema: z.ZodObject<{
     expiresAt: z.ZodISODateTime;
 }, z.core.$strict>;
 export type DeviceAssertionClaims = z.infer<typeof DeviceAssertionClaimsSchema>;
-// support
-export declare const DeviceAssertionEnvelopeV1Schema: z.ZodObject<{
-    schema: z.ZodLiteral<"byok-device-assertion-v1">;
-    algorithm: z.ZodEnum<{
-        ed25519: "ed25519";
-    }>;
-    protected: z.ZodObject<{
-        version: z.ZodLiteral<1>;
-        issuer: z.ZodString;
-        productId: z.ZodString;
-        deviceId: z.ZodString;
-        audience: z.ZodString;
-        jti: z.ZodString;
-        issuedAt: z.ZodISODateTime;
-        expiresAt: z.ZodISODateTime;
-    }, z.core.$strict>;
-    signature: z.ZodString;
-}, z.core.$strict>;
-export type DeviceAssertionEnvelopeV1 = z.infer<typeof DeviceAssertionEnvelopeV1Schema>;
-export declare function deviceAssertionSigningInput(claims: DeviceAssertionClaims): Uint8Array;
-// support
-export interface DeviceAssertionVerifyInput {
-    readonly algorithm: DeviceAssertionAlgorithm;
-    readonly publicKey: string;
-    readonly signature: string;
-    readonly signingInput: Uint8Array;
-}
-export interface DeviceAssertionVerifier {
-    verify(input: DeviceAssertionVerifyInput): Promise<boolean>;
-}
-export interface DeviceAssertionDeviceRow {
-    readonly publicKeyJwkX: string;
-    readonly revoked: boolean;
-}
 // support
 export declare const TaskAssertionAgentRefSchema: z.ZodObject<{
     agentId: z.ZodString;
@@ -1171,32 +1100,6 @@ export declare const TaskAssertionClaimsSchema: z.ZodObject<{
     toolsetId: z.ZodString;
 }, z.core.$strict>;
 export type TaskAssertionClaims = z.infer<typeof TaskAssertionClaimsSchema>;
-// support
-export declare const TaskAssertionEnvelopeV1Schema: z.ZodObject<{
-    schema: z.ZodLiteral<"byok-task-assertion-v1">;
-    algorithm: z.ZodEnum<{
-        ed25519: "ed25519";
-    }>;
-    protected: z.ZodObject<{
-        version: z.ZodLiteral<1>;
-        issuer: z.ZodString;
-        productId: z.ZodString;
-        deviceId: z.ZodString;
-        audience: z.ZodString;
-        jti: z.ZodString;
-        issuedAt: z.ZodISODateTime;
-        expiresAt: z.ZodISODateTime;
-        taskId: z.ZodString;
-        agentRef: z.ZodObject<{
-            agentId: z.ZodString;
-            profileRevision: z.ZodString;
-        }, z.core.$strict>;
-        toolsetId: z.ZodString;
-    }, z.core.$strict>;
-    signature: z.ZodString;
-}, z.core.$strict>;
-export type TaskAssertionEnvelopeV1 = z.infer<typeof TaskAssertionEnvelopeV1Schema>;
-export declare function taskAssertionSigningInput(claims: TaskAssertionClaims): Uint8Array;
 // ==== @byok-sdk/wire dist/direct-channel/codec.d.ts ====
 export type DirectChannelJsonPrimitive = string | number | boolean | null;
 export type DirectChannelJsonValue = DirectChannelJsonPrimitive | readonly DirectChannelJsonValue[] | {
@@ -2214,8 +2117,8 @@ export { HARNESS_TODO_TOOLS } from './agent-event.js';
 export type { AgentEvent, AgentEventOrUnknown, AgentEventSpill, HarnessTodoTool } from './agent-event.js';
 export { AgentHomeProjectionValueSchema } from './agent-home-projection.js';
 export type { AgentHomeProjectionOutcome } from './agent-home-projection.js';
-export { DEVICE_PROOF_HEADER } from './attestation.js';
-export type { DeviceProofEnvelopeV1, DeviceProofProtectedClaims, DeviceProofVerifier, JsonObject, JsonValue, } from './attestation.js';
+export { DEVICE_PROOF_HEADER, MAX_DEVICE_PROOF_HEADER_BYTES } from './attestation.js';
+export type { DeviceProofClaims, JsonObject, JsonValue, } from './attestation.js';
 export type { BlobRef } from './blob.js';
 export { BotTurnOutcomeSchemaError } from './bot-turn-outcome.js';
 export type { AskUserAction, BotTurnOutcome, ConfirmableAction, CreateRoutineAction, RoutineScheduleFields, UpdateRoutineAction, } from './bot-turn-outcome.js';
@@ -2223,8 +2126,10 @@ export type { CapabilityDeclaration } from './capabilities.js';
 export { AGENT_EGRESS_FRESH_SESSION_CAPABILITY, AGENT_EGRESS_POLICY_CAPABILITY, AGENT_EGRESS_RELIABLE_ACK_CAPABILITY, AGENT_INPUT_PREPARATION_CAPABILITY, AGENT_MESSAGE_EGRESS_CAPABILITY, INPUT_PREPARATION_WIRE_VERSION, SKILL_SELECTION_CAPABILITY, } from './capability-constants.js';
 export type { AgentMemoryStartRefusal } from './capability-constants.js';
 export { createEnvelope, decodeEnvelope, encodeEnvelope, parseMessage } from './codec.js';
-export { DEVICE_ASSERTION_MAX_TTL_MS, DEVICE_ASSERTION_SCHEMA_ID, TASK_ASSERTION_SCHEMA_ID, deviceAssertionSigningInput, taskAssertionSigningInput, } from './device-assertion.js';
-export type { DeviceAssertionClaims, DeviceAssertionDeviceRow, DeviceAssertionEnvelopeV1, DeviceAssertionVerifier, TaskAssertionAgentRef, TaskAssertionClaims, TaskAssertionEnvelopeV1, } from './device-assertion.js';
+export { DEVICE_ASSERTION_MAX_TTL_MS } from './device-assertion.js';
+export type { DeviceAssertionClaims, TaskAssertionAgentRef, TaskAssertionClaims } from './device-assertion.js';
+export { deviceAssertion, deviceProof, ProofVerifyError, taskAssertion } from './proof.js';
+export type { AssertionKind, DeviceKeyRow, DeviceProofKind, ExpectedBinding, ProofEnvelope, ProofKind, ProofLimits, ProofRefusal, ProofRequest, } from './proof.js';
 export { APPEND_OPERATION, E2eeScopeKeyPackageSchema, MAX_APPENDED_ENTRIES, MAX_CHAIN_ENTRY_BYTES, PUT_OPERATION, REGISTER_OPERATION, } from './e2ee-member.js';
 export type { E2eeClientPairingMac, E2eeKeyPackageAvailablePayload, E2eeMemberChainEntry, E2eeMemberKeyBundle, E2eeScopeKeyPackage, } from './e2ee-member.js';
 export type { Envelope } from './envelope.js';
@@ -2248,7 +2153,7 @@ export type { MessageType } from './messages.js';
 export { plainOffer, plainSteer } from './opened-payload.js';
 export type { OpenedSteer, PlainOfferResult, PlainSteerResult } from './opened-payload.js';
 export { pairDeviceDigest } from './pair-device-digest.js';
-export { DEFAULT_MAX_INLINE_EVENT_BYTES, MOST_RESIDENT_BYTES, RUNTIME_IDS, collidingMcpToolsetServerName, } from './protocol-values.js';
+export { DEVICE_PROOF_KEY, DEFAULT_MAX_INLINE_EVENT_BYTES, MOST_RESIDENT_BYTES, RUNTIME_IDS, collidingMcpToolsetServerName, } from './protocol-values.js';
 export type { RuntimeUnavailableCause, UnrecognizedToken } from './protocol-values.js';
 export { ProviderProfileBindingSchema } from './provider-profile-binding.js';
 export type { ProviderModelCapability, ProviderProfileBinding, ProviderProfileRef } from './provider-profile-binding.js';
@@ -5405,6 +5310,100 @@ export interface PairDeviceDigestInput {
     readonly deviceId: string;
 }
 export declare function pairDeviceDigest(input: PairDeviceDigestInput): Promise<string>;
+// ==== @byok-sdk/wire dist/proof.d.ts ====
+import { type DeviceProofClaims } from './attestation.js';
+import { DEVICE_ASSERTION_SCHEMA_ID, TASK_ASSERTION_SCHEMA_ID } from './device-assertion.js';
+import { type WebCryptoKey } from './webcrypto.js';
+// support
+declare const ALGORITHM = "ed25519";
+// support
+declare const decoded: unique symbol;
+export interface ProofEnvelope<C> {
+    readonly [decoded]: true;
+    readonly schema: string;
+    readonly algorithm: typeof ALGORITHM;
+    readonly protected: C;
+    readonly signature: string;
+}
+export interface DeviceKeyRow {
+    readonly tenantId: string;
+    readonly productId: string;
+    readonly deviceId: string;
+    readonly publicKey: string;
+    readonly proofKeyId: string;
+    readonly proofKeyEpoch: number;
+    readonly revoked: boolean;
+}
+export interface ProofRequest {
+    readonly method: string;
+    readonly path: string;
+    readonly operation: string;
+    readonly resource: string;
+    readonly body: Uint8Array;
+}
+export interface ProofLimits {
+    readonly clockSkewMs?: number;
+    readonly maxLifetimeMs?: number;
+}
+export interface ExpectedBinding {
+    readonly issuer: string;
+    readonly productId: string;
+    readonly audience: string;
+}
+export type ProofRefusal =
+'limits'
+ | 'expected' | 'operation' | 'resource'
+ | 'operation_id' | 'method' | 'path' | 'body_size' | 'body_hash' | 'tenant' | 'device' | 'product' | 'issuer' | 'audience' | 'revoked' | 'key_id' | 'key_epoch' | 'not_yet_valid' | 'expired' | 'expiry_order' | 'lifetime'
+ | 'malformed_key' | 'signature';
+export declare class ProofVerifyError extends Error {
+    readonly code: ProofRefusal;
+    constructor(code: ProofRefusal);
+}
+export interface ProofKind<C> {
+    readonly schema: string;
+    readonly domainPrefix: string;
+    claims(input: unknown): C;
+    signingInput(claims: C): Uint8Array;
+    sign(claims: C, privateKey: WebCryptoKey): Promise<ProofEnvelope<C>>;
+    decode(input: unknown): ProofEnvelope<C>;
+}
+export interface DeviceProofKind extends ProofKind<DeviceProofClaims> {
+    verify(envelope: ProofEnvelope<DeviceProofClaims>, request: ProofRequest, row: DeviceKeyRow, now: Date, limits?: ProofLimits): Promise<void>;
+    encodeHeader(envelope: ProofEnvelope<DeviceProofClaims>): string;
+    decodeHeader(value: string): ProofEnvelope<DeviceProofClaims>;
+}
+export declare const deviceProof: DeviceProofKind;
+export interface AssertionKind<C> extends ProofKind<C> {
+    readonly schema: typeof DEVICE_ASSERTION_SCHEMA_ID | typeof TASK_ASSERTION_SCHEMA_ID;
+    verify(envelope: ProofEnvelope<C>, expected: ExpectedBinding, row: DeviceKeyRow, now: Date,
+    maxLifetimeMs?: number): Promise<void>;
+}
+export declare const deviceAssertion: AssertionKind<{
+    version: 1;
+    issuer: string;
+    productId: string;
+    deviceId: string;
+    audience: string;
+    jti: string;
+    issuedAt: string;
+    expiresAt: string;
+}>;
+export declare const taskAssertion: AssertionKind<{
+    version: 1;
+    issuer: string;
+    productId: string;
+    deviceId: string;
+    audience: string;
+    jti: string;
+    issuedAt: string;
+    expiresAt: string;
+    taskId: string;
+    agentRef: {
+        agentId: string;
+        profileRevision: string;
+    };
+    toolsetId: string;
+}>;
 // ==== @byok-sdk/wire dist/protocol-values.d.ts ====
 export * from './version.js';
 export * from './capability-constants.js';
@@ -5421,6 +5420,10 @@ export type UnrecognizedToken = string & {
 };
 export type RuntimeUnavailableCause = (typeof RUNTIME_UNAVAILABLE_CAUSES)[number] | UnrecognizedToken;
 export declare function collidingMcpToolsetServerName(serverNamesByToolset: Iterable<readonly string[]>): string | undefined;
+export declare const DEVICE_PROOF_KEY: {
+    readonly id: 'identity';
+    readonly epoch: 0;
+};
 // ==== @byok-sdk/wire dist/provider-profile-binding.d.ts ====
 import { z } from 'zod';
 // support

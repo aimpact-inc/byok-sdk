@@ -3,7 +3,7 @@ import { generateKeyPairSync, verify } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { deviceProofSigningInput, parseDeviceProofEnvelope } from '@byok-sdk/wire/internal';
+import { deviceProof } from '@byok-sdk/wire';
 import { afterEach, describe, expect, it } from 'vitest';
 import { StoredDeviceProofSigner } from '../daemon/device-proof-signer';
 import { AuthManager } from '../daemon/auth-manager';
@@ -40,7 +40,7 @@ describe('stored device proof signer', () => {
       clock: () => new Date('2026-08-09T04:00:00.000Z'),
     });
     const body = new TextEncoder().encode('{"remember":true}');
-    const envelope = parseDeviceProofEnvelope(
+    const envelope = deviceProof.decode(
       await signer.sign({
         method: 'PUT',
         path: '/byok/records/memory/profile?mode=exact',
@@ -69,7 +69,7 @@ describe('stored device proof signer', () => {
     expect(
       verify(
         null,
-        deviceProofSigningInput(envelope.protected),
+        deviceProof.signingInput(envelope.protected),
         keys.publicKey,
         Buffer.from(envelope.signature, 'base64url'),
       ),

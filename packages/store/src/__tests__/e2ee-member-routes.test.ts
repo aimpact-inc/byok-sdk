@@ -11,8 +11,7 @@ import {
 import { capabilityDeclarationForPorts } from '../../../host/src/capabilities.js';
 import { TRUTH_REQUEST_ID_MAX_LENGTH } from '../truth/contract.js';
 import type { TenantId } from '@byok-sdk/kernel';
-import { type DeviceProofProtectedClaims, type JsonValue } from '@byok-sdk/wire';
-import { DEVICE_PROOF_SCHEMA_ID, deviceProofSigningInput } from '@byok-sdk/wire/internal';
+import { deviceProof, type DeviceProofClaims, type JsonValue } from '@byok-sdk/wire';
 import { createMutableClock } from '../clock.js';
 import { ScopeKey } from '@byok-sdk/wire/sealed-payload';
 import { APPEND_OPERATION, PUT_OPERATION, type PairResponse, REGISTER_OPERATION, decodeEnvelope } from '@byok-sdk/wire';
@@ -72,7 +71,7 @@ async function setup(overrides: Partial<ByokCloudOptions> = {}) {
   async function write(device: Device, path: string, operation: string, value: unknown, signedBody?: Uint8Array, requestId: string = randomUUID()) {
     const body = new TextEncoder().encode(JSON.stringify(value));
     const signed = signedBody ?? body;
-    const claims: DeviceProofProtectedClaims = {
+    const claims: DeviceProofClaims = {
       version: 1,
       tenantId: device.tenant,
       productId: PRODUCT,
@@ -89,10 +88,10 @@ async function setup(overrides: Partial<ByokCloudOptions> = {}) {
       issuedAt: clock.now().toISOString(),
     };
     const envelope = {
-      schema: DEVICE_PROOF_SCHEMA_ID,
+      schema: deviceProof.schema,
       algorithm: 'ed25519' as const,
       protected: claims,
-      signature: sign(null, deviceProofSigningInput(claims), device.privateKey).toString('base64url'),
+      signature: sign(null, deviceProof.signingInput(claims), device.privateKey).toString('base64url'),
     };
     return fetch(path, {
       method: 'POST',

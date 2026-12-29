@@ -20,11 +20,10 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { contentHash, tenantId } from '@byok-sdk/kernel';
-import { DEVICE_ASSERTION_SCHEMA_ID } from '@byok-sdk/wire';
 import { createMutableClock } from '../clock.js';
 import { createWebCrypto, parseCanonicalTerminalReceipt } from '@byok-sdk/host';
 import { terminalReceiptKey } from '../attempt-report.js';
-import { VERSION, createEnvelope, encodeEnvelope } from '@byok-sdk/wire';
+import { createEnvelope, deviceAssertion, encodeEnvelope, VERSION } from '@byok-sdk/wire';
 import { pairDeviceDigest } from '@byok-sdk/wire';
 import { migrate } from '../migrate';
 import { PostgresDeviceDirectory } from '../stores/devices';
@@ -117,7 +116,7 @@ async function fixture(pool: ByokPool): Promise<Fixture> {
       await nonces.issue(tenantBrand, deviceId);
       await dedup.checkAndRecord(tenantBrand, deviceId, `${deviceId}-envelope`);
       await replay.consume({
-        schema: DEVICE_ASSERTION_SCHEMA_ID,
+        schema: deviceAssertion.schema,
         tenantId: tenantBrand,
         issuer: 'https://api.example.com',
         productId: PRODUCT,

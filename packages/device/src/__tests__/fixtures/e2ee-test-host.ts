@@ -9,8 +9,7 @@
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createHash, createPublicKey, verify as edVerify } from 'node:crypto';
-import { DEVICE_PROOF_HEADER, type DeviceProofProtectedClaims } from '@byok-sdk/wire';
-import { deviceProofSigningInput } from '@byok-sdk/wire/internal';
+import { DEVICE_PROOF_HEADER, deviceProof, type DeviceProofClaims } from '@byok-sdk/wire';
 import type { ScopeKeyPackage } from '@byok-sdk/wire/sealed-payload';
 import {
   APPEND_OPERATION,
@@ -248,7 +247,7 @@ export class E2eeTestHost {
   #proven(req: IncomingMessage, body: Buffer, operation: string, path: string): E2eeTestDevice | undefined {
     const header = req.headers[DEVICE_PROOF_HEADER];
     if (typeof header !== 'string' || req.headers.authorization !== undefined) return undefined;
-    let proof: { protected: DeviceProofProtectedClaims; signature: string };
+    let proof: { protected: DeviceProofClaims; signature: string };
     try {
       proof = JSON.parse(Buffer.from(header, 'base64url').toString('utf8'));
     } catch {
@@ -264,7 +263,7 @@ export class E2eeTestHost {
       return undefined;
     }
     const key = createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: device.publicKeyBase64Url }, format: 'jwk' });
-    return edVerify(null, deviceProofSigningInput(claims), key, Buffer.from(proof.signature, 'base64url')) ? device : undefined;
+    return edVerify(null, deviceProof.signingInput(claims), key, Buffer.from(proof.signature, 'base64url')) ? device : undefined;
   }
 
   /** The device put: one `keyId` per scope epoch, and a repeat recipient replaces its package. */

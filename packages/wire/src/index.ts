@@ -12,11 +12,9 @@ export { HARNESS_TODO_TOOLS } from './agent-event.js';
 export type { AgentEvent, AgentEventOrUnknown, AgentEventSpill, HarnessTodoTool } from './agent-event.js';
 export { AgentHomeProjectionValueSchema } from './agent-home-projection.js';
 export type { AgentHomeProjectionOutcome } from './agent-home-projection.js';
-export { DEVICE_PROOF_HEADER } from './attestation.js';
+export { DEVICE_PROOF_HEADER, MAX_DEVICE_PROOF_HEADER_BYTES } from './attestation.js';
 export type {
-  DeviceProofEnvelopeV1,
-  DeviceProofProtectedClaims,
-  DeviceProofVerifier,
+  DeviceProofClaims,
   JsonObject,
   JsonValue,
 } from './attestation.js';
@@ -42,22 +40,20 @@ export {
 } from './capability-constants.js';
 export type { AgentMemoryStartRefusal } from './capability-constants.js';
 export { createEnvelope, decodeEnvelope, encodeEnvelope, parseMessage } from './codec.js';
-export {
-  DEVICE_ASSERTION_MAX_TTL_MS,
-  DEVICE_ASSERTION_SCHEMA_ID,
-  TASK_ASSERTION_SCHEMA_ID,
-  deviceAssertionSigningInput,
-  taskAssertionSigningInput,
-} from './device-assertion.js';
+export { DEVICE_ASSERTION_MAX_TTL_MS } from './device-assertion.js';
+export type { DeviceAssertionClaims, TaskAssertionAgentRef, TaskAssertionClaims } from './device-assertion.js';
+export { deviceAssertion, deviceProof, ProofVerifyError, taskAssertion } from './proof.js';
 export type {
-  DeviceAssertionClaims,
-  DeviceAssertionDeviceRow,
-  DeviceAssertionEnvelopeV1,
-  DeviceAssertionVerifier,
-  TaskAssertionAgentRef,
-  TaskAssertionClaims,
-  TaskAssertionEnvelopeV1,
-} from './device-assertion.js';
+  AssertionKind,
+  DeviceKeyRow,
+  DeviceProofKind,
+  ExpectedBinding,
+  ProofEnvelope,
+  ProofKind,
+  ProofLimits,
+  ProofRefusal,
+  ProofRequest,
+} from './proof.js';
 export {
   APPEND_OPERATION,
   E2eeScopeKeyPackageSchema,
@@ -221,6 +217,7 @@ export { plainOffer, plainSteer } from './opened-payload.js';
 export type { OpenedSteer, PlainOfferResult, PlainSteerResult } from './opened-payload.js';
 export { pairDeviceDigest } from './pair-device-digest.js';
 export {
+  DEVICE_PROOF_KEY,
   DEFAULT_MAX_INLINE_EVENT_BYTES,
   MOST_RESIDENT_BYTES,
   RUNTIME_IDS,

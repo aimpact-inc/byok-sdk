@@ -5,15 +5,12 @@
  */
 import { DEVICE_PROOF_HEADER } from '@byok-sdk/wire';
 import type { Context } from 'hono';
-import { parseJsonBytes } from '../json-bytes.js';
 import {
   authenticateDeviceProof,
   type AuthenticatedDeviceProof,
   type DeviceProofAuthDeps,
 } from '../auth/device-proof.js';
 import { cancelBody, readBoundedRawBody } from './shared.js';
-
-export const MAX_DEVICE_PROOF_HEADER_BYTES = 16 * 1024;
 
 /** The raw request body, `'too_large'` over `maximum`, or `undefined` for an unreadable body. */
 export async function readProofRequestBody(
@@ -42,11 +39,11 @@ export async function authenticateProofRequest(
   deps: DeviceProofAuthDeps,
   request: { readonly body: Uint8Array; readonly operation: string; readonly resource: string },
 ): Promise<AuthenticatedDeviceProof | undefined> {
-  const proof = decodeProofHeader(c.req.header(DEVICE_PROOF_HEADER));
-  if (proof === undefined) return undefined;
+  const header = c.req.header(DEVICE_PROOF_HEADER);
+  if (header === undefined) return undefined;
   const url = new URL(c.req.url);
   return authenticateDeviceProof(
-    proof,
+    header,
     {
       method: c.req.method,
       path: `${url.pathname}${url.search}`,
@@ -56,19 +53,4 @@ export async function authenticateProofRequest(
     },
     deps,
   );
-}
-
-function decodeProofHeader(value: string | undefined): unknown | undefined {
-  if (value === undefined || value.length === 0 || value.length > MAX_DEVICE_PROOF_HEADER_BYTES) {
-    return undefined;
-  }
-  if (!/^[A-Za-z0-9_-]+$/.test(value) || value.length % 4 === 1) return undefined;
-  try {
-    const padded = value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (value.length % 4)) % 4);
-    const binary = atob(padded);
-    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-    return parseJsonBytes(bytes);
-  } catch {
-    return undefined;
-  }
 }

@@ -1,6 +1,5 @@
 /**
- * Device assertion envelope, canonical signing bytes, and verifier
- * (plan `device-assertion-broker`, P3 ①-⑤).
+ * The claims of the device assertion and the task assertion.
  *
  * A device assertion is a short-lived, audience-scoped statement a *paired
  * device* makes about itself — "this device, paired to this product against
@@ -11,7 +10,7 @@
  * proof (`attestation.ts`) and the two must never be interchangeable; see the
  * domain prefix below.
  *
- * Four decisions this file encodes, none of them re-litigable here:
+ * Three decisions this file encodes, none of them re-litigable here:
  *
  * 1. **A custom JSON signing envelope, not JWS.** The domain prefix has to be
  *    *inside* the signed bytes. JWS puts its type tag in a header that no
@@ -30,21 +29,11 @@
  * 3. **`audience` is a single string, never an array.** A multi-audience token
  *    forces every verifier to agree on the same containment rule; one string
  *    compared with `===` cannot be got wrong.
- * 4. **The verifier cannot forget the revocation check.** {@link
- *    verifyDeviceAssertion} takes `revoked` as a REQUIRED dependency, so a
- *    caller that never looked the device row up does not compile. The daemon's
- *    own local checks (see `@byok-sdk/client`'s `assertion.issue`) are only half
- *    of revocation; the other half is this recheck at exchange time, and no
- *    documentation may claim the daemon satisfies "synchronous invalidation"
- *    on its own.
  *
- * Like `attestation.ts`, this module is crypto-free: signature verification is
- * an injected port (`DeviceAssertionVerifier`), because core must load on
- * Workers and `node:crypto`/WebCrypto disagree about key handling.
+ * Only the claims live here. `proof.ts` signs and verifies them, for the device
+ * proof as well.
  */
 import { z } from 'zod';
-import { canonicalizeJson, type JsonObject, type JsonValue } from './attestation.js';
-import { ByokCoreError } from '@byok-sdk/kernel';
 
 /** Envelope schema id, self-consistent with the domain prefix below. */
 export const DEVICE_ASSERTION_SCHEMA_ID = 'byok-device-assertion-v1';
@@ -55,14 +44,12 @@ export const DEVICE_ASSERTION_SCHEMA_ID = 'byok-device-assertion-v1';
  *
  * Must remain mutually NON-PREFIX with the other three things this same Ed25519
  * device key signs — `byok-nonce-v1\n` (challenge/token renewal, see
- * `@byok-sdk/client`'s `device-keys.ts`), `byok-device-proof-v1\n`
+ * `@byok-sdk/device`'s `device-keys.ts`), `byok-device-proof-v1\n`
  * (`attestation.ts`), and `byok-task-assertion-v1\n` ({@link
  * TASK_ASSERTION_DOMAIN_PREFIX}) — so no signature over one domain can ever be
- * reinterpreted as a signature over another.
- * `packages/core/src/__tests__/device-assertion.test.ts` asserts the property
- * across the three core-owned prefixes and
- * `packages/client/src/__tests__/device-assertion-broker.test.ts` across all
- * four; those assertions are the falsifier for this whole design, not a nicety.
+ * reinterpreted as a signature over another. `proof.test.ts` asserts the
+ * property across the three prefixes of this package, and
+ * `packages/cli/src/__tests__/device-assertion-broker.test.ts` across all four.
  */
 export const DEVICE_ASSERTION_DOMAIN_PREFIX = 'byok-device-assertion-v1\n';
 
@@ -83,18 +70,12 @@ export const TASK_ASSERTION_SCHEMA_ID = 'byok-task-assertion-v1';
  * new envelopes to be non-interchangeable, and domain separation is the half of
  * that which holds even when both envelopes parse: a device-lane signature can
  * never be reinterpreted as a task-lane one, because the signed bytes differ in
- * their first line. The four-way falsifier lives in
- * `packages/client/src/__tests__/device-assertion-broker.test.ts` (the only
- * suite that can import the real nonce domain); the three core-owned prefixes
- * are cross-checked in `packages/core/src/__tests__/device-assertion.test.ts`.
+ * their first line. See {@link DEVICE_ASSERTION_DOMAIN_PREFIX}
+ * for the tests.
  */
 export const TASK_ASSERTION_DOMAIN_PREFIX = 'byok-task-assertion-v1\n';
 
 export const TASK_ASSERTION_VERSION = 1;
-
-/** Signature algorithms this envelope version admits. */
-export const DEVICE_ASSERTION_ALGORITHMS = ['ed25519'] as const;
-export type DeviceAssertionAlgorithm = (typeof DEVICE_ASSERTION_ALGORITHMS)[number];
 
 /**
  * Default assertion lifetime. Short on purpose: the daemon keeps no `jti`
@@ -106,7 +87,7 @@ export const DEVICE_ASSERTION_DEFAULT_TTL_MS = 120_000;
 
 /**
  * Hard ceiling on the lifetime, enforced at BOTH ends: a daemon refuses to be
- * configured above it, and {@link verifyDeviceAssertion} refuses an envelope
+ * configured above it, and `verify` refuses an envelope
  * whose own `issuedAt`→`expiresAt` span exceeds it regardless of who minted it.
  */
 export const DEVICE_ASSERTION_MAX_TTL_MS = 300_000;
@@ -116,9 +97,6 @@ export const DEVICE_ASSERTION_AUDIENCE_MAX_BYTES = 256;
 
 /** base64url of 16 CSPRNG bytes (128 bits), unpadded. */
 const JTI_PATTERN = /^[A-Za-z0-9_-]{22}$/;
-
-/** base64url of a raw 64-byte Ed25519 signature, unpadded. */
-const SIGNATURE_PATTERN = /^[A-Za-z0-9_-]{86}$/;
 
 function utf8ByteLength(value: string): number {
   return new TextEncoder().encode(value).length;
@@ -169,284 +147,6 @@ export const DeviceAssertionClaimsSchema = z.strictObject({
 
 export type DeviceAssertionClaims = z.infer<typeof DeviceAssertionClaimsSchema>;
 
-export const DeviceAssertionEnvelopeV1Schema = z.strictObject({
-  schema: z.literal(DEVICE_ASSERTION_SCHEMA_ID),
-  algorithm: z.enum(DEVICE_ASSERTION_ALGORITHMS),
-  protected: DeviceAssertionClaimsSchema,
-  /** Raw 64-byte Ed25519 signature, base64url unpadded. */
-  signature: z.string().regex(SIGNATURE_PATTERN),
-});
-
-export type DeviceAssertionEnvelopeV1 = z.infer<typeof DeviceAssertionEnvelopeV1Schema>;
-
-/**
- * Parses an envelope fail-closed.
- *
- * @throws {ByokCoreError} code `assertion_envelope_invalid`.
- */
-export function parseDeviceAssertionEnvelope(input: unknown): DeviceAssertionEnvelopeV1 {
-  const result = DeviceAssertionEnvelopeV1Schema.safeParse(input);
-  if (!result.success) {
-    throw new ByokCoreError(
-      'assertion_envelope_invalid',
-      `Invalid device assertion envelope: ${result.error.issues
-        .map((issue) => `${issue.path.join('.') || '<root>'}: ${issue.message}`)
-        .join('; ')}`,
-      { cause: result.error },
-    );
-  }
-  return result.data;
-}
-
-/**
- * Projects claims into the exact JSON object that gets canonicalized.
- *
- * Built field by field rather than by spreading the parsed object — the same
- * discipline `deviceProofCanonicalClaims` documents. Nothing here is optional,
- * so there is no absent-key decision to get wrong; the explicit projection is
- * what keeps it that way if a field is ever added.
- */
-export function deviceAssertionCanonicalClaims(claims: DeviceAssertionClaims): JsonObject {
-  const canonical: Record<string, JsonValue> = {
-    version: claims.version,
-    issuer: claims.issuer,
-    productId: claims.productId,
-    deviceId: claims.deviceId,
-    audience: claims.audience,
-    jti: claims.jti,
-    issuedAt: claims.issuedAt,
-    expiresAt: claims.expiresAt,
-  };
-  return canonical;
-}
-
-/** Canonical JSON text of the claim set, without the domain prefix. */
-export function deviceAssertionCanonicalJson(claims: DeviceAssertionClaims): string {
-  return canonicalizeJson(deviceAssertionCanonicalClaims(claims));
-}
-
-/**
- * The exact bytes a device signs and a verifier reconstructs:
- * `byok-device-assertion-v1\n` followed by the canonical claim JSON, UTF-8
- * encoded.
- *
- * Frozen by `src/__tests__/golden/device-assertion-v1.canonical.json`.
- */
-export function deviceAssertionSigningInput(claims: DeviceAssertionClaims): Uint8Array {
-  return new TextEncoder().encode(
-    DEVICE_ASSERTION_DOMAIN_PREFIX + deviceAssertionCanonicalJson(claims),
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Verify
-// ---------------------------------------------------------------------------
-
-export interface DeviceAssertionVerifyInput {
-  readonly algorithm: DeviceAssertionAlgorithm;
-  /** Raw public key, base64url — the JWK `x` encoding the device registry stores. */
-  readonly publicKey: string;
-  readonly signature: string;
-  readonly signingInput: Uint8Array;
-}
-
-/**
- * Injected signature verification, for the same reason `DeviceProofVerifier`
- * exists: core is Node-free and Workers-safe, so it answers no cryptographic
- * question itself. Kept separate from `DeviceProofVerifier` even though the
- * shapes coincide — one composition object satisfies both — because this file's
- * entire purpose is that the two domains never become interchangeable, and a
- * shared type is the first step toward a shared code path.
- */
-export interface DeviceAssertionVerifier {
-  verify(input: DeviceAssertionVerifyInput): Promise<boolean>;
-}
-
-/**
- * The device-row fields a verification reads — the verifier's OWN directory
- * row, resolved by `deviceId`, never anything the envelope carried.
- *
- * Both fields together, from one lookup, are what make forgetting impossible:
- * the caller cannot obtain `publicKeyJwkX` without also obtaining the current
- * `revoked` state, because they arrive as one object from one call.
- */
-export interface DeviceAssertionDeviceRow {
-  /** JWK `x` of the device's registered Ed25519 public key. The ONLY key a signature is ever checked against. */
-  readonly publicKeyJwkX: string;
-  /** The row's CURRENT revocation state, read in the same lookup as the key. */
-  readonly revoked: boolean;
-}
-
-/**
- * Everything a verification needs that is NOT in the envelope.
- *
- * The device row is supplied through a LOOKUP PORT, not as a pre-fetched
- * value, and that is the whole point (this is the faithful clone of
- * `DeviceProofVerifier`'s "core is never a second authority on device
- * identity" shape). `verifyDeviceAssertion` reads `deviceId` from the parsed
- * claims and calls `lookupDevice(deviceId)` ITSELF, so:
- *
- * - There is no way to invoke a verification without providing the means to
- *   look the current row up — "I forgot to check revocation" cannot be
- *   expressed, because the function does the lookup, not the caller.
- * - Both the public key AND the revocation state come from that one row, so a
- *   caller cannot pass a key while claiming `revoked: false` from thin air.
- * - The `deviceId` handed to `lookupDevice` is the claimed one; the row it
- *   returns is authority. A device asserting an identity it is not is caught
- *   by the lookup missing, or by the returned row's key failing the signature.
- */
-export interface DeviceAssertionVerifyDeps {
-  readonly verifier: DeviceAssertionVerifier;
-  /**
-   * Resolve the verifier's own device row by the claimed `deviceId`.
-   * `undefined` for an unknown device. Sync or async; awaited either way.
-   */
-  readonly lookupDevice: (
-    deviceId: string,
-  ) => Promise<DeviceAssertionDeviceRow | undefined> | DeviceAssertionDeviceRow | undefined;
-  /** Injected instant — core never reads a wall clock (`stores.ts`'s `Clock`). */
-  readonly now: Date;
-  /** Bound on `issuedAt`→`expiresAt`. Defaults to (and may never exceed) {@link DEVICE_ASSERTION_MAX_TTL_MS}. */
-  readonly maxLifetimeMs?: number;
-}
-
-function parseInstant(value: string): number | undefined {
-  const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? parsed : undefined;
-}
-
-/**
- * Raw Ed25519 public key as a JWK `x`: 32 bytes, base64url unpadded — exactly
- * 43 characters. The envelope's `algorithm` is a closed `ed25519`, so the row's
- * key must be an Ed25519 key of this exact shape.
- */
-const EDDSA_JWK_X_PATTERN = /^[A-Za-z0-9_-]{43}$/;
-
-/**
- * codex round-2 F2: strict runtime validation of a looked-up device row, since
- * `lookupDevice` is a caller-supplied port whose return value TypeScript cannot
- * enforce at runtime. Fails closed on any shape that isn't exactly a usable row:
- *
- * - `revoked` must be the literal boolean `false`. A missing, `undefined`,
- *   truthy, or non-boolean `revoked` is a malformed row — and a missing
- *   `revoked` reading as "not revoked" (`undefined` is falsey) is precisely the
- *   fail-open this guard closes: a revoked device must never slip through on a
- *   row shape the caller got wrong.
- * - `publicKeyJwkX` must be a present, well-formed Ed25519 JWK `x`. A missing or
- *   malformed key is rejected here, before any crypto — so a bad key can never
- *   reach (and throw inside) the verifier port either.
- */
-function isUsableDeviceRow(row: unknown): row is DeviceAssertionDeviceRow {
-  if (row === null || typeof row !== 'object') return false;
-  if ((row as { revoked?: unknown }).revoked !== false) return false;
-  const key = (row as { publicKeyJwkX?: unknown }).publicKeyJwkX;
-  return typeof key === 'string' && EDDSA_JWK_X_PATTERN.test(key);
-}
-
-/**
- * Resolve the effective lifetime ceiling, or `undefined` when the caller asked
- * for one this module refuses to honour.
- *
- * Both envelope kinds resolve it here so `byok-task-assertion-v1` cannot be
- * given a longer window than `byok-device-assertion-v1` — contract §8.1 says
- * the task lane inherits the SDK's existing maximum TTL rather than deriving
- * its own from an unpredictable task lifetime.
- */
-function resolveMaxLifetimeMs(requested: number | undefined): number | undefined {
-  const maxLifetimeMs = requested ?? DEVICE_ASSERTION_MAX_TTL_MS;
-  if (
-    !Number.isSafeInteger(maxLifetimeMs) ||
-    maxLifetimeMs <= 0 ||
-    maxLifetimeMs > DEVICE_ASSERTION_MAX_TTL_MS
-  ) {
-    return undefined;
-  }
-  return maxLifetimeMs;
-}
-
-/**
- * The time-window rule, shared by both envelope kinds so there is exactly one
- * place it can be widened: a parseable `[issuedAt, expiresAt)` half-open
- * interval, no clock-skew allowance, and a span no longer than the ceiling.
- */
-function assertionWindowAdmits(
-  claims: { readonly issuedAt: string; readonly expiresAt: string },
-  now: Date,
-  maxLifetimeMs: number,
-): boolean {
-  const issuedAt = parseInstant(claims.issuedAt);
-  const expiresAt = parseInstant(claims.expiresAt);
-  if (issuedAt === undefined || expiresAt === undefined) return false;
-  if (expiresAt <= issuedAt) return false;
-  if (expiresAt - issuedAt > maxLifetimeMs) return false;
-
-  const instant = now.getTime();
-  if (!Number.isFinite(instant)) return false;
-  return instant >= issuedAt && instant < expiresAt;
-}
-
-/**
- * Verifies an assertion and returns its claims, or `undefined`.
- *
- * Every rejected state collapses to `undefined` — malformed input, an unknown
- * or revoked device, an expired or over-long window, a bad signature — so a
- * route has one response for all of them and cannot accidentally leak which
- * check failed. That is the same shape `authenticateDeviceProof`
- * (`@byok-sdk/cloud`) already uses.
- *
- * The row lookup and both authority reads (key, revocation) happen INSIDE this
- * function — see {@link DeviceAssertionVerifyDeps}. What the caller MUST still
- * do afterward, and this cannot: assert `claims.audience` equals the audience
- * it actually serves, assert `claims.issuer`/`claims.productId` match its own
- * deployment, and BURN `claims.jti` so the assertion cannot be presented
- * twice. The daemon keeps no `jti` ledger; single use is entirely the
- * verifier's job.
- */
-export async function verifyDeviceAssertion(
-  input: unknown,
-  deps: DeviceAssertionVerifyDeps,
-): Promise<DeviceAssertionClaims | undefined> {
-  const maxLifetimeMs = resolveMaxLifetimeMs(deps.maxLifetimeMs);
-  if (maxLifetimeMs === undefined) return undefined;
-
-  let envelope: DeviceAssertionEnvelopeV1;
-  try {
-    envelope = parseDeviceAssertionEnvelope(input);
-  } catch {
-    return undefined;
-  }
-  const claims = envelope.protected;
-
-  // Resolve the row by the CLAIMED deviceId, then read authority from the row.
-  // An unknown device, a revoked one, and a MALFORMED one all stop here, before
-  // any crypto is done on the claimed identity's behalf. The row is validated
-  // strictly (codex round-2 F2): `revoked` must be exactly `false` and the key
-  // must be a well-formed Ed25519 JWK `x` — a missing `revoked` never reads as
-  // "not revoked", and a missing/malformed key never reaches the verifier.
-  const row = await deps.lookupDevice(claims.deviceId);
-  if (!isUsableDeviceRow(row)) return undefined;
-
-  // No clock-skew allowance: this envelope's whole safety margin is its short
-  // window, and a tolerance knob is just that window quietly widened. A
-  // deployment whose clocks disagree by minutes has a clock problem to fix, not
-  // an assertion lifetime to extend. Validity is a half-open interval
-  // `[issuedAt, expiresAt)` — at the exact `expiresAt` instant the assertion is
-  // already expired. See {@link assertionWindowAdmits}, the one place that rule
-  // is written down for both envelope kinds.
-  if (!assertionWindowAdmits(claims, deps.now, maxLifetimeMs)) return undefined;
-
-  const verified = await deps.verifier.verify({
-    algorithm: envelope.algorithm,
-    // The row's key, never an envelope-supplied one.
-    publicKey: row.publicKeyJwkX,
-    signature: envelope.signature,
-    signingInput: deviceAssertionSigningInput(claims),
-  });
-  if (!verified) return undefined;
-
-  return claims;
-}
-
 // ---------------------------------------------------------------------------
 // Task assertion (`byok-task-assertion-v1`) — contract §8.1 / §8.2(2)
 // ---------------------------------------------------------------------------
@@ -465,9 +165,9 @@ export async function verifyDeviceAssertion(
  *    claim sets were made to coincide.
  * 2. **Different strict schemas.** `schema` is a literal and `protected` is a
  *    `strictObject`, so a device envelope fails
- *    {@link parseTaskAssertionEnvelope} on its missing `taskId`/`agentRef`/
+ *    the task `decode` on its missing `taskId`/`agentRef`/
  *    `toolsetId` and a task envelope fails
- *    {@link parseDeviceAssertionEnvelope} on those same claims being unknown.
+ *    the device `decode` on those same claims being unknown.
  * 3. **Different replay keys.** {@link DeviceAssertionReplayConsumeInput}
  *    carries a required `schema` segment (§8.2(2)), so the two lanes' ledgers
  *    are distinguishable and neither can burn the other's `jti`.
@@ -577,125 +277,3 @@ export const TaskAssertionClaimsSchema = z.strictObject({
 });
 
 export type TaskAssertionClaims = z.infer<typeof TaskAssertionClaimsSchema>;
-
-export const TaskAssertionEnvelopeV1Schema = z.strictObject({
-  schema: z.literal(TASK_ASSERTION_SCHEMA_ID),
-  algorithm: z.enum(DEVICE_ASSERTION_ALGORITHMS),
-  protected: TaskAssertionClaimsSchema,
-  /** Raw 64-byte Ed25519 signature, base64url unpadded — the device lane's encoding, unchanged. */
-  signature: z.string().regex(SIGNATURE_PATTERN),
-});
-
-export type TaskAssertionEnvelopeV1 = z.infer<typeof TaskAssertionEnvelopeV1Schema>;
-
-/**
- * Parses a task envelope fail-closed. A device assertion is not a degraded task
- * assertion and is rejected here, not tolerated (§8.1: task lane zero fallback).
- *
- * @throws {ByokCoreError} code `assertion_envelope_invalid`.
- */
-export function parseTaskAssertionEnvelope(input: unknown): TaskAssertionEnvelopeV1 {
-  const result = TaskAssertionEnvelopeV1Schema.safeParse(input);
-  if (!result.success) {
-    throw new ByokCoreError(
-      'assertion_envelope_invalid',
-      `Invalid task assertion envelope: ${result.error.issues
-        .map((issue) => `${issue.path.join('.') || '<root>'}: ${issue.message}`)
-        .join('; ')}`,
-      { cause: result.error },
-    );
-  }
-  return result.data;
-}
-
-/**
- * Projects task claims into the exact JSON object that gets canonicalized.
- *
- * Built field by field, like the device projection, and covering EVERY claim —
- * contract §8.1 requires the canonical projection to include all added claims,
- * so an unsigned `taskId`, `agentRef` or `toolsetId` would be a claim a verifier
- * reads but no signature covers.
- */
-export function taskAssertionCanonicalClaims(claims: TaskAssertionClaims): JsonObject {
-  const canonical: Record<string, JsonValue> = {
-    version: claims.version,
-    issuer: claims.issuer,
-    productId: claims.productId,
-    deviceId: claims.deviceId,
-    audience: claims.audience,
-    jti: claims.jti,
-    issuedAt: claims.issuedAt,
-    expiresAt: claims.expiresAt,
-    taskId: claims.taskId,
-    agentRef: {
-      agentId: claims.agentRef.agentId,
-      profileRevision: claims.agentRef.profileRevision,
-    },
-    toolsetId: claims.toolsetId,
-  };
-  return canonical;
-}
-
-/** Canonical JSON text of the task claim set, without the domain prefix. */
-export function taskAssertionCanonicalJson(claims: TaskAssertionClaims): string {
-  return canonicalizeJson(taskAssertionCanonicalClaims(claims));
-}
-
-/**
- * The exact bytes a daemon signs and a verifier reconstructs:
- * `byok-task-assertion-v1\n` followed by the canonical claim JSON, UTF-8
- * encoded.
- *
- * Frozen by `src/__tests__/golden/task-assertion-v1.canonical.json`.
- */
-export function taskAssertionSigningInput(claims: TaskAssertionClaims): Uint8Array {
-  return new TextEncoder().encode(
-    TASK_ASSERTION_DOMAIN_PREFIX + taskAssertionCanonicalJson(claims),
-  );
-}
-
-/**
- * Verifies a task assertion and returns its claims, or `undefined`.
- *
- * The twin of {@link verifyDeviceAssertion}, with the same
- * collapse-to-`undefined` discipline, the same injected row lookup, and the
- * same window and ceiling rules ({@link assertionWindowAdmits},
- * {@link resolveMaxLifetimeMs}) — and a schema this function will not widen: a
- * `byok-device-assertion-v1` envelope is rejected at the parse step.
- *
- * What the caller MUST still do, exactly as in the device lane: compare
- * `issuer`/`productId`/`audience` against its own deployment, burn the `jti`
- * under this envelope's `schema` segment, and check that `taskId`/`agentRef`/
- * `toolsetId` belong to the frozen offer (§8.2(2)) — the last of which is Host
- * authority that core cannot hold.
- */
-export async function verifyTaskAssertion(
-  input: unknown,
-  deps: DeviceAssertionVerifyDeps,
-): Promise<TaskAssertionClaims | undefined> {
-  const maxLifetimeMs = resolveMaxLifetimeMs(deps.maxLifetimeMs);
-  if (maxLifetimeMs === undefined) return undefined;
-
-  let envelope: TaskAssertionEnvelopeV1;
-  try {
-    envelope = parseTaskAssertionEnvelope(input);
-  } catch {
-    return undefined;
-  }
-  const claims = envelope.protected;
-
-  const row = await deps.lookupDevice(claims.deviceId);
-  if (!isUsableDeviceRow(row)) return undefined;
-
-  if (!assertionWindowAdmits(claims, deps.now, maxLifetimeMs)) return undefined;
-
-  const verified = await deps.verifier.verify({
-    algorithm: envelope.algorithm,
-    publicKey: row.publicKeyJwkX,
-    signature: envelope.signature,
-    signingInput: taskAssertionSigningInput(claims),
-  });
-  if (!verified) return undefined;
-
-  return claims;
-}

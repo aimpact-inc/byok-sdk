@@ -983,7 +983,7 @@ export interface PendingApproval {
 }
 export declare const APPROVAL_REQUIRES_HOST = "approval_requires_host";
 // ==== @byok-sdk/device dist/daemon/assertion-client.d.ts ====
-import { type DeviceAssertionEnvelopeV1, type TaskAssertionEnvelopeV1 } from '@byok-sdk/wire';
+import { type DeviceAssertionClaims, type ProofEnvelope, type TaskAssertionClaims } from '@byok-sdk/wire';
 import { type AssertionIssueErrorCode, type TaskAssertionIssueErrorCode } from './control-protocol.js';
 export interface RequestDeviceAssertionOptions {
     productId: string;
@@ -994,7 +994,7 @@ export interface RequestDeviceAssertionOptions {
 export type RequestDeviceAssertionErrorCode = AssertionIssueErrorCode | 'unavailable' | 'bad_response' | (string & {});
 export type RequestDeviceAssertionResult = {
     ok: true;
-    assertion: DeviceAssertionEnvelopeV1;
+    assertion: ProofEnvelope<DeviceAssertionClaims>;
     expiresAt: string;
 } | {
     ok: false;
@@ -1010,7 +1010,7 @@ export interface RequestTaskAssertionOptions {
 export type RequestTaskAssertionErrorCode = TaskAssertionIssueErrorCode | 'unavailable' | 'bad_response' | (string & {});
 export type RequestTaskAssertionResult = {
     ok: true;
-    assertion: TaskAssertionEnvelopeV1;
+    assertion: ProofEnvelope<TaskAssertionClaims>;
     expiresAt: string;
 } | {
     ok: false;

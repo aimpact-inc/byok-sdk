@@ -784,7 +784,9 @@ makes at install time, not something this SDK can constrain from inside.
 
 ### 5. Local device-assertion broker (`assertion.issue`)
 
-`packages/wire/src/device-assertion.ts` (envelope + verifier),
+`packages/wire/src/device-assertion.ts` (claims),
+`packages/wire/src/proof.ts` (envelope, signing and `verify`),
+`packages/host/src/device-assertion-auth.ts` (lookup and single use),
 `packages/device/src/daemon/device-assertion-signer.ts` (signing),
 `create-daemon.ts`'s `assertion.issue` control method (gates),
 `daemon/assertion-client.ts` (`requestDeviceAssertion`, the one public entry
@@ -835,18 +837,20 @@ the signature — there is no check-then-await-then-sign gap). They do **not**
 recall an assertion already in a caller's hands. Nothing in this SDK provides
 synchronous invalidation on its own, and no documentation, release note, or
 sales claim may say otherwise. The other half is the host's own recheck at
-exchange time. `authenticateDeviceAssertion` of `@byok-sdk/host` verifies through
-`verifyDeviceAssertion`, which structures that recheck so it cannot be skipped:
-instead of accepting a pre-fetched revocation boolean (which a caller could
-satisfy with a literal `false` and never look the row up), it takes a
-**lookup port** — `lookupDevice(deviceId) => { publicKeyJwkX, revoked } |
-undefined`. The verifier reads `deviceId` from the claims, calls the port
-itself, rejects on a missing or revoked row, and checks the signature against
-**the row's** key. There is no way to invoke a verification without supplying
-the means to resolve the current row, and both the key and the revocation
-state come from that one lookup — so "forgot to check the current row" is not
-an expressible mistake, and neither is "checked revocation but verified
-against an envelope-supplied key".
+exchange time. `authenticateDeviceAssertion` of `@byok-sdk/host` structures
+that recheck so it cannot be skipped: instead of accepting a pre-fetched
+revocation boolean (which a caller could satisfy with a literal `false` and
+never look the row up), it takes a **lookup port** —
+`lookupDevice(deviceId) => DeviceKeyRow | undefined`. It reads `deviceId` from
+the claims, calls the port itself, and hands that row to
+`deviceAssertion.verify` of `@byok-sdk/wire`, which refuses a revoked row and
+checks the signature against **the row's** key. The key and the revocation
+state come from that one lookup, and never from the envelope.
+
+`deviceAssertion.verify`, `taskAssertion.verify` and `deviceProof.verify`
+themselves take the row as an argument, as `byok_wire::proof` does. Code that
+calls them directly owns the lookup, and also the single use of `jti` or
+`requestId`: use the host functions unless you have your own directory.
 
 **Signed bytes and domain separation.** The signing input is
 `byok-device-assertion-v1\n` followed by RFC 8785-subset canonical claim
@@ -869,7 +873,7 @@ any verifier, which is a fail-open shape for exactly this problem.
 
 **TTL.** Default 120s, hard ceiling 300s, never caller-selectable. The
 ceiling is enforced twice: at daemon construction (an out-of-range `ttlMs` is
-a construction error, never a clamp) and again inside `verifyDeviceAssertion`,
+a construction error, never a clamp) and again inside `deviceAssertion.verify`,
 which rejects any envelope whose own `issuedAt`→`expiresAt` span exceeds it
 regardless of who minted it. There is no clock-skew tolerance: the short
 window is the entire safety margin, and a tolerance knob is that window
@@ -881,17 +885,19 @@ obligations are exactly three, and it meets all three: 128 bits of CSPRNG per
 `jti`, a short expiry, and no reuse.
 
 **Downstream obligations — the verifier MUST do all of these.**
-`verifyDeviceAssertion` resolves the device row through the caller's
-`lookupDevice` port, rejects a missing or revoked row, checks the time window
-(half-open `[issuedAt, expiresAt)`), the lifetime ceiling, and the signature
-against the row's key. It does not and cannot check the rest:
+`authenticateDeviceAssertion` of `@byok-sdk/host` does the first four. It
+resolves the device row through the caller's `lookupDevice` port, compares
+`issuer`, `productId` and `audience` with the `expected` binding, rejects a
+missing or revoked row, checks the time window (half-open
+`[issuedAt, expiresAt)`), the lifetime ceiling, and the signature against the
+row's key, and consumes the `jti` last. An exchange that calls
+`deviceAssertion.verify` directly does them itself:
 
-- Supply a `lookupDevice` port that resolves the row by `claims.deviceId` from
-  the verifier's OWN device directory, returning that row's public key and
-  current `revoked` state (never anything from the envelope). The verifier
-  calls the port; the caller only provides it.
-- Assert `claims.audience` equals the audience the verifier actually serves.
-- Assert `claims.issuer` and `claims.productId` match its own deployment.
+- Resolve the row by `claims.deviceId` from the verifier's OWN device
+  directory, with that row's public key and current `revoked` state (never
+  anything from the envelope).
+- Pass the audience the verifier actually serves as `expected.audience`.
+- Pass its own deployment as `expected.issuer` and `expected.productId`.
 - **Burn `claims.jti`** so one assertion cannot be presented twice.
 - Terminate TLS. This envelope is a bearer credential in transit.
 
@@ -921,7 +927,7 @@ explicitly.
 | Same-UID process using the broker | Mint assertions for any **allowlisted** audience, at the configured TTL, while the daemon is paired, running, and not shutting down | *Over the broker:* mint for a non-allowlisted audience, choose the TTL, influence any claim other than `audience`, or read key material out of the result |
 | Same-UID process NOT using the broker | If authorized by the OS credential provider, read/use the device entry and forge an assertion with **arbitrary** claims — audience, issuer, TTL, all of it | Nothing the broker adds: this is within the selected OS credential-provider trust boundary. The broker neither enables nor prevents it; it simply does not widen it |
 | Other local user | — | Complete the control handshake without `control.token` (0600), and therefore reach this method at all |
-| Holder of a leaked assertion, **against a conforming exchange** (one that performs the downstream-MUST list above — compares `audience`/`issuer`/`productId` and burns `jti`) | Present it to the named audience until it expires (≤300s) or that exchange burns its `jti` | Use it against a different audience/issuer/product, extend it, or replay it once that exchange has burned the `jti` — *because the exchange enforces those comparisons.* `verifyDeviceAssertion` itself does NOT compare audience/issuer/product; it surfaces the claims for exactly that comparison. Against a NON-conforming exchange that skips the checks, none of these "Cannot"s hold — which is why the downstream-MUST list is mandatory, not advisory |
+| Holder of a leaked assertion, **against a conforming exchange** (one that performs the downstream-MUST list above — compares `audience`/`issuer`/`productId` and burns `jti`) | Present it to the named audience until it expires (≤300s) or that exchange burns its `jti` | Use it against a different audience/issuer/product, extend it, or replay it once that exchange has burned the `jti` — *because the exchange enforces those comparisons.* `deviceAssertion.verify` compares audience, issuer and product with the binding that the exchange passes, and burns nothing. Against a NON-conforming exchange that skips the checks, none of these "Cannot"s hold — which is why the downstream-MUST list is mandatory, not advisory |
 
 ## Hosted surface threat model
 
