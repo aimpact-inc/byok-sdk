@@ -500,6 +500,9 @@ export function runRunStoreConformance(
       expect(await told(tenant, installation)).toEqual([
         { type: 'offer', attempt: 'atomic-run-1.1', agent: submission.agent },
       ]);
+      // It used up no number either.
+      await tellExtensionRow(handle.store, tenant, installation, { area: 'homes', key: 'next', expected: null, body: '{}' }, { version: 'v1' });
+      expect((await handle.store.deliveries(tenant, installation, 0, 100)).map(({ seq }) => seq)).toEqual([1, 2]);
 
       // 4. Absence RowCheck (`revision: null`) fails closed once a row exists.
       await writeExtensionRows(handle.store, tenant, [], [
