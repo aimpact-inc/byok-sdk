@@ -47,6 +47,8 @@ const EGRESS = {
 /** What the product of the test decides. A test changes it between two steps. */
 export interface Settings {
   nowhere: string | null;
+  /** The device of the place. `null`: the one that is paired. */
+  device: InstallationId | null;
   /** The product cannot read its settings. */
   isDown: boolean;
   deviceLimit: number;
@@ -91,7 +93,7 @@ class TestProduct implements Product {
     if (settings.isDown) throw new Error('no settings');
     if (settings.nowhere !== null) return { kind: 'nowhere', reason: settings.nowhere, basis: [] };
     const place: Place = {
-      device: this.device,
+      device: settings.device ?? this.device,
       deviceLimit: settings.deviceLimit,
       provider: 'fast',
       runtime: 'codex',
@@ -238,7 +240,7 @@ export class Stage {
   readonly clock: ReturnType<typeof createMutableClock> = createMutableClock(new Date());
   readonly mails = new Mails();
   readonly settings: Settings = {
-    nowhere: null, isDown: false, deviceLimit: 16, models: [{ id: 'fast', note: null }], withheld: [], replaces: null, account: 'a', skills: null,
+    nowhere: null, device: null, isDown: false, deviceLimit: 16, models: [{ id: 'fast', note: null }], withheld: [], replaces: null, account: 'a', skills: null,
     toolsVersion: '1', actions: [SEND], mainTools: false, outcome: null, message: null, night: null,
     basis: {}, meanwhile: {},
   };
