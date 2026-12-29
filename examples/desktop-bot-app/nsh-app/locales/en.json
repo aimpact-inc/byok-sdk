@@ -854,7 +854,7 @@
   "routines.confirmEnd": "End this routine?",
   "routines.empty": "No scheduled routines. Ask the Bot to do something on a schedule.",
   "routines.end": "End",
-  "routines.lastError": "Last scheduling error: %{error}",
+  "routines.lastError": "Didn’t start last time (%{at})",
   "routines.next": "Next run %{time}",
   "routines.paused": "Paused",
   "routines.rowLabel": "%{title}, %{schedule}, %{next}",

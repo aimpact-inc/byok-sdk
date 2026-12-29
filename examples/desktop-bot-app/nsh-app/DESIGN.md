@@ -953,7 +953,7 @@ forward a message (§24) or post to a channel's topic board (BBS, §38). Each ca
     then the selected Bot's groups, as on All but without the Bot name; `main`'s row is selected. A row opens its thread
     here, under ‹ Back. No form or setting sits here: New thread is the conversation header's.
     - **Routines** (`Routines.tsx`, #2713, ADR-057 D8): one `Card`, an `ItemSeparator` between rows, one row per open
-      routine: a muted `clock` (a `destructive` dot on it after a scheduling error, whose words show under the row),
+      routine: a muted `clock` (a `destructive` dot on it when it did not start last time; one line under the row says so and when),
       the title, and its schedule on one muted line (`Weekdays at 6:25 PM (zone)`; `· Paused` while paused; the next
       run is in the row's label). The row opens the routine's thread. At its
       end a `Switch` (on: runs; labelled "Run <title>") pauses and resumes it, and `⋯` opens a menu whose

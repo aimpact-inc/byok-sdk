@@ -854,7 +854,7 @@
   "routines.confirmEnd": "结束这个定时任务？",
   "routines.empty": "没有定时任务。可以让 Bot 按时间表做某件事。",
   "routines.end": "结束",
-  "routines.lastError": "上次排程出错：%{error}",
+  "routines.lastError": "上次没有启动（%{at}）",
   "routines.next": "下次运行 %{time}",
   "routines.paused": "已暂停",
   "routines.rowLabel": "%{title}，%{schedule}，%{next}",
