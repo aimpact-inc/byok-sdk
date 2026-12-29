@@ -335,7 +335,8 @@ describe('verifying an assertion', () => {
       const changes = [
         { jti: 'BBBBBBBBBBBBBBBBBBBBBB' },
         ...(kind.schema === taskAssertion.schema
-          ? [{ taskId: 'task-2' }, { agentRef: { agentId: 'agent-2', profileRevision: 'rev-1' } }, { agentRef: { agentId: 'agent-1', profileRevision: 'rev-2' } }, { toolsetId: 'acme.propose.v1' }]
+          // An unpaired surrogate is legal in JSON: a refusal, not another error.
+          ? [{ taskId: 'task-2' }, { taskId: '\ud800' }, { agentRef: { agentId: 'agent-2', profileRevision: 'rev-1' } }, { agentRef: { agentId: 'agent-1', profileRevision: 'rev-2' } }, { toolsetId: 'acme.propose.v1' }]
           : []),
       ];
       for (const change of changes) {
@@ -411,6 +412,14 @@ describe('verifying a device proof', async () => {
     expect(await verified({ row: { tenantId: 'tenant-b' } })).toBe('tenant');
     expect(await verified({ row: { proofKeyId: 'identity-2' } })).toBe('key_id');
     expect(await verified({ row: { proofKeyEpoch: 1 } })).toBe('key_epoch');
+  });
+
+  it('refuses a signature of another length and claims changed after it', async () => {
+    const envelope = await deviceProof.sign(CLAIMS, KEY);
+    const verify = (change: object) => outcome(deviceProof.verify(deviceProof.decode({ ...envelope, ...change }), REQUEST, ROW, at(1_000)));
+    expect(await verify({})).toBe('verified');
+    for (const signature of ['A', 'AAAA', 'A'.repeat(86), 'A'.repeat(200)]) expect(await verify({ signature }), signature).toBe('signature');
+    for (const requestId of ['request-2', '\ud800']) expect(await verify({ protected: { ...CLAIMS, requestId } })).toBe('signature');
   });
 
   it('allows the clock skew on both sides and bounds the lifetime', async () => {

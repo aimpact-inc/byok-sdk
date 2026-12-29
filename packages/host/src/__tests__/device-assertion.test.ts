@@ -141,6 +141,33 @@ describe('authenticateDeviceAssertion', () => {
     }
   });
 
+  it('looks the current row up by the claimed device id, and checks the signature with the key of that row', async () => {
+    const envelope = await signedEnvelope();
+    const other = await generateEd25519KeyPair();
+    const spent: unknown[] = [];
+    const present = (row: (deviceId: string) => unknown, input: unknown = envelope) => authenticateDeviceAssertion(input, {
+      ...deps({ ...spendOnce(), consume: async (consumed) => { spent.push(consumed); return true; } }),
+      lookupDevice: row as (deviceId: string) => Promise<DeviceKeyRow | undefined>,
+    });
+
+    for (const [name, row, input] of [
+      ['unknown device', () => undefined],
+      ['unknown device, asynchronous', async () => undefined],
+      ['key of another device', async () => ({ ...ROW, publicKey: other.publicKeyBase64Url })],
+      ['row without a key', async () => ({ ...ROW, publicKey: undefined })],
+      ['revoked', async () => ({ ...ROW, revoked: true })],
+      ['no revocation state', async () => ({ ...ROW, revoked: undefined })],
+      ['malformed envelope', async () => ROW, { ...envelope, extra: 1 }],
+    ] as const) await expect(present(row, input), name).resolves.toBeUndefined();
+    await expect(present(async () => { throw new Error('directory unavailable'); })).rejects.toThrow('directory unavailable');
+    expect(spent).toEqual([]);
+
+    const asked: string[] = [];
+    await expect(present(async (deviceId) => { asked.push(deviceId); return ROW; })).resolves.toBeDefined();
+    expect(asked).toEqual(['device-1']);
+    expect(spent).toHaveLength(1);
+  });
+
   it('propagates replay-authority failures instead of degrading to signature-only auth', async () => {
     const envelope = await signedEnvelope();
     await expect(
