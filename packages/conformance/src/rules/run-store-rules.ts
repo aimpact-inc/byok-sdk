@@ -26,9 +26,11 @@ import {
   type CoreStores,
   type Delivery,
   type DeviceDirectory,
+  type HeldObject,
   JoinRefusedError,
   ObjectNotHereError,
   RevocationUnfinishedError,
+  type RowChange,
   RunNotFoundError,
   RunRefusedError,
   type RunStore,
@@ -619,6 +621,47 @@ export function runRunStoreConformance(
       expect(await references()).toBe(1);
       expect(await forgetRunStep(handle.store, tenant, runId('held-2'), 604_800_000n, 604_800_200n)).toBe(true);
       expect(await references()).toBe(0);
+    });
+
+    it('holds an object for a row whose run does not exist yet, until the row lets go of it', async () => {
+      const tenant = tenantId('row-holds');
+      const installation = installationId('installation-row-holds');
+      await register(tenant, installation);
+      const [first, second] = ['b', 'c'].map((digit) => ({ hash: contentHash(`sha256:${digit.repeat(64)}`), byteSize: 3n, contentType: 'image/png' })) as [HeldObject, HeldObject];
+      const upload = async ({ hash, byteSize }: HeldObject) => {
+        await handle.objects.putManifest(tenant, { hash, byteSize });
+        await handle.objects.commit(tenant, { hash, observedByteSize: byteSize });
+      };
+      const references = () => Promise.all([first, second].map(async ({ hash }) => (await handle.objects.get(tenant, hash))?.refCount));
+      const turn = (expected: number | null, holds?: readonly HeldObject[]): RowChange =>
+        ({ area: 'turns', key: 'turn', expected, body: '{}', ...(holds === undefined ? {} : { holds }) });
+
+      await expect(handle.store.writeRows(tenant, { rows: [turn(null, [first])] })).rejects.toBeInstanceOf(ObjectNotHereError);
+      expect(await handle.store.loadRow(tenant, 'turns', 'turn')).toBeNull();
+      await upload(first);
+      await upload(second);
+      await handle.store.writeRows(tenant, { rows: [turn(null, [first])] });
+      await expect(handle.store.writeRows(tenant, { rows: [turn(null, [second])] })).rejects.toBeInstanceOf(StoreConflictError);
+      expect(await references()).toEqual([1, 0]);
+      await expect(handle.objects.markDeletePending(tenant, first.hash)).rejects.toMatchObject({ code: 'object_state_invalid' });
+      await handle.store.writeRows(tenant, { rows: [turn(1)] });
+      expect(await references()).toEqual([1, 0]);
+
+      // One more message joins the row in the commit that starts its run.
+      const submission = { ...table.submission, installation, id: runId('row-holds-run') };
+      await submitRunStep(handle.store, tenant, submission, 'request', 100n, {
+        join: () => ({ rows: [turn(2, [first, second])], holds: [first, second].map((object) => ({ run: submission.id, ...object })) }),
+      });
+      expect(await references()).toEqual([2, 2]);
+      await executeRunStep(handle.store, tenant, submission.id, { type: 'retire', cause: 'device_revoked' }, 200n);
+      expect(await forgetRunStep(handle.store, tenant, submission.id, 604_800_000n, 604_800_200n)).toBe(true);
+      expect(await references()).toEqual([1, 1]);
+
+      await handle.store.writeRows(tenant, { rows: [turn(3, [second])] });
+      expect(await references()).toEqual([0, 1]);
+      expect((await handle.objects.markDeletePending(tenant, first.hash)).state).toBe('delete_pending');
+      await handle.store.writeRows(tenant, { rows: [turn(4, [])] });
+      expect(await references()).toEqual([0, 0]);
     });
 
     it('writes nothing when a join refuses the step', async () => {

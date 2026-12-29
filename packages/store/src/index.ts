@@ -72,6 +72,7 @@ export type {
   Delivery,
   Due,
   ExtensionRowStore,
+  HeldObject,
   Joined,
   Mail,
   News,
