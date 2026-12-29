@@ -5,13 +5,14 @@ import type { ActionDefinition, Call, Outcome } from '@byok-sdk/host/extensions'
 import { RequiredSkillsSchema } from '@byok-sdk/wire';
 import type { BotResourceModelRefusal, BotSkillRefusal, BotToolsetRefusal } from '../../bridge/domains/bot.ts';
 import { BridgeError } from '../../bridge/protocol.ts';
+import { notDone } from '../bots/action-registry.ts';
 import type { ActionGroupFactory, CardFace, Roster } from '../bots/contract.ts';
 import type { McpToolsetsController } from '../settings/domain.ts';
 import type { CheckBotSkills, SkillsController } from '../settings/skills-controller.ts';
 import { StoreConflictError, USER_BOT_TOOLSETS_MAX, UserBotToolsetsSchema, type HostStore, type NewBotDefaults } from '../store/store.ts';
 import type { BotProfile } from '../store/types.ts';
 import { failureText } from './cards.ts';
-import type { CardLabelledId } from './card-types.ts';
+import type { CardFailureCode, CardLabelledId } from './card-types.ts';
 import type { ModelChoice } from './catalog.ts';
 import { CREATE_BOT_ACTION, CREATE_BOT_GUIDANCE } from './create-bot-guidance.ts';
 
@@ -180,7 +181,7 @@ export const createBotActions: ActionGroupFactory<CreateBotDeps> = deps => {
   const exclusive = (work: (checkSkills: CheckBotSkills) => Promise<Outcome> | Outcome) => toolsets.exclusive(() => skills.exclusive(work));
 
   const create = ({ id, input, signal }: Call) => exclusive(async checkSkills => {
-    if (signal.aborted) return { kind: 'not_done', why: 'cancelled: It was stopped before it began' };
+    if (signal.aborted) return notDone('cancelled', 'It was stopped before it began');
     const draft = JSON.parse(input) as CreateBotDraft;
     const bot = botId(id);
     try {
@@ -195,11 +196,11 @@ export const createBotActions: ActionGroupFactory<CreateBotDeps> = deps => {
         ...(deps.newBotDefaults?.(draft.model, picked) ?? picked),
         autonomy: draft.autonomy,
       });
-      return refusal === null ? done(bot) : { kind: 'not_done', why: `${refusal.code}: ${refusal.message}` };
+      return refusal === null ? done(bot) : notDone(refusal.code, refusal.message);
     } catch (error) {
-      const why = codedCreateBotError(error);
+      const { code, words } = createBotFailure(error);
       // When the Bot is saved, something after that failed, and the look that follows finds it.
-      return has(bot) ? { kind: 'unknown', why } : { kind: 'not_done', why };
+      return has(bot) ? { kind: 'unknown', why: `${code}: ${words}` } : notDone(code, words);
     }
   });
 
@@ -211,7 +212,7 @@ export const createBotActions: ActionGroupFactory<CreateBotDeps> = deps => {
         return [name, role, persona].some(text => text.trim() === '') ? 'The name, the role and the persona of a Bot must not be blank.' : null;
       },
       run: create,
-      find: ({ id }) => exclusive(() => has(botId(id)) ? done(botId(id)) : { kind: 'not_done', why: 'create_bot_failed: The Bot was not made' }),
+      find: ({ id }) => exclusive(() => has(botId(id)) ? done(botId(id)) : notDone('create_bot_failed', 'The Bot was not made')),
     }],
     offer: () => {
       const choices = models().map(choice => choice.id);
@@ -248,9 +249,8 @@ function faceOf({ proposal }: Card, labels: Readonly<Record<'models' | 'tools' |
   };
 }
 
-function codedCreateBotError(error: unknown): string {
-  if (error instanceof BridgeError) return `${error.code}: ${error.message}`;
-  if (error instanceof StoreConflictError) return `store_conflict: ${error.message}`;
-  if (error instanceof UnfitError) return `invalid_params: ${error.message}`;
-  return `create_bot_failed: ${failureText('The Bot could not be made', error)}`;
+function createBotFailure(error: unknown): { readonly code: CardFailureCode; readonly words: string } {
+  if (error instanceof StoreConflictError) return { code: 'store_conflict', words: error.message };
+  if (error instanceof UnfitError || (error instanceof BridgeError && error.code === 'invalid_params')) return { code: 'invalid_params', words: error.message };
+  return { code: 'create_bot_failed', words: failureText('The Bot could not be made', error) };
 }

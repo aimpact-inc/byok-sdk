@@ -3,7 +3,8 @@
  * file; `cards.ts` makes them from the rows of a card.
  */
 import type { NotRun } from '@byok-sdk/bot-collaboration/next/rules';
-import type { MobileRemoteProvider, RemoteOnboardingErrorCode, RemoteSetupOperation } from '../connect/remote-onboarding-guidance.ts';
+import type { MobileRemoteProvider, RemoteSetupOperation } from '../connect/remote-onboarding-guidance.ts';
+import type { MobileRemoteErrorCode } from '../connect/view-types.ts';
 
 /** Whether the owner can take back what he allows. `unknown`: the Host cannot tell, for example for a tool of a runtime. */
 export type Undoability = 'undoable' | 'not-undoable' | 'unknown';
@@ -45,15 +46,17 @@ export type CardFailureCode =
   | 'cloudflare_unauthorized' | 'cloudflare_cli_missing' | 'cloudflare_cli_installing' | 'cloudflare_cli_unavailable'
   // A new Bot.
   | 'mcp_toolset_model_unsupported' | 'skill_model_unsupported' | 'skill_not_verified' | 'mcp_toolset_server_name_collision'
+  | 'mcp_toolset_revision_conflict' | 'skill_library_revision_conflict' | 'resource_model_unsupported'
   | 'invalid_params' | 'store_conflict' | 'create_bot_failed'
   // A plugin.
   | 'plugin_changed' | 'plugin_gone' | 'in_use' | 'folder_out_of_scope' | 'resource_worktree_refused' | 'wrong_file_kind'
   | 'unreadable' | 'install_plugin_failed'
   // Phone access.
-  | RemoteOnboardingErrorCode
-  | 'remote_enabled' | 'remote_ready' | 'remote_not_ready' | 'mobile_unavailable' | 'mobile_revocation_damaged'
+  | MobileRemoteErrorCode
+  | 'remote_enabled' | 'remote_ready' | 'remote_not_ready'
   // A report on the computer of the owner.
-  | 'report_revision_changed' | 'report_not_found' | 'correlation_mismatch' | 'invalid_output_dir' | 'local_save_failed';
+  | 'report_revision_changed' | 'report_not_found' | 'correlation_mismatch' | 'invalid_output_dir'
+  | 'local_save_invalid_input' | 'local_save_failed';
 
 /** The watch types of a card stand here again, so that the window needs nothing of `@byok-sdk/watch-worker`. */
 export type WatchCardAction = 'watch_create' | 'watch_update' | 'watch_pause' | 'watch_resume' | 'watch_remove';

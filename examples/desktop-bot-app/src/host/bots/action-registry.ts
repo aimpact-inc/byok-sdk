@@ -1,6 +1,7 @@
 /** Everything that the Bots of this app can propose. */
 import { type BotId, type DraftChoices, Reader, cardId } from '@byok-sdk/bot-collaboration/next';
-import { type Call, Registry } from '@byok-sdk/host/extensions';
+import { type Call, type Outcome, Registry } from '@byok-sdk/host/extensions';
+import type { CardFailureCode } from '../conversation/card-types.ts';
 import type { ActionGroup, Asker } from './contract.ts';
 import type { HostRows } from './rows.ts';
 
@@ -39,6 +40,9 @@ export class DesktopActions {
     return this.groups.flatMap(({ guidance }) => guidance ?? []);
   }
 }
+
+/** An action of the app did not happen. The window has its own words for each code; the Bot reads the English ones. */
+export const notDone = (code: CardFailureCode, words: string): Outcome => ({ kind: 'not_done', why: `${code}: ${words}` });
 
 /**
  * Checks the actions of a product extension. Every name is `<extensionId>/<action>`.

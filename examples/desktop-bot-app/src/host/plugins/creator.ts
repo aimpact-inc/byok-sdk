@@ -5,9 +5,10 @@ import type { BotId } from '@byok-sdk/bot-collaboration/next';
 import type { Card, CardEnd } from '@byok-sdk/bot-collaboration/next/rules';
 import { HostMcpTaskAssertionError } from '@byok-sdk/host';
 import type { Call, Outcome } from '@byok-sdk/host/extensions';
+import { notDone } from '../bots/action-registry.ts';
 import type { ActionGroupFactory, TaskCallers } from '../bots/contract.ts';
 import { redactLocalFilesystemPaths, sanitizeCardDisplayText } from '../conversation/card-sanitize.ts';
-import type { PluginInstallSubject } from '../conversation/card-types.ts';
+import type { CardFailureCode, PluginInstallSubject } from '../conversation/card-types.ts';
 import { failureText, receiptOf } from '../conversation/cards.ts';
 import type { HostStore } from '../store/store.ts';
 import type { BotResource } from '../store/types.ts';
@@ -152,7 +153,7 @@ export interface InstallPluginDeps {
 /** A Bot proposes to install the plugin that it built. The digest of the check is what the owner confirms. */
 export const installPluginActions: ActionGroupFactory<InstallPluginDeps> = ({ plugins, store, agentHomes, changed, askedBy }) => {
   const scopeOf = (botId: string): PluginFolderScope => ({ botId, agentHomes, resources: store.resources(botId) });
-  const notDone = (code: string, message: string): Outcome => ({ kind: 'not_done', why: `${code}: ${redactLocalFilesystemPaths(message)}` });
+  const refuse = (code: CardFailureCode, message: string): Outcome => notDone(code, redactLocalFilesystemPaths(message));
   /** What the folder of an open card had when it was read the last time. */
   const shown = new Map<string, { readonly subject: PluginInstallSubject; readonly reading: boolean }>();
 
@@ -168,16 +169,16 @@ export const installPluginActions: ActionGroupFactory<InstallPluginDeps> = ({ pl
   const run = async (call: Call): Promise<Outcome> => {
     const { folder, digest } = JSON.parse(call.input) as InstallPluginDraft;
     const asker = await askedBy(call);
-    if (asker === null) return notDone('card_gone', 'The card is not there any more');
+    if (asker === null) return refuse('card_gone', 'The card is not there any more');
     const scoped = await resolveBotPluginFolder(folder, scopeOf(asker.bot));
-    if (!scoped.ok) return notDone(scoped.code, scoped.message);
+    if (!scoped.ok) return refuse(scoped.code, scoped.message);
     try {
       const installed = await plugins.install(scoped.path, digest, call.signal);
-      if (!installed.ok) return notDone(installed.code === 'invalid_package' ? 'plugin_gone' : installed.code, installed.message);
+      if (!installed.ok) return refuse(installed.code === 'invalid_package' ? 'plugin_gone' : installed.code, installed.message);
     } catch (error) {
-      return look(digest, notDone('install_plugin_failed', failureText('The plugin could not be installed', error)));
+      return look(digest, refuse('install_plugin_failed', failureText('The plugin could not be installed', error)));
     }
-    return look(digest, notDone('install_plugin_failed', 'The plugin was removed at once'));
+    return look(digest, refuse('install_plugin_failed', 'The plugin was removed at once'));
   };
 
   /** Reads the folder of an open card again in the background, because the Bot or the owner can change it. */
@@ -209,7 +210,7 @@ export const installPluginActions: ActionGroupFactory<InstallPluginDeps> = ({ pl
       // Which folders are allowed depends on the Bot, so the run looks at the folder.
       check: () => null,
       run,
-      find: ({ input }) => look((JSON.parse(input) as InstallPluginDraft).digest, notDone('install_plugin_failed', 'The plugin was not installed')),
+      find: ({ input }) => look((JSON.parse(input) as InstallPluginDraft).digest, refuse('install_plugin_failed', 'The plugin was not installed')),
     }],
     offer: () => ({ names: [INSTALL_PLUGIN_ACTION], draftChoices: {} }),
     face: (card, end, bot) => {

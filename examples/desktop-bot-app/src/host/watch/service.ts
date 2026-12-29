@@ -26,8 +26,9 @@ import {
   type CfCommand, type CloudflareLoginHandle,
 } from '../../watch/cf-cli.ts';
 import { ACCOUNT_ID, CloudflareCustodyError, type CloudflareCustodyRequest, type CloudflareCustodyResults, type CredentialPresence } from '../../watch/custody/protocol.ts';
+import { notDone } from '../bots/action-registry.ts';
 import type { ActionGroup, ActionGroupFactory, CardFace, TaskCallers, WatchPort } from '../bots/contract.ts';
-import type { Undoability } from '../conversation/card-types.ts';
+import type { CardFailureCode, Undoability } from '../conversation/card-types.ts';
 import type { ConnectedBinding, WatchBinding, WatchBindingStore } from './binding.ts';
 import type { AskCustody } from './custody-process.ts';
 import { WATCH_LIST_TOOL, WATCH_TOOLSET_AUDIENCE, WATCH_TOOLSET_ID, type WatchListHandler, type WatchListOutcome } from './protocol.ts';
@@ -79,7 +80,7 @@ const CLOUDFLARE_NOT_READY = 'Cloudflare is not ready on this computer yet. Try 
  * What the owner and the Bot read when an action did not happen, by the code that stands in front of it. An error of the role
  * can hold more than they should see, so a code that is not here becomes `watch_failed`.
  */
-const NOT_DONE: Readonly<Record<string, string>> = {
+const NOT_DONE: Readonly<Partial<Record<CardFailureCode, string>>> = {
   watch_not_connected: 'Cloudflare is not connected. The owner can connect it in Settings, Connectors.',
   watch_not_enabled: 'This Bot may not use Cloudflare. The owner can allow it in the settings of the Bot.',
   watch_upgrade_needed: 'The watches need an update first. The owner can start it in Settings, Connectors.',
@@ -102,8 +103,9 @@ const NOT_DONE: Readonly<Record<string, string>> = {
   cloudflare_cli_installing: CLOUDFLARE_NOT_READY,
   cloudflare_cli_unavailable: CLOUDFLARE_NOT_READY,
 };
-const notDoneText = (code: string): string => NOT_DONE[code] ?? 'It did not happen.';
-const notDone = (code: string): Outcome => ({ kind: 'not_done', why: `${Object.hasOwn(NOT_DONE, code) ? code : 'watch_failed'}: ${notDoneText(code)}` });
+const hasWords = (code: string): code is CardFailureCode => Object.hasOwn(NOT_DONE, code);
+const notDoneText = (code: string): string => (hasWords(code) ? NOT_DONE[code] : undefined) ?? 'It did not happen.';
+const refuse = (code: string): Outcome => notDone(hasWords(code) ? code : 'watch_failed', notDoneText(code));
 
 /** What a card of the watches says it wants. The schema of the action was checked before. */
 interface WatchDraft {
@@ -325,7 +327,7 @@ export class WatchService {
           check: input => this.#refusal(() => { this.#validate(action, JSON.parse(input) as WatchDraft); }),
           run: async call => {
             const asker = await askedBy(call);
-            return asker === null ? notDone('card_gone') : this.#exclusive(() => this.#runWatch(action, call, asker.bot));
+            return asker === null ? refuse('card_gone') : this.#exclusive(() => this.#runWatch(action, call, asker.bot));
           },
           find: call => this.#exclusive(() => this.#findWatch(call.key)),
         })),
@@ -479,7 +481,7 @@ export class WatchService {
     let binding: ConnectedBinding;
     let write: WatchCardWrite;
     try {
-      if (this.#closed || signal.aborted) return notDone('watch_cancelled');
+      if (this.#closed || signal.aborted) return refuse('watch_cancelled');
       binding = await this.#reconcileBeforeWrite(watchId);
       const validated = validateWatchProposal({
         watches: this.#watchStore.watchRows(), botId, action, draft, context: this.context(),
@@ -488,14 +490,14 @@ export class WatchService {
       write = validated;
       if (isWatchActionWithConfig(action) && validated.source.channel.mode === 'do_alarm_pull') {
         const read = this.#watchStore.watchCheckByCard(key)?.preview ?? await this.#testRead(watchId, write.config);
-        if ('code' in read) return { kind: 'not_done', why: `watch_test_failed: The test read of the data source did not work (${read.code}).` };
+        if ('code' in read) return notDone('watch_test_failed', `The test read of the data source did not work (${read.code}).`);
         write = { ...write, preview: read };
       }
     } catch (error) {
       // Nothing was sent.
-      return notDone(errorCode(error));
+      return refuse(errorCode(error));
     }
-    if (this.#closed || signal.aborted) return notDone('watch_cancelled');
+    if (this.#closed || signal.aborted) return refuse('watch_cancelled');
     const at = this.#now();
     const change = { watchId, botId, action, version: write.version, config: write.config, targetState: write.state, cardId: key };
     this.#watchStore.putWatchCheck({ ...change, checkId: key, status: 'ready', ...(write.preview === undefined ? {} : { preview: write.preview }), createdAt: at, updatedAt: at });
@@ -503,7 +505,7 @@ export class WatchService {
       await this.#send(change, binding);
     } catch (error) {
       this.#failed(error);
-      return isDefiniteWriteRefusal(error) ? notDone(errorCode(error)) : { kind: 'unknown', why: `the Worker gave no answer: ${errorCode(error)}` };
+      return isDefiniteWriteRefusal(error) ? refuse(errorCode(error)) : { kind: 'unknown', why: `the Worker gave no answer: ${errorCode(error)}` };
     }
     this.drainPendingHits();
     void this.#port?.offerChanged().catch(error => this.#failed(error));
@@ -520,7 +522,7 @@ export class WatchService {
       if (this.#watchStore.pendingWrites().some(write => write.cardId === cardId)) return null;
       const check = this.#watchStore.watchCheckByCard(cardId);
       if (check?.status === 'applied') return done({ watchId: check.watchId, version: check.version, state: check.targetState });
-      return check?.status === 'cancelled' ? { kind: 'unknown', why: 'Cloudflare was disconnected before the Worker told it' } : notDone('watch_unchanged');
+      return check?.status === 'cancelled' ? { kind: 'unknown', why: 'Cloudflare was disconnected before the Worker told it' } : refuse('watch_unchanged');
     };
     const now = known();
     if (now !== null) return now;
@@ -529,7 +531,7 @@ export class WatchService {
   }
 
   async #runPutSecret({ input, signal }: Call): Promise<Outcome> {
-    if (this.#closed || signal.aborted) return notDone('watch_cancelled');
+    if (this.#closed || signal.aborted) return refuse('watch_cancelled');
     try {
       const name = secretOf(input);
       this.#requireSavedSecret(name);
@@ -538,7 +540,7 @@ export class WatchService {
     } catch (error) {
       this.#failed(error);
       const code = errorCode(error);
-      return DEFINITE_SECRET_REFUSALS.has(code) ? notDone(code) : { kind: 'unknown', why: `Cloudflare gave no clear answer: ${code}` };
+      return DEFINITE_SECRET_REFUSALS.has(code) ? refuse(code) : { kind: 'unknown', why: `Cloudflare gave no clear answer: ${code}` };
     }
   }
 
