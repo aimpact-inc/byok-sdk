@@ -11,6 +11,17 @@ export interface WorkerBinding {
   readonly inboxKey: string;
 }
 
+/** The app of `phase.ts`, its Worker, and the one watch that runs there. */
+export const PRODUCT = 'byok-way-back';
+export const BINDING: WorkerBinding = { url: 'https://watches.example.test', bindingId: 'wayback01', generation: 1, inboxKey: 'I'.repeat(43) };
+export const WATCH = {
+  botId: 'watcher', id: 'a'.repeat(64), version: 1,
+  config: {
+    title: 'Euro above 1.2', source: { id: 'fx-rate', params: { base: 'EUR', quote: 'USD' } }, condition: { op: 'gt', value: 1.2 },
+    every: 'release', window: 'source', sustain: 1, cooldown: '1d',
+  },
+};
+
 interface Inbox {
   readonly hits: readonly { readonly seq: number }[];
   /** The last hit that the app does not need again. */

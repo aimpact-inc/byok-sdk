@@ -363,7 +363,7 @@ export const familyOwners = Object.freeze({
   // The update of the desktop app from 0.57 and the way back, with the Host and the device of both versions. Delete it with `src/host/upgrade`.
   'desktop-way-back': [
     /^examples\/desktop-bot-app\/src\/(?:host\/upgrade\/|host\/store\/[^/]+$|recovery\/)/,
-    /^examples\/desktop-bot-app\/src\/host\/(?:compose|recovery|precheck|personal-host|bots\/roster)\.ts$/,
+    /^examples\/desktop-bot-app\/src\/host\/(?:compose|recovery|precheck|personal-host|bots\/(?:roster|watch-port)|watch\/(?:from-057|plugin|service))\.ts$/,
     /^examples\/desktop-bot-app\/src\/test\/result-runtime\.test-support\.ts$/,
     /^packages\/cli\/src\/personal-host-device\.ts$/,
     /^packages\/device\/src\/agent-home[a-z-]*\.ts$/,
