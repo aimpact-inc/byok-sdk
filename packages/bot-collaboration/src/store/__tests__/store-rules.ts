@@ -464,6 +464,27 @@ export function runBotStoreRules(name: string, open: () => Promise<StoreDatabase
         expect(await host.body('bot.news', 'work')).toEqual({ thread: 'work', items: [{ kind: 'card', card: 'c1' }] });
       });
 
+      it('keeps an action unclear when nobody can find out any more how it ended', async () => {
+        const [host] = await working('never-found-out');
+        await host.works('work', 't1', { asks: [action('c1'), action('c2')] });
+        const report = { kind: 'not_found_out' } as const;
+        // Nobody waits for the first one any more when that is known, and for the second one somebody still does.
+        for (const [card, turn] of [['c1', 'a1'], ['c2', 'a2']] as const) {
+          await host.call(decides(card, turn, 'approve'), 2);
+          expect(await host.acts(acts(card, turn, `claim ${card}`), 3)).toBe(true);
+        }
+        await host.call({ kind: 'expire_card', card: cardId('c1'), new: turnId('a1') }, 60_003);
+        await host.actionEnded('c1', 'a3', report, 80_000);
+        await host.actionEnded('c2', 'a2', report, 90_000);
+        for (const card of ['c1', 'c2']) {
+          expect((await host.cardEnd(card))?.ending).toMatchObject({ outcome: { kind: 'unknown', later: { kind: 'learned', report } } });
+        }
+        // The time in the list is that of the end, and not of the report.
+        expect(await host.store.places(host.tenant, 'bot.card_end', 'unclear', BOT)).toEqual([
+          { at: NEWEST_FIRST - 90_000n, key: 'c2' }, { at: NEWEST_FIRST - 60_003n, key: 'c1' },
+        ]);
+      });
+
       it('keeps for the next message what ended without a word to the Bot', async () => {
         const [host] = await working('news');
         await host.works('work', 't1', { asks: [action('c1'), action('c2')] });

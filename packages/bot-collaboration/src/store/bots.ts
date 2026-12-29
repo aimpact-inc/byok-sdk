@@ -214,7 +214,7 @@ export class Bots extends Reader {
       if (!receipt && !await isUnchanged(this.store, tenant, basis)) throw new BotError('outdated');
       const decision = ruled(() => request ? decideOnce({ ...request, receipt }, command, at) : decide(command, at));
       if (decision.kind === 'commit') {
-        rows.decided(decision, at);
+        rows.decided(decision, command, at);
         rows.add(await untoldNews(this.store, tenant, command, decision.rows));
         rows.add(beside);
         await this.store.writeRows(tenant, rows.finish(basis));
@@ -237,7 +237,7 @@ export class Bots extends Reader {
       const command = await claimOf(rows, act);
       const decision = ruled(() => decide(command, at));
       if (decision.kind === 'unchanged') return null;
-      rows.decided(decision, at);
+      rows.decided(decision, command, at);
       rows.add(await untoldNews(this.store, tenant, command, decision.rows));
       const claim = rows.finish();
       if (decision.reply.kind === 'act') return claim;
@@ -302,7 +302,7 @@ export class Bots extends Reader {
       return { kind: 'waits', full };
     }
     if (decision.kind === 'unchanged') return { kind: 'nothing' };
-    const starts = rows.decided(decision, at);
+    const starts = rows.decided(decision, command, at);
     if (!starts) {
       if (isExhaustedIn(decision, turn)) rows.add(await start.exhausted(thread));
       await this.store.writeRows(tenant, rows.finish(basis));
