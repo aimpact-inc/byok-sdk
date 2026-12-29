@@ -130,7 +130,7 @@ describe.skipIf(SKIP_DATAPLANE)(`store wire-epoch fence [postgres] — ${SKIP_RE
         '0001_schema: fresh empty database required; existing relation legacy_table',
       );
       expect((await scope.pool.query('SELECT id FROM legacy_table')).rows).toEqual([{ id: 'keep-me' }]);
-      expect((await scope.pool.query('SELECT version FROM byok_schema_migration')).rows).toEqual([]);
+      expect((await scope.pool.query("SELECT to_regclass('byok_schema_migration') AS ledger")).rows).toEqual([{ ledger: null }]);
       await expect(compose(scope.pool)).rejects.toMatchObject({
         code: POSTGRES_STORE_EPOCH_UNSUPPORTED,
         requiredEpoch: VERSION,

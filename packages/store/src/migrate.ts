@@ -15,7 +15,8 @@
  * 3. **The ledger bootstraps itself.** `byok_schema_migration` is the ONLY DDL
  *    outside `deploy/sql/`. Putting it in `0001` would force the runner to
  *    special-case "the ledger does not exist yet" before it can read the
- *    ledger — two sources of truth for one table.
+ *    ledger — two sources of truth for one table. It comes in the transaction
+ *    of a file, so a refused database does not even get an empty ledger.
  * 4. **One transaction per file**, covering the file's statements AND its
  *    ledger row. A crash leaves a migration entirely applied or entirely
  *    absent, never applied-but-unrecorded (which the next run would replay).
@@ -253,8 +254,10 @@ async function readLedgerRows(client: PoolClient): Promise<readonly MigrationLed
   return result.rows;
 }
 
+/** Empty without a ledger in the schema that gets the tables. One of a later schema of the search path is not ours. */
 async function readLedger(client: PoolClient): Promise<Map<string, string>> {
-  const rows = await readLedgerRows(client);
+  const { rowCount } = await client.query('SELECT 1 FROM pg_tables WHERE schemaname = current_schema() AND tablename = $1', [MIGRATION_LEDGER_TABLE]);
+  const rows = rowCount === 0 ? [] : await readLedgerRows(client);
   return new Map(rows.map((row) => [row.version, row.checksum]));
 }
 
@@ -367,7 +370,6 @@ export async function migrate(pool: Pool, directory: string): Promise<MigrationR
   try {
     await client.query('SELECT pg_advisory_lock($1)', [MIGRATION_ADVISORY_LOCK_KEY]);
     try {
-      await client.query(LEDGER_DDL);
       const ledger = await readLedger(client);
 
       const applied: string[] = [];
@@ -383,11 +385,12 @@ export async function migrate(pool: Pool, directory: string): Promise<MigrationR
           continue;
         }
 
-        // One transaction: the file's statements and its ledger row land or
-        // vanish together. A multi-statement string goes over the simple
+        // One transaction: the ledger, the file's statements and its ledger row
+        // land or vanish together. A multi-statement string goes over the simple
         // protocol, which runs inside the transaction opened here.
         await client.query('BEGIN');
         try {
+          await client.query(LEDGER_DDL);
           await client.query(file.sql);
           await client.query(
             'INSERT INTO byok_schema_migration (version, checksum, applied_at) VALUES ($1, $2, now())',
