@@ -830,12 +830,12 @@ export class HostSession {
 
   /** Opens the session if the caller registered it. Every other result closes it. */
   async activate(fence: FenceResult): Promise<ConfirmAnswer> {
-    if (fence.status === 'revoked') requireTime(fence.revokedAtMs, 'revokedAtMs');
     return this.#step<'awaiting_registration', ConfirmAnswer>('awaiting_registration', async ({ handshake }) => {
       const { phoneId, sessionId, nonces, secrets } = handshake;
       // Without types a caller can forget to await its registration, and a promise has no status.
       if (fence.status !== 'registered' && fence.status !== 'revoked') throw hostRejection();
       if (fence.status === 'revoked') {
+        requireTime(fence.revokedAtMs, 'revokedAtMs');
         const message = await revocationNotice(this.#keys, phoneId, { kind: 'handshake', nonces }, fence.revokedAtMs);
         wipeSessionSecrets(secrets);
         return [{ name: 'closed' }, { kind: 'revocation_notice', message }];
