@@ -16,7 +16,7 @@ Third-party dependencies and code-generation evidence follow static dependency e
 | --- | --- | --- | --- | ---: |
 | `@byok-sdk/bot-collaboration` | Workers-portable bot collaboration: turns, threads, cards, dreams, routines, and views over the Runs of a Host | `@cfworker/json-schema`, `hono`, `zod` | allowed | 724474 B |
 | `@byok-sdk/bot-collaboration/package.json` | Package metadata | — | forbidden | 1841 B |
-| `@byok-sdk/bot-collaboration/rules` | K8 pure rules; Worker-safe, zero Node builtins | `@cfworker/json-schema`, `zod` | allowed | 306371 B |
+| `@byok-sdk/bot-collaboration/rules` | The pure rules of the Bots; Worker-safe, zero Node builtins | `@cfworker/json-schema`, `zod` | allowed | 306371 B |
 | `@byok-sdk/bot-collaboration/testing` | Test support for a product with Bots; Worker-loadable, zero Node builtins | — | allowed | 52631 B |
 | `@byok-sdk/cli` | CLI executable composition: daemon lifecycle, default drivers, diagnostics, and host wiring | `@cfworker/json-schema`, `@hono/node-server`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `hono`, `pkce-challenge`, `zod` | allowed | 3603732 B |
 | `@byok-sdk/cli/package.json` | Package metadata | — | forbidden | 2559 B |

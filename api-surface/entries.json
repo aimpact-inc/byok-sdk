@@ -104,7 +104,7 @@
   "@byok-sdk/bot-collaboration/rules": {
     "kind": "exports",
     "policy": {
-      "purpose": "K8 pure rules; Worker-safe, zero Node builtins",
+      "purpose": "The pure rules of the Bots; Worker-safe, zero Node builtins",
       "budgetBytes": 306371,
       "zod": true,
       "codegen": true,

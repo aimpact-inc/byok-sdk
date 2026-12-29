@@ -10,9 +10,10 @@ What a user finds after the update:
 
 - **It comes along:** Bots with their settings, tools, skills, files and memory; reports, pages, widgets and channels;
   connections, AI accounts, keys and paired phones; the settings of the AI services (what is off, their order, the model of
-  each Bot and of its new threads); watches, also the paused ones; and every tool that the user has forbidden.
-- **It stays behind:** chats, threads, topics, routines and their permissions, open cards and questions, what was said
-  with "always allow", and which reports were pinned beside a chat. The reports themselves come along.
+  each Bot and of its new threads); watches, also the paused ones; and what the
+  user decided about each tool: allow, ask or never.
+- **It stays behind:** chats, threads, topics, routines and their permissions, open cards and questions, the actions
+  of a Bot that were always approved, and which reports were pinned beside a chat. The reports themselves come along.
 - **It starts anew:** every Bot only suggests until the user lets it act alone. Agents ask before they use a tool until the
   user lets them work without asking, and an AI that cannot ask takes no work until then. Nobody tidies the memory of a Bot
   at night until the user switches it on. The update switches nothing on.
@@ -21,7 +22,9 @@ A watch goes on where it was. What it had found and no Bot had finished is told 
 
 After going back, 0.57 has its own watches and settings again, and hears what the Worker finds from then on. What a watch
 found in the meantime was told in the new version only. If the user pressed "Update" for the watches there, 0.57 asks for
-its own "Update" before its watches report again, and then writes back the ones that it knows.
+its own "Update" before its watches report again, and then writes back the ones that it knows. Until then it
+also shows a watch that was removed in the new version, and does not show one that was made there. A hit that no Bot had
+finished at the update can be told by both versions: 0.57 goes on with the turn that it had.
 
 A sentence for the release notes of the app:
 
