@@ -1,6 +1,6 @@
 import { batch, signal } from "nsh";
 import type { ToastData, ToastType } from "nsh-design";
-import type { PairedHostRecord } from "@byok-sdk/wire/direct-channel";
+import type { PairedHost } from "@byok-sdk/wire/direct-channel";
 import type {
   DraftUpdate,
   HostState,
@@ -102,7 +102,7 @@ function reportKey(botId: string, itemKey: string): string {
 
 export interface MobileAppStore {
   readonly connectionState: () => ConnectionState;
-  readonly pairedHost: () => PairedHostRecord | null;
+  readonly pairedHost: () => PairedHost | null;
   readonly hostState: () => HostState | null;
   readonly board: () => PhoneBoardView | null;
   readonly activityCards: () => readonly ActivityCardItem[];
@@ -159,7 +159,7 @@ export interface MobileAppStore {
  */
 export function createMobileAppStore(transport: MobileTransport): MobileAppStore {
   const connectionState = signal<ConnectionState>("loading");
-  const pairedHost = signal<PairedHostRecord | null>(null);
+  const pairedHost = signal<PairedHost | null>(null);
   const hostState = signal<HostState | null>(null);
   const board = signal<PhoneBoardView | null>(null);
   const activityCards = signal<readonly ActivityCardItem[]>([]);

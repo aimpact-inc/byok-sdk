@@ -692,12 +692,13 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
     areDomainsOpening = true;
     domains = await composeDomains({
       store: hostStore, deviceLimit: DEVICE_LIMIT,
-      openHost: async ({ rows, ear }) => host = await openEmbeddedHost({
+      openHost: async ({ rows, ear, observer }) => host = await openEmbeddedHost({
         productId: options.productId,
         path: hostDb,
         keepMs: KEEP_MS,
         store: own => rows.over(guardPhoneCommits(own)),
         follower: ear,
+        observer,
         // The answer of a turn is in the result of its run. A message beside it only lets the owner follow the text.
         agentMessage: { consume: async () => ({ outcome: 'accepted' }) },
         hostMcpTaskContext: { enabled: true },

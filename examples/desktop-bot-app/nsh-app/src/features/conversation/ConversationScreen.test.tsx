@@ -1939,7 +1939,7 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
     await app.press("id:conv-memory-dreaming");
     await app.waitFor(`id:conv-memory-dreaming-hour >> text:${wallTime(4, 0)}`);
     await app.waitUntil(() => app.enabled("id:conv-memory-dreaming-hour"));
-    expect(app.shows("id:conv-memory-dreaming-zone >> text:UTC")).toBe(true);
+    expect(app.texts("id:conv-memory-dreaming-zone")).toEqual(["UTC"]);
     await app.press("id:conv-memory-dreaming-hour");
     await app.press(`role:option[${wallTime(1, 0)}]`);
     await app.waitUntil(() => sent().length === 2 && app.enabled("id:conv-memory-dreaming"));
@@ -2003,7 +2003,7 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
     await app.press("id:conv-edit-profile");
     await app.press("id:bot-settings-tab-memory");
     const date = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(at));
-    await app.waitFor(`id:conv-memory-last-dream >> text:Didn’t tidy on ${date} (no AI was free)`);
+    await app.waitUntil(() => app.texts("id:conv-memory-last-dream")[0] === `Didn’t tidy on ${date} (no AI was free)`);
     expect(app.shows("id:conv-memory-report")).toBe(false);
   });
 

@@ -5,10 +5,8 @@ export type DirectChannelFailureReason =
   | 'invalid_public_key'
   | 'unsupported_trust_mode'
   | 'pairing_invalid'
-  | 'pairing_commit_rejected'
+  | 'pairing_expired'
   | 'handshake_rejected'
-  | 'trust_verification_failed'
-  | 'revoked'
   | 'not_active'
   | 'replay_detected'
   | 'out_of_order'
@@ -20,16 +18,13 @@ function codeForReason(reason: DirectChannelFailureReason): CoreErrorCode {
   switch (reason) {
     case 'decrypt_failed':
     case 'handshake_rejected':
-    case 'pairing_commit_rejected':
-    case 'trust_verification_failed':
-    case 'revoked':
       return 'sealed_secret_open_failed';
     default:
       return 'sealed_secret_invalid';
   }
 }
 
-/** Typed failure raised by `@byok-sdk/core/direct-channel`, preserving `ByokCoreError` compatibility. */
+/** Typed failure raised by `@byok-sdk/wire/direct-channel`, preserving `ByokCoreError` compatibility. */
 export class DirectChannelError extends ByokCoreError {
   public readonly reason: DirectChannelFailureReason;
 

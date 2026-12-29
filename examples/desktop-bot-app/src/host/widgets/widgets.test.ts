@@ -14,7 +14,6 @@ import * as sdkClient from '@byok-sdk/device';
 import * as runtimeAdapters from '@byok-sdk/worker';
 import { requestTaskAssertion } from '@byok-sdk/device';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
-import * as sdkHost from '@byok-sdk/host';
 import * as sdkServer from '@byok-sdk/host/node';
 import { DEFAULT_MAX_INLINE_EVENT_BYTES } from '@byok-sdk/wire';
 import { botId } from '@byok-sdk/bot-collaboration';
@@ -27,7 +26,6 @@ import type { BaseModelArgs, ModelArgs, SnapshotRef, WidgetItemId } from '../../
 import type { WidgetErrorCode } from '../../widgets/types.ts';
 import { composeHost, type ComposedHost, type HostCompositionOptions } from '../compose.ts';
 import { type Caller, type TaskCallers, mainThread } from '../bots/contract.ts';
-import { BotRoster } from '../bots/roster.ts';
 import { TASK_OBSERVATION_SOURCE } from '../genui/config.ts';
 import {
   FINANCE_CATALOG_ID, FINANCE_GENUI_RUNTIME, FINANCE_WIDGET_ASSEMBLY, financeReportExtensions, FULL_WIDGET_CATALOG,
@@ -108,6 +106,7 @@ async function openHost(options: Pick<HostCompositionOptions, 'reportExtensions'
   const adapter = new DesktopResultRuntime();
   vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([adapter]);
   const openStore = vi.spyOn(HostStore, 'open');
+  const openEmbedded = vi.spyOn(sdkServer, 'openEmbeddedHost');
   // A second audience lets a test mint a real assertion that the widget route must refuse.
   const createDaemon = sdkClient.createDaemonWithAdapters;
   vi.spyOn(sdkClient, 'createDaemonWithAdapters').mockImplementation((config, ...rest) =>
@@ -133,12 +132,13 @@ async function openHost(options: Pick<HostCompositionOptions, 'reportExtensions'
   const { threadId } = await handlers['thread.open']({ requestId: 'widgets', botId: WRITER.id, title: THREAD_TITLE, provider: 'pi' });
 
   // Only a call of a toolset asks the Host for this.
-  const { verifyTaskAssertion } = sdkHost.App.prototype;
+  const { app } = await (openEmbedded.mock.results.at(-1)!.value as Promise<sdkServer.EmbeddedHost>);
+  const verifyTaskAssertion = app.verifyTaskAssertion.bind(app);
   let duringCheck: (() => unknown) | undefined;
-  vi.spyOn(sdkHost.App.prototype, 'verifyTaskAssertion').mockImplementation(async function (this: sdkHost.App, input) {
+  vi.spyOn(app, 'verifyTaskAssertion').mockImplementation(async input => {
     const act = duringCheck;
     duringCheck = undefined;
-    const verified = await verifyTaskAssertion.call(this, input);
+    const verified = await verifyTaskAssertion(input);
     await act?.();
     return verified;
   });
@@ -379,7 +379,7 @@ describe('render_widget through the real Host and child', { timeout: 60_000 }, (
     vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([new DesktopResultRuntime()]);
     const listen = vi.spyOn(sdkServer, 'listenLoopback');
     let url: URL | undefined;
-    vi.spyOn(BotRoster.prototype, 'repair').mockImplementationOnce(async () => {
+    vi.spyOn(sdkServer, 'openEmbeddedHost').mockImplementationOnce(async () => {
       url = new URL(WIDGET_ROUTE, (await (listen.mock.results[0]!.value as Promise<{ serverUrl: string }>)).serverUrl);
       expect((await fetch(url, { method: 'POST', body: '{}', signal: AbortSignal.timeout(2000) })).status).toBe(503);
       throw new Error('The Bots did not open');
@@ -558,11 +558,13 @@ describe('compose_report through the real Host and child', { timeout: 60_000 }, 
     expect((await task.call(JSON.stringify(progress(80)))).result).toMatchObject({ structuredContent: { id: 'w1', rev: 1 } });
     expect((await task.call(JSON.stringify(progress(10)))).result).toMatchObject({ structuredContent: { id: 'w2', rev: 1 } });
     expect((await task.call(progressReport('w1', 'w2'), 'compose_report')).result).toMatchObject({ structuredContent: { id: 'r1', rev: 1 } });
+    // A turn writes one report, and a report stands with its turn. This one waits until the first has ended.
+    const { turnId: next } = await handlers['thread.send']({ actionId: 'a2', botId: WRITER.id, threadId, text: 'a2' });
     const items = async () => (await handlers['board.view']({ botId: WRITER.id, threadId })).thread!.items;
     const before = await items();
 
     // A record that gen-ui would refuse, written past it: a damaged store, or one that a stricter gen-ui reads.
-    const damaged = testCaller(WRITER.id, 'damaged', { thread: threadId });
+    const damaged = testCaller(WRITER.id, next, { thread: threadId });
     const { spec, record, requests } = store.report(WRITER.id, 'r1')!;
     const written = store.writeReport(damaged, id => ({ ok: true, value: { spec, requests, record: {
       ...record, itemId: id, components: record.components.map(component => component.component === 'Narrative' ? { ...component, text: 'The first backfill is at 99%.' } : component),
@@ -571,7 +573,7 @@ describe('compose_report through the real Host and child', { timeout: 60_000 }, 
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     const after = await items();
-    expect(after.find(item => item.key === 'r2')).toEqual({ kind: 'report', key: 'r2', rev: 1, title: 'Backfill', layout: 'report', subjects: ['BKFL'], envelope: null, folded: false });
+    expect(after.find(item => item.key === 'r2')).toEqual({ kind: 'report', key: 'r2', rev: 1, title: 'Backfill', layout: 'report', subjects: ['BKFL'], envelope: null, gathering: true, folded: false });
     // Every other row, the good report and its envelope among them, is the one the view showed before.
     expect(after.filter(item => item.key !== 'r2')).toEqual(before);
     expect(before.find(item => item.key === 'r1')).toMatchObject({ envelope: { itemId: 'r1', blockCount: 2 } });

@@ -1,6 +1,6 @@
 /** Puts the Bots of the desktop together. Nothing here opens the Host: `compose.ts` does it between the two steps. */
 import { Dreaming, Ear, Routines, Turns, Views } from '@byok-sdk/bot-collaboration';
-import type { App, Runs } from '@byok-sdk/host';
+import type { App, ByokCloudObserver, Runs } from '@byok-sdk/host';
 import type { TenantId } from '@byok-sdk/kernel';
 import type { Clock } from '@byok-sdk/store';
 import type { ModelCatalog } from '../conversation/catalog.ts';
@@ -46,10 +46,11 @@ export interface BotsOptions {
   readonly onError: (error: unknown) => void;
 }
 
-/** What `openEmbeddedHost` needs of the Bots: `rows.over` as its option `store`, and `ear` as its `follower`. */
+/** What `openEmbeddedHost` needs of the Bots: `rows.over` as its option `store`, `ear` as its `follower`, and `observer`. */
 export interface PreparedBots {
   readonly rows: HostRows;
   readonly ear: Ear;
+  readonly observer: ByokCloudObserver;
   readonly actions: DesktopActions;
   readonly providers: Providers;
   readonly product: DesktopProduct;
@@ -96,6 +97,10 @@ export function prepareBots(options: BotsOptions): PreparedBots {
   return {
     rows, actions, providers, product, roster,
     ear: new Ear({ product, registry: actions.registry }),
+    observer: {
+      // No row of the Host tells that a device can do something else now.
+      onInboundCommitted: ({ envelope }) => { if (envelope.type === 'conn.hello') nudge(); },
+    },
     open({ runs, app, clock, signal, serverUrl }) {
       const turns = new Turns({ runs, clock, keepMs: KEEP_MS, signal });
       const time = () => BigInt(now());

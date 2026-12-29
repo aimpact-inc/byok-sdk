@@ -1,217 +1,122 @@
-import type * as DirectChannelPublic from '../../direct-channel/index';
+import type * as DirectChannelPublic from '@byok-sdk/wire/direct-channel';
+import { encodeBase64Url } from '../../direct-channel/codec';
+import { parseHandshakeMessage } from '../../direct-channel/session';
+import { DIRECT_CHANNEL_SUITE } from '../../direct-channel/trust';
 import vectors from '../golden/direct-channel-v1.json';
-import {
-  assert,
-  createMemoryKeyStore,
-  expectDirectChannelError,
-  type DirectChannelApi,
-} from './direct-channel-vectors';
+import { assert, expectDirectChannelError, type DirectChannelApi } from './direct-channel-vectors';
 
-async function pairHostAndPhone(dc: DirectChannelApi): Promise<{
-  hostKeys: DirectChannelPublic.HostStaticKeys;
-  phoneKeys: DirectChannelPublic.PhoneIdentityKeys;
-  pairedHost: DirectChannelPublic.PairedHostRecord;
-}> {
-  const hostKeys = await dc.openHostStaticKeys(vectors.hostIdentity.record);
-  const phoneKeys = await dc.openPhoneIdentityKeys(vectors.phoneIdentityRecord.record);
-  const secret = dc.generatePairingSecret();
-  const qr = await dc.decodeQrPairingPayload(await dc.encodeQrPairingPayload({
-    hostUrl: vectors.pairing.hostUrl,
-    hostSignPublicKey: hostKeys.signingPublicKey,
-    hostKemPublicKey: hostKeys.kemPublicKey,
-    pairingSecret: secret,
-  }));
-  const { request, pending } = await dc.createPairingRequest({
-    qr, phoneKeys, phoneLabel: 'Negative Test Phone', issuedAtMs: 1765600000000,
-  });
-  const redeemed = await dc.redeemPairingRequest({
-    request, hostKeys, activeQr: { hostUrl: vectors.pairing.hostUrl, pairingSecret: secret, expiresAtMs: 1765600600000 },
-    hostMetadata: { deviceName: 'Host' }, nowMs: 1765600001000,
-    commitPairing: async () => ({ ok: true, committedAtMs: 1765600001000 }),
-  });
-  assert(redeemed.ok, 'setup pairing must succeed');
-  const { pairedHost } = await dc.verifyPairingConfirmation({ pending, confirmation: redeemed.confirmation });
-  return { hostKeys, phoneKeys, pairedHost };
+interface Pair {
+  readonly hostKeys: DirectChannelPublic.HostKeys;
+  readonly phoneKeys: DirectChannelPublic.PhoneKeys;
+  readonly pairedHost: DirectChannelPublic.PairedHost;
 }
 
-async function checkTrustAndPairingNegatives(
-  dc: DirectChannelApi,
-  hostKeys: DirectChannelPublic.HostStaticKeys,
-  phoneKeys: DirectChannelPublic.PhoneIdentityKeys,
-  pairedHost: DirectChannelPublic.PairedHostRecord,
-): Promise<void> {
-  const secret = dc.generatePairingSecret();
-  const qrUri = await dc.encodeQrPairingPayload({
-    hostUrl: vectors.pairing.hostUrl, hostSignPublicKey: hostKeys.signingPublicKey,
-    hostKemPublicKey: hostKeys.kemPublicKey, pairingSecret: secret,
+async function pairHostAndPhone(dc: DirectChannelApi): Promise<Pair> {
+  const hostKeys = await dc.HostKeys.open(vectors.hostIdentity.record);
+  const phoneKeys = await dc.PhoneKeys.open(vectors.phoneIdentityRecord.record);
+  const qr = new dc.QrPayload(vectors.pairing.hostUrl, hostKeys.identity, dc.PairingSecret.generate());
+  const { request, pending } = await dc.PendingPairing.start(qr, phoneKeys, 'Negative Test Phone', 1765600000000);
+  const redemption = await dc.redeem({
+    request, hostKeys, qr, expiresAtMs: 1765600600000, hostMetadata: { deviceName: 'Host' }, nowMs: 1765600001000,
   });
-  const qr = await dc.decodeQrPairingPayload(qrUri);
+  return { hostKeys, phoneKeys, pairedHost: await pending.finish(await redemption.confirm(1765600001000)) };
+}
+
+async function checkTrustAndPairingNegatives(dc: DirectChannelApi, { hostKeys, phoneKeys }: Pair): Promise<void> {
+  const host = hostKeys.identity;
+  const qr = new dc.QrPayload(vectors.pairing.hostUrl, host, dc.PairingSecret.generate());
 
   // Unknown trustMode fails closed everywhere
-  await expectDirectChannelError('encode unknown trustMode', () => dc.encodeQrPairingPayload({
-    hostUrl: vectors.pairing.hostUrl, hostSignPublicKey: hostKeys.signingPublicKey,
-    hostKemPublicKey: hostKeys.kemPublicKey, pairingSecret: secret, trustMode: 'member-chain' as 'qr-pinned',
-  }), 'unsupported_trust_mode');
-  await expectDirectChannelError('decode unknown trustMode', () => dc.decodeQrPairingPayload(qrUri.replace('t=qr-pinned', 't=member-chain')), 'unsupported_trust_mode');
-  await expectDirectChannelError('parseHandshake unknown trustMode', () => Promise.resolve().then(() => dc.parseHandshakeMessage({
-    type: 'client_hello', v: 1, suite: dc.DIRECT_CHANNEL_SUITE, trustMode: 'member-chain',
-    hostKeyId: hostKeys.hostKeyId, phoneId: phoneKeys.phoneId,
-    phoneEphPub: pairedHost.hostKemPublicKey, clientNonce: vectors.pairing.pairingRequest.clientPairingNonce,
+  await expectDirectChannelError('decode unknown trustMode', () => dc.QrPayload.decode(qr.toUri().replace('t=qr-pinned', 't=member-chain')), 'unsupported_trust_mode');
+  await expectDirectChannelError('parseHandshake unknown trustMode', () => parseHandshakeMessage({
+    type: 'client_hello', v: 1, suite: DIRECT_CHANNEL_SUITE, trustMode: 'member-chain',
+    hostKeyId: host.id, phoneId: phoneKeys.id,
+    phoneEphPub: encodeBase64Url(host.kemKey), clientNonce: vectors.pairing.pairingRequest.clientPairingNonce,
     phoneAuthSig: 'A'.repeat(86),
-  })), 'unsupported_trust_mode');
-  const verifierRes = await dc.createQrPinnedPeerTrustVerifier().verify({
-    role: 'host', trustMode: 'member-chain' as 'qr-pinned', hostKeyId: hostKeys.hostKeyId,
-    hostSignPublicKey: hostKeys.signingPublicKey, hostKemPublicKey: hostKeys.kemPublicKey,
-    phoneId: phoneKeys.phoneId, phoneSignPublicKey: phoneKeys.signingPublicKey,
-  });
-  assert(!verifierRes.trusted && verifierRes.reason === 'trust_mode_unsupported', 'verifier must fail closed on unknown trustMode');
+  }), 'unsupported_trust_mode');
 
-  // Pairing negatives: missing/tampered PoP, replay, commit rejection, missing/tampered confirmation, expired QR
-  const { request, pending } = await dc.createPairingRequest({ qr, phoneKeys, phoneLabel: 'My Phone', issuedAtMs: 1000 });
+  // Pairing negatives: tampered request, expired QR, refused commit, tampered and repeated confirmation
+  const { request, pending } = await dc.PendingPairing.start(qr, phoneKeys, 'My Phone', 1000);
+  const input = { request, hostKeys, qr, expiresAtMs: 5000, hostMetadata: { deviceName: 'Host' }, nowMs: 1000 };
   const tamperedReq = { ...request, ciphertext: request.ciphertext.slice(0, -2) + (request.ciphertext.endsWith('AA') ? 'BB' : 'AA') };
-  let commitCalled = false;
-  const badPopRes = await dc.redeemPairingRequest({
-    request: tamperedReq, hostKeys, activeQr: { hostUrl: vectors.pairing.hostUrl, pairingSecret: secret, expiresAtMs: 5000 },
-    hostMetadata: {}, nowMs: 1000, commitPairing: async () => { commitCalled = true; return { ok: true, committedAtMs: 1000 }; },
-  });
-  assert(!badPopRes.ok && badPopRes.reason === 'pairing_invalid' && !commitCalled, 'tampered request must reject before commitPairing');
+  await expectDirectChannelError('tampered request', () => dc.redeem({ ...input, request: tamperedReq }), 'pairing_invalid');
+  await expectDirectChannelError('expired QR', () => dc.redeem({ ...input, expiresAtMs: 999 }), 'pairing_expired');
 
-  const expiredRes = await dc.redeemPairingRequest({
-    request, hostKeys, activeQr: { hostUrl: vectors.pairing.hostUrl, pairingSecret: secret, expiresAtMs: 999 },
-    hostMetadata: {}, nowMs: 1000, commitPairing: async () => ({ ok: true, committedAtMs: 1000 }),
-  });
-  assert(!expiredRes.ok && expiredRes.reason === 'pairing_expired', 'expired QR must return pairing_expired');
+  const redemption = await dc.redeem(input);
+  const confirmation = await redemption.confirm(1000);
+  await expectDirectChannelError('second confirm', () => redemption.confirm(1000), 'not_active');
+  const refused = await dc.redeem(input);
+  refused.wipe();
+  await expectDirectChannelError('confirm after a refused commit', () => refused.confirm(1000), 'not_active');
 
-  let redeemedOnce = false;
-  const commit = async (): Promise<DirectChannelPublic.PairingCommitResult> => {
-    if (redeemedOnce) return { ok: false, reason: 'already_redeemed' };
-    redeemedOnce = true;
-    return { ok: true, committedAtMs: 1000 };
-  };
-  const firstRedeem = await dc.redeemPairingRequest({
-    request, hostKeys, activeQr: { hostUrl: vectors.pairing.hostUrl, pairingSecret: secret, expiresAtMs: 5000 },
-    hostMetadata: { deviceName: 'Host' }, nowMs: 1000, commitPairing: commit,
-  });
-  assert(firstRedeem.ok, 'first redeem should succeed');
-  const replayRedeem = await dc.redeemPairingRequest({
-    request, hostKeys, activeQr: { hostUrl: vectors.pairing.hostUrl, pairingSecret: secret, expiresAtMs: 5000 },
-    hostMetadata: { deviceName: 'Host' }, nowMs: 1000, commitPairing: commit,
-  });
-  assert(!replayRedeem.ok && replayRedeem.reason === 'pairing_commit_rejected', 'pairing replay must fail commit');
+  const badConfirm = { ...confirmation, hostConfirmSig: 'A'.repeat(86) };
+  await expectDirectChannelError('tampered confirmation', () => pending.finish(badConfirm), 'pairing_invalid');
+  await pending.finish(confirmation);
+  await expectDirectChannelError('reused pending pairing', () => pending.finish(confirmation), 'pairing_invalid');
 
-  const store = createMemoryKeyStore();
-  const badConfirm = { ...firstRedeem.confirmation, hostConfirmSig: 'A'.repeat(86) };
-  await expectDirectChannelError('tampered confirmation', () => dc.verifyPairingConfirmation({ pending, confirmation: badConfirm }), 'pairing_invalid');
-  assert((await store.get('paired-host')) === null, 'store must stay empty when confirmation fails');
-  await dc.verifyPairingConfirmation({ pending, confirmation: firstRedeem.confirmation });
-  await expectDirectChannelError('reused pending pairing', () => dc.verifyPairingConfirmation({ pending, confirmation: firstRedeem.confirmation }), 'pairing_invalid');
+  qr.wipe();
+  await expectDirectChannelError('text of a wiped code', () => qr.toUri(), 'pairing_invalid');
+  await expectDirectChannelError('redeem with a wiped code', () => dc.redeem(input), 'pairing_invalid');
 }
 
-async function checkHandshakeAndRevocationNegatives(
-  dc: DirectChannelApi,
-  hostKeys: DirectChannelPublic.HostStaticKeys,
-  phoneKeys: DirectChannelPublic.PhoneIdentityKeys,
-  pairedHost: DirectChannelPublic.PairedHostRecord,
-): Promise<void> {
-  // Tampered trustContextBytes rejected
-  const hTamperedCtx = dc.createHostDirectChannelSession({ hostKeys });
-  const cTamperedCtx = dc.createClientDirectChannelSession({ pairedHost, phoneKeys });
-  const ch1 = hTamperedCtx.createChallenge(1000);
-  const hello1 = await cTamperedCtx.acceptChallenge({ challenge: ch1 });
-  const ctxRes = await hTamperedCtx.acceptClientHello({
-    clientHello: hello1, nowMs: 1000,
-    lookupPhone: async () => ({ status: 'active', phoneSignPublicKey: phoneKeys.signingPublicKey }),
-    trustVerifier: {
-      async verify(input) {
-        const res = await dc.createQrPinnedPeerTrustVerifier().verify(input);
-        if (!res.trusted) return res;
-        const tampered = new Uint8Array(res.trustContextBytes);
-        tampered[0]! ^= 0xff;
-        return { trusted: true, trustContextBytes: tampered };
-      },
-    },
-  });
-  assert(!ctxRes.ok && ctxRes.reason === 'handshake_rejected', 'tampered trustContextBytes must fail handshake');
-
-  // Empty trustContextBytes rejected
-  const cEmptyCtx = dc.createClientDirectChannelSession({ pairedHost, phoneKeys });
-  await expectDirectChannelError('empty trustContextBytes', () => cEmptyCtx.acceptChallenge({
-    challenge: dc.createHostDirectChannelSession({ hostKeys }).createChallenge(1000),
-    trustVerifier: { async verify() { return { trusted: true, trustContextBytes: new Uint8Array(0) }; } },
-  }), 'trust_verification_failed');
-
+async function checkHandshakeAndRevocationNegatives(dc: DirectChannelApi, { hostKeys, phoneKeys, pairedHost }: Pair): Promise<void> {
   // Revocation privacy: unknown vs revoked-without-PoP indistinguishable, revoked-with-PoP yields notice
-  const hUnknown = dc.createHostDirectChannelSession({ hostKeys });
-  const cUnknown = dc.createClientDirectChannelSession({ pairedHost, phoneKeys });
-  const chUnknown = hUnknown.createChallenge(1000);
-  const helloUnknown = await cUnknown.acceptChallenge({ challenge: chUnknown });
-  const resUnknown = await hUnknown.acceptClientHello({
-    clientHello: helloUnknown, nowMs: 1000, lookupPhone: async () => ({ status: 'unknown' }),
-  });
-  const hRevokedNoPop = dc.createHostDirectChannelSession({ hostKeys });
-  const badHello = { ...helloUnknown, phoneAuthSig: 'A'.repeat(86) };
-  const resRevokedBadPop = await hRevokedNoPop.acceptClientHello({
-    clientHello: badHello, nowMs: 1000,
-    lookupPhone: async () => ({ status: 'revoked', phoneSignPublicKey: phoneKeys.signingPublicKey, revokedAtMs: 900 }),
-  });
-  assert(JSON.stringify(resUnknown) === JSON.stringify(resRevokedBadPop), 'unknown and unauthenticated revoked must be indistinguishable');
+  const hUnknown = new dc.HostSession(hostKeys, 1000);
+  const helloUnknown = await new dc.PhoneSession(pairedHost, phoneKeys).receiveChallenge(hUnknown.challenge);
+  hUnknown.receiveHello(helloUnknown, 1000);
+  const unknown = await expectDirectChannelError('unknown phone', () => hUnknown.answerHello({ status: 'unknown' }), 'handshake_rejected');
+  const hRevokedNoPop = new dc.HostSession(hostKeys, 1000);
+  hRevokedNoPop.receiveHello({ ...helloUnknown, phoneAuthSig: 'A'.repeat(86) }, 1000);
+  const unproven = await expectDirectChannelError('revoked phone without a proof', () => hRevokedNoPop.answerHello({
+    status: 'revoked', signingKey: phoneKeys.signingKey, revokedAtMs: 900,
+  }), 'handshake_rejected');
+  assert(unknown.message === unproven.message, 'unknown and unauthenticated revoked must be indistinguishable');
 
-  const hRevokedPop = dc.createHostDirectChannelSession({ hostKeys });
-  const cRevokedPop = dc.createClientDirectChannelSession({ pairedHost, phoneKeys });
-  const helloForRevoked = await cRevokedPop.acceptChallenge({ challenge: hRevokedPop.createChallenge(1000), includePhoneSignPublicKey: true });
-  const resRevokedPop = await hRevokedPop.acceptClientHello({
-    clientHello: helloForRevoked, nowMs: 1000,
-    lookupPhone: async () => ({ status: 'revoked', revokedAtMs: 900 }),
-  });
-  assert(resRevokedPop.ok && resRevokedPop.kind === 'revocation_notice', 'PoP-authenticated revoked phone must receive notice');
-  const clientRev = await cRevokedPop.acceptServerMessage(resRevokedPop.notice);
-  assert(clientRev.kind === 'revoked' && cRevokedPop.state === 'revoked', 'client must transition to revoked');
+  const hRevokedPop = new dc.HostSession(hostKeys, 1000);
+  const cRevokedPop = new dc.PhoneSession(pairedHost, phoneKeys);
+  hRevokedPop.receiveHello(await cRevokedPop.receiveChallenge(hRevokedPop.challenge, true), 1000);
+  const resRevokedPop = await hRevokedPop.answerHello({ status: 'revoked', revokedAtMs: 900 });
+  assert(resRevokedPop.kind === 'revocation_notice', 'PoP-authenticated revoked phone must receive notice');
+  const clientRev = await cRevokedPop.receiveAnswer(resRevokedPop.message);
+  assert(clientRev.kind === 'revoked' && clientRev.revokedAtMs === 900 && cRevokedPop.state === 'closed', 'client must learn of the revocation and close');
 }
 
-async function checkFramingAndActivationNegatives(
-  dc: DirectChannelApi,
-  hostKeys: DirectChannelPublic.HostStaticKeys,
-  phoneKeys: DirectChannelPublic.PhoneIdentityKeys,
-  pairedHost: DirectChannelPublic.PairedHostRecord,
-): Promise<void> {
-  const host = dc.createHostDirectChannelSession({ hostKeys });
-  const client = dc.createClientDirectChannelSession({ pairedHost, phoneKeys });
+async function checkFramingAndActivationNegatives(dc: DirectChannelApi, { hostKeys, phoneKeys, pairedHost }: Pair): Promise<void> {
+  const host = new dc.HostSession(hostKeys, 1000);
+  const client = new dc.PhoneSession(pairedHost, phoneKeys);
   await expectDirectChannelError('host pre-activation seal', () => host.sealFrame(new Uint8Array([1])), 'not_active');
   await expectDirectChannelError('client pre-activation seal', () => client.sealFrame(new Uint8Array([1])), 'not_active');
 
-  const hello = await client.acceptChallenge({ challenge: host.createChallenge(1000) });
-  const sHello = await host.acceptClientHello({
-    clientHello: hello, nowMs: 1000, maxFramesPerKey: 2,
-    lookupPhone: async () => ({ status: 'active', phoneSignPublicKey: phoneKeys.signingPublicKey }),
-  });
-  assert(sHello.ok && sHello.kind === 'server_hello', 'expected server_hello');
-  const cMsg = await client.acceptServerMessage(sHello.serverHello);
+  host.receiveHello(await client.receiveChallenge(host.challenge), 1000);
+  const sHello = await host.answerHello({ status: 'active', signingKey: phoneKeys.signingKey }, 2);
+  assert(sHello.kind === 'server_hello', 'expected server_hello');
+  const cMsg = await client.receiveAnswer(sHello.message);
   assert(cMsg.kind === 'client_confirm', 'expected client_confirm');
 
   // Pre-activation fence (after key derivation, before activation)
   await expectDirectChannelError('client seal before activation', () => client.sealFrame(new Uint8Array([1])), 'not_active');
   await expectDirectChannelError('host seal before activation', () => host.sealFrame(new Uint8Array([1])), 'not_active');
 
-  const act = await host.acceptClientConfirm({
-    clientConfirm: cMsg.clientConfirm,
-    registerAndCheckFence: async () => ({ allowed: true }),
-  });
-  assert(act.ok && act.kind === 'activated', 'expected activation');
+  await host.receiveConfirm(cMsg.message);
+  await expectDirectChannelError('host seal before registration', () => host.sealFrame(new Uint8Array([1])), 'not_active');
+  const act = await host.activate({ status: 'registered' });
+  assert(act.kind === 'server_activate', 'expected activation');
 
   // Host frame sent before client activates must be rejected by client while awaiting_activation
   const prematureHostFrame = await host.sealFrame(new Uint8Array([1, 2, 3]));
   await expectDirectChannelError('client open before activation', () => client.openFrame(prematureHostFrame), 'not_active');
-  await expectDirectChannelError('tampered server_activate', () => client.acceptActivation({
-    ...act.serverActivate, hostActivateMac: 'A'.repeat(43),
+  await expectDirectChannelError('tampered server_activate', () => client.receiveActivation({
+    ...act.message, hostActivateMac: 'A'.repeat(43),
   }), 'handshake_rejected');
   assert(client.state === 'awaiting_activation', 'client stays unactivated on tampered activation');
 
-  await client.acceptActivation(act.serverActivate);
+  await client.receiveActivation(act.message);
   assert(new TextDecoder().decode(await client.openFrame(prematureHostFrame)) === '\u0001\u0002\u0003', 'client opens valid seq 0');
 
   // Cross-direction rejection, replay, out-of-order, frame limit, size caps
   const f0 = await client.sealFrame(new Uint8Array([10]));
   const f1 = await client.sealFrame(new Uint8Array([11]));
+  assert(client.framesLeft === 0, 'both frames of the key are used');
   await expectDirectChannelError('client frame limit', () => client.sealFrame(new Uint8Array([12])), 'frame_limit_reached');
   await expectDirectChannelError('cross-direction inject', () => client.openFrame(f0), 'decrypt_failed');
   await expectDirectChannelError('out-of-order seq 1 before 0', () => host.openFrame(f1), 'out_of_order');
@@ -223,18 +128,16 @@ async function checkFramingAndActivationNegatives(
   await expectDirectChannelError('oversize wire > 4 MiB', () => host.openFrame(new Uint8Array(dc.MAX_WIRE_FRAME_BYTES + 1)), 'frame_too_large');
 
   // Mid-session revocation + key zeroing
-  const notice = await host.issueRevocationNotice(2000);
+  const notice = await host.revoke(2000);
   await expectDirectChannelError('host seal after revoke', () => host.sealFrame(new Uint8Array([1])), 'not_active');
-  await client.verifySessionRevocationNotice(notice);
-  const revokedState: string = client.state;
-  assert(revokedState === 'revoked', 'client state revoked');
+  assert((await client.receiveRevocation(notice)) === 2000, 'client reads the time of the revocation');
   await expectDirectChannelError('client seal after revoke', () => client.sealFrame(new Uint8Array([1])), 'not_active');
 }
 
 /** Runs all negative controls across Node, Bun, and hardened NSH QuickJS (`Policy::harden`). */
 export async function checkDirectChannelNegativeVectors(dc: DirectChannelApi): Promise<void> {
-  const { hostKeys, phoneKeys, pairedHost } = await pairHostAndPhone(dc);
-  await checkTrustAndPairingNegatives(dc, hostKeys, phoneKeys, pairedHost);
-  await checkHandshakeAndRevocationNegatives(dc, hostKeys, phoneKeys, pairedHost);
-  await checkFramingAndActivationNegatives(dc, hostKeys, phoneKeys, pairedHost);
+  const pair = await pairHostAndPhone(dc);
+  await checkTrustAndPairingNegatives(dc, pair);
+  await checkHandshakeAndRevocationNegatives(dc, pair);
+  await checkFramingAndActivationNegatives(dc, pair);
 }

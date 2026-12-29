@@ -12,16 +12,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { filePortStore } from '../personal-host.ts';
 import {
-  type HostStaticKeys,
+  type FenceResult,
+  HostKeys,
+  HostSession,
   MAX_WIRE_FRAME_BYTES,
-  createHostDirectChannelSession,
-  encodeQrPairingPayload,
-  extractClaimedPhoneId,
-  generateHostStaticKeyRecord,
-  generatePairingSecret,
+  type PhoneId,
+  type PhoneStatus,
+  PairingSecret,
+  QrPayload,
+  type Redemption,
   isDirectChannelError,
-  openHostStaticKeys,
-  redeemPairingRequest,
+  redeem,
 } from '@byok-sdk/wire/direct-channel';
 import type { KeyStore } from '@byok-sdk/platform';
 import { BridgeError, bridgeCallFailure } from '../../bridge/protocol.ts';
@@ -50,8 +51,6 @@ export interface MobileRemoteOptions {
   readonly limiters?: MobileAdmissionLimiterOptions;
   readonly portRange?: { readonly min: number; readonly maxExclusive: number };
   readonly pairingTtlMs?: number;
-  readonly maxClockSkewMs?: number;
-  readonly maxChallengeAgeMs?: number;
   readonly maxFramesPerKey?: number;
   readonly deviceName?: string;
   readonly now?: () => number;
@@ -71,9 +70,7 @@ export interface MobileRemoteServiceDeps {
 
 interface ActivePairing {
   readonly pairingId: string;
-  readonly hostUrl: string;
-  readonly qrPayload: string;
-  readonly pairingSecret: Uint8Array;
+  readonly qr: QrPayload;
   readonly createdAt: number;
   readonly expiresAt: number;
   redeemed: boolean;
@@ -83,7 +80,7 @@ interface ActiveSession {
   readonly phoneId: string;
   readonly ws: MobileWebSocketConnection;
   readonly abort: AbortController;
-  readonly session: ReturnType<typeof createHostDirectChannelSession>;
+  readonly session: HostSession;
   unsubscribeBridge?: () => void;
   sendQueue: Promise<unknown>;
   closed: boolean;
@@ -154,7 +151,7 @@ export class MobileRemoteService {
   #remoteBridge: RemoteBridgeHost | undefined;
   #revocations: RevocationLedger | undefined;
   #damaged: string | undefined;
-  #hostKeys: HostStaticKeys | undefined;
+  #hostKeys: HostKeys | undefined;
   #listener: MobileRemoteListener | undefined;
   #activePairing: ActivePairing | undefined;
   #queue: Promise<unknown> = Promise.resolve();
@@ -216,8 +213,8 @@ export class MobileRemoteService {
       ? null
       : {
           pairingId: active.pairingId,
-          hostUrl: active.hostUrl,
-          qrPayload: active.qrPayload,
+          hostUrl: active.qr.hostUrl,
+          qrPayload: active.qr.toUri(),
           createdAt: active.createdAt,
           expiresAt: active.expiresAt,
         };
@@ -233,7 +230,7 @@ export class MobileRemoteService {
       listening: this.#listener !== undefined,
       port: this.#listener?.port ?? null,
       localUrl: this.#listener?.localUrl ?? null,
-      hostKeyId: this.#hostKeys?.hostKeyId ?? null,
+      hostKeyId: this.#hostKeys?.identity.id ?? null,
       activePairing,
       phones,
       ...(this.#damaged === undefined ? {} : { damaged: this.#damaged }),
@@ -297,32 +294,24 @@ export class MobileRemoteService {
       if (!this.#listener || !this.#hostKeys) {
         return { ok: false, code: 'mobile_disabled', message: 'Turn on mobile remote control before pairing a phone' };
       }
-
-      const pairingSecret = generatePairingSecret();
-      let qrPayload: string;
+      const secret = PairingSecret.generate();
+      let qr: QrPayload;
       try {
-        qrPayload = await encodeQrPairingPayload({
-          hostUrl,
-          hostSignPublicKey: this.#hostKeys.signingPublicKey,
-          hostKemPublicKey: this.#hostKeys.kemPublicKey,
-          hostKeyId: this.#hostKeys.hostKeyId,
-          pairingSecret,
-        });
+        qr = new QrPayload(hostUrl, this.#hostKeys.identity, secret);
       } catch (error) {
-        pairingSecret.fill(0);
         if (isDirectChannelError(error)) {
           throw new BridgeError('invalid_params', error.message);
         }
         throw error;
+      } finally {
+        secret.wipe();
       }
 
       this.#clearActivePairing();
       const createdAt = this.#now();
       this.#activePairing = {
         pairingId: randomUUID(),
-        hostUrl,
-        qrPayload,
-        pairingSecret,
+        qr,
         createdAt,
         expiresAt: createdAt + this.#pairingTtlMs,
         redeemed: false,
@@ -405,7 +394,7 @@ export class MobileRemoteService {
     }
   }
 
-  async #ensureHostKeys(): Promise<HostStaticKeys> {
+  async #ensureHostKeys(): Promise<HostKeys> {
     if (this.#hostKeys !== undefined) return this.#hostKeys;
     const secretName = remoteHostSecretName(this.#deps.productId);
     const existingRaw = await this.#secrets.read(secretName);
@@ -414,10 +403,10 @@ export class MobileRemoteService {
     await mkdir(hostDir, { recursive: true, mode: 0o700 });
     await mkdir(remoteDir, { recursive: true, mode: 0o700 });
 
-    let keys: HostStaticKeys;
+    let keys: HostKeys;
     if (existingRaw === undefined) {
-      const record = await generateHostStaticKeyRecord();
-      keys = await openHostStaticKeys(record);
+      const record = await HostKeys.generateRecord();
+      keys = await HostKeys.open(record);
       await this.#secrets.write(secretName, JSON.stringify(record));
     } else {
       let parsed: unknown;
@@ -426,9 +415,9 @@ export class MobileRemoteService {
       } catch (error) {
         throw new Error('Stored Host remote-control keys are damaged', { cause: error });
       }
-      keys = await openHostStaticKeys(parsed);
+      keys = await HostKeys.open(parsed);
     }
-    await writeFile(remoteHostKeyIdFile(this.#deps.hostStorageRoot), `${keys.hostKeyId}\n`, { mode: 0o600 });
+    await writeFile(remoteHostKeyIdFile(this.#deps.hostStorageRoot), `${keys.identity.id}\n`, { mode: 0o600 });
     this.#hostKeys = keys;
     return keys;
   }
@@ -473,7 +462,7 @@ export class MobileRemoteService {
     this.#activePairing = undefined;
     if (active !== undefined) {
       active.redeemed = true;
-      active.pairingSecret.fill(0);
+      active.qr.wipe();
     }
   }
 
@@ -498,17 +487,13 @@ export class MobileRemoteService {
       return { status: 503, body: { error: 'remote_unavailable' } };
     }
 
-    const secretSnapshot = new Uint8Array(pairing.pairingSecret);
-    let result: Awaited<ReturnType<typeof redeemPairingRequest>>;
+    let redemption: Redemption;
     try {
-      result = await redeemPairingRequest({
+      redemption = await redeem({
         request: rawBody,
         hostKeys,
-        activeQr: {
-          hostUrl: pairing.hostUrl,
-          pairingSecret: secretSnapshot,
-          expiresAtMs: pairing.expiresAt,
-        },
+        qr: pairing.qr,
+        expiresAtMs: pairing.expiresAt,
         hostMetadata: {
           productId: this.#deps.productId,
           productName: this.#deps.productName,
@@ -516,58 +501,62 @@ export class MobileRemoteService {
           releaseVersion: this.#deps.releaseVersion,
         },
         nowMs: this.#now(),
-        ...(this.#deps.options?.maxClockSkewMs === undefined ? {} : { maxClockSkewMs: this.#deps.options.maxClockSkewMs }),
-        commitPairing: async commit => {
-          if (
-            this.#closed
-            || this.#listener === undefined
-            || this.#activePairing !== pairing
-            || pairing.redeemed
-            || this.#now() > pairing.expiresAt
-          ) {
-            return { ok: false, reason: 'pairing_inactive' };
-          }
-          if (revocations.isRevoked(commit.phoneId) || this.#commitCoordinator.isFenced(commit.phoneId)) {
-            return { ok: false, reason: 'phone_revoked' };
-          }
-          pairing.redeemed = true;
-          this.#activePairing = undefined;
-          pairing.pairingSecret.fill(0);
-          const committedAtMs = this.#now();
-          try {
-            this.#deps.store.registerRemotePhone({
-              phoneId: commit.phoneId,
-              signPubHex: bytesToHex(commit.phoneSignPublicKey),
-              label: commit.phoneLabel,
-              trustMode: commit.trustMode,
-              pairedAt: commit.pairedAtMs,
-            });
-          } catch {
-            return { ok: false, reason: 'store_failed' };
-          }
-          return { ok: true, committedAtMs };
-        },
       });
-    } finally {
-      secretSnapshot.fill(0);
+    } catch (error) {
+      if (isDirectChannelError(error, 'pairing_expired')) {
+        if (this.#activePairing === pairing) {
+          this.#clearActivePairing();
+          this.#deps.changed();
+        }
+        return { status: 410, body: { error: 'pairing_expired' } };
+      }
+      // Never invalidate an active QR on bad/invalid pairing attempts.
+      if (isDirectChannelError(error, 'pairing_invalid')) {
+        return { status: 403, body: { error: 'pairing_invalid' } };
+      }
+      throw error;
     }
 
-    if (result.ok) {
-      this.#deps.changed();
-      return { status: 200, body: { confirmation: result.confirmation } };
+    const committedAtMs = this.#commitPairing(pairing, redemption, revocations);
+    if (committedAtMs === undefined) {
+      redemption.wipe();
+      return { status: 409, body: { error: 'pairing_commit_rejected' } };
     }
-    if (result.reason === 'pairing_expired') {
-      if (this.#activePairing === pairing) {
-        this.#clearActivePairing();
-        this.#deps.changed();
-      }
-      return { status: 410, body: { error: result.reason } };
+    const confirmation = await redemption.confirm(committedAtMs);
+    this.#deps.changed();
+    return { status: 200, body: { confirmation } };
+  }
+
+  /**
+   * Spends the code and stores the phone, or returns undefined. It must stay synchronous: with an await
+   * between the checks and the write, two requests could spend one code, or a revoked phone could return.
+   */
+  #commitPairing(pairing: ActivePairing, redemption: Redemption, revocations: RevocationLedger): number | undefined {
+    if (
+      this.#closed
+      || this.#listener === undefined
+      || this.#activePairing !== pairing
+      || pairing.redeemed
+      || this.#now() > pairing.expiresAt
+      || revocations.isRevoked(redemption.phoneId)
+      || this.#commitCoordinator.isFenced(redemption.phoneId)
+    ) {
+      return undefined;
     }
-    if (result.reason === 'pairing_commit_rejected') {
-      return { status: 409, body: { error: result.reason } };
+    this.#clearActivePairing();
+    const committedAtMs = this.#now();
+    try {
+      this.#deps.store.registerRemotePhone({
+        phoneId: redemption.phoneId,
+        signPubHex: bytesToHex(redemption.phoneKey),
+        label: redemption.phoneLabel,
+        trustMode: 'qr-pinned',
+        pairedAt: committedAtMs,
+      });
+    } catch {
+      return undefined;
     }
-    // Never invalidate an active QR on bad/invalid pairing attempts.
-    return { status: 403, body: { error: result.reason } };
+    return committedAtMs;
   }
 
   #handleWebSocket(ws: MobileWebSocketConnection): void {
@@ -579,7 +568,9 @@ export class MobileRemoteService {
       return;
     }
 
-    const dcSession = createHostDirectChannelSession({ hostKeys });
+    const dcSession = new HostSession(hostKeys, this.#now());
+    /** The phone that the hello claims to be. It has proven its key once `answerHello` returns. */
+    let phone: PhoneId | undefined;
     const sessionAbort = new AbortController();
     let unregisterController: (() => void) | undefined;
     let activeSession: ActiveSession | undefined;
@@ -625,7 +616,7 @@ export class MobileRemoteService {
           || target.abort.signal.aborted
           || revocations.isRevoked(target.phoneId)
           || this.#commitCoordinator.isFenced(target.phoneId)
-          || dcSession.state !== 'active'
+          || !dcSession.isActive
         ) {
           return;
         }
@@ -647,10 +638,50 @@ export class MobileRemoteService {
       });
     };
 
+    /** Runs one step of the handshake. A refusal closes the socket and gives undefined. */
+    const handshakeStep = async <T>(step: () => T | Promise<T>): Promise<T | undefined> => {
+      try {
+        return await step();
+      } catch (error) {
+        if (!isDirectChannelError(error, 'handshake_rejected')) throw error;
+        // A revocation that closed this session sends its notice and closes the socket with 4403.
+        if (!activeSession?.closed) ws.close(1008, 'handshake_rejected');
+        return undefined;
+      }
+    };
+
+    /** Checks the revocation and registers the session in one synchronous step, so a revocation finds one or the other. */
+    const registerSession = (phoneId: PhoneId): FenceResult => {
+      const revoked = (): FenceResult => ({
+        status: 'revoked',
+        revokedAtMs: revocations.get(phoneId)?.revokedAtMs ?? this.#now(),
+      });
+      if (this.#closed || this.#listener === undefined) return { status: 'refused' };
+      if (revocations.isRevoked(phoneId) || this.#commitCoordinator.isFenced(phoneId)) return revoked();
+      if (this.#deps.store.remotePhone(phoneId) === undefined) return { status: 'refused' };
+      unregisterController = this.#commitCoordinator.registerSessionController(phoneId, sessionAbort);
+      if (sessionAbort.signal.aborted) return revoked();
+      activeSession = {
+        phoneId,
+        ws,
+        abort: sessionAbort,
+        session: dcSession,
+        sendQueue: Promise.resolve(),
+        closed: false,
+      };
+      let set = this.#sessionsByPhone.get(phoneId);
+      if (set === undefined) {
+        set = new Set();
+        this.#sessionsByPhone.set(phoneId, set);
+      }
+      set.add(activeSession);
+      return { status: 'registered' };
+    };
+
     const processMessage = async (msg: WebSocketMessage): Promise<void> => {
       if (ws.closed || this.#closed) return;
 
-      if (dcSession.state === 'awaiting_client_hello') {
+      if (!activated) {
         if (msg.kind !== 'text') {
           ws.close(1002, 'expected_text');
           return;
@@ -663,104 +694,31 @@ export class MobileRemoteService {
           return;
         }
 
-        // Pre-crypto & pre-store syntax validation + per-claimed-phoneId rate limit.
-        const claimedPhoneId = extractClaimedPhoneId(parsed);
-        if (claimedPhoneId === null) {
-          ws.close(1008, 'handshake_rejected');
-          return;
-        }
-        const rate = this.#limiters.consumeHandshakePhone(claimedPhoneId);
-        if (!rate.allowed) {
-          ws.close(4429, 'rate_limit_exceeded');
-          return;
-        }
-
-        const outcome = await dcSession.acceptClientHello({
-          clientHello: parsed,
-          nowMs: this.#now(),
-          ...(this.#deps.options?.maxChallengeAgeMs === undefined ? {} : { maxChallengeAgeMs: this.#deps.options.maxChallengeAgeMs }),
-          ...(this.#deps.options?.maxFramesPerKey === undefined ? {} : { maxFramesPerKey: this.#deps.options.maxFramesPerKey }),
-          lookupPhone: async phoneId => {
-            if (revocations.isRevoked(phoneId) || this.#commitCoordinator.isFenced(phoneId)) {
-              const entry = revocations.get(phoneId);
-              return {
-                status: 'revoked',
-                revokedAtMs: entry?.revokedAtMs ?? this.#now(),
-                ...(entry?.phoneSignPublicKeyHex === undefined ? {} : { phoneSignPublicKey: hexToBytes(entry.phoneSignPublicKeyHex) }),
-              };
-            }
-            const stored = this.#deps.store.remotePhone(phoneId);
-            if (stored === undefined) return { status: 'unknown' };
-            return { status: 'active', phoneSignPublicKey: hexToBytes(stored.signPubHex) };
-          },
-        });
-
-        if (!outcome.ok) {
-          ws.close(1008, 'handshake_rejected');
-          return;
-        }
-        if (outcome.kind === 'revocation_notice') {
-          ws.sendText(JSON.stringify(outcome.notice));
-          ws.close(4403, 'revoked');
-          return;
-        }
-        ws.sendText(JSON.stringify(outcome.serverHello));
-        return;
-      }
-
-      if (dcSession.state === 'awaiting_client_confirm') {
-        if (msg.kind !== 'text') {
-          ws.close(1002, 'expected_text');
-          return;
-        }
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(msg.text);
-        } catch {
-          ws.close(1008, 'handshake_rejected');
+        if (phone === undefined) {
+          const claimed = await handshakeStep(() => dcSession.receiveHello(parsed, this.#now()));
+          if (claimed === undefined) return;
+          // The per-phone rate limit comes before the store and before every use of a key.
+          const rate = this.#limiters.consumeHandshakePhone(claimed);
+          if (!rate.allowed) {
+            ws.close(4429, 'rate_limit_exceeded');
+            return;
+          }
+          phone = claimed;
+          const status = this.#phoneStatus(claimed, revocations);
+          const answer = await handshakeStep(() => dcSession.answerHello(status, this.#deps.options?.maxFramesPerKey));
+          if (answer === undefined) return;
+          ws.sendText(JSON.stringify(answer.message));
+          if (answer.kind === 'revocation_notice') ws.close(4403, 'revoked');
           return;
         }
 
-        const outcome = await dcSession.acceptClientConfirm({
-          clientConfirm: parsed,
-          registerAndCheckFence: async ({ phoneId }) => {
-            if (this.#closed || this.#listener === undefined) {
-              return { allowed: false };
-            }
-            if (revocations.isRevoked(phoneId) || this.#commitCoordinator.isFenced(phoneId)) {
-              return { allowed: false, revokedAtMs: revocations.get(phoneId)?.revokedAtMs ?? this.#now() };
-            }
-            if (this.#deps.store.remotePhone(phoneId) === undefined) {
-              return { allowed: false };
-            }
-            unregisterController = this.#commitCoordinator.registerSessionController(phoneId, sessionAbort);
-            if (sessionAbort.signal.aborted) {
-              return { allowed: false, revokedAtMs: revocations.get(phoneId)?.revokedAtMs ?? this.#now() };
-            }
-            activeSession = {
-              phoneId,
-              ws,
-              abort: sessionAbort,
-              session: dcSession,
-              sendQueue: Promise.resolve(),
-              closed: false,
-            };
-            let set = this.#sessionsByPhone.get(phoneId);
-            if (set === undefined) {
-              set = new Set();
-              this.#sessionsByPhone.set(phoneId, set);
-            }
-            set.add(activeSession);
-            return { allowed: true };
-          },
-        });
-
-        if (!outcome.ok) {
-          ws.close(1008, 'handshake_rejected');
-          return;
-        }
-        if (outcome.kind === 'revocation_notice') {
-          ws.sendText(JSON.stringify(outcome.notice));
+        const phoneId = phone;
+        if ((await handshakeStep(() => dcSession.receiveConfirm(parsed))) === undefined) return;
+        const fence = registerSession(phoneId);
+        const answer = await handshakeStep(() => dcSession.activate(fence));
+        if (answer === undefined) return;
+        if (answer.kind === 'revocation_notice') {
+          ws.sendText(JSON.stringify(answer.message));
           ws.close(4403, 'revoked');
           return;
         }
@@ -773,7 +731,7 @@ export class MobileRemoteService {
         this.#deps.store.touchRemotePhoneSeen(sessionPhoneId, this.#now());
 
         // Activation message MUST precede any encrypted application frame.
-        ws.sendText(JSON.stringify(outcome.serverActivate));
+        ws.sendText(JSON.stringify(answer.message));
         phoneBridge = createPhoneRemoteBridge(remoteBridge, sessionAbort.signal);
         activeSession!.unsubscribeBridge = phoneBridge.subscribe(event => {
           enqueueEncrypted({ kind: 'event', event });
@@ -782,7 +740,7 @@ export class MobileRemoteService {
         return;
       }
 
-      if (dcSession.state !== 'active' || activeSession === undefined || phoneBridge === undefined) {
+      if (!dcSession.isActive || activeSession === undefined || phoneBridge === undefined) {
         ws.close(1008, 'not_active');
         return;
       }
@@ -865,7 +823,22 @@ export class MobileRemoteService {
       });
     };
 
-    ws.sendText(JSON.stringify(dcSession.createChallenge(this.#now())));
+    ws.sendText(JSON.stringify(dcSession.challenge));
+  }
+
+  #phoneStatus(phoneId: PhoneId, revocations: RevocationLedger): PhoneStatus {
+    if (revocations.isRevoked(phoneId) || this.#commitCoordinator.isFenced(phoneId)) {
+      const entry = revocations.get(phoneId);
+      return {
+        status: 'revoked',
+        revokedAtMs: entry?.revokedAtMs ?? this.#now(),
+        ...(entry?.phoneSignPublicKeyHex === undefined ? {} : { signingKey: hexToBytes(entry.phoneSignPublicKeyHex) }),
+      };
+    }
+    const stored = this.#deps.store.remotePhone(phoneId);
+    return stored === undefined
+      ? { status: 'unknown' }
+      : { status: 'active', signingKey: hexToBytes(stored.signPubHex) };
   }
 
   async #revokeActiveSession(active: ActiveSession, revokedAtMs: number): Promise<void> {
@@ -874,12 +847,7 @@ export class MobileRemoteService {
     active.unsubscribeBridge?.();
     active.unsubscribeBridge = undefined;
     try {
-      if (active.session.state === 'active' || active.session.state === 'awaiting_client_confirm') {
-        const notice = await active.session.issueRevocationNotice(revokedAtMs);
-        active.ws.sendText(JSON.stringify(notice));
-      } else {
-        active.session.close();
-      }
+      active.ws.sendText(JSON.stringify(await active.session.revoke(revokedAtMs)));
     } catch {
       active.session.close();
     }

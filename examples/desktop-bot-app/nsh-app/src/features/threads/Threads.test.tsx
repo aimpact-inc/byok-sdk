@@ -225,7 +225,7 @@ describe("Threads (#2711, DESIGN.md §23)", () => {
     expect(app.shows("text:Select a Bot to see its details")).toBe(false);
     expect(app.accessibility("id:inspector-threads-needs_you")?.label).toBe("Needs you · 1");
     expect(app.accessibility(`id:thread-row-${ASKING.id}`)?.label).toBe("Researcher: Check the quote, Needs you · Asks: Which year?");
-    expect(app.accessibility(`id:thread-row-${WRITER_MAIN.id}`)?.label).toBe("Writer: Main, Waiting · Collecting your messages");
+    expect(app.accessibility(`id:thread-row-${WRITER_MAIN.id}`)?.label).toBe("Writer: Main, Waiting · Waiting for its turn");
     // Idle threads stay off the overview; Resolved starts closed.
     expect(app.shows(`id:thread-row-${RESEARCHER_MAIN.id}`)).toBe(false);
     expect(app.accessibility("id:inspector-threads-resolved")?.expanded).toBe(false);

@@ -18,8 +18,6 @@ import type { JsonObject } from '@byok-sdk/wire';
 import {
   type SealedBinding,
   SealedContentHeaderV2Schema,
-  openSealedContent,
-  sealContent,
 } from '@byok-sdk/wire/sealed-payload';
 import {
   SEALED_CATEGORIES,
@@ -43,7 +41,7 @@ import {
   TaskSealingSchema,
 } from '../../../../wire/src/sealed-payload.js';
 
-import { corpusScopeKey, goldenSigningKey, sealSigner } from '../../../../wire/src/__tests__/support/seal-signer';
+import { corpusScopeKey, goldenSigningKey, openParts, sealParts, sealSigner } from '../../../../wire/src/__tests__/support/seal-signer';
 
 const SIGNER = await sealSigner();
 
@@ -118,7 +116,7 @@ function headerOf(member: Json): Json {
 }
 
 async function sealed(plaintext: JsonObject) {
-  return sealContent({
+  return sealParts({
     scopeKey: GOLDEN_SCOPE_KEY,
     scope: { id: GOLDEN_SCOPE.scopeId, epoch: GOLDEN_SCOPE.epoch },
     chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
@@ -154,7 +152,7 @@ describe('sealed payload: protocol and core agree', () => {
 
   it('accept the long scope id that core seals', async () => {
     const id = 's'.repeat(1024);
-    const content = await sealContent({
+    const content = await sealParts({
       scopeKey: GOLDEN_SCOPE_KEY,
       scope: { id, epoch: GOLDEN_SCOPE.epoch },
       chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
@@ -211,7 +209,7 @@ describe('sealed payload: the golden corpus lines are real ciphertext', () => {
     async (_index, _type, line) => {
       const member = line.payload.sealed as Json;
       const ciphertext = new Uint8Array(Buffer.from(member.ciphertext as string, 'base64url'));
-      const opened = await openSealedContent({
+      const opened = await openParts({
         header: headerOf(member),
         ciphertext,
         senderSigningPublicJwk: goldenSigningKey(member.sender)!,
@@ -226,7 +224,7 @@ describe('sealed payload: the golden corpus lines are real ciphertext', () => {
       const moved: readonly string[] = SEALED_SPLIT_TABLE[type].moved;
       expect(Object.keys(opened.plaintext).filter((field) => !moved.includes(field)), 'only moved fields are sealed').toEqual([]);
 
-      const elsewhere = await openSealedContent({
+      const elsewhere = await openParts({
         header: headerOf(member),
         ciphertext,
         senderSigningPublicJwk: goldenSigningKey(member.sender)!,
@@ -237,7 +235,7 @@ describe('sealed payload: the golden corpus lines are real ciphertext', () => {
       });
       expect(elsewhere, 'the Host cannot move a sealed member to another task').toEqual({ ok: false, reason: 'sealed_open_failed' });
 
-      const underOtherFamily = await openSealedContent({
+      const underOtherFamily = await openParts({
         header: headerOf(member),
         ciphertext,
         senderSigningPublicJwk: goldenSigningKey(member.sender)!,
@@ -267,7 +265,7 @@ describe('sealed payload: the golden corpus lines are real ciphertext', () => {
       const value = binding.identity[field];
       expect(value, `the binding names ${field}`).toBeDefined();
       const changed = typeof value === 'number' ? value + 1 : `${String(value).slice(0, -1)}${String(value).endsWith('9') ? '8' : '9'}`;
-      const opened = await openSealedContent({
+      const opened = await openParts({
         header: headerOf(member),
         ciphertext: new Uint8Array(Buffer.from(member.ciphertext as string, 'base64url')),
         senderSigningPublicJwk: goldenSigningKey(member.sender)!,
@@ -285,7 +283,7 @@ describe('sealed payload: a routine template opens under the binding its routine
   const routineLines = corpus.filter((line) => line.payload.routineRef !== undefined);
   const open = (line: (typeof corpus)[number], binding: SealedBinding) => {
     const member = line.payload.sealed as Json;
-    return openSealedContent({
+    return openParts({
       header: headerOf(member),
       ciphertext: new Uint8Array(Buffer.from(member.ciphertext as string, 'base64url')),
       senderSigningPublicJwk: goldenSigningKey(member.sender)!,
@@ -317,7 +315,7 @@ describe('sealed payload: a routine template opens under the binding its routine
     const line = routineLines[0]!;
     const wire = TaskOfferSealedPayloadSchema
       .safeParse({ ...line.payload, routineRef: { ...(line.payload.routineRef as RoutineRef), notAfter } }).success;
-    const core = await sealContent({
+    const core = await sealParts({
       scopeKey: GOLDEN_SCOPE_KEY,
       scope: { id: GOLDEN_SCOPE.scopeId, epoch: GOLDEN_SCOPE.epoch },
       chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },

@@ -48,6 +48,7 @@ import { HostStore, inspectHostStore } from './store/store.ts';
 import { EFFECTS_TOOLSET_AUDIENCE } from '../effects/protocol.ts';
 import { effectsMcpToolRules } from './effects/mcp-endpoint.ts';
 import { OUTLOOK_TOOLSET_AUDIENCE } from './outlook/protocol.ts';
+import { WATCH_TOOLSET_AUDIENCE } from './bots/watch-tool.ts';
 import { PLUGIN_CHECK_TOOLSET_AUDIENCE } from './plugins/creator-protocol.ts';
 import { PAGE_TOOLSET_AUDIENCE } from './pages/protocol.ts';
 import { REPORT_ROUTE, WIDGET_ROUTE, WIDGET_TOOLSET_AUDIENCE, WIDGET_TOOLSET_ID } from './widgets/protocol.ts';
@@ -95,8 +96,9 @@ const mainThreadId = (bot: string) => mainThread(botId(bot));
 function seedStore(file: string, writerToolsets?: readonly string[]): void {
   const store = HostStore.open(file);
   try {
-    store.saveBot({ id: 'writer', name: 'Writer', role: 'Writes drafts', persona: 'Short answers.', model: 'pi', ...(writerToolsets ? { toolsets: writerToolsets } : {}) });
+    // The Bots are listed by their age and then by their id. Both can be made in the same millisecond.
     store.saveBot({ id: 'reader', name: 'Reader', role: 'Reviews drafts', persona: 'Clear feedback.', model: 'pi' });
+    store.saveBot({ id: 'writer', name: 'Writer', role: 'Writes drafts', persona: 'Short answers.', model: 'pi', ...(writerToolsets ? { toolsets: writerToolsets } : {}) });
   } finally { store.close(); }
 }
 /** The owner writes to the writer and gets an answer. It gives the rows of the chat. */
@@ -666,7 +668,7 @@ describe('desktop Host composition', () => {
     expect(OUTLOOK_TOOLSET_AUDIENCE).toBe('byok-desktop-outlook');
     expect(PLUGIN_CHECK_TOOLSET_AUDIENCE).toBe('byok-desktop-plugins');
     expect(daemonConfig.deviceAssertion).toEqual({
-      audiences: [WIDGET_TOOLSET_AUDIENCE, PAGE_TOOLSET_AUDIENCE, OUTLOOK_TOOLSET_AUDIENCE, PLUGIN_CHECK_TOOLSET_AUDIENCE, EFFECTS_TOOLSET_AUDIENCE],
+      audiences: [WIDGET_TOOLSET_AUDIENCE, PAGE_TOOLSET_AUDIENCE, OUTLOOK_TOOLSET_AUDIENCE, PLUGIN_CHECK_TOOLSET_AUDIENCE, WATCH_TOOLSET_AUDIENCE, EFFECTS_TOOLSET_AUDIENCE],
     });
     expect(daemonConfig.toolAuthorization?.rules?.allowWithoutAsking).toContainEqual({
       id: 'pi-todo',
@@ -2963,9 +2965,8 @@ describe('ADR-065 Host bridge', () => {
         return { entry, session };
       }, { timeout: 10_000 });
 
-      // The guidance reached the turn (the draft of the card below is checked against the scoped draftChoices).
-      expect(started.entry.kind).toBe('instruction');
-      if (started.entry.kind === 'instruction') expect(started.entry.instruction).toContain('example-crm/publish_renewal');
+      // The guidance is in what the Bot is told before every turn (the draft of the card below is checked against the scoped draftChoices).
+      expect(await readFile(path.join(root, 'home', 'agents', bot.id, 'AGENTS.md'), 'utf8')).toContain('Use example-crm/publish_renewal when');
 
       // Compose a non-finance report through the live widget loopback route during the active Turn.
       const { args } = await widgetTestLaunch(started.entry);

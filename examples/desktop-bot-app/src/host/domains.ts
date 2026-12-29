@@ -162,7 +162,7 @@ export interface HostContext {
   /** `HostCompositionOptions.reportsDir`: where Export problem report saves its file. */
   readonly reportsDir?: string;
   /** Opens the Host with these Bots. Nothing of it works before. */
-  openHost(bots: Pick<PreparedBots, 'rows' | 'ear'>): Promise<EmbeddedHost>;
+  openHost(bots: Pick<PreparedBots, 'rows' | 'ear' | 'observer'>): Promise<EmbeddedHost>;
   /** Pairs this computer with the Host, and returns when the Host knows what the computer can do. */
   connectDevice(host: EmbeddedHost): Promise<void>;
   /** The widget toolset's routes, when this Host has the toolset. They answer 503 until the Bots bind them. */

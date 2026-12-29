@@ -400,6 +400,14 @@ describe('a tool of the app', () => {
     await stage.finish(MAIN);
     expect(await stage.callers.running(attempt, agentRef)).toBeNull();
   });
+
+  it('knows no turn of a Bot from the moment that the Bot is archived', async () => {
+    await stage.bot();
+    await stage.say(MAIN, 'Hello');
+    const { attempt, offer: { agentRef } } = await stage.running(MAIN);
+    await stage.bots.roster.archive(BOT);
+    expect(await stage.callers.running(attempt, agentRef)).toBeNull();
+  });
 });
 
 describe('an action that a Bot can propose', () => {

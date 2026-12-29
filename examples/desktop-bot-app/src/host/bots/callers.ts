@@ -25,6 +25,8 @@ export function taskCallers(options: {
     if (thread.running?.turn !== turn || thread.running.cancelling || thread.running.isDream) return null;
     // An older attempt of the same turn has ended, and its agent can still be there for a moment.
     if (await views.attempt(tenant, OWNER, id) !== attempt) return null;
+    // The runs of a Bot that was archived are stopped a moment later.
+    if ((await turns.bots.bot(tenant, bot))?.standing !== 'active') return null;
     const asked = await turns.bots.turn(tenant, turn);
     if (asked === null) return null;
     return { bot, thread: id, turn, ordinal: asked.ordinal, source: asked.source.kind, authority: asked.authority, clearedAt: thread.cleared?.at ?? null };

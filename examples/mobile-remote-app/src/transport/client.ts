@@ -1,15 +1,11 @@
 import {
-  type ClientDirectChannelSession,
-  type ClientKeyStore,
-  type PairedHostRecord,
-  type RevocationNoticeMessage,
-  createClientDirectChannelSession,
-  createPairingRequest,
-  decodeQrPairingPayload,
-  generatePhoneIdentityKeyRecord,
+  type PairedHost,
+  PendingPairing,
+  PhoneKeys,
+  type PhoneKeyRecord,
+  PhoneSession,
+  QrPayload,
   isDirectChannelError,
-  openPhoneIdentityKeys,
-  verifyPairingConfirmation,
 } from "@byok-sdk/wire/direct-channel";
 import {
   MOBILE_REMOTE_WS_PATH,
@@ -34,6 +30,7 @@ import {
   forgetStoredPairing,
   loadStoredPairing,
   saveVerifiedPairing,
+  type PairingStore,
   type StoredPairing,
 } from "./pairing-store.ts";
 
@@ -56,20 +53,20 @@ export type TransportEvent =
   | { readonly kind: "bridge"; readonly event: RemoteBridgeEvent }
   | { readonly kind: "connected"; readonly sessionId: string }
   | { readonly kind: "disconnected"; readonly reason: string; readonly edgeAuthBlocked: boolean }
-  | { readonly kind: "revoked"; readonly notice: RevocationNoticeMessage };
+  | { readonly kind: "revoked"; readonly revokedAtMs: number };
 
 export interface MobileTransportOptions {
-  readonly keychain?: ClientKeyStore;
+  readonly keychain?: PairingStore;
   readonly fetchFn?: FetchLike;
   readonly socketFactory?: DirectSocketFactory;
   readonly now?: () => number;
 }
 
 export interface MobileTransport {
-  loadPairing(): Promise<PairedHostRecord | null>;
-  getPairedHost(): PairedHostRecord | null;
+  loadPairing(): Promise<PairedHost | null>;
+  getPairedHost(): PairedHost | null;
   isConnected(): boolean;
-  pairWithQr(qrText: string, phoneLabel: string): Promise<PairedHostRecord>;
+  pairWithQr(qrText: string, phoneLabel: string): Promise<PairedHost>;
   connect(): Promise<void>;
   disconnect(): void;
   unpair(): Promise<void>;
@@ -86,8 +83,8 @@ export interface MobileTransport {
  * Host address it names, so a link handed over by another app is shown before any request is sent.
  */
 export async function pairingLinkHostAddress(qrText: string): Promise<string> {
-  const qr = await decodeQrPairingPayload(qrText.trim());
-  qr.pairingSecret.fill(0);
+  const qr = await QrPayload.decode(qrText.trim());
+  qr.wipe();
   const parsedHost = parseSecureHostUrl(qr.hostUrl);
   return `${new URL(parsedHost.origin).host}${parsedHost.basePath}`;
 }
@@ -178,7 +175,7 @@ export function createMobileTransport(options: MobileTransportOptions = {}): Mob
   let stored: StoredPairing | null = null;
   let pairedOrigin: string | null = null;
   let activeSocket: DirectSocket | null = null;
-  let activeSession: ClientDirectChannelSession | null = null;
+  let activeSession: PhoneSession | null = null;
   let activeGeneration = 0;
   let pendingConnectReject: ((error: Error) => void) | null = null;
   let sendQueue: Promise<void> = Promise.resolve();
@@ -267,16 +264,16 @@ export function createMobileTransport(options: MobileTransportOptions = {}): Mob
     }
   }
 
-  async function handleVerifiedRevocation(notice: RevocationNoticeMessage): Promise<void> {
+  async function handleVerifiedRevocation(revokedAtMs: number): Promise<void> {
     teardownConnection(4403, "revoked");
     stored = null;
     pairedOrigin = null;
     await forgetStoredPairing(keychain);
-    emit({ kind: "revoked", notice });
+    emit({ kind: "revoked", revokedAtMs });
   }
 
   return {
-    async loadPairing(): Promise<PairedHostRecord | null> {
+    async loadPairing(): Promise<PairedHost | null> {
       const loaded = await loadStoredPairing(keychain);
       if (loaded === null) {
         stored = null;
@@ -289,12 +286,12 @@ export function createMobileTransport(options: MobileTransportOptions = {}): Mob
       return loaded.pairedHost;
     },
 
-    getPairedHost(): PairedHostRecord | null {
+    getPairedHost(): PairedHost | null {
       return stored?.pairedHost ?? null;
     },
 
     isConnected(): boolean {
-      return activeSocket !== null && activeSession !== null && activeSession.state === "active";
+      return activeSocket !== null && activeSession !== null && activeSession.isActive;
     },
 
     gatedFetch(url: string, init?: RequestInit): Promise<Response> {
@@ -311,21 +308,23 @@ export function createMobileTransport(options: MobileTransportOptions = {}): Mob
       return doGatedSocket(url, pairedOrigin);
     },
 
-    async pairWithQr(qrText: string, phoneLabel: string): Promise<PairedHostRecord> {
+    async pairWithQr(qrText: string, phoneLabel: string): Promise<PairedHost> {
       const trimmed = qrText.trim();
-      const qr = await decodeQrPairingPayload(trimmed);
-      const parsedHost = parseSecureHostUrl(qr.hostUrl);
-      const cleanLabel = phoneLabel.trim().slice(0, 64) || "Mobile Remote";
-
-      // Fresh phone static keypair per pairing; NOT written to Keychain until Host confirmation verifies.
-      const phoneKeyRecord = await generatePhoneIdentityKeyRecord();
-      const phoneKeys = await openPhoneIdentityKeys(phoneKeyRecord);
-      const { request, pending } = await createPairingRequest({
-        qr,
-        phoneKeys,
-        phoneLabel: cleanLabel,
-        issuedAtMs: now(),
-      });
+      const qr = await QrPayload.decode(trimmed);
+      let phoneKeyRecord: PhoneKeyRecord;
+      let parsedHost: ReturnType<typeof parseSecureHostUrl>;
+      let started: Awaited<ReturnType<typeof PendingPairing.start>>;
+      try {
+        const cleanLabel = phoneLabel.trim().slice(0, 64) || "Mobile Remote";
+        // Fresh phone static keypair per pairing; NOT written to Keychain until Host confirmation verifies.
+        phoneKeyRecord = await PhoneKeys.generateRecord();
+        const phoneKeys = await PhoneKeys.open(phoneKeyRecord);
+        parsedHost = parseSecureHostUrl(qr.hostUrl);
+        started = await PendingPairing.start(qr, phoneKeys, cleanLabel, now());
+      } finally {
+        qr.wipe();
+      }
+      const { request, pending } = started;
 
       let response: Response;
       try {
@@ -378,15 +377,12 @@ export function createMobileTransport(options: MobileTransportOptions = {}): Mob
       }
 
       // Verify Host signature + AEAD decryption BEFORE touching M7 Keychain (ADR-0079 D3/D4).
-      const verified = await verifyPairingConfirmation({
-        pending,
-        confirmation: body.confirmation,
-      });
+      const pairedHost = await pending.finish(body.confirmation);
 
       teardownConnection(1000, "repaired");
-      stored = await saveVerifiedPairing(keychain, phoneKeyRecord, verified.pairedHost);
+      stored = await saveVerifiedPairing(keychain, phoneKeyRecord, pairedHost);
       pairedOrigin = parsedHost.origin;
-      return verified.pairedHost;
+      return pairedHost;
     },
 
     async connect(): Promise<void> {
@@ -404,10 +400,7 @@ export function createMobileTransport(options: MobileTransportOptions = {}): Mob
       teardownConnection(1000, "reconnect");
 
       const generation = activeGeneration;
-      const dc = createClientDirectChannelSession({
-        pairedHost: current.pairedHost,
-        phoneKeys: current.phoneKeys,
-      });
+      const dc = new PhoneSession(current.pairedHost, current.phoneKeys);
       const socket = doGatedSocket(parsedHost.wsUrl, parsedHost.origin);
       activeSocket = socket;
       activeSession = dc;
@@ -449,40 +442,37 @@ export function createMobileTransport(options: MobileTransportOptions = {}): Mob
               }
 
               if (dc.state === "awaiting_challenge") {
-                // Include phoneSignPublicKey so a Host whose revocation ledger lacks the cached key
+                // Send the signing key so a Host whose revocation ledger lacks the cached key
                 // can still verify phoneAuthSig and issue a signed revocation_notice.
-                const hello = await dc.acceptChallenge({
-                  challenge: msg,
-                  includePhoneSignPublicKey: true,
-                });
+                const hello = await dc.receiveChallenge(msg, true);
                 if (generation !== activeGeneration) return;
                 socket.send(JSON.stringify(hello));
                 return;
               }
 
-              if (dc.state === "awaiting_server_hello") {
-                const outcome = await dc.acceptServerMessage(msg);
+              if (dc.state === "awaiting_answer") {
+                const outcome = await dc.receiveAnswer(msg);
                 if (generation !== activeGeneration) return;
                 if (outcome.kind === "revoked") {
                   revokedInSession = true;
-                  await handleVerifiedRevocation(outcome.notice);
+                  await handleVerifiedRevocation(outcome.revokedAtMs);
                   finishReject(new TransportError("revoked", "This phone was revoked on desktop"));
                   return;
                 }
-                socket.send(JSON.stringify(outcome.clientConfirm));
+                socket.send(JSON.stringify(outcome.message));
                 return;
               }
 
               if (dc.state === "awaiting_activation") {
                 if (isPlainObject(msg) && msg.type === "revocation_notice") {
-                  const verifiedNotice = await dc.verifySessionRevocationNotice(msg);
+                  const revokedAtMs = await dc.receiveRevocation(msg);
                   if (generation !== activeGeneration) return;
                   revokedInSession = true;
-                  await handleVerifiedRevocation(verifiedNotice);
+                  await handleVerifiedRevocation(revokedAtMs);
                   finishReject(new TransportError("revoked", "This phone was revoked on desktop"));
                   return;
                 }
-                await dc.acceptActivation(msg);
+                await dc.receiveActivation(msg);
                 if (generation !== activeGeneration) return;
                 const sessionId = dc.sessionId ?? "";
                 emit({ kind: "connected", sessionId });
@@ -490,12 +480,12 @@ export function createMobileTransport(options: MobileTransportOptions = {}): Mob
                 return;
               }
 
-              if (dc.state === "active") {
+              if (dc.isActive) {
                 if (isPlainObject(msg) && msg.type === "revocation_notice") {
-                  const verifiedNotice = await dc.verifySessionRevocationNotice(msg);
+                  const revokedAtMs = await dc.receiveRevocation(msg);
                   if (generation !== activeGeneration) return;
                   revokedInSession = true;
-                  await handleVerifiedRevocation(verifiedNotice);
+                  await handleVerifiedRevocation(revokedAtMs);
                   return;
                 }
                 throw new TransportError("protocol_error", "Unexpected text frame on active encrypted channel");
@@ -503,7 +493,7 @@ export function createMobileTransport(options: MobileTransportOptions = {}): Mob
               return;
             }
 
-            if (dc.state !== "active") {
+            if (!dc.isActive) {
               throw new TransportError("protocol_error", "Binary frame received before activation");
             }
 
@@ -542,7 +532,7 @@ export function createMobileTransport(options: MobileTransportOptions = {}): Mob
           if (generation !== activeGeneration) return;
           recvQueue = recvQueue.finally(async () => {
             if (revokedInSession || generation !== activeGeneration) return;
-            const wasActive = dc.state === "active";
+            const wasActive = dc.isActive;
             teardownConnection(undefined, undefined, { rejectConnect: false });
             const postTeardownGen = activeGeneration;
 
@@ -592,10 +582,10 @@ export function createMobileTransport(options: MobileTransportOptions = {}): Mob
       const sock = activeSocket;
       const dc = activeSession;
       const generation = activeGeneration;
-      if (sock === null || dc === null || dc.state !== "active") {
+      if (sock === null || dc === null || !dc.isActive) {
         throw new TransportError("not_connected", "Not connected to Host");
       }
-      if (dc.maxFramesPerKey > 0 && dc.sendSeq >= dc.maxFramesPerKey - 1) {
+      if (dc.framesLeft <= 1) {
         teardownConnection(1000, "rekey");
         throw new TransportError("connection_lost", "Session rekey required");
       }
@@ -612,11 +602,11 @@ export function createMobileTransport(options: MobileTransportOptions = {}): Mob
         });
 
         sendQueue = sendQueue.then(async () => {
-          if (generation !== activeGeneration || activeSession !== dc || dc.state !== "active") {
+          if (generation !== activeGeneration || activeSession !== dc || !dc.isActive) {
             throw new TransportError("connection_lost", "Connection lost before send");
           }
           const sealed = await dc.sealJson(frame);
-          if (generation !== activeGeneration || activeSocket !== sock || dc.state !== "active") {
+          if (generation !== activeGeneration || activeSocket !== sock || !dc.isActive) {
             throw new TransportError("connection_lost", "Connection lost before send");
           }
           sock.send(sealed);

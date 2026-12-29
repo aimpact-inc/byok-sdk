@@ -7,15 +7,12 @@ import * as runtimeAdapters from '@byok-sdk/worker';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { fakeRuntimeAdapter } from '@byok-sdk/worker/testing';
 import {
-  type PairedHostRecord,
-  type PhoneIdentityKeys,
+  type PairedHost,
+  PendingPairing,
+  PhoneKeys,
+  PhoneSession,
+  QrPayload,
   type RevocationNoticeMessage,
-  createClientDirectChannelSession,
-  createPairingRequest,
-  decodeQrPairingPayload,
-  generatePhoneIdentityKeyRecord,
-  openPhoneIdentityKeys,
-  verifyPairingConfirmation,
 } from '@byok-sdk/wire/direct-channel';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { botId, Turns } from '@byok-sdk/bot-collaboration';
@@ -69,15 +66,9 @@ function useFakeRuntimeAdapters(): void {
 }
 
 async function createPairAttempt(qrPayload: string, phoneLabel = 'iPhone 16 Pro') {
-  const keyRecord = await generatePhoneIdentityKeyRecord();
-  const phoneKeys = await openPhoneIdentityKeys(keyRecord);
-  const qr = await decodeQrPairingPayload(qrPayload);
-  const { request, pending } = await createPairingRequest({
-    qr,
-    phoneKeys,
-    phoneLabel,
-    issuedAtMs: Date.now(),
-  });
+  const phoneKeys = await PhoneKeys.open(await PhoneKeys.generateRecord());
+  const qr = await QrPayload.decode(qrPayload);
+  const { request, pending } = await PendingPairing.start(qr, phoneKeys, phoneLabel, Date.now());
   return { phoneKeys, request, pending };
 }
 
@@ -94,7 +85,7 @@ async function pairPhone(port: number, qrPayload: string, phoneLabel = 'iPhone 1
   });
   expect(response.status).toBe(200);
   const body = (await response.json()) as { confirmation: unknown };
-  const { pairedHost } = await verifyPairingConfirmation({ pending, confirmation: body.confirmation });
+  const pairedHost = await pending.finish(body.confirmation);
   return { phoneKeys, pairedHost, request };
 }
 
@@ -121,10 +112,10 @@ interface PhoneWsClient {
 
 async function connectPhoneWs(
   port: number,
-  pairedHost: PairedHostRecord,
-  phoneKeys: PhoneIdentityKeys,
+  pairedHost: PairedHost,
+  phoneKeys: PhoneKeys,
 ): Promise<PhoneWsClient> {
-  const dc = createClientDirectChannelSession({ pairedHost, phoneKeys });
+  const dc = new PhoneSession(pairedHost, phoneKeys);
   const ws = new WebSocket(`ws://127.0.0.1:${port}${MOBILE_REMOTE_WS_PATH}`);
   const events: RemoteBridgeEvent[] = [];
   const notices: RevocationNoticeMessage[] = [];
@@ -159,30 +150,32 @@ async function connectPhoneWs(
       if (typeof ev.data === 'string') {
         const msg = JSON.parse(ev.data) as { type?: string };
         if (dc.state === 'awaiting_challenge') {
-          const hello = await dc.acceptChallenge({ challenge: msg });
+          const hello = await dc.receiveChallenge(msg);
           ws.send(JSON.stringify(hello));
           return;
         }
-        if (dc.state === 'awaiting_server_hello') {
-          const res = await dc.acceptServerMessage(msg);
+        if (dc.state === 'awaiting_answer') {
+          const res = await dc.receiveAnswer(msg);
           if (res.kind === 'revoked') {
-            notices.push(res.notice);
+            notices.push(msg as RevocationNoticeMessage);
             return;
           }
-          ws.send(JSON.stringify(res.clientConfirm));
+          ws.send(JSON.stringify(res.message));
           return;
         }
         if (dc.state === 'awaiting_activation') {
           if (msg.type === 'revocation_notice') {
-            notices.push(await dc.verifySessionRevocationNotice(msg));
+            await dc.receiveRevocation(msg);
+            notices.push(msg as RevocationNoticeMessage);
             return;
           }
-          await dc.acceptActivation(msg);
+          await dc.receiveActivation(msg);
           activatedResolve();
           return;
         }
         if (dc.state === 'active' && msg.type === 'revocation_notice') {
-          notices.push(await dc.verifySessionRevocationNotice(msg));
+          await dc.receiveRevocation(msg);
+          notices.push(msg as RevocationNoticeMessage);
         }
         return;
       }
@@ -313,7 +306,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
       const viewAfterPair = await handlers['connect.mobileView'](undefined);
       expect(viewAfterPair.activePairing).toBeNull();
       expect(viewAfterPair.phones).toHaveLength(1);
-      expect(viewAfterPair.phones[0]).toMatchObject({ phoneId: paired.phoneKeys.phoneId, label: 'Pixel 9', connected: false });
+      expect(viewAfterPair.phones[0]).toMatchObject({ phoneId: paired.phoneKeys.id, label: 'Pixel 9', connected: false });
 
       // Pre-activation binary frame on WS is rejected cleanly.
       const badWs = new WebSocket(`ws://127.0.0.1:${port}${MOBILE_REMOTE_WS_PATH}`);
@@ -470,7 +463,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
       const reEnabled = await reopened.domains.handlers['connect.mobileSetEnabled']({ enabled: true });
       if ('ok' in reEnabled) throw new Error(reEnabled.message);
       expect(reEnabled.port).toBe(port);
-      expect(reEnabled.hostKeyId).toBe(paired.pairedHost.hostKeyId);
+      expect(reEnabled.hostKeyId).toBe(paired.pairedHost.host.id);
       const reconnected = await connectPhoneWs(port, paired.pairedHost, paired.phoneKeys);
       await vi.waitFor(() => expect(reconnected.events[0]).toMatchObject({ kind: 'state' }));
       reconnected.close();
@@ -517,7 +510,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
       // 2. Handshake per-claimed-phoneId rate limit stops 3rd attempt BEFORE HostStore.remotePhone lookup!
       const callsBeforeSybil = remotePhoneSpy.mock.calls.length;
       const unknownPhoneId = Buffer.alloc(32, 0xaa).toString('base64url');
-      const validEphPub = Buffer.from(paired.phoneKeys.signingPublicKey).toString('base64url');
+      const validEphPub = Buffer.from(paired.phoneKeys.signingKey).toString('base64url');
       const sendChallengeReply = async (claimedId: string, bogusSig = false) => {
         const ws = new WebSocket(`ws://127.0.0.1:${port}${MOBILE_REMOTE_WS_PATH}`);
         const closePromise = new Promise<{ code: number; reason: string }>(resolve => {
@@ -551,12 +544,12 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
       // 3. Revoke paired phone, then verify PoP-gated revocation privacy:
       // - Unauthenticated attacker claiming revoked phoneId gets 1008 handshake_rejected (same as unknown!).
       // - Real paired phone with valid PoP receives Host-authenticated RevocationNoticeMessage!
-      const revoked = await host.domains.handlers['connect.mobileRevokePhone']({ phoneId: paired.phoneKeys.phoneId });
+      const revoked = await host.domains.handlers['connect.mobileRevokePhone']({ phoneId: paired.phoneKeys.id });
       if ('ok' in revoked) throw new Error(revoked.message);
       expect(revoked.phones).toEqual([]);
 
-      // Unauthenticated attacker claiming paired.phoneKeys.phoneId.
-      const attackerClose = await sendChallengeReply(paired.phoneKeys.phoneId, true);
+      // Unauthenticated attacker claiming paired.phoneKeys.id.
+      const attackerClose = await sendChallengeReply(paired.phoneKeys.id, true);
       expect(attackerClose.code).toBe(1008);
       expect(attackerClose.reason).toBe('handshake_rejected');
     } finally {
@@ -617,7 +610,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
       });
       await sendEntered;
 
-      const revokeResult = await host2.domains.handlers['connect.mobileRevokePhone']({ phoneId: phoneA.phoneKeys.phoneId });
+      const revokeResult = await host2.domains.handlers['connect.mobileRevokePhone']({ phoneId: phoneA.phoneKeys.id });
       releaseSend();
       const [sendResult, closedInfo] = await Promise.all([sendPromise, clientA.closed]);
       sendSpy.mockRestore();
@@ -625,7 +618,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
       expect('ok' in revokeResult).toBe(false);
       expect(closedInfo.code).toBe(4403);
       expect(clientA.notices).toHaveLength(1);
-      expect(clientA.notices[0]!.phoneId).toBe(phoneA.phoneKeys.phoneId);
+      expect(clientA.notices[0]!.phoneId).toBe(phoneA.phoneKeys.id);
       expect(sendResult.ok).toBe(false);
       const board = await host2.domains.handlers['board.view']({ botId: 'writer', threadId: mainThread(botId('writer')) });
       expect(board.thread?.items.some(item => item.kind === 'input' && item.text === 'Should not commit')).toBe(false);
@@ -644,7 +637,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
     try {
       const view = await host3.domains.handlers['connect.mobileView'](undefined);
       // Phone A's resurrected row was pruned on reopen; Phone B remains active.
-      expect(view.phones.map(p => p.phoneId)).toEqual([phoneB.phoneKeys.phoneId]);
+      expect(view.phones.map(p => p.phoneId)).toEqual([phoneB.phoneKeys.id]);
 
       // Phone A reconnects with valid PoP -> gets Host-authenticated RevocationNoticeMessage and cannot activate!
       await expect(connectPhoneWs(port, phoneA.pairedHost, phoneA.phoneKeys)).rejects.toThrow(/4403/);
@@ -696,7 +689,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
       const reEnabled = await host5.domains.handlers['connect.mobileSetEnabled']({ enabled: true });
       if ('ok' in reEnabled) throw new Error(reEnabled.message);
       expect(reEnabled.damaged).toBeUndefined();
-      expect(reEnabled.hostKeyId).not.toBe(phoneB.pairedHost.hostKeyId);
+      expect(reEnabled.hostKeyId).not.toBe(phoneB.pairedHost.host.id);
       // Old Phone B pairing fails closed against rotated Host keys (both client challenge check and Host lookup reject).
       await expect(connectPhoneWs(reEnabled.port!, phoneB.pairedHost, phoneB.phoneKeys))
         .rejects.toThrow(/ServerChallenge hostKeyId does not match paired Host/);
@@ -749,7 +742,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
       const phoneB = await pairPhone(port, minted2.activePairing!.qrPayload, 'Phone B');
 
       // 1. Mid-handshake revocation between ClientHello and ClientConfirm delivers handshake-bound RevocationNoticeMessage.
-      const dcA = createClientDirectChannelSession({ pairedHost: phoneA.pairedHost, phoneKeys: phoneA.phoneKeys });
+      const dcA = new PhoneSession(phoneA.pairedHost, phoneA.phoneKeys);
       const wsA = new WebSocket(`ws://127.0.0.1:${port}${MOBILE_REMOTE_WS_PATH}`);
       const midHandshakeNotice = await new Promise<{ notice: RevocationNoticeMessage; code: number }>((resolve, reject) => {
         let notice: RevocationNoticeMessage | undefined;
@@ -760,16 +753,17 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
             const msg = JSON.parse(String(ev.data)) as { type?: string };
             if (step === 0) {
               step = 1;
-              wsA.send(JSON.stringify(await dcA.acceptChallenge({ challenge: msg })));
+              wsA.send(JSON.stringify(await dcA.receiveChallenge(msg)));
             } else if (step === 1) {
               step = 2;
-              const res = await dcA.acceptServerMessage(msg);
+              const res = await dcA.receiveAnswer(msg);
               if (res.kind !== 'client_confirm') throw new Error('expected client_confirm');
               // Revoke Phone A AFTER ServerHello was sent, BEFORE ClientConfirm is sent!
-              await host.domains.handlers['connect.mobileRevokePhone']({ phoneId: phoneA.phoneKeys.phoneId });
-              wsA.send(JSON.stringify(res.clientConfirm));
+              await host.domains.handlers['connect.mobileRevokePhone']({ phoneId: phoneA.phoneKeys.id });
+              wsA.send(JSON.stringify(res.message));
             } else if (step === 2 && msg.type === 'revocation_notice') {
-              notice = await dcA.verifySessionRevocationNotice(msg);
+              await dcA.receiveRevocation(msg);
+              notice = msg as RevocationNoticeMessage;
             }
           }).catch(reject);
         });
@@ -814,7 +808,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
 
       // The phone is refused while its answer is on the way, so the tool still waits.
       const approveCall = clientB.call('activity.approve', { taskId, approvalId });
-      await host.domains.handlers['connect.mobileRevokePhone']({ phoneId: phoneB.phoneKeys.phoneId });
+      await host.domains.handlers['connect.mobileRevokePhone']({ phoneId: phoneB.phoneKeys.id });
       const [approveRes, closedB] = await Promise.all([approveCall, clientB.closed]);
       expect(closedB.code).toBe(4403);
       expect(approveRes.ok).toBe(false);
@@ -869,16 +863,13 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
 
       const winner = winners[0]!;
       const body = (await winner.res.json()) as { confirmation: unknown };
-      const { pairedHost } = await verifyPairingConfirmation({
-        pending: winner.attempt.pending,
-        confirmation: body.confirmation,
-      });
+      const pairedHost = await winner.attempt.pending.finish(body.confirmation);
 
       const view = await host.domains.handlers['connect.mobileView'](undefined);
       expect(view.activePairing).toBeNull();
       expect(view.phones).toHaveLength(1);
-      expect(view.phones[0]!.phoneId).toBe(winner.attempt.phoneKeys.phoneId);
-      expect(view.phones[0]!.phoneId).not.toBe(losers[0]!.attempt.phoneKeys.phoneId);
+      expect(view.phones[0]!.phoneId).toBe(winner.attempt.phoneKeys.id);
+      expect(view.phones[0]!.phoneId).not.toBe(losers[0]!.attempt.phoneKeys.id);
 
       const client = await connectPhoneWs(port, pairedHost, winner.attempt.phoneKeys);
       try {
@@ -957,7 +948,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
       const viewAfterRetry = await host.domains.handlers['connect.mobileView'](undefined);
       expect(viewAfterRetry.activePairing).toBeNull();
       expect(viewAfterRetry.phones).toHaveLength(1);
-      expect(viewAfterRetry.phones[0]).toMatchObject({ phoneId: paired.phoneKeys.phoneId, label: 'Phone After 429' });
+      expect(viewAfterRetry.phones[0]).toMatchObject({ phoneId: paired.phoneKeys.id, label: 'Phone After 429' });
 
       const client = await connectPhoneWs(port, paired.pairedHost, paired.phoneKeys);
       try {

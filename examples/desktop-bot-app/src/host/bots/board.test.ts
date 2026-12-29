@@ -232,4 +232,25 @@ describe('the board that follows the Host', () => {
       await board.close();
     }
   });
+
+  it('starts a turn when the Host hears that the computer runs its model, also after the app knew it', async () => {
+    await stage.bot(BOT, { model: 'agy' });
+    await stage.greets(['agy']);
+    await stage.say(MAIN, 'Write');
+    await stage.advance();
+    expect(await stage.block()).toEqual({ kind: 'no_offer', reason: 'tool_authorization_unsupported' });
+    await stage.changed({ runsWithoutAsking: true });
+    await stage.advance();
+    expect(await stage.block()).toMatchObject({ kind: 'no_offer', reason: expect.stringContaining('does not advertise') });
+    // The board begins with what the app knows, so only the greeting is news.
+    const board = stage.board();
+    stage.onNudge = () => board.nudge();
+    await board.start();
+    try {
+      await stage.greets();
+      await vi.waitFor(async () => { expect((await stage.state()).running).not.toBeNull(); });
+    } finally {
+      await board.close();
+    }
+  });
 });

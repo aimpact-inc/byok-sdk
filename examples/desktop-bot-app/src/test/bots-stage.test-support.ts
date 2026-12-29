@@ -109,6 +109,8 @@ export class BotsStage {
   readonly errors: unknown[] = [];
   /** How often something said that the board has to look again. */
   nudged = 0;
+  /** Hears it too. */
+  onNudge = (): void => {};
   /** `false` when a board of the test tells the turns that ended. */
   tellsEnds = true;
   store!: HostStore;
@@ -134,13 +136,18 @@ export class BotsStage {
     stage.#start(store => store);
     if (from === undefined) await stage.#pair();
     else await stage.#connect(from.device);
-    await stage.#tells(createEnvelope('conn.hello', {
-      protocolVersions: [9], capabilities: CAPABILITIES, deviceId: stage.device, productId: PRODUCT,
-      harnesses: RUNTIMES.map(({ descriptor: { id, selectionModes, accounts } }) => ({
+    await stage.greets();
+    return stage;
+  }
+
+  /** The device tells the Host which runtimes take work. */
+  greets(without: readonly string[] = []): Promise<void> {
+    return this.#tells(createEnvelope('conn.hello', {
+      protocolVersions: [9], capabilities: CAPABILITIES, deviceId: this.device, productId: PRODUCT,
+      harnesses: RUNTIMES.filter(({ descriptor: { id } }) => !without.includes(id)).map(({ descriptor: { id, selectionModes, accounts } }) => ({
         id, capabilities: { selectionModes: [...selectionModes], effort: true, accounts: accounts !== undefined },
       })),
     }));
-    return stage;
   }
 
   /** Ends the process of the app and starts it again over the same files. `wrap` changes what it sees of the store of the Host. */
@@ -423,7 +430,10 @@ export class BotsStage {
       nightModels: () => settings.nightModels,
       guidance: () => ({ brand: 'Answer in the language of the owner.', hasWidgets: false, offersNext: settings.offersNext, more: [] }),
       groups: this.groups,
-      nudge: () => { this.nudged += 1; },
+      nudge: () => {
+        this.nudged += 1;
+        this.onNudge();
+      },
       now,
       onError: error => { this.errors.push(error); },
     });
@@ -438,7 +448,7 @@ export class BotsStage {
     });
     const app = new App({
       runs, stores: stores.cloud, core: stores.core, proofReceiptRetention: { authority: stores.proofReceiptAuthority }, crypto: web, clock,
-      tokenSigner: createHmacTokenSigner(this.#secret, clock), accessTokenTtlSeconds: TOKEN_SECONDS, longPollHoldMs: 0,
+      tokenSigner: createHmacTokenSigner(this.#secret, clock), accessTokenTtlSeconds: TOKEN_SECONDS, longPollHoldMs: 0, observer: bots.observer,
     });
     const stop = new AbortController();
     this.#open = {
