@@ -117,6 +117,12 @@ describe('result schema subset: allowed keywords accept and validate', () => {
     expect(refused.mismatches.map((issue) => issue.pointer)).toContain('/a~1b~0c/1');
   });
 
+  it('keeps the schema and the contract that it was made with', () => {
+    const contract = new ResultContract('example.v1', new ResultSchema(root({ properties: { value: {} }, required: ['value'] })));
+    expect(() => { Object.assign(contract, { schema: new ResultSchema({ type: 'object' }) }); }).toThrow(TypeError);
+    expect(contract.admit({})).toMatchObject({ ok: false, reason: 'schema-mismatch' });
+  });
+
   it('returns the canonical snapshot and its byte count', () => {
     const value = { value: { nested: [1, 'é'] } };
     const accepted = admitResult({ contract: 'example.v1', schema: outcomeSchema }, value);
