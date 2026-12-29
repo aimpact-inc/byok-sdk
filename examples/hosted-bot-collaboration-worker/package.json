@@ -3,7 +3,7 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  "description": "A hosted Bot collaboration Host as a Cloudflare Worker over Postgres, with a device to try it",
+  "description": "The hosted (H) Bot collaboration Host composed as a Cloudflare Worker, run on local workerd",
   "engines": {
     "node": ">=24.22.3"
   },

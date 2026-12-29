@@ -87,17 +87,17 @@ describe.skipIf(!RUN)('the faults of the Worker on local workerd', () => {
   });
 
   it('goes on with the other scopes when the product fails for one', async () => {
-    const worker = await h.restart();
+    // Only `/host/passes` works here. Any other pass could block the message for want of a device before its scope breaks.
+    const worker = await h.restart({ fault: 'drop-request,drop-alarm' });
     const broken = tenantId(`worker-broken-${randomUUID()}`);
     const { pool, hostSchema } = h.substrate;
     const token = await h.substrate.provision(broken, configOf(botOf('main')));
     await worker.admin('/host/bots', { scope: broken });
-    // Nobody can read these settings, so the product throws at every question about them.
-    await pool.query(`UPDATE "${hostSchema}".host_scope SET config = '{"bots": 1}' WHERE scope = $1`, [broken]);
     expect((await worker.input(token, mainThread('main'), 'k', 'private words')).status).toBe(200);
-    // The clock can have tried it a moment before, and it stays due.
-    await until(async () => (await worker.passes()).failures > 0 || undefined);
+    // Nobody can read these settings, so the product throws when the message should start.
+    await pool.query(`UPDATE "${hostSchema}".host_scope SET config = '{"bots": 1}' WHERE scope = $1`, [broken]);
     const turn = await h.input();
+    expect((await worker.passes()).failures).toBeGreaterThan(0);
     const task = await runs(turn);
     await h.device.finish(task, {});
     await endedOnce(turn, task);

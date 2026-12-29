@@ -758,6 +758,23 @@ test('#3525: protocol admits retiring ./watch and refuses re-adding it', t => {
   assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
 });
 
+test('#3612: the Worker example may only drop the three workspaces that it no longer uses, together', t => {
+  const f = fixture(t);
+  const path = 'examples/hosted-bot-collaboration-worker/package.json';
+  const kept = { '@byok-sdk/device': 'workspace:*' };
+  const dropped = { '@byok-sdk/cli': 'workspace:*', '@byok-sdk/example-host-execution-core': 'workspace:*',
+    '@byok-sdk/example-hosted-bot-collaboration': 'workspace:*' };
+  const base = { name: '@byok-sdk/example-hosted-bot-collaboration-worker', version: '0.0.1', private: true, type: 'module' };
+  f.write(path, { ...base, dependencies: { ...kept, ...dropped } });
+  rebase(f, 'before the Worker example stands alone');
+  f.write(path, { ...base, dependencies: kept });
+  assert.ok(selectImpact([path], f).dirs.includes('examples/hosted-bot-collaboration-worker'));
+  for (const dependencies of [{}, { ...kept, '@byok-sdk/cli': 'workspace:*' }, { ...kept, x: '1.0.0' }]) {
+    f.write(path, { ...base, dependencies });
+    assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
+  }
+});
+
 test('#3166: protocol extension-preview, client @types/node, and hosted protocol dependency admit only exact shapes', t => {
   const f = fixture(t);
   const protocolPath = 'packages/wire/package.json';

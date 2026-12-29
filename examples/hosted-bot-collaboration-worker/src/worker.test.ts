@@ -125,12 +125,12 @@ describe.skipIf(!RUN)('the Worker on local workerd', () => {
     }
   });
 
-  it('sets the clock going from the cron, and its alarm does the work', async () => {
+  it('does the work at an alarm, and the cron leaves a clock alone that has one', async () => {
     const worker = await h.restart({ fault: 'drop-request' });
+    // A request can have set the alarm before the first cron. `host.test.ts` has a clock without one.
     await worker.armClock();
     const turn = await h.input();
     await h.device.waitForStart(await h.task(turn));
-    // The clock has its alarm, so the next cron changes nothing.
     await worker.armClock();
     await until(async () => worker.lines('[clock] cron').length === 2 || undefined);
     expect(worker.lines('[clock] cron')[1]).toContain('found an alarm');

@@ -137,6 +137,10 @@ class PlayedDevice {
     }));
   }
 
+  async cancelled({ attempt }: Offered): Promise<void> {
+    await this.#tell(about('task.cancelled', attempt, {}));
+  }
+
   async #tell(...messages: readonly Envelope[]): Promise<void> {
     const { status, body } = await this.simulator.request({ method: 'POST', path: '/byok/messages', body: { messages } });
     expect({ status, body }).toMatchObject({ status: 200, body: { outcomes: messages.map(() => ({ outcome: 'accepted' })) } });
@@ -324,6 +328,30 @@ describe.skipIf(POSTGRES_URL === undefined)('the Host over Postgres', () => {
       }, { timeout: 60_000, interval: 2_000 });
       expect(await notes()).toEqual(['Once']);
     }, 90_000);
+  });
+
+  it('stops a turn that runs, which ends when the device says so', async () => {
+    const { device, say, owner, turns } = await open();
+    const turn = await say('Keep running');
+    const offered = await device.offer();
+    await device.claim(offered);
+    const cancel = () => deployment.ok('/host/cancel', owner, { turnId: turn });
+    expect(await cancel()).toEqual({ turnId: turn, result: 'cancelled' });
+    expect(await cancel()).toEqual({ turnId: turn, result: 'cancel_pending' });
+    await device.cancelled(offered);
+    expect(await turns()).toMatchObject([{ end: { ending: { kind: 'cancelled' } } }]);
+  });
+
+  it('sets the clock going from the cron when it has no alarm, and only then', async () => {
+    const logged = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      deployment.alarmAt = null;
+      await worker.scheduled({ cron: '* * * * *' }, deployment.env);
+      expect(deployment.alarmAt).not.toBeNull();
+      const set = deployment.alarmAt;
+      await worker.scheduled({ cron: '* * * * *' }, deployment.env);
+      expect(deployment.alarmAt).toBe(set);
+    } finally { logged.mockRestore(); }
   });
 
   it('has no hot alarm: one with nothing to do sets the next one at its usual distance', async () => {
