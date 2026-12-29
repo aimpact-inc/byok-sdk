@@ -58,8 +58,9 @@ import {
   type InputImageBlobRef,
   VERSION,
   BYOK_CAPABILITIES_PATH,
+  pairDeviceDigest,
 } from '@byok-sdk/wire';
-import { AgentContentReadPayloadSchema, InputImagesSchema, MOST_IMAGE_BYTES, byokBlobContentPath, pairDeviceDigest, readSteerRefusalReason } from '@byok-sdk/wire/internal';
+import { AgentContentReadPayloadSchema, InputImagesSchema, MOST_IMAGE_BYTES, byokBlobContentPath, readSteerRefusalReason } from '@byok-sdk/wire/internal';
 import { LiveProgressBuffer } from './live-progress.js';
 import { TaskEventRelay } from './relay.js';
 import { toMachineInfo, toTaskResult, toTaskSnapshot, taskStateOf } from './snapshot.js';
@@ -123,7 +124,6 @@ export { TaskEventsUnavailableError } from './types.js';
 export type { PendingApproval, TaskApprovalRecord } from '@byok-sdk/store';
 export type { TaskOfferReadback } from './cloud.js';
 export type { InboundRefusalReason } from './inbound.js';
-export { pendingApproval } from '@byok-sdk/store/internal';
 /**
  * M5 (approval targeting, docs/protocol.md §5.3): `TaskHandle.approve`/`reject`'s
  * `opts.approvalId` targeting throws this when the id names an approval the
