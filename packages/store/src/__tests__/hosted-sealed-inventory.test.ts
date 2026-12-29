@@ -1,24 +1,14 @@
 /**
  * A hosted database holds no plaintext of a sealed task.
  *
- * A member seals the texts of four runs, and all of them hold one canary: the
- * offer, a steer, progress, a file, an Agent message, a question to the user
- * and each way in which a device can end a run. The device also sends most of
- * those texts in plain form, as a device with an error would, and the Host has
- * to refuse them. The same four runs then go through a second time without
- * sealing and with another canary.
+ * A member seals every text of four runs, and the device also sends most of them in plain form, which the
+ * Host has to refuse. All hold one canary. The same runs then go through without sealing and with another
+ * canary, so a zero hit means something: the scan finds that one in each place that has a ciphertext.
+ * The member also opens what the Host gives back. The second test plants a canary in a new column of each
+ * table and in a new table, and the scan finds it without a list of tables or columns.
  *
- * The texts that a caller of the Host gives in plain form, such as the reason of
- * a cancellation, have no sealed form and are no part of this.
- *
- * After each step the test reads every column of every row, every object in the
- * bucket, what the Host told the product and the console. A zero hit means
- * something because of three more checks:
- * 1. Each place with a ciphertext also has the plain canary, so the scan does
- *    read the places where sealed content goes. `EXPECTED_CIPHERTEXT` names them.
- * 2. The member opens what the Host gives back and finds the canary in it.
- * 3. A canary that is planted in a new column of each table, or in a new table,
- *    is found, and no list of tables or columns changes for it.
+ * Not here: what a caller of the Host gives in plain form. `Runs.steer` takes a plain steer for a sealed run
+ * and stores it, and the reasons of a cancellation and of a rejected approval have no sealed form.
  */
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
