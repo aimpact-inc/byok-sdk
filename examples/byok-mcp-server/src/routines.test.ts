@@ -43,8 +43,10 @@ it('creates a routine, runs one due time on the real daemon, reports its outcome
   expect(await routinesNow(client)).toBe(1);
   expect(await routines.nextWake()).toBe(BigInt(firstAt));
   const listed = (await call(client, 'byok_routine_list')).value;
+  const { createdAt } = listed.routines[0];
+  expect(Date.parse(createdAt)).toBeGreaterThanOrEqual(now); expect(Date.parse(createdAt)).toBeLessThanOrEqual(Date.now());
   expect(listed).toEqual({ routines: [{ routineId, lifecycle: 'active', nextAt: new Date(firstAt).toISOString(),
-    localId: 'daily-report', createdAt: new Date(now).toISOString(), schedule, runtime: 'pi' }] });
+    localId: 'daily-report', createdAt, schedule, runtime: 'pi' }] });
 
   await due(firstAt + 1);
   const taskId = `${routineId}-${firstAt}`;
@@ -58,7 +60,7 @@ it('creates a routine, runs one due time on the real daemon, reports its outcome
   const secondAt = nextRoutineOccurrence(schedule, firstAt + 1)!;
   await vi.waitFor(async () => {
     expect((await call(client, 'byok_routine_list')).value.routines[0]).toEqual({ routineId, lifecycle: 'active',
-      nextAt: new Date(secondAt).toISOString(), localId: 'daily-report', createdAt: new Date(now).toISOString(), schedule, runtime: 'pi',
+      nextAt: new Date(secondAt).toISOString(), localId: 'daily-report', createdAt, schedule, runtime: 'pi',
       lastOccurrence: { plannedAt: new Date(firstAt).toISOString(), trigger: 'scheduled', taskId, attempts: 1,
         conclusion: 'completed', document: { text: 'Report sent.' } } });
   }, { timeout: 5000 });

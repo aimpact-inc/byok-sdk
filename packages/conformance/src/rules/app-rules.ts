@@ -1,5 +1,5 @@
 /** A Host from a request to its result, over a real database: `Runs` for the product, `App` for the device. */
-import { generateKeyPairSync, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import {
   type Run,
   type TenantId,
@@ -15,6 +15,7 @@ import { App, Runs, Schedule, type Work, createHmacTokenSigner, createWebCrypto 
 import { JoinRefusedError, RunIdReusedError, type RunStore, StoreNotRegisteredError } from '@byok-sdk/store';
 import { type Envelope, createEnvelope } from '@byok-sdk/wire';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { generateEd25519KeyPair } from '@byok-sdk/wire/crypto';
 import {
   AGENT,
   type AppDatabase,
@@ -70,11 +71,11 @@ export function runAppConformance(name: string, create: () => Promise<AppDatabas
 
     async function pair(tenant: TenantId, machine: Parameters<Stage['pair']>[1] = undefined): Promise<Device> {
       const { code } = await host.app.createPairingCode(tenant, { productId: PRODUCT });
-      const jwk = generateKeyPairSync('ed25519').publicKey.export({ format: 'jwk' });
+      const { publicKeyBase64Url } = await generateEd25519KeyPair();
       const response = await host.app.fetch(new Request('http://host.test/byok/pair', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ pairingCode: code, deviceName: 'Device', devicePublicKey: jwk.x, expectedDeviceDigest: null, ...machine }),
+        body: JSON.stringify({ pairingCode: code, deviceName: 'Device', devicePublicKey: publicKeyBase64Url, expectedDeviceDigest: null, ...machine }),
       }));
       expect(response.status).toBe(200);
       const { deviceId, accessToken } = await response.json() as { deviceId: string; accessToken: string };

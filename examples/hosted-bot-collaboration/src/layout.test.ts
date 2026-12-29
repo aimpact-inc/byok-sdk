@@ -132,7 +132,9 @@ describe('H row codec layout (#3524 Step 4b)', () => {
         )
         .filter(Boolean);
 
-    const canonicalStep4 = normalizeSql(canonicalSql.slice(step4Start));
+    // The Host of this example writes its messages into its own mailbox table.
+    const ofRuns = /^CREATE (?:TABLE|INDEX) (?:mailbox|streams|messages_\w+) /;
+    const canonicalStep4 = normalizeSql(canonicalSql.slice(step4Start)).filter(stmt => !ofRuns.test(stmt));
     expect(canonicalStep4.some(s => s.startsWith('CREATE TRIGGER task_events_wake'))).toBe(true);
 
     const step4Names = new Set([
