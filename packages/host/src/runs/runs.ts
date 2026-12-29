@@ -541,7 +541,8 @@ export class Runs {
         }
         const added = await join?.(change) ?? {};
         const followed = await this.follower?.follow({
-          store: this.store, tenant, step, ...(said === undefined ? {} : { said }), change, added, now,
+          // A copy, because the facts, and after a lost race the terminal, are read from the message after this.
+          store: this.store, tenant, step, ...(said === undefined ? {} : { said: structuredClone(said) }), change, added, now,
         }) ?? {};
         const checks: RowCheck[] = [];
         const submissions: NonNullable<Joined['submissions']>[number][] = [];

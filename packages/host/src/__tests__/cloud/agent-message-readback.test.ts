@@ -68,7 +68,7 @@ describe('the message of an agent to the product', () => {
   it.each([
     ['reasonCode', { outcome: 'held', reasonCode: 'not a code' }],
     ['outcome', { outcome: 'later' }],
-    ['undefined', undefined],
+    ['outcome', undefined],
   ])('is not decided by an invalid answer, and the product reads what is wrong: %s', async (wrong, answer) => {
     const { harness, device, consumed } = await setup(async () => answer as never);
     const task = await runningRun(harness, device, 'invalid', MESSAGE_WORK);
@@ -81,6 +81,21 @@ describe('the message of an agent to the product', () => {
     consumed.mockResolvedValue({ outcome: 'accepted', reasonCode: 'posted' });
     expect(await say(harness, device, messageOf(task))).toEqual(['accepted']);
     expect(await decisions(harness, device)).toMatchObject([{ payload: { outcome: 'accepted', reasonCode: 'posted' } }]);
+  });
+
+  it('is stored and answered as the device sent it, also when the consumer changes what it was given', async () => {
+    const { harness, device } = await setup(async ({ payload, context }) => {
+      payload.contentHash = payload.contentHash.slice('sha256:'.length);
+      payload.agentRef.agentId = 'other';
+      context.destinationBinding = 'other';
+      return { outcome: 'accepted' };
+    });
+    const task = await runningRun(harness, device, 'changed', MESSAGE_WORK);
+    const { payload } = messageOf(task);
+    expect(await say(harness, device, messageOf(task))).toEqual(['accepted']);
+    expect(await decisions(harness, device)).toMatchObject([{ payload: { contentHash: `sha256:${'a'.repeat(64)}`, agentRef: TEST_AGENT_REF } }]);
+    expect((await harness.runs.agentMessage(TENANT_A, task))?.payload).toEqual(payload);
+    expect(await say(harness, device, messageOf(task))).toEqual(['duplicate']);
   });
 
   it('leaves the work before it in a batch as it is, when it cannot be stored', async () => {

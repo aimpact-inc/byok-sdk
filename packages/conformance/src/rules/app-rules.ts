@@ -450,6 +450,8 @@ export function runAppConformance(name: string, create: () => Promise<AppDatabas
         follower: {
           follow: ({ step, said, change }) => {
             followed.push(`${step.kind} ${said?.type ?? '-'}`);
+            // It may use what it was given as its own.
+            if (said?.type === 'task.claim') delete said.payload.capabilities;
             return change.attempt?.phase.phase === 'settled'
               ? { rows: [{ area: 'product', key: `end-${change.attempt.id}`, expected: null, body: '{}' }] }
               : {};
@@ -473,6 +475,7 @@ export function runAppConformance(name: string, create: () => Promise<AppDatabas
       await device.say(host, claim(device, 'joined.1'), complete('joined.1'));
       expect(await host.store.loadRow(device.tenant, 'product', 'end-joined.1')).not.toBeNull();
       expect(followed).toEqual(['submit -', 'report task.claim', 'report task.complete']);
+      expect((await host.runs.facts(device.tenant, attemptId('joined.1')))?.capabilities).toEqual({ steer: true });
       await restart();
     });
 

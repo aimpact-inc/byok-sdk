@@ -119,12 +119,13 @@ export function messagesHandler(deps: MessagesDeps): CloudRouteHandler {
       } catch (error) {
         return refuseRevoked(c, deps, error);
       }
+      // From the entry, because an observer can change the envelope that it is given.
       outcomes.push({
-        id: envelope.id,
+        id: entry.id,
         outcome: result.outcome,
         ...(result.outcome === 'rejected' ? { reason: WIRE_REFUSAL_REASONS[result.reason] } : {}),
       });
-      if (envelope.type === 'conn.hello' && result.outcome !== 'rejected') greeted = true;
+      if (entry.type === 'conn.hello' && result.outcome !== 'rejected') greeted = true;
       if (result.outcome === 'accepted') await deps.onContact?.(caller.tenant, caller.installation);
     }
     const rejected = outcomes.filter(({ outcome }) => outcome === 'rejected').length;
