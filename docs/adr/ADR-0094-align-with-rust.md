@@ -80,7 +80,7 @@ appliesTo:
 ## 5. 代价
 
 - TS 版的公开接口会有一次大的破坏性改动。第 3 节的删除在它之前，随平常的版本发布。
-- 按行存储改了 SQLite 和 Postgres 的表结构。Host 只打开这一版自己建的库，旧库不转换也不改动，设备要重新配对（owner 2026-12-28 的决定，记录在 [#3611](https://github.com/aimpact-inc/byok-sdk/issues/3611)；[Host 升级步骤](../releases/next/3611-host.md)）。
+- 按行存储改了 SQLite 和 Postgres 的表结构。Host 只打开这一版自己建的库，旧库不转换也不改动，设备要重新配对（owner 2026-12-28 的决定，记录在 [#3611](https://github.com/aimpact-inc/byok-sdk/issues/3611)）。
 - 桌面端 0.57 的数据在第一次启动时转换一次，owner 已经批准（2026-12-29，[#3612](https://github.com/aimpact-inc/byok-sdk/issues/3612#issuecomment-8188893632)）。Bot 和它的记忆、报告、页面、频道、连接、AI 账号和配对的手机留下；聊天、线程、例行任务和“一直允许”不带过来，原文件留在磁盘上。前提是退回 0.57 仍然可用，由 CI 证明。
 
 ## 6. Bot 协作里 TS 版保留的行为

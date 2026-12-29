@@ -485,6 +485,8 @@ test('between releases each change has its own files; the release preparation as
   f.edit('api-surface/wire.d.ts', (text) => removeExport(text, 'DEVICE_PROOF_HEADER'));
   f.entries([{ id: 'drop-header', impact: 'breaking', summary: 'Use the literal header name.', migration: `${NEXT_DIR}/drop-header.md#removed-header`, items: [item] }], 'drop-header');
   f.write(`${NEXT_DIR}/drop-header.md`, '## Removed header\n\nUse the literal header name.\n');
+  f.write(`${NEXT_DIR}/links.md`, '## Links\n\n[guide](../../device-setup.md#upgrade), [here](#links), [step](drop-header.md), '
+    + '[web](https://example.com/a.md) and `handlers[name](event)`.\n');
   f.write(`${CHANGELOG_DIR}/drop-header.breaking.md`, `- **Breaking (core).** Drop the header. [Host steps](${NEXT_DIR}/drop-header.md#removed-header)\n`);
   f.write(`${CHANGELOG_DIR}/12.fixed.md`, '- **Fixed (client, #12).** Twelve.\n');
   f.write(`${CHANGELOG_DIR}/7.fixed.md`, '- **Fixed (client, #7).** Seven.\n');
@@ -526,7 +528,10 @@ test('between releases each change has its own files; the release preparation as
     + `[Release notes](docs/releases/v${version}.md) · [Host upgrade checklist](${checklist})\n\n`
     + `- **Breaking (core).** Drop the header. [Host steps](${checklist}#removed-header)\n`
     + '- **Fixed (client, #7).** Seven.\n- **Fixed (client, #12).** Twelve.\n\n## 0.0.1 — 2026-01-01\n\n- First.\n');
-  assert.match(readFileSync(path.join(f.root, checklist), 'utf8'), new RegExp(`^# Host upgrade to ${version}\\n[\\s\\S]*\\n## Removed header\\n\\nUse the literal header name\\.\\n$`));
+  // The checklist is one directory above the notes, and holds all of them.
+  assert.match(readFileSync(path.join(f.root, checklist), 'utf8'), new RegExp(`^# Host upgrade to ${version}\\n[\\s\\S]*\\n## Removed header\\n\\nUse the literal header name\\.\\n\\n## Links`));
+  assert.ok(readFileSync(path.join(f.root, checklist), 'utf8').endsWith('## Links\n\n[guide](../device-setup.md#upgrade), [here](#links), [step](#removed-header), '
+    + '[web](https://example.com/a.md) and `handlers[name](event)`.\n'));
   const manifest = f.manifest();
   assert.deepEqual(manifest.entries.map((entry) => entry.migration), [`${checklist}#removed-header`]);
   assert.deepEqual(manifest.changes, [{ item, change: 'removed', entry: 'drop-header' }]);

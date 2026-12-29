@@ -22,7 +22,7 @@ change names the revision that it read, so a change of somebody else in between 
 reads again. A product keeps rows of its own in `extension_rows`, under an area with its name.
 
 **No older data.** `migrate` takes an empty database and refuses any other one, and a SQLite file of another schema version
-is refused and stays as it is. See the [upgrade from 0.57](../../docs/releases/next/3611-host.md).
+is refused and stays as it is. See [#3611](https://github.com/aimpact-inc/byok-sdk/issues/3611) for the upgrade from 0.57.
 
 Apache-2.0 licensed. Node.js 24.22.3 or newer.
 

@@ -5,8 +5,8 @@ The Host is `App` and `Runs` of `@byok-sdk/host`. The rules of a run and of an a
 `@byok-sdk/kernel`, the same as in byok-rust. The API is in the [README](../packages/host/README.md) and in the types.
 
 The Bots of [`@byok-sdk/bot-collaboration`](../packages/bot-collaboration/README.md) work on the same `Runs`.
-Releases up to 0.57 had an execution core with a ledger here. It is gone; see the
-[Host steps](releases/next/3611-host.md).
+Releases up to 0.57 had an execution core with a ledger here. It is gone; see
+[#3611](https://github.com/aimpact-inc/byok-sdk/issues/3611).
 
 ## 1. Ownership and topology
 

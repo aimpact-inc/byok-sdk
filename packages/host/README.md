@@ -45,7 +45,7 @@ timer of its own for `Runs.advance`, `Runs.clean`, `App.finishRevocations` and `
 
 - [Host guide](../../docs/host-execution-core.md): queues, attempts, cancellation, what goes into one commit, routines
 - [Security](../../docs/security.md#hosted-surface-threat-model): who can read what
-- [Upgrade from 0.57](../../docs/releases/next/3611-host.md)
+- [Upgrade from 0.57](https://github.com/aimpact-inc/byok-sdk/issues/3611)
 
 Apache-2.0 licensed. Node.js 24.22.3 or newer.
 

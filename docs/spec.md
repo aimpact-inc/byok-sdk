@@ -957,7 +957,7 @@ before open because their WAL paths cannot share recovery authority.
 
 The schema version is 13. A file of another version is refused with
 `SQLITE_SCHEMA_UNSUPPORTED` and stays as it is, and there is no migration: the Host takes a new
-path, and the devices pair again (see the [Host steps](releases/next/3611-host.md)). Every table,
+path, and the devices pair again ([#3611](https://github.com/aimpact-inc/byok-sdk/issues/3611)). Every table,
 index and trigger is checked on open; one that is missing or changed is
 `SQLITE_SCHEMA_INVALID`, never an empty state. Do not change the version in a file or delete rows
 to pass this check.
