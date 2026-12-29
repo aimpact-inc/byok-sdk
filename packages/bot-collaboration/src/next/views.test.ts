@@ -397,18 +397,18 @@ it('Nobody but the owner sees anything', async () => {
     const { now } = stage;
     const all = views();
     return [
-      all.thread(tenant, person, main), all.turns(tenant, person, main, 'newest'), all.attempt(tenant, person, main), all.threads(tenant, person, bot, 'all'),
-      all.unclear(tenant, person, bot, now), all.undelivered(tenant, person, bot, now), all.routines(tenant, person, bot), all.observed(tenant, person, bot),
-      all.locate(tenant, person, { turn }), all.locate(tenant, person, { attempt }),
+      () => all.thread(tenant, person, main), () => all.turns(tenant, person, main, 'newest'), () => all.attempt(tenant, person, main), () => all.threads(tenant, person, bot, 'all'),
+      () => all.unclear(tenant, person, bot, now), () => all.undelivered(tenant, person, bot, now), () => all.routines(tenant, person, bot), () => all.observed(tenant, person, bot),
+      () => all.locate(tenant, person, { turn }), () => all.locate(tenant, person, { attempt }),
     ];
   };
-  await Promise.all(reads(TENANT, OWNER, BOT, MAIN));
+  for (const read of reads(TENANT, OWNER, BOT, MAIN)) await read();
   const elsewhere = tenantId('elsewhere');
   for (const [tenant, person] of [[TENANT, OTHER], [elsewhere, OWNER]] as const) {
-    for (const read of reads(tenant, person, BOT, MAIN)) await expect(read).rejects.toMatchObject(NOT_FOUND);
+    for (const read of reads(tenant, person, BOT, MAIN)) await expect(read()).rejects.toMatchObject(NOT_FOUND);
     expect(await views().bots(tenant, person, stage.now)).toEqual({ items: [], next: null });
   }
-  for (const read of reads(TENANT, OWNER, botId('no'), threadId('no')).slice(0, 8)) await expect(read).rejects.toMatchObject(NOT_FOUND);
+  for (const read of reads(TENANT, OWNER, botId('no'), threadId('no')).slice(0, 8)) await expect(read()).rejects.toMatchObject(NOT_FOUND);
   await expect(views().locate(TENANT, OWNER, { turn: turnId('no') })).rejects.toMatchObject(NOT_FOUND);
   await expect(views().locate(TENANT, OWNER, { attempt: attemptId('no') })).rejects.toMatchObject(NOT_FOUND);
 });
