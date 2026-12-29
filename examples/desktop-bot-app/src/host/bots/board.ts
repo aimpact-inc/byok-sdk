@@ -5,7 +5,7 @@
  * few milliseconds. The words of a question, of a card and the position of a turn never change, so it reads them once.
  */
 import {
-  type BotId, type BotView, type PageOf, type ThreadId, type ThreadView, type TurnId, botId, cardId, questionId,
+  BotError, type BotId, type BotView, type PageOf, type ThreadId, type ThreadView, type TurnId, botId, cardId, questionId,
 } from '@byok-sdk/bot-collaboration/next';
 import {
   type Ask, type Card, type Failure, type Full, type Live, type Need, type Question, type Quota, type QuotaNow, type Status, type Thread, WORKERS_PER_BOT, SLOTS_FOR_MAIN,
@@ -26,6 +26,8 @@ const THREADS_MAX = 200;
 const LOOK_AGAIN_MS = 30_000;
 /** The shortest time between two pictures. A picture that takes long makes it longer. */
 const PAUSE_MS = 100;
+/** So many old threads stay in the picture after the owner opened them. */
+const OPENED_MAX = 8;
 
 export interface BoardOptions {
   readonly host: Pick<BotsHost, 'tenant' | 'runs' | 'views' | 'turns' | 'now'>;
@@ -68,6 +70,8 @@ export class ThreadBoard implements Board {
   readonly #questions = new Map<string, Question>();
   readonly #cards = new Map<string, Card>();
   readonly #ordinals = new Map<TurnId, number>();
+  /** Old threads that the owner opened, the last one last. */
+  readonly #opened = new Set<ThreadId>();
   /** The to-do list of the last turn of a thread. */
   readonly #lastTodo = new Map<ThreadId, { readonly turn: TurnId; readonly todo: TodoProgress | null }>();
   readonly #stop = new AbortController();
@@ -96,6 +100,18 @@ export class ThreadBoard implements Board {
 
   current(): Promise<FullPicture> {
     return this.#look();
+  }
+
+  /** {@link current} with this thread, also when it is so old that the picture had left it out. */
+  async currentWith(thread: ThreadId): Promise<FullPicture> {
+    const picture = await this.current();
+    if (picture.seen.has(thread)) return picture;
+    this.#opened.add(thread);
+    for (const oldest of this.#opened) {
+      if (this.#opened.size <= OPENED_MAX) break;
+      this.#opened.delete(oldest);
+    }
+    return this.current();
   }
 
   /** Makes the first picture, tells the turns that ended while the app was closed, and goes on until {@link close}. */
@@ -207,6 +223,10 @@ export class ThreadBoard implements Board {
         ...await allPages(page => views.threads(tenant, OWNER, bot.id, 'unseen', page)),
       ];
       for (const view of [...newest, ...more]) byId.set(view.thread.id, view);
+    }
+    for (const id of this.#opened) {
+      const view = byId.has(id) ? null : await views.thread(tenant, OWNER, id).catch(nothingFound);
+      if (view !== null) byId.set(id, view);
     }
 
     const full = fullness([...byId.values()].map(({ thread }) => thread), this.options.deviceLimit);
@@ -434,6 +454,11 @@ function fullness(threads: readonly Thread[], deviceLimit: number): (thread: Thr
 function nextOf(seen: readonly SeenThread[], now: number): number | null {
   const times = seen.flatMap(({ view, live }) => [view.nextRunAt, reviewOf(view.thread, live)?.due ?? null]).filter(time => time !== null && time > now);
   return times.length === 0 ? null : Math.min(...times as number[]);
+}
+
+function nothingFound(error: unknown): null {
+  if (error instanceof BotError && error.code === 'not_found') return null;
+  throw error;
 }
 
 /** All entries of a list, or the first `max` of them. */
