@@ -37,6 +37,7 @@ import {
   TaskAssertionClaimsSchema,
   type DeviceAssertionClaims,
 } from './device-assertion.js';
+import { frozen } from './plain-json.js';
 import { decodeBase64Url, encodeBase64Url } from './sealed-provider-secret.js';
 import { safeParseTotal } from './total-parse.js';
 import { sha256, signEd25519, verifyEd25519, type WebCryptoKey } from './webcrypto.js';
@@ -192,8 +193,9 @@ function kindOf<S extends z.ZodType<object>>(rules: KindRules<S>): ProofKind<z.o
     return envelope(claims(members.protected), signature);
   };
 
+  // Frozen: the claims that a caller reads after `verify` are the ones that were signed.
   const envelope = (checked: C, signature: string) =>
-    ({ schema: rules.schema, algorithm: ALGORITHM, protected: checked, signature }) as ProofEnvelope<C>;
+    frozen({ schema: rules.schema, algorithm: ALGORITHM, protected: checked, signature }) as ProofEnvelope<C>;
 
   return {
     schema: rules.schema,

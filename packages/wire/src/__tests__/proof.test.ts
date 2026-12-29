@@ -328,6 +328,15 @@ describe('verifying an assertion', () => {
       }
     });
 
+    it(`${kind.schema} gives claims that nobody can change after the check`, async () => {
+      const signed = await kind.sign(claims, KEY);
+      for (const envelope of [signed, kind.decode(structuredClone(signed))]) {
+        await kind.verify(envelope, EXPECTED, ROW, at(1_000));
+        expect(() => { Object.assign(envelope.protected, { deviceId: 'device-2' }); }).toThrow(TypeError);
+        expect(() => { Object.assign(envelope, { protected: { ...claims, deviceId: 'device-2' } }); }).toThrow(TypeError);
+      }
+    });
+
     it(`${kind.schema} refuses a signature of another key, or claims changed after it`, async () => {
       const verify = (envelope: ProofEnvelope<C>) => outcome(kind.verify(envelope, EXPECTED, ROW, at(1_000)));
       expect(await verify(await kind.sign(claims, OTHER_KEY))).toBe('signature');
