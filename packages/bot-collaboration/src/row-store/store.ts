@@ -1,8 +1,8 @@
 import { utf8ByteLength } from '../rules/utf8.js';
 import type { TenantId } from '@byok-sdk/kernel';
 import {
+  type Commit,
   type ExtensionRowStore,
-  type Mail,
   type RowChange,
   type RowCheck,
   type RowKey,
@@ -545,7 +545,7 @@ export class BotRowStore {
       readonly checks: readonly RowCheck[];
       readonly changes: readonly RowChange[];
       readonly runs?: readonly RunChange[];
-      readonly mail?: Mail;
+      readonly mail?: Commit['mail'];
       readonly reply: BotRowReply;
       readonly effects: readonly Effect[];
       readonly turnId?: string;
@@ -1160,7 +1160,7 @@ export class BotRowStore {
       readonly homeTaken?: boolean;
       readonly limits?: Limits;
       readonly runChange?: RunChange;
-      readonly mail?: Mail;
+      readonly mail?: Commit['mail'];
       readonly now: number;
     },
     options?: BotCallOptions,

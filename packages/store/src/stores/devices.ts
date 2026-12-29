@@ -9,20 +9,16 @@
  * guessed. One row, two access paths, never two copies to keep in sync — a
  * stale pre-tenant index would be a revoked device that can still get a token.
  *
- * Revocation DELETES. The `revoked` column and {@link DeviceRecord.revoked}
- * survive because every auth path reads them, but nothing in this module ever
- * writes `true` any more: `revoke` and machine supersession remove the row and
- * its device-scoped state, so a revoked device is byte-for-byte a device that
- * was never registered. `device_active_machine_key` (0015) is still the
- * invariant — its `NOT revoked` predicate simply never has a false row left to
- * exclude.
+ * Revocation ends the access in one transaction. A device with an open run keeps its row, marked `revoked`
+ * with the cause, until the Host closed the runs; every read but `revocations` excludes such a row, so a
+ * revoked device reads like a device that was never registered. Without an open run the row goes at once.
  *
  * Every removed device is also retired in the same transaction
  * (`task-retirement.ts`): its unfinished attempts are settled and its pending
  * mailbox rows dead-lettered. Both transactions therefore open with
  * `BEGIN_OUTBOX_WRITE`, as every mailbox writer does.
  */
-import type { TenantId } from '@byok-sdk/kernel';
+import type { InstallationId, TenantId } from '@byok-sdk/kernel';
 import {
   type PresenceHarnessFact,
   type PresenceLevel,
@@ -35,6 +31,7 @@ import {
 } from '../presence.js';
 import type { Clock } from '../stores.js';
 import type { TerminalReceiptParser } from '../attempt-report.js';
+import { type Revocation, RevocationUnfinishedError } from './ports.js';
 import type {
   DeviceDirectory,
   DeviceRecord,
@@ -206,6 +203,11 @@ export async function registerDeviceOnClient(
   now: string,
   parseTerminalReceipt?: TerminalReceiptParser,
 ): Promise<DeviceRegistrationResult> {
+  const revoking = await client.query<RevokedRow>(
+    'SELECT tenant_id, device_id, revoked_cause FROM device WHERE tenant_id = $1 AND device_id = $2 AND revoked',
+    [tenant, input.deviceId],
+  );
+  if (revoking.rows.length > 0) throw new RevocationUnfinishedError(toRevocation(revoking.rows[0]!));
   // Re-pairing an existing device replaces its registration in place rather
   // than creating a second row, matching the SQLite directory. `revoked`
   // resets because a fresh pairing IS a new grant.
@@ -276,24 +278,8 @@ export async function registerDeviceOnClient(
       ? null
       : await deviceFenceDigest({ tenantId: tenant, productId: input.productId, deviceId: currentId });
     if (currentDeviceDigest !== input.expectedDeviceDigest) return { outcome: 'conflict', currentDeviceDigest };
-    const superseded = currentId === undefined
-      ? await client.query<{ device_id: string }>(
-          `DELETE FROM device
-            WHERE tenant_id = $1 AND product_id = $2 AND machine_id = $3
-              AND revoked
-              AND device_id <> $4
-          RETURNING device_id`,
-          [tenant, input.productId, input.machineId, input.deviceId],
-        )
-      : await client.query<{ device_id: string }>(
-          `DELETE FROM device
-            WHERE tenant_id = $1 AND product_id = $2 AND machine_id = $3
-              AND (device_id = $5 OR revoked)
-              AND device_id <> $4
-          RETURNING device_id`,
-          [tenant, input.productId, input.machineId, input.deviceId, currentId],
-        );
-    const supersededIds = superseded.rows.map((row) => row.device_id);
+    const supersededIds = currentId === undefined || currentId === input.deviceId ? [] : [currentId];
+    for (const deviceId of supersededIds) await endRegistration(client, tenant, deviceId, 'device_superseded');
     await runDeletes(client, DEVICE_STATE_DELETES, tenant, supersededIds);
     await runDeletes(client, E2EE_MEMBER_STATE_DELETES, tenant, supersededIds);
     await retireDevices(
@@ -326,7 +312,7 @@ export async function registerDeviceOnClient(
            machine_id = EXCLUDED.machine_id,
            capabilities = NULL, harnesses = NULL
      ${guardSameMachineActive
-       ? 'WHERE device.revoked OR device.product_id IS DISTINCT FROM EXCLUDED.product_id OR device.machine_id IS DISTINCT FROM EXCLUDED.machine_id'
+       ? 'WHERE device.product_id IS DISTINCT FROM EXCLUDED.product_id OR device.machine_id IS DISTINCT FROM EXCLUDED.machine_id'
        : ''}
      RETURNING ${SELECT_COLUMNS}`,
     [
@@ -349,6 +335,54 @@ export async function registerDeviceOnClient(
   return { outcome: 'registered', device: toRecord(result.rows[0]!) };
 }
 
+interface RevokedRow {
+  readonly tenant_id: string;
+  readonly device_id: string;
+  readonly revoked_cause: string;
+}
+
+function toRevocation(row: RevokedRow): Revocation {
+  return { tenant: row.tenant_id as TenantId, installation: row.device_id as InstallationId, cause: row.revoked_cause };
+}
+
+/**
+ * Ends the access of a registered device. Its row stays with the cause while it has an open run, and
+ * goes otherwise. Every new run shares the lock of this row, so none can start after the read below.
+ */
+async function endRegistration(client: PoolClient, tenant: TenantId, deviceId: string, cause: string): Promise<boolean> {
+  const locked = await client.query(
+    'SELECT 1 FROM device WHERE tenant_id = $1 AND device_id = $2 AND NOT revoked FOR UPDATE',
+    [tenant, deviceId],
+  );
+  if (locked.rows.length === 0) return false;
+  const open = await client.query(
+    `(SELECT 1 FROM runs WHERE tenant_id = $1 AND installation = $2 AND queued_at IS NOT NULL LIMIT 1)
+     UNION ALL (SELECT 1 FROM queues WHERE tenant_id = $1 AND installation = $2 AND holder IS NOT NULL LIMIT 1)`,
+    [tenant, deviceId],
+  );
+  if (open.rows.length === 0) {
+    await removeDevice(client, tenant, deviceId, 'NOT revoked');
+  } else {
+    await client.query(
+      'UPDATE device SET revoked = true, revoked_cause = $3 WHERE tenant_id = $1 AND device_id = $2',
+      [tenant, deviceId, cause],
+    );
+  }
+  return true;
+}
+
+async function removeDevice(client: PoolClient, tenant: TenantId, deviceId: string, state: 'revoked' | 'NOT revoked'): Promise<void> {
+  const removed = await client.query(
+    `DELETE FROM device WHERE tenant_id = $1 AND device_id = $2 AND ${state} RETURNING device_id`,
+    [tenant, deviceId],
+  );
+  if (removed.rows.length === 0) return;
+  await client.query(
+    'DELETE FROM mailbox WHERE tenant_id = $1 AND installation = $2 AND attempt IS NULL',
+    [tenant, deviceId],
+  );
+}
+
 /** Read one active device while a caller-owned transaction still holds its authority lock. */
 export async function getDeviceOnClient(
   client: PoolClient,
@@ -356,7 +390,7 @@ export async function getDeviceOnClient(
   deviceId: string,
 ): Promise<DeviceRecord | undefined> {
   const result = await client.query<DeviceRow>(
-    `SELECT ${SELECT_COLUMNS} FROM device WHERE tenant_id = $1 AND device_id = $2`,
+    `SELECT ${SELECT_COLUMNS} FROM device WHERE tenant_id = $1 AND device_id = $2 AND NOT revoked`,
     [tenant, deviceId],
   );
   const row = result.rows[0];
@@ -429,11 +463,7 @@ export class PostgresDeviceDirectory implements DeviceDirectory {
     const client = await this.#pool.connect();
     try {
       await client.query(BEGIN_OUTBOX_WRITE);
-      const removed = await client.query<{ device_id: string }>(
-        'DELETE FROM device WHERE tenant_id = $1 AND device_id = $2 RETURNING device_id',
-        [tenant, deviceId],
-      );
-      const removedIds = removed.rows.map((row) => row.device_id);
+      const removedIds = await endRegistration(client, tenant, deviceId, 'device_revoked') ? [deviceId] : [];
       // Whether or not a row went: a repeated revoke recovers a failed one and
       // clears state a racing write recreated (see `DeviceDirectory.revoke`).
       await runDeletes(client, DEVICE_STATE_DELETES, tenant, [deviceId]);
@@ -446,6 +476,27 @@ export class PostgresDeviceDirectory implements DeviceDirectory {
         this.#clock.now().toISOString(),
         options?.parseTerminalReceipt ?? this.#parseTerminalReceipt,
       );
+      await client.query('COMMIT');
+    } catch (cause) {
+      await rollback(client);
+      throw cause;
+    } finally {
+      client.release();
+    }
+  }
+
+  async revocations(): Promise<readonly Revocation[]> {
+    const { rows } = await this.#pool.query<RevokedRow>(
+      'SELECT tenant_id, device_id, revoked_cause FROM device WHERE revoked ORDER BY tenant_id, device_id',
+    );
+    return rows.map(toRevocation);
+  }
+
+  async forget({ tenant, installation }: Revocation): Promise<void> {
+    const client = await this.#pool.connect();
+    try {
+      await client.query(BEGIN_OUTBOX_WRITE);
+      await removeDevice(client, tenant, installation, 'revoked');
       await client.query('COMMIT');
     } catch (cause) {
       await rollback(client);
@@ -472,7 +523,7 @@ export class PostgresDeviceDirectory implements DeviceDirectory {
 
   async list(tenant: TenantId): Promise<readonly DeviceRecord[]> {
     const result = await this.#pool.query<DeviceRow>(
-      `SELECT ${SELECT_COLUMNS} FROM device WHERE tenant_id = $1 ORDER BY device_id`,
+      `SELECT ${SELECT_COLUMNS} FROM device WHERE tenant_id = $1 AND NOT revoked ORDER BY device_id`,
       [tenant],
     );
     return result.rows.map(toRecord);
@@ -532,7 +583,7 @@ export class PostgresDeviceDirectory implements DeviceDirectory {
          ON p.tenant_id = d.tenant_id
         AND p.device_id = d.device_id
         AND p.expires_at > $2
-       WHERE d.tenant_id = $1
+       WHERE d.tenant_id = $1 AND NOT d.revoked
        ORDER BY d.device_id`,
       [tenant, this.#clock.now().toISOString()],
     );
@@ -587,7 +638,7 @@ export class PostgresDeviceDirectory implements DeviceDirectory {
 
   async resolveByDeviceId(deviceId: string): Promise<DeviceRecord | undefined> {
     const result = await this.#pool.query<DeviceRow>(
-      `SELECT ${SELECT_COLUMNS} FROM device WHERE device_id = $1`,
+      `SELECT ${SELECT_COLUMNS} FROM device WHERE device_id = $1 AND NOT revoked`,
       [deviceId],
     );
     const row = result.rows[0];

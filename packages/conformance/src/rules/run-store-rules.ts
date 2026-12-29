@@ -4,8 +4,8 @@
  * atomicity (`runs` + `checks` + `rows` + `mail`), `extension_places` index
  * ordering, `wakingRows`, and conflict rollback checks.
  */
+import { createHash } from 'node:crypto';
 import { isDeepStrictEqual as same } from 'node:util';
-import { createEnvelope, encodeEnvelope } from '@byok-sdk/wire';
 import {
   type AttemptId,
   type InstallationId,
@@ -15,21 +15,28 @@ import {
   type State,
   type TenantId,
   attemptId,
+  installationId,
   runId,
   runQueueKey,
   tenantId,
 } from '@byok-sdk/kernel';
 import { reportRun, runAttemptId } from '@byok-sdk/kernel/internal';
 import {
+  type Delivery,
+  type DeviceDirectory,
+  JoinRefusedError,
+  RevocationUnfinishedError,
   RunNotFoundError,
   RunRefusedError,
   type RunStore,
   StoreConflictError,
+  StoreNotRegisteredError,
   StoreNulByteError,
   executeRunStep,
   forgetRunStep,
   reportRunStep,
   submitRunStep,
+  tellExtensionRow,
   writeExtensionRows,
 } from '@byok-sdk/store';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -38,12 +45,12 @@ import { readRunTable, type RunRecord, type RunTableDecision, type RunWritten } 
 
 export interface RunStoreConformanceHandle {
   readonly store: RunStore;
+  /** The device directory of the same database. */
+  readonly devices: DeviceDirectory;
   /** Seeds one `run.json` state row (`queue`, `run`, optional `next`, optional `attempt`, request body) into `tenant`. */
   seedState(tenant: TenantId, state: State, requestBody?: string): Promise<void>;
   /** Seeds a non-empty `queue` for a `run.json` submission case in `tenant`. */
   seedQueue(tenant: TenantId, key: QueueKey, queue: Queue): Promise<void>;
-  /** Reads all mailbox messages delivered for `(tenant, installation)` in insertion order. */
-  readMessages(tenant: TenantId, installation: InstallationId): Promise<readonly Message[]>;
   dispose(): Promise<void>;
 }
 
@@ -55,6 +62,14 @@ function stringify(value: unknown): string {
 
 function sameRun(a: RunRecord | null, b: RunRecord | null): boolean {
   return same(a, b);
+}
+
+/** The messages that a store holds for an installation, without their numbers. */
+function toldAttempts(deliveries: readonly Delivery[]): readonly Message[] {
+  return deliveries.map(({ mail }) => {
+    if (mail.kind !== 'attempt') throw new Error(`Expected a message about an attempt, got ${mail.area}/${mail.key}`);
+    return mail.message;
+  });
 }
 
 /**
@@ -78,6 +93,34 @@ export function runRunStoreConformance(
     afterAll(async () => {
       await handle?.dispose();
     }, 30_000);
+
+    const register = (tenant: TenantId, installation: InstallationId) =>
+      handle.devices.register(tenant, {
+        productId: 'conformance',
+        deviceId: installation,
+        deviceName: 'Conformance device',
+        devicePublicKey: 'public-key',
+        proofKeyId: 'proof-1',
+        proofKeyEpoch: 1,
+        expectedDeviceDigest: null,
+      });
+
+    const unfinished = async (tenant: TenantId) =>
+      (await handle.devices.revocations()).filter((revocation) => revocation.tenant === tenant);
+
+    /** A device id belongs to one tenant at a time, so each case gives back the installation of the table. */
+    async function withDevice(tenant: TenantId, installation: InstallationId, use: () => Promise<void>): Promise<void> {
+      await register(tenant, installation);
+      try {
+        await use();
+      } finally {
+        await handle.devices.revoke(tenant, installation);
+        for (const revocation of await unfinished(tenant)) await handle.devices.forget(revocation);
+      }
+    }
+
+    const told = async (tenant: TenantId, installation: InstallationId) =>
+      toldAttempts(await handle.store.deliveries(tenant, installation, 0, 100));
 
     it('commits every (state, now, command) cell in run.json identically through durable storage with 0 differences', async () => {
       const problems: string[] = [];
@@ -139,7 +182,7 @@ export function runRunStoreConformance(
             const distinctNext = row.next !== null && row.next.submission.id !== row.run.submission.id ? row.next : null;
             const afterNext = distinctNext === null ? null : await handle.store.loadRun(tenant, distinctNext.submission.id);
             const afterAttempt = row.attempt === null ? null : await handle.store.loadAttempt(tenant, row.attempt.id);
-            const messages = await handle.readMessages(tenant, row.run.submission.installation);
+            const messages = await told(tenant, row.run.submission.installation);
 
             if (expected.decision === 'replay') {
               if (decision.kind !== 'replayed') {
@@ -265,56 +308,59 @@ export function runRunStoreConformance(
       for (const [index, entry] of table.submissions.entries()) {
         const tenant = tenantId(`run-submit-${index}`);
         const submission = { ...table.submission, wait: entry.wait };
-        const key = runQueueKey(submission);
-        if (entry.before.holder !== null || entry.before.last > 0n) {
-          await handle.seedQueue(tenant, key, entry.before);
-        }
-        if (entry.expected.decision === 'refuse') {
-          let refused: string | null = null;
-          try {
-            await submitRunStep(handle.store, tenant, submission, 'submit-req', entry.now);
-          } catch (error) {
-            if (error instanceof RunRefusedError) refused = error.refusal;
-            else throw error;
+        await withDevice(tenant, submission.installation, async () => {
+          const key = runQueueKey(submission);
+          if (entry.before.holder !== null || entry.before.last > 0n) {
+            await handle.seedQueue(tenant, key, entry.before);
           }
-          if (refused !== entry.expected.refusal) {
-            problems.push(`submission ${index}: expected refuse(${entry.expected.refusal}), got ${String(refused)}`);
+          if (entry.expected.decision === 'refuse') {
+            let refused: string | null = null;
+            try {
+              await submitRunStep(handle.store, tenant, submission, 'submit-req', entry.now);
+            } catch (error) {
+              if (error instanceof RunRefusedError) refused = error.refusal;
+              else throw error;
+            }
+            if (refused !== entry.expected.refusal) {
+              problems.push(`submission ${index}: expected refuse(${entry.expected.refusal}), got ${String(refused)}`);
+            }
+            expect(await handle.store.loadRun(tenant, submission.id)).toBeNull();
+            return;
           }
-          expect(await handle.store.loadRun(tenant, submission.id)).toBeNull();
-          continue;
-        }
 
-        const applied = await submitRunStep(handle.store, tenant, submission, 'submit-req', entry.now);
-        expect(applied).toBe('committed');
-        const queue = await handle.store.loadQueue(tenant, key);
-        const run = await handle.store.loadRun(tenant, submission.id);
-        const req = await handle.store.loadRequest(tenant, submission.id);
-        const startedId = run === null ? null : runAttemptId(run);
-        const started = startedId === null ? null : (await handle.store.loadAttempt(tenant, startedId))?.value ?? null;
-        const messages = await handle.readMessages(tenant, submission.installation);
-        expect(req).toBe('submit-req');
+          const applied = await submitRunStep(handle.store, tenant, submission, 'submit-req', entry.now);
+          expect(applied).toBe('committed');
+          const queue = await handle.store.loadQueue(tenant, key);
+          const run = await handle.store.loadRun(tenant, submission.id);
+          const req = await handle.store.loadRequest(tenant, submission.id);
+          const startedId = run === null ? null : runAttemptId(run);
+          const started = startedId === null ? null : (await handle.store.loadAttempt(tenant, startedId))?.value ?? null;
+          const messages = await told(tenant, submission.installation);
+          expect(req).toBe('submit-req');
 
-        const projected: RunTableDecision = {
-          decision: 'commit',
-          queue: queue?.value ?? null,
-          runs: run === null ? [] : [{
-            id: run.submission.id,
-            attempts: run.attempts,
-            phase: run.phase,
-            ended: run.ended === null ? null : (run.ended === entry.now ? 'now' : null),
-          }],
-          attempt: null,
-          started,
-          messages,
-        };
-        if (!same(projected, entry.expected)) {
-          problems.push(`submission ${index}: mismatch observed=${stringify(projected)} expected=${stringify(entry.expected)}`);
-        }
+          const projected: RunTableDecision = {
+            decision: 'commit',
+            queue: queue?.value ?? null,
+            runs: run === null ? [] : [{
+              id: run.submission.id,
+              attempts: run.attempts,
+              phase: run.phase,
+              ended: run.ended === null ? null : (run.ended === entry.now ? 'now' : null),
+            }],
+            attempt: null,
+            started,
+            messages,
+          };
+          if (!same(projected, entry.expected)) {
+            problems.push(`submission ${index}: mismatch observed=${stringify(projected)} expected=${stringify(entry.expected)}`);
+          }
+        });
       }
       expect(problems).toEqual([]);
     }, 60_000);
 
     it('forgets every run.json retention case identically through forgetRunStep()', async () => {
+      const digest = `sha256:${createHash('sha256').update('forget-req-body').digest('hex')}`;
       const problems: string[] = [];
       for (const [index, entry] of table.forgets.entries()) {
         const tenant = tenantId(`run-forget-${index}`);
@@ -340,7 +386,6 @@ export function runRunStoreConformance(
           run.submission.id,
           entry.keep,
           entry.now,
-          () => entry.content,
         );
         const after = await handle.store.loadRun(tenant, run.submission.id);
         const req = await handle.store.loadRequest(tenant, run.submission.id);
@@ -348,8 +393,8 @@ export function runRunStoreConformance(
           if (forgot || after?.forgotten !== entry.forgotten) {
             problems.push(`forget ${index}: expected no-op, got forgot=${forgot} forgotten=${String(after?.forgotten)}`);
           }
-        } else if (!forgot || after?.forgotten !== entry.writes || req !== null) {
-          problems.push(`forget ${index}: expected forgotten=${entry.writes} + request deleted, got forgot=${forgot} forgotten=${String(after?.forgotten)} req=${String(req)}`);
+        } else if (!forgot || after?.forgotten !== digest || req !== null) {
+          problems.push(`forget ${index}: expected forgotten=${digest} + request deleted, got forgot=${forgot} forgotten=${String(after?.forgotten)} req=${String(req)}`);
         }
       }
       expect(problems).toEqual([]);
@@ -357,6 +402,8 @@ export function runRunStoreConformance(
 
     it('commits runs + RowCheck + RowChange + extension_places + mail atomically and rolls back completely on conflict', async () => {
       const tenant = tenantId('run-atomic-commit');
+      const installation = installationId('installation-atomic');
+      await register(tenant, installation);
       // 1. Seed a checked row (`bot/b1`) at revision 1 and verify absence check (`bot.rule/r1` = null).
       await writeExtensionRows(handle.store, tenant, [], [
         {
@@ -369,8 +416,8 @@ export function runRunStoreConformance(
         },
       ]);
 
-      // 2. Submit a run joined with a RowCheck (rev 1 + absent rule), RowChange (places + wake), and RowMail in ONE commit.
-      const submission = { ...table.submission, id: runId('atomic-run-1') };
+      // 2. Submit a run joined with a RowCheck (rev 1 + absent rule), and RowChange (places + wake) in ONE commit.
+      const submission = { ...table.submission, installation, id: runId('atomic-run-1') };
       const applied = await submitRunStep(handle.store, tenant, submission, 'payload-1', 100n, {
         join: () => ({
           checks: [
@@ -390,12 +437,6 @@ export function runRunStoreConformance(
               wake: 900n,
             },
           ],
-          mail: {
-            installation: submission.installation,
-            messageId: 'mail-atomic-1',
-            kind: 'row',
-            body: encodeEnvelope(createEnvelope('task.cancel', { reason: 'atomic-mail' }, { taskId: 'atomic-run-1.1', seq: 1 })),
-          },
         }),
       });
       expect(applied).toBe('committed');
@@ -408,7 +449,7 @@ export function runRunStoreConformance(
       await writeExtensionRows(handle.store, tenant, [], [
         { area: 'bot', key: 'b1', expected: 1, body: JSON.stringify({ standing: 'paused' }), places: [], wake: null },
       ]);
-      const conflictSub = { ...table.submission, id: runId('atomic-run-conflict') };
+      const conflictSub = { ...table.submission, installation, id: runId('atomic-run-conflict') };
       await expect(handle.store.commit(tenant, {
         runs: [{
           key: runQueueKey(conflictSub),
@@ -434,10 +475,8 @@ export function runRunStoreConformance(
         checks: [{ area: 'bot', key: 'b1', revision: 1 }],
         rows: [{ area: 'bot.thread', key: 't-should-rollback', expected: null, body: '{}' }],
         mail: {
-          installation: conflictSub.installation,
-          messageId: 'mail-should-rollback',
-          kind: 'row',
-          body: '{}',
+          installation,
+          mail: { area: 'bot.thread', key: 't-should-rollback', version: 'v1' },
         },
       })).rejects.toBeInstanceOf(StoreConflictError);
 
@@ -446,6 +485,10 @@ export function runRunStoreConformance(
       expect(await handle.store.loadRequest(tenant, conflictSub.id)).toBeNull();
       expect((await handle.store.loadQueue(tenant, runQueueKey(conflictSub)))?.revision).toBe(1);
       expect(await handle.store.loadRow(tenant, 'bot.thread', 't-should-rollback')).toBeNull();
+      expect(await told(tenant, installation)).toEqual([
+        { type: 'offer', attempt: 'atomic-run-1.1', agent: submission.agent },
+      ]);
+      expect(await handle.store.lastSeq(tenant, installation)).toBe(1);
 
       // 4. Absence RowCheck (`revision: null`) fails closed once a row exists.
       await writeExtensionRows(handle.store, tenant, [], [
@@ -483,6 +526,132 @@ export function runRunStoreConformance(
           { area: 'bot', key: 'bad\0key', expected: null, body: '{}' },
         ]),
       ).rejects.toBeInstanceOf(StoreNulByteError);
+    });
+
+    it('numbers the messages of an installation and keeps the numbers when messages go', async () => {
+      const tenant = tenantId('run-mail');
+      const installation = installationId('installation-mail');
+      await register(tenant, installation);
+      const submission = { ...table.submission, installation, id: runId('mail-run') };
+      const attempt = attemptId('mail-run.1');
+      const row = (key: string) => ({ area: 'homes', key, expected: null, body: '{}' });
+      const all = async () => (await handle.store.deliveries(tenant, installation, 0, 100));
+
+      expect(await handle.store.lastSeq(tenant, installation)).toBe(0);
+      await tellExtensionRow(handle.store, tenant, installation, row('first'), { version: 'v1' });
+      await submitRunStep(handle.store, tenant, submission, 'request', 100n);
+      await tellExtensionRow(handle.store, tenant, installation, row('of-run'), { version: 'v2', attempt });
+      await tellExtensionRow(handle.store, tenant, installation, row('last'), { version: 'v3' });
+      const messages: readonly Delivery[] = [
+        { seq: 1, mail: { kind: 'row', area: 'homes', key: 'first', version: 'v1' } },
+        { seq: 2, mail: { kind: 'attempt', message: { type: 'offer', attempt, agent: submission.agent } } },
+        { seq: 3, mail: { kind: 'row', area: 'homes', key: 'of-run', version: 'v2', attempt } },
+        { seq: 4, mail: { kind: 'row', area: 'homes', key: 'last', version: 'v3' } },
+      ];
+      expect(await all()).toEqual(messages);
+      expect(await handle.store.deliveries(tenant, installation, 1, 2)).toEqual(messages.slice(1, 3));
+      expect(await handle.store.deliveries(tenant, installationId('installation-other'), 0, 100)).toEqual([]);
+
+      // What is about an attempt stays after the acknowledgement, because the device may ask for it again.
+      await handle.store.dropAcknowledged(tenant, installation, 3);
+      expect(await all()).toEqual(messages.slice(1));
+
+      expect(await executeRunStep(handle.store, tenant, submission.id, { type: 'cancel', reason: 'owner' }, 200n)).toBe('committed');
+      await reportRunStep(handle.store, tenant, attempt, { type: 'settle', by: installation, executor: null, report: { kind: 'cancelled' } }, 300n);
+      expect(await forgetRunStep(handle.store, tenant, submission.id, 604_800_000n, 604_800_300n)).toBe(true);
+      expect(await all()).toEqual(messages.slice(3));
+      expect(await handle.store.lastSeq(tenant, installation)).toBe(5);
+    });
+
+    it('refuses new work for an installation that is not registered', async () => {
+      const tenant = tenantId('run-unregistered');
+      const installation = installationId('installation-unregistered');
+      const submission = { ...table.submission, installation, id: runId('unregistered-run') };
+      await expect(submitRunStep(handle.store, tenant, submission, 'request', 100n)).rejects.toBeInstanceOf(StoreNotRegisteredError);
+      expect(await handle.store.loadRun(tenant, submission.id)).toBeNull();
+      expect(await handle.store.loadQueue(tenant, runQueueKey(submission))).toBeNull();
+      await expect(
+        tellExtensionRow(handle.store, tenant, installation, { area: 'homes', key: 'h', expected: null, body: '{}' }, { version: 'v1' }),
+      ).rejects.toBeInstanceOf(StoreNotRegisteredError);
+      expect(await handle.store.loadRow(tenant, 'homes', 'h')).toBeNull();
+      expect(await handle.store.lastSeq(tenant, installation)).toBe(0);
+    });
+
+    it('writes nothing when a join refuses the step', async () => {
+      const tenant = tenantId('run-join-refused');
+      const installation = installationId('installation-join-refused');
+      await register(tenant, installation);
+      const submission = { ...table.submission, installation, id: runId('refused-run') };
+      const refused = await submitRunStep(handle.store, tenant, submission, 'request', 100n, {
+        join: () => { throw new JoinRefusedError('not_ready'); },
+      }).catch((error: unknown) => error);
+      expect(refused).toBeInstanceOf(JoinRefusedError);
+      expect((refused as JoinRefusedError).refusal).toBe('not_ready');
+      expect(await handle.store.loadRun(tenant, submission.id)).toBeNull();
+      expect(await handle.store.lastSeq(tenant, installation)).toBe(0);
+    });
+
+    it('keeps a revoked device until its runs are closed', async () => {
+      const tenant = tenantId('run-revocation');
+      const installation = installationId('installation-revoked');
+      await register(tenant, installation);
+      const holder = { ...table.submission, installation, id: runId('holder-run') };
+      const queued = { ...table.submission, installation, id: runId('queued-run') };
+      await submitRunStep(handle.store, tenant, holder, 'request', 100n);
+      await submitRunStep(handle.store, tenant, queued, 'request', 101n);
+      await tellExtensionRow(handle.store, tenant, installation, { area: 'homes', key: 'h', expected: null, body: '{}' }, { version: 'v1' });
+      await handle.devices.revoke(tenant, installation);
+
+      expect(await unfinished(tenant)).toEqual([{ tenant, installation, cause: 'device_revoked' }]);
+      expect(await handle.devices.get(tenant, installation)).toBeUndefined();
+      expect(await handle.devices.resolveByDeviceId(installation)).toBeUndefined();
+      expect(await handle.devices.list(tenant)).toEqual([]);
+      await expect(register(tenant, installation)).rejects.toBeInstanceOf(RevocationUnfinishedError);
+      await expect(
+        submitRunStep(handle.store, tenant, { ...table.submission, installation, id: runId('late-run') }, 'request', 102n),
+      ).rejects.toBeInstanceOf(StoreNotRegisteredError);
+
+      // The run that holds the queue comes last, so that ending the others starts nothing.
+      const closed: (string | null)[] = [];
+      for (let id = await handle.store.openRun(tenant, installation); id !== null; id = await handle.store.openRun(tenant, installation)) {
+        closed.push(id);
+        await executeRunStep(handle.store, tenant, id, { type: 'retire', cause: 'device_revoked' }, 103n);
+      }
+      expect(closed).toEqual([queued.id, holder.id]);
+
+      const [revocation] = await unfinished(tenant);
+      await handle.devices.forget(revocation!);
+      expect(await unfinished(tenant)).toEqual([]);
+      expect((await handle.store.deliveries(tenant, installation, 0, 100)).filter(({ mail }) => mail.kind === 'row')).toEqual([]);
+      expect(await register(tenant, installation)).toMatchObject({ outcome: 'registered' });
+
+      // Without an open run there is nothing to finish.
+      await handle.devices.revoke(tenant, installation);
+      expect(await unfinished(tenant)).toEqual([]);
+    });
+
+    it('tells the listeners of an installation and of a tenant about a commit', async () => {
+      const tenant = tenantId('run-news');
+      const installation = installationId('installation-news');
+      await register(tenant, installation);
+      const heard: string[] = [];
+      const listen = async (name: string, news: Promise<{ readonly arrived: Promise<void>; close(): void }>) => {
+        const opened = await news;
+        void opened.arrived.then(() => heard.push(name));
+        return opened;
+      };
+      const settled = () => new Promise((resolve) => { setTimeout(resolve, 0); });
+      await listen('installation', handle.store.listen(tenant, installation));
+      await listen('tenant', handle.store.listenTenant(tenant));
+      const other = await listen('other tenant', handle.store.listenTenant(tenantId('run-news-other')));
+
+      await writeExtensionRows(handle.store, tenant, [], [{ area: 'bot', key: 'b', expected: null, body: '{}' }]);
+      await settled();
+      expect(heard).toEqual(['tenant']);
+      await submitRunStep(handle.store, tenant, { ...table.submission, installation, id: runId('news-run') }, 'request', 100n);
+      await settled();
+      expect(heard).toEqual(['tenant', 'installation']);
+      other.close();
     });
   });
 }

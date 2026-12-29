@@ -42,11 +42,13 @@ export type {
 export type { StorageReservation, TenantStorageEntitlement } from './quota.js';
 export type { RateLimiterOptions } from './rate-limiter.js';
 export {
+  JoinRefusedError,
   NEWEST_FIRST,
   RunNotFoundError,
   RunRefusedError,
   RunStoreError,
   StoreConflictError,
+  StoreNotRegisteredError,
   StoreNulByteError,
   applyRunStep,
   executeRunStep,
@@ -59,16 +61,18 @@ export {
 export type {
   Applied,
   Commit,
+  Delivery,
   Due,
   ExtensionRowStore,
   Joined,
   Mail,
+  News,
   Place,
   RowChange,
   RowCheck,
   RowKey,
+  RowMail,
   RunChange,
-  RunMailboxEncoder,
   RunStore,
   Scope,
   Step,
@@ -78,6 +82,7 @@ export type {
 export type { ByokServerStorage, StoreCompatibility, StoreCompatibilityVerdict } from './store-compatibility.js';
 export type { Clock, CoreStores } from './stores.js';
 export { createInProcessMailboxWake } from './stores/in-process-wake.js';
+export { RevocationUnfinishedError } from './stores/ports.js';
 export type {
   AgentEgressRecord,
   BlobContentProxy,
@@ -93,6 +98,7 @@ export type {
   PairingEnrollmentResult,
   RequestReceipt,
   RequestReceiptStore,
+  Revocation,
   SteerRefusalRecord,
   TaskAbandonCause,
   TaskAttempt,

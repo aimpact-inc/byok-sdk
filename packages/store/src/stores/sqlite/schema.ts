@@ -165,6 +165,26 @@ CREATE TABLE IF NOT EXISTS actions (
 CREATE INDEX waking_actions ON actions (wake, tenant_id, key) WHERE wake IS NOT NULL;
 `;
 
+/** What each installation still has to be told, as references, and the last sequence number that it got. */
+const DELIVERY_TABLES_SCHEMA = `
+CREATE TABLE mailbox (
+  tenant_id TEXT NOT NULL,
+  installation TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  attempt TEXT,
+  body TEXT NOT NULL,
+  PRIMARY KEY (tenant_id, installation, seq)
+);
+CREATE INDEX messages_of_attempts ON mailbox (tenant_id, attempt) WHERE attempt IS NOT NULL;
+CREATE INDEX messages_without_attempt ON mailbox (tenant_id, installation, seq) WHERE attempt IS NULL;
+CREATE TABLE streams (
+  tenant_id TEXT NOT NULL,
+  installation TEXT NOT NULL,
+  last_seq INTEGER NOT NULL,
+  PRIMARY KEY (tenant_id, installation)
+);
+`;
+
 const TASK_ATTEMPT_INDEXES = `
 CREATE INDEX task_attempt_status_idx ON task_attempt (tenant_id, status, cancellation_requested_at, task_id);
 CREATE INDEX task_attempt_archive_idx ON task_attempt (tenant_id, archive_after, task_id) WHERE archived_at IS NULL;
@@ -172,12 +192,12 @@ CREATE INDEX task_attempt_unsettled_idx ON task_attempt (tenant_id, task_id) WHE
 `;
 
 /**
- * Every statement that creates schema 12, in order: the one source for a new
+ * Every statement that creates schema 13, in order: the one source for a new
  * store and for the format check. A change to any of them is a new schema
  * version, because the check compares each stored definition with these.
  */
 export const SCHEMA_DDL = [
-  SCHEMA, STEP4_TABLES_SCHEMA, RECEIPT_SCHEMA, DEVICE_SCHEMA, WAKE_SCHEMA,
+  SCHEMA, STEP4_TABLES_SCHEMA, DELIVERY_TABLES_SCHEMA, RECEIPT_SCHEMA, DEVICE_SCHEMA, WAKE_SCHEMA,
   STEER_REFUSAL_SCHEMA, PROOF_REQUEST_RECEIPT_SCHEMA, TASK_ATTEMPT_INDEXES,
 ];
 
@@ -188,7 +208,7 @@ function schemaObjects(db: DatabaseSync): Map<string, string> {
 }
 
 let currentSchema: Map<string, string> | undefined;
-/** Schema 12's objects, read once from a private in-memory database built by {@link SCHEMA_DDL}. */
+/** Schema 13's objects, read once from a private in-memory database built by {@link SCHEMA_DDL}. */
 function currentSchemaObjects(): Map<string, string> {
   if (currentSchema !== undefined) return currentSchema;
   const reference = new (loadSqliteModule().DatabaseSync)(':memory:');
@@ -203,8 +223,8 @@ function currentSchemaObjects(): Map<string, string> {
 
 /**
  * The store's format check, reading only: `'empty'` for a file that holds no
- * table yet, `'current'` for a file whose metadata names schema 12 and whose
- * tables, indexes and triggers are exactly schema 12's, by name and
+ * table yet, `'current'` for a file whose metadata names schema 13 and whose
+ * tables, indexes and triggers are exactly schema 13's, by name and
  * definition. Anything else throws `SqliteSchemaError`: an older or newer
  * version, or an object this build does not know, is `SQLITE_SCHEMA_UNSUPPORTED`;
  * a missing or changed object is `SQLITE_SCHEMA_INVALID`. Wire v8 starts on a

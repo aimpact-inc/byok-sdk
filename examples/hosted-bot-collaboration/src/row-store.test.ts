@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { type Submission, runQueueKey, submitRun, tenantId, runId, agentId, installationId } from '@byok-sdk/kernel';
-import { StoreConflictError } from '@byok-sdk/store';
+import { StoreConflictError, StoreNotRegisteredError } from '@byok-sdk/store';
 import { taskId } from '@byok-sdk/host';
 import { hash } from '@byok-sdk/kernel';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -157,9 +157,16 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
     expect(afterPlaces).toEqual(beforePlaces);
   });
 
-  it('commits runs + requests + queues + bot rows atomically via bot.start(..., { runChange }) and fails closed on undeliverable mail (GK4B-004)', async () => {
+  it('commits runs + requests + queues + bot rows atomically via bot.start(..., { runChange }) and refuses a run for a device that is not registered', async () => {
     const { bot, runs } = opened!.store.rowStore();
     const t = tenantId(`pg-runs-link-${randomUUID()}`);
+    // The collaboration schema has no device or message tables of its own.
+    const schema = opened!.store.schema;
+    await opened!.pool.query(`
+      CREATE TABLE ${schema}.device (tenant_id text, device_id text, revoked boolean);
+      CREATE TABLE ${schema}.streams (tenant_id text, installation text, last_seq bigint, PRIMARY KEY (tenant_id, installation));
+      CREATE TABLE ${schema}.mailbox (tenant_id text, installation text, seq bigint, attempt text, body text);
+    `);
     await bot.createBot(t, { botId: 'b1', mainThreadId: 'm1', now: 1_000 });
     await bot.openThread(t, { botId: 'b1', threadId: 'w1', title: 'Work', origin: { kind: 'owner' }, now: 1_001 });
     await bot.send(t, { threadId: 'w1', turnId: 't1', messageId: 'm1', sender: 'owner', text: 'run linked', now: 1_010 });
@@ -172,7 +179,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
       wait: 60_000n,
       retry: { delays: [], failures: false },
     };
-    // 1. GK4B-004: An immediate offer produces RunMessage[] while deliverMailbox is disabled -> fails closed with 0 partial writes!
+    // 1. The device is not registered: nothing is written, neither the run nor the thread.
     const immediateDecision = submitRun(submission, { holder: null, last: 0n }, 1_011n);
     if (immediateDecision.decision !== 'commit') throw new Error('expected commit');
     await expect(bot.start(t, {
@@ -189,11 +196,12 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
         expectedAttempt: null,
         request: '{"turn":"t1"}',
       },
-    })).rejects.toThrow(/deliverMailbox is disabled/i);
+    })).rejects.toBeInstanceOf(StoreNotRegisteredError);
     expect(await runs.loadRun(t, runId('run-linked-1'))).toBeNull();
     expect((await bot.loadThread(t, 'w1'))!.value.running).toBeNull();
 
-    // 2. A queued run (holder already busy -> messages: []) commits atomically into runs + requests + queues + extension_rows!
+    // 2. For a registered device a queued run commits atomically into runs + requests + queues + extension_rows!
+    await opened!.pool.query(`INSERT INTO ${schema}.device VALUES ($1, 'dev1', false)`, [t]);
     const queuedDecision = submitRun(submission, { holder: runId('busy-run'), last: 1n }, 1_011n);
     if (queuedDecision.decision !== 'commit') throw new Error('expected queued commit');
     await bot.start(t, {

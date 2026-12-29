@@ -43,7 +43,6 @@ import { type ByokCloud, type EnqueuedOffer, createByokCloud } from './cloud.js'
 import { INBOUND_REFUSAL_REASONS, type InboundRefusalReason } from './inbound.js';
 import {
   type TerminalResult,
-  encodeCanonicalRunMailbox,
   parseCanonicalTerminalReceipt,
 } from './terminal-result.js';
 import { TASK_STATES, type TaskState } from '@byok-sdk/kernel';
@@ -448,7 +447,6 @@ export function createByokServer(opts: CreateByokServerOptions): ByokServer {
     blobContentPath: byokBlobContentPath,
     deviceDigest: pairDeviceDigest,
     parseTerminalReceipt: parseCanonicalTerminalReceipt,
-    mailboxEncoder: encodeCanonicalRunMailbox,
     ...(opts.rateLimit === undefined ? {} : { rateLimit: opts.rateLimit }),
     presenceTtlMs,
     ...(opts.wake === undefined ? {} : { wake: opts.wake }),

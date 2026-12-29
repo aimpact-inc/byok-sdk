@@ -1,5 +1,4 @@
 import type { TenantId } from '@byok-sdk/kernel';
-import type { RunMailboxEncoder } from '../../run-store.js';
 import type { Clock, CoreStores } from '../../stores.js';
 import type { TerminalReceiptParser } from '../../attempt-report.js';
 import { BLOB_URL_TTL_MS } from '../../blob-url-ttl.js';
@@ -44,9 +43,8 @@ import { SqliteWakeStore } from './wakes.js';
 export { SqliteExtensionRowStore, checkRowInTx, countPlacesFromDb, loadRowFromDb, loadRowsFromDb, putRowInTx, readPlacesFromDb, readWakingRowsFromDb } from './extension-rows.js';
 export type { ExtensionRowMetrics, SqliteRowRunner } from './extension-rows.js';
 export { SqliteRunStore } from './runs.js';
-export type { SqliteRunStoreOptions } from './runs.js';
 
-const SQLITE_SCHEMA_VERSION = '12';
+const SQLITE_SCHEMA_VERSION = '13';
 /** Matches the current wire major; pinned to `PROTOCOL_VERSION` by `mailbox-protocol.test.ts` and injected by Host. */
 const SQLITE_WIRE_EPOCH = 9;
 
@@ -100,7 +98,6 @@ export function createSqliteEmbeddedStores(
     readonly blobContentPath?: (blobId: string) => string;
     readonly deviceDigest?: DeviceDigestFn;
     readonly parseTerminalReceipt?: TerminalReceiptParser;
-    readonly mailboxEncoder?: RunMailboxEncoder;
   },
 ): SqliteEmbeddedStores {
   const coordinator = new SqliteCoordinator(
@@ -179,13 +176,7 @@ export function createSqliteEmbeddedStores(
       deleteAgentMessageDraft: (tenant, taskId) => deleteAgentMessageDraft(agentMessageDraft, tenant, taskId),
     }),
   };
-  const runs = new SqliteRunStore(coordinator, {
-    clock: dependencies.clock,
-    deliverMailbox: true,
-    ...(dependencies.mailboxEncoder === undefined ? {} : { mailboxEncoder: dependencies.mailboxEncoder }),
-    requireRegisteredDevice: true,
-  });
-  const extensionRows = new SqliteExtensionRowStore(coordinator);
+  const runs = new SqliteRunStore(coordinator);
   return {
     core,
     cloud,
@@ -194,7 +185,7 @@ export function createSqliteEmbeddedStores(
     proofReceiptAuthority: new SqliteProofReceiptRetentionAuthority(coordinator),
     taskEventsWake: coordinator.taskEventsWake,
     runs,
-    extensionRows,
+    extensionRows: runs,
     wakes: tenant => new SqliteWakeStore(coordinator, tenant),
     close: () => coordinator.close(),
   };

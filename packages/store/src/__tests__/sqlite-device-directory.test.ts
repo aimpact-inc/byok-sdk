@@ -89,7 +89,7 @@ describe('SQLite durable device authority', () => {
     const path = database(); await open(path).close();
     const old = new DatabaseSync(path);
     old.prepare("UPDATE byok_sqlite_meta SET value = ? WHERE key = 'schema_version'").run(version); old.close();
-    expect(() => open(path)).toThrow(expect.objectContaining({ code: 'SQLITE_SCHEMA_UNSUPPORTED', foundVersion: version, requiredVersion: '12' }));
+    expect(() => open(path)).toThrow(expect.objectContaining({ code: 'SQLITE_SCHEMA_UNSUPPORTED', foundVersion: version, requiredVersion: '13' }));
     expect(() => open(path)).toThrow('start on a new database');
     const read = new DatabaseSync(path, { readOnly: true });
     expect(read.prepare("SELECT value FROM byok_sqlite_meta WHERE key = 'schema_version'").get()?.value).toBe(version);
@@ -158,7 +158,7 @@ describe('SQLite durable device authority', () => {
   ])('refuses a current file holding an unknown %s, which a newer build wrote', async (_kind, ddl) => {
     const path = database(); await open(path).close();
     const edit = new DatabaseSync(path); edit.exec(ddl); edit.close();
-    expect(() => open(path)).toThrow(expect.objectContaining({ code: 'SQLITE_SCHEMA_UNSUPPORTED', foundVersion: '12' }));
+    expect(() => open(path)).toThrow(expect.objectContaining({ code: 'SQLITE_SCHEMA_UNSUPPORTED', foundVersion: '13' }));
   });
 
   it('rejects unknown versions and malformed old databases without marking them migrated', async () => {

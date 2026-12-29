@@ -1,5 +1,4 @@
 import type { Report } from '@byok-sdk/kernel';
-import type { RunMailboxEncoder } from '@byok-sdk/store';
 import {
   type AgentRef,
   type BlobRef,
@@ -8,21 +7,18 @@ import {
   type TaskDeclineCodeReading,
   type TaskFailPayload,
   type TaskFailureReading,
-  type TaskOfferPayload,
   type TerminalAgentHomeMemoryChange,
   type TerminalAgentHomeProjection,
   type TerminalInferenceUsage,
   type TerminalPreparedObservation,
   type TerminalResidentMemoryOverLimit,
-  createEnvelope,
   decodeEnvelope,
   encodeEnvelope,
 } from '@byok-sdk/wire';
-import { TaskOfferPayloadSchema, readDeclineCode, readTaskFailure } from '@byok-sdk/wire/internal';
+import { readDeclineCode, readTaskFailure } from '@byok-sdk/wire/internal';
 import { type ParsedTerminalReceipt } from '@byok-sdk/store';
 import { stableJson } from '@byok-sdk/store/internal';
 import { ByokCloudError } from '@byok-sdk/store';
-import { hashOfferBytes, taskOfferMessageId } from './offer-identity.js';
 import { assertTaskContentPresent } from '@byok-sdk/store/internal';
 import type { RequestReceipt } from '@byok-sdk/store';
 
@@ -429,83 +425,3 @@ export function projectTerminalResult(taskId: string, receipt: RequestReceipt, c
       );
   }
 }
-
-function buildCanonicalOfferPayload(agent: string, requestBody: string | null): TaskOfferPayload {
-  if (requestBody !== null) {
-    try {
-      const parsed: unknown = JSON.parse(requestBody);
-      const checked = TaskOfferPayloadSchema.safeParse(parsed);
-      if (checked.success) return checked.data;
-    } catch {
-      // Non-JSON opaque request body falls through to minimal valid current-protocol offer payload.
-    }
-  }
-  return {
-    instruction: requestBody ?? '',
-    agentRef: { agentId: agent, profileRevision: 'v1' },
-    session: { mode: 'fresh' },
-    target: { lane: 'auto' },
-    terminalProjection: { mode: 'none' },
-    egressPolicy: {
-      policyRevision: 'run-default',
-      activity: { delivery: 'latest-value', maxCoalesceMs: 1_000, maxEventBytes: 65_536 },
-      reliable: { maxPendingEventsPerAgent: 64, maxPendingBytesPerAgent: 262_144, maxPendingBytesPerTenant: 1_048_576 },
-      transfers: { workspace: 'disabled', transcript: 'disabled', artifact: 'disabled' },
-    },
-  };
-}
-
-/**
- * Single source of truth for encoding kernel `Message` (`offer`/`cancel`) and stamping `RunMail`
- * into current-protocol wire envelopes, injected from the host layer into SQLite and Postgres `RunStore`s.
- */
-export const encodeCanonicalRunMailbox: RunMailboxEncoder = Object.freeze<RunMailboxEncoder>({
-  encodeMessage({ id, ts, seq, message, requestBody }) {
-    const body = message.type === 'cancel'
-      ? encodeEnvelope(createEnvelope('task.cancel', { reason: message.reason }, { id, ts, taskId: message.attempt, seq }))
-      : encodeEnvelope(
-          createEnvelope(
-            'task.offer',
-            buildCanonicalOfferPayload(message.agent, requestBody),
-            { id, ts, taskId: message.attempt, seq },
-          ),
-        );
-    decodeEnvelope(body);
-    return body;
-  },
-  async prepareOffer({ tenant, installation, ts, message, requestBody }) {
-    const payload = buildCanonicalOfferPayload(message.agent, requestBody);
-    const agentRef = { agentId: payload.agentRef.agentId, profileRevision: payload.agentRef.profileRevision };
-    const messageId = await taskOfferMessageId(tenant, message.attempt, installation, agentRef, hashOfferBytes);
-    const offerReceipt = {
-      key: `task-offer:${messageId}`,
-      body: JSON.stringify({
-        deviceId: installation,
-        type: 'task.offer',
-        delivery: 'atomic',
-        payload,
-      }),
-    };
-    return {
-      messageId,
-      agentRef,
-      offerReceipt,
-      encodeAtSeq(seq: number): string {
-        const body = encodeEnvelope(
-          createEnvelope('task.offer', payload, { id: messageId, ts, taskId: message.attempt, seq }),
-        );
-        decodeEnvelope(body);
-        return body;
-      },
-    };
-  },
-  offerMessageId({ tenant, installation, taskId, agentRef }) {
-    return taskOfferMessageId(tenant, taskId, installation, agentRef, hashOfferBytes);
-  },
-  stampMail(body, seq) {
-    const parsed = decodeEnvelope(body);
-    const next = parsed.seq === seq ? body : encodeEnvelope({ ...parsed, seq } as Parameters<typeof encodeEnvelope>[0]);
-    decodeEnvelope(next);
-    return next;
-  },
-});

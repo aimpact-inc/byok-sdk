@@ -2,7 +2,6 @@ import { type TenantId, tenantId } from '@byok-sdk/kernel';
 import type { DeviceAssertionReplayAuthority } from '../device-assertion-replay.js';
 import type { MailboxStore } from '../mailbox.js';
 import type { PresenceStore } from '../presence.js';
-import type { RunMailboxEncoder } from '../run-store.js';
 import type { Clock, CoreStores } from '../stores.js';
 import type { TerminalReceiptParser } from '../attempt-report.js';
 import type { CloudCrypto } from '../crypto/port.js';
@@ -98,7 +97,6 @@ export interface FacadeStoreOptions {
   readonly blobContentPath?: (blobId: string) => string;
   readonly deviceDigest?: DeviceDigestFn;
   readonly parseTerminalReceipt?: TerminalReceiptParser;
-  readonly mailboxEncoder?: RunMailboxEncoder;
   readonly rateLimit?: RateLimiterOptions;
   /** One TTL for heartbeat and authenticated transport observations. */
   readonly presenceTtlMs: number;
@@ -120,7 +118,6 @@ export function composeFacadeStores(options: FacadeStoreOptions): FacadeStoreCom
       ...(options.blobContentPath === undefined ? {} : { blobContentPath: options.blobContentPath }),
       ...(options.deviceDigest === undefined ? {} : { deviceDigest: options.deviceDigest }),
       ...(options.parseTerminalReceipt === undefined ? {} : { parseTerminalReceipt: options.parseTerminalReceipt }),
-      ...(options.mailboxEncoder === undefined ? {} : { mailboxEncoder: options.mailboxEncoder }),
     },
   );
   const { core, cloud: stores, embeddedBlobs, blobContentProxy } = sqlite;

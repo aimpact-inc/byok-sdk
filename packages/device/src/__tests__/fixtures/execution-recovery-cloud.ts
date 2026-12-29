@@ -219,6 +219,13 @@ class SqliteFixtureDevices implements DeviceDirectory {
     await ownerWrite(() => db.prepare('DELETE FROM fixture_device WHERE tenant_id = ? AND device_id = ?').run(owner, deviceId));
   }
 
+  /** The fixture stores no runs, so a revocation is finished at once. */
+  async revocations(): Promise<readonly []> {
+    return [];
+  }
+
+  async forget(): Promise<void> {}
+
   async list(owner: TenantId): Promise<readonly DeviceRecord[]> {
     return ownerWrite(() => (db.prepare('SELECT * FROM fixture_device WHERE tenant_id = ? ORDER BY device_id').all(owner) as Record<string, unknown>[])
       .map((row) => deviceFromRow(row)!));

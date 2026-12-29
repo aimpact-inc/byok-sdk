@@ -144,7 +144,7 @@ export async function abandonTask(
     ? [task.device_id]
     : [task.device_id, task.owner_device_id];
   const registered = await client.query<{ device_id: string }>(
-    'SELECT device_id FROM device WHERE tenant_id = $1 AND device_id = ANY($2::text[])',
+    'SELECT device_id FROM device WHERE tenant_id = $1 AND device_id = ANY($2::text[]) AND NOT revoked',
     [tenant, candidates],
   );
   const live = new Set(registered.rows.map((row) => row.device_id));

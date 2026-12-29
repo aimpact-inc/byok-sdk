@@ -1,4 +1,4 @@
-import type { TenantId } from '@byok-sdk/kernel';
+import type { InstallationId, TenantId } from '@byok-sdk/kernel';
 import {
   PRESENCE_LEVELS,
   type PresenceStore,
@@ -7,6 +7,10 @@ import {
 } from '../../presence.js';
 import type { Clock } from '../../stores.js';
 import type { TerminalReceiptParser } from '../../attempt-report.js';
+import {
+  type Revocation,
+  RevocationUnfinishedError,
+} from '../ports.js';
 import type {
   DeviceDirectory,
   DeviceRecord,
@@ -52,10 +56,12 @@ CREATE TABLE device_directory (
   proof_key_epoch INTEGER NOT NULL CHECK (proof_key_epoch >= 0),
   capabilities_json TEXT,
   harnesses_json TEXT,
+  revoked TEXT,
   PRIMARY KEY (tenant_id, device_id)
 );
 CREATE UNIQUE INDEX device_directory_machine
-  ON device_directory (tenant_id, product_id, machine_id) WHERE machine_id IS NOT NULL;
+  ON device_directory (tenant_id, product_id, machine_id) WHERE machine_id IS NOT NULL AND revoked IS NULL;
+CREATE INDEX device_directory_revoked ON device_directory (tenant_id, device_id) WHERE revoked IS NOT NULL;
 `;
 
 interface Coordinator {
@@ -110,9 +116,40 @@ type RegisterOutcome =
 
 /** The machine's current device id in (tenant, product); `device_directory_machine` keeps it to at most one. */
 function currentMachineDevice(db: DatabaseSync, tenant: TenantId, productId: string, machineId: string): string | null {
-  const row = db.prepare('SELECT device_id FROM device_directory WHERE tenant_id = ? AND product_id = ? AND machine_id = ?')
+  const row = db.prepare('SELECT device_id FROM device_directory WHERE tenant_id = ? AND product_id = ? AND machine_id = ? AND revoked IS NULL')
     .get(tenant, productId, machineId);
   return row === undefined ? null : requiredString(row, 'device_id');
+}
+
+/**
+ * Ends the access of a registered device. Its row stays with the cause while it has an open run, and
+ * goes otherwise. No run can start after this transaction, because each one checks the row.
+ */
+function endRegistration(db: DatabaseSync, tenant: TenantId, deviceId: string, cause: string): boolean {
+  const open = db.prepare(
+    `SELECT 1 FROM runs WHERE tenant_id = ?1 AND installation = ?2 AND queued_at IS NOT NULL
+     UNION ALL SELECT 1 FROM queues WHERE tenant_id = ?1 AND installation = ?2 AND holder IS NOT NULL LIMIT 1`,
+  ).get(tenant, deviceId) !== undefined;
+  if (!open) return removeDevice(db, tenant, deviceId, 'revoked IS NULL');
+  return Number(db.prepare(
+    'UPDATE device_directory SET revoked = ? WHERE tenant_id = ? AND device_id = ? AND revoked IS NULL',
+  ).run(cause, tenant, deviceId).changes) === 1;
+}
+
+function removeDevice(db: DatabaseSync, tenant: TenantId, deviceId: string, state: 'revoked IS NULL' | 'revoked IS NOT NULL'): boolean {
+  const removed = db.prepare(`DELETE FROM device_directory WHERE tenant_id = ? AND device_id = ? AND ${state}`)
+    .run(tenant, deviceId);
+  if (Number(removed.changes) !== 1) return false;
+  db.prepare('DELETE FROM mailbox WHERE tenant_id = ? AND installation = ? AND attempt IS NULL').run(tenant, deviceId);
+  return true;
+}
+
+function toRevocation(row: Row): Revocation {
+  return {
+    tenant: requiredString(row, 'tenant_id') as TenantId,
+    installation: requiredString(row, 'device_id') as InstallationId,
+    cause: requiredString(row, 'revoked'),
+  };
 }
 
 /**
@@ -150,21 +187,22 @@ export class SqliteDeviceDirectory implements DeviceDirectory {
     const outcome = await this.coordinator.transaction(async (db): Promise<RegisterOutcome> => {
       // Global device IDs resolve a tenant before authentication. A collision must
       // fail rather than replacing another tenant's authentication authority.
-      const owner = db.prepare('SELECT tenant_id FROM device_directory WHERE device_id = ?').get(input.deviceId);
+      const owner = db.prepare('SELECT tenant_id, device_id, revoked FROM device_directory WHERE device_id = ?').get(input.deviceId);
       if (owner !== undefined && owner.tenant_id !== tenant) throw new Error('Device ID already belongs to another tenant');
-      let superseded: readonly { device_id: string }[] = [];
+      if (owner !== undefined && owner.revoked !== null) throw new RevocationUnfinishedError(toRevocation(owner));
+      let superseded: readonly string[] = [];
       if (machineId !== undefined) {
         const current = currentMachineDevice(db, tenant, input.productId, machineId);
         const currentDeviceDigest = current === null
           ? null
           : await this.#deviceDigest({ tenantId: tenant, productId: input.productId, deviceId: current });
         if (currentDeviceDigest !== input.expectedDeviceDigest) return { kind: 'conflict', currentDeviceDigest };
-        superseded = db.prepare(
-          'DELETE FROM device_directory WHERE tenant_id = ? AND product_id = ? AND machine_id = ? AND device_id <> ? RETURNING device_id',
-        ).all(tenant, input.productId, machineId, input.deviceId) as unknown as { device_id: string }[];
-        const now = this.clock.now().toISOString();
-        const parser = input.parseTerminalReceipt ?? this.#parseTerminalReceipt;
-        for (const row of superseded) retireDevice(db, tenant, row.device_id, 'device_superseded', now, parser);
+        if (current !== null && current !== input.deviceId) {
+          endRegistration(db, tenant, current, 'device_superseded');
+          retireDevice(db, tenant, current, 'device_superseded', this.clock.now().toISOString(),
+            input.parseTerminalReceipt ?? this.#parseTerminalReceipt);
+          superseded = [current];
+        }
       }
       db.prepare(`INSERT INTO device_directory
         (tenant_id, device_id, product_id, machine_id, device_name, device_public_key, proof_key_id, proof_key_epoch)
@@ -180,7 +218,7 @@ export class SqliteDeviceDirectory implements DeviceDirectory {
       return {
         kind: 'registered',
         record: fromRow(db.prepare('SELECT * FROM device_directory WHERE tenant_id = ? AND device_id = ?').get(tenant, input.deviceId)!),
-        superseded: superseded.map(row => row.device_id),
+        superseded,
       };
     }, async (result) => {
       if (result.kind !== 'registered') return;
@@ -192,7 +230,8 @@ export class SqliteDeviceDirectory implements DeviceDirectory {
 
   get(tenant: TenantId, deviceId: string): Promise<DeviceRecord | undefined> {
     return this.coordinator.run(db => {
-      const row = db.prepare('SELECT * FROM device_directory WHERE tenant_id = ? AND device_id = ?').get(tenant, deviceId);
+      const row = db.prepare('SELECT * FROM device_directory WHERE tenant_id = ? AND device_id = ? AND revoked IS NULL')
+        .get(tenant, deviceId);
       return row === undefined ? undefined : fromRow(row);
     });
   }
@@ -205,11 +244,22 @@ export class SqliteDeviceDirectory implements DeviceDirectory {
   ): Promise<void> {
     const parser = options?.parseTerminalReceipt ?? this.#parseTerminalReceipt;
     return this.coordinator.transactionSync(db => {
-      const removed = db.prepare('DELETE FROM device_directory WHERE tenant_id = ? AND device_id = ?').run(tenant, deviceId);
-      if (Number(removed.changes) === 1) {
+      if (endRegistration(db, tenant, deviceId, 'device_revoked')) {
         retireDevice(db, tenant, deviceId, 'device_revoked', this.clock.now().toISOString(), parser);
       }
     }, () => this.#deleteDeviceState(tenant, deviceId));
+  }
+
+  revocations(): Promise<readonly Revocation[]> {
+    return this.coordinator.run(db => db.prepare(
+      'SELECT tenant_id, device_id, revoked FROM device_directory WHERE revoked IS NOT NULL ORDER BY tenant_id, device_id',
+    ).all().map(toRevocation));
+  }
+
+  forget(revocation: Revocation): Promise<void> {
+    return this.coordinator.transaction(db => {
+      removeDevice(db, revocation.tenant, revocation.installation, 'revoked IS NOT NULL');
+    });
   }
 
   async #deleteDeviceState(tenant: TenantId, deviceId: string): Promise<void> {
@@ -219,13 +269,13 @@ export class SqliteDeviceDirectory implements DeviceDirectory {
   }
 
   list(tenant: TenantId): Promise<readonly DeviceRecord[]> {
-    return this.coordinator.run(db => db.prepare('SELECT * FROM device_directory WHERE tenant_id = ? ORDER BY device_id')
+    return this.coordinator.run(db => db.prepare('SELECT * FROM device_directory WHERE tenant_id = ? AND revoked IS NULL ORDER BY device_id')
       .all(tenant).map(fromRow));
   }
 
   resolveByDeviceId(deviceId: string): Promise<DeviceRecord | undefined> {
     return this.coordinator.run(db => {
-      const row = db.prepare('SELECT * FROM device_directory WHERE device_id = ?').get(deviceId);
+      const row = db.prepare('SELECT * FROM device_directory WHERE device_id = ? AND revoked IS NULL').get(deviceId);
       return row === undefined ? undefined : fromRow(row);
     });
   }
@@ -234,7 +284,8 @@ export class SqliteDeviceDirectory implements DeviceDirectory {
     readonly deviceId: string; readonly capabilities: readonly string[]; readonly harnesses?: DeviceHarnessList;
   }): Promise<DeviceRecord | undefined> {
     return this.coordinator.transaction(db => {
-      const row = db.prepare('SELECT * FROM device_directory WHERE tenant_id = ? AND device_id = ?').get(tenant, input.deviceId);
+      const row = db.prepare('SELECT * FROM device_directory WHERE tenant_id = ? AND device_id = ? AND revoked IS NULL')
+        .get(tenant, input.deviceId);
       if (row === undefined) return undefined;
       fromRow(row);
       const declaredCapabilities = capabilities(input.capabilities);

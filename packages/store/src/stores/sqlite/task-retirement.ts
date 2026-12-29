@@ -131,7 +131,8 @@ export function abandonTask(
     ? [task.deviceId]
     : [task.deviceId, task.ownerDeviceId];
   for (const deviceId of devices) {
-    if (db.prepare('SELECT 1 FROM device_directory WHERE tenant_id = ? AND device_id = ?').get(tenant, deviceId) !== undefined) continue;
+    if (db.prepare('SELECT 1 FROM device_directory WHERE tenant_id = ? AND device_id = ? AND revoked IS NULL')
+      .get(tenant, deviceId) !== undefined) continue;
     const rows = db.prepare(
       `SELECT seq, body FROM mailbox_message
        WHERE tenant_id = ? AND device_id = ? AND state = 'pending' AND instr(body, ?) > 0 ORDER BY seq`,

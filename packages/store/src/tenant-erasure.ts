@@ -51,6 +51,8 @@ export const TENANT_ERASURE_TABLES = [
   'requests',
   'runs',
   'queues',
+  'mailbox',
+  'streams',
   'actions',
   'agent_message_admission',
   'saas_host_execution_receipt',

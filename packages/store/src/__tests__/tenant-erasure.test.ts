@@ -313,6 +313,14 @@ async function seedEveryTenantTable(pool: Pool, tenant: TenantId, suffix: string
     [tenant, device],
   );
   await pool.query(
+    `INSERT INTO mailbox (tenant_id, installation, seq, body) VALUES ($1, $2, 1, '{}')`,
+    [tenant, device],
+  );
+  await pool.query(
+    `INSERT INTO streams (tenant_id, installation, last_seq) VALUES ($1, $2, 1)`,
+    [tenant, device],
+  );
+  await pool.query(
     `INSERT INTO extension_rows (tenant_id, area, key, revision, body)
      VALUES ($1, 'approvals', 'task', 1, '{}')`,
     [tenant],

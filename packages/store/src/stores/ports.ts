@@ -37,7 +37,7 @@ import { MAILBOX_STREAM_CLOSE_CAUSES } from '../mailbox.js';
  * because a composition backed by object storage physically cannot proxy
  * bytes (see the blobs section below).
  */
-import type { ContentHash, Report, TenantId } from '@byok-sdk/kernel';
+import type { ContentHash, InstallationId, Report, TenantId } from '@byok-sdk/kernel';
 import type { Refusal } from '@byok-sdk/kernel/attempt';
 import type { MailboxBody, MailboxMessage } from '../mailbox.js';
 import type { PresenceStore, TenantReadiness } from '../presence.js';
@@ -251,6 +251,27 @@ export type DeviceRegistrationResult =
  * Presence and nonces then expire by TTL; a recreated dedup entry stays until
  * the id is revoked again, which clears it (see `revoke`).
  */
+/** A device that lost its access while it still has open runs to be closed. */
+export interface Revocation {
+  readonly tenant: TenantId;
+  readonly installation: InstallationId;
+  readonly cause: string;
+}
+
+/** The device id is being revoked. Finish that first, see {@link DeviceDirectory.revocations}. */
+export class RevocationUnfinishedError extends Error {
+  constructor(readonly revocation: Revocation) {
+    super(`The revocation of device ${revocation.installation} is not finished`);
+    this.name = 'RevocationUnfinishedError';
+  }
+}
+
+/**
+ * A device that is revoked or superseded while it has an open run keeps its row with the cause, in
+ * the commit that ends its access. No reader finds such a row but {@link DeviceDirectory.revocations}.
+ * The Host closes the runs and then calls {@link DeviceDirectory.forget}. Without an open run the row
+ * goes at once.
+ */
 export interface DeviceDirectory {
   /**
    * Registers the device. With `input.machineId` set this ALSO deletes this tenant/product's prior rows carrying that same machine identity — one physical machine, one row — and retires each under `device_superseded`. In the same transaction it reopens the registered id's mailbox stream (`MailboxStore.reopenStream`), so a fresh grant for a retired id receives mail again.
@@ -300,6 +321,10 @@ export interface DeviceDirectory {
     tenant: TenantId,
     input: { readonly deviceId: string; readonly harnesses?: readonly StoredHarnessInfo[]; readonly capabilities: readonly string[] },
   ): Promise<DeviceRecord | undefined>;
+  /** Every revocation that {@link forget} has not finished, in all tenants. */
+  revocations(): Promise<readonly Revocation[]>;
+  /** Removes a revoked device and what it was still to be told about no run, after its runs were closed. */
+  forget(revocation: Revocation): Promise<void>;
   /** Pre-tenant. Two callers only: `POST /byok/challenge` and `POST /byok/token`. Never exposed through the tenant facade. */
   resolveByDeviceId(deviceId: string): Promise<DeviceRecord | undefined>;
 }

@@ -128,12 +128,16 @@ CREATE TABLE device (
   capabilities jsonb,
   machine_id text,
   harnesses jsonb,
+  revoked_cause text,
   PRIMARY KEY (tenant_id, device_id),
   CONSTRAINT device_device_id_key UNIQUE (device_id),
   CONSTRAINT device_capabilities_shape CHECK ((capabilities IS NULL) OR (jsonb_typeof(capabilities) = 'array'::text)),
   CONSTRAINT device_machine_id_shape CHECK ((machine_id IS NULL) OR (machine_id ~ '^[0-9a-f]{64}$'::text)),
-  CONSTRAINT device_proof_key_epoch_nonnegative CHECK (proof_key_epoch >= 0)
+  CONSTRAINT device_proof_key_epoch_nonnegative CHECK (proof_key_epoch >= 0),
+  CONSTRAINT device_revoked_with_cause CHECK (revoked = (revoked_cause IS NOT NULL))
 );
+
+CREATE INDEX device_revoked_idx ON device (tenant_id, device_id) WHERE revoked;
 
 CREATE UNIQUE INDEX device_active_machine_key
   ON device (tenant_id, product_id, machine_id) WHERE ((machine_id IS NOT NULL) AND (NOT revoked));
@@ -814,6 +818,29 @@ CREATE TABLE queues (
 
 CREATE INDEX held_queues
   ON queues (tenant_id, installation) WHERE (holder IS NOT NULL);
+
+-- What each installation still has to be told, as references, and the last sequence number that it got.
+CREATE TABLE mailbox (
+  tenant_id    text COLLATE "C" NOT NULL,
+  installation text COLLATE "C" NOT NULL,
+  seq          bigint NOT NULL,
+  attempt      text COLLATE "C",
+  body         text NOT NULL,
+  PRIMARY KEY (tenant_id, installation, seq)
+);
+
+CREATE INDEX messages_of_attempts
+  ON mailbox (tenant_id, attempt) WHERE (attempt IS NOT NULL);
+
+CREATE INDEX messages_without_attempt
+  ON mailbox (tenant_id, installation, seq) WHERE (attempt IS NULL);
+
+CREATE TABLE streams (
+  tenant_id    text COLLATE "C" NOT NULL,
+  installation text COLLATE "C" NOT NULL,
+  last_seq     bigint NOT NULL,
+  PRIMARY KEY (tenant_id, installation)
+);
 
 CREATE TABLE extension_rows (
   tenant_id text COLLATE "C" NOT NULL,

@@ -38,8 +38,7 @@ function openRowStore() {
   const metrics: ExtensionRowMetrics = { rowsRead: 0, rowsWritten: 0, placesRead: 0, placesWritten: 0, checksRun: 0 };
   const ledger = new HostLedger(dbPath, 'default-tenant', { rowMetrics: metrics });
   const ext = ledger.extensionRows;
-  const runStore = ledger.runs;
-  const store = new BotRowStore(ext, { runStore });
+  const store = new BotRowStore(ext);
   const resetMetrics = () => {
     metrics.rowsRead = 0;
     metrics.rowsWritten = 0;
@@ -51,7 +50,7 @@ function openRowStore() {
     const db = new DatabaseSync(dbPath);
     try { return fn(db); } finally { db.close(); }
   };
-  return { dir, dbPath, ledger, ext, runStore, store, metrics, resetMetrics, runDb, close: async () => ledger.close() };
+  return { dir, dbPath, ledger, ext, store, metrics, resetMetrics, runDb, close: async () => ledger.close() };
 }
 
 const DEFAULT_SETUP: RunSetup = {

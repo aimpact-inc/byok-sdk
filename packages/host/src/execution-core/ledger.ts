@@ -1,7 +1,6 @@
 import type { DatabaseSync, SQLInputValue, StatementSync } from 'node:sqlite';
 import { type TenantId, tenantId as makeTenantId } from '@byok-sdk/kernel';
 import {
-  type Commit,
   type Place,
   type RowChange,
   type RowCheck,
@@ -31,7 +30,6 @@ import {
   readPlacesFromDb,
   readWakingRowsFromDb,
 } from '@byok-sdk/store/sqlite';
-import { SqliteRunStore } from '@byok-sdk/store/sqlite';
 import { STEP4_TABLES_SCHEMA } from '@byok-sdk/store/sqlite';
 import {
   CompactVetoError,
@@ -708,7 +706,6 @@ export class HostLedger {
   /** Unified row-based extension store sharing this SQLite database. */
   readonly extensionRows: SqliteExtensionRowStore;
   /** Unified row-based Run + Queue + Extension store sharing this SQLite database. */
-  readonly runs: SqliteRunStore;
   readonly #tenantId: TenantId;
   #activeWriter = false;
 
@@ -832,11 +829,6 @@ export class HostLedger {
           serialize(() => this.#runSyncWrite(() => operation(this.db) as T)),
       };
       this.extensionRows = new SqliteExtensionRowStore(runner, this.metrics);
-      this.runs = new SqliteRunStore(runner, {
-        deliverMailbox: false,
-        requireRegisteredDevice: false,
-        ...(this.metrics === undefined ? {} : { metrics: this.metrics }),
-      });
     } catch (error) {
       this.db.close();
       throw error;
@@ -1570,11 +1562,6 @@ export class HostLedger {
     });
     if (addedProjection) this.#notifyOutboxListeners();
     return result;
-  }
-
-  /** Commits a {@link RunCommit} synchronously on this ledger database inside one `BEGIN IMMEDIATE` transaction. */
-  commitSync(commit: Commit): Promise<void> {
-    return this.runs.commit(this.#tenantId, commit);
   }
 
   #notifyOutboxListeners(): void {

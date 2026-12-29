@@ -19,7 +19,7 @@ import type { CloudStoreName } from './ports.js';
 export const CLOUD_PORT_METHODS: Readonly<Record<CloudStoreName, readonly string[]>> = {
   agentMessageDraft: ['apply', 'read', 'delete', 'sweepExpired'],
   approvals: ['awaitApproval', 'resolveLocal', 'decide', 'read'],
-  devices: ['register', 'get', 'revoke', 'list', 'readiness', 'recordCapabilities', 'resolveByDeviceId'],
+  devices: ['register', 'get', 'revoke', 'list', 'readiness', 'recordCapabilities', 'revocations', 'forget', 'resolveByDeviceId'],
   pairingCodes: ['issue', 'collectExpired'],
   pairing: ['redeemAndRegister'],
   nonces: ['issue', 'consumeIfValid', 'collectExpired', 'deleteDevice'],

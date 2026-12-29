@@ -147,7 +147,7 @@ export class PostgresTaskAttemptStore implements TaskAttemptStore {
       // revocation/supersession cannot commit between our task insert and
       // stream-close check, stranding an unfinished task on a revoked device.
       await client.query(
-        'SELECT 1 FROM device WHERE tenant_id = $1 AND device_id = $2 FOR KEY SHARE',
+        'SELECT 1 FROM device WHERE tenant_id = $1 AND device_id = $2 AND NOT revoked FOR KEY SHARE',
         [tenant, input.deviceId],
       );
       const now = this.#now();

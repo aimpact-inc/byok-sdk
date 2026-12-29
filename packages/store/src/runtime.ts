@@ -51,7 +51,6 @@ export type {
   PostgresExtensionRowMetrics,
   PostgresObjectStorageOptions,
   PostgresRateLimitOptions,
-  PostgresRunStoreOptions,
   PostgresTaskRedactionStoreOptions,
   PostgresSaasHostStoreOptions,
 } from './stores/index.js';
