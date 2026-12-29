@@ -685,8 +685,8 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
       });
       expect(replayConflict).toMatchObject({
         ok: false,
-        code: 'method_failed',
-        message: expect.stringContaining('other arguments'),
+        code: 'invalid_params',
+        message: expect.stringMatching(/^request_reused: /),
       });
       expect(runtime.starts).toHaveLength(startsAfterLocal);
     } finally {

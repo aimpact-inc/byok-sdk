@@ -81,7 +81,7 @@ const GIVEN_BY_DAEMON: readonly string[] = [PLUGIN_CHECK_TOOLSET_ID, ...EFFECTS_
 
 export async function createBotsDomain(context: BotsContext): Promise<BotsDomain> {
   const { store, daemon, mcpToolsets: toolsets, skills, plugins, watches, effects, productToolsets, changed, shutdownSignal } = context;
-  const now = context.now ?? Date.now;
+  const now = context.now ?? (() => Date.now());
   const agentHomes = agentHomesDir(context);
   let settings = await settingsStore(settingsFile(context.hostStorageRoot)).read();
   const catalogOf = async () => modelCatalog(brand.models, context.adapters, await context.profiles.load());

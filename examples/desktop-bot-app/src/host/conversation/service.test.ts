@@ -161,6 +161,14 @@ describe('a thread', () => {
     await expect(service.closeThread({ threadId: MAIN })).rejects.toMatchObject(refused('main_thread'));
     await service.closeThread({ threadId: thread });
     await expect(send('More', thread)).rejects.toMatchObject(refused('thread_closed'));
+    await expect(service.openThread({ requestId: 'nobody', botId: 'nobody', title: 'Work' })).rejects.toThrow('Unknown Bot nobody');
+  });
+
+  it('is opened with its first message in one step, and once', async () => {
+    const request = { requestId: 'plan', botId: BOT, newThreadTitle: 'Plans', text: 'Plan it', send: true };
+    const prepared = await service.prepare(request);
+    expect(await rows(threadId(prepared.threadId))).toMatchObject([{ kind: 'input', text: 'Plan it' }, { kind: 'working', turnId: prepared.turnId }]);
+    expect(await service.prepare(request)).toEqual(prepared);
   });
 
   it('gets the words of the owner and of a Bot along with his note, once for each thread', async () => {

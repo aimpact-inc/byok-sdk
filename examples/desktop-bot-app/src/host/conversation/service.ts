@@ -180,7 +180,7 @@ export class ConversationService {
     const [key, bot, thread] = [text(value.actionId, 'actionId'), text(value.botId, 'botId'), threadParam(value)];
     return this.#done(() => threadCommand(async () => {
       await this.#checkThreadOf(bot, thread);
-      await this.options.host.command({ request: { key, digest: hash(['clear', thread]) }, intent: { kind: 'clear_context', thread } });
+      await this.options.host.command({ request: { key: `clear/${key}`, digest: hash(['clear', thread]) }, intent: { kind: 'clear_context', thread } });
     }));
   }
 
@@ -188,9 +188,11 @@ export class ConversationService {
     const value = record(params, 'thread.open');
     const [key, bot, name] = [text(value.requestId, 'requestId'), idOf(botId, value.botId, 'botId'), text(value.title, 'title')];
     const provider = value.provider === undefined ? null : text(value.provider, 'provider');
+    this.#bot(bot);
     return this.#changing(() => titleCommand(async () => {
       const reply = await this.#untilCurrent({
-        request: { key, digest: hash([bot, name, provider]) },
+        // A message that goes into the new thread at once has the same id.
+        request: { key: `open/${key}`, digest: hash([bot, name, provider]) },
         intent: { kind: 'open_thread', bot, id: threadId(randomUUID()), forRoutine: false, title: toTitle(name), provider, availability: 'available' },
       });
       if (reply.kind !== 'thread') throw new Error(`A new thread was answered with ${reply.kind}`);

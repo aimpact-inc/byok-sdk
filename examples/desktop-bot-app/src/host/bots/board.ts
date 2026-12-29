@@ -30,7 +30,7 @@ const PAUSE_MS = 100;
 const OPENED_MAX = 8;
 
 export interface BoardOptions {
-  readonly host: Pick<BotsHost, 'tenant' | 'runs' | 'views' | 'turns' | 'now'>;
+  readonly host: Pick<BotsHost, 'tenant' | 'runs' | 'app' | 'views' | 'turns' | 'now'>;
   readonly store: Pick<HostStore, 'bots' | 'loggedTurn'>;
   readonly live: Pick<LiveTurns, 'of' | 'follow'>;
   readonly turnLog: Pick<EndedTurns, 'read'>;
@@ -180,11 +180,15 @@ export class ThreadBoard implements Board {
     return Math.max(PAUSE_MS, 4 * took);
   }
 
-  /** Lets the blocked turns try again when a model has quota again, or takes work again. */
+  /**
+   * Lets the blocked turns try again when a model has quota again, or takes work again. The Host hears from the computer a
+   * moment later than `providers` that a model takes work, and it refuses the turn until then.
+   */
   async #checkModels(): Promise<void> {
-    const { providers, roster } = this.options;
+    const { host, providers, roster } = this.options;
     const { exhausted } = await providers.quotaNow();
-    const models = JSON.stringify([providers.availability(), exhausted.map(({ provider }) => provider)]);
+    const told = (await host.app.listMachines(host.tenant)).map(({ harnesses, capabilities }) => [harnesses, capabilities]);
+    const models = JSON.stringify([providers.availability(), exhausted.map(({ provider }) => provider), told]);
     const isNews = this.#models !== null && this.#models !== models;
     this.#models = models;
     if (isNews) await roster.changed('all');
