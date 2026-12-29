@@ -1,0 +1,1 @@
+- **Breaking (device, #3612).** A device declines a coordinator offer that may change nothing (`agentMemory` `none`, `read` or `read-if-admitted`) with `coordinator_unsupported` when the runtime is `prompt-only`, which is agy on Linux and Windows. A coordinator that may save to the memory stays as it is. With the target `auto`, the device picks a runtime that can take the offer.

@@ -65,6 +65,8 @@ async function until<T>(what: string, look: () => T | undefined | Promise<T | un
 
 async function start() {
   const codex = new DesktopResultRuntime('codex'), claude = new DesktopResultRuntime('claude');
+  // As the real ones. A hit of a watch starts only on a runtime that can switch its own write tools off.
+  for (const runtime of [codex, claude]) Object.defineProperty(runtime, 'descriptor', { value: { ...runtime.descriptor, coordinator: 'tools-off' } });
   const host = await composeHost({
     productId: PRODUCT, productName: 'Way back', releaseVersion: '0.0.1', storeDir: layout.storeDir, hostStorageRoot: layout.hostStorageRoot,
     deviceCredentials, adapters: [codex, claude], effectsRunner: { command: process.execPath, args: ['-e', '0'] },
