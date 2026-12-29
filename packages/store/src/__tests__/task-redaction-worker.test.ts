@@ -76,8 +76,7 @@ describe.skipIf(!RUN)(`run redaction on workerd — ${SKIP_REASON}`, () => {
         body: JSON.stringify({ tenant: TENANT, run: 'run-a' }),
       });
       expect(response.status, worker.output()).toBe(200);
-      // The clock of the Worker is far ahead of the test's, so the grace of both artifacts is over. The other run
-      // still names its own.
+      // The other run still names its own file.
       expect(await response.json()).toEqual({ redacted: true, removedObjects: 1 });
 
       const hits: Hits = new Map();
