@@ -169,7 +169,6 @@ export {
   TERMINAL_INFERENCE_USAGE_MAX_TOKENS,
 } from './messages-task-terminal.js';
 export { DAEMON_TO_SERVER_TYPES, MESSAGE_TYPES } from './messages.js';
-export { pairDeviceDigest } from './pair-device-digest.js';
 export { NONCE_SIGNING_DOMAIN, nonceSigningBytes } from './pairing.js';
 export { isReactionEmoji, REACTION_EMOJI_MAX_BYTES } from './reaction-emoji.js';
 export {
