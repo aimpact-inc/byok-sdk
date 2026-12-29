@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
+import { botId } from '@byok-sdk/bot-collaboration/next';
 import { type RuntimeOperationStartInput, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
 import * as runtimeAdapters from '@byok-sdk/worker';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
@@ -16,6 +16,7 @@ import { connectTestMcp } from '../../test/mcp-gateway.test-support.ts';
 import { DesktopResultRuntime } from '../../test/result-runtime.test-support.ts';
 import { widgetTestLaunch, widgetTestServer } from '../../test/widget-server.test-support.ts';
 import pins from '../cli-connectors/pins.json' with { type: 'json' };
+import { mainThread } from '../bots/contract.ts';
 import { composeHost, type ComposedHost, type HostCompositionOptions } from '../compose.ts';
 import { ConversationService } from '../conversation/service.ts';
 import { offlineFetch } from '../effects/fake-tools.ts';
@@ -35,9 +36,11 @@ const PI_PROVIDER_CONFIG = {
   },
 };
 
+const WRITER_MAIN = mainThread(botId('writer'));
+
 function progressReports(store: HostStore): ReportExtensions {
-  const holdersOf = (botId: string, widgetId: string | undefined) => {
-    const source = widgetId === undefined ? undefined : store.widgetSource(botId, widgetId);
+  const holdersOf = (botId: string, widgetId: string | undefined, clearedAt: number | null) => {
+    const source = widgetId === undefined ? undefined : store.widgetSource(botId, widgetId, clearedAt);
     const bar = source?.component === 'progress'
       ? source.record.components.find(({ component }) => component === 'Progress')
       : undefined;
@@ -63,7 +66,7 @@ function progressReports(store: HostStore): ReportExtensions {
       sourceOf: source => widgetIdOf(source.binding),
       resolve: (source, scope) => {
         const widgetId = widgetIdOf(source.binding);
-        const snapshot = holdersOf(scope.botId, widgetId);
+        const snapshot = holdersOf(scope.botId, widgetId, scope.clearedAt);
         if (snapshot === undefined) return { ok: false, rule: 'source_ref_not_found' };
         return {
           ok: true,
@@ -71,7 +74,7 @@ function progressReports(store: HostStore): ReportExtensions {
         };
       },
       rerun: async (_block, _attemptId, scope) => {
-        const snapshot = holdersOf(scope.botId, widgetIdOf(scope.request));
+        const snapshot = holdersOf(scope.botId, widgetIdOf(scope.request), null);
         return snapshot === undefined
           ? { kind: 'unavailable' }
           : { kind: 'snapshot', snapshotRoot: snapshot, sourceId: TASK_OBSERVATION_SOURCE };
@@ -496,7 +499,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
         result: { productMeter: meter },
       });
 
-      const threadId = mainThreadId('writer');
+      const threadId = WRITER_MAIN;
       const sent = await aiphaBee.host.call('thread.send', {
         actionId: 'case1-web-send',
         botId: 'writer',
@@ -597,7 +600,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
         model: 'pi',
         autonomy: 'auto',
       });
-      const threadId = mainThreadId('writer');
+      const threadId = WRITER_MAIN;
 
       // 1. Simulate network loss: abort an in-flight Web call while relayState goes offline.
       const webCallerAbort = new AbortController();
@@ -731,7 +734,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
         model: 'pi',
         autonomy: 'auto',
       });
-      const threadId = mainThreadId('writer');
+      const threadId = WRITER_MAIN;
 
       // Seed history + report on Personal Host before unpair and subscribe to both adapterHost and unscoped remoteBridge.
       const remoteEvents: RemoteBridgeEvent[] = [];
@@ -749,7 +752,6 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
 
       const viewSpy = vi.spyOn(ConversationService.prototype, 'view');
       const sendSpy = vi.spyOn(ConversationService.prototype, 'send');
-      const recordInputSpy = vi.spyOn(HostStore.prototype, 'recordInput');
 
       // 1. Unpair via connect.accountUnpair (ADR-0065 D2a): adapterHost fails closed without touching handlers or pushing events.
       const unpaired = await handlers['connect.accountUnpair'](undefined);
@@ -762,7 +764,6 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
 
       viewSpy.mockClear();
       sendSpy.mockClear();
-      recordInputSpy.mockClear();
 
       for (const [method, params] of [
         ['status', undefined],
@@ -778,7 +779,6 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
       }
       expect(viewSpy).not.toHaveBeenCalled();
       expect(sendSpy).not.toHaveBeenCalled();
-      expect(recordInputSpy).not.toHaveBeenCalled();
 
       // Personal Bots, history, and reports survive intact; new local work keeps running without leaking events to adapterHost.
       const desktopBoardAfterUnpair = await handlers['board.view']({ botId: 'writer', threadId });
@@ -831,7 +831,6 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
 
       viewSpy.mockClear();
       sendSpy.mockClear();
-      recordInputSpy.mockClear();
 
       await expect(aiphaBee.host.call('status', undefined)).resolves.toMatchObject({ ok: false, code: 'method_failed' });
       await expect(aiphaBee.host.call('board.view', { botId: 'writer', threadId })).resolves.toMatchObject({ ok: false, code: 'method_failed' });
@@ -840,7 +839,6 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
       })).resolves.toMatchObject({ ok: false, code: 'method_failed' });
       expect(viewSpy).not.toHaveBeenCalled();
       expect(sendSpy).not.toHaveBeenCalled();
-      expect(recordInputSpy).not.toHaveBeenCalled();
 
       // Desktop local task runs while Web is in reauth_required without pushing state/changed/draft events to adapterHost.
       await handlers['thread.send']({ actionId: 'case3-local-during-reauth', botId: 'writer', threadId, text: 'Local during reauth' });
@@ -943,7 +941,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
         model: 'pi',
         autonomy: 'auto',
       });
-      const mainId = mainThreadId('writer');
+      const mainId = WRITER_MAIN;
 
       const waitForThreadTask = async (botId: string, threadId: string, turnId?: string) => {
         return await vi.waitFor(async () => {
@@ -1136,7 +1134,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
       }, { timeout: 10_000 });
       expect(saveBotSpy).toHaveBeenCalledTimes(1);
 
-      // Drain the action_result turn spawned by create_bot settlement before issuing the next turn on execThread.
+      // Drain the turn in which the Bot hears how its card ended before issuing the next turn on execThread.
       const actionResult1 = await waitForThreadTask('builder', execThread);
       await actionResult1.session.finish({}, true, 'BotSeq created.');
       await vi.waitFor(async () => {
@@ -1241,9 +1239,8 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
         expect(extra.manifest.homeAccess).toBeUndefined();
         expect(extra.kind).toBe('instruction');
         if (extra.kind === 'instruction') {
-          const requestSection = extra.instruction.split('\n\nContextPack:\n')[0] ?? '';
-          expect(requestSection).toContain('Request:\n--- thread report 1 (');
-          expect(requestSection).toContain(`"threadId":"${execThread}"`);
+          expect(extra.instruction).toContain('# News of your threads (data)');
+          expect(extra.instruction).toContain(`(${execThread})`);
         }
       }
     } finally {
@@ -1296,7 +1293,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
     let turn2Id: string;
     let r1Key: string;
     let r2Key: string;
-    const threadId = mainThreadId('writer');
+    const threadId = WRITER_MAIN;
     try {
       await host1.daemon.whenOpen({ signal: AbortSignal.timeout(5_000) });
       const { handlers } = host1.domains;

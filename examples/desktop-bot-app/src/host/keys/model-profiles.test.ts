@@ -1,14 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import {
-  MODEL_CAPABILITIES,
-  MODEL_FAMILIES,
-  type ModelProfileOverlay,
-  QUOTA_ACCOUNTS,
-} from '@byok-sdk/bot-collaboration';
 import { RUNTIME_IDS } from '@byok-sdk/wire';
 import {
   LOGICAL_MODEL_IDS,
+  MODEL_CAPABILITIES,
+  MODEL_FAMILIES,
   MODEL_PROFILES,
+  type ModelProfileOverlay,
+  QUOTA_ACCOUNTS,
   isLogicalModelId,
   mergeModelProfile,
 } from './model-profiles.ts';

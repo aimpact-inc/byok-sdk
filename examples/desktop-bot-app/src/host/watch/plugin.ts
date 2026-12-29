@@ -1,16 +1,12 @@
 /**
- * Composable desktop watch plugin factory (`#3525`, `R5`).
- *
- * Keeps all `@byok-sdk/watch-worker` and `src/watch/*` imports isolated behind the optional
- * `HostCompositionOptions.watchPlugin` hook so `compose.ts`, `domains.ts`, `k8/domain.ts`,
- * `k8/conversation.ts`, `conversation/{service,cards}.ts`, and `rules/service.ts` build and
- * run with zero dependency on `@byok-sdk/watch-worker` when watches are not composed.
+ * The only way into the watches for the rest of the Host. Nothing outside this folder imports `@byok-sdk/watch-worker`, so
+ * a build without watches does not need that package: `HostCompositionOptions.watchPlugin` is then absent.
  */
 import path from 'node:path';
 import type { WatchTemplate } from '@byok-sdk/watch-worker/custody';
 import { cfCommandOf, requireCloudflareCli, type CloudflareCliProvisioning } from '../../watch/cf-cli.ts';
 import { WATCH_CATALOG } from '../../watch/sources.ts';
-import type { HostWatchPlugin, HostWatchPluginFactory } from '../domains.ts';
+import type { WatchPlugin, WatchPluginFactory } from '../bots/contract.ts';
 import { WatchBindingDamagedError, watchBindingFile, watchBindingStore } from './binding.ts';
 import { custodyProcess, type CustodyCommand } from './custody-process.ts';
 import { createWatchDomain } from './domain.ts';
@@ -23,10 +19,10 @@ export interface CreateWatchPluginOptions {
 }
 
 /**
- * Builds an optional `HostWatchPluginFactory` for `composeHost({ watchPlugin })`.
+ * Makes the plugin for `composeHost({ watchPlugin })`.
  * A damaged binding record does not stop the Host: Settings › Connectors shows it and disconnect clears it.
  */
-export function createWatchPlugin(pluginOptions: CreateWatchPluginOptions): HostWatchPluginFactory {
+export function createWatchPlugin(pluginOptions: CreateWatchPluginOptions): WatchPluginFactory {
   return async ({ hostStorageRoot, changed, onEvent, cloudflareCli }) => {
     const cli = (cloudflareCli as CloudflareCliProvisioning | undefined) ?? pluginOptions.cloudflareCli;
     const store = watchBindingStore(watchBindingFile(hostStorageRoot));
@@ -51,18 +47,12 @@ export function createWatchPlugin(pluginOptions: CreateWatchPluginOptions): Host
       changed,
       ...(damaged ? { damaged: damaged.message } : {}),
     });
-    const plugin: HostWatchPlugin = {
+    const plugin: WatchPlugin = {
       prepare: input => service.prepare(input),
       bind: port => service.bind(port),
+      actions: deps => service.actions(deps),
+      listHandler: callers => service.listHandler(callers),
       connected: () => service.connected(),
-      confirmable: botId => service.confirmable(botId),
-      contextSection: botId => service.contextSection(botId),
-      guidance: botId => service.guidance(botId),
-      validateDraft: (action, draft, botId, openCards) => service.validateDraft(action, draft, botId, openCards),
-      needsPrepare: (action, draft) => service.needsPrepare(action, draft),
-      prepareCard: (card, signal) => service.prepareCard(card, signal),
-      connector: port => service.connector(port),
-      previewCard: card => service.previewCard(card),
       hasHitTurn: turnId => service.hasHitTurn(turnId),
       drainPendingHits: () => service.drainPendingHits(),
       standingRuleActions: () => service.standingRuleActions(),

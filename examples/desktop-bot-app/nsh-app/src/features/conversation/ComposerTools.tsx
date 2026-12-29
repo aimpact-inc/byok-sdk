@@ -25,8 +25,8 @@ export function effortLabel(level: string): string {
 
 /**
  * The models the composer may pick for `botId`'s new threads (ADR-064 D6): those of the harness the Bot's `main` runs on
- * (its coordinator override, else the App default, else the Bot's own model, as K8's `coordinatorKey`) that can run a
- * thread. A model in another harness would move main's session and cache, so it is never offered here. Only a model K8
+ * (its coordinator override, else the App default, else the Bot's own model, as the Host chooses it) that can run a
+ * thread. A model in another harness would move main's session and cache, so it is never offered here. Only a model the Host
  * can open a thread on is listed: a classified profile (an unclassified one is no thread provider, so picking it would
  * mean auto), switched on for the App and this Bot, admitted on this device now (a Claude.ai tier on an API-key login is
  * not), and not disabled or missing in the AI's own model list.
@@ -41,7 +41,7 @@ export function composerChoices(botId: string, botModel: string): { main: Provid
   if (main === undefined) return { main, models: [] };
   const models = view.models.filter((model) => {
     if (model.runtime !== main.runtime || !model.executor || !model.admitted || model.modelUnavailable !== undefined) return false;
-    // As K8's `profileFor`: the Bot's overlay over the App's, field by field.
+    // As the Host does it: the Bot's overlay over the App's, field by field.
     const overlay = { ...configuration.overlays?.[model.id], ...bot?.overlays?.[model.id] };
     return (model.effective.status === "classified" || overlay.classification !== undefined)
       && overlay.enabled !== false && overlay.unavailable !== true;

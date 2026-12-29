@@ -2,27 +2,17 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CollaborationState } from '@byok-sdk/bot-collaboration';
-import type { Card, Turn } from '@byok-sdk/bot-collaboration/host-kit';
+import { type TurnView, botId, cardId, questionId, threadId, turnId } from '@byok-sdk/bot-collaboration/next';
+import { type Card, type CardEnding, DIRECT_OWNER, type Question, type QuestionEnding } from '@byok-sdk/bot-collaboration/next/rules';
 import type { RuntimeAdapter, Session } from '@byok-sdk/runtime';
-import { hash } from '@byok-sdk/kernel';
-import type { Conversation } from '../k8/conversation.ts';
+import { OWNER } from '../bots/contract.ts';
 import { HostStore } from '../store/store.ts';
 import type { TopicDecision } from '../store/types.ts';
 import {
-  CONFLICT_CHECK_DECISIONS_MAX,
-  CONFLICT_CHECK_MAX_BYTES,
-  CONFLICT_CHECK_TEXT_MAX_CODE_POINTS,
-  ConflictChecker,
-  conflictCheckPrompt,
-  type ActiveTopicDigest,
+  type ActiveTopicDigest, CONFLICT_CHECK_DECISIONS_MAX, CONFLICT_CHECK_MAX_BYTES, CONFLICT_CHECK_TEXT_MAX_CODE_POINTS, ConflictChecker,
+  type ConflictCheckerOptions, conflictCheckRequest,
 } from './conflict-check.ts';
-import {
-  cardDecisionRecord,
-  expandTopicRoots,
-  questionDecisionRecord,
-  toolApprovalDecisionRecord,
-} from './decisions.ts';
+import { approvalDecision, decisionsOf } from './decisions.ts';
 import { filesFromToolInput, lateTaskFileSink, observeAdapterFiles } from './touched-files.ts';
 
 const dirs: string[] = [];
@@ -30,149 +20,70 @@ afterEach(async () => {
   for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true });
 });
 
-async function openStore(now?: () => number): Promise<{ dir: string; file: string; store: HostStore }> {
+async function openStore(now?: () => number): Promise<{ file: string; store: HostStore }> {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'desktop-decisions-store-'));
   dirs.push(dir);
   const file = path.join(dir, 'store.sqlite');
-  return { dir, file, store: HostStore.open(file, now) };
+  return { file, store: HostStore.open(file, now) };
 }
 
-function makeTurn(overrides: Partial<Turn> & Pick<Turn, 'id' | 'root' | 'botId' | 'threadId'>): Turn {
-  return {
-    ordinal: 1,
-    source: 'user',
-    request: '',
-    status: 'succeeded',
-    conclusion: 'succeeded',
-    ...overrides,
-  };
+const about: Question['about'] = {
+  thread: threadId('t'), turn: turnId('t1'), root: turnId('t1'), ofMain: false, authority: 'owner', audience: DIRECT_OWNER, owner: OWNER,
+};
+
+/** What a topic keeps of a turn that asked one question or proposed one action. */
+function decided(asked: { readonly answers: Question['answers']; readonly ending: QuestionEnding | null } | { readonly proposal: Card['proposal']; readonly ending: CardEnding | null }) {
+  const at = 1_000;
+  const view = 'answers' in asked
+    ? {
+      cards: [],
+      questions: [{
+        question: { id: questionId('q'), about, text: 'Where to store drafts?', answers: asked.answers },
+        end: asked.ending && { question: questionId('q'), at, ending: asked.ending },
+      }],
+    } : {
+      questions: [],
+      cards: [{ card: { id: cardId('c'), about, digest: 'd', proposal: asked.proposal }, end: asked.ending && { card: cardId('c'), at, ending: asked.ending } }],
+    };
+  return decisionsOf('topic-1', 'writer', view as unknown as TurnView);
 }
 
-describe('topic_decisions store & record builders (#3049)', () => {
-  it('projects question, card, and tool-approval records and ignores pending/expired cards', () => {
-    const choiceQ: CollaborationState['questions'][string] = {
-      id: 'q-choice',
-      turnId: 't1',
-      answer: 'local',
-      answeredBy: 'expiry',
-      answeredAt: 1_000,
-      value: {
-        question: 'Where to store drafts?',
-        answerKind: 'single_choice',
-        options: [
-          { id: 'local', label: 'Keep local', consequence: 'Offline only' },
-          { id: 'cloud', label: 'Sync cloud' },
-        ],
-        recommended: 'local',
-        undoable: true,
-      },
+describe('the decisions of a topic', () => {
+  it('say what was answered, by whom, and what follows from it', () => {
+    const answers: Question['answers'] = {
+      kind: 'choice', recommended: 'local', undoable: true, default: null,
+      options: [{ id: 'local', label: 'Keep local', consequence: 'Offline only' }, { id: 'cloud', label: 'Sync cloud', consequence: null }],
     };
-    expect(questionDecisionRecord('topic-1', 'writer', choiceQ)).toEqual({
-      id: 'q-choice',
-      topicId: 'topic-1',
-      botId: 'writer',
-      kind: 'choice',
-      question: 'Where to store drafts?',
-      answer: 'Keep local',
-      consequence: 'Offline only',
-      by: 'expiry',
-      at: 1_000,
-    });
+    const base = { id: 'q', topicId: 'topic-1', botId: 'writer', question: 'Where to store drafts?', at: 1_000 };
+    expect(decided({ answers, ending: { kind: 'answered', answer: 'local', by: 'default' } }))
+      .toEqual([{ ...base, kind: 'choice', answer: 'Keep local', consequence: 'Offline only', by: 'expiry' }]);
+    expect(decided({ answers, ending: { kind: 'answered', answer: 'cloud', by: 'owner' } })).toEqual([{ ...base, kind: 'choice', answer: 'Sync cloud', by: 'owner' }]);
+    expect(decided({ answers: { kind: 'text' }, ending: { kind: 'answered', answer: 'On paper', by: 'owner' } }))
+      .toEqual([{ ...base, kind: 'text', answer: 'On paper', by: 'owner' }]);
+    for (const ending of [null, { kind: 'closed' }] as const) expect(decided({ answers, ending })).toEqual([]);
+  });
 
-    const noConsequenceQ: CollaborationState['questions'][string] = {
-      ...choiceQ,
-      id: 'q-cloud',
-      answer: 'cloud',
-      answeredBy: 'owner',
-    };
-    const noConsequenceRecord = questionDecisionRecord('topic-1', 'writer', noConsequenceQ);
-    expect(noConsequenceRecord).toEqual({
-      id: 'q-cloud',
-      topicId: 'topic-1',
-      botId: 'writer',
-      kind: 'choice',
-      question: 'Where to store drafts?',
-      answer: 'Sync cloud',
-      by: 'owner',
-      at: 1_000,
-    });
-    expect('consequence' in noConsequenceRecord).toBe(false);
+  it('say which action was approved or refused, and by whom', () => {
+    const action = { name: 'create_bot', contract: 'v1', repeatable: true };
+    const proposal: Card['proposal'] = { kind: 'action', action, target: { kind: 'no_account' }, summary: 'Create Analyst Bot', draft: '{}' };
+    const base = { id: 'c', topicId: 'topic-1', botId: 'writer', question: 'Create Analyst Bot' };
+    const outcome = { kind: 'done', result: null } as const;
+    expect(decided({ proposal, ending: { kind: 'approved', approval: { by: { kind: 'rule', scope: { kind: 'all' } }, at: 900 }, outcome } }))
+      .toEqual([{ ...base, kind: 'approve', answer: 'approve', by: 'rule', at: 900 }]);
+    expect(decided({ proposal, ending: { kind: 'rejected' } })).toEqual([{ ...base, kind: 'decline', answer: 'decline', by: 'owner', at: 1_000 }]);
+    for (const ending of [null, { kind: 'expired' }] as const) expect(decided({ proposal, ending })).toEqual([]);
 
-    const textQ: CollaborationState['questions'][string] = {
-      id: 'q-text',
-      turnId: 't1',
-      answer: 'Q4 2026',
-      answeredBy: 'owner',
-      answeredAt: 2_000,
-      value: { question: 'Which quarter?', answerKind: 'text' },
-    };
-    expect(questionDecisionRecord('topic-1', 'reader', textQ)).toEqual({
-      id: 'q-text',
-      topicId: 'topic-1',
-      botId: 'reader',
-      kind: 'text',
-      question: 'Which quarter?',
-      answer: 'Q4 2026',
-      by: 'owner',
-      at: 2_000,
-    });
-
-    const baseCard: Card = {
-      id: 'c-rule',
-      turnId: 't1',
-      state: 'confirmed',
-      confirmedBy: 'rule',
-      confirmedRuleId: 'rule-1',
-      expiresAt: 10_000,
-      decidedAt: 3_000,
-      action: { action: 'create_bot', summary: 'Create Analyst Bot', draft: {} },
-    };
-    expect(cardDecisionRecord('topic-1', 'reader', baseCard)).toEqual({
-      id: 'c-rule',
-      topicId: 'topic-1',
-      botId: 'reader',
-      kind: 'approve',
-      question: 'Create Analyst Bot',
-      answer: 'approve',
-      by: 'rule',
-      at: 3_000,
-    });
-    expect(cardDecisionRecord('topic-1', 'reader', { ...baseCard, id: 'c-rej', state: 'rejected', confirmedBy: undefined })).toEqual({
-      id: 'c-rej',
-      topicId: 'topic-1',
-      botId: 'reader',
-      kind: 'decline',
-      question: 'Create Analyst Bot',
-      answer: 'decline',
-      by: 'owner',
-      at: 3_000,
-    });
-    expect(cardDecisionRecord('topic-1', 'reader', { ...baseCard, state: 'pending', decidedAt: undefined })).toBeUndefined();
-    expect(cardDecisionRecord('topic-1', 'reader', { ...baseCard, state: 'expired', decidedAt: undefined })).toBeUndefined();
-
-    expect(toolApprovalDecisionRecord('topic-1', 'reader', {
-      taskId: 'task-1',
-      approvalId: 'ap-1',
-      kind: 'decline',
-      question: 'Delete staging bucket',
-      at: 4_000,
-    })).toEqual({
-      id: 'task-1:ap-1',
-      topicId: 'topic-1',
-      botId: 'reader',
-      kind: 'decline',
-      question: 'Delete staging bucket',
-      answer: 'decline',
-      by: 'owner',
-      at: 4_000,
+    const tool = { bot: botId('writer'), thread: threadId('t'), turn: turnId('t1'), approvalId: 'a1', kind: 'decline', question: 'Delete the bucket', at: 4_000 } as const;
+    expect(approvalDecision('topic-1', tool)).toEqual({
+      id: 't1:a1', topicId: 'topic-1', botId: 'writer', kind: 'decline', question: 'Delete the bucket', answer: 'decline', by: 'owner', at: 4_000,
     });
   });
 
-  it('persists decisions idempotently in schema 17 oldest first and isolates topics across reopen', async () => {
+  it('are kept once for each topic, the oldest first, also after a restart', async () => {
     const { file, store } = await openStore(() => 1_000);
     try {
-      store.saveBot({ id: 'writer', name: 'Writer', role: 'Writes', persona: '', model: 'default' }, () => {});
-      store.saveBot({ id: 'reader', name: 'Reader', role: 'Reads', persona: '', model: 'default' }, () => {});
+      store.saveBot({ id: 'writer', name: 'Writer', role: 'Writes', persona: '', model: 'default' });
+      store.saveBot({ id: 'reader', name: 'Reader', role: 'Reads', persona: '', model: 'default' });
       store.saveChannel({ id: 'desk', name: 'Desk', announcement: '' });
       const topicA = store.recordTopicPost({
         actionId: 'a1', author: 'user', channelId: 'desk', title: 'Topic A', text: 'Topic A',
@@ -189,7 +100,7 @@ describe('topic_decisions store & record builders (#3049)', () => {
       expect(store.recordTopicDecision({
         id: 'd-1', topicId: topicA, botId: 'writer', kind: 'choice', question: 'Storage?', answer: 'Local', consequence: 'Offline only', by: 'expiry', at: 1_000,
       })).toBe(true);
-      // Duplicate id is ignored and preserves the first recorded row unchanged.
+      // The first word stays.
       expect(store.recordTopicDecision({
         id: 'd-1', topicId: topicA, botId: 'writer', kind: 'choice', question: 'Mutated?', answer: 'Cloud', by: 'owner', at: 9_999,
       })).toBe(false);
@@ -216,32 +127,15 @@ describe('topic_decisions store & record builders (#3049)', () => {
       reopened.close();
     }
   });
-
-  it('expands topic roots through answered questions on child threads', () => {
-    const rChild = makeTurn({ id: 'r-child-1', root: 'r-root', botId: 'reader', threadId: 'thread:r1', source: 'thread_open' });
-    const answerRoot = hash(['answer', 'q-text']);
-    const rAnswer = makeTurn({ id: answerRoot, root: answerRoot, botId: 'reader', threadId: 'thread:r1', source: 'answer' });
-    const chainedRoot = hash(['answer', 'q-chained']);
-    const expanded = expandTopicRoots({
-      turns: { [rChild.id]: rChild, [rAnswer.id]: rAnswer },
-      questions: {
-        'q-text': { id: 'q-text', turnId: rChild.id, answer: 'Q4', answeredBy: 'owner', answeredAt: 100, value: { question: 'Q?', answerKind: 'text' } },
-        'q-chained': { id: 'q-chained', turnId: rAnswer.id, answer: 'Yes', answeredBy: 'owner', answeredAt: 200, value: { question: 'More?', answerKind: 'text' } },
-      },
-    }, new Map([['reader', new Set(['r-root'])]]));
-    expect(expanded.get('reader')?.has(answerRoot)).toBe(true);
-    expect(expanded.get('reader')?.has(chainedRoot)).toBe(true);
-  });
 });
 
-describe('conflictCheckPrompt bounded topic content (#3049)', () => {
-  it('includes latest owner post, latest Bot reply, and last 5 decisions with 600 code-point caps', () => {
+describe('the request of a check for conflicts', () => {
+  it('has the last post, the last answer and the last 5 decisions of a topic, each cut to its space', () => {
     const longOwner = `${'🚀'.repeat(650)}TAIL-OWNER`;
     const longReply = `${'界'.repeat(650)}TAIL-REPLY`;
     const decisions: TopicDecision[] = Array.from({ length: 7 }, (_, i) => ({
       at: 1_000 + i,
       botId: 'writer',
-      // A standing rule confirms a card (approve); an expiry answers a question (choice).
       kind: i === 6 ? 'approve' : i === 5 ? 'choice' : i % 2 === 0 ? 'choice' : 'approve',
       question: `Decision Q${i + 1}`,
       answer: `Answer ${i + 1}`,
@@ -253,16 +147,16 @@ describe('conflictCheckPrompt bounded topic content (#3049)', () => {
       topicId: 'topic-1',
       title: 'Auth refactor',
       channelName: 'Engineering',
-      bots: ['Writer'],
-      openThreads: [],
+      bots: [{ name: 'Writer', status: 'working', provider: 'default' }],
       files: ['src/auth.ts'],
-      providers: ['default'],
       latestOwnerPost: longOwner,
       latestBotReply: { bot: 'Writer', text: longReply },
       decisions,
     };
 
-    const prompt = conflictCheckPrompt([digest], new Map());
+    const { text: prompt } = conflictCheckRequest([digest], new Map());
+    expect(prompt).toContain('  Bots: Writer (working, provider: default)');
+    expect(prompt).toContain('  Files touched: src/auth.ts');
     const ownerLine = prompt.split('\n').find(line => line.startsWith('  Latest owner post: '))!;
     const replyLine = prompt.split('\n').find(line => line.startsWith('  Latest Bot reply (Writer): '))!;
     expect(ownerLine).toBeDefined();
@@ -285,18 +179,29 @@ describe('conflictCheckPrompt bounded topic content (#3049)', () => {
     expect(prompt).toContain('[choice, by expiry] Decision Q6 -> Answer 6');
   });
 
-  it('compares omitted topics after reopen without new activity, checkpointing only successful sends', async () => {
+  it('compares a topic that did not fit in the next check, also after a restart, and counts only checks that went out', async () => {
     const fixture = await openStore(() => 1_000);
-    let store = fixture.store;
-    const send = vi.fn(async (_action: string, _bot: string, _thread: string, _prompt: string) => 'turn')
-      .mockRejectedValueOnce(new Error('send failed'));
-    const conversation = {
-      flushProjections: async () => {}, bot: { snapshot: () => ({ turns: {} }) },
-      hiddenRoots: () => new Map(), modelTemplates: () => ({}), mainThreadId: () => 'main', send,
-    } as unknown as Conversation;
-    const checker = () => new ConflictChecker({ store, conversation: () => conversation, runtime: {}, changed: () => {} });
+    let { store } = fixture;
+    const requests: string[] = [];
+    let fails = true;
+    const host = {
+      now: () => 2_000n,
+      command: async () => ({ kind: 'done' }),
+      turns: { bots: {
+        thread: async () => null,
+        execute: async (_tenant: unknown, { intent: { request } }: { intent: { request: string } }) => {
+          if (fails) throw new Error('send failed');
+          requests.push(request);
+        },
+      } },
+    } as unknown as ConflictCheckerOptions['host'];
+    const checker = () => new ConflictChecker({
+      store, host,
+      board: { current: async () => ({ bots: new Map(), threads: new Map(), statusOf: () => undefined }) },
+      activityOf: async topicId => ({ turns: new Map(), replies: [], decisions: store.topicDecisions(topicId) }),
+    });
     try {
-      store.saveBot({ id: 'writer', name: 'Writer', role: 'Writes', persona: '', model: 'default' }, () => {});
+      store.saveBot({ id: 'writer', name: 'Writer', role: 'Writes', persona: '', model: 'default' });
       store.saveChannel({ id: 'desk', name: 'Desk', announcement: '' });
       for (const name of ['A', 'B', 'C']) {
         const { topicId } = store.recordTopicPost({
@@ -304,18 +209,19 @@ describe('conflictCheckPrompt bounded topic content (#3049)', () => {
           mentions: ['writer'], targets: ['writer'], tags: [],
         });
         store.recordTopicFiles(topicId, [name === 'A' ? 'other.ts' : 'shared.ts']);
-        // Even one full topic exceeds the byte budget. The check must still compare a pair.
+        // One topic alone is already too long. The check still has to compare two.
         store.recordTopicDecision({
           id: name, topicId, botId: 'writer', kind: 'text', question: 'Why?', by: 'owner',
           answer: '界'.repeat(CONFLICT_CHECK_MAX_BYTES), at: 1_000,
         });
       }
-      const initial = checker();
-      await expect(initial.checkNow()).rejects.toThrow('send failed');
+      const before = checker();
+      await expect(before.checkNow()).rejects.toThrow('send failed');
       expect(store.conflictCheckAt()).toBe(0);
       expect(store.conflictCheckProgress().size).toBe(0);
-      expect(await initial.checkNow()).toMatchObject({ checked: true, activeTopics: 3 });
-      const first = send.mock.calls[1]![3];
+      fails = false;
+      expect(await before.checkNow()).toEqual({ checked: true, activeTopics: 3 });
+      const [first = ''] = requests;
       expect(Buffer.byteLength(first)).toBeLessThanOrEqual(CONFLICT_CHECK_MAX_BYTES);
       expect(first).toContain('Topic "A"');
       expect(first).toContain('Topic "B"');
@@ -323,30 +229,28 @@ describe('conflictCheckPrompt bounded topic content (#3049)', () => {
       expect(store.conflictCheckAt()).toBe(0);
       store.close();
       store = HostStore.open(fixture.file);
-      const resumed = checker();
-      expect(await resumed.checkNow()).toMatchObject({ checked: true, activeTopics: 2 });
-      const next = send.mock.calls[2]![3];
+      const after = checker();
+      expect(await after.checkNow()).toEqual({ checked: true, activeTopics: 2 });
+      const [, next = ''] = requests;
       expect(Buffer.byteLength(next)).toBeLessThanOrEqual(CONFLICT_CHECK_MAX_BYTES);
       expect(next).toContain('Topic "B"');
       expect(next).toContain('Topic "C"');
       expect(next.match(/Files touched: shared\.ts/g)).toHaveLength(2);
       expect(store.conflictCheckProgress().size).toBe(0);
-      expect(await resumed.checkNow()).toEqual({ checked: false, activeTopics: 0 });
-      expect(send).toHaveBeenCalledTimes(3);
+      expect(await after.checkNow()).toEqual({ checked: false, activeTopics: 0 });
+      expect(requests).toHaveLength(2);
     } finally {
       store.close();
     }
   });
 
-  it('holds the total UTF-8 byte cap with many rich topics and preserves provider quota footer', () => {
+  it('keeps to its space with many topics, and still says which quota is used up', () => {
     const manyTopics: ActiveTopicDigest[] = Array.from({ length: 40 }, (_, i) => ({
       topicId: `topic-${i}`,
       title: `Topic ${i} — Cross-module migration workstream`,
       channelName: 'Engineering',
-      bots: ['Writer', 'Reader'],
-      openThreads: [{ title: `Thread ${i}`, bot: 'Writer', status: 'working', provider: 'default' }],
+      bots: [{ name: 'Writer', status: 'working', provider: 'default' }, { name: 'Reader', status: 'idle' }],
       files: [`src/module-${i}/index.ts`, `src/module-${i}/store.ts`],
-      providers: ['default'],
       latestOwnerPost: `Owner premise ${i}: ${'中'.repeat(300)}`,
       latestBotReply: { bot: 'Writer', text: `Bot finding ${i}: ${'文'.repeat(300)}` },
       decisions: Array.from({ length: 5 }, (_, d) => ({
@@ -358,21 +262,17 @@ describe('conflictCheckPrompt bounded topic content (#3049)', () => {
         by: 'owner',
       })),
     }));
-    const quotaIssues = new Map([
-      ['default', { provider: 'default', status: 'low' as const, detail: 'low (85% used)' }],
-    ]);
-
-    const prompt = conflictCheckPrompt(manyTopics, quotaIssues);
+    const { text: prompt } = conflictCheckRequest(manyTopics, new Map([['default', 'exhausted']]));
     expect(Buffer.byteLength(prompt, 'utf8')).toBeLessThanOrEqual(CONFLICT_CHECK_MAX_BYTES);
     expect(prompt).toContain('Topic 0 — Cross-module migration workstream');
     expect(prompt).toContain('more active topics omitted for input budget');
-    expect(prompt).toContain('Low or exhausted providers:');
-    expect(prompt).toContain('- default: low (85% used)');
+    expect(prompt).toContain('Exhausted providers:');
+    expect(prompt).toContain('- default: exhausted');
   });
 });
 
-describe('touched-files observer (#3049)', () => {
-  it('extracts distinct non-URL file paths from tool inputs and buffers until late sink binds', async () => {
+describe('the files of a topic', () => {
+  it('come from each use of a tool, and wait until somebody writes them down', async () => {
     expect(filesFromToolInput({
       file: 'src/a.ts',
       file_path: ' src/b.ts ',
@@ -392,7 +292,7 @@ describe('touched-files observer (#3049)', () => {
     ]);
     expect(() => sink.bind(() => {})).toThrow(/already bound/);
 
-    // Wrapping an adapter captures tool_use paths immediately and preserves optional Session members.
+    // The session of a wrapped adapter keeps its optional members.
     const evidence = vi.fn(() => ({ decodeDropped: 0, unmappedFrames: 0, syntheticToolResults: 0 }));
     const progressStartsMessage = vi.fn(() => true);
     const rawSession: Session = {

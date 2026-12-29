@@ -16,13 +16,6 @@ import type {
 import type { SdkHelperHostConfig } from '@byok-sdk/platform';
 import type { HostMcpToolRule, RuntimeAdapter } from '@byok-sdk/runtime';
 import type { KeyStore } from '@byok-sdk/platform';
-import type { BotRuntimeAccess, ProviderConfiguration } from '@byok-sdk/bot-collaboration';
-import type { AgentMessageInput, BotCollaboration } from '@byok-sdk/bot-collaboration/node';
-import type { CardStart } from '@byok-sdk/bot-collaboration';
-import type { Card, ConfirmableSpec, PendingCard } from '@byok-sdk/bot-collaboration/host-kit';
-import type { ByokServer } from '@byok-sdk/host/node';
-import type { DueWake } from '@byok-sdk/store';
-import type { Json } from '@byok-sdk/host';
 import { joinHandlers, type MethodHandlers, type MethodTable } from '../bridge/domain.ts';
 import type { WatchMethods } from '../bridge/domains/watch.ts';
 import { BridgeError, MAIN_METHODS, type HostMethods, type MainMethod, type HostBridgeEvent } from '../bridge/protocol.ts';
@@ -37,7 +30,12 @@ import { createEffectsDomain } from './effects/domain.ts';
 import { createConnectDomain, type ConnectOptions } from './connect/domain.ts';
 import type { RemoteBridgeHost } from './connect/remote-bridge.ts';
 import type { RemoteOnboardingService } from './connect/remote-onboarding.ts';
-import type { WatchSubject } from './conversation/card-types.ts';
+import type { EmbeddedHost } from '@byok-sdk/host/node';
+import { type BotsParts, createBotsDomain } from './bots/domain.ts';
+import type { ConfirmableExtension, WatchPlugin } from './bots/contract.ts';
+import type { PreparedBots } from './bots/open.ts';
+import type { RuntimeAccess } from './bots/providers.ts';
+import type { BotResources } from './resources/service.ts';
 import type { DraftUpdate } from './conversation/view.ts';
 import { createUsageDomain } from './usage/domain.ts';
 import { createBrowserDomain } from './browser/domain.ts';
@@ -49,10 +47,7 @@ import type { ToolDecisionStore } from './permissions/tool-rules.ts';
 import type { ProductReservedToolsetSpec } from './permissions/types.ts';
 import type { HeadlessRoutineHostHandle } from './routines/headless-registry.ts';
 import type { ReadOperationRuntimeEvidence } from './routines/types.ts';
-import { createRulesDomain } from './rules/domain.ts';
-import { StandingRulesService } from './rules/service.ts';
-import { HostStore, hostStoreRefusal, StoreFormatError } from './store/store.ts';
-import { HostStoreRefusedError } from './precheck.ts';
+import type { HostStore } from './store/store.ts';
 import { createGoogleDomain } from './google/domain.ts';
 import type { GoogleConnection } from './google/service.ts';
 import { createMicrosoftDomain } from './microsoft/domain.ts';
@@ -74,79 +69,19 @@ import { createWechatDomain } from './wechat/domain.ts';
 import { WechatService } from './wechat/service.ts';
 import type { OutlookToolsetHandlers } from './outlook/service.ts';
 import type { EffectsService } from './effects/service.ts';
-import { createK8Domain } from './k8/domain.ts';
-import type { CardPort, ConfirmableExtension } from './k8/conversation.ts';
 import { ProviderProfiles } from './keys/catalog.ts';
 import { createKeysDomain } from './keys/domain.ts';
 import { keysDbPath } from './keys/launcher.ts';
 import { createSettingsDomain, type McpToolsetsController } from './settings/domain.ts';
 import type { SkillsController } from './settings/skills-controller.ts';
-import type { ProvidersView } from './settings/types.ts';
-import { TaskLinks } from './task-links.ts';
 import type { TaskFileRecorder } from './channels/touched-files.ts';
 import type { latePageRoute } from './pages/service.ts';
 import type { ReportExtensions, ReportExtensionsFactory } from './reports/extensions.ts';
 import type { WidgetToolsetHandlers } from './widgets/service.ts';
 import type { SnapshotSource } from './widgets/snapshot.ts';
 import { createProductDomain } from './product/domain.ts';
-import type { PrepareConversationInput, PrepareConversationResult, ProductMethodsExtension } from './product/types.ts';
-
-/** The embedded server's wake and Agent message consumers. */
-export interface ServerConsumers {
-  consume(wake: DueWake, signal: AbortSignal): Promise<void>;
-  consumeMessage(input: AgentMessageInput): ReturnType<BotCollaboration['consumeMessage']>;
-}
-
-/** Provider settings operations owned by the k8 domain and exposed by the settings bridge domain (ADR-064 D3/D5). */
-export interface ProvidersPort {
-  view(): ProvidersView;
-  setConfiguration(configuration: ProviderConfiguration): Promise<ProvidersView>;
-  clearExhaustion(deviceId: string, provider: string): Promise<ProvidersView>;
-}
-
-export class LateProviders implements ProvidersPort {
-  #port: ProvidersPort | undefined;
-  bind(port: ProvidersPort): void {
-    if (this.#port !== undefined) throw new Error('Providers port is already bound');
-    this.#port = port;
-  }
-  #bound(): ProvidersPort {
-    if (this.#port === undefined) throw new Error('Providers port is not bound yet');
-    return this.#port;
-  }
-  view(): ProvidersView { return this.#bound().view(); }
-  setConfiguration(configuration: ProviderConfiguration): Promise<ProvidersView> { return this.#bound().setConfiguration(configuration); }
-  clearExhaustion(deviceId: string, provider: string): Promise<ProvidersView> { return this.#bound().clearExhaustion(deviceId, provider); }
-}
-
-/** `thread.prepare` (#3291), bound once the k8 domain opens, so product methods opened after it can call it. */
-export class LateConversationPrepare {
-  #prepare: ((input: PrepareConversationInput) => Promise<PrepareConversationResult>) | undefined;
-  bind(prepare: (input: PrepareConversationInput) => Promise<PrepareConversationResult>): void {
-    if (this.#prepare !== undefined) throw new Error('Conversation prepare is already bound');
-    this.#prepare = prepare;
-  }
-  call(input: PrepareConversationInput): Promise<PrepareConversationResult> {
-    if (this.#prepare === undefined) throw new Error('Conversation prepare is not bound yet');
-    return this.#prepare(input);
-  }
-}
-
-/**
- * The next-message switch (owner 2026-12-18), bound once the k8 domain opens: the settings domain saves the switch, then
- * applies it here, so the next Turn's instruction has or lacks the guidance without a restart.
- */
-export class LateNextPrompt {
-  #apply: ((enabled: boolean) => Promise<void>) | undefined;
-  bind(apply: (enabled: boolean) => Promise<void>): void {
-    if (this.#apply !== undefined) throw new Error('Next-message switch is already bound');
-    this.#apply = apply;
-  }
-  apply(enabled: boolean): Promise<void> {
-    if (this.#apply === undefined) throw new Error('Next-message switch is not bound yet');
-    return this.#apply(enabled);
-  }
-}
+import type { ProductMethodsExtension } from './product/types.ts';
+import type { lateWatchRoute } from './bots/watch-tool.ts';
 
 /** Structural Cloudflare CLI readiness passed to optional plugins and daemon offers without coupling core composition to `src/watch/*`. */
 export interface HostCloudflareCliProvisioning {
@@ -155,55 +90,6 @@ export interface HostCloudflareCliProvisioning {
     | { readonly status: 'idle' | 'installing' | 'unavailable' | 'failed'; readonly installation?: undefined };
   readonly settled?: Promise<void>;
 }
-
-/** Narrow composable watch plugin port (`R5`): keeps `compose.ts` and `domains.ts` free of `@byok-sdk/watch-worker` and `host/watch/*`. */
-export interface HostWatchPlugin {
-  prepare(input: {
-    readonly enabledBots: () => readonly string[];
-    readonly openCards?: () => readonly { readonly id: string; readonly botId: string; readonly action: string; readonly draft: unknown }[];
-  }): Promise<void>;
-  bind(port: {
-    startBotTurn(input: { readonly botId: string; readonly key: string; readonly request: string; readonly authority: 'bot' }): Promise<string>;
-    isBotActive(botId: string): boolean;
-    isTurnOpen?(turnId: string): boolean;
-    mainThreadId(botId: string): string;
-    enabledBots?(): readonly string[];
-    openCards?(): readonly { readonly id: string; readonly botId: string; readonly action: string; readonly draft: unknown }[];
-    classifyPermanentRefusal?(error: unknown): 'superseded' | 'removed' | 'paused' | 'unknown_watch' | 'bot_inactive' | undefined;
-    offerChanged(): Promise<void>;
-  }): Promise<void>;
-  connected(): boolean;
-  confirmable(botId: string): readonly ConfirmableSpec[];
-  contextSection(botId: string): Readonly<Record<string, Json>> | undefined;
-  guidance(botId?: string): string | undefined;
-  validateDraft(
-    action: string,
-    draft: Json,
-    botId?: string,
-    openCards?: readonly { readonly id: string; readonly botId: string; readonly action: string; readonly draft: Json }[],
-  ): string | undefined;
-  needsPrepare(action: string, draft: Json): boolean;
-  prepareCard(pending: PendingCard, signal: AbortSignal): Promise<{ readonly ok: true } | { readonly ok: false; readonly reason: string }>;
-  connector(port: CardPort): (card: CardStart, signal: AbortSignal) => boolean;
-  previewCard(card: Card): WatchSubject | undefined;
-  hasHitTurn(turnId: string): boolean;
-  drainPendingHits(): void;
-  standingRuleActions(): readonly string[];
-  liveWatches(botId?: string): readonly unknown[];
-  view(): { readonly connection: { readonly state: 'none' | 'interrupted' | 'connected' | 'upgrade_needed' } };
-  credentialsChanged(): Promise<void>;
-  switchExportRefusal(): string | undefined;
-  createDomain(): Promise<HostDomain<WatchMethods>>;
-  close(): Promise<void>;
-}
-
-/** Optional factory passed via `HostCompositionOptions.watchPlugin` to compose Cloudflare price watches. */
-export type HostWatchPluginFactory = (input: {
-  readonly hostStorageRoot: string;
-  readonly changed: () => void;
-  readonly onEvent?: (event: HostBridgeEvent) => void;
-  readonly cloudflareCli?: HostCloudflareCliProvisioning;
-}) => Promise<HostWatchPlugin>;
 
 function noWatchDomain(): Promise<HostDomain<WatchMethods>> {
   const unavailable = (): never => {
@@ -237,8 +123,8 @@ export interface HostContext {
   readonly store: HostStore;
   readonly secrets: KeyStore<string>;
   readonly bindMobileRemoteStarter?: (start: (bridge: RemoteBridgeHost) => Promise<void>) => void;
-  /** Late-bound guided remote-access onboarding service, bound by connect domain and read by K8 confirm cards. */
-  readonly remoteOnboarding?: () => RemoteOnboardingService | undefined;
+  /** Late-bound guided remote-access onboarding service, bound by connect domain and read by the confirm cards. */
+  readonly remoteOnboarding: () => RemoteOnboardingService | undefined;
   readonly bindRemoteOnboarding?: (service: RemoteOnboardingService) => void;
   /** Active `listenLoopback` port; remote-onboarding fails closed if any tunnel attempts to target it. */
   readonly loopbackPort?: () => number | null;
@@ -252,7 +138,7 @@ export interface HostContext {
   readonly resolveReadOperationEvidence?: (op: HostReadOperationDeclaration) => ReadOperationRuntimeEvidence | undefined;
   readonly mcpToolAuthorizer?: { bind(authorizer: HostMcpToolAuthorizer): void };
   readonly bindHeadlessRoutineHost?: (handle: HeadlessRoutineHostHandle) => void;
-  /** The owner's answer to agents that run without asking: the daemon and K8 read it, `permissions.setRunWithoutAsking` saves it. */
+  /** The owner's answer to agents that run without asking: the daemon and the Bots read it, `permissions.setRunWithoutAsking` saves it. */
   readonly runWithoutAsking: RunWithoutAskingStore;
   /** The owner's per-tool decisions every offer reads; `permissions.setToolDecision` replaces them. */
   readonly toolDecisions: ToolDecisionStore;
@@ -261,30 +147,35 @@ export interface HostContext {
   readonly daemonConfig: DaemonConfig;
   /** The runtime adapters `composeHost` built for `createDaemonWithAdapters`, reused by on-demand auth probes. */
   readonly adapters: readonly RuntimeAdapter[];
-  /** Device runtime capabilities, Turn admission, quota reads and reader session pinning for K8 (ADR-064, ADR-057). */
-  readonly runtime: BotRuntimeAccess;
-  /** Single `DaemonConfig.resolveOfferOptions` hook, bound once K8 opens so reader resource folders apply. */
-  readonly offerOptions: { bind(resolver: NonNullable<DaemonConfig['resolveOfferOptions']>): void };
-  /** Lossless runtime `tool_use` file-path sink, bound once K8 opens so topic file touches persist before egress coalescing. */
+  /** What the daemon knows about the runtimes and logins of this computer (ADR-064). */
+  readonly runtime: RuntimeAccess;
+  /** How many runs the daemon takes at once. */
+  readonly deviceLimit: number;
+  /** Gives the daemon the folders that the owner gave to a Bot. It asks for each offer. */
+  bindResourceFolders(folders: BotResources['folders']): void;
+  /** Lossless runtime `tool_use` file-path sink, bound once the Host opens so topic file touches persist before egress coalescing. */
   readonly touchedFiles: { bind(recorder: TaskFileRecorder): void };
   /** Aborted when Host shutdown starts, before in-flight RPCs are drained, so long probes cancel promptly. */
-  readonly shutdownSignal?: AbortSignal;
-  readonly server: ByokServer;
+  readonly shutdownSignal: AbortSignal;
   readonly storeDir: string;
   readonly hostStorageRoot: string;
   /** `HostCompositionOptions.reportsDir`: where Export problem report saves its file. */
   readonly reportsDir?: string;
-  /** The server exists before any domain, so its deliveries wait until the k8 domain binds the consumers, once. */
-  readonly consumers: { bind(consumers: ServerConsumers): void };
-  /** The widget toolset's routes, when this Host has the toolset. They answer 503 until the k8 domain binds them. */
+  /** Opens the Host with these Bots. Nothing of it works before. */
+  openHost(bots: Pick<PreparedBots, 'rows' | 'ear'>): Promise<EmbeddedHost>;
+  /** Pairs this computer with the Host, and returns when the Host knows what the computer can do. */
+  connectDevice(host: EmbeddedHost): Promise<void>;
+  /** The widget toolset's routes, when this Host has the toolset. They answer 503 until the Bots bind them. */
   readonly widgets?: { bind(handlers: WidgetToolsetHandlers): void };
-  /** The pages toolset's routes, when this Host has the toolset. They answer 503 until the k8 domain binds them. */
+  /** The pages toolset's routes, when this Host has the toolset. They answer 503 until the Bots bind them. */
   readonly pages?: Pick<ReturnType<typeof latePageRoute>, 'bind'>;
-  /** The Outlook toolset's routes, when this Host has the toolset. They answer 503 until the k8 domain binds them. */
+  /** The Outlook toolset's routes, when this Host has the toolset. They answer 503 until the Bots bind them. */
   readonly outlookTools?: { bind(handlers: OutlookToolsetHandlers): void };
-  /** The plugin-check toolset's route, when configured. Answers 503 until the k8 domain binds it. */
+  /** The plugin-check toolset's route, when configured. Answers 503 until the Bots bind it. */
   readonly pluginCheck?: Pick<ReturnType<typeof latePluginCheckRoute>, 'bind'>;
-  /** The report extension points (ADR-056 D12), resolved once after `composeDomains` opens the Host store. */
+  /** The route of the tool with which a Bot looks at its watches, when this build has watches. */
+  readonly watchTool?: Pick<ReturnType<typeof lateWatchRoute>, 'bind'>;
+  /** The report extension points (ADR-056 D12), resolved once with the Host store. */
   readonly reportExtensions: ReportExtensions;
   /** Optional pure-data read-only extension operation declarations (0.54 P0-0). */
   readonly readOperations?: readonly HostReadOperationDeclaration[];
@@ -292,14 +183,10 @@ export interface HostContext {
   readonly reportDeclarations?: readonly HostReportDeclaration[];
   /** Optional pure-data confirmable action declarations (0.54 P0-0). */
   readonly confirmableActions?: readonly HostConfirmableActionDeclaration[];
-  /** Optional product-supplied K8 `confirmable_action` branches and connectors. */
+  /** Optional actions of a product that its Bots can propose. */
   readonly confirmableExtensions?: readonly ConfirmableExtension[];
   /** Optional fork methods `product.call` serves to the fork's own sidebar pages (#3290, ADR-0091 D2). */
   readonly productMethods?: readonly ProductMethodsExtension[];
-  /** `thread.prepare`, bound by the k8 domain (#3291, ADR-0091 D1). */
-  readonly conversationPrepare: LateConversationPrepare;
-  /** The next-message switch, bound by the k8 domain and applied by the settings domain. */
-  readonly nextPrompt: LateNextPrompt;
   /** Optional clock override for deterministic headless testing (defaults to `Date.now`). */
   readonly now?: () => number;
   /** A domain's views changed: the Host pushes its state again, so main hints the renderer to pull. */
@@ -308,15 +195,15 @@ export interface HostContext {
   onDraft?(draft: DraftUpdate): void;
   onEvent?(event: HostBridgeEvent): void;
   readonly cliConnectors: CliConnectors;
-  /** The keys store's profiles: the keys domain reports custody receipts, the k8 domain builds its catalog from them. */
+  /** The keys store's profiles: the keys domain reports custody receipts, the Bots choose their models from them. */
   readonly profiles: ProviderProfiles;
   readonly mcpToolsets: McpToolsetsController;
   readonly skills: SkillsController;
   readonly plugins: PluginsService;
-  /** The external operations (ADR-058): the k8 domain binds K8 and the store to them, the effects domain serves their views. */
+  /** The external operations (ADR-058): the Bots bind the store and their turns to them, the effects domain serves their views. */
   readonly effects: EffectsService;
-  /** Watches (ADR-059), when this build composes the watch plugin: the k8 domain binds K8 to them, the watch domain serves them. */
-  readonly watches?: HostWatchPlugin;
+  /** Watches (ADR-059), when this build composes the watch plugin: the Bots bind their turns to them, the watch domain serves them. */
+  readonly watches?: WatchPlugin;
   readonly google?: GoogleConnection;
   readonly drive?: DriveArtifacts;
   readonly microsoft?: MicrosoftConnection;
@@ -328,15 +215,14 @@ export interface HostContext {
   readonly wecomRobot: WecomRobotService;
   readonly imPush: ImPushOutbox;
   readonly autoSave?: ReportAutoSave;
-  /** The k8 domain binds each task's Bot and Turn, the activity domain the tasks' pending approvals. */
-  readonly tasks: TaskLinks;
-  /** The k8 domain owns provider configuration in its ledger; the settings domain exposes it on the bridge. */
-  readonly providers: LateProviders;
+  /** What the other domains take from the Bots. */
+  readonly bots: BotsParts;
   /** Single serialized writer for `permissions.json` shared by `permissions.*` and `activity.approve({ always: true })`. */
   readonly permissionsController: PermissionsController;
-  /** Single owner-side service for standing auto-confirm rules (ADR-0084) shared by `rules.*`, K8, and `thread.decideCard`. */
-  readonly standingRules: StandingRulesService;
 }
+
+/** What the Bots themselves are composed from. */
+export type BotsContext = Omit<HostContext, 'bots'>;
 
 /** One domain on the Host: a handler for each of its methods that main does not answer, and what it closes before the daemon stops. */
 export interface HostDomain<M extends MethodTable<M>> {
@@ -366,31 +252,23 @@ async function closeAll(domains: readonly { close?(): Promise<void> }[]): Promis
 }
 
 /**
- * Creates every domain in order. A domain that fails to start closes the ones
+ * Creates every domain in order. It closes `watches` and `effects` with them, from the call on. A domain that fails to start closes the ones
  * before it, then the failure propagates. A method two domains answer, or a
  * Host handler for a method main answers, refuses the composition.
  */
 type OAuthConnectors = Pick<HostContext, 'google' | 'drive' | 'microsoft' | 'onedrive' | 'outlook'>;
 
 export async function composeDomains(
-  host: Omit<HostContext, 'profiles' | 'tasks' | 'providers' | 'store' | 'cliConnectors' | 'notion' | 'wechat' | 'dingtalkRobot' | 'wecomRobot' | 'imPush' | 'autoSave' | 'standingRules' | 'reportExtensions' | 'conversationPrepare' | 'nextPrompt' | keyof OAuthConnectors>
+  host: Omit<HostContext, 'profiles' | 'bots' | 'cliConnectors' | 'notion' | 'wechat' | 'dingtalkRobot' | 'wecomRobot' | 'imPush' | 'autoSave' | 'reportExtensions' | keyof OAuthConnectors>
     & { readonly reportExtensions: ReportExtensionsFactory },
   notionOptions: Omit<ConstructorParameters<typeof NotionService>[0], 'store' | 'changed' | 'shutdownSignal' | 'onConnected' | 'renderBlockMarkdown'>,
   wechatOptions: Omit<ConstructorParameters<typeof WechatService>[0], 'store' | 'changed' | 'shutdownSignal'>,
   dingtalkRobotOptions: Omit<ConstructorParameters<typeof DingtalkRobotService>[0], 'stateFile' | 'outbox' | 'changed' | 'shutdownSignal' | 'now'>,
   wecomRobotOptions: Omit<ConstructorParameters<typeof WecomRobotService>[0], 'stateFile' | 'outbox' | 'changed' | 'shutdownSignal' | 'now'>,
-  createConnectors: (store: HostStore) => OAuthConnectors,
+  connectors: OAuthConnectors,
 ): Promise<ComposedDomains> {
-  const storeFile = path.join(host.hostStorageRoot, 'host', 'store.sqlite');
-  let store: HostStore;
-  try {
-    store = HostStore.open(storeFile, host.now);
-  } catch (error) {
-    // Schema 19 opens fail-closed without mutating existing stores; propagate format refusals as HostStoreRefusedError.
-    if (error instanceof StoreFormatError) throw new HostStoreRefusedError(hostStoreRefusal(path.resolve(storeFile), error));
-    throw error;
-  }
-  const opened: { close?(): Promise<void> }[] = [{ close: async () => store.close() }];
+  const { store } = host;
+  const opened: { close?(): Promise<void> }[] = [{ close: async () => host.watches?.close() }, { close: () => host.effects.close() }];
   let autoSave: ReportAutoSave | undefined;
   try {
     const reportExtensions = host.reportExtensions(store);
@@ -446,11 +324,10 @@ export async function composeDomains(
     });
     const runners = autoSave;
     opened.push({ close: () => runners.close() });
-    const context: HostContext = {
+    const botsContext: BotsContext = {
       ...host,
-      ...createConnectors(store),
+      ...connectors,
       reportExtensions,
-      store,
       cliConnectors,
       notion,
       wechat,
@@ -459,12 +336,10 @@ export async function composeDomains(
       imPush,
       autoSave,
       profiles: new ProviderProfiles(keysDbPath(host.hostStorageRoot)),
-      tasks: new TaskLinks(),
-      providers: new LateProviders(),
-      conversationPrepare: new LateConversationPrepare(),
-      nextPrompt: new LateNextPrompt(),
-      standingRules: new StandingRulesService(store, host.changed, host.watches?.standingRuleActions()),
     };
+    const bots = await createBotsDomain(botsContext);
+    opened.push(bots);
+    const context: HostContext = { ...botsContext, bots: bots.parts };
     const open = async <M extends MethodTable<M>>(create: (context: HostContext) => Promise<HostDomain<M>>) => {
       const domain = await create(context);
       opened.push(domain);
@@ -472,8 +347,8 @@ export async function composeDomains(
     };
     const handlers: ComposedDomains['handlers'] = joinHandlers(
       await open(createCliConnectorDomain),
-      await open(createK8Domain),
-      await open(createActivityDomain),
+      bots.handlers,
+      await open(async ({ bots: { live }, permissionsController }) => createActivityDomain({ live, permissions: permissionsController })),
       await open(createSettingsDomain),
       await open(createKeysDomain),
       await open(createEffectsDomain),
@@ -485,7 +360,6 @@ export async function composeDomains(
       await open(createConnectDomain),
       await open(createUsageDomain),
       await open(createPermissionsDomain),
-      await open(createRulesDomain),
       await open(createAgentsDomain),
       await open(createToolsDomain),
       await open(createPluginsDomain),
@@ -521,6 +395,7 @@ export async function composeDomains(
     const misplaced = MAIN_METHODS.find(name => Object.hasOwn(handlers, name));
     if (misplaced) throw new Error(`Bridge method ${misplaced} is answered by main, not the Host`);
     runners.triggerAll();
+    await bots.start();
     return { handlers, close: () => closeAll(opened) };
   } catch (error) {
     await closeAll(opened);

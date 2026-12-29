@@ -1,13 +1,15 @@
-import type { DreamRecord } from '@byok-sdk/bot-collaboration';
+import type { DreamRecord } from '@byok-sdk/bot-collaboration/next/rules';
 import type { ModelChoice, RolePreset } from './catalog.ts';
 import type { TopicNeedsYou } from '../channels/budget.ts';
 import type { ThreadGroup } from '../threads/project.ts';
 import type { BotView, ThreadView } from './view.ts';
 
+/** A result that the owner can close, park or put off with `thread.review`. */
 export interface InboxReview {
   readonly threadId: string;
   readonly botId: string;
   readonly title: string;
+  /** When the last turn of the thread ended, epoch ms. `thread.review` gives it back, and does nothing when it is old. */
   readonly endSeq: number;
   readonly parked: boolean;
 }
@@ -18,19 +20,19 @@ export interface ProviderLabel {
   readonly label: string;
 }
 
-/** The workspace snapshot (`board.view`, DESIGN.md §23), shared between the Host service and the bridge contract. */
+/** What `board.view` answers: the picture of the board at one moment, and one chat. */
 export interface BoardView {
-  /** Desktop owner inbox, including parked threads even when idle. */
+  /** The results that the owner is asked about now, and the parked ones. */
   readonly reviews?: readonly InboxReview[];
+  /** When the next result comes into the list, epoch ms. */
   readonly nextReviewAt?: number;
   /** The rail. */
   readonly bots: readonly BotView[];
   readonly roles: readonly RolePreset[];
   readonly models: readonly ModelChoice[];
   /**
-   * Every model key this Host lists with the label desktop Settings shows (ADR-064 D2, #3270): the Bot picker's `models`
-   * and the classified `<runtime>:<logical id>` thread providers. Clients label `ThreadSummary.provider`,
-   * `provider_exhausted.provider` and `bot.threadProviders` from it; a key it lacks is one the Host no longer lists.
+   * The name of each model as Settings shows it, by the key that `ThreadSummary.provider`, the reason
+   * `provider_exhausted` and `bot.threadProviders` use. A key that is not here belongs to a model that is gone.
    */
   readonly providerLabels: readonly ProviderLabel[];
   /** All: every listed Bot's threads that are not idle, in status groups. */
@@ -44,18 +46,16 @@ export interface BoardView {
     readonly botId: string;
     readonly groups: readonly ThreadGroup[];
     /**
-     * The provider keys `thread.open` accepts for this Bot now (ADR-064 D4, #3270), in binding order: an unpinned thread
-     * takes the first. The same list K8's `open_thread` checks a pin against, so a pin from it fails with
-     * `provider_unavailable` only if quota, exhaustion or sign-in changed in between. Exhausted, disabled, unclassified
-     * and non-executor providers are absent; empty when the Bot cannot open an executor thread now.
+     * The models that `thread.open` takes for this Bot now. A thread without a choice gets the first. Empty when no
+     * model can work in a thread of the Bot now.
      */
     readonly threadProviders: readonly ProviderLabel[];
   };
   /** The selected thread's conversation; absent without a Bot, or when the Bot has no such thread. */
   readonly thread?: ThreadView;
-  /** Some Bot has open work or a profile catching up: the renderer reads again while this holds. */
+  /** Some Bot works, or is not in the Host yet. The window reads again while this holds. */
   readonly busy: boolean;
-  /** The computer the Host runs on, by its network name without `.local` (#2704: Activity's device card). */
+  /** The computer the Host runs on, by its network name without `.local`. */
   readonly deviceName: string;
 }
 
@@ -69,7 +69,7 @@ export interface MemoryNoteFile {
   readonly modifiedAt: string;
 }
 
-/** One Bot's memory (`bot.memory`): its Agent home's files and K8's dream record. `null` marks a value the Host cannot read. */
+/** The memory of a Bot (`bot.memory`, `bot.setDreaming`): its files, and the nights in which it tidies them. `null` for what the Host cannot read. */
 export interface BotMemory {
   /**
    * `MEMORY.md`. Over `limitBytes`, the device fails the Bot's tasks before they start. `text` is its content for the
@@ -86,11 +86,13 @@ export interface BotMemory {
    * {@link MEMORY_PREVIEW_MAX_BYTES}. Absent when no note was asked for; a name `notes.files` does not list is refused.
    */
   readonly note?: { readonly name: string; readonly text: string | null };
-  /** How this Bot's last dream occurrence ended (K8's `snapshot().dreams`); null before its first. `at` is ISO 8601. */
-  readonly lastDream: (Pick<DreamRecord, 'outcome' | 'reason' | 'template' | 'fallback'> & { readonly at: string }) | null;
+  /** When the Bot tidies its memory each night. While `on` is false, the time is the last one that the owner chose, or the usual one. */
+  readonly schedule: { readonly on: boolean; readonly hour: number; readonly minute: number; readonly tz: string };
   /**
-   * When the Bot's next dream slot is due (K8's `nextDream`, ISO 8601); null while it has none: dreaming is off for the
-   * device or the Bot, or the slot is not reserved yet. The slot dreams only if the Bot finished a Turn since its last dream.
+   * What became of the last night. `null` before the first. `at` is ISO 8601. `report` is what the Bot said about it.
+   * `reason` says why a night was left out.
    */
+  readonly lastDream: (Pick<DreamRecord, 'outcome' | 'reason' | 'template' | 'fallback' | 'report'> & { readonly at: string }) | null;
+  /** When the next night is due, ISO 8601. `null` when it is turned off. The Bot does nothing then if it has not worked since. */
   readonly nextDream: string | null;
 }

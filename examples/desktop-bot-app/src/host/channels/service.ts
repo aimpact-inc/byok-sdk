@@ -1,108 +1,195 @@
 /**
- * Channels as boards of topics (ADR-0080), on top of each Bot's `main` and threads. A channel has no members. A post calls
- * Bots with `@`; one that calls nobody goes to the Bots already working the topic, or else to the Main Bot. Each called
- * Bot gets the post, with what it has not seen of the topic yet, as an input to its `main`: the coordinator splits the
- * work and opens threads for it, and its replies are the topic's replies. A Bot calls another Bot by writing `@name` in its
- * reply: the Host forwards that reply to the called Bot's `main` with bot authority (ADR-057 D4b), so a Bot never speaks
- * as the owner. Such calls are capped per owner post, so Bots never talk over each other. K8 knows nothing of channels: the
- * Host ties each input's and forward's Turn root to its topic.
+ * Channels as boards of topics. A channel has no members: a post calls Bots with `@`. One that calls nobody goes to the
+ * Bots that work on the topic already, or else to the Main Bot.
+ *
+ * Each Bot works on each topic in a thread of its own, so a topic never reads another topic or the main chat. What a Bot
+ * answers there stands in the topic. It calls another Bot with `@name` in its answer, and the Host passes that answer on
+ * with the word of a Bot, never with that of the owner.
+ *
+ * `store.sqlite` has the posts, and the Host has what the Bots answered. A post is written first and then sent. A turn
+ * has an id that follows from its post, so sending a post again never starts it twice.
  */
-import { stateOf, threadFacts } from '@byok-sdk/bot-collaboration';
-import { threadStatus } from '@byok-sdk/bot-collaboration/rules';
+import { type BotId, type Page, type ThreadId, type TurnView, type Which, botId, turnId } from '@byok-sdk/bot-collaboration/next';
+import { DIRECT_OWNER, type Thread, threadStatus, toTitle } from '@byok-sdk/bot-collaboration/next/rules';
+import type { MethodHandlers } from '../../bridge/domain.ts';
+import type { ChannelMethods } from '../../bridge/domains/channel.ts';
+import type { TopicMethods } from '../../bridge/domains/topic.ts';
 import { BridgeError } from '../../bridge/protocol.ts';
-import { splitReply } from '../conversation/next-prompt.ts';
-import type { Conversation } from '../k8/conversation.ts';
-import { OWNER_PRINCIPAL } from '../k8/conversation.ts';
+import {
+  type Board, type BoardPicture, type BotsHost, type DecidedApproval, type EndedTurn, type LiveTurns, OWNER, type TopicSpend, type TurnLog,
+  purposeOf, topicThread,
+} from '../bots/contract.ts';
 import { StoreConflictError, type HostStore } from '../store/store.ts';
-import type { BotRow, ChannelProfile, InputEntry, TopicBotRow, TopicPostRecord, TopicRow, TranscriptEntry } from '../store/types.ts';
+import type { BotRow, ChannelProfile, ChannelRow, TopicPostRecord, TopicRow } from '../store/types.ts';
 import type { ThreadStatus } from '../threads/project.ts';
-import { expandTopicRoots } from './decisions.ts';
-import { hasSimilarQuery, similarTopics, type SimilarTopic } from './similar.ts';
+import { type TopicNeedsYou, topicBudgetExhausted, topicBudgetNeedsYou, topicBudgetView } from './budget.ts';
+import { ConflictChecker, type TopicActivity } from './conflict-check.ts';
+import { approvalDecision, decisionsOf } from './decisions.ts';
+import { type SimilarTopic, hasSimilarQuery, similarTopics } from './similar.ts';
 import {
-  rootTokenLimit, topicBudgetExhausted, topicBudgetNeedsYou, topicBudgetView, type TopicNeedsYou,
-} from './budget.ts';
+  BOT_CALLS_PER_POST, type TopicReply, calledIn, callsLeft, fitting, nextFollowUp, placeOf, repliesOf, said, turnOfPost,
+} from './synthesis.ts';
 import {
-  hashtags, topicTitle, topStatus, type ChannelBot, type ChannelSummary, type ChannelView, type TopicItem, type TopicSummary, type TopicView, type TopicWorker,
+  type ChannelBot, type ChannelSummary, type ChannelView, type TopicItem, type TopicSummary, type TopicView, type TopicWorker,
+  budgetParams, channelProfile, hashtags, idParam, pinParams, similarParams, topicPost, topicTitle, topStatus,
 } from './view.ts';
-import { processTopicFollowUps, topicForwardOriginMap, type WorkerDetail } from './synthesis.ts';
 
-/** How many Bot-to-Bot calls one owner post may lead to in its topic. */
-export const BOT_CALLS_PER_POST = 2;
-/** Days of inactivity after which an unpinned idle/ready_for_review/resolved topic auto-archives (#3049). */
+/** A topic in which nothing happened for so many days is archived, unless it is pinned, works or needs the owner. */
 export const TOPIC_STALE_DAYS = 14;
-/** Interval between periodic stale-topic auto-archive sweeps (6 hours). */
+/** How often the Host looks for such topics. */
 export const TOPIC_ARCHIVE_SWEEP_MS = 6 * 60 * 60 * 1000;
 const TOPIC_STALE_MS = TOPIC_STALE_DAYS * 86_400_000;
-const ARCHIVABLE_STATUSES: ReadonlySet<ThreadStatus> = new Set(['idle', 'ready_for_review', 'resolved']);
-/** A Bot's call is keyed by the transcript `seq` of the reply that makes it. */
-const CALL_PREFIX = 'call-';
-
-type Reply = Extract<TranscriptEntry, { kind: 'reply' }>;
-
-/**
- * Time of the newest item the owner had seen before this open, or null on the first open or when no new reply arrived.
- * Owner posts written strictly before the first unseen reply and calls triggered by seen replies advance the boundary
- * so the divider sits right before the new replies.
- */
-function computeLastSeenAt(previousViewed: number, replies: readonly Reply[], posts: readonly TopicPostRecord[]): number | null {
-  if (previousViewed === 0) return null;
-  let firstUnseenReplyAt: number | undefined;
-  let seenAt: number | undefined;
-  for (const reply of replies) {
-    if (reply.seq > previousViewed) {
-      firstUnseenReplyAt = firstUnseenReplyAt === undefined ? reply.at : Math.min(firstUnseenReplyAt, reply.at);
-    } else {
-      seenAt = seenAt === undefined ? reply.at : Math.max(seenAt, reply.at);
-    }
-  }
-  if (firstUnseenReplyAt === undefined || seenAt === undefined) return null;
-  for (const post of posts) {
-    if (post.author === 'user') {
-      if (post.at < firstUnseenReplyAt) seenAt = Math.max(seenAt, post.at);
-    } else if (post.actionId.startsWith(CALL_PREFIX)) {
-      const callSeq = Number(post.actionId.slice(CALL_PREFIX.length));
-      if (callSeq <= previousViewed && post.at <= firstUnseenReplyAt) seenAt = Math.max(seenAt, post.at);
-    }
-  }
-  return seenAt;
-}
+/** Nobody works, waits, or needs the owner. */
+const QUIET_STATUSES: ReadonlySet<ThreadStatus> = new Set(['idle', 'ready_for_review', 'resolved']);
 
 export interface TopicServiceOptions {
   readonly store: HostStore;
-  readonly conversation: () => Conversation;
+  readonly host: Pick<BotsHost, 'tenant' | 'turns' | 'views' | 'now' | 'command' | 'retry'>;
+  readonly board: Board;
+  readonly turnLog: TurnLog;
+  readonly live: Pick<LiveTurns, 'onDecided'>;
+  readonly spend: TopicSpend;
+  /** Something that the window shows has changed. */
   readonly changed: () => void;
 }
 
+/** Make it before the board starts, because it listens to the turn log. Then call {@link recover}. */
 export class TopicService {
   readonly #store: HostStore;
-  readonly #conversation: () => Conversation;
-  readonly #changed: () => void;
-  #running: Promise<void> | undefined;
-  #again = false;
-  #sweepTimer: ReturnType<typeof setInterval> | undefined;
+  readonly #host: TopicServiceOptions['host'];
+  readonly #board: Board;
+  readonly #spend: TopicSpend;
+  readonly #notify: () => void;
+  readonly #conflicts: ConflictChecker;
+  /** The last thing that each topic waits for. See {@link #inOrder}. */
+  readonly #queues = new Map<string, Promise<void>>();
   readonly #archivingChannels = new Map<string, Promise<void>>();
   readonly #archivingTopics = new Map<string, Promise<void>>();
+  /** The first turns of a thread, up to the first one that can still change. */
+  readonly #over = new Map<ThreadId, readonly TurnView[]>();
+  #sweepTimer: ReturnType<typeof setInterval> | undefined;
 
-  constructor(options: TopicServiceOptions) {
-    this.#store = options.store;
-    this.#conversation = options.conversation;
-    this.#changed = options.changed;
+  constructor({ store, host, board, turnLog, live, spend, changed }: TopicServiceOptions) {
+    this.#store = store;
+    this.#host = host;
+    this.#board = board;
+    this.#spend = spend;
+    this.#notify = changed;
+    this.#conflicts = new ConflictChecker({ store, host, board, activityOf: topicId => this.#activityOf(topicId) });
+    turnLog.onEnded(ended => this.#hearEnd(ended));
+    live.onDecided(decided => this.#hearDecision(decided));
   }
 
-  /** The Main Bot: the oldest unarchived Bot (the first-run Bot). Null while there is none. */
-  mainBotId(): string | null {
-    return this.#bots().find(bot => !bot.archived)?.id ?? null;
+  readonly handlers: MethodHandlers<ChannelMethods & TopicMethods> = {
+    'channel.list': () => this.#list(),
+    'channel.view': params => this.#view(idParam(params, 'channel.view', 'channelId')),
+    'channel.save': params => {
+      this.#saveChannel(channelProfile(params));
+      return null;
+    },
+    'channel.archive': async params => {
+      await this.#archiveChannel(idParam(params, 'channel.archive', 'id'));
+      return null;
+    },
+    'channel.topic': params => this.#topic(idParam(params, 'channel.topic', 'topicId')),
+    'channel.post': async params => ({ topicId: await this.#post(topicPost(params)) }),
+    'channel.pinTopic': async params => {
+      const { topicId, pinned } = pinParams(params);
+      await this.#pin(topicId, pinned);
+      return null;
+    },
+    'channel.archiveTopic': async params => {
+      await this.#archiveTopic(idParam(params, 'channel.archiveTopic', 'topicId'));
+      return null;
+    },
+    'channel.similar': params => {
+      const { channelId, text } = similarParams(params);
+      return this.#similar(channelId, text);
+    },
+    'topic.setBudget': async params => {
+      const { topicId, budget } = budgetParams(params);
+      await this.#setBudget(topicId, budget);
+      return null;
+    },
+  };
+
+  /**
+   * Sends the posts that a Bot has not got yet, does what followed from answers that nobody heard, and starts the timers.
+   * Call it once, when the board has started.
+   */
+  async recover(): Promise<void> {
+    for (const { id } of this.#store.liveTopics()) {
+      // The next turn of the topic tries it again.
+      await this.#goOn(id).catch(error => console.error(`Topic ${id} could not go on:`, error));
+    }
+    const sweep = () => this.sweepStaleTopics().catch(error => console.error('Old topics could not be archived:', error));
+    await sweep();
+    this.#sweepTimer = setInterval(() => void sweep(), TOPIC_ARCHIVE_SWEEP_MS);
+    this.#sweepTimer.unref();
+    this.#conflicts.start();
   }
 
-  list(): ChannelSummary[] {
-    const listed = this.#store.channels().filter(channel => !channel.archived).map(channel => this.#summary(channel.id));
+  /** Ends the timers and waits for what is under way. */
+  async close(): Promise<void> {
+    clearInterval(this.#sweepTimer);
+    await this.#conflicts.stop();
+    await Promise.allSettled([...this.#archivingChannels.values(), ...this.#archivingTopics.values()]);
+    await Promise.all(this.#queues.values());
+  }
+
+  /** The topics that have used at least 80 % of their budget, the last active first. */
+  async needsYou(): Promise<TopicNeedsYou[]> {
+    const channels = new Map(this.#store.channels().map(channel => [channel.id, channel.name]));
+    const items: TopicNeedsYou[] = [];
+    for (const topic of this.#store.liveTopics()) {
+      if (topic.budget === null) continue;
+      const budget = topicBudgetView(topic, (await this.#spend.of(topic.id)).tokens);
+      if (budget === null || !topicBudgetNeedsYou(budget.spent, budget.limit)) continue;
+      const { at } = latestOf(this.#store.topicPosts(topic.id), await this.#repliesIn(topic.id));
+      items.push({
+        topicId: topic.id, channelId: topic.channelId, channelName: channels.get(topic.channelId) ?? topic.channelId, title: topic.title,
+        reason: { kind: 'budget' }, budget, at,
+      });
+    }
+    return items.sort((a, b) => b.at - a.at);
+  }
+
+  /** Looks for conflicts between topics now, as the timer does every two hours. */
+  checkConflicts(): ReturnType<ConflictChecker['checkNow']> {
+    return this.#conflicts.checkNow();
+  }
+
+  /** Archives the topics in which nothing happened for {@link TOPIC_STALE_DAYS} days, and returns their ids. */
+  async sweepStaleTopics(): Promise<string[]> {
+    const picture = await this.#board.current();
+    const oldest = Number(this.#host.now()) - TOPIC_STALE_MS;
+    const archived: string[] = [];
+    for (const topic of this.#store.liveTopics()) {
+      if (topic.pinned || this.#isArchiving(topic.channelId, topic.id)) continue;
+      const { at, status } = await this.#topicSummary(topic, [], picture);
+      if (at >= oldest || !QUIET_STATUSES.has(status)) continue;
+      await this.#archiveTopic(topic.id);
+      archived.push(topic.id);
+    }
+    return archived;
+  }
+
+  // What the window reads.
+
+  async #list(): Promise<ChannelSummary[]> {
+    const picture = await this.#board.current();
+    const listed: ChannelSummary[] = [];
+    for (const channel of this.#store.channels()) {
+      if (!channel.archived) listed.push(channelSummary(channel, await this.#topicSummaries(channel, picture)));
+    }
     return listed.sort((a, b) => (b.at ?? -1) - (a.at ?? -1));
   }
 
-  view(channelId: string): ChannelView {
-    this.#store.channel(channelId);
-    const topics = this.#store.topics(channelId).map(topic => this.#topicSummary(topic, this.#tags(channelId).get(topic.id) ?? []));
-    // What needs the owner leads, then pinned topics, then the latest activity; archived topics go last.
+  async #view(channelId: string): Promise<ChannelView> {
+    const channel = this.#store.channel(channelId);
+    const picture = await this.#board.current();
+    const topics = await this.#topicSummaries(channel, picture);
+    // What needs the owner leads, then pinned topics, then the latest activity. Archived topics go last.
     const needsYou = (topic: TopicSummary) => Number(topic.status === 'needs_you');
     topics.sort((a, b) => Number(a.archived) - Number(b.archived) || needsYou(b) - needsYou(a) || Number(b.pinned) - Number(a.pinned) || b.at - a.at);
     const open = new Set(topics.filter(topic => !topic.archived).map(topic => topic.id));
@@ -110,634 +197,510 @@ export class TopicService {
     for (const row of this.#store.channelBots(channelId)) {
       if (!open.has(row.topicId)) continue;
       const entry = bots.get(row.botId) ?? { topics: 0, needsYou: 0, joined: 0 };
-      const worker = this.#worker(row.topicId, row);
-      bots.set(row.botId, { topics: entry.topics + 1, needsYou: entry.needsYou + (worker.status === 'needs_you' ? 1 : 0), joined: Math.max(entry.joined, row.joined) });
+      const { status } = await this.#statusOf(row.topicId, row.botId, picture);
+      bots.set(row.botId, {
+        topics: entry.topics + 1, needsYou: entry.needsYou + Number(status === 'needs_you'), joined: Math.max(entry.joined, row.joined),
+      });
     }
     const channelBots: ChannelBot[] = [...bots].sort(([, a], [, b]) => b.joined - a.joined)
-      .map(([botId, { topics: count, needsYou }]) => ({ botId, topics: count, needsYou }));
-    return { channel: this.#summary(channelId), topics, bots: channelBots, mainBotId: this.mainBotId() };
+      .map(([id, { topics: count, needsYou: waiting }]) => ({ botId: id, topics: count, needsYou: waiting }));
+    return { channel: channelSummary(channel, topics), topics, bots: channelBots, mainBotId: this.#mainBot() };
   }
 
-  /** One topic; reading it marks its replies so far as seen by the owner. */
-  async topic(topicId: string): Promise<TopicView> {
-    await this.#conversation().flushProjections();
-    const previousViewed = this.#store.topic(topicId).viewed;
-    const replies = this.#replies(topicId);
-    if (replies.length) this.#store.markTopicViewed(topicId, Math.max(...replies.map(reply => reply.seq)));
-    const topic = this.#store.topic(topicId);
-    const channel = this.#store.channels().find(row => row.id === topic.channelId)!;
+  /** Reading a topic marks its answers so far as seen. */
+  async #topic(topicId: string): Promise<TopicView> {
+    const { channelId, viewed } = this.#store.topic(topicId);
+    const decisions = await this.#decisionsIn(topicId);
+    const replies = await this.#repliesIn(topicId);
+    const picture = await this.#board.current();
+    const newest = replies.at(-1);
+    if (newest !== undefined) this.#store.markTopicViewed(topicId, newest.at);
     const posts = this.#store.topicPosts(topicId);
-    const lastSeenAt = computeLastSeenAt(previousViewed, replies, posts);
-    const items: TopicItem[] = [];
-    for (const post of posts) {
-      if (post.kind === 'post') {
-        items.push({ kind: 'post', id: post.actionId, text: post.text, at: post.at, targets: post.targets, mentioned: post.mentions.length > 0 });
-      } else if (post.kind === 'synthesis') {
-        items.push({ kind: 'synthesis', id: post.actionId, targets: post.targets, at: post.at });
-      } else if (post.kind === 'verify') {
-        items.push({ kind: 'verify', id: post.actionId, targets: post.targets, at: post.at });
-      } else {
-        items.push({ kind: 'call', id: post.actionId, botId: post.author, targets: post.targets, at: post.at });
-      }
+    const items = itemsOf(posts, replies);
+    const summary = await this.#topicSummary(this.#store.topic(topicId), this.#store.topicTags(channelId).get(topicId) ?? [], picture);
+    const workers: TopicWorker[] = [];
+    for (const { botId: bot, calledBy, joined } of this.#store.topicBots(topicId)) {
+      const { status, thread } = await this.#statusOf(topicId, bot, picture);
+      const lastAt = Math.max(
+        joined,
+        ...posts.filter(post => post.targets.includes(bot)).map(post => post.at),
+        ...replies.filter(reply => reply.botId === bot).map(reply => reply.at),
+      );
+      workers.push({
+        botId: bot, calledBy, status, lastAt,
+        threads: thread === null ? [] : [{ threadId: thread.id, title: thread.title, status, lastAt }],
+      });
     }
-    for (const reply of replies) items.push({ kind: 'reply', id: `reply-${reply.seq}`, botId: reply.botId, text: splitReply(reply.text).text, at: reply.at });
-    // A call is written right after the reply that makes it, so a reply sorts first at the same time.
-    const rank = (item: TopicItem) => (item.kind === 'reply' ? 0 : 1);
-    items.sort((a, b) => a.at - b.at || rank(a) - rank(b));
-    const workers = this.#store.topicBots(topicId).map(row => this.#worker(topicId, row));
-    const summary = this.#topicSummary(topic, this.#tags(topic.channelId).get(topicId) ?? []);
-    const mainBotId = this.mainBotId();
-    const decisions = this.#store.topicDecisions(topicId);
+    await this.#markSeen(topicId, replies);
     return {
-      topic: { ...summary, channelId: channel.id, channelName: channel.name },
-      items, workers, decisions, lastSeenAt, mainBotId,
+      topic: { ...summary, channelId, channelName: this.#store.channels().find(row => row.id === channelId)?.name ?? channelId },
+      items, workers, decisions, lastSeenAt: lastSeenAt(viewed, items, replies), mainBotId: this.#mainBot(),
     };
   }
 
-  /** Up to 3 topics of `channelId` similar to draft `text` (archived topics included), best match first. */
-  similar(channelId: string, text: string): SimilarTopic[] {
+  async #topicSummaries(channel: ChannelRow, picture: BoardPicture): Promise<TopicSummary[]> {
+    const tags = this.#store.topicTags(channel.id);
+    const summaries: TopicSummary[] = [];
+    for (const topic of this.#store.topics(channel.id)) summaries.push(await this.#topicSummary(topic, tags.get(topic.id) ?? [], picture));
+    return summaries;
+  }
+
+  async #topicSummary(topic: TopicRow, tags: readonly string[], picture: BoardPicture): Promise<TopicSummary> {
+    const { id, title, pinned, archived, created } = topic;
+    const posts = this.#store.topicPosts(id);
+    const replies = await this.#repliesIn(id);
+    const bots = this.#store.topicBots(id).map(row => row.botId);
+    const statuses: ThreadStatus[] = [];
+    if (!archived) for (const bot of bots) statuses.push((await this.#statusOf(id, bot, picture)).status);
+    const budget = topic.budget === null ? null : topicBudgetView(topic, (await this.#spend.of(id)).tokens);
+    const isShort = !archived && budget !== null && topicBudgetNeedsYou(budget.spent, budget.limit);
+    const { from, text, at } = latestOf(posts, replies);
+    return {
+      id, title, tags, pinned, archived, created, at, latest: { from, text }, bots, budget,
+      status: archived ? 'resolved' : isShort ? 'needs_you' : topStatus(statuses),
+      ...(isShort ? { reason: { kind: 'budget' } } : {}),
+      replies: replies.length,
+      unread: !archived && replies.some(reply => reply.at > topic.viewed),
+      toMain: posts[0]?.mentions.length === 0,
+    };
+  }
+
+  /**
+   * How a Bot stands in a topic. `ready_for_review` stays when the owner has read the answer, because the topic goes on
+   * until he archives it. For the same reason a thread that closed by itself does not show as closed.
+   */
+  async #statusOf(topicId: string, bot: string, { threads }: BoardPicture): Promise<{ readonly status: ThreadStatus; readonly thread: Thread | null }> {
+    const thread = await this.#threadOf(topicId, bot);
+    // The Bot is called, and the post is on its way.
+    if (thread === null) return { status: 'waiting', thread };
+    const status = threads.get(thread.id)?.status ?? shownAs(thread);
+    if (status !== 'idle' && status !== 'resolved') return { status, thread };
+    const hasAnswer = repliesOf(bot, await this.#turnsOf(thread.id), []).length > 0;
+    return { status: hasAnswer ? 'ready_for_review' : 'idle', thread };
+  }
+
+  async #similar(channelId: string, text: string): Promise<SimilarTopic[]> {
     this.#store.channel(channelId);
     if (!hasSimilarQuery(text)) return [];
-    const candidates = this.#store.topics(channelId).map(topic => {
-      const posts = this.#store.topicPosts(topic.id);
-      const firstPost = posts.find(post => post.author === 'user')!;
-      const { at } = this.#latestActivity(posts, this.#replies(topic.id));
-      return { topicId: topic.id, title: topic.title, firstPost: firstPost.text, archived: topic.archived, at };
-    });
+    const candidates = [];
+    for (const { id, title, archived } of this.#store.topics(channelId)) {
+      const posts = this.#store.topicPosts(id);
+      const { at } = latestOf(posts, await this.#repliesIn(id));
+      candidates.push({ topicId: id, title, firstPost: posts[0]?.text ?? title, archived, at });
+    }
     return similarTopics(candidates, text);
   }
 
-  saveChannel(channel: ChannelProfile): void {
+  // What the owner does.
+
+  #saveChannel(channel: ChannelProfile): void {
     this.#requireNotArchiving(channel.id);
     this.#store.saveChannel(channel);
     this.#changed();
   }
 
-  async archiveChannel(channelId: string): Promise<void> {
-    if (!this.#store.channels().some(channel => channel.id === channelId)) throw new StoreConflictError(`Unknown channel ${channelId}`);
-    const active = this.#archivingChannels.get(channelId);
-    if (active) return active;
-    const run = Promise.resolve().then(async () => {
-      try {
-        for (const topic of this.#store.topics(channelId)) {
-          await this.#archivingTopics.get(topic.id)?.catch(() => {});
-          await this.#closeThreads(topic.id);
-        }
-        this.#store.archiveChannel(channelId);
-      } finally {
-        this.#archivingChannels.delete(channelId);
-        this.#changed();
-      }
-    });
-    this.#archivingChannels.set(channelId, run);
-    return run;
-  }
-
-  pin(topicId: string, pinned: boolean): void {
-    const topic = this.#store.topic(topicId);
-    this.#requireNotArchiving(topic.channelId, topic.id);
+  async #pin(topicId: string, pinned: boolean): Promise<void> {
+    this.#requireNotArchiving(this.#store.topic(topicId).channelId, topicId);
     this.#store.pinTopic(topicId, pinned);
     this.#changed();
+    // Another Bot checks the result that a pinned topic has already.
+    if (pinned) await this.#goOn(topicId);
   }
 
-  /**
-   * Sets or clears (`null`) a topic's token budget (owner only). Syncs per-root caps into K8 and releases any held
-   * posts/forwards when the topic is back under 100 %.
-   */
-  async setBudget(topicId: string, budget: number | null): Promise<void> {
-    const topic = this.#store.topic(topicId);
-    this.#requireNotArchiving(topic.channelId, topic.id);
-    this.#store.setTopicBudget(topicId, budget);
-    const updated = this.#store.topic(topicId);
-    await this.#syncTopicBudgets(updated);
-    if (budget === null || !topicBudgetExhausted(this.#topicSpend(topicId).total, budget)) {
-      for (const post of this.#store.undeliveredTopicPosts()) {
-        if (post.topicId !== topicId) continue;
-        const latest = this.#store.topic(topicId);
-        if (latest.archived || this.#isArchiving(latest.channelId, latest.id)) break;
-        await this.#deliver(post);
-      }
-    }
-    this.#changed();
-  }
-
-  /** Unarchived topics whose own state needs the owner (spend >= 80 % of budget), newest activity first. */
-  needsYou(): TopicNeedsYou[] {
-    const channels = new Map(this.#store.channels().map(channel => [channel.id, channel] as const));
-    const items: TopicNeedsYou[] = [];
-    for (const topic of this.#store.liveTopics()) {
-      if (topic.budget === null) continue;
-      const spent = this.#topicSpend(topic.id).total;
-      if (!topicBudgetNeedsYou(spent, topic.budget)) continue;
-      const channel = channels.get(topic.channelId)!;
-      const latest = this.#latestActivity(this.#store.topicPosts(topic.id), this.#replies(topic.id));
-      items.push({
-        topicId: topic.id,
-        channelId: channel.id,
-        channelName: channel.name,
-        title: topic.title,
-        reason: { kind: 'budget' },
-        budget: topicBudgetView(topic, spent)!,
-        at: latest.at,
-      });
-    }
-    return items.sort((a, b) => b.at - a.at);
-  }
-
-  async archiveTopic(topicId: string): Promise<void> {
-    const topic = this.#store.topic(topicId);
-    if (this.#archivingChannels.has(topic.channelId)) throw new StoreConflictError(`Channel ${topic.channelId} is archiving`);
-    const active = this.#archivingTopics.get(topicId);
-    if (active) return active;
-    const run = Promise.resolve().then(async () => {
-      try {
-        await this.#closeThreads(topicId);
-        this.#store.archiveTopic(topicId);
-      } finally {
-        this.#archivingTopics.delete(topicId);
-        this.#changed();
-      }
+  /** Writes the post with its targets and sends it. The window uses the same action id when it tries again. */
+  async #post(input: ReturnType<typeof topicPost>): Promise<string> {
+    const { actionId, text, mentions } = input;
+    if ('channelId' in input) this.#requireNotArchiving(input.channelId);
+    else this.#requireNotArchiving(this.#store.topic(input.topicId).channelId, input.topicId);
+    const prior = this.#store.topicPosts('channelId' in input ? `topic-${actionId}` : input.topicId).find(post => post.actionId === actionId);
+    if (prior === undefined) for (const bot of mentions) this.#requireLive(bot);
+    const targets = prior?.targets ?? (mentions.length > 0 ? mentions : this.#withoutMention('topicId' in input ? input.topicId : null));
+    const post = this.#store.recordTopicPost({
+      actionId, author: 'user', text, mentions, targets, tags: hashtags(text),
+      ...('channelId' in input ? { channelId: input.channelId, title: topicTitle(text) } : { topicId: input.topicId }),
     });
-    this.#archivingTopics.set(topicId, run);
+    if (!post.delivered) {
+      this.#changed();
+      await this.#inOrder(post.topicId, () => this.#sendWaiting(post.topicId));
+    }
+    return post.topicId;
+  }
+
+  /** The Bots that a post without a mention goes to. */
+  #withoutMention(topicId: string | null): string[] {
+    const working = topicId === null ? [] : this.#store.topicBots(topicId).map(row => row.botId).filter(bot => this.#isLive(bot));
+    if (working.length > 0) return working;
+    const main = this.#mainBot();
+    if (main === null) throw new StoreConflictError('There is no Bot to take the topic');
+    return [main];
+  }
+
+  /** What waited for the budget goes on: posts that were not sent, and turns that the Host held back. */
+  async #setBudget(topicId: string, budget: number | null): Promise<void> {
+    this.#requireNotArchiving(this.#store.topic(topicId).channelId, topicId);
+    this.#store.setTopicBudget(topicId, budget);
+    this.#changed();
+    await this.#goOn(topicId);
+    for (const { botId: bot } of this.#store.topicBots(topicId)) if (this.#isLive(bot)) await this.#host.retry(botId(bot));
+  }
+
+  async #archiveChannel(channelId: string): Promise<void> {
+    if (!this.#store.channels().some(channel => channel.id === channelId)) throw new StoreConflictError(`Unknown channel ${channelId}`);
+    await this.#onlyOnce(this.#archivingChannels, channelId, async () => {
+      for (const { id } of this.#store.topics(channelId)) await this.#inOrder(id, () => this.#closeThreads(id));
+      this.#store.archiveChannel(channelId);
+    });
+  }
+
+  async #archiveTopic(topicId: string): Promise<void> {
+    const { channelId } = this.#store.topic(topicId);
+    if (this.#archivingChannels.has(channelId)) throw new StoreConflictError(`Channel ${channelId} is archiving`);
+    await this.#onlyOnce(this.#archivingTopics, topicId, () => this.#inOrder(topicId, async () => {
+      await this.#closeThreads(topicId);
+      this.#store.archiveTopic(topicId);
+    }));
+  }
+
+  /** Nobody can post while it is archived, and a second call waits for the first one. */
+  #onlyOnce(running: Map<string, Promise<void>>, id: string, archive: () => Promise<void>): Promise<void> {
+    const active = running.get(id);
+    if (active !== undefined) return active;
+    const run = archive().finally(() => {
+      running.delete(id);
+      this.#changed();
+    });
+    running.set(id, run);
     return run;
   }
 
-  /**
-   * One owner post, keyed by the renderer's action id (reused on retry): a new topic in a channel, or a follow-up. The store
-   * writes it with its targets first; then each target's `main` takes it.
-   */
-  async post(input: { actionId: string; text: string; mentions: string[] } & ({ channelId: string } | { topicId: string })): Promise<string> {
-    if ('channelId' in input) {
-      this.#requireNotArchiving(input.channelId);
-    } else {
-      const topic = this.#store.topic(input.topicId);
-      this.#requireNotArchiving(topic.channelId, topic.id);
-    }
-    const prior = this.#store.topicPosts('channelId' in input ? `topic-${input.actionId}` : input.topicId)
-      .find(post => post.actionId === input.actionId);
-    if (!prior) for (const botId of input.mentions) this.#requireLive(botId);
-    const tags = hashtags(input.text);
-    let record: TopicPostRecord;
-    if ('channelId' in input) {
-      const targets = prior ? [...prior.targets] : input.mentions.length ? input.mentions : [this.#requireMain()];
-      record = this.#store.recordTopicPost({ actionId: input.actionId, author: 'user', text: input.text, mentions: input.mentions, targets, tags,
-        channelId: input.channelId, title: topicTitle(input.text) });
-    } else {
-      const targets = prior ? [...prior.targets] : input.mentions.length ? input.mentions : (() => {
-        const working = this.#store.topicBots(input.topicId).map(row => row.botId).filter(botId => this.#live(botId));
-        return working.length ? working : [this.#requireMain()];
-      })();
-      record = this.#store.recordTopicPost({ actionId: input.actionId, author: 'user', text: input.text, mentions: input.mentions, targets, tags,
-        topicId: input.topicId });
-    }
-    if (!record.delivered) {
-      this.#changed();
-      await this.#deliver(record);
-    }
-    return record.topicId;
-  }
-
-  /** Gives the posts that some target has not taken yet again (Host start), then reads new replies for calls. */
-  async recover(): Promise<void> {
-    for (const topic of this.#store.liveTopics()) {
-      if (this.#isArchiving(topic.channelId, topic.id)) continue;
-      if (topic.budget !== null) await this.#syncTopicBudgets(topic);
-    }
-    for (const post of this.#store.undeliveredTopicPosts()) {
-      const topic = this.#store.topic(post.topicId);
-      if (topic.archived || this.#isArchiving(topic.channelId, topic.id)) continue;
-      await this.#deliver(post);
-    }
-    await this.#scanOnce();
-  }
-
-  /** Reads the Bots' new topic replies for calls of other Bots; runs one scan at a time and again after a change during one. */
-  scan(): void {
-    if (this.#running) {
-      this.#again = true;
-      return;
-    }
-    this.#running = (async () => {
-      try {
-        do {
-          this.#again = false;
-          await this.#scanOnce();
-        } while (this.#again);
-      } catch (error) {
-        // A scan that fails leaves `scanned` where it was, so the next change reads the same replies again.
-        console.error('Topic call scan failed:', error);
-      } finally {
-        this.#running = undefined;
-      }
-    })();
-  }
-
-  /** Archives each unpinned, unarchived topic older than {@link TOPIC_STALE_DAYS} whose status is idle, ready_for_review or resolved. */
-  async sweepStaleTopics(): Promise<string[]> {
-    const now = Date.now();
-    const archived: string[] = [];
-    for (const topic of this.#store.liveTopics()) {
-      if (topic.pinned || this.#isArchiving(topic.channelId, topic.id)) continue;
-      const summary = this.#topicSummary(topic, []);
-      if (now - summary.at <= TOPIC_STALE_MS || !ARCHIVABLE_STATUSES.has(summary.status)) continue;
-      await this.archiveTopic(topic.id);
-      archived.push(topic.id);
-    }
-    return archived;
-  }
-
-  /** Starts the periodic stale-topic auto-archive sweep (every {@link TOPIC_ARCHIVE_SWEEP_MS}). */
-  startSweep(): void {
-    this.#sweepTimer = setInterval(() => {
-      void this.sweepStaleTopics().catch(error => console.error('Topic auto-archive sweep failed:', error));
-    }, TOPIC_ARCHIVE_SWEEP_MS);
-    this.#sweepTimer.unref();
-  }
-
-  /** Stops the periodic stale-topic auto-archive sweep. */
-  stopSweep(): void {
-    clearInterval(this.#sweepTimer);
-    this.#sweepTimer = undefined;
-  }
-
-  /** Waits for a running scan (tests and Host close). */
-  async settled(): Promise<void> {
-    while (this.#running) await this.#running;
-  }
-
-  async #scanOnce(): Promise<void> {
-    const conversation = this.#conversation();
-    for (const topic of this.#store.liveTopics()) {
-      if (this.#isArchiving(topic.channelId, topic.id)) continue;
-      if (topic.budget !== null) await this.#syncTopicBudgets(topic);
-      const bots = this.#store.topicBots(topic.id);
-      if (!bots.length) continue;
-      const roots = this.#topicRoots(topic.id);
-      const { kindByRoot } = topicForwardOriginMap(this.#store, conversation, topic.id);
-      for (const row of bots) {
-        const rootOf = new Map(this.#store.turns(row.botId).map(turn => [turn.turnId, turn.root]));
-        const replies = this.#botReplies(row.botId, roots.get(row.botId)).filter(reply => reply.seq > row.scanned);
-        for (const reply of replies) {
-          if (this.#store.topic(topic.id).archived || this.#isArchiving(topic.channelId, topic.id)) break;
-          const originKind = kindByRoot.get(rootOf.get(reply.turnId) ?? '');
-          if (originKind !== 'synthesis' && originKind !== 'verify') {
-            const actionId = `${CALL_PREFIX}${reply.seq}`;
-            const existing = this.#store.topicPosts(topic.id).find(post => post.actionId === actionId);
-            if (existing) {
-              if (!existing.delivered) await this.#deliver(existing);
-            } else {
-              const visible = splitReply(reply.text).text;
-              const mentions = this.#calls(visible, row.botId);
-              const left = this.#callsLeft(topic.id);
-              if (mentions.length && left > 0) {
-                const targets = mentions.slice(0, left);
-                const record = this.#store.recordTopicPost({ actionId, author: row.botId, kind: 'call', text: visible, mentions, targets, tags: [],
-                  refSeq: reply.seq, topicId: topic.id });
-                this.#changed();
-                await this.#deliver(record);
-              }
-            }
-          }
-          this.#store.markTopicScanned(topic.id, row.botId, reply.seq);
-        }
-      }
-      if (this.#store.topic(topic.id).archived || this.#isArchiving(topic.channelId, topic.id)) continue;
-      const currentBots = this.#store.topicBots(topic.id);
-      await processTopicFollowUps({
-        store: this.#store,
-        conversation,
-        topic: this.#store.topic(topic.id),
-        posts: this.#store.topicPosts(topic.id),
-        workers: currentBots.map(row => this.#workerDetail(topic.id, row)),
-        replies: this.#replies(topic.id),
-        liveBots: this.#bots().filter(bot => !bot.archived),
-        mainBotId: this.mainBotId(),
-        deliver: post => this.#deliver(post),
-      });
-    }
-  }
-
-  /** Bot calls left for the topic's latest owner post (counted by called Bot targets; Host synthesis/verify do not count). */
-  #callsLeft(topicId: string): number {
-    let calls = 0;
-    for (const post of this.#store.topicPosts(topicId)) {
-      if (post.kind === 'post') calls = 0;
-      else if (post.kind === 'call') calls += post.targets.length;
-    }
-    return Math.max(0, BOT_CALLS_PER_POST - calls);
-  }
-
-  /** The other live Bots that `text` calls by `@name` in order of appearance, longest names matched first. */
-  #calls(text: string, self: string): string[] {
-    const bots = this.#bots().filter(bot => !bot.archived && bot.id !== self).sort((a, b) => b.name.length - a.name.length);
-    let rest = text;
-    const called: Array<{ id: string; at: number }> = [];
-    for (const bot of bots) {
-      const mark = `@${bot.name}`;
-      const at = rest.indexOf(mark);
-      if (at !== -1) {
-        called.push({ id: bot.id, at });
-        rest = rest.split(mark).join(' '.repeat(mark.length));
-      }
-    }
-    return called.sort((a, b) => a.at - b.at).map(entry => entry.id);
-  }
-
-  /** Each target joins the topic and its `main` takes the post with what it has not seen of the topic yet. */
-  async #deliver(post: TopicPostRecord): Promise<void> {
-    const topic = this.#store.topic(post.topicId);
-    if (topic.budget !== null && topicBudgetExhausted(this.#topicSpend(topic.id).total, topic.budget)) return;
-    const conversation = this.#conversation();
-    for (const botId of post.targets) {
-      if (!this.#live(botId)) continue;
-      this.#requireNotArchiving(topic.channelId, topic.id);
-      const current = this.#store.topic(topic.id);
-      if (current.archived) throw new StoreConflictError(`Topic ${topic.id} is archived`);
-      const spent = current.budget === null ? 0 : this.#topicSpend(topic.id).total;
-      if (current.budget !== null && topicBudgetExhausted(spent, current.budget)) return;
-      const rootBudget = current.budget === null ? undefined : { maxTokens: Math.max(0, current.budget - spent) };
-      this.#store.joinTopic(topic.id, botId, post.author);
-      const main = conversation.mainThreadId(botId);
-      if (post.kind === 'post') {
-        const actionId = `${post.actionId}:${botId}`;
-        this.#store.recordTopicInput(actionId, topic.id, botId);
-        const existing = this.#store.transcript(main).find((entry): entry is InputEntry => entry.kind === 'input' && entry.actionId === actionId);
-        if (existing?.turnId !== undefined) continue;
-        await conversation.send(actionId, botId, main, existing?.text ?? this.#input(current, post, botId), rootBudget);
-        if (current.budget !== null) await this.#syncTopicBudgets(current);
-        continue;
-      }
-      if (post.kind === 'synthesis' || post.kind === 'verify') {
-        const reply = post.refSeq === undefined ? undefined : this.#store.entry(post.refSeq);
-        if (reply?.kind !== 'reply') throw new Error(`Topic ${post.kind} ${post.actionId} has no reply`);
-        const turnId = await conversation.forward(
-          { turnId: reply.turnId },
-          { botId, threadId: main, note: post.text, body: reply.text, ...(rootBudget === undefined ? {} : { rootBudget }) },
-        );
-        this.#store.recordTopicForward(turnId, topic.id, botId, post.kind, post.actionId);
-        if (current.budget !== null) await this.#syncTopicBudgets(current);
-        continue;
-      }
-      // A Bot's call forwards its reply: the called Bot reads it with bot authority, never as the owner's word.
-      const reply = this.#store.entry(post.refSeq ?? Number(post.actionId.slice(CALL_PREFIX.length)));
-      if (reply?.kind !== 'reply') throw new Error(`Topic call ${post.actionId} has no reply`);
-      const turnId = await conversation.forward(
-        { turnId: reply.turnId },
-        { botId, threadId: main, note: this.#input(current, post, botId), body: reply.text, ...(rootBudget === undefined ? {} : { rootBudget }) },
-      );
-      this.#store.recordTopicForward(turnId, topic.id, botId, 'call', post.actionId);
-      if (current.budget !== null) await this.#syncTopicBudgets(current);
-    }
-    this.#store.markTopicPostDelivered(post.actionId);
-    this.#changed();
-  }
-
-  /**
-   * The input a called Bot's `main` takes: the channel, what it has not seen of the topic up to the post (other Bots'
-   * replies and the owner's posts since the last post it was given), and the post. It depends only on what was written
-   * before the post, so a retry after a lost reply sends the input already written.
-   */
-  #input(topic: TopicRow, post: TopicPostRecord, botId: string): string {
-    const channel = this.#store.channel(topic.channelId);
-    const name = (id: string) => (id === 'user' ? 'Owner' : this.#bots().find(bot => bot.id === id)?.name ?? id);
-    const roots = this.#topicRoots(topic.id);
-    const posts = this.#store.topicPosts(topic.id);
-    const seen = posts.reduce((at, prior) => (prior.seq < post.seq && prior.targets.includes(botId) ? Math.max(at, prior.at) : at), 0);
-    const joined = this.#store.topicBots(topic.id).find(row => row.botId === botId)!.joined;
-    const earlier: Array<{ at: number; line: string }> = [];
-    for (const prior of posts) {
-      if (prior.author === 'user' && prior.seq !== post.seq && prior.at > seen && prior.at <= post.at) earlier.push({ at: prior.at, line: `- Owner: ${prior.text}` });
-    }
-    for (const [other, otherRoots] of roots) {
-      if (other === botId) continue;
-      for (const reply of this.#botReplies(other, otherRoots)) {
-        // A call's own reply is the forwarded message, so it is not repeated here.
-        if (reply.at > seen && reply.at <= post.at && `${CALL_PREFIX}${reply.seq}` !== post.actionId) earlier.push({ at: reply.at, line: `- ${name(other)}: ${splitReply(reply.text).text}` });
-      }
-    }
-    earlier.sort((a, b) => a.at - b.at);
-    const why = post.author !== 'user' ? `${name(post.author)} called you by name in its reply.`
-      : post.mentions.includes(botId) ? 'The owner called you by name.'
-        : joined >= post.at ? 'The owner called nobody by name, so the topic comes to you as the Main Bot.' : 'You are working this topic.';
-    return [
-      `[Channel topic] Channel "${channel.name}", topic "${topic.title}".`,
-      ...(channel.announcement ? [`Channel announcement: ${channel.announcement}`] : []),
-      `${why} Your replies to this input are posted in the topic for everyone to read. Split the work and dispatch it to your threads as usual.`,
-      `To bring in another Bot, write @ followed by its exact roster name in your reply; it then reads the whole topic. At most ${BOT_CALLS_PER_POST} such calls follow each owner post, so call only when needed.`,
-      ...(earlier.length ? ['', 'Topic so far, since you last saw it:', ...earlier.map(entry => entry.line)] : []),
-      '',
-      post.author === 'user' ? 'New post from the owner:' : `${name(post.author)}'s reply that calls you is the forwarded message.`,
-      ...(post.author === 'user' ? [post.text] : []),
-    ].join('\n');
-  }
-
-  /** The replies of `botId`'s `main` in the topic: those of Turns under the topic's roots. */
-  #botReplies(botId: string, roots: ReadonlySet<string> | undefined): Reply[] {
-    if (!roots?.size) return [];
-    const rootOf = new Map(this.#store.turns(botId).map(turn => [turn.turnId, turn.root]));
-    const main = this.#conversation().mainThreadId(botId);
-    return this.#store.transcript(main).filter((entry): entry is Reply => entry.kind === 'reply' && roots.has(rootOf.get(entry.turnId) ?? ''));
-  }
-
-  #botRoots(topicId: string, botId: string): Set<string> {
-    const roots = new Set<string>();
-    for (const [root, ownerTopicId] of this.#conversation().topicRoots(botId)) {
-      if (ownerTopicId === topicId) roots.add(root);
-    }
-    return roots;
-  }
-
-  #topicRoots(topicId: string): Map<string, Set<string>> {
-    const roots = this.#store.topicRoots(topicId);
-    for (const row of this.#store.topicBots(topicId)) {
-      const live = this.#botRoots(topicId, row.botId);
-      if (live.size) roots.set(row.botId, live);
-    }
-    return roots;
-  }
-
-  #replies(topicId: string): Reply[] {
-    return [...this.#topicRoots(topicId)].flatMap(([botId, roots]) => this.#botReplies(botId, roots));
-  }
-
-  /** One called Bot: the threads its Turns under the topic's roots opened, and the most pressing status. */
-  #worker(topicId: string, row: TopicBotRow): TopicWorker {
-    const { own: _own, roots: _roots, ...worker } = this.#workerDetail(topicId, row);
-    return worker;
-  }
-
-  #workerDetail(topicId: string, row: TopicBotRow): WorkerDetail {
-    const { botId, calledBy, joined } = row;
-    const roots = this.#botRoots(topicId, botId);
-    const conversation = this.#conversation();
-    const main = conversation.mainThreadId(botId);
-    const ledger = conversation.bot.ledger.snapshot();
-    const state = stateOf(ledger.application);
-    const allTurns = this.#store.turns(botId);
-    const turns = allTurns.filter(turn => roots.has(turn.root));
-    const liveTurns = Object.values(state.turns).filter(turn => turn.botId === botId && roots.has(turn.root));
-    const threadIds = [...new Set([
-      ...turns.map(turn => turn.threadId),
-      ...liveTurns.map(turn => turn.threadId),
-    ].filter((id): id is string => id !== undefined && id !== main))];
-    const times = this.#store.threadTimes();
-    const threads = threadIds.flatMap(threadId => {
-      const thread = state.threads[threadId];
-      return thread ? [{
-        threadId, title: thread.title,
-        status: conversation.bot.threadStatus(threadId, OWNER_PRINCIPAL).status as ThreadStatus,
-        lastAt: times.get(threadId) ?? thread.createdAt,
-      }] : [];
-    });
-    const rootOf = new Map<string, string>();
-    for (const turn of allTurns) rootOf.set(turn.turnId, turn.root);
-    for (const turn of liveTurns) rootOf.set(turn.id, turn.root);
-    let lastAt = joined;
-    for (const entry of this.#store.transcript(main)) {
-      if (entry.kind === 'reply') {
-        if (roots.has(rootOf.get(entry.turnId) ?? '')) lastAt = Math.max(lastAt, entry.at);
-      } else if (entry.kind === 'input' && entry.turnId !== undefined) {
-        if (roots.has(rootOf.get(entry.turnId) ?? entry.turnId)) lastAt = Math.max(lastAt, entry.at);
-      }
-    }
-    for (const post of this.#store.topicPosts(topicId)) {
-      if (post.targets.includes(botId)) lastAt = Math.max(lastAt, post.at);
-    }
-    const replied = turns.some(turn => turn.threadId === main && turn.reply !== undefined);
-    const topicMainTurnIds = new Set(liveTurns.filter(turn => turn.threadId === main).map(turn => turn.id));
-    const mainThread = state.threads[main];
-    let own: ThreadStatus;
-    if (mainThread && topicMainTurnIds.size > 0) {
-      const all = threadFacts(ledger, main, OWNER_PRINCIPAL, []);
-      const ofTopic = (turnId: string) => topicMainTurnIds.has(turnId);
-      const mainReason = conversation.bot.threadStatus(main, OWNER_PRINCIPAL).reason;
-      const toolApproval = mainReason?.kind === 'tool_approval'
-        && ofTopic(conversation.taskOwners([mainReason.taskId], ledger).get(mainReason.taskId)?.turnId ?? '')
-        ? { taskId: mainReason.taskId, approvalId: mainReason.approvalId } : undefined;
-      const providerExhausted = mainReason?.kind === 'provider_exhausted'
-        && mainReason.turnId !== undefined && ofTopic(mainReason.turnId)
-        ? {
-          turnId: mainReason.turnId,
-          ...(mainReason.provider === undefined ? {} : { provider: mainReason.provider }),
-          ...(mainReason.resetsAt === undefined ? {} : { resetsAt: mainReason.resetsAt }),
-          ...(mainReason.scope === undefined ? {} : { scope: mainReason.scope }),
-        } : undefined;
-      const concurrencyFull = mainReason?.kind === 'concurrency_full' && ofTopic(mainReason.turnId)
-        ? { turnId: mainReason.turnId, ...(mainReason.scope === undefined ? {} : { scope: mainReason.scope }) } : undefined;
-      const topicTurns = all.turns.filter(turn => ofTopic(turn.id));
-      const hasQueued = topicTurns.some(turn => turn.conclusion === undefined && turn.status !== 'blocked' && turn.id !== all.running);
-      const status = threadStatus(mainThread, {
-        turns: topicTurns,
-        questions: all.questions.filter(id => ofTopic(state.questions[id]!.turnId)),
-        cards: all.cards.filter(id => ofTopic(state.cards[id]!.turnId)),
-        actions: all.actions.filter(id => ofTopic(state.cards[id]!.turnId)),
-        ...(all.running !== undefined && ofTopic(all.running) ? { running: all.running } : {}),
-        ahead: hasQueued ? all.ahead : [],
-        ...(toolApproval === undefined ? {} : { toolApproval }),
-        ...(providerExhausted === undefined ? {} : { providerExhausted }),
-        ...(concurrencyFull === undefined ? {} : { concurrencyFull }),
-      }).status as ThreadStatus;
-      own = status === 'idle' ? (replied ? 'ready_for_review' : 'idle') : status;
-    } else {
-      own = !roots.size && this.#live(botId) ? 'working' : replied ? 'ready_for_review' : 'idle';
-    }
-    return { botId, calledBy, own, status: topStatus([own, ...threads.map(thread => thread.status)]), lastAt, threads, roots };
-  }
-
-  /** Every root the topic's work runs under, including answer roots of questions asked in its child threads. */
-  #allTopicRoots(topicId: string): Set<string> {
-    const state = stateOf(this.#conversation().bot.ledger.snapshot().application);
-    const all = new Set<string>();
-    for (const botRoots of expandTopicRoots(state, this.#topicRoots(topicId)).values()) {
-      for (const root of botRoots) all.add(root);
-    }
-    return all;
-  }
-
-  #topicSpend(topicId: string): { total: number; byRoot: Map<string, number> } {
-    const bot = this.#conversation().bot;
-    const byRoot = new Map<string, number>();
-    let total = 0;
-    for (const root of this.#allTopicRoots(topicId)) {
-      const tokens = bot.rootBudgetSpent(root).tokens;
-      byRoot.set(root, tokens);
-      total += tokens;
-    }
-    return { total, byRoot };
-  }
-
-  async #syncTopicBudgets(topic: TopicRow): Promise<void> {
-    const { total, byRoot } = this.#topicSpend(topic.id);
-    const bot = this.#conversation().bot;
-    for (const [root, rootSpend] of byRoot) {
-      const limit = rootTokenLimit(topic.budget, total, rootSpend);
-      await bot.setRootLimit(root, limit === null ? null : { maxTokens: limit });
-    }
-  }
-
-  #latestActivity(posts: readonly TopicPostRecord[], replies: readonly Reply[]): { from: string; text: string; at: number } {
-    const latestPost = posts.filter(post => post.author === 'user').at(-1)!;
-    const latestReply = replies.reduce<Reply | undefined>((latest, reply) => (latest === undefined || reply.at >= latest.at ? reply : latest), undefined);
-    return latestReply && latestReply.at >= latestPost.at
-      ? { from: latestReply.botId, text: splitReply(latestReply.text).text, at: latestReply.at }
-      : { from: 'user', text: latestPost.text, at: latestPost.at };
-  }
-
-  #topicSummary(topic: TopicRow, tags: readonly string[]): TopicSummary {
-    const posts = this.#store.topicPosts(topic.id);
-    const replies = this.#replies(topic.id);
-    const userPosts = posts.filter(post => post.author === 'user');
-    const latest = this.#latestActivity(posts, replies);
-    const rows = this.#store.topicBots(topic.id);
-    const workers = topic.archived ? [] : rows.map(row => this.#worker(topic.id, row));
-    const unread = !topic.archived && replies.some(reply => reply.seq > topic.viewed);
-    const budget = topic.budget === null ? null : topicBudgetView(topic, this.#topicSpend(topic.id).total);
-    const budgetNeedsYou = !topic.archived && budget !== null && topicBudgetNeedsYou(budget.spent, budget.limit);
-    const status = topic.archived ? 'resolved' : budgetNeedsYou ? 'needs_you' : topStatus(workers.map(worker => worker.status));
-    return {
-      id: topic.id, title: topic.title, tags, pinned: topic.pinned, archived: topic.archived, created: topic.created,
-      at: latest.at, latest: { from: latest.from, text: latest.text }, bots: rows.map(row => row.botId),
-      status, ...(budgetNeedsYou ? { reason: { kind: 'budget' as const } } : {}), budget, replies: replies.length, unread,
-      toMain: userPosts[0]!.mentions.length === 0,
-    };
-  }
-
-  #summary(channelId: string): ChannelSummary {
-    const channel = this.#store.channels().find(row => row.id === channelId)!;
-    const topics = this.#store.topics(channelId).filter(topic => !topic.archived).map(topic => this.#topicSummary(topic, []));
-    return {
-      id: channel.id, name: channel.name, announcement: channel.announcement, topics: topics.length,
-      at: topics.reduce<number | null>((at, topic) => Math.max(at ?? 0, topic.at), null), unread: topics.some(topic => topic.unread),
-    };
-  }
-
-  #tags(channelId: string): Map<string, string[]> { return this.#store.topicTags(channelId); }
-
   async #closeThreads(topicId: string): Promise<void> {
-    const conversation = this.#conversation();
-    for (const row of this.#store.topicBots(topicId)) {
-      for (const thread of this.#worker(topicId, row).threads) {
-        if (conversation.bot.snapshot().threads[thread.threadId]?.state === 'open') await conversation.closeThread(thread.threadId);
-      }
+    for (const { botId: bot } of this.#store.topicBots(topicId)) {
+      const thread = await this.#threadOf(topicId, bot);
+      if (thread?.state.kind === 'open') await this.#host.command({ intent: { kind: 'close_thread', thread: thread.id } });
     }
   }
 
-  #isArchiving(channelId: string, topicId?: string): boolean {
-    return this.#archivingChannels.has(channelId) || (topicId !== undefined && this.#archivingTopics.has(topicId));
+  // What follows from the work of the Bots.
+
+  async #hearEnd({ thread, view: { turn, end } }: EndedTurn): Promise<void> {
+    const purpose = purposeOf(thread);
+    if (purpose.kind === 'topic') {
+      await this.#goOn(purpose.topic);
+      this.#changed();
+    } else if (purpose.kind === 'check' && end?.ending.kind === 'succeeded') {
+      // The owner reads no answer of a check, so it must not wait for him.
+      await this.#host.command({ intent: { kind: 'view_thread', thread, result: turn.id } });
+    }
   }
+
+  #hearDecision(decided: DecidedApproval): void {
+    const purpose = purposeOf(decided.thread);
+    if (purpose.kind === 'topic' && this.#store.recordTopicDecision(approvalDecision(purpose.topic, decided))) this.#changed();
+  }
+
+  /** Writes down whom the new answers call, sends what waits, and asks for the summary or the check that is due. */
+  #goOn(topicId: string): Promise<void> {
+    return this.#inOrder(topicId, async () => {
+      if (!this.#isOpen(topicId)) return;
+      await this.#recordCalls(topicId);
+      if (!await this.#sendWaiting(topicId)) return;
+      const replies = await this.#repliesIn(topicId);
+      const isSettled = await this.#isSettled(topicId);
+      if (!this.#isOpen(topicId)) return;
+      const topic = this.#store.topic(topicId);
+      const channel = this.#store.channel(topic.channelId);
+      const next = nextFollowUp({ topic, channel, posts: this.#store.topicPosts(topicId), replies, isSettled, bots: this.#liveBots() });
+      if (next === null) return;
+      const { actionId, kind, text, target, refTurn } = next;
+      this.#store.recordTopicPost({ actionId, author: 'host', kind, text, mentions: [], targets: [target], tags: [], refTurn, topicId });
+      this.#changed();
+      await this.#sendWaiting(topicId);
+    });
+  }
+
+  /**
+   * The turn log takes a turn when this has heard it. So only an answer without a row there is new, and an older one never
+   * calls a Bot that got its name later.
+   */
+  async #recordCalls(topicId: string): Promise<void> {
+    const heard = new Set(this.#store.topicBots(topicId)
+      .flatMap(({ botId: bot }) => this.#store.loggedTurns(topicThread(topicId, botId(bot)), 0).map(row => row.turn)));
+    const replies = await this.#repliesIn(topicId);
+    if (!this.#isOpen(topicId)) return;
+    for (const { botId: bot, turn, text, post } of replies) {
+      if (heard.has(turn) || (post?.kind !== 'post' && post?.kind !== 'call')) continue;
+      const actionId = `call-${turn}`;
+      const posts = this.#store.topicPosts(topicId);
+      if (posts.some(prior => prior.actionId === actionId)) continue;
+      const mentions = calledIn(text, this.#liveBots().filter(other => other.id !== bot));
+      const targets = mentions.slice(0, callsLeft(posts));
+      if (targets.length === 0) continue;
+      this.#store.recordTopicPost({ actionId, author: bot, kind: 'call', text, mentions, targets, tags: [], refTurn: turn, topicId });
+      this.#changed();
+    }
+  }
+
+  /** Whether nobody in the topic works, waits, or needs the owner. */
+  async #isSettled(topicId: string): Promise<boolean> {
+    for (const { botId: bot } of this.#store.topicBots(topicId)) {
+      if (!this.#isLive(bot)) continue;
+      const thread = await this.#threadOf(topicId, bot);
+      if (thread !== null && !QUIET_STATUSES.has(shownAs(thread))) return false;
+    }
+    return true;
+  }
+
+  /** Sends the posts that some Bot has not got yet. `false`: some still wait, because the budget is used up or the topic ends. */
+  async #sendWaiting(topicId: string): Promise<boolean> {
+    const { tenant, turns: { bots } } = this.#host;
+    for (const post of this.#store.undeliveredTopicPosts()) {
+      if (post.topicId !== topicId) continue;
+      for (const target of post.targets) {
+        if (!this.#isLive(target) || await bots.turn(tenant, turnOfPost(post.actionId, target)) !== null) continue;
+        const { budget } = this.#store.topic(topicId);
+        if (budget !== null && topicBudgetExhausted((await this.#spend.of(topicId)).tokens, budget)) return false;
+        if (!this.#isOpen(topicId)) return false;
+        this.#store.joinTopic(topicId, target, post.author);
+        await this.#send(this.#store.topic(topicId), post, botId(target));
+      }
+      this.#store.markTopicPostDelivered(post.actionId);
+      this.#changed();
+    }
+    return true;
+  }
+
+  async #send(topic: TopicRow, post: TopicPostRecord, bot: BotId): Promise<void> {
+    const { tenant, turns } = this.#host;
+    const thread = await this.#openThread(topic, bot);
+    const next = { thread, new: turnOfPost(post.actionId, bot), audience: DIRECT_OWNER } as const;
+    switch (post.kind) {
+      case 'post': {
+        const { own, others } = await this.#before(post, bot);
+        const text = [
+          ...this.#introduction(topic, post, bot),
+          ...(own.length === 0 ? [] : ['', 'Earlier posts of the owner in this topic:', ...own]),
+          '', 'New post from the owner:', post.text,
+        ].join('\n');
+        const message = { id: post.actionId, text, quoted: others, images: [], receivedAt: post.at };
+        await this.#host.command({ intent: { kind: 'send', ...next, sender: OWNER, message, coalesce: null } });
+        return;
+      }
+      case 'call': {
+        if (post.refTurn === undefined) throw new Error(`The call ${post.actionId} has no answer`);
+        const { own, others } = await this.#before(post, bot);
+        const note = [
+          ...this.#introduction(topic, post, bot),
+          ...(own.length + others.length === 0 ? [] : ['', 'Said in the topic before:', ...own, ...others]),
+        ].join('\n');
+        const what = { kind: 'reply', turn: turnId(post.refTurn), text: post.text } as const;
+        await this.#host.command({ intent: { kind: 'forward', ...next, what, note } });
+        return;
+      }
+      case 'synthesis':
+      case 'verify':
+        await turns.bots.execute(tenant, { intent: { kind: 'trigger', ...next, request: post.text, authority: 'bot' } }, this.#host.now());
+    }
+  }
+
+  /** The thread of the Bot for this topic. One that closed by itself opens again. */
+  async #openThread(topic: TopicRow, bot: BotId): Promise<ThreadId> {
+    const id = topicThread(topic.id, bot);
+    const thread = await this.#threadOf(topic.id, bot);
+    if (thread === null) {
+      const title = toTitle(topic.title);
+      await this.#host.command({ intent: { kind: 'open_thread', bot, id, forRoutine: false, title, provider: null, availability: 'available' } });
+    } else if (thread.state.kind === 'closed') {
+      await this.#host.command({ intent: { kind: 'reopen_thread', thread: id } });
+    }
+    return id;
+  }
+
+  /** Where the post comes from and what the Bot can do. */
+  #introduction(topic: TopicRow, post: TopicPostRecord, bot: string): string[] {
+    const others = this.#liveBots().filter(other => other.id !== bot);
+    const why = post.kind === 'call' ? `${this.#nameOf(post.author)} called you by name in its reply, which is passed on to you.`
+      : post.mentions.includes(bot) ? 'The owner called you by name.'
+        : this.#store.topicPosts(topic.id).some(prior => prior.seq < post.seq && prior.targets.includes(bot)) ? 'You are working this topic.'
+          : 'The owner called nobody by name, so the topic comes to you as the Main Bot.';
+    return [
+      ...placeOf({ topic, channel: this.#store.channel(topic.channelId) }),
+      `${why} Your reply is posted in the topic for everyone to read.`,
+      ...(others.length === 0 ? [] : [
+        'To bring in another Bot, write @ followed by its exact name in your reply. It then reads your reply and this topic. '
+          + `At most ${BOT_CALLS_PER_POST} such calls follow each post of the owner, so call only when you need it. The other Bots:`,
+        ...others.map(other => `- ${other.name}: ${other.role}`),
+      ]),
+    ];
+  }
+
+  /** What was said in the topic since the Bot got something the last time. Its own answers it knows. */
+  async #before(post: TopicPostRecord, bot: string): Promise<{ readonly own: readonly string[]; readonly others: readonly string[] }> {
+    const earlier = this.#store.topicPosts(post.topicId).filter(prior => prior.seq < post.seq);
+    const last = earlier.findLast(prior => prior.targets.includes(bot));
+    const own = earlier.filter(prior => prior.kind === 'post' && prior.seq > (last?.seq ?? 0)).map(prior => `- Owner: ${prior.text}`);
+    const replies = (await this.#repliesIn(post.topicId))
+      .filter(reply => reply.botId !== bot && reply.turn !== post.refTurn && reply.at >= (last?.at ?? 0));
+    const bots = this.#store.bots();
+    return { own: fitting(own), others: fitting(replies.map(reply => said(bots, reply))) };
+  }
+
+  // What is known of a topic.
+
+  #threadOf(topicId: string, bot: string): Promise<Thread | null> {
+    return this.#host.turns.bots.thread(this.#host.tenant, topicThread(topicId, botId(bot)));
+  }
+
+  /** All turns of a thread, the oldest first. Those that are over are read only once. */
+  async #turnsOf(thread: ThreadId): Promise<readonly TurnView[]> {
+    const { tenant, views } = this.#host;
+    const over = this.#over.get(thread) ?? [];
+    const fresh: TurnView[] = [];
+    let which: Which | null = { after: over.at(-1)?.turn.ordinal ?? 0 };
+    while (which !== null) {
+      const page: Page<TurnView, Which> = await views.turns(tenant, OWNER, thread, which);
+      fresh.push(...page.items);
+      which = page.next;
+    }
+    const open = fresh.findIndex(view => !isOver(view));
+    this.#over.set(thread, [...over, ...(open === -1 ? fresh : fresh.slice(0, open))]);
+    return [...over, ...fresh];
+  }
+
+  async #turnsIn(topicId: string): Promise<Map<string, readonly TurnView[]>> {
+    const turns = new Map<string, readonly TurnView[]>();
+    for (const { botId: bot } of this.#store.topicBots(topicId)) {
+      const thread = await this.#threadOf(topicId, bot);
+      if (thread !== null) turns.set(bot, await this.#turnsOf(thread.id));
+    }
+    return turns;
+  }
+
+  /** The oldest first. */
+  async #repliesIn(topicId: string): Promise<TopicReply[]> {
+    const turns = await this.#turnsIn(topicId);
+    const posts = this.#store.topicPosts(topicId);
+    return [...turns].flatMap(([bot, ofBot]) => repliesOf(bot, ofBot, posts)).sort((a, b) => a.at - b.at);
+  }
+
+  /** The decisions that somebody made since the last look are written down first, beside the tool approvals. */
+  async #decisionsIn(topicId: string): Promise<TopicView['decisions']> {
+    for (const [bot, turns] of await this.#turnsIn(topicId)) {
+      for (const decision of turns.flatMap(view => decisionsOf(topicId, bot, view))) this.#store.recordTopicDecision(decision);
+    }
+    return this.#store.topicDecisions(topicId);
+  }
+
+  async #activityOf(topicId: string): Promise<TopicActivity> {
+    return { turns: await this.#turnsIn(topicId), replies: await this.#repliesIn(topicId), decisions: await this.#decisionsIn(topicId) };
+  }
+
+  /** The owner has read these answers here, so their threads do not wait for him. */
+  async #markSeen(topicId: string, replies: readonly TopicReply[]): Promise<void> {
+    for (const { botId: bot } of this.#store.topicBots(topicId)) {
+      const thread = await this.#threadOf(topicId, bot);
+      const last = thread?.last;
+      if (!thread || !last || last.seen || !replies.some(reply => reply.turn === last.turn)) continue;
+      await this.#host.command({ intent: { kind: 'view_thread', thread: thread.id, result: last.turn } });
+    }
+  }
+
+  /** One thing after the other for each topic, so that no post goes out twice and no limit is passed by two at once. */
+  #inOrder<T>(topicId: string, work: () => Promise<T>): Promise<T> {
+    const run = (this.#queues.get(topicId) ?? Promise.resolve()).then(work);
+    const done = run.then(() => {}, () => {}).then(() => {
+      if (this.#queues.get(topicId) === done) this.#queues.delete(topicId);
+    });
+    this.#queues.set(topicId, done);
+    return run;
+  }
+
+  #changed(): void {
+    this.#board.nudge();
+    this.#notify();
+  }
+
+  #isOpen(topicId: string): boolean {
+    const { archived, channelId } = this.#store.topic(topicId);
+    return !archived && !this.#isArchiving(channelId, topicId);
+  }
+
+  #isArchiving(channelId: string, topicId: string): boolean {
+    return this.#archivingChannels.has(channelId) || this.#archivingTopics.has(topicId);
+  }
+
   #requireNotArchiving(channelId: string, topicId?: string): void {
     if (this.#archivingChannels.has(channelId)) throw new StoreConflictError(`Channel ${channelId} is archiving`);
     if (topicId !== undefined && this.#archivingTopics.has(topicId)) throw new StoreConflictError(`Topic ${topicId} is archiving`);
   }
-  #bots(): BotRow[] { return this.#store.bots(); }
-  #live(botId: string): boolean { return this.#bots().some(bot => bot.id === botId && !bot.archived); }
-  #requireLive(botId: string): void {
-    if (!this.#live(botId)) throw new BridgeError('invalid_params', `Unknown or archived Bot ${botId}`);
+
+  #liveBots(): BotRow[] {
+    return this.#store.bots().filter(bot => !bot.archived);
   }
-  #requireMain(): string {
-    const main = this.mainBotId();
-    if (main === null) throw new StoreConflictError('There is no Bot to take the topic');
-    return main;
+
+  /** The oldest Bot that is not archived. */
+  #mainBot(): string | null {
+    return this.#liveBots()[0]?.id ?? null;
+  }
+
+  #nameOf(bot: string): string {
+    return this.#store.bots().find(({ id }) => id === bot)?.name ?? bot;
+  }
+
+  #isLive(bot: string): boolean {
+    return this.#liveBots().some(({ id }) => id === bot);
+  }
+
+  #requireLive(bot: string): void {
+    if (!this.#isLive(bot)) throw new BridgeError('invalid_params', `Unknown or archived Bot ${bot}`);
   }
 }
 
+/** Nothing of the turn changes any more that a topic shows. */
+function isOver({ end, questions, cards }: TurnView): boolean {
+  return end !== null && [...questions, ...cards].every(asked => asked.end !== null);
+}
+
+/** The status without the facts of this moment, which the board knows. */
+function shownAs(thread: Thread): ThreadStatus {
+  const { kind } = threadStatus(thread);
+  return kind === 'acting' ? 'working' : kind;
+}
+
+function channelSummary({ id, name, announcement }: ChannelRow, topics: readonly TopicSummary[]): ChannelSummary {
+  const open = topics.filter(topic => !topic.archived);
+  return {
+    id, name, announcement, topics: open.length,
+    at: open.length === 0 ? null : Math.max(...open.map(topic => topic.at)),
+    unread: open.some(topic => topic.unread),
+  };
+}
+
+function itemsOf(posts: readonly TopicPostRecord[], replies: readonly TopicReply[]): TopicItem[] {
+  const items: TopicItem[] = [
+    ...replies.map(({ botId: bot, turn, text, at }): TopicItem => ({ kind: 'reply', id: `reply-${turn}`, botId: bot, text, at })),
+    ...posts.map(({ kind, actionId: id, author, text, at, targets, mentions }): TopicItem => {
+      switch (kind) {
+        case 'post': return { kind, id, text, at, targets, mentioned: mentions.length > 0 };
+        case 'call': return { kind, id, botId: author, targets, at };
+        case 'synthesis':
+        case 'verify': return { kind, id, targets, at };
+      }
+    }),
+  ];
+  // A call comes after the answer that makes it. At the same time the sort keeps the answers first, as they are here.
+  return items.sort((a, b) => a.at - b.at);
+}
+
+/** When the last thing before the first unseen answer was said, so the line for new answers stands directly before it. */
+function lastSeenAt(viewed: number, items: readonly TopicItem[], replies: readonly TopicReply[]): number | null {
+  const unseen = replies.find(reply => reply.at > viewed);
+  if (viewed === 0 || unseen === undefined) return null;
+  return items.findLast(item => item.at < unseen.at)?.at ?? null;
+}
+
+function latestOf(posts: readonly TopicPostRecord[], replies: readonly TopicReply[]): { readonly from: string; readonly text: string; readonly at: number } {
+  const post = posts.findLast(({ author }) => author === 'user');
+  if (post === undefined) throw new Error('A topic begins with a post of the owner');
+  const reply = replies.at(-1);
+  return reply !== undefined && reply.at >= post.at ? { from: reply.botId, text: reply.text, at: reply.at } : { from: 'user', text: post.text, at: post.at };
+}

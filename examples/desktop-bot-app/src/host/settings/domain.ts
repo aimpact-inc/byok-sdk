@@ -26,7 +26,7 @@ import {
   type ModelTier,
   QUOTA_ACCOUNTS,
   type QuotaAccount,
-} from '@byok-sdk/bot-collaboration';
+} from '../keys/model-profiles.ts';
 import { collidingMcpToolsetServerName } from '@byok-sdk/wire';
 import { BridgeError } from '../../bridge/protocol.ts';
 import type { BotToolsetRefusal } from '../../bridge/domains/bot.ts';
@@ -46,7 +46,7 @@ import type { OpenedPluginsStore } from '../plugins/store.ts';
 import type { PermissionsController } from '../permissions/domain.ts';
 import type { ConnectedServer } from '../permissions/tool-rules.ts';
 import type { ToolConnections } from '../tools/connections.ts';
-import { settingsFile, settingsStore, type DreamingSetting, type NextPromptSetting } from './store.ts';
+import { settingsFile, settingsStore, type DreamingSetting, type HostSettings, type NextPromptSetting } from './store.ts';
 
 /** Validates optional `settings.device` params once at the Host boundary (`null` arrives from FFI when omitted). */
 function deviceParams(params: unknown): DeviceParams {
@@ -64,13 +64,13 @@ function deviceParams(params: unknown): DeviceParams {
 
 /** The renderer's params are the untrusted boundary: validate once here and pass the typed value on. */
 function dreamingParams(params: unknown): DreamingSetting {
-  const value = params as { enabled?: unknown; models?: unknown } | null;
-  if (typeof value?.enabled !== 'boolean' || !Array.isArray(value.models)
+  const value = params as { models?: unknown } | null;
+  if (!Array.isArray(value?.models)
     || value.models.some(model => typeof model !== 'string' || model === '')
     || new Set(value.models).size !== value.models.length) {
-    throw new BridgeError('invalid_params', 'settings.setDreaming needs { enabled: boolean, models: unique non-empty strings }');
+    throw new BridgeError('invalid_params', 'settings.setDreaming needs { models: unique non-empty strings }');
   }
-  return { enabled: value.enabled, models: value.models as string[] };
+  return { models: value.models as string[] };
 }
 
 function nextPromptParams(params: unknown): NextPromptSetting {
@@ -234,11 +234,10 @@ function clearProviderExhaustionParams(params: unknown): ClearProviderExhaustion
 
 type PolicyBot = ToolsetBot & { readonly archived: boolean; readonly toolsets?: readonly string[] };
 
-interface ToolsetUsePolicy {
+export interface ToolsetUsePolicy {
   bots(): readonly PolicyBot[];
-  active(): readonly { readonly botId: string; readonly toolsets: readonly string[] }[];
-  /** Open Turns only (excluding idle Bot selections). */
-  openTurns(): readonly { readonly botId: string; readonly toolsets: readonly string[] }[];
+  /** The turns that run now, each with the toolsets that it started with. */
+  running(): Promise<readonly { readonly botId: string; readonly toolsets: readonly string[] }[]>;
 }
 
 class ToolsetReferenceError extends Error {
@@ -327,12 +326,12 @@ export class McpToolsetsController {
       });
   }
 
-  openTurnUsersOfLocked(ids: readonly string[]): ToolsetBot[] {
+  async runningUsersOfLocked(ids: readonly string[]): Promise<ToolsetBot[]> {
     const target = new Set(ids);
     if (target.size === 0) return [];
     const policy = this.usePolicy();
     const names = new Map(policy.bots().map(({ id, name }) => [id, name]));
-    const users = new Set(policy.openTurns().filter(({ toolsets }) => toolsets.some(id => target.has(id))).map(({ botId }) => botId));
+    const users = new Set((await policy.running()).filter(({ toolsets }) => toolsets.some(id => target.has(id))).map(({ botId }) => botId));
     return [...users].map(id => ({ id, name: names.get(id) ?? id }));
   }
 
@@ -406,12 +405,12 @@ export class McpToolsetsController {
     return undefined;
   }
 
-  private assertUnused(next: McpToolsetsFile, bots: readonly PolicyBot[]): void {
+  private async assertUnused(next: McpToolsetsFile, bots: readonly PolicyBot[]): Promise<void> {
     const withdrawn = new Set(Object.keys(this.current.toolsets).filter(id => !Object.hasOwn(next.toolsets, id)));
     if (withdrawn.size === 0) return;
     const usesWithdrawn = (ids: readonly string[]) => ids.some(id => withdrawn.has(id));
     const users = new Set(bots.filter(bot => !bot.archived && usesWithdrawn(bot.toolsets ?? [])).map(bot => bot.id));
-    for (const { botId, toolsets } of this.usePolicy().active()) {
+    for (const { botId, toolsets } of await this.usePolicy().running()) {
       if (usesWithdrawn(toolsets)) users.add(botId);
     }
     if (users.size > 0) {
@@ -556,7 +555,7 @@ export class McpToolsetsController {
     }
     const policy = this.usePolicy();
     const bots = policy.bots();
-    if (!options?.skipUnusedCheck) this.assertUnused(next, bots);
+    if (!options?.skipUnusedCheck) await this.assertUnused(next, bots);
     this.assertSavedSelections(next, bots);
     // A reviewed connection cannot be silently replaced by a command or attached to an existing Bot by id reuse.
     const changed = changedToolsets(this.current, next);
@@ -623,16 +622,16 @@ export async function createSettingsDomain(context: HostContext): Promise<HostDo
   const device = deviceSettings(context.daemon, context.daemonConfig, context.adapters, {
     ...(context.shutdownSignal === undefined ? {} : { shutdownSignal: context.shutdownSignal }),
   });
+  const applied = async (settings: HostSettings): Promise<HostSettings> => {
+    await context.bots.applySettings(settings);
+    return settings;
+  };
   return {
     handlers: {
       'settings.device': async params => device.device(deviceParams(params)),
       'settings.get': () => store.read(),
-      'settings.setDreaming': async params => store.setDreaming(dreamingParams(params)),
-      'settings.setNextPrompt': async params => {
-        const settings = await store.setNextPrompt(nextPromptParams(params));
-        await context.nextPrompt.apply(settings.nextPrompt.enabled);
-        return settings;
-      },
+      'settings.setDreaming': async params => applied(await store.setDreaming(dreamingParams(params))),
+      'settings.setNextPrompt': async params => applied(await store.setNextPrompt(nextPromptParams(params))),
       'settings.exportDiagnostics': () => {
         // A daemon that halted after the Host composed keeps these handlers: the report says so, with the halt reason.
         const lifecycle = context.daemon.status().lifecycle;
@@ -662,15 +661,15 @@ export async function createSettingsDomain(context: HostContext): Promise<HostDo
       },
       'settings.providers': params => {
         noParams(params, 'settings.providers');
-        return context.providers.view();
+        return context.bots.providers.view();
       },
       'settings.setProviders': async params => {
         const { configuration } = setProvidersParams(params);
-        return context.providers.setConfiguration(configuration);
+        return context.bots.providers.setConfiguration(configuration);
       },
       'settings.clearProviderExhaustion': async params => {
         const { deviceId, provider } = clearProviderExhaustionParams(params);
-        return context.providers.clearExhaustion(deviceId, provider);
+        return context.bots.providers.clearExhaustion(deviceId, provider);
       },
     },
   };

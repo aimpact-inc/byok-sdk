@@ -28,7 +28,7 @@ Example instructions.
   return dir;
 }
 
-const noUsers: SkillsUsePolicy = { bots: () => [], active: () => [], openTurns: () => [] };
+const noUsers: SkillsUsePolicy = { bots: () => [], running: async () => [] };
 
 async function start(store: ReturnType<typeof skillsStore>, policy = noUsers) {
   const library = await readSkillsLibrary(store, () => false);
@@ -325,7 +325,7 @@ describe.runIf(process.env.CI === 'true')('Host skills controller', () => {
       { id: 'old', name: 'Reviewer', archived: true, skills: ['local'] },
     ];
     const active = [{ botId: 'old', skills: ['local'] }];
-    const { controller } = await start(store, { bots: () => bots, active: () => active, openTurns: () => active });
+    const { controller } = await start(store, { bots: () => bots, running: async () => active });
     const { revision } = await controller.list();
     await expect(controller.remove({ id: 'unknown', expectedRevision: revision }))
       .resolves.toMatchObject({ ok: false, code: 'skill_not_saved' });

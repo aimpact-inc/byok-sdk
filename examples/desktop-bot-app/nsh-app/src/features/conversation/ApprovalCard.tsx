@@ -1,15 +1,15 @@
 import { t } from "../../i18n.ts";
 import { cleanup, effect, Text, untracked, View, type ViewRef } from "nsh";
-import type { InlineApproval } from "../../../../src/host/conversation/view.ts";
+import type { ToolApprovalView } from "../../../../src/host/conversation/view.ts";
 import { claimApprovalFocus, workingCard } from "../../store.ts";
 import { approvalDecisionControl } from "./decision.ts";
 import { stepKind } from "./steps.ts";
 import { Button, Card } from "../../ui/index.ts";
 
 export interface ApprovalCardProps {
-  /** The working row's current task id: read at each press, it changes when K8 runs the Turn again. */
+  /** The working row's current task id: read at each press, it changes when the Turn runs again. */
   taskId: () => string;
-  approval: () => InlineApproval;
+  approval: () => ToolApprovalView;
 }
 
 /**

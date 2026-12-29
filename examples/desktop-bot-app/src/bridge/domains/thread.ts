@@ -1,25 +1,33 @@
 /**
- * The thread bridge domain (#2711, #2712, ADR-057 D7): owner commands on one thread of a Bot. Methods are named
- * `thread.<verb>`, a report of a thread's transcript included; the Host handlers live in `src/host/k8/domain.ts`. Every
- * input names its thread; none is implied. K8's thread refusals ({@link ThreadRefusalCode}) answer `invalid_params` with
- * K8's message, which starts with the code and a colon (`thread_closed: ...`).
+ * What the owner does in one thread of a Bot, also with a report in it. Every input names its thread. When the Host
+ * refuses it, the answer is `invalid_params` with a message that begins with a {@link ThreadRefusalCode} and a colon
+ * (`thread_closed: ...`). The handlers are in `src/host/bots/domain.ts`.
  */
-import type { TurnCancelResult } from '@byok-sdk/bot-collaboration/host-kit';
-import type { ThreadErrorCode } from '@byok-sdk/bot-collaboration/rules';
 import type { JsonValue as Json } from '@byok-sdk/wire';
 import type { ReportSurfaceRead } from '../../host/genui/wire.ts';
+import type { TurnConclusion } from '../../host/threads/project.ts';
 import type { BridgeDomain } from '../domain.ts';
 
-/**
- * K8's thread refusal codes, which lead the message of an `invalid_params` answer of a thread method. The reaction codes
- * refuse only a Bot's `react` outcome item (#2751), never an owner command, so no thread method answers them.
- */
-export type ThreadRefusalCode = Exclude<ThreadErrorCode, 'invalid_emoji' | 'reaction_limit' | 'not_reactable'>;
+/** Why a method of a thread changed nothing. */
+export type ThreadRefusalCode =
+  | 'thread_not_found' | 'thread_closed' | 'thread_open' | 'main_thread' | 'routine_open' | 'invalid_title' | 'invalid_reason'
+  | 'invalid_text' | 'provider_unavailable' | 'tool_authorization_unsupported' | 'not_main_thread' | 'not_own_thread'
+  | 'thread_bot_mismatch' | 'message_not_found' | 'content_mismatch' | 'not_forwardable' | 'thread_budget_exhausted'
+  | 'thread_message_budget_exhausted' | 'budget_exhausted' | 'bot_active_thread_limit' | 'forward_limit' | 'queue_full'
+  | 'open_asks_limit' | 'outside_authority';
+
+/** What became of a turn that the owner stopped. `conclusion` says how one ended that was over already. */
+export interface TurnCancelResult {
+  readonly turnId: string;
+  /** `cancel_pending`: this computer has to stop its run first. */
+  readonly result: 'cancelled' | 'cancel_pending' | 'already_settled';
+  readonly conclusion?: TurnConclusion | 'succeeded';
+}
 
 export interface ThreadMethods {
   /** One send to an open thread of the Bot, keyed by the renderer's action id, reused on retry. */
   'thread.send': { params: { actionId: string; botId: string; threadId: string; text: string }; result: { turnId: string } };
-  /** Advances one thread's context epoch. */
+  /** The Bot starts anew in the thread. Every message stays. */
   'thread.clear': { params: { actionId: string; botId: string; threadId: string }; result: null };
   /**
    * Gets a message ready for the owner (#3291, ADR-0091 D1): on Bot `botId`'s thread `threadId`, on a new thread titled
@@ -31,20 +39,24 @@ export interface ThreadMethods {
     params: { requestId: string; botId: string; threadId?: string; newThreadTitle?: string; text: string; send?: boolean };
     result: { threadId: string; turnId: string | null };
   };
-  /** Opens an owner thread (1 to 80 code points of title) under the renderer's request id, reused on retry. Optionally pins a provider (ADR-064 D4). It starts no Turn. */
+  /** Opens an owner thread (1 to 80 code points of title) under the renderer's request id, reused on retry. Optionally pins a provider. It starts no Turn. */
   'thread.open': { params: { requestId: string; botId: string; title: string; provider?: string }; result: { threadId: string } };
   /** Renames any non-`main` thread (1 to 80 code points of title, ADR-057 D9). */
   'thread.rename': { params: { threadId: string; title: string }; result: null };
-  /** Closes a thread; K8 disposes of what is open in it (ADR-057 D4a). `main` and an open routine's thread refuse. */
+  /** Closes a thread with everything that is open in it. The main thread and the one of an active routine are refused. */
   'thread.close': { params: { threadId: string }; result: null };
-  /** Reopens a closed thread; nothing its close disposed of comes back. */
+  /** Opens a closed thread again. What was open in it does not come back. */
   'thread.reopen': { params: { threadId: string }; result: null };
+  /**
+   * What the owner does with a result that he is asked about. `endSeq` is that of the review he saw. `false`: the thread
+   * has another result since then.
+   */
   'thread.review': { params: { threadId: string; endSeq: number; action: 'close' | 'park' | 'later' | 'resume' }; result: boolean };
-  /** The owner saw the thread now (ADR-057 D6): its `ready_for_review` ends until another Turn of it ends. */
+  /** The owner has seen the thread. It is not `ready_for_review` any more until another turn ends. */
   'thread.markViewed': { params: { threadId: string }; result: null };
   /**
-   * Forwards the input or reply `itemKey` (`e<n>`) of thread `threadId` to thread `toThreadId` of Bot `toBotId`, with an
-   * optional note (ADR-057 D4b). A repeat to the same thread is the same Turn.
+   * Sends the message or the answer `itemKey` of thread `threadId` along to thread `toThreadId` of Bot `toBotId`, with an
+   * optional note. Again to the same thread is the same turn.
    */
   'thread.forward': {
     params: { botId: string; threadId: string; itemKey: string; toBotId: string; toThreadId: string; note?: string };
@@ -52,15 +64,13 @@ export interface ThreadMethods {
   };
   'thread.cancel': { params: { turnId: string }; result: TurnCancelResult };
   /**
-   * The owner confirms or declines a pending confirmation card (ADR-058 D1): K8's `confirmed` is the one authority of the
-   * owner's yes. When `always: true` with `decision: 'confirmed'`, also adds a standing rule for `(that Bot, that action)`
-   * (ADR-0084). Refusals answer `invalid_params` led by `card_not_found`, `card_expired` or `card_decided`.
+   * The owner says yes or no to a card. With `always: true` and `confirmed` he also allows this action of this Bot for good.
+   * Refusals answer `invalid_params` led by `card_not_found`, `card_expired` or `card_decided`.
    */
   'thread.decideCard': { params: { cardId: string; decision: 'confirmed' | 'rejected'; always?: boolean }; result: null };
   /**
-   * The owner cancels a confirmed card (ADR-058 D4): a running card's run is aborted and the card ends with an unknown
-   * outcome, and a card whose connector has not started fails with nothing run. Any other card is refused with
-   * `card_not_running`.
+   * The owner stops an approved card. When its action has started, nobody knows how it ends; when not, it does not start.
+   * Any other card is refused with `card_not_running`.
    */
   'thread.cancelCard': { params: { cardId: string }; result: null };
   /** Answers a question or submits a widget action; the item names its thread. */

@@ -1,13 +1,13 @@
 /**
- * Lossless touched-file observer for cross-topic conflict checks (#3049 item 8).
- *
- * Activity egress coalesces each <=250 ms progress batch to its latest event, dropping fast
- * `tool_use` -> `tool_result` bursts before they reach `server.tasks.timeline`. Wrapping each
- * `RuntimeAdapter`'s started `Session.events` observes every `tool_use` directly on the Host before
- * spill, batching, or egress coalescing, and persists touched file paths into `HostStore.topic_files`.
+ * Which files the Bots of a topic work on, for the check for conflicts between topics. The session of the runtime tells
+ * each use of a tool here, because the progress that the device sends to the Host leaves out short ones.
  */
+import { BotError } from '@byok-sdk/bot-collaboration/next';
+import { attemptId } from '@byok-sdk/kernel';
 import type { RuntimeAdapter, Session } from '@byok-sdk/runtime';
 import { delegateAdmissionDetection } from '@byok-sdk/runtime';
+import { type BotsHost, OWNER, purposeOf } from '../bots/contract.ts';
+import type { HostStore } from '../store/store.ts';
 
 const FILE_PATH_KEYS = [
   'path', 'file', 'file_path', 'filePath', 'target_file', 'targetFile', 'filename', 'old_path', 'new_path', 'TargetFile', 'AbsolutePath',
@@ -27,7 +27,7 @@ function isFilePath(value: unknown): value is string {
   return trimmed !== '' && !trimmed.startsWith('http://') && !trimmed.startsWith('https://');
 }
 
-/** Extracts distinct, non-URL file paths from a runtime `tool_use` input object. */
+/** The paths of files in the input of a tool, each once. A URL is none. */
 export function filesFromToolInput(input: unknown): string[] {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) return [];
   const record = input as Record<string, unknown>;
@@ -44,10 +44,25 @@ export function filesFromToolInput(input: unknown): string[] {
   return [...files];
 }
 
-/**
- * Buffers touched-file reports emitted before the k8 domain binds the `Conversation` recorder,
- * then flushes them once on `bind` and forwards all later calls synchronously.
- */
+/** Writes the files down for the topic to which a task belongs. Files of other work are left out. */
+export function topicFileRecorder({ host, store }: {
+  readonly host: Pick<BotsHost, 'tenant' | 'views'>;
+  readonly store: Pick<HostStore, 'recordTopicFiles'>;
+}): TaskFileRecorder {
+  const record = async (taskId: string, paths: readonly string[]): Promise<void> => {
+    const { thread } = await host.views.locate(host.tenant, OWNER, { attempt: attemptId(taskId) });
+    const purpose = purposeOf(thread);
+    if (purpose.kind === 'topic') store.recordTopicFiles(purpose.topic, paths);
+  };
+  return (taskId, paths) => {
+    void record(taskId, paths).catch((error: unknown) => {
+      if (error instanceof BotError && error.code === 'not_found') return;
+      console.error('The files of a topic could not be written down:', error);
+    });
+  };
+}
+
+/** Keeps what comes before {@link LateTaskFileSink.bind}, because the adapters exist before the Bots. */
 export function lateTaskFileSink(): LateTaskFileSink {
   let bound: TaskFileRecorder | undefined;
   const pending: Array<{ readonly taskId: string; readonly paths: readonly string[] }> = [];
@@ -96,7 +111,7 @@ function wrapSession(session: Session, taskId: string, onFiles: TaskFileRecorder
   };
 }
 
-/** Wraps a `RuntimeAdapter` so every `tool_use` on its started sessions reports touched file paths losslessly. */
+/** The same adapter, whose sessions also tell the files that each use of a tool names. */
 export function observeAdapterFiles(adapter: RuntimeAdapter, onFiles: TaskFileRecorder): RuntimeAdapter {
   const wrapped: RuntimeAdapter = {
     descriptor: adapter.descriptor,

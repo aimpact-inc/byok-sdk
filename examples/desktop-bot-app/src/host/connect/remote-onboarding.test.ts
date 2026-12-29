@@ -17,23 +17,25 @@ import {
   verifyPairingConfirmation,
 } from '@byok-sdk/wire/direct-channel';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
+import { botId, cardId, personId, threadId, turnId, type CardView } from '@byok-sdk/bot-collaboration/next';
+import { DIRECT_OWNER } from '@byok-sdk/bot-collaboration/next/rules';
+import type { Outcome } from '@byok-sdk/host/extensions';
+import { tenantId } from '@byok-sdk/kernel';
 import { composeHost, type HostCompositionOptions } from '../compose.ts';
-import { cardActivity, cardItem, cardSubject, type CardCatalogLabels } from '../conversation/cards.ts';
-import { executionCatalog } from '../conversation/catalog.ts';
+import { cardActivity, cardItem } from '../conversation/cards.ts';
 import { offlineFetch } from '../effects/fake-tools.ts';
 import { MOBILE_REMOTE_PAIR_PATH, MOBILE_REMOTE_WS_PATH } from './mobile-listener.ts';
 import { remoteOnboardingFile, remoteTunnelSecretName } from './mobile-custody.ts';
 import { sanitizePhoneCallResult } from './phone-sanitize.ts';
-import { REMOTE_SETUP_ACTION, REMOTE_SETUP_GUIDANCE } from './remote-onboarding-guidance.ts';
+import { REMOTE_SETUP_ACTION, REMOTE_SETUP_GUIDANCE, type RemoteSetupDraft } from './remote-onboarding-guidance.ts';
 import {
-  REMOTE_SETUP_BRANCH,
   RemoteOnboardingError,
   RemoteOnboardingService,
   UNAVAILABLE_CLOUDFLARE_ACCESS_ADAPTER,
   assertSafeRemoteTarget,
   createRemoteSetupAgentTools,
-  createRemoteSetupConnector,
   defaultHttpsReachabilityProbe,
+  remoteSetupActions,
   scrubOnboardingSecrets,
   type CloudflareAccessPolicyAdapter,
   type HttpsReachabilityProbe,
@@ -318,6 +320,26 @@ async function connectPhoneWs(port: number, pairedHost: PairedHostRecord, phoneK
   ws.addEventListener('error', () => activateReject(new Error('ws error')));
   await activated;
   return { ws, closed };
+}
+
+/** `remote_setup` as the Host uses it. */
+function remoteSetupOf(service: RemoteOnboardingService) {
+  const group = remoteSetupActions({ onboarding: () => service, askedBy: async () => null });
+  const [action] = group.actions;
+  const call = (draft: RemoteSetupDraft, signal: AbortSignal) =>
+    ({ tenant: tenantId('desktop'), id: 'call', key: 'card', input: JSON.stringify(draft), credential: null, signal });
+  return {
+    group,
+    check: (draft: RemoteSetupDraft) => action!.check(JSON.stringify(draft)),
+    run: (draft: RemoteSetupDraft, signal = new AbortController().signal) => action!.run(call(draft, signal)),
+    find: (draft: RemoteSetupDraft) => action!.find(call(draft, new AbortController().signal)),
+  };
+}
+
+/** What the receipt of an action says. */
+function receipt(outcome: Outcome): unknown {
+  if (outcome.kind !== 'done') throw new Error(`expected done, got ${JSON.stringify(outcome)}`);
+  return JSON.parse(outcome.receipt);
 }
 
 describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
@@ -614,7 +636,7 @@ describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
     const persistedRaw = await readFile(remoteOnboardingFile(path.join(root, 'home')), 'utf8');
     // 2. Check HostStore sqlite file on disk.
     const hostStoreRaw = await readFile(path.join(root, 'home', 'host', 'store.sqlite'));
-    // 3. Check Agent tools + K8 confirm card settlement output on a live RemoteOnboardingService.
+    // 3. Check Agent tools + the receipt of a confirmed card on a live RemoteOnboardingService.
     const standalone = new RemoteOnboardingService({
       productId: 'byok-desktop-onboarding-test',
       hostStorageRoot: path.join(root, 'home'),
@@ -651,15 +673,8 @@ describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
     expect('activePairing' in agentStatus).toBe(false);
 
     const cardDraft = { operation: 'probe' as const };
-    let settledOutcome: unknown;
-    const connector = createRemoteSetupConnector(
-      () => standalone,
-      { owner: () => undefined, settle: async (_id, outcome) => { settledOutcome = outcome; } },
-      () => false,
-    );
-    expect(connector({ id: 'card-1', action: REMOTE_SETUP_ACTION, draft: cardDraft } as never, new AbortController().signal)).toBe(true);
-    await vi.waitFor(() => expect(settledOutcome).toBeDefined());
-    expect(settledOutcome).toMatchObject({ result: { reachable: true, pairingActive: true } });
+    const probed = await remoteSetupOf(standalone).run(cardDraft);
+    expect(receipt(probed)).toMatchObject({ reachable: true, pairingActive: true });
 
     // 4. Check DaemonRecord projection over a task carrying remote setup tool use/result.
     const projector = createDaemonRecordProjector();
@@ -685,7 +700,7 @@ describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
       hostStoreRaw.toString('latin1'),
       JSON.stringify(cardDraft),
       JSON.stringify(agentStatus),
-      JSON.stringify(settledOutcome),
+      JSON.stringify(probed),
       JSON.stringify(daemonRecords),
       JSON.stringify(logs),
       scrubOnboardingSecrets(`${SENTINEL_CERT} ${SENTINEL_TOKEN} ${ready.activePairing!.qrPayload}`),
@@ -829,25 +844,23 @@ describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
   });
 
   it('projects remote_setup confirm cards safely on desktop and strips hostnames on phone views, keeps network denied, and encodes pairing QR payloads', async () => {
-    const emptyLabels: CardCatalogLabels = { models: new Map(), tools: new Map(), skills: new Map() };
-    const draft = { operation: 'enable' as const, provider: 'tailscale' as const, hostname: 'secret.example.com' };
-    const card = {
-      id: 'c-remote',
-      turnId: 't1',
-      action: { action: REMOTE_SETUP_ACTION, summary: 'Enable phone access', draft },
-      state: 'pending',
-      expiresAt: 1000,
-    } as never;
-
-    expect(REMOTE_SETUP_BRANCH.action).toBe(REMOTE_SETUP_ACTION);
-    expect(cardSubject(card, emptyLabels)).toEqual({
-      kind: 'remote_setup',
-      operation: 'enable',
-      provider: 'tailscale',
-      hostname: 'secret.example.com',
+    const { group } = remoteSetupOf({} as RemoteOnboardingService);
+    const thread = threadId('th-1');
+    const card: CardView = {
+      card: {
+        id: cardId('c-remote'), digest: 'sha256:0',
+        about: { thread, turn: turnId('t1'), root: turnId('t1'), ofMain: true, authority: 'owner', audience: DIRECT_OWNER, owner: personId('owner') },
+        proposal: {
+          kind: 'action', action: { name: REMOTE_SETUP_ACTION, contract: 'sha256:contract', repeatable: false }, target: { kind: 'no_account' },
+          summary: 'Enable phone access', draft: JSON.stringify({ operation: 'enable', provider: 'tailscale', hostname: 'secret.example.com' }),
+        },
+      },
+      end: null,
+    };
+    expect(cardItem(card, { kind: 'pending', expiresAt: 1000 }, [group], botId('b1'))).toMatchObject({
+      subject: { kind: 'remote_setup', operation: 'enable', provider: 'tailscale', hostname: 'secret.example.com' }, undoability: 'undoable',
     });
-    expect(cardItem(card, emptyLabels).undoability).toBe('undoable');
-    expect(cardActivity(card)).toEqual({ subject: 'remote_setup', target: 'tailscale' });
+    expect(cardActivity(card, [group], botId('b1'))).toEqual({ subject: 'remote_setup', target: 'tailscale' });
 
     const sanitized = sanitizePhoneCallResult('board.view', {
       ok: true,
@@ -900,11 +913,7 @@ describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
       }
     }
 
-    // executionCatalog omits REMOTE_SETUP_GUIDANCE unless remoteSetup is opted in.
-    const defaultCat = executionCatalog({ instruction: 'base', models: {} }, 'dev-1', [fakeRuntimeAdapter('claude')], [], []);
-    expect(defaultCat.execution.payload.instruction).not.toContain(REMOTE_SETUP_GUIDANCE);
-    const enabledCat = executionCatalog({ instruction: 'base', models: {} }, 'dev-1', [fakeRuntimeAdapter('claude')], [], [], { remoteSetup: true });
-    expect(enabledCat.execution.payload.instruction).toContain(REMOTE_SETUP_GUIDANCE);
+    expect(group.guidance).toBe(REMOTE_SETUP_GUIDANCE);
 
     // Desktop capabilities.expected.json must keep network permanently denied.
     const capsPath = path.resolve(import.meta.dirname, '../../../nsh-app/capabilities.expected.json');
@@ -912,7 +921,7 @@ describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
     expect(caps.network).toEqual({ hosts: [], http: [] });
   });
 
-  it('aborts in-flight K8 remote_setup card work on AbortSignal without configuring routes, minting QR, or wedging busy', { timeout: 20_000 }, async () => {
+  it('stops a confirmed remote_setup when its time is over without configuring routes, minting QR, or wedging busy', { timeout: 20_000 }, async () => {
     await makeRoot();
     useFakeRuntimeAdapters();
     const secrets = new InMemoryKeyStore<string>();
@@ -959,16 +968,9 @@ describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
     onTestFinished(() => standalone.close());
 
     const abort = new AbortController();
-    let settledOutcome: unknown;
-    const connector = createRemoteSetupConnector(
-      () => standalone,
-      { owner: () => undefined, settle: async (_id, outcome) => { settledOutcome = outcome; } },
-      () => false,
-    );
-    expect(connector(
-      { id: 'card-abort', action: REMOTE_SETUP_ACTION, draft: { operation: 'enable', provider: 'tailscale' } } as never,
-      abort.signal,
-    )).toBe(true);
+    const setup = remoteSetupOf(standalone);
+    const draft = { operation: 'enable', provider: 'tailscale' } as const;
+    const running = setup.run(draft, abort.signal);
 
     // Wait until `tailscale up` is actively running, then abort the card signal.
     await vi.waitFor(async () => {
@@ -977,8 +979,9 @@ describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
     }, { timeout: 5_000 });
     abort.abort(new Error('card cancelled by owner'));
 
-    await vi.waitFor(() => expect(settledOutcome).toBeDefined(), { timeout: 5_000 });
-    expect(settledOutcome).toMatchObject({ error: expect.stringContaining('sign_in_cancelled') });
+    // The owner can still finish the sign-in in his browser.
+    expect(await running).toMatchObject({ kind: 'unknown' });
+    expect(await setup.find(draft)).toMatchObject({ kind: 'unknown' });
     expect(probeCalls).toBe(0);
     const calls = await ts.readCalls();
     expect(calls.some(args => args[0] === 'serve' && args.includes('--bg'))).toBe(false);
@@ -1039,5 +1042,86 @@ describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
     ]);
     const connectorEnv = JSON.parse(await readFile(cf.connectorEnvFile, 'utf8')) as { tokenMatches: boolean };
     expect(connectorEnv.tokenMatches).toBe(true);
+  });
+
+  it('finds out what became of a confirmed remote_setup, and says no more than it can prove', { timeout: 20_000 }, async () => {
+    await makeRoot();
+    const ts = await createFakeTailscale(root, { loggedIn: true, dnsName: 'find-mac.tail123.ts.net' });
+    const mobile = { enabled: false, listening: false, port: null as number | null, activePairing: null as object | null, phones: [] as object[] };
+    const turn = (on: boolean) => { Object.assign(mobile, on ? { enabled: true, listening: true, port: 24_555 } : { enabled: false, listening: false, port: null, activePairing: null }); };
+    let isReachable = false;
+    let duringProbe = async () => {};
+    const open = (tailscaleCommand: RemoteCliCommand = ts.command) => {
+      const service = new RemoteOnboardingService({
+        productId: 'byok-desktop-onboarding-test',
+        hostStorageRoot: path.join(root, 'home'),
+        mobile: {
+          view: () => ({ ...mobile }),
+          setEnabled: async (on: boolean) => { turn(on); return { ...mobile }; },
+          startPairing: async () => { mobile.activePairing = { pairingId: 'p1' }; return { ...mobile }; },
+          cancelPairing: async () => { mobile.activePairing = null; return { ...mobile }; },
+        } as never,
+        secrets: new InMemoryKeyStore<string>(),
+        changed: () => {},
+        options: {
+          tailscaleCommand,
+          reachabilityProbe: async () => { await duringProbe(); return isReachable ? { ok: true, status: 426 } : { ok: false, reason: 'probe_timeout' }; },
+        },
+      });
+      onTestFinished(() => service.close());
+      return { ...remoteSetupOf(service), service };
+    };
+    const enable = { operation: 'enable', provider: 'tailscale' } as const;
+    const setup = open();
+    expect(setup.check({ operation: 'disable' })).toBe('Remote access is off.');
+    expect(await setup.run({ operation: 'probe' })).toEqual({ kind: 'not_done', why: 'remote_disabled: Remote access is off.' });
+    expect(setup.check(enable)).toBeNull();
+    expect(await setup.run(enable, AbortSignal.abort())).toMatchObject({ kind: 'not_done' });
+    expect(mobile.enabled).toBe(false);
+
+    // What can never work changes nothing.
+    for (const [code, draft] of [
+      ['provider_unavailable', { operation: 'enable', provider: 'cloudflare', hostname: 'home.example.com' }],
+      ['hostname_invalid', { operation: 'enable', provider: 'cloudflare', hostname: 'localhost' }],
+      ['hostname_invalid', { ...enable, hostname: 'home.example.com' }],
+      ['provider_required', { operation: 'continue' }],
+    ] as const) {
+      expect(await setup.run(draft)).toEqual({ kind: 'not_done', why: expect.stringContaining(`${code}: `) });
+      expect(setup.check(draft)).toEqual(expect.any(String));
+    }
+    expect(mobile.enabled).toBe(false);
+
+    // Without the program the owner has to do something, and the look afterwards does not hide what.
+    const bare = open({ command: path.join(root, 'no-tailscale') });
+    expect(await bare.run(enable)).toEqual({ kind: 'unknown', why: expect.stringMatching(/^cli_missing:/) });
+    expect(await bare.find(enable)).toMatchObject({ kind: 'unknown' });
+    expect(bare.service.view().lastError).toMatchObject({ code: 'cli_missing' });
+    turn(false);
+    expect(await bare.find(enable)).toMatchObject({ kind: 'unknown' });
+
+    // It is on and has its route, so the phone can get through a minute later.
+    expect(await setup.run(enable)).toEqual({ kind: 'unknown', why: expect.stringMatching(/^reachability_failed:/) });
+    expect(mobile.enabled).toBe(true);
+    expect(setup.check(enable)).toMatch(/on already/);
+    expect(await setup.find(enable)).toMatchObject({ kind: 'unknown' });
+    // The app starts again, and by now the phone gets through.
+    isReachable = true;
+    const restarted = open();
+    expect(receipt(await restarted.find(enable))).toMatchObject({ enabled: true, provider: 'tailscale', reachable: true });
+    expect(await restarted.find({ ...enable, provider: 'cloudflare' })).toMatchObject({ kind: 'unknown' });
+    expect(receipt(await restarted.find({ operation: 'probe' }))).toMatchObject({ reachable: true });
+
+    // While something runs nobody can tell what it leaves.
+    const gate = Promise.withResolvers<void>();
+    duringProbe = () => gate.promise;
+    const probing = restarted.run({ operation: 'probe' });
+    await vi.waitFor(async () => { expect(await restarted.find({ operation: 'disable' })).toMatchObject({ kind: 'unknown' }); });
+    expect(await restarted.run({ operation: 'disable' })).toEqual({ kind: 'not_done', why: expect.stringMatching(/^setup_busy:/) });
+    gate.resolve();
+    expect(receipt(await probing)).toMatchObject({ reachable: true });
+
+    expect(await restarted.find({ operation: 'disable' })).toMatchObject({ kind: 'not_done' });
+    expect(receipt(await restarted.run({ operation: 'disable' }))).toMatchObject({ enabled: false });
+    expect(receipt(await restarted.find({ operation: 'disable' }))).toMatchObject({ enabled: false });
   });
 });

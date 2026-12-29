@@ -17,7 +17,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { createByokServer, listenLoopback } from '@byok-sdk/host/node';
+import { type EmbeddedHost, listenLoopback, openEmbeddedHost } from '@byok-sdk/host/node';
 import { createDaemon, resolveSdkHosting, runSdkReservedHelperCommand } from '@byok-sdk/cli';
 import { bundledSdkHelperHost } from '@byok-sdk/platform';
 import { parsePiProviderLauncherOptions, runPiProviderLauncher } from '@byok-sdk/cli';
@@ -25,6 +25,9 @@ import { SqliteProviderProfileStore } from '@byok-sdk/device';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { exactProviderProfileBinding, parseModelProviderProfile } from '@byok-sdk/runtime';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
+
+type Work = Parameters<EmbeddedHost['runs']['submit']>[1];
+type AttemptId = Parameters<EmbeddedHost['runs']['terminal']>[1];
 
 const MARKER = 'BYOK_DESKTOP_SMOKE';
 const PRODUCT_ID = 'byok-desktop-smoke';
@@ -109,10 +112,10 @@ async function smoke(): Promise<void> {
   await writeFile(path.join(agentDir, 'settings.json'), JSON.stringify({ defaultProvider: 'smoke', defaultModel: MODEL, retry: { enabled: false } }));
   process.env.PI_CODING_AGENT_DIR = agentDir;
 
-  const byok = createByokServer({ productId: PRODUCT_ID, storage: { kind: 'sqlite', path: path.join(root, 'server.sqlite') } });
+  const byok = await openEmbeddedHost({ productId: PRODUCT_ID, path: path.join(root, 'host.sqlite'), keepMs: 604_800_000n });
   let port: number | null = null;
   const listener = await listenLoopback({ portStore: { read: async () => port, claim: async candidate => (port ??= candidate) },
-    createHandler: () => request => byok.hono.fetch(request) });
+    createHandler: () => byok.fetch });
   const profileDbPath = path.join(root, 'providers.sqlite');
   const profiles = new SqliteProviderProfileStore({ path: profileDbPath });
   const now = new Date().toISOString();
@@ -140,28 +143,28 @@ async function smoke(): Promise<void> {
       profileDbPath, sessionDir: path.join(root, 'sessions') },
   }, { deviceCredentials: new InMemoryDeviceCredentialBackend() });
   try {
-    const { code } = await byok.pairing.createPairingCode({ productId: PRODUCT_ID });
-    const { deviceId } = await daemon.pair(code);
+    const { deviceId } = await daemon.pairEmbedded({
+      pairing: { createPairingCode: () => byok.createPairingCode() },
+      machines: { list: () => byok.app.listMachines(byok.tenant) },
+    });
     await daemon.start();
     await daemon.whenOpen({ signal: AbortSignal.timeout(120_000) });
-    const run = async (target: Parameters<typeof byok.executions.submit>[0]['payload']['target']) => {
-      const { taskId } = await byok.executions.submit({
-        taskId: randomUUID(), deviceId,
-        payload: { instruction: 'reply once', session: { mode: 'fresh' }, agentRef: AGENT, egressPolicy: EGRESS_POLICY,
+    const run = async (target: Work['offer']['target']) => {
+      const id = randomUUID() as Work['run'];
+      await byok.runs.submit(byok.tenant, {
+        run: id, installation: deviceId as Work['installation'], home: { access: 'writer' }, wait: 60_000n, retry: { delays: [], failures: false },
+        offer: { instruction: 'reply once', session: { mode: 'fresh' }, agentRef: AGENT, egressPolicy: EGRESS_POLICY,
           terminalProjection: { mode: 'none' }, target },
-      });
-      const task = await until(async () => {
-        const snapshot = await byok.tasks.get(taskId);
-        return snapshot && ['Complete', 'Failed', 'Cancelled'].includes(snapshot.state) ? snapshot : undefined;
-      }, 'task terminal state');
-      const reply = task.result && 'finalMessage' in task.result ? task.result.finalMessage : undefined;
-      return task.state === 'Complete' ? { state: task.state, reply } : { state: task.state, result: task.result };
+      }, BigInt(Date.now()));
+      const { envelope } = await until(async () => (await byok.runs.terminal(byok.tenant, `${id}.1` as AttemptId)) ?? undefined, 'the end of the run');
+      const reply = 'finalMessage' in envelope.payload ? envelope.payload.finalMessage : undefined;
+      return envelope.type === 'task.complete' ? { end: envelope.type, reply } : { end: envelope.type, result: envelope.payload };
     };
     const keys = await run({ lane: 'harness', harnessId: 'pi', selection: { mode: 'byok-profile', providerProfile } });
     const piAuth = await run({ lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } });
     const memory = log.toolResults.some(result => result.includes('"revision"'));
     const refused = log.toolResults.some(result => result.includes('pi_background_unavailable'));
-    const ok = [keys, piAuth].every(task => task.state === 'Complete' && task.reply === MODEL_REPLY) && memory && refused;
+    const ok = [keys, piAuth].every(task => task.end === 'task.complete' && task.reply === MODEL_REPLY) && memory && refused;
     console.log(`${MARKER} ${JSON.stringify({ ok, keys, piAuth, memory, refused, agentMemoryMcp: daemon.status().agentMemoryMcp,
       helperHost: helperHost.entry === undefined ? 'executable' : 'node-entry', execPath: process.execPath,
       modelRequests: log.requests.length, offeredTools: log.offeredTools, toolResults: log.toolResults })}`);

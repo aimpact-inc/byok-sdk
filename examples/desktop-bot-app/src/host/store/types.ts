@@ -1,5 +1,4 @@
 import { CLI_CONNECTORS } from '../../bridge/domains/cli-connectors.ts';
-import type { Turn } from '@byok-sdk/bot-collaboration/host-kit';
 import type { TodoProgress } from '../activity/cards.ts';
 import type { HostItemRecord } from '@aimpact-inc/gen-ui-host';
 import type { JsonValue } from '@byok-sdk/wire';
@@ -8,7 +7,7 @@ import type { PageItemId, PageVersionSummary } from '../../pages/types.ts';
 import type { SnapshotRef, WidgetItemId } from '../../widgets/spec.ts';
 import type { WidgetActionTable } from '../../widgets/translate.ts';
 
-/** One Bot of the roster. The Host store is the team authority; K8 receives the roster as `applyTeam` snapshots. */
+/** What the owner set for a Bot. This store is the only place of it; the Host has the name and the instructions made from it. */
 export interface BotProfile {
   readonly id: string;
   readonly name: string;
@@ -21,32 +20,24 @@ export interface BotProfile {
   readonly toolsets?: readonly string[];
   /** Reserved for per-Bot skill selection. */
   readonly skills?: readonly string[];
-  /** Opts the Bot out of dreaming. Absent: it follows the Host-wide setting. */
-  readonly dreaming?: false;
 }
 
-/** A roster row. Archive is irreversible: K8 refuses an archived Bot in any later snapshot. */
+/** A Bot with whether it is archived. That is final: a Bot that comes back is a new Bot. */
 export interface BotRow extends BotProfile {
   readonly archived: boolean;
 }
 
-/** The roster at one revision: the store's team revision and its unarchived Bots, oldest first. */
-export interface Roster {
-  readonly revision: number;
-  readonly bots: readonly BotProfile[];
-}
-
 /**
- * One Bot resource (#2713): a linked folder or an uploaded file the Bot's file tools may reach. A folder is the owner's
- * own directory at its canonical path; a file is the Host's copy in the Bot's files directory and is read-only.
- */
-/**
- * A device-wide connection a Bot may be allowed to use (ADR-059 D14). The owner connects it once in Settings › Connectors;
+ * A device-wide connection a Bot may be allowed to use. The owner connects it once in Settings › Connectors;
  * each Bot's Profile only switches it on or off for that Bot.
  */
 export const BOT_CONNECTORS = ['cloudflare', 'google_drive', 'onedrive', 'outlook', 'notion', ...CLI_CONNECTORS] as const;
 export type BotConnector = (typeof BOT_CONNECTORS)[number];
 
+/**
+ * A folder of the owner, or a file that he gave the Bot, which its file tools can reach. The Host keeps a copy of a file,
+ * and the Bot can only read it.
+ */
 export interface BotResource {
   readonly id: string;
   readonly kind: 'folder' | 'file';
@@ -60,8 +51,8 @@ export interface BotResource {
 }
 
 /**
- * One channel (ADR-0080): a board of topics. It has no members: the owner calls any Bot into a topic with `@`, and a topic
- * that calls nobody goes to the Main Bot. K8 knows nothing of channels; each called Bot works the topic in its own thread.
+ * A board of topics. It has no members: the owner calls any Bot into a topic with `@`, and a topic that calls nobody goes
+ * to the Main Bot. Each called Bot works on a topic in a thread of its own (`topicThread` in `bots/contract.ts`).
  */
 export interface ChannelProfile {
   readonly id: string;
@@ -87,21 +78,19 @@ export interface TopicRow {
   readonly created: number;
   readonly pinned: boolean;
   readonly archived: boolean;
-  /** The transcript `seq` up to which the owner read the topic's replies. */
+  /** When the owner last looked at the topic, epoch ms. 0: never. */
   readonly viewed: number;
   /** Optional token limit for the topic; null means no budget. */
   readonly budget: number | null;
 }
 
 export type TopicPostKind = 'post' | 'call' | 'synthesis' | 'verify';
-export type TopicForwardKind = 'call' | 'synthesis' | 'verify' | 'answer';
-export type HiddenRootKind = 'conflict_check';
-
 /**
  * One post that calls Bots into a topic, keyed by its action id: an owner post (`author: 'user'`, `kind: 'post'`),
  * a Bot's reply that calls other Bots by name (`author`: that Bot, `kind: 'call'`), or a Host-triggered synthesis /
- * verification forward (`author: 'host'`, `kind: 'synthesis' | 'verify'`). `mentions` are the Bots it called; `targets`
- * are the Bots it goes to, fixed when it was written. `delivered`: every target's thread took it.
+ * verification (`author: 'host'`, `kind: 'synthesis' | 'verify'`). `mentions` are the Bots it called; `targets` are the
+ * Bots it goes to, fixed when it was written. `delivered`: the thread of every target took it. The message that each of
+ * them gets has the action id as its id, so a turn says itself which post it answers.
  */
 export interface TopicPostRecord {
   readonly seq: number;
@@ -112,37 +101,26 @@ export interface TopicPostRecord {
   readonly text: string;
   readonly mentions: readonly string[];
   readonly targets: readonly string[];
-  /** Transcript `seq` of the Bot reply quoted by a forwarded post (`call`, `synthesis`, `verify`). */
-  readonly refSeq?: number;
+  /** The turn whose answer the post quotes (`call`, `synthesis`, `verify`). */
+  readonly refTurn?: string;
   readonly at: number;
   readonly delivered: boolean;
 }
 
-/** One forward Turn tied to a topic, with why the Host forwarded it. */
-export interface TopicForwardRow {
-  readonly turnId: string;
-  readonly topicId: string;
-  readonly botId: string;
-  readonly kind: TopicForwardKind;
-  readonly actionId?: string;
-}
-
 /**
- * One Bot called into a topic: by whom first (`user` for the owner, else the calling Bot's id), when, and `scanned`, the
- * transcript `seq` up to which its replies were read for calls of other Bots. The Bot works the topic from its `main`.
+ * One Bot called into a topic: by whom first (`user` for the owner, else the calling Bot's id), and when.
  */
 export interface TopicBotRow {
   readonly topicId: string;
   readonly botId: string;
   readonly calledBy: string;
   readonly joined: number;
-  readonly scanned: number;
 }
 
 export type TopicDecisionKind = 'choice' | 'text' | 'approve' | 'decline';
 export type TopicDecisionBy = 'owner' | 'expiry' | 'rule';
 
-/** One answered question, decision card, confirmation card, or tool approval under a topic's roots. */
+/** One answered question, decided card or tool approval in a thread of a topic. */
 export interface TopicDecision {
   readonly at: number;
   readonly botId: string;
@@ -155,7 +133,7 @@ export interface TopicDecision {
   readonly note?: string;
 }
 
-/** One persisted row in `topic_decisions`, keyed by its unique K8 question, card, or tool-approval id. */
+/** `id` is that of the question, the card or the tool approval, so the same decision is written once. */
 export interface TopicDecisionRecord extends TopicDecision {
   readonly id: string;
   readonly topicId: string;
@@ -168,29 +146,27 @@ export interface TopicFileRow {
 }
 
 /**
- * One transcript entry, in commit order (`seq`), under its K8 thread (ADR-057).
- * - `input`: a user send to the thread it names, keyed by the renderer's action id. `turnId` is absent until K8 committed the input.
- * - `reply`: an accepted reply body, written only after its Turn's outcome committed `succeeded` (#1499 R1); its Turn's thread.
- *   `text` keeps the verbatim bytes accepted against K8's `contentHash`; display and prompt projections strip any trailing
- *   next-message marker with `splitReply`.
- * - `clear`: the thread's context epoch marker, keyed by its action id. Later ContextPacks of the thread omit every row before it.
+ * One turn that ended: what the app wants to know of it later without the rows of the Host. `bots/turn-log.ts` writes it
+ * after its listeners have heard the turn, and it can be written again.
  */
-export type TranscriptEntry =
-  | {
-    readonly seq: number; readonly kind: 'input'; readonly botId: string; readonly threadId: string; readonly actionId: string; readonly text: string;
-    readonly turnId?: string; readonly at: number;
-    /** K8's refusal code: K8 never took the input, and no restart sends it again. */
-    readonly refused?: string;
-  }
-  | {
-    readonly seq: number; readonly kind: 'reply'; readonly botId: string; readonly threadId: string; readonly turnId: string; readonly taskId: string;
-    readonly text: string; readonly at: number;
-  }
-  | { readonly seq: number; readonly kind: 'clear'; readonly botId: string; readonly threadId: string; readonly actionId: string; readonly at: number };
+export interface TurnLogRow {
+  readonly turn: string;
+  readonly thread: string;
+  readonly bot: string;
+  /** The work that the turn belongs to: the turn of the message that began it. A budget counts by it. */
+  readonly root: string;
+  /** The position in the thread, from 1 on. */
+  readonly ordinal: number;
+  /** The last attempt of its run, which the device calls its task. `null` when the turn never had one. */
+  readonly attempt: string | null;
+  /** When it was asked, or else when the app first saw it. Epoch ms, as `endedAt`. */
+  readonly askedAt: number;
+  readonly endedAt: number;
+  /** The to-do list as the agent left it. `null` when it wrote none. */
+  readonly todo: TodoProgress | null;
+}
 
-export type InputEntry = Extract<TranscriptEntry, { kind: 'input' }>;
-
-/** The identity and values of a widget action, before validation against the current item. */
+/** The identity and values of a widget action, before the store checks them against the widget. */
 export interface WidgetActionSubmission {
   readonly botId: string;
   readonly widgetId: string;
@@ -199,35 +175,15 @@ export interface WidgetActionSubmission {
   readonly values: unknown;
 }
 
-/** A `bot-turn:<id>` projection value, as K8 publishes it. */
-export type TurnProjection = Turn & { readonly owner: string; readonly reason?: string };
-
-/** Execution and terminal facts persisted alongside a Turn so post-settlement views survive K4 intent compaction. */
-export interface TurnExecutionFacts {
-  readonly taskId?: string;
-  readonly terminalAt?: number;
-  readonly terminalReason?: string;
-  readonly declineReason?: string;
-  readonly todoProgress?: TodoProgress;
-}
-
-/** The Host's record of one Turn: its latest projection, execution facts, and, once accepted, its accepted reply body. */
-export interface TurnRecord {
-  readonly turnId: string;
-  readonly botId: string;
-  /** The Turn's K8 thread; absent exactly for a room seat Turn. */
-  readonly threadId?: string;
-  readonly root: string;
-  /** Position in the transcript order: the input's `seq` for an input Turn. History after a clear compares it with the epoch. */
-  readonly seq: number;
-  readonly projection: TurnProjection;
-  /** The accepted reply body written to the transcript; absent for a Turn that ended without a visible reply. */
-  readonly reply?: string;
-  readonly taskId?: string;
-  readonly terminalAt?: number;
-  readonly terminalReason?: string;
-  readonly declineReason?: string;
-  readonly todoProgress?: TodoProgress;
+/** A press of the owner on a button of a widget. The words of the button go to the Bot as a message of the owner. */
+export interface WidgetPress {
+  /** The request key of the message, so a repeated press sends nothing more. */
+  readonly key: string;
+  readonly bot: string;
+  readonly thread: string;
+  readonly text: string;
+  /** The turn that answers it. `null` until the Host took the message: the next start sends it again. */
+  readonly turn: string | null;
 }
 
 /** What a widget write stores: gen-ui's record of the item and the app's facts of the actions it sends. */
@@ -236,29 +192,30 @@ export interface AdmittedWidget {
   readonly actions: WidgetActionTable;
   /**
    * The data tool call whose result the current rev binds, or null for a widget without one. gen-ui keeps only the
-   * snapshot (ADR-068 D3.3), so a report block can rerun its binding only from this. It never reaches a reader.
+   * snapshot, so a report block can rerun its binding only from this. It never reaches a reader.
    */
   readonly request: SnapshotRef | null;
 }
 
-/** One widget: its current record, and the transcript position that its first rev fixed (ADR-053 D2). */
+/** One widget: its current record, and where its first rev was made. */
 export interface WidgetRecord extends AdmittedWidget {
   readonly id: WidgetItemId;
-  readonly anchor: number;
-  /** The thread of the Turn that rendered its first rev: it shows, folds and is replaced only there (ADR-057). */
+  /** When its first rev was written, epoch ms. A later clear of its thread folds it. */
+  readonly at: number;
+  /** The thread of that turn. It shows, folds and is replaced only there. */
   readonly threadId: string;
-  /** The Turn that rendered its first rev: the widget shows in that Turn's thread. */
+  /** In the chat it stands at this turn. */
   readonly turnId: string;
   /** The `render_widget` component; a `replaces` keeps it. */
   readonly component: string;
-  /** The action ids whose first submission the Host committed. */
+  /** The buttons that the owner pressed and whose message the Host took, the first one first. */
   readonly acceptedActions: readonly string[];
 }
 
-/** A widget as a report block may cite it (ADR-056 D3). */
+/** A widget as a report block may cite it. */
 export interface WidgetSource {
   readonly turnId: string;
-  /** A clear above its anchor folded it (ADR-053 O5). */
+  /** The owner has cleared the thread since then. */
   readonly folded: boolean;
   readonly component: string;
   readonly record: HostItemRecord;
@@ -286,8 +243,8 @@ export interface ReportRecord extends AdmittedReport {
   /** Its Turn's thread, as for a widget. */
   readonly threadId: string;
   readonly turnId: string;
-  /** The anchor base of its Turn, as for a widget (ADR-053 D2). */
-  readonly anchor: number;
+  /** When it was composed, epoch ms, as for a widget. */
+  readonly at: number;
 }
 
 export interface ReportWriteResult {
@@ -295,44 +252,28 @@ export interface ReportWriteResult {
   readonly rev: number;
 }
 
-/** The K8 facts of a widget toolset call. Both functions are synchronous. */
-export interface WidgetCaller {
-  /**
-   * The Turn that the calling task runs, or `undefined` once K8 committed a cancel or an end, or for a room seat Turn,
-   * which has no thread to own a widget.
-   */
-  activeTurn(): (Pick<Turn, 'id' | 'botId' | 'source'> & { readonly threadId: string }) | undefined;
-  /** K8's `inputRoot`: the Turn that an input committed. It can open a `k8.sqlite` transaction and wait for its lock. */
-  inputRoot(actionId: string, threadId: string): string | undefined;
-}
-
-/** The K8 facts of a pages toolset call (same synchronous contract as a widget caller). */
-export interface PageCaller {
-  activeTurn(): (Pick<Turn, 'id' | 'botId' | 'source'> & { readonly threadId: string }) | undefined;
-  inputRoot(actionId: string, threadId: string): string | undefined;
-}
-
-/** Metadata of one stored web page artifact and all of its immutable versions (ADR-0070 D4). */
+/** Metadata of one stored web page artifact and all of its immutable versions. */
 export interface PageRecord {
   readonly id: PageItemId;
   readonly pageId: number;
   readonly botId: string;
   readonly threadId: string;
   readonly turnId: string;
-  readonly anchor: number;
+  /** When its first version was written, epoch ms, as for a widget. */
+  readonly at: number;
   readonly title: string;
   readonly version: number;
   readonly versions: readonly PageVersionSummary[];
 }
 
-/** The card a screenshot belongs to: the Bot, the Turn that proposed the card, and the card (ADR-058 D8). */
+/** The card a screenshot belongs to: the Bot, the Turn that proposed the card, and the card. */
 export interface EffectShotOwner {
   readonly botId: string;
   readonly turnId: string;
   readonly cardId: string;
 }
 
-/** One canonical PNG the runner encoded (ADR-058 D8). The Host stores and serves the bytes and never decodes them. */
+/** One canonical PNG the runner encoded. The Host stores and serves the bytes and never decodes them. */
 export interface EffectShot {
   readonly step: number;
   readonly png: Uint8Array;
@@ -340,10 +281,7 @@ export interface EffectShot {
   readonly height: number;
 }
 
-/**
- * One owner-defined standing auto-confirm rule for `confirmable_action` cards (ADR-0084).
- * `botId: null` matches every Bot; otherwise only the named Bot.
- */
+/** What the owner allows for good: this action, of this Bot or of every Bot (`botId: null`). `id` is the key of the rule in the Host. */
 export interface StandingRule {
   readonly id: string;
   readonly botId: string | null;
@@ -353,13 +291,14 @@ export interface StandingRule {
 
 export type RoutineGrantStatus = 'granted' | 'revoked';
 
-/** One persisted per-routine read grant in HostStore Schema 19 (`routine_grants`). Never stores credentials or raw sessions. */
+/** What a routine may read when nobody is there to ask. It holds no credentials. */
 export interface RoutineGrantRecord {
   readonly botId: string;
   readonly routineId: string;
   readonly extensionId: string;
   readonly operationId: string;
-  readonly definitionVersion: number;
+  /** Digest of the text and the times of the routine that the owner allowed it for. After a change of them it does not hold. */
+  readonly definitionDigest: string;
   readonly bindingDigest: string;
   readonly scopeSummary: string;
   readonly effect: 'read';

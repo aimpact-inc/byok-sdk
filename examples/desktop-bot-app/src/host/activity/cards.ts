@@ -1,15 +1,10 @@
 /**
- * The activity card view model (#1499 s1.8): the Host folds live `server.tasks.events`
- * progress in memory (ADR-0018) and projects durable ADR-0019 `HeadApproval` records from
- * `server.tasks.approval(taskId)`, sending the result to the renderer.
+ * What the window and the phone show of a running agent: its steps, its to-do list and the tools it asks for. The window
+ * imports this file, so it reads no row and knows nothing of the Bots; `live.ts` watches the runs.
  */
-import type { AgentEventSpill, HarnessTodoTool } from '@byok-sdk/wire';
-import type { ServerTaskEvent } from '@byok-sdk/host';
-import type { ByokServer } from '@byok-sdk/host/node';
-import type { TaskApprovalRecord } from '@byok-sdk/store';
-import type { InlineApproval, TaskOwner } from '../task-links.ts';
-
-type TaskRecord = NonNullable<Awaited<ReturnType<ByokServer['tasks']['get']>>>;
+import type { LiveOutput } from '@byok-sdk/host';
+import type { AgentEventOrUnknown, AgentEventSpill, HarnessTodoTool } from '@byok-sdk/wire';
+import type { ToolApprovalView } from '../conversation/card-types.ts';
 
 /** Done/total step counts folded from live todo tool events. */
 export interface TodoProgress {
@@ -151,23 +146,20 @@ export interface ActivitySummary {
 }
 
 export interface ActivityCard {
+  /** The attempt of the run. The device calls it a task. */
   readonly taskId: string;
-  /**
-   * The Bot the task runs for, when K8 runs it (#2698 D2). `board.view` counts a Bot's `pendingApprovals` as the sum of
-   * `summary.pendingApprovals` over exactly these cards.
-   */
   readonly botId?: string;
-  /** The K8 Turn the task runs, when it runs one. A Turn keeps its id; a new execution generation gets a new task id. */
+  /** The turn that the task works for. A turn that runs again gets a new task. */
   readonly turnId?: string;
-  /** The K8 ledger's absolute ordinal for a threaded Turn. */
+  /** The position of the turn in its thread, from 1 on. */
   readonly turnOrdinal?: number;
-  /** When the server created the task, epoch ms; absent when the server no longer holds it (#2704). */
+  /** When the device got the task, epoch ms. Absent when the Host has forgotten it. */
   readonly startedAt?: number;
-  /** When the task reached its result, epoch ms; absent while it runs (#2704). */
+  /** Absent while it runs. */
   readonly endedAt?: number;
-  /** `null` when the server retains no live activity for the task. */
+  /** `null` when it did nothing yet, and for a task that ended before the app started. */
   readonly timeline: TaskTimelineSnapshot | null;
-  /** `null` when the server retains no head approval record for the task. */
+  /** `null` when it asked for nothing since the app started. */
   readonly approvals: TaskApprovalSnapshot | null;
   readonly summary: ActivitySummary;
 }
@@ -229,177 +221,123 @@ export function todoProgress(timeline: TaskTimelineSnapshot | readonly TimelineI
   return undefined;
 }
 
-/** Projects a durable ADR-0019 `TaskApprovalRecord` into the desktop ActivityCard approval snapshot. */
-export function projectHeadApprovalSnapshot(record: TaskApprovalRecord | undefined): TaskApprovalSnapshot | undefined {
-  if (record === undefined) return undefined;
-  const items: ApprovalProjectionItem[] = [];
-  const seen = new Set<string>();
-  const requestSummary = record.request !== undefined && 'summary' in record.request ? record.request.summary : undefined;
-  const requestId = record.request?.approvalId;
-  const requestEnvelope = record.request?.sourceEnvelopeId;
+/** A tool that a running agent asked for. */
+export interface AskedTool {
+  readonly approvalId: string;
+  /** Absent when the runtime says nothing about it. */
+  readonly summary?: string;
+  /** What the owner said here, or `null` while he is asked. */
+  readonly answer: { readonly decision: 'approve' | 'reject'; readonly at: number } | null;
+}
 
-  for (let index = 0; index < record.verdicts.length; index += 1) {
-    const entry = record.verdicts[index]!;
-    seen.add(entry.approvalId);
-    const summary = entry.summary ?? (requestId === entry.approvalId ? requestSummary : undefined);
-    items.push({
+/** The tools that a task asked for, the oldest first. */
+export function approvalSnapshot(taskId: string, asked: readonly AskedTool[]): TaskApprovalSnapshot {
+  return {
+    taskId,
+    dropped: 0,
+    items: asked.map(({ approvalId, summary, answer }, index) => ({
       kind: 'approval',
-      approvalId: entry.approvalId,
-      lifecycle: 'approval-responded',
-      status: entry.verdict.decision === 'approve' ? 'approved' : 'rejected',
-      correlation: 'paired',
+      approvalId,
       firstRevision: index + 1,
       sourceRevisions: [index + 1],
-      sourceEnvelopeIds: [entry.sourceEnvelopeId],
+      sourceEnvelopeIds: [],
       ...(summary === undefined ? {} : { summary }),
-      decision: entry.verdict.decision,
-      resolvedBy: 'host',
-      resolvedAt: entry.decidedAt,
-    });
-  }
-
-  const head = record.head;
-  if (head.state === 'waiting') {
-    const summary = requestId === head.approvalId ? requestSummary : undefined;
-    items.push({
-      kind: 'approval',
-      approvalId: head.approvalId,
-      lifecycle: 'approval-requested',
-      status: 'pending',
-      correlation: 'unpaired-request',
-      firstRevision: record.revision,
-      sourceRevisions: [record.revision],
-      sourceEnvelopeIds: requestEnvelope === undefined ? [] : [requestEnvelope],
-      ...(summary === undefined ? {} : { summary }),
-    });
-  } else if (head.state === 'resolved' && !seen.has(head.approvalId)) {
-    const summary = requestId === head.approvalId ? requestSummary : undefined;
-    items.push({
-      kind: 'approval',
-      approvalId: head.approvalId,
-      lifecycle: 'approval-responded',
-      status: head.verdict.decision === 'approve' ? 'approved' : 'rejected',
-      correlation: 'paired',
-      firstRevision: record.revision,
-      sourceRevisions: [record.revision],
-      sourceEnvelopeIds: requestEnvelope === undefined ? [] : [requestEnvelope],
-      ...(summary === undefined ? {} : { summary }),
-      decision: head.verdict.decision,
-      resolvedBy: 'local',
-    });
-  }
-
-  return {
-    taskId: record.taskId,
-    dropped: 0,
-    cursor: record.revision,
-    items,
+      ...(answer === null
+        ? { lifecycle: 'approval-requested', status: 'pending', correlation: 'unpaired-request' }
+        : {
+            lifecycle: 'approval-responded',
+            status: answer.decision === 'approve' ? 'approved' : 'rejected',
+            correlation: 'paired',
+            decision: answer.decision,
+            resolvedBy: 'host',
+            resolvedAt: new Date(answer.at).toISOString(),
+          }),
+    })),
   };
 }
 
 const MAX_LIVE_TIMELINE_ITEMS = 256;
 
-/** Bounded in-memory fold of one task's live `server.tasks.events` stream into `TaskTimelineSnapshot`. */
+/** The steps of one task, from the output that its device sends while it works. Only the newest ones stay. */
 export class LiveTimelineFold {
   readonly #taskId: string;
   readonly #items: TimelineItem[] = [];
   readonly #openToolsByCallId = new Map<string, number>();
   #offset = 0;
   #dropped = 0;
-  #hasActivity = false;
 
   constructor(taskId: string) {
     this.#taskId = taskId;
   }
 
-  apply(cursor: string, event: ServerTaskEvent): void {
-    if (event.kind === 'error') {
-      this.#hasActivity = true;
-      this.#pushItem({
-        kind: 'error',
-        message: event.reason,
-        eventKeys: [{ sourceEnvelopeId: cursor, eventIndex: 0 }],
-        orderKey: { taskId: this.#taskId, revision: 1, offset: this.#offset++ },
-      });
-      return;
+  /** Whether a step is new or has changed. Nothing is read of a sealed output. */
+  apply(output: LiveOutput): boolean {
+    if (output.payload.sealed !== undefined) return false;
+    if (output.type === 'task.artifact') {
+      const { name, contentType } = output.payload;
+      this.#pushItem({ kind: 'artifact', name, contentType, ...this.#keysOf(output.id, 0) });
+      return true;
     }
-    if (event.kind === 'artifact') {
-      this.#hasActivity = true;
-      this.#pushItem({
-        kind: 'artifact',
-        name: event.artifact.name,
-        contentType: event.artifact.contentType,
-        eventKeys: [{ sourceEnvelopeId: cursor, eventIndex: 0 }],
-        orderKey: { taskId: this.#taskId, revision: 1, offset: this.#offset++ },
-      });
-      return;
-    }
-    if (event.kind !== 'agent') return;
-    const ev = event.event;
-    const eventKey: TimelineEventKey = { sourceEnvelopeId: cursor, eventIndex: this.#offset };
-    const orderKey: TimelineOrderKey = { taskId: this.#taskId, revision: 1, offset: this.#offset++ };
-    if (ev.type === 'tool_use' && typeof ev.tool === 'string') {
-      this.#hasActivity = true;
-      const toolCallId = typeof ev.toolCallId === 'string' ? ev.toolCallId : undefined;
-      const inputSpill = 'spill' in ev && ev.spill !== undefined ? (ev.spill as AgentEventSpill) : undefined;
-      const item: ToolTimelineItem = {
+    return output.payload.events.map((event, index) => this.#event(event, output.id, index)).includes(true);
+  }
+
+  /** So many outputs were lost, because the app came late or was slow. */
+  missed(count: number): void {
+    this.#dropped += count;
+  }
+
+  #event(event: AgentEventOrUnknown, envelope: string, index: number): boolean {
+    if (event.type === 'tool_use' && typeof event.tool === 'string') {
+      const toolCallId = typeof event.toolCallId === 'string' ? event.toolCallId : undefined;
+      const position = this.#pushItem({
         kind: 'tool',
-        tool: ev.tool,
+        tool: event.tool,
         ...(toolCallId === undefined ? {} : { toolCallId }),
         state: 'input-available',
-        ...('input' in ev ? { input: ev.input } : {}),
-        ...(inputSpill === undefined ? {} : { inputSpill }),
-        eventKeys: [eventKey],
-        orderKey,
-      };
-      const index = this.#pushItem(item);
-      if (toolCallId !== undefined) this.#openToolsByCallId.set(toolCallId, index);
-      return;
+        ...('input' in event ? { input: event.input } : {}),
+        ...(event.spill === undefined ? {} : { inputSpill: event.spill as AgentEventSpill }),
+        ...this.#keysOf(envelope, index),
+      });
+      if (toolCallId !== undefined) this.#openToolsByCallId.set(toolCallId, position);
+      return true;
     }
-    if (ev.type === 'tool_result' && typeof ev.tool === 'string') {
-      this.#hasActivity = true;
-      const toolCallId = typeof ev.toolCallId === 'string' ? ev.toolCallId : undefined;
-      const outputSpill = 'spill' in ev && ev.spill !== undefined ? (ev.spill as AgentEventSpill) : undefined;
-      const state: ToolTimelineState =
-        ev.isError === true ? 'output-error' : ev.isError === false ? 'output-available' : 'output-unknown';
-      const existingIndex = toolCallId === undefined ? undefined : this.#openToolsByCallId.get(toolCallId);
-      const existing = existingIndex === undefined ? undefined : this.#items[existingIndex];
-      if (existing !== undefined && existing.kind === 'tool' && existing.state === 'input-available') {
-        this.#items[existingIndex!] = {
-          ...existing,
-          state,
-          ...('output' in ev ? { output: ev.output } : {}),
-          ...(outputSpill === undefined ? {} : { outputSpill }),
-          eventKeys: [...existing.eventKeys, eventKey],
+    if (event.type === 'tool_result' && typeof event.tool === 'string') {
+      const toolCallId = typeof event.toolCallId === 'string' ? event.toolCallId : undefined;
+      const result = {
+        ...('output' in event ? { output: event.output } : {}),
+        ...(event.spill === undefined ? {} : { outputSpill: event.spill as AgentEventSpill }),
+      };
+      const keys = this.#keysOf(envelope, index);
+      const position = toolCallId === undefined ? undefined : this.#openToolsByCallId.get(toolCallId);
+      const opened = position === undefined ? undefined : this.#items[position];
+      if (toolCallId !== undefined && position !== undefined && opened?.kind === 'tool') {
+        this.#openToolsByCallId.delete(toolCallId);
+        this.#items[position] = {
+          ...opened,
+          ...result,
+          state: event.isError === true ? 'output-error' : event.isError === false ? 'output-available' : 'output-unknown',
+          eventKeys: [...opened.eventKeys, ...keys.eventKeys],
         };
-        this.#openToolsByCallId.delete(toolCallId!);
       } else {
         this.#pushItem({
-          kind: 'tool',
-          tool: ev.tool,
-          ...(toolCallId === undefined ? {} : { toolCallId }),
-          state: 'unpaired-result',
-          ...('output' in ev ? { output: ev.output } : {}),
-          ...(outputSpill === undefined ? {} : { outputSpill }),
-          eventKeys: [eventKey],
-          orderKey,
+          kind: 'tool', tool: event.tool, ...(toolCallId === undefined ? {} : { toolCallId }), state: 'unpaired-result', ...result, ...keys,
         });
       }
-      return;
+      return true;
     }
-    if (ev.type === 'error' && typeof ev.message === 'string') {
-      this.#hasActivity = true;
-      this.#pushItem({
-        kind: 'error',
-        message: ev.message,
-        eventKeys: [eventKey],
-        orderKey,
-      });
-      return;
+    if (event.type === 'error' && typeof event.message === 'string') {
+      this.#pushItem({ kind: 'error', message: event.message, ...this.#keysOf(envelope, index) });
+      return true;
     }
-    if (ev.type === 'events_truncated') {
-      this.#dropped += 1;
-    }
+    return false;
+  }
+
+  #keysOf(envelope: string, eventIndex: number): Pick<TimelineItem, 'eventKeys' | 'orderKey'> {
+    this.#offset += 1;
+    return {
+      eventKeys: [{ sourceEnvelopeId: envelope, eventIndex }],
+      orderKey: { taskId: this.#taskId, revision: 1, offset: this.#offset },
+    };
   }
 
   #pushItem(item: TimelineItem): number {
@@ -416,7 +354,7 @@ export class LiveTimelineFold {
   }
 
   snapshot(): TaskTimelineSnapshot | undefined {
-    if (!this.#hasActivity) return undefined;
+    if (this.#items.length === 0 && this.#dropped === 0) return undefined;
     return {
       taskId: this.#taskId,
       items: [...this.#items],
@@ -427,65 +365,27 @@ export class LiveTimelineFold {
   }
 }
 
-/** Reads buffered live events of an already-terminal task from `server.tasks.events` into `TodoProgress`. */
-export async function readTerminalTodoProgress(
-  events: ByokServer['tasks']['events'] | undefined,
-  taskId: string,
-): Promise<TodoProgress | undefined> {
-  if (!events) return undefined;
-  const fold = new LiveTimelineFold(taskId);
-  const abort = new AbortController();
-  try {
-    for await (const entry of events(taskId, { signal: abort.signal })) {
-      fold.apply(entry.cursor, entry.event);
-    }
-  } catch {
-    return undefined;
-  }
-  const snapshot = fold.snapshot();
-  return snapshot === undefined ? undefined : todoProgress(snapshot);
-}
-
-/** The pending approvals of a folded timeline: the one rule the card summary and the per-Bot count share. */
-export function pendingApprovals(approvals: TaskApprovalSnapshot | null | undefined): TaskApprovalSnapshot['items'] {
-  return approvals?.items.filter(item => item.status === 'pending') ?? [];
-}
-
 /**
- * The pending approvals one can decide by id, for an inline approval card. `toolOf` names the Host MCP tool an approval
- * asks for; it is passed in so this view module imports nothing from the Host's permission code (nsh-app reads its types).
+ * A tool that waits for the owner, as a thread shows it. `toolOf` finds the tool that Settings, Permissions knows; the
+ * caller gives it, because the window imports this file.
  */
-export function inlineApprovals(
-  approvals: TaskApprovalSnapshot | null | undefined,
-  toolOf: (summary: string) => InlineApproval['tool'],
-): InlineApproval[] {
-  return pendingApprovals(approvals).flatMap(item => {
-    if (item.approvalId === undefined) return [];
-    const tool = item.summary === undefined ? undefined : toolOf(item.summary);
-    return [{
-      approvalId: item.approvalId,
-      undoability: 'unknown',
-      ...(item.summary === undefined ? {} : { summary: item.summary }),
-      ...(tool === undefined ? {} : { tool }),
-    }];
-  });
+export function toolApproval({ approvalId, summary }: AskedTool, toolOf: (summary: string) => ToolApprovalView['tool']): ToolApprovalView {
+  const tool = summary === undefined ? undefined : toolOf(summary);
+  return {
+    approvalId,
+    undoability: 'unknown',
+    ...(summary === undefined ? {} : { summary }),
+    ...(tool === undefined ? {} : { tool }),
+  };
 }
 
-/** The task's start and end times from its server record: the offer time and the write-once terminal time. */
-export function taskTimes(task: Pick<TaskRecord, 'createdAt' | 'terminalAt'> | undefined): Pick<ActivityCard, 'startedAt' | 'endedAt'> {
-  if (!task) return {};
-  return { startedAt: Date.parse(task.createdAt), ...(task.terminalAt === undefined ? {} : { endedAt: Date.parse(task.terminalAt) }) };
+/** What {@link activityCard} puts together. Everything but the id can be unknown. */
+export interface ActivityFacts extends Pick<ActivityCard, 'taskId' | 'botId' | 'turnId' | 'turnOrdinal' | 'startedAt' | 'endedAt'> {
+  readonly timeline?: TaskTimelineSnapshot | undefined;
+  readonly approvals?: TaskApprovalSnapshot | undefined;
 }
 
-export function activityCard(
-  taskId: string,
-  timelineSnapshot: TaskTimelineSnapshot | undefined,
-  approvalsSnapshot: TaskApprovalSnapshot | undefined,
-  owner?: TaskOwner,
-  times: Pick<ActivityCard, 'startedAt' | 'endedAt'> = {},
-): ActivityCard {
-  const timeline = timelineSnapshot ?? null;
-  const approvals = approvalsSnapshot ?? null;
+export function activityCard({ timeline, approvals, ...facts }: ActivityFacts): ActivityCard {
   let tools = 0;
   let failures = 0;
   let activeTool: string | undefined;
@@ -497,16 +397,14 @@ export function activityCard(
     if (item.state === 'input-available') activeTool = item.tool;
   }
   return {
-    taskId,
-    ...owner,
-    ...times,
-    timeline,
-    approvals,
+    ...facts,
+    timeline: timeline ?? null,
+    approvals: approvals ?? null,
     summary: {
       tools,
       ...(activeTool === undefined ? {} : { activeTool }),
       failures,
-      pendingApprovals: pendingApprovals(approvals).length,
+      pendingApprovals: approvals?.items.filter(item => item.status === 'pending').length ?? 0,
     },
   };
 }

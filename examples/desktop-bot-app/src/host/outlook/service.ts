@@ -1,11 +1,10 @@
-import { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion } from '@byok-sdk/host';
-import type { ByokServer } from '@byok-sdk/host/node';
+import { HostMcpTaskAssertionError } from '@byok-sdk/host';
 import { BridgeError } from '../../bridge/protocol.ts';
+import type { TaskCallers } from '../bots/contract.ts';
 import type { Outlook } from '../microsoft/outlook.ts';
 import type { MicrosoftConnection } from '../microsoft/service.ts';
 import { OAuthConsentRequired } from '../oauth/connection.ts';
 import type { HostStore } from '../store/store.ts';
-import type { PageCaller } from '../store/types.ts';
 import {
   OUTLOOK_LIMITS, OUTLOOK_TOOL_ROUTES, OUTLOOK_TOOLSET_AUDIENCE, OUTLOOK_TOOLSET_ID,
   outlookAgendaInputSchema, outlookCreateDraftInputSchema,
@@ -24,7 +23,7 @@ const MAX_AGENDA_MS = OUTLOOK_LIMITS.maxAgendaDays * 24 * 60 * 60 * 1000;
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * The Outlook toolset's routes on the loopback listener. Bound once the k8 domain opens; until then they answer 503
+ * The Outlook toolset's routes on the loopback listener. Bound once the Bots are open; until then they answer 503
  * immediately so a waiting request cannot stall shutdown after a failed start.
  */
 export function lateOutlookRoute(): {
@@ -154,9 +153,7 @@ function normalizeIsoBound(value: string): string {
 }
 
 export interface OutlookServiceOptions {
-  readonly server: ByokServer;
-  readonly serverUrl: string;
-  readonly callerOf: (taskId: string, agentRef: { readonly agentId: string; readonly profileRevision: string }) => PageCaller;
+  readonly callers: TaskCallers;
   readonly store: Pick<HostStore, 'connectorBots'>;
   readonly microsoft?: Pick<MicrosoftConnection, 'view'>;
   readonly outlook?: Pick<Outlook, 'createDraft' | 'agenda'>;
@@ -164,7 +161,7 @@ export interface OutlookServiceOptions {
 }
 
 /**
- * Authorizes and dispatches `outlook_create_draft` and `outlook_agenda` (ADR-0087). Every call checks the calling
+ * Authorizes and dispatches `outlook_create_draft` and `outlook_agenda`. Every call checks the calling
  * Bot's `outlook` switch and the device's Microsoft connection with the Outlook grant before touching Graph.
  */
 export class OutlookService {
@@ -206,21 +203,12 @@ export class OutlookService {
   }
 
   async #gate(envelope: Envelope): Promise<{ readonly ok: true; readonly outlook: Pick<Outlook, 'createDraft' | 'agenda'> } | OutlookFailure> {
-    const { server, serverUrl, callerOf, store, microsoft, outlook } = this.#options;
-    const { taskId, agentRef } = await verifyHostMcpTaskAssertion(server, {
-      assertion: envelope.assertion,
-      issuer: new URL(serverUrl).origin,
-      audience: OUTLOOK_TOOLSET_AUDIENCE,
-      toolset: OUTLOOK_TOOLSET_ID,
+    const { callers, store, microsoft, outlook } = this.#options;
+    const { caller } = await callers.verify({
+      assertion: envelope.assertion, audience: OUTLOOK_TOOLSET_AUDIENCE, toolset: OUTLOOK_TOOLSET_ID,
     });
-    const caller = callerOf(taskId, agentRef);
-    const attempt = await server.tasks.attempt(taskId);
-    if (!attempt || attempt.cancellation !== undefined || (attempt.status !== 'claimed' && attempt.status !== 'running')) {
-      return fail('task_inactive', 'This task can no longer use the outlook toolset');
-    }
-    const turn = caller.activeTurn();
-    if (!turn) return fail('task_inactive', 'This task can no longer use the outlook toolset');
-    if (!store.connectorBots('outlook').includes(turn.botId)) {
+    if (caller === null) return fail('task_inactive', 'This task can no longer use the outlook toolset');
+    if (!store.connectorBots('outlook').includes(caller.bot)) {
       return fail('connector_off', 'Outlook is turned off for this Bot. Turn it on in Bot settings › Tools.');
     }
     if (!microsoft || !outlook) {

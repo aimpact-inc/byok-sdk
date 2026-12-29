@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CliConnectorId, CliSaveParams } from '../../bridge/domains/cli-connectors.ts';
 import type { HostBridgeEvent } from '../../bridge/protocol.ts';
-import { seedReport } from '../../test/report-store.test-support.ts';
+import { seedReport, testCaller } from '../../test/report-store.test-support.ts';
 import { createReportAutoSave, type AutoSaveCliConnector, type ReportAutoSave } from '../connectors/auto-save.ts';
 import { HostStore } from '../store/store.ts';
 import { createCliConnectorDomain, createCliConnectors } from './domain.ts';
@@ -20,7 +20,7 @@ afterEach(async () => {
 });
 
 function seedSimpleReport(store: HostStore, botId: string, turnId: string, title: string, markdown = 'Revenue grew steadily.') {
-  const caller = { activeTurn: () => ({ id: turnId, botId, threadId: `main:${botId}`, source: 'user' as const }), inputRoot: () => undefined };
+  const caller = testCaller(botId, turnId);
   const { reportId } = seedReport(store, caller, { title, heading: 'Summary', markdown });
   return { id: reportId, rev: store.report(botId, reportId)!.record.rev };
 }
@@ -153,15 +153,12 @@ describe.skipIf(process.platform === 'win32').each(['feishu', 'dingtalk'] as con
       const host = await createTestHost(root, dbPath);
       cleanups.push(() => host.close());
 
-      expect(readSchemaVersion(dbPath)).toBe(20);
-      host.store.saveBot({ id: 'bot1', name: 'Analyst', role: 'Reads', persona: 'Concise.', model: 'pi' }, () => {});
+      expect(readSchemaVersion(dbPath)).toBe(21);
+      host.store.saveBot({ id: 'bot1', name: 'Analyst', role: 'Reads', persona: 'Concise.', model: 'pi' });
       const { id: reportKey } = seedSimpleReport(host.store, 'bot1', 't1', 'Quarterly Forecast');
       expect(reportKey).toBe('r1');
       // Pages stay manual (ADR-0070 / ADR-0087) and must never be auto-saved.
-      host.store.createPage({
-        activeTurn: () => ({ id: 't1', botId: 'bot1', threadId: 'main:bot1', source: 'user' }),
-        inputRoot: () => undefined,
-      }, { title: 'Interactive Page', bytes: 24 }, () => () => {});
+      host.store.createPage(testCaller('bot1', 't1'), { title: 'Interactive Page', bytes: 24 }, () => () => {});
 
       const h = host.domain.handlers;
       const savePayload = {
@@ -243,7 +240,7 @@ describe.skipIf(process.platform === 'win32').each(['feishu', 'dingtalk'] as con
       });
       cleanups.push(() => host.close());
 
-      host.store.saveBot({ id: 'bot1', name: 'Analyst', role: 'Reads', persona: 'Concise.', model: 'pi' }, () => {});
+      host.store.saveBot({ id: 'bot1', name: 'Analyst', role: 'Reads', persona: 'Concise.', model: 'pi' });
       host.store.setBotConnector('bot1', id, true);
       seedSimpleReport(host.store, 'bot1', 't1', 'Switch Race Alpha');
       seedSimpleReport(host.store, 'bot1', 't2', 'Switch Race Beta');
@@ -319,7 +316,7 @@ describe.skipIf(process.platform === 'win32').each(['feishu', 'dingtalk'] as con
       });
       cleanups.push(() => host1.close());
 
-      host1.store.saveBot({ id: 'bot1', name: 'Analyst', role: 'Reads', persona: 'Concise.', model: 'pi' }, () => {});
+      host1.store.saveBot({ id: 'bot1', name: 'Analyst', role: 'Reads', persona: 'Concise.', model: 'pi' });
       host1.store.setBotConnector('bot1', id, true);
       seedSimpleReport(host1.store, 'bot1', 't1', 'Weekly Close');
 
@@ -346,7 +343,7 @@ describe.skipIf(process.platform === 'win32').each(['feishu', 'dingtalk'] as con
 
       const host2 = await createTestHost(root, dbPath);
       cleanups.push(() => host2.close());
-      expect(readSchemaVersion(dbPath)).toBe(20);
+      expect(readSchemaVersion(dbPath)).toBe(21);
       expect(host2.store.cliArtifactSave(id, accountA, { artifactId: 'bot1/r1', format: 'markdown' })).toBeUndefined();
       expect(host2.store.cliArtifactSave(id, accountB, { artifactId: 'bot1/r1', format: 'markdown' })).toBeUndefined();
 
@@ -398,7 +395,7 @@ describe.skipIf(process.platform === 'win32').each(['feishu', 'dingtalk'] as con
       const host = await createTestHost(root, dbPath);
       cleanups.push(() => host.close());
 
-      host.store.saveBot({ id: 'bot1', name: 'Analyst', role: 'Reads', persona: 'Concise.', model: 'pi' }, () => {});
+      host.store.saveBot({ id: 'bot1', name: 'Analyst', role: 'Reads', persona: 'Concise.', model: 'pi' });
       host.store.setBotConnector('bot1', id, true);
       seedSimpleReport(host.store, 'bot1', 't1', 'Concurrent Report', 'Initial draft content.');
 
@@ -492,7 +489,7 @@ describe.skipIf(process.platform === 'win32').each(['feishu', 'dingtalk'] as con
         const shutdown = new AbortController();
         const abortHost = await createTestHost(root, dbPath, { shutdown: shutdown.signal });
         cleanups.push(() => abortHost.close());
-        abortHost.store.saveBot({ id: 'bot1', name: 'Analyst', role: 'Reads', persona: 'Concise.', model: 'pi' }, () => {});
+        abortHost.store.saveBot({ id: 'bot1', name: 'Analyst', role: 'Reads', persona: 'Concise.', model: 'pi' });
         abortHost.store.setBotConnector('bot1', id, true);
         seedSimpleReport(abortHost.store, 'bot1', 't1', 'Abort Alpha');
         seedSimpleReport(abortHost.store, 'bot1', 't2', 'Abort Beta');
@@ -577,8 +574,8 @@ describe.skipIf(process.platform === 'win32').each(['feishu', 'dingtalk'] as con
         const host = await createTestHost(root, dbPath);
         cleanups.push(() => host.close());
 
-        host.store.saveBot({ id: 'bot1', name: 'Analyst', role: 'Reads', persona: 'Concise.', model: 'pi' }, () => {});
-        host.store.saveBot({ id: 'bot2', name: 'Planner', role: 'Plans', persona: 'Concise.', model: 'pi' }, () => {});
+        host.store.saveBot({ id: 'bot1', name: 'Analyst', role: 'Reads', persona: 'Concise.', model: 'pi' });
+        host.store.saveBot({ id: 'bot2', name: 'Planner', role: 'Plans', persona: 'Concise.', model: 'pi' });
         host.store.setBotConnector('bot1', id, true);
         host.store.setBotConnector('bot1', otherId, true);
         seedSimpleReport(host.store, 'bot1', 't1', 'Missing Binary Report');
@@ -616,7 +613,7 @@ describe.skipIf(process.platform === 'win32').each(['feishu', 'dingtalk'] as con
         const host = await createTestHost(root, dbPath);
         cleanups.push(() => host.close());
 
-        host.store.saveBot({ id: 'bot1', name: 'Analyst', role: 'Reads', persona: 'Concise.', model: 'pi' }, () => {});
+        host.store.saveBot({ id: 'bot1', name: 'Analyst', role: 'Reads', persona: 'Concise.', model: 'pi' });
         host.store.setBotConnector('bot1', id, true);
         host.store.setBotConnector('bot1', otherId, true);
         seedSimpleReport(host.store, 'bot1', 't1', 'Spawn Failure Report');

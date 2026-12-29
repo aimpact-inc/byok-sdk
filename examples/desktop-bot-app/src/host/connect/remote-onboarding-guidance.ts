@@ -1,6 +1,6 @@
 /**
  * Node-free shared constants, types, and Desktop Agent guidance for guided mobile remote-access
- * setup (#3093, ADR-0079 D1-D3). Imported by Host, K8 catalog, bridge types, and desktop NSH TSX.
+ * setup (#3093, ADR-0079 D1-D3). Imported by the Host, its actions, the bridge types, and desktop NSH TSX.
  */
 
 export const MOBILE_REMOTE_PROVIDERS = ['tailscale', 'cloudflare'] as const;
@@ -118,7 +118,7 @@ export interface MobileRemoteSetupView {
 }
 
 /**
- * Strictly non-secret projection returned to Desktop Agent tools and K8 confirm card settlements.
+ * Strictly non-secret projection returned to Desktop Agent tools and stored as the receipt of a confirmed card.
  * Never carries `qrPayload`, `pairingSecret`, local ports, sign-in URLs/tokens, or provider credentials.
  */
 export interface MobileRemoteAgentStatus {

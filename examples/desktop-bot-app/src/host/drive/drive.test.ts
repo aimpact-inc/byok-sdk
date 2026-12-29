@@ -6,7 +6,7 @@ import { GOOGLE_SERVICE_SCOPES, type GoogleLoginEvent, type GoogleService } from
 import { createGoogleDomain } from '../google/domain.ts';
 import { GoogleOAuth } from '../google/oauth.ts';
 import { GoogleConnection } from '../google/service.ts';
-import { seedReport } from '../../test/report-store.test-support.ts';
+import { seedReport, testCaller } from '../../test/report-store.test-support.ts';
 import { listenEphemeralLoopback } from '../loopback-port.ts';
 import { HostStore } from '../store/store.ts';
 import { createDriveDomain } from './domain.ts';
@@ -114,7 +114,7 @@ async function fixture(options: FakeOptions = {}) {
 
   const store = HostStore.open(':memory:');
   close.push(async () => store.close());
-  store.saveBot({ id: 'bot', name: 'Writer', role: 'Writes', persona: 'Concise', model: 'pi' }, () => {});
+  store.saveBot({ id: 'bot', name: 'Writer', role: 'Writes', persona: 'Concise', model: 'pi' });
   const secrets = new InMemoryKeyStore();
   const google = new GoogleConnection({
     oauth: new GoogleOAuth({
@@ -303,8 +303,7 @@ describe('Google Drive Host', () => {
 
   it("lists a switched-on Bot's reports whose newest rev is not in Drive as a PDF, and none while Drive is disconnected", async () => {
     const f = await fixture();
-    const caller = { activeTurn: () => ({ id: 't1', botId: 'bot', source: 'answer' as const, threadId: 'main:bot' }), inputRoot: () => undefined };
-    expect(seedReport(f.store, caller).reportId).toBe('r1');
+    expect(seedReport(f.store, testCaller('bot', 't1')).reportId).toBe('r1');
     expect(f.d['drive.pending'](undefined)).toEqual([]);
     await f.browserSignIn();
     expect(f.d['drive.pending'](undefined)).toEqual([]);

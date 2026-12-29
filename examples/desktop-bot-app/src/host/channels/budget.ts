@@ -58,16 +58,6 @@ export function topicBudgetExhausted(spent: number, limit: number): boolean {
   return spent >= limit;
 }
 
-/**
- * Per-root K8 token cap for one root of a topic with budget `limit`.
- * Other roots already spent `totalSpend - rootSpend`, so this root may spend at most `max(0, limit - (totalSpend - rootSpend))`.
- * Returns `null` when the topic has no budget (clears any K8 per-root override).
- */
-export function rootTokenLimit(limit: number | null, totalSpend: number, rootSpend: number): number | null {
-  if (limit === null) return null;
-  return Math.max(0, limit - (totalSpend - rootSpend));
-}
-
 export function topicBudgetView(topic: Pick<TopicRow, 'budget'>, spent: number): TopicBudget | null {
   if (topic.budget === null) return null;
   return { limit: topic.budget, spent, unit: TOPIC_BUDGET_UNIT };

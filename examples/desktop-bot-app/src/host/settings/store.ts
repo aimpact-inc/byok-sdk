@@ -4,13 +4,10 @@ import type { DreamingSetting, HostSettings, NextPromptSetting } from './types.t
 
 export type { DreamingSetting, HostSettings, NextPromptSetting };
 
-/**
- * The settings file beside the Host stores: the settings domain writes it, the k8 domain reads dreaming from it at start
- * and the next-message switch at start and on each change.
- */
+/** The settings file beside the Host stores. The settings domain writes it; the product of the Bots reads it. */
 export const settingsFile = (hostStorageRoot: string): string => path.join(hostStorageRoot, 'host', 'settings.json');
 
-export const DEFAULT_SETTINGS: HostSettings = { dreaming: { enabled: false, models: [] }, nextPrompt: { enabled: true } };
+export const DEFAULT_SETTINGS: HostSettings = { dreaming: { models: [] }, nextPrompt: { enabled: true } };
 
 export class SettingsDamagedError extends Error {
   constructor(file: string, detail: string) {
@@ -26,10 +23,9 @@ function parse(file: string, text: string): HostSettings {
   } catch {
     throw new SettingsDamagedError(file, 'not JSON');
   }
-  const dreaming = (value as { dreaming?: { enabled?: unknown; models?: unknown } } | null)?.dreaming;
-  if (typeof dreaming?.enabled !== 'boolean' || !Array.isArray(dreaming.models)
-    || dreaming.models.some(model => typeof model !== 'string' || model === '')) {
-    throw new SettingsDamagedError(file, 'dreaming must be { enabled: boolean, models: non-empty strings }');
+  const dreaming = (value as { dreaming?: { models?: unknown } } | null)?.dreaming;
+  if (!Array.isArray(dreaming?.models) || dreaming.models.some(model => typeof model !== 'string' || model === '')) {
+    throw new SettingsDamagedError(file, 'dreaming must be { models: non-empty strings }');
   }
   // A setting the file does not name yet is its default, as a missing file is all of them.
   const nextPrompt = (value as { nextPrompt?: { enabled?: unknown } }).nextPrompt;
@@ -37,7 +33,7 @@ function parse(file: string, text: string): HostSettings {
     throw new SettingsDamagedError(file, 'nextPrompt must be { enabled: boolean }');
   }
   return {
-    dreaming: { enabled: dreaming.enabled, models: dreaming.models as string[] },
+    dreaming: { models: dreaming.models as string[] },
     nextPrompt: nextPrompt === undefined ? DEFAULT_SETTINGS.nextPrompt : { enabled: nextPrompt.enabled as boolean },
   };
 }
@@ -75,14 +71,10 @@ export function settingsStore(file: string) {
       if (new Set(dreaming.models).size !== dreaming.models.length || dreaming.models.some(model => model === '')) {
         throw new RangeError('dreaming.models must be unique, non-empty names');
       }
-      return write({ dreaming: { enabled: dreaming.enabled, models: [...dreaming.models] } });
+      return write({ dreaming: { models: [...dreaming.models] } });
     },
     setNextPrompt(nextPrompt: NextPromptSetting): Promise<HostSettings> {
       return write({ nextPrompt: { enabled: nextPrompt.enabled } });
     },
   };
 }
-
-/** K8's `dreaming` option for these settings: `false` turns dreaming off for the whole Host. */
-export const dreamingOption = (setting: DreamingSetting): { models: readonly string[] } | false =>
-  setting.enabled ? { models: setting.models } : false;

@@ -68,7 +68,7 @@ async function setup(initial?: McpToolsetsFile) {
     },
   } as unknown as Pick<Daemon, 'status' | 'reloadMcpToolsets'>;
   const registry = new McpToolsetsController(daemon, store, loaded, vi.fn(), { isDisabled: () => false, hasPluginServer: () => false, serverUrl: () => undefined }, [], [], [], [], connections);
-  registry.bindPolicy({ bots: () => [], active: () => [], openTurns: () => [] });
+  registry.bindPolicy({ bots: () => [], running: async () => [] });
   const context = {
     mcpToolsets: registry, toolConnections: connections, changed: vi.fn(), skills: { list: async () => ({ skills: [] }) },
   } as unknown as Parameters<typeof toolsDomain>[0];

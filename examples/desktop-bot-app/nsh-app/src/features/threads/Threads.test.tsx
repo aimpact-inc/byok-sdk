@@ -29,7 +29,7 @@ const DONE: ThreadSummary = {
   approvals: [], at: 1,
 };
 const WRITER_MAIN = mainSummary("w", {
-  status: "waiting", reason: { kind: "batch" }, at: 5,
+  status: "waiting", reason: { kind: "queued" }, at: 5,
 });
 const RESEARCHER_MAIN = mainSummary("r");
 
@@ -528,7 +528,7 @@ describe("Threads (#2711, DESIGN.md §23)", () => {
 /**
  * A Host for one Bot whose threads the owner opens, closes and reopens (#2712): `thread.open` adds an open owner thread,
  * `thread.close` and `thread.reopen` change its state, and `thread.markViewed` turns ready for review into idle. A
- * title of "Full" is refused as K8 refuses an open past the Bot's limit. Its views say busy, so the app reads them again
+ * title of "Full" is refused as the Host refuses an open past the Bot's limit. Its views say busy, so the app reads them again
  * as it does after the Host's state hints.
  */
 function threadHost(
@@ -750,14 +750,32 @@ describe("Owner threads (#2712, ADR-057 D4a, D7)", () => {
     });
   });
 
-  test("a queued thread names the thread it waits behind and how many are ahead", async () => {
+  test("a queued thread says only that it waits for its turn", async () => {
     const calls: Call[] = [];
     const app = await openWriter(calls, {
-      main: { status: "waiting", reason: { kind: "queued", after: { kind: "thread", threadId: "owner:x", title: "Report" }, ahead: 2 } },
+      main: { status: "waiting", reason: { kind: "queued" } },
     });
     await app.keyboard.press("mod+alt+1");
     await app.waitFor(`id:thread-row-${mainId("w")}`);
-    expect(app.accessibility(`id:thread-row-${mainId("w")}`)?.label).toBe("Main, Waiting · After “Report”, 2 ahead");
+    expect(app.accessibility(`id:thread-row-${mainId("w")}`)?.label).toBe("Main, Waiting · Waiting for its turn");
+  });
+
+  test("a failed Turn of the main chat asks for the owner: in the inbox of the overview and in the thread row", async () => {
+    const failed = mainSummary("w", { status: "needs_you", reason: { kind: "failed", turnId: "t1", conclusion: "failed" }, at: 9 });
+    const modules = shell([]);
+    const answer = modules["byok-nsh-adapter"]["ByokShell.call"];
+    modules["byok-nsh-adapter"]["ByokShell.call"] = (method: string, params: any) =>
+      method === "board.view" && params?.botId == null
+        ? { ...view(params), groups: [{ status: "needs_you", threads: [failed], total: 1 }], needsYou: 1 }
+        : answer(method, params);
+    const app = await open("../../../App.tsx", { platform: "macos", width: 1280, height: 900, modules });
+    await app.waitFor(`id:inbox-item-t${mainId("w")}:9`);
+    expect(app.shows(`id:inbox-item-t${mainId("w")}:9 >> text:This didn't finish`)).toBe(true);
+
+    const own = await openWriter([], { main: { status: "needs_you", reason: { kind: "failed", turnId: "t1", conclusion: "failed" } } });
+    await own.keyboard.press("mod+alt+1");
+    await own.waitFor(`id:thread-row-${mainId("w")}`);
+    expect(own.accessibility(`id:thread-row-${mainId("w")}`)?.label).toBe("Main, Needs you · This didn't finish");
   });
 
   test("Forward sends a reply to another thread and opens it; a forwarded request shows quoted with its note", async () => {
@@ -1133,7 +1151,7 @@ describe("Composer: / skills, + menu, model and 思考深度 (owner 2026-12-07, 
       providers: {
         deviceId: "d", exhausted: [],
         // main runs on Claude's own default model (unclassified: no thread provider itself).
-        // The Bot's overlay wins over the App's, as K8 merges them: the App switched Fable off but this Bot on; this Bot
+        // The Bot's overlay wins over the App's, as the Host merges them: the App switched Fable off but this Bot on; this Bot
         // marked a second Opus route unavailable.
         configuration: { coordinator: "claude", overlays: { "claude:fable2": { enabled: false } }, bots: { w: { overlays: BOT_OVERLAYS } } },
         models: [

@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
+import { type TurnView, botId, threadId, turnId } from '@byok-sdk/bot-collaboration/next';
+import { DIRECT_OWNER, type Thread, type TurnEnd } from '@byok-sdk/bot-collaboration/next/rules';
+import { OWNER, mainThread } from '../bots/contract.ts';
 import { FIGURES_MAX, present } from './presentation.ts';
 import { figureChipHeadline, kpiHeadline } from '../genui/finance-assembly.ts';
-import { conversationItems, type ConversationSources } from './view.ts';
+import { type ChatSources, chatOf } from './chat.ts';
+
+const BOT = botId('b');
+const MAIN = mainThread(BOT);
 
 describe('one answer, one object (ADR-0090)', () => {
   const block = (key: `w${number}`, turnId: string, asksOwner = false) => ({ key, turnId, asksOwner, figure: false });
@@ -127,43 +132,48 @@ describe('one answer, one object (ADR-0090)', () => {
     expect(figureChipHeadline(chip)).toEqual(chip);
   });
 
-  it('places an ended Turn\'s one object after its reply and its handed-out tasks, and keeps folded blocks in the view', () => {
-    const thread = { id: mainThreadId('b'), botId: 'b', origin: 'main' as const, title: null, state: 'open' as const, status: 'idle' as const, approvals: [], at: 0 };
-    const ended = (turnId: string, seq: number) => ({
-      turnId, botId: 'b', root: turnId, seq, reply: 'reply',
-      projection: { id: turnId, root: turnId, botId: 'b', source: 'user', request: '', status: 'succeeded', conclusion: 'succeeded', owner: 'b' },
-    }) as never;
-    const widget = (key: `w${number}`, anchor: number, turnId: string, actions = {}) => ({
-      anchor, turnId, item: { kind: 'widget' as const, key, rev: 1, component: 'progress', surface: null, actions },
-    });
-    const sources: ConversationSources = {
-      entries: [
-        { seq: 1, kind: 'input', botId: 'b', threadId: thread.id, actionId: 'a1', text: 'one', turnId: 't1', at: 0 },
-        { seq: 2, kind: 'reply', botId: 'b', threadId: thread.id, turnId: 't1', taskId: 'k1', text: 'reply one', at: 0 },
-        { seq: 3, kind: 'input', botId: 'b', threadId: thread.id, actionId: 'a2', text: 'two', turnId: 't2', at: 0 },
-        { seq: 4, kind: 'reply', botId: 'b', threadId: thread.id, turnId: 't2', taskId: 'k2', text: 'reply two', at: 0 },
-        { seq: 5, kind: 'input', botId: 'b', threadId: thread.id, actionId: 'a3', text: 'three', turnId: 't3', at: 0 },
-      ],
-      ended: [ended('t1', 1), ended('t2', 3)],
-      open: [{ id: 't3', root: 't3', botId: 'b', source: 'user', request: '', status: 'processing' } as never],
-      questions: [],
-      widgets: [
-        widget('w1', 1, 't1'), widget('w2', 1, 't1'), widget('w3', 1, 't1', { go: { label: 'Go' } }),
-        widget('w4', 3, 't2'), widget('w5', 3, 't2'),
-        widget('w6', 5, 't3'), widget('w7', 5, 't3'),
-      ],
-      reports: [{
-        anchor: 3, turnId: 't2', cites: ['w4', 'w5'],
-        item: { kind: 'report', key: 'r1', rev: 1, title: 'Profit grew faster than revenue', layout: 'report', subjects: [], envelope: null },
-      }],
-      drafts: new Map(), taskReasons: new Map(), tasks: new Map(), confirmations: [], prompts: new Map(), forwardTargets: [], liveTurns: new Set(),
-      cards: [{ key: 'n1', anchorTurnId: 't1', thread: { id: 'th1', botId: 'b', origin: 'bot', title: 'Dig', state: 'open', status: 'working', approvals: [], at: 0 } as never }],
+  it('stands after the answer of its turn and the threads that it started, and the blocks in it stay in the chat', () => {
+    const turn = (ordinal: number, more: Partial<TurnView> = {}): TurnView => {
+      const id = turnId(`t${ordinal}`);
+      const message = { id: 'm', text: 'ask', quoted: [], images: [], receivedAt: ordinal * 10 };
+      return {
+        turn: {
+          id, thread: MAIN, root: id, ordinal, authority: 'owner', audience: DIRECT_OWNER,
+          source: { kind: 'owner', sender: OWNER, messages: [message] },
+        },
+        end: { turn: id, at: ordinal * 10 + 9, ending: { kind: 'succeeded', note: null }, refused: [] } as unknown as TurnEnd,
+        answer: { turn: id, thread: MAIN, bot: BOT, ordinal, at: ordinal * 10 + 9, request: 'ask', text: 'reply', threads: [], unfit: [] },
+        reactions: null, cards: [], questions: [], ...more,
+      };
     };
-    const view = conversationItems(thread, sources);
-    expect(view.items.map(item => item.key)).toEqual([
-      'e1', 'w1', 'w2', 'w3', 'e2', 'st1', 'bt1',
-      'e3', 'w4', 'w5', 'e4', 'r1',
-      'e5', 'tt3', 'w6', 'w7',
+    const widget = (key: `w${number}`, ordinal: number, actions = {}, figure?: object) => ({
+      at: ordinal * 10 + Number(key.slice(1)) / 10, turnId: `t${ordinal}`,
+      item: { kind: 'widget' as const, key, rev: 1, component: 'progress', surface: null, actions, ...(figure === undefined ? {} : { figure }) },
+    });
+    const report = (cites: readonly string[]) => ({
+      at: 28, turnId: 't2', cites,
+      item: { kind: 'report' as const, key: 'r1' as const, rev: 1, title: 'Profit grew faster than revenue', layout: 'report' as const, subjects: [], envelope: null },
+    });
+    const summary = { id: MAIN, botId: BOT, origin: 'main', title: null, state: 'open', status: 'idle', approvals: [], at: 0 } as const;
+    const started = turn(1);
+    const row = { origin: { kind: 'main' }, cleared: null, running: null, state: { kind: 'open', queue: [], asks: [] } } as unknown as Thread;
+    const sources: ChatSources = {
+      thread: summary, row,
+      turns: [
+        { ...started, answer: started.answer && { ...started.answer, threads: [threadId('dig')] } }, turn(2), turn(3, { end: null, answer: null }),
+      ],
+      widgets: [
+        widget('w1', 1), widget('w2', 1), widget('w3', 1, { go: { label: 'Go' } }), widget('w4', 2), widget('w5', 2), widget('w6', 3), widget('w7', 3),
+      ],
+      reports: [report(['w4', 'w5'])], pages: [], elsewhere: new Map(), task: null, draft: null, isWatchHit: () => false, forwardTargets: [],
+      cardItem: () => { throw new Error('This chat has no card'); },
+      summaryOf: id => ({ ...summary, id, origin: 'bot', title: 'Dig' }),
+    };
+    const view = chatOf(sources);
+    expect(view.items.map(({ key }) => key)).toEqual([
+      'it1/0', 'w1', 'w2', 'w3', 'at1', 'st1', 'bt1',
+      'it2/0', 'w4', 'w5', 'at2', 'r1',
+      'it3/0', 'tt3', 'w6', 'w7',
     ]);
     const byKey = new Map(view.items.map(item => [item.key, item]));
     expect(byKey.get('bt1')).toEqual({ kind: 'brief', key: 'bt1', turnId: 't1', widgets: ['w1', 'w2'], folded: false });
@@ -171,25 +181,17 @@ describe('one answer, one object (ADR-0090)', () => {
     expect(byKey.get('w4')).toMatchObject({ shown: { as: 'absorbed', in: 'r1' } });
     expect(byKey.get('w6')).toMatchObject({ shown: { as: 'gathering' } });
     expect(byKey.get('tt3')).toMatchObject({ kind: 'working', gathered: 2 });
-    // The Library and the carousel still list every stored widget and report; a brief is not stored.
+    // A brief is not stored, so it is not among the artifacts.
     expect(view.artifacts).toEqual(['w7', 'w6', 'r1', 'w5', 'w4', 'w3', 'w2', 'w1']);
 
-    // A later Turn that refreshed r1 shows one update line after its reply, and its figure chip after that reply too.
-    const refreshed = conversationItems(thread, {
+    // A later turn that changed r1 shows one line about it, and a figure stands after the answer too.
+    const refreshed = chatOf({
       ...sources,
-      entries: [...sources.entries.slice(0, 4),
-        { seq: 5, kind: 'input', botId: 'b', threadId: thread.id, actionId: 'a3', text: 'three', turnId: 't3', at: 0 },
-        { seq: 6, kind: 'reply', botId: 'b', threadId: thread.id, turnId: 't3', taskId: 'k3', text: 'reply three', at: 0 },
-        { seq: 7, kind: 'input', botId: 'b', threadId: thread.id, actionId: 'a4', text: 'four', turnId: 't4', at: 0 },
-        { seq: 8, kind: 'reply', botId: 'b', threadId: thread.id, turnId: 't4', taskId: 'k4', text: 'reply four', at: 0 },
-      ],
-      ended: [ended('t1', 1), ended('t2', 3), ended('t3', 5), ended('t4', 7)],
-      open: [],
-      widgets: [...sources.widgets.slice(0, 5), widget('w6', 5, 't3'),
-        { ...widget('w7', 7, 't4'), item: { ...widget('w7', 7, 't4').item, figure: { label: 'Tencent', value: 128.4, kind: 'per_share', currency: 'HKD', asOf: '2026-12-05' } } }],
-      reports: [{ ...sources.reports[0]!, cites: ['w4', 'w5', 'w6'] }],
+      turns: [...sources.turns.slice(0, 2), turn(3), turn(4)],
+      widgets: [...sources.widgets.slice(0, 5), widget('w6', 3), widget('w7', 4, {}, { label: 'Tencent', value: 128.4, kind: 'per_share', currency: 'HKD', asOf: '2026-12-05' })],
+      reports: [report(['w4', 'w5', 'w6'])],
     });
-    expect(refreshed.items.map(item => item.key).slice(-7)).toEqual(['e5', 'w6', 'e6', 'ut3', 'e7', 'e8', 'w7']);
+    expect(refreshed.items.map(({ key }) => key).slice(-7)).toEqual(['it3/0', 'w6', 'at3', 'ut3', 'it4/0', 'at4', 'w7']);
     const byRefreshed = new Map(refreshed.items.map(item => [item.key, item]));
     expect(byRefreshed.get('ut3')).toEqual({
       kind: 'update', key: 'ut3', turnId: 't3', folded: false, reports: [{ key: 'r1', title: 'Profit grew faster than revenue' }],
