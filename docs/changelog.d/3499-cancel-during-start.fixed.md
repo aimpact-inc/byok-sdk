@@ -1,0 +1,1 @@
+- **Fixed (device, #3499).** A cancel that arrives while the start of a runtime is being recorded now interrupts the runtime session before it closes it, as every other cancel does. Before, the session was closed without the interrupt.

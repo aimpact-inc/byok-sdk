@@ -228,7 +228,9 @@ export async function activateOffer(ctx: TaskRunnerContext, phase: OfferPhaseCon
     });
     try {
       const started = await host.dispatch(taskId, { kind: 'worker_started' });
-      if (started.decision.decision !== 'commit' && started.execution?.phase.phase !== 'running') return;
+      // A cancel whose write spans this dispatch commits ahead of it: the teardown below still owns the session.
+      if (started.decision.decision !== 'commit' && started.execution?.phase.phase !== 'running'
+        && pendingCancelBeforeActive(ctx, taskId) === undefined) return;
     } catch (error) {
       if (host.current(taskId)?.phase.phase === 'running') throw error;
       const reason = `runtime start persistence failed: ${outboundErrorMessage(error)}`;
