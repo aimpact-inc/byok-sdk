@@ -443,6 +443,7 @@ test('a platform family is selected only by a path it owns', () => {
     'packaging-consistency': 'packages/cli/src/adapters/packaging.ts',
     'windows-service-smoke': 'packages/platform/src/lifecycle/winsw.ts',
     'linux-systemd-smoke': 'templates/service/systemd/smoke-test.mjs',
+    'desktop-way-back': 'examples/desktop-bot-app/src/host/upgrade/from-057.ts',
     'service-upgrade-smoke': 'examples/service-upgrade/upgrade-smoke.mjs',
     desktop: 'examples/desktop-bot-app/nsh-app/App.tsx',
     'ipc-smoke': 'packages/device/src/daemon/control-server.ts',
@@ -1031,7 +1032,7 @@ test('selection is deterministic, deduplicated, and uses only known family IDs',
   const selection = selectImpact(paths);
   assert.deepEqual(selection, selectImpact([...paths].reverse().concat(paths)));
   assert.ok(selection.families.every(id => knownFamilies.includes(id)));
-  assert.equal(knownFamilies.length, 23);
+  assert.equal(knownFamilies.length, 24);
 });
 
 test('CLI accepts JSON stdin and fails closed without an output selection on bad JSON', () => {

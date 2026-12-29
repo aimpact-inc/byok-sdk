@@ -39,3 +39,26 @@ test('upgrade lane provisions native credentials and managers without skip paths
   assert.match(block, /LongPathsEnabled -Value 1/);
   assert.match(workflow.split('\n  ci-required:')[1] ?? workflow.slice(workflow.indexOf('needs: ["select"')), /"service-upgrade-smoke"/);
 });
+
+test('what the update of the desktop from 0.57 and the way back depend on selects the lane that runs both', () => {
+  const app = 'examples/desktop-bot-app/src';
+  for (const path of [`${app}/host/upgrade/from-057.ts`, `${app}/host/upgrade/way-back/run.mjs`, `${app}/host/upgrade/fixtures/0.57.1/host/store.sqlite`,
+    `${app}/host/upgrade/fixtures/0.57.1/sdk/daemon.db`, `${app}/host/store/store.ts`, `${app}/recovery/stores.ts`, `${app}/host/compose.ts`,
+    'packages/device/src/agent-home.ts', 'packages/device/src/agent-home-projection.ts', 'packages/host/src/runs/runs.ts', 'packages/host/src/runs/homes.ts']) {
+    assert.ok(selectImpact([path]).families.includes('desktop-way-back'), path);
+  }
+  assert.ok(!selectImpact(['packages/wire/src/unrelated.ts']).families.includes('desktop-way-back'));
+  const sha = 'a'.repeat(40);
+  for (const event of ['schedule', 'workflow_dispatch']) {
+    assert.ok(planCi({ event, ref: 'refs/heads/main', sha, approvedSha: sha }).families.includes('desktop-way-back'));
+  }
+});
+
+test('the way-back lane has the released tag, runs the script, and cannot pass without it', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const block = workflow.split('\n  desktop-way-back:\n')[1].split(/\n  [a-z][a-z0-9-]+:\n/)[0];
+  assert.match(block, /fetch-depth: 0/);
+  assert.match(block, /bun ci[\s\S]*bun run build[\s\S]*node examples\/desktop-bot-app\/src\/host\/upgrade\/way-back\/run\.mjs "\$RUNNER_TEMP\/way-back"/);
+  assert.doesNotMatch(block, /continue-on-error|\|\| true|secrets\./);
+  assert.match(workflow.slice(workflow.indexOf('needs: ["select"')), /"desktop-way-back"/);
+});

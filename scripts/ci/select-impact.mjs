@@ -271,7 +271,7 @@ export const knownFamilies = Object.freeze([
   'build-test', 'macos-client', 'agent-memory-export-linux', 'agent-memory-helper-non-darwin', 'agent-memory-helper',
   'execution-recovery-native', 'adapter-lifecycle-smoke', 'dataplane',
   'windows-client', 'packageability-smoke', 'packaging-consistency', 'npm-release-pack',
-  'release-pack-migrate', 'packed-examples', 'service-upgrade-smoke', 'linux-systemd-smoke', 'windows-service-smoke', 'ipc-smoke', 'credential-isolation-audit',
+  'release-pack-migrate', 'packed-examples', 'desktop-way-back', 'service-upgrade-smoke', 'linux-systemd-smoke', 'windows-service-smoke', 'ipc-smoke', 'credential-isolation-audit',
   'agy-real-windows', 'opencode-real-windows', 'runtime-contract', 'desktop',
 ]);
 // The process, terminal, redaction and query helpers every runtime shares (ADR-0092).
@@ -395,6 +395,15 @@ export const familyOwners = Object.freeze({
     /^scripts\/ci\/nsh-appimage-smoke\.mjs$/,
     /^scripts\/ci\/install-nextest(?:\.test)?\.mjs$/,
     /^\.config\/nextest\.toml$/,
+  ],
+  // The update of the desktop app from 0.57 and the way back, with the Host and the device of both versions. Delete it with `src/host/upgrade`.
+  'desktop-way-back': [
+    /^examples\/desktop-bot-app\/src\/(?:host\/upgrade\/|host\/store\/[^/]+$|recovery\/)/,
+    /^examples\/desktop-bot-app\/src\/host\/(?:compose|recovery|precheck|personal-host|bots\/roster)\.ts$/,
+    /^examples\/desktop-bot-app\/src\/test\/result-runtime\.test-support\.ts$/,
+    /^packages\/cli\/src\/personal-host-device\.ts$/,
+    /^packages\/device\/src\/agent-home[a-z-]*\.ts$/,
+    /^packages\/host\/src\/runs\//,
   ],
   'service-upgrade-smoke': [
     /^packages\/cli\/src\/__tests__\/lifecycle-installation\.test\.ts$/,
@@ -1139,7 +1148,7 @@ export function selectImpact(paths, context = {}) {
     if (path === 'packages/worker/src/__tests__/fixtures/native-sessions/pi-1.5.0.jsonl') {
       dirs.add('packages/device'); continue;
     }
-    if (dir === 'examples/desktop-bot-app' && /^src\/host\/store\/fixtures\/store-v\d+\.sqlite$/.test(relative)) {
+    if (dir === 'examples/desktop-bot-app' && /^src\/host\/(?:store\/fixtures\/store-v\d+\.sqlite|upgrade\/fixtures\/0\.57\.1\/(?:host\/(?:store|server|k8)\.sqlite|sdk\/daemon\.db))$/.test(relative)) {
       dirs.add(dir); continue;
     }
     if (!/^(?:src|test|tests|migrations)\//.test(relative)
