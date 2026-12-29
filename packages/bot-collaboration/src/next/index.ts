@@ -14,6 +14,8 @@ export type {
   Answer, Approved, Choice, DreamPlacement, MessageEgress, Place, Placed, Product, Round, Said, Trouble, TurnsOptions,
 } from './turns/index.js';
 export { Ear, Turns } from './turns/index.js';
+export type { FailedNight } from './dream.js';
+export { Dreaming } from './dream.js';
 export type { FailedRoutine, NewRoutine, RoutineChange } from './routine.js';
 export { Routines } from './routine.js';
 export type {
