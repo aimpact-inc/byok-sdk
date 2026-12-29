@@ -115,15 +115,10 @@ export const workspaceGraph = {
   "packages/bot-collaboration": {
     "name": "@byok-sdk/bot-collaboration",
     "dependencies": [
-      "@byok-sdk/device",
-      "@byok-sdk/example-host-execution-core",
       "@byok-sdk/host",
       "@byok-sdk/kernel",
-      "@byok-sdk/platform",
-      "@byok-sdk/runtime",
       "@byok-sdk/store",
-      "@byok-sdk/wire",
-      "@byok-sdk/worker"
+      "@byok-sdk/wire"
     ]
   },
   "packages/cli": {
@@ -799,7 +794,7 @@ export function selectImpact(paths, context = {}) {
     }
     if (path === 'examples/basic/goal-btw.test-support.ts') {
       // Shared runtime fixture is imported directly across these example suites.
-      for (const dir of ['examples/basic', 'examples/byok-mcp-server', 'examples/host-execution-core', 'packages/bot-collaboration']) dirs.add(dir);
+      for (const dir of ['examples/basic', 'examples/byok-mcp-server', 'examples/host-execution-core', 'examples/hosted-bot-collaboration-worker']) dirs.add(dir);
       continue;
     }
     if (path === 'examples/basic/clarification.ts' || path === 'examples/basic/clarification.test.ts'
@@ -833,10 +828,8 @@ export function selectImpact(paths, context = {}) {
       families.add('execution-recovery-native'); families.add('service-upgrade-smoke'); families.add('windows-client');
       continue;
     }
-    // #2704: the committed-Turn wait shared by the bot-collaboration and desktop Host timing tests.
-    if (path === 'scripts/testing/host-turn.ts') {
-      dirs.add('packages/bot-collaboration'); dirs.add('examples/desktop-bot-app'); continue;
-    }
+    // The removed wait of the old Bot tests stays an input of the PR and push that deleted it.
+    if (path === 'scripts/testing/host-turn.ts') { scripts = true; continue; }
     if (path === 'scripts/testing/desktop/notion.test.ts') {
       dirs.add('examples/desktop-bot-app'); families.add('desktop'); continue;
     }

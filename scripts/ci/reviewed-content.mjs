@@ -103,13 +103,12 @@ function repositoryMetadata(directory, owner = 'aimpact-inc') {
 }
 
 // #1845: K8 is the published package @byok-sdk/bot-collaboration. Its manifest
-// has one reviewed shape: the five built entries, the published files, and a
-// runtime closure of published packages only. A private example such as the K4
-// demo Host may be a devDependency, never a runtime or peer dependency, so an
+// has one reviewed shape: the three built entries, the published files, and
+// exactly four published packages as its runtime closure, with no peers. So an
 // install never needs a package that is not on npm.
 const K8 = Object.freeze({ dir: 'packages/bot-collaboration', name: '@byok-sdk/bot-collaboration' });
 const K8_FIELDS = new Set(['name', 'version', 'type', 'description', 'license', 'repository', 'bugs', 'homepage', 'engines', 'sideEffects',
-  'main', 'module', 'types', 'exports', 'files', 'publishConfig', 'scripts', 'dependencies', 'peerDependencies', 'peerDependenciesMeta', 'devDependencies']);
+  'main', 'module', 'types', 'exports', 'files', 'publishConfig', 'scripts', 'dependencies', 'devDependencies']);
 const K8_PUBLISHED = Object.freeze({
   license: 'Apache-2.0',
   ...repositoryMetadata(K8.dir),
@@ -119,22 +118,21 @@ const K8_PUBLISHED = Object.freeze({
 });
 const K8_EXPORTS = Object.freeze({
   '.': { types: './dist/index.d.ts', import: './dist/index.js' },
-  './host-kit': { types: './dist/host-kit.d.ts', import: './dist/host-kit.js' },
-  './node': { types: './dist/node.d.ts', import: './dist/node.js' },
   './rules': { types: './dist/rules/index.d.ts', import: './dist/rules/index.js' },
   './testing': { types: './dist/testing.d.ts', import: './dist/testing.js' },
-  './testing/host': { types: './dist/testing-host.d.ts', import: './dist/testing-host.js' },
   './package.json': './package.json',
 });
-const K8_NEXT_EXPORTS = Object.freeze({
-  './next': { types: './dist/next/index.d.ts', import: './dist/next/index.js' },
-  './next/rules': { types: './dist/next/rules/index.d.ts', import: './dist/next/rules/index.js' },
+const K8_SCRIPTS = Object.freeze({
+  build: 'rm -rf dist && tsup && tsc -p tsconfig.build.json', dev: 'rm -rf dist && tsup --watch',
+  test: 'vitest run', 'test:watch': 'vitest', typecheck: 'tsc --noEmit', clean: 'rm -rf dist',
 });
-const K8_SCRIPTS = Object.freeze({ build: 'tsup && tsc -p tsconfig.build.json', typecheck: 'tsc --noEmit', test: 'vitest run', clean: 'rm -rf dist' });
-const K8_CORE = '@byok-sdk/kernel';
-const K8_RUNTIME = Object.freeze({ '@byok-sdk/store': 'workspace:*', [K8_CORE]: 'workspace:*', '@byok-sdk/wire': 'workspace:*', '@byok-sdk/host': 'workspace:*' });
-// `./testing` imports these; a Host that installs only `.` or `./rules` does not need them.
-const K8_OPTIONAL_PEERS = Object.freeze(['@hono/node-server']);
+const K8_RUNTIME = Object.freeze({
+  '@byok-sdk/host': 'workspace:*', '@byok-sdk/kernel': 'workspace:*', '@byok-sdk/store': 'workspace:*', '@byok-sdk/wire': 'workspace:*',
+});
+// #3612: what only the old rules, their test Host and their measurement needed. All but the private example were optional
+// peers too. Remove this with its use below once the comparison base has the new manifest.
+const K8_RETIRED = Object.freeze(['@byok-sdk/device', '@byok-sdk/example-host-execution-core', '@byok-sdk/platform', '@byok-sdk/runtime',
+  '@byok-sdk/worker', '@hono/node-server']);
 // ADR-059 D5/D12: the new public watch Worker template. A manifest that is new
 // in this change has no base to compare with, so its whole reviewed shape is
 // the check: the three built entries, the published files, @byok-sdk/wire and
@@ -185,7 +183,10 @@ function verifyNewMarketDataManifest(manifest, workspaceGraph) {
     main: './dist/index.js', module: './dist/index.js', types: './dist/index.d.ts',
     exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' }, './package.json': './package.json' },
     files: ['dist', 'README.md', 'LICENSE'], publishConfig: { access: 'public' },
-    scripts: { ...K8_SCRIPTS, dev: 'tsup --watch', 'test:watch': 'vitest', 'smoke:live': 'bun scripts/smoke-live.ts' },
+    scripts: {
+      build: 'tsup && tsc -p tsconfig.build.json', typecheck: 'tsc --noEmit', test: 'vitest run', clean: 'rm -rf dist',
+      dev: 'tsup --watch', 'test:watch': 'vitest', 'smoke:live': 'bun scripts/smoke-live.ts',
+    },
     dependencies: {
       '@aimpact-inc/fin-ui-spec': '0.5.0',
       // ISC with zero runtime dependencies. Desktop packaging inventories the installed LICENSE.
@@ -363,22 +364,20 @@ function stableRegistryFloor(spec) {
  * whitespace and composite ranges that could hide a different package or floor.
  * Compare numeric version components, ignoring ^/~, to prevent lowering the
  * CI_BASE floor and re-admitting versions an earlier dependency update excluded.
- * Unchanged specs (including existing abbreviated ranges) remain unchanged;
- * first publication still uses the original base-declaration admission below.
+ * Unchanged specs (including existing abbreviated ranges) remain unchanged.
  */
 function verifyK8DependencyUpdates(before, after) {
-  // #2420 promotes the existing workspace dependency for SQLite snapshot reads.
-  if (plain(before.dependencies) && !Object.hasOwn(before.dependencies, K8_CORE)
-    && before.devDependencies?.[K8_CORE] === K8_RUNTIME[K8_CORE]
-    && after.dependencies[K8_CORE] === K8_RUNTIME[K8_CORE]
-    && plain(after.devDependencies) && !Object.hasOwn(after.devDependencies, K8_CORE)) {
-    const { [K8_CORE]: core, ...devDependencies } = before.devDependencies;
-    before = { ...before, dependencies: { ...before.dependencies, [K8_CORE]: core }, devDependencies };
+  // #3612: admit exactly the removal of all of these at once. A name that stays differs below.
+  const peers = K8_RETIRED.filter(name => name !== '@byok-sdk/example-host-execution-core');
+  if (isDeepStrictEqual(Object.keys(before.peerDependencies ?? {}).sort(), peers)
+    && K8_RETIRED.every(name => Object.hasOwn(before.devDependencies ?? {}, name))) {
+    before = { ...before, devDependencies: Object.fromEntries(Object.entries(before.devDependencies).filter(([name]) => !K8_RETIRED.includes(name))) };
+  } else if (before.peerDependencies !== undefined) {
+    throw new Error('Reviewed CI mapping required: K8 peerDependencies differ from the reviewed base');
   }
-  for (const field of [...DEPENDENCY_FIELDS, 'peerDependencies']) {
-    const previousNames = Object.keys(before[field] ?? {}).filter(name => !(field === 'peerDependencies' && name === 'vitest' && !Object.hasOwn(after[field] ?? {}, name))).sort();
+  for (const field of DEPENDENCY_FIELDS) {
     if (!plain(before[field]) || !plain(after[field])
-      || !isDeepStrictEqual(previousNames, Object.keys(after[field]).sort())) {
+      || !isDeepStrictEqual(Object.keys(before[field]).sort(), Object.keys(after[field]).sort())) {
       throw new Error(`Reviewed CI mapping required: K8 ${field} dependency names must not change`);
     }
     for (const [name, spec] of Object.entries(after[field])) {
@@ -395,7 +394,7 @@ function verifyK8DependencyUpdates(before, after) {
 }
 
 /** #1845: the whole K8 manifest against its reviewed shape (see K8 above). */
-function verifyK8Manifest(manifest, { base, cwd, workspaceGraph, before }) {
+function verifyK8Manifest(manifest, { workspaceGraph, before }) {
   const refuse = reason => { throw new Error(`Reviewed CI mapping required: the K8 manifest ${reason}`); };
   if (!plain(manifest) || Object.keys(manifest).some(key => !K8_FIELDS.has(key))) refuse('has an unreviewed field');
   if (manifest.name !== K8.name || manifest.type !== 'module' || !version(manifest.version) || typeof manifest.description !== 'string'
@@ -405,14 +404,7 @@ function verifyK8Manifest(manifest, { base, cwd, workspaceGraph, before }) {
     refuse('has an unreviewed shape');
   }
   if (!isDeepStrictEqual(manifest.dependencies, K8_RUNTIME)) refuse('runtime dependencies must be exactly host, kernel, store and wire');
-  const peers = manifest.peerDependencies, meta = manifest.peerDependenciesMeta;
-  if (!plain(peers) || !isDeepStrictEqual(Object.keys(peers).sort(), K8_OPTIONAL_PEERS)
-    || !isDeepStrictEqual(meta, Object.fromEntries(K8_OPTIONAL_PEERS.map(name => [name, { optional: true }])))
-    || K8_OPTIONAL_PEERS.some(name => peers[name] !== manifest.devDependencies?.[name])) {
-    refuse('peers must be the optional testing peers at the tested devDependency specs');
-  }
-  if (before?.name === K8.name && before.private !== true) verifyK8DependencyUpdates(before, manifest);
-  else verifyDeclaredSpecs(manifest, ['devDependencies'], { base, cwd });
+  verifyK8DependencyUpdates(before, manifest);
   const edges = [...new Set(DEPENDENCY_FIELDS.flatMap(field => Object.keys(manifest[field] ?? {}).filter(name => name.startsWith('@byok-sdk/'))))].sort();
   if (!isDeepStrictEqual(edges, [...(workspaceGraph?.[K8.dir]?.dependencies ?? [])].sort())) refuse('edges differ from the reviewed graph');
   return manifest;
@@ -476,27 +468,19 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
   }
   if (path === `${K8.dir}/package.json`) {
     const before = existed ? JSON.parse(execFileSync('git', ['show', `${base}:${path}`], { cwd, encoding: 'utf8' })) : undefined;
+    if (before?.name !== K8.name || before.private === true) throw new Error('Reviewed CI mapping required: the K8 manifest has no published base');
     let after;
     try {
       after = JSON.parse(readFileSync(resolve(cwd, path), 'utf8'));
     } catch (error) {
       throw new Error(`Reviewed CI mapping required: could not read ${path}`, { cause: error });
     }
-    // #3612: admit exactly the entries of the new rules until they take the place of the old ones and these entries go.
-    if (before !== undefined) {
-      for (const [key, entry] of Object.entries(K8_NEXT_EXPORTS)) {
-        if (!Object.hasOwn(before.exports ?? {}, key) && isDeepStrictEqual(after.exports?.[key], entry)) delete after.exports[key];
-      }
-      if (isDeepStrictEqual(before, after)) return { dirs: [K8.dir] };
+    admitPrivateDistImports(before, after);
+    if (!isDeepStrictEqual(before.imports, after.imports)) {
+      throw new Error('Reviewed CI mapping required: the K8 manifest has unreviewed imports');
     }
-    if (before?.name === K8.name && before.private !== true) {
-      admitPrivateDistImports(before, after);
-      if (!isDeepStrictEqual(before.imports, after.imports)) {
-        throw new Error('Reviewed CI mapping required: the K8 manifest has unreviewed imports');
-      }
-      delete after.imports;
-    }
-    verifyK8Manifest(after, { base, cwd, workspaceGraph, before });
+    delete after.imports;
+    verifyK8Manifest(after, { workspaceGraph, before });
     return { dirs: [K8.dir] };
   }
   if (path === `${MARKET_DATA.dir}/package.json` && !existed) {

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
 import { BUDGETS } from './rule-cases/budgets.js';
 import { CARDS } from './rule-cases/cards.js';
@@ -8,7 +9,7 @@ import { QUESTIONS } from './rule-cases/questions.js';
 import { REPORTS } from './rule-cases/reports.js';
 import { THREADS } from './rule-cases/threads.js';
 import { TURNS } from './rule-cases/turns.js';
-import { type Compare, type Table, recordedCases } from './support/recorded.js';
+import { type Compare, type Table, recordedCases, recordedFile } from './support/recorded.js';
 
 /*
  * The rules against 813 recorded answers of the earlier rules. A case has the same answer here, or one of the
@@ -137,6 +138,12 @@ function answerOf(here: () => string): string {
     return `error: ${error instanceof Error ? error.message : String(error)}`;
   }
 }
+
+it('has the cases of byok-rust unchanged', () => {
+  // Git on Windows can check the file out with CRLF.
+  expect(createHash('sha256').update(recordedFile().replaceAll('\r\n', '\n')).digest('hex'))
+    .toBe('b1995ab8b9df3e739c3d8a4243a81b7d8af33ad58d7fccbb243552f18e6a4eaf');
+});
 
 it('reads every recorded case, and compares every rule', () => {
   expect(cases).toHaveLength(813);

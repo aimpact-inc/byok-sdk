@@ -204,9 +204,11 @@ export interface SaidRow extends Pick<TurnRow, 'id' | 'threadId' | 'authority' |
   readonly messages: readonly { readonly id: string; readonly text: string }[];
 }
 
+/** The file is a copy of `crates/byok-bot-collaboration/tests/ts/rule-cases.ndjson` of byok-rust. */
+export const recordedFile = (): string => readFileSync(new URL('../../../tests/rule-cases/rule-cases.ndjson', import.meta.url), 'utf8');
+
 export function recordedCases(): readonly Recorded<never, never>[] {
-  const file = new URL('../../../../tests/rule-cases/rule-cases.ndjson', import.meta.url);
-  return readFileSync(file, 'utf8').trimEnd().split('\n').map((text, index) => ({ before: {}, after: {}, ...JSON.parse(text), line: index + 1 }));
+  return recordedFile().trimEnd().split('\n').map((text, index) => ({ before: {}, after: {}, ...JSON.parse(text), line: index + 1 }));
 }
 
 export function rowsOf<Row>(table: Table<Row> | undefined): readonly Row[] {

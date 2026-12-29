@@ -137,8 +137,6 @@ test('shared device credential fixtures select client consumers and native smoke
     const families = ['execution-recovery-native', 'service-upgrade-smoke', 'windows-client'];
     assert.deepEqual(families.filter(id => selectImpact([path]).families.includes(id)), families);
   }
-  const hostTurn = selectImpact(['scripts/testing/host-turn.ts']).dirs;
-  for (const dir of ['packages/bot-collaboration', 'examples/desktop-bot-app']) assert.ok(hostTurn.includes(dir), dir);
   const desktopHostTurn = selectImpact(['examples/desktop-bot-app/src/test/host-turn.test-support.ts']);
   assert.deepEqual(desktopHostTurn.dirs, ['examples/desktop-bot-app']);
   assert.deepEqual(desktopHostTurn.families, ['desktop']);

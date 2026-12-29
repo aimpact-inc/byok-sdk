@@ -985,8 +985,7 @@ jobs:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
 
-      # #738: every K8 suite runs, with the real persona fixture suites. The
-      # persona consumer writes AGENTS.md with the SDK writeHomeFile.
+      # Every K8 suite runs, over the SQLite store of the Host.
       - name: K8 Windows portable Bot qualification
         if: matrix.os == 'windows-latest'
         run: node scripts/ci/run-windows-bot-tests.mjs

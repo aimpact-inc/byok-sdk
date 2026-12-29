@@ -191,8 +191,8 @@ test('reviewed root-level basic fixtures select their workspace while unknown ro
 
 test('shared goal fixture selects its consumers without broadening unknown root support files', () => {
   const plan = selectImpact(['examples/basic/goal-btw.test-support.ts']);
-  assert.deepEqual(plan.dirs, ['examples/basic', 'examples/byok-mcp-server', 'examples/desktop-bot-app', 'examples/host-execution-core',
-    'examples/hosted-bot-collaboration-worker', 'packages/bot-collaboration']);
+  assert.deepEqual(plan.dirs, ['examples/basic', 'examples/byok-mcp-server', 'examples/host-execution-core',
+    'examples/hosted-bot-collaboration-worker']);
   assert.deepEqual(plan.families, ['adapter-lifecycle-smoke', 'dataplane', 'packed-examples']);
   assert.throws(() => selectImpact(['examples/basic/other.test-support.ts']));
 });
@@ -413,97 +413,85 @@ test('#794 D3: the Worker example manifest and lock rows are admitted only with 
   assert.throws(() => selectImpact(['bun.lock'], f), /no declaring workspace/, 'a new resolved package');
 });
 
+/** `manifest` is the reviewed one. The base has it, except where a test writes another base. */
 function k8Fixture(t) {
   const f = fixture(t);
-  for (const id of ['wire', 'host', 'store', 'kernel', 'platform', 'worker', 'runtime']) {
+  for (const id of ['wire', 'host', 'store', 'kernel']) {
     const manifest = { name: `@byok-sdk/${id}`, version: '0.28.0' };
     f.write(`packages/${id}/package.json`, manifest); f.lock.workspaces[`packages/${id}`] = manifest;
   }
-  const k4 = { name: '@byok-sdk/example-host-execution-core', version: '0.0.1', private: true, devDependencies: { '@hono/node-server': '^2.1.3', vitest: '^5.1.0' } };
-  f.write('examples/host-execution-core/package.json', k4); f.lock.workspaces['examples/host-execution-core'] = k4;
-  const dir = 'packages/bot-collaboration', path = `${dir}/package.json`, name = '@byok-sdk/bot-collaboration';
-  f.write(path, { name, version: '0.0.0', private: true }); f.write('bun.lock', f.lock); rebase(f, 'private K8');
-
-  const peers = { '@hono/node-server': '^2.1.3' };
-  const manifest = { name, version: '0.28.0', type: 'module', description: 'K8', license: 'Apache-2.0',
+  const dir = 'packages/bot-collaboration', path = `${dir}/package.json`;
+  const manifest = { name: '@byok-sdk/bot-collaboration', version: '0.28.0', type: 'module', description: 'K8', license: 'Apache-2.0',
     repository: { type: 'git', url: 'git+https://github.com/aimpact-inc/byok-sdk.git', directory: dir },
     bugs: { url: 'https://github.com/aimpact-inc/byok-sdk/issues' }, homepage: 'https://github.com/aimpact-inc/byok-sdk#readme',
     engines: { node: '>=24.22.3' }, sideEffects: false, main: './dist/index.js', module: './dist/index.js', types: './dist/index.d.ts',
-    exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' }, './host-kit': { types: './dist/host-kit.d.ts', import: './dist/host-kit.js' },
-      './node': { types: './dist/node.d.ts', import: './dist/node.js' },
-      './rules': { types: './dist/rules/index.d.ts', import: './dist/rules/index.js' },
-      './testing': { types: './dist/testing.d.ts', import: './dist/testing.js' },
-      './testing/host': { types: './dist/testing-host.d.ts', import: './dist/testing-host.js' }, './package.json': './package.json' },
+    exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' }, './rules': { types: './dist/rules/index.d.ts', import: './dist/rules/index.js' },
+      './testing': { types: './dist/testing.d.ts', import: './dist/testing.js' }, './package.json': './package.json' },
     files: ['dist', 'README.md', 'LICENSE'], publishConfig: { access: 'public' },
-    scripts: { build: 'tsup && tsc -p tsconfig.build.json', typecheck: 'tsc --noEmit', test: 'vitest run', clean: 'rm -rf dist' },
-    dependencies: { '@byok-sdk/store': 'workspace:*', '@byok-sdk/kernel': 'workspace:*', '@byok-sdk/wire': 'workspace:*', '@byok-sdk/host': 'workspace:*' },
-    peerDependencies: peers, peerDependenciesMeta: { '@hono/node-server': { optional: true } },
-    devDependencies: { '@byok-sdk/device': 'workspace:*', '@byok-sdk/platform': 'workspace:*', '@byok-sdk/runtime': 'workspace:*', '@byok-sdk/worker': 'workspace:*', '@byok-sdk/example-host-execution-core': 'workspace:*',
-      ...peers, vitest: '^5.1.0' } };
+    scripts: { build: 'rm -rf dist && tsup && tsc -p tsconfig.build.json', dev: 'rm -rf dist && tsup --watch', test: 'vitest run', 'test:watch': 'vitest',
+      typecheck: 'tsc --noEmit', clean: 'rm -rf dist' },
+    dependencies: { '@byok-sdk/host': 'workspace:*', '@byok-sdk/kernel': 'workspace:*', '@byok-sdk/store': 'workspace:*', '@byok-sdk/wire': 'workspace:*' },
+    devDependencies: { '@types/node': '^24', typescript: '^7.0.2', vitest: '^5.1.0' } };
+  f.write(path, manifest); f.write('bun.lock', f.lock); rebase(f, 'published K8');
   return { f, dir, path, manifest };
 }
 
-test('#1845: the published K8 manifest has one reviewed shape; the K4 example stays a devDependency', t => {
+test('#1845: the published K8 manifest has one reviewed shape', t => {
   const { f, dir, path, manifest } = k8Fixture(t);
-  f.write(path, manifest);
+  const checkedIn = JSON.parse(readFileSync(new URL('../../packages/bot-collaboration/package.json', import.meta.url), 'utf8'));
+  assert.deepEqual({ ...checkedIn, version: manifest.version, description: manifest.description }, manifest);
+  f.write(path, { ...manifest, version: '0.29.0' });
   assert.ok(selectImpact([path], f).dirs.includes(dir));
 
-  const { '@byok-sdk/example-host-execution-core': k4Edge, ...devDependencies } = manifest.devDependencies;
   for (const [candidate, reason] of [
-    [{ ...manifest, dependencies: { ...manifest.dependencies, '@byok-sdk/example-host-execution-core': k4Edge }, devDependencies }, /runtime dependencies/],
-    [{ ...manifest, peerDependenciesMeta: { vitest: { optional: true } } }, /optional testing peers/],
+    [{ ...manifest, dependencies: { ...manifest.dependencies, '@byok-sdk/device': 'workspace:*' } }, /runtime dependencies/],
+    [{ ...manifest, dependencies: { ...manifest.dependencies, '@byok-sdk/wire': '^0.28.0' } }, /runtime dependencies/],
+    [{ ...manifest, peerDependencies: { vitest: '^5.1.0' } }, /unreviewed field/],
     [{ ...manifest, exports: { ...manifest.exports, './internal': './dist/internal.js' } }, /unreviewed shape/],
+    [{ ...manifest, exports: { ...manifest.exports, './next': { types: './dist/next/index.d.ts', import: './dist/next/index.js' } } }, /unreviewed shape/],
     [{ ...manifest, files: [...manifest.files, 'src'] }, /unreviewed shape/],
     [{ ...manifest, private: true }, /unreviewed field/],
-    [{ ...manifest, devDependencies: { ...manifest.devDependencies, 'left-pad': '1.0.0' } }, /reuse a base dependency spec \(left-pad\)/],
-    [{ ...manifest, devDependencies: { ...manifest.devDependencies, '@hono/node-server': '^2.1.6' },
-      peerDependencies: { ...manifest.peerDependencies, '@hono/node-server': '^2.1.6' } }, /reuse a base dependency spec \(@hono\/node-server\)/],
-    [{ ...manifest, devDependencies: (({ '@byok-sdk/worker': _worker, ...rest }) => rest)(manifest.devDependencies) }, /edges differ from the reviewed graph/],
+    [{ ...manifest, devDependencies: { ...manifest.devDependencies, x: '1.0.0' } }, /dependency names/],
   ]) {
     f.write(path, candidate);
     assert.throws(() => selectImpact([path], f), reason);
   }
 });
 
-test('#2420: K8 may move only the existing core workspace dependency to runtime', t => {
+test('#3612: K8 may drop the entries, peers and devDependencies of the old rules, only all together', t => {
   const { f, dir, path, manifest } = k8Fixture(t);
-  const { '@byok-sdk/kernel': core, ...dependencies } = manifest.dependencies;
-  const prior = { ...manifest, dependencies, devDependencies: { ...manifest.devDependencies, '@byok-sdk/kernel': core } };
-  f.write(path, prior); rebase(f, 'published K8 with core in devDependencies');
+  const peers = { '@byok-sdk/device': 'workspace:*', '@byok-sdk/platform': 'workspace:*', '@byok-sdk/runtime': 'workspace:*',
+    '@byok-sdk/worker': 'workspace:*', '@hono/node-server': '^2.1.6' };
+  const entry = name => ({ types: `./dist/${name}.d.ts`, import: `./dist/${name}.js` });
+  const old = { ...manifest,
+    exports: { ...manifest.exports, './host-kit': entry('host-kit'), './node': entry('node'), './testing/host': entry('testing-host') },
+    peerDependencies: peers, peerDependenciesMeta: Object.fromEntries(Object.keys(peers).map(name => [name, { optional: true }])),
+    devDependencies: { ...manifest.devDependencies, ...peers, '@byok-sdk/example-host-execution-core': 'workspace:*' } };
+  f.write(path, old); rebase(f, 'K8 with the old rules');
   f.write(path, manifest);
   assert.ok(selectImpact([path], f).dirs.includes(dir));
-  f.write(path, { ...manifest, devDependencies: prior.devDependencies });
-  assert.throws(() => selectImpact([path], f), /dependency names/);
-  f.write(path, { ...manifest, dependencies: { ...manifest.dependencies, '@byok-sdk/wire': '^0.28.0' } });
-  assert.throws(() => selectImpact([path], f), /runtime dependencies/);
-});
 
-test('#2411: the published K8 may remove only its Vitest peer', t => {
-  const { f, dir, path, manifest } = k8Fixture(t);
-  const legacy = { ...manifest, peerDependencies: { ...manifest.peerDependencies, vitest: '^5.1.0' },
-    peerDependenciesMeta: { ...manifest.peerDependenciesMeta, vitest: { optional: true } } };
-  f.write(path, legacy); rebase(f, 'published K8 with Vitest peer');
-  f.write(path, manifest);
-  assert.ok(selectImpact([path], f).dirs.includes(dir));
-  for (const candidate of [
-    { ...manifest, peerDependencies: {}, peerDependenciesMeta: {} },
-    { ...manifest, peerDependencies: { ...manifest.peerDependencies, extra: '^1.0.0' },
-      peerDependenciesMeta: { ...manifest.peerDependenciesMeta, extra: { optional: true } } },
+  for (const [candidate, reason] of [
+    [old, /unreviewed field/],
+    [{ ...manifest, exports: { ...manifest.exports, './host-kit': entry('host-kit') } }, /unreviewed shape/],
+    [{ ...manifest, devDependencies: { ...manifest.devDependencies, '@byok-sdk/device': 'workspace:*' } }, /dependency names/],
+    [{ ...manifest, devDependencies: { '@types/node': '^24', vitest: '^5.1.0' } }, /dependency names/],
+    [{ ...manifest, files: [...manifest.files, 'src'] }, /unreviewed shape/],
   ]) {
     f.write(path, candidate);
-    assert.throws(() => selectImpact([path], f), /optional testing peers|dependency names/);
+    assert.throws(() => selectImpact([path], f), reason);
   }
+
+  const { '@hono/node-server': _hono, ...otherPeers } = peers;
+  f.write(path, { ...old, peerDependencies: otherPeers }); rebase(f, 'K8 with other peers');
+  f.write(path, manifest);
+  assert.throws(() => selectImpact([path], f), /peerDependencies differ from the reviewed base/);
 });
 
 test('#2118: published K8 dependency updates keep package identity and a nondecreasing stable registry floor', async t => {
   const { f, dir, path, manifest } = k8Fixture(t);
-  manifest.devDependencies['@types/node'] = '^24';
-  manifest.devDependencies.typescript = '^7.0.2';
-  f.write(path, manifest); rebase(f, 'published K8');
-  const candidate = spec => ({ ...manifest,
-    devDependencies: { ...manifest.devDependencies, '@hono/node-server': spec },
-    peerDependencies: { ...manifest.peerDependencies, '@hono/node-server': spec },
-  });
+  const candidate = spec => ({ ...manifest, devDependencies: { ...manifest.devDependencies, vitest: spec } });
+  f.write(path, candidate('^2.1.3')); rebase(f, 'published K8 with an older vitest');
   for (const spec of ['^2.1.3', '~2.1.3', '2.1.3', '^2.1.6', '~2.1.6', '2.1.6', '^2.1.10', '^2.2.0', '^3.0.0']) {
     await t.test(`admits ${spec} from ^2.1.3`, () => {
       f.write(path, candidate(spec));
@@ -516,9 +504,9 @@ test('#2118: published K8 dependency updates keep package identity and a nondecr
     '^2.1.2', '~2.0.99', '1.99.99', '^2.1.6 || ^1', '>=2.1.6', '<3.0.0', '2.1.3 - 2.1.6',
     '^2.1.6 ', ' ^2.1.6', '^ 2.1.6', '2.1.6\n', '2.1.6\t', '2.1.6-rc.1', '^2.1.6-alpha.1', '~2.1.6-rc.1',
     '2.1.6+build.1', '^2.1', '2.1.x', '*', 'latest', 'v2.1.6', '2.01.6',
-    'git+https://github.com/honojs/node-server.git#v2.1.6', 'https://registry.npmjs.org/@hono/node-server/-/node-server-2.1.6.tgz',
-    'file:../node-server', 'link:../node-server', 'workspace:*', 'npm:another-package@2.1.6', 'github:honojs/node-server',
-    'honojs/node-server', 216, null,
+    'git+https://github.com/vitest-dev/vitest.git#v2.1.6', 'https://registry.npmjs.org/vitest/-/vitest-2.1.6.tgz',
+    'file:../vitest', 'link:../vitest', 'workspace:*', 'npm:another-package@2.1.6', 'github:vitest-dev/vitest',
+    'vitest-dev/vitest', 216, null,
   ]) {
     await t.test(`refuses ${JSON.stringify(spec)}`, () => {
       f.write(path, candidate(spec));
@@ -529,10 +517,7 @@ test('#2118: published K8 dependency updates keep package identity and a nondecr
     ['new devDependency, even when declared elsewhere in the base', m => { m.devDependencies.x = '1.0.0'; }, /dependency names/],
     ['deleted devDependency', m => { delete m.devDependencies.typescript; }, /dependency names/],
     ['renamed devDependency', m => { delete m.devDependencies.typescript; m.devDependencies.x = '1.0.0'; }, /dependency names/],
-    ['changed workspace edge', m => { m.devDependencies['@byok-sdk/worker'] = '1.0.0'; }, /workspace dependency/],
     ['old abbreviated range', m => { m.devDependencies['@types/node'] = '^24.1.0'; }, /stable registry range/],
-    ['unequal optional peer and devDependency', m => { m.peerDependencies['@hono/node-server'] = '^2.1.3'; }, /optional testing peers/],
-    ['non-optional peer', m => { m.peerDependenciesMeta = { ...m.peerDependenciesMeta, '@hono/node-server': { optional: false } }; }, /optional testing peers/],
     ['unreviewed manifest shape', m => { m.scripts = { ...m.scripts, test: 'echo pass' }; }, /unreviewed shape/],
   ]) {
     await t.test(`refuses ${name}`, () => {
@@ -540,7 +525,7 @@ test('#2118: published K8 dependency updates keep package identity and a nondecr
       assert.throws(() => selectImpact([path], f), reason);
     });
   }
-  for (const previous of ['~2.1.3', '2.1.3', 'git+https://github.com/honojs/node-server.git#v2.1.3', '^2.1.3 || ^1', '2.1.3-rc.1']) {
+  for (const previous of ['~2.1.3', '2.1.3', 'git+https://github.com/vitest-dev/vitest.git#v2.1.3', '^2.1.3 || ^1', '2.1.3-rc.1']) {
     await t.test(`checks the original range ${previous}`, () => {
       f.write(path, candidate(previous)); rebase(f, `base range ${previous}`);
       f.write(path, candidate('^2.1.6'));
@@ -637,7 +622,6 @@ test('a different package can add its first private import with local dist targe
 
 test('published K8 applies the same private import rule while keeping its fixed exports', t => {
   const { f, dir, path, manifest } = k8Fixture(t);
-  f.write(path, manifest); rebase(f, 'published K8');
   const imports = { '#byok-local': './dist/local.js' };
   f.write(path, { ...manifest, imports });
   assert.ok(selectImpact([path], f).dirs.includes(dir));
@@ -791,35 +775,6 @@ test('the Host may add exactly the ./extensions entry, and an entry that exists 
   rebase(f, 'with the extensions entry');
   f.write(path, withEntry(refused[0]));
   assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
-});
-
-test('the Bot package may add exactly the ./next and ./next/rules entries, and an entry that exists cannot change', t => {
-  const { f, dir, path, manifest: base } = k8Fixture(t);
-  const withEntries = entries => ({ ...base, exports: { ...base.exports, ...entries } });
-  f.write(path, base);
-  rebase(f, 'before the next entries');
-
-  const next = { types: './dist/next/index.d.ts', import: './dist/next/index.js' };
-  const rules = { types: './dist/next/rules/index.d.ts', import: './dist/next/rules/index.js' };
-  const entries = { './next': next, './next/rules': rules };
-  f.write(path, withEntries(entries));
-  assert.ok(selectImpact([path], f).dirs.includes(dir));
-  const refused = [
-    { ...entries, './next': { ...next, import: './dist/next/other.js' } }, { ...entries, './next/rules': { ...rules, types: './dist/other.d.ts' } },
-    { ...entries, './next': './dist/next/index.js' }, { ...entries, './next/turns': next },
-  ];
-  for (const bad of refused) {
-    f.write(path, withEntries(bad));
-    assert.throws(() => selectImpact([path], f), /unreviewed shape/);
-  }
-  // No other change comes with them.
-  f.write(path, { ...withEntries(entries), files: [...base.files, 'src'] });
-  assert.throws(() => selectImpact([path], f), /unreviewed shape/);
-
-  f.write(path, withEntries(entries));
-  rebase(f, 'with the next entries');
-  f.write(path, withEntries(refused[0]));
-  assert.throws(() => selectImpact([path], f), /unreviewed shape/);
 });
 
 test('an SDK package may add exactly one ./internal entry, and no other manifest change comes with it', t => {
