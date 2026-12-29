@@ -202,7 +202,7 @@ export interface TurnLog {
   onEnded(listener: (ended: EndedTurn) => Promise<void>): void;
 }
 
-/** What only the running attempts know. `activity/live.ts` gives it: `new AttemptWatch({ host, changed })`. */
+/** What only the running attempts know. `activity/live.ts` gives it: `new AttemptWatch({ host, toolOf })`. */
 export interface LiveTurns {
   /** The board says which attempts run now. It lets go of all others, after the turn log has read them. */
   follow(running: ReadonlyMap<AttemptId, RunningTurn>): void;
@@ -217,6 +217,8 @@ export interface RunningTurn {
   readonly bot: BotId;
   readonly thread: ThreadId;
   readonly turn: TurnId;
+  /** The position of the turn in its thread, from 1 on. */
+  readonly ordinal: number;
   readonly run: RunId;
 }
 
