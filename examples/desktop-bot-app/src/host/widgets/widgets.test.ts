@@ -151,7 +151,9 @@ async function openHost(options: Pick<HostCompositionOptions, 'reportExtensions'
     const before = adapter.starts.length;
     const { turnId } = await handlers['thread.send']({ actionId, botId: WRITER.id, threadId, text: actionId });
     const start = await vi.waitFor(() => {
-      const found = adapter.starts[before];
+      // The main thread can hear of the answer before at the same time.
+      const found = adapter.starts.slice(before)
+        .find(input => input.kind === 'instruction' && input.instruction.includes(`# Message of the owner\n${actionId}`));
       if (!found) throw new Error(`Turn ${turnId} is not running`);
       return found;
     }, { timeout: 15_000 });
@@ -362,11 +364,11 @@ describe('render_widget through the real Host and child', { timeout: 60_000 }, (
     const clear = () => handlers['thread.clear']({ actionId: 'c1', botId: WRITER.id, threadId });
     expect(await duringWait(clear, progress(9, 'w2'))).toMatchObject({ failure: { error: 'WIDGET_NOT_FOUND' } });
     expect(store.widgets(WRITER.id)).toEqual(before);
-    // The Turn's input is before the clear, so its next widget starts folded and cannot be replaced.
+    // What the turn makes after the clear belongs to the new context.
     expect(await render(await first.mint(), progress(3))).toEqual({ ok: true, value: { id: 'w3', rev: 1 } });
     expect((await handlers['board.view']({ botId: WRITER.id, threadId })).thread!.items.filter(item => item.kind === 'widget').map(item => item.folded))
-      .toEqual([true, true, true]);
-    expect(await render(await first.mint(), progress(4, 'w3'))).toMatchObject({ failure: { error: 'WIDGET_NOT_FOUND' } });
+      .toEqual([true, true, false]);
+    expect(await render(await first.mint(), progress(4, 'w3'))).toEqual({ ok: true, value: { id: 'w3', rev: 2 } });
 
     // Archiving a Bot also stops a turn that runs.
     expect(await duringWait(() => handlers['bot.archive']({ id: WRITER.id }), progress(5))).toMatchObject(inactive);

@@ -273,11 +273,19 @@ describe('the budget of a topic', () => {
     const id = await post('Quarterly brief');
     await budget(id, 1_000);
     expect((await stage.running(topicThread(id, WRITER))).offer.instruction).toContain('Quarterly brief');
-    await answers(id, WRITER, { text: 'Draft done. @Reader please verify.', tokens: 500 });
-    expect((await topic(id)).topic.budget).toEqual({ limit: 1_000, spent: 500, unit: 'tokens' });
+    await answers(id, WRITER, { text: 'Draft done. @Reader please verify.', tokens: 799 });
+    expect((await topic(id)).topic.budget).toEqual({ limit: 1_000, spent: 799, unit: 'tokens' });
     expect(await topics.needsYou()).toEqual([]);
 
-    await answers(id, READER, { text: 'Verified. @Writer', tokens: 500 });
+    await answers(id, READER, { text: 'Verified.', tokens: 1 });
+    expect((await topic(id)).topic).toMatchObject({ budget: { spent: 800 }, status: 'needs_you', reason: { kind: 'budget' } });
+    expect(await topics.needsYou()).toMatchObject([{ topicId: id, budget: { limit: 1_000, spent: 800 } }]);
+    // The work goes on, with no more than what is left.
+    await answers(id, WRITER, { text: 'Summary.', tokens: 0 });
+    await post('Go deeper', { topicId: id, mentions: [READER] });
+    expect(await stage.bots.product.place(stage.host.tenant, await stage.state(topicThread(id, READER)))).toMatchObject({ place: { limits: { tokens: 200 } } });
+    expect(await instruction(id, READER)).toContain('Go deeper');
+    await answers(id, READER, { text: 'Deeper. @Writer', tokens: 200 });
     expect((await topic(id)).topic).toMatchObject({ budget: { spent: 1_000 }, status: 'needs_you', reason: { kind: 'budget' } });
     expect(await topics.needsYou()).toMatchObject([{ topicId: id, channelName: 'Channel desk', title: 'Quarterly brief', budget: { limit: 1_000, spent: 1_000 } }]);
     // The call of the Writer and the next post of the owner both wait.
@@ -289,7 +297,7 @@ describe('the budget of a topic', () => {
     expect((await topic(id)).topic.reason).toBeUndefined();
     expect(stage.store.undeliveredTopicPosts()).toEqual([]);
     expect(await topics.needsYou()).toEqual([]);
-    expect(await instruction(id, WRITER)).toContain('Verified. @Writer');
+    expect(await instruction(id, WRITER)).toContain('Deeper. @Writer');
     await answers(id, WRITER, { tokens: 1 });
     expect(await instruction(id, WRITER)).toContain('One more thing');
   });
