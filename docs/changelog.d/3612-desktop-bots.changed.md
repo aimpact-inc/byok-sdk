@@ -1,1 +1,2 @@
 - **Changed (desktop template, #3612).** The app runs on the new Bots. What a user sees differently is in the [notes for your release](docs/releases/next/3612-bots.md#desktop-template-what-a-user-sees-differently-3612).
+- **Changed (desktop template, #3612).** The context can be cleared only in the main chat of a Bot. `thread.clear` of the desktop bridge refuses the thread of a task with `not_main_thread`.
