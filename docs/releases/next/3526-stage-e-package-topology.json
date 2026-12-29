@@ -1,9 +1,9 @@
 [
   {
-    "id": "stage-e-package-topology",
+    "id": "packages-of-byok-rust",
     "impact": "breaking",
-    "summary": "Stage E (#3526) dissolves @byok-sdk/{core,protocol,keys,client,cloud,cloud-dataplane,server} into the 9 Rust-aligned packages @byok-sdk/{kernel,wire,platform,runtime,store,worker,device,host,cli}, moves all 8 CLI/helper bins into @byok-sdk/cli (clean install without @byok-sdk/bot-collaboration), adds neutral Worker/QuickJS entries (@byok-sdk/runtime/provider-profile, @byok-sdk/host root, @byok-sdk/store root & ./postgres, @byok-sdk/bot-collaboration root), and aligns public symbol names with byok-rust.",
-    "migration": "docs/releases/next/3526-stage-e-package-topology.md#stage-e-package-topology",
+    "summary": "@byok-sdk/core, protocol, keys, client, cloud, cloud-dataplane and server are gone, without an alias. Their code is in @byok-sdk/kernel, wire, platform, runtime, store, worker, device, host and cli, with the names of byok-rust. Change the dependencies and the imports, and install @byok-sdk/cli for the commands. Names that only the SDK used are not public any more. An entry ./internal is not for products.",
+    "migration": "docs/releases/next/3526-stage-e-package-topology.md#the-packages-have-the-names-of-byok-rust-3526",
     "items": [
       "bin:byok-agent",
       "bin:byok-agent-memory-mcp",

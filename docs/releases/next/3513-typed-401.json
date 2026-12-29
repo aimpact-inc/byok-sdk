@@ -2,7 +2,7 @@
   {
     "id": "typed-401-revocation",
     "impact": "breaking",
-    "summary": "@byok-sdk/client Daemon.start: only the typed device_not_registered 401 of /byok/challenge or /byok/token halts a device as device_revoked; an untyped 401 no longer does after one recheck, and the device keeps trying. A custom Host must send the typed body for an unknown or revoked device. Hosts on @byok-sdk/cloud or @byok-sdk/server already do.",
+    "summary": "@byok-sdk/device Daemon.start (0.57: @byok-sdk/client): only a 401 of /byok/challenge or /byok/token with the code device_not_registered stops a device as device_revoked. After any other 401 it stays paired and keeps trying; before, a second one stopped it. A Host of your own must send the body with this code for an unknown or revoked device. A Host on @byok-sdk/host does.",
     "migration": "docs/releases/next/3513-typed-401.md#a-custom-host-sends-the-typed-revocation-401",
     "items": [
       "behavior:typed-401-revocation"

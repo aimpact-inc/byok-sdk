@@ -1,6 +1,6 @@
 ## Applying and rolling back an upgrade removed (#3506)
 
-A service installation no longer switches between versions. Removed from `@byok-sdk/client`, with no alias:
+A service installation no longer switches between versions. Removed, with no alias (0.57 had them in `@byok-sdk/client`):
 
 - `byok-agent upgrade apply <payload-dir>`, `byok-agent upgrade rollback` and `byok-agent upgrade status`: each prints the usage and exits 1.
 - `ServiceInstallation.upgrade()` and `ServiceInstallation.rollback()`.
@@ -26,5 +26,6 @@ Unchanged: `install`, a same-version reinstall, `uninstall`, `receipt()`, `curre
 - Lost: every file under `versions/`, so keep the old payload when you may need the old version, and the snapshot in `snapshots/<id>` of an earlier upgrade.
 - When the new `install` fails, it restores the stores, but nothing is installed: install the old payload again. After a healthy install no snapshot is left, and an older version may refuse a store the new one migrated.
 - No service is installed between the two commands.
+- It works when `installation.currentVersion()` gives the new version and the service runs.
 
 The `previous` pointer, the version it names and `snapshots/<id>` that an earlier upgrade left stay on disk unused until `uninstall`.

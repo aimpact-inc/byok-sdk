@@ -3,8 +3,8 @@
     "id": "fresh-empty-db-schema-cutover",
     "impact": "breaking",
     "acceptance": "new-path-repair",
-    "summary": "Embedded SQLite (SQLITE_SCHEMA_VERSION '11' -> '12') and hosted Postgres (single fresh baseline deploy/sql/0001_schema.sql replacing 0001..0044) perform a fresh empty-DB cutover that fails closed on pre-existing schemas, drops retired tables (skill_pack*, agent_memory_projection_*, task_agentless_retired, activity_log_*, approval_timeline_tail, SQLite blob), co-freezes Step 4 row tables (runs, requests, queues, extension_rows, extension_places, actions), updates TENANT_ERASURE_TABLES and MAINTENANCE_STEPS, and persists TaskAttemptSettlementKind ('installation' | 'host' | 'retired') for T55.",
-    "migration": "docs/releases/next/3524-step3-schema-cutover.md#fresh-empty-db-storage-cutover",
+    "summary": "A Host of this release opens only a database that it made: the SQLite file of openEmbeddedHost and the Postgres database of @byok-sdk/store/postgres have a new schema, and one of 0.57 is refused and not changed. Give the Host a new path or a new empty database, pair each device again, and keep the old database for a way back. migrate and verifyMigrations are in @byok-sdk/store/postgres/migrate.",
+    "migration": "docs/releases/next/3611-host.md#new-databases-for-a-host-3611",
     "items": [
       "export:@byok-sdk/cloud#CLOUD_STORE_NAMES",
       "export:@byok-sdk/cloud#CloudStores",
@@ -17,8 +17,8 @@
   {
     "id": "head-approval-and-live-progress",
     "impact": "breaking",
-    "summary": "Replaces persistent activity logs, approval_timeline_tail, and timeline-fold (ActivityStore, ApprovalTimelineStore, PostgresActivityStore, PostgresApprovalTimelineStore, ByokCloud.readActivity, ByokCloud.readApprovalTimeline, ByokServer.tasks.timeline, ByokServer.tasks.approvals, todoProgress, and TimelineItem union) with bounded in-memory live progress streaming (ADR-0018) and durable per-attempt HeadApproval (ADR-0019: pure kernel decideHeadApproval/decideHeadApprovalWithHistory in @byok-sdk/core, TaskApprovalStore and PostgresTaskApprovalStore in extension_rows, ByokCloud.readApproval, and ByokServer.tasks.approval).",
-    "migration": "docs/releases/next/3524-step3-schema-cutover.md#headapproval-adr-0019-and-bounded-live-progress-adr-0018",
+    "summary": "The Host no longer stores the steps of an Agent and the history of approvals: readActivity, readApprovalTimeline and their stores of @byok-sdk/cloud, and tasks.timeline, tasks.approvals and todoProgress of @byok-sdk/server are gone. Show the live output with app.watch of @byok-sdk/host, and read the approval that waits with runs.approval. Keep a history in rows of your own.",
+    "migration": "docs/releases/next/3524-step3-schema-cutover.md#approvals-and-live-output-of-a-task-3524",
     "items": [
       "export:@byok-sdk/cloud#ACTIVITY_TERMINAL_TTL_MS",
       "export:@byok-sdk/cloud#APPROVAL_CORRELATION_STATES",
@@ -144,8 +144,8 @@
   {
     "id": "object-reference-content-type",
     "impact": "breaking",
-    "summary": "Moves content_type off content-addressed object_manifest rows onto object_reference rows (T42) and unifies embedded SQLite blob storage onto object_manifest.data (T39): ObjectManifestInput, ObjectManifestEntry, ObjectCommitInput, StorageFinalizeInput, BlobObservation, and BlobContent drop contentType, while ObjectReference and ObjectReferenceInput carry per-reference contentType.",
-    "migration": "docs/releases/next/3524-step3-schema-cutover.md#unified-blob-lifecycle-t39-reference-side-content_type-t42-lock-free-device-registration-t48-and-attempt-settlement-t55",
+    "summary": "The reference of a stored file has its content type, and the file has none: ObjectManifestInput, ObjectManifestEntry, ObjectCommitInput, StorageFinalizeInput, BlobObservation and BlobContent lose contentType, ObjectReference and ObjectReferenceInput have it. This concerns a store of your own and a program that reads the tables.",
+    "migration": "docs/releases/next/3524-step3-schema-cutover.md#the-content-type-of-a-stored-file-3524",
     "items": [
       "export:@byok-sdk/cloud#BlobContent",
       "export:@byok-sdk/cloud#BlobObservation",

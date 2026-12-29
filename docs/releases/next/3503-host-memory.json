@@ -2,7 +2,7 @@
   {
     "id": "host-agent-memory-control-removed",
     "impact": "breaking",
-    "summary": "Memory changes, restores and hosted memory snapshots that a Host starts are removed: DaemonConfig.agentMemory and agentMemoryIntents, enqueueAgentMemoryIntentNotice, HostMemoryPage with HostOptions.memory, and the agent.memory.projection capability with its route and stores. Only the Agent's own tasks and dreaming change its memory. Let open memory intents and restores end, and erase the hosted snapshots, before the upgrade.",
+    "summary": "A Host can no longer change, restore or read the memory of an Agent: DaemonConfig.agentMemory and agentMemoryIntents of @byok-sdk/client, enqueueAgentMemoryIntentNotice of @byok-sdk/server and @byok-sdk/cloud, HostMemoryPage with HostOptions.memory, and the capability agent.memory.projection with its route and stores are gone. Only the Agent's own tasks and the nights of its Bot change its memory. Let open memory intents and restores end on 0.57, and delete both fields from the configuration: it is refused while one is there.",
     "migration": "docs/releases/next/3503-host-memory.md#memory-changes-and-projections-of-the-host-removed-3503",
     "items": [
       "config:agentMemory",
