@@ -175,12 +175,25 @@ describe('an action', () => {
     stage.settings.meanwhile.account = async () => {
       await stage.commands({ kind: 'cancel_action', card: card.id, new: turnId('stopped'), by: OWNER });
       expect((await stage.turns.advance(stage.now)).failed).toEqual([]);
-      // Whoever has the account does not answer any more.
-      return new Promise(() => {});
     };
     await stage.turns.act(found);
     expect(stage.mails.sent).toEqual([]);
     expect(asksOf(await stage.thread(card.about.thread))).toEqual([]);
+  });
+
+  it('whose account is looked up when the Host stops starts soon after the next start of the Host', async () => {
+    const { card, approved: found } = await approved();
+    stage.settings.meanwhile.account = () => {
+      stage.host.stop.abort();
+      return new Promise(() => {});
+    };
+    await stage.turns.act(found);
+    await stage.restart();
+    stage.clock.advance(MINUTE_MS);
+    expect(await stage.advance()).toEqual([found]);
+    await stage.turns.act(found);
+    expect(stage.mails.sent).toHaveLength(1);
+    expect(await stage.outcome(card)).toEqual(DONE);
   });
 
   it('that nobody starts in time never happens, and the Bot hears of it', async () => {
