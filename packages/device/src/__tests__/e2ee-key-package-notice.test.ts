@@ -63,7 +63,7 @@ function notice(server: TestServer, scopeId: string, epoch = 1) {
  * Wait until the daemon advertises `sealed-content-v2`: `applyCapabilityDeclaration`
  * only enables it after `startDeviceMember` clears `memberResuming` and installs
  * the live `DeviceMemberKeyring`. Persisted custody `member-state` anchors earlier
- * (before `deletePending` and `entryHashes` finish), so awaiting custody leaves a
+ * (before `deletePending` finishes), so awaiting custody leaves a
  * window where a one-shot scripted redelivery still sees `'resuming'`.
  */
 function memberReady(server: TestServer): Promise<Envelope> {

@@ -151,7 +151,6 @@ function keyOf(scopeId: string, epoch: number): string {
   return `${epoch}\0${scopeId}`;
 }
 
-/** The member's signing key pair, as core signs with it. */
 export class DeviceMemberKeyring implements SealedScopeKeyring {
   #session: DeviceMemberSession | undefined;
   readonly #keys = new Map<string, OpenedScopeKey>();
