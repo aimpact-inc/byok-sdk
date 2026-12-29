@@ -421,6 +421,11 @@ describe('an action that a Bot can propose', () => {
     for (const [id, name] of [['acme', 'other/greet'], ['acme', 'acme/Greet'], ['acme', 'acme'], ['rule', 'rule/greet'], ['host-tools', 'host-tools/greet']] as const) {
       expect(() => checkExtension(id, groupOf([name]))).toThrow();
     }
+    // The owner decides about an action of a product each time.
+    const { actions: [greet] } = groupOf(['acme/greet']);
+    if (greet === undefined) throw new Error('The group has no action');
+    const always = { ...greet, definition: { ...greet.definition, repeatable: true } };
+    expect(() => checkExtension('acme', { actions: [always] })).toThrow('repeatable');
   });
 });
 

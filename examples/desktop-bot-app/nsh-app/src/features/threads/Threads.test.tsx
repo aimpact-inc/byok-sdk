@@ -528,7 +528,7 @@ describe("Threads (#2711, DESIGN.md §23)", () => {
 /**
  * A Host for one Bot whose threads the owner opens, closes and reopens (#2712): `thread.open` adds an open owner thread,
  * `thread.close` and `thread.reopen` change its state, and `thread.markViewed` turns ready for review into idle. A
- * title of "Full" is refused as K8 refuses an open past the Bot's limit. Its views say busy, so the app reads them again
+ * title of "Full" is refused as the Host refuses an open past the Bot's limit. Its views say busy, so the app reads them again
  * as it does after the Host's state hints.
  */
 function threadHost(
@@ -1151,7 +1151,7 @@ describe("Composer: / skills, + menu, model and 思考深度 (owner 2026-12-07, 
       providers: {
         deviceId: "d", exhausted: [],
         // main runs on Claude's own default model (unclassified: no thread provider itself).
-        // The Bot's overlay wins over the App's, as K8 merges them: the App switched Fable off but this Bot on; this Bot
+        // The Bot's overlay wins over the App's, as the Host merges them: the App switched Fable off but this Bot on; this Bot
         // marked a second Opus route unavailable.
         configuration: { coordinator: "claude", overlays: { "claude:fable2": { enabled: false } }, bots: { w: { overlays: BOT_OVERLAYS } } },
         models: [

@@ -2382,7 +2382,7 @@ describe("Conversation pane (#2697)", () => {
     expect(app.shows("text:×2")).toBe(true);
     expect(app.shows("text:Editing a file")).toBe(true);
     expect(app.shows("text:gh pr checks 2496")).toBe(false);
-    // The Turn's absolute number in its thread, from K8 through the activity card (#2847).
+    // The Turn's absolute number in its thread, from the Host through the activity card (#2847).
     expect(app.shows("text:Turn 12")).toBe(true);
 
     const first = elapsedSeconds(app);
@@ -2412,7 +2412,7 @@ describe("Conversation pane (#2697)", () => {
             return card(params.taskId, [tool(params.taskId, 1, "bash", "input-available", { command: "gh pr merge 2496 --squash" })], "bash");
           }
           if (method === "activity.reject") {
-            // The Host refuses a stale decision; meanwhile K8 ran the Turn again under a new task id.
+            // The Host refuses a stale decision; meanwhile the Host ran the Turn again under a new task id.
             taskId = "task-2";
             throw Object.assign(new Error("stale"), { code: "stale_approval" });
           }

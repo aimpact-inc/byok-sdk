@@ -107,12 +107,12 @@ export async function openNewThread(botId: string, title: string): Promise<strin
   return threadId;
 }
 
-/** Closes a thread (`thread.close`): K8 disposes of the work still open in it (ADR-057 D4a). */
+/** Closes a thread (`thread.close`): the Host disposes of the work still open in it (ADR-057 D4a). */
 export async function closeThread(threadId: string): Promise<null> {
   return await bridge.call("thread.close", { threadId });
 }
 
-/** Renames a thread (`thread.rename`); K8 refuses `main` and a title outside 1 to 80 characters. */
+/** Renames a thread (`thread.rename`); the Host refuses `main` and a title outside 1 to 80 characters. */
 export async function renameThread(threadId: string, title: string): Promise<null> {
   const result = await bridge.call("thread.rename", { threadId, title });
   reloadBoardView();

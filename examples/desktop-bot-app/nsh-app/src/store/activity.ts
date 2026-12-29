@@ -63,7 +63,7 @@ export async function decideApproval(taskId: string, approvalId: string, decisio
 }
 
 /**
- * The task ids of the working rows shown, from the latest views: the centre's `main` and the right panel's thread. K8
+ * The task ids of the working rows shown, from the latest views: the centre's `main` and the right panel's thread. The Host
  * gives a Turn a new one when it runs it again.
  */
 const workingTaskIds = (): readonly string[] =>

@@ -17,7 +17,7 @@ import { Row, Section } from "./SettingsLayout.tsx";
 
 type Tier = "fast" | "deep";
 
-/** The coordinator option that sets none: each Bot then talks on its own AI (K8's `coordinatorKey`, #2995). */
+/** The coordinator option that sets none: each Bot then talks on its own AI. */
 const EACH_BOT = "";
 
 /** The configuration with `coordinator` set to `id`, or without one for `EACH_BOT`. */
@@ -55,7 +55,7 @@ export function ownerOrdered(view: ProvidersView): boolean {
 }
 
 /**
- * "Automatic" or "I'll order them" (settings review 2026-12-10). Automatic drops every rank, so K8 lists the AIs in
+ * "Automatic" or "I'll order them" (settings review 2026-12-10). Automatic drops every rank, so the Host lists the AIs in
  * their own order and the Bot picks by task and quota left (ADR-064 D4); ordering ranks them 1..n as they show now.
  */
 export function withOrdering(view: ProvidersView, ordered: boolean): ProviderConfiguration {
