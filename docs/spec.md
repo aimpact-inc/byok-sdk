@@ -968,9 +968,10 @@ again. Rows hold messages as this wire version writes them, and a Host reads no 
 
 ### Bot turn outcome fragments and routine time points
 
-`@byok-sdk/wire` publishes the `bot-turn-outcome.v4` action fragments. Each
-fragment is a schema inside the result-document subset. The Host composes the
-final schema for one execution and freezes it in the offer as
+`@byok-sdk/wire` holds the `bot-turn-outcome.v4` action fragments. Each
+fragment is a schema inside the result-document subset. The fragments are not
+public calls: for a turn of a Bot, `@byok-sdk/bot-collaboration` composes the
+final schema of one execution and freezes it in the offer as
 `terminalProjection: { mode: 'result-document', contract: 'bot-turn-outcome.v4', schema }`.
 The daemon validates the outcome against that frozen schema, as for every
 result document, and then runs the stateless rules of the `bot-turn-outcome.v4`
@@ -1059,13 +1060,11 @@ object with each field's type, range and enum, so the schema refuses an
 out-of-range value. The field combinations, repeated weekdays and dates a month
 never has are contract rules (`checkRoutineSchedule`, #1375).
 
-Schema budget rule. `composeBotTurnOutcomeSchema` reports `not-subset`,
-`schema-over-budget` (the schema is above `RESULT_SCHEMA_MAX_BYTES`) and
-`over-budget` (the outcome bound is above `RESULT_OUTCOME_MAX_BYTES`) apart.
-The Host first offers only the fragments and objects that the execution needs.
-If the schema is still too large, the Host blocks the execution with a visible
-reason or runs a defined batch selection before the offer is frozen. It never
-removes authorized ids from an enum silently.
+Schema budget rule. `@byok-sdk/bot-collaboration` throws `OfferError` before the
+offer is frozen when the wire does not take the schema, for example when it is
+above 32 KiB of canonical JSON. A product narrows what a turn offers with
+`outcomeOffer` of its `Product`. No authorized value is removed from an `enum`
+silently.
 
 `@byok-sdk/wire` publishes `checkRoutineSchedule` and
 `nextRoutineOccurrence(schedule, now)`. `checkRoutineSchedule` refuses a
@@ -1596,14 +1595,10 @@ it once, before its `store` gates, so the order is always `service-lifecycle`
 then `store`. A held gate fails at once with `lifecycle_owner_busy`, without
 retry; the gate frees itself when its holder process exits.
 
-`inspectStoreServiceState(storeDir)` reads the lifecycle owner for an absolute
-store directory and queries that recorded service. It reports `running` if
-the manager or the store lock shows a live process. It reports `stopped` only
-when the manager confirms a stop or absence in the recorded registration and
-the lock is clear. Legacy records without enough manager identity yield
-`unknown` when there is no live evidence. This observation holds no reservation
-against a later start. A Host performing recovery must hold exclusive store
-ownership for its writes.
+A Host reads the state of its service with `status()` of
+`createService(definition)`; `byok-agent service-status` does so for the service
+of the CLI. That observation holds no reservation against a later start, so a
+Host performing recovery must hold exclusive store ownership for its writes.
 
 Under `--service` everything the daemon writes to stdout and stderr goes to its
 own log, `<logDir>/daemon.log`, rotated by size while it runs at
@@ -1871,7 +1866,12 @@ installed version already meets the minimum.
 The SDK has no public call that upgrades a runtime or checks a newer suggested
 version. The detection of a runtime below its minimum version carries `upgrade`
 advice with the installed and the minimum version; the user upgrades the runtime
-with its vendor's installer. Pi is distributed with the SDK.
+with its vendor's installer. Pi is distributed with the SDK. With
+`DaemonConfig.runtimeInstallRoot` set, the daemon takes a managed copy of Claude
+Code, Codex, DSH or OpenCode under `<root>/runtimes/<id>` before any other
+executable. An upgrade with the vendor's installer does not replace a copy that
+an earlier release installed there: with the daemon stopped, remove that
+directory or leave `runtimeInstallRoot` unset.
 
 Minimum versions for Claude Code, Codex, Antigravity, DSH, Grok and OpenCode
 are `2.1.336`, `0.175.0`, `1.6.1`, `0.2.2-rc.1`, `1.0.112` and `1.19.5`,
