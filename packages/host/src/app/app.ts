@@ -53,8 +53,8 @@ import { type MachineInfo, machineOf } from './machines.js';
 import { type MaintenanceInput, runMaintenance } from './maintenance.js';
 import { Members } from './members.js';
 import { messagesHandler } from './messages.js';
-import { type ResourceOptions, mountResources } from './resources.js';
-import { type TaskContext, type VerifyTaskAssertion, taskAssertionVerifier } from './task-assertions.js';
+import { type AppResourceOptions, mountResources } from './resources.js';
+import { type TaskAssertionContext, type VerifyTaskAssertion, taskAssertionVerifier } from './task-assertions.js';
 
 export { DEFAULT_MAX_BLOB_BYTES } from './resources.js';
 
@@ -67,7 +67,7 @@ export type PublicRoute =
   | { readonly method: 'POST'; readonly path: typeof BYOK_PAIR_PATH | typeof BYOK_CHALLENGE_PATH | typeof BYOK_TOKEN_PATH }
   | { readonly method: 'GET'; readonly path: typeof BYOK_CAPABILITIES_PATH };
 
-export interface AppOptions extends ResourceOptions {
+export interface AppOptions extends AppResourceOptions {
   readonly runs: Runs;
   readonly stores: CloudStores;
   /** An item of the board with the id of a run goes to review when the device ended the run. */
@@ -103,7 +103,7 @@ export interface AppOptions extends ResourceOptions {
    * {@link instanceProductId} and {@link deviceAssertionReplay}. Every process that serves the same tenant has to
    * share that authority, or an assertion can be used once in each of them.
    */
-  readonly taskContext?: TaskContext;
+  readonly taskContext?: TaskAssertionContext;
   readonly boardChannelMaxBytes?: number;
   readonly boardTitleMaxBytes?: number;
   readonly observer?: ByokCloudObserver;

@@ -1,6 +1,7 @@
 /** The keys of the members of a tenant: who they are, and which key of a scope each of them can open. */
 import { type TenantId, installationId } from '@byok-sdk/kernel';
 import { ByokCloudError, type Clock, type CloudStores } from '@byok-sdk/store';
+import type { E2eeClientPairingMac, E2eeMemberChainEntry, E2eeScopeKeyPackage } from '@byok-sdk/wire';
 import {
   type E2eeMemberContext,
   appendMemberChainEntries,
@@ -12,19 +13,24 @@ import {
 } from '../member-ops.js';
 import type { Runs } from '../runs/runs.js';
 
-type After<F> = F extends (context: E2eeMemberContext, ...rest: infer R) => unknown ? R : never;
-type Input<F> = After<F>[0];
+interface MembersOptions {
+  readonly runs: Runs;
+  readonly stores: Pick<CloudStores, 'devices' | 'e2eeMember'>;
+  readonly clock: Clock;
+}
 
 /** The Host checks forms and the tenant. Members check signatures and links. */
 export class Members {
-  constructor(private readonly options: {
-    readonly runs: Runs;
-    readonly stores: Pick<CloudStores, 'devices' | 'e2eeMember'>;
-    readonly clock: Clock;
-  }) {}
+  readonly #options: MembersOptions;
 
+  /** @internal */
+  constructor(options: MembersOptions) {
+    this.#options = options;
+  }
+
+  /** @internal */
   context(tenant: TenantId): E2eeMemberContext {
-    const { runs, stores, clock } = this.options;
+    const { runs, stores, clock } = this.#options;
     if (stores.e2eeMember === undefined) {
       throw new ByokCloudError('e2ee_member_store_unavailable', 'E2EE member storage is not configured for this deployment.');
     }
@@ -38,20 +44,22 @@ export class Members {
   }
 
   /** Appends signed entries to the chain of members. The first entry with a number stays. A `shred` entry also deletes the keys of its scope. */
-  async appendMemberChainEntries(tenant: TenantId, input: Input<typeof appendMemberChainEntries>) {
+  async appendMemberChainEntries(tenant: TenantId, input: { readonly entries: readonly E2eeMemberChainEntry[] }) {
     return appendMemberChainEntries(this.context(tenant), input, { kind: 'host' });
   }
 
-  async readMemberChain(tenant: TenantId, query?: Input<typeof readMemberChain>) {
+  async readMemberChain(tenant: TenantId, query?: { readonly afterSeq?: number; readonly limit?: number }) {
     return readMemberChain(this.context(tenant), query);
   }
 
   /** Stores the keys of a scope for its members, all or none, and tells their devices. */
-  async putScopeKeyPackages(tenant: TenantId, input: Input<typeof putScopeKeyPackages>) {
+  async putScopeKeyPackages(tenant: TenantId, input: { readonly packages: readonly E2eeScopeKeyPackage[] }) {
     return putScopeKeyPackages(this.context(tenant), input, { kind: 'host' });
   }
 
-  async readScopeKeyPackages(tenant: TenantId, query: Input<typeof readScopeKeyPackages>) {
+  async readScopeKeyPackages(
+    tenant: TenantId, query: { readonly scopeId: string; readonly epoch?: number; readonly recipient?: string },
+  ) {
     return readScopeKeyPackages(this.context(tenant), query);
   }
 
@@ -61,7 +69,7 @@ export class Members {
   }
 
   /** Gives a device the pairing MAC of a client. */
-  async relayClientPairingMac(tenant: TenantId, device: string, mac: After<typeof relayClientPairingMac>[1]): Promise<void> {
+  async relayClientPairingMac(tenant: TenantId, device: string, mac: E2eeClientPairingMac): Promise<void> {
     await relayClientPairingMac(this.context(tenant), device, mac);
   }
 }

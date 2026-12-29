@@ -44,15 +44,15 @@ export interface ReadyWork {
   readonly offer: TaskOfferPayload;
 }
 
-/** The content of a run. */
-interface Request {
+/** The content of a run, as the store keeps it. */
+export interface RunRequest {
   readonly offer: TaskOfferPayload;
   readonly messageContext?: AgentMessageServerContext;
 }
 
 /** Reads what `RunStore.loadRequest` gives: the offer of every attempt of the run. A follower can do so within its step. */
-export function readRequest(request: string): Request {
-  const { offer, ...rest } = JSON.parse(request) as Request;
+export function readRequest(request: string): RunRequest {
+  const { offer, ...rest } = JSON.parse(request) as RunRequest;
   return { ...rest, offer: TaskOfferPayloadSchema.parse(offer) };
 }
 
@@ -102,7 +102,7 @@ export function readyWork(work: Work, advertises: (capability: string) => boolea
   const agent: AgentId = agentId(offer.agentRef.agentId);
   return {
     submission: { id: work.run, installation: work.installation, agent, home, wait: work.wait, retry: work.retry },
-    request: JSON.stringify({ offer, ...(messageContext === undefined ? {} : { messageContext }) } satisfies Request),
+    request: JSON.stringify({ offer, ...(messageContext === undefined ? {} : { messageContext }) } satisfies RunRequest),
     offer,
   };
 }

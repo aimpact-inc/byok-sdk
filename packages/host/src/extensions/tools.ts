@@ -109,6 +109,7 @@ export class Tools {
   /** Of all toolsets of the session. */
   readonly digest: string;
 
+  /** @internal */
   constructor(selected: ReadonlyMap<string, Selected>) {
     this.#selected = selected;
     this.definitions = [...selected.keys()].sort().map((name) => selected.get(name)!.toolset.listed);

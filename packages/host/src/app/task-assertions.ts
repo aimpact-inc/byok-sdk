@@ -13,7 +13,7 @@ import { sameAgentRef } from '../runs/rows.js';
 import type { AppOptions } from './app.js';
 
 /** Whose task assertions a Host checks, see {@link AppOptions.taskContext}. */
-export interface TaskContext {
+export interface TaskAssertionContext {
   /** Only its devices can call a tool, and only for its own runs. */
   readonly tenant: TenantId;
   /**
