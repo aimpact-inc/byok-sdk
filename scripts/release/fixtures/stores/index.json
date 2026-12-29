@@ -2,402 +2,339 @@
   "schemaVersion": 1,
   "fixtures": {
     "0.43.0": {
-      "source": "npm @byok-sdk/{server,client,keys,bot-collaboration}@0.43.0",
+      "source": "npm @byok-sdk/{server,client,keys}@0.43.0",
       "piDurable": "1.5.2",
-      "ledgerTenant": "store-fixture",
       "stores": {
         "server-sqlite": "0.43.0/server-sqlite.db",
         "client-journal": "0.43.0/daemon-store/daemon.db",
         "pi-durable": "0.43.0/daemon-store/durable-replicas/fixture/durable-fixture.sqlite",
-        "keys-profile-store": "0.43.0/keys-profile-store.db",
-        "bot-collaboration-ledger": "0.43.0/bot-collaboration-ledger.sqlite"
+        "keys-profile-store": "0.43.0/keys-profile-store.db"
       },
       "expected": {
         "server-sqlite": "new-path-repair",
         "client-journal": "accepted",
         "pi-durable": "rejected",
-        "keys-profile-store": "new-path-repair",
-        "bot-collaboration-ledger": "rejected"
+        "keys-profile-store": "new-path-repair"
       }
     },
     "0.44.0": {
-      "source": "npm @byok-sdk/{server,client,keys,bot-collaboration}@0.44.0",
+      "source": "npm @byok-sdk/{server,client,keys}@0.44.0",
       "piDurable": "1.5.2",
-      "ledgerTenant": "store-fixture",
       "stores": {
         "server-sqlite": "0.44.0/server-sqlite.db",
         "client-journal": "0.44.0/daemon-store/daemon.db",
         "pi-durable": "0.44.0/daemon-store/durable-replicas/fixture/durable-fixture.sqlite",
-        "keys-profile-store": "0.44.0/keys-profile-store.db",
-        "bot-collaboration-ledger": "0.44.0/bot-collaboration-ledger.sqlite"
+        "keys-profile-store": "0.44.0/keys-profile-store.db"
       },
       "expected": {
         "server-sqlite": "new-path-repair",
         "client-journal": "accepted",
         "pi-durable": "rejected",
-        "keys-profile-store": "new-path-repair",
-        "bot-collaboration-ledger": "rejected"
+        "keys-profile-store": "new-path-repair"
       }
     },
     "0.44.1": {
-      "source": "npm @byok-sdk/{server,client,keys,bot-collaboration}@0.44.1",
+      "source": "npm @byok-sdk/{server,client,keys}@0.44.1",
       "piDurable": "1.5.2",
-      "ledgerTenant": "store-fixture",
       "stores": {
         "server-sqlite": "0.44.1/server-sqlite.db",
         "client-journal": "0.44.1/daemon-store/daemon.db",
         "pi-durable": "0.44.1/daemon-store/durable-replicas/fixture/durable-fixture.sqlite",
-        "keys-profile-store": "0.44.1/keys-profile-store.db",
-        "bot-collaboration-ledger": "0.44.1/bot-collaboration-ledger.sqlite"
+        "keys-profile-store": "0.44.1/keys-profile-store.db"
       },
       "expected": {
         "server-sqlite": "new-path-repair",
         "client-journal": "accepted",
         "pi-durable": "rejected",
-        "keys-profile-store": "new-path-repair",
-        "bot-collaboration-ledger": "rejected"
+        "keys-profile-store": "new-path-repair"
       }
     },
     "0.45.0": {
-      "source": "npm @byok-sdk/{server,client,keys,bot-collaboration}@0.45.0",
+      "source": "npm @byok-sdk/{server,client,keys}@0.45.0",
       "piDurable": "1.5.2",
-      "ledgerTenant": "store-fixture",
       "stores": {
         "server-sqlite": "0.45.0/server-sqlite.db",
         "client-journal": "0.45.0/daemon-store/daemon.db",
         "pi-durable": "0.45.0/daemon-store/durable-replicas/fixture/durable-fixture.sqlite",
-        "keys-profile-store": "0.45.0/keys-profile-store.db",
-        "bot-collaboration-ledger": "0.45.0/bot-collaboration-ledger.sqlite"
+        "keys-profile-store": "0.45.0/keys-profile-store.db"
       },
       "expected": {
         "server-sqlite": "new-path-repair",
         "client-journal": "accepted",
         "pi-durable": "rejected",
-        "keys-profile-store": "accepted",
-        "bot-collaboration-ledger": "rejected"
+        "keys-profile-store": "accepted"
       }
     },
     "0.45.1": {
-      "source": "npm @byok-sdk/{server,client,keys,bot-collaboration}@0.45.1",
+      "source": "npm @byok-sdk/{server,client,keys}@0.45.1",
       "piDurable": "1.5.2",
-      "ledgerTenant": "store-fixture",
       "stores": {
         "server-sqlite": "0.45.1/server-sqlite.db",
         "client-journal": "0.45.1/daemon-store/daemon.db",
         "pi-durable": "0.45.1/daemon-store/durable-replicas/fixture/durable-fixture.sqlite",
-        "keys-profile-store": "0.45.1/keys-profile-store.db",
-        "bot-collaboration-ledger": "0.45.1/bot-collaboration-ledger.sqlite"
+        "keys-profile-store": "0.45.1/keys-profile-store.db"
       },
       "expected": {
         "server-sqlite": "new-path-repair",
         "client-journal": "accepted",
         "pi-durable": "rejected",
-        "keys-profile-store": "accepted",
-        "bot-collaboration-ledger": "rejected"
+        "keys-profile-store": "accepted"
       }
     },
     "0.46.0": {
-      "source": "npm @byok-sdk/{server,client,keys,bot-collaboration}@0.46.0",
+      "source": "npm @byok-sdk/{server,client,keys}@0.46.0",
       "piDurable": "1.6.0",
-      "ledgerTenant": "store-fixture",
       "stores": {
         "server-sqlite": "0.46.0/server-sqlite.db",
         "client-journal": "0.46.0/daemon-store/daemon.db",
         "pi-durable": "0.46.0/daemon-store/durable-replicas/fixture/durable-fixture.sqlite",
-        "keys-profile-store": "0.46.0/keys-profile-store.db",
-        "bot-collaboration-ledger": "0.46.0/bot-collaboration-ledger.sqlite"
+        "keys-profile-store": "0.46.0/keys-profile-store.db"
       },
       "expected": {
         "server-sqlite": "new-path-repair",
         "client-journal": "accepted",
         "pi-durable": "rejected",
-        "keys-profile-store": "accepted",
-        "bot-collaboration-ledger": "rejected"
+        "keys-profile-store": "accepted"
       }
     },
     "0.46.1": {
-      "source": "npm @byok-sdk/{server,client,keys,bot-collaboration}@0.46.1",
+      "source": "npm @byok-sdk/{server,client,keys}@0.46.1",
       "piDurable": "1.6.0",
-      "ledgerTenant": "store-fixture",
       "stores": {
         "server-sqlite": "0.46.1/server-sqlite.db",
         "client-journal": "0.46.1/daemon-store/daemon.db",
         "pi-durable": "0.46.1/daemon-store/durable-replicas/fixture/durable-fixture.sqlite",
-        "keys-profile-store": "0.46.1/keys-profile-store.db",
-        "bot-collaboration-ledger": "0.46.1/bot-collaboration-ledger.sqlite"
+        "keys-profile-store": "0.46.1/keys-profile-store.db"
       },
       "expected": {
         "server-sqlite": "new-path-repair",
         "client-journal": "accepted",
         "pi-durable": "rejected",
-        "keys-profile-store": "accepted",
-        "bot-collaboration-ledger": "rejected"
+        "keys-profile-store": "accepted"
       }
     },
     "0.47.0": {
-      "source": "npm @byok-sdk/{server,client,keys,bot-collaboration}@0.47.0",
+      "source": "npm @byok-sdk/{server,client,keys}@0.47.0",
       "piDurable": "1.6.0",
-      "ledgerTenant": "store-fixture",
       "stores": {
         "server-sqlite": "0.47.0/server-sqlite.db",
         "client-journal": "0.47.0/daemon-store/daemon.db",
         "pi-durable": "0.47.0/daemon-store/durable-replicas/fixture/durable-fixture.sqlite",
-        "keys-profile-store": "0.47.0/keys-profile-store.db",
-        "bot-collaboration-ledger": "0.47.0/bot-collaboration-ledger.sqlite"
+        "keys-profile-store": "0.47.0/keys-profile-store.db"
       },
       "expected": {
         "server-sqlite": "new-path-repair",
         "client-journal": "accepted",
         "pi-durable": "rejected",
-        "keys-profile-store": "accepted",
-        "bot-collaboration-ledger": "rejected"
+        "keys-profile-store": "accepted"
       }
     },
     "0.47.1": {
-      "source": "npm @byok-sdk/{server,client,keys,bot-collaboration}@0.47.1",
+      "source": "npm @byok-sdk/{server,client,keys}@0.47.1",
       "piDurable": "1.6.0",
-      "ledgerTenant": "store-fixture",
       "stores": {
         "server-sqlite": "0.47.1/server-sqlite.db",
         "client-journal": "0.47.1/daemon-store/daemon.db",
         "pi-durable": "0.47.1/daemon-store/durable-replicas/fixture/durable-fixture.sqlite",
-        "keys-profile-store": "0.47.1/keys-profile-store.db",
-        "bot-collaboration-ledger": "0.47.1/bot-collaboration-ledger.sqlite"
+        "keys-profile-store": "0.47.1/keys-profile-store.db"
       },
       "expected": {
         "server-sqlite": "new-path-repair",
         "client-journal": "accepted",
         "pi-durable": "rejected",
-        "keys-profile-store": "accepted",
-        "bot-collaboration-ledger": "rejected"
+        "keys-profile-store": "accepted"
       }
     },
     "0.48.0": {
-      "source": "npm @byok-sdk/{server,client,keys,bot-collaboration}@0.48.0",
+      "source": "npm @byok-sdk/{server,client,keys}@0.48.0",
       "piDurable": "1.7.0",
-      "ledgerTenant": "store-fixture",
       "stores": {
         "server-sqlite": "0.48.0/server-sqlite.db",
         "client-journal": "0.48.0/daemon-store/daemon.db",
         "pi-durable": "0.48.0/daemon-store/durable-replicas/fixture/durable-fixture.sqlite",
-        "keys-profile-store": "0.48.0/keys-profile-store.db",
-        "bot-collaboration-ledger": "0.48.0/bot-collaboration-ledger.sqlite"
+        "keys-profile-store": "0.48.0/keys-profile-store.db"
       },
       "expected": {
         "server-sqlite": "new-path-repair",
         "client-journal": "accepted",
         "pi-durable": "rejected",
-        "keys-profile-store": "accepted",
-        "bot-collaboration-ledger": "rejected"
+        "keys-profile-store": "accepted"
       }
     },
     "0.49.0": {
-      "source": "npm @byok-sdk/{server,client,keys,bot-collaboration}@0.49.0",
+      "source": "npm @byok-sdk/{server,client,keys}@0.49.0",
       "piDurable": "1.8.0",
-      "ledgerTenant": "store-fixture",
       "stores": {
         "server-sqlite": "0.49.0/server-sqlite.db",
         "client-journal": "0.49.0/daemon-store/daemon.db",
         "pi-durable": "0.49.0/daemon-store/durable-replicas/fixture/durable-fixture.sqlite",
-        "keys-profile-store": "0.49.0/keys-profile-store.db",
-        "bot-collaboration-ledger": "0.49.0/bot-collaboration-ledger.sqlite"
+        "keys-profile-store": "0.49.0/keys-profile-store.db"
       },
       "expected": {
         "server-sqlite": "new-path-repair",
         "client-journal": "accepted",
         "pi-durable": "accepted",
-        "keys-profile-store": "accepted",
-        "bot-collaboration-ledger": "rejected"
+        "keys-profile-store": "accepted"
       }
     },
     "0.50.0": {
-      "source": "npm @byok-sdk/{server,client,keys,bot-collaboration}@0.50.0",
+      "source": "npm @byok-sdk/{server,client,keys}@0.50.0",
       "piDurable": "1.8.0",
-      "ledgerTenant": "store-fixture",
       "stores": {
         "server-sqlite": "0.50.0/server-sqlite.db",
         "client-journal": "0.50.0/daemon-store/daemon.db",
         "pi-durable": "0.50.0/daemon-store/durable-replicas/fixture/durable-fixture.sqlite",
-        "keys-profile-store": "0.50.0/keys-profile-store.db",
-        "bot-collaboration-ledger": "0.50.0/bot-collaboration-ledger.sqlite"
+        "keys-profile-store": "0.50.0/keys-profile-store.db"
       },
       "expected": {
         "server-sqlite": "new-path-repair",
         "client-journal": "accepted",
         "pi-durable": "accepted",
-        "keys-profile-store": "accepted",
-        "bot-collaboration-ledger": "rejected"
+        "keys-profile-store": "accepted"
       }
     },
     "0.51.0": {
-      "source": "npm @byok-sdk/{server,client,keys,bot-collaboration}@0.51.0",
+      "source": "npm @byok-sdk/{server,client,keys}@0.51.0",
       "piDurable": "1.8.0",
-      "ledgerTenant": "store-fixture",
       "stores": {
         "server-sqlite": "0.51.0/server-sqlite.db",
         "client-journal": "0.51.0/daemon-store/daemon.db",
         "pi-durable": "0.51.0/daemon-store/durable-replicas/fixture/durable-fixture.sqlite",
-        "keys-profile-store": "0.51.0/keys-profile-store.db",
-        "bot-collaboration-ledger": "0.51.0/bot-collaboration-ledger.sqlite"
+        "keys-profile-store": "0.51.0/keys-profile-store.db"
       },
       "expected": {
         "server-sqlite": "new-path-repair",
         "client-journal": "accepted",
         "pi-durable": "accepted",
-        "keys-profile-store": "accepted",
-        "bot-collaboration-ledger": "rejected"
+        "keys-profile-store": "accepted"
       }
     },
     "0.52.0": {
-      "source": "npm @byok-sdk/{server,client,keys,bot-collaboration}@0.52.0",
+      "source": "npm @byok-sdk/{server,client,keys}@0.52.0",
       "piDurable": "1.8.0",
-      "ledgerTenant": "store-fixture",
       "stores": {
         "server-sqlite": "0.52.0/server-sqlite.db",
         "client-journal": "0.52.0/daemon-store/daemon.db",
         "pi-durable": "0.52.0/daemon-store/durable-replicas/fixture/durable-fixture.sqlite",
-        "keys-profile-store": "0.52.0/keys-profile-store.db",
-        "bot-collaboration-ledger": "0.52.0/bot-collaboration-ledger.sqlite"
+        "keys-profile-store": "0.52.0/keys-profile-store.db"
       },
       "expected": {
         "server-sqlite": "new-path-repair",
         "client-journal": "accepted",
         "pi-durable": "accepted",
-        "keys-profile-store": "accepted",
-        "bot-collaboration-ledger": "rejected"
+        "keys-profile-store": "accepted"
       }
     },
     "0.53.0": {
-      "source": "npm @byok-sdk/{server,client,keys,bot-collaboration}@0.53.0",
+      "source": "npm @byok-sdk/{server,client,keys}@0.53.0",
       "piDurable": "1.9.1",
-      "ledgerTenant": "store-fixture",
       "stores": {
         "server-sqlite": "0.53.0/server-sqlite.db",
         "client-journal": "0.53.0/daemon-store/daemon.db",
         "pi-durable": "0.53.0/daemon-store/durable-replicas/fixture/durable-fixture.sqlite",
-        "keys-profile-store": "0.53.0/keys-profile-store.db",
-        "bot-collaboration-ledger": "0.53.0/bot-collaboration-ledger.sqlite"
+        "keys-profile-store": "0.53.0/keys-profile-store.db"
       },
       "expected": {
         "server-sqlite": "new-path-repair",
         "client-journal": "accepted",
         "pi-durable": "accepted",
-        "keys-profile-store": "accepted",
-        "bot-collaboration-ledger": "rejected"
+        "keys-profile-store": "accepted"
       }
     },
     "0.54.0": {
-      "source": "npm @byok-sdk/{server,client,keys,bot-collaboration}@0.54.0",
+      "source": "npm @byok-sdk/{server,client,keys}@0.54.0",
       "piDurable": "1.9.1",
-      "ledgerTenant": "store-fixture",
       "stores": {
         "server-sqlite": "0.54.0/server-sqlite.db",
         "client-journal": "0.54.0/daemon-store/daemon.db",
         "pi-durable": "0.54.0/daemon-store/durable-replicas/fixture/durable-fixture.sqlite",
-        "keys-profile-store": "0.54.0/keys-profile-store.db",
-        "bot-collaboration-ledger": "0.54.0/bot-collaboration-ledger.sqlite"
+        "keys-profile-store": "0.54.0/keys-profile-store.db"
       },
       "expected": {
         "server-sqlite": "new-path-repair",
         "client-journal": "accepted",
         "pi-durable": "accepted",
-        "keys-profile-store": "accepted",
-        "bot-collaboration-ledger": "rejected"
+        "keys-profile-store": "accepted"
       }
     },
     "0.55.0": {
-      "source": "npm @byok-sdk/{server,client,keys,bot-collaboration}@0.55.0",
+      "source": "npm @byok-sdk/{server,client,keys}@0.55.0",
       "piDurable": "1.9.1",
-      "ledgerTenant": "store-fixture",
       "stores": {
         "server-sqlite": "0.55.0/server-sqlite.db",
         "client-journal": "0.55.0/daemon-store/daemon.db",
         "pi-durable": "0.55.0/daemon-store/durable-replicas/fixture/durable-fixture.sqlite",
-        "keys-profile-store": "0.55.0/keys-profile-store.db",
-        "bot-collaboration-ledger": "0.55.0/bot-collaboration-ledger.sqlite"
+        "keys-profile-store": "0.55.0/keys-profile-store.db"
       },
       "expected": {
         "server-sqlite": "new-path-repair",
         "client-journal": "accepted",
         "pi-durable": "accepted",
-        "keys-profile-store": "accepted",
-        "bot-collaboration-ledger": "rejected"
+        "keys-profile-store": "accepted"
       }
     },
     "0.56.0": {
-      "source": "npm @byok-sdk/{server,client,keys,bot-collaboration}@0.56.0",
+      "source": "npm @byok-sdk/{server,client,keys}@0.56.0",
       "piDurable": "1.9.1",
-      "ledgerTenant": "store-fixture",
       "stores": {
         "server-sqlite": "0.56.0/server-sqlite.db",
         "client-journal": "0.56.0/daemon-store/daemon.db",
         "pi-durable": "0.56.0/daemon-store/durable-replicas/fixture/durable-fixture.sqlite",
-        "keys-profile-store": "0.56.0/keys-profile-store.db",
-        "bot-collaboration-ledger": "0.56.0/bot-collaboration-ledger.sqlite"
+        "keys-profile-store": "0.56.0/keys-profile-store.db"
       },
       "expected": {
         "server-sqlite": "new-path-repair",
         "client-journal": "accepted",
         "pi-durable": "accepted",
-        "keys-profile-store": "accepted",
-        "bot-collaboration-ledger": "rejected"
+        "keys-profile-store": "accepted"
       }
     },
     "0.57.0": {
-      "source": "npm @byok-sdk/{server,client,keys,bot-collaboration}@0.57.0",
+      "source": "npm @byok-sdk/{server,client,keys}@0.57.0",
       "piDurable": "1.9.1",
-      "ledgerTenant": "store-fixture",
       "stores": {
         "server-sqlite": "0.57.0/server-sqlite.db",
         "client-journal": "0.57.0/daemon-store/daemon.db",
         "pi-durable": "0.57.0/daemon-store/durable-replicas/fixture/durable-fixture.sqlite",
-        "keys-profile-store": "0.57.0/keys-profile-store.db",
-        "bot-collaboration-ledger": "0.57.0/bot-collaboration-ledger.sqlite"
+        "keys-profile-store": "0.57.0/keys-profile-store.db"
       },
       "expected": {
         "server-sqlite": "new-path-repair",
         "client-journal": "accepted",
         "pi-durable": "accepted",
-        "keys-profile-store": "accepted",
-        "bot-collaboration-ledger": "rejected"
+        "keys-profile-store": "accepted"
       }
     },
     "0.57.1": {
-      "source": "npm @byok-sdk/{server,client,keys,bot-collaboration}@0.57.1",
+      "source": "npm @byok-sdk/{server,client,keys}@0.57.1",
       "piDurable": "1.9.1",
-      "ledgerTenant": "store-fixture",
       "stores": {
         "server-sqlite": "0.57.1/server-sqlite.db",
         "client-journal": "0.57.1/daemon-store/daemon.db",
         "pi-durable": "0.57.1/daemon-store/durable-replicas/fixture/durable-fixture.sqlite",
-        "keys-profile-store": "0.57.1/keys-profile-store.db",
-        "bot-collaboration-ledger": "0.57.1/bot-collaboration-ledger.sqlite"
+        "keys-profile-store": "0.57.1/keys-profile-store.db"
       },
       "expected": {
         "server-sqlite": "new-path-repair",
         "client-journal": "accepted",
         "pi-durable": "accepted",
-        "keys-profile-store": "accepted",
-        "bot-collaboration-ledger": "rejected"
+        "keys-profile-store": "accepted"
       }
     },
     "main": {
-      "source": "workspace at 51f2297695a20c6f308d0106f88a1e58dd42bd64",
+      "source": "workspace at 2c090143c3d0474600f31450342659b6a7c2ab0b",
       "piDurable": "1.9.1",
-      "ledgerTenant": "store-fixture",
       "stores": {
         "server-sqlite": "main/server-sqlite.db",
         "client-journal": "main/daemon-store/daemon.db",
         "pi-durable": "main/daemon-store/durable-replicas/fixture/durable-fixture.sqlite",
-        "keys-profile-store": "main/keys-profile-store.db",
-        "bot-collaboration-ledger": "main/bot-collaboration-ledger.sqlite"
+        "keys-profile-store": "main/keys-profile-store.db"
       },
       "expected": {
         "server-sqlite": "accepted",
         "client-journal": "accepted",
         "pi-durable": "accepted",
-        "keys-profile-store": "accepted",
-        "bot-collaboration-ledger": "accepted"
+        "keys-profile-store": "accepted"
       }
     }
   }
