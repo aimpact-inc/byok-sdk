@@ -68,14 +68,15 @@ export const SCOPE_KEY_PACKAGE_V2_DOMAIN_PREFIX = 'byok-scope-key-package-v2\n';
 const P256_POINT_BYTES = 65;
 const AEAD_TAG_BYTES = 16;
 
-let bytesOf: (key: ScopeKey) => Bytes;
+let withBytes: <T>(key: ScopeKey, use: (secret: Bytes) => Promise<T>) => Promise<T>;
 let fromBytes: (bytes: Uint8Array) => ScopeKey;
 
 /**
  * The key of one scope epoch. The value prints nothing and has no JSON form.
- * Its owner calls {@link ScopeKey.wipe} at the end: a wiped value throws, so
- * nothing is sealed or opened with a key of zeros. {@link ScopeKey.copy} gives
- * work in flight a key of its own.
+ * Its owner calls {@link ScopeKey.wipe} at the end: a wiped value throws, and
+ * so does a call that still reads the key then, so nothing is sealed or opened
+ * with a key of zeros. {@link ScopeKey.copy} gives work in flight a key of its
+ * own.
  */
 export class ScopeKey {
   readonly #secret: Bytes;
@@ -87,9 +88,11 @@ export class ScopeKey {
   }
 
   static {
-    bytesOf = (key) => {
-      if (key.#wiped) throw invalidInput('Scope key was wiped');
-      return key.#secret;
+    withBytes = async (key, use) => {
+      const result = await use(key.#live());
+      // A wipe while `use` ran can have put zeros into the result.
+      key.#live();
+      return result;
     };
     fromBytes = (bytes) => new ScopeKey(bytes as Bytes);
   }
@@ -101,7 +104,7 @@ export class ScopeKey {
 
   /** Names the key without telling anything about it. */
   async id(): Promise<string> {
-    const mac = await hmacSha256(bytesOf(this), utf8(KEY_ID_MESSAGE));
+    const mac = await withBytes(this, (secret) => hmacSha256(secret, utf8(KEY_ID_MESSAGE)));
     return encodeBase64Url(mac.subarray(0, 16));
   }
 
@@ -123,24 +126,27 @@ export class ScopeKey {
     });
     if (!parsed.success) throw invalidInput('Scope key package input is invalid');
     const identity = parsed.data;
-    const { enc, ciphertext } = await hpkeSealBase({
-      recipientPublicKey: await p256PublicKeyBytes(recipient.kemPublicJwk),
-      info: utf8(SCOPE_KEY_HPKE_INFO_V2),
-      aad: packageAad(identity),
-      plaintext: bytesOf(this),
-    });
+    const recipientPublicKey = await p256PublicKeyBytes(recipient.kemPublicJwk);
+    const { enc, ciphertext } = await withBytes(this, (plaintext) =>
+      hpkeSealBase({ recipientPublicKey, info: utf8(SCOPE_KEY_HPKE_INFO_V2), aad: packageAad(identity), plaintext }));
     const unsigned = { ...identity, enc: encodeBase64Url(enc), ciphertext: encodeBase64Url(ciphertext) };
     return { ...unsigned, sig: await ecdsaSign(sender.signingPublicJwk, sender.signingPrivateKey, packageSigningInput(unsigned)) };
   }
 
   copy(): ScopeKey {
-    return new ScopeKey(bytesOf(this).slice());
+    // `slice` of a Node Buffer would share the bytes.
+    return new ScopeKey(new Uint8Array(this.#live()));
   }
 
   /** Overwrite the key. JavaScript has no drop, so the owner says when. */
   wipe(): void {
     this.#secret.fill(0);
     this.#wiped = true;
+  }
+
+  #live(): Bytes {
+    if (this.#wiped) throw invalidInput('Scope key was wiped');
+    return this.#secret;
   }
 }
 
@@ -175,7 +181,7 @@ export interface MemberSigner {
 /** The AES-256-GCM key of one sealed content. Each content has its own salt, so each key encrypts once. */
 export async function deriveSealedContentKey(scopeKey: ScopeKey, salt: Uint8Array): Promise<Bytes> {
   if (salt.byteLength !== SEALED_SALT_BYTES) throw invalidInput(`Sealed content salt must be ${SEALED_SALT_BYTES} bytes`);
-  return hkdfSha256(bytesOf(scopeKey), salt, CONTENT_KEY_INFO, 32);
+  return withBytes(scopeKey, (secret) => hkdfSha256(secret, salt, CONTENT_KEY_INFO, 32));
 }
 
 /**
@@ -184,7 +190,7 @@ export async function deriveSealedContentKey(scopeKey: ScopeKey, salt: Uint8Arra
  * runtime has to accept a zero-length HKDF salt.
  */
 export async function deriveSealedMacKey(scopeKey: ScopeKey): Promise<Bytes> {
-  return hkdfSha256(bytesOf(scopeKey), new Uint8Array(32), MAC_KEY_INFO, 32);
+  return withBytes(scopeKey, (secret) => hkdfSha256(secret, new Uint8Array(32), MAC_KEY_INFO, 32));
 }
 
 export interface ScopeKeyPackage {
