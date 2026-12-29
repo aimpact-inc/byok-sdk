@@ -34,7 +34,6 @@ Every received or caller-supplied P-256 public key MUST be a `Uint8Array` of exa
 ## 3. Trust Anchor Seam (`trustMode: 'qr-pinned'`)
 
 - `trustMode` is closed in v1 to `'qr-pinned'`. Any other `trustMode` value fails closed immediately.
-- `PeerTrustVerifier` evaluates peer identity and returns canonical `trustContextBytes`.
 - For `'qr-pinned'`:
   ```text
   trustContextBytes = SHA-256(
@@ -82,12 +81,12 @@ byok-remote://v1/pair?t=qr-pinned&u=<urlEnc(hostUrl)>&s=<b64u(hostSignPub)>&k=<b
 
 ### 4.3 Atomic Host Redemption & Post-Commit Confirmation (`pairing_confirmation`)
 
-1. Host validates request fields, clock skew (`|nowMs - issuedAtMs| <= maxClockSkewMs`), and active QR expiry (`nowMs <= expiresAtMs`). A `hostMetadata` too large for the confirmation plaintext limit fails here, before the commit spends `pairingSecret`.
+1. Host validates request fields, clock skew (`|nowMs - issuedAtMs| <= MAX_CLOCK_SKEW_MS`), and active QR expiry (`nowMs <= expiresAtMs`). A `hostMetadata` too large for the confirmation plaintext limit fails here, before the caller spends `pairingSecret`.
 2. Host derives `dh = ECDH(hostKemPriv, phonePairEphPub)`, decrypts and unpads the inner payload, validates `phoneSignPublicKey`, derives `phoneId`, and verifies `phonePopSig`.
-3. Host executes the caller's atomic `commitPairing` authority (single-use redemption of `pairingSecret` + phone persistence). If `commitPairing` rejects, no confirmation is signed or returned.
-4. Only after `commitPairing` succeeds, Host encrypts `{ committedAtMs, hostMetadata }` (padded) via AES-256-GCM `(respKey, respNonce, confirmAad)` where `confirmAad = "byok-direct-pair-confirm-aad-v1\n" || pairingBindingHash`, and signs:
+3. `redeem` returns a `Redemption` and writes nothing. The caller spends `pairingSecret` and persists the phone in one atomic step. If it refuses the phone, it calls `wipe`, and no confirmation is signed.
+4. Only after that step the caller calls `Redemption.confirm(committedAtMs)`: Host encrypts `{ committedAtMs, hostMetadata }` (padded) via AES-256-GCM `(respKey, respNonce, confirmAad)` where `confirmAad = "byok-direct-pair-confirm-aad-v1\n" || pairingBindingHash`, and signs:
    `hostConfirmSig = ECDSA_Sign(hostSignPriv, "byok-direct-pair-confirm-sig-v1\n" || pairingBindingHash || SHA-256(confirmCiphertext))`.
-5. Phone verifies AEAD decryption AND `hostConfirmSig` under its QR-pinned `hostSignPub` BEFORE persisting `PairedHostRecord` into `ClientKeyStore`.
+5. Phone verifies AEAD decryption AND `hostConfirmSig` under its QR-pinned `hostSignPub` BEFORE `PendingPairing.finish` returns the `PairedHost` that the phone persists.
 
 ## 5. Session Handshake, Activation, & Revocation Privacy
 
@@ -122,7 +121,7 @@ byok-remote://v1/pair?t=qr-pinned&u=<urlEnc(hostUrl)>&s=<b64u(hostSignPub)>&k=<b
    - `serverKeyConfirm = HMAC-SHA-256(serverConfirmKey, "byok-direct-server-confirm-v1\n" || transcriptHash)`.
 4. **Phone -> Host (`client_confirm`)**: `{ type: 'client_confirm', v: 1, sessionId, clientKeyConfirm(32B) }`.
    - `clientKeyConfirm = HMAC-SHA-256(clientConfirmKey, "byok-direct-client-confirm-v1\n" || transcriptHash)`.
-5. **Host -> Phone (`server_activate`)**: Issued ONLY AFTER Host verifies `clientKeyConfirm` AND passes its atomic session-registration / revocation fence (`registerAndCheckFence`).
+5. **Host -> Phone (`server_activate`)**: Issued ONLY AFTER Host verifies `clientKeyConfirm` AND the caller passes its atomic session-registration / revocation fence and gives the `FenceResult` to `HostSession.activate`.
    - `hostActivateMac = HMAC-SHA-256(hostActivateKey, "byok-direct-activate-mac-v1\n" || transcriptHash || sessionIdBytes)`.
    - `hostActivateSig = ECDSA_Sign(hostSignPriv, "byok-direct-activate-sig-v1\n" || transcriptHash || sessionIdBytes)`.
    - **Pre-activation fence**: Both sides reject any application frame (`sealFrame`/`openFrame`) until `server_activate` has been issued (Host) and verified (Phone).
@@ -133,7 +132,7 @@ byok-remote://v1/pair?t=qr-pinned&u=<urlEnc(hostUrl)>&s=<b64u(hostSignPub)>&k=<b
   `ECDSA_Sign(hostSignPriv, "byok-direct-revoke-hs-v1\n" || hostKeyIdBytes(32) || phoneIdBytes(32) || serverNonce(32) || clientNonce(32) || u64be(revokedAtMs))`
 - `bindingKind === 'session'`:
   `ECDSA_Sign(hostSignPriv, "byok-direct-revoke-sess-v1\n" || hostKeyIdBytes(32) || phoneIdBytes(32) || sessionIdBytes(16) || u64be(revokedAtMs))`
-- Phone deletes its persisted pairing from `ClientKeyStore` only after verifying `hostRevocationSig` under its pinned `hostSignPub` and exact expected nonce/session binding.
+- Phone deletes its persisted pairing only after verifying `hostRevocationSig` under its pinned `hostSignPub` and exact expected nonce/session binding.
 
 ## 6. Framed Padded AEAD Transport
 

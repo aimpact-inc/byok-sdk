@@ -32,34 +32,31 @@ export const DIRECT_CHANNEL_ECDSA_SIGNATURE_BYTES = 64;
 
 const HOST_KEY_ID_DOMAIN = 'byok-direct-host-key-id-v1\n';
 
-export interface HostStaticKeyRecord {
+declare const hostKeyId: unique symbol;
+declare const phoneId: unique symbol;
+
+/** The hash of both public keys of a Host, as 43 characters of base64url. */
+export type HostKeyId = string & { readonly [hostKeyId]: true };
+
+/** The hash of the signing key of a phone, as 43 characters of base64url. */
+export type PhoneId = string & { readonly [phoneId]: true };
+
+/** The private keys of a Host in the form that its secret store keeps. */
+export interface HostKeyRecord {
   readonly v: 1;
   readonly signingJwk: P256PrivateJwk;
   readonly kemJwk: P256PrivateJwk;
 }
 
-export interface HostStaticKeys {
-  readonly hostKeyId: string;
-  readonly hostKeyIdBytes: Uint8Array;
-  readonly signingPublicKey: Uint8Array;
-  readonly signingPublicJwk: P256PublicJwk;
-  readonly signingPrivateKey: WebCryptoKey;
-  readonly kemPublicKey: Uint8Array;
-  readonly kemPublicJwk: P256PublicJwk;
-  readonly kemPrivateKey: WebCryptoKey;
-}
-
-export interface PhoneIdentityKeyRecord {
+/** The private key of a phone in the form that its secret store keeps. */
+export interface PhoneKeyRecord {
   readonly v: 1;
   readonly signingJwk: P256PrivateJwk;
 }
 
-export interface PhoneIdentityKeys {
-  readonly phoneId: string;
-  readonly phoneIdBytes: Uint8Array;
-  readonly signingPublicKey: Uint8Array;
-  readonly signingPublicJwk: P256PublicJwk;
-  readonly signingPrivateKey: WebCryptoKey;
+interface SigningKey {
+  readonly publicJwk: P256PublicJwk;
+  readonly privateKey: WebCryptoKey;
 }
 
 function rawToPublicJwkUnchecked(raw: Uint8Array): P256PublicJwk {
@@ -101,6 +98,17 @@ function parsePrivateJwk(raw: unknown, label: string): P256PrivateJwk {
   };
 }
 
+function parseKeyRecord(record: unknown, fields: readonly string[], label: string): Record<string, unknown> {
+  if (!isPlainObject(record)) {
+    throw new DirectChannelError('invalid_input', `${label} must be a plain object`);
+  }
+  assertExactKeys(record, fields, label);
+  if (record['v'] !== 1) {
+    throw new DirectChannelError('invalid_input', `${label} version must be 1`);
+  }
+  return record;
+}
+
 /**
  * Validates that `publicKey` is a 65-byte uncompressed SEC1 P-256 point (`0x04 || x || y`)
  * on the curve (rejecting compressed, hybrid, `(0,0)`, infinity, and off-curve points).
@@ -133,117 +141,134 @@ export async function p256PublicJwkToBytes(jwk: P256PublicJwk): Promise<Uint8Arr
   return validateP256PublicKey(raw);
 }
 
-/** Validates a 65-byte uncompressed P-256 public key and returns its strict P-256 public JWK. */
-export async function p256BytesToPublicJwk(publicKey: Uint8Array): Promise<P256PublicJwk> {
-  const validated = await validateP256PublicKey(publicKey);
-  return rawToPublicJwkUnchecked(validated);
+/** The id of a phone: SHA-256 of its signing key in uncompressed SEC1 form. */
+export async function phoneIdOf(signingKey: Uint8Array): Promise<PhoneId> {
+  return encodeBase64Url(await sha256(await validateP256PublicKey(signingKey))) as PhoneId;
 }
 
-/**
- * ADR-0079 phone identity is SHA-256 of the validated signing public key
- * in uncompressed SEC1 form. The result is the full 32-byte digest.
- */
-export async function derivePhoneIdBytes(phoneSigningPublicKey: Uint8Array): Promise<Uint8Array> {
-  const point = await validateP256PublicKey(phoneSigningPublicKey);
-  return sha256(point);
+export function idBytes(id: HostKeyId | PhoneId): Bytes {
+  return decodeBase64Url(id, 'id', DIRECT_CHANNEL_ID_BYTES);
 }
 
-/** Canonical unpadded base64url (43-char) phone identity derived from `derivePhoneIdBytes`. */
-export async function derivePhoneId(phoneSigningPublicKey: Uint8Array): Promise<string> {
-  return encodeBase64Url(await derivePhoneIdBytes(phoneSigningPublicKey));
-}
+/** The public side of a Host, as a phone pins it. Its id is always the hash of its two keys. */
+export class HostIdentity {
+  readonly id: HostKeyId;
+  readonly #signing: Bytes;
+  readonly #kem: Bytes;
 
-/** Derives the 32-byte Host key identifier binding both static P-256 signing and KEM keys. */
-export async function deriveHostKeyIdBytes(
-  hostSignPublicKey: Uint8Array,
-  hostKemPublicKey: Uint8Array,
-): Promise<Uint8Array> {
-  const signPoint = await validateP256PublicKey(hostSignPublicKey);
-  const kemPoint = await validateP256PublicKey(hostKemPublicKey);
-  if (constantTimeEqual(signPoint, kemPoint)) {
-    throw new DirectChannelError('invalid_public_key', 'Host signing and KEM public keys must be distinct');
+  private constructor(id: HostKeyId, signing: Bytes, kem: Bytes) {
+    this.id = id;
+    this.#signing = signing;
+    this.#kem = kem;
   }
-  return sha256(concatBytes(utf8(HOST_KEY_ID_DOMAIN), signPoint, kemPoint));
-}
 
-/** Canonical unpadded base64url (43-char) Host key identifier derived from `deriveHostKeyIdBytes`. */
-export async function deriveHostKeyId(
-  hostSignPublicKey: Uint8Array,
-  hostKemPublicKey: Uint8Array,
-): Promise<string> {
-  return encodeBase64Url(await deriveHostKeyIdBytes(hostSignPublicKey, hostKemPublicKey));
-}
-
-/** Generates a fresh Host static keypair record (ECDSA P-256 signing + ECDH P-256 KEM) for OS secret custody. */
-export async function generateHostStaticKeyRecord(): Promise<HostStaticKeyRecord> {
-  const signingJwk = await generateEcdsaP256PrivateJwk();
-  const kemJwk = await generateEcdhP256PrivateJwk();
-  return { v: 1, signingJwk, kemJwk };
-}
-
-/** Imports and proves a `HostStaticKeyRecord` non-extractably, deriving `hostKeyId` and raw public keys. */
-export async function openHostStaticKeys(record: unknown): Promise<HostStaticKeys> {
-  if (!isPlainObject(record)) {
-    throw new DirectChannelError('invalid_input', 'HostStaticKeyRecord must be a plain object');
+  /** One key must not serve two purposes, so equal keys are refused. */
+  static async from(signingKey: Uint8Array, kemKey: Uint8Array): Promise<HostIdentity> {
+    const signing = await validateP256PublicKey(signingKey);
+    const kem = await validateP256PublicKey(kemKey);
+    if (constantTimeEqual(signing, kem)) {
+      throw new DirectChannelError('invalid_public_key', 'Host signing and KEM public keys must be distinct');
+    }
+    const id = encodeBase64Url(await sha256(concatBytes(utf8(HOST_KEY_ID_DOMAIN), signing, kem)));
+    return new HostIdentity(id as HostKeyId, signing, kem);
   }
-  assertExactKeys(record, ['v', 'signingJwk', 'kemJwk'], 'HostStaticKeyRecord');
-  if (record['v'] !== 1) {
-    throw new DirectChannelError('invalid_input', 'HostStaticKeyRecord version must be 1');
+
+  /** 65 bytes, uncompressed SEC1. */
+  get signingKey(): Uint8Array {
+    return copyBytes(this.#signing);
   }
-  const signingJwk = parsePrivateJwk(record['signingJwk'], 'signingJwk');
-  const kemJwk = parsePrivateJwk(record['kemJwk'], 'kemJwk');
-  try {
-    const signing = await importEcdsaP256PrivateKeyJwk(signingJwk);
-    const kem = await importEcdhP256PrivateKeyJwk(kemJwk);
-    const signingPublicKey = await p256PublicJwkToBytes(signing.publicJwk);
-    const kemPublicKey = await p256PublicJwkToBytes(kem.publicJwk);
-    const hostKeyIdBytes = await deriveHostKeyIdBytes(signingPublicKey, kemPublicKey);
-    return {
-      hostKeyId: encodeBase64Url(hostKeyIdBytes),
-      hostKeyIdBytes,
-      signingPublicKey,
-      signingPublicJwk: signing.publicJwk,
-      signingPrivateKey: signing.privateKey,
-      kemPublicKey,
-      kemPublicJwk: kem.publicJwk,
-      kemPrivateKey: kem.privateKey,
-    };
-  } catch (cause) {
-    if (cause instanceof DirectChannelError) throw cause;
-    throw new DirectChannelError('invalid_input', 'HostStaticKeyRecord failed key validation', { cause });
+
+  /** 65 bytes, uncompressed SEC1. */
+  get kemKey(): Uint8Array {
+    return copyBytes(this.#kem);
   }
 }
 
-/** Generates a fresh phone static ECDSA P-256 identity key record for `ClientKeyStore` / Keychain storage. */
-export async function generatePhoneIdentityKeyRecord(): Promise<PhoneIdentityKeyRecord> {
-  const signingJwk = await generateEcdsaP256PrivateJwk();
-  return { v: 1, signingJwk };
+export function hostUses(host: HostIdentity, key: Uint8Array): boolean {
+  return constantTimeEqual(key, host.signingKey) || constantTimeEqual(key, host.kemKey);
 }
 
-/** Imports and proves a `PhoneIdentityKeyRecord` non-extractably, deriving `phoneId` and raw public key. */
-export async function openPhoneIdentityKeys(record: unknown): Promise<PhoneIdentityKeys> {
-  if (!isPlainObject(record)) {
-    throw new DirectChannelError('invalid_input', 'PhoneIdentityKeyRecord must be a plain object');
+/** Set by the static blocks below: the private keys stay off the public classes. */
+export let hostPrivateKeys: (keys: HostKeys) => { readonly signing: SigningKey; readonly kem: WebCryptoKey };
+export let phoneSigningKey: (keys: PhoneKeys) => SigningKey;
+
+/** The keys of a Host. The private keys cannot be read back: store the record before you open it. */
+export class HostKeys {
+  readonly identity: HostIdentity;
+  readonly #signing: SigningKey;
+  readonly #kem: WebCryptoKey;
+
+  static {
+    hostPrivateKeys = (keys) => ({ signing: keys.#signing, kem: keys.#kem });
   }
-  assertExactKeys(record, ['v', 'signingJwk'], 'PhoneIdentityKeyRecord');
-  if (record['v'] !== 1) {
-    throw new DirectChannelError('invalid_input', 'PhoneIdentityKeyRecord version must be 1');
+
+  private constructor(identity: HostIdentity, signing: SigningKey, kem: WebCryptoKey) {
+    this.identity = identity;
+    this.#signing = signing;
+    this.#kem = kem;
   }
-  const signingJwk = parsePrivateJwk(record['signingJwk'], 'signingJwk');
-  try {
-    const signing = await importEcdsaP256PrivateKeyJwk(signingJwk);
-    const signingPublicKey = await p256PublicJwkToBytes(signing.publicJwk);
-    const phoneIdBytes = await derivePhoneIdBytes(signingPublicKey);
-    return {
-      phoneId: encodeBase64Url(phoneIdBytes),
-      phoneIdBytes,
-      signingPublicKey,
-      signingPublicJwk: signing.publicJwk,
-      signingPrivateKey: signing.privateKey,
-    };
-  } catch (cause) {
-    if (cause instanceof DirectChannelError) throw cause;
-    throw new DirectChannelError('invalid_input', 'PhoneIdentityKeyRecord failed key validation', { cause });
+
+  static async generateRecord(): Promise<HostKeyRecord> {
+    return { v: 1, signingJwk: await generateEcdsaP256PrivateJwk(), kemJwk: await generateEcdhP256PrivateJwk() };
+  }
+
+  /** Imports the record and proves that each private key belongs to its public key. */
+  static async open(record: unknown): Promise<HostKeys> {
+    const fields = parseKeyRecord(record, ['v', 'signingJwk', 'kemJwk'], 'HostKeyRecord');
+    const signingJwk = parsePrivateJwk(fields['signingJwk'], 'signingJwk');
+    const kemJwk = parsePrivateJwk(fields['kemJwk'], 'kemJwk');
+    try {
+      const signing = await importEcdsaP256PrivateKeyJwk(signingJwk);
+      const kem = await importEcdhP256PrivateKeyJwk(kemJwk);
+      const identity = await HostIdentity.from(
+        await p256PublicJwkToBytes(signing.publicJwk),
+        await p256PublicJwkToBytes(kem.publicJwk),
+      );
+      return new HostKeys(identity, signing, kem.privateKey);
+    } catch (cause) {
+      if (cause instanceof DirectChannelError) throw cause;
+      throw new DirectChannelError('invalid_input', 'HostKeyRecord failed key validation', { cause });
+    }
+  }
+}
+
+/** The keys of a phone. The private key cannot be read back: store the record before you open it. */
+export class PhoneKeys {
+  readonly id: PhoneId;
+  readonly #public: Bytes;
+  readonly #signing: SigningKey;
+
+  static {
+    phoneSigningKey = (keys) => keys.#signing;
+  }
+
+  private constructor(id: PhoneId, publicKey: Bytes, signing: SigningKey) {
+    this.id = id;
+    this.#public = publicKey;
+    this.#signing = signing;
+  }
+
+  static async generateRecord(): Promise<PhoneKeyRecord> {
+    return { v: 1, signingJwk: await generateEcdsaP256PrivateJwk() };
+  }
+
+  /** Imports the record and proves that the private key belongs to its public key. */
+  static async open(record: unknown): Promise<PhoneKeys> {
+    const fields = parseKeyRecord(record, ['v', 'signingJwk'], 'PhoneKeyRecord');
+    const signingJwk = parsePrivateJwk(fields['signingJwk'], 'signingJwk');
+    try {
+      const signing = await importEcdsaP256PrivateKeyJwk(signingJwk);
+      const publicKey = copyBytes(await p256PublicJwkToBytes(signing.publicJwk));
+      return new PhoneKeys(await phoneIdOf(publicKey), publicKey, signing);
+    } catch (cause) {
+      if (cause instanceof DirectChannelError) throw cause;
+      throw new DirectChannelError('invalid_input', 'PhoneKeyRecord failed key validation', { cause });
+    }
+  }
+
+  /** 65 bytes, uncompressed SEC1. */
+  get signingKey(): Uint8Array {
+    return copyBytes(this.#public);
   }
 }
 

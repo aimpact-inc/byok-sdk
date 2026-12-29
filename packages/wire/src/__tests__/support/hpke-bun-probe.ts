@@ -7,11 +7,9 @@
 import * as dc from '@byok-sdk/wire/direct-channel';
 import { checkDirectChannelNegativeVectors } from './direct-channel-negative-vectors';
 import {
-  checkClientKeyStoreVectors,
   checkGoldenHandshakeAndFramingVectors,
   checkGoldenPairingVectors,
   checkPhoneIdentityVectors,
-  createMemoryKeyStore,
 } from './direct-channel-vectors';
 import { hpkeSealBase, importP256PublicKey } from '../../hpke';
 import {
@@ -42,7 +40,6 @@ const bunVersion = (globalThis as { Bun?: { version: string } }).Bun?.version;
 
 async function main(): Promise<void> {
   await checkPhoneIdentityVectors(dc);
-  await checkClientKeyStoreVectors(createMemoryKeyStore(), dc);
   await checkGoldenPairingVectors(dc);
   await checkGoldenHandshakeAndFramingVectors(dc);
   await checkDirectChannelNegativeVectors(dc);

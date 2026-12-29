@@ -2765,87 +2765,44 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire/crypto	verifyEcdsaP256	function	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire/crypto	verifyEd25519	function	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire/direct-channel	ClientConfirmMessage	interface	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	ClientDirectChannelSession	interface	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire/direct-channel	ClientHelloMessage	interface	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	ClientKeyStore	interface	wire	-	-	-	internal	-	-	-	-
+@byok-sdk/wire/direct-channel	ConfirmAnswer	type	wire	byok_wire::direct_channel::ConfirmAnswer	all	-	new shape	done	packages/wire/src/direct-channel/session.ts#ConfirmAnswer	-	A kind and the message to send, as an object. Rust gives JSON text.
 @byok-sdk/wire/direct-channel	DEFAULT_MAX_FRAMES_PER_KEY	const	wire	byok_wire::direct_channel::DEFAULT_MAX_FRAMES_PER_KEY	all	-	rename	-	-	-	proof: both equal 65536
-@byok-sdk/wire/direct-channel	DIRECT_CHANNEL_AEAD_TAG_BYTES	const	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	DIRECT_CHANNEL_ECDSA_SIGNATURE_BYTES	const	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	DIRECT_CHANNEL_FRAME_HEADER_BYTES	const	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	DIRECT_CHANNEL_ID_BYTES	const	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	DIRECT_CHANNEL_NONCE_BYTES	const	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	DIRECT_CHANNEL_P256_PUBLIC_KEY_BYTES	const	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	DIRECT_CHANNEL_PAIRING_SECRET_BYTES	const	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	DIRECT_CHANNEL_PROTOCOL_MAX_FRAMES_PER_KEY	const	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	DIRECT_CHANNEL_SESSION_ID_BYTES	const	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	DIRECT_CHANNEL_SUITE	const	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	DIRECT_CHANNEL_TRUST_MODES	const	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	DIRECT_CHANNEL_VERSION	const	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	DirectChannelDirection	type	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	DirectChannelError	class	wire	byok_wire::direct_channel::Error	all	-	new shape	open	-	-	14 reasons for 11 variants: extra invalid_public_key, pairing_commit_rejected, trust_verification_failed, revoked; no pairing_expired
+@byok-sdk/wire/direct-channel	DirectChannelError	class	wire	byok_wire::direct_channel::Error	all	-	new shape	done	packages/wire/src/direct-channel/errors.ts#DirectChannelError	-	The reasons of Rust and invalid_public_key, which Rust reports as invalid_input.
 @byok-sdk/wire/direct-channel	DirectChannelFailureReason	type	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	DirectChannelHandshakeMessage	type	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire/direct-channel	DirectChannelJsonObject	type	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire/direct-channel	DirectChannelJsonPrimitive	type	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire/direct-channel	DirectChannelJsonValue	type	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	DirectChannelRole	type	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	DirectChannelTrustMode	type	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	HostActivationFenceResult	type	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	HostDirectChannelSession	interface	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	HostPhoneLookupResult	type	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	HostStaticKeyRecord	interface	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	HostStaticKeys	interface	wire	byok_wire::direct_channel::HostKeys	all	-	new shape	open	-	aiphabee	Flat id, public keys and private keys; no HostIdentity (id, signing_key, kem_key) behind identity()
+@byok-sdk/wire/direct-channel	FenceResult	type	wire	byok_wire::direct_channel::FenceResult	all	-	new shape	done	packages/wire/src/direct-channel/session.ts#FenceResult	-	registered, revoked with revokedAtMs, or refused.
+@byok-sdk/wire/direct-channel	HelloAnswer	type	wire	byok_wire::direct_channel::HelloAnswer	all	-	new shape	done	packages/wire/src/direct-channel/session.ts#HelloAnswer	-	A kind and the message to send, as an object. Rust gives JSON text.
+@byok-sdk/wire/direct-channel	HostIdentity	class	wire	byok_wire::direct_channel::HostIdentity	all	-	new shape	done	packages/wire/src/direct-channel/keys.ts#HostIdentity	-	from, id, signingKey and kemKey.
+@byok-sdk/wire/direct-channel	HostKeyId	type	wire	byok_wire::direct_channel::HostKeyId	all	-	new shape	done	packages/wire/src/direct-channel/keys.ts#HostKeyId	-	A base64url string that only HostIdentity makes; the mark is only in the type. There is no as_bytes.
+@byok-sdk/wire/direct-channel	HostKeyRecord	interface	wire	-	-	-	internal	-	-	-	-
+@byok-sdk/wire/direct-channel	HostKeys	class	wire	byok_wire::direct_channel::HostKeys	all	-	new shape	done	packages/wire/src/direct-channel/keys.ts#HostKeys	aiphabee	open takes the stored record of two private JWKs, where Rust takes two private keys. It refuses equal keys and has identity.
+@byok-sdk/wire/direct-channel	HostSession	class	wire	byok_wire::direct_channel::HostSession	all	-	new shape	done	packages/wire/src/direct-channel/session.ts#HostSession	aiphabee	The steps of Rust in the same order, and receiveHello does no cryptography. The challenge is a property, messages are objects, receiveConfirm gives the id as a string, and sealJson and openJson are TypeScript only.
 @byok-sdk/wire/direct-channel	MAX_CHALLENGE_AGE_MS	const	wire	byok_wire::direct_channel::MAX_CHALLENGE_AGE_MS	all	-	rename	-	-	-	proof: both equal 30000
 @byok-sdk/wire/direct-channel	MAX_CLOCK_SKEW_MS	const	wire	byok_wire::direct_channel::MAX_CLOCK_SKEW_MS	all	-	rename	-	-	-	proof: both equal 300000
 @byok-sdk/wire/direct-channel	MAX_PLAINTEXT_BYTES	const	wire	byok_wire::direct_channel::MAX_PLAINTEXT_BYTES	all	-	rename	-	-	-	proof: both equal 2097152 (2 MiB)
 @byok-sdk/wire/direct-channel	MAX_WIRE_FRAME_BYTES	const	wire	byok_wire::direct_channel::MAX_WIRE_FRAME_BYTES	all	-	rename	-	-	aiphabee	proof: both equal 4194304 (4 MiB)
-@byok-sdk/wire/direct-channel	PairedHostRecord	interface	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	PairingCommitInput	interface	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	PairingCommitResult	type	wire	-	-	-	internal	-	-	-	-
+@byok-sdk/wire/direct-channel	PairedHost	class	wire	byok_wire::direct_channel::PairedHost	all	-	new shape	done	packages/wire/src/direct-channel/paired-host.ts#PairedHost	-	encode and decode keep the stored JSON of 0.57.1. A decoded record is checked: the id of the Host must match its keys.
 @byok-sdk/wire/direct-channel	PairingConfirmationMessage	interface	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire/direct-channel	PairingRequestMessage	interface	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	PeerTrustVerifier	interface	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	PeerTrustVerifyInput	interface	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	PeerTrustVerifyResult	type	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	PendingPairingState	interface	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	PhoneIdentityKeyRecord	interface	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	PhoneIdentityKeys	interface	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	QrPairingPayload	interface	wire	-	-	-	internal	-	-	-	-
+@byok-sdk/wire/direct-channel	PairingSecret	class	wire	byok_wire::direct_channel::PairingSecret	all	-	new shape	done	packages/wire/src/direct-channel/pairing.ts#PairingSecret	aiphabee	generate and fromBytes. copy and wipe are TypeScript only. The secret has no getter, so there is no as_bytes.
+@byok-sdk/wire/direct-channel	PendingPairing	class	wire	byok_wire::direct_channel::PendingPairing	all	-	new shape	done	packages/wire/src/direct-channel/pairing.ts#PendingPairing	-	start gives the request and the pending pairing; finish checks the confirmation and gives a PairedHost.
+@byok-sdk/wire/direct-channel	PhoneId	type	wire	byok_wire::direct_channel::PhoneId	all	-	new shape	done	packages/wire/src/direct-channel/keys.ts#PhoneId	aiphabee	A base64url string that the SDK makes from a key, or reads from a hello with receiveHello. There is no as_bytes and no of: PhoneKeys.id and Redemption.phoneId give the id.
+@byok-sdk/wire/direct-channel	PhoneKeyRecord	interface	wire	-	-	-	internal	-	-	-	-
+@byok-sdk/wire/direct-channel	PhoneKeys	class	wire	byok_wire::direct_channel::PhoneKeys	all	-	new shape	done	packages/wire/src/direct-channel/keys.ts#PhoneKeys	-	open takes the stored record of a private JWK, where Rust takes a private key.
+@byok-sdk/wire/direct-channel	PhoneSession	class	wire	byok_wire::direct_channel::PhoneSession	all	-	new shape	done	packages/wire/src/direct-channel/session.ts#PhoneSession	-	The steps of Rust in the same order. Messages are objects; state, sessionId, framesLeft, sealJson and openJson are TypeScript only.
+@byok-sdk/wire/direct-channel	PhoneStatus	type	wire	byok_wire::direct_channel::PhoneStatus	all	-	new shape	done	packages/wire/src/direct-channel/session.ts#PhoneStatus	-	unknown, active with signingKey, or revoked with revokedAtMs and an optional signingKey.
+@byok-sdk/wire/direct-channel	QrPayload	class	wire	byok_wire::direct_channel::QrPayload	all	-	new shape	done	packages/wire/src/direct-channel/pairing.ts#QrPayload	aiphabee	new, decode, toUri, hostUrl and host. wipe clears the secret at a known time, because JavaScript has no drop.
+@byok-sdk/wire/direct-channel	Redemption	class	wire	byok_wire::direct_channel::Redemption	all	-	new shape	done	packages/wire/src/direct-channel/pairing.ts#Redemption	-	The caller stores the phone and then calls confirm once. wipe clears the key of a refused commit.
 @byok-sdk/wire/direct-channel	RevocationNoticeMessage	interface	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire/direct-channel	ServerActivateMessage	interface	wire	-	-	-	internal	-	-	-	-
+@byok-sdk/wire/direct-channel	ServerAnswer	type	wire	byok_wire::direct_channel::ServerAnswer	all	-	new shape	done	packages/wire/src/direct-channel/session.ts#ServerAnswer	-	client_confirm with the message as an object, or revoked with revokedAtMs.
 @byok-sdk/wire/direct-channel	ServerChallengeMessage	interface	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire/direct-channel	ServerHelloMessage	interface	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	createClientDirectChannelSession	function	wire	byok_wire::direct_channel::PhoneSession::new	all	-	new shape	open	-	-	Same inputs, but the session has state, seq fields, sealJson and message objects; Rust PhoneSession takes and returns JSON text
-@byok-sdk/wire/direct-channel	createHostDirectChannelSession	function	wire	byok_wire::direct_channel::HostSession::new	all	-	new shape	open	-	aiphabee	Takes only hostKeys and makes the challenge later; Rust new takes keys and now and returns session and challenge
-@byok-sdk/wire/direct-channel	createPairingRequest	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	createQrPinnedPeerTrustVerifier	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	decodeQrPairingPayload	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	deriveFrameNonce	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	deriveHostKeyId	function	wire	byok_wire::direct_channel::HostKeyId	all	-	new shape	open	-	-	Function from two raw keys to a string; no HostKeyId type (as_bytes) that comes from HostIdentity
-@byok-sdk/wire/direct-channel	deriveHostKeyIdBytes	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	derivePhoneId	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	derivePhoneIdBytes	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	deriveQrPinnedTrustContextBytes	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	encodeQrPairingPayload	function	wire	byok_wire::direct_channel::QrPayload::to_uri	all	-	new shape	open	-	aiphabee	Loose fields with optional hostKeyId and trustMode; Rust QrPayload holds host_url, HostIdentity and PairingSecret
-@byok-sdk/wire/direct-channel	extractClaimedPhoneId	function	wire	byok_wire::direct_channel::PhoneId	all	-	new shape	open	-	aiphabee	Reads an id from a raw message as string or null; no PhoneId type (of, as_bytes); Rust receive_hello returns it
-@byok-sdk/wire/direct-channel	generateHostStaticKeyRecord	function	wire	byok_wire::direct_channel::HostKeys::new	all	-	new shape	open	-	aiphabee	Makes a JWK record; Rust HostKeys::new takes two private keys, refuses equal ones and returns HostKeys
-@byok-sdk/wire/direct-channel	generatePairingSecret	function	wire	byok_wire::direct_channel::PairingSecret::generate	all	-	new shape	open	-	aiphabee	Returns raw bytes; no PairingSecret type
-@byok-sdk/wire/direct-channel	generatePhoneIdentityKeyRecord	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	isDirectChannelError	function	wire	byok_wire::direct_channel::Error	all	-	new shape	open	-	aiphabee	Tests for the class whose reasons differ from Rust: 14 for 11, with no pairing_expired
-@byok-sdk/wire/direct-channel	loadPairedHostFromStore	function	wire	byok_wire::direct_channel::PairedHost	all	-	new shape	open	-	-	Reads a ClientKeyStore; Rust has no store here, PairedHost is a value read from JSON with host() and phone_id()
-@byok-sdk/wire/direct-channel	loadPhoneIdentityFromStore	function	wire	byok_wire::direct_channel::PhoneKeys	all	-	new shape	open	-	-	Reads a ClientKeyStore; Rust PhoneKeys::new takes the private key and gives id(), without a store
-@byok-sdk/wire/direct-channel	openHostStaticKeys	function	wire	byok_wire::direct_channel::HostKeys	all	-	new shape	open	-	aiphabee	Opens a JWK record to flat HostStaticKeys; Rust HostKeys has identity()
-@byok-sdk/wire/direct-channel	openPhoneIdentityKeys	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	p256BytesToPublicJwk	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	p256PublicJwkToBytes	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	parseHandshakeMessage	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	parsePairedHostRecord	function	wire	byok_wire::direct_channel::PairedHost	all	-	new shape	open	-	-	Flat record that does not check hostKeyId against the keys (only save and load do); no HostIdentity
-@byok-sdk/wire/direct-channel	redeemPairingRequest	function	wire	byok_wire::direct_channel::redeem	all	-	new shape	open	-	aiphabee	Commits through a commitPairing callback; Rust returns a Redemption, and the caller commits and then calls confirm
-@byok-sdk/wire/direct-channel	savePairedHostToStore	function	wire	byok_wire::direct_channel::PairedHost	all	-	new shape	open	-	-	Writes a ClientKeyStore; Rust has no store here, PairedHost is a value written to JSON
-@byok-sdk/wire/direct-channel	savePhoneIdentityToStore	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	validateP256PublicKey	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	verifyPairingConfirmation	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/direct-channel	verifyRevocationNotice	function	wire	-	-	-	internal	-	-	-	-
+@byok-sdk/wire/direct-channel	isDirectChannelError	function	wire	byok_wire::direct_channel::Error	all	-	new shape	done	packages/wire/src/direct-channel/errors.ts#isDirectChannelError	aiphabee	Tests an error, and its reason when one is given. Rust matches on the enum.
+@byok-sdk/wire/direct-channel	redeem	function	wire	byok_wire::direct_channel::redeem	all	-	new shape	done	packages/wire/src/direct-channel/pairing.ts#redeem	aiphabee	Writes nothing and throws pairing_expired or pairing_invalid. Takes one object where Rust takes arguments.
 @byok-sdk/wire/sealed-payload	KemRecipient	interface	wire	byok_wire::sealed::KemRecipient	all	-	new shape	done	packages/wire/src/sealed-payload/scope-key.ts#KemRecipient	-	member id, KEM key and epoch, so a MemberBundle fits
 @byok-sdk/wire/sealed-payload	MemberBundle	interface	wire	byok_wire::member::MemberBundle	all	-	new shape	done	packages/wire/src/sealed-payload/member-bundle.ts#MemberBundle	-	Only parseMemberBundle and MemberKeys.bundle make one, after the id and the KEM signature are verified. The mark is only in the type, so its JSON is the wire form.
 @byok-sdk/wire/sealed-payload	MemberChain	class	wire	byok_wire::member::MemberChain	all	-	new shape	done	packages/wire/src/sealed-payload/member-chain-walk.ts#MemberChain	-	empty, fromAnchor, apply, append, head, hashAt, member, members, scope, scopeAt, lostReaderSince and recipients. Has no limit of 65,536 bytes per entry or 16,384 entries. scopeIds and scopeHistory are TypeScript only.
@@ -3892,14 +3849,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	function	store	byok_store::testing::relax	all	testing	Rust only	-	-	-	not in TypeScript
 -	-	function	store	byok_store::testing::stop_at_commit	all	testing	Rust only	-	-	-	not in TypeScript
 -	-	function	store	byok_store::testing::stop_at_write	all	testing	Rust only	-	-	-	not in TypeScript
--	-	enum	wire	byok_wire::direct_channel::ConfirmAnswer	all	-	Rust only	-	-	-	#3609
--	-	enum	wire	byok_wire::direct_channel::FenceResult	all	-	Rust only	-	-	-	#3609
--	-	enum	wire	byok_wire::direct_channel::HelloAnswer	all	-	Rust only	-	-	-	#3609
--	-	struct	wire	byok_wire::direct_channel::HostIdentity	all	-	Rust only	-	-	-	#3609
--	-	struct	wire	byok_wire::direct_channel::PendingPairing	all	-	Rust only	-	-	-	#3609
--	-	enum	wire	byok_wire::direct_channel::PhoneStatus	all	-	Rust only	-	-	-	#3609
--	-	struct	wire	byok_wire::direct_channel::Redemption	all	-	Rust only	-	-	-	#3609
--	-	enum	wire	byok_wire::direct_channel::ServerAnswer	all	-	Rust only	-	-	-	#3609
 -	-	struct	wire	byok_wire::direct_channel::SessionId	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::hpke::HpkeError	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::hpke::P256PrivateKey	all	-	Rust only	-	-	-	#3609

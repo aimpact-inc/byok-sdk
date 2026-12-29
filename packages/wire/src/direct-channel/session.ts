@@ -4,8 +4,6 @@ import { deriveEcdhP256Bits, generateEcdhP256EphemeralRaw, hkdfSha256, type WebC
 import {
   assertExactKeys,
   concatBytes,
-  constantTimeEqual,
-  copyBytes,
   decodeBase64Url,
   decodeUtf8Fatal,
   encodeBase64Url,
@@ -23,27 +21,30 @@ import {
   DIRECT_CHANNEL_PROTOCOL_MAX_FRAMES_PER_KEY,
   FramedTransportEngine,
 } from './framing.js';
-import { parsePairedHostRecord, type PairedHostRecord } from './key-store.js';
 import {
   DIRECT_CHANNEL_ECDSA_SIGNATURE_BYTES,
   DIRECT_CHANNEL_ID_BYTES,
   DIRECT_CHANNEL_P256_PUBLIC_KEY_BYTES,
-  derivePhoneId,
+  hostPrivateKeys,
+  idBytes,
+  phoneIdOf,
+  phoneSigningKey,
   signP256Raw,
   validateP256PublicKey,
   verifyP256Raw,
-  type HostStaticKeys,
-  type PhoneIdentityKeys,
+  type HostIdentity,
+  type HostKeys,
+  type PhoneId,
+  type PhoneKeys,
 } from './keys.js';
+import type { PairedHost } from './paired-host.js';
 import {
   DIRECT_CHANNEL_SUITE,
+  DIRECT_CHANNEL_TRUST_MODE,
   DIRECT_CHANNEL_VERSION,
   assertSupportedTrustMode,
-  createQrPinnedPeerTrustVerifier,
-  deriveQrPinnedTrustContextBytes,
-  validateTrustContextBytes,
+  trustContext,
   type DirectChannelTrustMode,
-  type PeerTrustVerifier,
 } from './trust.js';
 
 export const DIRECT_CHANNEL_SESSION_ID_BYTES = 16;
@@ -136,106 +137,6 @@ export type DirectChannelHandshakeMessage =
   | ClientConfirmMessage
   | ServerActivateMessage
   | RevocationNoticeMessage;
-
-export type HostPhoneLookupResult =
-  | { readonly status: 'active'; readonly phoneSignPublicKey: Uint8Array }
-  | { readonly status: 'revoked'; readonly phoneSignPublicKey?: Uint8Array; readonly revokedAtMs: number }
-  | { readonly status: 'unknown' };
-
-export type HostActivationFenceResult =
-  | { readonly allowed: true }
-  | { readonly allowed: false; readonly revokedAtMs?: number };
-
-export interface HostDirectChannelSession {
-  readonly state: 'awaiting_client_hello' | 'awaiting_client_confirm' | 'active' | 'closed';
-  readonly sessionId: string | null;
-  readonly phoneId: string | null;
-  readonly sendSeq: number;
-  readonly recvSeq: number;
-  readonly maxFramesPerKey: number;
-  createChallenge(nowMs: number): ServerChallengeMessage;
-  acceptClientHello(input: {
-    readonly clientHello: unknown;
-    readonly nowMs: number;
-    readonly maxChallengeAgeMs?: number;
-    readonly maxFramesPerKey?: number;
-    readonly lookupPhone: (phoneId: string) => Promise<HostPhoneLookupResult>;
-    readonly trustVerifier?: PeerTrustVerifier;
-  }): Promise<
-    | {
-        readonly ok: true;
-        readonly kind: 'server_hello';
-        readonly serverHello: ServerHelloMessage;
-        readonly phoneId: string;
-        readonly sessionId: string;
-      }
-    | {
-        readonly ok: true;
-        readonly kind: 'revocation_notice';
-        readonly notice: RevocationNoticeMessage;
-        readonly phoneId: string;
-      }
-    | { readonly ok: false; readonly reason: 'handshake_rejected' }
-  >;
-  acceptClientConfirm(input: {
-    readonly clientConfirm: unknown;
-    readonly registerAndCheckFence: (info: {
-      readonly sessionId: string;
-      readonly phoneId: string;
-    }) => Promise<HostActivationFenceResult>;
-  }): Promise<
-    | { readonly ok: true; readonly kind: 'activated'; readonly serverActivate: ServerActivateMessage }
-    | { readonly ok: true; readonly kind: 'revocation_notice'; readonly notice: RevocationNoticeMessage }
-    | { readonly ok: false; readonly reason: 'handshake_rejected' }
-  >;
-  issueRevocationNotice(revokedAtMs: number): Promise<RevocationNoticeMessage>;
-  sealFrame(plaintext: Uint8Array): Promise<Uint8Array>;
-  sealJson(value: unknown): Promise<Uint8Array>;
-  openFrame(wireFrame: Uint8Array): Promise<Uint8Array>;
-  openJson<T = unknown>(wireFrame: Uint8Array): Promise<T>;
-  close(): void;
-}
-
-export interface ClientDirectChannelSession {
-  readonly state:
-    | 'awaiting_challenge'
-    | 'awaiting_server_hello'
-    | 'awaiting_activation'
-    | 'active'
-    | 'revoked'
-    | 'closed';
-  readonly sessionId: string | null;
-  readonly sendSeq: number;
-  readonly recvSeq: number;
-  readonly maxFramesPerKey: number;
-  acceptChallenge(input: {
-    readonly challenge: unknown;
-    readonly trustVerifier?: PeerTrustVerifier;
-    readonly includePhoneSignPublicKey?: boolean;
-  }): Promise<ClientHelloMessage>;
-  acceptServerMessage(message: unknown): Promise<
-    | { readonly kind: 'client_confirm'; readonly clientConfirm: ClientConfirmMessage }
-    | { readonly kind: 'revoked'; readonly notice: RevocationNoticeMessage }
-  >;
-  acceptActivation(serverActivate: unknown): Promise<void>;
-  verifySessionRevocationNotice(notice: unknown): Promise<RevocationNoticeMessage>;
-  sealFrame(plaintext: Uint8Array): Promise<Uint8Array>;
-  sealJson(value: unknown): Promise<Uint8Array>;
-  openFrame(wireFrame: Uint8Array): Promise<Uint8Array>;
-  openJson<T = unknown>(wireFrame: Uint8Array): Promise<T>;
-  close(): void;
-}
-
-/**
- * Extracts and syntax-validates a claimed `phoneId` (43-char base64url) from an untrusted
- * message without touching WebCrypto or any store, for pre-crypto admission rate limiting.
- */
-export function extractClaimedPhoneId(rawMessage: unknown): string | null {
-  if (!isPlainObject(rawMessage)) return null;
-  const candidate = rawMessage['phoneId'];
-  if (typeof candidate !== 'string' || !ID_STRING_PATTERN.test(candidate)) return null;
-  return candidate;
-}
 
 function parseMaxFramesPerKey(value: unknown): number {
   if (
@@ -500,27 +401,27 @@ export function parseHandshakeMessage(raw: unknown): DirectChannelHandshakeMessa
   }
 }
 
-function buildClientHelloTranscript(params: {
-  readonly trustMode: DirectChannelTrustMode;
-  readonly trustContextBytes: Uint8Array;
-  readonly hostKeyIdBytes: Uint8Array;
-  readonly phoneIdBytes: Uint8Array;
-  readonly serverNonceBytes: Uint8Array;
-  readonly clientNonceBytes: Uint8Array;
-  readonly phoneEphPub: Uint8Array;
-}): Bytes {
-  return concatBytes(
+/** The bytes that the phone signs. */
+async function helloTranscript(
+  host: HostIdentity,
+  phoneKey: Uint8Array,
+  nonces: Nonces,
+  phoneEphPub: Uint8Array,
+): Promise<{ readonly trust: Bytes; readonly transcript: Bytes }> {
+  const trust = await trustContext(host, phoneKey);
+  const transcript = concatBytes(
     utf8(CLIENT_HELLO_DOMAIN),
     Uint8Array.of(DIRECT_CHANNEL_VERSION),
     lenPrefixed(utf8(DIRECT_CHANNEL_SUITE)),
-    lenPrefixed(utf8(params.trustMode)),
-    lenPrefixed(params.trustContextBytes),
-    params.hostKeyIdBytes,
-    params.phoneIdBytes,
-    params.serverNonceBytes,
-    params.clientNonceBytes,
-    params.phoneEphPub,
+    lenPrefixed(utf8(DIRECT_CHANNEL_TRUST_MODE)),
+    lenPrefixed(trust),
+    idBytes(host.id),
+    idBytes(await phoneIdOf(phoneKey)),
+    nonces.server,
+    nonces.client,
+    phoneEphPub,
   );
+  return { trust, transcript };
 }
 
 function buildFullTranscript(params: {
@@ -562,13 +463,12 @@ function wipeSessionSecrets(secrets: SessionSecrets): void {
 /** @internal Exported for golden vector tests only. */
 export async function deriveHandshakeSecrets(params: {
   readonly dh: Uint8Array;
-  readonly trustMode: DirectChannelTrustMode;
   readonly trustContextBytes: Uint8Array;
   readonly fullTranscript: Uint8Array;
 }): Promise<SessionSecrets> {
   const transcriptHash = (await sha256(params.fullTranscript)) as Bytes;
   const trustContextHash = await sha256(params.trustContextBytes);
-  const modeBytes = utf8(params.trustMode);
+  const modeBytes = utf8(DIRECT_CHANNEL_TRUST_MODE);
   const kdfSalt = await sha256(
     concatBytes(utf8(KDF_SALT_DOMAIN), lenPrefixed(modeBytes), lenPrefixed(params.trustContextBytes), transcriptHash),
   );
@@ -610,1116 +510,700 @@ export async function deriveHandshakeSecrets(params: {
   };
 }
 
-function buildRevocationSigningInput(params: {
-  readonly hostKeyIdBytes: Uint8Array;
-  readonly phoneIdBytes: Uint8Array;
-  readonly revokedAtMs: number;
-  readonly binding:
-    | { readonly kind: 'handshake'; readonly serverNonceBytes: Uint8Array; readonly clientNonceBytes: Uint8Array }
-    | { readonly kind: 'session'; readonly sessionIdBytes: Uint8Array };
-}): Bytes {
-  if (params.binding.kind === 'handshake') {
-    return concatBytes(
-      utf8(REVOKE_HANDSHAKE_DOMAIN),
-      params.hostKeyIdBytes,
-      params.phoneIdBytes,
-      params.binding.serverNonceBytes,
-      params.binding.clientNonceBytes,
-      u64be(params.revokedAtMs),
-    );
-  }
+interface Nonces {
+  readonly server: Bytes;
+  readonly client: Bytes;
+}
+
+/** What a revocation notice is bound to. */
+type NoticeBinding =
+  | { readonly kind: 'handshake'; readonly nonces: Nonces }
+  | { readonly kind: 'session'; readonly sessionId: Bytes };
+
+function noticeSigningInput(host: HostIdentity, phoneId: PhoneId, binding: NoticeBinding, revokedAtMs: number): Bytes {
+  const bound = binding.kind === 'handshake'
+    ? concatBytes(binding.nonces.server, binding.nonces.client)
+    : binding.sessionId;
   return concatBytes(
-    utf8(REVOKE_SESSION_DOMAIN),
-    params.hostKeyIdBytes,
-    params.phoneIdBytes,
-    params.binding.sessionIdBytes,
-    u64be(params.revokedAtMs),
+    utf8(binding.kind === 'handshake' ? REVOKE_HANDSHAKE_DOMAIN : REVOKE_SESSION_DOMAIN),
+    idBytes(host.id),
+    idBytes(phoneId),
+    bound,
+    u64be(revokedAtMs),
   );
 }
 
-/**
- * Verifies a Host-authenticated `RevocationNoticeMessage` against the pinned Host signing key
- * and the caller's exact expected handshake nonces or session ID.
- */
-export async function verifyRevocationNotice(input: {
-  readonly notice: unknown;
-  readonly hostSignPublicKey: Uint8Array;
-  readonly hostKeyId: string;
-  readonly phoneId: string;
-  readonly expectedBinding:
-    | { readonly kind: 'handshake'; readonly serverNonce: string; readonly clientNonce: string }
-    | { readonly kind: 'session'; readonly sessionId: string };
-}): Promise<RevocationNoticeMessage> {
-  const hostSignPoint = await validateP256PublicKey(input.hostSignPublicKey);
-  const parsed = parseRevocationNotice(input.notice);
-  if (parsed.hostKeyId !== input.hostKeyId || parsed.phoneId !== input.phoneId) {
-    throw new DirectChannelError('handshake_rejected', 'Revocation notice identity mismatch');
-  }
-  if (parsed.bindingKind !== input.expectedBinding.kind) {
-    throw new DirectChannelError('handshake_rejected', 'Revocation notice binding kind mismatch');
-  }
-  const hostKeyIdBytes = decodeBase64Url(parsed.hostKeyId, 'hostKeyId', DIRECT_CHANNEL_ID_BYTES);
-  const phoneIdBytes = decodeBase64Url(parsed.phoneId, 'phoneId', DIRECT_CHANNEL_ID_BYTES);
-  const sigBytes = decodeBase64Url(parsed.hostRevocationSig, 'hostRevocationSig', DIRECT_CHANNEL_ECDSA_SIGNATURE_BYTES);
+async function revocationNotice(
+  keys: HostKeys,
+  phoneId: PhoneId,
+  binding: NoticeBinding,
+  revokedAtMs: number,
+): Promise<RevocationNoticeMessage> {
+  const { signing } = hostPrivateKeys(keys);
+  const signature = await signP256Raw(
+    signing.publicJwk,
+    signing.privateKey,
+    noticeSigningInput(keys.identity, phoneId, binding, revokedAtMs),
+  );
+  const notice = {
+    type: 'revocation_notice',
+    v: DIRECT_CHANNEL_VERSION,
+    hostKeyId: keys.identity.id,
+    phoneId,
+  } as const;
+  const hostRevocationSig = encodeBase64Url(signature);
+  return binding.kind === 'handshake'
+    ? {
+        ...notice,
+        bindingKind: 'handshake',
+        serverNonce: encodeBase64Url(binding.nonces.server),
+        clientNonce: encodeBase64Url(binding.nonces.client),
+        revokedAtMs,
+        hostRevocationSig,
+      }
+    : { ...notice, bindingKind: 'session', sessionId: encodeBase64Url(binding.sessionId), revokedAtMs, hostRevocationSig };
+}
 
-  let signingInput: Bytes;
-  if (input.expectedBinding.kind === 'handshake') {
-    if (
-      parsed.serverNonce !== input.expectedBinding.serverNonce
-      || parsed.clientNonce !== input.expectedBinding.clientNonce
-    ) {
-      throw new DirectChannelError('handshake_rejected', 'Revocation notice handshake nonce mismatch');
-    }
-    signingInput = buildRevocationSigningInput({
-      hostKeyIdBytes,
-      phoneIdBytes,
-      revokedAtMs: parsed.revokedAtMs,
-      binding: {
-        kind: 'handshake',
-        serverNonceBytes: decodeBase64Url(parsed.serverNonce, 'serverNonce', 32),
-        clientNonceBytes: decodeBase64Url(parsed.clientNonce, 'clientNonce', 32),
-      },
-    });
-  } else {
-    if (parsed.sessionId !== input.expectedBinding.sessionId) {
-      throw new DirectChannelError('handshake_rejected', 'Revocation notice sessionId mismatch');
-    }
-    signingInput = buildRevocationSigningInput({
-      hostKeyIdBytes,
-      phoneIdBytes,
-      revokedAtMs: parsed.revokedAtMs,
-      binding: {
-        kind: 'session',
-        sessionIdBytes: decodeBase64Url(parsed.sessionId, 'sessionId', DIRECT_CHANNEL_SESSION_ID_BYTES),
-      },
-    });
+/** Returns the time of the revocation if the notice is signed by `host` for exactly `expected`. */
+async function checkedNotice(
+  notice: RevocationNoticeMessage,
+  host: HostIdentity,
+  phoneId: PhoneId,
+  expected: NoticeBinding,
+): Promise<number> {
+  const bound = expected.kind === 'handshake'
+    ? notice.bindingKind === 'handshake'
+      && notice.serverNonce === encodeBase64Url(expected.nonces.server)
+      && notice.clientNonce === encodeBase64Url(expected.nonces.client)
+    : notice.bindingKind === 'session' && notice.sessionId === encodeBase64Url(expected.sessionId);
+  if (!bound || notice.hostKeyId !== host.id || notice.phoneId !== phoneId) {
+    throw new DirectChannelError('handshake_rejected', 'Revocation notice is for another handshake, session, Host or phone');
   }
-
-  const ok = await verifyP256Raw(hostSignPoint, sigBytes, signingInput);
-  if (!ok) {
+  const signature = decodeBase64Url(notice.hostRevocationSig, 'hostRevocationSig', DIRECT_CHANNEL_ECDSA_SIGNATURE_BYTES);
+  const signed = noticeSigningInput(host, phoneId, expected, notice.revokedAtMs);
+  if (!(await verifyP256Raw(host.signingKey, signature, signed))) {
     throw new DirectChannelError('handshake_rejected', 'Revocation notice Host signature failed verification');
   }
-  return parsed;
+  return notice.revokedAtMs;
 }
 
-/** @internal Deterministic randomness override for golden vector tests only. */
-export interface HostSessionRandomnessOverride {
-  readonly serverNonce?: Uint8Array;
-  readonly hostEph?: { readonly privateKey: WebCryptoKey; readonly publicKey: Uint8Array };
-  readonly sessionId?: Uint8Array;
+/** The keys of a session that is not open yet. */
+interface Handshake {
+  readonly phoneId: PhoneId;
+  readonly sessionId: Bytes;
+  readonly nonces: Nonces;
+  readonly maxFramesPerKey: number;
+  readonly secrets: SessionSecrets;
 }
 
-/** @internal Deterministic randomness override for golden vector tests only. */
-export interface ClientSessionRandomnessOverride {
-  readonly phoneEph?: { readonly privateKey: WebCryptoKey; readonly publicKey: Uint8Array };
-  readonly clientNonce?: Uint8Array;
+async function sessionSecrets(
+  ours: WebCryptoKey,
+  theirs: Uint8Array,
+  trustContextBytes: Bytes,
+  fullTranscript: Bytes,
+): Promise<SessionSecrets> {
+  const dh = await deriveEcdhP256Bits(ours, await importP256PublicKey(theirs));
+  try {
+    return await deriveHandshakeSecrets({ dh, trustContextBytes, fullTranscript });
+  } finally {
+    dh.fill(0);
+  }
 }
 
-/** @internal Used by golden vector tests only. Production always uses `createHostDirectChannelSession`. */
-export function createHostDirectChannelSessionWithRandomness(
-  input: { readonly hostKeys: HostStaticKeys },
-  randomness?: HostSessionRandomnessOverride,
-): HostDirectChannelSession {
-  const { hostKeys } = input;
-  let state: 'awaiting_client_hello' | 'awaiting_client_confirm' | 'active' | 'closed' = 'awaiting_client_hello';
-  let issuedChallenge: ServerChallengeMessage | undefined;
-  let issuedChallengeNonce: Bytes | undefined;
-  let pendingState:
-    | {
-        readonly sessionId: string;
-        readonly sessionIdBytes: Bytes;
-        readonly phoneId: string;
-        readonly phoneIdBytes: Bytes;
-        readonly serverNonceBytes: Bytes;
-        readonly clientNonceBytes: Bytes;
-        readonly transcriptHash: Bytes;
-        readonly clientConfirmKey: Bytes;
-        readonly hostActivateKey: Bytes;
-        readonly phoneToHostKey: Bytes;
-        readonly hostToPhoneKey: Bytes;
-        readonly phoneToHostIvPrefix: Bytes;
-        readonly hostToPhoneIvPrefix: Bytes;
-        readonly maxFramesPerKey: number;
-      }
-    | undefined;
-  let engine: FramedTransportEngine | undefined;
-  let activePhoneId: string | null = null;
-  let activePhoneIdBytes: Bytes | undefined;
-  let activeSessionId: string | null = null;
-  let activeSessionIdBytes: Bytes | undefined;
-  let activeMaxFrames = 0;
+function openTransport(role: 'host' | 'phone', { sessionId, secrets, maxFramesPerKey }: Handshake): FramedTransportEngine {
+  const toHost = { key: secrets.phoneToHostKey, prefix: secrets.phoneToHostIvPrefix, direction: 'phone-to-host' } as const;
+  const toPhone = { key: secrets.hostToPhoneKey, prefix: secrets.hostToPhoneIvPrefix, direction: 'host-to-phone' } as const;
+  const [send, recv] = role === 'host' ? [toPhone, toHost] : [toHost, toPhone];
+  return new FramedTransportEngine({
+    sessionIdBytes: sessionId,
+    sendDirection: send.direction,
+    recvDirection: recv.direction,
+    sendKey: send.key,
+    sendIvPrefix: send.prefix,
+    recvKey: recv.key,
+    recvIvPrefix: recv.prefix,
+    maxFramesPerKey,
+  });
+}
 
-  const wipePending = (): void => {
-    if (!pendingState) return;
-    pendingState.clientConfirmKey.fill(0);
-    pendingState.hostActivateKey.fill(0);
-    pendingState.phoneToHostKey.fill(0);
-    pendingState.hostToPhoneKey.fill(0);
-    pendingState.phoneToHostIvPrefix.fill(0);
-    pendingState.hostToPhoneIvPrefix.fill(0);
-    pendingState = undefined;
-  };
+async function openJsonFrame<T>(transport: FramedTransportEngine, wireFrame: Uint8Array): Promise<T> {
+  const text = decodeUtf8Fatal(await transport.openFrame(wireFrame), 'frameJson');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (cause) {
+    throw new DirectChannelError('invalid_input', 'Frame payload is not valid JSON', { cause });
+  }
+  return sanitizeJsonValue(parsed, 'frameJson') as T;
+}
 
-  const closeAll = (): void => {
-    state = 'closed';
-    wipePending();
-    engine?.close();
-    engine = undefined;
-  };
+function requireTime(value: number, label: string): void {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new DirectChannelError('invalid_input', `${label} must be a non-negative safe integer`);
+  }
+}
 
-  const issueHandshakeRevocation = async (
-    phoneId: string,
-    phoneIdBytes: Uint8Array,
-    serverNonceBytes: Uint8Array,
-    clientNonceBytes: Uint8Array,
-    revokedAtMs: number,
-  ): Promise<RevocationNoticeMessage> => {
-    const sig = await signP256Raw(
-      hostKeys.signingPublicJwk,
-      hostKeys.signingPrivateKey,
-      buildRevocationSigningInput({
-        hostKeyIdBytes: hostKeys.hostKeyIdBytes,
-        phoneIdBytes,
-        revokedAtMs,
-        binding: { kind: 'handshake', serverNonceBytes, clientNonceBytes },
-      }),
-    );
-    return {
-      type: 'revocation_notice',
+/** What the store of the Host says about a phone. */
+export type PhoneStatus =
+  | { readonly status: 'unknown' }
+  | { readonly status: 'active'; readonly signingKey: Uint8Array }
+  /** Without a key, the one that the phone sends is used if it hashes to the phone id. */
+  | { readonly status: 'revoked'; readonly signingKey?: Uint8Array; readonly revokedAtMs: number };
+
+/** The message to send back for a client hello. */
+export type HelloAnswer =
+  | { readonly kind: 'server_hello'; readonly message: ServerHelloMessage }
+  /** The phone proved its key but is revoked. The session is closed. */
+  | { readonly kind: 'revocation_notice'; readonly message: RevocationNoticeMessage };
+
+/** The outcome of the step in which the caller registers the session and checks the revocation of the phone. */
+export type FenceResult =
+  | { readonly status: 'registered' }
+  /** The phone was revoked after the lookup. */
+  | { readonly status: 'revoked'; readonly revokedAtMs: number }
+  | { readonly status: 'refused' };
+
+/** The message to send back for a client confirm. */
+export type ConfirmAnswer =
+  | { readonly kind: 'server_activate'; readonly message: ServerActivateMessage }
+  /** The phone is revoked. The session is closed. */
+  | { readonly kind: 'revocation_notice'; readonly message: RevocationNoticeMessage };
+
+type HostState =
+  | { readonly name: 'awaiting_hello'; readonly serverNonce: Bytes; readonly issuedAtMs: number }
+  | { readonly name: 'awaiting_lookup'; readonly serverNonce: Bytes; readonly hello: ClientHelloMessage }
+  | { readonly name: 'awaiting_confirm'; readonly handshake: Handshake }
+  /** The phone has the keys. Nothing is sent before the caller has registered the session. */
+  | { readonly name: 'awaiting_registration'; readonly handshake: Handshake }
+  /** A step awaits. Closing, revoking or another step replaces this state, and the step then fails. */
+  | { readonly name: 'busy'; readonly handshake: Handshake | undefined }
+  | { readonly name: 'active'; readonly phoneId: PhoneId; readonly sessionId: Bytes; readonly transport: FramedTransportEngine }
+  | { readonly name: 'closed' };
+
+function wipeHostState(state: HostState): void {
+  if ('handshake' in state && state.handshake !== undefined) wipeSessionSecrets(state.handshake.secrets);
+  if (state.name === 'active') state.transport.close();
+}
+
+/** One text for each refusal: an unknown phone and a revoked phone without a valid signature look the same. */
+function hostRejection(cause?: unknown): DirectChannelError {
+  return new DirectChannelError('handshake_rejected', 'The handshake was rejected', { cause });
+}
+
+/**
+ * The Host side of one connection.
+ *
+ * The order is `new`, `receiveHello`, `answerHello`, `receiveConfirm`, `activate`. A step out of
+ * order or a rejected message closes the session, and a closed session stays closed.
+ */
+export class HostSession {
+  /** The first message to send. */
+  readonly challenge: ServerChallengeMessage;
+  readonly #keys: HostKeys;
+  #state: HostState;
+
+  constructor(keys: HostKeys, nowMs: number) {
+    requireTime(nowMs, 'nowMs');
+    const serverNonce = randomBytes(32) as Bytes;
+    this.#keys = keys;
+    this.#state = { name: 'awaiting_hello', serverNonce, issuedAtMs: nowMs };
+    this.challenge = {
+      type: 'server_challenge',
       v: DIRECT_CHANNEL_VERSION,
-      hostKeyId: hostKeys.hostKeyId,
-      phoneId,
-      bindingKind: 'handshake',
-      serverNonce: encodeBase64Url(serverNonceBytes),
-      clientNonce: encodeBase64Url(clientNonceBytes),
-      revokedAtMs,
-      hostRevocationSig: encodeBase64Url(sig),
+      suite: DIRECT_CHANNEL_SUITE,
+      hostKeyId: keys.identity.id,
+      serverNonce: encodeBase64Url(serverNonce),
+      issuedAtMs: nowMs,
     };
-  };
+  }
 
-  return {
-    get state() {
-      return state;
-    },
-    get sessionId() {
-      return activeSessionId;
-    },
-    get phoneId() {
-      return activePhoneId;
-    },
-    get sendSeq() {
-      return engine?.sendSeq ?? 0;
-    },
-    get recvSeq() {
-      return engine?.recvSeq ?? 0;
-    },
-    get maxFramesPerKey() {
-      return activeMaxFrames;
-    },
+  /**
+   * Returns the phone that the message claims to come from, for the rate limit and the lookup.
+   * Nothing is proven yet, and no key was used.
+   */
+  receiveHello(message: unknown, nowMs: number): PhoneId {
+    requireTime(nowMs, 'nowMs');
+    const { serverNonce, issuedAtMs } = this.#take('awaiting_hello');
+    try {
+      const hello = parseClientHello(message);
+      const age = nowMs - issuedAtMs;
+      if (hello.hostKeyId !== this.#keys.identity.id || age < 0 || age > MAX_CHALLENGE_AGE_MS) throw hostRejection();
+      this.#state = { name: 'awaiting_lookup', serverNonce, hello };
+      return hello.phoneId as PhoneId;
+    } catch (cause) {
+      this.close();
+      throw hostRejection(cause);
+    }
+  }
 
-    createChallenge(nowMs: number): ServerChallengeMessage {
-      if (state !== 'awaiting_client_hello' || issuedChallenge !== undefined) {
-        throw new DirectChannelError('invalid_input', 'Challenge has already been created or session is no longer awaiting hello');
-      }
-      if (!Number.isSafeInteger(nowMs) || nowMs < 0) {
-        throw new DirectChannelError('invalid_input', 'nowMs must be a non-negative safe integer');
-      }
-      const nonce = randomness?.serverNonce ? copyBytes(randomness.serverNonce) : randomBytes(32);
-      if (nonce.byteLength !== 32) {
-        throw new DirectChannelError('invalid_input', 'serverNonce must be 32 bytes');
-      }
-      issuedChallengeNonce = nonce;
-      issuedChallenge = {
-        type: 'server_challenge',
-        v: DIRECT_CHANNEL_VERSION,
-        suite: DIRECT_CHANNEL_SUITE,
-        hostKeyId: hostKeys.hostKeyId,
-        serverNonce: encodeBase64Url(nonce),
-        issuedAtMs: nowMs,
-      };
-      return issuedChallenge;
-    },
-
-    async acceptClientHello(helloInput) {
-      const maxChallengeAgeMs = helloInput.maxChallengeAgeMs ?? MAX_CHALLENGE_AGE_MS;
-      const maxFramesPerKey = parseMaxFramesPerKey(
-        helloInput.maxFramesPerKey ?? DEFAULT_MAX_FRAMES_PER_KEY,
+  /** Checks the proof of the phone against the key that the lookup found. */
+  async answerHello(phone: PhoneStatus, maxFramesPerKey: number = DEFAULT_MAX_FRAMES_PER_KEY): Promise<HelloAnswer> {
+    parseMaxFramesPerKey(maxFramesPerKey);
+    if (phone.status === 'revoked') requireTime(phone.revokedAtMs, 'revokedAtMs');
+    return this.#step<'awaiting_lookup', HelloAnswer>('awaiting_lookup', async ({ serverNonce, hello }) => {
+      if (phone.status === 'unknown') throw hostRejection();
+      const phoneId = hello.phoneId as PhoneId;
+      const host = this.#keys.identity;
+      const claimed = phone.status === 'revoked' && phone.signingKey === undefined && hello.phoneSignPublicKey !== undefined
+        ? decodeBase64Url(hello.phoneSignPublicKey, 'phoneSignPublicKey', DIRECT_CHANNEL_P256_PUBLIC_KEY_BYTES)
+        : phone.signingKey;
+      if (claimed === undefined) throw hostRejection();
+      const phoneKey = await validateP256PublicKey(claimed);
+      const phoneEphPub = await validateP256PublicKey(
+        decodeBase64Url(hello.phoneEphPub, 'phoneEphPub', DIRECT_CHANNEL_P256_PUBLIC_KEY_BYTES),
       );
-      if (!Number.isSafeInteger(helloInput.nowMs) || helloInput.nowMs < 0) {
-        throw new DirectChannelError('invalid_input', 'nowMs must be a non-negative safe integer');
+      const nonces: Nonces = { server: serverNonce, client: decodeBase64Url(hello.clientNonce, 'clientNonce', 32) };
+      const { trust, transcript } = await helloTranscript(host, phoneKey, nonces, phoneEphPub);
+      const signature = decodeBase64Url(hello.phoneAuthSig, 'phoneAuthSig', DIRECT_CHANNEL_ECDSA_SIGNATURE_BYTES);
+      if ((await phoneIdOf(phoneKey)) !== phoneId || !(await verifyP256Raw(phoneKey, signature, transcript))) {
+        throw hostRejection();
       }
-      if (!Number.isSafeInteger(maxChallengeAgeMs) || maxChallengeAgeMs < 0) {
-        throw new DirectChannelError('invalid_input', 'maxChallengeAgeMs must be a non-negative safe integer');
-      }
-      if (state !== 'awaiting_client_hello' || issuedChallenge === undefined || issuedChallengeNonce === undefined) {
-        closeAll();
-        return { ok: false, reason: 'handshake_rejected' };
-      }
-
-      let parsedHello: ClientHelloMessage;
-      let phoneIdBytes: Bytes;
-      let phoneEphPub: Bytes;
-      let clientNonceBytes: Bytes;
-      let phoneAuthSig: Bytes;
-      try {
-        parsedHello = parseClientHello(helloInput.clientHello);
-        if (parsedHello.hostKeyId !== hostKeys.hostKeyId) {
-          closeAll();
-          return { ok: false, reason: 'handshake_rejected' };
-        }
-        if (
-          helloInput.nowMs < issuedChallenge.issuedAtMs
-          || helloInput.nowMs - issuedChallenge.issuedAtMs > maxChallengeAgeMs
-        ) {
-          closeAll();
-          return { ok: false, reason: 'handshake_rejected' };
-        }
-        phoneIdBytes = decodeBase64Url(parsedHello.phoneId, 'phoneId', DIRECT_CHANNEL_ID_BYTES);
-        phoneEphPub = await validateP256PublicKey(
-          decodeBase64Url(parsedHello.phoneEphPub, 'phoneEphPub', DIRECT_CHANNEL_P256_PUBLIC_KEY_BYTES),
-        );
-        clientNonceBytes = decodeBase64Url(parsedHello.clientNonce, 'clientNonce', 32);
-        phoneAuthSig = decodeBase64Url(parsedHello.phoneAuthSig, 'phoneAuthSig', DIRECT_CHANNEL_ECDSA_SIGNATURE_BYTES);
-      } catch {
-        closeAll();
-        return { ok: false, reason: 'handshake_rejected' };
+      // Only a phone that proved its key learns that it is revoked.
+      if (phone.status === 'revoked') {
+        const message = await revocationNotice(this.#keys, phoneId, { kind: 'handshake', nonces }, phone.revokedAtMs);
+        return [{ name: 'closed' }, { kind: 'revocation_notice', message }];
       }
 
-      const verifyRevokedPop = async (
-        candidatePub: Uint8Array | undefined,
-        revokedAtMs: number,
-      ): Promise<
-        | { readonly ok: true; readonly kind: 'revocation_notice'; readonly notice: RevocationNoticeMessage; readonly phoneId: string }
-        | { readonly ok: false; readonly reason: 'handshake_rejected' }
-      > => {
-        let signPubToCheck: Uint8Array | undefined = candidatePub;
-        if (signPubToCheck === undefined && parsedHello.phoneSignPublicKey !== undefined) {
-          try {
-            signPubToCheck = await validateP256PublicKey(
-              decodeBase64Url(parsedHello.phoneSignPublicKey, 'phoneSignPublicKey', DIRECT_CHANNEL_P256_PUBLIC_KEY_BYTES),
-            );
-          } catch {
-            closeAll();
-            return { ok: false, reason: 'handshake_rejected' };
-          }
-        }
-        if (signPubToCheck === undefined) {
-          closeAll();
-          return { ok: false, reason: 'handshake_rejected' };
-        }
-        let validatedSignPub: Bytes;
-        try {
-          validatedSignPub = await validateP256PublicKey(signPubToCheck);
-          if ((await derivePhoneId(validatedSignPub)) !== parsedHello.phoneId) {
-            closeAll();
-            return { ok: false, reason: 'handshake_rejected' };
-          }
-          const trustContextBytes = await deriveQrPinnedTrustContextBytes({
-            hostKeyId: hostKeys.hostKeyId,
-            hostSignPublicKey: hostKeys.signingPublicKey,
-            hostKemPublicKey: hostKeys.kemPublicKey,
-            phoneId: parsedHello.phoneId,
-            phoneSignPublicKey: validatedSignPub,
-          });
-          const chTranscript = buildClientHelloTranscript({
-            trustMode: parsedHello.trustMode,
-            trustContextBytes,
-            hostKeyIdBytes: hostKeys.hostKeyIdBytes,
-            phoneIdBytes,
-            serverNonceBytes: issuedChallengeNonce!,
-            clientNonceBytes,
-            phoneEphPub,
-          });
-          if (!(await verifyP256Raw(validatedSignPub, phoneAuthSig, chTranscript))) {
-            closeAll();
-            return { ok: false, reason: 'handshake_rejected' };
-          }
-        } catch {
-          closeAll();
-          return { ok: false, reason: 'handshake_rejected' };
-        }
-        const notice = await issueHandshakeRevocation(
-          parsedHello.phoneId,
-          phoneIdBytes,
-          issuedChallengeNonce!,
-          clientNonceBytes,
-          revokedAtMs,
-        );
-        closeAll();
-        return { ok: true, kind: 'revocation_notice', notice, phoneId: parsedHello.phoneId };
-      };
-
-      const lookup = await helloInput.lookupPhone(parsedHello.phoneId);
-      if (lookup.status === 'unknown') {
-        closeAll();
-        return { ok: false, reason: 'handshake_rejected' };
-      }
-      if (lookup.status === 'revoked') {
-        return verifyRevokedPop(lookup.phoneSignPublicKey, lookup.revokedAtMs);
-      }
-
-      let phoneSignPub: Bytes;
-      try {
-        phoneSignPub = await validateP256PublicKey(lookup.phoneSignPublicKey);
-        if ((await derivePhoneId(phoneSignPub)) !== parsedHello.phoneId) {
-          closeAll();
-          return { ok: false, reason: 'handshake_rejected' };
-        }
-      } catch {
-        closeAll();
-        return { ok: false, reason: 'handshake_rejected' };
-      }
-
-      const verifier = helloInput.trustVerifier ?? createQrPinnedPeerTrustVerifier();
-      const trustResult = await verifier.verify({
-        role: 'host',
-        trustMode: parsedHello.trustMode,
-        hostKeyId: hostKeys.hostKeyId,
-        hostSignPublicKey: hostKeys.signingPublicKey,
-        hostKemPublicKey: hostKeys.kemPublicKey,
-        phoneId: parsedHello.phoneId,
-        phoneSignPublicKey: phoneSignPub,
-      });
-      if (!trustResult.trusted) {
-        if (trustResult.reason === 'revoked') {
-          return verifyRevokedPop(phoneSignPub, helloInput.nowMs);
-        }
-        closeAll();
-        return { ok: false, reason: 'handshake_rejected' };
-      }
-
-      let trustContextBytes: Bytes;
-      try {
-        trustContextBytes = validateTrustContextBytes(trustResult.trustContextBytes);
-      } catch {
-        closeAll();
-        return { ok: false, reason: 'handshake_rejected' };
-      }
-
-      const clientHelloTranscript = buildClientHelloTranscript({
-        trustMode: parsedHello.trustMode,
-        trustContextBytes,
-        hostKeyIdBytes: hostKeys.hostKeyIdBytes,
-        phoneIdBytes,
-        serverNonceBytes: issuedChallengeNonce,
-        clientNonceBytes,
-        phoneEphPub,
-      });
-      const phoneSigOk = await verifyP256Raw(phoneSignPub, phoneAuthSig, clientHelloTranscript);
-      if (!phoneSigOk) {
-        closeAll();
-        return { ok: false, reason: 'handshake_rejected' };
-      }
-
-      const hostEph = randomness?.hostEph ?? (await generateEcdhP256EphemeralRaw());
-      const hostEphPub = await validateP256PublicKey(hostEph.publicKey);
-      const sessionIdBytes = randomness?.sessionId
-        ? copyBytes(randomness.sessionId)
-        : (randomBytes(DIRECT_CHANNEL_SESSION_ID_BYTES) as Bytes);
-      if (sessionIdBytes.byteLength !== DIRECT_CHANNEL_SESSION_ID_BYTES) {
-        throw new DirectChannelError('invalid_input', 'sessionId must be 16 bytes');
-      }
-      const sessionId = encodeBase64Url(sessionIdBytes);
-
-      const fullTranscript = buildFullTranscript({
-        clientHelloTranscript,
-        sessionIdBytes,
+      const ephemeral = await generateEcdhP256EphemeralRaw();
+      const hostEphPub = await validateP256PublicKey(ephemeral.publicKey);
+      const sessionId = randomBytes(DIRECT_CHANNEL_SESSION_ID_BYTES) as Bytes;
+      const secrets = await sessionSecrets(ephemeral.privateKey, phoneEphPub, trust, buildFullTranscript({
+        clientHelloTranscript: transcript,
+        sessionIdBytes: sessionId,
         hostEphPub,
         maxFramesPerKey,
-      });
-      const peerEphKey = await importP256PublicKey(phoneEphPub);
-      const dh = await deriveEcdhP256Bits(hostEph.privateKey, peerEphKey);
-      let secrets: SessionSecrets;
+      }));
       try {
-        secrets = await deriveHandshakeSecrets({
-          dh,
-          trustMode: parsedHello.trustMode,
-          trustContextBytes,
-          fullTranscript,
-        });
-      } finally {
-        dh.fill(0);
-      }
-
-      let serverKeyConfirm: Bytes;
-      let hostAuthSig: Bytes;
-      try {
-        hostAuthSig = await signP256Raw(
-          hostKeys.signingPublicJwk,
-          hostKeys.signingPrivateKey,
+        const { signing } = hostPrivateKeys(this.#keys);
+        const hostAuthSig = await signP256Raw(
+          signing.publicJwk,
+          signing.privateKey,
           concatBytes(utf8(HOST_AUTH_DOMAIN), secrets.transcriptHash),
         );
-        serverKeyConfirm = (await hmacSha256Sign(
+        const serverKeyConfirm = await hmacSha256Sign(
           secrets.serverConfirmKey,
           concatBytes(utf8(SERVER_CONFIRM_DOMAIN), secrets.transcriptHash),
-        )) as Bytes;
-      } finally {
-        secrets.serverConfirmKey.fill(0);
-      }
-      // The session may have closed, or taken another hello, during the awaits above.
-      if (state !== 'awaiting_client_hello') {
-        wipeSessionSecrets(secrets);
-        closeAll();
-        return { ok: false, reason: 'handshake_rejected' };
-      }
-
-      pendingState = {
-        sessionId,
-        sessionIdBytes,
-        phoneId: parsedHello.phoneId,
-        phoneIdBytes,
-        serverNonceBytes: copyBytes(issuedChallengeNonce),
-        clientNonceBytes,
-        transcriptHash: secrets.transcriptHash,
-        clientConfirmKey: secrets.clientConfirmKey,
-        hostActivateKey: secrets.hostActivateKey,
-        phoneToHostKey: secrets.phoneToHostKey,
-        hostToPhoneKey: secrets.hostToPhoneKey,
-        phoneToHostIvPrefix: secrets.phoneToHostIvPrefix,
-        hostToPhoneIvPrefix: secrets.hostToPhoneIvPrefix,
-        maxFramesPerKey,
-      };
-      activePhoneId = parsedHello.phoneId;
-      activePhoneIdBytes = phoneIdBytes;
-      activeSessionId = sessionId;
-      activeSessionIdBytes = sessionIdBytes;
-      activeMaxFrames = maxFramesPerKey;
-      state = 'awaiting_client_confirm';
-
-      return {
-        ok: true,
-        kind: 'server_hello',
-        phoneId: parsedHello.phoneId,
-        sessionId,
-        serverHello: {
+        );
+        const message: ServerHelloMessage = {
           type: 'server_hello',
           v: DIRECT_CHANNEL_VERSION,
           suite: DIRECT_CHANNEL_SUITE,
-          trustMode: parsedHello.trustMode,
-          sessionId,
-          hostKeyId: hostKeys.hostKeyId,
-          phoneId: parsedHello.phoneId,
+          trustMode: DIRECT_CHANNEL_TRUST_MODE,
+          sessionId: encodeBase64Url(sessionId),
+          hostKeyId: host.id,
+          phoneId,
           hostEphPub: encodeBase64Url(hostEphPub),
-          serverNonce: issuedChallenge.serverNonce,
-          clientNonce: parsedHello.clientNonce,
+          serverNonce: encodeBase64Url(serverNonce),
+          clientNonce: hello.clientNonce,
           maxFramesPerKey,
           hostAuthSig: encodeBase64Url(hostAuthSig),
           serverKeyConfirm: encodeBase64Url(serverKeyConfirm),
-        },
-      };
-    },
-
-    async acceptClientConfirm(confirmInput) {
-      if (state !== 'awaiting_client_confirm' || pendingState === undefined) {
-        closeAll();
-        return { ok: false, reason: 'handshake_rejected' };
-      }
-      const pending = pendingState;
-      let parsed: ClientConfirmMessage;
-      let confirmBytes: Bytes;
-      try {
-        parsed = parseClientConfirm(confirmInput.clientConfirm);
-        if (parsed.sessionId !== pending.sessionId) {
-          closeAll();
-          return { ok: false, reason: 'handshake_rejected' };
-        }
-        confirmBytes = decodeBase64Url(parsed.clientKeyConfirm, 'clientKeyConfirm', 32);
-      } catch {
-        closeAll();
-        return { ok: false, reason: 'handshake_rejected' };
-      }
-
-      const macOk = await hmacSha256Verify(
-        pending.clientConfirmKey,
-        confirmBytes,
-        concatBytes(utf8(CLIENT_CONFIRM_DOMAIN), pending.transcriptHash),
-      );
-      if (!macOk || pendingState !== pending) {
-        closeAll();
-        return { ok: false, reason: 'handshake_rejected' };
-      }
-
-      const fence = await confirmInput.registerAndCheckFence({
-        sessionId: pending.sessionId,
-        phoneId: pending.phoneId,
-      });
-      if (!fence.allowed) {
-        const notice = fence.revokedAtMs !== undefined
-          ? await issueHandshakeRevocation(
-              pending.phoneId,
-              pending.phoneIdBytes,
-              pending.serverNonceBytes,
-              pending.clientNonceBytes,
-              fence.revokedAtMs,
-            )
-          : undefined;
-        closeAll();
-        if (notice !== undefined) {
-          return { ok: true, kind: 'revocation_notice', notice };
-        }
-        return { ok: false, reason: 'handshake_rejected' };
-      }
-
-      const activateInput = concatBytes(pending.transcriptHash, pending.sessionIdBytes);
-      const [hostActivateMac, hostActivateSig] = await Promise.all([
-        hmacSha256Sign(pending.hostActivateKey, concatBytes(utf8(ACTIVATE_MAC_DOMAIN), activateInput)),
-        signP256Raw(
-          hostKeys.signingPublicJwk,
-          hostKeys.signingPrivateKey,
-          concatBytes(utf8(ACTIVATE_SIG_DOMAIN), activateInput),
-        ),
-      ]);
-
-      // Closing, revoking or another confirm wipes `pending`; its zeroed keys must never reach a transport.
-      if (pendingState !== pending) {
-        closeAll();
-        return { ok: false, reason: 'handshake_rejected' };
-      }
-
-      engine = new FramedTransportEngine({
-        sessionIdBytes: pending.sessionIdBytes,
-        sendDirection: 'host-to-phone',
-        recvDirection: 'phone-to-host',
-        sendKey: pending.hostToPhoneKey,
-        sendIvPrefix: pending.hostToPhoneIvPrefix,
-        recvKey: pending.phoneToHostKey,
-        recvIvPrefix: pending.phoneToHostIvPrefix,
-        maxFramesPerKey: pending.maxFramesPerKey,
-      });
-      wipePending();
-      state = 'active';
-      return {
-        ok: true,
-        kind: 'activated',
-        serverActivate: {
-          type: 'server_activate',
-          v: DIRECT_CHANNEL_VERSION,
-          sessionId: activeSessionId!,
-          hostActivateMac: encodeBase64Url(hostActivateMac),
-          hostActivateSig: encodeBase64Url(hostActivateSig),
-        },
-      };
-    },
-
-    async issueRevocationNotice(revokedAtMs: number): Promise<RevocationNoticeMessage> {
-      if (!Number.isSafeInteger(revokedAtMs) || revokedAtMs < 0) {
-        throw new DirectChannelError('invalid_input', 'revokedAtMs must be a non-negative safe integer');
-      }
-      if (state === 'active' && activeSessionId !== null && activeSessionIdBytes && activePhoneId && activePhoneIdBytes) {
-        const phoneId = activePhoneId;
-        const phoneIdBytes = activePhoneIdBytes;
-        const sessionId = activeSessionId;
-        const sessionIdBytes = activeSessionIdBytes;
-        closeAll();
-        const sig = await signP256Raw(
-          hostKeys.signingPublicJwk,
-          hostKeys.signingPrivateKey,
-          buildRevocationSigningInput({
-            hostKeyIdBytes: hostKeys.hostKeyIdBytes,
-            phoneIdBytes,
-            revokedAtMs,
-            binding: { kind: 'session', sessionIdBytes },
-          }),
-        );
-        return {
-          type: 'revocation_notice',
-          v: DIRECT_CHANNEL_VERSION,
-          hostKeyId: hostKeys.hostKeyId,
-          phoneId,
-          bindingKind: 'session',
-          sessionId,
-          revokedAtMs,
-          hostRevocationSig: encodeBase64Url(sig),
         };
-      }
-      if (state === 'awaiting_client_confirm' && pendingState !== undefined) {
-        const { phoneId, phoneIdBytes, serverNonceBytes, clientNonceBytes } = pendingState;
-        closeAll();
-        return issueHandshakeRevocation(phoneId, phoneIdBytes, serverNonceBytes, clientNonceBytes, revokedAtMs);
-      }
-      throw new DirectChannelError('not_active', 'Cannot issue session revocation notice without an authenticated peer');
-    },
-
-    sealFrame(plaintext: Uint8Array): Promise<Uint8Array> {
-      if (state !== 'active' || engine === undefined) {
-        return Promise.reject(new DirectChannelError('not_active', 'Host direct-channel session is not active'));
-      }
-      return engine.sealFrame(plaintext);
-    },
-
-    sealJson(value: unknown): Promise<Uint8Array> {
-      if (state !== 'active' || engine === undefined) {
-        return Promise.reject(new DirectChannelError('not_active', 'Host direct-channel session is not active'));
-      }
-      let encoded: Bytes;
-      try {
-        encoded = utf8(JSON.stringify(sanitizeJsonValue(value, 'payload')));
-      } catch (err) {
-        return Promise.reject(err);
-      }
-      return engine.sealFrame(encoded);
-    },
-
-    openFrame(wireFrame: Uint8Array): Promise<Uint8Array> {
-      if (state !== 'active' || engine === undefined) {
-        return Promise.reject(new DirectChannelError('not_active', 'Host direct-channel session is not active'));
-      }
-      return engine.openFrame(wireFrame);
-    },
-
-    async openJson<T = unknown>(wireFrame: Uint8Array): Promise<T> {
-      if (state !== 'active' || engine === undefined) {
-        throw new DirectChannelError('not_active', 'Host direct-channel session is not active');
-      }
-      const bytes = await engine.openFrame(wireFrame);
-      const text = decodeUtf8Fatal(bytes, 'frameJson');
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(text);
-      } catch (cause) {
-        throw new DirectChannelError('invalid_input', 'Frame payload is not valid JSON', { cause });
-      }
-      return sanitizeJsonValue(parsed, 'frameJson') as T;
-    },
-
-    close(): void {
-      closeAll();
-    },
-  };
-}
-
-/** Creates a Host-side direct-channel session state machine. */
-export function createHostDirectChannelSession(input: {
-  readonly hostKeys: HostStaticKeys;
-}): HostDirectChannelSession {
-  return createHostDirectChannelSessionWithRandomness(input);
-}
-
-/** @internal Used by golden vector tests only. Production always uses `createClientDirectChannelSession`. */
-export function createClientDirectChannelSessionWithRandomness(
-  input: {
-    readonly pairedHost: PairedHostRecord;
-    readonly phoneKeys: PhoneIdentityKeys;
-  },
-  randomness?: ClientSessionRandomnessOverride,
-): ClientDirectChannelSession {
-  const pairedHost = parsePairedHostRecord(input.pairedHost);
-  const { phoneKeys } = input;
-  if (pairedHost.phoneId !== phoneKeys.phoneId) {
-    throw new DirectChannelError('invalid_input', 'PairedHostRecord phoneId does not match PhoneIdentityKeys');
-  }
-
-  let state: 'awaiting_challenge' | 'awaiting_server_hello' | 'awaiting_activation' | 'active' | 'revoked' | 'closed' =
-    'awaiting_challenge';
-  let hostSignPubCached: Bytes | undefined;
-  let challengeState:
-    | {
-        readonly serverNonce: string;
-        readonly serverNonceBytes: Bytes;
-        readonly clientNonce: string;
-        readonly clientNonceBytes: Bytes;
-        readonly phoneEphPriv: WebCryptoKey;
-        readonly phoneEphPub: Bytes;
-        readonly trustContextBytes: Bytes;
-        readonly clientHelloTranscript: Bytes;
-      }
-    | undefined;
-  let awaitingActivation:
-    | {
-        readonly sessionId: string;
-        readonly sessionIdBytes: Bytes;
-        readonly serverNonce: string;
-        readonly clientNonce: string;
-        readonly transcriptHash: Bytes;
-        readonly hostActivateKey: Bytes;
-        readonly phoneToHostKey: Bytes;
-        readonly hostToPhoneKey: Bytes;
-        readonly phoneToHostIvPrefix: Bytes;
-        readonly hostToPhoneIvPrefix: Bytes;
-        readonly maxFramesPerKey: number;
-      }
-    | undefined;
-  let engine: FramedTransportEngine | undefined;
-  let activeSessionId: string | null = null;
-  let activeMaxFrames = 0;
-
-  const wipeAwaitingActivation = (): void => {
-    if (!awaitingActivation) return;
-    awaitingActivation.hostActivateKey.fill(0);
-    awaitingActivation.phoneToHostKey.fill(0);
-    awaitingActivation.hostToPhoneKey.fill(0);
-    awaitingActivation.phoneToHostIvPrefix.fill(0);
-    awaitingActivation.hostToPhoneIvPrefix.fill(0);
-    awaitingActivation = undefined;
-  };
-
-  const closeAll = (nextState: 'closed' | 'revoked' = 'closed'): void => {
-    state = nextState;
-    challengeState = undefined;
-    wipeAwaitingActivation();
-    engine?.close();
-    engine = undefined;
-  };
-
-  /** The session closed, was revoked or moved on while a handshake step was awaiting. */
-  const handshakeSuperseded = (): DirectChannelError =>
-    new DirectChannelError('not_active', 'Client session changed while a handshake step was in progress');
-
-  const ensureHostSignPub = async (): Promise<Bytes> => {
-    if (hostSignPubCached !== undefined) return hostSignPubCached;
-    hostSignPubCached = await validateP256PublicKey(
-      decodeBase64Url(pairedHost.hostSignPublicKey, 'hostSignPublicKey', DIRECT_CHANNEL_P256_PUBLIC_KEY_BYTES),
-    );
-    return hostSignPubCached;
-  };
-
-  return {
-    get state() {
-      return state;
-    },
-    get sessionId() {
-      return activeSessionId;
-    },
-    get sendSeq() {
-      return engine?.sendSeq ?? 0;
-    },
-    get recvSeq() {
-      return engine?.recvSeq ?? 0;
-    },
-    get maxFramesPerKey() {
-      return activeMaxFrames;
-    },
-
-    async acceptChallenge(challengeInput) {
-      if (state !== 'awaiting_challenge') {
-        throw new DirectChannelError('invalid_input', 'Client session is not awaiting challenge');
-      }
-      const challenge = parseServerChallenge(challengeInput.challenge);
-      if (challenge.hostKeyId !== pairedHost.hostKeyId) {
-        throw new DirectChannelError('handshake_rejected', 'ServerChallenge hostKeyId does not match paired Host');
-      }
-      const hostSignPub = await ensureHostSignPub();
-      const hostKemPub = await validateP256PublicKey(
-        decodeBase64Url(pairedHost.hostKemPublicKey, 'hostKemPublicKey', DIRECT_CHANNEL_P256_PUBLIC_KEY_BYTES),
-      );
-      const phoneSignPub = await validateP256PublicKey(phoneKeys.signingPublicKey);
-      const trustMode = assertSupportedTrustMode(pairedHost.trustMode);
-      const verifier = challengeInput.trustVerifier ?? createQrPinnedPeerTrustVerifier();
-      const trustResult = await verifier.verify({
-        role: 'phone',
-        trustMode,
-        hostKeyId: pairedHost.hostKeyId,
-        hostSignPublicKey: hostSignPub,
-        hostKemPublicKey: hostKemPub,
-        phoneId: phoneKeys.phoneId,
-        phoneSignPublicKey: phoneSignPub,
-      });
-      if (!trustResult.trusted) {
-        if (trustResult.reason === 'trust_mode_unsupported') {
-          throw new DirectChannelError('unsupported_trust_mode', 'PeerTrustVerifier rejected trustMode');
-        }
-        throw new DirectChannelError('trust_verification_failed', 'PeerTrustVerifier rejected Host identity');
-      }
-      const trustContextBytes = validateTrustContextBytes(trustResult.trustContextBytes);
-      const eph = randomness?.phoneEph ?? (await generateEcdhP256EphemeralRaw());
-      const phoneEphPub = await validateP256PublicKey(eph.publicKey);
-      const clientNonceBytes = randomness?.clientNonce
-        ? copyBytes(randomness.clientNonce)
-        : (randomBytes(32) as Bytes);
-      if (clientNonceBytes.byteLength !== 32) {
-        throw new DirectChannelError('invalid_input', 'clientNonce must be 32 bytes');
-      }
-      const clientNonce = encodeBase64Url(clientNonceBytes);
-      const serverNonceBytes = decodeBase64Url(challenge.serverNonce, 'serverNonce', 32);
-      const hostKeyIdBytes = decodeBase64Url(pairedHost.hostKeyId, 'hostKeyId', DIRECT_CHANNEL_ID_BYTES);
-      const clientHelloTranscript = buildClientHelloTranscript({
-        trustMode,
-        trustContextBytes,
-        hostKeyIdBytes,
-        phoneIdBytes: phoneKeys.phoneIdBytes,
-        serverNonceBytes,
-        clientNonceBytes,
-        phoneEphPub,
-      });
-      const phoneAuthSig = await signP256Raw(
-        phoneKeys.signingPublicJwk,
-        phoneKeys.signingPrivateKey,
-        clientHelloTranscript,
-      );
-      if (state !== 'awaiting_challenge') throw handshakeSuperseded();
-      challengeState = {
-        serverNonce: challenge.serverNonce,
-        serverNonceBytes,
-        clientNonce,
-        clientNonceBytes,
-        phoneEphPriv: eph.privateKey,
-        phoneEphPub,
-        trustContextBytes,
-        clientHelloTranscript,
-      };
-      state = 'awaiting_server_hello';
-      return {
-        type: 'client_hello',
-        v: DIRECT_CHANNEL_VERSION,
-        suite: DIRECT_CHANNEL_SUITE,
-        trustMode,
-        hostKeyId: pairedHost.hostKeyId,
-        phoneId: phoneKeys.phoneId,
-        phoneEphPub: encodeBase64Url(phoneEphPub),
-        clientNonce,
-        phoneAuthSig: encodeBase64Url(phoneAuthSig),
-        ...(challengeInput.includePhoneSignPublicKey
-          ? { phoneSignPublicKey: encodeBase64Url(phoneSignPub) }
-          : {}),
-      };
-    },
-
-    async acceptServerMessage(message: unknown) {
-      if (state !== 'awaiting_server_hello' || challengeState === undefined) {
-        throw new DirectChannelError('invalid_input', 'Client session is not awaiting server message');
-      }
-      const challenge = challengeState;
-      const hostSignPub = await ensureHostSignPub();
-      const parsed = parseHandshakeMessage(message);
-      if (parsed.type === 'revocation_notice') {
-        const verified = await verifyRevocationNotice({
-          notice: parsed,
-          hostSignPublicKey: hostSignPub,
-          hostKeyId: pairedHost.hostKeyId,
-          phoneId: phoneKeys.phoneId,
-          expectedBinding: {
-            kind: 'handshake',
-            serverNonce: challenge.serverNonce,
-            clientNonce: challenge.clientNonce,
-          },
-        });
-        closeAll('revoked');
-        return { kind: 'revoked', notice: verified };
-      }
-      if (parsed.type !== 'server_hello') {
-        throw new DirectChannelError('handshake_rejected', `Expected server_hello or revocation_notice, got ${parsed.type}`);
-      }
-      if (
-        parsed.trustMode !== pairedHost.trustMode
-        || parsed.hostKeyId !== pairedHost.hostKeyId
-        || parsed.phoneId !== phoneKeys.phoneId
-        || parsed.serverNonce !== challenge.serverNonce
-        || parsed.clientNonce !== challenge.clientNonce
-      ) {
-        throw new DirectChannelError('handshake_rejected', 'ServerHello identity or nonce mismatch');
-      }
-
-      const sessionIdBytes = decodeBase64Url(parsed.sessionId, 'sessionId', DIRECT_CHANNEL_SESSION_ID_BYTES);
-      const hostEphPub = await validateP256PublicKey(
-        decodeBase64Url(parsed.hostEphPub, 'hostEphPub', DIRECT_CHANNEL_P256_PUBLIC_KEY_BYTES),
-      );
-      const hostAuthSig = decodeBase64Url(parsed.hostAuthSig, 'hostAuthSig', DIRECT_CHANNEL_ECDSA_SIGNATURE_BYTES);
-      const serverKeyConfirm = decodeBase64Url(parsed.serverKeyConfirm, 'serverKeyConfirm', 32);
-
-      const fullTranscript = buildFullTranscript({
-        clientHelloTranscript: challenge.clientHelloTranscript,
-        sessionIdBytes,
-        hostEphPub,
-        maxFramesPerKey: parsed.maxFramesPerKey,
-      });
-      const hostEphKey = await importP256PublicKey(hostEphPub);
-      const dh = await deriveEcdhP256Bits(challenge.phoneEphPriv, hostEphKey);
-      let secrets: SessionSecrets;
-      try {
-        secrets = await deriveHandshakeSecrets({
-          dh,
-          trustMode: parsed.trustMode,
-          trustContextBytes: challenge.trustContextBytes,
-          fullTranscript,
-        });
-      } finally {
-        dh.fill(0);
-      }
-
-      try {
-        const hostSigOk = await verifyP256Raw(
-          hostSignPub,
-          hostAuthSig,
-          concatBytes(utf8(HOST_AUTH_DOMAIN), secrets.transcriptHash),
-        );
-        if (!hostSigOk) {
-          throw new DirectChannelError('handshake_rejected', 'ServerHello Host signature verification failed');
-        }
-        const serverMacOk = await hmacSha256Verify(
-          secrets.serverConfirmKey,
-          serverKeyConfirm,
-          concatBytes(utf8(SERVER_CONFIRM_DOMAIN), secrets.transcriptHash),
-        );
-        if (!serverMacOk) {
-          throw new DirectChannelError('handshake_rejected', 'ServerHello key confirmation MAC failed');
-        }
-        const clientKeyConfirm = await hmacSha256Sign(
-          secrets.clientConfirmKey,
-          concatBytes(utf8(CLIENT_CONFIRM_DOMAIN), secrets.transcriptHash),
-        );
-        if (challengeState !== challenge) throw handshakeSuperseded();
-        awaitingActivation = {
-          sessionId: parsed.sessionId,
-          sessionIdBytes,
-          serverNonce: challenge.serverNonce,
-          clientNonce: challenge.clientNonce,
-          transcriptHash: secrets.transcriptHash,
-          hostActivateKey: secrets.hostActivateKey,
-          phoneToHostKey: secrets.phoneToHostKey,
-          hostToPhoneKey: secrets.hostToPhoneKey,
-          phoneToHostIvPrefix: secrets.phoneToHostIvPrefix,
-          hostToPhoneIvPrefix: secrets.hostToPhoneIvPrefix,
-          maxFramesPerKey: parsed.maxFramesPerKey,
-        };
-        activeSessionId = parsed.sessionId;
-        activeMaxFrames = parsed.maxFramesPerKey;
-        challengeState = undefined;
-        state = 'awaiting_activation';
-        return {
-          kind: 'client_confirm',
-          clientConfirm: {
-            type: 'client_confirm',
-            v: DIRECT_CHANNEL_VERSION,
-            sessionId: parsed.sessionId,
-            clientKeyConfirm: encodeBase64Url(clientKeyConfirm),
-          },
-        };
+        secrets.serverConfirmKey.fill(0);
+        const handshake: Handshake = { phoneId, sessionId, nonces, maxFramesPerKey, secrets };
+        return [{ name: 'awaiting_confirm', handshake }, { kind: 'server_hello', message }];
       } catch (err) {
         wipeSessionSecrets(secrets);
         throw err;
-      } finally {
-        secrets.serverConfirmKey.fill(0);
-        secrets.clientConfirmKey.fill(0);
       }
-    },
+    });
+  }
 
-    async acceptActivation(serverActivate: unknown): Promise<void> {
-      if (state !== 'awaiting_activation' || awaitingActivation === undefined) {
-        throw new DirectChannelError('invalid_input', 'Client session is not awaiting activation');
+  /**
+   * Checks that the phone has the session keys, and returns the id of the session.
+   *
+   * The caller now registers the session and checks the revocation of the phone in one atomic step,
+   * and passes the result to `activate`.
+   */
+  receiveConfirm(message: unknown): Promise<string> {
+    return this.#step('awaiting_confirm', async ({ handshake }) => {
+      const confirm = parseClientConfirm(message);
+      const sessionId = encodeBase64Url(handshake.sessionId);
+      const mac = decodeBase64Url(confirm.clientKeyConfirm, 'clientKeyConfirm', 32);
+      const signed = concatBytes(utf8(CLIENT_CONFIRM_DOMAIN), handshake.secrets.transcriptHash);
+      if (confirm.sessionId !== sessionId || !(await hmacSha256Verify(handshake.secrets.clientConfirmKey, mac, signed))) {
+        throw hostRejection();
       }
-      const pending = awaitingActivation;
-      const hostSignPub = await ensureHostSignPub();
-      const parsed = parseHandshakeMessage(serverActivate);
-      if (parsed.type === 'revocation_notice') {
-        throw new DirectChannelError('handshake_rejected', 'Received revocation notice instead of server_activate');
-      }
-      if (parsed.type !== 'server_activate') {
-        throw new DirectChannelError('handshake_rejected', `Expected server_activate, got ${parsed.type}`);
-      }
-      if (parsed.sessionId !== pending.sessionId) {
-        throw new DirectChannelError('handshake_rejected', 'ServerActivate sessionId mismatch');
-      }
-      const macBytes = decodeBase64Url(parsed.hostActivateMac, 'hostActivateMac', 32);
-      const sigBytes = decodeBase64Url(parsed.hostActivateSig, 'hostActivateSig', DIRECT_CHANNEL_ECDSA_SIGNATURE_BYTES);
-      const activateInput = concatBytes(pending.transcriptHash, pending.sessionIdBytes);
+      return [{ name: 'awaiting_registration', handshake }, sessionId];
+    });
+  }
 
-      const macOk = await hmacSha256Verify(
-        pending.hostActivateKey,
-        macBytes,
-        concatBytes(utf8(ACTIVATE_MAC_DOMAIN), activateInput),
-      );
-      const sigOk = await verifyP256Raw(
-        hostSignPub,
-        sigBytes,
-        concatBytes(utf8(ACTIVATE_SIG_DOMAIN), activateInput),
-      );
-      if (!macOk || !sigOk) {
-        throw new DirectChannelError('handshake_rejected', 'ServerActivate authentication failed');
+  /** Opens the session if the caller registered it. Every other result closes it. */
+  async activate(fence: FenceResult): Promise<ConfirmAnswer> {
+    if (fence.status === 'revoked') requireTime(fence.revokedAtMs, 'revokedAtMs');
+    return this.#step<'awaiting_registration', ConfirmAnswer>('awaiting_registration', async ({ handshake }) => {
+      const { phoneId, sessionId, nonces, secrets } = handshake;
+      // Without types a caller can forget to await its registration, and a promise has no status.
+      if (fence.status !== 'registered' && fence.status !== 'revoked') throw hostRejection();
+      if (fence.status === 'revoked') {
+        const message = await revocationNotice(this.#keys, phoneId, { kind: 'handshake', nonces }, fence.revokedAtMs);
+        wipeSessionSecrets(secrets);
+        return [{ name: 'closed' }, { kind: 'revocation_notice', message }];
       }
-      // Closing or a verified revocation wipes `pending`; its zeroed keys must never reach a transport.
-      if (awaitingActivation !== pending) throw handshakeSuperseded();
+      const { signing } = hostPrivateKeys(this.#keys);
+      const activateInput = concatBytes(secrets.transcriptHash, sessionId);
+      const [mac, signature] = await Promise.all([
+        hmacSha256Sign(secrets.hostActivateKey, concatBytes(utf8(ACTIVATE_MAC_DOMAIN), activateInput)),
+        signP256Raw(signing.publicJwk, signing.privateKey, concatBytes(utf8(ACTIVATE_SIG_DOMAIN), activateInput)),
+      ]);
+      // Closing or revoking wiped the keys: a zeroed key must never reach a transport.
+      if (this.#state.name !== 'busy') throw hostRejection();
+      const transport = openTransport('host', handshake);
+      wipeSessionSecrets(secrets);
+      const message: ServerActivateMessage = {
+        type: 'server_activate',
+        v: DIRECT_CHANNEL_VERSION,
+        sessionId: encodeBase64Url(sessionId),
+        hostActivateMac: encodeBase64Url(mac),
+        hostActivateSig: encodeBase64Url(signature),
+      };
+      return [{ name: 'active', phoneId, sessionId, transport }, { kind: 'server_activate', message }];
+    });
+  }
 
-      engine = new FramedTransportEngine({
-        sessionIdBytes: pending.sessionIdBytes,
-        sendDirection: 'phone-to-host',
-        recvDirection: 'host-to-phone',
-        sendKey: pending.phoneToHostKey,
-        sendIvPrefix: pending.phoneToHostIvPrefix,
-        recvKey: pending.hostToPhoneKey,
-        recvIvPrefix: pending.hostToPhoneIvPrefix,
-        maxFramesPerKey: pending.maxFramesPerKey,
-      });
-      wipeAwaitingActivation();
-      state = 'active';
-    },
+  /**
+   * Closes the session at once and returns the signed notice to send. Before the phone has proven
+   * its key there is nobody to tell, and this throws `not_active`.
+   */
+  async revoke(revokedAtMs: number): Promise<RevocationNoticeMessage> {
+    requireTime(revokedAtMs, 'revokedAtMs');
+    const state = this.#state;
+    let phoneId: PhoneId;
+    let binding: NoticeBinding;
+    if (state.name === 'active') {
+      phoneId = state.phoneId;
+      binding = { kind: 'session', sessionId: state.sessionId };
+    } else if ('handshake' in state && state.handshake !== undefined) {
+      phoneId = state.handshake.phoneId;
+      binding = { kind: 'handshake', nonces: state.handshake.nonces };
+    } else {
+      throw new DirectChannelError('not_active', 'No phone has proven its key in this session');
+    }
+    this.close();
+    return revocationNotice(this.#keys, phoneId, binding, revokedAtMs);
+  }
 
-    async verifySessionRevocationNotice(notice: unknown): Promise<RevocationNoticeMessage> {
-      if (activeSessionId === null || (state !== 'active' && state !== 'awaiting_activation')) {
-        throw new DirectChannelError('invalid_input', 'Client session has no active sessionId to verify revocation against');
-      }
-      const hostSignPub = await ensureHostSignPub();
-      const parsed = parseRevocationNotice(notice);
-      const expectedBinding =
-        state === 'awaiting_activation' && awaitingActivation !== undefined && parsed.bindingKind === 'handshake'
-          ? {
-              kind: 'handshake' as const,
-              serverNonce: awaitingActivation.serverNonce,
-              clientNonce: awaitingActivation.clientNonce,
-            }
-          : { kind: 'session' as const, sessionId: activeSessionId };
-      const verified = await verifyRevocationNotice({
-        notice: parsed,
-        hostSignPublicKey: hostSignPub,
-        hostKeyId: pairedHost.hostKeyId,
-        phoneId: phoneKeys.phoneId,
-        expectedBinding,
-      });
-      closeAll('revoked');
-      return verified;
-    },
+  get isActive(): boolean {
+    return this.#state.name === 'active';
+  }
 
-    sealFrame(plaintext: Uint8Array): Promise<Uint8Array> {
-      if (state !== 'active' || engine === undefined) {
-        return Promise.reject(new DirectChannelError('not_active', 'Client direct-channel session is not active'));
-      }
-      return engine.sealFrame(plaintext);
-    },
+  async sealFrame(plaintext: Uint8Array): Promise<Uint8Array> {
+    return this.#transport().sealFrame(plaintext);
+  }
 
-    sealJson(value: unknown): Promise<Uint8Array> {
-      if (state !== 'active' || engine === undefined) {
-        return Promise.reject(new DirectChannelError('not_active', 'Client direct-channel session is not active'));
-      }
-      let encoded: Bytes;
-      try {
-        encoded = utf8(JSON.stringify(sanitizeJsonValue(value, 'payload')));
-      } catch (err) {
-        return Promise.reject(err);
-      }
-      return engine.sealFrame(encoded);
-    },
+  /** Frames open in the order they were sealed. A refused frame does not move the order. */
+  async openFrame(wireFrame: Uint8Array): Promise<Uint8Array> {
+    return this.#transport().openFrame(wireFrame);
+  }
 
-    openFrame(wireFrame: Uint8Array): Promise<Uint8Array> {
-      if (state !== 'active' || engine === undefined) {
-        return Promise.reject(new DirectChannelError('not_active', 'Client direct-channel session is not active'));
-      }
-      return engine.openFrame(wireFrame);
-    },
+  async sealJson(value: unknown): Promise<Uint8Array> {
+    return this.#transport().sealFrame(utf8(JSON.stringify(sanitizeJsonValue(value, 'payload'))));
+  }
 
-    async openJson<T = unknown>(wireFrame: Uint8Array): Promise<T> {
-      if (state !== 'active' || engine === undefined) {
-        throw new DirectChannelError('not_active', 'Client direct-channel session is not active');
-      }
-      const bytes = await engine.openFrame(wireFrame);
-      const text = decodeUtf8Fatal(bytes, 'frameJson');
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(text);
-      } catch (cause) {
-        throw new DirectChannelError('invalid_input', 'Frame payload is not valid JSON', { cause });
-      }
-      return sanitizeJsonValue(parsed, 'frameJson') as T;
-    },
+  async openJson<T = unknown>(wireFrame: Uint8Array): Promise<T> {
+    return openJsonFrame<T>(this.#transport(), wireFrame);
+  }
 
-    close(): void {
-      closeAll('closed');
-    },
-  };
+  /** Wipes every key of the session. */
+  close(): void {
+    wipeHostState(this.#state);
+    this.#state = { name: 'closed' };
+  }
+
+  #transport(): FramedTransportEngine {
+    if (this.#state.name !== 'active') {
+      throw new DirectChannelError('not_active', 'Host direct-channel session is not active');
+    }
+    return this.#state.transport;
+  }
+
+  #take<N extends HostState['name']>(name: N): Extract<HostState, { readonly name: N }> {
+    const state = this.#state;
+    if (state.name !== name) {
+      this.close();
+      throw hostRejection();
+    }
+    this.#state = { name: 'busy', handshake: 'handshake' in state ? state.handshake : undefined };
+    return state as Extract<HostState, { readonly name: N }>;
+  }
+
+  async #step<N extends HostState['name'], R>(
+    name: N,
+    run: (state: Extract<HostState, { readonly name: N }>) => Promise<readonly [HostState, R]>,
+  ): Promise<R> {
+    const state = this.#take(name);
+    const busy = this.#state;
+    try {
+      const [next, result] = await run(state);
+      if (this.#state !== busy) {
+        wipeHostState(next);
+        throw hostRejection();
+      }
+      this.#state = next;
+      return result;
+    } catch (cause) {
+      this.close();
+      throw hostRejection(cause);
+    }
+  }
 }
 
-/** Creates a Client-side direct-channel session state machine. */
-export function createClientDirectChannelSession(input: {
-  readonly pairedHost: PairedHostRecord;
-  readonly phoneKeys: PhoneIdentityKeys;
-}): ClientDirectChannelSession {
-  return createClientDirectChannelSessionWithRandomness(input);
+/** What the answer to a client hello means for the phone. */
+export type ServerAnswer =
+  /** The message to send. */
+  | { readonly kind: 'client_confirm'; readonly message: ClientConfirmMessage }
+  /** The Host revoked this phone. The caller deletes the pairing. The session is closed. */
+  | { readonly kind: 'revoked'; readonly revokedAtMs: number };
+
+type PhoneState =
+  | { readonly name: 'awaiting_challenge' }
+  | {
+      readonly name: 'awaiting_answer';
+      readonly nonces: Nonces;
+      readonly ephemeral: WebCryptoKey;
+      readonly trust: Bytes;
+      readonly transcript: Bytes;
+    }
+  | { readonly name: 'awaiting_activation'; readonly handshake: Handshake }
+  | { readonly name: 'active'; readonly handshake: Pick<Handshake, 'sessionId' | 'maxFramesPerKey'>; readonly transport: FramedTransportEngine }
+  | { readonly name: 'closed' };
+
+/**
+ * The phone side of one connection.
+ *
+ * The order is `new`, `receiveChallenge`, `receiveAnswer`, `receiveActivation`. A rejected message
+ * leaves the session as it was, so a forged one cannot end a handshake.
+ */
+export class PhoneSession {
+  readonly #host: HostIdentity;
+  readonly #keys: PhoneKeys;
+  #state: PhoneState = { name: 'awaiting_challenge' };
+
+  constructor(host: PairedHost, keys: PhoneKeys) {
+    if (host.phoneId !== keys.id) {
+      throw new DirectChannelError('invalid_input', 'The Host was paired with other phone keys');
+    }
+    this.#host = host.host;
+    this.#keys = keys;
+  }
+
+  /** Which message comes next. */
+  get state(): 'awaiting_challenge' | 'awaiting_answer' | 'awaiting_activation' | 'active' | 'closed' {
+    return this.#state.name;
+  }
+
+  get isActive(): boolean {
+    return this.#state.name === 'active';
+  }
+
+  /** The id that the Host chose, or null before its answer and after the session is closed. */
+  get sessionId(): string | null {
+    return 'handshake' in this.#state ? encodeBase64Url(this.#state.handshake.sessionId) : null;
+  }
+
+  /** How many frames this side can still seal before a new handshake is needed. */
+  get framesLeft(): number {
+    return this.#state.name === 'active' ? this.#state.handshake.maxFramesPerKey - this.#state.transport.sendSeq : 0;
+  }
+
+  /**
+   * Returns the client hello to send. With `includeSigningKey`, a Host that kept only the id of a
+   * revoked phone can still check the proof and send a notice.
+   */
+  async receiveChallenge(message: unknown, includeSigningKey = false): Promise<ClientHelloMessage> {
+    const state = this.#expect('awaiting_challenge');
+    const host = this.#host;
+    const challenge = parseServerChallenge(message);
+    if (challenge.hostKeyId !== host.id) {
+      throw new DirectChannelError('handshake_rejected', 'ServerChallenge hostKeyId does not match paired Host');
+    }
+    const phoneKey = this.#keys.signingKey;
+    const ephemeral = await generateEcdhP256EphemeralRaw();
+    const phoneEphPub = await validateP256PublicKey(ephemeral.publicKey);
+    const nonces: Nonces = {
+      server: decodeBase64Url(challenge.serverNonce, 'serverNonce', 32),
+      client: randomBytes(32) as Bytes,
+    };
+    const { trust, transcript } = await helloTranscript(host, phoneKey, nonces, phoneEphPub);
+    const signing = phoneSigningKey(this.#keys);
+    const signature = await signP256Raw(signing.publicJwk, signing.privateKey, transcript);
+    this.#advance(state, { name: 'awaiting_answer', nonces, ephemeral: ephemeral.privateKey, trust, transcript });
+    return {
+      type: 'client_hello',
+      v: DIRECT_CHANNEL_VERSION,
+      suite: DIRECT_CHANNEL_SUITE,
+      trustMode: DIRECT_CHANNEL_TRUST_MODE,
+      hostKeyId: host.id,
+      phoneId: this.#keys.id,
+      phoneEphPub: encodeBase64Url(phoneEphPub),
+      clientNonce: encodeBase64Url(nonces.client),
+      phoneAuthSig: encodeBase64Url(signature),
+      ...(includeSigningKey ? { phoneSignPublicKey: encodeBase64Url(phoneKey) } : {}),
+    };
+  }
+
+  /** Takes the server hello or the revocation notice that answers the client hello. */
+  async receiveAnswer(message: unknown): Promise<ServerAnswer> {
+    const state = this.#expect('awaiting_answer');
+    const { nonces } = state;
+    const host = this.#host;
+    const phoneId = this.#keys.id;
+    const answer = parseHandshakeMessage(message);
+    if (answer.type === 'revocation_notice') {
+      const revokedAtMs = await checkedNotice(answer, host, phoneId, { kind: 'handshake', nonces });
+      this.close();
+      return { kind: 'revoked', revokedAtMs };
+    }
+    if (answer.type !== 'server_hello') {
+      throw new DirectChannelError('handshake_rejected', `Expected server_hello or revocation_notice, got ${answer.type}`);
+    }
+    if (
+      answer.hostKeyId !== host.id
+      || answer.phoneId !== phoneId
+      || answer.serverNonce !== encodeBase64Url(nonces.server)
+      || answer.clientNonce !== encodeBase64Url(nonces.client)
+    ) {
+      throw new DirectChannelError('handshake_rejected', 'ServerHello identity or nonce mismatch');
+    }
+    const { maxFramesPerKey } = answer;
+    const sessionId = decodeBase64Url(answer.sessionId, 'sessionId', DIRECT_CHANNEL_SESSION_ID_BYTES);
+    const hostEphPub = await validateP256PublicKey(
+      decodeBase64Url(answer.hostEphPub, 'hostEphPub', DIRECT_CHANNEL_P256_PUBLIC_KEY_BYTES),
+    );
+    const signature = decodeBase64Url(answer.hostAuthSig, 'hostAuthSig', DIRECT_CHANNEL_ECDSA_SIGNATURE_BYTES);
+    const mac = decodeBase64Url(answer.serverKeyConfirm, 'serverKeyConfirm', 32);
+    const secrets = await sessionSecrets(state.ephemeral, hostEphPub, state.trust, buildFullTranscript({
+      clientHelloTranscript: state.transcript,
+      sessionIdBytes: sessionId,
+      hostEphPub,
+      maxFramesPerKey,
+    }));
+    try {
+      const signed = concatBytes(utf8(HOST_AUTH_DOMAIN), secrets.transcriptHash);
+      if (!(await verifyP256Raw(host.signingKey, signature, signed))) {
+        throw new DirectChannelError('handshake_rejected', 'ServerHello Host signature verification failed');
+      }
+      const confirmed = concatBytes(utf8(SERVER_CONFIRM_DOMAIN), secrets.transcriptHash);
+      if (!(await hmacSha256Verify(secrets.serverConfirmKey, mac, confirmed))) {
+        throw new DirectChannelError('handshake_rejected', 'ServerHello key confirmation MAC failed');
+      }
+      const clientKeyConfirm = await hmacSha256Sign(
+        secrets.clientConfirmKey,
+        concatBytes(utf8(CLIENT_CONFIRM_DOMAIN), secrets.transcriptHash),
+      );
+      this.#advance(state, { name: 'awaiting_activation', handshake: { phoneId, sessionId, nonces, maxFramesPerKey, secrets } });
+      return {
+        kind: 'client_confirm',
+        message: {
+          type: 'client_confirm',
+          v: DIRECT_CHANNEL_VERSION,
+          sessionId: answer.sessionId,
+          clientKeyConfirm: encodeBase64Url(clientKeyConfirm),
+        },
+      };
+    } catch (err) {
+      wipeSessionSecrets(secrets);
+      throw err;
+    } finally {
+      secrets.serverConfirmKey.fill(0);
+      secrets.clientConfirmKey.fill(0);
+    }
+  }
+
+  /** Opens the session. */
+  async receiveActivation(message: unknown): Promise<void> {
+    const state = this.#expect('awaiting_activation');
+    const { handshake } = state;
+    const { secrets } = handshake;
+    const activate = parseServerActivate(message);
+    if (activate.sessionId !== encodeBase64Url(handshake.sessionId)) {
+      throw new DirectChannelError('handshake_rejected', 'ServerActivate sessionId mismatch');
+    }
+    const mac = decodeBase64Url(activate.hostActivateMac, 'hostActivateMac', 32);
+    const signature = decodeBase64Url(activate.hostActivateSig, 'hostActivateSig', DIRECT_CHANNEL_ECDSA_SIGNATURE_BYTES);
+    const activateInput = concatBytes(secrets.transcriptHash, handshake.sessionId);
+    const macOk = await hmacSha256Verify(
+      secrets.hostActivateKey,
+      mac,
+      concatBytes(utf8(ACTIVATE_MAC_DOMAIN), activateInput),
+    );
+    const signed = concatBytes(utf8(ACTIVATE_SIG_DOMAIN), activateInput);
+    const signatureOk = await verifyP256Raw(this.#host.signingKey, signature, signed);
+    // Closing or a verified revocation wiped the keys: a zeroed key must never reach a transport.
+    this.#current(state);
+    if (!macOk || !signatureOk) {
+      throw new DirectChannelError('handshake_rejected', 'ServerActivate authentication failed');
+    }
+    const { sessionId, maxFramesPerKey } = handshake;
+    this.#state = { name: 'active', handshake: { sessionId, maxFramesPerKey }, transport: openTransport('phone', handshake) };
+    wipeSessionSecrets(secrets);
+  }
+
+  /**
+   * Checks a notice that arrives after the server hello, closes the session and returns the time of
+   * the revocation. The caller deletes the pairing.
+   */
+  async receiveRevocation(message: unknown): Promise<number> {
+    const state = this.#state;
+    if (state.name !== 'awaiting_activation' && state.name !== 'active') {
+      throw new DirectChannelError('not_active', 'The session has no answer of the Host yet, or it is closed');
+    }
+    const notice = parseRevocationNotice(message);
+    // The Host may have activated already when the phone still waits for the activation.
+    const expected: NoticeBinding = state.name === 'awaiting_activation' && notice.bindingKind === 'handshake'
+      ? { kind: 'handshake', nonces: state.handshake.nonces }
+      : { kind: 'session', sessionId: state.handshake.sessionId };
+    const revokedAtMs = await checkedNotice(notice, this.#host, this.#keys.id, expected);
+    this.close();
+    return revokedAtMs;
+  }
+
+  async sealFrame(plaintext: Uint8Array): Promise<Uint8Array> {
+    return this.#transport().sealFrame(plaintext);
+  }
+
+  /** Frames open in the order they were sealed. A refused frame does not move the order. */
+  async openFrame(wireFrame: Uint8Array): Promise<Uint8Array> {
+    return this.#transport().openFrame(wireFrame);
+  }
+
+  async sealJson(value: unknown): Promise<Uint8Array> {
+    return this.#transport().sealFrame(utf8(JSON.stringify(sanitizeJsonValue(value, 'payload'))));
+  }
+
+  async openJson<T = unknown>(wireFrame: Uint8Array): Promise<T> {
+    return openJsonFrame<T>(this.#transport(), wireFrame);
+  }
+
+  /** Wipes every key of the session. */
+  close(): void {
+    if (this.#state.name === 'awaiting_activation') wipeSessionSecrets(this.#state.handshake.secrets);
+    if (this.#state.name === 'active') this.#state.transport.close();
+    this.#state = { name: 'closed' };
+  }
+
+  #transport(): FramedTransportEngine {
+    if (this.#state.name !== 'active') {
+      throw new DirectChannelError('not_active', 'Client direct-channel session is not active');
+    }
+    return this.#state.transport;
+  }
+
+  #expect<N extends PhoneState['name']>(name: N): Extract<PhoneState, { readonly name: N }> {
+    if (this.#state.name !== name) {
+      throw new DirectChannelError('not_active', `The session is ${this.#state.name}, not ${name}`);
+    }
+    return this.#state as Extract<PhoneState, { readonly name: N }>;
+  }
+
+  #current(state: PhoneState): void {
+    if (this.#state !== state) {
+      throw new DirectChannelError('not_active', 'Client session changed while a handshake step was in progress');
+    }
+  }
+
+  #advance(from: PhoneState, to: PhoneState): void {
+    this.#current(from);
+    this.#state = to;
+  }
 }
