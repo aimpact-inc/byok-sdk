@@ -13,6 +13,10 @@ class Mailer {
   readonly sent: string[] = [];
   /** It sends, and its answer comes too late. */
   isMute = false;
+  /** It never answers. */
+  isHanging = false;
+  /** The call that it had last. */
+  signal: AbortSignal | undefined;
   /** So many looks cannot reach the system. */
   blind = 0;
 
@@ -25,8 +29,13 @@ class Mailer {
         about: { name: 'crm/send', description, inputSchema: '{"type":"object"}' }, connector: null, repeatable: true, limitMs: 1_000,
       },
       check: (input) => (input.includes('text') ? null : 'no text'),
-      run: async ({ id }) => {
+      run: async ({ id, signal }) => {
         this.sent.push(id);
+        this.signal = signal;
+        if (this.isHanging) {
+          this.clock.advance(999);
+          return new Promise<never>(() => {});
+        }
         if (this.isMute) this.clock.advance(1_000);
         return { kind: 'done', receipt: id };
       },
@@ -104,6 +113,45 @@ export function actionCases(stage: Stage): void {
     expect(await card.shown()).toEqual({ kind: 'done', receipt: mailer.sent[0] });
     expect(await advance(actions)).toBe(false);
     await expect(actions.start(tenant, requestOf(registry, { input: '{"text":"Something else."}' }))).rejects.toMatchObject({ code: 'key_reused' });
+  });
+
+  it('waits no longer than its limit for an action, and tells it to stop', async () => {
+    const { mailer, card, actionsOf, start } = setUp('action-hanging');
+    mailer.isHanging = true;
+    const registry = mailer.registry();
+    // The clock of the Host stands still, so somebody else has to move it.
+    const stopped = start(actionsOf(registry), requestOf(registry));
+    const tick = setInterval(() => stage.clock.advance(1), 5);
+    try {
+      expect(await stopped).toEqual({ kind: 'ended', ending: { kind: 'done', receipt: mailer.sent[0] } });
+    } finally {
+      clearInterval(tick);
+    }
+    expect(mailer.signal?.aborted).toBe(true);
+    expect(mailer.sent).toHaveLength(1);
+    expect(await card.shown()).toMatchObject({ kind: 'done' });
+  });
+
+  it('ends an action whose error nobody can log, and stores no text of the error', async () => {
+    const { tenant, mailer, card } = setUp('action-broken-log');
+    const registry = new Registry();
+    const action = mailer.registry().action('crm/send');
+    let told = '';
+    registry.addAction({
+      definition: action.definition, check: () => null,
+      run: async () => { throw new Error('connect db://user:pass@host'); },
+      find: async () => ({ kind: 'not_done', why: 'it was not sent' }),
+    });
+    const actions = new Actions({ registry, store: stage.host.store, clock: stage.clock, asker: card, unclear: (_action, why) => {
+      told = why;
+      throw new Error('no log');
+    } });
+    const ending = { kind: 'not_done', why: 'it was not sent' };
+    expect(await actions.start(tenant, requestOf(registry), { rows: [card.acting] })).toEqual({ kind: 'ended', ending });
+    expect(told).toBe('connect db://user:pass@host');
+    const row = await stage.host.store.loadRow(tenant, 'actions', 'card');
+    expect(row?.value).toContain('it was not sent');
+    expect(row?.value).not.toContain('pass@host');
   });
 
   it('keeps an action open until somebody finds out, and gives up after a day of looks', async () => {

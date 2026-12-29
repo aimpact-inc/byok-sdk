@@ -76,7 +76,7 @@ describe('Registry', () => {
     });
     const actions = new Registry();
     actions.addAction(action('a'));
-    for (const bad of [action('a'), action(''), action('b', 1_000, '{}'), action('b', 999), action('b', 900_001), action('b', Number.NaN)]) {
+    for (const bad of [action('a'), action(''), action('b', 1_000, '{}'), action('b', 999), action('b', 900_001), action('b', Number.NaN), action('b', 1_000.5)]) {
       expect(() => actions.addAction(bad)).toThrow(unfit);
     }
   });

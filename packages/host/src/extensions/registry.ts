@@ -4,7 +4,7 @@
  * {@link Registry.tools} is asked for.
  */
 import { type Action, Offered } from './actions.js';
-import type { Connector } from './connections.js';
+import type { Connector } from './connector.js';
 import { ExtensionError, needlessConnection, unfit } from './errors.js';
 import { type Selected, type Tool, Tools, type Toolset, toolsetOf } from './tools.js';
 
@@ -47,7 +47,7 @@ export class Registry {
       if (connection !== null && toolset.connector === null) throw needlessConnection(name);
       const first = selected.get(name);
       if (first !== undefined && first.connection !== connection) {
-        throw new ExtensionError('two_connections', `${JSON.stringify(name)} is asked for twice, with different connections`);
+        throw new ExtensionError('two_connections', `${JSON.stringify(name)} is asked for twice, not with the same connection`);
       }
       selected.set(name, { toolset, connection });
     }

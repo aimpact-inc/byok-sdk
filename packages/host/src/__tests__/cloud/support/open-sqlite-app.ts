@@ -1,0 +1,60 @@
+import type { BlobContentProxy, Clock, CloudCrypto, CloudStores, CoreStores } from '@byok-sdk/store';
+import { App, type AppOptions } from '../../../app/app.js';
+import { createHmacTokenSigner } from '../../../auth/tokens.js';
+import { createWebCrypto } from '../../../auth/web-crypto.js';
+import { CLOUD_CAPABILITIES, declares } from '../../../capabilities.js';
+import { type Follower, Runs } from '../../../runs/runs.js';
+import type { AgentMessageConsumers } from '../../../agent-message-disposition.js';
+import { openSqliteStores } from './open-sqlite-cloud.js';
+
+/** What the composition owns; everything else of {@link AppOptions} is the test's. */
+export type SqliteAppOptions = Partial<Omit<AppOptions, 'core' | 'stores' | 'runs' | 'blobContentProxy'>> & {
+  readonly follower?: Follower;
+  readonly agentMessage?: AgentMessageConsumers;
+};
+
+export interface SqliteApp {
+  readonly app: App;
+  readonly runs: Runs;
+  readonly core: CoreStores;
+  readonly stores: CloudStores;
+  readonly blobContentProxy: BlobContentProxy;
+  readonly clock: Clock;
+  readonly crypto: CloudCrypto;
+  close(): Promise<void>;
+}
+
+/**
+ * An `App` for many tenants over the stores of a SQLite Host, in the file at `path`. The release smokes
+ * bundle this module next to the installed packages, so it imports only their public entries and no test
+ * runner.
+ */
+export function openSqliteApp(path: string, options: SqliteAppOptions = {}): SqliteApp {
+  const clock = options.clock ?? { now: () => new Date() };
+  const crypto = options.crypto ?? createWebCrypto();
+  const { runs: store, core, cloud: stores, blobContentProxy, close } = openSqliteStores(path, { clock, crypto });
+  const { follower, agentMessage, ...rest } = options;
+  const runs = new Runs(store, {
+    devices: stores.devices,
+    drafts: stores.agentMessageDraft,
+    ...(follower === undefined ? {} : { follower }),
+    ...(agentMessage === undefined ? {} : { agentMessage }),
+  });
+  const { capabilities } = rest;
+  try {
+    const app = new App({
+      tokenSigner: createHmacTokenSigner(globalThis.crypto.getRandomValues(new Uint8Array(32)), clock),
+      ...rest,
+      runs,
+      core,
+      stores,
+      clock,
+      crypto,
+      ...(capabilities === undefined || declares(capabilities, CLOUD_CAPABILITIES.blobsContentProxy) ? { blobContentProxy } : {}),
+    });
+    return { app, runs, core, stores, blobContentProxy, clock, crypto, close };
+  } catch (error) {
+    void close();
+    throw error;
+  }
+}

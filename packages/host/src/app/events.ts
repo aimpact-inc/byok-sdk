@@ -4,10 +4,10 @@ import { type EventsPollResponse, MAX_AHEAD } from '@byok-sdk/wire';
 import type { Context } from 'hono';
 import type { CloudRouteHandler } from '../router/registry.js';
 import type { Runs } from '../runs/runs.js';
-import { type AdmissionDeps, authenticate, spend, unauthorized } from './admission.js';
+import { type AdmissionDeps, type ContactDeps, authenticate, spend, unauthorized } from './admission.js';
 import { render } from './render.js';
 
-export interface EventsDeps extends AdmissionDeps {
+export interface EventsDeps extends AdmissionDeps, ContactDeps {
   readonly runs: Runs;
   readonly activityBounds: ActivityBounds;
   readonly longPollHoldMs: number;
@@ -22,6 +22,7 @@ export function eventsHandler(deps: EventsDeps): CloudRouteHandler {
     if (caller === undefined) return unauthorized(c);
     const limited = await spend(c, deps, caller, 'request', 1);
     if (limited !== undefined) return limited;
+    await deps.onContact?.(caller.tenant, caller.installation);
 
     const position = readPosition(c);
     if ('error' in position) return c.json(position, 400);

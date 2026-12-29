@@ -1,16 +1,28 @@
-import type { TenantId } from '@byok-sdk/kernel';
+import type { InstallationId, TenantId } from '@byok-sdk/kernel';
+import { principalTenant } from '@byok-sdk/kernel/internal';
 import {
   ByokCloudError,
   type ActivityBounds,
+  type BoardItem,
+  type BoardItemInput,
   type CoreStores,
   type Clock,
   type CloudCrypto,
   type CloudStores,
+  type DeviceRecord,
   type PairingCodeInfo,
+  type PresenceHint,
   type Revocation,
+  type TenantReadiness,
+  createInProcessMailboxWake,
 } from '@byok-sdk/store';
-import { DEFAULT_ACTIVITY_BOUNDS } from '@byok-sdk/store/internal';
-import { BYOK_CHALLENGE_PATH, BYOK_PAIR_PATH, BYOK_TOKEN_PATH, type PairResponse } from '@byok-sdk/wire';
+import {
+  DEFAULT_ACTIVITY_BOUNDS,
+  DEFAULT_BOARD_CHANNEL_MAX_BYTES,
+  DEFAULT_BOARD_TITLE_MAX_BYTES,
+  assertBoardLabels,
+} from '@byok-sdk/store/internal';
+import { BYOK_CAPABILITIES_PATH, BYOK_CHALLENGE_PATH, BYOK_PAIR_PATH, BYOK_TOKEN_PATH, type CapabilityDeclaration, type PairResponse } from '@byok-sdk/wire';
 import {
   BYOK_AGENT_HOME_PROJECTION_COMPLETION_ROUTE,
   BYOK_EVENTS_PATH,
@@ -20,23 +32,34 @@ import {
 } from '@byok-sdk/wire/internal';
 import { type AuthPlane, PAIRING_CODE_PRODUCT_ID_MAX_LENGTH, createAuthPlane } from '../auth/plane.js';
 import type { TokenSigner } from '../auth/tokens.js';
+import { CLOUD_CAPABILITIES, assertDeclarationMatchesPorts, capabilityDeclarationForPorts, declares, parseDeclaration } from '../capabilities.js';
 import { challengeHandler, pairHandler, tokenHandler } from '../handlers/auth.js';
+import { capabilitiesHandler } from '../handlers/capabilities.js';
 import type { ByokCloudObserver } from '../inbound.js';
-import { CloudRouteRegistry, type RouteDescriptor } from '../router/registry.js';
+import { type CloudRouteHandler, CloudRouteRegistry, type RouteDescriptor } from '../router/registry.js';
 import type { Runs } from '../runs/runs.js';
+import { toMachineInfo } from '../snapshot.js';
+import type { MachineInfo } from '../types.js';
 import { homeCompletionHandler, preparationCompletionHandler, preparationStatusHandler } from './controls.js';
 import { eventsHandler } from './events.js';
+import { Members } from './members.js';
 import { messagesHandler } from './messages.js';
+import { type ResourceOptions, mountResources } from './resources.js';
 
 const HOLD_MS = 50_000;
 const REREAD_MS = 5_000;
 const PAGE = 50;
 
-export interface AppOptions {
+/** A route that needs no login. */
+export type PublicRoute =
+  | { readonly method: 'POST'; readonly path: typeof BYOK_PAIR_PATH | typeof BYOK_CHALLENGE_PATH | typeof BYOK_TOKEN_PATH }
+  | { readonly method: 'GET'; readonly path: typeof BYOK_CAPABILITIES_PATH };
+
+export interface AppOptions extends ResourceOptions {
   readonly runs: Runs;
   readonly stores: CloudStores;
-  /** An item with the id of a run goes to review when the device ended the run. */
-  readonly board?: CoreStores['board'];
+  /** An item of the board with the id of a run goes to review when the device ended the run. */
+  readonly core: CoreStores;
   readonly crypto: CloudCrypto;
   readonly tokenSigner: TokenSigner;
   readonly clock: Clock;
@@ -49,14 +72,24 @@ export interface AppOptions {
   readonly rereadMs?: number;
   readonly eventsPageLimit?: number;
   readonly activityBounds?: ActivityBounds;
+  /** What a client can expect here, and so which routes there are. Without it, everything that the stores allow. */
+  readonly capabilities?: CapabilityDeclaration;
+  /** Answers 429 when it returns `false`. The SDK has no limit of its own for a request without a login. */
+  readonly publicRouteLimiter?: (route: PublicRoute, request: Request) => boolean | Promise<boolean>;
+  /** Hears of a device at the start of each poll and with each new message. */
+  readonly onContact?: (tenant: TenantId, installation: InstallationId) => Promise<void>;
+  readonly boardChannelMaxBytes?: number;
+  readonly boardTitleMaxBytes?: number;
   readonly observer?: ByokCloudObserver;
 }
 
 /** The HTTP side of a Host: devices pair with it, poll their messages and report their work. */
 export class App {
   readonly fetch: (request: Request, ...rest: unknown[]) => Response | Promise<Response>;
+  readonly capabilities: CapabilityDeclaration;
+  readonly members: Members;
   readonly #auth: AuthPlane;
-  readonly #options: Pick<AppOptions, 'runs' | 'stores' | 'clock'>;
+  readonly #options: AppOptions;
   readonly #registry = new CloudRouteRegistry();
 
   constructor(options: AppOptions) {
@@ -79,9 +112,14 @@ export class App {
       rateLimiter: stores.rateLimiter,
     };
     this.#auth = auth;
-    this.#options = { runs, stores, clock };
+    this.#options = options;
+    this.members = new Members({ runs, stores, clock });
+    const ports = { ...options, cloud: stores };
+    const declaration = parseDeclaration(options.capabilities ?? capabilityDeclarationForPorts(ports));
+    assertDeclarationMatchesPorts(declaration, ports);
+    this.capabilities = declaration;
     const pair = pairHandler({ auth });
-    this.#registry.register({ method: 'POST', path: BYOK_PAIR_PATH, class: 'public' }, async (c) => {
+    this.#public({ method: 'POST', path: BYOK_PAIR_PATH }, async (c) => {
       const response = await pair(c);
       if (response.ok) {
         const { tenantId: tenant } = await response.clone().json() as PairResponse;
@@ -90,22 +128,26 @@ export class App {
       }
       return response;
     });
-    this.#registry.register({ method: 'POST', path: BYOK_CHALLENGE_PATH, class: 'public' }, challengeHandler({ auth }));
-    this.#registry.register({ method: 'POST', path: BYOK_TOKEN_PATH, class: 'public' }, tokenHandler({ auth }));
-    this.#registry.register({ method: 'GET', path: BYOK_EVENTS_PATH, class: 'device' }, eventsHandler({
+    this.#public({ method: 'POST', path: BYOK_CHALLENGE_PATH }, challengeHandler({ auth }));
+    this.#public({ method: 'POST', path: BYOK_TOKEN_PATH }, tokenHandler({ auth }));
+    this.#public({ method: 'GET', path: BYOK_CAPABILITIES_PATH }, capabilitiesHandler({ declaration }));
+    const contact = options.onContact === undefined ? {} : { onContact: options.onContact };
+    if (declares(declaration, CLOUD_CAPABILITIES.eventsLongPoll)) this.#registry.register({ method: 'GET', path: BYOK_EVENTS_PATH, class: 'device' }, eventsHandler({
       ...admission,
+      ...contact,
       runs,
       activityBounds,
       longPollHoldMs: options.longPollHoldMs ?? HOLD_MS,
       rereadMs: options.rereadMs ?? REREAD_MS,
       pageLimit: options.eventsPageLimit ?? PAGE,
     }));
-    this.#registry.register({ method: 'POST', path: BYOK_MESSAGES_PATH, class: 'device' }, messagesHandler({
+    if (declares(declaration, CLOUD_CAPABILITIES.messagesBatch)) this.#registry.register({ method: 'POST', path: BYOK_MESSAGES_PATH, class: 'device' }, messagesHandler({
       ...admission,
+      ...contact,
       runs,
       devices: stores.devices,
       drafts: stores.agentMessageDraft,
-      ...(options.board === undefined ? {} : { board: options.board }),
+      board: options.core.board,
       clock,
       activityBounds,
       ...observed,
@@ -120,12 +162,61 @@ export class App {
     this.#registry.register(
       { method: 'GET', path: BYOK_INPUT_PREPARATION_STATUS_ROUTE, class: 'device' }, preparationStatusHandler(controls),
     );
+    mountResources(this.#registry, {
+      declaration,
+      root: { core: options.core, cloud: stores, mailboxWake: createInProcessMailboxWake() },
+      bearer: admission.bearer,
+      crypto: options.crypto,
+      clock,
+      members: (device) => this.members.context(principalTenant(device)),
+    }, options);
     this.fetch = this.#registry.fetch;
+  }
+
+  #public(route: PublicRoute, handler: CloudRouteHandler): void {
+    const limiter = this.#options.publicRouteLimiter;
+    this.#registry.register({ ...route, class: 'public' }, limiter === undefined ? handler : async (c) => (
+      await limiter(route, c.req.raw) ? handler(c) : c.json({ error: 'rate limit exceeded' }, 429)
+    ));
   }
 
   /** Every route, with the credential that it requires. */
   get routes(): readonly RouteDescriptor[] {
     return this.#registry.routes;
+  }
+
+  /** What the router really has, to compare with {@link routes}. */
+  get mountedRoutes(): readonly { readonly method: string; readonly path: string }[] {
+    return this.#registry.mounted;
+  }
+
+  listDevices(tenant: TenantId): Promise<readonly DeviceRecord[]> {
+    return this.#options.stores.devices.list(tenant);
+  }
+
+  /** The devices of a tenant, with what each of them can run and whether it was heard of lately. */
+  async listMachines(tenant: TenantId): Promise<readonly MachineInfo[]> {
+    const [devices, readiness] = await Promise.all([this.listDevices(tenant), this.readTenantReadiness(tenant)]);
+    const presence = new Map(readiness.devices.map((device) => [device.deviceId, device.presence]));
+    return devices.map((device) => toMachineInfo(device, presence.get(device.deviceId)));
+  }
+
+  /** What devices said about themselves. It gives no rights, and says nothing about work. */
+  listPresence(tenant: TenantId): Promise<readonly PresenceHint[]> {
+    return this.#options.core.presence.list(tenant);
+  }
+
+  readTenantReadiness(tenant: TenantId): Promise<TenantReadiness> {
+    return this.#options.stores.devices.readiness(tenant, this.#options.core.presence);
+  }
+
+  createBoardItem(tenant: TenantId, input: BoardItemInput): Promise<BoardItem> {
+    const { core, boardChannelMaxBytes, boardTitleMaxBytes } = this.#options;
+    assertBoardLabels(input.channel, input.title, {
+      channelMaxBytes: boardChannelMaxBytes ?? DEFAULT_BOARD_CHANNEL_MAX_BYTES,
+      titleMaxBytes: boardTitleMaxBytes ?? DEFAULT_BOARD_TITLE_MAX_BYTES,
+    });
+    return core.board.create(tenant, input);
   }
 
   /** A code with which one device can pair, once. */

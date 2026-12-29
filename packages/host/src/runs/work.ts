@@ -75,13 +75,13 @@ export function readyWork(work: Work, advertises: (capability: string) => boolea
   const commit = agentMemoryCommit === 'on-success-if-advertised'
     ? (advertises(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY) ? 'on-success' as const : undefined)
     : agentMemoryCommit;
-  const sessions = nativeSessions?.ifAdvertised === true && !advertises(NATIVE_SESSIONS_CAPABILITY)
+  const range = nativeSessions?.ifAdvertised === true && !advertises(NATIVE_SESSIONS_CAPABILITY)
     ? undefined
     : nativeSessions;
   const offer = TaskOfferPayloadSchema.parse({
     ...rest,
     ...(commit === undefined ? {} : { agentMemoryCommit: commit }),
-    ...(sessions === undefined ? {} : { nativeSessions: { fromMs: sessions.fromMs, toMs: sessions.toMs } }),
+    ...(range === undefined ? {} : { nativeSessions: { fromMs: range.fromMs, toMs: range.toMs } }),
   });
   if (isSealedForOneAttempt(offer) && (work.retry.delays.length > 0 || work.retry.failures)) {
     throw new ByokCloudError(

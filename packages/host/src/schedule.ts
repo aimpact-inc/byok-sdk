@@ -22,7 +22,7 @@ export class Schedule {
   static of(fields: RoutineScheduleFields): Schedule {
     const check = checkRoutineSchedule(fields);
     if (!check.ok) throw new ScheduleUnfitError(check.message);
-    return new Schedule(fields);
+    return new Schedule(structuredClone(fields));
   }
 
   /**
@@ -37,7 +37,7 @@ export class Schedule {
     return BigInt(next);
   }
 
-  /** A time as a person in the zone of the schedule reads it. */
+  /** A time as a person in the zone of the schedule reads it. It throws a `RangeError` for a time that no `Date` has. */
   local(at: bigint): string {
     const parts = Object.fromEntries(this.#zone.formatToParts(Number(at)).map(({ type, value }) => [type, value]));
     return `${parts['year']}-${parts['month']}-${parts['day']} ${parts['hour']}:${parts['minute']} ${this.fields.tz}`;

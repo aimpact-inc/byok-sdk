@@ -28,7 +28,7 @@ import {
   type E2eeScopeShred,
 } from '@byok-sdk/store';
 import { E2EE_SCOPE_SHRED_RECEIPT_PREFIX, type E2eeMemberWriter } from '@byok-sdk/store/internal';
-import { ByokCloudError, DeviceRetiredError } from '@byok-sdk/store';
+import { ByokCloudError, DeviceRetiredError, StoreNotRegisteredError } from '@byok-sdk/store';
 import type { DeviceDirectory } from '@byok-sdk/store';
 
 export type { E2eeProvenWrite } from '@byok-sdk/store';
@@ -255,7 +255,7 @@ async function notifyRecipientDevices(ctx: E2eeMemberContext, rows: readonly E2e
       for (const row of notices) await ctx.enqueueKeyPackageNotice(device.deviceId, { scopeId: row.scopeId, epoch: row.epoch });
     } catch (refusal) {
       // Retired after the list was read: a device that no longer exists needs no notice.
-      if (!(refusal instanceof DeviceRetiredError)) throw refusal;
+      if (!(refusal instanceof DeviceRetiredError || refusal instanceof StoreNotRegisteredError)) throw refusal;
     }
   }
   return skipped.sort(compareCodePoints);

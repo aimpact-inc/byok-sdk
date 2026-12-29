@@ -16,9 +16,9 @@
  * routes, so the declaration and the surface cannot disagree.
  */
 import { type CapabilityDeclaration } from '@byok-sdk/wire';
-import { hasCapability } from '@byok-sdk/wire/internal';
+import { hasCapability, parseCapabilityDeclaration } from '@byok-sdk/wire/internal';
 import type { ByokCloudOptions } from './cloud.js';
-import type { CloudStores } from '@byok-sdk/store';
+import { ByokCloudError, type CloudStores } from '@byok-sdk/store';
 
 /** The hosted capability vocabulary this package knows how to serve. */
 export const CLOUD_CAPABILITIES = {
@@ -206,4 +206,62 @@ export function fullCapabilityDeclaration(
 
 export function declares(declaration: CapabilityDeclaration, capability: CloudCapability): boolean {
   return hasCapability(declaration, capability);
+}
+
+/**
+ * Fail closed when the declaration and this composition's ports disagree, in
+ * either direction (#1096).
+ *
+ * Route mounting alone cannot enforce this: `GET /byok/capabilities` serves the
+ * declaration verbatim and is mounted unconditionally, so a deployment that
+ * declares `blobs.contentproxy` without a proxy publishes the capability and
+ * 404s both routes. Refusing at construction is the only placement where the
+ * deployment cannot exist in that state — the alternative, sanitizing the
+ * declaration down to what got mounted, would make the running surface a second
+ * authority over what the host said it was deploying. A port passed without its
+ * capability is refused for the same reason seen from the other side: it would
+ * never be mounted, so the host would wire a store and then see 404s.
+ */
+export function assertDeclarationMatchesPorts(declaration: CapabilityDeclaration, ports: CapabilityPorts): void {
+  if (
+    declares(declaration, CLOUD_CAPABILITIES.boardSse) &&
+    !declares(declaration, CLOUD_CAPABILITIES.boardCoordination)
+  ) {
+    throw new ByokCloudError(
+      'capability_over_declared',
+      `${CLOUD_CAPABILITIES.boardSse} requires ${CLOUD_CAPABILITIES.boardCoordination}; without polling, reconciliation and declared fallback cannot be served.`,
+    );
+  }
+  const undeclared: string[] = [];
+  for (const [capability, names] of Object.entries(CAPABILITY_PORTS) as [CloudCapability, readonly CapabilityPortName[]][]) {
+    if (declares(declaration, capability)) {
+      const missing = names.filter((name) => capabilityPort(ports, name) === undefined);
+      if (missing.length > 0) {
+        throw new ByokCloudError(
+          'capability_over_declared',
+          `This deployment declares ${capability} but was given no ${missing.join(' or ')}, so its routes would be published and unserved.`,
+        );
+      }
+    } else {
+      for (const name of names) if (capabilityPort(ports, name) !== undefined) undeclared.push(`${name} (${capability})`);
+    }
+  }
+  if (undeclared.length > 0) {
+    throw new ByokCloudError(
+      'capability_port_undeclared',
+      `This deployment was given ${undeclared.join(', ')} without declaring the capability; declare it or stop passing the port.`,
+    );
+  }
+}
+
+export function parseDeclaration(declaration: CapabilityDeclaration): CapabilityDeclaration {
+  try {
+    return parseCapabilityDeclaration(declaration);
+  } catch (cause) {
+    throw new ByokCloudError(
+      'capability_declaration_invalid',
+      'The capability declaration this deployment was configured with is not a valid ADR-010 declaration.',
+      { cause },
+    );
+  }
 }

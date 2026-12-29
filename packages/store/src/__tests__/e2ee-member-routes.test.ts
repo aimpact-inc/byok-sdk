@@ -4,7 +4,7 @@
  */
 import { generateKeyPairSync, randomUUID, sign, type KeyObject } from 'node:crypto';
 import {
-  type ByokCloudOptions,
+  type AppOptions,
   CLOUD_CAPABILITIES,
   fullCapabilityDeclaration,
 } from '@byok-sdk/host';
@@ -15,8 +15,8 @@ import { type DeviceProofProtectedClaims, type JsonValue } from '@byok-sdk/wire'
 import { DEVICE_PROOF_SCHEMA_ID, deviceProofSigningInput } from '@byok-sdk/wire/internal';
 import { createMutableClock } from '../clock.js';
 import { ScopeKey } from '@byok-sdk/wire/sealed-payload';
-import { APPEND_OPERATION, PUT_OPERATION, type PairResponse, REGISTER_OPERATION, decodeEnvelope } from '@byok-sdk/wire';
-import { SEALED_CONTENT_CAPABILITY } from '@byok-sdk/wire/internal';
+import { APPEND_OPERATION, PUT_OPERATION, type PairResponse, REGISTER_OPERATION, parseMessage } from '@byok-sdk/wire';
+import { EventsPollResponseSchema, SEALED_CONTENT_CAPABILITY } from '@byok-sdk/wire/internal';
 import { describe, expect, it } from 'vitest';
 import { SKIP_DATAPLANE } from './support/dataplane';
 import { TENANT_A, TENANT_B, createE2eeComposition } from './support/e2ee-cloud';
@@ -43,11 +43,11 @@ interface Device {
   readonly keyEpoch: number;
 }
 
-async function setup(overrides: Partial<ByokCloudOptions> = {}) {
+async function setup(overrides: Partial<AppOptions> = {}) {
   const base = await createE2eeComposition(createMutableClock(new Date('2026-10-24T00:00:00.000Z')));
   const { clock } = base;
-  const cloud = base.compose(overrides);
-  const fetch = (path: string, init: RequestInit = {}) => Promise.resolve(cloud.fetch(new Request(`${ORIGIN}${path}`, init)));
+  const app = base.compose(overrides);
+  const fetch = (path: string, init: RequestInit = {}) => Promise.resolve(app.fetch(new Request(`${ORIGIN}${path}`, init)));
 
   async function pair(tenant: TenantId): Promise<Device> {
     if ((await base.core.quota.readEntitlement(tenant)) === undefined) {
@@ -57,7 +57,7 @@ async function setup(overrides: Partial<ByokCloudOptions> = {}) {
     }
     const { publicKey, privateKey } = generateKeyPairSync('ed25519');
     const x = (publicKey.export({ format: 'jwk' }) as { x: string }).x;
-    const pairing = await cloud.createPairingCode(tenant, { productId: PRODUCT });
+    const pairing = await app.createPairingCode(tenant, { productId: PRODUCT });
     const response = await fetch('/byok/pair', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -102,7 +102,7 @@ async function setup(overrides: Partial<ByokCloudOptions> = {}) {
   }
 
   const read = (device: Device, path: string) => fetch(path, { headers: { authorization: device.bearer } });
-  return { cloud, base, clock, fetch, pair, write, read };
+  return { app, base, clock, fetch, pair, write, read };
 }
 
 async function answer(response: Response): Promise<{ readonly status: number; readonly body: unknown }> {
@@ -111,15 +111,15 @@ async function answer(response: Response): Promise<{ readonly status: number; re
 
 describe.skipIf(SKIP_DATAPLANE)('E2EE member device routes', () => {
   it('mounts the six routes only when e2ee.member is declared and a store is supplied, and refuses either alone', async () => {
-    const e2eeRoutes = (cloud: { readonly routes: readonly { method: string; path: string; class: string }[] }) =>
-      Object.fromEntries(cloud.routes.filter(route => route.path.startsWith('/byok/e2ee/')).map(route => [`${route.method} ${route.path}`, route.class]));
+    const e2eeRoutes = (app: { readonly routes: readonly { method: string; path: string; class: string }[] }) =>
+      Object.fromEntries(app.routes.filter(route => route.path.startsWith('/byok/e2ee/')).map(route => [`${route.method} ${route.path}`, route.class]));
     const { compose, storesWithoutMember } = await createE2eeComposition();
     const undeclared = capabilityDeclarationForPorts({});
     expect(e2eeRoutes(compose())).toEqual(E2EE_ROUTES);
-    expect(e2eeRoutes(compose({ capabilities: undeclared, cloud: storesWithoutMember }))).toEqual({});
+    expect(e2eeRoutes(compose({ capabilities: undeclared, stores: storesWithoutMember }))).toEqual({});
     expect(undeclared.capabilities).not.toContain(CLOUD_CAPABILITIES.e2eeMember);
     expect(fullCapabilityDeclaration().capabilities).not.toContain(CLOUD_CAPABILITIES.e2eeMember);
-    expect(() => compose({ cloud: storesWithoutMember })).toThrowError(expect.objectContaining({ code: 'capability_over_declared' }));
+    expect(() => compose({ stores: storesWithoutMember })).toThrowError(expect.objectContaining({ code: 'capability_over_declared' }));
     expect(() => compose({ capabilities: undeclared }))
       .toThrowError(expect.objectContaining({ code: 'capability_port_undeclared', message: expect.stringContaining('cloud.e2eeMember (e2ee.member)') }));
   });
@@ -139,7 +139,7 @@ describe.skipIf(SKIP_DATAPLANE)('E2EE member device routes', () => {
 
     expect(await answer(await register({ member: member.bundle, mac: MAC }))).toEqual({ status: 200, body: { memberId: member.bundle.memberId } });
     expect(await answer(await register({ member: member.bundle, mac: MAC }))).toEqual({ status: 200, body: { memberId: member.bundle.memberId } });
-    expect(await env.cloud.readMemberKeyRegistration(TENANT_A, device.deviceId)).toEqual({ member: member.bundle, deviceMac: MAC });
+    expect(await env.app.members.readMemberKeyRegistration(TENANT_A, device.deviceId)).toEqual({ member: member.bundle, deviceMac: MAC });
 
     const other = await newMember(device.deviceId);
     expect(await answer(await register({ member: other.bundle, mac: MAC }))).toEqual({ status: 409, body: { error: 'e2ee_member_key_conflict' } });
@@ -160,7 +160,7 @@ describe.skipIf(SKIP_DATAPLANE)('E2EE member device routes', () => {
     expect((await env.write(device, '/byok/e2ee/member-key', APPEND_OPERATION, body)).status).toBe(401);
     expect((await env.write(device, '/byok/e2ee/member-key', REGISTER_OPERATION, body, new TextEncoder().encode('{}'))).status).toBe(401);
     expect((await env.write(device, '/byok/e2ee/chain', APPEND_OPERATION, { entries: [], pad: 'x'.repeat(4096) })).status).toBe(413);
-    expect(await env.cloud.readMemberKeyRegistration(TENANT_A, device.deviceId)).toBeUndefined();
+    expect(await env.app.members.readMemberKeyRegistration(TENANT_A, device.deviceId)).toBeUndefined();
   });
 
   it('appends and reads the chain through the device routes with the control-plane checks', async () => {
@@ -198,7 +198,7 @@ describe.skipIf(SKIP_DATAPLANE)('E2EE member device routes', () => {
 
     expect(await answer(await env.write(device, '/byok/e2ee/chain', APPEND_OPERATION, { entries })))
       .toEqual({ status: 200, body: { appended: 3, replayed: 0 } });
-    expect(await env.cloud.readScopeKeyPackages(TENANT_A, { scopeId: 'scope-1' })).toEqual({ packages: [] });
+    expect(await env.app.members.readScopeKeyPackages(TENANT_A, { scopeId: 'scope-1' })).toEqual({ packages: [] });
     expect(JSON.parse((await env.base.stores.receipts.get(TENANT_A, 'e2ee-scope-shred:scope-1'))!.body))
       .toEqual({ chainSeq: 3, shreddedAt: env.clock.now().toISOString(), writer: { kind: 'device', deviceId: device.deviceId } });
     expect(await answer(await put([await keyPackage(TENANT_A, client, client, 2)]))).toEqual({ status: 409, body: { error: 'e2ee_scope_shredded' } });
@@ -217,7 +217,7 @@ describe.skipIf(SKIP_DATAPLANE)('E2EE member device routes', () => {
     expect(await answer(await register(MAC, 'register-1'))).toEqual({ status: 200, body: { memberId: member.bundle.memberId } });
     expect((await register(otherMac, 'register-2')).status).toBe(200);
     expect(await answer(await register(MAC, 'register-1'))).toEqual({ status: 200, body: { memberId: member.bundle.memberId } });
-    expect(await env.cloud.readMemberKeyRegistration(TENANT_A, device.deviceId)).toEqual({ member: member.bundle, deviceMac: otherMac });
+    expect(await env.app.members.readMemberKeyRegistration(TENANT_A, device.deviceId)).toEqual({ member: member.bundle, deviceMac: otherMac });
     expect(await answer(await register(otherMac, 'register-1'))).toEqual({ status: 409, body: { error: 'proof_request_conflict' } });
 
     // Package put: a replay of an older wrap does not overwrite the newer one.
@@ -228,7 +228,7 @@ describe.skipIf(SKIP_DATAPLANE)('E2EE member device routes', () => {
     expect(await answer(await put([older], 'put-1'))).toEqual({ status: 200, body: { stored: 1, skippedDeviceIds: [device.deviceId] } });
     expect((await put([newer], 'put-2')).status).toBe(200);
     expect(await answer(await put([older], 'put-1'))).toEqual({ status: 200, body: { stored: 1, skippedDeviceIds: [device.deviceId] } });
-    expect(await env.cloud.readScopeKeyPackages(TENANT_A, { scopeId: 'scope-1' })).toEqual({ packages: [newer] });
+    expect(await env.app.members.readScopeKeyPackages(TENANT_A, { scopeId: 'scope-1' })).toEqual({ packages: [newer] });
     expect(await answer(await put([newer], 'put-1'))).toEqual({ status: 409, body: { error: 'proof_request_conflict' } });
 
     // Chain append: a replay returns the first counts.
@@ -237,7 +237,7 @@ describe.skipIf(SKIP_DATAPLANE)('E2EE member device routes', () => {
     expect(await answer(await append({ entries: entries.slice(0, 1) }, 'append-1'))).toEqual({ status: 200, body: { appended: 1, replayed: 0 } });
     expect(await answer(await append({ entries: entries.slice(0, 1) }, 'append-1'))).toEqual({ status: 200, body: { appended: 1, replayed: 0 } });
     expect(await answer(await append({ entries }, 'append-1'))).toEqual({ status: 409, body: { error: 'proof_request_conflict' } });
-    expect((await env.cloud.readMemberChain(TENANT_A)).entries).toEqual(entries.slice(0, 1));
+    expect((await env.app.members.readMemberChain(TENANT_A)).entries).toEqual(entries.slice(0, 1));
   });
 
   it('refuses a proof requestId over the truth put cap before any store call, and accepts one at the cap', async () => {
@@ -248,9 +248,9 @@ describe.skipIf(SKIP_DATAPLANE)('E2EE member device routes', () => {
       env.write(device, '/byok/e2ee/member-key', REGISTER_OPERATION, { member: member.bundle, mac: MAC }, undefined, requestId);
 
     expect(await answer(await register('r'.repeat(TRUTH_REQUEST_ID_MAX_LENGTH + 1)))).toEqual({ status: 409, body: { error: 'proof_request_conflict' } });
-    expect(await env.cloud.readMemberKeyRegistration(TENANT_A, device.deviceId)).toBeUndefined();
+    expect(await env.app.members.readMemberKeyRegistration(TENANT_A, device.deviceId)).toBeUndefined();
     expect(await answer(await register('r'.repeat(TRUTH_REQUEST_ID_MAX_LENGTH)))).toEqual({ status: 200, body: { memberId: member.bundle.memberId } });
-    expect(await env.cloud.readMemberKeyRegistration(TENANT_A, device.deviceId)).toEqual({ member: member.bundle, deviceMac: MAC });
+    expect(await env.app.members.readMemberKeyRegistration(TENANT_A, device.deviceId)).toEqual({ member: member.bundle, deviceMac: MAC });
   });
 
   it('puts packages under device proof and returns only the packages addressed to the reading device', async () => {
@@ -293,8 +293,8 @@ describe.skipIf(SKIP_DATAPLANE)('E2EE member device routes', () => {
 
     expect(await answer(await env.write(device, '/byok/e2ee/key-packages', PUT_OPERATION, put)))
       .toEqual({ status: 200, body: { stored: 1, skippedDeviceIds: [] } });
-    const page = await env.base.core.mailbox.readAfter(TENANT_A, { deviceId: device.deviceId, afterSeq: 0, limit: 10 });
-    expect(page.messages.map(row => decodeEnvelope(row.body)).filter(envelope => envelope.type === 'e2ee.key_package.available').map(envelope => envelope.payload))
+    const { events } = EventsPollResponseSchema.parse(await (await env.read(device, '/byok/events?cursor=0')).json());
+    expect(events.map(event => parseMessage(event)).filter(envelope => envelope.type === 'e2ee.key_package.available').map(envelope => envelope.payload))
       .toEqual([{ scopeId: 'scope-1', epoch: 1 }]);
   });
 
@@ -354,7 +354,7 @@ describe.skipIf(SKIP_DATAPLANE)('E2EE member device routes', () => {
     ]);
     expect((await env.write(device, '/byok/e2ee/chain', APPEND_OPERATION, { entries })).status).toBe(200);
     expect(await answer(await put([sealed]))).toEqual({ status: 409, body: { error: 'e2ee_scope_key_package_stale' } });
-    expect(await env.cloud.readScopeKeyPackages(TENANT_A, { scopeId: 'scope-1' })).toEqual({ packages: [] });
+    expect(await env.app.members.readScopeKeyPackages(TENANT_A, { scopeId: 'scope-1' })).toEqual({ packages: [] });
   });
 
   it('reads the relayed client MAC, and refuses every read once the device is revoked', async () => {
@@ -365,11 +365,11 @@ describe.skipIf(SKIP_DATAPLANE)('E2EE member device routes', () => {
     expect(await answer(await env.read(device, '/byok/e2ee/pairing-mac'))).toEqual({ status: 404, body: { error: 'e2ee_pairing_mac_not_found' } });
     expect((await env.write(device, '/byok/e2ee/member-key', REGISTER_OPERATION, { member: member.bundle, mac: MAC })).status).toBe(200);
     const relay = { mac: MAC, member: client.bundle, chainHead: { seq: 2, hash: `sha256:${'0'.repeat(64)}` } };
-    await env.cloud.relayClientPairingMac(TENANT_A, device.deviceId, relay);
+    await env.app.members.relayClientPairingMac(TENANT_A, device.deviceId, relay);
     expect(await answer(await env.read(device, '/byok/e2ee/pairing-mac'))).toEqual({ status: 200, body: relay });
     expect((await env.read(device, '/byok/e2ee/pairing-mac?x=1')).status).toBe(400);
 
-    await env.cloud.revokeDevice(TENANT_A, device.deviceId);
+    await env.app.revokeDevice(TENANT_A, device.deviceId);
     for (const path of ['/byok/e2ee/pairing-mac', '/byok/e2ee/chain', '/byok/e2ee/key-packages?scopeId=scope-1']) {
       expect(await answer(await env.read(device, path))).toEqual({ status: 401, body: { error: 'unauthorized' } });
     }

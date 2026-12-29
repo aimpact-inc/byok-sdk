@@ -5,8 +5,10 @@ import type { Clock } from '@byok-sdk/store';
 import type { CloudCrypto } from '@byok-sdk/store';
 import { createWebCrypto } from '../../../auth/web-crypto.js';
 import { afterAll } from 'vitest';
+import { openSqliteApp, type SqliteApp, type SqliteAppOptions } from './open-sqlite-app';
 import { openSqliteByokCloud, openSqliteStores, type SqliteByokCloud, type SqliteByokCloudOptions } from './open-sqlite-cloud';
 
+export type { SqliteApp, SqliteAppOptions } from './open-sqlite-app';
 export type { SqliteByokCloud, SqliteByokCloudOptions } from './open-sqlite-cloud';
 
 // A composition holds its file exclusively and many suites share one across
@@ -35,4 +37,9 @@ export function createSqliteStores(clock: Clock, crypto: CloudCrypto = createWeb
 /** {@link openSqliteByokCloud} in a database file of its own. */
 export function createSqliteByokCloud(options: SqliteByokCloudOptions = {}): SqliteByokCloud {
   return tracked((path) => openSqliteByokCloud(path, options));
+}
+
+/** {@link openSqliteApp} in a database file of its own. */
+export function createSqliteApp(options: SqliteAppOptions = {}): SqliteApp {
+  return tracked((path) => openSqliteApp(path, options));
 }

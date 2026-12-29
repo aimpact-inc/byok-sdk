@@ -1,6 +1,6 @@
 /** Tools that an agent calls without asking anybody, because they change nothing. */
 import type { AgentId, AttemptId, RunId, TenantId } from '@byok-sdk/kernel';
-import { type Connector, type Credential, readCredential } from './connections.js';
+import { type Connector, type Credential, readCredential } from './connector.js';
 import { type Definition, digestOf, objectSchema } from './definitions.js';
 import { reasonOf, unfit } from './errors.js';
 

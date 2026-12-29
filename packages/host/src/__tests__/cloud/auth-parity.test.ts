@@ -24,11 +24,11 @@ import {
   TENANT_A,
   TENANT_B,
   createDeviceKeys,
-  createHarness,
-  type CloudHarness,
+  createAppHarness,
+  type AppHarness,
 } from './support/harness';
 
-async function challenge(harness: CloudHarness, deviceId: string): Promise<{ status: number; nonce?: string }> {
+async function challenge(harness: AppHarness, deviceId: string): Promise<{ status: number; nonce?: string }> {
   const response = await harness.request('/byok/challenge', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -39,7 +39,7 @@ async function challenge(harness: CloudHarness, deviceId: string): Promise<{ sta
   return { status: response.status, nonce: body.nonce };
 }
 
-function token(harness: CloudHarness, body: unknown): Promise<Response> {
+function token(harness: AppHarness, body: unknown): Promise<Response> {
   return harness.request('/byok/token', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -48,10 +48,10 @@ function token(harness: CloudHarness, body: unknown): Promise<Response> {
 }
 
 describe('pairing (§6.1)', () => {
-  let harness: CloudHarness;
+  let harness: AppHarness;
 
   beforeEach(() => {
-    harness = createHarness();
+    harness = createAppHarness();
   });
 
   it('takes the device tenant and product from the redeemed code, never from the request', async () => {
@@ -66,7 +66,7 @@ describe('pairing (§6.1)', () => {
   });
 
   it('replays an exact completed pairing and writes no second device row', async () => {
-    const pairing = await harness.cloud.createPairingCode(TENANT_A, { productId: PRODUCT_ID });
+    const pairing = await harness.app.createPairingCode(TENANT_A, { productId: PRODUCT_ID });
     const keys = createDeviceKeys();
     const body = JSON.stringify({
       pairingCode: pairing.code,
@@ -82,11 +82,11 @@ describe('pairing (§6.1)', () => {
     expect(first.status).toBe(200);
     expect(second.status).toBe(200);
     expect(await second.json()).toMatchObject({ deviceId: (await first.json() as { deviceId: string }).deviceId });
-    expect(await harness.cloud.listDevices(TENANT_A)).toHaveLength(1);
+    expect(await harness.app.listDevices(TENANT_A)).toHaveLength(1);
   });
 
   it('keeps a pairing code redeemable when its first device registration fails', async () => {
-    const pairing = await harness.cloud.createPairingCode(TENANT_A, { productId: PRODUCT_ID });
+    const pairing = await harness.app.createPairingCode(TENANT_A, { productId: PRODUCT_ID });
     const keys = createDeviceKeys();
     const headers = { 'content-type': 'application/json' };
     const body = JSON.stringify({
@@ -103,18 +103,18 @@ describe('pairing (§6.1)', () => {
 
     const first = await pair();
     expect(first.status).toBe(500);
-    expect(await harness.cloud.listDevices(TENANT_A)).toHaveLength(0);
+    expect(await harness.app.listDevices(TENANT_A)).toHaveLength(0);
 
     const retry = await pair();
     expect(retry.status).toBe(200);
-    expect(await harness.cloud.listDevices(TENANT_A)).toHaveLength(1);
+    expect(await harness.app.listDevices(TENANT_A)).toHaveLength(1);
   });
 
   it('answers unknown, expired, and already-used codes identically — no oracle', async () => {
     const clock = createMutableClock();
-    const expiring = createHarness({ clock });
-    const pairing = await expiring.cloud.createPairingCode(TENANT_A, { productId: PRODUCT_ID });
-    const used = await expiring.cloud.createPairingCode(TENANT_A, { productId: PRODUCT_ID });
+    const expiring = createAppHarness({ clock });
+    const pairing = await expiring.app.createPairingCode(TENANT_A, { productId: PRODUCT_ID });
+    const used = await expiring.app.createPairingCode(TENANT_A, { productId: PRODUCT_ID });
     const usedKeys = createDeviceKeys();
     const usedResponse = await expiring.request('/byok/pair', {
       method: 'POST',
@@ -146,7 +146,7 @@ describe('pairing (§6.1)', () => {
   });
 
   it('400s a request missing a required field, without consuming the code', async () => {
-    const pairing = await harness.cloud.createPairingCode(TENANT_A, { productId: PRODUCT_ID });
+    const pairing = await harness.app.createPairingCode(TENANT_A, { productId: PRODUCT_ID });
     const bad = await harness.json('/byok/pair', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -171,7 +171,7 @@ describe('pairing (§6.1)', () => {
   it('409s a stale registration fence with the current device digest, without consuming the code (#2045)', async () => {
     const machineId = 'a'.repeat(64);
     const current = await harness.pairDevice(TENANT_A, PRODUCT_ID, machineId);
-    const pairing = await harness.cloud.createPairingCode(TENANT_A, { productId: PRODUCT_ID });
+    const pairing = await harness.app.createPairingCode(TENANT_A, { productId: PRODUCT_ID });
     const keys = createDeviceKeys();
     const pair = (expectedDeviceDigest: string | null) => harness.json('/byok/pair', {
       method: 'POST',
@@ -186,23 +186,23 @@ describe('pairing (§6.1)', () => {
     });
     const retry = await pair(currentDeviceDigest);
     expect(retry.status).toBe(200);
-    expect((await harness.cloud.listDevices(TENANT_A)).map((device) => device.deviceId))
+    expect((await harness.app.listDevices(TENANT_A)).map((device) => device.deviceId))
       .toEqual([(retry.body as PairResponse).deviceId]);
   });
 
   it('mints a pairing code only for a productId of at most PAIRING_CODE_PRODUCT_ID_MAX_LENGTH characters', async () => {
-    await expect(harness.cloud.createPairingCode(TENANT_A, { productId: 'p'.repeat(PAIRING_CODE_PRODUCT_ID_MAX_LENGTH) }))
+    await expect(harness.app.createPairingCode(TENANT_A, { productId: 'p'.repeat(PAIRING_CODE_PRODUCT_ID_MAX_LENGTH) }))
       .resolves.toMatchObject({ code: expect.any(String) });
-    await expect(harness.cloud.createPairingCode(TENANT_A, { productId: 'p'.repeat(PAIRING_CODE_PRODUCT_ID_MAX_LENGTH + 1) }))
+    await expect(harness.app.createPairingCode(TENANT_A, { productId: 'p'.repeat(PAIRING_CODE_PRODUCT_ID_MAX_LENGTH + 1) }))
       .rejects.toMatchObject({ code: 'pairing_product_id_invalid' });
   });
 });
 
 describe('token renewal (§6.2)', () => {
-  let harness: CloudHarness;
+  let harness: AppHarness;
 
   beforeEach(() => {
-    harness = createHarness();
+    harness = createAppHarness();
   });
 
   it('mints a fresh token for a correctly domain-separated signature', async () => {
@@ -224,8 +224,8 @@ describe('token renewal (§6.2)', () => {
   it('pair and token responses carry the configured TTL as expiresIn and no absolute expiry (#1114)', async () => {
     const ttlSeconds = 900;
     const clock = createMutableClock();
-    const configured = createHarness({ clock, accessTokenTtlSeconds: ttlSeconds });
-    const pairing = await configured.cloud.createPairingCode(TENANT_A, { productId: PRODUCT_ID });
+    const configured = createAppHarness({ clock, accessTokenTtlSeconds: ttlSeconds });
+    const pairing = await configured.app.createPairingCode(TENANT_A, { productId: PRODUCT_ID });
     const keys = createDeviceKeys();
     const pairResponse = await configured.request('/byok/pair', {
       method: 'POST',
@@ -246,7 +246,7 @@ describe('token renewal (§6.2)', () => {
   });
 
   it.each([0, -60, 0.5])('refuses to compose with an access-token TTL of %s seconds, which expiresIn cannot carry', (accessTokenTtlSeconds) => {
-    expect(() => createHarness({ accessTokenTtlSeconds })).toThrow('accessTokenTtlSeconds must be a positive safe integer');
+    expect(() => createAppHarness({ accessTokenTtlSeconds })).toThrow('accessTokenTtlSeconds must be a positive safe integer');
   });
 
   it('rejects a raw, undomained signature over the bare nonce', async () => {
@@ -350,7 +350,7 @@ describe('token renewal (§6.2)', () => {
 
   it('expires a nonce after its TTL', async () => {
     const clock = createMutableClock();
-    const expiring = createHarness({ clock });
+    const expiring = createAppHarness({ clock });
     const device = await expiring.pairDevice(TENANT_A);
     const { nonce } = await challenge(expiring, device.deviceId);
 
@@ -379,7 +379,7 @@ describe('token renewal (§6.2)', () => {
 
   it('answers an unknown device and a revoked device identically on both pre-tenant routes', async () => {
     const revoked = await harness.pairDevice(TENANT_A);
-    await harness.cloud.revokeDevice(TENANT_A, revoked.deviceId);
+    await harness.app.revokeDevice(TENANT_A, revoked.deviceId);
 
     const revokedChallenge = await harness.json('/byok/challenge', {
       method: 'POST',
@@ -407,11 +407,11 @@ describe('token renewal (§6.2)', () => {
 
 describe('bearer authentication', () => {
   it('rejects a revoked device on a device-class route, even with a still-unexpired token', async () => {
-    const harness = createHarness();
+    const harness = createAppHarness();
     const device = await harness.pairDevice(TENANT_A);
 
     expect((await harness.request('/byok/events', { headers: device.authorization })).status).toBe(200);
-    await harness.cloud.revokeDevice(TENANT_A, device.deviceId);
+    await harness.app.revokeDevice(TENANT_A, device.deviceId);
 
     const response = await harness.json('/byok/events', { headers: device.authorization });
     expect(response.status).toBe(401);
@@ -420,7 +420,7 @@ describe('bearer authentication', () => {
 
   it('rejects an expired token', async () => {
     const clock = createMutableClock();
-    const harness = createHarness({ clock });
+    const harness = createAppHarness({ clock });
     const device = await harness.pairDevice(TENANT_A);
 
     clock.advance((ACCESS_TOKEN_TTL_SECONDS + 1) * 1000);
@@ -429,8 +429,8 @@ describe('bearer authentication', () => {
   });
 
   it('rejects a token forged under a different signing secret', async () => {
-    const harness = createHarness();
-    const foreign = createHarness();
+    const harness = createAppHarness();
+    const foreign = createAppHarness();
     const device = await harness.pairDevice(TENANT_A);
     const impostor = await foreign.pairDevice(TENANT_A);
 
@@ -444,7 +444,7 @@ describe('bearer authentication', () => {
   });
 
   it('rejects a missing and a malformed authorization header identically', async () => {
-    const harness = createHarness();
+    const harness = createAppHarness();
     const none = await harness.json('/byok/events');
     const malformed = await harness.json('/byok/events', { headers: { authorization: 'Token abc' } });
     const empty = await harness.json('/byok/events', { headers: { authorization: 'Bearer ' } });
@@ -457,7 +457,7 @@ describe('bearer authentication', () => {
   it('refuses a validly signed token whose tenant claim core would not mint', async () => {
     const clock: Clock = { now: () => new Date() };
     const signer = createHmacTokenSigner(new Uint8Array(32).fill(7), clock);
-    const harness = createHarness({ tokenSigner: signer, clock });
+    const harness = createAppHarness({ tokenSigner: signer, clock });
     const device = await harness.pairDevice(TENANT_A);
 
     // Signed by this deployment's own key, naming a device it really has —

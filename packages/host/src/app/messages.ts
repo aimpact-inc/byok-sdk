@@ -4,7 +4,7 @@
  * Every entry has its own outcome. A device sends a batch again when it lost the answer. The kernel
  * recognizes a repeated report or refuses it, and neither changes anything.
  */
-import { type AttemptId, type Executor, attemptId, executor, isCoreError } from '@byok-sdk/kernel';
+import { type AttemptId, type Executor, attemptId, executor, isCoreError, runConclusion } from '@byok-sdk/kernel';
 import type { Refusal as ApprovalRefusal } from '@byok-sdk/kernel/approval';
 import { type Attempt, type AttemptAdmission, type Command, admits_calls, admits_output, decide, forgottenReport } from '@byok-sdk/kernel/attempt';
 import { sha256Hex } from '@byok-sdk/kernel/internal';
@@ -61,15 +61,15 @@ import { ApprovalRefusedError } from '../runs/approvals.js';
 import type { Runs } from '../runs/runs.js';
 import { sealedCiphertextRef } from '../sealed-ciphertext.js';
 import { type DeviceTerminal, reportFromDeviceTerminal } from '../terminal-result.js';
-import { type AdmissionDeps, type Caller, authenticate, refuseRevoked, spend, unauthorized } from './admission.js';
+import { type AdmissionDeps, type Caller, type ContactDeps, authenticate, refuseRevoked, spend, unauthorized } from './admission.js';
 import { offerId } from './render.js';
 
-export interface MessagesDeps extends AdmissionDeps {
+export interface MessagesDeps extends AdmissionDeps, ContactDeps {
   readonly runs: Runs;
   readonly devices: DeviceDirectory;
   readonly drafts: AgentMessageDraftStore;
   /** Has an item for a run under the id of the run, if the product put one there. */
-  readonly board?: CoreStores['board'];
+  readonly board: CoreStores['board'];
   readonly clock: Clock;
   readonly activityBounds: ActivityBounds;
   readonly observer?: ByokCloudObserver;
@@ -119,6 +119,7 @@ export function messagesHandler(deps: MessagesDeps): CloudRouteHandler {
         ...(result.outcome === 'rejected' ? { reason: WIRE_REFUSAL_REASONS[result.reason] } : {}),
       });
       if (envelope.type === 'conn.hello' && result.outcome !== 'rejected') greeted = true;
+      if (result.outcome === 'accepted') await deps.onContact?.(caller.tenant, caller.installation);
     }
     const rejected = outcomes.filter(({ outcome }) => outcome === 'rejected').length;
     return c.json({
@@ -384,9 +385,14 @@ async function report(deps: MessagesDeps, { tenant }: Caller, attempt: Attempt, 
 
 /** Moves the board item of a run to review when the run ended with an answer of its device. */
 async function showForReview({ runs, board }: MessagesDeps, tenant: Caller['tenant'], { id: attempt, run: id }: Attempt): Promise<void> {
-  if (board === undefined || id === undefined) return;
-  const [run, ended] = [await runs.get(tenant, id), await runs.attempt(tenant, attempt)];
-  if (run?.ended != null && ended?.phase.phase === 'settled' && ended.phase.settlement.by === 'installation') {
+  if (id === undefined) return;
+  const run = await runs.get(tenant, id);
+  const kind = run === null ? undefined : runConclusion(run)?.kind;
+  const phase = (await runs.attempt(tenant, attempt))?.phase;
+  // A run that the Host ended while it waited for a retry has such an attempt too.
+  const isStoppedByDevice = kind === 'cancelled' && phase?.phase === 'settled'
+    && phase.settlement.by === 'installation' && phase.settlement.report.kind === 'cancelled';
+  if (kind === 'completed' || kind === 'failed' || kind === 'declined' || isStoppedByDevice) {
     await projectTerminalToReview({ get: (item) => board.get(tenant, item), updateStatus: (input) => board.updateStatus(tenant, input) }, id);
   }
 }

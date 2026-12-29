@@ -57,7 +57,7 @@ export function runAppConformance(name: string, create: () => Promise<AppDatabas
         devices: process.cloud.devices, drafts: process.cloud.agentMessageDraft, ...(follower === undefined ? {} : { follower }), ...(agentMessage === undefined ? {} : { agentMessage }),
       });
       const app = new App({
-        runs, stores: process.cloud, board: process.core.board, crypto: createWebCrypto(), clock: database.clock,
+        runs, stores: process.cloud, core: process.core, crypto: createWebCrypto(), clock: database.clock,
         tokenSigner: createHmacTokenSigner(secret, database.clock), accessTokenTtlSeconds: 1_000 * 86_400, longPollHoldMs: 0, ...appOptions,
       });
       return { ...process, app, runs };

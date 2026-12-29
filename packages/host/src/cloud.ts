@@ -50,7 +50,6 @@ import type {
   TenantReadiness,
 } from '@byok-sdk/store';
 import { type CapabilityDeclaration, BYOK_CAPABILITIES_PATH, BYOK_CHALLENGE_PATH, BYOK_PAIR_PATH, BYOK_TOKEN_PATH, type E2eeScopeKeyPackageSchema } from '@byok-sdk/wire';
-import { parseCapabilityDeclaration } from '@byok-sdk/wire/internal';
 import type { StaleApprovalError, TaskApprovalRecord } from '@byok-sdk/store';
 import {
   type AgentContentReadPayload,
@@ -83,7 +82,7 @@ import { BYOK_AGENT_HOME_PROJECTION_COMPLETION_ROUTE, BYOK_BLOBS_PATH, BYOK_BLOB
 import type { SteerRejectedError } from './steer-control.js';
 import { createAuthPlane, PAIRING_CODE_PRODUCT_ID_MAX_LENGTH, type AuthPlane } from './auth/plane.js';
 import type { TokenSigner } from './auth/tokens.js';
-import { CAPABILITY_PORTS, CLOUD_CAPABILITIES, capabilityPort, declares, type CapabilityPortName, type CapabilityPorts, type CloudCapability } from './capabilities.js';
+import { CLOUD_CAPABILITIES, assertDeclarationMatchesPorts, declares, parseDeclaration } from './capabilities.js';
 import { type ActivityBounds } from '@byok-sdk/store';
 import {
   DEFAULT_ACTIVITY_BOUNDS,
@@ -1196,62 +1195,4 @@ export function createByokCloud(options: ByokCloudOptions): ByokCloud {
 
     readApproval: taskReadsApi.readApproval,
   };
-}
-
-/**
- * Fail closed when the declaration and this composition's ports disagree, in
- * either direction (#1096).
- *
- * Route mounting alone cannot enforce this: `GET /byok/capabilities` serves the
- * declaration verbatim and is mounted unconditionally, so a deployment that
- * declares `blobs.contentproxy` without a proxy publishes the capability and
- * 404s both routes. Refusing at construction is the only placement where the
- * deployment cannot exist in that state — the alternative, sanitizing the
- * declaration down to what got mounted, would make the running surface a second
- * authority over what the host said it was deploying. A port passed without its
- * capability is refused for the same reason seen from the other side: it would
- * never be mounted, so the host would wire a store and then see 404s.
- */
-function assertDeclarationMatchesPorts(declaration: CapabilityDeclaration, ports: CapabilityPorts): void {
-  if (
-    declares(declaration, CLOUD_CAPABILITIES.boardSse) &&
-    !declares(declaration, CLOUD_CAPABILITIES.boardCoordination)
-  ) {
-    throw new ByokCloudError(
-      'capability_over_declared',
-      `${CLOUD_CAPABILITIES.boardSse} requires ${CLOUD_CAPABILITIES.boardCoordination}; without polling, reconciliation and declared fallback cannot be served.`,
-    );
-  }
-  const undeclared: string[] = [];
-  for (const [capability, names] of Object.entries(CAPABILITY_PORTS) as [CloudCapability, readonly CapabilityPortName[]][]) {
-    if (declares(declaration, capability)) {
-      const missing = names.filter((name) => capabilityPort(ports, name) === undefined);
-      if (missing.length > 0) {
-        throw new ByokCloudError(
-          'capability_over_declared',
-          `This deployment declares ${capability} but was given no ${missing.join(' or ')}, so its routes would be published and unserved.`,
-        );
-      }
-    } else {
-      for (const name of names) if (capabilityPort(ports, name) !== undefined) undeclared.push(`${name} (${capability})`);
-    }
-  }
-  if (undeclared.length > 0) {
-    throw new ByokCloudError(
-      'capability_port_undeclared',
-      `This deployment was given ${undeclared.join(', ')} without declaring the capability; declare it or stop passing the port.`,
-    );
-  }
-}
-
-function parseDeclaration(declaration: CapabilityDeclaration): CapabilityDeclaration {
-  try {
-    return parseCapabilityDeclaration(declaration);
-  } catch (cause) {
-    throw new ByokCloudError(
-      'capability_declaration_invalid',
-      'The capability declaration this deployment was configured with is not a valid ADR-010 declaration.',
-      { cause },
-    );
-  }
 }

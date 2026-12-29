@@ -182,9 +182,11 @@ export class Runs {
       const run = await this.store.openRun(tenant, installation);
       if (run === null) return;
       if (run === last) throw new Error(`The store still lists run ${run} as open after its end`);
+      const open = await this.get(tenant, run);
+      // Before the end, because nothing finds the run after it. And after it, because a report can be under way.
+      if (open !== null) await this.#deleteDrafts(tenant, open);
       await this.apply(tenant, { kind: 'execute', run, command: { type: 'retire', cause } }, now);
-      const ended = await this.get(tenant, run);
-      if (ended !== null) await this.#deleteDrafts(tenant, ended);
+      if (open !== null) await this.#deleteDrafts(tenant, open);
       last = run;
     }
   }

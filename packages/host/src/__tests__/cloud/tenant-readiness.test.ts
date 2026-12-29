@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { createMutableClock } from '@byok-sdk/store';
-import { createHarness, TENANT_A, TENANT_B } from './support/harness';
+import { createAppHarness, TENANT_A, TENANT_B } from './support/harness';
 
 describe('SDK-owned tenant readiness projection', () => {
   it('aggregates durable devices and live presence with revocation, expiry, and tenant isolation', async () => {
     const clock = createMutableClock();
-    const harness = createHarness({ clock, presenceTtlMs: 60_000, presenceMinimumIntervalMs: 0 });
+    const harness = createAppHarness({ clock, presenceTtlMs: 60_000, presenceMinimumIntervalMs: 0 });
     const active = await harness.pairDevice(TENANT_A);
     const online = await harness.pairDevice(TENANT_A);
     const thinking = await harness.pairDevice(TENANT_A);
@@ -71,9 +71,9 @@ describe('SDK-owned tenant readiness projection', () => {
       ttlMs: 60_000,
       minimumIntervalMs: 0,
     });
-    await harness.cloud.revokeDevice(TENANT_A, residual.deviceId);
+    await harness.app.revokeDevice(TENANT_A, residual.deviceId);
 
-    expect(await harness.cloud.readTenantReadiness(TENANT_A)).toMatchObject({
+    expect(await harness.app.readTenantReadiness(TENANT_A)).toMatchObject({
       tenantId: TENANT_A,
       activePairedDeviceCount: 5,
       // Structurally zero: revocation deleted the row, so there is nothing
@@ -88,7 +88,7 @@ describe('SDK-owned tenant readiness projection', () => {
         offline: 1,
       },
     });
-    expect((await harness.cloud.readTenantReadiness(TENANT_A)).devices).toEqual(
+    expect((await harness.app.readTenantReadiness(TENANT_A)).devices).toEqual(
       expect.arrayContaining([
         {
           deviceId: active.deviceId,
@@ -109,40 +109,40 @@ describe('SDK-owned tenant readiness projection', () => {
     // The revoked device is not "listed as revoked" — it is not listed. Its
     // presence hint was published and is still unexpired, and it contributes
     // to nothing, because the durable row it hung off is gone.
-    const afterRevoke = await harness.cloud.readTenantReadiness(TENANT_A);
+    const afterRevoke = await harness.app.readTenantReadiness(TENANT_A);
     expect(afterRevoke.devices).toHaveLength(5);
     expect(afterRevoke.devices.map((device) => device.deviceId)).not.toContain(residual.deviceId);
     expect(afterRevoke.devices.every((device) => !device.revoked)).toBe(true);
     expect(await harness.stores.devices.get(TENANT_A, residual.deviceId)).toBeUndefined();
     expect(await harness.stores.devices.list(TENANT_A)).toHaveLength(5);
-    const onlinePresence = (await harness.cloud.readTenantReadiness(TENANT_A)).devices.find(
+    const onlinePresence = (await harness.app.readTenantReadiness(TENANT_A)).devices.find(
       (device) => device.deviceId === online.deviceId,
     )?.presence;
     expect(onlinePresence).toMatchObject({ level: 'online' });
     expect(onlinePresence).not.toHaveProperty('clientVersion');
     expect(onlinePresence).not.toHaveProperty('protocolVersions');
     expect(onlinePresence).not.toHaveProperty('runtimes');
-    expect(await harness.cloud.readTenantReadiness(TENANT_B)).toMatchObject({
+    expect(await harness.app.readTenantReadiness(TENANT_B)).toMatchObject({
       activePairedDeviceCount: 1,
       revokedDeviceCount: 0,
       observedPresenceCount: 1,
       observedPresenceByLevel: { thinking: 1 },
     });
-    expect((await harness.cloud.readTenantReadiness(TENANT_B)).devices).toHaveLength(1);
+    expect((await harness.app.readTenantReadiness(TENANT_B)).devices).toHaveLength(1);
 
     clock.advance(60_000);
-    expect(await harness.cloud.readTenantReadiness(TENANT_A)).toMatchObject({
+    expect(await harness.app.readTenantReadiness(TENANT_A)).toMatchObject({
       activePairedDeviceCount: 5,
       revokedDeviceCount: 0,
       observedPresenceCount: 0,
     });
-    const expired = await harness.cloud.readTenantReadiness(TENANT_A);
+    const expired = await harness.app.readTenantReadiness(TENANT_A);
     expect(expired.devices).toHaveLength(5);
     const expiredActive = expired.devices.find((device) => device.deviceId === active.deviceId);
     expect(expiredActive).toMatchObject({ deviceId: active.deviceId, revoked: false });
     expect(expiredActive).not.toHaveProperty('presence');
     expect(expired.devices.find((device) => device.deviceId === residual.deviceId)).toBeUndefined();
-    expect(await harness.cloud.readTenantReadiness(TENANT_B)).toMatchObject({
+    expect(await harness.app.readTenantReadiness(TENANT_B)).toMatchObject({
       activePairedDeviceCount: 1,
       revokedDeviceCount: 0,
       observedPresenceCount: 0,

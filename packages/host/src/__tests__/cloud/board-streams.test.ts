@@ -2,7 +2,7 @@ import { createMutableClock } from '@byok-sdk/store';
 import { createEnvelope } from '@byok-sdk/wire';
 import { describe, expect, it, vi } from 'vitest';
 import { CLOUD_CAPABILITIES, fullCapabilityDeclaration } from '../../capabilities';
-import { createHarness, grantAgentHome, offerPayload, TENANT_A, TENANT_B, TEST_AGENT_REF, type CloudHarness, type PairedDevice } from './support/harness';
+import { createAppHarness, grantAgentHome, offerPayload, submitRun, TENANT_A, TENANT_B, TEST_AGENT_REF, type AppHarness, type PairedDevice } from './support/harness';
 
 function jsonInit(device: PairedDevice, body: unknown, method = 'POST'): RequestInit {
   return {
@@ -35,8 +35,8 @@ async function readUntil(
   return text;
 }
 
-async function createBoardFixture(harness: CloudHarness, itemId: string, tenant = TENANT_A) {
-  return harness.cloud.createBoardItem(tenant, {
+async function createBoardFixture(harness: AppHarness, itemId: string, tenant = TENANT_A) {
+  return harness.app.createBoardItem(tenant, {
     itemId,
     channel: 'support',
     title: `Work item ${itemId}`,
@@ -45,7 +45,7 @@ async function createBoardFixture(harness: CloudHarness, itemId: string, tenant 
 
 describe('board coordination surface', () => {
   it('polls incrementally and keeps per-tenant sequence/rows isolated (I6)', async () => {
-    const harness = createHarness();
+    const harness = createAppHarness();
     const alice = await harness.pairDevice(TENANT_A);
     await harness.pairDevice(TENANT_B);
     const a1 = await createBoardFixture(harness, 'a-1', TENANT_A);
@@ -65,7 +65,7 @@ describe('board coordination surface', () => {
   });
 
   it('admits exactly one of 100 device claims and returns the winner snapshot to every loser', async () => {
-    const harness = createHarness();
+    const harness = createAppHarness();
     await createBoardFixture(harness, 'race');
     // Seed the shared entitlement once before parallel pairing. The quota CAS
     // is intentionally strict and is not what this claim race is measuring.
@@ -95,7 +95,7 @@ describe('board coordination surface', () => {
   });
 
   it('returns current status on CAS miss and reserves done for host review acceptance', async () => {
-    const harness = createHarness();
+    const harness = createAppHarness();
     const device = await harness.pairDevice(TENANT_A);
     await createBoardFixture(harness, 'review');
     expect(
@@ -134,17 +134,14 @@ describe('board coordination surface', () => {
   });
 
   it('accepts envelope progress and refuses direct activity writes', async () => {
-    const harness = createHarness();
+    const harness = createAppHarness();
     const device = await harness.pairDevice(TENANT_A);
     await createBoardFixture(harness, 'projected');
     await grantAgentHome(harness, TENANT_A, device.deviceId);
-    await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, {
-      taskId: 'projected',
-      payload: offerPayload('explicit instruction'),
-    });
+    const taskId = await submitRun(harness, device, 'projected', { offer: offerPayload('explicit instruction') });
     await harness.json('/byok/board/projected/claim', jsonInit(device, { expectedStatus: 'todo' }));
 
-    const claim = createEnvelope('task.claim', { deviceId: device.deviceId, agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId: 'projected' });
+    const claim = createEnvelope('task.claim', { deviceId: device.deviceId, agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId });
     const progress = createEnvelope(
       'task.progress',
       {
@@ -155,12 +152,12 @@ describe('board coordination surface', () => {
           { type: 'turn_end' },
         ],
       },
-      { taskId: 'projected' },
+      { taskId },
     );
     const complete = createEnvelope(
       'task.complete',
       { summary: 'complete', sessionRef: 'session-1', agentRef: TEST_AGENT_REF, executor: { id: 'pi' } },
-      { taskId: 'projected' },
+      { taskId },
     );
     const sent = await harness.json('/byok/messages', jsonInit(device, { messages: [claim, progress, complete] }));
     expect(sent).toMatchObject({ status: 200, body: { accepted: 3 } });
@@ -168,10 +165,10 @@ describe('board coordination surface', () => {
     expect((await harness.core.board.list(TENANT_A, { afterSeq: 0 })).items[0]!.status).toBe(
       'in_review',
     );
-    for (const taskId of ['projected', 'unknown-task']) {
+    for (const id of [taskId, 'unknown-task']) {
       const response = await harness.request('/byok/activity',
         jsonInit(device, {
-          taskId,
+          taskId: id,
           sourceEnvelopeId: 'removed-route-envelope',
           batchSeq: 2,
           events: [{ type: 'progress', text: 'must not be stored' }],
@@ -184,7 +181,7 @@ describe('board coordination surface', () => {
 
   it('bounds producer labels and presence cadence/detail', async () => {
     const clock = createMutableClock();
-    const harness = createHarness({
+    const harness = createAppHarness({
       clock,
       boardTitleMaxBytes: 4,
       presenceMinimumIntervalMs: 5_000,
@@ -192,7 +189,7 @@ describe('board coordination surface', () => {
     });
     const device = await harness.pairDevice(TENANT_A);
     expect(() =>
-      harness.cloud.createBoardItem(TENANT_A, {
+      harness.app.createBoardItem(TENANT_A, {
         itemId: 'oversized',
         channel: 'x',
         title: '12345',
@@ -215,7 +212,7 @@ describe('board coordination surface', () => {
         )
       ).status,
     ).toBe(200);
-    expect(await harness.cloud.listPresence(TENANT_A)).toEqual([
+    expect(await harness.app.listPresence(TENANT_A)).toEqual([
       expect.objectContaining({
         deviceId: device.deviceId,
         configuredToolsets: ['crm.readonly', 'crm.connectors'],
@@ -252,7 +249,7 @@ describe('board coordination surface', () => {
 describe('board SSE/poll parity', () => {
   for (const mode of ['poll', 'sse'] as const) {
     it(`passes the shared current-snapshot and tenant-isolation behavior through ${mode}`, async () => {
-      const harness = createHarness({ boardStreamQueryIntervalMs: 5 });
+      const harness = createAppHarness({ boardStreamQueryIntervalMs: 5 });
       const alice = await harness.pairDevice(TENANT_A);
       await harness.pairDevice(TENANT_B);
       await createBoardFixture(harness, `shared-${mode}`, TENANT_A);
@@ -281,7 +278,7 @@ describe('board SSE/poll parity', () => {
   }
 
   it('uses Last-Event-ID, emits heartbeats/reconcile, and repairs a dropped consumer update by full poll', async () => {
-    const harness = createHarness({
+    const harness = createAppHarness({
       boardStreamQueryIntervalMs: 5,
       boardStreamHeartbeatIntervalMs: 10,
       boardStreamReconciliationIntervalMs: 15,
@@ -323,7 +320,7 @@ describe('board SSE/poll parity', () => {
   });
 
   it('rejects ambiguous cursors and stops after credential revocation', async () => {
-    const harness = createHarness({ boardStreamQueryIntervalMs: 5 });
+    const harness = createAppHarness({ boardStreamQueryIntervalMs: 5 });
     const device = await harness.pairDevice(TENANT_A);
     const conflict = await harness.request('/byok/board/stream?since=1', {
       headers: { ...device.authorization, 'last-event-id': '2' },
@@ -332,7 +329,7 @@ describe('board SSE/poll parity', () => {
 
     const response = await harness.request('/byok/board/stream', { headers: device.authorization });
     const reader = response.body!.getReader();
-    await harness.cloud.revokeDevice(TENANT_A, device.deviceId);
+    await harness.app.revokeDevice(TENANT_A, device.deviceId);
     const ended = await Promise.race([
       reader.read(),
       new Promise<never>((_, reject) => setTimeout(() => reject(new Error('stream did not stop')), 250)),
@@ -341,7 +338,7 @@ describe('board SSE/poll parity', () => {
   });
 
   it('cancels the pending stream poll timer immediately when the consumer closes', async () => {
-    const harness = createHarness({ boardStreamQueryIntervalMs: 60_000 });
+    const harness = createAppHarness({ boardStreamQueryIntervalMs: 60_000 });
     const device = await harness.pairDevice(TENANT_A);
     await createBoardFixture(harness, 'cancelled-stream');
     vi.useFakeTimers();
@@ -368,8 +365,8 @@ describe('board SSE/poll parity', () => {
         (capability) => capability !== CLOUD_CAPABILITIES.boardSse,
       ),
     };
-    const harness = createHarness({ capabilities });
-    expect(harness.cloud.routes.some((route) => route.path === '/byok/board')).toBe(true);
-    expect(harness.cloud.routes.some((route) => route.path === '/byok/board/stream')).toBe(false);
+    const harness = createAppHarness({ capabilities });
+    expect(harness.app.routes.some((route) => route.path === '/byok/board')).toBe(true);
+    expect(harness.app.routes.some((route) => route.path === '/byok/board/stream')).toBe(false);
   });
 });

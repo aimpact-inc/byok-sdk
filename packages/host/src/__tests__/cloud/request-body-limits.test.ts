@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CLOUD_ORIGIN, TENANT_A, createHarness } from './support/harness';
+import { CLOUD_ORIGIN, TENANT_A, createAppHarness } from './support/harness';
 
 const AUTH_JSON_BODY_MAX_BYTES = 16 * 1024;
 const MESSAGES_JSON_BODY_MAX_BYTES = 2 * 1024 * 1024;
@@ -78,19 +78,19 @@ describe('Cloud JSON request-body limits', () => {
   it.each(['/byok/pair', '/byok/challenge', '/byok/token'])(
     'returns 413 for an over-limit streamed auth body on %s',
     async (path) => {
-      const harness = createHarness();
+      const harness = createAppHarness();
       const encoded = oversizedJson(AUTH_JSON_BODY_MAX_BYTES);
       const request = requestWithStream(path, [encoded.subarray(0, 32), encoded.subarray(32)]);
 
       expect(request.headers.has('content-length')).toBe(false);
-      const response = await harness.cloud.fetch(request);
+      const response = await harness.app.fetch(request);
       expect(response.status).toBe(413);
       expect(await response.json()).toEqual({ error: 'request body too large' });
     },
   );
 
   it('uses streamed bytes as the authority for missing, invalid, and lying-small Content-Length', async () => {
-    const harness = createHarness();
+    const harness = createAppHarness();
     const encoded = new TextEncoder().encode(`{"ignored":"${'x'.repeat(AUTH_JSON_BODY_MAX_BYTES)}"}`);
     const lengths = [undefined, 'invalid', '1'] as const;
 
@@ -100,16 +100,16 @@ describe('Cloud JSON request-body limits', () => {
         [encoded.subarray(0, 32), encoded.subarray(32)],
         contentLength === undefined ? {} : { 'content-length': contentLength },
       );
-      return harness.cloud.fetch(request);
+      return harness.app.fetch(request);
     }));
 
     expect(responses.map((response) => response.status)).toEqual([413, 413, 413]);
   });
 
   it('cancels a declared-over-limit request before reading it', async () => {
-    const harness = createHarness();
+    const harness = createAppHarness();
     let cancelled = 0;
-    const response = await harness.cloud.fetch(cancellableRequest(
+    const response = await harness.app.fetch(cancellableRequest(
       '/byok/pair',
       bytes('{"ignored":"small"}'),
       { 'content-length': String(AUTH_JSON_BODY_MAX_BYTES + 1) },
@@ -121,9 +121,9 @@ describe('Cloud JSON request-body limits', () => {
   });
 
   it('cancels a request after streamed bytes overflow the ceiling', async () => {
-    const harness = createHarness();
+    const harness = createAppHarness();
     let cancelled = 0;
-    const response = await harness.cloud.fetch(cancellableRequest(
+    const response = await harness.app.fetch(cancellableRequest(
       '/byok/pair',
       oversizedJson(AUTH_JSON_BODY_MAX_BYTES),
       {},
@@ -135,8 +135,8 @@ describe('Cloud JSON request-body limits', () => {
   });
 
   it('returns 413 when cancellation fails after a streamed overflow', async () => {
-    const harness = createHarness();
-    const response = await harness.cloud.fetch(cancellableRequest(
+    const harness = createAppHarness();
+    const response = await harness.app.fetch(cancellableRequest(
       '/byok/pair',
       oversizedJson(AUTH_JSON_BODY_MAX_BYTES),
       {},
@@ -147,8 +147,8 @@ describe('Cloud JSON request-body limits', () => {
   });
 
   it('returns 413 within the deadline when declared-over-limit cancellation never settles', async () => {
-    const harness = createHarness();
-    const response = await responseWithin(harness.cloud.fetch(cancellableRequest(
+    const harness = createAppHarness();
+    const response = await responseWithin(harness.app.fetch(cancellableRequest(
       '/byok/pair',
       bytes('{"ignored":"small"}'),
       { 'content-length': String(AUTH_JSON_BODY_MAX_BYTES + 1) },
@@ -159,8 +159,8 @@ describe('Cloud JSON request-body limits', () => {
   });
 
   it('returns 413 within the deadline when overflow cancellation never settles', async () => {
-    const harness = createHarness();
-    const response = await responseWithin(harness.cloud.fetch(cancellableRequest(
+    const harness = createAppHarness();
+    const response = await responseWithin(harness.app.fetch(cancellableRequest(
       '/byok/pair',
       oversizedJson(AUTH_JSON_BODY_MAX_BYTES),
       {},
@@ -171,14 +171,14 @@ describe('Cloud JSON request-body limits', () => {
   });
 
   it('accepts an exact auth ceiling and rejects one byte more', async () => {
-    const harness = createHarness();
+    const harness = createAppHarness();
     const prefix = '{"deviceId":"';
     const suffix = '"}';
-    const exact = await harness.cloud.fetch(requestWithStream(
+    const exact = await harness.app.fetch(requestWithStream(
       '/byok/challenge',
       [exactJsonBytes(prefix, suffix, AUTH_JSON_BODY_MAX_BYTES)],
     ));
-    const plusOne = await harness.cloud.fetch(requestWithStream(
+    const plusOne = await harness.app.fetch(requestWithStream(
       '/byok/challenge',
       [exactJsonBytes(prefix, suffix, AUTH_JSON_BODY_MAX_BYTES + 1)],
     ));
@@ -188,8 +188,8 @@ describe('Cloud JSON request-body limits', () => {
   });
 
   it('keeps malformed under-limit auth JSON at 400 and accepts a normal valid pair body', async () => {
-    const harness = createHarness();
-    const malformed = await harness.cloud.fetch(requestWithStream('/byok/pair', [bytes('{')]));
+    const harness = createAppHarness();
+    const malformed = await harness.app.fetch(requestWithStream('/byok/pair', [bytes('{')]));
     expect(malformed.status).toBe(400);
 
     const device = await harness.pairDevice(TENANT_A);
@@ -197,8 +197,8 @@ describe('Cloud JSON request-body limits', () => {
   });
 
   it('authenticates messages before applying its body ceiling', async () => {
-    const harness = createHarness();
-    const response = await harness.cloud.fetch(requestWithStream(
+    const harness = createAppHarness();
+    const response = await harness.app.fetch(requestWithStream(
       '/byok/messages',
       [oversizedJson(MESSAGES_JSON_BODY_MAX_BYTES)],
     ));
@@ -207,17 +207,17 @@ describe('Cloud JSON request-body limits', () => {
   });
 
   it('applies the 2 MiB messages ceiling after authentication and accepts its exact limit', async () => {
-    const harness = createHarness();
+    const harness = createAppHarness();
     const device = await harness.pairDevice(TENANT_A);
     const headers = device.authorization;
     const prefix = '{"messages":[],"padding":"';
     const suffix = '"}';
-    const exact = await harness.cloud.fetch(requestWithStream(
+    const exact = await harness.app.fetch(requestWithStream(
       '/byok/messages',
       [exactJsonBytes(prefix, suffix, MESSAGES_JSON_BODY_MAX_BYTES)],
       headers,
     ));
-    const plusOne = await harness.cloud.fetch(requestWithStream(
+    const plusOne = await harness.app.fetch(requestWithStream(
       '/byok/messages',
       [exactJsonBytes(prefix, suffix, MESSAGES_JSON_BODY_MAX_BYTES + 1)],
       headers,
@@ -227,7 +227,7 @@ describe('Cloud JSON request-body limits', () => {
     expect(await exact.json()).toMatchObject({ accepted: 0 });
     expect(plusOne.status).toBe(413);
 
-    const malformed = await harness.cloud.fetch(requestWithStream(
+    const malformed = await harness.app.fetch(requestWithStream(
       '/byok/messages',
       [bytes('{')],
       headers,
@@ -236,9 +236,9 @@ describe('Cloud JSON request-body limits', () => {
   });
 
   it('returns independent 413 responses for concurrent oversized requests', async () => {
-    const harness = createHarness();
+    const harness = createAppHarness();
     const responses = await Promise.all(Array.from({ length: 8 }, () =>
-      harness.cloud.fetch(requestWithStream('/byok/token', [oversizedJson(AUTH_JSON_BODY_MAX_BYTES)])),
+      harness.app.fetch(requestWithStream('/byok/token', [oversizedJson(AUTH_JSON_BODY_MAX_BYTES)])),
     ));
 
     expect(responses.map((response) => response.status)).toEqual(Array(8).fill(413));

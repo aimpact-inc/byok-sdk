@@ -14,8 +14,7 @@
  */
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { type TenantId, tenantId } from '@byok-sdk/kernel';
-import type { Clock } from '@byok-sdk/store';
+import { type TenantId, installationId, runId, tenantId } from '@byok-sdk/kernel';
 import {
   type Envelope,
   type EventsPollResponse,
@@ -27,9 +26,17 @@ import {
 import { pairDeviceDigest } from '@byok-sdk/wire';
 import { EventsPollResponseSchema } from '@byok-sdk/wire/internal';
 import { createInProcessMailboxWake } from '@byok-sdk/store';
+import type { Work } from '../../../runs/work.js';
 import { AGENT_HOME_CONTRACT_CAPABILITY } from '../../../cloud.js';
 import { NONCE_SIGNING_DOMAIN } from '../../../auth/verify';
-import { createSqliteByokCloud, type SqliteByokCloud, type SqliteByokCloudOptions } from './sqlite-cloud';
+import {
+  type SqliteApp,
+  type SqliteAppOptions,
+  type SqliteByokCloud,
+  type SqliteByokCloudOptions,
+  createSqliteApp,
+  createSqliteByokCloud,
+} from './sqlite-cloud';
 
 export const TENANT_A = tenantId('tenant-a');
 export const TENANT_B = tenantId('tenant-b');
@@ -82,8 +89,8 @@ export interface PairedDevice {
   readonly authorization: { readonly authorization: string };
 }
 
-export interface CloudHarness extends SqliteByokCloud {
-  readonly clock: Clock;
+/** What both compositions can be asked in a test. */
+interface Requests {
   request(path: string, init?: RequestInit): Promise<Response>;
   json(path: string, init?: RequestInit): Promise<{ readonly status: number; readonly body: unknown }>;
   /**
@@ -95,11 +102,26 @@ export interface CloudHarness extends SqliteByokCloud {
   pairDevice(tenant: TenantId, productId?: string, machineId?: string): Promise<PairedDevice>;
 }
 
+export type CloudHarness = SqliteByokCloud & Requests;
+export type AppHarness = SqliteApp & Requests;
+
 export function createHarness(options: SqliteByokCloudOptions = {}): CloudHarness {
   const composition = createSqliteByokCloud({ longPollHoldMs: 20, mailboxWake: createInProcessMailboxWake({ fallbackMs: 5 }), ...options });
+  return withRequests(composition, composition.cloud);
+}
+
+export function createAppHarness(options: SqliteAppOptions = {}): AppHarness {
+  const composition = createSqliteApp({ longPollHoldMs: 20, rereadMs: 5, ...options });
+  return withRequests(composition, composition.app);
+}
+
+function withRequests<T extends Pick<SqliteApp, 'core' | 'stores'>>(
+  composition: T,
+  front: Pick<SqliteApp['app'], 'fetch' | 'createPairingCode'>,
+): T & Requests {
 
   const request = (path: string, init: RequestInit = {}): Promise<Response> =>
-    Promise.resolve(composition.cloud.fetch(new Request(`${CLOUD_ORIGIN}${path}`, init)));
+    Promise.resolve(front.fetch(new Request(`${CLOUD_ORIGIN}${path}`, init)));
 
   return {
     ...composition,
@@ -121,7 +143,7 @@ export function createHarness(options: SqliteByokCloudOptions = {}): CloudHarnes
         });
       }
       const keys = createDeviceKeys();
-      const pairing = await composition.cloud.createPairingCode(tenant, { productId });
+      const pairing = await front.createPairingCode(tenant, { productId });
       const current = machineId === undefined
         ? undefined
         : (await composition.stores.devices.list(tenant))
@@ -164,8 +186,22 @@ export function offerPayload(instruction = 'do the thing') {
   return { instruction, agentRef: TEST_AGENT_REF, session: { mode: 'resume', sessionRef: 'test-session' }, target: { lane: 'auto' } } as const;
 }
 
-/** Adds the Agent-home capability to the device's recorded capabilities, which `enqueueAgentOffer` admits on. */
-export async function grantAgentHome(harness: CloudHarness, tenant: TenantId, deviceId: string): Promise<void> {
+/** Gives the device a run whose first attempt is `<run>.1`, the task id that it sees. */
+export async function submitRun(
+  { runs, clock }: AppHarness,
+  device: Pick<PairedDevice, 'tenant' | 'deviceId'>,
+  run: string,
+  work: Partial<Work> = {},
+): Promise<string> {
+  await runs.submit(device.tenant, {
+    run: runId(run), installation: installationId(device.deviceId), offer: offerPayload(), home: { access: 'writer' },
+    wait: 86_400_000n, retry: { delays: [], failures: false }, ...work,
+  }, BigInt(clock.now().getTime()));
+  return `${run}.1`;
+}
+
+/** Adds the Agent-home capability to the device's recorded capabilities, which every offer needs. */
+export async function grantAgentHome(harness: Pick<SqliteApp, 'stores'>, tenant: TenantId, deviceId: string): Promise<void> {
   const device = await harness.stores.devices.get(tenant, deviceId);
   const current = device?.capabilities ?? [];
   if (current.includes(AGENT_HOME_CONTRACT_CAPABILITY)) return;

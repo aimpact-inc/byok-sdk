@@ -19,7 +19,7 @@ import {
   writeExtensionRows,
 } from '@byok-sdk/store';
 import { hashedId } from '../offer-identity.js';
-import { type Connector, type Credential, readCredential } from './connections.js';
+import { type Connector, type Credential, readCredential } from './connector.js';
 import { type Definition, digestOf, objectSchema } from './definitions.js';
 import { ExtensionError, needlessConnection, reasonOf, unfit } from './errors.js';
 import type { Registry } from './registry.js';
@@ -47,6 +47,7 @@ const MIN_LOOKS = 10;
  */
 const MAX_LOOKS = 100;
 /** So much of the reason why an end was not known at once is kept. */
+const FAILED = 'it failed';
 const WHY_MAX_CHARS = 1_024;
 const LATE = Symbol('late');
 
@@ -96,7 +97,7 @@ export type Outcome =
    * goes, so it is no place for internals.
    */
   | { readonly kind: 'not_done'; readonly why: string }
-  /** `why` is for the log. */
+  /** `why` is for the log, and it is stored with the action. The text of an error goes to the log only. */
   | { readonly kind: 'unknown'; readonly why: string };
 
 export interface Action {
@@ -109,9 +110,9 @@ export interface Action {
   /** Carries the action out. It is called once at most. After {@link ActionDefinition.limitMs} nobody waits for it. */
   run(call: Call): Promise<Outcome>;
   /**
-   * Finds out what became of {@link run} and changes nothing. It is called when nobody runs the call any
-   * more. A request that `run` sent may still arrive then, so that finding nothing is `unknown`, unless
-   * the other system rules a late arrival out.
+   * Finds out what became of {@link run} and changes nothing. It is called when nobody waits for the call
+   * any more. A `run` that ignores {@link Call.signal} may still send then, and what it sent may still
+   * arrive, so that finding nothing is `unknown`, unless the other system rules a late arrival out.
    */
   find(call: Call): Promise<Outcome>;
 }
@@ -129,7 +130,9 @@ export class Offered {
     const { name, description, inputSchema } = definition.about;
     if (name === '') throw unfit(name, 'an action needs a name');
     if (objectSchema(inputSchema) === null) throw unfit(name, 'its input schema is not one of an object');
-    if (!(definition.limitMs >= 1_000 && definition.limitMs <= 15 * 60_000)) throw unfit(name, 'it runs for 1 second to 15 minutes');
+    if (!(Number.isSafeInteger(definition.limitMs) && definition.limitMs >= 1_000 && definition.limitMs <= 15 * 60_000)) {
+      throw unfit(name, 'it runs for 1 second to 15 minutes');
+    }
     this.#action = action;
     this.#connector = connector;
     this.definition = definition;
@@ -282,11 +285,11 @@ export class Actions {
       throw error;
     }
     // From here on only this call may run it, until the time is over.
-    let outcome = await this.#ask(tenant, request, credential, until, (call) => offered.run(call));
+    let outcome: Outcome = await this.#ask(tenant, request, credential, until, (call) => offered.run(call));
     let unclear: Unclear | null = null;
     if (outcome.kind === 'unknown') {
       unclear = { told: outcome.why.slice(0, WHY_MAX_CHARS) };
-      this.#options.unclear?.(request.action, outcome.why);
+      this.#log(request, outcome);
       outcome = await this.#look(tenant, request);
     }
     return this.#learn(tenant, request, outcome, unclear);
@@ -325,16 +328,25 @@ export class Actions {
   }
 
   async #look(tenant: TenantId, request: Request): Promise<Outcome> {
-    let outcome: Outcome;
+    let outcome: Outcome & { readonly error?: string };
     try {
       const offered = this.#options.registry.action(request.action);
       const credential = await this.#credential(tenant, offered, request);
       outcome = await this.#ask(tenant, request, credential, this.#now() + LOOK_MS, (call) => offered.find(call));
     } catch (error) {
-      outcome = { kind: 'unknown', why: reasonOf(error) };
+      outcome = { kind: 'unknown', why: FAILED, error: reasonOf(error) };
     }
-    if (outcome.kind === 'unknown') this.#options.unclear?.(request.action, outcome.why);
+    if (outcome.kind === 'unknown') this.#log(request, outcome);
     return outcome;
+  }
+
+  /** A log that fails must not keep an action open. */
+  #log(request: Request, { why, error }: { readonly why: string; readonly error?: string }): void {
+    try {
+      this.#options.unclear?.(request.action, error ?? why);
+    } catch {
+      // Nobody else can be told.
+    }
   }
 
   async #credential(tenant: TenantId, offered: Offered, request: Request): Promise<Credential | null> {
@@ -343,21 +355,21 @@ export class Actions {
     return credential;
   }
 
-  /** The outcome without the credential. */
+  /** The outcome without the credential. An error can name internals, so its text is apart from what is stored. */
   async #ask(
     tenant: TenantId,
     request: Request,
     credential: Credential | null,
     until: number,
     ask: (call: Call) => Promise<Outcome>,
-  ): Promise<Outcome> {
+  ): Promise<Outcome & { readonly error?: string }> {
     const id = await hashedId({ domain: 'byok:action', tenant, key: request.key });
     const hide = (text: string): string => credential?.hide(text) ?? text;
     let outcome: Outcome | typeof LATE;
     try {
       outcome = await this.#within(until, (signal) => ask({ tenant, id, input: request.input, credential, signal }));
     } catch (error) {
-      return { kind: 'unknown', why: hide(reasonOf(error)) };
+      return { kind: 'unknown', why: FAILED, error: hide(reasonOf(error)) };
     }
     if (outcome === LATE) return { kind: 'unknown', why: 'it ran out of time' };
     return outcome.kind === 'done' ? { kind: 'done', receipt: hide(outcome.receipt) } : { kind: outcome.kind, why: hide(outcome.why) };

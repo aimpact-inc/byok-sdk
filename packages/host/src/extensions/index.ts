@@ -11,8 +11,8 @@ export type {
   Progress,
   Request,
 } from './actions.js';
-export { Credential } from './connections.js';
-export type { Connector } from './connections.js';
+export { Credential } from './connector.js';
+export type { Connector } from './connector.js';
 export type { Definition } from './definitions.js';
 export { ExtensionError } from './errors.js';
 export type { ExtensionErrorCode } from './errors.js';

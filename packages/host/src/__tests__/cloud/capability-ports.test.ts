@@ -3,9 +3,9 @@ import type { CapabilityDeclaration } from '@byok-sdk/wire';
 import { describe, expect, it } from 'vitest';
 import { createHmacTokenSigner } from '../../auth/tokens';
 import { CLOUD_CAPABILITIES, capabilityDeclarationForPorts, fullCapabilityDeclaration, type CapabilityPorts } from '../../capabilities';
-import { createByokCloud } from '../../cloud';
+import { App } from '../../app/app';
+import { Runs } from '../../runs/runs';
 import { createWebCrypto } from '../../auth/web-crypto';
-import { createInProcessMailboxWake } from '@byok-sdk/store';
 import { createSqliteStores } from './support/sqlite-cloud';
 
 /** Every capability port, each with the capability it is bound to. Presence is all the check reads. */
@@ -26,16 +26,15 @@ const crypto = createWebCrypto();
 const composition = createSqliteStores(clock, crypto);
 
 function cloudWith(capabilities: CapabilityDeclaration, ports: CapabilityPorts) {
-  return createByokCloud({
-    proofReceiptRetention: { authority: composition.proofReceiptAuthority },
-    mailboxWake: createInProcessMailboxWake(),
+  return new App({
+    runs: new Runs(composition.runs, { devices: composition.cloud.devices, drafts: composition.cloud.agentMessageDraft }),
     core: composition.core,
     crypto,
     tokenSigner: createHmacTokenSigner(new Uint8Array(32), clock),
     clock,
     capabilities,
     ...ports,
-    cloud: { ...composition.cloud, ...ports.cloud },
+    stores: { ...composition.cloud, ...ports.cloud },
   });
 }
 

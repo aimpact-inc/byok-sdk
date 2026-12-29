@@ -6,8 +6,8 @@ import { type DeviceProofProtectedClaims } from '@byok-sdk/wire';
 import { DEVICE_PROOF_SCHEMA_ID, deviceProofSigningInput } from '@byok-sdk/wire/internal';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CLOUD_CAPABILITIES, fullCapabilityDeclaration } from '../../capabilities';
-import { createByokCloud } from '../../cloud';
-import { createSqliteByokCloud, createSqliteStores, type SqliteByokCloud } from './support/sqlite-cloud';
+import { App } from '../../app/app';
+import { createSqliteApp, createSqliteStores, type SqliteApp } from './support/sqlite-cloud';
 import { createWebCrypto } from '../../auth/web-crypto';
 import { TruthCommitError } from '../../../../store/src/truth/errors.js';
 import { type TruthCommitInput, type TruthCommitter, type TruthObjectDownloads } from '@byok-sdk/store';
@@ -124,13 +124,13 @@ describe('proof-only truth routes', () => {
   const publicKey = publicJwk.x;
   let truth: RouteTruthCommitter;
   let downloads: RouteTruthDownloads;
-  let composition: SqliteByokCloud;
+  let composition: SqliteApp;
 
   beforeEach(async () => {
     clock.set(new Date(NOW));
     truth = new RouteTruthCommitter(clock);
     downloads = new RouteTruthDownloads();
-    composition = createSqliteByokCloud({
+    composition = createSqliteApp({
       clock,
       crypto,
       truthCommitter: truth,
@@ -159,7 +159,7 @@ describe('proof-only truth routes', () => {
 
   it('mounts exactly three proof-class routes only under an explicit atomic authority', () => {
     expect(
-      composition.cloud.routes.filter((route) => route.class === 'proof').map((route) => `${route.method} ${route.path}`),
+      composition.app.routes.filter((route) => route.class === 'proof').map((route) => `${route.method} ${route.path}`),
     ).toEqual([
       'GET /byok/records',
       'GET /byok/records/:kind/:key',
@@ -167,11 +167,10 @@ describe('proof-only truth routes', () => {
     ]);
 
     expect(() =>
-      createByokCloud({
-        proofReceiptRetention: composition.proofReceiptRetention,
+      new App({
+        runs: composition.runs,
         core: composition.core,
-        cloud: composition.stores,
-        mailboxWake: composition.mailboxWake,
+        stores: composition.stores,
         blobContentProxy: composition.blobContentProxy,
         crypto,
         tokenSigner: { sign: async () => '', verify: async () => undefined },
@@ -180,7 +179,7 @@ describe('proof-only truth routes', () => {
       }),
     ).toThrowError(expect.objectContaining({ code: 'capability_over_declared' }));
     expect(() =>
-      createSqliteByokCloud({
+      createSqliteApp({
         clock,
         crypto,
         truthCommitter: truth,
@@ -243,12 +242,12 @@ describe('proof-only truth routes', () => {
   });
 
   it('rejects bearer-only, query tamper, body tamper and invalid snapshot write models', async () => {
-    const bearerOnly = await composition.cloud.fetch(
+    const bearerOnly = await composition.app.fetch(
       new Request('http://local/byok/records', { headers: { authorization: 'Bearer anything' } }),
     );
     expect(bearerOnly.status).toBe(401);
     expect(await bearerOnly.json()).toEqual({ error: 'unauthorized' });
-    const invalidSelectorWithoutProof = await composition.cloud.fetch(
+    const invalidSelectorWithoutProof = await composition.app.fetch(
       new Request('http://local/byok/records/not-a-kind/invalid'),
     );
     expect(invalidSelectorWithoutProof.status).toBe(401);
@@ -262,7 +261,7 @@ describe('proof-only truth routes', () => {
       new Uint8Array(),
       'list-tamper',
     );
-    const queryTamper = await composition.cloud.fetch(
+    const queryTamper = await composition.app.fetch(
       new Request('http://local/byok/records?kind=profile', {
         headers: { 'x-byok-device-proof': queryProof },
       }),
@@ -281,7 +280,7 @@ describe('proof-only truth routes', () => {
       validBody,
       'body-tamper',
     );
-    const bodyTamper = await composition.cloud.fetch(
+    const bodyTamper = await composition.app.fetch(
       new Request('http://local/byok/records/memory/tamper', {
         method: 'PUT',
         headers: { 'content-type': 'application/json', 'x-byok-device-proof': bodyProof },
@@ -407,7 +406,7 @@ describe('proof-only truth routes', () => {
     requestId: string,
   ): Promise<Response> {
     const header = await proofHeader(method, path, operation, resource, body, requestId);
-    return composition.cloud.fetch(
+    return composition.app.fetch(
       new Request(`http://local${path}`, {
         method,
         headers: { 'x-byok-device-proof': header, 'content-type': 'application/json' },

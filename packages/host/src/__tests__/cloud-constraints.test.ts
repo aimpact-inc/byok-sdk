@@ -159,7 +159,12 @@ describe('dependency boundaries', () => {
 describe('statelessness', () => {
   /** Pure per-call scratch collections in Workers-portable helpers (no module-level state). */
   const PURE_LOCAL_COLLECTIONS = new Set([
+    'app/app.ts',
     'extension-preview.ts',
+    'extensions/connector.ts',
+    'extensions/hiding.ts',
+    'extensions/registry.ts',
+    'extensions/tools.ts',
     'execution-core/model.ts',
     'execution-core/transitions.ts',
   ]);

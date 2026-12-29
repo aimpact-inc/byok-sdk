@@ -1,20 +1,19 @@
 import { fileURLToPath } from 'node:url';
 import {
-  type ByokCloud,
-  type ByokCloudOptions,
-  createByokCloud,
+  App,
+  type AppOptions,
+  Runs,
   createHmacTokenSigner,
   createWebCrypto,
 } from '@byok-sdk/host';
 import { capabilityDeclarationForPorts } from '../../../../host/src/capabilities.js';
-import { createInProcessMailboxWake } from '../../stores/in-process-wake.js';
-import { tenantId } from '@byok-sdk/kernel';
+import { type TenantId, tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '../../clock.js';
 import { afterEach } from 'vitest';
 import { migrate } from '../../migrate';
 import { createPostgresCoreStores } from '../../stores/core/index';
 import { createPostgresCloudStores, PostgresE2eeMemberStore } from '../../stores/index';
-import { PostgresProofReceiptRetentionAuthority } from '../../stores/proof-receipts';
+import { PostgresRunStore } from '../../stores/runs';
 import { createDataplaneScope, createObjectStorageScope, type DataplaneScope } from './dataplane';
 
 export const TENANT_A = tenantId('tenant-a');
@@ -29,7 +28,7 @@ afterEach(async () => {
 
 /**
  * The Postgres composition that opted in to `e2eeMember`, in a schema of its
- * own that goes when the case ends. `compose` builds a cloud over it.
+ * own that goes when the case ends. `compose` builds an `App` over it.
  */
 export async function createE2eeComposition(clock = createMutableClock()) {
   const scope = await createDataplaneScope();
@@ -43,16 +42,21 @@ export async function createE2eeComposition(clock = createMutableClock()) {
   });
   const store = e2eeMember as PostgresE2eeMemberStore;
   const stores = { ...storesWithoutMember, e2eeMember: store };
-  const compose = (overrides: Partial<ByokCloudOptions> = {}): ByokCloud => createByokCloud({
-    proofReceiptRetention: { authority: new PostgresProofReceiptRetentionAuthority(scope.pool) },
+  const runs = new Runs(new PostgresRunStore(scope.pool, clock), { devices: stores.devices, drafts: stores.agentMessageDraft });
+  const tokenSigner = createHmacTokenSigner(new Uint8Array(32).fill(7), clock);
+  /** An access token of a device that never paired through the route. */
+  const tokenFor = (tenant: TenantId, deviceId: string): Promise<string> =>
+    tokenSigner.sign({ tenantId: tenant, deviceId, productId: 'product' }, 60);
+  const compose = (overrides: Partial<AppOptions> = {}): App => new App({
+    runs,
     core,
-    cloud: stores,
-    mailboxWake: createInProcessMailboxWake(),
+    stores,
+    longPollHoldMs: 0,
     crypto,
-    tokenSigner: createHmacTokenSigner(new Uint8Array(32).fill(7), clock),
+    tokenSigner,
     clock,
     capabilities: capabilityDeclarationForPorts({ cloud: stores }),
     ...overrides,
   });
-  return { pool: scope.pool, clock, crypto, core, store, stores, storesWithoutMember, compose };
+  return { pool: scope.pool, clock, crypto, core, store, stores, storesWithoutMember, runs, tokenFor, compose };
 }

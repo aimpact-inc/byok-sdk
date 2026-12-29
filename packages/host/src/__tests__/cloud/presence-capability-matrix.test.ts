@@ -11,7 +11,7 @@ import type {
   PresenceRuntimeCapabilities,
 } from '../../../../store/src/presence.js';
 import type { HarnessInfo } from '@byok-sdk/wire';
-import { createHarness, TENANT_A } from './support/harness';
+import { createAppHarness, TENANT_A } from './support/harness';
 
 const MATRIX = {
   steer: false, images: true, resume: true, approvalInteractive: false, mcpToolsets: true, skills: true, messageDraft: true,
@@ -36,7 +36,7 @@ describe('presence capability matrix', () => {
   });
 
   it('stores only the wire v9 policy fields on direct presence publication', async () => {
-    const harness = createHarness({ presenceMinimumIntervalMs: 0 });
+    const harness = createAppHarness({ presenceMinimumIntervalMs: 0 });
     const device = await harness.pairDevice(TENANT_A);
     const versionPolicy = { state: 'allow', minimumVersion: '2.1.336', qualifiedVersion: '2.1.312' } as const;
     await harness.core.presence.publish(TENANT_A, {
@@ -51,7 +51,7 @@ describe('presence capability matrix', () => {
   });
 
   it('stores and reads back every matrix field, drops unknown keys, and preserves each executor’s selection modes', async () => {
-    const harness = createHarness({ presenceMinimumIntervalMs: 0 });
+    const harness = createAppHarness({ presenceMinimumIntervalMs: 0 });
     const device = await harness.pairDevice(TENANT_A);
     const runtimeUnavailable = [{ id: 'grok', cause: 'not_installed', retryable: true }];
     const response = await harness.request('/byok/presence', {
@@ -73,7 +73,7 @@ describe('presence capability matrix', () => {
       { id: 'codex', version: '0.165.0', capabilities: { selectionModes: ['subscription'], effort: true } },
     ]);
     expect(hint?.runtimeUnavailable).toEqual(runtimeUnavailable);
-    expect((await harness.cloud.readTenantReadiness(TENANT_A)).devices[0]?.presence).toMatchObject({
+    expect((await harness.app.readTenantReadiness(TENANT_A)).devices[0]?.presence).toMatchObject({
       harnesses: hint?.harnesses, runtimeUnavailable,
     });
     expect(Object.isFrozen(hint?.harnesses?.[0]?.capabilities?.isolation)).toBe(true);

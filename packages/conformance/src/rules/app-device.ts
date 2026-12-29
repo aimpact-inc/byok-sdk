@@ -15,7 +15,7 @@ import { expect } from 'vitest';
 export interface AppProcess {
   readonly store: RunStore;
   readonly cloud: CloudStores;
-  readonly core: Pick<CoreStores, 'objects' | 'board'>;
+  readonly core: CoreStores;
   close(): Promise<void>;
 }
 

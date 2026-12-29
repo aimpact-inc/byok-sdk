@@ -4,6 +4,11 @@ import type { Context } from 'hono';
 import { type BearerAuthDeps, authenticateBearer } from '../auth/bearer.js';
 import { rateLimited } from '../handlers/shared.js';
 
+/** Hears of a device, see `AppOptions.onContact`. */
+export interface ContactDeps {
+  readonly onContact?: (tenant: TenantId, installation: InstallationId) => Promise<void>;
+}
+
 export interface AdmissionDeps {
   readonly bearer: BearerAuthDeps;
   readonly rateLimiter: CloudStores['rateLimiter'];

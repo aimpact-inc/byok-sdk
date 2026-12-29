@@ -1,4 +1,3 @@
-import { createInProcessMailboxWake } from '@byok-sdk/store';
 /**
  * `ByokCloudOptions.publicRouteLimiter` — an admission hook in front of the
  * three unauthenticated auth routes. These tests pin that a refusal happens
@@ -9,10 +8,11 @@ import { createMutableClock } from '@byok-sdk/store';
 import { describe, expect, it } from 'vitest';
 import { createHmacTokenSigner } from '../../auth/tokens';
 import { fullCapabilityDeclaration } from '../../capabilities';
-import { createByokCloud, type LimitedPublicRoute, type PublicRouteLimiter } from '../../cloud';
+import { App, type AppOptions, type PublicRoute } from '../../app/app';
+import { Runs } from '../../runs/runs';
 import { createWebCrypto } from '../../auth/web-crypto';
 import type { CloudStores } from '@byok-sdk/store';
-import { CLOUD_ORIGIN, TENANT_A, createHarness } from './support/harness';
+import { CLOUD_ORIGIN, TENANT_A, createAppHarness } from './support/harness';
 import { createSqliteStores } from './support/sqlite-cloud';
 
 const PUBLIC_ROUTES = ['/byok/pair', '/byok/challenge', '/byok/token'] as const;
@@ -39,15 +39,14 @@ function countingStores(stores: CloudStores, calls: string[]): CloudStores {
   return wrapped as unknown as CloudStores;
 }
 
-function composeCloud(publicRouteLimiter: PublicRouteLimiter | undefined, calls: string[]) {
+function composeCloud(publicRouteLimiter: AppOptions['publicRouteLimiter'], calls: string[]) {
   const clock = createMutableClock();
   const crypto = createWebCrypto();
   const composition = createSqliteStores(clock, crypto);
-  return createByokCloud({
-    proofReceiptRetention: { authority: composition.proofReceiptAuthority },
-    mailboxWake: createInProcessMailboxWake(),
+  return new App({
+    runs: new Runs(composition.runs, { devices: composition.cloud.devices, drafts: composition.cloud.agentMessageDraft }),
     core: composition.core,
-    cloud: countingStores(composition.cloud, calls),
+    stores: countingStores(composition.cloud, calls),
     blobContentProxy: composition.blobContentProxy,
     crypto,
     tokenSigner: createHmacTokenSigner(globalThis.crypto.getRandomValues(new Uint8Array(32)), clock),
@@ -68,7 +67,7 @@ function post(path: string, body: unknown): Request {
 describe('publicRouteLimiter', () => {
   it('a deny-all limiter answers 429 on all three routes without touching any store', async () => {
     const calls: string[] = [];
-    const seen: LimitedPublicRoute[] = [];
+    const seen: PublicRoute[] = [];
     const cloud = composeCloud((route) => {
       seen.push(route);
       return false;
@@ -110,11 +109,11 @@ describe('publicRouteLimiter', () => {
     expect(calls.length).toBeGreaterThan(0);
   });
 
-  it('does not guard the authenticated routes or the capability document', async () => {
+  it('guards the capability document, and not the authenticated routes', async () => {
     const calls: string[] = [];
     const cloud = composeCloud(() => false, calls);
 
-    expect((await cloud.fetch(new Request(`${CLOUD_ORIGIN}/byok/capabilities`))).status).toBe(200);
+    expect((await cloud.fetch(new Request(`${CLOUD_ORIGIN}/byok/capabilities`))).status).toBe(429);
     // Bearer auth, not the public limiter, answers here.
     expect((await cloud.fetch(new Request(`${CLOUD_ORIGIN}/byok/events`))).status).toBe(401);
   });
@@ -131,7 +130,7 @@ describe('publicRouteLimiter', () => {
   });
 
   it('without a limiter the full pair -> challenge -> token flow is unchanged', async () => {
-    const harness = createHarness();
+    const harness = createAppHarness();
     const device = await harness.pairDevice(TENANT_A);
     const challenge = await harness.json('/byok/challenge', {
       method: 'POST',
@@ -148,8 +147,8 @@ describe('publicRouteLimiter', () => {
     expect(token.status).toBe(200);
   });
 
-  it('createSqliteByokCloud forwards the limiter', async () => {
-    const harness = createHarness({ publicRouteLimiter: () => false });
+  it('createSqliteApp forwards the limiter', async () => {
+    const harness = createAppHarness({ publicRouteLimiter: () => false });
     const response = await harness.request('/byok/pair', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
