@@ -400,6 +400,8 @@ export class ResultContract {
     readonly schema: ResultSchema,
   ) {
     if (contract.startsWith(BOT_TURN_OUTCOME_CONTRACT_PREFIX) && contract !== CONTRACT) throw new UnknownContract(contract);
+    // Without types a caller could replace the schema after this check.
+    Object.freeze(this);
   }
 
   /**
