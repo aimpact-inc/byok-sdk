@@ -281,7 +281,7 @@ export const familyOwners = Object.freeze({
   ],
   'adapter-lifecycle-smoke': [
     /^examples\/desktop-bot-app\/src\/host\/personal-host\.ts$/,
-    /^packages\/(?:cli\/src\/personal-host-device|device\/src\/persona|kernel\/src\/execution-core\/(?:canonical|run-decide))\.ts$/,
+    /^packages\/(?:cli\/src\/personal-host-device|device\/src\/persona|kernel\/src\/execution-core\/canonical)\.ts$/,
     /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:adapters|runtime|platform)\//,
     /^packages\/worker\/scripts\/adapter-task-smoke\.mjs$/,
     /^packages\/bot-collaboration\//,
