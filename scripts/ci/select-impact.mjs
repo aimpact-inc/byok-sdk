@@ -18,6 +18,7 @@ export const workspaceGraph = {
       "@byok-sdk/cli",
       "@byok-sdk/device",
       "@byok-sdk/host",
+      "@byok-sdk/kernel",
       "@byok-sdk/platform",
       "@byok-sdk/runtime",
       "@byok-sdk/store",
@@ -29,7 +30,6 @@ export const workspaceGraph = {
     "name": "@byok-sdk/example-byok-mcp-server",
     "dependencies": [
       "@byok-sdk/device",
-      "@byok-sdk/example-host-execution-core",
       "@byok-sdk/host",
       "@byok-sdk/kernel",
       "@byok-sdk/platform",
@@ -809,7 +809,7 @@ export function selectImpact(paths, context = {}) {
     }
     if (path === 'examples/basic/goal-btw.test-support.ts') {
       // Shared runtime fixture is imported directly across these example suites.
-      for (const dir of ['examples/basic', 'examples/host-execution-core', 'packages/bot-collaboration']) dirs.add(dir);
+      for (const dir of ['examples/basic', 'examples/byok-mcp-server', 'examples/host-execution-core', 'packages/bot-collaboration']) dirs.add(dir);
       continue;
     }
     if (path === 'examples/basic/clarification.ts' || path === 'examples/basic/clarification.test.ts'

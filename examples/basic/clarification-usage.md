@@ -8,7 +8,7 @@ real-provider acceptance have not been exercised.
 
 ## Wiring
 
-Use a tenant-scoped `ByokServer` and a separate Host SQLite database. Construct
+Use an `EmbeddedHost`, or any `{ tenant, runs }` of one tenant, and a separate Host SQLite database. Construct
 one store namespace per authenticated tenant. Do not accept a tenant/server
 mapping, principal, Agent, destination, revision or taskId from unchecked client
 input. Product authentication must supply `Principal`; the stored respondent is
@@ -19,7 +19,7 @@ import { ClarificationHost } from './clarification';
 import { SqliteClarificationStore } from './clarification-store';
 
 const store = new SqliteClarificationStore(hostDatabasePath, authenticatedTenantId, 100);
-const host = new ClarificationHost(tenantScopedByokServer, store, () => Date.now());
+const host = new ClarificationHost(embeddedHost, store, () => Date.now());
 // Configure agentHome; the runtime calls submit_result.
 // Its agentEgress.policy must exactly match target.egressPolicy; it must
 // advertise agent-egress-fresh-session and agent-home-contract support.
@@ -79,18 +79,17 @@ silently rebase an old answer. A new workflow requires a new explicit run.
 ## Restart, cancellation and budgets
 
 For **every** stored run with pending input, first call `recover` with its
-current revision, then reread and `reconcile`. Recovery compares the frozen
-SDK offer and resubmits the same taskId only; missing delivered markers are
-handled by the SDK's exact-input replay contract. A synchronous submission
-failure remains `sending`. Host chooses retry/backoff or `cancel`, never an
+current revision, then reread and `reconcile`. Recovery submits the stored input
+again under the same taskId: the SDK writes the run if it does not have it, and
+changes nothing if it does. A submission that failed remains `sending`. Host chooses retry/backoff or `cancel`, never an
 automatically new Execution. Stopped records replay exact pending cancellation.
 Host must retain/run this recovery loop after a worker dies during dispatch.
 
 Call `tick` from a Host timer. There is no per-step timeout or installed timer.
 Question TTL and the whole-run deadline use the injected clock; answering after
-expiry is rejected even before tick persists expiry. Waiting does not occupy a
-native run, but a terminal receipt is not home-release proof: admission can
-still decline a same-home task. Failed/cancelled/declined executions block; no
+expiry is rejected even before tick persists expiry. Waiting for an answer does not
+occupy the Agent home. A run for a busy home is queued and starts when the home is
+free; it expires after 24 hours. Failed/cancelled/declined/expired executions block; no
 lane/Agent fallback. Cancellation/expiry only target this run's pending taskId.
 
 Use `store.pending(afterId, limit)` for bounded keyset pages of unanswered runs;
@@ -108,11 +107,11 @@ reference performs structural validation and correlation, not semantic proof.
 
 ## Verification
 
-`bun run --cwd examples/basic test` exercises real HTTP + embedded server + stub
+`bun run --cwd examples/basic test` exercises real HTTP + embedded Host + stub
 daemon with SQLite and injected time, including binding/CAS, restart, notification
-retry, cancelled/failed/declined, home-busy, Host parser/result-schema/egress gates and TTL.
+retry, cancelled/failed/declined, a busy home, Host parser/result-schema/egress gates and TTL.
 The shared stub declares `mcpToolsets: true`; tests explicitly inject an
 in-memory enrollment backend through `DaemonOverrides.deviceCredentials`.
 Agent-memory MCP projection and enrollment remain part of real admission.
 No pi-ask or real provider calls. Prepared Pi continuity and first-request
-bytes (§9.6 of the design) remain unproven and require a separate acceptance.
+bytes remain unproven and require a separate acceptance.

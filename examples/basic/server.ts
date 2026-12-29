@@ -7,101 +7,124 @@
 // starts it unmodified to prove the README loop works with those defaults.
 // Do not shorten the hold to hide a readiness problem.
 //
-// The loop: pair -> list machines -> submit a task -> stream its state ->
+// The loop: pair -> list machines -> submit a task -> stream what happens ->
 // show the result -> approve/cancel. See README.md for how to run it.
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve } from '@hono/node-server';
-import { Hono } from 'hono';
-import type { AgentExecutionInput } from '@byok-sdk/host';
-import { createByokServer } from '@byok-sdk/host/node';
-import { taskEventsRoute } from './task-events-route';
+import { type Context, Hono } from 'hono';
+import { openEmbeddedHost } from '@byok-sdk/host/node';
+import { type RunId, attemptId, installationId, runConclusion, runId } from '@byok-sdk/kernel';
+import { NEWEST_FIRST } from '@byok-sdk/store';
+import type { HostOfferPlainPayload } from '@byok-sdk/wire';
+import { taskEventsRoute, taskState } from './task-events-route';
 
 const exampleDir = path.dirname(fileURLToPath(import.meta.url));
 
 const PORT = Number(process.env.PORT ?? 8787);
-// One product = one daemon process = one server instance (plan: "一产品一
-// daemon 进程"); this must match the `productId` the paired `byok-agent`
-// config uses.
+// One product = one daemon process = one Host. This must match the `productId`
+// that the paired `byok-agent` config uses.
 const PRODUCT_ID = process.env.BYOK_EXAMPLE_PRODUCT_ID ?? 'byok-example-basic';
 
-// The tenant is no longer a parameter anywhere on this surface: an embedded
-// server serves exactly one product and derives its one tenant from
-// `productId` at construction, so `createPairingCode` takes only the product.
-// `BYOK_EXAMPLE_TENANT_ID` is therefore no longer read.
+const DAY_MS = 24n * 60n * 60n * 1000n;
+/** How long the content of a finished task stays. After that, only its outcome is left. */
+const KEEP_MS = 30n * DAY_MS;
+/** A task that no device took by then expires. A task that a device took has no limit here. */
+const WAIT_MS = DAY_MS;
 
-// `KNOWN_RUNTIMES` is the allowlist for the `runtime` a caller may request: the
-// `RuntimeId` set from @byok-sdk/wire ('pi' | 'claude' | 'codex'), kept as
-// a local literal so this example does not import @byok-sdk/wire for one
-// array. It only validates the request. Which runtimes a given machine can run
-// is whatever that machine reports in `GET /api/machines`, and the page builds
-// its runtime list from that report.
+// The runtimes that a caller may request, as a local list so that this example
+// does not import a schema for it. It only checks the request. Which runtimes a
+// machine can run is what the machine reports in `GET /api/machines`, and the
+// page builds its runtime list from that report.
 const KNOWN_RUNTIMES = new Set(['pi', 'claude', 'codex']);
-type Runtime = Extract<AgentExecutionInput['payload']['target'], { lane: 'harness' }>['harnessId'];
+type Runtime = Extract<HostOfferPlainPayload['target'], { lane: 'harness' }>['harnessId'];
 
-// Every task runs as one Agent in the daemon's Agent home. This demo has one
-// Agent, so a device runs one of its tasks at a time; a second is declined
-// while the first holds the home.
+// Every task runs as one Agent in the Agent home of the daemon. This demo has one
+// Agent, so a device runs one of its tasks at a time, and the next one is queued.
 const EXAMPLE_AGENT = { agentId: 'byok-example', profileRevision: '1' } as const;
 // The daemon declines an offer whose egress policy differs from its own. This
 // is `@byok-sdk/device`'s default, which a daemon configured with
 // `"agentEgress": {}` uses.
-const EGRESS_POLICY: AgentExecutionInput['payload']['egressPolicy'] = {
+const EGRESS_POLICY: HostOfferPlainPayload['egressPolicy'] = {
   policyRevision: 'default-v1',
   activity: { delivery: 'latest-value', maxCoalesceMs: 250, maxEventBytes: 256 * 1024 },
   reliable: { maxPendingEventsPerAgent: 256, maxPendingBytesPerAgent: 4 * 1024 * 1024, maxPendingBytesPerTenant: 16 * 1024 * 1024 },
   transfers: { workspace: 'disabled', transcript: 'disabled', artifact: 'disabled' },
 };
 
-const byok = createByokServer({
+const host = await openEmbeddedHost({
   productId: PRODUCT_ID,
-  storage: { kind: 'sqlite', path: process.env.BYOK_SQLITE_PATH ?? path.join(exampleDir, 'data', 'byok.sqlite') },
+  path: process.env.BYOK_SQLITE_PATH ?? path.join(exampleDir, 'data', 'byok.sqlite'),
+  keepMs: KEEP_MS,
+  onError: (error) => console.error(error),
 });
+const { tenant, app: sdk, runs } = host;
 
-// `TaskSnapshot` no longer carries `instruction`/`runtime`: the
-// coordination kernel stores a task's OUTCOME, not the host's input, so
-// re-reading them off a snapshot would mean the kernel keeping a second copy
-// of this demo's own form fields. Correct ownership is here — the dispatcher
-// already has them — so the list view joins them back in by taskId.
-const dispatched = new Map<string, { instruction: string; runtime?: Runtime }>();
+// A run of the SDK has no list and does not know this page. So the example keeps
+// a row of its own for each task, in the same database. It is written in the same
+// commit as the run, so there is never one without the other.
+const TASKS = 'example-tasks';
+const NEWEST = { index: 'newest', group: '' };
+interface TaskRow { readonly instruction: string; readonly runtime?: Runtime }
+
+/** The device works on an attempt of a run. A run without a retry has exactly this one. */
+const onlyAttempt = (run: RunId) => attemptId(`${run}.1`);
+const now = () => BigInt(Date.now());
+
+/** One task as the page reads it, or `null` when there is none under this id. */
+async function readTask(id: RunId) {
+  const [run, row, terminal, waiting] = await Promise.all([
+    runs.get(tenant, id),
+    runs.store.loadRow(tenant, TASKS, id),
+    runs.terminal(tenant, onlyAttempt(id)),
+    runs.approval(tenant, onlyAttempt(id)),
+  ]);
+  if (run === null || row === null) return null;
+  const state = taskState(run);
+  const conclusion = runConclusion(run);
+  return {
+    taskId: id,
+    deviceId: run.submission.installation,
+    state,
+    createdAt: new Date(Number(run.submitted)).toISOString(),
+    ...(JSON.parse(row.value) as TaskRow),
+    ...(waiting === null ? {} : { pendingApproval: waiting.request }),
+    // What the device reported at the end, for example its summary or its reason.
+    ...(conclusion === null ? {} : { result: { state, ...('reason' in conclusion ? { reason: conclusion.reason } : {}), ...terminal?.envelope.payload } }),
+  };
+}
 
 const publicDir = path.join(exampleDir, 'public');
 const indexHtml = await readFile(path.join(publicDir, 'index.html'), 'utf8');
 
-// Compose our own app and mount byok's routes into it (`POST /byok/pair`),
-// the way a real product would alongside its own unrelated routes — rather
-// than bolting the demo's routes directly onto `byok.hono`.
-// Product routes are registered first. `byok.hono` ends in `ALL /*`, so
-// mounting it first swallows `/` and `/api/*`.
+// The routes of the product come first. Everything else goes to the SDK, which
+// answers the devices (`POST /byok/pair` and the other `/byok/*` routes).
 const app = new Hono();
 
 app.get('/', (c) => c.html(indexHtml));
 
-app.post('/api/pair', async (c) => c.json(await byok.pairing.createPairingCode({ productId: PRODUCT_ID })));
+app.post('/api/pair', async (c) => c.json(await host.createPairingCode()));
 
-app.get('/api/machines', async (c) => c.json(await byok.machines.list()));
+app.get('/api/machines', async (c) => c.json(await sdk.listMachines(tenant)));
 
-// M1 §6.3: revocation is server-side only, no wire message — the daemon's
-// next challenge/token/WS attempt gets a 401 and its only recourse is to
-// re-pair. Nothing else to await here; the effect shows up next time the
-// device tries to renew or reconnect (see public/index.html's revoke button).
+// Ends the open tasks of the device and its access. The device hears of it with
+// its next request, which gets a 401, and then has to pair again.
 app.post('/api/machines/:deviceId/revoke', async (c) => {
-  await byok.devices.revoke(c.req.param('deviceId'));
+  await sdk.revokeDevice(tenant, c.req.param('deviceId'));
   return c.json({ ok: true });
 });
 
+// The latest tasks. `places` takes `after` for the next page.
 app.get('/api/tasks', async (c) => {
-  const { tasks, nextCursor } = await byok.tasks.list();
-  return c.json({ tasks: tasks.map((task) => ({ ...task, ...dispatched.get(task.taskId) })), nextCursor });
+  const page = await runs.store.places(tenant, TASKS, NEWEST.index, NEWEST.group, { limit: 50 });
+  return c.json({ tasks: await Promise.all(page.map(({ key }) => readTask(runId(key)))) });
 });
 
 app.get('/api/tasks/:taskId', async (c) => {
-  const taskId = c.req.param('taskId');
-  const snapshot = await byok.tasks.get(taskId);
-  if (!snapshot) return c.json({ error: 'unknown taskId' }, 404);
-  return c.json({ ...snapshot, ...dispatched.get(taskId) });
+  const task = await readTask(runId(c.req.param('taskId')));
+  return task === null ? c.json({ error: 'unknown taskId' }, 404) : c.json(task);
 });
 
 app.post('/api/tasks', async (c) => {
@@ -123,118 +146,96 @@ app.post('/api/tasks', async (c) => {
   if (body.sessionRef !== undefined && typeof body.sessionRef !== 'string') {
     return c.json({ error: 'sessionRef must be a string' }, 400);
   }
-  const instruction = body.instruction;
-  const deviceId = body.deviceId;
+  const { instruction, deviceId, sessionRef } = body as { instruction: string; deviceId: string; sessionRef?: string };
   const runtime = body.runtime as Runtime | undefined;
-  const target = runtime === undefined ? { lane: 'auto' as const } : { lane: 'harness' as const, harnessId: runtime, selection: { mode: 'device-default' as const } };
+  const id = runId(randomUUID());
+  const at = now();
+  const row: TaskRow = { instruction, ...(runtime === undefined ? {} : { runtime }) };
 
-  try {
-    let taskId: string;
-    if (typeof body.sessionRef === 'string') {
-      // A follow-up turn: a caller that has a prior task's reported
-      // `sessionRef` (see GET /api/tasks/:taskId) resumes that runtime session.
-      ({ taskId } = await byok.dispatch({ deviceId, instruction, target, agentRef: EXAMPLE_AGENT, sessionRef: body.sessionRef }));
-    } else {
-      // A fresh task. The Host owns the taskId and keeps the input until the
-      // submission returns; this demo keeps both only in memory.
-      ({ taskId } = await byok.executions.submit({
-        taskId: randomUUID(),
-        deviceId,
-        payload: { instruction, target, session: { mode: 'fresh' }, agentRef: EXAMPLE_AGENT, egressPolicy: EGRESS_POLICY, terminalProjection: { mode: 'none' } },
-      }));
-    }
-    dispatched.set(taskId, { instruction, ...(runtime === undefined ? {} : { runtime }) });
-    return c.json({ taskId });
-  } catch (err) {
-    return c.json({ error: err instanceof Error ? err.message : String(err) }, 409);
-  }
+  return act(c, async () => {
+    await runs.apply(tenant, {
+      kind: 'submit',
+      work: {
+        run: id,
+        installation: installationId(deviceId),
+        offer: {
+          instruction,
+          target: runtime === undefined ? { lane: 'auto' } : { lane: 'harness', harnessId: runtime, selection: { mode: 'device-default' } },
+          // A follow-up continues the session that an earlier task reported in its result.
+          session: sessionRef === undefined ? { mode: 'fresh' } : { mode: 'resume', sessionRef },
+          agentRef: EXAMPLE_AGENT,
+          egressPolicy: EGRESS_POLICY,
+          terminalProjection: { mode: 'none' },
+        },
+        home: { access: 'writer' },
+        wait: WAIT_MS,
+        // The user sees a refusal and sends the task again. The SDK can also repeat it after some delays.
+        retry: { delays: [], failures: false },
+      },
+    }, at, () => ({
+      rows: [{ area: TASKS, key: id, expected: null, body: JSON.stringify(row), places: [{ ...NEWEST, at: NEWEST_FIRST - at }] }],
+    }));
+    return { taskId: id };
+  });
 });
 
-// The browser-facing counterpart of the bearer-authed `GET
-// /byok/blobs/:id/url` (protocol §7): this embedder is trusted server-side
-// code, so it mints the presigned download URL directly off its own
-// `blobStore` handle instead of requiring the browser to hold a device
-// token. Used by the UI when an `artifact` event carries a `blobRef` (a
-// >64KB artifact — see task.artifact's inline-vs-blob split).
+// An artifact over 64KB arrives as a `blobRef`. The page has no access token of a
+// device, so this server makes the download address for it. The SDK checks only
+// that the blob belongs to this product: a product with several users also checks
+// here that the user may see the task.
 app.get('/api/blobs/:blobId/url', async (c) => {
-  const downloadUrl = await byok.blobs.getDownloadUrl(c.req.param('blobId'));
-  return downloadUrl === undefined
+  const downloadUrl = await sdk.blobUrl(tenant, c.req.param('blobId'));
+  return downloadUrl === null
     ? c.json({ error: 'blob not found' }, 404)
     : c.json({ downloadUrl });
 });
 
-// Progress, artifacts, approval requests and state, for a task `executions.submit`
-// or `dispatch` created. See task-events-route.ts.
-app.get('/api/tasks/:taskId/events', taskEventsRoute(byok));
+// State, progress, artifacts and approval requests. See task-events-route.ts.
+app.get('/api/tasks/:taskId/events', taskEventsRoute(host));
 
-// An optional `approvalId` in the request body targets one specific pending
-// approval rather than "whichever one is currently pending" (the default when
-// omitted). A caller that already knows the approvalId it acts on (e.g. an
-// operator UI rendering `TaskSnapshot.pendingApprovalId`) passes it through so
-// a decision against a since-superseded approval throws `StaleApprovalError`
-// instead of resolving the wrong one. `byok.tasks.approve` decides by taskId,
-// so it works for a task `executions.submit` created.
-app.post('/api/tasks/:taskId/approve', async (c) => {
-  const taskId = c.req.param('taskId');
-  let approvalId: string | undefined;
-  try {
-    approvalId = (await c.req.json<{ approvalId?: string }>())?.approvalId;
-  } catch {
-    // no body / not JSON — approve untargeted (whichever approval is
-    // currently pending), same as pre-M5.
-  }
-  try {
-    await byok.tasks.approve(taskId, approvalId !== undefined ? { approvalId } : undefined);
-    return c.json({ ok: true });
-  } catch (err) {
-    return c.json({ error: err instanceof Error ? err.message : String(err) }, 409);
-  }
-});
-
-// The approvals-panel counterpart to /approve above, with the same optional
-// targeting. Approval is deliberately not an SDK-level HTTP route: the SDK's
-// wire-facing routes are bearer-authed with a DEVICE's access token, and any
-// paired device deciding any task's approval is a footgun. An embedder builds
-// its own operator-facing surface (own auth, own routes) on `byok.tasks`,
-// exactly like this file does.
-app.post('/api/tasks/:taskId/reject', async (c) => {
-  const taskId = c.req.param('taskId');
-  let reason: string | undefined;
-  let approvalId: string | undefined;
-  try {
-    const body = await c.req.json<{ reason?: string; approvalId?: string }>();
-    reason = body?.reason;
-    // M5 (approval targeting): same optional targeting as /approve above —
-    // see that route's own comment.
-    approvalId = body?.approvalId;
-  } catch {
-    // no body / not JSON — reject with no reason, untargeted
-  }
-  try {
-    await byok.tasks.reject(taskId, reason, approvalId !== undefined ? { approvalId } : undefined);
-    return c.json({ ok: true });
-  } catch (err) {
-    return c.json({ error: err instanceof Error ? err.message : String(err) }, 409);
-  }
-});
+// Approve and reject are routes of the product, with the login of the product.
+// The routes of the SDK know only devices, and a device must not decide for the user.
+//
+// With an `approvalId` in the body, the decision is for that request only, and an
+// answer to an older one is refused. Without it, it is for the one that waits now.
+app.post('/api/tasks/:taskId/approve', (c) => decide(c, () => ({ decision: 'approve' })));
+app.post('/api/tasks/:taskId/reject', (c) => decide(c, ({ reason }) => ({ decision: 'reject', ...(reason === undefined ? {} : { reason }) })));
 
 app.post('/api/tasks/:taskId/cancel', async (c) => {
-  const taskId = c.req.param('taskId');
-  let reason: string | undefined;
-  try {
-    reason = (await c.req.json<{ reason?: string }>())?.reason;
-  } catch {
-    // no body / not JSON — cancel with no reason
-  }
-  try {
-    await byok.tasks.cancel(taskId, reason);
-    return c.json({ ok: true });
-  } catch (err) {
-    return c.json({ error: err instanceof Error ? err.message : String(err) }, 409);
-  }
+  const { reason } = await optionalBody(c);
+  return act(c, async () => {
+    await runs.cancel(tenant, runId(c.req.param('taskId')), reason ?? 'cancelled by the user', now());
+    return { ok: true };
+  });
 });
 
-app.route('/', byok.hono);
+interface Decision { readonly reason?: string; readonly approvalId?: string }
+
+async function decide(c: Context, verdict: (body: Decision) => Parameters<typeof runs.decideApproval>[3]): Promise<Response> {
+  const body = await optionalBody(c);
+  const attempt = onlyAttempt(runId(c.req.param('taskId')!));
+  return act(c, async () => {
+    const approvalId = body.approvalId ?? (await runs.approval(tenant, attempt))?.request.approvalId;
+    if (approvalId === undefined) throw new Error('this task does not wait for an approval');
+    await runs.decideApproval(tenant, attempt, approvalId, verdict(body), now());
+    return { ok: true };
+  });
+}
+
+async function optionalBody(c: Context): Promise<Decision> {
+  return await c.req.json<Decision | null>().catch(() => null) ?? {};
+}
+
+/** Answers with what `work` returns, or with 409 and the reason why the SDK refused it. */
+async function act(c: Context, work: () => Promise<object>): Promise<Response> {
+  try {
+    return c.json(await work());
+  } catch (error) {
+    return c.json({ error: error instanceof Error ? error.message : String(error) }, 409);
+  }
+}
+
+app.all('*', (c) => host.fetch(c.req.raw));
 
 const server = serve({ fetch: app.fetch, port: PORT }, (info) => {
   console.log(
@@ -248,7 +249,7 @@ async function shutdown(): Promise<void> {
   if (closing) return;
   closing = true;
   server.close();
-  await byok.close();
+  await host.close();
 }
 
 process.once('SIGINT', () => void shutdown());

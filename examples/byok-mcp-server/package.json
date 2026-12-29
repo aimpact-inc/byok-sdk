@@ -3,7 +3,7 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  "description": "Copy-and-own external-Bot MCP authorization ledger, task tools and routine tools",
+  "description": "Copy-and-own MCP server that lets an external Bot start tasks and routines on paired devices",
   "license": "Apache-2.0",
   "engines": {
     "node": ">=24.22.3"
@@ -17,7 +17,6 @@
   },
   "dependencies": {
     "@byok-sdk/device": "workspace:*",
-    "@byok-sdk/example-host-execution-core": "workspace:*",
     "@byok-sdk/host": "workspace:*",
     "@byok-sdk/kernel": "workspace:*",
     "@byok-sdk/store": "workspace:*",

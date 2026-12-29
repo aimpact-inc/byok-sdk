@@ -1,6 +1,6 @@
 import { type McpHttpServer, createMcpHttpServer } from '@byok-sdk/device/mcp-server/http';
 import type { McpServerToolDefinition } from '@byok-sdk/device/mcp-server';
-import { BetaLedger } from './ledger';
+import type { BetaLedger } from './ledger';
 import { BetaError, scope, type Caller, type Scope } from './model';
 
 export interface ScopedTool {
@@ -22,7 +22,7 @@ function refusal(error: BetaError): Record<string, unknown> {
     ...(error.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: error.retryAfterSeconds }) }) }] };
 }
 
-/** Host-mounted auth/scope boundary. B3 supplies task tools; B2 invents none. */
+/** The MCP endpoint: checks the key and its scopes, and then calls the tools that the Host registered. */
 export function createBetaMcpServer(options: BetaMcpOptions): McpHttpServer {
   const origin = new URL(options.origin);
   if (origin.origin !== options.origin || origin.protocol !== 'https:' &&
@@ -49,7 +49,8 @@ export function createBetaMcpServer(options: BetaMcpOptions): McpHttpServer {
       const from = request.headers.get('origin');
       if (from !== null && from !== options.origin) return new Response('Invalid Origin', { status: 403 });
       try {
-        const caller = options.ledger.authenticate(request.headers.get('authorization'));
+        const caller = await options.ledger.authenticate(request.headers.get('authorization'));
+        if (closed) return unavailable();
         let transport = transports.get(caller.keyId);
         if (!transport) {
           const allowed = [...tools.values()].filter(tool => tool.scope === 'authenticated' || caller.scopes.includes(tool.scope));
@@ -59,7 +60,7 @@ export function createBetaMcpServer(options: BetaMcpOptions): McpHttpServer {
               try {
                 const tool = tools.get(call.name);
                 if (!tool) throw new BetaError('not_found', 'Resource not found');
-                options.ledger.authorize(caller, tool.scope === 'authenticated' ? undefined : tool.scope);
+                await options.ledger.authorize(caller, tool.scope === 'authenticated' ? undefined : tool.scope);
                 return await tool.call(caller, call.arguments, call.signal);
               } catch (error) {
                 return refusal(error instanceof BetaError ? error : new BetaError('unavailable', 'Tool request could not be completed'));

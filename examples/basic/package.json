@@ -17,6 +17,7 @@
     "@byok-sdk/cli": "workspace:*",
     "@byok-sdk/device": "workspace:*",
     "@byok-sdk/host": "workspace:*",
+    "@byok-sdk/kernel": "workspace:*",
     "@byok-sdk/platform": "workspace:*",
     "@byok-sdk/runtime": "workspace:*",
     "@byok-sdk/store": "workspace:*",

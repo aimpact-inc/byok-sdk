@@ -1186,7 +1186,7 @@ test('new graph-registered private workspaces and matching lock rows are admitte
   const dir = 'examples/basic';
   const manifest = { name: '@byok-sdk/example-basic', version: '0.0.1', private: true, type: 'module',
     scripts: { dev: 'tsx server.ts', typecheck: 'tsc --noEmit', test: 'vitest run' },
-    dependencies: { '@byok-sdk/cli': 'workspace:*', '@byok-sdk/store': 'workspace:*', '@byok-sdk/device': 'workspace:*', '@byok-sdk/wire': 'workspace:*', '@byok-sdk/host': 'workspace:*',
+    dependencies: { '@byok-sdk/cli': 'workspace:*', '@byok-sdk/store': 'workspace:*', '@byok-sdk/device': 'workspace:*', '@byok-sdk/wire': 'workspace:*', '@byok-sdk/host': 'workspace:*', '@byok-sdk/kernel': 'workspace:*',
       '@byok-sdk/platform': 'workspace:*', '@byok-sdk/runtime': 'workspace:*', '@byok-sdk/worker': 'workspace:*' } };
   f.write(`${dir}/package.json`, manifest);
   f.lock.workspaces[dir] = { name: manifest.name, version: manifest.version, dependencies: manifest.dependencies };

@@ -1,156 +1,223 @@
-import { type RoutineSchedule, checkRoutineSchedule, nextRoutineOccurrence } from '@byok-sdk/wire';
-import type {
-  AgentRoutineDefinition,
-  ExecutionTemplate,
-  Json,
-  LedgerState,
-  NextOccurrence,
-  Routine,
-} from '@byok-sdk/host';
-import type { HostExecutionCore } from '@byok-sdk/host/node';
-import { hash as hostKey } from '@byok-sdk/kernel';
-import type { ByokServer } from '@byok-sdk/host/node';
+import { type Runs, Schedule, ScheduleUnfitError } from '@byok-sdk/host';
+import type { Waking } from '@byok-sdk/host/node';
+import { type TenantId, installationId, runConclusion, runId } from '@byok-sdk/kernel';
+import { JoinRefusedError, type RowChange, type WakingRow } from '@byok-sdk/store';
 import {
+  type HostOfferPlainPayload,
   RequiredToolsetsSchema,
+  type RoutineScheduleFields,
   type TerminalProjectionSelection,
   TerminalProjectionSelectionSchema,
 } from '@byok-sdk/wire';
 import type { ScopedTool } from './http';
 import type { BetaLedger } from './ledger';
-import { BetaError, invalid, runtimeTarget, snapshotJsonObject, taskArguments, text, type Caller, type RoutineReservation,
-  type TaskArguments } from './model';
-import { input, integer, json, selectDevice } from './tools';
+import { BetaError, hash, invalid, runtimeTarget, snapshotJsonObject, taskArguments, text, type Caller, type TaskArguments } from './model';
+import { type Row, changeOf, newestPlace } from './rows';
+import { type ToolHost, input, integer, isUnfit, json, outcomeOf, selectDevice } from './tools';
 
 /** Opaque result contract on the offers of routines that send a resultSchema. */
 export const ROUTINE_RESULT_CONTRACT = 'byok-mcp-routine-v1';
 
-/**
- * The K4 calendar for beta routines. Inject it as the Host core's `nextOccurrence`.
- * The rule is the `RoutineSchedule` itself, and its `tz` is the definition's time zone.
- */
-export const routineScheduleCalendar: NextOccurrence = (definition, after) => {
-  const schedule = definition.rule;
-  if (!schedule || typeof schedule !== 'object' || Array.isArray(schedule) || schedule.tz !== definition.timeZone) {
-    throw new Error('A beta routine rule is a RoutineSchedule in the definition time zone');
-  }
-  // SAFETY: nextRoutineOccurrence validates the stored schedule, including its bounds and field names.
-  return nextRoutineOccurrence(schedule as unknown as RoutineSchedule, after);
-};
+const ROUTINES = 'mcp.routines';
+const PAGE = 64;
+const MAX_LIST_LIMIT = 50;
+const DEFAULT_LIST_LIMIT = 20;
+/** A device that declines for now is asked again. A run that failed may have done something, so it is not repeated. */
+const RETRY = { delays: [5n * 60_000n, 15n * 60_000n], failures: false };
 
-export interface RoutineToolOptions {
-  readonly sdk: Pick<ByokServer, 'machines'>;
+/** One routine, as its row says it. */
+interface Routine {
+  readonly keyId: string;
+  readonly localId: string;
+  readonly argsHash: string;
+  readonly createdAt: number;
+  readonly schedule: RoutineScheduleFields;
+  readonly deviceId: string;
+  readonly offer: HostOfferPlainPayload;
+  /** When it starts work next. `null` when it was cancelled. */
+  readonly next: number | null;
+  /** What it did last: the run that it started, or why the device could not take one. */
+  readonly last?: { readonly plannedAt: number; readonly trigger: 'scheduled' | 'catch_up' } & ({ readonly taskId: string } | { readonly refused: string });
+}
+
+interface Created { readonly routineId: string; readonly routine: Routine; readonly deduplicated: boolean }
+
+export interface RoutineOptions {
+  readonly host: { readonly tenant: TenantId; readonly runs: Runs };
   readonly ledger: BetaLedger;
-  /**
-   * The Host's own K4 core, created with `nextOccurrence: routineScheduleCalendar`
-   * and installed as the SDK's `wake.consume`. The tools create no second scheduler.
-   */
-  readonly core: Pick<HostExecutionCore, 'addRoutine' | 'lifecycle' | 'ledger'>;
-  /** The Host's egress policy for routine occurrences. The device must accept it. */
-  readonly egressPolicy: ExecutionTemplate['payload']['egressPolicy'];
-  /** How long one occurrence may wait for its device before it expires. */
+  /** How long one run may wait for its device before it expires. */
   readonly waitMs: number;
-  /** An occurrence recorded later than this after its planned time is a catch-up. */
+  /** A run that starts later than this after its planned time is a catch-up. */
   readonly lateAfterMs: number;
 }
 
-const MAX_LIST_LIMIT = 50;
-const DEFAULT_LIST_LIMIT = 20;
+/**
+ * The routines, one row each. The wake time of the row is the next planned time. Give this object to
+ * `host.wake(…)`: the alarm of the Host then calls {@link advance} on time.
+ *
+ * Starting a run and moving the wake time is one commit. So a crash at any moment neither loses a run
+ * nor starts it twice. When the Host was away for several planned times, one run makes up for them.
+ */
+export class Routines implements Waking {
+  constructor(private readonly options: RoutineOptions) {}
+
+  async nextWake(): Promise<bigint | null> {
+    const [first] = await this.options.host.runs.store.wakingRows(ROUTINES, BigInt(Number.MAX_SAFE_INTEGER), { limit: 1 });
+    return first?.at ?? null;
+  }
+
+  /** Starts what is due. A routine that fails holds no other one up, and is tried again. */
+  async advance(now: bigint): Promise<readonly { readonly error: unknown }[]> {
+    const failed: { error: unknown }[] = [];
+    let after: WakingRow | undefined;
+    for (;;) {
+      const page = await this.options.host.runs.store.wakingRows(ROUTINES, now, { limit: PAGE, ...(after === undefined ? {} : { after }) });
+      for (const due of page) await this.#start(due.key, Number(due.at), Number(now)).catch((error: unknown) => {
+        // Refused by its own join: the routine changed while this call read it.
+        if (!(error instanceof JoinRefusedError)) failed.push({ error });
+      });
+      after = page.at(-1);
+      if (after === undefined) return failed;
+    }
+  }
+
+  async #start(routineId: string, planned: number, now: number): Promise<void> {
+    const { host: { tenant, runs }, ledger, waitMs, lateAfterMs } = this.options;
+    const routine = (await this.#read(routineId))!.value;
+    if ((await ledger.getKey(routine.keyId))?.revokedAt !== undefined) return this.complete(routineId);
+    const next = Number(Schedule.of(routine.schedule).next(BigInt(now)));
+    const last = { plannedAt: planned, trigger: now - planned > lateAfterMs ? 'catch_up' : 'scheduled' } as const;
+    /** The routine after this planned time, unless it was cancelled since then. */
+    const moved = async (outcome: { taskId: string } | { refused: string }): Promise<RowChange> => {
+      const row = await this.#read(routineId);
+      if (row?.value.next !== planned) throw new JoinRefusedError('The routine is not due any more');
+      return routineChange(row, { ...row.value, next, last: { ...last, ...outcome } });
+    };
+    const taskId = `${routineId}-${planned}`;
+    try {
+      await runs.apply(tenant, { kind: 'submit', work: {
+        run: runId(taskId), installation: installationId(routine.deviceId), offer: routine.offer,
+        home: { access: 'writer' }, wait: BigInt(waitMs), retry: RETRY,
+      } }, BigInt(now), async () => ({ checks: [await ledger.liveKey(routine.keyId)], rows: [await moved({ taskId })] }));
+    } catch (error) {
+      // The device cannot take this work, and waiting does not change that. So this time is left out.
+      if (!isUnfit(error)) throw error;
+      const refused = error.message;
+      await ledger.rows.write(async () => ({ result: undefined, rows: [await moved({ refused })] }));
+    }
+  }
+
+  /** The routine that an earlier call with the same local id created. */
+  async find(keyId: string, localId: string, definition: unknown): Promise<{ routineId: string; routine: Routine } | undefined> {
+    const routineId = this.#routineId(keyId, localId);
+    const routine = (await this.#read(routineId))?.value;
+    if (routine && routine.argsHash !== hash(definition)) throw new BetaError('idempotency_conflict', 'Routine identity has different arguments');
+    return routine && { routineId, routine };
+  }
+  #routineId(keyId: string, localId: string): string { return hash(['byok-mcp-routine-v1', this.options.host.tenant, keyId, localId]); }
+  #read(routineId: string): Promise<Row<Routine> | null> { return this.options.ledger.rows.read<Routine>(ROUTINES, routineId); }
+
+  /** Creates the routine and takes its slot in one commit, or returns the one that is there. */
+  async create(caller: Caller, definition: unknown, fields: Pick<Routine, 'localId' | 'schedule' | 'deviceId' | 'offer'>): Promise<Created> {
+    const { ledger } = this.options;
+    return ledger.rows.write<Created>(async () => {
+      const key = await ledger.authorize(caller, 'routines.write');
+      const earlier = await this.find(key.keyId, fields.localId, definition);
+      if (earlier) return { result: { ...earlier, deduplicated: true }, rows: [] };
+      const owner = await ledger.liveKey(key.keyId);
+      const usage = await ledger.usage(key.keyId);
+      if (usage.value.routines.length >= key.quota.routines) throw new BetaError('quota_exceeded', 'Routine slots are full', 1);
+      const now = ledger.now();
+      const routineId = this.#routineId(key.keyId, fields.localId);
+      const routine: Routine = { ...fields, keyId: key.keyId, argsHash: hash(definition), createdAt: now, next: Number(Schedule.of(fields.schedule).next(BigInt(now))) };
+      return { result: { routineId, routine, deduplicated: false }, checks: [owner], rows: [
+        routineChange({ area: ROUTINES, key: routineId, revision: null, value: routine }, routine),
+        changeOf(usage, { ...usage.value, routines: [...usage.value.routines, routineId] }),
+      ] };
+    });
+  }
+
+  /** The routine starts nothing more, and its slot is free. A run that it started goes on. */
+  async complete(routineId: string): Promise<void> {
+    const { rows } = this.options.ledger;
+    await rows.write(async () => {
+      const row = await this.#read(routineId);
+      if (row === null || row.value.next === null) return { result: undefined, rows: [] };
+      const usage = await this.options.ledger.usage(row.value.keyId);
+      return { result: undefined, rows: [
+        routineChange(row, { ...row.value, next: null }),
+        changeOf(usage, { ...usage.value, routines: usage.value.routines.filter(id => id !== routineId) }),
+      ] };
+    });
+  }
+
+  async cancel(caller: Caller, routineId: string): Promise<void> {
+    const key = await this.options.ledger.authorize(caller, 'routines.write');
+    if ((await this.#read(routineId))?.value.keyId !== key.keyId) throw new BetaError('not_found', 'Resource not found');
+    await this.complete(routineId);
+  }
+
+  async list(caller: Caller, query: { cursor?: string; limit: number }): Promise<{ routines: Array<{ routineId: string; routine: Routine }>; nextCursor?: string }> {
+    const key = await this.options.ledger.authorize(caller, 'routines.read');
+    const { rows, ...rest } = await this.options.ledger.rows.newest<Routine>(ROUTINES, key.keyId, query);
+    return { routines: rows.map(row => ({ routineId: row.key, routine: row.value })), ...rest };
+  }
+}
+
+function routineChange(row: Row<Routine>, routine: Routine): RowChange {
+  return changeOf(row, routine, { places: [newestPlace(routine.keyId, routine.createdAt)], wake: routine.next === null ? null : BigInt(routine.next) });
+}
+
+export interface RoutineToolOptions {
+  readonly host: ToolHost;
+  readonly ledger: BetaLedger;
+  readonly routines: Routines;
+  /** The Host's egress policy for routine runs. The device must accept it. */
+  readonly egressPolicy: HostOfferPlainPayload['egressPolicy'];
+}
+
 const routineIdProperty = { type: 'string', description: 'A routineId that byok_routine_create returned to this key.' } as const;
 
 interface RoutineInput {
   readonly localId: string;
-  /** The idempotency definition. Its hash binds the local ID. */
-  readonly definition: { schedule: RoutineSchedule; task: TaskArguments };
+  /** What the local id stands for. The same local id with another definition is refused. */
+  readonly definition: { schedule: RoutineScheduleFields; task: TaskArguments };
   readonly terminalProjection: TerminalProjectionSelection;
 }
 function routineInput(args: Readonly<Record<string, unknown>> | undefined): RoutineInput {
   const value = input(args, ['localId', 'schedule', 'task'], ['localId', 'schedule', 'task']);
   const localId = text(value.localId);
   if (!/^[A-Za-z0-9._:-]{1,160}$/.test(localId)) invalid();
-  // SAFETY: checkRoutineSchedule validates the complete object before it is used as a schedule.
-  const schedule = snapshotJsonObject(value.schedule) as unknown as RoutineSchedule;
-  const check = checkRoutineSchedule(schedule);
-  if (!check.ok) throw new BetaError('invalid_input', `${check.code}: ${check.message}`);
   const task = taskArguments(value.task);
-  // An occurrence takes its identity from (routineId, version, t), and the SDK has no workspace selection.
+  // A run of a routine gets its id from the routine and the planned time, and the SDK has no workspace selection.
   if (task.clientRequestId !== undefined) throw new BetaError('invalid_input', 'A routine task takes no clientRequestId');
   if (task.workspace !== undefined) throw new BetaError('invalid_input', 'workspace selection is not available for beta routines');
   if (task.toolsets !== undefined && !RequiredToolsetsSchema.safeParse(task.toolsets).success) invalid();
   const projection = TerminalProjectionSelectionSchema.safeParse(task.resultSchema === undefined ? { mode: 'none' }
     : { mode: 'result-document', contract: ROUTINE_RESULT_CONTRACT, schema: task.resultSchema });
   if (!projection.success) throw new BetaError('invalid_input', 'resultSchema is not a supported result schema');
-  return { localId, definition: { schedule, task }, terminalProjection: projection.data };
+  return { localId, definition: { schedule: scheduleFields(value.schedule), task }, terminalProjection: projection.data };
 }
-function iso(at: number | undefined): string | null { return at === undefined ? null : new Date(at).toISOString(); }
-const routineOf = (state: LedgerState, routineId: string): (Routine & { definition: AgentRoutineDefinition }) | undefined => {
-  const routine = state.routines[hostKey(routineId)];
-  if (!routine) return undefined;
-  if (!routine.definition.execution || routine.definition.hostJob) throw new Error('MCP routine must have an Agent execution');
-  return { ...routine, definition: routine.definition };
-};
-
-/** Completes one routine on K4, then frees its slot. K4 commits before it flushes the wake cancellation. */
-async function complete(ledger: BetaLedger, core: RoutineToolOptions['core'], routineId: string, slotReleased: boolean): Promise<void> {
-  const routine = routineOf(core.ledger.snapshot(), routineId);
-  if (routine && routine.lifecycle !== 'completed') {
-    try { await core.lifecycle(routineId, 'completed'); }
-    catch (error) { if (routineOf(core.ledger.snapshot(), routineId)?.lifecycle !== 'completed') throw error; }
+function scheduleFields(value: unknown): RoutineScheduleFields {
+  try {
+    // SAFETY: `Schedule.of` checks every field, and refuses unknown ones.
+    return Schedule.of(snapshotJsonObject(value) as unknown as RoutineScheduleFields).toJSON();
+  } catch (error) {
+    if (error instanceof ScheduleUnfitError) throw new BetaError('invalid_input', error.message);
+    throw error;
   }
-  // Without a K4 routine nothing is scheduled. Releasing the slot also stops a retried create from scheduling it.
-  if (!slotReleased) ledger.releaseRoutineSlot(routineId);
 }
+const iso = (at: number | null): string | null => at === null ? null : new Date(at).toISOString();
+const view = (routineId: string, { next }: Routine) => ({ routineId, lifecycle: next === null ? 'completed' : 'active', nextAt: iso(next) });
 
-/**
- * A revoked key starts no new routine occurrence; one already started finishes.
- * `createRoutineTools` runs this on each revocation. Call it at Host startup too,
- * after `core.recover()`, to finish a retirement that a crash interrupted.
- */
-export async function retireRevokedRoutines(ledger: BetaLedger, core: RoutineToolOptions['core']): Promise<void> {
-  // lifecycle commits synchronously before awaiting wake I/O. Start every retirement
-  // first, so one slow cancellation cannot leave another revoked routine active.
-  await Promise.all(ledger.revokedRoutines().map(routineId => complete(ledger, core, routineId, false)));
-}
-
-/** The B4 routine catalogue on K4's routine ledger. The beta ledger owns only key ownership and the routine slot. */
-export function createRoutineTools(options: RoutineToolOptions): ScopedTool[] {
-  const { sdk, ledger, core } = options;
-  // Revocation is durable before listeners run; a failure here is finished by the next startup retirement.
-  ledger.onRevocation(() => { void retireRevokedRoutines(ledger, core).catch(() => undefined); });
-  const current = (routineId: string) => routineOf(core.ledger.snapshot(), routineId);
-
-  function definition(caller: Caller, reservation: RoutineReservation, deviceId: string, parsed: RoutineInput): AgentRoutineDefinition {
-    const key = ledger.authorize(caller, 'routines.write');
-    if (!key.agentRef) throw new Error('A routine grant has no AgentRef');
-    const { schedule, task } = parsed.definition;
-    const { daysOfWeek, ...time } = schedule;
-    const rule: Json = { ...time, ...(daysOfWeek === undefined ? {} : { daysOfWeek: [...daysOfWeek] }) };
-    return { id: reservation.routineId, version: 1, timeZone: schedule.tz, rule,
-      execution: { deviceId, payload: { target: runtimeTarget(task.runtime), session: { mode: 'fresh' }, instruction: task.instruction, agentRef: key.agentRef,
-        egressPolicy: options.egressPolicy, terminalProjection: parsed.terminalProjection,
-        ...(task.toolsets ? { requiredToolsets: [...task.toolsets] } : {}) } },
-      waitMs: options.waitMs, lateAfterMs: options.lateAfterMs };
-  }
-  /** The routine as K4 holds it. A reservation that K4 never committed is `reserved`; a released one is `completed`. */
-  function view(state: LedgerState, reservation: RoutineReservation) {
-    const routine = routineOf(state, reservation.routineId);
-    return { routineId: reservation.routineId,
-      lifecycle: routine?.lifecycle ?? (reservation.slotReleased ? 'completed' : 'reserved'),
-      ...(routine ? { status: routine.status } : {}),
-      nextAt: iso(routine?.next?.availableAt) };
-  }
-  /** The newest occurrence and its K4 conclusion. The document is K4's terminal record, not a second copy. */
-  function lastOccurrence(state: LedgerState, routineId: string) {
-    let last: LedgerState['occurrences'][string] | undefined;
-    for (const row of Object.values(state.occurrences)) {
-      if (row.routineId === routineId && (!last || row.trigger.plannedAt > last.trigger.plannedAt)) last = row;
-    }
-    if (!last) return undefined;
-    if (!last.intentId) throw new Error('MCP routine occurrence must have an Agent intent');
-    const intent = state.intents[last.intentId]!;
-    const envelope = state.executions[intent.taskId]?.terminal?.envelope;
-    const document = intent.conclusion === 'succeeded' && envelope?.type === 'task.complete' && envelope.payload.sealed === undefined ? envelope.payload.document : undefined;
-    return { plannedAt: iso(last.trigger.plannedAt), trigger: last.trigger.kind, taskId: intent.taskId, attempts: intent.attempts,
-      ...(intent.conclusion === undefined ? {} : { conclusion: intent.conclusion }), ...(document === undefined ? {} : { document }) };
+export function createRoutineTools({ host, ledger, routines, egressPolicy }: RoutineToolOptions): ScopedTool[] {
+  async function lastOccurrence({ last }: Routine) {
+    if (last === undefined) return {};
+    const occurrence = { plannedAt: iso(last.plannedAt), trigger: last.trigger };
+    if ('refused' in last) return { lastOccurrence: { ...occurrence, refused: last.refused } };
+    const run = (await host.runs.get(host.tenant, runId(last.taskId)))!;
+    const { document } = await outcomeOf(host, run);
+    return { lastOccurrence: { ...occurrence, taskId: last.taskId, attempts: run.attempts, conclusion: runConclusion(run)?.kind, document } };
   }
 
   return [
@@ -172,56 +239,34 @@ export function createRoutineTools(options: RoutineToolOptions): ScopedTool[] {
           } },
         } } },
       async call(caller, args) {
-        const parsed = routineInput(args);
-        let reservation = ledger.lookupRoutine(caller, parsed.localId, parsed.definition);
-        let deviceId: string | undefined;
-        if (!reservation) {
-          const key = ledger.authorize(caller, 'routines.write');
-          if (!key.runtimes.includes(parsed.definition.task.runtime)) throw new BetaError('forbidden', 'Device or runtime not granted');
-          deviceId = await selectDevice(sdk, key, parsed.definition.task.runtime);
-          reservation = ledger.reserveRoutine(caller, parsed.localId, parsed.definition);
-        } else if (!reservation.slotReleased && !current(reservation.routineId)) {
-          // A retry after a failure before K4 committed the routine. Select again, then reread the reservation.
-          deviceId = await selectDevice(sdk, ledger.authorize(caller, 'routines.write'), parsed.definition.task.runtime);
-          reservation = ledger.lookupRoutine(caller, parsed.localId, parsed.definition)!;
-        }
-        // A released reservation reads back only; it never schedules again. K4 commits in addRoutine's synchronous
-        // part, so no other call can release the slot between this check and that commit.
-        if (deviceId !== undefined && !reservation.slotReleased && !current(reservation.routineId)) {
-          try { await core.addRoutine(definition(caller, reservation, deviceId, parsed)); }
-          catch {
-            // A failed wake flush leaves the committed routine and its durable outbox. Only a missing routine fails.
-            if (!current(reservation.routineId)) throw new BetaError('unavailable', 'The routine was admitted but not scheduled. Retry the same call.', 1);
-          }
-        }
-        const { routineId, lifecycle, nextAt } = view(core.ledger.snapshot(), reservation);
-        return json({ routineId, lifecycle, nextAt, deduplicated: reservation.deduplicated });
+        const { localId, definition, terminalProjection } = routineInput(args);
+        const { schedule, task } = definition;
+        const key = await ledger.authorize(caller, 'routines.write');
+        const earlier = await routines.find(key.keyId, localId, definition);
+        if (earlier) return json({ ...view(earlier.routineId, earlier.routine), deduplicated: true });
+        if (!key.runtimes.includes(task.runtime)) throw new BetaError('forbidden', 'Device or runtime not granted');
+        const { routineId, routine, deduplicated } = await routines.create(caller, definition, { localId, schedule,
+          deviceId: await selectDevice(host, key, task.runtime),
+          offer: { target: runtimeTarget(task.runtime), session: { mode: 'fresh' }, instruction: task.instruction, agentRef: key.agentRef!,
+            egressPolicy, terminalProjection, ...(task.toolsets ? { requiredToolsets: [...task.toolsets] } : {}) } });
+        return json({ ...view(routineId, routine), deduplicated });
       },
     },
     {
       scope: 'routines.read',
       definition: { name: 'byok_routine_list', description: 'List the routines this key created, newest first, with the next run time '
-          + 'and the last run: its taskId, conclusion and, when it succeeded, its result document.',
+          + 'and the last run: its taskId, conclusion and, when it completed, its result document.',
         inputSchema: { type: 'object', additionalProperties: false, properties: {
           cursor: { type: 'string', description: 'nextCursor from the previous page.' },
           limit: { type: 'integer', minimum: 1, maximum: MAX_LIST_LIMIT },
         } } },
       async call(caller, args) {
         const value = input(args, ['cursor', 'limit']);
-        const page = ledger.listRoutines(caller, { limit: integer(value.limit, 1, MAX_LIST_LIMIT, DEFAULT_LIST_LIMIT),
+        const page = await routines.list(caller, { limit: integer(value.limit, 1, MAX_LIST_LIMIT, DEFAULT_LIST_LIMIT),
           ...(value.cursor === undefined ? {} : { cursor: text(value.cursor) }) });
-        const state = core.ledger.snapshot();
-        const routines = page.routines.map(reservation => {
-          const routine = routineOf(state, reservation.routineId);
-          // K4 completion is the only authority that frees a routine slot.
-          if (routine?.lifecycle === 'completed' && !reservation.slotReleased) ledger.releaseRoutineSlot(reservation.routineId);
-          const target = routine?.definition.execution.payload.target;
-          const last = lastOccurrence(state, reservation.routineId);
-          return { ...view(state, reservation), localId: reservation.localId, createdAt: iso(reservation.createdAt),
-            ...(routine ? { schedule: routine.definition.rule, runtime: target?.lane === 'harness' ? target.harnessId : undefined } : {}),
-            ...(last ? { lastOccurrence: last } : {}) };
-        });
-        return json({ routines, ...(page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }) });
+        return json({ ...page, routines: await Promise.all(page.routines.map(async ({ routineId, routine }) => ({
+          ...view(routineId, routine), localId: routine.localId, createdAt: iso(routine.createdAt), schedule: routine.schedule,
+          runtime: routine.offer.target.lane === 'harness' ? routine.offer.target.harnessId : undefined, ...await lastOccurrence(routine) }))) });
       },
     },
     {
@@ -230,10 +275,9 @@ export function createRoutineTools(options: RoutineToolOptions): ScopedTool[] {
           + 'Safe to repeat. A cancelled routine cannot resume.',
         inputSchema: { type: 'object', additionalProperties: false, required: ['routineId'], properties: { routineId: routineIdProperty } } },
       async call(caller, args) {
-        const value = input(args, ['routineId'], ['routineId']);
-        const reservation = ledger.requireRoutine(caller, text(value.routineId), 'routines.write');
-        await complete(ledger, core, reservation.routineId, reservation.slotReleased);
-        return json({ routineId: reservation.routineId, state: 'completed' });
+        const routineId = text(input(args, ['routineId'], ['routineId']).routineId);
+        await routines.cancel(caller, routineId);
+        return json({ routineId, state: 'completed' });
       },
     },
   ];
