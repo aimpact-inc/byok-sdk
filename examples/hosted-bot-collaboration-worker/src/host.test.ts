@@ -137,8 +137,8 @@ class PlayedDevice {
     }));
   }
 
-  async cancelled({ attempt }: Offered): Promise<void> {
-    await this.#tell(about('task.cancelled', attempt, {}));
+  async cancelled({ attempt, offer: { agentRef } }: Offered): Promise<void> {
+    await this.#tell(about('task.cancelled', attempt, { executor: EXECUTOR, agentRef }));
   }
 
   async #tell(...messages: readonly Envelope[]): Promise<void> {
