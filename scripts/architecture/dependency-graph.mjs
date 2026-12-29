@@ -184,9 +184,9 @@ export function packageDirection(from, to) {
 export function directoryLayer(pkg, file) {
   const dir = file.split('/')[0];
   if (pkg === 'host') {
-    if (dir === 'composition' || file === 'server.ts' || file === 'loopback.ts' || file === 'node.ts') return 5;
-    if (file === 'cloud.ts') return 4;
-    if (['api', 'handlers', 'router'].includes(dir)) return 3;
+    if (dir === 'composition' || file === 'server.ts' || file === 'loopback.ts' || file === 'node.ts' || file === 'embedded.ts') return 5;
+    if (file === 'cloud.ts' || dir === 'app') return 4;
+    if (['api', 'handlers', 'router', 'runs', 'extensions'].includes(dir)) return 3;
     if (['stores', 'execution-core', 'wakes'].includes(dir)) return 2;
     if (!file.includes('/') || ['auth', 'timeline-fold'].includes(dir)) return 1;
     return 0;

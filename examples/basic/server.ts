@@ -7,6 +7,9 @@
 // starts it unmodified to prove the README loop works with those defaults.
 // Do not shorten the hold to hide a readiness problem.
 //
+// This example has no login: anyone who reaches the port can use every `/api/*`
+// route. Put the login of your product before them.
+//
 // The loop: pair -> list machines -> submit a task -> stream what happens ->
 // show the result -> approve/cancel. See README.md for how to run it.
 import { randomUUID } from 'node:crypto';
@@ -29,7 +32,7 @@ const PORT = Number(process.env.PORT ?? 8787);
 const PRODUCT_ID = process.env.BYOK_EXAMPLE_PRODUCT_ID ?? 'byok-example-basic';
 
 const DAY_MS = 24n * 60n * 60n * 1000n;
-/** How long the content of a finished task stays. After that, only its outcome is left. */
+/** How long the SDK keeps the content of a finished task. The row of this example keeps the instruction. */
 const KEEP_MS = 30n * DAY_MS;
 /** A task that no device took by then expires. A task that a device took has no limit here. */
 const WAIT_MS = DAY_MS;
@@ -193,7 +196,7 @@ app.get('/api/blobs/:blobId/url', async (c) => {
 // State, progress, artifacts and approval requests. See task-events-route.ts.
 app.get('/api/tasks/:taskId/events', taskEventsRoute(host));
 
-// Approve and reject are routes of the product, with the login of the product.
+// Approve and reject are routes of the product and need its login.
 // The routes of the SDK know only devices, and a device must not decide for the user.
 //
 // With an `approvalId` in the body, the decision is for that request only, and an

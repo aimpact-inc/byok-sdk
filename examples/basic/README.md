@@ -14,6 +14,10 @@ stub runtime on every CI run. `packed-cases.ts` runs it with a SQLite file on th
 packed npm packages, outside the repository; `scripts/release/packed-examples.mjs`
 installs and starts it.
 
+**This example has no login.** Anyone who reaches its port can pair a machine,
+start tasks and read their results. Put the login of your product before every
+`/api/*` route before you make it reachable from outside your machine.
+
 Not published — this package is `private` and lives under `examples/`.
 
 ## Prerequisites
