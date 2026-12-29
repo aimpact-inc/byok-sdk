@@ -5,11 +5,21 @@ import { DatabaseSync } from 'node:sqlite';
 import { SqliteLocalTaskJournal } from '@byok-sdk/client';
 import { botLedgerOptions } from '@byok-sdk/bot-collaboration';
 import { createByokServer } from '@byok-sdk/server';
-import { HostLedger } from '@byok-sdk/server/execution-core';
+import { HostLedger, project } from '@byok-sdk/server/execution-core';
+import { personalHostLedgerTenant } from '@byok-sdk/bot-collaboration/personal-host';
+import { stateOf } from '../../packages/bot-collaboration/src/model.ts';
+import { applyWatchWrite, recordWatchHits } from '../../packages/bot-collaboration/src/rules/watches.ts';
+import { addBot } from '../../packages/bot-collaboration/src/team.ts';
+import { DEFAULT_EFFECTS_SETTINGS, effectsSettingsFile, effectsSettingsStore } from './src/host/effects/settings.ts';
 import { FINANCE_GENUI_RUNTIME, FINANCE_WIDGET_ASSEMBLY, financeReportExtensions } from './src/host/genui/finance-assembly.ts';
+import { permissionsFile } from './src/host/permissions/domain.ts';
 import { composeReport, patchReport } from './src/host/reports/service.ts';
+import { writeJsonAtomically } from './src/host/settings/atomic-json.ts';
+import { settingsFile, settingsStore } from './src/host/settings/store.ts';
 import { HostStore } from './src/host/store/store.ts';
+import { watchBindingFile, watchBindingStore } from './src/host/watch/binding.ts';
 import { writeRenderedWidget } from './src/host/widgets/service.ts';
+import { WATCH_CATALOG } from './src/watch/sources.ts';
 import { GOLDEN } from './src/widgets/fixtures.ts';
 
 const out = path.resolve(process.argv[2]);
@@ -53,10 +63,10 @@ const end = (turn, bot, thread) => store.recordTurn(
 const page = (who, title) => must(store.createPage(who, { title, bytes: 1234 }, () => () => {})).pageId;
 
 store.syncDefaultToolsets(['notes'], ['notes', 'calendar']);
-const bot = (id, name, more) => ({ id, name, role: `${name} role`, persona: `${name} persona`, model: 'claude:default', ...more });
+const bot = (id, name, more) => ({ id, name, role: `${name} role`, persona: `${name} persona`, model: 'claude', ...more });
 const admit = () => {};
 store.saveBot(bot('main', 'Ada'), admit);
-store.saveBot(bot('writer', 'Writer', { preset: 'writer', toolsets: ['notes', 'calendar'], skills: ['briefs'], dreaming: false }), admit);
+store.saveBot(bot('writer', 'Writer', { model: 'codex', preset: 'writer', toolsets: ['notes', 'calendar'], skills: ['briefs'], dreaming: false }), admit);
 store.saveBot(bot('retired', 'Retired'), admit);
 
 // The main chat of a Bot: a report in two revisions, one that he has not read, a page in two versions, and buttons.
@@ -147,7 +157,72 @@ const paired = await server.hono.fetch(new Request('http://127.0.0.1/byok/pair',
 if (!paired.ok) throw new Error(await paired.text());
 const { deviceId, tenantId } = await paired.json();
 await server.close();
-new HostLedger(at('host/k8.sqlite'), productId, botLedgerOptions).close();
+
+// What the owner set for the AI services, and the watches: two that run, one that is paused, one of an archived Bot, one that is removed.
+const ledger = new HostLedger(at('host/k8.sqlite'), personalHostLedgerTenant(productId), botLedgerOptions);
+const binding = {
+  state: 'connected', accountId: '0123456789abcdef0123456789abcdef', bindingId: 'watchbinding1', url: 'https://watches.example.test',
+  scriptName: 'byok-watch-watchbinding1', generation: 2, inboxKey: 'I'.repeat(43), secretsInWorker: [],
+};
+const watchId = name => name.repeat(64);
+const config = title => ({
+  title, source: { id: 'fx-rate', params: { base: 'EUR', quote: 'USD' } }, condition: { op: 'gt', value: 1.2 },
+  every: 'release', window: 'source', sustain: 1, cooldown: '1d',
+});
+ledger.transaction(row => {
+  const state = stateOf(row.application);
+  const publish = (key, value) => project(row, key, value);
+  for (const id of ['main', 'writer', 'retired']) {
+    addBot(state, { ...bot(id, id), mainBot: false, archived: false, revision: '1', readyRevision: '1', autonomy: 'auto', execution: {} }, clock);
+  }
+  state.providers = {
+    configuration: {
+      coordinator: 'claude',
+      overlays: {
+        claude: { priority: 2, classification: { tier: 'fast', capabilities: ['coding'] } },
+        'claude:opus': { enabled: false },
+        'codex:astra': { priority: 1, tier: 'deep', note: 'For long work' },
+      },
+      bots: { writer: { coordinator: 'codex', overlays: { 'codex:sol': { enabled: false } }, threadModel: { model: 'codex:astra', effort: 'high' } } },
+    },
+  };
+  const write = (botId, id, version, to, title) =>
+    applyWatchWrite(state, botId, { watchId: watchId(id), version, config: config(title), state: to }, clock += 1000, publish, () => {});
+  write('main', 'a', 1, 'active', 'Euro');
+  write('main', 'a', 3, 'active', 'Euro above 1.2');
+  write('writer', 'b', 2, 'paused', 'Euro, paused');
+  write('writer', 'c', 1, 'active', 'Euro, told');
+  write('retired', 'd', 1, 'active', 'Euro, nobody listens');
+  write('main', 'e', 1, 'active', 'Euro, removed');
+  write('main', 'e', 1, 'removed', 'Euro, removed');
+  state.team.bots.retired.archived = true;
+
+  const frozen = new Set();
+  const hear = (seq, id, version, value) => recordWatchHits(state, binding.bindingId, [
+    {
+      generation: binding.generation, seq, watchId: watchId(id), version, checkedAt: clock += 1000, asOf: 1_699_999_200_000, value,
+      previous: seq === 6 ? null : 1.19,
+    },
+  ], { hasIntent: turn => frozen.has(turn), catalog: WATCH_CATALOG }, publish);
+  const turnOf = seq => Object.values(state.watches.hits).find(hit => hit.seq === seq).turnId;
+  // The first is told, the Bot works on the second, the third waits for it, nobody wants the fourth, and the fifth is told.
+  hear(5, 'a', 3, 1.21);
+  state.turns[turnOf(5)].conclusion = 'succeeded';
+  hear(6, 'a', 3, 1.22);
+  frozen.add(turnOf(6));
+  hear(7, 'a', 3, 1.23);
+  hear(8, 'b', 2, 1.24);
+  hear(9, 'c', 1, 1.25);
+  state.turns[turnOf(9)].conclusion = 'succeeded';
+});
+ledger.close();
+await watchBindingStore(watchBindingFile(out)).write(binding);
+
+// What the owner has forbidden or switched off.
+await writeJsonAtomically(permissionsFile(out), { schemaVersion: 3, revision: 2, tools: { 'byok-desktop-browser/agent_browser_click': 'deny', 'byok-desktop-computer/click': 'ask' } });
+await effectsSettingsStore(effectsSettingsFile(out)).write({ ...DEFAULT_EFFECTS_SETTINGS, desktop: false });
+await settingsStore(settingsFile(out)).setNextPrompt({ enabled: false });
+await settingsStore(settingsFile(out)).setDreaming({ enabled: false, models: ['codex'] });
 
 await new SqliteLocalTaskJournal({ storeDir: at('sdk') }).close();
 writeFileSync(at('sdk/device.json'), JSON.stringify({ deviceId, tenantId, devicePublicKey }));
