@@ -31,7 +31,7 @@ export interface Work {
   readonly messageContext?: AgentMessageServerContext;
   /** The `homeAccess` of the offer follows from it. */
   readonly home: Home;
-  /** How long the run may take, from its submission, in ms. */
+  /** For how long after the submission a device can claim an attempt of the run, in ms. It does not limit an attempt that is claimed. */
   readonly wait: bigint;
   readonly retry: Retry;
 }
