@@ -255,6 +255,23 @@ describe('Sealer', () => {
     expect(await opener.verify({ ...fields, ciphertext: short.fields.ciphertext }, sender, ciphertext)).toEqual(refused);
     expect(await opener.verify({ ...short.fields, ciphertext: undefined }, sender)).toEqual(refused);
     expect(await opener.verify({ ...short.fields, ciphertext: 'not base64url!' }, sender)).toEqual(refused);
+    // The reference names exactly the bytes that came down, and only a long content has one.
+    const reference = fields.ciphertextRef as { contentHash: string; size: number };
+    for (const wrong of [{ ...reference, contentHash: `sha256:${'0'.repeat(64)}` }, { ...reference, size: 1 }, {}]) {
+      expect(await opener.verify({ ...fields, ciphertextRef: wrong }, sender, ciphertext)).toEqual(refused);
+    }
+    // JavaScript can pass the buffer of a download. It is refused, because the opener could not keep it unchanged.
+    expect(await opener.verify(fields, sender, Uint8Array.from(ciphertext).buffer as never)).toEqual(refused);
+    // The scope decides before the reference.
+    const elsewhere = new Opener({ scopeId: 'scope-2', minEpoch: 1, binding: BINDING });
+    expect(await elsewhere.verify({ ...fields, ciphertextRef: {} }, sender, ciphertext)).toEqual({ ok: false, reason: 'sealing_policy_mismatch' });
+    const { ciphertext: text, ...header } = short.fields;
+    const bytes = new Uint8Array(Buffer.from(text, 'base64url'));
+    const named = { contentHash: `sha256:${Buffer.from(await sha256(bytes)).toString('hex')}`, size: bytes.byteLength };
+    expect(await opener.verify({ ...header, ciphertextRef: named }, sender, bytes)).toEqual(refused);
+    // An upload that takes the buffer changes nothing in the message.
+    structuredClone(ciphertext, { transfer: [ciphertext.buffer as ArrayBuffer] });
+    expect(long.upload.finish({ blobId: 'blob-1', contentType: 'application/octet-stream' })).toEqual(fields);
   });
 
   it('rejects a fixed salt or nonce of the wrong length', async () => {
@@ -281,6 +298,28 @@ describe('Opener', () => {
     for (const fields of [undefined, null, 'fields', [], { ...sealed.fields, unknownField: 1 }]) {
       expect(await opener.verify(fields, sender)).toEqual({ ok: false, reason: 'sealed_open_failed' });
     }
+  });
+
+  it('opens what it verified, whatever the caller does to the bytes or the header after that', async () => {
+    const sealed = await new Sealer(sealerParts(sealInput())).seal({ input: 'x'.repeat(256 * 1024) }, 2 ** 20);
+    if (sealed.kind !== 'blob') throw new Error('the content is inline');
+    const fields = sealed.upload.finish({ blobId: 'blob-1', contentType: 'application/octet-stream' });
+    const downloaded = Uint8Array.from(sealed.upload.ciphertext);
+    const checked = await new Opener({ scopeId: 'scope-1', minEpoch: 1, binding: BINDING }).verify(fields, { signingPublicJwk: SENDER.publicJwk }, downloaded);
+    if (!checked.ok) throw new Error(checked.reason);
+    const signed = structuredClone(checked.verified.header);
+    downloaded.fill(0);
+    expect(() => { checked.verified.header.sender = 'other'; }).toThrow(TypeError);
+    expect(() => { checked.verified.header.chainHead.seq = 99; }).toThrow(TypeError);
+    expect(() => { checked.verified.header.scope.epoch = 99; }).toThrow(TypeError);
+    expect(await checked.verified.open(SCOPE_KEY, 2 ** 20)).toMatchObject({ ok: true, header: signed });
+  });
+
+  it('refuses a content whose sender the caller did not find', async () => {
+    const sealed = await new Sealer(sealerParts(sealInput())).seal({ input: 'hello' }, 1024);
+    if (sealed.kind !== 'inline') throw new Error('the content is not inline');
+    const opener = new Opener({ scopeId: 'scope-1', minEpoch: 1, binding: BINDING });
+    expect(await opener.verify(sealed.fields, undefined as never)).toEqual({ ok: false, reason: 'sealed_open_failed' });
   });
 
   it('opens nothing under a signing key that is not a P-256 point', async () => {

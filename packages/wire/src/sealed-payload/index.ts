@@ -7,15 +7,18 @@
  * closure that imports the root do not grow. Only a consumer that seals or
  * opens content imports it.
  */
-export { Opener, PendingUpload, SealedContentHeaderV2Schema, Sealer, Verified } from './sealed-content.js';
+export { Opener, SealedContentHeaderV2Schema, Sealer } from './sealed-content.js';
+// Types only: a caller gets these from `Sealer.seal` and `Opener.verify` and cannot construct one.
 export type {
   OpenerParts,
+  PendingUpload,
   SealedBinding,
   SealedCategory,
   SealedContent,
   SealedContentHeaderV2,
   SealedContentOpenFailure,
   SealerParts,
+  Verified,
 } from './sealed-content.js';
 export { ScopeKey, openScopeKeyPackage } from './scope-key.js';
 export type {
