@@ -77,6 +77,8 @@ export interface Call {
    * system, as an idempotency key or as a mark, can find its work again.
    */
   readonly id: string;
+  /** The {@link Request.key}: what was confirmed. It says nothing outside of this Host. */
+  readonly key: string;
   /** The input as it was confirmed. */
   readonly input: string;
   /** It is there when the action has a connector. */
@@ -386,7 +388,7 @@ export class Actions {
     const hide = (text: string): string => credential?.hide(text) ?? text;
     let outcome: Outcome | typeof LATE;
     try {
-      outcome = await this.#within(until, (stop) => ask({ tenant, id, input: request.input, credential, signal: stop }), signal);
+      outcome = await this.#within(until, (stop) => ask({ tenant, id, key: request.key, input: request.input, credential, signal: stop }), signal);
     } catch (error) {
       return { kind: 'unknown', why: FAILED, error: hide(reasonOf(error)) };
     }

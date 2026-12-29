@@ -1,8 +1,11 @@
 import { agentId, attemptId, runId, tenantId } from '@byok-sdk/kernel';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
-  type Action, type Caller, type Connector, Credential, Registry, type Tool, ToolError,
+  type Action, Actions, type Call, type Caller, type Connector, Credential, Registry, type Tool, ToolError,
 } from '../extensions/index.js';
+import { closeHosts, openHost } from './embedded-support';
+
+afterEach(closeHosts);
 
 const BY_SYMBOL = '{"type":"object", "properties":{"symbol":{"type":"string"}}}';
 const CALLER: Caller = { tenant: tenantId('a'), agent: agentId('bot-1'), run: runId('r'), attempt: attemptId('r.2') };
@@ -128,6 +131,29 @@ describe('Registry', () => {
     expect(() => registry.tools([{ toolset: 'crm', connection: 'acme' }, { toolset: 'crm', connection: 'other' }]))
       .toThrow(expect.objectContaining({ code: 'two_connections' }));
   });
+});
+
+it('tells an action what was confirmed, when it runs and when somebody looks for it', async () => {
+  const host = await openHost();
+  const calls: Pick<Call, 'tenant' | 'key' | 'input'>[] = [];
+  const registry = new Registry();
+  registry.addAction({
+    definition: { about: { name: 'send', description: '', inputSchema: BY_SYMBOL }, connector: null, repeatable: false, limitMs: 1_000 },
+    check: () => null,
+    run: async ({ tenant, key, input }) => {
+      calls.push({ tenant, key, input });
+      return { kind: 'unknown', why: 'no answer' };
+    },
+    find: async ({ tenant, key, input }) => {
+      calls.push({ tenant, key, input });
+      return { kind: 'done', receipt: 'found' };
+    },
+  });
+  const actions = new Actions({ registry, store: host.runs.store, clock: { now: () => new Date() } });
+  const { contract } = registry.action('send');
+  await actions.start(host.tenant, { key: 'card-1', action: 'send', contract, input: '{}', connection: null });
+  const confirmed = { tenant: host.tenant, key: 'card-1', input: '{}' };
+  expect(calls).toEqual([confirmed, confirmed]);
 });
 
 describe('Credential', () => {
