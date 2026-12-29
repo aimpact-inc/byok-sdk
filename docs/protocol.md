@@ -1730,7 +1730,7 @@ submissions of one identity by their comparison projection: the plaintext
 fields, plus `v`, `suite`, `category`, `scope`, `paddedLength` and
 `contentMac` of `sealed`. The salt, the nonce, the signature, the ciphertext, the
 `ciphertextRef`, `chainHead` and `sender` do not count. An equal projection
-is a duplicate, and the first ciphertext stays. A different projection fails
+is a duplicate, and the first ciphertext stays. A different projection
 is refused: an offer with `RunIdReusedError`, a steer with `SteerReusedError`. For an offer, the
 identity is the run id. For a sealed `task.steer`, it is the attempt and the `steerId`, and the row of
 the steer stays with the run. A sender still seals once and retries
@@ -3442,8 +3442,8 @@ be a safe integer between ACK and the previously delivered watermark, at most
 page), then backs off and replays from ACK if the gap persists. At mailbox head
 and after reconnect/failure it also resets navigation to ACK. Controls inside
 this window can reach unfinished offers; a full window remains an observable
-capacity limit, not a promise of unbounded control bypass. Retention validation
-always uses ACK, so navigating ahead cannot conceal an expired replay gap.
+capacity limit, not a promise of unbounded control bypass. Only ACK
+acknowledges, so the Host never drops a message because navigation passed it.
 
 An answer that takes more than 120 seconds, from the request to its last byte,
 or that is over 64 MiB is a failed poll. A Host therefore keeps its hold at or

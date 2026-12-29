@@ -35,10 +35,11 @@ appliesTo:
 | [ADR-0026](ADR-0026-domain-model-and-authority.md) §ADR-026 | Agent、Run、Attempt 和 Installation 的叫法 | Host 的接口已经用 `RunId`、`AttemptId` 和 `InstallationId`，重试产生新的 Attempt。设备端仍叫 `taskId` 和 `deviceId`，`task_id` 就是 Attempt 的 id | 设备端的公开 API 也用这几个名字（[#3610](https://github.com/aimpact-inc/byok-sdk/issues/3610)）；原文“禁止用新 `taskId` 表达重试”作废 | [ADR-0003](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0003-one-kernel-one-commit.md) |
 | [ADR-0064](ADR-0064-model-profiles-and-provider-selection.md) D2 | 模型档案放在哪里 | `@byok-sdk/protocol` | 归产品，由 Host 提供 | [ADR-0006](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0006-sdk-and-product-boundary.md) |
 
-这一条在 `byok-rust` 有决定，本仓以前没有 ADR，也照它改：
+这几条在 `byok-rust` 有决定，本仓以前没有 ADR，也照它改：
 
 | 决定 | 现在 | 依据 |
 | --- | --- | --- |
+| 时间由调用方给，等待用时长表示 | Host 的 `Runs` 已经这样做：改变状态的步骤由调用方给时间，等待、重试和保留期是时长。`App` 用组装时给的时钟。设备端还有很多代码自己读系统时间 | [ADR-0009](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0009-runs-and-queue.md) |
 | 技能和 MCP 网关的机制归 SDK，领域内容归插件 | 机制已经在 SDK；报告布局和 `cloudflareCli` 还在协议包和设备端 | [ADR-0006](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0006-sdk-and-product-boundary.md) |
 
 已完成并从上表移除的条目（[#3524](https://github.com/aimpact-inc/byok-sdk/issues/3524)）：
@@ -47,7 +48,6 @@ appliesTo:
 
 已完成并从上表移除的条目（[#3611](https://github.com/aimpact-inc/byok-sdk/issues/3611)）：
 - Host 只剩一套：`App` 和 `Runs`，单进程用 `openEmbeddedHost`。`createByokServer`、`createByokCloud`、执行核心和它的账本都已删除。[ADR-0035](ADR-0035-public-package-topology.md) 决定 1（`server` 并入 `host`，Node 部分在 `@byok-sdk/host/node`）和 [ADR-0038](ADR-0038-bot-platform.md) 决定 11（按设备给的 `retryable` 重试）随之完成。
-- `Runs` 的每个方法由调用方给当前时间，等待和重试间隔都是时长（Rust [ADR-0009](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0009-runs-and-queue.md)）。
 
 盯盘已于 [#3525](https://github.com/aimpact-inc/byok-sdk/issues/3525) 完整移出 `bot-collaboration` 和 `protocol`，成为产品组装的可插拔插件（合约在 `@byok-sdk/watch-worker/contract`，Host 侧规则、独立 `watch.sqlite` 存储与崩溃安全命中确认桥在 `@byok-sdk/watch-worker/host`）。核心只有通用的 `trigger` 命令；命中以 `outside` 权限送到主线程 `main`，主线程可以回复和提问，用户回答之后才开始做事，[ADR-0059](ADR-0059-watch-triggers.md) D7 和 [ADR-0063](ADR-0063-watch-source-channel-decoupling.md) D4.2 已同步修订。这个插件是产品组装的扩展包，不是只能装技能和 MCP server 的 Agent Plugins 文件夹。
 
@@ -80,7 +80,7 @@ appliesTo:
 ## 5. 代价
 
 - TS 版的公开接口会有一次大的破坏性改动。第 3 节的删除在它之前，随平常的版本发布。
-- 按行存储改了 SQLite 和 Postgres 的表结构。Host 只打开这一版自己建的库，旧库不转换也不改动，设备要重新配对（[Host 升级步骤](../releases/next/3611-host.md)）。
+- 按行存储改了 SQLite 和 Postgres 的表结构。Host 只打开这一版自己建的库，旧库不转换也不改动，设备要重新配对（owner 2026-12-28 的决定，记录在 [#3611](https://github.com/aimpact-inc/byok-sdk/issues/3611)；[Host 升级步骤](../releases/next/3611-host.md)）。
 - 桌面端 0.57 的数据在第一次启动时转换一次，owner 已经批准（2026-12-29，[#3612](https://github.com/aimpact-inc/byok-sdk/issues/3612#issuecomment-8188893632)）。Bot 和它的记忆、报告、页面、频道、连接、AI 账号和配对的手机留下；聊天、线程、例行任务和“一直允许”不带过来，原文件留在磁盘上。前提是退回 0.57 仍然可用，由 CI 证明。
 
 ## 6. Bot 协作里 TS 版保留的行为
