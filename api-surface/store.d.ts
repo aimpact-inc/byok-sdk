@@ -5,13 +5,12 @@
 // signature reaches it, so changing it still changes the public surface.
 // entry @byok-sdk/store
 //   ActivityBounds -> dist/coordination.d.ts
-//   AgentEgressRecord -> dist/stores/ports.d.ts
 //   AgentMessageDraftApplyInput -> dist/agent-message-draft.d.ts
 //   AgentMessageDraftCursor -> dist/agent-message-draft.d.ts
-//   AgentMessageDraftReadback -> dist/agent-message-draft.d.ts
 //   AgentMessageDraftStore -> dist/agent-message-draft.d.ts
 //   Applied -> dist/run-store.d.ts
 //   BlobContentProxy -> dist/stores/ports.d.ts
+//   BlobHold -> dist/run-store.d.ts
 //   BlobObservation -> dist/stores/ports.d.ts
 //   BlobReadErrorCode -> dist/stores/ports.d.ts
 //   BoardItem -> dist/board.d.ts
@@ -19,112 +18,73 @@
 //   BoardListQuery -> dist/board.d.ts
 //   ByokCloudError -> dist/errors.d.ts
 //   ByokServerStorage -> dist/store-compatibility.d.ts
-//   CapabilityActor -> dist/stores/saas-host-port.d.ts
 //   Clock -> dist/stores.d.ts
 //   CloudBlobStore -> dist/stores/ports.d.ts
 //   CloudCrypto -> dist/crypto/port.d.ts
 //   CloudErrorCode -> dist/errors.d.ts
-//   CloudRootStores -> dist/tenant-stores.d.ts
 //   CloudStores -> dist/stores/ports.d.ts
 //   Commit -> dist/run-store.d.ts
 //   CoreStores -> dist/stores.d.ts
-//   DesensitizedTenantAccount -> dist/stores/saas-host-port.d.ts
+//   DEVICE_PLACES -> dist/run-store.d.ts
+//   DEVICE_ROW_AREAS -> dist/run-store.d.ts
+//   Delivery -> dist/run-store.d.ts
 //   DeviceAssertionReplayAuthority -> dist/device-assertion-replay.d.ts
 //   DeviceDirectory -> dist/stores/ports.d.ts
 //   DeviceRecord -> dist/stores/ports.d.ts
 //   DeviceRegistration -> dist/stores/ports.d.ts
-//   DeviceRetiredError -> dist/errors.d.ts
 //   Due -> dist/run-store.d.ts
-//   DueWake -> dist/wakes/types.d.ts
 //   E2eeMemberStore -> dist/e2ee-member.d.ts
 //   E2eeProvenWrite -> dist/e2ee-member.d.ts
 //   E2eeScopeKeyPackageRow -> dist/e2ee-member.d.ts
 //   E2eeScopeShred -> dist/e2ee-member.d.ts
 //   EmbeddedBlobAccess -> dist/embedded-blob-access.d.ts
 //   ExtensionRowStore -> dist/run-store.d.ts
+//   HeldObject -> dist/run-store.d.ts
+//   JoinRefusedError -> dist/run-store.d.ts
 //   Joined -> dist/run-store.d.ts
 //   Mail -> dist/run-store.d.ts
-//   MailboxCursorState -> dist/mailbox.d.ts
-//   MailboxMessage -> dist/mailbox.d.ts
-//   MailboxStore -> dist/mailbox.d.ts
-//   MailboxWake -> dist/mailbox-wake.d.ts
-//   MaintenanceInput -> dist/maintenance.d.ts
 //   MaintenanceReport -> dist/maintenance.d.ts
 //   MaintenanceStep -> dist/maintenance.d.ts
 //   MaintenanceStepReport -> dist/maintenance.d.ts
 //   NEWEST_FIRST -> dist/run-store.d.ts
+//   News -> dist/run-store.d.ts
+//   ObjectNotHereError -> dist/run-store.d.ts
 //   PairingCodeInfo -> dist/stores/ports.d.ts
 //   PairingEnrollmentInput -> dist/stores/ports.d.ts
 //   PairingEnrollmentResult -> dist/stores/ports.d.ts
-//   ParsedTerminalReceipt -> dist/attempt-report.d.ts
-//   PendingApproval -> dist/head-approval.d.ts
 //   Place -> dist/run-store.d.ts
 //   PreparedTruthWrite -> dist/truth/contract.d.ts
 //   PresenceHint -> dist/presence.d.ts
 //   PresenceLevel -> dist/presence.d.ts
 //   PresenceStore -> dist/presence.d.ts
-//   ProcessLocalSaasHostStore -> dist/stores/process-local-saas-host.d.ts
 //   ProofReceiptRetentionOptions -> dist/maintenance.d.ts
+//   RUN_ATTEMPT_EXTENSION_AREA -> dist/run-store.d.ts
+//   RUN_STORE_MAX_CONFLICTS -> dist/run-store.d.ts
 //   RateLimiterOptions -> dist/rate-limiter.d.ts
-//   RequestReceipt -> dist/stores/ports.d.ts
-//   RequestReceiptStore -> dist/stores/ports.d.ts
-//   RetentionPolicy -> dist/maintenance.d.ts
+//   Revocation -> dist/stores/ports.d.ts
+//   RevocationUnfinishedError -> dist/stores/ports.d.ts
 //   RowChange -> dist/run-store.d.ts
 //   RowCheck -> dist/run-store.d.ts
 //   RowKey -> dist/run-store.d.ts
+//   RowMail -> dist/run-store.d.ts
 //   RunChange -> dist/run-store.d.ts
-//   RunMailboxEncoder -> dist/run-store.d.ts
+//   RunIdReusedError -> dist/run-store.d.ts
 //   RunNotFoundError -> dist/run-store.d.ts
 //   RunRefusedError -> dist/run-store.d.ts
 //   RunStore -> dist/run-store.d.ts
 //   RunStoreError -> dist/run-store.d.ts
-//   SaasHostAccountLookup -> dist/stores/saas-host-port.d.ts
-//   SaasHostAccountPort -> dist/stores/saas-host-port.d.ts
-//   SaasHostGrantRevocation -> dist/stores/saas-host-port.d.ts
-//   SaasHostReceiptSettleResult -> dist/stores/saas-host-port.d.ts
-//   SaasHostStore -> dist/stores/saas-host-port.d.ts
-//   SaasHostTaskIntent -> dist/stores/saas-host-port.d.ts
-//   SaasHostTaskOwnership -> dist/stores/saas-host-port.d.ts
-//   SaasHostTaskOwnershipClaim -> dist/stores/saas-host-port.d.ts
-//   SaasHostTaskOwnershipClaimInput -> dist/stores/saas-host-port.d.ts
 //   Scope -> dist/run-store.d.ts
-//   StaleApprovalError -> dist/head-approval.d.ts
-//   SteerRefusalRecord -> dist/stores/ports.d.ts
 //   Step -> dist/run-store.d.ts
+//   StepOptions -> dist/run-store.d.ts
 //   StorageReservation -> dist/quota.d.ts
 //   StoreCompatibility -> dist/store-compatibility.d.ts
 //   StoreCompatibilityVerdict -> dist/store-compatibility.d.ts
 //   StoreConflictError -> dist/run-store.d.ts
+//   StoreNotRegisteredError -> dist/run-store.d.ts
 //   StoreNulByteError -> dist/run-store.d.ts
-//   StoredWake -> dist/wakes/store.d.ts
-//   TaskAbandonCause -> dist/stores/ports.d.ts
-//   TaskApprovalDecideInput -> dist/head-approval.d.ts
-//   TaskApprovalRecord -> dist/head-approval.d.ts
-//   TaskArchiveListInput -> dist/task-archive.d.ts
-//   TaskArchiveStepCounts -> dist/task-archive.d.ts
-//   TaskArchiveStoreInput -> dist/task-archive.d.ts
-//   TaskAttempt -> dist/stores/ports.d.ts
-//   TaskAttemptCounts -> dist/stores/ports.d.ts
-//   TaskAttemptListQuery -> dist/stores/ports.d.ts
-//   TaskAttemptPage -> dist/stores/ports.d.ts
-//   TaskAttemptStatus -> dist/stores/ports.d.ts
-//   TaskAttemptStore -> dist/stores/ports.d.ts
-//   TaskEventsWake -> dist/task-events-wake.d.ts
-//   TaskOfferAppendRefusedError -> dist/errors.d.ts
-//   TaskRedactionCodec -> dist/task-redaction.d.ts
-//   TaskRedactionResult -> dist/task-redaction.d.ts
-//   TaskRedactionStore -> dist/task-redaction.d.ts
-//   TaskRedactionTaskResult -> dist/task-redaction.d.ts
-//   TenantAccountStatus -> dist/stores/saas-host-port.d.ts
-//   TenantBoundBoard -> dist/tenant-stores.d.ts
-//   TenantBoundObjects -> dist/tenant-stores.d.ts
-//   TenantBoundReceipts -> dist/tenant-stores.d.ts
-//   TenantCapabilityGrant -> dist/stores/saas-host-port.d.ts
-//   TenantExecutionReceipt -> dist/stores/saas-host-port.d.ts
 //   TenantReadiness -> dist/presence.d.ts
 //   TenantReadinessPresence -> dist/presence.d.ts
 //   TenantStorageEntitlement -> dist/quota.d.ts
-//   TenantStores -> dist/tenant-stores.d.ts
 //   TruthCommitInput -> dist/truth/contract.d.ts
 //   TruthCommitter -> dist/truth/contract.d.ts
 //   TruthManifestQuery -> dist/truth.d.ts
@@ -133,29 +93,16 @@
 //   TruthRecordKind -> dist/truth.d.ts
 //   TruthRecordMetadata -> dist/truth/contract.d.ts
 //   Versioned -> dist/run-store.d.ts
-//   WAKE_MAX_FUTURE_MS -> dist/wakes/types.d.ts
-//   WakeClosedError -> dist/wakes/types.d.ts
-//   WakeConflictError -> dist/wakes/types.d.ts
-//   WakeConsumer -> dist/wakes/types.d.ts
-//   WakeHookMissingError -> dist/wakes/types.d.ts
-//   WakeInputError -> dist/wakes/types.d.ts
-//   WakeInputErrorCode -> dist/wakes/types.d.ts
-//   WakeRecord -> dist/wakes/types.d.ts
-//   WakeScheduleInput -> dist/wakes/types.d.ts
-//   WakeScheduleResult -> dist/wakes/types.d.ts
-//   WakeStore -> dist/wakes/store.d.ts
 //   WakingRow -> dist/run-store.d.ts
 //   applyRunStep -> dist/run-store.d.ts
-//   createInProcessMailboxWake -> dist/stores/in-process-wake.d.ts
 //   createMutableClock -> dist/clock.d.ts
-//   createProcessLocalSaasHostStore -> dist/stores/process-local-saas-host.d.ts
 //   executeRunStep -> dist/run-store.d.ts
+//   forgetEndedRunStep -> dist/run-store.d.ts
 //   forgetRunStep -> dist/run-store.d.ts
 //   isCloudError -> dist/errors.d.ts
 //   reportRunStep -> dist/run-store.d.ts
 //   submitRunStep -> dist/run-store.d.ts
 //   tellExtensionRow -> dist/run-store.d.ts
-//   tenantStoresFor -> dist/tenant-stores.d.ts
 //   writeExtensionRows -> dist/run-store.d.ts
 // entry @byok-sdk/store/postgres
 //   ByokPool -> dist/pool.d.ts
@@ -170,8 +117,6 @@
 //   PostgresCoreStoreOptions -> dist/stores/core/index.d.ts
 //   PostgresDeviceAssertionReplayAuthority -> dist/stores/device-assertion-replay.d.ts
 //   PostgresDeviceDirectory -> dist/stores/devices.d.ts
-//   PostgresExtensionRowMetrics -> dist/stores/extension-rows.d.ts
-//   PostgresExtensionRowStore -> dist/stores/extension-rows.d.ts
 //   PostgresObjectStorageOptions -> dist/stores/index.d.ts
 //   PostgresObjectStore -> dist/stores/core/objects.d.ts
 //   PostgresPairingCodeStore -> dist/stores/pairing-codes.d.ts
@@ -179,14 +124,7 @@
 //   PostgresQuotaStore -> dist/stores/core/quota.d.ts
 //   PostgresRateLimitOptions -> dist/stores/rate-limiter.d.ts
 //   PostgresRunStore -> dist/stores/runs.d.ts
-//   PostgresRunStoreOptions -> dist/stores/runs.d.ts
-//   PostgresSaasHostStore -> dist/stores/saas-host.d.ts
-//   PostgresSaasHostStoreOptions -> dist/stores/saas-host.d.ts
 //   PostgresStoreEpochUnsupportedError -> dist/stores/store-epoch.d.ts
-//   PostgresTaskApprovalStore -> dist/stores/approvals.d.ts
-//   PostgresTaskAttemptStore -> dist/stores/task-attempts.d.ts
-//   PostgresTaskRedactionStore -> dist/stores/task-redaction.d.ts
-//   PostgresTaskRedactionStoreOptions -> dist/stores/task-redaction.d.ts
 //   PostgresTruthCommitter -> dist/truth-committer.d.ts
 //   PostgresTruthCommitterOptions -> dist/truth-committer.d.ts
 //   R2BlobErrorCode -> dist/stores/r2-blobs.d.ts
@@ -202,7 +140,6 @@
 //   createByokPool -> dist/pool.d.ts
 //   createPostgresCloudStores -> dist/stores/index.d.ts
 //   createPostgresCoreStores -> dist/stores/core/index.d.ts
-//   createPostgresSaasHostStore -> dist/stores/saas-host.d.ts
 // entry @byok-sdk/store/postgres/migrate
 //   MigrationChecksumMismatchError -> dist/migrate.d.ts
 //   MigrationFilenameError -> dist/migrate.d.ts
@@ -216,40 +153,28 @@
 //   readMigrationFiles -> dist/migrate.d.ts
 //   verifyMigrations -> dist/migrate.d.ts
 // entry @byok-sdk/store/sqlite
-//   ExtensionRowMetrics -> dist/stores/sqlite/extension-rows.d.ts
 //   FacadeStoreComposition -> dist/sqlite/facade-stores.d.ts
 //   JournalHandleCleanupError -> dist/util/sqlite-support.d.ts
 //   JournalOpenFaultSeam -> dist/util/sqlite-support.d.ts
 //   SQLITE_USER_OBJECT -> dist/sqlite-node.d.ts
-//   STEP4_TABLES_SCHEMA -> dist/stores/sqlite/schema.d.ts
-//   SqliteExtensionRowStore -> dist/stores/sqlite/extension-rows.d.ts
 //   SqliteOwnershipError -> dist/sqlite-support.d.ts
 //   SqliteReadOnlyOpenError -> dist/sqlite-node.d.ts
-//   SqliteRowRunner -> dist/stores/sqlite/extension-rows.d.ts
-//   SqliteRunStore -> dist/stores/sqlite/runs.d.ts
 //   SqliteSchemaError -> dist/sqlite-support.d.ts
 //   SqliteSchemaErrorCode -> dist/sqlite-support.d.ts
 //   SqliteSnapshotError -> dist/sqlite-node.d.ts
 //   SqliteUnavailableError -> dist/sqlite-support.d.ts
-//   checkRowInTx -> dist/stores/sqlite/extension-rows.d.ts
 //   closeSqliteOnInitFailure -> dist/sqlite-node.d.ts
 //   composeFacadeStores -> dist/sqlite/facade-stores.d.ts
 //   copySqliteStoreFiles -> dist/sqlite-node.d.ts
-//   countPlacesFromDb -> dist/stores/sqlite/extension-rows.d.ts
 //   inspectSqliteStore -> dist/sqlite/store-compatibility.d.ts
 //   isSqliteAvailable -> dist/sqlite-support.d.ts
-//   loadRowFromDb -> dist/stores/sqlite/extension-rows.d.ts
-//   loadRowsFromDb -> dist/stores/sqlite/extension-rows.d.ts
 //   loadSqliteModule -> dist/sqlite-support.d.ts
 //   openJournalConnection -> dist/util/sqlite-support.d.ts
 //   openJournalDatabase -> dist/util/sqlite-support.d.ts
 //   openSqliteCopyReadOnly -> dist/util/sqlite-support.d.ts
 //   openSqliteDatabase -> dist/sqlite-support.d.ts
-//   putRowInTx -> dist/stores/sqlite/extension-rows.d.ts
-//   readPlacesFromDb -> dist/stores/sqlite/extension-rows.d.ts
 //   readSqliteFileUnchanged -> dist/sqlite-node.d.ts
 //   readSqliteSnapshot -> dist/sqlite-node.d.ts
-//   readWakingRowsFromDb -> dist/stores/sqlite/extension-rows.d.ts
 //   secureJournalFilePermissions -> dist/util/sqlite-support.d.ts
 //   secureSqliteFiles -> dist/sqlite-node.d.ts
 //   serverTenantId -> dist/sqlite/facade-stores.d.ts
@@ -295,20 +220,6 @@ export interface AgentMessageDraftStore {
     delete(tenant: TenantId, taskId: string): Promise<void>;
     sweepExpired(now: string): Promise<void>;
 }
-export interface AgentMessageDraftReadback extends AgentMessageDraftCursor {
-    readonly text: string;
-    readonly byteCount: number;
-    readonly state: AgentMessageDraftRow['state'] | 'ended' | 'discarded';
-}
-// ==== @byok-sdk/store dist/attempt-report.d.ts ====
-import type { Report } from '@byok-sdk/kernel';
-export interface ParsedTerminalReceipt {
-    readonly report: Report;
-    readonly executor: string | null;
-    readonly terminalCause?: string;
-}
-// support
-export type TerminalReceiptParser = (taskId: string, body: string) => ParsedTerminalReceipt | undefined;
 // ==== @byok-sdk/store dist/blob.d.ts ====
 import type { CollectExpiredInput, CollectExpiredResult } from '@byok-sdk/kernel';
 import type { ContentHash } from '@byok-sdk/kernel';
@@ -436,8 +347,7 @@ export interface BoardStore {
     remove(tenant: TenantId, itemId: string): Promise<void>;
 }
 // ==== @byok-sdk/store dist/cleanup.d.ts ====
-import { type TenantId } from '@byok-sdk/kernel';
-import { type MailboxMessage } from './mailbox.js';
+import type { TenantId } from '@byok-sdk/kernel';
 import type { Clock } from './stores.js';
 import type { ByokPool } from './pool.js';
 import type { R2ObjectMaintenance } from './stores/r2-blobs.js';
@@ -452,28 +362,6 @@ export interface ObjectStorageReconcileResult {
     readonly operationErrors: bigint;
 }
 // support
-export interface DeadLetterQuery {
-    readonly deviceId?: string;
-    readonly after?: DeadLetterRef;
-    readonly limit?: number;
-}
-// support
-export interface DeadLetterPage {
-    readonly messages: readonly MailboxMessage[];
-    readonly hasMore: boolean;
-}
-// support
-export interface DeadLetterReplayInput {
-    readonly deviceId: string;
-    readonly seq: number;
-    readonly replayMessageId: string;
-}
-// support
-export interface DeadLetterRef {
-    readonly deviceId: string;
-    readonly seq: number;
-}
-// support
 export interface ObjectUsageRebuildResult {
     readonly committedObjectBytes: bigint;
     readonly objectCount: bigint;
@@ -484,15 +372,11 @@ export interface PostgresCloudCleanupOptions {
     readonly clock: Clock;
     readonly objectStorage: R2ObjectMaintenance;
     readonly batchSize?: number;
-    readonly rebindEnvelopeSeq?: (body: string, seq: number) => string;
 }
 export declare class PostgresCloudCleanup {
     #private;
     constructor(options: PostgresCloudCleanupOptions);
     reconcileObjectStorage(tenant: TenantId): Promise<ObjectStorageReconcileResult>;
-    listDeadLetters(tenant: TenantId, query?: DeadLetterQuery): Promise<DeadLetterPage>;
-    replayDeadLetter(tenant: TenantId, input: DeadLetterReplayInput): Promise<MailboxMessage>;
-    discardDeadLetter(tenant: TenantId, ref: DeadLetterRef): Promise<MailboxMessage>;
     rebuildObjectUsage(tenant: TenantId): Promise<ObjectUsageRebuildResult>;
 }
 // ==== @byok-sdk/store dist/clock.d.ts ====
@@ -698,25 +582,15 @@ export interface EmbeddedBlobAccess {
     writeReserved(tenant: TenantId, reservation: StorageReservation, bytes: Uint8Array): Promise<string>;
 }
 // ==== @byok-sdk/store dist/errors.d.ts ====
-import type { MailboxStreamCloseCause } from './mailbox.js';
 // support
 export declare const CLOUD_ERROR_CODES: {
     readonly maintenance_invalid_input: 'maintenance_invalid_input';
     readonly maintenance_result_invalid: 'maintenance_result_invalid';
-    readonly pairing_code_invalid: 'pairing_code_invalid';
     readonly pairing_product_id_invalid: 'pairing_product_id_invalid';
-    readonly device_tenant_invalid: 'device_tenant_invalid';
-    readonly mailbox_seq_mismatch: 'mailbox_seq_mismatch';
     readonly capability_declaration_invalid: 'capability_declaration_invalid';
     readonly capability_over_declared: 'capability_over_declared';
     readonly capability_port_undeclared: 'capability_port_undeclared';
     readonly coordination_input_invalid: 'coordination_input_invalid';
-    readonly terminal_receipt_unreadable: 'terminal_receipt_unreadable';
-    readonly activity_batch_too_large: 'activity_batch_too_large';
-    readonly task_not_found: 'task_not_found';
-    readonly task_already_settled: 'task_already_settled';
-    readonly task_content_redacted: 'task_content_redacted';
-    readonly task_redaction_unavailable: 'task_redaction_unavailable';
     readonly e2ee_member_store_unavailable: 'e2ee_member_store_unavailable';
     readonly e2ee_member_chain_conflict: 'e2ee_member_chain_conflict';
     readonly e2ee_scope_key_conflict: 'e2ee_scope_key_conflict';
@@ -727,161 +601,26 @@ export declare const CLOUD_ERROR_CODES: {
     readonly e2ee_member_key_conflict: 'e2ee_member_key_conflict';
     readonly e2ee_member_state_unreadable: 'e2ee_member_state_unreadable';
     readonly device_not_found: 'device_not_found';
-    readonly device_retired: 'device_retired';
-    readonly task_not_awaiting_approval: 'task_not_awaiting_approval';
     readonly agent_capability_missing: 'agent_capability_missing';
     readonly invalid_request: 'invalid_request';
-    readonly agent_ref_mismatch: 'agent_ref_mismatch';
-    readonly agent_task_already_exists: 'agent_task_already_exists';
-    readonly task_offer_append_refused: 'task_offer_append_refused';
-    readonly task_offer_receipt_legacy_unsupported: 'task_offer_receipt_legacy_unsupported';
     readonly agent_content_request_mismatch: 'agent_content_request_mismatch';
-    readonly agent_message_consumer_missing: 'agent_message_consumer_missing';
     readonly agent_message_sealed_consumer_missing: 'agent_message_sealed_consumer_missing';
-    readonly mailbox_receipt_mismatch: 'mailbox_receipt_mismatch';
-    readonly agent_home_projection_request_conflict: 'agent_home_projection_request_conflict';
     readonly agent_home_projection_request_not_found: 'agent_home_projection_request_not_found';
     readonly agent_home_projection_completion_conflict: 'agent_home_projection_completion_conflict';
     readonly agent_home_projection_receipt_mismatch: 'agent_home_projection_receipt_mismatch';
-    readonly agent_home_projection_receipt_invalid: 'agent_home_projection_receipt_invalid';
     readonly input_preparation_request_conflict: 'input_preparation_request_conflict';
     readonly input_preparation_request_not_found: 'input_preparation_request_not_found';
     readonly input_preparation_completion_conflict: 'input_preparation_completion_conflict';
     readonly input_preparation_receipt_mismatch: 'input_preparation_receipt_mismatch';
-    readonly input_preparation_receipt_invalid: 'input_preparation_receipt_invalid';
 };
 export type CloudErrorCode = (typeof CLOUD_ERROR_CODES)[keyof typeof CLOUD_ERROR_CODES];
 export declare class ByokCloudError extends Error {
     readonly code: CloudErrorCode;
     constructor(code: CloudErrorCode, message: string, options?: ErrorOptions);
 }
-export declare class TaskOfferAppendRefusedError extends ByokCloudError {
-    readonly taskId: string;
-    constructor(taskId: string, cause: unknown);
-}
-export declare class DeviceRetiredError extends ByokCloudError {
-    readonly deviceId: string;
-    readonly retirementCause: MailboxStreamCloseCause;
-    readonly taskId: string | undefined;
-    constructor(deviceId: string, retirementCause: MailboxStreamCloseCause, options?: ErrorOptions & {
-        readonly taskId?: string;
-    });
-}
 export declare function isCloudError(value: unknown, code?: CloudErrorCode): value is ByokCloudError;
-// ==== @byok-sdk/store dist/head-approval.d.ts ====
-import { type HeadApproval, type TenantId, type Verdict } from '@byok-sdk/kernel';
-import type { Refusal } from '@byok-sdk/kernel/approval';
-import type { MailboxBody, MailboxMessage } from './mailbox.js';
-import type { TerminalReceiptParser } from './attempt-report.js';
-import type { TaskAttempt } from './stores/ports.js';
-// support
-export type StoredApprovalRequest = {
-    readonly approvalId: string;
-    readonly sourceEnvelopeId: string;
-    readonly askedAt: string;
-    readonly summary: string;
-} | {
-    readonly approvalId: string;
-    readonly sourceEnvelopeId: string;
-    readonly askedAt: string;
-    readonly sealed: Readonly<Record<string, unknown>>;
-};
-// support
-export interface StoredApprovalVerdict {
-    readonly approvalId: string;
-    readonly verdict: Verdict;
-    readonly sourceEnvelopeId: string;
-    readonly decidedAt: string;
-    readonly summary?: string;
-}
-export interface TaskApprovalRecord {
-    readonly tenantId: TenantId;
-    readonly taskId: string;
-    readonly revision: number;
-    readonly head: HeadApproval;
-    readonly request?: StoredApprovalRequest;
-    readonly verdicts: readonly StoredApprovalVerdict[];
-}
-export interface PendingApproval {
-    readonly approvalId: string;
-    readonly sourceEnvelopeId: string;
-    readonly revision: number;
-    readonly askedAt: string;
-    readonly summary?: string;
-    readonly sealed?: Readonly<Record<string, unknown>>;
-}
-export declare class StaleApprovalError extends Error {
-    readonly taskId: string;
-    readonly requestedApprovalId: string;
-    readonly currentApprovalId: string | undefined;
-    constructor(taskId: string, requestedApprovalId: string, currentApprovalId: string | undefined);
-}
-// support
-export interface TaskApprovalAwaitInput {
-    readonly taskId: string;
-    readonly sourceEnvelopeId: string;
-    readonly approvalId: string;
-    readonly summary?: string;
-    readonly sealed?: Readonly<Record<string, unknown>>;
-    readonly parseTerminalReceipt?: TerminalReceiptParser;
-}
-// support
-export interface TaskApprovalResolveLocalInput {
-    readonly taskId: string;
-    readonly approvalId: string;
-    readonly verdict: Verdict;
-    readonly parseTerminalReceipt?: TerminalReceiptParser;
-}
-export interface TaskApprovalDecideInput {
-    readonly taskId: string;
-    readonly approvalId?: string;
-    readonly verdict: Verdict;
-    readonly deriveMessageId: (pending: PendingApproval, attempt: TaskAttempt) => Promise<string>;
-    readonly materialize: (seq: number, messageId: string, approvalId: string, verdict: Verdict) => MailboxBody | Promise<MailboxBody>;
-    readonly parseTerminalReceipt?: TerminalReceiptParser;
-}
-// support
-export type TaskApprovalInboundResult = {
-    readonly outcome: 'committed' | 'replayed';
-    readonly record: TaskApprovalRecord;
-} | {
-    readonly outcome: 'not_found';
-} | {
-    readonly outcome: 'refused';
-    readonly refusal: Refusal;
-};
-// support
-export type TaskApprovalDecideResult = {
-    readonly outcome: 'committed';
-    readonly record: TaskApprovalRecord;
-    readonly message: MailboxMessage;
-} | {
-    readonly outcome: 'replayed';
-    readonly record: TaskApprovalRecord;
-    readonly message?: MailboxMessage;
-} | {
-    readonly outcome: 'replayed_local';
-    readonly record: TaskApprovalRecord;
-} | {
-    readonly outcome: 'not_found';
-} | {
-    readonly outcome: 'stale';
-    readonly requestedApprovalId: string;
-    readonly currentApprovalId: string | undefined;
-} | {
-    readonly outcome: 'refused';
-    readonly refusal: Refusal;
-};
-// support
-export interface TaskApprovalStore {
-    awaitApproval(tenant: TenantId, input: TaskApprovalAwaitInput): Promise<TaskApprovalInboundResult>;
-    resolveLocal(tenant: TenantId, input: TaskApprovalResolveLocalInput): Promise<TaskApprovalInboundResult>;
-    decide(tenant: TenantId, input: TaskApprovalDecideInput): Promise<TaskApprovalDecideResult>;
-    read(tenant: TenantId, taskId: string): Promise<TaskApprovalRecord | undefined>;
-}
 // ==== @byok-sdk/store dist/index.d.ts ====
-export type { AgentMessageDraftApplyInput, AgentMessageDraftCursor, AgentMessageDraftReadback, AgentMessageDraftStore, } from './agent-message-draft.js';
-export type { ParsedTerminalReceipt } from './attempt-report.js';
+export type { AgentMessageDraftApplyInput, AgentMessageDraftCursor, AgentMessageDraftStore, } from './agent-message-draft.js';
 export type { BoardItem, BoardItemInput, BoardListQuery } from './board.js';
 export { createMutableClock } from './clock.js';
 export type { ActivityBounds } from './coordination.js';
@@ -889,165 +628,25 @@ export type { CloudCrypto } from './crypto/port.js';
 export type { DeviceAssertionReplayAuthority } from './device-assertion-replay.js';
 export type { E2eeMemberStore, E2eeProvenWrite, E2eeScopeKeyPackageRow, E2eeScopeShred } from './e2ee-member.js';
 export type { EmbeddedBlobAccess } from './embedded-blob-access.js';
-export { ByokCloudError, DeviceRetiredError, TaskOfferAppendRefusedError, isCloudError, } from './errors.js';
+export { ByokCloudError, isCloudError } from './errors.js';
 export type { CloudErrorCode } from './errors.js';
-export { StaleApprovalError } from './head-approval.js';
-export type { PendingApproval, TaskApprovalDecideInput, TaskApprovalRecord } from './head-approval.js';
-export type { MailboxWake } from './mailbox-wake.js';
-export type { MailboxCursorState, MailboxMessage, MailboxStore } from './mailbox.js';
-export type { MaintenanceInput, MaintenanceReport, MaintenanceStep, MaintenanceStepReport, ProofReceiptRetentionOptions, RetentionPolicy, } from './maintenance.js';
+export type { MaintenanceReport, MaintenanceStep, MaintenanceStepReport, ProofReceiptRetentionOptions, } from './maintenance.js';
 export type { PresenceHint, PresenceLevel, PresenceStore, TenantReadiness, TenantReadinessPresence, } from './presence.js';
 export type { StorageReservation, TenantStorageEntitlement } from './quota.js';
 export type { RateLimiterOptions } from './rate-limiter.js';
-export { NEWEST_FIRST, RunNotFoundError, RunRefusedError, RunStoreError, StoreConflictError, StoreNulByteError, applyRunStep, executeRunStep, forgetRunStep, reportRunStep, submitRunStep, tellExtensionRow, writeExtensionRows, } from './run-store.js';
-export type { Applied, Commit, Due, ExtensionRowStore, Joined, Mail, Place, RowChange, RowCheck, RowKey, RunChange, RunMailboxEncoder, RunStore, Scope, Step, Versioned, WakingRow, } from './run-store.js';
+export { JoinRefusedError, NEWEST_FIRST, ObjectNotHereError, DEVICE_PLACES, DEVICE_ROW_AREAS, RUN_ATTEMPT_EXTENSION_AREA, RUN_STORE_MAX_CONFLICTS, RunIdReusedError, RunNotFoundError, RunRefusedError, RunStoreError, StoreConflictError, StoreNotRegisteredError, StoreNulByteError, applyRunStep, executeRunStep, forgetEndedRunStep, forgetRunStep, reportRunStep, submitRunStep, tellExtensionRow, writeExtensionRows, } from './run-store.js';
+export type { Applied, BlobHold, Commit, Delivery, Due, ExtensionRowStore, HeldObject, Joined, Mail, News, Place, RowChange, RowCheck, RowKey, RowMail, RunChange, RunStore, Scope, Step, StepOptions, Versioned, WakingRow, } from './run-store.js';
 export type { ByokServerStorage, StoreCompatibility, StoreCompatibilityVerdict } from './store-compatibility.js';
 export type { Clock, CoreStores } from './stores.js';
-export { createInProcessMailboxWake } from './stores/in-process-wake.js';
-export type { AgentEgressRecord, BlobContentProxy, BlobObservation, BlobReadErrorCode, CloudBlobStore, CloudStores, DeviceDirectory, DeviceRecord, DeviceRegistration, PairingCodeInfo, PairingEnrollmentInput, PairingEnrollmentResult, RequestReceipt, RequestReceiptStore, SteerRefusalRecord, TaskAbandonCause, TaskAttempt, TaskAttemptCounts, TaskAttemptListQuery, TaskAttemptPage, TaskAttemptStatus, TaskAttemptStore, } from './stores/ports.js';
-export { ProcessLocalSaasHostStore, createProcessLocalSaasHostStore } from './stores/process-local-saas-host.js';
-export type { CapabilityActor, DesensitizedTenantAccount, SaasHostAccountLookup, SaasHostAccountPort, SaasHostGrantRevocation, SaasHostReceiptSettleResult, SaasHostStore, SaasHostTaskIntent, SaasHostTaskOwnership, SaasHostTaskOwnershipClaim, SaasHostTaskOwnershipClaimInput, TenantAccountStatus, TenantCapabilityGrant, TenantExecutionReceipt, } from './stores/saas-host-port.js';
-export type { TaskArchiveListInput, TaskArchiveStepCounts, TaskArchiveStoreInput } from './task-archive.js';
-export type { TaskEventsWake } from './task-events-wake.js';
-export type { TaskRedactionCodec, TaskRedactionResult, TaskRedactionStore, TaskRedactionTaskResult, } from './task-redaction.js';
-export { tenantStoresFor } from './tenant-stores.js';
-export type { CloudRootStores, TenantBoundBoard, TenantBoundObjects, TenantBoundReceipts, TenantStores, } from './tenant-stores.js';
+export { RevocationUnfinishedError } from './stores/ports.js';
+export type { BlobContentProxy, BlobObservation, BlobReadErrorCode, CloudBlobStore, CloudStores, DeviceDirectory, DeviceRecord, DeviceRegistration, PairingCodeInfo, PairingEnrollmentInput, PairingEnrollmentResult, Revocation, } from './stores/ports.js';
 export type { TruthManifestQuery, TruthRecord, TruthRecordKind } from './truth.js';
 export type { PreparedTruthWrite, TruthCommitInput, TruthCommitter, TruthObjectDownloads, TruthRecordMetadata, } from './truth/contract.js';
-export type { StoredWake, WakeStore } from './wakes/store.js';
-export { WAKE_MAX_FUTURE_MS, WakeClosedError, WakeConflictError, WakeHookMissingError, WakeInputError, } from './wakes/types.js';
-export type { DueWake, WakeConsumer, WakeInputErrorCode, WakeRecord, WakeScheduleInput, WakeScheduleResult, } from './wakes/types.js';
-// ==== @byok-sdk/store dist/mailbox-wake.d.ts ====
-import type { TenantId } from '@byok-sdk/kernel';
-export interface MailboxWake {
-    appended(tenant: TenantId, deviceId: string): void;
-    subscribe(tenant: TenantId, deviceId: string, signal: AbortSignal): MailboxWakeSubscription;
-}
-// support
-export interface MailboxWakeSubscription {
-    next(maxWaitMs: number): Promise<void>;
-    close(): void;
-}
-// ==== @byok-sdk/store dist/mailbox.d.ts ====
-import type { CollectExpiredInput, CollectExpiredResult } from '@byok-sdk/kernel';
-import type { ContentHash } from '@byok-sdk/kernel';
-import type { TenantId } from '@byok-sdk/kernel';
-// support
-export declare const MAILBOX_MESSAGE_STATES: readonly ['pending', 'acked', 'expired'];
-// support
-export type MailboxMessageState = (typeof MAILBOX_MESSAGE_STATES)[number];
-export interface MailboxMessage {
-    readonly tenantId: TenantId;
-    readonly deviceId: string;
-    readonly seq: number;
-    readonly messageId: string;
-    readonly body: string;
-    readonly bodyHash: ContentHash;
-    readonly byteSize: bigint;
-    readonly state: MailboxMessageState;
-    readonly appendedAt: string;
-}
-// support
-export interface MailboxBody {
-    readonly body: string;
-    readonly bodyHash: ContentHash;
-    readonly byteSize: bigint;
-}
-// support
-export type MailboxAdmission = 'limited' | 'cancellation';
-// support
-export interface MailboxAppendInput {
-    readonly deviceId: string;
-    readonly messageId: string;
-    readonly materialize: (seq: number) => MailboxBody | Promise<MailboxBody>;
-    readonly admission: MailboxAdmission;
-}
-// support
-export interface MailboxUsage {
-    readonly bytes: bigint;
-}
-// support
-export interface MailboxReadQuery {
-    readonly deviceId: string;
-    readonly afterSeq: number;
-    readonly limit?: number;
-}
-// support
-export interface MailboxPage {
-    readonly messages: readonly MailboxMessage[];
-    readonly nextSeq: number;
-    readonly hasMore: boolean;
-    readonly recoverableFrom: number;
-}
-// support
-export interface MailboxAdvanceCursorInput {
-    readonly deviceId: string;
-    readonly ackedSeq: number;
-}
-// support
-export interface MailboxRecordDeliveryInput {
-    readonly deviceId: string;
-    readonly deliveredSeq: number;
-}
-export interface MailboxCursorState {
-    readonly tenantId: TenantId;
-    readonly deviceId: string;
-    readonly deliveredSeq: number;
-    readonly ackedSeq: number;
-    readonly updatedAt: string;
-}
-// support
-export interface MailboxCollectExpiredInput extends CollectExpiredInput {
-    readonly ackedBefore: string;
-    readonly expireUnackedBefore: string;
-    readonly reapDeadLettersBefore: string;
-}
-// support
-export interface MailboxExpirePendingInput {
-    readonly deviceId: string;
-    readonly seqs: readonly number[];
-}
-// support
-export declare const MAILBOX_STREAM_CLOSE_CAUSES: readonly ['device_revoked', 'device_superseded'];
-// support
-export type MailboxStreamCloseCause = (typeof MAILBOX_STREAM_CLOSE_CAUSES)[number];
-// support
-export interface MailboxCloseStreamInput {
-    readonly deviceId: string;
-    readonly cause: MailboxStreamCloseCause;
-}
-// support
-export interface MailboxReopenStreamInput {
-    readonly deviceId: string;
-}
-export interface MailboxStore {
-    append(tenant: TenantId, input: MailboxAppendInput): Promise<MailboxMessage>;
-    readUsage(tenant: TenantId): Promise<MailboxUsage>;
-    readAfter(tenant: TenantId, query: MailboxReadQuery): Promise<MailboxPage>;
-    readMessage(tenant: TenantId, input: {
-        readonly deviceId: string;
-        readonly messageId: string;
-    }): Promise<MailboxMessage | undefined>;
-    recordDelivery(tenant: TenantId, input: MailboxRecordDeliveryInput): Promise<MailboxCursorState>;
-    advanceCursor(tenant: TenantId, input: MailboxAdvanceCursorInput): Promise<MailboxCursorState>;
-    readCursor(tenant: TenantId, deviceId: string): Promise<MailboxCursorState>;
-    collectExpired(tenant: TenantId, input: MailboxCollectExpiredInput): Promise<CollectExpiredResult>;
-    expirePending(tenant: TenantId, input: MailboxExpirePendingInput): Promise<{
-        readonly expired: number;
-    }>;
-    closeStream(tenant: TenantId, input: MailboxCloseStreamInput): Promise<{
-        readonly expired: number;
-    }>;
-    reopenStream(tenant: TenantId, input: MailboxReopenStreamInput): Promise<void>;
-}
 // ==== @byok-sdk/store dist/maintenance-errors.d.ts ====
 // support
 export declare const CLOUD_CLEANUP_ERROR_CODES: {
     readonly cleanup_invalid_input: 'cleanup_invalid_input';
     readonly cleanup_policy_missing: 'cleanup_policy_missing';
-    readonly cleanup_dead_letter_not_found: 'cleanup_dead_letter_not_found';
-    readonly cleanup_dead_letter_is_recovery_floor: 'cleanup_dead_letter_is_recovery_floor';
-    readonly cleanup_accounting_drift: 'cleanup_accounting_drift';
 };
 export type CloudCleanupErrorCode = (typeof CLOUD_CLEANUP_ERROR_CODES)[keyof typeof CLOUD_CLEANUP_ERROR_CODES];
 export declare class CloudCleanupError extends Error {
@@ -1056,17 +655,7 @@ export declare class CloudCleanupError extends Error {
 }
 // ==== @byok-sdk/store dist/maintenance.d.ts ====
 import type { CollectExpiredCounts, CollectExpiredInput, CollectExpiredResult, TenantId } from '@byok-sdk/kernel';
-import type { TaskArchiveStepCounts } from './task-archive.js';
-export interface RetentionPolicy {
-    readonly mailboxAckedRetentionMs: bigint;
-    readonly mailboxUnackedRetentionMs: bigint;
-    readonly mailboxDeadLetterRetentionMs: bigint;
-    readonly requestReceiptRetentionMs: bigint;
-    readonly objectOrphanGraceMs: bigint;
-    readonly terminalTaskArchiveMs: bigint;
-}
-// support
-export declare const MAINTENANCE_STEPS: readonly ["mailbox", "tasks", "receipts", "nonces", "pairingCodes", "presence", "agentMessageDraft", "deviceAssertionReplay", "quota", "objects", "proofReceipts"];
+export type MaintenanceStep = 'nonces' | 'pairingCodes' | 'presence' | 'agentMessageDraft' | 'deviceAssertionReplay' | 'quota' | 'objects' | 'proofReceipts';
 // support
 export interface ProofReceiptCollectExpiredInput extends CollectExpiredInput {
     readonly recordedBefore: string;
@@ -1079,7 +668,6 @@ export interface ProofReceiptRetentionOptions {
     readonly authority: ProofReceiptRetentionAuthority;
     readonly proofReceiptRetentionMs?: bigint;
 }
-export type MaintenanceStep = typeof MAINTENANCE_STEPS[number];
 export type MaintenanceStepReport = ({
     readonly step: MaintenanceStep;
     readonly status: 'ok';
@@ -1090,10 +678,7 @@ export type MaintenanceStepReport = ({
     readonly failedRows: number;
     readonly committed?: CollectExpiredCounts;
     readonly more?: boolean;
-} | ({
-    readonly step: 'tasks';
-    readonly status: 'ok';
-} & TaskArchiveStepCounts) | {
+} | {
     readonly step: 'deviceAssertionReplay';
     readonly status: 'not-configured';
 } | {
@@ -1106,12 +691,6 @@ export interface MaintenanceReport {
     readonly startedAt: string;
     readonly finishedAt: string;
     readonly steps: readonly MaintenanceStepReport[];
-}
-export interface MaintenanceInput {
-    readonly tenant: TenantId;
-    readonly now: string;
-    readonly policy: RetentionPolicy;
-    readonly limit?: number;
 }
 // ==== @byok-sdk/store dist/migrate.d.ts ====
 import type { Pool } from 'pg';
@@ -1313,8 +892,6 @@ export interface TenantStorageEntitlement {
     hardLimitBytes: bigint;
     maxObjectBytes: bigint;
     maxInlineBytes: bigint;
-    mailboxLimitBytes: bigint;
-    retentionPolicyId: string;
     downgradeGraceUntil?: string;
 }
 // support
@@ -1331,8 +908,6 @@ export interface TenantStorageEntitlementInput {
     readonly hardLimitBytes: bigint;
     readonly maxObjectBytes: bigint;
     readonly maxInlineBytes: bigint;
-    readonly mailboxLimitBytes: bigint;
-    readonly retentionPolicyId: string;
     readonly downgradeGraceUntil?: string;
 }
 // support
@@ -1410,12 +985,19 @@ export interface RateLimiterOptions {
     burst?: number;
     maxTrackedDevices?: number;
 }
+// support
+export interface InboundRateLimiterCounters {
+    envelopesIn: number;
+    rateLimitEvents: number;
+}
 // ==== @byok-sdk/store dist/run-store.d.ts ====
-import type { Attempt, AttemptId, Change, InstallationId, Message, Queue, QueueKey, Run, RunId, Submission } from '@byok-sdk/kernel';
+import type { Attempt, AttemptId, Change, ContentHash, InstallationId, Message, Queue, QueueKey, Run, RunId, Submission } from '@byok-sdk/kernel';
 import type { Command as AttemptCommand } from '@byok-sdk/kernel/attempt';
 import type { Command, Refusal } from '@byok-sdk/kernel/run';
 import type { TenantId } from '@byok-sdk/kernel';
+export declare const RUN_STORE_MAX_CONFLICTS = 32;
 export declare const NEWEST_FIRST = 9223372036854775807n;
+export declare const RUN_ATTEMPT_EXTENSION_AREA = "run.attempt";
 export interface Versioned<T> {
     readonly revision: number;
     readonly value: T;
@@ -1437,6 +1019,7 @@ export interface RowChange {
     readonly body: string;
     readonly places?: readonly Place[];
     readonly wake?: bigint | null;
+    readonly holds?: readonly HeldObject[];
 }
 export interface RunChange {
     readonly key: QueueKey;
@@ -1445,58 +1028,45 @@ export interface RunChange {
     readonly expectedAttempt: number | null;
     readonly request?: string;
 }
-export interface Mail {
-    readonly installation: InstallationId;
-    readonly messageId: string;
-    readonly kind: 'row' | 'offer' | 'cancel';
-    readonly body: string;
+export type Mail =
+{
+    readonly kind: 'attempt';
+    readonly message: Message;
+} | ({
+    readonly kind: 'row';
+} & RowMail);
+export interface RowMail {
+    readonly area: string;
+    readonly key: string;
+    readonly version: string;
+    readonly attempt?: AttemptId;
 }
-// support
-export interface EncodedRunOffer {
-    readonly messageId: string;
-    readonly agentRef: {
-        readonly agentId: string;
-        readonly profileRevision: string;
-    };
-    readonly offerReceipt: {
-        readonly key: string;
-        readonly body: string;
-    };
-    readonly encodeAtSeq: (seq: number) => string;
+export interface HeldObject {
+    readonly hash: ContentHash;
+    readonly byteSize: bigint;
+    readonly contentType: string;
 }
-export interface RunMailboxEncoder {
-    encodeMessage(input: {
-        readonly id: string;
-        readonly ts: string;
-        readonly seq: number;
-        readonly message: Message;
-        readonly requestBody: string | null;
-    }): string;
-    prepareOffer?(input: {
-        readonly tenant: TenantId;
-        readonly installation: InstallationId;
-        readonly ts: string;
-        readonly message: Extract<Message, {
-            readonly type: 'offer';
-        }>;
-        readonly requestBody: string | null;
-    }): EncodedRunOffer | Promise<EncodedRunOffer>;
-    offerMessageId?(input: {
-        readonly tenant: TenantId;
-        readonly installation: InstallationId;
-        readonly taskId: string;
-        readonly agentRef: {
-            readonly agentId: string;
-            readonly profileRevision: string;
-        };
-    }): string | Promise<string>;
-    stampMail(body: string, seq: number): string;
+export interface BlobHold extends HeldObject {
+    readonly run: RunId;
+    readonly ifHere?: true;
+}
+export interface Delivery {
+    readonly seq: number;
+    readonly mail: Mail;
+}
+export interface News {
+    readonly arrived: Promise<void>;
+    close(): void;
 }
 export interface Commit {
     readonly runs: readonly RunChange[];
     readonly checks: readonly RowCheck[];
     readonly rows: readonly RowChange[];
-    readonly mail?: Mail;
+    readonly holds?: readonly BlobHold[];
+    readonly mail?: {
+        readonly installation: InstallationId;
+        readonly mail: RowMail;
+    };
 }
 export interface Scope {
     readonly run: Run;
@@ -1516,7 +1086,7 @@ export interface WakingRow {
 }
 export type Applied = 'committed' | 'replayed';
 // support
-export type RunStoreErrorCode = 'store_conflict' | 'not_registered' | 'nul_byte' | 'run_not_found' | 'run_id_reused' | 'run_refused';
+export type RunStoreErrorCode = 'store_conflict' | 'not_registered' | 'nul_byte' | 'run_not_found' | 'run_id_reused' | 'run_refused' | 'object_not_here' | 'join_refused';
 export declare class RunStoreError extends Error {
     readonly code: RunStoreErrorCode;
     constructor(code: RunStoreErrorCode, message: string);
@@ -1524,16 +1094,32 @@ export declare class RunStoreError extends Error {
 export declare class StoreConflictError extends RunStoreError {
     constructor(message?: string);
 }
+export declare class StoreNotRegisteredError extends RunStoreError {
+    constructor(installation: InstallationId);
+}
 export declare class StoreNulByteError extends RunStoreError {
     constructor(message?: string);
 }
 export declare class RunNotFoundError extends RunStoreError {
     constructor(id: string);
 }
+export declare class RunIdReusedError extends RunStoreError {
+    constructor(id: string);
+}
 export declare class RunRefusedError extends RunStoreError {
     readonly refusal: Refusal;
     constructor(refusal: Refusal);
 }
+export declare class ObjectNotHereError extends RunStoreError {
+    readonly hash: ContentHash;
+    constructor(hash: ContentHash);
+}
+export declare class JoinRefusedError<R = unknown> extends RunStoreError {
+    readonly refusal: R;
+    constructor(refusal: R);
+}
+export declare const DEVICE_ROW_AREAS: readonly ['agent-homes', 'input-preparations'];
+export declare const DEVICE_PLACES = "device";
 export interface RowKey {
     readonly area: string;
     readonly key: string;
@@ -1584,6 +1170,11 @@ export interface RunStore extends ExtensionRowStore {
     forgetRun(tenant: TenantId, run: Run, rows?: readonly RowChange[]): Promise<void>;
     nextWake(): Promise<bigint | null>;
     openRun(tenant: TenantId, installation: InstallationId): Promise<RunId | null>;
+    deliveries(tenant: TenantId, installation: InstallationId, after: number, limit: number): Promise<readonly Delivery[]>;
+    lastSeq(tenant: TenantId, installation: InstallationId): Promise<number>;
+    dropAcknowledged(tenant: TenantId, installation: InstallationId, upTo: number): Promise<void>;
+    listen(tenant: TenantId, installation: InstallationId): Promise<News>;
+    listenTenant(tenant: TenantId): Promise<News>;
 }
 export type Step = {
     readonly kind: 'submit';
@@ -1601,36 +1192,34 @@ export type Step = {
 export interface Joined {
     readonly checks?: readonly RowCheck[];
     readonly rows?: readonly RowChange[];
+    readonly holds?: readonly BlobHold[];
     readonly submissions?: readonly {
         readonly submission: Submission;
         readonly request: string;
     }[];
-    readonly mail?: Mail;
 }
 // support
 export type RunJoinFn = (change: Change) => Joined | Promise<Joined>;
-export declare function applyRunStep(store: RunStore, tenant: TenantId, step: Step, now: bigint, options?: {
+export interface StepOptions {
     readonly join?: RunJoinFn;
-    readonly digest?: (content: string) => string | Promise<string>;
-}): Promise<Applied>;
-export declare function submitRunStep(store: RunStore, tenant: TenantId, submission: Submission, request: string, now: bigint, options?: {
-    readonly join?: RunJoinFn;
-    readonly digest?: (content: string) => string | Promise<string>;
-}): Promise<Applied>;
-export declare function executeRunStep(store: RunStore, tenant: TenantId, runId: RunId, command: Command, now: bigint, options?: {
-    readonly join?: RunJoinFn;
-}): Promise<Applied>;
-export declare function reportRunStep(store: RunStore, tenant: TenantId, attemptId: AttemptId, command: AttemptCommand, now: bigint, options?: {
-    readonly join?: RunJoinFn;
-}): Promise<Applied>;
-export declare function forgetRunStep(store: RunStore, tenant: TenantId, runId: RunId, keepMs: bigint, now: bigint, digestFn: (content: string) => string | Promise<string>, rows?: readonly RowChange[]): Promise<boolean>;
+    readonly rows?: (changes: readonly Change[]) => Promise<readonly RowChange[]>;
+}
+export declare function applyRunStep(store: RunStore, tenant: TenantId, step: Step, now: bigint, options?: StepOptions): Promise<Applied>;
+export declare function submitRunStep(store: RunStore, tenant: TenantId, submission: Submission, request: string, now: bigint, options?: StepOptions): Promise<Applied>;
+export declare function executeRunStep(store: RunStore, tenant: TenantId, runId: RunId, command: Command, now: bigint, options?: StepOptions): Promise<Applied>;
+export declare function reportRunStep(store: RunStore, tenant: TenantId, attemptId: AttemptId, command: AttemptCommand, now: bigint, options?: StepOptions): Promise<Applied>;
+export declare function forgetRunStep(store: RunStore, tenant: TenantId, runId: RunId, keepMs: bigint, now: bigint, rows?: (run: Run) => Promise<readonly RowChange[]>): Promise<boolean>;
+export declare function forgetEndedRunStep(store: RunStore, tenant: TenantId, runId: RunId, rows?: (run: Run) => Promise<readonly RowChange[]>): Promise<boolean>;
 export declare function writeExtensionRows(store: RunStore, tenant: TenantId, checks: readonly RowCheck[], rows: readonly RowChange[]): Promise<void>;
-export declare function tellExtensionRow(store: RunStore, tenant: TenantId, mail: Mail, row: RowChange, checks?: readonly RowCheck[], extraRows?: readonly RowChange[]): Promise<void>;
+export declare function tellExtensionRow(store: RunStore, tenant: TenantId, installation: InstallationId, row: RowChange, message: {
+    readonly version: string;
+    readonly attempt?: AttemptId;
+}, checks?: readonly RowCheck[], extraRows?: readonly RowChange[]): Promise<void>;
 // ==== @byok-sdk/store dist/runtime.d.ts ====
 export { createByokPool } from './pool.js';
 export type { ByokPool, ByokPoolOptions } from './pool.js';
-export { createPostgresCloudStores, createPostgresSaasHostStore, PostgresDeviceAssertionReplayAuthority, PostgresDeviceDirectory, PostgresExtensionRowStore, PostgresPairingCodeStore, PostgresProofReceiptRetentionAuthority, PostgresRunStore, PostgresSaasHostStore, POSTGRES_STORE_EPOCH_UNSUPPORTED, PostgresStoreEpochUnsupportedError, PostgresTaskApprovalStore, PostgresTaskAttemptStore, PostgresTaskRedactionStore, } from './stores/index.js';
-export type { PostgresCloudStoreOptions, PostgresCloudStores, PostgresExtensionRowMetrics, PostgresObjectStorageOptions, PostgresRateLimitOptions, PostgresRunStoreOptions, PostgresTaskRedactionStoreOptions, PostgresSaasHostStoreOptions, } from './stores/index.js';
+export { createPostgresCloudStores, PostgresDeviceAssertionReplayAuthority, PostgresDeviceDirectory, PostgresPairingCodeStore, PostgresProofReceiptRetentionAuthority, PostgresRunStore, POSTGRES_STORE_EPOCH_UNSUPPORTED, PostgresStoreEpochUnsupportedError, } from './stores/index.js';
+export type { PostgresCloudStoreOptions, PostgresCloudStores, PostgresObjectStorageOptions, PostgresRateLimitOptions, } from './stores/index.js';
 export { ObjectStoreRequestError, R2BlobStoreError, R2CloudBlobStore, R2ObjectMaintenanceStore, } from './stores/index.js';
 export type { ObjectStoreFetch, R2BlobErrorCode, R2BlobStoreOptions } from './stores/index.js';
 export type { R2DeleteResult, R2ListedObject, R2ObjectMaintenance, R2ObjectMaintenanceOptions, R2ObjectPage, } from './stores/index.js';
@@ -1692,7 +1281,7 @@ export interface SqliteOpenFaultSeam {
 export declare class SqliteUnavailableError extends Error {
     constructor(cause: unknown);
 }
-export type SqliteSchemaErrorCode = 'SQLITE_SCHEMA_UNSUPPORTED' | 'SQLITE_SCHEMA_INVALID' | 'SQLITE_MAILBOX_PROTOCOL_UNSUPPORTED';
+export type SqliteSchemaErrorCode = 'SQLITE_SCHEMA_UNSUPPORTED' | 'SQLITE_SCHEMA_INVALID';
 export declare class SqliteSchemaError extends Error {
     readonly code: SqliteSchemaErrorCode;
     readonly foundVersion: string | undefined;
@@ -1714,49 +1303,31 @@ export type { SqliteSchemaErrorCode } from './sqlite-support.js';
 export { composeFacadeStores, serverTenantId } from './sqlite/facade-stores.js';
 export type { FacadeStoreComposition } from './sqlite/facade-stores.js';
 export { inspectSqliteStore } from './sqlite/store-compatibility.js';
-export { SqliteExtensionRowStore, checkRowInTx, countPlacesFromDb, loadRowFromDb, loadRowsFromDb, putRowInTx, readPlacesFromDb, readWakingRowsFromDb, } from './stores/sqlite/extension-rows.js';
-export type { ExtensionRowMetrics, SqliteRowRunner } from './stores/sqlite/extension-rows.js';
-export { SqliteRunStore } from './stores/sqlite/runs.js';
-export { STEP4_TABLES_SCHEMA } from './stores/sqlite/schema.js';
 export { JournalHandleCleanupError, openJournalConnection, openJournalDatabase, openSqliteCopyReadOnly, secureJournalFilePermissions, } from './util/sqlite-support.js';
 export type { JournalOpenFaultSeam } from './util/sqlite-support.js';
 // ==== @byok-sdk/store dist/sqlite/facade-stores.d.ts ====
 import { type TenantId } from '@byok-sdk/kernel';
-import type { DeviceAssertionReplayAuthority } from '../device-assertion-replay.js';
-import type { RunMailboxEncoder } from '../run-store.js';
-import type { Clock, CoreStores } from '../stores.js';
-import type { TerminalReceiptParser } from '../attempt-report.js';
 import type { CloudCrypto } from '../crypto/port.js';
-import type { MailboxWake } from '../mailbox-wake.js';
-import type { ProofReceiptRetentionAuthority } from '../maintenance.js';
-import type { BlobContentProxy, CloudStores } from '../stores/ports.js';
-import type { TaskEventsWake } from '../task-events-wake.js';
 import type { EmbeddedBlobAccess } from '../embedded-blob-access.js';
-import { type RateLimiterOptions } from '../rate-limiter.js';
-import { type ByokServerStorage } from '../stores/sqlite/index.js';
+import type { ProofReceiptRetentionAuthority } from '../maintenance.js';
+import { type InboundRateLimiterCounters, type RateLimiterOptions } from '../rate-limiter.js';
+import type { Clock, CoreStores } from '../stores.js';
+import type { BlobContentProxy, CloudStores } from '../stores/ports.js';
 import type { DeviceDigestFn } from '../stores/sqlite/device-directory.js';
-import type { WakeStore } from '../wakes/store.js';
-import type { WakeConsumer } from '../wakes/types.js';
+import { type ByokServerStorage } from '../stores/sqlite/index.js';
+import type { SqliteRunStore } from '../stores/sqlite/runs.js';
 export declare function serverTenantId(productId: string): TenantId;
-// support
-export interface FacadeCounters {
-    readonly envelopesIn: number;
-    readonly dedupDrops: number;
-    readonly rateLimitEvents: number;
-}
 export interface FacadeStoreComposition {
-    readonly mailboxWake: MailboxWake;
-    readonly taskEventsWake: TaskEventsWake;
     readonly core: CoreStores;
     readonly cloud: CloudStores;
     readonly blobContentProxy: BlobContentProxy;
     readonly embeddedBlobs: EmbeddedBlobAccess;
     readonly proofReceiptAuthority: ProofReceiptRetentionAuthority;
-    readonly deviceAssertionReplay?: DeviceAssertionReplayAuthority;
     readonly clock: Clock;
     readonly crypto: CloudCrypto;
-    readonly counters: FacadeCounters;
-    readonly wakes: WakeStore;
+    readonly counters: InboundRateLimiterCounters;
+    readonly runs: SqliteRunStore;
+    readonly renewPresence: (tenant: TenantId, deviceId: string) => Promise<void>;
     close(): Promise<void>;
 }
 // support
@@ -1765,14 +1336,10 @@ export interface FacadeStoreOptions {
     readonly maxBlobSizeBytes: number;
     readonly storage: ByokServerStorage;
     readonly crypto: CloudCrypto;
-    readonly protocolVersion?: number;
     readonly blobContentPath?: (blobId: string) => string;
     readonly deviceDigest?: DeviceDigestFn;
-    readonly parseTerminalReceipt?: TerminalReceiptParser;
-    readonly mailboxEncoder?: RunMailboxEncoder;
     readonly rateLimit?: RateLimiterOptions;
     readonly presenceTtlMs: number;
-    readonly wake?: WakeConsumer;
     readonly onRateLimited: (deviceId: string, at: string) => void;
 }
 export declare function composeFacadeStores(options: FacadeStoreOptions): FacadeStoreComposition;
@@ -1781,7 +1348,7 @@ import type { StoreCompatibility } from '../store-compatibility.js';
 export declare function inspectSqliteStore(path: string): Promise<StoreCompatibility>;
 // ==== @byok-sdk/store dist/store-compatibility.d.ts ====
 // support
-export type LocalStoreId = 'server-sqlite' | 'client-journal' | 'keys-profile-store' | 'pi-durable' | 'bot-collaboration-ledger';
+export type LocalStoreId = 'server-sqlite' | 'client-journal' | 'keys-profile-store' | 'pi-durable';
 export type StoreCompatibilityVerdict = 'accepted' | 'migration-required' | 'new-path-repair' | 'rejected' | 'absent';
 export interface StoreCompatibility {
     readonly store: LocalStoreId;
@@ -1798,7 +1365,6 @@ export interface ByokServerStorage {
 // ==== @byok-sdk/store dist/stores.d.ts ====
 import type { PresenceStore } from './presence.js';
 import type { BoardStore } from './board.js';
-import type { MailboxStore } from './mailbox.js';
 import type { ObjectStore } from './blob.js';
 import type { QuotaStore } from './quota.js';
 import type { TruthStore } from './truth.js';
@@ -1811,31 +1377,16 @@ export interface MutableClock extends Clock {
     set(instant: Date): void;
 }
 export interface CoreStores {
-    readonly mailbox: MailboxStore;
     readonly board: BoardStore;
     readonly truth: TruthStore;
     readonly presence: PresenceStore;
     readonly objects: ObjectStore;
     readonly quota: QuotaStore;
 }
-// ==== @byok-sdk/store dist/stores/approvals.d.ts ====
-import { type TerminalReceiptParser } from '../attempt-report.js';
-import { type TaskApprovalAwaitInput, type TaskApprovalDecideInput, type TaskApprovalDecideResult, type TaskApprovalInboundResult, type TaskApprovalRecord, type TaskApprovalResolveLocalInput, type TaskApprovalStore } from '../head-approval.js';
-import type { TenantId } from '@byok-sdk/kernel';
-import type { Clock } from '../stores.js';
-import type { ByokPool } from '../pool.js';
-export declare class PostgresTaskApprovalStore implements TaskApprovalStore {
-    #private;
-    constructor(pool: ByokPool, clock: Clock, parseTerminalReceipt?: TerminalReceiptParser);
-    awaitApproval(tenant: TenantId, input: TaskApprovalAwaitInput): Promise<TaskApprovalInboundResult>;
-    resolveLocal(tenant: TenantId, input: TaskApprovalResolveLocalInput): Promise<TaskApprovalInboundResult>;
-    decide(tenant: TenantId, input: TaskApprovalDecideInput): Promise<TaskApprovalDecideResult>;
-    read(tenant: TenantId, taskId: string): Promise<TaskApprovalRecord | undefined>;
-}
 // ==== @byok-sdk/store dist/stores/core/index.d.ts ====
-import { type R2ObjectMaintenanceOptions } from '../r2-blobs.js';
 import type { Clock, CoreStores } from '../../stores.js';
 import type { ByokPool } from '../../pool.js';
+import { type R2ObjectMaintenanceOptions } from '../r2-blobs.js';
 export { PostgresObjectStore } from './objects.js';
 export { PostgresQuotaStore } from './quota.js';
 export interface PostgresCoreStoreOptions {
@@ -1900,19 +1451,19 @@ export declare class PostgresDeviceAssertionReplayAuthority implements DeviceAss
 import type { TenantId } from '@byok-sdk/kernel';
 import { type PresenceStore, type TenantReadiness } from '../presence.js';
 import type { Clock } from '../stores.js';
-import type { TerminalReceiptParser } from '../attempt-report.js';
+import { type Revocation } from './ports.js';
 import type { DeviceDirectory, DeviceRecord, DeviceRegistration, DeviceRegistrationResult } from './ports.js';
 import type { ByokPool } from '../pool.js';
 // support
 type DeviceHarnessList = NonNullable<DeviceRecord['harnesses']>;
 export declare class PostgresDeviceDirectory implements DeviceDirectory {
     #private;
-    constructor(pool: ByokPool, clock: Clock, parseTerminalReceipt?: TerminalReceiptParser);
+    constructor(pool: ByokPool, clock: Clock);
     register(tenant: TenantId, input: DeviceRegistration): Promise<DeviceRegistrationResult>;
     get(tenant: TenantId, deviceId: string): Promise<DeviceRecord | undefined>;
-    revoke(tenant: TenantId, deviceId: string, options?: {
-        readonly parseTerminalReceipt?: TerminalReceiptParser;
-    }): Promise<void>;
+    revoke(tenant: TenantId, deviceId: string): Promise<void>;
+    revocations(): Promise<readonly Revocation[]>;
+    forget({ tenant, installation }: Revocation): Promise<void>;
     recordCapabilities(tenant: TenantId, input: {
         readonly deviceId: string;
         readonly harnesses?: DeviceHarnessList;
@@ -1927,17 +1478,10 @@ import type { TenantId } from '@byok-sdk/kernel';
 import { type ExtensionRowStore, type RowChange, type RowCheck, type RowKey, type Versioned, type WakingRow } from '../run-store.js';
 import type { Pool } from 'pg';
 import type { ByokPool } from '../pool.js';
-export interface PostgresExtensionRowMetrics {
-    rowsRead: number;
-    rowsWritten: number;
-    placesRead: number;
-    placesWritten: number;
-    checksRun: number;
-}
+// support
 export declare class PostgresExtensionRowStore implements ExtensionRowStore {
     protected readonly pool: Pool;
-    protected readonly metrics: PostgresExtensionRowMetrics | undefined;
-    constructor(pool: ByokPool, metrics?: PostgresExtensionRowMetrics);
+    constructor(pool: ByokPool);
     loadRow(tenant: TenantId, area: string, key: string): Promise<Versioned<string> | null>;
     loadRows(tenant: TenantId, keys: readonly RowKey[]): Promise<ReadonlyMap<string, Versioned<string>>>;
     places(tenant: TenantId, area: string, index: string, group: string, options?: {
@@ -1965,15 +1509,7 @@ export declare class PostgresExtensionRowStore implements ExtensionRowStore {
         readonly rows: readonly RowChange[];
     }): Promise<void>;
 }
-// ==== @byok-sdk/store dist/stores/in-process-wake.d.ts ====
-import type { MailboxWake } from '../mailbox-wake.js';
-// support
-export interface InProcessMailboxWakeOptions {
-    readonly fallbackMs?: number;
-}
-export declare function createInProcessMailboxWake(options?: InProcessMailboxWakeOptions): MailboxWake;
 // ==== @byok-sdk/store dist/stores/index.d.ts ====
-import type { TerminalReceiptParser } from '../attempt-report.js';
 import type { CloudCrypto } from '../crypto/port.js';
 import type { CloudStores } from './ports.js';
 import type { Clock } from '../stores.js';
@@ -1983,19 +1519,10 @@ import { type PostgresRateLimitOptions } from './rate-limiter.js';
 export { PostgresDeviceDirectory } from './devices.js';
 export { PostgresPairingCodeStore } from './pairing-codes.js';
 export { PostgresProofReceiptRetentionAuthority } from './proof-receipts.js';
-export { PostgresTaskAttemptStore } from './task-attempts.js';
-export { PostgresTaskApprovalStore } from './approvals.js';
 export type { PostgresRateLimitOptions } from './rate-limiter.js';
 export { POSTGRES_STORE_EPOCH_UNSUPPORTED, PostgresStoreEpochUnsupportedError, } from './store-epoch.js';
-export { PostgresExtensionRowStore } from './extension-rows.js';
-export type { PostgresExtensionRowMetrics } from './extension-rows.js';
 export { PostgresRunStore } from './runs.js';
-export type { PostgresRunStoreOptions } from './runs.js';
-export { PostgresTaskRedactionStore } from './task-redaction.js';
-export type { PostgresTaskRedactionStoreOptions } from './task-redaction.js';
 export { PostgresDeviceAssertionReplayAuthority } from './device-assertion-replay.js';
-export { PostgresSaasHostStore, createPostgresSaasHostStore } from './saas-host.js';
-export type { PostgresSaasHostStoreOptions } from './saas-host.js';
 export { ObjectStoreRequestError, R2BlobStoreError, R2CloudBlobStore, R2ObjectMaintenanceStore } from './r2-blobs.js';
 export type { ObjectStoreFetch, R2BlobErrorCode, R2BlobStoreOptions } from './r2-blobs.js';
 export type { R2DeleteResult, R2ListedObject, R2ObjectMaintenance, R2ObjectMaintenanceOptions, R2ObjectPage, } from './r2-blobs.js';
@@ -2008,43 +1535,31 @@ export interface PostgresCloudStoreOptions {
     readonly objectStorage: PostgresObjectStorageOptions;
     readonly rateLimit: PostgresRateLimitOptions;
     readonly e2eeMember?: boolean;
-    readonly parseTerminalReceipt?: TerminalReceiptParser;
 }
 export declare function createPostgresCloudStores(options: PostgresCloudStoreOptions): Promise<PostgresCloudStores>;
 // ==== @byok-sdk/store dist/stores/pairing-codes.d.ts ====
 import { type CollectExpiredInput, type CollectExpiredResult } from '@byok-sdk/kernel';
 import type { TenantId } from '@byok-sdk/kernel';
 import type { Clock } from '../stores.js';
-import type { TerminalReceiptParser } from '../attempt-report.js';
 import type { PairingCodeInfo, PairingCodeIssueInput, PairingCodeStore, PairingEnrollmentInput, PairingEnrollmentResult } from './ports.js';
 import type { ByokPool } from '../pool.js';
 export declare class PostgresPairingCodeStore implements PairingCodeStore {
     #private;
-    constructor(pool: ByokPool, clock: Clock, parseTerminalReceipt?: TerminalReceiptParser);
+    constructor(pool: ByokPool, clock: Clock);
     collectExpired(tenant: TenantId, input: CollectExpiredInput): Promise<CollectExpiredResult>;
     issue(tenant: TenantId, input: PairingCodeIssueInput): Promise<PairingCodeInfo>;
     redeemAndRegister(input: PairingEnrollmentInput): Promise<PairingEnrollmentResult>;
 }
 // ==== @byok-sdk/store dist/stores/ports.d.ts ====
+import type { CollectExpiredInput, CollectExpiredResult, InstallationId, TenantId } from '@byok-sdk/kernel';
 import type { AgentMessageDraftStore } from '../agent-message-draft.js';
-import type { TaskArchiveStore } from '../task-archive.js';
 import type { E2eeMemberStore } from '../e2ee-member.js';
-import type { CollectExpiredInput, CollectExpiredResult } from '@byok-sdk/kernel';
-import type { ContentHash, Report, TenantId } from '@byok-sdk/kernel';
-import type { Refusal } from '@byok-sdk/kernel/attempt';
-import type { MailboxBody, MailboxMessage } from '../mailbox.js';
 import type { PresenceStore, TenantReadiness } from '../presence.js';
 import type { StorageReservation } from '../quota.js';
-import type { TaskApprovalStore } from '../head-approval.js';
-import type { TerminalReceiptParser } from '../attempt-report.js';
 // support
 export interface StoreAgentRef {
     readonly agentId: string;
     readonly profileRevision: string;
-}
-// support
-export interface StoredClaimedExecutor {
-    readonly id: string;
 }
 // support
 export interface StoredRuntimeCapabilities {
@@ -2088,24 +1603,6 @@ export interface StoredHarnessInfo {
         minimumVersion: string;
     };
 }
-// support
-export type StoredJsonValue = string | number | boolean | null | StoredJsonValue[] | {
-    [key: string]: StoredJsonValue;
-};
-// support
-export interface StoredAgentEgressPayload {
-    agentRef: {
-        agentId: string;
-        profileRevision: string;
-    };
-    sessionRef: string;
-    policyRevision: string;
-    eventId: string;
-    cursor: number;
-    payload: StoredJsonValue;
-    contentHash: string;
-    byteCount: number;
-}
 export interface DeviceRecord {
     readonly tenantId: TenantId;
     readonly productId: string;
@@ -2128,7 +1625,6 @@ export interface DeviceRegistration {
     readonly proofKeyEpoch: number;
     readonly machineId?: string;
     readonly expectedDeviceDigest: string | null;
-    readonly parseTerminalReceipt?: TerminalReceiptParser;
 }
 // support
 export type DeviceRegistrationResult = {
@@ -2138,12 +1634,19 @@ export type DeviceRegistrationResult = {
     readonly outcome: 'conflict';
     readonly currentDeviceDigest: string | null;
 };
+export interface Revocation {
+    readonly tenant: TenantId;
+    readonly installation: InstallationId;
+    readonly cause: string;
+}
+export declare class RevocationUnfinishedError extends Error {
+    readonly revocation: Revocation;
+    constructor(revocation: Revocation);
+}
 export interface DeviceDirectory {
     register(tenant: TenantId, input: DeviceRegistration): Promise<DeviceRegistrationResult>;
     get(tenant: TenantId, deviceId: string): Promise<DeviceRecord | undefined>;
-    revoke(tenant: TenantId, deviceId: string, options?: {
-        readonly parseTerminalReceipt?: TerminalReceiptParser;
-    }): Promise<void>;
+    revoke(tenant: TenantId, deviceId: string): Promise<void>;
     list(tenant: TenantId): Promise<readonly DeviceRecord[]>;
     readiness(tenant: TenantId, presence: PresenceStore): Promise<TenantReadiness>;
     recordCapabilities(tenant: TenantId, input: {
@@ -2151,6 +1654,8 @@ export interface DeviceDirectory {
         readonly harnesses?: readonly StoredHarnessInfo[];
         readonly capabilities: readonly string[];
     }): Promise<DeviceRecord | undefined>;
+    revocations(): Promise<readonly Revocation[]>;
+    forget(revocation: Revocation): Promise<void>;
     resolveByDeviceId(deviceId: string): Promise<DeviceRecord | undefined>;
 }
 export interface PairingCodeInfo {
@@ -2177,7 +1682,6 @@ export interface PairingEnrollmentInput {
     readonly proofKeyEpoch: number;
     readonly machineId?: string;
     readonly expectedDeviceDigest: string | null;
-    readonly parseTerminalReceipt?: TerminalReceiptParser;
 }
 export type PairingEnrollmentResult = {
     readonly outcome: 'registered';
@@ -2198,291 +1702,6 @@ export interface NonceStore {
     issue(tenant: TenantId, deviceId: string): Promise<string>;
     consumeIfValid(tenant: TenantId, deviceId: string, nonce: string): Promise<boolean>;
     deleteDevice(tenant: TenantId, deviceId: string): Promise<void>;
-}
-// support
-export interface InboundDedupStore {
-    checkAndRecord(tenant: TenantId, deviceId: string, envelopeId: string): Promise<boolean>;
-    checkAndRecordAgent(tenant: TenantId, deviceId: string, agentRef: StoreAgentRef, envelopeId: string): Promise<boolean>;
-    deleteDevice(tenant: TenantId, deviceId: string): Promise<void>;
-}
-// support
-export declare const TASK_ATTEMPT_STATUSES: readonly ['offered', 'claimed', 'running', 'cancel_requested', 'complete', 'failed', 'cancelled'];
-export type TaskAttemptStatus = (typeof TASK_ATTEMPT_STATUSES)[number];
-// support
-export declare const TASK_ABANDON_CAUSES: readonly ["operator", "device_revoked", "device_superseded"];
-export type TaskAbandonCause = (typeof TASK_ABANDON_CAUSES)[number];
-export interface TaskAttemptCounts {
-    readonly byStatus: Readonly<Record<TaskAttemptStatus, number>>;
-    readonly cancellationRequested: number;
-}
-// support
-export interface AgentMessageAdmission {
-    readonly messageId: string;
-    readonly payloadBody: string;
-    readonly terminalBody?: string;
-}
-// support
-export type TaskAttemptSettlementKind = 'installation' | 'host' | 'retired';
-export interface TaskAttempt {
-    readonly tenantId: TenantId;
-    readonly taskId: string;
-    readonly deviceId: string;
-    readonly agentRef: {
-        agentId: string;
-        profileRevision: string;
-    };
-    readonly ownerDeviceId?: string;
-    readonly status: TaskAttemptStatus;
-    readonly settlementKind?: TaskAttemptSettlementKind;
-    readonly claimedExecutor?: StoredClaimedExecutor;
-    readonly claimedRuntimeCapabilities?: StoredRuntimeCapabilities;
-    readonly terminalCause?: string;
-    readonly cancellation?: {
-        readonly requestedAt: string;
-        readonly reason?: string;
-    };
-    readonly offeredAt?: string;
-    readonly claimedAt?: string;
-    readonly firstOutputAt?: string;
-    readonly terminalAt?: string;
-    readonly archivedAt?: string;
-    readonly updatedAt: string;
-}
-export interface TaskAttemptListQuery {
-    readonly limit: number;
-    readonly cursor?: string;
-    readonly active?: true;
-}
-export interface TaskAttemptPage {
-    readonly attempts: readonly TaskAttempt[];
-    readonly nextCursor?: string;
-}
-// support
-export interface TaskCiphertextRefInput {
-    readonly hash: ContentHash;
-    readonly byteSize: bigint;
-    readonly contentType: string;
-    readonly refKind: string;
-}
-// support
-export interface TaskOfferAcceptInput {
-    readonly taskId: string;
-    readonly deviceId: string;
-    readonly agentRef: StoreAgentRef;
-    readonly messageId: string;
-    readonly offerReceipt: {
-        readonly key: string;
-        readonly body: string;
-    };
-    readonly agentMessageOfferReceipt?: {
-        readonly key: string;
-        readonly body: string;
-    };
-    readonly ciphertextRef?: TaskCiphertextRefInput;
-    readonly materialize: (seq: number) => MailboxBody | Promise<MailboxBody>;
-}
-// support
-export type TaskOfferAcceptResult = {
-    readonly outcome: 'accepted';
-    readonly attempt: TaskAttempt;
-    readonly message: MailboxMessage;
-} | {
-    readonly outcome: 'conflict';
-    readonly reason: 'already_exists' | 'agent_ref_mismatch';
-    readonly attempt?: TaskAttempt;
-} | {
-    readonly outcome: 'invalid_ciphertext';
-};
-// support
-export interface TaskAttemptSettleInput {
-    readonly taskId: string;
-    readonly by: string;
-    readonly executor: string | null;
-    readonly report: Report;
-    readonly terminalReceiptBody: string;
-    readonly terminalCause?: string;
-    readonly ciphertextRef?: TaskCiphertextRefInput;
-    readonly parseTerminalReceipt?: TerminalReceiptParser;
-    readonly terminalBodySha256?: string;
-    readonly reportSha256?: string;
-}
-// support
-export type TaskAttemptCommandInput = {
-    readonly taskId: string;
-    readonly type: 'claim';
-    readonly by: string;
-    readonly executor: string;
-    readonly capabilities?: StoredRuntimeCapabilities;
-    readonly parseTerminalReceipt?: TerminalReceiptParser;
-} | {
-    readonly taskId: string;
-    readonly type: 'start';
-    readonly by: string;
-    readonly parseTerminalReceipt?: TerminalReceiptParser;
-} | (TaskAttemptSettleInput & {
-    readonly type: 'settle';
-});
-// support
-export type TaskAttemptCommandResult = {
-    readonly decision: 'commit';
-    readonly attempt: TaskAttempt;
-} | {
-    readonly decision: 'replay';
-    readonly attempt: TaskAttempt;
-    readonly redacted?: true;
-} | {
-    readonly decision: 'refuse';
-    readonly refusal: Refusal;
-    readonly attempt: TaskAttempt;
-} | {
-    readonly decision: 'corrupt_receipt';
-    readonly attempt: TaskAttempt;
-} | {
-    readonly decision: 'invalid_ciphertext';
-    readonly attempt: TaskAttempt;
-};
-// support
-export type TaskAttemptSettleResult = TaskAttemptCommandResult;
-export interface TaskAttemptStore {
-    acceptOffer(tenant: TenantId, input: TaskOfferAcceptInput): Promise<TaskOfferAcceptResult>;
-    reserveAgentOffer(tenant: TenantId, input: {
-        readonly taskId: string;
-        readonly deviceId: string;
-        readonly agentRef: StoreAgentRef;
-    }): Promise<{
-        readonly attempt: TaskAttempt;
-        readonly created: boolean;
-    }>;
-    reserveAgentMessage(tenant: TenantId, input: {
-        readonly taskId: string;
-        readonly deviceId: string;
-        readonly messageId: string;
-        readonly payloadBody: string;
-    }): Promise<'reserved' | 'pending' | 'rejected'>;
-    recordFirstOutput(tenant: TenantId, input: {
-        readonly taskId: string;
-        readonly deviceId: string;
-    }): Promise<TaskAttempt | undefined>;
-    readTaskAgentMessage(tenant: TenantId, input: {
-        readonly taskId: string;
-        readonly deviceId: string;
-    }): Promise<AgentMessageAdmission | undefined>;
-    readAgentMessage(tenant: TenantId, input: {
-        readonly taskId: string;
-        readonly deviceId: string;
-        readonly messageId: string;
-        readonly payloadBody: string;
-    }): Promise<AgentMessageAdmission | undefined>;
-    finalizeAgentMessage(tenant: TenantId, input: {
-        readonly taskId: string;
-        readonly deviceId: string;
-        readonly messageId: string;
-        readonly payloadBody: string;
-        readonly terminalBody: string;
-    }): Promise<AgentMessageAdmission | undefined>;
-    get(tenant: TenantId, taskId: string): Promise<TaskAttempt | undefined>;
-    getMany(tenant: TenantId, taskIds: readonly string[]): Promise<readonly TaskAttempt[]>;
-    list(tenant: TenantId, query: TaskAttemptListQuery): Promise<TaskAttemptPage>;
-    countByStatus(tenant: TenantId): Promise<TaskAttemptCounts>;
-    applyCommand(tenant: TenantId, input: TaskAttemptCommandInput): Promise<TaskAttemptCommandResult | undefined>;
-    settleAttempt(tenant: TenantId, input: TaskAttemptSettleInput): Promise<TaskAttemptSettleResult | undefined>;
-    claim(tenant: TenantId, input: {
-        readonly taskId: string;
-        readonly deviceId: string;
-        readonly executor: StoredClaimedExecutor;
-        readonly capabilities?: StoredRuntimeCapabilities;
-    }): Promise<TaskAttempt | undefined>;
-    recordStatus(tenant: TenantId, input: {
-        readonly taskId: string;
-        readonly status: TaskAttemptStatus;
-        readonly agentRef: StoreAgentRef;
-        readonly terminalCause?: string;
-        readonly parseTerminalReceipt?: TerminalReceiptParser;
-    }): Promise<TaskAttempt | undefined>;
-}
-// support
-export interface TaskCancellationRequest {
-    readonly taskId: string;
-    readonly proposedMessageId: string;
-    readonly reason?: string;
-    readonly ifUnclaimed?: true;
-    readonly materialize: (seq: number, messageId: string) => MailboxBody | Promise<MailboxBody>;
-    readonly parseTerminalReceipt?: TerminalReceiptParser;
-}
-// support
-export interface TaskCancellationMutation {
-    readonly attempt: TaskAttempt;
-    readonly message?: MailboxMessage;
-    readonly refusal?: Extract<Refusal, 'AlreadySettled'>;
-}
-// support
-export interface TaskAbandonRequest {
-    readonly taskId: string;
-    readonly cause: TaskAbandonCause;
-    readonly parseTerminalReceipt?: TerminalReceiptParser;
-}
-// support
-export interface TaskCancellationStore {
-    request(tenant: TenantId, input: TaskCancellationRequest): Promise<TaskCancellationMutation | undefined>;
-    abandon(tenant: TenantId, input: TaskAbandonRequest): Promise<TaskAttempt | undefined>;
-}
-export interface RequestReceipt {
-    readonly tenantId: TenantId;
-    readonly key: string;
-    readonly body: string;
-    readonly recordedAt: string;
-}
-export interface RequestReceiptStore {
-    collectExpired(tenant: TenantId, input: ReceiptCollectExpiredInput): Promise<CollectExpiredResult>;
-    record(tenant: TenantId, input: {
-        readonly key: string;
-        readonly body: string;
-    }): Promise<{
-        readonly receipt: RequestReceipt;
-        readonly created: boolean;
-    }>;
-    get(tenant: TenantId, key: string): Promise<RequestReceipt | undefined>;
-}
-export interface SteerRefusalRecord {
-    readonly taskId: string;
-    readonly steerMessageId: string;
-    readonly reason: string;
-    readonly deviceId: string;
-    readonly recordedAt: string;
-    readonly revision: number;
-}
-// support
-export interface TaskSteerRefusalStore {
-    record(tenant: TenantId, input: {
-        readonly taskId: string;
-        readonly steerMessageId: string;
-        readonly reason: string;
-        readonly deviceId: string;
-    }): Promise<{
-        readonly refusal: SteerRefusalRecord;
-        readonly created: boolean;
-    }>;
-    get(tenant: TenantId, taskId: string, steerMessageId: string): Promise<SteerRefusalRecord | undefined>;
-    list(tenant: TenantId, query: {
-        readonly taskId: string;
-        readonly afterRevision: number;
-        readonly limit: number;
-    }): Promise<readonly SteerRefusalRecord[]>;
-}
-export interface AgentEgressRecord {
-    readonly tenantId: TenantId;
-    readonly deviceId: string;
-    readonly payload: StoredAgentEgressPayload;
-    readonly receiptId: string;
-    readonly recordedAt: string;
-}
-// support
-export interface AgentEgressStore {
-    record(tenant: TenantId, input: Omit<AgentEgressRecord, 'tenantId' | 'recordedAt'>): Promise<{
-        readonly record: AgentEgressRecord;
-        readonly created: boolean;
-    }>;
-    get(tenant: TenantId, deviceId: string, agentRef: StoreAgentRef, eventId: string): Promise<AgentEgressRecord | undefined>;
 }
 // support
 export interface ProofRequestReceipt {
@@ -2563,51 +1782,16 @@ export interface InboundRateLimiter {
     consume(tenant: TenantId, deviceId: string, unit: RateLimitUnit, count: number): Promise<RateLimitDecision>;
 }
 export interface CloudStores {
-    readonly approvals: TaskApprovalStore;
     readonly agentMessageDraft: AgentMessageDraftStore;
     readonly devices: DeviceDirectory;
     readonly pairingCodes: PairingCodeStore;
     readonly pairing: PairingEnrollment;
     readonly nonces: NonceStore;
-    readonly dedup: InboundDedupStore;
-    readonly tasks: TaskAttemptStore;
-    readonly cancellations: TaskCancellationStore;
-    readonly receipts: RequestReceiptStore;
-    readonly steerRefusals: TaskSteerRefusalStore;
-    readonly egress: AgentEgressStore;
     readonly proofReceipts: ProofRequestReceiptStore;
     readonly blobs: CloudBlobStore;
     readonly rateLimiter: InboundRateLimiter;
-    readonly taskArchive: TaskArchiveStore;
     readonly e2eeMember?: E2eeMemberStore;
 }
-// support
-export interface ReceiptCollectExpiredInput extends CollectExpiredInput {
-    readonly requestBefore: string;
-}
-// ==== @byok-sdk/store dist/stores/process-local-saas-host.d.ts ====
-import { type TenantId } from '@byok-sdk/kernel';
-import type { SaasHostGrantRevocation, SaasHostReceiptSettleResult, SaasHostStore, SaasHostTaskIntent, SaasHostTaskOwnership, SaasHostTaskOwnershipClaim, SaasHostTaskOwnershipClaimInput, TenantCapabilityGrant, TenantExecutionReceipt } from './saas-host-port.js';
-export declare class ProcessLocalSaasHostStore implements SaasHostStore {
-    #private;
-    getGrant(tenant: TenantId, declarationId: string): Promise<TenantCapabilityGrant | undefined>;
-    putGrant(tenant: TenantId, grant: TenantCapabilityGrant): Promise<void>;
-    deleteGrant(tenant: TenantId, declarationId: string): Promise<void>;
-    revokeGrant(tenant: TenantId, declarationId: string, options?: {
-        readonly cancelInFlight?: boolean;
-        readonly reason?: string;
-        readonly revokedAt?: string;
-    }): Promise<SaasHostGrantRevocation>;
-    checkTaskOwnership(tenant: TenantId, taskId: string): Promise<SaasHostTaskOwnership>;
-    claimTaskOwnership(tenant: TenantId, taskId: string, input?: SaasHostTaskOwnershipClaimInput): Promise<SaasHostTaskOwnershipClaim>;
-    getTaskIntent(tenant: TenantId, taskId: string): Promise<SaasHostTaskIntent | undefined>;
-    releaseTaskOwnership(tenant: TenantId, taskId: string): Promise<void>;
-    putReceipt(tenant: TenantId, receipt: TenantExecutionReceipt): Promise<void>;
-    settleReceipt(tenant: TenantId, receipt: TenantExecutionReceipt): Promise<SaasHostReceiptSettleResult>;
-    getReceipt(tenant: TenantId, taskId: string): Promise<TenantExecutionReceipt | undefined>;
-    listReceipts(tenant: TenantId): Promise<readonly TenantExecutionReceipt[]>;
-}
-export declare function createProcessLocalSaasHostStore(): ProcessLocalSaasHostStore;
 // ==== @byok-sdk/store dist/stores/proof-receipts.d.ts ====
 import type { ProofReceiptCollectExpiredInput, ProofReceiptRetentionAuthority } from '../maintenance.js';
 import { type CollectExpiredResult, type TenantId } from '@byok-sdk/kernel';
@@ -2698,26 +1882,27 @@ export interface PostgresRateLimitOptions {
 }
 // ==== @byok-sdk/store dist/stores/runs.d.ts ====
 import { type Attempt, type AttemptId, type InstallationId, type Queue, type QueueKey, type Run, type RunId, type TenantId } from '@byok-sdk/kernel';
-import { type Commit, type Due, type RowChange, type RunMailboxEncoder, type RunStore, type Scope, type Versioned } from '../run-store.js';
-import type { Clock } from '../stores.js';
+import { type Commit, type Delivery, type Due, type News, type RowChange, type RunStore, type Scope, type Versioned } from '../run-store.js';
 import type { ByokPool } from '../pool.js';
-import { PostgresExtensionRowStore, type PostgresExtensionRowMetrics } from './extension-rows.js';
-export interface PostgresRunStoreOptions {
-    readonly clock?: Clock;
-    readonly requireRegisteredDevice?: boolean;
-    readonly deliverMailbox?: boolean;
-    readonly mailboxEncoder?: RunMailboxEncoder;
-    readonly metrics?: PostgresExtensionRowMetrics;
-}
+import type { Clock } from '../stores.js';
+import { PostgresExtensionRowStore } from './extension-rows.js';
 export declare class PostgresRunStore extends PostgresExtensionRowStore implements RunStore {
-    #private;
-    constructor(pool: ByokPool, options?: PostgresRunStoreOptions);
+    private readonly clock;
+    private readonly news;
+    constructor(pool: ByokPool, clock: Clock);
     loadRun(tenant: TenantId, runId: RunId): Promise<Run | null>;
     loadRequest(tenant: TenantId, runId: RunId): Promise<string | null>;
     loadQueue(tenant: TenantId, key: QueueKey): Promise<Versioned<Queue> | null>;
     loadAttempt(tenant: TenantId, attemptId: AttemptId): Promise<Versioned<Attempt> | null>;
     scope(tenant: TenantId, runId: RunId, attemptId?: AttemptId): Promise<Scope | null>;
     commit(tenant: TenantId, commit: Commit): Promise<void>;
+    writeRows(...[tenant, { checks, rows }]: Parameters<RunStore['writeRows']>): Promise<void>;
+    deliveries(tenant: TenantId, installation: InstallationId, after: number, limit: number): Promise<readonly Delivery[]>;
+    lastSeq(tenant: TenantId, installation: InstallationId): Promise<number>;
+    dropAcknowledged(tenant: TenantId, installation: InstallationId, upTo: number): Promise<void>;
+    listen(tenant: TenantId, installation: InstallationId): Promise<News>;
+    listenTenant(tenant: TenantId): Promise<News>;
+    private readDue;
     due(now: bigint, options?: {
         readonly after?: Due;
         readonly limit?: number;
@@ -2730,146 +1915,6 @@ export declare class PostgresRunStore extends PostgresExtensionRowStore implemen
     nextWake(): Promise<bigint | null>;
     openRun(tenant: TenantId, installation: InstallationId): Promise<RunId | null>;
 }
-// ==== @byok-sdk/store dist/stores/saas-host-port.d.ts ====
-import type { TenantId } from '@byok-sdk/kernel';
-// support
-export interface StoredTerminalResult {
-    readonly taskId: string;
-    readonly state: 'complete' | 'failed' | 'cancelled';
-    readonly artifactRefs?: readonly {
-        readonly contentHash: string;
-        readonly contentType?: string;
-    }[];
-    readonly document?: unknown;
-    readonly summary?: string;
-    readonly finalMessage?: string;
-    readonly reason?: string;
-    readonly terminalCause?: string;
-    readonly retryable?: boolean;
-    readonly recordedAt: string;
-}
-export type CapabilityActor = 'person' | 'bot' | 'routine';
-export interface TenantCapabilityGrant {
-    readonly tenantId: TenantId;
-    readonly declarationId: string;
-    readonly enabled: boolean;
-    readonly allowedActors: readonly CapabilityActor[];
-    readonly grantedAt: string;
-}
-export interface TenantExecutionReceipt {
-    readonly tenantId: TenantId;
-    readonly taskId: string;
-    readonly declarationId: string;
-    readonly deviceId: string;
-    readonly accountId?: string;
-    readonly accountLabel?: string;
-    readonly status: 'offered' | 'complete' | 'failed' | 'cancelled';
-    readonly result?: StoredTerminalResult;
-    readonly recordedAt: string;
-}
-export type SaasHostTaskOwnership = 'owned' | 'missing' | 'conflict';
-export interface SaasHostTaskIntent {
-    readonly tenantId: TenantId;
-    readonly taskId: string;
-    readonly declarationId: string;
-    readonly deviceId: string;
-    readonly accountId?: string;
-    readonly accountLabel?: string;
-    readonly claimedAt: string;
-    readonly cancelRequestedAt?: string;
-    readonly cancelReason?: string;
-}
-export interface SaasHostTaskOwnershipClaimInput {
-    readonly declarationId: string;
-    readonly actor: CapabilityActor;
-    readonly deviceId: string;
-    readonly accountId?: string;
-    readonly accountLabel?: string;
-    readonly claimedAt: string;
-}
-export type SaasHostTaskOwnershipClaim = 'claimed' | 'owned' | 'conflict' | 'grant_missing' | 'grant_disabled';
-export interface SaasHostGrantRevocation {
-    readonly revoked: boolean;
-    readonly inFlightTaskIds: readonly string[];
-}
-export type SaasHostReceiptSettleResult = {
-    readonly settled: true;
-    readonly receipt: TenantExecutionReceipt;
-} | {
-    readonly settled: false;
-    readonly existing: TenantExecutionReceipt;
-};
-export interface SaasHostStore {
-    getGrant(tenant: TenantId, declarationId: string): Promise<TenantCapabilityGrant | undefined>;
-    putGrant(tenant: TenantId, grant: TenantCapabilityGrant): Promise<void>;
-    deleteGrant(tenant: TenantId, declarationId: string): Promise<void>;
-    revokeGrant?(tenant: TenantId, declarationId: string, options?: {
-        readonly cancelInFlight?: boolean;
-        readonly reason?: string;
-        readonly revokedAt?: string;
-    }): Promise<SaasHostGrantRevocation>;
-    checkTaskOwnership(tenant: TenantId, taskId: string): Promise<SaasHostTaskOwnership>;
-    claimTaskOwnership(tenant: TenantId, taskId: string, input?: SaasHostTaskOwnershipClaimInput): Promise<SaasHostTaskOwnershipClaim>;
-    getTaskIntent?(tenant: TenantId, taskId: string): Promise<SaasHostTaskIntent | undefined>;
-    releaseTaskOwnership?(tenant: TenantId, taskId: string): Promise<void>;
-    putReceipt(tenant: TenantId, receipt: TenantExecutionReceipt): Promise<void>;
-    settleReceipt?(tenant: TenantId, receipt: TenantExecutionReceipt): Promise<SaasHostReceiptSettleResult>;
-    getReceipt(tenant: TenantId, taskId: string): Promise<TenantExecutionReceipt | undefined>;
-    listReceipts(tenant: TenantId): Promise<readonly TenantExecutionReceipt[]>;
-}
-export type TenantAccountStatus = 'active' | 'disabled' | 'revoked';
-export interface DesensitizedTenantAccount {
-    readonly accountId: string;
-    readonly tenantId: TenantId;
-    readonly declarationId: string;
-    readonly accountLabel: string;
-    readonly status: TenantAccountStatus;
-}
-export type SaasHostAccountLookup = {
-    readonly kind: 'found';
-    readonly account: DesensitizedTenantAccount;
-} | {
-    readonly kind: 'missing';
-} | {
-    readonly kind: 'cross_tenant';
-};
-export interface SaasHostAccountPort {
-    getAccount(tenant: TenantId, accountId: string): Promise<SaasHostAccountLookup>;
-    listAccounts(tenant: TenantId, declarationId?: string): Promise<readonly DesensitizedTenantAccount[]>;
-}
-// ==== @byok-sdk/store dist/stores/saas-host.d.ts ====
-import { type TenantId } from '@byok-sdk/kernel';
-import type { Clock } from '../stores.js';
-import type { SaasHostGrantRevocation, SaasHostReceiptSettleResult, SaasHostStore, SaasHostTaskIntent, SaasHostTaskOwnership, SaasHostTaskOwnershipClaim, SaasHostTaskOwnershipClaimInput, TenantCapabilityGrant, TenantExecutionReceipt } from './saas-host-port.js';
-import type { ByokPool } from '../pool.js';
-import type { PostgresObjectStorageOptions } from './index.js';
-export interface PostgresSaasHostStoreOptions {
-    readonly pool: ByokPool;
-    readonly clock: Clock;
-    readonly objectStorage?: PostgresObjectStorageOptions;
-    readonly inlineResultLimitBytes?: number;
-}
-export declare class PostgresSaasHostStore implements SaasHostStore {
-    #private;
-    constructor(options: PostgresSaasHostStoreOptions);
-    getGrant(tenant: TenantId, declarationId: string): Promise<TenantCapabilityGrant | undefined>;
-    putGrant(tenant: TenantId, grant: TenantCapabilityGrant): Promise<void>;
-    deleteGrant(tenant: TenantId, declarationId: string): Promise<void>;
-    revokeGrant(tenant: TenantId, declarationId: string, options?: {
-        readonly cancelInFlight?: boolean;
-        readonly reason?: string;
-        readonly revokedAt?: string;
-    }): Promise<SaasHostGrantRevocation>;
-    checkTaskOwnership(tenant: TenantId, taskId: string): Promise<SaasHostTaskOwnership>;
-    claimTaskOwnership(tenant: TenantId, taskId: string, input?: SaasHostTaskOwnershipClaimInput): Promise<SaasHostTaskOwnershipClaim>;
-    getTaskIntent(tenant: TenantId, taskId: string): Promise<SaasHostTaskIntent | undefined>;
-    releaseTaskOwnership(tenant: TenantId, taskId: string): Promise<void>;
-    putReceipt(tenant: TenantId, receipt: TenantExecutionReceipt): Promise<void>;
-    settleReceipt(tenant: TenantId, receipt: TenantExecutionReceipt): Promise<SaasHostReceiptSettleResult>;
-    getReceipt(tenant: TenantId, taskId: string): Promise<TenantExecutionReceipt | undefined>;
-    listReceipts(tenant: TenantId): Promise<readonly TenantExecutionReceipt[]>;
-}
-export declare function createPostgresSaasHostStore(options: PostgresSaasHostStoreOptions): PostgresSaasHostStore;
 // ==== @byok-sdk/store dist/stores/sqlite/device-directory.d.ts ====
 // support
 export type DeviceDigestFn = (input: {
@@ -2881,45 +1926,15 @@ export type DeviceDigestFn = (input: {
 import type { TenantId } from '@byok-sdk/kernel';
 import { type ExtensionRowStore, type RowChange, type RowCheck, type RowKey, type Versioned, type WakingRow } from '../../run-store.js';
 import type { DatabaseSync } from 'node:sqlite';
+// support
 export interface SqliteRowRunner {
     run<T>(operation: (db: DatabaseSync) => T | Promise<T>): Promise<T>;
     transaction<T>(operation: (db: DatabaseSync) => T | Promise<T>): Promise<T>;
 }
-export interface ExtensionRowMetrics {
-    rowsRead: number;
-    rowsWritten: number;
-    placesRead: number;
-    placesWritten: number;
-    checksRun: number;
-}
-export declare function checkRowInTx(db: DatabaseSync, tenant: TenantId, check: RowCheck, metrics?: ExtensionRowMetrics): void;
-export declare function putRowInTx(db: DatabaseSync, tenant: TenantId, row: RowChange, metrics?: ExtensionRowMetrics): void;
-export declare function loadRowFromDb(db: DatabaseSync, tenant: TenantId, area: string, key: string, metrics?: ExtensionRowMetrics): Versioned<string> | null;
-export declare function loadRowsFromDb(db: DatabaseSync, tenant: TenantId, keys: readonly RowKey[], metrics?: ExtensionRowMetrics): Map<string, Versioned<string>>;
-export declare function readPlacesFromDb(db: DatabaseSync, tenant: TenantId, area: string, index: string, group: string, options?: {
-    readonly after?: {
-        readonly at: bigint;
-        readonly key: string;
-    };
-    readonly limit?: number;
-}, metrics?: ExtensionRowMetrics): {
-    readonly at: bigint;
-    readonly key: string;
-}[];
-export declare function countPlacesFromDb(db: DatabaseSync, tenant: TenantId, area: string, index: string, group: string, options?: {
-    readonly upTo?: {
-        readonly at: bigint;
-        readonly key: string;
-    };
-}, metrics?: ExtensionRowMetrics): number;
-export declare function readWakingRowsFromDb(db: DatabaseSync, area: string, until: bigint, options?: {
-    readonly after?: WakingRow;
-    readonly limit?: number;
-}, metrics?: ExtensionRowMetrics): WakingRow[];
+// support
 export declare class SqliteExtensionRowStore implements ExtensionRowStore {
     protected readonly runner: SqliteRowRunner;
-    protected readonly metrics?: ExtensionRowMetrics | undefined;
-    constructor(runner: SqliteRowRunner, metrics?: ExtensionRowMetrics | undefined);
+    constructor(runner: SqliteRowRunner);
     loadRow(tenant: TenantId, area: string, key: string): Promise<Versioned<string> | null>;
     loadRows(tenant: TenantId, keys: readonly RowKey[]): Promise<ReadonlyMap<string, Versioned<string>>>;
     places(tenant: TenantId, area: string, index: string, group: string, options?: {
@@ -2952,26 +1967,26 @@ import type { ByokServerStorage } from '../../store-compatibility.js';
 export type { ByokServerStorage };
 // ==== @byok-sdk/store dist/stores/sqlite/runs.d.ts ====
 import { type Attempt, type AttemptId, type InstallationId, type Queue, type QueueKey, type Run, type RunId, type TenantId } from '@byok-sdk/kernel';
-import { type Commit, type Due, type RowChange, type RunMailboxEncoder, type RunStore, type Scope, type Versioned } from '../../run-store.js';
+import { type Commit, type Delivery, type Due, type News, type RowChange, type RunStore, type Scope, type Versioned } from '../../run-store.js';
 import type { Clock } from '../../stores.js';
-import { SqliteExtensionRowStore, type ExtensionRowMetrics, type SqliteRowRunner } from './extension-rows.js';
+import { SqliteExtensionRowStore, type SqliteRowRunner } from './extension-rows.js';
 // support
-export interface SqliteRunStoreOptions {
-    readonly clock?: Clock;
-    readonly requireRegisteredDevice?: boolean;
-    readonly deliverMailbox?: boolean;
-    readonly mailboxEncoder?: RunMailboxEncoder;
-    readonly metrics?: ExtensionRowMetrics;
-}
 export declare class SqliteRunStore extends SqliteExtensionRowStore implements RunStore {
-    #private;
-    constructor(runner: SqliteRowRunner, options?: SqliteRunStoreOptions);
+    private readonly clock;
+    private readonly news;
+    constructor(runner: SqliteRowRunner, clock: Clock);
     loadRun(tenant: TenantId, runId: RunId): Promise<Run | null>;
     loadRequest(tenant: TenantId, runId: RunId): Promise<string | null>;
     loadQueue(tenant: TenantId, key: QueueKey): Promise<Versioned<Queue> | null>;
     loadAttempt(tenant: TenantId, attemptId: AttemptId): Promise<Versioned<Attempt> | null>;
     scope(tenant: TenantId, runId: RunId, attemptId?: AttemptId): Promise<Scope | null>;
     commit(tenant: TenantId, commit: Commit): Promise<void>;
+    writeRows(...[tenant, { checks, rows }]: Parameters<RunStore['writeRows']>): Promise<void>;
+    deliveries(tenant: TenantId, installation: InstallationId, after: number, limit: number): Promise<readonly Delivery[]>;
+    lastSeq(tenant: TenantId, installation: InstallationId): Promise<number>;
+    dropAcknowledged(tenant: TenantId, installation: InstallationId, upTo: number): Promise<void>;
+    listen(tenant: TenantId, installation: InstallationId): Promise<News>;
+    listenTenant(tenant: TenantId): Promise<News>;
     due(now: bigint, options?: {
         readonly after?: Due;
         readonly limit?: number;
@@ -2984,8 +1999,6 @@ export declare class SqliteRunStore extends SqliteExtensionRowStore implements R
     nextWake(): Promise<bigint | null>;
     openRun(tenant: TenantId, installation: InstallationId): Promise<RunId | null>;
 }
-// ==== @byok-sdk/store dist/stores/sqlite/schema.d.ts ====
-export declare const STEP4_TABLES_SCHEMA = "\nCREATE TABLE IF NOT EXISTS runs (\n  tenant_id TEXT NOT NULL,\n  id TEXT NOT NULL,\n  installation TEXT NOT NULL,\n  agent TEXT NOT NULL,\n  lane TEXT NOT NULL,\n  queued_at INTEGER,\n  wake INTEGER,\n  ended INTEGER,\n  body TEXT NOT NULL,\n  PRIMARY KEY (tenant_id, id)\n);\nCREATE UNIQUE INDEX queued_runs ON runs (tenant_id, installation, agent, lane, queued_at) WHERE queued_at IS NOT NULL;\nCREATE INDEX waking_runs ON runs (wake, tenant_id, id) WHERE wake IS NOT NULL;\nCREATE INDEX ended_runs ON runs (ended, tenant_id, id) WHERE ended IS NOT NULL;\nCREATE TABLE IF NOT EXISTS requests (\n  tenant_id TEXT NOT NULL,\n  run TEXT NOT NULL,\n  body TEXT NOT NULL,\n  PRIMARY KEY (tenant_id, run)\n);\nCREATE TABLE IF NOT EXISTS queues (\n  tenant_id TEXT NOT NULL,\n  installation TEXT NOT NULL,\n  agent TEXT NOT NULL,\n  lane TEXT NOT NULL,\n  revision INTEGER NOT NULL,\n  last INTEGER NOT NULL,\n  holder TEXT,\n  PRIMARY KEY (tenant_id, installation, agent, lane)\n);\nCREATE INDEX held_queues ON queues (tenant_id, installation) WHERE holder IS NOT NULL;\nCREATE TABLE IF NOT EXISTS extension_rows (\n  tenant_id TEXT NOT NULL,\n  area TEXT NOT NULL,\n  key TEXT NOT NULL,\n  revision INTEGER NOT NULL,\n  wake INTEGER,\n  body TEXT NOT NULL,\n  PRIMARY KEY (tenant_id, area, key)\n);\nCREATE INDEX waking_rows ON extension_rows (area, wake, tenant_id, key) WHERE wake IS NOT NULL;\nCREATE TABLE IF NOT EXISTS extension_places (\n  tenant_id TEXT NOT NULL,\n  area TEXT NOT NULL,\n  name TEXT NOT NULL,\n  grp TEXT NOT NULL,\n  at INTEGER NOT NULL,\n  key TEXT NOT NULL,\n  PRIMARY KEY (tenant_id, area, name, grp, at, key)\n);\nCREATE INDEX places_of_rows ON extension_places (tenant_id, area, key);\nCREATE TABLE IF NOT EXISTS actions (\n  tenant_id TEXT NOT NULL,\n  key TEXT NOT NULL,\n  revision INTEGER NOT NULL,\n  wake INTEGER,\n  body TEXT NOT NULL,\n  PRIMARY KEY (tenant_id, key)\n);\nCREATE INDEX waking_actions ON actions (wake, tenant_id, key) WHERE wake IS NOT NULL;\n";
 // ==== @byok-sdk/store dist/stores/store-epoch.d.ts ====
 export declare const POSTGRES_STORE_EPOCH_UNSUPPORTED: 'POSTGRES_STORE_EPOCH_UNSUPPORTED';
 export declare class PostgresStoreEpochUnsupportedError extends Error {
@@ -2993,216 +2006,6 @@ export declare class PostgresStoreEpochUnsupportedError extends Error {
     readonly requiredEpoch: number;
     readonly foundEpoch?: number;
     constructor(foundEpoch: number | undefined);
-}
-// ==== @byok-sdk/store dist/stores/task-attempts.d.ts ====
-import { type TerminalReceiptParser } from '../attempt-report.js';
-import { type AgentMessageAdmission, type TaskAttempt, type TaskAttemptCommandInput, type TaskAttemptCommandResult, type TaskAttemptCounts, type TaskAttemptListQuery, type TaskAttemptPage, type TaskAttemptSettleInput, type TaskAttemptSettleResult, type TaskAttemptStatus, type TaskAttemptStore, type TaskOfferAcceptInput, type TaskOfferAcceptResult } from './ports.js';
-import type { TenantId } from '@byok-sdk/kernel';
-import type { Clock } from '../stores.js';
-import type { ByokPool } from '../pool.js';
-// support
-type StoreAgentRef = TaskAttempt['agentRef'];
-// support
-type StoredClaimedExecutor = NonNullable<TaskAttempt['claimedExecutor']>;
-// support
-type StoredRuntimeCapabilities = NonNullable<TaskAttempt['claimedRuntimeCapabilities']>;
-export declare class PostgresTaskAttemptStore implements TaskAttemptStore {
-    #private;
-    constructor(pool: ByokPool, clock: Clock, parseTerminalReceipt?: TerminalReceiptParser);
-    acceptOffer(tenant: TenantId, input: TaskOfferAcceptInput): Promise<TaskOfferAcceptResult>;
-    reserveAgentOffer(tenant: TenantId, input: {
-        readonly taskId: string;
-        readonly deviceId: string;
-        readonly agentRef: StoreAgentRef;
-    }): Promise<{
-        readonly attempt: TaskAttempt;
-        readonly created: boolean;
-    }>;
-    reserveAgentMessage(tenant: TenantId, input: {
-        readonly taskId: string;
-        readonly deviceId: string;
-        readonly messageId: string;
-        readonly payloadBody: string;
-    }): Promise<'reserved' | 'pending' | 'rejected'>;
-    recordFirstOutput(tenant: TenantId, input: {
-        readonly taskId: string;
-        readonly deviceId: string;
-    }): Promise<TaskAttempt | undefined>;
-    readTaskAgentMessage(tenant: TenantId, input: {
-        readonly taskId: string;
-        readonly deviceId: string;
-    }): Promise<AgentMessageAdmission | undefined>;
-    readAgentMessage(tenant: TenantId, input: {
-        readonly taskId: string;
-        readonly deviceId: string;
-        readonly messageId: string;
-        readonly payloadBody: string;
-    }): Promise<AgentMessageAdmission | undefined>;
-    finalizeAgentMessage(tenant: TenantId, input: {
-        readonly taskId: string;
-        readonly deviceId: string;
-        readonly messageId: string;
-        readonly payloadBody: string;
-        readonly terminalBody: string;
-    }): Promise<AgentMessageAdmission | undefined>;
-    get(tenant: TenantId, taskId: string): Promise<TaskAttempt | undefined>;
-    getMany(tenant: TenantId, taskIds: readonly string[]): Promise<readonly TaskAttempt[]>;
-    list(tenant: TenantId, query: TaskAttemptListQuery): Promise<TaskAttemptPage>;
-    countByStatus(tenant: TenantId): Promise<TaskAttemptCounts>;
-    applyCommand(tenant: TenantId, input: TaskAttemptCommandInput): Promise<TaskAttemptCommandResult | undefined>;
-    settleAttempt(tenant: TenantId, input: TaskAttemptSettleInput): Promise<TaskAttemptSettleResult | undefined>;
-    claim(tenant: TenantId, input: {
-        readonly taskId: string;
-        readonly deviceId: string;
-        readonly executor: StoredClaimedExecutor;
-        readonly capabilities?: StoredRuntimeCapabilities;
-    }): Promise<TaskAttempt | undefined>;
-    recordStatus(tenant: TenantId, input: {
-        readonly taskId: string;
-        readonly status: TaskAttemptStatus;
-        readonly agentRef: StoreAgentRef;
-        readonly terminalCause?: string;
-        readonly parseTerminalReceipt?: TerminalReceiptParser;
-    }): Promise<TaskAttempt | undefined>;
-}
-// ==== @byok-sdk/store dist/stores/task-redaction.d.ts ====
-import type { Clock } from '../stores.js';
-import type { TaskRedactionStore, TaskRedactionStoreInput, TaskRedactionTaskResult } from '../task-redaction.js';
-import type { ByokPool } from '../pool.js';
-import type { PostgresObjectStorageOptions } from './index.js';
-export interface PostgresTaskRedactionStoreOptions {
-    readonly pool: ByokPool;
-    readonly clock: Clock;
-    readonly objectStorage: PostgresObjectStorageOptions;
-}
-export declare class PostgresTaskRedactionStore implements TaskRedactionStore {
-    #private;
-    constructor(options: PostgresTaskRedactionStoreOptions);
-    redactTask(input: TaskRedactionStoreInput): Promise<TaskRedactionTaskResult>;
-}
-// ==== @byok-sdk/store dist/task-archive.d.ts ====
-import type { TenantId } from '@byok-sdk/kernel';
-import type { TaskRedactionCodec } from './task-redaction.js';
-// support
-export interface TaskArchiveWork {
-    readonly taskId: string;
-    readonly deviceId: string;
-    readonly agentRef: {
-        agentId: string;
-        profileRevision: string;
-    };
-    readonly phase: 'archive' | 'settle';
-}
-export interface TaskArchiveListInput {
-    readonly archiveBefore: string;
-    readonly limit: number;
-}
-export interface TaskArchiveStoreInput {
-    readonly taskId: string;
-    readonly receiptKeys: readonly string[];
-    readonly terminalReceiptKey: string;
-    readonly releaseObjectReferences: readonly {
-        readonly refKind: string;
-        readonly refId: string;
-    }[];
-    readonly archivedAt: string;
-    readonly codec: TaskRedactionCodec;
-}
-// support
-export interface TaskArchiveCounts {
-    readonly receiptsRedacted: number;
-    readonly admissionsRedacted: number;
-    readonly outboxRedacted: number;
-    readonly ephemeralRowsDeleted: number;
-    readonly referencesReleased: number;
-}
-// support
-export type TaskArchiveStoreResult = {
-    readonly outcome: 'archived';
-    readonly counts: TaskArchiveCounts;
-} | {
-    readonly outcome: 'already_archived' | 'not_found';
-}
- | {
-    readonly outcome: 'refused';
-    readonly reason: 'task_not_terminal' | 'pending_delivery';
-};
-// support
-export interface TaskArchiveStore {
-    listWork(tenant: TenantId, input: TaskArchiveListInput): Promise<readonly TaskArchiveWork[]>;
-    archive(tenant: TenantId, input: TaskArchiveStoreInput): Promise<TaskArchiveStoreResult>;
-    settle(tenant: TenantId, taskId: string, settledAt: string): Promise<void>;
-}
-export interface TaskArchiveStepCounts {
-    readonly archived: number;
-    readonly settled: number;
-    readonly refused: number;
-    readonly more: boolean;
-}
-// ==== @byok-sdk/store dist/task-events-wake.d.ts ====
-import type { TenantId } from '@byok-sdk/kernel';
-export interface TaskEventsWake {
-    changed(tenant: TenantId, taskId: string): void;
-    subscribe(tenant: TenantId, taskId: string, signal: AbortSignal): TaskEventsWakeSubscription;
-}
-// support
-export interface TaskEventsWakeSubscription {
-    next(maxWaitMs: number): Promise<void>;
-    close(): void;
-}
-// ==== @byok-sdk/store dist/task-redaction.d.ts ====
-import { type ContentHash, type TenantId } from '@byok-sdk/kernel';
-// support
-export interface TaskRedactionCounts {
-    readonly receiptsRedacted: number;
-    readonly admissionsRedacted: number;
-    readonly outboxRedacted: number;
-    readonly ephemeralRowsDeleted: number;
-    readonly objectsDeleted: number;
-}
-// support
-export type TaskRedactionRefusal = 'task_not_terminal' | 'pending_delivery';
-export type TaskRedactionTaskResult = {
-    readonly taskId: string;
-    readonly outcome: 'redacted' | 'already_redacted';
-    readonly counts: TaskRedactionCounts;
-} | {
-    readonly taskId: string;
-    readonly outcome: 'not_found';
-}
- | {
-    readonly taskId: string;
-    readonly outcome: 'refused';
-    readonly reason: TaskRedactionRefusal;
-};
-export interface TaskRedactionResult {
-    readonly tasks: readonly TaskRedactionTaskResult[];
-}
-export interface TaskRedactionCodec {
-    tombstone(body: string): Promise<{
-        readonly body: string;
-        readonly bodyHash: ContentHash;
-        readonly byteSize: bigint;
-    }>;
-    readonly absent: string;
-    isTombstone(body: string): boolean;
-    blobHashes(body: string): readonly ContentHash[];
-}
-// support
-export interface TaskRedactionStoreInput {
-    readonly tenantId: TenantId;
-    readonly taskId: string;
-    readonly receiptKeys: readonly string[];
-    readonly terminalReceiptKey: string;
-    readonly releaseObjectReferences: readonly {
-        readonly refKind: string;
-        readonly refId: string;
-    }[];
-    readonly auditReceiptKey: string;
-    readonly codec: TaskRedactionCodec;
-}
-export interface TaskRedactionStore {
-    redactTask(input: TaskRedactionStoreInput): Promise<TaskRedactionTaskResult>;
 }
 // ==== @byok-sdk/store dist/tenant-erasure.d.ts ====
 import { type TenantId } from '@byok-sdk/kernel';
@@ -3264,213 +2067,6 @@ export declare class PostgresTenantErasure {
     readTenantErasure(tenant: TenantId, operationId: string): Promise<TenantErasureReadback | undefined>;
     eraseTenant(tenant: TenantId, operationId: string): Promise<TenantErasureResult>;
 }
-// ==== @byok-sdk/store dist/tenant-stores.d.ts ====
-import type { AgentMessageDraftStore } from './agent-message-draft.js';
-import { type ContentHash, type Principal, type TenantId } from '@byok-sdk/kernel';
-import type { ObjectManifestEntry, ObjectReferenceInput } from './blob.js';
-import type { BoardClaimInput, BoardItem, BoardItemInput, BoardListQuery, BoardPage, BoardStatusUpdateInput, BoardUnclaimInput } from './board.js';
-import { type MailboxAdvanceCursorInput, type MailboxAppendInput, type MailboxCursorState, type MailboxMessage, type MailboxPage, type MailboxReadQuery, type MailboxRecordDeliveryInput } from './mailbox.js';
-import type { PresenceHint, PresenceHintInput, TenantReadiness } from './presence.js';
-import type { StorageFinalizeInput, StorageFinalizeResult, StorageReservation, StorageReservationInput } from './quota.js';
-import type { CoreStores } from './stores.js';
-import type { MailboxWake, MailboxWakeSubscription } from './mailbox-wake.js';
-import type { TaskApprovalAwaitInput, TaskApprovalDecideInput, TaskApprovalDecideResult, TaskApprovalInboundResult, TaskApprovalRecord, TaskApprovalResolveLocalInput } from './head-approval.js';
-import type { TerminalReceiptParser } from './attempt-report.js';
-import type { BlobObservation, CloudStores, DeviceRecord, AgentEgressRecord, SteerRefusalRecord, StoreAgentRef, StoredClaimedExecutor, StoredHarnessInfo, StoredRuntimeCapabilities, TaskSteerRefusalStore, RateLimitDecision, RateLimitUnit, RequestReceipt, TaskAbandonRequest, TaskAttemptCommandInput, TaskAttemptCommandResult, TaskAttemptSettleInput, TaskAttemptSettleResult, TaskCancellationMutation, TaskCancellationRequest, TaskAttempt, TaskAttemptStatus, TaskOfferAcceptInput, TaskOfferAcceptResult } from './stores/ports.js';
-// support
-export interface TenantBoundMailbox {
-    watch(deviceId: string, signal: AbortSignal): MailboxWakeSubscription;
-    append(input: MailboxAppendInput): Promise<MailboxMessage>;
-    readAfter(query: MailboxReadQuery): Promise<MailboxPage>;
-    readMessage(input: {
-        readonly deviceId: string;
-        readonly messageId: string;
-    }): Promise<MailboxMessage | undefined>;
-    recordDelivery(input: MailboxRecordDeliveryInput): Promise<MailboxCursorState>;
-    advanceCursor(input: MailboxAdvanceCursorInput): Promise<MailboxCursorState>;
-    readCursor(deviceId: string): Promise<MailboxCursorState>;
-}
-export interface TenantBoundBoard {
-    create(input: BoardItemInput): Promise<BoardItem>;
-    get(itemId: string): Promise<BoardItem | undefined>;
-    list(query: BoardListQuery): Promise<BoardPage>;
-    claim(input: BoardClaimInput): Promise<BoardItem>;
-    unclaim(input: BoardUnclaimInput): Promise<BoardItem>;
-    updateStatus(input: BoardStatusUpdateInput): Promise<BoardItem>;
-}
-// support
-export interface TenantBoundPresence {
-    publish(input: PresenceHintInput): Promise<PresenceHint>;
-    read(deviceId: string): Promise<PresenceHint | undefined>;
-    list(): Promise<readonly PresenceHint[]>;
-}
-// support
-export interface TenantBoundTaskApprovals {
-    awaitApproval(input: TaskApprovalAwaitInput): Promise<TaskApprovalInboundResult>;
-    resolveLocal(input: TaskApprovalResolveLocalInput): Promise<TaskApprovalInboundResult>;
-    decide(input: TaskApprovalDecideInput): Promise<TaskApprovalDecideResult>;
-    read(taskId: string): Promise<TaskApprovalRecord | undefined>;
-}
-// support
-export interface TenantBoundDevices {
-    get(deviceId: string): Promise<DeviceRecord | undefined>;
-    list(): Promise<readonly DeviceRecord[]>;
-    revoke(deviceId: string, options?: {
-        readonly parseTerminalReceipt?: TerminalReceiptParser;
-    }): Promise<void>;
-    recordCapabilities(input: {
-        readonly harnesses?: readonly StoredHarnessInfo[];
-        readonly capabilities: readonly string[];
-    }): Promise<DeviceRecord | undefined>;
-    readiness(): Promise<TenantReadiness>;
-}
-// support
-export interface TenantBoundTaskAttempts {
-    acceptOffer(input: TaskOfferAcceptInput): Promise<TaskOfferAcceptResult>;
-    reserveAgentOffer(input: {
-        readonly taskId: string;
-        readonly deviceId: string;
-        readonly agentRef: TaskAttempt['agentRef'];
-    }): Promise<{
-        readonly attempt: TaskAttempt;
-        readonly created: boolean;
-    }>;
-    reserveAgentMessage(input: {
-        readonly taskId: string;
-        readonly deviceId: string;
-        readonly messageId: string;
-        readonly payloadBody: string;
-    }): Promise<'reserved' | 'pending' | 'rejected'>;
-    recordFirstOutput(input: {
-        readonly taskId: string;
-        readonly deviceId: string;
-    }): Promise<TaskAttempt | undefined>;
-    readTaskAgentMessage(input: {
-        readonly taskId: string;
-        readonly deviceId: string;
-    }): Promise<import('./stores/ports.js').AgentMessageAdmission | undefined>;
-    readAgentMessage(input: {
-        readonly taskId: string;
-        readonly deviceId: string;
-        readonly messageId: string;
-        readonly payloadBody: string;
-    }): Promise<import('./stores/ports.js').AgentMessageAdmission | undefined>;
-    finalizeAgentMessage(input: {
-        readonly taskId: string;
-        readonly deviceId: string;
-        readonly messageId: string;
-        readonly payloadBody: string;
-        readonly terminalBody: string;
-    }): Promise<import('./stores/ports.js').AgentMessageAdmission | undefined>;
-    get(taskId: string): Promise<TaskAttempt | undefined>;
-    getMany(taskIds: readonly string[]): Promise<readonly TaskAttempt[]>;
-    countByStatus(): Promise<import('./stores/ports.js').TaskAttemptCounts>;
-    list(query: import('./stores/ports.js').TaskAttemptListQuery): Promise<import('./stores/ports.js').TaskAttemptPage>;
-    applyCommand(input: TaskAttemptCommandInput): Promise<TaskAttemptCommandResult | undefined>;
-    settleAttempt(input: TaskAttemptSettleInput): Promise<TaskAttemptSettleResult | undefined>;
-    claim(input: {
-        readonly taskId: string;
-        readonly deviceId: string;
-        readonly executor: StoredClaimedExecutor;
-        readonly capabilities?: StoredRuntimeCapabilities;
-    }): Promise<TaskAttempt | undefined>;
-    recordStatus(input: {
-        readonly taskId: string;
-        readonly status: TaskAttemptStatus;
-        readonly agentRef: TaskAttempt['agentRef'];
-        readonly terminalCause?: TaskAttempt['terminalCause'];
-        readonly parseTerminalReceipt?: TerminalReceiptParser;
-    }): Promise<TaskAttempt | undefined>;
-}
-// support
-export interface TenantBoundTaskCancellations {
-    request(input: TaskCancellationRequest): Promise<TaskCancellationMutation | undefined>;
-    abandon(input: TaskAbandonRequest): Promise<TaskAttempt | undefined>;
-}
-// support
-export interface TenantBoundDedup {
-    checkAndRecord(deviceId: string, envelopeId: string): Promise<boolean>;
-    checkAndRecordAgent(deviceId: string, agentRef: StoreAgentRef, envelopeId: string): Promise<boolean>;
-}
-export interface TenantBoundReceipts {
-    record(input: {
-        readonly key: string;
-        readonly body: string;
-    }): Promise<{
-        readonly receipt: RequestReceipt;
-        readonly created: boolean;
-    }>;
-    get(key: string): Promise<RequestReceipt | undefined>;
-}
-// support
-export interface TenantBoundSteerRefusals {
-    record(input: Parameters<TaskSteerRefusalStore['record']>[1]): ReturnType<TaskSteerRefusalStore['record']>;
-    get(taskId: string, steerMessageId: string): Promise<SteerRefusalRecord | undefined>;
-    list(query: Parameters<TaskSteerRefusalStore['list']>[1]): Promise<readonly SteerRefusalRecord[]>;
-}
-// support
-export interface TenantBoundAgentEgress {
-    record(input: Omit<AgentEgressRecord, 'tenantId' | 'recordedAt'>): Promise<{
-        readonly record: AgentEgressRecord;
-        readonly created: boolean;
-    }>;
-    get(deviceId: string, agentRef: StoreAgentRef, eventId: string): Promise<AgentEgressRecord | undefined>;
-}
-// support
-export interface TenantBoundBlobs {
-    createUpload(reservation: StorageReservation): Promise<{
-        readonly blobId: string;
-        readonly uploadUrl: string;
-    }>;
-    observeUpload(blobId: string, reservation: StorageReservation): Promise<BlobObservation | undefined>;
-    getDownloadUrl(blobId: string): Promise<string | undefined>;
-}
-export interface TenantBoundObjects {
-    get(hash: ContentHash): Promise<ObjectManifestEntry | undefined>;
-    addReference(input: ObjectReferenceInput): Promise<ObjectManifestEntry>;
-    removeReference(input: ObjectReferenceInput): Promise<ObjectManifestEntry>;
-}
-// support
-export interface TenantBoundQuota {
-    readReservation(reservationId: string): Promise<StorageReservation | undefined>;
-    reserve(input: StorageReservationInput): Promise<StorageReservation>;
-    finalizeReservation(input: StorageFinalizeInput): Promise<StorageFinalizeResult>;
-    abortReservation(reservationId: string): Promise<StorageReservation>;
-}
-// support
-export interface TenantBoundRateLimiter {
-    consume(deviceId: string, unit: RateLimitUnit, count: number): Promise<RateLimitDecision>;
-}
-export interface TenantStores {
-    readonly tenant: TenantId;
-    readonly principal: Principal;
-    readonly mailbox: TenantBoundMailbox;
-    readonly board: TenantBoundBoard;
-    readonly presence: TenantBoundPresence;
-    readonly approvals: TenantBoundTaskApprovals;
-    readonly agentMessageDraft: {
-        apply(input: Parameters<AgentMessageDraftStore['apply']>[1]): ReturnType<AgentMessageDraftStore['apply']>;
-        read(taskId: string): ReturnType<AgentMessageDraftStore['read']>;
-        delete(taskId: string): Promise<void>;
-    };
-    readonly devices: TenantBoundDevices;
-    readonly tasks: TenantBoundTaskAttempts;
-    readonly cancellations: TenantBoundTaskCancellations;
-    readonly dedup: TenantBoundDedup;
-    readonly receipts: TenantBoundReceipts;
-    readonly egress: TenantBoundAgentEgress;
-    readonly steerRefusals: TenantBoundSteerRefusals;
-    readonly blobs: TenantBoundBlobs;
-    readonly objects: TenantBoundObjects;
-    readonly quota: TenantBoundQuota;
-    readonly rateLimiter: TenantBoundRateLimiter;
-}
-export interface CloudRootStores {
-    readonly core: CoreStores;
-    readonly cloud: CloudStores;
-    readonly mailboxWake: MailboxWake;
-}
-export declare function tenantStoresFor(principal: Principal, root: CloudRootStores): TenantStores;
 // ==== @byok-sdk/store dist/truth-committer.d.ts ====
 import type { CloudCrypto } from './crypto/port.js';
 import { type TruthCommitInput, type TruthCommitResult, type TruthCommitter } from './truth/contract.js';
@@ -3634,66 +2230,3 @@ export declare function openJournalDatabase(path: string, busyTimeoutMs: number,
 export declare function openJournalConnection(path: string, busyTimeoutMs: number): DatabaseSync;
 export declare function openSqliteCopyReadOnly(path: string): DatabaseSync;
 export declare function secureJournalFilePermissions(dbPath: string): void;
-// ==== @byok-sdk/store dist/wakes/store.d.ts ====
-import { type WakeScheduleInput, type WakeScheduleResult, type WakeRecord } from './types.js';
-export interface StoredWake extends Omit<WakeRecord, 'state'> {
-    state: 'queued' | 'done';
-    dueAt: number;
-    doneAt?: number;
-}
-export interface WakeStore {
-    schedule(input: WakeScheduleInput, now: number): Promise<WakeScheduleResult>;
-    cancel(dedupKey: string): Promise<boolean>;
-    pending(): Promise<readonly StoredWake[]>;
-    nextDueAt(): Promise<number | undefined>;
-    beginDelivery(now: number): Promise<StoredWake | undefined>;
-    complete(wakeId: string, now: number): Promise<void>;
-    reject(wakeId: string, retryAt: number, lastError: string): Promise<void>;
-    collectExpired(now: number, limit: number): Promise<number>;
-}
-// ==== @byok-sdk/store dist/wakes/types.d.ts ====
-export interface WakeScheduleInput {
-    dedupKey: string;
-    availableAt: number;
-    payload?: string;
-}
-export interface WakeScheduleResult {
-    wakeId: string;
-    accepted: boolean;
-}
-export interface DueWake {
-    wakeId: string;
-    dedupKey: string;
-    availableAt: number;
-    deliveredAt: number;
-    delivery: number;
-    payload?: string;
-}
-export interface WakeRecord {
-    wakeId: string;
-    dedupKey: string;
-    availableAt: number;
-    state: 'queued' | 'delivering';
-    deliveries: number;
-    lastError?: string;
-    retryAt?: number;
-    payload?: string;
-}
-export interface WakeConsumer {
-    consume(wake: DueWake, signal: AbortSignal): Promise<void>;
-}
-export declare class WakeHookMissingError extends Error {
-    constructor();
-}
-export declare class WakeConflictError extends Error {
-    constructor();
-}
-export type WakeInputErrorCode = 'WAKE_DEDUP_KEY_INVALID' | 'WAKE_AVAILABLE_AT_INVALID' | 'WAKE_PAYLOAD_TOO_LARGE';
-export declare class WakeInputError extends Error {
-    readonly code: WakeInputErrorCode;
-    constructor(code: WakeInputErrorCode);
-}
-export declare class WakeClosedError extends Error {
-    constructor();
-}
-export declare const WAKE_MAX_FUTURE_MS: number;

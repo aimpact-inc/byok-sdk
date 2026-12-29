@@ -4,5581 +4,2828 @@
 // `// support` marks a declaration no entry exports; it is listed because an exported
 // signature reaches it, so changing it still changes the public surface.
 // entry @byok-sdk/bot-collaboration
-//   Approver -> dist/row-store/types.d.ts
-//   ArchivedRecord -> dist/migration.d.ts
-//   BOT_DREAM -> dist/routines.d.ts
-//   BOT_ROUTINE -> dist/routines.d.ts
-//   BotExecutionTemplate -> dist/providers.d.ts
-//   BotProviderRuntimeAccess -> dist/providers.d.ts
-//   BotProviderSettings -> dist/providers.d.ts
-//   BotRoutine -> dist/routines.d.ts
-//   BotRoutineInput -> dist/routines.d.ts
-//   BotRowStore -> dist/row-store/store.d.ts
-//   BotRowStoreOptions -> dist/row-store/store.d.ts
-//   BotRuntimeAccess -> dist/providers.d.ts
-//   CardConnector -> dist/commit.d.ts
-//   CardEnd -> dist/row-store/types.d.ts
-//   CardEnding -> dist/row-store/types.d.ts
-//   CardRow -> dist/row-store/types.d.ts
-//   CardStart -> dist/commit.d.ts
-//   ChannelPort -> dist/channel.d.ts
-//   ClassifiedModelProfile -> dist/model-profile-merge.d.ts
-//   CollaborationState -> dist/model.d.ts
-//   Deed -> dist/row-store/store.d.ts
-//   Delivery -> dist/channel.d.ts
-//   DeviceSwitchingError -> dist/migration.d.ts
-//   DreamBudget -> dist/dream-wire.d.ts
-//   DreamRecord -> dist/dream.d.ts
-//   DreamSync -> dist/dream.d.ts
-//   DreamWindow -> dist/dream-wire.d.ts
-//   DreamingOptions -> dist/dream.d.ts
-//   ERROR_MAX_CHARS -> dist/row-store/types.d.ts
-//   Effect -> dist/row-store/types.d.ts
-//   EffectiveModelProfile -> dist/model-profile-merge.d.ts
-//   Ending -> dist/row-store/types.d.ts
-//   ExecutionRecord -> dist/migration.d.ts
-//   FORWARDS_PER_TURN -> dist/row-store/types.d.ts
-//   Failure -> dist/row-store/types.d.ts
-//   Find -> dist/commit.d.ts
-//   Holder -> dist/row-store/types.d.ts
-//   HomeReadback -> dist/team.d.ts
-//   InboundClass -> dist/channel.d.ts
-//   InboundMessage -> dist/channel.d.ts
-//   IntentConclusions -> dist/delivery-routing.d.ts
-//   IntentOutcomeError -> dist/adapter-steps.d.ts
-//   IntentRecord -> dist/migration.d.ts
-//   Kind -> dist/row-store/types.d.ts
-//   Lane -> dist/row-store/types.d.ts
-//   Last -> dist/row-store/types.d.ts
-//   Later -> dist/row-store/types.d.ts
-//   Lifecycle -> dist/row-store/types.d.ts
-//   Limits -> dist/row-store/types.d.ts
-//   Lost -> dist/row-store/types.d.ts
-//   MESSAGES_PER_ROOT -> dist/row-store/types.d.ts
-//   MODEL_CAPABILITIES -> dist/model-profile-merge.d.ts
-//   MODEL_FAMILIES -> dist/model-profile-merge.d.ts
-//   MODEL_RELATIVE_COSTS -> dist/model-profile-merge.d.ts
-//   MODEL_RELATIVE_SPEEDS -> dist/model-profile-merge.d.ts
-//   MODEL_TIERS -> dist/model-profile-merge.d.ts
-//   Mode -> dist/row-store/types.d.ts
-//   ModelCapability -> dist/model-profile-merge.d.ts
-//   ModelClassification -> dist/model-profile-merge.d.ts
-//   ModelFamily -> dist/model-profile-merge.d.ts
-//   ModelProfileOverlay -> dist/model-profile-merge.d.ts
-//   ModelRelativeCost -> dist/model-profile-merge.d.ts
-//   ModelRelativeSpeed -> dist/model-profile-merge.d.ts
-//   ModelRoute -> dist/model-profile-merge.d.ts
-//   ModelTier -> dist/model-profile-merge.d.ts
-//   NewAsk -> dist/row-store/store.d.ts
-//   NotRun -> dist/row-store/types.d.ts
-//   OPENED_PER_ROOT -> dist/row-store/types.d.ts
-//   OccurrenceRecord -> dist/migration.d.ts
-//   Offer -> dist/row-store/store.d.ts
-//   Origin -> dist/row-store/types.d.ts
-//   OutboxRecord -> dist/migration.d.ts
-//   Principal -> dist/channel.d.ts
-//   ProfileFieldSource -> dist/model-profile-merge.d.ts
-//   ProviderConfiguration -> dist/providers.d.ts
-//   ProviderSettings -> dist/providers.d.ts
-//   PushRoute -> dist/channel.d.ts
-//   QUOTA_ACCOUNTS -> dist/model-profile-merge.d.ts
-//   Question -> dist/row-store/types.d.ts
-//   QuestionEnd -> dist/row-store/types.d.ts
-//   QuotaAccount -> dist/model-profile-merge.d.ts
-//   ROUTINE_LATE_AFTER_MS -> dist/routines.d.ts
-//   ROUTINE_WAIT_MS -> dist/routines.d.ts
-//   Reactions -> dist/row-store/types.d.ts
-//   Receipt -> dist/row-store/types.d.ts
-//   ReplyRoute -> dist/channel.d.ts
-//   RetentionInput -> dist/retention.d.ts
-//   RetentionLimits -> dist/retention.d.ts
-//   RetentionRefused -> dist/retention.d.ts
-//   RetentionResult -> dist/retention.d.ts
-//   RetentionStore -> dist/retention.d.ts
-//   Root -> dist/row-store/types.d.ts
-//   RoutineRecord -> dist/migration.d.ts
-//   RoutineSummary -> dist/routines.d.ts
-//   Row -> dist/row-store/types.d.ts
-//   Rule -> dist/row-store/types.d.ts
-//   RunSetup -> dist/row-store/types.d.ts
-//   SWITCH_EXPORT_VERSION -> dist/migration.d.ts
-//   SealedRoutineAction -> dist/routines.d.ts
-//   SealedRoutineVersionError -> dist/routines.d.ts
-//   Slots -> dist/row-store/types.d.ts
-//   SourcedValue -> dist/model-profile-merge.d.ts
-//   Standing -> dist/row-store/types.d.ts
-//   SwitchContent -> dist/migration.d.ts
-//   SwitchExport -> dist/migration.d.ts
-//   SwitchExportError -> dist/migration.d.ts
-//   SwitchExportMark -> dist/migration.d.ts
-//   SwitchExportRefusal -> dist/migration.d.ts
-//   SwitchExportedError -> dist/migration.d.ts
-//   SwitchHeader -> dist/migration.d.ts
-//   SwitchImportedError -> dist/migration.d.ts
-//   SwitchReceipt -> dist/migration.d.ts
-//   TeamModeCode -> dist/rules/team.d.ts
-//   TeamModeError -> dist/rules/team.d.ts
-//   TeamSnapshot -> dist/rules/team.d.ts
-//   TeamSnapshotBot -> dist/rules/team.d.ts
-//   ThreadModelPick -> dist/providers.d.ts
-//   ThreadProviderSelection -> dist/providers.d.ts
-//   ThreadRow -> dist/row-store/types.d.ts
-//   TombstoneRecord -> dist/migration.d.ts
-//   TurnEnd -> dist/row-store/types.d.ts
-//   TurnRow -> dist/row-store/types.d.ts
-//   UnclassifiedModelProfile -> dist/model-profile-merge.d.ts
-//   acceptDeliveryEcho -> dist/delivery.d.ts
-//   admitUserInput -> dist/coalesce.d.ts
-//   applyHomeTerminal -> dist/team.d.ts
-//   applyManagement -> dist/team.d.ts
-//   applyModels -> dist/team.d.ts
-//   assignThreadProviders -> dist/providers.d.ts
-//   availableProviders -> dist/providers.d.ts
-//   botCollaborationRowCodec -> dist/row-codec.d.ts
-//   botLedgerOptions -> dist/compaction.d.ts
-//   botOutcomePorts -> dist/adapter-steps.d.ts
-//   botRoutines -> dist/routines.d.ts
-//   boundThreadProvider -> dist/providers.d.ts
-//   buildDreamInstruction -> dist/dream-wire.d.ts
-//   buildHandoffPack -> dist/handoff-pack.d.ts
-//   checkDreamInstruction -> dist/dream.d.ts
-//   checkHomeReadback -> dist/team.d.ts
-//   classifyInbound -> dist/channel.d.ts
-//   cleanReplyTokens -> dist/delivery-routing.d.ts
-//   concludeRoutineTurn -> dist/routines.d.ts
-//   createDefinition -> dist/routines.d.ts
-//   deliveryRoute -> dist/delivery-routing.d.ts
-//   dreamHolds -> dist/dream.d.ts
-//   dreamIntentIds -> dist/dream.d.ts
-//   dreamPolicy -> dist/dream.d.ts
-//   dreamYield -> dist/dream.d.ts
-//   echoCandidates -> dist/delivery-routing.d.ts
-//   enablePush -> dist/delivery-routing.d.ts
-//   endable -> dist/routines.d.ts
-//   exportMarkOf -> dist/migration.d.ts
-//   failHomeFlush -> dist/team.d.ts
-//   homeEnqueued -> dist/team.d.ts
-//   homeHead -> dist/team.d.ts
-//   homeRequests -> dist/team.d.ts
-//   inboundKey -> dist/channel.d.ts
-//   isOwner -> dist/channel.d.ts
-//   k8RowPlaces -> dist/row-codec.d.ts
-//   k8RowWake -> dist/row-codec.d.ts
-//   mergeModelProfileBase -> dist/model-profile-merge.d.ts
-//   outcomeFailure -> dist/adapter-steps.d.ts
-//   owned -> dist/routines.d.ts
-//   planHomeRetry -> dist/team.d.ts
-//   projectInboundDispositions -> dist/inbound.d.ts
-//   promoteStaged -> dist/delivery-routing.d.ts
-//   queueDelivery -> dist/delivery-routing.d.ts
-//   queueNeedsYouNotice -> dist/delivery-routing.d.ts
-//   readbackDelivery -> dist/delivery.d.ts
-//   reconcileDreamRoutines -> dist/dream.d.ts
-//   recordDream -> dist/dream.d.ts
-//   recoverDelivery -> dist/delivery.d.ts
-//   refuseRoute -> dist/delivery-routing.d.ts
-//   rememberInbound -> dist/delivery-routing.d.ts
-//   resealDefinition -> dist/routines.d.ts
-//   resendUnknown -> dist/delivery-routing.d.ts
-//   resolveTurnExecution -> dist/providers.d.ts
-//   retainInLedger -> dist/commit.d.ts
-//   retainRoots -> dist/retention.d.ts
-//   revokePush -> dist/delivery-routing.d.ts
-//   routeTerminal -> dist/adapter-steps.d.ts
-//   routineCalendar -> dist/routines.d.ts
-//   routineOccurrence -> dist/routines.d.ts
-//   routineTurn -> dist/routines.d.ts
-//   runHostIntentHandler -> dist/adapter-steps.d.ts
-//   runtimeIdOf -> dist/providers.d.ts
-//   sealSwitchExport -> dist/migration.d.ts
-//   sealedDefinition -> dist/routines.d.ts
-//   sealedTemplate -> dist/routines.d.ts
-//   selectThreadProviders -> dist/providers.d.ts
-//   settleDelivery -> dist/delivery.d.ts
-//   startDelivery -> dist/delivery.d.ts
-//   stateOf -> dist/model.d.ts
-//   supersedeWaitingRoutine -> dist/commit.d.ts
-//   supersededDeliveryIds -> dist/delivery-superseded.d.ts
-//   syncDreams -> dist/dream.d.ts
-//   syncHead -> dist/adapter-steps.d.ts
-//   syncTail -> dist/adapter-steps.d.ts
-//   teamSnapshot -> dist/rules/team.d.ts
-//   threadFacts -> dist/thread-status.d.ts
-//   threadHead -> dist/thread-scheduling.d.ts
-//   unknownDelivery -> dist/delivery.d.ts
-//   updateBot -> dist/team.d.ts
-//   updateDefinition -> dist/routines.d.ts
-//   verified -> dist/channel.d.ts
-//   verifySwitchExport -> dist/migration.d.ts
-//   withholdTaskStaged -> dist/delivery-routing.d.ts
-//   writeSnapshotBot -> dist/team.d.ts
-// entry @byok-sdk/bot-collaboration/host-kit
-//   AccountSelection -> dist/row-store/types.d.ts
-//   AdmittedIds -> dist/rules/commands.d.ts
-//   Approver -> dist/row-store/types.d.ts
-//   ArchivedRecord -> dist/migration.d.ts
-//   Autonomy -> dist/rules/autonomy.d.ts
-//   BOT_AREAS -> dist/row-store/rows.d.ts
-//   BOT_DREAM -> dist/routines.d.ts
-//   BOT_ROUTINE -> dist/routines.d.ts
-//   BotArea -> dist/row-store/rows.d.ts
-//   BotCallOptions -> dist/row-store/types.d.ts
-//   BotCommandRequest -> dist/row-store/types.d.ts
-//   BotCommitOutcome -> dist/row-store/store.d.ts
-//   BotDeedContinueThread -> dist/row-store/store.d.ts
-//   BotDeedForward -> dist/row-store/store.d.ts
-//   BotDeedMessageThread -> dist/row-store/store.d.ts
-//   BotDeedOpenThread -> dist/row-store/store.d.ts
-//   BotDeedReact -> dist/row-store/store.d.ts
-//   BotDeedResolveThread -> dist/row-store/store.d.ts
-//   BotDeedRetargetThread -> dist/row-store/store.d.ts
-//   BotDeedRetitleThread -> dist/row-store/store.d.ts
-//   BotProfile -> dist/team-model.d.ts
-//   BotProfileUpdate -> dist/team.d.ts
-//   BotProviderRuntimeAccess -> dist/providers.d.ts
-//   BotRefusalCode -> dist/row-store/types.d.ts
-//   BotRoutine -> dist/routines.d.ts
-//   BotRoutineInput -> dist/routines.d.ts
-//   BotRowRefusalError -> dist/row-store/types.d.ts
-//   BotRowReply -> dist/row-store/types.d.ts
-//   BotRowStore -> dist/row-store/store.d.ts
-//   BotRowStoreOptions -> dist/row-store/store.d.ts
-//   BotTurnInstructionOptions -> dist/host-kit.d.ts
-//   CARD_APPROVAL_START_MS -> dist/row-store/types.d.ts
-//   CARD_END_UNCLEAR_INDEX -> dist/row-store/rows.d.ts
-//   CARD_PENDING_MS -> dist/row-store/types.d.ts
-//   CARD_RUN_MAX_MS -> dist/row-store/types.d.ts
-//   CARD_RUN_MIN_MS -> dist/row-store/types.d.ts
-//   COORDINATOR_SYSTEM_PROMPT -> dist/rules/schema.d.ts
-//   Card -> dist/rules/turn.d.ts
-//   CardActionOutcome -> dist/row-store/types.d.ts
-//   CardActionReport -> dist/row-store/types.d.ts
-//   CardApproval -> dist/row-store/types.d.ts
-//   CardConfirmer -> dist/rules/standing-rules.d.ts
-//   CardConnector -> dist/commit.d.ts
-//   CardEnd -> dist/row-store/types.d.ts
-//   CardEnding -> dist/row-store/types.d.ts
-//   CardProposal -> dist/row-store/types.d.ts
-//   CardRow -> dist/row-store/types.d.ts
-//   CardStart -> dist/commit.d.ts
-//   CardStep -> dist/row-store/types.d.ts
-//   CardTarget -> dist/row-store/types.d.ts
-//   ChannelOptions -> dist/channel.d.ts
-//   ChannelPort -> dist/channel.d.ts
-//   ChannelRouteRow -> dist/row-store/types.d.ts
-//   CheckedOffer -> dist/rules/schema.d.ts
-//   ClearedMarker -> dist/row-store/types.d.ts
-//   CoalesceInputPolicy -> dist/row-store/store.d.ts
-//   CoalescedMessage -> dist/row-store/types.d.ts
-//   CollaborationState -> dist/model.d.ts
-//   Command -> dist/rules/commands.d.ts
-//   CommandPorts -> dist/rules/commands.d.ts
-//   CommitConflict -> dist/rules/commit.d.ts
-//   CommitRequest -> dist/rules/commit.d.ts
-//   CommitResult -> dist/rules/commit.d.ts
-//   ConfirmableSpec -> dist/rules/schema.d.ts
-//   ContextTurn -> dist/rules/context.d.ts
-//   Conversation -> dist/channel.d.ts
-//   CoordinatorContext -> dist/rules/context.d.ts
-//   DEFAULT_AUTONOMY -> dist/rules/autonomy.d.ts
-//   DEFAULT_CONTEXT_MAX_BYTES -> dist/rules/context.d.ts
-//   DEFAULT_CONTEXT_TURN_LIMIT -> dist/rules/context.d.ts
-//   DEFAULT_DREAM_MAX_DURATION_MS -> dist/dream.d.ts
-//   DEFAULT_HANDOFF_BUDGETS -> dist/rules/context.d.ts
-//   DEFAULT_INSTRUCTION_MAX_BYTES -> dist/rules/context.d.ts
-//   DEFAULT_ROOT_MAX_MS -> dist/row-store/types.d.ts
-//   DEVICE_CONCURRENCY -> dist/rules/priority.d.ts
-//   DEVICE_SLOTS_MAX -> dist/row-store/types.d.ts
-//   DRAFT_CHOICE_MAX_LENGTH -> dist/rules/schema.d.ts
-//   DRAFT_CHOICE_VALUES_MAX -> dist/rules/schema.d.ts
-//   DREAM_WAIT_MS -> dist/dream.d.ts
-//   Deed -> dist/row-store/store.d.ts
-//   Delivery -> dist/channel.d.ts
-//   DeliveryState -> dist/channel.d.ts
-//   DeviceModeError -> dist/topology.d.ts
-//   DeviceSwitchingError -> dist/migration.d.ts
-//   DeviceTopology -> dist/topology.d.ts
-//   Disposition -> dist/rules/commit.d.ts
-//   DraftChoices -> dist/rules/schema.d.ts
-//   DreamBot -> dist/dream.d.ts
-//   DreamRecord -> dist/dream.d.ts
-//   DreamSkip -> dist/dream.d.ts
-//   DreamState -> dist/dream.d.ts
-//   DreamSync -> dist/dream.d.ts
-//   DreamTrackRow -> dist/row-store/types.d.ts
-//   DreamingOptions -> dist/dream.d.ts
-//   ERROR_MAX_CHARS -> dist/row-store/types.d.ts
-//   EXECUTOR_SYSTEM_PROMPT -> dist/rules/schema.d.ts
-//   Effect -> dist/row-store/types.d.ts
-//   EndTurnReport -> dist/row-store/store.d.ts
-//   Ending -> dist/row-store/types.d.ts
-//   ExecutionRecord -> dist/migration.d.ts
-//   FORWARDS_PER_TURN -> dist/row-store/types.d.ts
-//   Failure -> dist/row-store/types.d.ts
-//   Find -> dist/commit.d.ts
-//   ForwardQuote -> dist/row-store/types.d.ts
-//   HeldSession -> dist/row-store/types.d.ts
-//   Holder -> dist/row-store/types.d.ts
-//   HomeReadback -> dist/team.d.ts
-//   HostIntentError -> dist/rules/cancel.d.ts
-//   InboundClass -> dist/channel.d.ts
-//   InboundDisposition -> dist/rules/inbound.d.ts
-//   InboundMessage -> dist/channel.d.ts
-//   InboundRow -> dist/rules/inbound.d.ts
-//   InboundState -> dist/rules/inbound.d.ts
-//   InputBatch -> dist/rules/coalesce.d.ts
-//   InstructionLimits -> dist/rules/context.d.ts
-//   IntentConclusions -> dist/delivery-routing.d.ts
-//   IntentOutcomeError -> dist/adapter-steps.d.ts
-//   IntentRecord -> dist/migration.d.ts
-//   Kind -> dist/row-store/types.d.ts
-//   Lane -> dist/row-store/types.d.ts
-//   Last -> dist/row-store/types.d.ts
-//   Later -> dist/row-store/types.d.ts
-//   Lifecycle -> dist/row-store/types.d.ts
-//   Limits -> dist/row-store/types.d.ts
-//   Lost -> dist/row-store/types.d.ts
-//   MESSAGES_PER_ROOT -> dist/row-store/types.d.ts
-//   MainAction -> dist/rules/schema.d.ts
-//   MatchStandingRule -> dist/rules/standing-rules.d.ts
-//   MessageDisposition -> dist/rules/message.d.ts
-//   MessageReceipt -> dist/migration.d.ts
-//   MessageRef -> dist/rules/turn.d.ts
-//   Mode -> dist/row-store/types.d.ts
-//   NO_ACCOUNT_TARGET -> dist/rules/standing-rules.d.ts
-//   NewAsk -> dist/row-store/store.d.ts
-//   NotRun -> dist/row-store/types.d.ts
-//   OPENED_PER_ROOT -> dist/row-store/types.d.ts
-//   OccurrenceRecord -> dist/migration.d.ts
-//   Offer -> dist/row-store/store.d.ts
-//   OpenDream -> dist/dream.d.ts
-//   Origin -> dist/row-store/types.d.ts
-//   OutboxIntent -> dist/rules/commit.d.ts
-//   OutboxRecord -> dist/migration.d.ts
-//   Outcome -> dist/rules/turn.d.ts
-//   OutcomeOffer -> dist/rules/schema.d.ts
-//   OutgoingRow -> dist/row-store/types.d.ts
-//   PROPOSE_RULE_ACTION -> dist/rules/standing-rules.d.ts
-//   PendingCard -> dist/rules/turn.d.ts
-//   Principal -> dist/channel.d.ts
-//   PromptRole -> dist/rules/schema.d.ts
-//   ProposeRuleDraft -> dist/rules/standing-rules.d.ts
-//   ProviderSummary -> dist/rules/schema.d.ts
-//   PushRoute -> dist/channel.d.ts
-//   Question -> dist/row-store/types.d.ts
-//   QuestionAnswers -> dist/row-store/types.d.ts
-//   QuestionDefaultAnswer -> dist/row-store/types.d.ts
-//   QuestionEnd -> dist/row-store/types.d.ts
-//   QuestionEnding -> dist/row-store/types.d.ts
-//   QuestionOption -> dist/row-store/types.d.ts
-//   QueuedTurnEntry -> dist/row-store/types.d.ts
-//   REACTIONS_PER_MESSAGE_MAX -> dist/row-store/types.d.ts
-//   REACTIONS_PER_TURN_MAX -> dist/row-store/types.d.ts
-//   ROOT_REPORTS_DUE_INDEX -> dist/row-store/rows.d.ts
-//   ROOT_THREAD_CONTINUATIONS_MAX -> dist/row-store/types.d.ts
-//   ROOT_TOTAL_CONTINUATIONS_MAX -> dist/row-store/types.d.ts
-//   ROUTINE_LATE_AFTER_MS -> dist/routines.d.ts
-//   ROUTINE_WAIT_MS -> dist/routines.d.ts
-//   ROW_AUTHORITY_RANK -> dist/row-store/types.d.ts
-//   RULE_OWNER_INDEX -> dist/row-store/rows.d.ts
-//   Reactions -> dist/row-store/types.d.ts
-//   Receipt -> dist/row-store/types.d.ts
-//   ReplyRoute -> dist/channel.d.ts
-//   RetentionFacts -> dist/retention.d.ts
-//   RetentionInput -> dist/retention.d.ts
-//   RetentionLimits -> dist/retention.d.ts
-//   RetentionRefused -> dist/retention.d.ts
-//   RetentionRefusedCode -> dist/retention.d.ts
-//   RetentionResult -> dist/retention.d.ts
-//   RetentionStore -> dist/retention.d.ts
-//   RetiredIdentityError -> dist/rules/commands.d.ts
-//   RetiredNamespace -> dist/rules/commands.d.ts
-//   Root -> dist/row-store/types.d.ts
-//   RootReports -> dist/row-store/types.d.ts
-//   RoutineLinkRow -> dist/row-store/types.d.ts
-//   RoutineRecord -> dist/migration.d.ts
-//   RoutineSummary -> dist/routines.d.ts
-//   Row -> dist/row-store/types.d.ts
-//   RowAuthority -> dist/row-store/types.d.ts
-//   RowSessionResetReason -> dist/row-store/types.d.ts
-//   RowTurnSource -> dist/row-store/types.d.ts
-//   Rule -> dist/row-store/types.d.ts
-//   RuleScope -> dist/row-store/types.d.ts
-//   RunSetup -> dist/row-store/types.d.ts
-//   RunningTurnEntry -> dist/row-store/types.d.ts
-//   SLOTS_FOR_MAIN -> dist/rules/priority.d.ts
-//   SWITCH_EXPORT_VERSION -> dist/migration.d.ts
-//   SWITCH_SECTIONS -> dist/migration.d.ts
-//   SYSTEM_PROMPT -> dist/rules/schema.d.ts
-//   SYSTEM_PROMPT_MAX -> dist/rules/schema.d.ts
-//   SealReason -> dist/rules/coalesce.d.ts
-//   SealedRoutineAction -> dist/routines.d.ts
-//   SealedRoutineVersionError -> dist/routines.d.ts
-//   SessionPlan -> dist/row-store/types.d.ts
-//   SessionSlot -> dist/row-store/types.d.ts
-//   Slots -> dist/row-store/types.d.ts
-//   SlotsOf -> dist/row-store/types.d.ts
-//   Standing -> dist/row-store/types.d.ts
-//   StandingRuleScope -> dist/rules/standing-rules.d.ts
-//   StandingRuleTarget -> dist/rules/standing-rules.d.ts
-//   StandingRulesState -> dist/rules/standing-rules.d.ts
-//   StoredStandingRule -> dist/rules/standing-rules.d.ts
-//   SwitchContent -> dist/migration.d.ts
-//   SwitchDevice -> dist/migration.d.ts
-//   SwitchExport -> dist/migration.d.ts
-//   SwitchExportError -> dist/migration.d.ts
-//   SwitchExportMark -> dist/migration.d.ts
-//   SwitchExportRefusal -> dist/migration.d.ts
-//   SwitchExportedError -> dist/migration.d.ts
-//   SwitchHeader -> dist/migration.d.ts
-//   SwitchImportedError -> dist/migration.d.ts
-//   SwitchManifest -> dist/migration.d.ts
-//   SwitchReceipt -> dist/migration.d.ts
-//   SwitchSection -> dist/migration.d.ts
-//   SwitchWork -> dist/topology.d.ts
-//   TEAM_NOTE_LIMIT -> dist/team.d.ts
-//   THREAD_ASKS_MAX -> dist/row-store/types.d.ts
-//   THREAD_AUTO_CLOSE_AFTER_MS -> dist/row-store/types.d.ts
-//   THREAD_QUEUE_MAX -> dist/row-store/types.d.ts
-//   THREAD_REPORT_DEBOUNCE_MS -> dist/row-store/types.d.ts
-//   THREAD_REVIEW_AFTER_MS -> dist/row-store/types.d.ts
-//   TURN_PLACE_INDEX -> dist/row-store/rows.d.ts
-//   TeamState -> dist/team-model.d.ts
-//   Thread -> dist/rules/threads.d.ts
-//   ThreadAsk -> dist/row-store/types.d.ts
-//   ThreadError -> dist/rules/threads.d.ts
-//   ThreadFind -> dist/row-store/rows.d.ts
-//   ThreadNeedsYouNotice -> dist/channel.d.ts
-//   ThreadOrigin -> dist/rules/threads.d.ts
-//   ThreadProviderReplacement -> dist/row-store/types.d.ts
-//   ThreadProviderSelection -> dist/providers.d.ts
-//   ThreadRow -> dist/row-store/types.d.ts
-//   ThreadRowStatus -> dist/row-store/types.d.ts
-//   ThreadRowStatusValue -> dist/row-store/types.d.ts
-//   ThreadShelf -> dist/row-store/types.d.ts
-//   TombstoneRecord -> dist/migration.d.ts
-//   Turn -> dist/rules/turn.d.ts
-//   TurnAction -> dist/rules/schema.d.ts
-//   TurnBlock -> dist/row-store/types.d.ts
-//   TurnCancelResult -> dist/rules/cancel.d.ts
-//   TurnEnd -> dist/row-store/types.d.ts
-//   TurnEndRefusal -> dist/row-store/types.d.ts
-//   TurnRole -> dist/rules/schema.d.ts
-//   TurnRow -> dist/row-store/types.d.ts
-//   TurnSource -> dist/rules/turn.d.ts
-//   UntoldEntry -> dist/row-store/types.d.ts
-//   UserInput -> dist/rules/coalesce.d.ts
-//   WORKERS_PER_BOT -> dist/rules/priority.d.ts
-//   WouldDo -> dist/rules/autonomy.d.ts
-//   WouldDoAction -> dist/rules/autonomy.d.ts
-//   acceptDeliveryEcho -> dist/delivery.d.ts
-//   activeStandingRules -> dist/rules/standing-rules.d.ts
-//   admitUserInput -> dist/coalesce.d.ts
-//   allowStoredStandingRule -> dist/rules/standing-rules.d.ts
-//   applyDraftChoices -> dist/rules/schema.d.ts
-//   applyHomeTerminal -> dist/team.d.ts
-//   applyManagement -> dist/team.d.ts
-//   applyModels -> dist/team.d.ts
-//   assignThreadProviders -> dist/providers.d.ts
-//   autonomyOf -> dist/rules/autonomy.d.ts
-//   availableProviderModels -> dist/providers.d.ts
-//   availableProviders -> dist/providers.d.ts
-//   botClock -> dist/row-store/rows.d.ts
-//   botCollaborationRowCodec -> dist/row-codec.d.ts
-//   botHasStoppedSince -> dist/row-store/rows.d.ts
-//   botOutcomePorts -> dist/adapter-steps.d.ts
-//   botRoutines -> dist/routines.d.ts
-//   botTurnInstruction -> dist/host-kit.d.ts
-//   boundThreadProvider -> dist/providers.d.ts
-//   cardStepEndsAt -> dist/row-store/rows.d.ts
-//   checkDreamInstruction -> dist/dream.d.ts
-//   checkHomeReadback -> dist/team.d.ts
-//   classifyInbound -> dist/channel.d.ts
-//   cleanReplyTokens -> dist/delivery-routing.d.ts
-//   clearFreshReaderSession -> dist/rules/terminal-facts.d.ts
-//   commitInLedger -> dist/commit.d.ts
-//   concludeRoutineTurn -> dist/routines.d.ts
-//   confirmableActionDigest -> dist/rules/standing-rules.d.ts
-//   confirmableSpecOf -> dist/rules/schema.d.ts
-//   contextPack -> dist/schema.d.ts
-//   contextTurns -> dist/rules/context.d.ts
-//   createDefinition -> dist/routines.d.ts
-//   defaultActionDigest -> dist/rules/standing-rules.d.ts
-//   deliveryRoute -> dist/delivery-routing.d.ts
-//   dreamHolds -> dist/dream.d.ts
-//   dreamIntentIds -> dist/dream.d.ts
-//   dreamPolicy -> dist/dream.d.ts
-//   dreamYield -> dist/dream.d.ts
-//   echoCandidates -> dist/delivery-routing.d.ts
-//   enablePush -> dist/delivery-routing.d.ts
-//   endable -> dist/routines.d.ts
-//   executionStartedAt -> dist/rules/terminal-facts.d.ts
-//   exportMarkOf -> dist/migration.d.ts
-//   failHomeFlush -> dist/team.d.ts
-//   failureOfTerminal -> dist/rules/terminal-facts.d.ts
-//   forwardTurnId -> dist/rules/threads.d.ts
-//   historyRowFromTurn -> dist/rules/context.d.ts
-//   homeEnqueued -> dist/team.d.ts
-//   homeHead -> dist/team.d.ts
-//   homeRequests -> dist/team.d.ts
-//   inboundDisposition -> dist/rules/inbound.d.ts
-//   inboundDispositions -> dist/rules/inbound.d.ts
-//   inboundKey -> dist/channel.d.ts
-//   isOwner -> dist/channel.d.ts
-//   isThreadActive -> dist/row-store/rows.d.ts
-//   k8RowPlaces -> dist/row-codec.d.ts
-//   k8RowWake -> dist/row-codec.d.ts
-//   matchStoredStandingRule -> dist/rules/standing-rules.d.ts
-//   memoryWarningOfTerminal -> dist/rules/terminal-facts.d.ts
-//   minRowAuthority -> dist/row-store/types.d.ts
-//   minimumInstructionBytes -> dist/rules/context.d.ts
-//   outcomeFailure -> dist/adapter-steps.d.ts
-//   outcomeOffer -> dist/rules/schema.d.ts
-//   outcomeSchema -> dist/rules/schema.d.ts
-//   owned -> dist/routines.d.ts
-//   placesForCard -> dist/row-store/rows.d.ts
-//   placesForCardEnd -> dist/row-store/rows.d.ts
-//   placesForQuestion -> dist/row-store/rows.d.ts
-//   placesForRoot -> dist/row-store/rows.d.ts
-//   placesForRule -> dist/row-store/rows.d.ts
-//   placesForThread -> dist/row-store/rows.d.ts
-//   planHomeRetry -> dist/team.d.ts
-//   promoteStaged -> dist/delivery-routing.d.ts
-//   queueDelivery -> dist/delivery-routing.d.ts
-//   queueNeedsYouNotice -> dist/delivery-routing.d.ts
-//   readbackDelivery -> dist/delivery.d.ts
-//   reconcileDreamRoutines -> dist/dream.d.ts
-//   recordDream -> dist/dream.d.ts
-//   recoverDelivery -> dist/delivery.d.ts
-//   refuseRetired -> dist/rules/commands.d.ts
-//   refuseRoute -> dist/delivery-routing.d.ts
-//   rememberInbound -> dist/delivery-routing.d.ts
-//   renderThreadReportSummary -> dist/rules/mailbox.d.ts
-//   resealDefinition -> dist/routines.d.ts
-//   resendUnknown -> dist/delivery-routing.d.ts
-//   resolveTurnExecution -> dist/providers.d.ts
-//   retainInLedger -> dist/commit.d.ts
-//   retainRoots -> dist/retention.d.ts
-//   retiredIdentity -> dist/rules/commands.d.ts
-//   retryDeclinedResume -> dist/rules/terminal-facts.d.ts
-//   retryOnAnotherAccount -> dist/rules/terminal-facts.d.ts
-//   revisionOf -> dist/rules/commit.d.ts
-//   revokePush -> dist/delivery-routing.d.ts
-//   revokeStoredStandingRule -> dist/rules/standing-rules.d.ts
-//   rootContinuationTotal -> dist/row-store/rows.d.ts
-//   routeTerminal -> dist/adapter-steps.d.ts
-//   routineCalendar -> dist/routines.d.ts
-//   routineOccurrence -> dist/routines.d.ts
-//   routineTurn -> dist/routines.d.ts
-//   ruleRowKey -> dist/row-store/rows.d.ts
-//   runDeadlineOf -> dist/rules/schema.d.ts
-//   runHostIntentHandler -> dist/adapter-steps.d.ts
-//   runtimeIdOf -> dist/providers.d.ts
-//   sameStandingRuleTarget -> dist/rules/standing-rules.d.ts
-//   sealLedger -> dist/switch.d.ts
-//   sealSwitchExport -> dist/migration.d.ts
-//   sealedDefinition -> dist/routines.d.ts
-//   sealedTemplate -> dist/routines.d.ts
-//   selectThreadProviders -> dist/providers.d.ts
-//   settleDelivery -> dist/delivery.d.ts
-//   slotsRowKey -> dist/row-store/rows.d.ts
-//   standingRuleKey -> dist/rules/standing-rules.d.ts
-//   startDelivery -> dist/delivery.d.ts
-//   stateOf -> dist/model.d.ts
-//   supersedeWaitingRoutine -> dist/commit.d.ts
-//   supersededDeliveryIds -> dist/delivery-superseded.d.ts
-//   switchAttempts -> dist/migration.d.ts
-//   syncDreams -> dist/dream.d.ts
-//   syncHead -> dist/adapter-steps.d.ts
-//   syncTail -> dist/adapter-steps.d.ts
-//   targetConnectionId -> dist/row-store/rows.d.ts
-//   threadChoices -> dist/providers.d.ts
-//   threadFacts -> dist/thread-status.d.ts
-//   threadFindIndex -> dist/row-store/rows.d.ts
-//   threadHead -> dist/thread-scheduling.d.ts
-//   threadMayCloseAt -> dist/row-store/rows.d.ts
-//   threadMovedAt -> dist/row-store/rows.d.ts
-//   threadRemembers -> dist/row-store/rows.d.ts
-//   threadReviewDueAt -> dist/row-store/rows.d.ts
-//   threadRowStatus -> dist/row-store/rows.d.ts
-//   turnForIntent -> dist/rules/turn.d.ts
-//   turnIntentKey -> dist/rules/turn.d.ts
-//   turnReactionRefs -> dist/rules/threads.d.ts
-//   turnRole -> dist/rules/schema.d.ts
-//   unknownDelivery -> dist/delivery.d.ts
-//   updateBot -> dist/team.d.ts
-//   updateDefinition -> dist/routines.d.ts
-//   usageOfExecution -> dist/rules/terminal-facts.d.ts
-//   verified -> dist/channel.d.ts
-//   verifySwitchExport -> dist/migration.d.ts
-//   wakeForCardEnd -> dist/row-store/rows.d.ts
-//   wakeForRoot -> dist/row-store/rows.d.ts
-//   wakeForThread -> dist/row-store/rows.d.ts
-//   withholdTaskStaged -> dist/delivery-routing.d.ts
-//   wouldDoRows -> dist/rules/autonomy.d.ts
-//   writeSnapshotBot -> dist/team.d.ts
-// entry @byok-sdk/bot-collaboration/node
-//   AgentMessageInput -> dist/host.d.ts
-//   BotCollaboration -> dist/host.d.ts
-//   BotOptions -> dist/host.d.ts
-//   MessageServer -> dist/host.d.ts
-//   PersonalHostBotContext -> dist/personal-host-bot.d.ts
-//   connectPersonalHostBot -> dist/personal-host-bot.d.ts
-//   inspectLedger -> dist/store-compatibility.d.ts
-//   lateServerConsumers -> dist/personal-host-bot.d.ts
-//   personalHostLedgerTenant -> dist/personal-host-bot.d.ts
+//   Account -> dist/content/message.d.ts
+//   Allowed -> dist/messaging/rows.d.ts
+//   Answer -> dist/turns/rows.d.ts
+//   Approved -> dist/turns/acts.d.ts
+//   At -> dist/store/bots.d.ts
+//   BotError -> dist/store/error.d.ts
+//   BotErrorCode -> dist/store/error.d.ts
+//   BotId -> dist/ids.d.ts
+//   BotView -> dist/views.d.ts
+//   Bots -> dist/store/bots.d.ts
+//   Call -> dist/store/bots.d.ts
+//   CardId -> dist/ids.d.ts
+//   CardView -> dist/views.d.ts
+//   Choice -> dist/turns/product.d.ts
+//   ClaimId -> dist/ids.d.ts
+//   Cursor -> dist/views.d.ts
+//   DEFAULT_OUTCOME_OFFER -> dist/content/outcome.d.ts
+//   DRAFT_CHOICE_VALUES_MAX -> dist/content/outcome.d.ts
+//   DraftChoices -> dist/content/outcome.d.ts
+//   DreamPlacement -> dist/turns/product.d.ts
+//   Dreaming -> dist/dream.d.ts
+//   DueDelivery -> dist/messaging/index.d.ts
+//   Ear -> dist/turns/ear.d.ts
+//   FailedNight -> dist/dream.d.ts
+//   FailedRoutine -> dist/routine.d.ts
+//   Find -> dist/store/rows.d.ts
+//   Found -> dist/messaging/platform.d.ts
+//   HeardMessage -> dist/messaging/index.d.ts
+//   Incoming -> dist/messaging/index.d.ts
+//   Intent -> dist/store/intent.d.ts
+//   Known -> dist/views.d.ts
+//   Listed -> dist/views.d.ts
+//   Located -> dist/views.d.ts
+//   MessageEgress -> dist/turns/product.d.ts
+//   Messaging -> dist/messaging/index.d.ts
+//   MessagingError -> dist/messaging/index.d.ts
+//   MessagingOptions -> dist/messaging/index.d.ts
+//   Model -> dist/content/message.d.ts
+//   NewRoutine -> dist/routine.d.ts
+//   OfferError -> dist/content/schema.d.ts
+//   OutcomeOffer -> dist/content/outcome.d.ts
+//   Outgoing -> dist/messaging/platform.d.ts
+//   PAGE_MAX -> dist/views.d.ts
+//   Page -> dist/views.d.ts
+//   PageOf -> dist/views.d.ts
+//   PassOn -> dist/store/intent.d.ts
+//   PersonId -> dist/ids.d.ts
+//   Place -> dist/turns/product.d.ts
+//   Placed -> dist/turns/product.d.ts
+//   Platform -> dist/messaging/platform.d.ts
+//   Product -> dist/turns/product.d.ts
+//   Profile -> dist/store/profile.d.ts
+//   QuestionId -> dist/ids.d.ts
+//   QuestionView -> dist/views.d.ts
+//   Reader -> dist/store/bots.d.ts
+//   ReplyToken -> dist/messaging/rows.d.ts
+//   Request -> dist/store/bots.d.ts
+//   Round -> dist/turns/turns.d.ts
+//   RoutineChange -> dist/routine.d.ts
+//   RoutineView -> dist/views.d.ts
+//   Routines -> dist/routine.d.ts
+//   Said -> dist/turns/turns.d.ts
+//   Sent -> dist/messaging/platform.d.ts
+//   ThreadId -> dist/ids.d.ts
+//   ThreadView -> dist/views.d.ts
+//   To -> dist/messaging/platform.d.ts
+//   Trouble -> dist/turns/turns.d.ts
+//   TurnId -> dist/ids.d.ts
+//   TurnView -> dist/views.d.ts
+//   Turns -> dist/turns/turns.d.ts
+//   TurnsOptions -> dist/turns/turns.d.ts
+//   UNCLEAR_MS -> dist/views.d.ts
+//   Views -> dist/views.d.ts
+//   WORDS_MAX -> dist/views.d.ts
+//   Which -> dist/views.d.ts
+//   botId -> dist/ids.d.ts
+//   cardId -> dist/ids.d.ts
+//   checkDraft -> dist/content/outcome.d.ts
+//   claimId -> dist/ids.d.ts
+//   personId -> dist/ids.d.ts
+//   questionId -> dist/ids.d.ts
+//   threadId -> dist/ids.d.ts
+//   turnId -> dist/ids.d.ts
 // entry @byok-sdk/bot-collaboration/rules
-//   ACTIVE_THREADS_MAX -> dist/rules/threads.d.ts
-//   ACTIVE_THREAD_STATUSES -> dist/rules/threads.d.ts
-//   ActiveBudgetRun -> dist/rules/turn.d.ts
-//   CARD_APPROVAL_EXPIRED -> dist/rules/cards.d.ts
-//   CARD_APPROVAL_START_MS -> dist/rules/cards.d.ts
-//   CARD_CANCELLED_BEFORE_START -> dist/rules/cards.d.ts
-//   COALESCE_DEFAULTS -> dist/rules/coalesce.d.ts
-//   CONNECTOR_OUTCOME_UNKNOWN -> dist/rules/cards.d.ts
-//   CROSS_BOT_RESOURCE_POLICIES -> dist/rules/context-scope.d.ts
-//   CardClaimValidation -> dist/rules/cards.d.ts
-//   CardClaimValidationOptions -> dist/rules/cards.d.ts
-//   CardClaimValidationState -> dist/rules/cards.d.ts
-//   CardOutcomeLater -> dist/rules/turn.d.ts
-//   CardReportState -> dist/rules/cards.d.ts
-//   CardRunEnd -> dist/rules/turn.d.ts
-//   CardSettle -> dist/rules/cards.d.ts
-//   CardSettleResult -> dist/rules/cards.d.ts
-//   CoalescePolicy -> dist/rules/coalesce.d.ts
-//   CommandRecord -> dist/rules/commit.d.ts
-//   ContextBotResource -> dist/rules/context-scope.d.ts
-//   ContextBotWorkspace -> dist/rules/context-scope.d.ts
-//   CrossBotResourcePolicy -> dist/rules/context-scope.d.ts
-//   DEFAULT_CROSS_BOT_RESOURCE_POLICY -> dist/rules/context-scope.d.ts
-//   DEFAULT_ROOT_BUDGET -> dist/rules/budget.d.ts
-//   DEFAULT_ROOT_MAX_DURATION_MS -> dist/rules/budget.d.ts
-//   DEVICE_CONCURRENCY -> dist/rules/priority.d.ts
-//   DEVICE_NOT_BOUND -> dist/rules/sync.d.ts
-//   DEVICE_SWITCHING -> dist/rules/sync.d.ts
-//   DispatchIntent -> dist/rules/priority.d.ts
-//   ExecutionUsageFact -> dist/rules/sync.d.ts
-//   InputFields -> dist/rules/coalesce.d.ts
-//   IntentCancelResult -> dist/rules/cancel.d.ts
-//   KeylessCommand -> dist/rules/commands.d.ts
-//   LATER_MS -> dist/rules/cards.d.ts
-//   MailboxState -> dist/rules/mailbox.d.ts
-//   MailboxTurnState -> dist/rules/mailbox.d.ts
-//   NO_ACCOUNT_TARGET -> dist/rules/standing-rules.d.ts
-//   OFFER_WAIT_MS -> dist/rules/sync.d.ts
-//   Outcome -> dist/rules/turn.d.ts
-//   PeerResourceSummary -> dist/rules/context-scope.d.ts
-//   QuestionAnsweredBy -> dist/rules/turn.d.ts
-//   QuestionState -> dist/rules/questions.d.ts
-//   QueueItem -> dist/rules/threads.d.ts
-//   REACTION_MAX_PER_MESSAGE -> dist/rules/threads.d.ts
-//   REACT_TARGETS_MAX -> dist/rules/threads.d.ts
-//   ROOT_CONTINUATION_LIMIT -> dist/rules/budget.d.ts
-//   RUN_MAX_MS -> dist/rules/cards.d.ts
-//   RUN_MIN_MS -> dist/rules/cards.d.ts
-//   ResolveProvider -> dist/rules/thread-actions.d.ts
-//   RootBudgetPolicy -> dist/rules/budget.d.ts
-//   RosterBotInput -> dist/rules/context-scope.d.ts
-//   RosterEntry -> dist/rules/context-scope.d.ts
-//   SLOTS_FOR_MAIN -> dist/rules/priority.d.ts
-//   SealedRoutineTemplate -> dist/rules/sync.d.ts
-//   SelfResourceSummary -> dist/rules/context-scope.d.ts
-//   SessionResetReason -> dist/rules/threads.d.ts
-//   StandingRuleScope -> dist/rules/standing-rules.d.ts
-//   StandingRuleTarget -> dist/rules/standing-rules.d.ts
-//   StandingRulesState -> dist/rules/standing-rules.d.ts
-//   StateThreadFactsSlice -> dist/rules/threads.d.ts
-//   StoredStandingRule -> dist/rules/standing-rules.d.ts
-//   SyncFacts -> dist/rules/sync.d.ts
-//   SyncOptions -> dist/rules/sync.d.ts
-//   SyncRefusal -> dist/rules/sync.d.ts
-//   SyncStep -> dist/rules/sync.d.ts
-//   THREAD_AUTO_CLOSE_MS -> dist/rules/threads.d.ts
-//   THREAD_BACKGROUND_TURNS -> dist/rules/threads.d.ts
-//   THREAD_CONTINUATION_LIMIT -> dist/rules/budget.d.ts
-//   THREAD_MESSAGE_LIMIT -> dist/rules/threads.d.ts
-//   THREAD_MESSAGE_MAX_LENGTH -> dist/rules/threads.d.ts
-//   THREAD_OPEN_ASKS_LIMIT -> dist/rules/turn.d.ts
-//   THREAD_OPEN_LIMIT -> dist/rules/threads.d.ts
-//   THREAD_OVERVIEW_MAX -> dist/rules/threads.d.ts
-//   THREAD_QUEUE_LIMIT -> dist/rules/turn.d.ts
-//   THREAD_REASON_MAX_LENGTH -> dist/rules/threads.d.ts
-//   THREAD_REPORT_DEBOUNCE_MS -> dist/rules/mailbox.d.ts
-//   THREAD_REPORT_SUMMARY_MAX_LENGTH -> dist/rules/mailbox.d.ts
-//   THREAD_STATUSES -> dist/rules/threads.d.ts
-//   THREAD_TITLE_MAX_LENGTH -> dist/rules/threads.d.ts
-//   ThreadCardFact -> dist/rules/threads.d.ts
-//   ThreadCleanupIntent -> dist/rules/threads.d.ts
-//   ThreadCoalesceFacts -> dist/rules/coalesce.d.ts
-//   ThreadErrorCode -> dist/rules/threads.d.ts
-//   ThreadFacts -> dist/rules/threads.d.ts
-//   ThreadMemoryWarning -> dist/rules/threads.d.ts
-//   ThreadOverviewEntry -> dist/rules/threads.d.ts
-//   ThreadOverviewMeta -> dist/rules/threads.d.ts
-//   ThreadProviderFallback -> dist/rules/threads.d.ts
-//   ThreadQuestionFact -> dist/rules/threads.d.ts
-//   ThreadReport -> dist/rules/mailbox.d.ts
-//   ThreadRuntimeFacts -> dist/rules/threads.d.ts
-//   ThreadSession -> dist/rules/threads.d.ts
-//   ThreadSessionReset -> dist/rules/threads.d.ts
-//   ThreadStatus -> dist/rules/threads.d.ts
-//   ThreadStatusReason -> dist/rules/threads.d.ts
-//   ThreadStatusValue -> dist/rules/threads.d.ts
-//   ThreadTurnFact -> dist/rules/threads.d.ts
-//   TurnEndingState -> dist/rules/turn.d.ts
-//   TurnFailure -> dist/rules/turn.d.ts
-//   WORKERS_PER_BOT -> dist/rules/priority.d.ts
-//   activeStandingRules -> dist/rules/standing-rules.d.ts
-//   activeThreads -> dist/rules/threads.d.ts
-//   addRoutineThread -> dist/rules/thread-actions.d.ts
-//   addTurn -> dist/rules/turn.d.ts
-//   admitDeviceSlot -> dist/rules/priority.d.ts
-//   allowStoredStandingRule -> dist/rules/standing-rules.d.ts
-//   applyStandingRule -> dist/rules/standing-rules.d.ts
-//   assertCrossBotResourcePolicy -> dist/rules/context-scope.d.ts
-//   autoCloseDue -> dist/rules/thread-actions.d.ts
-//   autoCloseIdleThreads -> dist/rules/thread-actions.d.ts
-//   autonomousIntentIds -> dist/rules/priority.d.ts
-//   botStoppedSince -> dist/rules/team.d.ts
-//   cancelCardRun -> dist/rules/cards.d.ts
-//   cardCallDue -> dist/rules/cards.d.ts
-//   cardFact -> dist/rules/threads.d.ts
-//   cardRunning -> dist/rules/cards.d.ts
-//   clearMainThreadContext -> dist/rules/thread-actions.d.ts
-//   coalescePolicy -> dist/rules/coalesce.d.ts
-//   collaborationDue -> dist/rules/due.d.ts
-//   commandBots -> dist/rules/commands.d.ts
-//   commitCommand -> dist/rules/commands.d.ts
-//   compactVeto -> dist/rules/compaction.d.ts
-//   completeThreadCleanup -> dist/rules/thread-actions.d.ts
-//   confirmableActionDigest -> dist/rules/standing-rules.d.ts
-//   consumeRootReports -> dist/rules/mailbox.d.ts
-//   consumedThreadReports -> dist/rules/mailbox.d.ts
-//   defaultActionDigest -> dist/rules/standing-rules.d.ts
-//   defaultReportSummary -> dist/rules/mailbox.d.ts
-//   effectiveRootBudget -> dist/rules/budget.d.ts
-//   endCardRun -> dist/rules/cards.d.ts
-//   expireCardRuns -> dist/rules/cards.d.ts
-//   expireCards -> dist/rules/cards.d.ts
-//   expireQuestions -> dist/rules/questions.d.ts
-//   expireUnknownCards -> dist/rules/cards.d.ts
-//   flushThreadReports -> dist/rules/mailbox.d.ts
-//   flushThreadUntoldReports -> dist/rules/mailbox.d.ts
-//   forwardRefs -> dist/rules/threads.d.ts
-//   hostIntentCancelAnswer -> dist/rules/cancel.d.ts
-//   hostMessageDisposition -> dist/rules/message.d.ts
-//   inactive -> dist/rules/team.d.ts
-//   isMainThread -> dist/rules/threads.d.ts
-//   isValidActionDigest -> dist/rules/standing-rules.d.ts
-//   isValidStandingRuleTarget -> dist/rules/standing-rules.d.ts
-//   latestEndedTurn -> dist/rules/threads.d.ts
-//   latestThreadReport -> dist/rules/mailbox.d.ts
-//   mailboxDue -> dist/rules/mailbox.d.ts
-//   mainThreadId -> dist/rules/threads.d.ts
-//   matchStoredStandingRule -> dist/rules/standing-rules.d.ts
-//   openAskCountForThread -> dist/rules/turn.d.ts
-//   openBatchCountForThread -> dist/rules/turn.d.ts
-//   ownerThreadId -> dist/rules/threads.d.ts
-//   pendingThreadReports -> dist/rules/mailbox.d.ts
-//   projectPeerResources -> dist/rules/context-scope.d.ts
-//   projectRosterEntry -> dist/rules/context-scope.d.ts
-//   questionDue -> dist/rules/questions.d.ts
-//   questionFact -> dist/rules/threads.d.ts
-//   reactRefs -> dist/rules/threads.d.ts
-//   reactionMessageKey -> dist/rules/threads.d.ts
-//   readyThreadCleanups -> dist/rules/thread-actions.d.ts
-//   recordCardLaterOutcome -> dist/rules/cards.d.ts
-//   recordCardResultTurn -> dist/rules/cards.d.ts
-//   recordQuestionAnswer -> dist/rules/questions.d.ts
-//   recordThreadSession -> dist/rules/thread-actions.d.ts
-//   recordThreadTurnReport -> dist/rules/mailbox.d.ts
-//   recordUntoldTurn -> dist/rules/mailbox.d.ts
-//   releaseRootBudget -> dist/rules/budget.d.ts
-//   renameThread -> dist/rules/thread-actions.d.ts
-//   renderThreadReportSummary -> dist/rules/mailbox.d.ts
-//   reportSummarySnapshot -> dist/rules/mailbox.d.ts
-//   requireMain -> dist/rules/team.d.ts
-//   reserveRootBudget -> dist/rules/budget.d.ts
-//   revokeStoredStandingRule -> dist/rules/standing-rules.d.ts
-//   rootBudgetExhausted -> dist/rules/budget.d.ts
-//   rootBudgetOverride -> dist/rules/budget.d.ts
-//   rootBudgetPolicy -> dist/rules/budget.d.ts
-//   rootBudgetSpent -> dist/rules/budget.d.ts
-//   rootContinuationCount -> dist/rules/budget.d.ts
-//   rootHasAutonomousWorkOnThread -> dist/rules/mailbox.d.ts
-//   routineThreadId -> dist/rules/threads.d.ts
-//   sameStandingRuleTarget -> dist/rules/standing-rules.d.ts
-//   settleCardCall -> dist/rules/cards.d.ts
-//   settleCardRun -> dist/rules/cards.d.ts
-//   settleRootBudget -> dist/rules/budget.d.ts
-//   settleThreadCleanups -> dist/rules/thread-actions.d.ts
-//   shouldReportThreadTurn -> dist/rules/mailbox.d.ts
-//   stampTurnEnded -> dist/rules/turn.d.ts
-//   standingRuleKey -> dist/rules/standing-rules.d.ts
-//   startCardRun -> dist/rules/cards.d.ts
-//   stateThreadFacts -> dist/rules/threads.d.ts
-//   syncTurn -> dist/rules/sync.d.ts
-//   terminalSummaryText -> dist/rules/terminal-facts.d.ts
-//   threadMessageTurnId -> dist/rules/threads.d.ts
-//   threadOverview -> dist/rules/threads.d.ts
-//   threadQueueLoad -> dist/rules/turn.d.ts
-//   threadRemembers -> dist/rules/threads.d.ts
-//   threadReportRequest -> dist/rules/mailbox.d.ts
-//   threadReview -> dist/rules/thread-actions.d.ts
-//   threadStatus -> dist/rules/threads.d.ts
-//   turnCancelAnswer -> dist/rules/cancel.d.ts
-//   userFirst -> dist/rules/priority.d.ts
-//   validateCardClaim -> dist/rules/cards.d.ts
+//   ACTIVE_THREADS_MAX -> dist/rules/deed.d.ts
+//   APPROVAL_MS -> dist/rules/step.d.ts
+//   ASKS_MAX -> dist/rules/thread.d.ts
+//   AUTO_CLOSE_MS -> dist/rules/status.d.ts
+//   About -> dist/rules/ask.d.ts
+//   ActionKind -> dist/rules/rule.d.ts
+//   ActionOutcome -> dist/rules/card.d.ts
+//   ActionReport -> dist/rules/card.d.ts
+//   AnswerOption -> dist/rules/question.d.ts
+//   Answerer -> dist/rules/question.d.ts
+//   Answers -> dist/rules/question.d.ts
+//   Approval -> dist/rules/step.d.ts
+//   Approver -> dist/rules/step.d.ts
+//   Ask -> dist/rules/ask.d.ts
+//   Audience -> dist/rules/messaging.d.ts
+//   Authority -> dist/rules/turn.d.ts
+//   BecameOfMessage -> dist/rules/messaging.d.ts
+//   BecameOfStart -> dist/rules/routine.d.ts
+//   Block -> dist/rules/thread.d.ts
+//   Bot -> dist/rules/bot.d.ts
+//   CARD_MS -> dist/rules/step.d.ts
+//   CONTINUED_PER_ROOT -> dist/rules/deed.d.ts
+//   CONTINUED_PER_THREAD -> dist/rules/deed.d.ts
+//   Card -> dist/rules/card.d.ts
+//   CardEnd -> dist/rules/card.d.ts
+//   CardEnding -> dist/rules/card.d.ts
+//   Cleared -> dist/rules/thread.d.ts
+//   Coalesce -> dist/rules/turn.d.ts
+//   Command -> dist/rules/index.d.ts
+//   CommandOf -> dist/rules/index.d.ts
+//   Content -> dist/rules/messaging.d.ts
+//   DEFAULT_ANSWER_MAX_MS -> dist/rules/question.d.ts
+//   DEFAULT_ANSWER_MIN_MS -> dist/rules/question.d.ts
+//   DEFAULT_COALESCE -> dist/rules/turn.d.ts
+//   DEFAULT_LIMITS -> dist/rules/budget.d.ts
+//   DIRECT_OWNER -> dist/rules/messaging.d.ts
+//   DREAM_HOUR -> dist/rules/dream.d.ts
+//   DREAM_MINUTE -> dist/rules/dream.d.ts
+//   Decision -> dist/rules/decision.d.ts
+//   Deed -> dist/rules/deed.d.ts
+//   DefaultAnswer -> dist/rules/question.d.ts
+//   Delivery -> dist/rules/messaging.d.ts
+//   DeliveryShown -> dist/rules/messaging.d.ts
+//   DeliveryState -> dist/rules/messaging.d.ts
+//   Denied -> dist/rules/ask.d.ts
+//   Dream -> dist/rules/dream.d.ts
+//   DreamDue -> dist/rules/dream.d.ts
+//   DreamOccurrence -> dist/rules/dream.d.ts
+//   DreamOffered -> dist/rules/dream.d.ts
+//   DreamOutcome -> dist/rules/dream.d.ts
+//   DreamRecord -> dist/rules/dream.d.ts
+//   DreamSkip -> dist/rules/dream.d.ts
+//   DreamState -> dist/rules/dream.d.ts
+//   ERROR_MAX_CHARS -> dist/rules/card.d.ts
+//   Effect -> dist/rules/decision.d.ts
+//   Ending -> dist/rules/turn.d.ts
+//   FORWARDS_PER_TURN -> dist/rules/deed.d.ts
+//   Failure -> dist/rules/turn.d.ts
+//   Forwarded -> dist/rules/quote.d.ts
+//   Full -> dist/rules/decision.d.ts
+//   Gone -> dist/rules/card.d.ts
+//   Holder -> dist/rules/slots.d.ts
+//   IMAGES_PER_TURN -> dist/rules/turn.d.ts
+//   Idle -> dist/rules/status.d.ts
+//   LATER_MS -> dist/rules/decide.d.ts
+//   Lane -> dist/rules/thread.d.ts
+//   Last -> dist/rules/thread.d.ts
+//   Later -> dist/rules/card.d.ts
+//   Lifecycle -> dist/rules/routine.d.ts
+//   Limits -> dist/rules/budget.d.ts
+//   Live -> dist/rules/status.d.ts
+//   Lost -> dist/rules/card.d.ts
+//   MESSAGES_PER_ROOT -> dist/rules/deed.d.ts
+//   Message -> dist/rules/turn.d.ts
+//   Mode -> dist/rules/bot.d.ts
+//   NOTHING_LIVE -> dist/rules/status.d.ts
+//   NamedContent -> dist/rules/messaging.d.ts
+//   Need -> dist/rules/status.d.ts
+//   NewAsk -> dist/rules/ask.d.ts
+//   Night -> dist/rules/dream.d.ts
+//   NightStart -> dist/rules/dream.d.ts
+//   Nightly -> dist/rules/dream.d.ts
+//   NoRoute -> dist/rules/messaging.d.ts
+//   NotRun -> dist/rules/card.d.ts
+//   OPENED_PER_ROOT -> dist/rules/deed.d.ts
+//   OPEN_ROUTINES_MAX -> dist/rules/routine.d.ts
+//   Offer -> dist/rules/card.d.ts
+//   OnCard -> dist/rules/card.d.ts
+//   OnQuestion -> dist/rules/question.d.ts
+//   OpenRoutines -> dist/rules/routine.d.ts
+//   OpenState -> dist/rules/thread.d.ts
+//   Origin -> dist/rules/thread.d.ts
+//   Outcome -> dist/rules/index.d.ts
+//   PROMPT_MAX_CHARS -> dist/rules/routine.d.ts
+//   PassedNight -> dist/rules/dream.d.ts
+//   PassedStart -> dist/rules/routine.d.ts
+//   Plan -> dist/rules/thread.d.ts
+//   PlannedStart -> dist/rules/routine.d.ts
+//   Prompt -> dist/rules/routine.d.ts
+//   Proposal -> dist/rules/card.d.ts
+//   ProviderAvailability -> dist/rules/index.d.ts
+//   QUEUE_MAX -> dist/rules/thread.d.ts
+//   Question -> dist/rules/question.d.ts
+//   QuestionEnd -> dist/rules/question.d.ts
+//   QuestionEnding -> dist/rules/question.d.ts
+//   Queued -> dist/rules/thread.d.ts
+//   Quota -> dist/rules/turn.d.ts
+//   QuotaNow -> dist/rules/status.d.ts
+//   Quote -> dist/rules/quote.d.ts
+//   QuotedWords -> dist/rules/quote.d.ts
+//   REACTIONS_PER_MESSAGE -> dist/rules/deed.d.ts
+//   REACTIONS_PER_TURN -> dist/rules/deed.d.ts
+//   RECEIPT_KEEP_MS -> dist/rules/retention.d.ts
+//   REPORT_MS -> dist/rules/report.d.ts
+//   REVIEW_AFTER_MS -> dist/rules/status.d.ts
+//   Reach -> dist/rules/deed.d.ts
+//   Reacted -> dist/rules/deed.d.ts
+//   Reactions -> dist/rules/deed.d.ts
+//   Receipt -> dist/rules/retention.d.ts
+//   ReceiptAnswer -> dist/rules/retention.d.ts
+//   Received -> dist/rules/messaging.d.ts
+//   Refusal -> dist/rules/decision.d.ts
+//   Refused -> dist/rules/decision.d.ts
+//   Replaced -> dist/rules/thread.d.ts
+//   Reply -> dist/rules/decision.d.ts
+//   Reports -> dist/rules/report.d.ts
+//   Request -> dist/rules/index.d.ts
+//   Reset -> dist/rules/thread.d.ts
+//   Review -> dist/rules/status.d.ts
+//   ReviewChoice -> dist/rules/index.d.ts
+//   Room -> dist/rules/slots.d.ts
+//   Root -> dist/rules/budget.d.ts
+//   Route -> dist/rules/messaging.d.ts
+//   Routine -> dist/rules/routine.d.ts
+//   RoutineDue -> dist/rules/routine.d.ts
+//   RoutineEdit -> dist/rules/routine.d.ts
+//   Row -> dist/rules/decision.d.ts
+//   RowTypes -> dist/rules/decision.d.ts
+//   Rule -> dist/rules/rule.d.ts
+//   RunReport -> dist/rules/index.d.ts
+//   Running -> dist/rules/thread.d.ts
+//   SLOTS_FOR_MAIN -> dist/rules/slots.d.ts
+//   STRANGERS_KEPT_MS -> dist/rules/messaging.d.ts
+//   STRANGERS_MAX -> dist/rules/messaging.d.ts
+//   Scope -> dist/rules/rule.d.ts
+//   SendEnd -> dist/rules/messaging.d.ts
+//   SendFailure -> dist/rules/messaging.d.ts
+//   Sender -> dist/rules/messaging.d.ts
+//   SessionSlot -> dist/rules/thread.d.ts
+//   Setup -> dist/rules/thread.d.ts
+//   Shelf -> dist/rules/thread.d.ts
+//   SignIn -> dist/rules/thread.d.ts
+//   Slots -> dist/rules/slots.d.ts
+//   SlotsOf -> dist/rules/slots.d.ts
+//   Source -> dist/rules/turn.d.ts
+//   Spent -> dist/rules/budget.d.ts
+//   Standing -> dist/rules/bot.d.ts
+//   Status -> dist/rules/status.d.ts
+//   Step -> dist/rules/step.d.ts
+//   Strangers -> dist/rules/messaging.d.ts
+//   TITLE_MAX_CHARS -> dist/rules/thread.d.ts
+//   Target -> dist/rules/rule.d.ts
+//   Thread -> dist/rules/thread.d.ts
+//   ThreadState -> dist/rules/thread.d.ts
+//   Title -> dist/rules/thread.d.ts
+//   Turn -> dist/rules/turn.d.ts
+//   TurnCancelResult -> dist/rules/decision.d.ts
+//   TurnConclusion -> dist/rules/decision.d.ts
+//   TurnEnd -> dist/rules/turn.d.ts
+//   UnfitError -> dist/rules/decision.d.ts
+//   Unheard -> dist/rules/messaging.d.ts
+//   Untold -> dist/rules/report.d.ts
+//   Usage -> dist/rules/budget.d.ts
+//   Verdict -> dist/rules/card.d.ts
+//   WORKERS_PER_BOT -> dist/rules/slots.d.ts
+//   WaitsFor -> dist/rules/messaging.d.ts
+//   Wanted -> dist/rules/ask.d.ts
+//   Way -> dist/rules/messaging.d.ts
+//   WhyNot -> dist/rules/ask.d.ts
+//   WhyNotSent -> dist/rules/messaging.d.ts
+//   WhyReplaced -> dist/rules/thread.d.ts
+//   arrivedAs -> dist/rules/messaging.d.ts
+//   asksOf -> dist/rules/thread.d.ts
+//   canBeReplaced -> dist/rules/messaging.d.ts
+//   cardDueAt -> dist/rules/thread.d.ts
+//   closesAt -> dist/rules/status.d.ts
+//   connectionOf -> dist/rules/rule.d.ts
+//   contentsOf -> dist/rules/messaging.d.ts
+//   decide -> dist/rules/decide.d.ts
+//   decideOnce -> dist/rules/decide.d.ts
+//   defaultOf -> dist/rules/ask.d.ts
+//   deliverAgain -> dist/rules/messaging.d.ts
+//   deliverInstead -> dist/rules/messaging.d.ts
+//   deliveryShown -> dist/rules/messaging.d.ts
+//   disableDream -> dist/rules/dream.d.ts
+//   dreamCursor -> dist/rules/dream.d.ts
+//   dreamDue -> dist/rules/dream.d.ts
+//   dreamKey -> dist/rules/dream.d.ts
+//   dreamPassed -> dist/rules/dream.d.ts
+//   dreamRecord -> dist/rules/dream.d.ts
+//   dreamRefused -> dist/rules/dream.d.ts
+//   echoed -> dist/rules/messaging.d.ts
+//   editRoutine -> dist/rules/routine.d.ts
+//   enableDream -> dist/rules/dream.d.ts
+//   forgetReceipt -> dist/rules/retention.d.ts
+//   forgetStrangersAt -> dist/rules/messaging.d.ts
+//   freeSlot -> dist/rules/slots.d.ts
+//   fullFor -> dist/rules/slots.d.ts
+//   isActive -> dist/rules/status.d.ts
+//   isAllowed -> dist/rules/rule.d.ts
+//   isDream -> dist/rules/turn.d.ts
+//   isDue -> dist/rules/messaging.d.ts
+//   isExhausted -> dist/rules/budget.d.ts
+//   isMain -> dist/rules/thread.d.ts
+//   isOnRoute -> dist/rules/messaging.d.ts
+//   isOpen -> dist/rules/thread.d.ts
+//   isPending -> dist/rules/ask.d.ts
+//   isSettled -> dist/rules/messaging.d.ts
+//   isUnread -> dist/rules/status.d.ts
+//   joinableTurn -> dist/rules/thread.d.ts
+//   mayCloseAt -> dist/rules/status.d.ts
+//   messageAuthority -> dist/rules/turn.d.ts
+//   movedAt -> dist/rules/thread.d.ts
+//   newDelivery -> dist/rules/messaging.d.ts
+//   newRoutine -> dist/rules/routine.d.ts
+//   newSlots -> dist/rules/slots.d.ts
+//   nextDreamAt -> dist/rules/dream.d.ts
+//   nextTurn -> dist/rules/thread.d.ts
+//   nightOf -> dist/rules/dream.d.ts
+//   noDream -> dist/rules/dream.d.ts
+//   noRoutines -> dist/rules/routine.d.ts
+//   noStrangers -> dist/rules/messaging.d.ts
+//   questionDueAt -> dist/rules/thread.d.ts
+//   queueOf -> dist/rules/thread.d.ts
+//   receiptTurn -> dist/rules/retention.d.ts
+//   recentStrangers -> dist/rules/messaging.d.ts
+//   refusalText -> dist/rules/decision.d.ts
+//   refusedOccurrence -> dist/rules/dream.d.ts
+//   remembers -> dist/rules/thread.d.ts
+//   reviewOf -> dist/rules/status.d.ts
+//   routeClosed -> dist/rules/messaging.d.ts
+//   routineDue -> dist/rules/routine.d.ts
+//   routinePassed -> dist/rules/routine.d.ts
+//   routineRefused -> dist/rules/routine.d.ts
+//   sendEnded -> dist/rules/messaging.d.ts
+//   sendUnclear -> dist/rules/messaging.d.ts
+//   sendingUntil -> dist/rules/messaging.d.ts
+//   slotsKey -> dist/rules/slots.d.ts
+//   spentBy -> dist/rules/budget.d.ts
+//   stepEndsAt -> dist/rules/step.d.ts
+//   takeSlot -> dist/rules/slots.d.ts
+//   takesNews -> dist/rules/report.d.ts
+//   threadStatus -> dist/rules/status.d.ts
+//   titleOfPrompt -> dist/rules/routine.d.ts
+//   toAnswers -> dist/rules/question.d.ts
+//   toCoalesce -> dist/rules/turn.d.ts
+//   toLimits -> dist/rules/budget.d.ts
+//   toPrompt -> dist/rules/routine.d.ts
+//   toTitle -> dist/rules/thread.d.ts
+//   turnImages -> dist/rules/turn.d.ts
+//   unheardBecause -> dist/rules/messaging.d.ts
+//   untoldRoots -> dist/rules/thread.d.ts
+//   waitsUntil -> dist/rules/messaging.d.ts
+//   wayOut -> dist/rules/messaging.d.ts
+//   withRoutine -> dist/rules/routine.d.ts
+//   withStranger -> dist/rules/messaging.d.ts
+//   withoutRoutine -> dist/rules/routine.d.ts
 // entry @byok-sdk/bot-collaboration/testing
-//   CardCallSubject -> dist/commit-vectors.test-support.d.ts
-//   CardSubject -> dist/commit-vectors.test-support.d.ts
-//   CoalesceSubject -> dist/commit-vectors.test-support.d.ts
-//   CommitSubject -> dist/commit-vectors.test-support.d.ts
-//   DeliverySubject -> dist/delivery-vectors.test-support.d.ts
-//   FINAL_BODY -> dist/delivery-vectors.test-support.d.ts
-//   HomeCalls -> dist/commit-vectors.test-support.d.ts
-//   HomeSubject -> dist/commit-vectors.test-support.d.ts
-//   OccurrenceRow -> dist/routine-vectors.test-support.d.ts
-//   RETENTION_NOW -> dist/retention-vectors.test-support.d.ts
-//   RetentionSubject -> dist/retention-vectors.test-support.d.ts
-//   RoutineSubject -> dist/routine-vectors.test-support.d.ts
-//   SYNC_OPTIONS -> dist/commit-vectors.test-support.d.ts
-//   SeedTeam -> dist/commit-vectors.test-support.d.ts
-//   SyncIntentRecord -> dist/commit-vectors.test-support.d.ts
-//   SyncSubject -> dist/commit-vectors.test-support.d.ts
-//   VECTOR_NOW -> dist/commit-vectors.test-support.d.ts
-//   VectorCardStart -> dist/commit-vectors.test-support.d.ts
-//   VectorMatchers -> dist/vector-test-api.d.ts
-//   VectorTestApi -> dist/vector-test-api.d.ts
-//   cardCallVectors -> dist/commit-vectors.test-support.d.ts
-//   cardVectors -> dist/commit-vectors.test-support.d.ts
-//   coalesceVectors -> dist/commit-vectors.test-support.d.ts
-//   commitVectors -> dist/commit-vectors.test-support.d.ts
-//   deliveryVectors -> dist/delivery-vectors.test-support.d.ts
-//   homeVectors -> dist/commit-vectors.test-support.d.ts
-//   policy -> dist/k4-fixtures.test-support.d.ts
-//   replyToken -> dist/delivery-vectors.test-support.d.ts
-//   retentionVectors -> dist/retention-vectors.test-support.d.ts
-//   routineVectors -> dist/routine-vectors.test-support.d.ts
-//   seedCollaboration -> dist/commit-vectors.test-support.d.ts
-//   syncVectors -> dist/commit-vectors.test-support.d.ts
-//   template -> dist/k4-fixtures.test-support.d.ts
-//   threadLifecycleVectors -> dist/thread-lifecycle-vectors.test-support.d.ts
-// entry @byok-sdk/bot-collaboration/testing/host
-//   LTestHost -> dist/l-test-host.test-support.d.ts
-//   ResultStubAdapter -> dist/l-test-host.test-support.d.ts
-//   ResultStubSession -> dist/l-test-host.test-support.d.ts
-//   openLTestHost -> dist/l-test-host.test-support.d.ts
-// ==== @byok-sdk/bot-collaboration dist/adapter-steps.d.ts ====
-import type { RoutineCommands } from '@byok-sdk/host';
-import { type CoalescePolicy } from './coalesce.js';
-import { type IntentConclusions } from './delivery-routing.js';
-import type { Publish } from './rules/turn.js';
-import type { CollaborationState } from './model.js';
-import type { CommandPorts } from './rules/commands.js';
-export declare class IntentOutcomeError extends Error {
-    readonly key: string;
-    readonly code: 'unknown_intent' | 'handler_failed' | 'outcome_failed';
-    constructor(key: string, code: 'unknown_intent' | 'handler_failed' | 'outcome_failed', message: string);
-}
-// support
-type OutcomePorts = NonNullable<CommandPorts['outcome']>;
-export declare function routeTerminal(state: CollaborationState, key: string, handler: string | undefined): {
-    kind: 'host_intent';
-    handler: string;
-} | {
-    kind: 'dream';
-} | {
-    kind: 'bot_turn';
-};
-export declare function runHostIntentHandler(key: string, name: string, run: (() => unknown) | undefined): void;
-export declare function outcomeFailure(key: string, cause: unknown): IntentOutcomeError;
-export declare function botOutcomePorts({ taskId, routines, manage, resolveProvider, rootBudget }: {
-    taskId: string;
-    routines: RoutineCommands;
-    manage: OutcomePorts['manage'];
-    resolveProvider?: OutcomePorts['resolveProvider'];
-    rootBudget?: OutcomePorts['rootBudget'];
-}): OutcomePorts;
-export declare function syncHead(state: CollaborationState, coalesce: CoalescePolicy | undefined, now: number, emit: Publish): boolean;
-export declare function syncTail(state: CollaborationState, conclusions: IntentConclusions | undefined, now: number, emit: Publish): void;
-// ==== @byok-sdk/bot-collaboration dist/channel.d.ts ====
-export interface Principal {
-    id: string;
-    kind: 'human' | 'bot';
-}
-export interface Conversation {
-    kind: 'direct' | 'group';
-    id: string;
-}
-export interface ReplyRoute {
-    kind: 'reply';
-    channel: string;
-    inboundId: string;
-    token: string;
-    expiresAt: number;
-}
-export interface PushRoute {
-    kind: 'push';
-    id: string;
-    conversation: Conversation;
-    channel: string;
-    target: string;
-    optedInBy: string;
-    optedInAt: number;
-    revokedAt?: number;
-}
-export type DeliveryState = 'staged' | 'pending' | 'sending' | 'accepted' | 'rejected' | 'unknown';
-export interface ThreadNeedsYouNotice {
-    readonly threadId: string;
-    readonly title: string;
-    readonly reason: string;
-    readonly link: string;
-}
-export interface Delivery {
-    id: string;
-    taskId: string;
-    turnId: string;
-    messageId: string;
-    body: string;
-    conversation: Conversation;
-    channel: string;
-    route: {
-        kind: 'reply';
-        inboundId: string;
-    } | {
-        kind: 'push';
-        pushRouteId: string;
-    };
-    state: DeliveryState;
-    attempts: number;
-    nextAttemptAt?: number;
-    platformMessageId?: string;
-    code?: string;
-    resendOf?: string;
-    supersededBy?: string;
-    nextReadbackAt?: number;
-    notice?: ThreadNeedsYouNotice;
-}
-export interface ChannelPort {
-    send(input: {
-        deliveryId: string;
-        route: ReplyRoute | PushRoute;
-        body: string;
-    }, signal: AbortSignal): Promise<{
-        result: 'accepted';
-        platformMessageId: string;
-    } | {
-        result: 'rejected';
-        code: string;
-        retryable: boolean;
-        retryAfterMs?: number;
-    }>;
-    readback?(deliveryId: string): Promise<'accepted' | 'absent' | 'unsupported'>;
-}
-export interface ChannelOptions {
-    port: ChannelPort;
-    self?: Record<string, readonly string[]>;
-    sendTimeoutMs?: number;
-    threadLink?: (threadId: string) => string;
-}
-// support
-export type PrincipalArg = [principal?: Principal];
-export interface InboundMessage {
-    channel: string;
-    platformMessageId: string;
-    conversation: Conversation;
-    sender?: Principal;
-    text: string;
-    replyRoute?: ReplyRoute;
-    deliveryId?: string;
-    receivedAt?: number;
-}
-export type InboundClass = 'unverified_sender' | 'echo' | 'bot_audit' | 'owner_input' | 'not_owner' | 'group_unsupported';
-export declare function verified(sender: Principal | undefined): sender is Principal;
-export declare function isOwner(principal: Principal, owner: string): boolean;
-export declare function classifyInbound(message: InboundMessage, owner: string, self?: Record<string, readonly string[]>): InboundClass;
-export declare function inboundKey(message: InboundMessage): string;
-// ==== @byok-sdk/bot-collaboration dist/coalesce.d.ts ====
-import { type CollaborationState } from './model.js';
-import * as rules from './rules/coalesce.js';
-export { type CoalescePolicy, type InputFields } from './rules/coalesce.js';
-export declare function admitUserInput(state: CollaborationState, input: rules.InputFields, policy: rules.CoalescePolicy | undefined, now: number, options?: {
-    readonly coalesce?: false;
-}): string;
-// ==== @byok-sdk/bot-collaboration dist/commit-vectors.test-support.d.ts ====
-import type { VectorTestApi } from './vector-test-api.js';
-import type { CollaborationState } from './model.js';
-import { type CommitRequest, type CommitResult } from './rules/commit.js';
-import type { Command } from './rules/commands.js';
-import { type CardSettle, type CardSettleResult } from './rules/cards.js';
-import type { CardStart } from './commit.js';
-import { type SyncOptions, type SyncStep } from './rules/sync.js';
-import { type Conclusion, type Json } from './rules/turn.js';
-import type { CoalescePolicy } from './rules/coalesce.js';
-import { type HomeReadback } from './team.js';
-import type { HomeOperation } from './team-model.js';
-export interface CommitSubject {
-    readonly scope: string;
-    commit(request: CommitRequest<Command>): CommitResult | Promise<CommitResult>;
-    stored(): string | Promise<string>;
-    state(): CollaborationState | Promise<CollaborationState>;
-}
-export declare const VECTOR_NOW = 1000;
-export type SeedTeam = 'local' | 'external';
-export declare function seedCollaboration(state: CollaborationState, team?: SeedTeam): void;
-export declare function commitVectors({ describe, it, expect }: VectorTestApi, name: string, open: (team?: SeedTeam) => CommitSubject | Promise<CommitSubject>): void;
-export interface SyncSubject extends CommitSubject {
-    change(edit: (state: CollaborationState) => void): void | Promise<void>;
-    sync(): void | Promise<void>;
-    intent(turnId: string): SyncIntentRecord | undefined | Promise<SyncIntentRecord | undefined>;
-    concludeIntent(turnId: string, conclusion: Conclusion): void | Promise<void>;
-    projection(id: string): Json[] | Promise<Json[]>;
-}
-export type SyncIntentRecord = Extract<SyncStep<unknown>, {
-    kind: 'freeze';
-}>['input'];
-export declare const SYNC_OPTIONS: SyncOptions<never>;
-export declare function syncVectors({ describe, it, expect }: VectorTestApi, name: string, open: () => SyncSubject | Promise<SyncSubject>, providerSummaries?: SyncOptions<never>['providerSummaries']): void;
-export interface CoalesceSubject extends Omit<SyncSubject, 'sync'> {
-    sync(now: number): void | Promise<void>;
-}
-export declare function coalesceVectors({ describe, it, expect }: VectorTestApi, name: string, open: (policy?: CoalescePolicy) => CoalesceSubject | Promise<CoalesceSubject>): void;
-export interface CardSubject extends Omit<SyncSubject, 'sync'> {
-    sync(now: number): void | Promise<void>;
-}
-export declare function cardVectors({ describe, it, expect }: VectorTestApi, name: string, open: () => CardSubject | Promise<CardSubject>): void;
-export type VectorCardStart = (card: CardStart) => void | Promise<void>;
-export interface CardCallSubject extends CardSubject {
-    startCards(start: VectorCardStart, now: number): Promise<void>;
-    settleCard(cardId: string, outcome: CardSettle, now: number): Promise<CardSettleResult>;
-}
-export declare function cardCallVectors({ describe, it, expect }: VectorTestApi, name: string, open: () => CardCallSubject | Promise<CardCallSubject>): void;
-export interface HomeCalls {
-    read(request: HomeOperation['request']): Promise<HomeReadback | undefined>;
-    enqueue(request: HomeOperation['request']): Promise<unknown>;
-}
-export interface HomeSubject extends SyncSubject {
-    flushHomes(now: number, calls: HomeCalls): void | Promise<void>;
-}
-export declare function homeVectors({ describe, it, expect }: VectorTestApi, name: string, open: () => HomeSubject | Promise<HomeSubject>): void;
-// ==== @byok-sdk/bot-collaboration dist/commit.d.ts ====
-import { type Json, type LedgerState } from '@byok-sdk/host';
-import type { HostLedger } from '@byok-sdk/host/node';
-import { type Turn } from './model.js';
-import { type Command, type CommandPorts } from './rules/commands.js';
-import { type CardSettle } from './rules/cards.js';
-import type { CommitRequest, CommitResult } from './rules/commit.js';
-import { type RetentionInput, type RetentionLimits, type RetentionResult } from './retention.js';
-export { CommitConflict, revisionOf, type CommitRequest, type CommitResult, type Disposition, type OutboxIntent } from './rules/commit.js';
-export type { Command, CommandPorts } from './rules/commands.js';
-export declare function commitInLedger(ledger: HostLedger, request: CommitRequest<Command>, ports: (s: LedgerState) => CommandPorts): CommitResult;
-export declare function retainInLedger(ledger: HostLedger, input: RetentionInput, limits: RetentionLimits): RetentionResult;
-export declare function supersedeWaitingRoutine(s: LedgerState, turn: Turn, now: number, publish?: (key: string, value: Json) => void): boolean;
-export interface CardStart {
+//   PlatformBehavior -> dist/messaging/platform-contract.d.ts
+//   PlatformCase -> dist/messaging/platform-contract.d.ts
+//   PlatformFixture -> dist/messaging/platform-contract.d.ts
+//   platformContract -> dist/messaging/platform-contract.d.ts
+// ==== @byok-sdk/bot-collaboration dist/content/index.d.ts ====
+export type { Account, Model } from './message.js';
+export type { DraftChoices, OutcomeOffer } from './outcome.js';
+export { DEFAULT_OUTCOME_OFFER, DRAFT_CHOICE_VALUES_MAX, checkDraft } from './outcome.js';
+export { OfferError } from './schema.js';
+// ==== @byok-sdk/bot-collaboration dist/content/message.d.ts ====
+export interface Model {
     readonly id: string;
-    readonly action: string;
-    readonly draft: Json;
-    readonly deadlineAt: number;
+    readonly note: string | null;
 }
-export interface Find {
+export interface Account {
+    readonly action: string;
     readonly id: string;
-    readonly action: string;
-    readonly draft: Json;
+    readonly label: string;
 }
-export interface CardConnector {
-    start(card: CardStart, signal: AbortSignal): Promise<void> | void;
-    find?(card: Find, signal: AbortSignal): Promise<CardSettle | undefined> | CardSettle | undefined;
+// ==== @byok-sdk/bot-collaboration dist/content/outcome.d.ts ====
+export declare const DRAFT_CHOICE_VALUES_MAX = 16;
+export type DraftChoices = Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
+export interface OutcomeOffer {
+    readonly actions: readonly string[] | null;
+    readonly timeZones: readonly string[];
+    readonly confirmable: readonly string[] | null;
+    readonly draftChoices: DraftChoices;
 }
-// ==== @byok-sdk/bot-collaboration dist/compaction.d.ts ====
-import type { HostLedgerOptions } from '@byok-sdk/host/node';
-export declare const botLedgerOptions: Readonly<HostLedgerOptions>;
-// ==== @byok-sdk/bot-collaboration dist/delivery-routing.d.ts ====
-import type { Conclusion } from '@byok-sdk/host';
-import type { CollaborationState, Turn } from './model.js';
-import { type Conversation, type Delivery, type InboundMessage, type PushRoute, type ReplyRoute } from './channel.js';
-export interface IntentConclusions {
-    readonly intents: Readonly<Record<string, {
-        readonly conclusion?: Conclusion;
-    }>>;
+export declare const DEFAULT_OUTCOME_OFFER: OutcomeOffer;
+export declare function checkDraft(action: string, inputSchema: string): void;
+// ==== @byok-sdk/bot-collaboration dist/content/schema.d.ts ====
+export declare class OfferError extends Error {
+    constructor(message: string);
 }
-// support
-interface StoredInbound {
-    id: string;
-    conversation: Conversation;
-    channel: string;
-    sequence: number;
-    root?: string;
-    filtered?: string;
-    reply?: Omit<ReplyRoute, 'token'> & {
-        token?: string;
-    };
-    projectedDisposition?: 'filtered' | 'answered' | 'cancelled' | 'failed';
-}
-// support
-export interface ChannelState {
-    inbounds: Record<string, StoredInbound>;
-    pushRoutes: Record<string, PushRoute>;
-    deliveries: Record<string, Delivery>;
-}
-export declare function rememberInbound(state: CollaborationState, message: InboundMessage, root: string): void;
-export declare function enablePush(state: CollaborationState, conversation: Conversation, channel: string, target: string, owner: string, now: number): PushRoute;
-export declare function revokePush(state: CollaborationState, id: string, now: number): void;
-export declare function queueNeedsYouNotice(ledger: IntentConclusions, state: CollaborationState, turn: Turn, taskId: string, reason: string, now: number, threadLink?: (threadId: string) => string): Delivery | undefined;
-export declare function queueDelivery(ledger: IntentConclusions, state: CollaborationState, turn: Turn, taskId: string, messageId: string, body: string, now: number, staged?: boolean, threadLink?: (threadId: string) => string): Delivery | undefined;
-export declare function promoteStaged(state: CollaborationState, taskId: string): string[];
-export declare function withholdTaskStaged(state: CollaborationState, taskId: string): void;
-export declare function deliveryRoute(state: CollaborationState, row: Delivery, now: number): ReplyRoute | PushRoute | undefined;
-export declare function refuseRoute(state: CollaborationState, row: Delivery): void;
-export declare function cleanReplyTokens(ledger: IntentConclusions, state: CollaborationState, now: number): void;
-export declare function resendUnknown(state: CollaborationState, id: string, now: number): Delivery;
-export declare function echoCandidates(state: CollaborationState, message: InboundMessage): Delivery[];
-// ==== @byok-sdk/bot-collaboration dist/delivery-superseded.d.ts ====
-import type { Delivery } from './channel.js';
-export declare function supersededDeliveryIds(deliveries: Readonly<Record<string, Delivery>>): Set<string>;
-// ==== @byok-sdk/bot-collaboration dist/delivery-vectors.test-support.d.ts ====
-import type { VectorTestApi } from './vector-test-api.js';
-import type { Json } from '@byok-sdk/host';
-import { type ChannelPort, type Delivery } from './channel.js';
-import type { CollaborationState } from './model.js';
-export interface DeliverySubject {
-    now(): number;
-    drain(): Promise<void>;
-    advance(ms: number): Promise<void>;
-    publish(key: string, options?: {
-        replyMs?: number | null;
-    }): Promise<void>;
-    holdNextSend(): {
-        release(): Promise<void>;
-    };
-    holdNextReadback(): {
-        release(): Promise<void>;
-    };
-    enablePush(target: string): Promise<string>;
-    revokePush(routeId: string): Promise<void>;
-    echo(deliveryId: string, platformMessageId: string): Promise<void>;
-    resend(deliveryId: string): Promise<string>;
-    crashOnNextSend(): void;
-    readonly recoveryMs: number;
-    deliveries(): Delivery[] | Promise<Delivery[]>;
-    projections(): Array<{
-        id: string;
-        value: Json;
-    }> | Promise<Array<{
-        id: string;
-        value: Json;
-    }>>;
-    state(): CollaborationState | Promise<CollaborationState>;
-    stored(): string | Promise<string>;
-}
-export declare const FINAL_BODY = "Final answer";
-export declare const replyToken: (key: string) => string;
-export declare function deliveryVectors({ describe, it, expect }: VectorTestApi, name: string, open: (port: ChannelPort) => Promise<DeliverySubject>): void;
-// ==== @byok-sdk/bot-collaboration dist/delivery.d.ts ====
-import type { ChannelPort, Delivery } from './channel.js';
-// support
-type SendResult = Awaited<ReturnType<ChannelPort['send']>>;
-// support
-type ReadbackResult = Awaited<ReturnType<NonNullable<ChannelPort['readback']>>>;
-export { supersededDeliveryIds } from './delivery-superseded.js';
-export declare function startDelivery(row: Delivery, now: number): boolean;
-export declare function settleDelivery(row: Delivery, attempt: number, result: SendResult, now: number): void;
-export declare function unknownDelivery(row: Delivery, attempt: number, code: string): void;
-export declare function recoverDelivery(row: Delivery): void;
-export declare function readbackDelivery(row: Delivery, attempt: number, result: ReadbackResult, now: number): void;
-export declare function acceptDeliveryEcho(row: Delivery, platformMessageId: string): boolean;
-// ==== @byok-sdk/bot-collaboration dist/dream-wire.d.ts ====
-import type { HandoffPack } from './handoff-pack.js';
-export interface DreamWindow {
-    readonly fromMs: number;
-    readonly toMs: number;
-}
-export interface DreamBudget {
-    readonly maxDurationMs: number;
-}
-// support
-export interface DreamInstructionInput {
-    readonly history: HandoffPack;
-    readonly window: DreamWindow;
-    readonly budget: DreamBudget;
-}
-export declare function buildDreamInstruction(input: DreamInstructionInput): string;
 // ==== @byok-sdk/bot-collaboration dist/dream.d.ts ====
-import { type ExecutionTemplate, type HostOccurrenceRun, type LedgerState } from '@byok-sdk/host';
-import { type CollaborationState } from './model.js';
-import { type ContextTurn } from './rules/context.js';
-export declare const DEFAULT_DREAM_MAX_DURATION_MS = 900000;
-export declare const DREAM_WAIT_MS = 3600000;
-export interface DreamingOptions {
-    timeZone?: string;
-    models?: readonly string[];
-    maxDurationMs?: number;
-    nativeSessions?: boolean;
-}
-// support
-export interface DreamPolicy {
-    timeZone?: string;
-    models: readonly string[];
-    maxDurationMs: number;
-    nativeSessions: boolean;
-}
-export declare function dreamPolicy(options: DreamingOptions | false | undefined): DreamPolicy | undefined;
-export type DreamSkip = 'superseded' | 'dreaming_off' | 'bot_archived' | 'bot_suspended' | 'device_unavailable' | 'bot_not_ready' | 'no_new_turns' | 'model_unavailable' | 'history_unavailable';
-export interface DreamRecord {
-    occurrenceKey: string;
-    at: number;
-    outcome: 'skipped' | 'succeeded' | 'failed' | 'declined' | 'cancelled' | 'expired' | 'superseded';
-    reason?: DreamSkip | 'intent_compacted' | 'user_input';
-    template?: string;
-    fallback?: boolean;
-    deferredTurns?: number;
-}
-export interface DreamBot {
-    since: number;
-    throughTurn?: string;
-    last?: DreamRecord;
-    userInputCancels?: number;
-}
-export interface OpenDream {
-    botId: string;
-    windowEnd: number;
-    template?: string;
-    fallback?: boolean;
-    throughTurn?: string;
-    deferredTurns?: number;
-}
-export interface DreamState {
-    bots: Record<string, DreamBot>;
-    open: Record<string, OpenDream>;
-}
-export declare function dreamIntentIds(state: CollaborationState): string[];
-export declare function dreamYield(state: CollaborationState, intentKey: string): 'user_input' | undefined;
-export declare function dreamHolds(s: LedgerState): Map<string, number>;
-export declare function recordDream(state: CollaborationState, run: HostOccurrenceRun, now: number): void;
-export declare function reconcileDreamRoutines(s: LedgerState, policy: DreamPolicy | undefined, models: Readonly<Record<string, ExecutionTemplate>>, now: number): void;
-export declare function checkDreamInstruction(instructionMaxBytes: number): void;
-export interface DreamSync {
-    tenant: string;
-    policy: DreamPolicy | undefined;
-    models: Readonly<Record<string, ExecutionTemplate>>;
-    instructionMaxBytes: number;
-    now: number;
-    refused(botId: string): boolean;
-    history?: ReadonlyMap<string, readonly ContextTurn[] | null> | undefined;
-    historyMode: boolean;
-}
-export declare function syncDreams(s: LedgerState, sync: DreamSync): boolean;
-// ==== @byok-sdk/bot-collaboration dist/handoff-pack.d.ts ====
-// support
-export type HandoffJson = null | boolean | number | string | readonly HandoffJson[] | {
-    readonly [key: string]: HandoffJson;
-};
-// support
-export interface HandoffLine {
-    readonly speaker: string;
-    readonly text: string;
-}
-// support
-export interface HandoffTurn {
-    readonly lines: readonly HandoffLine[];
-    readonly meta?: HandoffJson;
-}
-// support
-export interface HandoffPackBudgets {
-    readonly recentBytes: number;
-    readonly earlyBytes: number;
-    readonly totalBytes: number;
-}
-// support
-export interface HandoffPack {
-    readonly omittedTurns: number;
-    readonly earlier: readonly HandoffTurn[];
-    readonly recent: readonly HandoffTurn[];
-}
-export declare function buildHandoffPack(turns: readonly HandoffTurn[], budgets: HandoffPackBudgets): HandoffPack;
-// ==== @byok-sdk/bot-collaboration dist/home-projections.d.ts ====
-import type { ByokServer } from '@byok-sdk/host/node';
-// support
-export type HomeServer = Partial<Pick<ByokServer, 'enqueueAgentHomeProjection' | 'readAgentHomeProjection'>>;
-// ==== @byok-sdk/bot-collaboration dist/host-kit.d.ts ====
-import { type BotHistoryState, type ContextTurn, type InstructionLimits } from './rules/context.js';
-import { type CheckedOffer, type ContextRoutine, type ContextState, type ProviderSummary } from './rules/schema.js';
-import type { Json, Turn } from './rules/turn.js';
-import type { ThreadOverviewMeta } from './rules/threads.js';
-import type { CrossBotResourcePolicy } from './rules/context-scope.js';
-export interface BotTurnInstructionOptions<R extends ContextRoutine = ContextRoutine> {
-    state: ContextState & BotHistoryState;
-    turn: Turn;
-    limits: InstructionLimits;
-    models: readonly string[];
-    providers?: readonly string[];
-    providerSummaries?: readonly ProviderSummary[];
-    threadOverviewMeta?: Readonly<Record<string, ThreadOverviewMeta>>;
-    routines?: readonly R[];
-    injected?: readonly ContextTurn[];
-    offer?: CheckedOffer;
-    crossBotResourcePolicy?: CrossBotResourcePolicy;
-    hostInstruction?: string;
-    extraContext?: Readonly<Record<string, Json>>;
-}
-export declare function botTurnInstruction<R extends ContextRoutine>(options: BotTurnInstructionOptions<R>): {
-    instruction: string;
-};
-export type { InstructionLimits } from './rules/context.js';
-export { HostIntentError } from './rules/cancel.js';
-export { forwardTurnId, ThreadError, turnReactionRefs } from './rules/threads.js';
-export { IntentOutcomeError } from './adapter-steps.js';
-export { RetentionRefused, retainRoots } from './retention.js';
-export type { RetentionFacts, RetentionInput, RetentionRefusedCode, RetentionLimits, RetentionResult, RetentionStore } from './retention.js';
-export { refuseRetired, retiredIdentity, RetiredIdentityError, type AdmittedIds, type RetiredNamespace } from './rules/commands.js';
-export type { TurnCancelResult } from './rules/cancel.js';
-export type { MessageDisposition } from './rules/message.js';
-export { contextTurns, historyRowFromTurn, type ContextTurn } from './rules/context.js';
-export { classifyInbound, inboundKey } from './channel.js';
-export type { ChannelOptions, ChannelPort, Conversation, Delivery, DeliveryState, InboundClass, InboundMessage, Principal, PushRoute, ReplyRoute, ThreadNeedsYouNotice } from './channel.js';
-export { DEFAULT_INSTRUCTION_MAX_BYTES, minimumInstructionBytes } from './rules/context.js';
-export { COORDINATOR_SYSTEM_PROMPT, EXECUTOR_SYSTEM_PROMPT, SYSTEM_PROMPT, SYSTEM_PROMPT_MAX, applyDraftChoices, confirmableSpecOf, contextPack, outcomeOffer, outcomeSchema, runDeadlineOf, turnRole, DEFAULT_CONTEXT_MAX_BYTES, DEFAULT_CONTEXT_TURN_LIMIT, DEFAULT_HANDOFF_BUDGETS, DRAFT_CHOICE_MAX_LENGTH, DRAFT_CHOICE_VALUES_MAX } from './schema.js';
-export type { CheckedOffer, ConfirmableSpec, CoordinatorContext, DraftChoices, MainAction, OutcomeOffer, PromptRole, ProviderSummary, TurnAction, TurnRole } from './schema.js';
-export type { Card, CardConfirmer, CollaborationState, InputBatch, MessageRef, Outcome, PendingCard, SealReason, StandingRulesState, StoredStandingRule, Thread, ThreadOrigin, Turn, TurnSource, UserInput, } from './model.js';
-export { activeStandingRules, allowStoredStandingRule, confirmableActionDigest, defaultActionDigest, matchStoredStandingRule, NO_ACCOUNT_TARGET, PROPOSE_RULE_ACTION, revokeStoredStandingRule, sameStandingRuleTarget, standingRuleKey, type MatchStandingRule, type ProposeRuleDraft, type StandingRuleScope, type StandingRuleTarget } from './rules/standing-rules.js';
-export { renderThreadReportSummary } from './rules/mailbox.js';
-export { botCollaborationRowCodec, k8RowPlaces, k8RowWake } from './row-codec.js';
-export * from './row-store/index.js';
-export { threadFacts } from './thread-status.js';
-export { BOT_DREAM, BOT_ROUTINE, botRoutines } from './routines.js';
-export { DEFAULT_DREAM_MAX_DURATION_MS, DREAM_WAIT_MS, type DreamBot, type DreamingOptions, type DreamRecord, type DreamSkip, type DreamState, type OpenDream } from './dream.js';
-export { type CardConnector, type CardStart, CommitConflict, type Find, commitInLedger, retainInLedger, revisionOf, supersedeWaitingRoutine, } from './commit.js';
-export type { Command, CommandPorts, CommitRequest, CommitResult, Disposition, OutboxIntent } from './commit.js';
-export type { BotRoutine, BotRoutineInput, RoutineSummary } from './routines.js';
-export type { BotProfile, TeamState } from './team-model.js';
-export { TEAM_NOTE_LIMIT } from './team.js';
-export { DEFAULT_AUTONOMY, autonomyOf, wouldDoRows, type Autonomy, type WouldDo, type WouldDoAction } from './rules/autonomy.js';
-export { inboundDisposition, inboundDispositions, type InboundDisposition, type InboundRow, type InboundState } from './rules/inbound.js';
-export { DEVICE_CONCURRENCY, SLOTS_FOR_MAIN, WORKERS_PER_BOT } from './rules/priority.js';
-export { DeviceModeError, type DeviceTopology, type SwitchWork } from './topology.js';
-export { SWITCH_EXPORT_VERSION, SWITCH_SECTIONS, SwitchExportError, sealSwitchExport, switchAttempts, verifySwitchExport, type ArchivedRecord, type ExecutionRecord, type IntentRecord, type MessageReceipt, type OccurrenceRecord, type OutboxRecord, type RoutineRecord, type SwitchContent, type SwitchDevice, type SwitchExport, type SwitchExportRefusal, type SwitchManifest, type SwitchSection, type TombstoneRecord } from './migration.js';
-export { DeviceSwitchingError, SwitchExportedError, SwitchImportedError, type SwitchReceipt } from './migration.js';
-export { botOutcomePorts, outcomeFailure, routeTerminal, runHostIntentHandler, syncHead, syncTail } from './adapter-steps.js';
-export { isOwner, verified } from './channel.js';
-export { admitUserInput } from './coalesce.js';
-export { acceptDeliveryEcho, readbackDelivery, recoverDelivery, settleDelivery, startDelivery, supersededDeliveryIds, unknownDelivery } from './delivery.js';
-export { cleanReplyTokens, deliveryRoute, echoCandidates, enablePush, promoteStaged, queueDelivery, queueNeedsYouNotice, refuseRoute, rememberInbound, resendUnknown, revokePush, withholdTaskStaged, type IntentConclusions } from './delivery-routing.js';
-export { checkDreamInstruction, dreamHolds, dreamIntentIds, dreamPolicy, dreamYield, reconcileDreamRoutines, recordDream, syncDreams, type DreamSync } from './dream.js';
-export { exportMarkOf, type SwitchExportMark, type SwitchHeader } from './migration.js';
-export { stateOf } from './model.js';
-export { concludeRoutineTurn, createDefinition, endable, owned, resealDefinition, ROUTINE_LATE_AFTER_MS, ROUTINE_WAIT_MS, routineCalendar, routineOccurrence, routineTurn, sealedDefinition, sealedTemplate, SealedRoutineVersionError, updateDefinition, type SealedRoutineAction } from './routines.js';
-export { sealLedger } from './switch.js';
-export { applyHomeTerminal, applyManagement, applyModels, checkHomeReadback, failHomeFlush, homeEnqueued, homeHead, homeRequests, planHomeRetry, updateBot, writeSnapshotBot, type BotProfileUpdate, type HomeReadback } from './team.js';
-export { clearFreshReaderSession, executionStartedAt, failureOfTerminal, memoryWarningOfTerminal, retryDeclinedResume, retryOnAnotherAccount, usageOfExecution } from './rules/terminal-facts.js';
-export { turnForIntent, turnIntentKey } from './rules/turn.js';
-export { assignThreadProviders, availableProviderModels, availableProviders, boundThreadProvider, resolveTurnExecution, runtimeIdOf, selectThreadProviders, threadChoices, type BotProviderRuntimeAccess, type ThreadProviderSelection } from './providers.js';
-export { threadHead } from './thread-scheduling.js';
-// ==== @byok-sdk/bot-collaboration dist/host.d.ts ====
-import { type AgentRef, type UpdateRoutineAction } from '@byok-sdk/wire';
-import type { HandoffPackBudgets } from './handoff-pack.js';
-import type { CreateByokServerOptions } from '@byok-sdk/host';
-import type { ByokServer } from '@byok-sdk/host/node';
-import type { DueWake } from '@byok-sdk/store';
-import type { Intent, IntentInput } from '@byok-sdk/host';
-import { type ExecutionServer, HostExecutionCore, type HostOptions, type MessageTransaction, type OutcomeTransaction } from '@byok-sdk/host/node';
-import type { HostJobHandler, Routine } from '@byok-sdk/host';
-import { type Conclusion } from '@byok-sdk/host';
-import { type CompactionResult, HostLedger } from '@byok-sdk/host/node';
-import type { Json } from '@byok-sdk/host';
-import { type CollaborationState, type MessageRef, type PendingCard, type Thread, type ThreadCleanupIntent } from './model.js';
-import { type ThreadRuntimeFacts, type ThreadStatus } from './rules/threads.js';
-import { type ConfirmableSpec, type ContextTurn, type DraftChoices, type OutcomeOffer } from './schema.js';
-import { type RootBudgetPolicy } from './rules/budget.js';
-import type { IntentCancelResult, TurnCancelResult } from './rules/cancel.js';
-import type { OutcomePorts } from './rules/outcome.js';
-import { type MatchStandingRule, type StandingRuleScope, type StandingRuleTarget, type StoredStandingRule } from './rules/standing-rules.js';
-import { type MessageDisposition } from './rules/message.js';
-import { type CardConnector } from './commit.js';
-import type { CardSettle, CardSettleResult } from './rules/cards.js';
-import { type RetentionInput, type RetentionResult } from './retention.js';
-import { type RoutineSummary } from './routines.js';
-import { type DreamingOptions } from './dream.js';
-import { type Autonomy, type WouldDo } from './rules/autonomy.js';
-import { type TeamSnapshot } from './rules/team.js';
-import { type HomeServer } from './home-projections.js';
-import { type DeviceTopology, type SwitchWork } from './topology.js';
-import { type SwitchExport } from './migration.js';
-import { type CoalescePolicy, type InputFields } from './coalesce.js';
-import { type ChannelOptions, type Conversation, type InboundClass, type InboundMessage, type PrincipalArg } from './channel.js';
-import { type BotExecutionTemplate, type BotRuntimeAccess, type ProviderConfiguration } from './providers.js';
-import type { InboundDisposition } from './rules/inbound.js';
-export interface BotOptions {
-    botId: string;
-    execution: BotExecutionTemplate;
-    now?: () => number;
-    owner?: string;
-    channel?: ChannelOptions;
-    models?: Record<string, BotExecutionTemplate>;
-    providers?: ProviderConfiguration;
-    runtime?: BotRuntimeAccess;
-    resourceFolders?: (botId: string) => readonly {
-        readonly path: string;
-        readonly access: 'read' | 'write';
-    }[];
-    connector: CardConnector & Pick<OutcomePorts, 'needsPrepare'> & {
-        validateDraft?: (action: string, draft: Json, botId?: string, openCards?: readonly {
-            readonly id: string;
-            readonly botId: string;
-            readonly action: string;
-            readonly draft: Json;
-        }[]) => string | undefined;
-        prepareCard?: (card: PendingCard, signal: AbortSignal) => Promise<{
-            readonly ok: true;
-        } | {
-            readonly ok: false;
-            readonly reason: string;
-        }>;
-    };
-    connectorStartTimeoutMs?: number;
-    cardPrepareTimeoutMs?: number;
-    contextMaxBytes?: number;
-    contextTurnLimit?: number;
-    handoff?: HandoffPackBudgets;
-    instructionMaxBytes?: number;
-    coalesce?: Partial<CoalescePolicy>;
-    hostJobs?: Readonly<Record<string, HostJobHandler>>;
-    hostIntents?: Readonly<Record<string, HostIntentHandler>>;
-    hostIntentMessages?: Readonly<Record<string, HostIntentMessageHandler>>;
-    dreaming?: DreamingOptions | false;
-    reconcileMs?: number;
-    onOutbox?: HostOptions['onOutbox'];
-    history?: (input: {
-        botId: string;
-        threadId: string | null;
-        turnId: string;
-    }) => Promise<readonly ContextTurn[]>;
-    historyTimeoutMs?: number;
-    team?: 'external';
-    persona?: 'external';
-    outcome?: OutcomeOffer;
-    draftChoices?: (botId: string) => DraftChoices;
-    confirmableForBot?: (botId: string, base: readonly ConfirmableSpec[]) => readonly ConfirmableSpec[];
-    contextSections?: (botId: string) => Readonly<Record<string, Json>> | undefined;
-    extraInstruction?: (botId: string) => string | undefined;
-    deviceConcurrency?: number;
-    rootBudget?: RootBudgetPolicy;
-    matchStandingRule?: MatchStandingRule;
-    checkExportForSwitch?: () => string | undefined;
-}
-// support
-export type HostIntentHandler = (document: unknown, transaction: OutcomeTransaction) => void;
-// support
-export type HostIntentMessageHandler = (input: AgentMessageInput, transaction: MessageTransaction) => MessageDisposition;
-// support
-export type HostIntentCancelResult = IntentCancelResult<Conclusion> & {
-    wakePending?: true;
-    drainError?: unknown;
-};
-export type MessageServer = {
-    tasks: Partial<Pick<ByokServer['tasks'], 'agentMessage' | 'get'>>;
-};
-export type AgentMessageInput = Parameters<NonNullable<CreateByokServerOptions['agentMessage']>['consume']>[0];
-export declare class BotCollaboration {
-    readonly server: ExecutionServer & HomeServer & MessageServer & Partial<Pick<ByokServer, 'machines'>>;
-    readonly ledger: HostLedger;
-    private readonly options;
-    readonly core: HostExecutionCore;
-    private chain;
-    private timer?;
-    private closed;
-    private passQueued;
-    private readonly now;
-    private readonly connectorStartTimeoutMs;
-    private readonly runs;
-    private readonly deliveryTimeoutMs;
-    private readonly historyTimeoutMs;
-    private readonly contextMaxBytes;
-    private readonly contextTurnLimit;
-    private readonly handoff;
-    private readonly dreaming;
-    private readonly instructionMaxBytes;
-    private readonly promptBound;
-    private readonly deviceConcurrency;
-    private rootBudget;
-    private readonly coalesce?;
-    private offer;
-    private readonly owner;
-    private unread;
-    private readonly hostIntentHandlers;
-    private readonly hostIntentMessageHandlers;
-    private readonly intentFailures;
-    private readonly auditedFailures;
-    private readonly pendingTurnCancels;
-    private readonly sessionPins;
-    private approvals;
-    constructor(server: ExecutionServer & HomeServer & MessageServer & Partial<Pick<ByokServer, 'machines'>>, ledger: HostLedger, options: BotOptions);
-    private models;
-    private checkHostInstructions;
-    setModels(models: Readonly<Record<string, BotExecutionTemplate>>): Promise<void>;
-    setProviderConfiguration(configuration: ProviderConfiguration, ...by: PrincipalArg): Promise<void>;
-    clearProviderExhaustion(deviceId: string, provider: string, ...by: PrincipalArg): Promise<void>;
-    readonly resolveOfferOptions: (offer: {
-        readonly taskId: string;
-        readonly agentRef: AgentRef;
-    }) => {
-        readonly resourceFolders?: readonly {
-            readonly path: string;
-            readonly access: 'read' | 'write';
-        }[];
-    } | undefined;
-    private providersFor;
-    private selectProviders;
-    setOffer(offer: OutcomeOffer): Promise<void>;
-    setRootBudget(policy: RootBudgetPolicy): Promise<void>;
-    setRootLimit(root: string, policy: RootBudgetPolicy | null): Promise<void>;
-    rootBudgetSpent(root: string): {
-        durationMs: number;
-        tokens: number;
-        settledDurationMs: number;
-        settledTokens: number;
-    };
-    private writeRootBudget;
-    private checkedOffer;
-    snapshot(): CollaborationState;
-    private write;
-    private exclusive;
-    input(key: string, input: string | Pick<InputFields, 'request' | 'images'>, target: {
-        threadId: string;
-        authority?: 'bot';
-        coalesce?: false;
-        rootBudget?: RootBudgetPolicy;
-    }, ...by: PrincipalArg): Promise<string>;
-    mainThreadId(botId?: string): string;
-    threads(botId?: string): Thread[];
-    threadProviders(botId: string): string[];
-    openThread(botId: string, input: {
-        requestId: string;
-        title: string;
-        provider?: string;
-    }, ...by: PrincipalArg): Promise<string>;
-    closeThread(threadId: string, ...by: PrincipalArg): Promise<void>;
-    reviewThread(threadId: string, endSeq: number, action: 'close' | 'park' | 'later' | 'resume', ...by: PrincipalArg): Promise<boolean>;
-    reopenThread(threadId: string, ...by: PrincipalArg): Promise<void>;
-    renameThread(threadId: string, title: string, ...by: PrincipalArg): Promise<void>;
-    readyThreadCleanups(): ThreadCleanupIntent[];
-    completeThreadCleanup(cleanupId: string): Promise<boolean>;
-    markThreadViewed(threadId: string, ...by: PrincipalArg): Promise<number>;
-    markThreadViewed(threadId: string, options: {
-        readonly turnId?: string;
-    }, ...by: PrincipalArg): Promise<number>;
-    clearContext(botId?: string, ...by: PrincipalArg): Promise<void>;
-    forward(ref: MessageRef, target: {
-        botId: string;
-        threadId: string;
-        note?: string;
-        body?: string;
-        rootBudget?: RootBudgetPolicy;
-        requestId?: string;
-    }, ...by: PrincipalArg): Promise<string>;
-    threadStatus(threadId: string, viewer?: string, runtime?: ThreadRuntimeFacts): ThreadStatus;
-    inputRoot(key: string, target: {
-        threadId: string;
-    }): string | undefined;
-    receive(message: InboundMessage): Promise<{
-        kind: InboundClass;
-        id?: string;
-    }>;
-    enablePushRoute(conversation: Conversation, channel: string, target: string, ...by: PrincipalArg): Promise<string>;
-    revokePushRoute(id: string, ...by: PrincipalArg): Promise<void>;
-    resendDelivery(id: string, ...by: PrincipalArg): Promise<string>;
-    private audit;
-    private verifiedOnly;
-    private ownerOnly;
-    private applyOutcome;
-    private effectiveOfferForBot;
-    private resolveCardContract;
-    private commitBotOutcome;
-    private reportIntentFailures;
-    enqueueHostIntent(input: IntentInput, handler: string): Promise<Intent>;
-    cancelHostIntent(key: string, ...by: PrincipalArg): Promise<HostIntentCancelResult>;
-    cancelHostIntents(keys: readonly string[], ...by: PrincipalArg): Promise<(IntentCancelResult<Conclusion> & {
-        result: 'cancelled' | 'already_settled';
-        conclusion: Conclusion;
-    })[]>;
-    failStuckIntent(key: string, ...by: PrincipalArg): Promise<void>;
-    private deliverPort;
-    private commitOwner;
-    private commitKeyless;
-    private commitCallback;
-    consumeMessage(input: AgentMessageInput): Promise<{
-        outcome: 'accepted' | 'refused';
-        reasonCode?: string;
-    }>;
-    private schedulePass;
-    private applyMessage;
-    private admitsThreadSubmit;
-    private admitsDeviceSlot;
-    private deliverTurnCancels;
-    personaReady(botId: string, revision: string): Promise<void>;
-    retryPersona(botId: string): Promise<void>;
-    applyTeam(snapshot: TeamSnapshot): Promise<void>;
-    setMainBot(botId: string, mainBot: boolean): Promise<void>;
-    autonomy(botId: string): Autonomy;
-    wouldDoRecords(botId?: string): WouldDo[];
-    inboundDispositions(): InboundDisposition[];
-    setBotAutonomy(botId: string, autonomy: Autonomy, ...by: PrincipalArg): Promise<void>;
-    askFromTask(task: {
-        taskId: string;
-        turnId: string;
-        botId: string;
-        threadId: string;
-    }, reason: string): Promise<boolean>;
-    answer(id: string, answer: string, ...by: PrincipalArg): Promise<void>;
-    decide(id: string, decision: 'confirmed' | 'rejected', ...by: PrincipalArg): Promise<void>;
-    decide(id: string, decision: 'confirmed' | 'rejected', options: {
-        readonly always?: boolean;
-    }, ...by: PrincipalArg): Promise<void>;
-    standingRules(owner?: string): StoredStandingRule[];
-    allowRule(input: {
-        readonly scope: StandingRuleScope;
-        readonly action: string;
-        readonly actionDigest?: string;
-        readonly target?: StandingRuleTarget;
-    }, ...by: PrincipalArg): Promise<StoredStandingRule>;
-    revokeRule(ruleId: string, ...by: PrincipalArg): Promise<boolean>;
-    routines(botId?: string): RoutineSummary[];
-    nextDream(botId: string): number | undefined;
-    setRoutineLifecycle(botId: string, id: string, value: Routine['lifecycle'], ...by: PrincipalArg): Promise<void>;
-    endRoutine(id: string): Promise<void>;
-    updateRoutine(botId: string, action: UpdateRoutineAction, ...by: PrincipalArg): Promise<void>;
-    private routineRows;
-    readonly consume: (wake: DueWake, signal: AbortSignal) => Promise<void>;
-    drain(): Promise<void>;
-    cancelTurn(id: string, ...by: PrincipalArg): Promise<TurnCancelResult & {
-        wakePending?: true;
-        drainError?: unknown;
-    }>;
-    private cancelOneTurn;
-    topology(deviceId: string): DeviceTopology;
-    freezeForSwitch(deviceId: string, expectedRevision: number): Promise<DeviceTopology>;
-    drainForSwitch(deviceId: string, { cancel }?: {
-        cancel?: boolean;
-    }): Promise<SwitchWork>;
-    exportForSwitch(devices: {
-        deviceId: string;
-        expectedRevision: number;
-    }[], exportedAt?: number): Promise<SwitchExport>;
-    commitSwitch(deviceId: string, expectedRevision: number, receipt: string): Promise<DeviceTopology>;
-    abortSwitch(deviceId: string, expectedRevision: number): Promise<DeviceTopology & {
-        wakePending?: true;
-        drainError?: unknown;
-    }>;
-    retain(input: RetentionInput): Promise<RetentionResult>;
-    retainSettled(options?: {
-        now?: number;
-        retentionMs?: number;
-    }): Promise<RetentionResult>;
-    compact(options?: {
-        now?: number;
-        tombstoneRetentionMs?: number;
-    }): Promise<CompactionResult>;
-    recover(): Promise<void>;
-    private schedulerFacts;
-    private mayFreeze;
-    private observeThreadTerminal;
-    private refreshApprovals;
-    private refreshQuota;
-    private pinThreadSessions;
-    private sync;
-    private flushCards;
-    private reapRuns;
-    private startCard;
-    settleCard(cardId: string, outcome: CardSettle): Promise<CardSettleResult>;
-    cancelCard(cardId: string, ...by: PrincipalArg): Promise<void>;
-    private flushDeliveries;
-    private syncWithHistory;
-    private readHistory;
-    private process;
-    private pass;
-    private armTimer;
-    close(): Promise<void>;
-}
-// ==== @byok-sdk/bot-collaboration dist/inbound.d.ts ====
-import { type CollaborationState } from './model.js';
-import type { Json } from './rules/turn.js';
-export declare function projectInboundDispositions(state: CollaborationState, emit: (id: string, value: Json) => void, options?: {
-    readonly skipProjected?: boolean;
-}): void;
-// ==== @byok-sdk/bot-collaboration dist/index.d.ts ====
-export { IntentOutcomeError, botOutcomePorts, outcomeFailure, routeTerminal, runHostIntentHandler, syncHead, syncTail, } from './adapter-steps.js';
-export { classifyInbound, inboundKey, isOwner, verified } from './channel.js';
-export type { ChannelPort, Delivery, InboundClass, InboundMessage, Principal, PushRoute, ReplyRoute, } from './channel.js';
-export { admitUserInput } from './coalesce.js';
-export { retainInLedger, supersedeWaitingRoutine } from './commit.js';
-export type { CardConnector, CardStart, Find } from './commit.js';
-export { botLedgerOptions } from './compaction.js';
-export { cleanReplyTokens, deliveryRoute, echoCandidates, enablePush, promoteStaged, queueDelivery, queueNeedsYouNotice, refuseRoute, rememberInbound, resendUnknown, revokePush, withholdTaskStaged, } from './delivery-routing.js';
-export type { IntentConclusions } from './delivery-routing.js';
-export { supersededDeliveryIds } from './delivery-superseded.js';
-export { acceptDeliveryEcho, readbackDelivery, recoverDelivery, settleDelivery, startDelivery, unknownDelivery, } from './delivery.js';
-export { buildDreamInstruction } from './dream-wire.js';
-export type { DreamBudget, DreamWindow } from './dream-wire.js';
-export { checkDreamInstruction, dreamHolds, dreamIntentIds, dreamPolicy, dreamYield, reconcileDreamRoutines, recordDream, syncDreams, } from './dream.js';
-export type { DreamRecord, DreamSync, DreamingOptions } from './dream.js';
-export { buildHandoffPack } from './handoff-pack.js';
-export { projectInboundDispositions } from './inbound.js';
-export { DeviceSwitchingError, SWITCH_EXPORT_VERSION, SwitchExportError, SwitchExportedError, SwitchImportedError, exportMarkOf, sealSwitchExport, verifySwitchExport, } from './migration.js';
-export type { ArchivedRecord, ExecutionRecord, IntentRecord, OccurrenceRecord, OutboxRecord, RoutineRecord, SwitchContent, SwitchExport, SwitchExportMark, SwitchExportRefusal, SwitchHeader, SwitchReceipt, TombstoneRecord, } from './migration.js';
-export { MODEL_CAPABILITIES, MODEL_FAMILIES, MODEL_RELATIVE_COSTS, MODEL_RELATIVE_SPEEDS, MODEL_TIERS, QUOTA_ACCOUNTS, mergeModelProfileBase, } from './model-profile-merge.js';
-export type { ClassifiedModelProfile, EffectiveModelProfile, ModelCapability, ModelClassification, ModelFamily, ModelProfileOverlay, ModelRelativeCost, ModelRelativeSpeed, ModelRoute, ModelTier, ProfileFieldSource, QuotaAccount, SourcedValue, UnclassifiedModelProfile, } from './model-profile-merge.js';
-export { stateOf } from './model.js';
-export type { CollaborationState } from './model.js';
-export { assignThreadProviders, availableProviders, boundThreadProvider, resolveTurnExecution, runtimeIdOf, selectThreadProviders, } from './providers.js';
-export type { BotExecutionTemplate, BotProviderRuntimeAccess, BotProviderSettings, BotRuntimeAccess, ProviderConfiguration, ProviderSettings, ThreadModelPick, ThreadProviderSelection, } from './providers.js';
-export { RetentionRefused, retainRoots } from './retention.js';
-export type { RetentionInput, RetentionLimits, RetentionResult, RetentionStore } from './retention.js';
-export { BOT_DREAM, BOT_ROUTINE, ROUTINE_LATE_AFTER_MS, ROUTINE_WAIT_MS, SealedRoutineVersionError, botRoutines, concludeRoutineTurn, createDefinition, endable, owned, resealDefinition, routineCalendar, routineOccurrence, routineTurn, sealedDefinition, sealedTemplate, updateDefinition, } from './routines.js';
-export type { BotRoutine, BotRoutineInput, RoutineSummary, SealedRoutineAction } from './routines.js';
-export { botCollaborationRowCodec, k8RowPlaces, k8RowWake } from './row-codec.js';
-export { BotRowStore } from './row-store/store.js';
-export type { BotRowStoreOptions, Deed, NewAsk, Offer } from './row-store/store.js';
-export { ERROR_MAX_CHARS, FORWARDS_PER_TURN, MESSAGES_PER_ROOT, OPENED_PER_ROOT } from './row-store/types.js';
-export type { Approver, CardEnd, CardEnding, CardRow, Effect, Ending, Failure, Holder, Kind, Lane, Last, Later, Lifecycle, Limits, Lost, Mode, NotRun, Origin, Question, QuestionEnd, Reactions, Receipt, Root, Row, Rule, RunSetup, Slots, Standing, ThreadRow, TurnEnd, TurnRow, } from './row-store/types.js';
-export { TeamModeError, teamSnapshot } from './rules/team.js';
-export type { TeamModeCode, TeamSnapshot, TeamSnapshotBot } from './rules/team.js';
-export { applyHomeTerminal, applyManagement, applyModels, checkHomeReadback, failHomeFlush, homeEnqueued, homeHead, homeRequests, planHomeRetry, updateBot, writeSnapshotBot, } from './team.js';
-export type { HomeReadback } from './team.js';
-export { threadHead } from './thread-scheduling.js';
-export { threadFacts } from './thread-status.js';
-// ==== @byok-sdk/bot-collaboration dist/k4-fixtures.test-support.d.ts ====
-import type { AgentEgressPolicy } from '@byok-sdk/wire';
-import type { ExecutionTemplate } from '@byok-sdk/host';
-export declare const policy: AgentEgressPolicy;
-export declare function template(deviceId: string, agentId?: string): ExecutionTemplate;
-// ==== @byok-sdk/bot-collaboration dist/l-test-host.test-support.d.ts ====
-import { type DeviceCredentialBackend } from '@byok-sdk/platform';
-import { type RuntimeAdapter, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeDetectResult, type RuntimeEnvironment, type RuntimeOperationStartInput, type Session } from '@byok-sdk/runtime';
-import type { CreateByokServerOptions } from '@byok-sdk/host';
-import type { DueWake } from '@byok-sdk/store';
-import { HostLedger, type HostLedgerOptions } from '@byok-sdk/host/node';
-// support
-type Event = Session['events'] extends AsyncIterable<infer E> ? E : never;
-export declare class ResultStubSession implements Session {
-    private readonly input;
-    constructor(input: RuntimeOperationStartInput);
-    readonly sessionRef: `${string}-${string}-${string}-${string}-${string}`;
-    interrupted: boolean;
-    closed: boolean;
-    steered: number;
-    followedUp: number;
-    private readonly resultAbort;
-    private readonly finishing;
-    private closing;
-    private pending;
-    private failure;
-    private wake;
-    readonly events: AsyncIterable<Event>;
-    emit(event: Event): void;
-    finish(document: unknown, submit?: boolean, text?: string): Promise<void>;
-    fail(): void;
-    steer(): Promise<void>;
-    followUp(): Promise<void>;
-    interrupt(): Promise<void>;
-    evidence(): {
-        decodeDropped: number;
-        unmappedFrames: number;
-        syntheticToolResults: number;
-    };
-    close(): Promise<void>;
-}
-export declare class ResultStubAdapter implements RuntimeAdapter {
-    readonly descriptor: import("@byok-sdk/runtime").RuntimeAdapterDescriptor;
-    readonly sessions: Map<string, ResultStubSession>;
-    readonly starts: RuntimeOperationStartInput[];
-    rejectNext: boolean;
-    runtimeEnvironment(): Promise<RuntimeEnvironment>;
-    detect(): Promise<RuntimeDetectResult>;
-    prepare(_input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult>;
-}
-export declare function openLTestHost(options: {
-    deviceCredentials: DeviceCredentialBackend;
-    consume: (wake: DueWake, signal: AbortSignal) => Promise<void>;
-    ledgerOptions?: HostLedgerOptions;
-    adapter?: ResultStubAdapter;
-    agentMessage?: CreateByokServerOptions['agentMessage'];
-}): Promise<{
-    root: string;
-    ledgerPath: string;
-    server: import("@byok-sdk/host/node").ByokServer;
-    ledger: HostLedger;
-    deviceId: string;
-    adapter: ResultStubAdapter;
-    close(): Promise<void>;
-}>;
-export type LTestHost = Awaited<ReturnType<typeof openLTestHost>>;
-// ==== @byok-sdk/bot-collaboration dist/migration.d.ts ====
-import { type Conclusion, type Intent, type Json, type Occurrence, type RetryPolicy, type Routine, type RoutineDefinition } from '@byok-sdk/host';
-import type { CollaborationState } from './model.js';
-export declare const SWITCH_EXPORT_VERSION = 6;
-export declare const SWITCH_SECTIONS: readonly ['collaboration', 'archived', 'intents', 'routines', 'occurrences', 'outbox', 'tombstones'];
-export type SwitchSection = typeof SWITCH_SECTIONS[number];
-export interface SwitchDevice {
-    deviceId: string;
-    frozenRevision: number;
-}
-export interface ArchivedRecord {
-    namespace: string;
-    id: string;
-    body: Json;
-    expiresAt?: number;
-}
-export interface MessageReceipt {
-    messageId: string;
-    contentHash: string;
-}
-export interface ExecutionRecord {
-    submission: 'uncertain' | 'delivered';
-    started: boolean;
-    attempt: Json;
-    terminal: Json;
-    messageReceipt?: MessageReceipt;
-}
-export interface IntentRecord {
-    key: string;
-    source: 'user' | 'bot' | 'routine';
-    handler?: string;
-    ordinal: number;
-    taskId: string;
-    generation: number;
-    input: Json;
-    waitUntil: number;
-    retry: RetryPolicy;
-    submission: 'reserved' | 'uncertain' | 'delivered';
-    started: boolean;
-    attempt?: Json;
-    terminal?: Json;
-    messageReceipt?: MessageReceipt;
-    earlierExecutions: ExecutionRecord[];
-    preparationError?: string;
-    memoryBlocked?: NonNullable<Intent['memoryBlocked']>;
-    cancelReason?: 'expired' | 'cancelled';
-    retryUntil?: number;
-    conclusion: Conclusion;
-}
-export interface RoutineRecord {
-    id: string;
-    ordinal: number;
-    definition: RoutineDefinition;
-    pending?: RoutineDefinition;
-    lifecycle: Routine['lifecycle'];
-    status: Routine['status'];
-    nextAt: number | null;
-    calendarErrors?: NonNullable<Routine['calendarErrors']>;
-    scheduleRetryAt?: number;
-    scheduleRetryCount?: number;
-    lastError?: NonNullable<Routine['lastError']>;
-}
-export interface OccurrenceRecord {
-    key: string;
-    ordinal: number;
-    routineId: string;
-    definitionVersion: number;
-    trigger: Occurrence['trigger'];
-    recordedAt: number;
-    nextAt: number | null;
-    job: {
-        attempts: number;
-        summary?: Json;
-    } | null;
-    executionSuperseded: boolean;
-    conclusion?: Conclusion;
-    slotReplayCount?: number;
-}
-export interface OutboxRecord {
-    kind: 'host-job';
-    occurrenceKey: string;
-}
-export interface TombstoneRecord {
-    kind: 'intent' | 'row' | 'slot' | 'application';
-    digest: string;
-    expiresAt?: number;
-}
-export interface SwitchContent {
-    version: typeof SWITCH_EXPORT_VERSION;
-    source: 'L' | 'H';
-    domain: string;
-    devices: SwitchDevice[];
-    exportedAt: number;
-    collaboration: CollaborationState;
-    archived: ArchivedRecord[];
-    intents: IntentRecord[];
-    routines: RoutineRecord[];
-    occurrences: OccurrenceRecord[];
-    outbox: OutboxRecord[];
-    tombstones: TombstoneRecord[];
-}
-export interface SwitchManifest {
-    counts: Record<SwitchSection, number>;
-    digests: Record<SwitchSection, string>;
-    digest: string;
-}
-export interface SwitchExport extends SwitchContent {
-    manifest: SwitchManifest;
-}
-export declare function switchAttempts(intent: Pick<IntentRecord, 'submission' | 'generation'> | undefined): number;
-export type SwitchExportRefusal = 'invalid' | 'unsorted' | 'duplicate' | 'reference' | 'receipt_mismatch' | 'owner_record' | 'device_missing' | 'open_work' | 'home_sent' | 'projection_pending' | 'card_call' | 'execution_routine' | 'manifest';
-export declare class SwitchExportError extends Error {
-    readonly reason: SwitchExportRefusal;
-    readonly code: 'switch_export_refused';
-    constructor(reason: SwitchExportRefusal, message: string);
-}
-export declare function sealSwitchExport(content: SwitchContent): SwitchExport;
-export declare function verifySwitchExport(document: SwitchExport): SwitchManifest;
-export type SwitchHeader = Pick<SwitchContent, 'source' | 'domain' | 'devices' | 'exportedAt'>;
-export interface SwitchReceipt {
-    digest: string;
-    devices: string[];
-}
-export interface SwitchExportMark {
-    digest: string;
-    exportedAt: number;
-    devices: SwitchDevice[];
-}
-export declare class SwitchExportedError extends Error {
-    readonly digest: string;
-    readonly code: 'switch_exported';
-    constructor(digest: string);
-}
-export declare class SwitchImportedError extends Error {
-    readonly digest: string;
-    readonly code: 'switch_imported';
-    constructor(digest: string);
-}
-export declare class DeviceSwitchingError extends Error {
-    readonly deviceId: string;
-    readonly target: 'L' | 'H';
-    readonly revision: number;
-    readonly code = "device_switching";
-    constructor(deviceId: string, target: 'L' | 'H', revision: number);
-}
-export declare function exportMarkOf(value: unknown): SwitchExportMark;
-// ==== @byok-sdk/bot-collaboration dist/model-profile-merge.d.ts ====
-import type { RuntimeId } from '@byok-sdk/wire';
-import type { ReasoningEffort } from '@byok-sdk/wire';
-export declare const MODEL_FAMILIES: readonly ["anthropic", "google", "openai", "zhipu", "deepseek"];
-export type ModelFamily = (typeof MODEL_FAMILIES)[number];
-export declare const QUOTA_ACCOUNTS: readonly ["claude", "chatgpt", "agy_gemini", "agy_other", "antigravity_acp", "api_key"];
-export type QuotaAccount = (typeof QUOTA_ACCOUNTS)[number];
-export declare const MODEL_TIERS: readonly ["fast", "deep"];
-export type ModelTier = (typeof MODEL_TIERS)[number];
-export declare const MODEL_CAPABILITIES: readonly ["coding", "frontend", "vision", "long_context", "reasoning", "tool_reliability"];
-export type ModelCapability = (typeof MODEL_CAPABILITIES)[number];
-export declare const MODEL_RELATIVE_SPEEDS: readonly ["fast", "medium", "slow"];
-export type ModelRelativeSpeed = (typeof MODEL_RELATIVE_SPEEDS)[number];
-export declare const MODEL_RELATIVE_COSTS: readonly ["low", "medium", "high"];
-export type ModelRelativeCost = (typeof MODEL_RELATIVE_COSTS)[number];
-export interface ModelRoute {
-    readonly runtimeId: RuntimeId;
-    readonly model: string;
-    readonly effort?: ReasoningEffort;
-}
-export type ProfileFieldSource = 'sdk' | 'user';
-export interface SourcedValue<T> {
-    readonly value: T;
-    readonly source: ProfileFieldSource;
-}
-export interface ModelClassification {
-    readonly tier: ModelTier;
-    readonly capabilities: readonly ModelCapability[];
-    readonly bestFor?: string;
-    readonly family?: ModelFamily;
-    readonly quotaAccount?: QuotaAccount;
-    readonly relativeSpeed?: ModelRelativeSpeed;
-    readonly relativeCost?: ModelRelativeCost;
-}
-export interface ModelProfileOverlay {
-    readonly enabled?: boolean;
-    readonly priority?: number;
-    readonly tier?: ModelTier;
-    readonly addCapabilities?: readonly ModelCapability[];
-    readonly removeCapabilities?: readonly ModelCapability[];
-    readonly note?: string;
-    readonly classification?: ModelClassification;
-    readonly unavailable?: boolean;
-}
-export interface ClassifiedModelProfile {
-    readonly status: 'classified';
-    readonly logicalModelId?: string;
-    readonly baseSource: ProfileFieldSource;
-    readonly family?: SourcedValue<ModelFamily>;
-    readonly quotaAccount?: SourcedValue<QuotaAccount>;
-    readonly routes: readonly ModelRoute[];
-    readonly tier: SourcedValue<ModelTier>;
-    readonly capabilities: readonly SourcedValue<ModelCapability>[];
-    readonly relativeSpeed?: SourcedValue<ModelRelativeSpeed>;
-    readonly relativeCost?: SourcedValue<ModelRelativeCost>;
-    readonly bestFor?: SourcedValue<string>;
-    readonly note?: SourcedValue<string>;
-    readonly enabled: boolean;
-    readonly priority?: number;
-    readonly unavailable: boolean;
-}
-export interface UnclassifiedModelProfile {
-    readonly status: 'unclassified';
-    readonly logicalModelId?: string;
-    readonly enabled: boolean;
-    readonly priority?: number;
-    readonly unavailable: boolean;
-    readonly note?: SourcedValue<string>;
-}
-export type EffectiveModelProfile = ClassifiedModelProfile | UnclassifiedModelProfile;
-// support
-export interface ModelProfileBase extends ModelClassification {
-    readonly routes?: readonly ModelRoute[];
-}
-export declare function mergeModelProfileBase(base: ModelProfileBase | undefined, logicalModelId: string | undefined, overlay?: ModelProfileOverlay): EffectiveModelProfile;
-// ==== @byok-sdk/bot-collaboration dist/model.d.ts ====
-import type { ResultSchema } from '@byok-sdk/wire';
-import { type TeamState } from './team-model.js';
-import type { Json } from '@byok-sdk/host';
-import type { ChannelState } from './delivery-routing.js';
-import type { InputBatch, UserInput } from './rules/coalesce.js';
-import { type AcceptedReply, type Budget, type Card, type PendingCard, type Question, type Rejection, type Turn } from './rules/turn.js';
-import type { CommandRecord } from './rules/commit.js';
-import type { DeviceTopology } from './topology.js';
-import type { SwitchExportMark } from './migration.js';
-import type { SwitchImport } from './switch.js';
-import type { AutonomyState, WouldDo } from './rules/autonomy.js';
-import type { DreamState } from './dream.js';
-import type { MailboxState } from './rules/mailbox.js';
-import type { ThreadsState } from './rules/threads.js';
-import type { StandingRulesState } from './rules/standing-rules.js';
-import type { ProviderLedger } from './providers.js';
-export type { Authority, InputBatch, SealReason, UserInput } from './rules/coalesce.js';
-export type { Card, CardConfirmer, MessageRef, Outcome, PendingCard, Question, Rejection, Turn, TurnSource } from './rules/turn.js';
-export type { Thread, ThreadCleanupIntent, ThreadOrigin } from './rules/threads.js';
-export type { StandingRulesState, StoredStandingRule } from './rules/standing-rules.js';
-export interface CollaborationState extends AutonomyState, ThreadsState, StandingRulesState {
-    providers?: ProviderLedger;
-    team: TeamState;
-    turns: Record<string, Turn>;
-    budgets: Record<string, Budget>;
-    replies: Record<string, AcceptedReply>;
-    schemas: Record<string, ResultSchema>;
-    questions: Record<string, Question>;
-    cards: Record<string, Card>;
-    rejected: Rejection[];
-    audit: string[];
-    sequence: number;
-    inputs?: Record<string, UserInput>;
-    inputBatches?: Record<string, InputBatch>;
-    mailbox?: MailboxState;
-    channel?: ChannelState;
-    revision?: number;
-    commands?: Record<string, CommandRecord>;
-    hostIntents?: Record<string, {
-        handler: string;
-    }>;
-    topology?: Record<string, DeviceTopology>;
-    switchExport?: SwitchExportMark;
-    switchImport?: SwitchImport;
-    wouldDo?: Record<string, WouldDo>;
-    pendingCards?: Record<string, PendingCard>;
-    dreams?: DreamState;
-}
-export declare function stateOf(application: Record<string, Json>): CollaborationState;
-// ==== @byok-sdk/bot-collaboration dist/node.d.ts ====
-export { BotCollaboration } from './host.js';
-export type { AgentMessageInput, BotOptions, MessageServer } from './host.js';
-export { connectPersonalHostBot, lateServerConsumers, personalHostLedgerTenant } from './personal-host-bot.js';
-export type { PersonalHostBotContext } from './personal-host-bot.js';
-export { inspectLedger } from './store-compatibility.js';
-// ==== @byok-sdk/bot-collaboration dist/personal-host-bot.d.ts ====
-import type { CreateByokServerOptions } from '@byok-sdk/host';
-import type { ByokServer } from '@byok-sdk/host/node';
-import type { DueWake } from '@byok-sdk/store';
-import type { Json } from '@byok-sdk/host';
-import { HostLedger } from '@byok-sdk/host/node';
-import { BotCollaboration, type AgentMessageInput, type BotOptions } from './host.js';
-import type { BotRuntimeAccess } from './providers.js';
-export declare const personalHostLedgerTenant: (productId: string) => string;
-export interface PersonalHostBotContext {
-    readonly deviceId: string;
-    readonly runtime: BotRuntimeAccess;
-    readonly bot: () => BotCollaboration;
-}
-// support
-interface WakeConsumer {
-    consume(wake: DueWake, signal: AbortSignal): Promise<void>;
-    consumeMessage(input: AgentMessageInput): ReturnType<BotCollaboration['consumeMessage']>;
-}
-export declare function lateServerConsumers(): {
-    readonly wake: NonNullable<CreateByokServerOptions['wake']>;
-    readonly agentMessage: NonNullable<CreateByokServerOptions['agentMessage']>;
-    bind(consumer: WakeConsumer): void;
-    refuse(reason: Error): void;
-};
-// support
-export interface ConnectPersonalHostBotInput {
-    readonly productId: string;
-    readonly k8Ledger: string;
-    readonly server: ByokServer;
-    readonly deviceId: string;
-    readonly runtime: BotRuntimeAccess;
-    readonly shutdownSignal: AbortSignal;
-    readonly late: ReturnType<typeof lateServerConsumers>;
-    readonly deliverProjection?: (id: string, value: Json) => Promise<void> | void;
-    readonly bot: (context: PersonalHostBotContext) => BotOptions;
-    readonly onOfferOptions: (resolver: BotCollaboration['resolveOfferOptions']) => void;
-    readonly registerCloseBeforeDevice: (hook: () => Promise<void> | void) => void;
-    readonly registerCloseAfterServer: (hook: () => Promise<void> | void) => void;
-}
-export declare function connectPersonalHostBot(input: ConnectPersonalHostBotInput): Promise<{
-    readonly ledger: HostLedger;
-    readonly bot: BotCollaboration;
-}>;
-// ==== @byok-sdk/bot-collaboration dist/providers.d.ts ====
-import { type AgentRef, type RuntimeCapabilities } from '@byok-sdk/wire';
-import { type EffectiveModelProfile, type ModelProfileBase, type ModelProfileOverlay } from './model-profile-merge.js';
-import type { ExecutionTemplate, LedgerState } from '@byok-sdk/host';
-import { type CollaborationState, type Turn } from './model.js';
-import type { ProviderSummary } from './rules/schema.js';
-import type { ResolveTurnExecution } from './rules/sync.js';
-import { type ThreadProviderFallback } from './rules/threads.js';
-import type { TurnFailure } from './rules/turn.js';
-export type BotExecutionTemplate = ExecutionTemplate & {
-    readonly logicalModelId?: string;
-    readonly modelProfile?: ModelProfileBase;
-};
-export interface ProviderSettings {
-    readonly coordinator?: string;
-    readonly overlays?: Readonly<Record<string, ModelProfileOverlay>>;
-}
-export interface ThreadModelPick {
-    readonly model: string;
-    readonly effort?: string;
-}
-export interface BotProviderSettings extends ProviderSettings {
-    readonly threadModel?: ThreadModelPick;
-}
-export interface ProviderConfiguration extends ProviderSettings {
-    readonly bots?: Readonly<Record<string, BotProviderSettings>>;
-}
-// support
-type AccountUsageWindow = {
-    readonly label?: string;
-    readonly usedRatio: number;
-    readonly resetsAt?: string;
-    readonly scope?: {
-        readonly kind: 'account';
-    } | {
-        readonly kind: 'model' | 'models';
-        readonly name: string;
-    };
-};
-// support
-type AccountUsage = {
-    readonly kind: 'available';
-    readonly rateLimited: boolean;
-    readonly windows: readonly AccountUsageWindow[];
-} | {
-    readonly kind: 'reauth_required' | 'unavailable' | 'unsupported';
-    readonly reason?: string;
-};
-// support
-interface BotRuntimeDescriptor {
-    readonly id?: string;
-    readonly coordinator?: 'tools-off' | 'prompt-only';
-    readonly readerResourceFolders?: boolean;
-    readonly supportsEffort?: boolean;
-    readonly accounts?: unknown;
-    readonly capabilities: Readonly<Pick<RuntimeCapabilities, 'resume' | 'durableLane'>>;
-}
-// support
-export interface RuntimeAccountRow {
-    readonly id: string;
-    readonly paused: boolean;
-}
-// support
-export type ProviderAccount = string | null;
-export interface BotRuntimeAccess {
-    describe(deviceId: string, runtimeId: string): BotRuntimeDescriptor | undefined;
-    turnAdmitted(template: BotExecutionTemplate): boolean;
-    turnWithheld?(template: BotExecutionTemplate): boolean;
-    defaultAccountSubscription?(deviceId: string, runtimeId: string): boolean | undefined;
-    accounts?(deviceId: string, runtimeId: string): readonly RuntimeAccountRow[];
-    accountUsage?(deviceId: string, runtimeId: string, account: ProviderAccount): Promise<AccountUsage>;
-    pinReaderSessions?(deviceId: string, agentRef: AgentRef, sessionRefs: readonly string[]): void;
-}
-export interface BotProviderRuntimeAccess extends Pick<BotRuntimeAccess, 'turnAdmitted' | 'turnWithheld' | 'accounts' | 'defaultAccountSubscription'> {
-    describe(deviceId: string, runtimeId: string): {
-        readonly readerResourceFolders?: boolean;
-        readonly accounts?: unknown;
-        readonly capabilities: Readonly<Pick<RuntimeCapabilities, 'resume' | 'durableLane'>>;
-    } | undefined;
-}
-// support
-type QuotaWindow = Pick<Extract<AccountUsage, {
-    kind: 'available';
-}>['windows'][number], 'usedRatio' | 'scope' | 'resetsAt'>;
-// support
-type QuotaRead = {
-    readAt: number;
-} & ({
-    kind: 'available';
-    rateLimited: boolean;
-    windows: QuotaWindow[];
-} | {
-    kind: 'reauth_required' | 'unavailable' | 'unsupported' | 'read_failed';
-});
-// support
-interface QuotaMark {
-    deviceId: string;
-    provider: string;
-    account: ProviderAccount;
-    until: number;
-    turnId: string;
-    scope?: TurnFailure['scope'];
-}
-// support
-export interface ProviderLedger {
-    configuration?: ProviderConfiguration;
-    usage?: Record<string, QuotaRead>;
-    exhausted?: Record<string, QuotaMark>;
-}
-// support
-interface Provider {
-    key: string;
-    template: BotExecutionTemplate;
-    runtimeId: string;
-    profile: EffectiveModelProfile;
-    nativeDefault: boolean;
-}
-// support
-export interface AvailableProvider extends Provider {
-    accounts: readonly ProviderAccount[];
-}
-export declare function runtimeIdOf(template: BotExecutionTemplate): string | undefined;
-export declare function threadChoices<P extends {
-    key: string;
-}>(state: CollaborationState, botId: string, models: Readonly<Record<string, BotExecutionTemplate>>, providers: readonly P[]): P[];
-export declare function availableProviderModels(state: CollaborationState, botId: string, models: Readonly<Record<string, BotExecutionTemplate>>, runtime: BotProviderRuntimeAccess | undefined, now: number, bound: (deviceId: string) => boolean): AvailableProvider[];
-export interface ThreadProviderSelection<P = AvailableProvider> {
-    readonly providers: readonly P[];
-    readonly fallback?: ThreadProviderFallback;
-}
-export declare function selectThreadProviders(state: CollaborationState, botId: string, models: Readonly<Record<string, BotExecutionTemplate>>, runtime: BotProviderRuntimeAccess | undefined, now: number, bound: (deviceId: string) => boolean): ThreadProviderSelection;
-export declare function boundThreadProvider(state: CollaborationState, botId: string, key: string, models: Readonly<Record<string, BotExecutionTemplate>>, runtime: BotProviderRuntimeAccess | undefined, now: number, bound: (deviceId: string) => boolean): AvailableProvider | undefined;
-export declare function availableProviders(ledger: LedgerState, state: CollaborationState, botId: string, models: Readonly<Record<string, BotExecutionTemplate>>, runtime: BotProviderRuntimeAccess | undefined, now: number, bound: (deviceId: string) => boolean, limit?: number): Array<AvailableProvider & {
-    summary: ProviderSummary;
-}>;
-export declare function assignThreadProviders(state: CollaborationState, selectionFor: (botId: string) => ThreadProviderSelection<Provider>): void;
-export declare function resolveTurnExecution(state: CollaborationState, turn: Turn, models: Readonly<Record<string, BotExecutionTemplate>>, runtime: BotRuntimeAccess | undefined, boundProvider: (botId: string, key: string) => AvailableProvider | undefined, now: number, withheld?: (botId: string, key: string | undefined) => boolean): ReturnType<ResolveTurnExecution<ExecutionTemplate>>;
-// ==== @byok-sdk/bot-collaboration dist/retention-vectors.test-support.d.ts ====
-import type { VectorTestApi } from './vector-test-api.js';
-import type { Json } from '@byok-sdk/host';
-import type { CollaborationState } from './model.js';
-import { type RetentionInput, type RetentionLimits, type RetentionResult } from './retention.js';
-import type { CommitSubject } from './commit-vectors.test-support.js';
-export interface RetentionSubject extends CommitSubject {
-    retain(input: RetentionInput, limits: RetentionLimits): RetentionResult | Promise<RetentionResult>;
-    change(edit: (state: CollaborationState) => void): void | Promise<void>;
-    archived(namespace: string, id: string): Json | undefined | Promise<Json | undefined>;
-}
-export declare const RETENTION_NOW = 10000;
-export declare function retentionVectors({ describe, it, expect }: VectorTestApi, name: string, open: () => RetentionSubject | Promise<RetentionSubject>): void;
-// ==== @byok-sdk/bot-collaboration dist/retention.d.ts ====
-import { type HandoffPackBudgets } from './handoff-pack.js';
-import { type Json } from '@byok-sdk/host';
-import { type CollaborationState } from './model.js';
-export interface RetentionInput {
-    acknowledgedRoots: readonly string[];
-    now: number;
-    retentionMs: number;
-}
-export interface RetentionLimits {
-    contextTurnLimit: number;
-    handoff: HandoffPackBudgets;
-}
-export interface RetentionFacts {
-    hasIntent(turnId: string): boolean;
-    occurrenceOpen(turnId: string): boolean;
-}
-export interface RetentionStore {
-    put(namespace: string, id: string, value: Json, expiresAt?: number): void;
-    expire(namespace: string, now: number): number;
-    retire(namespace: string, id: string): void;
-    isRetired(namespace: string, id: string): boolean;
-}
-export interface RetentionResult {
-    archivedRoots: number;
-    alreadyArchivedRoots: number;
-    archivedRows: number;
-    archivedCommands: number;
-    expiredCommands: number;
-    beforeBytes: number;
-    afterBytes: number;
-}
-export type RetentionRefusedCode = 'protected_root';
-export declare class RetentionRefused extends Error {
-    readonly code: RetentionRefusedCode;
-    readonly root: string;
-    constructor(code: RetentionRefusedCode, root: string, reason: string);
-}
-export declare function retainRoots(state: CollaborationState, input: RetentionInput, limits: RetentionLimits, facts: RetentionFacts, store: RetentionStore): RetentionResult;
-// ==== @byok-sdk/bot-collaboration dist/routine-vectors.test-support.d.ts ====
-import type { VectorTestApi } from './vector-test-api.js';
-import { type RoutineScheduleFields, type UpdateRoutineAction } from '@byok-sdk/wire';
-import { type Conclusion, type Intent, type Json, type Occurrence, type Routine } from '@byok-sdk/host';
-import { type CollaborationState } from './model.js';
-export interface RoutineSubject {
-    now(): number;
-    at(now: number): void;
-    change(edit: (state: CollaborationState) => void): void | Promise<void>;
-    retire(turnId: string): void | Promise<void>;
-    addRoutine(owner: string, schedule: RoutineScheduleFields): Promise<string>;
-    input(key: string, request: string): Promise<string>;
-    start(turnId: string): Promise<void>;
-    finish(turnId: string, document: Json): Promise<void>;
-    fire(id: string): Promise<void>;
-    sync(): Promise<void>;
-    cancelTurn(turnId: string): Promise<void>;
-    update(action: UpdateRoutineAction): Promise<void>;
-    lifecycle(id: string, value: Routine['lifecycle']): Promise<void>;
-    end(id: string): Promise<void>;
-    routine(id: string): RoutineRow | undefined | Promise<RoutineRow | undefined>;
-    reserved(id: string): Promise<number[]>;
-    occurrences(id: string): OccurrenceRow[] | Promise<OccurrenceRow[]>;
-    intent(key: string): RoutineIntentRow | undefined | Promise<RoutineIntentRow | undefined>;
-    state(): CollaborationState | Promise<CollaborationState>;
-}
-// support
-export interface RoutineRow {
-    id: string;
-    version: number;
-    pending: number | null;
-    lifecycle: Routine['lifecycle'];
-    status: Routine['status'];
-    nextAt: number | null;
-    calendarErrors: number;
-}
-export interface OccurrenceRow {
-    key: string;
-    routineId: string;
-    version: number;
-    trigger: Occurrence['trigger'];
-    recordedAt: number;
-    nextAt: number | null;
-    executionSuperseded: boolean;
-    promoted: boolean;
-    conclusion: Conclusion | null;
-}
-// support
-export interface RoutineIntentRow {
-    key: string;
-    source: Intent['source'];
-    waitUntil: number;
-    retryUntil: number | null;
-    conclusion: Conclusion | null;
-    tried: boolean;
-    instruction: string;
-}
-export declare function routineVectors({ describe, it, expect }: VectorTestApi, name: string, open: () => RoutineSubject | Promise<RoutineSubject>): void;
-// ==== @byok-sdk/bot-collaboration dist/routines.d.ts ====
-import { type CreateRoutineAction, type RoutineScheduleFields, type UpdateRoutineAction } from '@byok-sdk/wire';
-import { type ExecutionTemplate, type HostOccurrenceRoutineDefinition, type HostOccurrenceRun, type LedgerState, type NextOccurrence, type Routine } from '@byok-sdk/host';
-import { type Authority, type CollaborationState, type Turn } from './model.js';
-import type { SealedRoutineTemplate } from './rules/sync.js';
-import type { SealedRoutineRef } from './rules/turn.js';
-export declare const BOT_ROUTINE = "bot-routine";
-export declare const BOT_DREAM = "bot-dream";
-export declare const ROUTINE_WAIT_MS = 300000;
-export declare const ROUTINE_LATE_AFTER_MS = 60000;
-export type BotRoutineInput = {
-    owner: string;
-    authority: Authority;
-    prompt: string;
-} | {
-    owner: string;
-    authority: 'owner';
-    sealed: SealedRoutineTemplate;
-};
-export interface SealedRoutineAction {
-    routineId: string;
-    definitionVersion: number;
-    schedule: RoutineScheduleFields;
-    sealed: SealedRoutineTemplate;
-}
-export declare class SealedRoutineVersionError extends Error {
-    readonly expected: number;
-    readonly code = "sealed_routine_version";
-    constructor(expected: number);
-}
-export interface BotRoutine {
-    id: string;
-    owner: string;
-    current: number;
-    pending: number | null;
-    lifecycle: Routine['lifecycle'];
-    status: Routine['status'];
-    definition: {
-        version: number;
-        schedule: RoutineScheduleFields;
-        prompt?: string;
-        sealed?: true;
-        target: string;
-    };
-    lastError?: {
-        at: number;
-        message: string;
-        wakeKey?: string;
-    };
-}
-export interface RoutineSummary extends BotRoutine {
-    threadId: string;
-    nextRunAt?: number;
-}
-export declare const routineCalendar: NextOccurrence;
-export declare function botRoutines(routines: Iterable<Routine>): BotRoutine[];
-export declare function createDefinition(routines: readonly Routine[], owner: string, taskId: string, index: number, action: CreateRoutineAction, authority: Authority): HostOccurrenceRoutineDefinition;
-export declare function owned(routines: readonly Routine[], owner: string, id: string): Routine;
-export declare function endable(routines: readonly Routine[], id: string): Routine;
-export declare function updateDefinition(routines: readonly Routine[], owner: string, action: UpdateRoutineAction): HostOccurrenceRoutineDefinition;
-export declare function sealedDefinition(routines: readonly Routine[], owner: string, action: SealedRoutineAction, execution: ExecutionTemplate): HostOccurrenceRoutineDefinition;
-export declare function resealDefinition(routines: readonly Routine[], owner: string, action: SealedRoutineAction, execution: ExecutionTemplate): HostOccurrenceRoutineDefinition;
-export declare function sealedTemplate(routines: Iterable<Routine>, ref: SealedRoutineRef): SealedRoutineTemplate | undefined;
-export declare function routineTurn(state: CollaborationState, run: HostOccurrenceRun): void;
-export declare function routineOccurrence(turn: Pick<Turn, 'id'>): string;
-export declare function concludeRoutineTurn(s: LedgerState, turn: Turn): boolean;
-// ==== @byok-sdk/bot-collaboration dist/row-codec.d.ts ====
-import type { Place } from '@byok-sdk/store';
-import type { ApplicationRowCodec } from '@byok-sdk/host/node';
-export declare function k8RowPlaces(area: string, _key: string, body: string): readonly Place[];
-export declare function k8RowWake(area: string, _key: string, body: string): bigint | null;
-export declare const botCollaborationRowCodec: ApplicationRowCodec;
-// ==== @byok-sdk/bot-collaboration dist/row-store/index.d.ts ====
-export * from './types.js';
-export * from './rows.js';
-export { BotRowStore } from './store.js';
-export type { BotCommitOutcome, BotDeedContinueThread, BotDeedForward, BotDeedMessageThread, BotDeedOpenThread, BotDeedReact, BotDeedResolveThread, BotDeedRetargetThread, BotDeedRetitleThread, BotRowStoreOptions, CoalesceInputPolicy, Deed, EndTurnReport, NewAsk, Offer, } from './store.js';
-// ==== @byok-sdk/bot-collaboration dist/row-store/rows.d.ts ====
-import { type Place } from '@byok-sdk/store';
-import { type CardEnd, type CardRow, type CardStep, type CardTarget, type Lane, type Question, type Root, type Row, type Rule, type RuleScope, type SlotsOf, type ThreadRow, type ThreadRowStatus, type TurnRow } from './types.js';
-export declare const BOT_AREAS: Readonly<{
-    bot: "bot";
-    thread: "bot.thread";
-    turn: "bot.turn";
-    turnEnd: "bot.turn_end";
-    card: "bot.card";
-    cardEnd: "bot.card_end";
-    question: "bot.question";
-    questionEnd: "bot.question_end";
-    rule: "bot.rule";
-    root: "bot.root";
-    reactions: "bot.reactions";
-    slots: "bot.slots";
-    receipt: "bot.receipt";
-    outgoing: "bot.outgoing";
-    routine: "bot.routine";
-    dream: "bot.dream";
-    channelRoute: "bot.channel.route";
-    channelInbound: "bot.channel.inbound";
-    channelDelivery: "bot.channel.delivery";
-    config: "bot.config";
-    meta: "bot.meta";
-}>;
-export type BotArea = (typeof BOT_AREAS)[keyof typeof BOT_AREAS];
-export type ThreadFind = {
-    readonly kind: 'ready_main';
-    readonly botId: string;
-} | {
-    readonly kind: 'ready';
-    readonly botId: string;
-    readonly lane: Lane;
-} | {
-    readonly kind: 'blocked';
-    readonly botId: string;
-} | {
-    readonly kind: 'blocked_by';
-    readonly rootId: string;
-} | {
-    readonly kind: 'with_work';
-    readonly botId: string;
-} | {
-    readonly kind: 'active';
-    readonly botId: string;
-} | {
-    readonly kind: 'open';
-    readonly botId: string;
-} | {
-    readonly kind: 'all';
-    readonly botId: string;
-} | {
-    readonly kind: 'needs_you';
-    readonly botId: string;
-} | {
-    readonly kind: 'unseen';
-    readonly botId: string;
-} | {
-    readonly kind: 'review';
-} | {
-    readonly kind: 'approved';
-} | {
-    readonly kind: 'acting';
-};
-export declare function threadFindIndex(find: ThreadFind): {
-    readonly index: string;
-    readonly group: string;
-};
-export declare const TURN_PLACE_INDEX = "turn";
-export declare const CARD_END_UNCLEAR_INDEX = "unclear";
-export declare const RULE_OWNER_INDEX = "owner";
-export declare const ROOT_REPORTS_DUE_INDEX = "reports.due";
-export declare function targetConnectionId(target: CardTarget): string | null;
-export declare function ruleRowKey(owner: string, scope: RuleScope, action: string, target: CardTarget): string;
-export declare function slotsRowKey(of: SlotsOf): string;
-export declare function botHasStoppedSince(bot: Pick<Row, 'standing' | 'stoppedAt'>, timestamp: number): boolean;
-export declare function botClock(bot: Pick<Row, 'stoppedAt'>, now: number): number;
-export declare function rootContinuationTotal(root: Pick<Root, 'threadContinuations'>): number;
-export declare function threadRemembers(thread: Pick<ThreadRow, 'cleared'>, turn: Pick<TurnRow, 'id' | 'ordinal'>): boolean;
-export declare function cardStepEndsAt(step: CardStep): number;
-export declare function threadMovedAt(thread: ThreadRow): number;
-export declare function threadRowStatus(thread: ThreadRow): ThreadRowStatus;
-export declare function isThreadActive(thread: ThreadRow): boolean;
-export declare function threadMayCloseAt(thread: ThreadRow): number | null;
-export declare function threadReviewDueAt(thread: ThreadRow): number | null;
-export declare function placesForThread(thread: ThreadRow): Place[];
-export declare function wakeForThread(thread: ThreadRow): bigint | null;
-export declare function placesForCard(card: CardRow): Place[];
-export declare function placesForCardEnd(end: CardEnd): Place[];
-export declare function wakeForCardEnd(end: CardEnd): bigint | null;
-export declare function placesForQuestion(question: Question): Place[];
-export declare function placesForRule(rule: Rule): Place[];
-export declare function placesForRoot(root: Root): Place[];
-export declare function wakeForRoot(root: Root): bigint | null;
-// ==== @byok-sdk/bot-collaboration dist/row-store/store.d.ts ====
+import { type Waking } from '@byok-sdk/host';
 import type { TenantId } from '@byok-sdk/kernel';
-import { type ExtensionRowStore, type Mail, type RunChange, type RunStore, type Versioned } from '@byok-sdk/store';
-import { type ThreadFind } from './rows.js';
-import { type BotCallOptions, type BotRowReply, type CardActionReport, type CardEnd, type CardProposal, type CardRow, type CardTarget, type Effect, type Failure, type ForwardQuote, type Kind, type Limits, type Mode, type Origin, type QuestionAnswers, type Root, type Row, type RowAuthority, type Rule, type RuleScope, type RunSetup, type Standing, type ThreadProviderReplacement, type ThreadRow, type ThreadRowStatus, type TurnEnd, type TurnRow } from './types.js';
+import { type WakingRow } from '@byok-sdk/store';
+import { type BotId, type PersonId } from './ids.js';
+import { type Dream, type DreamRecord, type Nightly } from './rules/index.js';
+import { type Bots } from './store/index.js';
+export interface FailedNight {
+    readonly due: WakingRow;
+    readonly error: unknown;
+}
+export declare class Dreaming implements Waking {
+    #private;
+    constructor(bots: Bots);
+    get(tenant: TenantId, bot: BotId): Promise<Dream>;
+    lastRecord(tenant: TenantId, bot: BotId): Promise<DreamRecord | null>;
+    enable(tenant: TenantId, by: PersonId, bot: BotId, { hour, minute, tz }: Nightly, now: bigint): Promise<Dream>;
+    disable(tenant: TenantId, by: PersonId, bot: BotId): Promise<Dream>;
+    nextWake(): Promise<bigint | null>;
+    advance(now: bigint): Promise<readonly FailedNight[]>;
+}
+// ==== @byok-sdk/bot-collaboration dist/ids.d.ts ====
+import { type AgentId, type Lane } from '@byok-sdk/kernel';
+export type BotId = AgentId & {
+    readonly __byokBotId: unique symbol;
+};
+export declare function botId(value: string): BotId;
+export type ThreadId = Lane & {
+    readonly __byokThreadId: unique symbol;
+};
+export declare function threadId(value: string): ThreadId;
+export type TurnId = string & {
+    readonly __byokTurnId: unique symbol;
+};
+export declare function turnId(value: string): TurnId;
+export type CardId = string & {
+    readonly __byokCardId: unique symbol;
+};
+export declare function cardId(value: string): CardId;
+export type ClaimId = string & {
+    readonly __byokClaimId: unique symbol;
+};
+export declare function claimId(value: string): ClaimId;
+export type QuestionId = string & {
+    readonly __byokQuestionId: unique symbol;
+};
+export declare function questionId(value: string): QuestionId;
+export type PersonId = string & {
+    readonly __byokPersonId: unique symbol;
+};
+export declare function personId(value: string): PersonId;
+// ==== @byok-sdk/bot-collaboration dist/index.d.ts ====
+export type { BotId, CardId, ClaimId, PersonId, QuestionId, ThreadId, TurnId } from './ids.js';
+export { botId, cardId, claimId, personId, questionId, threadId, turnId } from './ids.js';
+export type { Account, DraftChoices, Model, OutcomeOffer } from './content/index.js';
+export { DEFAULT_OUTCOME_OFFER, DRAFT_CHOICE_VALUES_MAX, OfferError, checkDraft } from './content/index.js';
+export type { At, BotErrorCode, Call, Find, Intent, PassOn, Profile, Request } from './store/index.js';
+export { BotError, Bots, Reader } from './store/index.js';
+export type { Answer, Approved, Choice, DreamPlacement, MessageEgress, Place, Placed, Product, Round, Said, Trouble, TurnsOptions, } from './turns/index.js';
+export { Ear, Turns } from './turns/index.js';
+export type { FailedNight } from './dream.js';
+export { Dreaming } from './dream.js';
+export type { FailedRoutine, NewRoutine, RoutineChange } from './routine.js';
+export { Routines } from './routine.js';
+export type { Allowed, DueDelivery, Found, HeardMessage, Incoming, MessagingOptions, Outgoing, Platform, ReplyToken, Sent, To, } from './messaging/index.js';
+export { Messaging, MessagingError } from './messaging/index.js';
+export type { BotView, CardView, Cursor, Known, Listed, Located, Page, PageOf, QuestionView, RoutineView, ThreadView, TurnView, Which, } from './views.js';
+export { PAGE_MAX, UNCLEAR_MS, Views, WORDS_MAX } from './views.js';
+// ==== @byok-sdk/bot-collaboration dist/messaging/index.d.ts ====
+import type { Waking } from '@byok-sdk/host';
+import type { TenantId } from '@byok-sdk/kernel';
+import { type Clock, type WakingRow } from '@byok-sdk/store';
 import type { InputImageBlobRef } from '@byok-sdk/wire';
-export interface CoalesceInputPolicy {
-    readonly windowMs: number;
-    readonly maxItems: number;
-    readonly maxBytes: number;
-    readonly maxImages?: number;
-}
-export interface BotDeedOpenThread {
-    readonly kind: 'open_thread';
-    readonly threadId: string;
-    readonly turnId: string;
-    readonly title: string;
-    readonly provider: string;
-    readonly reason: string;
-    readonly request: string;
-    readonly replaces?: ThreadProviderReplacement;
-}
-export interface BotDeedMessageThread {
-    readonly kind: 'message_thread';
-    readonly threadId: string;
-    readonly turnId: string;
+import { type BotId, type PersonId, type ThreadId, type TurnId } from '../ids.js';
+import { type Delivery, type Received, type Sender, type Unheard } from '../rules/messaging.js';
+import type { Said, Turns } from '../turns/index.js';
+import { type Platform } from './platform.js';
+import { type Allowed, type ReplyToken } from './rows.js';
+export type { Found, Outgoing, Platform, Sent, To } from './platform.js';
+export type { Allowed, ReplyToken } from './rows.js';
+export interface Incoming {
+    readonly platform: string;
+    readonly message: string;
+    readonly thread: ThreadId;
+    readonly group: string | null;
+    readonly sender: Sender;
     readonly text: string;
+    readonly quoted: readonly string[];
+    readonly images: readonly InputImageBlobRef[];
+    readonly reply: ReplyToken | null;
 }
-export interface BotDeedContinueThread {
-    readonly kind: 'continue_thread';
-    readonly turnId: string;
-    readonly request: string;
+export type HeardMessage = {
+    readonly kind: 'turn';
+    readonly turn: TurnId;
+} | {
+    readonly kind: 'unheard';
+    readonly why: Unheard;
 }
-export interface BotDeedRetitleThread {
-    readonly kind: 'retitle_thread';
-    readonly threadId: string;
-    readonly title: string;
+ | {
+    readonly kind: 'echo';
+    readonly isKnown: boolean;
+};
+// support
+declare const MESSAGES: {
+    readonly not_again: 'only a message that did not arrive, or perhaps not, can be sent again';
+    readonly no_route: 'the owner has to allow messages first';
+};
+export declare class MessagingError extends Error {
+    readonly code: keyof typeof MESSAGES;
+    constructor(code: keyof typeof MESSAGES);
 }
-export interface BotDeedRetargetThread {
-    readonly kind: 'retarget_thread';
-    readonly threadId: string;
-    readonly provider: string;
-    readonly reason: string;
+export interface DueDelivery {
+    readonly tenant: TenantId;
+    readonly delivery: string;
 }
-export interface BotDeedForward {
-    readonly kind: 'forward';
-    readonly threadId: string;
-    readonly turnId: string;
-    readonly quote: ForwardQuote;
-    readonly note?: string;
+export interface MessagingOptions {
+    readonly turns: Turns;
+    readonly platform: Platform;
+    readonly clock: Clock;
 }
-export interface BotDeedReact {
-    readonly kind: 'react';
-    readonly targetTurnId: string;
-    readonly messageId: string;
-    readonly emoji: string;
+export declare class Messaging {
+    #private;
+    constructor({ turns, platform, clock }: MessagingOptions);
+    receive(tenant: TenantId, incoming: Incoming, coalesce: Said['coalesce']): Promise<HeardMessage>;
+    received(tenant: TenantId, by: PersonId, thread: ThreadId, limit: number): Promise<readonly Received[]>;
+    deliveries(tenant: TenantId, by: PersonId, bot: BotId, limit: number): Promise<readonly Delivery[]>;
+    allowed(tenant: TenantId, by: PersonId, bot: BotId): Promise<Allowed | null>;
+    allow(tenant: TenantId, by: PersonId, bot: BotId, to: Pick<Allowed, 'platform' | 'target'>): Promise<void>;
+    disallow(tenant: TenantId, by: PersonId, bot: BotId): Promise<void>;
+    again(tenant: TenantId, by: PersonId, delivery: string): Promise<string>;
+    nextWake(): Promise<bigint | null>;
+    due(): Promise<readonly DueDelivery[]>;
+    send(due: DueDelivery): Promise<void>;
+    advance(): Promise<readonly {
+        readonly due: WakingRow;
+        readonly error: unknown;
+    }[]>;
+    waking(): Waking;
 }
-export interface BotDeedResolveThread {
-    readonly kind: 'resolve_thread';
-    readonly threadId: string;
+// ==== @byok-sdk/bot-collaboration dist/messaging/platform-contract.d.ts ====
+import type { Platform, To } from './platform.js';
+export type PlatformBehavior = 'take' | 'refuse_now' | 'refuse' | 'lose' | 'hang';
+export interface PlatformFixture {
+    readonly platform: Platform;
+    reopen(): Promise<Platform>;
+    readonly name: string;
+    readonly to: To;
+    does(next: PlatformBehavior): void;
+    release(): void;
+    arrived(): readonly string[];
+    close(): Promise<void>;
 }
-export type Deed = BotDeedOpenThread | BotDeedMessageThread | BotDeedContinueThread | BotDeedRetitleThread | BotDeedRetargetThread | BotDeedForward | BotDeedReact | BotDeedResolveThread;
-export type NewAsk = {
-    readonly kind: 'question';
+export interface PlatformCase {
+    readonly name: string;
+    check(): Promise<void>;
+}
+export declare function platformContract(open: () => Promise<PlatformFixture>): readonly PlatformCase[];
+// ==== @byok-sdk/bot-collaboration dist/messaging/platform.d.ts ====
+import type { TenantId } from '@byok-sdk/kernel';
+import type { Content } from '../rules/index.js';
+export interface Platform {
+    send(message: Outgoing): Promise<Sent>;
+    find(tenant: TenantId, platform: string, delivery: string): Promise<Found>;
+}
+export interface Outgoing {
+    readonly tenant: TenantId;
+    readonly delivery: string;
+    readonly platform: string;
+    readonly to: To;
+    readonly content: Content;
+    readonly signal: AbortSignal;
+}
+export type To =
+{
+    readonly kind: 'reply';
+    readonly message: string;
+    readonly token: string;
+}
+ | {
+    readonly kind: 'push';
+    readonly target: string;
+};
+export type Sent =
+{
+    readonly kind: 'taken';
+    readonly message: string | null;
+}
+ | {
+    readonly kind: 'refused';
+    readonly code: string;
+    readonly words: string;
+    readonly again: number | null;
+}
+ | {
+    readonly kind: 'unknown';
+    readonly why: string;
+};
+export type Found = 'there' | 'not_there' | 'unknown';
+// ==== @byok-sdk/bot-collaboration dist/messaging/rows.d.ts ====
+import type { PersonId } from '../ids.js';
+export interface ReplyToken {
+    readonly token: string;
+    readonly expiresAt: number;
+}
+export interface Allowed {
     readonly id: string;
-    readonly owner: string;
-    readonly text: string;
-    readonly answers: QuestionAnswers;
+    readonly platform: string;
+    readonly target: string;
+    readonly by: PersonId;
+    readonly at: number;
+}
+// ==== @byok-sdk/bot-collaboration dist/routine.d.ts ====
+import { Schedule, type Waking } from '@byok-sdk/host';
+import type { TenantId } from '@byok-sdk/kernel';
+import { type WakingRow } from '@byok-sdk/store';
+import { type BotId, type PersonId, type ThreadId } from './ids.js';
+import { type Routine } from './rules/index.js';
+import { type Bots } from './store/index.js';
+export interface NewRoutine {
+    readonly id: ThreadId;
+    readonly bot: BotId;
+    readonly schedule: Schedule;
+    readonly prompt: string;
+}
+export type RoutineChange = {
+    readonly schedule?: Schedule;
+    readonly prompt?: string;
+    readonly lifecycle?: 'active' | 'paused';
+}
+ | {
+    readonly lifecycle: 'ended';
+};
+export interface FailedRoutine {
+    readonly due: WakingRow;
+    readonly error: unknown;
+}
+export declare class Routines implements Waking {
+    #private;
+    constructor(bots: Bots);
+    get(tenant: TenantId, id: ThreadId): Promise<Routine | null>;
+    list(tenant: TenantId, bot: BotId, limit: number): Promise<readonly Routine[]>;
+    create(tenant: TenantId, by: PersonId, wanted: NewRoutine, now: bigint): Promise<void>;
+    edit(tenant: TenantId, by: PersonId, id: ThreadId, wanted: RoutineChange, now: bigint): Promise<void>;
+    nextWake(): Promise<bigint | null>;
+    advance(now: bigint): Promise<readonly FailedRoutine[]>;
+}
+// ==== @byok-sdk/bot-collaboration dist/rules/ask.d.ts ====
+import type { CardId, PersonId, QuestionId, ThreadId, TurnId } from '../ids.js';
+import type { Proposal } from './card.js';
+import type { Deed } from './deed.js';
+import type { Audience } from './messaging.js';
+import type { Answers, DefaultAnswer, Question } from './question.js';
+import { type Step } from './step.js';
+import { type Authority } from './turn.js';
+export type Ask = {
+    readonly kind: 'question';
+    readonly question: QuestionId;
+    readonly root: TurnId;
+    readonly expiresAt: number | null;
 } | {
     readonly kind: 'card';
-    readonly id: string;
-    readonly owner: string;
+    readonly card: CardId;
+    readonly root: TurnId;
+    readonly step: Step;
+};
+export interface About {
+    readonly thread: ThreadId;
+    readonly turn: TurnId;
+    readonly root: TurnId;
+    readonly ofMain: boolean;
+    readonly authority: Authority;
+    readonly audience: Audience;
+    readonly owner: PersonId;
+}
+export type NewAsk = {
+    readonly kind: 'question';
+    readonly id: QuestionId;
+    readonly text: string;
+    readonly answers: Answers;
+}
+ | {
+    readonly kind: 'card';
+    readonly id: CardId;
     readonly digest: string;
-    readonly proposal: CardProposal;
+    readonly proposal: Proposal;
 };
-export type EndTurnReport = {
-    readonly kind: 'succeeded';
-    readonly reply?: string;
-    readonly statusNote?: string;
-    readonly sessionRef?: string;
-    readonly memoryWarning?: readonly string[];
-    readonly deeds?: readonly Deed[];
-    readonly asks?: readonly NewAsk[];
-    readonly availableProviders?: readonly string[];
-    readonly usage?: {
-        readonly durationMs?: number;
-        readonly tokens?: number;
-    };
+export interface Denied {
+    readonly wanted: Wanted;
+    readonly why: WhyNot;
+}
+export type Wanted = {
+    readonly kind: 'question';
+    readonly text: string;
 } | {
-    readonly kind: 'failed';
-    readonly failure?: Failure;
-    readonly reason?: string;
-    readonly sessionRef?: string;
-    readonly memoryWarning?: readonly string[];
-    readonly usage?: {
-        readonly durationMs?: number;
-        readonly tokens?: number;
-    };
+    readonly kind: 'action';
+    readonly action: string;
+    readonly summary: string;
 } | {
-    readonly kind: 'cancelled';
-    readonly by: 'turn_stopped' | 'bot_stopped' | 'expired';
-    readonly sessionRef?: string;
-    readonly usage?: {
-        readonly durationMs?: number;
-        readonly tokens?: number;
-    };
+    readonly kind: 'rule';
+    readonly action: string;
+    readonly reason: string;
 } | {
-    readonly kind: 'not_started';
-    readonly reason?: string;
-    readonly sessionLost?: boolean;
+    readonly kind: 'deed';
+    readonly deed: Deed;
 };
-export interface Offer {
-    readonly kind: Kind;
-    readonly target: CardTarget;
-    readonly runMs: number;
-}
-export interface BotCommitOutcome {
-    readonly reply: BotRowReply;
-    readonly effects: readonly Effect[];
-    readonly replayed: boolean;
-}
-export interface BotRowStoreOptions {
-    readonly runStore?: RunStore;
-    readonly defaultLimits?: Limits;
-    readonly deviceLimit?: number;
-}
-export declare class BotRowStore {
-    #private;
-    constructor(store: ExtensionRowStore, options?: BotRowStoreOptions);
-    createBot(tenant: TenantId, input: {
-        readonly botId: string;
-        readonly mainThreadId: string;
-        readonly title?: string;
-        readonly mode?: Mode;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    setStanding(tenant: TenantId, input: {
-        readonly botId: string;
-        readonly standing: Standing;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    setMode(tenant: TenantId, input: {
-        readonly botId: string;
-        readonly mode: Mode;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    openThread(tenant: TenantId, input: {
-        readonly botId: string;
-        readonly threadId: string;
-        readonly title: string;
-        readonly origin: Extract<Origin, {
-            kind: 'owner' | 'routine';
-        }>;
-        readonly provider?: string | null;
-        readonly replaces?: ThreadProviderReplacement | null;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    send(tenant: TenantId, input: {
-        readonly threadId: string;
-        readonly turnId: string;
-        readonly messageId: string;
-        readonly sender: string;
-        readonly text: string;
-        readonly images?: readonly InputImageBlobRef[];
-        readonly authority?: RowAuthority;
-        readonly coalesce?: CoalesceInputPolicy;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    trigger(tenant: TenantId, input: {
-        readonly threadId: string;
-        readonly turnId: string;
-        readonly request: string;
-        readonly authority: RowAuthority;
-        readonly isDream?: boolean;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    forward(tenant: TenantId, input: {
-        readonly threadId: string;
-        readonly turnId: string;
-        readonly quote: ForwardQuote;
-        readonly note?: string;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    start(tenant: TenantId, input: {
-        readonly threadId: string;
-        readonly expectedTurnId: string;
-        readonly runId: string;
-        readonly deviceId: string;
-        readonly setup: RunSetup;
-        readonly homeTaken?: boolean;
-        readonly limits?: Limits;
-        readonly runChange?: RunChange;
-        readonly mail?: Mail;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    claimed(tenant: TenantId, input: {
-        readonly threadId: string;
-        readonly runId: string;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    end(tenant: TenantId, input: {
-        readonly threadId: string;
-        readonly runId: string;
-        readonly report: EndTurnReport;
-        readonly limits?: Limits;
-        readonly runChange?: RunChange;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    withdraw(tenant: TenantId, input: {
-        readonly threadId: string;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    block(tenant: TenantId, input: {
-        readonly threadId: string;
-        readonly turnId: string;
-        readonly reason: string;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    cancelTurn(tenant: TenantId, input: {
-        readonly threadId: string;
-        readonly turnId: string;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    report(tenant: TenantId, input: {
-        readonly rootId: string;
-        readonly newTurnId: string;
-        readonly limits?: Limits;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    clearContext(tenant: TenantId, input: {
-        readonly threadId: string;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    closeThread(tenant: TenantId, input: {
-        readonly threadId: string;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    closeIdleThread(tenant: TenantId, input: {
-        readonly threadId: string;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    reopenThread(tenant: TenantId, input: {
-        readonly threadId: string;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    renameThread(tenant: TenantId, input: {
-        readonly threadId: string;
-        readonly title: string;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    viewThread(tenant: TenantId, input: {
-        readonly threadId: string;
-        readonly turnId: string;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    setLimits(tenant: TenantId, input: {
-        readonly rootId: string;
-        readonly limits: Limits;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    decideCard(tenant: TenantId, input: {
-        readonly cardId: string;
-        readonly by: string;
-        readonly shownDigest: string;
-        readonly verdict: 'approve' | 'approve_always' | 'reject';
-        readonly actionResultTurnId: string;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    startCard(tenant: TenantId, input: {
-        readonly cardId: string;
-        readonly claim: string;
-        readonly offer: Offer | null;
-        readonly actionResultTurnId: string;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    endCard(tenant: TenantId, input: {
-        readonly cardId: string;
-        readonly report: CardActionReport;
-        readonly actionResultTurnId: string;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    loseCard(tenant: TenantId, input: {
-        readonly cardId: string;
-        readonly claim: string;
-        readonly why: 'host_restarted' | 'start_timeout';
-        readonly actionResultTurnId: string;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    cancelCard(tenant: TenantId, input: {
-        readonly cardId: string;
-        readonly by: string;
-        readonly actionResultTurnId: string;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    expireCard(tenant: TenantId, input: {
-        readonly cardId: string;
-        readonly actionResultTurnId: string;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    expireUnknownCard(tenant: TenantId, input: {
-        readonly cardId: string;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    answerQuestion(tenant: TenantId, input: {
-        readonly questionId: string;
-        readonly by: string;
-        readonly answer: string;
-        readonly answerTurnId: string;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    expireQuestion(tenant: TenantId, input: {
-        readonly questionId: string;
-        readonly answerTurnId: string;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    allowRule(tenant: TenantId, input: {
-        readonly owner: string;
-        readonly scope: RuleScope;
-        readonly kind: Kind;
-        readonly target: CardTarget;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    revokeRule(tenant: TenantId, input: {
-        readonly owner: string;
-        readonly scope: RuleScope;
-        readonly action: string;
-        readonly target: CardTarget;
-        readonly now: number;
-    }, options?: BotCallOptions): Promise<BotCommitOutcome>;
-    listRules(tenant: TenantId, owner: string, limit?: number): Promise<Rule[]>;
-    findThreads(tenant: TenantId, find: ThreadFind, limit?: number): Promise<ThreadRow[]>;
-    findUnclearCards(tenant: TenantId, botId: string, limit?: number): Promise<CardEnd[]>;
-    findDueReports(tenant: TenantId, botId: string, limit?: number): Promise<Root[]>;
-    getThreadStatus(tenant: TenantId, threadId: string): Promise<ThreadRowStatus | null>;
-    loadBot(tenant: TenantId, botId: string): Promise<Versioned<Row> | null>;
-    loadThread(tenant: TenantId, threadId: string): Promise<Versioned<ThreadRow> | null>;
-    loadTurn(tenant: TenantId, turnId: string): Promise<Versioned<TurnRow> | null>;
-    loadTurnEnd(tenant: TenantId, turnId: string): Promise<Versioned<TurnEnd> | null>;
-    loadCard(tenant: TenantId, cardId: string): Promise<Versioned<CardRow> | null>;
-    loadCardEnd(tenant: TenantId, cardId: string): Promise<Versioned<CardEnd> | null>;
-    loadRoot(tenant: TenantId, rootId: string): Promise<Versioned<Root> | null>;
-}
-// ==== @byok-sdk/bot-collaboration dist/row-store/types.d.ts ====
-import type { InputImageBlobRef } from '@byok-sdk/wire';
-import type { RowChange, RowCheck } from '@byok-sdk/store';
-import type { Json } from '../rules/turn.js';
-export declare const THREAD_QUEUE_MAX = 64;
-export declare const THREAD_ASKS_MAX = 16;
-export declare const DEVICE_SLOTS_MAX = 16;
-export declare const OPENED_PER_ROOT = 4;
-export declare const MESSAGES_PER_ROOT = 8;
-export declare const ROOT_THREAD_CONTINUATIONS_MAX = 4;
-export declare const ROOT_TOTAL_CONTINUATIONS_MAX = 16;
-export declare const CARD_PENDING_MS: number;
-export declare const CARD_APPROVAL_START_MS: number;
-export declare const THREAD_REPORT_DEBOUNCE_MS = 3000;
-export declare const THREAD_REVIEW_AFTER_MS: number;
-export declare const THREAD_AUTO_CLOSE_AFTER_MS: number;
-export declare const DEFAULT_ROOT_MAX_MS: number;
-export declare const REACTIONS_PER_MESSAGE_MAX = 8;
-export declare const REACTIONS_PER_TURN_MAX = 3;
-export declare const FORWARDS_PER_TURN = 4;
-export declare const ERROR_MAX_CHARS = 1024;
-export declare const CARD_RUN_MIN_MS = 1000;
-export declare const CARD_RUN_MAX_MS: number;
-export type RowAuthority = 'outside' | 'bot' | 'owner';
-export declare const ROW_AUTHORITY_RANK: Readonly<Record<RowAuthority, number>>;
-export declare function minRowAuthority(a: RowAuthority, b: RowAuthority): RowAuthority;
-export type Standing = 'active' | 'suspended' | 'archived';
-export type Mode = 'auto' | 'observe';
-export interface Row {
-    readonly id: string;
-    readonly main: string;
+export type WhyNot = 'bot_stopped' | 'turn_stopped' | 'thread_closed' | 'main_thread' | 'only_main' | 'only_observes' | 'no_thread' | 'no_routine' | 'too_many_routines' | 'no_message' | 'no_provider' | 'too_many_threads' | 'limit_reached' | 'budget_exhausted' | 'queue_full' | 'from_outside' | 'too_many' | 'always_ask' | 'dream_turn';
+export declare function isPending(ask: Ask): boolean;
+export declare function defaultOf(question: Question): DefaultAnswer | null;
+// ==== @byok-sdk/bot-collaboration dist/rules/bot.d.ts ====
+import type { BotId, ThreadId } from '../ids.js';
+export interface Bot {
+    readonly id: BotId;
+    readonly main: ThreadId;
     readonly standing: Standing;
     readonly mode: Mode;
     readonly stoppedAt: number | null;
 }
-export type Lane = 'foreground' | 'background';
-export type TurnBlock = {
-    readonly why: 'budget_exhausted';
-} | {
-    readonly why: 'no_offer';
+export type Mode = 'auto' | 'observe';
+export type Standing = 'active' | 'suspended' | 'archived';
+// ==== @byok-sdk/bot-collaboration dist/rules/budget.d.ts ====
+import type { RunId } from '@byok-sdk/kernel';
+import type { ThreadId, TurnId } from '../ids.js';
+import type { Audience } from './messaging.js';
+import type { Reports } from './report.js';
+export interface Root {
+    readonly id: TurnId;
+    readonly ofMain: boolean;
+    readonly audience: Audience;
+    readonly spent: Spent;
+    readonly running: readonly {
+        readonly run: RunId;
+        readonly since: number;
+    }[];
+    readonly limits: Limits;
+    readonly opened: number;
+    readonly messages: number;
+    readonly continued: readonly {
+        readonly thread: ThreadId;
+        readonly times: number;
+    }[];
+    readonly reports: Reports | null;
+    readonly toldIn: TurnId | null;
+}
+export interface Spent {
+    readonly ms: number;
+    readonly tokens: number;
+}
+export interface Limits {
+    readonly ms: number | null;
+    readonly tokens: number | null;
+}
+export declare const DEFAULT_LIMITS: Limits;
+export interface Usage {
+    readonly ms: number | null;
+    readonly tokens: number;
+}
+export declare function toLimits({ ms, tokens }: Limits): Limits;
+export declare function spentBy(root: Root, now: number): Spent;
+export declare function isExhausted(root: Root, defaults: Limits, now: number): boolean;
+// ==== @byok-sdk/bot-collaboration dist/rules/card.d.ts ====
+import type { CardId, ClaimId, PersonId } from '../ids.js';
+import { type About } from './ask.js';
+import { type ActionKind, type Rule, type Target } from './rule.js';
+import { type Approval } from './step.js';
+export declare const ERROR_MAX_CHARS = 1024;
+export interface Card {
+    readonly id: CardId;
+    readonly about: About;
+    readonly digest: string;
+    readonly proposal: Proposal;
+}
+export type Proposal =
+{
+    readonly kind: 'action';
+    readonly action: ActionKind;
+    readonly target: Target;
+    readonly summary: string;
+    readonly draft: string;
+}
+ | {
+    readonly kind: 'rule';
+    readonly action: ActionKind;
+    readonly target: Target;
     readonly reason: string;
 };
-export interface QueuedTurnEntry {
-    readonly turn: string;
-    readonly root: string;
+export interface CardEnd {
+    readonly card: CardId;
+    readonly at: number;
+    readonly ending: CardEnding;
+}
+export type CardEnding = {
+    readonly kind: 'rejected';
+}
+ | {
+    readonly kind: 'expired';
+} | {
+    readonly kind: 'approved';
+    readonly approval: Approval;
+    readonly outcome: ActionOutcome;
+};
+export type ActionOutcome =
+{
+    readonly kind: 'done';
+    readonly result: string | null;
+}
+ | {
+    readonly kind: 'failed';
+    readonly error: string;
+}
+ | {
+    readonly kind: 'not_run';
+    readonly why: NotRun;
+}
+ | {
+    readonly kind: 'unknown';
+    readonly why: Lost;
+    readonly later: Later;
+};
+export type Later = {
+    readonly kind: 'open';
+}
+ | {
+    readonly kind: 'learned';
+    readonly at: number;
+    readonly report: ActionReport;
+};
+export type NotRun = 'cancelled' | 'not_offered' | 'contract_changed' | 'too_late' | 'bot_stopped' | 'rule_revoked';
+export type Lost = 'cancelled' | 'deadline' | 'host_restarted' | 'start_timeout';
+export interface Offer {
+    readonly action: ActionKind;
+    readonly runMs: number;
+}
+export type Verdict = 'approve' | 'approve_always' | 'reject';
+export type ActionReport = {
+    readonly kind: 'done';
+    readonly result: string | null;
+} | {
+    readonly kind: 'failed';
+    readonly error: string;
+}
+ | {
+    readonly kind: 'not_found_out';
+};
+export type Gone = Extract<Lost, 'host_restarted' | 'start_timeout'>;
+export type OnCard = {
+    readonly kind: 'decide';
+    readonly by: PersonId;
+    readonly shown: string;
+    readonly verdict: Verdict;
+    readonly rule: Rule | null;
+    readonly end: CardEnd | null;
+}
+ | {
+    readonly kind: 'start';
+    readonly claim: ClaimId;
+    readonly offer: Offer | null;
+    readonly rule: Rule | null;
+}
+ | {
+    readonly kind: 'end';
+    readonly report: ActionReport;
+    readonly end: CardEnd | null;
+}
+ | {
+    readonly kind: 'lose';
+    readonly claim: ClaimId;
+    readonly why: Gone;
+} | {
+    readonly kind: 'cancel';
+    readonly by: PersonId;
+}
+ | {
+    readonly kind: 'expire';
+};
+// ==== @byok-sdk/bot-collaboration dist/rules/decide.d.ts ====
+import { type Decision } from './decision.js';
+import type { Command, Request } from './index.js';
+export declare const LATER_MS: number;
+export declare function decide(command: Command, now: number): Decision;
+export declare function decideOnce({ key, digest, receipt }: Request, command: Command, now: number): Decision;
+// ==== @byok-sdk/bot-collaboration dist/rules/decision.d.ts ====
+import type { InstallationId, RunId } from '@byok-sdk/kernel';
+import type { BotId, CardId, ThreadId, TurnId } from '../ids.js';
+import type { Bot } from './bot.js';
+import type { Root } from './budget.js';
+import type { Card, CardEnd } from './card.js';
+import type { Reactions } from './deed.js';
+import type { Question, QuestionEnd } from './question.js';
+import type { Receipt } from './retention.js';
+import type { OpenRoutines, Routine } from './routine.js';
+import type { Rule } from './rule.js';
+import type { Slots } from './slots.js';
+import type { Plan, Thread } from './thread.js';
+import type { Turn, TurnEnd } from './turn.js';
+export interface RowTypes {
+    readonly bot: Bot;
+    readonly thread: Thread;
+    readonly turn: Turn;
+    readonly turn_end: TurnEnd;
+    readonly reactions: Reactions;
+    readonly routine: Routine;
+    readonly open_routines: OpenRoutines;
+    readonly root: Root;
+    readonly slots: Slots;
+    readonly question: Question;
+    readonly question_end: QuestionEnd;
+    readonly card: Card;
+    readonly card_end: CardEnd;
+    readonly rule: Rule;
+    readonly receipt: Receipt;
+}
+export type Row = {
+    [Kind in keyof RowTypes]: {
+        readonly kind: Kind;
+        readonly row: RowTypes[Kind];
+    };
+}[keyof RowTypes];
+export type Effect = {
+    readonly kind: 'start_run';
+    readonly run: RunId;
+    readonly turn: TurnId;
+    readonly session: Plan;
+} | {
+    readonly kind: 'cancel_run';
+    readonly run: RunId;
+}
+ | {
+    readonly kind: 'stop_action';
+    readonly card: CardId;
+}
+ | {
+    readonly kind: 'release';
+    readonly device: InstallationId;
+    readonly session: string;
+}
+ | {
+    readonly kind: 'withdraw_work';
+    readonly bot: BotId;
+}
+ | {
+    readonly kind: 'retry_blocked';
+    readonly root: TurnId;
+};
+export type TurnConclusion = 'succeeded' | 'declined' | 'expired' | 'failed' | 'cancelled' | 'superseded';
+export type TurnCancelResult = {
+    readonly turnId: TurnId;
+} & (
+{
+    readonly result: 'cancelled';
+} | {
+    readonly result: 'cancel_pending';
+} | {
+    readonly result: 'already_settled';
+    readonly conclusion: TurnConclusion;
+});
+export type Reply = {
+    readonly kind: 'done';
+} | {
+    readonly kind: 'cancel';
+    readonly result: TurnCancelResult;
+} | {
+    readonly kind: 'thread';
+    readonly thread: ThreadId;
+}
+ | {
+    readonly kind: 'turn';
+    readonly turn: TurnId;
+}
+ | {
+    readonly kind: 'act';
+    readonly card: CardId;
+    readonly until: number;
+};
+export type Decision = {
+    readonly kind: 'commit';
+    readonly rows: readonly Row[];
+    readonly effects: readonly Effect[];
+    readonly reply: Reply;
+}
+ | {
+    readonly kind: 'unchanged';
+    readonly reply: Reply;
+};
+export type Full = 'bot' | 'device' | 'home';
+// support
+declare const REFUSALS: {
+    readonly bot_suspended: 'the Bot is suspended';
+    readonly bot_archived: 'the Bot is archived';
+    readonly thread_closed: 'the thread is closed';
+    readonly main_thread: 'the main thread does not allow this';
+    readonly only_main: 'only the main thread allows this';
+    readonly routine_active: 'the routine of the thread has not ended';
+    readonly routine_ended: 'the routine has ended';
+    readonly queue_full: 'too many turns wait in the thread';
+    readonly thread_busy: 'a turn of the thread already runs';
+    readonly no_message: 'nobody said this';
+    readonly nothing_to_start: 'no turn waits, or another one is next';
+    readonly budget_exhausted: 'the root has used up its budget';
+    readonly not_due: 'it is not time for this yet';
+    readonly not_for_review: 'the owner is not asked about this result now';
+    readonly not_the_owner: 'the owner is asked, and this is somebody else';
+    readonly card_differs: 'the card is not the one that was shown';
+    readonly already_decided: 'the card was decided in another way';
+    readonly already_answered: 'the question has another answer';
+    readonly too_late: 'the time to decide is over';
+    readonly invalid_answer: 'the question does not take this answer';
+    readonly card_not_ready: 'the action of the card cannot start or end now';
+    readonly claimed_by_another: 'somebody else carries out the action';
+    readonly always_ask: 'the owner has to be asked about this every time';
+    readonly provider_unavailable: 'the selected provider is not available';
+    readonly tool_authorization_unsupported: 'the user on this device does not let agents run without asking';
+    readonly request_reused: 'the request was already used for something else';
+    readonly request_expired: 'the request is so old that its answer is forgotten';
+    readonly wrong_row: 'the rows do not belong together';
+};
+export type Refusal = keyof typeof REFUSALS | {
+    readonly kind: 'no_slot';
+    readonly full: Full;
+};
+export declare function refusalText(refusal: Refusal): string;
+export declare class Refused extends Error {
+    readonly refusal: Refusal;
+    constructor(refusal: Refusal);
+}
+export declare class UnfitError extends Error {
+    constructor(message: string);
+}
+// ==== @byok-sdk/bot-collaboration dist/rules/deed.d.ts ====
+import type { RoutineScheduleFields } from '@byok-sdk/wire';
+import type { ThreadId, TurnId } from '../ids.js';
+import { type Limits } from './budget.js';
+import { type OpenRoutines, type Prompt, type Routine, type RoutineEdit } from './routine.js';
+import { type Replaced, type Thread, type Title } from './thread.js';
+import { type Turn } from './turn.js';
+export declare const OPENED_PER_ROOT = 4;
+export declare const MESSAGES_PER_ROOT = 8;
+export declare const CONTINUED_PER_THREAD = 4;
+export declare const CONTINUED_PER_ROOT = 16;
+export declare const ACTIVE_THREADS_MAX = 16;
+export declare const FORWARDS_PER_TURN = 4;
+export declare const REACTIONS_PER_TURN = 3;
+export declare const REACTIONS_PER_MESSAGE = 8;
+export type Deed =
+{
+    readonly kind: 'open';
+    readonly thread: ThreadId;
+    readonly turn: TurnId;
+    readonly title: Title;
+    readonly provider: string;
+    readonly reason: string;
+    readonly request: string;
+}
+ | {
+    readonly kind: 'message';
+    readonly thread: ThreadId;
+    readonly turn: TurnId;
+    readonly text: string;
+}
+ | {
+    readonly kind: 'forward';
+    readonly thread: ThreadId;
+    readonly turn: TurnId;
+    readonly message: string;
+    readonly note: string | null;
+}
+ | {
+    readonly kind: 'react';
+    readonly turn: TurnId;
+    readonly message: string;
+    readonly emoji: string;
+}
+ | {
+    readonly kind: 'continue';
+    readonly turn: TurnId;
+    readonly request: string;
+} | {
+    readonly kind: 'rename';
+    readonly thread: ThreadId;
+    readonly title: Title;
+}
+ | {
+    readonly kind: 'retarget';
+    readonly thread: ThreadId;
+    readonly provider: string;
+    readonly reason: string;
+}
+ | {
+    readonly kind: 'plan';
+    readonly thread: ThreadId;
+    readonly schedule: RoutineScheduleFields;
+    readonly prompt: Prompt;
+} | {
+    readonly kind: 'edit_routine';
+    readonly thread: ThreadId;
+    readonly edit: RoutineEdit;
+};
+export interface Reach {
+    readonly threads: readonly Thread[];
+    readonly reacted: readonly Reacted[];
+    readonly routines: readonly Routine[];
+    readonly openRoutines: OpenRoutines | null;
+    readonly active: number;
+    readonly providers: readonly string[];
+    readonly replaces: Replaced | null;
+    readonly limits: Limits;
+}
+export interface Reacted {
+    readonly turn: Turn;
+    readonly reactions: Reactions | null;
+}
+export interface Reactions {
+    readonly turn: TurnId;
+    readonly to: readonly {
+        readonly message: string;
+        readonly emojis: readonly string[];
+    }[];
+}
+// ==== @byok-sdk/bot-collaboration dist/rules/dream.d.ts ====
+import { type RoutineScheduleFields } from '@byok-sdk/wire';
+import type { BotId, TurnId } from '../ids.js';
+import type { Bot } from './bot.js';
+import { type Refusal } from './decision.js';
+import type { BecameOfStart } from './routine.js';
+import type { TurnEnd } from './turn.js';
+export declare const DREAM_HOUR = 3;
+export declare const DREAM_MINUTE = 0;
+export type Nightly = Pick<RoutineScheduleFields, 'hour' | 'minute' | 'tz'>;
+export type Night = string;
+export interface Dream {
+    readonly bot: BotId;
+    readonly state: DreamState;
+    readonly last: PassedNight | null;
+}
+export type DreamState =
+{
+    readonly kind: 'disabled';
+    readonly schedule: Nightly | null;
+}
+ | {
+    readonly kind: 'enabled';
+    readonly schedule: Nightly;
+    readonly next: number | null;
+};
+export interface PassedNight {
+    readonly night: Night;
+    readonly planned: number;
+    readonly became: BecameOfStart;
+}
+export type DreamDue = {
+    readonly kind: 'start';
+    readonly start: NightStart;
+}
+ | {
+    readonly kind: 'skip';
+};
+export interface NightStart {
+    readonly night: Night;
+    readonly planned: number;
+    readonly isLate: boolean;
+}
+export interface DreamOccurrence {
+    readonly bot: BotId;
+    readonly turn: TurnId;
+    readonly planned: number;
+    readonly key: string;
+    readonly at: number;
+    readonly skipped: DreamSkip | null;
+    readonly offered: DreamOffered | null;
+    readonly report: string | null;
+}
+export interface DreamOffered {
+    readonly template: string;
+    readonly fallback: boolean | null;
+    readonly deferred: number;
+    readonly after: TurnId | null;
+    readonly through: TurnId | null;
+}
+export type DreamOutcome = 'skipped' | 'succeeded' | 'failed' | 'declined' | 'cancelled' | 'expired' | 'superseded';
+export type DreamSkip = 'bot_archived' | 'bot_suspended' | 'queue_full' | 'refused' | 'no_new_turns' | 'no_place';
+export interface DreamRecord {
+    readonly occurrenceKey: string;
+    readonly at: number;
+    readonly outcome: DreamOutcome;
+    readonly reason: DreamSkip | 'superseded' | null;
+    readonly template: string | null;
+    readonly fallback: boolean | null;
+    readonly deferredTurns: number | null;
+    readonly report: string | null;
+}
+export declare function noDream(bot: BotId): Dream;
+export declare function nextDreamAt(dream: Dream): number | null;
+export declare function nightOf(schedule: Nightly, at: number): Night;
+export declare function dreamKey(bot: BotId, schedule: Nightly, night: Night): string;
+export declare function enableDream(dream: Dream, bot: Bot, schedule: Nightly, now: number): Dream;
+export declare function disableDream(dream: Dream): Dream;
+export declare function dreamDue(dream: Dream, now: number): DreamDue | null;
+export declare function dreamPassed(dream: Dream, passed: {
+    readonly start: NightStart;
+    readonly became: BecameOfStart;
+} | null, now: number): Dream;
+export declare function dreamRefused(dream: Dream, start: NightStart, why: Refusal, now: number): Dream;
+export declare function refusedOccurrence(occurrence: DreamOccurrence, why: Refusal): DreamOccurrence;
+export declare function dreamRecord(occurrence: DreamOccurrence, end: TurnEnd | null): DreamRecord | null;
+export declare function dreamCursor(occurrence: DreamOccurrence, end: TurnEnd | null): TurnId | null;
+// ==== @byok-sdk/bot-collaboration dist/rules/index.d.ts ====
+import type { RunId } from '@byok-sdk/kernel';
+import type { BotId, PersonId, ThreadId, TurnId } from '../ids.js';
+import type { NewAsk } from './ask.js';
+import type { Bot, Mode, Standing } from './bot.js';
+import type { Limits, Root, Usage } from './budget.js';
+import type { Card, OnCard } from './card.js';
+import type { Deed, Reach } from './deed.js';
+import type { Audience } from './messaging.js';
+import type { OnQuestion, Question } from './question.js';
+import type { Forwarded } from './quote.js';
+import type { Receipt } from './retention.js';
+import type { Routine } from './routine.js';
+import type { ActionKind, Rule, Scope, Target } from './rule.js';
+import type { Room, Slots } from './slots.js';
+import type { Live } from './status.js';
+import type { Replaced, Setup, Thread, Title } from './thread.js';
+import type { Authority, Coalesce, Failure, Message, Turn, TurnEnd } from './turn.js';
+export type { Decision, Effect, Full, Refusal, Reply, Row, RowTypes, TurnCancelResult, TurnConclusion } from './decision.js';
+export { Refused, UnfitError, refusalText } from './decision.js';
+export { LATER_MS, decide, decideOnce } from './decide.js';
+export type { About, Ask, Denied, NewAsk, Wanted, WhyNot } from './ask.js';
+export { defaultOf, isPending } from './ask.js';
+export type { Bot, Mode, Standing } from './bot.js';
+export type { Limits, Root, Spent, Usage } from './budget.js';
+export { DEFAULT_LIMITS, isExhausted, spentBy, toLimits } from './budget.js';
+export type { ActionOutcome, ActionReport, Card, CardEnd, CardEnding, Gone, Later, Lost, NotRun, Offer, OnCard, Proposal, Verdict, } from './card.js';
+export { ERROR_MAX_CHARS } from './card.js';
+export type { Deed, Reach, Reacted, Reactions } from './deed.js';
+export { ACTIVE_THREADS_MAX, CONTINUED_PER_ROOT, CONTINUED_PER_THREAD, FORWARDS_PER_TURN, MESSAGES_PER_ROOT, OPENED_PER_ROOT, REACTIONS_PER_MESSAGE, REACTIONS_PER_TURN, } from './deed.js';
+export type { Dream, DreamDue, DreamOccurrence, DreamOffered, DreamOutcome, DreamRecord, DreamSkip, DreamState, Night, NightStart, Nightly, PassedNight, } from './dream.js';
+export { DREAM_HOUR, DREAM_MINUTE, disableDream, dreamCursor, dreamDue, dreamKey, dreamPassed, dreamRecord, dreamRefused, enableDream, nextDreamAt, nightOf, noDream, refusedOccurrence, } from './dream.js';
+export type { Audience, BecameOfMessage, Content, Delivery, DeliveryShown, DeliveryState, NamedContent, NoRoute, Received, Route, SendEnd, SendFailure, Sender, Strangers, Unheard, WaitsFor, Way, WhyNotSent, } from './messaging.js';
+export { DIRECT_OWNER, STRANGERS_KEPT_MS, STRANGERS_MAX, arrivedAs, canBeReplaced, contentsOf, deliverAgain, deliverInstead, deliveryShown, echoed, forgetStrangersAt, isDue, isOnRoute, isSettled, newDelivery, noStrangers, recentStrangers, routeClosed, sendEnded, sendUnclear, sendingUntil, unheardBecause, waitsUntil, wayOut, withStranger, } from './messaging.js';
+export type { AnswerOption, Answerer, Answers, DefaultAnswer, OnQuestion, Question, QuestionEnd, QuestionEnding } from './question.js';
+export { DEFAULT_ANSWER_MAX_MS, DEFAULT_ANSWER_MIN_MS, toAnswers } from './question.js';
+export type { Forwarded, Quote, QuotedWords } from './quote.js';
+export type { Reports, Untold } from './report.js';
+export { REPORT_MS, takesNews } from './report.js';
+export type { Receipt, ReceiptAnswer } from './retention.js';
+export { RECEIPT_KEEP_MS, forgetReceipt, receiptTurn } from './retention.js';
+export type { BecameOfStart, Lifecycle, OpenRoutines, PassedStart, PlannedStart, Prompt, Routine, RoutineDue, RoutineEdit, } from './routine.js';
+export { OPEN_ROUTINES_MAX, PROMPT_MAX_CHARS, editRoutine, newRoutine, noRoutines, routineDue, routinePassed, routineRefused, titleOfPrompt, toPrompt, withRoutine, withoutRoutine, } from './routine.js';
+export type { ActionKind, Rule, Scope, Target } from './rule.js';
+export { connectionOf, isAllowed } from './rule.js';
+export type { Holder, Room, Slots, SlotsOf } from './slots.js';
+export { SLOTS_FOR_MAIN, WORKERS_PER_BOT, freeSlot, fullFor, newSlots, slotsKey, takeSlot } from './slots.js';
+export type { Idle, Live, Need, QuotaNow, Review, Status } from './status.js';
+export { AUTO_CLOSE_MS, NOTHING_LIVE, REVIEW_AFTER_MS, closesAt, isActive, isUnread, mayCloseAt, reviewOf, threadStatus } from './status.js';
+export type { Approval, Approver, Step } from './step.js';
+export { APPROVAL_MS, CARD_MS, stepEndsAt } from './step.js';
+export type { Block, Cleared, Lane, Last, OpenState, Origin, Plan, Queued, Replaced, Reset, Running, SessionSlot, Setup, Shelf, SignIn, Thread, ThreadState, Title, WhyReplaced, } from './thread.js';
+export { ASKS_MAX, QUEUE_MAX, TITLE_MAX_CHARS, asksOf, cardDueAt, isMain, isOpen, joinableTurn, movedAt, nextTurn, questionDueAt, queueOf, remembers, toTitle, untoldRoots, } from './thread.js';
+export type { Authority, Coalesce, Ending, Failure, Message, Quota, Source, Turn, TurnEnd } from './turn.js';
+export { DEFAULT_COALESCE, IMAGES_PER_TURN, isDream, messageAuthority, toCoalesce, turnImages } from './turn.js';
+export type ProviderAvailability = 'available' | 'tool_authorization_unsupported' | 'unavailable';
+export type ReviewChoice = 'close' | 'park' | 'later' | 'resume';
+export type Command =
+{
+    readonly kind: 'create_bot';
+    readonly bot: BotId;
+    readonly main: ThreadId;
+    readonly title: Title;
+} | {
+    readonly kind: 'set_standing';
+    readonly bot: Bot;
+    readonly standing: Standing;
+}
+ | {
+    readonly kind: 'set_mode';
+    readonly bot: Bot;
+    readonly mode: Mode;
+} | {
+    readonly kind: 'open_thread';
+    readonly bot: Bot;
+    readonly id: ThreadId;
+    readonly forRoutine: boolean;
+    readonly title: Title;
+    readonly provider: string | null;
+    readonly availability: ProviderAvailability;
+}
+ | {
+    readonly kind: 'send';
+    readonly bot: Bot;
+    readonly thread: Thread;
+    readonly joinable: Turn | null;
+    readonly new: TurnId;
+    readonly sender: PersonId;
+    readonly audience: Audience;
+    readonly message: Message;
+    readonly coalesce: Coalesce | null;
+}
+ | {
+    readonly kind: 'forward';
+    readonly bot: Bot;
+    readonly thread: Thread;
+    readonly new: TurnId;
+    readonly audience: Audience;
+    readonly what: Forwarded;
+    readonly note: string | null;
+}
+ | {
+    readonly kind: 'trigger';
+    readonly bot: Bot;
+    readonly thread: Thread;
+    readonly new: TurnId;
+    readonly request: string;
+    readonly authority: Authority;
+    readonly audience: Audience;
+}
+ | {
+    readonly kind: 'dream';
+    readonly bot: Bot;
+    readonly thread: Thread;
+    readonly new: TurnId;
+    readonly request: string;
+}
+ | {
+    readonly kind: 'report';
+    readonly bot: Bot;
+    readonly main: Thread;
+    readonly root: Root;
+    readonly waiting: Turn | null;
+    readonly new: TurnId;
+    readonly limits: Limits;
+}
+ | {
+    readonly kind: 'withdraw';
+    readonly bot: Bot;
+    readonly thread: Thread;
+}
+ | {
+    readonly kind: 'start';
+    readonly bot: Bot;
+    readonly thread: Thread;
+    readonly root: Root;
+    readonly turn: TurnId;
+    readonly run: RunId;
+    readonly setup: Setup;
+    readonly replaces: Replaced | null;
+    readonly room: Room;
+    readonly limits: Limits;
+}
+ | {
+    readonly kind: 'claimed';
+    readonly thread: Thread;
+    readonly root: Root;
+    readonly run: RunId;
+}
+ | {
+    readonly kind: 'block';
+    readonly thread: Thread;
+    readonly roots: readonly Root[];
+    readonly turn: TurnId;
+    readonly reason: string;
+}
+ | {
+    readonly kind: 'end';
+    readonly bot: Bot;
+    readonly thread: Thread;
+    readonly root: Root;
+    readonly workers: Slots;
+    readonly device: Slots;
+    readonly run: RunId;
+    readonly turn: Turn;
+    readonly owner: PersonId;
+    readonly rules: readonly Rule[];
+    readonly reach: Reach;
+    readonly report: RunReport;
+} | {
+    readonly kind: 'card';
+    readonly bot: Bot;
+    readonly thread: Thread;
+    readonly card: Card;
+    readonly new: TurnId;
+    readonly step: OnCard;
+} | {
+    readonly kind: 'question';
+    readonly bot: Bot;
+    readonly thread: Thread;
+    readonly question: Question;
+    readonly new: TurnId;
+    readonly step: OnQuestion;
+}
+ | {
+    readonly kind: 'allow';
+    readonly rule: Rule | null;
+    readonly by: PersonId;
+    readonly scope: Scope;
+    readonly action: ActionKind;
+    readonly target: Target;
+}
+ | {
+    readonly kind: 'revoke';
+    readonly rule: Rule;
+    readonly by: PersonId;
+} | {
+    readonly kind: 'cancel_turn';
+    readonly thread: Thread;
+    readonly roots: readonly Root[];
+    readonly turn: TurnId;
+    readonly end: TurnEnd | null;
+} | {
+    readonly kind: 'close_thread';
+    readonly thread: Thread;
+    readonly roots: readonly Root[];
+    readonly routine: Routine | null;
+}
+ | {
+    readonly kind: 'close_idle_thread';
+    readonly thread: Thread;
+    readonly live: Live;
+} | {
+    readonly kind: 'reopen_thread';
+    readonly thread: Thread;
+}
+ | {
+    readonly kind: 'clear_context';
+    readonly thread: Thread;
+} | {
+    readonly kind: 'rename_thread';
+    readonly thread: Thread;
+    readonly title: Title;
+}
+ | {
+    readonly kind: 'view_thread';
+    readonly thread: Thread;
+    readonly result: TurnId;
+}
+ | {
+    readonly kind: 'review_thread';
+    readonly thread: Thread;
+    readonly live: Live;
+    readonly result: TurnId;
+    readonly choice: ReviewChoice;
+}
+ | {
+    readonly kind: 'set_limits';
+    readonly root: Root;
+    readonly limits: Limits;
+};
+export type CommandOf<Kind extends Command['kind']> = Extract<Command, {
+    readonly kind: Kind;
+}>;
+export type RunReport =
+{
+    readonly kind: 'not_started';
+    readonly sessionLost: boolean;
+} | {
+    readonly kind: 'ended';
+    readonly outcome: Outcome;
+    readonly session: string | null;
+    readonly used: Usage | null;
+    readonly memoryChanged: readonly string[];
+};
+export type Outcome = {
+    readonly kind: 'succeeded';
+    readonly note: string | null;
+    readonly asks: readonly NewAsk[];
+    readonly deeds: readonly Deed[];
+} | {
+    readonly kind: 'failed';
+    readonly failure: Failure;
+} | {
+    readonly kind: 'cancelled';
+};
+export interface Request {
+    readonly key: string;
+    readonly digest: string;
+    readonly receipt: Receipt | null;
+}
+// ==== @byok-sdk/bot-collaboration dist/rules/messaging.d.ts ====
+import type { BotId, CardId, PersonId, QuestionId, ThreadId, TurnId } from '../ids.js';
+import type { Row } from './decision.js';
+import { type Block, type Thread } from './thread.js';
+import { type Turn } from './turn.js';
+export type Audience = {
+    readonly kind: 'direct_owner';
+};
+export declare const DIRECT_OWNER: Audience;
+export type Sender =
+{
+    readonly kind: 'person';
+    readonly person: PersonId;
+}
+ | {
+    readonly kind: 'ourselves';
+    readonly delivery: string;
+} | {
+    readonly kind: 'other_bot';
+} | {
+    readonly kind: 'not_verified';
+};
+export type Unheard = 'not_verified' | 'not_the_owner' | 'from_bot' | 'in_group';
+export interface Received {
+    readonly key: string;
+    readonly thread: ThreadId;
+    readonly platform: string;
+    readonly message: string;
+    readonly at: number;
+    readonly became: BecameOfMessage;
+}
+export type BecameOfMessage =
+{
+    readonly kind: 'nothing';
+}
+ | {
+    readonly kind: 'turn';
+    readonly turn: TurnId;
+} | {
+    readonly kind: 'unheard';
+    readonly why: Unheard;
+};
+export declare const STRANGERS_MAX = 50;
+export declare const STRANGERS_KEPT_MS: number;
+export interface Strangers {
+    readonly thread: ThreadId;
+    readonly messages: readonly Received[];
+}
+export type Route =
+{
+    readonly kind: 'reply';
+    readonly key: string;
+}
+ | {
+    readonly kind: 'push';
+    readonly id: string;
+};
+export interface Way {
+    readonly route: Route;
+    readonly platform: string;
+}
+export type NoRoute = 'too_late' | 'switched_off';
+export type Content = {
+    readonly kind: 'answer';
+    readonly text: string;
+} | {
+    readonly kind: 'question';
+    readonly question: QuestionId;
+    readonly text: string;
+}
+ | {
+    readonly kind: 'card';
+    readonly card: CardId;
+    readonly summary: string;
+}
+ | {
+    readonly kind: 'needs_you';
+    readonly thread: ThreadId;
+    readonly title: string;
+    readonly why: WaitsFor;
+};
+export type WaitsFor = 'question' | 'card' | 'failed' | Block['kind'];
+export interface NamedContent {
+    readonly name: string;
+    readonly content: Content;
+}
+export interface Delivery {
+    readonly id: string;
+    readonly bot: BotId;
+    readonly turn: TurnId;
+    readonly createdAt: number;
+    readonly platform: string;
+    readonly content: Content;
+    readonly again: string | null;
+    readonly route: Route;
+    readonly state: DeliveryState;
+    readonly attempts: number;
+    readonly isReplaced: boolean;
+}
+export type DeliveryState = {
+    readonly kind: 'waiting';
+    readonly at: number;
+}
+ | {
+    readonly kind: 'sending';
+    readonly until: number;
+}
+ | {
+    readonly kind: 'arrived';
+    readonly message: string | null;
+} | {
+    readonly kind: 'refused';
+    readonly why: WhyNotSent;
+};
+export type WhyNotSent =
+{
+    readonly kind: 'platform';
+    readonly code: string;
+    readonly words: string;
+}
+ | {
+    readonly kind: 'lost';
+}
+ | {
+    readonly kind: 'too_late';
+}
+ | {
+    readonly kind: 'switched_off';
+};
+export type DeliveryShown = {
+    readonly kind: 'on_its_way';
+} | {
+    readonly kind: 'arrived';
+} | {
+    readonly kind: 'refused';
+    readonly why: WhyNotSent;
+}
+ | {
+    readonly kind: 'unknown';
+};
+export type SendFailure = {
+    readonly kind: 'platform';
+    readonly code: string;
+    readonly words: string;
+    readonly again: number | null;
+} | {
+    readonly kind: 'not_there';
+} | {
+    readonly kind: 'no_route';
+    readonly why: NoRoute;
+};
+export type SendEnd = {
+    readonly kind: 'arrived';
+    readonly message: string | null;
+} | {
+    readonly kind: 'failed';
+    readonly why: SendFailure;
+};
+export declare function noStrangers(thread: ThreadId): Strangers;
+export declare function withStranger(strangers: Strangers, message: Received, now: number): Strangers;
+export declare function recentStrangers(strangers: Strangers, now: number): Strangers;
+export declare function forgetStrangersAt(strangers: Strangers): number | null;
+export declare function unheardBecause(sender: Sender, isInGroup: boolean, owner: PersonId): Unheard | null;
+export declare function wayOut(answer: {
+    readonly way: Way;
+    readonly isOpen: boolean;
+} | null, push: Way | null): {
+    readonly way: Way;
+    readonly closed: NoRoute | null;
+} | null;
+export declare function contentsOf(thread: Thread, turn: Turn, text: string | null, made: readonly Row[]): readonly NamedContent[];
+export declare function newDelivery(of: {
+    readonly id: string;
+    readonly bot: BotId;
+    readonly turn: TurnId;
+    readonly content: Content;
+    readonly way: Way;
+}, now: number): Delivery;
+// support
+export interface Replaced {
+    readonly old: Delivery;
+    readonly new: Delivery;
+}
+export declare function deliverInstead(delivery: Delivery, id: string, push: Way, now: number): Replaced | null;
+export declare function deliverAgain(delivery: Delivery, id: string, way: Way, now: number): Replaced | null;
+export declare function deliveryShown(delivery: Delivery, now: number): DeliveryShown;
+export declare function arrivedAs(delivery: Delivery): string | null;
+export declare function isOnRoute(delivery: Delivery): boolean;
+export declare function isDue(delivery: Delivery, now: number): boolean;
+export declare function sendingUntil(delivery: Delivery, until: number): Delivery;
+export declare function sendUnclear(delivery: Delivery, attempt: number, now: number): Delivery | null;
+export declare function sendEnded(delivery: Delivery, attempt: number, end: SendEnd, now: number): Delivery | null;
+export declare function echoed(delivery: Delivery, message: string): Delivery | null;
+export declare function routeClosed(delivery: Delivery, why: NoRoute): Delivery;
+export declare function canBeReplaced(delivery: Delivery, now: number): boolean;
+export declare function isSettled(delivery: Delivery): boolean;
+export declare function waitsUntil(delivery: Delivery): number | null;
+// ==== @byok-sdk/bot-collaboration dist/rules/question.d.ts ====
+import type { PersonId, QuestionId } from '../ids.js';
+import { type About } from './ask.js';
+export declare const DEFAULT_ANSWER_MIN_MS: number;
+export declare const DEFAULT_ANSWER_MAX_MS: number;
+export interface Question {
+    readonly id: QuestionId;
+    readonly about: About;
+    readonly text: string;
+    readonly answers: Answers;
+}
+export type Answers =
+{
+    readonly kind: 'text';
+}
+ | {
+    readonly kind: 'choice';
+    readonly options: readonly AnswerOption[];
+    readonly recommended: string;
+    readonly undoable: boolean;
+    readonly default: DefaultAnswer | null;
+};
+export interface AnswerOption {
+    readonly id: string;
+    readonly label: string;
+    readonly consequence: string | null;
+}
+export interface DefaultAnswer {
+    readonly option: string;
+    readonly afterMs: number;
+}
+export interface QuestionEnd {
+    readonly question: QuestionId;
+    readonly at: number;
+    readonly ending: QuestionEnding;
+}
+export type QuestionEnding =
+{
+    readonly kind: 'answered';
+    readonly answer: string;
+    readonly by: Answerer;
+}
+ | {
+    readonly kind: 'closed';
+};
+export type Answerer = 'owner' | 'default';
+export type OnQuestion = {
+    readonly kind: 'answer';
+    readonly by: PersonId;
+    readonly answer: string;
+    readonly end: QuestionEnd | null;
+}
+ | {
+    readonly kind: 'expire';
+};
+export declare function toAnswers(answers: Answers): Answers;
+// ==== @byok-sdk/bot-collaboration dist/rules/quote.d.ts ====
+import type { BotId, TurnId } from '../ids.js';
+import { type Thread } from './thread.js';
+import { type Authority, type Message, type Turn, type TurnEnd } from './turn.js';
+export interface Quote {
+    readonly turn: TurnId;
+    readonly authority: Authority;
+    readonly said: QuotedWords;
+}
+export type QuotedWords =
+{
+    readonly kind: 'message';
+    readonly message: Message;
+} | {
+    readonly kind: 'reply';
+    readonly bot: BotId;
+    readonly text: string;
+};
+export type Forwarded =
+{
+    readonly kind: 'message';
+    readonly turn: Turn;
+    readonly id: string;
+}
+ | {
+    readonly kind: 'quote';
+    readonly turn: Turn;
+}
+ | {
+    readonly kind: 'reply';
+    readonly thread: Thread;
+    readonly turn: Turn;
+    readonly end: TurnEnd;
+    readonly text: string;
+};
+// ==== @byok-sdk/bot-collaboration dist/rules/report.d.ts ====
+import type { BotId, TurnId } from '../ids.js';
+import { type Bot } from './bot.js';
+import { type Root } from './budget.js';
+import { type Thread } from './thread.js';
+import { type Authority } from './turn.js';
+export declare const REPORT_MS = 3000;
+export interface Reports {
+    readonly bot: BotId;
+    readonly turns: readonly TurnId[];
+    readonly authority: Authority;
+    readonly since: number;
+    readonly dueAt: number;
+}
+export interface Untold {
+    readonly root: TurnId;
+    readonly turn: TurnId;
+    readonly authority: Authority;
+    readonly at: number;
+}
+export declare function takesNews(root: Root, bot: Bot, main: Thread): TurnId | null;
+// ==== @byok-sdk/bot-collaboration dist/rules/retention.d.ts ====
+import type { TurnId } from '../ids.js';
+import type { Reply } from './decision.js';
+import type { TurnEnd } from './turn.js';
+export declare const RECEIPT_KEEP_MS: number;
+export interface Receipt {
+    readonly key: string;
+    readonly answer: ReceiptAnswer | null;
+}
+export interface ReceiptAnswer {
+    readonly digest: string;
+    readonly reply: Reply;
+    readonly at: number;
+    readonly lookAt: number;
+}
+export declare function receiptTurn(receipt: Receipt): TurnId | null;
+export declare function forgetReceipt(receipt: Receipt, end: TurnEnd | null, keepMs: number, now: number): Receipt | null;
+// ==== @byok-sdk/bot-collaboration dist/rules/routine.d.ts ====
+import { type RoutineScheduleFields } from '@byok-sdk/wire';
+import type { BotId, ThreadId, TurnId } from '../ids.js';
+import { type Refusal } from './decision.js';
+import { type Title } from './thread.js';
+import { type Authority } from './turn.js';
+export declare const OPEN_ROUTINES_MAX = 8;
+export declare const PROMPT_MAX_CHARS = 500;
+export interface Routine {
+    readonly id: ThreadId;
+    readonly bot: BotId;
+    readonly createdAt: number;
+    readonly lifecycle: Lifecycle;
+    readonly schedule: RoutineScheduleFields;
+    readonly prompt: Prompt;
+    readonly authority: Authority;
+    readonly next: number | null;
+    readonly last: PassedStart | null;
+}
+export type Prompt = string & {
+    readonly __byokPrompt: unique symbol;
+};
+export type Lifecycle = 'active' | 'paused' | 'ended';
+export interface PassedStart {
+    readonly planned: number;
+    readonly became: BecameOfStart;
+}
+export type BecameOfStart = {
+    readonly kind: 'turn';
+    readonly turn: TurnId;
+    readonly isLate: boolean;
+}
+ | {
+    readonly kind: 'nothing';
+    readonly why: string;
+};
+export type RoutineDue =
+{
+    readonly kind: 'start';
+    readonly start: PlannedStart;
+}
+ | {
+    readonly kind: 'too_old';
+};
+export interface PlannedStart {
+    readonly planned: number;
+    readonly isLate: boolean;
+}
+export interface OpenRoutines {
+    readonly bot: BotId;
+    readonly routines: readonly ThreadId[];
+}
+export type RoutineEdit =
+{
+    readonly kind: 'change';
+    readonly schedule: RoutineScheduleFields | null;
+    readonly prompt: Prompt | null;
+} | {
+    readonly kind: 'pause';
+}
+ | {
+    readonly kind: 'resume';
+} | {
+    readonly kind: 'end';
+};
+export declare function toPrompt(value: string): Prompt;
+export declare function titleOfPrompt(prompt: Prompt): Title;
+export declare function newRoutine(of: Pick<Routine, 'id' | 'bot' | 'schedule' | 'prompt' | 'authority'>, now: number): Routine;
+export declare function routineDue(routine: Routine, now: number): RoutineDue | null;
+export declare function routinePassed(routine: Routine, passed: {
+    readonly start: PlannedStart;
+    readonly became: BecameOfStart;
+} | null, now: number): Routine;
+export declare function routineRefused(routine: Routine, start: PlannedStart, why: Refusal, now: number): Routine;
+export declare function editRoutine(routine: Routine, edit: RoutineEdit, authority: Authority, now: number): Routine;
+export declare function noRoutines(bot: BotId): OpenRoutines;
+export declare function withRoutine(open: OpenRoutines, id: ThreadId): OpenRoutines | null;
+export declare function withoutRoutine(open: OpenRoutines, id: ThreadId): OpenRoutines;
+// ==== @byok-sdk/bot-collaboration dist/rules/rule.d.ts ====
+import type { BotId, PersonId } from '../ids.js';
+export interface ActionKind {
+    readonly name: string;
+    readonly contract: string;
+    readonly repeatable: boolean;
+}
+export type Target =
+{
+    readonly kind: 'no_account';
+} | {
+    readonly kind: 'connection';
+    readonly id: string;
+    readonly label: string;
+};
+export interface Rule {
+    readonly owner: PersonId;
+    readonly scope: Scope;
+    readonly action: string;
+    readonly target: Target;
+    readonly allowed: string | null;
+    readonly changedAt: number;
+}
+export type Scope = {
+    readonly kind: 'bot';
+    readonly bot: BotId;
+}
+ | {
+    readonly kind: 'all';
+};
+export declare function connectionOf(target: Target): string | null;
+export declare function isAllowed(rule: Rule): boolean;
+// ==== @byok-sdk/bot-collaboration dist/rules/slots.d.ts ====
+import type { InstallationId, RunId } from '@byok-sdk/kernel';
+import type { BotId, ThreadId } from '../ids.js';
+import { type Full } from './decision.js';
+export declare const WORKERS_PER_BOT = 8;
+export declare const SLOTS_FOR_MAIN = 1;
+export interface Slots {
+    readonly of: SlotsOf;
+    readonly holders: readonly Holder[];
+}
+export type Holder =
+{
+    readonly kind: 'thread';
+    readonly thread: ThreadId;
+}
+ | {
+    readonly kind: 'main';
+    readonly thread: ThreadId;
+}
+ | {
+    readonly kind: 'run';
+    readonly run: RunId;
+};
+export type SlotsOf =
+{
+    readonly kind: 'bot';
+    readonly bot: BotId;
+} | {
+    readonly kind: 'device';
+    readonly device: InstallationId;
+};
+export interface Room {
+    readonly workers: Slots;
+    readonly device: Slots;
+    readonly deviceLimit: number;
+    readonly homeTaken: boolean;
+}
+export declare function newSlots(of: SlotsOf): Slots;
+export declare function takeSlot(slots: Slots, run: RunId, limit: number): Slots | null;
+export declare function freeSlot(slots: Slots, run: RunId): Slots;
+export declare function fullFor(room: Room, main: boolean): Full | null;
+export declare function slotsKey(of: SlotsOf): string;
+// ==== @byok-sdk/bot-collaboration dist/rules/status.d.ts ====
+import type { CardId, QuestionId, TurnId } from '../ids.js';
+import type { Full } from './decision.js';
+import { type Block, type Thread } from './thread.js';
+import type { Failure, Quota } from './turn.js';
+export declare const AUTO_CLOSE_MS: number;
+export declare const REVIEW_AFTER_MS: number;
+export interface Live {
+    readonly approval: string | null;
+    readonly quota: QuotaNow;
+    readonly full: Full | null;
+    readonly nextRunAt: number | null;
+}
+export type QuotaNow = {
+    readonly kind: 'unread';
+} | {
+    readonly kind: 'available';
+} | {
+    readonly kind: 'exhausted';
+    readonly quota: Quota;
+};
+export declare const NOTHING_LIVE: Live;
+export type Status = {
+    readonly kind: 'resolved';
+    readonly closedAt: number;
+} | {
+    readonly kind: 'needs_you';
+    readonly need: Need;
+} | {
+    readonly kind: 'working';
+    readonly turn: TurnId;
+}
+ | {
+    readonly kind: 'acting';
+    readonly card: CardId;
+} | {
+    readonly kind: 'waiting';
+    readonly turn: TurnId;
+    readonly full: Full | null;
+}
+ | {
+    readonly kind: 'ready_for_review';
+    readonly turn: TurnId;
+} | {
+    readonly kind: 'idle';
+    readonly idle: Idle;
+};
+export type Need = {
+    readonly kind: 'question';
+    readonly question: QuestionId;
+} | {
+    readonly kind: 'card';
+    readonly card: CardId;
+} | {
+    readonly kind: 'approval';
+    readonly approval: string;
+} | {
+    readonly kind: 'blocked';
+    readonly turn: TurnId;
+    readonly block: Block;
+} | {
+    readonly kind: 'quota';
+    readonly quota: Quota;
+} | {
+    readonly kind: 'failed';
+    readonly turn: TurnId;
+    readonly failure: Failure;
+};
+export type Idle = {
+    readonly kind: 'scheduled';
+    readonly nextRunAt: number;
+} | {
+    readonly kind: 'note';
+    readonly note: string;
+} | {
+    readonly kind: 'quiet';
+};
+export interface Review {
+    readonly result: TurnId;
+    readonly due: number | null;
+}
+export declare function threadStatus(thread: Thread, live?: Partial<Live>): Status;
+export declare function isActive(thread: Thread): boolean;
+export declare function isUnread(thread: Thread): boolean;
+export declare function mayCloseAt(thread: Thread): number | null;
+export declare function closesAt(thread: Thread, live: Live): number | null;
+export declare function reviewOf(thread: Thread, live: Live): Review | null;
+// ==== @byok-sdk/bot-collaboration dist/rules/step.d.ts ====
+import type { ClaimId } from '../ids.js';
+import type { Scope } from './rule.js';
+export declare const CARD_MS: number;
+export declare const APPROVAL_MS: number;
+export type Step =
+{
+    readonly kind: 'pending';
+    readonly expiresAt: number;
+}
+ | {
+    readonly kind: 'approved';
+    readonly approval: Approval;
+}
+ | {
+    readonly kind: 'acting';
+    readonly approval: Approval;
+    readonly claim: ClaimId;
+    readonly until: number;
+};
+export interface Approval {
+    readonly by: Approver;
+    readonly at: number;
+}
+export type Approver = {
+    readonly kind: 'owner';
+}
+ | {
+    readonly kind: 'rule';
+    readonly scope: Scope;
+};
+export declare function stepEndsAt(step: Step): number;
+// ==== @byok-sdk/bot-collaboration dist/rules/thread.d.ts ====
+import { type InstallationId, type RunId } from '@byok-sdk/kernel';
+import type { BotId, ThreadId, TurnId } from '../ids.js';
+import type { Ask } from './ask.js';
+import type { Untold } from './report.js';
+import type { Ending } from './turn.js';
+export declare const ASKS_MAX = 16;
+export declare const QUEUE_MAX = 64;
+export declare const TITLE_MAX_CHARS = 80;
+export interface Thread {
+    readonly id: ThreadId;
+    readonly bot: BotId;
+    readonly origin: Origin;
+    readonly title: Title;
+    readonly createdAt: number;
+    readonly turns: number;
+    readonly provider: string | null;
+    readonly providerReason: string | null;
+    readonly replaces: Replaced | null;
+    readonly account: SignIn | null;
+    readonly state: ThreadState;
+    readonly running: Running | null;
+    readonly last: Last | null;
+    readonly quietSince: number | null;
+    readonly cleared: Cleared | null;
+    readonly untold: readonly Untold[];
+}
+export type Title = string & {
+    readonly __byokTitle: unique symbol;
+};
+export interface Replaced {
+    readonly picked: string;
+    readonly reason: WhyReplaced;
+}
+export type WhyReplaced = 'reauth_required' | 'provider_exhausted' | 'unavailable';
+export interface Cleared {
+    readonly at: number;
+    readonly after: number;
+    readonly waiting: readonly TurnId[];
+}
+export type Origin =
+{
+    readonly kind: 'main';
+} | {
+    readonly kind: 'owner';
+}
+ | {
+    readonly kind: 'bot';
+    readonly openedIn: ThreadId;
+}
+ | {
+    readonly kind: 'routine';
+};
+export type ThreadState = OpenState | {
+    readonly kind: 'closed';
+    readonly at: number;
+};
+export interface OpenState {
+    readonly kind: 'open';
+    readonly queue: readonly Queued[];
+    readonly asks: readonly Ask[];
+    readonly session: SessionSlot;
+    readonly shelf: Shelf | null;
+}
+export interface Queued {
+    readonly turn: TurnId;
+    readonly root: TurnId;
     readonly since: number;
     readonly lane: Lane;
     readonly joinsUntil: number | null;
-    readonly block: TurnBlock | null;
+    readonly block: Block | null;
     readonly tries: 0 | 1;
-    readonly isDefaultAnswer?: boolean;
-    readonly isDream?: boolean;
+    readonly isDream: boolean;
 }
-export type AccountSelection = {
+export type Lane = 'foreground' | 'background';
+export type Block = {
+    readonly kind: 'budget_exhausted';
+}
+ | {
+    readonly kind: 'no_offer';
+    readonly reason: string;
+};
+export interface Running {
+    readonly turn: TurnId;
+    readonly root: TurnId;
+    readonly lane: Lane;
+    readonly tries: 0 | 1;
+    readonly isDream: boolean;
+    readonly run: RunId;
+    readonly since: number;
+    readonly claimedAt: number | null;
+    readonly device: InstallationId;
+    readonly setup: Setup;
+    readonly session: Plan;
+    readonly cancelling: boolean;
+}
+export interface Setup {
+    readonly provider: string;
+    readonly runtime: string;
+    readonly account: SignIn;
+    readonly opening: string;
+    readonly canResume: boolean;
+}
+export type SignIn = {
     readonly kind: 'default';
 } | {
     readonly kind: 'named';
     readonly name: string;
 };
-export interface RunSetup {
-    readonly provider: string;
-    readonly runtime: string;
-    readonly account: AccountSelection;
-    readonly opening: string;
-    readonly canResume: boolean;
-}
-export type SessionPlan = {
-    readonly mode: 'fresh';
-    readonly reset?: RowSessionResetReason;
+export type Plan =
+{
+    readonly kind: 'fresh';
+    readonly reset: Reset | null;
 } | {
-    readonly mode: 'resume';
-    readonly sessionRef: string;
+    readonly kind: 'resume';
+    readonly session: string;
 };
-export type RowSessionResetReason = 'retarget' | 'reopen' | 'resume_failed' | 'runtime_changed' | 'account_changed' | 'opening_changed' | 'device_changed' | 'cleared';
-export interface HeldSession {
-    readonly device: string;
-    readonly setup: RunSetup;
-    readonly sessionRef: string;
-}
+export type Reset = 'cleared' | 'retarget' | 'device_changed' | 'reopen' | 'resume_failed' | 'runtime_changed' | 'account_changed' | 'opening_changed';
 export type SessionSlot = {
-    readonly owner: 'none';
+    readonly kind: 'none';
+    readonly reset: Reset | null;
 } | {
-    readonly owner: 'thread';
-    readonly session: HeldSession;
-} | {
-    readonly owner: 'run';
-    readonly runId: string;
-    readonly session: HeldSession | null;
-};
-export interface RunningTurnEntry {
-    readonly turn: string;
-    readonly root: string;
-    readonly lane: Lane;
-    readonly tries: 0 | 1;
-    readonly isDream?: boolean;
-    readonly run: string;
-    readonly since: number;
-    readonly claimedAt: number | null;
-    readonly device: string;
-    readonly setup: RunSetup;
-    readonly session: SessionPlan;
-    readonly cancelling: boolean;
+    readonly kind: 'idle';
+    readonly device: InstallationId;
+    readonly setup: Setup;
+    readonly session: string;
 }
+ | {
+    readonly kind: 'lent';
+};
 export interface Last {
-    readonly turn: string;
-    readonly at: number;
-    readonly kind: 'succeeded' | 'failed' | 'declined' | 'cancelled' | 'expired' | 'superseded';
-    readonly viewed: boolean;
-    readonly failure?: Failure;
-    readonly memoryWarning?: readonly string[];
-    readonly sessionReset?: RowSessionResetReason;
-    readonly statusNote?: string;
-}
-export type ThreadShelf = {
-    readonly kind: 'park';
-    readonly turn: string;
-} | {
-    readonly kind: 'later';
-    readonly turn: string;
-    readonly until: number;
-};
-export interface ClearedMarker {
-    readonly at: number;
-    readonly afterOrdinal: number;
-    readonly waitingTurnIds: readonly string[];
-}
-export interface UntoldEntry {
-    readonly root: string;
-    readonly turn: string;
-    readonly authority: RowAuthority;
-    readonly at: number;
-}
-export type Approver = {
-    readonly kind: 'owner';
-} | {
-    readonly kind: 'rule';
-    readonly scope: RuleScope;
-};
-export interface CardApproval {
-    readonly by: Approver;
-    readonly at: number;
-}
-export type CardStep = {
-    readonly step: 'pending';
-    readonly expiresAt: number;
-} | {
-    readonly step: 'approved';
-    readonly approval: CardApproval;
-} | {
-    readonly step: 'acting';
-    readonly approval: CardApproval;
-    readonly claim: string;
-    readonly until: number;
-};
-export type ThreadAsk = {
-    readonly kind: 'question';
-    readonly id: string;
-    readonly root: string;
-    readonly turn: string;
-    readonly expiresAt: number | null;
-    readonly createdAt: number;
-} | {
-    readonly kind: 'card';
-    readonly id: string;
-    readonly root: string;
-    readonly turn: string;
-    readonly step: CardStep;
-};
-export type Origin = {
-    readonly kind: 'main';
-} | {
-    readonly kind: 'owner';
-} | {
-    readonly kind: 'bot';
-    readonly openedIn: string;
-} | {
-    readonly kind: 'routine';
-    readonly routineId: string;
-};
-export interface ThreadProviderReplacement {
-    readonly picked: string;
-    readonly reason: 'reauth_required' | 'provider_exhausted' | 'unavailable';
-}
-export type Lifecycle = {
-    readonly state: 'open';
-    readonly queue: readonly QueuedTurnEntry[];
-    readonly asks: readonly ThreadAsk[];
-    readonly session: SessionSlot;
-    readonly shelf: ThreadShelf | null;
-} | {
-    readonly state: 'closed';
-    readonly at: number;
-};
-export interface ThreadRow {
-    readonly id: string;
-    readonly bot: string;
-    readonly origin: Origin;
-    readonly title: string;
-    readonly createdAt: number;
-    readonly turns: number;
-    readonly provider: string | null;
-    readonly providerReason: string | null;
-    readonly replaces: ThreadProviderReplacement | null;
-    readonly account: AccountSelection | null;
-    readonly state: Lifecycle;
-    readonly running: RunningTurnEntry | null;
-    readonly last: Last | null;
-    readonly quietSince: number | null;
-    readonly cleared: ClearedMarker | null;
-    readonly untold: readonly UntoldEntry[];
-}
-export interface CoalescedMessage {
-    readonly id: string;
-    readonly text: string;
-    readonly receivedAt: number;
-    readonly images?: readonly InputImageBlobRef[];
-}
-export interface ForwardQuote {
-    readonly turnId: string;
-    readonly messageId?: string;
-    readonly text: string;
-    readonly authority: RowAuthority;
-    readonly fromBotId?: string;
-}
-export type RowTurnSource = {
-    readonly kind: 'send';
-    readonly sender: string;
-    readonly messages: readonly CoalescedMessage[];
-    readonly bodyBytes: number;
-} | {
-    readonly kind: 'trigger';
-    readonly request: string;
-} | {
-    readonly kind: 'dream';
-    readonly request: string;
-} | {
-    readonly kind: 'forward';
-    readonly quote: ForwardQuote;
-    readonly note?: string;
-} | {
-    readonly kind: 'answer';
-    readonly questionId: string;
-    readonly answer: string;
-    readonly by: 'owner' | 'default';
-} | {
-    readonly kind: 'action_result';
-    readonly cardId: string;
-} | {
-    readonly kind: 'continuation';
-    readonly request: string;
-} | {
-    readonly kind: 'thread_open';
-    readonly request: string;
-} | {
-    readonly kind: 'thread_message';
-    readonly request: string;
-} | {
-    readonly kind: 'reports';
-    readonly turnIds: readonly string[];
-};
-export interface TurnRow {
-    readonly id: string;
-    readonly bot: string;
-    readonly thread: string;
-    readonly root: string;
-    readonly ordinal: number;
-    readonly authority: RowAuthority;
-    readonly source: RowTurnSource;
-    readonly createdAt: number;
-}
-export interface Failure {
-    readonly class: string;
-    readonly reason?: string;
-    readonly resetsAt?: string;
-    readonly scope?: 'account' | 'model' | 'unknown';
-}
-export interface TurnEndRefusal {
-    readonly action: string;
-    readonly reason: string;
-    readonly detail?: Json;
-}
-export type Ending = {
-    readonly kind: 'succeeded';
-    readonly reply?: string;
-    readonly statusNote?: string;
-} | {
-    readonly kind: 'failed';
-    readonly failure?: Failure;
-    readonly reason?: string;
-} | {
-    readonly kind: 'declined';
-    readonly reason?: string;
-} | {
-    readonly kind: 'cancelled';
-    readonly by: 'turn_stopped' | 'bot_stopped' | 'thread_closed' | 'expired';
-} | {
-    readonly kind: 'expired';
-} | {
-    readonly kind: 'superseded';
-};
-export interface TurnEnd {
-    readonly turn: string;
-    readonly thread: string;
-    readonly bot: string;
+    readonly turn: TurnId;
     readonly at: number;
     readonly ending: Ending;
-    readonly refused: readonly TurnEndRefusal[];
-    readonly memoryWarning?: readonly string[];
-    readonly sessionReset?: RowSessionResetReason;
+    readonly next: TurnId | null;
+    readonly seen: boolean;
+    readonly reset: Reset | null;
+    readonly memoryChanged: readonly string[];
 }
-export interface Kind {
-    readonly action: string;
-    readonly actionDigest: string;
-    readonly repeatable: boolean;
+export type Shelf =
+{
+    readonly kind: 'parked';
+    readonly result: TurnId;
 }
-export type CardTarget = {
-    readonly target: 'no_account';
-} | {
-    readonly target: 'connection';
-    readonly id: string;
-    readonly label: string;
-};
-export type CardProposal = {
-    readonly proposal: 'action';
-    readonly kind: Kind;
-    readonly target: CardTarget;
-    readonly summary: string;
-    readonly draft: Json;
-} | {
-    readonly proposal: 'rule';
-    readonly kind: Kind;
-    readonly target: CardTarget;
-    readonly reason: string;
-};
-export interface CardRow {
-    readonly id: string;
-    readonly bot: string;
-    readonly thread: string;
-    readonly turn: string;
-    readonly root: string;
-    readonly owner: string;
-    readonly authority: RowAuthority;
-    readonly digest: string;
-    readonly proposal: CardProposal;
-    readonly createdAt: number;
-}
-export type NotRun = 'cancelled' | 'too_late' | 'bot_stopped' | 'thread_closed' | 'rule_revoked' | 'not_offered' | 'contract_changed';
-export type Lost = 'deadline' | 'cancelled' | 'host_restarted' | 'start_timeout';
-export type CardActionReport = {
-    readonly kind: 'done';
-    readonly result?: Json;
-} | {
-    readonly kind: 'failed';
-    readonly error: string;
-} | {
-    readonly kind: 'not_found_out';
-};
-export type Later = {
-    readonly later: 'open';
-} | {
-    readonly later: 'learned';
-    readonly at: number;
-    readonly report: CardActionReport;
-};
-export type CardActionOutcome = {
-    readonly outcome: 'done';
-    readonly result?: Json;
-} | {
-    readonly outcome: 'failed';
-    readonly error: string;
-} | {
-    readonly outcome: 'not_run';
-    readonly why: NotRun;
-} | {
-    readonly outcome: 'unknown';
-    readonly why: Lost;
-    readonly at: number;
-    readonly later: Later;
-};
-export type CardEnding = {
-    readonly ending: 'approved';
-    readonly approval: CardApproval;
-    readonly outcome: CardActionOutcome;
-} | {
-    readonly ending: 'rejected';
-} | {
-    readonly ending: 'expired';
-};
-export interface CardEnd {
-    readonly card: string;
-    readonly bot: string;
-    readonly thread: string;
-    readonly at: number;
-    readonly ending: CardEnding;
-}
-export interface QuestionOption {
-    readonly id: string;
-    readonly label: string;
-    readonly consequence?: string;
-}
-export interface QuestionDefaultAnswer {
-    readonly option: string;
-    readonly afterMs: number;
-}
-export type QuestionAnswers = {
-    readonly answers: 'text';
-} | {
-    readonly answers: 'choice';
-    readonly options: readonly QuestionOption[];
-    readonly recommended: string;
-    readonly undoable: boolean;
-    readonly default?: QuestionDefaultAnswer;
-};
-export interface Question {
-    readonly id: string;
-    readonly bot: string;
-    readonly thread: string;
-    readonly turn: string;
-    readonly root: string;
-    readonly owner: string;
-    readonly authority: RowAuthority;
-    readonly text: string;
-    readonly answers: QuestionAnswers;
-    readonly createdAt: number;
-}
-export type QuestionEnding = {
-    readonly ending: 'answered';
-    readonly answer: string;
-    readonly by: 'owner' | 'default';
-} | {
-    readonly ending: 'closed';
-    readonly reason?: 'thread_closed' | 'bot_stopped';
-};
-export interface QuestionEnd {
-    readonly question: string;
-    readonly bot: string;
-    readonly thread: string;
-    readonly at: number;
-    readonly ending: QuestionEnding;
-}
-export type RuleScope = {
-    readonly scope: 'bot';
-    readonly botId: string;
-} | {
-    readonly scope: 'all';
-};
-export interface Rule {
-    readonly id: string;
-    readonly owner: string;
-    readonly scope: RuleScope;
-    readonly action: string;
-    readonly target: CardTarget;
-    readonly allowedDigest: string | null;
-    readonly changedAt: number;
-}
-export interface Limits {
-    readonly maxDurationMs?: number;
-    readonly maxTokens?: number;
-}
-export interface RootReports {
-    readonly bot: string;
-    readonly turns: readonly string[];
-    readonly authority: RowAuthority;
-    readonly since: number;
-    readonly dueAt: number;
-}
-export interface Root {
-    readonly id: string;
-    readonly bot: string;
-    readonly ofMain: boolean;
-    readonly spentDurationMs: number;
-    readonly spentTokens: number;
-    readonly running: Readonly<Record<string, number>>;
-    readonly limits: Limits;
-    readonly openedThreads: number;
-    readonly sentMessages: number;
-    readonly threadContinuations: Readonly<Record<string, number>>;
-    readonly reports: RootReports | null;
-    readonly toldInTurnId: string | null;
-}
-export interface Reactions {
-    readonly turn: string;
-    readonly bot: string;
-    readonly thread: string;
-    readonly byMessage: Readonly<Record<string, readonly string[]>>;
-}
-export type Holder = {
-    readonly by: 'thread';
-    readonly id: string;
-} | {
-    readonly by: 'run';
-    readonly id: string;
-};
-export type SlotsOf = {
-    readonly of: 'bot';
-    readonly id: string;
-} | {
-    readonly of: 'device';
-    readonly id: string;
-};
-export interface Slots {
-    readonly of: SlotsOf;
-    readonly holders: readonly Holder[];
-}
-export interface Receipt {
-    readonly key: string;
-    readonly digest: string;
-    readonly reply: BotRowReply;
-    readonly turnId?: string;
-    readonly expiresAt: number | null;
-}
-export type Effect = {
-    readonly effect: 'withdraw_work';
-    readonly bot: string;
-} | {
-    readonly effect: 'cancel_run';
-    readonly run: string;
-    readonly device: string;
-} | {
-    readonly effect: 'release_session';
-    readonly device: string;
-    readonly sessionRef: string;
-} | {
-    readonly effect: 'retry_blocked';
-    readonly root?: string;
-    readonly bot?: string;
-} | {
-    readonly effect: 'stop_action';
-    readonly card: string;
-};
-export interface OutgoingRow {
-    readonly key: string;
-    readonly effect: Effect;
-    readonly waitsSince: number | null;
-}
-export interface RoutineLinkRow {
-    readonly id: string;
-    readonly bot: string;
-    readonly threadId: string;
-    readonly active: boolean;
-    readonly updatedAt: number;
-}
-export interface DreamTrackRow {
-    readonly bot: string;
-    readonly since: number;
-    readonly throughTurn?: string;
-    readonly lastOutcome?: string;
-    readonly userInputCancels?: number;
-}
-export interface ChannelRouteRow {
-    readonly id: string;
-    readonly bot: string;
-    readonly channel: string;
-    readonly target: string;
-    readonly owner: string;
-    readonly revokedAt: number | null;
-}
-export type BotRowReply = {
-    readonly kind: 'done';
-} | {
-    readonly kind: 'turn';
-    readonly turnId: string;
-} | {
-    readonly kind: 'thread';
-    readonly threadId: string;
-} | {
-    readonly kind: 'act';
-    readonly cardId: string;
-    readonly claim: string;
+ | {
+    readonly kind: 'later';
+    readonly result: TurnId;
     readonly until: number;
-} | {
-    readonly kind: 'rule';
-    readonly ruleId: string;
 };
-export interface BotCommandRequest {
-    readonly key: string;
-    readonly digest: string;
-}
-export interface BotCallOptions {
-    readonly request?: BotCommandRequest;
-    readonly basis?: readonly RowCheck[];
-    readonly beside?: readonly RowChange[];
-}
-export type BotRefusalCode = 'not_found' | 'id_taken' | 'outdated' | 'bot_suspended' | 'bot_stopped' | 'bot_archived' | 'thread_closed' | 'thread_open' | 'main_thread' | 'not_main_thread' | 'routine_open' | 'queue_full' | 'open_asks_limit' | 'budget_exhausted' | 'not_due' | 'too_late' | 'card_differs' | 'card_not_ready' | 'already_decided' | 'already_answered' | 'invalid_answer' | 'always_ask' | 'not_the_owner' | 'claimed_by_another' | 'request_conflict' | 'slot_full_bot' | 'slot_full_device' | 'slot_full_home' | 'turn_not_next' | 'invalid_input' | 'outside_authority';
-export declare class BotRowRefusalError extends Error {
-    readonly code: BotRefusalCode;
-    constructor(code: BotRefusalCode, message: string);
-}
-export type ThreadRowStatusValue = 'resolved' | 'needs_you' | 'working' | 'acting' | 'waiting' | 'ready_for_review' | 'idle';
-export interface ThreadRowStatus {
-    readonly threadId: string;
-    readonly status: ThreadRowStatusValue;
-    readonly reason?: string;
-    readonly unread?: true;
-}
-// ==== @byok-sdk/bot-collaboration dist/rules/autonomy.d.ts ====
-import { type Json } from './turn.js';
-export type Autonomy = 'observe' | 'auto';
-export declare const DEFAULT_AUTONOMY: Autonomy;
-export type WouldDoAction = 'create_routine' | 'open_thread';
-export interface WouldDo {
-    id: string;
-    botId: string;
-    turnId: string;
-    taskId: string;
-    action: WouldDoAction;
-    index: number;
-    at: number;
-    detail: Json;
-}
-// support
-export interface AutonomyState {
-    wouldDo?: Record<string, WouldDo>;
-}
-export declare function autonomyOf(bot: {
-    readonly autonomy?: Autonomy;
-} | undefined): Autonomy;
-export declare function wouldDoRows(state: AutonomyState, botId?: string): WouldDo[];
-// ==== @byok-sdk/bot-collaboration dist/rules/budget.d.ts ====
-import { type Budget, type TurnsState } from './turn.js';
-export declare const THREAD_CONTINUATION_LIMIT = 4;
-export declare const ROOT_CONTINUATION_LIMIT = 16;
-export declare const DEFAULT_ROOT_MAX_DURATION_MS: number;
-export interface RootBudgetPolicy {
-    readonly maxDurationMs?: number;
-    readonly maxTokens?: number;
-}
-export declare const DEFAULT_ROOT_BUDGET: RootBudgetPolicy;
-export declare function rootContinuationCount(budget: Pick<Budget, 'threadContinuations'> | undefined): number;
-export declare function rootBudgetPolicy(options?: RootBudgetPolicy): RootBudgetPolicy;
-export declare function rootBudgetOverride(options: RootBudgetPolicy): RootBudgetPolicy;
-export declare function effectiveRootBudget(state: Pick<TurnsState, 'budgets'>, root: string, policy?: RootBudgetPolicy): RootBudgetPolicy;
-export declare function reserveRootBudget(state: Pick<TurnsState, 'budgets'>, root: string, executionId: string, startedAt: number): void;
-export declare function releaseRootBudget(state: Pick<TurnsState, 'budgets'>, root: string, executionId: string): void;
-export declare function settleRootBudget(state: Pick<TurnsState, 'budgets'>, root: string, executionId: string, usage: {
-    readonly durationMs?: number;
-    readonly tokens?: number;
-    readonly endedAt?: number;
-    readonly force?: boolean;
-}): void;
-export declare function rootBudgetSpent(state: Pick<TurnsState, 'budgets'>, root: string, now: number): {
-    durationMs: number;
-    tokens: number;
-    settledDurationMs: number;
-    settledTokens: number;
-};
-export declare function rootBudgetExhausted(state: Pick<TurnsState, 'budgets'>, root: string, policy?: RootBudgetPolicy, now?: number): boolean;
-// ==== @byok-sdk/bot-collaboration dist/rules/cancel.d.ts ====
-import type { IntentRows, Turn } from './turn.js';
-// support
-export type CancelOutcome = 'cancelled' | 'cancel_pending' | 'already_settled';
-export interface TurnCancelResult {
-    turnId: string;
-    result: CancelOutcome;
-    conclusion?: string;
-}
-export declare class HostIntentError extends Error {
-    readonly key: string;
-    readonly code: 'unknown_intent' | 'not_host_intent' | 'already_settled' | 'not_stuck' | 'inflight';
-    readonly rejected: readonly {
-        key: string;
-        code: HostIntentError['code'];
-    }[];
-    constructor(key: string, code: 'unknown_intent' | 'not_host_intent' | 'already_settled' | 'not_stuck' | 'inflight', message: string, rejected?: readonly {
-        key: string;
-        code: HostIntentError['code'];
-    }[]);
-}
-export interface IntentCancelResult<C extends string> {
-    key: string;
-    result: CancelOutcome;
-    conclusion?: C;
-}
-export declare function hostIntentCancelAnswer<C extends string>(key: string, turn: boolean, intent: {
-    conclusion?: C;
-} | undefined): Omit<IntentCancelResult<C>, 'key'> | undefined;
-export declare function turnCancelAnswer(state: {
-    turns: Readonly<Record<string, Turn>>;
-    inputs?: Record<string, {
-        batchId: string;
-    }>;
-    inputBatches?: Record<string, {
-        id: string;
-        state: string;
-    }>;
-}, intents: IntentRows, id: string): Omit<TurnCancelResult, 'turnId'> | undefined;
-// ==== @byok-sdk/bot-collaboration dist/rules/cards.d.ts ====
-import { type Card, type CardRunEnd, type Json, type Outcome, type Publish, type TurnsState } from './turn.js';
-import { type MatchStandingRule, type StandingRulesState } from './standing-rules.js';
-import type { ConfirmableSpec } from './schema.js';
-export declare const CARD_APPROVAL_START_MS: number;
-export declare const LATER_MS: number;
-export declare const CONNECTOR_OUTCOME_UNKNOWN = "Connector run ended with no settle; external outcome is unknown";
-export declare const CARD_CANCELLED_BEFORE_START = "Cancelled by the owner before the connector started";
-export declare const CARD_APPROVAL_EXPIRED = "Approved card did not start within 24 hours; action did not run";
-export declare const RUN_MIN_MS = 1000;
-export declare const RUN_MAX_MS = 900000;
-export type CardReportState = TurnsState & {
-    readonly cards: Readonly<Record<string, Card>>;
-};
-export interface CardClaimValidationState extends CardReportState, StandingRulesState {
-    readonly team: {
-        readonly bots: Readonly<Record<string, {
-            readonly archived: boolean;
-            readonly participation?: 'suspended';
-            readonly stoppedAt?: number;
-            readonly stopEpoch?: number;
-        }>>;
-    };
-}
-export interface CardClaimValidationOptions {
-    readonly owner?: string;
-    readonly matchStandingRule?: MatchStandingRule;
-}
-export type CardClaimValidation = {
-    readonly ok: true;
-    readonly runDeadlineMs: number;
-} | {
-    readonly ok: false;
-    readonly reason: Extract<Outcome, {
-        kind: 'not_run';
-    }>['reason'];
-    readonly error: string;
-};
-export declare function validateCardClaim(state: CardClaimValidationState, card: Card, spec: ConfirmableSpec | undefined, now: number, options?: CardClaimValidationOptions): CardClaimValidation;
-export declare function recordCardResultTurn(state: CardReportState, card: Card, publish?: Publish, options?: {
-    readonly silent?: boolean;
-}): void;
-export declare function expireCards(state: {
-    readonly cards: Readonly<Record<string, Card>>;
-} & Partial<TurnsState>, now: number, publish?: Publish): void;
-export declare function cardCallDue(card: Card): boolean;
-export declare function cardRunning(card: Card): boolean;
-export declare function startCardRun(card: Card, now: number, runDeadlineMs: number, claimId?: string): void;
-export declare function endCardRun(card: Card, end: CardRunEnd, now?: number, state?: CardReportState, publish?: Publish): void;
-export declare function expireCardRuns(state: {
-    readonly cards: Readonly<Record<string, Card>>;
-} & Partial<TurnsState>, now: number, publish?: Publish): void;
-export declare function expireUnknownCards(state: {
-    readonly cards: Readonly<Record<string, Card>>;
-}, now: number): number;
-export declare function recordCardLaterOutcome(card: Card | undefined, outcome: CardSettle, now: number): boolean;
-export type CardSettle = {
-    result: Json;
-} | {
-    error: string;
-};
-export type CardSettleResult = {
-    outcome: 'settled';
-} | {
-    outcome: 'refused';
-    reasonCode: 'card_not_running';
-    reason: string;
-};
-export declare function settleCardRun(card: Card | undefined, outcome: CardSettle, now: number, state?: CardReportState, publish?: Publish): CardSettleResult;
-export declare function cancelCardRun(card: Card | undefined, now: number, state?: CardReportState, publish?: Publish): boolean;
-export declare function settleCardCall(card: Card, outcome: {
-    result: unknown;
-} | {
-    error: unknown;
-}, state?: CardReportState, publish?: Publish): void;
-// ==== @byok-sdk/bot-collaboration dist/rules/coalesce.d.ts ====
-import { type InputImageBlobRef } from '@byok-sdk/wire';
-// support
-export type Authority = 'outside' | 'bot' | 'owner';
-export interface UserInput extends InputFields {
-    bytes: number;
-    receivedAt: number;
-    batchId: string;
-}
-export type SealReason = 'idle' | 'window' | 'items' | 'bytes' | 'images' | 'boundary' | 'key_changed' | 'cancel' | 'policy_off' | 'archived'
- | 'thread_closed'
- | 'bot_stopped';
-export interface InputBatch {
-    id: string;
-    botId: string;
-    threadId: string;
-    key: string;
-    inputIds: string[];
-    bytes: number;
-    openedAt: number;
-    sealAt: number;
-    state: 'open' | 'sealed';
-    sealReason?: SealReason;
-    request?: string;
-    images?: readonly InputImageBlobRef[];
-    revision?: 1 | 2;
-    botEpoch?: number;
-}
-export declare const COALESCE_DEFAULTS: {
-    readonly windowMs: 10000;
-    readonly maxItems: 8;
-    readonly maxBytes: 8192;
-};
-export interface CoalescePolicy {
-    windowMs: number;
-    maxItems: number;
-    maxBytes: number;
-}
-export interface InputFields {
-    id: string;
-    key: string;
-    botId: string;
-    threadId: string;
-    request: string;
-    images?: readonly InputImageBlobRef[];
-    sender: string;
-    authority: Authority;
-}
-// support
-export interface CoalesceState {
-    inputs?: Record<string, UserInput>;
-    inputBatches?: Record<string, InputBatch>;
-}
-// support
-export interface BotFacts {
-    busy: boolean;
-    configKey: readonly string[];
-    archived: boolean;
-    stoppedAt?: number;
-    stopEpoch?: number;
-}
-export type ThreadCoalesceFacts = (botId: string, threadId: string) => BotFacts | undefined;
-export declare function coalescePolicy(options: Partial<CoalescePolicy>, contextMaxBytes: number): CoalescePolicy;
-// ==== @byok-sdk/bot-collaboration dist/rules/commands.d.ts ====
-import { type IntentRows, type Json, type Publish, type Turn } from './turn.js';
-import { type ExternalTeam, type TeamSnapshot, type TeamSnapshotBot } from './team.js';
-import { type InputFields } from './coalesce.js';
-import { type OutcomePorts, type OutcomeState } from './outcome.js';
-import { type MessageDisposition, type MessageFields } from './message.js';
-import { type StandingRuleScope, type StandingRuleTarget } from './standing-rules.js';
-import type { Autonomy } from './autonomy.js';
-import { type ThreadProviderFallback } from './threads.js';
-import type { MessageRef } from './turn.js';
-import { type CommandRecord, type CommitRequest, type CommitResult, type CommitState } from './commit.js';
-// support
-export type KeyedCommand =
-({
-    kind: 'input';
-    authority?: 'bot';
-    coalesce?: false;
-} & Pick<InputFields, 'threadId' | 'key' | 'request' | 'images' | 'sender'>)
- | {
-    kind: 'receive';
-    inbound: 'owner_input';
-    key: string;
-    botId: string;
-    request: string;
-    sender: string;
-} | {
-    kind: 'answer';
-    questionId: string;
-    answer: string;
-} | {
-    kind: 'decide';
-    cardId: string;
-    decision: 'confirmed' | 'rejected';
-    always?: boolean;
-    owner?: string;
-}
- | {
-    kind: 'outcome';
-    turnId: string;
-    taskId: string;
-    document: Json;
-}
- | {
-    kind: 'message';
-    turnId: string;
-    message: MessageFields;
-}
- | {
-    kind: 'occurrence';
-    key: string;
-}
- | {
-    kind: 'team_snapshot';
-    snapshot: TeamSnapshot;
-}
- | {
-    kind: 'open_thread';
-    botId: string;
-    requestId: string;
-    title: string;
-    provider?: string;
-}
- | {
-    kind: 'forward';
-    ref: MessageRef;
-    botId: string;
-    threadId: string;
-    note?: string;
-    body?: string;
-    requestId?: string;
-};
-// support
-export interface Conversation {
-    kind: 'direct' | 'group';
-    id: string;
-}
-export type KeylessCommand = {
-    kind: 'set_main_bot';
-    botId: string;
-    mainBot: boolean;
-} | {
-    kind: 'retry_persona';
-    botId: string;
-}
- | {
-    kind: 'persona_ready';
-    botId: string;
-    revision: string;
-} | {
-    kind: 'enable_push_route';
-    conversation: Conversation;
-    channel: string;
-    target: string;
-    owner: string;
-} | {
-    kind: 'revoke_push_route';
-    routeId: string;
-} | {
-    kind: 'resend_delivery';
-    deliveryId: string;
-} | {
-    kind: 'cancel_turn';
-    turnId: string;
-}
- | {
-    kind: 'cancel_card';
-    cardId: string;
-}
- | {
-    kind: 'end_routine';
-    botId: string;
-    routineId: string;
-}
- | {
-    kind: 'set_autonomy';
-    botId: string;
-    autonomy: Autonomy;
-}
- | {
-    kind: 'close_thread';
-    threadId: string;
-} | {
-    kind: 'reopen_thread';
-    threadId: string;
-} | {
-    kind: 'review_thread';
-    threadId: string;
-    viewer: string;
-    endSeq: number;
-    action: 'close' | 'park' | 'later' | 'resume';
-}
- | {
-    kind: 'rename_thread';
-    threadId: string;
-    title: string;
-}
- | {
-    kind: 'mark_thread_viewed';
-    threadId: string;
-    viewer: string;
-    turnId?: string;
-}
- | {
-    kind: 'clear_context';
-    threadId: string;
-}
- | {
-    kind: 'allow_rule';
-    owner: string;
-    scope: StandingRuleScope;
-    action: string;
-    actionDigest?: string;
-    target?: StandingRuleTarget;
-} | {
-    kind: 'revoke_rule';
-    ruleId: string;
-};
-export type Command = KeyedCommand | KeylessCommand;
-// support
-interface TeamRows {
-    team: {
-        external?: ExternalTeam;
-        bots: Readonly<Record<string, {
-            mainBot: boolean;
-            archived: boolean;
-            participation?: 'suspended';
-            stoppedAt?: number;
-            stopEpoch?: number;
-            readonly revision: string;
-            readyRevision: string | null;
-            readonly persona: string;
-            autonomy?: Autonomy;
-        }>>;
-        homeOperations: ReadonlyArray<{
-            readonly botId: string;
-            readonly status: string;
-            readonly request: {
-                readonly payload: {
-                    readonly agentRef: {
-                        readonly profileRevision: string;
-                    };
-                };
-            };
-        }>;
-    };
-}
-// support
-export type CommandState = OutcomeState & CommitState & TeamRows;
-// support
-export type CommandScopeState = Pick<CommandState, 'turns' | 'questions' | 'cards' | 'team' | 'threads'>;
-export declare function commandBots(state: CommandScopeState, command: Command): string[];
-export interface CommandPorts {
-    threadProviders?(botId: string): {
-        readonly providers: readonly string[];
-        readonly fallback?: ThreadProviderFallback;
-        readonly withheld?: (provider: string) => boolean;
-    };
-    now(): number;
-    admit?(command: Command): void;
-    publish: Publish;
-    admitInput?(fields: InputFields, options?: {
-        readonly coalesce?: false;
-    }): string;
-    remember?(root: string): void;
-    deliver?(turn: Turn, key: string, text: string, staged: boolean): string | undefined;
-    promote?(taskId: string): readonly string[];
-    withholdStaged?(taskId: string): void;
-    hostMessage?(): MessageDisposition;
-    outcome?: Omit<OutcomePorts, 'now' | 'publish' | 'deliver'>;
-    occurrence?(): void;
-    intents?: IntentRows;
-    submitted?(turnId: string): boolean;
-    routineOpen?(threadId: string): boolean;
-    contentDigest?(text: string): string;
-    updatePersona?(botId: string, persona: string): void;
-    teamBot?(bot: TeamSnapshotBot): void;
-    routes?: {
-        enable(conversation: Conversation, channel: string, target: string, owner: string): string;
-        revoke(routeId: string): void;
-        resend(deliveryId: string): string;
-    };
-    routines?: {
-        end(routineId: string): void;
-    };
-}
-export type RetiredNamespace = 'turn' | 'input';
-export type AdmittedIds = Record<RetiredNamespace, string[]>;
-export declare class RetiredIdentityError extends Error {
-    readonly namespace: RetiredNamespace;
-    readonly id: string;
-    readonly code: 'retired_identity';
-    constructor(namespace: RetiredNamespace, id: string);
-}
-export declare function refuseRetired(ids: AdmittedIds | undefined, isRetired: (namespace: RetiredNamespace, id: string) => boolean): void;
-export declare function retiredIdentity(id: string, isRetired: (namespace: RetiredNamespace, id: string) => boolean): boolean;
-// support
-export interface CommandStore {
-    scope: string;
-    recordCallbacks: boolean;
-    archived: (commandId: string) => CommandRecord | undefined;
-    admitted: (ids: AdmittedIds) => void;
-}
-export declare function commitCommand(state: CommandState, request: CommitRequest<Command>, store: CommandStore, ports: CommandPorts): CommitResult;
-// ==== @byok-sdk/bot-collaboration dist/rules/commit.d.ts ====
-import type { Json } from './turn.js';
-export type Disposition = {
-    outcome: 'accepted';
-    value?: Json;
-} | {
-    outcome: 'refused';
-    reasonCode: string;
-    reason?: string;
-};
-export interface OutboxIntent {
-    kind: 'projection' | 'delivery';
-    id: string;
-}
-export interface CommitResult {
-    revision: number;
-    disposition: Disposition;
-    outbox: OutboxIntent[];
-}
-export interface CommitRequest<C> {
-    scope: string;
-    commandId: string;
-    expectedRevision?: number;
-    command: C;
-}
-export interface CommandRecord {
-    evidence: string;
-    result: CommitResult;
-    root?: string;
-}
-// support
-export interface CommitState {
-    revision?: number;
-    commands?: Record<string, CommandRecord>;
-}
-// support
-export type CommitConflictCode = 'scope_mismatch' | 'identity_conflict' | 'stale_revision';
-export declare class CommitConflict extends Error {
-    readonly code: CommitConflictCode;
-    constructor(code: CommitConflictCode, message: string);
-}
-export declare function revisionOf(state: CommitState): number;
-// ==== @byok-sdk/bot-collaboration dist/rules/compaction.d.ts ====
-import { type AcceptedReply, type Turn } from './turn.js';
-// support
-export interface CompactState {
-    readonly turns: Readonly<Record<string, Turn>>;
-    readonly replies: Readonly<Record<string, AcceptedReply>>;
-    readonly dreams?: {
-        readonly open: Readonly<Record<string, unknown>>;
-    };
-}
-// support
-export interface CompactFacts {
-    hasIntent(turnId: string): boolean;
-    receipt(taskId: string): {
-        readonly messageId: string;
-        readonly contentHash: string;
-    } | undefined;
-}
-export declare function compactVeto(state: CompactState, intentKey: string, facts: CompactFacts): string | undefined;
-// ==== @byok-sdk/bot-collaboration dist/rules/context-scope.d.ts ====
-export declare const CROSS_BOT_RESOURCE_POLICIES: readonly ["omit", "name-only"];
-export type CrossBotResourcePolicy = (typeof CROSS_BOT_RESOURCE_POLICIES)[number];
-export declare const DEFAULT_CROSS_BOT_RESOURCE_POLICY: CrossBotResourcePolicy;
-export declare function assertCrossBotResourcePolicy(value: unknown): CrossBotResourcePolicy;
-export interface ContextBotResource {
-    readonly id: string;
-    readonly name: string;
-    readonly kind: 'folder' | 'file';
-    readonly path?: string;
-    readonly access?: 'read' | 'write';
-    readonly available?: boolean;
-}
-export interface ContextBotWorkspace {
-    readonly resources?: readonly ContextBotResource[];
-    readonly confirmableActions?: readonly string[];
-    readonly secrets?: Readonly<Record<string, string>>;
-}
-export interface PeerResourceSummary {
-    readonly name: string;
-    readonly kind: 'folder' | 'file';
-}
-export interface SelfResourceSummary {
-    readonly id: string;
-    readonly name: string;
-    readonly kind: 'folder' | 'file';
-    readonly access?: 'read' | 'write';
-    readonly available?: boolean;
-}
-export interface RosterBotInput {
-    readonly id: string;
-    readonly name: string;
-    readonly role: string;
-    readonly mainBot: boolean;
-    readonly workspace?: ContextBotWorkspace;
-}
-export interface RosterEntry {
-    readonly id: string;
-    readonly name: string;
-    readonly role: string;
-    readonly mainBot: boolean;
-    readonly resources?: readonly (PeerResourceSummary | SelfResourceSummary)[];
-    readonly confirmableActions?: readonly string[];
-}
-export declare function projectPeerResources(resources: readonly ContextBotResource[] | undefined, policy?: CrossBotResourcePolicy): readonly PeerResourceSummary[] | undefined;
-export declare function projectRosterEntry(bot: RosterBotInput, selfBotId: string, policy?: CrossBotResourcePolicy): RosterEntry;
-// ==== @byok-sdk/bot-collaboration dist/rules/context.d.ts ====
-import { type HandoffPackBudgets } from '../handoff-pack.js';
-import { type Card, type MessageRef, type Question, type Rejection, type Turn } from './turn.js';
-import { type ProviderSummary } from './schema.js';
-import { type ThreadOverviewMeta, type ThreadsState } from './threads.js';
-export declare const DEFAULT_INSTRUCTION_MAX_BYTES = 65536;
-export declare function minimumInstructionBytes(prompt: string): number;
-export interface ContextTurn {
-    id: string;
-    root: string;
-    threadId: string;
-    source: Turn['source'];
-    request: string;
-    status: Turn['status'];
-    conclusion?: string;
-    outcomeSummary: string[];
-    reply?: string;
-    forwardedFrom?: MessageRef;
-    endedAt?: number;
-    ordinal?: number;
-}
-export declare function contextTurns(value: unknown, threadId: string | null): ContextTurn[];
-export declare function historyRowFromTurn(projection: Turn & {
-    readonly owner: string;
-    readonly reply?: string;
-}): ContextTurn;
-export interface CoordinatorContext {
-    readonly providers?: readonly ProviderSummary[];
-    readonly threadMeta?: Readonly<Record<string, ThreadOverviewMeta>>;
-    readonly resolveReportText?: (turnId: string) => string | undefined;
-}
-export interface InstructionLimits {
-    turnLimit: number;
-    contextMaxBytes: number;
-    instructionMaxBytes: number;
-    handoff?: HandoffPackBudgets;
-}
-// support
-export interface BotHistoryState {
-    readonly threads: Readonly<ThreadsState['threads']>;
-    readonly turns: Readonly<Record<string, Turn>>;
-    readonly cards: Readonly<Record<string, Card>>;
-    readonly questions: Readonly<Record<string, Question>>;
-    readonly rejected: readonly Rejection[];
-    readonly reactions?: Readonly<ThreadsState['reactions']>;
-}
-export declare const DEFAULT_CONTEXT_MAX_BYTES: number;
-export declare const DEFAULT_CONTEXT_TURN_LIMIT = 12;
-export declare const DEFAULT_HANDOFF_BUDGETS: HandoffPackBudgets;
-// ==== @byok-sdk/bot-collaboration dist/rules/due.d.ts ====
-import type { Card } from './turn.js';
-import type { CoalesceState } from './coalesce.js';
-import { type MailboxState } from './mailbox.js';
-import { type QuestionState } from './questions.js';
-import type { StateThreadFactsSlice, Thread, ThreadStatus } from './threads.js';
-export declare function collaborationDue(state: CoalesceState & {
-    readonly cards: Readonly<Record<string, Card>>;
-    readonly mailbox?: MailboxState;
-    readonly threads?: QuestionState['threads'];
-    readonly threadViews?: StateThreadFactsSlice['threadViews'];
-    readonly turns?: QuestionState['turns'];
-    readonly budgets?: QuestionState['budgets'];
-    readonly questions?: QuestionState['questions'];
-    readonly team?: QuestionState['team'];
-}, statusOf?: (thread: Thread) => ThreadStatus, canDispatch?: (botId: string, root: string) => boolean): number[];
-// ==== @byok-sdk/bot-collaboration dist/rules/inbound.d.ts ====
-export type InboundDisposition = {
-    id: string;
-    disposition: 'filtered';
-    code: string;
-} | {
-    id: string;
-    disposition: 'coalesced' | 'answered' | 'failed' | 'cancelled';
-    turnId: string;
-};
-export interface InboundRow {
-    readonly id: string;
-    readonly root?: string;
-    readonly filtered?: string;
-    readonly sequence?: number;
-}
-// support
-export interface InboundTurn {
-    readonly id: string;
-    readonly root: string;
-    readonly status: string;
-    readonly conclusion?: string;
-    readonly inputIds?: readonly string[];
-}
-export interface InboundState {
-    readonly channel?: {
-        readonly inbounds?: Readonly<Record<string, InboundRow>>;
-    };
-    readonly turns: Readonly<Record<string, InboundTurn>>;
-    readonly inputBatches?: Readonly<Record<string, {
-        readonly state: string;
-    }>>;
-}
-export declare function inboundDisposition(state: InboundState, row: InboundRow): InboundDisposition;
-export declare function inboundDispositions(state: InboundState): InboundDisposition[];
-// ==== @byok-sdk/bot-collaboration dist/rules/index.d.ts ====
-export { CARD_APPROVAL_EXPIRED, CARD_APPROVAL_START_MS, CARD_CANCELLED_BEFORE_START, CONNECTOR_OUTCOME_UNKNOWN, type CardClaimValidation, type CardClaimValidationOptions, type CardClaimValidationState, type CardReportState, type CardSettle, type CardSettleResult, LATER_MS, RUN_MAX_MS, RUN_MIN_MS, cancelCardRun, cardCallDue, cardRunning, endCardRun, expireCardRuns, expireCards, expireUnknownCards, recordCardLaterOutcome, recordCardResultTurn, settleCardCall, settleCardRun, startCardRun, validateCardClaim, } from './cards.js';
-export { COALESCE_DEFAULTS, coalescePolicy, type CoalescePolicy, type InputFields, type ThreadCoalesceFacts } from './coalesce.js';
-export { commandBots, commitCommand, type KeylessCommand } from './commands.js';
-export type { CommandRecord } from './commit.js';
-export { compactVeto } from './compaction.js';
-export { CROSS_BOT_RESOURCE_POLICIES, DEFAULT_CROSS_BOT_RESOURCE_POLICY, assertCrossBotResourcePolicy, projectPeerResources, projectRosterEntry, type ContextBotResource, type ContextBotWorkspace, type CrossBotResourcePolicy, type PeerResourceSummary, type RosterBotInput, type RosterEntry, type SelfResourceSummary } from './context-scope.js';
-export { DEFAULT_ROOT_BUDGET, DEFAULT_ROOT_MAX_DURATION_MS, effectiveRootBudget, releaseRootBudget, reserveRootBudget, ROOT_CONTINUATION_LIMIT, rootBudgetExhausted, rootBudgetOverride, rootBudgetPolicy, rootBudgetSpent, rootContinuationCount, settleRootBudget, THREAD_CONTINUATION_LIMIT, type RootBudgetPolicy } from './budget.js';
-export { hostIntentCancelAnswer, turnCancelAnswer, type IntentCancelResult } from './cancel.js';
-export { collaborationDue } from './due.js';
-export { expireQuestions, questionDue, recordQuestionAnswer, type QuestionState } from './questions.js';
-export { consumedThreadReports, defaultReportSummary, flushThreadReports, flushThreadUntoldReports, latestThreadReport, mailboxDue, pendingThreadReports, recordThreadTurnReport, recordUntoldTurn, renderThreadReportSummary, reportSummarySnapshot, rootHasAutonomousWorkOnThread, shouldReportThreadTurn, THREAD_REPORT_DEBOUNCE_MS, THREAD_REPORT_SUMMARY_MAX_LENGTH, threadReportRequest, consumeRootReports, type MailboxState, type MailboxTurnState, type ThreadReport } from './mailbox.js';
-export { hostMessageDisposition } from './message.js';
-export { DEVICE_CONCURRENCY, type DispatchIntent, SLOTS_FOR_MAIN, WORKERS_PER_BOT, admitDeviceSlot, autonomousIntentIds, userFirst, } from './priority.js';
-export { DEVICE_NOT_BOUND, DEVICE_SWITCHING, OFFER_WAIT_MS, syncTurn, type ExecutionUsageFact, type SealedRoutineTemplate, type SyncFacts, type SyncOptions, type SyncRefusal, type SyncStep } from './sync.js';
-export { botStoppedSince, inactive, requireMain } from './team.js';
-export { type ActiveBudgetRun, type CardOutcomeLater, type CardRunEnd, type Outcome, type QuestionAnsweredBy, THREAD_OPEN_ASKS_LIMIT, THREAD_QUEUE_LIMIT, type TurnEndingState, type TurnFailure, addTurn, openAskCountForThread, openBatchCountForThread, stampTurnEnded, threadQueueLoad, } from './turn.js';
-export { ACTIVE_THREADS_MAX, ACTIVE_THREAD_STATUSES, type QueueItem, REACTION_MAX_PER_MESSAGE, REACT_TARGETS_MAX, type SessionResetReason, type StateThreadFactsSlice, THREAD_AUTO_CLOSE_MS, THREAD_BACKGROUND_TURNS, THREAD_MESSAGE_LIMIT, THREAD_MESSAGE_MAX_LENGTH, THREAD_OPEN_LIMIT, THREAD_OVERVIEW_MAX, THREAD_REASON_MAX_LENGTH, THREAD_STATUSES, THREAD_TITLE_MAX_LENGTH, type ThreadCardFact, type ThreadCleanupIntent, type ThreadErrorCode, type ThreadFacts, type ThreadMemoryWarning, type ThreadOverviewEntry, type ThreadOverviewMeta, type ThreadProviderFallback, type ThreadQuestionFact, type ThreadRuntimeFacts, type ThreadSession, type ThreadSessionReset, type ThreadStatus, type ThreadStatusReason, type ThreadStatusValue, type ThreadTurnFact, activeThreads, cardFact, forwardRefs, isMainThread, latestEndedTurn, mainThreadId, ownerThreadId, questionFact, reactRefs, reactionMessageKey, routineThreadId, stateThreadFacts, threadMessageTurnId, threadOverview, threadRemembers, threadStatus, } from './threads.js';
-export { addRoutineThread, threadReview, autoCloseDue, autoCloseIdleThreads, clearMainThreadContext, completeThreadCleanup, readyThreadCleanups, recordThreadSession, renameThread, settleThreadCleanups, type ResolveProvider } from './thread-actions.js';
-export { activeStandingRules, allowStoredStandingRule, applyStandingRule, confirmableActionDigest, defaultActionDigest, isValidActionDigest, isValidStandingRuleTarget, matchStoredStandingRule, NO_ACCOUNT_TARGET, revokeStoredStandingRule, sameStandingRuleTarget, standingRuleKey, type StandingRuleScope, type StandingRulesState, type StandingRuleTarget, type StoredStandingRule } from './standing-rules.js';
-export { terminalSummaryText } from './terminal-facts.js';
-// ==== @byok-sdk/bot-collaboration dist/rules/mailbox.d.ts ====
-import type { Authority } from './coalesce.js';
-import { type Thread, type ThreadMemoryWarning, type ThreadStatus, type ThreadStatusReason, type ThreadStatusValue, type ThreadsState } from './threads.js';
-import { type Turn, type TurnsState } from './turn.js';
-export declare const THREAD_REPORT_DEBOUNCE_MS = 3000;
-export declare const THREAD_REPORT_SUMMARY_MAX_LENGTH = 300;
-export interface ThreadReport {
-    readonly id: string;
-    readonly botId: string;
-    readonly threadId: string;
-    readonly status: ThreadStatusValue;
-    readonly reason?: ThreadStatusReason;
-    readonly turnId: string;
-    readonly root: string;
-    readonly authority: Authority;
-    readonly createdAt: number;
-    readonly botEpoch?: number;
-    readonly memoryWarning?: ThreadMemoryWarning;
-    consumedBy?: string;
-    suppressed?: 'bot_stopped';
-}
-export interface MailboxState {
-    reports: Record<string, ThreadReport>;
-}
-export interface MailboxTurnState extends TurnsState {
-    mailbox?: MailboxState;
-    sequence: number;
-}
-export declare function reportSummarySnapshot(text: string): string;
-export declare function defaultReportSummary(status: ThreadStatus): string;
-export declare function shouldReportThreadTurn(thread: Pick<Thread, 'origin'>, status: ThreadStatus): boolean;
-export declare function renderThreadReportSummary(state: Pick<ThreadsState, 'threads'> & {
-    readonly turns?: Readonly<Record<string, {
-        readonly botId?: string;
-        readonly outcome?: Turn['outcome'];
-    }>>;
-    readonly questions?: Readonly<Record<string, {
-        readonly value: {
-            readonly question: string;
-        };
-    }>>;
-    readonly cards?: Readonly<Record<string, {
-        readonly action: {
-            readonly summary: string;
-        };
-    }>>;
-}, report: ThreadReport, resolveTurnText?: (turnId: string) => string | undefined): string;
-export declare function threadReportRequest(state: Pick<ThreadsState, 'threads'> & {
-    readonly turns?: Readonly<Record<string, Turn>>;
-}, reports: readonly ThreadReport[], resolveTurnText?: (turnId: string) => string | undefined): string;
-export declare function recordThreadTurnReport(state: MailboxTurnState, turn: Turn, status: ThreadStatus, summary: string, now: number, hasIntent: (turnId: string) => boolean, resolveTurnText?: (turnId: string) => string | undefined): ThreadReport | undefined;
-export declare function consumeRootReports(state: MailboxTurnState, mainTurn: Turn, hasIntent: (turnId: string) => boolean, now: number): ThreadReport[];
-export declare function recordUntoldTurn(state: MailboxTurnState, turn: Turn): boolean;
-export declare function rootHasAutonomousWorkOnThread(state: Pick<TurnsState, 'turns' | 'cards' | 'pendingCards' | 'inputBatches'>, threadId: string, root: string): boolean;
-export declare function flushThreadUntoldReports(state: MailboxTurnState, thread: Thread, now: number, hasIntent: (turnId: string) => boolean, resolveTurnText?: (turnId: string) => string | undefined): ThreadReport[];
-export declare function flushThreadReports(state: MailboxTurnState, hasIntent: (turnId: string) => boolean, now: number, canDispatch?: (botId: string, root: string) => boolean, resolveTurnText?: (turnId: string) => string | undefined): string[];
-export declare function pendingThreadReports(state: {
-    readonly mailbox?: MailboxState;
-    readonly team?: {
-        readonly bots?: Readonly<Record<string, object>>;
-    };
-}, botId?: string, root?: string): ThreadReport[];
-export declare function consumedThreadReports(state: {
-    readonly mailbox?: MailboxState;
-}, turnId: string): ThreadReport[];
-export declare function latestThreadReport(state: {
-    readonly mailbox?: MailboxState;
-}, threadId: string): ThreadReport | undefined;
-export declare function mailboxDue(state: {
-    readonly mailbox?: MailboxState;
-} & Partial<Pick<TurnsState, 'turns' | 'questions' | 'cards' | 'pendingCards' | 'inputBatches' | 'team'>>, canDispatch?: (botId: string, root: string) => boolean): number[];
-// ==== @byok-sdk/bot-collaboration dist/rules/message.d.ts ====
-// support
-export interface MessageFields {
-    taskId: string;
-    payload: {
-        body: string;
-        messageId: string;
-        contentHash: string;
-        contentType: string;
-    };
-}
-export type MessageDisposition = {
-    outcome: 'accepted';
-} | {
-    outcome: 'refused';
-    reasonCode: string;
-};
-export declare function hostMessageDisposition(result: unknown): MessageDisposition;
-// ==== @byok-sdk/bot-collaboration dist/rules/outcome.d.ts ====
-import { type BotTurnOutcome, type ResultSchema } from '@byok-sdk/wire';
-import { type Card, type Json, type PendingCard, type Publish, type Question, type Rejection, type Turn } from './turn.js';
-import type { RootBudgetPolicy } from './budget.js';
-import { type Autonomy, type AutonomyState } from './autonomy.js';
-import { type ThreadRuntimeFacts } from './threads.js';
-import { type ResolveProvider, type ThreadActionState } from './thread-actions.js';
-import { type MatchStandingRule, type StandingRulesState, type StandingRuleTarget } from './standing-rules.js';
-// support
-export type Accept = (action: string, work: () => void) => void;
-// support
-type Action<K extends 'create_routine' | 'update_routine' | 'cancel_routine'> = NonNullable<BotTurnOutcome[K]>[number];
-// support
-export interface OutcomeBot {
-    readonly id: string;
-    readonly name: string;
-    readonly archived: boolean;
-    readonly participation?: 'suspended';
-    readonly stoppedAt?: number;
-    readonly stopEpoch?: number;
-    readonly mainBot: boolean;
-    readonly autonomy?: Autonomy;
-}
-// support
-export interface OutcomeState extends ThreadActionState, AutonomyState, StandingRulesState {
-    team: {
-        bots: Readonly<Record<string, OutcomeBot>>;
-    };
-    schemas: Record<string, ResultSchema>;
-    cards: Record<string, Card>;
-    pendingCards?: Record<string, PendingCard>;
-    questions: Record<string, Question>;
-    rejected: Rejection[];
-    audit: string[];
-    sequence: number;
-}
-// support
-export interface OutcomePorts {
-    now(): number;
-    publish: Publish;
-    manage(turn: Turn, outcome: BotTurnOutcome, managed: Accept): void;
-    createRoutine(turn: Turn, action: Action<'create_routine'>, index: number): string;
-    updateRoutine(turn: Turn, action: Action<'update_routine'>): void;
-    cancelRoutine(turn: Turn, action: Action<'cancel_routine'>): void;
-    deliver?(turn: Turn, key: string, text: string): void;
-    validateDraft?(action: string, draft: Json, botId?: string): string | undefined;
-    needsPrepare?(action: string, draft: Json, botId: string): boolean;
-    resolveProvider?: ResolveProvider;
-    threadRuntime?(threadId: string): ThreadRuntimeFacts | undefined;
-    rootBudget?: RootBudgetPolicy;
-    matchStandingRule?: MatchStandingRule;
-    owner?: string;
-    resolveCardContract?: (action: string, draft: Json | undefined, botId: string) => {
-        readonly actionDigest?: string;
-        readonly target?: StandingRuleTarget;
-    } | undefined;
-}
-// ==== @byok-sdk/bot-collaboration dist/rules/priority.d.ts ====
-import { type Turn } from './turn.js';
-export declare function autonomousIntentIds(turns: readonly (Pick<Turn, 'id' | 'source'> & Partial<Pick<Turn, 'authority'>>)[], dreams: readonly string[]): Set<string>;
-export declare const DEVICE_CONCURRENCY = 16;
-export declare const WORKERS_PER_BOT = 8;
-export declare const SLOTS_FOR_MAIN = 1;
-// support
-export interface QueuedIntent {
-    readonly id: string;
-    readonly agent: string;
-    readonly sequence: number;
-    readonly phase: string;
-    readonly attempts: number;
-}
-export interface DispatchIntent extends QueuedIntent {
-    readonly main: boolean;
-    readonly deviceId: string;
-    readonly occupies: boolean;
-}
-// support
-export interface SequencePlan {
-    assignments: Array<{
-        id: string;
-        sequence: number;
-    }>;
-    sequence: number;
-}
-export declare function userFirst(rows: readonly QueuedIntent[], userIntentId: string, autonomous: ReadonlySet<string>, next: number): SequencePlan | undefined;
-export declare function admitDeviceSlot(intent: DispatchIntent, rows: Iterable<DispatchIntent>, limit?: number): boolean;
-// ==== @byok-sdk/bot-collaboration dist/rules/questions.d.ts ====
-import { type Question, type QuestionAnsweredBy, type TurnsState } from './turn.js';
-import type { Publish } from './turn.js';
-export type QuestionState = TurnsState & {
-    readonly questions: Readonly<Record<string, Question>>;
-    readonly team: {
-        readonly bots: Readonly<Record<string, {
-            readonly archived: boolean;
-            readonly participation?: 'suspended';
-            readonly stoppedAt?: number;
-            readonly stopEpoch?: number;
-        }>>;
-    };
-};
-export declare function recordQuestionAnswer(state: TurnsState, question: Question, answer: string, answeredBy: QuestionAnsweredBy, now: number, publish: Publish): boolean;
-export declare function expireQuestions(state: QuestionState, now: number, publish: Publish): string[];
-export declare function questionDue(state: QuestionState): number[];
-// ==== @byok-sdk/bot-collaboration dist/rules/schema.d.ts ====
-import { type ResultSchema } from '@byok-sdk/wire';
-import type { Turn } from './turn.js';
-import type { Autonomy } from './autonomy.js';
-import { type Thread, type ThreadOverviewMeta, type ThreadsState } from './threads.js';
-import { type StandingRuleTarget } from './standing-rules.js';
-import type { ContextBotWorkspace } from './context-scope.js';
-import type { MailboxState } from './mailbox.js';
-// support
-export interface ContextBot {
-    readonly id: string;
-    readonly name: string;
-    readonly role: string;
-    readonly mainBot: boolean;
-    readonly archived: boolean;
-    readonly participation?: 'suspended';
-    readonly stoppedAt?: number;
-    readonly stopEpoch?: number;
-    readonly readyRevision: string | null;
-    readonly autonomy?: Autonomy;
-    readonly workspace?: ContextBotWorkspace;
-}
-export interface ProviderSummary {
-    readonly key: string;
-    readonly logicalModelId?: string;
-    readonly quotaReadAt?: number;
-    readonly quotaWindows?: readonly {
-        readonly usedRatio: number;
-        readonly resetsAt?: string;
-    }[];
-    readonly tier?: string;
-    readonly capabilities?: readonly string[];
-    readonly bestFor?: string;
-    readonly note?: string;
-    readonly quota?: string;
-    readonly activeThreads?: number;
-    readonly priority?: number;
-}
-// support
-export interface ContextState {
-    readonly threads: Readonly<Record<string, Thread>>;
-    readonly mailbox?: MailboxState;
-    readonly turns: Readonly<Record<string, Pick<Turn, 'botId' | 'threadId'> & Partial<Pick<Turn, 'id' | 'source' | 'authority' | 'forwardedFrom' | 'inputIds' | 'status' | 'conclusion' | 'cancelReason' | 'blockedReason' | 'request' | 'endSeq' | 'failure'>>>>;
-    team: {
-        bots: Readonly<Record<string, ContextBot>>;
-        notes: Array<{
-            id: string;
-            text: string;
-        }>;
-        homeOperations: ReadonlyArray<{
-            readonly botId: string;
-            readonly status: string;
-        }>;
-        readonly external?: {
-            readonly revision: number;
-        };
-    };
-}
-// support
-export declare const TURN_ACTIONS: readonly ['continue_thread', 'ask_user', 'confirmable_action', 'propose_rule', 'create_routine', 'update_routine', 'cancel_routine', 'open_thread', 'message_thread', 'forward_to_thread', 'retitle_thread', 'retarget_thread', 'react'];
-// support
-export declare const MAIN_ACTIONS: readonly ['team_note'];
-export type TurnAction = typeof TURN_ACTIONS[number];
-export type MainAction = typeof MAIN_ACTIONS[number];
-export type PromptRole = 'coordinator' | 'executor';
-export type TurnRole = 'coordinator' | 'executor';
-export declare function turnRole(state: Pick<ThreadsState, 'threads'>, botId: string, turn?: Pick<Turn, 'threadId'>): TurnRole;
-export interface ConfirmableSpec {
-    readonly action: string;
-    readonly draft: ResultSchema;
-    readonly runDeadlineMs: number;
-    readonly actionDigest?: string;
-    readonly target?: StandingRuleTarget;
-}
-export declare function confirmableSpecOf(offer: CheckedOffer | undefined, action: string): ConfirmableSpec | undefined;
-export declare function runDeadlineOf(offer: CheckedOffer | undefined, action: string): number | undefined;
-export interface OutcomeOffer {
-    readonly actions?: {
-        readonly turn?: readonly TurnAction[];
-        readonly main?: readonly MainAction[];
-    };
-    readonly timeZones?: readonly string[];
-    readonly confirmable?: readonly ConfirmableSpec[];
-}
-// support
-declare const checked: unique symbol;
-export type CheckedOffer = OutcomeOffer & {
-    readonly [checked]: true;
-};
-export declare function outcomeOffer(offer: OutcomeOffer): CheckedOffer;
-export declare const DRAFT_CHOICE_VALUES_MAX = 16;
-export declare const DRAFT_CHOICE_MAX_LENGTH = 64;
-export type DraftChoices = Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
-export declare function applyDraftChoices(offer: CheckedOffer | undefined, choices: DraftChoices): readonly ConfirmableSpec[];
-// support
-export interface ContextRoutine {
-    readonly id: string;
-    readonly owner: string;
-    readonly lifecycle: string;
-    readonly definition?: {
-        readonly sealed?: true;
-    };
-}
-export declare const COORDINATOR_SYSTEM_PROMPT: string;
-export declare const EXECUTOR_SYSTEM_PROMPT: string;
-export declare const SYSTEM_PROMPT: string;
-export declare const SYSTEM_PROMPT_MAX: string;
-export declare function outcomeSchema(botId: string, state: ContextState, turn?: Turn, models?: readonly string[], routines?: readonly ContextRoutine[], offer?: CheckedOffer, choices?: DraftChoices, historyTurnIds?: ReadonlySet<string>, providers?: readonly string[], threadMeta?: Readonly<Record<string, ThreadOverviewMeta>>): ResultSchema;
-// ==== @byok-sdk/bot-collaboration dist/rules/standing-rules.d.ts ====
-import type { Card } from './turn.js';
-export declare const PROPOSE_RULE_ACTION = "propose_rule";
-export type CardConfirmer = 'owner' | 'rule';
-export type StandingRuleTarget = {
-    readonly target: 'no_account';
-} | {
-    readonly target: 'connection';
-    readonly id: string;
-    readonly label: string;
-};
-export type StandingRuleScope = {
-    readonly scope: 'bot';
-    readonly botId: string;
-} | {
-    readonly scope: 'all';
-};
-export interface StoredStandingRule {
-    readonly id: string;
-    readonly owner: string;
-    readonly scope: StandingRuleScope;
-    readonly action: string;
-    readonly actionDigest: string;
-    readonly target: StandingRuleTarget;
-    readonly createdAt: number;
-    readonly changedAt: number;
-    readonly revokedAt?: number;
-}
-export interface StandingRulesState {
-    standingRules?: Record<string, StoredStandingRule>;
-}
-export type MatchStandingRule = (botId: string, action: string, actionDigest?: string, target?: StandingRuleTarget, storedRules?: Readonly<Record<string, StoredStandingRule>>) => string | undefined;
-export interface ProposeRuleDraft {
-    readonly botId: string;
-    readonly action: string;
-    readonly reason: string;
-    readonly actionDigest?: string;
-    readonly target?: StandingRuleTarget;
-}
-export declare const NO_ACCOUNT_TARGET: StandingRuleTarget;
-export declare function isValidActionDigest(value: unknown): value is string;
-export declare function isValidStandingRuleTarget(value: unknown): value is StandingRuleTarget;
-export declare function sameStandingRuleTarget(a?: StandingRuleTarget, b?: StandingRuleTarget): boolean;
-export declare function defaultActionDigest(action: string): string;
-export declare function confirmableActionDigest(spec: {
-    readonly action: string;
-    readonly draft: unknown;
-    readonly actionDigest?: string;
-}): string;
-export declare function standingRuleKey(owner: string, scope: StandingRuleScope, action: string, actionDigest: string, target?: StandingRuleTarget): string;
-export declare function matchStoredStandingRule(state: StandingRulesState, owner: string, botId: string, action: string, actionDigest?: string, target?: StandingRuleTarget): StoredStandingRule | undefined;
-export declare function allowStoredStandingRule(state: StandingRulesState, input: {
-    readonly owner: string;
-    readonly scope: StandingRuleScope;
-    readonly action: string;
-    readonly actionDigest?: string;
-    readonly target?: StandingRuleTarget;
-    readonly now: number;
-}): StoredStandingRule;
-export declare function revokeStoredStandingRule(state: StandingRulesState, id: string, now: number): boolean;
-export declare function activeStandingRules(state: StandingRulesState, owner?: string): StoredStandingRule[];
-export declare function applyStandingRule(card: Card, botId: string, match: MatchStandingRule | undefined, now: number, storedRules?: Readonly<Record<string, StoredStandingRule>>): boolean;
-// ==== @byok-sdk/bot-collaboration dist/rules/sync.d.ts ====
-import { type AgentMemorySelection, type AgentRef, type HostOfferPlainPayload, type ResultSchema, type SessionSelection, type TaskOfferSealedPayload, type TaskSealing } from '@byok-sdk/wire';
-import { type Budget, type IntentRows, type Json, type Publish, type SealedRoutineRef, type Turn, type TurnFailure } from './turn.js';
-import { type RootBudgetPolicy } from './budget.js';
-import { type ConfirmableSpec, type ContextBot, type ContextRoutine, type ContextState, type CheckedOffer, type DraftChoices, type ProviderSummary } from './schema.js';
-import { type BotHistoryState, type ContextTurn, type InstructionLimits } from './context.js';
-import { type SessionResetReason, type ThreadOverviewMeta } from './threads.js';
-export declare const OFFER_WAIT_MS = 300000;
-// support
-export interface FreezeExecution {
-    readonly agentMessageContext?: {
-        readonly freshnessCursor?: string;
-    };
-    readonly payload: {
-        readonly requiredToolsets?: readonly string[];
-        readonly messageEgress?: {
-            readonly maxBytes: number;
-        };
-        readonly agentMemory?: AgentMemorySelection;
-        readonly agentMemoryCommit?: HostOfferPlainPayload['agentMemoryCommit'];
-        readonly coordinator?: true;
-        readonly preparation?: unknown;
-        readonly instruction?: unknown;
-        readonly agentRef?: {
-            readonly agentId: string;
-            readonly profileRevision: string;
-        };
-    };
-}
-export interface SealedRoutineTemplate {
-    sealing: TaskSealing;
-    template: NonNullable<TaskOfferSealedPayload['sealed']>;
-    agentRef: AgentRef;
-    notAfter: string;
-}
-// support
-export interface SyncBot<E extends FreezeExecution> extends ContextBot {
-    readonly revision: string;
-    readonly model: string;
-    readonly execution: E;
-}
-// support
-export interface SyncState<E extends FreezeExecution> extends ContextState, BotHistoryState {
-    readonly turns: Readonly<Record<string, Turn>>;
-    team: Omit<ContextState['team'], 'bots' | 'homeOperations'> & {
-        bots: Readonly<Record<string, SyncBot<E>>>;
-        homeOperations: ReadonlyArray<{
-            readonly sequence: number;
-            readonly botId: string;
-            readonly status: string;
-            readonly error?: string;
-            readonly request: {
-                readonly payload: {
-                    readonly agentRef: {
-                        readonly profileRevision: string;
-                    };
-                };
-            };
-        }>;
-    };
-    schemas: Record<string, ResultSchema>;
-    audit: string[];
-    budgets?: Record<string, Budget>;
-    sequence: number;
-}
-export interface ExecutionUsageFact {
-    readonly taskId: string;
-    readonly durationMs?: number;
-    readonly tokens?: number;
-    readonly startedAt?: number;
-    readonly endedAt?: number;
-}
-export declare const DEVICE_NOT_BOUND = "device_not_bound";
-export declare const DEVICE_SWITCHING = "device_switching";
-// support
-export type DeviceRefusal = 'unbound' | 'revoked' | 'mode';
-export type SyncRefusal = DeviceRefusal | 'switching';
-export interface SyncFacts extends IntentRows {
-    executionStarted(turnId: string): boolean;
-    declineCode?(turnId: string): string | undefined;
-    preparationError?(turnId: string): string | undefined;
-    retired(turnId: string): 'result_retired' | 'turn_retired' | undefined;
-    deviceRefusal?(botId: string): SyncRefusal | undefined;
-    dreamHold?(botId: string): number | undefined;
-    executionStartedAt?(turnId: string): number | undefined;
-    executionUsages?(turnId: string): readonly ExecutionUsageFact[];
-    failure?(turnId: string): TurnFailure | undefined;
-    memoryWarning?(turnId: string): readonly string[] | undefined;
-    terminalText?(turnId: string): string | undefined;
-}
-export interface SyncOptions<R extends ContextRoutine> {
-    now: number;
-    models: readonly string[];
-    providers?: readonly string[];
-    providerSummaries?: readonly ProviderSummary[];
-    threadOverviewMeta?: Readonly<Record<string, ThreadOverviewMeta>>;
-    limits: InstructionLimits;
-    historyMode: boolean;
-    history?: {
-        readonly rows: readonly ContextTurn[];
-        readonly background?: readonly ContextTurn[];
-        readonly digest: string;
-    };
-    routines: readonly R[];
-    offer?: CheckedOffer;
-    draftChoices?(botId: string): DraftChoices;
-    confirmableForBot?(botId: string, base: readonly ConfirmableSpec[]): readonly ConfirmableSpec[];
-    extraContext?: Readonly<Record<string, Json>> | ((botId: string) => Readonly<Record<string, Json>> | undefined);
-    extraInstruction?(botId: string): string | undefined;
-    sealedTemplate?(routine: SealedRoutineRef): SealedRoutineTemplate | undefined;
-    anotherAccount?(turn: Turn): boolean;
-    rootBudget?: RootBudgetPolicy;
-}
-export type SyncStep<E> = {
-    kind: 'freeze';
-    input: {
-        key: string;
-        source: 'user' | 'bot';
-        waitUntil: number;
-        execution: E;
-    };
-} | {
-    kind: 'routine';
-    execution: E;
-} | {
-    kind: 'cancel';
-} | {
-    kind: 'ended';
-};
-// support
-export type ResolveTurnExecution<E extends FreezeExecution> = (turn: Turn) => {
-    execution: E;
-    provider?: string;
-    session?: SessionSelection;
-    sessionReset?: SessionResetReason;
-    account?: string | null;
-} | {
-    reason: string;
-};
-export declare function syncTurn<E extends FreezeExecution, R extends ContextRoutine>(state: SyncState<E>, turn: Turn, facts: SyncFacts, options: SyncOptions<R>, publish: Publish, resolveExecution?: ResolveTurnExecution<NoInfer<E>>): SyncStep<E> | undefined;
-// ==== @byok-sdk/bot-collaboration dist/rules/team.d.ts ====
-import type { SkillId, ToolsetId } from '@byok-sdk/wire';
-export declare function botStoppedSince(bot: {
-    readonly stoppedAt?: number;
-    readonly stopEpoch?: number;
-} | undefined, itemAt: number | undefined, itemEpoch?: number): boolean;
-export declare function requireMain(team: {
-    readonly bots: Readonly<Record<string, {
-        readonly archived: boolean;
-        readonly mainBot: boolean;
-    }>>;
-}, actor: string): void;
-export interface TeamSnapshotBot {
-    id: string;
-    name: string;
-    role: string;
-    persona: string;
-    model: string;
-    mainBot: boolean;
-    profileRevision?: string;
-    participation?: 'suspended';
-    dreaming?: false;
-    skills?: readonly SkillId[];
-    toolsets?: readonly ToolsetId[];
-}
-export interface TeamSnapshot {
-    revision: number;
-    bots: TeamSnapshotBot[];
-}
-// support
-export interface ExternalTeam {
-    revision: number;
-    persona?: true;
-}
-export type TeamModeCode = 'external_team' | 'stale_team' | 'external_persona' | 'bot_suspended';
-export declare class TeamModeError extends Error {
-    readonly code: TeamModeCode;
-    constructor(code: TeamModeCode, message: string);
-}
-export declare function inactive(bot: {
-    readonly archived: boolean;
-    readonly participation?: 'suspended';
-} | undefined): 'archived' | 'suspended' | undefined;
-// support
-export declare function profileRevision(value: unknown): string;
-export declare function teamSnapshot(value: unknown): TeamSnapshot;
-// ==== @byok-sdk/bot-collaboration dist/rules/terminal-facts.d.ts ====
-import { type Envelope } from '@byok-sdk/wire';
-import { inactive } from './team.js';
-import type { ExecutionUsageFact } from './sync.js';
-import { type Thread, type ThreadsState } from './threads.js';
-import type { Rejection, Turn, TurnFailure } from './turn.js';
-// support
-type TerminalEnvelope = Extract<Envelope, {
-    type: 'task.complete' | 'task.fail' | 'task.cancelled' | 'task.decline';
-}>;
-// support
-type AttemptTimes = {
-    readonly claimedAt?: string;
-    readonly terminalAt?: string;
-};
-// support
-type SessionState = {
-    readonly threads: Readonly<Record<string, Thread>>;
-};
-// support
-type ResumeState = SessionState & Pick<ThreadsState, 'threadCleanups'> & {
-    readonly team: {
-        readonly bots: Readonly<Record<string, Parameters<typeof inactive>[0]>>;
-    };
-    readonly rejected: readonly Rejection[];
-};
-export declare function executionStartedAt(attempt: AttemptTimes | undefined): number | undefined;
-export declare function failureOfTerminal(envelope: TerminalEnvelope | undefined): TurnFailure | undefined;
-export declare function memoryWarningOfTerminal(envelope: TerminalEnvelope | undefined): readonly string[] | undefined;
-export declare function terminalSummaryText(envelope: TerminalEnvelope | undefined): string | undefined;
-export declare function usageOfExecution(taskId: string, started: boolean, attempt: AttemptTimes | undefined, envelope: TerminalEnvelope | undefined): ExecutionUsageFact | undefined;
-export declare function retryDeclinedResume(state: ResumeState, turn: Turn, conclusion: string | undefined, sessionMode: string | undefined, envelope: TerminalEnvelope | undefined): boolean;
-export declare function retryOnAnotherAccount(state: ResumeState, turn: Turn, conclusion: string | undefined, failure: TurnFailure | undefined, anotherAccount: ((turn: Turn) => boolean) | undefined): boolean;
-export declare function clearFreshReaderSession(state: SessionState, turn: Turn, offer: {
-    readonly payload: {
-        readonly homeAccess?: string;
-        readonly session?: {
-            readonly mode: string;
-        };
-    };
-} | undefined): void;
-// ==== @byok-sdk/bot-collaboration dist/rules/thread-actions.d.ts ====
-import { type AcceptedReply, type Card, type IntentFact, type PendingCard, type Publish, type Question, type Turn, type TurnsState } from './turn.js';
-import { type StateThreadFactsSlice, type Thread, type ThreadCleanupIntent, type ThreadProviderFallback, type ThreadSession, type ThreadStatus, type ThreadsState } from './threads.js';
-// support
-export interface ThreadActionState extends TurnsState, ThreadsState {
-    team: {
-        bots: Readonly<Record<string, {
-            readonly name: string;
-        }>>;
-    };
-    replies: Record<string, AcceptedReply>;
-    cards: Record<string, Card>;
-    pendingCards?: Record<string, PendingCard>;
-    questions: Record<string, Question>;
-    sequence: number;
-}
-export type ResolveProvider = (botId: string, providerKey: string) => {
-    readonly fallback?: ThreadProviderFallback;
-} | undefined;
-export declare function addRoutineThread(state: Pick<ThreadsState, 'threads'>, botId: string, routineId: string, prompt: string | undefined, now: number): Thread;
-// support
-export interface CloseFacts {
-    intent(turnId: string): IntentFact | undefined;
-    submitted(turnId: string): boolean;
-}
-export declare function settleThreadCleanups(state: Pick<ThreadActionState, 'turns' | 'threadCleanups'>, now: number, publish: Publish): ThreadCleanupIntent[];
-export declare function recordThreadSession(state: Pick<ThreadsState, 'threads' | 'threadCleanups'>, turn: Pick<Turn, 'id' | 'threadId'>, session: ThreadSession): void;
-export declare function readyThreadCleanups(state: Pick<ThreadsState, 'threadCleanups'>): ThreadCleanupIntent[];
-export declare function completeThreadCleanup(state: Pick<ThreadsState, 'threadCleanups'>, cleanupId: string): boolean;
-export declare function renameThread(state: Pick<ThreadsState, 'threads'>, threadId: string, title: string): Thread;
-export declare function threadReview(thread: Thread, status: ThreadStatus, endedAt: number | undefined): {
-    parked: boolean;
-    endSeq: number;
-    dueAt: number | null;
-} | undefined;
-export declare function autoCloseDue(state: StateThreadFactsSlice, statusOf?: (thread: Thread) => ThreadStatus): number[];
-export declare function autoCloseIdleThreads(state: ThreadActionState, facts: CloseFacts, now: number, publish: Publish, statusOf?: (thread: Thread) => ThreadStatus): {
-    closed: string[];
-    cancel: string[];
-};
-export declare function clearMainThreadContext(state: Pick<ThreadActionState, 'threads' | 'turns'>, threadId: string, now: number): Thread;
-// ==== @byok-sdk/bot-collaboration dist/rules/threads.d.ts ====
-import type { InputBatch } from './coalesce.js';
-import type { Card, MessageRef, Question, QuestionAnsweredBy, Turn, TurnFailure } from './turn.js';
-export type ThreadOrigin = 'main' | 'owner' | 'bot' | 'routine';
-export interface ThreadSession {
-    readonly provider: string;
-    readonly runtimeId: string;
-    readonly account?: string;
-    readonly profileRevision: string;
-    readonly sessionRef: string;
-}
-export interface ThreadProviderFallback {
-    readonly picked: string;
-    readonly reason: 'reauth_required' | 'unavailable' | 'provider_exhausted';
-}
-export interface Thread {
-    id: string;
-    botId: string;
-    title: string;
-    origin: ThreadOrigin;
-    state: 'open' | 'closed';
-    lastTurnOrdinal: number;
-    provider?: string;
-    providerFallback?: ThreadProviderFallback;
-    account?: string | null;
-    reason?: string;
-    session?: ThreadSession;
-    parentThreadId?: string;
-    createdAt: number;
-    closedAt?: number;
-    idleFrom?: number;
-    reopened?: true;
-    review?: {
-        kind: 'park';
-        endSeq: number;
-    } | {
-        kind: 'later';
-        endSeq: number;
-        until: number;
-    };
-    queue?: string[];
-    running?: string;
-    last?: {
-        turnId: string;
-        status: Turn['status'];
-        conclusion?: string;
-        cancelReason?: 'expired' | 'cancelled';
-        endSeq?: number;
-        endedAt?: number;
-        failure?: TurnFailure;
-        memoryWarning?: readonly string[];
-        sessionReset?: SessionResetReason;
-        statusNote?: string;
-    };
-    sessionSlot?: {
-        readonly owner: 'thread';
-        readonly session: ThreadSession;
-    } | {
-        readonly owner: 'run';
-        readonly turnId: string;
-        readonly session?: ThreadSession;
-    };
-    cleared?: {
-        readonly at: number;
-        readonly afterOrdinal: number;
-        readonly waitingTurnIds: readonly string[];
-    };
-    untold?: Record<string, string[]>;
-}
-export declare function threadRemembers(thread: Pick<Thread, 'cleared'> | undefined, turn: Pick<Turn, 'id' | 'ordinal'>): boolean;
-export type SessionResetReason = 'retarget' | 'reopen' | 'resume_failed' | 'runtime_changed' | 'account_changed' | 'profile_changed' | 'opening_changed' | 'device_changed' | 'cleared';
-export interface ThreadCleanupIntent {
-    readonly id: string;
-    readonly botId: string;
-    readonly threadId: string;
-    readonly closedAt: number;
-    session?: ThreadSession;
-    readonly waitingTurnIds: readonly string[];
-    status: 'waiting_turn' | 'ready';
-    readyAt?: number;
-}
-// support
-export interface ThreadsState {
-    threads: Record<string, Thread>;
-    threadViews: Record<string, Record<string, number>>;
-    reactions: Record<string, string[]>;
-    threadCleanups?: Record<string, ThreadCleanupIntent>;
-}
-export declare const THREAD_OPEN_LIMIT = 4;
-export declare const THREAD_MESSAGE_LIMIT = 8;
-export declare const ACTIVE_THREADS_MAX = 16;
-export declare const THREAD_AUTO_CLOSE_MS: number;
-export declare const THREAD_BACKGROUND_TURNS = 8;
-export declare const THREAD_TITLE_MAX_LENGTH: 80;
-export declare const THREAD_REASON_MAX_LENGTH: 80;
-export declare const THREAD_MESSAGE_MAX_LENGTH: 1000;
-export declare const THREAD_OVERVIEW_MAX = 16;
-export declare const REACT_TARGETS_MAX: 16;
-export declare const REACTION_MAX_PER_MESSAGE = 8;
-export type ThreadErrorCode = 'thread_not_found' | 'thread_closed' | 'thread_open' | 'main_thread' | 'routine_open' | 'invalid_title' | 'invalid_reason' | 'invalid_text' | 'provider_unavailable' | 'tool_authorization_unsupported' | 'not_main_thread' | 'not_own_thread' | 'thread_bot_mismatch' | 'message_not_found' | 'content_mismatch' | 'not_forwardable' | 'not_reactable' | 'thread_budget_exhausted' | 'thread_message_budget_exhausted' | 'budget_exhausted' | 'bot_active_thread_limit' | 'forward_limit' | 'invalid_emoji' | 'reaction_limit' | 'queue_full' | 'open_asks_limit' | 'outside_authority';
-export declare class ThreadError extends Error {
-    readonly code: ThreadErrorCode;
-    constructor(code: ThreadErrorCode, message: string);
-}
-export declare function mainThreadId(botId: string): string;
-export declare function ownerThreadId(botId: string, requestId: string): string;
-export declare function routineThreadId(botId: string, routineId: string): string;
-export declare function threadMessageTurnId(taskId: string, index: number): string;
-export declare function isMainThread(state: Pick<ThreadsState, 'threads'>, botId: string, threadId: string | undefined): boolean;
-export declare function forwardRefs(turn: Pick<Turn, 'id' | 'source' | 'authority' | 'forwardedFrom' | 'inputIds'>): string[];
-export interface ThreadOverviewMeta {
-    readonly status?: ThreadStatusValue;
-    readonly reason?: ThreadStatusReason;
-    readonly openingRequest?: string;
-    readonly latestReportSummary?: string;
-}
-export interface ThreadOverviewEntry {
-    readonly id: string;
-    readonly title: string;
-    readonly origin: Exclude<ThreadOrigin, 'main'>;
-    readonly status: ThreadStatusValue;
-    readonly reason?: ThreadStatusReason;
-    readonly provider?: string;
-    openingRequest?: string;
-    latestReportSummary?: string;
-    latestOwnerInput?: string;
-}
-// support
-type OverviewTurnRow = Pick<Turn, 'botId' | 'threadId'> & Partial<Pick<Turn, 'id' | 'source' | 'authority' | 'forwardedFrom' | 'status' | 'conclusion' | 'cancelReason' | 'blockedReason' | 'request' | 'endSeq' | 'failure'>>;
-export declare function threadOverview(state: Pick<ThreadsState, 'threads'> & {
-    readonly turns: Readonly<Record<string, OverviewTurnRow>>;
-}, botId: string, meta?: Readonly<Record<string, ThreadOverviewMeta>>): ThreadOverviewEntry[];
-export declare function forwardTurnId(ref: MessageRef, threadId: string): string;
-export declare function reactionMessageKey(ref: MessageRef): string;
-export declare function turnReactionRefs(turn: Pick<Turn, 'id' | 'source' | 'authority' | 'inputIds' | 'forwardedFrom'>): MessageRef[];
-// support
-type ReactTurnRow = Pick<Turn, 'botId' | 'threadId'> & Partial<Pick<Turn, 'id' | 'source' | 'authority' | 'forwardedFrom' | 'inputIds'>>;
-export declare function reactRefs(state: {
-    readonly turns: Readonly<Record<string, ReactTurnRow>>;
-}, turn: Pick<Turn, 'id' | 'botId' | 'threadId' | 'source' | 'authority' | 'forwardedFrom' | 'inputIds'>, allowedTurnIds?: ReadonlySet<string>): string[];
-export declare const THREAD_STATUSES: readonly ['resolved', 'needs_you', 'working', 'waiting', 'ready_for_review', 'idle'];
-export type ThreadStatusValue = typeof THREAD_STATUSES[number];
-export declare const ACTIVE_THREAD_STATUSES: ReadonlySet<ThreadStatusValue>;
-export type ThreadStatusReason = {
-    kind: 'closed';
-    closedAt: number;
-} | {
-    kind: 'question';
-    questionId: string;
-} | {
-    kind: 'card';
-    cardId: string;
-} | {
-    kind: 'blocked';
-    turnId: string;
-    reason: string;
-} | {
-    kind: 'failed';
-    turnId: string;
-    conclusion: string;
-    failureClass?: string;
-    reason?: string;
-} | {
-    kind: 'tool_approval';
-    taskId: string;
-    approvalId: string;
-} | {
-    kind: 'provider_exhausted';
-    turnId?: string;
-    provider?: string;
-    resetsAt?: string;
-    scope?: 'account' | 'model' | 'unknown';
-} | {
-    kind: 'running';
-    turnId: string;
-} | {
-    kind: 'action';
-    cardId: string;
-} | {
-    kind: 'concurrency_full';
-    turnId: string;
-    scope?: 'bot' | 'device';
-} | {
-    kind: 'queued';
-    turnId: string;
-    behind: QueueItem | null;
-    ahead: number;
-} | {
-    kind: 'batch';
-    batchId: string;
-    sealAt: number;
-} | {
-    kind: 'reply';
-    turnId: string;
-    seq: number;
-} | {
-    kind: 'scheduled';
-    nextRunAt: number;
-};
-export interface QueueItem {
-    kind: 'turn' | 'batch' | 'dream';
-    id: string;
-    threadId?: string;
-}
-export interface ThreadMemoryWarning {
-    readonly turnId: string;
-    readonly paths: readonly string[];
-}
-export interface ThreadSessionReset {
-    readonly turnId?: string;
-    readonly reason: SessionResetReason;
-}
-export interface ThreadTurnFact {
-    readonly id: string;
-    readonly status: string;
-    readonly conclusion?: string;
-    readonly cancelReason?: 'expired' | 'cancelled';
-    readonly blockedReason?: string;
-    readonly endSeq?: number;
-    readonly endedAt?: number;
-    readonly statusNote?: string;
-    readonly failure?: TurnFailure;
-    readonly memoryWarning?: readonly string[];
-    readonly sessionReset?: SessionResetReason;
-}
-export interface ThreadRuntimeFacts {
-    readonly toolApproval?: {
-        readonly taskId: string;
-        readonly approvalId: string;
-    };
-    readonly concurrencyFull?: {
-        readonly turnId: string;
-        readonly scope?: 'bot' | 'device';
-    };
-    readonly providerExhausted?: {
-        readonly turnId?: string;
-        readonly provider?: string;
-        readonly resetsAt?: string;
-        readonly scope?: 'account' | 'model' | 'unknown';
-    } | null;
-    readonly memoryWarning?: ThreadMemoryWarning;
-    readonly sessionReset?: ThreadSessionReset;
-}
-export interface ThreadQuestionFact {
-    readonly id: string;
-    readonly turnId: string;
-    readonly answerKind: Question['value']['answerKind'];
-    readonly undoable?: boolean;
-    readonly expiresAt?: number;
-    readonly default?: string;
-    readonly answer?: string;
-    readonly answeredBy?: QuestionAnsweredBy;
-    readonly answeredAt?: number;
-    readonly closed?: true;
-}
-export declare function questionFact(question: Question): ThreadQuestionFact;
-export interface ThreadCardFact {
-    readonly id: string;
-    readonly turnId: string;
-    readonly action: string;
-    readonly summary: string;
-    readonly state: Card['state'];
-    readonly expiresAt: number;
-    readonly decidedAt?: number;
-    readonly conclusion?: Card['conclusion'];
-}
-export declare function cardFact(card: Card): ThreadCardFact;
-export interface ThreadFacts extends ThreadRuntimeFacts {
-    turns: readonly ThreadTurnFact[];
-    questions: readonly string[];
-    readonly questionFacts?: readonly ThreadQuestionFact[];
-    cards: readonly string[];
-    readonly cardFacts?: readonly ThreadCardFact[];
-    batch?: {
-        readonly id: string;
-        readonly sealAt: number;
-    };
-    running?: string;
-    actions: readonly string[];
-    ahead: readonly QueueItem[];
-    nextRunAt?: number;
-    lastViewedSeq?: number;
-}
-export interface ThreadStatus {
-    threadId: string;
-    status: ThreadStatusValue;
-    reason?: ThreadStatusReason;
-    note?: string;
-    unread?: true;
-    memoryWarning?: ThreadMemoryWarning;
-    sessionReset?: ThreadSessionReset;
-    providerFallback?: ThreadProviderFallback;
-}
-export declare function latestEndedTurn(turns: readonly ThreadTurnFact[]): ThreadTurnFact | undefined;
-export declare function threadStatus(thread: Thread, facts: ThreadFacts): ThreadStatus;
-export interface StateThreadFactsSlice extends Pick<ThreadsState, 'threads' | 'threadViews'> {
-    readonly turns: Readonly<Record<string, Turn>>;
-    readonly questions?: Readonly<Record<string, Question>>;
-    readonly cards?: Readonly<Record<string, Card>>;
-    readonly inputBatches?: Readonly<Record<string, InputBatch>>;
-}
-export declare function stateThreadFacts(state: StateThreadFactsSlice, threadId: string, options?: ThreadRuntimeFacts & {
-    readonly viewer?: string;
-    readonly running?: string;
-    readonly nextRunAt?: number;
-}): ThreadFacts;
-export declare function activeThreads(state: StateThreadFactsSlice, botId: string, runtimeOf?: (threadId: string) => ThreadRuntimeFacts | undefined): Thread[];
+export declare function toTitle(value: string): Title;
+export declare function isMain(thread: Thread): boolean;
+export declare function isOpen(thread: Thread): boolean;
+export declare function queueOf(thread: Thread): readonly Queued[];
+export declare function asksOf(thread: Thread): readonly Ask[];
+export declare function movedAt(thread: Thread): number;
+export declare function untoldRoots(thread: Thread): readonly TurnId[];
+export declare function questionDueAt(thread: Thread): number | null;
+export declare function cardDueAt(thread: Thread): number | null;
+export declare function remembers(thread: Thread, turn: TurnId, ordinal: number): boolean;
+export declare function nextTurn(thread: Thread): Queued | null;
+export declare function joinableTurn(thread: Thread, now: number): TurnId | null;
 // ==== @byok-sdk/bot-collaboration dist/rules/turn.d.ts ====
-import type { AskUserAction, ConfirmableAction, InputImageBlobRef } from '@byok-sdk/wire';
-import { type Authority, type CoalesceState } from './coalesce.js';
-import { type SessionResetReason, type ThreadsState } from './threads.js';
-import type { CardConfirmer, StandingRuleTarget } from './standing-rules.js';
-import type { RootBudgetPolicy } from './budget.js';
-export type { CardConfirmer };
-// support
-export type Json = null | boolean | number | string | Json[] | {
-    [key: string]: Json;
+import type { InputImageBlobRef } from '@byok-sdk/wire';
+import type { CardId, PersonId, QuestionId, ThreadId, TurnId } from '../ids.js';
+import type { Denied } from './ask.js';
+import type { Audience } from './messaging.js';
+import type { Quote } from './quote.js';
+export interface Turn {
+    readonly id: TurnId;
+    readonly thread: ThreadId;
+    readonly root: TurnId;
+    readonly ordinal: number;
+    readonly authority: Authority;
+    readonly audience: Audience;
+    readonly source: Source;
+}
+export type Source =
+{
+    readonly kind: 'owner';
+    readonly sender: PersonId;
+    readonly messages: readonly Message[];
+}
+ | {
+    readonly kind: 'event';
+    readonly request: string;
+}
+ | {
+    readonly kind: 'dream';
+    readonly request: string;
+}
+ | {
+    readonly kind: 'bot';
+    readonly thread: ThreadId;
+    readonly turn: TurnId;
+    readonly request: string;
+}
+ | {
+    readonly kind: 'forward';
+    readonly quote: Quote;
+    readonly note: string | null;
+}
+ | {
+    readonly kind: 'reports';
+    readonly of: readonly TurnId[];
+}
+ | {
+    readonly kind: 'answer';
+    readonly question: QuestionId;
+}
+ | {
+    readonly kind: 'action';
+    readonly card: CardId;
 };
-// support
-export type Publish = (id: string, value: Json) => void;
-// support
-export type Conclusion = 'succeeded' | 'failed' | 'declined' | 'cancelled' | 'expired' | 'superseded';
-// support
-export interface IntentFact {
-    taskId: string;
-    conclusion?: Conclusion;
-    cancelReason?: 'expired' | 'cancelled';
+export type Authority = 'outside' | 'bot' | 'owner';
+export interface Message {
+    readonly id: string;
+    readonly text: string;
+    readonly quoted: readonly string[];
+    readonly images: readonly InputImageBlobRef[];
+    readonly receivedAt: number;
 }
-// support
-export interface IntentRows {
-    intent(turnId: string): IntentFact | undefined;
+export interface TurnEnd {
+    readonly turn: TurnId;
+    readonly at: number;
+    readonly ending: Ending;
+    readonly claimed: boolean;
+    readonly refused: readonly Denied[];
 }
-// support
-export interface AcceptedReply {
-    turnId: string;
-    messageId: string;
-    contentHash: string;
-    contentType: string;
-    acceptedAt: number;
-}
-export declare const THREAD_QUEUE_LIMIT = 64;
-export declare const THREAD_OPEN_ASKS_LIMIT = 16;
-export type TurnSource = 'user' | 'continuation' | 'answer' | 'action_result' | 'routine' | 'thread_open' | 'thread_message' | 'thread_report' | 'forward';
-export interface TurnFailure {
-    readonly class: string;
-    readonly reason?: string;
-    readonly resetsAt?: string;
-    readonly scope?: 'account' | 'model' | 'unknown';
-}
-export interface ActiveBudgetRun {
-    readonly startedAt: number;
-}
-export interface MessageRef {
-    turnId: string;
-    inputId?: string;
-}
-export type TurnEndingState = {
+export type Ending =
+{
     readonly kind: 'succeeded';
+    readonly note: string | null;
 } | {
     readonly kind: 'failed';
-    readonly failure?: TurnFailure;
-    readonly settleCode?: 'outcome_failed' | 'coordination_input_invalid';
-} | {
-    readonly kind: 'declined';
-    readonly code?: string;
-} | {
+    readonly failure: Failure;
+}
+ | {
     readonly kind: 'cancelled';
-    readonly reason: 'expired' | 'cancelled' | 'turn_stopped' | 'bot_stopped';
-} | {
-    readonly kind: 'expired';
-} | {
+}
+ | {
     readonly kind: 'superseded';
 };
-export interface Turn {
-    provider?: string;
-    id: string;
-    root: string;
-    botId: string;
-    threadId: string;
-    readonly ordinal: number;
-    source: TurnSource;
-    lane?: 'foreground' | 'background';
-    request: string;
-    images?: readonly InputImageBlobRef[];
-    status: 'queued' | 'processing' | 'succeeded' | 'failed' | 'blocked' | 'delivered';
-    authority?: Authority;
-    inputIds?: string[];
-    joinsUntil?: number;
-    forwardedFrom?: MessageRef;
-    createdAt?: number;
-    botEpoch?: number;
-    endSeq?: number;
-    endedAt?: number;
-    ending?: TurnEndingState;
-    cancelReason?: 'expired' | 'cancelled';
-    failure?: TurnFailure;
-    memoryWarning?: readonly string[];
-    sessionReset?: SessionResetReason;
-    accountRetries?: number;
-    notStartedRetries?: number;
-    budgetSettledTaskId?: string;
-    historyDigest?: string;
-    sealedRoutine?: SealedRoutineRef;
-    held?: 'device_not_bound' | 'device_switching';
-    settleCode?: 'outcome_failed' | 'coordination_input_invalid';
-    blockedReason?: string;
-    profileFailure?: {
-        sequence: number;
-        revision: string;
-        reason: string;
-    };
-    outcome?: Json;
-    conclusion?: string;
-    reported?: boolean;
+export type Failure =
+{
+    readonly kind: 'quota';
+    readonly quota: Quota;
 }
-// support
-export interface SealedRoutineRef {
-    routineId: string;
-    definitionVersion: number;
+ | {
+    readonly kind: 'declined';
 }
-// support
-type IntentKeyed = Pick<Turn, 'id' | 'sessionReset' | 'accountRetries'>;
-export declare function turnIntentKey(turn: IntentKeyed): string;
-export declare function turnForIntent<T extends IntentKeyed>(turns: Readonly<Record<string, T>>, key: string): T | undefined;
-export type CardRunEnd = 'deadline' | 'cancelled' | 'restart' | 'start_timeout';
-export type CardOutcomeLater = {
-    readonly kind: 'open';
-    readonly nextFindAt?: number;
-} | {
-    readonly kind: 'learned';
-    readonly at: number;
-    readonly result?: Json;
-    readonly error?: string;
-} | {
-    readonly kind: 'not_found_out';
-    readonly at: number;
+ | {
+    readonly kind: 'expired';
+}
+ | {
+    readonly kind: 'no_result';
+}
+ | {
+    readonly kind: 'run';
+    readonly class: string;
+    readonly reason: string | null;
 };
-export type Outcome = {
-    readonly kind: 'done';
-    readonly result?: Json;
-} | {
-    readonly kind: 'failed';
-    readonly error: string;
-} | {
-    readonly kind: 'not_run';
-    readonly reason: 'cancelled' | 'too_late' | 'bot_stopped' | 'thread_closed' | 'rule_revoked' | 'not_offered' | 'contract_changed';
-    readonly error: string;
-} | {
-    readonly kind: 'unknown';
-    readonly end: CardRunEnd;
-    readonly at: number;
-    readonly later: CardOutcomeLater;
+export interface Quota {
+    readonly resetsAt: string | null;
+    readonly scope: string | null;
+}
+export interface Coalesce {
+    readonly windowMs: number;
+    readonly maxMessages: number;
+    readonly maxBytes: number;
+}
+export declare const DEFAULT_COALESCE: Coalesce;
+export declare const IMAGES_PER_TURN = 16;
+export declare function toCoalesce({ windowMs, maxMessages, maxBytes }: Coalesce, contextBytes: number): Coalesce;
+export declare function messageAuthority(message: Message): Authority;
+export declare function isDream(turn: Turn): boolean;
+export declare function turnImages(turn: Turn): readonly InputImageBlobRef[];
+// ==== @byok-sdk/bot-collaboration dist/store/bots.d.ts ====
+import { type InstallationId, type RunId, type TenantId } from '@byok-sdk/kernel';
+import type { GivenHome, Runs, Work } from '@byok-sdk/host';
+import { type RowChange, type RowCheck, type RunStore, type WakingRow } from '@byok-sdk/store';
+import { type BotId, type CardId, type PersonId, type QuestionId, type ThreadId, type TurnId } from '../ids.js';
+import { type Bot, type Card, type CardEnd, type Effect, type Full, type Limits, type Plan, type Question, type QuestionEnd, type Reactions, type Replaced, type Reply, type Root, type Rule, type Scope, type Setup, type Thread, type Turn, type TurnEnd } from '../rules/index.js';
+import { type Act, type Intent } from './intent.js';
+import { type Cleaned } from './retention.js';
+import { type Find } from './rows.js';
+export interface Request {
+    readonly key: string;
+    readonly digest: string;
+}
+export interface Call {
+    readonly request?: Request;
+    readonly basis?: readonly RowCheck[];
+    readonly beside?: readonly RowChange[];
+    readonly intent: Intent;
+}
+// support
+export interface Claim {
+    readonly rows: readonly RowChange[];
+    readonly checks: readonly RowCheck[];
+}
+// support
+export interface Start {
+    readonly thread: ThreadId;
+    readonly turn: TurnId;
+    readonly turnRevision: number;
+    readonly run: RunId;
+    readonly owner: PersonId;
+    readonly setup: Setup;
+    readonly replaces: Replaced | null;
+    readonly device: InstallationId;
+    readonly deviceLimit: number;
+    readonly limits: Limits;
+    readonly wait: bigint;
+    readonly basis: readonly RowCheck[];
+    readonly beside: readonly RowChange[];
+    readonly exhausted: (thread: Thread) => Promise<readonly RowChange[]>;
+}
+// support
+export type RunContent = Pick<Work, 'offer' | 'messageContext'>;
+// support
+export type Started =
+{
+    readonly kind: 'run';
+}
+ | {
+    readonly kind: 'waits';
+    readonly full: Full;
+}
+ | {
+    readonly kind: 'nothing';
 };
-export interface Card {
-    id: string;
-    turnId: string;
-    action: ConfirmableAction<Json>;
-    actionDigest?: string;
-    target?: StandingRuleTarget;
-    state: 'pending' | 'confirmed' | 'rejected' | 'expired';
-    expiresAt: number;
-    decidedAt?: number;
-    botEpoch?: number;
-    run?: {
-        deadlineAt: number;
-        claimId?: string;
-    };
-    outcome?: Outcome;
-    result?: Json;
-    error?: string;
-    conclusion?: 'succeeded' | 'failed';
-    threadClosed?: true;
-    runEnd?: CardRunEnd;
-    confirmedBy?: CardConfirmer;
-    confirmedRuleId?: string;
-}
-export interface PendingCard {
-    readonly id: string;
-    readonly turnId: string;
-    readonly botId: string;
-    readonly threadId: string;
-    readonly taskId: string;
-    readonly action: {
-        readonly action: string;
-        readonly summary: string;
-        readonly draft: Json;
-    };
-    readonly actionDigest?: string;
-    readonly target?: StandingRuleTarget;
-    readonly createdAt: number;
-}
-export type QuestionAnsweredBy = 'owner' | 'expiry';
-// support
-export interface Question {
-    id: string;
-    turnId: string;
-    value: AskUserAction;
-    authority?: Authority;
-    createdAt?: number;
-    botEpoch?: number;
-    expiresAt?: number;
-    answer?: string;
-    answeredBy?: QuestionAnsweredBy;
-    answeredAt?: number;
-    closed?: true;
-    closedReason?: 'thread_closed' | 'bot_stopped';
+export interface At {
+    readonly at: bigint;
+    readonly thread: ThreadId;
 }
 // support
-export interface Rejection {
-    botId: string;
-    threadId: string;
-    taskId: string;
-    action: string;
-    reason: string;
-    detail?: Json;
-    turnId?: string;
-    at?: number;
-    consumedBy?: string;
-}
-// support
-export interface Budget {
-    thread: number;
-    threadMessage: number;
-    spentDurationMs: number;
-    spentTokens: number;
-    ofMain?: boolean;
-    policy?: RootBudgetPolicy;
-    threadContinuations?: Record<string, number>;
-    active?: Record<string, ActiveBudgetRun>;
-}
-// support
-export interface TurnsState extends CoalesceState, Pick<ThreadsState, 'threads'> {
-    turns: Record<string, Turn>;
-    budgets: Record<string, Budget>;
-    questions?: Readonly<Record<string, Question>>;
-    cards?: Readonly<Record<string, Card>>;
-    pendingCards?: Readonly<Record<string, PendingCard>>;
-    team?: {
-        readonly bots?: Readonly<Record<string, object>>;
-    };
-}
-// support
-export interface TurnFields {
-    id: string;
-    root: string;
-    source: Turn['source'];
-    request: string;
-    images?: readonly InputImageBlobRef[];
-    botId: string;
-    authority: Authority;
-    threadId: string;
-    inputIds?: string[];
-    sealedRoutine?: SealedRoutineRef;
-    forwardedFrom?: MessageRef;
-}
-export declare function openAskCountForThread(state: Pick<TurnsState, 'turns' | 'questions' | 'cards' | 'pendingCards'>, threadId: string): number;
-export declare function openBatchCountForThread(state: Pick<CoalesceState, 'inputBatches'>, threadId: string): number;
-export declare function threadQueueLoad(state: Pick<TurnsState, 'turns' | 'questions' | 'cards' | 'pendingCards' | 'inputBatches'>, threadId: string): {
-    readonly queued: number;
-    readonly openAsks: number;
-    readonly openBatches: number;
-    readonly total: number;
-};
-export declare function stampTurnEnded(state: {
-    sequence: number;
-    threads?: Record<string, {
-        last?: unknown;
-        idleFrom?: number;
-        queue?: string[];
-        running?: string;
-    }>;
-}, turn: Turn, now: number, options?: {
-    readonly unstartedCancel?: boolean;
-}): void;
-export declare function addTurn(state: TurnsState, fields: TurnFields): Turn;
-// ==== @byok-sdk/bot-collaboration dist/schema.d.ts ====
-import type { HandoffPackBudgets } from './handoff-pack.js';
-import type { CollaborationState } from './model.js';
-import type { BotRoutine } from './routines.js';
-export { applyDraftChoices, confirmableSpecOf, COORDINATOR_SYSTEM_PROMPT, DRAFT_CHOICE_MAX_LENGTH, DRAFT_CHOICE_VALUES_MAX, EXECUTOR_SYSTEM_PROMPT, outcomeOffer, outcomeSchema, runDeadlineOf, SYSTEM_PROMPT, SYSTEM_PROMPT_MAX, turnRole, type CheckedOffer, type ConfirmableSpec, type DraftChoices, type MainAction, type OutcomeOffer, type PromptRole, type ProviderSummary, type TurnAction, type TurnRole } from './rules/schema.js';
-export { DEFAULT_CONTEXT_MAX_BYTES, DEFAULT_CONTEXT_TURN_LIMIT, DEFAULT_HANDOFF_BUDGETS, type ContextTurn, type CoordinatorContext } from './rules/context.js';
-export declare function contextPack<T extends object = Record<never, never>>(state: CollaborationState, turnLimit?: number, currentTurnId?: string, maxBytes?: number, separateRequest?: boolean, shared?: T, fit?: {
-    leading?: unknown[][];
-    trimFirst?: readonly (() => boolean)[];
-}, routines?: readonly BotRoutine[], handoff?: HandoffPackBudgets): T & {
-    historyWindow: {
-        turnLimit: number;
-        maxBytes: number;
-        currentRequestBytes: number;
-        metadataOverBudget: boolean;
-        notice: string | null;
-        omittedBackground?: number;
-        omittedCards: number;
-        omittedQuestions: number;
-        omittedPendingCards: number;
-        omittedPendingQuestions: number;
-        omittedRejections: number;
-    };
-    rejectedActions: import("./model.js").Rejection[];
-    questions: import("./model.js").Question[];
-    cards: import("./model.js").Card[];
-    routines: BotRoutine[];
-    history: import("./handoff-pack.js").HandoffPack;
-};
-// ==== @byok-sdk/bot-collaboration dist/store-compatibility.d.ts ====
-import type { StoreCompatibility } from '@byok-sdk/store';
-export declare function inspectLedger(path: string, tenant: string): StoreCompatibility;
-// ==== @byok-sdk/bot-collaboration dist/switch.d.ts ====
-import type { HostLedger } from '@byok-sdk/host/node';
-import { type SwitchExport, type SwitchHeader } from './migration.js';
-// support
-export interface SwitchImport {
-    digest: string;
-    devices: string[];
-    discarding?: true;
-}
-export declare function sealLedger(ledger: HostLedger, header: SwitchHeader): SwitchExport;
-// ==== @byok-sdk/bot-collaboration dist/team-model.d.ts ====
-import type { SkillId, ToolsetId } from '@byok-sdk/wire';
-import type { AgentHomeProjectionRequest } from '@byok-sdk/host';
-import type { ExecutionTemplate } from '@byok-sdk/host';
-import type { Autonomy } from './rules/autonomy.js';
-import type { ExternalTeam } from './rules/team.js';
-export interface BotProfile {
-    id: string;
-    name: string;
-    role: string;
-    persona: string;
-    model: string;
-    mainBot: boolean;
-    archived: boolean;
-    revision: string;
-    readyRevision: string | null;
-    autonomy?: Autonomy;
-    participation?: 'suspended';
-    stoppedAt?: number;
-    stopEpoch?: number;
-    dreaming?: false;
-    skills?: readonly SkillId[];
-    toolsets?: readonly ToolsetId[];
-    execution: ExecutionTemplate;
-}
-// support
-export interface HomeOperation {
-    sequence: number;
-    botId: string;
-    request: AgentHomeProjectionRequest;
-    retries: AgentHomeProjectionRequest[];
-    retryAt?: number;
-    status: 'pending' | 'applied' | 'failed';
-    error?: string;
-    sent?: true;
-}
-export interface TeamState {
-    bots: Record<string, BotProfile>;
-    notes: Array<{
-        id: string;
-        text: string;
-    }>;
-    homeOperations: HomeOperation[];
-    external?: ExternalTeam;
-}
-// ==== @byok-sdk/bot-collaboration dist/team.d.ts ====
-import type { AgentHomeProjectionReadback, BotTurnOutcome } from '@byok-sdk/wire';
-import type { ExecutionTemplate } from '@byok-sdk/host';
-import { type CollaborationState } from './model.js';
-import type { HomeOperation, TeamState } from './team-model.js';
-import type { Publish } from './rules/turn.js';
-import { type TeamSnapshotBot } from './rules/team.js';
-export declare const TEAM_NOTE_LIMIT = 20;
-export declare function homeHead(team: Pick<TeamState, 'homeOperations'>, sequence: number, busy: (botId: string) => boolean): HomeOperation | undefined;
-export declare const homeRequests: (op: HomeOperation) => import("@byok-sdk/host").AgentHomeProjectionRequest[];
-export type HomeReadback = Pick<AgentHomeProjectionReadback, 'deviceId' | 'agentRef' | 'requestId' | 'projectionHash' | 'status'>;
-export declare function checkHomeReadback(request: HomeOperation['request'], read: HomeReadback | undefined): HomeReadback | undefined;
-export declare function planHomeRetry(op: HomeOperation, now: number): HomeOperation['request'];
-export declare function homeEnqueued(op: HomeOperation, now: number): void;
-export declare function applyHomeTerminal(state: CollaborationState, op: HomeOperation, terminal: HomeReadback, publish: Publish): void;
-export declare function failHomeFlush(op: HomeOperation, error: unknown): void;
-export interface BotProfileUpdate {
-    readonly botId: string;
-    readonly name?: string;
-    readonly role?: string;
-    readonly persona?: string;
-    readonly model?: string;
-}
-export declare function updateBot(state: CollaborationState, action: BotProfileUpdate, models: Record<string, ExecutionTemplate>): void;
-export declare function writeSnapshotBot(state: CollaborationState, row: TeamSnapshotBot, models: Record<string, ExecutionTemplate>, now: number): void;
-export declare function applyModels(state: CollaborationState, models: Readonly<Record<string, ExecutionTemplate>>): void;
-export declare function applyManagement(state: CollaborationState, actor: string, taskId: string, outcome: BotTurnOutcome, accept: (action: string, work: () => void) => void): void;
-// ==== @byok-sdk/bot-collaboration dist/testing-host.d.ts ====
-export { openLTestHost, ResultStubAdapter, ResultStubSession, type LTestHost } from './l-test-host.test-support.js';
-// ==== @byok-sdk/bot-collaboration dist/testing.d.ts ====
-export type { VectorTestApi, VectorMatchers } from './vector-test-api.js';
-export { cardCallVectors, cardVectors, coalesceVectors, commitVectors, homeVectors, seedCollaboration, SYNC_OPTIONS, syncVectors, VECTOR_NOW, type CardCallSubject, type CardSubject, type CoalesceSubject, type VectorCardStart, type CommitSubject, type HomeCalls, type HomeSubject, type SeedTeam, type SyncIntentRecord, type SyncSubject } from './commit-vectors.test-support.js';
-export { deliveryVectors, FINAL_BODY, replyToken, type DeliverySubject } from './delivery-vectors.test-support.js';
-export { policy, template } from './k4-fixtures.test-support.js';
-export { RETENTION_NOW, retentionVectors, type RetentionSubject } from './retention-vectors.test-support.js';
-export { routineVectors, type OccurrenceRow, type RoutineSubject } from './routine-vectors.test-support.js';
-export { threadLifecycleVectors } from './thread-lifecycle-vectors.test-support.js';
-// ==== @byok-sdk/bot-collaboration dist/thread-lifecycle-vectors.test-support.d.ts ====
-import type { VectorTestApi } from './vector-test-api.js';
-export declare function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, name?: string): void;
-// ==== @byok-sdk/bot-collaboration dist/thread-scheduling.d.ts ====
-import type { LedgerState } from '@byok-sdk/host';
-import { type CollaborationState, type Turn } from './model.js';
-export declare function threadHead(ledger: LedgerState, state: CollaborationState, threadId: string): Turn | undefined;
-// ==== @byok-sdk/bot-collaboration dist/thread-status.d.ts ====
-import { type LedgerState } from '@byok-sdk/host';
-import type { BotRoutine } from './routines.js';
-import { type ThreadFacts, type ThreadRuntimeFacts } from './rules/threads.js';
-export declare function threadFacts(ledger: LedgerState, threadId: string, viewer: string, routines: readonly BotRoutine[], runtime?: ThreadRuntimeFacts): ThreadFacts;
-// ==== @byok-sdk/bot-collaboration dist/topology.d.ts ====
-export interface DeviceTopology {
-    mode: 'L' | 'H';
-    revision: number;
-    switching?: 'H';
-}
-export interface SwitchWork {
-    intents: string[];
-    turns: string[];
-    batches: string[];
-    homeOperations: number[];
-}
-export declare class DeviceModeError extends Error {
-    readonly deviceId: string;
-    readonly mode: 'H';
+export type Pending = {
+    readonly row: WakingRow;
+} & ({
+    readonly kind: 'effect';
+    readonly effect: Effect;
     readonly revision: number;
-    readonly code = "device_not_bound";
-    readonly reason: 'mode';
-    constructor(deviceId: string, mode: 'H', revision: number);
+} | {
+    readonly kind: 'unreadable';
+    readonly error: unknown;
+});
+// support
+export interface Freed {
+    readonly row: WakingRow;
+    readonly revision: number;
+    readonly full: Full | null;
+    readonly unblocks: BotId | null;
 }
-// ==== @byok-sdk/bot-collaboration dist/vector-test-api.d.ts ====
-export interface VectorMatchers {
-    readonly not: VectorMatchers;
-    readonly rejects: VectorMatchers;
-    toBe(expected: unknown): void;
-    toEqual(expected: unknown): void;
-    toMatchObject(expected: Record<string, unknown> | readonly unknown[]): void;
-    toBeDefined(): void;
-    toBeUndefined(): void;
-    toBeInstanceOf(expected: Function): void;
-    toBeGreaterThan(expected: number): void;
-    toBeGreaterThanOrEqual(expected: number): void;
-    toBeLessThan(expected: number): void;
-    toContain(expected: unknown): void;
-    toContainEqual(expected: unknown): void;
-    toHaveLength(expected: number): void;
-    toHaveProperty(path: string, value?: unknown): void;
-    toThrow(expected?: string | RegExp | Function): void;
+export declare class Reader {
+    #private;
+    readonly store: RunStore;
+    constructor(store: RunStore);
+    bot(tenant: TenantId, id: BotId): Promise<Bot | null>;
+    thread(tenant: TenantId, id: ThreadId): Promise<Thread | null>;
+    turn(tenant: TenantId, id: TurnId): Promise<Turn | null>;
+    turnEnd(tenant: TenantId, id: TurnId): Promise<TurnEnd | null>;
+    reactions(tenant: TenantId, id: TurnId): Promise<Reactions | null>;
+    root(tenant: TenantId, id: TurnId): Promise<Root | null>;
+    card(tenant: TenantId, id: CardId): Promise<Card | null>;
+    cardEnd(tenant: TenantId, id: CardId): Promise<CardEnd | null>;
+    question(tenant: TenantId, id: QuestionId): Promise<Question | null>;
+    questionEnd(tenant: TenantId, id: QuestionId): Promise<QuestionEnd | null>;
+    rule(tenant: TenantId, owner: PersonId, scope: Scope, action: string, connection: string | null): Promise<Rule | null>;
+    find(tenant: TenantId, what: Find, after?: At | null, limit?: number): Promise<readonly At[]>;
 }
-export interface VectorTestApi {
-    describe(name: string, body: () => void): void;
-    it: {
-        (name: string, body: () => void | Promise<void>, timeout?: number): void;
-        each<T>(cases: readonly T[]): (name: string, body: (...args: T extends readonly unknown[] ? [...T] : [T]) => void | Promise<void>, timeout?: number) => void;
-    };
-    expect: {
-        (value: unknown, message?: string): VectorMatchers;
-        any(constructor: Function): {
-            asymmetricMatch(value: unknown): boolean;
-        };
-        objectContaining(value: Record<string, unknown>): {
-            asymmetricMatch(value: unknown): boolean;
-        };
-    };
+export declare class Bots extends Reader {
+    #private;
+    constructor(runs: Runs);
+    execute(tenant: TenantId, { request, basis, beside, intent }: Call, now: bigint): Promise<Reply>;
+    claim(tenant: TenantId, act: Act, now: bigint): Promise<Claim | null>;
+    start(tenant: TenantId, start: Start, offer: (plan: Plan) => RunContent, now: bigint): Promise<Started>;
+    due(until: bigint, after?: WakingRow | null, limit?: number): Promise<readonly WakingRow[]>;
+    postpone(tenant: TenantId, id: ThreadId, now: bigint, until: bigint): Promise<void>;
+    reportsDue(until: bigint, after?: WakingRow | null, limit?: number): Promise<readonly WakingRow[]>;
+    postponeReports(tenant: TenantId, id: TurnId, until: bigint): Promise<void>;
+    effects(after?: WakingRow | null, limit?: number): Promise<readonly Pending[]>;
+    done(pending: Pending): Promise<void>;
+    rooms(after?: WakingRow | null, limit?: number): Promise<readonly Freed[]>;
+    waiting({ row }: Freed, who: 'main' | 'all', after?: At | null, limit?: number): Promise<readonly At[]>;
+    used({ row, revision }: Freed): Promise<void>;
+    waitFor(tenant: TenantId, id: ThreadId, { home, check }: GivenHome, until: bigint, now: bigint): Promise<void>;
+    clean(keepMs: bigint, now: bigint, after?: WakingRow | null, limit?: number): Promise<Cleaned>;
+}
+// ==== @byok-sdk/bot-collaboration dist/store/error.d.ts ====
+import { type Refusal } from '../rules/index.js';
+// support
+declare const MESSAGES: {
+    readonly not_found: 'there is no such row';
+    readonly id_taken: 'the new id is already used for something else';
+    readonly outdated: 'a row changed that the caller had read';
+    readonly too_many: 'the Bot has enough routines';
+};
+export type BotErrorCode = keyof typeof MESSAGES | 'refused';
+export declare class BotError extends Error {
+    readonly code: BotErrorCode;
+    readonly refusal: Refusal | null;
+    constructor(why: keyof typeof MESSAGES | {
+        readonly refusal: Refusal;
+    });
+}
+// ==== @byok-sdk/bot-collaboration dist/store/index.d.ts ====
+export type { At, Call, Request } from './bots.js';
+export { Bots, Reader } from './bots.js';
+export type { BotErrorCode } from './error.js';
+export { BotError } from './error.js';
+export type { Intent, PassOn } from './intent.js';
+export type { Profile } from './profile.js';
+export type { Find } from './rows.js';
+// ==== @byok-sdk/bot-collaboration dist/store/intent.d.ts ====
+import type { CardId, ClaimId, PersonId, QuestionId, ThreadId, TurnId } from '../ids.js';
+import { type Command, type CommandOf, type Offer, type OnCard, type OnQuestion, type Scope } from '../rules/index.js';
+// support
+type Named<Kind extends Command['kind'], Loaded extends string, Names> = Omit<CommandOf<Kind>, Loaded> & Names;
+// support
+type InThread = {
+    readonly thread: ThreadId;
+};
+// support
+type OfBot = {
+    readonly bot: CommandOf<'create_bot'>['bot'];
+};
+// support
+type CardStep<Kind extends OnCard['kind']> = Omit<Extract<OnCard, {
+    readonly kind: Kind;
+}>, 'kind' | 'rule' | 'end'> & {
+    readonly card: CardId;
+    readonly new: TurnId;
+};
+// support
+type QuestionStep<Kind extends OnQuestion['kind']> = Omit<Extract<OnQuestion, {
+    readonly kind: Kind;
+}>, 'kind' | 'end'> & {
+    readonly question: QuestionId;
+    readonly new: TurnId;
+};
+export type Intent = CommandOf<'create_bot'> | Named<'set_standing', 'bot', OfBot> | Named<'set_mode', 'bot', OfBot> | Named<'open_thread', 'bot', OfBot> | Named<'send', 'bot' | 'thread' | 'joinable', InThread> | Named<'trigger', 'bot' | 'thread', InThread> | Named<'dream', 'bot' | 'thread', InThread> | Named<'forward', 'bot' | 'thread' | 'what', InThread & {
+    readonly what: PassOn;
+}>
+ | Named<'report', 'bot' | 'main' | 'root' | 'waiting', {
+    readonly root: TurnId;
+}> | Named<'withdraw', 'bot' | 'thread', InThread> | Named<'block', 'thread' | 'roots', InThread> | Named<'cancel_turn', 'thread' | 'roots' | 'end', InThread> | Named<'close_thread', 'thread' | 'roots' | 'routine', InThread> | Named<'close_idle_thread', 'thread', InThread> | Named<'reopen_thread', 'thread', InThread> | Named<'clear_context', 'thread', InThread> | Named<'rename_thread', 'thread', InThread> | Named<'view_thread', 'thread', InThread> | Named<'review_thread', 'thread', InThread> | Named<'set_limits', 'root', {
+    readonly root: TurnId;
+}> | Named<'allow', 'rule', unknown> | {
+    readonly kind: 'revoke';
+    readonly by: PersonId;
+    readonly scope: Scope;
+    readonly action: string;
+    readonly connection: string | null;
+} | ({
+    readonly kind: 'decide_card';
+} & CardStep<'decide'>) | ({
+    readonly kind: 'end_action';
+} & CardStep<'end'>) | ({
+    readonly kind: 'lose_action';
+} & CardStep<'lose'>) | ({
+    readonly kind: 'cancel_action';
+} & CardStep<'cancel'>) | ({
+    readonly kind: 'expire_card';
+} & CardStep<'expire'>) | ({
+    readonly kind: 'answer';
+} & QuestionStep<'answer'>) | ({
+    readonly kind: 'expire_question';
+} & QuestionStep<'expire'>);
+export type PassOn = {
+    readonly kind: 'message';
+    readonly turn: TurnId;
+    readonly id: string;
+} | {
+    readonly kind: 'quote';
+    readonly turn: TurnId;
+}
+ | {
+    readonly kind: 'reply';
+    readonly turn: TurnId;
+    readonly text: string;
+};
+// support
+export interface Act {
+    readonly card: CardId;
+    readonly new: TurnId;
+    readonly claim: ClaimId;
+    readonly offer: Offer | null;
+}
+// ==== @byok-sdk/bot-collaboration dist/store/profile.d.ts ====
+import type { BotId, PersonId } from '../ids.js';
+export interface Profile {
+    readonly bot: BotId;
+    readonly owner: PersonId;
+    readonly name: string;
+    readonly instructions: string;
+}
+// ==== @byok-sdk/bot-collaboration dist/store/retention.d.ts ====
+import type { WakingRow } from '@byok-sdk/store';
+// support
+export interface Cleaned {
+    readonly next: WakingRow | null;
+    readonly failed: readonly {
+        readonly row: WakingRow;
+        readonly error: unknown;
+    }[];
+}
+// ==== @byok-sdk/bot-collaboration dist/store/rows.d.ts ====
+import type { BotId, TurnId } from '../ids.js';
+import { type Lane } from '../rules/index.js';
+export type Find = {
+    readonly kind: 'ready_main' | 'blocked' | 'with_work' | 'active' | 'open' | 'all' | 'needs_you' | 'unseen';
+    readonly bot: BotId;
+} | {
+    readonly kind: 'ready';
+    readonly bot: BotId;
+    readonly lane: Lane;
+} | {
+    readonly kind: 'blocked_by';
+    readonly root: TurnId;
+} | {
+    readonly kind: 'review' | 'approved' | 'acting';
+};
+// ==== @byok-sdk/bot-collaboration dist/testing.d.ts ====
+export type { PlatformBehavior, PlatformCase, PlatformFixture } from './messaging/platform-contract.js';
+export { platformContract } from './messaging/platform-contract.js';
+// ==== @byok-sdk/bot-collaboration dist/turns/acts.d.ts ====
+import type { TenantId } from '@byok-sdk/kernel';
+import { type CardId } from '../ids.js';
+export interface Approved {
+    readonly tenant: TenantId;
+    readonly card: CardId;
+}
+// ==== @byok-sdk/bot-collaboration dist/turns/ear.d.ts ====
+import { type Added, type Followed, type Follower, Home } from '@byok-sdk/host';
+import { type Registry } from '@byok-sdk/host/extensions';
+import type { TenantId } from '@byok-sdk/kernel';
+import type { RowChange, RunStore } from '@byok-sdk/store';
+import type { Product } from './product.js';
+export declare class Ear implements Follower {
+    #private;
+    readonly product: Product;
+    readonly registry: Registry;
+    constructor({ product, registry }: {
+        readonly product: Product;
+        readonly registry: Registry;
+    });
+    follow(step: Followed): Promise<Added>;
+    home(store: RunStore, tenant: TenantId, home: Home, now: bigint): Promise<readonly RowChange[]>;
+}
+// ==== @byok-sdk/bot-collaboration dist/turns/index.d.ts ====
+export type { Approved } from './acts.js';
+export { Ear } from './ear.js';
+export type { Choice, DreamPlacement, MessageEgress, Place, Placed, Product } from './product.js';
+export type { Answer } from './rows.js';
+export type { Round, Said, Trouble, TurnsOptions } from './turns.js';
+export { Turns } from './turns.js';
+// ==== @byok-sdk/bot-collaboration dist/turns/product.d.ts ====
+import type { InstallationId, TenantId } from '@byok-sdk/kernel';
+import type { RowCheck } from '@byok-sdk/store';
+import type { AgentEgressPolicy, AgentMessageEgressRequirement, AgentMessageServerContext, ExecutionTarget } from '@byok-sdk/wire';
+import type { Account, Model, OutcomeOffer } from '../content/index.js';
+import type { BotId, TurnId } from '../ids.js';
+import type { Limits, Replaced, SignIn, Thread, Turn } from '../rules/index.js';
+export interface Product {
+    place(tenant: TenantId, thread: Thread): Promise<Placed>;
+    choice(tenant: TenantId, bot: BotId): Promise<Choice>;
+    outcomeOffer?(tenant: TenantId, thread: Thread, turn: Turn): Promise<OutcomeOffer | null>;
+    messageEgress?(tenant: TenantId, thread: Thread, turn: Turn): Promise<MessageEgress | null>;
+    dreamPlacement?(tenant: TenantId, thread: Thread, after: TurnId | null): Promise<DreamPlacement>;
+    mainUsesTaskTools?(place: Place): boolean;
+}
+export type Placed = {
+    readonly kind: 'at';
+    readonly place: Place;
+}
+ | {
+    readonly kind: 'nowhere';
+    readonly reason: string;
+    readonly basis: readonly RowCheck[];
+};
+export interface Place {
+    readonly device: InstallationId;
+    readonly deviceLimit: number;
+    readonly provider: string;
+    readonly runtime: string;
+    readonly account: SignIn;
+    readonly canResume: boolean;
+    readonly target: ExecutionTarget;
+    readonly toolsets: readonly string[] | null;
+    readonly skills: readonly string[] | null;
+    readonly toolsVersion: string;
+    readonly actions: readonly string[];
+    readonly egress: AgentEgressPolicy;
+    readonly limits: Limits;
+    readonly waitMs: number;
+    readonly basis: readonly RowCheck[];
+}
+export interface Choice {
+    readonly models: readonly Model[];
+    readonly withheld: readonly string[];
+    readonly replaces: Replaced | null;
+    readonly accounts: readonly Account[];
+    readonly limits: Limits | null;
+    readonly basis: readonly RowCheck[];
+}
+export interface MessageEgress {
+    readonly requirement: AgentMessageEgressRequirement;
+    readonly context: AgentMessageServerContext;
+}
+export interface DreamPlacement {
+    readonly placed: Placed;
+    readonly fallback: boolean | null;
+    readonly maxDurationMs: number;
+}
+// ==== @byok-sdk/bot-collaboration dist/turns/rows.d.ts ====
+import type { BotId, ThreadId, TurnId } from '../ids.js';
+export interface Answer {
+    readonly turn: TurnId;
+    readonly thread: ThreadId;
+    readonly bot: BotId;
+    readonly ordinal: number;
+    readonly at: number;
+    readonly request: string;
+    readonly text: string;
+    readonly threads: readonly ThreadId[];
+    readonly unfit: readonly string[];
+}
+// ==== @byok-sdk/bot-collaboration dist/turns/turns.d.ts ====
+import { type Runs, type Waking } from '@byok-sdk/host';
+import { Actions } from '@byok-sdk/host/extensions';
+import type { TenantId } from '@byok-sdk/kernel';
+import { type Clock } from '@byok-sdk/store';
+import { type BotId, type PersonId, type ThreadId, type TurnId } from '../ids.js';
+import { type Coalesce, type Message, type Reply, type TurnCancelResult } from '../rules/index.js';
+import { Bots, type Call, type Profile, type Request } from '../store/index.js';
+import { type Approved } from './acts.js';
+import { type Answer } from './rows.js';
+export interface Said {
+    readonly thread: ThreadId;
+    readonly new: TurnId;
+    readonly message: Message;
+    readonly request: Request;
+    readonly coalesce: Coalesce | null;
+}
+export interface Trouble {
+    readonly tenant: TenantId;
+    readonly what: string;
+    readonly error: unknown;
+}
+export interface Round {
+    readonly failed: readonly Trouble[];
+    readonly approved: readonly Approved[];
+}
+export interface TurnsOptions {
+    readonly runs: Runs;
+    readonly clock: Clock;
+    readonly keepMs: bigint;
+    readonly signal?: AbortSignal;
+}
+export declare class Turns {
+    #private;
+    readonly runs: Runs;
+    readonly bots: Bots;
+    readonly actions: Actions;
+    constructor({ runs, clock, keepMs, signal }: TurnsOptions);
+    create(tenant: TenantId, profile: Profile, main: ThreadId, title: string, now: bigint): Promise<void>;
+    describe(tenant: TenantId, by: PersonId, profile: Profile): Promise<void>;
+    profile(tenant: TenantId, bot: BotId): Promise<Profile | null>;
+    say(tenant: TenantId, by: PersonId, { thread, new: id, message, request, coalesce }: Said, now: bigint): Promise<TurnId>;
+    cancelTurn(tenant: TenantId, by: PersonId, turn: TurnId, now: bigint): Promise<TurnCancelResult>;
+    command(tenant: TenantId, by: PersonId, { request, basis, ...call }: Call, now: bigint): Promise<Reply>;
+    answers(tenant: TenantId, by: PersonId, thread: ThreadId, limit: number): Promise<readonly Answer[]>;
+    retry(tenant: TenantId, bot: BotId, now: bigint): Promise<void>;
+    nextWake(): Promise<bigint | null>;
+    advance(now: bigint): Promise<Round>;
+    act(approved: Approved): Promise<void>;
+    waking(onError: (error: unknown) => void): Waking;
+}
+// ==== @byok-sdk/bot-collaboration dist/views.d.ts ====
+import type { AttemptId, TenantId } from '@byok-sdk/kernel';
+import { type RunStore } from '@byok-sdk/store';
+import type { BotId, PersonId, ThreadId, TurnId } from './ids.js';
+import { type Bot, type Card, type CardEnd, type Delivery, type Question, type QuestionEnd, type Reactions, type Routine, type Rule, type Status, type Thread, type Turn, type TurnEnd } from './rules/index.js';
+import { type Profile } from './store/index.js';
+import { type Answer } from './turns/rows.js';
+export declare const PAGE_MAX = 50;
+export declare const UNCLEAR_MS: number;
+export declare const WORDS_MAX = 200;
+export interface Page<T, C = Cursor> {
+    readonly items: readonly T[];
+    readonly next: C | null;
+}
+export interface Cursor {
+    readonly at: bigint;
+    readonly key: string;
+}
+export interface PageOf {
+    readonly after?: Cursor;
+    readonly limit?: number;
+}
+export interface BotView {
+    readonly profile: Profile;
+    readonly bot: Bot;
+    readonly main: ThreadView;
+    readonly latest: TurnView | null;
+    readonly hasWork: boolean;
+    readonly needsYou: boolean;
+    readonly hasResults: boolean;
+}
+export interface ThreadView {
+    readonly thread: Thread;
+    readonly status: Status;
+    readonly words: string | null;
+    readonly nextRunAt: number | null;
+}
+export type Listed = 'all' | 'needs_you' | 'unseen';
+export interface TurnView {
+    readonly turn: Turn;
+    readonly end: TurnEnd | null;
+    readonly answer: Answer | null;
+    readonly reactions: Reactions | null;
+    readonly cards: readonly CardView[];
+    readonly questions: readonly QuestionView[];
+}
+export interface CardView {
+    readonly card: Card;
+    readonly end: CardEnd | null;
+}
+export interface QuestionView {
+    readonly question: Question;
+    readonly end: QuestionEnd | null;
+}
+export interface RoutineView {
+    readonly routine: Routine;
+    readonly thread: ThreadView;
+}
+export type Which = 'newest' | {
+    readonly before: number;
+} | {
+    readonly after: number;
+};
+export type Known = {
+    readonly turn: TurnId;
+} | {
+    readonly attempt: AttemptId;
+};
+export interface Located {
+    readonly bot: BotId;
+    readonly thread: ThreadId;
+    readonly turn: TurnId;
+}
+export declare class Views {
+    #private;
+    constructor(store: RunStore);
+    bots(tenant: TenantId, person: PersonId, now: bigint, page?: PageOf): Promise<Page<BotView>>;
+    threads(tenant: TenantId, person: PersonId, bot: BotId, listed: Listed, page?: PageOf): Promise<Page<ThreadView>>;
+    unclear(tenant: TenantId, person: PersonId, bot: BotId, now: bigint, page?: PageOf): Promise<Page<CardView>>;
+    undelivered(tenant: TenantId, person: PersonId, bot: BotId, now: bigint, page?: PageOf): Promise<Page<Delivery>>;
+    rules(tenant: TenantId, person: PersonId, page?: PageOf): Promise<Page<Rule>>;
+    routines(tenant: TenantId, person: PersonId, bot: BotId, page?: PageOf): Promise<Page<RoutineView>>;
+    observed(tenant: TenantId, person: PersonId, bot: BotId, page?: PageOf): Promise<Page<TurnView>>;
+    thread(tenant: TenantId, person: PersonId, thread: ThreadId): Promise<ThreadView>;
+    turns(tenant: TenantId, person: PersonId, thread: ThreadId, which: Which, limit?: number): Promise<Page<TurnView, Which>>;
+    attempt(tenant: TenantId, person: PersonId, thread: ThreadId): Promise<AttemptId | null>;
+    attempts(tenant: TenantId, person: PersonId, turn: TurnId): Promise<readonly AttemptId[]>;
+    locate(tenant: TenantId, person: PersonId, known: Known): Promise<Located>;
 }

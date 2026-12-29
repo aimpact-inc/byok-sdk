@@ -26,9 +26,12 @@
       ],
       "bareImports": [
         "@byok-sdk/host",
+        "@byok-sdk/host/extensions",
         "@byok-sdk/kernel",
+        "@byok-sdk/kernel/approval",
         "@byok-sdk/kernel/attempt",
         "@byok-sdk/kernel/internal",
+        "@byok-sdk/kernel/run",
         "@byok-sdk/store",
         "@byok-sdk/store/internal",
         "@byok-sdk/wire",
@@ -49,176 +52,6 @@
       "nodeBuiltins": {
         "workspace": [],
         "thirdParty": []
-      },
-      "codegen": [
-        {
-          "file": "zod/v4/core/compile.js",
-          "line": 180,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/doc.js",
-          "line": 33,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/util.js",
-          "line": 228,
-          "rule": "Function reference"
-        }
-      ]
-    }
-  },
-  "@byok-sdk/bot-collaboration/host-kit": {
-    "kind": "exports",
-    "policy": {
-      "purpose": "K8 modules a Host adapter composes; Worker-loadable, zero Node builtins",
-      "budgetBytes": 1068579,
-      "zod": true,
-      "codegen": true,
-      "nodeBuiltins": {
-        "workspace": false,
-        "thirdParty": false
-      },
-      "thirdParty": [
-        "@cfworker/json-schema",
-        "hono",
-        "zod"
-      ]
-    },
-    "facts": {
-      "target": "packages/bot-collaboration/dist/host-kit.js",
-      "conditions": [
-        "import"
-      ],
-      "types": [
-        "packages/bot-collaboration/dist/host-kit.d.ts"
-      ],
-      "bareImports": [
-        "@byok-sdk/host",
-        "@byok-sdk/kernel",
-        "@byok-sdk/kernel/attempt",
-        "@byok-sdk/kernel/internal",
-        "@byok-sdk/store",
-        "@byok-sdk/store/internal",
-        "@byok-sdk/wire",
-        "@byok-sdk/wire/crypto",
-        "@byok-sdk/wire/internal",
-        "@cfworker/json-schema",
-        "hono",
-        "zod"
-      ],
-      "lazyImports": [],
-      "thirdParty": [
-        "@cfworker/json-schema",
-        "hono",
-        "zod"
-      ],
-      "unavailableOptional": [],
-      "opaqueImports": [],
-      "nodeBuiltins": {
-        "workspace": [],
-        "thirdParty": []
-      },
-      "codegen": [
-        {
-          "file": "zod/v4/core/compile.js",
-          "line": 180,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/doc.js",
-          "line": 33,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/util.js",
-          "line": 228,
-          "rule": "Function reference"
-        }
-      ]
-    }
-  },
-  "@byok-sdk/bot-collaboration/node": {
-    "kind": "exports",
-    "policy": {
-      "purpose": "Node-only SQLite HostLedger BotCollaboration, personal-host bot wiring, and ledger inspection",
-      "budgetBytes": 1821716,
-      "zod": true,
-      "codegen": true,
-      "nodeBuiltins": {
-        "workspace": true,
-        "thirdParty": true
-      },
-      "thirdParty": [
-        "@cfworker/json-schema",
-        "@hono/node-server",
-        "hono",
-        "zod"
-      ]
-    },
-    "facts": {
-      "target": "packages/bot-collaboration/dist/node.js",
-      "conditions": [
-        "import"
-      ],
-      "types": [
-        "packages/bot-collaboration/dist/node.d.ts"
-      ],
-      "bareImports": [
-        "@byok-sdk/host",
-        "@byok-sdk/host/node",
-        "@byok-sdk/kernel",
-        "@byok-sdk/kernel/attempt",
-        "@byok-sdk/kernel/internal",
-        "@byok-sdk/store",
-        "@byok-sdk/store/internal",
-        "@byok-sdk/store/sqlite",
-        "@byok-sdk/wire",
-        "@byok-sdk/wire/crypto",
-        "@byok-sdk/wire/internal",
-        "@cfworker/json-schema",
-        "@hono/node-server",
-        "hono",
-        "node:async_hooks",
-        "node:child_process",
-        "node:crypto",
-        "node:fs",
-        "node:fs/promises",
-        "node:http",
-        "node:os",
-        "node:path",
-        "node:util",
-        "zod"
-      ],
-      "lazyImports": [
-        "./input-image-upload.js"
-      ],
-      "thirdParty": [
-        "@cfworker/json-schema",
-        "@hono/node-server",
-        "hono",
-        "zod"
-      ],
-      "unavailableOptional": [],
-      "opaqueImports": [],
-      "nodeBuiltins": {
-        "workspace": [
-          "node:async_hooks",
-          "node:child_process",
-          "node:crypto",
-          "node:fs",
-          "node:fs/promises",
-          "node:http",
-          "node:os",
-          "node:path",
-          "node:util"
-        ],
-        "thirdParty": [
-          "node:http",
-          "node:http2",
-          "node:stream"
-        ]
       },
       "codegen": [
         {
@@ -295,7 +128,6 @@
       "bareImports": [
         "@byok-sdk/kernel",
         "@byok-sdk/wire",
-        "@byok-sdk/wire/internal",
         "@cfworker/json-schema",
         "zod"
       ],
@@ -355,214 +187,17 @@
         "packages/bot-collaboration/dist/testing.d.ts"
       ],
       "bareImports": [
-        "@byok-sdk/host",
-        "@byok-sdk/kernel",
-        "@byok-sdk/kernel/attempt",
-        "@byok-sdk/kernel/internal",
-        "@byok-sdk/store",
-        "@byok-sdk/store/internal",
-        "@byok-sdk/wire",
-        "@byok-sdk/wire/crypto",
-        "@byok-sdk/wire/internal",
-        "@cfworker/json-schema",
-        "hono",
-        "zod"
+        "@byok-sdk/kernel"
       ],
       "lazyImports": [],
-      "thirdParty": [
-        "@cfworker/json-schema",
-        "hono",
-        "zod"
-      ],
+      "thirdParty": [],
       "unavailableOptional": [],
       "opaqueImports": [],
       "nodeBuiltins": {
         "workspace": [],
         "thirdParty": []
       },
-      "codegen": [
-        {
-          "file": "zod/v4/core/compile.js",
-          "line": 180,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/doc.js",
-          "line": 33,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/util.js",
-          "line": 228,
-          "rule": "Function reference"
-        }
-      ]
-    }
-  },
-  "@byok-sdk/bot-collaboration/testing/host": {
-    "kind": "exports",
-    "policy": {
-      "purpose": "K8 local L test Host and result-document stub runtime adapter",
-      "budgetBytes": 3723929,
-      "zod": true,
-      "codegen": true,
-      "nodeBuiltins": {
-        "workspace": true,
-        "thirdParty": true
-      },
-      "thirdParty": [
-        "@cfworker/json-schema",
-        "@hono/node-server",
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/core",
-        "eventsource",
-        "eventsource-parser",
-        "hono",
-        "pkce-challenge",
-        "zod"
-      ]
-    },
-    "facts": {
-      "target": "packages/bot-collaboration/dist/testing-host.js",
-      "conditions": [
-        "import"
-      ],
-      "types": [
-        "packages/bot-collaboration/dist/testing-host.d.ts"
-      ],
-      "bareImports": [
-        "#byok-device-cli-control",
-        "#byok-mcp-server",
-        "#byok-mcp-server-http",
-        "@byok-sdk/device",
-        "@byok-sdk/host/node",
-        "@byok-sdk/kernel",
-        "@byok-sdk/kernel/attempt",
-        "@byok-sdk/kernel/internal",
-        "@byok-sdk/platform",
-        "@byok-sdk/platform/internal",
-        "@byok-sdk/runtime",
-        "@byok-sdk/store",
-        "@byok-sdk/store/internal",
-        "@byok-sdk/store/sqlite",
-        "@byok-sdk/wire",
-        "@byok-sdk/wire/agent-memory",
-        "@byok-sdk/wire/crypto",
-        "@byok-sdk/wire/internal",
-        "@byok-sdk/wire/sealed-payload",
-        "@byok-sdk/worker",
-        "@cfworker/json-schema",
-        "@hono/node-server",
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/client/validators/cf-worker",
-        "hono",
-        "node:async_hooks",
-        "node:child_process",
-        "node:crypto",
-        "node:events",
-        "node:fs",
-        "node:fs/promises",
-        "node:http",
-        "node:https",
-        "node:module",
-        "node:net",
-        "node:os",
-        "node:path",
-        "node:readline",
-        "node:stream",
-        "node:string_decoder",
-        "node:url",
-        "node:util",
-        "node:worker_threads",
-        "node:zlib",
-        "zod"
-      ],
-      "lazyImports": [
-        "#byok-npm-acp",
-        "#byok-npm-child",
-        "#byok-npm-claude",
-        "#byok-npm-codex",
-        "#byok-npm-dsh",
-        "#byok-npm-opencode",
-        "#byok-pi-runtime-host",
-        "./input-image-upload.js",
-        "./platform/win32-job-object.js",
-        "./util/path-mutation-gate.js",
-        "./util/secure-dir.js",
-        "@earendil-works/chord/context",
-        "@earendil-works/pi-ai",
-        "@earendil-works/pi-ai/api/openai-completions",
-        "@earendil-works/pi-ai/providers/model-schema",
-        "@earendil-works/pi-coding-agent",
-        "@earendil-works/pi-durable/storage/sqlite",
-        "@earendil-works/pi-durable/storage/sqlite/node",
-        "koffi",
-        "node:http"
-      ],
-      "thirdParty": [
-        "@cfworker/json-schema",
-        "@hono/node-server",
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/core",
-        "eventsource",
-        "eventsource-parser",
-        "hono",
-        "pkce-challenge",
-        "zod"
-      ],
-      "unavailableOptional": [],
-      "opaqueImports": [],
-      "nodeBuiltins": {
-        "workspace": [
-          "node:async_hooks",
-          "node:child_process",
-          "node:crypto",
-          "node:events",
-          "node:fs",
-          "node:fs/promises",
-          "node:http",
-          "node:https",
-          "node:module",
-          "node:net",
-          "node:os",
-          "node:path",
-          "node:readline",
-          "node:stream",
-          "node:string_decoder",
-          "node:url",
-          "node:util",
-          "node:worker_threads",
-          "node:zlib"
-        ],
-        "thirdParty": [
-          "node:crypto",
-          "node:http",
-          "node:http2",
-          "node:stream"
-        ]
-      },
-      "codegen": [
-        {
-          "file": "@modelcontextprotocol/client/dist/ajvProvider-BIwGVY6G.mjs",
-          "line": 2594,
-          "rule": "Function constructor"
-        },
-        {
-          "file": "zod/v4/core/compile.js",
-          "line": 180,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/doc.js",
-          "line": 33,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/util.js",
-          "line": 228,
-          "rule": "Function reference"
-        }
-      ]
+      "codegen": []
     }
   },
   "@byok-sdk/cli": {
@@ -606,8 +241,10 @@
         "@byok-sdk/device/mcp-server",
         "@byok-sdk/host/node",
         "@byok-sdk/kernel",
+        "@byok-sdk/kernel/approval",
         "@byok-sdk/kernel/attempt",
         "@byok-sdk/kernel/internal",
+        "@byok-sdk/kernel/run",
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
         "@byok-sdk/runtime",
@@ -625,7 +262,6 @@
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "hono",
-        "node:async_hooks",
         "node:child_process",
         "node:crypto",
         "node:events",
@@ -653,7 +289,7 @@
         "#byok-npm-dsh",
         "#byok-npm-opencode",
         "#byok-pi-runtime-host",
-        "./input-image-upload.js",
+        "./input-image-upload-X5WAOZAR.js",
         "./platform/win32-job-object.js",
         "./util/path-mutation-gate.js",
         "./util/secure-dir.js",
@@ -683,7 +319,6 @@
       "opaqueImports": [],
       "nodeBuiltins": {
         "workspace": [
-          "node:async_hooks",
           "node:child_process",
           "node:crypto",
           "node:events",
@@ -928,7 +563,6 @@
         "#byok-mcp-server",
         "#byok-mcp-server-http",
         "@byok-sdk/kernel",
-        "@byok-sdk/kernel/attempt",
         "@byok-sdk/kernel/internal",
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
@@ -1927,8 +1561,10 @@
       ],
       "bareImports": [
         "@byok-sdk/kernel",
+        "@byok-sdk/kernel/approval",
         "@byok-sdk/kernel/attempt",
         "@byok-sdk/kernel/internal",
+        "@byok-sdk/kernel/run",
         "@byok-sdk/store",
         "@byok-sdk/store/internal",
         "@byok-sdk/wire",
@@ -1969,11 +1605,11 @@
       ]
     }
   },
-  "@byok-sdk/host/experimental/saas-host": {
+  "@byok-sdk/host/extensions": {
     "kind": "exports",
     "policy": {
-      "purpose": "Experimental hosted SaaS Host contract and terminal receipt helpers (Workers-portable)",
-      "budgetBytes": 376937,
+      "purpose": "What a product adds to a Host: actions, toolsets and their outcomes",
+      "budgetBytes": 581482,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -1982,24 +1618,22 @@
       },
       "thirdParty": [
         "@cfworker/json-schema",
+        "hono",
         "zod"
       ]
     },
     "facts": {
-      "target": "packages/host/dist/experimental/saas-host.js",
+      "target": "packages/host/dist/extensions/index.js",
       "conditions": [
         "import"
       ],
       "types": [
-        "packages/host/dist/experimental/saas-host.d.ts"
+        "packages/host/dist/extensions/index.d.ts"
       ],
       "bareImports": [
         "@byok-sdk/kernel",
-        "@byok-sdk/kernel/attempt",
         "@byok-sdk/kernel/internal",
         "@byok-sdk/store",
-        "@byok-sdk/wire",
-        "@byok-sdk/wire/crypto",
         "@byok-sdk/wire/internal",
         "@cfworker/json-schema",
         "zod"
@@ -2062,8 +1696,10 @@
       ],
       "bareImports": [
         "@byok-sdk/kernel",
+        "@byok-sdk/kernel/approval",
         "@byok-sdk/kernel/attempt",
         "@byok-sdk/kernel/internal",
+        "@byok-sdk/kernel/run",
         "@byok-sdk/store",
         "@byok-sdk/store/internal",
         "@byok-sdk/store/sqlite",
@@ -2073,7 +1709,6 @@
         "@cfworker/json-schema",
         "@hono/node-server",
         "hono",
-        "node:async_hooks",
         "node:child_process",
         "node:crypto",
         "node:fs",
@@ -2085,7 +1720,7 @@
         "zod"
       ],
       "lazyImports": [
-        "./input-image-upload.js"
+        "./input-image-upload-X5WAOZAR.js"
       ],
       "thirdParty": [
         "@cfworker/json-schema",
@@ -2097,7 +1732,6 @@
       "opaqueImports": [],
       "nodeBuiltins": {
         "workspace": [
-          "node:async_hooks",
           "node:child_process",
           "node:crypto",
           "node:fs",
@@ -2233,7 +1867,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Kernel task-attempt decision state machine",
-      "budgetBytes": 6402,
+      "budgetBytes": 9444,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -2267,7 +1901,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Names that only the other SDK packages use",
-      "budgetBytes": 27770,
+      "budgetBytes": 29077,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -2330,7 +1964,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Kernel run decision state machine",
-      "budgetBytes": 16983,
+      "budgetBytes": 20807,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -2863,7 +2497,6 @@
       ],
       "bareImports": [
         "@byok-sdk/kernel",
-        "@byok-sdk/kernel/attempt",
         "@byok-sdk/kernel/internal"
       ],
       "lazyImports": [],
@@ -2902,7 +2535,6 @@
       ],
       "bareImports": [
         "@byok-sdk/kernel",
-        "@byok-sdk/kernel/attempt",
         "@byok-sdk/kernel/internal",
         "zod"
       ],
@@ -3010,7 +2642,6 @@
       ],
       "bareImports": [
         "@byok-sdk/kernel",
-        "@byok-sdk/kernel/attempt",
         "@byok-sdk/kernel/internal",
         "aws4fetch",
         "fast-xml-parser",
@@ -3145,9 +2776,7 @@
       ],
       "bareImports": [
         "@byok-sdk/kernel",
-        "@byok-sdk/kernel/attempt",
         "@byok-sdk/kernel/internal",
-        "node:crypto",
         "node:fs",
         "node:os",
         "node:path"
@@ -3158,7 +2787,6 @@
       "opaqueImports": [],
       "nodeBuiltins": {
         "workspace": [
-          "node:crypto",
           "node:fs",
           "node:os",
           "node:path"
@@ -3296,12 +2924,10 @@
       ],
       "bareImports": [
         "@byok-sdk/kernel",
-        "@byok-sdk/kernel/attempt",
         "@byok-sdk/kernel/internal",
         "@byok-sdk/store/sqlite",
         "crypto",
         "fs",
-        "node:crypto",
         "node:fs",
         "node:os",
         "node:path",
@@ -3315,7 +2941,6 @@
         "workspace": [
           "crypto",
           "fs",
-          "node:crypto",
           "node:fs",
           "node:os",
           "node:path",
@@ -3592,7 +3217,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Names that only the other SDK packages use",
-      "budgetBytes": 188248,
+      "budgetBytes": 190044,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -6080,7 +5705,6 @@
         "@byok-sdk/device",
         "@byok-sdk/device/internal/cli-control",
         "@byok-sdk/kernel",
-        "@byok-sdk/kernel/attempt",
         "@byok-sdk/kernel/internal",
         "@byok-sdk/platform",
         "@byok-sdk/platform/internal",
