@@ -370,13 +370,12 @@ completion request receives an exact durable readback.
 ## Admission and migration
 
 Agent execution uses `task.offer` and the `agent-home-contract` capability.
-Through `dispatch({ agentRef })` and `enqueueAgentOffer` the offer is
-exact-resume-only and requires `session: { mode: 'resume', sessionRef }`;
-a fresh execution uses `executions.submit` / `submitAgentExecution`. The daemon sends the authenticated
+A Host makes it with `Runs.submit`; `session` says whether the work starts fresh or resumes
+exactly one session. The daemon sends the authenticated
 `conn.hello` snapshot as the first long-poll message, before queued task
-messages. The server and hosted cloud reject an Agent dispatch before task
-creation when the selected device has no admitted
-declaration of that capability; the hosted composition persists the
+messages. The Host refuses a run before it stores
+anything when the selected device has no admitted
+declaration of that capability; it keeps the
 declaration in the device row. `workspaceHint` remains reserved and ignored;
 it is not an Agent-home input.
 
@@ -423,7 +422,7 @@ canonical Agent home. The SDK owns append-before-send durability, stable
 message/cursor identity, exact accepted retirement, held/refused retention,
 authenticated-tenant restart isolation, reconnect retry, and the Agent-home
 writer lease. The host owns the bounded, server-side opaque
-`agentMessageContext`, authenticated destination lookup, freshness decision, accepted-message
+`messageContext` of the work, authenticated destination lookup, freshness decision, accepted-message
 persistence, and retention/UI semantics. Message bodies are not activity,
 Profile, workspace-read, transcript-read, or artifact-upload records.
 

@@ -2,7 +2,7 @@
   "@byok-sdk/bot-collaboration": {
     "kind": "exports",
     "policy": {
-      "purpose": "Workers-portable bot collaboration: turns, threads, cards, dreams, routines, views, and BotRowStore",
+      "purpose": "Workers-portable bot collaboration: turns, threads, cards, dreams, routines, and views over the Runs of a Host",
       "budgetBytes": 724474,
       "zod": true,
       "codegen": true,
@@ -164,7 +164,7 @@
   "@byok-sdk/bot-collaboration/testing": {
     "kind": "exports",
     "policy": {
-      "purpose": "K8 shared conformance vectors and K4 fixtures; Worker-loadable, zero Node builtins",
+      "purpose": "Test support for a product with Bots; Worker-loadable, zero Node builtins",
       "budgetBytes": 52631,
       "zod": true,
       "codegen": true,
@@ -1671,7 +1671,7 @@
   "@byok-sdk/host/node": {
     "kind": "exports",
     "policy": {
-      "purpose": "Node-only Host: loopback HTTP server, SQLite createByokServer, HostLedger, and HostExecutionCore",
+      "purpose": "Node-only Host: openEmbeddedHost on SQLite, the loopback HTTP server, and the alarm",
       "budgetBytes": 590966,
       "zod": true,
       "codegen": true,

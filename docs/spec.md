@@ -2504,8 +2504,8 @@ dispatch to that message, with a required `totalMs` and a key for each timed
 phase that ran (`agentHomeWaitMs`, `messageHelperPreflightMs`,
 `resultHelperPreflightMs`, `toolsetProbeMs`, `runtimeLaunchMs`). The daemon
 observer's `claimed` and `failed` (`preClaim`) events carry the same object.
-It is telemetry for admission calibration, not task state: `TaskAttempt` does
-not store it and `TerminalResult` does not project it; a decline's timings are
+It is telemetry for admission calibration, not task state: no
+attempt and no result of a run has it; a decline's timings are
 read from the typed decline envelope.
 
 ### Terminal inference usage observation
@@ -2559,8 +2559,8 @@ whose request is D; every later call is an ordinary tool continuation.
 provider's whole prompt, cache reads and writes included. It is deliberately
 NOT `TerminalInferenceUsage`: that block stays telemetry, while this one is the
 evidence the Host checks its byte-bound ruling against — the Host, not the
-device, judges `initialPromptTokens > requestBytes + C`, and the cloud
-`TerminalResult` copies the block verbatim for it.
+device, judges `initialPromptTokens > requestBytes + C`, and finds
+the block unchanged in the stored terminal message.
 
 Two typed failures close the prepared lane, both non-retryable and neither
 accepted as success. They are classified from numbers only: no provider error
@@ -2856,7 +2856,7 @@ it up) nobody can decide any more, and later requests of the device are refused.
 
 `task.progress` and plaintext `task.artifact` frames carry typed
 `AgentEventOrUnknown` batches and plaintext artifacts without persisting any
-rows to SQLite or Postgres (including zero writes to `inbound_dedup`; duplicate
+rows to SQLite or Postgres (duplicate
 live envelopes are dropped by bounded process-local memory).
 
 The output of an attempt ends with its terminal or with a cancellation (also of claimed work):
@@ -4770,7 +4770,7 @@ selection against that inventory before reserving the attempt. For `auto`, the
 daemon picks an advertised executor that accepts device defaults.
 
 The first claim binds the actual executor to the original offer and the
-device's inventory. It records `claimedExecutor.id` once. After claim, a
+device's inventory. It records the executor of the claim once. After claim, a
 terminal echoes that identity. Hosts choose the device and the target. The
 [wire v9 Host checklist](releases/host-upgrade-0.49.0.md#wire-v9-2780)
 covers draining and rebuilding the stores. Wire v9 projects an optional
@@ -4791,9 +4791,9 @@ offer's requested harness is not evidence of automatic adapter selection.
 Restart reports carry `task.fail.recovery = { kind: 'daemon_interrupted',
 offerId }`, `reason: 'daemon_interrupted'`, and `retryable: false`. The cloud
 verifies the exact immutable offer receipt, tenant, target device and AgentRef,
-plus any explicit runtime/harness selection. Before cloud ownership exists,
+plus any explicit runtime/harness selection. Before a claim exists,
 this is a local interruption observation: it may report the locally admitted
-custom harness but never writes `ownerDeviceId` or `claimedHarnessId`. After
+custom harness but records no executor. After
 claim, the exact claimed harness comparison still applies. Mutable inventory
 cannot reconstruct historical admission. The terminal read model preserves
 `recovery`, so the host can distinguish this observation from a cloud claim.

@@ -14,10 +14,10 @@ Third-party dependencies and code-generation evidence follow static dependency e
 
 | Import / command | Purpose | Third-party dependencies | Zod | Normalized budget |
 | --- | --- | --- | --- | ---: |
-| `@byok-sdk/bot-collaboration` | Workers-portable bot collaboration: turns, threads, cards, dreams, routines, views, and BotRowStore | `@cfworker/json-schema`, `hono`, `zod` | allowed | 724474 B |
+| `@byok-sdk/bot-collaboration` | Workers-portable bot collaboration: turns, threads, cards, dreams, routines, and views over the Runs of a Host | `@cfworker/json-schema`, `hono`, `zod` | allowed | 724474 B |
 | `@byok-sdk/bot-collaboration/package.json` | Package metadata | — | forbidden | 1841 B |
 | `@byok-sdk/bot-collaboration/rules` | K8 pure rules; Worker-safe, zero Node builtins | `@cfworker/json-schema`, `zod` | allowed | 306371 B |
-| `@byok-sdk/bot-collaboration/testing` | K8 shared conformance vectors and K4 fixtures; Worker-loadable, zero Node builtins | — | allowed | 52631 B |
+| `@byok-sdk/bot-collaboration/testing` | Test support for a product with Bots; Worker-loadable, zero Node builtins | — | allowed | 52631 B |
 | `@byok-sdk/cli` | CLI executable composition: daemon lifecycle, default drivers, diagnostics, and host wiring | `@cfworker/json-schema`, `@hono/node-server`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `hono`, `pkce-challenge`, `zod` | allowed | 3603732 B |
 | `@byok-sdk/cli/package.json` | Package metadata | — | forbidden | 2559 B |
 | `@byok-sdk/cli/packaging` | Bundler packaging plugin and import.meta exemptions for compiled Hosts | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 1189741 B |
@@ -34,7 +34,7 @@ Third-party dependencies and code-generation evidence follow static dependency e
 | `@byok-sdk/device#byok-mcp-server-http` | Private single-identity alias for device MCP HTTP transport | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 211753 B |
 | `@byok-sdk/host` | Workers-portable Host: runs, retries, Hono HTTP application, execution-core rules, and schedules | `@cfworker/json-schema`, `hono`, `zod` | allowed | 461152 B |
 | `@byok-sdk/host/extensions` | What a product adds to a Host: actions, toolsets and their outcomes | `@cfworker/json-schema`, `zod` | allowed | 222476 B |
-| `@byok-sdk/host/node` | Node-only Host: loopback HTTP server, SQLite createByokServer, HostLedger, and HostExecutionCore | `@cfworker/json-schema`, `@hono/node-server`, `hono`, `zod` | allowed | 590966 B |
+| `@byok-sdk/host/node` | Node-only Host: openEmbeddedHost on SQLite, the loopback HTTP server, and the alarm | `@cfworker/json-schema`, `@hono/node-server`, `hono`, `zod` | allowed | 590966 B |
 | `@byok-sdk/host/package.json` | Package metadata | — | forbidden | 1866 B |
 | `@byok-sdk/kernel` | Pure zero-dependency execution kernel: tenants, runs, attempts, approvals, digests, and state transitions | — | forbidden | 45800 B |
 | `@byok-sdk/kernel/approval` | Kernel head-approval decision state machine | — | forbidden | 5245 B |

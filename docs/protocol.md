@@ -646,9 +646,8 @@ as `unknown` with `reportedClass`, and adapters never send them. A task that
 seals its output sends `unknown` instead, because the class would show in
 plaintext the memory state its sealed reason hides. The field was gated on the server's
 `runtime-failure-class` flag; v6 retired the flag and the field is baseline
-(#1573). `failure` stays plaintext on a sealed `task.fail`. The reference
-server and the hosted cloud project the field as `TaskResult.failure` and
-`TerminalResult.failure`.
+(#1573). `failure` stays plaintext on a sealed `task.fail`. The Host
+keeps the terminal message with the field, and a product reads it there.
 
 **Landed additive minor: `task.fail.failure.scope` (#1271).** The `quota`
 branch gains an OPTIONAL `scope: 'account' | 'model'`, set only from structured
@@ -2258,13 +2257,11 @@ stateDiagram-v2
 | `AwaitApproval` | `Running`, `Failed`, `Cancelled` |
 | `Complete` / `Failed` / `Cancelled` | none (terminal) |
 
-The table above is the shared wire task state machine. The hosted cloud also
-has one control-plane attempt state, lower-case `cancel_requested`, which is
-not a new envelope value and does not extend `TaskState`. It means a host
-cancellation tombstone is durable for a leased attempt but the device has not
-yet acknowledged `task.cancel` with `task.cancelled`. An unleased hosted offer
-goes directly to `cancelled`; a leased one goes
-`running → cancel_requested → cancelled` at the attempt-store boundary.
+The table above is the shared wire task state machine. The Host has its own
+phases of an attempt: `offered`, `claimed`, `running`, `cancelling` and
+`settled`. They are no envelope values and do not extend `TaskState`.
+`cancelling` means that the cancellation is stored, with its message to the
+device, and the device has not ended the attempt yet, claimed or not.
 
 For every runtime, the daemon closes the active session when the task ends
 (`closeActiveSession` in `daemon/task-runner/lifecycle.ts`, awaited by terminal
@@ -2304,7 +2301,7 @@ the claimed executor must support `device-default`. An absent receipt or a
 target mismatch returns `claim_offer_mismatch`. An unavailable executor or
 unsupported selection returns `claim_harness_unavailable`.
 
-The winning claim records the ID once as `claimedExecutor`. Replays must
+The winning claim records the ID once as the executor of the attempt. Replays must
 match the recorded owner and executor. A later hello can change future offer
 admission without changing the identity of an existing claim.
 
@@ -2322,12 +2319,11 @@ task fails unowned. With a claim recorded, the report must name the claimed
 executor like every terminal. The terminal read model's `executor` is the
 claimed one, so an unclaimed task's result has none.
 
-**Attempt phase instants (#980, cloud only).** `@byok-sdk/host` records four
-write-once instants on its `TaskAttempt`, from the same clock and in the same
-format as `updatedAt`:
+**Attempt phase instants (#980).** `@byok-sdk/host` records four
+write-once instants beside each attempt, from its own clock:
 
 - `offeredAt`: the offer that creates the attempt.
-- `claimedAt`: the winning `task.claim`, written with `claimedExecutor`; a
+- `claimedAt`: the winning `task.claim`, written in the same commit; a
   redelivered or losing claim leaves it as it is.
 - `firstOutputAt`: the first `agent.message.draft` with text, or the first
   `agent.message.publish`, after the claim. `task.progress` is not output, and
@@ -2335,16 +2331,14 @@ format as `updatedAt`:
   `claimedAt`. The body is stamped in the write that reserves it; the draft is
   stamped in a separate write after the draft lands, so a crash between the
   two leaves the instant to a later output, never to a time with no output.
-- `terminalAt`: the first entry into `Complete`, `Failed` or `Cancelled`,
-  including a cancellation of an unclaimed attempt.
+- `terminalAt`: the commit that settles the attempt. A cancellation settles it
+  when the device answers, or when its registration ends.
 
-Like `claimedExecutor`, each stops changing at the transition that sets it, so
+Like the claimed executor, each stops changing at the transition that sets it, so
 none is the execution state ADR-028 keeps out of cloud. An instant that was
-not recorded is absent: attempts stored before these fields are not backfilled, and
+not recorded is absent, and
 a reader reports no duration that needs a missing instant. The wire is
-unchanged. `TaskSnapshot.terminalAt` (`packages/host`) projects
-`terminalAt` to readers as the task's end time; `updatedAt` keeps moving with
-later record writes, so it is not one.
+unchanged. A product reads them as `AttemptFacts` of `@byok-sdk/host`.
 
 **Admission timings (#1014).** The one `task.claim` or `task.decline` that
 the daemon's task runner sends for an offer carries `admission`
@@ -2394,7 +2388,7 @@ post-claim failure are the same outcome from the dispatcher's point of view —
 this attempt produced no result, here's why, here's whether retrying (e.g.
 offering to a different device) makes sense. Adding a distinct `Declined`
 state would fork every terminal-state consumer (dashboards, retry logic,
-`TaskSnapshot` readers) into "handle `Failed` *and* `Declined`, identically"
+readers of a run) into "handle `Failed` *and* `Declined`, identically"
 for no behavioral gain. Keeping the state machine at 7 states (not 8) was the
 deciding factor.
 
@@ -3346,9 +3340,8 @@ channel is an artifact, not a document.
 server-advertised `result-document` flag, because a pre-`document` server
 silently strips the field. Every v3 server keeps it, and v3 has no reader for
 another major, so the flag and its gate are gone. On the server, `document` is
-projected verbatim into `TaskResult.document` (`packages/host/src/snapshot.ts`) and persists inside
-the same `result_json` record that already carries `summary`/`artifactRefs`:
-no new column, no migration, no second authority.
+part of the result of the run (`packages/host/src/runs/terminal.ts`), beside `summary` and
+`finalMessage`: no second authority.
 
 ### 7.3 Terminal inference usage — bounded observation, never accounting (additive minor)
 
@@ -4418,7 +4411,7 @@ an already delivered identity is refused even after mailbox retention.
   advertised harnesses that support `device-default`.
 - `task.claim.executor: { id }` identifies the selected harness. On the first
   claim the Host checks the original offer and the device’s inventory. The
-  ownership CAS records `claimedExecutor` once. Replays use that saved
+  claim commit records the executor once. Replays use that saved
   identity. Claim capabilities govern steering for the task.
 - After a claim, `task.complete`, `task.fail` and `task.cancelled` echo that
   exact executor (§3.1). The Host rejects a missing or different identity.
@@ -4451,7 +4444,7 @@ is absent, this bound recovery report can settle the task without asserting or
 creating a claim. It may carry the `executor` the device admitted, which must
 be one the offer's `target` allows and is not recorded (§3.1). If cloud
 ownership exists, all terminals, including recovery, must carry `executor`
-equal to `claimedExecutor`. Ordinary failures gain no exception. The terminal
+equal to the claimed executor. Ordinary failures gain no exception. The terminal
 read model (`Runs.terminal`) keeps `recovery` verbatim; the attempt remains the authority of the claim.
 
 For journal replay, a selected but uncommitted terminal blocks admission
