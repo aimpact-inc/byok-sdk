@@ -1,7 +1,7 @@
 /** What a Bot asks of its owner in the tests. */
 import { cardId, claimId, questionId } from '../../ids.js';
 import {
-  type ActionKind, type ActionReport, type Answers, DEFAULT_ANSWER_MIN_MS, type NewAsk, type OnCard, type Rule, type Target, type Verdict,
+  type ActionKind, type Answers, DEFAULT_ANSWER_MIN_MS, type NewAsk, type OnCard, type Rule, type Target,
 } from '../../rules/index.js';
 import { OWNER, type World } from './world.js';
 
@@ -44,16 +44,7 @@ export function ruleOf(bot: World['bot'], change: Partial<Rule> = {}): Rule {
   return { owner: OWNER, scope: { kind: 'bot', bot: bot.id }, action: 'send', target: MINE, allowed: '1', changedAt: 0, ...change };
 }
 
-/** The word of the owner about a card that the thread still shows. */
-export function verdict(id: string, word: Verdict, rule: Rule | null = null): OnCard {
-  return { kind: 'decide', by: OWNER, shown: `digest of ${id}`, verdict: word, rule, end: null };
-}
-
 /** Claims the action, which the Host offers as `offered`. */
 export function starts(rule: Rule | null = null, offered: ActionKind | null = SEND): OnCard {
   return { kind: 'start', claim: CLAIM, offer: offered && { action: offered, runMs: RUN_MS }, rule };
-}
-
-export function ends(report: ActionReport): OnCard {
-  return { kind: 'end', report, end: null };
 }
