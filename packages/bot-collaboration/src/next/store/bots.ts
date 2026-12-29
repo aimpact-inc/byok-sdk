@@ -2,7 +2,9 @@
 import { type InstallationId, type RunId, type Submission, type TenantId, runQueueKey } from '@byok-sdk/kernel';
 import { DEFAULT_RUN_RETRY } from '@byok-sdk/kernel/run';
 import type { Added, GivenHome, Join, Runs, Work } from '@byok-sdk/host';
-import { JoinRefusedError, NEWEST_FIRST, type RowChange, type RowCheck, RunIdReusedError, type RunStore, StoreConflictError, type WakingRow } from '@byok-sdk/store';
+import {
+  JoinRefusedError, NEWEST_FIRST, type RowChange, type RowCheck, RunIdReusedError, type RunStore, StoreConflictError, type WakingRow,
+} from '@byok-sdk/store';
 import { type BotId, type CardId, type PersonId, type QuestionId, type ThreadId, type TurnId, threadId } from '../ids.js';
 import {
   type Bot, type Card, type CardEnd, type CommandOf, type Decision, type Effect, type Full, type Limits, type Plan, type Question,
@@ -249,7 +251,7 @@ export class Bots extends Reader {
     try {
       return await untilWritten(() => this.#tryStart(tenant, start, offer, now));
     } catch (error) {
-      // Another Host can have made this very start after the reads.
+      // The caller can have lost the answer, or another Host makes the same start.
       const isMade = error instanceof BotError && (error.code === 'id_taken' || error.refusal === 'thread_busy');
       const work = isMade ? await load(this.store, tenant, TURN_RUNS, start.run) : null;
       if (work && isOf(start, work.value)) return { kind: 'run' };
@@ -262,11 +264,7 @@ export class Bots extends Reader {
     const rows = new Rows(this.store, tenant);
     const thread = await rows.need(THREADS, start.thread);
     // The run is read after its thread: see the receipt in `execute`.
-    const made = await rows.read(TURN_RUNS, start.run);
-    if (made) {
-      if (isOf(start, made)) return { kind: 'run' };
-      throw new BotError('id_taken');
-    }
+    if (await rows.read(TURN_RUNS, start.run)) throw new BotError('id_taken');
     const basis = [...start.basis, { area: TURNS.area, key: start.turn, revision: start.turnRevision }];
     if (!await isUnchanged(this.store, tenant, basis)) throw new BotError('outdated');
     const next = nextTurn(thread);

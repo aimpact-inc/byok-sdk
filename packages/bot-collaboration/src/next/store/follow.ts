@@ -142,7 +142,8 @@ async function followTurn(rows: Rows, step: Followed, listener: Listener, run: R
   }
   const { providers, replaces, limits } = offered;
   const command: CommandOf<'end'> = {
-    kind: 'end', bot, thread, root, workers, device, run: work.run, turn, owner: work.owner, rules, reach: { ...touched, providers, replaces, limits }, report,
+    kind: 'end', bot, thread, root, workers, device, run: work.run, turn, owner: work.owner, rules, report,
+    reach: { ...touched, providers, replaces, limits },
   };
   const decision = carriedOut(rows, command, now);
   if (decision.kind !== 'commit') return;
