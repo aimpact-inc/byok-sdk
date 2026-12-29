@@ -77,21 +77,6 @@ export const workspaceGraph = {
       "@byok-sdk/wire"
     ]
   },
-  "examples/hosted-bot-collaboration": {
-    "name": "@byok-sdk/example-hosted-bot-collaboration",
-    "dependencies": [
-      "@byok-sdk/bot-collaboration",
-      "@byok-sdk/device",
-      "@byok-sdk/example-host-execution-core",
-      "@byok-sdk/host",
-      "@byok-sdk/kernel",
-      "@byok-sdk/platform",
-      "@byok-sdk/runtime",
-      "@byok-sdk/store",
-      "@byok-sdk/wire",
-      "@byok-sdk/worker"
-    ]
-  },
   "examples/hosted-bot-collaboration-worker": {
     "name": "@byok-sdk/example-hosted-bot-collaboration-worker",
     "dependencies": [
@@ -625,7 +610,6 @@ export const vitestTmpRootConsumers = Object.freeze([
   'examples/codex-interaction-host',
   'examples/desktop-bot-app',
   'examples/host-execution-core',
-  'examples/hosted-bot-collaboration',
   'examples/hosted-bot-collaboration-worker',
   'examples/packaging',
   'examples/service-upgrade',
@@ -1136,8 +1120,6 @@ export function selectImpact(paths, context = {}) {
     if (/^examples\/desktop-bot-app\/scripts\/report-checks\/(?:[a-z-]+(?:\.test)?\.(?:ts|mjs)|scenarios\.json)$/.test(path)) { dirs.add(dir); continue; }
     if (/^examples\/service-upgrade\/(?:app-installer(?:\.test)?\.ts|upgrade-smoke\.mjs)$/.test(path)) { dirs.add(dir); continue; }
     if (path === 'examples/desktop-bot-app/scripts/package/appimage-runtime-notice.txt') { dirs.add(dir); continue; }
-    // The hosted example loads the same declaration and starter operation (#3167).
-    if (/^examples\/desktop-bot-app\/extensions\/(?:preview|starter)\.ts$/.test(path)) dirs.add('examples/hosted-bot-collaboration');
     if (/^examples\/desktop-bot-app\/(?:brand\.config\.ts|extensions\/(?:host\.ts|packaging\.mjs|inspect\.ts|(?:starter|preview)(?:\.test)?\.ts)|src\/renderer\/index\.html|src\/host\/browser\/viewer\.html|src\/renderer\/(?:[^/]+\/)*[^/]+\.css|assets\/tray\/(?:[A-Za-z0-9@-]+\.png|trayTemplate\.svg)|electron-builder\.config\.mjs|scripts\/package\/[a-z0-9-]+(?:\.test)?\.(?:mjs|ts|plist))$/.test(path)) { dirs.add(dir); continue; }
     if (/^packages\/worker\/src\/__tests__\/fixtures\/pi-1\.3-trajectory\/(?:interrupted|killed|normal|tool-error)\.jsonl$/.test(path)) {
       dirs.add('packages/worker'); families.add('runtime-contract'); continue;
@@ -1182,9 +1164,8 @@ export function selectImpact(paths, context = {}) {
   // This is test coverage only, not a reverse runtime dependency.
   if (dirs.has('packages/device') || dirs.has('packages/kernel')) leafDirs.add('packages/wire');
   for (const dir of leafDirs) dirs.add(dir);
-  // #793 O5: the hosted example also runs in the dataplane job, the only job with a real Postgres.
-  // #794 D3: so does its Worker composition, which needs that Postgres and wrangler.
-  if (dirs.has('packages/store') || dirs.has('packages/conformance') || dirs.has('examples/hosted-bot-collaboration')
+  // The Worker example also runs in the dataplane job, the only job with a real Postgres, which it needs.
+  if (dirs.has('packages/store') || dirs.has('packages/conformance')
     || dirs.has('examples/hosted-bot-collaboration-worker')) families.add('dataplane');
   if (fullMatrixReason) for (const family of knownFamilies) families.add(family);
   const checks = scriptChecksForPaths([...files]);

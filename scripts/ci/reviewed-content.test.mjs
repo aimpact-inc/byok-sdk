@@ -192,7 +192,7 @@ test('reviewed root-level basic fixtures select their workspace while unknown ro
 test('shared goal fixture selects its consumers without broadening unknown root support files', () => {
   const plan = selectImpact(['examples/basic/goal-btw.test-support.ts']);
   assert.deepEqual(plan.dirs, ['examples/basic', 'examples/byok-mcp-server', 'examples/desktop-bot-app', 'examples/host-execution-core',
-    'examples/hosted-bot-collaboration', 'examples/hosted-bot-collaboration-worker', 'packages/bot-collaboration']);
+    'examples/hosted-bot-collaboration-worker', 'packages/bot-collaboration']);
   assert.deepEqual(plan.families, ['adapter-lifecycle-smoke', 'dataplane', 'packed-examples']);
   assert.throws(() => selectImpact(['examples/basic/other.test-support.ts']));
 });
@@ -378,10 +378,10 @@ test('the client vendor notice inventory selects the client and the release pack
   assert.ok(plan.dirs.includes('packages/device') && plan.families.includes('npm-release-pack'));
 });
 
-test('#793: the hosted example manifest and lock rows are admitted only with the reviewed shape and reused specs', t => {
+test('#794 D3: the Worker example manifest and lock rows are admitted only with the reviewed shape and reused specs', t => {
   const f = fixture(t);
-  const dir = 'examples/hosted-bot-collaboration', path = `${dir}/package.json`;
-  const manifest = { name: '@byok-sdk/example-hosted-bot-collaboration', version: '0.0.1', private: true, type: 'module',
+  const dir = 'examples/hosted-bot-collaboration-worker', path = `${dir}/package.json`;
+  const manifest = { name: '@byok-sdk/example-hosted-bot-collaboration-worker', version: '0.0.1', private: true, type: 'module',
     scripts: { typecheck: 'tsc --noEmit', test: 'vitest run' }, dependencies: { '@byok-sdk/device': 'workspace:*', x: '1.0.0' } };
   f.write(path, manifest);
   f.lock.workspaces[dir] = { name: manifest.name, version: manifest.version, dependencies: manifest.dependencies };
@@ -389,6 +389,7 @@ test('#793: the hosted example manifest and lock rows are admitted only with the
   f.write('bun.lock', f.lock);
   assert.ok(selectImpact([path, 'bun.lock'], f).dirs.includes(dir));
   for (const [candidate, reason] of [
+    [{ ...manifest, name: '@byok-sdk/example-other' }, 'another name'],
     [{ ...manifest, dependencies: { x: '2.0.0' } }, 'a spec that no other workspace declares'],
     [{ ...manifest, dependencies: { y: '1.0.0' } }, 'a new package'],
     [{ ...manifest, dependencies: { '@byok-sdk/absent': 'workspace:*' } }, 'an unknown workspace'],
@@ -410,36 +411,6 @@ test('#793: the hosted example manifest and lock rows are admitted only with the
   f.lock.packages[manifest.name] = [`${manifest.name}@workspace:${dir}`];
   f.lock.packages.y = ['y@1.0.0']; f.write('bun.lock', f.lock);
   assert.throws(() => selectImpact(['bun.lock'], f), /no declaring workspace/, 'a new resolved package');
-});
-
-test('#794 D3: the Worker example manifest and lock rows are admitted by the same reviewed shape, under their own name', t => {
-  const f = fixture(t);
-  const dir = 'examples/hosted-bot-collaboration-worker', path = `${dir}/package.json`;
-  const manifest = { name: '@byok-sdk/example-hosted-bot-collaboration-worker', version: '0.0.1', private: true, type: 'module',
-    scripts: { typecheck: 'tsc --noEmit', test: 'vitest run' }, dependencies: { '@byok-sdk/device': 'workspace:*', x: '1.0.0' } };
-  f.write(path, manifest);
-  f.lock.workspaces[dir] = { name: manifest.name, version: manifest.version, dependencies: manifest.dependencies };
-  f.lock.packages[manifest.name] = [`${manifest.name}@workspace:${dir}`];
-  f.write('bun.lock', f.lock);
-  assert.ok(selectImpact([path, 'bun.lock'], f).dirs.includes(dir));
-  for (const [candidate, reason] of [
-    [{ ...manifest, name: '@byok-sdk/example-hosted-bot-collaboration' }, 'the H example name'],
-    [{ ...manifest, dependencies: { x: '2.0.0' } }, 'a spec that no other workspace declares'],
-    [{ ...manifest, private: false }, 'a public manifest'],
-  ]) {
-    f.write(path, candidate);
-    assert.throws(() => selectImpact([path], f), /Reviewed CI mapping required/, reason);
-  }
-  // The H example cannot vouch for a spec that no other workspace declares, nor the Worker example for H.
-  f.write('examples/hosted-bot-collaboration/package.json', { name: '@byok-sdk/example-hosted-bot-collaboration', version: '0.0.1', private: true,
-    type: 'module', scripts: manifest.scripts, dependencies: { x: '9.9.9' } });
-  f.write(path, { ...manifest, dependencies: { x: '9.9.9' } });
-  assert.throws(() => selectImpact([path], f), /may only reuse a declared dependency spec \(x\)/, 'a spec that only the H example declares');
-  assert.throws(() => selectImpact(['examples/hosted-bot-collaboration/package.json'], f), /may only reuse a declared dependency spec \(x\)/,
-    'a spec that only the Worker example declares');
-  f.write(path, manifest);
-  f.lock.workspaces[dir].dependencies = { x: '1.0.0' }; f.write('bun.lock', f.lock);
-  assert.throws(() => selectImpact(['bun.lock'], f), /lock rows differ/, 'a lock entry that differs from the manifest');
 });
 
 function k8Fixture(t) {
@@ -775,17 +746,11 @@ test('#3612: the Worker example may only drop the three workspaces that it no lo
   }
 });
 
-test('#3166: protocol extension-preview, client @types/node, and hosted protocol dependency admit only exact shapes', t => {
+test('#3166: protocol extension-preview and client @types/node admit only exact shapes', t => {
   const f = fixture(t);
   const protocolPath = 'packages/wire/package.json';
   const protocolBase = { name: '@byok-sdk/wire', version: '0.53.0', exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' } } };
-  const hostedPath = 'examples/hosted-bot-collaboration/package.json';
-  const hostedBase = {
-    name: '@byok-sdk/example-hosted-bot-collaboration', version: '0.0.1', private: true, type: 'module',
-    dependencies: { '@byok-sdk/host': 'workspace:*' },
-  };
   f.write(protocolPath, protocolBase);
-  f.write(hostedPath, hostedBase);
   rebase(f, 'before 3166 extension public surface');
 
   const preview = { types: './dist/extension-preview.d.ts', import: './dist/extension-preview.js' };
@@ -799,11 +764,6 @@ test('#3166: protocol extension-preview, client @types/node, and hosted protocol
   assert.ok(selectImpact([clientPath], f).dirs.includes('packages/device'));
   f.write(clientPath, { ...f.manifest, dependencies: { ...f.manifest.dependencies, '@types/node': '^22' } });
   assert.throws(() => selectImpact([clientPath], f), /changes more than the reviewed fields/);
-
-  f.write(hostedPath, { ...hostedBase, dependencies: { ...hostedBase.dependencies, '@byok-sdk/wire': 'workspace:*' } });
-  assert.ok(selectImpact([hostedPath], f).dirs.includes('examples/hosted-bot-collaboration'));
-  f.write(hostedPath, { ...hostedBase, dependencies: { ...hostedBase.dependencies, '@byok-sdk/wire': '0.53.0' } });
-  assert.throws(() => selectImpact([hostedPath], f), /changes more than the reviewed fields/);
 });
 
 test('the Host may add exactly the ./extensions entry, and an entry that exists cannot change', t => {

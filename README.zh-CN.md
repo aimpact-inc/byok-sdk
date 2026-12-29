@@ -130,8 +130,7 @@ npm exec --no -- byok-agent start --config device.json
 | [基础示例](examples/basic/README.md) | 配对设备、派发任务并在浏览器中查看结果 |
 | [桌面 Bot 应用](examples/desktop-bot-app/README.md) | 将本地 BYOK Host 嵌入桌面外壳 |
 | [Host 执行核心](examples/host-execution-core/README.md) | 将 Host 执行核心与 SQLite、真实守护进程组合使用 |
-| [托管 Bot 协作](examples/hosted-bot-collaboration/README.md) | 在 Node.js 和 Postgres 上运行托管多 Bot 协作（K8）参考实现 |
-| [Workers 上的托管 Bot 协作](examples/hosted-bot-collaboration-worker/README.md) | 用 Wrangler 在本地运行 Worker 组合 |
+| [Workers 上的托管 Bot 协作](examples/hosted-bot-collaboration-worker/README.md) | 把带 Bot 的 Host 作为 Cloudflare Worker 运行，数据在 Postgres；用 Wrangler 在本地启动 |
 | [外部 Bot MCP](examples/byok-mcp-server/README.md) | 组合 Host 侧授权及任务、例行任务、记忆工具 |
 | [Codex 交互 Host](examples/codex-interaction-host/README.md) | 用离线 app-server 测试夹具演示原生交互 |
 | [打包](examples/packaging/README.md) | 打包守护进程并验证外置 Pi sidecar 的边界 |

@@ -86,13 +86,10 @@ function admitPrivateDistImports(before, after) {
   return admitted;
 }
 
-// #793 D2 (owner O8): the private hosted (H) example. Its manifest has a fixed
-// shape. It may only reuse workspaces and dependency specs that another
+// #793 D2 (owner O8), #794 D3: the private Worker example. Its manifest has a
+// fixed shape. It may only reuse workspaces and dependency specs that another
 // workspace manifest already declares, so it adds no package and moves no version.
-// #794 D3: the private Worker composition of H follows the same rule.
-const HOSTED = Object.freeze({ dir: 'examples/hosted-bot-collaboration', name: '@byok-sdk/example-hosted-bot-collaboration' });
 const HOSTED_WORKER = Object.freeze({ dir: 'examples/hosted-bot-collaboration-worker', name: '@byok-sdk/example-hosted-bot-collaboration-worker' });
-const PRIVATE_HOSTED = Object.freeze([HOSTED, HOSTED_WORKER]);
 const HOSTED_FIELDS = new Set(['name', 'version', 'private', 'type', 'description', 'engines', 'scripts', 'dependencies', 'devDependencies']);
 const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies'];
 
@@ -230,7 +227,8 @@ function otherWorkspaceManifests(cwd, self) {
   }
   return manifests;
 }
-function verifyHostedManifest(manifest, cwd, example) {
+function verifyHostedManifest(manifest, cwd) {
+  const example = HOSTED_WORKER;
   const expectedNodeEngine = readNodeEngineFloor(cwd);
   const validEngines = manifest.engines === undefined
     || (expectedNodeEngine !== undefined && plain(manifest.engines)
@@ -243,25 +241,24 @@ function verifyHostedManifest(manifest, cwd, example) {
     throw new Error('Reviewed CI mapping required: the hosted example manifest has an unreviewed shape');
   }
   const others = otherWorkspaceManifests(cwd, example.dir);
-  // A third-party spec must come from a workspace outside the private hosted examples, so they cannot vouch for each other.
-  const declaring = others.filter(other => !PRIVATE_HOSTED.some(hosted => hosted.dir === other.dir));
   for (const field of DEPENDENCY_FIELDS) {
     if (manifest[field] === undefined) continue;
     if (!plain(manifest[field])) throw new Error('Reviewed CI mapping required: the hosted example manifest has an unreviewed shape');
     for (const [name, spec] of Object.entries(manifest[field])) {
       const reused = name.startsWith('@byok-sdk/')
         ? spec === 'workspace:*' && others.some(other => other.manifest.name === name)
-        : declaring.some(other => DEPENDENCY_FIELDS.some(declared => other.manifest[declared]?.[name] === spec));
+        : others.some(other => DEPENDENCY_FIELDS.some(declared => other.manifest[declared]?.[name] === spec));
       if (!reused) throw new Error(`Reviewed CI mapping required: the hosted example may only reuse a declared dependency spec (${name})`);
     }
   }
   return manifest;
 }
-/** Admits a private hosted example's own lock rows when they match its reviewed manifest. Every other lock byte stays compared. */
-function admitHostedLock(before, after, cwd, example) {
+/** Admits the hosted example's own lock rows when they match its reviewed manifest. Every other lock byte stays compared. */
+function admitHostedLock(before, after, cwd) {
+  const example = HOSTED_WORKER;
   const entry = after.workspaces?.[example.dir];
   if (entry === undefined) return;
-  const manifest = verifyHostedManifest(JSON.parse(readFileSync(resolve(cwd, example.dir, 'package.json'), 'utf8')), cwd, example);
+  const manifest = verifyHostedManifest(JSON.parse(readFileSync(resolve(cwd, example.dir, 'package.json'), 'utf8')), cwd);
   const expected = { name: manifest.name, version: manifest.version };
   for (const field of DEPENDENCY_FIELDS) if (manifest[field] !== undefined) expected[field] = manifest[field];
   const row = [`${example.name}@workspace:${example.dir}`];
@@ -431,7 +428,7 @@ function verifyK8Manifest(manifest, { base, cwd, workspaceGraph, before }) {
 function admitRegisteredPrivateManifest(before, after, path, context) {
   const dir = path.slice(0, -'/package.json'.length);
   if (!/^examples\/[^/]+\/package\.json$/.test(path) || !context.workspaceGraph?.[dir]
-    || PRIVATE_HOSTED.some(example => example.dir === dir) || before.private !== true) return [];
+    || dir === HOSTED_WORKER.dir || before.private !== true) return [];
   // The description is free text: a registered example may reword it with its scripts or dependencies.
   const fields = ['description', 'scripts', ...DEPENDENCY_FIELDS];
   if (fields.every(field => isDeepStrictEqual(before[field], after[field]))) return [];
@@ -470,11 +467,11 @@ function admitRegisteredPrivateLock(before, after, context) {
 /** Returns qualifying workspaces and any verified lock-format full-matrix reason. */
 export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspaceGraph } = {}) {
   if (!/^[a-f0-9]{40}$/.test(base ?? '') || /^0+$/.test(base)) throw new Error('Content-sensitive impact requires exact CI_BASE');
-  const hosted = PRIVATE_HOSTED.find(example => path === `${example.dir}/package.json`);
+  const hosted = path === `${HOSTED_WORKER.dir}/package.json`;
   const existed = execFileSync('git', ['ls-tree', '--name-only', base, '--', path], { cwd, encoding: 'utf8' }).trim() !== '';
   if (hosted && !existed) {
     // A new file has no base content, so the reviewed shape is the whole check.
-    verifyHostedManifest(JSON.parse(readFileSync(resolve(cwd, path), 'utf8')), cwd, hosted);
+    verifyHostedManifest(JSON.parse(readFileSync(resolve(cwd, path), 'utf8')), cwd);
     return { dirs: [] };
   }
   if (path === `${K8.dir}/package.json`) {
@@ -562,10 +559,8 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
   }
   if (path !== 'bun.lock') qualify.push(...normalizeDependencyVersions(before, after, path, cwd));
   if (path === 'bun.lock') {
-    // Newly introduced hosted workspaces retain their shape/ownership gate.
-    for (const example of PRIVATE_HOSTED) {
-      if (!before.workspaces?.[example.dir] && after.workspaces?.[example.dir]) admitHostedLock(before, after, cwd, example);
-    }
+    // A newly introduced hosted workspace retains its shape/ownership gate.
+    if (!before.workspaces?.[HOSTED_WORKER.dir] && after.workspaces?.[HOSTED_WORKER.dir]) admitHostedLock(before, after, cwd);
     const newPublic = [[WATCH_WORKER, verifyNewWatchWorkerManifest], [MARKET_DATA, verifyNewMarketDataManifest]]
       .filter(([workspace]) => !before.workspaces?.[workspace.dir] && after.workspaces?.[workspace.dir]);
     const publicRecords = newPublic.map(([workspace, verify]) =>
@@ -810,13 +805,6 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
     && isDeepStrictEqual(after.exports?.['./internal'], { types: './dist/internal.d.ts', import: './dist/internal.js' })) {
     delete after.exports['./internal'];
     qualify.push(path.slice(0, -'/package.json'.length));
-  }
-  // #3166: hosted-bot-collaboration imports the shared @byok-sdk/wire/extension-preview entry directly.
-  if (path === `${HOSTED.dir}/package.json`
-    && !Object.hasOwn(before.dependencies ?? {}, '@byok-sdk/wire')
-    && after.dependencies?.['@byok-sdk/wire'] === 'workspace:*') {
-    delete after.dependencies['@byok-sdk/wire'];
-    qualify.push(HOSTED.dir);
   }
   // #3612: the Worker example stands alone. Admit exactly the removal of these three together, until the base has it.
   const standalone = ['@byok-sdk/cli', '@byok-sdk/example-host-execution-core', '@byok-sdk/example-hosted-bot-collaboration'];

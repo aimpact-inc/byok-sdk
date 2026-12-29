@@ -134,8 +134,7 @@ To embed your own runtime, implement the `RuntimeAdapter` interface and pass the
 | [Basic](examples/basic/README.md) | Pair a device, dispatch a task, and watch the result in a browser |
 | [Desktop Bot app](examples/desktop-bot-app/README.md) | Embed a local BYOK Host in a desktop shell |
 | [Host execution core](examples/host-execution-core/README.md) | Compose the Host execution core with SQLite and a real daemon |
-| [Hosted Bot collaboration](examples/hosted-bot-collaboration/README.md) | Run the hosted multi-Bot collaboration (K8) reference on Node.js and Postgres |
-| [Hosted Bot collaboration on Workers](examples/hosted-bot-collaboration-worker/README.md) | Run the Worker composition locally with Wrangler |
+| [Hosted Bot collaboration on Workers](examples/hosted-bot-collaboration-worker/README.md) | Run a Host with Bots as a Cloudflare Worker over Postgres, locally with Wrangler |
 | [External Bot MCP](examples/byok-mcp-server/README.md) | Compose Host-side authorization and task, routine, and memory tools |
 | [Codex interaction Host](examples/codex-interaction-host/README.md) | Exercise native interactions with an offline app-server fixture |
 | [Packaging](examples/packaging/README.md) | Bundle a daemon and verify the external Pi sidecar boundary |

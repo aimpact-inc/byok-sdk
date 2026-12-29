@@ -129,8 +129,7 @@ test('shared device credential fixtures select client consumers and native smoke
   const impact = selectImpact(['packages/platform/src/testing/device-credentials.ts',
     'scripts/testing/device-credentials.mjs', 'scripts/testing/device-credentials.d.mts']);
   for (const dir of ['packages/device', 'examples/basic', 'examples/host-execution-core',
-    'packages/bot-collaboration', 'examples/byok-mcp-server', 'examples/hosted-bot-collaboration',
-    'examples/hosted-bot-collaboration-worker', 'examples/packaging']) {
+    'examples/byok-mcp-server', 'examples/hosted-bot-collaboration-worker', 'examples/packaging']) {
     assert.ok(impact.dirs.includes(dir), dir);
   }
   assert.deepEqual(impact.families, ['adapter-lifecycle-smoke', 'dataplane', 'packageability-smoke', 'packed-examples']);
@@ -486,9 +485,6 @@ test('a platform family is selected only by a path it owns', () => {
   }
   for (const file of ['inspect.ts', 'preview.ts', 'preview.test.ts', 'starter.ts', 'starter.test.ts']) {
     assert.ok(selectImpact([`examples/desktop-bot-app/extensions/${file}`]).families.includes('desktop'), file);
-  }
-  for (const file of ['preview.ts', 'starter.ts']) {
-    assert.ok(selectImpact([`examples/desktop-bot-app/extensions/${file}`]).dirs.includes('examples/hosted-bot-collaboration'), file);
   }
   assert.throws(() => selectImpact(['examples/desktop-bot-app/extensions/other.ts']), /mapping/i);
   assert.throws(() => selectImpact(['examples/desktop-bot-app/extensions/other.mjs']), /mapping/i);
@@ -1117,13 +1113,6 @@ test('gate packaging fixtures select only their reviewed packaging owner (#1149)
     });
   }
   assert.throws(() => selectImpact(['examples/packaging/gate-unknown.ts']), /reviewed CI mapping required/i);
-});
-
-test('#793 O5: a direct hosted example path selects only that example and the dataplane family', () => {
-  for (const path of ['examples/hosted-bot-collaboration/src/k8-entry.test.ts', 'examples/hosted-bot-collaboration/vitest.config.ts']) {
-    assert.deepEqual(selectImpact([path]), { dirs: ['examples/hosted-bot-collaboration'], files: [path],
-      families: ['dataplane'], reason: 'impacted' });
-  }
 });
 
 test('#794 D3: a direct Worker example path selects only that example and the dataplane/packed-examples families', () => {

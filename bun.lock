@@ -129,30 +129,6 @@
         "vitest": "^5.1.0",
       },
     },
-    "examples/hosted-bot-collaboration": {
-      "name": "@byok-sdk/example-hosted-bot-collaboration",
-      "version": "0.0.1",
-      "dependencies": {
-        "@byok-sdk/bot-collaboration": "workspace:*",
-        "@byok-sdk/device": "workspace:*",
-        "@byok-sdk/example-host-execution-core": "workspace:*",
-        "@byok-sdk/host": "workspace:*",
-        "@byok-sdk/kernel": "workspace:*",
-        "@byok-sdk/platform": "workspace:*",
-        "@byok-sdk/runtime": "workspace:*",
-        "@byok-sdk/store": "workspace:*",
-        "@byok-sdk/wire": "workspace:*",
-        "pg": "^8.22.0",
-      },
-      "devDependencies": {
-        "@byok-sdk/worker": "workspace:*",
-        "@hono/node-server": "^2.1.3",
-        "@types/node": "^24",
-        "@types/pg": "^8.23.1",
-        "typescript": "^7.0.2",
-        "vitest": "^5.1.0",
-      },
-    },
     "examples/hosted-bot-collaboration-worker": {
       "name": "@byok-sdk/example-hosted-bot-collaboration-worker",
       "version": "0.0.1",
@@ -569,8 +545,6 @@
     "@byok-sdk/example-desktop-bot-app": ["@byok-sdk/example-desktop-bot-app@workspace:examples/desktop-bot-app"],
 
     "@byok-sdk/example-host-execution-core": ["@byok-sdk/example-host-execution-core@workspace:examples/host-execution-core"],
-
-    "@byok-sdk/example-hosted-bot-collaboration": ["@byok-sdk/example-hosted-bot-collaboration@workspace:examples/hosted-bot-collaboration"],
 
     "@byok-sdk/example-hosted-bot-collaboration-worker": ["@byok-sdk/example-hosted-bot-collaboration-worker@workspace:examples/hosted-bot-collaboration-worker"],
 
