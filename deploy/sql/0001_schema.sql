@@ -26,13 +26,16 @@ END $$;
 -- Wire epoch & tenant erasure control
 -- ---------------------------------------------------------------------------
 
+-- `generation` counts the schemas of one epoch that start on a new database.
+-- The schemas up to 0.57 have no such column.
 CREATE TABLE byok_wire_epoch (
   singleton boolean DEFAULT true NOT NULL PRIMARY KEY,
   epoch integer NOT NULL,
+  generation integer NOT NULL,
   CONSTRAINT byok_wire_epoch_singleton_check CHECK (singleton)
 );
 
-INSERT INTO byok_wire_epoch (singleton, epoch) VALUES (true, 9);
+INSERT INTO byok_wire_epoch (singleton, epoch, generation) VALUES (true, 9, 1);
 
 CREATE TABLE tenant_erasure_operation (
   tenant_id text NOT NULL,
