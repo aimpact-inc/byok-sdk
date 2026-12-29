@@ -6,7 +6,11 @@ import { PassThrough } from 'node:stream';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
-import type { CardStart } from '@byok-sdk/bot-collaboration';
+import { botId, cardId, personId, threadId, turnId } from '@byok-sdk/bot-collaboration/next';
+import { type Card, DIRECT_OWNER } from '@byok-sdk/bot-collaboration/next/rules';
+import { HostMcpTaskAssertionError } from '@byok-sdk/host';
+import type { Outcome } from '@byok-sdk/host/extensions';
+import { tenantId } from '@byok-sdk/kernel';
 import { checkWatchCatalog, watchManagedSecrets, type WatchConfig, type WatchInboxHit, type WatchSourceDescriptor } from '@byok-sdk/watch-worker/contract';
 import { watchTemplateDigest, type WatchTemplate } from '@byok-sdk/watch-worker/custody';
 import { newWatchId, WatchPluginStore, type Watch } from '@byok-sdk/watch-worker/host';
@@ -22,10 +26,13 @@ import {
 } from '../../watch/custody/protocol.ts';
 import { parseCloudflareCustodyRequest, runCloudflareCustody, runCloudflareCustodyCommand } from '../../watch/custody/role.ts';
 import { WATCH_CATALOG } from '../../watch/sources.ts';
+import { testCaller } from '../../test/report-store.test-support.ts';
+import { mainThread, type TaskCallers, type WatchPort } from '../bots/contract.ts';
 import { watchBindingFile, watchBindingStore, type ConnectedBinding } from './binding.ts';
 import type { AskCustody } from './custody-process.ts';
 import { createWatchDomain } from './domain.ts';
-import { CLOUDFLARE_PUT_SECRET, WatchService, WORKER_READY_POLL_MS, WORKER_READY_TIMEOUT_MS, type WatchK8Port } from './service.ts';
+import { lateWatchRoute, WATCH_LIST_ROUTE } from './protocol.ts';
+import { CLOUDFLARE_PUT_SECRET, WatchService, WORKER_READY_POLL_MS, WORKER_READY_TIMEOUT_MS, WRITE_ARRIVES_MS } from './service.ts';
 import type { CloudflareLoginEvent } from './types.ts';
 
 const ACCOUNT = '0123456789abcdef0123456789abcdef';
@@ -306,9 +313,9 @@ function seedWatches(rows: readonly Watch[]): void {
 }
 
 function fakeK8() {
-  const turns: Array<{ botId: string; key: string; request: string; authority: 'bot'; turnId: string }> = [];
+  const turns: Array<{ botId: string; key: string; request: string; turnId: string }> = [];
   const byKey = new Map<string, string>();
-  const port: WatchK8Port & { turns: typeof turns; offers: number } = {
+  const port: WatchPort & { turns: typeof turns; offers: number } = {
     turns, offers: 0,
     startBotTurn: async input => {
       const existing = byKey.get(`${input.botId}:${input.key}`);
@@ -320,32 +327,72 @@ function fakeK8() {
       return turnId;
     },
     isBotActive: () => true,
-    mainThreadId: botId => `main:${botId}`,
-    enabledBots: () => ['b'],
+    isTurnOpen: () => false,
+    mainThreadId: bot => `main/${bot}`,
+    classifyPermanentRefusal: () => undefined,
     offerChanged: async () => { port.offers += 1; },
   };
   return port;
 }
 
+/** The actions of a card as the Host uses them. The card is also the key of the call. */
+function cardsOf(watches: WatchService, bot = 'b') {
+  const id = botId(bot);
+  const group = watches.actions({ askedBy: async () => ({ bot: id, thread: mainThread(id), turn: turnId('t') }) });
+  const action = (name: string) => group.actions.find(item => item.definition.about.name === name)!;
+  const call = (card: string, draft: object, signal: AbortSignal) =>
+    ({ tenant: tenantId('desktop'), id: `call-${card}`, key: card, input: JSON.stringify(draft), credential: null, signal });
+  return {
+    group,
+    offer: () => group.offer(id),
+    check: (name: string, draft: object) => action(name).check(JSON.stringify(draft)),
+    run: (card: string, name: string, draft: object, signal = new AbortController().signal) => action(name).run(call(card, draft, signal)),
+    find: (card: string, name: string, draft: object = {}) => action(name).find(call(card, draft, new AbortController().signal)),
+    face: (card: string, name: string, draft: object) => group.face(openCard(card, name, draft), null),
+  };
+}
+
+function openCard(card: string, name: string, draft: object): Card {
+  const thread = threadId('main/b');
+  const turn = turnId('t');
+  return {
+    id: cardId(card), digest: 'sha256:0',
+    about: { thread, turn, root: turn, ofMain: true, authority: 'owner', audience: DIRECT_OWNER, owner: personId('owner') },
+    proposal: { kind: 'action', action: { name, contract: 'c', repeatable: true }, target: { kind: 'no_account' }, summary: 'words', draft: JSON.stringify(draft) },
+  };
+}
+
+/** Runs several cards at once and keeps what came of each. */
+function runner(watches: WatchService) {
+  const settled = new Map<string, Outcome>();
+  const cards = cardsOf(watches);
+  return {
+    settled,
+    start: (card: string, name: string, draft: object) => { void cards.run(card, name, draft).then(outcome => { settled.set(card, outcome); }); },
+  };
+}
+
 async function service(
   k8 = fakeK8(),
-  extra: { cf?: CfCommand; onAuthEvent?: (event: CloudflareLoginEvent) => void; changed?: () => void; seed?: readonly Watch[] } = {},
+  extra: { enabledBots?: readonly string[]; now?: () => number; cf?: CfCommand; onAuthEvent?: (event: CloudflareLoginEvent) => void; changed?: () => void; seed?: readonly Watch[] } = {},
 ) {
   if (extra.seed) seedWatches(extra.seed);
   const store = watchBindingStore(watchBindingFile(root));
   const watches = await WatchService.create({
     store, dbPath: watchDbPath(), binding: await store.read(), template: TEMPLATE, catalog: CATALOG, custody, cf: () => extra.cf ?? fakeCf,
     ...(extra.onAuthEvent ? { onAuthEvent: extra.onAuthEvent } : {}),
-    changed: extra.changed ?? (() => {}), fetch: world.fetch,
+    changed: extra.changed ?? (() => {}), fetch: (input, init) => world.fetch(input, init),
+    ...(extra.now ? { now: extra.now } : {}),
     // The doorbell never rings here: the reader drains when it starts and on `drain()`.
     openDoorbell: () => ({ addEventListener: () => {}, close: () => {} }),
   });
+  await watches.prepare({ enabledBots: () => extra.enabledBots ?? ['b'] });
   await watches.bind(k8);
   return { watches, k8, store };
 }
 
-async function connected(k8 = fakeK8(), seed?: readonly Watch[]) {
-  const made = await service(k8, seed ? { seed } : {});
+async function connected(k8 = fakeK8(), seed?: readonly Watch[], extra: { enabledBots?: readonly string[]; now?: () => number } = {}) {
+  const made = await service(k8, { ...extra, ...(seed ? { seed } : {}) });
   await made.watches.connect(ACCOUNT);
   return made;
 }
@@ -630,10 +677,10 @@ describe('keys custody child', () => {
 });
 
 describe('WatchService', () => {
-  it('has no connection, no branch and no secret in the Worker before connecting', async () => {
+  it('has no connection, no action and no secret in the Worker before connecting', async () => {
     const { watches } = await service();
     expect(watches.facts()).toEqual({ connection: 'none', secrets: { [DATA_SECRET]: 'missing' } });
-    expect(watches.confirmable('b')).toEqual([]);
+    expect(cardsOf(watches).offer()).toEqual({ names: [], draftChoices: {} });
     expect(watches.view().connection).toEqual({ state: 'none' });
   });
 
@@ -651,7 +698,7 @@ describe('WatchService', () => {
     await vi.waitFor(() => expect(world.events).toContain('ack 2'));
     expect(world.events.indexOf('commit turn-1')).toBeLessThan(world.events.indexOf('ack 2'));
     expect(k8.turns).toHaveLength(1);
-    expect(k8.turns[0]).toMatchObject({ botId: 'b', authority: 'bot' });
+    expect(k8.turns[0]).toMatchObject({ botId: 'b' });
     expect(watches.watchStore.hits(WATCH_ID).map(hit => ({ seq: hit.seq, turnCommitted: hit.turnCommitted, acked: hit.ackedAt !== undefined }))).toEqual([
       { seq: 1, turnCommitted: true, acked: true },
       { seq: 2, turnCommitted: true, acked: true },
@@ -662,30 +709,27 @@ describe('WatchService', () => {
     await watches.close();
   });
 
-  it('moves a data secret from missing to in_custody to in_worker, offering cloudflare_put_secret only in between', async () => {
+  it('moves a data secret from missing to in_custody to in_worker, and offers cloudflare_put_secret only in between', async () => {
     const { watches } = await connected();
     expect(watches.facts().secrets[DATA_SECRET]).toBe('missing');
     await scoped().write(credentialEntry(`source:${DATA_SECRET}`), DATA_KEY);
     await watches.credentialsChanged();
     expect(watches.facts().secrets[DATA_SECRET]).toBe('in_custody');
-    expect(watches.confirmable('b').map(spec => spec.action)).toContain(CLOUDFLARE_PUT_SECRET);
+    expect(cardsOf(watches).offer()).toMatchObject({
+      names: expect.arrayContaining([CLOUDFLARE_PUT_SECRET]), draftChoices: { [CLOUDFLARE_PUT_SECRET]: { name: [DATA_SECRET] } },
+    });
     await watches.putSecret(DATA_SECRET);
     expect(world.workerSecrets.get(DATA_SECRET)).toBe(DATA_KEY);
     expect(watches.facts().secrets[DATA_SECRET]).toBe('in_worker');
-    expect(watches.confirmable('b').map(spec => spec.action)).not.toContain(CLOUDFLARE_PUT_SECRET);
+    expect(cardsOf(watches).offer().names).not.toContain(CLOUDFLARE_PUT_SECRET);
     await watches.close();
   });
 
-  it('runs a confirmed watch card through custody and settles it with the Worker receipt', async () => {
-    const k8 = fakeK8();
-    const { watches } = await connected(k8);
+  it('writes a confirmed watch to the Worker and gives back which one it is', async () => {
+    const { watches } = await connected();
     const createdId = newWatchId('card-1');
-    const settled: unknown[] = [];
-    const start = watches.connector({ owner: () => ({ botId: 'b', turnId: 't' }), settle: async (id, outcome) => { settled.push([id, outcome]); } });
-    const card: CardStart = { id: 'card-1', action: 'watch_create', draft: { config: CONFIG } as never, deadlineAt: Date.now() + 60_000 };
-    expect(start({ ...card, action: 'unknown_action' }, new AbortController().signal)).toBe(false);
-    expect(start(card, new AbortController().signal)).toBe(true);
-    await vi.waitFor(() => expect(settled).toEqual([['card-1', { result: { watchId: createdId, version: 1, state: 'active' } }]]));
+    const outcome = await cardsOf(watches).run('card-1', 'watch_create', { config: CONFIG });
+    expect(outcome).toEqual({ kind: 'done', receipt: JSON.stringify({ watchId: createdId, version: 1, state: 'active' }) });
     expect(world.watches.get(createdId)).toMatchObject({ version: 1, state: 'active' });
     expect(watches.watchRows('b').map(row => row.id)).toEqual([createdId]);
     await watches.close();
@@ -885,7 +929,9 @@ describe('WatchService', () => {
     await first.watches.close();
     const k8 = fakeK8();
     const { watches } = await service(k8);
-    expect(watches.confirmable('b').map(spec => spec.action)).toContain(CLOUDFLARE_PUT_SECRET);
+    expect(cardsOf(watches).offer()).toMatchObject({
+      names: expect.arrayContaining([CLOUDFLARE_PUT_SECRET]), draftChoices: { [CLOUDFLARE_PUT_SECRET]: { name: [DATA_SECRET] } },
+    });
     // K8 built its offer before bind read the presence; bind asks it to rebuild.
     expect(k8.offers).toBeGreaterThan(0);
     await watches.close();
@@ -1072,6 +1118,7 @@ describe('WatchService', () => {
       openDoorbell: () => ({ addEventListener: () => {}, close: () => {} }),
       now: () => Date.parse('2026-12-04T12:00:00Z'),
     });
+    await watches.prepare({ enabledBots: () => ['b'] });
     await watches.bind(k8);
     expect(watches.view().upgradeImpact).toBeNull();
     // Valid active watch (fx-rate, daily release = 1 check/day) still projects; removed-source watch does not throw.
@@ -1145,6 +1192,7 @@ describe('WatchService', () => {
       store, dbPath: watchDbPath(), binding: await store.read(), template: TEMPLATE, catalog: pushCatalog, custody: pushCustody,
       cf: () => fakeCf, changed: () => {}, fetch: world.fetch, openDoorbell: () => ({ addEventListener: () => {}, close: () => {} }),
     });
+    await watches.prepare({ enabledBots: () => ['b'] });
     await watches.bind(k8);
     expect(watches.view().pushEndpoints).toEqual([]);
     expect(watches.view().usage.projected.pushWatchCount).toBe(1);
@@ -1247,6 +1295,7 @@ describe('WatchService', () => {
       cf: () => cfCmd, changed: () => {}, fetch: syncedFetch,
       openDoorbell: () => ({ addEventListener: () => {}, close: () => {} }),
     });
+    await watches.prepare({ enabledBots: () => ['b'] });
     await watches.bind(k8);
 
     await watches.connect(ACCOUNT);
@@ -1284,87 +1333,84 @@ describe('WatchService', () => {
     await watches.close();
   });
 
-  it('scopes contextSection(botId) and confirmable(botId) strictly to enabled Bots and their own live watch IDs', async () => {
+  it('offers a Bot only its own watches, lists only them, and nothing without Cloudflare', async () => {
     const otherId = 'b'.repeat(64);
-    const k8 = fakeK8();
-    k8.enabledBots = () => ['b', 'other'];
-    const { watches } = await connected(k8, [
+    const { watches } = await connected(fakeK8(), [
       { id: WATCH_ID, botId: 'b', version: 1, config: CONFIG, state: 'active', createdAt: 1 },
       { id: otherId, botId: 'other', version: 1, config: { ...CONFIG, title: 'Other Bot watch' }, state: 'active', createdAt: 2 },
-    ]);
+    ], { enabledBots: ['b', 'other', 'new'] });
 
-    expect(watches.contextSection('disabled')).toBeUndefined();
-    expect(watches.confirmable('disabled')).toEqual([]);
+    expect(cardsOf(watches, 'disabled').offer()).toEqual({ names: [], draftChoices: {} });
+    expect(cardsOf(watches, 'new').offer()).toEqual({ names: ['watch_create'], draftChoices: {} });
+    const own = (id: string) => ({
+      names: ['watch_create', 'watch_update', 'watch_pause', 'watch_resume', 'watch_remove'],
+      draftChoices: { watch_update: { watchId: [id] }, watch_pause: { watchId: [id] }, watch_resume: { watchId: [id] }, watch_remove: { watchId: [id] } },
+    });
+    expect(cardsOf(watches, 'b').offer()).toEqual(own(WATCH_ID));
+    expect(cardsOf(watches, 'other').offer()).toEqual(own(otherId));
 
-    const bContext = watches.contextSection('b') as { watches: { connection: string; watches: Array<{ id: string }> } };
-    expect(bContext.watches.connection).toBe('connected');
-    expect(bContext.watches.watches.map(item => item.id)).toEqual([WATCH_ID]);
-
-    const otherContext = watches.contextSection('other') as { watches: { watches: Array<{ id: string }> } };
-    expect(otherContext.watches.watches.map(item => item.id)).toEqual([otherId]);
-
-    const bPause = watches.confirmable('b').find(spec => spec.action === 'watch_pause');
-    const otherPause = watches.confirmable('other').find(spec => spec.action === 'watch_pause');
-    expect((bPause?.draft.properties as { watchId?: { enum?: string[] } })?.watchId?.enum).toEqual([WATCH_ID]);
-    expect((otherPause?.draft.properties as { watchId?: { enum?: string[] } })?.watchId?.enum).toEqual([otherId]);
+    const ask = async (assertion: string, args: object = {}) => {
+      const callers: TaskCallers = {
+        running: async () => null,
+        verify: async ({ assertion: bot }) => {
+          if (bot === 'forged') throw new HostMcpTaskAssertionError('assertion_invalid', 'forged');
+          if (bot === 'other-task') throw new HostMcpTaskAssertionError('toolset_not_offered', 'not offered');
+          return { taskId: 'task', agent: { agentId: String(bot), profileRevision: 'r' }, caller: bot === 'ended' ? null : testCaller(String(bot), 'turn') };
+        },
+      };
+      const route = lateWatchRoute();
+      const request = () => new Request(`http://127.0.0.1${WATCH_LIST_ROUTE}`, { method: 'POST', body: JSON.stringify({ assertion, arguments: args }) });
+      expect(route.matches(request())).toBe(true);
+      expect((await route.handle(request())).status).toBe(503);
+      route.bind(watches.listHandler(callers));
+      const response = await route.handle(request());
+      return { status: response.status, body: await response.json() as Record<string, unknown> };
+    };
+    expect(await ask('b')).toMatchObject({ status: 200, body: { ok: true, value: { connection: 'connected', watches: [{ id: WATCH_ID }] } } });
+    expect(await ask('other')).toMatchObject({ body: { ok: true, value: { watches: [{ id: otherId }] } } });
+    expect(await ask('disabled')).toMatchObject({ body: { ok: false, failure: { error: 'connector_off' } } });
+    expect(await ask('ended')).toMatchObject({ body: { ok: false, failure: { error: 'task_inactive' } } });
+    expect(await ask('other-task')).toMatchObject({ body: { ok: false, failure: { error: 'task_inactive' } } });
+    expect(await ask('b', { all: true })).toMatchObject({ body: { ok: false, failure: { error: 'invalid_arguments' } } });
+    expect(await ask('forged')).toEqual({ status: 401, body: { error: 'unauthorized' } });
     await watches.close();
   });
 
-  it('runs /v1/dry-run in prepareCard for pull-source proposals, persists watch_checks preview on success, and rejects on failure', async () => {
+  it('reads the source once for an open card, shows the value, and makes no watch when the source says nothing', async () => {
     const realFetch = world.fetch;
     let failDryRun = false;
+    let reads = 0;
     (world as { fetch: typeof fetch }).fetch = (async (input, init) => {
-      if (failDryRun && new URL(String(input)).pathname === '/v1/dry-run') {
-        return json({ ok: false, code: 'source_error', message: 'Upstream 503' });
+      if (new URL(String(input)).pathname === '/v1/dry-run') {
+        reads += 1;
+        if (failDryRun) return json({ ok: false, code: 'source_http_error', message: 'Upstream 503' });
       }
       return realFetch(input, init);
     }) as typeof fetch;
+    let changes = 0;
+    const { watches } = await service(fakeK8(), { changed: () => { changes += 1; } });
+    await watches.connect(ACCOUNT);
+    const cards = cardsOf(watches);
+    const draft = { config: CONFIG };
 
-    const { watches } = await connected();
-    expect(watches.needsPrepare('watch_create', { config: CONFIG } as never)).toBe(true);
-    expect(watches.needsPrepare('watch_pause', { watchId: WATCH_ID } as never)).toBe(false);
-
-    const ok = await watches.prepareCard({
-      id: 'prep-ok',
-      botId: 'b',
-      turnId: 't1',
-      threadId: 'main:b',
-      taskId: 'task-1',
-      action: { action: 'watch_create', summary: 'Create EUR/USD watch', draft: { config: CONFIG } as never },
-      createdAt: 1,
-    }, new AbortController().signal);
-    expect(ok).toEqual({ ok: true });
-    expect(watches.watchStore.watchCheckByCard('prep-ok')).toMatchObject({
-      status: 'ready',
-      preview: expect.objectContaining({ value: 1.21, satisfied: true }),
+    expect(cards.face('read-ok', 'watch_create', draft)).toEqual({
+      subject: { kind: 'watch', action: 'watch_create', watchId: newWatchId('read-ok'), config: CONFIG, source: expect.objectContaining({ unit: expect.any(String) }) },
+      undoability: 'unknown',
     });
-    expect(watches.previewCard({
-      id: 'prep-ok',
-      turnId: 't1',
-      action: { action: 'watch_create', summary: 'Create EUR/USD watch', draft: { config: CONFIG } as never },
-      state: 'pending',
-      expiresAt: 100,
-    })).toMatchObject({
-      kind: 'watch',
-      action: 'watch_create',
-      preview: expect.objectContaining({ value: 1.21, satisfied: true }),
-    });
+    const before = changes;
+    await vi.waitFor(() => expect(cards.face('read-ok', 'watch_create', draft)).toMatchObject({ subject: { preview: { value: 1.21, satisfied: true } } }));
+    expect(changes).toBeGreaterThan(before);
+    expect(await cards.run('read-ok', 'watch_create', draft)).toMatchObject({ kind: 'done' });
+    expect(reads).toBe(1);
 
     failDryRun = true;
-    const failed = await watches.prepareCard({
-      id: 'prep-fail',
-      botId: 'b',
-      turnId: 't2',
-      threadId: 'main:b',
-      taskId: 'task-2',
-      action: { action: 'watch_create', summary: 'Create failing watch', draft: { config: CONFIG } as never },
-      createdAt: 2,
-    }, new AbortController().signal);
-    expect(failed).toEqual({ ok: false, reason: 'watch_dry_run_failed:source_error' });
-    expect(watches.watchStore.watchCheckByCard('prep-fail')).toMatchObject({
-      status: 'failed',
-      errorCode: 'source_error',
-    });
+    cards.face('read-fails', 'watch_create', draft);
+    await vi.waitFor(() => expect(watches.watchStore.watchCheckByCard('read-fails')?.status).toBe('failed'));
+    expect(cards.face('read-fails', 'watch_create', draft)).not.toHaveProperty('subject.preview');
+    expect(reads).toBe(2);
+    const puts = world.events.filter(event => event.startsWith('PUT')).length;
+    expect(await cards.run('read-fails', 'watch_create', draft)).toMatchObject({ kind: 'not_done', why: expect.stringContaining('source_http_error') });
+    expect(world.events.filter(event => event.startsWith('PUT'))).toHaveLength(puts);
     await watches.close();
   });
 
@@ -1393,25 +1439,15 @@ describe('WatchService', () => {
       return realFetch(input, init);
     }) as typeof fetch;
 
-    const settled = new Map<string, unknown>();
-    const start = watches.connector({
-      owner: () => ({ botId: 'b', turnId: 't' }),
-      settle: async (id, outcome) => { settled.set(id, outcome); },
-    });
-    const makeCard = (id: string, title: string): CardStart => ({
-      id,
-      action: 'watch_create',
-      draft: { config: { ...CONFIG, title } } as never,
-      deadlineAt: Date.now() + 60_000,
-    });
-    expect(start(makeCard('card-8', 'Watch 8'), new AbortController().signal)).toBe(true);
+    const { settled, start } = runner(watches);
+    start('card-8', 'watch_create', { config: { ...CONFIG, title: 'Watch 8' } });
     await waitStarted;
-    expect(start(makeCard('card-9', 'Watch 9'), new AbortController().signal)).toBe(true);
+    start('card-9', 'watch_create', { config: { ...CONFIG, title: 'Watch 9' } });
     releaseFirstPut();
 
     await vi.waitFor(() => expect(settled.size).toBe(2));
-    expect(settled.get('card-8')).toEqual({ result: expect.objectContaining({ watchId: newWatchId('card-8'), state: 'active' }) });
-    expect(settled.get('card-9')).toEqual({ error: expect.stringMatching(/^watch_limit:/) });
+    expect(settled.get('card-8')).toMatchObject({ kind: 'done', receipt: expect.stringContaining(newWatchId('card-8')) });
+    expect(settled.get('card-9')).toEqual({ kind: 'not_done', why: 'This Bot has 8 watches already. Remove one first.' });
     expect(watches.liveWatches('b')).toHaveLength(8);
     expect(world.watches.size).toBe(8);
     await watches.close();
@@ -1511,19 +1547,16 @@ describe('WatchService', () => {
         close: () => { doorbellListeners.clear(); },
       }),
     });
+    await watches.prepare({ enabledBots: () => ['b'] });
     await watches.bind(k8);
     await watches.connect(ACCOUNT);
 
-    const settled = new Map<string, unknown>();
-    const start = watches.connector({
-      owner: () => ({ botId: 'b', turnId: 't' }),
-      settle: async (id, outcome) => { settled.set(id, outcome); },
-    });
+    const { settled, start } = runner(watches);
 
     // 1. Delayed watch_create: hit seq 1 arrives while custody PUT is still in flight.
     const createdId = newWatchId('r2-create');
     armHold(createdId, 1, 1);
-    expect(start({ id: 'r2-create', action: 'watch_create', draft: { config: CONFIG } as never, deadlineAt: Date.now() + 60_000 }, new AbortController().signal)).toBe(true);
+    start('r2-create', 'watch_create', { config: CONFIG });
     await putWaiting;
     // Allow inbox GET to run and hit the config-write gate; verify Worker is NOT acked and hit is NOT dropped yet.
     await new Promise(resolve => setTimeout(resolve, 40));
@@ -1539,7 +1572,7 @@ describe('WatchService', () => {
     // 2. Delayed watch_update: v2 hit seq 2 arrives while custody PUT is still in flight.
     armHold(createdId, 2, 2);
     const updatedConfig: WatchConfig = { ...CONFIG, title: 'EUR/USD above 1.25', condition: { op: 'gt', value: 1.25 } };
-    expect(start({ id: 'r2-update', action: 'watch_update', draft: { watchId: createdId, config: updatedConfig } as never, deadlineAt: Date.now() + 60_000 }, new AbortController().signal)).toBe(true);
+    start('r2-update', 'watch_update', { watchId: createdId, config: updatedConfig });
     await putWaiting;
     await new Promise(resolve => setTimeout(resolve, 40));
     expect(world.events).not.toContain('ack 2');
@@ -1553,39 +1586,6 @@ describe('WatchService', () => {
       { seq: 1, version: 1, disposition: 'turn', turnCommitted: true },
       { seq: 2, version: 2, disposition: 'turn', turnCommitted: true },
     ]);
-    await watches.close();
-  });
-
-  it('enforces pendingCreates reservations in validateDraft and prepareCard and releases them once the card closes (R6)', async () => {
-    const existing: Watch[] = Array.from({ length: 7 }, (_, i) => ({
-      id: String(i + 1).repeat(64).slice(0, 64),
-      botId: 'b',
-      version: 1,
-      config: { ...CONFIG, title: `Watch ${i + 1}` },
-      state: 'active',
-      createdAt: i + 1,
-    }));
-    let openCards = [{ id: 'pending-create-8', botId: 'b', action: 'watch_create', draft: { config: { ...CONFIG, title: 'Watch 8' } } }];
-    const k8 = fakeK8();
-    k8.openCards = () => openCards;
-    const { watches } = await connected(k8, existing);
-
-    // 7 live + 1 open create card => 9th proposal refuses synchronously and in prepareCard.
-    expect(watches.validateDraft('watch_create', { config: { ...CONFIG, title: 'Watch 9' } } as never, 'b')).toBe('watch_limit');
-    expect(await watches.prepareCard({
-      id: 'prep-9', botId: 'b', turnId: 't1', threadId: 'main:b', taskId: 'task-9',
-      action: { action: 'watch_create', summary: 'Create Watch 9', draft: { config: { ...CONFIG, title: 'Watch 9' } } as never },
-      createdAt: 10,
-    }, new AbortController().signal)).toEqual({ ok: false, reason: 'watch_limit' });
-
-    // Once the pending card is rejected/expired (leaves openCards), the slot is released immediately.
-    openCards = [];
-    expect(watches.validateDraft('watch_create', { config: { ...CONFIG, title: 'Watch 9' } } as never, 'b')).toBeUndefined();
-    expect(await watches.prepareCard({
-      id: 'prep-9-retry', botId: 'b', turnId: 't2', threadId: 'main:b', taskId: 'task-9b',
-      action: { action: 'watch_create', summary: 'Create Watch 9', draft: { config: { ...CONFIG, title: 'Watch 9' } } as never },
-      createdAt: 11,
-    }, new AbortController().signal)).toEqual({ ok: true });
     await watches.close();
   });
 
@@ -1636,28 +1636,26 @@ describe('WatchService', () => {
     };
 
     const watches1 = await makeSvc();
+    await watches1.prepare({ enabledBots: () => ['b'] });
     await watches1.bind(k8);
     await watches1.connect(ACCOUNT);
 
-    const settled = new Map<string, unknown>();
-    const start1 = watches1.connector({
-      owner: () => ({ botId: 'b', turnId: 't' }),
-      settle: async (id, outcome) => { settled.set(id, outcome); },
-    });
+    const { settled, start: start1 } = runner(watches1);
 
     // 1. Definite Worker refusal clears watch_pending_writes immediately (no stuck awaiting_write).
     const refusedId = newWatchId('f2-refused');
     refusePutTarget = refusedId;
-    expect(start1({ id: 'f2-refused', action: 'watch_create', draft: { config: CONFIG } as never, deadlineAt: Date.now() + 60_000 }, new AbortController().signal)).toBe(true);
+    start1('f2-refused', 'watch_create', { config: CONFIG });
     await vi.waitFor(() => expect(settled.has('f2-refused')).toBe(true));
     expect(watches1.watchStore.pendingWrite(refusedId)).toBeUndefined();
 
     // 2. Lost watch_create receipt: Worker applied watch + hit seq 1 arrives while receipt is missing.
     const createdId = newWatchId('f2-create');
     dropPutTarget = { watchId: createdId, version: 1, seq: 1 };
-    expect(start1({ id: 'f2-create', action: 'watch_create', draft: { config: CONFIG } as never, deadlineAt: Date.now() + 60_000 }, new AbortController().signal)).toBe(true);
+    start1('f2-create', 'watch_create', { config: CONFIG });
     await vi.waitFor(() => expect(settled.has('f2-create')).toBe(true));
-    expect(settled.get('f2-create')).toMatchObject({ error: expect.stringContaining('worker_unreachable') });
+    expect(settled.get('f2-refused')).toMatchObject({ kind: 'not_done' });
+    expect(settled.get('f2-create')).toEqual({ kind: 'unknown', why: 'the Worker gave no answer: worker_unreachable' });
     expect(watches1.watchStore.pendingWrite(createdId)).toMatchObject({ watchId: createdId, version: 1, targetState: 'active' });
     expect(watches1.watchStore.watch(createdId)).toBeUndefined();
 
@@ -1680,14 +1678,11 @@ describe('WatchService', () => {
     expect(watches2.watchStore.hits(createdId)[0]).toMatchObject({ seq: 1, disposition: 'turn', turnCommitted: true });
 
     // 3. Lost watch_update receipt (v1 -> v2): Worker applies v2 + fires v2 hit seq 2.
-    const start2 = watches2.connector({
-      owner: () => ({ botId: 'b', turnId: 't2' }),
-      settle: async (id, outcome) => { settled.set(id, outcome); },
-    });
+    const { settled: settled2, start: start2 } = runner(watches2);
     const updatedConfig: WatchConfig = { ...CONFIG, title: 'EUR/USD above 1.25', condition: { op: 'gt', value: 1.25 } };
     dropPutTarget = { watchId: createdId, version: 2, seq: 2 };
-    expect(start2({ id: 'f2-update', action: 'watch_update', draft: { watchId: createdId, config: updatedConfig } as never, deadlineAt: Date.now() + 60_000 }, new AbortController().signal)).toBe(true);
-    await vi.waitFor(() => expect(settled.has('f2-update')).toBe(true));
+    start2('f2-update', 'watch_update', { watchId: createdId, config: updatedConfig });
+    await vi.waitFor(() => expect(settled2.has('f2-update')).toBe(true));
     expect(watches2.watchStore.pendingWrite(createdId)).toMatchObject({ watchId: createdId, version: 2, targetState: 'active' });
 
     ringDoorbell(2);
@@ -1748,16 +1743,13 @@ describe('WatchService', () => {
       }),
     });
     watches.watchStore.applyWatchWrite(otherWatch.botId, { watchId: otherWatch.id, version: 1, config: otherWatch.config, state: 'active' }, 1);
+    await watches.prepare({ enabledBots: () => ['b'] });
     await watches.bind(k8);
     await watches.connect(ACCOUNT);
 
-    const settled = new Map<string, unknown>();
-    const start = watches.connector({
-      owner: () => ({ botId: 'b', turnId: 't' }),
-      settle: async (id, outcome) => { settled.set(id, outcome); },
-    });
+    const { settled, start } = runner(watches);
 
-    expect(start({ id: 'live-reconcile-create', action: 'watch_create', draft: { config: CONFIG } as never, deadlineAt: Date.now() + 60_000 }, new AbortController().signal)).toBe(true);
+    start('live-reconcile-create', 'watch_create', { config: CONFIG });
     await vi.waitFor(() => expect(settled.has('live-reconcile-create')).toBe(true));
     ringDoorbell(2);
 
@@ -1793,6 +1785,7 @@ describe('WatchService', () => {
     for (const row of existing) {
       watches.watchStore.applyWatchWrite(row.botId, { watchId: row.id, version: row.version, config: row.config, state: row.state }, row.createdAt);
     }
+    await watches.prepare({ enabledBots: () => ['b'] });
     await watches.bind(k8);
     await watches.connect(ACCOUNT);
 
@@ -1816,28 +1809,28 @@ describe('WatchService', () => {
       return realFetch(input, init);
     }) as typeof fetch;
 
-    const settled = new Map<string, unknown>();
-    const start = watches.connector({
-      owner: () => ({ botId: 'b', turnId: 't' }),
-      settle: async (id, outcome) => { settled.set(id, outcome); },
-    });
+    const { settled, start } = runner(watches);
 
-    // 1. Lost receipt on watch_create #8: card settled (not in openCards), yet watch_pending_writes reserves slot #8!
+    // 1. Lost receipt on watch_create #8: nobody knows yet whether it is there, so it takes slot #8.
     const w8 = newWatchId('pending-slot-8');
     dropNextPut = true;
-    expect(start({ id: 'pending-slot-8', action: 'watch_create', draft: { config: { ...CONFIG, title: 'Watch 8' } } as never, deadlineAt: Date.now() + 60_000 }, new AbortController().signal)).toBe(true);
+    start('pending-slot-8', 'watch_create', { config: { ...CONFIG, title: 'Watch 8' } });
     await vi.waitFor(() => expect(settled.has('pending-slot-8')).toBe(true));
     expect(watches.watchStore.pendingWrite(w8)).toBeDefined();
-    expect(watches.validateDraft('watch_create', { config: { ...CONFIG, title: 'Watch 9' } } as never, 'b')).toBe('watch_limit');
+    failStatus = false;
+    world.watches.delete(w8); // The Worker does not show it yet, and it can still arrive.
+    start('pending-slot-9', 'watch_create', { config: { ...CONFIG, title: 'Watch 9' } });
+    await vi.waitFor(() => expect(settled.get('pending-slot-9')).toEqual({ kind: 'not_done', why: 'This Bot has 8 watches already. Remove one first.' }));
+    expect(watches.watchStore.pendingWrite(w8)).toBeDefined();
+    world.watches.set(w8, { version: 1, state: 'active' });
 
     // 2. Lost receipt on watch_update (v1 -> v2) for w1 while /v1/status drops right after PUT:
     // setWatchState(w1, 'paused') MUST fail closed instead of clobbering watch_pending_writes or sending stale v1!
-    failStatus = false;
     await watches.refresh(); // reconcile w8 first so w1 update starts cleanly
     expect(watches.watchStore.watch(w8)).toBeDefined();
     dropNextPut = true;
     const updatedCfg: WatchConfig = { ...CONFIG, title: 'Watch 1 v2', condition: { op: 'gt', value: 1.3 } };
-    expect(start({ id: 'pending-update-w1', action: 'watch_update', draft: { watchId: w1, config: updatedCfg } as never, deadlineAt: Date.now() + 60_000 }, new AbortController().signal)).toBe(true);
+    start('pending-update-w1', 'watch_update', { watchId: w1, config: updatedCfg });
     await vi.waitFor(() => expect(settled.has('pending-update-w1')).toBe(true));
     expect(watches.watchStore.pendingWrite(w1)).toMatchObject({ watchId: w1, version: 2, targetState: 'active' });
 
@@ -1854,7 +1847,7 @@ describe('WatchService', () => {
     await watches.close();
   });
 
-  it('fails closed in guidance/validateDraft when boot /v1/status is unverified and skips redundant idle acks after restart (#469 P2)', async () => {
+  it('offers and takes nothing when boot /v1/status is unverified and skips redundant idle acks after restart (#469 P2)', async () => {
     const row: Watch = { id: WATCH_ID, botId: 'b', version: 1, config: CONFIG, state: 'active', createdAt: 1 };
     world.hit(1);
     const k8 = fakeK8();
@@ -1862,7 +1855,7 @@ describe('WatchService', () => {
     await vi.waitFor(() => expect(world.events).toContain('ack 1'));
     await watches.close();
 
-    // Restart while /v1/status is unreachable: unverified compatibility must hide active-create guidance and fail validateDraft closed.
+    // Restart while /v1/status is unreachable: nobody knows whether this app fits the Worker.
     const realFetch = world.fetch;
     let statusDown = true;
     let ackPosts = 0;
@@ -1880,15 +1873,17 @@ describe('WatchService', () => {
     });
     await restarted.prepare({ enabledBots: () => ['b'] });
     expect(restarted.connected()).toBe(false);
-    expect(restarted.guidance('b')).toBeUndefined();
-    expect(restarted.validateDraft('watch_create', { config: CONFIG } as never, 'b')).toBe('watch_unreachable');
-    expect(restarted.validateDraft(CLOUDFLARE_PUT_SECRET, { name: DATA_SECRET } as never, 'b')).toBe('watch_unreachable');
+    const cards = cardsOf(restarted);
+    expect(cards.offer().names).toEqual([]);
+    expect(cards.check('watch_create', { config: CONFIG })).toBe('The watches do not answer now. Try again later.');
+    expect(cards.check(CLOUDFLARE_PUT_SECRET, { name: DATA_SECRET })).toBe('The watches do not answer now. Try again later.');
 
     // Bring /v1/status back, bind, and confirm repeated idle drainPendingHits() sends ZERO redundant acks for already-acked seq 1!
     statusDown = false;
     await restarted.bind(k8);
     expect(restarted.connected()).toBe(true);
-    expect(restarted.guidance('b')).toContain('watch_create');
+    expect(cards.offer().names).toContain('watch_create');
+    expect(cards.check('watch_create', { config: CONFIG })).toBeNull();
     ackPosts = 0;
     restarted.drainPendingHits();
     restarted.drainPendingHits();
@@ -1944,6 +1939,7 @@ describe('WatchService', () => {
         close: () => { doorbellListeners.clear(); },
       }),
     });
+    await watches.prepare({ enabledBots: () => ['b'] });
     await watches.bind(k8);
     await watches.connect(ACCOUNT);
 
@@ -1953,9 +1949,7 @@ describe('WatchService', () => {
     await staleStatusEntered;
 
     // 2. While that earlier /v1/status is delayed, run watch_create whose custody PUT lands + loses its receipt.
-    //    (Using #watchCard directly via connector after staleRefresh yields — wait: refresh() holds #serial,
-    //     so trigger an unserialized probe via the reader's background status or release after create.)
-    // Actually trigger watch_create FIRST while an unserialized reader status probe is in flight!
+    //    refresh() holds the lock, so let it end first.
     releaseStaleStatus();
     await staleRefresh;
 
@@ -1990,13 +1984,9 @@ describe('WatchService', () => {
     watches.watchStore.clearPendingWrite(dummyId, { catalog: CATALOG, isBotActive: () => true, now: 2 });
 
     // Now watch_create runs, writes to Worker, loses its receipt -> watch_pending_writes holds createdId.
-    const settled = new Map<string, unknown>();
-    const start = watches.connector({
-      owner: () => ({ botId: 'b', turnId: 't' }),
-      settle: async (id, outcome) => { settled.set(id, outcome); },
-    });
+    const { settled, start } = runner(watches);
     dropCreatePut = true;
-    expect(start({ id: 'r1-stale-status', action: 'watch_create', draft: { config: CONFIG } as never, deadlineAt: Date.now() + 60_000 }, new AbortController().signal)).toBe(true);
+    start('r1-stale-status', 'watch_create', { config: CONFIG });
     await vi.waitFor(() => expect(settled.has('r1-stale-status')).toBe(true));
     expect(watches.watchStore.pendingWrite(createdId)).toBeDefined();
 
@@ -2026,6 +2016,7 @@ describe('WatchService', () => {
       changed: () => {}, fetch: (input, init) => world.fetch(input, init),
     });
     watches.watchStore.applyWatchWrite(row.botId, { watchId: row.id, version: 1, config: row.config, state: 'active' }, 1);
+    await watches.prepare({ enabledBots: () => ['b'] });
     await watches.bind(k8);
     await watches.connect(ACCOUNT);
 
@@ -2108,6 +2099,7 @@ describe('WatchService', () => {
       }),
     });
     watches.watchStore.applyWatchWrite(row.botId, { watchId: row.id, version: 1, config: row.config, state: 'active' }, 1);
+    await watches.prepare({ enabledBots: () => ['b'] });
     await watches.bind(k8);
     await watches.connect(ACCOUNT);
 
@@ -2226,6 +2218,7 @@ describe('WatchService', () => {
       reconcileBackoffMs: 25, changed: () => {}, fetch: (input, init) => world.fetch(input, init),
       openDoorbell: () => ({ addEventListener: () => {}, close: () => {} }),
     });
+    await watches.prepare({ enabledBots: () => ['b'] });
     await watches.bind(k8);
     await watches.connect(ACCOUNT);
     expect(watches.connected()).toBe(true);
@@ -2296,6 +2289,7 @@ describe('WatchService', () => {
       openDoorbell: () => ({ addEventListener: () => {}, close: () => {} }),
     });
     watches.watchStore.applyWatchWrite(row.botId, { watchId: row.id, version: 1, config: row.config, state: 'active' }, 1);
+    await watches.prepare({ enabledBots: () => ['b'] });
     await watches.bind(k8);
     await watches.connect(ACCOUNT);
     const current = (await store.read()) as ConnectedBinding;
@@ -2356,6 +2350,7 @@ describe('WatchService', () => {
       changed: () => {}, fetch: (input, init) => world.fetch(input, init),
       openDoorbell: () => ({ addEventListener: () => {}, close: () => {} }),
     });
+    await watches1.prepare({ enabledBots: () => ['b'] });
     await watches1.bind(k8);
     await watches1.connect(ACCOUNT);
     const binding1 = (await store.read()) as ConnectedBinding;
@@ -2468,17 +2463,10 @@ describe('WatchService', () => {
     const { watches } = await connected(k8, [row]);
     expect(watches.connected()).toBe(true);
 
-    // Worker advances to gen 2 right before prepareCard runs dryRun().
+    // Worker advances to gen 2 right before the test read of a card.
     world.generation = 2;
-    const prepared = await watches.prepareCard(
-      {
-        id: 'gk002-pull-card', turnId: 'turn-1', botId: 'b', threadId: 't-1', taskId: 'task-1',
-        action: { action: 'watch_create', summary: 'Pull watch', draft: { config: CONFIG } as never },
-        createdAt: 10,
-      },
-      new AbortController().signal,
-    );
-    expect(prepared).toEqual({ ok: false, reason: 'watch_dry_run_failed:watch_inbox_generation_mismatch' });
+    cardsOf(watches).face('gk002-pull-card', 'watch_create', { config: CONFIG });
+    await vi.waitFor(() => expect(watches.watchStore.watchCheckByCard('gk002-pull-card')).toMatchObject({ status: 'failed', errorCode: 'watch_inbox_generation_mismatch' }));
     expect(watches.connected()).toBe(false);
     expect(watches.facts().connection).toBe('upgrade_needed');
 
@@ -2519,6 +2507,7 @@ describe('WatchService', () => {
       }),
     });
     watches.watchStore.applyWatchWrite(row.botId, { watchId: row.id, version: 1, config: row.config, state: 'active' }, 1);
+    await watches.prepare({ enabledBots: () => ['b'] });
     await watches.bind(k8);
     await watches.connect(ACCOUNT);
     const firstBinding = (await store.read()) as ConnectedBinding;
@@ -2596,6 +2585,7 @@ describe('WatchService', () => {
         close: () => { doorbellListeners.clear(); },
       }),
     });
+    await watches.prepare({ enabledBots: () => ['b'] });
     await watches.bind(k8);
     await watches.connect(ACCOUNT);
     expect(watches.connected()).toBe(true);
@@ -2664,20 +2654,13 @@ describe('WatchService', () => {
     const removePromise = watches.setWatchState(WATCH_ID, 'removed');
     await entered;
 
-    // 2. While preflight is held, Worker digest mismatches and concurrent prepareCard (#dryRun, probeSeq N+1) hits watch_upgrade_needed!
+    // 2. While preflight is held, Worker digest mismatches and the test read of a card (#dryRun, probeSeq N+1) hits watch_upgrade_needed!
     // Arm the ALREADY-captured wrapper so dryRun's follow-up #refreshStatus() genuinely throws a transient error!
     world.digest = 'e'.repeat(64);
     armDryRunFollowupBlip = true;
 
-    const prepared = await watches.prepareCard(
-      {
-        id: 'gk502-001-card', turnId: 'turn-1', botId: 'b', threadId: 't-1', taskId: 'task-1',
-        action: { action: 'watch_create', summary: 'Pull watch', draft: { config: CONFIG } as never },
-        createdAt: 10,
-      },
-      new AbortController().signal,
-    );
-    expect(prepared).toEqual({ ok: false, reason: 'watch_dry_run_failed:watch_upgrade_needed' });
+    cardsOf(watches).face('gk502-001-card', 'watch_create', { config: CONFIG });
+    await vi.waitFor(() => expect(watches.watchStore.watchCheckByCard('gk502-001-card')).toMatchObject({ status: 'failed', errorCode: 'watch_upgrade_needed' }));
     expect(followupBlipped).toBe(true);
     expect(watches.facts().connection).toBe('upgrade_needed');
     expect(watches.connected()).toBe(false);
@@ -2704,6 +2687,7 @@ describe('WatchService', () => {
     watches.watchStore.applyWatchWrite('b', { watchId: WATCH_ID, version: 1, config: CONFIG, state: 'active' }, 1);
     watches.watchStore.applyWatchWrite('b', { watchId: WATCH_ID_2, version: 1, config: CONFIG_2, state: 'active' }, 2);
     watches.watchStore.applyWatchWrite('b', { watchId: WATCH_ID_3, version: 1, config: CONFIG, state: 'active' }, 3);
+    await watches.prepare({ enabledBots: () => ['b'] });
     await watches.bind(k8);
     await watches.connect(ACCOUNT);
     const current = (await store.read()) as ConnectedBinding;
@@ -2800,6 +2784,7 @@ describe('WatchService', () => {
       [{ generation: 1, seq: 1, watchId: WATCH_ID, version: 1, checkedAt: 20, asOf: 20, value: 1.3, previous: 1.1 }],
       { catalog: CATALOG, isBotActive: () => true, now: 20 },
     );
+    await watches.prepare({ enabledBots: () => ['b'] });
     await watches.bind(k8);
 
     // Disconnect clears the damaged binding AND retires abandoned pending writes from watch.sqlite!
@@ -2858,18 +2843,15 @@ describe('WatchService', () => {
     await watches.close();
   });
 
-  it('settles checking watch_checks row promptly on prepareCard signal abort and ignores late dry-run completion (#502 GK-005)', async () => {
-    const k8 = fakeK8();
+  it('lets a run read the source itself while the read for its card still waits, and then ignores the late answer', async () => {
     const realFetch = world.fetch;
-    let holdDryRun = false;
+    let holdDryRun = true;
     let dryRunEntered!: () => void;
     let releaseDryRun!: () => void;
     const entered = new Promise<void>(resolve => { dryRunEntered = resolve; });
     const gate = new Promise<void>(resolve => { releaseDryRun = resolve; });
-
     (world as { fetch: typeof fetch }).fetch = (async (input, init) => {
-      const url = new URL(String(input));
-      if (url.pathname === '/v1/dry-run' && holdDryRun) {
+      if (new URL(String(input)).pathname === '/v1/dry-run' && holdDryRun) {
         holdDryRun = false;
         const res = await realFetch(input, init);
         dryRunEntered();
@@ -2878,42 +2860,128 @@ describe('WatchService', () => {
       }
       return realFetch(input, init);
     }) as typeof fetch;
-
-    const { watches } = await connected(k8);
-    expect(watches.connected()).toBe(true);
-
-    holdDryRun = true;
-    const abortController = new AbortController();
-    const prepPromise = watches.prepareCard(
-      {
-        id: 'gk502-005-card', turnId: 'turn-1', botId: 'b', threadId: 't-1', taskId: 'task-1',
-        action: { action: 'watch_create', summary: 'Pull watch', draft: { config: CONFIG } as never },
-        createdAt: 10,
-      },
-      abortController.signal,
-    );
+    const { watches } = await connected();
+    const cards = cardsOf(watches);
+    cards.face('late-read', 'watch_create', { config: CONFIG });
     await entered;
-    // While dry-run is in flight, watch_checks is 'checking' and Switch Export is blocked.
-    expect(watches.watchStore.watchCheck('gk502-005-card')?.status).toBe('checking');
+    expect(watches.watchStore.watchCheck('late-read')?.status).toBe('checking');
     expect(watches.switchExportRefusal()).toContain('pending watch dry-run checks');
 
-    // Abort BEFORE releasing the slow HTTP dry-run fetch -> row MUST settle to 'failed' immediately!
-    abortController.abort();
-    expect(watches.watchStore.watchCheck('gk502-005-card')).toMatchObject({
-      status: 'failed',
-      errorCode: 'watch_dry_run_aborted',
-    });
-    expect(watches.watchStore.watchChecks('checking')).toEqual([]);
-    expect(watches.switchExportRefusal()).toBeUndefined();
-
-    // Release the late successful HTTP response -> MUST NOT overwrite the already-settled 'failed' row!
+    expect(await cards.run('late-read', 'watch_create', { config: CONFIG })).toMatchObject({ kind: 'done' });
     releaseDryRun();
-    const result = await prepPromise;
-    expect(result).toEqual({ ok: false, reason: 'watch_dry_run_failed:watch_dry_run_aborted' });
-    expect(watches.watchStore.watchCheck('gk502-005-card')).toMatchObject({
-      status: 'failed',
-      errorCode: 'watch_dry_run_aborted',
-    });
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(watches.watchStore.watchCheck('late-read')).toMatchObject({ status: 'applied', botId: 'b' });
+    await watches.close();
+  });
+
+  it('finds a change that arrived without an answer, and never sends it again', async () => {
+    const realFetch = world.fetch;
+    let drop = true;
+    (world as { fetch: typeof fetch }).fetch = (async (input, init) => {
+      const response = await realFetch(input, init);
+      if (drop && init?.method === 'PUT') { drop = false; throw new TypeError('socket hang up'); }
+      return response;
+    }) as typeof fetch;
+    const { watches } = await connected();
+    const cards = cardsOf(watches);
+    expect(await cards.run('lost', 'watch_create', { config: CONFIG })).toMatchObject({ kind: 'unknown' });
+    const found = { kind: 'done', receipt: JSON.stringify({ watchId: newWatchId('lost'), version: 1, state: 'active' }) };
+    expect(await cards.find('lost', 'watch_create')).toEqual(found);
+    expect(world.events.filter(event => event.startsWith('PUT'))).toHaveLength(1);
+    await watches.close();
+
+    // The same after a restart.
+    const { watches: restarted } = await service();
+    expect(await cardsOf(restarted).find('lost', 'watch_create')).toEqual(found);
+    await restarted.close();
+  });
+
+  it('says that a change did not happen only when it cannot arrive any more', async () => {
+    const realFetch = world.fetch;
+    let offline = false;
+    let drop = true;
+    (world as { fetch: typeof fetch }).fetch = (async (input, init) => {
+      if (offline) throw new TypeError('offline');
+      if (drop && init?.method === 'PUT') { drop = false; throw new TypeError('socket hang up'); }
+      return realFetch(input, init);
+    }) as typeof fetch;
+    let now = 1_764_850_000_000;
+    const { watches } = await connected(fakeK8(), [{ id: WATCH_ID, botId: 'b', version: 1, config: CONFIG, state: 'active', createdAt: 1 }], { now: () => now });
+    world.watches.set(WATCH_ID, { version: 1, state: 'active' });
+    drop = true;
+    const cards = cardsOf(watches);
+    expect(await cards.run('nowhere', 'watch_pause', { watchId: WATCH_ID })).toMatchObject({ kind: 'unknown' });
+    expect(await cards.find('nowhere', 'watch_pause')).toMatchObject({ kind: 'unknown' });
+    // Until then nobody else changes the watch, so a later look still compares the right thing.
+    await expect(watches.setWatchState(WATCH_ID, 'removed')).rejects.toMatchObject({ code: 'watch_unreachable' });
+
+    now += WRITE_ARRIVES_MS;
+    offline = true;
+    expect(await cards.find('nowhere', 'watch_pause')).toMatchObject({ kind: 'unknown' });
+    offline = false;
+    expect(await cards.find('nowhere', 'watch_pause')).toEqual({ kind: 'not_done', why: 'The watch was not changed.' });
+    expect(watches.watchStore.watch(WATCH_ID)?.state).toBe('active');
+    await watches.close();
+  });
+
+  it('does not say what became of a change when Cloudflare was disconnected before the answer', async () => {
+    const realFetch = world.fetch;
+    let drop = true;
+    (world as { fetch: typeof fetch }).fetch = (async (input, init) => {
+      if (drop && init?.method === 'PUT') { drop = false; throw new TypeError('socket hang up'); }
+      return realFetch(input, init);
+    }) as typeof fetch;
+    const { watches } = await connected();
+    const cards = cardsOf(watches);
+    expect(await cards.run('cut', 'watch_create', { config: CONFIG })).toMatchObject({ kind: 'unknown' });
+    await watches.disconnect();
+    expect(await cards.find('cut', 'watch_create')).toMatchObject({ kind: 'unknown' });
+    await watches.close();
+  });
+
+  it('sends nothing for a card that was stopped while it waited for its turn', async () => {
+    const realFetch = world.fetch;
+    let release!: () => void;
+    let started!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const entered = new Promise<void>(resolve => { started = resolve; });
+    let hold = true;
+    (world as { fetch: typeof fetch }).fetch = (async (input, init) => {
+      if (hold && init?.method === 'PUT') { hold = false; started(); await gate; }
+      return realFetch(input, init);
+    }) as typeof fetch;
+    const { watches } = await connected();
+    const cards = cardsOf(watches);
+    const first = cards.run('first', 'watch_create', { config: CONFIG });
+    await entered;
+    const stop = new AbortController();
+    const second = cards.run('second', 'watch_create', { config: CONFIG }, stop.signal);
+    stop.abort();
+    const found = cards.find('second', 'watch_create');
+    release();
+    expect(await first).toMatchObject({ kind: 'done' });
+    expect(await second).toMatchObject({ kind: 'not_done' });
+    expect(await found).toMatchObject({ kind: 'not_done' });
+    expect(world.events.filter(event => event.startsWith('PUT'))).toEqual([`PUT watch ${newWatchId('first')}`]);
+    await watches.close();
+  });
+
+  it('knows that a data key arrived only from its own record, and tells no answer of Cloudflare', async () => {
+    const { watches } = await connected();
+    await scoped().write(credentialEntry(`source:${DATA_SECRET}`), DATA_KEY);
+    await watches.credentialsChanged();
+    const cards = cardsOf(watches);
+    const draft = { name: DATA_SECRET };
+    expect(cards.check(CLOUDFLARE_PUT_SECRET, draft)).toBeNull();
+    world.onPutSecret = () => { throw new CloudflareCustodyError('cloudflare_api_error', `cf said: ${DATA_KEY}`); };
+    const lost = await cards.run('key', CLOUDFLARE_PUT_SECRET, draft);
+    expect(lost).toEqual({ kind: 'unknown', why: 'Cloudflare gave no clear answer: cloudflare_api_error' });
+    expect(await cards.find('key', CLOUDFLARE_PUT_SECRET, draft)).toMatchObject({ kind: 'unknown' });
+
+    world.onPutSecret = undefined;
+    expect(await cards.run('key-2', CLOUDFLARE_PUT_SECRET, draft)).toEqual({ kind: 'done', receipt: JSON.stringify(draft) });
+    expect(await cards.find('key-2', CLOUDFLARE_PUT_SECRET, draft)).toMatchObject({ kind: 'done' });
+    expect(cards.check(CLOUDFLARE_PUT_SECRET, draft)).toMatch(/^watch_secret_missing/);
     await watches.close();
   });
 
@@ -2955,6 +3023,7 @@ describe('WatchService', () => {
       }),
     });
     watches.watchStore.applyWatchWrite(row.botId, { watchId: row.id, version: 1, config: row.config, state: 'active' }, 1);
+    await watches.prepare({ enabledBots: () => ['b'] });
     await watches.bind(k8);
     await watches.connect(ACCOUNT);
 
@@ -3045,6 +3114,7 @@ describe('WatchService', () => {
       }),
     });
     watches.watchStore.applyWatchWrite(row.botId, { watchId: row.id, version: 1, config: row.config, state: 'active' }, 1);
+    await watches.prepare({ enabledBots: () => ['b'] });
     await watches.bind(k8);
     await watches.connect(ACCOUNT);
 
