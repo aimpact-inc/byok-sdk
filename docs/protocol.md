@@ -1729,9 +1729,8 @@ SHA-256 of the ciphertext. The AAD holds `v`, the scope, the chain head, the
 sender, the binding, `paddedLength` and `contentMac`, so the signature covers
 every field of the member. Each receiver, a device or a client member, verifies
 it with the key that its own verified chain holds for `sender`, before it uses
-the scope key. `openSealedContent` takes that key as `senderSigningPublicJwk`
-and asks for the scope key through a function that it calls after the
-signature. A sealed blob inside the content has no signature of its own: the
+the scope key. `Opener.verify` takes that key and checks the signature, and
+only its result has the `open` that takes the scope key. A sealed blob inside the content has no signature of its own: the
 signed content names the SHA-256 of the blob's ciphertext. The Host checks the
 form of `sig` only.
 

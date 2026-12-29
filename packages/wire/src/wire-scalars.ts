@@ -9,6 +9,9 @@
  * with `digest.ts` and `time.ts`.
  */
 
+/** Padded frames of a sealed content above this length travel as a ciphertext blob (#654 §8.6). */
+export const SEALED_INLINE_MAX_PADDED_LENGTH = 256 * 1024;
+
 /** Wire syntax for a SHA-256 content digest: `sha256:<64 lowercase hex>`. */
 export const WIRE_CONTENT_HASH_PATTERN = /^sha256:[0-9a-f]{64}$/;
 

@@ -5,9 +5,8 @@
  */
 import type { TenantId } from '@byok-sdk/kernel';
 import type { SealableMessageType } from '@byok-sdk/wire/internal';
-import { type SealedContent, sealContent } from '@byok-sdk/wire/sealed-payload';
 import type { CloudHarness, PairedDevice } from './harness';
-import { corpusScopeKey, sealSigner } from '../../../../../wire/src/__tests__/support/seal-signer';
+import { corpusScopeKey, sealSigner, sealParts, type ContentParts } from '../../../../../wire/src/__tests__/support/seal-signer';
 
 const SIGNER = await sealSigner();
 
@@ -28,8 +27,8 @@ export interface SealedInput {
 }
 
 /** One `task-input` member of `type`, sealed now. */
-export async function sealInput(input: SealedInput): Promise<SealedContent> {
-  return sealContent({
+export async function sealInput(input: SealedInput): Promise<ContentParts> {
+  return sealParts({
     scopeKey: SCOPE_KEY,
     scope: { id: SEALING.scopeId, epoch: SEALING.epoch },
     chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
@@ -58,8 +57,8 @@ export interface TemplateInput {
 }
 
 /** One routine template (#654 E3d), sealed now: family `routine.template`, no device. */
-export async function sealTemplate(input: TemplateInput): Promise<SealedContent> {
-  return sealContent({
+export async function sealTemplate(input: TemplateInput): Promise<ContentParts> {
+  return sealParts({
     scopeKey: SCOPE_KEY,
     scope: { id: SEALING.scopeId, epoch: SEALING.epoch },
     chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
@@ -81,7 +80,7 @@ export async function sealTemplate(input: TemplateInput): Promise<SealedContent>
 }
 
 /** The inline wire member of `content`, which {@link sealInput} sealed. */
-export function inlineMember(content: SealedContent) {
+export function inlineMember(content: ContentParts) {
   return { ...content.header, category: 'task-input' as const, ciphertext: Buffer.from(content.ciphertext).toString('base64url') };
 }
 
@@ -93,7 +92,7 @@ export interface CiphertextRef {
 }
 
 /** The by-reference wire member of `content`, which {@link sealInput} sealed. */
-export function referenceMember(content: SealedContent, ref: CiphertextRef) {
+export function referenceMember(content: ContentParts, ref: CiphertextRef) {
   return { ...content.header, category: 'task-input' as const, ciphertextRef: ref };
 }
 

@@ -161,7 +161,7 @@ export async function sealBlobWithRandomness(input: SealBlobInput, randomness: S
 }
 
 export interface OpenSealedBlobInput {
-  /** The outer header that `openSealedContent` authenticated. */
+  /** The outer header that `Opener.verify` authenticated. */
   readonly header: SealedContentHeaderV2;
   /** The binding the outer content opened under. */
   readonly binding: SealedBinding;

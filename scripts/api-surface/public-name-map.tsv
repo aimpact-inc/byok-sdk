@@ -2658,8 +2658,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	RuntimeUnavailableCause	type	wire	byok_wire::v9::common::RuntimeUnavailableCause	all	-	new shape	open	-	-	extra needs_user_consent; no Unrecognized variant, a separate RuntimeUnavailableCauseReading holds the raw token
 @byok-sdk/wire	RuntimeUnavailableEntry	type	wire	byok_wire::v9::conn::UnavailableHarness	all	-	new shape	open	-	-	id, cause and retryable match, but cause has the extra known token needs_user_consent, which Rust reads as Unrecognized
 @byok-sdk/wire	RuntimeVersionPolicyProjection	type	wire	byok_wire::v9::conn::VersionPolicy	all	-	new shape	done	packages/wire/src/messages-conn.ts#RuntimeVersionPolicyProjection	-	state allow or block, and minimumVersion; plain string for MinimumVersion
-@byok-sdk/wire	SEALED_INLINE_MAX_PADDED_LENGTH	const	wire	-	-	-	TypeScript only	-	-	-	Sealer::seal picks the inline or the blob form in Rust. A caller of sealContent does that here.
-@byok-sdk/wire	SEALED_PAYLOAD_MAX_CONTENT_LENGTH	const	wire	-	-	-	TypeScript only	-	-	-	Sealer::seal and Opener know this limit in Rust. A caller of sealContent and openSealedContent passes it here.
+@byok-sdk/wire	SEALED_INLINE_MAX_PADDED_LENGTH	const	wire	-	-	-	TypeScript only	-	-	-	Sealer picks the form. The device journal sizes its record floor from this limit.
+@byok-sdk/wire	SEALED_PAYLOAD_MAX_CONTENT_LENGTH	const	wire	-	-	-	TypeScript only	-	-	-	The max_bytes that byok_device gives to Sealer::seal and Verified::open. A client member needs the same limit.
 @byok-sdk/wire	SKILL_SELECTION_CAPABILITY	const	device	byok_device::skills::SKILL_SELECTION_CAPABILITY	all	-	rename	-	-	-	proof: both equal "skill-selection"
 @byok-sdk/wire	SealedPayloadCategory	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	SealingPublicJwkSchema	const	wire	byok_wire::provider_secret::SealingKeyClaim	all	-	new shape	open	-	-	only the public JWK; Rust SealingKeyClaim has epoch, key, a key_id check and canonical JSON (SealingKeyClaimV1 is nearer)
@@ -2714,7 +2714,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	parseMessage	function	wire	byok_wire::v9::Envelope::typed	all	-	new shape	open	-	-	Validates a whole unknown envelope; Rust typed() reads the Payload of an envelope that is already decoded
 @byok-sdk/wire	redactSecrets	function	wire	byok_wire::v9::FailureReason::new	all	-	new shape	open	-	aiphabee	Only redacts; FailureReason::new also cuts to 2048 bytes (TS boundFailureReason), and there is no FailureReason type
 @byok-sdk/wire	requiredReceiverCapabilities	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	sealedAgentMessageMaxContentLength	function	wire	-	-	-	TypeScript only	-	-	-	Sealer::seal and Opener know this limit in Rust. A caller of sealContent and openSealedContent passes it here.
+@byok-sdk/wire	sealedAgentMessageMaxContentLength	function	wire	-	-	-	TypeScript only	-	-	-	The limit of a sealed Agent message from the maxBytes of the task. A client member needs the same limit.
 @byok-sdk/wire	taskAssertionSigningInput	function	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire	validateResultOutcome	function	wire	byok_wire::v9::ResultContract::admit	all	-	new shape	open	-	-	A function on contract, schema and outcome; Rust admits a document on a ResultContract and returns the mismatches.
 @byok-sdk/wire/agent-memory	AgentMemoryError	class	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
@@ -2816,7 +2816,10 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire/sealed-payload	MemberKeyStore	interface	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire/sealed-payload	MemberKeys	class	wire	byok_wire::member::MemberKeys	all	-	new shape	done	packages/wire/src/__tests__/member-key-record.test.ts#MemberKeys	-	generate, id, bundle, signer, kem and nextKem. The private keys are WebCrypto keys that are not extractable, so there is no to_record: a device makes the record text first with generateMemberKeyRecord.
 @byok-sdk/wire/sealed-payload	MemberSigner	interface	wire	-	-	-	internal	-	-	-	-
+@byok-sdk/wire/sealed-payload	Opener	class	wire	byok_wire::sealed::Opener	all	-	new shape	done	packages/wire/src/__tests__/sealed-payload.test.ts#Opener	-	scopeId, minEpoch and binding, then verify, with the checks of Rust in the same order. A refusal is a value.
+@byok-sdk/wire/sealed-payload	OpenerParts	interface	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire/sealed-payload	PairingVerification	class	wire	byok_wire::member::PairingVerification	all	-	new shape	done	packages/wire/src/__tests__/pairing-verification.test.ts#PairingVerification	-	generate, fromInput, toInput and the four MAC methods. secretText and fromSecretText are TypeScript only: a device stores the secret without the pairing code.
+@byok-sdk/wire/sealed-payload	PendingUpload	class	wire	byok_wire::sealed::PendingUpload	all	-	new shape	done	packages/wire/src/__tests__/sealed-payload.test.ts#Sealer	-	ciphertext and finish, which names the blob. The hash and the size come from the sealed bytes. Exported as a type. finish does not consume it, and the caller can write to ciphertext.
 @byok-sdk/wire/sealed-payload	ScopeEpoch	interface	wire	byok_wire::sealed::ScopeEpoch	all	-	new shape	done	packages/wire/src/sealed-payload/scope-key.ts#ScopeEpoch	-	tenantId, scopeId and epoch
 @byok-sdk/wire/sealed-payload	ScopeKey	class	wire	byok_wire::sealed::ScopeKey	all	-	new shape	done	packages/wire/src/__tests__/sealed-payload.test.ts#ScopeKey	-	generate, id and wrap. copy and wipe are TypeScript only, because JavaScript has no clone and no drop.
 @byok-sdk/wire/sealed-payload	ScopeKeyPackage	interface	wire	byok_wire::sealed::ScopeKeyPackage	all	-	new shape	done	packages/wire/src/sealed-payload/scope-key.ts#ScopeKeyPackage	-	The signed package as it is on the wire, so its fields are read directly
@@ -2824,10 +2827,13 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire/sealed-payload	ScopePolicy	interface	wire	byok_wire::member::ScopePolicy	all	-	new shape	done	packages/wire/src/sealed-payload/member-chain-walk.ts#ScopePolicy	-	categories, members and seq
 @byok-sdk/wire/sealed-payload	SealedBinding	interface	wire	byok_wire::sealed::Binding	all	-	new shape	done	packages/wire/src/sealed-payload/sealed-content.ts#SealedBinding	-	The same fields. target is deviceId and notAfter.
 @byok-sdk/wire/sealed-payload	SealedCategory	type	wire	byok_wire::v9::sealed::SealedCategory	all	-	rename	-	-	-	proof: same 4 variants (task-input/task-output/agent-message/memory-projection)
-@byok-sdk/wire/sealed-payload	SealedContent	interface	wire	byok_wire::sealed::SealedContent	all	-	new shape	open	-	-	Header and ciphertext; Rust is Inline(SealedFields) or Blob(PendingUpload). A caller picks the form with SEALED_INLINE_MAX_PADDED_LENGTH.
+@byok-sdk/wire/sealed-payload	SealedContent	type	wire	byok_wire::sealed::SealedContent	all	-	new shape	done	packages/wire/src/sealed-payload/sealed-content.ts#SealedContent	-	A kind with the fields or the upload, as an object
 @byok-sdk/wire/sealed-payload	SealedContentHeaderV2	type	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire/sealed-payload	SealedContentHeaderV2Schema	const	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire/sealed-payload	SealedContentOpenFailure	type	wire	-	-	-	internal	-	-	-	-
+@byok-sdk/wire/sealed-payload	Sealer	class	wire	byok_wire::sealed::Sealer	all	-	new shape	done	packages/wire/src/__tests__/sealed-payload.test.ts#Sealer	-	seal picks the inline or the blob form. seal_blob has no TypeScript caller, so sealed-blob.ts stays internal.
+@byok-sdk/wire/sealed-payload	SealerParts	interface	wire	-	-	-	internal	-	-	-	-
+@byok-sdk/wire/sealed-payload	Verified	class	wire	byok_wire::sealed::Verified	all	-	new shape	done	packages/wire/src/__tests__/sealed-payload.test.ts#Opener	-	header and open. Only Opener.verify makes one, so a caller reads a scope key after the signature verified. Exported as a type. open does not consume it. verify also checks the hash and the size of a reference, which Rust leaves to SealedFields and the download.
 @byok-sdk/wire/sealed-payload	beginMemberKemRotation	function	wire	byok_wire::member::MemberKeys::begin_kem_rotation	all	-	new shape	done	packages/wire/src/__tests__/member-key-record.test.ts#beginMemberKemRotation	-	Same rule on the record text, because an opened key is not extractable
 @byok-sdk/wire/sealed-payload	deriveMemberId	function	wire	byok_wire::member::MemberId::of	all	-	new shape	done	packages/wire/src/sealed-payload/member-chain.ts#deriveMemberId	-	The id of a signing key. Asynchronous, because WebCrypto hashes.
 @byok-sdk/wire/sealed-payload	finishMemberKemRotation	function	wire	byok_wire::member::MemberKeys::finish_kem_rotation	all	-	new shape	done	packages/wire/src/__tests__/member-key-record.test.ts#finishMemberKemRotation	-	Same rule on the record text. Returns undefined for another epoch.
@@ -2835,9 +2841,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire/sealed-payload	memberApprovalCode	function	wire	byok_wire::member::approval_code	all	-	new shape	done	packages/wire/src/sealed-payload/member-fingerprint.ts#memberApprovalCode	-	Same inputs (tenant, two signing keys), the same 50 digits in either order, and it refuses the same member twice
 @byok-sdk/wire/sealed-payload	openMemberKeyRecord	function	wire	byok_wire::member::MemberKeys::from_record	all	-	new shape	done	packages/wire/src/__tests__/member-key-record.test.ts#openMemberKeyRecord	-	Gives MemberKeys, or undefined where Rust gives an error. A KEM key equal to the signing key fails at bundle() and not here.
 @byok-sdk/wire/sealed-payload	openScopeKeyPackage	function	wire	byok_wire::sealed::ScopeKeyPackage::open	all	-	new shape	done	packages/wire/src/__tests__/sealed-payload.test.ts#openScopeKeyPackage	-	Same checks in the same order, with the parse that from_json does. The failure is a value.
-@byok-sdk/wire/sealed-payload	openSealedContent	function	wire	byok_wire::sealed::Opener	all	-	new shape	open	-	-	One function call; Rust Opener holds binding, min_epoch, scope_id and verify and opens many.
 @byok-sdk/wire/sealed-payload	parseMemberBundle	function	wire	byok_wire::member::MemberBundle::from_json	all	-	new shape	done	packages/wire/src/sealed-payload/member-bundle.ts#parseMemberBundle	-	Same checks. Takes a parsed value and returns undefined where Rust gives MemberError.
-@byok-sdk/wire/sealed-payload	sealContent	function	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/worker	CopyPiRuntimeAssetsOptions	interface	worker	-	-	-	TypeScript only	-	-	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/worker	CopySdkNativeAssetsOptions	interface	worker	-	-	-	TypeScript only	-	-	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/worker	ManagedRuntimeId	type	worker	-	-	-	internal	-	-	-	-
@@ -3890,18 +3894,15 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	enum	wire	byok_wire::provider_secret::ProvisioningError	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::provider_secret::ProvisioningHeader	all	-	Rust only	-	-	-	#3609
 -	-	struct	wire	byok_wire::provider_secret::ProvisioningRequest	all	-	Rust only	-	-	-	#3609
--	-	struct	wire	byok_wire::sealed::BlobSeal	all	-	Rust only	-	-	-	#3609
+-	-	struct	wire	byok_wire::sealed::BlobSeal	all	-	Rust only	-	-	-	No TypeScript caller seals a blob inside a content, so sealed-blob.ts is internal.
 -	-	enum	wire	byok_wire::sealed::IdentityValue	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::sealed::OpenError	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::sealed::Opened	all	-	Rust only	-	-	-	#3609
+-	-	struct	wire	byok_wire::sealed::Opened	all	-	Rust only	-	-	-	Verified.open gives the plaintext and the signed header. open_blob has no TypeScript caller.
 -	-	enum	wire	byok_wire::sealed::PackageError	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::sealed::PendingUpload	all	-	Rust only	-	-	-	#3609
 -	-	enum	wire	byok_wire::sealed::SealError	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::sealed::SealedBlob	all	-	Rust only	-	-	-	#3609
--	-	enum	wire	byok_wire::sealed::SealedDirection	all	-	Rust only	-	-	-	#3609
--	-	struct	wire	byok_wire::sealed::Sealer	all	-	Rust only	-	-	-	#3609
+-	-	struct	wire	byok_wire::sealed::SealedBlob	all	-	Rust only	-	-	-	No TypeScript caller seals a blob inside a content, so sealed-blob.ts is internal.
+-	-	enum	wire	byok_wire::sealed::SealedDirection	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::sealed::Target	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::sealed::Verified	all	-	Rust only	-	-	-	#3609
 -	-	trait	wire	byok_wire::v9::Check	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::Checked	all	-	Rust only	-	-	-	language
 -	-	type_alias	wire	byok_wire::v9::Count	all	-	Rust only	-	-	-	language

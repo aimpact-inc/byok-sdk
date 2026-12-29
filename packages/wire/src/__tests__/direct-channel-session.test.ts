@@ -116,7 +116,10 @@ describe('direct-channel sessions and negative controls', () => {
   });
 
   it('activates only for a registered session, and closes for every other result', async () => {
-    for (const result of [{ status: 'refused' }, { status: 'registering' }, {}, Promise.resolve({ status: 'refused' }), Promise.resolve({ status: 'registered' })]) {
+    for (const result of [
+      { status: 'refused' }, { status: 'registering' }, { status: 'revoked', revokedAtMs: -1 }, {}, null, undefined,
+      Promise.resolve({ status: 'refused' }), Promise.resolve({ status: 'registered' }),
+    ]) {
       const { host, clientConfirm } = await setupAwaitingConfirm();
       await host.receiveConfirm(clientConfirm);
       await expectDirectChannelError('not registered', () => host.activate(result as dc.FenceResult), 'handshake_rejected');

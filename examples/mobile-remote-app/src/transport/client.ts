@@ -2,6 +2,7 @@ import {
   type PairedHost,
   PendingPairing,
   PhoneKeys,
+  type PhoneKeyRecord,
   PhoneSession,
   QrPayload,
   isDirectChannelError,
@@ -310,14 +311,14 @@ export function createMobileTransport(options: MobileTransportOptions = {}): Mob
     async pairWithQr(qrText: string, phoneLabel: string): Promise<PairedHost> {
       const trimmed = qrText.trim();
       const qr = await QrPayload.decode(trimmed);
-      const cleanLabel = phoneLabel.trim().slice(0, 64) || "Mobile Remote";
-
-      // Fresh phone static keypair per pairing; NOT written to Keychain until Host confirmation verifies.
-      const phoneKeyRecord = await PhoneKeys.generateRecord();
-      const phoneKeys = await PhoneKeys.open(phoneKeyRecord);
+      let phoneKeyRecord: PhoneKeyRecord;
       let parsedHost: ReturnType<typeof parseSecureHostUrl>;
       let started: Awaited<ReturnType<typeof PendingPairing.start>>;
       try {
+        const cleanLabel = phoneLabel.trim().slice(0, 64) || "Mobile Remote";
+        // Fresh phone static keypair per pairing; NOT written to Keychain until Host confirmation verifies.
+        phoneKeyRecord = await PhoneKeys.generateRecord();
+        const phoneKeys = await PhoneKeys.open(phoneKeyRecord);
         parsedHost = parseSecureHostUrl(qr.hostUrl);
         started = await PendingPairing.start(qr, phoneKeys, cleanLabel, now());
       } finally {

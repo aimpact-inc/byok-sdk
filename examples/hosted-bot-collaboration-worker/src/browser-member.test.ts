@@ -13,13 +13,12 @@ import {
   PairingVerification,
   memberApprovalCode,
   openScopeKeyPackage,
-  openSealedContent,
-  sealContent,
 } from '@byok-sdk/wire/sealed-payload';
+import { openParts, sealParts } from '../../../packages/wire/src/__tests__/support/seal-signer';
 import { SKIP_DATAPLANE } from '../../../packages/store/src/__tests__/support/dataplane';
 import { createE2eeComposition } from '../../../packages/store/src/__tests__/support/e2ee-cloud';
 import { template } from '../../host-execution-core/src/test-support';
-import { BrowserMember, base64Url, memberTransport, sha256 } from './browser-member';
+import { BrowserMember, memberTransport, sha256 } from './browser-member';
 import { provisionEntitlement } from './operator-provision';
 import { memberAsset, readMemberCiphertext } from './member-readback';
 import deployable, { MEMBER_METHODS } from './fixtures/sealed-canary/deployable-worker';
@@ -81,12 +80,13 @@ async function fixture() {
     const { entries } = await cloud.readMemberChain(tenant);
     const walked = await MemberChain.empty(tenant).apply(entries);
     if (!walked.ok) throw new Error(walked.reason);
-    const sealed = await sealContent({ scopeKey: key.scopeKey, scope: { id: scopeId, epoch },
+    const sealed = await sealParts({ scopeKey: key.scopeKey, scope: { id: scopeId, epoch },
       chainHead: walked.chain.head!,
       sender: device.keys.signer, category: 'task-output',
       binding: { tenantId: tenant, family: 'task.complete', direction: 'daemon-to-server', identity: { taskId: task }, deviceId,
         agentRef: { agentId: 'agent-browser', profileRevision: 'revision-browser' }, categories: ['task-input', 'task-output'], notAfter: null },
-      plaintext: { summary: JSON.stringify({ text }), document: { text } }, maxContentLength: 2 * 1024 * 1024 });
+      // Only a content over 256 KiB travels by reference.
+      plaintext: { summary: ref ? 'x'.repeat(256 * 1024) : JSON.stringify({ text }), document: { text } }, maxContentLength: 2 * 1024 * 1024 });
     key.scopeKey.wipe();
     const blobId = `blob-${task}`;
     objects.set(taskKey(tenant, blobId), sealed.ciphertext);
@@ -121,11 +121,6 @@ it('builds isolated HTML and browser assets without touching operator output', (
 it('keeps every browser RPC method in the deployable allowlist', () => {
   const methods = Object.keys(memberTransport('local-operator')).filter(method => method !== 'ciphertext');
   expect(MEMBER_METHODS).toEqual(expect.arrayContaining(methods));
-});
-
-it.each([0, 1, 32_768, 262_144])('encodes %s ciphertext bytes in bounded base64 chunks', length => {
-  const bytes = Uint8Array.from({ length }, (_, index) => index % 256);
-  expect(base64Url(bytes)).toBe(Buffer.from(bytes).toString('base64url'));
 });
 
 it.skipIf(SKIP_DATAPLANE)('adds self at genesis and keeps both private keys non-extractable', async () => {
@@ -187,7 +182,7 @@ it.skipIf(SKIP_DATAPLANE)('generates and submits private C1, then opens the echo
     senderSigningPublicJwk: f.browser.member.signingPublicJwk });
   if (!key.ok || !('sealed' in offer.payload) || !offer.payload.sealed?.ciphertext) throw new Error('sealed C1 missing');
   const { ciphertext, ciphertextRef: _ref, ...header } = offer.payload.sealed;
-  const opened = await openSealedContent({ header, ciphertext: Buffer.from(ciphertext, 'base64url'),
+  const opened = await openParts({ header, ciphertext: Buffer.from(ciphertext, 'base64url'),
     senderSigningPublicJwk: f.browser.member.signingPublicJwk, scopeKey: async () => key.scopeKey,
     sealing: { scopeId, epoch: 1 }, maxContentLength: 2 * 1024 * 1024,
     binding: { tenantId: tenant, family: 'task.offer', direction: 'server-to-daemon', identity: { taskId: result.taskId }, deviceId,

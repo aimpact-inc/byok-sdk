@@ -8,7 +8,7 @@ import {
   routineTemplateBinding,
 } from '@byok-sdk/host';
 import { hash } from '@byok-sdk/kernel';
-import { ScopeKey, sealContent } from '@byok-sdk/wire/sealed-payload';
+import { ScopeKey } from '@byok-sdk/wire/sealed-payload';
 import { sealRoutineTemplate } from '@byok-sdk/example-host-execution-core/test-support';
 import { template } from './k4-fixtures.test-support';
 import { BOT_ROUTINE, botRoutines, resealDefinition, routineCalendar, routineTurn, sealedDefinition, sealedTemplate,
@@ -18,7 +18,7 @@ import { syncTurn } from './rules/sync';
 import { stateOf } from './model';
 import { addMainThread } from './rules/threads';
 import { addRoutineThread } from './rules/thread-actions';
-import { sealSigner } from '../../wire/src/__tests__/support/seal-signer';
+import { sealSigner, sealParts } from '../../wire/src/__tests__/support/seal-signer';
 
 const sealedTestInstruction = (prompt: string) => `${SYSTEM_PROMPT}\n\nRequest:\n${prompt}`;
 const execution = template('device-1');
@@ -109,7 +109,7 @@ describe('sealed Bot routines (#953)', () => {
   it('refuses a template that travels by ciphertextRef: between occurrences no task holds its blob', async () => {
     const agentRef = { agentId: execution.payload.agentRef.agentId, profileRevision: execution.payload.agentRef.profileRevision };
     // A real seal above the inline limit, so the header is valid and only the inline check refuses it.
-    const large = await sealContent({ scopeKey, scope: { id: sealing.scopeId, epoch: sealing.epoch }, chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
+    const large = await sealParts({ scopeKey, scope: { id: sealing.scopeId, epoch: sealing.epoch }, chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
       sender: await sealSigner(), category: 'task-input', plaintext: { instruction: 'x'.repeat(300 * 1024) }, maxContentLength: 2 * 1024 * 1024,
       binding: routineTemplateBinding('product:p', { routineId: 'r-1', definitionVersion: 1, notAfter }, agentRef, sealing.categories) });
     const byReference = { ...v1, template: { ...large.header, ciphertextRef: { blobId: 'blob-1', contentHash: `sha256:${'b'.repeat(64)}`,

@@ -24,6 +24,7 @@ import { canonicalBase64UrlByteLength } from './base64url.js';
 import { AGENT_MESSAGE_MAX_BYTES } from './agent-egress.js';
 import { BlobRefSchema, CONTENT_HASH_RE } from './blob.js';
 
+import { SEALED_INLINE_MAX_PADDED_LENGTH } from './wire-scalars.js';
 import { SEALED_SPLIT_TABLE, isSealableMessageType, sealedMovedFields, type SealedSplitEntry } from './sealed-split-table.js';
 
 export { SEALED_SPLIT_TABLE, isSealableMessageType, isSealedPayload, sealedMovedFields } from './sealed-split-table.js';
@@ -100,9 +101,6 @@ export function isSealedTaskPlainOutput(type: string, payload: object, categorie
   }
   return type !== 'task.decline' || record.reason === undefined || record.code === record.reason;
 }
-
-/** Padded frames above this length travel as a ciphertext blob (§8.6). */
-export const SEALED_INLINE_MAX_PADDED_LENGTH = 256 * 1024;
 
 /** Plaintext limit of every category, in UTF-8 bytes of canonical JSON (D8). */
 export const SEALED_PAYLOAD_MAX_CONTENT_LENGTH = 2 * 1024 * 1024;

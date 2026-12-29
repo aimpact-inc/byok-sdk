@@ -15,7 +15,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { isCloudError } from '../errors.js';
 import { type ContentHash, tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '../clock.js';
-import { ScopeKey, sealContent } from '@byok-sdk/wire/sealed-payload';
+import { ScopeKey } from '@byok-sdk/wire/sealed-payload';
 import { type Envelope, createEnvelope } from '@byok-sdk/wire';
 import { byokBlobUrlPath } from '@byok-sdk/wire/internal';
 import { migrate } from '../migrate';
@@ -39,7 +39,7 @@ import {
   type Canary,
 } from './support/redaction-flow';
 import { fileURLToPath } from 'node:url';
-import { sealSigner } from '../../../wire/src/__tests__/support/seal-signer';
+import { sealSigner, sealParts } from '../../../wire/src/__tests__/support/seal-signer';
 
 const SIGNER = await sealSigner();
 
@@ -100,7 +100,7 @@ function sealFor(
   identity: Readonly<Record<string, string>>,
   plaintext: Readonly<Record<string, string>>,
 ) {
-  return sealContent({
+  return sealParts({
     scopeKey: SCOPE_KEY,
     scope: { id: SEALING.scopeId, epoch: SEALING.epoch },
     chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
@@ -146,7 +146,7 @@ async function sealedTerminalByReference(
     createEnvelope('task.started', {}, { taskId }),
   ]);
 
-  const content = await sealContent({
+  const content = await sealParts({
     scopeKey: SCOPE_KEY,
     scope: { id: sealing.scopeId, epoch: sealing.epoch },
     chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
