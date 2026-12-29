@@ -105,10 +105,9 @@ artifact upload is checked by metadata only when used as an image. The SDK
 checks the downloaded bytes against the declared hash and length.
 
 Uploading the same bytes and MIME reuses a committed blob and refreshes its
-orphan grace. Plaintext image refs on accepted tasks and steers do not pin
-blobs. The existing orphan collector can remove the blob after the grace
-period (24 hours by default), including between task acceptance and device
-download. See the [host README](../packages/host/README.md)
+orphan grace. A task holds the image refs of its offer and of its steers
+until its content is removed. A blob that nothing holds goes after the grace period (24
+hours by default). See the [host README](../packages/host/README.md)
 for error codes.
 
 ## Canonical Terms

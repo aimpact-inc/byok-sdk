@@ -327,7 +327,12 @@ export class Actions {
     const found = await this.#load(tenant, key);
     if (found === null) throw new StoreConflictError();
     const { request, state } = found.value;
-    if (state.kind === 'open') await this.#learn(tenant, request, await this.#look(tenant, request), 'nobody_told');
+    if (state.kind === 'open') {
+      const outcome = await this.#look(tenant, request);
+      // A look that the end of the Host cut short is none, and the last one would end the action.
+      if (outcome.kind === 'unknown' && this.#options.signal?.aborted === true) return;
+      await this.#learn(tenant, request, outcome, 'nobody_told');
+    }
     // Nobody has to look again, and nothing more is learned.
     if (state.kind === 'known') await this.#learn(tenant, request, { kind: 'unknown', why: '' }, null);
   }

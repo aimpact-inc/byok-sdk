@@ -15,6 +15,8 @@ class Mailer {
   isMute = false;
   /** It never answers. */
   isHanging = false;
+  /** Called by every look before it answers. */
+  looking: () => void = () => {};
   /** The call that it had last. */
   signal: AbortSignal | undefined;
   /** So many looks cannot reach the system. */
@@ -40,6 +42,7 @@ class Mailer {
         return { kind: 'done', receipt: id };
       },
       find: async ({ id }): Promise<Outcome> => {
+        this.looking();
         if (this.blind > 0) {
           this.blind -= 1;
           return { kind: 'unknown', why: 'no connection' };
@@ -149,6 +152,27 @@ export function actionCases(stage: Stage): void {
     expect(await advance(actionsOf(registry))).toBe(true);
     expect(await card.shown()).toEqual({ kind: 'done', receipt: mailer.sent[0] });
     expect(mailer.sent).toHaveLength(1);
+  });
+
+  it('counts no look that the end of the Host cut short', async () => {
+    const { mailer, card, actionsOf, start, advance } = setUp('action-last-look');
+    mailer.isMute = true;
+    mailer.blind = 11;
+    const registry = mailer.registry();
+    await start(actionsOf(registry), requestOf(registry));
+    stage.clock.advance(GIVE_UP_MS);
+    // A Host that was away looks ten times before it gives up. This leaves the last one.
+    for (let look = 0; look < 9; look += 1) expect(await advance(actionsOf(registry))).toBe(true);
+    const stop = new AbortController();
+    mailer.looking = () => stop.abort();
+    const actions = new Actions({ registry, store: stage.host.store, clock: stage.clock, asker: card, signal: stop.signal });
+    expect(await advance(actions)).toBe(true);
+    expect(stop.signal.aborted).toBe(true);
+    expect(await card.shown()).toBe('acting');
+
+    mailer.looking = () => {};
+    expect(await advance(actionsOf(registry))).toBe(true);
+    expect(await card.shown()).toEqual({ kind: 'done', receipt: mailer.sent[0] });
   });
 
   it('ends an action whose error nobody can log, and stores no text of the error', async () => {

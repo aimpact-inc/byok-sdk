@@ -44,6 +44,8 @@ it('tells the operator the exact reason, and the device only a coarse one', asyn
     // The device cannot learn whether the work of another device exists.
     ['task_not_found_for_device', 'not_permitted', startedOf('unknown.1')],
     ['task_not_found_for_device', 'not_permitted', startedOf(foreign)],
+    ['task_not_found_for_device', 'not_permitted', createEnvelope('task.await_approval', { summary: 'ok?', approvalId: 'asked' }, { taskId: foreign })],
+    ['task_not_found_for_device', 'not_permitted', createEnvelope('task.steer_refused', { steerMessageId: crypto.randomUUID(), reason: 'steer_unsupported' }, { taskId: foreign })],
     ['claim_device_mismatch', 'not_permitted', claim(task, { deviceId: 'someone-else' })],
     ['claim_executor_mismatch', 'not_permitted', claim(task, ghost)],
     ['claim_harness_unavailable', 'not_permitted', claim(offered, ghost)],
@@ -64,8 +66,8 @@ it('tells the operator the exact reason, and the device only a coarse one', asyn
   expect(await say(harness, device, claimOf(device, task))).toEqual(['duplicate']);
   expect(refused).toEqual([]);
   await grant(harness, device, ...EGRESS_CAPABILITIES);
-  expect(await say(harness, device, messageOf(task))).toEqual(['rejected: not_permitted']);
-  expect(refused.map(({ reason }) => reason)).toEqual(['agent_message_offer_binding_missing']);
+  expect(await say(harness, device, messageOf(task), messageOf(foreign))).toEqual(['rejected: not_permitted', 'rejected: not_permitted']);
+  expect(refused.map(({ reason }) => reason)).toEqual(['agent_message_offer_binding_missing', 'task_not_found_for_device']);
 });
 
 it('tells the device the bounds of this deployment, and applies them', async () => {

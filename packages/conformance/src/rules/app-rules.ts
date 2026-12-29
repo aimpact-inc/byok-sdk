@@ -277,7 +277,8 @@ export function runAppConformance(name: string, create: () => Promise<AppDatabas
       expect(await submit(device, 'repeat', conditional)).toBe('committed');
       expect((await device.poll(host)).body.events[0]!.payload).toMatchObject({ agentMemoryCommit: 'on-success' });
       await device.greet(host, []);
-      expect(await submit(device, 'repeat', conditional)).toBe('replayed');
+      const reversed = Object.fromEntries(Object.entries(conditional.offer).reverse()) as typeof conditional.offer;
+      expect(await submit(device, 'repeat', { offer: reversed })).toBe('replayed');
       await expect(submit(device, 'repeat', { offer: { ...conditional.offer, instruction: 'other' } })).rejects.toBeInstanceOf(RunIdReusedError);
       await host.runs.cancel(device.tenant, runId('repeat'), 'not needed', now());
       database.clock.advance(7 * DAY);
