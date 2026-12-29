@@ -24,7 +24,8 @@ import { pluginsDomain } from './domain.ts';
 import { botId, turnId } from '@byok-sdk/bot-collaboration/next';
 import { tenantId } from '@byok-sdk/kernel';
 import { mainThread } from '../bots/contract.ts';
-import { installPluginActions, resolveBotPluginFolder } from './creator.ts';
+import { testCaller } from '../../test/report-store.test-support.ts';
+import { createPluginCheckService, installPluginActions, resolveBotPluginFolder } from './creator.ts';
 import { MCP_SCHEMA_1_1_0, PLUGIN_SCHEMA_1_1_0 } from '@byok-sdk/device';
 import { PluginsService } from './service.ts';
 import { stagePluginPackage } from '@byok-sdk/device';
@@ -711,6 +712,33 @@ describe('PluginsService', () => {
     expect(await resolveBotPluginFolder(inWorktree, scope)).toMatchObject({
       ok: false, code: 'resource_worktree_refused', message: expect.stringContaining('run directory'),
     });
+  });
+
+  it('checks a folder only for a turn that runs now and that somebody waits for', async () => {
+    const f = await setup();
+    for (const id of ['bot-1', 'bot-2']) f.store.saveBot({ id, name: id, role: 'H', persona: 'Hi', model: 'full' });
+    const agentHomes = path.join(f.root, 'agents');
+    const folder = await writePluginFolder(path.join(agentHomes, 'bot-1', '.byok', 'runs', 'run-1'), 'delta', { name: 'delta', skills: [{ id: 'helper' }] });
+    const callers = {
+      ended: null,
+      planned: testCaller('bot-1', 'turn', { source: 'event' }),
+      other: testCaller('bot-2', 'turn'),
+      owner: testCaller('bot-1', 'turn'),
+    };
+    const { check } = createPluginCheckService({
+      agentHomes, store: f.store,
+      callers: {
+        verify: async ({ assertion }) => ({ taskId: 'task', agent: { agentId: 'bot-1', profileRevision: 'r' }, caller: callers[assertion as keyof typeof callers] }),
+      },
+    });
+    const ask = async (assertion: keyof typeof callers) => {
+      const response = await check(new Request('http://127.0.0.1/', { method: 'POST', body: JSON.stringify({ assertion, arguments: { folder } }) }));
+      return response.json();
+    };
+    expect(await ask('ended')).toMatchObject({ ok: false, failure: { error: 'task_inactive' } });
+    expect(await ask('planned')).toMatchObject({ ok: false, failure: { error: 'task_inactive' } });
+    expect(await ask('other')).toMatchObject({ ok: false, failure: { error: 'folder_out_of_scope' } });
+    expect(await ask('owner')).toMatchObject({ ok: true, value: { ok: true, name: 'delta', skills: ['helper'], digest: expect.any(String) } });
   });
 
   it('installs the checked folder of a confirmed card once, and finds after a crash whether it was installed', async () => {
