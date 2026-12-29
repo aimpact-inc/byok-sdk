@@ -2,9 +2,9 @@
 import { type AttemptId, type TenantId } from '@byok-sdk/kernel';
 import type { Attempt } from '@byok-sdk/kernel/attempt';
 import { type Applied, type BlobHold, type RowChange, type RunStore, type Versioned } from '@byok-sdk/store';
-import { sameSealedProjection } from '@byok-sdk/store/internal';
 import { changedFacts, loadFacts } from './facts.js';
 import { type PayloadOf, loadAttempt, readRow, untilWritten } from './rows.js';
+import { sameSealedProjection } from './sealed-comparison.js';
 
 export const STEERS = 'steer';
 const BY_ATTEMPT = 'attempt';

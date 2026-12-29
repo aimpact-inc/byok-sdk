@@ -1,15 +1,9 @@
 /**
  * Auth v2 (docs/protocol.md §6): pair, challenge, token.
  *
- * Byte-for-byte the same request/response DTOs the daemon already speaks,
- * because they come from `@byok-sdk/protocol` rather than from a hosted copy of
- * them. The behavior differences a hosted surface DOES make are two, both
- * narrowing:
- *
- * - a pairing code that is unknown, expired, or already used gets one typed
- *   401 body, and a stale registration fence one typed 409 body (§6.1);
- * - an unknown device and a revoked device were already indistinguishable on
- *   the reference server, and stay so here.
+ * - A pairing code that is unknown, expired, or already used gets one typed
+ *   401 body, and a stale registration fence one typed 409 body (§6.1).
+ * - An unknown device and a revoked device get the same answer.
  */
 import type { Context } from 'hono';
 import {

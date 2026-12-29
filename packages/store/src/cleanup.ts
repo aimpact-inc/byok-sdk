@@ -1,31 +1,21 @@
-import { settleDeletedObject } from './stores/core/object-gc.js';
 /**
- * Host-owned S4B-c maintenance for the Postgres + R2 composition.
+ * What an operator does by hand for the objects of the Postgres and R2 composition.
  *
  * Postgres remains the manifest/accounting authority. R2 is touched only after
  * a durable `delete_pending` tombstone, and a missing object is an idempotent
  * DELETE replay — never evidence that a committed manifest was truthful.
  */
 import { CloudCleanupError } from './maintenance-errors.js';
-import { createHash } from 'node:crypto';
-import { type ContentHash, type TenantId, contentHash } from '@byok-sdk/kernel';
-import {
-  type MailboxMessage,
-  type MailboxStreamCloseCause,
-  MailboxStreamClosedError,
-} from './mailbox.js';
+import type { ContentHash, TenantId } from '@byok-sdk/kernel';
 import type { Clock } from './stores.js';
 import type { Pool, PoolClient } from 'pg';
 import type { ByokPool } from './pool.js';
 import { assertByokPool } from './pool-brand.js';
 import type { R2ObjectMaintenance } from './stores/r2-blobs.js';
-import { BEGIN_OUTBOX_WRITE, insertOutboxRow } from './stores/core/outbox-writer.js';
-import { toMailboxMessage, type OutboxRow as MailboxOutboxRow } from './stores/core/mailbox.js';
+import { settleDeletedObject } from './stores/core/object-gc.js';
 
 const DEFAULT_BATCH_SIZE = 100;
 const MAX_BATCH_SIZE = 1000;
-const OUTBOX_COLUMNS =
-  'tenant_id, device_id, seq, message_id, body, body_hash, byte_size, state, appended_at, replay_source_seq';
 
 export interface ObjectStorageReconcileResult {
   readonly objectsDeleted: bigint;
@@ -35,30 +25,6 @@ export interface ObjectStorageReconcileResult {
   readonly shapeDrift: bigint;
   readonly invalidObjectKeys: bigint;
   readonly operationErrors: bigint;
-}
-
-export interface DeadLetterQuery {
-  readonly deviceId?: string;
-  /** Exclusive composite cursor; use the last message from the prior page. */
-  readonly after?: DeadLetterRef;
-  readonly limit?: number;
-}
-
-export interface DeadLetterPage {
-  readonly messages: readonly MailboxMessage[];
-  readonly hasMore: boolean;
-}
-
-export interface DeadLetterReplayInput {
-  readonly deviceId: string;
-  readonly seq: number;
-  /** Operator-issued idempotency key for the new delivery. */
-  readonly replayMessageId: string;
-}
-
-export interface DeadLetterRef {
-  readonly deviceId: string;
-  readonly seq: number;
 }
 
 export interface ObjectUsageRebuildResult {
@@ -72,13 +38,6 @@ export interface PostgresCloudCleanupOptions {
   readonly clock: Clock;
   readonly objectStorage: R2ObjectMaintenance;
   readonly batchSize?: number;
-  /**
-   * Wire-layer envelope seq rebinder injected by the host for dead-letter
-   * replay. Validates the stored envelope is server-to-daemon, rebinds `seq`,
-   * and returns the canonical re-encoded JSON body. `rebindEnvelopeSeq` of
-   * `@byok-sdk/host` is the implementation.
-   */
-  readonly rebindEnvelopeSeq?: (body: string, seq: number) => string;
 }
 
 interface ManifestMaintenanceRow {
@@ -87,10 +46,6 @@ interface ManifestMaintenanceRow {
   readonly state: string;
   readonly gc_accounted_bytes: bigint | null;
   readonly gc_accounted_object: boolean | null;
-}
-
-interface OutboxRow extends MailboxOutboxRow {
-  readonly replay_source_seq: bigint | null;
 }
 
 interface MutableCounts {
@@ -108,7 +63,6 @@ export class PostgresCloudCleanup {
   readonly #clock: Clock;
   readonly #objectStorage: R2ObjectMaintenance;
   readonly #batchSize: number;
-  readonly #rebindEnvelopeSeq: ((body: string, seq: number) => string) | undefined;
 
   constructor(options: PostgresCloudCleanupOptions) {
     assertByokPool(options.pool, 'PostgresCloudCleanup');
@@ -116,7 +70,6 @@ export class PostgresCloudCleanup {
     this.#clock = options.clock;
     this.#objectStorage = options.objectStorage;
     this.#batchSize = assertBatchSize(options.batchSize ?? DEFAULT_BATCH_SIZE);
-    this.#rebindEnvelopeSeq = options.rebindEnvelopeSeq;
   }
 
   /** Reconcile manifest/R2 observations as an explicit operator action. */
@@ -128,164 +81,6 @@ export class PostgresCloudCleanup {
       await this.#reconcileR2(client, tenant, counts);
       return counts;
     } finally { client.release(); }
-  }
-
-  async listDeadLetters(tenant: TenantId, query: DeadLetterQuery = {}): Promise<DeadLetterPage> {
-    const limit = assertBatchSize(query.limit ?? DEFAULT_BATCH_SIZE);
-    if (query.deviceId !== undefined) assertIdentifier(query.deviceId, 'deviceId');
-    if (query.after !== undefined) assertDeadLetterRef(query.after);
-    if (
-      query.deviceId !== undefined &&
-      query.after !== undefined &&
-      query.deviceId !== query.after.deviceId
-    ) {
-      throw new CloudCleanupError(
-        'cleanup_invalid_input',
-        'A device-scoped dead-letter cursor must belong to the same device.',
-      );
-    }
-    const listed = await this.#pool.query<OutboxRow>(
-      `SELECT ${OUTBOX_COLUMNS} FROM outbox
-        WHERE tenant_id = $1
-          AND state = 'expired'
-          AND ($2::text IS NULL OR device_id = $2::text)
-          AND (device_id > $3 OR (device_id = $3 AND seq > $4::bigint))
-        ORDER BY device_id, seq
-        LIMIT $5`,
-      [
-        tenant,
-        query.deviceId ?? null,
-        query.after?.deviceId ?? '',
-        query.after?.seq ?? 0,
-        limit + 1,
-      ],
-    );
-    return {
-      messages: listed.rows.slice(0, limit).map(toMailboxMessage),
-      hasMore: listed.rows.length > limit,
-    };
-  }
-
-  /**
-   * Clone an expired row to a new monotonic seq. The original remains evidence.
-   *
-   * The clone is a `limited` mailbox append: it goes through the one outbox
-   * writer, so it is admitted against `mailboxLimitBytes` like any other new
-   * row and is ordered with live offers by the same locks. A retired device's
-   * stream is closed, so its rows replay only after the id is registered
-   * again; until then the replay throws `mailbox_stream_closed`.
-   */
-  async replayDeadLetter(
-    tenant: TenantId,
-    input: DeadLetterReplayInput,
-  ): Promise<MailboxMessage> {
-    assertDeadLetterRef(input);
-    assertIdentifier(input.replayMessageId, 'replayMessageId');
-    const rebindEnvelopeSeq = this.#rebindEnvelopeSeq;
-    if (rebindEnvelopeSeq === undefined) {
-      throw new CloudCleanupError(
-        'cleanup_invalid_input',
-        'PostgresCloudCleanup requires rebindEnvelopeSeq (exported by @byok-sdk/host) to replay dead letters.',
-      );
-    }
-    const client = await this.#pool.connect();
-    let result: MailboxMessage | undefined;
-    let rejection: Error | undefined;
-    try {
-      await client.query(BEGIN_OUTBOX_WRITE);
-      const originalResult = await client.query<OutboxRow>(
-        `SELECT ${OUTBOX_COLUMNS} FROM outbox
-          WHERE tenant_id = $1 AND device_id = $2 AND seq = $3::bigint
-            AND state = 'expired'
-          FOR UPDATE`,
-        [tenant, input.deviceId, input.seq],
-      );
-      const original = originalResult.rows[0];
-      if (original === undefined) {
-        rejection = deadLetterMissing(input);
-      } else {
-        // A retired device's closed stream refuses the replay, a known replay
-        // id included; the writer re-checks behind the stream lock.
-        const stream = await client.query<{ readonly closed_cause: MailboxStreamCloseCause | null }>(
-          'SELECT closed_cause FROM device_stream WHERE tenant_id = $1 AND device_id = $2',
-          [tenant, input.deviceId],
-        );
-        const closedCause = stream.rows[0]?.closed_cause ?? null;
-        if (closedCause !== null) throw new MailboxStreamClosedError(input.deviceId, closedCause);
-        const existingResult = await client.query<OutboxRow>(
-          `SELECT ${OUTBOX_COLUMNS} FROM outbox
-            WHERE tenant_id = $1 AND device_id = $2 AND message_id = $3`,
-          [tenant, input.deviceId, input.replayMessageId],
-        );
-        // A different dead-letter row, or a normal append, may race on the
-        // same operator-issued id. The writer re-reads the key behind its
-        // locks, so the loser resolves here instead of a raw unique violation.
-        const bound =
-          existingResult.rows[0] ??
-          (
-            await insertOutboxRow(client, tenant, {
-              deviceId: input.deviceId,
-              messageId: input.replayMessageId,
-              admission: 'limited',
-              now: this.#now(),
-              materialize: (seq) => materializeReplayBody(original, seq, rebindEnvelopeSeq),
-              replaySourceSeq: original.seq,
-            })
-          ).row;
-        if (!replayMatches(bound, original, rebindEnvelopeSeq)) {
-          rejection = new CloudCleanupError(
-            'cleanup_invalid_input',
-            `Replay id ${input.replayMessageId} already binds a different replay delivery.`,
-          );
-        } else {
-          result = toMailboxMessage(bound);
-        }
-      }
-      if (rejection === undefined) await client.query('COMMIT');
-      else await client.query('ROLLBACK');
-    } catch (cause) {
-      await client.query('ROLLBACK').catch(() => {});
-      throw cause;
-    } finally {
-      client.release();
-    }
-    if (rejection !== undefined) throw rejection;
-    return result!;
-  }
-
-  /**
-   * Explicit operator discard, before the automatic reap reaches the row. A
-   * dead letter holds no mailbox quota, so deleting one is the whole
-   * operation. Like the reap, it never deletes the device's highest-seq dead
-   * letter: that row is the `recoverableFrom` floor, so the guard sits in the
-   * same statement as the DELETE. A dead letter leaves `expired` only by
-   * deletion, so the true highest row has no higher sibling in any snapshot.
-   * The probe after a refused DELETE only picks the error; it decides nothing.
-   */
-  async discardDeadLetter(tenant: TenantId, ref: DeadLetterRef): Promise<MailboxMessage> {
-    assertDeadLetterRef(ref);
-    const removed = await this.#pool.query<OutboxRow>(
-      `DELETE FROM outbox o
-        WHERE o.tenant_id = $1 AND o.device_id = $2 AND o.seq = $3::bigint
-          AND o.state = 'expired'
-          AND EXISTS (SELECT 1 FROM outbox h
-                       WHERE h.tenant_id = o.tenant_id AND h.device_id = o.device_id
-                         AND h.state = 'expired' AND h.seq > o.seq)
-        RETURNING ${OUTBOX_COLUMNS}`,
-      [tenant, ref.deviceId, ref.seq],
-    );
-    const row = removed.rows[0];
-    if (row !== undefined) return toMailboxMessage(row);
-    const present = await this.#pool.query(
-      `SELECT 1 FROM outbox
-        WHERE tenant_id = $1 AND device_id = $2 AND seq = $3::bigint AND state = 'expired'`,
-      [tenant, ref.deviceId, ref.seq],
-    );
-    if (present.rows.length === 0) throw deadLetterMissing(ref);
-    throw new CloudCleanupError(
-      'cleanup_dead_letter_is_recovery_floor',
-      `Expired mailbox row ${ref.deviceId}/${String(ref.seq)} is the device's recoverableFrom floor and cannot be discarded.`,
-    );
   }
 
   /**
@@ -514,80 +309,12 @@ function emptyCounts(): MutableCounts {
   };
 }
 
-interface ReplayBody {
-  readonly body: string;
-  readonly bodyHash: ContentHash;
-  readonly byteSize: bigint;
-}
-
-function materializeReplayBody(
-  original: OutboxRow,
-  seq: number,
-  rebindEnvelopeSeq: (body: string, seq: number) => string,
-): ReplayBody {
-  try {
-    const body = rebindEnvelopeSeq(original.body, seq);
-    const bytes = new TextEncoder().encode(body);
-    return {
-      body,
-      bodyHash: contentHash(`sha256:${createHash('sha256').update(bytes).digest('hex')}`),
-      byteSize: BigInt(bytes.length),
-    };
-  } catch (cause) {
-    throw new CloudCleanupError(
-      'cleanup_invalid_input',
-      `Dead letter ${original.device_id}/${String(original.seq)} is not a replayable server-to-daemon envelope.`,
-      { cause },
-    );
-  }
-}
-
-function replayMatches(
-  row: OutboxRow,
-  original: OutboxRow,
-  rebindEnvelopeSeq: (body: string, seq: number) => string,
-): boolean {
-  if (row.replay_source_seq !== original.seq) return false;
-  const expected = materializeReplayBody(original, Number(row.seq), rebindEnvelopeSeq);
-  return (
-    row.body === expected.body &&
-    row.body_hash === expected.bodyHash &&
-    row.byte_size === expected.byteSize
-  );
-}
-
 function assertBatchSize(value: number): number {
   if (!Number.isInteger(value) || value < 1 || value > MAX_BATCH_SIZE) {
     throw new CloudCleanupError(
       'cleanup_invalid_input',
-      `batchSize/limit must be a whole number in [1, ${String(MAX_BATCH_SIZE)}].`,
+      `batchSize must be a whole number in [1, ${String(MAX_BATCH_SIZE)}].`,
     );
   }
   return value;
-}
-
-function assertIdentifier(value: string, field: string): void {
-  if (value.length === 0 || value.length > 256 || value.trim() !== value) {
-    throw new CloudCleanupError(
-      'cleanup_invalid_input',
-      `${field} must be a non-empty, unpadded string no longer than 256 characters.`,
-    );
-  }
-}
-
-function assertDeadLetterRef(ref: DeadLetterRef): void {
-  assertIdentifier(ref.deviceId, 'deviceId');
-  if (!Number.isSafeInteger(ref.seq) || ref.seq < 1) {
-    throw new CloudCleanupError(
-      'cleanup_invalid_input',
-      'A dead-letter seq must be a positive safe integer.',
-    );
-  }
-}
-
-function deadLetterMissing(ref: DeadLetterRef): CloudCleanupError {
-  return new CloudCleanupError(
-    'cleanup_dead_letter_not_found',
-    `Expired mailbox row ${ref.deviceId}/${String(ref.seq)} was not found.`,
-  );
 }

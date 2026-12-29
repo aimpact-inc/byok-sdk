@@ -5,9 +5,7 @@ import {
   type TenantReadiness,
   type TenantReadinessDevice,
 } from '../../presence.js';
-import type { Clock } from '../../stores.js';
 import { DEVICE_PLACES, DEVICE_ROW_AREAS } from '../../run-store.js';
-import type { TerminalReceiptParser } from '../../attempt-report.js';
 import {
   type Revocation,
   RevocationUnfinishedError,
@@ -20,7 +18,6 @@ import type {
   DeviceScopedStores,
 } from '../ports.js';
 import type { DatabaseSync } from 'node:sqlite';
-import { reopenMailboxStream, retireDevice } from './task-retirement.js';
 
 type DeviceHarnessList = NonNullable<DeviceRecord['harnesses']>;
 export type DeviceDigestFn = (input: {
@@ -127,25 +124,26 @@ function currentMachineDevice(db: DatabaseSync, tenant: TenantId, productId: str
  * row that hangs on it, and goes otherwise. Nothing can start after this transaction, because whatever
  * adds one of them checks the row.
  */
-function endRegistration(db: DatabaseSync, tenant: TenantId, deviceId: string, cause: string): boolean {
+function endRegistration(db: DatabaseSync, tenant: TenantId, deviceId: string, cause: string): void {
   const open = db.prepare(
     `SELECT 1 FROM runs WHERE tenant_id = ?1 AND installation = ?2 AND queued_at IS NOT NULL
      UNION ALL SELECT 1 FROM queues WHERE tenant_id = ?1 AND installation = ?2 AND holder IS NOT NULL
      UNION ALL SELECT 1 FROM extension_places
        WHERE tenant_id = ?1 AND area IN (SELECT value FROM json_each(?3)) AND name = ?4 AND grp = ?2 LIMIT 1`,
   ).get(tenant, deviceId, JSON.stringify(DEVICE_ROW_AREAS), DEVICE_PLACES) !== undefined;
-  if (!open) return removeDevice(db, tenant, deviceId, 'revoked IS NULL');
-  return Number(db.prepare(
-    'UPDATE device_directory SET revoked = ? WHERE tenant_id = ? AND device_id = ? AND revoked IS NULL',
-  ).run(cause, tenant, deviceId).changes) === 1;
+  if (open) {
+    db.prepare('UPDATE device_directory SET revoked = ? WHERE tenant_id = ? AND device_id = ? AND revoked IS NULL')
+      .run(cause, tenant, deviceId);
+  } else {
+    removeDevice(db, tenant, deviceId, 'revoked IS NULL');
+  }
 }
 
-function removeDevice(db: DatabaseSync, tenant: TenantId, deviceId: string, state: 'revoked IS NULL' | 'revoked IS NOT NULL'): boolean {
+function removeDevice(db: DatabaseSync, tenant: TenantId, deviceId: string, state: 'revoked IS NULL' | 'revoked IS NOT NULL'): void {
   const removed = db.prepare(`DELETE FROM device_directory WHERE tenant_id = ? AND device_id = ? AND ${state}`)
     .run(tenant, deviceId);
-  if (Number(removed.changes) !== 1) return false;
+  if (Number(removed.changes) !== 1) return;
   db.prepare('DELETE FROM mailbox WHERE tenant_id = ? AND installation = ? AND attempt IS NULL').run(tenant, deviceId);
-  return true;
 }
 
 function toRevocation(row: Row): Revocation {
@@ -158,26 +156,20 @@ function toRevocation(row: Row): Revocation {
 
 /**
  * Enrollment, capability admission and pre-tenant auth read the same durable
- * row. The task and mailbox tables live in the same database, so retiring a
- * device settles its attempts and dead-letters its pending rows in the
- * transaction that deletes the row. Presence, nonces and dedup are process
- * memory, so their state for a retired device is deleted after COMMIT, in the
- * same coordinator slot: a rolled-back retirement deletes none of it, and no
- * later registration of the id can start before the deletes finish.
+ * row. Presence and nonces are process memory, so what they hold for a device
+ * that lost its access is deleted after COMMIT, in the same coordinator slot: a
+ * change that rolled back deletes none of it, and no later registration of the
+ * id can start before the deletes finish.
  */
 export class SqliteDeviceDirectory implements DeviceDirectory {
   readonly #deviceDigest: DeviceDigestFn;
-  readonly #parseTerminalReceipt: TerminalReceiptParser | undefined;
 
   constructor(
     private readonly coordinator: Coordinator,
-    private readonly clock: Clock,
     private readonly state: DeviceScopedStores,
     deviceDigest: DeviceDigestFn = defaultDeviceFenceDigest,
-    parseTerminalReceipt?: TerminalReceiptParser,
   ) {
     this.#deviceDigest = deviceDigest;
-    this.#parseTerminalReceipt = parseTerminalReceipt;
   }
 
   /**
@@ -203,8 +195,6 @@ export class SqliteDeviceDirectory implements DeviceDirectory {
         if (currentDeviceDigest !== input.expectedDeviceDigest) return { kind: 'conflict', currentDeviceDigest };
         if (current !== null && current !== input.deviceId) {
           endRegistration(db, tenant, current, 'device_superseded');
-          retireDevice(db, tenant, current, 'device_superseded', this.clock.now().toISOString(),
-            input.parseTerminalReceipt ?? this.#parseTerminalReceipt);
           superseded = [current];
         }
       }
@@ -218,7 +208,6 @@ export class SqliteDeviceDirectory implements DeviceDirectory {
           capabilities_json = NULL, harnesses_json = NULL`)
         .run(tenant, input.deviceId, input.productId, machineId ?? null,
           input.deviceName, input.devicePublicKey, input.proofKeyId, input.proofKeyEpoch);
-      reopenMailboxStream(db, tenant, input.deviceId);
       return {
         kind: 'registered',
         record: fromRow(db.prepare('SELECT * FROM device_directory WHERE tenant_id = ? AND device_id = ?').get(tenant, input.deviceId)!),
@@ -241,16 +230,9 @@ export class SqliteDeviceDirectory implements DeviceDirectory {
   }
 
   /** Deletes the device-scoped state whether or not a row was removed, so a retry recovers a failed cleanup. */
-  revoke(
-    tenant: TenantId,
-    deviceId: string,
-    options?: { readonly parseTerminalReceipt?: TerminalReceiptParser },
-  ): Promise<void> {
-    const parser = options?.parseTerminalReceipt ?? this.#parseTerminalReceipt;
+  revoke(tenant: TenantId, deviceId: string): Promise<void> {
     return this.coordinator.transactionSync(db => {
-      if (endRegistration(db, tenant, deviceId, 'device_revoked')) {
-        retireDevice(db, tenant, deviceId, 'device_revoked', this.clock.now().toISOString(), parser);
-      }
+      endRegistration(db, tenant, deviceId, 'device_revoked');
     }, () => this.#deleteDeviceState(tenant, deviceId));
   }
 
@@ -269,7 +251,6 @@ export class SqliteDeviceDirectory implements DeviceDirectory {
   async #deleteDeviceState(tenant: TenantId, deviceId: string): Promise<void> {
     await this.state.presence.deleteDevice(tenant, deviceId);
     await this.state.nonces.deleteDevice(tenant, deviceId);
-    await this.state.dedup.deleteDevice(tenant, deviceId);
   }
 
   list(tenant: TenantId): Promise<readonly DeviceRecord[]> {

@@ -19,9 +19,7 @@ import {
   type AgentRef,
   type TerminalAgentHomeProjection,
 } from '@byok-sdk/wire';
-import { receiptMatchesAgentHomeProjection } from '../agent-home-projections.js';
-import { sameAgentRef } from '../agent-message-disposition.js';
-import { FORGOTTEN, readRow, untilWritten } from './rows.js';
+import { FORGOTTEN, readRow, sameAgentRef, untilWritten } from './rows.js';
 
 export const [HOMES] = DEVICE_ROW_AREAS;
 
@@ -192,7 +190,7 @@ export function completeHomeProjection(
       );
     }
     const { request, completion } = stored.value;
-    if (!receiptMatchesAgentHomeProjection(request, receipt)) {
+    if (receipt.projectionHash !== request.projectionHash) {
       throw new ByokCloudError(
         'agent_home_projection_receipt_mismatch',
         `Agent-home projection completion ${receipt.requestId} does not exactly match its desired fact.`,

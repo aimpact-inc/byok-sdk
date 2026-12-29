@@ -1,6 +1,6 @@
 /** The routes of a device beside its work: the board, presence, files, records and member keys. */
 import type { DevicePrincipal } from '@byok-sdk/kernel';
-import type { BlobContentProxy, Clock, CloudCrypto, CloudRootStores, TruthCommitter, TruthObjectDownloads } from '@byok-sdk/store';
+import type { BlobContentProxy, Clock, CloudCrypto, CloudStores, CoreStores, TruthCommitter, TruthObjectDownloads } from '@byok-sdk/store';
 import {
   DEFAULT_PRESENCE_DETAIL_MAX_BYTES,
   DEFAULT_PRESENCE_MINIMUM_INTERVAL_MS,
@@ -21,7 +21,6 @@ import {
   BYOK_RECORDS_PATH,
   BYOK_RECORD_ROUTE,
 } from '@byok-sdk/wire/internal';
-import type { E2eeMemberContext } from '../api/e2ee-member-ops.js';
 import type { BearerAuthDeps } from '../auth/bearer.js';
 import { CLOUD_CAPABILITIES, type CloudCapability, declares } from '../capabilities.js';
 import {
@@ -54,6 +53,7 @@ import {
 import { presencePublishHandler } from '../handlers/presence.js';
 import { DEFAULT_MAX_TRUTH_REQUEST_BYTES, truthGetHandler, truthManifestHandler, truthPutHandler } from '../handlers/truth.js';
 import type { CloudRouteHandler, CloudRouteRegistry, RouteClass, RouteMethod } from '../router/registry.js';
+import type { E2eeMemberContext } from './member-ops.js';
 
 export const DEFAULT_MAX_BLOB_BYTES = 100 * 1024 * 1024;
 
@@ -78,7 +78,8 @@ export interface ResourceOptions {
 
 export interface ResourceDeps {
   readonly declaration: CapabilityDeclaration;
-  readonly root: CloudRootStores;
+  readonly core: CoreStores;
+  readonly stores: CloudStores;
   readonly bearer: BearerAuthDeps;
   readonly crypto: CloudCrypto;
   readonly clock: Clock;
@@ -86,9 +87,9 @@ export interface ResourceDeps {
 }
 
 export function mountResources(registry: CloudRouteRegistry, deps: ResourceDeps, options: ResourceOptions): void {
-  const { declaration, root, bearer, clock } = deps;
-  const device = { root, bearer };
-  const proof = { devices: root.cloud.devices, crypto: deps.crypto, clock };
+  const { declaration, core, stores, bearer, clock } = deps;
+  const device = { core, stores, bearer };
+  const proof = { devices: stores.devices, crypto: deps.crypto, clock };
   const has = (capability: CloudCapability): boolean => declares(declaration, capability);
   const mount = (method: RouteMethod, path: string, required: RouteClass, handler: CloudRouteHandler): void =>
     registry.register({ method, path, class: required }, handler);
@@ -125,7 +126,7 @@ export function mountResources(registry: CloudRouteRegistry, deps: ResourceDeps,
     mount('GET', BYOK_RECORD_ROUTE, 'proof', truthGetHandler(records));
     mount('PUT', BYOK_RECORD_ROUTE, 'proof', truthPutHandler(records));
   }
-  if (root.cloud.e2eeMember !== undefined && has(CLOUD_CAPABILITIES.e2eeMember)) {
+  if (stores.e2eeMember !== undefined && has(CLOUD_CAPABILITIES.e2eeMember)) {
     const members = { proof, device, context: deps.members, maxRequestBytes: options.maxE2eeRequestBytes ?? DEFAULT_MAX_E2EE_REQUEST_BYTES };
     mount('POST', MEMBER_KEY_PATH, 'proof', e2eeMemberKeyRegisterHandler(members));
     mount('POST', CHAIN_PATH, 'proof', e2eeMemberChainAppendHandler(members));

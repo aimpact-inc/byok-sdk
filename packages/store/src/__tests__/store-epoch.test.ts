@@ -65,8 +65,7 @@ describe('store wire-epoch fence (substrate-free)', () => {
     const { pool, queries } = epochPool(VERSION);
     const stores = await compose(pool);
     expect(Object.keys(stores).sort()).toEqual([
-      'agentMessageDraft', 'approvals', 'blobs', 'cancellations', 'dedup', 'devices', 'egress', 'nonces',
-      'pairing', 'pairingCodes', 'proofReceipts', 'rateLimiter', 'receipts', 'steerRefusals', 'taskArchive', 'tasks',
+      'agentMessageDraft', 'blobs', 'devices', 'nonces', 'pairing', 'pairingCodes', 'proofReceipts', 'rateLimiter',
     ]);
     for (const sql of queries) expect(sql.trimStart()).toMatch(/^SELECT /u);
   });

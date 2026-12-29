@@ -1,6 +1,5 @@
 import { CollectExpiredFailure, contentHash, tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '@byok-sdk/store';
-import { DEFAULT_RETENTION_POLICY } from '@byok-sdk/store/internal';
 import { describe, expect, it, vi } from 'vitest';
 import type { ProofReceiptRetentionAuthority } from '../../../../store/src/maintenance.js';
 import { App, type AppOptions } from '../../app/app.js';
@@ -87,7 +86,7 @@ describe('App.runMaintenance', () => {
     const bytes = new TextEncoder().encode('stored object');
     const hash = contentHash(await crypto.sha256(bytes));
     await core.quota.writeEntitlement(tenant, {
-      version: 1n, hardLimitBytes: 1_000n, maxObjectBytes: 100n, maxInlineBytes: 100n, mailboxLimitBytes: 100n, retentionPolicyId: 'test',
+      version: 1n, hardLimitBytes: 1_000n, maxObjectBytes: 100n, maxInlineBytes: 100n,
     });
     const reservation = await core.quota.reserve(tenant, {
       reservationId: 'one', kind: 'object', expectedBytes: BigInt(bytes.length), contentHash: hash, contentType: 'text/plain', ttlMs: 60_000,
@@ -96,7 +95,7 @@ describe('App.runMaintenance', () => {
     expect(await blobContentProxy.writeContent(blobId, bytes)).toEqual({ ok: true });
     await core.quota.finalizeReservation(tenant, { reservationId: 'one', observedByteSize: BigInt(bytes.length), observedContentType: 'text/plain' });
     const collect = async () => (await run(host, { now: clock.now().toISOString() })).steps.find(({ step }) => step === 'objects');
-    clock.advance(Number(DEFAULT_RETENTION_POLICY.objectOrphanGraceMs) - 1);
+    clock.advance(24 * 60 * 60_000 - 1);
     expect(await collect()).toEqual({ step: 'objects', status: 'ok', ...NONE });
     expect(await blobContentProxy.readContent(blobId)).toBeDefined();
     clock.advance(2);

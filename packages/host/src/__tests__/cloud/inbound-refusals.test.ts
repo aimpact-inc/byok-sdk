@@ -1,7 +1,7 @@
 import { lane } from '@byok-sdk/kernel';
 import { type Envelope, VERSION, createEnvelope } from '@byok-sdk/wire';
 import { expect, it } from 'vitest';
-import type { InboundRefused } from '../../inbound.js';
+import type { InboundRefused } from '../../observer.js';
 import {
   EGRESS_CAPABILITIES, TENANT_A, TEST_AGENT_REF, claimOf, completeOf, createAppHarness, failOf, grant, messageOf, runningRun, say, startedOf, submitRun,
 } from './support/harness';

@@ -24,7 +24,7 @@
  *    {@link MigrationChecksumMismatchError} and the run STOPS. "Forward-only"
  *    means published files are immutable; without this check that is a slogan.
  * 6. **There is no down path.** Not "unimplemented" — absent. Rollback is
- *    "revert the application, leave the tables" (sprint S4A.6), and a
+ *    "revert the application, leave the tables" and a
  *    destructive path that exists is a destructive path that eventually runs.
  *
  * Known boundary of rule 4: a statement that cannot run inside a transaction

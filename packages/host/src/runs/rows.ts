@@ -52,6 +52,10 @@ export async function loadAttempt(
   return { attempt: row.value, unchanged: { area: RUN_ATTEMPT_EXTENSION_AREA, key: id, revision: row.revision } };
 }
 
+export function sameAgentRef(expected: AgentRef, actual: AgentRef | undefined): boolean {
+  return actual?.agentId === expected.agentId && actual.profileRevision === expected.profileRevision;
+}
+
 /** The key of what an agent on a device has under an id of its own. */
 export function agentKey(installation: string, { agentId, profileRevision }: AgentRef, id: string): string {
   return JSON.stringify([installation, agentId, profileRevision, id]);

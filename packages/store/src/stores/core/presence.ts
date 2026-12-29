@@ -92,7 +92,7 @@ function assertMinimumInterval(minimumIntervalMs: number): void {
   }
 }
 
-/** Device retirement's presence delete; `devices.ts` runs it in its own transaction. */
+/** The presence of a device whose registration ends; `devices.ts` runs it in its own transaction. */
 export const DELETE_DEVICE_PRESENCE = 'DELETE FROM device_presence WHERE tenant_id = $1 AND device_id = ANY($2::text[])';
 
 export class PostgresPresenceStore implements PresenceStore {

@@ -2,10 +2,8 @@
 export type {
   AgentMessageDraftApplyInput,
   AgentMessageDraftCursor,
-  AgentMessageDraftReadback,
   AgentMessageDraftStore,
 } from './agent-message-draft.js';
-export type { ParsedTerminalReceipt } from './attempt-report.js';
 export type { BoardItem, BoardItemInput, BoardListQuery } from './board.js';
 export { createMutableClock } from './clock.js';
 export type { ActivityBounds } from './coordination.js';
@@ -13,24 +11,13 @@ export type { CloudCrypto } from './crypto/port.js';
 export type { DeviceAssertionReplayAuthority } from './device-assertion-replay.js';
 export type { E2eeMemberStore, E2eeProvenWrite, E2eeScopeKeyPackageRow, E2eeScopeShred } from './e2ee-member.js';
 export type { EmbeddedBlobAccess } from './embedded-blob-access.js';
-export {
-  ByokCloudError,
-  DeviceRetiredError,
-  TaskOfferAppendRefusedError,
-  isCloudError,
-} from './errors.js';
+export { ByokCloudError, isCloudError } from './errors.js';
 export type { CloudErrorCode } from './errors.js';
-export { StaleApprovalError } from './head-approval.js';
-export type { PendingApproval, TaskApprovalDecideInput, TaskApprovalRecord } from './head-approval.js';
-export type { MailboxWake } from './mailbox-wake.js';
-export type { MailboxCursorState, MailboxMessage, MailboxStore } from './mailbox.js';
 export type {
-  MaintenanceInput,
   MaintenanceReport,
   MaintenanceStep,
   MaintenanceStepReport,
   ProofReceiptRetentionOptions,
-  RetentionPolicy,
 } from './maintenance.js';
 export type {
   PresenceHint,
@@ -91,10 +78,8 @@ export type {
 } from './run-store.js';
 export type { ByokServerStorage, StoreCompatibility, StoreCompatibilityVerdict } from './store-compatibility.js';
 export type { Clock, CoreStores } from './stores.js';
-export { createInProcessMailboxWake } from './stores/in-process-wake.js';
 export { RevocationUnfinishedError } from './stores/ports.js';
 export type {
-  AgentEgressRecord,
   BlobContentProxy,
   BlobObservation,
   BlobReadErrorCode,
@@ -106,51 +91,8 @@ export type {
   PairingCodeInfo,
   PairingEnrollmentInput,
   PairingEnrollmentResult,
-  RequestReceipt,
-  RequestReceiptStore,
   Revocation,
-  SteerRefusalRecord,
-  TaskAbandonCause,
-  TaskAttempt,
-  TaskAttemptCounts,
-  TaskAttemptListQuery,
-  TaskAttemptPage,
-  TaskAttemptStatus,
-  TaskAttemptStore,
 } from './stores/ports.js';
-export { ProcessLocalSaasHostStore, createProcessLocalSaasHostStore } from './stores/process-local-saas-host.js';
-export type {
-  CapabilityActor,
-  DesensitizedTenantAccount,
-  SaasHostAccountLookup,
-  SaasHostAccountPort,
-  SaasHostGrantRevocation,
-  SaasHostReceiptSettleResult,
-  SaasHostStore,
-  SaasHostTaskIntent,
-  SaasHostTaskOwnership,
-  SaasHostTaskOwnershipClaim,
-  SaasHostTaskOwnershipClaimInput,
-  TenantAccountStatus,
-  TenantCapabilityGrant,
-  TenantExecutionReceipt,
-} from './stores/saas-host-port.js';
-export type { TaskArchiveListInput, TaskArchiveStepCounts, TaskArchiveStoreInput } from './task-archive.js';
-export type { TaskEventsWake } from './task-events-wake.js';
-export type {
-  TaskRedactionCodec,
-  TaskRedactionResult,
-  TaskRedactionStore,
-  TaskRedactionTaskResult,
-} from './task-redaction.js';
-export { tenantStoresFor } from './tenant-stores.js';
-export type {
-  CloudRootStores,
-  TenantBoundBoard,
-  TenantBoundObjects,
-  TenantBoundReceipts,
-  TenantStores,
-} from './tenant-stores.js';
 export type { TruthManifestQuery, TruthRecord, TruthRecordKind } from './truth.js';
 export type {
   PreparedTruthWrite,
@@ -159,19 +101,3 @@ export type {
   TruthObjectDownloads,
   TruthRecordMetadata,
 } from './truth/contract.js';
-export type { StoredWake, WakeStore } from './wakes/store.js';
-export {
-  WAKE_MAX_FUTURE_MS,
-  WakeClosedError,
-  WakeConflictError,
-  WakeHookMissingError,
-  WakeInputError,
-} from './wakes/types.js';
-export type {
-  DueWake,
-  WakeConsumer,
-  WakeInputErrorCode,
-  WakeRecord,
-  WakeScheduleInput,
-  WakeScheduleResult,
-} from './wakes/types.js';

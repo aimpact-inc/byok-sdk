@@ -18,9 +18,7 @@ import { describe, expect, it } from 'vitest';
 import { createWebCrypto } from '@byok-sdk/host';
 import { PostgresCloudCleanup } from '../cleanup';
 import { createByokPool, type ByokPool } from '../pool';
-import { createPostgresCloudStores, PostgresTaskRedactionStore,
-  R2ObjectMaintenanceStore,
-  type PostgresTaskRedactionStoreOptions } from '../stores/index';
+import { createPostgresCloudStores, R2ObjectMaintenanceStore } from '../stores/index';
 import { createPostgresCoreStores } from '../stores/core/index';
 import { PostgresTenantErasure } from '../tenant-erasure';
 import { PostgresTruthCommitter, type PostgresTruthCommitterOptions } from '../truth-committer';
@@ -116,7 +114,6 @@ describe('store compositions refuse a pool createByokPool did not build (#1040)'
     PostgresTruthCommitter: (pool) => new PostgresTruthCommitter({ pool } as PostgresTruthCommitterOptions),
     PostgresCloudCleanup: (pool) => new PostgresCloudCleanup({ pool, clock, objectStorage: new R2ObjectMaintenanceStore(objectStorage) }),
     PostgresTenantErasure: (pool) => new PostgresTenantErasure({ pool, clock, objectStorage: new R2ObjectMaintenanceStore(objectStorage) }),
-    PostgresTaskRedactionStore: (pool) => new PostgresTaskRedactionStore({ pool } as PostgresTaskRedactionStoreOptions),
   };
 
   for (const [name, compose] of Object.entries(entries)) {

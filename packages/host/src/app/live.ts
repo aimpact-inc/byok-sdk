@@ -12,7 +12,14 @@ import { agentMessageDraftSuffix } from '@byok-sdk/store/internal';
 import type { Envelope } from '@byok-sdk/wire';
 import type { WaitingApproval } from '../runs/approvals.js';
 import type { Runs } from '../runs/runs.js';
-import type { AgentMessageDraftEvent } from '../types.js';
+
+/** What happened to the message that an agent still writes. Only the message that the device sends in the end counts. */
+export type AgentMessageDraftEvent =
+  | { readonly kind: 'append'; readonly revision: number; readonly offset: number; readonly text: string }
+  | { readonly kind: 'overflow'; readonly revision: number; readonly byteCount: number }
+  | { readonly kind: 'gap'; readonly revision: number }
+  | { readonly kind: 'ended' }
+  | { readonly kind: 'discarded' };
 
 /** What one slow reader may keep in memory, as characters of the messages. */
 const WAITING_CHARS = 1024 * 1024;

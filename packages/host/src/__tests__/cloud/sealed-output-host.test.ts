@@ -11,8 +11,8 @@ import { readFileSync } from 'node:fs';
 import { type AttemptId, type ContentHash, attemptId, lane, runConclusion, runId } from '@byok-sdk/kernel';
 import { type ClaimedExecutor, type Envelope, type MessageType, type TaskOfferPayload, createEnvelope, requiredReceiverCapabilities } from '@byok-sdk/wire';
 import { describe, expect, it, vi } from 'vitest';
-import type { AgentMessageConsumers } from '../../agent-message-disposition';
 import { offerId } from '../../app/render.js';
+import type { AgentMessageConsumers } from '../../runs/agent-messages.js';
 import type { Work } from '../../runs/work.js';
 import {
   type AppHarness, type PairedDevice, TENANT_A, TEST_AGENT_REF, TEST_HARNESSES, corpusOfferInventory, createAppHarness, draftOf, nowOf, offerPayload,

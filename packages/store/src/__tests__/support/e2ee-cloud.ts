@@ -11,6 +11,7 @@ import { type TenantId, tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '../../clock.js';
 import { afterEach } from 'vitest';
 import { migrate } from '../../migrate';
+import type { ByokPool } from '../../pool';
 import { createPostgresCoreStores } from '../../stores/core/index';
 import { createPostgresCloudStores, PostgresE2eeMemberStore } from '../../stores/index';
 import { PostgresProofReceiptRetentionAuthority } from '../../stores/proof-receipts';
@@ -26,6 +27,14 @@ const open: DataplaneScope[] = [];
 afterEach(async () => {
   for (const scope of open.splice(0)) await scope.dispose();
 });
+
+/** The receipt that a shred of a scope leaves for an operator. No store reads it. */
+export async function shredReceipt(pool: ByokPool, tenant: TenantId, scopeId: string): Promise<string | undefined> {
+  const { rows } = await pool.query<{ body: string }>(
+    'SELECT body FROM device_request_receipts WHERE tenant_id = $1 AND key = $2', [tenant, `e2ee-scope-shred:${scopeId}`],
+  );
+  return rows[0]?.body;
+}
 
 /**
  * The Postgres composition that opted in to `e2eeMember`, in a schema of its
@@ -57,7 +66,7 @@ export async function createE2eeComposition(clock = createMutableClock()) {
     crypto,
     tokenSigner,
     clock,
-    capabilities: capabilityDeclarationForPorts({ cloud: stores }),
+    capabilities: capabilityDeclarationForPorts({ stores }),
     ...overrides,
   });
   return { pool: scope.pool, clock, crypto, core, store, stores, storesWithoutMember, runs, tokenFor, compose };

@@ -152,8 +152,6 @@ describe('proof-only truth routes', () => {
       hardLimitBytes: 10_000_000n,
       maxObjectBytes: 5_000_000n,
       maxInlineBytes: 1_000_000n,
-      mailboxLimitBytes: 1_000_000n,
-      retentionPolicyId: 'default',
     });
   });
 

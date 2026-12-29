@@ -12,13 +12,13 @@ import { createSqliteStores } from './support/sqlite-cloud';
 const PORTS = [
   { capability: CLOUD_CAPABILITIES.blobsContentProxy, names: ['blobContentProxy'] },
   { capability: CLOUD_CAPABILITIES.truthRecords, names: ['truthCommitter', 'truthObjectDownloads'] },
-  // A store of the composition, so it travels in `cloud` (#2267).
-  { capability: CLOUD_CAPABILITIES.e2eeMember, names: ['cloud.e2eeMember'] },
+  // A store of the composition, so it travels in `stores` (#2267).
+  { capability: CLOUD_CAPABILITIES.e2eeMember, names: ['stores.e2eeMember'] },
 ].map((row) => ({ ...row, ports: supply(row.names) }));
 
-/** Placeholder ports for `names`, where `cloud.e2eeMember` goes into the `cloud` stores. */
+/** Placeholder ports for `names`, where `stores.e2eeMember` goes into the stores. */
 function supply(names: readonly string[]): CapabilityPorts {
-  return Object.fromEntries(names.map((name) => (name === 'cloud.e2eeMember' ? ['cloud', { e2eeMember: {} }] : [name, {}]))) as CapabilityPorts;
+  return Object.fromEntries(names.map((name) => (name === 'stores.e2eeMember' ? ['stores', { e2eeMember: {} }] : [name, {}]))) as CapabilityPorts;
 }
 
 const clock = createMutableClock();
@@ -35,7 +35,7 @@ function cloudWith(capabilities: CapabilityDeclaration, ports: CapabilityPorts) 
     clock,
     capabilities,
     ...ports,
-    stores: { ...composition.cloud, ...ports.cloud },
+    stores: { ...composition.cloud, ...ports.stores },
   });
 }
 
@@ -75,7 +75,7 @@ describe('capability declaration ⇄ ports, both directions (#1096)', () => {
     expect(() => cloudWith(without(without(all, CLOUD_CAPABILITIES.blobsContentProxy), CLOUD_CAPABILITIES.e2eeMember), allPorts))
       .toThrowError(expect.objectContaining({
         code: 'capability_port_undeclared',
-        message: expect.stringMatching(/blobContentProxy \(blobs\.contentproxy\).*cloud\.e2eeMember \(e2ee\.member\)/),
+        message: expect.stringMatching(/blobContentProxy \(blobs\.contentproxy\).*stores\.e2eeMember \(e2ee\.member\)/),
       }));
   });
 

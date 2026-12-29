@@ -3,76 +3,11 @@ import type { DatabaseSync } from 'node:sqlite';
 import { loadSqliteModule, SqliteSchemaError } from '../../sqlite-support.js';
 import { DEVICE_SCHEMA } from './device-directory.js';
 import { PROOF_REQUEST_RECEIPT_SCHEMA } from './proof-receipts.js';
-import { RECEIPT_SCHEMA } from './request-receipts.js';
-import { STEER_REFUSAL_SCHEMA } from './steer-refusals.js';
-import { WAKE_SCHEMA } from './wakes.js';
-
-/** The retired-device stream tombstone (#1160). */
-const MAILBOX_CURSOR_CLOSED_AT = 'closed_at TEXT';
-const MAILBOX_CURSOR_CLOSED_CAUSE = "closed_cause TEXT CHECK ((closed_cause IS NULL AND closed_at IS NULL) OR " +
-  "(closed_cause IN ('device_revoked', 'device_superseded') AND closed_at IS NOT NULL))";
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS byok_sqlite_meta (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS mailbox_cursor (
-  tenant_id TEXT NOT NULL,
-  device_id TEXT NOT NULL,
-  next_seq INTEGER NOT NULL DEFAULT 1,
-  delivered_seq INTEGER NOT NULL DEFAULT 0,
-  acked_seq INTEGER NOT NULL DEFAULT 0,
-  updated_at TEXT NOT NULL,
-  ${MAILBOX_CURSOR_CLOSED_AT},
-  ${MAILBOX_CURSOR_CLOSED_CAUSE},
-  PRIMARY KEY (tenant_id, device_id)
-);
-CREATE TABLE IF NOT EXISTS mailbox_message (
-  tenant_id TEXT NOT NULL,
-  device_id TEXT NOT NULL,
-  seq INTEGER NOT NULL,
-  message_id TEXT NOT NULL,
-  body TEXT NOT NULL,
-  body_hash TEXT NOT NULL,
-  byte_size TEXT NOT NULL,
-  state TEXT NOT NULL CHECK (state IN ('pending', 'acked', 'expired')),
-  appended_at TEXT NOT NULL,
-  PRIMARY KEY (tenant_id, device_id, seq),
-  UNIQUE (tenant_id, device_id, message_id)
-);
-CREATE TABLE IF NOT EXISTS task_attempt (
-  tenant_id TEXT NOT NULL,
-  task_id TEXT NOT NULL,
-  device_id TEXT NOT NULL,
-  agent_ref_json TEXT,
-  owner_device_id TEXT,
-  claimed_harness_id TEXT,
-  claimed_runtime_capabilities_json TEXT,
-  status TEXT NOT NULL,
-  terminal_cause TEXT,
-  settlement_kind TEXT CHECK (settlement_kind IS NULL OR settlement_kind IN ('installation', 'host', 'retired')),
-  cancellation_requested_at TEXT,
-  cancellation_reason TEXT,
-  cancellation_message_id TEXT,
-  updated_at TEXT NOT NULL,
-  offered_at TEXT,
-  claimed_at TEXT,
-  first_output_at TEXT,
-  terminal_at TEXT,
-  archive_after TEXT,
-  archived_at TEXT,
-  archive_settled_at TEXT,
-  PRIMARY KEY (tenant_id, task_id),
-  CHECK ((owner_device_id IS NULL) = (claimed_harness_id IS NULL))
-);
-CREATE TABLE IF NOT EXISTS agent_message_admission (
-  tenant_id TEXT NOT NULL,
-  task_id TEXT NOT NULL,
-  message_id TEXT NOT NULL,
-  payload_body TEXT NOT NULL,
-  terminal_body TEXT,
-  PRIMARY KEY (tenant_id, task_id)
 );
 CREATE TABLE IF NOT EXISTS object_manifest (
   tenant_id TEXT NOT NULL,
@@ -98,11 +33,8 @@ CREATE TABLE IF NOT EXISTS object_reference (
 CREATE INDEX IF NOT EXISTS object_reference_owner_idx ON object_reference (tenant_id, ref_kind, ref_id);
 `;
 
-/**
- * Co-frozen Step 4 extension & execution row tables (byok-rust schema parity,
- * tenant-scoped via `tenant_id` for unified tenant erasure).
- */
-export const STEP4_TABLES_SCHEMA = `
+/** Runs and the rows of extensions, with the names of byok-rust. */
+const RUN_TABLES_SCHEMA = `
 CREATE TABLE IF NOT EXISTS runs (
   tenant_id TEXT NOT NULL,
   id TEXT NOT NULL,
@@ -155,15 +87,6 @@ CREATE TABLE IF NOT EXISTS extension_places (
   PRIMARY KEY (tenant_id, area, name, grp, at, key)
 );
 CREATE INDEX places_of_rows ON extension_places (tenant_id, area, key);
-CREATE TABLE IF NOT EXISTS actions (
-  tenant_id TEXT NOT NULL,
-  key TEXT NOT NULL,
-  revision INTEGER NOT NULL,
-  wake INTEGER,
-  body TEXT NOT NULL,
-  PRIMARY KEY (tenant_id, key)
-);
-CREATE INDEX waking_actions ON actions (wake, tenant_id, key) WHERE wake IS NOT NULL;
 `;
 
 /** What each installation still has to be told, as references, and the last sequence number that it got. */
@@ -186,20 +109,13 @@ CREATE TABLE streams (
 );
 `;
 
-const TASK_ATTEMPT_INDEXES = `
-CREATE INDEX task_attempt_status_idx ON task_attempt (tenant_id, status, cancellation_requested_at, task_id);
-CREATE INDEX task_attempt_archive_idx ON task_attempt (tenant_id, archive_after, task_id) WHERE archived_at IS NULL;
-CREATE INDEX task_attempt_unsettled_idx ON task_attempt (tenant_id, task_id) WHERE archived_at IS NOT NULL AND archive_settled_at IS NULL;
-`;
-
 /**
- * Every statement that creates schema 13, in order: the one source for a new
+ * Every statement that creates the schema, in order: the one source for a new
  * store and for the format check. A change to any of them is a new schema
  * version, because the check compares each stored definition with these.
  */
 export const SCHEMA_DDL = [
-  SCHEMA, STEP4_TABLES_SCHEMA, DELIVERY_TABLES_SCHEMA, RECEIPT_SCHEMA, DEVICE_SCHEMA, WAKE_SCHEMA,
-  STEER_REFUSAL_SCHEMA, PROOF_REQUEST_RECEIPT_SCHEMA, TASK_ATTEMPT_INDEXES,
+  SCHEMA, RUN_TABLES_SCHEMA, DELIVERY_TABLES_SCHEMA, DEVICE_SCHEMA, PROOF_REQUEST_RECEIPT_SCHEMA,
 ];
 
 /** A file's tables, indexes and triggers, keyed `type name`, each with its table and stored definition. */
@@ -209,7 +125,7 @@ function schemaObjects(db: DatabaseSync): Map<string, string> {
 }
 
 let currentSchema: Map<string, string> | undefined;
-/** Schema 13's objects, read once from a private in-memory database built by {@link SCHEMA_DDL}. */
+/** The objects of the schema, read once from a private in-memory database built by {@link SCHEMA_DDL}. */
 function currentSchemaObjects(): Map<string, string> {
   if (currentSchema !== undefined) return currentSchema;
   const reference = new (loadSqliteModule().DatabaseSync)(':memory:');
@@ -224,12 +140,12 @@ function currentSchemaObjects(): Map<string, string> {
 
 /**
  * The store's format check, reading only: `'empty'` for a file that holds no
- * table yet, `'current'` for a file whose metadata names schema 13 and whose
- * tables, indexes and triggers are exactly schema 13's, by name and
- * definition. Anything else throws `SqliteSchemaError`: an older or newer
+ * table yet, `'current'` for a file whose metadata names the current version
+ * and whose tables, indexes and triggers are exactly the ones of this build,
+ * by name and definition. Anything else throws `SqliteSchemaError`: an older or newer
  * version, or an object this build does not know, is `SQLITE_SCHEMA_UNSUPPORTED`;
- * a missing or changed object is `SQLITE_SCHEMA_INVALID`. Wire v8 starts on a
- * new store, so no older file is upgraded in place and nothing is recreated.
+ * a missing or changed object is `SQLITE_SCHEMA_INVALID`. No older file is
+ * upgraded in place, and nothing is recreated.
  * It runs at open only: on the immutable handle before anything writes to the
  * file, and again inside the schema transaction as the authority for a file
  * that changed in between or whose metadata is still in its WAL.

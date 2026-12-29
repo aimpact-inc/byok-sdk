@@ -69,8 +69,6 @@ export async function pairContentDevice(host: Host, tenant: TenantId, deviceName
     hardLimitBytes: 1_000_000_000n,
     maxObjectBytes: 100_000_000n,
     maxInlineBytes: 1_000_000n,
-    mailboxLimitBytes: 100_000_000n,
-    retentionPolicyId: 'test',
   });
   const device = await pairDevice(host, tenant, deviceName);
   expect(await device.greet(host, [...CAPABILITIES, 'agent-message-egress', 'sealed-payload-v2'])).toEqual(['accepted']);

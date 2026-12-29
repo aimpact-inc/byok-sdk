@@ -25,19 +25,6 @@ export { composeFacadeStores, serverTenantId } from './sqlite/facade-stores.js';
 export type { FacadeStoreComposition } from './sqlite/facade-stores.js';
 export { inspectSqliteStore } from './sqlite/store-compatibility.js';
 export {
-  SqliteExtensionRowStore,
-  checkRowInTx,
-  countPlacesFromDb,
-  loadRowFromDb,
-  loadRowsFromDb,
-  putRowInTx,
-  readPlacesFromDb,
-  readWakingRowsFromDb,
-} from './stores/sqlite/extension-rows.js';
-export type { ExtensionRowMetrics, SqliteRowRunner } from './stores/sqlite/extension-rows.js';
-export { SqliteRunStore } from './stores/sqlite/runs.js';
-export { STEP4_TABLES_SCHEMA } from './stores/sqlite/schema.js';
-export {
   JournalHandleCleanupError,
   openJournalConnection,
   openJournalDatabase,

@@ -48,7 +48,6 @@ import {
   loadRowFromDb,
   putRowInTx,
   SqliteExtensionRowStore,
-  type ExtensionRowMetrics,
   type SqliteRowRunner,
 } from './extension-rows.js';
 import { pinValidatedReferenceInTransaction, releaseReferencesInTransaction } from './objects.js';
@@ -193,7 +192,6 @@ function putAttemptInTx(
   tenant: TenantId,
   attempt: Attempt,
   expectedRevision: number | null,
-  metrics?: ExtensionRowMetrics,
 ): void {
   putRowInTx(
     db,
@@ -204,7 +202,6 @@ function putAttemptInTx(
       expected: expectedRevision,
       body: JSON.stringify(attempt),
     },
-    metrics,
   );
 }
 
@@ -223,9 +220,8 @@ function putHoldingRowInTx(
   tenant: TenantId,
   row: RowChange,
   now: string,
-  metrics?: ExtensionRowMetrics,
 ): void {
-  putRowInTx(db, tenant, row, metrics);
+  putRowInTx(db, tenant, row);
   if (row.holds === undefined) return;
   const id = rowReferenceId(row);
   releaseReferencesInTransaction(db, tenant, ROW_REFERENCE_KIND, id, now);
@@ -266,16 +262,16 @@ function readDueRunsFromDb(
 }
 
 /**
- * Unified SQLite {@link RunStore} & {@link ExtensionRowStore} over the co-frozen
- * Step 4 tables (`runs`, `requests`, `queues`, `extension_rows`, `extension_places`).
+ * Unified SQLite {@link RunStore} & {@link ExtensionRowStore} over the
+ * tables (`runs`, `requests`, `queues`, `extension_rows`, `extension_places`).
  * Every `commit()` writes queues, runs, requests, attempts, checked/changed
  * extension rows, index places, and mailbox messages in ONE `BEGIN IMMEDIATE` transaction.
  */
 export class SqliteRunStore extends SqliteExtensionRowStore implements RunStore {
   private readonly news = new RunNews();
 
-  constructor(runner: SqliteRowRunner, private readonly clock: Clock, options: { readonly metrics?: ExtensionRowMetrics } = {}) {
-    super(runner, options.metrics);
+  constructor(runner: SqliteRowRunner, private readonly clock: Clock) {
+    super(runner);
   }
 
   loadRun(tenant: TenantId, runId: RunId): Promise<Run | null> {
@@ -337,21 +333,21 @@ export class SqliteRunStore extends SqliteExtensionRowStore implements RunStore 
           putRunInTx(db, tenant, run, write.request);
         }
         if (write.change.attempt !== null) {
-          putAttemptInTx(db, tenant, write.change.attempt, write.expectedAttempt, this.metrics);
+          putAttemptInTx(db, tenant, write.change.attempt, write.expectedAttempt);
         }
         if (write.change.started !== null) {
-          putAttemptInTx(db, tenant, write.change.started, null, this.metrics);
+          putAttemptInTx(db, tenant, write.change.started, null);
         }
         for (const message of write.change.messages) {
           deliverInTx(db, tenant, write.key.installation, { kind: 'attempt', message });
         }
       }
       for (const check of commit.checks) {
-        checkRowInTx(db, tenant, check, this.metrics);
+        checkRowInTx(db, tenant, check);
       }
       const now = this.clock.now().toISOString();
       for (const row of commit.rows) {
-        putHoldingRowInTx(db, tenant, row, now, this.metrics);
+        putHoldingRowInTx(db, tenant, row, now);
       }
       const request = db.prepare('SELECT 1 FROM requests WHERE tenant_id = ? AND run = ?');
       for (const { run, ifHere, ...object } of commit.holds ?? []) {
@@ -436,7 +432,7 @@ export class SqliteRunStore extends SqliteExtensionRowStore implements RunStore 
       const now = this.clock.now().toISOString();
       releaseReferencesInTransaction(db, tenant, RUN_REFERENCE_KIND, id, now);
       for (const row of rows) {
-        putHoldingRowInTx(db, tenant, row, now, this.metrics);
+        putHoldingRowInTx(db, tenant, row, now);
       }
     });
     this.news.tellTenant(tenant);

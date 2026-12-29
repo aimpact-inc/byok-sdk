@@ -33,10 +33,6 @@
       "types": "./dist/node.d.ts",
       "import": "./dist/node.js"
     },
-    "./experimental/saas-host": {
-      "types": "./dist/experimental/saas-host.d.ts",
-      "import": "./dist/experimental/saas-host.js"
-    },
     "./package.json": "./package.json"
   },
   "files": [

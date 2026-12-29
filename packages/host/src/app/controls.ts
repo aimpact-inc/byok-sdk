@@ -7,13 +7,14 @@ import {
   InputPreparationStatusQuerySchema,
 } from '@byok-sdk/wire/internal';
 import type { Context } from 'hono';
-import { AGENT_HOME_PROJECTION_COMPLETION_MAX_BODY_BYTES } from '../handlers/agent-home-projections.js';
-import { INPUT_PREPARATION_COMPLETION_MAX_BODY_BYTES } from '../handlers/input-preparations.js';
 import { readBoundedJsonBody } from '../handlers/shared.js';
-import type { ByokCloudObserver } from '../inbound.js';
+import type { ByokCloudObserver } from '../observer.js';
 import type { CloudRouteHandler } from '../router/registry.js';
 import type { Runs } from '../runs/runs.js';
 import { type AdmissionDeps, type Caller, authenticate, refuseRevoked, spend, unauthorized } from './admission.js';
+
+/** Ids, a hash and an outcome or a short reason. */
+const MAX_COMPLETION_BYTES = 16 * 1024;
 
 export interface ControlsDeps extends AdmissionDeps {
   readonly runs: Runs;
@@ -49,7 +50,7 @@ const STATUS: Readonly<Record<string, 404 | 409 | 422 | undefined>> = {
 
 export function homeCompletionHandler(deps: ControlsDeps): CloudRouteHandler {
   return admitted(deps, async (c, { tenant, installation }, now) => {
-    const body = await readBoundedJsonBody(c, AGENT_HOME_PROJECTION_COMPLETION_MAX_BODY_BYTES);
+    const body = await readBoundedJsonBody(c, MAX_COMPLETION_BYTES);
     if (body.tooLarge) return c.json({ error: 'request body too large' }, 413);
     const parsed = AgentHomeProjectionCompletionRequestSchema.safeParse(body.body);
     if (!parsed.success) return c.json({ error: 'invalid Agent-home projection completion' }, 422);
@@ -67,7 +68,7 @@ export function homeCompletionHandler(deps: ControlsDeps): CloudRouteHandler {
 
 export function preparationCompletionHandler(deps: ControlsDeps): CloudRouteHandler {
   return admitted(deps, async (c, { tenant, installation }, now) => {
-    const body = await readBoundedJsonBody(c, INPUT_PREPARATION_COMPLETION_MAX_BODY_BYTES);
+    const body = await readBoundedJsonBody(c, MAX_COMPLETION_BYTES);
     if (body.tooLarge) return c.json({ error: 'request body too large' }, 413);
     const parsed = InputPreparationCompletionRequestSchema.safeParse(body.body);
     if (!parsed.success) return c.json({ error: 'invalid input preparation completion' }, 422);

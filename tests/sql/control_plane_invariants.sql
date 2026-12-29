@@ -2,7 +2,7 @@
 --
 -- Migrations covered by this file:
 --
---   deploy/sql/0001_schema.sql (fresh empty-DB Stage D baseline: wire v9, ADR-0018/0019, T42/T48/T55, co-frozen Step 4 tables)
+--   deploy/sql/0001_schema.sql (the whole schema of a new database)
 --
 -- Every migration must be claimed here. `check-deploy-sql-order` enforces that
 -- the moment this file exists, and the friction is the point: a new table has
@@ -36,9 +36,8 @@
 -- Scope: every ordinary table in `current_schema()` except the migration
 -- runner's own ledger, which is infrastructure rather than port state.
 
--- Stage D baseline (`0001_schema.sql`): co-frozen Step 4 extension tables
--- carry tenant-first primary keys, T42 keeps content_type on object_reference
--- (never object_manifest), and T55 carries task.settlement_kind.
+-- The tables of the runs lead their primary keys with the tenant, and the content type of an object
+-- belongs to its reference, because two references can name one object with two types.
 DO $$
 DECLARE
   required record;
@@ -51,7 +50,8 @@ BEGIN
       ('queues', ARRAY['tenant_id', 'installation', 'agent', 'lane']::text[]),
       ('extension_rows', ARRAY['tenant_id', 'area', 'key']::text[]),
       ('extension_places', ARRAY['tenant_id', 'area', 'name', 'grp', 'at', 'key']::text[]),
-      ('actions', ARRAY['tenant_id', 'key']::text[])
+      ('mailbox', ARRAY['tenant_id', 'installation', 'seq']::text[]),
+      ('streams', ARRAY['tenant_id', 'installation']::text[])
     ) AS keys(table_name, expected_columns)
   LOOP
     SELECT array_agg(a.attname::text ORDER BY key_columns.ordinality)
@@ -82,12 +82,6 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'T42 violated: object_reference must store content_type';
   END IF;
-  IF NOT EXISTS (
-    SELECT 1 FROM information_schema.columns
-     WHERE table_schema = current_schema() AND table_name = 'task' AND column_name = 'settlement_kind'
-  ) THEN
-    RAISE EXCEPTION 'T55 violated: task must store settlement_kind';
-  END IF;
 END $$;
 
 -- ---------------------------------------------------------------------------
@@ -96,13 +90,7 @@ END $$;
 --
 -- Without this block the checks below pass trivially against an empty schema, and
 -- a green result would mean "nothing was checked" rather than "nothing is
--- wrong". 30 is 0001's seven plus 0002's eleven plus 0003's three plus
--- 0004's one plus 0005's two plus 0007's one plus 0008's one plus 0010's
--- package/operator erasure receipt; 0013 adds one immutable reliable Agent
--- egress table; 0014 adds the projection head, metering receipt, and erase
--- epoch-fence tables;
--- 0009 alters the existing task table and is
--- checked explicitly in section 0.1. A later migration may only raise this count.
+-- wrong". 33 is the number of tables of 0001. A later migration may only raise it.
 DO $$
 DECLARE
   port_tables integer;
@@ -114,115 +102,10 @@ BEGIN
      AND t.relkind = 'r'
      AND t.relname <> 'byok_schema_migration';
 
-  IF port_tables < 32 THEN
+  IF port_tables < 33 THEN
     RAISE EXCEPTION
-      'control-plane invariants ran against an unmigrated schema: %.% has % port table(s), expected at least 32 (0001_cloud_local.sql + 0002_core_domain.sql + 0003_cloud_cleanup.sql + 0004_device_proof_truth.sql + 0005_skill_packs.sql + 0007_approval_timeline.sql + 0008_device_assertion_replay.sql + 0011_tenant_erasure.sql + 0013_agent_egress_contract.sql + 0014_agent_memory_projection.sql + 0017_agent_message_admission.sql; 0009_task_cancellation.sql, 0010_tenant_readiness.sql, and 0012_agent_home_contract.sql are checked separately)',
+      'control-plane invariants ran against an unmigrated schema: %.% has % port table(s), expected at least 33',
       current_database(), current_schema(), port_tables;
-  END IF;
-END $$;
-
-DO $$
-DECLARE
-  missing_terminal_columns text;
-BEGIN
-  SELECT string_agg(required.column_name, ', ' ORDER BY required.column_name)
-    INTO missing_terminal_columns
-    FROM (
-      VALUES
-        ('terminal_body'::text, 'text'::regtype)
-    ) AS required(column_name, type_oid)
-   WHERE NOT EXISTS (
-      SELECT 1
-        FROM pg_class t
-        JOIN pg_namespace n ON n.oid = t.relnamespace
-        JOIN pg_attribute a ON a.attrelid = t.oid
-       WHERE n.nspname = current_schema()
-         AND t.relname = 'agent_message_admission'
-         AND a.attname = required.column_name
-         AND a.atttypid = required.type_oid
-         AND NOT a.attnotnull
-         AND a.attnum > 0
-         AND NOT a.attisdropped
-    );
-
-  IF missing_terminal_columns IS NOT NULL THEN
-    RAISE EXCEPTION
-      'agent_message_admission needs a nullable immutable terminal body: %',
-      missing_terminal_columns;
-  END IF;
-END $$;
-
--- ---------------------------------------------------------------------------
--- 0.8 Agent-message admission has one tenant-first task/message authority
--- ---------------------------------------------------------------------------
-DO $$
-DECLARE
-  missing_columns text;
-  primary_key_columns text[];
-  message_unique_columns text[];
-BEGIN
-  SELECT string_agg(required.column_name, ', ' ORDER BY required.column_name)
-    INTO missing_columns
-    FROM (
-      VALUES
-        ('tenant_id'::text, 'text'::regtype),
-        ('device_id'::text, 'text'::regtype),
-        ('task_id'::text, 'text'::regtype),
-        ('message_id'::text, 'text'::regtype),
-        ('payload_body'::text, 'text'::regtype)
-    ) AS required(column_name, type_oid)
-   WHERE NOT EXISTS (
-      SELECT 1
-        FROM pg_class t
-        JOIN pg_namespace n ON n.oid = t.relnamespace
-        JOIN pg_attribute a ON a.attrelid = t.oid
-       WHERE n.nspname = current_schema()
-         AND t.relname = 'agent_message_admission'
-         AND a.attname = required.column_name
-         AND a.atttypid = required.type_oid
-         AND a.attnotnull
-         AND a.attnum > 0
-         AND NOT a.attisdropped
-    );
-
-  IF missing_columns IS NOT NULL THEN
-    RAISE EXCEPTION
-      'control-plane invariants ran without complete 0017_agent_message_admission.sql: missing/non-required column(s): %',
-      missing_columns;
-  END IF;
-
-  SELECT array_agg(a.attname ORDER BY key_columns.ordinality)
-    INTO primary_key_columns
-    FROM pg_constraint c
-    JOIN pg_class t ON t.oid = c.conrelid
-    JOIN pg_namespace n ON n.oid = t.relnamespace
-    CROSS JOIN LATERAL unnest(c.conkey) WITH ORDINALITY AS key_columns(attnum, ordinality)
-    JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = key_columns.attnum
-   WHERE n.nspname = current_schema()
-     AND t.relname = 'agent_message_admission'
-     AND c.contype = 'p';
-
-  IF primary_key_columns IS DISTINCT FROM ARRAY['tenant_id', 'device_id', 'task_id']::text[] THEN
-    RAISE EXCEPTION
-      'agent_message_admission primary key must be (tenant_id, device_id, task_id), found %',
-      primary_key_columns;
-  END IF;
-
-  SELECT array_agg(a.attname ORDER BY key_columns.ordinality)
-    INTO message_unique_columns
-    FROM pg_constraint c
-    JOIN pg_class t ON t.oid = c.conrelid
-    JOIN pg_namespace n ON n.oid = t.relnamespace
-    CROSS JOIN LATERAL unnest(c.conkey) WITH ORDINALITY AS key_columns(attnum, ordinality)
-    JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = key_columns.attnum
-   WHERE n.nspname = current_schema()
-     AND t.relname = 'agent_message_admission'
-     AND c.contype = 'u';
-
-  IF message_unique_columns IS NOT NULL THEN
-    RAISE EXCEPTION
-      'agent_message_admission must not impose device-wide message uniqueness, found %',
-      message_unique_columns;
   END IF;
 END $$;
 
@@ -589,192 +472,13 @@ BEGIN
   END IF;
 END $$;
 
--- ---------------------------------------------------------------------------
--- 0.9 Inbound replay identity is exact to AgentRef when an Agent owns the fact
--- ---------------------------------------------------------------------------
+-- What a device said about its capabilities is kept, and it may be absent: a device that said nothing
+-- has none of them.
 DO $$
-DECLARE
-  primary_key_columns text[];
 BEGIN
-  SELECT array_agg(a.attname ORDER BY key_columns.ordinality)
-    INTO primary_key_columns
-    FROM pg_constraint c
-    JOIN pg_class t ON t.oid = c.conrelid
-    JOIN pg_namespace n ON n.oid = t.relnamespace
-    CROSS JOIN LATERAL unnest(c.conkey) WITH ORDINALITY AS key_columns(attnum, ordinality)
-    JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = key_columns.attnum
-   WHERE n.nspname = current_schema()
-     AND t.relname = 'inbound_dedup'
-     AND c.contype = 'p';
-
-  IF primary_key_columns IS DISTINCT FROM ARRAY['tenant_id', 'device_id', 'agent_id', 'agent_profile_revision', 'envelope_id']::text[] THEN
-    RAISE EXCEPTION
-      'inbound_dedup primary key must include exact AgentRef, found %',
-      primary_key_columns;
-  END IF;
-END $$;
-
--- ---------------------------------------------------------------------------
--- 0.5 Reliable Agent egress facts preserve every acknowledgement discriminator
--- ---------------------------------------------------------------------------
---
--- A receipt row is never an opaque envelope blob: tenant/device/event identity,
--- AgentRef, session, policy revision, cursor, content hash, and receipt id are
--- all durable columns so the host can make an exact typed readback. The primary
--- key is also the first-write-wins idempotency authority.
-DO $$
-DECLARE
-  missing_columns text;
-  primary_key_columns text[];
-BEGIN
-  SELECT string_agg(required.column_name, ', ' ORDER BY required.column_name)
-    INTO missing_columns
-    FROM (
-      VALUES
-        ('tenant_id'::text, 'text'::regtype),
-        ('device_id'::text, 'text'::regtype),
-        ('event_id'::text, 'uuid'::regtype),
-        ('agent_id'::text, 'text'::regtype),
-        ('agent_profile_revision'::text, 'text'::regtype),
-        ('session_ref'::text, 'text'::regtype),
-        ('policy_revision'::text, 'text'::regtype),
-        ('cursor'::text, 'bigint'::regtype),
-        ('payload_json'::text, 'jsonb'::regtype),
-        ('content_hash'::text, 'text'::regtype),
-        ('byte_count'::text, 'integer'::regtype),
-        ('receipt_id'::text, 'uuid'::regtype),
-        ('recorded_at'::text, 'timestamp with time zone'::regtype)
-    ) AS required(column_name, type_oid)
-   WHERE NOT EXISTS (
-      SELECT 1
-        FROM pg_class t
-        JOIN pg_namespace n ON n.oid = t.relnamespace
-        JOIN pg_attribute a ON a.attrelid = t.oid
-       WHERE n.nspname = current_schema()
-         AND t.relname = 'agent_egress_event'
-         AND a.attname = required.column_name
-         AND a.atttypid = required.type_oid
-         AND a.attnum > 0
-         AND NOT a.attisdropped
-    );
-
-  IF missing_columns IS NOT NULL THEN
-    RAISE EXCEPTION
-      'control-plane invariants ran without complete 0013_agent_egress_contract.sql: agent_egress_event is missing column(s): %',
-      missing_columns;
-  END IF;
-
-  SELECT array_agg(a.attname ORDER BY key_columns.ordinality)
-    INTO primary_key_columns
-    FROM pg_constraint constraint_row
-    JOIN pg_class t ON t.oid = constraint_row.conrelid
-    JOIN pg_namespace n ON n.oid = t.relnamespace
-    CROSS JOIN LATERAL unnest(constraint_row.conkey) WITH ORDINALITY AS key_columns(attnum, ordinality)
-    JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = key_columns.attnum
-   WHERE n.nspname = current_schema()
-     AND t.relname = 'agent_egress_event'
-     AND constraint_row.contype = 'p';
-
-  IF primary_key_columns IS DISTINCT FROM ARRAY['tenant_id', 'device_id', 'agent_id', 'agent_profile_revision', 'event_id']::text[] THEN
-    RAISE EXCEPTION
-      'agent_egress_event primary key must include exact AgentRef, found %',
-      primary_key_columns;
-  END IF;
-END $$;
-
--- ---------------------------------------------------------------------------
--- 0.4 Agent-home durable admission and task identity columns are installed
--- ---------------------------------------------------------------------------
---
--- 0012 changes no tenant-first key shape and creates no table. These columns
--- are nullable for legacy devices/tasks; the application gate treats missing
--- device capabilities as unsupported and requires the AgentRef pair together.
-DO $$
-DECLARE
-  missing_columns text;
-BEGIN
-  SELECT string_agg(required.table_name || '.' || required.column_name, ', ' ORDER BY required.table_name, required.column_name)
-    INTO missing_columns
-    FROM (
-      VALUES
-        ('device'::text, 'capabilities'::text, 'jsonb'::regtype),
-        ('task'::text, 'agent_id'::text, 'text'::regtype),
-        ('task'::text, 'agent_profile_revision'::text, 'text'::regtype),
-        ('task'::text, 'terminal_cause'::text, 'text'::regtype)
-    ) AS required(table_name, column_name, type_oid)
-   WHERE NOT EXISTS (
-      SELECT 1
-        FROM pg_class t
-        JOIN pg_namespace n ON n.oid = t.relnamespace
-        JOIN pg_attribute a ON a.attrelid = t.oid
-       WHERE n.nspname = current_schema()
-         AND t.relname = required.table_name
-         AND a.attname = required.column_name
-         AND a.atttypid = required.type_oid
-         AND a.attnum > 0
-         AND NOT a.attisdropped
-    );
-
-  IF missing_columns IS NOT NULL THEN
-    RAISE EXCEPTION
-      'control-plane invariants ran without 0012_agent_home_contract.sql: missing column(s): %',
-      missing_columns;
-  END IF;
-END $$;
-
--- ---------------------------------------------------------------------------
--- 0.4a Every task carries its Agent identity (NOT NULL)
--- ---------------------------------------------------------------------------
-DO $$
-DECLARE
-  nullable_columns text;
-BEGIN
-  SELECT string_agg(a.attname, ', ' ORDER BY a.attname) INTO nullable_columns
-    FROM pg_attribute a
-   WHERE a.attrelid = 'task'::regclass
-     AND a.attname IN ('agent_id', 'agent_profile_revision')
-     AND NOT a.attnotnull;
-  IF nullable_columns IS NOT NULL THEN
-    RAISE EXCEPTION 'control-plane invariants ran without NOT NULL task Agent identity: task.% still nullable', nullable_columns;
-  END IF;
-END $$;
-
--- ---------------------------------------------------------------------------
--- 0.7 Mailbox acknowledgement cannot outrun server-recorded delivery
--- ---------------------------------------------------------------------------
-DO $$
-DECLARE
-  column_ok boolean;
-  ack_bound text;
-BEGIN
-  SELECT a.attnotnull AND a.atttypid = 'bigint'::regtype INTO column_ok
-    FROM pg_class t
-    JOIN pg_namespace n ON n.oid = t.relnamespace
-    JOIN pg_attribute a ON a.attrelid = t.oid
-   WHERE n.nspname = current_schema()
-     AND t.relname = 'device_stream'
-     AND a.attname = 'delivered_seq'
-     AND a.attnum > 0
-     AND NOT a.attisdropped;
-
-  IF column_ok IS DISTINCT FROM true THEN
-    RAISE EXCEPTION
-      'control-plane invariants ran without complete 0016_mailbox_delivery_watermark.sql: device_stream.delivered_seq must be a NOT NULL bigint';
-  END IF;
-
-  SELECT pg_get_constraintdef(c.oid) INTO ack_bound
-    FROM pg_constraint c
-    JOIN pg_class t ON t.oid = c.conrelid
-    JOIN pg_namespace n ON n.oid = t.relnamespace
-   WHERE n.nspname = current_schema()
-     AND t.relname = 'device_stream'
-     AND c.conname = 'device_stream_ack_within_delivery'
-     AND c.contype = 'c';
-
-  IF ack_bound IS NULL OR ack_bound !~ 'acked_seq <= delivered_seq' THEN
-    RAISE EXCEPTION
-      'device_stream_ack_within_delivery must enforce acked_seq <= delivered_seq; found %',
-      COALESCE(ack_bound, '(missing)');
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
+      AND table_name = 'device' AND column_name = 'capabilities' AND data_type = 'jsonb' AND is_nullable = 'YES') THEN
+    RAISE EXCEPTION 'device.capabilities must be a nullable jsonb column';
   END IF;
 END $$;
 
@@ -919,47 +623,6 @@ BEGIN
 END $$;
 
 -- ---------------------------------------------------------------------------
--- 0.1 Host cancellation migration is present with its exact durable columns
--- ---------------------------------------------------------------------------
---
--- 0009 is additive and does not create another table, so the table-count guard
--- above cannot distinguish a pre-0009 schema. All three columns are the one
--- cancellation authority: timestamp/reason is the accepted host tombstone and
--- message identity pins the one durable task.cancel delivery. They intentionally
--- remain nullable because existing and successfully completed tasks were never
--- cancelled.
-DO $$
-DECLARE
-  missing_columns text;
-BEGIN
-  SELECT string_agg(required.name, ', ' ORDER BY required.name) INTO missing_columns
-    FROM (
-      VALUES
-        ('cancel_requested_at'::text, 'timestamp with time zone'::regtype),
-        ('cancel_reason'::text, 'text'::regtype),
-        ('cancel_message_id'::text, 'text'::regtype)
-    ) AS required(name, type_oid)
-   WHERE NOT EXISTS (
-      SELECT 1
-        FROM pg_class t
-        JOIN pg_namespace n ON n.oid = t.relnamespace
-        JOIN pg_attribute a ON a.attrelid = t.oid
-       WHERE n.nspname = current_schema()
-         AND t.relname = 'task'
-         AND a.attname = required.name
-         AND a.atttypid = required.type_oid
-         AND a.attnum > 0
-         AND NOT a.attisdropped
-    );
-
-  IF missing_columns IS NOT NULL THEN
-    RAISE EXCEPTION
-      'control-plane invariants ran without 0009_task_cancellation.sql: task is missing cancellation column(s): %',
-      missing_columns;
-  END IF;
-END $$;
-
--- ---------------------------------------------------------------------------
 -- 1. Every tenant-owned table carries a NOT NULL tenant_id
 -- ---------------------------------------------------------------------------
 --
@@ -1003,7 +666,7 @@ END $$;
 -- CLOUD-MINTED credential, never a two-step "find by id, then compare tenant":
 --
 --   device.device_id   — `dev_<uuid>` minted by the cloud
---                        (packages/cloud/src/auth/plane.ts); global uniqueness
+--                        (packages/host/src/auth/plane.ts); global uniqueness
 --                        is constructive, and the row it returns CARRIES its
 --                        tenant, so every step after it is tenant-first. If a
 --                        protocol ever let a device choose its own id, this
@@ -1051,21 +714,13 @@ BEGIN
   END IF;
 END $$;
 
--- A wire v9 store keeps the v8 shape (one immutable claimed executor ID and one
--- inventory per device) at wire epoch 9.
+-- The database is for this version of the wire, and a device has one inventory of its harnesses.
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
       AND table_name = 'device' AND column_name = 'harnesses' AND data_type = 'jsonb')
-    OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
-      AND table_name = 'task' AND column_name = 'claimed_harness_id' AND data_type = 'text')
-    OR EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
-      AND ((table_name = 'task' AND column_name = 'claimed_runtime')
-        OR (table_name = 'device_presence' AND column_name = 'runtimes')))
-    OR NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'task'::regclass
-      AND conname = 'task_claimed_executor_present' AND contype = 'c')
     OR (SELECT epoch FROM byok_wire_epoch WHERE singleton) IS DISTINCT FROM 9 THEN
-    RAISE EXCEPTION 'wire v9 store shape is incomplete';
+    RAISE EXCEPTION 'the store is not for wire v9';
   END IF;
 END $$;
 
@@ -1078,118 +733,5 @@ BEGIN
     OR NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'device_presence'::regclass
       AND conname = 'device_presence_runtime_unavailable_shape' AND contype = 'c') THEN
     RAISE EXCEPTION 'control-plane invariants ran without complete 0043_device_presence_runtime_unavailable.sql: device_presence.runtime_unavailable or its shape check missing';
-  END IF;
-END $$;
-
--- 0033 closes a retired device's stream on its own row: the two tombstone
--- columns are both set or both NULL, and the cause is a closed enum.
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
-      AND table_name = 'device_stream' AND column_name = 'closed_at' AND data_type = 'text')
-    OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
-      AND table_name = 'device_stream' AND column_name = 'closed_cause' AND data_type = 'text')
-    OR NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'device_stream'::regclass
-      AND conname = 'device_stream_closed_pair' AND contype = 'c') THEN
-    RAISE EXCEPTION 'control-plane invariants ran without complete 0033_device_stream_closed.sql: device_stream.closed_at/closed_cause or device_stream_closed_pair missing';
-  END IF;
-END $$;
-
--- 0044 keeps durable Topology H SaaS Host grants, task ownership/intent/cancel
--- fences, and execution receipts under tenant-first primary keys with no SQL
--- column defaults (every instant comes from the injected Clock).
-DO $$
-DECLARE
-  spec record;
-  missing_columns text;
-  defaulted_columns text;
-  key_columns text[];
-  task_id_index_unique boolean;
-BEGIN
-  FOR spec IN
-    SELECT * FROM (VALUES
-      ('saas_host_capability_grant',
-        ARRAY['tenant_id', 'declaration_id', 'enabled', 'allowed_actors', 'granted_at'],
-        ARRAY['tenant_id', 'declaration_id']),
-      ('saas_host_task_ownership',
-        ARRAY['tenant_id', 'task_id', 'claimed_at'],
-        ARRAY['tenant_id', 'task_id']),
-      ('saas_host_execution_receipt',
-        ARRAY['tenant_id', 'task_id', 'declaration_id', 'device_id', 'status', 'result_body_kind', 'recorded_at', 'updated_at'],
-        ARRAY['tenant_id', 'task_id'])
-    ) AS t(table_name, required_columns, primary_key)
-  LOOP
-    SELECT string_agg(required.column_name, ', ' ORDER BY required.column_name)
-      INTO missing_columns
-      FROM unnest(spec.required_columns) AS required(column_name)
-     WHERE NOT EXISTS (
-        SELECT 1
-          FROM pg_class t
-          JOIN pg_namespace n ON n.oid = t.relnamespace
-          JOIN pg_attribute a ON a.attrelid = t.oid
-         WHERE n.nspname = current_schema()
-           AND t.relname = spec.table_name
-           AND a.attname = required.column_name
-           AND a.attnotnull
-           AND a.attnum > 0
-           AND NOT a.attisdropped
-      );
-    IF missing_columns IS NOT NULL THEN
-      RAISE EXCEPTION
-        'control-plane invariants ran without complete 0044_saas_host_store.sql: %.% missing or nullable',
-        spec.table_name, missing_columns;
-    END IF;
-
-    SELECT array_agg(a.attname::text ORDER BY k.ordinality)
-      INTO key_columns
-      FROM pg_constraint c
-      JOIN pg_class t ON t.oid = c.conrelid
-      JOIN pg_namespace n ON n.oid = t.relnamespace
-      CROSS JOIN LATERAL unnest(c.conkey) WITH ORDINALITY AS k(attnum, ordinality)
-      JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
-     WHERE n.nspname = current_schema()
-       AND t.relname = spec.table_name
-       AND c.contype = 'p';
-    IF key_columns IS DISTINCT FROM spec.primary_key THEN
-      RAISE EXCEPTION '% primary key must be %, found %', spec.table_name, spec.primary_key, key_columns;
-    END IF;
-  END LOOP;
-
-  SELECT string_agg(t.relname || '.' || a.attname, ', ' ORDER BY t.relname, a.attname)
-    INTO defaulted_columns
-    FROM pg_attrdef d
-    JOIN pg_class t ON t.oid = d.adrelid
-    JOIN pg_namespace n ON n.oid = t.relnamespace
-    JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = d.adnum
-   WHERE n.nspname = current_schema()
-     AND t.relname IN ('saas_host_capability_grant', 'saas_host_task_ownership', 'saas_host_execution_receipt');
-  IF defaulted_columns IS NOT NULL THEN
-    RAISE EXCEPTION '0044 saas_host columns must have no default, found %', defaulted_columns;
-  END IF;
-
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'saas_host_capability_grant'::regclass
-      AND conname = 'saas_host_capability_grant_actors_shape' AND contype = 'c')
-    OR NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'saas_host_task_ownership'::regclass
-      AND conname = 'saas_host_task_ownership_intent_pair' AND contype = 'c')
-    OR NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'saas_host_task_ownership'::regclass
-      AND conname = 'saas_host_task_ownership_cancel_pair' AND contype = 'c')
-    OR NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'saas_host_execution_receipt'::regclass
-      AND conname = 'saas_host_execution_receipt_status_check' AND contype = 'c')
-    OR NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'saas_host_execution_receipt'::regclass
-      AND conname = 'saas_host_execution_receipt_result_form' AND contype = 'c') THEN
-    RAISE EXCEPTION 'control-plane invariants ran without complete 0044_saas_host_store.sql check constraints';
-  END IF;
-
-  SELECT x.indisunique
-    INTO task_id_index_unique
-    FROM pg_index x
-    JOIN pg_class i ON i.oid = x.indexrelid
-    JOIN pg_class t ON t.oid = x.indrelid
-    JOIN pg_namespace n ON n.oid = t.relnamespace
-   WHERE n.nspname = current_schema()
-     AND t.relname = 'saas_host_task_ownership'
-     AND i.relname = 'saas_host_task_ownership_task_id_idx';
-  IF task_id_index_unique IS NULL OR task_id_index_unique THEN
-    RAISE EXCEPTION 'saas_host_task_ownership_task_id_idx must exist as a non-unique index';
   END IF;
 END $$;

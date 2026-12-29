@@ -171,22 +171,6 @@ export function runCloudTenantIsolationConformance(factory: CloudCompositionFact
       });
     });
 
-    it('does not share receipts across tenants', async () => {
-      await withCloudComposition(factory, async ({ stores }) => {
-        await stores.receipts.record(TENANT_A, { key: 'pairing-completion:v1:code-1', body: 'a' });
-
-        expect(await stores.receipts.get(TENANT_B, 'pairing-completion:v1:code-1')).toBeUndefined();
-        // The same key in another tenant is a different fact, not a replay.
-        const foreign = await stores.receipts.record(TENANT_B, {
-          key: 'pairing-completion:v1:code-1',
-          body: 'b',
-        });
-        expect(foreign.created).toBe(true);
-        expect(foreign.receipt.body).toBe('b');
-        expect((await stores.receipts.get(TENANT_A, 'pairing-completion:v1:code-1'))?.body).toBe('a');
-      });
-    });
-
     it('does not share proof receipts across tenants', async () => {
       await withCloudComposition(factory, async ({ stores }) => {
         const input = {

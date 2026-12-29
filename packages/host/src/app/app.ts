@@ -18,13 +18,11 @@ import {
   type ProofReceiptRetentionOptions,
   type Revocation,
   type TenantReadiness,
-  createInProcessMailboxWake,
 } from '@byok-sdk/store';
 import {
   DEFAULT_ACTIVITY_BOUNDS,
   DEFAULT_BOARD_CHANNEL_MAX_BYTES,
   DEFAULT_BOARD_TITLE_MAX_BYTES,
-  DEFAULT_RETENTION_POLICY,
   type ResolvedProofReceiptRetention,
   assertBoardLabels,
   resolveProofReceiptRetention,
@@ -37,22 +35,22 @@ import {
   BYOK_INPUT_PREPARATION_STATUS_ROUTE,
   BYOK_MESSAGES_PATH,
 } from '@byok-sdk/wire/internal';
-import { runMaintenanceSteps } from '../api/maintenance.js';
 import { type AuthPlane, PAIRING_CODE_PRODUCT_ID_MAX_LENGTH, createAuthPlane } from '../auth/plane.js';
 import type { TokenSigner } from '../auth/tokens.js';
 import { CLOUD_CAPABILITIES, assertDeclarationMatchesPorts, capabilityDeclarationForPorts, declares, parseDeclaration } from '../capabilities.js';
 import { challengeHandler, pairHandler, tokenHandler } from '../handlers/auth.js';
 import { capabilitiesHandler } from '../handlers/capabilities.js';
-import type { ByokCloudObserver } from '../inbound.js';
+import type { ByokCloudObserver } from '../observer.js';
 import { type CloudRouteHandler, CloudRouteRegistry, type RouteDescriptor } from '../router/registry.js';
 import type { Runs } from '../runs/runs.js';
-import { toMachineInfo } from '../snapshot.js';
 import type { AuthenticatedTaskAssertion } from '../device-assertion-auth.js';
 import type { VerifyHostMcpTaskAssertionInput } from '../task-assertion.js';
-import type { AgentMessageDraftEvent, MachineInfo } from '../types.js';
 import { homeCompletionHandler, preparationCompletionHandler, preparationStatusHandler } from './controls.js';
 import { eventsHandler } from './events.js';
-import { DEFAULT_LIVE_KEEP_CHARS, Live, type LiveDeps, type Seen, watchDraft, watchRun } from './live.js';
+import { type AgentMessageDraftEvent, DEFAULT_LIVE_KEEP_CHARS, Live, type LiveDeps, type Seen, watchDraft, watchRun } from './live.js';
+import { LiveDedup } from './live-dedup.js';
+import { type MachineInfo, machineOf } from './machines.js';
+import { type MaintenanceInput, runMaintenance } from './maintenance.js';
 import { Members } from './members.js';
 import { messagesHandler } from './messages.js';
 import { type ResourceOptions, mountResources } from './resources.js';
@@ -63,7 +61,6 @@ export { DEFAULT_MAX_BLOB_BYTES } from './resources.js';
 export const DEFAULT_LONG_POLL_HOLD_MS = 50_000;
 const REREAD_MS = 5_000;
 const PAGE = 50;
-const UPKEEP = ['nonces', 'pairingCodes', 'presence', 'agentMessageDraft', 'deviceAssertionReplay', 'quota', 'objects', 'proofReceipts'] as const;
 
 /** A route that needs no login. */
 export type PublicRoute =
@@ -152,11 +149,10 @@ export class App {
     const stop = options.signal === undefined ? {} : { signal: options.signal };
     this.#live = { live, runs, drafts: stores.agentMessageDraft, rereadMs, ...stop };
     this.members = new Members({ runs, stores, clock });
-    const ports = { ...options, cloud: stores };
-    const declaration = parseDeclaration(options.capabilities ?? capabilityDeclarationForPorts(ports, 1, {
+    const declaration = parseDeclaration(options.capabilities ?? capabilityDeclarationForPorts(options, 1, {
       includeHostMcpTaskContext: options.taskContext !== undefined,
     }));
-    assertDeclarationMatchesPorts(declaration, ports);
+    assertDeclarationMatchesPorts(declaration, options);
     if (options.taskContext !== undefined && !declares(declaration, CLOUD_CAPABILITIES.hostMcpTaskContext)) {
       throw new ByokCloudError(
         'capability_port_undeclared', `taskContext needs the capability ${CLOUD_CAPABILITIES.hostMcpTaskContext}, or no device sends an assertion.`,
@@ -192,6 +188,7 @@ export class App {
       ...contact,
       runs,
       live,
+      heard: new LiveDedup(),
       devices: stores.devices,
       drafts: stores.agentMessageDraft,
       board: options.core.board,
@@ -211,7 +208,8 @@ export class App {
     );
     mountResources(this.#registry, {
       declaration,
-      root: { core: options.core, cloud: stores, mailboxWake: createInProcessMailboxWake() },
+      core: options.core,
+      stores,
       bearer: admission.bearer,
       crypto: options.crypto,
       clock,
@@ -245,7 +243,7 @@ export class App {
   async listMachines(tenant: TenantId): Promise<readonly MachineInfo[]> {
     const [devices, readiness] = await Promise.all([this.listDevices(tenant), this.readTenantReadiness(tenant)]);
     const presence = new Map(readiness.devices.map((device) => [device.deviceId, device.presence]));
-    return devices.map((device) => toMachineInfo(device, presence.get(device.deviceId)));
+    return devices.map((device) => machineOf(device, presence.get(device.deviceId)));
   }
 
   /**
@@ -352,19 +350,12 @@ export class App {
    * calls it on a timer together with `Runs.clean` and `Runs.prunePreparations`. One kind that fails
    * stops no other one.
    */
-  async runMaintenance(input: {
-    readonly tenant: TenantId;
-    readonly now: string;
-    readonly limit?: number;
-    /** How long bytes stay that nothing names, a day by default. An upload needs some time to be named. */
-    readonly objectOrphanGraceMs?: bigint;
-  }): Promise<MaintenanceReport> {
-    const { core, stores, clock, crypto, deviceAssertionReplay, observer } = this.#options;
-    const { objectOrphanGraceMs = DEFAULT_RETENTION_POLICY.objectOrphanGraceMs, ...rest } = input;
-    const report = await runMaintenanceSteps({
-      core, cloud: stores, clock, crypto, proofReceiptRetention: this.#proofReceiptRetention,
+  async runMaintenance(input: MaintenanceInput): Promise<MaintenanceReport> {
+    const { core, stores, clock, deviceAssertionReplay, observer } = this.#options;
+    const report = await runMaintenance({
+      core, stores, clock, proofReceipts: this.#proofReceiptRetention,
       ...(deviceAssertionReplay === undefined ? {} : { deviceAssertionReplay }),
-    }, { ...rest, policy: { ...DEFAULT_RETENTION_POLICY, objectOrphanGraceMs } }, UPKEEP);
+    }, input);
     try {
       observer?.onMaintenance?.(report);
     } catch {

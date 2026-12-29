@@ -66,7 +66,7 @@ export interface AuthPlane {
   /**
    * Host control plane: mint a single-use code carrying the tenant/product a
    * device will land in. The caller bounds `productId` by
-   * {@link PAIRING_CODE_PRODUCT_ID_MAX_LENGTH} (`ByokCloud.createPairingCode`).
+   * {@link PAIRING_CODE_PRODUCT_ID_MAX_LENGTH} (`App.createPairingCode`).
    */
   createPairingCode(tenant: TenantId, input: { readonly productId: string; readonly ttlMs?: number }): Promise<PairingCodeInfo>;
   /**
@@ -93,7 +93,6 @@ export interface AuthPlaneDeps {
   readonly clock: Clock;
   readonly tokenSigner: TokenSigner;
   readonly accessTokenTtlSeconds?: number;
-  readonly parseTerminalReceipt?: PairingEnrollmentInput['parseTerminalReceipt'];
 }
 
 export function createAuthPlane(deps: AuthPlaneDeps): AuthPlane {
@@ -133,7 +132,6 @@ export function createAuthPlane(deps: AuthPlaneDeps): AuthPlane {
         proofKeyEpoch: DEVICE_IDENTITY_PROOF_KEY_EPOCH,
         expectedDeviceDigest: input.expectedDeviceDigest,
         ...(input.machineId === undefined ? {} : { machineId: input.machineId }),
-        ...(deps.parseTerminalReceipt === undefined ? {} : { parseTerminalReceipt: deps.parseTerminalReceipt }),
       });
     },
 

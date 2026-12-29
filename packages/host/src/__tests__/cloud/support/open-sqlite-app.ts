@@ -3,9 +3,8 @@ import { App, type AppOptions } from '../../../app/app.js';
 import { createHmacTokenSigner } from '../../../auth/tokens.js';
 import { createWebCrypto } from '../../../auth/web-crypto.js';
 import { CLOUD_CAPABILITIES, declares } from '../../../capabilities.js';
+import type { AgentMessageConsumers } from '../../../runs/agent-messages.js';
 import { type Follower, Runs } from '../../../runs/runs.js';
-import type { AgentMessageConsumers } from '../../../agent-message-disposition.js';
-import { parseCanonicalTerminalReceipt } from '../../../terminal-result.js';
 import { type SqliteEmbeddedStores, createSqliteEmbeddedStores } from '../../../../../store/src/stores/sqlite/index.js';
 
 /** What the composition owns; everything else of {@link AppOptions} is the test's. */
@@ -31,7 +30,7 @@ export function openSqliteStores(
   path: string,
   dependencies: { readonly clock: Clock; readonly crypto: CloudCrypto },
 ): SqliteEmbeddedStores & { readonly cloud: CloudStores } {
-  const stores = createSqliteEmbeddedStores({ path }, { ...dependencies, parseTerminalReceipt: parseCanonicalTerminalReceipt });
+  const stores = createSqliteEmbeddedStores({ path }, dependencies);
   return { ...stores, cloud: { ...stores.cloud, rateLimiter: { consume: async () => ({ allowed: true }) } } };
 }
 

@@ -28,7 +28,7 @@ async function setup() {
   async function device(tenant: TenantId, deviceId: string, capabilities: readonly string[]): Promise<Member> {
     if ((await base.core.quota.readEntitlement(tenant)) === undefined) {
       await base.core.quota.writeEntitlement(tenant, {
-        version: 1n, hardLimitBytes: 1_000_000n, maxObjectBytes: 100_000n, maxInlineBytes: 10_000n, mailboxLimitBytes: 1_000_000n, retentionPolicyId: 'test',
+        version: 1n, hardLimitBytes: 1_000_000n, maxObjectBytes: 100_000n, maxInlineBytes: 10_000n,
       });
     }
     await base.stores.devices.register(tenant, {

@@ -21,11 +21,10 @@ import { runQueuedAt, serializeRun } from '@byok-sdk/kernel/internal';
 import { createMutableClock } from '../../../clock.js';
 import { RUN_ATTEMPT_EXTENSION_AREA, runLaneKey } from '../../../run-store.js';
 import { describe, expect, it } from 'vitest';
-import { HostLedger } from '@byok-sdk/host/node';
-import { createSqliteEmbeddedStores, openSqliteCoordinatorForCheck, SqliteRunStore } from '../index';
+import { createSqliteEmbeddedStores, openSqliteCoordinatorForCheck } from '../index';
+import { SqliteRunStore } from '../runs';
 import { SqliteDeviceDirectory } from '../device-directory';
 import { SqliteObjectStore } from '../objects';
-import { ProcessLocalInboundDedupStore } from '../../process-local/dedup';
 import { ProcessLocalNonceStore } from '../../process-local/nonces';
 import { ProcessLocalPresenceStore } from '../../process-local/presence';
 import { ProcessLocalStorageLedger } from '../../process-local/storage-ledger';
@@ -69,10 +68,9 @@ describeSqlite('SQLite RunStore', () => {
     return {
       store: new SqliteRunStore(coordinator, clock),
       objects: new SqliteObjectStore(coordinator, clock, new ProcessLocalStorageLedger(clock)),
-      devices: new SqliteDeviceDirectory(coordinator, clock, {
+      devices: new SqliteDeviceDirectory(coordinator, {
         presence: new ProcessLocalPresenceStore(clock),
         nonces: new ProcessLocalNonceStore(clock, createWebCrypto()),
-        dedup: new ProcessLocalInboundDedupStore(),
       }),
       async seedQueue(tenant: TenantId, key: QueueKey, queue: Queue) {
         const lane = runLaneKey(key.home);
@@ -259,138 +257,6 @@ describeSqlite('SQLite RunStore', () => {
         ]);
       } finally {
         await reopened.close();
-      }
-
-      // HostLedger: the switch dump carries runs, requests and queues, and concurrent extension writes serialize.
-      const ledger = new HostLedger(join(directory, 'host-fault.sqlite'), 'host-fault');
-      try {
-        // GK4B-003: Concurrent async writes on HostLedger.extensionRows serialize without nested-transaction SQLite errors.
-        const settled = await Promise.allSettled([
-          ledger.extensionRows.writeRows(tenantId('host-fault'), {
-            rows: [{ area: 'bot.concurrent', key: 'k1', expected: null, body: '{"n":1}' }],
-          }),
-          ledger.extensionRows.writeRows(tenantId('host-fault'), {
-            rows: [{ area: 'bot.concurrent', key: 'k2', expected: null, body: '{"n":2}' }],
-          }),
-        ]);
-        expect(settled.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']);
-
-        // GK4B2-002: Interleaving async extensionRows.writeRows + microtask + sync rowTransaction & dumpForSwitch never throws nested tx!
-        const asyncWrite = ledger.extensionRows.writeRows(tenantId('host-fault'), {
-          rows: [{ area: 'bot.concurrent', key: 'k3', expected: null, body: '{"n":3}' }],
-        });
-        await Promise.resolve();
-        expect(() => ledger.rowTransaction((tx) => {
-          tx.putRow({ area: 'bot.concurrent', key: 'k4', expected: null, body: '{"n":4}' });
-        })).not.toThrow();
-        expect(() => ledger.dumpForSwitch()).not.toThrow();
-        await asyncWrite;
-        // Re-entering sync read or write inside an active writer transaction fails closed.
-        expect(() => ledger.rowTransaction(() => {
-          ledger.snapshot();
-        })).toThrow(/active/i);
-
-        // GK4B-002 + GK4B2-003 + GK4B2-004: Commit a queued run + action + open occurrence, dumpForSwitch -> loadForSwitch!
-        const queuedSub: Submission = {
-          id: runId('run-switch-q1'),
-          installation: installationId('dev-1'),
-          agent: agentId('agent-1'),
-          home: { access: 'writer' },
-          wait: 60_000n,
-          retry: { delays: [], failures: false },
-        };
-        const queuedDecision = submitRun(queuedSub, { holder: runId('other-run'), last: 1n }, 1_500n);
-        if (queuedDecision.decision !== 'commit') throw new Error('expected queued commit');
-        const [queuedRun] = queuedDecision.change.runs;
-        ledger.rowTransaction((tx) => {
-          tx.db.prepare(
-            "INSERT INTO runs (tenant_id, id, installation, agent, lane, queued_at, wake, body) VALUES (?, ?, 'dev-1', 'agent-1', ?, ?, ?, ?)",
-          ).run(tx.tenant, queuedSub.id, runLaneKey(queuedSub.home), runQueuedAt(queuedRun!), runWake(queuedRun!), serializeRun(queuedRun!));
-          tx.db.prepare('INSERT INTO requests (tenant_id, run, body) VALUES (?, ?, ?)').run(tx.tenant, queuedSub.id, '{"cmd":"switch"}');
-          tx.db.prepare(
-            "INSERT INTO queues (tenant_id, installation, agent, lane, revision, last, holder) VALUES (?, 'dev-1', 'agent-1', ?, 1, ?, ?)",
-          ).run(tx.tenant, runLaneKey(queuedSub.home), queuedDecision.change.queue!.last, queuedDecision.change.queue!.holder);
-        });
-        // Seed one tenant action row (GK4B2-003) and one open occurrence (GK4B2-004).
-        ledger.rowTransaction((tx) => {
-          tx.db.prepare(
-            'INSERT INTO actions (tenant_id, key, revision, wake, body) VALUES (?, ?, ?, ?, ?)',
-          ).run(tx.tenant, 'act-1', 2, 9_000n, '{"kind":"ping"}');
-        });
-        ledger.transaction((s) => {
-          s.occurrences['occ-open-1'] = {
-            key: 'occ-open-1',
-            routineId: 'r-1',
-            definitionVersion: 1,
-            trigger: { kind: 'scheduled', plannedAt: 5_000 },
-            wakeKey: 'routine:r-1:1:5000',
-            recordedAt: 5_000,
-            nextAt: null,
-            attempts: 0,
-            job: { attempts: 0 },
-          };
-        });
-        expect(ledger.openOccurrences().map((o) => o.key)).toEqual(['occ-open-1']);
-        const exported = ledger.dumpForSwitch();
-        expect(exported.runs?.map((r) => r.id)).toEqual(['run-switch-q1']);
-        expect(exported.requests?.map((r) => r.run)).toEqual(['run-switch-q1']);
-        expect(exported.queues?.length).toBe(1);
-        expect(exported.actions).toEqual([{ key: 'act-1', revision: 2, wake: '9000', body: '{"kind":"ping"}' }]);
-
-        const targetLedger = new HostLedger(join(directory, 'host-switch-target.sqlite'), 'host-fault');
-        try {
-          targetLedger.loadForSwitch(exported, (readBack) => {
-            expect(readBack).toEqual(exported);
-          });
-          const carried = targetLedger.readRows((tx) => ({
-            runs: tx.db.prepare('SELECT id FROM runs WHERE tenant_id = ?').all(tx.tenant),
-            requests: tx.db.prepare('SELECT body FROM requests WHERE tenant_id = ?').all(tx.tenant),
-            queues: tx.db.prepare('SELECT CAST(last AS TEXT) AS last FROM queues WHERE tenant_id = ?').all(tx.tenant),
-          }));
-          expect(carried).toEqual({
-            runs: [{ id: 'run-switch-q1' }],
-            requests: [{ body: '{"cmd":"switch"}' }],
-            queues: [{ last: '2' }],
-          });
-          expect(targetLedger.openOccurrences().map((o) => o.key)).toEqual(['occ-open-1']);
-          const targetActions = targetLedger.readRows((tx) =>
-            tx.db.prepare('SELECT key, revision, wake, body FROM actions WHERE tenant_id = ?').all(tx.tenant),
-          );
-          expect(targetActions).toHaveLength(1);
-        } finally {
-          targetLedger.close();
-        }
-
-        // Also verify HostLedger.rowTransaction rolls back every row & place on mid-tx error and rejects negative wake/place.at.
-        expect(() => ledger.rowTransaction((tx) => {
-          tx.putRow({ area: 'bot.thread', key: 'neg', expected: null, wake: -5n, body: '{}' });
-        })).toThrow(RangeError);
-        expect(() => ledger.rowTransaction((tx) => {
-          tx.putRow({
-            area: 'bot.thread',
-            key: 'th-1',
-            expected: null,
-            wake: null,
-            body: '{"ok":true}',
-            places: [{ index: 'open', group: 'b', at: 1n }],
-          });
-          tx.publishProjection('p-1', { x: 1 });
-          throw new Error('simulated crash mid-transaction');
-        })).toThrow('simulated crash mid-transaction');
-        expect(ledger.rowTransaction((tx) => tx.loadRow('bot.thread', 'th-1'))).toBeNull();
-        expect(ledger.rowTransaction((tx) => tx.places('bot.thread', 'open', 'b'))).toEqual([]);
-        expect(ledger.outboxRows('projection')).toEqual([]);
-        // GK4B2-002 (#644): all 6 public read methods refuse re-entry while a writer transaction is active!
-        ledger.rowTransaction(() => {
-          expect(() => ledger.getIntent('i1')).toThrow(/while a transaction is active/);
-          expect(() => ledger.getExecution('t1')).toThrow(/while a transaction is active/);
-          expect(() => ledger.openIntents()).toThrow(/while a transaction is active/);
-          expect(() => ledger.outboxRows()).toThrow(/while a transaction is active/);
-          expect(() => ledger.routines()).toThrow(/while a transaction is active/);
-          expect(() => ledger.openOccurrences()).toThrow(/while a transaction is active/);
-        });
-      } finally {
-        ledger.close();
       }
     } finally {
       await coordinator.close().catch(() => undefined);

@@ -22,7 +22,7 @@ import {
 import type { Context } from 'hono';
 import { parseJsonBytes } from '../json-bytes.js';
 import type { DeviceProofAuthDeps } from '../auth/device-proof.js';
-import * as e2eeMember from '../api/e2ee-member-ops.js';
+import * as e2eeMember from '../app/member-ops.js';
 import { ByokCloudError, type CloudErrorCode, isCloudError } from '@byok-sdk/store';
 import { TRUTH_REQUEST_ID_MAX_LENGTH } from '@byok-sdk/store/internal';
 import { authenticateProofRequest, readProofRequestBody } from './device-proof-request.js';

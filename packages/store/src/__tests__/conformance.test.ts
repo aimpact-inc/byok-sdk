@@ -67,7 +67,6 @@ const postgresFactory: CloudCompositionFactory = {
         pairingCodes: cloud.pairingCodes,
         pairing: cloud.pairing,
         nonces: cloud.nonces,
-        receipts: cloud.receipts,
         proofReceipts: cloud.proofReceipts,
         blobs: cloud.blobs,
         rateLimiter: cloud.rateLimiter,

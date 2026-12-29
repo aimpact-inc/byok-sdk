@@ -223,8 +223,6 @@ async function serveProbe(route: string, body: ProbeBody, env: Env, ctx: Executi
         hardLimitBytes: 1_000_000_000n,
         maxObjectBytes: 100_000_000n,
         maxInlineBytes: 1_000_000n,
-        mailboxLimitBytes: 100_000_000n,
-        retentionPolicyId: 'default',
       });
       return Response.json({ ok: true });
     }

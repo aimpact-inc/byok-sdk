@@ -5,8 +5,12 @@
 import type { InstallationId, TenantId } from '@byok-sdk/kernel';
 import { type Applied, ByokCloudError, type ExtensionRowStore, type RowChange, type RunStore, tellExtensionRow } from '@byok-sdk/store';
 import type { AgentContentReceiptPayload, AgentEgressAckPayload, AgentEgressReliablePayload, AgentRef } from '@byok-sdk/wire';
-import { matchesContentReadReceipt, sameReliableEgress } from '../inbound.js';
-import { type PayloadOf, agentKey, readRow, untilWritten } from './rows.js';
+import {
+  AGENT_CONTENT_ARTIFACT_READ_CAPABILITY,
+  AGENT_CONTENT_TRANSCRIPT_READ_CAPABILITY,
+  AGENT_CONTENT_WORKSPACE_READ_CAPABILITY,
+} from '@byok-sdk/wire/internal';
+import { type PayloadOf, agentKey, readRow, sameAgentRef, untilWritten } from './rows.js';
 
 export const EGRESS = 'agent-egress';
 export const CONTENT_READS = 'content-reads';
@@ -28,6 +32,45 @@ export interface ContentRecord {
   readonly request?: ContentRead;
   readonly receipt?: AgentContentReceiptPayload;
   readonly receivedAt?: string;
+}
+
+/** What a device needs to answer a read of this kind. */
+export function contentReadCapability(surface: AgentContentReceiptPayload['surface']): string {
+  switch (surface) {
+    case 'workspace':
+      return AGENT_CONTENT_WORKSPACE_READ_CAPABILITY;
+    case 'transcript':
+      return AGENT_CONTENT_TRANSCRIPT_READ_CAPABILITY;
+    case 'artifact':
+      return AGENT_CONTENT_ARTIFACT_READ_CAPABILITY;
+  }
+}
+
+function isSameEvent(a: AgentEgressReliablePayload, b: AgentEgressReliablePayload): boolean {
+  return sameAgentRef(a.agentRef, b.agentRef)
+    && a.sessionRef === b.sessionRef
+    && a.policyRevision === b.policyRevision
+    && a.eventId === b.eventId
+    && a.cursor === b.cursor
+    && a.contentHash === b.contentHash
+    && a.byteCount === b.byteCount
+    && JSON.stringify(a.payload) === JSON.stringify(b.payload);
+}
+
+/** The answer repeats everything about the question that a permission can hang on. */
+function isAnswerTo(request: ContentRead, receipt: AgentContentReceiptPayload): boolean {
+  return request.requestId === receipt.requestId
+    && request.surface === receipt.surface
+    && request.actor.kind === receipt.actor.kind
+    && request.actor.id === receipt.actor.id
+    && sameAgentRef(request.agentRef, receipt.agentRef)
+    && request.sessionRef === receipt.sessionRef
+    && request.runtime === receipt.runtime
+    && request.cwd === receipt.cwd
+    && request.policyRevision === receipt.policyRevision
+    && request.target === receipt.target
+    && request.mimeType === receipt.mimeType
+    && request.decodeAs === receipt.decodeAs;
 }
 
 /** The row whose content a stored message is about. No row of these areas is emptied. */
@@ -54,7 +97,7 @@ export function recordEgress(
     const key = agentKey(installation, payload.agentRef, payload.eventId);
     const stored = await loadReport<EgressRecord>(store, tenant, EGRESS, key);
     if (stored !== null) {
-      if (!sameReliableEgress(stored.payload, payload)) return 'conflict';
+      if (!isSameEvent(stored.payload, payload)) return 'conflict';
       await tellAgain(store, tenant, installation, EGRESS, key);
       return 'replayed';
     }
@@ -117,7 +160,7 @@ export function completeContentRead(
       return 'replayed';
     }
     if (request === undefined) throw new Error(`Content read ${key} has neither a question nor an answer`);
-    if (!matchesContentReadReceipt(request, receipt)) return 'mismatch';
+    if (!isAnswerTo(request, receipt)) return 'mismatch';
     await tellExtensionRow(
       store, tenant, installation, contentRow(key, row.revision, { ...rest, receipt, receivedAt: at }), { version: ACK },
     );

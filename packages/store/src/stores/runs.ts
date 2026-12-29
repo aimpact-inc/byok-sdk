@@ -55,7 +55,6 @@ import {
   loadExtensionRow,
   PostgresExtensionRowStore,
   putExtensionRowsInTx,
-  type PostgresExtensionRowMetrics,
 } from './extension-rows.js';
 import { RunNews } from './run-news.js';
 
@@ -244,14 +243,14 @@ async function putHoldsInTx(
 }
 
 /**
- * Unified Postgres {@link RunStore} & {@link ExtensionRowStore} over the co-frozen
- * Step 4 tables in `deploy/sql/0001_schema.sql`.
+ * Unified Postgres {@link RunStore} & {@link ExtensionRowStore} over the
+ * tables of the runs in `deploy/sql/0001_schema.sql`.
  */
 export class PostgresRunStore extends PostgresExtensionRowStore implements RunStore {
   private readonly news = new RunNews();
 
-  constructor(pool: ByokPool, private readonly clock: Clock, options: { readonly metrics?: PostgresExtensionRowMetrics } = {}) {
-    super(pool, options.metrics);
+  constructor(pool: ByokPool, private readonly clock: Clock) {
+    super(pool);
   }
 
   async loadRun(tenant: TenantId, runId: RunId): Promise<Run | null> {
@@ -392,7 +391,6 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
         tenant,
         commit.checks,
         [...attemptRows, ...commit.rows],
-        this.metrics,
       );
 
       await putHoldsInTx(client, tenant, commit.rows, commit.holds ?? [], this.clock.now().toISOString());
@@ -520,7 +518,7 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
       );
       // Rows before objects, as in `commit`.
       if (rows.length > 0) {
-        await putExtensionRowsInTx(client, tenant, [], rows, this.metrics);
+        await putExtensionRowsInTx(client, tenant, [], rows);
       }
       const now = this.clock.now().toISOString();
       await releaseReferencesInTransaction(client, tenant, RUN_REFERENCE_KIND, id, now);

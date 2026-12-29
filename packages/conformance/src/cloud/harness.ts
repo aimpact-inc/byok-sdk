@@ -1,13 +1,6 @@
-import { runCloudRetentionConformance } from './retention';
 /**
- * The composition-parameterized cloud-local conformance harness.
- *
- * The whole point of this file is the signature: `runCloudConformance(name,
- * factory)`. Assertions are fixed and live here; a composition supplies a
- * factory and nothing else. The Postgres composition passes this suite
- * *unmodified* — if any assertion needed a composition-specific branch, that
- * would be evidence the port contract is wrong, not the test. Stop and
- * escalate; do not write the branch.
+ * What every composition of `CloudStores` must do. A composition gives a factory and nothing else: an assertion that needs
+ * to know which composition it runs against shows a fault in the contract of the store.
  *
  * Time is injected rather than slept on: `advanceTime` is part of the factory
  * contract because TTL expiry (nonces, pairing codes) is contract behavior, and
@@ -29,34 +22,15 @@ import type { BlobDeclaration } from '@byok-sdk/store/internal';
 import { runCloudPortInventoryConformance } from './port-inventory';
 import { runPairingConformance } from './pairing';
 import { runNonceConformance } from './nonces';
-import { runReceiptConformance } from './receipts';
+import { runCloudRetentionConformance } from './retention';
 import { runProofReceiptConformance } from './proof-receipts';
 import { runBlobConformance } from './blobs';
 import { runCloudTenantIsolationConformance } from './tenant-isolation';
 import { runDeviceRetirementConformance } from './device-retirement';
 
 /**
- * The cloud-local ports this suite certifies.
- *
- * This is the SUITE's scope, identical for every composition — not a
- * per-composition exemption, which is the distinction that matters. Every
- * composition must supply every port named here; none may supply a subset.
- *
- * `blobs` joined in S4A-c, once the port narrowed to
- * `{ createUpload, getDownloadUrl }` and the byte-proxy trio left for
- * `BlobContentProxy` (docs/researches/s4a-dataplane-design.md §6). Certifying
- * the old five-method shape would have frozen a contract already scheduled to
- * change, and certifying a subset of it for one composition would have been
- * the silent downgrade this suite exists to prevent. Narrowed, it is something
- * every composition can honestly implement — so every composition owes it, and
- * the assertions in `blobs.ts` are the ones that mean the same thing whether
- * the bytes live in a SQLite file or in an object store nobody here can reach.
- *
- * `rateLimiter` IS here, and no composition backs it with a table (§5): a
- * per-request write would cost more than the flood it refuses. Method presence
- * is all this suite asserts of it — budgets are composition policy (allow-all
- * in the bare SQLite composition, token buckets in the embedded server and the
- * Postgres data plane), each tested where it is composed.
+ * The stores of `CloudStores` that every composition must have. Of `rateLimiter` the suite asserts only the method: the
+ * budget is a choice of the composition, which tests it where it is composed.
  */
 export const CLOUD_CONFORMANCE_PORTS = [
   'agentMessageDraft',
@@ -64,7 +38,6 @@ export const CLOUD_CONFORMANCE_PORTS = [
   'pairingCodes',
   'pairing',
   'nonces',
-  'receipts',
   'proofReceipts',
   'blobs',
   'rateLimiter',
@@ -171,7 +144,6 @@ export function runCloudConformance(name: string, factory: CloudCompositionFacto
     runCloudPortInventoryConformance(factory);
     runPairingConformance(factory);
     runNonceConformance(factory);
-    runReceiptConformance(factory);
     runProofReceiptConformance(factory);
     runBlobConformance(factory);
     runCloudTenantIsolationConformance(factory);

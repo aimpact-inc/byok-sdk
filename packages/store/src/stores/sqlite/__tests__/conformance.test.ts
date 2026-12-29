@@ -69,7 +69,6 @@ const cloudFactory: CloudCompositionFactory = {
         pairingCodes: stores.pairingCodes,
         pairing: stores.pairing,
         nonces: stores.nonces,
-        receipts: stores.receipts,
         proofReceipts: stores.proofReceipts,
         blobs: stores.blobs,
         rateLimiter: stores.rateLimiter,

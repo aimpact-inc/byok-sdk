@@ -9,7 +9,7 @@ import {
   readMemberKeyRegistration,
   readScopeKeyPackages,
   relayClientPairingMac,
-} from '../api/e2ee-member-ops.js';
+} from './member-ops.js';
 import type { Runs } from '../runs/runs.js';
 
 type After<F> = F extends (context: E2eeMemberContext, ...rest: infer R) => unknown ? R : never;
@@ -33,7 +33,7 @@ export class Members {
       tenant,
       devices: stores.devices,
       now: () => clock.now(),
-      enqueueKeyPackageNotice: (device, notice) => runs.notifyKeyPackage(tenant, installationId(device), notice, BigInt(clock.now().getTime())),
+      notifyKeyPackage: (device, notice) => runs.notifyKeyPackage(tenant, installationId(device), notice, BigInt(clock.now().getTime())),
     };
   }
 

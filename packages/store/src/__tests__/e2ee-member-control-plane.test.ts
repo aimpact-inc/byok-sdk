@@ -20,7 +20,7 @@ import { E2EE_SCOPE_ID_MAX_LENGTH } from '@byok-sdk/wire/internal';
 import { describe, expect, it } from 'vitest';
 import { PostgresE2eeMemberStore } from '../stores/e2ee-member';
 import { SKIP_DATAPLANE } from './support/dataplane';
-import { TENANT_A, TENANT_B, createE2eeComposition } from './support/e2ee-cloud';
+import { TENANT_A, TENANT_B, createE2eeComposition, shredReceipt } from './support/e2ee-cloud';
 import { chain, keyPackage, newMember, signedChain } from './support/e2ee-members';
 
 async function setup(withStore = true) {
@@ -94,7 +94,7 @@ describe.skipIf(SKIP_DATAPLANE)('E2EE member control plane', () => {
     expect(await app.members.appendMemberChainEntries(TENANT_A, { entries })).toEqual({ appended: 1, replayed: 2 });
 
     expect(await app.members.readScopeKeyPackages(TENANT_A, { scopeId: 'scope-1' })).toEqual({ packages: [] });
-    expect(JSON.parse((await base.stores.receipts.get(TENANT_A, 'e2ee-scope-shred:scope-1'))!.body))
+    expect(JSON.parse((await shredReceipt(base.pool, TENANT_A, 'scope-1'))!))
       .toEqual({ chainSeq: 3, shreddedAt: clock.now().toISOString(), writer: { kind: 'host' } });
     expect(await code(app.members.putScopeKeyPackages(TENANT_A, { packages: [await keyPackage(TENANT_A, client, client, 2)] })))
       .toBe('e2ee_scope_shredded');
@@ -117,7 +117,7 @@ describe.skipIf(SKIP_DATAPLANE)('E2EE member control plane', () => {
     };
     expect(await app.members.appendMemberChainEntries(TENANT_A, { entries })).toEqual({ appended: 2, replayed: 0 });
     expect(appends.map((input) => input.shreds)).toEqual([[]]);
-    expect(await base.stores.receipts.get(TENANT_A, `e2ee-scope-shred:${scopeId}`)).toBeUndefined();
+    expect(await shredReceipt(base.pool, TENANT_A, scopeId)).toBeUndefined();
     expect((await app.members.readMemberChain(TENANT_A)).entries).toEqual(entries);
   });
 

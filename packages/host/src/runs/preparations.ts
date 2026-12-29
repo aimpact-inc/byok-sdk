@@ -1,8 +1,13 @@
 /** What a device counts and freezes before a run is offered. A request and its answer are written once. */
 import type { InstallationId, TenantId } from '@byok-sdk/kernel';
 import { type ExtensionRowStore, ByokCloudError, DEVICE_PLACES, DEVICE_ROW_AREAS, type RowChange, type RunStore, type Versioned, tellExtensionRow } from '@byok-sdk/store';
-import type { AgentInputPreparationPayload, AgentRef, InputPreparationCompletionRequest, InputPreparationReadback } from '@byok-sdk/wire';
-import { receiptMatchesInputPreparation, sameInputPreparationRequest, terminalReadback } from '../input-preparations.js';
+import {
+  type AgentInputPreparationPayload,
+  AgentInputPreparationPayloadSchema,
+  type AgentRef,
+  type InputPreparationCompletionRequest,
+  type InputPreparationReadback,
+} from '@byok-sdk/wire';
 import { FORGOTTEN, agentKey, readRow, untilWritten } from './rows.js';
 
 export const [, PREPARATIONS] = DEVICE_ROW_AREAS;
@@ -34,11 +39,19 @@ export async function loadPreparation(store: ExtensionRowStore, tenant: TenantId
 }
 
 function readback(tenant: TenantId, installation: InstallationId, { request, completion, completedAt }: Record): InputPreparationReadback {
-  if (completion !== undefined && completedAt !== undefined) {
-    return terminalReadback(tenant, installation, request, completion, completedAt);
-  }
   const { requestId, agentRef, profileId, policyRevision } = request;
-  return { tenantId: tenant, deviceId: installation, requestId, agentRef, profileId, policyRevision, status: 'pending' };
+  const common = { tenantId: tenant, deviceId: installation, requestId, agentRef, profileId, policyRevision } as const;
+  if (completion === undefined || completedAt === undefined) return { ...common, status: 'pending' };
+  return completion.outcome === 'prepared'
+    ? { ...common, completedAt, status: 'prepared', receipt: completion.receipt }
+    : { ...common, completedAt, status: 'rejected', reason: completion.reason };
+}
+
+/** The whole request counts, so that a used id cannot come to mean another model, context or deadline. */
+function isSameRequest(a: AgentInputPreparationPayload, b: AgentInputPreparationPayload): boolean {
+  // The schema puts the keys in one order.
+  const text = (request: AgentInputPreparationPayload) => JSON.stringify(AgentInputPreparationPayloadSchema.parse(request));
+  return text(a) === text(b);
 }
 
 /** The same request again changes nothing. */
@@ -52,7 +65,7 @@ export function prepareInput(
   return untilWritten(async () => {
     const row = await readRow<Record>(store, tenant, PREPARATIONS, agentKey(installation, request.agentRef, request.requestId));
     if (row !== null) {
-      if (row.value !== 'forgotten' && sameInputPreparationRequest(request, row.value.request)) {
+      if (row.value !== 'forgotten' && isSameRequest(request, row.value.request)) {
         return readback(tenant, installation, row.value);
       }
       throw new ByokCloudError(
@@ -92,7 +105,8 @@ export function completeInputPreparation(
         `Input-preparation request ${receipt.requestId} was not found for this device.`,
       );
     }
-    if (!receiptMatchesInputPreparation(stored.value.request, receipt)) {
+    const { profileId, policyRevision } = stored.value.request;
+    if (receipt.profileId !== profileId || receipt.policyRevision !== policyRevision) {
       throw new ByokCloudError(
         'input_preparation_receipt_mismatch',
         `Input-preparation completion ${receipt.requestId} does not exactly match its desired fact.`,

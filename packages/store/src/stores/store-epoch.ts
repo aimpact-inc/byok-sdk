@@ -8,7 +8,7 @@
  */
 import type { Pool } from 'pg';
 
-/** Matches `deploy/sql/0042_wire_v9.sql` and is pinned to `PROTOCOL_VERSION` in `store-epoch.test.ts`. */
+/** Matches `deploy/sql/0001_schema.sql` and is pinned to `PROTOCOL_VERSION` in `store-epoch.test.ts`. */
 const STORE_WIRE_EPOCH = 9;
 
 export const POSTGRES_STORE_EPOCH_UNSUPPORTED = 'POSTGRES_STORE_EPOCH_UNSUPPORTED' as const;

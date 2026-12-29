@@ -8,8 +8,8 @@ import {
   type VerifyHostMcpTaskAssertionInput,
   assertToolsetOffered,
   authenticateTask,
-  sameAgentRef,
 } from '../task-assertion.js';
+import { sameAgentRef } from '../runs/rows.js';
 import type { AppOptions } from './app.js';
 
 /** Whose task assertions a Host checks, see {@link AppOptions.taskContext}. */
