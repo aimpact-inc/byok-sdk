@@ -21,7 +21,6 @@ import {
   type DeviceDirectory,
   type Due,
   type Joined,
-  RUN_ATTEMPT_EXTENSION_AREA,
   type RowChange,
   type RowCheck,
   RunNotFoundError,
@@ -29,10 +28,9 @@ import {
   type RunStore,
   type Step as StoredStep,
   applyRunStep,
-  forgetEndedRunStep,
   forgetRunStep,
 } from '@byok-sdk/store';
-import { requestDigest } from '@byok-sdk/store/internal';
+import { forgetEndedRunStep, requestDigest, RUN_ATTEMPT_EXTENSION_AREA } from '@byok-sdk/store/internal';
 import {
   type AgentContentReceiptPayload,
   type AgentEgressReliablePayload,

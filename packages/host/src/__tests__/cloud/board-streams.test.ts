@@ -1,4 +1,4 @@
-import { createMutableClock } from '@byok-sdk/store';
+import { createMutableClock } from '@byok-sdk/store/internal';
 import { createEnvelope } from '@byok-sdk/wire';
 import { describe, expect, it, vi } from 'vitest';
 import { CLOUD_CAPABILITIES, fullCapabilityDeclaration } from '../../capabilities';

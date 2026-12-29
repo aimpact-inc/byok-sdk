@@ -1,5 +1,5 @@
 import { attemptId } from '@byok-sdk/kernel';
-import { createMutableClock } from '@byok-sdk/store';
+import { createMutableClock } from '@byok-sdk/store/internal';
 import { createEnvelope } from '@byok-sdk/wire';
 import { describe, expect, it, vi } from 'vitest';
 import { EGRESS_CAPABILITIES, MESSAGE_WORK, TENANT_A, claimOf, createAppHarness, draftOf, grant, say, startedOf, submitRun } from './support/harness';

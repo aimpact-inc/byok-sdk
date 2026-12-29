@@ -1,5 +1,5 @@
 import { CollectExpiredFailure, contentHash, tenantId } from '@byok-sdk/kernel';
-import { createMutableClock } from '@byok-sdk/store';
+import { createMutableClock } from '@byok-sdk/store/internal';
 import { describe, expect, it, vi } from 'vitest';
 import type { ProofReceiptRetentionAuthority } from '../../../../store/src/maintenance.js';
 import { App, type AppOptions } from '../../app/app.js';

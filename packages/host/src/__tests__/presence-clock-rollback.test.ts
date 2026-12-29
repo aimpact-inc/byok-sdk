@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { tenantId } from '@byok-sdk/kernel';
-import { createMutableClock } from '@byok-sdk/store';
+import { createMutableClock } from '@byok-sdk/store/internal';
 import { ProcessLocalPresenceStore } from '../../../store/src/stores/process-local/presence.js';
 
 it('keeps zero-interval presence unthrottled after a backward clock step', async () => {

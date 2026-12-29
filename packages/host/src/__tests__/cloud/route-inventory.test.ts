@@ -10,7 +10,7 @@
  * in the inventory) or fails this suite.
  */
 import { attemptId, installationId } from '@byok-sdk/kernel';
-import { createMutableClock } from '@byok-sdk/store';
+import { createMutableClock } from '@byok-sdk/store/internal';
 import type { CapabilityDeclaration } from '@byok-sdk/wire';
 import { VERSION } from '@byok-sdk/wire';
 import { describe, expect, it } from 'vitest';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createMutableClock } from '@byok-sdk/store';
+import { createMutableClock } from '@byok-sdk/store/internal';
 import { createAppHarness, TENANT_A, TENANT_B } from './support/harness';
 
 describe('SDK-owned tenant readiness projection', () => {

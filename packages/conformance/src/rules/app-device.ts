@@ -1,7 +1,8 @@
 /** A device and a Host for the tests of `app-rules.ts`. Test data only. */
 import { type AttemptId, type InstallationId, type TenantId } from '@byok-sdk/kernel';
 import type { AgentMessageConsumers, App, AppOptions, Follower, Runs, Work } from '@byok-sdk/host';
-import type { CloudStores, CoreStores, RunStore, createMutableClock } from '@byok-sdk/store';
+import type { CloudStores, CoreStores, RunStore } from '@byok-sdk/store';
+import type { createMutableClock } from '@byok-sdk/store/internal';
 import {
   type Envelope,
   type HostOfferPlainPayload,

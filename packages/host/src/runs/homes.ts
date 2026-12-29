@@ -2,8 +2,6 @@
 import { type AgentId, type InstallationId, type TenantId, hash } from '@byok-sdk/kernel';
 import {
   ByokCloudError,
-  DEVICE_PLACES,
-  DEVICE_ROW_AREAS,
   type ExtensionRowStore,
   type RowChange,
   type RowCheck,
@@ -11,6 +9,7 @@ import {
   type Versioned,
   tellExtensionRow,
 } from '@byok-sdk/store';
+import { DEVICE_PLACES, DEVICE_ROW_AREAS } from '@byok-sdk/store/internal';
 import {
   type AgentHomeProjectionCompletionRequest,
   type AgentHomeProjectionPayload,

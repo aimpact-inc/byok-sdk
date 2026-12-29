@@ -200,6 +200,7 @@ export interface WakingRow {
 /** Result of applying one run step (`submit`, `execute`, or `report`). */
 export type Applied = 'committed' | 'replayed';
 
+/** The code of a {@link RunStoreError}. */
 export type RunStoreErrorCode =
   | 'store_conflict'
   | 'not_registered'
@@ -434,11 +435,12 @@ export interface Joined {
   readonly submissions?: readonly { readonly submission: Submission; readonly request: string }[];
 }
 
-export type RunJoinFn = (change: Change) => Joined | Promise<Joined>;
+/** Adds rows, checks and runs to the commit of a run step, after it saw what the step changes. */
+export type Join = (change: Change) => Joined | Promise<Joined>;
 
 /** What goes into the commit of a step beside its run. Both are asked again after a lost race, and neither for a replay. */
 export interface StepOptions {
-  readonly join?: RunJoinFn;
+  readonly join?: Join;
   /** Rows that follow from every change of the commit, so also from the runs that `join` adds. */
   readonly rows?: (changes: readonly Change[]) => Promise<readonly RowChange[]>;
 }
