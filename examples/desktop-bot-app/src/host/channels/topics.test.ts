@@ -1,11 +1,12 @@
 /** Topics of channels over the real Bots and files. The test plays the device, so nothing is started. */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ThreadId, type TurnView, botId, threadId } from '@byok-sdk/bot-collaboration/next';
 import { asksOf } from '@byok-sdk/bot-collaboration/next/rules';
 import { type Answer, BotsStage } from '../../test/bots-stage.test-support.ts';
-import { type Board, type DecidedApproval, type EndedTurn, OWNER, checkThread, mainThread, topicThread } from '../bots/contract.ts';
+import { type Board, type BotsHost, type DecidedApproval, type EndedTurn, OWNER, checkThread, mainThread, topicThread } from '../bots/contract.ts';
 import type { ThreadSummary } from '../threads/project.ts';
 import { TOPIC_STALE_DAYS, TopicService } from './service.ts';
+import { topicFileRecorder } from './touched-files.ts';
 import type { ChannelSummary, ChannelView, SimilarTopic, TopicView } from './view.ts';
 
 const DAY = 24 * 60 * 60_000;
@@ -36,14 +37,14 @@ afterEach(async () => {
   expect(stage.errors).toEqual([]);
 });
 
-function service(): TopicService {
+function service(host: BotsHost = stage.host): TopicService {
   const board: Board = {
     current: async () => ({ bots: new Map(), threads: shown, statusOf: () => undefined }),
     onChanged: () => {},
     nudge: () => {},
   };
   return new TopicService({
-    store: stage.store, host: stage.host, board, turnLog: stage.turnLog, spend: stage.bots.product.spending,
+    store: stage.store, host, board, turnLog: stage.turnLog, spend: stage.bots.product.spending,
     live: { onDecided: listener => { decide = listener; } }, changed: () => {},
   });
 }
@@ -85,6 +86,19 @@ async function answer(thread: ThreadId, text: string): Promise<void> {
   await stage.host.command({ intent: { kind: 'answer', by: OWNER, question: ask.question, new: `answer-${ask.question}` as never, answer: text } });
 }
 const kinds = ({ items }: TopicView) => items.map(item => item.kind);
+
+it('gives a pinned topic to a third Bot when two have worked, after their summary', async () => {
+  await stage.bot('dora', { name: 'Dora' });
+  const id = await post('Release checklist', { mentions: [WRITER, READER] });
+  await pin(id);
+  await answers(id, WRITER, { text: 'Checks are green.' });
+  await answers(id, READER, { text: 'Docs are ready.' });
+  expect(await hasWork(id, 'dora')).toBe(false);
+  await answers(id, WRITER, { text: 'Green and ready.' });
+  const asked = await instruction(id, botId('dora'));
+  expect(asked).toContain('- Writer: Green and ready.');
+  expect(asked).toContain('- Reader: Docs are ready.');
+});
 
 describe('a topic', () => {
   it('is a conversation of its own, beside other topics and the main chat', async () => {
@@ -264,6 +278,7 @@ describe('the budget of a topic', () => {
     expect(stage.store.undeliveredTopicPosts()).toHaveLength(2);
 
     await budget(id, 5_000);
+    expect((await topic(id)).topic.reason).toBeUndefined();
     expect(stage.store.undeliveredTopicPosts()).toEqual([]);
     expect(await topics.needsYou()).toEqual([]);
     expect(await instruction(id, WRITER)).toContain('Verified. @Writer');
@@ -370,6 +385,18 @@ describe('the summary and the check', () => {
   });
 });
 
+it('writes down which files the Bots of a topic touch, and those of no other work', async () => {
+  const id = await post('Fix the login');
+  const { attempt } = await stage.running(topicThread(id, WRITER));
+  await stage.say(mainThread(WRITER), 'Hello');
+  const chat = await stage.running(mainThread(WRITER));
+  const record = topicFileRecorder({ host: stage.host, store: stage.store });
+  record(chat.attempt, ['chat.ts']);
+  record('no-such-task', ['lost.ts']);
+  record(attempt, ['src/login.ts']);
+  await vi.waitFor(() => expect(stage.store.topicFiles(id).map(file => file.path)).toEqual(['src/login.ts']));
+});
+
 describe('the end of a topic', () => {
   it('stops its work and takes no post any more, and leaves other topics alone', async () => {
     const [one, two] = [await post('One'), await post('Two')];
@@ -387,6 +414,26 @@ describe('the end of a topic', () => {
     expect((await stage.state(topicThread(two, WRITER))).state.kind).toBe('closed');
     expect(await list()).toEqual([]);
     await refused(() => post('Hello?')).toMatchObject({ name: 'StoreConflictError' });
+  });
+
+  it('comes at the second try when a thread could not be closed, and the channel can be used until then', async () => {
+    let refuse = () => {};
+    let closing: Promise<never> | null = new Promise((_, reject) => { refuse = () => reject(new Error('not now')); });
+    await topics.close();
+    topics = service({
+      ...stage.host, command: call => (closing !== null && call.intent.kind === 'close_thread' ? closing : stage.host.command(call)),
+    });
+    const id = await post('One');
+    const both = Promise.allSettled([1, 2].map(async () => topics.handlers['channel.archive']({ id: 'desk' })));
+    await refused(() => pin(id)).toMatchObject({ message: expect.stringContaining('is archiving') });
+    await refused(() => save('desk', 'New')).toMatchObject({ message: expect.stringContaining('is archiving') });
+    refuse();
+    for (const run of await both) expect(run).toMatchObject({ status: 'rejected', reason: { message: 'not now' } });
+    await post('Go on', { topicId: id });
+    closing = null;
+    await topics.handlers['channel.archive']({ id: 'desk' });
+    expect((await stage.state(topicThread(id, WRITER))).state.kind).toBe('closed');
+    expect(stage.store.topic(id).archived).toBe(true);
   });
 
   it('comes by itself after 14 quiet days, but not for a pinned topic and one that needs the owner', async () => {
@@ -454,6 +501,14 @@ describe('the check for conflicts', () => {
     expect((await stage.state(check)).last?.seen).toBe(true);
     expect((await view()).topics.map(row => row.replies)).toEqual([0, 1]);
     expect(await topics.checkConflicts()).toEqual({ checked: false, activeTopics: 0 });
+
+    // A conflict is a question to the owner.
+    stage.clock.advance(1_000);
+    await post('Go on', { topicId: one, mentions: [READER] });
+    await post('Third');
+    expect(await topics.checkConflicts()).toMatchObject({ checked: true });
+    await stage.finish(check, { result: { ask_user: { question: 'Which one goes first?', answerKind: 'text' } } });
+    expect((await stage.host.views.thread(stage.host.tenant, OWNER, check)).status.kind).toBe('needs_you');
   });
 });
 
