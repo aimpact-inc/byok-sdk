@@ -62,8 +62,7 @@ export class StandingRulesService {
 
   async #add({ botId: bot, action: name }: AddStandingRuleParams): Promise<StandingRule> {
     const offered = this.#repeatable.has(name) ? this.#offered(name) : null;
-    // Nobody says here which account the owner means.
-    if (offered === null || !offered.definition.repeatable || offered.definition.connector !== null) {
+    if (offered === null || !offered.definition.repeatable) {
       throw new BridgeError('invalid_params', `standing_rule_action_not_allowed: ${name} cannot be allowed for good`);
     }
     const action = { name, contract: offered.contract, repeatable: true };
