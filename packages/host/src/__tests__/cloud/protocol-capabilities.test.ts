@@ -1,45 +1,21 @@
-/**
- * Wire v7 removed the server capability advertisement (#1757 B2). No answer a
- * daemon reads carries `capabilities`: not the empty or the delivered poll
- * page, and not the handshake answer, which still carries `ingress`.
- */
 import { VERSION, createEnvelope } from '@byok-sdk/wire';
-import { describe, expect, it } from 'vitest';
-import { TENANT_A, createHarness, grantAgentHome, offerPayload } from './support/harness';
+import { expect, it } from 'vitest';
+import { PRODUCT_ID, TENANT_A, TEST_HARNESSES, createAppHarness, grant, submitRun } from './support/harness';
 
-describe('no server capability advertisement', () => {
-  it('omits capabilities on the empty and the delivered poll page', async () => {
-    const harness = createHarness();
-    const device = await harness.pairDevice(TENANT_A);
-    const empty = await harness.json('/byok/events?cursor=0', { headers: device.authorization });
-    expect(empty.status).toBe(200);
-    expect(Object.hasOwn(empty.body as object, 'capabilities')).toBe(false);
-
-    await grantAgentHome(harness, TENANT_A, device.deviceId);
-    await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, { payload: offerPayload() });
-    const delivered = await harness.json('/byok/events?cursor=0', { headers: device.authorization });
-    expect((delivered.body as { events: unknown[] }).events).toHaveLength(1);
-    expect(Object.hasOwn(delivered.body as object, 'capabilities')).toBe(false);
+// The wire has no field for what a Host can do, and a daemon must not find one.
+it('tells a device the bounds of its output, and no capabilities', async () => {
+  const harness = createAppHarness();
+  const device = await harness.pairDevice(TENANT_A);
+  const ingress = { activityMaxEvents: expect.any(Number), activityMaxBytes: expect.any(Number) };
+  const hello = createEnvelope('conn.hello', {
+    protocolVersions: [VERSION], harnesses: [...TEST_HARNESSES], capabilities: [], deviceId: device.deviceId, productId: PRODUCT_ID,
   });
-
-  it('answers an accepted conn.hello with ingress and no capabilities', async () => {
-    const harness = createHarness();
-    const device = await harness.pairDevice(TENANT_A);
-    const hello = createEnvelope('conn.hello', {
-      protocolVersions: [VERSION],
-      harnesses: [{ id: 'pi', capabilities: { selectionModes: ['device-default', 'byok-profile'], effort: true } }, { id: 'claude', capabilities: { selectionModes: ['device-default', 'subscription'], effort: true } }, { id: 'codex', capabilities: { selectionModes: ['device-default', 'subscription'], effort: true } }],
-      capabilities: [],
-      deviceId: device.deviceId,
-      productId: 'test-product',
-    });
-
-    const handshake = await harness.json('/byok/messages', {
-      method: 'POST',
-      headers: { ...device.authorization, 'content-type': 'application/json' },
-      body: JSON.stringify({ messages: [hello] }),
-    });
-    expect(handshake.status).toBe(200);
-    expect(handshake.body).toMatchObject({ accepted: 1, ingress: expect.any(Object) });
-    expect(Object.hasOwn(handshake.body as object, 'capabilities')).toBe(false);
-  });
+  expect((await harness.json('/byok/messages', {
+    method: 'POST', headers: { ...device.authorization, 'content-type': 'application/json' }, body: JSON.stringify({ messages: [hello] }),
+  })).body).toEqual({ accepted: 1, outcomes: [{ id: hello.id, outcome: 'accepted' }], ingress });
+  const poll = async () => (await harness.json('/byok/events?cursor=0', { headers: device.authorization })).body;
+  expect(await poll()).toEqual({ events: [], cursor: 0, ingress });
+  await grant(harness, device);
+  await submitRun(harness, device, 'work');
+  expect(await poll()).toEqual({ events: [expect.objectContaining({ type: 'task.offer' })], cursor: 1, ingress });
 });

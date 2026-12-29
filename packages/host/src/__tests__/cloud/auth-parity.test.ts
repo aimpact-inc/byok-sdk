@@ -463,6 +463,7 @@ describe('bearer authentication', () => {
     // Signed by this deployment's own key, naming a device it really has —
     // and a tenant string core refuses to mint (leading/trailing whitespace).
     expect(() => tenantId(` ${TENANT_A} `)).toThrow();
+    expect(() => tenantId('a\nb')).toThrow(expect.objectContaining({ code: 'tenant_id_invalid' }));
     const forged = await signer.sign(
       { deviceId: device.deviceId, tenantId: ` ${TENANT_A} `, productId: PRODUCT_ID },
       60,

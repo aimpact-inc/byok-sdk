@@ -288,6 +288,48 @@ export function runAppConformance(name: string, create: () => Promise<AppDatabas
       await expect(submit(new Device(device.tenant, installationId('nobody'), ''), 'repeat-nobody')).rejects.toBeInstanceOf(StoreNotRegisteredError);
     });
 
+    it('takes one of the same steps that come at the same time', async () => {
+      const device = await pair(tenantId('app-together'));
+      const { tenant } = device;
+      const together = <T>(step: (index: number) => Promise<T>) => Promise.all(Array.from({ length: 16 }, (_, index) => step(index)));
+      const once = (answers: readonly unknown[], first: string, then: string) =>
+        expect([...answers].sort()).toEqual([first, ...answers.slice(1).fill(then)].sort());
+      once(await together(() => submit(device, 'together')), 'committed', 'replayed');
+      once((await together(() => device.say(host, claim(device, 'together.1')))).flat(), 'accepted', 'duplicate');
+      once(await together((index) => host.runs.cancel(tenant, runId('together'), `reason ${index}`, now())), 'committed', 'replayed');
+      const told = await device.poll(host);
+      expect(offered(told)).toEqual(['task.cancel together.1']);
+      await device.say(host, about('task.cancelled', 'together.1', { executor: EXECUTOR, agentRef: AGENT }));
+      expect(await conclusion(device, 'together')).toEqual({ kind: 'cancelled', ...told.body.events[0]!.payload });
+
+      // Two executors on the device take the same work.
+      const harnesses = [EXECUTOR.id, 'claude'].map((id) => ({ id, capabilities: { selectionModes: ['device-default' as const], effort: false } }));
+      await device.say(host, createEnvelope('conn.hello', {
+        protocolVersions: [9], capabilities: [...CAPABILITIES], deviceId: device.id, productId: PRODUCT, harnesses,
+      }));
+      await submit(device, 'together-claims', { offer: { ...OFFER, target: { lane: 'auto' } } });
+      const claims = [claim(device, 'together-claims.1'), about('task.claim', 'together-claims.1', {
+        deviceId: device.id, agentRef: AGENT, executor: { id: 'claude' },
+      })];
+      const answers = (await Promise.all(claims.map((said) => device.say(host, said)))).flat();
+      expect([...answers].sort()).toEqual(['accepted', 'rejected: not_permitted']);
+      expect(await device.say(host, ...claims)).toEqual(answers.map((answer) => (answer === 'accepted' ? 'duplicate' : answer)));
+      const winner = { id: answers[0] === 'accepted' ? EXECUTOR.id : 'claude' };
+      expect(await device.say(host, about('task.fail', 'together-claims.1', { reason: 'no', retryable: false, agentRef: AGENT, executor: winner }))).toEqual(['accepted']);
+
+      // A result and a cancellation at the same time: whoever came first stays, and the board says the same.
+      await host.core.board.create(tenant, { itemId: 'together-end', channel: 'channel', title: 'title', status: 'in_progress' });
+      await submit(device, 'together-end');
+      await device.say(host, claim(device, 'together-end.1'));
+      const [, said] = await Promise.all([
+        host.runs.cancel(tenant, runId('together-end'), 'stop', now()).catch((error: unknown) => expect(error).toMatchObject({ refusal: 'Ended' })),
+        device.say(host, complete('together-end.1')),
+      ]);
+      expect(said).toEqual(['accepted']);
+      const { kind } = await conclusion(device, 'together-end') as { kind: string };
+      expect(`${kind} ${(await host.core.board.get(tenant, 'together-end'))?.status}`).toMatch(/^(completed in_review|cancelled in_progress)$/u);
+    });
+
     it('refuses a retry of input that is sealed for one attempt, and holds the blob of a sealed offer', async () => {
       const device = await pair(tenantId('app-sealed'));
       const retry = { delays: [1_000n], failures: false };

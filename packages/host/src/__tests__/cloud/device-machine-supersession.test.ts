@@ -12,7 +12,7 @@
  * name the rows it revokes either.
  */
 import { describe, expect, it } from 'vitest';
-import { createHarness, PRODUCT_ID, TENANT_A, TENANT_B } from './support/harness';
+import { createAppHarness, PRODUCT_ID, TENANT_A, TENANT_B } from './support/harness';
 
 const MACHINE_ONE = 'a'.repeat(64);
 const MACHINE_TWO = 'b'.repeat(64);
@@ -20,7 +20,7 @@ const OTHER_PRODUCT = 'other-product';
 
 describe('device machine supersession (protocol §6.1 `machineId`)', () => {
   it('leaves exactly one active row when the same machine pairs twice', async () => {
-    const harness = createHarness();
+    const harness = createAppHarness();
 
     const first = await harness.pairDevice(TENANT_A, PRODUCT_ID, MACHINE_ONE);
     const second = await harness.pairDevice(TENANT_A, PRODUCT_ID, MACHINE_ONE);
@@ -42,7 +42,7 @@ describe('device machine supersession (protocol §6.1 `machineId`)', () => {
     // A superseded row that could still mint a token is the whole failure this
     // supersession is supposed to prevent, so it is asserted at the route
     // rather than inferred from the store's shape.
-    const harness = createHarness();
+    const harness = createAppHarness();
 
     const first = await harness.pairDevice(TENANT_A, PRODUCT_ID, MACHINE_ONE);
     await harness.pairDevice(TENANT_A, PRODUCT_ID, MACHINE_ONE);
@@ -56,7 +56,7 @@ describe('device machine supersession (protocol §6.1 `machineId`)', () => {
   });
 
   it('keeps two active rows for two different machines', async () => {
-    const harness = createHarness();
+    const harness = createAppHarness();
 
     const one = await harness.pairDevice(TENANT_A, PRODUCT_ID, MACHINE_ONE);
     const two = await harness.pairDevice(TENANT_A, PRODUCT_ID, MACHINE_TWO);
@@ -69,7 +69,7 @@ describe('device machine supersession (protocol §6.1 `machineId`)', () => {
     // Absence is not "one shared unidentified machine". Two devices that could
     // not identify themselves must both stay active, or a fleet of containers
     // would revoke each other on every pairing.
-    const harness = createHarness();
+    const harness = createAppHarness();
 
     const first = await harness.pairDevice(TENANT_A);
     const second = await harness.pairDevice(TENANT_A);
@@ -84,7 +84,7 @@ describe('device machine supersession (protocol §6.1 `machineId`)', () => {
   });
 
   it('does not supersede a device carrying no machineId when a later pairing carries one', async () => {
-    const harness = createHarness();
+    const harness = createAppHarness();
 
     const anonymous = await harness.pairDevice(TENANT_A);
     await harness.pairDevice(TENANT_A, PRODUCT_ID, MACHINE_ONE);
@@ -96,7 +96,7 @@ describe('device machine supersession (protocol §6.1 `machineId`)', () => {
     // The same laptop legitimately pairs into two tenants. `machineId` carries
     // no tenant of its own, so it can only ever address rows under the tenant
     // the redeemed pairing code already chose.
-    const harness = createHarness();
+    const harness = createAppHarness();
 
     const inA = await harness.pairDevice(TENANT_A, PRODUCT_ID, MACHINE_ONE);
     const inB = await harness.pairDevice(TENANT_B, PRODUCT_ID, MACHINE_ONE);
@@ -107,7 +107,7 @@ describe('device machine supersession (protocol §6.1 `machineId`)', () => {
   });
 
   it('never reaches across products within one tenant', async () => {
-    const harness = createHarness();
+    const harness = createAppHarness();
 
     const inDefaultProduct = await harness.pairDevice(TENANT_A, PRODUCT_ID, MACHINE_ONE);
     const inOtherProduct = await harness.pairDevice(TENANT_A, OTHER_PRODUCT, MACHINE_ONE);
@@ -117,8 +117,8 @@ describe('device machine supersession (protocol §6.1 `machineId`)', () => {
   });
 
   it('rejects a malformed machineId at the wire boundary instead of storing it', async () => {
-    const harness = createHarness();
-    const pairing = await harness.cloud.createPairingCode(TENANT_A, { productId: PRODUCT_ID });
+    const harness = createAppHarness();
+    const pairing = await harness.app.createPairingCode(TENANT_A, { productId: PRODUCT_ID });
 
     const response = await harness.json('/byok/pair', {
       method: 'POST',

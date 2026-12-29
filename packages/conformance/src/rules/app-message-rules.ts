@@ -207,6 +207,9 @@ export function messageCases(stage: Stage): void {
     expect((await post(said)).status).toBe(500);
     expect(await device.say(stage.host, message(attempt, 'private other'))).toEqual(['rejected: state_conflict']);
     isDown = false;
+    // The product can have taken it, so a process without a consumer cannot tell the device that it is held.
+    await stage.restart();
+    expect((await post(said)).status).toBe(500);
     await stage.restart({ agentMessage });
     expect(await device.say(stage.host, said)).toEqual(['accepted']);
     const input = { tenant, deviceId: device.id, taskId: attempt, context: messageContext, payload: said.payload };
