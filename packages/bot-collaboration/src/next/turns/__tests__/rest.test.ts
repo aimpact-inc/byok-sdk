@@ -4,7 +4,7 @@ import type { RunStore } from '@byok-sdk/store';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Dreaming, Routines, threadId, turnId } from '../../index.js';
 import { FakePlatform, Talk, refused, taken } from '../../messaging/__tests__/talk.js';
-import { asksOf } from '../../rules/index.js';
+import { QUEUE_MAX, asksOf, queueOf } from '../../rules/index.js';
 import { BOT, DAY_MS, DRAFT, MAIN, OWNER, type Offered, PROFILE, Stage, TENANT, opens, proposes } from './stage.js';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -187,6 +187,34 @@ it.each<[string, () => Promise<unknown>]>([
 ])('nothing stays due because of %s', async (_, happens) => {
   await happens();
   await rests();
+});
+
+it('a question whose default does not fit in the full queue is looked at each hour, and keeps its default', async () => {
+  await begin();
+  await stage.says('one');
+  await stage.completes(await stage.offer(), 'which one?', { session: 's1', document: asks });
+  await stage.says('two');
+  const offer = await stage.offer();
+  // The question has a place in the queue too.
+  for (let index = 1; index < QUEUE_MAX; index += 1) {
+    stage.clock.advance(11_000);
+    await stage.says(`more ${index}`);
+  }
+  // The device lost the session, so the turn comes back into the full queue, and no other place is found for it.
+  stage.settings.nowhere = 'no model';
+  await stage.declines(offer);
+  await settles();
+  stage.clock.advance(HOUR_MS);
+  await settles();
+  expect(asksOf(await stage.thread())).toHaveLength(1);
+  const next = await stage.host.turns.nextWake();
+  expect(Number(next! - stage.now)).toBeGreaterThan(HOUR_MS - 60_000);
+
+  // There is room again.
+  const [queued] = queueOf(await stage.thread());
+  await stage.commands({ kind: 'cancel_turn', thread: MAIN, turn: queued!.turn });
+  await settles();
+  expect(asksOf(await stage.thread())).toEqual([]);
 });
 
 describe('a crash', () => {
