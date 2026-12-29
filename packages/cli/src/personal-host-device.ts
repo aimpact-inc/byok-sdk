@@ -1,38 +1,34 @@
-// Host + paired device composition for Personal Host (future `cli` home): owns only the embedded server on loopback,
-// the paired daemon, its runtime access bridge, and the open/close lifecycle — zero imports of `bot-collaboration`.
+// Host + paired device composition for Personal Host: owns only the embedded Host on loopback, the paired daemon, its
+// runtime access bridge, and the open/close lifecycle — zero imports of `bot-collaboration`.
 import { randomUUID } from 'node:crypto';
 import { link, mkdir, open, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import {
   type Daemon,
   type DaemonConfig,
-  type DaemonOfferOptions,
   EmbeddedPairingError,
   createDaemonWithAdapters,
 } from '@byok-sdk/device';
 import type { DeviceCredentialBackend } from '@byok-sdk/platform';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
-import { type AgentRef } from '@byok-sdk/wire';
+import type { AgentRef, TaskOfferPayload } from '@byok-sdk/wire';
 import { harnessSupportsTarget } from '@byok-sdk/wire/internal';
-import type { CreateByokServerOptions } from '@byok-sdk/host';
 import {
-  type ByokServer,
+  type EmbeddedHost,
+  type EmbeddedHostOptions,
   type LoopbackListener,
   type LoopbackPortStore,
-  createByokServer,
   listenLoopback,
+  openEmbeddedHost,
 } from '@byok-sdk/host/node';
-import type { ExecutionTemplate } from '@byok-sdk/host';
 
 /** The store files one Personal Host owns. The SDK writes these; product tables live beside them, written only by the product. */
 export interface PersonalHostPaths {
-  /** The Host's own directory (0700): `server.sqlite`, `k8.sqlite`, `loopback-port` and `device-credentials.json`. */
+  /** The Host's own directory (0700): `host.sqlite`, `loopback-port` and `device-credentials.json`. */
   readonly hostDir: string;
-  /** The embedded server's SQLite store (tasks, wakes, devices). */
-  readonly serverDb: string;
-  /** The K8 ledger (`HostLedger`, tenant `product:<productId>`). */
-  readonly k8Ledger: string;
-  /** The loopback port, claimed once and kept, so the device's server URL survives a restart. */
+  /** Everything that the embedded Host stores: runs, devices, and the rows of the product and of its Bots. */
+  readonly hostDb: string;
+  /** The loopback port, claimed once and kept, so the device's Host URL survives a restart. */
   readonly loopbackPort: string;
   /** The private device credential file (0600), used by default on Linux when no credential backend or config is supplied. */
   readonly deviceCredentials: string;
@@ -46,8 +42,7 @@ export const personalHostPaths = (storageRoot: string): PersonalHostPaths => {
   const hostDir = path.join(storageRoot, 'host');
   return {
     hostDir,
-    serverDb: path.join(hostDir, 'server.sqlite'),
-    k8Ledger: path.join(hostDir, 'k8.sqlite'),
+    hostDb: path.join(hostDir, 'host.sqlite'),
     loopbackPort: path.join(hostDir, 'loopback-port'),
     deviceCredentials: path.join(hostDir, 'device-credentials.json'),
     storeDir: path.join(storageRoot, 'sdk'),
@@ -106,6 +101,12 @@ async function syncDirectory(directory: string): Promise<void> {
   try { await handle.sync(); } finally { await handle.close(); }
 }
 
+/** Work for a device, as far as it decides whether the device can take it. */
+export interface DeviceWork {
+  readonly deviceId: string;
+  readonly payload: Pick<TaskOfferPayload, 'target' | 'requiredToolsets' | 'requiredSkills'>;
+}
+
 /**
  * Runtime access from the daemon and the adapters it runs (ADR-064 D5/D6, ADR-066): descriptors, Turn admission
  * against the daemon's observed runtimes, accounts and their quota, and reader session pins.
@@ -118,10 +119,10 @@ export function createDaemonRuntimeAccess(
   const byId = new Map(adapters.map(adapter => [adapter.descriptor.id, adapter] as const));
   const localDeviceId = () => daemon.status().deviceId;
   /** `withheld`: the runtime could take the Turn, but it never asks and the user lets no agent run without asking. */
-  const admission = (template: ExecutionTemplate): 'admitted' | 'withheld' | 'refused' => {
+  const admission = (work: DeviceWork): 'admitted' | 'withheld' | 'refused' => {
     const status = daemon.status();
-    if (template.deviceId !== status.deviceId) return 'refused';
-    const { target } = template.payload;
+    if (work.deviceId !== status.deviceId) return 'refused';
+    const { target } = work.payload;
     if (target.lane !== 'harness') return 'refused';
     const adapter = byId.get(target.harnessId);
     if (!adapter) return 'refused';
@@ -138,8 +139,8 @@ export function createDaemonRuntimeAccess(
         accounts: descriptor.accounts !== undefined,
       },
     }, target)) return 'refused';
-    if (template.payload.requiredToolsets?.length && descriptor.capabilities.mcpToolsets !== true) return 'refused';
-    if (template.payload.requiredSkills?.length && descriptor.capabilities.skills !== true) return 'refused';
+    if (work.payload.requiredToolsets?.length && descriptor.capabilities.mcpToolsets !== true) return 'refused';
+    if (work.payload.requiredSkills?.length && descriptor.capabilities.skills !== true) return 'refused';
     const observed = status.runtimes.find(runtime => runtime.id === target.harnessId);
     if (!observed || !observed.present || observed.outcome !== 'available') return 'refused';
     if (observed.versionVerdict?.state === 'block') return 'refused';
@@ -156,8 +157,8 @@ export function createDaemonRuntimeAccess(
       if (deviceId !== status.deviceId) return undefined;
       return status.runtimes.find(runtime => runtime.id === runtimeId)?.subscriptionAuth;
     },
-    turnAdmitted: (template: ExecutionTemplate) => admission(template) === 'admitted',
-    turnWithheld: (template: ExecutionTemplate) => admission(template) === 'withheld',
+    turnAdmitted: (work: DeviceWork) => admission(work) === 'admitted',
+    turnWithheld: (work: DeviceWork) => admission(work) === 'withheld',
     accounts(deviceId: string, runtimeId: string) {
       if (deviceId !== localDeviceId()) return [];
       return daemon.accounts.list(runtimeId).map(({ id, paused }) => ({ id, paused }));
@@ -196,35 +197,37 @@ export interface PersonalHostDeviceOptions {
   readonly portFileError?: (message: string) => Error;
   readonly daemon?: Omit<Partial<DaemonConfig>, OwnedPersonalHostDaemonKeys>;
   readonly daemonRuntime?: Omit<NonNullable<Parameters<typeof createDaemonWithAdapters>[2]>, 'deviceCredentials'>;
-  readonly server?: Pick<CreateByokServerOptions, 'longPollHoldMs' | 'hostMcpTaskContext'>;
+  /** The embedded Host. Its file is `hostDb` of {@link personalHostPaths}. */
+  readonly host: Omit<EmbeddedHostOptions, 'productId' | 'path'>;
+  /** Sees each request first, and returns `undefined` to pass it to the Host. */
   readonly routes?: (serverUrl: string) => (request: Request) => Response | Promise<Response> | undefined;
-  readonly wake?: CreateByokServerOptions['wake'];
-  readonly agentMessage?: CreateByokServerOptions['agentMessage'];
   readonly defaultAgentHomeProjection?: NonNullable<DaemonConfig['agentHome']>['projection'];
-  readonly baseResolveOfferOptions?: (offer: { readonly taskId: string; readonly agentRef: AgentRef }) => DaemonOfferOptions | undefined;
-  readonly onCloseBeforeDevice?: () => Promise<void> | void;
-}
-
-export interface PersonalHostDeviceContext {
-  readonly paths: PersonalHostPaths;
-  readonly server: ByokServer;
-  readonly daemon: Daemon;
-  readonly serverUrl: string;
-  readonly deviceId: string;
-  readonly runtime: ReturnType<typeof createDaemonRuntimeAccess>;
-  readonly shutdownSignal: AbortSignal;
-  readonly registerCloseBeforeDevice: (hook: () => Promise<void> | void) => void;
-  readonly registerCloseAfterServer: (hook: () => Promise<void> | void) => void;
 }
 
 export interface PersonalHostDevice {
   readonly paths: PersonalHostPaths;
-  readonly server: ByokServer;
+  readonly host: EmbeddedHost;
   readonly daemon: Daemon;
   readonly serverUrl: string;
   readonly deviceId: string;
+  /**
+   * Aborts `shutdownSignal`, runs what `registerCloseBeforeDevice` got, then stops the daemon (and the runtime sessions
+   * it owns), the listener and the Host. Idempotent.
+   */
   close(): Promise<void>;
 }
+
+export interface PersonalHostDeviceContext extends Omit<PersonalHostDevice, 'close'> {
+  readonly runtime: ReturnType<typeof createDaemonRuntimeAccess>;
+  readonly shutdownSignal: AbortSignal;
+  readonly registerCloseBeforeDevice: (hook: () => Promise<void> | void) => void;
+}
+
+/** The side of the Host that {@link Daemon.pairEmbedded} pairs with. */
+const pairingOf = (host: EmbeddedHost): Parameters<Daemon['pairEmbedded']>[0] => ({
+  pairing: { createPairingCode: () => host.createPairingCode() },
+  machines: { list: () => host.app.listMachines(host.tenant) },
+});
 
 async function runCloseHooks(hooks: readonly (() => Promise<void> | void)[]): Promise<void> {
   let firstError: unknown;
@@ -238,8 +241,9 @@ async function runCloseHooks(hooks: readonly (() => Promise<void> | void)[]): Pr
 }
 
 /**
- * Opens the embedded server on loopback and pairs one daemon to it, then invokes `attach` to connect
- * higher-level composition (such as Bot collaboration). Guarantees reverse-order teardown on both close and error.
+ * Opens the embedded Host on loopback, pairs one daemon to it, calls `attach`, and starts the daemon. So whatever
+ * `attach` prepares is there before the device can report anything. Work that needs the device begins after this
+ * returns, for example with `host.wake`. An error at any step closes what opened before it.
  */
 export async function openPersonalHostDevice<TExtension extends Record<string, unknown>>(
   options: PersonalHostDeviceOptions,
@@ -249,14 +253,7 @@ export async function openPersonalHostDevice<TExtension extends Record<string, u
   await mkdir(paths.hostDir, { recursive: true, mode: 0o700 });
   const shutdown = new AbortController();
   const beforeDeviceClose: Array<() => Promise<void> | void> = [];
-  const afterServerClose: Array<() => Promise<void> | void> = [];
-  if (options.onCloseBeforeDevice) beforeDeviceClose.push(options.onCloseBeforeDevice);
-  const server = createByokServer({
-    productId: options.productId, storage: { kind: 'sqlite', path: paths.serverDb },
-    ...(options.wake === undefined ? {} : { wake: options.wake }),
-    ...(options.agentMessage === undefined ? {} : { agentMessage: options.agentMessage }),
-    ...options.server,
-  });
+  const host = await openEmbeddedHost({ ...options.host, productId: options.productId, path: paths.hostDb });
   let listener: LoopbackListener | undefined;
   let daemon: Daemon | undefined;
   let closing: Promise<void> | undefined;
@@ -268,11 +265,7 @@ export async function openPersonalHostDevice<TExtension extends Record<string, u
       try {
         await daemon?.stop();
       } finally {
-        try { await listener?.close(); } finally {
-          try { await server.close(); } finally {
-            await runCloseHooks(afterServerClose);
-          }
-        }
+        try { await listener?.close(); } finally { await host.close(); }
       }
     }
   })();
@@ -281,12 +274,10 @@ export async function openPersonalHostDevice<TExtension extends Record<string, u
       portStore: filePortStore(paths.loopbackPort, options.portFileError),
       createHandler: serverUrl => {
         const routes = options.routes?.(serverUrl);
-        return async request => (await routes?.(request)) ?? server.hono.fetch(request);
+        return async request => (await routes?.(request)) ?? host.fetch(request);
       },
     });
-    const serverUrl = listener.serverUrl;
-    const productOffer = options.daemon?.resolveOfferOptions;
-    const baseOffer = options.baseResolveOfferOptions;
+    const { serverUrl } = listener;
     const deviceCredentials = options.daemon?.deviceCredentials
       ?? (process.platform === 'linux' && options.deviceCredentials === undefined
         ? { filePath: paths.deviceCredentials }
@@ -296,7 +287,7 @@ export async function openPersonalHostDevice<TExtension extends Record<string, u
       ...(deviceCredentials === undefined ? {} : { deviceCredentials }),
       productId: options.productId,
       productName: options.productName,
-      // The daemon pairs only with its own embedded server, so the product name identifies the device.
+      // The daemon pairs only with its own embedded Host, so the product name identifies the device.
       deviceName: options.productName,
       serverUrl,
       storeDir: paths.storeDir,
@@ -307,34 +298,22 @@ export async function openPersonalHostDevice<TExtension extends Record<string, u
         ...(options.defaultAgentHomeProjection === undefined ? {} : { projection: options.defaultAgentHomeProjection }),
         ...options.daemon?.agentHome,
       },
-      ...(baseOffer !== undefined
-        ? {
-          resolveOfferOptions: offer => {
-            const base = baseOffer(offer);
-            return productOffer ? { ...base, ...productOffer(offer) } : base;
-          },
-        }
-        : {}),
     };
     const adapters = [...options.adapters];
     daemon = createDaemonWithAdapters(config, adapters, {
       ...options.daemonRuntime,
       ...(options.deviceCredentials ? { deviceCredentials: options.deviceCredentials } : {}),
     });
-    const { deviceId } = await daemon.pairEmbedded(server);
-    await daemon.start();
-    const runtime = createDaemonRuntimeAccess(daemon, adapters, shutdown.signal);
+    const { deviceId } = await daemon.pairEmbedded(pairingOf(host));
+    const device = { paths, host, daemon, serverUrl, deviceId };
     const extension = await attach({
-      paths, server, daemon, serverUrl, deviceId, runtime, shutdownSignal: shutdown.signal,
+      ...device,
+      runtime: createDaemonRuntimeAccess(daemon, adapters, shutdown.signal),
+      shutdownSignal: shutdown.signal,
       registerCloseBeforeDevice: hook => { beforeDeviceClose.push(hook); },
-      registerCloseAfterServer: hook => { afterServerClose.push(hook); },
     });
-    const paired = daemon;
-    return {
-      ...extension,
-      paths, server, daemon: paired, serverUrl, deviceId,
-      close,
-    };
+    await daemon.start();
+    return { ...extension, ...device, close };
   } catch (error) {
     await close();
     throw error;
