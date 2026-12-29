@@ -7,18 +7,42 @@
 import type { TenantId } from '@byok-sdk/kernel';
 import { type Attempt, admits_calls } from '@byok-sdk/kernel/attempt';
 import { type Applied, type BlobHold, type RunStore, StoreConflictError, tellExtensionRow } from '@byok-sdk/store';
-import type { AgentMessageDispositionPayload, AgentMessagePublishPayload, AgentMessageServerContext, TaskOfferPayload } from '@byok-sdk/wire';
 import {
-  type AgentMessageConsumers,
-  type AgentMessageDecision,
-  agentMessageWithinLimit,
-  sameAgentRef,
-} from '../agent-message-disposition.js';
-import type { InboundRefusalReason } from '../inbound.js';
+  type AgentMessageDispositionPayload,
+  type AgentMessagePublishPayload,
+  type AgentMessagePublishPlainPayload,
+  type AgentMessagePublishSealedPayload,
+  type AgentMessageServerContext,
+  type TaskOfferPayload,
+  sealedAgentMessageMaxContentLength,
+} from '@byok-sdk/wire';
+import { sealedPayloadPaddedLength } from '@byok-sdk/wire/internal';
+import type { InboundRefusalReason } from '../refusals.js';
 import { changedFacts, loadFacts } from './facts.js';
-import { loadAttempt, readRow, untilWritten } from './rows.js';
+import { loadAttempt, readRow, sameAgentRef, untilWritten } from './rows.js';
 
 export const AGENT_MESSAGES = 'agent-messages';
+
+/** What the product decided about a message. */
+export interface AgentMessageDecision {
+  readonly outcome: 'accepted' | 'held' | 'refused';
+  readonly reasonCode?: string;
+}
+
+export interface AgentMessageConsumeInput<Payload> {
+  readonly tenant: TenantId;
+  readonly deviceId: string;
+  /** The attempt whose agent sent the message. */
+  readonly taskId: string;
+  readonly context: AgentMessageServerContext;
+  readonly payload: Payload;
+}
+
+/** Who takes the messages of agents. Only a member can open a sealed one, so it goes to `consumeSealed` alone. */
+export interface AgentMessageConsumers {
+  consume?(input: AgentMessageConsumeInput<AgentMessagePublishPlainPayload>): Promise<AgentMessageDecision>;
+  consumeSealed?(input: AgentMessageConsumeInput<AgentMessagePublishSealedPayload>): Promise<AgentMessageDecision>;
+}
 
 export interface AgentMessage {
   /** What the device sent. Nothing in it says for whom it is: only the run does. */
@@ -62,7 +86,14 @@ function assertOffered({ offer, payload }: PublishedMessage): void {
     refuse('agent_message_binding_mismatch');
   }
   if (payload.sealed === undefined && isSealed) refuse('sealed_output_required');
-  if (!agentMessageWithinLimit(payload, requirement.maxBytes)) refuse('agent_message_too_large');
+  if (!isWithin(requirement.maxBytes, payload)) refuse('agent_message_too_large');
+}
+
+/** Padding hides the length of a sealed text, so it counts as the longest one that it can hide. */
+function isWithin(maxBytes: number, payload: AgentMessagePublishPayload): boolean {
+  return payload.sealed === undefined
+    ? payload.byteCount <= maxBytes
+    : payload.sealed.paddedLength <= sealedPayloadPaddedLength(4 + sealedAgentMessageMaxContentLength(maxBytes));
 }
 
 /**

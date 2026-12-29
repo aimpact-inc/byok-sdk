@@ -165,7 +165,7 @@ describe('the blobs of a device', () => {
   it('are refused before the upload when they are too large or named wrongly', async () => {
     expect((await declare(text('x'), 'hash', { contentHash: 'SHA256:ABCDEF' })).status).toBe(400);
     await harness.core.quota.writeEntitlement(TENANT_A, {
-      version: 2n, hardLimitBytes: 10n, maxObjectBytes: 1n, maxInlineBytes: 1n, mailboxLimitBytes: 10n, retentionPolicyId: 'small',
+      version: 2n, hardLimitBytes: 10n, maxObjectBytes: 1n, maxInlineBytes: 1n,
     });
     expect(await declare(text('too large'), 'quota')).toEqual({ status: 413, body: { error: 'storage_object_too_large' } });
     const small = createAppHarness({ maxBlobSizeBytes: 8 });

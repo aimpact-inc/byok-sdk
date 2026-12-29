@@ -191,7 +191,7 @@ test('reviewed root-level basic fixtures select their workspace while unknown ro
 
 test('shared goal fixture selects its consumers without broadening unknown root support files', () => {
   const plan = selectImpact(['examples/basic/goal-btw.test-support.ts']);
-  assert.deepEqual(plan.dirs, ['examples/basic', 'examples/byok-mcp-server', 'examples/host-execution-core',
+  assert.deepEqual(plan.dirs, ['examples/basic', 'examples/byok-mcp-server',
     'examples/hosted-bot-collaboration-worker']);
   assert.deepEqual(plan.families, ['adapter-lifecycle-smoke', 'dataplane', 'packed-examples']);
   assert.throws(() => selectImpact(['examples/basic/other.test-support.ts']));
@@ -928,15 +928,6 @@ test('ADR-059 D12: the new public watch-worker manifest and lock rows are admitt
   f.lock.packages[manifest.name] = [`${manifest.name}@workspace:${dir}`]; f.write('bun.lock', f.lock); rebase(f, 'watch-worker in the base');
   f.write(path, { ...manifest, exports: { ...manifest.exports, './testing': './dist/testing.js' } });
   assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
-});
-
-test('the K4 example stays private', t => {
-  const f = fixture(t), path = 'examples/host-execution-core/package.json';
-  const manifest = { name: '@byok-sdk/example-host-execution-core', private: true, version: '0.0.1',
-    exports: { './test-support': './src/test-support.ts' } };
-  f.write(path, manifest); rebase(f, 'K4 demo');
-  f.write(path, { ...manifest, private: false });
-  assert.throws(() => selectImpact([path], f), /must stay private/);
 });
 
 test('the server lock ranges must match its manifest', t => {

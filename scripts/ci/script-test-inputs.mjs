@@ -25,7 +25,6 @@ export const scriptTestInputs = Object.freeze({
     /^packages\/(?:cli\/src\/personal-host-device|device\/src\/persona)\.ts$/,
     /^examples\/desktop-bot-app\/src\/host\/personal-host\.ts$/,
     /^deploy\/sql\//,
-    /^examples\/host-execution-core\/(?:package\.json$|src\/)/,
     /^scripts\/release\/(?:check-upgrade-manifest\.mjs$|upgrade-manifest\/)/,
   ] },
   'scripts/release/install-matrix.test.mjs': { inputs: [

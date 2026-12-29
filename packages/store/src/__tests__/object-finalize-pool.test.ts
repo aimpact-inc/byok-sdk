@@ -26,7 +26,7 @@ describe.skipIf(SKIP_DATAPLANE)('object finalize over a createByokPool pool [pos
       const storage = await createObjectStorageScope();
       const core = createPostgresCoreStores({ pool: scope.pool, clock: { now: () => new Date() }, objectStorage: storage.config });
       await core.quota.writeEntitlement(tenant, { version: 1n, hardLimitBytes: 1_000_000_000n, maxObjectBytes: 100_000_000n,
-        maxInlineBytes: 1_000_000n, mailboxLimitBytes: 100_000_000n, retentionPolicyId: 'test' });
+        maxInlineBytes: 1_000_000n });
       const bytes = new Uint8Array(randomBytes(573_456));
       const hash = contentHash(await createWebCrypto().sha256(bytes));
       const blobs = new R2CloudBlobStore({ ...storage.config, objects: core.objects });

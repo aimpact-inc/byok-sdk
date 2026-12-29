@@ -19,7 +19,7 @@ import { APPEND_OPERATION, PUT_OPERATION, type PairResponse, REGISTER_OPERATION,
 import { EventsPollResponseSchema, SEALED_CONTENT_CAPABILITY } from '@byok-sdk/wire/internal';
 import { describe, expect, it } from 'vitest';
 import { SKIP_DATAPLANE } from './support/dataplane';
-import { TENANT_A, TENANT_B, createE2eeComposition } from './support/e2ee-cloud';
+import { TENANT_A, TENANT_B, createE2eeComposition, shredReceipt } from './support/e2ee-cloud';
 import { chain, keyPackage, newMember, signedChain } from './support/e2ee-members';
 
 const ORIGIN = 'http://cloud.test';
@@ -52,7 +52,7 @@ async function setup(overrides: Partial<AppOptions> = {}) {
   async function pair(tenant: TenantId): Promise<Device> {
     if ((await base.core.quota.readEntitlement(tenant)) === undefined) {
       await base.core.quota.writeEntitlement(tenant, {
-        version: 1n, hardLimitBytes: 1_000_000n, maxObjectBytes: 100_000n, maxInlineBytes: 10_000n, mailboxLimitBytes: 1_000_000n, retentionPolicyId: 'test',
+        version: 1n, hardLimitBytes: 1_000_000n, maxObjectBytes: 100_000n, maxInlineBytes: 10_000n,
       });
     }
     const { publicKey, privateKey } = generateKeyPairSync('ed25519');
@@ -121,7 +121,7 @@ describe.skipIf(SKIP_DATAPLANE)('E2EE member device routes', () => {
     expect(fullCapabilityDeclaration().capabilities).not.toContain(CLOUD_CAPABILITIES.e2eeMember);
     expect(() => compose({ stores: storesWithoutMember })).toThrowError(expect.objectContaining({ code: 'capability_over_declared' }));
     expect(() => compose({ capabilities: undeclared }))
-      .toThrowError(expect.objectContaining({ code: 'capability_port_undeclared', message: expect.stringContaining('cloud.e2eeMember (e2ee.member)') }));
+      .toThrowError(expect.objectContaining({ code: 'capability_port_undeclared', message: expect.stringContaining('stores.e2eeMember (e2ee.member)') }));
   });
 
   it('declares e2ee.member.kem-epoch exactly with e2ee.member', async () => {
@@ -199,7 +199,7 @@ describe.skipIf(SKIP_DATAPLANE)('E2EE member device routes', () => {
     expect(await answer(await env.write(device, '/byok/e2ee/chain', APPEND_OPERATION, { entries })))
       .toEqual({ status: 200, body: { appended: 3, replayed: 0 } });
     expect(await env.app.members.readScopeKeyPackages(TENANT_A, { scopeId: 'scope-1' })).toEqual({ packages: [] });
-    expect(JSON.parse((await env.base.stores.receipts.get(TENANT_A, 'e2ee-scope-shred:scope-1'))!.body))
+    expect(JSON.parse((await shredReceipt(env.base.pool, TENANT_A, 'scope-1'))!))
       .toEqual({ chainSeq: 3, shreddedAt: env.clock.now().toISOString(), writer: { kind: 'device', deviceId: device.deviceId } });
     expect(await answer(await put([await keyPackage(TENANT_A, client, client, 2)]))).toEqual({ status: 409, body: { error: 'e2ee_scope_shredded' } });
   });

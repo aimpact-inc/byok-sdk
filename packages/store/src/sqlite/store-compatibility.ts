@@ -6,7 +6,7 @@ import { SqliteSnapshotError, copySqliteStoreFiles } from '../sqlite-node.js';
 import { openSqliteCoordinatorForCheck } from '../stores/sqlite/index.js';
 import { SqliteSchemaError, SqliteUnavailableError } from '../sqlite-support.js';
 
-/** Store compatibility precheck for the embedded server SQLite store (#1102). */
+/** What this build does with the SQLite store of a Host (#1102). */
 export async function inspectSqliteStore(path: string): Promise<StoreCompatibility> {
   const file = resolve(path);
   const stat = statSync(file, { throwIfNoEntry: false });
@@ -23,9 +23,7 @@ export async function inspectSqliteStore(path: string): Promise<StoreCompatibili
       throw error;
     }
     try {
-      const coordinator = openSqliteCoordinatorForCheck(copy, {
-        consume: () => Promise.reject(new Error('the store precheck does not deliver wakes')),
-      });
+      const coordinator = openSqliteCoordinatorForCheck(copy);
       await coordinator.close();
     } catch (error) {
       if (error instanceof SqliteUnavailableError) throw error;

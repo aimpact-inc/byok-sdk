@@ -52,11 +52,8 @@ import {
   requiredReceiverCapabilities,
 } from '@byok-sdk/wire';
 import { AgentContentReadPayloadSchema, E2eeKeyPackageAvailablePayloadSchema, TaskSteerPayloadSchema } from '@byok-sdk/wire/internal';
-import type { AgentMessageConsumers } from '../agent-message-disposition.js';
-import { hashedId } from '../offer-identity.js';
-import { sealedCiphertextRef } from '../sealed-ciphertext.js';
-import type { DeviceTerminal } from '../terminal-result.js';
-import { AGENT_MESSAGES, type AgentMessage, AgentMessageRefusedError, loadAgentMessage, publishAgentMessage } from './agent-messages.js';
+import { hashedId } from '../message-id.js';
+import { AGENT_MESSAGES, type AgentMessage, type AgentMessageConsumers, AgentMessageRefusedError, loadAgentMessage, publishAgentMessage } from './agent-messages.js';
 import { type WaitingApproval, awaitApproval, closedApprovals, decideApproval, resolveApproval, waitingApproval } from './approvals.js';
 import { CONTENT_READS, type ContentRecord, type EgressRecord, completeContentRead, egress, loadReport, readContent, recordEgress } from './egress.js';
 import { type AttemptFacts, factRows, readFacts, recordFirstOutput } from './facts.js';
@@ -65,8 +62,8 @@ import { notifyKeyPackage } from './key-packages.js';
 import { completeInputPreparation, inputPreparation, prepareInput, prunePreparations } from './preparations.js';
 import { FORGOTTEN, type PayloadOf, agentKey, loadAttempt, untilWritten } from './rows.js';
 import { type SteerPayload, type SteerRefusal, forgottenSteers, refuseSteer, sendSteer, steerRefusals } from './steers.js';
-import { forgottenTerminalRow, isTerminal, readTerminal, terminalRow } from './terminal.js';
-import { type ReadyWork, type Work, assertCapable, assertDeviceTakes, hasConditionalTerms, offerBlobs, readRequest, readyWork } from './work.js';
+import { type DeviceTerminal, forgottenTerminalRow, isTerminal, readTerminal, terminalRow } from './terminal.js';
+import { type ReadyWork, type Work, assertCapable, assertDeviceTakes, hasConditionalTerms, offerBlobs, readRequest, readyWork, sealedCiphertextRef } from './work.js';
 
 const PAGE = 64;
 

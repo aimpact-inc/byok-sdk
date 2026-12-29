@@ -66,7 +66,7 @@ tasks. The reference adds no task/result authority or B3 tool implementation.
 ## Embedded server loopback listener
 
 `@byok-sdk/host/node` exports `listenLoopback` for Topology L Hosts. It serves a
-Host handler, such as `server.hono.fetch` or a Host-authenticated MCP router,
+Host handler, such as the `fetch` of `openEmbeddedHost` or a Host-authenticated MCP router,
 on `127.0.0.1` only. The Host supplies durable, identity-scoped port storage.
 The daemon cursor identity includes `serverUrl`, so an assigned port never
 changes. A new identity draws at most 16 ports from `[24000, 32768)` and
@@ -92,11 +92,11 @@ MCP handler must list the same origins in `createMcpHttpServer`'s
 
 ## Embedded task input images
 
-A trusted embedder uses `ByokServer.blobs.uploadInputImage({ bytes, contentType })`
-to commit one image to its server's tenant without device credentials. The SDK
+A trusted embedder uses `uploadInputImage({ bytes, contentType })` of `openEmbeddedHost`
+to commit one image to the tenant of its Host without device credentials. The SDK
 checks the PNG, JPEG, GIF, or WebP signature against the declared MIME and
 computes the SHA-256 and byte count. The effective limit is the smaller of the
-protocol's `INPUT_IMAGE_MAX_BYTES` (20 MiB) and the server's `maxBlobSizeBytes`.
+protocol's `INPUT_IMAGE_MAX_BYTES` (20 MiB) and the Host's `maxBlobSizeBytes`.
 
 A dispatch or steer with images carries 1–16 committed refs matching this
 tenant's stored metadata. The device advertises `input-images` and the opened
@@ -937,8 +937,8 @@ observable without becoming a gate. An older local-control peer that predates
 the field is rendered as `unknown`; the CLI does not infer a replacement.
 
 The same version is projected as optional `clientVersion` in the authenticated
-`conn.hello` snapshot and hosted presence. The self-hosted server retains the
-value in its device/presence projection and exposes it through `machines.list()`;
+`conn.hello` snapshot and hosted presence. The Host keeps the
+value in its device/presence projection and exposes it through `App.listMachines`;
 omission remains legacy/unknown and is never replaced by a server-inferred
 version.
 
@@ -952,65 +952,31 @@ projection below is not a release gate.
 
 ## Embedded SQLite device and receipt authority
 
-`createByokServer` requires `storage: { kind: 'sqlite', path }`; without it the call throws
-a `TypeError` (#3505). The composition persists device enrollment, capabilities and
-request receipts and bounded approval timelines alongside six coordination interfaces. Pairing, authenticated
-lookup, revoke and same-machine replacement share the durable device directory.
-Device IDs are globally tenant-unique. Presence, nonces and unredeemed pairing
-codes remain process-local; no runtime or TaskHandle is reconstructed. Embedded
-`tasks.events` attaches a new feed to a task that is still live after a restart;
-the feed starts with the task's current state read back from the stores, after
-its pending plaintext approval request, and does not reconstruct earlier events.
+`openEmbeddedHost` of `@byok-sdk/host/node` keeps a Host in one SQLite file: devices with their
+capabilities, members, runs with their requests, the messages for the devices, the rows of the
+product, blobs, board items and truth records. The access of a device, its revocation and the
+replacement of a machine that pairs again work on the same directory of devices. Presence, nonces,
+drafts and pairing codes that nobody used stay in the memory of the process.
 
 File-backed SQLite has one owner: the actual database handle sets
 `PRAGMA locking_mode=EXCLUSIVE` before WAL initialization. A second open waits
 for the existing 5-second busy grace, then reports `SqliteOwnershipError`
-(`SQLITE_DATABASE_OWNED`). The lock lasts until `await server.close()` or process
+(`SQLITE_DATABASE_OWNED`). The lock lasts until `await host.close()` or process
 exit, including SIGKILL; no sibling ownership file or WAL shared-memory file is
 needed. External readers and writers must wait for the owner to close. Symlinks
 use SQLite's file identity; database files with multiple hard links are refused
 before open because their WAL paths cannot share recovery authority.
-`close()` is the only server shutdown API; the synchronous `stop()` is removed.
-The upgrade must stop all older owners and external SQLite connections before
-starting this owner, with no parallel sibling-lock path. Schema and wire formats
-were unchanged by the owner-lock refactor; see the schema version policy below and the server README.
 
-Schema v12 performs a fresh empty-DB cutover that replaces persistent activity
-logs and `approval_timeline_tail` with durable per-attempt `HeadApproval` rows
-in `extension_rows` (ADR-0019), bounded in-memory `LiveProgressBuffer` streaming
-(ADR-0018), unified inline `object_manifest.data` blobs (T39), reference-side
-`object_reference.content_type` (T42), and the Step 4 row tables (`runs`,
-`requests`, `queues`, `extension_rows`, `extension_places`, `actions`). Only
-newly created databases and existing v12 files are supported; older and unknown
-versions fail closed without adoption. There is no migration selector. Preserve
-an old database and explicitly choose a new state path and enrollment; never
-rewrite version markers or delete history to bypass the fence. Every required
-table, index, and trigger definition is checked on open; missing or modified
-authority is an error, not an empty state.
+The schema version is 13. A file of another version is refused with
+`SQLITE_SCHEMA_UNSUPPORTED` and stays as it is, and there is no migration: the Host takes a new
+path, and the devices pair again (see the [Host steps](releases/next/3611-host.md)). Every table,
+index and trigger is checked on open; one that is missing or changed is
+`SQLITE_SCHEMA_INVALID`, never an empty state. Do not change the version in a file or delete rows
+to pass this check.
 
-SQLite persists `HeadApproval` (`TaskApprovalStore` in `extension_rows` under
-`area = 'approvals'`, `key = taskId`) governed by the pure `@byok-sdk/kernel/approval`
-`decideHeadApproval` / `decideHeadApprovalWithHistory` kernel: at most one
-unresolved approval per active attempt, atomically closed on cancel, settle,
-retire, and abandon. Snapshots, host decisions (`tasks.approve` / `tasks.reject`),
-and `tasks.events` read this same durable authority without startup
-reconstruction or device resend. Live `task.progress` and plaintext
-`task.artifact` frames are held exclusively in process memory by
-`LiveProgressBuffer` (zero SQLite/Postgres writes; bounded per-task and
-process-wide LRU) and never survive process restart; readers resuming across a
-restart or buffer eviction receive a single `{ kind: 'error', reason: 'events_truncated' }`
-marker before continuing from durable state and newly arrived live progress.
-
-Receipts use tenant/key first-write-wins and have no TTL/deletion path; mailbox
-retention cannot remove the delivered/immutable/terminal facts. Receipt columns
-and composite primary key are validated on open. Capacity exhaustion is an
-error; deleting identity fences is not a quota strategy.
-
-Offer and terminal receipts hold wire bytes, and a wire v4 build reads only v4
-bytes. There is no receipt migration: a store a wire v3 build wrote is not
-supported, and a v4 deployment starts from a new store (owner decision,
-2026-10-27: no deployment holds wire v3 data). See
-[the wire v4 upgrade note](releases/925-wire-v4.md).
+A device or a product that repeats something finds what it did in the rows of the run, of the
+attempt and of the message. These stay after the content is gone, so a repetition starts nothing
+again. Rows hold messages as this wire version writes them, and a Host reads no other version.
 
 ### Bot turn outcome fragments and routine time points
 
@@ -1134,55 +1100,23 @@ earlier instant. Resolution uses offsets within one day. It assumes a gap of
 at most one day and at most one offset change in that window. The functions
 read no clock and need full ICU time-zone data.
 
-K4, the daemon, the embedded server, the wake queue and the hosted cloud do
+The daemon, `Runs` and `App` do
 not interpret recurring schedules; they never call these functions. The one
 component that interprets a check calendar is `@byok-sdk/watch-worker`, inside
 the user's own Cloudflare Worker, for numeric watches under the rules of
-[Numeric watches](#numeric-watches-adr-059) (ADR-059). Host code calls the
-routine functions, on the device in Topology L, and passes only
-instants to `server.wakes.schedule`. They never pass null to it. Recommended wake key:
-`<routineId>:<version>:<t>`, where `version` and `t` are canonical decimal safe
-integers parsed from the right. An occurrence is identified by
-`(routineId, version, t)`; its trigger is decided once and stored. The Host
-offers time zones as an enum of canonical names, and the instant that the
-device Host computes is the one it schedules. A successor outside the wake
-limit stays in the Host outbox and is retried; a null successor is a visible
-stopped state, not a silent stop.
+[Numeric watches](#numeric-watches-adr-059) (ADR-059). Host code calls
+them through `Schedule` of `@byok-sdk/host`, on the device in Topology L. The Host offers time
+zones as an enum of canonical names. A null successor is a visible stopped state, not a silent stop.
 
-The K4 Host execution core (`@byok-sdk/host/node` / `@byok-sdk/host`) keeps a bounded diagnostic history of
-ignored routine wake deliveries in `LedgerState.ignoredWakes`: unknown keys,
-missing or inactive routines, and keys without a matching current reservation.
-The newest 128 observations contain only a timestamp, closed reason code and
-SHA-256 key digest, never the raw key or payload. This history grants no execution
-or deduplication authority; committed occurrence replay and current scan wakes
-keep their existing behavior. Non-current `host-scan:` keys use `stale_scan`.
-K4 also accepts Host-job routine definitions with registered synchronous
-or asynchronous handlers. Slot admission and pending work commit before the handler;
-its JSON summary and optional Agent intent commit atomically afterward. A summary-only
-result records an occurrence without an Agent execution. Failures retain pending work
-and reject the drain; recovery retries it with the same occurrence identity. External
-Host effects require occurrence-key idempotency across crashes. Pause/completed stop
-new slots, not admitted jobs. The core runs inside the Host; it is not an SDK scheduler.
-See the [K4 Host job contract](host-execution-core.md#host-jobs-and-execution-free-occurrences).
-K4 `updateRoutine` changes a routine version in place. The version must be
-`max(current, pending) + 1` with the same destination and Host job type, and an
-exact replay does nothing. The ledger keeps the current definition and one
-`pending` version; the Host service keeps the version history. The pending
-version replaces the current one when the routine is active, no occurrence of it
-is unsettled and no reserved old slot is due (the pure `versionSwitchDue`). While
-a version is pending, the old chain gets no new slot, and admitted work finishes
-with the version that admitted it. See
-[K4 routine versions](host-execution-core.md#routine-versions).
-K4 also accepts `hostOccurrence` routine definitions. A registered synchronous
-hook writes Host state in the transaction that records the occurrence: both
-persist or neither does, a replay does not call the hook, and a throw or a
-thenable rolls the occurrence back. The occurrence stays unsettled until the
-Host calls the exported `promoteOccurrence`, which adds intent
-`occurrence:<key>` to the FIFO, or `concludeOccurrence`. A newer slot makes a
-later promotion settle as `superseded`. `OutcomeTransaction.routines` runs
-`create`, `update` and `lifecycle` in the outcome commit with the same rules as
-the core methods. See
-[K4 Host occurrences](host-execution-core.md#host-occurrences).
+### Routines and rows with a time
+
+A routine is a row of the product. The row has the time (`due`) when somebody has to look at it,
+and the timer of the Host rings then. One step writes the row with the next time and submits the
+run of this time, with the planned time in the run id, so one planned time starts one run however
+often the timer rings. The Host stores no history of rings and has no definition of a routine: a
+definition that changes, a pause, missed times and work that overlaps are rules of the product.
+`@byok-sdk/bot-collaboration` has such rules for Bots. See the
+[Host guide](host-execution-core.md#6-routines).
 
 ### Numeric watches (ADR-059)
 
@@ -1375,7 +1309,7 @@ user's decision. The Bot never suggests subscribing.
 
 ### Watch plugin (ADR-059, ADR-063, ADR-0094)
 
-Price watches are a composable product plugin, not a K4 routine and not part of
+Price watches are a composable product plugin, not a routine and not part of
 `@byok-sdk/bot-collaboration` or `@byok-sdk/wire`. A Topology L Host that
 offers Cloudflare watches composes `@byok-sdk/watch-worker/contract` (neutral
 catalog, condition, schedule, draft schema and `watch-inbox.v1` parsers),
@@ -1486,90 +1420,32 @@ still arrive on its main thread.
   status of a thread.
 - **Hosted Hosts** do not mount the watch plugin.
 
-### K4 Host reply transaction
+### Runs of a Host
 
-The Host execution core exposes `consumeMessage` for the server's
-Agent message consumer. Admission checks the exact frozen tenant/device/Agent/
-context binding, then commits a synchronous Host `applyMessage` hook and a single
-execution-owned message-id/content-hash receipt with its projections. Exceptions
-and asynchronous hooks roll back. Accepted replay does not invoke the hook or
-recreate projections, including after generation advance; a first delivery for
-an old generation is refused. Explicit acknowledged-history compaction removes
-these receipts with executions; a retired task is then unknown. See [Host reply ingestion](host-execution-core.md#required-reply-ingestion)
-for legacy receipt validation and the external delivery idempotency boundary.
+`Runs` of `@byok-sdk/host` is the one way to give work to a device, for an embedded and for a
+hosted Host. The rules are the pure functions of `@byok-sdk/kernel/run` and
+`@byok-sdk/kernel/attempt`, the same as in byok-rust. The [Host guide](host-execution-core.md)
+says how a product uses them. The invariants are:
 
-### Embedded wake queue
+- **One commit.** A step writes the run, its queue, its attempt, the message for the device, the
+  blobs that are held, and what the product adds (`Join`, `Follower`) in one commit, or nothing.
+- **The product chooses the run id.** The same work under the same id is a replay, also after the
+  content is gone. Other work under that id is refused.
+- **One queue** for each device, Agent and home. The runs of a queue go one after the other.
+- **A run ends once.** A report that comes after the end changes nothing. A cancellation wins over
+  a report that comes later.
+- **A repetition is a new attempt** with its own id, `<run id>.<number>`, and never the same
+  attempt again. A decline is repeated only when the device says `retryable`, a failure only when
+  also the work allows it, and an interruption never.
+- **Times are data.** What has to happen at a time is stored with that time. The timer
+  (`Alarm`, or the alarm of a service) can ring late or twice.
 
-Only `@byok-sdk/host/node` (`createByokServer`) provides `wake: { consume(wake, signal) }` and
-`server.wakes.schedule/cancel/pending` (routine K2, ADR-038 decisions 5/6).
-Hosted cloud ports have no routine timer. Host-owned cron/periodic rules choose
-the next epoch-millisecond `availableAt`; SDK wakes are one-shot. Wake rows are in
-the SQLite file, under its EXCLUSIVE owner and coordinator, so they survive a
-restart.
+The message of an Agent that an offer asks for (`messageEgress`) goes to the consumer of the
+product, and its decision is stored once. See
+[the contract](hosted-host-contract.md#4-the-message-of-an-agent).
 
-`schedule({ dedupKey, availableAt, payload? })` returns `{ wakeId, accepted }`.
-The key contains 1–256 Unicode characters, `availableAt` is a nonnegative safe
-integer no more than 368 days in the future, and payload is an opaque string of
-at most 4 KiB UTF-8. Past times are immediately due. Invalid input throws
-`WakeInputError` with a closed code. An exact key/time/payload replay returns the
-original ID and `accepted: false`, including completed keys retained for seven
-days. Changed content throws `WakeConflictError`. No hook means schedule throws
-`WakeHookMissingError` without writing; reopening SQLite with queued wakes and
-no hook also fails inside the open transaction and releases ownership.
-
-One unref'd timer waits at most 60 seconds, then compares wall clock, so a
-forward clock jump or simulated sleep does not strand the earliest wake. An
-empty queue has no timer. Due wakes are delivered serially in `(next due time,
-wakeId)` order. The committed delivery count increments before calling the
-hook outside every storage/serialization tail; a hook can await schedule/cancel.
-`DueWake` preserves original availableAt and carries deliveredAt, delivery,
-wakeId, dedupKey and payload. pending returns queued/delivering records ordered
-by `(availableAt, wakeId)`, with delivery count and optional retryAt/lastError.
-
-A resolved hook marks done. Rejection records at most 1 KiB of UTF-8 error text,
-keeps availableAt unchanged, and retries after 60 seconds without an attempt
-limit. A delivery has a 60-second deadline: invalidate its token **before**
-aborting its signal, record the deadline rejection and continue the due batch.
-Later settlement of that token cannot change state. An uncooperative hook can
-overlap the same wake's redelivery; at-least-once and overlapping delivery require
-Host durable occurrence dedup. The Host hook records its decision, schedules the
-next wake and submits execution, then resolves; it must not wait for execution
-to finish. No late wake expires or is silently discarded; Host decides whether
-to skip work and resolves after recording that decision.
-
-cancel deletes only queued wakes. An in-flight wake returns false and is not
-interrupted; if that delivery rejects or times out, it still retries. Host must
-cancel again once queued, or record abandonment in the hook and resolve.
-`close()` synchronously rejects new wake calls with `WakeClosedError`, clears
-the timer and invalidates then aborts the current token. It drains accepted
-storage operations, never waits for the hook, then closes the composition.
-An unfinished row remains queued with its committed delivery number; restart
-redelivers with the next number, including after SIGKILL. delivering is an
-in-memory projection, not a second persisted state.
-
-The internal WakeStore collector removes only done rows strictly older than
-seven days, up to its positive limit per call. Server invokes it at startup,
-on schedule and after each delivery, bounded to 100 rows per call. No periodic
-idle collector or independent retention policy is added; #412 maintenance can
-call the same port. Real OS-sleep timing is not measured by the fake-clock test.
-
-Hosts can pre-persist one execution identity and pass caller taskId with an
-explicit device to ordinary/fresh-Agent dispatch. Concurrent same-id calls are
-excluded within one facade. The kernel readTaskOffer and facade tasks.offer
-validate the immutable single-commit executable offer receipt (failing closed on
-pre-single-commit receipts lacking atomic delivery provenance); tasks.get
-already includes canonical terminal results, tasks.cancel invokes kernel cancel.
-A duplicate dispatch remains a conflict and requires exact host-binding readback;
-missing authority is not success. No transport seq, recovered promise, consumer
-ACK or management HTTP endpoint is invented. Hosts separately persist cancellation
-intent and bind host-only message context. Offer acceptance commits attempt,
-receipt, optional sealed blob reference, and mailbox row in one transaction;
-transport or lost-response failures still require authoritative readTaskOffer
-readback. End-to-end consumer/provider recovery and Postgres generic receipt
-retention remain separate boundaries.
-
-This new persistence/API authority belongs to the 0.17.0 MINOR candidate and is
-not part of the published 0.16.0 contract. A version bump is not publication.
+A run ends without the device only by a cancellation before the claim, by its waiting time, or
+when the Host gives the work up.
 
 ## Tenant readiness observation
 
@@ -1586,26 +1462,26 @@ the optional unexpired presence facts (release, protocol versions, runtime and
 auth observations). Hosts therefore consume one projection rather than
 joining device and presence lists.
 
-The reference server uses this same presence store as its sole observation
+`openEmbeddedHost` uses this same presence store as its sole observation
 rule. Its TTL is `longPollHoldMs + 15_000` by default (65 seconds), and must
 outlast one held poll. Authenticated hello, accepted envelopes, poll starts
 and heartbeat publications renew the same lease. A transport renewal publishes
 with `minimumIntervalMs: 0`, which disables throttling in every presence store.
 The lease is then `now + TTL` on the store clock, also when that clock moved
 backwards, so a wall-clock rollback cannot fail an accepted envelope or a poll.
-`machines.list()` projects
+`App.listMachines` projects
 `connected` and live discovery facts plus durable identity, harness discovery, and
 the latest durable `capabilities` accepted from `conn.hello` (known `CapabilityFlag`
 values, omitted before the first handshake, #2471). All dispatches
 require an explicit `deviceId`; registered offline targets receive queued work,
-while unknown/revoked legacy targets fail with `device_not_found`. Presence
+while unknown and revoked targets are refused (`StoreNotRegisteredError`). Presence
 and advertised toolset inventories never gate dispatch; durable capabilities
 and the daemon's local acceptance remain the authorities.
 
 This is an SDK-owned observation projection, not a readiness claim or an
 execution, authorization, capability, scheduler, load, or admission gate.
-Hosts consume the aggregate; they must not re-join `listDevices()` and
-`listPresence()` or invent expiry/revocation semantics. Release identity comes
+Hosts consume the aggregate (`App.readTenantReadiness`); they must not re-join `App.listDevices` and
+`App.listPresence` or invent expiry/revocation semantics. Release identity comes
 only from U4a `localAgentRelease`; runtime version/auth fields are emitted only
 when a real local probe supplied them, and missing facts stay omitted.
 
@@ -2756,8 +2632,8 @@ publishing a second `task.complete`, `task.fail`, or `task.cancelled`.
 A hosted Host can run a task whose task input, task output or both are sealed
 end to end. The categories are frozen on the offer as `sealing`
 ([protocol §2.5](./protocol.md#25-sealed-payload-v1-654-gated-addition)). A web client member
-seals the input before it calls `submitSealedAgentExecution` or
-`steerSealedTask`. The device opens it, runs the task and seals the output.
+seals the input, and the product gives it to `Runs.submit` or
+`Runs.steer`. The device opens it, runs the task and seals the output.
 The Host stores and returns the sealed members and the plaintext metadata
 next to them. It holds no scope key in plaintext, so it cannot open them.
 
@@ -2781,8 +2657,8 @@ next to them. It holds no scope key in plaintext, so it cannot open them.
   plaintext. A sealed task streams no draft.
   [docs/migrations/1045-e2ee-v2.md](./migrations/1045-e2ee-v2.md) lists what a
   Host does to use v2.
-- `@byok-sdk/host/node` (`createByokServer`) has no sealed dispatch: it refuses `sealing` and
-  `sealed` with `coordination_input_invalid`.
+- `openEmbeddedHost` and a hosted Host take sealed work in the same way: `Runs.submit` with an offer
+  that has `sealing`, and `App.members` for the members and their keys.
 - The Host's truth route stores a `task.terminal` record as the product
   writes it and does not check sealing. A product that records a sealed
   task's terminal there must write sealed content only.
@@ -2796,34 +2672,18 @@ next to them. It holds no scope key in plaintext, so it cannot open them.
 
 ## Hosted task cancellation authority
 
-The hosted cloud exposes one tenant-scoped `cancelTask(taskId, reason?)`
-control-plane operation. Acceptance is durable and idempotent: the first call
-atomically records a cancellation tombstone and appends the existing frozen-v1
-`task.cancel` envelope to the target device mailbox. An unknown or cross-tenant
-task id fails closed. Retrying cannot change the first reason, timestamp, or
-mailbox delivery identity.
+`Runs.cancel(tenant, run, reason, now)` cancels a run in one commit, together with the message
+`task.cancel` for the device when it claimed the attempt. An unknown run and one of another tenant
+are refused. A repetition changes nothing, so the first reason and time stay.
 
-Both an unleased offer and a leased attempt move to `cancel_requested` on
-cancellation acceptance, while `readTaskResult` immediately reports the
-cancelled Host outcome (and an unleased offer envelope is suppressed from later
-long-poll delivery). The attempt remains `cancel_requested` until any
-admissible device terminal report (including `task.cancelled`, `task.decline`,
-an unclaimed `daemon_interrupted` `task.fail`, or a late `task.complete` or
-ordinary `task.fail`, with or without a claim as permitted by the attempt
-rules) or Host retirement (`abandonTask` / device revocation / supersession)
-settles it to `cancelled`, while preserving the authoritative cancelled Host
-outcome. Cancelling an attempt that has already settled without a Host
-cancellation fails closed with `task_already_settled`. The cancellation
-tombstone remains authoritative while a device is offline, so reconnect cannot
-claim or start cancelled work.
+Work that no device claimed ends at once, and its offer is not delivered any more, so a device that
+was away starts nothing. Claimed work is `stopping` until the device answers with any terminal
+report, or until the Host gives it up (`retire`, or the device is revoked). The run then ends as
+`cancelled`, whatever the report says: `Runs.terminal` keeps the report, and no product takes a
+result from it. A run that ended before the cancellation refuses it (`Ended`).
 
-Cancellation acceptance is also the product terminal-truth boundary. A
-concurrent or late `task.complete` receipt may be retained as raw audit evidence,
-but it cannot replace the cancelled result or create a review/board side effect.
-This does not add a second wire state or a process-kill API: `cancel_requested`
-is a hosted attempt-delivery state, while the existing client owns
-`Session.interrupt()` and the existing `task.cancel` / `task.cancelled` messages
-remain the only device protocol.
+This adds no second wire state and no API to kill a process: the existing client owns
+`Session.interrupt()`, and `task.cancel` and `task.cancelled` remain the only device protocol.
 
 ## Core pi runtime contract
 
@@ -2926,22 +2786,16 @@ Live progress and tool approvals follow two distinct authorities:
 - **Ephemeral live progress (ADR-0018)**: `task.progress` and plaintext
   `task.artifact` frames are never persisted to SQLite or Postgres and perform
   zero database writes on admission or duplicate replay (duplicate suppression
-  is tracked in bounded process-local memory). Embedded hosts buffer recent
-  live batches in process memory via `LiveProgressBuffer` (bounded to `16`
-  entries / `64 KiB` per active task and `16 MiB` / `4,096` tasks globally with
-  LRU eviction prioritizing closed tasks) and stream them through
-  `ByokServer.tasks.events` / `TaskHandle.events()`. Hosted `ByokCloud` relays
-  admitted live frames to `observer.onInboundCommitted` with zero DB writes.
-  Hosts that render timelines or todo progress fold `tasks.events` (or observer
-  frames) in memory; the retired persistent activity/timeline tables,
-  `timeline-fold/*`, `ByokCloud.readActivity`, `ByokCloud.readApprovalTimeline`,
-  `ByokServer.tasks.timeline`, `ByokServer.tasks.approvals`, and `todoProgress`
-  are removed.
+  is tracked in bounded process-local memory). The process of the Host that
+  receives them tells them to whoever watches the run there (`App.watch`), and
+  keeps the latest ones of the active attempt for a later watch: at most `16`
+  entries and `64 KiB` for a run and `16 MiB` for all runs.
+  The `observer` of `App` hears of each of them too. No timeline is stored.
 - **Durable head approval (ADR-0019)**: Tool approval coordination is governed
   by the pure `HeadApproval` kernel (`decideHeadApproval` /
   `decideHeadApprovalWithHistory` in `@byok-sdk/kernel/approval`), stored as one durable
   row per attempt in `extension_rows` (`area = 'approvals'`, `key = taskId`)
-  and read via `ByokCloud.readApproval` or `ByokServer.tasks.approval(taskId)`.
+  and read with `Runs.approval`.
 
 ### Tool observation contract
 
@@ -3010,68 +2864,57 @@ area `'approvals'`), independent of ephemeral live progress streaming.
 
 ### Durable head approval authority (ADR-0019)
 
-Approval observations do not enter the live progress ring buffer; no
-`AgentEvent` carries an approval. Instead, `CloudStores` includes one required
-`approvals` port (`TaskApprovalStore` / `PostgresTaskApprovalStore`) backed by
-one durable row per attempt in `extension_rows` (`area = 'approvals'`,
-`key = taskId`). Transitions are decided by the pure `HeadApproval` kernel
-(`decideHeadApprovalWithHistory`) inside one store transaction with the attempt
-row, tracking the active waiting request (`PendingApproval`), settled verdicts
-(bounded history `MAX_SETTLED_APPROVAL_HISTORY = 128`), and idempotent replay
-by `approvalId`.
+An approval is no `AgentEvent`. It is one durable row per attempt in `extension_rows`
+(`area = 'approvals'`, the key is the attempt). The pure rules (`decideHeadApprovalWithHistory`)
+decide each step: the request that waits, the verdicts (a history of at most
+`MAX_SETTLED_APPROVAL_HISTORY = 128`), and a repetition by `approvalId`.
 
-`ByokCloud.readApproval(tenant, taskId)` and `ByokServer.tasks.approval(taskId)`
-return the durable `TaskApprovalRecord` (`pendingApproval(record)` projects the
-currently waiting approval, if any). Wire v4+ requires a non-empty `approvalId`
-on `task.await_approval`, and the persistence authority rejects empty or
-whitespace-only IDs as well as summaries exceeding 16 KiB of UTF-8 data. A
-task's `HeadApproval` closes atomically in the same store transaction as the
-attempt write that first closes output (first terminal, accepted Host
-cancellation, abandonment, or device retirement); later approval requests or
-resolutions are refused fail-closed (`task_settled_by_cloud`), and a closed
-head approval can no longer be decided.
+`Runs.approval(tenant, attempt)` gives the approval that waits, if there is one, and
+`Runs.decideApproval` stores the decision with the message for the device. The Host refuses an
+`approvalId` that is empty, blank or longer than 200 characters, and a summary of more than 16 KiB
+of UTF-8. With the end of the output of an attempt (its terminal, a cancellation, or the Host gave
+it up) nobody can decide any more, and later requests of the device are refused.
 
 ### Ephemeral live progress streaming (ADR-0018)
 
 `task.progress` and plaintext `task.artifact` frames carry typed
 `AgentEventOrUnknown` batches and plaintext artifacts without persisting any
 rows to SQLite or Postgres (including zero writes to `inbound_dedup`; duplicate
-live envelopes are suppressed in bounded process-local memory).
+live envelopes are dropped by bounded process-local memory).
 
-Output admission closes at the attempt's first terminal or accepted Host
-cancellation (including on a claimed task): later `task.progress` and plaintext
-`task.artifact` frames are refused with `task_settled_by_cloud`.
+The output of an attempt ends with its terminal or with a cancellation (also of claimed work):
+later `task.progress` and plaintext `task.artifact` frames are refused.
 
-A task events wake hints that a task's durable state, `HeadApproval` row, or
-in-memory `LiveProgressBuffer` changed, after the commit/append and with no
-content: it names only the tenant and task, and a reader re-reads the sources.
-The embedded SQLite stores and `LiveProgressBuffer` signal `taskEventsWake`.
-Postgres emits the hint through `0001_schema.sql`'s triggers on `task` and
-`extension_rows` (`area = 'approvals'`), while a Postgres Host injects
-`createInProcessTaskEventsWake` so a commit on another instance reaches a
-reader within `fallbackMs` (5 seconds by default) (#1113 A4).
+`App.watch(tenant, run)` shows the state of a run, the approval that waits, and the output, until
+the run ends:
+
+- `run` comes first and after each change. One that lasted only a moment can be left out.
+- `output` is a `task.progress` or `task.artifact` as the device sent it. Only the process that
+  received it can show it. A sealed one stays sealed.
+- `approval` is the tool approval that waits, and `null` when it waits no more.
+- `missed` counts older outputs that were dropped, because the reader is slow or came late.
+- The end of the run comes after all output that this process has, and nothing follows it.
+
+A watch hears at once of what its own process wrote, and reads again every `rereadMs` (5 seconds by
+default) for the rest. An interrupted watch is started again: it begins with the stored state and
+the latest output. There is no cursor.
 
 Unknown event types retain their original event index and render as neutral
 placeholders. Known but malformed variants fail closed. Each `progress.text`
 remains an ordered fragment; consumers may group adjacent fragments for display
-but never fabricate canonical assistant message boundaries. Truncation
-(`events_truncated`) is user-visible state, not a logging detail a UI may hide.
+but never fabricate canonical assistant message boundaries. Output that is missing
+(`missed`) is user-visible state, not a logging detail a UI may hide.
 
 ### Host and scale boundary
 
-The SDK cloud does not expose a device-authenticated browser GET for live
+The Host does not expose a device-authenticated browser GET for live
 progress or approvals. A consuming host BFF resolves the SaaS user and tenant,
-reads durable `HeadApproval` via `ByokCloud.readApproval(tenant, taskId)` and
-relays live progress from `observer.onInboundCommitted`, applies content and
+reads `App.watch` or `Runs.approval`, applies content and
 secret redaction, then serves its own browser API or stream. Raw tool input and
 output never gain browser authority from possession of a device credential.
 
-The embedded server's `tasks.events` reads canonical durable task state and
-`HeadApproval` alongside the process-local `LiveProgressBuffer` (see
-[Embedded per-task event feed](#embedded-per-task-event-feed)). Because live
-progress never writes to the database, 10x progress volume produces zero hot-row
-contention in SQLite or Postgres.
-or a general-purpose UI runtime framework.
+Because live progress never writes to the database, more progress causes no contention on the rows
+of SQLite or Postgres.
 
 ### Device assertion exchange for durable connector binding
 
@@ -3178,7 +3021,7 @@ them in its optional `requiredSkills` field: 1–16 unique logical `SkillId`
 values (`1–128` characters, `/^[a-z0-9]+(?:[._-][a-z0-9]+)*$/u`, the same
 vocabulary as `ToolsetId`). The field is a gated wire addition: the server and
 hosted cloud send it only to a device that durably advertises `skill-selection`
-and refuse the task before attempt or mailbox creation otherwise. Sealed offers
+and refuse the run before anything is stored otherwise. Sealed offers
 keep `requiredSkills` visible in plaintext and still require `skill-selection`.
 
 In v1 the wire carries no `configuredSkills` inventory on `conn.hello` or
@@ -4036,7 +3879,7 @@ require a literal `artifacts/` directory or parse/index projects, PDFs, images,
 notes, memory, or profile schema.
 
 Agent dispatch requires an explicit device and its durable authenticated
-`agent-home-contract` declaration before task creation or mailbox enqueue.
+`agent-home-contract` declaration before anything of the run is stored.
 Claim, decline, and every terminal message echo exact AgentRef. Resume requires
 exact agentId, profileRevision, sessionRef, runtime and canonical cwd; mismatch
 fails closed. A session's ledger is kept at least until its last append
@@ -4154,11 +3997,9 @@ not provided. Another Agent home remains independent. Crash residue is
 reclaimable only by the same stable daemon owner identity.
 
 Agent ids are also portable Windows path segments: reserved device names and
-trailing dot/space are rejected before any path or row is created. Hosted
-cloud atomically reserves each strict Agent task id once; a duplicate or retry
-with the same task id fails closed and cannot append a second mailbox offer or
-execute against a terminal attempt. Task-attempt stores never attach or
-overwrite AgentRef through lifecycle updates.
+trailing dot/space are rejected before any path or row is created. Each
+attempt has its own task id, is offered once and never runs again after its
+terminal. No report of a device changes the AgentRef of an attempt.
 
 Daemon startup materializes and write-probes the canonical Agent root before
 advertising `agent-home-contract`. The Agent home is the only durable
@@ -4168,9 +4009,9 @@ Profile projection is a separate task-free control. A daemon advertises
 `agent-home-projection` only when the host supplied an opaque projection hook.
 Cloud admission binds one request to the authenticated tenant, exact device,
 exact AgentRef/profile revision, request id, projection hash, and a JSON value
-bounded to 64 KiB. The durable desired receipt is written before the exact
-device mailbox row; enqueue means `pending`, never “locally synced.” An old
-daemon or missing capability is rejected before either fact is allocated.
+bounded to 64 KiB. `Runs.giveHome` writes the text and the message for the device
+in one commit; the text is `pending` until the device answers, never “locally synced.” A
+daemon without the capability is refused before anything is stored.
 
 The client handles `agent.home.projection` before the task runner or hosted
 task journal. Before acquiring the canonical Agent-home lease, the daemon calls
@@ -4360,12 +4201,10 @@ two cannot disagree. The terminal does not report which mode ran. Prepared
 offers do not accept either `*-if-admitted` value. The offers are strict, so
 the field is a gated wire addition: a daemon with an Agent home advertises
 `agent-memory-selection`, `agent-memory-read-if-admitted` and
-`agent-memory-read-write-if-admitted` whatever its admission, and server and
-cloud refuse the field (or a `*-if-admitted` value) to a device without the
-matching flag before task creation or mailbox append. The reference server
-takes it on `executions.submit` and on `dispatch` with an explicit `agentRef`,
-and both refuse `read-write` and `read-write-if-admitted` for a
-`memory-reader` before the task exists.
+`agent-memory-read-write-if-admitted` whatever its admission. `Runs.submit`
+refuses the field (or a `*-if-admitted` value) for a device without the
+matching flag, and `read-write` and `read-write-if-admitted` for a
+`memory-reader`, before anything is stored.
 `AGENT_MEMORY_MCP_SERVER_NAME` from `@byok-sdk/runtime` is the reserved name of
 the SDK memory MCP server, so Host tests and diagnostics need no literal name.
 
@@ -4379,15 +4218,14 @@ refuses the field to a device without it. A `memory-reader` Attempt and durable 
 do not support it. See [the protocol](protocol.md#22-task-free-agent-home-projection).
 
 Host enqueue inputs also accept `agentMemoryCommit: 'on-success-if-advertised'`
-(#1506). The shared cloud and embedded-server enqueue path reads the device's
-durable capability declaration: it sends `on-success` when
+(#1506). `Runs.submit` reads the device's
+durable capability declaration: it offers `on-success` when
 `agent-memory-commit-on-success` is advertised, otherwise it omits the field
 and writes retain their ordinary behavior. This option does not require the
 commit capability; literal `on-success` still does. The device wire is unchanged.
-K4 templates retain the Host option as given. Task offer readback contains the
-resolved wire value, and frozen replay accepts either recorded resolution for
-the conditional option without reading current capabilities. Every other field
-and a literal `on-success` input still compare exactly.
+`Runs.offer` contains the resolved wire value. The same work under the same run id is a replay with
+either recorded resolution, whatever the device can do now. Every other field and a literal
+`on-success` input still compare exactly.
 
 A fresh instruction task whose effective mode is `read` or `read-write`, on a
 daemon that admits the memory MCP, carries `MEMORY.md`
@@ -4633,17 +4471,10 @@ wire v4 the two facts are the required `session` of the one `task.offer`:
   `sessionRef` plus its canonical handoff. There is no fresh fallback for a
   missing or mismatched resume.
 
-The host APIs preserve the same distinction: hosted composition uses
-`submitAgentExecution(tenant, input)` (and `submitSealedAgentExecution` for
-sealed offers), and the reference server uses `executions.submit(input)`. The
-Host persists its complete `AgentExecutionInput` first, including its own
-taskId, exact deviceId, explicit runtime, `session` (`{ mode: 'fresh' }`, or
-`{ mode: 'resume', sessionRef }` when `homeAccess === 'memory-reader'`), and
-terminal projection. Writer offers require `session: { mode: 'fresh' }` on this
-lane; Agent writer resume calls (`dispatch({ agentRef, sessionRef })`,
-`enqueueAgentOffer`) require the exact session; omitting `sessionRef` is
-refused and does not select fresh execution. The wire `session` is required, so
-no offer is read as fresh for lack of a reference.
+`Runs.submit` preserves the same distinction. `Work.offer` has the explicit runtime, `session`
+(`{ mode: 'fresh' }`, or `{ mode: 'resume', sessionRef }`) and the terminal projection, and
+`Work.installation` names the device. A writer offer on this lane has `session: { mode: 'fresh' }`.
+The wire `session` is required, so no offer is read as fresh for lack of a reference.
 
 The fresh trace is `claim` → start the runtime without resume arguments → runtime
 issues its real session → SDK fsyncs the exact AgentRef/runtime/cwd/session
@@ -4823,82 +4654,42 @@ unknown field that fails validation.
 
 ## Cloud maintenance contract
 
-`ByokCloud.runMaintenance({ tenant, now, policy, limit })` runs a closed sequence
-of ten tenant-first `collectExpired` ports: mailbox, receipts, nonces, pairing
-codes, presence, activity, approvals, device assertion replay, quota and
-objects, with the `tasks` archive step (below) between mailbox and receipts. Every step has one batch budget, returns removed/expired counts,
-released bigint bytes and an eligible-remainder flag, and commits independently.
-Failures retain confirmed `committed` counts and `failedRows`; step faults use
-`failedRows: 0`. Unknown counts and `more` are omitted. A remainder-probe fault
-cannot erase prior committed counts. Observers receive the same report.
-An eleventh step sweeps the ephemeral Agent message draft snapshots with
-`sweepExpired(now)`. This sweep is global. Its success report has no row or
-byte counts because that port returns no counts.
-A twelfth step, `proofReceipts`, deletes the receipts of used device-proof
-request ids recorded more than `proofReceiptRetentionMs` before `now`. The
-deployment sets that value once in `ByokCloudOptions.proofReceiptRetention`
-(default 24h); it is not part of the per-tenant policy. Construction refuses a
-value below 15 minutes: a receipt recorded at R binds a proof issued no later
-than R + 5 min of clock skew, and the verifier refuses that proof after
-R + 10 min. Within the retention a `requestId` is single-use. The option is
-required (#1120): every composition prunes, and there is no unpruned mode.
+Two calls remove what a Host no longer needs. The product decides how long content stays; there is
+no default that keeps everything.
 
-The `tasks` step archives terminal tasks (#1120). A task is eligible once its
-`archive_after` instant (its terminal instant; for a task that ended before
-migration 0032, its last update) is older than `terminalTaskArchiveMs`
-(default 90 days, at least the unacked plus dead-letter windows, so no
-archived task has a delivery the mailbox could replay). One store transaction
-per task replaces every stored body with the redaction tombstone (offer and
-terminal receipts, Agent message admission, acked and expired mailbox
-bodies), fences an absent terminal receipt, clears the free-text cause and
-cancel reason, deletes the ephemeral rows and the task's object references,
-and sets `archived_at`. Orphan GC then reclaims the objects. The board item is
-removed after the transaction, then `settle` deletes any task rows the store
-keeps outside that transaction (the embedded server's process-local
-draft row, which a rollback could not restore) and records settlement; a task
-archived but not yet settled is listed again until it is. Archived tasks leave
-the board. The task row and the
-tombstoned receipts are the task's identity fence and are never deleted;
-only tenant deletion removes them. A replay of a stored body compares equal to
-its tombstone and a different body is still a conflict, so every device and
-Host answer stays what it was. A claim or `daemon_interrupted` recovery report
-needs the offer, which is now a tombstone; the inbound gate answers it from
-the retained fence instead: a claimed task's immutable claim snapshot, or for
-an unclaimed task the terminal receipt, which only an exact replay of the
-recorded recovery matches. An explicitly redacted task, which holds a redaction
-receipt, still refuses both. Content reads of an archived task fail with
-`task_content_redacted`; status reads stay. The step reports `archived`,
-`settled`, `refused` and `more`.
+**`Runs.clean(keepMs, now, page?)`** takes the runs of all tenants that ended at least `keepMs` ago
+(seven days or more). It removes the request, the result, the texts of messages, steers and reasons, and lets go of the blobs
+of the run. The text of an approval is gone since the end of its attempt. The run with its conclusion, its attempts and the
+SHA-256 of its request stay for good: a repeated submission is still a replay, other work under
+the id is still refused, and a late report of the device still changes nothing.
+`Runs.redact(tenant, run)` does this at once for one run that ended.
+`Runs.prunePreparations(keepMs, now)` does it for prepared inputs.
 
-The reference server always schedules one non-overlapping pass every five
-minutes with ±20% jitter, defaults to 500 rows/objects per step, and exposes
-`maintenance.runNow()` to join an in-flight pass. Shutdown awaits collection
-before releasing SQLite. Hosted schedulers invoke the same kernel with their
-stored policy. Retention durations are positive bigint milliseconds: acked
-mailbox 24h, unacked mailbox 7d, dead letters 30d after expiry, request
-receipts 24h, orphan grace 24h and terminal-task archive 90d.
-There is no disable value or missing-policy substitution.
+**`App.runMaintenance({ tenant, now, limit?, objectOrphanGraceMs? })`** takes what a tenant has
+beside its runs. It has one step for each kind: `nonces`, `pairingCodes`, `presence`,
+`agentMessageDraft`, `deviceAssertionReplay`, `quota`, `objects` and `proofReceipts`. Each step
+removes at most `limit` rows (500 by default), commits on its own and reports its counts and whether
+more is left (`more`). A step that fails stops no other one, and the report keeps what it had
+committed. The sweep of drafts covers all tenants and has no counts. The observer gets the report.
 
-Acked mailbox rows may be deleted; unacked rows become dead letters, which stay
-queryable for the dead-letter window and are then deleted, except each device's
-highest-seq dead letter, kept so `recoverableFrom` never moves back (#1115).
-Mailbox quota counts only pending rows. Mailbox collection reports zero released bytes and never touches a
-usage counter. The sole receipt classification table protects all 11 SDK
-families and unknown keys as identity; the request projection is empty.
-Redeemed pairing code rows remain reachable identity fences. Committed reservation rows remain accounting/replay identity; only expired/aborted settled rows are GC candidates. Task identity
-fences, egress, truth, memory and profile do not expire; terminal task
-content and board items expire through the `tasks` step.
-Objects need no references or live reservation and must pass orphan grace;
-physical byte deletion and accounted settlement are one protected unit. PG
-holds the manifest row through physical deletion, and SQLite commits its SQL
-and process-local ledger release without an asynchronous gap.
+- `proofReceipts` deletes the receipts of used request ids of device proofs that were recorded more
+  than `proofReceiptRetentionMs` ago. The deployment sets that value once in
+  `AppOptions.proofReceiptRetention` (24 hours by default). A value below 15 minutes is refused: a
+  receipt recorded at R binds a proof issued no later than R + 5 min of clock skew, and the verifier
+  refuses that proof after R + 10 min. Within the retention a `requestId` is single-use (#1120).
+- `objects` deletes bytes that no run, record or reservation names and that are older than
+  `objectOrphanGraceMs` (24 hours by default). The deletion of the bytes and of their size in the
+  usage are one protected unit.
+- `quota` removes reservations that expired or were given back. Committed ones stay, because they
+  are the usage.
 
-The old mailbox façade, `collectRetired`, replay `deleteExpired`, public
-`expireReservations` and Postgres `runTenant` are removed. The Host owns its
-retention policy and passes it to `runMaintenance`. Operator
-dead-letter, reconciliation and usage-rebuild APIs remain. Installed
-`cleanup_job` rows are historical; no current code writes them. Client artifact
-retention retains its own ownership boundary.
+The messages for a device are removed with their run, or when the device has them. A pairing code
+that was used stays as a fence. Egress events, truth records and board items without a run stay
+until the tenant goes or the product removes them.
+
+`openEmbeddedHost` does all of this every five minutes with ±20% jitter, never twice at a time, and
+on `maintain()`. `close()` waits for it. A hosted Host calls it on its own timer, see the
+[runbook](../deploy/runbooks/cloud-cleanup.md). Client artifact retention has its own owner.
 
 ## Durable execution recovery
 
@@ -5039,175 +4830,38 @@ side effects did or did not occur before a crash. No automatic re-execution.
 
 ## Host exact Agent message disposition readback
 
-Cloud `readTaskAgentMessage(tenant, deviceId, taskId, agentRef)` and embedded
-`tasks.agentMessage(taskId, deviceId, agentRef)` discover the one SDK-owned
-first-message reservation from a frozen execution binding. Hosts need not have
-accepted or received its payload. The result contains the received payload,
-server-held context and, when finalized, the exact immutable disposition.
-A reservation with no disposition is pending; undefined means no message for
-that matching identity, not proof that the execution never started. Wrong
-identity reveals no message; malformed persisted payload/binding/receipt throws.
-This uses the existing admission row, including after cancel/terminal, without
-a new wire field, message store, notification dependency or automatic retry.
+`Runs.agentMessage(tenant, attempt)` gives the one message that the Agent of an attempt sent, as the
+device sent it, and the decision about it once there is one. Without a decision the message is
+pending. `null` says that no message is stored for this attempt, not that the attempt never started.
+The payload is pinned before the consumer hears of it, and the decision and the message that tells
+the device about it are one commit, so both can be read after a crash, a cancellation or the terminal.
 
-The payload is untrusted transmission evidence, not transcript authoring or
-product acceptance. Body/hash/byteCount remain sender claims: a consumer may
-have refused because those claims were invalid, and readback must preserve that
-refusal. The Host validates integrity, frozen context and first-acceptance rules
-before any product body write. Neither discovery nor held/refused rewrites a
-previously accepted body, clears retained local evidence or proves home release.
-`TaskAttemptStore.readTaskAgentMessage` and `TaskAttemptStore.recordFirstOutput`
-(#980) are required for Postgres, SQLite and custom compositions on this
-breaking train; absent adapters fail validation
-instead of silently losing observations.
+The payload is evidence of what was sent, not a text that the product accepted. `body`, hash and
+byte count remain claims of the sender. A decision `held` or `refused` changes no text that was
+accepted before and says nothing about the home of the Agent.
 
-The Cloud `readAgentMessageDisposition(tenant, deviceId, taskId, payload)` reads
-the SDK-owned immutable message decision through a typed public interface. The
-lookup binds the full protocol-validated payload and exact tenant/device/task.
-It does not infer acceptance from consumer return, task result or cancellation.
-Missing and pending admission return undefined; malformed or identity-conflicting
-persisted disposition evidence throws. Accepted, held and refused remain distinct.
-Exact historical decisions remain readable after task cancellation or terminal.
-Hosts do not parse the store's terminalBody representation. This adds no wire
-field, release receipt, Conversation storage or automatic execution retry.
+`Runs.terminal(tenant, attempt)` gives the terminal message of the device with the time when it was
+stored. It keeps the difference between a decline and a failure and the original payload. A
+cancellation alone has no terminal of a device. A decline because the home is busy carries the
+optional `code`, a closed enum of `agent_home_writer_busy` and `agent_home_reader_busy`, chosen from
+the home access of the declined attempt (#496). Capacity rejection and every pre-claim
+`AgentHomeBusyError` decline carry it; other declines omit it. A failure carries its class in
+`failure` (#869). A product decides by these fields and never by the text of `reason`. The Host
+does not decide a retry by the code: it tries a declined run again, within its delays and its
+waiting time, only when the device sent `retryable: true`.
 
-The embedded server exposes the same decision as
-`tasks.messageDisposition(taskId, deviceId, payload)`, with tenant fixed by the
-server composition. It delegates to Cloud and does not maintain another
-receipt authority. Fresh and exact-resume execution use the same readback
-identity; this API does not convert either execution mode.
+`Runs.attempt` and `Runs.facts` give the state of an attempt and when it was offered, claimed, first
+said something and ended. None of this proves that a native session was closed or that the home of an
+Agent is free.
 
-For recurring execution reconciliation, Cloud `readDeviceTerminal` and embedded
-`tasks.deviceTerminal` return the canonical device terminal envelope plus its
-receipt recordedAt. The discriminated envelope preserves decline versus fail
-and the original payload. Home-busy `task.decline` carries optional `code`,
-a closed enum of `agent_home_writer_busy` and `agent_home_reader_busy` selected
-from the rejected Attempt's requested home access. Capacity rejection and
-every pre-claim `AgentHomeBusyError` decline carry it; other declines omit it.
-Cloud `readTaskResult` and the embedded `TaskResult` (`tasks.get().result`,
-`handle.result()`) copy the code verbatim (#496). If the code is absent, these
-projections omit it. Hosts classify busy through this code on the cloud result,
-the embedded `TaskResult` or the canonical `tasks.deviceTerminal` envelope.
-Hosts never parse `reason` for classification. The execution core does not
-decide a retry by the code: a pre-claim decline runs again, within the attempts,
-delays and deadline of its intent, only when the device sent `retryable: true`.
-A failed task's runtime
-failure class is copied the same way, as `TerminalResult.failure` and
-`TaskResult.failure` (#869). The `task.decline.code` field
-landed as an additive optional field on wire v2 and is carried unchanged on
-wires v3 and v4.
-Host cancellation alone returns no device terminal.
-A terminal stored under a different task key or with a non-terminal type is an
-error. This observation does not prove native Session.close or home release.
-
-Unprepared Agent execution submission uses one public
-`AgentExecutionInputSchema` (and `SealedAgentExecutionInputSchema` for sealed
-offers) for both Cloud `submitAgentExecution(tenant, input)` /
-`submitSealedAgentExecution(tenant, input)` and embedded
-`executions.submit(input)`. The Host persists the validated input before
-dispatch: taskId, exact deviceId, payload with explicit runtime, AgentRef,
-`session` (`{ mode: 'fresh' }`, or `{ mode: 'resume', sessionRef }` when
-`homeAccess === 'memory-reader'`), egress policy and terminal projection.
-messageEgress is optional; selecting it requires server-held
-agentMessageContext and a registered Agent message consumer. Writer `resume`,
-`preparation`, and unknown fields are rejected. The input may
-carry the existing instruction blob reference; this does not waive Host context
-budgets or blob retention. No task identity, target or execution mode is inferred.
-Submission returns the existing EnqueuedOffer; recovery reads the same durable
-task/offer rather than a process-owned TaskHandle. Resubmitting a taskId whose
-offer is already delivered fails with `agent_task_already_exists` and creates no
-new execution; the Host recovers through exact `tasks.offer(taskId)` (Cloud
-`readTaskOffer(tenant, taskId)`) readback. Delivered means durably enqueued, not
-received: a registered device that is offline is enqueued normally.
-
-Submission with messageEgress requires a registered Agent message consumer before
-any admission side effect; without one the cloud throws `ByokCloudError`
-`agent_message_consumer_missing`. An unavailable consumer after restart blocks that
-submission until registration is restored; it does not clear persisted
-cancellation or message evidence. A result-document execution without messageEgress
-needs neither that consumer nor message context. Context without messageEgress is
-rejected. Offer acceptance commits the task attempt, offer receipt, optional
-Agent message binding, sealed ciphertext reference, and mailbox row in one atomic
-store transaction; a refusal or pre-commit failure rolls back completely with no
-partial attempt or receipt left behind, while after an uncertain commit error
-where the transaction may already have committed, a retry sees
-`agent_task_already_exists` and recovers via `tasks.offer(taskId)`
-(`readTaskOffer(tenant, taskId)`). This does not authorize a new execution after
-an already-committed submission.
-
-### Embedded per-task event feed
-
-Embedded `tasks.events(taskId, { after?, from?, signal? })` hands a Host one
-task's state, Agent progress, plaintext artifacts, and approval requests (with
-the `approvalId` that `tasks.approve`/`reject` take), so a submitted task
-without a `TaskHandle` can be followed. It projects three sources (#1113,
-ADR-0018, ADR-0019): canonical durable task state (`tasks.get`), durable
-`HeadApproval` (`tasks.approval`), and the process-local bounded
-`LiveProgressBuffer` (0 DB writes). It adds no wire message or persistent
-activity table. `TaskHandle.events()` reads the same feed without cursors.
-
-- Each read window yields the pending approval request when it is new, the
-  state when it changed, then the in-memory `LiveProgressBuffer` entries in
-  revision order: each event of a progress batch as an `agent` entry and each
-  plaintext artifact as an `artifact` entry. Durable facts are read before the
-  live ring, so a terminal state is yielded after reading the live buffer and
-  ends the feed. The window order is not a causal order across sources that
-  never shared one.
-- State is the current fact, coalesced, not a journal of transitions: a reader
-  that was not reading while a task moved through several states sees only its
-  present state. `ByokServer.events.subscribe()` still announces each
-  transition this instance observed.
-- Each entry carries an opaque cursor naming what the reader consumed of each
-  source: the in-memory ring generation and revision with an offset inside a
-  batch, the approval id/revision, and the last state. Resuming inside a
-  progress batch yields the rest of that batch within the same server process.
-  Across a server restart, durable task state and `HeadApproval` persist in
-  SQLite while `LiveProgressBuffer` starts empty: a reader holding an earlier
-  cursor observes one `{ kind: 'error', reason: 'events_truncated' }` entry and
-  continues from durable state.
-- A read starts after `after`; with `from: 'state'`, at the pending request
-  and the current state, followed only by live progress buffered from then on;
-  otherwise at the current state followed by all retained in-memory entries.
-- Progress dropped by the in-memory bounds (`16` entries / `64 KiB` per task,
-  `16 MiB` / `4,096` tasks globally with LRU eviction prioritizing closed
-  tasks) or cleared by a restart is replaced by one `{ kind: 'error', reason:
-  'events_truncated' }` entry whose cursor resumes at the start of what is
-  retained. A terminal task reads as its terminal state once its in-memory ring
-  is evicted or cleared.
-- Refusals are thrown by the first `next()`, before any entry: `after` and
-  `from` together are a `TypeError`; an unknown task is `task_not_found`; a
-  cursor this server did not hand out for this task, including one from the
-  pre-#1113 relay, is `TaskEventsUnavailableError` `cursor_unknown`. Terminal
-  is judged by the `tasks.get` projection, so an accepted Host cancellation is
-  terminal even while the attempt reads `cancel_requested`.
-- Readers wait on `taskEventsWake`: durable task state and `HeadApproval`
-  commits as well as in-memory `LiveProgressBuffer` pushes wake waiting
-  readers. A wake may cause an extra read, never an event. A reader no hint
-  reached reads again within the wake's five-second fallback. Wakes are
-  in-process; the embedded server has one storage owner.
-- The embedded server refuses sealed dispatch, so its live buffer holds no
-  sealed progress; a sealed entry is refused rather than dropped. A sealed
-  approval request moves the state to `AwaitApproval` without a plaintext
-  summary. Hosted sealed progress is validated and relayed to
-  `observer.onInboundCommitted` without persisting rows.
-- Authorization is by `taskId` within the server's one tenant, as for
-  `tasks.get`, `approve`, `reject`, and `cancel`. The feed carries raw tool
-  input and output; the Host authenticates users and redacts before any browser
-  sees it, as in the hosted boundary above.
-
-Live progress and approval admission close at the task's first terminal or
-accepted Host cancellation (`task_settled_by_cloud`). The hosted `ByokCloud`
-gains no stream: a hosted Host reads durable approvals via
-`readApproval(tenant, taskId)` and receives live progress frames via
-`observer.onInboundCommitted`.
-
-Embedded `tasks.attempt(taskId)` returns the same canonical durable TaskAttempt
-as Cloud `readTaskAttempt(tenant, taskId)`, including the independent cancellation
-record. `tasks.get` remains a product snapshot with cancellation precedence and
-must not be used to reconstruct that record. Missing attempts return undefined;
-store read failures propagate. An attempt, including its cancellation or terminal
-status, is not evidence of mailbox delivery or physical Agent-home release.
-
+`Runs.submit` checks the offer with the schemas `HostOfferPlainPayloadSchema` and
+`HostOfferSealedPayloadSchema`: the explicit runtime, the AgentRef, the session, the egress policy
+and the terminal projection. Unknown fields are refused. An instruction can be a blob. An offer with
+`messageEgress` needs a `messageContext`, which the device never sees, and a context without
+`messageEgress` is refused. Without a consumer for sealed messages an offer that seals its message is
+refused with `agent_message_sealed_consumer_missing`. A plaintext message that arrives at a Host
+without a consumer is decided as `held` with `consumer_unavailable`, and this decision stays. A device that is away gets the offer when it comes
+back within the waiting time of the run.
 
 ### Explicit internal result projection under Agent egress
 
@@ -5242,10 +4896,9 @@ This is an execution/result primitive. Host owns semantic outcome acceptance, Su
 
 ### Fresh Agent execution Host composition requirements
 
-Device-local Hosts can use the embedded wake queue for the one-shot clock;
-periodic rules, occurrence dedup and execution settlement remain Host-owned.
-User input, routine and Bot triggers use the same executions.submit contract;
-the SDK does not own the Host FIFO, generation or periodic rule.
+The Host wakes a run or a row at its stored time; the rules of a routine remain with the product.
+User input, routine and Bot triggers use the same `Runs.submit` and wait in the same queue of an
+Agent.
 
 The [Conversation-turn Fresh MVP PRD](researches/2026-09-09_conversation-turn-fresh-mvp-prd.md)
 defines the approved Host composition below this SDK product authority. Recurring
@@ -5425,7 +5078,7 @@ these optional fields.
 ## Agent message draft lane
 
 The draft lane is display-only. The accepted Agent message is the only product
-truth. Draft frames do not enter the reliable spool, mailbox or activity tail.
+truth. Draft frames do not enter the reliable spool or the messages for a device.
 The lane is a gated wire addition, not a wire major. A daemon sends
 `agent.message.draft` only when the server advertises `agent-message-draft`. `RuntimeCapabilities.messageDraft` is
 optional discovery and claim data. A runtime without this capability sends no
@@ -5456,32 +5109,22 @@ text and applies the optional overflow marker. Gap and overflow stop appends
 for that revision. A higher revision starts again. Gap, stale and overflow are
 accepted observations. They do not produce a reliable acknowledgement.
 
-Every applied frame refreshes the 10 minute activity TTL. The Postgres store
+Every applied frame starts the 10 minutes anew after which a draft expires. The Postgres store
 and the process-local store of a SQLite Host share this contract. Maintenance
-sweeps expired drafts on the activity cadence. A device complete, fail, cancel
+sweeps expired drafts. A device complete, fail, cancel
 or decline deletes the row. A refused message disposition also deletes it.
 Host cancellation alone is not a device terminal.
 
-`cloud.readTaskAgentMessageDraft(tenant, deviceId, taskId, agentRef, cursor?)`
-returns `{ revision, offset, text, byteCount, state }`. Wrong identity returns
-undefined. A cursor with the current revision selects the suffix at its UTF-8
-byte offset. Another revision selects the full text at offset zero. A cursor
-inside a UTF-8 code point is invalid.
+`App.messageDraft(tenant, attempt, { after?, signal? })` shows the draft. It emits non-empty `append`
+events with revision and byte offset, `overflow` with revision and byte count or `gap` with revision,
+once per revision, and then `ended` or `discarded`, after which it completes. A cursor (`after`) with
+the current revision continues at its UTF-8 byte offset, any other revision starts at offset zero.
+A cursor inside a UTF-8 code point is invalid.
 
-Readback reads the terminal receipt, then the message admission, then the draft
-row, and derives state with the following priority. A published
-message whose disposition is not refused ends the lane, including a pending
-or held admission. A device terminal without a published message, or a refused
-disposition, discards the lane. An absent live row gives revision and offset
-zero, empty text, zero bytes and open state. Otherwise the row supplies state.
-
-`server.tasks.messageDraft(taskId, deviceId, agentRef, { after?, signal? })`
-reads that snapshot. It emits non-empty `append` events with revision and byte
-offset. It emits `overflow` with revision and byte count, or `gap` with revision,
-once per revision. It emits `ended` or `discarded` and then completes. Wrong
-identity gives an empty iterable. Each read waits for a relay wake or 250 ms.
-The relay retains no draft content or subscriber event queue. A Host BFF can
-poll the cloud read API. With no draft producer, only a terminal marker appears.
+The end has this priority. A published message whose decision is not refused ends the lane, also
+while the decision is pending or held. A device terminal without a published message, or a refused
+decision, discards the lane. The watch wakes when its own process applies a frame and reads again
+after 250 ms for the frames of another process. A product authorizes its user before it shows a draft.
 
 ## Pi subagents
 
@@ -6610,29 +6253,13 @@ stay on widgets and reports.
 
 ## Hosted mailbox hold (#410)
 
-`ByokCloudOptions` and `CloudRootStores` require `MailboxWake`. Held
-`GET /byok/events` requests have one mode: subscribe through the tenant-bound
-mailbox facade before the first read, scan durable rows, and wait for a hint or
-the port's fallback interval before reading again. Every live empty response
-follows a final read and replay-floor check. Reading is not acknowledgement;
-the incoming cursor remains the only acknowledgement and a lost cursor fails
-closed with 409. Abort stops further reads and every exit closes the subscription.
-`longPollIntervalMs` and `DEFAULT_LONG_POLL_INTERVAL_MS` are removed.
+A `GET /byok/events` that finds no message is held for at most `longPollHoldMs` (50 seconds by
+default). The Host listens for news of the device before it reads, so a message that is written
+between the read and the wait is not missed. It hears at once of what its own process commits, and
+reads again after at most `rereadMs` (5 seconds by default) for what another process wrote. There is
+no `NOTIFY` and no hint between processes. An empty answer always follows a last read.
 
-Wake signals contain no delivery authority. Duplicate hints coalesce, lost
-hints delay delivery by at most the configured fallback interval (5 seconds by
-default), and a hint between an empty read and the wait is retained. The facade
-signals only after committed append or a cancellation result containing a
-mailbox message. Handlers retain no cross-request subscription state.
-
-SQLite Hosts use an in-process wake.
-Postgres Hosts use one too. Migration 0024's pending-outbox insert trigger
-emits a hint at commit for append, cancellation and dead-letter replay, but the
-SDK ships no listener for it, so a write from another process reaches a hold
-within the fallback interval. Workers Hosts compose one in-process wake per
-invocation and choose their fallback latency because Hyperdrive does not carry
-LISTEN/NOTIFY. The client and frozen
-wire contracts do not change.
+A read is no acknowledgement; the cursor of the next poll is. The client and the wire do not change.
 
 ### Client intermediate retention (#399)
 
@@ -6694,29 +6321,10 @@ unchanged.
 
 ### Embedded Agent-home projection completion waiting
 
-`ByokServer.awaitAgentHomeProjection(deviceId, agentRef, requestId, { signal })`
-returns the same durable readback as `readAgentHomeProjection`, once its status
-is `applied`, `idempotent`, `stale`, or `conflict`. Unknown requests return
-`undefined`; enqueue must precede waiting. It never treats enqueue as completion
-and does not poll. The waiter subscribes before its initial read and reads again
-on exact tenant/device/AgentRef/request completion hints, closing the
-read-to-wait race. Concurrent waiters are independent.
-
-The cloud completion observer runs only after the durable receipt is recorded,
-including exact replay. Authentication, capability admission, exact receipt
-matching, and first-terminal-wins rules remain authoritative. Observer exceptions
-cannot change the recorded result or HTTP response. Hints carry no additional
-permission and are never substituted for durable readback.
-
-Abort rejects with the signal reason and removes the subscription, including
-while a store read is in flight. Server close rejects pending and future waits,
-removes subscriptions, and drains already-started reads before closing storage.
-The caller chooses an offline deadline with its AbortSignal. There is no default
-timeout or timer. Notification scope is the same embedded ByokServer instance:
-a completion (or exact replay) must reach that instance to wake a pending wait.
-Writes by another process to a shared store do not provide distributed wakeups.
-Already-completed durable records remain readable immediately after restart.
-
+`Follower.home` hears of the answer of a device about the text of a home, in the commit that stores
+the answer, so a product that waits for it writes its next step there. `Runs.giveHome` with the same text sends
+nothing again and returns the state: `Home.isThere` when the device has the text, `Home.waitsSince`
+while it owes the answer. The `observer` also hears of an answer, but can miss it.
 
 ## Tool authorization: `auto` and `all` (#1061)
 

@@ -4,7 +4,7 @@
  * Every entry has its own outcome. A device sends a batch again when it lost the answer. The kernel
  * recognizes a repeated report or refuses it, and neither changes anything.
  */
-import { type AttemptId, type Executor, attemptId, executor, isCoreError, runConclusion } from '@byok-sdk/kernel';
+import { type AttemptId, type Executor, attemptId, executor, isCoreConflictError, isCoreError, runConclusion } from '@byok-sdk/kernel';
 import type { Refusal as ApprovalRefusal } from '@byok-sdk/kernel/approval';
 import { type Attempt, type AttemptAdmission, type Command, admits_calls, admits_output, decide, forgottenReport } from '@byok-sdk/kernel/attempt';
 import { sha256Hex } from '@byok-sdk/kernel/internal';
@@ -18,15 +18,15 @@ import {
   type DeviceDirectory,
   ObjectNotHereError,
   RunRefusedError,
-  isCloudError,
 } from '@byok-sdk/store';
-import { liveDedupFor, validateApprovalAwaitInput } from '@byok-sdk/store/internal';
 import {
   AGENT_EGRESS_POLICY_CAPABILITY,
   AGENT_EGRESS_RELIABLE_ACK_CAPABILITY,
   AGENT_MESSAGE_EGRESS_CAPABILITY,
   type AgentRef,
+  type ClaimedExecutor,
   type Envelope,
+  type ExecutionTarget,
   MAX_BODY,
   MessagesSendRequestSchema,
   type MessagesSendResponse,
@@ -36,38 +36,33 @@ import {
 import {
   DAEMON_TO_SERVER_TYPES,
   EnvelopeSchema,
+  MESSAGE_TYPES,
+  SEALED_SPLIT_TABLE,
   harnessSupportsTarget,
   isSealedPayload,
   isSealedTaskPlainOutput,
   steerRefusalEnvelopeId,
 } from '@byok-sdk/wire/internal';
-import { sameAgentRef } from '../agent-message-disposition.js';
-import { WIRE_REFUSAL_REASONS, frameRefusal } from '../handlers/messages.js';
 import { readBoundedJsonBody } from '../handlers/shared.js';
-import {
-  type ByokCloudObserver,
-  type InboundRefusalReason,
-  type InboundResult,
-  SEALED_OUTPUT_TYPES,
-  contentReadCapability,
-  offerAllowsExecutor,
-  refusalReasonFor,
-  validateProgressEnvelope,
-} from '../inbound.js';
-import { projectTerminalToReview } from '../board-projection.js';
+import type { ByokCloudObserver } from '../observer.js';
+import { type InboundRefusalReason, WIRE_REFUSAL_REASONS, refusalReasonFor } from '../refusals.js';
 import type { CloudRouteHandler } from '../router/registry.js';
 import { AgentMessageRefusedError } from '../runs/agent-messages.js';
 import { ApprovalRefusedError } from '../runs/approvals.js';
+import { contentReadCapability } from '../runs/egress.js';
+import { sameAgentRef } from '../runs/rows.js';
 import type { Runs } from '../runs/runs.js';
-import { sealedCiphertextRef } from '../sealed-ciphertext.js';
-import { type DeviceTerminal, reportFromDeviceTerminal } from '../terminal-result.js';
+import { type DeviceTerminal, reportOf } from '../runs/terminal.js';
+import { sealedCiphertextRef } from '../runs/work.js';
 import { type AdmissionDeps, type Caller, type ContactDeps, authenticate, refuseRevoked, spend, unauthorized } from './admission.js';
 import type { Live, LiveOutput } from './live.js';
+import type { LiveDedup } from './live-dedup.js';
 import { offerId } from './render.js';
 
 export interface MessagesDeps extends AdmissionDeps, ContactDeps {
   readonly runs: Runs;
   readonly live: Live;
+  readonly heard: LiveDedup;
   readonly devices: DeviceDirectory;
   readonly drafts: AgentMessageDraftStore;
   /** Has an item for a run under the id of the run, if the product put one there. */
@@ -78,7 +73,16 @@ export interface MessagesDeps extends AdmissionDeps, ContactDeps {
 }
 
 type Claim = Extract<Envelope, { type: 'task.claim' }>;
+type Result = { readonly outcome: 'accepted' | 'duplicate' } | { readonly outcome: 'rejected'; readonly reason: InboundRefusalReason };
 type Outcome = NonNullable<MessagesSendResponse['outcomes']>[number];
+
+const MAX_APPROVAL_ID = 200;
+const MAX_SUMMARY_BYTES = 16 * 1024;
+
+/** The messages whose sealed form is output of a task. */
+const SEALED_OUTPUT_TYPES: readonly string[] = Object.entries(SEALED_SPLIT_TABLE)
+  .filter(([, { category }]) => category === 'task-output')
+  .map(([type]) => type);
 
 /** Ends the handling of one entry. Everything before it only read. */
 class Refused extends Error {
@@ -109,7 +113,7 @@ export function messagesHandler(deps: MessagesDeps): CloudRouteHandler {
         continue;
       }
       const envelope = decoded.data;
-      let result: InboundResult;
+      let result: Result;
       try {
         result = await receive(deps, caller, envelope);
       } catch (error) {
@@ -135,8 +139,17 @@ export function messagesHandler(deps: MessagesDeps): CloudRouteHandler {
   };
 }
 
-async function receive(deps: MessagesDeps, caller: Caller, envelope: Envelope): Promise<InboundResult> {
-  let result: InboundResult;
+/**
+ * Answers an entry of another version of the wire before it is decoded. A device of another version reads the first
+ * answer and stops, and does not send a type again that the Host does not know. Both answers never change.
+ */
+function frameRefusal(entry: { readonly v: number; readonly [key: string]: unknown }): 'protocol_version_unsupported' | 'type_unsupported' | undefined {
+  if (entry.v !== VERSION) return 'protocol_version_unsupported';
+  return typeof entry.type === 'string' && !(MESSAGE_TYPES as readonly string[]).includes(entry.type) ? 'type_unsupported' : undefined;
+}
+
+async function receive(deps: MessagesDeps, caller: Caller, envelope: Envelope): Promise<Result> {
+  let result: Result;
   try {
     result = { outcome: await handle(deps, caller, envelope) };
   } catch (error) {
@@ -144,7 +157,7 @@ async function receive(deps: MessagesDeps, caller: Caller, envelope: Envelope): 
   }
   const told = { tenantId: caller.tenant, deviceId: caller.installation };
   try {
-    if (result.outcome === 'accepted') deps.observer?.onInboundCommitted({ ...told, envelope, outcome: 'accepted' });
+    if (result.outcome === 'accepted') deps.observer?.onInboundCommitted({ ...told, envelope });
     if (result.outcome === 'rejected') {
       deps.observer?.onInboundRefused?.({ ...told, envelopeId: envelope.id, type: envelope.type, reason: result.reason });
     }
@@ -230,8 +243,7 @@ async function handle(deps: MessagesDeps, caller: Caller, envelope: Envelope): P
     case 'task.progress': {
       assertAdmitted(admits_calls(attempt, installation), envelope);
       const { agentRef } = await checkOutput(deps, caller, attempt, envelope);
-      const invalid = validateProgressEnvelope(envelope, deps.activityBounds);
-      if (invalid !== undefined) throw new Refused(invalid.reason);
+      assertWithinBounds(envelope.payload, deps.activityBounds);
       return output(deps, caller, attempt, agentRef, envelope);
     }
     case 'task.artifact': {
@@ -250,11 +262,7 @@ async function handle(deps: MessagesDeps, caller: Caller, envelope: Envelope): P
       if (!admission.admitted && admission.refusal === 'NotClaimed') assertAdmitted(admission, envelope);
       await checkOutput(deps, caller, attempt, envelope);
       const { payload } = envelope;
-      try {
-        validateApprovalAwaitInput({ taskId: attempt.id, sourceEnvelopeId: envelope.id, ...payload });
-      } catch (error) {
-        throw isCloudError(error, 'coordination_input_invalid') ? new Refused('approval_event_invalid') : error;
-      }
+      assertQuestion(payload);
       const asked = await deps.runs.awaitApproval(tenant, attempt.id, payload, now);
       deps.live.reported(tenant, attempt, false);
       return outcomeOf(asked);
@@ -286,6 +294,26 @@ async function handle(deps: MessagesDeps, caller: Caller, envelope: Envelope): P
       return draft(deps, caller, attempt, envelope, now);
     default:
       throw new Refused('type_not_allowed');
+  }
+}
+
+function assertQuestion(payload: Extract<Envelope, { type: 'task.await_approval' }>['payload']): void {
+  const { approvalId } = payload;
+  const summary = 'summary' in payload ? payload.summary : '';
+  if (approvalId.trim() === '' || approvalId.length > MAX_APPROVAL_ID || new TextEncoder().encode(summary).length > MAX_SUMMARY_BYTES) {
+    throw new Refused('approval_event_invalid');
+  }
+}
+
+function assertWithinBounds(
+  payload: Extract<Envelope, { type: 'task.progress' }>['payload'],
+  { maxEvents, maxBytes }: ActivityBounds,
+): void {
+  const { seq } = payload;
+  const events = 'events' in payload ? payload.events : undefined;
+  if (!Number.isSafeInteger(seq) || seq < 0) throw new Refused('activity_batch_invalid');
+  if (events !== undefined && (events.length > maxEvents || new TextEncoder().encode(JSON.stringify(events)).length > maxBytes)) {
+    throw new Refused('activity_batch_too_large');
   }
 }
 
@@ -356,9 +384,9 @@ function output(deps: MessagesDeps, caller: Caller, attempt: Attempt, agent: Age
 }
 
 /** Only this process knows that something was here before that is not stored. */
-function once({ runs }: MessagesDeps, { tenant, installation }: Caller, agent: AgentRef, { id }: Envelope): 'accepted' | 'duplicate' {
+function once({ heard }: MessagesDeps, { tenant, installation }: Caller, agent: AgentRef, { id }: Envelope): 'accepted' | 'duplicate' {
   const scope = JSON.stringify([tenant, installation, agent.agentId, agent.profileRevision]);
-  return liveDedupFor(runs).checkAndRecord(scope, id) ? 'duplicate' : 'accepted';
+  return heard.isNew(scope, id) ? 'accepted' : 'duplicate';
 }
 
 /** Text that the user sees while the agent still writes its message. It is plain, so sealed work has none. */
@@ -409,8 +437,13 @@ async function showForReview({ runs, board }: MessagesDeps, tenant: Caller['tena
   // A run that the Host ended while it waited for a retry has such an attempt too.
   const isStoppedByDevice = kind === 'cancelled' && phase?.phase === 'settled'
     && phase.settlement.by === 'installation' && phase.settlement.report.kind === 'cancelled';
-  if (kind === 'completed' || kind === 'failed' || kind === 'declined' || isStoppedByDevice) {
-    await projectTerminalToReview({ get: (item) => board.get(tenant, item), updateStatus: (input) => board.updateStatus(tenant, input) }, id);
+  if (kind !== 'completed' && kind !== 'failed' && kind !== 'declined' && !isStoppedByDevice) return;
+  if ((await board.get(tenant, id))?.status !== 'in_progress') return;
+  try {
+    await board.updateStatus(tenant, { itemId: id, expectedStatus: 'in_progress', status: 'in_review' });
+  } catch (error) {
+    // Somebody moved the item in the meantime, and that counts.
+    if (!isCoreConflictError(error)) throw error;
   }
 }
 
@@ -430,10 +463,14 @@ async function claimed(deps: MessagesDeps, caller: Caller, attempt: Attempt, { p
   return command;
 }
 
+function offerAllowsExecutor(target: ExecutionTarget, { id }: ClaimedExecutor): boolean {
+  return target.lane === 'auto' || target.harnessId === id;
+}
+
 async function settled(deps: MessagesDeps, caller: Caller, attempt: Attempt, envelope: DeviceTerminal['envelope']): Promise<Command> {
   const { tenant, installation } = caller;
   const { payload } = envelope;
-  const said = reportFromDeviceTerminal(envelope);
+  const said = reportOf(envelope);
   const echoed = envelope.type === 'task.decline' ? undefined : envelope.payload.executor;
   const command: Command = {
     type: 'settle',

@@ -28,7 +28,7 @@ async function setup() {
   async function device(tenant: TenantId, deviceId: string, capabilities: readonly string[]): Promise<Member> {
     if ((await base.core.quota.readEntitlement(tenant)) === undefined) {
       await base.core.quota.writeEntitlement(tenant, {
-        version: 1n, hardLimitBytes: 1_000_000n, maxObjectBytes: 100_000n, maxInlineBytes: 10_000n, mailboxLimitBytes: 1_000_000n, retentionPolicyId: 'test',
+        version: 1n, hardLimitBytes: 1_000_000n, maxObjectBytes: 100_000n, maxInlineBytes: 10_000n,
       });
     }
     await base.stores.devices.register(tenant, {
@@ -131,7 +131,7 @@ describe.skipIf(SKIP_DATAPLANE)('e2ee.key_package.available after a key package 
     expect((await env.notices(TENANT_A, 'device-z-kept')).map(row => row.payload)).toEqual([{ scopeId: 'scope-1', epoch: 1 }]);
   });
 
-  it('enqueues again on a replayed put and gets the same mailbox row back', async () => {
+  it('tells the device once about a put that is repeated', async () => {
     const env = await setup();
     const sender = await newMember();
     const sealed = await env.device(TENANT_A, 'device-sealed', [SEALED_CONTENT_CAPABILITY]);

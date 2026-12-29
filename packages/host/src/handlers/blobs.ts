@@ -14,7 +14,7 @@
  * The split runs all the way down: the bearer-authed pair reaches blobs only
  * through the tenant facade and never holds a naked store, and the presigned
  * pair holds only a {@link BlobContentProxy} and no bearer deps. A composition
- * without a proxy does not mount them (`cloud.ts`).
+ * without a proxy does not mount them (`app/resources.ts`).
  */
 import type { Context } from 'hono';
 import { z } from 'zod';

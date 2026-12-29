@@ -18,7 +18,7 @@ import {
   type WakingRow,
   writeExtensionRows,
 } from '@byok-sdk/store';
-import { hashedId } from '../offer-identity.js';
+import { hashedId } from '../message-id.js';
 import { type Connector, type Credential, readCredential } from './connector.js';
 import { type Definition, digestOf, objectSchema } from './definitions.js';
 import { ExtensionError, needlessConnection, reasonOf, unfit } from './errors.js';

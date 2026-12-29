@@ -42,7 +42,7 @@ function directionFixture(t, homes, sources) {
   return { ...f, violations, check: () => checkPackageDirections(f.root, homes) };
 }
 
-/** A temporary copy of the real workspace sources, so the portability regression exercises the shipped K4/K8 graph, not a mock. */
+/** A temporary copy of the real workspace sources, so the portability regression exercises the shipped graph of the Host and the Bots, not a mock. */
 function repositorySubset(t) {
   const repo = path.resolve(import.meta.dirname, '../..');
   const root = mkdtempSync(path.join(tmpdir(), 'byok-portability-'));
@@ -287,21 +287,21 @@ test('the checked-in package-homes.mjs and package-directions-baseline.json equa
   assert.deepEqual(compareBaseline([...violations.keys()], JSON.parse(readFileSync(path.join(root, baselineFile), 'utf8'))), []);
 });
 
-test('the checked-in K8 rules stay clear of the K4 Node-only closure', () => {
+test('the checked-in rules of the Bots stay clear of the Node-only Host', () => {
   const repo = path.resolve(import.meta.dirname, '../..');
   assert.deepEqual(inspectExamplePortability(repo), []);
 });
 
-test('K8 rules importing the K4 Node-only entry reach node:sqlite and fail the check', t => {
+test('rules of the Bots that import the Node-only Host reach node:sqlite and fail the check', t => {
   const root = repositorySubset(t);
   assert.deepEqual(inspectExamplePortability(root), []);
   appendFileSync(
     path.join(root, 'packages/bot-collaboration/src/rules/turn.ts'),
-    "\nimport { HostLedger } from '@byok-sdk/host/node';\nvoid HostLedger;\n",
+    "\nimport { openEmbeddedHost } from '@byok-sdk/host/node';\nvoid openEmbeddedHost;\n",
   );
   const violations = inspectExamplePortability(root);
   assert.ok(violations.includes('portability: packages/bot-collaboration/src/rules/turn.ts -> node:sqlite'), violations.join('\n'));
-  assert.ok(violations.includes('portability: packages/bot-collaboration/src/rules/turn.ts -> node:async_hooks'), violations.join('\n'));
+  assert.ok(violations.includes('portability: packages/bot-collaboration/src/rules/turn.ts -> node:http'), violations.join('\n'));
   const baselineFile = path.join(root, 'scripts/architecture/dependency-baseline.json');
   mkdirSync(path.dirname(baselineFile), { recursive: true });
   writeFileSync(baselineFile, JSON.stringify(inspectRepository(root)));
@@ -317,8 +317,8 @@ test('native Windows paths enter the rule graph as POSIX repo-relative paths', (
   for (const [pkg, source, layer] of [
     ['device', ['daemon', 'runner.ts'], 2],
     ['device', ['accounts', 'a.ts'], 1],
-    ['host', ['cloud.ts'], 4],
-    ['host', ['api', 'entry.ts'], 3],
+    ['host', ['app', 'app.ts'], 4],
+    ['host', ['handlers', 'entry.ts'], 3],
   ]) {
     const file = graphSourcePath(root, path.win32.join(root, 'packages', pkg, 'src', ...source), path.win32);
     const owner = sourceOwner(file, packages);

@@ -4,8 +4,7 @@
 // Each fixture is the set of local stores one SDK build writes when it opens
 // them for the first time: the embedded server SQLite store, a daemon store
 // directory (journal `daemon.db` plus one pi-durable replica under
-// `durable-replicas/`), the provider profile store, and an exported
-// bot-collaboration Host ledger, which only the releases have. A released build is
+// `durable-replicas/`), and the provider profile store. A released build is
 // installed from npm into a temporary directory; `main` is this workspace
 // (run `bun run build` first). Each store is then copied, switched to a
 // rollback journal and vacuumed with 512-byte pages, which keeps the files
@@ -39,7 +38,6 @@ export const FIXTURE_LAYOUT = {
   'client-journal': 'daemon-store/daemon.db',
   'pi-durable': 'daemon-store/durable-replicas/fixture/durable-fixture.sqlite',
   'keys-profile-store': 'keys-profile-store.db',
-  'bot-collaboration-ledger': 'bot-collaboration-ledger.sqlite',
 };
 
 function parseArgs(argv) {
@@ -85,45 +83,19 @@ async function writeStores(dirs, out) {
     mkdirSync(path.dirname(target), { recursive: true });
     return target;
   };
-  const byok = hostNode.createByokServer({ productId: 'store-fixture', storage: { kind: 'sqlite', path: file('server-sqlite') } });
-  try {
-    if (dirs.botCollaboration) {
-      const botRoot = await import(packageEntry(dirs.botCollaboration).url);
-      const { BotCollaboration, botLedgerOptions } = botRoot;
-      const { HostLedger } = await import(packageEntry(dirs.host, './execution-core').url);
-      const ledger = new HostLedger(file('bot-collaboration-ledger'), 'store-fixture', botLedgerOptions);
-      let bot;
-      try {
-        bot = new BotCollaboration(byok, ledger, {
-          botId: 'main', dreaming: false, now: () => 1_000_000, connector: async () => null,
-          execution: { deviceId: 'fixture-device', payload: {
-            runtime: 'pi', session: { mode: 'fresh' }, instruction: 'Return the fixture result.',
-            agentRef: { agentId: 'main', profileRevision: '1' },
-            egressPolicy: { policyRevision: 'fixture-v1',
-              activity: { delivery: 'latest-value', maxCoalesceMs: 250, maxEventBytes: 262144 },
-              reliable: { maxPendingEventsPerAgent: 16, maxPendingBytesPerAgent: 4096, maxPendingBytesPerTenant: 16384 },
-              transfers: { workspace: 'disabled', transcript: 'disabled', artifact: 'disabled' } },
-            terminalProjection: { mode: 'result-document', contract: 'store-fixture-v1', schema: { type: 'object' } },
-          } },
-        });
-        await bot.freezeForSwitch('fixture-device', 0);
-        await bot.core.flushProjections(async () => {});
-        await bot.exportForSwitch([{ deviceId: 'fixture-device', expectedRevision: 1 }]);
-      } finally {
-        await bot?.close();
-        ledger.close();
-      }
-    }
-  } finally {
-    await byok.close();
-  }
+  const database = file('server-sqlite');
+  // The releases up to 0.57.1 have the older name.
+  const host = hostNode.openEmbeddedHost === undefined
+    ? hostNode.createByokServer({ productId: 'store-fixture', storage: { kind: 'sqlite', path: database } })
+    : await hostNode.openEmbeddedHost({ productId: 'store-fixture', path: database, keepMs: 604_800_000n });
+  await host.close();
   const journal = new device.SqliteLocalTaskJournal({ storeDir: path.dirname(file('client-journal')) });
   await journal.close();
   const storage = await openNodeSqliteStorage(file('pi-durable'));
   await storage.close(BACKGROUND_CONTEXT);
   const profiles = new profilesPkg.SqliteProviderProfileStore({ path: file('keys-profile-store') });
   await profiles.close();
-  return { piDurable: durable.version, ...(dirs.botCollaboration ? { ledgerTenant: 'store-fixture' } : {}) };
+  return { piDurable: durable.version };
 }
 
 /** Rewrite a store in place as one small rollback-journal file with the same schema and rows. */
@@ -140,7 +112,7 @@ function compact(file) {
 function finish(label, scratch, record) {
   const target = path.join(here, label);
   rmSync(target, { recursive: true, force: true });
-  const layout = Object.entries(FIXTURE_LAYOUT).filter(([store]) => store !== 'bot-collaboration-ledger' || record.ledgerTenant);
+  const layout = Object.entries(FIXTURE_LAYOUT);
   for (const [, relative] of layout) {
     const source = path.join(scratch, relative);
     compact(source);
@@ -151,15 +123,12 @@ function finish(label, scratch, record) {
 }
 
 async function generateRelease(version) {
-  const [major, minor] = version.split('.').map(Number);
-  const includeLedger = major > 0 || minor >= 42;
   const install = mkdtempSync(path.join(tmpdir(), `byok-store-fixture-${version}-`));
   try {
     writeFileSync(path.join(install, 'package.json'), '{"private":true}\n');
     execFileSync('npm', [
       'install', '--no-save', '--ignore-scripts', '--no-audit', '--no-fund', '--omit=optional', '--engine-strict=false',
       `@byok-sdk/server@${version}`, `@byok-sdk/client@${version}`, `@byok-sdk/keys@${version}`,
-      ...(includeLedger ? [`@byok-sdk/bot-collaboration@${version}`] : []),
     ], { cwd: install, stdio: 'inherit' });
     const modules = path.join(install, 'node_modules');
     const scratch = path.join(install, 'stores');
@@ -167,11 +136,10 @@ async function generateRelease(version) {
       host: path.join(modules, '@byok-sdk/server'),
       device: path.join(modules, '@byok-sdk/client'),
       keys: path.join(modules, '@byok-sdk/keys'),
-      ...(includeLedger ? { botCollaboration: path.join(modules, '@byok-sdk/bot-collaboration') } : {}),
       piDurable: path.join(modules, '@earendil-works/pi-durable'),
       chord: path.join(modules, '@earendil-works/chord'),
     }, scratch);
-    return finish(version, scratch, { source: `npm @byok-sdk/{server,client,keys${includeLedger ? ',bot-collaboration' : ''}}@${version}`, ...versions });
+    return finish(version, scratch, { source: `npm @byok-sdk/{server,client,keys}@${version}`, ...versions });
   } finally {
     rmSync(install, { recursive: true, force: true });
   }

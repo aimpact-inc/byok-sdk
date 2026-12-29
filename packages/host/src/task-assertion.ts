@@ -9,8 +9,7 @@ import {
 import type { AuthenticatedTaskAssertion } from './device-assertion-auth.js';
 import { ByokCloudError, type CloudCrypto, type DeviceDirectory } from '@byok-sdk/store';
 import { authenticateHostedTaskAssertion } from './auth/device-assertion.js';
-import type { ByokCloud } from './cloud.js';
-import { type AgentRef, type ToolsetId, ToolsetIdSchema } from '@byok-sdk/wire';
+import { type ToolsetId, ToolsetIdSchema } from '@byok-sdk/wire';
 import { ProcessLocalDeviceAssertionReplayAuthority } from '@byok-sdk/store/internal';
 import type { TaskOfferPayload } from '@byok-sdk/wire';
 
@@ -19,8 +18,7 @@ import type { TaskOfferPayload } from '@byok-sdk/wire';
  * (`byok-task-assertion-v1`, spec §8).
  *
  * Omit it to keep the lane off: `host-mcp-task-context` is not declared, and
- * {@link verifyHostMcpTaskAssertion} and `App.verifyTaskAssertion` refuse every
- * call with `task_context_disabled`.
+ * `App.verifyTaskAssertion` refuses every call with `task_context_disabled`.
  */
 export interface HostMcpTaskContextOptions {
   /** Must be `true`; omit the option to keep the lane disabled. */
@@ -71,7 +69,7 @@ export type HostMcpTaskAssertionErrorCode =
   | 'task_inactive'
   | 'toolset_not_offered';
 
-/** Coded fail-closed error thrown by {@link verifyHostMcpTaskAssertion}. */
+/** Coded fail-closed error thrown by `App.verifyTaskAssertion`. */
 export class HostMcpTaskAssertionError extends Error {
   readonly code: HostMcpTaskAssertionErrorCode;
 
@@ -106,14 +104,6 @@ export interface TaskAssertionAuthority {
   readonly serverStartedAtMs?: number;
 }
 
-export interface HostMcpTaskContextBinding extends TaskAssertionAuthority {
-  readonly cloud: ByokCloud;
-  isClosed(): boolean;
-  track<T>(operation: Promise<T>): Promise<T>;
-}
-
-const serverBindings = new WeakMap<object, HostMcpTaskContextBinding>();
-
 function assertReplayAuthority(replay: unknown): DeviceAssertionReplayAuthority {
   if (
     replay === null ||
@@ -129,8 +119,8 @@ function assertReplayAuthority(replay: unknown): DeviceAssertionReplayAuthority 
   return replay as DeviceAssertionReplayAuthority;
 }
 
-/** Validate `CreateByokServerOptions.hostMcpTaskContext` before allocating stores. */
-export function validateHostMcpTaskContextOption(option: HostMcpTaskContextOptions | undefined): void {
+/** Validate `EmbeddedHostOptions.hostMcpTaskContext` before allocating stores. */
+function validateHostMcpTaskContextOption(option: HostMcpTaskContextOptions | undefined): void {
   if (option === undefined) return;
   if (option === null || typeof option !== 'object' || Array.isArray(option) || option.enabled !== true) {
     throw new ByokCloudError(
@@ -162,18 +152,10 @@ export function resolveHostMcpTaskContext(
   };
 }
 
-export function registerHostMcpTaskContext(server: object, binding: HostMcpTaskContextBinding): void {
-  serverBindings.set(server, binding);
-}
-
 const UTF8 = new TextEncoder();
 
 function isNonEmptyExactString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.trim() === value;
-}
-
-export function sameAgentRef(expected: AgentRef, actual: AgentRef): boolean {
-  return actual.agentId === expected.agentId && actual.profileRevision === expected.profileRevision;
 }
 
 /**
@@ -223,56 +205,9 @@ async function isAudienceMismatchOnly(
 }
 
 /**
- * Single verification entry for a host-toolset invocation on an embedded
- * {@link ByokServer}. Proves both spec §8.2(2) and §8.2(3) in one call and
- * fails closed with {@link HostMcpTaskAssertionError}:
- *
- * - §8.2(2): calls `authenticateHostedTaskAssertion` to verify the
- *   `byok-task-assertion-v1` envelope against the current non-revoked device
- *   row, time window/TTL, signature, exact `issuer`, server `productId`, and
- *   required `audience`, then atomically spends `jti` once. When the default
- *   process-local replay authority is used, an authentic assertion
- *   whose `issuedAt` is at or before this server instance's construction time
- *   is rejected with `assertion_predates_server`. Replay-store errors reject
- *   with `replay_store_unavailable` and never downgrade to signature-only
- *   acceptance.
- * - §8.2(3): verifies that the claimed `taskId`, owning device, and frozen
- *   `agentRef` belong to an active (`claimed` or `running`, non-cancelled)
- *   Execution on this server. The assertion's `toolsetId` must match `toolset`.
- *   The frozen offer must include it in `requiredToolsets`, or be a
- *   `memory-reader` offer when the Host declares `readerDefaultToolset`.
- */
-export async function verifyHostMcpTaskAssertion(
-  server: object,
-  input: VerifyHostMcpTaskAssertionInput,
-): Promise<AuthenticatedTaskAssertion> {
-  const binding = typeof server === 'object' && server !== null ? serverBindings.get(server) : undefined;
-  if (binding === undefined || binding.isClosed()) {
-    throw new HostMcpTaskAssertionError(
-      'task_context_disabled',
-      'Host MCP task-context verification is not enabled on this server.',
-    );
-  }
-
-  return binding.track(verifyAgainstBinding(binding, input));
-}
-
-async function verifyAgainstBinding(
-  binding: HostMcpTaskContextBinding,
-  input: VerifyHostMcpTaskAssertionInput,
-): Promise<AuthenticatedTaskAssertion> {
-  if (binding.isClosed()) {
-    throw new HostMcpTaskAssertionError(
-      'task_context_disabled',
-      'Host MCP task-context verification is not enabled on this server.',
-    );
-  }
-  return assertTaskActive(binding, input, await authenticateTask(binding, input));
-}
-
-/**
  * §8.2(2): the assertion is authentic, meant for this Host and used for the first time. It says
- * nothing about the task that it names.
+ * nothing about the task that it names. An error of the replay store is `replay_store_unavailable`,
+ * and the signature alone never counts.
  */
 export async function authenticateTask(
   binding: TaskAssertionAuthority,
@@ -407,45 +342,6 @@ export async function authenticateTask(
       );
     }
   }
-  return authenticated;
-}
-
-async function assertTaskActive(
-  binding: HostMcpTaskContextBinding,
-  input: VerifyHostMcpTaskAssertionInput,
-  authenticated: AuthenticatedTaskAssertion,
-): Promise<AuthenticatedTaskAssertion> {
-  // §8.2(3): confirm the claimed task, owning device, and frozen AgentRef
-  // belong to an active Execution whose frozen offer still authorizes `toolset`.
-  const attempt = await binding.cloud.readTaskAttempt(binding.tenant, authenticated.taskId);
-  if (
-    attempt === undefined ||
-    attempt.tenantId !== binding.tenant ||
-    attempt.deviceId !== authenticated.device.deviceId ||
-    attempt.ownerDeviceId !== authenticated.device.deviceId ||
-    attempt.cancellation !== undefined ||
-    (attempt.status !== 'claimed' && attempt.status !== 'running') ||
-    !sameAgentRef(attempt.agentRef, authenticated.agentRef)
-  ) {
-    throw new HostMcpTaskAssertionError(
-      'task_inactive',
-      `Task ${authenticated.taskId} is not an active execution for this device and Agent.`,
-    );
-  }
-
-  const offer = await binding.cloud.readTaskOffer(binding.tenant, authenticated.taskId);
-  if (
-    offer === undefined ||
-    offer.deviceId !== authenticated.device.deviceId ||
-    !sameAgentRef(offer.payload.agentRef, authenticated.agentRef)
-  ) {
-    throw new HostMcpTaskAssertionError(
-      'task_inactive',
-      `Task ${authenticated.taskId} has no matching frozen execution offer.`,
-    );
-  }
-
-  assertToolsetOffered(input, authenticated, offer.payload);
   return authenticated;
 }
 

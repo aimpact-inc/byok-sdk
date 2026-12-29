@@ -103,8 +103,6 @@ async function seedEntitlement(
     hardLimitBytes,
     maxObjectBytes: hardLimitBytes,
     maxInlineBytes: hardLimitBytes,
-    mailboxLimitBytes: hardLimitBytes,
-    retentionPolicyId: 'default',
   });
 }
 

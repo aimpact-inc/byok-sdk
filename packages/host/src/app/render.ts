@@ -6,7 +6,7 @@ import { type AttemptId, type InstallationId, type TenantId } from '@byok-sdk/ke
 import { outcome } from '@byok-sdk/kernel/attempt';
 import type { Delivery } from '@byok-sdk/store';
 import { type AgentRef, type Envelope, type MessageType, createEnvelope } from '@byok-sdk/wire';
-import { hashOfferBytes, hashedId, taskOfferMessageId } from '../offer-identity.js';
+import { hashedId } from '../message-id.js';
 import { AGENT_MESSAGES, loadAgentMessage } from '../runs/agent-messages.js';
 import { APPROVALS, storedVerdict } from '../runs/approvals.js';
 import { ACK, CONTENT_READS, type ContentRecord, EGRESS, type EgressRecord, ackOf, loadReport } from '../runs/egress.js';
@@ -20,7 +20,7 @@ import type { Caller } from './admission.js';
 
 /** The id of the offer of an attempt. An interrupted device names it in its report. */
 export function offerId(tenant: TenantId, installation: InstallationId, attempt: AttemptId, agent: AgentRef): Promise<string> {
-  return taskOfferMessageId(tenant, attempt, installation, agent, hashOfferBytes);
+  return hashedId({ domain: 'byok:task-offer', tenant, taskId: attempt, deviceId: installation, agentRef: agent });
 }
 
 /** `null` when the message asks nothing of the device any more. */

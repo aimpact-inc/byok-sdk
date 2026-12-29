@@ -10,6 +10,7 @@
  * Not here: the reasons that a user gives for a cancellation or a rejected approval. They have no sealed form.
  */
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { format } from 'node:util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -32,6 +33,7 @@ import { type Hits, type Needle, TENANT_TABLES_SQL, objectLocation, readObjects,
 import { openPostgresHost } from './support/run-host';
 
 const DEPLOY_SQL = fileURLToPath(new URL('../../../../deploy/sql', import.meta.url));
+const SECURITY_DOC = fileURLToPath(new URL('../../../../docs/security.md', import.meta.url));
 const TENANT = tenantId('tenant-sealed-inventory');
 const SEALING = { scopeId: 'scope-sealed-inventory', epoch: 1, categories: ['task-input', 'agent-message', 'task-output'] } as const;
 /** Sealed content of this length does not fit into its message, so it travels as an object. */
@@ -182,6 +184,33 @@ async function scan(
 
 const places = (hits: Hits): readonly string[] => [...hits.keys()].sort();
 const forms = (hits: Hits): Record<string, readonly string[]> => Object.fromEntries([...hits].map(([place, found]) => [place, [...found].sort()]));
+
+/** The cells of each row of a marked table in `docs/security.md`, without its head. */
+async function documented(name: string): Promise<string[][]> {
+  const doc = await readFile(SECURITY_DOC, 'utf8');
+  const [, table] = doc.split(new RegExp(`<!-- ${name}:(?:start|end) -->`));
+  if (table === undefined) throw new Error(`docs/security.md has no table ${name}`);
+  return table.split('\n').filter((line) => line.startsWith('| `')).map((line) => line.split('|').slice(1, -1).map((cell) => cell.trim()));
+}
+
+describe('docs/security.md', () => {
+  it('lists what each message of a sealed task seals', async () => {
+    const code = (fields: readonly string[]) => fields.map((field) => `\`${field}\``).join(', ');
+    expect(await documented('sealed-split')).toEqual(
+      Object.entries<SealedSplitEntry>(SEALED_SPLIT_TABLE).map(([type, { category, moved, movedWith = {}, forbidden }]) => [
+        code([type]),
+        code([category]),
+        [code(moved), ...Object.entries(movedWith).map(([with_, more]) => `with ${code([with_])} also ${code(more)}`)].join('; '),
+        forbidden.length === 0 ? '—' : code(forbidden),
+      ]),
+    );
+  });
+
+  it('lists each place that holds ciphertext', async () => {
+    const listed = (await documented('hosted-sealed-inventory')).map(([place]) => place!.replaceAll('`', ''));
+    expect(listed.sort()).toEqual([...new Set(Object.values(EXPECTED_CIPHERTEXT).flat())].sort());
+  });
+});
 
 describe.skipIf(SKIP_DATAPLANE)(`hosted sealed inventory — ${SKIP_REASON}`, () => {
   const open: DataplaneScope[] = [];

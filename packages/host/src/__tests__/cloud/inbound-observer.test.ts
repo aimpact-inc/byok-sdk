@@ -1,7 +1,7 @@
 import { lane } from '@byok-sdk/kernel';
 import { type Envelope, createEnvelope } from '@byok-sdk/wire';
 import { expect, it } from 'vitest';
-import type { ByokCloudObserver, InboundCommitted } from '../../inbound.js';
+import type { ByokCloudObserver, InboundCommitted } from '../../observer.js';
 import { TENANT_A, TENANT_B, claimOf, createAppHarness, grant, runningRun, say, submitRun } from './support/harness';
 
 async function setup(observer?: ByokCloudObserver) {
@@ -30,8 +30,8 @@ it('is told once about each message that changed something, in the order of the 
   const claim = claimOf(foreign, theirs);
   await say(harness, foreign, claim);
   expect(seen).toEqual([
-    ...batch.map((envelope) => ({ tenantId: TENANT_A, deviceId: device.deviceId, envelope, outcome: 'accepted' })),
-    { tenantId: TENANT_B, deviceId: foreign.deviceId, envelope: claim, outcome: 'accepted' },
+    ...batch.map((envelope) => ({ tenantId: TENANT_A, deviceId: device.deviceId, envelope })),
+    { tenantId: TENANT_B, deviceId: foreign.deviceId, envelope: claim },
   ]);
 });
 

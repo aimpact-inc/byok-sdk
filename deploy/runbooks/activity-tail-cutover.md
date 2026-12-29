@@ -46,12 +46,6 @@ rollback requires an operator-approved recovery snapshot under downtime, with
 an explicit decision about writes made after cutover, or a forward fix. Never
 add a dual reader or reconstruct legacy rows from new entries.
 
-The same unreleased Postgres manifest item also covers migration 0031's
-[mailbox dead-letter retention](mailbox-retention.md#expired-rows-and-the-operator-dead-letter-flow).
-That policy and the 0032 task archive behavior are unchanged by 0034. Store
-acceptance is `accept`: existing databases migrate in place, with the bounded
-activity-history loss explicitly described above.
-
 ## Verification surface
 
 - Shared contract: `packages/conformance/src/cloud/activity.ts`

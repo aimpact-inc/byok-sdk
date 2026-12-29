@@ -1,6 +1,7 @@
 # 进程与命名空间拓扑 + 挂载层
 
 > **定位**：审查视图。当前规范见[当前功能架构](current-architecture.md)；本页给出逐条证据与 Remarks。之后的修订以本页的文件历史为准。
+> **之后的变化**：本页写在 Host 合并之前。`createByokServer`、`createByokCloud`、`packages/server`、`packages/cloud`、mailbox 正文和 mailbox wake 已由 `App` 和 `Runs` 取代（[#3611](https://github.com/aimpact-inc/byok-sdk/issues/3611)），现状见 [Host 指南](../host-execution-core.md)。
 > **核对基准**：commit `671309da`（2026-10-28）。文中 `path:line` 均指这一版，路径相对仓库根。
 > **事实优先级**：源码 > `docs/spec.md` > 本文。本文是手写视图，ArchContext 不投影它。
 > **配套**：[当前功能架构](current-architecture.md) · [总分层架构、模块与时序](layered-architecture.md) · [`host-runtime-isolation-matrix.md`](../host-runtime-isolation-matrix.md) · [`host-local-storage-layout.md`](../host-local-storage-layout.md) · [Architecture Index](index.md)

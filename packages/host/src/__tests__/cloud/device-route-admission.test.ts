@@ -85,12 +85,11 @@ function createFullHarness(rateLimiter?: InboundRateLimiter): FullHarness {
     blobContentProxy: base.blobContentProxy,
     truthCommitter: UNREACHED_TRUTH,
     truthObjectDownloads: UNREACHED_TRUTH,
-    cloud: stores,
+    stores,
   } satisfies Required<CapabilityPorts>;
   const app = new App({
     runs: base.runs,
     core: base.core,
-    stores,
     crypto: base.crypto,
     tokenSigner: createHmacTokenSigner(globalThis.crypto.getRandomValues(new Uint8Array(32)), base.clock),
     clock: base.clock,
@@ -109,7 +108,7 @@ function createFullHarness(rateLimiter?: InboundRateLimiter): FullHarness {
       if ((await base.core.quota.readEntitlement(tenant)) === undefined) {
         await base.core.quota.writeEntitlement(tenant, {
           version: 1n, hardLimitBytes: 1_000_000_000n, maxObjectBytes: 100_000_000n,
-          maxInlineBytes: 1_000_000n, mailboxLimitBytes: 100_000_000n, retentionPolicyId: 'test',
+          maxInlineBytes: 1_000_000n,
         });
       }
       const keys = createDeviceKeys();

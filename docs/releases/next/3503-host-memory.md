@@ -12,22 +12,19 @@ Upgrade the devices before the Host. If the Host goes first, a 0.57 device with 
 
 **Before you upgrade a device:**
 
-1. Let each pending memory intent and each restore of its Agents end on the 0.57 Host. An upgraded device acknowledges a waiting notice, does not change the file and sends no completion. The messages after the notice are delivered. An intent that was still open stays open on the 0.57 Host, and a restore in state `applying` keeps that Agent's queue in `memory_blocked` until the Host is upgraded.
+1. Let each pending memory intent and each restore of its Agents end on the 0.57 Host. An upgraded device acknowledges a waiting notice, does not change the file and sends no completion. The messages after the notice are delivered. An intent that was still open stays open on the 0.57 Host, and a restore in state `applying` keeps the queue of that Agent blocked there.
 2. Delete `agentMemory` and `agentMemoryIntents` from the embedded daemon configuration. `createDaemon` refuses them with the issue `unknown_field`.
 
-**Before you upgrade the Host** (steps 2 and 3 need devices that are still on 0.57, because an upgraded device sends no result for an intent):
+**Before you upgrade the Host.** The new Host reads neither the ledger nor the database of 0.57 ("New databases for a Host"). Let what is open there end first (steps 2 and 3 need devices that are still on 0.57, because an upgraded device sends no result for an intent):
 
-1. Erase the hosted snapshots with `eraseAgentMemoryProjection(tenant, agentId)`. After the upgrade only the erasure of the whole tenant clears the tables `agent_memory_projection_head`, `agent_memory_projection_metering_receipt` and `agent_memory_projection_erase_fence`.
-2. In each `HostLedger`, let the open memory intents end and compact the ended ones with `acknowledgedMemoryIntentIds`. An open `replace` intent keeps its file text in the ledger, and after the upgrade no call removes it. A domain switch refuses a ledger that still holds memory state.
-3. End every restore. `cancelRestore` cancels one that is still `preparing`; one that is `applying` ends only when its last file intent has a result, so let the device finish it. After the upgrade nothing can finish a restore, and the work that it held runs on the half-restored memory.
-4. Cancel each intent that has not started and whose device or profile revision is no longer current (`HostExecutionCore.cancel`), or hold it with `HostOptions.admitSubmit` in the upgraded Host. With `HostOptions.memory`, the 0.57 Host failed such an intent before the submit. That check is gone.
-5. Delete `HostOptions.memory` and your memory routes. Remove `agent.memory.projection` from a capability declaration that you write by hand. The 0.57 Host refused the name without its ports; now nothing checks it, so a name that stays is published although no route serves it.
+1. The hosted snapshots stay in the old database. Erase them with `eraseAgentMemoryProjection(tenant, agentId)` when you keep that database for longer.
+2. In each `HostLedger`, let the open memory intents end. An open `replace` intent keeps its file text in the old file.
+3. End every restore. `cancelRestore` cancels one that is still `preparing`; one that is `applying` ends only when its last file intent has a result, so let the device finish it. After the upgrade nothing can finish a restore.
+4. Delete `HostOptions.memory` and your memory routes. Remove `agent.memory.projection` from a capability declaration that you write by hand. The 0.57 Host refused the name without its ports; now nothing checks it, so a name that stays is published although no route serves it.
 
 **After the upgrade:**
 
-- An intent that the 0.57 Host held in phase `memory_blocked` goes back to its queue when a `HostExecutionCore` opens the ledger, and is submitted unless `admitSubmit` holds it. Its device, its profile revision and the state of the restore are not checked.
 - A 0.57 device that still posts a projection gets HTTP 404. Its tasks are not affected; it keeps the snapshot in its local outbox.
 - To repair a `MEMORY.md` that is over its limit, send a write task with `agentMemory: 'none'` and no `agentMemoryCommit`, or edit the file on the device ([protocol.md §2.2](../../protocol.md#22-task-free-agent-home-projection)).
 - An Agent home can keep `.byok/agent-memory-intents-v1.json` and `.byok/agent-memory-redacted-outbox-v2.json`. The SDK does not read or delete them. Delete them by hand if you want to.
-- No SQL is needed. All tables and migrations stay.
 - The copy-and-own example `examples/byok-mcp-server` has no `byok_memory_read` tool. A stored key with a `memory.*` scope still works and gets nothing for that scope.

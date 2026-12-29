@@ -1,58 +1,33 @@
 /**
- * The Worker-loadable online surface of `@byok-sdk/cloud-dataplane`.
+ * The Postgres and R2 stores of a running Host. Everything here is portable: `pg` over TCP, `aws4fetch` over `fetch`,
+ * and no builtin of Node. So the same bundle loads on Cloudflare Workers (`nodejs_compat` and Hyperdrive, with `pg`
+ * left to the bundler of the Host) and on Node.
  *
- * This entry is the single authority for the online request-path exports:
- * the pool factory, the cloud-local stores (including the R2 blob exports),
- * the core stores, the retention policy store, and the truth committer. Everything reachable from here
- * is the portable half of the package — `pg` over TCP, `aws4fetch` over
- * `fetch`, and nothing else — so the same bundle loads on Cloudflare Workers
- * (`nodejs_compat` + Hyperdrive, with `pg` left external to the host bundler)
- * as well as on Node.
+ * What an operator does by hand (migrations, reconciliation, the erasure of a tenant) reads files and hashes with
+ * `node:crypto`, so it is in `./postgres/migrate`. A Worker runs its migrations from a Node process.
  *
- * The Node-only operations — `migrate`, `migrationsDir`, dead-letter replay
- * and object reconciliation — deliberately stay on the package root
- * (`./index.ts`) and never appear here. They read migration files off disk
- * and hash with `node:crypto`, none of which exists on a Worker. The host
- * picks the composition explicitly at wiring time: a Worker imports
- * `@byok-sdk/cloud-dataplane/runtime` and runs its migrations from a Node
- * process; a resident Node service imports the root. Nothing in this package
- * detects its host or falls back across the two.
- *
- * The build enforces the boundary: `tsup.config.ts` compiles this entry with
- * `platform: 'neutral'`, so an import of a node builtin anywhere in this
- * subgraph is a build failure rather than a Worker that breaks at deploy
- * time. The declaration build (`tsconfig.build.json`) emits the matching
- * `dist/runtime.d.ts`.
+ * `runtime-entry.test.ts` reads what the build made of this entry, with every chunk that it loads.
  */
 
 // The pool factory (int8 parsing configured per-pool, never globally)
 export { createByokPool } from './pool.js';
 export type { ByokPool, ByokPoolOptions } from './pool.js';
 
-// The cloud-local port implementations, and the composition that bundles them
+// The stores for devices and the runs, and the composition
 export {
   createPostgresCloudStores,
-  createPostgresSaasHostStore,
   PostgresDeviceAssertionReplayAuthority,
   PostgresDeviceDirectory,
-  PostgresExtensionRowStore,
   PostgresPairingCodeStore,
   PostgresProofReceiptRetentionAuthority,
   PostgresRunStore,
-  PostgresSaasHostStore,
   POSTGRES_STORE_EPOCH_UNSUPPORTED, PostgresStoreEpochUnsupportedError,
-  PostgresTaskApprovalStore,
-  PostgresTaskAttemptStore,
-  PostgresTaskRedactionStore,
 } from './stores/index.js';
 export type {
   PostgresCloudStoreOptions,
   PostgresCloudStores,
-  PostgresExtensionRowMetrics,
   PostgresObjectStorageOptions,
   PostgresRateLimitOptions,
-  PostgresTaskRedactionStoreOptions,
-  PostgresSaasHostStoreOptions,
 } from './stores/index.js';
 
 // The object-storage half of blobs. Grants only: this composition supplies no
@@ -73,9 +48,7 @@ export type {
   R2ObjectPage,
 } from './stores/index.js';
 
-// The core port implementations, and the composition that bundles them. All
-// seven ship together because `runCoreConformance` certifies a composition as
-// a whole — a partial `CoreStores` is not something the suite can run.
+// Board, truth, presence, objects and quota
 export { createPostgresCoreStores, PostgresObjectStore, PostgresQuotaStore } from './stores/core/index.js';
 export type { PostgresCoreStoreOptions } from './stores/core/index.js';
 

@@ -31,7 +31,7 @@ import type { R2ObjectMaintenance } from '../r2-blobs.js';
  *   snapshot its statement started with, so an unlocked `addReference` reads a
  *   `committed` state, and `markDeletePending`'s `ref_count = 0` guard can pass
  *   in the window before the reference row lands — leaving `delete_pending`
- *   with a live reference, which is a truth record pointing at bytes S4B's GC
+ *   with a live reference, which is a truth record pointing at bytes the GC
  *   is entitled to delete. Taking the manifest row exclusively first makes the
  *   tombstone and the reference write queue against each other, exactly as
  *   `PostgresQuotaStore.reserve` serializes reservers on the entitlement row.

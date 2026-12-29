@@ -3,9 +3,9 @@ import { App, type AppOptions } from '../../../app/app.js';
 import { createHmacTokenSigner } from '../../../auth/tokens.js';
 import { createWebCrypto } from '../../../auth/web-crypto.js';
 import { CLOUD_CAPABILITIES, declares } from '../../../capabilities.js';
+import type { AgentMessageConsumers } from '../../../runs/agent-messages.js';
 import { type Follower, Runs } from '../../../runs/runs.js';
-import type { AgentMessageConsumers } from '../../../agent-message-disposition.js';
-import { openSqliteStores } from './open-sqlite-cloud.js';
+import { type SqliteEmbeddedStores, createSqliteEmbeddedStores } from '../../../../../store/src/stores/sqlite/index.js';
 
 /** What the composition owns; everything else of {@link AppOptions} is the test's. */
 export type SqliteAppOptions = Partial<Omit<AppOptions, 'core' | 'stores' | 'runs' | 'blobContentProxy' | 'proofReceiptRetention'>> & {
@@ -23,6 +23,15 @@ export interface SqliteApp {
   readonly clock: Clock;
   readonly crypto: CloudCrypto;
   close(): Promise<void>;
+}
+
+/** The stores of a SQLite Host in the file at `path`, with a rate limiter that admits everything. */
+export function openSqliteStores(
+  path: string,
+  dependencies: { readonly clock: Clock; readonly crypto: CloudCrypto },
+): SqliteEmbeddedStores & { readonly cloud: CloudStores } {
+  const stores = createSqliteEmbeddedStores({ path }, dependencies);
+  return { ...stores, cloud: { ...stores.cloud, rateLimiter: { consume: async () => ({ allowed: true }) } } };
 }
 
 /**

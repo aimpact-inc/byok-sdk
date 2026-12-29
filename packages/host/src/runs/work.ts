@@ -1,4 +1,5 @@
 import { type AgentId, type Home, type InstallationId, type Retry, type RunId, type Submission, agentId } from '@byok-sdk/kernel';
+import { isProviderProfileModelId } from '@byok-sdk/kernel/internal';
 import type { DeviceRecord } from '@byok-sdk/store';
 import { ByokCloudError, StoreNotRegisteredError } from '@byok-sdk/store';
 import {
@@ -19,8 +20,6 @@ import {
   harnessSelectionNeedsModel,
   harnessSupportsTarget,
 } from '@byok-sdk/wire/internal';
-import { assertProviderProfileModelOverride } from '../api/enqueue.js';
-import { sealedCiphertextRef } from '../sealed-ciphertext.js';
 
 /** A request of a user for a device. */
 export interface Work {
@@ -68,7 +67,12 @@ export function readyWork(work: Work, advertises: (capability: string) => boolea
   if (work.offer.homeAccess === 'memory-reader' && home.access === 'writer') {
     throw new ByokCloudError('coordination_input_invalid', 'An offer with homeAccess memory-reader needs the home of a reader.');
   }
-  assertProviderProfileModelOverride(work.offer);
+  const { target } = work.offer;
+  // Asked before the schema, which has no name for this mistake. A caller without types can leave the target out.
+  if (target?.lane === 'harness' && target.selection?.mode === 'byok-profile'
+    && target.selection.modelId !== undefined && !isProviderProfileModelId(target.selection.modelId)) {
+    throw new ByokCloudError('invalid_request', 'invalid provider profile model ID');
+  }
   // Asked of the object of the caller, because a copy loses keys that are inherited or not enumerable,
   // and then text that has to be sealed would go out as it is.
   const given: { readonly sealing?: unknown; readonly sealed?: unknown } = work.offer;
@@ -143,6 +147,11 @@ export function assertDeviceTakes(installation: InstallationId, device: DeviceRe
     const options = target.serviceTier === undefined ? 'effort' : 'effort and service tier options';
     throw new ByokCloudError('agent_capability_missing', `the device does not advertise the requested harness, selection mode and ${options}`);
   }
+}
+
+/** The blob with the bytes of a sealed member that is too long to be in the message itself. */
+export function sealedCiphertextRef(payload: object): BlobRef | undefined {
+  return (payload as { readonly sealed?: { readonly ciphertextRef?: BlobRef } }).sealed?.ciphertextRef;
 }
 
 /** The blobs that the device reads for this offer. */

@@ -6,7 +6,7 @@
   "status": "active",
   "parent": "capability.sdk.sdk-root",
   "layer": "storage",
-  "summary": "Tenant-first store ports, in-memory reference stores, SQLite local stores, and Postgres/R2 hosted stores with migrations and truth committers.",
+  "summary": "Tenant-first store ports, in-memory reference stores, SQLite local stores, and Postgres/R2 hosted stores with one schema file and truth committers.",
   "source": {
     "include": [
       "packages/store/**"

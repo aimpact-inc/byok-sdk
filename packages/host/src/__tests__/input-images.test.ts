@@ -7,7 +7,7 @@ import { MOST_IMAGE_BYTES } from '@byok-sdk/wire/internal';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHmacTokenSigner } from '../auth/tokens';
 import type { EmbeddedHost } from '../embedded';
-import type { UploadInputImage } from '../types';
+import type { UploadInputImage } from '../embedded-input-images';
 import { type PairedDevice, claimOf, offerPayload } from './cloud/support/harness';
 import { DAY, closeHosts, connect, eventsAfter, hostFile, openHost, postJson, request, say, submit } from './embedded-support';
 

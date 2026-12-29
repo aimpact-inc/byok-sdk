@@ -43,11 +43,8 @@ interface PairingCodeRecord {
   };
 }
 
-/** The completion binding: every input field except the code, the route-minted id, the fence, and runtime hooks. */
-type PairingBinding = Omit<
-  PairingEnrollmentInput,
-  'pairingCode' | 'deviceId' | 'expectedDeviceDigest' | 'parseTerminalReceipt'
->;
+/** The completion binding: every input field except the code, the route-minted id, and the fence. */
+type PairingBinding = Omit<PairingEnrollmentInput, 'pairingCode' | 'deviceId' | 'expectedDeviceDigest'>;
 
 const CODE_INVALID: PairingEnrollmentResult = { outcome: 'code_invalid' };
 
@@ -138,7 +135,6 @@ export class ProcessLocalPairingCodeStore implements PairingCodeStore, PairingEn
         proofKeyEpoch: input.proofKeyEpoch,
         expectedDeviceDigest: input.expectedDeviceDigest,
         ...(input.machineId === undefined ? {} : { machineId: input.machineId }),
-        ...(input.parseTerminalReceipt === undefined ? {} : { parseTerminalReceipt: input.parseTerminalReceipt }),
       });
       if (registered.outcome === 'conflict') return registered;
       record.used = true;

@@ -281,7 +281,7 @@ export function runLaneKey(home: Home): string {
 }
 
 /** Rejects NUL (`\0`) bytes in any text persisted to Postgres/SQLite TEXT columns. */
-export function assertNoNulText(value: string, label = 'value'): void {
+function assertNoNulText(value: string, label = 'value'): void {
   if (value.includes('\0')) {
     throw new StoreNulByteError(`${label} contains a NUL byte`);
   }

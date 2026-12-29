@@ -1,161 +1,69 @@
 # Cloud cleanup and reconciliation
 
-Operational contract for S4B-c on the Postgres + R2 composition. Authorities:
-`deploy/sql/0003_cloud_cleanup.sql`, `PostgresCloudCleanup`, architecture
-§12.7.5–§12.7.8, and ADR-024.
+What a Host on Postgres and R2 has to run, and what an operator does by hand.
+Authorities: `deploy/sql/0001_schema.sql`, `App.runMaintenance` and `Runs.clean`
+of `@byok-sdk/host`, `PostgresCloudCleanup` of `@byok-sdk/store/postgres/migrate`,
+and ADR-024.
 
-## Preconditions and scheduler
+## What the Host schedules
 
-1. Apply the ordered migrations and write the tenant's retention policy.
-   `storage_entitlement.retention_policy_id` selects that policy. A missing
-   policy fails with `cleanup_policy_missing`; an invalid stored duration fails
-   the policy read with `cleanup_invalid_input`.
-2. Bind real bytes into the serving core composition:
-   `createPostgresCoreStores({ pool, clock, objectStorage })` accepts the same
-   immutable R2 configuration/key prefix as the blob store. Standalone
-   `PostgresObjectStore` construction requires a physical deletion authority.
-3. Call the kernel from one hosted scheduler per tenant:
+The SDK has no timer for a hosted Host. `openEmbeddedHost` has one, every five minutes ±20 %.
 
-```ts
-// `policy` is the tenant's `RetentionPolicy` (from `@byok-sdk/host`), as the Host stores it.
-const report = await cloud.runMaintenance({ tenant, now, policy, limit: 500 });
-```
-
-The policy is the kernel `RetentionPolicy`. Its fields are positive bigint milliseconds:
-`mailboxAckedRetentionMs` (default 24h), `mailboxUnackedRetentionMs` (7d),
-`mailboxDeadLetterRetentionMs` (30d), `requestReceiptRetentionMs` (24h),
-`objectOrphanGraceMs` (24h). The reference
-server uses these defaults every 5 minutes ±20%, always enabled. Hosted code
-supplies the stored policy directly and owns scheduling.
-
-The fixed steps are mailbox, receipts, nonces, pairing codes, presence,
-activity, approvals, device assertion replay, quota and objects. Each receives
-one positive limit (kernel range 1–5000, default 500), mutates at most that many
-distinct rows/objects, and reports an actual eligible remainder. Steps commit
-independently; one failure does not suppress the others. The kernel does not
-loop on `more`; the Host may schedule further bounded passes.
-
-`runTenant` and its job writer are removed. The installed `cleanup_job` schema
-has no writer and is not maintenance authority. Drop it only in a later forward
-migration after no supported Host consumes its historical rows.
-
-## What a pass may collect
-
-- Acked mailbox rows past policy are deleted; old pending rows become dead
-  letters. A dead letter stays queryable for `mailboxDeadLetterRetentionMs`
-  after it expired (cutoff on `appended_at`: now minus the unacked plus the
-  dead-letter window), then it is deleted, except each device's highest-seq
-  dead letter, which stays as that device's `recoverableFrom` floor. Reaped
-  dead letters count in `removed`. One budget covers the pass: acked deletes
-  first, then dead-letter reaps, then new expiries. Mailbox collection reports
-  `releasedBytes: 0n` and touches no usage counter.
-- Spent or strictly expired nonces, strictly expired **unused** pairing codes,
-  and expired presence/activity/approval tails are deleted. Redeemed pairing
-  codes remain protected identity state: all drivers require the code row to
-  reach their completion fence. They are removed by tenant erasure.
-- The quota step expires reserved admissions first, reporting their released
-  `expectedBytes`, then removes old eligible settled rows with the remaining
-  budget. Deleting a settled row releases no additional bytes.
-- The object step retries tombstones and fills remaining slots with eligible
-  orphans. It deletes bytes and settles accounted object bytes/count once.
-  Its `expired` count is zero and `removed` counts settled objects.
-
-Receipt classification has one frozen kernel table: all 11 SDK families and
-unknown keys are `identity`. `REQUEST_RECEIPT_PREFIXES` is derived and empty,
-so production receipt collection removes zero rows. There is no caller prefix
-argument, registration hook or constructor injection. Request/completion names
-alone do not make a receipt disposable. Task identity fences, egress, truth,
-memory and profile remain outside automatic collection.
-
-The `tasks` step (#1120) archives terminal tasks whose `archive_after` is older
-than the policy's `terminalTaskArchiveMs` (default 90 days; the policy store
-refuses less than the unacked plus dead-letter windows). In one transaction per
-task it tombstones the offer and terminal receipts, the Agent message
-admission and the acked or expired mailbox bodies, fences an absent terminal
-receipt, deletes the ephemeral rows and the task's object references, and sets
-`archived_at`. It never deletes a mailbox row, so each device's recovery-floor
-dead letter stays. The object step reclaims the released objects after orphan
-grace. Then the board item is removed and `archive_settled_at` is set; a crash
-before that leaves `archived_at` set, and the next run settles the task before
-it archives new ones. The task row and the tombstoned receipts stay forever as
-the task's identity fence, about 1.2 KB of heap per task plus index entries
-(the `task` row, three tombstone receipts and, for an Agent message task, its
-admission row); tenant deletion is the only way to remove them. Archived
-tasks leave the board, and their content reads fail with
-`task_content_redacted`.
-
-`ByokCloudOptions.proofReceiptRetention` is required: the `proofReceipts` step
-always runs. Pass `PostgresProofReceiptRetentionAuthority`.
-
-Device assertion replay lives outside the ordinary cloud store bundle. Pass
-the exact auth authority as `ByokCloudOptions.deviceAssertionReplay` to collect
-it. An absent authority reports `not-configured` without count fields; it does
-not report fake zero success or make the overall maintenance event fail.
-
-## Tombstone and crash recovery
-
-The state sequence remains the four existing states:
-
-`pending|committed → delete_pending → deleted`
-
-At tombstone time, Postgres records whether the manifest contributed committed
-bytes/object count. The collector holds that manifest row under `FOR UPDATE` across R2 DELETE; only then does one Postgres statement
-move the tombstone to `deleted` and reduce usage. A zero-byte committed object still reduces object count once. Same-hash state
-writers/recreation wait on this lock; unrelated tenant admission does not. The
-maintenance R2 adapter aborts each HTTP attempt after `requestTimeoutMs`
-(default 10000ms), with the existing three-attempt retry/backoff bound.
-
-| Crash | Durable readback | Next pass |
+| Call | How often | What it does |
 | --- | --- | --- |
-| before tombstone | original manifest and R2 object | re-evaluate eligibility |
-| after tombstone, before DELETE | `delete_pending`, usage unchanged | retry DELETE |
-| DELETE succeeded, response/DB failed | `delete_pending`, R2 absent | DELETE replay succeeds (S3 may return 204 or 404), then settle once |
-| after settlement | `deleted`, usage reduced | no longer selected |
+| `runs.advance(now)` | at `runs.nextWake()` | Ends runs that no device took in time and starts the next attempt, in all tenants |
+| `runs.clean(keepMs, now, { after })` | once a day, until `next` is `null` | Removes the content of the runs that ended at least `keepMs` ago, in all tenants |
+| `runs.prunePreparations(keepMs, now)` | once a day | Removes prepared inputs after their time |
+| `app.finishRevocations()` | at a start and every few minutes | Closes the runs of a revoked device when the revocation stopped half way |
+| `app.runMaintenance({ tenant, now })` | every few minutes, for each tenant | The steps below |
 
-An R2 key with no manifest is never deleted from a LIST result. A valid
-tenant/hash key first becomes a new `pending` witness with the observed
-size/type and must age through a fresh grace. An invalid key is counted as
-drift and requires operator action; cleanup will not invent a hash identity.
+`keepMs` is a choice of the product, at least seven days. There is no default. After that time only the outcome of a run is
+left. `runs.redact(tenant, run)` removes the content of one run that ended at once.
 
-## Reconciliation and ADR-024
+`examples/hosted-bot-collaboration-worker/src/host.ts` shows all of it in a Worker.
 
-Manifest scan uses HEAD to detect missing objects and observed size/type drift.
-R2 scan uses tenant-prefixed ListObjectsV2 and an opaque persisted cursor. A
-truncated XML page without a continuation token fails the operator call; there is no
-restart-from-page-one or alternate-parser fallback.
+## Steps of `App.runMaintenance`
 
-HEAD does not verify SHA-256. The worker does not read bytes back, does not add
-checksum headers/fallbacks, and cannot detect a same-size/type substitution.
-That is the accepted tenant-internal risk in ADR-024.
+`nonces`, `pairingCodes`, `presence`, `agentMessageDraft`, `deviceAssertionReplay`, `quota`, `objects` and `proofReceipts`.
+Each step changes at most `limit` rows (from 1 to 5000, 500 by default) and says in `more` whether rows are left. The steps
+commit on their own, and one that fails stops no other one. The call makes one pass; call it again while `more` is true.
 
-## Reports, fairness and operator reconciliation
+- Nonces that are used or too old go, and pairing codes that nobody used in time. A used code stays, because it is the proof
+  of the pairing. Only the erasure of a tenant removes it.
+- `quota` ends reservations that nobody finished, and then removes old settled ones. A committed reservation stays.
+- `objects` deletes bytes that nothing names for `objectOrphanGraceMs`, one day by default. An object that a run or a row
+  names is held until the content of the run or the row goes.
+- `proofReceipts` needs `AppOptions.proofReceiptRetention`, for example `PostgresProofReceiptRetentionAuthority`.
+- Without `AppOptions.deviceAssertionReplay` that step answers `not-configured`.
 
-Use `MaintenanceReport.steps` and `observer.onMaintenance` as the current
-counts-only readback. The server emits `maintenance.completed`, or
-`maintenance.failed` if any step failed. Failed object collection includes
-`committed` counts plus `failedRows`; failed deletions retain tombstones. A
-step-level fault reports `failedRows: 0`. Counts and `more` are omitted when
-unknown; a failed final remainder probe preserves already committed counts.
-Report tenant, step, counts, bytes and typed error code, never object keys or
-bodies. Alert on any expired mailbox work, repeated failed steps, or a growing
-`more` backlog that the configured schedule cannot drain.
+Receipts in `device_request_receipts` (a finished pairing, a scope shred) never go on their own.
 
-Object work uses one distinct-object budget. It tries `delete_pending` hashes
-after the delete cursor, then fresh orphans, then wrapped tombstones with any
-unused slots. The cursor advances only over retries, or resets when no retry
-was selected. This gives both poisoned tombstones and fresh orphans progress,
-even at limit one. PG persists the existing `gc_cursor`; embedded cursors are
-process-local.
+There is no bound on the number of messages or open runs of a device. A product that needs one counts in a row: the `Join`
+of `Runs.apply` writes the row in the commit of the submission, and the `Follower` lowers it when the run ends.
 
-`maintenance.reconcileObjectStorage(tenant)` remains an explicit operator
-API. It scans manifests with HEAD, scans R2 with its persisted LIST cursor,
-and returns missing/shape-drift/untracked-key counters. Missing or malformed
-keys do not authorize deletion; an untracked valid object becomes a fresh
-pending witness and waits grace before kernel GC can collect it. Reconciliation
-is distinct from the scheduled ten-step pass. `rebuildObjectUsage` and the
-list/replay/discard dead-letter APIs remain explicit operator operations.
+## Reports
 
-Support inspection:
+`runMaintenance` returns a `MaintenanceReport` with counts and codes only, and `clean` returns the runs that failed. Report
+the tenant, the step, the counts and the code, never the key or the bytes of an object. Alert on a step that keeps failing
+and on `more` that stays true. A step that failed in part gives its confirmed counts as `committed`.
+
+## Deleting an object
+
+The states are `pending` or `committed`, then `delete_pending`, then `deleted`.
+
+The pass first writes the tombstone. Then it holds the row under `FOR UPDATE` across the delete in R2, and one statement
+sets `deleted` and lowers the usage. A new upload of the same hash waits on this lock; other tenants do not. The R2 adapter
+ends each HTTP attempt after `requestTimeoutMs` (10 seconds by default) and tries three times.
+
+| Crash | What is in Postgres | Next pass |
+| --- | --- | --- |
+| before the tombstone | the row as it was, and the object | looks again whether it can go |
+| after the tombstone, before the delete | `delete_pending`, usage unchanged | deletes again |
+| after the delete, before the answer | `delete_pending`, no object | deletes again (S3 answers 204 or 404), then lowers the usage once |
+| after the last statement | `deleted`, usage lowered | does nothing |
+
+A pass tries tombstones after its cursor (`gc_cursor`) first, then new orphans, then the tombstones before the cursor, so
+one object that cannot be deleted does not hold up the others.
 
 ```sql
 SELECT hash, state, ref_count, updated_at, delete_pending_at,
@@ -165,178 +73,37 @@ SELECT hash, state, ref_count, updated_at, delete_pending_at,
  ORDER BY updated_at, hash;
 ```
 
-## Dead-letter operator surface
+## Reconciliation and ADR-024
 
-`listDeadLetters` pages `expired` rows: every dead letter until its grace
-passes, then each device's highest-seq dead letter. `replayDeadLetter` needs
-`rebindEnvelopeSeq` from `@byok-sdk/host` in the `PostgresCloudCleanup`
-options; without it the call throws `cleanup_invalid_input`. It requires an
-operator-issued idempotency key, clones the original bytes to a new monotonic
-sequence, binds the new row to the exact source via `replay_source_seq`, and
-keeps the original as evidence. The clone is a limited mailbox append: it is
-refused with `storage_quota_exceeded` when it does not fit `mailboxLimitBytes`,
-and with `storage_entitlement_missing` when the tenant has no entitlement.
-`discardDeadLetter` is the only explicit delete; it removes one expired row.
-Automatic cleanup never calls discard; it reaps old dead letters itself. Both
-keep each device's highest-seq dead letter, the `recoverableFrom` floor:
-discarding that row is refused with `cleanup_dead_letter_is_recovery_floor`
-and nothing is deleted, while a missing row is
-`cleanup_dead_letter_not_found`. The floor check and the delete are one
-statement. Tenant erasure removes every row, floor rows included. After a
-reap, a replay of the reaped row is refused with
-`cleanup_dead_letter_not_found`; a clone made earlier stays, since
-`replay_source_seq` is provenance, not a foreign key. A dead letter holds no
-mailbox quota (#1115), so discarding it frees no quota; only stored rows go
-away.
+`PostgresCloudCleanup.reconcileObjectStorage(tenant)` compares the rows with the bucket. It runs in Node, by hand:
 
-## Rollback and usage rebuild
+- It asks R2 for each row (`HEAD`) and counts missing objects and other sizes.
+- It lists the prefix of the tenant. An object with a valid key and no row gets a new `pending` row and is deleted by the
+  `objects` step after the grace period. An invalid key is only counted; an operator has to look at it.
+- A listing that is cut off without a continuation token fails the call.
 
-Rollback means stop the host scheduler and revert application code. Do not run
-a down migration, rewrite tombstones, or delete R2 objects. The additive tables
-may remain unused.
+`HEAD` does not check the SHA-256, so other bytes of the same size are not found. That is the accepted risk of ADR-024.
 
-Migration 0025 is not additive: it drops `storage_usage.mailbox_bytes`, which
-applications up to and including 0.26.1 still read and write in cleanup. To
-roll back to such a release, restore the pre-upgrade database backup, or stop
-every writer and run
-`ALTER TABLE storage_usage ADD COLUMN mailbox_bytes bigint NOT NULL DEFAULT 0;`
-before starting it. The restored counter starts at zero, so that older
-cleanup reports `cleanup_accounting_drift` exactly as it did before #411.
+`PostgresCloudCleanup.rebuildObjectUsage(tenant)` counts the usage again from the rows with the state `committed`. Use it
+when the usage looks wrong:
 
-Before re-enabling writes after suspected accounting drift:
+1. Run the reconciliation until `missingObjects`, `shapeDrift` and `operationErrors` are zero.
+2. Stop maintenance and uploads of the tenant.
+3. Call `rebuildObjectUsage(tenant)`.
+4. Read usage and entitlement, then let the tenant go on.
 
-1. run reconciliation and require zero `missing_objects`, `shape_drift` and
-   `operation_errors`;
-2. stop concurrent cleanup/admission for the tenant;
-3. call `rebuildObjectUsage(tenant)`, which recomputes committed object bytes
-   and count only from `object_manifest.state='committed'`;
-4. read usage and entitlement back, then resume admission.
+## A new database over an old bucket
 
-R2 LIST is never billing authority. Rebuild does not touch inline usage, and
-mailbox usage has nothing to rebuild: it is read from the `pending` rows.
+Release after 0.57 needs a new empty database (`migrate` refuses any other one, and changes nothing in it). When the bucket
+stays the same, its objects have no row in the new database:
 
-## Mailbox usage authority and upgrade check (#411)
+1. Run `reconcileObjectStorage(tenant)` for each tenant. It writes a `pending` row for each object.
+2. The `objects` step deletes them after the grace period.
 
-Mailbox bytes have one authority: the retained `outbox` rows. Usage is
-`SUM(byte_size)` over the tenant's `pending` rows, read with
-`MailboxStore.readUsage`. `acked` and `expired` rows stay retained but hold no
-quota (#1115): an ack releases a row's bytes, and so does dead-lettering it.
-Every
-`limited` append — offers, approvals, steering, server replies such as egress
-acknowledgements and dispositions, and dead-letter replay — is admitted only
-while `used + new <= mailbox_limit_bytes`, in the same serialized unit that
-inserts the row. A refusal is `storage_quota_exceeded` (HTTP 507 on
-`POST /byok/messages`); a tenant with no entitlement is refused with
-`storage_entitlement_missing`. Only a task's one cancellation row is exempt,
-so `cancelTask` always succeeds; it is still counted.
+Do not do this while the old release still uses the bucket. A new bucket or a new `keyPrefix` needs none of it: delete the
+old one when you no longer need a rollback.
 
-The old `storage_usage.mailbox_bytes` counter is gone: migration
-`0025_drop_storage_usage_mailbox_bytes.sql` drops the column (#387). See
-"Rollback and usage rebuild" before rolling the application back past this
-release.
+## Rollback
 
-Migration `0031_mailbox_dead_letter_retention.sql` replaces 0023's covering
-index over every retained row with `outbox_tenant_pending_bytes_idx`, a partial
-covering index on `(tenant_id) INCLUDE (byte_size) WHERE state = 'pending'`
-that matches that sum. Like 0023, it runs inside the migration transaction (no
-`CONCURRENTLY`). The build scans the whole outbox heap, every row in every
-state, and dead letters were never deleted before this release, so its time
-grows with the retained outbox, not the pending rows. Outbox writes wait for
-the build (SHARE lock); reads continue. The old index is dropped after the new
-one is built, so reads block only briefly at that final drop. 0031 also adds
-`tenant_retention_policy.mailbox_dead_letter_retention_ms`; existing policies
-take 30 days. That column is added first, so `tenant_retention_policy` stays
-locked for the whole build: maintenance and tenant erasure wait for the
-migration to commit, while device and Host requests do not read that table.
-
-Before upgrading, run this audit. Every tenant it returns has its next limited
-append refused right after the upgrade, so raise its `mailboxLimitBytes`,
-issue its missing entitlement, or drain its mailbox first:
-
-```sql
-WITH usage AS (
-  SELECT tenant_id, SUM(byte_size)::bigint AS mailbox_bytes, count(*) AS rows
-    FROM outbox
-   WHERE state = 'pending'
-   GROUP BY tenant_id
-)
-SELECT u.tenant_id,
-       u.mailbox_bytes,
-       u.rows,
-       e.mailbox_limit_bytes,
-       CASE WHEN e.tenant_id IS NULL THEN 'entitlement_missing'
-            ELSE 'over_mailbox_limit' END AS finding
-  FROM usage u
-  LEFT JOIN storage_entitlement e ON e.tenant_id = u.tenant_id
- WHERE e.tenant_id IS NULL
-    OR u.mailbox_bytes > e.mailbox_limit_bytes
- ORDER BY u.tenant_id;
-```
-
-A tenant at exactly its limit is not returned but will refuse its next limited
-append too; compare `mailbox_bytes` with `mailbox_limit_bytes` for headroom.
-
-The query above only sees tenants that already hold pending rows. A tenant with
-paired devices but no entitlement and an empty mailbox is not in it, yet its
-first limited append is refused with `storage_entitlement_missing` too. Audit
-those separately:
-
-```sql
-SELECT d.tenant_id, count(*) AS devices
-  FROM device d
-  LEFT JOIN storage_entitlement e ON e.tenant_id = d.tenant_id
- WHERE e.tenant_id IS NULL
- GROUP BY d.tenant_id
- ORDER BY d.tenant_id;
-```
-
-Issue each returned tenant an entitlement before upgrading.
-
-Committed reservations of both kinds remain protected accounting identity: PG uses them as dedup witnesses and stored finalize-replay answers. The settled-row collector deletes only old expired/aborted rows. Removing a committed row would change later accounting while leaving the committed byte counter intact. No new accounting table or fallback is added. Cross-kind dedup differences between drivers are a pre-existing boundary, not corrected by this maintenance change.
-
-## Terminal-task archive migration (#1120)
-
-Migration `0032_terminal_task_archive.sql` adds
-`tenant_retention_policy.terminal_task_archive_ms` and the `task` columns
-`archive_after`, `archived_at` and `archive_settled_at`.
-
-The new policy column is `NOT NULL` with no default, and an application from
-before #1120 cannot write a policy once 0032 has run. Stop every policy writer
-running an earlier release before migrating, and do not roll the application
-back below #1120 afterwards. Each stored policy gets 90 days, or its
-`mailbox_unacked_retention_ms + mailbox_dead_letter_retention_ms` when that is
-longer; its other columns stay as they were. The migration first checks every
-policy row, referenced by an entitlement or not, and stops before any change
-if one holds a window outside 1..9007199254740991 ms or two mailbox windows
-whose sum exceeds 9007199254740991 ms (`Number.MAX_SAFE_INTEGER`, the largest
-window the application accepts). Find those rows first and correct their
-windows with SQL before migrating:
-
-```sql
-SELECT tenant_id, policy_id FROM tenant_retention_policy
- WHERE NOT (mailbox_acked_retention_ms BETWEEN 1 AND 9007199254740991
-   AND mailbox_unacked_retention_ms BETWEEN 1 AND 9007199254740991
-   AND mailbox_dead_letter_retention_ms BETWEEN 1 AND 9007199254740991
-   AND request_receipt_retention_ms BETWEEN 1 AND 9007199254740991
-   AND object_orphan_grace_ms BETWEEN 1 AND 9007199254740991
-   AND mailbox_unacked_retention_ms::numeric + mailbox_dead_letter_retention_ms::numeric <= 9007199254740991);
-```
-
-The migration holds `ACCESS EXCLUSIVE` on `tenant_retention_policy`, one row
-per policy, until it commits. It backfills `archive_after` once for every terminal row:
-`terminal_at` where 0030 recorded it, and otherwise `updated_at`, which is
-never earlier than the real terminal instant, so no task is archived early.
-`terminal_at` stays NULL for those rows. The backfill UPDATE rewrites every
-terminal task row inside the migration transaction: a status write to a
-terminal task waits for it, new tasks do not. The two partial index builds
-then scan the `task` heap under a SHARE lock, so task writes wait while reads
-continue. Count the rows first and schedule the upgrade for the window that
-count needs:
-
-```sql
-SELECT count(*) AS terminal_tasks FROM task WHERE status IN ('complete', 'failed', 'cancelled');
-```
-
-The first maintenance runs after the upgrade archive at most the step limit
-(default 500) per tenant per pass, oldest first; `more: true` in the `tasks`
-step report means a backlog remains.
+Stop the scheduler and put the old application back, with its own database and bucket. Never rewrite tombstones by hand and
+never delete objects in R2 by hand.

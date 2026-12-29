@@ -99,8 +99,6 @@ describe.skipIf(SKIP_DATAPLANE)('atomic truth commit authority', () => {
         hardLimitBytes: 10_000n,
         maxObjectBytes: 5_000n,
         maxInlineBytes: 1_000n,
-        mailboxLimitBytes: 1_000n,
-        retentionPolicyId: 'default',
       });
       const first = await terminalWrite('task-shared', 'first terminal');
       await harness.committer.commit(TENANT, commitInput('terminal-a', [first]));
@@ -134,8 +132,6 @@ describe.skipIf(SKIP_DATAPLANE)('atomic truth commit authority', () => {
         hardLimitBytes: 5n,
         maxObjectBytes: 5_000n,
         maxInlineBytes: 1_000n,
-        mailboxLimitBytes: 1_000n,
-        retentionPolicyId: 'default',
       });
       const write = await inlineWrite('memory', 'over-quota', 0, 'sixsix');
       await expect(
@@ -417,8 +413,6 @@ async function createHarness(poolSize = 8) {
     hardLimitBytes: 10_000n,
     maxObjectBytes: 5_000n,
     maxInlineBytes: 1_000n,
-    mailboxLimitBytes: 1_000n,
-    retentionPolicyId: 'default',
   });
   return {
     scope,

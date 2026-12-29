@@ -16,27 +16,6 @@ import { withComposition, type CoreCompositionFactory } from './harness';
 
 export function runTenantIsolationConformance(factory: CoreCompositionFactory): void {
   describe('tenant isolation', () => {
-    it('does not leak mailbox rows or cursors', async () => {
-      await withComposition(factory, async ({ stores }) => {
-        await stores.quota.writeEntitlement(TENANT_A, ENTITLEMENT);
-        await stores.mailbox.append(TENANT_A, {
-          deviceId: 'device-1',
-          messageId: 'msg-1',
-          admission: 'limited',
-          materialize: () => ({ body: '{}', bodyHash: hashOf(1), byteSize: 2n }),
-        });
-        await stores.mailbox.recordDelivery(TENANT_A, { deviceId: 'device-1', deliveredSeq: 1 });
-        await stores.mailbox.advanceCursor(TENANT_A, { deviceId: 'device-1', ackedSeq: 1 });
-
-        const page = await stores.mailbox.readAfter(TENANT_B, {
-          deviceId: 'device-1',
-          afterSeq: 0,
-        });
-        expect(page.messages).toHaveLength(0);
-        expect((await stores.mailbox.readCursor(TENANT_B, 'device-1')).ackedSeq).toBe(0);
-      });
-    });
-
     it('does not leak board items or advance another tenant board_seq', async () => {
       await withComposition(factory, async ({ stores }) => {
         await stores.board.create(TENANT_A, {

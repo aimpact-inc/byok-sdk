@@ -12,11 +12,6 @@
  * Revocation ends the access in one transaction. A device with an open run keeps its row, marked `revoked`
  * with the cause, until the Host closed the runs; every read but `revocations` excludes such a row, so a
  * revoked device reads like a device that was never registered. Without an open run the row goes at once.
- *
- * Every removed device is also retired in the same transaction
- * (`task-retirement.ts`): its unfinished attempts are settled and its pending
- * mailbox rows dead-lettered. Both transactions therefore open with
- * `BEGIN_OUTBOX_WRITE`, as every mailbox writer does.
  */
 import type { InstallationId, TenantId } from '@byok-sdk/kernel';
 import {
@@ -31,7 +26,6 @@ import {
 } from '../presence.js';
 import type { Clock } from '../stores.js';
 import { DEVICE_PLACES, DEVICE_ROW_AREAS } from '../run-store.js';
-import type { TerminalReceiptParser } from '../attempt-report.js';
 import { type Revocation, RevocationUnfinishedError } from './ports.js';
 import type {
   DeviceDirectory,
@@ -41,12 +35,12 @@ import type {
 } from './ports.js';
 import type { Pool, PoolClient } from 'pg';
 import type { ByokPool } from '../pool.js';
-import { BEGIN_OUTBOX_WRITE, reopenDeviceStream } from './core/outbox-writer.js';
-import { retireDevices } from './task-retirement.js';
 import { DELETE_DEVICE_PRESENCE } from './core/presence.js';
-import { DELETE_DEVICE_DEDUP } from './dedup.js';
 import { E2EE_MEMBER_STATE_DELETES } from './e2ee-member.js';
 import { DELETE_DEVICE_NONCES } from './nonces.js';
+
+/** Whatever the default of the database is: the lock of a machine below reads the row again after it waited. */
+export const BEGIN_REGISTRATION = 'BEGIN ISOLATION LEVEL READ COMMITTED';
 
 type DeviceHarnessList = NonNullable<DeviceRecord['harnesses']>;
 
@@ -107,27 +101,12 @@ const SELECT_COLUMNS =
   'tenant_id, device_id, product_id, device_name, device_public_key, proof_key_id, proof_key_epoch, revoked, machine_id, capabilities, harnesses';
 
 /**
- * The device-scoped state the `DeviceDirectory` retirement contract deletes
- * (presence, nonces, dedup), through the same statements the stores'
- * `deleteDevice` runs, but in the retirement's own transaction. Every entry is
- * keyed by `(tenant_id, device_id, …)`, so the delete addresses the same key
- * space the row itself lived in.
+ * What hangs on the registration of a device and goes with it (see `DeviceDirectory`), through the same statements that
+ * `deleteDevice` of the stores runs, but in the transaction that ends the registration.
  *
  * Deliberately NOT here:
  *
- * - `task`, `agent_egress_event`, `proof_request_receipt` — history keyed by a
- *   device_id STRING, with no foreign key. What a device did stays true after
- *   the grant that let it is gone; retirement only settles its unfinished
- *   `task` rows (`retireDevices`), it deletes none.
- * - `outbox` and `device_stream` — core's mailbox, whose rows carry message
- *   bodies and are deleted only through `collectExpired`/tenant erasure. A
- *   device directory that deleted them would be a second authority over core
- *   state, and an unbounded body delete on the pairing path is an
- *   availability risk. Retirement moves the pending rows to `expired` and
- *   leaves the stream row, so the dead-letter floor keeps its meaning.
- * - `agent_memory_projection_head` / `…_metering_receipt` — keyed by
- *   `(tenant_id, agent_id)`; `device_id` is provenance, not identity. Nothing
- *   writes them any more, and tenant erasure deletes what is left.
+ * - `proof_request_receipt`: what a device did stays true after it lost its access. It goes when it is old.
  * - `device_assertion_replay` — the single-use ledger for device and task
  *   assertions. It is a deny-list: deleting an entry can only re-admit an
  *   assertion that was already spent, and re-registering the same id with the
@@ -138,7 +117,7 @@ const SELECT_COLUMNS =
  * by its table's primary key, except `e2ee_scope_key_package`, which deletes
  * through its `(tenant_id, recipient)` index.
  */
-const DEVICE_STATE_DELETES = [DELETE_DEVICE_PRESENCE, DELETE_DEVICE_NONCES, DELETE_DEVICE_DEDUP] as const;
+const DEVICE_STATE_DELETES = [DELETE_DEVICE_PRESENCE, DELETE_DEVICE_NONCES] as const;
 
 async function runDeletes(
   client: PoolClient,
@@ -193,7 +172,7 @@ export function isActiveMachineConflict(cause: unknown): boolean {
  * The client-scoped registration mutation shared by standalone device
  * registration and pairing enrollment. Its caller owns the transaction so the
  * guarded pairing-code update, machine supersession cleanup, and insert can
- * commit or roll back together, and opens it with `BEGIN_OUTBOX_WRITE`.
+ * commit or roll back together, and opens it with {@link BEGIN_REGISTRATION}.
  *
  * `conflict` has written nothing; the caller rolls the transaction back.
  */
@@ -201,8 +180,6 @@ export async function registerDeviceOnClient(
   client: PoolClient,
   tenant: TenantId,
   input: DeviceRegistration,
-  now: string,
-  parseTerminalReceipt?: TerminalReceiptParser,
 ): Promise<DeviceRegistrationResult> {
   const revoking = await client.query<RevokedRow>(
     'SELECT tenant_id, device_id, revoked_cause FROM device WHERE tenant_id = $1 AND device_id = $2 AND revoked',
@@ -283,14 +260,6 @@ export async function registerDeviceOnClient(
     for (const deviceId of supersededIds) await endRegistration(client, tenant, deviceId, 'device_superseded');
     await runDeletes(client, DEVICE_STATE_DELETES, tenant, supersededIds);
     await runDeletes(client, E2EE_MEMBER_STATE_DELETES, tenant, supersededIds);
-    await retireDevices(
-      client,
-      tenant,
-      supersededIds,
-      'device_superseded',
-      now,
-      input.parseTerminalReceipt ?? parseTerminalReceipt,
-    );
   }
   // When registering with a machine fence and we did not lock `input.deviceId`
   // as the authorized current incumbent, refuse to overwrite an unobserved
@@ -331,9 +300,6 @@ export async function registerDeviceOnClient(
   if (result.rows.length === 0) {
     throw new ActiveMachineConflictError();
   }
-  // A fresh grant for an id that was retired reopens its stream; the rows,
-  // cursor and seq it kept stay as they are.
-  await reopenDeviceStream(client, tenant, input.deviceId);
   return { outcome: 'registered', device: toRecord(result.rows[0]!) };
 }
 
@@ -352,12 +318,12 @@ function toRevocation(row: RevokedRow): Revocation {
  * row that hangs on it, and goes otherwise. Whatever adds one of them shares the lock of this row, so
  * nothing can start after the read below.
  */
-async function endRegistration(client: PoolClient, tenant: TenantId, deviceId: string, cause: string): Promise<boolean> {
+async function endRegistration(client: PoolClient, tenant: TenantId, deviceId: string, cause: string): Promise<void> {
   const locked = await client.query(
     'SELECT 1 FROM device WHERE tenant_id = $1 AND device_id = $2 AND NOT revoked FOR UPDATE',
     [tenant, deviceId],
   );
-  if (locked.rows.length === 0) return false;
+  if (locked.rows.length === 0) return;
   const open = await client.query(
     `(SELECT 1 FROM runs WHERE tenant_id = $1 AND installation = $2 AND queued_at IS NOT NULL LIMIT 1)
      UNION ALL (SELECT 1 FROM queues WHERE tenant_id = $1 AND installation = $2 AND holder IS NOT NULL LIMIT 1)
@@ -372,7 +338,6 @@ async function endRegistration(client: PoolClient, tenant: TenantId, deviceId: s
       [tenant, deviceId, cause],
     );
   }
-  return true;
 }
 
 async function removeDevice(client: PoolClient, tenant: TenantId, deviceId: string, state: 'revoked' | 'NOT revoked'): Promise<void> {
@@ -404,12 +369,10 @@ export async function getDeviceOnClient(
 export class PostgresDeviceDirectory implements DeviceDirectory {
   readonly #pool: Pool;
   readonly #clock: Clock;
-  readonly #parseTerminalReceipt: TerminalReceiptParser | undefined;
 
-  constructor(pool: ByokPool, clock: Clock, parseTerminalReceipt?: TerminalReceiptParser) {
+  constructor(pool: ByokPool, clock: Clock) {
     this.#pool = pool;
     this.#clock = clock;
-    this.#parseTerminalReceipt = parseTerminalReceipt;
   }
 
   async register(tenant: TenantId, input: DeviceRegistration): Promise<DeviceRegistrationResult> {
@@ -417,14 +380,8 @@ export class PostgresDeviceDirectory implements DeviceDirectory {
     try {
       for (let attempt = 0; ; attempt += 1) {
         try {
-          await client.query(BEGIN_OUTBOX_WRITE);
-          const result = await registerDeviceOnClient(
-            client,
-            tenant,
-            input,
-            this.#clock.now().toISOString(),
-            this.#parseTerminalReceipt,
-          );
+          await client.query(BEGIN_REGISTRATION);
+          const result = await registerDeviceOnClient(client, tenant, input);
           await client.query(result.outcome === 'conflict' ? 'ROLLBACK' : 'COMMIT');
           return result;
         } catch (cause) {
@@ -451,35 +408,21 @@ export class PostgresDeviceDirectory implements DeviceDirectory {
 
   /**
    * Revocation removes the registration and the device-scoped state that only
-   * existed to serve it, and retires the device, in one transaction: a
-   * half-applied revoke that left live presence, an unspent challenge nonce
-   * or a running attempt behind would be state for a device the directory can
-   * no longer name.
+   * existed to serve it in one transaction: a half-applied revoke that left
+   * live presence or an unspent challenge nonce behind would be state for a
+   * device the directory can no longer name.
    *
-   * A no-op for a device this tenant does not own: revoking what you cannot
-   * address deletes nothing and reports nothing back.
+   * It does nothing for a device that this tenant does not own.
    */
-  async revoke(
-    tenant: TenantId,
-    deviceId: string,
-    options?: { readonly parseTerminalReceipt?: TerminalReceiptParser },
-  ): Promise<void> {
+  async revoke(tenant: TenantId, deviceId: string): Promise<void> {
     const client = await this.#pool.connect();
     try {
-      await client.query(BEGIN_OUTBOX_WRITE);
-      const removedIds = await endRegistration(client, tenant, deviceId, 'device_revoked') ? [deviceId] : [];
+      await client.query(BEGIN_REGISTRATION);
+      await endRegistration(client, tenant, deviceId, 'device_revoked');
       // Whether or not a row went: a repeated revoke recovers a failed one and
       // clears state a racing write recreated (see `DeviceDirectory.revoke`).
       await runDeletes(client, DEVICE_STATE_DELETES, tenant, [deviceId]);
       await runDeletes(client, E2EE_MEMBER_STATE_DELETES, tenant, [deviceId]);
-      await retireDevices(
-        client,
-        tenant,
-        removedIds,
-        'device_revoked',
-        this.#clock.now().toISOString(),
-        options?.parseTerminalReceipt ?? this.#parseTerminalReceipt,
-      );
       await client.query('COMMIT');
     } catch (cause) {
       await rollback(client);
@@ -499,7 +442,7 @@ export class PostgresDeviceDirectory implements DeviceDirectory {
   async forget({ tenant, installation }: Revocation): Promise<void> {
     const client = await this.#pool.connect();
     try {
-      await client.query(BEGIN_OUTBOX_WRITE);
+      await client.query(BEGIN_REGISTRATION);
       await removeDevice(client, tenant, installation, 'revoked');
       await client.query('COMMIT');
     } catch (cause) {

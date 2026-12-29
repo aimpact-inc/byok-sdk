@@ -3,7 +3,7 @@
 //
 // The released baseline snapshot (scripts/release/upgrade-manifest/baseline.json)
 // is compared with a snapshot of this tree. Every changed Host-visible item
-// (public export, entry, bin, union member, store format, vendored example)
+// (public export, entry, bin, union member, store format)
 // must belong to exactly one authored entry, in docs/releases/next/<name>.json
 // between releases and in packages/client/upgrade-manifest.json from the release
 // preparation on (#2928), with an impact, a summary and a migration anchor; a breaking entry fails a

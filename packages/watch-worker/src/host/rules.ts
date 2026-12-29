@@ -28,7 +28,7 @@ import {
   type WatchUsageProjection,
 } from '../contract.js';
 
-/** Canonical JSON digest matching execution-core's key-sorted sha256 hex format. */
+/** The SHA-256 in hex of the canonical JSON, with sorted keys. */
 function canonicalJson(value: unknown): string {
   if (value === null || typeof value !== 'object') return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;

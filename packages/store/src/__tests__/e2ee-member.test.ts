@@ -13,8 +13,8 @@ import type { Pool } from 'pg';
 import { migrate } from '../migrate';
 import { PostgresDeviceDirectory } from '../stores/devices';
 import { PostgresE2eeMemberStore } from '../stores/e2ee-member';
-import { PostgresRequestReceiptStore } from '../stores/receipts';
 import { createDataplaneScope, SKIP_DATAPLANE, SKIP_REASON } from './support/dataplane';
+import { shredReceipt } from './support/e2ee-cloud';
 
 const DEPLOY_SQL = fileURLToPath(new URL('../../../../deploy/sql', import.meta.url));
 const TENANT_A = tenantId('e2ee-cleanup-a');
@@ -35,7 +35,7 @@ if (SKIP_DATAPLANE) {
       const clock = createMutableClock();
       return {
         store: new PostgresE2eeMemberStore(scope.pool, clock),
-        receipts: new PostgresRequestReceiptStore(scope.pool, clock),
+        shredReceipt: (tenant, scopeId) => shredReceipt(scope.pool, tenant, scopeId),
         dispose: () => scope.dispose(),
       };
     },
@@ -212,7 +212,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres shred serializes with package puts of 
       const receipt = { key: `e2ee-scope-shred:${scopeId}`, body: '{"chainSeq":1}' };
       await expect(store.appendChainEntries(TENANT_A, { rows: [{ seq: 1, entry: '{"op":"shred"}' }], rotations: [], shreds: [{ seq: 1, scopeId, receipt }] }))
         .resolves.toEqual({ outcome: 'appended', appended: 1, replayed: 0 });
-      await expect(new PostgresRequestReceiptStore(scope.pool, createMutableClock()).get(TENANT_A, receipt.key)).resolves.toMatchObject({ body: receipt.body });
+      await expect(shredReceipt(scope.pool, TENANT_A, scopeId)).resolves.toBe(receipt.body);
       await expect(store.putScopeKeyPackages(TENANT_A, { rows: [{ ...row(1, 'k1'), scopeId }] })).resolves.toEqual({ outcome: 'scope_shredded', scopeId });
     } finally {
       await scope.dispose();

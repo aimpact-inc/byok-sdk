@@ -1,16 +1,4 @@
-/**
- * The composition side of the cloud-local port method inventory.
- *
- * The table itself is contract data and lives in `@byok-sdk/cloud`'s shipped source
- * (`CLOUD_PORT_METHODS`). This module asserts every composition under test
- * implements exactly those methods for every port the suite certifies — no
- * missing method, and no extra one that the contract has not pinned down and
- * that therefore no other composition would implement.
- *
- * The suite's scope (`CLOUD_CONFORMANCE_PORTS`) is uniform across compositions;
- * see `harness.ts` for what narrowing `blobs` bought and why `rateLimiter` is
- * satisfied without a table.
- */
+/** Every composition has exactly the methods of `CLOUD_PORT_METHODS`: one more would be there for that composition only. */
 import { describe, expect, it } from 'vitest';
 import { CLOUD_PORT_METHODS } from '@byok-sdk/store/internal';
 import {

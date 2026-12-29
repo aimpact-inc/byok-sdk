@@ -484,8 +484,7 @@ observability data, but FAIL-CLOSED for control/security data:
   (`[a-z][a-z0-9_-]{0,63}`) it does not know and keeps it verbatim, so the
   report is still recorded. Hosts read it as `unknown` with the raw token
   beside it (`readTaskFailure` → `reportedClass`, `readDeclineCode` →
-  `reportedCode`, `readRuntimeUnavailableCause` → `reportedCause`); cloud
-  `readTaskResult` and embedded task results carry those readings. A failure
+  `reportedCode`, `readRuntimeUnavailableCause` → `reportedCause`). A failure
   class it does not know may carry fields this version does not know either;
   they are kept too. Message types, decisions and outcomes that select a
   payload shape stay closed.
@@ -656,9 +655,7 @@ branch gains an OPTIONAL `scope: 'account' | 'model'`, set only from structured
 runtime evidence: `account` when the whole account is limited, `model` when
 only the model's own limit is used up, so another model of the same runtime
 may still run. It was gated on the server's `runtime-quota-scope` flag; v6
-retired the flag and `scope` is baseline (#1573), on the sealed branch too. The
-reference server and the hosted cloud project `scope` with the rest of the
-failure.
+retired the flag and `scope` is baseline (#1573), on the sealed branch too.
 
 ## 1. Envelope
 
@@ -744,10 +741,8 @@ runtime session id (`claude --resume`, codex resume, pi session). Every
   the device's `agent-egress-fresh-session` flag.
 
 `session` is required so that an offer without a resume reference is never
-read as fresh. A prepared offer is always fresh (§2.0). The embedded server's
-`dispatch()` only resumes, so it requires `agentRef` and `sessionRef` and
-writes `session: { mode: 'resume', sessionRef }` itself; a fresh execution
-goes through `executions.submit` with a required egress policy (§2.1).
+read as fresh. A prepared offer is always fresh (§2.0). A product writes the
+`session` into the offer of `Runs.submit`.
 
 #### 1.3.1 Strict Agent fresh versus resume authority
 
@@ -789,10 +784,10 @@ append/send; receipt and ack are delivery facts, not session authority.
 | `provider.provisioning.available` | S→D | forbidden | **required** | exactly `{ requestId }` (strict; nothing else) | Retired: no device advertises `provider-provisioning.v1` (§2.3) |
 | `agent.memory.intent.available` | S→D | forbidden | **required** | exactly `{ intentId, agentRef }` (strict; nothing else) | Retired: no Host sends it and no device advertises `agent-memory-intent.v1` (§2.4) |
 | `e2ee.key_package.available` | S→D | forbidden | **required** | exactly `{ scopeId, epoch }` (strict; nothing else) | A Host stored a scope key package for the member of one exact device advertising `sealed-content-v2` (§2.7) |
-| `task.approve` | S→D | **required** | **required** | `approvalId` (required — §5.3) | `TaskHandle.approve()` while `AwaitApproval` |
-| `task.reject` | S→D | **required** | **required** | `reason?`, `approvalId` (required — §5.3) | `TaskHandle.reject()` while `AwaitApproval` |
-| `task.cancel` | S→D | **required** | **required** | `reason?` | `TaskHandle.cancel()` from any non-terminal state |
-| `task.steer` | S→D | **required** | **required** | `text` (plaintext: at most 65,536 UTF-8 bytes) | `TaskHandle.steer()` while `Running` |
+| `task.approve` | S→D | **required** | **required** | `approvalId` (required — §5.3) | `Runs.decideApproval` while an approval waits |
+| `task.reject` | S→D | **required** | **required** | `reason?`, `approvalId` (required — §5.3) | `Runs.decideApproval` while an approval waits |
+| `task.cancel` | S→D | **required** | **required** | `reason?` | `Runs.cancel` after the claim |
+| `task.steer` | S→D | **required** | **required** | `text` (plaintext: at most 65,536 UTF-8 bytes) | `Runs.steer` while `Running` |
 | `task.claim` | D→S | **required** | optional | `deviceId`, `agentRef?`, `executor` (required — §3.1), `capabilities?` (S0, additive — §11.5), `admission?` (§3.1) | Daemon accepts an offer (idempotent CAS) |
 | `task.started` | D→S | **required** | optional | `{}` | Daemon actually starts the runtime session — `Claimed → Running` |
 | `task.decline` | D→S | **required** | optional | `reason` (bounded like `task.fail.reason`), `retryable?`, `agentRef?`, `code?` (open; [Decline codes](#decline-codes)), `runtimeUnavailable?` (additive — §3.2), `admission?` (§3.1) | Daemon fail-closed-rejects an offer *before* claiming — `Offered → Failed` |
@@ -1023,29 +1018,15 @@ claim/start, and the client must fsync the exact Agent-home handoff before
 exact-resume-only and never falls back to fresh when its handoff is absent or
 mismatched.
 
-Host-facing APIs mirror those two wire facts. Hosted cloud exposes
-`submitAgentExecution(tenant, input)`, and the reference server exposes
-`executions.submit(input)`, both using AgentExecutionInputSchema. The Host supplies
-and persists taskId, exact deviceId, runtime, AgentRef, egressPolicy and
-terminalProjection; messageEgress is optional, with message context and consumer
-required only when selected. Existing egress resume dispatch rejects a missing
-sessionRef instead of sending a fresh offer.
-
-Each lane keeps its own Host method: `enqueueAgentOffer`,
-`enqueueAgentEgressOffer`, `enqueuePreparedOffer`, `submitAgentExecution` and
-its sealed counterpart `submitSealedAgentExecution`. The resume lanes have no
-sealed counterpart and refuse `sealing` and `sealed`. Every one
-sends a `task.offer`. Host policy values are resolved before the wire offer is persisted; the Host
-writes `session` itself (`{ mode: 'resume', sessionRef }` on the resume lanes,
-`{ mode: 'fresh' }` on the execution and prepared lanes), and each lane
-refuses a payload whose `session` does not match it. The offer read back
-(`readTaskOffer`, `tasks.offer`) has `type: 'task.offer'` and a payload equal
-to the resolved payload. `agentMemoryCommit: 'on-success-if-advertised'` resolves to
+`Runs.submit` of `@byok-sdk/host` takes every offer, plain, sealed, prepared, fresh or resumed,
+and checks it with the offer schemas. Every attempt of the run sends the same `task.offer`, and
+`Runs.offer` gives it back. `messageEgress` is optional, and needs a message context when it is there.
+`agentMemoryCommit: 'on-success-if-advertised'` resolves to
 `on-success` when the device advertises `agent-memory-commit-on-success`, otherwise
 it is omitted. `nativeSessions: { fromMs, toMs, ifAdvertised: true }` resolves to
 `{ fromMs, toMs }` when the device advertises `native-sessions`, otherwise it is
-omitted. Both use the authenticated durable device declaration at enqueue.
-`sameFrozenOffer` accepts the recorded resolution on replay without reading the
+omitted. Both use the authenticated durable device declaration at the submission.
+A repeated submission is a replay with the recorded resolution, without reading the
 current declaration; a recorded native-session window must still match the Host window.
 
 The policy has one exact `policyRevision`. Activity is `latest-value` with
@@ -1133,8 +1114,7 @@ Instead, each terminal of an Agent Attempt (`task.complete`, `task.fail`,
 the Attempt started. The Attempt holds the canonical-home lease, so no new
 projection is applied while it runs. The field is absent when the home has no
 applied projection record. The host compares it with the terminal `agentRef`
-and decides whether the result is usable. The cloud read model
-(`readTaskResult`) projects it verbatim.
+and decides whether the result is usable. `Runs.terminal` gives it verbatim.
 
 **An Agent offer's `requiredToolsets` names the Host MCP toolsets the task
 needs.** It carries only bounded logical ids (1–17) such as `acme.crm`; it
@@ -1236,8 +1216,8 @@ directory through them. A reader returns its output in the terminal
 `finalMessage` and `summary`, a result document, or task artifacts. The device
 sees only Attempts it runs. A host that writes memory files itself
 while readers run makes the attribution ambiguous. The field is absent on a
-writer terminal and on a claimed failure before the Attempt became active. The
-cloud read model (`readTaskResult`) projects it verbatim.
+writer terminal and on a claimed failure before the Attempt became active. `Runs.terminal`
+gives it verbatim.
 
 **`MEMORY.md` takes at most 8 KiB (#1439).** `RESIDENT_MEMORY_MAX_BYTES`
 (8192 UTF-8 bytes, exported by `@byok-sdk/wire`) bounds the resident
@@ -1269,8 +1249,7 @@ name a file outside the home. Both carry `task.fail.failure.class`
 (`agent_memory_resident_over_limit`, `agent_memory_resident_multiple_links`)
 on a task that does not seal its output. A daemon that does not admit the memory MCP cannot
 write memory, so its fresh task keeps the reading guidance, carries no data and
-does not fail on the size. The hosted cloud
-`readTaskResult` projects the field verbatim.
+does not fail on the size. `Runs.terminal` gives the field verbatim.
 
 Known limit: the restore compares raw bytes, so it handles a `MEMORY.md` of any
 size, but its start copy is in memory. When the daemon crashes before the
@@ -1435,11 +1414,10 @@ too.
   `task.fail` (§2.5), and the journal's `local_state` becomes `terminal:failed`.
   If that refusal comes
   before the task's end reads the journal, or refuses a resend after a crash,
-  memory is restored, which matches the `task.fail` the Host sees. `abandonTask`
-  does not tell the device, so its runtime runs on and its `task.complete` is
-  refused with
-  `task_settled_by_cloud`: `abandonTask` does not roll memory back. To roll back,
-  use `cancelTask`, which stops the runtime and ends in `task.cancelled`.
+  memory is restored, which matches the `task.fail` the Host sees. A Host that gives a
+  run up (`retire`) does not tell the device, so its runtime runs on, its `task.complete` is
+  refused with `state_conflict`, and the memory is not rolled back. To roll back,
+  use `Runs.cancel`, which stops the runtime and ends in `task.cancelled`.
 - After a crash, the next home lease reads the journal: `task.complete` drops the
   copy, and any other terminal or no row restores the files. When that fails, the
   lease fails with the caller's existing unavailable result and the next one
@@ -1734,47 +1712,30 @@ only its result has the `open` that takes the scope key. A sealed blob inside th
 signed content names the SHA-256 of the blob's ciphertext. The Host checks the
 form of `sig` only.
 
-**Host check of a `ciphertextRef`.** A sealed hosted entry, and a sealed
+**Host check of a `ciphertextRef`.** A sealed offer or steer, and a sealed
 daemon output, is accepted with a `ciphertextRef` only when the object with
-its `contentHash` is `committed` in the same tenant, with the declared `size`
-and `contentType`. Otherwise a hosted entry fails with
-`coordination_input_invalid`, and a daemon output is refused with
-`payload_invalid`, before any task, receipt or mailbox write. The check binds
+its `contentHash` is `committed` in the same tenant, with the declared `size`.
+Otherwise the submission fails with `object_not_here`, and a daemon output is refused with
+`payload_invalid`, and nothing of it is stored. The check binds
 a `ciphertextRef` to the tenant, not to the device that uploaded the object.
 The receiver checks that the SHA-256 of the bytes it fetches by
-`blobId` equals `contentHash`, before it opens them. The task then holds an
-object reference to the object (kind `sealed-task`, id the task id), so
-orphan GC keeps the ciphertext while the task lives. `redactTasks` releases
-the reference. It deletes the object when a stored row of the task still
-names it. Retention can prune the mailbox row of a delivered steer, and the
-cloud stores no artifact. Then no row names the object, and orphan GC deletes
-it later. `redactTasks` releases the references again after it replaces the
-bodies, so a report that adds a reference while redaction runs holds nothing
-afterwards, and orphan GC deletes its object. Tenant erasure also releases the
-reference. A terminal that loses to the first terminal releases its
-reference only when no reference held the object before it, so one that names
-the task's offer or steer blob leaves that reference in place. A terminal that loses to a redaction tombstone always releases its reference. A losing terminal that names a blob another task holds keeps its own hold until this task is redacted. An artifact that arrives once its task is terminal changes no
-reference: a new one holds nothing, and a replay keeps the reference of its
-earlier delivery. A terminal replayed after redaction is complete as received,
-so the Host does not check its blob. A terminal replay that arrives after
-redaction deleted the object but before it committed its audit receipt fails
-the object check with `payload_invalid`, and the daemon treats that terminal
-as rejected.
+`blobId` equals `contentHash`, before it opens them. The run holds the object in the
+commit that stores the member, so orphan GC keeps the ciphertext as long as the run has
+its content. `Runs.clean` and `Runs.redact` let go of it, and orphan GC deletes the object later
+unless another run holds it. A repeated report holds nothing new, and neither does a message
+that arrives after the end of its attempt.
 
 **Host comparison of a sealed retry.** The Host compares two sealed
 submissions of one identity by their comparison projection: the plaintext
 fields, plus `v`, `suite`, `category`, `scope`, `paddedLength` and
 `contentMac` of `sealed`. The salt, the nonce, the signature, the ciphertext, the
 `ciphertextRef`, `chainHead` and `sender` do not count. An equal projection
-is a duplicate, and the first ciphertext stays. A different projection fails
-with `coordination_input_invalid`. For an offer, the identity is the task id.
-For a sealed `task.steer`, it is the task id and the `steerId`: one `steerId`
-names one steer row in the mailbox. A sender still seals once and retries
+is a duplicate, and the first ciphertext stays. A different projection
+is refused: an offer with `RunIdReusedError`, a steer with `SteerReusedError`. For an offer, the
+identity is the run id. For a sealed `task.steer`, it is the attempt and the `steerId`, and the row of
+the steer stays with the run. A sender still seals once and retries
 with the same bytes. The projection keeps a retry safe when it did not.
-The Host check holds while the mailbox keeps the row. Mailbox retention
-deletes an acknowledged row, also while its task runs. A later retry under
-the same `steerId` then appends a new row, and the Host does not see a
-conflict. So the device keeps the `steerId`s it has opened for each active
+The device also keeps the `steerId`s it has opened for each active
 task, and drops a steer whose `steerId` it has seen (decision 12a).
 
 `paddedLength` is the one legal padded length of the content: the next
@@ -1828,23 +1789,18 @@ that its sealed branch moves or drops is absent or holds a closed code of
 The Host refuses any other plaintext output with `sealed_output_required`.
 When the task did not seal `task-output`, it refuses every sealed output with
 `sealed_payload_unsupported`. A sealed terminal takes the status of its
-type, and the first terminal wins. `task.terminal_cause` keeps only
+type, and the first terminal wins. The conclusion of the run keeps only
 a closed code: the `code` of a sealed `task.decline`, or the code of a legal
-plaintext terminal. `readDeviceTerminal` returns the sealed terminal with its
-sealed member. `readTaskResult` gives only its plaintext fields. The cloud
-does not store a sealed artifact.
+plaintext terminal. `Runs.terminal` returns the sealed terminal with its
+sealed member.
 
-A sealed `task.progress` batch is one activity tail entry. It has `sealed` in
-place of `event`, and `eventIndex` 0, so the tail capacity counts it once. A
-sealed `task.await_approval` is one approval timeline request with
-`approvalId` and `sealed`, and no `summary`. The Host resolves it by
-`approvalId`, the same as a plaintext request. A replay under the same source
-envelope is the same entry when its comparison projection (above) is the
-same. A sealed terminal or sealed `task.artifact` carries `ciphertextRef`
-above the inline limit, and the task holds its blob (above), so the
+A sealed `task.progress` and a small sealed `task.artifact` are stored nowhere: `App.watch` and the
+observer show them as they came. A sealed `task.await_approval` has `approvalId` and `sealed`, and no
+`summary`, and the Host resolves it by `approvalId`, the same as a plaintext request. A sealed terminal
+or sealed `task.artifact` carries `ciphertextRef`
+above the inline limit, and the run holds its blob (above), so the
 plaintext limit of each is 2 MiB. A sealed `task.progress` and a sealed
-`task.await_approval` are inline only (`inlineOnly`): their tail rows
-expire, so the cloud refuses either one with `ciphertextRef`
+`task.await_approval` are inline only (`inlineOnly`): the Host refuses either one with `ciphertextRef`
 (`sealed_payload_unsupported`). The device uploads a ciphertext blob first.
 If the device sends the terminal more than one day after the upload, orphan
 GC may have deleted the blob, and the Host then refuses the terminal.
@@ -1962,12 +1918,8 @@ v1 suite, keys and binding rules. The design is
   is reserved. Retries compare the exact payload bytes, so a sender that
   sealed again is a different message. `consumeSealed` decides a sealed
   message and `consume` a plaintext one; the disposition names the message
-  by `contentMac` or `contentHash`, and `readTaskAgentMessage` and
-  `readAgentMessageDisposition` return either form. Only a member can open
+  by `contentMac` or `contentHash`, and `Runs.agentMessage` returns either form. Only a member can open
   the body.
-
-The embedded `@byok-sdk/host/node` server dispatches no sealed task, so it takes
-plaintext Agent messages only.
 
 ### 2.6 E2EE member routes (#654 E2c-2)
 
@@ -1976,9 +1928,8 @@ They add no envelope type. The Host checks shapes and the first-writer rules
 only; members verify every signature (design §7.3). A deployment mounts the
 routes only when its capability declaration has `e2ee.member` and the
 composition supplies an `E2eeMemberStore`. Declaring `e2ee.member` without a
-store, or supplying a store without declaring it, fails at construction. The
-embedded `createByokServer` supplies none (#1096). `fullCapabilityDeclaration()` leaves it out
-unless `includeE2eeMember` is set.
+store, or supplying a store without declaring it, fails at construction (#1096).
+`fullCapabilityDeclaration()` leaves it out unless `includeE2eeMember` is set.
 
 `e2ee.member.kem-epoch` (#654 E5b-2, owner batch §77a) is declared exactly
 when `e2ee.member` is. It says the Host takes version 2 key packages only,
@@ -2010,8 +1961,7 @@ entries of 64 KiB); a larger body gets 413 before the proof is checked.
   (`PAIRING_CODE_TTL_MS`) from the last registration.
 - **Writes.** Each write body holds only the fields in the table; any other
   top-level field gets 400. The chain append and the package put run the
-  same checks as the Host control plane calls `appendMemberChainEntries` and
-  `putScopeKeyPackages`.
+  same checks as the calls of the Host on `App.members`.
 - **Shred.** A chain entry with `op: 'shred'` must have exactly the subject
   `{ scopeId }` (a nonempty string); any other subject gets 400. A `scopeId`
   over 512 UTF-16 code units names no Host scope, so the Host stores that
@@ -2024,8 +1974,8 @@ entries of 64 KiB); a larger body gets 413 before the proof is checked.
   keeps the first receipt. After a shred, a package put that names the scope
   gets 409 `e2ee_scope_shredded` and stores nothing, for any epoch. The Host
   verifies no signature, so any paired device of the tenant can shred a
-  scope on the Host ([security](security.md#deletion-paths)). The Host
-  control plane `appendMemberChainEntries` does the same.
+  scope on the Host ([security](security.md#deletion-paths)). An append through
+  `App.members` does the same.
 - **Package version and KEM floor.** A put takes version 2 packages only,
   which carry the signed `recipientKemEpoch`; a version 1 package gets 400
   like any other bad shape. Reads parse every stored package as version 2;
@@ -2238,24 +2188,21 @@ The notice is notice-and-fetch: it never carries the package. The device
 fetches the packages addressed to its member from
 `GET /byok/e2ee/key-packages?scopeId=&epoch=` (§2.6).
 
-- **Who gets it.** After a key package put commits (the control plane
-  `putScopeKeyPackages` or the device route), each recipient that is a
-  registered device gets one notice per scope epoch. A replayed put enqueues
-  again, because a crash between the commit and the notice must not lose the
-  notice. The mailbox message id is derived from the domain
-  `byok:e2ee-key-package-notice`, the tenant, the device, `scopeId` and
-  `epoch`, so a repeat returns the same mailbox row.
+- **Who gets it.** After a key package put commits (`App.members` or the
+  device route), each recipient that is a
+  registered device gets one notice per scope epoch. A replayed put looks again, because a
+  crash between the commit and the notice must not lose the notice. The Host keeps one row for a
+  device, `scopeId` and `epoch`, so a notice that is there is not sent twice.
 - **A device without `sealed-content-v2`.** The put stores its packages, sends
   it no notice and lists it in `skippedDeviceIds`. A recipient with no device
   registration (for example a browser member) has no mailbox: it gets no
   notice and is not listed.
-- **Direct enqueue.** `enqueueScopeKeyPackageNotice(tenant, deviceId,
-  { scopeId, epoch })` sends one notice. It validates the strict payload
-  first, then refuses (`agent_capability_missing`, no mailbox row) a device
+- **Direct notice.** `Runs.notifyKeyPackage(tenant, device, { scopeId, epoch }, now)` sends one notice.
+  It checks the strict payload first, then refuses (`agent_capability_missing`, nothing stored) a device
   whose durable capabilities lack `sealed-content-v2`.
-- **Partial failure.** Devices are notified one after another. If one
-  device's mailbox append fails, the put throws and the later devices get no
-  notice; a retry of the same put stores nothing new and sends them all again.
+- **Partial failure.** Devices are notified one after another. If one of them fails, the put throws and
+  the later devices get no notice; a retry of the same put stores nothing new and tells the ones that
+  are missing.
 - **Release rule.** No release may ship a daemon that advertises
   `sealed-content-v2` unless that release's protocol has this type and the
   daemon handles it. Otherwise a daemon that advertised the flag gets a type
@@ -2489,9 +2436,8 @@ run these rules; a structural `task.offer` rule (prepared shape, `egressPolicy`,
 kernel, and its issue's `params.rule` equals the decline code the device would
 send; a sealed task's decline carries the same code. The other known codes
 are listed under [Decline codes](#decline-codes); a decline with no fitting
-code omits it. Hosts classify by `code`; `reason` is display text only. Cloud `readTaskResult` reads the code
-(`readDeclineCode`), and `readDeviceTerminal` / embedded `tasks.deviceTerminal`
-preserve it verbatim in the canonical envelope.
+code omits it. Hosts classify by `code` (`readDeclineCode`); `reason` is display text only. `Runs.terminal`
+keeps both verbatim in the canonical envelope.
 
 Landed additive minor: `task.decline.code` (#471) was an optional v2 field,
 registered as strip-safe in `WIRE_ADDITIONS`. It is part of the v3 baseline, and
@@ -2609,22 +2555,13 @@ outcome.
 ## 4. Cancel/approve/reject wire semantics (M1 gap #3)
 
 **Rule: an accepted host decision is authoritative at its owning boundary.**
-For approvals, `cloud.approveTask` / `cloud.rejectTask` record
-`approval_resolved` with `resolvedBy: 'host'` in the approval timeline and
-enqueues the named `task.approve` / `task.reject`. The embedded server's
-`approvePendingApproval` / `rejectPendingApproval` project the task back to
-`Running`. Rejecting an approval does not itself record a `Failed` terminal;
+For approvals, `Runs.decideApproval` stores the decision and the message `task.approve` or
+`task.reject` in one commit. Rejecting an approval does not itself end the run;
 the daemon decides the runtime effect and reports any terminal outcome.
-Each committed `task.await_approval` emits one approval-request notification (even when a fresh envelope repeats the same `approvalId`); an exact envelope replay emits none.
 
-Cancellation has its own terminal authority. The embedded server's
-`TaskHandle.cancel()` projects `Cancelled`. The hosted cloud's tenant-scoped
-`cancelTask(taskId, reason?)` atomically records a cancellation tombstone and
-durable mailbox delivery; an unleased attempt becomes `cancelled`, while a
-leased attempt exposes `cancel_requested` until the daemon acknowledgement.
-Neither surface waits for the daemon before accepting the host decision, and
-the accepted hosted tombstone outranks a racing late success in the product
-result projection. The corresponding wire message
+Cancellation has its own terminal authority. `Runs.cancel` ends a run without a claim at once. A
+claimed run is `stopping` until the daemon answers, and its conclusion is `cancelled` whatever
+the answer is. The Host does not wait for the daemon before it accepts the decision. The corresponding wire message
 (`task.cancel` / `task.approve` / `task.reject`) sent to the daemon is a
 **best-effort notification**, not a request awaiting a reply, and **there is
 no new ack message type**. The daemon's existing message stream is the
@@ -2646,23 +2583,18 @@ message would only restate information the existing terminal/progress
 messages already carry.
 
 For hosted cancellation, “best-effort” describes when an online device acts,
-not whether the command survives disconnection: the tombstone and
-`task.cancel` mailbox row commit together, the original unleased offer is
-filtered from subsequent delivery, and reconnect redelivers the cancellation.
+not whether the command survives disconnection: the cancellation and the message
+`task.cancel` commit together, the original offer is not
+delivered any more, and reconnect redelivers the cancellation.
 `task.cancelled` remains the existing acknowledgement. A late
-`task.complete` may be retained as raw receipt evidence but cannot overwrite
-the accepted cancelled result or trigger downstream business projection.
+`task.complete` is kept as the report of the device but cannot change
+the conclusion `cancelled`.
 
-**`task.cancel`/`task.reject` remain durably redeliverable.** The mailbox is
-an at-least-once delivery log, not a task-state-derived relevance view.
-`GET /byok/events` filters an offer after its task has an accepted
-cancellation; it retains every other owed mailbox row, including control
-messages whose task subsequently becomes terminal. This also applies to
-`task.approve` / `task.steer`: no special terminal-task exemption is needed.
-Cancellation may already be authoritative before delivery, while rejecting
-an approval resolves that approval without making the task terminal. Late or
-duplicate decisions still pass through the daemon's approval-id and task
-lifecycle guards.
+**What stays deliverable.** The messages for a device name rows, and `GET /byok/events` builds each one
+from its row. A message that asks nothing any more is left out: the offer of cancelled work, a decision about an
+approval after the end of its attempt, a text of a home that a newer one replaced. `task.cancel` and
+`agent.message.disposition` are delivered until the device has them or the content of the run goes. Late or
+duplicate decisions still pass through the daemon's approval-id and task lifecycle guards.
 
 ## 5. Approval flow (M1 gap #8)
 
@@ -2675,11 +2607,10 @@ The full round trip from a runtime pausing for human input to it resuming:
 2. The daemon registers the approval under its own `approvalId` and sends
    `task.await_approval { summary, approvalId }`. Server: `Running → AwaitApproval`.
 3. The server-embedding SaaS surfaces the summary to a human (or automated
-   policy) and calls `TaskHandle.approve()` or `.reject(reason?)`.
-4. Cloud records `approval_resolved` (`resolvedBy: 'host'`) in the approval
-   timeline and enqueues `task.approve` / `task.reject`, each naming the
-   pending `approvalId`. The embedded server projects `AwaitApproval → Running`
-   for either decision; rejection does not itself fail the task. Delivery is
+   policy) and calls `Runs.decideApproval`.
+4. The Host stores the decision with the message `task.approve` or `task.reject`, which names the
+   pending `approvalId`. `Runs.approval` is `null` again after
+   either decision; rejection does not itself fail the task. Delivery is
    a best-effort notification of the durable decision
    ([§4](#4-cancelapprovereject-wire-semantics-m1-gap-3)).
 5. Daemon reacts: it resolves the named approval in its registry, which
@@ -2746,24 +2677,18 @@ addition), and `at` (ISO-8601 datetime). Envelope `task_id` is required
 (daemon → server).
 
 The message is baseline in v4: there is no capability gate, and every v4
-server reads it. The server appends every report to the task's durable
-approval timeline (`ApprovalTimelineStore`, `packages/host/src/inbound.ts`).
-A report naming the pending approval resolves it, and the task leaves
-`AwaitApproval` (the same edge `approve()` uses). A report naming any other
-approval resolves nothing: the pending approval stands, and the task's read
-state (`TaskSnapshot`, `packages/host/src/snapshot.ts`) stays
-`AwaitApproval`. After the task's terminal, a report changes no task state;
-it is never force-failed. The embedded server's event feed
-(`packages/host/src/relay.ts`) emits a `task.approval_resolved`
-`ByokServerEvent` carrying `approvalId`/`decision`/`resolvedBy` for each
-committed report.
+server reads it. The Host stores the report in the row of the approvals of the attempt.
+A report naming the approval that waits resolves it. A report naming any other
+approval resolves nothing: the one that waits stays, and `Runs.approval` and `App.watch` still show
+it. After the end of the attempt, a report changes nothing;
+it is never force-failed.
 
 The server never infers a local resolution. Until the report arrives, the
-task stays `AwaitApproval` even when the daemon has already moved on and its
+approval waits even when the daemon has already moved on and its
 progress or artifacts arrive in the meantime.
 
 **Residual race (by design — narrowed, not eliminated):** a SaaS decision
-(`TaskHandle.approve()`/`.reject()`) already in flight on the wire when the
+(`Runs.decideApproval`) already in flight on the wire when the
 local resolution happens can still land on the server FIRST and move the
 record before `task.approval_resolved` arrives. When that happens, the report
 names an approval that is no longer pending and resolves nothing, and the
@@ -2803,25 +2728,20 @@ decision naming no pending approval is stale and resolves nothing.
   audit-only no-op — logged via the `onStaleApprovalDecision` hook, never
   resolving anything and never tearing the task down. The daemon-side check is the AUTHORITATIVE gate — see the
   residual race below for why.
-- **Server** (`packages/cloud/src/approval-control.ts`; the embedded server
-  projects the same fold as `TaskSnapshot.pendingApprovalId` in
-  `packages/server/src/snapshot.ts`): the pending approval is derived from
-  the durable approval timeline. A `task.await_approval` sets it, superseding
-  any earlier one; a decision or a `task.approval_resolved` naming it clears
-  it. `approveTask`/`rejectTask` validate BEFORE any state change or mailbox
-  row: no pending approval is `task_not_awaiting_approval`, checked first; a
-  caller-supplied `approvalId` that names a different approval throws a typed
-  `StaleApprovalError` (no transition, no wire send). The outgoing decision
-  names the pending approval's id.
+- **Host** (`packages/host/src/runs/approvals.ts`, with the rules of `packages/kernel/src/approval.ts`):
+  one approval of an attempt waits at a time. A
+  `task.await_approval` sets it, and is refused while another one waits; a decision or a `task.approval_resolved`
+  naming it ends it. `Runs.decideApproval` takes the `approvalId`, and throws `ApprovalRefusedError` before
+  anything is stored when no approval waits under this id.
 
 **Residual race (by design — narrowed, not eliminated): the server knows a
 task's pending approval only up to its LAST delivered `task.await_approval`.**
 The server's record of "the current approval" always LAGS the daemon by at
 least one round trip: the daemon can locally resolve its current approval and
 dispatch a new one at any instant the server cannot observe until the next
-`task.await_approval` arrives. A server-side `approveTask`/`rejectTask` call
-issued in that gap has nothing stale to compare against yet — the
-`StaleApprovalError` check only catches a mismatch the server ALREADY knows
+`task.await_approval` arrives. A `Runs.decideApproval`
+in that gap has nothing stale to compare against yet: the Host
+only catches a mismatch that it ALREADY knows
 about. The DAEMON-side exact-match check (`ActiveTask.pendingApproval.approvalId`) is
 therefore the authoritative gate: the wire decision still names the approval
 the server believed was current, and the daemon's own up-to-the-instant
@@ -2911,8 +2831,7 @@ Response (PairResponseSchema): { deviceId, accessToken, tenantId, refreshHint?, 
 
 **Claims flow (S1, 2026-08-07).** A pairing code is not an anonymous ticket:
 the server mints it already bound to a `{tenantId, productId}` pair
-(`createPairingCode({tenantId, productId})` in the reference server's
-`pairing.ts`), and redeeming it returns exactly those claims. `PairRequest` is
+(`App.createPairingCode(tenant, { productId })`), and redeeming it returns exactly those claims. `PairRequest` is
 unchanged and deliberately carries neither field — a device cannot name, hint
 at, or influence the tenant it lands in; the only way tenant identity enters
 the system is the code the SaaS minted out of band. On redemption the claims
@@ -3050,7 +2969,7 @@ the UTF-8 bytes of the domain prefix `byok-nonce-v1\n` followed by the UTF-8
 bytes of the `nonce` string**, i.e. `sign("byok-nonce-v1\n" + nonce)`. Both
 ends apply the same literal: the reference client (`signNonce`:
 `crypto.sign(null, Buffer.from(NONCE_SIGNING_DOMAIN + nonce, 'utf8'), privateKey)`)
-and the reference server (`verifyNonceSignature`, which applies the prefix
+and the Host (`verifyNonceSignature`, which applies the prefix
 internally so no route can be written that checks an undomained message).
 
 A signature over the bare nonce — the pre-S1 encoding — is rejected with
@@ -3121,8 +3040,8 @@ longer a stored row whose `revoked` flag every read path has to remember to
 exclude. The daemon's contract is unchanged: it sees the typed `401`, surfaces
 `revoked`, and must re-pair.
 
-The revocation surface is tenant-first (S1): the reference server's public
-action is `devices.revoke(tenantId, deviceId)`, and the tenant is part of the
+The revocation surface is tenant-first (S1): the call is
+`App.revokeDevice(tenant, deviceId)`, and the tenant is part of the
 lookup rather than a check applied afterward — a caller holding one tenant's
 credentials cannot revoke, or even confirm the existence of, another tenant's
 device. Revoking a device that the named tenant does not own deletes nothing
@@ -3170,7 +3089,7 @@ SHA-256 and byte length against `BlobRef` before returning instruction text.
 
 ### 7.1 Content transfer — signed-URL-only, not bearer (resolves a carried-forward pin)
 
-The `uploadUrl`/`downloadUrl` produced above point at the reference server's
+With SQLite, the `uploadUrl`/`downloadUrl` produced above point at the Host's
 own content endpoints:
 
 ```
@@ -3523,8 +3442,8 @@ be a safe integer between ACK and the previously delivered watermark, at most
 page), then backs off and replays from ACK if the gap persists. At mailbox head
 and after reconnect/failure it also resets navigation to ACK. Controls inside
 this window can reach unfinished offers; a full window remains an observable
-capacity limit, not a promise of unbounded control bypass. Retention validation
-always uses ACK, so navigating ahead cannot conceal an expired replay gap.
+capacity limit, not a promise of unbounded control bypass. Only ACK
+acknowledges, so the Host never drops a message because navigation passed it.
 
 An answer that takes more than 120 seconds, from the request to its last byte,
 or that is over 64 MiB is a failed poll. A Host therefore keeps its hold at or
@@ -3755,28 +3674,9 @@ and resending it later is its first application. An admission needs one token
 of the device's budget and then charges the whole batch, so a batch larger than
 the burst is admitted and the device's next request waits for that debt.
 
-**A full mailbox answers 507 `{ "error": "storage_quota_exceeded" }`.** Some
-envelopes make the server append a reply to this device's mailbox (an
-`agent.egress.ack` for reliable egress or a content receipt, an
-`agent.message.disposition` for a published message). That append is admitted
-against the tenant's `mailboxLimitBytes`; when it does not fit, the whole
-request answers HTTP 507 with that body, which is the storage error mapping of
-§12.7.7. Envelopes earlier in the batch, and the envelope whose reply was
-refused, may already have taken effect; there is no rollback. Resending the same batch is safe: each already-processed envelope is
-counted `accepted` as a duplicate (§9) and its idempotent reply is appended
-once the mailbox has room, so nothing executes twice. The remainder of the
-batch waits until there is room.
-
-**A tenant with no storage entitlement answers 409
-`{ "error": "storage_entitlement_missing" }`.** The same reply append is
-refused closed when the Host never issued the tenant a storage entitlement (the
-status the blob routes use for the same condition, §7). Unlike 507 this does not
-clear with time: it needs operator action, because the Host has to issue the
-tenant a storage entitlement. The daemon keeps the envelopes and resends them
-as a refused batch (below); resending is safe for the same reason as for 507,
-and it succeeds once the entitlement exists. The distinct status lets operators and
-Hosts tell this case apart from a full mailbox (507) and from a server fault
-(500).
+**The messages for a device have no limit in the Host.** An envelope that needs an answer (reliable egress,
+a content receipt, a published message) is stored in one commit with the message that answers it. No
+answer of this route is about the storage of a tenant.
 
 **A refused batch goes out again one by one.** A 4xx answer other than 401 and
 429 can be about one envelope of the batch, so the daemon posts each envelope
@@ -3784,7 +3684,7 @@ of that batch in a request of its own, in order, within the same session. An
 envelope refused alone stays first of its task and is sent again with backoff:
 the later envelopes of the task wait for it, and other tasks go on. A
 `task.progress` or an `agent.message.draft` refused alone is dropped, so it
-does not hold back the end of its task. A 401, a 429, a 5xx (507 included) and
+does not hold back the end of its task. A 401, a 429, a 5xx and
 no answer are about the device or the server: the batch stays as it is.
 
 **Chunking an oversized outbound queue is a client-side implementation
@@ -3824,20 +3724,12 @@ already processed) a redelivered envelope.
    first-ever connection).
 2. The daemon issues an authenticated `GET /byok/events?cursor=N`; the
    response advertises current capabilities and contains the redelivery page.
-3. The server redelivers owed durable mailbox rows with `seq > cursor`, in
-   `seq` order and within the retained window. `GET /byok/events` omits an
-   offer whose task has an accepted cancellation. It does not otherwise
-   filter rows by the task's terminal state: controls such as `task.cancel`,
-   `task.reject`, `task.approve` and `task.steer` remain deliverable even if
-   their task has since become terminal
+3. The server redelivers the messages with `seq > cursor`, in
+   `seq` order. It keeps a message until the cursor of the device passed it or the content of its
+   run goes. `GET /byok/events` omits a message that asks nothing any more
    ([§4](#4-cancelapprovereject-wire-semantics-m1-gap-3)). The daemon applies its
    lifecycle and approval-id guards to late or duplicate controls.
 4. Normal traffic resumes.
-
-This requires the server to retain enough state per device to reconstruct
-"everything sent since seq N" (e.g. keep the last K envelopes per device, or
-regenerate from current task state) — an implementation detail for the M1-2
-server worker, not specified further here.
 
 **Cursor scope (client-side rule — see §1.2).** Every durable server control
 (`task.*`, `agent.egress.ack`, `agent.content.read`, and
@@ -3952,8 +3844,8 @@ fresh envelope rather than resending the exact original bytes):
   owning device while already `Running`, it's a no-op.
 - **`task.await_approval` is idempotent** the same way: repeated while the
   task is already `AwaitApproval` causes no state transition, not an illegal
-  self-transition forced to `Failed`. A repeat with a new `approvalId`
-  replaces the pending approval (§5.3). (`AwaitApproval → AwaitApproval` is deliberately not a
+  self-transition forced to `Failed`. Another `approvalId` is refused while
+  one waits (§5.3). (`AwaitApproval → AwaitApproval` is deliberately not a
   transition in [§3](#3-task-state-machine-m1-gap-2-5-6)'s table — this
   idempotency is handled as an explicit guard ahead of the transition
   attempt, the same shape as `task.started`'s, not by adding a self-loop to
@@ -4109,8 +4001,8 @@ Claude reports false.
 
 **Steer authority is decided per task, from the claim.** At claim time the server snapshots
 `task.claim.capabilities` (§11.5) — the claiming adapter's own self-report —
-onto the task record, and `steerTask()` rejects with a typed
-`steer_unsupported_runtime` error before any envelope is built whenever that
+beside the attempt, and `Runs.steer` throws `SteerNotTakenError`
+before anything is stored whenever that
 snapshot does not say `steer: true`. A `task.steer` envelope therefore never
 reaches the wire for a runtime that cannot honor it. On the receiving side a
 daemon that is still handed a steer it does not deliver (a runtime that
@@ -4559,8 +4451,7 @@ creating a claim. It may carry the `executor` the device admitted, which must
 be one the offer's `target` allows and is not recorded (§3.1). If cloud
 ownership exists, all terminals, including recovery, must carry `executor`
 equal to `claimedExecutor`. Ordinary failures gain no exception. The terminal
-read model copies `recovery` verbatim; `TaskAttempt` remains cloud claim authority.
-Recovery objects live in the terminal receipts.
+read model (`Runs.terminal`) keeps `recovery` verbatim; the attempt remains the authority of the claim.
 
 For journal replay, a selected but uncommitted terminal blocks admission
 even when SQLite rolled the task row back to `received`. SDK-generated oversize
@@ -4571,14 +4462,11 @@ terminals. They do not copy the requested identity from the offer.
 
 ### Host discovery of the first Agent message
 
-The SDK control plane can read the existing task-bound message reservation by
-frozen tenant/device/task/AgentRef (`Cloud.readTaskAgentMessage`, embedded
-`tasks.agentMessage`). It returns the received payload, frozen Host context and
-optional exact disposition. This is not a new device envelope or delivery ACK.
-Pending has no disposition; unknown identity returns no message. Invalid stored
-identity/receipt fails closed. Sender body/hash/byte claims remain untrusted;
-only the Host acceptance transaction authors transcript content. In particular,
-consumer-unavailable held can be observed before the Host ever sees a body.
+`Runs.agentMessage(tenant, attempt)` gives the message of an attempt as the device sent it, and the
+decision when there is one. This is not a new device envelope or delivery ACK.
+Without a decision the message is pending; `null` says that there is none. Body, hash and byte
+count remain untrusted claims of the sender. A message that was held because the product had no
+consumer can be read here too.
 
 ### Runtime context observation
 
@@ -4600,31 +4488,8 @@ Older consumers ignore these optional fields.
 
 ## SQLite startup check for wire-major upgrades
 
-The embedded server checks pending mailbox rows when it opens SQLite. A
-major other than the current `PROTOCOL_VERSION` (9), a missing major, or
-malformed JSON causes `SqliteSchemaError` with code
-`SQLITE_MAILBOX_PROTOCOL_UNSUPPORTED`. The check reads pending rows and
-leaves the mailbox intact.
-
-**v9 starts on a new store.** Create a fresh SQLite database even after
-draining all pending v8 rows. Export the history you need with the v8 build,
-re-pair devices into the new store, and rotate the Host's frozen work and
-outbox snapshots. The query below checks only the wire major of pending rows.
-
-On an offline copy, this query lists the pending rows that would stop
-startup:
-
-```sql
-SELECT tenant_id, device_id, seq, message_id
-FROM mailbox_message
-WHERE state = 'pending'
-  AND CASE WHEN json_valid(body)
-    THEN json_type(body, '$.v') IS NOT 'integer' OR json_extract(body, '$.v') <> 9
-    ELSE 1 END;
-```
-
-An empty result confirms only the envelope-major check. Preserve the old
-database and follow the cutover checklist for fresh storage and device
-enrollment. Changing only the client `storeDir` keeps the OS credential for
-the same `productId`.
+The rows of a Host hold messages of one wire major. A Host opens only a database with its own schema
+version, and a release with another major has another schema version, so there is no check of single
+rows. A new major starts on a new store and with devices that pair again. Changing only the client
+`storeDir` keeps the OS credential for the same `productId`.
 [Wire v9 Host upgrade checklist](releases/host-upgrade-0.49.0.md#wire-v9-2780)

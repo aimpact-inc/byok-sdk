@@ -5,11 +5,9 @@ import type { Clock } from '@byok-sdk/store';
 import type { CloudCrypto } from '@byok-sdk/store';
 import { createWebCrypto } from '../../../auth/web-crypto.js';
 import { afterAll } from 'vitest';
-import { openSqliteApp, type SqliteApp, type SqliteAppOptions } from './open-sqlite-app';
-import { openSqliteByokCloud, openSqliteStores, type SqliteByokCloud, type SqliteByokCloudOptions } from './open-sqlite-cloud';
+import { type SqliteApp, type SqliteAppOptions, openSqliteApp, openSqliteStores } from './open-sqlite-app';
 
 export type { SqliteApp, SqliteAppOptions } from './open-sqlite-app';
-export type { SqliteByokCloud, SqliteByokCloudOptions } from './open-sqlite-cloud';
 
 // A composition holds its file exclusively and many suites share one across
 // cases, so every file of a suite closes and goes when the suite ends.
@@ -32,11 +30,6 @@ function tracked<T extends { close(): Promise<void> }>(create: (path: string) =>
 /** The stores of a SQLite Host, in a database file of their own. */
 export function createSqliteStores(clock: Clock, crypto: CloudCrypto = createWebCrypto()): ReturnType<typeof openSqliteStores> {
   return tracked((path) => openSqliteStores(path, { clock, crypto }));
-}
-
-/** {@link openSqliteByokCloud} in a database file of its own. */
-export function createSqliteByokCloud(options: SqliteByokCloudOptions = {}): SqliteByokCloud {
-  return tracked((path) => openSqliteByokCloud(path, options));
 }
 
 /** {@link openSqliteApp} in a database file of its own. */

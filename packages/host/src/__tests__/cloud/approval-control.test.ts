@@ -75,8 +75,9 @@ describe('the decision of the user', () => {
   });
 });
 
-it('takes a question with an id and of at most 16 KiB', async () => {
+it('takes a question with an id of at most 200 characters and a text of at most 16 KiB', async () => {
   expect(await ask('  ')).toEqual(['rejected: payload_invalid']);
+  expect(await ask('i'.repeat(201))).toEqual(['rejected: payload_invalid']);
   expect(await ask('long', 'é'.repeat(8 * 1_024 + 1))).toEqual(['rejected: payload_invalid']);
   expect(await ask('long', 'é'.repeat(8 * 1_024))).toEqual(['accepted']);
 });

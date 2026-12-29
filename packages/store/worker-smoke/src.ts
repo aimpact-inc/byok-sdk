@@ -197,8 +197,6 @@ async function truthProbe(connectionString: string, env: Env) {
       hardLimitBytes: 10_000n,
       maxObjectBytes: 5_000n,
       maxInlineBytes: 1_000n,
-      mailboxLimitBytes: 1_000n,
-      retentionPolicyId: 'default',
     });
 
     const terminal = 'worker-smoke-terminal';

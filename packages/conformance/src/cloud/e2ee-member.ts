@@ -1,16 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { tenantId } from '@byok-sdk/kernel';
+import { type TenantId, tenantId } from '@byok-sdk/kernel';
 import type {
   E2eeMemberStore,
   E2eeScopeKeyPackageRow,
   E2eeScopeShred,
-  RequestReceiptStore,
 } from '@byok-sdk/store';
 
 export interface E2eeMemberCompositionHandle {
   readonly store: E2eeMemberStore;
-  /** The request receipt store of the same composition, where a shred receipt must land. */
-  readonly receipts: Pick<RequestReceiptStore, 'get'>;
+  /** The receipt that a shred of this scope left. No store reads it, only an operator. */
+  shredReceipt(tenant: TenantId, scopeId: string): Promise<string | undefined>;
   dispose?(): void | Promise<void>;
 }
 export interface E2eeMemberCompositionFactory {
@@ -46,8 +45,7 @@ export function runE2eeMemberStoreConformance(name: string, factory: E2eeMemberC
     const h = await factory.create();
     try { await body(h.store, h); } finally { await h.dispose?.(); }
   });
-  const receiptBody = async (h: E2eeMemberCompositionHandle, scopeId: string) =>
-    (await h.receipts.get(tenant, `e2ee-scope-shred:${scopeId}`))?.body;
+  const receiptBody = (h: E2eeMemberCompositionHandle, scopeId: string) => h.shredReceipt(tenant, scopeId);
   describe(`E2EE member store conformance [${name}]`, () => {
     check('appends a contiguous chain, pages it, and keeps tenants apart', async store => {
       expect(await store.appendChainEntries(tenant, { rows: [entry(1), entry(2), entry(3)], rotations: [], shreds: [] })).toEqual({ outcome: 'appended', appended: 3, replayed: 0 });
@@ -136,7 +134,7 @@ export function runE2eeMemberStoreConformance(name: string, factory: E2eeMemberC
       // Another tenant's scope of the same id is untouched.
       expect(await store.readScopeKeyPackages(other, { scopeId: 'scope-1' })).toEqual([pkg(1, 'r1', 'k1')]);
       expect(await store.putScopeKeyPackages(other, { rows: v2([pkg(2, 'r1', 'k2')]) })).toEqual({ outcome: 'stored', stored: 1 });
-      expect(await h.receipts.get(other, 'e2ee-scope-shred:scope-1')).toBeUndefined();
+      expect(await h.shredReceipt(other, 'scope-1')).toBeUndefined();
     });
     check('a later shred of the same scope keeps the first receipt', async (store, h) => {
       await store.appendChainEntries(tenant, { rows: [entry(1, 'shred')], rotations: [], shreds: [shred(1)] });

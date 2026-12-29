@@ -8,20 +8,18 @@ import type { TenantId } from '@byok-sdk/kernel';
 import { MIN_RUN_KEEP_MS } from '@byok-sdk/kernel/run';
 import type { MaintenanceReport, PairingCodeInfo, RateLimiterOptions, RunStore } from '@byok-sdk/store';
 import { composeFacadeStores, serverTenantId } from '@byok-sdk/store/sqlite';
-import { type InputImageBlobRef, VERSION, pairDeviceDigest } from '@byok-sdk/wire';
+import { type InputImageBlobRef, pairDeviceDigest } from '@byok-sdk/wire';
 import { MOST_IMAGE_BYTES, byokBlobContentPath } from '@byok-sdk/wire/internal';
-import type { AgentMessageConsumers } from './agent-message-disposition.js';
 import { Alarm, type Waking } from './alarm.js';
 import { App, type AppOptions, DEFAULT_LONG_POLL_HOLD_MS, DEFAULT_MAX_BLOB_BYTES } from './app/app.js';
 import { createHmacTokenSigner } from './auth/tokens.js';
 import { createWebCrypto } from './auth/web-crypto.js';
-import { createImageUploads } from './embedded-input-images.js';
-import { INBOUND_REFUSAL_REASONS, type InboundRefusalReason } from './inbound.js';
+import { type UploadInputImage, createImageUploads } from './embedded-input-images.js';
 import { DEFAULT_MAINTENANCE_INTERVAL_MS, MaintenanceScheduler, assertMaintenanceInterval } from './maintenance-scheduler.js';
+import { type InboundRefusalReason, WIRE_REFUSAL_REASONS } from './refusals.js';
+import type { AgentMessageConsumers } from './runs/agent-messages.js';
 import { type Follower, Runs } from './runs/runs.js';
-import { parseCanonicalTerminalReceipt } from './terminal-result.js';
 import { type HostMcpTaskContextOptions, resolveHostMcpTaskContext } from './task-assertion.js';
-import type { UploadInputImage } from './types.js';
 
 /** Time beyond a held poll for a device to come back, before it counts as gone. */
 const PRESENCE_GRACE_MS = 15_000;
@@ -115,16 +113,14 @@ export async function openEmbeddedHost(options: EmbeddedHostOptions): Promise<Em
     maxBlobSizeBytes,
     storage: { kind: 'sqlite', path },
     crypto: createWebCrypto(),
-    protocolVersion: VERSION,
     blobContentPath: byokBlobContentPath,
     deviceDigest: pairDeviceDigest,
-    parseTerminalReceipt: parseCanonicalTerminalReceipt,
     presenceTtlMs,
     ...(rateLimit === undefined ? {} : { rateLimit }),
     onRateLimited: (installation, at) => onRateLimited?.(installation, at),
   });
   const { core, cloud: stores, clock, crypto, counters } = composition;
-  const refused = Object.fromEntries(INBOUND_REFUSAL_REASONS.map((reason) => [reason, 0])) as Record<InboundRefusalReason, number>;
+  const refused = Object.fromEntries(Object.keys(WIRE_REFUSAL_REASONS).map((reason) => [reason, 0])) as Record<InboundRefusalReason, number>;
   const stop = new AbortController();
   const onError = (error: unknown): void => {
     try {

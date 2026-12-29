@@ -65,18 +65,6 @@ export const workspaceGraph = {
       "@byok-sdk/worker"
     ]
   },
-  "examples/host-execution-core": {
-    "name": "@byok-sdk/example-host-execution-core",
-    "dependencies": [
-      "@byok-sdk/device",
-      "@byok-sdk/host",
-      "@byok-sdk/kernel",
-      "@byok-sdk/platform",
-      "@byok-sdk/runtime",
-      "@byok-sdk/store",
-      "@byok-sdk/wire"
-    ]
-  },
   "examples/hosted-bot-collaboration-worker": {
     "name": "@byok-sdk/example-hosted-bot-collaboration-worker",
     "dependencies": [
@@ -293,13 +281,12 @@ export const familyOwners = Object.freeze({
   ],
   'adapter-lifecycle-smoke': [
     /^examples\/desktop-bot-app\/src\/host\/personal-host\.ts$/,
-    /^packages\/(?:cli\/src\/personal-host-device|device\/src\/persona|kernel\/src\/execution-core\/(?:canonical|run-decide))\.ts$/,
+    /^packages\/(?:cli\/src\/personal-host-device|device\/src\/persona|kernel\/src\/execution-core\/canonical)\.ts$/,
     /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:adapters|runtime|platform)\//,
     /^packages\/worker\/scripts\/adapter-task-smoke\.mjs$/,
-    /^examples\/host-execution-core\//,
     /^packages\/bot-collaboration\//,
-    // #1106: the K4 source the K4 Windows qualification runs against.
-    /^packages\/host\/src\/execution-core\//,
+    // The Windows Bot qualification runs on this part of the Host.
+    /^packages\/host\/src\/runs\//,
     /^examples\/basic\/goal-btw\.test-support\.ts$/,
     /^scripts\/ci\/run-windows-bot-tests\.mjs$/,
     /^packages\/(?:device|platform|runtime|cli)\/src\/(?:windows-credential-custody[^/]*|(?:windows-credential-manager|registry|pi-provider-launcher-core|provider-profile|provider-profile-binding|secret-store|secret-value|sqlite-profile-store|command-runner)\.ts)$/,
@@ -604,7 +591,6 @@ export const vitestTmpRootConsumers = Object.freeze([
   'examples/byok-mcp-server',
   'examples/codex-interaction-host',
   'examples/desktop-bot-app',
-  'examples/host-execution-core',
   'examples/hosted-bot-collaboration-worker',
   'examples/packaging',
   'examples/service-upgrade',
@@ -794,7 +780,7 @@ export function selectImpact(paths, context = {}) {
     }
     if (path === 'examples/basic/goal-btw.test-support.ts') {
       // Shared runtime fixture is imported directly across these example suites.
-      for (const dir of ['examples/basic', 'examples/byok-mcp-server', 'examples/host-execution-core', 'examples/hosted-bot-collaboration-worker']) dirs.add(dir);
+      for (const dir of ['examples/basic', 'examples/byok-mcp-server', 'examples/hosted-bot-collaboration-worker']) dirs.add(dir);
       continue;
     }
     if (path === 'examples/basic/clarification.ts' || path === 'examples/basic/clarification.test.ts'
@@ -962,10 +948,8 @@ export function selectImpact(paths, context = {}) {
     if (path === 'packages/worker/scripts/codex-app-server-real.mjs'
       || path === 'packages/worker/scripts/codex-reserved-mcp-loopback.mjs'
       || path === 'packages/device/scripts/codex-mcp-hub-comparison.mjs') { dirs.add('packages/device'); continue; }
-    if (path === 'examples/host-execution-core/VALIDATION.md'
-      || path === 'packages/bot-collaboration/VALIDATION.md'
+    if (path === 'packages/bot-collaboration/VALIDATION.md'
       || path === 'examples/packaging/SQLITE-VALIDATION.md'
-      || path === 'examples/host-execution-core/PLAN-612.md'
       || path === 'templates/service/README.md'
       || /^examples\/byok-mcp-server\/docs\/[a-z0-9-]+\.md$/.test(path)) continue;
 
