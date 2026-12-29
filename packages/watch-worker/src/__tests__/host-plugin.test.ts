@@ -132,11 +132,11 @@ function makeFakeWorkerInbox(binding: WatchInboxBinding, initialHits: WatchInbox
  */
 function makeIdempotentHostTurns(opts: { activeBots?: readonly string[] } = {}) {
   const active = new Set(opts.activeBots ?? ['bot-1']);
-  const byKey = new Map<string, { turnId: string; botId: string; request: string; authority: 'bot' }>();
-  const created: { turnId: string; botId: string; key: string; request: string; authority: 'bot' }[] = [];
+  const byKey = new Map<string, { turnId: string; botId: string; request: string; authority: 'outside' }>();
+  const created: { turnId: string; botId: string; key: string; request: string; authority: 'outside' }[] = [];
   let callCount = 0;
 
-  const start = async (input: { botId: string; key: string; request: string; authority: 'bot' }) => {
+  const start = async (input: { botId: string; key: string; request: string; authority: 'outside' }) => {
     callCount += 1;
     const composite = `${input.botId}\0${input.key}`;
     const existing = byKey.get(composite);
@@ -227,6 +227,31 @@ describe('WatchPluginStore', () => {
     store.applyWatchWrite('bot-1', { watchId, version: 3, config: CONFIG, state: 'active' }, 4_000);
     expect(store.watch(watchId)?.state).toBe('removed');
     expect(store.liveWatches('bot-1')).toHaveLength(0);
+    store.close();
+  });
+
+  it('settles the check of a card together with its pending write, so a crash never leaves one without the other', () => {
+    const store = new WatchPluginStore(':memory:');
+    const input = { catalog: CATALOG, isBotActive: () => true, now: 5_000 };
+    const pending = (seed: string) => {
+      const watchId = newWatchId(seed);
+      const write = { watchId, botId: 'bot-1', action: 'watch_create' as const, version: 1, config: CONFIG, targetState: 'active' as const, cardId: seed, createdAt: 1_000 };
+      store.putWatchCheck({ ...write, checkId: seed, status: 'ready', updatedAt: 1_000 });
+      store.putPendingWrite({ ...write, bindingId: 'binding-1', generation: 1 });
+      return watchId;
+    };
+    const landed = pending('card-landed');
+    store.completePendingWrite(landed, input);
+    expect(store.watch(landed)?.state).toBe('active');
+    expect(store.watchCheckByCard('card-landed')?.status).toBe('applied');
+
+    store.clearPendingWrite(pending('card-refused'), input);
+    expect(store.watchCheckByCard('card-refused')?.status).toBe('ready');
+
+    // The connection goes away while nobody knows whether this one arrived.
+    pending('card-unclear');
+    store.retirePendingWritesForBinding('binding-1', input);
+    expect(store.watchCheckByCard('card-unclear')?.status).toBe('cancelled');
     store.close();
   });
 
@@ -333,7 +358,7 @@ describe('crash-safe hit-confirm-once protocol', () => {
     const recovered = await ctrl2.recover();
     expect(recovered).toBe(1);
     expect(hostTurns.created).toHaveLength(1);
-    expect(hostTurns.created[0]!.authority).toBe('bot');
+    expect(hostTurns.created[0]!.authority).toBe('outside');
 
     const reader2 = createWatchInboxReader({
       binding: BINDING,
@@ -587,7 +612,8 @@ describe('host watch rules & entry boundary isolation', () => {
     const request = watchRequest({ config: CONFIG }, HK, [makeHit(created.watchId, 1)]);
     expect(request).toContain('Watch hit: Tencent below 380');
     expect(request).toContain('Data as of 2026-12-04 11:15 Asia/Hong_Kong. State this data time in your reply.');
-    expect(request).toContain('open_thread');
+    // A hit comes from outside: it can only tell and ask, so it names no tool that starts work.
+    expect(request).not.toContain('open_thread');
 
     const pack = watchContextPack([maxed[0]!], 'bot-1', ctx);
     expect(pack.watches).toHaveLength(1);
@@ -595,8 +621,7 @@ describe('host watch rules & entry boundary isolation', () => {
       'watch_create', 'watch_update', 'watch_pause', 'watch_resume', 'watch_remove',
     ]);
     expect(watchUsage([maxed[0]!], CATALOG, maxed[0]!.id, CONFIG).checksPerDay).toBeGreaterThan(0);
-    expect(watchPromptGuidance('connected')).toContain('watch_create');
-    expect(watchPromptGuidance('none')).toContain('Settings');
+    expect(watchPromptGuidance('list_watches')).toContain('The tool list_watches');
   });
 
   it('keeps non-host entries free of ./host, node:* builtins, zod, and @byok-sdk/bot-collaboration', () => {
@@ -688,7 +713,7 @@ describe('host watch rules & entry boundary isolation', () => {
       const base = hostTurns.port();
       return {
         ...base,
-        startBotTurn: async (input: { botId: string; key: string; request: string; authority: 'bot' }) => {
+        startBotTurn: async (input: { botId: string; key: string; request: string; authority: 'outside' }) => {
           const id = await base.startBotTurn(input);
           openTurns.add(id);
           return id;
