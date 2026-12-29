@@ -2714,6 +2714,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	deviceAssertionSigningInput	function	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire	encodeEnvelope	function	wire	byok_wire::v9::Envelope::encode	all	-	new shape	open	-	salesko	Serializes the payload again and adds a newline; Rust returns the frame with the received payload bytes and no newline
 @byok-sdk/wire	nextRoutineOccurrence	function	host	byok_host::schedule::Schedule::next	all	-	new shape	open	-	-	Same times in the shared cases, but takes unchecked fields and throws for now outside 2000-2200. No checked Schedule type.
+@byok-sdk/wire	pairDeviceDigest	function	wire	-	-	-	TypeScript only	-	-	-	A custom DeviceDirectory computes the registration fence with it; docs/hosted-host-contract.md
 @byok-sdk/wire	parseMessage	function	wire	byok_wire::v9::Envelope::typed	all	-	new shape	open	-	-	Validates a whole unknown envelope; Rust typed() reads the Payload of an envelope that is already decoded
 @byok-sdk/wire	redactSecrets	function	wire	byok_wire::v9::FailureReason::new	all	-	new shape	open	-	aiphabee	Only redacts; FailureReason::new also cuts to 2048 bytes (TS boundFailureReason), and there is no FailureReason type
 @byok-sdk/wire	requiredReceiverCapabilities	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol

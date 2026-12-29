@@ -1768,7 +1768,7 @@ own log, `<logDir>/daemon.log`, rotated by size while it runs at
 `service-stdout.log`/`service-stderr.log` receive only output from before that
 log opens and a fatal error Node prints itself; each service start rotates one over 1 MiB to a single `.1` copy, and
 WinSW rolls its redirect by the same limit (`SERVICE_REDIRECT_LIMITS`).
-`Service.status()` and `inspectServiceLogs` report the log directory
+`Service.status()` reports the log directory
 and every log file's size; the diagnostics snapshot and support bundle carry
 the sizes only.
 

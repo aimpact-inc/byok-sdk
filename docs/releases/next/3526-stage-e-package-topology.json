@@ -4633,6 +4633,7 @@
       "export:@byok-sdk/wire#deviceAssertionSigningInput",
       "export:@byok-sdk/wire#encodeEnvelope",
       "export:@byok-sdk/wire#nextRoutineOccurrence",
+      "export:@byok-sdk/wire#pairDeviceDigest",
       "export:@byok-sdk/wire#parseMessage",
       "export:@byok-sdk/wire#redactSecrets",
       "export:@byok-sdk/wire#requiredReceiverCapabilities",
