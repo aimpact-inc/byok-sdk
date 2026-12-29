@@ -11,6 +11,7 @@ appliesTo:
 # ADR-058：外部操作工具
 
 > **被 [ADR-0095](./ADR-0095-web-sourced-figures.md) 修订 D1、D3**（2026-12-27，[#3614](https://github.com/aimpact-inc/byok-sdk/pull/3614)，尚未实现）：`byok-desktop-browser` 增加读取工具 `read_web_source`，由执行进程在不带登录的独立会话里读取公开网页与 PDF。站点首次授权与逐工具权限不变。
+> **修订**（2026-12-29，[ADR-0094](ADR-0094-align-with-rust.md) 第 1 节第 7 条）：D2 的 connector 换成 Host 扩展里的 action（`check`、`run`、`find`），见 [spec](../spec.md#k8-confirmation-card-connector-adr-058-d2)。`settleCard`、`prepareCard` 和 `connector.start` 已删除。
 
 > **来源与追踪**：[#2709](https://github.com/Ancienttwo/byok-sdk/issues/2709)，总 issue [#2707](https://github.com/Ancienttwo/byok-sdk/issues/2707)。Worker 模板、触发配置和命中送达由 [#2710](https://github.com/Ancienttwo/byok-sdk/issues/2710) 的 [ADR-059](./ADR-0059-watch-triggers.md) 决定，本 ADR 规定浏览器、桌面、Cloudflare 及其他外部操作工具的接入方式、权限模型、进程隔离与凭据边界。
 > **承接**：[ADR-052](./ADR-0052-desktop-native-ui-nsh-mixed.md)（禁止 WebView；Host 与 custody 是独立 OS 进程；凭据方案 A）、[ADR-057](./ADR-0057-bot-threads.md)（线程、`threadStatus`）。[ADR-053](./ADR-0053-chat-dynamic-widgets.md) D8 和 [ADR-056](./ADR-0056-desktop-dynamic-reports.md) 的 `images: false` 不变。

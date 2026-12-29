@@ -273,6 +273,8 @@ v1 的范围（§14 D17）：只交付 C1 和 C3，C2 按需开启。下面三�
 
 ### 6.3 Host 发起的 routine 任务
 
+> **修订**（2026-12-29，[ADR-0094](ADR-0094-align-with-rust.md) 第 1 节第 7 条）：`@byok-sdk/bot-collaboration` 不再有密封的例行任务，它的例行任务只有明文。下面是 wire 上模板消息的设计；wire 和设备端的校验没有变。产品要让 Host 看不到例行任务的内容，就由成员的客户端到点密封并下发普通的密封任务。
+
 - K4 的 routine 由 Host 调度。每个 occurrence 的每次执行都是新的 SDK task，taskId 由 K4 core 分配（`docs/host-execution-core.md:13-19`、`:64`）。在 H 里，调度在 Host 服务上运行（`docs/host-execution-core.md:25`）。occurrence 发生时不一定有成员在线。AAD 和 MAC 都绑定 taskId（§8.2、§9.1），所以成员事先封装的 C1 不能在下一个 occurrence 上复用。
 - 决定：成员封装一份 routine 模板（§14 D15）。模板只含成员写的 routine 输入，例如 AiphaBee 复核提到的 S10 watchlist routine。K8 示例（#953）在 #925 加上明文 Host 字段之前，把 K8 Turn frame 一起封进模板，所以 sealed Turn 没有 ContextPack；#925 之后 frame 改放明文字段。
 - 模板身份是 `routineId` 加 `definitionVersion`，与 K4 occurrence key 用同一对值（`docs/host-execution-core.md:176`）。消息族为 `routine.template`。模板的 AAD 和 MAC 用这个身份代替 taskId，不带目标 `deviceId`。AAD 另外绑定 `agentRef`、成员设定的到期时间 `notAfter`，以及成员为这个 routine 选的类别 `categories`。
@@ -791,7 +793,7 @@ identity receipt 是防重放的 fence，同时保存了正文，而且永不过
   - 查找 canary 的 UTF-8、JSON 转义和 hex 形式。base64 和 base64url 形式按三种字节偏移各生成一次；也可以先解码能解码的列，再查找。
   - 测试有一份期望清单，它断言两件事：扫描命中的 `(表, 列)` 集合等于清单；`docs/security.md` 的表格列出同一个集合。以后新增存内容的列而不更新清单和文档，测试就失败。
   - 摘要列不会命中 canary。`docs/security.md` 把它们单独列出（§9.3）。
-  - S0-b 的清单只记明文任务，以后也不改。E6 另跑一次加密任务：`examples/hosted-bot-collaboration/src/sealed-zero-hit.test.ts` 用真 daemon 经 E2EE 配对，跑加密任务和同形状的明文孪生，复用 S0 的扫描器。加密 canary 必须零命中，密文落点要等于 `docs/security.md` 的 `hosted-sealed-inventory` 块，成员要能打开 Host 读接口返回的密文。这是 #654 需求 5 的测量部分。
+  - S0-b 的清单只记明文任务，以后也不改。E6 另跑一次加密任务：`packages/store/src/__tests__/hosted-sealed-inventory.test.ts` 用真的密封代码跑加密任务和同形状的明文孪生，复用 S0 的扫描器。加密 canary 必须零命中，密文落点要等于 `docs/security.md` 的 `hosted-sealed-inventory` 块，成员要能打开 Host 读接口返回的密文。这是 #654 需求 5 的测量部分。
 
 S0-b 是已有测试目录里的一个新文件，预计不改 CI 映射。实现时在 PR 里确认。
 

@@ -20,11 +20,11 @@ appliesTo:
 4. Salesko 的协调端换成 Rust 版。
 5. 对齐是为了清掉 TS 版的技术债，给长期维护打基础。没有下游在用、Rust 版也不做的功能先删，剩下的再重构，见第 3 节。
 6. 盯盘是可插拔的插件。产品组装时装上才有，SDK 的核心不认识它。
+7. Bot 协作的规则也以 Rust 版为准（owner 2026-12-29 的决定，记录在 [#3612](https://github.com/aimpact-inc/byok-sdk/issues/3612#issuecomment-8184724612)）。`packages/bot-collaboration` 是 `byok-bot-collaboration` 的移植，建在 `Runs` 上；以前的规则、账本和它们的存储格式都已删除。两边用同一份 813 条录制的用例，TS 版答得不一样的每一条都写在 `packages/bot-collaboration/src/__tests__/rule-cases.test.ts` 里，带理由。TS 版自己保留的行为见第 6 节。
 
 不受第 2、3 条影响：
 
-- wire v9 的帧和 HTTP golden 仍以本仓为准。密封内容 v2 的测试向量由 [byok-rust 生成](https://github.com/aimpact-inc/byok-rust/blob/518e0832/crates/byok-wire/examples/sealed_vectors.rs)，本仓整份引用，见 [ADR-0092 第 1 节第 4 条](ADR-0092-rust-rewrite-first-then-refactor.md)。
-- Bot 协作的规则仍按 ADR-0092 §1 第 5 条，以本仓的 `packages/bot-collaboration` 为依据，直到 owner 决定换过去。owner 已经定下以 Rust 版为准的那几条除外，见第 2 节。
+- wire v9 的帧和 HTTP golden 仍以本仓为准，Bot 协作里和 wire 上限冲突的地方也按 wire。密封内容 v2 的测试向量由 [byok-rust 生成](https://github.com/aimpact-inc/byok-rust/blob/518e0832/crates/byok-wire/examples/sealed_vectors.rs)，本仓整份引用，见 [ADR-0092 第 1 节第 4 条](ADR-0092-rust-rewrite-first-then-refactor.md)。
 
 ## 2. 按 Rust 版改的决定
 
@@ -35,7 +35,6 @@ appliesTo:
 | [ADR-0026](ADR-0026-domain-model-and-authority.md) §ADR-026 | Agent、Run、Attempt 和 Installation 的叫法 | 一次执行仍叫 `taskId`，一台设备的登记仍叫 `deviceId` | 公开 API 用 `RunId`、`AttemptId`、`InstallationId`。重试产生新的 Attempt，代码已经这样做；原文“禁止用新 `taskId` 表达重试”作废 | [ADR-0003](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0003-one-kernel-one-commit.md) |
 | [ADR-0035](ADR-0035-public-package-topology.md) 决定 1 | `server` 要不要独立成包 | 独立，依赖 `cloud` | 和 `cloud` 合成 `host`，Node 监听放在子入口 | [ADR-0002](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0002-crate-topology.md) |
 | [ADR-0038](ADR-0038-bot-platform.md) 决定 11 | 哪些拒绝会重试 | 只重试两个 busy 代码 | 按设备给的“可重试”标记 | [ADR-0009](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0009-runs-and-queue.md) |
-| [ADR-0046](ADR-0046-bot-shape-agent-unit.md) D4 | Bot 协作包能依赖谁 | 依赖 `client`，`persona.ts` 和 `personal-host.ts` 用到它 | 只依赖 `host`、`store`、`kernel`、`wire` | [ADR-0008](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0008-bot-collaboration-crate.md) |
 | [ADR-0064](ADR-0064-model-profiles-and-provider-selection.md) D2 | 模型档案放在哪里 | `@byok-sdk/protocol` | 归产品，由 Host 提供 | [ADR-0006](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0006-sdk-and-product-boundary.md) |
 
 这几条在 `byok-rust` 有决定，本仓以前没有 ADR，也照它改：
@@ -49,7 +48,7 @@ appliesTo:
 - 纯状态核单次提交与统一按行存储（`decideAttempt` / `decideRun` / `decideHeadApproval` + SQLite/Postgres `runs`/`requests`/`queues`/`extension_rows`/`extension_places`，`run.json` 与 `attempt.json` 全量一致）。
 - [ADR-0049](ADR-0049-host-owned-bot-dreaming.md) D2（做梦默认关闭）、[ADR-0057](ADR-0057-bot-threads.md)（Bot 线程与回合规则 1–6、14–18 与按行存储）、[ADR-0058](ADR-0058-external-effect-tools.md) D2（24h 批准启动期限、`Unknown -> Later` / `find` 与 24h `not_found_out`）、[ADR-0084](ADR-0084-standing-rules.md)（长期规则按 `(owner, scope, action, actionDigest, target)` 存于 Bot 行存储，单次提交 `propose_rule` 与 `ApproveAlways`）。
 
-盯盘已于 [#3525](https://github.com/aimpact-inc/byok-sdk/issues/3525) 完整移出 `bot-collaboration` 和 `protocol`，成为产品组装的可插拔插件（合约在 `@byok-sdk/watch-worker/contract`，Host 侧规则、独立 `watch.sqlite` 存储与崩溃安全命中确认桥在 `@byok-sdk/watch-worker/host`）。核心只留下通用的 `BotCollaboration.input(..., { threadId: mainThreadId(botId), authority: 'bot' })`；命中送到主线程 `main`，由主线程决定是否回复、提问或开线程，[ADR-0059](ADR-0059-watch-triggers.md) D7 和 [ADR-0063](ADR-0063-watch-source-channel-decoupling.md) D4.2 已同步修订。这个插件是产品组装的扩展包，不是只能装技能和 MCP server 的 Agent Plugins 文件夹。
+盯盘已于 [#3525](https://github.com/aimpact-inc/byok-sdk/issues/3525) 完整移出 `bot-collaboration` 和 `protocol`，成为产品组装的可插拔插件（合约在 `@byok-sdk/watch-worker/contract`，Host 侧规则、独立 `watch.sqlite` 存储与崩溃安全命中确认桥在 `@byok-sdk/watch-worker/host`）。核心只有通用的 `trigger` 命令；命中以 `outside` 权限送到主线程 `main`，主线程可以回复和提问，用户回答之后才开始做事，[ADR-0059](ADR-0059-watch-triggers.md) D7 和 [ADR-0063](ADR-0063-watch-source-channel-decoupling.md) D4.2 已同步修订。这个插件是产品组装的扩展包，不是只能装技能和 MCP server 的 Agent Plugins 文件夹。
 
 以下两项权限决定由 owner 单独裁定。在此之前，TS 保留现有规则：
 
@@ -81,3 +80,10 @@ appliesTo:
 
 - TS 版的公开接口会有一次大的破坏性改动。第 3 节的删除在它之前，随平常的版本发布。
 - 按行存储会改 SQLite 的表结构。现有的库怎样处理，另外批准。
+- 桌面端 0.57 的数据在第一次启动时转换一次，owner 已经批准（2026-12-29，[#3612](https://github.com/aimpact-inc/byok-sdk/issues/3612#issuecomment-8188893632)）。Bot 和它的记忆、报告、页面、频道、连接、AI 账号和配对的手机留下；聊天、线程、例行任务和“一直允许”不带过来，原文件留在磁盘上。前提是退回 0.57 仍然可用，由 CI 证明。
+
+## 6. Bot 协作里 TS 版保留的行为
+
+- **做梦会整理记忆文件。** Rust 版的一晚只写一份报告。开关、钟点和时区按 Bot 设置，这一点来自 Rust 版。没有新回合的一晚跳过；还没有设备接手的一晚让位给用户的消息、回答、转发和清空上下文。
+- **消息里的图片进入 offer。** Rust 版会挡住这样的回合。
+- **关闭例行任务的线程时，在同一次提交里检查这个例行任务。**
