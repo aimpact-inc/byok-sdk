@@ -9,7 +9,7 @@ import { botId } from '@byok-sdk/bot-collaboration/next';
 import { inspectSqliteStore } from '@byok-sdk/store/sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { restoreSnapshot, snapshotStores, stampOf } from '../../recovery/stores.ts';
-import { BotsStage } from '../../test/bots-stage.test-support.ts';
+import { BotsStage, PRODUCT } from '../../test/bots-stage.test-support.ts';
 import { mainThread } from '../bots/contract.ts';
 import { ConversationService } from '../conversation/service.ts';
 import { FINANCE_GENUI_RUNTIME } from '../genui/finance-assembly.ts';
@@ -17,7 +17,6 @@ import { inspectHostStore } from '../store/store.ts';
 import { POINTS, type Point, upgradeFrom057 } from './from-057.ts';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/0.57.1/', import.meta.url));
-const PRODUCT = 'com.example.upgrade';
 const OLD_VERSION = '0.1.0';
 
 type Row = Record<string, unknown>;
@@ -179,7 +178,8 @@ describe('the Bots of 0.57', () => {
   beforeEach(async () => {
     await takeSnapshot();
     await upgrade();
-    stage = await BotsStage.open(undefined, path.join(root, 'host/store.sqlite'));
+    const { deviceId } = JSON.parse(readFileSync(path.join(root, 'sdk/device.json'), 'utf8')) as { deviceId: string };
+    stage = await BotsStage.open(undefined, { folder: path.join(root, 'host'), device: deviceId });
     await stage.bots.roster.repair();
     const { host, store, bots: { roster, product, actions } } = stage;
     service = new ConversationService({

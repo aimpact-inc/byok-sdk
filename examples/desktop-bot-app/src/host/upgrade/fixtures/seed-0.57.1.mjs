@@ -136,7 +136,7 @@ store.archiveBot('retired');
 store.close();
 
 // The Host with this computer paired to it. Nothing listens on a port.
-const productId = 'com.example.upgrade';
+const productId = 'desktop-test';
 const server = createByokServer({ productId, storage: { kind: 'sqlite', path: at('host/server.sqlite') } });
 const { code } = await server.pairing.createPairingCode({ productId });
 const devicePublicKey = 'A'.repeat(43);

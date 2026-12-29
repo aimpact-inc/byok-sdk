@@ -32,6 +32,7 @@ import type { BotProfile } from '../host/store/types.ts';
 export const PRODUCT = 'desktop-test';
 const TENANT = serverTenantId(PRODUCT);
 export const URL_OF_HOST = 'http://127.0.0.1:1';
+const TOKEN_SECONDS = 1_000 * 86_400;
 
 const CAPABILITIES = [
   'agent-home-contract', 'agent-egress-policy', 'agent-egress-reliable-ack', 'agent-egress-fresh-session', 'agent-home-readers', 'agent-memory-selection',
@@ -123,12 +124,16 @@ export class BotsStage {
 
   private constructor(private readonly groups: BotsOptions['groups']) {}
 
-  /** `groups` are the actions that the Bots can propose. The stage works with a copy of `store`, or with an empty one. */
-  static async open(groups: BotsOptions['groups'] = () => [], store?: string): Promise<BotsStage> {
+  /**
+   * `groups` are the actions that the Bots can propose. `from` has the two stores of an app that ran before, with the
+   * device that is paired there. The stage works with a copy of them.
+   */
+  static async open(groups: BotsOptions['groups'] = () => [], from?: { readonly folder: string; readonly device: string }): Promise<BotsStage> {
     const stage = new BotsStage(groups);
-    if (store !== undefined) copyFileSync(store, path.join(stage.#folder, 'store.sqlite'));
+    if (from !== undefined) for (const file of ['store.sqlite', 'host.sqlite']) copyFileSync(path.join(from.folder, file), path.join(stage.#folder, file));
     stage.#start(store => store);
-    await stage.#pair();
+    if (from === undefined) await stage.#pair();
+    else await stage.#connect(from.device);
     await stage.#tells(createEnvelope('conn.hello', {
       protocolVersions: [9], capabilities: CAPABILITIES, deviceId: stage.device, productId: PRODUCT,
       harnesses: RUNTIMES.map(({ descriptor: { id, selectionModes, accounts } }) => ({
@@ -370,6 +375,12 @@ export class BotsStage {
     return response;
   }
 
+  /** The device has its key from before, and gets a new token for it. */
+  async #connect(device: string): Promise<void> {
+    const claims = { deviceId: device, tenantId: TENANT, productId: PRODUCT };
+    this.#device = { id: installationId(device), token: await createHmacTokenSigner(this.#secret, this.clock).sign(claims, TOKEN_SECONDS) };
+  }
+
   async #pair(): Promise<void> {
     const { code } = await this.#opened.app.createPairingCode(TENANT, { productId: PRODUCT });
     const { publicKeyBase64Url } = await generateEd25519KeyPair();
@@ -427,7 +438,7 @@ export class BotsStage {
     });
     const app = new App({
       runs, stores: stores.cloud, core: stores.core, proofReceiptRetention: { authority: stores.proofReceiptAuthority }, crypto: web, clock,
-      tokenSigner: createHmacTokenSigner(this.#secret, clock), accessTokenTtlSeconds: 1_000 * 86_400, longPollHoldMs: 0,
+      tokenSigner: createHmacTokenSigner(this.#secret, clock), accessTokenTtlSeconds: TOKEN_SECONDS, longPollHoldMs: 0,
     });
     const stop = new AbortController();
     this.#open = {

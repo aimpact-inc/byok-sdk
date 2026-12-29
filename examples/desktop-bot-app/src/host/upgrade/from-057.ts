@@ -161,8 +161,7 @@ class Upgrade {
       // Another start can have done it in the meantime.
       if (intent === null && !this.#isOld()) return;
       await this.#finish(intent ?? await this.#prepare().catch(async (error: unknown) => {
-        // Only copies lie there, and on a full disk they are in the way.
-        await rm(this.#work, { recursive: true, force: true, maxRetries: 5 });
+        await this.#clear().catch(() => { /* The next start does it. */ });
         throw error;
       }));
     } finally {
@@ -184,8 +183,16 @@ class Upgrade {
 
   async #forget({ host }: Intent): Promise<void> {
     if (await digest(this.#hostDb) === host) await rm(this.#hostDb);
+    await syncFolder(this.#host);
     await rm(this.#intent);
     await syncFolder(this.#work);
+  }
+
+  /** Only copies lie there, and on a full disk they are in the way. The intent goes first, because it needs them. */
+  async #clear(): Promise<void> {
+    await rm(this.#intent, { force: true });
+    await syncFolder(this.#work);
+    await rm(this.#work, { recursive: true, force: true, maxRetries: 5 });
   }
 
   async #prepare(): Promise<Intent> {
