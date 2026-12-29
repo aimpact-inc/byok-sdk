@@ -4,16 +4,23 @@
  */
 import { readFileSync } from 'node:fs';
 import { attemptId, contentHash, installationId, lane, runId } from '@byok-sdk/kernel';
-import { ExecutionTargetSchema, type HarnessInfo, type MessageType, createEnvelope, requiredReceiverCapabilities } from '@byok-sdk/wire';
+import { ExecutionTargetSchema, type HarnessInfo, type MessageType, type TaskOfferPayload, createEnvelope, requiredReceiverCapabilities } from '@byok-sdk/wire';
 import { isServerToDaemonType } from '@byok-sdk/wire/internal';
 import { describe, expect, it, vi } from 'vitest';
 import { WIRE_ADDITIONS } from '../../../../wire/src/wire-additions.js';
-import { type AppHarness, type PairedDevice, TENANT_A, TEST_AGENT_REF, claimOf, createAppHarness, grantAgentHome, say, submitRun } from './support/harness';
+import { type AppHarness, type PairedDevice, TENANT_A, TEST_AGENT_REF, claimOf, createAppHarness, grantAgentHome, offerPayload, say, submitRun } from './support/harness';
+import { SEALING } from './support/sealed';
 
 type Payload = Record<string, unknown>;
 type Send = (harness: AppHarness, device: PairedDevice, payload: never) => Promise<unknown>;
 
 const now = ({ clock }: AppHarness) => BigInt(clock.now().getTime());
+
+/** The offer of a run that takes this steer: its input is sealed as the steer is. */
+function targetOf({ sealed }: Payload): TaskOfferPayload {
+  const { instruction, ...terms } = offerPayload();
+  return (sealed === undefined ? { ...terms, instruction } : { ...terms, sealing: SEALING, sealed }) as TaskOfferPayload;
+}
 
 const SEND: Partial<Record<MessageType, Send>> = {
   'task.offer': (harness, device, offer: Payload) => submitRun(harness, device, 'gated', {
@@ -23,12 +30,19 @@ const SEND: Partial<Record<MessageType, Send>> = {
   }),
   'task.steer': async (harness, device, steer) => {
     await grantAgentHome(harness, TENANT_A, device.deviceId);
-    const task = await submitRun(harness, device, 'steer-target');
+    const offer = targetOf(steer);
+    const tested = (await harness.stores.devices.get(TENANT_A, device.deviceId))!.capabilities!;
+    const has = (capabilities: readonly string[]) =>
+      harness.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, capabilities, harnesses: harnessesFor({}) });
+    await has([...tested, ...requiredReceiverCapabilities('task.offer', offer)]);
+    await commitBlobs(harness, offer);
+    const task = await submitRun(harness, device, 'steer-target', { offer });
     const claim = claimOf(device, task);
     expect(await say(
       harness, device,
       { ...claim, payload: { ...claim.payload, capabilities: { steer: true } } } as never, createEnvelope('task.started', {}, { taskId: task }),
     )).toEqual(['accepted', 'accepted']);
+    await has(tested);
     return harness.runs.steer(TENANT_A, attemptId(task), steer, now(harness));
   },
   'agent.content.read': (harness, { deviceId }, read) => harness.runs.readContent(TENANT_A, installationId(deviceId), read, now(harness)),
