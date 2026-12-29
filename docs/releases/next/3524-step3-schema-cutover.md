@@ -14,4 +14,5 @@ The Host no longer stores what an Agent does, nor a history of the approvals. Th
 The same bytes can be stored under two content types. So the reference of a file has the type, and the file itself has none.
 
 - `ObjectManifestInput`, `ObjectManifestEntry`, `ObjectCommitInput`, `StorageFinalizeInput`, `BlobObservation` and `BlobContent` have no `contentType` any more. `ObjectReference` and `ObjectReferenceInput` have it.
+- These types are not exported any more, except `BlobObservation` of `@byok-sdk/store`. When you need one, take it from a call of `CoreStores['objects']` or `CloudBlobStore`, for example `Parameters<CoreStores['objects']['commit']>[1]`.
 - **Host steps:** This concerns a store of your own and a program that reads the tables. Read the type from the reference. The routes that carry the bytes of a file say `application/octet-stream`, so set the type yourself when you show the file.

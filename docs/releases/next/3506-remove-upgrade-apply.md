@@ -15,7 +15,7 @@ Unchanged: `install`, a same-version reinstall, `uninstall`, `receipt()`, `curre
 
 **Host steps:**
 
-1. Remove calls of `upgrade()` and `rollback()`, the CLI commands above, and any branch on the three removed codes. Remove both methods from a test double that implements `ServiceInstallation`.
+1. Remove calls of `upgrade()` and `rollback()`, the CLI commands above, and any branch on the three removed codes. Remove both methods from a test double. The type `ServiceInstallation` is not exported any more: use `ReturnType<typeof createServiceInstallation>`.
 2. Replace a version with `uninstall()`, then `install(newPayloadDir)`. With the CLI, pass the same `--install-root`, `--config`, `--name`, `--node-bin`, `--winsw-bin` and `--winsw-install-dir` as before. `install` over another version is still refused with `installation_exists` and changes nothing.
 3. Replace `upgrade status` with `installation.currentVersion()` and `installation.receipt()`. `byok-agent upgrade recover --json` prints the same `current` and `receipt`, but it also finishes a `pending` operation, so it is not a read-only query.
 4. When `install` or `uninstall` fails with `upgrade_pending`, run `recover()` first, then repeat it.

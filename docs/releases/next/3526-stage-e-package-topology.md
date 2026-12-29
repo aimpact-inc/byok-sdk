@@ -7,10 +7,10 @@ their names.
 | Import of 0.57 | Now |
 | --- | --- |
 | `@byok-sdk/client` | `@byok-sdk/cli` (`createDaemon`, `checkDaemonConfig`, the service installation, `byok-agent`), `@byok-sdk/device` (the daemon, Agent homes, MCP), `@byok-sdk/worker` (the adapters of the AI programs), `@byok-sdk/runtime` (what an adapter implements), `@byok-sdk/platform` (credentials, the background service) |
-| `@byok-sdk/client/adapters`, `./adapters/<name>` | `@byok-sdk/worker`, `@byok-sdk/worker/<name>` |
+| `@byok-sdk/client/adapters`, `./adapters/<name>` | the adapter and its options: `@byok-sdk/worker/<name>`. `createRuntimeAdapters`: `@byok-sdk/worker`. What an adapter implements, with `CodexSandboxSetting`, `DshSandboxMode` and `PiByokLauncherConfig`: `@byok-sdk/runtime`. The process of a runtime and its temporary files: `@byok-sdk/platform` |
 | `@byok-sdk/client/agent-memory`, `./assertion-client`, `./host-layout`, `./mcp-server`, `./mcp-server/http` | the same entries of `@byok-sdk/device` |
 | `@byok-sdk/client/packaging` | `@byok-sdk/cli/packaging` |
-| `@byok-sdk/client/testing` | `@byok-sdk/worker/testing` |
+| `@byok-sdk/client/testing` | `@byok-sdk/worker/testing` has all of it |
 | `@byok-sdk/protocol` | `@byok-sdk/wire`; the types of an AI program and its events are in `@byok-sdk/runtime` |
 | `@byok-sdk/protocol/constants`, `./agent-memory` | the same entries of `@byok-sdk/wire` |
 | `@byok-sdk/protocol/extension-preview` | `@byok-sdk/host` |
@@ -32,9 +32,9 @@ their names.
 4. Install `@byok-sdk/cli` for the commands `byok-agent`, `byok-pi-*` and `byok-agent-*-mcp`. A Host that embeds
    `@byok-sdk/device` with `createDaemonWithAdapters` needs it too, because the daemon and the Pi adapter start its helper
    scripts. A product in a single file sets `sdkHelperHost` instead.
-5. In a Worker or a browser, import only `@byok-sdk/kernel` and `@byok-sdk/wire` with their entries, `@byok-sdk/runtime/provider-profile`,
-   `@byok-sdk/store`, `@byok-sdk/store/postgres`, `@byok-sdk/host`, `@byok-sdk/bot-collaboration` and
-   `@byok-sdk/watch-worker/contract`. The other entries need Node.
+5. In code that runs without Node, such as a Worker, do not import `@byok-sdk/cli`, `device`, `worker`, `platform`, the root
+   of `@byok-sdk/runtime`, `@byok-sdk/host/node`, `@byok-sdk/store/sqlite`, `@byok-sdk/store/postgres/migrate` or
+   `@byok-sdk/watch-worker/host`. They need Node, and the other entries do not.
 6. Do not import `./internal` of a package. It has no promise and changes without a note.
 
 It works when your lockfile has no package of the left column, the typecheck passes, `byok-agent config check` takes the
@@ -61,9 +61,12 @@ The CHANGELOG entries with `#3609` name each old call with its new one.
 - The errors of a pairing (`PairingCodeRejectedError`, `PairingBusyError`, `PairingSupersededError`,
   `PairingInputInvalidError`, `PairingAttemptRefusedError`) are thrown as before, but you cannot import them. Compare
   `error.name`.
-- `resetDeviceCursor` is only the command `byok-agent doctor --repair reset-cursor --yes`. `claimServiceLifecycleOwner`,
-  `inspectDeviceEnrollmentClear`, `releaseAgentHomeLeases`, `upgradeRuntime` and `checkSuggestedRuntimeVersion` have no
-  replacement.
+- `resetDeviceCursor` is only the command `byok-agent doctor --repair reset-cursor --yes`.
+- For `releaseAgentHomeLeases`, call `releaseStoreLeases` of the result of `agentServiceInstallation`. For one store without a
+  service, `releaseAgentHomeLeaseMarkers(hostStorageRoot, stableAgentHomeOwnerId(storeDir, productId))` of
+  `@byok-sdk/device` removes the markers. It does not check that the daemon ended, so make sure of it first.
+- `claimServiceLifecycleOwner`, `inspectDeviceEnrollmentClear`, `upgradeRuntime`, `checkSuggestedRuntimeVersion` and
+  `checkProviderKey` have no replacement.
 - The SDK has no list of models and vendors: `MODEL_PROFILES`, `mergeModelProfile` and `MODEL_PROVIDER_VENDORS` are gone. The
   desktop template has its own, `examples/desktop-bot-app/src/host/keys/model-profiles.ts` and
   `examples/desktop-bot-app/src/keys/provider-catalog.ts`.
