@@ -45,6 +45,7 @@ test("a failed, approval-waiting, out-of-quota or queued-for-capacity thread say
 test("work that this computer did not take, or that cannot start, says so in words and never as a code", () => {
   const base = { status: "needs_you", approvals: [] } as const;
   expect(statusLine({ ...base, reason: { kind: "failed", turnId: "t1", conclusion: "declined" } })).toBe("Needs you · This computer did not take the task");
+  expect(statusLine({ ...base, reason: { kind: "failed", turnId: "t1", conclusion: "no_result" } })).toBe("Needs you · The answer got lost");
   expect(statusLine({ ...base, reason: { kind: "blocked", code: "budget_exhausted" } })).toBe("Needs you · This work has reached its limit");
   expect(statusLine({ ...base, reason: { kind: "blocked", code: "some_new_code" } })).toBe("Needs you · Can't run right now");
 });

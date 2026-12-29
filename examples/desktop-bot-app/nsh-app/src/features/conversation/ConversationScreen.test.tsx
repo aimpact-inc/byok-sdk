@@ -2513,6 +2513,8 @@ describe("Conversation pane (#2697)", () => {
                   { kind: "reply", key: "e3", text: "Hi **there**", at, folded: false, forwardable: true },
                   { kind: "ended", key: "tt9", folded: false, end: { turnId: "t9", conclusion: "failed" } },
                   { kind: "ended", key: "tt8", folded: false, end: { turnId: "t8", conclusion: "declined" } },
+                  { kind: "ended", key: "tt6", folded: false, end: { turnId: "t6", conclusion: "no_result" } },
+                  { kind: "ended", key: "tt7", folded: false, end: { turnId: "t7", conclusion: "quota" } },
                   { kind: "ended", key: "tt10", folded: false, end: { turnId: "t10", conclusion: "failed", reason: "tool_authorization_unsupported" } },
                 ],
               },
@@ -2526,6 +2528,8 @@ describe("Conversation pane (#2697)", () => {
     expect(app.accessibility("id:conv-row-e1")?.label).toBe(`Context cleared ${date}`);
     expect(app.shows("id:conv-row-tt9 >> text:✕ Didn’t finish")).toBe(true);
     expect(app.shows("id:conv-row-tt8 >> text:○ This computer did not take the task")).toBe(true);
+    expect(app.shows("id:conv-row-tt6 >> text:○ The answer got lost")).toBe(true);
+    expect(app.shows("id:conv-row-tt7 >> text:○ The AI has used up its quota")).toBe(true);
     expect(app.viewStyle("id:conv-row-e2")?.backgroundColor).not.toBe(undefined);
     expect(app.viewStyle("id:conv-row-e3")?.backgroundColor).toBe(undefined);
 
@@ -2535,6 +2539,19 @@ describe("Conversation pane (#2697)", () => {
     await app.press("id:conv-row-tt10-settings");
     await app.waitFor("id:abilities-page");
     await app.waitFor("id:abilities-alone-switch");
+  });
+
+  test("a message that cannot start because the work has used up its budget says so instead of waiting", async () => {
+    const app = await openConversation(
+      conversationShell([], (params) =>
+        snapshot(
+          [bot("a")],
+          params.botId === null ? undefined : { botId: "a", items: [{ kind: "working", key: "tt1", turnId: "t1", blocked: "budget_exhausted" }] },
+        ),
+      ),
+    );
+    await app.press("id:conv-bot-a");
+    await app.waitFor("id:conv-work-t1 >> text:This work has reached its limit");
   });
 
   test("a message that waits for the yes to work without asking says so and leads to the setting", async () => {

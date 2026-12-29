@@ -1,7 +1,7 @@
 import { formatDate, formatNumber, t, tCount } from "../../i18n.ts";
 import type { ThreadRefusalCode } from "../../../../src/bridge/domains/thread.ts";
 import type { ThreadReason, ThreadStatus, ThreadSummary } from "../../../../src/host/threads/project.ts";
-import { errorText, failureText } from "../../statusCopy.ts";
+import { errorText, failureText, turnConclusionText } from "../../statusCopy.ts";
 import { botName, providerLabel } from "../../store.ts";
 import { actionReasonText } from "../effects/copy.ts";
 import type { IconName } from "../../ui/index.ts";
@@ -60,7 +60,7 @@ export function reasonText(reason: ThreadReason): string {
     case "scheduled":
       return t("threads.reason.scheduled", { at: formatDate(reason.nextRunAt) });
     case "failed":
-      return t(reason.conclusion === "declined" ? "conversation.end.declined" : "threads.reason.failed");
+      return reason.conclusion === "failed" ? t("threads.reason.failed") : turnConclusionText(reason.conclusion);
     case "tool_approval":
       return t("threads.reason.tool_approval");
     case "provider_exhausted":
