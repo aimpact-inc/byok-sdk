@@ -29,14 +29,14 @@ export type { Decision, Effect, Full, Refusal, Reply, Row, RowTypes, TurnCancelR
 export { Refused, UnfitError, refusalText } from './decision.js';
 export { LATER_MS, decide, decideOnce } from './decide.js';
 export type { About, Ask, Denied, NewAsk, Wanted, WhyNot } from './ask.js';
-export { ASKS_MAX, isPending } from './ask.js';
+export { defaultOf, isPending } from './ask.js';
 export type { Bot, Mode, Standing } from './bot.js';
 export type { Limits, Root, Spent, Usage } from './budget.js';
 export { DEFAULT_LIMITS, isExhausted, spentBy, toLimits } from './budget.js';
 export type {
-  ActionOutcome, ActionReport, Approval, Approver, Card, CardEnd, CardEnding, Gone, Later, Lost, NotRun, Offer, OnCard, Proposal, Step, Verdict,
+  ActionOutcome, ActionReport, Card, CardEnd, CardEnding, Gone, Later, Lost, NotRun, Offer, OnCard, Proposal, Verdict,
 } from './card.js';
-export { APPROVAL_MS, CARD_MS, ERROR_MAX_CHARS, stepEndsAt } from './card.js';
+export { ERROR_MAX_CHARS } from './card.js';
 export type { Deed, Reach, Reacted, Reactions } from './deed.js';
 export {
   ACTIVE_THREADS_MAX, CONTINUED_PER_ROOT, CONTINUED_PER_THREAD, FORWARDS_PER_TURN, MESSAGES_PER_ROOT, OPENED_PER_ROOT, REACTIONS_PER_MESSAGE,
@@ -59,7 +59,7 @@ export {
   unheardBecause, waitsUntil, wayOut, withStranger,
 } from './messaging.js';
 export type { AnswerOption, Answerer, Answers, DefaultAnswer, OnQuestion, Question, QuestionEnd, QuestionEnding } from './question.js';
-export { DEFAULT_ANSWER_MAX_MS, DEFAULT_ANSWER_MIN_MS, defaultOf, toAnswers } from './question.js';
+export { DEFAULT_ANSWER_MAX_MS, DEFAULT_ANSWER_MIN_MS, toAnswers } from './question.js';
 export type { Forwarded, Quote, QuotedWords } from './quote.js';
 export type { Reports, Untold } from './report.js';
 export { REPORT_MS, takesNews } from './report.js';
@@ -78,12 +78,15 @@ export type { Holder, Room, Slots, SlotsOf } from './slots.js';
 export { SLOTS_FOR_MAIN, WORKERS_PER_BOT, freeSlot, fullFor, newSlots, slotsKey, takeSlot } from './slots.js';
 export type { Idle, Live, Need, QuotaNow, Review, Status } from './status.js';
 export { AUTO_CLOSE_MS, NOTHING_LIVE, REVIEW_AFTER_MS, closesAt, isActive, isUnread, mayCloseAt, reviewOf, threadStatus } from './status.js';
+export type { Approval, Approver, Step } from './step.js';
+export { APPROVAL_MS, CARD_MS, stepEndsAt } from './step.js';
 export type {
   Block, Cleared, Lane, Last, OpenState, Origin, Plan, Queued, Replaced, Reset, Running, SessionSlot, Setup, Shelf, SignIn, Thread, ThreadState,
   Title, WhyReplaced,
 } from './thread.js';
 export {
-  QUEUE_MAX, TITLE_MAX_CHARS, asksOf, cardDueAt, isMain, isOpen, joinableTurn, movedAt, nextTurn, questionDueAt, queueOf, remembers, toTitle, untoldRoots,
+  ASKS_MAX, QUEUE_MAX, TITLE_MAX_CHARS, asksOf, cardDueAt, isMain, isOpen, joinableTurn, movedAt, nextTurn, questionDueAt, queueOf, remembers, toTitle,
+  untoldRoots,
 } from './thread.js';
 export type { Authority, Coalesce, Ending, Failure, Message, Quota, Source, Turn, TurnEnd } from './turn.js';
 export { DEFAULT_COALESCE, IMAGES_PER_TURN, isDream, messageAuthority, toCoalesce, turnImages } from './turn.js';

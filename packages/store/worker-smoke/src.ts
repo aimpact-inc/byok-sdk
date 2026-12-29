@@ -1,8 +1,8 @@
 /**
  * The worker-smoke probe entry. Thin on purpose: one route per real data-path
- * family, each driving one store composition the way a host Worker would, plus
- * a surface probe exercising `@byok-sdk/host` and `@byok-sdk/bot-collaboration`
- * root alongside `@byok-sdk/store/postgres` in one Cloudflare Worker bundle.
+ * family, each driving one store composition the way a host Worker would. They
+ * put `@byok-sdk/host`, `@byok-sdk/bot-collaboration` and
+ * `@byok-sdk/store/postgres` into one Cloudflare Worker bundle.
  *
  * The dataplane surface under test is imported as `@byok-sdk/store/postgres`
  * (resolving via package exports to `dist/runtime.js`) — the subpath that must
@@ -29,8 +29,9 @@ import {
 import type { Clock, PreparedTruthWrite, StorageReservation, TruthCommitInput } from '@byok-sdk/store';
 import { type ContentHash, type TenantId, installationId, runConclusion, runId } from '@byok-sdk/kernel';
 import { App, Runs, createHmacTokenSigner, createWebCrypto } from '@byok-sdk/host';
+import { Registry } from '@byok-sdk/host/extensions';
 import { type Envelope, createEnvelope } from '@byok-sdk/wire';
-import { BotRowStore, botCollaborationRowCodec, teamSnapshot } from '../../bot-collaboration/dist/index.js';
+import { Ear, Turns, Views, botId, personId, threadId } from '../../bot-collaboration/dist/next/index.js';
 
 interface Env {
   BYOK_PG: { connectionString: string };
@@ -360,29 +361,34 @@ async function blobVerifyProbe(env: Env, stage1: { blobId: string; payload: stri
   }
 }
 
-function surfaceProbe() {
-  const webCrypto = createWebCrypto();
-  const parsed = teamSnapshot({
-    revision: 1,
-    bots: [
-      {
-        id: 'main',
-        name: 'Main',
-        role: 'Coordinator',
-        persona: 'Coordinating worker probe',
-        model: 'default',
-        mainBot: true,
-        archived: false,
-      },
-    ],
-  });
-  return {
-    hasApp: typeof App === 'function',
-    hasWebCrypto: typeof webCrypto.sha256 === 'function',
-    hasBotRowStore: typeof BotRowStore === 'function',
-    codecPrefix: botCollaborationRowCodec.areaPrefix,
-    snapshotRevision: parsed.revision,
-  };
+/** One Bot over the rows of the runs: made with a command, and read as its owner sees it. */
+async function botsProbe(connectionString: string, env: Env) {
+  const pool = createByokPool({ connectionString });
+  try {
+    const who = tenant();
+    const objectStorage = { ...requireS3Config(env), signingClock: clock };
+    const stores = await createPostgresCloudStores({
+      pool, clock, crypto: createWebCrypto(), objectStorage, rateLimit: { tokensPerSecond: 1_000, burst: 1_000 },
+    });
+    const store = new PostgresRunStore(pool, clock);
+    // Nothing starts here, so nobody asks for a place.
+    const product = {
+      place: async () => ({ kind: 'nowhere' as const, reason: 'the probe has no device', basis: [] }),
+      choice: async () => ({ models: [], withheld: [], replaces: null, accounts: [], limits: null, basis: [] }),
+    };
+    const runs = new Runs(store, {
+      devices: stores.devices, drafts: stores.agentMessageDraft, board: createPostgresCoreStores({ pool, clock, objectStorage }).board,
+      follower: new Ear({ product, registry: new Registry() }),
+    });
+    const turns = new Turns({ runs, clock, keepMs: 7n * 86_400_000n });
+    const owner = personId('owner');
+    const now = BigInt(Date.now());
+    await turns.create(who, { bot: botId('bot'), owner, name: 'Ada', instructions: 'Be short.' }, threadId('main'), 'Main', now);
+    const { items } = await new Views(store).bots(who, owner, now);
+    return { bots: items.map(({ profile, main }) => ({ name: profile.name, main: main.thread.id, status: main.status.kind })) };
+  } finally {
+    await pool.end();
+  }
 }
 
 export default {
@@ -407,12 +413,12 @@ export default {
                     )
                   : route === '/probe/schema'
                     ? await schemaProbe(env.BYOK_PG.connectionString)
-                    : route === '/probe/surface'
-                      ? surfaceProbe()
+                    : route === '/probe/bots'
+                      ? await botsProbe(env.BYOK_PG.connectionString, env)
                       : null;
       if (probe === null) {
         return new Response(
-          'routes: GET /probe/schema /probe/surface /probe/pairing /probe/run /probe/truth, POST /probe/blob /probe/blob/verify\n',
+          'routes: GET /probe/schema /probe/pairing /probe/run /probe/truth /probe/bots, POST /probe/blob /probe/blob/verify\n',
           { status: 404 },
         );
       }

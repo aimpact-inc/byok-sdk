@@ -7,14 +7,16 @@
  */
 import { type InstallationId, type RunId, canonical } from '@byok-sdk/kernel';
 import type { BotId, CardId, QuestionId, ThreadId, TurnId } from '../ids.js';
-import { ASKS_MAX, type Ask } from './ask.js';
+import type { Ask } from './ask.js';
 import { newRoot } from './budget.js';
-import { type Step, stepEndsAt } from './card.js';
 import { type Decision, type Effect, Refused, type Row, UnfitError, commit } from './decision.js';
 import type { Audience } from './messaging.js';
 import type { Untold } from './report.js';
+import { type Step, stepEndsAt } from './step.js';
 import type { Authority, Ending, Source, Turn } from './turn.js';
 
+/** Questions and cards of one thread that can be open at the same time. It bounds the thread row. */
+export const ASKS_MAX = 16;
 /**
  * Turns that can wait in one thread, together with the open asks: the end of an ask becomes a turn. It bounds
  * the rows of every command.

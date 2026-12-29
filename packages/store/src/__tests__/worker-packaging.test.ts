@@ -5,7 +5,7 @@
  * This is the one test that exercises the deployment story the Workers-portable
  * entries exist for: a host bundler (wrangler/esbuild) resolving
  * `@byok-sdk/store/postgres`, `@byok-sdk/host`, and `@byok-sdk/bot-collaboration`
- * (root) together with `pg` against `nodejs_compat`. A dry run needs no
+ * together with `pg` against `nodejs_compat`. A dry run needs no
  * Cloudflare credentials and no database — it is a pure build — so it runs
  * ungated, like any unit test.
  *
@@ -89,7 +89,7 @@ describe('the worker-smoke fixture bundles on wrangler', () => {
     expect(bundle).not.toContain('cleanup_dead_letter_not_found');
   });
 
-  it('keeps @byok-sdk/store/postgres, @byok-sdk/host, and @byok-sdk/bot-collaboration root in the bundle', () => {
+  it('keeps @byok-sdk/store/postgres, @byok-sdk/host, and @byok-sdk/bot-collaboration in the bundle', () => {
     // A bundle that lost any of the three portable packages would vacuously
     // pass every "must not contain" above, so positive controls live here for
     // all three. Wrangler's dry-run bundle is unminified and tree-shaken, so
@@ -100,7 +100,8 @@ describe('the worker-smoke fixture bundles on wrangler', () => {
     expect(bundle).toContain('PostgresTruthCommitter');
     expect(bundle).toContain('PostgresRunStore');
     expect(bundle).toContain('finishRevocations');
-    expect(bundle).toContain('BotRowStore');
-    expect(bundle).toContain('teamSnapshot');
+    // Their names are common words, so the classes themselves have to be there.
+    expect(bundle).toMatch(/\b(?:class Turns|Turns = class)\b/);
+    expect(bundle).toMatch(/\b(?:class Views|Views = class)\b/);
   });
 });
