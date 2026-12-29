@@ -971,21 +971,13 @@ jobs:
         if: matrix.os != 'windows-2022'
         run: bun run --filter @byok-sdk/worker smoke:adapters
 
-      # The Host suites run the embedded server, daemon journal and Host ledger
-      # in one process. Each commits to synchronous node:sqlite with fsync, so
-      # every commit blocks the event loop for the length of one fsync. The
-      # default temp root is on the runner OS disk (fsync p50 4 ms, p99 up to
-      # 210 ms). runner.temp is on the local NVMe disk (fsync p50 0.1 ms).
-      # Keep the temp root there. Do not weaken the durability settings.
+      # Every K8 suite runs, over the SQLite store of the Host. The store commits
+      # to synchronous node:sqlite with fsync, so every commit blocks the event
+      # loop for the length of one fsync. The default temp root is on the runner
+      # OS disk (fsync p50 4 ms, p99 up to 210 ms). runner.temp is on the local
+      # NVMe disk (fsync p50 0.1 ms). Keep the temp root there. Do not weaken the
+      # durability settings.
       # See docs/researches/2026-10-22-windows-k8-fsync-stalls.md.
-      - name: K4 Windows Host execution qualification
-        if: matrix.os == 'windows-latest'
-        run: bun run --cwd examples/host-execution-core test
-        env:
-          TEMP: ${{ runner.temp }}
-          TMP: ${{ runner.temp }}
-
-      # Every K8 suite runs, over the SQLite store of the Host.
       - name: K8 Windows portable Bot qualification
         if: matrix.os == 'windows-latest'
         run: node scripts/ci/run-windows-bot-tests.mjs

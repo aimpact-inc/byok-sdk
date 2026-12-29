@@ -556,8 +556,6 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
     if (before.private !== true || after.private !== true) throw new Error('The MCP server example must stay private');
   } else if (path === 'examples/packaging/package.json') {
     if (before.private !== true || after.private !== true) throw new Error('The packaging example must stay private');
-  } else if (path === 'examples/host-execution-core/package.json') {
-    if (before.private !== true || after.private !== true) throw new Error('The host execution core example must stay private');
   } else if (path === 'package.json') {
     if (before.packageManager !== after.packageManager) {
       // #2347: every setup-bun step and the pinned Bun archive checksums follow

@@ -128,7 +128,7 @@ test('a published package LICENSE selects the release pack; a LICENSE outside th
 test('shared device credential fixtures select client consumers and native smoke owners', () => {
   const impact = selectImpact(['packages/platform/src/testing/device-credentials.ts',
     'scripts/testing/device-credentials.mjs', 'scripts/testing/device-credentials.d.mts']);
-  for (const dir of ['packages/device', 'examples/basic', 'examples/host-execution-core',
+  for (const dir of ['packages/device', 'examples/basic',
     'examples/byok-mcp-server', 'examples/hosted-bot-collaboration-worker', 'examples/packaging']) {
     assert.ok(impact.dirs.includes(dir), dir);
   }
@@ -363,16 +363,9 @@ test('client source/deleted tests select reverse dependents and only the datapla
   ]) {
     const impact = selectImpact([path]);
     assert.ok(impact.dirs.includes('packages/device'));
-    assert.ok(impact.dirs.includes('examples/host-execution-core'));
+    assert.ok(impact.dirs.includes('examples/basic'));
     assert.deepEqual(impact.families, ['dataplane', 'packed-examples'], path);
   }
-});
-
-test('#1106: the moved K4 source selects the K4 example and its Windows qualification', () => {
-  const ledger = selectImpact(['packages/host/src/execution-core/ledger.ts']);
-  assert.ok(ledger.dirs.includes('examples/host-execution-core'));
-  assert.ok(ledger.families.includes('adapter-lifecycle-smoke'));
-  assert.ok(!ledger.families.includes('agent-memory-export-linux'));
 });
 
 test('the desktop keys browser script selects its owner and unknown siblings remain unmapped', () => {
