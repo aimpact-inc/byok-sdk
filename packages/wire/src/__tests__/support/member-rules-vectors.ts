@@ -5,24 +5,20 @@
  * must produce the same bytes.
  */
 import type { JsonObject } from '../../attestation';
-import { memberKemSigningInput, parseMemberKeyBundle, type MemberKeyBundleV1 } from '../../sealed-payload/member-bundle';
+import { memberKemSigningInput, parseMemberBundle, type MemberBundle } from '../../sealed-payload/member-bundle';
 import { deriveMemberId, memberChainEntryHash, signMemberChainEntry, type MemberChainEntryV1 } from '../../sealed-payload/member-chain';
 import {
-  applyMemberChainEntries,
-  emptyMemberChainState,
-  verifyMemberChainFromAnchor,
+  MemberChain,
   type MemberChainWalkFailure,
 } from '../../sealed-payload/member-chain-walk';
 import { memberApprovalCode } from '../../sealed-payload/member-fingerprint';
 import { memberFingerprint } from './member-fingerprint';
-import {
-  computeClientPairingMac,
-  computeDevicePairingMac,
-  verifyClientPairingMac,
-  verifyDevicePairingMac,
-} from '../../sealed-payload/pairing-verification';
+import { PairingVerification } from '../../sealed-payload/pairing-verification';
 import type { P256PublicJwk } from '../../sealed-payload/primitives';
-import { fromHex, toHex, type VectorKeyPair } from './sealed-payload-vectors';
+import { toHex, type VectorKeyPair } from './sealed-payload-vectors';
+
+/** The base32 text of `pairing.pv`, which the golden holds in hexadecimal. Computed apart from the SDK. */
+export const VECTOR_PAIRING_SECRET = 'PJ5GOFOJO6DSEOY7LPJUVQMTJY';
 
 export interface MemberRulesVectorMember {
   readonly name: string;
@@ -114,8 +110,8 @@ function findMember(vectors: Pick<MemberRulesVectors, 'members'>, name: string):
   return found;
 }
 
-async function parsedBundle(member: MemberRulesVectorMember): Promise<MemberKeyBundleV1> {
-  const bundle = await parseMemberKeyBundle(member.bundle);
+async function parsedBundle(member: MemberRulesVectorMember): Promise<MemberBundle> {
+  const bundle = await parseMemberBundle(member.bundle);
   if (bundle === undefined) throw new Error(`${member.name}: the vector bundle does not parse`);
   return bundle;
 }
@@ -187,11 +183,11 @@ export async function buildScopeSignerVectors(vectors: Pick<MemberRulesVectors, 
 export async function checkScopeSignerVectors(vectors: MemberRulesVectors): Promise<number> {
   const { entries, hashes, cases } = vectors.scopeSigners;
   for (const [index, entry] of entries.entries()) expectEqual(`scope signer entry ${index} hash`, await unsignedHash(entry), hashes[index]);
-  const prefix = await applyMemberChainEntries(emptyMemberChainState(vectors.tenantId), [...vectors.chain.entries, ...entries]);
+  const prefix = await MemberChain.empty(vectors.tenantId).apply([...vectors.chain.entries, ...entries]);
   if (!prefix.ok) throw new Error(`scope signer prefix: ${prefix.reason} at ${prefix.index}`);
   for (const vector of cases) {
     expectEqual(`scope signer case ${vector.name} hash`, await unsignedHash(vector.entry), vector.hash);
-    const result = await applyMemberChainEntries(prefix.state, [vector.entry]);
+    const result = await prefix.chain.apply([vector.entry]);
     expectEqual(`scope signer case ${vector.name}`, result.ok ? 'ok' : result.reason, vector.outcome);
   }
   return cases.length;
@@ -234,16 +230,16 @@ export async function checkShredVectors(vectors: MemberRulesVectors): Promise<nu
   const { entries, hashes, cases } = vectors.shred;
   expectEqual('shred entry 0', entries[0], shredCase(vectors).entry);
   for (const [index, entry] of entries.entries()) expectEqual(`shred entry ${index} hash`, await unsignedHash(entry), hashes[index]);
-  const prefix = await applyMemberChainEntries(emptyMemberChainState(vectors.tenantId), [
+  const prefix = await MemberChain.empty(vectors.tenantId).apply([
     ...vectors.chain.entries,
     ...vectors.scopeSigners.entries,
     ...entries,
   ]);
   if (!prefix.ok) throw new Error(`shred prefix: ${prefix.reason} at ${prefix.index}`);
-  expectEqual('shred prefix scopes', [[...prefix.state.scopes.keys()], [...prefix.state.shredded]], [['scope-client'], ['scope-device']]);
+  expectEqual('shred prefix scopes', [prefix.chain.scopeIds(), prefix.chain.scopeHistory('scope-device').length], [['scope-client'], 1]);
   for (const vector of cases) {
     expectEqual(`shred case ${vector.name} hash`, await unsignedHash(vector.entry), vector.hash);
-    const result = await applyMemberChainEntries(prefix.state, [vector.entry]);
+    const result = await prefix.chain.apply([vector.entry]);
     expectEqual(`shred case ${vector.name}`, result.ok ? 'ok' : result.reason, vector.outcome);
   }
   return cases.length;
@@ -275,22 +271,22 @@ export async function checkMemberRulesVectors(vectors: MemberRulesVectors): Prom
     expectEqual(`approval code ${vector.members.join('+')} reversed`, await memberApprovalCode(vector.tenantId, second, first), vector.code);
   }
 
-  const pv = fromHex(vectors.pairing.pv);
+  const pairing = PairingVerification.fromSecretText(VECTOR_PAIRING_SECRET);
   const device = await parsedBundle(findMember(vectors, vectors.pairing.device));
   const client = await parsedBundle(findMember(vectors, vectors.pairing.client));
-  const deviceInput = { tenantId: vectors.tenantId, deviceId: device.deviceId!, member: device };
+  const deviceInput = { tenantId: vectors.tenantId, member: device };
   const clientInput = { member: client, chainHead: vectors.pairing.chainHead };
-  expectEqual('device pairing MAC', await computeDevicePairingMac(pv, deviceInput), vectors.pairing.deviceMac);
-  expectEqual('client pairing MAC', await computeClientPairingMac(pv, clientInput), vectors.pairing.clientMac);
-  expectEqual('device pairing MAC verify', await verifyDevicePairingMac(pv, deviceInput, vectors.pairing.deviceMac), true);
-  expectEqual('client pairing MAC verify', await verifyClientPairingMac(pv, clientInput, vectors.pairing.clientMac), true);
+  expectEqual('device pairing MAC', await pairing.deviceMac(deviceInput), vectors.pairing.deviceMac);
+  expectEqual('client pairing MAC', await pairing.clientMac(clientInput), vectors.pairing.clientMac);
+  expectEqual('device pairing MAC verify', await pairing.verifyDeviceMac({ ...deviceInput, deviceId: device.deviceId! }, vectors.pairing.deviceMac), true);
+  expectEqual('client pairing MAC verify', await pairing.verifyClientMac(clientInput, vectors.pairing.clientMac), true);
 
   for (const [index, entry] of vectors.chain.entries.entries()) {
     const { sig: _sig, ...unsigned } = entry;
     expectEqual(`chain entry ${index} hash`, await memberChainEntryHash(unsigned), vectors.chain.hashes[index]);
   }
   const anchor = vectors.chain.anchor;
-  const result = await verifyMemberChainFromAnchor({
+  const result = await MemberChain.fromAnchor({
     tenantId: vectors.tenantId,
     entries: vectors.chain.entries,
     self: await parsedBundle(findMember(vectors, anchor.self)),

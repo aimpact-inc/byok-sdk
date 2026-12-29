@@ -2846,54 +2846,41 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire/direct-channel	validateP256PublicKey	function	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire/direct-channel	verifyPairingConfirmation	function	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire/direct-channel	verifyRevocationNotice	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/sealed-payload	MemberChainEntryV1	interface	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/sealed-payload	MemberChainOp	type	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/sealed-payload	MemberChainScope	interface	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/sealed-payload	MemberChainState	interface	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/sealed-payload	MemberKemKey	interface	wire	-	-	-	internal	-	-	-	-
+@byok-sdk/wire/sealed-payload	KemRecipient	interface	wire	byok_wire::sealed::KemRecipient	all	-	new shape	done	packages/wire/src/sealed-payload/scope-key.ts#KemRecipient	-	member id, KEM key and epoch, so a MemberBundle fits
+@byok-sdk/wire/sealed-payload	MemberBundle	interface	wire	byok_wire::member::MemberBundle	all	-	new shape	done	packages/wire/src/sealed-payload/member-bundle.ts#MemberBundle	-	Only parseMemberBundle and MemberKeys.bundle make one, after the id and the KEM signature are verified. The mark is only in the type, so its JSON is the wire form.
+@byok-sdk/wire/sealed-payload	MemberChain	class	wire	byok_wire::member::MemberChain	all	-	new shape	done	packages/wire/src/sealed-payload/member-chain-walk.ts#MemberChain	-	empty, fromAnchor, apply, append, head, hashAt, member, members, scope, scopeAt, lostReaderSince and recipients. Has no limit of 65,536 bytes per entry or 16,384 entries. scopeIds and scopeHistory are TypeScript only.
+@byok-sdk/wire/sealed-payload	MemberChainEntryV1	interface	wire	byok_wire::member::ChainEntry	all	-	new shape	done	packages/wire/src/sealed-payload/member-chain.ts#MemberChainEntryV1	-	The signed entry as it is on the wire. MemberChain.apply verifies it and hashAt gives its hash, so there is no second type for a read entry.
+@byok-sdk/wire/sealed-payload	MemberChainHead	interface	wire	byok_wire::v9::sealed::SealedChainHead	all	-	new shape	done	packages/wire/src/sealed-payload/member-chain-walk.ts#MemberChainHead	-	seq and hash of the last entry, as MemberChain::head gives
+@byok-sdk/wire/sealed-payload	MemberChange	type	wire	byok_wire::member::Change	all	-	new shape	done	packages/wire/src/sealed-payload/member-chain-walk.ts#MemberChange	-	The same five changes, told apart by op. Rotate takes the public key and epoch, not a KemKey.
+@byok-sdk/wire/sealed-payload	MemberId	type	wire	byok_wire::member::MemberId	all	-	new shape	done	packages/wire/src/sealed-payload/member-chain.ts#MemberId	-	A string with a mark that is only in the type, because the wire and stored records hold the text
+@byok-sdk/wire/sealed-payload	MemberKemKey	interface	wire	byok_wire::member::KemKey	all	-	new shape	done	packages/wire/src/sealed-payload/member-key-record.ts#MemberKemKey	-	epoch, public key and a private key that is not extractable
 @byok-sdk/wire/sealed-payload	MemberKeyBinding	interface	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/sealed-payload	MemberKeyBundleV1	interface	wire	byok_wire::member::MemberBundle	all	-	new shape	open	-	-	Plain record that a caller can build unverified; Rust MemberBundle exists only after its id and KEM signature are verified
+@byok-sdk/wire/sealed-payload	MemberKeyParts	interface	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire/sealed-payload	MemberKeyStore	interface	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/sealed-payload	MemberKeys	interface	wire	byok_wire::member::MemberKeys	all	-	new shape	open	-	-	Exposes the binding and private CryptoKeys; no id(), bundle(), to_record() or KEM rotation on it
-@byok-sdk/wire/sealed-payload	ScopeKeyPackage	interface	wire	byok_wire::sealed::ScopeKeyPackage	all	-	new shape	open	-	-	Plain wire record; no scope() (tenant, scope, epoch), and from_json and open are not on it
+@byok-sdk/wire/sealed-payload	MemberKeys	class	wire	byok_wire::member::MemberKeys	all	-	new shape	done	packages/wire/src/__tests__/member-key-record.test.ts#MemberKeys	-	generate, id, bundle, signer, kem and nextKem. The private keys are WebCrypto keys that are not extractable, so there is no to_record: a device makes the record text first with generateMemberKeyRecord.
+@byok-sdk/wire/sealed-payload	MemberSigner	interface	wire	-	-	-	internal	-	-	-	-
+@byok-sdk/wire/sealed-payload	PairingVerification	class	wire	byok_wire::member::PairingVerification	all	-	new shape	done	packages/wire/src/__tests__/pairing-verification.test.ts#PairingVerification	-	generate, fromInput, toInput and the four MAC methods. secretText and fromSecretText are TypeScript only: a device stores the secret without the pairing code.
+@byok-sdk/wire/sealed-payload	ScopeEpoch	interface	wire	byok_wire::sealed::ScopeEpoch	all	-	new shape	done	packages/wire/src/sealed-payload/scope-key.ts#ScopeEpoch	-	tenantId, scopeId and epoch
+@byok-sdk/wire/sealed-payload	ScopeKey	class	wire	byok_wire::sealed::ScopeKey	all	-	new shape	done	packages/wire/src/__tests__/sealed-payload.test.ts#ScopeKey	-	generate, id and wrap. copy and wipe are TypeScript only, because JavaScript has no clone and no drop.
+@byok-sdk/wire/sealed-payload	ScopeKeyPackage	interface	wire	byok_wire::sealed::ScopeKeyPackage	all	-	new shape	done	packages/wire/src/sealed-payload/scope-key.ts#ScopeKeyPackage	-	The signed package as it is on the wire, so its fields are read directly
 @byok-sdk/wire/sealed-payload	ScopeKeyPackageOpenResult	type	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/sealed-payload	SealedBinding	interface	wire	-	-	-	internal	-	-	-	-
+@byok-sdk/wire/sealed-payload	ScopePolicy	interface	wire	byok_wire::member::ScopePolicy	all	-	new shape	done	packages/wire/src/sealed-payload/member-chain-walk.ts#ScopePolicy	-	categories, members and seq
+@byok-sdk/wire/sealed-payload	SealedBinding	interface	wire	byok_wire::sealed::Binding	all	-	new shape	done	packages/wire/src/sealed-payload/sealed-content.ts#SealedBinding	-	The same fields. target is deviceId and notAfter.
 @byok-sdk/wire/sealed-payload	SealedCategory	type	wire	byok_wire::v9::sealed::SealedCategory	all	-	rename	-	-	-	proof: same 4 variants (task-input/task-output/agent-message/memory-projection)
-@byok-sdk/wire/sealed-payload	SealedContent	interface	wire	byok_wire::sealed::SealedContent	all	-	new shape	open	-	-	Header and ciphertext; Rust is Inline(SealedFields) or Blob(PendingUpload)
+@byok-sdk/wire/sealed-payload	SealedContent	interface	wire	byok_wire::sealed::SealedContent	all	-	new shape	open	-	-	Header and ciphertext; Rust is Inline(SealedFields) or Blob(PendingUpload). A caller picks the form with SEALED_INLINE_MAX_PADDED_LENGTH.
 @byok-sdk/wire/sealed-payload	SealedContentHeaderV2	type	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire/sealed-payload	SealedContentHeaderV2Schema	const	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire/sealed-payload	SealedContentOpenFailure	type	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/sealed-payload	UnsignedMemberChainEntryV1	interface	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/sealed-payload	applyMemberChainEntries	function	wire	byok_wire::member::MemberChain::apply	all	-	new shape	open	-	-	Works on a state with only the head and last policies; no limit of 65,536 bytes per entry or 16,384 entries
-@byok-sdk/wire/sealed-payload	beginMemberKemRotation	function	wire	byok_wire::member::MemberKeys::begin_kem_rotation	all	-	new shape	open	-	-	Maps record text to record text; Rust changes MemberKeys
-@byok-sdk/wire/sealed-payload	computeClientPairingMac	function	wire	byok_wire::member::PairingVerification::client_mac	all	-	new shape	open	-	-	Function on raw secret bytes; no PairingVerification type
-@byok-sdk/wire/sealed-payload	computeDevicePairingMac	function	wire	byok_wire::member::PairingVerification::device_mac	all	-	new shape	open	-	-	Function on raw secret bytes with a separate deviceId; no PairingVerification type
-@byok-sdk/wire/sealed-payload	createMemberKeyBundle	function	wire	byok_wire::member::MemberKeys::bundle	all	-	new shape	open	-	-	Takes loose keys and an epoch; Rust makes it with MemberKeys.bundle()
-@byok-sdk/wire/sealed-payload	decodePairingVerificationSecret	function	wire	byok_wire::member::PairingVerification::from_input	all	-	new shape	open	-	-	Decodes only the 26 characters; Rust from_input also splits off the pairing code (TS parsePairingInput)
-@byok-sdk/wire/sealed-payload	deriveMemberId	function	wire	byok_wire::member::MemberId	all	-	new shape	open	-	-	Returns a string; no MemberId type (new checks 43 characters, of, as_str)
-@byok-sdk/wire/sealed-payload	deriveScopeKeyId	function	wire	byok_wire::sealed::ScopeKey::id	all	-	new shape	open	-	-	Function on raw bytes; no ScopeKey type with id()
-@byok-sdk/wire/sealed-payload	emptyMemberChainState	function	wire	byok_wire::member::MemberChain::empty	all	-	new shape	open	-	-	The state has only the head and last policies, no hash_at, scope_at or lost_reader_since; no MemberChain type
-@byok-sdk/wire/sealed-payload	encodePairingVerificationSecret	function	wire	byok_wire::member::PairingVerification::to_input	all	-	new shape	open	-	-	Encodes only the secret; Rust to_input also adds the pairing code (TS formatPairingInput)
-@byok-sdk/wire/sealed-payload	finishMemberKemRotation	function	wire	byok_wire::member::MemberKeys::finish_kem_rotation	all	-	new shape	open	-	-	Maps record text to text or undefined; Rust changes MemberKeys and has a Rotation error
-@byok-sdk/wire/sealed-payload	formatPairingInput	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/sealed-payload	generateMemberKeyRecord	function	wire	byok_wire::member::MemberKeys::generate	all	-	new shape	open	-	-	Returns record text; Rust returns MemberKeys, and to_record gives the text
-@byok-sdk/wire/sealed-payload	generatePairingVerificationSecret	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/sealed-payload	generateScopeKey	function	wire	byok_wire::sealed::ScopeKey::generate	all	-	new shape	open	-	-	Returns raw bytes; no ScopeKey type with id() and wrap()
+@byok-sdk/wire/sealed-payload	beginMemberKemRotation	function	wire	byok_wire::member::MemberKeys::begin_kem_rotation	all	-	new shape	done	packages/wire/src/__tests__/member-key-record.test.ts#beginMemberKemRotation	-	Same rule on the record text, because an opened key is not extractable
+@byok-sdk/wire/sealed-payload	deriveMemberId	function	wire	byok_wire::member::MemberId::of	all	-	new shape	done	packages/wire/src/sealed-payload/member-chain.ts#deriveMemberId	-	The id of a signing key. Asynchronous, because WebCrypto hashes.
+@byok-sdk/wire/sealed-payload	finishMemberKemRotation	function	wire	byok_wire::member::MemberKeys::finish_kem_rotation	all	-	new shape	done	packages/wire/src/__tests__/member-key-record.test.ts#finishMemberKemRotation	-	Same rule on the record text. Returns undefined for another epoch.
+@byok-sdk/wire/sealed-payload	generateMemberKeyRecord	function	wire	byok_wire::member::MemberKeys::to_record	all	-	new shape	done	packages/wire/src/__tests__/member-key-record.test.ts#generateMemberKeyRecord	-	The record of a new member. The text comes before the keys, because an opened key is not extractable.
 @byok-sdk/wire/sealed-payload	memberApprovalCode	function	wire	byok_wire::member::approval_code	all	-	new shape	done	packages/wire/src/sealed-payload/member-fingerprint.ts#memberApprovalCode	-	Same inputs (tenant, two signing keys), the same 50 digits in either order, and it refuses the same member twice
-@byok-sdk/wire/sealed-payload	memberChainEntryHash	function	wire	byok_wire::member::ChainEntry	all	-	new shape	open	-	-	Returns only the hash; Rust ChainEntry has tenant_id, seq, effect, text and from_json
-@byok-sdk/wire/sealed-payload	memberChainScopeRecipients	function	wire	byok_wire::member::MemberChain::recipients	all	-	new shape	open	-	-	Same rule, but a function on MemberChainState; no MemberChain type
-@byok-sdk/wire/sealed-payload	openMemberKeyRecord	function	wire	byok_wire::member::MemberKeys::from_record	all	-	new shape	open	-	-	Returns undefined on error, accepts a KEM key equal to the signing key (Rust refuses it), and MemberKeys has another shape
-@byok-sdk/wire/sealed-payload	openScopeKeyPackage	function	wire	byok_wire::sealed::ScopeKeyPackage::open	all	-	new shape	open	-	-	Opens a key package, but as a function on plain keys and strings; Rust takes ScopeEpoch, MemberId and typed keys.
+@byok-sdk/wire/sealed-payload	openMemberKeyRecord	function	wire	byok_wire::member::MemberKeys::from_record	all	-	new shape	done	packages/wire/src/__tests__/member-key-record.test.ts#openMemberKeyRecord	-	Gives MemberKeys, or undefined where Rust gives an error. A KEM key equal to the signing key fails at bundle() and not here.
+@byok-sdk/wire/sealed-payload	openScopeKeyPackage	function	wire	byok_wire::sealed::ScopeKeyPackage::open	all	-	new shape	done	packages/wire/src/__tests__/sealed-payload.test.ts#openScopeKeyPackage	-	Same checks in the same order, with the parse that from_json does. The failure is a value.
 @byok-sdk/wire/sealed-payload	openSealedContent	function	wire	byok_wire::sealed::Opener	all	-	new shape	open	-	-	One function call; Rust Opener holds binding, min_epoch, scope_id and verify and opens many.
-@byok-sdk/wire/sealed-payload	parseMemberKeyBundle	function	wire	byok_wire::member::MemberBundle::from_json	all	-	new shape	open	-	-	Same checks, but returns the plain MemberKeyBundleV1 or undefined, not a verified type
-@byok-sdk/wire/sealed-payload	parsePairingInput	function	wire	-	-	-	internal	-	-	-	-
+@byok-sdk/wire/sealed-payload	parseMemberBundle	function	wire	byok_wire::member::MemberBundle::from_json	all	-	new shape	done	packages/wire/src/sealed-payload/member-bundle.ts#parseMemberBundle	-	Same checks. Takes a parsed value and returns undefined where Rust gives MemberError.
 @byok-sdk/wire/sealed-payload	sealContent	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/sealed-payload	sealScopeKeyPackage	function	wire	byok_wire::sealed::ScopeKey::wrap	all	-	new shape	open	-	-	Takes raw key bytes, loose tenant, scope and epoch and a signing key; Rust ScopeKey.wrap(ScopeEpoch, KemRecipient, MemberKeys)
-@byok-sdk/wire/sealed-payload	signMemberChainEntry	function	wire	byok_wire::member::MemberChain::append	all	-	new shape	open	-	-	Signs an entry that the caller built; Rust append makes seq, prev and subject from a Change and returns the new chain
-@byok-sdk/wire/sealed-payload	verifyClientPairingMac	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/sealed-payload	verifyDevicePairingMac	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/sealed-payload	verifyMemberChainFromAnchor	function	wire	byok_wire::member::MemberChain::from_anchor	all	-	new shape	open	-	-	Returns state and anchorSeq as Rust does, but the state has no hash_at, scope_at or lost_reader_since, and no size limits
-@byok-sdk/wire/sealed-payload	verifyMemberKem	function	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/worker	CopyPiRuntimeAssetsOptions	interface	worker	-	-	-	TypeScript only	-	-	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/worker	CopySdkNativeAssetsOptions	interface	worker	-	-	-	TypeScript only	-	-	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/worker	ManagedRuntimeId	type	worker	-	-	-	internal	-	-	-	-
@@ -3919,15 +3906,12 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	struct	wire	byok_wire::hpke::P256PublicKey	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::hpke::Sealed	all	-	Rust only	-	-	-	#3609
 -	-	enum	wire	byok_wire::member::AnchorError	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::member::Anchored	all	-	Rust only	-	-	-	#3609
+-	-	struct	wire	byok_wire::member::Anchored	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::member::ChainError	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::member::ChainFailure	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::member::Change	all	-	Rust only	-	-	-	#3609
--	-	enum	wire	byok_wire::member::Effect	all	-	Rust only	-	-	-	#3609
--	-	struct	wire	byok_wire::member::KemKey	all	-	Rust only	-	-	-	#3609
+-	-	enum	wire	byok_wire::member::Effect	all	-	Rust only	-	-	-	The device keyring reads the op and the subject of an entry, which MemberChain verified
 -	-	constant	wire	byok_wire::member::MAX_CHAIN_ENTRIES	all	-	Rust only	-	-	-	#3609
 -	-	enum	wire	byok_wire::member::MemberError	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::member::ScopePolicy	all	-	Rust only	-	-	-	#3609
 -	-	struct	wire	byok_wire::member::http::ClientRelay	all	-	Rust only	-	-	-	#3609
 -	-	constant	wire	byok_wire::member::http::MAX_PUT_PACKAGES	all	-	Rust only	-	-	-	#3609
 -	-	constant	wire	byok_wire::member::http::MAX_READ_ENTRIES	all	-	Rust only	-	-	-	#3609
@@ -3957,15 +3941,12 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	enum	wire	byok_wire::provider_secret::ProvisioningError	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::provider_secret::ProvisioningHeader	all	-	Rust only	-	-	-	#3609
 -	-	struct	wire	byok_wire::provider_secret::ProvisioningRequest	all	-	Rust only	-	-	-	#3609
--	-	struct	wire	byok_wire::sealed::Binding	all	-	Rust only	-	-	-	#3609
 -	-	struct	wire	byok_wire::sealed::BlobSeal	all	-	Rust only	-	-	-	#3609
 -	-	enum	wire	byok_wire::sealed::IdentityValue	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::sealed::KemRecipient	all	-	Rust only	-	-	-	#3609
 -	-	enum	wire	byok_wire::sealed::OpenError	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::sealed::Opened	all	-	Rust only	-	-	-	#3609
 -	-	enum	wire	byok_wire::sealed::PackageError	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::sealed::PendingUpload	all	-	Rust only	-	-	-	#3609
--	-	struct	wire	byok_wire::sealed::ScopeEpoch	all	-	Rust only	-	-	-	#3609
 -	-	enum	wire	byok_wire::sealed::SealError	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::sealed::SealedBlob	all	-	Rust only	-	-	-	#3609
 -	-	enum	wire	byok_wire::sealed::SealedDirection	all	-	Rust only	-	-	-	#3609
@@ -4174,7 +4155,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	struct	wire	byok_wire::v9::sealed::PaddedLength	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::v9::sealed::SealedAgentMessage	all	-	Rust only	-	-	-	#3609
 -	-	struct	wire	byok_wire::v9::sealed::SealedCategories	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::v9::sealed::SealedChainHead	all	-	Rust only	-	-	-	#3609
 -	-	struct	wire	byok_wire::v9::sealed::SealedFields	all	-	Rust only	-	-	-	#3609
 -	-	struct	wire	byok_wire::v9::sealed::SealedInput	all	-	Rust only	-	-	-	#3609
 -	-	struct	wire	byok_wire::v9::sealed::SealedKeyId	all	-	Rust only	-	-	-	language

@@ -95,8 +95,10 @@ describe('device member resume (E2d-1)', () => {
     await web.approve(deviceId);
     const session = await resumed;
     expect(session?.member.deviceId).toBe(deviceId);
-    expect(session?.state.head).toEqual(web.head);
-    expect(session?.hashes).toEqual([expect.stringMatching(/^sha256:/u), web.head!.hash]);
+    expect(session?.chain.head).toEqual(web.head);
+    expect(session?.chain.hashAt(1)).toMatch(/^sha256:/u);
+    expect(session?.chain.hashAt(2)).toBe(web.head!.hash);
+    expect(session?.chain.hashAt(3)).toBeUndefined();
     expect(custody.entries.has('pairing-verification')).toBe(false);
   });
 
@@ -147,7 +149,7 @@ describe('device member resume (E2d-1)', () => {
     await until(() => logs.some((line) => line.startsWith('E2EE member request failed; retrying')));
     server.e2ee.holdPairingMacReads = undefined;
     held.release();
-    expect((await resumed)?.state.head).toEqual(web.head);
+    expect((await resumed)?.chain.head).toEqual(web.head);
     expect(server.e2ee.pairingMacReads).toBeGreaterThan(1);
   });
 
@@ -177,7 +179,7 @@ describe('device member resume (E2d-1)', () => {
     expect(custody.entries.has('pairing-verification')).toBe(true);
     await web.approve(deviceId);
     server.e2ee.refuseRegistrations = undefined;
-    expect((await resumed)?.state.head).toEqual(web.head);
+    expect((await resumed)?.chain.head).toEqual(web.head);
   });
 
   it('gives up and deletes pv at the typed device_not_registered 401', async () => {
@@ -223,7 +225,7 @@ describe('device member resume (E2d-1)', () => {
     while (server.e2ee.pairingMacReads < 2) await new Promise((resolve) => setTimeout(resolve, 5));
     expect(logs.join('\n')).toContain('does not verify');
     await web.relay(deviceId);
-    expect((await resumed)?.state.head).toEqual(web.head);
+    expect((await resumed)?.chain.head).toEqual(web.head);
   });
 
   it('fails closed when the chain lacks the add(device) the client confirmed', async () => {
@@ -247,7 +249,7 @@ describe('device member resume (E2d-1)', () => {
     const { server, deviceId, web, resume } = await device();
     await web.approve(deviceId);
     server.e2ee.failChainReads = 2;
-    expect((await resume())?.state.head).toEqual(web.head);
+    expect((await resume())?.chain.head).toEqual(web.head);
   });
 
   it('fails closed when the member keys no longer match the registered bundle (E2d-e8)', async () => {
@@ -282,8 +284,8 @@ describe('device member resume (E2d-1)', () => {
       const { web, resume, records, member } = await anchored();
       await web.append('scope-policy', { scopeId: 'scope-a', categories: ['task-input'], members: [web.member.memberId, member.memberId].sort() });
       const session = await resume();
-      expect(session?.state.scopes.get('scope-a')?.members).toContain(member.memberId);
-      expect(session?.hashes).toHaveLength(3);
+      expect(session?.chain.scope('scope-a')?.members).toContain(member.memberId);
+      expect(session?.chain.hashAt(3)).toBe(web.head!.hash);
       expect((await records.readState())?.head).toEqual(web.head);
     });
 
@@ -292,7 +294,7 @@ describe('device member resume (E2d-1)', () => {
       const anchorHead = web.head!;
       const members = [web.member.memberId, member.memberId].sort();
       await web.append('scope-policy', { scopeId: 'scope-a', categories: ['task-input'], members });
-      expect((await resume())?.state.head?.seq).toBe(3);
+      expect((await resume())?.chain.head?.seq).toBe(3);
       // The Host swaps entry 3 for another validly signed entry at the same seq.
       server.e2ee.chain.splice(2);
       web.head = anchorHead;
@@ -316,7 +318,7 @@ describe('device member resume (E2d-1)', () => {
       await until(() => logs.some((line) => line.startsWith('E2EE member request failed; retrying')));
       server.e2ee.holdChainReads = undefined;
       held.release();
-      expect((await resumed)?.state.head).toEqual(web.head);
+      expect((await resumed)?.chain.head).toEqual(web.head);
     });
 
     it('refuses a re-walk of a member chain longer than the cap (#861 M1)', async () => {
@@ -334,7 +336,7 @@ describe('device member resume (E2d-1)', () => {
       const left = server.e2ee.failChainReads;
       await until(() => server.e2ee.failChainReads < left - 1);
       server.e2ee.failChainReads = 0;
-      expect((await resumed)?.state.head).toEqual(web.head);
+      expect((await resumed)?.chain.head).toEqual(web.head);
       expect(logs.filter((line) => line.includes('HTTP 503'))).toHaveLength(1);
     });
 
@@ -351,7 +353,7 @@ describe('device member resume (E2d-1)', () => {
       const { web, records, custody, clock, resume, deviceId } = await anchored();
       const { tenantId } = (await records.readState())!;
       await records.savePending({ tenantId, deviceId, pv: web.verificationSecret, deadline: clock.now + PAIRING_VERIFICATION_TTL_MS });
-      expect((await resume())?.state.head).toEqual(web.head);
+      expect((await resume())?.chain.head).toEqual(web.head);
       expect(custody.entries.has('pairing-verification')).toBe(false);
     });
 

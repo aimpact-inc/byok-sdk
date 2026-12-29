@@ -1,12 +1,12 @@
 /// <reference lib="dom" />
 import { BrowserMember, MemberFailure, memberTransport, type BrowserTaskTemplate } from './browser-member';
-import { type MemberKeyBundleV1, parseMemberKeyBundle } from '@byok-sdk/wire/sealed-payload';
+import { type MemberBundle, parseMemberBundle } from '@byok-sdk/wire/sealed-payload';
 const input = (id: string) => document.getElementById(id) as HTMLInputElement;
 const output = (id: string, text: string) => { document.getElementById(id)!.textContent = text; };
 let member: BrowserMember | undefined;
-async function otherBundle(): Promise<MemberKeyBundleV1> {
+async function otherBundle(): Promise<MemberBundle> {
   try {
-    const bundle = await parseMemberKeyBundle(JSON.parse(input('other-bundle').value));
+    const bundle = await parseMemberBundle(JSON.parse(input('other-bundle').value));
     if (!bundle) throw new MemberFailure('public_bundle_invalid');
     return bundle;
   } catch { throw new MemberFailure('public_bundle_invalid'); }

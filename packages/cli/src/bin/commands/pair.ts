@@ -1,4 +1,4 @@
-import { encodePairingVerificationSecret, parsePairingInput } from '@byok-sdk/wire/sealed-payload';
+import { PairingVerification } from '@byok-sdk/wire/sealed-payload';
 import type { Daemon, DaemonConfig } from '@byok-sdk/device';
 import { createDaemon } from '../../lifecycle/create-daemon.js';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
@@ -26,9 +26,9 @@ export interface PairDeps {
  */
 export function readPairInput(input: string, e2ee: boolean): { readonly code: string; readonly verificationSecret?: string } {
   if (!e2ee) return { code: input };
-  const { pairingCode, pv } = parsePairingInput(input);
-  const verificationSecret = encodePairingVerificationSecret(pv);
-  pv.fill(0);
+  const { pairingCode, verification } = PairingVerification.fromInput(input);
+  const verificationSecret = verification.secretText();
+  verification.wipe();
   return { code: pairingCode, verificationSecret };
 }
 

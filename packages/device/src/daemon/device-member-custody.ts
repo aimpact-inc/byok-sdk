@@ -20,16 +20,16 @@
  */
 import {
   type MemberKeyBinding,
-  type MemberKeyBundleV1,
+  type MemberBundle,
   type MemberKeyStore,
   type MemberKeys,
+  PairingVerification,
   beginMemberKemRotation,
-  decodePairingVerificationSecret,
   deriveMemberId,
   finishMemberKemRotation,
   generateMemberKeyRecord,
   openMemberKeyRecord,
-  parseMemberKeyBundle,
+  parseMemberBundle,
 } from '@byok-sdk/wire/sealed-payload';
 import { DeviceCredentialStoreError, OS_CREDENTIAL_ENTRY_MAX_BYTES, OsCredentialEntry, type OsCredentialEntryOptions } from './device-credential-store.js';
 import { DeviceMemberCustodyError } from './device-member-custody-error.js';
@@ -176,11 +176,11 @@ export interface DeviceMemberState {
   readonly tenantId: string;
   readonly deviceId: string;
   /** The bundle the device registered, byte for byte as the approver signed it. */
-  readonly member: MemberKeyBundleV1;
+  readonly member: MemberBundle;
   /** Set together at pairing step 5. */
   readonly anchor?: {
     /** The approver's signing key, pinned by the client pairing MAC. */
-    readonly approverSigningPublicJwk: MemberKeyBundleV1['signingPublicJwk'];
+    readonly approverSigningPublicJwk: MemberBundle['signingPublicJwk'];
     /** The `add(device)` entry the approver signed. */
     readonly entry: MemberChainPoint;
   };
@@ -222,12 +222,12 @@ async function parseState(text: string): Promise<DeviceMemberState | undefined> 
   if (!isRecord(value) || value.v !== 1 || !hasExactly(value, ['v', 'tenantId', 'deviceId', 'member'], ['anchor', 'head'])) return undefined;
   const { tenantId, deviceId, anchor, head } = value;
   if (!isNonEmptyString(tenantId) || !isNonEmptyString(deviceId)) return undefined;
-  const member = await parseMemberKeyBundle(value.member);
+  const member = await parseMemberBundle(value.member);
   if (member === undefined || member.deviceId !== deviceId) return undefined;
   if ((anchor === undefined) !== (head === undefined)) return undefined;
   if (anchor === undefined) return { tenantId, deviceId, member };
   if (!isRecord(anchor) || !hasExactly(anchor, ['approverSigningPublicJwk', 'entry']) || !isChainPoint(anchor.entry) || !isChainPoint(head)) return undefined;
-  const approverSigningPublicJwk = anchor.approverSigningPublicJwk as MemberKeyBundleV1['signingPublicJwk'];
+  const approverSigningPublicJwk = anchor.approverSigningPublicJwk as MemberBundle['signingPublicJwk'];
   try {
     await deriveMemberId(approverSigningPublicJwk);
   } catch {
@@ -243,7 +243,7 @@ function parsePending(text: string): PendingPairingVerification | undefined {
   const { tenantId, deviceId, pv, deadline } = value;
   if (!isNonEmptyString(tenantId) || !isNonEmptyString(deviceId) || typeof pv !== 'string' || !Number.isSafeInteger(deadline)) return undefined;
   try {
-    decodePairingVerificationSecret(pv).fill(0);
+    PairingVerification.fromSecretText(pv).wipe();
   } catch {
     return undefined;
   }

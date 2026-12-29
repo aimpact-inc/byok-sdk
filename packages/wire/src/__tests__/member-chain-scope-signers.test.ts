@@ -6,16 +6,16 @@
 import { describe, expect, it } from 'vitest';
 
 import type { JsonObject } from '../attestation';
-import { createMemberKeyBundle, type MemberKeyBundleV1 } from '../sealed-payload/member-bundle';
+import { createMemberBundle, type MemberBundle } from '../sealed-payload/member-bundle';
 import { memberChainEntryHash, signMemberChainEntry, type MemberChainEntryV1, type MemberChainOp } from '../sealed-payload/member-chain';
-import { applyMemberChainEntries, emptyMemberChainState, type MemberChainState } from '../sealed-payload/member-chain-walk';
+import { MemberChain } from '../sealed-payload/member-chain-walk';
 import type { P256PublicJwk } from '../sealed-payload/primitives';
 import type { WebCryptoKey } from '../webcrypto';
 
 const TENANT = 'tenant-1';
 
 interface Member {
-  readonly bundle: MemberKeyBundleV1;
+  readonly bundle: MemberBundle;
   readonly signingPrivateKey: WebCryptoKey;
 }
 
@@ -31,7 +31,7 @@ async function p256Pair(use: 'sign' | 'kem'): Promise<{ publicJwk: P256PublicJwk
 
 async function newMember(deviceId?: string): Promise<Member> {
   const signing = await p256Pair('sign');
-  const bundle = await createMemberKeyBundle({
+  const bundle = await createMemberBundle({
     signingPublicJwk: signing.publicJwk,
     signingPrivateKey: signing.privateKey,
     kemPublicJwk: (await p256Pair('kem')).publicJwk,
@@ -41,12 +41,12 @@ async function newMember(deviceId?: string): Promise<Member> {
   return { bundle, signingPrivateKey: signing.privateKey };
 }
 
-function bundleJson(bundle: MemberKeyBundleV1): JsonObject {
+function bundleJson(bundle: MemberBundle): JsonObject {
   return JSON.parse(JSON.stringify(bundle)) as JsonObject;
 }
 
 /** Sign the entry that follows `state`'s head. */
-async function next(state: MemberChainState, signer: Member, op: MemberChainOp, subject: JsonObject): Promise<MemberChainEntryV1> {
+async function next(state: MemberChain, signer: Member, op: MemberChainOp, subject: JsonObject): Promise<MemberChainEntryV1> {
   return signMemberChainEntry(
     {
       v: 1,
@@ -61,14 +61,14 @@ async function next(state: MemberChainState, signer: Member, op: MemberChainOp, 
   );
 }
 
-async function applied(state: MemberChainState, entry: MemberChainEntryV1): Promise<MemberChainState> {
-  const result = await applyMemberChainEntries(state, [entry]);
+async function applied(state: MemberChain, entry: MemberChainEntryV1): Promise<MemberChain> {
+  const result = await state.apply([entry]);
   if (!result.ok) throw new Error(`entry ${entry.seq} (${entry.op}) was refused: ${result.reason}`);
-  return result.state;
+  return result.chain;
 }
 
-async function outcome(state: MemberChainState, signer: Member, op: MemberChainOp, subject: JsonObject) {
-  const result = await applyMemberChainEntries(state, [await next(state, signer, op, subject)]);
+async function outcome(state: MemberChain, signer: Member, op: MemberChainOp, subject: JsonObject) {
+  const result = await state.apply([await next(state, signer, op, subject)]);
   return result.ok ? 'ok' : result.reason;
 }
 
@@ -80,7 +80,7 @@ async function tenant() {
   const client = await newMember();
   const deviceA = await newMember('device-a');
   const deviceB = await newMember('device-b');
-  let state = await applied(emptyMemberChainState(TENANT), await next(emptyMemberChainState(TENANT), client, 'add', { member: bundleJson(client.bundle) }));
+  let state = await applied(MemberChain.empty(TENANT), await next(MemberChain.empty(TENANT), client, 'add', { member: bundleJson(client.bundle) }));
   for (const device of [deviceA, deviceB]) state = await applied(state, await next(state, client, 'add', { member: bundleJson(device.bundle) }));
   state = await applied(state, await next(state, deviceA, 'scope-policy', policy('scope-a', ids(client, deviceA))));
   state = await applied(state, await next(state, deviceB, 'scope-policy', policy('scope-b', ids(client, deviceB))));
@@ -94,9 +94,9 @@ describe('scope signers (§50f A)', () => {
     expect(await outcome(state, deviceB, 'scope-policy', policy('scope-a', ids(client, deviceA, deviceB)))).toBe('member_chain_signer_invalid');
     expect(await outcome(state, deviceB, 'scope-policy', policy('scope-a', ids(deviceB)))).toBe('member_chain_signer_invalid');
     expect(await outcome(state, deviceB, 'shred', { scopeId: 'scope-a' })).toBe('member_chain_signer_invalid');
-    const result = await applyMemberChainEntries(state, [await next(state, deviceB, 'shred', { scopeId: 'scope-a' })]);
+    const result = await state.apply([await next(state, deviceB, 'shred', { scopeId: 'scope-a' })]);
     expect(result).toEqual({ ok: false, reason: 'member_chain_signer_invalid', index: 0 });
-    expect(state.scopes.get('scope-a')?.members).toEqual(ids(client, deviceA));
+    expect(state.scope('scope-a')?.members).toEqual(ids(client, deviceA));
   });
 
   it('accepts a scope-policy and a shred from a member in the current policy', async () => {
@@ -129,7 +129,7 @@ describe('scope signers (§50f A)', () => {
     const { client, deviceA, state } = await tenant();
     const removed = await applied(state, await next(state, client, 'remove', { memberId: deviceA.bundle.memberId }));
     // scope-a still lists deviceA, but deviceA is no longer a current member.
-    expect(removed.scopes.get('scope-a')?.members).toContain(deviceA.bundle.memberId);
+    expect(removed.scope('scope-a')?.members).toContain(deviceA.bundle.memberId);
     expect(await outcome(removed, deviceA, 'shred', { scopeId: 'scope-a' })).toBe('member_chain_signer_invalid');
     expect(await outcome(removed, client, 'shred', { scopeId: 'scope-a' })).toBe('ok');
   });

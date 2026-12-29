@@ -101,10 +101,15 @@ const MemberChainEntryV1Schema = z
   .strictObject({ ...unsignedEntryShape, sig: base64UrlBytes(64) })
   .superRefine(firstEntryHasNoPrev);
 
+declare const memberId: unique symbol;
+
+/** The name of a member, which its signing key gives. Only {@link deriveMemberId} and a verified bundle make one. */
+export type MemberId = string & { readonly [memberId]: true };
+
 /** The member id of a signing public key. The key must be a point on P-256. */
-export async function deriveMemberId(signingPublicJwk: P256PublicJwk): Promise<string> {
+export async function deriveMemberId(signingPublicJwk: P256PublicJwk): Promise<MemberId> {
   const raw = await p256PublicKeyBytes(signingPublicJwk);
-  return encodeBase64Url(await sha256(concat(utf8(MEMBER_ID_DOMAIN), raw)));
+  return encodeBase64Url(await sha256(concat(utf8(MEMBER_ID_DOMAIN), raw))) as MemberId;
 }
 
 function parseUnsignedEntry(entry: UnsignedMemberChainEntryV1): UnsignedMemberChainEntryV1 {

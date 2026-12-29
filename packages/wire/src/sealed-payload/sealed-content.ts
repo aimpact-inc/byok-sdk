@@ -59,9 +59,9 @@ import {
 import {
   SCOPE_KEY_ID_PATTERN,
   SEALED_SALT_BYTES,
-  deriveScopeKeyId,
   deriveSealedContentKey,
   deriveSealedMacKey,
+  type ScopeKey,
 } from './scope-key.js';
 import { canonicalizeSealedJson } from './sealed-json.js';
 
@@ -365,7 +365,7 @@ function parseCanonicalPlaintext(content: Uint8Array): { readonly value: JsonObj
  * || "\n" || family || "\n" || canonicalJson(identity) || "\n" || plaintext))`.
  * No field before the plaintext can hold a raw `\n`, so the input splits one way.
  */
-async function contentMacOf(scopeKey: Uint8Array, category: SealedCategory, binding: ParsedBinding, plaintextText: string): Promise<string> {
+async function contentMacOf(scopeKey: ScopeKey, category: SealedCategory, binding: ParsedBinding, plaintextText: string): Promise<string> {
   const macKey = await deriveSealedMacKey(scopeKey);
   try {
     const input = `${CONTENT_MAC_PREFIX}${category}\n${binding.family}\n${canonicalizeJson(binding.identity)}\n${plaintextText}`;
@@ -377,7 +377,7 @@ async function contentMacOf(scopeKey: Uint8Array, category: SealedCategory, bind
 
 /** The content MAC of one plaintext under one scope key (§9.1). */
 export async function sealedContentMac(input: {
-  readonly scopeKey: Uint8Array;
+  readonly scopeKey: ScopeKey;
   readonly category: SealedCategory;
   readonly binding: SealedBinding;
   readonly plaintext: JsonObject;
@@ -403,7 +403,7 @@ export async function aesGcm(
 }
 
 export interface SealContentInput {
-  readonly scopeKey: Uint8Array;
+  readonly scopeKey: ScopeKey;
   readonly scope: { readonly id: string; readonly epoch: number };
   /** The member chain head the sender verified before sealing. */
   readonly chainHead: { readonly seq: number; readonly hash: string };
@@ -462,7 +462,7 @@ export async function sealContentWithRandomness(input: SealContentInput, randomn
     v: SEALED_CONTENT_VERSION,
     suite: SEALED_CONTENT_SUITE,
     category: input.category,
-    scope: { id: input.scope.id, epoch: input.scope.epoch, keyId: await deriveScopeKeyId(input.scopeKey) },
+    scope: { id: input.scope.id, epoch: input.scope.epoch, keyId: await input.scopeKey.id() },
     chainHead: { seq: input.chainHead.seq, hash: input.chainHead.hash },
     sender: await deriveMemberId(input.sender.signingPublicJwk),
     salt: encodeBase64Url(salt),
@@ -520,7 +520,7 @@ export interface OpenSealedContentInput {
    * The scope key the receiver holds for `header.scope`, or `undefined` when it
    * holds none. It is asked for only after the signature verified.
    */
-  readonly scopeKey: () => Promise<Uint8Array | undefined>;
+  readonly scopeKey: () => Promise<ScopeKey | undefined>;
   /** Partly written by the Host (`sealing.categories`, `notAfter`), so it is untrusted too. */
   readonly binding: SealedBinding;
   /** From the task's `sealing`, which the Host writes. Untrusted. */
@@ -576,7 +576,7 @@ export async function openSealedContent(input: OpenSealedContentInput): Promise<
   const aad = aadBytes(header, binding);
   if (!(await isSignedBy(input.senderSigningPublicJwk, header, aad, input.ciphertext))) return failure('sealed_open_failed');
   const scopeKey = await input.scopeKey();
-  if (scopeKey === undefined || (await deriveScopeKeyId(scopeKey)) !== header.scope.keyId) return failure('sealed_key_unavailable');
+  if (scopeKey === undefined || (await scopeKey.id()) !== header.scope.keyId) return failure('sealed_key_unavailable');
   if (input.ciphertext.byteLength !== header.paddedLength + AEAD_TAG_BYTES) return failure('sealed_open_failed');
 
   const contentKey = await deriveSealedContentKey(scopeKey, decodeBase64Url(header.salt, 'salt'));

@@ -4,6 +4,8 @@
  * that return typed failures instead of throwing for hostile input. The byte
  * rules themselves are pinned by `sealed-payload-vectors.test.ts`.
  */
+import { inspect } from 'node:util';
+
 import { describe, expect, it } from 'vitest';
 
 import { canonicalizeJsonBytes } from '../attestation';
@@ -17,11 +19,10 @@ import {
 } from '../sealed-payload/member-chain';
 import { concat, ecdsaSign, encodeBase64Url, p256PublicKeyBytes, sha256, utf8, type P256PublicJwk } from '../sealed-payload/primitives';
 import {
-  deriveScopeKeyId,
   deriveSealedContentKey,
-  generateScopeKey,
+  ScopeKey,
   openScopeKeyPackage,
-  sealScopeKeyPackage,
+  scopeKeyFromBytes,
   type ScopeKeyPackage,
 } from '../sealed-payload/scope-key';
 import {
@@ -70,7 +71,7 @@ const TEMPLATE_BINDING: SealedBinding = {
 };
 
 const SEALING = { scopeId: 'scope-1', epoch: 1 } as const;
-const SCOPE_KEY = new Uint8Array(32).fill(3);
+const SCOPE_KEY = scopeKeyFromBytes(new Uint8Array(32).fill(3));
 const SENDER = await p256Pair('sign');
 /** What the receiver of a {@link sealInput} content holds. */
 const OPEN = {
@@ -190,7 +191,7 @@ describe('sealContent', () => {
     await expectInvalid(sealContent(sealInput({ plaintext: revoked.proxy as never })));
     await expectInvalid(sealContent(sealInput({ maxContentLength: 4 })));
     await expectInvalid(sealContent(sealInput({ maxContentLength: -1 })));
-    await expectInvalid(sealContent(sealInput({ scopeKey: new Uint8Array(16) })));
+    expect(() => scopeKeyFromBytes(new Uint8Array(16))).toThrow(expect.objectContaining({ code: 'sealed_secret_invalid' }));
     const { publicJwk, privateKey } = await p256Pair('sign');
     await expectInvalid(sealContent(sealInput({ sender: { signingPublicJwk: OFF_CURVE_JWK, signingPrivateKey: SENDER.privateKey } })));
     await expectInvalid(sealContent(sealInput({ sender: { signingPublicJwk: publicJwk, signingPrivateKey: SENDER.privateKey } })));
@@ -300,32 +301,30 @@ async function packageParties(kemEpoch: number) {
   const senderSigning = await p256Pair('sign');
   const recipientKem = await p256Pair('kem');
   const recipientId = await deriveMemberId((await p256Pair('sign')).publicJwk);
-  const scopeKey = generateScopeKey();
-  const pkg = await sealScopeKeyPackage({
-    scopeKey,
-    tenantId: 'tenant-1',
-    scopeId: 'scope-1',
-    epoch: 1,
-    recipient: { memberId: recipientId, kemPublicJwk: recipientKem.publicJwk, kemEpoch },
-    sender: { signingPublicJwk: senderSigning.publicJwk, signingPrivateKey: senderSigning.privateKey },
-  });
+  const keyBytes = crypto.getRandomValues(new Uint8Array(32));
+  const wrap = (key: ScopeKey) => key.wrap(
+    { tenantId: 'tenant-1', scopeId: 'scope-1', epoch: 1 },
+    { memberId: recipientId, kemPublicJwk: recipientKem.publicJwk, kemEpoch },
+    { signingPublicJwk: senderSigning.publicJwk, signingPrivateKey: senderSigning.privateKey },
+  );
+  const pkg = await wrap(scopeKeyFromBytes(keyBytes));
   const open = (candidate: unknown, openerKemEpoch: number) => openScopeKeyPackage({
     package: candidate,
     expected: { tenantId: 'tenant-1', scopeId: 'scope-1', epoch: 1 },
     recipient: { memberId: recipientId, kemPublicJwk: recipientKem.publicJwk, kemPrivateKey: recipientKem.privateKey, kemEpoch: openerKemEpoch },
     senderSigningPublicJwk: senderSigning.publicJwk,
   });
-  return { senderSigning, recipientKem, recipientId, scopeKey, pkg, open };
+  return { senderSigning, recipientKem, recipientId, keyBytes, wrap, pkg, open };
 }
 
 /** A version 1 package as members sealed it before #654 E5b-2: v1 info, v1 AAD and the v1 signing prefix, and no KEM epoch. */
-async function sealV1Package({ senderSigning, recipientKem, recipientId, scopeKey }: Awaited<ReturnType<typeof packageParties>>): Promise<Omit<ScopeKeyPackage, 'v' | 'recipientKemEpoch'> & { v: 1 }> {
+async function sealV1Package({ senderSigning, recipientKem, recipientId, keyBytes }: Awaited<ReturnType<typeof packageParties>>): Promise<Omit<ScopeKeyPackage, 'v' | 'recipientKemEpoch'> & { v: 1 }> {
   const identity = {
     v: 1 as const,
     tenantId: 'tenant-1',
     scopeId: 'scope-1',
     epoch: 1,
-    keyId: await deriveScopeKeyId(scopeKey),
+    keyId: await scopeKeyFromBytes(keyBytes).id(),
     recipient: recipientId,
     sender: await deriveMemberId(senderSigning.publicJwk),
   };
@@ -333,7 +332,7 @@ async function sealV1Package({ senderSigning, recipientKem, recipientId, scopeKe
     recipientPublicKey: await p256PublicKeyBytes(recipientKem.publicJwk),
     info: utf8('byok-sdk.scope-key.v1'),
     aad: canonicalizeJsonBytes(identity),
-    plaintext: scopeKey,
+    plaintext: keyBytes,
   });
   const unsigned = { ...identity, enc: encodeBase64Url(enc), ciphertext: encodeBase64Url(ciphertext) };
   const signingInput = concat(utf8('byok-scope-key-package-v1\n'), canonicalizeJsonBytes(unsigned));
@@ -345,22 +344,19 @@ describe('scope key packages', () => {
     const senderSigning = await p256Pair('sign');
     const recipientKem = await p256Pair('kem');
     const recipientId = await deriveMemberId((await p256Pair('sign')).publicJwk);
-    const scopeKey = generateScopeKey();
-    const pkg = await sealScopeKeyPackage({
-      scopeKey,
-      tenantId: 'tenant-1',
-      scopeId: 'scope-1',
-      epoch: 1,
-      recipient: { memberId: recipientId, kemPublicJwk: recipientKem.publicJwk, kemEpoch: 1 },
-      sender: { signingPublicJwk: senderSigning.publicJwk, signingPrivateKey: senderSigning.privateKey },
-    });
+    const scopeKey = ScopeKey.generate();
+    const pkg = await scopeKey.wrap(
+      { tenantId: 'tenant-1', scopeId: 'scope-1', epoch: 1 },
+      { memberId: recipientId, kemPublicJwk: recipientKem.publicJwk, kemEpoch: 1 },
+      { signingPublicJwk: senderSigning.publicJwk, signingPrivateKey: senderSigning.privateKey },
+    );
     const opened = await openScopeKeyPackage({
       package: pkg,
       expected: { tenantId: 'tenant-1', scopeId: 'scope-1', epoch: 1 },
       recipient: { memberId: recipientId, kemPublicJwk: recipientKem.publicJwk, kemPrivateKey: recipientKem.privateKey, kemEpoch: 1 },
       senderSigningPublicJwk: senderSigning.publicJwk,
     });
-    expect(opened.ok && Array.from(opened.scopeKey)).toEqual(Array.from(scopeKey));
+    expect(opened.ok && await opened.scopeKey.id()).toBe(await scopeKey.id());
     expect(await openScopeKeyPackage({
       package: { ...pkg, extra: 1 },
       expected: { tenantId: 'tenant-1', scopeId: 'scope-1', epoch: 1 },
@@ -397,34 +393,79 @@ describe('scope key packages', () => {
   it('rejects package input that has no v1 meaning before it seals anything', async () => {
     const senderSigning = await p256Pair('sign');
     const recipientKem = await p256Pair('kem');
-    const base = {
-      scopeKey: generateScopeKey(),
-      tenantId: 'tenant-1',
-      scopeId: 'scope-1',
-      epoch: 1,
-      recipient: { memberId: 'M'.repeat(43), kemPublicJwk: recipientKem.publicJwk, kemEpoch: 1 },
-      sender: { signingPublicJwk: senderSigning.publicJwk, signingPrivateKey: senderSigning.privateKey },
-    };
-    await expectInvalid(sealScopeKeyPackage({ ...base, epoch: 0 }));
-    await expectInvalid(sealScopeKeyPackage({ ...base, tenantId: '' }));
-    await expectInvalid(sealScopeKeyPackage({ ...base, scopeKey: new Uint8Array(31) }));
-    await expectInvalid(sealScopeKeyPackage({ ...base, recipient: { ...base.recipient, memberId: 'short' } }));
-    await expectInvalid(sealScopeKeyPackage({ ...base, recipient: { ...base.recipient, kemPublicJwk: OFF_CURVE_JWK } }));
-    await expectInvalid(sealScopeKeyPackage({ ...base, recipient: { ...base.recipient, kemEpoch: 0 } }));
+    const key = ScopeKey.generate();
+    const scope = { tenantId: 'tenant-1', scopeId: 'scope-1', epoch: 1 };
+    const recipient = { memberId: 'M'.repeat(43), kemPublicJwk: recipientKem.publicJwk, kemEpoch: 1 };
+    const sender = { signingPublicJwk: senderSigning.publicJwk, signingPrivateKey: senderSigning.privateKey };
+    await expectInvalid(key.wrap({ ...scope, epoch: 0 }, recipient, sender));
+    await expectInvalid(key.wrap({ ...scope, tenantId: '' }, recipient, sender));
+    await expectInvalid(key.wrap(scope, { ...recipient, memberId: 'short' }, sender));
+    await expectInvalid(key.wrap(scope, { ...recipient, kemPublicJwk: OFF_CURVE_JWK }, sender));
+    await expectInvalid(key.wrap(scope, { ...recipient, kemEpoch: 0 }, sender));
   });
 
   it('refuses a signing private key that does not pair with the sender public key', async () => {
     const senderSigning = await p256Pair('sign');
     const recipientKem = await p256Pair('kem');
-    const base = {
-      scopeKey: generateScopeKey(),
-      tenantId: 'tenant-1',
-      scopeId: 'scope-1',
-      epoch: 1,
-      recipient: { memberId: 'M'.repeat(43), kemPublicJwk: recipientKem.publicJwk, kemEpoch: 1 },
-    };
+    const key = ScopeKey.generate();
+    const scope = { tenantId: 'tenant-1', scopeId: 'scope-1', epoch: 1 };
+    const recipient = { memberId: 'M'.repeat(43), kemPublicJwk: recipientKem.publicJwk, kemEpoch: 1 };
     const otherPrivateKey = (await p256Pair('sign')).privateKey;
-    await expectInvalid(sealScopeKeyPackage({ ...base, sender: { signingPublicJwk: senderSigning.publicJwk, signingPrivateKey: otherPrivateKey } }));
-    await expectInvalid(sealScopeKeyPackage({ ...base, sender: { signingPublicJwk: senderSigning.publicJwk, signingPrivateKey: recipientKem.privateKey } }));
+    await expectInvalid(key.wrap(scope, recipient, { signingPublicJwk: senderSigning.publicJwk, signingPrivateKey: otherPrivateKey }));
+    await expectInvalid(key.wrap(scope, recipient, { signingPublicJwk: senderSigning.publicJwk, signingPrivateKey: recipientKem.privateKey }));
+  });
+});
+
+describe('scope key custody', () => {
+  it('prints nothing, and a copy outlives the wipe of its original', async () => {
+    const key = scopeKeyFromBytes(new Uint8Array(32).fill(7));
+    const id = await key.id();
+    expect(JSON.stringify(key)).toBe('{}');
+    expect(inspect(key, { showHidden: true })).not.toContain('Uint8Array');
+    const copy = key.copy();
+    key.wipe();
+    await expectInvalid(key.id());
+    expect(() => key.copy()).toThrow(expect.objectContaining({ code: 'sealed_secret_invalid' }));
+    // A wiped key must not seal: a key of zeros is known to everybody.
+    await expectInvalid(sealContent(sealInput({ scopeKey: key })));
+    expect(await copy.id()).toBe(id);
+  });
+
+  it('refuses the result of a call that a wipe overtakes', async () => {
+    for (const call of [
+      (key: ScopeKey) => key.id(),
+      (key: ScopeKey) => deriveSealedContentKey(key, new Uint8Array(32)),
+      (key: ScopeKey) => sealContent(sealInput({ scopeKey: key })),
+    ]) {
+      const key = ScopeKey.generate();
+      const running = call(key);
+      key.wipe();
+      await expectInvalid(running);
+    }
+  });
+
+  it('never wraps a key of zeros, whenever the wipe comes', async () => {
+    const { wrap, open } = await packageParties(1);
+    const outcomes = await Promise.all(Array.from({ length: 60 }, async (_, turns) => {
+      const key = ScopeKey.generate();
+      const id = await key.id();
+      const running = wrap(key).then((pkg) => ({ pkg }), (error: unknown) => ({ error }));
+      for (let turn = 0; turn < turns; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+      key.wipe();
+      const outcome = await running;
+      if ('error' in outcome) return (outcome.error as ByokCoreError).code;
+      const opened = await open(outcome.pkg, 1);
+      return opened.ok && await opened.scopeKey.id() === id;
+    }));
+    expect(outcomes[0]).toBe('sealed_secret_invalid');
+    expect(outcomes.filter((outcome) => outcome !== true && outcome !== 'sealed_secret_invalid')).toEqual([]);
+  });
+
+  it('copies the bytes of a Node Buffer', async () => {
+    const key = scopeKeyFromBytes(Buffer.alloc(32, 7));
+    const id = await key.id();
+    const copy = key.copy();
+    key.wipe();
+    expect(await copy.id()).toBe(id);
   });
 });

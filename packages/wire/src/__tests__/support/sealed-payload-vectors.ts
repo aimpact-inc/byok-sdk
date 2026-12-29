@@ -20,9 +20,10 @@ import {
 } from '../../sealed-payload/member-chain';
 import type { P256PublicJwk } from '../../sealed-payload/primitives';
 import {
-  deriveScopeKeyId,
   deriveSealedContentKey,
   deriveSealedMacKey,
+  scopeKeyFromBytes,
+  ScopeKey,
   openScopeKeyPackage,
   type ScopeKeyPackage,
   type ScopeKeyPackageOpenResult,
@@ -306,7 +307,7 @@ interface Rejection {
   readonly binding?: SealedBinding;
   readonly sealing?: SealedScopePolicy;
   readonly ciphertext?: Uint8Array;
-  readonly scopeKey?: Uint8Array;
+  readonly scopeKey?: ScopeKey;
   readonly maxContentLength?: number;
   readonly expect: SealedContentOpenFailure;
 }
@@ -415,7 +416,7 @@ function sealingRejections(sealing: SealedScopePolicy): Rejection[] {
   ];
 }
 
-function ciphertextRejections(ciphertext: Uint8Array, scopeKey: Uint8Array, contentLength: number): Rejection[] {
+function ciphertextRejections(ciphertext: Uint8Array, otherKey: ScopeKey, contentLength: number): Rejection[] {
   const failed = (label: string, value: Partial<Rejection>): Rejection => ({ label, ...value, expect: 'sealed_open_failed' });
   const appended = new Uint8Array(ciphertext.byteLength + 1);
   appended.set(ciphertext);
@@ -425,7 +426,7 @@ function ciphertextRejections(ciphertext: Uint8Array, scopeKey: Uint8Array, cont
     failed('ciphertext truncated', { ciphertext: ciphertext.subarray(0, ciphertext.byteLength - 1) }),
     failed('ciphertext extended', { ciphertext: appended }),
     failed('content limit', { maxContentLength: contentLength - 1 }),
-    { label: 'other scope key', scopeKey: flipByte(scopeKey, 0), expect: 'sealed_key_unavailable' },
+    { label: 'other scope key', scopeKey: otherKey, expect: 'sealed_key_unavailable' },
   ];
 }
 
@@ -463,9 +464,14 @@ function checkNumbers(vectors: SealedPayloadVectors): void {
   }
 }
 
-async function checkScopeKey(vectors: SealedPayloadVectors): Promise<Uint8Array> {
-  const scopeKey = fromHex(vectors.scopeKey.key);
-  expectEqual('keyId', await deriveScopeKeyId(scopeKey), vectors.scopeKey.keyId);
+/** The vector key with one bit flipped. */
+function otherScopeKey(vectors: SealedPayloadVectors): ScopeKey {
+  return scopeKeyFromBytes(flipByte(fromHex(vectors.scopeKey.key), 0));
+}
+
+async function checkScopeKey(vectors: SealedPayloadVectors): Promise<ScopeKey> {
+  const scopeKey = scopeKeyFromBytes(fromHex(vectors.scopeKey.key));
+  expectEqual('keyId', await scopeKey.id(), vectors.scopeKey.keyId);
   expectEqual('mac key', toHex(await deriveSealedMacKey(scopeKey)), vectors.scopeKey.macKey);
   for (const entry of vectors.scopeKey.contentKeys) {
     expectEqual(`content key ${entry.salt}`, toHex(await deriveSealedContentKey(scopeKey, fromHex(entry.salt))), entry.contentKey);
@@ -503,7 +509,7 @@ async function checkSignature(label: string, base: OpenSealedContentInput, vecto
   return cases.length + 1;
 }
 
-async function checkSealed(vectors: SealedPayloadVectors, contents: SealedContentVectors, scopeKey: Uint8Array): Promise<number> {
+async function checkSealed(vectors: SealedPayloadVectors, contents: SealedContentVectors, scopeKey: ScopeKey): Promise<number> {
   let rejections = 0;
   for (const vector of contents.sealed) {
     const label = `sealed ${vector.name}`;
@@ -560,7 +566,7 @@ async function checkSealed(vectors: SealedPayloadVectors, contents: SealedConten
       ...headerRejections(vector.header, vector.binding, other.memberId),
       ...bindingRejections(vector.category, vector.binding),
       ...sealingRejections(vector.sealing),
-      ...ciphertextRejections(sealed.ciphertext, scopeKey, contentLength),
+      ...ciphertextRejections(sealed.ciphertext, otherScopeKey(vectors), contentLength),
     ]) {
       const { scopeKey: otherKey } = rejection;
       const input: OpenSealedContentInput = {
@@ -597,7 +603,7 @@ async function expectBlobOpenFailure(label: string, input: OpenSealedBlobInput, 
 }
 
 /** A frame with one defect, encrypted under the right blob AAD, so only the frame check can refuse it. */
-async function craftedBlobCiphertext(scopeKey: Uint8Array, vector: BlobVector, outer: SealedVector, frame: Uint8Array): Promise<Uint8Array> {
+async function craftedBlobCiphertext(scopeKey: ScopeKey, vector: BlobVector, outer: SealedVector, frame: Uint8Array): Promise<Uint8Array> {
   const key = await crypto.subtle.importKey('raw', new Uint8Array(await deriveSealedContentKey(scopeKey, fromHex(vector.salt))), 'AES-GCM', false, ['encrypt']);
   const aad = new Uint8Array(sealedBlobAad(outer.header, outer.binding, frame.byteLength, vector.fieldPath));
   return new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: fromHex(vector.nonce), additionalData: aad }, key, new Uint8Array(frame)));
@@ -647,12 +653,12 @@ interface BlobRejection {
   readonly fieldPath?: string;
   readonly params?: unknown;
   readonly ciphertext?: Uint8Array;
-  readonly scopeKey?: Uint8Array;
+  readonly scopeKey?: ScopeKey;
   readonly maxContentLength?: number;
   readonly expect: SealedContentOpenFailure;
 }
 
-async function checkBlobs(vectors: SealedPayloadVectors, contents: SealedContentVectors, scopeKey: Uint8Array): Promise<number> {
+async function checkBlobs(vectors: SealedPayloadVectors, contents: SealedContentVectors, scopeKey: ScopeKey): Promise<number> {
   let rejections = 0;
   for (const vector of contents.blobs) {
     const label = `blob ${vector.name}`;
@@ -703,7 +709,7 @@ async function checkBlobs(vectors: SealedPayloadVectors, contents: SealedContent
       { label: 'ciphertext tag byte', ciphertext: flipByte(sealed.ciphertext, sealed.ciphertext.byteLength - 1), expect: 'sealed_open_failed' },
       { label: 'ciphertext truncated', ciphertext: sealed.ciphertext.subarray(0, sealed.ciphertext.byteLength - 1), expect: 'sealed_open_failed' },
       { label: 'ciphertext extended', ciphertext: appended, expect: 'sealed_open_failed' },
-      { label: 'other scope key', scopeKey: flipByte(scopeKey, 0), expect: 'sealed_key_unavailable' },
+      { label: 'other scope key', scopeKey: otherScopeKey(vectors), expect: 'sealed_key_unavailable' },
       { label: 'crafted length overflow', ciphertext: await craftedBlobCiphertext(scopeKey, vector, outer, overflow), expect: 'sealed_open_failed' },
     ];
     if (padding.byteLength > 4 + bytes.byteLength) {
@@ -758,7 +764,7 @@ async function checkBlobs(vectors: SealedPayloadVectors, contents: SealedContent
   return rejections;
 }
 
-async function checkOpenFailures(vectors: SealedPayloadVectors, contents: SealedContentVectors, scopeKey: Uint8Array): Promise<void> {
+async function checkOpenFailures(vectors: SealedPayloadVectors, contents: SealedContentVectors, scopeKey: ScopeKey): Promise<void> {
   for (const vector of [...contents.craftedOpenFailures, ...contents.policyOpenFailures]) {
     await expectOpenFailure(`open failure ${vector.name}`, {
       header: vector.header,
@@ -818,7 +824,7 @@ function otherMember(vectors: SealedPayloadVectors, name: string): VectorMember 
   return vectors.members.find((candidate) => candidate.name !== name)!;
 }
 
-async function checkKeyPackages(vectors: SealedPayloadVectors, scopeKey: Uint8Array): Promise<void> {
+async function checkKeyPackages(vectors: SealedPayloadVectors): Promise<void> {
   for (const vector of vectors.keyPackages) {
     const label = `key package ${vector.name}`;
     const recipient = member(vectors, vector.recipient);
@@ -836,7 +842,7 @@ async function checkKeyPackages(vectors: SealedPayloadVectors, scopeKey: Uint8Ar
     });
     if (vector.expect === 'ok') {
       if (!opened.ok) throw new Error(`${label}: ${opened.reason}`);
-      expectEqual(`${label} scope key`, toHex(opened.scopeKey), toHex(scopeKey));
+      expectEqual(`${label} scope key`, toHex(await deriveSealedMacKey(opened.scopeKey)), vectors.scopeKey.macKey);
       expectEqual(`${label} key id`, opened.keyId, vectors.scopeKey.keyId);
     } else if (opened.ok || opened.reason !== vector.expect) {
       throw new Error(`${label}: expected ${vector.expect}, got ${opened.ok ? 'ok' : opened.reason}`);
@@ -865,7 +871,7 @@ export async function checkSealedPayloadVectors(vectors: SealedPayloadVectors, c
   await checkOpenFailures(vectors, contents, scopeKey);
   await checkChain(vectors);
   await checkChainFailures(vectors);
-  await checkKeyPackages(vectors, scopeKey);
+  await checkKeyPackages(vectors);
   return {
     numbers: vectors.numbers.length,
     nonCanonicalNumbers: vectors.nonCanonicalNumbers.length,

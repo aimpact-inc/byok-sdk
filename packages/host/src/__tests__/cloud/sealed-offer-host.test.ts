@@ -25,7 +25,7 @@ import {
   uploadCiphertext,
   type CiphertextRef,
 } from './support/sealed';
-import { sealSigner } from '../../../../wire/src/__tests__/support/seal-signer';
+import { corpusScopeKey, sealSigner } from '../../../../wire/src/__tests__/support/seal-signer';
 
 const SIGNER = await sealSigner();
 
@@ -44,7 +44,7 @@ const FRESH = {
   },
   terminalProjection: { mode: 'none' },
 } as const;
-const SCOPE_KEY = Uint8Array.from({ length: 32 }, (_, index) => index + 1);
+const SCOPE_KEY = await corpusScopeKey();
 
 async function sealedDevice(): Promise<{ harness: CloudHarness; device: PairedDevice }> {
   const harness = createHarness();

@@ -7,13 +7,13 @@ import type { TenantId } from '@byok-sdk/kernel';
 import type { SealableMessageType } from '@byok-sdk/wire/internal';
 import { type SealedContent, sealContent } from '@byok-sdk/wire/sealed-payload';
 import type { CloudHarness, PairedDevice } from './harness';
-import { sealSigner } from '../../../../../wire/src/__tests__/support/seal-signer';
+import { corpusScopeKey, sealSigner } from '../../../../../wire/src/__tests__/support/seal-signer';
 
 const SIGNER = await sealSigner();
 
 /** The scope of the golden corpus, so a corpus payload's `sealing` names it. */
 export const SEALING = { scopeId: 'scope-golden-device-1', epoch: 2, categories: ['task-input', 'task-output'] } as const;
-const SCOPE_KEY = Uint8Array.from({ length: 32 }, (_, index) => index + 1);
+const SCOPE_KEY = await corpusScopeKey();
 
 /** Text this long seals above the inline limit, so the member carries `ciphertextRef`. */
 export const BY_REFERENCE_TEXT_LENGTH = 300 * 1024;

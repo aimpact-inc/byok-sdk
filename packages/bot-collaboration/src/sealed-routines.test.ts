@@ -8,7 +8,7 @@ import {
   routineTemplateBinding,
 } from '@byok-sdk/host';
 import { hash } from '@byok-sdk/kernel';
-import { sealContent } from '@byok-sdk/wire/sealed-payload';
+import { ScopeKey, sealContent } from '@byok-sdk/wire/sealed-payload';
 import { sealRoutineTemplate } from '@byok-sdk/example-host-execution-core/test-support';
 import { template } from './k4-fixtures.test-support';
 import { BOT_ROUTINE, botRoutines, resealDefinition, routineCalendar, routineTurn, sealedDefinition, sealedTemplate,
@@ -25,7 +25,7 @@ const execution = template('device-1');
 const sealing = { scopeId: 'scope-1', epoch: 1, categories: ['task-input' as const] };
 const notAfter = '2099-01-01T00:00:00.000Z';
 const schedule = { minute: 0, hour: 9, tz: 'UTC' };
-const scopeKey = Uint8Array.from({ length: 32 }, (_, index) => index);
+const scopeKey = ScopeKey.generate();
 
 async function sealed(routineId: string, definitionVersion: number, prompt = 'Check the watchlist.'): Promise<SealedRoutineTemplate> {
   const agentRef = execution.payload.agentRef;

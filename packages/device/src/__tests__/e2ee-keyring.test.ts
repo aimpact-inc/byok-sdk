@@ -10,12 +10,10 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  type MemberKeyBundleV1,
-  type MemberKeys,
+  type MemberBundle,
+  MemberKeys,
   type SealedContentHeaderV2,
-  createMemberKeyBundle,
-  generateMemberKeyRecord,
-  openMemberKeyRecord,
+  ScopeKey,
   openScopeKeyPackage,
 } from '@byok-sdk/wire/sealed-payload';
 import { TENANT_ID_MAX_LENGTH } from '@byok-sdk/kernel/internal';
@@ -48,6 +46,23 @@ afterEach(async () => {
   await server?.close(); server = undefined;
   for (const dir of dirs.splice(0)) await fs.rm(dir, { recursive: true, force: true });
 });
+
+/** `value` with the id in place of each scope key: two scope keys always look equal, because a key shows nothing. */
+async function named(value: unknown): Promise<any> {
+  const found = await value;
+  if (found instanceof ScopeKey) return found.id();
+  if (typeof found !== 'object' || found === null || Object.getPrototypeOf(found) !== Object.prototype) return found;
+  return Object.fromEntries(await Promise.all(Object.entries(found).map(async ([name, member]) => [name, await named(member)] as const)));
+}
+
+function isWiped(key: ScopeKey): boolean {
+  try {
+    key.copy().wipe();
+    return false;
+  } catch {
+    return true;
+  }
+}
 
 /** A paired, approved device member with its keyring, and the web client that approved it. */
 async function member(keyringOptions: { readonly requestTimeoutMs?: number; readonly kemRotation?: () => boolean } = {}) {
@@ -109,24 +124,24 @@ describe('device member keyring (E2d-2)', () => {
     const { server, web, device, stateStore, keyring } = await member();
     const scopeKey = await web.putScope('scope-a', [device]);
     const fetched = await keyring.fetch('scope-a', 1);
-    expect(fetched).toEqual({ ok: true, key: { scopeKey, keyId: expect.any(String), sender: web.member.memberId } });
-    expect(keyring.session?.state.head).toEqual(web.head);
-    expect(keyring.session?.hashes).toHaveLength(web.head!.seq);
+    expect(await named(fetched)).toEqual(await named({ ok: true, key: { scopeKey, keyId: expect.any(String), sender: web.member.memberId } }));
+    expect(keyring.session?.chain.head).toEqual(web.head);
+    expect(keyring.session?.entries).toHaveLength(web.head!.seq);
     expect(head(stateStore)).toEqual(web.head);
 
     const reads = server.e2ee.packageReads;
-    expect(await keyring.fetch('scope-a', 1)).toEqual(fetched);
+    expect(await named(await keyring.fetch('scope-a', 1))).toEqual(await named(fetched));
     expect(server.e2ee.packageReads).toBe(reads);
-    expect(keyring.cached('scope-a', 1)).toEqual(fetched.ok ? fetched.key : undefined);
+    expect(await named(keyring.cached('scope-a', 1))).toEqual(await named(fetched.ok ? fetched.key : undefined));
     expect(keyring.cached('scope-a', 2)).toBeUndefined();
   });
 
   it('refuses a scope absent from the verified state, and one whose policy does not hold the device', async () => {
     const { server, web, device, keyring } = await member();
-    server.e2ee.clientPutPackages(await web.sealPackage('scope-a', device, new Uint8Array(32).fill(7)));
+    server.e2ee.clientPutPackages(await web.sealPackage('scope-a', device, ScopeKey.generate()));
     expect(await keyring.fetch('scope-a', 1)).toEqual({ ok: false, reason: 'scope_unknown' });
     await web.putScope('scope-b', []);
-    server.e2ee.clientPutPackages(await web.sealPackage('scope-b', device, new Uint8Array(32).fill(7)));
+    server.e2ee.clientPutPackages(await web.sealPackage('scope-b', device, ScopeKey.generate()));
     expect(await keyring.fetch('scope-b', 1)).toEqual({ ok: false, reason: 'not_a_scope_member' });
     expect(server.e2ee.packageReads).toBe(0);
   });
@@ -137,15 +152,15 @@ describe('device member keyring (E2d-2)', () => {
     expect(await keyring.fetch('scope-a', 1)).toEqual({ ok: false, reason: 'key_package_missing' });
 
     await web.append('scope-policy', { scopeId: 'scope-c', categories: ['task-input'], members: [web.member.memberId, device.memberId].sort() });
-    server.e2ee.clientPutPackages(await (await stranger()).sealPackage('scope-c', device, new Uint8Array(32).fill(1)));
+    server.e2ee.clientPutPackages(await (await stranger()).sealPackage('scope-c', device, ScopeKey.generate()));
     expect(await keyring.fetch('scope-c', 1)).toEqual({ ok: false, reason: 'key_package_sender_invalid' });
   });
 
   it('refuses a package whose signature does not verify under the chain sender key', async () => {
     const { server, web, device, keyring } = await member();
     await web.append('scope-policy', { scopeId: 'scope-a', categories: ['task-input'], members: [web.member.memberId, device.memberId].sort() });
-    const pkg = await web.sealPackage('scope-a', device, new Uint8Array(32).fill(3));
-    const other = await web.sealPackage('scope-a', device, new Uint8Array(32).fill(4));
+    const pkg = await web.sealPackage('scope-a', device, ScopeKey.generate());
+    const other = await web.sealPackage('scope-a', device, ScopeKey.generate());
     server.e2ee.clientPutPackages({ ...pkg, sig: other.sig });
     expect(await keyring.fetch('scope-a', 1)).toEqual({ ok: false, reason: 'key_package_signature_invalid' });
     expect(keyring.cached('scope-a', 1)).toBeUndefined();
@@ -168,7 +183,7 @@ describe('device member keyring (E2d-2)', () => {
     expect(await keyring.fetch('scope-a', 1)).toEqual({ ok: false, reason: 'member_lost' });
     expect(keyring.session).toBeUndefined();
     expect(keyring.cached('scope-a', 1)).toBeUndefined();
-    expect(fetched.key.scopeKey.every((byte) => byte === 0)).toBe(true);
+    expect(isWiped(fetched.key.scopeKey)).toBe(true);
     expect(logs.join('\n')).toContain('is invalid (member_chain_');
   });
 
@@ -185,8 +200,8 @@ describe('device member keyring (E2d-2)', () => {
     await keyring.catchUp();
     expect(keyring.cached('scope-a', 1)).toBeUndefined();
     expect(keyring.cached('scope-b', 1)).toBeUndefined();
-    expect(first.key.scopeKey.every((byte) => byte === 0)).toBe(true);
-    expect(second.key.scopeKey.every((byte) => byte === 0)).toBe(true);
+    expect(isWiped(first.key.scopeKey)).toBe(true);
+    expect(isWiped(second.key.scopeKey)).toBe(true);
     expect(await keyring.fetch('scope-a', 1)).toEqual({ ok: false, reason: 'not_a_scope_member' });
     expect(await keyring.fetch('scope-b', 1)).toEqual({ ok: false, reason: 'scope_unknown' });
   });
@@ -201,7 +216,7 @@ describe('device member keyring (E2d-2)', () => {
     await web.append('scope-policy', { scopeId: 'scope-a', categories: ['task-input'], members: [device.memberId, helper.member.memberId].sort() });
     await keyring.catchUp();
     expect(keyring.cached('scope-a', 1)).toBeUndefined();
-    expect(fetched.key.scopeKey.every((byte) => byte === 0)).toBe(true);
+    expect(isWiped(fetched.key.scopeKey)).toBe(true);
   });
 
   it('refuses a package that is not an object without throwing', async () => {
@@ -284,7 +299,7 @@ describe('device member keyring (E2d-2)', () => {
   it('reads a full page of packages whose ids are the longest the Host allows, all escaped, and refuses a larger page body as final', async () => {
     const { server, web, device, options } = await member();
     await web.putScope('scope-a', [device]);
-    const pkg = await web.sealPackage('scope-a', device, new Uint8Array(32).fill(3));
+    const pkg = await web.sealPackage('scope-a', device, ScopeKey.generate());
     // Each package repeats its ids; a control character is escaped as `\uXXXX`, six bytes per unit.
     const packages = Array.from({ length: E2EE_SCOPE_KEY_PACKAGE_PAGE_MAX }, (_, index) => ({
       ...pkg, epoch: index + 1, tenantId: '\u0001'.repeat(TENANT_ID_MAX_LENGTH), scopeId: '\u0001'.repeat(E2EE_SCOPE_ID_MAX_LENGTH),
@@ -328,10 +343,8 @@ describe('device member keyring (E2d-2)', () => {
 
 /** A member bundle of another device, added by the web client. */
 async function otherDevice(web: E2eeWebClient) {
-  const keys = (await openMemberKeyRecord(await generateMemberKeyRecord({ tenantId: 'tenant-test', deviceId: 'device-other' })))!;
-  const bundle = await createMemberKeyBundle({
-    signingPublicJwk: keys.signing.publicJwk, signingPrivateKey: keys.signing.privateKey, kemPublicJwk: keys.kem.publicJwk, kemEpoch: keys.kem.epoch, deviceId: 'device-other',
-  });
+  const keys = await MemberKeys.generate({ tenantId: 'tenant-test', deviceId: 'device-other' });
+  const bundle = await keys.bundle();
   await web.append('add', { member: bundle });
   return bundle;
 }
@@ -341,7 +354,7 @@ function header(scopeId: string, epoch: number, chainHead: { seq: number; hash: 
 }
 
 /** Open the stored package of one scope epoch for `recipient` with the KEM key pair given; it throws when there is none or it does not open. */
-async function openStored(host: E2eeTestHost, sender: MemberKeyBundleV1, scopeId: string, epoch: number, recipient: string, kem: MemberKeys['kem']): Promise<Uint8Array> {
+async function openStored(host: E2eeTestHost, sender: MemberBundle, scopeId: string, epoch: number, recipient: string, kem: MemberKeys['kem']): Promise<ScopeKey> {
   const pkg = host.packages.find((stored) => stored.scopeId === scopeId && stored.epoch === epoch && stored.recipient === recipient);
   const opened = await openScopeKeyPackage({
     package: pkg,
@@ -372,7 +385,7 @@ describe('device member keyring sealing rules (E2d-3)', () => {
     expect(await keyring.acceptHeader(header('scope-a', 1, { seq: web.head!.seq, hash: `sha256:${'0'.repeat(64)}` }, sender))).toBe(false);
     expect(logs.at(-1)).toContain('not on the verified chain');
     // The policy did not exist at seq 2 (the device's add).
-    expect(await keyring.acceptHeader(header('scope-a', 1, { seq: 2, hash: keyring.session!.hashes[1]! }, sender))).toBe(false);
+    expect(await keyring.acceptHeader(header('scope-a', 1, { seq: 2, hash: keyring.session!.chain.hashAt(2)! }, sender))).toBe(false);
     expect(logs.at(-1)).toContain('not in the scope policy at its chain head');
     expect(await keyring.acceptHeader(header('scope-a', 1, web.head!, (await stranger()).member.memberId))).toBe(false);
     expect(logs.at(-1)).toContain('no current member');
@@ -396,9 +409,9 @@ describe('device member keyring sealing rules (E2d-3)', () => {
   it('catches up when the content head is ahead of the verified head', async () => {
     const { web, device, keyring } = await member();
     await web.putScope('scope-a', [device]);
-    expect(keyring.session!.state.head!.seq).toBeLessThan(web.head!.seq);
+    expect(keyring.session!.chain.head!.seq).toBeLessThan(web.head!.seq);
     expect(await keyring.acceptHeader(header('scope-a', 1, web.head!, web.member.memberId))).toBe(true);
-    expect(keyring.session!.state.head).toEqual(web.head);
+    expect(keyring.session!.chain.head).toEqual(web.head);
   });
 
   it('seals only at an epoch with a freshness point and no member loss after it (§50d)', async () => {
@@ -407,10 +420,10 @@ describe('device member keyring sealing rules (E2d-3)', () => {
     await keyring.catchUp();
 
     expect(await keyring.acceptHeader(header('scope-a', 1, web.head!, web.member.memberId))).toBe(true);
-    expect(await keyring.sealingKey('scope-a', 1)).toEqual({ scopeKey, epoch: 1, sender: { signingPublicJwk: device.signingPublicJwk, signingPrivateKey: expect.anything() }, chainHead: web.head });
+    expect(await named(await keyring.sealingKey('scope-a', 1))).toEqual(await named({ scopeKey, epoch: 1, sender: { signingPublicJwk: device.signingPublicJwk, signingPrivateKey: expect.anything() }, chainHead: web.head }));
 
     // Epoch 2, fresh at a later head: the newest fresh epoch wins.
-    const second = new Uint8Array(32).fill(9);
+    const second = ScopeKey.generate();
     server.e2ee.clientPutPackages(await web.sealPackage('scope-a', device, second, 2));
     const other = await otherDevice(web);
     await keyring.catchUp();
@@ -433,7 +446,7 @@ describe('device member keyring sealing rules (E2d-3)', () => {
     await web.append('shred', { scopeId: 'scope-a' });
     await keyring.catchUp();
     expect(keyring.cached('scope-a', 1)).toBeUndefined();
-    expect(opening).toEqual(scopeKey);
+    expect(await named(opening)).toEqual(await named(scopeKey));
   });
 
   it('makes an epoch stale when a scope member is removed after its point', async () => {
@@ -459,17 +472,17 @@ describe('device member keyring rotation (E2d-4)', () => {
     await keyring.catchUp();
     const sealing = (await keyring.sealingKey('scope-a', 1))!;
     expect(sealing).toMatchObject({ epoch: 2, sender: { signingPublicJwk: device.signingPublicJwk, signingPrivateKey: expect.anything() }, chainHead: web.head });
-    expect(sealing.scopeKey).not.toEqual(first);
-    expect(await web.openPackage('scope-a', 2, device)).toEqual(sealing.scopeKey);
+    expect(await named(sealing.scopeKey)).not.toEqual(await named(first));
+    expect(await named(await web.openPackage('scope-a', 2, device))).toEqual(await named(sealing.scopeKey));
     const put = server.e2ee.devicePuts.at(-1)!;
     expect(put.map((pkg) => pkg.recipient).sort()).toEqual([device.memberId, web.member.memberId].sort());
     expect(new Set(put.map((pkg) => pkg.sender))).toEqual(new Set([device.memberId]));
     expect(logs.at(-1)).toContain('rotated scope "scope-a" to epoch 2 for 2 members');
 
     // The epoch is fresh now: the next seal uses it, and the device's own package opens.
-    expect(await keyring.sealingKey('scope-a', 1)).toEqual(sealing);
+    expect(await named(await keyring.sealingKey('scope-a', 1))).toEqual(await named(sealing));
     expect(server.e2ee.devicePuts).toHaveLength(1);
-    expect(await keyring.fetch('scope-a', 2)).toEqual({ ok: true, key: { scopeKey: sealing.scopeKey, keyId: put[0]!.keyId, sender: device.memberId } });
+    expect(await named(await keyring.fetch('scope-a', 2))).toEqual(await named({ ok: true, key: { scopeKey: sealing.scopeKey, keyId: put[0]!.keyId, sender: device.memberId } }));
   });
 
   it('rotates to the epoch after the newest one the Host holds for this member', async () => {
@@ -521,8 +534,8 @@ describe('device member keyring rotation (E2d-4)', () => {
     await web.putScope('scope-a', [device, ...clients.map((client) => client.member)]);
     await keyring.catchUp();
     // While the second put is in flight, the notice of this device's package from the first put caches the epoch's key, and a seal copies it.
-    let cached!: Uint8Array;
-    let copy: Uint8Array | undefined;
+    let cached!: ScopeKey;
+    let copy: ScopeKey | undefined;
     const original = server.e2ee.handle.bind(server.e2ee);
     let posts = 0;
     server.e2ee.handle = async (req, res, url) => {
@@ -544,13 +557,13 @@ describe('device member keyring rotation (E2d-4)', () => {
     } else {
       const key = (await sealing)!;
       expect(key.epoch).toBe(2);
-      expect(key.scopeKey).toEqual(await openStored(server.e2ee, device, 'scope-a', 2, device.memberId, keyring.session!.keys.kem));
+      expect(await named(key.scopeKey)).toEqual(await named(await openStored(server.e2ee, device, 'scope-a', 2, device.memberId, keyring.session!.keys.kem)));
       expect(keyring.cached('scope-a', 2)!.scopeKey).not.toBe(cached);
     }
     expect(posts).toBe(2);
-    expect(cached.every((byte) => byte === 0)).toBe(true);
-    expect(copy).toEqual(await openStored(server.e2ee, device, 'scope-a', 2, device.memberId, keyring.session!.keys.kem));
-    expect(copy!.some((byte) => byte !== 0)).toBe(true);
+    expect(isWiped(cached)).toBe(true);
+    expect(await named(copy)).toEqual(await named(await openStored(server.e2ee, device, 'scope-a', 2, device.memberId, keyring.session!.keys.kem)));
+    expect(isWiped(copy!)).toBe(false);
   });
 
   it('rotates once for concurrent seals of one scope', async () => {
@@ -559,7 +572,7 @@ describe('device member keyring rotation (E2d-4)', () => {
     await keyring.catchUp();
     const [left, right] = await Promise.all([keyring.sealingKey('scope-a', 1), keyring.sealingKey('scope-a', 1)]);
     expect(server.e2ee.devicePuts).toHaveLength(1);
-    expect(left).toEqual(right);
+    expect(await named(left)).toEqual(await named(right));
     expect(left!.scopeKey).not.toBe(right!.scopeKey);
   });
 
@@ -581,7 +594,7 @@ describe('device member keyring rotation (E2d-4)', () => {
     server.e2ee.holdPackagePuts = new Promise<void>((resolve) => { release = resolve; });
     const sealing = keyring.sealingKey('scope-a', 1);
     while (server.e2ee.devicePuts.length === 0) await new Promise((resolve) => setTimeout(resolve, 5));
-    server.e2ee.clientPutPackages(await web.sealPackage('scope-a', device, new Uint8Array(32).fill(5), 2));
+    server.e2ee.clientPutPackages(await web.sealPackage('scope-a', device, ScopeKey.generate(), 2));
     release();
     expect(await sealing).toBeUndefined();
     expect(logs.join('\n')).toContain('the Host holds epoch 2 of scope "scope-a" under another key');
@@ -601,18 +614,18 @@ describe('device member keyring rotation (E2d-4)', () => {
     server.e2ee.holdPackagePuts = new Promise<void>((resolve) => { release = resolve; });
     const sealing = keyring.sealingKey('scope-a', 1);
     while (server.e2ee.devicePuts.length === 0) await new Promise((resolve) => setTimeout(resolve, 5));
-    const other = new Uint8Array(32).fill(5);
+    const other = ScopeKey.generate();
     server.e2ee.clientPutPackages(await web.sealPackage('scope-a', device, other, 2));
     // The notice of the other client's package caches its key while the device's put is held.
     const fetched = await keyring.fetch('scope-a', 2);
     if (!fetched.ok) throw new Error(fetched.reason);
-    expect(fetched.key.scopeKey).toEqual(other);
+    expect(await named(fetched.key.scopeKey)).toEqual(await named(other));
     release();
     expect(await sealing).toBeUndefined();
-    expect(fetched.key.scopeKey.every((byte) => byte === 0)).toBe(true);
+    expect(isWiped(fetched.key.scopeKey)).toBe(true);
     expect(keyring.cached('scope-a', 2)).toBeUndefined();
     server.e2ee.holdPackagePuts = undefined;
-    expect(await keyring.openingKey({ id: 'scope-a', epoch: 2 })).toEqual(other);
+    expect(await named(await keyring.openingKey({ id: 'scope-a', epoch: 2 }))).toEqual(await named(other));
   });
 
   it('does not seal at a new epoch that a remove made stale while its packages were put', async () => {
@@ -674,7 +687,7 @@ describe('device member keyring rotation (E2d-4)', () => {
     server.e2ee.holdPackagePuts = undefined;
     const next = (await keyring.sealingKey('scope-a', 1))!;
     expect(next.epoch).toBe(3);
-    expect(await openStored(server.e2ee, device, 'scope-a', 3, helper.member.memberId, helper.keys.kem)).toEqual(next.scopeKey);
+    expect(await named(await openStored(server.e2ee, device, 'scope-a', 3, helper.member.memberId, helper.keys.kem))).toEqual(await named(next.scopeKey));
   });
 
   it('rotates again after a scope member add, even when later content at the rotated epoch moved its point past the add', async () => {
@@ -691,7 +704,7 @@ describe('device member keyring rotation (E2d-4)', () => {
     expect(await keyring.acceptHeader(header('scope-a', 2, web.head!, web.member.memberId))).toBe(true);
     const next = (await keyring.sealingKey('scope-a', 1))!;
     expect(next.epoch).toBe(3);
-    expect(await openStored(server.e2ee, device, 'scope-a', 3, helper.member.memberId, helper.keys.kem)).toEqual(next.scopeKey);
+    expect(await named(await openStored(server.e2ee, device, 'scope-a', 3, helper.member.memberId, helper.keys.kem))).toEqual(await named(next.scopeKey));
   });
 
   it('does not seal at a new epoch whose put the Host refuses after a member KEM rotation, and wraps the epoch to the new KEM key next', async () => {
@@ -702,11 +715,9 @@ describe('device member keyring rotation (E2d-4)', () => {
     server.e2ee.holdPackagePuts = new Promise<void>((resolve) => { release = resolve; });
     const sealing = keyring.sealingKey('scope-a', 1);
     while (server.e2ee.devicePuts.length === 0) await new Promise((resolve) => setTimeout(resolve, 5));
-    const kem = (await openMemberKeyRecord(await generateMemberKeyRecord({ tenantId: 'tenant-test' })))!.kem;
+    const kem = (await MemberKeys.generate({ tenantId: 'tenant-test' })).kem;
     const kemEpoch = web.member.kemEpoch + 1;
-    const rotated = await createMemberKeyBundle({
-      signingPublicJwk: web.keys.signing.publicJwk, signingPrivateKey: web.keys.signing.privateKey, kemPublicJwk: kem.publicJwk, kemEpoch,
-    });
+    const rotated = await new MemberKeys({ ...web.keys, kem: { ...kem, epoch: kemEpoch } }).bundle();
     await web.append('rotate', { memberId: web.member.memberId, kemPublicJwk: rotated.kemPublicJwk, kemEpoch, kemSig: rotated.kemSig });
     await keyring.catchUp();
     release();
@@ -717,7 +728,7 @@ describe('device member keyring rotation (E2d-4)', () => {
     server.e2ee.holdPackagePuts = undefined;
     const next = (await keyring.sealingKey('scope-a', 1))!;
     expect(next.epoch).toBe(2);
-    expect(await openStored(server.e2ee, device, 'scope-a', 2, web.member.memberId, { ...kem, epoch: kemEpoch })).toEqual(next.scopeKey);
+    expect(await named(await openStored(server.e2ee, device, 'scope-a', 2, web.member.memberId, { ...kem, epoch: kemEpoch }))).toEqual(await named(next.scopeKey));
     await expect(openStored(server.e2ee, device, 'scope-a', 2, web.member.memberId, { ...web.keys.kem, epoch: kemEpoch })).rejects.toThrow(/does not open/u);
   });
   it('rotates above the scope head, where the Host holds no package of this member', async () => {
@@ -725,7 +736,7 @@ describe('device member keyring rotation (E2d-4)', () => {
     await web.putScope('scope-a', [device]);
     await keyring.catchUp();
     // Another client put epoch 2 for itself only.
-    server.e2ee.clientPutPackages(await web.sealPackage('scope-a', web.member, new Uint8Array(32).fill(5), 2));
+    server.e2ee.clientPutPackages(await web.sealPackage('scope-a', web.member, ScopeKey.generate(), 2));
     expect((await keyring.sealingKey('scope-a', 1))?.epoch).toBe(3);
     expect(server.e2ee.devicePuts.map((put) => put[0]!.epoch)).toEqual([3]);
   });
@@ -735,7 +746,7 @@ describe('device member keyring rotation (E2d-4)', () => {
     await web.putScope('scope-a', [device]);
     await keyring.catchUp();
     // Another client puts epoch 2 for itself only, after the device read the scope head.
-    const other = await web.sealPackage('scope-a', web.member, new Uint8Array(32).fill(5), 2);
+    const other = await web.sealPackage('scope-a', web.member, ScopeKey.generate(), 2);
     const handle = server.e2ee.handle.bind(server.e2ee);
     let landed = false;
     server.e2ee.handle = async (req, res, url) => {
@@ -787,7 +798,7 @@ describe('device member keyring rotation (E2d-4)', () => {
     expect(keyring.cached('scope-a', 1)).toBeUndefined();
     await web.append('remove', { memberId: helper.member.memberId });
     expect(await keyring.sealingKey('scope-a', 1)).toBeUndefined();
-    expect(keyring.session!.state.head).toEqual(web.head);
+    expect(keyring.session!.chain.head).toEqual(web.head);
   });
 
   it('copies the key where the opening read takes it, so a catch-up before the read resumes cannot zero it', async () => {
@@ -811,8 +822,8 @@ describe('device member keyring rotation (E2d-4)', () => {
     const key = await keyring.openingKey({ id: 'scope-a', epoch: 1 });
     await shred();
     expect(keyring.cached('scope-a', 1)).toBeUndefined();
-    expect(key).toEqual(scopeKey);
-    expect(key!.some((byte) => byte !== 0)).toBe(true);
+    expect(await named(key)).toEqual(await named(scopeKey));
+    expect(isWiped(key!)).toBe(false);
   });
 
   it('retires without onLost, zeroing its keys, and hands only on-chain points of the same member to the next run', async () => {
@@ -828,7 +839,7 @@ describe('device member keyring rotation (E2d-4)', () => {
     const carried = first.retire()!;
     expect(lost).toBe(0);
     expect(first.session).toBeUndefined();
-    expect(fetched.key.scopeKey.every((byte) => byte === 0)).toBe(true);
+    expect(isWiped(fetched.key.scopeKey)).toBe(true);
     expect(await first.sealingKey('scope-a', 1)).toBeUndefined();
     expect(carried.points.get('scope-a')?.get(1)).toEqual(web.head);
 
@@ -838,7 +849,7 @@ describe('device member keyring rotation (E2d-4)', () => {
     const resumed = new DeviceMemberKeyring(next.session!, options);
     await resumed.catchUp();
     const current = new DeviceMemberKeyring(resumed.session!, { ...options, carried });
-    expect(await current.sealingKey('scope-a', 1)).toEqual({ scopeKey, epoch: 1, sender: { signingPublicJwk: device.signingPublicJwk, signingPrivateKey: expect.anything() }, chainHead: web.head });
+    expect(await named(await current.sealingKey('scope-a', 1))).toEqual(await named({ scopeKey, epoch: 1, sender: { signingPublicJwk: device.signingPublicJwk, signingPrivateKey: expect.anything() }, chainHead: web.head }));
 
     // A point that is not kept leaves no fresh epoch, so the device rotates past epoch 1 (E2d-4).
     const forged = { ...carried, points: new Map([['scope-a', new Map([[1, { ...web.head!, hash: `sha256:${'0'.repeat(64)}` }]])]]) };
@@ -854,11 +865,9 @@ describe('device member keyring rotation (E2d-4)', () => {
     expect((await keyring.sealingKey('scope-a', 1))?.epoch).toBe(2);
     const session = keyring.session!;
     const carried = keyring.retire()!;
-    const kem = (await openMemberKeyRecord(await generateMemberKeyRecord({ tenantId: 'tenant-test' })))!.kem;
+    const kem = (await MemberKeys.generate({ tenantId: 'tenant-test' })).kem;
     const kemEpoch = web.member.kemEpoch + 1;
-    const rotated = await createMemberKeyBundle({
-      signingPublicJwk: web.keys.signing.publicJwk, signingPrivateKey: web.keys.signing.privateKey, kemPublicJwk: kem.publicJwk, kemEpoch,
-    });
+    const rotated = await new MemberKeys({ ...web.keys, kem: { ...kem, epoch: kemEpoch } }).bundle();
     await web.append('rotate', { memberId: web.member.memberId, kemPublicJwk: rotated.kemPublicJwk, kemEpoch, kemSig: rotated.kemSig });
     const resumed = new DeviceMemberKeyring(session, options);
     await resumed.catchUp();
@@ -950,7 +959,7 @@ describe('device member KEM rotation (E2d-5)', () => {
 
     expect(server.e2ee.deviceAppends).toHaveLength(1);
     expect(server.e2ee.deviceAppends[0]).toMatchObject([{ op: 'rotate', signer: device.memberId, subject: { memberId: device.memberId, kemEpoch: 2 } }]);
-    const self = keyring.session!.state.members.get(device.memberId)!;
+    const self = keyring.session!.chain.member(device.memberId)!;
     expect(self.kemEpoch).toBe(2);
     expect(self.kemPublicJwk).toEqual(keyring.session!.keys.kem.publicJwk);
     expect(keyring.session!.keys.nextKem).toBeUndefined();
@@ -964,9 +973,9 @@ describe('device member KEM rotation (E2d-5)', () => {
 
     // A new run opens every package with the new key only.
     const next = await restart();
-    expect(await next.fetch('scope-a', 1)).toMatchObject({ ok: true, key: { scopeKey: first, sender: device.memberId } });
-    expect(await next.fetch('scope-a', 2)).toMatchObject({ ok: true, key: { scopeKey: rotated.scopeKey } });
-    expect(await next.fetch('scope-b', 2)).toMatchObject({ ok: true, key: { scopeKey: other } });
+    expect(await named(await next.fetch('scope-a', 1))).toMatchObject(await named({ ok: true, key: { scopeKey: first, sender: device.memberId } }));
+    expect(await named(await next.fetch('scope-a', 2))).toMatchObject(await named({ ok: true, key: { scopeKey: rotated.scopeKey } }));
+    expect(await named(await next.fetch('scope-b', 2))).toMatchObject(await named({ ok: true, key: { scopeKey: other } }));
   });
 
   it('re-wraps only packages it accepts now, and never re-signs one from a removed member or an outsider', async () => {
@@ -974,10 +983,10 @@ describe('device member KEM rotation (E2d-5)', () => {
     const helper = await stranger();
     await web.append('add', { member: helper.member });
     const scopeKey = await web.putScope('scope-a', [device, helper.member]);
-    const removed = await helper.sealPackage('scope-a', device, new Uint8Array(32).fill(6), 2);
+    const removed = await helper.sealPackage('scope-a', device, ScopeKey.generate(), 2);
     server.e2ee.clientPutPackages(removed);
     await web.append('remove', { memberId: helper.member.memberId });
-    const outsider = await (await stranger()).sealPackage('scope-a', device, new Uint8Array(32).fill(8), 3);
+    const outsider = await (await stranger()).sealPackage('scope-a', device, ScopeKey.generate(), 3);
     server.e2ee.clientPutPackages(outsider);
     expect(await keyring.fetch('scope-a', 2)).toEqual({ ok: false, reason: 'key_package_sender_invalid' });
 
@@ -986,7 +995,7 @@ describe('device member KEM rotation (E2d-5)', () => {
     expect(server.e2ee.packages).toContainEqual(outsider);
     expect(logs.join('\n')).toContain('is not re-wrapped: its sender is not a current member of the scope policy');
     const next = await restart();
-    expect(await next.fetch('scope-a', 1)).toMatchObject({ ok: true, key: { scopeKey, sender: device.memberId } });
+    expect(await named(await next.fetch('scope-a', 1))).toMatchObject(await named({ ok: true, key: { scopeKey, sender: device.memberId } }));
     expect(await next.fetch('scope-a', 2)).toEqual({ ok: false, reason: 'key_package_sender_invalid' });
   });
 
@@ -1040,15 +1049,15 @@ describe('device member KEM rotation (E2d-5)', () => {
     server.e2ee.failPackagePuts = 1;
     await expect(keyring.rotateKem()).rejects.toThrow(/HTTP 503/u);
     expect(stored(custody).nextKem).toBeDefined();
-    const pending = keyring.session!.state.members.get(device.memberId)!;
+    const pending = keyring.session!.chain.member(device.memberId)!;
     expect(pending.kemEpoch).toBe(2);
 
     // A client that saw the rotate wraps to the new key; the old key still opens the old package.
     await web.follow();
     await web.append('scope-policy', { scopeId: 'scope-c', categories: ['task-input'], members: [web.member.memberId, device.memberId].sort() });
-    const fresh = new Uint8Array(32).fill(4);
+    const fresh = ScopeKey.generate();
     server.e2ee.clientPutPackages(await web.sealPackage('scope-c', pending, fresh));
-    expect(await keyring.fetch('scope-c', 1)).toMatchObject({ ok: true, key: { scopeKey: fresh } });
+    expect(await named(await keyring.fetch('scope-c', 1))).toMatchObject(await named({ ok: true, key: { scopeKey: fresh } }));
     expect((await keyring.fetch('scope-a', 1)).ok).toBe(true);
 
     expect(await keyring.rotateKem()).toEqual({ ok: true, epoch: 2 });
@@ -1062,7 +1071,7 @@ describe('device member KEM rotation (E2d-5)', () => {
     server.e2ee.dropPackagePuts = true;
     expect(await keyring.rotateKem()).toEqual({ ok: false, reason: 'rewrap_unverified' });
     expect(stored(custody)).toMatchObject({ kemEpoch: 1, nextKem: { epoch: 2 } });
-    expect(await (await restart()).fetch('scope-a', 1)).toMatchObject({ ok: true, key: { scopeKey } });
+    expect(await named(await (await restart()).fetch('scope-a', 1))).toMatchObject(await named({ ok: true, key: { scopeKey } }));
   });
 
   it('keeps the old key when the Host acknowledges a re-wrap and then reads back no package', async () => {
@@ -1087,7 +1096,7 @@ describe('device member KEM rotation (E2d-5)', () => {
     const helper = await stranger();
     await web.append('add', { member: helper.member });
     await web.putScope('scope-a', [device, helper.member]);
-    const removed = await helper.sealPackage('scope-a', device, new Uint8Array(32).fill(6), 2);
+    const removed = await helper.sealPackage('scope-a', device, ScopeKey.generate(), 2);
     server.e2ee.clientPutPackages(removed);
     await keyring.catchUp();
     let release!: () => void;
@@ -1119,7 +1128,7 @@ describe('device member KEM rotation (E2d-5)', () => {
     expect(answered).toBe(3);
     expect(stored(custody)).toMatchObject({ kemEpoch: 1, nextKem: { epoch: 2 } });
     vi.restoreAllMocks();
-    expect(await (await restart()).fetch('scope-a', 1)).toMatchObject({ ok: true, key: { scopeKey } });
+    expect(await named(await (await restart()).fetch('scope-a', 1))).toMatchObject(await named({ ok: true, key: { scopeKey } }));
   });
 
   it('starts no run whose custody lacks the KEM key the chain names for this device', async () => {
@@ -1158,13 +1167,13 @@ describe('device member KEM rotation (E2d-5)', () => {
     const { server, web, device, custody, keyring, restart } = await member();
     const scopeKey = await web.putScope('scope-a', [device], { epoch: 300 });
     for (let epoch = 1; epoch <= E2EE_SCOPE_KEY_PACKAGE_PAGE_MAX; epoch += 1) {
-      server.e2ee.clientPutPackages(await web.sealPackage('scope-a', device, new Uint8Array(32).fill(epoch), epoch));
+      server.e2ee.clientPutPackages(await web.sealPackage('scope-a', device, ScopeKey.generate(), epoch));
     }
     expect((await keyring.fetch('scope-a', 300)).ok).toBe(true);
     expect(await keyring.rotateKem()).toEqual({ ok: true, epoch: 2 });
     expect(server.e2ee.devicePuts.flat().map((pkg) => pkg.epoch)).toEqual([...Array.from({ length: E2EE_SCOPE_KEY_PACKAGE_PAGE_MAX }, (_, index) => index + 1), 300]);
     expect(stored(custody).nextKem).toBeUndefined();
-    expect(await (await restart()).fetch('scope-a', 300)).toMatchObject({ ok: true, key: { scopeKey, sender: device.memberId } });
+    expect(await named(await (await restart()).fetch('scope-a', 300))).toMatchObject(await named({ ok: true, key: { scopeKey, sender: device.memberId } }));
   });
 
   it('after a restart, re-wraps own packages that start above the epochs the run knows', async () => {
@@ -1174,7 +1183,7 @@ describe('device member KEM rotation (E2d-5)', () => {
     expect(await keyring.rotateKem()).toEqual({ ok: true, epoch: 2 });
     expect(server.e2ee.devicePuts.flat().map((pkg) => pkg.epoch)).toEqual([7]);
     expect(stored(custody).nextKem).toBeUndefined();
-    expect(await (await restart()).fetch('scope-a', 7)).toMatchObject({ ok: true, key: { scopeKey, sender: device.memberId } });
+    expect(await named(await (await restart()).fetch('scope-a', 7))).toMatchObject(await named({ ok: true, key: { scopeKey, sender: device.memberId } }));
   });
 
   it('cuts off a hung rotate append, and keeps the old key', async () => {
@@ -1226,14 +1235,14 @@ describe('device member KEM rotation (E2d-5)', () => {
     expect(landed).toBe(false);
     expect(server.e2ee.devicePuts.flat().map((pkg) => pkg.epoch)).toEqual([1]);
     expect(stored(custody).nextKem).toBeUndefined();
-    expect(await (await restart()).fetch('scope-a', 1)).toMatchObject({ ok: true, key: { scopeKey, sender: device.memberId } });
+    expect(await named(await (await restart()).fetch('scope-a', 1))).toMatchObject(await named({ ok: true, key: { scopeKey, sender: device.memberId } }));
   });
 
   it('finishes when the Host refuses an old-key package from a client that has not seen the rotate, put after the scan', async () => {
     const { server, web, device, custody, keyring } = await member();
     await web.putScope('scope-a', [device]);
     // `device` is the bundle from before the rotation, so this package is wrapped to the old key.
-    const late = await web.sealPackage('scope-a', device, new Uint8Array(32).fill(9), 2);
+    const late = await web.sealPackage('scope-a', device, ScopeKey.generate(), 2);
     const handle = server.e2ee.handle.bind(server.e2ee);
     let landed: boolean | undefined;
     server.e2ee.handle = async (req, res, url) => {
@@ -1251,7 +1260,7 @@ describe('device member KEM rotation (E2d-5)', () => {
     await web.putScope('scope-a', [device]);
     await web.putScope('scope-b', [device]);
     // `device` is the bundle from before the rotation, so this package is wrapped to the old key.
-    const lateKey = new Uint8Array(32).fill(9);
+    const lateKey = ScopeKey.generate();
     const late = await web.sealPackage('scope-a', device, lateKey, 2);
     const handle = server.e2ee.handle.bind(server.e2ee);
     let puts = 0;
@@ -1273,7 +1282,7 @@ describe('device member KEM rotation (E2d-5)', () => {
     const { server, web, device, custody, logs, keyring } = await member();
     await web.putScope('scope-a', [device]);
     // A client wraps scope-c's key to the old key before the rotate, and appends its policy only during the rotation.
-    server.e2ee.clientPutPackages(await web.sealPackage('scope-c', device, new Uint8Array(32).fill(3)));
+    server.e2ee.clientPutPackages(await web.sealPackage('scope-c', device, ScopeKey.generate()));
     const handle = server.e2ee.handle.bind(server.e2ee);
     let created = false;
     server.e2ee.handle = async (req, res, url) => {
@@ -1341,7 +1350,7 @@ describe('device member KEM rotation (E2d-5)', () => {
     const helper = await stranger();
     await web.append('add', { member: helper.member });
     await web.putScope('scope-c', [device, helper.member]);
-    server.e2ee.clientPutPackages(await helper.sealPackage('scope-c', device, new Uint8Array(32).fill(6), 2));
+    server.e2ee.clientPutPackages(await helper.sealPackage('scope-c', device, ScopeKey.generate(), 2));
     await web.append('scope-policy', { scopeId: 'scope-c', categories: ['task-input', 'task-output'], members: [web.member.memberId, device.memberId].sort() });
     await web.putScope('scope-a', [device]);
     const handle = server.e2ee.handle.bind(server.e2ee);
@@ -1373,8 +1382,8 @@ describe('device member KEM rotation (E2d-5)', () => {
         await web.follow();
         if (gained === 'a fetched key') {
           // A client that walked the rotate wraps a new epoch of scope-a to the next key, and the device opens it.
-          const next = keyring.session!.state.members.get(device.memberId)!;
-          server.e2ee.clientPutPackages(await web.sealPackage('scope-a', next, new Uint8Array(32).fill(4), 2));
+          const next = keyring.session!.chain.member(device.memberId)!;
+          server.e2ee.clientPutPackages(await web.sealPackage('scope-a', next, ScopeKey.generate(), 2));
           expect((await keyring.fetch('scope-a', 2)).ok).toBe(true);
         } else {
           expect(await keyring.acceptHeader(header('scope-a', 2, web.head!, web.member.memberId))).toBe(true);
@@ -1394,7 +1403,7 @@ describe('device member KEM rotation (E2d-5)', () => {
     const helper = await stranger();
     await web.append('add', { member: helper.member });
     await web.putScope('scope-a', [device, helper.member]);
-    const removed = await helper.sealPackage('scope-a', device, new Uint8Array(32).fill(6), 2);
+    const removed = await helper.sealPackage('scope-a', device, ScopeKey.generate(), 2);
     server.e2ee.clientPutPackages(removed);
     expect(await keyring.acceptHeader(header('scope-a', 2, web.head!, helper.member.memberId))).toBe(true);
     await web.append('remove', { memberId: helper.member.memberId });
@@ -1418,7 +1427,7 @@ describe('device member KEM rotation (E2d-5)', () => {
     const own = server.e2ee.packages.find((pkg) => pkg.scopeId === 'scope-a' && pkg.epoch === 1 && pkg.recipient === device.memberId);
     expect(own?.sender).toBe(device.memberId);
     release();
-    expect(await opening).toEqual(scopeKey);
+    expect(await named(await opening)).toEqual(await named(scopeKey));
     expect(logs.join('\n')).not.toContain('no scope key');
   });
 
@@ -1447,7 +1456,7 @@ describe('device member KEM rotation (E2d-5)', () => {
     expect(await keyring.rotateKem()).toEqual({ ok: true, epoch: 2 });
     expect(keyring.session!.keys.nextKem).toBeUndefined();
     release();
-    expect(await opening).toEqual(scopeKey);
+    expect(await named(await opening)).toEqual(await named(scopeKey));
     expect(logs.join('\n')).not.toContain('no scope key');
   });
 
@@ -1530,7 +1539,7 @@ describe('device member KEM rotation after a shred (E5b-2)', () => {
     expect(pending.epoch).toBe(2);
     await web.follow();
     // The failed run's rotate is on the chain, so scope-c is wrapped to the epoch-2 key that the retry resumes.
-    const registered = keyring.session!.state.members.get(device.memberId)!;
+    const registered = keyring.session!.chain.member(device.memberId)!;
     expect(registered.kemEpoch).toBe(2);
     await web.putScope('scope-c', [registered]);
     await web.append('shred', { scopeId: 'scope-c' });

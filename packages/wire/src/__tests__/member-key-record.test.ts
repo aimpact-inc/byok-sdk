@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { canonicalizeJson, type JsonObject } from '../attestation';
-import { createMemberKeyBundle } from '../sealed-payload/member-bundle';
+import { parseMemberBundle } from '../sealed-payload/member-bundle';
 import { deriveMemberId, signMemberChainEntry, verifyMemberChainEntry } from '../sealed-payload/member-chain';
 import {
   beginMemberKemRotation,
@@ -14,9 +14,9 @@ import {
   generateMemberKeyRecord,
   openMemberKeyRecord,
   type MemberKemKey,
-  type MemberKeys,
+  MemberKeys,
 } from '../sealed-payload/member-key-record';
-import { generateScopeKey, openScopeKeyPackage, sealScopeKeyPackage } from '../sealed-payload/scope-key';
+import { ScopeKey, openScopeKeyPackage } from '../sealed-payload/scope-key';
 
 const DEVICE = { tenantId: 'tenant-a', deviceId: 'device-1' };
 
@@ -25,6 +25,27 @@ function edit(text: string, change: (record: Record<string, unknown>) => void): 
   change(record);
   return canonicalizeJson(record as JsonObject);
 }
+
+describe('member keys', () => {
+  it('generates a member whose private keys are not extractable', async () => {
+    const keys = await MemberKeys.generate(DEVICE);
+    expect(keys.binding).toEqual(DEVICE);
+    expect(keys.kem.epoch).toBe(1);
+    expect(keys.nextKem).toBeUndefined();
+    expect([keys.signing.privateKey.extractable, keys.kem.privateKey.extractable]).toEqual([false, false]);
+    expect(await parseMemberBundle(await keys.bundle())).toMatchObject({ memberId: await keys.id(), deviceId: DEVICE.deviceId });
+    expect(await (await MemberKeys.generate({ tenantId: 'tenant-a' })).bundle()).not.toHaveProperty('deviceId');
+    await expect(MemberKeys.generate({ tenantId: '' })).rejects.toMatchObject({ code: 'sealed_secret_invalid' });
+  });
+
+  it('is the same member again from its parts, which a browser store keeps', async () => {
+    const keys = await MemberKeys.generate(DEVICE);
+    const { binding, signing, kem } = structuredClone({ binding: keys.binding, signing: keys.signing, kem: keys.kem });
+    const again = new MemberKeys({ binding, signing, kem });
+    expect(await again.id()).toBe(await keys.id());
+    expect(await parseMemberBundle(await again.bundle())).toBeDefined();
+  });
+});
 
 describe('member key record', () => {
   it('creates a new member at KEM epoch 1, as one canonical line, and opens it non-extractable', async () => {
@@ -58,31 +79,27 @@ describe('member key record', () => {
 
   it('signs chain entries and opens key packages sealed to its KEM key', async () => {
     const keys = (await openMemberKeyRecord(await generateMemberKeyRecord(DEVICE)))!;
-    const member = await createMemberKeyBundle({
-      signingPublicJwk: keys.signing.publicJwk,
-      signingPrivateKey: keys.signing.privateKey,
-      kemPublicJwk: keys.kem.publicJwk,
-      kemEpoch: keys.kem.epoch,
-      deviceId: DEVICE.deviceId,
-    });
+    const member = await keys.bundle();
+    expect(member).toMatchObject({ memberId: await keys.id(), kemPublicJwk: keys.kem.publicJwk, kemEpoch: 1, deviceId: DEVICE.deviceId });
+    expect(await parseMemberBundle(member)).toEqual(member);
     const entry = await signMemberChainEntry(
       { v: 1, tenantId: DEVICE.tenantId, seq: 1, prev: null, op: 'add', subject: { member: member as unknown as JsonObject }, signer: member.memberId },
       keys.signing,
     );
     expect((await verifyMemberChainEntry(entry, keys.signing.publicJwk)).ok).toBe(true);
-    const scopeKey = generateScopeKey();
-    const pkg = await sealScopeKeyPackage({
-      scopeKey, tenantId: DEVICE.tenantId, scopeId: 'scope-a', epoch: 1,
-      recipient: { memberId: member.memberId, kemPublicJwk: keys.kem.publicJwk, kemEpoch: keys.kem.epoch },
-      sender: { signingPublicJwk: keys.signing.publicJwk, signingPrivateKey: keys.signing.privateKey },
-    });
+    const scopeKey = ScopeKey.generate();
+    const pkg = await scopeKey.wrap(
+      { tenantId: DEVICE.tenantId, scopeId: 'scope-a', epoch: 1 },
+      member,
+      keys.signer,
+    );
     const opened = await openScopeKeyPackage({
       package: pkg,
       expected: { tenantId: DEVICE.tenantId, scopeId: 'scope-a', epoch: 1 },
       recipient: { memberId: member.memberId, kemPublicJwk: keys.kem.publicJwk, kemPrivateKey: keys.kem.privateKey, kemEpoch: keys.kem.epoch },
       senderSigningPublicJwk: keys.signing.publicJwk,
     });
-    expect(opened.ok && Buffer.from(opened.scopeKey).equals(Buffer.from(scopeKey))).toBe(true);
+    expect(opened.ok && await opened.scopeKey.id()).toBe(await scopeKey.id());
   });
 
   it('opens nothing when a private scalar does not match its public point', async () => {
@@ -106,12 +123,12 @@ describe('member key record', () => {
 });
 
 /** A package of `scopeKey` from the member `keys` to itself, wrapped to `kem`. */
-async function selfPackage(keys: MemberKeys, kem: MemberKemKey, scopeKey: Uint8Array) {
-  return sealScopeKeyPackage({
-    scopeKey, tenantId: DEVICE.tenantId, scopeId: 'scope-a', epoch: 1,
-    recipient: { memberId: await deriveMemberId(keys.signing.publicJwk), kemPublicJwk: kem.publicJwk, kemEpoch: kem.epoch },
-    sender: { signingPublicJwk: keys.signing.publicJwk, signingPrivateKey: keys.signing.privateKey },
-  });
+async function selfPackage(keys: MemberKeys, kem: MemberKemKey, scopeKey: ScopeKey) {
+  return scopeKey.wrap(
+    { tenantId: DEVICE.tenantId, scopeId: 'scope-a', epoch: 1 },
+    { memberId: await deriveMemberId(keys.signing.publicJwk), kemPublicJwk: kem.publicJwk, kemEpoch: kem.epoch },
+    keys.signer,
+  );
 }
 
 async function openSelf(keys: MemberKeys, kem: MemberKemKey, pkg: unknown) {
@@ -141,7 +158,7 @@ describe('member key record KEM rotation (E2d-5)', () => {
   it('opens a package of the old key until the rotation finishes, then only one of the new key', async () => {
     const begun = await beginMemberKemRotation(await generateMemberKeyRecord(DEVICE));
     const keys = (await openMemberKeyRecord(begun))!;
-    const scopeKey = generateScopeKey();
+    const scopeKey = ScopeKey.generate();
     const old = await selfPackage(keys, keys.kem, scopeKey);
     const next = await selfPackage(keys, keys.nextKem!, scopeKey);
     expect((await openSelf(keys, keys.kem, old)).ok).toBe(true);

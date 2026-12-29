@@ -1,3 +1,4 @@
+import { ScopeKey } from '@byok-sdk/wire/sealed-payload';
 import { generateKeyPairSync } from 'node:crypto';
 import { tenantId } from '@byok-sdk/kernel';
 import { createSqliteByokCloud } from '../../../packages/host/src/__tests__/cloud/support/sqlite-cloud';
@@ -25,7 +26,7 @@ const terminalProjection = plainTemplate('device-1').payload.terminalProjection;
 const agentRef = { agentId: 'main', profileRevision: '1' };
 const sealing = { scopeId: 'scope-1', epoch: 2, categories: ['task-input' as const] };
 const routineRef: RoutineRef = { routineId: 'routine-1', definitionVersion: 1, notAfter: '2026-12-31T00:00:00.000Z' };
-const scopeKey = Uint8Array.from({ length: 32 }, (_, index) => index + 7);
+const scopeKey = ScopeKey.generate();
 
 function template(tenant: string, instruction = 'Check the watchlist.') {
   return sealRoutineTemplate({ tenantId: tenant, scopeKey, sealing, chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },

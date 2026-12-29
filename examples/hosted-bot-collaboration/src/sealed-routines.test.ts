@@ -1,3 +1,4 @@
+import { ScopeKey } from '@byok-sdk/wire/sealed-payload';
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
@@ -40,7 +41,7 @@ const notAfter = '2099-01-01T00:00:00.000Z';
 const agentRef = template('device', 'main').payload.agentRef;
 
 async function sealed(definitionVersion: number, prompt: string): Promise<SealedRoutineTemplate> {
-  const template = await sealRoutineTemplate({ tenantId: 'tenant', scopeKey: Uint8Array.from({ length: 32 }, (_, index) => index), sealing,
+  const template = await sealRoutineTemplate({ tenantId: 'tenant', scopeKey: ScopeKey.generate(), sealing,
     chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` }, routineRef: { routineId: ID, definitionVersion, notAfter },
     agentRef, instruction: sealedTestInstruction(prompt) });
   return { sealing, template, agentRef: { agentId: agentRef.agentId, profileRevision: agentRef.profileRevision }, notAfter };

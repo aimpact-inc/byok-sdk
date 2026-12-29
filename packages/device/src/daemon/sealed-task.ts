@@ -11,11 +11,12 @@
  * 12d), or it is not sent.
  */
 import {
-  type MemberKeyBundleV1,
+  type MemberBundle,
   type SealedBinding,
   type SealedCategory,
   type SealedContentHeaderV2,
   type SealedContentOpenFailure,
+  type ScopeKey,
   openSealedContent,
   sealContent,
 } from '@byok-sdk/wire/sealed-payload';
@@ -51,7 +52,7 @@ type JsonObject = { [key: string]: unknown };
 
 /** The scope key this device seals a task's output with, and its view of the member chain. */
 export interface SealingKey {
-  readonly scopeKey: Uint8Array;
+  readonly scopeKey: ScopeKey;
   readonly epoch: number;
   /** This device's member signing key: it signs what the device seals. */
   readonly sender: Parameters<typeof sealContent>[0]['sender'];
@@ -64,12 +65,12 @@ export interface SealedScopeKeyring {
   /** The latest policy categories of a scope this device may use, or `undefined`. */
   scopeCategories(scopeId: string): Promise<readonly SealedCategory[] | undefined>;
   /** The key of one scope epoch, to open content sealed under it. */
-  openingKey(scope: { readonly id: string; readonly epoch: number }): Promise<Uint8Array | undefined>;
+  openingKey(scope: { readonly id: string; readonly epoch: number }): Promise<ScopeKey | undefined>;
   /**
    * The signing key of a received header's sender, from the verified chain,
    * when it passes the sender-view check. The header is not authenticated yet.
    */
-  senderKey(header: SealedContentHeaderV2): Promise<MemberKeyBundleV1['signingPublicJwk'] | undefined>;
+  senderKey(header: SealedContentHeaderV2): Promise<MemberBundle['signingPublicJwk'] | undefined>;
   /** Whether the authenticated header of opened content still passes the sender-view check; then its head counts for freshness. */
   acceptHeader(header: SealedContentHeaderV2): Promise<boolean>;
   /** The newest fresh key of the scope at `minEpoch` or later, to seal output. */

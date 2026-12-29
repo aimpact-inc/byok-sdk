@@ -39,10 +39,9 @@ import {
   type UnsignedMemberChainEntryV1,
 } from '../sealed-payload/member-chain';
 import {
-  deriveScopeKeyId,
   deriveSealedContentKey,
   deriveSealedMacKey,
-  sealScopeKeyPackage,
+  scopeKeyFromBytes,
   type ScopeKeyPackage,
 } from '../sealed-payload/scope-key';
 import {
@@ -218,20 +217,17 @@ async function keyPackageVectors(
       client,
     );
   };
-  const keyId = await deriveScopeKeyId(scopeKey);
+  const keyId = await scopeKeyFromBytes(scopeKey).id();
   const wrongKem = await sealCrafted(stranger.kem, keyId);
   // A package signed by its sender whose key id names another key.
-  const keyIdMismatch = await sealCrafted(device.kem, await deriveScopeKeyId(labelBytes('other-scope-key')));
+  const keyIdMismatch = await sealCrafted(device.kem, await scopeKeyFromBytes(labelBytes('other-scope-key')).id());
 
   // A package wrapped to the device's KEM key of epoch 1.
-  const valid = await sealScopeKeyPackage({
-    scopeKey,
-    tenantId: TENANT,
-    scopeId: SCOPE.id,
-    epoch: SCOPE.epoch,
-    recipient: { memberId: device.memberId, kemPublicJwk: publicJwk(device.kem), kemEpoch: 1 },
-    sender: { signingPublicJwk: publicJwk(client.signing), signingPrivateKey: await importVectorPrivateKey(client.signing, 'sign') },
-  });
+  const valid = await scopeKeyFromBytes(scopeKey).wrap(
+    { tenantId: TENANT, scopeId: SCOPE.id, epoch: SCOPE.epoch },
+    { memberId: device.memberId, kemPublicJwk: publicJwk(device.kem), kemEpoch: 1 },
+    { signingPublicJwk: publicJwk(client.signing), signingPrivateKey: await importVectorPrivateKey(client.signing, 'sign') },
+  );
   const sigBytes = Buffer.from(valid.sig, 'base64url');
   sigBytes[0]! ^= 0x01;
 
@@ -267,11 +263,11 @@ async function buildVectors(): Promise<SealedPayloadVectors> {
     frames: frameContents().map((content) => ({ content, frame: toHex(encodeSealedFrame(fromHex(content))) })),
     scopeKey: {
       key: scopeKey.toString('hex'),
-      keyId: await deriveScopeKeyId(scopeKey),
-      macKey: toHex(await deriveSealedMacKey(scopeKey)),
+      keyId: await scopeKeyFromBytes(scopeKey).id(),
+      macKey: toHex(await deriveSealedMacKey(scopeKeyFromBytes(scopeKey))),
       contentKeys: await Promise.all(['content-key-a', 'content-key-b'].map(async (label) => {
         const salt = labelBytes(label);
-        return { salt: salt.toString('hex'), contentKey: toHex(await deriveSealedContentKey(scopeKey, salt)) };
+        return { salt: salt.toString('hex'), contentKey: toHex(await deriveSealedContentKey(scopeKeyFromBytes(scopeKey), salt)) };
       })),
     },
     members: [client, device, stranger],

@@ -17,7 +17,7 @@ import { policy } from '@byok-sdk/bot-collaboration/testing';
 import { BotStubAdapter } from '../../basic/goal-btw.test-support';
 import { ZeroHitAdapter } from '../../hosted-bot-collaboration/src/zero-hit-runtime.test-support';
 
-type PublicSigningKey = import('@byok-sdk/wire/sealed-payload').MemberKeyBundleV1['signingPublicJwk'];
+type PublicSigningKey = import('@byok-sdk/wire/sealed-payload').MemberBundle['signingPublicJwk'];
 
 export type DeviceEvent =
   | { type: 'approval-code'; code: string }
@@ -69,7 +69,7 @@ async function localMemberState(config: DaemonConfig, deviceId: string, signal?:
 export async function localMemberApproval(config: DaemonConfig, deviceId: string, bundle: unknown) {
   try {
     const core = await sealedCore();
-    const browser = await core.parseMemberKeyBundle(bundle);
+    const browser = await core.parseMemberBundle(bundle);
     if (!browser || browser.deviceId !== undefined) throw new Error('expected a public browser member bundle');
     const state = await localMemberState(config, deviceId);
     return { code: (await core.memberApprovalCode(state.tenantId, browser.signingPublicJwk, state.member.signingPublicJwk)).replaceAll(' ', ''),

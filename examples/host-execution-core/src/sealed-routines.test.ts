@@ -15,7 +15,7 @@ import {
 } from '@byok-sdk/host';
 import type { ExecutionServer } from '@byok-sdk/host/node';
 import { hash } from '@byok-sdk/kernel';
-import { sealContent } from '@byok-sdk/wire/sealed-payload';
+import { ScopeKey, sealContent } from '@byok-sdk/wire/sealed-payload';
 import { openHost, sealRoutineTemplate, template, type TestHost } from './test-support';
 import { sealSigner } from '../../../packages/wire/src/__tests__/support/seal-signer';
 
@@ -24,7 +24,7 @@ afterEach(async () => { vi.useRealTimers(); await host?.close(); host = undefine
 const intents = () => Object.values(host!.ledger.snapshot().intents);
 
 const sealing = { scopeId: 'scope-1', epoch: 2, categories: ['task-input' as const] };
-const scopeKey = Uint8Array.from({ length: 32 }, (_, index) => index + 3);
+const scopeKey = ScopeKey.generate();
 const agentRef = { agentId: 'main', profileRevision: '1' };
 const notAfter = '2099-12-31T00:00:00.000Z';
 

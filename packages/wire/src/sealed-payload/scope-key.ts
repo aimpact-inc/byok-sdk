@@ -68,26 +68,120 @@ export const SCOPE_KEY_PACKAGE_V2_DOMAIN_PREFIX = 'byok-scope-key-package-v2\n';
 const P256_POINT_BYTES = 65;
 const AEAD_TAG_BYTES = 16;
 
-function assertScopeKey(scopeKey: Uint8Array): void {
-  if (scopeKey.byteLength !== SCOPE_KEY_BYTES) throw invalidInput(`Scope key must be ${SCOPE_KEY_BYTES} bytes`);
+let withBytes: <T>(key: ScopeKey, use: (secret: Bytes) => Promise<T>) => Promise<T>;
+let fromBytes: (bytes: Uint8Array) => ScopeKey;
+
+/**
+ * The key of one scope epoch. The value prints nothing and has no JSON form.
+ * Its owner calls {@link ScopeKey.wipe} at the end: a wiped value throws, and
+ * so does a call that is still running then, so nothing is sealed or opened
+ * with a key of zeros. {@link ScopeKey.copy} gives work in flight a key of its
+ * own.
+ */
+export class ScopeKey {
+  readonly #secret: Bytes;
+  #wiped = false;
+
+  private constructor(secret: Bytes) {
+    if (secret.byteLength !== SCOPE_KEY_BYTES) throw invalidInput(`Scope key must be ${SCOPE_KEY_BYTES} bytes`);
+    this.#secret = secret;
+  }
+
+  static {
+    withBytes = async (key, use) => {
+      const result = await use(key.#live());
+      // A wipe while `use` ran can have put zeros into the result.
+      key.#live();
+      return result;
+    };
+    fromBytes = (bytes) => new ScopeKey(bytes as Bytes);
+  }
+
+  /** A fresh key from the platform CSPRNG. */
+  static generate(): ScopeKey {
+    return new ScopeKey(randomBytes(SCOPE_KEY_BYTES));
+  }
+
+  /** Names the key without telling anything about it. */
+  async id(): Promise<string> {
+    const mac = await withBytes(this, (secret) => hmacSha256(secret, utf8(KEY_ID_MESSAGE)));
+    return encodeBase64Url(mac.subarray(0, 16));
+  }
+
+  /**
+   * Wrap the key for one member and sign the version 2 package. `scope` says
+   * what it is the key of. A signing private key that does not pair with
+   * `sender.signingPublicJwk` throws `sealed_secret_invalid`.
+   */
+  async wrap(scope: ScopeEpoch, recipient: KemRecipient, sender: MemberSigner): Promise<ScopeKeyPackage> {
+    const parsed = safeParseTotal(PackageIdentitySchema, {
+      v: SCOPE_KEY_PACKAGE_V2,
+      tenantId: scope.tenantId,
+      scopeId: scope.scopeId,
+      epoch: scope.epoch,
+      keyId: await this.id(),
+      recipient: recipient.memberId,
+      recipientKemEpoch: recipient.kemEpoch,
+      sender: await deriveMemberId(sender.signingPublicJwk),
+    });
+    if (!parsed.success) throw invalidInput('Scope key package input is invalid');
+    const identity = parsed.data;
+    const recipientPublicKey = await p256PublicKeyBytes(recipient.kemPublicJwk);
+    const { enc, ciphertext } = await withBytes(this, (plaintext) =>
+      hpkeSealBase({ recipientPublicKey, info: utf8(SCOPE_KEY_HPKE_INFO_V2), aad: packageAad(identity), plaintext }));
+    const unsigned = { ...identity, enc: encodeBase64Url(enc), ciphertext: encodeBase64Url(ciphertext) };
+    return { ...unsigned, sig: await ecdsaSign(sender.signingPublicJwk, sender.signingPrivateKey, packageSigningInput(unsigned)) };
+  }
+
+  copy(): ScopeKey {
+    // `slice` of a Node Buffer would share the bytes.
+    return new ScopeKey(new Uint8Array(this.#live()));
+  }
+
+  /** Overwrite the key. JavaScript has no drop, so the owner says when. */
+  wipe(): void {
+    this.#secret.fill(0);
+    this.#wiped = true;
+  }
+
+  #live(): Bytes {
+    if (this.#wiped) throw invalidInput('Scope key was wiped');
+    return this.#secret;
+  }
 }
 
-/** A fresh scope key from the platform CSPRNG. */
-export function generateScopeKey(): Bytes {
-  return randomBytes(SCOPE_KEY_BYTES);
+/**
+ * A key that takes over `bytes`: {@link ScopeKey.wipe} overwrites them.
+ * @internal For an opened package and for test vectors. Stripped from the published declarations.
+ */
+export function scopeKeyFromBytes(bytes: Uint8Array): ScopeKey {
+  return fromBytes(bytes);
 }
 
-export async function deriveScopeKeyId(scopeKey: Uint8Array): Promise<string> {
-  assertScopeKey(scopeKey);
-  const mac = await hmacSha256(scopeKey, utf8(KEY_ID_MESSAGE));
-  return encodeBase64Url(mac.subarray(0, 16));
+/** What a scope key is the key of. */
+export interface ScopeEpoch {
+  readonly tenantId: string;
+  readonly scopeId: string;
+  readonly epoch: number;
+}
+
+/** The KEM key to wrap to: of a member of the verified chain (a bundle fits), or this member's own next key. */
+export interface KemRecipient {
+  readonly memberId: string;
+  readonly kemPublicJwk: P256PublicJwk;
+  readonly kemEpoch: number;
+}
+
+/** The signing key pair of the member that sends. */
+export interface MemberSigner {
+  readonly signingPublicJwk: P256PublicJwk;
+  readonly signingPrivateKey: WebCryptoKey;
 }
 
 /** The AES-256-GCM key of one sealed content. Each content has its own salt, so each key encrypts once. */
-export async function deriveSealedContentKey(scopeKey: Uint8Array, salt: Uint8Array): Promise<Bytes> {
-  assertScopeKey(scopeKey);
+export async function deriveSealedContentKey(scopeKey: ScopeKey, salt: Uint8Array): Promise<Bytes> {
   if (salt.byteLength !== SEALED_SALT_BYTES) throw invalidInput(`Sealed content salt must be ${SEALED_SALT_BYTES} bytes`);
-  return hkdfSha256(scopeKey, salt, CONTENT_KEY_INFO, 32);
+  return withBytes(scopeKey, (secret) => hkdfSha256(secret, salt, CONTENT_KEY_INFO, 32));
 }
 
 /**
@@ -95,9 +189,8 @@ export async function deriveSealedContentKey(scopeKey: Uint8Array, salt: Uint8Ar
  * pads its key with zeros, so 32 zero bytes give the same output, and no
  * runtime has to accept a zero-length HKDF salt.
  */
-export async function deriveSealedMacKey(scopeKey: Uint8Array): Promise<Bytes> {
-  assertScopeKey(scopeKey);
-  return hkdfSha256(scopeKey, new Uint8Array(32), MAC_KEY_INFO, 32);
+export async function deriveSealedMacKey(scopeKey: ScopeKey): Promise<Bytes> {
+  return withBytes(scopeKey, (secret) => hkdfSha256(secret, new Uint8Array(32), MAC_KEY_INFO, 32));
 }
 
 export interface ScopeKeyPackage {
@@ -147,63 +240,20 @@ function packageSigningInput({ sig: _sig, ...pkg }: Omit<ScopeKeyPackage, 'sig'>
   return concat(utf8(SCOPE_KEY_PACKAGE_V2_DOMAIN_PREFIX), canonicalizeJsonBytes(pkg));
 }
 
-export interface SealScopeKeyPackageInput {
-  readonly scopeKey: Uint8Array;
-  readonly tenantId: string;
-  readonly scopeId: string;
-  readonly epoch: number;
-  /** The recipient's current KEM key, with its epoch from the verified member chain. */
-  readonly recipient: { readonly memberId: string; readonly kemPublicJwk: P256PublicJwk; readonly kemEpoch: number };
-  readonly sender: { readonly signingPublicJwk: P256PublicJwk; readonly signingPrivateKey: WebCryptoKey };
-}
-
 const PackageIdentitySchema = ScopeKeyPackageSchema.omit({ enc: true, ciphertext: true, sig: true });
-
-/**
- * Wrap one scope key to one member's KEM key of `recipient.kemEpoch` and sign
- * the version 2 package. A signing private key that does not pair with
- * `sender.signingPublicJwk` throws `sealed_secret_invalid`.
- */
-export async function sealScopeKeyPackage(input: SealScopeKeyPackageInput): Promise<ScopeKeyPackage> {
-  const parsed = safeParseTotal(PackageIdentitySchema, {
-    v: SCOPE_KEY_PACKAGE_V2,
-    tenantId: input.tenantId,
-    scopeId: input.scopeId,
-    epoch: input.epoch,
-    keyId: await deriveScopeKeyId(input.scopeKey),
-    recipient: input.recipient.memberId,
-    recipientKemEpoch: input.recipient.kemEpoch,
-    sender: await deriveMemberId(input.sender.signingPublicJwk),
-  });
-  if (!parsed.success) throw invalidInput('Scope key package input is invalid');
-  const identity = parsed.data;
-  const { enc, ciphertext } = await hpkeSealBase({
-    recipientPublicKey: await p256PublicKeyBytes(input.recipient.kemPublicJwk),
-    info: utf8(SCOPE_KEY_HPKE_INFO_V2),
-    aad: packageAad(identity),
-    plaintext: input.scopeKey,
-  });
-  const unsigned = { ...identity, enc: encodeBase64Url(enc), ciphertext: encodeBase64Url(ciphertext) };
-  return { ...unsigned, sig: await ecdsaSign(input.sender.signingPublicJwk, input.sender.signingPrivateKey, packageSigningInput(unsigned)) };
-}
 
 export interface OpenScopeKeyPackageInput {
   readonly package: unknown;
   /** What the caller asked the Host for. A package for anything else is refused. */
-  readonly expected: { readonly tenantId: string; readonly scopeId: string; readonly epoch: number };
-  readonly recipient: {
-    readonly memberId: string;
-    readonly kemPublicJwk: P256PublicJwk;
-    readonly kemPrivateKey: WebCryptoKey;
-    /** The KEM epoch of this key pair. The package must name it. */
-    readonly kemEpoch: number;
-  };
+  readonly expected: ScopeEpoch;
+  /** The own key pair. The package must name its KEM epoch. */
+  readonly recipient: KemRecipient & { readonly kemPrivateKey: WebCryptoKey };
   /** The signing key the caller's verified chain holds for `package.sender`. */
   readonly senderSigningPublicJwk: P256PublicJwk;
 }
 
 export type ScopeKeyPackageOpenResult =
-  | { readonly ok: true; readonly scopeKey: Uint8Array; readonly keyId: string }
+  | { readonly ok: true; readonly scopeKey: ScopeKey; readonly keyId: string }
   | {
     readonly ok: false;
     readonly reason: 'key_package_invalid' | 'key_package_signature_invalid' | 'key_package_open_failed';
@@ -233,9 +283,9 @@ export async function openScopeKeyPackage(input: OpenScopeKeyPackageInput): Prom
   if (!(await ecdsaVerify(input.senderSigningPublicJwk, pkg.sig, packageSigningInput(pkg)))) {
     return { ok: false, reason: 'key_package_signature_invalid' };
   }
-  let scopeKey: Uint8Array;
+  let opened: Uint8Array;
   try {
-    scopeKey = await hpkeOpenBase({
+    opened = await hpkeOpenBase({
       recipientPrivateKey: input.recipient.kemPrivateKey,
       recipientPublicKey: await p256PublicKeyBytes(input.recipient.kemPublicJwk),
       enc: decodeBase64Url(pkg.enc, 'enc'),
@@ -247,10 +297,15 @@ export async function openScopeKeyPackage(input: OpenScopeKeyPackageInput): Prom
     if (error instanceof ByokCoreError) return { ok: false, reason: 'key_package_open_failed' };
     throw error;
   }
+  if (opened.byteLength !== SCOPE_KEY_BYTES) {
+    opened.fill(0);
+    return { ok: false, reason: 'key_package_open_failed' };
+  }
+  const scopeKey = scopeKeyFromBytes(opened);
   // A signed package whose key does not match its own key id came from a
   // faulty or hostile member; it opens nothing.
-  if (scopeKey.byteLength !== SCOPE_KEY_BYTES || (await deriveScopeKeyId(scopeKey)) !== pkg.keyId) {
-    scopeKey.fill(0);
+  if ((await scopeKey.id()) !== pkg.keyId) {
+    scopeKey.wipe();
     return { ok: false, reason: 'key_package_open_failed' };
   }
   return { ok: true, scopeKey, keyId: pkg.keyId };

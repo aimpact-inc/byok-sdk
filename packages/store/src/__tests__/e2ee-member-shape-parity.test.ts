@@ -9,23 +9,19 @@
  */
 import {
   type MemberChainEntryV1,
-  type MemberKeyBundleV1,
-  applyMemberChainEntries,
-  createMemberKeyBundle,
-  emptyMemberChainState,
-  generateScopeKey,
-  memberChainEntryHash,
+  type MemberBundle,
+  MemberChain,
+  ScopeKey,
   openScopeKeyPackage,
-  parseMemberKeyBundle,
-  sealScopeKeyPackage,
-  signMemberChainEntry,
+  parseMemberBundle,
 } from '@byok-sdk/wire/sealed-payload';
-import { verifyMemberChainEntry } from '../../../wire/src/sealed-payload/member-chain.js';
+import { createMemberBundle } from '../../../wire/src/sealed-payload/member-bundle.js';
+import { memberChainEntryHash, signMemberChainEntry, verifyMemberChainEntry } from '../../../wire/src/sealed-payload/member-chain.js';
 import { E2eeScopeKeyPackageSchema } from '@byok-sdk/wire';
 import { E2eeMemberChainEntrySchema, E2eeMemberKeyBundleSchema } from '@byok-sdk/wire/internal';
 import { describe, expect, it } from 'vitest';
 
-type Jwk = MemberKeyBundleV1['signingPublicJwk'];
+type Jwk = MemberBundle['signingPublicJwk'];
 type Json = Record<string, unknown>;
 
 async function keyPair(use: 'sign' | 'kem') {
@@ -73,7 +69,7 @@ const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as unknown;
 describe('protocol E2EE member shapes match core', () => {
   it('member key bundle', async () => {
     const signing = await keyPair('sign');
-    const bundle = await createMemberKeyBundle({
+    const bundle = await createMemberBundle({
       signingPublicJwk: signing.publicJwk,
       signingPrivateKey: signing.privateKey as never,
       kemPublicJwk: (await keyPair('kem')).publicJwk,
@@ -98,7 +94,7 @@ describe('protocol E2EE member shapes match core', () => {
         .map(entry => ({ label: `kemPublicJwk.${entry.label}`, value: { ...bundle, kemPublicJwk: entry.value } })),
     ];
     for (const { label, value } of cases) {
-      const core = (await parseMemberKeyBundle(json(value))) !== undefined;
+      const core = (await parseMemberBundle(json(value))) !== undefined;
       expect(E2eeMemberKeyBundleSchema.safeParse(json(value)).success, label).toBe(core);
     }
   });
@@ -106,7 +102,7 @@ describe('protocol E2EE member shapes match core', () => {
   it('member chain entry', async () => {
     const signing = await keyPair('sign');
     const kem = await keyPair('kem');
-    const bundle = await createMemberKeyBundle({ signingPublicJwk: signing.publicJwk, signingPrivateKey: signing.privateKey as never, kemPublicJwk: kem.publicJwk, kemEpoch: 1 });
+    const bundle = await createMemberBundle({ signingPublicJwk: signing.publicJwk, signingPrivateKey: signing.privateKey as never, kemPublicJwk: kem.publicJwk, kemEpoch: 1 });
     const entry = await signMemberChainEntry(
       { v: 1, tenantId: 'tenant-1', seq: 1, prev: null, op: 'add', subject: { member: bundle as never }, signer: bundle.memberId },
       { publicJwk: signing.publicJwk, privateKey: signing.privateKey as never },
@@ -140,7 +136,7 @@ describe('protocol E2EE member shapes match core', () => {
 
   it('shred subject: protocol accepts exactly the subjects core walks for a scope with a policy', async () => {
     const signing = await keyPair('sign');
-    const bundle = await createMemberKeyBundle({ signingPublicJwk: signing.publicJwk, signingPrivateKey: signing.privateKey as never, kemPublicJwk: (await keyPair('kem')).publicJwk, kemEpoch: 1 });
+    const bundle = await createMemberBundle({ signingPublicJwk: signing.publicJwk, signingPrivateKey: signing.privateKey as never, kemPublicJwk: (await keyPair('kem')).publicJwk, kemEpoch: 1 });
     const signer = { publicJwk: signing.publicJwk, privateKey: signing.privateKey as never };
     const unsigned = (seq: number, prev: string | null, op: MemberChainEntryV1['op'], subject: Json) =>
       ({ v: 1 as const, tenantId: 'tenant-1', seq, prev, op, subject: subject as never, signer: bundle.memberId });
@@ -153,7 +149,7 @@ describe('protocol E2EE member shapes match core', () => {
     ];
     for (const subject of subjects) {
       const shred = await signMemberChainEntry(unsigned(3, await memberChainEntryHash(policy), 'shred', subject), signer);
-      const core = (await applyMemberChainEntries(emptyMemberChainState('tenant-1'), [...prefix, shred])).ok;
+      const core = (await MemberChain.empty('tenant-1').apply([...prefix, shred])).ok;
       expect(E2eeMemberChainEntrySchema.safeParse(json(shred as unknown as Json)).success, JSON.stringify(subject)).toBe(core);
     }
   });
@@ -161,17 +157,14 @@ describe('protocol E2EE member shapes match core', () => {
   it('scope key package', async () => {
     const sender = await keyPair('sign');
     const kem = await keyPair('kem');
-    const senderBundle = await createMemberKeyBundle({ signingPublicJwk: sender.publicJwk, signingPrivateKey: sender.privateKey as never, kemPublicJwk: (await keyPair('kem')).publicJwk, kemEpoch: 1 });
+    const senderBundle = await createMemberBundle({ signingPublicJwk: sender.publicJwk, signingPrivateKey: sender.privateKey as never, kemPublicJwk: (await keyPair('kem')).publicJwk, kemEpoch: 1 });
     const recipientSigning = await keyPair('sign');
-    const recipient = await createMemberKeyBundle({ signingPublicJwk: recipientSigning.publicJwk, signingPrivateKey: recipientSigning.privateKey as never, kemPublicJwk: kem.publicJwk, kemEpoch: 1 });
-    const pkg = await sealScopeKeyPackage({
-      scopeKey: generateScopeKey(),
-      tenantId: 'tenant-1',
-      scopeId: 'scope-1',
-      epoch: 1,
-      recipient: { memberId: recipient.memberId, kemPublicJwk: kem.publicJwk, kemEpoch: 1 },
-      sender: { signingPublicJwk: sender.publicJwk, signingPrivateKey: sender.privateKey as never },
-    }) as unknown as Json;
+    const recipient = await createMemberBundle({ signingPublicJwk: recipientSigning.publicJwk, signingPrivateKey: recipientSigning.privateKey as never, kemPublicJwk: kem.publicJwk, kemEpoch: 1 });
+    const pkg = await ScopeKey.generate().wrap(
+      { tenantId: 'tenant-1', scopeId: 'scope-1', epoch: 1 },
+      { memberId: recipient.memberId, kemPublicJwk: kem.publicJwk, kemEpoch: 1 },
+      { signingPublicJwk: sender.publicJwk, signingPrivateKey: sender.privateKey as never },
+    ) as unknown as Json;
     const { recipientKemEpoch: _, ...v1 }: Json = { ...pkg, v: 1 };
     const cases = [
       { label: 'original', value: pkg },

@@ -26,8 +26,8 @@ import { canonicalizeJsonBytes } from '../attestation.js';
 import { safeParseTotal } from '../total-parse.js';
 import { hmacSha256Verify } from '../webcrypto.js';
 import { WIRE_CONTENT_HASH_PATTERN } from '../wire-scalars.js';
-import type { MemberKeyBundleV1 } from './member-bundle.js';
-import { MemberKeyBundleV1Schema } from './member-bundle.js';
+import type { MemberBundle } from './member-bundle.js';
+import { MemberBundleSchema } from './member-bundle.js';
 import {
   base64UrlBytes,
   concat,
@@ -40,27 +40,19 @@ import {
   type Bytes,
 } from './primitives.js';
 
-export const PAIRING_VERIFICATION_SECRET_BYTES = 16;
-export const PAIRING_VERIFICATION_TEXT_LENGTH = 26;
+const SECRET_BYTES = 16;
+const SECRET_TEXT_LENGTH = 26;
 
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 // Checked on the raw text, before upper-casing: Unicode case mapping turns
 // some non-ASCII characters into ASCII letters (`ſ` to `S`, `ﬀ` to `FF`).
-const PV_TEXT_PATTERN = /^[A-Za-z2-7]{26}$/u;
+const SECRET_TEXT_PATTERN = /^[A-Za-z2-7]{26}$/u;
 
-/** 128 fresh CSPRNG bits. */
-export function generatePairingVerificationSecret(): Bytes {
-  return randomBytes(PAIRING_VERIFICATION_SECRET_BYTES);
-}
-
-export function encodePairingVerificationSecret(pv: Uint8Array): string {
-  if (pv.byteLength !== PAIRING_VERIFICATION_SECRET_BYTES) {
-    throw invalidInput(`Pairing verification secret must be ${PAIRING_VERIFICATION_SECRET_BYTES} bytes`);
-  }
+function encodeSecret(secret: Uint8Array): string {
   let out = '';
   let buffer = 0;
   let bits = 0;
-  for (const byte of pv) {
+  for (const byte of secret) {
     buffer = (buffer << 8) | byte;
     bits += 8;
     while (bits >= 5) {
@@ -72,12 +64,12 @@ export function encodePairingVerificationSecret(pv: Uint8Array): string {
   return out + BASE32_ALPHABET[(buffer << (5 - bits)) & 31];
 }
 
-export function decodePairingVerificationSecret(text: string): Bytes {
-  if (!PV_TEXT_PATTERN.test(text)) {
-    throw invalidInput(`Pairing verification secret must be ${PAIRING_VERIFICATION_TEXT_LENGTH} base32 characters`);
+function decodeSecret(text: string): Bytes {
+  if (!SECRET_TEXT_PATTERN.test(text)) {
+    throw invalidInput(`Pairing verification secret must be ${SECRET_TEXT_LENGTH} base32 characters`);
   }
   const upper = text.toUpperCase();
-  const out = new Uint8Array(PAIRING_VERIFICATION_SECRET_BYTES);
+  const out = new Uint8Array(SECRET_BYTES);
   let buffer = 0;
   let bits = 0;
   let index = 0;
@@ -94,26 +86,6 @@ export function decodePairingVerificationSecret(text: string): Bytes {
   return out as Bytes;
 }
 
-/** `<pairingCode>.<pv>`, the string the client shows and the user gives to the device. */
-export function formatPairingInput(pairingCode: string, pv: Uint8Array): string {
-  if (pairingCode.length === 0) throw invalidInput('Pairing code must not be empty');
-  return `${pairingCode}.${encodePairingVerificationSecret(pv)}`;
-}
-
-export interface PairingInput {
-  /** The only part the device sends to the Host. */
-  readonly pairingCode: string;
-  /** Kept on the device; never sent to the Host. */
-  readonly pv: Bytes;
-}
-
-/** Split `<pairingCode>.<pv>` on the last `.`. Both parts are required. */
-export function parsePairingInput(text: string): PairingInput {
-  const dot = text.lastIndexOf('.');
-  if (dot <= 0) throw invalidInput('Pairing input must be <pairing code>.<verification secret>');
-  return { pairingCode: text.slice(0, dot), pv: decodePairingVerificationSecret(text.slice(dot + 1)) };
-}
-
 /** Domain tag of the MAC the device sends: step 3, `HMAC(pv, device bundle, tenantId, deviceId)`. */
 export const DEVICE_PAIRING_MAC_DOMAIN = 'byok-pairing-device-mac-v1\n';
 /** Domain tag of the MAC the client sends: step 4, `HMAC(pv, client bundle, chain head)`. */
@@ -122,16 +94,15 @@ export const CLIENT_PAIRING_MAC_DOMAIN = 'byok-pairing-client-mac-v1\n';
 /** A pairing MAC on the wire: base64url of the 32-byte HMAC-SHA-256 tag. */
 const PairingMacSchema = base64UrlBytes(32);
 
-export interface DevicePairingMacInput {
+export interface DeviceMacInput {
   readonly tenantId: string;
-  readonly deviceId: string;
-  /** The device's own bundle. Its `deviceId` must equal `deviceId`. */
-  readonly member: MemberKeyBundleV1;
+  /** The device's own bundle. It names the device id. */
+  readonly member: MemberBundle;
 }
 
-export interface ClientPairingMacInput {
+export interface ClientMacInput {
   /** The client's own bundle. A client bundle has no `deviceId`. */
-  readonly member: MemberKeyBundleV1;
+  readonly member: MemberBundle;
   /** The chain head after the client signed `add(device)`. */
   readonly chainHead: { readonly seq: number; readonly hash: string };
 }
@@ -142,19 +113,23 @@ const ChainHeadSchema = z.strictObject({
 });
 
 /** The caller data of the two MAC inputs, read once into plain values. */
-const DeviceMacInputSchema = z.object({ tenantId: z.string().min(1), deviceId: z.string().min(1), member: MemberKeyBundleV1Schema });
-const ClientMacInputSchema = z.object({ member: MemberKeyBundleV1Schema, chainHead: ChainHeadSchema });
+const DeviceMacInputSchema = z.object({ tenantId: z.string().min(1), member: MemberBundleSchema });
+const ExpectedDeviceSchema = z.object({ deviceId: z.string().min(1) });
+const ClientMacInputSchema = z.object({ member: MemberBundleSchema, chainHead: ChainHeadSchema });
 
-function devicePairingMacInput(input: DevicePairingMacInput): Bytes {
+function deviceMacInput(input: DeviceMacInput, expected?: { readonly deviceId: string }): Bytes {
   const parsed = safeParseTotal(DeviceMacInputSchema, input);
-  if (!parsed.success || parsed.data.member.deviceId !== parsed.data.deviceId) {
-    throw invalidInput('Device pairing MAC input must name the device member\'s own device id');
+  const deviceId = parsed.success ? parsed.data.member.deviceId : undefined;
+  if (!parsed.success || deviceId === undefined) throw invalidInput('Device pairing MAC input must hold a device member');
+  if (expected !== undefined) {
+    const named = safeParseTotal(ExpectedDeviceSchema, expected);
+    if (!named.success || named.data.deviceId !== deviceId) throw invalidInput('The device member does not name the expected device id');
   }
-  const { tenantId, deviceId, member } = parsed.data;
+  const { tenantId, member } = parsed.data;
   return concat(utf8(DEVICE_PAIRING_MAC_DOMAIN), canonicalizeJsonBytes({ tenantId, deviceId, member }));
 }
 
-function clientPairingMacInput(input: ClientPairingMacInput): Bytes {
+function clientMacInput(input: ClientMacInput): Bytes {
   const parsed = safeParseTotal(ClientMacInputSchema, input);
   if (!parsed.success || parsed.data.member.deviceId !== undefined) {
     throw invalidInput('Client pairing MAC input must hold a client member and a chain head');
@@ -163,40 +138,92 @@ function clientPairingMacInput(input: ClientPairingMacInput): Bytes {
   return concat(utf8(CLIENT_PAIRING_MAC_DOMAIN), canonicalizeJsonBytes({ member, chainHead: { seq: chainHead.seq, hash: chainHead.hash } }));
 }
 
-function checkPv(pv: Uint8Array): void {
-  if (pv.byteLength !== PAIRING_VERIFICATION_SECRET_BYTES) {
-    throw invalidInput(`Pairing verification secret must be ${PAIRING_VERIFICATION_SECRET_BYTES} bytes`);
+/**
+ * The verification secret of one pairing. The value prints nothing and has no
+ * JSON form. Call {@link PairingVerification.wipe} when the pairing is over: a
+ * wiped value throws, and so does a call that is still running then, so no MAC
+ * is made or checked with a key of zeros.
+ */
+export class PairingVerification {
+  readonly #secret: Bytes;
+  #wiped = false;
+
+  private constructor(secret: Bytes) {
+    this.#secret = secret;
   }
-}
 
-export async function computeDevicePairingMac(pv: Uint8Array, input: DevicePairingMacInput): Promise<string> {
-  checkPv(pv);
-  return encodeBase64Url(await hmacSha256(pv, devicePairingMacInput(input)));
-}
+  /** 128 fresh CSPRNG bits. */
+  static generate(): PairingVerification {
+    return new PairingVerification(randomBytes(SECRET_BYTES));
+  }
 
-export async function computeClientPairingMac(pv: Uint8Array, input: ClientPairingMacInput): Promise<string> {
-  checkPv(pv);
-  return encodeBase64Url(await hmacSha256(pv, clientPairingMacInput(input)));
-}
+  /** Split `<pairing code>.<secret>` on the last `.`. Only the pairing code may go to the Host. */
+  static fromInput(text: string): { readonly pairingCode: string; readonly verification: PairingVerification } {
+    const dot = text.lastIndexOf('.');
+    if (dot <= 0) throw invalidInput('Pairing input must be <pairing code>.<verification secret>');
+    return { pairingCode: text.slice(0, dot), verification: PairingVerification.fromSecretText(text.slice(dot + 1)) };
+  }
 
-/**
- * Check a received device MAC. Parse the received bundle with
- * `parseMemberKeyBundle` first. Returns `false` for a wrong or malformed MAC,
- * or a bundle that does not name `deviceId`. Only a malformed `pv` throws.
- */
-export async function verifyDevicePairingMac(pv: Uint8Array, input: DevicePairingMacInput, mac: unknown): Promise<boolean> {
-  checkPv(pv);
-  return hmacVerify(pv, () => devicePairingMacInput(input), mac);
-}
+  /** The 26 characters of {@link PairingVerification.secretText}, as the device keeps them until the client answers. */
+  static fromSecretText(text: string): PairingVerification {
+    return new PairingVerification(decodeSecret(text));
+  }
 
-/**
- * Check a received client MAC. Parse the received bundle with
- * `parseMemberKeyBundle` first. Returns `false` for a wrong or malformed MAC,
- * a device bundle, or a malformed chain head. Only a malformed `pv` throws.
- */
-export async function verifyClientPairingMac(pv: Uint8Array, input: ClientPairingMacInput, mac: unknown): Promise<boolean> {
-  checkPv(pv);
-  return hmacVerify(pv, () => clientPairingMacInput(input), mac);
+  /** `<pairing code>.<secret>`, the string that the client shows and the user gives to the device. */
+  toInput(pairingCode: string): string {
+    if (pairingCode.length === 0) throw invalidInput('Pairing code must not be empty');
+    return `${pairingCode}.${this.secretText()}`;
+  }
+
+  /** The secret alone, in upper case. It never goes to the Host. */
+  secretText(): string {
+    return encodeSecret(this.#key());
+  }
+
+  /** What a device sends: its own bundle, bound to the tenant and to the device id in the bundle. */
+  async deviceMac(input: DeviceMacInput): Promise<string> {
+    return encodeBase64Url(await this.#with((key) => hmacSha256(key, deviceMacInput(input))));
+  }
+
+  /**
+   * Check a received device MAC. `deviceId` is the one that the caller
+   * expects. Parse the bundle with `parseMemberBundle` first. Returns
+   * `false` for a wrong or malformed MAC, or a bundle of another device.
+   */
+  async verifyDeviceMac(input: DeviceMacInput & { readonly deviceId: string }, mac: unknown): Promise<boolean> {
+    return this.#with((key) => hmacVerify(key, () => deviceMacInput(input, input), mac));
+  }
+
+  /** What a client sends: its own bundle and the chain head after it added the device. */
+  async clientMac(input: ClientMacInput): Promise<string> {
+    return encodeBase64Url(await this.#with((key) => hmacSha256(key, clientMacInput(input))));
+  }
+
+  /**
+   * Check a received client MAC. Parse the bundle with `parseMemberBundle`
+   * first. Returns `false` for a wrong or malformed MAC, a device bundle, or a
+   * malformed chain head.
+   */
+  async verifyClientMac(input: ClientMacInput, mac: unknown): Promise<boolean> {
+    return this.#with((key) => hmacVerify(key, () => clientMacInput(input), mac));
+  }
+
+  /** Overwrite the secret. JavaScript has no drop, so the owner says when. */
+  wipe(): void {
+    this.#secret.fill(0);
+    this.#wiped = true;
+  }
+
+  async #with<T>(use: (key: Bytes) => Promise<T>): Promise<T> {
+    const result = await use(this.#key());
+    this.#key();
+    return result;
+  }
+
+  #key(): Bytes {
+    if (this.#wiped) throw invalidInput('Pairing verification secret was wiped');
+    return this.#secret;
+  }
 }
 
 async function hmacVerify(key: Uint8Array, buildData: () => Bytes, mac: unknown): Promise<boolean> {

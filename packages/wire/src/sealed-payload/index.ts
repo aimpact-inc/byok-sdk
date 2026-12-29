@@ -1,5 +1,5 @@
 /**
- * `@byok-sdk/core/sealed-payload` — sealed payload (#654): sealed contents,
+ * `@byok-sdk/wire/sealed-payload` — sealed payload (#654): sealed contents,
  * scope keys and key packages, and member chain entries. The browser, the
  * device and the hosted Host run this same WebCrypto code.
  *
@@ -15,50 +15,31 @@ export type {
   SealedContentHeaderV2,
   SealedContentOpenFailure,
 } from './sealed-content.js';
-export { deriveScopeKeyId, generateScopeKey, openScopeKeyPackage, sealScopeKeyPackage } from './scope-key.js';
+export { ScopeKey, openScopeKeyPackage } from './scope-key.js';
 export type {
+  KemRecipient,
+  MemberSigner,
+  ScopeEpoch,
   ScopeKeyPackage,
   ScopeKeyPackageOpenResult,
 } from './scope-key.js';
-export { deriveMemberId, memberChainEntryHash, signMemberChainEntry } from './member-chain.js';
-export type {
-  MemberChainEntryV1,
-  MemberChainOp,
-  UnsignedMemberChainEntryV1,
-} from './member-chain.js';
+export { deriveMemberId } from './member-chain.js';
+export type { MemberChainEntryV1, MemberId } from './member-chain.js';
+export { parseMemberBundle } from './member-bundle.js';
+export type { MemberBundle } from './member-bundle.js';
 export {
-  createMemberKeyBundle,
-  parseMemberKeyBundle,
-  verifyMemberKem,
-} from './member-bundle.js';
-export type {
-  MemberKeyBundleV1,
-} from './member-bundle.js';
-export {
+  MemberKeys,
   beginMemberKemRotation,
   finishMemberKemRotation,
   generateMemberKeyRecord,
   openMemberKeyRecord,
 } from './member-key-record.js';
-export type { MemberKemKey, MemberKeyBinding, MemberKeyStore, MemberKeys } from './member-key-record.js';
+export type { MemberKemKey, MemberKeyBinding, MemberKeyParts, MemberKeyStore } from './member-key-record.js';
 export {
   memberApprovalCode,
 } from './member-fingerprint.js';
 
-export {
-  computeClientPairingMac,
-  computeDevicePairingMac,
-  decodePairingVerificationSecret,
-  encodePairingVerificationSecret,
-  formatPairingInput,
-  generatePairingVerificationSecret,
-  parsePairingInput,
-  verifyClientPairingMac,
-  verifyDevicePairingMac,
-} from './pairing-verification.js';
+export { PairingVerification } from './pairing-verification.js';
 
-export { applyMemberChainEntries, emptyMemberChainState, memberChainScopeRecipients, verifyMemberChainFromAnchor } from './member-chain-walk.js';
-export type {
-  MemberChainScope,
-  MemberChainState,
-} from './member-chain-walk.js';
+export { MemberChain } from './member-chain-walk.js';
+export type { MemberChainHead, MemberChange, ScopePolicy } from './member-chain-walk.js';

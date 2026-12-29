@@ -37,7 +37,7 @@ import {
   uploadCiphertext,
   type CiphertextRef,
 } from './support/sealed';
-import { sealSigner } from '../../../../wire/src/__tests__/support/seal-signer';
+import { corpusScopeKey, sealSigner } from '../../../../wire/src/__tests__/support/seal-signer';
 
 const SIGNER = await sealSigner();
 
@@ -85,7 +85,7 @@ interface Task {
 
 let taskCount = 0;
 
-const SCOPE_KEY = Uint8Array.from({ length: 32 }, (_, index) => index + 1);
+const SCOPE_KEY = await corpusScopeKey();
 
 /**
  * One `task-input` member of `type` for a task of {@link TEST_AGENT_REF},

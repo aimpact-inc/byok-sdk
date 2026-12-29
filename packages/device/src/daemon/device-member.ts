@@ -25,18 +25,11 @@
  */
 import {
   type MemberChainEntryV1,
-  type MemberChainState,
-  type MemberKeyBundleV1,
+  type MemberBundle,
   type MemberKeys,
-  type UnsignedMemberChainEntryV1,
-  applyMemberChainEntries,
-  computeDevicePairingMac,
-  createMemberKeyBundle,
-  decodePairingVerificationSecret,
-  memberChainEntryHash,
-  parseMemberKeyBundle,
-  verifyClientPairingMac,
-  verifyMemberChainFromAnchor,
+  MemberChain,
+  PairingVerification,
+  parseMemberBundle,
 } from '@byok-sdk/wire/sealed-payload';
 import type { DeviceMemberRecords, DeviceMemberState, MemberChainPoint } from './device-member-custody.js';
 import { E2eeMemberClientError, type E2eeMemberClient } from './e2ee-member-client.js';
@@ -56,14 +49,12 @@ export const MEMBER_REWALK_MAX_DELAY_MS = 64_000;
 export interface DeviceMemberSession {
   readonly keys: MemberKeys;
   /** This device's own bundle, as registered. */
-  readonly member: MemberKeyBundleV1;
+  readonly member: MemberBundle;
   /** The pinned approver key and its `add(device)` entry, as stored. */
   readonly anchor: NonNullable<DeviceMemberState['anchor']>;
-  readonly state: MemberChainState;
+  readonly chain: MemberChain;
   /** The verified chain entries, from seq 1. */
   readonly entries: readonly MemberChainEntryV1[];
-  /** `hashes[seq - 1]` is the entry hash of chain entry `seq`. */
-  readonly hashes: readonly string[];
 }
 
 export interface DeviceMemberLog {
@@ -84,16 +75,16 @@ export interface DeviceMemberEnrollmentOptions {
 /** Decode `pv` before any network call, so a mistyped secret spends no pairing code. */
 export function checkVerificationSecret(text: unknown): string {
   if (typeof text !== 'string') throw new TypeError('verificationSecret must be the base32 pairing verification secret');
-  decodePairingVerificationSecret(text).fill(0);
+  PairingVerification.fromSecretText(text).wipe();
   return text;
 }
 
-async function deviceMac(pv: string, tenantId: string, deviceId: string, member: MemberKeyBundleV1): Promise<string> {
-  const secret = decodePairingVerificationSecret(pv);
+async function deviceMac(pv: string, tenantId: string, member: MemberBundle): Promise<string> {
+  const verification = PairingVerification.fromSecretText(pv);
   try {
-    return await computeDevicePairingMac(secret, { tenantId, deviceId, member });
+    return await verification.deviceMac({ tenantId, member });
   } finally {
-    secret.fill(0);
+    verification.wipe();
   }
 }
 
@@ -108,17 +99,11 @@ export async function enrollDeviceMember(options: DeviceMemberEnrollmentOptions 
   const { records, client, tenantId, deviceId, verificationSecret, log } = options;
   const now = options.now ?? Date.now;
   const keys = await records.keys.loadOrCreate({ tenantId, deviceId });
-  const member = await createMemberKeyBundle({
-    signingPublicJwk: keys.signing.publicJwk,
-    signingPrivateKey: keys.signing.privateKey,
-    kemPublicJwk: keys.kem.publicJwk,
-    kemEpoch: keys.kem.epoch,
-    deviceId,
-  });
+  const member = await keys.bundle();
   await records.savePending({ tenantId, deviceId, pv: verificationSecret, deadline: now() + PAIRING_VERIFICATION_TTL_MS });
   await records.saveState({ tenantId, deviceId, member });
   try {
-    await client.register(member, await deviceMac(verificationSecret, tenantId, deviceId, member), AbortSignal.timeout(options.requestTimeoutMs ?? MEMBER_REQUEST_TIMEOUT_MS));
+    await client.register(member, await deviceMac(verificationSecret, tenantId, member), AbortSignal.timeout(options.requestTimeoutMs ?? MEMBER_REQUEST_TIMEOUT_MS));
   } catch (error) {
     log(`E2EE member registration failed; the daemon retries it until the pairing verification deadline: ${describe(error)}`);
   }
@@ -134,14 +119,6 @@ function samePublicKey(left: { readonly x: string; readonly y: string }, right: 
 
 function samePoint(left: MemberChainPoint | null | undefined, right: MemberChainPoint | null | undefined): boolean {
   return left !== null && left !== undefined && right !== null && right !== undefined && left.seq === right.seq && left.hash === right.hash;
-}
-
-export async function entryHashes(entries: readonly unknown[]): Promise<string[]> {
-  // Only called on entries the walk verified, so each one parses.
-  return Promise.all(entries.map((entry) => {
-    const { sig: _sig, ...unsigned } = entry as UnsignedMemberChainEntryV1 & { sig: string };
-    return memberChainEntryHash(unsigned);
-  }));
 }
 
 /** Waits `ms` or until `signal` aborts; `false` when aborted. */
@@ -235,20 +212,20 @@ async function completePairing(options: ResumeDeviceMemberOptions, state: Device
   };
   try {
     const registered = await poll(options, deadline, async (attempt) => {
-      await client.register(member, await deviceMac(pv, tenantId, deviceId, member), attempt);
+      await client.register(member, await deviceMac(pv, tenantId, member), attempt);
       return true;
     });
     const relayed = registered && await poll(options, deadline, async (attempt) => checkRelay(await client.readPairingMac(attempt), pv, log));
     const entries = relayed && await poll(options, deadline, (attempt) => client.readChainFrom(0, attempt));
     if (!relayed || !entries) return signal.aborted ? undefined : giveUp(EXPIRED);
     const anchor = { approverSigningPublicJwk: relayed.client.signingPublicJwk, entry: relayed.chainHead };
-    const anchored = await verifyMemberChainFromAnchor({
+    const anchored = await MemberChain.fromAnchor({
       tenantId, entries, self: member, approverSigningPublicJwk: relayed.client.signingPublicJwk, authenticatedHead: relayed.chainHead,
     });
     if (!anchored.ok) return giveUp(`the member chain does not hold the add(device) entry the client confirmed (${anchored.reason}); re-pair the device to enable E2EE`);
-    await records.saveState({ tenantId, deviceId, member, anchor, head: anchored.state.head! });
+    await records.saveState({ tenantId, deviceId, member, anchor, head: anchored.chain.head! });
     await records.deletePending();
-    return await session(keys, member, anchor, anchored.state, entries, log);
+    return session(keys, member, anchor, anchored.chain, entries, log);
   } catch (error) {
     return now() >= deadline ? giveUp(EXPIRED) : giveUp(`E2EE member pairing failed; re-pair the device to enable E2EE: ${describe(error)}`);
   }
@@ -259,18 +236,18 @@ async function completePairing(options: ResumeDeviceMemberOptions, state: Device
  * `undefined`. The Host can replace a relay, so a bad one only waits for the
  * next until the deadline.
  */
-async function checkRelay(relayed: unknown, pv: string, log: DeviceMemberLog): Promise<{ client: MemberKeyBundleV1; chainHead: MemberChainPoint } | undefined> {
+async function checkRelay(relayed: unknown, pv: string, log: DeviceMemberLog): Promise<{ client: MemberBundle; chainHead: MemberChainPoint } | undefined> {
   if (relayed === undefined) return undefined;
   const { mac, member, chainHead } = relayed as { mac?: unknown; member?: unknown; chainHead?: MemberChainPoint };
-  const client = await parseMemberKeyBundle(member);
-  const secret = decodePairingVerificationSecret(pv);
+  const client = await parseMemberBundle(member);
+  const verification = PairingVerification.fromSecretText(pv);
   try {
     if (client !== undefined && client.deviceId === undefined && chainHead !== undefined
-      && await verifyClientPairingMac(secret, { member: client, chainHead }, mac)) {
+      && await verification.verifyClientMac({ member: client, chainHead }, mac)) {
       return { client, chainHead: { seq: chainHead.seq, hash: chainHead.hash } };
     }
   } finally {
-    secret.fill(0);
+    verification.wipe();
   }
   log('the relayed client pairing MAC does not verify; waiting for a valid one until the deadline');
   return undefined;
@@ -292,33 +269,33 @@ async function rewalk(options: ResumeDeviceMemberOptions, state: DeviceMemberSta
     log(`the member chain is shorter than the verified head seq ${head.seq}; E2EE stays off`);
     return undefined;
   }
-  const prefix = await verifyMemberChainFromAnchor({
+  const prefix = await MemberChain.fromAnchor({
     tenantId, entries: entries.slice(0, head.seq), self: member, approverSigningPublicJwk: anchor.approverSigningPublicJwk,
   });
-  if (!prefix.ok || prefix.anchorSeq !== anchor.entry.seq || !samePoint(prefix.state.head, head)) {
+  if (!prefix.ok || prefix.anchorSeq !== anchor.entry.seq || !samePoint(prefix.chain.head, head)) {
     log(`the member chain does not extend the verified head at seq ${head.seq} (${prefix.ok ? 'another history' : prefix.reason}); E2EE stays off`);
     return undefined;
   }
-  const applied = await applyMemberChainEntries(prefix.state, entries.slice(head.seq));
+  const applied = await prefix.chain.apply(entries.slice(head.seq));
   if (!applied.ok) {
     log(`a member chain entry after seq ${head.seq} is invalid (${applied.reason}); E2EE stays off`);
     return undefined;
   }
-  if (!samePoint(applied.state.head, head)) {
-    await records.saveState({ tenantId, deviceId, member, anchor, head: applied.state.head! });
+  if (!samePoint(applied.chain.head, head)) {
+    await records.saveState({ tenantId, deviceId, member, anchor, head: applied.chain.head! });
   }
-  return session(keys, member, anchor, applied.state, entries, log);
+  return session(keys, member, anchor, applied.chain, entries, log);
 }
 
-async function session(
+function session(
   keys: MemberKeys,
-  member: MemberKeyBundleV1,
+  member: MemberBundle,
   anchor: DeviceMemberSession['anchor'],
-  state: MemberChainState,
+  chain: MemberChain,
   entries: readonly unknown[],
   log: DeviceMemberLog,
-): Promise<DeviceMemberSession | undefined> {
-  const current = state.members.get(member.memberId);
+): DeviceMemberSession | undefined {
+  const current = chain.member(member.memberId);
   if (current === undefined) {
     log('this device is no longer a current member of the chain; E2EE stays off');
     return undefined;
@@ -329,5 +306,5 @@ async function session(
     return undefined;
   }
   // The walk verified every entry, so each one parses.
-  return { keys, member, anchor, state, entries: entries as MemberChainEntryV1[], hashes: await entryHashes(entries) };
+  return { keys, member, anchor, chain, entries: entries as MemberChainEntryV1[] };
 }
