@@ -287,7 +287,7 @@ function outcomeOf(conclusion: Conclusion, said: Outcome | null): Outcome {
   switch (conclusion.kind) {
     case 'completed': return said ?? { kind: 'failed', failure: { kind: 'no_result' } };
     case 'failed': return said?.kind === 'failed' ? said : { kind: 'failed', failure: { kind: 'run', class: 'unknown', reason: conclusion.reason } };
-    case 'declined': return { kind: 'failed', failure: { kind: 'declined' } };
+    case 'declined': return said?.kind === 'failed' ? said : { kind: 'failed', failure: { kind: 'declined' } };
     case 'expired': return { kind: 'failed', failure: { kind: 'expired' } };
     case 'cancelled': return { kind: 'cancelled' };
   }

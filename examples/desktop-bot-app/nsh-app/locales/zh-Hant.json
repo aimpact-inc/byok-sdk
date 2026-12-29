@@ -398,6 +398,7 @@
   "failure.agent_memory_snapshot_refused": "讀不到 Bot 的記憶。",
   "failure.auth": "登入遭拒。",
   "failure.billing": "你的 AI 帳號付費出了問題。",
+  "failure.coordinator_unsupported": "這個 AI 在這裡做不到只看不改。讓 Bot 換一個 AI。",
   "failure.input_too_large": "輸入內容過大。",
   "failure.invalid_request": "AI 拒絕了這個請求。",
   "failure.limit_reached": "AI 的用量到上限了。",

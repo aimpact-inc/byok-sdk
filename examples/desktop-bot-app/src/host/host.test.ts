@@ -1170,7 +1170,7 @@ describe('desktop Host composition', () => {
         expect(thread?.items).toEqual(expect.arrayContaining([
           expect.objectContaining({
             kind: 'ended',
-            end: { turnId: declinedTurnId, conclusion: 'declined' },
+            end: { turnId: declinedTurnId, conclusion: 'declined', reason: 'tool_authorization_unsupported' },
           }),
         ]));
       }, { timeout: 10_000 });
