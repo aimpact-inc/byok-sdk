@@ -14,7 +14,8 @@ import { quoteMessage } from './quote.js';
 import {
   type OpenRoutines, type Prompt, type Routine, type RoutineEdit, editRoutine, newRoutine, noRoutines, titleOfPrompt, withRoutine, withoutRoutine,
 } from './routine.js';
-import { type NewTurn, type Replaced, type Thread, type Title, addTurn, isActive, isMain, isOpen, newThread, retarget } from './thread.js';
+import { isActive } from './status.js';
+import { type NewTurn, type Replaced, type Thread, type Title, addTurn, isMain, isOpen, newThread, retarget } from './thread.js';
 import { type Turn, isDream, lowerAuthority } from './turn.js';
 
 /** Threads that all work of one root opens. */
