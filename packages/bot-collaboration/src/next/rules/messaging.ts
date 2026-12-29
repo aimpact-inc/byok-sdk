@@ -115,7 +115,7 @@ export interface Delivery {
   readonly route: Route;
   readonly state: DeliveryState;
   readonly attempts: number;
-  /** The owner sent it again. What becomes of this one is history. */
+  /** Another one took its place: the owner sent it again, or it went another way. What becomes of this one is history. */
   readonly isReplaced: boolean;
 }
 
@@ -287,17 +287,24 @@ function anew(delivery: Delivery, id: string, way: Way, now: number): Delivery {
   return { ...newDelivery({ ...delivery, id, way }, now), again: delivery.again };
 }
 
+/** One message in the place of another one. */
+export interface Replaced {
+  readonly old: Delivery;
+  readonly new: Delivery;
+}
+
 /**
  * The message is not lost with the time for an answer, when the owner allowed others. `null` when it did not
  * end as too late.
  */
-export function deliverInstead(delivery: Delivery, id: string, push: Way, now: number): Delivery | null {
+export function deliverInstead(delivery: Delivery, id: string, push: Way, now: number): Replaced | null {
   const { state } = delivery;
-  return state.kind === 'refused' && state.why.kind === 'too_late' ? anew(delivery, id, push, now) : null;
+  if (state.kind !== 'refused' || state.why.kind !== 'too_late') return null;
+  return { old: { ...delivery, isReplaced: true }, new: anew(delivery, id, push, now) };
 }
 
-/** The owner sends it again: the old one and the new one. `null` when it arrived, is on its way, or was sent again before. */
-export function deliverAgain(delivery: Delivery, id: string, way: Way, now: number): { readonly old: Delivery; readonly new: Delivery } | null {
+/** The owner sends it again. `null` when it arrived, is on its way, or another one took its place before. */
+export function deliverAgain(delivery: Delivery, id: string, way: Way, now: number): Replaced | null {
   if (!canBeReplaced(delivery, now)) return null;
   return { old: { ...delivery, isReplaced: true }, new: { ...anew(delivery, id, way, now), again: delivery.id } };
 }

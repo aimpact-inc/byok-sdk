@@ -115,8 +115,11 @@ it('lets a message that the owner sent again arrive late, and does not repeat it
 it('still says which message a repeated one stands for, when it goes another way', () => {
   const again = deliverAgain(unclear(), 'd2', { route: delivery.route, platform: 'chat' }, 1_000);
   if (!again) throw new Error('it cannot be sent again');
-  const instead = deliverInstead(routeClosed(again.new, 'too_late'), 'd3', push, 2_000);
-  expect(instead).toEqual({ ...delivery, id: 'd3', createdAt: 2_000, again: 'd1', route: push.route, state: { kind: 'waiting', at: 2_000 } });
+  const closed = routeClosed(again.new, 'too_late');
+  expect(deliverInstead(closed, 'd3', push, 2_000)).toEqual({
+    old: { ...closed, isReplaced: true },
+    new: { ...delivery, id: 'd3', createdAt: 2_000, again: 'd1', route: push.route, state: { kind: 'waiting', at: 2_000 } },
+  });
   expect(deliverInstead(routeClosed(again.new, 'switched_off'), 'd3', push, 2_000)).toBeNull();
 });
 

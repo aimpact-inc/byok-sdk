@@ -46,10 +46,18 @@ export type Sent =
     readonly code: string;
     /** Why, and what the owner can do, in words for him. */
     readonly words: string;
-    /** After how many milliseconds to try again at the earliest. `null`: it is no use. */
+    /** After how many milliseconds to try again at the earliest, as a whole number. `null`: it is no use. */
     readonly again: number | null;
   }
   /** It may have arrived. The reason is for whoever looks into a problem. */
   | { readonly kind: 'unknown'; readonly why: string };
 
 export type Found = 'there' | 'not_there' | 'unknown';
+
+/**
+ * Milliseconds from an adapter, as the store can keep them: a whole number that is not negative. What is no number becomes
+ * 0, so a pause gets the length that the Host chooses, and the time for an answer is over.
+ */
+export function wholeMs(ms: number, round: (ms: number) => number): number {
+  return Math.min(Math.max(round(ms) || 0, 0), Number.MAX_SAFE_INTEGER);
+}

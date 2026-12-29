@@ -61,6 +61,20 @@ export class FakePlatform implements Platform {
   }
 }
 
+/** A store that lets a test do something around each call. */
+export const around = (
+  act: (name: string | symbol, call: () => Promise<unknown>, args: readonly unknown[]) => Promise<unknown>,
+) => (store: RunStore): RunStore =>
+  new Proxy(store, {
+    get(target, name) {
+      const value: unknown = Reflect.get(target, name, target);
+      if (typeof value !== 'function') return value;
+      return (...args: unknown[]): unknown => act(name, async () => await (Reflect.apply(value, target, args) as unknown), args);
+    },
+  });
+
+export const isWrite = (name: string | symbol): boolean => name === 'commit' || name === 'writeRows';
+
 /** The platform keeps the message until the test lets it answer. */
 export function held(sent: Sent) {
   let begin = (): void => {};

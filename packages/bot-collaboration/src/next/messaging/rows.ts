@@ -8,9 +8,12 @@ import type { Table } from '../store/table.js';
 
 /** With what a message can be answered. */
 export interface ReplyToken {
-  /** A secret of the platform. It stands in the row of its message until nothing can use it any more, and nowhere else. */
+  /**
+   * A secret of the platform. It stands in the row of its message and nowhere else, until the work for that message has
+   * ended and its answers are out. It stays until it expires when that work was cancelled before it ran.
+   */
   readonly token: string;
-  /** The message can be answered until then, in milliseconds since 1970. */
+  /** The message can be answered until then, in whole milliseconds since 1970. */
   readonly expiresAt: number;
 }
 

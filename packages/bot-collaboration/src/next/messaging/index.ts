@@ -23,7 +23,7 @@ import { ROOTS } from '../store/rows.js';
 import { PAGE, allDue, change, check, load, newest, untilWritten, write } from '../store/table.js';
 import type { Ear, Said, Turns } from '../turns/index.js';
 import { SEND, SEND_MS, SendAction, allowedTo, changed, requestOf, wayNow } from './out.js';
-import type { Platform } from './platform.js';
+import { type Platform, wholeMs } from './platform.js';
 import { type Allowed, DELIVERIES, type Kept, OPEN, PUSHES, RECEIVED, type ReplyToken, STRANGERS, openReply, wayOfPush } from './rows.js';
 
 export type { Found, Outgoing, Platform, Sent, To } from './platform.js';
@@ -139,8 +139,9 @@ export class Messaging {
     const known = await load(this.#store, tenant, RECEIVED, key);
     if (known?.value.received.became.kind === 'turn') return { kind: 'turn', turn: known.value.received.became.turn };
     if (!known) {
+      const answer = reply && { token: reply.token, expiresAt: wholeMs(reply.expiresAt, Math.floor) };
       // Another copy of the message can be faster, and says the same.
-      await write(this.#store, tenant, { rows: [change(RECEIVED, { received: received({ kind: 'nothing' }), reply, checkAt: null }, null)] });
+      await write(this.#store, tenant, { rows: [change(RECEIVED, { received: received({ kind: 'nothing' }), reply: answer, checkAt: null }, null)] });
     }
     const turn = await this.#turns.say(tenant, owner, {
       thread: incoming.thread,
@@ -196,7 +197,8 @@ export class Messaging {
 
   /**
    * Sends a message again that did not arrive, or perhaps not. It is a new one with a new id, so the owner can get both.
-   * Repeating the call gives the same one.
+   * Repeating the call gives the same one. One that went another way by itself is `not_again`: the message in its place
+   * stands in {@link deliveries} too, and can be sent again when that did not arrive.
    *
    * @throws {MessagingError} `not_again` and `no_route`.
    */
@@ -207,7 +209,7 @@ export class Messaging {
       const { value: before, revision } = found;
       await this.#checkOwner(tenant, before.bot, by);
       const id = name(before.id, 'again', 0);
-      if (before.isReplaced) return id;
+      if (before.isReplaced && await load(this.#store, tenant, DELIVERIES, id)) return id;
       const now = this.#now();
       if (!canBeReplaced(before, now)) throw new MessagingError('not_again');
       const old = await wayNow(this.#store, tenant, before, now);
@@ -386,7 +388,7 @@ export class Messaging {
     if (!found) return;
     const { value: kept, revision } = found;
     const { reply, received: { became } } = kept;
-    if (!reply?.token) return;
+    if (reply === null || reply.token === null) return;
     // The work of other threads becomes news for the main thread, which changes the root.
     const root = became.kind === 'turn' ? await load(this.#store, tenant, ROOTS, became.turn) : null;
     const hasNews = root !== null && root.value.reports !== null;

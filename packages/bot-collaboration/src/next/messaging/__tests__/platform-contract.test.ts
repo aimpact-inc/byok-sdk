@@ -68,7 +68,7 @@ class Adapter implements Platform {
 const opens = (make: (chat: Chat) => Platform) => async (): Promise<PlatformFixture> => {
   const chat = new Chat();
   return {
-    platform: make(chat), name: 'chat', to: { kind: 'push', target: 'direct' }, does: next => { chat.behavior = next; }, release: () => chat.release(),
+    platform: make(chat), reopen: async () => make(chat), name: 'chat', to: { kind: 'push', target: 'direct' }, does: next => { chat.behavior = next; }, release: () => chat.release(),
     arrived: () => [...chat.arrived.values()], close: async () => {},
   };
 };
@@ -97,6 +97,22 @@ describe('a careless adapter', () => {
         return sent.kind === 'refused' ? { ...sent, again: null } : sent;
       }
     }(chat), 'says in words why the platform did not take a message: refuse_now'],
+    ['that asks for a pause with a fraction', chat => new class extends Adapter {
+      override async send(message: Outgoing) {
+        const sent = await super.send(message);
+        return sent.kind === 'refused' && sent.again !== null ? { ...sent, again: sent.again + 0.5 } : sent;
+      }
+    }(chat), 'says in words why the platform did not take a message: refuse_now'],
+    ['that knows only in its memory what it sent', chat => new class extends Adapter {
+      readonly #begun = new Set<string>();
+      override send(message: Outgoing) {
+        this.#begun.add(this.key(message.tenant, message.delivery));
+        return super.send(message);
+      }
+      override async find(tenant: TenantId, name: string, delivery: string) {
+        return this.#begun.has(this.key(tenant, delivery)) ? super.find(tenant, name, delivery) : 'not_there';
+      }
+    }(chat), 'still finds after a restart what arrived before it'],
     ['that takes a broken connection for a refusal', chat => new class extends Adapter {
       override send(message: Outgoing) {
         return super.send(message).catch((): Sent => ({ kind: 'refused', code: 'network', words: 'No connection.', again: 0 }));

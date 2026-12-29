@@ -17,6 +17,8 @@ export type PlatformBehavior = 'take' | 'refuse_now' | 'refuse' | 'lose' | 'hang
 /** An adapter, with a platform that the test controls at the other end of its line. */
 export interface PlatformFixture {
   readonly platform: Platform;
+  /** Another adapter for the same platform, as after a restart of the Host. It has only what the first one stored. */
+  reopen(): Promise<Platform>;
   /** The name that the adapter has for this platform, and an address on it. */
   readonly name: string;
   readonly to: To;
@@ -87,7 +89,7 @@ export function platformContract(open: () => Promise<PlatformFixture>): readonly
       demand(sent.kind === 'refused', `the platform took nothing, and the adapter said ${sent.kind}`);
       demand(sent.words.trim() !== '', 'the owner has no words to read');
       if (behavior === 'refuse') demand(sent.again === null, 'it asks for another attempt, and that is no use');
-      else demand(sent.again !== null && sent.again >= 0 && Number.isFinite(sent.again), 'it does not say when to try again');
+      else demand(sent.again !== null && sent.again >= 0 && Number.isSafeInteger(sent.again), 'it does not say in whole milliseconds when to try again');
       demand(await find(fixture) !== 'there', 'a message that was refused is `there`');
     })),
     cased('is not sure when the connection breaks', async fixture => {
@@ -95,6 +97,16 @@ export function platformContract(open: () => Promise<PlatformFixture>): readonly
       const sent = await send(fixture);
       demand(sent.kind !== 'refused', 'a message that arrived is refused, so the Host would send it twice');
       demand(await find(fixture) !== 'not_there', 'a message that arrived is `not_there`, so the Host would send it twice');
+    }),
+    cased('still finds after a restart what arrived before it', async fixture => {
+      for (const behavior of ['take', 'lose'] as const) {
+        fixture.does(behavior);
+        await send(fixture, { delivery: behavior });
+      }
+      const platform = await fixture.reopen();
+      for (const delivery of ['take', 'lose']) {
+        demand(await find({ platform, name: fixture.name }, delivery) !== 'not_there', 'a message that arrived is `not_there` after a restart, so the Host would send it twice');
+      }
     }),
     cased('does not call a message lost that can still arrive after its time', async fixture => {
       fixture.does('hang');
@@ -130,7 +142,7 @@ async function send({ platform, name, to }: PlatformFixture, more: Partial<Outgo
 }
 
 /** So does an error here. */
-function find({ platform, name }: PlatformFixture, delivery = 'd', tenant: TenantId = TENANT) {
+function find({ platform, name }: Pick<PlatformFixture, 'platform' | 'name'>, delivery = 'd', tenant: TenantId = TENANT) {
   return platform.find(tenant, name, delivery).catch(() => 'unknown' as const);
 }
 

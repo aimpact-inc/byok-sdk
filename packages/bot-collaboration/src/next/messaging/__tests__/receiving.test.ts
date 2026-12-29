@@ -2,9 +2,9 @@
 import { tenantId } from '@byok-sdk/kernel';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type Incoming, threadId, turnId } from '../../index.js';
-import { REPORT_MS, STRANGERS_KEPT_MS, type Sender, nextTurn } from '../../rules/index.js';
+import { REPORT_MS, STRANGERS_KEPT_MS, type Sender, type Thread, nextTurn } from '../../rules/index.js';
 import { BOT, DAY_MS, DRAFT, MAIN, OTHER, OWNER, TENANT, breaking, opens, proposes } from '../../turns/__tests__/stage.js';
-import { COALESCE, FakePlatform, HOUR_MS, Talk, taken } from './talk.js';
+import { COALESCE, FakePlatform, HOUR_MS, Talk, around, isWrite, taken } from './talk.js';
 
 let talk: Talk;
 let platform: FakePlatform;
@@ -94,6 +94,7 @@ describe('a message of the owner', () => {
     await talk.stage.completes(await talk.stage.offer(), 'second');
     await talk.run();
     expect(platform.to).toEqual(['in1 secret-in1', 'in4 secret-in4']);
+    expect(await talk.hasToken()).toBe(false);
     expect((await talk.received()).map(({ message, became }) => [message, became.kind === 'turn' && became.turn]).sort())
       .toEqual([['in1', await talk.hears('in1')], ['in2', turn], ['in3', turn], ['in4', turn]]);
   });
@@ -293,7 +294,72 @@ describe('what the owner is told', () => {
     expect(platform.texts).toEqual(['Final answer', 'Main: no_offer']);
   });
 
-  it('is once that the work of a message has no budget, in the commit that blocks it', async () => {
+  it('is in the commit that blocks a turn, whatever happens after it', async () => {
+    await open();
+    const { stage } = talk;
+    /** The Host ends right after a turn of this thread is blocked. */
+    const endsWhenBlocked = async (thread: () => Promise<Thread | undefined>) => {
+      let isGone = false;
+      await talk.restart(around(async (name, call) => {
+        if (isWrite(name) && isGone) throw new Error('the store is gone');
+        const result = await call();
+        if (isWrite(name)) {
+          const now = await thread();
+          isGone ||= now !== undefined && Boolean(nextTurn(now)?.block);
+        }
+        return result;
+      }));
+      return async () => {
+        await stage.advance().catch(() => {});
+        // Whatever this process still wanted to write fails.
+        await new Promise(resolve => { setTimeout(resolve, 20); });
+        expect(isGone).toBe(true);
+        await talk.restart();
+      };
+    };
+    const told = async () => (await talk.deliveries()).flatMap(({ content }) => content.kind === 'needs_you' ? [content.why] : []);
+
+    const root = await talk.hears('in1');
+    await stage.completes(await stage.offer(), 'ok', { document: opens('Work') });
+    const endsWithoutBudget = await endsWhenBlocked(async () => (await stage.open())[0]);
+    await stage.commands({ kind: 'set_limits', root, limits: { ms: 1, tokens: null } });
+    await endsWithoutBudget();
+    expect(await told()).toEqual(['budget_exhausted']);
+
+    const endsWithoutPlace = await endsWhenBlocked(() => stage.thread());
+    stage.settings.nowhere = 'no model';
+    await talk.hears('in2');
+    await endsWithoutPlace();
+    expect(await told()).toEqual(['budget_exhausted', 'no_offer']);
+  });
+
+  it('is what another thread found, also when its news comes while the Host looks whether the token is needed', async () => {
+    await open();
+    const { stage } = talk;
+    let meanwhile: (() => Promise<unknown>) | null = null;
+    await talk.restart(around(async (name, call, [, area]) => {
+      const result = await call();
+      // It has read the root and has not looked at the threads.
+      const act = name === 'loadRow' && area === 'bot.root' ? meanwhile : null;
+      if (act) meanwhile = null;
+      await act?.();
+      return result;
+    }));
+    await talk.hears('in1');
+    await stage.completes(await stage.offer(), 'I search', { session: 's1', document: opens('Work') });
+    const work = await stage.offer();
+    for (const due of await talk.messaging.due()) await talk.messaging.send(due);
+    meanwhile = () => stage.completes(work, 'found', { session: 's2' });
+    expect(await talk.messaging.advance()).toEqual([]);
+    expect(meanwhile).toBeNull();
+    stage.clock.advance(REPORT_MS);
+    await stage.completes(await stage.offer(), 'It is found', { session: 's1' });
+    await talk.run();
+    expect(platform.texts).toEqual(['I search', 'It is found']);
+    expect(platform.to).toEqual(['in1 secret-in1', 'in1 secret-in1']);
+  });
+
+  it('is once that the work of a message has no budget', async () => {
     await open();
     const { stage } = talk;
     const root = await talk.hears('in1');

@@ -13,7 +13,7 @@ import { nextTurn, queueOf } from '../rules/thread.js';
 import type { Ended } from '../store/index.js';
 import { TURNS } from '../store/rows.js';
 import { change, check, load } from '../store/table.js';
-import type { Platform, To } from './platform.js';
+import { type Platform, type To, wholeMs } from './platform.js';
 import { type Allowed, DELIVERIES, type Kept, PUSHES, RECEIVED, openReply, wayOfPush } from './rows.js';
 
 /** The action that sends a message on a chat platform. No Bot can propose it, and what it sends has no card. */
@@ -45,10 +45,10 @@ export async function messagesOf(
   const at = Number(now);
   const contents = contentsOf(thread, turn, text, made);
   const received = await answeredBy(store, tenant, turn);
-  const out = contents.length === 0 ? null : await wayFor(store, tenant, thread.bot, received?.value ?? null, at);
+  const out = contents.length === 0 ? null : await wayFor(store, tenant, thread.bot, received, at);
   const rows = out === null ? [] : contents.map(({ name: what, content }) => change(DELIVERIES, messageOn(out, turn, thread.bot, what, content, at), null));
-  // This can have been the last turn that needed the token.
-  return received ? [...rows, ...lookedAt(received, at)] : rows;
+  // This can have been the last turn that needed the tokens.
+  return [...rows, ...received.flatMap(kept => lookedAt(kept, at))];
 }
 
 /**
@@ -60,7 +60,7 @@ export async function blockedMessage(
 ): Promise<readonly RowChange[]> {
   if (queueOf(thread).some(({ root, block }) => root === turn.root && block?.kind === why)) return [];
   const received = await answeredBy(store, tenant, turn);
-  const out = await wayFor(store, tenant, thread.bot, received?.value ?? null, now);
+  const out = await wayFor(store, tenant, thread.bot, received, now);
   if (out === null) return [];
   const message = messageOn(out, turn, thread.bot, why, { kind: 'needs_you', thread: thread.id, title: thread.title, why }, now);
   return await load(store, tenant, DELIVERIES, message.id) ? [] : [change(DELIVERIES, message, null)];
@@ -73,19 +73,19 @@ function messageOn({ way, closed }: Out, turn: Turn, bot: BotId, what: string, c
   return closed === null ? delivery : routeClosed(delivery, closed);
 }
 
-/** The message of the owner that caused the turn, if it came over a platform. */
-async function answeredBy(store: ExtensionRowStore, tenant: TenantId, turn: Turn): Promise<Versioned<Kept> | null> {
+/** The messages of the owner that caused the turn and came over a platform, the newest first. */
+async function answeredBy(store: ExtensionRowStore, tenant: TenantId, turn: Turn): Promise<readonly Versioned<Kept>[]> {
   const root = turn.root === turn.id ? turn : (await load(store, tenant, TURNS, turn.root))?.value;
-  if (root?.source.kind !== 'owner') return null;
-  // The owner can have written here and in the app, and one answer is for all of it.
-  for (const { id } of [...root.source.messages].reverse()) {
-    const found = await load(store, tenant, RECEIVED, id);
-    if (found) return found;
-  }
-  return null;
+  if (root?.source.kind !== 'owner') return [];
+  const found = await Promise.all(root.source.messages.map(({ id }) => load(store, tenant, RECEIVED, id)));
+  return found.filter(kept => kept !== null).reverse();
 }
 
-async function wayFor(store: ExtensionRowStore, tenant: TenantId, bot: BotId, kept: Kept | null, now: number): Promise<Out | null> {
+/** The owner can have written several messages, and one answer to the newest is for all of them. */
+async function wayFor(
+  store: ExtensionRowStore, tenant: TenantId, bot: BotId, [newest]: readonly Versioned<Kept>[], now: number,
+): Promise<Out | null> {
+  const kept = newest?.value;
   const push = await allowedTo(store, tenant, bot);
   const answer = kept?.reply
     ? { way: { route: { kind: 'reply', key: kept.received.key }, platform: kept.received.platform }, isOpen: openReply(kept, now) !== null } as const
@@ -104,7 +104,7 @@ export async function allowedTo(
 /** Lets `Messaging.advance` see whether the token is still needed. */
 function lookedAt({ value: kept, revision }: Versioned<Kept>, now: number): readonly RowChange[] {
   const isPlanned = kept.checkAt !== null && kept.checkAt <= now;
-  return !kept.reply?.token || isPlanned ? [] : [change(RECEIVED, { ...kept, checkAt: now }, revision)];
+  return kept.reply === null || kept.reply.token === null || isPlanned ? [] : [change(RECEIVED, { ...kept, checkAt: now }, revision)];
 }
 
 // One attempt
@@ -150,16 +150,14 @@ export async function endedSend(
 export async function changed(
   store: ExtensionRowStore, tenant: TenantId, next: Delivery, revision: number, now: number,
 ): Promise<readonly RowChange[]> {
-  const rows = [change(DELIVERIES, next, revision)];
+  const push = await allowedTo(store, tenant, next.bot);
+  const way = push && wayOfPush(push.allowed);
+  const instead = way && deliverInstead(next, name(next.id, routeKey(way.route), 0), way, now);
+  const rows = instead ? [change(DELIVERIES, instead.old, revision), change(DELIVERIES, instead.new, null)] : [change(DELIVERIES, next, revision)];
   if (next.route.kind === 'reply' && isSettled(next)) {
     const received = await load(store, tenant, RECEIVED, next.route.key);
     if (received) rows.push(...lookedAt(received, now));
   }
-  const push = await allowedTo(store, tenant, next.bot);
-  if (!push) return rows;
-  const way = wayOfPush(push.allowed);
-  const instead = deliverInstead(next, name(next.id, routeKey(way.route), 0), way, now);
-  if (instead && !await load(store, tenant, DELIVERIES, instead.id)) rows.push(change(DELIVERIES, instead, null));
   return rows;
 }
 
@@ -201,7 +199,10 @@ export class SendAction implements Action {
       const sent = await this.platform.send({ tenant, delivery: delivery.id, platform: delivery.platform, to, content: delivery.content, signal });
       switch (sent.kind) {
         case 'taken': return { kind: 'done', receipt: secret.hide(sent.message ?? '') };
-        case 'refused': return notSent({ kind: 'platform', code: secret.hide(sent.code), words: secret.hide(sent.words), again: sent.again });
+        case 'refused': {
+          const again = sent.again === null ? null : wholeMs(sent.again, Math.ceil);
+          return notSent({ kind: 'platform', code: secret.hide(sent.code), words: secret.hide(sent.words), again });
+        }
         case 'unknown': return { kind: 'unknown', why: secret.hide(sent.why) };
       }
     } catch (error) {

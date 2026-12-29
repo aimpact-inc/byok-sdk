@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type DueDelivery, botId, threadId } from '../../index.js';
 import { BOT, DAY_MS, OTHER, OWNER, TENANT, breaking } from '../../turns/__tests__/stage.js';
-import { FakePlatform, HOUR_MS, Talk, held, lost, refused, taken } from './talk.js';
+import { FakePlatform, HOUR_MS, Talk, around, held, isWrite, lost, refused, taken } from './talk.js';
 
 let talk: Talk;
 afterEach(async () => {
@@ -56,6 +56,30 @@ describe('an answer', () => {
     expect(stored).not.toMatch(/secret-in1|secret%2Din1/);
   });
 
+  it('goes out with an empty token when the platform needs none, and nothing is due after that', async () => {
+    const platform = new FakePlatform(taken('p1'));
+    talk = await Talk.open(platform);
+    await talk.sends('in1', { reply: { token: '', expiresAt: talk.now + HOUR_MS } });
+    expect(platform.to).toEqual(['in1 ']);
+    expect(await talk.shown()).toEqual(['arrived p1']);
+    expect(await talk.messaging.nextWake()).toBeNull();
+  });
+
+  it.each([
+    ['a fraction', (now: number) => now + HOUR_MS + 0.5, ['arrived p1']],
+    ['no end', () => Number.POSITIVE_INFINITY, ['arrived p1']],
+    ['a time before 1970', () => -1, ['too_late']],
+    ['no number', () => Number.NaN, ['too_late']],
+  ])('can be a reply until then: %s', async (_, expiresAt, shown) => {
+    talk = await Talk.open(new FakePlatform(taken('p1')));
+    const reply = { token: 'secret-in1', expiresAt: expiresAt(talk.now) };
+    await talk.sends('in1', { reply });
+    // The platform can deliver the message again.
+    await talk.hears('in1', { reply });
+    expect(await talk.shown()).toEqual(shown);
+    expect(await talk.messaging.nextWake()).toBeNull();
+  });
+
   it('that comes too late for a reply goes where the owner allowed it', async () => {
     const platform = new FakePlatform(refused('503', 20_000), taken('pushed'));
     talk = await Talk.open(platform);
@@ -67,6 +91,26 @@ describe('an answer', () => {
     const [first, second] = platform.calls;
     expect(second?.content).toEqual(first?.content);
     expect(second?.delivery).not.toBe(first?.delivery);
+    // The owner has it, so there is nothing for him to do.
+    const [late] = await talk.deliveries();
+    const undelivered = await talk.stage.host.runs.store.places(TENANT, 'bot.delivery', 'undelivered', BOT, { limit: 9 });
+    expect(undelivered).toEqual([]);
+    await expect(talk.again(late?.id ?? '')).rejects.toMatchObject({ code: 'not_again' });
+    expect(await callsAfter(platform, HOUR_MS)).toEqual([2]);
+  });
+
+  it('that went another way and did not arrive there either can be sent again from there', async () => {
+    const platform = new FakePlatform(refused('503', 20_000), refused('403', null), taken('again'));
+    talk = await Talk.open(platform);
+    await talk.allows();
+    await talk.sends('in1', { reply: talk.token('in1', 10_000) });
+    await talk.pass(20_000);
+    expect(await talk.shown()).toEqual(['too_late', 'refused 403']);
+    const [, pushed] = await talk.deliveries();
+    const again = await talk.again(pushed?.id ?? '');
+    await talk.run();
+    expect(platform.calls.at(-1)?.delivery).toBe(again);
+    expect(platform.to).toEqual(['in1 secret-in1', 'direct', 'direct']);
   });
 
   it('that is ready too late waits for the owner, who allows a way and sends it again', async () => {
@@ -126,6 +170,19 @@ describe('a refusal', () => {
     talk = await Talk.open(platform);
     await talk.sends();
     expect(await callsAfter(platform, 999, 1, 1_999, 1)).toEqual([1, 2, 2, 3]);
+  });
+
+  it.each([
+    ['a fraction', 5_000.5, [5_000, 1], [1, 2]],
+    ['a negative pause', -5, [999, 1], [1, 2]],
+    ['no number', Number.NaN, [999, 1], [1, 2]],
+    ['no end', Number.POSITIVE_INFINITY, [60_000, HOUR_MS], [1, 1]],
+  ])('is certain also when its pause is %s', async (_, again, times, calls) => {
+    const platform = new FakePlatform(refused('429', again));
+    talk = await Talk.open(platform);
+    await talk.sends();
+    expect(await callsAfter(platform, ...times)).toEqual(calls);
+    expect(await talk.shown()).toEqual([calls.at(-1) === 1 ? 'refused 429' : 'on_its_way']);
   });
 
   it.each([['for ever', null, 1], ['for more than a minute', 60_001, 1], ['for a minute', 60_000, 2]])('%s', async (_, again, count) => {
@@ -237,18 +294,12 @@ describe('a Host that ends while it sends', () => {
     platform.finds = 'not_there';
     talk = await Talk.open(platform);
     let step: 'before' | 'sends' | 'begun' = 'before';
-    await talk.restart(store => new Proxy(store, {
-      get(target, name) {
-        const value: unknown = Reflect.get(target, name, target);
-        if (typeof value !== 'function') return value;
-        return async (...args: unknown[]): Promise<unknown> => {
-          // The attempt reads its rows after the commit that begins it.
-          if (step === 'begun' && name === 'loadRow') talk.stage.host.stop.abort();
-          const result: unknown = await Reflect.apply(value, target, args);
-          if (step === 'sends' && (name === 'commit' || name === 'writeRows')) step = 'begun';
-          return result;
-        };
-      },
+    await talk.restart(around(async (name, call) => {
+      // The attempt reads its rows after the commit that begins it.
+      if (step === 'begun' && name === 'loadRow') talk.stage.host.stop.abort();
+      const result = await call();
+      if (step === 'sends' && isWrite(name)) step = 'begun';
+      return result;
     }));
     await talk.answered();
     const next = await due();
@@ -341,21 +392,15 @@ describe('the address that the owner allowed', () => {
     talk = await Talk.open(platform);
     let meanwhile: (() => Promise<unknown>) | null = null;
     let writes = Number.POSITIVE_INFINITY;
-    await talk.restart(store => new Proxy(store, {
-      get(target, name) {
-        const value: unknown = Reflect.get(target, name, target);
-        if (typeof value !== 'function') return value;
-        return async (...args: unknown[]): Promise<unknown> => {
-          if (name === 'commit' || name === 'writeRows') {
-            const act = meanwhile;
-            meanwhile = null;
-            await act?.();
-            writes -= 1;
-            if (writes < 0) throw new Error('the store is gone');
-          }
-          return Reflect.apply(value, target, args);
-        };
-      },
+    await talk.restart(around(async (name, call) => {
+      if (isWrite(name)) {
+        const act = meanwhile;
+        meanwhile = null;
+        await act?.();
+        writes -= 1;
+        if (writes < 0) throw new Error('the store is gone');
+      }
+      return call();
     }));
     await talk.allows();
     await talk.answered('in1', { reply: null });
@@ -370,6 +415,24 @@ describe('the address that the owner allowed', () => {
     expect(await talk.shown()).toEqual(['switched_off']);
     expect(platform.calls).toHaveLength(0);
   });
+});
+
+it('the owner sends nothing again that he switches off in the same moment', async () => {
+  const platform = new FakePlatform(refused('403', null), taken('p2'));
+  talk = await Talk.open(platform);
+  let meanwhile: (() => Promise<unknown>) | null = null;
+  await talk.restart(around(async (name, call) => {
+    const act = isWrite(name) ? meanwhile : null;
+    if (act) meanwhile = null;
+    await act?.();
+    return call();
+  }));
+  await talk.allows();
+  await talk.sends('in1', { reply: null });
+  const { id } = await talk.only();
+  meanwhile = () => talk.messaging.disallow(TENANT, OWNER, BOT);
+  await expect(talk.again(id)).rejects.toMatchObject({ code: 'no_route' });
+  expect(await talk.shown()).toEqual(['refused 403']);
 });
 
 describe('an echo of the platform', () => {
@@ -387,6 +450,9 @@ describe('an echo of the platform', () => {
       expect(await talk.receives('echoed', { sender: ourselves, ...more })).toEqual({ kind: 'echo', isKnown: false });
     }
     expect([await talk.echoes(id, 'echoed'), await talk.echoes(id, 'echoed'), await talk.echoes(id, 'another')]).toEqual([true, true, false]);
+    // Nobody needs the token any more.
+    await talk.run();
+    expect(await talk.hasToken()).toBe(false);
     const { looks } = platform;
     expect(await callsAfter(platform, HOUR_MS)).toEqual([1]);
     expect(await talk.shown()).toEqual(['arrived echoed']);
