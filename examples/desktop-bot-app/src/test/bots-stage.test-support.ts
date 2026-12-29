@@ -18,7 +18,8 @@ import { composeFacadeStores, serverTenantId } from '@byok-sdk/store/sqlite';
 import { type RuntimeAdapter, type RuntimeAdapterDescriptor, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
 import { stubRuntimeDescriptor } from '@byok-sdk/runtime/testing';
 import {
-  type AgentHomeProjectionPayload, type Envelope, type MessageType, type TaskOfferPayload, type TerminalInferenceUsage, createEnvelope,
+  type AgentHomeProjectionPayload, type Envelope, type MessageType, type TaskDeclineCode, type TaskOfferPayload,
+  type TerminalInferenceUsage, createEnvelope,
 } from '@byok-sdk/wire';
 import { generateEd25519KeyPair } from '@byok-sdk/wire/crypto';
 import type { TodoProgress } from '../host/activity/cards.ts';
@@ -282,10 +283,10 @@ export class BotsStage {
     return this.#end(thread, 'task.fail', () => ({ reason, retryable: false, failure }));
   }
 
-  /** The device does not take the run. The Host offers it once more. */
-  async decline(thread: ThreadId): Promise<void> {
+  /** The device does not take the run. */
+  async decline(thread: ThreadId, code?: TaskDeclineCode): Promise<void> {
     const { attempt, offer: { agentRef } } = await this.running(thread);
-    await this.#tells(about('task.decline', attempt, { reason: 'gone', retryable: false, agentRef }));
+    await this.#tells(about('task.decline', attempt, { reason: 'gone', retryable: false, agentRef, ...(code === undefined ? {} : { code }) }));
     await this.advance();
   }
 

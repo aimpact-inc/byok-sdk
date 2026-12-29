@@ -398,6 +398,7 @@
   "failure.agent_memory_snapshot_refused": "The Bot’s memory couldn’t be read.",
   "failure.auth": "Sign-in was rejected.",
   "failure.billing": "Your AI account has a billing problem.",
+  "failure.coordinator_unsupported": "This AI can’t promise to change nothing here. Let the Bot use another AI.",
   "failure.input_too_large": "The input is too large.",
   "failure.invalid_request": "The AI turned down the request.",
   "failure.limit_reached": "The AI hit its usage limit.",

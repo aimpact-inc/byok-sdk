@@ -17,7 +17,7 @@ import type { Choice, Product } from './product.js';
 import { ANSWERS, type Answer, TOLD } from './rows.js';
 
 type Said<Type extends Envelope['type']> = Extract<Envelope, { readonly type: Type }>['payload'];
-type End = Said<'task.complete' | 'task.fail' | 'task.cancelled'>;
+type End = Pick<Said<'task.complete' | 'task.fail' | 'task.cancelled'>, 'agentHomeMemoryChange' | 'usage'>;
 
 const NO_CHOICE: Choice = { models: [], withheld: [], replaces: null, accounts: [], limits: null, basis: [] };
 
@@ -65,7 +65,10 @@ async function heard(product: Product, registry: Registry, ended: Ended): Promis
     case 'task.decline': {
       const isOutdated = said.payload.code === undefined && await isIntroductionOutdated(ended);
       if (isOutdated) return { kind: 'not_started', sessionLost: false };
-      return hasLostSession(ended, said.payload) ? { kind: 'not_started', sessionLost: true } : null;
+      if (hasLostSession(ended, said.payload)) return { kind: 'not_started', sessionLost: true };
+      const { code } = said.payload;
+      if (code === undefined) return null;
+      return heardOf(product, registry, ended, {}, { asked: { kind: 'failed', failure: { kind: 'declined', code } }, session: null, text: null });
     }
     default: return null;
   }

@@ -789,10 +789,19 @@
   {
     "id": "bot-words-from-outside",
     "impact": "breaking",
-    "summary": "@byok-sdk/bot-collaboration gives a hit of a watch, and a message with only quoted words, the authority outside: the Bot can answer and ask the owner, but opens no thread, proposes no action and saves nothing to its memory. Its run has no tools that write files or run commands, in every thread, and a runtime that cannot work without them declines it; on Linux and Windows agy keeps the tools and only its instruction holds it back. An answer of a Bot that the owner forwards has at most the authority bot. A routine that a Bot edits gets the lower authority of both. Hosts pass the words of others as Message.quoted, never as Message.text.",
+    "summary": "@byok-sdk/bot-collaboration gives a hit of a watch, and a message with only quoted words, the authority outside: the Bot can answer and ask the owner, but opens no thread, proposes no action and saves nothing to its memory. Its run has no tools that write files or run commands, in every thread, and a runtime that cannot work without them declines it with coordinator_unsupported: Grok, OpenCode, dsh, durable Pi, and agy on Linux and Windows. An answer of a Bot that the owner forwards has at most the authority bot. A routine that a Bot edits gets the lower authority of both. Hosts pass the words of others as Message.quoted, never as Message.text.",
     "migration": "docs/releases/next/3612-bots.md#bots-with-the-rules-of-byok-rust-3612",
     "items": [
       "behavior:bot-words-from-outside"
+    ]
+  },
+  {
+    "id": "coordinator-that-changes-nothing",
+    "impact": "breaking",
+    "summary": "A device declines an offer with coordinator: true and agentMemory none, read or read-if-admitted with coordinator_unsupported when the runtime is prompt-only: agy on Linux and Windows. A Host whose main thread may save to the memory sends read-write or no agentMemory.",
+    "migration": "docs/releases/next/3612-bots.md#bots-with-the-rules-of-byok-rust-3612",
+    "items": [
+      "behavior:coordinator-that-changes-nothing"
     ]
   },
   {

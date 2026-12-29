@@ -2295,6 +2295,7 @@ export type Failure =
 }
  | {
     readonly kind: 'declined';
+    readonly code?: string;
 }
  | {
     readonly kind: 'expired';

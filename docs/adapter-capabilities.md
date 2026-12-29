@@ -1984,7 +1984,9 @@ built-in runtime name does not inherit them.
     `command(*)` deny rules) declare `'tools-off'`.
   - `'prompt-only'`: `AgyAdapter` (`agy`) on Linux and Windows declares
     `'prompt-only'` (coordinator prompt, skills and post-run memory audit) and
-    does not receive `disableNativeWriteTools: true` from the daemon.
+    does not receive `disableNativeWriteTools: true` from the daemon. The
+    daemon declines a coordinator that may change nothing (`agentMemory`
+    `none`, `read` or `read-if-admitted`) with `coordinator_unsupported`.
   - Omitted (`undefined`): the daemon declines a `coordinator: true` offer
     before claim with non-retryable `coordinator_unsupported`. This applies to
     durable `PiAdapter`, `DshAdapter`, `GrokAdapter` and

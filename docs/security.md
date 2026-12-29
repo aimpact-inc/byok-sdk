@@ -159,11 +159,12 @@ validation errors include Base URLs or credential values.
   carries `coordinator: true`. The agent keeps the toolsets and skills of the
   thread, but a `'tools-off'` runtime (Claude Code, Codex, ordinary Pi, agy on
   macOS) has no tools that write files or run commands there, and the MCP
-  gateway shows it only tools with `access: 'read'`. A device declines the offer
-  for a runtime without `RuntimeAdapterDescriptor.coordinator` (Grok, OpenCode,
-  dsh, durable Pi). Limit: agy on Linux and Windows is `'prompt-only'`. It takes
-  the offer and only the text of the role holds it back, in the main thread and
-  in the others. An offer does not say whether a coordinator needs `'tools-off'`.
+  gateway shows it only tools with `access: 'read'`. Such an offer has
+  `agentMemory: 'read'`: a coordinator that may not even save to the memory may
+  change nothing. A device declines it with `coordinator_unsupported`, before a
+  process starts, for a `'prompt-only'` runtime (agy on Linux and Windows) and
+  for one without `RuntimeAdapterDescriptor.coordinator` (Grok, OpenCode, dsh,
+  durable Pi). So such a turn does not run there, in the main thread too.
 - **Only the user of the device lets agents run without asking.**
   `DaemonConfig.runWithoutAsking` is off by default. With it on, Claude starts
   with `--dangerously-skip-permissions`, Codex with `approvalPolicy: never` and

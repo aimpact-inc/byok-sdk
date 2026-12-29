@@ -98,7 +98,7 @@ export interface TurnEnd {
   readonly turnId: string;
   /** `no_reply`: it worked and said nothing. */
   readonly conclusion: TurnConclusion;
-  /** What the runtime says about a run that failed. */
+  /** What the runtime says about a run that failed, or the code with which the computer declined it. */
   readonly reason?: string;
   /** The runtime could not work in the background. */
   readonly backgroundUnavailable?: true;

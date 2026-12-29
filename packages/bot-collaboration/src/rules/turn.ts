@@ -96,8 +96,8 @@ export type Ending =
 export type Failure =
   /** The account of the provider has no quota left. */
   | { readonly kind: 'quota'; readonly quota: Quota }
-  /** The device refused the run. */
-  | { readonly kind: 'declined' }
+  /** The device refused the run. `code` is its `TaskDeclineCode`, when it gave one. */
+  | { readonly kind: 'declined'; readonly code?: string }
   /** No device took the run in time. */
   | { readonly kind: 'expired' }
   /** The Host has no result of the run any more. */

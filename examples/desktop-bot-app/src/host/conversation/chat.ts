@@ -237,6 +237,7 @@ function endOf({ turn, end }: TurnView): TurnEnd {
     case 'superseded': return ended(ending.kind);
     case 'failed': {
       const { failure } = ending;
+      if (failure.kind === 'declined') return { ...ended('declined'), ...(failure.code === undefined ? {} : { reason: failure.code }) };
       if (failure.kind !== 'run') return ended(failure.kind);
       const { reason } = failure;
       return {

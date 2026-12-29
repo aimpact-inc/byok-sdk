@@ -536,7 +536,7 @@ export interface RuntimeAdapterDescriptor {
   readonly requiresMcpToolsetToolObservation?: boolean;
   /** Receives the local Host's exact per-tool MCP approvals; projects grants; absent = the runtime receives none; never an admission requirement. */
   readonly mcpToolApprovals?: boolean;
-  /** Coordinator mode: native tool denial or a read-only sandbox (`tools-off`), or Host prompt, skill and audit (`prompt-only`). Omission means ineligible. */
+  /** Coordinator mode: native tool denial or a read-only sandbox (`tools-off`), or Host prompt, skill and audit (`prompt-only`), which takes no coordinator that may change nothing. Omission means ineligible. */
   readonly coordinator?: 'tools-off' | 'prompt-only';
   /** Supports Host-local resource folders on ordinary reader offers. */
   readonly readerResourceFolders?: boolean;

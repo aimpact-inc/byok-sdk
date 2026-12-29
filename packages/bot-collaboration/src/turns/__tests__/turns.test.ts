@@ -174,7 +174,7 @@ describe('a conversation', () => {
     expect(await isWaiting(MAIN)).toBe(true);
     await stage.declines(outside, { code: 'coordinator_unsupported' });
     expect((await stage.offer()).text).toContain('two');
-    expect((await stage.thread('Work')).last?.ending).toEqual({ kind: 'failed', failure: { kind: 'declined' } });
+    expect((await stage.thread('Work')).last?.ending).toEqual({ kind: 'failed', failure: { kind: 'declined', code: 'coordinator_unsupported' } });
   });
 
   it('gives a message that joins its turn while it starts to the agent', async () => {

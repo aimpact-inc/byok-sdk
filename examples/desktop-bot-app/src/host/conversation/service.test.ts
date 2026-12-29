@@ -103,6 +103,10 @@ describe('a chat', () => {
     await stage.running(MAIN);
     await stage.fail(MAIN, { class: 'process_failed' }, reason);
     expect((await rows()).at(-1)).toMatchObject({ kind: 'ended', end: { turnId: hidden.turnId, conclusion: 'failed', reason, backgroundUnavailable: true } });
+
+    const declined = await send('Read this');
+    await stage.decline(MAIN, 'coordinator_unsupported');
+    expect((await rows()).at(-1)).toMatchObject({ kind: 'ended', end: { turnId: declined.turnId, conclusion: 'declined', reason: 'coordinator_unsupported' } });
   });
 
   it('shows a question with its answer, of the owner or of the time', async () => {

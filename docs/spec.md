@@ -3113,7 +3113,8 @@ exact rules. The reasons are in [ADR-057](adr/ADR-0057-bot-threads.md),
   them, `'tools-off'` adapters (Claude Code, ordinary Pi, Codex, and `agy` on
   macOS) switch native write tools off and put MCP servers behind a read-only
   `McpLoopbackGateway`. `'prompt-only'` adapters (`agy` on Linux and Windows)
-  rely on the prompt and on the audit of `agentHomeMemoryChange`. A runtime
+  rely on the prompt and on the audit of `agentHomeMemoryChange`. They take only
+  a coordinator that may save to the memory, so no turn from outside. A runtime
   without `RuntimeAdapterDescriptor.coordinator` cannot run a main thread. A
   product can let the main thread work itself with
   `Product.mainUsesTaskTools`, after the owner allowed it.
@@ -6505,7 +6506,11 @@ still reach any file, network or local resource the OS user can.
   read-only `McpLoopbackGateway`. `agy` declares `'prompt-only'` on Linux and
   Windows. The daemon declines before claim with non-retryable
   `coordinator_unsupported` when the selected adapter omits `coordinator`
-  (ADR-057 D2, ADR-064 D6).
+  (ADR-057 D2, ADR-064 D6). It declines a `'prompt-only'` adapter in the same way
+  for a coordinator that may change nothing: one whose `agentMemory` is `none`,
+  `read` or `read-if-admitted`. Without `agentMemory` a coordinator may save to
+  the memory. For `lane: 'auto'` the daemon picks among the adapters that can
+  take the offer.
 - **Resource folders and runtime-native sandboxes (ADR-057 D2).** Bot resource
   folders are supplied per reader offer via `DaemonOfferOptions.resourceFolders`
   (up to 32 entries of `{ path, access: 'read' | 'write' }` with absolute paths
