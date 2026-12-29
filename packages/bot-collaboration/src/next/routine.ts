@@ -3,7 +3,7 @@
  * row says when it starts next, and that time moves on in the commit that starts the turn, so each time starts at most
  * once. After the Host was down only the latest missed time starts.
  */
-import { Schedule } from '@byok-sdk/host';
+import { Schedule, type Waking } from '@byok-sdk/host';
 import type { TenantId } from '@byok-sdk/kernel';
 import { NEWEST_FIRST, StoreConflictError, type WakingRow } from '@byok-sdk/store';
 import { digestOf, name } from './content/text.js';
@@ -48,7 +48,7 @@ export interface FailedRoutine {
 }
 
 /** The routines of all Bots. Every method that takes `now` takes milliseconds since 1970. */
-export class Routines {
+export class Routines implements Waking {
   readonly #bots: Bots;
 
   constructor(bots: Bots) {

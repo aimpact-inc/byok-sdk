@@ -3,7 +3,7 @@
  *
  * Everything that waits to be done is a row with a time, so a new process goes on where another one died.
  */
-import { Home, type Runs } from '@byok-sdk/host';
+import { Home, type Runs, type Waking } from '@byok-sdk/host';
 import { Actions } from '@byok-sdk/host/extensions';
 import type { TenantId } from '@byok-sdk/kernel';
 import { type Clock, NEWEST_FIRST, RunNotFoundError, RunRefusedError, type WakingRow } from '@byok-sdk/store';
@@ -234,7 +234,7 @@ export class Turns {
   }
 
   /** For the timer of a Host. It starts an {@link act} for each approved card, and nobody waits for that. */
-  waking(onError: (error: unknown) => void): { nextWake(): Promise<bigint | null>; advance(now: bigint): Promise<readonly Trouble[]> } {
+  waking(onError: (error: unknown) => void): Waking {
     return {
       nextWake: () => this.nextWake(),
       advance: async now => {
