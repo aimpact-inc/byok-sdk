@@ -2,10 +2,11 @@
  * Sealed contents as a header and the ciphertext bytes, so a test can change or
  * swap one part. The functions go through `Sealer` and `Opener`. The caller
  * passes the module, because a scope key of the source is not one of the build.
+ * The vectors also run in browsers and on workerd, so nothing here needs Node.
  */
 import type { JsonObject } from '../../attestation';
 import type { SealedPayload } from '../../sealed-payload';
-import { type P256PublicJwk, hex, sha256 } from '../../sealed-payload/primitives';
+import { type P256PublicJwk, decodeBase64Url, encodeBase64Url, hex, sha256 } from '../../sealed-payload/primitives';
 import { SEALED_INLINE_MAX_PADDED_LENGTH } from '../../wire-scalars';
 import type {
   OpenerParts,
@@ -68,7 +69,7 @@ export function contentParts<Key>({ Sealer, Opener }: SealingApi<Key>) {
       const { ciphertext, ciphertextRef: _ref, ...header } = fields;
       return {
         header,
-        ciphertext: content.kind === 'inline' ? new Uint8Array(Buffer.from(ciphertext!, 'base64url')) : content.upload.ciphertext,
+        ciphertext: content.kind === 'inline' ? decodeBase64Url(ciphertext!, 'ciphertext') : content.upload.ciphertext,
       };
     },
     async openParts(input: OpenInput<Key>): Promise<SealedContentOpenResult> {
@@ -76,7 +77,7 @@ export function contentParts<Key>({ Sealer, Opener }: SealingApi<Key>) {
       const { header, ciphertext } = input;
       const inline = Object(header).paddedLength <= SEALED_INLINE_MAX_PADDED_LENGTH;
       const place = inline
-        ? { ciphertext: Buffer.from(ciphertext).toString('base64url') }
+        ? { ciphertext: encodeBase64Url(ciphertext) }
         : { ciphertextRef: { contentHash: `sha256:${hex(await sha256(ciphertext))}`, size: ciphertext.byteLength } };
       const checked = await new Opener({ ...scope, minEpoch: epoch, binding: input.binding })
         .verify({ ...place, ...Object(header) }, { signingPublicJwk: input.senderSigningPublicJwk }, inline ? undefined : ciphertext);
