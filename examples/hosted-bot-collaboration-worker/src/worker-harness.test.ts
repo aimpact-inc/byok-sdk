@@ -1,12 +1,13 @@
 import { createServer as createHttpServer } from 'node:http';
 import { createServer, Server } from 'node:net';
 import { afterEach, expect, it, vi } from 'vitest';
-import { startWorker, type Substrate, type WorkerInstance } from './worker.test-support';
+import type { Substrate } from './substrate.test-support';
+import { startWorker, type WorkerInstance } from './worker.test-support';
 import { verifyWorkerIdentity } from './worker.test-endpoint';
 
 // Readiness does not need database access; accidental product routes fail closed.
 const substrate = {
-  sdkSchema: 'harness_probe', hSchema: 'harness_probe', hostSchema: 'harness_probe',
+  sdkSchema: 'harness_probe', hostSchema: 'harness_probe',
   connectionString: 'postgres://unused:unused@127.0.0.1:1/unused',
 } as Substrate;
 let worker: WorkerInstance | undefined;
