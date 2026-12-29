@@ -818,6 +818,13 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
     delete after.dependencies['@byok-sdk/wire'];
     qualify.push(HOSTED.dir);
   }
+  // #3612: the Worker example stands alone. Admit exactly the removal of these three together, until the base has it.
+  const standalone = ['@byok-sdk/cli', '@byok-sdk/example-host-execution-core', '@byok-sdk/example-hosted-bot-collaboration'];
+  if (path === `${HOSTED_WORKER.dir}/package.json`
+    && standalone.every(name => before.dependencies?.[name] === 'workspace:*' && !Object.hasOwn(after.dependencies ?? {}, name))) {
+    for (const name of standalone) delete before.dependencies[name];
+    qualify.push(HOSTED_WORKER.dir);
+  }
   // ADR-0079 D5: admit just the first addition of the private phone entry, never a redirect or extra entry.
   const desktop = 'examples/desktop-bot-app';
   if (path === desktop + '/package.json' && before.private === true && !Object.hasOwn(before, 'exports')

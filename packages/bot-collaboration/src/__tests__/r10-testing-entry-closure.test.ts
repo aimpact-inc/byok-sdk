@@ -446,7 +446,6 @@ describe('repository consumers of @byok-sdk/bot-collaboration/testing and ./test
     validateConsumers([...activeVectors, ...activeHost], { [TESTING_ID]: testingExports, [TESTING_HOST_ID]: hostExports });
 
     expect(activeVectors.some(record => record.file.startsWith('examples/hosted-bot-collaboration/'))).toBe(true);
-    expect(activeVectors.some(record => record.file.startsWith('examples/hosted-bot-collaboration-worker/'))).toBe(true);
     expect(activeHost.length).toBeGreaterThan(0);
     expect(activeHost.every(record => record.file.startsWith(DESKTOP_CONSUMER_PREFIX))).toBe(true);
   });

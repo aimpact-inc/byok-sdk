@@ -96,10 +96,7 @@ export const workspaceGraph = {
     "name": "@byok-sdk/example-hosted-bot-collaboration-worker",
     "dependencies": [
       "@byok-sdk/bot-collaboration",
-      "@byok-sdk/cli",
       "@byok-sdk/device",
-      "@byok-sdk/example-host-execution-core",
-      "@byok-sdk/example-hosted-bot-collaboration",
       "@byok-sdk/host",
       "@byok-sdk/kernel",
       "@byok-sdk/platform",
