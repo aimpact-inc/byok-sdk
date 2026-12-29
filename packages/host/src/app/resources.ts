@@ -55,7 +55,7 @@ import { presencePublishHandler } from '../handlers/presence.js';
 import { DEFAULT_MAX_TRUTH_REQUEST_BYTES, truthGetHandler, truthManifestHandler, truthPutHandler } from '../handlers/truth.js';
 import type { CloudRouteHandler, CloudRouteRegistry, RouteClass, RouteMethod } from '../router/registry.js';
 
-const MAX_BLOB_BYTES = 100 * 1024 * 1024;
+export const DEFAULT_MAX_BLOB_BYTES = 100 * 1024 * 1024;
 
 /** Limits and stores that only some Hosts have. A route is there when {@link CapabilityDeclaration} names it. */
 export interface ResourceOptions {
@@ -135,7 +135,7 @@ export function mountResources(registry: CloudRouteRegistry, deps: ResourceDeps,
     mount('GET', PAIRING_MAC_PATH, 'device', e2eePairingMacReadHandler(members));
   }
 
-  const maxBlobSizeBytes = options.maxBlobSizeBytes ?? MAX_BLOB_BYTES;
+  const maxBlobSizeBytes = options.maxBlobSizeBytes ?? DEFAULT_MAX_BLOB_BYTES;
   if (has(CLOUD_CAPABILITIES.blobsPresigned)) {
     const blobs = { ...device, maxBlobSizeBytes };
     mount('POST', BYOK_BLOBS_PATH, 'device', createBlobHandler(blobs));

@@ -183,11 +183,13 @@ export interface LiveDeps {
   readonly runs: Runs;
   readonly drafts: Pick<AgentMessageDraftStore, 'read'>;
   readonly rereadMs: number;
+  /** Ends every watch. */
+  readonly signal?: AbortSignal;
 }
 
 /** See `App.watch`. */
 export function watchRun(deps: LiveDeps, tenant: TenantId, run: Run, signal: AbortSignal | undefined): AsyncIterableIterator<Seen> {
-  return stoppable((stop) => seen(deps, tenant, run, stop), signal);
+  return stoppable((stop) => seen(deps, tenant, run, stop), deps.signal, signal);
 }
 
 /** See `App.messageDraft`. */
@@ -198,7 +200,7 @@ export function watchDraft(
   after: AgentMessageDraftCursor | undefined,
   signal: AbortSignal | undefined,
 ): AsyncIterableIterator<AgentMessageDraftEvent> {
-  return stoppable((stop) => drafted(deps, tenant, attempt, after, stop), signal);
+  return stoppable((stop) => drafted(deps, tenant, attempt, after, stop), deps.signal, signal);
 }
 
 async function* seen({ live, runs, rereadMs }: LiveDeps, tenant: TenantId, first: Run, stop: AbortSignal): AsyncGenerator<Seen> {
@@ -302,9 +304,9 @@ async function* drafted(
 }
 
 /** An iterator that ends at once when its reader leaves. `return` of a generator would wait for the next news. */
-function stoppable<T>(start: (stop: AbortSignal) => AsyncGenerator<T>, signal: AbortSignal | undefined): AsyncIterableIterator<T> {
+function stoppable<T>(start: (stop: AbortSignal) => AsyncGenerator<T>, ...signals: readonly (AbortSignal | undefined)[]): AsyncIterableIterator<T> {
   const left = new AbortController();
-  const values = start(signal === undefined ? left.signal : AbortSignal.any([left.signal, signal]));
+  const values = start(AbortSignal.any([left.signal, ...signals.filter((signal) => signal !== undefined)]));
   return {
     next: () => values.next(),
     return: () => {

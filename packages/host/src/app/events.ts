@@ -14,6 +14,8 @@ export interface EventsDeps extends AdmissionDeps, ContactDeps {
   /** A held poll reads again at least this often, because the news of another process does not reach it. */
   readonly rereadMs: number;
   readonly pageLimit: number;
+  /** Ends every held poll. */
+  readonly signal?: AbortSignal;
 }
 
 export function eventsHandler(deps: EventsDeps): CloudRouteHandler {
@@ -42,7 +44,7 @@ export function eventsHandler(deps: EventsDeps): CloudRouteHandler {
       ingress: { activityMaxEvents: deps.activityBounds.maxEvents, activityMaxBytes: deps.activityBounds.maxBytes },
     } satisfies EventsPollResponse, 200);
     const until = performance.now() + deps.longPollHoldMs;
-    const { signal } = c.req.raw;
+    const signal = deps.signal === undefined ? c.req.raw.signal : AbortSignal.any([c.req.raw.signal, deps.signal]);
     for (let isFirst = true; ; isFirst = false) {
       // News between any of the reads and the wait ends the wait.
       const news = await store.listen(tenant, installation);
@@ -59,6 +61,8 @@ export function eventsHandler(deps: EventsDeps): CloudRouteHandler {
         const remaining = until - performance.now();
         if (remaining <= 0 || signal.aborted) return answer([], afterSeq);
         await wait(news, Math.min(remaining, deps.rereadMs), signal);
+        // The stores of a Host that stops can be closed now.
+        if (signal.aborted) return answer([], afterSeq);
       } finally {
         news.close();
       }

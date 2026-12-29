@@ -29,6 +29,7 @@ function cloudWith(capabilities: CapabilityDeclaration, ports: CapabilityPorts) 
   return new App({
     runs: new Runs(composition.runs, { devices: composition.cloud.devices, drafts: composition.cloud.agentMessageDraft }),
     core: composition.core,
+    proofReceiptRetention: { authority: composition.proofReceiptAuthority },
     crypto,
     tokenSigner: createHmacTokenSigner(new Uint8Array(32), clock),
     clock,

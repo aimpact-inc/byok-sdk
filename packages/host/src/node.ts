@@ -27,6 +27,10 @@ export type {
   LedgerDump,
   LedgerDumpTombstone,
 } from './execution-core/ledger.js';
+export { Alarm } from './alarm.js';
+export type { Waking } from './alarm.js';
+export { openEmbeddedHost } from './embedded.js';
+export type { EmbeddedHost, EmbeddedHostOptions, EmbeddedHostStats } from './embedded.js';
 export { listenLoopback } from './loopback.js';
 export type {
   LoopbackHandler,

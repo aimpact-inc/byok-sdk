@@ -1,0 +1,177 @@
+/** The Host of one product, with its timer and its file. */
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { installationId, runConclusion, runId } from '@byok-sdk/kernel';
+import { type MessagesSendResponse, type PairResponse, createEnvelope } from '@byok-sdk/wire';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Alarm } from '../alarm';
+import { type EmbeddedHost, type EmbeddedHostOptions, openEmbeddedHost } from '../embedded';
+import { TEST_HARNESSES, createDeviceKeys, offerPayload } from './cloud/support/harness';
+
+const DAY = 86_400_000;
+const PRODUCT = 'embedded';
+const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+
+let directory: string;
+let host: EmbeddedHost;
+let errors: unknown[];
+
+async function open(options: Partial<EmbeddedHostOptions> = {}): Promise<void> {
+  host = await openEmbeddedHost({
+    productId: PRODUCT, path: join(directory, 'host.sqlite'), keepMs: BigInt(7 * DAY), longPollHoldMs: 1_000,
+    onError: (error) => errors.push(error), ...options,
+  });
+}
+
+beforeEach(() => {
+  directory = mkdtempSync(join(tmpdir(), 'byok-embedded-'));
+  errors = [];
+});
+afterEach(async () => {
+  await host?.close();
+  vi.useRealTimers();
+  rmSync(directory, { recursive: true, force: true });
+});
+
+const request = (path: string, init: RequestInit = {}) => host.fetch(new Request(`http://host.test${path}`, init));
+
+async function pair() {
+  const { code } = await host.createPairingCode();
+  const response = await request('/byok/pair', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ pairingCode: code, deviceName: 'device', devicePublicKey: createDeviceKeys().publicKeyBase64Url, expectedDeviceDigest: null }),
+  });
+  expect(response.status).toBe(200);
+  const { deviceId, accessToken } = await response.json() as PairResponse;
+  const headers = { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' };
+  const say = async (...messages: unknown[]) => {
+    const { outcomes } = await (await request('/byok/messages', { method: 'POST', headers, body: JSON.stringify({ messages }) })).json() as MessagesSendResponse;
+    return outcomes!.map(({ outcome }) => outcome);
+  };
+  expect(await say(createEnvelope('conn.hello', {
+    protocolVersions: [9], capabilities: ['agent-home-contract'], deviceId, productId: PRODUCT, harnesses: [...TEST_HARNESSES],
+  }))).toEqual(['accepted']);
+  return { id: installationId(deviceId), headers, say };
+}
+
+function submit(device: { readonly id: ReturnType<typeof installationId> }, run: string, wait = BigInt(DAY)) {
+  return host.runs.submit(host.tenant, {
+    run: runId(run), installation: device.id, offer: offerPayload('private words'), home: { access: 'writer' }, wait, retry: { delays: [], failures: false },
+  }, BigInt(Date.now()));
+}
+
+describe('openEmbeddedHost', () => {
+  it('ends a run on time, and removes its content after its time', async () => {
+    await open();
+    const device = await pair();
+    await submit(device, 'expires', 200n);
+    const seen = [];
+    for await (const one of (await host.app.watch(host.tenant, runId('expires')))!) seen.push(one.kind === 'run' ? one.run.phase.phase : one.kind);
+    expect(seen).toEqual(['offered', 'ended']);
+    expect(runConclusion((await host.runs.get(host.tenant, runId('expires')))!)).toEqual({ kind: 'expired' });
+
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 6 * DAY });
+    await host.maintain();
+    const [attempt] = [`expires.1` as never];
+    expect(await host.runs.offer(host.tenant, attempt)).not.toBeNull();
+    vi.setSystemTime(Date.now() + 2 * DAY);
+    const report = await host.maintain();
+    expect(report.steps.every(({ status }) => status === 'ok' || status === 'not-configured')).toBe(true);
+    expect(await host.runs.offer(host.tenant, attempt)).toBeNull();
+    expect(errors).toEqual([]);
+  });
+
+  it('goes on after a restart with what a crash left open', async () => {
+    await open();
+    const device = await pair();
+    await submit(device, 'revoked');
+    // The process stops between the revocation and its consequences.
+    const { runs } = host;
+    runs.retire = async () => { throw new Error('crash'); };
+    await expect(host.app.revokeDevice(host.tenant, device.id)).rejects.toThrow('crash');
+    expect((await request('/byok/events', { headers: device.headers })).status).toBe(401);
+    await host.close();
+
+    await open();
+    await host.maintain();
+    expect(runConclusion((await host.runs.get(host.tenant, runId('revoked')))!)?.kind).toBe('cancelled');
+  });
+
+  it('knows who is there from polls and messages, and counts', async () => {
+    await open({ longPollHoldMs: 0, presenceTtlMs: 60_000, healthz: true, rateLimit: { messagesPerSecond: 0.001, burst: 3 } });
+    const device = await pair();
+    expect(await host.stats()).toMatchObject({ presentDevices: 1, envelopesIn: 1, rateLimited: 0 });
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 61_000 });
+    expect((await host.stats()).presentDevices).toBe(0);
+    expect((await request('/byok/events', { headers: device.headers })).status).toBe(200);
+    expect((await host.stats()).presentDevices).toBe(1);
+    const unknown = createEnvelope('task.claim', { deviceId: device.id, agentRef: { agentId: 'a', profileRevision: '1' }, executor: { id: 'pi' } }, { taskId: 'none' });
+    expect(await device.say(unknown)).toEqual(['rejected']);
+    expect((await request('/byok/events', { headers: device.headers })).status).toBe(429);
+    const stats = await host.stats();
+    expect(stats).toMatchObject({ envelopesIn: 2, rateLimited: 1, refused: { task_not_found_for_device: 1, hello_device_mismatch: 0 } });
+
+    expect(await (await request('/healthz')).json()).toEqual({ ok: true, uptimeMs: expect.any(Number) });
+    await host.close();
+    await open();
+    expect((await request('/healthz')).status).toBe(404);
+  });
+
+  it('stores an image that an instruction can name', async () => {
+    await open();
+    const image = await host.uploadInputImage({ bytes: PNG, contentType: 'image/png' });
+    expect(image).toMatchObject({ mediaType: 'image/png', blob: { size: PNG.byteLength } });
+    await expect(host.uploadInputImage({ bytes: Uint8Array.from([1]), contentType: 'image/png' })).rejects.toMatchObject({ code: 'storage_integrity_mismatch' });
+  });
+
+  it('ends watches and held polls when it closes', async () => {
+    await open({ longPollHoldMs: 30_000 });
+    const device = await pair();
+    await submit(device, 'watched');
+    const watched = (await host.app.watch(host.tenant, runId('watched')))!;
+    await watched.next();
+    const next = watched.next();
+    const { cursor } = await (await request('/byok/events', { headers: device.headers })).json() as { cursor: number };
+    const held = request(`/byok/events?cursor=${cursor}`, { headers: device.headers });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await host.close();
+    expect(await next).toEqual({ done: true, value: undefined });
+    expect((await held).status).toBe(200);
+  });
+
+  it('refuses settings that cannot work', async () => {
+    await expect(open({ keepMs: BigInt(7 * DAY) - 1n })).rejects.toThrow(RangeError);
+    await expect(open({ longPollHoldMs: 100, presenceTtlMs: 100 })).rejects.toThrow(RangeError);
+    await expect(open({ capabilities: { schema: 'byok-capabilities-v1', version: 1, capabilities: [] } })).rejects.toThrow(expect.objectContaining({ code: 'capability_port_undeclared' }));
+    // A refused one leaves the file free.
+    await open();
+  });
+});
+
+describe('Alarm', () => {
+  it('asks a source that failed again after a pause, and lets the others go on', async () => {
+    vi.useFakeTimers();
+    const told: unknown[] = [];
+    const alarm = new Alarm({ now: () => new Date() }, (error) => told.push(error));
+    const begun = Date.now();
+    const calls: number[] = [];
+    alarm.add({ nextWake: async () => 0n, advance: async () => (calls.push(Date.now() - begun), [{ error: 'broken' }]) });
+    let wake: bigint | null = BigInt(begun + 1_000);
+    alarm.add({
+      nextWake: async () => wake,
+      advance: async (now) => {
+        expect(now).toBe(BigInt(begun + 1_000));
+        wake = null;
+        return [];
+      },
+    });
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(calls).toEqual([0, 5_000, 10_000]);
+    expect(told).toEqual(['broken', 'broken', 'broken']);
+    expect(wake).toBeNull();
+    await alarm.close();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(calls).toHaveLength(3);
+  });
+});

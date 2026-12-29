@@ -69,6 +69,8 @@ const NODE_ONLY_HOST_FILES = new Set([
   'node.ts',
   'server.ts',
   'loopback.ts',
+  'alarm.ts',
+  'embedded.ts',
   'input-image-upload.ts',
   'embedded-input-images.ts',
   'event-queue.ts',

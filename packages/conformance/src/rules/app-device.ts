@@ -16,6 +16,7 @@ export interface AppProcess {
   readonly store: RunStore;
   readonly cloud: CloudStores;
   readonly core: CoreStores;
+  readonly proofReceiptAuthority: AppOptions['proofReceiptRetention']['authority'];
   close(): Promise<void>;
 }
 

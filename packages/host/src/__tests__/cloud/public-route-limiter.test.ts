@@ -46,6 +46,7 @@ function composeCloud(publicRouteLimiter: AppOptions['publicRouteLimiter'], call
   return new App({
     runs: new Runs(composition.runs, { devices: composition.cloud.devices, drafts: composition.cloud.agentMessageDraft }),
     core: composition.core,
+    proofReceiptRetention: { authority: composition.proofReceiptAuthority },
     stores: countingStores(composition.cloud, calls),
     blobContentProxy: composition.blobContentProxy,
     crypto,

@@ -8,7 +8,7 @@ import type { AgentMessageConsumers } from '../../../agent-message-disposition.j
 import { openSqliteStores } from './open-sqlite-cloud.js';
 
 /** What the composition owns; everything else of {@link AppOptions} is the test's. */
-export type SqliteAppOptions = Partial<Omit<AppOptions, 'core' | 'stores' | 'runs' | 'blobContentProxy'>> & {
+export type SqliteAppOptions = Partial<Omit<AppOptions, 'core' | 'stores' | 'runs' | 'blobContentProxy' | 'proofReceiptRetention'>> & {
   readonly follower?: Follower;
   readonly agentMessage?: AgentMessageConsumers;
 };
@@ -19,6 +19,7 @@ export interface SqliteApp {
   readonly core: CoreStores;
   readonly stores: CloudStores;
   readonly blobContentProxy: BlobContentProxy;
+  readonly proofReceiptRetention: AppOptions['proofReceiptRetention'];
   readonly clock: Clock;
   readonly crypto: CloudCrypto;
   close(): Promise<void>;
@@ -32,7 +33,8 @@ export interface SqliteApp {
 export function openSqliteApp(path: string, options: SqliteAppOptions = {}): SqliteApp {
   const clock = options.clock ?? { now: () => new Date() };
   const crypto = options.crypto ?? createWebCrypto();
-  const { runs: store, core, cloud: stores, blobContentProxy, close } = openSqliteStores(path, { clock, crypto });
+  const { runs: store, core, cloud: stores, blobContentProxy, proofReceiptAuthority, close } = openSqliteStores(path, { clock, crypto });
+  const proofReceiptRetention = { authority: proofReceiptAuthority };
   const { follower, agentMessage, ...rest } = options;
   const runs = new Runs(store, {
     devices: stores.devices,
@@ -48,11 +50,12 @@ export function openSqliteApp(path: string, options: SqliteAppOptions = {}): Sql
       runs,
       core,
       stores,
+      proofReceiptRetention,
       clock,
       crypto,
       ...(capabilities === undefined || declares(capabilities, CLOUD_CAPABILITIES.blobsContentProxy) ? { blobContentProxy } : {}),
     });
-    return { app, runs, core, stores, blobContentProxy, clock, crypto, close };
+    return { app, runs, core, stores, blobContentProxy, proofReceiptRetention, clock, crypto, close };
   } catch (error) {
     void close();
     throw error;

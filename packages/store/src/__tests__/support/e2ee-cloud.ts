@@ -13,6 +13,7 @@ import { afterEach } from 'vitest';
 import { migrate } from '../../migrate';
 import { createPostgresCoreStores } from '../../stores/core/index';
 import { createPostgresCloudStores, PostgresE2eeMemberStore } from '../../stores/index';
+import { PostgresProofReceiptRetentionAuthority } from '../../stores/proof-receipts';
 import { PostgresRunStore } from '../../stores/runs';
 import { createDataplaneScope, createObjectStorageScope, type DataplaneScope } from './dataplane';
 
@@ -51,6 +52,7 @@ export async function createE2eeComposition(clock = createMutableClock()) {
     runs,
     core,
     stores,
+    proofReceiptRetention: { authority: new PostgresProofReceiptRetentionAuthority(scope.pool) },
     longPollHoldMs: 0,
     crypto,
     tokenSigner,

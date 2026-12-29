@@ -14,6 +14,7 @@ import type { EmbeddedBlobAccess } from '../embedded-blob-access.js';
 import { RateLimiter, createCountingInboundRateLimiter, type RateLimiterOptions } from '../rate-limiter.js';
 import { createSqliteEmbeddedStores, type ByokServerStorage } from '../stores/sqlite/index.js';
 import type { DeviceDigestFn } from '../stores/sqlite/device-directory.js';
+import type { SqliteRunStore } from '../stores/sqlite/runs.js';
 import type { WakeStore } from '../wakes/store.js';
 import type { WakeConsumer } from '../wakes/types.js';
 
@@ -85,6 +86,9 @@ export interface FacadeStoreComposition {
   readonly crypto: CloudCrypto;
   readonly counters: FacadeCounters;
   readonly wakes: WakeStore;
+  readonly runs: SqliteRunStore;
+  /** Keeps what the device said last about itself for one more TTL. Without anything, the device is online. */
+  readonly renewPresence: (tenant: TenantId, deviceId: string) => Promise<void>;
   close(): Promise<void>;
 }
 
@@ -171,6 +175,8 @@ export function composeFacadeStores(options: FacadeStoreOptions): FacadeStoreCom
     crypto,
     counters,
     wakes: sqlite.wakes(options.tenant),
+    runs: sqlite.runs,
+    renewPresence: presence.renew,
     close: () => sqlite.close(),
   };
 }

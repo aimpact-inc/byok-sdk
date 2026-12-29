@@ -10,9 +10,12 @@ import {
   type Clock,
   type CloudCrypto,
   type CloudStores,
+  type DeviceAssertionReplayAuthority,
   type DeviceRecord,
+  type MaintenanceReport,
   type PairingCodeInfo,
   type PresenceHint,
+  type ProofReceiptRetentionOptions,
   type Revocation,
   type TenantReadiness,
   createInProcessMailboxWake,
@@ -21,7 +24,10 @@ import {
   DEFAULT_ACTIVITY_BOUNDS,
   DEFAULT_BOARD_CHANNEL_MAX_BYTES,
   DEFAULT_BOARD_TITLE_MAX_BYTES,
+  DEFAULT_RETENTION_POLICY,
+  type ResolvedProofReceiptRetention,
   assertBoardLabels,
+  resolveProofReceiptRetention,
 } from '@byok-sdk/store/internal';
 import { BYOK_CAPABILITIES_PATH, BYOK_CHALLENGE_PATH, BYOK_PAIR_PATH, BYOK_TOKEN_PATH, type CapabilityDeclaration, type PairResponse } from '@byok-sdk/wire';
 import {
@@ -31,6 +37,7 @@ import {
   BYOK_INPUT_PREPARATION_STATUS_ROUTE,
   BYOK_MESSAGES_PATH,
 } from '@byok-sdk/wire/internal';
+import { runMaintenanceSteps } from '../api/maintenance.js';
 import { type AuthPlane, PAIRING_CODE_PRODUCT_ID_MAX_LENGTH, createAuthPlane } from '../auth/plane.js';
 import type { TokenSigner } from '../auth/tokens.js';
 import { CLOUD_CAPABILITIES, assertDeclarationMatchesPorts, capabilityDeclarationForPorts, declares, parseDeclaration } from '../capabilities.js';
@@ -48,9 +55,12 @@ import { Members } from './members.js';
 import { messagesHandler } from './messages.js';
 import { type ResourceOptions, mountResources } from './resources.js';
 
-const HOLD_MS = 50_000;
+export { DEFAULT_MAX_BLOB_BYTES } from './resources.js';
+
+export const DEFAULT_LONG_POLL_HOLD_MS = 50_000;
 const REREAD_MS = 5_000;
 const PAGE = 50;
+const UPKEEP = ['nonces', 'pairingCodes', 'presence', 'agentMessageDraft', 'deviceAssertionReplay', 'quota', 'objects', 'proofReceipts'] as const;
 
 /** A route that needs no login. */
 export type PublicRoute =
@@ -82,6 +92,12 @@ export interface AppOptions extends ResourceOptions {
   readonly onContact?: (tenant: TenantId, installation: InstallationId) => Promise<void>;
   /** How much output all runs together keep in memory for a later {@link App.watch}, as characters. */
   readonly liveKeepChars?: number;
+  /** Ends every held poll and every watch, because the Host stops. */
+  readonly signal?: AbortSignal;
+  /** Removes the used request ids of device proofs after some time, see {@link App.runMaintenance}. */
+  readonly proofReceiptRetention: ProofReceiptRetentionOptions;
+  /** The used ids of task assertions, when the Host checks them. */
+  readonly deviceAssertionReplay?: DeviceAssertionReplayAuthority;
   readonly boardChannelMaxBytes?: number;
   readonly boardTitleMaxBytes?: number;
   readonly observer?: ByokCloudObserver;
@@ -95,6 +111,7 @@ export class App {
   readonly #auth: AuthPlane;
   readonly #options: AppOptions;
   readonly #live: LiveDeps;
+  readonly #proofReceiptRetention: ResolvedProofReceiptRetention;
   readonly #registry = new CloudRouteRegistry();
 
   constructor(options: AppOptions) {
@@ -118,9 +135,11 @@ export class App {
     };
     this.#auth = auth;
     this.#options = options;
+    this.#proofReceiptRetention = resolveProofReceiptRetention(options.proofReceiptRetention);
     const live = new Live(options.liveKeepChars ?? DEFAULT_LIVE_KEEP_CHARS);
     const rereadMs = options.rereadMs ?? REREAD_MS;
-    this.#live = { live, runs, drafts: stores.agentMessageDraft, rereadMs };
+    const stop = options.signal === undefined ? {} : { signal: options.signal };
+    this.#live = { live, runs, drafts: stores.agentMessageDraft, rereadMs, ...stop };
     this.members = new Members({ runs, stores, clock });
     const ports = { ...options, cloud: stores };
     const declaration = parseDeclaration(options.capabilities ?? capabilityDeclarationForPorts(ports));
@@ -145,8 +164,9 @@ export class App {
       ...contact,
       runs,
       activityBounds,
-      longPollHoldMs: options.longPollHoldMs ?? HOLD_MS,
+      longPollHoldMs: options.longPollHoldMs ?? DEFAULT_LONG_POLL_HOLD_MS,
       rereadMs,
+      ...stop,
       pageLimit: options.eventsPageLimit ?? PAGE,
     }));
     if (declares(declaration, CLOUD_CAPABILITIES.messagesBatch)) this.#registry.register({ method: 'POST', path: BYOK_MESSAGES_PATH, class: 'device' }, messagesHandler({
@@ -289,6 +309,26 @@ export class App {
       }
     }
     return failed;
+  }
+
+  /**
+   * Removes what a tenant no longer needs beside its runs, `limit` rows of each kind at a time. A Host
+   * calls it on a timer together with `Runs.clean` and `Runs.prunePreparations`. One kind that fails
+   * stops no other one.
+   */
+  runMaintenance(input: {
+    readonly tenant: TenantId;
+    readonly now: string;
+    readonly limit?: number;
+    /** How long bytes stay that nothing names, a day by default. An upload needs some time to be named. */
+    readonly objectOrphanGraceMs?: bigint;
+  }): Promise<MaintenanceReport> {
+    const { core, stores, clock, crypto, deviceAssertionReplay } = this.#options;
+    const { objectOrphanGraceMs = DEFAULT_RETENTION_POLICY.objectOrphanGraceMs, ...rest } = input;
+    return runMaintenanceSteps({
+      core, cloud: stores, clock, crypto, proofReceiptRetention: this.#proofReceiptRetention,
+      ...(deviceAssertionReplay === undefined ? {} : { deviceAssertionReplay }),
+    }, { ...rest, policy: { ...DEFAULT_RETENTION_POLICY, objectOrphanGraceMs } }, UPKEEP);
   }
 
   /** Takes one commit for each run and each text, so the record of the revocation goes last. */

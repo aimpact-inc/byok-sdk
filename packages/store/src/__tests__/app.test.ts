@@ -10,6 +10,7 @@ import { migrate } from '../migrate';
 import { isSqliteAvailable, openSqliteDatabase } from '../sqlite-support';
 import { createPostgresCoreStores } from '../stores/core/index';
 import { createPostgresCloudStores } from '../stores/index';
+import { PostgresProofReceiptRetentionAuthority } from '../stores/proof-receipts';
 import { TokenBucketRateLimiter } from '../stores/rate-limiter';
 import { PostgresRunStore } from '../stores/runs';
 import { createSqliteEmbeddedStores } from '../stores/sqlite/index';
@@ -26,8 +27,8 @@ if (isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1') {
     return {
       clock,
       open: async () => {
-        const { runs, core, cloud, close } = createSqliteEmbeddedStores({ path }, { clock, crypto: createWebCrypto() });
-        return { store: runs, core, cloud: { ...cloud, rateLimiter: new TokenBucketRateLimiter(RATE, clock) }, close };
+        const { runs, core, cloud, proofReceiptAuthority, close } = createSqliteEmbeddedStores({ path }, { clock, crypto: createWebCrypto() });
+        return { store: runs, core, proofReceiptAuthority, cloud: { ...cloud, rateLimiter: new TokenBucketRateLimiter(RATE, clock) }, close };
       },
       dump: async () => {
         const db = openSqliteDatabase(path);
@@ -59,6 +60,7 @@ if (SKIP_DATAPLANE) {
         const pool = scope.openRestartPool();
         return {
           store: new PostgresRunStore(pool, clock),
+          proofReceiptAuthority: new PostgresProofReceiptRetentionAuthority(pool),
           core: createPostgresCoreStores({ pool, clock, objectStorage }),
           cloud: await createPostgresCloudStores({ rateLimit: RATE, pool, clock, crypto: createWebCrypto(), objectStorage }),
           close: () => pool.end(),

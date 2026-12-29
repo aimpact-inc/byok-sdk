@@ -51,6 +51,8 @@ export async function runMaintenanceSteps(
     readonly proofReceiptRetention: ResolvedProofReceiptRetention;
   },
   input: MaintenanceInput,
+  /** `App` has no mailbox, no tasks and no receipts of requests. */
+  which: readonly MaintenanceStep[] = MAINTENANCE_STEPS,
 ): Promise<MaintenanceReport> {
   const limit = input.limit ?? DEFAULT_MAINTENANCE_LIMIT;
   const tenant = input.tenant;
@@ -90,7 +92,7 @@ export async function runMaintenanceSteps(
     objects: () => ports.core.objects.collectExpired(tenant, { ...bounds, orphanBefore }),
   };
   const steps: MaintenanceStepReport[] = [];
-  for (const step of MAINTENANCE_STEPS) {
+  for (const step of which) {
     if (step === 'deviceAssertionReplay' && ports.deviceAssertionReplay === undefined) {
       steps.push({ step, status: 'not-configured' });
       continue;
