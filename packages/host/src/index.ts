@@ -3,6 +3,7 @@ export { AgentExecutionInputSchema } from './agent-execution.js';
 export type { AgentExecutionInput, SealedAgentExecutionInput } from './agent-execution.js';
 export type { AgentMessageConsumers } from './agent-message-disposition.js';
 export { App } from './app/app.js';
+export type { LiveOutput, Seen } from './app/live.js';
 export type { AppOptions } from './app/app.js';
 export { authenticateHostedDeviceAssertion, authenticateHostedTaskAssertion } from './auth/device-assertion.js';
 export type { HostedTaskAssertionAuthDeps } from './auth/device-assertion.js';

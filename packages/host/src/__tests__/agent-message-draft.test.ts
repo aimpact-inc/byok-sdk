@@ -1,18 +1,16 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
+import { type AttemptId, attemptId, runId } from '@byok-sdk/kernel';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type AgentMessagePublishPlainPayload, createEnvelope } from '@byok-sdk/wire';
-import { createByokServer, createHmacTokenSigner, type ByokServer } from '../server';
-import { TaskEventRelay } from '../relay';
+import { type AgentMessagePublishPlainPayload, type Envelope, createEnvelope } from '@byok-sdk/wire';
+import { ProcessLocalAgentMessageDraftStore } from '../../../store/src/stores/process-local/agent-message-draft.js';
+import { Live } from '../app/live.js';
 import {
-  ProcessLocalAgentMessageDraftStore,
-} from '../../../store/src/stores/process-local/agent-message-draft.js';
-import { connectFakeDaemonLongPoll, startServer, stopServer, type FakeLongPollDaemon } from './test-support';
+  type AppHarness, type PairedDevice, TENANT_A, TENANT_B, TEST_AGENT_REF as agentRef, TEST_HARNESSES, claimOf, createAppHarness, say, submitRun,
+} from './cloud/support/harness';
 
-const agentRef = { agentId: 'draft-agent', profileRevision: '1' };
-const taskId = 'draft-task';
-let instance: ByokServer;
-let http: Awaited<ReturnType<typeof startServer>>;
-let daemon: FakeLongPollDaemon;
+const taskId = attemptId('draft.1');
+let harness: AppHarness;
+let device: PairedDevice;
 let abort: AbortController;
 let disposition: 'accepted' | 'held' | 'refused';
 const frame = (text: string, offset = 0, revision = 1, overflow?: true) => createEnvelope('agent.message.draft', {
@@ -21,44 +19,39 @@ const frame = (text: string, offset = 0, revision = 1, overflow?: true) => creat
 const publish = () => createEnvelope('agent.message.publish', { agentRef, sessionRef: 'session', contract: 'draft.v1',
   messageId: '10000000-0000-4000-8000-000000000500', cursor: 1, contentType: 'text/plain', body: '你好!', byteCount: 7,
   contentHash: `sha256:${'a'.repeat(64)}` }, { taskId });
-const stream = (after?: { revision: number; offset: number }) => instance.tasks.messageDraft(taskId, daemon.deviceId, agentRef,
-  { signal: abort.signal, ...(after ? { after } : {}) })[Symbol.asyncIterator]();
-async function send(envelope: Parameters<FakeLongPollDaemon['send']>[0]) {
-  const response = await daemon.send(envelope);
-  expect(response.status).toBe(200);
-  const body = await response.json() as { accepted: number; rejected?: number };
-  expect(body.accepted).toBe(1);
-  expect(body.rejected ?? 0).toBe(0);
-}
+const stream = (after?: { revision: number; offset: number }) => harness.app.messageDraft(TENANT_A, taskId,
+  { signal: abort.signal, ...(after ? { after } : {}) });
+const send = async (envelope: Envelope) => expect(await say(harness, device, envelope)).toEqual(['accepted']);
 
-beforeEach(async () => {
+/** Gives a device of its own the run `draft`. */
+async function offered(): Promise<void> {
   disposition = 'accepted';
   abort = new AbortController();
-  instance = createByokServer({ productId: 'draft-tests', storage: { kind: 'sqlite', path: ':memory:' }, longPollHoldMs: 20,
-    tokenSigner: createHmacTokenSigner(randomBytes(32), { now: () => new Date() }),
-    agentMessage: { consume: async () => ({ outcome: disposition }) } });
-  http = await startServer(instance);
-  daemon = await connectFakeDaemonLongPoll(http.baseUrl, instance, { productId: 'draft-tests', capabilities: [
+  harness = createAppHarness({ agentMessage: { consume: async () => ({ outcome: disposition }) } });
+  device = await harness.pairDevice(TENANT_A);
+  await harness.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, harnesses: TEST_HARNESSES, capabilities: [
     'agent-home-contract', 'agent-egress-policy', 'agent-egress-reliable-ack', 'agent-message-egress',
     'agent-egress-fresh-session', 'terminal-projection-selection',
   ] });
-  await instance.executions.submit({ taskId, deviceId: daemon.deviceId, payload: { instruction: 'reply', agentRef, target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, session: { mode: 'fresh' },
+  await submitRun(harness, device, 'draft', { offer: { instruction: 'reply', agentRef, target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, session: { mode: 'fresh' },
     egressPolicy: { policyRevision: '1', activity: { delivery: 'latest-value', maxCoalesceMs: 250, maxEventBytes: 262144 },
       reliable: { maxPendingEventsPerAgent: 10, maxPendingBytesPerAgent: 4096, maxPendingBytesPerTenant: 8192 },
       transfers: { workspace: 'disabled', transcript: 'disabled', artifact: 'disabled' } },
     messageEgress: { mode: 'required', contract: 'draft.v1', contentType: 'text/plain', maxBytes: 16 }, terminalProjection: { mode: 'none' } },
-    agentMessageContext: { destinationBinding: 'chat' } });
+    messageContext: { destinationBinding: 'chat' } });
+}
+
+beforeEach(async () => {
+  await offered();
+  await send(claimOf(device, taskId));
 });
-afterEach(async () => {
+afterEach(() => {
   abort.abort();
   vi.restoreAllMocks();
-  await stopServer(http.server);
-  await instance.close();
 });
 
-describe('tasks.messageDraft through real HTTP inbound', () => {
+describe('App.messageDraft', () => {
   it('wakes readers and emits ordered byte appends, then ended', async () => {
-    const wake = vi.spyOn(TaskEventRelay.prototype, 'wake');
     const iterator = stream();
     const first = iterator.next();
     await send(frame('你好'));
@@ -70,7 +63,6 @@ describe('tasks.messageDraft through real HTTP inbound', () => {
     await send(publish());
     expect(await end).toEqual({ done: false, value: { kind: 'ended' } });
     expect(await iterator.next()).toEqual({ done: true, value: undefined });
-    expect(wake).toHaveBeenCalledWith(taskId);
   });
   it('keeps the final suffix when publication races the first snapshot read', async () => {
     const body = 'hello world';
@@ -92,7 +84,7 @@ describe('tasks.messageDraft through real HTTP inbound', () => {
       },
     );
     const events = [];
-    for await (const event of instance.tasks.messageDraft(taskId, daemon.deviceId, agentRef, { signal: abort.signal })) {
+    for await (const event of stream()) {
       events.push(event);
     }
     expect(events.filter(event => event.kind === 'append').map(event => event.text).join('')).toBe(body);
@@ -102,7 +94,7 @@ describe('tasks.messageDraft through real HTTP inbound', () => {
       { kind: 'ended' },
     ]);
     expect(read).toHaveBeenCalledTimes(2);
-    expect(await instance.tasks.agentMessage(taskId, daemon.deviceId, agentRef)).toMatchObject({
+    expect(await harness.runs.agentMessage(TENANT_A, taskId)).toMatchObject({
       payload: { body }, disposition: { outcome: 'accepted' },
     });
   });
@@ -148,32 +140,33 @@ describe('tasks.messageDraft through real HTTP inbound', () => {
   });
   it('waits for a device terminal after host cancellation, then discards', async () => {
     await send(frame('你好'));
-    await instance.tasks.cancel(taskId, 'stop');
+    const now = BigInt(harness.clock.now().getTime());
+    await harness.runs.apply(TENANT_A, { kind: 'execute', run: runId('draft'), command: { type: 'cancel', reason: 'stop' } }, now);
     const iterator = stream();
     expect((await iterator.next()).value).toEqual({ kind: 'append', revision: 1, offset: 0, text: '你好' });
     const next = iterator.next();
-    await send(createEnvelope('task.cancelled', { agentRef, reason: 'stop' }, { taskId }));
+    await send(createEnvelope('task.cancelled', { agentRef, reason: 'stop', executor: { id: 'pi' } }, { taskId }));
     expect((await next).value).toEqual({ kind: 'discarded' });
     expect((await iterator.next()).done).toBe(true);
   });
   it('emits only discarded for an unsupported runtime with no published message', async () => {
     // An unsupported runtime is declined before a claim (#2289).
+    await offered();
     await send(createEnvelope('task.decline', { agentRef, reason: 'unsupported runtime' }, { taskId }));
     const iterator = stream();
     expect((await iterator.next()).value).toEqual({ kind: 'discarded' });
     expect((await iterator.next()).done).toBe(true);
   });
-  it('does not reveal data to a wrong task, device or Agent identity', async () => {
+  it('does not reveal data to a wrong attempt or tenant', async () => {
     await send(frame('secret'));
-    for (const [task, device, ref] of [[taskId, 'wrong', agentRef], ['wrong', daemon.deviceId, agentRef],
-      [taskId, daemon.deviceId, { ...agentRef, agentId: 'wrong' }], [taskId, daemon.deviceId, { ...agentRef, profileRevision: '2' }]] as const) {
+    for (const [tenant, attempt] of [[TENANT_A, attemptId('wrong.1')], [TENANT_B, taskId]] as const satisfies readonly (readonly [string, AttemptId])[]) {
       const values = [];
-      for await (const event of instance.tasks.messageDraft(task, device, ref)) values.push(event);
+      for await (const event of harness.app.messageDraft(tenant, attempt)) values.push(event);
       expect(values).toEqual([]);
     }
   });
-  it('polls when relay wakes are lost and supports abort while waiting', async () => {
-    vi.spyOn(TaskEventRelay.prototype, 'wake').mockImplementation(() => {});
+  it('reads again when no news comes and supports abort while waiting', async () => {
+    vi.spyOn(Live.prototype, 'drafted').mockImplementation(() => {});
     const iterator = stream();
     const next = iterator.next();
     await send(frame('polled'));
@@ -182,15 +175,15 @@ describe('tasks.messageDraft through real HTTP inbound', () => {
     abort.abort();
     expect((await waiting).done).toBe(true);
   });
-  it('closes a pending iterator without a caller signal and releases its wake subscription', async () => {
-    const iterator = instance.tasks.messageDraft(taskId, daemon.deviceId, agentRef)[Symbol.asyncIterator]();
+  it('ends at once when its reader leaves without a signal', async () => {
+    const iterator = harness.app.messageDraft(TENANT_A, taskId);
     const pending = iterator.next();
-    await instance.close();
+    await iterator.return?.();
     expect(await pending).toEqual({ done: true, value: undefined });
     expect(await iterator.next()).toEqual({ done: true, value: undefined });
   });
   it('refuses additional frames once a message is published', async () => {
     await send(publish());
-    expect(await (await daemon.send(frame('late'))).json()).toMatchObject({ accepted: 0, rejected: 1 });
+    expect(await say(harness, device, frame('late'))).toEqual([expect.stringMatching(/^rejected/u)]);
   });
 });

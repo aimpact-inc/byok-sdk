@@ -160,6 +160,8 @@ describe('statelessness', () => {
   /** Pure per-call scratch collections in Workers-portable helpers (no module-level state). */
   const PURE_LOCAL_COLLECTIONS = new Set([
     'app/app.ts',
+    // What one process heard, which no request needs.
+    'app/live.ts',
     'extension-preview.ts',
     'extensions/connector.ts',
     'extensions/hiding.ts',

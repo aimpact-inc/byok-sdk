@@ -20,7 +20,9 @@ import {
   type EventsPollResponse,
   ExecutionTargetSchema,
   type HarnessInfo,
+  type MessagesSendResponse,
   type PairResponse,
+  createEnvelope,
   parseMessage,
 } from '@byok-sdk/wire';
 import { pairDeviceDigest } from '@byok-sdk/wire';
@@ -199,6 +201,18 @@ export async function submitRun(
   }, BigInt(clock.now().getTime()));
   return `${run}.1`;
 }
+
+/** Sends messages of a device and gives the outcome of each. */
+export async function say(harness: AppHarness, device: PairedDevice, ...messages: readonly Envelope[]): Promise<readonly string[]> {
+  const { status, body } = await harness.json('/byok/messages', {
+    method: 'POST', headers: { ...device.authorization, 'content-type': 'application/json' }, body: JSON.stringify({ messages }),
+  });
+  if (status !== 200) throw new Error(`the messages failed: HTTP ${status}`);
+  return (body as MessagesSendResponse).outcomes!.map(({ outcome, reason }) => (reason === undefined ? outcome : `${outcome}: ${reason}`));
+}
+
+export const claimOf = (device: PairedDevice, taskId: string): Envelope =>
+  createEnvelope('task.claim', { deviceId: device.deviceId, agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId });
 
 /** Adds the Agent-home capability to the device's recorded capabilities, which every offer needs. */
 export async function grantAgentHome(harness: Pick<SqliteApp, 'stores'>, tenant: TenantId, deviceId: string): Promise<void> {

@@ -1,8 +1,9 @@
-import type { InstallationId, TenantId } from '@byok-sdk/kernel';
+import type { AttemptId, InstallationId, RunId, TenantId } from '@byok-sdk/kernel';
 import { principalTenant } from '@byok-sdk/kernel/internal';
 import {
   ByokCloudError,
   type ActivityBounds,
+  type AgentMessageDraftCursor,
   type BoardItem,
   type BoardItemInput,
   type CoreStores,
@@ -39,9 +40,10 @@ import type { ByokCloudObserver } from '../inbound.js';
 import { type CloudRouteHandler, CloudRouteRegistry, type RouteDescriptor } from '../router/registry.js';
 import type { Runs } from '../runs/runs.js';
 import { toMachineInfo } from '../snapshot.js';
-import type { MachineInfo } from '../types.js';
+import type { AgentMessageDraftEvent, MachineInfo } from '../types.js';
 import { homeCompletionHandler, preparationCompletionHandler, preparationStatusHandler } from './controls.js';
 import { eventsHandler } from './events.js';
+import { DEFAULT_LIVE_KEEP_CHARS, Live, type LiveDeps, type Seen, watchDraft, watchRun } from './live.js';
 import { Members } from './members.js';
 import { messagesHandler } from './messages.js';
 import { type ResourceOptions, mountResources } from './resources.js';
@@ -68,7 +70,7 @@ export interface AppOptions extends ResourceOptions {
   readonly accessTokenTtlSeconds?: number;
   /** How long a poll without a message is held open. */
   readonly longPollHoldMs?: number;
-  /** A held poll reads again at least this often. It finds what another process wrote. */
+  /** A held poll and a watch read again at least this often. They find what another process wrote. */
   readonly rereadMs?: number;
   readonly eventsPageLimit?: number;
   readonly activityBounds?: ActivityBounds;
@@ -78,6 +80,8 @@ export interface AppOptions extends ResourceOptions {
   readonly publicRouteLimiter?: (route: PublicRoute, request: Request) => boolean | Promise<boolean>;
   /** Hears of a device at the start of each poll and with each new message. */
   readonly onContact?: (tenant: TenantId, installation: InstallationId) => Promise<void>;
+  /** How much output all runs together keep in memory for a later {@link App.watch}, as characters. */
+  readonly liveKeepChars?: number;
   readonly boardChannelMaxBytes?: number;
   readonly boardTitleMaxBytes?: number;
   readonly observer?: ByokCloudObserver;
@@ -90,6 +94,7 @@ export class App {
   readonly members: Members;
   readonly #auth: AuthPlane;
   readonly #options: AppOptions;
+  readonly #live: LiveDeps;
   readonly #registry = new CloudRouteRegistry();
 
   constructor(options: AppOptions) {
@@ -113,6 +118,9 @@ export class App {
     };
     this.#auth = auth;
     this.#options = options;
+    const live = new Live(options.liveKeepChars ?? DEFAULT_LIVE_KEEP_CHARS);
+    const rereadMs = options.rereadMs ?? REREAD_MS;
+    this.#live = { live, runs, drafts: stores.agentMessageDraft, rereadMs };
     this.members = new Members({ runs, stores, clock });
     const ports = { ...options, cloud: stores };
     const declaration = parseDeclaration(options.capabilities ?? capabilityDeclarationForPorts(ports));
@@ -138,13 +146,14 @@ export class App {
       runs,
       activityBounds,
       longPollHoldMs: options.longPollHoldMs ?? HOLD_MS,
-      rereadMs: options.rereadMs ?? REREAD_MS,
+      rereadMs,
       pageLimit: options.eventsPageLimit ?? PAGE,
     }));
     if (declares(declaration, CLOUD_CAPABILITIES.messagesBatch)) this.#registry.register({ method: 'POST', path: BYOK_MESSAGES_PATH, class: 'device' }, messagesHandler({
       ...admission,
       ...contact,
       runs,
+      live,
       devices: stores.devices,
       drafts: stores.agentMessageDraft,
       board: options.core.board,
@@ -217,6 +226,28 @@ export class App {
       titleMaxBytes: boardTitleMaxBytes ?? DEFAULT_BOARD_TITLE_MAX_BYTES,
     });
     return core.board.create(tenant, input);
+  }
+
+  /**
+   * Shows a run and what its agent does, until the run ends. It is `null` when the tenant has no such
+   * run. After an interruption, a new watch starts with the stored state and the latest output, and
+   * goes on from there.
+   */
+  async watch(tenant: TenantId, run: RunId, options: { readonly signal?: AbortSignal } = {}): Promise<AsyncIterableIterator<Seen> | null> {
+    const found = await this.#options.runs.get(tenant, run);
+    return found === null ? null : watchRun(this.#live, tenant, found, options.signal);
+  }
+
+  /**
+   * The message of an agent while the agent still writes it. The text can go back to nothing with a new
+   * revision, and only the message that the device sends in the end counts.
+   */
+  messageDraft(
+    tenant: TenantId,
+    attempt: AttemptId,
+    options: { readonly after?: AgentMessageDraftCursor; readonly signal?: AbortSignal } = {},
+  ): AsyncIterableIterator<AgentMessageDraftEvent> {
+    return watchDraft(this.#live, tenant, attempt, options.after, options.signal);
   }
 
   /** A code with which one device can pair, once. */

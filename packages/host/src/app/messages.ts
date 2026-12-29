@@ -62,10 +62,12 @@ import type { Runs } from '../runs/runs.js';
 import { sealedCiphertextRef } from '../sealed-ciphertext.js';
 import { type DeviceTerminal, reportFromDeviceTerminal } from '../terminal-result.js';
 import { type AdmissionDeps, type Caller, type ContactDeps, authenticate, refuseRevoked, spend, unauthorized } from './admission.js';
+import type { Live, LiveOutput } from './live.js';
 import { offerId } from './render.js';
 
 export interface MessagesDeps extends AdmissionDeps, ContactDeps {
   readonly runs: Runs;
+  readonly live: Live;
   readonly devices: DeviceDirectory;
   readonly drafts: AgentMessageDraftStore;
   /** Has an item for a run under the id of the run, if the product put one there. */
@@ -230,7 +232,7 @@ async function handle(deps: MessagesDeps, caller: Caller, envelope: Envelope): P
       const { agentRef } = await checkOutput(deps, caller, attempt, envelope);
       const invalid = validateProgressEnvelope(envelope, deps.activityBounds);
       if (invalid !== undefined) throw new Refused(invalid.reason);
-      return live(deps, caller, agentRef, envelope);
+      return output(deps, caller, attempt, agentRef, envelope);
     }
     case 'task.artifact': {
       const { payload } = envelope;
@@ -241,7 +243,7 @@ async function handle(deps: MessagesDeps, caller: Caller, envelope: Envelope): P
       const { agentRef } = await checkOutput(deps, caller, attempt, envelope);
       const blob = sealedCiphertextRef(payload);
       if (blob !== undefined) await deps.runs.hold(tenant, attempt.id, blob);
-      return live(deps, caller, agentRef, envelope);
+      return output(deps, caller, attempt, agentRef, envelope);
     }
     case 'task.await_approval': {
       const admission = admits_output(attempt, installation);
@@ -273,6 +275,7 @@ async function handle(deps: MessagesDeps, caller: Caller, envelope: Envelope): P
       const { applied, outcome } = await deps.runs.publish(tenant, attempt, envelope.payload, now);
       // An accepted text stays for the view of the user until the work ends.
       if (outcome === 'refused') await deps.drafts.delete(tenant, attempt.id);
+      deps.live.drafted(tenant, attempt.id);
       return outcomeOf(applied);
     }
     case 'agent.message.draft':
@@ -341,8 +344,15 @@ async function checkOutput({ runs }: MessagesDeps, { tenant }: Caller, attempt: 
   return offer;
 }
 
-/** Output that is not stored. Only this process knows that it was here before. */
-function live({ runs }: MessagesDeps, { tenant, installation }: Caller, agent: AgentRef, { id }: Envelope): 'accepted' | 'duplicate' {
+/** Output that is not stored, for whoever watches the run. */
+function output(deps: MessagesDeps, caller: Caller, attempt: Attempt, agent: AgentRef, said: LiveOutput): 'accepted' | 'duplicate' {
+  const outcome = once(deps, caller, agent, said);
+  if (outcome === 'accepted') deps.live.output(caller.tenant, attempt, said);
+  return outcome;
+}
+
+/** Only this process knows that something was here before that is not stored. */
+function once({ runs }: MessagesDeps, { tenant, installation }: Caller, agent: AgentRef, { id }: Envelope): 'accepted' | 'duplicate' {
   const scope = JSON.stringify([tenant, installation, agent.agentId, agent.profileRevision]);
   return liveDedupFor(runs).checkAndRecord(scope, id) ? 'duplicate' : 'accepted';
 }
@@ -370,7 +380,8 @@ async function draft(
   // The end of the work or the message can be committed between the check and the draft, and nothing would remove the draft.
   if (await isOver()) await drafts.delete(tenant, attempt.id);
   else if (applied === 'applied' && payload.text.length > 0 && attempt.phase.phase !== 'offered') await runs.firstOutput(tenant, attempt.id, now);
-  return live(deps, caller, offer.agentRef, envelope);
+  deps.live.drafted(tenant, attempt.id);
+  return once(deps, caller, offer.agentRef, envelope);
 }
 
 async function report(deps: MessagesDeps, { tenant }: Caller, attempt: Attempt, command: Command, said: Envelope): Promise<'accepted' | 'duplicate'> {
@@ -379,7 +390,9 @@ async function report(deps: MessagesDeps, { tenant }: Caller, attempt: Attempt, 
     // Also after a replay, because the process can stop between the two commits.
     await deps.drafts.delete(tenant, attempt.id);
     await showForReview(deps, tenant, attempt);
+    deps.live.drafted(tenant, attempt.id);
   }
+  deps.live.reported(tenant, attempt, command.type === 'settle');
   return outcomeOf(applied);
 }
 
