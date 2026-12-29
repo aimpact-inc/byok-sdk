@@ -28,6 +28,7 @@ export interface ReceiptAnswer {
   readonly lookAt: number;
 }
 
+/** What stays of a request that is carried out now. */
 export function newReceipt(key: string, digest: string, reply: Reply, now: number): Receipt {
   return { key, answer: { digest, reply, at: now, lookAt: now + RECEIPT_KEEP_MS } };
 }

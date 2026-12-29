@@ -256,6 +256,7 @@ export function toTitle(value: string): Title {
   return value as Title;
 }
 
+/** A thread in which nothing has happened. */
 export function newThread(
   of: { readonly id: ThreadId; readonly bot: BotId; readonly origin: Origin; readonly title: Title; readonly provider: string | null }, now: number,
 ): Thread {
@@ -509,14 +510,17 @@ export function withAsk(thread: Thread, ask: Ask): Thread {
   return withOpen(thread, { asks: [...asksOf(thread), ask] });
 }
 
+/** Moves an open card to this step. */
 export function setCard(thread: Thread, id: CardId, step: Step): Thread {
   return withOpen(thread, { asks: asksOf(thread).map(ask => ask.kind === 'card' && ask.card === id ? { ...ask, step } : ask) });
 }
 
+/** The card has ended. */
 export function settleCard(thread: Thread, id: CardId): Thread {
   return withOpen(thread, { asks: asksOf(thread).filter(ask => ask.kind !== 'card' || ask.card !== id) });
 }
 
+/** The question has ended. */
 export function settleQuestion(thread: Thread, id: QuestionId): Thread {
   return withOpen(thread, { asks: asksOf(thread).filter(ask => ask.kind !== 'question' || ask.question !== id) });
 }
