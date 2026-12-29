@@ -1392,6 +1392,13 @@ describe('WatchService', () => {
       expect((await stage.finish(mainThread(bot))).turn.id).toBe(turn);
       expect((await stage.state(mainThread(bot))).running).toBeNull();
       expect(port.isTurnOpen(turn)).toBe(false);
+
+      // The Host has the turn, but the watches could not write that down, so they send the hit again.
+      expect(await port.startBotTurn(hit)).toBe(turn);
+      expect(port.isTurnOpen(turn)).toBe(false);
+      const next = await port.startBotTurn({ ...hit, key: 'hit-2', request: 'The euro fell' });
+      expect(port.isTurnOpen(next)).toBe(true);
+      expect((await stage.running(mainThread(bot))).offer.instruction).toContain('The euro fell');
     } finally {
       await stage.dispose();
     }

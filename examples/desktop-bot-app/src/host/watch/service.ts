@@ -1162,7 +1162,7 @@ export class WatchService {
     this.#clearPendingWriteReconcile();
     this.#activeLogin?.cancel();
     await this.#activeLogin?.finished.catch(() => {});
-    // The reader still acknowledges the hits that it has.
+    // The reader still stores the hits that it has. They are acknowledged after the next start: see #canSendRemoteAck.
     await this.#stopReader();
     this.#closing.abort();
     await this.#queue.catch(() => {});
