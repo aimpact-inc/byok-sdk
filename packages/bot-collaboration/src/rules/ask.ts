@@ -157,7 +157,7 @@ export function whyStopped(asking: Asking, thread: Thread): Extract<WhyNot, 'bot
 
 /**
  * Opens what can be asked. A refusal of one leaves the others and the result of the turn. The turn still runs in
- * `thread`: when the owner stopped it, no rule approves what it asks for.
+ * `thread`: when the owner stopped it, no rule approves what it asks for, and no default answers it.
  */
 export function openAsks(
   asking: Asking, thread: Thread, root: Root, asks: readonly NewAsk[], now: number,
@@ -225,7 +225,8 @@ function openAsk(asking: Asking, thread: Thread, root: Root, ask: NewAsk, now: n
   switch (ask.kind) {
     case 'question': {
       const question: Question = { id: ask.id, about, text: ask.text, answers: ask.answers };
-      const byDefault = defaultOf(question);
+      // Nothing more starts by itself for a turn that the owner stopped, so only he can answer.
+      const byDefault = whyStopped(asking, thread) === null ? defaultOf(question) : null;
       const expiresAt = byDefault && now + byDefault.afterMs;
       return { ask: { kind: 'question', question: ask.id, root: root.id, expiresAt }, row: { kind: 'question', row: question } };
     }

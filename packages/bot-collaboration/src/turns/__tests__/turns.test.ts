@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { botId, threadId, turnId } from '../../index.js';
 import { DEFAULT_LIMITS, DIRECT_OWNER, REPORT_MS, asksOf, queueOf, spentBy, toTitle } from '../../rules/index.js';
 import { refusedWith } from '../../store/__tests__/stage.js';
-import { BOT, MAIN, OTHER, OWNER, PROFILE, Stage, TENANT, WAIT_MS, breaking, opens, usage } from './stage.js';
+import { BOT, DAY_MS, MAIN, OTHER, OWNER, PROFILE, Stage, TENANT, WAIT_MS, breaking, opens, usage } from './stage.js';
 
 let stage: Stage;
 afterEach(() => stage.dispose());
@@ -250,6 +250,25 @@ describe('a conversation', () => {
     await stage.completes(third, 'thanks');
     expect((await stage.answersIn())[0]?.request).toContain('# Answer of the owner');
   });
+});
+
+it('a turn that the owner stopped starts nothing by itself, and he can still answer what it asked', async () => {
+  stage = await Stage.open();
+  const turn = await stage.says('one');
+  const offer = await stage.offer();
+  await stage.claims(offer);
+  await stage.cancels(turn);
+  // The device was done before it heard of the stop.
+  const options = [{ id: 'y', label: 'Yes' }, { id: 'n', label: 'No' }];
+  const ask = { question: 'Go on?', answerKind: 'single_choice', options, recommended: 'y', undoable: true, expires: { minutes: 5, default: 'y' } };
+  await stage.reports(offer, 'I would go on', { document: { ask_user: ask, ...opens('Work') } });
+
+  stage.clock.advance(DAY_MS);
+  expect(await stage.offers()).toEqual([]);
+  const [asked] = asksOf(await stage.thread());
+  if (asked?.kind !== 'question') throw new Error('There is no question');
+  await stage.commands({ kind: 'answer', question: asked.question, new: turnId('answered'), answer: 'y', by: OWNER });
+  expect((await stage.offer()).text).toContain('# Answer of the owner');
 });
 
 describe('a message', () => {
