@@ -305,16 +305,24 @@ describe('the history', () => {
     // 40 KiB fit into a night.
     const ids = ['a', 'b', 'c', 'd', 'e'];
     for (const id of ids) await works(id, id.repeat(15 * 1024));
+    const ended = new Map((await stage.answersIn()).map(({ turn, at: time }) => [String(turn), new Date(time).toISOString()]));
     const read: unknown[] = [];
+    const windows: (string | undefined)[] = [];
     for (const day of [0, 1, 2]) {
       await sleepsAt(FIRST + day * DAY_MS);
       const night = await stage.offer();
       const { omittedTurns, recent } = historyIn(night);
+      windows.push(/^History window: (.*?)\. Time/mu.exec(night.text)?.[1]);
       await stage.completes(night, 'ok');
       read.push([readBy(night), recent.every(({ lines }) => lines[1]?.text.length === 15 * 1024), omittedTurns, (await record())?.deferredTurns]);
     }
     // A night reads at most one turn that does not fit. The others are not in its window.
     expect(read).toEqual([[['a', 'b'], true, 1, 3], [['c', 'd'], true, 1, 1], [['e'], true, 0, null]]);
+    expect(windows).toEqual([
+      `${new Date(NOW).toISOString()} to ${ended.get('c')}`,
+      expect.stringMatching(new RegExp(`^${ended.get('b')} to 2026-01-02T03:`, 'u')),
+      expect.stringMatching(new RegExp(`^${ended.get('d')} to 2026-01-03T03:`, 'u')),
+    ]);
     await sleepsAt(FIRST + 3 * DAY_MS);
     expect(await record()).toMatchObject({ reason: 'no_new_turns' });
   });
