@@ -10,6 +10,7 @@ import { type BotId, type ThreadId, type TurnId, type TurnView, botId, threadId,
 import { type Block, type Mode, type Thread, nextTurn, toTitle } from '@byok-sdk/bot-collaboration/next/rules';
 import { createDaemonRuntimeAccess } from '@byok-sdk/cli';
 import { App, Runs, createHmacTokenSigner, createWebCrypto } from '@byok-sdk/host';
+import type { Action, Call } from '@byok-sdk/host/extensions';
 import { hash, installationId } from '@byok-sdk/kernel';
 import { type RunStore, createMutableClock } from '@byok-sdk/store';
 import { composeFacadeStores, serverTenantId } from '@byok-sdk/store/sqlite';
@@ -21,7 +22,8 @@ import {
 import { generateEd25519KeyPair } from '@byok-sdk/wire/crypto';
 import type { TodoProgress } from '../host/activity/cards.ts';
 import { type OpenBots, type PreparedBots, type BotsOptions, prepareBots } from '../host/bots/open.ts';
-import { type LiveTurns, OWNER, mainThread } from '../host/bots/contract.ts';
+import { type BoardOptions, ThreadBoard } from '../host/bots/board.ts';
+import { type ActionGroupFactory, type Asker, type CardFace, type LiveTurns, OWNER, type ToolApprovalView, mainThread } from '../host/bots/contract.ts';
 import { modelCatalog } from '../host/conversation/catalog.ts';
 import { HostStore } from '../host/store/store.ts';
 import type { BotProfile } from '../host/store/types.ts';
@@ -64,6 +66,12 @@ export interface StageSettings {
   offersNext: boolean;
 }
 
+/** What only a running attempt knows. */
+export interface StageLive {
+  readonly todo?: TodoProgress;
+  readonly approvals?: readonly ToolApprovalView[];
+}
+
 /** One offer, as the device reads it. */
 export interface Offered {
   readonly attempt: string;
@@ -94,7 +102,7 @@ export class BotsStage {
     offersNext: false,
   };
   /** What the running attempts say, by their id. */
-  readonly live = new Map<string, { readonly todo: TodoProgress }>();
+  readonly live = new Map<string, StageLive>();
   /** What failed in the background. */
   readonly errors: unknown[] = [];
   /** How often something said that the board has to look again. */
@@ -256,6 +264,18 @@ export class BotsStage {
     return [...bots.map(({ main }) => main.thread), ...others.flatMap(({ items }) => items.map(({ thread }) => thread))];
   }
 
+  /** The threads as the window shows them. `current` works at once, and the board only follows the Host after its `start`. */
+  board(more: Partial<BoardOptions> = {}): ThreadBoard {
+    return new ThreadBoard({
+      host: this.host, store: this.store, turnLog: this.turnLog, providers: this.bots.providers, roster: this.bots.roster, deviceLimit: 16,
+      live: { ...this.#liveTurns, follow: () => {} },
+      cardWords: ({ proposal: { action } }) => ({ undoability: 'unknown', activity: { subject: 'unknown', target: action.name } }),
+      desktopQueueReason: () => undefined,
+      onError: error => { this.errors.push(error); },
+      ...more,
+    });
+  }
+
   async state(id: ThreadId = mainThread(botId('writer'))): Promise<Thread> {
     return (await this.host.views.thread(TENANT, OWNER, id)).thread;
   }
@@ -280,7 +300,7 @@ export class BotsStage {
   }
 
   get #liveTurns(): Pick<LiveTurns, 'of'> {
-    return { of: attempt => ({ approvals: [], todo: this.live.get(attempt)?.todo ?? null }) };
+    return { of: attempt => ({ approvals: this.live.get(attempt)?.approvals ?? [], todo: this.live.get(attempt)?.todo ?? null }) };
   }
 
   get #opened(): Open {
@@ -409,4 +429,27 @@ export class BotsStage {
       },
     };
   }
+}
+
+/** Actions of a product that greet somebody. `face` is what the owner sees of a card of them. */
+export function greeting(
+  names: readonly string[], { ran = () => {}, face = null }: { readonly ran?: (call: Call, asker: Asker | null) => void | Promise<void>; readonly face?: CardFace | null } = {},
+): ActionGroupFactory<object> {
+  return ({ askedBy }) => ({
+    actions: names.map((name): Action => ({
+      definition: {
+        about: { name, description: 'Greets somebody', inputSchema: '{"type":"object","properties":{"who":{"type":"string","enum":["none"]}},"required":["who"],"additionalProperties":false}' },
+        connector: null, repeatable: false, limitMs: 1_000,
+      },
+      check: () => null,
+      async run(call) {
+        await ran(call, await askedBy(call));
+        return { kind: 'done', receipt: 'greeted' };
+      },
+      find: async () => ({ kind: 'unknown', why: 'nobody saw it' }),
+    })),
+    offer: () => ({ names, draftChoices: Object.fromEntries(names.map(name => [name, { who: ['Ada', 'Bob'] }])) }),
+    face: ({ proposal: { action } }) => names.includes(action.name) ? face : null,
+    guidance: 'Greet people.',
+  });
 }

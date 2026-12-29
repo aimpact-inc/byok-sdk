@@ -165,3 +165,12 @@ export function groupThreads(threads: readonly ThreadSummary[], options: { reado
     return members.length === 0 ? [] : [{ status, threads: members.slice(0, GROUP_LIMIT), total: members.length }];
   });
 }
+
+/** What a Bot does now, of its threads. */
+export function activityOf(threads: readonly ThreadSummary[]): BotActivity | undefined {
+  for (const status of ['working', 'needs_you', 'waiting'] as const) {
+    const thread = threads.filter(candidate => candidate.status === status).sort(recent)[0];
+    if (thread) return { status, threadId: thread.id, title: thread.title, ...(thread.progress === undefined ? {} : { progress: thread.progress }) };
+  }
+  return undefined;
+}

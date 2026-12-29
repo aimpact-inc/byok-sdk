@@ -2,13 +2,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { RunStore } from '@byok-sdk/store';
 import { attemptId } from '@byok-sdk/kernel';
-import type { Action, Call } from '@byok-sdk/host/extensions';
 import { type ThreadId, botId, threadId, turnId } from '@byok-sdk/bot-collaboration/next';
 import { DEFAULT_LIMITS, asksOf } from '@byok-sdk/bot-collaboration/next/rules';
-import { BotsStage } from '../../test/bots-stage.test-support.ts';
+import { BotsStage, greeting } from '../../test/bots-stage.test-support.ts';
 import type { ProviderConfiguration } from '../settings/types.ts';
 import { DesktopActions, checkExtension } from './action-registry.ts';
-import { type ActionGroupFactory, type Asker, type EndedTurn, OWNER, mainThread, topicThread } from './contract.ts';
+import { type EndedTurn, OWNER, mainThread, topicThread } from './contract.ts';
 
 const BOT = botId('writer');
 const MAIN = mainThread(BOT);
@@ -393,32 +392,11 @@ describe('a tool of the app', () => {
   });
 });
 
-/** Actions of a product that greet somebody. */
-function greeting(names: readonly string[], ran: (call: Call, asker: Asker | null) => void = () => {}): ActionGroupFactory<object> {
-  return ({ askedBy }) => ({
-    actions: names.map((name): Action => ({
-      definition: {
-        about: { name, description: 'Greets somebody', inputSchema: '{"type":"object","properties":{"who":{"type":"string","enum":["none"]}},"required":["who"],"additionalProperties":false}' },
-        connector: null, repeatable: false, limitMs: 1_000,
-      },
-      check: () => null,
-      async run(call) {
-        ran(call, await askedBy(call));
-        return { kind: 'done', receipt: 'greeted' };
-      },
-      find: async () => ({ kind: 'unknown', why: 'nobody saw it' }),
-    })),
-    offer: () => ({ names, draftChoices: Object.fromEntries(names.map(name => [name, { who: ['Ada', 'Bob'] }])) }),
-    face: () => null,
-    guidance: 'Greet people.',
-  });
-}
-
 describe('an action that a Bot can propose', () => {
   it('knows its turn when the owner has approved it, and the Bot can only choose what is offered', async () => {
     const ran: unknown[] = [];
     await stage.dispose();
-    stage = await BotsStage.open(deps => [greeting(['acme/greet'], ({ input }, asker) => ran.push([JSON.parse(input), asker]))(deps)]);
+    stage = await BotsStage.open(deps => [greeting(['acme/greet'], { ran: ({ input }, asker) => { ran.push([JSON.parse(input), asker]); } })(deps)]);
     await stage.bot();
     expect((await stage.host.turns.profile(stage.host.tenant, BOT))?.instructions).toContain('Greet people.');
     const thread = await stage.thread('work');

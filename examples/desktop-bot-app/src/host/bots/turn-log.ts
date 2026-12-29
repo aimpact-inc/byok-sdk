@@ -25,31 +25,42 @@ export class EndedTurns implements TurnLog {
     this.#listeners.push(listener);
   }
 
-  /** Tells the turns of these threads that ended since the last time. The board calls it with each new picture. */
-  async read(threads: readonly Thread[], live: Pick<LiveTurns, 'of'>): Promise<void> {
+  /**
+   * Tells the turns of these threads that ended since the last time. The board calls it with each new picture. `true` when
+   * there were some.
+   */
+  async read(threads: readonly Thread[], live: Pick<LiveTurns, 'of'>): Promise<boolean> {
+    let hasTold = false;
     for (const thread of threads) {
       const open = [...queueOf(thread), ...(thread.running ? [thread.running] : [])];
       for (const { turn, since } of open) if (!this.#since.has(turn)) this.#since.set(turn, since);
       const ended = thread.turns - open.length;
       if (this.#told.get(thread.id) === ended) continue;
       try {
-        await this.#readThread(thread, live);
+        if (await this.#readThread(thread, live)) hasTold = true;
         this.#told.set(thread.id, ended);
       } catch (error) {
         this.options.onError(error);
       }
     }
+    return hasTold;
   }
 
-  async #readThread({ id }: Thread, live: Pick<LiveTurns, 'of'>): Promise<void> {
+  async #readThread({ id }: Thread, live: Pick<LiveTurns, 'of'>): Promise<boolean> {
     const { host: { tenant, views }, store } = this.options;
     const after = store.firstUnlogged(id) - 1;
     const logged = new Set(store.loggedTurns(id, after).map(({ ordinal }) => ordinal));
+    let hasTold = false;
     for (let which: Parameters<typeof views.turns>[3] | null = { after }; which !== null;) {
       const page: Awaited<ReturnType<typeof views.turns>> = await views.turns(tenant, OWNER, id, which);
-      for (const view of page.items) if (view.end !== null && !logged.has(view.turn.ordinal)) await this.#tell(view, view.end.at, live);
+      for (const view of page.items) {
+        if (view.end === null || logged.has(view.turn.ordinal)) continue;
+        await this.#tell(view, view.end.at, live);
+        hasTold = true;
+      }
       which = page.next;
     }
+    return hasTold;
   }
 
   async #tell(view: TurnView, endedAt: number, live: Pick<LiveTurns, 'of'>): Promise<void> {

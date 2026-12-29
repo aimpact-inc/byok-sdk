@@ -1116,6 +1116,11 @@ export class HostStore {
     return row.place;
   }
 
+  loggedTurn(turn: string): TurnLogRow | undefined {
+    const row = this.db.prepare(`SELECT * FROM turn_log WHERE turn_id = ?`).get(turn) as TurnLogRecord | undefined;
+    return row && turnLogOf(row);
+  }
+
   /** The turn that ended with this attempt. For one that still runs, ask `TaskCallers`. */
   ownerOfAttempt(attempt: string): TurnLogRow | undefined {
     const row = this.db.prepare(`SELECT * FROM turn_log WHERE attempt_id = ?`).get(attempt) as TurnLogRecord | undefined;

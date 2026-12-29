@@ -326,6 +326,12 @@ export class Providers {
     return times.length === 0 ? null : Math.min(...times);
   }
 
+  /** The models that have no quota now, and which one leads the main thread of a Bot. */
+  async quotaNow(): Promise<{ readonly exhausted: readonly ProviderExhaustionView[]; readonly leadOf: (bot: Pick<BotRow, 'id' | 'model'>) => string }> {
+    const { settings, quota } = await this.rows();
+    return { exhausted: this.#exhausted(quota.value), leadOf: bot => leadOf(settings.value, bot) };
+  }
+
   /** Which models the computer takes now. No row tells when it changes, so the board compares it. */
   availability(): string {
     const { runtime, device, catalog } = this.options;
