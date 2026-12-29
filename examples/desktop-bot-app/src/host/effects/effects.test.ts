@@ -1,5 +1,4 @@
 import { spawn } from 'node:child_process';
-import { generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { chmod, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import net from 'node:net';
@@ -10,19 +9,15 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { OwnedTreeJob } from '@byok-sdk/platform';
-import {
-  TASK_ASSERTION_SCHEMA_ID,
-  type TaskAssertionClaims,
-  taskAssertionSigningInput,
-} from '@byok-sdk/wire';
-import { type Envelope, type ToolsetId, VERSION, createEnvelope } from '@byok-sdk/wire';
-import { type ByokServer, createByokServer } from '@byok-sdk/host/node';
+import { HostMcpTaskAssertionError } from '@byok-sdk/host';
+import { testCaller } from '../../test/report-store.test-support.ts';
 import {
   BROWSER_TOOLSET_ID, DESKTOP_TOOLSET_ID, EFFECTS_BROWSER_ROUTE,
   EFFECTS_DESKTOP_ROUTE, EFFECTS_TOOLSET_AUDIENCE,
 } from '../../effects/protocol.ts';
 import { browserRuntimePaths, SHARED_BROWSER_SESSION, ensurePrivateDir } from '../../effects/private-dir.ts';
 import { fakeBrowserCdp, fakeBrowserViewer } from '../browser/fake-cdp.test-support.ts';
+import type { TaskCallers } from '../bots/contract.ts';
 import type { HostContext } from '../domains.ts';
 import { EFFECT_SHOTS_PER_BOT, HostStore } from '../store/store.ts';
 import { cleanupBrowserSession } from './browser-cleanup.ts';
@@ -41,7 +36,6 @@ import type { EffectsSettings } from './types.ts';
 
 const FAKE_RUNNER = fileURLToPath(new URL('./fake-runner.mjs', import.meta.url));
 const SERVER_URL = 'http://127.0.0.1:43123';
-const PRODUCT_ID = 'desktop-bot-app';
 const SETTINGS = DEFAULT_EFFECTS_SETTINGS;
 const FAKE_CHROME = '/opt/chrome/chrome';
 
@@ -92,77 +86,22 @@ afterEach(async () => {
 function fakeBinding(
   store: HostStore,
   onAuth: (req: AuthRequest) => Promise<{ approved: boolean; reason?: string }>,
-  route?: { readonly server: ByokServer; readonly deviceId: string },
+  callers: TaskCallers,
 ): EffectsBinding {
   return {
     store,
-    server: route?.server ?? {} as ByokServer,
-    serverUrl: SERVER_URL,
-    daemon: {
-      status: () => ({ deviceId: route?.deviceId }) as never,
-      requestToolAuthorization: (taskId, summary, signal) => onAuth({ taskId, summary, signal }),
-    },
+    callers,
+    daemon: { requestToolAuthorization: (taskId, summary, signal) => onAuth({ taskId, summary, signal }) },
   };
 }
 
-async function pairEffectsDevice(server: ByokServer) {
-  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
-  const { code: pairingCode } = await server.pairing.createPairingCode({ productId: PRODUCT_ID });
-  const pairing = await server.hono.request('/byok/pair', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ pairingCode, deviceName: 'effects-test', devicePublicKey: publicKey.export({ format: 'jwk' }).x, expectedDeviceDigest: null }),
-  });
-  expect(pairing.status).toBe(200);
-  const { deviceId, accessToken } = await pairing.json() as { deviceId: string; accessToken: string };
-  const agentRef = { agentId: 'writer', profileRevision: 'rev-1' };
-  const send = async (envelope: Envelope) => {
-    const response = await server.hono.request('/byok/messages', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${accessToken}` },
-      body: JSON.stringify({ messages: [envelope] }),
-    });
-    expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ accepted: 1 });
-  };
-  await send(createEnvelope('conn.hello', {
-    deviceId, productId: PRODUCT_ID, protocolVersions: [VERSION],
-    capabilities: ['agent-home-contract', 'agent-home-readers', 'toolset-selection'],
-    harnesses: [{ id: 'pi', capabilities: {
-      steer: false, resume: true, approvalInteractive: false, selectionModes: ['device-default'], effort: false,
-    } }],
-  }));
+/** For the tests that call a tool without its route. */
+const noCallers: TaskCallers = {
+  running: async () => null,
+  verify: async () => { throw new HostMcpTaskAssertionError('assertion_invalid', 'no caller in this test'); },
+};
 
-  const startTask = async (taskId: string, homeAccess?: 'memory-reader') => {
-    await server.dispatch({ taskId, deviceId, agentRef, instruction: 'effects test', target: { lane: 'auto' },
-      sessionRef: `session-${taskId}`, ...(homeAccess === undefined ? {} : { homeAccess }) });
-    await send(createEnvelope('task.claim', { deviceId, agentRef, executor: { id: 'pi' } }, { taskId }));
-    await send(createEnvelope('task.started', {}, { taskId }));
-  };
-  const assertion = (taskId: string, toolsetId: ToolsetId) => {
-    const now = Date.now();
-    const claims: TaskAssertionClaims = {
-      version: 1,
-      issuer: new URL(SERVER_URL).origin,
-      productId: PRODUCT_ID,
-      deviceId,
-      audience: EFFECTS_TOOLSET_AUDIENCE,
-      jti: randomBytes(16).toString('base64url'),
-      issuedAt: new Date(now).toISOString(),
-      expiresAt: new Date(now + 60_000).toISOString(),
-      taskId, agentRef, toolsetId,
-    };
-    return {
-      schema: TASK_ASSERTION_SCHEMA_ID,
-      algorithm: 'ed25519',
-      protected: claims,
-      signature: sign(null, taskAssertionSigningInput(claims), privateKey).toString('base64url'),
-    };
-  };
-  return { deviceId, startTask, assertion };
-}
-
-async function open(modes: string[] = [], options: Partial<EffectsServiceOptions> = {}, route?: Parameters<typeof fakeBinding>[2], agentBrowser?: string, askPerson?: EffectsBinding['askPerson']): Promise<Fixture> {
+async function open(modes: string[] = [], options: Partial<EffectsServiceOptions> = {}, callers: TaskCallers = noCallers, agentBrowser?: string): Promise<Fixture> {
   const root = await mkdtemp(path.join(os.tmpdir(), 'effects-'));
   const { installed, tools } = await configuredTools(root, agentBrowser);
   const log = path.join(root, 'runner.log');
@@ -193,13 +132,10 @@ async function open(modes: string[] = [], options: Partial<EffectsServiceOptions
     ...options,
     sessions: { idleMs: 60_000, abortGraceMs: 200, closeGraceMs: 1_000, cleanupGraceMs: 2_000, ...options.sessions },
   });
-  await service.bind({
-    ...fakeBinding(store, async req => {
-      fixture.authRequests.push(req);
-      return fixture.authHandler(req);
-    }, route),
-    ...(askPerson ? { askPerson } : {}),
-  }, []);
+  await service.bind(fakeBinding(store, async req => {
+    fixture.authRequests.push(req);
+    return fixture.authHandler(req);
+  }, callers), []);
   fixture.service = service;
   fixtures.push(fixture);
   return fixture;
@@ -367,63 +303,60 @@ it('registers assertion-enabled toolsets and keeps approval prompts in the runne
   expect(byKey.has(`${BROWSER_TOOLSET_ID}/agent_browser_close`)).toBe(false);
 });
 
-it('checks signed reader assertions on the effects routes and refuses writer offers', async () => {
-  const server = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, hostMcpTaskContext: { enabled: true } });
-  try {
-    const device = await pairEffectsDevice(server);
-    await device.startTask('task-main');
-    await device.startTask('task-reader', 'memory-reader');
-    const f = await open(['shot'], {}, { server, deviceId: device.deviceId });
-    const post = (route: string, body: unknown) => new Request(SERVER_URL + route, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    const call = (route: string, taskId: string, toolset: ToolsetId, tool: string, args: object = {}) =>
-      f.service.handleRoute(post(route, { assertion: device.assertion(taskId, toolset), tool, arguments: args }));
+it('serves the effects routes only for the running turn of a verified call', async () => {
+  const caller = testCaller('writer', 'turn-1', { thread: 'thread-1' });
+  const seen: string[] = [];
+  const callers: TaskCallers = {
+    running: async () => caller,
+    verify: async ({ assertion, audience, toolset, readerDefaultToolset }) => {
+      expect({ audience, readerDefaultToolset }).toEqual({ audience: EFFECTS_TOOLSET_AUDIENCE, readerDefaultToolset: true });
+      seen.push(toolset);
+      if (assertion === 'forged') throw new HostMcpTaskAssertionError('assertion_invalid', 'forged');
+      if (assertion === 'replayed') throw new HostMcpTaskAssertionError('assertion_replayed', 'replayed');
+      if (assertion === 'other-toolset') throw new HostMcpTaskAssertionError('toolset_not_offered', 'not offered');
+      return { taskId: 'task-1', agent: { agentId: 'writer', profileRevision: 'rev-1' }, caller: assertion === 'ended' ? null : caller };
+    },
+  };
+  const f = await open(['shot'], {}, callers);
+  const post = (route: string, body: unknown) => new Request(SERVER_URL + route, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const call = (route: string, assertion: string, tool: string, args: object = {}) =>
+    f.service.handleRoute(post(route, { assertion, tool, arguments: args }));
 
-    expect(f.service.matchesRoute(post(EFFECTS_BROWSER_ROUTE, {}))).toBe(true);
-    expect(f.service.matchesRoute(post(EFFECTS_DESKTOP_ROUTE, {}))).toBe(true);
-    expect(f.service.matchesRoute(post('/other', {}))).toBe(false);
+  expect(f.service.matchesRoute(post(EFFECTS_BROWSER_ROUTE, {}))).toBe(true);
+  expect(f.service.matchesRoute(post(EFFECTS_DESKTOP_ROUTE, {}))).toBe(true);
+  expect(f.service.matchesRoute(post('/other', {}))).toBe(false);
 
-    const writer = await call(EFFECTS_BROWSER_ROUTE, 'task-main', BROWSER_TOOLSET_ID, 'agent_browser_get_url');
-    expect(writer.status).toBe(200);
-    expect(await writer.json()).toMatchObject({ ok: false, structuredContent: { code: 'task_inactive' } });
-    expect(await events(f)).toEqual([]);
-
-    const assertion = device.assertion('task-reader', BROWSER_TOOLSET_ID);
-    const request = { assertion, tool: 'agent_browser_open', arguments: { url: 'https://example.com/' } };
-    const forged = await f.service.handleRoute(post(EFFECTS_BROWSER_ROUTE, {
-      ...request, assertion: { ...assertion, signature: Buffer.alloc(64).toString('base64url') },
-    }));
-    expect(forged.status).toBe(401);
-    expect(await forged.json()).toEqual({ error: 'unauthorized' });
-
-    const reader = await f.service.handleRoute(post(EFFECTS_BROWSER_ROUTE, request));
-    expect(reader.status).toBe(200);
-    const payload = await reader.json() as { ok: boolean; text: string };
-    expect(payload.ok).toBe(true);
-    expect(payload.text).toContain(UNTRUSTED_NOTICE);
-    expect(JSON.stringify(payload)).not.toMatch(/iVBOR/);
-    expect(f.service.threadPreviews('task-reader')).toMatchObject([{ botId: 'writer' }]);
-
-    const replay = await f.service.handleRoute(post(EFFECTS_BROWSER_ROUTE, request));
-    expect(replay.status).toBe(401);
-    expect(await replay.json()).toEqual({ error: 'unauthorized' });
-
-    const override = await call(EFFECTS_BROWSER_ROUTE, 'task-reader', BROWSER_TOOLSET_ID, 'agent_browser_open', {
-      url: 'https://example.com/', session: 'other-bot', profile: '/tmp/stolen',
-    });
-    expect(await override.json()).toMatchObject({ ok: false, code: 'invalid_arguments' });
-    const excluded = await call(EFFECTS_DESKTOP_ROUTE, 'task-reader', DESKTOP_TOOLSET_ID, 'parse_visual_regions');
-    expect(await excluded.json()).toMatchObject({ ok: false, code: 'invalid_arguments' });
-
-    await server.tasks.cancel('task-reader');
-    const cancelled = await call(EFFECTS_BROWSER_ROUTE, 'task-reader', BROWSER_TOOLSET_ID, 'agent_browser_get_url');
-    expect(await cancelled.json()).toMatchObject({ ok: false, structuredContent: { code: 'task_inactive' } });
-  } finally {
-    await server.close();
+  for (const assertion of ['forged', 'replayed']) {
+    const refused = await call(EFFECTS_BROWSER_ROUTE, assertion, 'agent_browser_get_url');
+    expect(refused.status).toBe(401);
+    expect(await refused.json()).toEqual({ error: 'unauthorized' });
   }
+  for (const assertion of ['other-toolset', 'ended']) {
+    const inactive = await call(EFFECTS_BROWSER_ROUTE, assertion, 'agent_browser_get_url');
+    expect(inactive.status).toBe(200);
+    expect(await inactive.json()).toMatchObject({ ok: false, structuredContent: { code: 'task_inactive' } });
+  }
+  expect(await events(f)).toEqual([]);
+
+  const opened = await call(EFFECTS_BROWSER_ROUTE, 'good', 'agent_browser_open', { url: 'https://example.com/' });
+  expect(opened.status).toBe(200);
+  const payload = await opened.json() as { ok: boolean; text: string };
+  expect(payload.ok).toBe(true);
+  expect(payload.text).toContain(UNTRUSTED_NOTICE);
+  expect(JSON.stringify(payload)).not.toMatch(/iVBOR/);
+  expect(f.service.threadPreviews('thread-1')).toMatchObject([{ botId: 'writer', turnId: 'turn-1' }]);
+
+  const override = await call(EFFECTS_BROWSER_ROUTE, 'good', 'agent_browser_open', {
+    url: 'https://example.com/', session: 'other-bot', profile: '/tmp/stolen',
+  });
+  expect(await override.json()).toMatchObject({ ok: false, code: 'invalid_arguments' });
+  const excluded = await call(EFFECTS_DESKTOP_ROUTE, 'good', 'parse_visual_regions');
+  expect(await excluded.json()).toMatchObject({ ok: false, code: 'invalid_arguments' });
+  expect(new Set(seen)).toEqual(new Set([BROWSER_TOOLSET_ID, DESKTOP_TOOLSET_ID]));
 });
 
 it('binds the shared browser session and profile, marks external data untrusted, records Preview shots, and handles store errors gracefully', async () => {
@@ -637,12 +570,10 @@ it('refuses a queued browser dispatch after the person takes over during authori
   expect((await callBrowser(f, 'writer', 'agent_browser_get_url')).ok).toBe(true);
 });
 
-it('hands the thread page to the person and raises the existing ask path', async () => {
-  const request = vi.fn(async () => true);
-  const f = await open([], {}, undefined, undefined, request);
+it('hands the page of the thread to the person at once and tells the Bot to end with a question', async () => {
+  const f = await open();
   const result = await callBrowser(f, 'writer', 'browser_ask_person', { reason: 'Sign in to continue' });
-  expect(result.ok).toBe(true);
-  expect(request).toHaveBeenCalledWith(expect.objectContaining({ botId: 'writer', threadId: 'thread-writer' }), 'Sign in to continue');
+  expect(result).toMatchObject({ ok: true, text: 'Ask the owner now: end your work with a question. The answer starts your next turn.' });
   expect((await f.service.browser.view(true, false)).tabs[0]).toMatchObject({
     control: 'user', needsYou: 'Sign in to continue',
   });
@@ -738,7 +669,7 @@ it('gives a runner only allowlisted environment variables', () => {
   expect(runnerEnvironment({ Path: 'C:\\Windows', SYSTEMROOT: 'C:\\Windows', OPENAI_API_KEY: 'k' }, 'win32')).toEqual({ Path: 'C:\\Windows', SYSTEMROOT: 'C:\\Windows' });
 });
 
-it('keeps each Bot\'s newest screenshots in a schema 20 store', async () => {
+it('keeps each Bot\'s newest screenshots in a schema 21 store', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'effects-store-'));
   try {
     const file = path.join(root, 'store.sqlite');
@@ -756,7 +687,7 @@ it('keeps each Bot\'s newest screenshots in a schema 20 store', async () => {
       expect(store.shot(other)).toMatchObject({ botId: 'critic' });
     } finally { store.close(); }
     const db = new DatabaseSync(file, { readOnly: true });
-    expect(db.prepare(`SELECT value FROM meta WHERE key = 'schema'`).get()).toEqual({ value: 20 });
+    expect(db.prepare(`SELECT value FROM meta WHERE key = 'schema'`).get()).toEqual({ value: 21 });
     db.close();
   } finally { await rm(root, { recursive: true, force: true }); }
 });
@@ -1070,7 +1001,7 @@ it.skipIf(process.platform === 'win32')('next Host start closes owned leftover b
     },
   });
   try {
-    await nextService.bind(fakeBinding(nextStore, async () => ({ approved: true })), []);
+    await nextService.bind(fakeBinding(nextStore, async () => ({ approved: true }), noCallers), []);
     expect(killSpy).not.toHaveBeenCalled();
     killSpy.mockRestore();
     expect(await cli.invocations()).toEqual([{
@@ -1115,7 +1046,7 @@ it.skipIf(process.platform === 'win32')('leftover cleanup preserves an unrespons
     sessions: { cleanupGraceMs: 1_500 },
   });
   try {
-    await nextService.bind(fakeBinding(nextStore, async () => ({ approved: true })), []);
+    await nextService.bind(fakeBinding(nextStore, async () => ({ approved: true }), noCallers), []);
     expect(killSpy).not.toHaveBeenCalled();
     expect(await cli.invocations()).toHaveLength(1);
     expect((await cli.invocations())[0]!.argv).toEqual(['--session', hung.session, '--namespace', hung.session, 'close']);

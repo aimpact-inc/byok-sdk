@@ -7,8 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import type { Daemon } from '@byok-sdk/device';
-import { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion } from '@byok-sdk/host';
-import type { ByokServer } from '@byok-sdk/host/node';
+import { HostMcpTaskAssertionError } from '@byok-sdk/host';
 import {
   BROWSER_BOOTSTRAP, BROWSER_TOOLSET_ID, BROWSER_TOOL_SPECS, DESKTOP_TOOLSET_ID, DESKTOP_TOOL_SPECS,
   EFFECTS_BROWSER_ROUTE, EFFECTS_DESKTOP_ROUTE, EFFECTS_TOOLSET_AUDIENCE,
@@ -17,6 +16,7 @@ import {
 } from '../../effects/protocol.ts';
 import { SHARED_BROWSER_SESSION, runtimeRoot } from '../../effects/private-dir.ts';
 import { filterAllowedArgs } from '../../effects/runner/session.ts';
+import type { TaskCallers } from '../bots/contract.ts';
 import type { HostStore } from '../store/store.ts';
 import { browserRuntimeExists, cleanupBrowserSession, removeEmptyPrivateRuntimeRoot } from './browser-cleanup.ts';
 import { formatMcpCallResult, toolCallShot, type FormattedMcpCallResult } from './report.ts';
@@ -53,19 +53,13 @@ export function effectsLayout(hostStorageRoot: string, runtimeBase?: string, pla
   };
 }
 
-/** What the k8 domain binds once K8 and the Host store are open. */
+/** What the Host gives once its store and the Bots are open. */
 export interface EffectsBinding {
   readonly store: Pick<HostStore, 'recordShots' | 'shot' | 'deleteShots'>;
-  readonly daemon: Pick<Daemon, 'status' | 'requestToolAuthorization'>;
-  readonly server: ByokServer;
-  readonly serverUrl: string;
+  readonly daemon: Pick<Daemon, 'requestToolAuthorization'>;
+  /** Which turn uses a tool. */
+  readonly callers: TaskCallers;
   threadTitle?(threadId: string): string | null;
-  askPerson?(input: EffectsToolCallInput, reason: string): Promise<boolean>;
-  /** Resolves the active Turn and thread of an authenticated task call, if still open. */
-  readonly activeTurn?: (
-    taskId: string,
-    agentRef: { readonly agentId: string; readonly profileRevision: string },
-  ) => { readonly id: string; readonly botId: string; readonly threadId: string } | undefined;
 }
 
 export interface EffectsServiceOptions {
@@ -168,7 +162,7 @@ export class EffectsService {
   }
 
   /**
-   * Binds the store, daemon, and server, closes the leftover POSIX `agent-browser` session under this Host's
+   * Binds the store, the daemon and the callers, closes the leftover POSIX `agent-browser` session under this Host's
    * verified `0700` `runtimeRoot`, and removes leftovers of already-archived Bots.
    */
   async bind(binding: EffectsBinding, archived: readonly string[]): Promise<void> {
@@ -225,9 +219,8 @@ export class EffectsService {
     }
     let verified;
     try {
-      verified = await verifyHostMcpTaskAssertion(binding.server, {
+      verified = await binding.callers.verify({
         assertion: body.assertion,
-        issuer: new URL(binding.serverUrl).origin,
         audience: EFFECTS_TOOLSET_AUDIENCE,
         toolset: kind === 'browser' ? BROWSER_TOOLSET_ID : DESKTOP_TOOLSET_ID,
         readerDefaultToolset: true,
@@ -237,12 +230,8 @@ export class EffectsService {
       if (error.code === 'task_inactive' || error.code === 'toolset_not_offered') return taskInactive();
       return Response.json({ error: 'unauthorized' }, { status: 401 });
     }
-    const { taskId, agentRef, device } = verified;
-    if (device.deviceId !== binding.daemon.status().deviceId) {
-      return Response.json({ error: 'unauthorized' }, { status: 401 });
-    }
-    const turn = binding.activeTurn?.(taskId, agentRef);
-    if (binding.activeTurn !== undefined && turn === undefined) return taskInactive();
+    const { taskId, caller } = verified;
+    if (caller === null) return taskInactive();
     const abort = new AbortController();
     const onDisconnect = () => abort.abort();
     if (request.signal.aborted || this.#options.shutdownSignal?.aborted) abort.abort();
@@ -252,9 +241,9 @@ export class EffectsService {
       const result = await this.callTool({
         kind,
         taskId,
-        botId: agentRef.agentId,
-        turnId: turn?.id ?? taskId,
-        threadId: turn?.threadId ?? taskId,
+        botId: caller.bot,
+        turnId: caller.turn,
+        threadId: caller.thread,
         tool: body.tool,
         arguments: body.arguments as Readonly<Record<string, unknown>>,
         signal: abort.signal,
@@ -318,9 +307,12 @@ export class EffectsService {
     if (signal.aborted || this.#resettingBrowser && kind === 'browser') return cancelled();
 
     if (typeof reason === 'string' && targetId !== undefined) {
-      if (!await binding.askPerson?.(input, reason.trim())) return refusal('tool_failed', 'This thread can no longer ask the person');
       this.browser.needsPerson(targetId, reason.trim());
-      return { ok: true, text: 'The person was asked to take over the page.', structuredContent: { untrusted: false } };
+      return {
+        ok: true,
+        text: 'Ask the owner now: end your work with a question. The answer starts your next turn.',
+        structuredContent: { untrusted: false },
+      };
     }
 
     const callId = `fx-${randomUUID()}`;

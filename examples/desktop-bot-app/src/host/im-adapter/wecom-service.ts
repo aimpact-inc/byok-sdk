@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { setTimeout as sleepWithAbort } from 'node:timers/promises';
-import type { ChannelPort } from '@byok-sdk/bot-collaboration';
+import type { ChannelPort } from './port.ts';
 import type { KeyStore } from '@byok-sdk/platform';
 import type { ImPushDeliveryResult } from '../../bridge/domains/im-push.ts';
 import type { WecomRobotAuth, WecomRobotView } from '../../bridge/domains/wecom-robot.ts';

@@ -1,4 +1,4 @@
-import type { ChannelPort } from '@byok-sdk/bot-collaboration';
+import type { ChannelPort } from './port.ts';
 import { DINGTALK_ROBOT_LINK_ORIGINS } from '../../bridge/domains/dingtalk-robot.ts';
 
 export const DINGTALK_OAPI_BASE_URL = 'https://oapi.dingtalk.com';
@@ -450,9 +450,6 @@ export function createDingtalkRobotPushPort(
 ): ChannelPort {
   return {
     async send(input, signal) {
-      if (input.route.kind !== 'push') {
-        return { result: 'rejected', code: 'reply_route_unsupported', retryable: false };
-      }
       const staffId = input.route.target.trim();
       if (!staffId) {
         return { result: 'rejected', code: 'invalid_target', retryable: false };

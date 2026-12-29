@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as sleepWithAbort } from 'node:timers/promises';
-import type { ChannelPort, PushRoute } from '@byok-sdk/bot-collaboration';
+import type { ChannelPort, PushRoute } from './port.ts';
 import {
   IM_ROBOT_PUSH_CHANNELS,
   type ImPushDeliveryResult,
@@ -609,7 +609,6 @@ export class ImPushOutbox {
       await this.#persist();
 
       const pushRoute: PushRoute = {
-        kind: 'push',
         id: route.id,
         conversation: OWNER_CONVERSATION,
         channel: route.channel,
