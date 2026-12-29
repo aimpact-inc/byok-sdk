@@ -3,7 +3,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Workers-portable bot collaboration: turns, threads, cards, dreams, routines, views, and BotRowStore",
-      "budgetBytes": 1063149,
+      "budgetBytes": 724474,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -76,7 +76,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Package metadata",
-      "budgetBytes": 3052,
+      "budgetBytes": 1841,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -105,7 +105,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "K8 pure rules; Worker-safe, zero Node builtins",
-      "budgetBytes": 425300,
+      "budgetBytes": 306371,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -165,7 +165,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "K8 shared conformance vectors and K4 fixtures; Worker-loadable, zero Node builtins",
-      "budgetBytes": 929634,
+      "budgetBytes": 52631,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -204,7 +204,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "CLI executable composition: daemon lifecycle, default drivers, diagnostics, and host wiring",
-      "budgetBytes": 3967466,
+      "budgetBytes": 3603732,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -401,7 +401,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Bundler packaging plugin and import.meta exemptions for compiled Hosts",
-      "budgetBytes": 1221675,
+      "budgetBytes": 1189741,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -533,7 +533,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Local device daemon: identity, journal, admission, agent homes, plugins, and delivery",
-      "budgetBytes": 2521764,
+      "budgetBytes": 2399201,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -771,7 +771,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Daemon-side device and task assertion request client",
-      "budgetBytes": 655820,
+      "budgetBytes": 643076,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -880,7 +880,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Canonical per-host local storage layout helper (resolveHostLayout)",
-      "budgetBytes": 242751,
+      "budgetBytes": 238578,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -943,7 +943,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "CLI-only daemon control client, protocol, store lock, and reserved MCP stdio runners",
-      "budgetBytes": 462920,
+      "budgetBytes": 459380,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -1255,7 +1255,7 @@
     "kind": "imports",
     "policy": {
       "purpose": "Private single-identity alias for CLI daemon control and owner lock",
-      "budgetBytes": 462920,
+      "budgetBytes": 459380,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -1538,7 +1538,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Workers-portable Host: runs, retries, Hono HTTP application, execution-core rules, and schedules",
-      "budgetBytes": 581482,
+      "budgetBytes": 461152,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -1609,7 +1609,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "What a product adds to a Host: actions, toolsets and their outcomes",
-      "budgetBytes": 581482,
+      "budgetBytes": 222476,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -1672,7 +1672,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Node-only Host: loopback HTTP server, SQLite createByokServer, HostLedger, and HostExecutionCore",
-      "budgetBytes": 926332,
+      "budgetBytes": 590966,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -1770,7 +1770,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Package metadata",
-      "budgetBytes": 1892,
+      "budgetBytes": 1866,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -2088,7 +2088,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "OS-level primitives: process trees, path mutation gate, file durability, service lifecycle, and key stores",
-      "budgetBytes": 239259,
+      "budgetBytes": 219475,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -2476,7 +2476,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Workers-portable store ports, contracts, truth types, and process-local stores",
-      "budgetBytes": 145140,
+      "budgetBytes": 62093,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -2514,7 +2514,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Names that only the other SDK packages use",
-      "budgetBytes": 98962,
+      "budgetBytes": 72767,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -2600,7 +2600,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Cloudflare Workers online Postgres (Hyperdrive/pg) and R2 object/blob stores",
-      "budgetBytes": 373933,
+      "budgetBytes": 229306,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -2713,7 +2713,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Node-only Postgres schema migration runner, cleanup, and tenant erasure",
-      "budgetBytes": 88589,
+      "budgetBytes": 77940,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -2757,7 +2757,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Node-only SQLite store implementations and snapshot/compatibility utilities",
-      "budgetBytes": 292071,
+      "budgetBytes": 176653,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -2905,7 +2905,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Watch plugin Host-side rules, watch.sqlite store, and crash-safe hit-confirm-once bridge",
-      "budgetBytes": 343345,
+      "budgetBytes": 228472,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -3111,7 +3111,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Portable wire version and capability constants (zero Zod)",
-      "budgetBytes": 10519,
+      "budgetBytes": 3475,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -3181,7 +3181,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Portable direct-channel E2EE handshake and transport framing (zero Zod)",
-      "budgetBytes": 149805,
+      "budgetBytes": 132593,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -3362,7 +3362,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Coding-agent worker adapters composition, runtime environment builder, and native asset helpers",
-      "budgetBytes": 1212272,
+      "budgetBytes": 1180328,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -3493,7 +3493,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Antigravity runtime adapter subpath",
-      "budgetBytes": 520943,
+      "budgetBytes": 519070,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -3605,7 +3605,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Claude Code runtime adapter subpath",
-      "budgetBytes": 584182,
+      "budgetBytes": 582309,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -3713,7 +3713,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Codex runtime adapter subpath",
-      "budgetBytes": 568596,
+      "budgetBytes": 566723,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -3819,7 +3819,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "DSH runtime adapter subpath",
-      "budgetBytes": 527626,
+      "budgetBytes": 525753,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -3927,7 +3927,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Grok runtime adapter subpath",
-      "budgetBytes": 515806,
+      "budgetBytes": 513933,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -4033,7 +4033,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "OpenCode runtime adapter subpath",
-      "budgetBytes": 482717,
+      "budgetBytes": 480843,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -4281,7 +4281,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Isolated Pi RPC/prepared/durable runtime host entry (carries @earendil-works/* closure)",
-      "budgetBytes": 772797,
+      "budgetBytes": 768755,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -5153,7 +5153,7 @@
     "kind": "imports",
     "policy": {
       "purpose": "Private single-identity alias for published OAR OpenCode driver",
-      "budgetBytes": 441672,
+      "budgetBytes": 439799,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -5290,7 +5290,7 @@
     "kind": "imports",
     "policy": {
       "purpose": "Private single-identity alias for Pi runtime host",
-      "budgetBytes": 772797,
+      "budgetBytes": 768755,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -5677,7 +5677,7 @@
     "kind": "bin",
     "policy": {
       "purpose": "BYOK headless daemon and CLI executable",
-      "budgetBytes": 3475795,
+      "budgetBytes": 3336762,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -5824,7 +5824,7 @@
     "kind": "bin",
     "policy": {
       "purpose": "Agent memory MCP helper",
-      "budgetBytes": 49485,
+      "budgetBytes": 41598,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -5865,7 +5865,7 @@
     "kind": "bin",
     "policy": {
       "purpose": "Agent message MCP helper",
-      "budgetBytes": 49489,
+      "budgetBytes": 41602,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -5906,7 +5906,7 @@
     "kind": "bin",
     "policy": {
       "purpose": "Task-bound structured outcome MCP helper",
-      "budgetBytes": 49485,
+      "budgetBytes": 41598,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -6012,7 +6012,7 @@
     "kind": "bin",
     "policy": {
       "purpose": "Provider credential custody launcher",
-      "budgetBytes": 243265,
+      "budgetBytes": 120738,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
