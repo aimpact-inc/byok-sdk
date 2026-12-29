@@ -11,9 +11,9 @@ import {
   MemberChain,
   ScopeKey,
   PairingVerification,
-  openSealedContent,
+  Opener,
   parseMemberBundle,
-  sealContent,
+  Sealer,
 } from '@byok-sdk/wire/sealed-payload';
 import type { ByokCloud } from '@byok-sdk/host';
 import type { AgentRef } from '@byok-sdk/wire';
@@ -26,10 +26,10 @@ export type TaskSealing = Parameters<ByokCloud['submitSealedAgentExecution']>[1]
 /** The frame's own length limit. The receiver applies the protocol's plaintext limit when it opens. */
 const FRAME_MAX_CONTENT_LENGTH = 0xffff_ffff;
 
-/** The plaintext header and the ciphertext bytes of one sealed member. */
+/** One sealed member, and the bytes of its blob when it names one. */
 export interface SealedMember {
-  readonly header: Record<string, unknown>;
-  readonly ciphertext: Uint8Array;
+  readonly fields: unknown;
+  readonly downloaded?: Uint8Array;
 }
 
 export class HostedMember {
@@ -93,23 +93,21 @@ export class HostedMember {
 
   /** One `task-input` member for the device, in the inline wire form. */
   async seal(family: string, identity: SealedBinding['identity'], deviceId: string, agentRef: AgentRef, plaintext: object) {
-    const { header, ciphertext } = await sealContent({
-      scopeKey: this.#scope!.key, scope: { id: this.sealing.scopeId, epoch: this.sealing.epoch }, chainHead: this.#chain.head!,
+    const content = await new Sealer({
+      scopeKey: this.#scope!.key, scopeId: this.sealing.scopeId, epoch: this.sealing.epoch, chainHead: this.#chain.head!,
       sender: this.keys.signer, category: 'task-input', binding: this.#binding(family, 'server-to-daemon', identity, deviceId, agentRef),
-      plaintext: plaintext as never, maxContentLength: FRAME_MAX_CONTENT_LENGTH,
-    });
-    return { ...header, category: 'task-input' as const, ciphertext: Buffer.from(ciphertext).toString('base64url') };
+    }).seal(plaintext as never, FRAME_MAX_CONTENT_LENGTH);
+    if (content.kind !== 'inline') throw new Error(`${family} is too long for the inline form`);
+    return { ...content.fields, category: 'task-input' as const, ciphertext: content.fields.ciphertext };
   }
 
   /** Open a member that the device sealed for `family`; it throws when the member does not open. */
   async open(family: string, identity: SealedBinding['identity'], deviceId: string, agentRef: AgentRef, sealed: SealedMember): Promise<unknown> {
-    const opened = await openSealedContent({
-      header: sealed.header as never, ciphertext: sealed.ciphertext,
-      senderSigningPublicJwk: this.#scope!.device.signingPublicJwk, scopeKey: async () => this.#scope!.key,
-      binding: this.#binding(family, 'daemon-to-server', identity, deviceId, agentRef),
-      // The padded length bounds the content, so it is a limit the member's own check never trips.
-      sealing: { scopeId: this.sealing.scopeId, epoch: this.sealing.epoch }, maxContentLength: sealed.header.paddedLength as number,
-    });
+    const opener = new Opener({ scopeId: this.sealing.scopeId, minEpoch: this.sealing.epoch,
+      binding: this.#binding(family, 'daemon-to-server', identity, deviceId, agentRef) });
+    const checked = await opener.verify(sealed.fields, this.#scope!.device, sealed.downloaded);
+    // The padded length bounds the content, so it is a limit the member's own check never trips.
+    const opened = checked.ok ? await checked.verified.open(this.#scope!.key, checked.verified.header.paddedLength) : checked;
     if (!opened.ok) throw new Error(`the member could not open ${family}: ${opened.reason}`);
     return opened.plaintext;
   }

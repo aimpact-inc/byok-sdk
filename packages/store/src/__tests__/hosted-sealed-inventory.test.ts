@@ -18,7 +18,9 @@ import {
   type BlobRef, type Envelope, SEALED_INLINE_MAX_PADDED_LENGTH, SEALED_PAYLOAD_MAX_CONTENT_LENGTH,
 } from '@byok-sdk/wire';
 import { SEALED_SPLIT_TABLE, type SealableMessageType, type SealedSplitEntry } from '@byok-sdk/wire/internal';
-import { MemberKeys, type SealedBinding, ScopeKey, openSealedContent, sealContent } from '@byok-sdk/wire/sealed-payload';
+import { MemberKeys, type SealedBinding, ScopeKey } from '@byok-sdk/wire/sealed-payload';
+import type { SealInput } from '../../../wire/src/__tests__/support/content-parts';
+import { openParts, sealParts } from '../../../wire/src/__tests__/support/seal-signer';
 import { AGENT, DAY, type Device, EXECUTOR, KEEP, about, claim, started } from '../../../conformance/src/rules/app-device';
 import { createMutableClock } from '../clock.js';
 import { migrate } from '../migrate';
@@ -100,14 +102,14 @@ async function sealingWriter(world: World, canary: Canary): Promise<Writer & { r
     sealed: sealedNames,
     write: async (type, attempt, plain) => {
       const { category, marker, moved, forbidden }: SealedSplitEntry = SEALED_SPLIT_TABLE[type];
-      const { header, ciphertext } = await sealContent({
+      const { header, ciphertext } = await sealParts({
         scopeKey,
         scope: { id: SEALING.scopeId, epoch: SEALING.epoch },
         chainHead: { seq: 1, hash: `sha256:${'c'.repeat(64)}` },
         sender: keys.signer,
         category,
         binding: binding(type, attempt, plain),
-        plaintext: pick(plain, (field) => moved.includes(field)) as Parameters<typeof sealContent>[0]['plaintext'],
+        plaintext: pick(plain, (field) => moved.includes(field)) as SealInput<ScopeKey>['plaintext'],
         maxContentLength: SEALED_PAYLOAD_MAX_CONTENT_LENGTH,
       });
       const isObject = header.paddedLength > SEALED_INLINE_MAX_PADDED_LENGTH;
@@ -130,8 +132,8 @@ async function sealingWriter(world: World, canary: Canary): Promise<Writer & { r
       const bytes = ciphertextRef === undefined
         ? Buffer.from(ciphertext, 'base64url')
         : (await readObjects(storage)).get(objectKey(device.tenant, ciphertextRef.contentHash))!;
-      const opened = await openSealedContent({
-        header: header as never,
+      const opened = await openParts({
+        header,
         ciphertext: bytes,
         senderSigningPublicJwk: signingPublicJwk,
         scopeKey: async () => scopeKey,

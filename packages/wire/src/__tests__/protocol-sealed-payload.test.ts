@@ -19,12 +19,12 @@ import { TASK_STEER_TEXT_MAX_BYTES } from '../messages-task-lifecycle';
 import { TaskOfferPlainPayloadSchema } from '../messages-task-offer';
 import {
   SEALED_DECLINE_CODES,
-  SEALED_INLINE_MAX_PADDED_LENGTH,
   SEALED_PAYLOAD_MAX_CONTENT_LENGTH,
   SealedPayloadSchema,
   sealedAgentMessageMaxContentLength,
   sealedPayloadPaddedLength,
 } from '../sealed-payload';
+import { SEALED_INLINE_MAX_PADDED_LENGTH } from '../wire-scalars';
 import {
   SEALED_SPLIT_TABLE,
   type SealableMessageType,

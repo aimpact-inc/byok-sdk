@@ -141,7 +141,7 @@ function clientMacInput(input: ClientMacInput): Bytes {
 /**
  * The verification secret of one pairing. The value prints nothing and has no
  * JSON form. Call {@link PairingVerification.wipe} when the pairing is over: a
- * wiped value throws, and so does a call that is still running then, so no MAC
+ * wiped value throws, and so does a call that still reads the secret, so no MAC
  * is made or checked with a key of zeros.
  */
 export class PairingVerification {

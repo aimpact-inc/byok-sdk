@@ -4,7 +4,7 @@ Frozen BYOK wire protocol contracts: envelope schemas, message payloads, HTTP ro
 
 ```ts
 import { encodeEnvelope, decodeEnvelope, VERSION } from '@byok-sdk/wire';
-import { openSealedContent, sealContent } from '@byok-sdk/wire/sealed-payload';
+import { Opener, Sealer } from '@byok-sdk/wire/sealed-payload';
 ```
 
 Subpaths: `./constants`, `./crypto`, `./sealed-payload`, `./direct-channel`, `./agent-memory`.

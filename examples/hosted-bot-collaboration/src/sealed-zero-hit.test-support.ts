@@ -62,15 +62,15 @@ async function documentedCiphertext(): Promise<string[]> {
 }
 
 /**
- * A wire `sealed` member as its header, its ciphertext bytes and a needle of the ciphertext. An inline member's needle
+ * A wire `sealed` member, the bytes of its blob and a needle of the ciphertext. An inline member's needle
  * is a slice of its base64url text, which a JSON column keeps as it is. A member by reference names an object, and
  * its needle is a slice of the object's bytes.
  */
 async function ciphertextOf(storage: ObjectStorageScope, tenant: string, sealed: unknown): Promise<SealedMember & { readonly needle: Needle }> {
-  const { ciphertext, ciphertextRef, ...header } = sealed as { ciphertext?: string; ciphertextRef?: { contentHash: string } } & Record<string, unknown>;
+  const { ciphertext, ciphertextRef } = sealed as { ciphertext?: string; ciphertextRef?: { contentHash: string } };
   if (ciphertext !== undefined) {
     const slice = ciphertext.slice(8, 72);
-    return { header, ciphertext: Buffer.from(ciphertext, 'base64url'), needle: { form: 'ciphertext', text: slice, bytes: Buffer.from(slice, 'utf8') } };
+    return { fields: sealed, needle: { form: 'ciphertext', text: slice, bytes: Buffer.from(slice, 'utf8') } };
   }
   // ByokCloud has no method that returns object bytes (#654 Q10), so the test reads the ciphertext from the bucket.
   const key = `tenants/${tenant}/objects/sha256/${ciphertextRef!.contentHash.slice('sha256:'.length)}`;
@@ -78,7 +78,7 @@ async function ciphertextOf(storage: ObjectStorageScope, tenant: string, sealed:
   if (!object.ok) throw new Error(`GET ${key} failed: HTTP ${object.status}`);
   const bytes = Buffer.from(await object.arrayBuffer());
   const slice = bytes.subarray(16, 64);
-  return { header, ciphertext: bytes, needle: { form: 'ciphertext', text: slice.toString('base64url'), bytes: slice } };
+  return { fields: sealed, downloaded: bytes, needle: { form: 'ciphertext', text: slice.toString('base64url'), bytes: slice } };
 }
 
 export type ZeroHitHost = Omit<HostedCloud, 'cloud'> & { readonly cloud: CanaryCloud;

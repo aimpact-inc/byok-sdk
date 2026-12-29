@@ -1,14 +1,20 @@
 import { hmacSha256Sign, importEcdhP256PrivateKeyJwk, type P256PrivateJwk } from '../../crypto';
-import type * as DirectChannelPublic from '../../direct-channel/index';
+import type * as DirectChannelPublic from '@byok-sdk/wire/direct-channel';
 import { concatBytes, decodeBase64Url, encodeBase64Url, lenPrefixed, u32be, utf8 } from '../../direct-channel/codec';
-import { FramedTransportEngine } from '../../direct-channel/framing';
-import { p256PublicJwkToBytes } from '../../direct-channel/keys';
+import { FramedTransportEngine, deriveFrameNonce } from '../../direct-channel/framing';
+import { idBytes, p256PublicJwkToBytes, phoneIdOf, type HostIdentity, type PhoneId } from '../../direct-channel/keys';
+import { pendingPairing } from '../../direct-channel/pairing';
 import { deriveHandshakeSecrets } from '../../direct-channel/session';
+import { DIRECT_CHANNEL_SUITE, DIRECT_CHANNEL_VERSION, trustContext } from '../../direct-channel/trust';
 import { importP256PublicKey } from '../../hpke';
 import { deriveEcdhP256Bits } from '../../webcrypto';
 import vectors from '../golden/direct-channel-v1.json';
 
 export type DirectChannelApi = typeof DirectChannelPublic;
+
+/** The checks get the built entry. The internal helpers here come from the source, where the same classes are other types. */
+const sourceHost = (host: DirectChannelPublic.HostIdentity) => host as unknown as HostIdentity;
+const sourceId = (id: DirectChannelPublic.PhoneId | DirectChannelPublic.HostKeyId) => id as string as PhoneId;
 
 export function hexToBytes(hex: string): Uint8Array<ArrayBuffer> {
   if (hex.length % 2 !== 0) throw new Error(`Invalid hex length: ${hex.length}`);
@@ -33,22 +39,6 @@ export function assertBytes(actual: Uint8Array | null, expectedHex: string, labe
   }
 }
 
-export function createMemoryKeyStore(): DirectChannelPublic.ClientKeyStore {
-  const blobs = new Map<string, Uint8Array>();
-  return {
-    async get(key) {
-      const found = blobs.get(key);
-      return found ? new Uint8Array(found) : null;
-    },
-    async set(key, value) {
-      blobs.set(key, new Uint8Array(value));
-    },
-    async delete(key) {
-      return blobs.delete(key);
-    },
-  };
-}
-
 export async function expectDirectChannelError(
   label: string,
   fn: () => Promise<unknown> | unknown,
@@ -69,138 +59,80 @@ export async function expectDirectChannelError(
   throw new Error(`${label}: expected DirectChannelError(${reason ?? '*'}), but resolved`);
 }
 
-/** Checks canonical P-256 identity derivation, key validation rejections, and qr-pinned trustContextBytes. */
-export async function checkPhoneIdentityVectors(
-  deriveOrApi: DirectChannelApi['derivePhoneIdBytes'] | DirectChannelApi,
-): Promise<void> {
-  const derive = typeof deriveOrApi === 'function' ? deriveOrApi : deriveOrApi.derivePhoneIdBytes;
+/** Checks canonical P-256 identity derivation, key validation rejections, and the `qr-pinned` trust context. */
+export async function checkPhoneIdentityVectors(dc: DirectChannelApi): Promise<void> {
   const { publicKeyHex, phoneIdHex, phoneIdB64u, rejectedPublicKeys } = vectors.phoneIdentity;
   const point = hexToBytes(publicKeyHex);
-  const pending = derive(point);
+  const pending = phoneIdOf(point);
   point.fill(0);
-  assertBytes(await pending, phoneIdHex, 'phoneIdBytes');
+  const id = await pending;
+  assert(id === phoneIdB64u, 'phoneIdB64u mismatch');
+  assertBytes(idBytes(id), phoneIdHex, 'phoneIdBytes');
 
   for (const { description, hex } of rejectedPublicKeys) {
-    await expectDirectChannelError(`rejectedPublicKey:${description}`, () => derive(hexToBytes(hex)));
+    await expectDirectChannelError(`rejectedPublicKey:${description}`, () => phoneIdOf(hexToBytes(hex)));
   }
-  if (typeof deriveOrApi === 'function') return;
 
-  const dc = deriveOrApi;
-  assert((await dc.derivePhoneId(hexToBytes(publicKeyHex))) === phoneIdB64u, 'phoneIdB64u mismatch');
-  const hostKeys = await dc.openHostStaticKeys(vectors.hostIdentity.record);
-  assert(hostKeys.hostKeyId === vectors.hostIdentity.hostKeyId, 'hostKeyId mismatch');
-  assertBytes(hostKeys.signingPublicKey, vectors.hostIdentity.hostSignPublicKeyHex, 'hostSignPub');
-  assertBytes(hostKeys.kemPublicKey, vectors.hostIdentity.hostKemPublicKeyHex, 'hostKemPub');
-  const phoneKeys = await dc.openPhoneIdentityKeys(vectors.phoneIdentityRecord.record);
-  assert(phoneKeys.phoneId === vectors.phoneIdentityRecord.phoneId, 'phoneId mismatch');
-  assertBytes(phoneKeys.signingPublicKey, vectors.phoneIdentityRecord.phoneSignPublicKeyHex, 'phoneSignPub');
+  const { identity: host } = await dc.HostKeys.open(vectors.hostIdentity.record);
+  assert(host.id === vectors.hostIdentity.hostKeyId, 'hostKeyId mismatch');
+  assertBytes(host.signingKey, vectors.hostIdentity.hostSignPublicKeyHex, 'hostSignPub');
+  assertBytes(host.kemKey, vectors.hostIdentity.hostKemPublicKeyHex, 'hostKemPub');
+  const phoneKeys = await dc.PhoneKeys.open(vectors.phoneIdentityRecord.record);
+  assert(phoneKeys.id === vectors.phoneIdentityRecord.phoneId, 'phoneId mismatch');
+  assertBytes(phoneKeys.signingKey, vectors.phoneIdentityRecord.phoneSignPublicKeyHex, 'phoneSignPub');
 
-  const trustCtx = await dc.deriveQrPinnedTrustContextBytes({
-    hostKeyId: hostKeys.hostKeyId,
-    hostSignPublicKey: hostKeys.signingPublicKey,
-    hostKemPublicKey: hostKeys.kemPublicKey,
-    phoneId: phoneKeys.phoneId,
-    phoneSignPublicKey: phoneKeys.signingPublicKey,
-  });
-  assertBytes(trustCtx, vectors.trustContext.qrPinnedTrustContextHex, 'qrPinnedTrustContext');
-}
-
-/** Checks ClientKeyStore opaque blob contract and persisted PhoneIdentity/PairedHost store helpers. */
-export async function checkClientKeyStoreVectors(
-  store: DirectChannelPublic.ClientKeyStore,
-  dc?: DirectChannelApi,
-): Promise<void> {
-  const { key, initialHex, replacementHex } = vectors.clientKeyStore;
-  assert((await store.get(key)) === null, 'Storage vector requires an unused test key');
-  await store.set(key, hexToBytes(initialHex));
-  assertBytes(await store.get(key), initialHex, 'initial blob');
-  await store.set(key, hexToBytes(replacementHex));
-  assertBytes(await store.get(key), replacementHex, 'replacement blob');
-  assert((await store.delete(key)) === true, 'Expected delete to return true');
-  assert((await store.get(key)) === null, 'Expected deleted blob to be null');
-  assert((await store.delete(key)) === false, 'Expected absent delete to return false');
-  if (!dc) return;
-
-  const loadedPhone = await dc.savePhoneIdentityToStore(store, 'phone-id', vectors.phoneIdentityRecord.record as DirectChannelPublic.PhoneIdentityKeyRecord);
-  assert(loadedPhone.phoneId === vectors.phoneIdentityRecord.phoneId, 'saved phoneId mismatch');
-  const readPhone = await dc.loadPhoneIdentityFromStore(store, 'phone-id');
-  assert(readPhone !== null && readPhone.phoneId === loadedPhone.phoneId, 'loaded phoneId mismatch');
+  assertBytes(await trustContext(sourceHost(host), phoneKeys.signingKey), vectors.trustContext.qrPinnedTrustContextHex, 'qrPinnedTrustContext');
 }
 
 /** Verifies deterministic QR, golden pairing request/confirmation vectors, and live pairing round trip. */
 export async function checkGoldenPairingVectors(dc: DirectChannelApi): Promise<void> {
   const p = vectors.pairing;
-  const hostKeys = await dc.openHostStaticKeys(vectors.hostIdentity.record);
-  const phoneKeys = await dc.openPhoneIdentityKeys(vectors.phoneIdentityRecord.record);
+  const hostKeys = await dc.HostKeys.open(vectors.hostIdentity.record);
+  const phoneKeys = await dc.PhoneKeys.open(vectors.phoneIdentityRecord.record);
 
-  const decoded = await dc.decodeQrPairingPayload(p.qrUri);
-  assert(decoded.hostUrl === p.hostUrl && decoded.hostKeyId === hostKeys.hostKeyId, 'decoded QR mismatch');
-  assertBytes(decoded.pairingSecret, p.pairingSecretHex, 'decoded pairingSecret');
-  const reEncoded = await dc.encodeQrPairingPayload({
-    hostUrl: decoded.hostUrl,
-    hostSignPublicKey: decoded.hostSignPublicKey,
-    hostKemPublicKey: decoded.hostKemPublicKey,
-    hostKeyId: decoded.hostKeyId,
-    pairingSecret: decoded.pairingSecret,
-    trustMode: decoded.trustMode,
+  const decoded = await dc.QrPayload.decode(p.qrUri);
+  assert(decoded.hostUrl === p.hostUrl && decoded.host.id === hostKeys.identity.id, 'decoded QR mismatch');
+  assert(decoded.toUri() === p.qrUri, 'QR re-encoding mismatch');
+  const qr = new dc.QrPayload(p.hostUrl, hostKeys.identity, dc.PairingSecret.fromBytes(hexToBytes(p.pairingSecretHex)));
+  assert(qr.toUri() === p.qrUri, 'QR encoding of the pairingSecret mismatch');
+
+  const redemption = await dc.redeem({
+    request: p.pairingRequest, hostKeys, qr, expiresAtMs: p.issuedAtMs + 600_000,
+    hostMetadata: p.hostMetadata, nowMs: p.issuedAtMs + 500,
   });
-  assert(reEncoded === p.qrUri, 'QR re-encoding mismatch');
+  assert(redemption.phoneId === phoneKeys.id && redemption.phoneLabel === p.phoneLabel, 'golden redemption mismatch');
+  assertBytes(redemption.phoneKey, vectors.phoneIdentityRecord.phoneSignPublicKeyHex, 'redeemed phone key');
 
-  let committed = false;
-  const redeemed = await dc.redeemPairingRequest({
-    request: p.pairingRequest,
-    hostKeys,
-    activeQr: { hostUrl: p.hostUrl, pairingSecret: hexToBytes(p.pairingSecretHex), expiresAtMs: p.issuedAtMs + 600_000 },
-    hostMetadata: p.hostMetadata,
-    nowMs: p.issuedAtMs + 500,
-    commitPairing: async (c) => {
-      committed = true;
-      assert(c.phoneId === phoneKeys.phoneId && c.phoneLabel === p.phoneLabel, 'commit input mismatch');
-      return { ok: true, committedAtMs: p.committedAtMs };
-    },
-  });
-  assert(committed && redeemed.ok, 'golden pairingRequest redeem failed');
-
-  const goldenPending: DirectChannelPublic.PendingPairingState = {
-    trustMode: 'qr-pinned',
+  const goldenPending = pendingPairing({
     hostUrl: p.hostUrl,
-    hostKeyId: hostKeys.hostKeyId,
-    hostSignPublicKey: hostKeys.signingPublicKey,
-    hostKemPublicKey: hostKeys.kemPublicKey,
-    phoneId: phoneKeys.phoneId,
-    respKey: hexToBytes(p.pendingRespKeyHex),
-    respNonce: hexToBytes(p.pendingRespNonceHex),
-    pairingBindingHash: hexToBytes(p.pendingPairingBindingHashHex),
-    consumed: false,
-  };
-  const verified = await dc.verifyPairingConfirmation({ pending: goldenPending, confirmation: p.pairingConfirmation });
-  assert(verified.pairedHost.pairedAtMs === p.committedAtMs, 'golden confirmation pairedAtMs mismatch');
+    host: sourceHost(hostKeys.identity),
+    phoneId: sourceId(phoneKeys.id),
+    binding: hexToBytes(p.pendingPairingBindingHashHex),
+    response: { key: hexToBytes(p.pendingRespKeyHex), nonce: hexToBytes(p.pendingRespNonceHex) },
+  });
+  const verified = await goldenPending.finish(p.pairingConfirmation);
+  assert(verified.pairedAtMs === p.committedAtMs, 'golden confirmation pairedAtMs mismatch');
   assert(verified.hostMetadata['deviceName'] === p.hostMetadata.deviceName, 'golden confirmation metadata mismatch');
 
-  const secret = dc.generatePairingSecret();
-  assert(secret.byteLength === dc.DIRECT_CHANNEL_PAIRING_SECRET_BYTES, 'pairing secret size');
-  const qr = await dc.decodeQrPairingPayload(await dc.encodeQrPairingPayload({
-    hostUrl: p.hostUrl, hostSignPublicKey: hostKeys.signingPublicKey, hostKemPublicKey: hostKeys.kemPublicKey, pairingSecret: secret,
-  }));
-  const live = await dc.createPairingRequest({ qr, phoneKeys, phoneLabel: 'Live Phone', issuedAtMs: p.issuedAtMs });
+  const liveQr = await dc.QrPayload.decode(
+    new dc.QrPayload(p.hostUrl, hostKeys.identity, dc.PairingSecret.generate()).toUri(),
+  );
+  const live = await dc.PendingPairing.start(liveQr, phoneKeys, 'Live Phone', p.issuedAtMs);
   assert(!JSON.stringify(live.request).includes('Live Phone'), 'phoneLabel leaked in clear');
-  const liveRedeem = await dc.redeemPairingRequest({
-    request: live.request, hostKeys, activeQr: { hostUrl: p.hostUrl, pairingSecret: secret, expiresAtMs: p.issuedAtMs + 1000 },
-    hostMetadata: p.hostMetadata, nowMs: p.issuedAtMs, commitPairing: async () => ({ ok: true, committedAtMs: p.committedAtMs }),
+  const liveRedemption = await dc.redeem({
+    request: live.request, hostKeys, qr: liveQr, expiresAtMs: p.issuedAtMs + 1000,
+    hostMetadata: p.hostMetadata, nowMs: p.issuedAtMs,
   });
-  assert(liveRedeem.ok, 'live pairing redeem failed');
-  const liveVerified = await dc.verifyPairingConfirmation({ pending: live.pending, confirmation: liveRedeem.confirmation });
-  const store = createMemoryKeyStore();
-  await dc.savePairedHostToStore(store, 'paired-host', liveVerified.pairedHost);
-  const loaded = await dc.loadPairedHostFromStore(store, 'paired-host');
-  assert(loaded !== null && loaded.hostKeyId === hostKeys.hostKeyId, 'pairedHost store round-trip failed');
+  const paired = await live.pending.finish(await liveRedemption.confirm(p.committedAtMs));
+  const loaded = await dc.PairedHost.decode(paired.encode());
+  assert(loaded.host.id === hostKeys.identity.id, 'pairedHost store round-trip failed');
 }
 
 /** Verifies deterministic handshake KDF, cross-direction unique nonces, and byte-exact AEAD wire frames. */
 export async function checkGoldenHandshakeAndFramingVectors(dc: DirectChannelApi): Promise<void> {
   const h = vectors.handshakeAndFraming;
-  const hostKeys = await dc.openHostStaticKeys(vectors.hostIdentity.record);
-  const phoneKeys = await dc.openPhoneIdentityKeys(vectors.phoneIdentityRecord.record);
+  const { identity: host } = await dc.HostKeys.open(vectors.hostIdentity.record);
+  const phoneKeys = await dc.PhoneKeys.open(vectors.phoneIdentityRecord.record);
   const trustCtx = hexToBytes(vectors.trustContext.qrPinnedTrustContextHex);
   const phoneEph = await importEcdhP256PrivateKeyJwk(h.phoneEphJwk as P256PrivateJwk);
   const hostEph = await importEcdhP256PrivateKeyJwk(h.hostEphJwk as P256PrivateJwk);
@@ -208,12 +140,12 @@ export async function checkGoldenHandshakeAndFramingVectors(dc: DirectChannelApi
   const hostEphPub = await p256PublicJwkToBytes(hostEph.publicJwk);
   const chTranscript = concatBytes(
     utf8('byok-direct-ch-v1\n'),
-    Uint8Array.of(dc.DIRECT_CHANNEL_VERSION),
-    lenPrefixed(utf8(dc.DIRECT_CHANNEL_SUITE)),
+    Uint8Array.of(DIRECT_CHANNEL_VERSION),
+    lenPrefixed(utf8(DIRECT_CHANNEL_SUITE)),
     lenPrefixed(utf8('qr-pinned')),
     lenPrefixed(trustCtx),
-    hostKeys.hostKeyIdBytes,
-    phoneKeys.phoneIdBytes,
+    idBytes(sourceId(host.id)),
+    idBytes(sourceId(phoneKeys.id)),
     hexToBytes(h.serverNonceHex),
     hexToBytes(h.clientNonceHex),
     phoneEphPub,
@@ -226,7 +158,7 @@ export async function checkGoldenHandshakeAndFramingVectors(dc: DirectChannelApi
     u32be(h.maxFramesPerKey),
   );
   const dh = await deriveEcdhP256Bits(phoneEph.privateKey, await importP256PublicKey(hostEphPub));
-  const secrets = await deriveHandshakeSecrets({ dh, trustMode: 'qr-pinned', trustContextBytes: trustCtx, fullTranscript });
+  const secrets = await deriveHandshakeSecrets({ dh, trustContextBytes: trustCtx, fullTranscript });
   assertBytes(secrets.transcriptHash, h.transcriptHashHex, 'transcriptHash');
   assertBytes(secrets.serverConfirmKey, h.serverConfirmKeyHex, 'serverConfirmKey');
   assertBytes(secrets.clientConfirmKey, h.clientConfirmKeyHex, 'clientConfirmKey');
@@ -236,10 +168,10 @@ export async function checkGoldenHandshakeAndFramingVectors(dc: DirectChannelApi
   assertBytes(secrets.phoneToHostIvPrefix, h.phoneToHostIvPrefixHex, 'p2hIvPrefix');
   assertBytes(secrets.hostToPhoneIvPrefix, h.hostToPhoneIvPrefixHex, 'h2pIvPrefix');
 
-  assertBytes(dc.deriveFrameNonce(secrets.phoneToHostIvPrefix, 'phone-to-host', 0), h.p2hSeq0NonceHex, 'p2hSeq0');
-  assertBytes(dc.deriveFrameNonce(secrets.phoneToHostIvPrefix, 'phone-to-host', 1), h.p2hSeq1NonceHex, 'p2hSeq1');
-  assertBytes(dc.deriveFrameNonce(secrets.hostToPhoneIvPrefix, 'host-to-phone', 0), h.h2pSeq0NonceHex, 'h2pSeq0');
-  assertBytes(dc.deriveFrameNonce(secrets.hostToPhoneIvPrefix, 'host-to-phone', 1), h.h2pSeq1NonceHex, 'h2pSeq1');
+  assertBytes(deriveFrameNonce(secrets.phoneToHostIvPrefix, 'phone-to-host', 0), h.p2hSeq0NonceHex, 'p2hSeq0');
+  assertBytes(deriveFrameNonce(secrets.phoneToHostIvPrefix, 'phone-to-host', 1), h.p2hSeq1NonceHex, 'p2hSeq1');
+  assertBytes(deriveFrameNonce(secrets.hostToPhoneIvPrefix, 'host-to-phone', 0), h.h2pSeq0NonceHex, 'h2pSeq0');
+  assertBytes(deriveFrameNonce(secrets.hostToPhoneIvPrefix, 'host-to-phone', 1), h.h2pSeq1NonceHex, 'h2pSeq1');
   assert(h.p2hSeq0NonceHex !== h.h2pSeq0NonceHex, 'cross-direction nonces must differ');
 
   const sMac = await hmacSha256Sign(secrets.serverConfirmKey, concatBytes(utf8('byok-direct-server-confirm-v1\n'), secrets.transcriptHash));

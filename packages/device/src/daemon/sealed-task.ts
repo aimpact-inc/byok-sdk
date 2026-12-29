@@ -14,11 +14,13 @@ import {
   type MemberBundle,
   type SealedBinding,
   type SealedCategory,
+  type SealedContent,
   type SealedContentHeaderV2,
   type SealedContentOpenFailure,
   type ScopeKey,
-  openSealedContent,
-  sealContent,
+  type SealerParts,
+  Opener,
+  Sealer,
 } from '@byok-sdk/wire/sealed-payload';
 import {
   type AgentMessagePublishSealedPayload,
@@ -30,7 +32,6 @@ import {
   type OutboundRefusalReason,
   type TaskSealing,
   createEnvelope,
-  SEALED_INLINE_MAX_PADDED_LENGTH,
   SEALED_PAYLOAD_MAX_CONTENT_LENGTH,
   sealedAgentMessageMaxContentLength,
 } from '@byok-sdk/wire';
@@ -55,7 +56,7 @@ export interface SealingKey {
   readonly scopeKey: ScopeKey;
   readonly epoch: number;
   /** This device's member signing key: it signs what the device seals. */
-  readonly sender: Parameters<typeof sealContent>[0]['sender'];
+  readonly sender: SealerParts['sender'];
   /** The member chain head this device verified. */
   readonly chainHead: { readonly seq: number; readonly hash: string };
 }
@@ -357,26 +358,13 @@ export class SealedTasks {
     const moved = sealedMovedFields(type as SealableMessageType, task.sealing.categories);
     const kept = omit(payload, moved);
     const identity = { taskId, ...pick(kept, entry.identity) } as SealedBinding['identity'];
-    const { header, ciphertext } = await sealContent({
-      scopeKey: key.scopeKey,
-      scope: { id: task.sealing.scopeId, epoch: key.epoch },
-      chainHead: key.chainHead,
-      sender: key.sender,
-      category: 'task-output',
-      binding: this.#binding(type, 'daemon-to-server', identity, task.sealing, task.agentRef),
-      plaintext: pick(payload, moved) as never,
-      maxContentLength: SEALED_PAYLOAD_MAX_CONTENT_LENGTH,
-    });
-    if (header.paddedLength <= SEALED_INLINE_MAX_PADDED_LENGTH) {
-      return createEnvelope(type, { ...kept, sealed: { ...header, ciphertext: Buffer.from(ciphertext).toString('base64url') } } as never, { taskId });
+    const content = await this.#sealer(task, key, 'task-output', type, identity)
+      .seal(pick(payload, moved) as never, SEALED_PAYLOAD_MAX_CONTENT_LENGTH);
+    // The server holds a ciphertext blob for the life of the task (§2.5), except for an inline-only type.
+    if (content.kind === 'blob' && entry.inlineOnly === true) {
+      throw new Error(`${type} of sealed task ${taskId} seals to ${content.upload.ciphertext.byteLength} bytes, over the inline maximum`);
     }
-    // Above the inline frame, the output names its ciphertext blob, which the
-    // server holds for the life of the task (§2.5), except for an inline-only type.
-    if (entry.inlineOnly === true) {
-      throw new Error(`${type} of sealed task ${taskId} seals to ${header.paddedLength} bytes, over the inline maximum`);
-    }
-    const ciphertextRef = omit(await this.#upload(ciphertext) as unknown as JsonObject, ['url']);
-    return createEnvelope(type, { ...kept, sealed: { ...header, ciphertextRef } } as never, { taskId });
+    return createEnvelope(type, { ...kept, sealed: await this.#fields(content) } as never, { taskId });
   }
 
   /**
@@ -390,19 +378,25 @@ export class SealedTasks {
     if (task === undefined || !task.sealing.categories.includes('agent-message')) throw new Error(`task ${taskId} does not seal Agent messages`);
     const key = await this.#sealingKey(task.sealing);
     if (key === undefined) throw new Error(`no sealing key for the Agent message of sealed task ${taskId}`);
-    const { header, ciphertext } = await sealContent({
+    const content = await this.#sealer(task, key, 'agent-message', 'agent.message.publish', { taskId, messageId: draft.messageId, cursor: draft.cursor })
+      .seal({ body: draft.body }, sealedAgentMessageMaxContentLength(draft.maxBytes));
+    return await this.#fields(content) as AgentMessagePublishSealedPayload['sealed'];
+  }
+
+  #sealer(task: SealedTask, key: SealingKey, category: SealedCategory, family: MessageType, identity: SealedBinding['identity']): Sealer {
+    return new Sealer({
       scopeKey: key.scopeKey,
-      scope: { id: task.sealing.scopeId, epoch: key.epoch },
+      scopeId: task.sealing.scopeId,
+      epoch: key.epoch,
       chainHead: key.chainHead,
       sender: key.sender,
-      category: 'agent-message',
-      binding: this.#binding('agent.message.publish', 'daemon-to-server', { taskId, messageId: draft.messageId, cursor: draft.cursor }, task.sealing, task.agentRef),
-      plaintext: { body: draft.body },
-      maxContentLength: sealedAgentMessageMaxContentLength(draft.maxBytes),
+      category,
+      binding: this.#binding(family, 'daemon-to-server', identity, task.sealing, task.agentRef),
     });
-    type Member = AgentMessagePublishSealedPayload['sealed'];
-    if (header.paddedLength <= SEALED_INLINE_MAX_PADDED_LENGTH) return { ...header, ciphertext: Buffer.from(ciphertext).toString('base64url') } as Member;
-    return { ...header, ciphertextRef: omit(await this.#upload(ciphertext) as unknown as JsonObject, ['url']) } as Member;
+  }
+
+  async #fields(content: SealedContent): Promise<object> {
+    return content.kind === 'inline' ? content.fields : content.upload.finish(await this.#upload(content.upload.ciphertext));
   }
 
   async #upload(ciphertext: Uint8Array): Promise<BlobRef> {
@@ -511,26 +505,26 @@ export class SealedTasks {
     binding: SealedBinding,
     sealing: TaskSealing,
   ): Promise<{ ok: true; plaintext: JsonObject } | { ok: false; code: SealedContentOpenFailure }> {
-    const { ciphertext, ciphertextRef, ...outer } = sealed as JsonObject & { ciphertext?: string; ciphertextRef?: BlobRef };
+    const { ciphertext: _inline, ciphertextRef, ...outer } = sealed as JsonObject & { ciphertext?: string; ciphertextRef?: BlobRef };
     const header = outer as unknown as SealedContentHeaderV2;
     const sender = await this.#keyring(async () => ({ key: await this.options.keyring.senderKey(header) }));
     if (sender === undefined) return { ok: false, code: 'sealed_key_unavailable' };
     // A sender this device does not accept opens nothing (E2d-e4).
     if (sender.key === undefined) return { ok: false, code: 'sealed_open_failed' };
-    let bytes: Uint8Array;
+    let downloaded: Uint8Array | undefined;
     try {
-      bytes = ciphertext !== undefined ? Buffer.from(ciphertext, 'base64url') : await this.options.blobs.download(ciphertextRef!);
+      downloaded = ciphertextRef === undefined ? undefined : await this.options.blobs.download(ciphertextRef);
     } catch {
       return { ok: false, code: 'sealed_open_failed' };
     }
-    const opened = await openSealedContent({
-      header, ciphertext: bytes, binding,
-      senderSigningPublicJwk: sender.key,
-      // Asked for only once the signature verified, so only a member's content makes the device read a key.
-      scopeKey: () => this.#keyring(() => this.options.keyring.openingKey({ id: header.scope.id, epoch: header.scope.epoch })),
-      sealing: { scopeId: sealing.scopeId, epoch: sealing.epoch },
-      maxContentLength: SEALED_PAYLOAD_MAX_CONTENT_LENGTH,
-    });
+    const checked = await new Opener({ scopeId: sealing.scopeId, minEpoch: sealing.epoch, binding })
+      .verify(sealed, { signingPublicJwk: sender.key }, downloaded);
+    if (!checked.ok) return { ok: false, code: checked.reason };
+    // Asked for only once the signature verified, so only a member's content makes the device read a key.
+    const { id, epoch } = checked.verified.header.scope;
+    const scopeKey = await this.#keyring(() => this.options.keyring.openingKey({ id, epoch }));
+    if (scopeKey === undefined) return { ok: false, code: 'sealed_key_unavailable' };
+    const opened = await checked.verified.open(scopeKey, SEALED_PAYLOAD_MAX_CONTENT_LENGTH);
     if (!opened.ok) return { ok: false, code: opened.reason };
     // The key read can move the chain view forward, so the sender is checked again.
     if (await this.#keyring(() => this.options.keyring.acceptHeader(opened.header)) !== true) return { ok: false, code: 'sealed_open_failed' };

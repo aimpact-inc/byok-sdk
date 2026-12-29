@@ -729,7 +729,15 @@ describe('R8a Dream wait/yield and R8b file-authoritative rebuild (#3349)', () =
     expect(dream3Instruction).toContain('New fact gamma; beta superseded by gamma');
     const { taskId: dream3TaskId, session: dream3Session } = await waitForClaim(dream3Key);
     await fixture!.server.tasks.cancel(dream3TaskId, 'timeout');
-    await vi.waitFor(() => expect(dream3Session.interrupted).toBe(true), { timeout: 5000 });
+    try {
+      await vi.waitFor(() => expect(dream3Session.interrupted).toBe(true), { timeout: 5000 });
+    } catch (error) {
+      // Tells a cancel that the device never got from one that it got and did not act on.
+      const { lifecycle, activeTaskCount } = fixture!.daemon.status();
+      const attempt = await fixture!.server.tasks.attempt(dream3TaskId);
+      const diag = { attempt, closed: dream3Session.closed, lifecycle, activeTaskCount };
+      throw new Error(`the cancelled dream was not interrupted: ${JSON.stringify(diag)}`, { cause: error });
+    }
     await dream3Session.close();
     await vi.waitFor(
       async () => {

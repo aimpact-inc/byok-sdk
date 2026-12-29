@@ -15,9 +15,9 @@ import {
 } from '@byok-sdk/host';
 import type { ExecutionServer } from '@byok-sdk/host/node';
 import { hash } from '@byok-sdk/kernel';
-import { ScopeKey, sealContent } from '@byok-sdk/wire/sealed-payload';
+import { ScopeKey } from '@byok-sdk/wire/sealed-payload';
 import { openHost, sealRoutineTemplate, template, type TestHost } from './test-support';
-import { sealSigner } from '../../../packages/wire/src/__tests__/support/seal-signer';
+import { sealSigner, sealParts } from '../../../packages/wire/src/__tests__/support/seal-signer';
 
 let host: TestHost | undefined;
 afterEach(async () => { vi.useRealTimers(); await host?.close(); host = undefined; });
@@ -105,7 +105,7 @@ describe('a sealed routine on the K4 core (#953)', () => {
     }
     const inline = await sealedTemplate(host.deviceId, { routineId: 'watch', definitionVersion: 1, notAfter });
     // A template above the inline limit travels by ciphertextRef, which no task holds between occurrences.
-    const large = await sealContent({ scopeKey, scope: { id: sealing.scopeId, epoch: sealing.epoch }, chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
+    const large = await sealParts({ scopeKey, scope: { id: sealing.scopeId, epoch: sealing.epoch }, chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
       sender: await sealSigner(), category: 'task-input', plaintext: { instruction: 'x'.repeat(300 * 1024) }, maxContentLength: 2 * 1024 * 1024,
       binding: routineTemplateBinding('product:host-core-test', { routineId: 'watch', definitionVersion: 1, notAfter }, agentRef, sealing.categories) });
     const byReference = { ...inline, payload: { ...inline.payload, sealed: { ...large.header, ciphertextRef: { blobId: 'blob-1',

@@ -1,9 +1,5 @@
 import { describe, expect, open, test } from "nsh/test";
-import {
-  type ClientKeyStore,
-  generatePhoneIdentityKeyRecord,
-  openPhoneIdentityKeys,
-} from "@byok-sdk/wire/direct-channel";
+import { PhoneKeys } from "@byok-sdk/wire/direct-channel";
 import { createMobileTransport, type TransportEvent } from "./client.ts";
 import {
   assertPairedOrigin,
@@ -11,10 +7,10 @@ import {
   isTransportError,
   parseSecureHostUrl,
 } from "./origin-gate.ts";
-import { loadStoredPairing } from "./pairing-store.ts";
+import { type PairingStore, loadStoredPairing } from "./pairing-store.ts";
 import { createMockHost, MOCK_HOST_URL } from "../testing/mock-host.ts";
 
-function createMemoryKeyStore(): ClientKeyStore & { readonly map: Map<string, Uint8Array> } {
+function createMemoryKeyStore(): PairingStore & { readonly map: Map<string, Uint8Array> } {
   const map = new Map<string, Uint8Array>();
   return {
     map,
@@ -133,7 +129,7 @@ describe("mobile transport boundaries, origin gate, direct-channel, and revocati
               v: 1,
               suite: "byok-direct-v1.p256.hkdf-sha256.aes-256-gcm",
               trustMode: "qr-pinned",
-              hostKeyId: mockHost.hostKeys.hostKeyId,
+              hostKeyId: mockHost.hostKeys.identity.id,
               ciphertext: "AAAA",
               hostConfirmSig: "A".repeat(86),
             },
@@ -149,7 +145,7 @@ describe("mobile transport boundaries, origin gate, direct-channel, and revocati
     const qr = await mockHost.qrPayload();
     const paired = await transport.pairWithQr(qr, "iPhone 16 Pro");
     expect(paired.hostUrl).toBe(MOCK_HOST_URL);
-    expect(paired.hostKeyId).toBe(mockHost.hostKeys.hostKeyId);
+    expect(paired.host.id).toBe(mockHost.hostKeys.identity.id);
     expect(await loadStoredPairing(store)).not.toBeNull();
 
     // Single transport refuses any origin other than the paired Host.
@@ -239,8 +235,8 @@ describe("mobile transport boundaries, origin gate, direct-channel, and revocati
     expect(await loadStoredPairing(store)).toBeNull();
 
     // Unused phone keypair sanity check so imports remain verified under Policy::harden.
-    const freshKey = await openPhoneIdentityKeys(await generatePhoneIdentityKeyRecord());
-    expect(freshKey.phoneId.length).toBe(43);
+    const freshKey = await PhoneKeys.open(await PhoneKeys.generateRecord());
+    expect(freshKey.id.length).toBe(43);
   });
 
   test("teardown rejects pending connect() promises when disconnected mid-handshake", async () => {

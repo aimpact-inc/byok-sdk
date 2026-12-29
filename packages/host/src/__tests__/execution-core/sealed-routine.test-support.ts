@@ -4,9 +4,9 @@
  * next to the plaintext `routineRef`. The Host never sees the scope key or the instruction. No product code seals a
  * routine template, so this lives with the tests; the binding stays the product's `routineTemplateBinding`.
  */
-import { type ScopeKey, sealContent } from '@byok-sdk/wire/sealed-payload';
+import { type ScopeKey } from '@byok-sdk/wire/sealed-payload';
 import { type AgentRef, type TaskSealing, SEALED_INLINE_MAX_PADDED_LENGTH } from '@byok-sdk/wire';
-import { sealSigner, type SealSigner } from '../../../../wire/src/__tests__/support/seal-signer';
+import { sealSigner, type SealSigner, sealParts } from '../../../../wire/src/__tests__/support/seal-signer';
 import { routineTemplateBinding, type RoutineRef, type SealedTaskInput } from '../../execution-core/sealed-routine';
 
 /** The plaintext limit of a sealed task input: 2 MiB of canonical JSON. */
@@ -35,7 +35,7 @@ export async function sealRoutineTemplate(input: SealRoutineTemplateInput): Prom
   // K4 runs a sealed execution only with exactly `['task-input']`, and the category list is bound into the template.
   const { categories } = input.sealing;
   if (categories.length !== 1 || categories[0] !== 'task-input') throw new Error('A routine template is sealed task input only');
-  const { header, ciphertext } = await sealContent({
+  const { header, ciphertext } = await sealParts({
     scopeKey: input.scopeKey,
     scope: { id: input.sealing.scopeId, epoch: input.sealing.epoch },
     chainHead: input.chainHead,

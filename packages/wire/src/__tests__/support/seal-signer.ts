@@ -2,12 +2,15 @@
 import { readFileSync } from 'node:fs';
 
 import { hpkeSealBase } from '@byok-sdk/wire/crypto';
-import { type ScopeKey, type ScopeKeyPackage, deriveMemberId, openScopeKeyPackage } from '@byok-sdk/wire/sealed-payload';
+import { Opener, type ScopeKey, type ScopeKeyPackage, Sealer, type SealerParts, deriveMemberId, openScopeKeyPackage } from '@byok-sdk/wire/sealed-payload';
 
 import { canonicalizeJsonBytes } from '../../attestation';
-import type { sealContent } from '../../sealed-payload/sealed-content';
+import { contentParts } from './content-parts';
 
-export type SealSigner = Parameters<typeof sealContent>[0]['sender'];
+export type { ContentParts } from './content-parts';
+export const { sealParts, openParts } = contentParts<ScopeKey>({ Sealer, Opener });
+
+export type SealSigner = SealerParts['sender'];
 
 /** A fresh member signing key. */
 export async function sealSigner(): Promise<SealSigner> {

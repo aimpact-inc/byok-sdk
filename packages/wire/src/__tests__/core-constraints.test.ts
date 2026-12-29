@@ -215,9 +215,11 @@ describe('public API surface', () => {
     expect(Object.keys(subpath).sort()).toEqual([
       'MemberChain',
       'MemberKeys',
+      'Opener',
       'PairingVerification',
       'ScopeKey',
       'SealedContentHeaderV2Schema',
+      'Sealer',
       'beginMemberKemRotation',
       'deriveMemberId',
       'finishMemberKemRotation',
@@ -225,9 +227,7 @@ describe('public API surface', () => {
       'memberApprovalCode',
       'openMemberKeyRecord',
       'openScopeKeyPackage',
-      'openSealedContent',
       'parseMemberBundle',
-      'sealContent',
     ]);
     for (const name of Object.keys(subpath)) expect(Object.keys(publicApi)).not.toContain(name);
   });
@@ -236,54 +236,23 @@ describe('public API surface', () => {
     const subpath = await import('../direct-channel/index');
     expect(Object.keys(subpath).sort()).toEqual([
       'DEFAULT_MAX_FRAMES_PER_KEY',
-      'DIRECT_CHANNEL_AEAD_TAG_BYTES',
-      'DIRECT_CHANNEL_ECDSA_SIGNATURE_BYTES',
-      'DIRECT_CHANNEL_FRAME_HEADER_BYTES',
-      'DIRECT_CHANNEL_ID_BYTES',
-      'DIRECT_CHANNEL_NONCE_BYTES',
-      'DIRECT_CHANNEL_P256_PUBLIC_KEY_BYTES',
-      'DIRECT_CHANNEL_PAIRING_SECRET_BYTES',
-      'DIRECT_CHANNEL_PROTOCOL_MAX_FRAMES_PER_KEY',
-      'DIRECT_CHANNEL_SESSION_ID_BYTES',
-      'DIRECT_CHANNEL_SUITE',
-      'DIRECT_CHANNEL_TRUST_MODES',
-      'DIRECT_CHANNEL_VERSION',
       'DirectChannelError',
+      'HostIdentity',
+      'HostKeys',
+      'HostSession',
       'MAX_CHALLENGE_AGE_MS',
       'MAX_CLOCK_SKEW_MS',
       'MAX_PLAINTEXT_BYTES',
       'MAX_WIRE_FRAME_BYTES',
-      'createClientDirectChannelSession',
-      'createHostDirectChannelSession',
-      'createPairingRequest',
-      'createQrPinnedPeerTrustVerifier',
-      'decodeQrPairingPayload',
-      'deriveFrameNonce',
-      'deriveHostKeyId',
-      'deriveHostKeyIdBytes',
-      'derivePhoneId',
-      'derivePhoneIdBytes',
-      'deriveQrPinnedTrustContextBytes',
-      'encodeQrPairingPayload',
-      'extractClaimedPhoneId',
-      'generateHostStaticKeyRecord',
-      'generatePairingSecret',
-      'generatePhoneIdentityKeyRecord',
+      'PairedHost',
+      'PairingSecret',
+      'PendingPairing',
+      'PhoneKeys',
+      'PhoneSession',
+      'QrPayload',
+      'Redemption',
       'isDirectChannelError',
-      'loadPairedHostFromStore',
-      'loadPhoneIdentityFromStore',
-      'openHostStaticKeys',
-      'openPhoneIdentityKeys',
-      'p256BytesToPublicJwk',
-      'p256PublicJwkToBytes',
-      'parseHandshakeMessage',
-      'parsePairedHostRecord',
-      'redeemPairingRequest',
-      'savePairedHostToStore',
-      'savePhoneIdentityToStore',
-      'validateP256PublicKey',
-      'verifyPairingConfirmation',
-      'verifyRevocationNotice',
+      'redeem',
     ]);
     for (const name of Object.keys(subpath)) expect(Object.keys(publicApi)).not.toContain(name);
     const dcFiles = SHIPPED_SOURCES.filter((file) => file.path.startsWith('direct-channel/'));
@@ -391,12 +360,11 @@ const PORT_SOURCE_FILES: Readonly<Record<string, string>> = {
 };
 
 /**
- * Member/direct-channel custody ports belong to the device, and
+ * Member custody ports belong to the device, and
  * `ExtensionRowStore` / `RunStore` belong to the unified row-based execution store.
  */
 const MEMBER_CUSTODY_PORTS: ReadonlySet<string> = new Set([
   'MemberKeyStore',
-  'ClientKeyStore',
   'ExtensionRowStore',
   'RunStore',
 ]);

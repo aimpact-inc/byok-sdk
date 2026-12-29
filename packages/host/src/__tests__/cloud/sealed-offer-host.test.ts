@@ -11,7 +11,6 @@
  * Every blob here goes through the device blob routes. No store is mocked.
  */
 import type { ContentHash } from '@byok-sdk/kernel';
-import { sealContent } from '@byok-sdk/wire/sealed-payload';
 import { decodeEnvelope, requiredReceiverCapabilities } from '@byok-sdk/wire';
 import { describe, expect, it } from 'vitest';
 import { TEST_HARNESSES, TENANT_A, TENANT_B, TEST_AGENT_REF, createHarness, type CloudHarness, type PairedDevice } from './support/harness';
@@ -25,7 +24,7 @@ import {
   uploadCiphertext,
   type CiphertextRef,
 } from './support/sealed';
-import { corpusScopeKey, sealSigner } from '../../../../wire/src/__tests__/support/seal-signer';
+import { corpusScopeKey, sealSigner, sealParts } from '../../../../wire/src/__tests__/support/seal-signer';
 
 const SIGNER = await sealSigner();
 
@@ -56,7 +55,7 @@ async function sealedDevice(): Promise<{ harness: CloudHarness; device: PairedDe
 
 /** The sealed instruction. `sealInput` binds no Agent; an Agent offer's instruction binds the offer's Agent. */
 function seal(device: PairedDevice, instruction: string) {
-  return sealContent({
+  return sealParts({
     scopeKey: SCOPE_KEY,
     scope: { id: SEALING.scopeId, epoch: SEALING.epoch },
     chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },

@@ -32,22 +32,24 @@ import {
   SEALED_CATEGORIES,
   decodeSealedFrame,
   encodeSealedFrame,
-  openSealedContent,
+  Opener,
+  Sealer,
   sealContentWithRandomness,
   sealedContentAad,
   sealedContentMac,
   sealedPaddedLength,
-  type OpenSealedContentInput,
   type SealedBinding,
   type SealedCategory,
   type SealedContentHeaderV2,
   type SealedContentOpenFailure,
-  type SealedScopePolicy,
 } from '../../sealed-payload/sealed-content';
 import { openSealedBlob, sealBlobWithRandomness, sealedBlobAad, type OpenSealedBlobInput, type SealedBlobParamsV1 } from '../../sealed-payload/sealed-blob';
 import { canonicalizeSealedJson } from '../../sealed-payload/sealed-json';
 import { decodeBase64Url, encodeBase64Url } from '../../sealed-provider-secret';
 import type { WebCryptoKey } from '../../webcrypto';
+import { contentParts, type OpenInput } from './content-parts';
+
+const { openParts } = contentParts<ScopeKey>({ Sealer, Opener });
 
 /** One P-256 key pair as unpadded base64url JWK members. */
 export interface VectorKeyPair {
@@ -78,7 +80,7 @@ export interface SealedVector {
   readonly category: SealedCategory;
   readonly binding: SealedBinding;
   /** The task's `sealing` scope the receiver opens under. */
-  readonly sealing: SealedScopePolicy;
+  readonly sealing: OpenInput<ScopeKey>['sealing'];
   readonly plaintext?: JsonObject;
   readonly plaintextFill?: PlaintextFill;
   readonly maxContentLength: number;
@@ -120,7 +122,7 @@ export interface CraftedOpenVector {
   readonly defect: 'content-mac' | 'padding-byte' | 'padded-length' | 'length-overflow' | 'non-canonical-json';
   readonly header: SealedContentHeaderV2;
   readonly binding: SealedBinding;
-  readonly sealing: SealedScopePolicy;
+  readonly sealing: OpenInput<ScopeKey>['sealing'];
   readonly ciphertext: string;
   readonly maxContentLength: number;
   readonly expect: SealedContentOpenFailure;
@@ -136,7 +138,7 @@ export interface PolicyOpenVector {
   readonly defect: 'key-id' | 'category-not-sealed' | 'scope-id' | 'epoch-below' | 'categories-order' | 'not-after-format';
   readonly header: SealedContentHeaderV2;
   readonly binding: SealedBinding;
-  readonly sealing: SealedScopePolicy;
+  readonly sealing: OpenInput<ScopeKey>['sealing'];
   readonly ciphertext: string;
   readonly maxContentLength: number;
   readonly expect: SealedContentOpenFailure;
@@ -305,7 +307,7 @@ interface Rejection {
   readonly label: string;
   readonly header?: unknown;
   readonly binding?: SealedBinding;
-  readonly sealing?: SealedScopePolicy;
+  readonly sealing?: OpenInput<ScopeKey>['sealing'];
   readonly ciphertext?: Uint8Array;
   readonly scopeKey?: ScopeKey;
   readonly maxContentLength?: number;
@@ -406,8 +408,8 @@ function bindingRejections(category: SealedCategory, binding: SealedBinding): Re
   return rejections;
 }
 
-function sealingRejections(sealing: SealedScopePolicy): Rejection[] {
-  const policy = (label: string, value: unknown): Rejection => ({ label: `sealing ${label}`, sealing: value as SealedScopePolicy, expect: 'sealing_policy_mismatch' });
+function sealingRejections(sealing: OpenInput<ScopeKey>['sealing']): Rejection[] {
+  const policy = (label: string, value: unknown): Rejection => ({ label: `sealing ${label}`, sealing: value as OpenInput<ScopeKey>['sealing'], expect: 'sealing_policy_mismatch' });
   return [
     policy('scope id', { ...sealing, scopeId: changed(sealing.scopeId) }),
     policy('epoch above the header', { ...sealing, epoch: sealing.epoch + 1 }),
@@ -430,8 +432,8 @@ function ciphertextRejections(ciphertext: Uint8Array, otherKey: ScopeKey, conten
   ];
 }
 
-async function expectOpenFailure(label: string, input: OpenSealedContentInput, expected: SealedContentOpenFailure): Promise<void> {
-  const result = await openSealedContent(input);
+async function expectOpenFailure(label: string, input: OpenInput<ScopeKey>, expected: SealedContentOpenFailure): Promise<void> {
+  const result = await openParts(input);
   if (result.ok || result.reason !== expected) {
     throw new Error(`${label}: expected ${expected}, got ${result.ok ? 'ok' : result.reason}`);
   }
@@ -484,7 +486,7 @@ async function keyNotAskedFor(): Promise<never> {
 }
 
 /** The header of `input` signed by `signer`, or `undefined` when the header or the binding has no valid form. */
-async function resigned(input: OpenSealedContentInput, signer: VectorMember): Promise<SealedContentHeaderV2 | undefined> {
+async function resigned(input: OpenInput<ScopeKey>, signer: VectorMember): Promise<SealedContentHeaderV2 | undefined> {
   const header = input.header as SealedContentHeaderV2;
   try {
     return { ...header, sig: await signVectorContent(signer.signing, header, input.binding, input.ciphertext) };
@@ -494,10 +496,10 @@ async function resigned(input: OpenSealedContentInput, signer: VectorMember): Pr
 }
 
 /** Everything but the signature or the sender's key is in order. */
-async function checkSignature(label: string, base: OpenSealedContentInput, vector: SealedVector, sender: VectorMember, other: VectorMember): Promise<number> {
+async function checkSignature(label: string, base: OpenInput<ScopeKey>, vector: SealedVector, sender: VectorMember, other: VectorMember): Promise<number> {
   const sign = (signer: VectorMember, domain?: string) => signVectorContent(signer.signing, vector.header, vector.binding, base.ciphertext, domain);
   const flipped = encodeBase64Url(flipByte(decodeBase64Url(vector.header.sig, 'sig'), 63));
-  const cases: readonly (readonly [string, Partial<OpenSealedContentInput>])[] = [
+  const cases: readonly (readonly [string, Partial<OpenInput<ScopeKey>>])[] = [
     ['signature byte', { header: { ...vector.header, sig: flipped } }],
     ['signature of another member', { header: { ...vector.header, sig: await sign(other) } }],
     ['signature without the domain', { header: { ...vector.header, sig: await sign(sender, '') } }],
@@ -518,14 +520,15 @@ async function checkSealed(vectors: SealedPayloadVectors, contents: SealedConten
     const sealed = await sealContentWithRandomness(
       {
         scopeKey,
-        scope: vector.scope,
+        scopeId: vector.scope.id,
+        epoch: vector.scope.epoch,
         chainHead: vector.chainHead,
         sender: { signingPublicJwk: publicJwk(sender.signing), signingPrivateKey: await importVectorPrivateKey(sender.signing, 'sign') },
         category: vector.category,
         binding: vector.binding,
-        plaintext,
-        maxContentLength: vector.maxContentLength,
       },
+      plaintext,
+      vector.maxContentLength,
       { salt: fromHex(vector.salt), nonce: fromHex(vector.nonce) },
     );
     // WebCrypto draws a random ECDSA nonce, so only the signature differs from the vector.
@@ -543,7 +546,7 @@ async function checkSealed(vectors: SealedPayloadVectors, contents: SealedConten
       vector.header.contentMac,
     );
 
-    const base: OpenSealedContentInput = {
+    const base: OpenInput<ScopeKey> = {
       header: vector.header,
       ciphertext: sealed.ciphertext,
       senderSigningPublicJwk: publicJwk(sender.signing),
@@ -552,11 +555,11 @@ async function checkSealed(vectors: SealedPayloadVectors, contents: SealedConten
       sealing: vector.sealing,
       maxContentLength: vector.maxContentLength,
     };
-    const opened = await openSealedContent(base);
+    const opened = await openParts(base);
     if (!opened.ok) throw new Error(`${label}: open failed with ${opened.reason}`);
     expectEqual(`${label} plaintext`, opened.plaintext, plaintext);
     expectEqual(`${label} verified header`, opened.header, vector.header);
-    const resealed = await openSealedContent({ ...base, header: sealed.header });
+    const resealed = await openParts({ ...base, header: sealed.header });
     if (!resealed.ok) throw new Error(`${label}: a fresh signature does not verify`);
 
     const other = vectors.members.find((candidate) => candidate.memberId !== vector.sender)!;
@@ -569,7 +572,7 @@ async function checkSealed(vectors: SealedPayloadVectors, contents: SealedConten
       ...ciphertextRejections(sealed.ciphertext, otherScopeKey(vectors), contentLength),
     ]) {
       const { scopeKey: otherKey } = rejection;
-      const input: OpenSealedContentInput = {
+      const input: OpenInput<ScopeKey> = {
         ...base,
         header: 'header' in rejection ? rejection.header : base.header,
         ciphertext: rejection.ciphertext ?? base.ciphertext,

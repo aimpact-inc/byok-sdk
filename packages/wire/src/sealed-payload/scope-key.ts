@@ -74,7 +74,7 @@ let fromBytes: (bytes: Uint8Array) => ScopeKey;
 /**
  * The key of one scope epoch. The value prints nothing and has no JSON form.
  * Its owner calls {@link ScopeKey.wipe} at the end: a wiped value throws, and
- * so does a call that is still running then, so nothing is sealed or opened
+ * so does a call that still reads the key then, so nothing is sealed or opened
  * with a key of zeros. {@link ScopeKey.copy} gives work in flight a key of its
  * own.
  */

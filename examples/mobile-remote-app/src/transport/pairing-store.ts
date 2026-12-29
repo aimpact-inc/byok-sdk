@@ -1,21 +1,26 @@
 import {
-  type ClientKeyStore,
-  type PairedHostRecord,
-  type PhoneIdentityKeyRecord,
-  type PhoneIdentityKeys,
-  loadPairedHostFromStore,
-  loadPhoneIdentityFromStore,
-  savePairedHostToStore,
-  savePhoneIdentityToStore,
+  PairedHost,
+  type PhoneKeyRecord,
+  PhoneKeys,
 } from "@byok-sdk/wire/direct-channel";
 import { TransportError } from "./origin-gate.ts";
 
 export const PAIRED_HOST_STORAGE_KEY = "paired-host-v1";
 export const PHONE_IDENTITY_STORAGE_KEY = "phone-identity-v1";
 
+/** Device-owned storage of opaque blobs, such as the Keychain. */
+export interface PairingStore {
+  /** Resolves to null when the key is absent. */
+  get(key: string): Promise<Uint8Array | null>;
+  /** Replaces any previous blob at this key. */
+  set(key: string, value: Uint8Array): Promise<void>;
+  /** Resolves to true when an entry was removed, or false when it was absent. */
+  delete(key: string): Promise<boolean>;
+}
+
 export interface StoredPairing {
-  readonly pairedHost: PairedHostRecord;
-  readonly phoneKeys: PhoneIdentityKeys;
+  readonly pairedHost: PairedHost;
+  readonly phoneKeys: PhoneKeys;
 }
 
 /**
@@ -23,34 +28,46 @@ export interface StoredPairing {
  * Returns `null` when unpaired. Throws `TransportError("pairing_corrupted")` if the stored
  * records are damaged or mismatched.
  */
-export async function loadStoredPairing(store: ClientKeyStore): Promise<StoredPairing | null> {
-  const [pairedHost, phoneKeys] = await Promise.all([
-    loadPairedHostFromStore(store, PAIRED_HOST_STORAGE_KEY),
-    loadPhoneIdentityFromStore(store, PHONE_IDENTITY_STORAGE_KEY),
+export async function loadStoredPairing(store: PairingStore): Promise<StoredPairing | null> {
+  const [hostBytes, identityBytes] = await Promise.all([
+    store.get(PAIRED_HOST_STORAGE_KEY),
+    store.get(PHONE_IDENTITY_STORAGE_KEY),
   ]);
-  if (pairedHost === null && phoneKeys === null) return null;
-  if (pairedHost === null || phoneKeys === null) {
+  if (hostBytes === null && identityBytes === null) return null;
+  if (hostBytes === null || identityBytes === null) {
     throw new TransportError("pairing_corrupted", "Stored pairing is incomplete");
   }
-  if (pairedHost.phoneId !== phoneKeys.phoneId) {
+  const pairedHost = await PairedHost.decode(hostBytes);
+  const phoneKeys = await PhoneKeys.open(parseIdentity(identityBytes));
+  if (pairedHost.phoneId !== phoneKeys.id) {
     throw new TransportError("pairing_corrupted", "Stored pairing phoneId mismatch");
   }
   return { pairedHost, phoneKeys };
 }
 
+/** The error of `JSON.parse` can quote its input, which is a private key here, so it goes no further. */
+function parseIdentity(bytes: Uint8Array): unknown {
+  try {
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    throw new TransportError("pairing_corrupted", "Stored phone key is not valid JSON");
+  }
+}
+
 /**
- * Persists a newly paired Host and fresh phone identity AFTER `verifyPairingConfirmation`
+ * Persists a newly paired Host and fresh phone identity AFTER `PendingPairing.finish`
  * succeeds (ADR-0079 D3 post-commit persistence invariant). Rolls back the identity entry if
  * writing the paired Host record fails.
  */
 export async function saveVerifiedPairing(
-  store: ClientKeyStore,
-  phoneKeyRecord: PhoneIdentityKeyRecord,
-  pairedHost: PairedHostRecord,
+  store: PairingStore,
+  phoneKeyRecord: PhoneKeyRecord,
+  pairedHost: PairedHost,
 ): Promise<StoredPairing> {
-  const phoneKeys = await savePhoneIdentityToStore(store, PHONE_IDENTITY_STORAGE_KEY, phoneKeyRecord);
+  const phoneKeys = await PhoneKeys.open(phoneKeyRecord);
+  await store.set(PHONE_IDENTITY_STORAGE_KEY, new TextEncoder().encode(JSON.stringify(phoneKeyRecord)));
   try {
-    await savePairedHostToStore(store, PAIRED_HOST_STORAGE_KEY, pairedHost);
+    await store.set(PAIRED_HOST_STORAGE_KEY, pairedHost.encode());
   } catch (error) {
     await store.delete(PHONE_IDENTITY_STORAGE_KEY).catch(() => {});
     throw error;
@@ -63,7 +80,7 @@ export async function saveVerifiedPairing(
  * MUST be called ONLY on a Host-authenticated `revocation_notice` or explicit user Unpair
  * (ADR-0079 D3 forget rule).
  */
-export async function forgetStoredPairing(store: ClientKeyStore): Promise<void> {
+export async function forgetStoredPairing(store: PairingStore): Promise<void> {
   await Promise.all([
     store.delete(PAIRED_HOST_STORAGE_KEY),
     store.delete(PHONE_IDENTITY_STORAGE_KEY),
