@@ -1232,8 +1232,9 @@ jobs:
 
       # #738: writeHomeFile on NTFS. A child process is killed at five points
       # of a three-file projection apply; each file must keep its old or new bytes.
-      - name: Run Agent-home file write crash tests on Windows
-        run: bun run --filter @byok-sdk/device test -- src/__tests__/agent-home-write-file.test.ts
+      # The persona consumer writes AGENTS.md through the same function.
+      - name: Run Agent-home file write and persona tests on Windows
+        run: bun run --filter @byok-sdk/device test -- src/__tests__/agent-home-write-file.test.ts src/__tests__/persona.test.ts
 
       # #1423: the file-scope guard, policy, launch, discovery and real Pi scoped tools on
       # NTFS (8.3 names on C:, a second volume on D:, junctions, mountvol).

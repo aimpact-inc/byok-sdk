@@ -335,7 +335,7 @@ export const familyOwners = Object.freeze({
     // #1165: service enrollment's handover on a named-pipe control endpoint.
     /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/daemon\/(?:control-server|create-daemon\/(?:control-methods|lifecycle|start-run|start))\.ts$/,
     // #738: the Agent-home file write crash test, its child process and the code it qualifies.
-    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:agent-home\.ts|__tests__\/(?:fixtures\/)?agent-home-write-file[^/]*)$/,
+    /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:agent-home\.ts|persona\.ts|__tests__\/(?:persona\.test\.ts|(?:fixtures\/)?agent-home-write-file[^/]*))$/,
     // #1423: the file-scope guard on win32, the code it qualifies and the suites the job runs.
     /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/(?:file-scope-[^/]+\.ts|tool-authorization\.ts|daemon\/task-runner\/file-scope-admission\.ts)$/,
     /^packages\/(?:cli|device|kernel|platform|runtime|worker)\/src\/__tests__\/(?:file-scope-(?:guard|policy|launch|tool-approval|discovery-tools)|pi-scoped-file-tools)\.test\.ts$/,
