@@ -2272,6 +2272,7 @@ export interface TurnEnd {
     readonly ending: Ending;
     readonly claimed: boolean;
     readonly refused: readonly Denied[];
+    readonly memoryChanged: readonly string[];
 }
 export type Ending =
 {

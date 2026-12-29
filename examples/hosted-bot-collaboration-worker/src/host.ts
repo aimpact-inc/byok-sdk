@@ -88,7 +88,8 @@ export class Host {
 
   /**
    * Makes the Bots of a scope as its row describes them, and tries again what they could not start. Repeating it is
-   * harmless. Call it after the row changed and after a device connected, because no row of the SDK tells of either.
+   * harmless. Call it after the row changed and after a device connected, because no row of the SDK tells of either. When
+   * the call after a connection is lost, the next alarm starts what is blocked, see {@link work}.
    */
   async setUp(tenant: TenantId): Promise<void> {
     const scope = await this.scopes.get(tenant);
@@ -168,7 +169,11 @@ export class Host {
     await attempt(async () => {
       for (const tenant of await this.scopes.tenants()) {
         await attempt(async () => {
-          for (const { id } of (await this.scopes.get(tenant))?.config.bots ?? []) await this.turns.retry(tenant, botId(id), now());
+          for (const { id } of (await this.scopes.get(tenant))?.config.bots ?? []) {
+            const bot = botId(id);
+            const [blocked] = await this.turns.bots.find(tenant, { kind: 'blocked', bot }, null, 1);
+            if (blocked) await this.turns.retry(tenant, bot, now());
+          }
         });
       }
     });
