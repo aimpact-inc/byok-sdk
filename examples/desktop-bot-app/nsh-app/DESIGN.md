@@ -1159,6 +1159,11 @@ owner says yes, so it shows everything that will run, in words, and nothing the 
   run) and the stop reason in words (the page left the allowed sites, an element it had not seen, the page changed since
   the Bot looked, the run took too long, stopped by you). An unknown outcome says that some steps may have run. "Show in
   Preview" opens the right panel's Preview on this thread's operations.
+- **Why it failed, where to look.** The state line of a failed card is one plain sentence: what happened and, where there is
+  something to do, what to do. The Host gives a code (`CardFailureCode`); codes that mean the same for the owner share one
+  text, and an unknown code reads "Failed: nothing ran". The code and the English text of the Host never show. A card with
+  an unknown end has a second line that says where to look: Settings › Connections, Settings › Tools, the list of Bots, or
+  the folder of the file.
 - **Thread status** (§24's reasons): a card waiting on the owner reads "Confirm an operation"; a running one reads
   "Running: browser on example.com", "Running: Notes", "Running: watch change" (ADR-058 D3), and "Waiting for the browser"
   while another card of the same session runs first (D6).

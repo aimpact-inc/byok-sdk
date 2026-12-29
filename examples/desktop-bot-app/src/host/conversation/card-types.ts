@@ -2,7 +2,8 @@
  * What the window shows of a card and of a tool that asks for permission. Only types, because the window imports this
  * file; `cards.ts` makes them from the rows of a card.
  */
-import type { MobileRemoteProvider, RemoteSetupOperation } from '../connect/remote-onboarding-guidance.ts';
+import type { NotRun } from '@byok-sdk/bot-collaboration/next/rules';
+import type { MobileRemoteProvider, RemoteOnboardingErrorCode, RemoteSetupOperation } from '../connect/remote-onboarding-guidance.ts';
 
 /** Whether the owner can take back what he allows. `unknown`: the Host cannot tell, for example for a tool of a runtime. */
 export type Undoability = 'undoable' | 'not-undoable' | 'unknown';
@@ -28,6 +29,31 @@ export type CardConfirmer = 'owner' | 'rule';
  * - `start_timeout`: it was handed out, and nobody took it over in time.
  */
 export type CardRunEnd = 'deadline' | 'cancelled' | 'restart' | 'start_timeout';
+
+/**
+ * What stands in front of the text of a failed card, as `code: sentence`. An action that gives a new code adds it here, and
+ * then the window has to have words for it.
+ */
+export type CardFailureCode =
+  | Exclude<NotRun, 'cancelled'>
+  | 'card_gone' | 'cancelled'
+  // Watches and the key of a data source.
+  | 'watch_limit' | 'watch_test_failed' | 'watch_push_fanout_limit' | 'watch_not_connected' | 'watch_not_enabled'
+  | 'watch_upgrade_needed' | 'watch_unreachable' | 'watch_secret_missing' | 'watch_not_found' | 'watch_source_unknown'
+  | 'watch_state' | 'watch_config_invalid' | 'watch_params_invalid' | 'watch_every_invalid' | 'watch_window_invalid'
+  | 'watch_unchanged' | 'watch_failed' | 'watch_cancelled'
+  | 'cloudflare_unauthorized' | 'cloudflare_cli_missing' | 'cloudflare_cli_installing' | 'cloudflare_cli_unavailable'
+  // A new Bot.
+  | 'mcp_toolset_model_unsupported' | 'skill_model_unsupported' | 'skill_not_verified' | 'mcp_toolset_server_name_collision'
+  | 'invalid_params' | 'store_conflict' | 'create_bot_failed'
+  // A plugin.
+  | 'plugin_changed' | 'plugin_gone' | 'in_use' | 'folder_out_of_scope' | 'resource_worktree_refused' | 'wrong_file_kind'
+  | 'unreadable' | 'install_plugin_failed'
+  // Phone access.
+  | RemoteOnboardingErrorCode
+  | 'remote_enabled' | 'remote_ready' | 'remote_not_ready' | 'mobile_unavailable' | 'mobile_revocation_damaged'
+  // A report on the computer of the owner.
+  | 'report_revision_changed' | 'report_not_found' | 'correlation_mismatch' | 'invalid_output_dir' | 'local_save_failed';
 
 /** The watch types of a card stand here again, so that the window needs nothing of `@byok-sdk/watch-worker`. */
 export type WatchCardAction = 'watch_create' | 'watch_update' | 'watch_pause' | 'watch_resume' | 'watch_remove';
@@ -199,7 +225,7 @@ export interface CardItem {
   readonly decidedAt?: number;
   /** When the Host stops waiting for a started card, epoch ms. */
   readonly deadlineAt?: number;
-  /** Why a card failed, as the action wrote it (English, for Technical details). */
+  /** Why a card failed: a {@link CardFailureCode}, `: ` and an English sentence. The window shows its own words for the code. */
   readonly error?: string;
   /** Why a started card's outcome is unknown. */
   readonly runEnd?: CardRunEnd;
