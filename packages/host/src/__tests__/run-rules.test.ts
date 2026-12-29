@@ -23,7 +23,7 @@ import {
 import { DEFAULT_RUN_RETRY, MAX_RUN_TIME, MIN_RUN_KEEP_MS } from '@byok-sdk/kernel/run';
 
 runRunRulesConformance(
-  'server execution-core run-decide',
+  'kernel',
   {
     submit: submitRun,
     decide: decideRun,

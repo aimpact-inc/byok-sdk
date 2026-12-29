@@ -1,27 +1,9 @@
-import type { Server as HttpServer } from 'node:http';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { attemptId } from '@byok-sdk/kernel';
 import { createEnvelope } from '@byok-sdk/wire';
-import { createByokServer, type ByokServer, type ByokServerEvent } from '../server';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RateLimiter } from '../../../store/src/rate-limiter.js';
-import {
-  connectFakeDaemonLongPoll,
-  startServer,
-  stopServer,
-  waitForServerEvent,
-  waitForTaskEvent,
-  type FakeLongPollDaemon,
-  TEST_AGENT_DISPATCH,
-  TEST_AGENT_REF,
-  TEST_CLAIMED_EXECUTOR,
-} from './test-support';
-
-const PRODUCT_ID = 'acme';
-/** Short injected hold so a long-poll in these tests never waits out the real ~50s default. */
-const SHORT_HOLD_MS = 150;
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
+import { type PairedDevice, claimOf } from './cloud/support/harness';
+import { closeHosts, connect, openHost, pair, send, submit } from './embedded-support';
 
 /**
  * `RateLimiter.buckets` is a private implementation detail (TS `private` is
@@ -33,237 +15,95 @@ function bucketsMap(limiter: RateLimiter): Map<string, { tokens: number; lastRef
   return (limiter as unknown as { buckets: Map<string, { tokens: number; lastRefillMs: number }> }).buckets;
 }
 
-/**
- * Collect every `device.rate_limited` event published up to (and including)
- * the point at which `barrierTaskId`'s `task.created` appears on the cross-task
- * feed.
- *
- * The barrier is a real, uniquely-identifiable server event rather than a
- * sleep: `AsyncEventQueue.subscribe()` (`event-queue.ts`) always replays from
- * the start of the retained buffer, and every rate-limit refusal is published
- * synchronously inside the `POST /byok/messages` request that caused it, so a
- * `dispatch()` awaited AFTER those requests have returned publishes a
- * `task.created` that is strictly later than all of them.
- */
-async function rateLimitedEventsUpTo(byok: ByokServer, barrierTaskId: string): Promise<ByokServerEvent[]> {
-  const seen: ByokServerEvent[] = [];
-  for await (const event of byok.events.subscribe()) {
-    if (event.kind === 'device.rate_limited') seen.push(event);
-    if (event.kind === 'task.created' && event.taskId === barrierTaskId) return seen;
-  }
-  throw new Error('server event stream ended before the barrier task was seen');
-}
+/** A claim of work that the Host does not know: it costs one token, and changes nothing. */
+const flood = (device: PairedDevice) => claimOf(device, 'no-such-task');
 
-/** Offered -> Claimed -> Running over the long-poll send path. */
-async function claimAndStart(daemon: FakeLongPollDaemon, taskId: string): Promise<void> {
-  await daemon.send(createEnvelope('task.claim', { executor: TEST_CLAIMED_EXECUTOR, agentRef: TEST_AGENT_REF, deviceId: daemon.deviceId }, { taskId }));
-  await daemon.send(createEnvelope('task.started', {}, { taskId }));
-}
+afterEach(async () => {
+  await closeHosts();
+  vi.useRealTimers();
+});
 
-/**
- * M4 Phase 4 (part A): the per-device token bucket (`rate-limiter.ts`),
- * composed into the cloud kernel as its `InboundRateLimiter`: debited at step
- * 0 of the one inbound gate every `POST /byok/messages` envelope passes
- * through, and once per other authenticated device route request (the
- * fixture's presence publish and every `GET /byok/events` included). Every test picks a small,
- * fast-refilling `rateLimit` config so the relevant behavior is deterministic
- * well within normal CI scheduling jitter — see each test's own comment for
- * the specific margin reasoning.
- */
-describe('M4 Phase 4: per-device inbound rate limiting (part A)', () => {
-  let server: HttpServer | undefined;
-  let byok: ByokServer | undefined;
-
-  afterEach(async () => {
-    await byok?.close();
-    byok = undefined;
-    if (server) await stopServer(server);
-    server = undefined;
-  });
-
-  async function start(rateLimit: { messagesPerSecond?: number; burst?: number }): Promise<{
-    byok: ByokServer;
-    baseUrl: string;
-  }> {
-    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS, rateLimit });
-    byok = instance;
-    const started = await startServer(instance);
-    server = started.server;
-    return { byok: instance, baseUrl: started.baseUrl };
+describe('the rate limit of a device', () => {
+  /** The faked clock stands still, so only the test gives tokens back. */
+  async function open(rateLimit: { messagesPerSecond: number; burst: number }) {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const episodes: unknown[] = [];
+    const host = await openHost({ rateLimit, onRateLimited: (installation, at) => { episodes.push({ installation, at }); } });
+    const statuses = async (device: PairedDevice, count: number) => {
+      const answers = [];
+      for (let i = 0; i < count; i += 1) answers.push((await send(host, device, flood(device))).status);
+      return answers;
+    };
+    return { host, episodes, statuses, pass: (ms: number) => vi.setSystemTime(Date.now() + ms) };
   }
 
-  it('sustained-rate traffic (comfortably at/under the configured rate) is never rate-limited and never drops the device', async () => {
-    // messagesPerSecond=1000 means ~1 token/ms; a 5ms real sleep between
-    // sends regenerates ~5 tokens against only 1 consumed, so the bucket
-    // only grows (capped at burst) regardless of CI scheduling jitter —
-    // slower-than-expected wall-clock time only ever means MORE refill,
-    // never less, so this can't flake toward a false rate-limit trip.
-    const started = await start({ messagesPerSecond: 1000, burst: 10 });
-    const daemon = await connectFakeDaemonLongPoll(started.baseUrl, started.byok, { productId: PRODUCT_ID });
-
-    const handle = await started.byok.dispatch({ ...TEST_AGENT_DISPATCH, deviceId: daemon.deviceId, instruction: 'sustained rate' });
-    await claimAndStart(daemon, handle.taskId);
-
-    for (let i = 0; i < 25; i++) {
-      const res = await daemon.send(
-        createEnvelope('task.progress', { seq: i + 1, events: [{ type: 'progress', text: `tick-${i}` }] }, { taskId: handle.taskId }),
-      );
-      expect(res.status).toBe(200);
-      await sleep(5);
+  it('never stops a device that stays below the rate', async () => {
+    const { host, statuses, pass } = await open({ messagesPerSecond: 1_000, burst: 2 });
+    const device = await pair(host);
+    for (let i = 0; i < 25; i += 1) {
+      expect(await statuses(device, 1)).toEqual([200]);
+      pass(1);
     }
-    await waitForTaskEvent(handle, (e) => e.kind === 'agent' && e.event.type === 'progress' && e.event.text === 'tick-24');
-
-    expect((await started.byok.stats()).rateLimitEvents).toBe(0);
-    expect((await started.byok.machines.list()).find((m) => m.deviceId === daemon.deviceId)?.connected).toBe(true);
+    expect((await host.stats()).rateLimited).toBe(0);
   });
 
-  it('burst exceed answers 429 and emits a device.rate_limited event with deviceId + at — never a silent drop', async () => {
-    // burst=3, messagesPerSecond=5 (slow refill, 1 token/200ms): the fixture's
-    // own conn.hello and presence publish spend two and the first send below
-    // spends the last, so everything after that is deterministically
-    // rate-limited regardless of CI speed.
-    const started = await start({ messagesPerSecond: 5, burst: 3 });
-    const daemon = await connectFakeDaemonLongPoll(started.baseUrl, started.byok, { productId: PRODUCT_ID });
-
-    const handle = await started.byok.dispatch({ ...TEST_AGENT_DISPATCH, deviceId: daemon.deviceId, instruction: 'burst' });
-
-    const statuses: number[] = [];
-    for (let i = 0; i < 8; i++) {
-      const res = await daemon.send(createEnvelope('task.claim', { executor: TEST_CLAIMED_EXECUTOR, agentRef: TEST_AGENT_REF, deviceId: daemon.deviceId }, { taskId: handle.taskId }));
-      statuses.push(res.status);
-    }
-    expect(statuses).toContain(429);
-
-    const rateLimitedEvent = await waitForServerEvent(started.byok, (e) => e.kind === 'device.rate_limited');
-    expect(rateLimitedEvent).toMatchObject({ kind: 'device.rate_limited', deviceId: daemon.deviceId, at: expect.any(String) });
-
-    expect((await started.byok.stats()).rateLimitEvents).toBeGreaterThan(0);
-    // The one claim that got through before the limit tripped still landed.
-    expect((await started.byok.tasks.get(handle.taskId))?.state).toBe('Claimed');
+  it('answers 429 and does nothing, until there are tokens again', async () => {
+    const { host, pass } = await open({ messagesPerSecond: 5, burst: 2 });
+    const device = await connect(host);
+    const task = await submit(host, device, 'limited');
+    const phase = async () => (await host.runs.attempt(host.tenant, attemptId(task)))?.phase.phase;
+    const started = createEnvelope('task.started', {}, { taskId: task });
+    expect((await send(host, device, claimOf(device, task))).status).toBe(200);
+    const refused = await send(host, device, started);
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toHaveProperty('error');
+    expect(await phase()).toBe('claimed');
+    pass(200);
+    expect((await send(host, device, started)).status).toBe(200);
+    expect(await phase()).toBe('running');
   });
 
-  it('recovers once tokens refill: the device is not permanently bricked and resumes normal traffic', async () => {
-    const started = await start({ messagesPerSecond: 20, burst: 3 });
-    const daemon = await connectFakeDaemonLongPoll(started.baseUrl, started.byok, { productId: PRODUCT_ID });
-
-    const handle = await started.byok.dispatch({ ...TEST_AGENT_DISPATCH, deviceId: daemon.deviceId, instruction: 'recovers after refill' });
-    for (let i = 0; i < 6; i++) {
-      await daemon.send(createEnvelope('task.claim', { executor: TEST_CLAIMED_EXECUTOR, agentRef: TEST_AGENT_REF, deviceId: daemon.deviceId }, { taskId: handle.taskId }));
-    }
-    expect((await started.byok.tasks.get(handle.taskId))?.state).toBe('Claimed'); // the first (in-budget) claim landed
-
-    // The bucket persists across the refusal window BY DESIGN (see
-    // rate-limiter.ts's own doc comment); a real client's backoff is what
-    // naturally gives it time to refill. Bounded poll on the wire's own answer
-    // at 20/sec (50ms/token) — never a fixed sleep.
-    for (;;) {
-      const attempt = await daemon.send(createEnvelope('task.started', {}, { taskId: handle.taskId }));
-      if (attempt.status === 200) break;
-      expect(attempt.status).toBe(429);
-    }
-    await waitForTaskEvent(handle, (e) => e.kind === 'state' && e.state === 'Running');
-    expect((await started.byok.machines.list()).find((m) => m.deviceId === daemon.deviceId)?.connected).toBe(true);
+  it('counts every message of a batch, also when a batch is larger than the burst', async () => {
+    const { host, pass } = await open({ messagesPerSecond: 5, burst: 3 });
+    const device = await pair(host);
+    const batch = Array.from({ length: 6 }, () => flood(device));
+    expect((await send(host, device, ...batch)).status).toBe(200);
+    // The device owes three tokens now.
+    pass(600);
+    expect((await send(host, device, ...batch)).status).toBe(429);
+    pass(200);
+    expect((await send(host, device, ...batch)).status).toBe(200);
   });
 
-  it("long-poll device gets an HTTP 429 (not a silent 200) once its budget is exhausted, matching the transport's existing {error} response shape", async () => {
-    const started = await start({ messagesPerSecond: 5, burst: 3 });
-    // No conn.hello at all — batch admission runs before any task lookup, so
-    // a bogus taskId is enough to exercise it purely over POST /byok/messages.
-    const daemon = await connectFakeDaemonLongPoll(started.baseUrl, started.byok, {
-      productId: PRODUCT_ID,
-      announce: false,
-    });
-
-    const envelopes = Array.from({ length: 6 }, () =>
-      createEnvelope('task.claim', { executor: TEST_CLAIMED_EXECUTOR, agentRef: TEST_AGENT_REF, deviceId: 'unused' }, { taskId: 'task_bogus' }),
-    );
-
-    const post = () => fetch(`${started.baseUrl}/byok/messages`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${daemon.accessToken}` },
-      body: JSON.stringify({ messages: envelopes }),
-    });
-
-    // A batch is admitted while one token remains and charged in full, so six
-    // envelopes against a burst of 3 go through and leave the bucket owing 3.
-    expect((await post()).status).toBe(200);
-    const res = await post();
-    expect(res.status).toBe(429);
-    const body = (await res.json()) as { error: string };
-    expect(body).toHaveProperty('error');
-    expect((await started.byok.stats()).rateLimitEvents).toBeGreaterThan(0);
+  it('is of one device only', async () => {
+    const { host, statuses } = await open({ messagesPerSecond: 5, burst: 3 });
+    const [loud, quiet] = [await pair(host), await pair(host)];
+    expect(await statuses(loud, 5)).toEqual([200, 200, 200, 429, 429]);
+    expect(await statuses(quiet, 3)).toEqual([200, 200, 200]);
   });
 
-  it('isolates rate limits per device: device A flooding past its burst never throttles device B', async () => {
-    // burst=4: each fixture connect spends two (conn.hello + presence), which
-    // leaves device B exactly the claim and the start it sends below.
-    const started = await start({ messagesPerSecond: 5, burst: 4 });
-    const deviceA = await connectFakeDaemonLongPoll(started.baseUrl, started.byok, {
-      productId: PRODUCT_ID,
-      deviceName: 'device-a',
-    });
-    const deviceB = await connectFakeDaemonLongPoll(started.baseUrl, started.byok, {
-      productId: PRODUCT_ID,
-      deviceName: 'device-b',
-    });
-
-    const handleA = await started.byok.dispatch({ ...TEST_AGENT_DISPATCH, instruction: 'flood', deviceId: deviceA.deviceId });
-    const handleB = await started.byok.dispatch({ ...TEST_AGENT_DISPATCH, instruction: 'untouched', deviceId: deviceB.deviceId });
-
-    const statuses: number[] = [];
-    for (let i = 0; i < 8; i++) {
-      const res = await deviceA.send(createEnvelope('task.claim', { executor: TEST_CLAIMED_EXECUTOR, agentRef: TEST_AGENT_REF, deviceId: deviceA.deviceId }, { taskId: handleA.taskId }));
-      statuses.push(res.status);
-    }
-    expect(statuses).toContain(429);
-    expect((await started.byok.stats()).rateLimitEvents).toBeGreaterThan(0);
-
-    // Device B was never touched — its own bucket is untouched, and its own
-    // task proceeds completely normally.
-    await claimAndStart(deviceB, handleB.taskId);
-    expect((await started.byok.tasks.get(handleB.taskId))?.state).toBe('Running');
-    expect((await started.byok.machines.list()).find((m) => m.deviceId === deviceB.deviceId)?.connected).toBe(true);
+  it('is told once when a device exceeds it, and again after the device was below it', async () => {
+    const { host, episodes, statuses, pass } = await open({ messagesPerSecond: 5, burst: 3 });
+    const device = await pair(host);
+    const first = { installation: device.deviceId, at: new Date().toISOString() };
+    expect(await statuses(device, 10)).toEqual([200, 200, 200, 429, 429, 429, 429, 429, 429, 429]);
+    expect((await host.stats()).rateLimited).toBe(7);
+    expect(episodes).toEqual([first]);
+    pass(200);
+    expect(await statuses(device, 3)).toEqual([200, 429, 429]);
+    expect((await host.stats()).rateLimited).toBe(9);
+    expect(episodes).toEqual([first, { installation: device.deviceId, at: new Date().toISOString() }]);
   });
+});
 
-  /**
-   * Gatekeeper LOW advisory: a flood can hit the gate's rate-limit step many
-   * times in a row for one device — without coalescing, an embedder subscribed
-   * to `events.subscribe()` would see one `device.rate_limited` event per hit
-   * for what is really ONE ongoing episode. Driven entirely over the public
-   * surface: one envelope per request, so each refusal is its own counted hit
-   * (a batch abandons the rest of its envelopes on the first refusal — see
-   * `handlers/messages.ts`).
-   */
-  it('coalesces to ONE device.rate_limited embedder event per over-budget episode, while stats().rateLimitEvents keeps counting every single hit', async () => {
-    const started = await start({ messagesPerSecond: 5, burst: 3 });
-    // The flooding device publishes no conn.hello, so its whole burst is spent
-    // by the loop below and the arithmetic stays exactly "10 envelopes, 3
-    // admitted, 7 refused".
-    const flooder = await connectFakeDaemonLongPoll(started.baseUrl, started.byok, {
-      productId: PRODUCT_ID,
-      deviceName: 'device-coalesce-1',
-      announce: false,
-    });
-    // A second, announced device exists only to carry the ordering barrier —
-    // `dispatch()` names a registered target; its own bucket is separate.
-    const barrierDevice = await connectFakeDaemonLongPoll(started.baseUrl, started.byok, {
-      productId: PRODUCT_ID,
-      deviceName: 'device-coalesce-barrier',
-    });
-
-    // 10 calls against burst=3: the first 3 succeed (rate-limiter-wise), the
-    // remaining 7 all hit the limit — 7 raw hits, but they're all the SAME
-    // continuous episode (nothing in between ever succeeds).
-    for (let i = 0; i < 10; i++) {
-      await flooder.send(createEnvelope('task.claim', { executor: TEST_CLAIMED_EXECUTOR, agentRef: TEST_AGENT_REF, deviceId: flooder.deviceId }, { taskId: 'bogus-task-coalesce' }));
-    }
-
-    const barrier = await started.byok.dispatch({ ...TEST_AGENT_DISPATCH, deviceId: barrierDevice.deviceId, instruction: 'coalesce barrier' });
-    const rateLimitedEvents = await rateLimitedEventsUpTo(started.byok, barrier.taskId);
-
-    expect((await started.byok.stats()).rateLimitEvents).toBe(7); // every hit counted
-    expect(rateLimitedEvents).toHaveLength(1); // coalesced to exactly one embedder event
-  });
+it('the counters of a Host are not in what its caller got', async () => {
+  const host = await openHost();
+  const device = await pair(host);
+  await send(host, device, flood(device));
+  const stats = await host.stats();
+  expect(stats.refused.task_not_found_for_device).toBe(1);
+  (stats.refused as Record<string, number>).task_not_found_for_device = 99;
+  expect((await host.stats()).refused.task_not_found_for_device).toBe(1);
 });
 
 /**

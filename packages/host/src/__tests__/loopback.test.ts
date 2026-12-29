@@ -2,8 +2,9 @@ import { createServer, Server } from 'node:http';
 import { connect } from 'node:net';
 import { afterEach, expect, it, vi } from 'vitest';
 import { listenLoopback, type LoopbackListener, type LoopbackPortStore } from '../loopback';
-import { createByokServer } from '../server';
-import { connectFakeDaemonLongPoll } from './test-support';
+import type { PairResponse } from '@byok-sdk/wire';
+import { createDeviceKeys } from './cloud/support/harness';
+import { closeHosts, openHost } from './embedded-support';
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => { for (const close of cleanups.splice(0).reverse()) await close(); });
@@ -232,14 +233,23 @@ it('releases the socket on persistence failure, readback mismatch and abort duri
   }
 });
 
-it('mounts the embedded SDK and accepts native-fetch daemon pairing and long polling', async () => {
-  const sdk = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: 'loopback-test', longPollHoldMs: 20 });
-  cleanups.push(() => sdk.close());
+it('serves an embedded Host: a device pairs and polls with native fetch', async () => {
+  const host = await openHost();
+  cleanups.push(closeHosts);
   const selected = await availablePort();
-  const listener: LoopbackListener = await listenLoopback({ portStore: store(selected), createHandler: () => request => sdk.hono.fetch(request) });
+  const listener: LoopbackListener = await listenLoopback({ portStore: store(selected), createHandler: () => host.fetch });
   cleanups.push(listener.close);
-  const daemon = await connectFakeDaemonLongPoll(listener.serverUrl, sdk, { productId: 'loopback-test' });
-  expect((await sdk.machines.list())[0]?.deviceId).toBe(daemon.deviceId);
+  const paired = await fetch(new URL('/byok/pair', listener.serverUrl), {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      pairingCode: (await host.createPairingCode()).code, deviceName: 'device', devicePublicKey: createDeviceKeys().publicKeyBase64Url, expectedDeviceDigest: null,
+    }),
+  });
+  expect(paired.status).toBe(200);
+  const { deviceId, accessToken } = await paired.json() as PairResponse;
+  const polled = await fetch(new URL('/byok/events?cursor=0', listener.serverUrl), { headers: { authorization: `Bearer ${accessToken}` } });
+  expect(await polled.json()).toMatchObject({ events: [], cursor: 0 });
+  expect(await host.app.listMachines(host.tenant)).toMatchObject([{ deviceId, connected: true }]);
 });
 
 

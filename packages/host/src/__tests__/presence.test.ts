@@ -1,146 +1,131 @@
-import type { Server as HttpServer } from 'node:http';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { VERSION, createEnvelope } from '@byok-sdk/wire';
-import { AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY } from '@byok-sdk/wire/internal';
-import { createWebCrypto } from '../auth/web-crypto.js';
+import { runId } from '@byok-sdk/kernel';
 import { composeFacadeStores, serverTenantId } from '@byok-sdk/store/sqlite';
+import { AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY } from '@byok-sdk/wire/internal';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProcessLocalPresenceStore } from '../../../store/src/stores/process-local/presence.js';
-import { createByokServer, type ByokServer } from '../server';
-import { connectFakeDaemonLongPoll, nextEnvelope, sendOne, startServer, stopServer, waitFor, TEST_AGENT_DISPATCH } from './test-support';
+import { createWebCrypto } from '../auth/web-crypto.js';
+import type { EmbeddedHost } from '../embedded';
+import { PRODUCT, closeHosts, connect, eventsAfter, hello, openHost, pair, poll, request, say, submit } from './embedded-support';
 
-const PRODUCT_ID = 'single-presence-lease';
 const T0 = Date.parse('2026-10-14T00:00:00.000Z');
 
-describe('single TTL presence lease', () => {
-  let byok: ByokServer | undefined;
-  let server: HttpServer | undefined;
-  afterEach(async () => {
-    vi.useRealTimers();
-    await byok?.close();
-    if (server) await stopServer(server);
-  });
-  async function start(options: { longPollHoldMs?: number; presenceTtlMs?: number } = {}) {
-    byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, ...options });
-    const started = await startServer(byok);
-    server = started.server;
-    return { byok, baseUrl: started.baseUrl };
-  }
-  function clock() {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(T0);
-  }
+afterEach(async () => {
+  await closeHosts();
+  vi.useRealTimers();
+});
 
-  it('expires the default lease after hold + 15s, including a device that only polls', async () => {
+function clock() {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(T0);
+}
+
+const machine = async (host: EmbeddedHost) => (await host.app.listMachines(host.tenant))[0];
+
+describe('the presence of a device', () => {
+  it('ends 15 seconds after the longest poll, also for a device that only polls', async () => {
     clock();
-    const h = await start();
-    const daemon = await connectFakeDaemonLongPoll(h.baseUrl, h.byok, { productId: PRODUCT_ID, announce: false });
-    expect((await h.byok.machines.list())[0]?.connected).toBe(false);
-    const abort = new AbortController();
-    const held = fetch(`${h.baseUrl}/byok/events?cursor=0`, {
-      headers: { authorization: `Bearer ${daemon.accessToken}` }, signal: abort.signal,
-    }).catch(() => undefined);
+    const host = await openHost({ longPollHoldMs: undefined });
+    const device = await pair(host);
+    expect((await machine(host))?.connected).toBe(false);
+    const leave = new AbortController();
+    const held = request(host, '/byok/events?cursor=0', { headers: device.authorization, signal: leave.signal });
     try {
-      await waitFor(async () => (await h.byok.machines.list())[0]?.connected === true);
-      expect((await h.byok.stats()).connectedDeviceCount).toBe(1);
+      // `vi.waitFor` would move the faked clock.
+      while ((await machine(host))?.connected !== true) await new Promise((resolve) => setTimeout(resolve, 5));
+      expect((await host.stats()).presentDevices).toBe(1);
       vi.setSystemTime(T0 + 50_000);
-      expect((await h.byok.machines.list())[0]?.connected).toBe(true);
+      expect((await machine(host))?.connected).toBe(true);
       vi.setSystemTime(T0 + 65_000);
-      expect((await h.byok.machines.list())[0]?.connected).toBe(false);
-      expect((await h.byok.stats()).connectedDeviceCount).toBe(0);
+      expect((await machine(host))?.connected).toBe(false);
+      expect((await host.stats()).presentDevices).toBe(0);
     } finally {
-      abort.abort();
+      leave.abort();
       await held;
     }
   });
 
-  it('heartbeat and polls renew the same lease and preserve live discovery facts', async () => {
+  it('is one lease for heartbeats and polls, and a poll keeps what the device said', async () => {
     clock();
-    const h = await start({ longPollHoldMs: 10, presenceTtlMs: 1_000 });
-    const daemon = await connectFakeDaemonLongPoll(h.baseUrl, h.byok, {
-      productId: PRODUCT_ID, clientVersion: '0.5.0', configuredToolsets: ['crm'],
-      harnesses: [{ id: 'pi', version: '1.2.0', authPresent: true, capabilities: { steer: true, selectionModes: ['byok-profile'], effort: false } }],
+    const host = await openHost({ presenceTtlMs: 1_000 });
+    const device = await connect(host, undefined, [{ id: 'pi', version: '1.2.0', authPresent: true, capabilities: { steer: true, selectionModes: ['byok-profile'], effort: false } }]);
+    const heartbeat = (body: object) => request(host, '/byok/presence', {
+      method: 'PUT', headers: { ...device.authorization, 'content-type': 'application/json' }, body: JSON.stringify(body),
     });
-    expect((await h.byok.machines.list())[0]).toMatchObject({
-      clientVersion: '0.5.0', configuredToolsets: ['crm'], harnesses: [{ id: 'pi', version: '1.2.0', authPresent: true }],
-    });
+    await heartbeat({ level: 'online', clientVersion: '0.5.0', configuredToolsets: ['crm'], harnesses: [{ id: 'pi', version: '1.2.0', authPresent: true, capabilities: { selectionModes: ['byok-profile'], effort: false } }] });
+    const said = { clientVersion: '0.5.0', configuredToolsets: ['crm'], harnesses: [{ id: 'pi', version: '1.2.0', authPresent: true }] };
+    expect(await machine(host)).toMatchObject(said);
     vi.setSystemTime(T0 + 800);
-    await daemon.next();
-    const machine = (await h.byok.machines.list())[0];
-    expect(machine).toMatchObject({ connected: true, lastSeen: new Date(T0 + 800).toISOString() });
-    expect(machine?.harnesses).toMatchObject([{ id: 'pi', version: '1.2.0', authPresent: true }]);
+    await poll(host, device);
+    expect(await machine(host)).toMatchObject({ ...said, connected: true, lastSeen: new Date(T0 + 800).toISOString() });
     vi.setSystemTime(T0 + 1_000);
-    const heartbeat = await fetch(`${h.baseUrl}/byok/presence`, {
-      method: 'PUT', headers: { authorization: `Bearer ${daemon.accessToken}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ level: 'working' }),
-    });
-    expect(heartbeat.status).toBe(200);
-    expect(((await heartbeat.json()) as { expiresAt: string }).expiresAt).toBe(new Date(T0 + 2_000).toISOString());
+    const answer = await heartbeat({ level: 'working' });
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toMatchObject({ expiresAt: new Date(T0 + 2_000).toISOString() });
     vi.setSystemTime(T0 + 2_000);
-    expect((await h.byok.machines.list())[0]?.connected).toBe(false);
+    expect((await machine(host))?.connected).toBe(false);
   });
 
-  it('queues work for an offline registered target and delivers it on the next poll', async () => {
+  it('is not needed to give a device work, which it takes with its next poll', async () => {
     clock();
-    const h = await start({ longPollHoldMs: 10, presenceTtlMs: 1_000 });
-    const daemon = await connectFakeDaemonLongPoll(h.baseUrl, h.byok, { productId: PRODUCT_ID });
+    const host = await openHost({ presenceTtlMs: 1_000 });
+    const device = await connect(host);
     vi.setSystemTime(T0 + 1_001);
-    expect((await h.byok.machines.list())[0]?.connected).toBe(false);
-    const task = await h.byok.dispatch({ ...TEST_AGENT_DISPATCH, deviceId: daemon.deviceId, instruction: 'wait for this laptop' });
-    expect((await h.byok.tasks.get(task.taskId))?.state).toBe('Offered');
-    const offer = await nextEnvelope(daemon);
-    expect(offer).toMatchObject({ type: 'task.offer', task_id: task.taskId });
-    expect((await h.byok.machines.list())[0]?.connected).toBe(true);
+    expect((await machine(host))?.connected).toBe(false);
+    const task = await submit(host, device, 'waits');
+    expect(await eventsAfter(host, device)).toMatchObject([{ type: 'task.offer', task_id: task }]);
+    expect((await machine(host))?.connected).toBe(true);
   });
 
-  it('revocation removes the device from every machine projection', async () => {
-    const h = await start({ longPollHoldMs: 10 });
-    const daemon = await connectFakeDaemonLongPoll(h.baseUrl, h.byok, { productId: PRODUCT_ID });
-    await h.byok.devices.revoke(daemon.deviceId);
-    expect(await h.byok.machines.list()).toEqual([]);
-    await expect(h.byok.dispatch({ ...TEST_AGENT_DISPATCH, deviceId: daemon.deviceId, instruction: 'revoked' })).rejects.toMatchObject({ code: 'agent_capability_missing' });
-    expect((await h.byok.tasks.list()).tasks).toEqual([]);
+  it('ends with the device', async () => {
+    const host = await openHost();
+    const device = await connect(host);
+    await host.app.revokeDevice(host.tenant, device.deviceId);
+    expect(await host.app.listMachines(host.tenant)).toEqual([]);
+    await expect(submit(host, device, 'revoked')).rejects.toMatchObject({ code: 'not_registered' });
+    expect(await host.runs.get(host.tenant, runId('revoked'))).toBeNull();
   });
 
-  it('rejects a TTL that cannot outlast a held poll', () => {
-    expect(() => createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: 1_000, presenceTtlMs: 1_000 })).toThrow(/presenceTtlMs must be an integer greater than longPollHoldMs/);
+  it('comes with the known capabilities of the last hello', async () => {
+    const host = await openHost();
+    const device = await pair(host);
+    expect(await machine(host)).toMatchObject({ deviceId: device.deviceId });
+    expect((await machine(host))?.capabilities).toBeUndefined();
+    await say(host, device, hello(device, PRODUCT, ['agent-home-contract', 'unknown-future-capability-v99']));
+    expect((await machine(host))?.capabilities).toEqual(['agent-home-contract']);
+    expect(await machine(host)).not.toHaveProperty('clientVersion');
+    await say(host, device, hello(device, PRODUCT, ['agent-home-contract', AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY]));
+    expect((await machine(host))?.capabilities).toEqual(['agent-home-contract', AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY]);
   });
 
-  it('projects durable conn.hello capabilities onto MachineInfo, filters unknown flags, and updates on refreshed conn.hello (#2471)', async () => {
-    const h = await start({ longPollHoldMs: 10 });
-    const unannounced = await connectFakeDaemonLongPoll(h.baseUrl, h.byok, { productId: PRODUCT_ID, announce: false });
-    const beforeHello = (await h.byok.machines.list()).find((machine) => machine.deviceId === unannounced.deviceId);
-    expect(beforeHello).toBeDefined();
-    expect(beforeHello?.capabilities).toBeUndefined();
-
-    await sendOne(unannounced, createEnvelope('conn.hello', {
-      protocolVersions: [VERSION],
-      harnesses: [{ id: 'pi', capabilities: { selectionModes: ['device-default'], effort: false } }],
-      capabilities: ['agent-home-contract', 'unknown-future-capability-v99'],
-      deviceId: unannounced.deviceId,
-      productId: PRODUCT_ID,
-    }));
-    const afterFirstHello = (await h.byok.machines.list()).find((machine) => machine.deviceId === unannounced.deviceId);
-    expect(afterFirstHello?.capabilities).toEqual(['agent-home-contract']);
-
-    await sendOne(unannounced, createEnvelope('conn.hello', {
-      protocolVersions: [VERSION],
-      harnesses: [{ id: 'pi', capabilities: { selectionModes: ['device-default'], effort: false } }],
-      capabilities: ['agent-home-contract', AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY],
-      deviceId: unannounced.deviceId,
-      productId: PRODUCT_ID,
-    }));
-    const afterRefreshHello = (await h.byok.machines.list()).find((machine) => machine.deviceId === unannounced.deviceId);
-    expect(afterRefreshHello?.capabilities).toEqual(['agent-home-contract', AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY]);
+  it('follows a clock that goes back, for messages and for polls', async () => {
+    clock();
+    const host = await openHost({ presenceTtlMs: 90_000 });
+    const device = await connect(host);
+    vi.setSystemTime(T0 + 2_000);
+    expect((await poll(host, device)).status).toBe(200);
+    const back = { connected: true, lastSeen: new Date(T0 + 1_000).toISOString() };
+    vi.setSystemTime(T0 + 1_000);
+    expect(await say(host, device, hello(device, PRODUCT))).toEqual(['accepted']);
+    expect(await machine(host)).toMatchObject(back);
+    vi.setSystemTime(T0 + 2_000);
+    await poll(host, device);
+    vi.setSystemTime(T0 + 1_000);
+    expect((await poll(host, device)).status).toBe(200);
+    expect(await machine(host)).toMatchObject(back);
+    vi.setSystemTime(T0 + 91_000);
+    expect((await machine(host))?.connected).toBe(false);
   });
 });
 
-
 describe('concurrent lease observations', () => {
+  const tenant = serverTenantId(PRODUCT);
+  const open = () => composeFacadeStores({
+    tenant, storage: { kind: 'sqlite', path: ':memory:' }, crypto: createWebCrypto(), maxBlobSizeBytes: 1_000, presenceTtlMs: 1_000, onRateLimited: () => {},
+  });
+
   it('keeps a lease renewed before a queued maintenance sweep reaches the store', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(T0);
-    const tenant = serverTenantId(PRODUCT_ID);
-    const composition = composeFacadeStores({ tenant, storage: { kind: 'sqlite', path: ':memory:' }, crypto: createWebCrypto(), maxBlobSizeBytes: 1_000, presenceTtlMs: 1_000, onRateLimited: () => {} });
+    clock();
+    const composition = open();
     let release!: () => void;
     let enter!: () => void;
     const entered = new Promise<void>(resolve => { enter = resolve; });
@@ -159,13 +144,11 @@ describe('concurrent lease observations', () => {
       release();
       expect(await sweep).toEqual({ removed: 0, expired: 0, releasedBytes: 0n, more: false });
       expect(await composition.core.presence.read(tenant, 'renewed-device')).toMatchObject({ level: 'working' });
-    } finally { release(); spy.mockRestore(); vi.useRealTimers(); await composition.close(); }
+    } finally { release(); spy.mockRestore(); await composition.close(); }
   });
 
   it('does not overwrite newer heartbeat facts with a concurrent transport renewal', async () => {
-    const tenant = serverTenantId(PRODUCT_ID);
-    const composition = composeFacadeStores({ tenant, storage: { kind: 'sqlite', path: ':memory:' }, crypto: createWebCrypto(), maxBlobSizeBytes: 1_000, presenceTtlMs: 1_000,
-      onRateLimited: () => {} });
+    const composition = open();
     let enter!: () => void;
     let release!: () => void;
     const entered = new Promise<void>(resolve => { enter = resolve; });
@@ -180,7 +163,7 @@ describe('concurrent lease observations', () => {
       return current;
     });
     try {
-      const renewal = composition.core.mailbox.readCursor(tenant, 'concurrent-device');
+      const renewal = composition.renewPresence(tenant, 'concurrent-device');
       await entered;
       const heartbeat = composition.core.presence.publish(tenant, { deviceId: 'concurrent-device', level: 'working',
         clientVersion: 'new', ttlMs: 1_000, minimumIntervalMs: 0 });
