@@ -69,9 +69,8 @@ older daemon's `<storeDir>/git-workspaces.json`,
 `<storeDir>/session-workspaces.json` and task directories untouched.
 
 `agentId` is also rejected when it is not a portable Windows pathname segment
-(reserved device names or a trailing dot/space). A strict Agent `taskId` is a
-single-use durable reservation: retrying enqueue with the same id fails closed
-instead of creating a second mailbox offer against an existing attempt.
+(reserved device names or a trailing dot/space). Each attempt has a
+`taskId` of its own and is offered once.
 
 `artifacts` is an ownership category, not a required literal directory and not
 an SDK configuration schema. Projects, PDFs, images, temporary work, and other
@@ -265,24 +264,12 @@ expires after 30 days; a Host that reads it keeps it with
 `ttlMs['terminal-evidence']`. The never-populated `retired-namespace` class is
 gone.
 
-### K4 Host ledger
+### Store of an embedded Host
 
-The K4 Host ledger (`HostLedger` in `@byok-sdk/server/execution-core`) is a separate
-Host SQLite database, not an SDK retention class. It declares no total bound. The
-10k-task soak (#1105) asserts only what the code guarantees:
-
-- `ignoredWakes` never exceeds 128 entries (`IGNORED_WAKE_AUDIT_LIMIT`).
-- `HostLedger.compact` leaves no intent, execution, occurrence, slot, outbox, applied
-  or application row of the compacted tasks, and the JSON body shrinks.
-
-Known limit, measured and not asserted: nothing compacts the ledger on its own. The
-Host calls `compact` with the intent keys it has acknowledged, and each compacted
-caller intent leaves an identity tombstone with no expiry, so that table grows with the
-number of compacted intents for the life of the database. The soak measures 112 serialized
-bytes per compacted intent (the `host_retired_identity` row as JSON), before SQLite page and
-index overhead. Application tombstones are written per applied task but expire with the
-compaction window. Changing tombstone expiry changes replay dedup and is a separate owner
-decision. See [Host execution core](host-execution-core.md).
+`openEmbeddedHost` keeps its state in one SQLite file that the Host chooses, with its `-wal` file. It is not an SDK
+retention class of the daemon. The content of a run goes after `keepMs`; the run itself, without its content, stays for
+good, and so do egress events and the rows of the product until the product removes them. See
+[Data retention](hosted-host-contract.md#6-data-retention).
 
 ## Responsibility matrix
 
@@ -388,7 +375,7 @@ exact-resume-only and requires `session: { mode: 'resume', sessionRef }`;
 a fresh execution uses `executions.submit` / `submitAgentExecution`. The daemon sends the authenticated
 `conn.hello` snapshot as the first long-poll message, before queued task
 messages. The server and hosted cloud reject an Agent dispatch before task
-creation or mailbox enqueue when the selected device has no admitted
+creation when the selected device has no admitted
 declaration of that capability; the hosted composition persists the
 declaration in the device row. `workspaceHint` remains reserved and ignored;
 it is not an Agent-home input.

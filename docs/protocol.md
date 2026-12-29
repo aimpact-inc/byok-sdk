@@ -3844,8 +3844,8 @@ fresh envelope rather than resending the exact original bytes):
   owning device while already `Running`, it's a no-op.
 - **`task.await_approval` is idempotent** the same way: repeated while the
   task is already `AwaitApproval` causes no state transition, not an illegal
-  self-transition forced to `Failed`. A repeat with a new `approvalId`
-  replaces the pending approval (§5.3). (`AwaitApproval → AwaitApproval` is deliberately not a
+  self-transition forced to `Failed`. Another `approvalId` is refused while
+  one waits (§5.3). (`AwaitApproval → AwaitApproval` is deliberately not a
   transition in [§3](#3-task-state-machine-m1-gap-2-5-6)'s table — this
   idempotency is handled as an explicit guard ahead of the transition
   attempt, the same shape as `task.started`'s, not by adding a self-loop to
