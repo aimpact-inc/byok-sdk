@@ -156,6 +156,22 @@ it('tells an action what was confirmed, when it runs and when somebody looks for
   expect(calls).toEqual([confirmed, confirmed]);
 });
 
+it('keeps 1024 whole characters of the reason why an end was not known at once', async () => {
+  const host = await openHost();
+  const registry = new Registry();
+  registry.addAction({
+    definition: { about: { name: 'send', description: '', inputSchema: BY_SYMBOL }, connector: null, repeatable: false, limitMs: 1_000 },
+    check: () => null,
+    run: async () => ({ kind: 'unknown', why: `a${'😀'.repeat(1_024)}` }),
+    find: async () => ({ kind: 'done', receipt: 'found' }),
+  });
+  const actions = new Actions({ registry, store: host.runs.store, clock: { now: () => new Date() } });
+  const { contract } = registry.action('send');
+  await actions.start(host.tenant, { key: 'card-1', action: 'send', contract, input: '{}', connection: null });
+  const row = await host.runs.store.loadRow(host.tenant, 'actions', 'card-1');
+  expect(JSON.parse(row!.value)).toMatchObject({ unclear: `a${'😀'.repeat(1_023)}` });
+});
+
 describe('Credential', () => {
   const SECRET = 'p"a\\s\n+/ %é\u001b😀<k>';
   const hide = (secret: string, text: string) => new Credential({ key: secret }).hide(text);
