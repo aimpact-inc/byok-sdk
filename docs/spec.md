@@ -4447,7 +4447,7 @@ home, the wait returns immediately so `agentHomeManager.project()` fails with
 `AgentHomeBusyError` and leaves the cursor unacknowledged for redelivery. Under
 the canonical Agent-home lease it initializes/preserves
 `MEMORY.md` and `notes/`, applies only a higher revision, and fsyncs the SDK
-ordering record at `.byok/agent-home-projection.json`. The revision is the
+ordering record at `.byok/applied-projection.json`. The revision is the
 pair `(profileRevision, hostRevision)`, where the optional Host-owned
 `hostRevision` is 0 when absent and is written to the record only when the
 applied payload carried it. Equal revision/equal hash is idempotent, equal
