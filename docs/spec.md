@@ -4857,9 +4857,10 @@ Agent is free.
 `Runs.submit` checks the offer with the schemas `HostOfferPlainPayloadSchema` and
 `HostOfferSealedPayloadSchema`: the explicit runtime, the AgentRef, the session, the egress policy
 and the terminal projection. Unknown fields are refused. An instruction can be a blob. An offer with
-`messageEgress` needs a `messageContext`, which the device never sees, and a consumer; without the
-consumer the submission is refused with `agent_message_consumer_missing`, and nothing is stored. A
-context without `messageEgress` is refused too. A device that is away gets the offer when it comes
+`messageEgress` needs a `messageContext`, which the device never sees, and a context without
+`messageEgress` is refused. Without a consumer for sealed messages an offer that seals its message is
+refused with `agent_message_sealed_consumer_missing`. A plaintext message that arrives at a Host
+without a consumer is decided as `held` with `consumer_unavailable`, and this decision stays. A device that is away gets the offer when it comes
 back within the waiting time of the run.
 
 ### Explicit internal result projection under Agent egress

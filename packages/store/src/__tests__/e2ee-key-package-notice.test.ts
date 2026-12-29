@@ -131,7 +131,7 @@ describe.skipIf(SKIP_DATAPLANE)('e2ee.key_package.available after a key package 
     expect((await env.notices(TENANT_A, 'device-z-kept')).map(row => row.payload)).toEqual([{ scopeId: 'scope-1', epoch: 1 }]);
   });
 
-  it('enqueues again on a replayed put and gets the same mailbox row back', async () => {
+  it('tells the device once about a put that is repeated', async () => {
     const env = await setup();
     const sender = await newMember();
     const sealed = await env.device(TENANT_A, 'device-sealed', [SEALED_CONTENT_CAPABILITY]);
