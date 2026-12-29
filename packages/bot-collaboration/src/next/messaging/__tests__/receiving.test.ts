@@ -3,7 +3,7 @@ import { tenantId } from '@byok-sdk/kernel';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type Incoming, threadId, turnId } from '../../index.js';
 import { REPORT_MS, STRANGERS_KEPT_MS, type Sender, nextTurn } from '../../rules/index.js';
-import { BOT, DRAFT, MAIN, OTHER, OWNER, TENANT, breaking, opens, proposes } from '../../turns/__tests__/stage.js';
+import { BOT, DAY_MS, DRAFT, MAIN, OTHER, OWNER, TENANT, breaking, opens, proposes } from '../../turns/__tests__/stage.js';
 import { COALESCE, FakePlatform, HOUR_MS, Talk, taken } from './talk.js';
 
 let talk: Talk;
@@ -33,6 +33,23 @@ describe('a message of the owner', () => {
     expect(await talk.hears('in1', again)).toBe(turn);
     expect(await talk.stage.offers()).toEqual([]);
     expect((await messagesIn(turn)).map(({ text }) => text)).toEqual(['text of in1']);
+    await talk.run();
+    expect(platform.to).toEqual(['in1 secret-in1']);
+    // Also after the Host has forgotten the request.
+    talk.stage.clock.advance(8 * DAY_MS);
+    expect(await talk.stage.offers()).toEqual([]);
+    expect(await talk.hears('in1', again)).toBe(turn);
+    expect(await talk.stage.offers()).toEqual([]);
+  });
+
+  it('gets its answer when the Host ended right after its turn was made, and it does not come again', async () => {
+    await open();
+    let left = Number.POSITIVE_INFINITY;
+    await talk.restart(breaking(() => { left -= 1; return left < 0; }));
+    left = 2;
+    await expect(talk.hears('in1')).rejects.toThrow('the store is gone');
+    await talk.restart();
+    await talk.stage.completes(await talk.stage.offer(), 'Final answer');
     await talk.run();
     expect(platform.to).toEqual(['in1 secret-in1']);
   });
@@ -242,6 +259,12 @@ describe('what the owner is told', () => {
       await stage.turns.retry(TENANT, BOT, stage.now);
       await talk.run();
     }
+    // Another way to him is no reason to say it again.
+    await talk.allows();
+    await talk.pass(HOUR_MS);
+    stage.settings.nowhere = 'no account';
+    await stage.turns.retry(TENANT, BOT, stage.now);
+    await talk.run();
     expect(platform.texts).toHaveLength(1);
     stage.settings.nowhere = null;
     await stage.turns.retry(TENANT, BOT, stage.now);
@@ -249,6 +272,25 @@ describe('what the owner is told', () => {
     await talk.run();
     expect(platform.texts.slice(1)).toEqual(['Final answer']);
     expect(await stage.ending(turn)).toMatchObject({ kind: 'succeeded' });
+  });
+
+  it('is once that a turn has no place, also when a device gave it back in between', async () => {
+    await open();
+    const { stage } = talk;
+    await talk.sends('in1');
+    stage.settings.nowhere = 'no model';
+    await talk.hears('in2');
+    expect(await stage.offers()).toEqual([]);
+    stage.settings.nowhere = null;
+    await stage.turns.retry(TENANT, BOT, stage.now);
+    const offer = await stage.offer();
+    stage.settings.nowhere = 'no model';
+    // It has lost the session, so the turn waits again.
+    await stage.declines(offer);
+    expect(await stage.offers()).toEqual([]);
+    expect(nextTurn(await stage.thread())?.block).toMatchObject({ kind: 'no_offer' });
+    await talk.run();
+    expect(platform.texts).toEqual(['Final answer', 'Main: no_offer']);
   });
 
   it('is once that the work of a message has no budget, in the commit that blocks it', async () => {

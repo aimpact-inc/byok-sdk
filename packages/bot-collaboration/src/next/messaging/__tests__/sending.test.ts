@@ -1,6 +1,6 @@
 /** What goes out: no message is sent twice blindly, and none is lost without a word to the owner. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { DueDelivery } from '../../index.js';
+import { type DueDelivery, botId, threadId } from '../../index.js';
 import { BOT, DAY_MS, OTHER, OWNER, TENANT, breaking } from '../../turns/__tests__/stage.js';
 import { FakePlatform, HOUR_MS, Talk, held, lost, refused, taken } from './talk.js';
 
@@ -88,6 +88,16 @@ describe('an answer', () => {
     await talk.run();
     expect(await talk.shown()).toEqual(['too_late', 'arrived p1']);
     expect(platform.to).toEqual(['direct']);
+  });
+
+  it('that is blank is not sent, and the token is forgotten then too', async () => {
+    const platform = new FakePlatform(taken('p1'));
+    talk = await Talk.open(platform);
+    await talk.hears('in1');
+    await talk.stage.completes(await talk.stage.offer(), ' ');
+    await talk.run();
+    expect(platform.calls).toHaveLength(0);
+    expect(await talk.hasToken()).toBe(false);
   });
 
   it('stands only in the app when there never was a way to the owner', async () => {
@@ -241,14 +251,12 @@ describe('two Hosts', () => {
     await talk.answered();
     const other = talk.another();
     const it = await due();
-    const isDone: string[] = [];
-    const sends = [talk.messaging, other.messaging].map((messaging, host) => messaging.send(it).then(() => isDone.push(`host ${host}`)));
+    let isDone = false;
+    const sends = [talk.messaging.send(it), talk.messaging.send(it), other.messaging.send(it).then(() => { isDone = true; })];
     await hold.begun;
-    // The slower one does not wait for the platform.
-    await vi.waitFor(() => expect(isDone).toHaveLength(1));
-    // Sending it again in either process changes nothing now.
-    void talk.messaging.send(it);
-    void other.messaging.send(it);
+    // The other Host does not wait for the platform.
+    await vi.waitFor(() => expect(isDone).toBe(true));
+    await new Promise(resolve => { setTimeout(resolve, 20); });
     expect(await talk.shown()).toEqual(['on_its_way']);
     hold.release();
     await Promise.all(sends);
@@ -299,10 +307,11 @@ describe('the address that the owner allowed', () => {
     expect(await callsAfter(platform, 60_000)).toEqual([1]);
   });
 
-  it('gets nothing when he switches it off just before the commit of an attempt', async () => {
+  it('gets nothing when he switches it off just before the commit of an attempt, also when that process dies then', async () => {
     const platform = new FakePlatform(taken('p1'));
     talk = await Talk.open(platform);
     let meanwhile: (() => Promise<unknown>) | null = null;
+    let writes = Number.POSITIVE_INFINITY;
     await talk.restart(store => new Proxy(store, {
       get(target, name) {
         const value: unknown = Reflect.get(target, name, target);
@@ -312,6 +321,8 @@ describe('the address that the owner allowed', () => {
             const act = meanwhile;
             meanwhile = null;
             await act?.();
+            writes -= 1;
+            if (writes < 0) throw new Error('the store is gone');
           }
           return Reflect.apply(value, target, args);
         };
@@ -319,7 +330,12 @@ describe('the address that the owner allowed', () => {
     }));
     await talk.allows();
     await talk.answered('in1', { reply: null });
-    meanwhile = () => talk.messaging.disallow(TENANT, OWNER, BOT);
+    meanwhile = async () => {
+      // It takes the permission back, and comes no further.
+      writes = 1;
+      await expect(talk.messaging.disallow(TENANT, OWNER, BOT)).rejects.toThrow('the store is gone');
+      writes = Number.POSITIVE_INFINITY;
+    };
     await talk.run();
     expect(meanwhile).toBeNull();
     expect(await talk.shown()).toEqual(['switched_off']);
@@ -334,9 +350,19 @@ describe('an echo of the platform', () => {
     await talk.sends();
     const { id } = await talk.only();
     expect(await talk.echoes('other', 'echoed')).toBe(false);
+    // It comes from another platform, or stands in the conversation of another Bot.
+    const ourselves = { kind: 'ourselves', delivery: id } as const;
+    const [second, main] = [botId('second'), threadId('second')];
+    await talk.stage.turns.create(TENANT, { bot: second, owner: OWNER, name: 'Bob', instructions: '' }, main, 'Main', talk.stage.now);
+    for (const more of [{ platform: 'mail' }, { thread: main }]) {
+      expect(await talk.receives('echoed', { sender: ourselves, ...more })).toEqual({ kind: 'echo', isKnown: false });
+    }
     expect([await talk.echoes(id, 'echoed'), await talk.echoes(id, 'echoed'), await talk.echoes(id, 'another')]).toEqual([true, true, false]);
+    const { looks } = platform;
     expect(await callsAfter(platform, HOUR_MS)).toEqual([1]);
     expect(await talk.shown()).toEqual(['arrived echoed']);
+    // Nobody has to ask the platform any more.
+    expect(platform.looks).toBe(looks);
   });
 
   it('can come before the answer of the platform', async () => {
