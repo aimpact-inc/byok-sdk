@@ -4,8 +4,8 @@
  * Every entry has its own outcome. A device sends a batch again when it lost the answer. The kernel
  * recognizes a repeated report or refuses it, and neither changes anything.
  */
-import { type TenantId, attemptId, executor, isCoreError } from '@byok-sdk/kernel';
-import { type Attempt, type Command, admits_output, decide } from '@byok-sdk/kernel/attempt';
+import { type AttemptId, type Executor, type TenantId, attemptId, executor, isCoreError } from '@byok-sdk/kernel';
+import { type Attempt, type Command, admits_calls, decide, forgottenReport } from '@byok-sdk/kernel/attempt';
 import { sha256Hex } from '@byok-sdk/kernel/internal';
 import type { Refusal } from '@byok-sdk/kernel/run';
 import {
@@ -13,7 +13,6 @@ import {
   type Clock,
   type DeviceDirectory,
   ObjectNotHereError,
-  RunNotFoundError,
   RunRefusedError,
 } from '@byok-sdk/store';
 import {
@@ -129,13 +128,15 @@ async function receive(deps: MessagesDeps, caller: Caller, envelope: Envelope): 
   return result;
 }
 
-/** The reason of a refusal. Throws again what is no refusal, and then the device sends the whole batch again. */
+/**
+ * The reason of a refusal. Throws again what is no refusal, and then the device sends the whole batch
+ * again. The work that a follower adds to a report can fail too, and the report is not to blame for it.
+ */
 function refusalOf(error: unknown, envelope: Envelope): InboundRefusalReason {
   if (error instanceof Refused) return error.reason;
-  // A task id that no attempt can have.
-  if (isCoreError(error, 'id_invalid')) return 'task_id_missing';
-  if (error instanceof RunNotFoundError) return 'task_not_found_for_device';
-  if (error instanceof ObjectNotHereError) return 'sealed_ciphertext_invalid';
+  if (error instanceof ObjectNotHereError && error.hash === sealedCiphertextRef(envelope.payload)?.contentHash) {
+    return 'sealed_ciphertext_invalid';
+  }
   if (error instanceof RunRefusedError) return reasonOf(error.refusal, envelope, error);
   throw error;
 }
@@ -154,7 +155,7 @@ async function handle(deps: MessagesDeps, caller: Caller, envelope: Envelope): P
   }
   if (!(DAEMON_TO_SERVER_TYPES as readonly string[]).includes(envelope.type)) throw new Refused('type_not_allowed');
   if (envelope.task_id === undefined) throw new Refused('task_id_missing');
-  const attempt = await deps.runs.attempt(tenant, attemptId(envelope.task_id));
+  const attempt = await deps.runs.attempt(tenant, attemptOf(envelope.task_id));
   if (attempt?.installation !== installation) throw new Refused('task_not_found_for_device');
   switch (envelope.type) {
     case 'task.claim':
@@ -167,7 +168,7 @@ async function handle(deps: MessagesDeps, caller: Caller, envelope: Envelope): P
     case 'task.cancelled':
       return report(deps, tenant, attempt, await settled(deps, caller, attempt, envelope), envelope);
     case 'task.progress': {
-      const admission = admits_output(attempt, installation);
+      const admission = admits_calls(attempt, installation);
       if (!admission.admitted) throw new Refused(refusalReasonFor(admission.refusal, envelope.type));
       const offer = await deps.runs.offer(tenant, attempt.id);
       if (offer === null) throw new Refused('attempt_already_settled');
@@ -180,6 +181,23 @@ async function handle(deps: MessagesDeps, caller: Caller, envelope: Envelope): P
     }
     default:
       throw new Refused('type_not_allowed');
+  }
+}
+
+/** Refuses an id that no attempt can have. */
+function attemptOf(id: string): AttemptId {
+  return validId(() => attemptId(id));
+}
+
+function executorOf(id: string): Executor {
+  return validId(() => executor(id));
+}
+
+function validId<T>(parse: () => T): T {
+  try {
+    return parse();
+  } catch (error) {
+    throw isCoreError(error, 'id_invalid') ? new Refused('task_id_missing') : error;
   }
 }
 
@@ -205,7 +223,7 @@ async function report(deps: MessagesDeps, tenant: TenantId, attempt: Attempt, co
 async function claimed(deps: MessagesDeps, caller: Caller, attempt: Attempt, { payload }: Claim): Promise<Command> {
   const { tenant, installation } = caller;
   if (payload.deviceId !== installation) throw new Refused('claim_device_mismatch');
-  const command: Command = { type: 'claim', by: installation, executor: executor(payload.executor.id) };
+  const command: Command = { type: 'claim', by: installation, executor: executorOf(payload.executor.id) };
   const offer = await deps.runs.offer(tenant, attempt.id);
   if (offer === null) return repeated(attempt, command);
   if (!offerAllowsExecutor(offer.target, payload.executor)) throw new Refused('claim_offer_mismatch');
@@ -226,7 +244,7 @@ async function settled(deps: MessagesDeps, caller: Caller, attempt: Attempt, env
   const command: Command = {
     type: 'settle',
     by: installation,
-    executor: echoed === undefined ? null : executor(echoed.id),
+    executor: echoed === undefined ? null : executorOf(echoed.id),
     // The digest stays when the content of the run goes.
     report: said.kind === 'completed' ? { kind: 'completed', result: `sha256:${sha256Hex(said.result)}` } : said,
   };
@@ -249,8 +267,9 @@ async function settled(deps: MessagesDeps, caller: Caller, attempt: Attempt, env
 
 /** The run ended long ago and its offer is forgotten, so there is nothing to compare a new report with. */
 function repeated(attempt: Attempt, command: Command): Command {
-  if (decide(attempt, command).decision === 'commit') throw new Refused('attempt_already_settled');
-  return command;
+  const asKept: Command = command.type === 'settle' ? { ...command, report: forgottenReport(command.report) } : command;
+  if (decide(attempt, asKept).decision === 'commit') throw new Refused('attempt_already_settled');
+  return asKept;
 }
 
 /** Output is sealed when, and only when, the offer sealed it. The closed codes of a device may stay plain. */

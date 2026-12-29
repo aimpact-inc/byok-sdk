@@ -242,7 +242,7 @@ export class RunRefusedError extends RunStoreError {
 
 /** Another commit may have removed the object, or it was never committed with this size. */
 export class ObjectNotHereError extends RunStoreError {
-  constructor(hash: ContentHash) {
+  constructor(readonly hash: ContentHash) {
     super('object_not_here', `Object ${hash} is not committed in this tenant with the given size`);
     this.name = 'ObjectNotHereError';
   }
@@ -466,7 +466,7 @@ async function createRunChange(
 }
 
 /** What stays of a request when its content goes, as `sha256:<hex>`. */
-async function requestDigest(content: string): Promise<string> {
+export async function requestDigest(content: string): Promise<string> {
   const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(content));
   return `sha256:${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
 }

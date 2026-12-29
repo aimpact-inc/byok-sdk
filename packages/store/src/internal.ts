@@ -30,7 +30,7 @@ export { CORE_PORT_METHODS } from './ports-contract.js';
 export { STORAGE_ERROR_CODES, STORAGE_ERROR_HTTP_STATUS } from './quota.js';
 export type { StorageErrorCode } from './quota.js';
 export { REQUEST_RECEIPT_PREFIXES } from './receipt-retention.js';
-export { assertNoNulText, extensionRowMapKey, validateRunCommit } from './run-store.js';
+export { assertNoNulText, extensionRowMapKey, requestDigest, validateRunCommit } from './run-store.js';
 export { sameSealedProjection } from './sealed-comparison.js';
 export { CORE_STORE_NAMES } from './stores.js';
 export { CLOUD_PORT_METHODS } from './stores/ports-contract.js';

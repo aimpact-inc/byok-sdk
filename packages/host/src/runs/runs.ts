@@ -9,7 +9,7 @@ import {
 } from '@byok-sdk/kernel';
 import { type Attempt, type Command as AttemptCommand, withoutReasons } from '@byok-sdk/kernel/attempt';
 import { runAttemptIds } from '@byok-sdk/kernel/internal';
-import type { Command } from '@byok-sdk/kernel/run';
+import { type Command, MIN_RUN_KEEP_MS } from '@byok-sdk/kernel/run';
 import {
   type Applied,
   type BlobHold,
@@ -17,14 +17,15 @@ import {
   type Due,
   type Joined,
   RUN_ATTEMPT_EXTENSION_AREA,
-  StoreConflictError,
   type RowChange,
   type RowCheck,
+  RunRefusedError,
   type RunStore,
   type Step as StoredStep,
   applyRunStep,
   forgetRunStep,
 } from '@byok-sdk/store';
+import { requestDigest } from '@byok-sdk/store/internal';
 import type { BlobRef, Envelope, TaskOfferPayload } from '@byok-sdk/wire';
 import { sealedCiphertextRef } from '../sealed-ciphertext.js';
 import type { DeviceTerminal } from '../terminal-result.js';
@@ -198,6 +199,7 @@ export class Runs {
    * run in the step that ended it.
    */
   async clean(keepMs: bigint, now: bigint, options: { readonly after?: Due; readonly limit?: number } = {}): Promise<Cleaned> {
+    if (keepMs < MIN_RUN_KEEP_MS) throw new RangeError(`keepMs (${keepMs}) must be at least ${MIN_RUN_KEEP_MS} (7 days)`);
     const limit = options.limit ?? PAGE;
     const ended = await this.store.ended(now - keepMs, { ...options, limit });
     const failed: Failure[] = [];
@@ -231,6 +233,12 @@ export class Runs {
     if (!hasConditionalTerms(work)) return readyWork(work, () => false);
     const request = await this.store.loadRequest(tenant, work.run);
     if (request === null) {
+      const forgotten = (await this.get(tenant, work.run))?.forgotten;
+      if (forgotten != null) {
+        // Only the digest says which terms the first call meant.
+        const conditional = readyWork(work, () => true);
+        return await requestDigest(conditional.request) === forgotten ? conditional : readyWork(work, () => false);
+      }
       const device = await this.#devices.get(tenant, work.installation);
       return readyWork(work, (capability) => device?.capabilities?.includes(capability) === true);
     }
@@ -254,7 +262,7 @@ export class Runs {
         if (said !== undefined && attempt?.phase.phase === 'settled' && isTerminal(said)) {
           // `clean` can win the race against a late report, and its text would then stay for ever.
           if (attempt.run !== undefined && (await this.get(tenant, attempt.run))?.forgotten != null) {
-            throw new StoreConflictError(`Run ${attempt.run} was forgotten before this report`);
+            throw new RunRefusedError('AlreadySettled');
           }
           rows.push(terminalRow(attempt.id, { envelope: said, recordedAt: at }));
           const sealed = sealedCiphertextRef(said.payload);
