@@ -1,5 +1,6 @@
 entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	evidence	downstream	notes
 @byok-sdk/bot-collaboration	Account	interface	bot-collaboration	byok_bot_collaboration::content::Account	all	-	rename	-	-	-	proof: same 3 members
+@byok-sdk/bot-collaboration	ActionToClaim	interface	bot-collaboration	byok_bot_collaboration::store::Act	all	-	rename	-	-	-	proof: same 4 members. Act alone does not say what it is.
 @byok-sdk/bot-collaboration	Allowed	interface	bot-collaboration	byok_bot_collaboration::messaging::Allowed	all	-	rename	-	-	-	proof: same 5 members
 @byok-sdk/bot-collaboration	Answer	interface	bot-collaboration	byok_bot_collaboration::turns::Answer	all	-	new shape	done	packages/bot-collaboration/src/turns/rows.ts#Answer	-	Also the Bot and the time of the end. The other seven members are the same.
 @byok-sdk/bot-collaboration	Approved	interface	bot-collaboration	byok_bot_collaboration::turns::Approved	all	-	rename	-	-	-	proof: same 2 members
@@ -11,9 +12,13 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/bot-collaboration	Bots	class	bot-collaboration	byok_bot_collaboration::store::Bots	all	-	new shape	open	-	-	The same calls, and it is a Reader. waiting also takes who may start. Its intents have no work class (#3603), and its rows no working state (#3602).
 @byok-sdk/bot-collaboration	Call	interface	bot-collaboration	byok_bot_collaboration::store::Call	all	-	new shape	done	packages/bot-collaboration/src/store/bots.ts#Call	-	The same four members; request, basis and beside can be left out.
 @byok-sdk/bot-collaboration	CardId	type	bot-collaboration	byok_bot_collaboration::CardId	all	-	rename	-	-	-	proof: a checked string that no other ID can replace, with the limit of Rust
+@byok-sdk/bot-collaboration	CardStepById	type	bot-collaboration	-	-	-	TypeScript only	-	-	-	Makes the intents about a card from OnCard. Rust writes each variant of Intent out.
 @byok-sdk/bot-collaboration	CardView	interface	bot-collaboration	byok_bot_collaboration::views::CardView	all	-	rename	-	-	-	proof: same 2 members
 @byok-sdk/bot-collaboration	Choice	interface	bot-collaboration	byok_bot_collaboration::turns::Choice	all	-	rename	-	-	-	proof: same 6 members
+@byok-sdk/bot-collaboration	Claim	interface	bot-collaboration	byok_bot_collaboration::store::Claim	all	-	rename	-	-	-	proof: same 2 members
 @byok-sdk/bot-collaboration	ClaimId	type	bot-collaboration	byok_bot_collaboration::ClaimId	all	-	rename	-	-	-	proof: a checked string that no other ID can replace, with the limit of Rust
+@byok-sdk/bot-collaboration	CleanedReceipts	interface	store	byok_store::runs::Cleaned	all	-	new shape	done	packages/bot-collaboration/src/store/retention.ts#CleanedReceipts	-	next and failed, for the receipts of Bots.clean. Rust has one type for runs and rows.
+@byok-sdk/bot-collaboration	CommandById	type	bot-collaboration	-	-	-	TypeScript only	-	-	-	Makes an Intent from a Command. Rust writes each variant of Intent out.
 @byok-sdk/bot-collaboration	Cursor	interface	bot-collaboration	byok_bot_collaboration::views::Cursor	all	-	new shape	done	packages/bot-collaboration/src/views.ts#Cursor	-	Its members are public, so that a bridge can write it. Rust keeps them private.
 @byok-sdk/bot-collaboration	DEFAULT_OUTCOME_OFFER	const	bot-collaboration	-	-	-	TypeScript only	-	-	-	The default of OutcomeOffer, as a constant. Rust derives it through Default.
 @byok-sdk/bot-collaboration	DRAFT_CHOICE_VALUES_MAX	const	bot-collaboration	byok_bot_collaboration::content::DRAFT_CHOICE_VALUES_MAX	all	-	rename	-	-	aiphabee	proof: both equal 16
@@ -26,6 +31,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/bot-collaboration	FailedRoutine	interface	bot-collaboration	-	-	-	TypeScript only	-	-	-	Name for the pair (WakingRow, Error) that Rust gives as a tuple.
 @byok-sdk/bot-collaboration	Find	type	bot-collaboration	byok_bot_collaboration::store::Find	all	-	rename	-	-	-	proof: same 13 variants
 @byok-sdk/bot-collaboration	Found	type	bot-collaboration	byok_bot_collaboration::messaging::Found	all	-	rename	-	-	-	proof: same 3 variants
+@byok-sdk/bot-collaboration	FreedRoom	interface	bot-collaboration	byok_bot_collaboration::store::Freed	all	-	new shape	done	packages/bot-collaboration/src/store/bots.ts#FreedRoom	-	Also what was full, the revision and the Bot to unblock, which Rust keeps private. Freed alone does not say what it is.
 @byok-sdk/bot-collaboration	HeardMessage	type	bot-collaboration	byok_bot_collaboration::messaging::Heard	all	-	rename	-	-	-	proof: same 3 variants
 @byok-sdk/bot-collaboration	Incoming	interface	bot-collaboration	byok_bot_collaboration::messaging::Incoming	all	-	new shape	open	-	-	Also images, which go into the turn: kept by ADR-0094 section 6.
 @byok-sdk/bot-collaboration	Intent	type	bot-collaboration	byok_bot_collaboration::store::Intent	all	-	new shape	open	-	-	No work class (#3603). close_thread does not ask for routine_active, because Bots reads the routine itself (ADR-0094 section 6).
@@ -45,6 +51,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/bot-collaboration	Page	interface	bot-collaboration	byok_bot_collaboration::views::Page	all	-	rename	-	-	-	proof: same 2 members
 @byok-sdk/bot-collaboration	PageOf	interface	bot-collaboration	-	-	-	TypeScript only	-	-	-	Where a page starts and how long it is, in one object. Rust takes two arguments.
 @byok-sdk/bot-collaboration	PassOn	type	bot-collaboration	byok_bot_collaboration::store::PassOn	all	-	rename	-	-	-	proof: same 3 variants
+@byok-sdk/bot-collaboration	PendingEffect	type	bot-collaboration	byok_bot_collaboration::store::Pending	all	-	new shape	done	packages/bot-collaboration/src/store/bots.ts#PendingEffect	-	A union with the effect or the error, where Rust has a Result. The revision is public, because Bots.done reads it. Pending alone does not say what it is.
 @byok-sdk/bot-collaboration	PersonId	type	bot-collaboration	byok_bot_collaboration::PersonId	all	-	rename	-	-	-	proof: a checked string that no other ID can replace, with the limit of Rust
 @byok-sdk/bot-collaboration	Place	interface	bot-collaboration	byok_bot_collaboration::turns::Place	all	-	new shape	done	packages/bot-collaboration/src/turns/product.ts#Place	-	The same members. deviceLimit is a number that Turns checks, where Rust has DeviceLimit. toolsets and skills are lists of strings that the offer checks.
 @byok-sdk/bot-collaboration	Placed	type	bot-collaboration	byok_bot_collaboration::turns::Placed	all	-	rename	-	-	-	proof: same 2 variants
@@ -52,6 +59,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/bot-collaboration	Product	interface	bot-collaboration	byok_bot_collaboration::turns::Product	all	-	new shape	open	-	aiphabee	No lead_answer (#3602). dreamPlacement can be left out. mainUsesTaskTools is not in the pinned Rust yet.
 @byok-sdk/bot-collaboration	Profile	interface	bot-collaboration	byok_bot_collaboration::turns::Profile	all	-	rename	-	-	-	proof: same 4 members
 @byok-sdk/bot-collaboration	QuestionId	type	bot-collaboration	byok_bot_collaboration::QuestionId	all	-	rename	-	-	-	proof: a checked string that no other ID can replace, with the limit of Rust
+@byok-sdk/bot-collaboration	QuestionStepById	type	bot-collaboration	-	-	-	TypeScript only	-	-	-	Makes the intents about a question from OnQuestion. Rust writes each variant of Intent out.
 @byok-sdk/bot-collaboration	QuestionView	interface	bot-collaboration	byok_bot_collaboration::views::QuestionView	all	-	rename	-	-	-	proof: same 2 members
 @byok-sdk/bot-collaboration	Reader	class	bot-collaboration	byok_bot_collaboration::store::Reader	all	-	new shape	done	packages/bot-collaboration/src/store/bots.ts#Reader	-	The same twelve reads. A page of find has a default size.
 @byok-sdk/bot-collaboration	ReplyToken	interface	bot-collaboration	byok_bot_collaboration::messaging::Reply	all	-	new shape	done	packages/bot-collaboration/src/messaging/rows.ts#ReplyToken	-	token is a string. Rust has Token, which hides its text in debug output.
@@ -60,8 +68,11 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/bot-collaboration	RoutineChange	type	bot-collaboration	byok_bot_collaboration::rules::Edit	all	-	new shape	done	packages/bot-collaboration/src/routine.ts#RoutineChange	-	One object with what changes: schedule, prompt, lifecycle. Rust has Change, Pause, Resume and End.
 @byok-sdk/bot-collaboration	RoutineView	interface	bot-collaboration	byok_bot_collaboration::views::RoutineView	all	-	rename	-	-	-	proof: same 2 members
 @byok-sdk/bot-collaboration	Routines	class	bot-collaboration	byok_bot_collaboration::routine::Routines	all	-	new shape	open	-	-	The same calls. A new routine has no work class (#3603).
+@byok-sdk/bot-collaboration	RunContent	type	bot-collaboration	-	-	-	TypeScript only	-	-	-	The offer of a Work and its context for a message of the agent. Rust gives the offer alone.
+@byok-sdk/bot-collaboration	RunStart	interface	bot-collaboration	byok_bot_collaboration::store::Start	all	-	new shape	open	-	-	The same members. Also the revision of the turn, and rows for a turn that the budget blocks. Start alone does not say what it is.
 @byok-sdk/bot-collaboration	Said	interface	bot-collaboration	byok_bot_collaboration::turns::Said	all	-	new shape	done	packages/bot-collaboration/src/turns/turns.ts#Said	-	coalesce can be null: then the message starts a turn of its own.
 @byok-sdk/bot-collaboration	Sent	type	bot-collaboration	byok_bot_collaboration::messaging::Sent	all	-	new shape	done	packages/bot-collaboration/src/messaging/platform.ts#Sent	-	message of taken can be null, for a platform that gives no id. The other variants are the same.
+@byok-sdk/bot-collaboration	StartOutcome	type	bot-collaboration	byok_bot_collaboration::store::Started	all	-	rename	-	-	-	proof: same 3 variants. Started alone does not say what it is.
 @byok-sdk/bot-collaboration	ThreadId	type	bot-collaboration	byok_bot_collaboration::ThreadId	all	-	rename	-	-	-	proof: a checked string that no other ID can replace, with the limit of Rust
 @byok-sdk/bot-collaboration	ThreadView	interface	bot-collaboration	byok_bot_collaboration::views::ThreadView	all	-	rename	-	-	-	proof: same 4 members
 @byok-sdk/bot-collaboration	To	type	bot-collaboration	byok_bot_collaboration::messaging::To	all	-	rename	-	-	-	proof: same 2 variants
@@ -87,6 +98,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/bot-collaboration/rules	ASKS_MAX	const	bot-collaboration	byok_bot_collaboration::rules::ASKS_MAX	all	-	rename	-	-	-	proof: both equal 16
 @byok-sdk/bot-collaboration/rules	AUTO_CLOSE_MS	const	bot-collaboration	byok_bot_collaboration::rules::AUTO_CLOSE_MS	all	-	rename	-	-	-	proof: both equal 604800000 (7 days)
 @byok-sdk/bot-collaboration/rules	About	interface	bot-collaboration	byok_bot_collaboration::rules::About	all	-	new shape	open	-	-	No work_class (#3603). The other members are the same.
+@byok-sdk/bot-collaboration/rules	Account	type	bot-collaboration	byok_bot_collaboration::rules::Account	all	-	rename	-	-	-	proof: same 2 variants
 @byok-sdk/bot-collaboration/rules	ActionKind	interface	bot-collaboration	byok_bot_collaboration::rules::Kind	all	-	rename	-	-	-	proof: same 3 members; name is action in Rust
 @byok-sdk/bot-collaboration/rules	ActionOutcome	type	bot-collaboration	byok_bot_collaboration::rules::ActionOutcome	all	-	rename	-	-	-	proof: same 4 variants
 @byok-sdk/bot-collaboration/rules	ActionReport	type	bot-collaboration	byok_bot_collaboration::rules::ActionReport	all	-	rename	-	-	-	proof: same 3 variants
@@ -99,7 +111,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/bot-collaboration/rules	Audience	type	bot-collaboration	byok_bot_collaboration::rules::messaging::Audience	all	-	new shape	open	-	-	Only direct_owner. Coordinated comes with #3602.
 @byok-sdk/bot-collaboration/rules	Authority	type	bot-collaboration	byok_bot_collaboration::rules::Authority	all	-	rename	-	-	-	proof: same 3 variants
 @byok-sdk/bot-collaboration/rules	BecameOfMessage	type	bot-collaboration	byok_bot_collaboration::rules::messaging::Became	all	-	rename	-	-	-	proof: same 3 variants
-@byok-sdk/bot-collaboration/rules	BecameOfStart	type	bot-collaboration	byok_bot_collaboration::rules::Became	all	-	rename	-	-	-	proof: same 2 variants
+@byok-sdk/bot-collaboration/rules	BecameOfStart	type	bot-collaboration	byok_bot_collaboration::rules::Became	all	-	rename	-	-	-	proof: same 2 variants. Rust has a Became in rules, in rules::dream and in rules::messaging; here they are in one module.
 @byok-sdk/bot-collaboration/rules	Block	type	bot-collaboration	byok_bot_collaboration::rules::Block	all	-	rename	-	-	-	proof: same 2 variants
 @byok-sdk/bot-collaboration/rules	Bot	interface	bot-collaboration	byok_bot_collaboration::rules::Bot	all	-	new shape	done	packages/bot-collaboration/src/rules/bot.ts#Bot	-	Plain data that a person can read. Rust keeps the same five fields private and gives them through methods.
 @byok-sdk/bot-collaboration/rules	CARD_MS	const	bot-collaboration	byok_bot_collaboration::rules::CARD_MS	all	-	rename	-	-	-	proof: both equal 86400000 (24 hours)
@@ -111,7 +123,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/bot-collaboration/rules	Cleared	interface	bot-collaboration	byok_bot_collaboration::rules::Cleared	all	-	rename	-	-	-	proof: same 3 members
 @byok-sdk/bot-collaboration/rules	Coalesce	interface	bot-collaboration	byok_bot_collaboration::rules::Coalesce	all	-	new shape	done	packages/bot-collaboration/src/rules/turn.ts#Coalesce	-	Plain data with the three members. Rust keeps them private, and only Coalesce::new makes one; here toCoalesce checks them.
 @byok-sdk/bot-collaboration/rules	Command	type	bot-collaboration	byok_bot_collaboration::rules::Command	all	-	new shape	open	-	-	No work class (#3603) and no working state (#3602). close_thread takes the stored routine, where Rust takes the flag routine_active: kept by ADR-0094 section 6.
-@byok-sdk/bot-collaboration/rules	CommandOf	type	bot-collaboration	-	-	-	internal	-	-	-	-
+@byok-sdk/bot-collaboration/rules	CommandOf	type	bot-collaboration	-	-	-	TypeScript only	-	-	-	The Command of one kind. Intent is made of it. Rust writes each variant out.
 @byok-sdk/bot-collaboration/rules	Content	type	bot-collaboration	byok_bot_collaboration::rules::messaging::Content	all	-	rename	-	-	-	proof: same 4 variants
 @byok-sdk/bot-collaboration/rules	DEFAULT_ANSWER_MAX_MS	const	bot-collaboration	byok_bot_collaboration::rules::Choices::DEFAULT_AFTER_MAX_MS	all	-	rename	-	-	-	proof: both equal 604800000 (7 days)
 @byok-sdk/bot-collaboration/rules	DEFAULT_ANSWER_MIN_MS	const	bot-collaboration	byok_bot_collaboration::rules::Choices::DEFAULT_AFTER_MIN_MS	all	-	rename	-	-	-	proof: both equal 300000 (5 minutes)
@@ -125,16 +137,14 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/bot-collaboration/rules	DefaultAnswer	interface	bot-collaboration	byok_bot_collaboration::rules::DefaultAnswer	all	-	rename	-	-	-	proof: same 2 members
 @byok-sdk/bot-collaboration/rules	Delivery	interface	bot-collaboration	byok_bot_collaboration::rules::messaging::Delivery	all	-	new shape	open	-	-	Not superseded and with no subject (#3602), so no message is taken back.
 @byok-sdk/bot-collaboration/rules	DeliveryShown	type	bot-collaboration	byok_bot_collaboration::rules::messaging::Shown	all	-	new shape	open	-	-	No superseded (#3602).
-@byok-sdk/bot-collaboration/rules	DeliveryState	type	bot-collaboration	-	-	-	internal	-	-	-	-
+@byok-sdk/bot-collaboration/rules	DeliveryState	type	bot-collaboration	-	-	-	TypeScript only	-	-	-	The type of Delivery.state, which Rust keeps private.
 @byok-sdk/bot-collaboration/rules	Denied	interface	bot-collaboration	byok_bot_collaboration::rules::Refused	all	-	rename	-	-	-	proof: same 2 members
 @byok-sdk/bot-collaboration/rules	Dream	interface	bot-collaboration	byok_bot_collaboration::rules::dream::Dream	all	-	new shape	done	packages/bot-collaboration/src/rules/dream.ts#Dream	-	Plain data: bot, state, last. Rust keeps them private and gives them through methods.
 @byok-sdk/bot-collaboration/rules	DreamDue	type	bot-collaboration	byok_bot_collaboration::rules::dream::Come	all	-	rename	-	-	-	proof: same 2 variants
-@byok-sdk/bot-collaboration/rules	DreamOccurrence	interface	bot-collaboration	-	-	-	internal	-	-	-	-
-@byok-sdk/bot-collaboration/rules	DreamOffered	interface	bot-collaboration	-	-	-	internal	-	-	-	-
 @byok-sdk/bot-collaboration/rules	DreamOutcome	type	bot-collaboration	byok_bot_collaboration::rules::dream::DreamOutcome	all	-	rename	-	-	-	proof: same 7 variants
 @byok-sdk/bot-collaboration/rules	DreamRecord	interface	bot-collaboration	byok_bot_collaboration::rules::dream::DreamRecord	all	-	new shape	open	-	aiphabee	reason can also be no_new_turns and no_place: a night without them is skipped, kept by ADR-0094 section 6. report is not in the pinned Rust yet.
 @byok-sdk/bot-collaboration/rules	DreamSkip	type	bot-collaboration	byok_bot_collaboration::rules::dream::DreamReason	all	-	new shape	open	-	-	Also no_new_turns and no_place, kept by ADR-0094 section 6. superseded is only in DreamRecord.
-@byok-sdk/bot-collaboration/rules	DreamState	type	bot-collaboration	-	-	-	internal	-	-	-	-
+@byok-sdk/bot-collaboration/rules	DreamState	type	bot-collaboration	-	-	-	TypeScript only	-	-	-	The type of Dream.state, which Rust keeps private.
 @byok-sdk/bot-collaboration/rules	ERROR_MAX_CHARS	const	bot-collaboration	byok_bot_collaboration::rules::ERROR_MAX_CHARS	all	-	rename	-	-	-	proof: both equal 1024
 @byok-sdk/bot-collaboration/rules	Effect	type	bot-collaboration	byok_bot_collaboration::rules::Effect	all	-	rename	-	-	-	proof: same 6 variants
 @byok-sdk/bot-collaboration/rules	Ending	type	bot-collaboration	byok_bot_collaboration::rules::Ending	all	-	rename	-	-	-	proof: same 4 variants
@@ -191,7 +201,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/bot-collaboration/rules	Quota	interface	bot-collaboration	byok_bot_collaboration::rules::Quota	all	-	rename	-	-	-	proof: same 2 members
 @byok-sdk/bot-collaboration/rules	QuotaNow	type	bot-collaboration	byok_bot_collaboration::rules::QuotaNow	all	-	rename	-	-	-	proof: same 3 variants
 @byok-sdk/bot-collaboration/rules	Quote	interface	bot-collaboration	byok_bot_collaboration::rules::Quote	all	-	rename	-	-	-	proof: same 3 members
-@byok-sdk/bot-collaboration/rules	QuotedWords	type	bot-collaboration	byok_bot_collaboration::rules::Said	all	-	rename	-	-	-	proof: same 2 variants
 @byok-sdk/bot-collaboration/rules	REACTIONS_PER_MESSAGE	const	bot-collaboration	byok_bot_collaboration::rules::REACTIONS_PER_MESSAGE	all	-	rename	-	-	-	proof: both equal 8
 @byok-sdk/bot-collaboration/rules	REACTIONS_PER_TURN	const	bot-collaboration	byok_bot_collaboration::rules::REACTIONS_PER_TURN	all	-	rename	-	-	-	proof: both equal 3
 @byok-sdk/bot-collaboration/rules	RECEIPT_KEEP_MS	const	kernel	byok_kernel::retention::Keep::DEFAULT	all	-	rename	-	-	-	proof: both 604800000 ms (7 days), the time that a receipt is kept at least
@@ -206,6 +215,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/bot-collaboration/rules	Refusal	type	bot-collaboration	byok_bot_collaboration::rules::Refusal	all	-	rename	-	-	-	proof: same 29 variants, with the same words
 @byok-sdk/bot-collaboration/rules	Refused	class	bot-collaboration	byok_bot_collaboration::rules::Refusal	all	-	new shape	done	packages/bot-collaboration/src/rules/walk-asks.test.ts#Refused	-	The error that carries a Refusal, because a rule throws it. Rust returns Err(Refusal).
 @byok-sdk/bot-collaboration/rules	Replaced	interface	bot-collaboration	byok_bot_collaboration::rules::Replaced	all	-	rename	-	-	-	proof: same 2 members
+@byok-sdk/bot-collaboration/rules	ReplacedDelivery	interface	bot-collaboration	-	-	-	TypeScript only	-	-	-	Name for the pair (old, new) that Rust gives as a tuple. Replaced is the model of a thread that changed.
 @byok-sdk/bot-collaboration/rules	Reply	type	bot-collaboration	byok_bot_collaboration::rules::Reply	all	-	rename	-	-	-	proof: same 5 variants
 @byok-sdk/bot-collaboration/rules	Reports	interface	bot-collaboration	byok_bot_collaboration::rules::Reports	all	-	rename	-	-	-	proof: same 5 members
 @byok-sdk/bot-collaboration/rules	Request	interface	bot-collaboration	byok_bot_collaboration::rules::Request	all	-	rename	-	-	-	proof: same 3 members
@@ -219,21 +229,21 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/bot-collaboration/rules	RoutineDue	type	bot-collaboration	byok_bot_collaboration::rules::Come	all	-	rename	-	-	-	proof: same 2 variants
 @byok-sdk/bot-collaboration/rules	RoutineEdit	type	bot-collaboration	byok_bot_collaboration::rules::Edit	all	-	new shape	done	packages/bot-collaboration/src/rules/routine.ts#RoutineEdit	-	change takes the plain data of a schedule. Rust takes a checked Schedule.
 @byok-sdk/bot-collaboration/rules	Row	type	bot-collaboration	byok_bot_collaboration::rules::Row	all	-	new shape	open	-	-	No working state (#3602).
-@byok-sdk/bot-collaboration/rules	RowTypes	interface	bot-collaboration	-	-	-	internal	-	-	-	-
+@byok-sdk/bot-collaboration/rules	RowTypes	interface	bot-collaboration	-	-	-	TypeScript only	-	-	-	The rows of Row by their kind. Row is made of it.
 @byok-sdk/bot-collaboration/rules	Rule	interface	bot-collaboration	byok_bot_collaboration::rules::Rule	all	-	new shape	done	packages/bot-collaboration/src/rules/rule.ts#Rule	-	Plain data with the same six members. Rust keeps them private and gives them through methods.
 @byok-sdk/bot-collaboration/rules	RunReport	type	bot-collaboration	byok_bot_collaboration::rules::Report	all	-	rename	-	-	-	proof: same 2 variants
 @byok-sdk/bot-collaboration/rules	Running	interface	bot-collaboration	byok_bot_collaboration::rules::Running	all	-	rename	-	-	-	proof: same 12 members
 @byok-sdk/bot-collaboration/rules	SLOTS_FOR_MAIN	const	bot-collaboration	byok_bot_collaboration::rules::SLOTS_FOR_MAIN	all	-	rename	-	-	-	proof: both equal 1
 @byok-sdk/bot-collaboration/rules	STRANGERS_KEPT_MS	const	bot-collaboration	byok_bot_collaboration::rules::messaging::Strangers::KEPT_MS	all	-	rename	-	-	-	proof: both equal 2592000000 (30 days)
 @byok-sdk/bot-collaboration/rules	STRANGERS_MAX	const	bot-collaboration	byok_bot_collaboration::rules::messaging::Strangers::MAX	all	-	rename	-	-	-	proof: both equal 50
+@byok-sdk/bot-collaboration/rules	Said	type	bot-collaboration	byok_bot_collaboration::rules::Said	all	-	rename	-	-	-	proof: same 2 variants
 @byok-sdk/bot-collaboration/rules	Scope	type	bot-collaboration	byok_bot_collaboration::rules::Scope	all	-	rename	-	-	-	proof: same 2 variants
 @byok-sdk/bot-collaboration/rules	SendEnd	type	bot-collaboration	-	-	-	TypeScript only	-	-	-	Name for the Result of a sent message, which Rust gives as Result<Option<String>, Failed>.
 @byok-sdk/bot-collaboration/rules	SendFailure	type	bot-collaboration	byok_bot_collaboration::rules::messaging::Failed	all	-	new shape	open	-	-	No superseded (#3602).
 @byok-sdk/bot-collaboration/rules	Sender	type	bot-collaboration	byok_bot_collaboration::rules::messaging::Sender	all	-	rename	-	-	-	proof: same 4 variants
-@byok-sdk/bot-collaboration/rules	SessionSlot	type	bot-collaboration	-	-	-	internal	-	-	-	-
+@byok-sdk/bot-collaboration/rules	SessionSlot	type	bot-collaboration	-	-	-	TypeScript only	-	-	-	The type of OpenState.session, which Rust keeps private.
 @byok-sdk/bot-collaboration/rules	Setup	interface	bot-collaboration	byok_bot_collaboration::rules::Setup	all	-	rename	-	-	-	proof: same 5 members
 @byok-sdk/bot-collaboration/rules	Shelf	type	bot-collaboration	byok_bot_collaboration::rules::Shelf	all	-	rename	-	-	-	proof: same 2 variants
-@byok-sdk/bot-collaboration/rules	SignIn	type	bot-collaboration	byok_bot_collaboration::rules::Account	all	-	rename	-	-	-	proof: same 2 variants
 @byok-sdk/bot-collaboration/rules	Slots	interface	bot-collaboration	byok_bot_collaboration::rules::Slots	all	-	new shape	done	packages/bot-collaboration/src/rules/slots.ts#Slots	-	Plain data: of and a list of holders. Rust keeps a set, private.
 @byok-sdk/bot-collaboration/rules	SlotsOf	type	bot-collaboration	byok_bot_collaboration::rules::SlotsOf	all	-	rename	-	-	-	proof: same 2 variants
 @byok-sdk/bot-collaboration/rules	Source	type	bot-collaboration	byok_bot_collaboration::rules::Source	all	-	rename	-	-	-	proof: same 8 variants
@@ -277,11 +287,9 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/bot-collaboration/rules	deliverInstead	function	bot-collaboration	byok_bot_collaboration::rules::messaging::Delivery::instead	all	-	new shape	open	-	-	Also marks the old delivery as replaced, so it cannot be sent once more. Rust gives only the new one.
 @byok-sdk/bot-collaboration/rules	deliveryShown	function	bot-collaboration	byok_bot_collaboration::rules::messaging::Delivery::shown	all	-	new shape	open	-	-	No superseded (#3602). The other answers are the same.
 @byok-sdk/bot-collaboration/rules	disableDream	function	bot-collaboration	byok_bot_collaboration::rules::dream::Dream::disable	all	-	new shape	done	packages/bot-collaboration/src/rules/dream.test.ts#disableDream	-	A function of the row. The same answer.
-@byok-sdk/bot-collaboration/rules	dreamCursor	function	bot-collaboration	-	-	-	internal	-	-	-	-
 @byok-sdk/bot-collaboration/rules	dreamDue	function	bot-collaboration	byok_bot_collaboration::rules::dream::Dream::come	all	-	new shape	done	packages/bot-collaboration/src/rules/dream.test.ts#dreamDue	-	A function of the row. The same answer.
 @byok-sdk/bot-collaboration/rules	dreamKey	function	bot-collaboration	byok_bot_collaboration::rules::dream::Dream::request_key	all	-	new shape	done	packages/bot-collaboration/src/rules/dream.test.ts#dreamKey	-	A function of the Bot, the schedule and the night. The same key.
 @byok-sdk/bot-collaboration/rules	dreamPassed	function	bot-collaboration	byok_bot_collaboration::rules::dream::Dream::passed	all	-	new shape	done	packages/bot-collaboration/src/rules/dream.test.ts#dreamPassed	-	A function of the row. The same answer.
-@byok-sdk/bot-collaboration/rules	dreamRecord	function	bot-collaboration	-	-	-	internal	-	-	-	-
 @byok-sdk/bot-collaboration/rules	dreamRefused	function	bot-collaboration	byok_bot_collaboration::rules::dream::Dream::refused	all	-	new shape	done	packages/bot-collaboration/src/rules/dream.ts#dreamRefused	-	A function of the row. The same answer.
 @byok-sdk/bot-collaboration/rules	echoed	function	bot-collaboration	byok_bot_collaboration::rules::messaging::Delivery::echoed	all	-	new shape	done	packages/bot-collaboration/src/rules/messaging.test.ts#echoed	-	A function of the row. The same answer.
 @byok-sdk/bot-collaboration/rules	editRoutine	function	bot-collaboration	byok_bot_collaboration::rules::Routine::edited	all	-	new shape	done	packages/bot-collaboration/src/rules/routine.test.ts#editRoutine	-	A function of the row. Throws Refused where Rust returns Refusal.
@@ -296,7 +304,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/bot-collaboration/rules	isDue	function	bot-collaboration	byok_bot_collaboration::rules::messaging::Delivery::is_due	all	-	new shape	done	packages/bot-collaboration/src/rules/messaging.ts#isDue	-	A function of the row. The same answer.
 @byok-sdk/bot-collaboration/rules	isExhausted	function	bot-collaboration	byok_bot_collaboration::rules::Root::exhausted	all	-	new shape	done	packages/bot-collaboration/src/rules/budget.test.ts#isExhausted	-	A function of the row. The same answer.
 @byok-sdk/bot-collaboration/rules	isMain	function	bot-collaboration	byok_bot_collaboration::rules::Thread::is_main	all	-	new shape	done	packages/bot-collaboration/src/rules/walk-deeds.test.ts#isMain	-	A function of the row. The same answer.
-@byok-sdk/bot-collaboration/rules	isOnRoute	function	bot-collaboration	byok_bot_collaboration::rules::messaging::Delivery::is_open	all	-	new shape	done	packages/bot-collaboration/src/rules/messaging.ts#isOnRoute	-	A function of the row. The same answer.
+@byok-sdk/bot-collaboration/rules	isOnRoute	function	bot-collaboration	byok_bot_collaboration::rules::messaging::Delivery::is_open	all	-	new shape	done	packages/bot-collaboration/src/rules/messaging.ts#isOnRoute	-	A function of the row. The same answer. isOpen of this module is about a thread.
 @byok-sdk/bot-collaboration/rules	isOpen	function	bot-collaboration	byok_bot_collaboration::rules::Thread::is_open	all	-	new shape	done	packages/bot-collaboration/src/rules/decide.test.ts#isOpen	-	A function of the row. The same answer.
 @byok-sdk/bot-collaboration/rules	isPending	function	bot-collaboration	byok_bot_collaboration::rules::Ask::is_pending	all	-	new shape	done	packages/bot-collaboration/src/rules/walk-asks.test.ts#isPending	-	A function of the ask. The same answer.
 @byok-sdk/bot-collaboration/rules	isSettled	function	bot-collaboration	byok_bot_collaboration::rules::messaging::Delivery::is_settled	all	-	new shape	open	-	-	No superseded (#3602). The other answers are the same.
@@ -319,7 +327,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/bot-collaboration/rules	receiptTurn	function	bot-collaboration	byok_bot_collaboration::rules::Receipt::turn	all	-	new shape	done	packages/bot-collaboration/src/rules/retention.ts#receiptTurn	-	A function of the row. The same answer.
 @byok-sdk/bot-collaboration/rules	recentStrangers	function	bot-collaboration	byok_bot_collaboration::rules::messaging::Strangers::recent	all	-	new shape	done	packages/bot-collaboration/src/rules/messaging.ts#recentStrangers	-	A function of the row. The same answer.
 @byok-sdk/bot-collaboration/rules	refusalText	function	bot-collaboration	-	-	-	TypeScript only	-	-	-	The words of a Refusal. Rust gives them through Display.
-@byok-sdk/bot-collaboration/rules	refusedOccurrence	function	bot-collaboration	-	-	-	internal	-	-	-	-
 @byok-sdk/bot-collaboration/rules	remembers	function	bot-collaboration	byok_bot_collaboration::rules::Thread::remembers	all	-	new shape	done	packages/bot-collaboration/src/rules/walk.test.ts#remembers	-	A function of the row. The same answer.
 @byok-sdk/bot-collaboration/rules	reviewOf	function	bot-collaboration	byok_bot_collaboration::rules::Thread::review	all	-	new shape	done	packages/bot-collaboration/src/rules/decide.test.ts#reviewOf	aiphabee	A function of the row. The same answer.
 @byok-sdk/bot-collaboration/rules	routeClosed	function	bot-collaboration	byok_bot_collaboration::rules::messaging::Delivery::refused	all	-	new shape	done	packages/bot-collaboration/src/rules/messaging.test.ts#routeClosed	-	A function of the row. The same answer.
@@ -329,7 +336,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/bot-collaboration/rules	sendEnded	function	bot-collaboration	byok_bot_collaboration::rules::messaging::Delivery::ended	all	-	new shape	open	-	-	No superseded (#3602). The other answers and pauses are the same.
 @byok-sdk/bot-collaboration/rules	sendUnclear	function	bot-collaboration	byok_bot_collaboration::rules::messaging::Delivery::unclear	all	-	new shape	done	packages/bot-collaboration/src/rules/messaging.test.ts#sendUnclear	-	A function of the row. The same answer.
 @byok-sdk/bot-collaboration/rules	sendingUntil	function	bot-collaboration	byok_bot_collaboration::rules::messaging::Delivery::sending	all	-	new shape	done	packages/bot-collaboration/src/rules/messaging.test.ts#sendingUntil	-	A function of the row. The same answer.
-@byok-sdk/bot-collaboration/rules	slotsKey	function	bot-collaboration	-	-	-	internal	-	-	-	-
 @byok-sdk/bot-collaboration/rules	spentBy	function	bot-collaboration	byok_bot_collaboration::rules::Root::spent	all	-	new shape	done	packages/bot-collaboration/src/rules/budget.test.ts#spentBy	-	A function of the row. The same answer.
 @byok-sdk/bot-collaboration/rules	stepEndsAt	function	bot-collaboration	byok_bot_collaboration::rules::Step::ends_at	all	-	new shape	done	packages/bot-collaboration/src/rules/step.ts#stepEndsAt	-	A function of the step. The same answer.
 @byok-sdk/bot-collaboration/rules	takeSlot	function	bot-collaboration	byok_bot_collaboration::rules::Slots::take	all	-	new shape	done	packages/bot-collaboration/src/rules/slots.test.ts#takeSlot	-	A function of the row. The same answer.
@@ -643,20 +649,28 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/device/mcp-server/http	McpHttpServer	interface	device	byok_device::gateway::Serving	all	-	behavior first	open	-	aiphabee	fetch(request) and close(); Rust Serving has address() for the agent, digest() of the tool list, and an async close that ends the calls
 @byok-sdk/device/mcp-server/http	McpHttpServerOptions	interface	device	-	-	-	internal	-	-	-	-
 @byok-sdk/device/mcp-server/http	createMcpHttpServer	function	device	byok_device::gateway::Gateway::serve	all	-	behavior first	open	-	aiphabee	Makes a fetch handler from options; Rust serve(tools, permission, readOnly) of an open Gateway returns a Serving with address and digest
+@byok-sdk/host	AccessTokenClaims	interface	host	-	-	-	TypeScript only	-	-	-	What a TokenSigner puts into a token. The token of Rust is random and says nothing.
 @byok-sdk/host	Added	interface	host	byok_host::runs::Added	all	-	new shape	done	packages/host/src/runs/runs.ts#Added	-	The same three members, and each can be left out.
 @byok-sdk/host	AgentMessage	interface	host	byok_host::runs::TaskAgentMessage	all	-	new shape	open	-	-	Also a sealed message, which the Rust Host refuses, and the time of the decision.
 @byok-sdk/host	AgentMessageConsumers	interface	host	byok_host::runs::AgentMessageConsumer	all	-	new shape	open	-	-	consume is that of Rust. consumeSealed takes a sealed message, which the Rust Host refuses.
+@byok-sdk/host	AgentMessageDecision	interface	host	byok_host::runs::AgentMessageDecision	all	-	new shape	done	packages/host/src/runs/agent-messages.ts#AgentMessageDecision	-	The same two members. The reason is a string, where Rust has the ReasonCode of the wire.
 @byok-sdk/host	AgentMessageDraftEvent	type	host	-	-	-	TypeScript only	-	-	-	What App.messageDraft gives while an agent writes its message. The Rust Host refuses drafts.
+@byok-sdk/host	AgentMessageInput	interface	host	byok_host::runs::AgentMessageInput	all	-	new shape	open	-	aiphabee	deviceId and taskId are strings, and the context of the offer is here. Rust has the installation, the run and the attempt as typed IDs, and no context.
 @byok-sdk/host	AgentMessageRefusedError	class	host	-	-	-	TypeScript only	-	-	-	Says why a message of an agent is not kept, with the code that the device gets. Rust has no public error for it.
 @byok-sdk/host	App	class	host	byok_host::http::App	all	-	new shape	open	-	salesko	fetch is the handle of Rust, and watch, revoke and pairing are there. Results, usage, calls of tools and logins are missing; lists of devices, presence, board and maintenance are here.
 @byok-sdk/host	AppOptions	interface	host	byok_host::http::Settings	all	-	new shape	open	-	-	Stores, runs, keys and times in one object. Settings of Rust also limits logins, pairings, uploads and watches; the other parts are fields of the Rust App.
+@byok-sdk/host	AppResourceOptions	interface	host	-	-	-	TypeScript only	-	-	-	The part of AppOptions with stores and limits that only some Hosts have: files, truth records, members, the board and presence.
 @byok-sdk/host	ApprovalRefusedError	class	host	byok_host::runs::ApprovalError	all	-	new shape	done	packages/host/src/__tests__/cloud/approval-control.test.ts#ApprovalRefusedError	-	Carries the Refusal of the approval. Rust also wraps a wrong id, a missing attempt and an error of the store, which are errors of their own here.
+@byok-sdk/host	ApprovalRequest	type	host	-	-	-	TypeScript only	-	-	-	What a device asks, as the payload of the wire. Rust has the same payload in PendingApproval.
 @byok-sdk/host	AttemptFacts	interface	host	-	-	-	TypeScript only	-	-	-	Times and capabilities of one attempt. Rust keeps no such facts.
+@byok-sdk/host	AuthenticateDeviceAssertionDeps	interface	wire	byok_wire::proof::ExpectedBinding	all	-	new shape	open	-	-	Also the verifier, the look-up of the row, the replay authority, the time and the longest lifetime. Rust passes these beside an ExpectedBinding.
+@byok-sdk/host	AuthenticatedAssertion	interface	wire	byok_wire::proof::Valid	all	-	new shape	open	-	-	What the results for a device and for a task share. Rust Valid<T> is a checked claim set with canonical_json and signing input.
 @byok-sdk/host	AuthenticatedDeviceAssertion	interface	wire	byok_wire::proof::Valid	all	-	new shape	open	-	-	result after lookup and replay check (lane, device, audit fields); Rust Valid<T> is a checked claim set with canonical_json and signing input
 @byok-sdk/host	AuthenticatedTaskAssertion	interface	wire	byok_wire::proof::Valid	all	-	new shape	open	-	-	as the device one, plus taskId, agentRef and toolsetId; Rust Valid<T> is a checked claim set with canonical_json and signing input
 @byok-sdk/host	ByokCloudObserver	interface	host	-	-	-	TypeScript only	-	-	-	Told about messages, projections and maintenance. Rust has no observer.
 @byok-sdk/host	CLOUD_CAPABILITIES	const	host	-	-	-	TypeScript only	-	-	salesko	TS wire/runtime constant used by downstream
 @byok-sdk/host	Cleaned	interface	store	byok_store::runs::Cleaned	all	-	new shape	done	packages/host/src/runs/runs.ts#Cleaned	-	next and failed, for runs only. Rust has one type for runs and rows.
+@byok-sdk/host	DeviceAssertionAuthorityRow	interface	wire	byok_wire::proof::DeviceKeyRow	all	-	new shape	open	-	-	The tenant, the product, the device, publicKeyJwkX and revoked. Without the id and the epoch of the proof key.
 @byok-sdk/host	DeviceAssertionExpectedBinding	interface	wire	byok_wire::proof::ExpectedBinding	all	-	new shape	done	packages/host/src/device-assertion-auth.ts#DeviceAssertionExpectedBinding	-	issuer, productId and audience, compared exactly, as in ExpectedBinding
 @byok-sdk/host	DeviceTerminal	interface	kernel	byok_kernel::attempt::Report	all	-	behavior first	open	-	salesko	The wire envelope with recordedAt. Rust Report is a union of 5 variants with reason, retryable and a result digest.
 @byok-sdk/host	EgressRecord	interface	host	-	-	-	TypeScript only	-	-	-	What an agent sent out through the egress of the wire, with its receipt. The Rust Host refuses such a message.
@@ -667,6 +681,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/host	Home	class	host	byok_host::runs::Home	all	-	new shape	done	packages/conformance/src/rules/app-message-rules.ts#Home	-	The same facts and afterRun, and fits as a static function. The message to the device is not public, because Runs sends it.
 @byok-sdk/host	HostEvidence	interface	host	-	-	-	TypeScript only	-	-	aiphabee	TS-only helper/type/test-double imported by downstream
 @byok-sdk/host	HostMcpTaskAssertionError	class	wire	byok_wire::proof::VerifyError	all	-	new shape	open	-	aiphabee	9 lane codes (task_context_disabled, assertion_replayed, ...); Rust VerifyError has 24 causes (Audience, KeyEpoch, Expired, ...)
+@byok-sdk/host	HostMcpTaskAssertionErrorCode	type	wire	byok_wire::proof::VerifyError	all	-	new shape	open	-	-	The 9 codes of HostMcpTaskAssertionError. Rust VerifyError has 24 causes.
+@byok-sdk/host	HostedDeviceAssertionAuthDeps	interface	wire	byok_wire::proof::ExpectedBinding	all	-	new shape	open	-	-	bundles devices, crypto, replay, clock, expected and maxLifetimeMs; Rust passes an ExpectedBinding, the row, the time and the limit
 @byok-sdk/host	HostedTaskAssertionAuthDeps	type	wire	byok_wire::proof::ExpectedBinding	all	-	new shape	open	-	salesko	bundles devices, crypto, replay, clock, expected and maxLifetimeMs; Rust passes an ExpectedBinding, the row, the time and the limit
 @byok-sdk/host	InboundCommitted	interface	host	-	-	-	TypeScript only	-	-	-	Told to the ByokCloudObserver of a product. Rust has no observer.
 @byok-sdk/host	InboundRefusalReason	type	host	-	-	-	TypeScript only	-	-	-	The codes that a ByokCloudObserver and AgentMessageRefusedError give. Rust has no observer.
@@ -675,10 +691,27 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/host	LiveOutput	type	host	byok_host::http::Step	all	-	new shape	open	-	-	The whole envelope of a progress or an artifact. Rust has the attempt and the progress, and no artifact.
 @byok-sdk/host	MAX_DEVICE_PROOF_HEADER_BYTES	const	wire	byok_wire::proof::MAX_DEVICE_PROOF_HEADER_BYTES	all	-	rename	-	-	-	proof: both equal 16384 (16 KiB)
 @byok-sdk/host	MachineInfo	interface	host	-	-	-	TypeScript only	-	-	-	What App.listMachines gives: the devices, with whether they are there and what runs on them. The Rust Host lists no devices.
+@byok-sdk/host	MaintenanceInput	interface	host	-	-	-	TypeScript only	-	-	-	The tenant, the time and the limits of App.runMaintenance. Rust has no such call.
+@byok-sdk/host	Members	class	host	-	-	-	TypeScript only	-	-	-	App.members: the chain, the keys and the pairing MACs of the members of a tenant. The Rust Host serves them over HTTP and through its MemberStore.
 @byok-sdk/host	Operation	interface	host	-	-	-	TypeScript only	-	-	aiphabee	What inspectOperation reads. The actions of Rust are ActionDefinition of ./extensions.
+@byok-sdk/host	OperationBinding	interface	host	-	-	-	TypeScript only	-	-	-	What inspectOperation reads. The actions of Rust are ActionDefinition of ./extensions.
+@byok-sdk/host	OperationBlocker	interface	host	-	-	-	TypeScript only	-	-	-	A part of OperationInspection. Rust has no such report.
+@byok-sdk/host	OperationCustody	type	host	-	-	-	TypeScript only	-	-	-	What inspectOperation reads. The actions of Rust are ActionDefinition of ./extensions.
+@byok-sdk/host	OperationDependency	type	host	-	-	-	TypeScript only	-	-	-	What inspectOperation reads. The actions of Rust are ActionDefinition of ./extensions.
+@byok-sdk/host	OperationEffect	type	host	-	-	-	TypeScript only	-	-	-	What inspectOperation reads. The actions of Rust are ActionDefinition of ./extensions.
+@byok-sdk/host	OperationEntry	type	host	-	-	-	TypeScript only	-	-	-	What inspectOperation reads. The actions of Rust are ActionDefinition of ./extensions.
+@byok-sdk/host	OperationEntryPreview	interface	host	-	-	-	TypeScript only	-	-	-	A part of OperationInspection. Rust has no such report.
 @byok-sdk/host	OperationInspection	interface	host	-	-	-	TypeScript only	-	-	aiphabee	What inspectOperation gives. Rust has no such report.
+@byok-sdk/host	OperationLocation	type	host	-	-	-	TypeScript only	-	-	-	What inspectOperation reads. The actions of Rust are ActionDefinition of ./extensions.
+@byok-sdk/host	OperationProtocol	type	host	-	-	-	TypeScript only	-	-	-	What inspectOperation reads. The actions of Rust are ActionDefinition of ./extensions.
+@byok-sdk/host	OperationRecovery	type	host	-	-	-	TypeScript only	-	-	-	What inspectOperation reads. The actions of Rust are ActionDefinition of ./extensions.
 @byok-sdk/host	OperationSource	type	host	-	-	-	TypeScript only	-	-	aiphabee	TS-only helper/type/test-double imported by downstream
+@byok-sdk/host	PublicRoute	type	host	-	-	-	TypeScript only	-	-	-	What AppOptions.publicRouteLimiter is asked about. Rust limits these routes itself, with Settings.
 @byok-sdk/host	ReadToolsetDeclaration	interface	host	-	-	-	internal	-	-	-	upgrade-notes: protocol
+@byok-sdk/host	RouteClass	type	host	-	-	-	TypeScript only	-	-	-	A part of App.routes, the list of what the Host serves. Rust has no such list.
+@byok-sdk/host	RouteDescriptor	interface	host	-	-	-	TypeScript only	-	-	-	A part of App.routes, the list of what the Host serves. Rust has no such list.
+@byok-sdk/host	RouteMethod	type	host	-	-	-	TypeScript only	-	-	-	A part of App.routes, the list of what the Host serves. Rust has no such list.
+@byok-sdk/host	RunRequest	interface	host	-	-	-	TypeScript only	-	-	-	What readRequest gives: the offer of a run and the context for a message of the agent. Rust stores the offer alone.
 @byok-sdk/host	Runs	class	host	byok_host::runs::Runs	all	-	new shape	open	-	-	No artifacts, put, blobs, greet and clean_blobs. The follower can be left out, as with alone. Also steers, facts, egress and content reads.
 @byok-sdk/host	Schedule	class	host	byok_host::schedule::Schedule	all	-	new shape	open	-	-	The same times, but next throws a RangeError before 2000 and after 2199, where Rust goes to the end of the calendar and gives None.
 @byok-sdk/host	ScheduleUnfitError	class	host	byok_host::schedule::Unfit	all	-	new shape	done	packages/host/src/__tests__/schedule.test.ts#ScheduleUnfitError	-	One error with a message. Rust has the variants Zone, Field, Never and TooRare.
@@ -686,8 +719,11 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/host	SteerNotTakenError	class	host	-	-	-	TypeScript only	-	-	-	Runs.steer sends text to a turn that runs. The Rust Host does not send any.
 @byok-sdk/host	SteerPayload	type	host	-	-	-	TypeScript only	-	-	-	Runs.steer sends text to a turn that runs. The Rust Host does not send any.
 @byok-sdk/host	SteerRefusal	interface	host	-	-	-	TypeScript only	-	-	-	Runs.steer sends text to a turn that runs. The Rust Host does not send any.
+@byok-sdk/host	SteerRejection	type	host	-	-	-	TypeScript only	-	-	-	Runs.steer sends text to a turn that runs. The Rust Host does not send any.
 @byok-sdk/host	SteerReusedError	class	host	-	-	-	TypeScript only	-	-	-	Runs.steer sends text to a turn that runs. The Rust Host does not send any.
 @byok-sdk/host	Step	type	host	byok_host::runs::Step	all	-	rename	-	-	-	proof: same 2 variants
+@byok-sdk/host	TaskAssertionContext	interface	host	-	-	-	TypeScript only	-	-	-	Whose task assertions App.verifyTaskAssertion takes. Rust checks the assertion inside of ToolCalls.
+@byok-sdk/host	TokenSigner	interface	store	byok_store::devices::AccessToken	all	-	new shape	open	-	-	A port that signs and checks tokens with claims. Rust stores the hash of a random token with expires_at (AccessToken).
 @byok-sdk/host	VerifyHostMcpTaskAssertionInput	interface	host	-	-	-	TypeScript only	-	-	-	What App.verifyTaskAssertion checks, for a server of tools outside of the Host. Rust checks the assertion inside of ToolCalls.
 @byok-sdk/host	WaitingApproval	interface	host	byok_host::runs::PendingApproval	all	-	new shape	done	packages/host/src/runs/approvals.ts#WaitingApproval	-	The attempt, the request and the time. The id of the approval is in the request; Rust also has it beside.
 @byok-sdk/host	Waking	interface	host	-	-	-	TypeScript only	-	-	-	What Alarm calls: nextWake and advance. In Rust each type has the two methods, and no trait names them.
@@ -698,10 +734,9 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/host	createHmacTokenSigner	function	store	byok_store::devices::AccessToken	all	-	new shape	open	-	-	Signs a JWT with claims. Rust stores the hash of a random token with expires_at (AccessToken).
 @byok-sdk/host	createWebCrypto	function	host	-	-	-	TypeScript only	-	-	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/host	declareReadToolset	function	host	-	-	-	TypeScript only	-	-	aiphabee	Names tools of an MCP server for inspectOperation. The toolsets of Rust are in Registry of ./extensions.
-@byok-sdk/host	fullCapabilityDeclaration	function	host	-	-	-	internal	-	-	-	-
 @byok-sdk/host	inspectOperation	function	host	-	-	-	TypeScript only	-	-	aiphabee	Makes a report without a run, from what the product knows about an operation. Rust has no such report; its actions are in Registry of ./extensions.
 @byok-sdk/host	logicalId	function	host	-	-	-	TypeScript only	-	-	aiphabee	TS-only helper/type/test-double imported by downstream
-@byok-sdk/host	readRequest	function	host	-	-	-	internal	-	-	-	-
+@byok-sdk/host	readRequest	function	host	-	-	-	TypeScript only	-	-	-	Reads the stored offer of a run within the step of a follower. In Rust Runs::offer does so.
 @byok-sdk/host/extensions	Action	interface	host	byok_host::extensions::Action	all	-	new shape	done	packages/host/src/extensions/actions.ts#Action	-	definition is a member, and check gives null or the reason. The other calls are the same.
 @byok-sdk/host/extensions	ActionDefinition	interface	host	byok_host::extensions::ActionDefinition	all	-	rename	-	-	-	proof: same 4 members
 @byok-sdk/host/extensions	Actions	class	host	byok_host::extensions::Actions	all	-	new shape	done	packages/conformance/src/rules/action-rules.ts#Actions	-	The same three calls. start also takes a signal, and the rows and checks can be left out. An action gets another id than from a Rust Host.
@@ -730,10 +765,12 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/host/node	EmbeddedHost	interface	host	-	-	-	TypeScript only	-	-	aiphabee	A Host in the process of a product, on Node and SQLite. Rust has no such composition; it gives the parts.
 @byok-sdk/host/node	EmbeddedHostOptions	interface	host	-	-	-	TypeScript only	-	-	-	A Host in the process of a product, on Node and SQLite. Rust has no such composition; it gives the parts.
 @byok-sdk/host/node	EmbeddedHostStats	interface	host	-	-	-	TypeScript only	-	-	-	A Host in the process of a product, on Node and SQLite. Rust has no such composition; it gives the parts.
+@byok-sdk/host/node	HostMcpTaskContextOptions	interface	host	-	-	-	TypeScript only	-	-	-	An option of openEmbeddedHost. Rust has no such composition; it gives the parts.
 @byok-sdk/host/node	LoopbackHandler	type	host	-	-	-	TypeScript only	-	-	-	Node loopback HTTP listener (host/node subpath, TS only)
 @byok-sdk/host/node	LoopbackListener	interface	host	-	-	-	TypeScript only	-	-	aiphabee	Node loopback HTTP listener (host/node subpath, TS only)
 @byok-sdk/host/node	LoopbackListenerOptions	interface	host	-	-	-	TypeScript only	-	-	-	Node loopback HTTP listener (host/node subpath, TS only)
 @byok-sdk/host/node	LoopbackPortStore	interface	host	-	-	-	TypeScript only	-	-	aiphabee	Node loopback HTTP listener (host/node subpath, TS only)
+@byok-sdk/host/node	UploadInputImage	interface	host	-	-	-	TypeScript only	-	-	-	What EmbeddedHost.uploadInputImage takes. Rust has no such composition; it gives the parts.
 @byok-sdk/host/node	Waking	interface	host	-	-	-	TypeScript only	-	-	-	What Alarm calls: nextWake and advance. In Rust each type has the two methods, and no trait names them.
 @byok-sdk/host/node	listenLoopback	function	host	-	-	-	TypeScript only	-	-	aiphabee	Node loopback HTTP listener (host/node subpath, TS only)
 @byok-sdk/host/node	openEmbeddedHost	function	host	-	-	-	TypeScript only	-	-	aiphabee	A Host in the process of a product, on Node and SQLite. Rust has no such composition; it gives the parts.
@@ -1491,8 +1528,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store	CloudStores	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	Commit	interface	store	byok_store::runs::Commit	all	-	new shape	done	packages/store/src/run-store.ts#Commit	-	Plain data that the store checks. Rust checks it in Commit::new. Also holds, for stored images that a run needs.
 @byok-sdk/store	CoreStores	interface	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	DEVICE_PLACES	const	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	DEVICE_ROW_AREAS	const	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	Delivery	interface	store	byok_store::Delivery	all	-	rename	-	-	-	proof: same 2 members
 @byok-sdk/store	DeviceAssertionReplayAuthority	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	DeviceDirectory	interface	store	byok_store::devices::DeviceStore	all	-	new shape	open	-	-	register, list, readiness, capabilities, revocations, forget. Missing: enroll, issue_code, nonces, token_holder, use_once.
@@ -1506,6 +1541,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store	EmbeddedBlobAccess	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	ExtensionRowStore	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	HeldObject	interface	store	-	-	-	TypeScript only	-	-	-	A stored object that a row or a run keeps. Rust counts the blobs of a run inside of the store.
+@byok-sdk/store	Join	type	store	byok_store::runs::Join	all	-	new shape	done	packages/store/src/run-store.ts#Join	-	A function. It throws JoinRefusedError where Rust returns JoinError.
 @byok-sdk/store	JoinRefusedError	class	store	byok_store::runs::RunError::JoinRefused	all	-	new shape	done	packages/conformance/src/rules/run-store-rules.ts#JoinRefusedError	-	An error with the refusal of the join.
 @byok-sdk/store	Joined	interface	store	byok_store::runs::Joined	all	-	new shape	done	packages/store/src/run-store.ts#Joined	-	The same three members, and each can be left out. Also holds, for stored images that a run needs.
 @byok-sdk/store	Mail	type	store	byok_store::Mail	all	-	new shape	done	packages/store/src/run-store.ts#Mail	-	A row can also name its attempt. The other members are the same.
@@ -1524,8 +1560,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store	PresenceLevel	type	wire	byok_wire::v9::http::PresenceLevel	all	-	rename	-	-	-	proof: same 5 variants (online/working/thinking/offline/error)
 @byok-sdk/store	PresenceStore	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	ProofReceiptRetentionOptions	interface	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	RUN_ATTEMPT_EXTENSION_AREA	const	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	RUN_STORE_MAX_CONFLICTS	const	store	-	-	-	internal	-	-	-	-
+@byok-sdk/store	RUN_STORE_MAX_CONFLICTS	const	store	-	-	-	TypeScript only	-	-	-	How often a writer tries again after a StoreConflictError. Rust keeps the number private.
 @byok-sdk/store	RateLimiterOptions	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	Revocation	interface	store	byok_store::devices::Revocation	all	-	rename	-	-	-	proof: same 3 members
 @byok-sdk/store	RevocationUnfinishedError	class	store	-	-	-	TypeScript only	-	-	-	The device was revoked, but its content is not gone yet. Rust gives the open revocations in a list and has no error.
@@ -1539,6 +1574,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store	RunRefusedError	class	store	byok_store::runs::RunError::Refused	all	-	new shape	done	packages/conformance/src/rules/run-store-rules.ts#RunRefusedError	-	An error of its own for the variant, with the refusal.
 @byok-sdk/store	RunStore	interface	store	byok_store::runs::RunStore	all	-	behavior first	open	-	-	Runs, rows, messages to a device and listen are in one interface. DeviceStore is apart (DeviceDirectory), and there is no commit of an attempt without a run.
 @byok-sdk/store	RunStoreError	class	store	byok_store::runs::RunError	all	-	behavior first	open	-	-	The base of the errors, with a code. Of the store it has conflict, not registered and NUL; Uncertain, Foreign, Format and Backend are missing.
+@byok-sdk/store	RunStoreErrorCode	type	store	byok_store::runs::RunError	all	-	behavior first	open	-	-	The codes of RunStoreError. Of the store it has conflict, not registered and NUL; Uncertain, Foreign, Format and Backend are missing.
 @byok-sdk/store	Scope	interface	store	byok_store::runs::Scope	all	-	rename	-	-	-	1:1 Scope struct matching byok_store::runs::Scope
 @byok-sdk/store	Step	type	store	byok_store::runs::Step	all	-	rename	-	-	-	1:1 Step enum matching byok_store::runs::Step
 @byok-sdk/store	StepOptions	interface	store	byok_store::runs::Join	all	-	new shape	done	packages/store/src/run-store.ts#StepOptions	-	join is the Join of Rust, as a function. rows also adds rows that depend on all changes of the step.
@@ -1561,9 +1597,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store	Versioned	interface	store	byok_store::Versioned	all	-	rename	-	-	-	1:1 Versioned struct matching byok_store::Versioned
 @byok-sdk/store	WakingRow	interface	store	byok_store::runs::WakingRow	all	-	rename	-	-	-	1:1 WakingRow struct matching byok_store::runs::WakingRow
 @byok-sdk/store	applyRunStep	function	store	byok_store::runs::apply	all	-	behavior first	done	packages/conformance/src/rules/run-store-rules.ts#executeRunStep	-	The same steps and answers. It can also add rows that depend on all changes, and keep stored images.
-@byok-sdk/store	createMutableClock	function	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	executeRunStep	function	store	byok_store::runs::execute	all	-	behavior first	done	packages/conformance/src/rules/run-store-rules.ts#executeRunStep	-	Behaves like Rust, with a RunId.
-@byok-sdk/store	forgetEndedRunStep	function	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	forgetRunStep	function	store	byok_store::runs::forget	all	-	behavior first	open	-	-	The caller gives the rows to forget with the run. Rust releases blobs and messages of the agent itself.
 @byok-sdk/store	isCloudError	function	store	byok_store::StoreError	all	-	new shape	open	-	salesko	Tests ByokCloudError and its product codes. Rust StoreError has seven variants, such as Conflict and Uncertain.
 @byok-sdk/store	reportRunStep	function	store	byok_store::runs::report	all	-	behavior first	done	packages/conformance/src/rules/run-store-rules.ts#reportRunStep	-	Behaves like Rust, with an AttemptId.
@@ -2463,17 +2497,11 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::working_state::WorkingStateError	all	-	Rust only	-	-	-	language
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::working_state::WorkingStateInput	all	-	Rust only	-	-	-	#3602
 -	-	struct	bot-collaboration	byok_bot_collaboration::rules::working_state::WorkingStateRow	all	-	Rust only	-	-	-	#3602
--	-	struct	bot-collaboration	byok_bot_collaboration::store::Act	all	-	Rust only	-	-	-	Bots uses it, but only Turns calls that part of Bots. The TypeScript entry does not export the type.
--	-	struct	bot-collaboration	byok_bot_collaboration::store::Claim	all	-	Rust only	-	-	-	Bots uses it, but only Turns calls that part of Bots. The TypeScript entry does not export the type.
 -	-	struct	bot-collaboration	byok_bot_collaboration::store::Ended	all	-	Rust only	-	-	-	Ear follows the runs of the Bots. The TypeScript entry exports no part of that.
--	-	struct	bot-collaboration	byok_bot_collaboration::store::Freed	all	-	Rust only	-	-	-	Bots uses it, but only Turns calls that part of Bots. The TypeScript entry does not export the type.
 -	-	enum	bot-collaboration	byok_bot_collaboration::store::Heard	all	-	Rust only	-	-	-	Ear follows the runs of the Bots. The TypeScript entry exports no part of that.
 -	-	enum	bot-collaboration	byok_bot_collaboration::store::LeadAnswer	all	-	Rust only	-	-	-	#3602
 -	-	trait	bot-collaboration	byok_bot_collaboration::store::Listener	all	-	Rust only	-	-	-	Ear follows the runs of the Bots. The TypeScript entry exports no part of that.
 -	-	struct	bot-collaboration	byok_bot_collaboration::store::Offered	all	-	Rust only	-	-	-	Ear follows the runs of the Bots. The TypeScript entry exports no part of that.
--	-	struct	bot-collaboration	byok_bot_collaboration::store::Pending	all	-	Rust only	-	-	-	Bots uses it, but only Turns calls that part of Bots. The TypeScript entry does not export the type.
--	-	struct	bot-collaboration	byok_bot_collaboration::store::Start	all	-	Rust only	-	-	-	Bots uses it, but only Turns calls that part of Bots. The TypeScript entry does not export the type.
--	-	enum	bot-collaboration	byok_bot_collaboration::store::Started	all	-	Rust only	-	-	-	Bots uses it, but only Turns calls that part of Bots. The TypeScript entry does not export the type.
 -	-	function	bot-collaboration	byok_bot_collaboration::store::follow	all	-	Rust only	-	-	-	Ear follows the runs of the Bots. The TypeScript entry exports no part of that.
 -	-	struct	bot-collaboration	byok_bot_collaboration::turns::DeviceLimit	all	-	Rust only	-	-	-	Place.deviceLimit is a plain number, which Turns checks.
 -	-	struct	bot-collaboration	byok_bot_collaboration::turns::TooFew	all	-	Rust only	-	-	-	language
@@ -2699,8 +2727,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	struct	host	byok_host::http::ToolCalls	all	-	Rust only	-	-	-	The TypeScript Host answers no calls of tools. The server of the product checks them with App.verifyTaskAssertion.
 -	-	struct	host	byok_host::http::Usage	all	-	Rust only	-	-	-	The product limits requests itself, with the option publicRouteLimiter for those without a device.
 -	-	struct	host	byok_host::http::Watch	all	-	Rust only	-	-	-	App.watch gives an async iterator of Seen.
--	-	struct	host	byok_host::runs::AgentMessageDecision	all	-	Rust only	-	-	-	The answer of AgentMessageConsumers.consume. The TypeScript entry does not export the type.
--	-	struct	host	byok_host::runs::AgentMessageInput	all	-	Rust only	-	-	-	The input of AgentMessageConsumers.consume. The TypeScript entry does not export the type.
 -	-	struct	host	byok_host::runs::Alone	all	-	Rust only	-	-	-	language
 -	-	enum	host	byok_host::runs::ApprovalEvent	all	-	Rust only	-	-	-	#3602
 -	-	enum	host	byok_host::runs::HomeError	all	-	Rust only	-	-	-	language
