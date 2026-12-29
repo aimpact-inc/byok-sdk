@@ -484,7 +484,7 @@ observability data, but FAIL-CLOSED for control/security data:
   (`[a-z][a-z0-9_-]{0,63}`) it does not know and keeps it verbatim, so the
   report is still recorded. Hosts read it as `unknown` with the raw token
   beside it (`readTaskFailure` → `reportedClass`, `readDeclineCode` →
-  `reportedCode`, `readRuntimeUnavailableCause` → `reportedCause`); cloud
+  `reportedCode`); an unknown `runtime_unavailable` cause stays its raw token; cloud
   `readTaskResult` and embedded task results carry those readings. A failure
   class it does not know may carry fields this version does not know either;
   they are kept too. Message types, decisions and outcomes that select a
@@ -2507,7 +2507,7 @@ never parsed back into a cause. `code` is present only with
 The nested field is optional and carries no gate; absence means unknown. A
 server that drops it still records the open `runtime_unavailable` code,
 reading the code as `unknown` with `reportedCode` when it does not know it. A receiver that does not know a cause
-reads it as `unknown` with `reportedCause`. The default retryable value is
+keeps its raw token. The default retryable value is
 per cause (for example `version_blocked` and `environment_unavailable` are
 non-retryable; `none_available` is retryable); `retryable` remains one
 boolean and never a device self-healing promise.
@@ -4248,8 +4248,7 @@ appears in `runtimeUnavailable` with `cause: 'needs_user_consent'` and
 `retryable: false` while `DaemonConfig.runWithoutAsking` is off; an executor
 whose adapter still serves a read-only `tools-off` coordinator (agy on macOS)
 remains in `harnesses` as well so its main chat passes enqueue admission.
-`readRuntimeUnavailableCause` gives an unrecognized cause the `unknown` kind
-and preserves its raw token. Both arrays use `HarnessId` and allow at most
+An unrecognized cause keeps its raw token. Both arrays use `HarnessId` and allow at most
 64 entries with unique IDs. Optional fields are unknown when omitted. The
 separate compatibility floors and upgrade guidance are available in local
 status and doctor.
