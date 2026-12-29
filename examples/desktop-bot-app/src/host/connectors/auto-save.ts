@@ -180,6 +180,8 @@ export function createReportAutoSave(options: ReportAutoSaveOptions): ReportAuto
         return (await notion.view()).state === 'connected' ? rows : [];
       },
       save: async ({ botId, key }) => {
+        // The owner can turn the connector off while an earlier report is saved.
+        if (!store.botConnectors(botId).includes('notion')) return;
         await notion.save({ botId, artifactKey: key, kind: 'report' });
       },
     }),

@@ -137,9 +137,20 @@ export async function markThreadViewed(threadId: string): Promise<null> {
   return await bridge.call("thread.markViewed", { threadId });
 }
 
-/** Forwards an input or reply of a thread to another thread (`thread.forward`, ADR-057 D4b), then shows that thread. */
-export async function forwardItem(params: BridgeMethods["thread.forward"]["params"]): Promise<string> {
-  const { turnId } = await bridge.call("thread.forward", params);
+/** The action id of each forward that the Host has not confirmed. */
+const pendingForwards = new Map<string, string>();
+
+/**
+ * Forwards an input or reply of a thread to another thread (`thread.forward`, ADR-057 D4b), then shows that thread. The
+ * action id stays until the Host confirms it, so a retry after a lost reply sends nothing twice, and the next press sends
+ * it again.
+ */
+export async function forwardItem(params: Omit<BridgeMethods["thread.forward"]["params"], "actionId">): Promise<string> {
+  const forward = JSON.stringify([params.threadId, params.itemKey, params.toThreadId]);
+  const actionId = pendingForwards.get(forward) ?? crypto.randomUUID();
+  pendingForwards.set(forward, actionId);
+  const { turnId } = await bridge.call("thread.forward", { ...params, actionId });
+  pendingForwards.delete(forward);
   batch(() => {
     openThread(params.toBotId, params.toThreadId);
     reloadBoardView();

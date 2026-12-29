@@ -93,6 +93,8 @@ export interface EffectsToolCallInput {
   readonly tool: string;
   readonly arguments: Readonly<Record<string, unknown>>;
   readonly signal: AbortSignal;
+  /** Whether the turn still runs. The start of the tools can take long. */
+  readonly stillRuns: () => Promise<boolean>;
 }
 
 const refusal = (code: EffectErrorCode, message: string): FormattedMcpCallResult => ({
@@ -230,7 +232,7 @@ export class EffectsService {
       if (error.code === 'task_inactive' || error.code === 'toolset_not_offered') return taskInactive();
       return Response.json({ error: 'unauthorized' }, { status: 401 });
     }
-    const { taskId, caller } = verified;
+    const { taskId, agent, caller } = verified;
     if (caller === null) return taskInactive();
     const abort = new AbortController();
     const onDisconnect = () => abort.abort();
@@ -247,6 +249,7 @@ export class EffectsService {
         tool: body.tool,
         arguments: body.arguments as Readonly<Record<string, unknown>>,
         signal: abort.signal,
+        stillRuns: async () => await binding.callers.running(taskId, agent) !== null,
       });
       return Response.json(result);
     } finally {
@@ -303,8 +306,9 @@ export class EffectsService {
       if (error instanceof BrowserStartupError) return refusal(error.code, error.message);
       return refusal('backend_failed', `${backendName} use could not start on this device`);
     }
+    const runs = await input.stillRuns();
     if (turnedOff.aborted) return off();
-    if (signal.aborted || this.#resettingBrowser && kind === 'browser') return cancelled();
+    if (!runs || signal.aborted || this.#resettingBrowser && kind === 'browser') return cancelled();
 
     if (typeof reason === 'string' && targetId !== undefined) {
       this.browser.needsPerson(targetId, reason.trim());

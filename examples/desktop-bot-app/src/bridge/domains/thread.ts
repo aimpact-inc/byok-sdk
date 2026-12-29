@@ -56,10 +56,10 @@ export interface ThreadMethods {
   'thread.markViewed': { params: { threadId: string }; result: null };
   /**
    * Sends the message or the answer `itemKey` of thread `threadId` along to thread `toThreadId` of Bot `toBotId`, with an
-   * optional note. Again to the same thread is the same turn.
+   * optional note. As with `thread.send`, the action id is reused on retry, and a new one sends it again.
    */
   'thread.forward': {
-    params: { botId: string; threadId: string; itemKey: string; toBotId: string; toThreadId: string; note?: string };
+    params: { actionId: string; botId: string; threadId: string; itemKey: string; toBotId: string; toThreadId: string; note?: string };
     result: { turnId: string };
   };
   'thread.cancel': { params: { turnId: string }; result: TurnCancelResult };

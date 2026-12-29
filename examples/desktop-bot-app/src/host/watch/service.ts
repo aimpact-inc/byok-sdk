@@ -230,6 +230,10 @@ export class WatchService {
   #drainPendingAgain = false;
   #lastError: { readonly code: string; readonly message: string; readonly at: number } | undefined;
   #closed = false;
+  /** Ends the requests to the Worker that still run when the reader has stopped. */
+  readonly #closing = new AbortController();
+  /** Work that nobody waits for, and that uses the store when it is done. */
+  readonly #background = new Set<Promise<unknown>>();
   /** Owner operations, one at a time. */
   #queue: Promise<unknown> = Promise.resolve();
 
@@ -341,7 +345,10 @@ export class WatchService {
             connector: null, repeatable: false, limitMs: PUT_SECRET_LIMIT_MS,
           },
           check: input => this.#refusal(() => { this.#requireSavedSecret(secretOf(input)); }),
-          run: call => this.#exclusive(() => this.#runPutSecret(call)),
+          run: async call => {
+            const asker = await askedBy(call);
+            return asker === null ? refuse('card_gone') : this.#exclusive(() => this.#runPutSecret(call, asker.bot));
+          },
           find: call => this.#exclusive(async () => {
             const name = secretOf(call.input);
             // The Worker does not tell which keys it has, so only this record can prove it.
@@ -352,7 +359,7 @@ export class WatchService {
         },
       ],
       offer: bot => this.#offer(bot),
-      face: (card, end) => this.#face(card, end),
+      face: (card, end, bot) => this.#face(card, end, bot),
       guidance: watchPromptGuidance(WATCH_LIST_TOOL),
     };
   }
@@ -372,7 +379,7 @@ export class WatchService {
     };
   }
 
-  #face({ id, proposal }: Card, end: CardEnd | null): CardFace | null {
+  #face({ id, proposal }: Card, end: CardEnd | null, bot: BotId): CardFace | null {
     if (proposal.kind !== 'action') return null;
     const action = proposal.action.name;
     if (action === CLOUDFLARE_PUT_SECRET) return { subject: { kind: 'secret', name: secretOf(proposal.draft) }, undoability: 'not-undoable' };
@@ -384,7 +391,7 @@ export class WatchService {
       const checked = checkWatchConfig(draft.config, this.#options.catalog);
       if (!checked.ok) return { subject: { kind: 'unknown', action }, undoability };
       const { config, source } = checked;
-      if (end === null) this.#beginTestRead(id, action, watchId, config, source.channel.mode);
+      if (end === null) this.#beginTestRead(id, bot, action, watchId, config, source.channel.mode);
       const preview = source.channel.mode === 'signed_vendor_push'
         ? {
             pushPath: `${WATCH_ROUTES.push}/${source.id}`,
@@ -407,29 +414,28 @@ export class WatchService {
   }
 
   /** Reads the number of an open card once in the background, so that the owner sees the value of now before he decides. */
-  #beginTestRead(cardId: string, action: WatchAction, watchId: string, config: WatchConfig, mode: WatchSourceDescriptor['channel']['mode']): void {
-    if (mode !== 'do_alarm_pull' || !this.connected() || this.#watchStore.watchCheckByCard(cardId) !== undefined) return;
+  #beginTestRead(cardId: string, botId: BotId, action: WatchAction, watchId: string, config: WatchConfig, mode: WatchSourceDescriptor['channel']['mode']): void {
+    if (mode !== 'do_alarm_pull' || !this.connected() || !this.#isEnabled(botId) || this.#watchStore.watchCheckByCard(cardId) !== undefined) return;
     const row = this.#watchStore.watch(watchId);
     const at = this.#now();
-    // A card does not say which Bot asked. The run writes that, with everything else, before it sends anything.
     this.#watchStore.putWatchCheck({
-      checkId: cardId, cardId, botId: row?.botId ?? '', action, watchId, version: (row?.version ?? 0) + 1, config, targetState: 'active',
+      checkId: cardId, cardId, botId, action, watchId, version: (row?.version ?? 0) + 1, config, targetState: 'active',
       status: 'checking', createdAt: at, updatedAt: at,
     });
-    void this.#testRead(watchId, config).then(read => {
+    this.#track(this.#testRead(botId, watchId, config).then(read => {
       // The run may have begun in the meantime and has its own row then.
       if (this.#closed || this.#watchStore.watchCheckByCard(cardId)?.status !== 'checking') return;
       this.#watchStore.updateWatchCheck(cardId, 'code' in read
         ? { status: 'failed', errorCode: read.code, updatedAt: this.#now() }
         : { status: 'ready', preview: read, updatedAt: this.#now() });
       this.#options.changed();
-    });
+    }));
   }
 
   /** What the source says now, or the code of the reason why it says nothing. */
-  async #testRead(watchId: string, config: WatchConfig): Promise<WatchPullPreview | { readonly code: string }> {
+  async #testRead(botId: BotId, watchId: string, config: WatchConfig): Promise<WatchPullPreview | { readonly code: string }> {
     try {
-      const read = await this.#dryRun(config);
+      const read = await this.#dryRun(botId, config);
       if (!read.ok) return { code: read.code };
       const { value, asOf, checkedAt, satisfied, nextCheckAt } = read;
       return { value, asOf, checkedAt, satisfied, nextCheckAt, usage: watchUsage(this.#watchStore.watchRows(), this.#options.catalog, watchId, config) };
@@ -458,14 +464,28 @@ export class WatchService {
     if (!this.connected()) throw new CloudflareCustodyError('watch_unreachable', 'The Worker did not answer yet');
   }
 
+  /** Whether the owner lets this Bot use Cloudflare now. He can change it at any time, so ask directly before each request. */
+  #isEnabled(botId: BotId): boolean {
+    return this.context().bots.includes(botId);
+  }
+
+  /** @throws {WatchError} `watch_not_enabled`. */
+  #requireEnabled(botId: BotId): void {
+    if (!this.#isEnabled(botId)) throw new WatchError('watch_not_enabled');
+  }
+
   /**
-   * Checks a proposal without the Bot, which nobody knows here: a Bot gets only the ids of its own watches, and
-   * {@link #runWatch} checks everything again.
+   * Checks a proposal. Only a watch that is there tells its Bot. Nobody knows here who proposes a new one, so its card and
+   * {@link #runWatch} look at the switch of the Bot.
    */
   #validate(action: WatchAction, draft: WatchDraft): void {
     this.#requireConnected();
-    const botId = (draft.watchId === undefined ? undefined : this.#watchStore.watch(draft.watchId)?.botId) ?? '';
-    validateWatchProposal({ watches: this.#watchStore.watchRows(), botId, action, draft, context: { ...this.context(), bots: [botId] } });
+    const context = this.context();
+    const watch = draft.watchId === undefined ? undefined : this.#watchStore.watch(draft.watchId);
+    const botId = watch?.botId ?? '';
+    validateWatchProposal({
+      watches: this.#watchStore.watchRows(), botId, action, draft, context: watch === undefined ? { ...context, bots: [botId] } : context,
+    });
   }
 
   /** @throws {WatchError | CloudflareCustodyError} when the key is not on this computer, or in the Worker already. */
@@ -482,6 +502,7 @@ export class WatchService {
     let write: WatchCardWrite;
     try {
       if (this.#closed || signal.aborted) return refuse('watch_cancelled');
+      this.#requireEnabled(botId);
       binding = await this.#reconcileBeforeWrite(watchId);
       const validated = validateWatchProposal({
         watches: this.#watchStore.watchRows(), botId, action, draft, context: this.context(),
@@ -489,7 +510,8 @@ export class WatchService {
       });
       write = validated;
       if (isWatchActionWithConfig(action) && validated.source.channel.mode === 'do_alarm_pull') {
-        const read = this.#watchStore.watchCheckByCard(key)?.preview ?? await this.#testRead(watchId, write.config);
+        const read = this.#watchStore.watchCheckByCard(key)?.preview ?? await this.#testRead(botId, watchId, write.config);
+        this.#requireEnabled(botId);
         if ('code' in read) return notDone('watch_test_failed', `The test read of the data source did not work (${read.code}).`);
         write = { ...write, preview: read };
       }
@@ -507,9 +529,11 @@ export class WatchService {
       this.#failed(error);
       return isDefiniteWriteRefusal(error) ? refuse(errorCode(error)) : { kind: 'unknown', why: `the Worker gave no answer: ${errorCode(error)}` };
     }
-    this.drainPendingHits();
-    void this.#port?.offerChanged().catch(error => this.#failed(error));
-    void this.refresh().catch(error => this.#failed(error));
+    if (!this.#closed) {
+      this.drainPendingHits();
+      void this.#port?.offerChanged().catch(error => this.#failed(error));
+      void this.refresh().catch(error => this.#failed(error));
+    }
     return done({ watchId, version: write.version, state: write.state });
   }
 
@@ -530,8 +554,9 @@ export class WatchService {
     return known() ?? { kind: 'unknown', why: 'the Worker does not have the change, or does not answer' };
   }
 
-  async #runPutSecret({ input, signal }: Call): Promise<Outcome> {
+  async #runPutSecret({ input, signal }: Call, botId: BotId): Promise<Outcome> {
     if (this.#closed || signal.aborted) return refuse('watch_cancelled');
+    if (!this.#isEnabled(botId)) return refuse('watch_not_enabled');
     try {
       const name = secretOf(input);
       this.#requireSavedSecret(name);
@@ -600,7 +625,7 @@ export class WatchService {
     if (!hasPending && !hasUnacked) return;
     this.#drainingPendingHits = true;
     this.#drainPendingAgain = false;
-    void (async () => {
+    this.#track((async () => {
       if (hasPending) {
         const committed = await this.#controller!.recover();
         if (committed > 0) this.#options.changed();
@@ -614,7 +639,7 @@ export class WatchService {
           this.#drainPendingAgain = false;
           this.drainPendingHits();
         }
-      });
+      }));
   }
 
   view(): WatchView {
@@ -1137,8 +1162,11 @@ export class WatchService {
     this.#clearPendingWriteReconcile();
     this.#activeLogin?.cancel();
     await this.#activeLogin?.finished.catch(() => {});
+    // The reader still acknowledges the hits that it has.
     await this.#stopReader();
+    this.#closing.abort();
     await this.#queue.catch(() => {});
+    await Promise.all(this.#background);
     this.#watchStore.close();
   }
 
@@ -1179,7 +1207,7 @@ export class WatchService {
     return {
       binding: { url: binding.url, bindingId: binding.bindingId, generation: binding.generation, templateDigest: this.#digest },
       inboxKey: binding.inboxKey,
-      ...(this.#options.fetch ? { fetch: this.#options.fetch } : {}),
+      fetch: this.#fetch,
     };
   }
 
@@ -1209,7 +1237,6 @@ export class WatchService {
     const controller = this.#controller;
     const readerBindingId = binding.bindingId;
     const readerGeneration = binding.generation;
-    const baseFetch = this.#options.fetch ?? globalThis.fetch;
     // GK-005: allocate the observation sequence at inbox-poll request START (before awaiting GET /v1/inbox)
     // so a delayed earlier inbox generation mismatch cannot overwrite a newer verified /v1/status response.
     let activeInboxProbeSeq = 0;
@@ -1225,7 +1252,7 @@ export class WatchService {
           `Refused remote ack for binding ${readerBindingId} generation ${readerGeneration}: generation is unverified or mismatched`,
         ));
       }
-      return baseFetch(input, init);
+      return this.#fetch(input, init);
     };
     const reader = createWatchInboxReader({
       ...this.#readerBase(binding),
@@ -1261,7 +1288,7 @@ export class WatchService {
     });
     this.#reader = reader;
     reader.start();
-    void this.#refreshStatus().catch(() => {});
+    this.#track(this.#refreshStatus().catch(() => {}));
   }
 
   /**
@@ -1475,7 +1502,7 @@ export class WatchService {
         this.#reconcileFailures = 0;
         return;
       }
-      void this.#refreshStatus().finally(() => {
+      this.#track(this.#refreshStatus().finally(() => {
         if (this.#closed || this.#binding?.state !== 'connected') return;
         if (this.#pendingWritesFor(this.#binding).length === 0) {
           this.#reconcileFailures = 0;
@@ -1483,7 +1510,7 @@ export class WatchService {
           this.#reconcileFailures += 1;
           this.#schedulePendingWriteReconcile();
         }
-      });
+      }));
     }, delay);
     this.#reconcileTimer.unref();
   }
@@ -1615,13 +1642,22 @@ export class WatchService {
    * any generation or template compatibility mismatch observed by dry-run advances `#lastAppliedStatusSeq` and retains
    * incompatible state until a newer matching observation succeeds.
    */
-  async #dryRun(config: WatchConfig) {
+  async #dryRun(botId: BotId, config: WatchConfig) {
     const binding = this.#connected();
     const snap = this.#snapshotPendingWrites(binding);
-    const runner = this.#reader ?? createWatchInboxReader({ ...this.#readerBase(binding), commit: async () => {} });
+    const runner = createWatchInboxReader({
+      ...this.#readerBase(binding),
+      fetch: async (input, init) => {
+        this.#requireEnabled(botId);
+        return this.#fetch(input, init);
+      },
+      commit: async () => {},
+    });
     try {
       return await runner.dryRun(config);
     } catch (error) {
+      // The reader says only that the Worker did not answer.
+      this.#requireEnabled(botId);
       const code = error instanceof WatchInboxError ? error.code : errorCode(error);
       if (code === 'watch_inbox_generation_mismatch' || code === 'watch_upgrade_needed') {
         this.#applyStatusFailure(error, snap);
@@ -1652,6 +1688,15 @@ export class WatchService {
       await current;
       if (this.#inFlightConfigWrite === current) this.#inFlightConfigWrite = undefined;
     }
+  }
+
+  readonly #fetch: typeof fetch = (input, init) =>
+    (this.#options.fetch ?? globalThis.fetch)(input, { ...init, signal: this.#closing.signal });
+
+  /** Lets {@link close} wait for it. */
+  #track(work: Promise<unknown>): void {
+    const done = work.catch((error: unknown) => this.#failed(error)).finally(() => this.#background.delete(done));
+    this.#background.add(done);
   }
 
   #now(): number { return this.#options.now?.() ?? Date.now(); }

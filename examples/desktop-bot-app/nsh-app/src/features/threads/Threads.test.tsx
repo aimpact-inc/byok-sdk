@@ -804,10 +804,14 @@ describe("Owner threads (#2712, ADR-057 D4a, D7)", () => {
     await app.press("id:conv-forward-e2-open");
     await app.press(`id:conv-forward-e2-${target}`);
     await app.waitUntil(() => commands(calls, "thread.forward").length === 1);
-    expect(commands(calls, "thread.forward")).toEqual([
-      { botId: "w", threadId: mainId("w"), itemKey: "e2", toBotId: "w", toThreadId: target },
-    ]);
+    const [first] = commands(calls, "thread.forward");
+    expect(first).toEqual({ actionId: first!.actionId, botId: "w", threadId: mainId("w"), itemKey: "e2", toBotId: "w", toThreadId: target });
     await app.waitUntil(() => threadRead(calls)?.threadId === target);
+    // The next press sends it again and is no retry.
+    await app.press("id:conv-forward-e2-open");
+    await app.press(`id:conv-forward-e2-${target}`);
+    await app.waitUntil(() => commands(calls, "thread.forward").length === 2);
+    expect(commands(calls, "thread.forward")[1]!.actionId === first!.actionId).toBe(false);
   });
 
   test("a task report is one label over the answer, other messages between threads one folded line, each opens on a press (DESIGN.md §24, §42)", async () => {

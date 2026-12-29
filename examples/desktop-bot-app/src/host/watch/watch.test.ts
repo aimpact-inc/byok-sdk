@@ -1432,6 +1432,96 @@ describe('WatchService', () => {
     await watches.close();
   });
 
+  it('reads and sends nothing for a Bot from the moment that the owner turned its Cloudflare off', async () => {
+    const enabledBots = ['b'];
+    const { watches } = await connected(fakeK8(), [{ id: WATCH_ID, botId: 'b', version: 1, config: CONFIG, state: 'active', createdAt: 1 }], { enabledBots });
+    await scoped().write(credentialEntry(`source:${DATA_SECRET}`), DATA_KEY);
+    await watches.credentialsChanged();
+    const cards = cardsOf(watches);
+    const realFetch = world.fetch;
+    const asked: string[] = [];
+    let onStatus = () => {};
+    (world as { fetch: typeof fetch }).fetch = (async (input, init) => {
+      const { pathname } = new URL(String(input));
+      asked.push(pathname);
+      if (pathname === '/v1/status') onStatus();
+      return realFetch(input, init);
+    }) as typeof fetch;
+
+    // While the read of an open card is on its way, and then while a run reads the source.
+    onStatus = () => { enabledBots.length = 0; };
+    cards.face('open', 'watch_create', { config: CONFIG });
+    await vi.waitFor(() => expect(watches.watchStore.watchCheckByCard('open')).toMatchObject({ status: 'failed', errorCode: 'watch_not_enabled' }));
+    let reads = 0;
+    onStatus = () => { reads += 1; if (reads === 2) enabledBots.length = 0; };
+    enabledBots.push('b');
+    expect(await cards.run('run', 'watch_create', { config: CONFIG })).toMatchObject({ kind: 'not_done', why: expect.stringMatching(/^watch_not_enabled: /) });
+    expect(asked).toEqual(['/v1/status', '/v1/status', '/v1/status']);
+
+    // From now on nothing is asked at all.
+    asked.length = 0;
+    const before = world.events.length;
+    cards.face('late', 'watch_create', { config: CONFIG });
+    expect(watches.watchStore.watchCheckByCard('late')).toBeUndefined();
+    expect(cards.check('watch_pause', { watchId: WATCH_ID })).toMatch(/^watch_not_enabled/);
+    for (const [name, draft] of [['watch_create', { config: CONFIG }], ['watch_pause', { watchId: WATCH_ID }], [CLOUDFLARE_PUT_SECRET, { name: DATA_SECRET }]] as const) {
+      expect(await cards.run(`off-${name}`, name, draft)).toMatchObject({ kind: 'not_done', why: expect.stringMatching(/^watch_not_enabled: /) });
+    }
+    expect(asked).toEqual([]);
+    expect(world.events).toHaveLength(before);
+    await watches.close();
+  });
+
+  it('ends the read of an open card when it closes, and asks nothing after it', async () => {
+    const { watches } = await connected();
+    const realFetch = world.fetch;
+    const asked: string[] = [];
+    const entered = Promise.withResolvers<void>();
+    const answers = Promise.withResolvers<void>();
+    let isOver = false;
+    (world as { fetch: typeof fetch }).fetch = (async (input, init) => {
+      asked.push(new URL(String(input)).pathname);
+      entered.resolve();
+      const stopped = new Promise<never>((_, reject) => {
+        init?.signal?.addEventListener('abort', () => setTimeout(() => { isOver = true; reject(new Error('aborted')); }, 50));
+      });
+      await Promise.race([answers.promise, stopped]);
+      return realFetch(input, init);
+    }) as typeof fetch;
+    const reads = vi.spyOn(watches.watchStore, 'watchCheckByCard');
+    cardsOf(watches).face('open', 'watch_create', { config: CONFIG });
+    await entered.promise;
+    reads.mockClear();
+    await watches.close();
+    expect(isOver).toBe(true);
+    answers.resolve();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(asked).toEqual(['/v1/status']);
+    expect(reads).not.toHaveBeenCalled();
+  });
+
+  it('finishes a change that is on its way when it closes, and begins nothing after it', async () => {
+    const entered = Promise.withResolvers<void>();
+    const arrives = Promise.withResolvers<void>();
+    const { watches } = await connected();
+    const realFetch = world.fetch;
+    (world as { fetch: typeof fetch }).fetch = (async (input, init) => {
+      if (init?.method === 'PUT') {
+        entered.resolve();
+        await arrives.promise;
+      }
+      return realFetch(input, init);
+    }) as typeof fetch;
+    const ran = cardsOf(watches).run('late', 'watch_create', { config: CONFIG });
+    await entered.promise;
+    const closed = watches.close();
+    const refresh = vi.spyOn(watches, 'refresh');
+    arrives.resolve();
+    expect(await ran).toMatchObject({ kind: 'done' });
+    await closed;
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
   it('serializes concurrent watch_create cards so BOT_WATCH_MAX = 8 cannot be bypassed', async () => {
     const existing: Watch[] = Array.from({ length: 7 }, (_, i) => ({
       id: String(i + 1).repeat(64).slice(0, 64),
