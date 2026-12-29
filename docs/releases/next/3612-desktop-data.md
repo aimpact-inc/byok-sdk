@@ -11,8 +11,8 @@ What a user finds after the update:
 - **It comes along:** Bots with their settings, tools, skills, files and memory; reports, pages, widgets and channels;
   connections, AI accounts, keys and paired phones; the settings of the AI services (what is off, their order, the model of
   each Bot and of its new threads); watches, also the paused ones; and every tool that the user has forbidden.
-- **It stays behind:** chats, threads, topics, routines and their permissions, open cards and questions, and what was said
-  with "always allow".
+- **It stays behind:** chats, threads, topics, routines and their permissions, open cards and questions, what was said
+  with "always allow", and which reports were pinned beside a chat. The reports themselves come along.
 - **It starts anew:** every Bot only suggests until the user lets it act alone. Agents ask before they use a tool until the
   user lets them work without asking, and an AI that cannot ask takes no work until then. Nobody tidies the memory of a Bot
   at night until the user switches it on. The update switches nothing on.

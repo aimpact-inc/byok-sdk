@@ -2000,7 +2000,7 @@ describe("desktop menus and tray (Shortcuts board, D15)", () => {
   test("runShellStartFresh clears board-pins in Storage before calling shell.startFresh and restores them on rejection", async () => {
     const originalCall = bridge.call;
     const saved = JSON.stringify({ writer: [{ itemKey: "r1", threadId: "main:writer" }] });
-    await Storage.setItem("board-pins", saved);
+    await Storage.setItem("board-pins-v2", saved);
     await loadBoardPins();
     expect(boardPins("writer")).toEqual([{ itemKey: "r1", threadId: "main:writer" }]);
 
@@ -2011,7 +2011,7 @@ describe("desktop menus and tray (Shortcuts board, D15)", () => {
       attempt += 1;
       observedDuringCall.push({
         attempt,
-        stored: await Storage.getItem("board-pins"),
+        stored: await Storage.getItem("board-pins-v2"),
         memory: boardPins("writer").length,
       });
       if (attempt === 1) throw new BridgeCallError("precondition_failed", "Host still running");
@@ -2027,12 +2027,12 @@ describe("desktop menus and tray (Shortcuts board, D15)", () => {
       }
       expect(rejected).toMatchObject({ code: "precondition_failed" });
       expect(observedDuringCall[0]).toEqual({ attempt: 1, stored: "{}", memory: 0 });
-      expect(await Storage.getItem("board-pins")).toBe(saved);
+      expect(await Storage.getItem("board-pins-v2")).toBe(saved);
       expect(boardPins("writer")).toEqual([{ itemKey: "r1", threadId: "main:writer" }]);
 
       expect(await runShellStartFresh()).toEqual({ moved: [] });
       expect(observedDuringCall[1]).toEqual({ attempt: 2, stored: "{}", memory: 0 });
-      expect(await Storage.getItem("board-pins")).toBe("{}");
+      expect(await Storage.getItem("board-pins-v2")).toBe("{}");
       expect(boardPins("writer")).toEqual([]);
     } finally {
       bridge.call = originalCall;
