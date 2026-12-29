@@ -1,7 +1,7 @@
 /**
  * Bot resources (#2713, ADR-043 revised): the folders an owner links to a Bot and the files they upload to it. The Host
- * store is the authority; each Bot's resources reach executor reader Turns through `BotOptions.resourceFolders(botId)`
- * -> `BotCollaboration.resolveOfferOptions` -> `DaemonConfig.resolveOfferOptions`.
+ * store is the authority; the threads of the Bot beside its main one get them through `DaemonConfig.resolveOfferOptions`
+ * (`compose.ts`).
  */
 import { createHash } from 'node:crypto';
 import { constants, realpathSync, type Stats } from 'node:fs';
@@ -98,7 +98,7 @@ export class BotResources {
     this.#supports = options.supports;
   }
 
-  /** Local resource grants for an unarchived Bot's reader Turns (`BotOptions.resourceFolders`, ADR-043). */
+  /** Local resource grants for an unarchived Bot's reader Turns (ADR-043). */
   folders(botId: string): NonNullable<DaemonOfferOptions['resourceFolders']> {
     const resources = this.#store.allResources().get(botId);
     if (!resources || resources.length === 0) return [];

@@ -61,6 +61,8 @@ import type { ProductMeterView } from './usage/types.ts';
 import { offlineFetch } from './effects/fake-tools.ts';
 
 const INSTALL_WAIT = { timeout: 5_000 };
+/** The timer of the Host looks every five seconds, and the first turn of a Bot needs it three times. */
+const TURN_WAIT = { timeout: 30_000 };
 
 let root: string;
 const options = (): HostCompositionOptions => ({
@@ -114,7 +116,7 @@ const startOf = (runtime: ResultStubAdapter, index: number) => vi.waitFor(() => 
   const start = runtime.starts[index];
   if (start === undefined) throw new Error(`The run ${index} has not started`);
   return start;
-}, { timeout: 10_000 });
+}, TURN_WAIT);
 async function sessionOf(runtime: ResultStubAdapter, index: number) {
   const { manifest: { taskId } } = await startOf(runtime, index);
   const session = runtime.sessions.get(taskId);
@@ -1204,11 +1206,10 @@ describe('desktop Host composition', () => {
         const offer = { taskId: 'task', agentRef: { agentId: 'writer', profileRevision: '1' } };
         const resolveOfferOptions = daemons.mock.calls[0]?.[0].resolveOfferOptions;
         expect(resolveOfferOptions).toBeDefined();
-        expect(resolveOfferOptions!(offer)).toEqual({
-          resourceFolders: [{ path: notes, access: 'write' }],
-          mcpToolRules: effectsMcpToolRules(),
-          authorizeMcpToolCall: expect.any(Function),
-        });
+        const given = (resourceFolders: object[]) => ({ resourceFolders, mcpToolRules: effectsMcpToolRules(), authorizeMcpToolCall: expect.any(Function) });
+        expect(resolveOfferOptions!({ ...offer, homeAccess: 'memory-reader' })).toEqual(given([{ path: notes, access: 'write' }]));
+        // The device takes no writer with folders.
+        expect(resolveOfferOptions!(offer)).toEqual(given([]));
         // The owner's per-tool decision reaches the next offer without a restart, and survives a reopen of the file.
         const before = await handlers['permissions.view'](undefined);
         expect(before.tools.find(row => row.tool === 'agent_browser_open')).toMatchObject({
@@ -1238,6 +1239,54 @@ describe('desktop Host composition', () => {
     } finally {
       daemons.mockRestore();
       adapters.mockRestore();
+    }
+  });
+
+  it('runs the main thread, a night and another thread of a Bot that has folders, and only the last one gets them', { timeout: 120_000 }, async () => {
+    await makeRoot();
+    const config = options();
+    const notes = path.join(root, 'notes');
+    await mkdir(notes);
+    await mkdir(path.join(config.hostStorageRoot, 'host'), { recursive: true });
+    const file = path.join(config.hostStorageRoot, 'host', 'store.sqlite');
+    seedStore(file);
+    const seeded = HostStore.open(file);
+    try {
+      seeded.addResource('writer', { id: 'r1', kind: 'folder', name: 'notes', path: notes, access: 'read' });
+    } finally { seeded.close(); }
+    const runtime = new DesktopResultRuntime();
+    const instructionOf = async (index: number) => {
+      const start = await startOf(runtime, index);
+      if (start.kind !== 'instruction') throw new Error('The run has no instruction');
+      return start.instruction;
+    };
+    let lag = 0;
+    const host = await composeHost({ ...config, adapters: [runtime], now: () => Date.now() - lag });
+    try {
+      await host.daemon.whenOpen({ signal: AbortSignal.timeout(5000) });
+      const { handlers } = host.domains;
+      await handlers['settings.setProviders'](PI_PROVIDER_CONFIG);
+      await talk(handlers, runtime);
+      expect(await instructionOf(0)).not.toContain(notes);
+
+      // Two hours ago the owner chose the time of an hour ago, so the night is due now.
+      const planned = new Date(Date.now() - 3_600_000);
+      lag = 7_200_000;
+      await handlers['bot.setDreaming']({ botId: 'writer', on: true, hour: planned.getUTCHours(), minute: planned.getUTCMinutes(), timeZone: 'UTC' });
+      lag = 0;
+      const night = await sessionOf(runtime, 1);
+      expect(await instructionOf(1)).toContain('in the nightly care for your memory');
+      expect(await instructionOf(1)).not.toContain(notes);
+      await night.finish({}, false, 'Nothing to tidy.');
+      await vi.waitFor(async () => {
+        expect(await handlers['bot.memory']({ botId: 'writer' })).toMatchObject({ lastDream: { outcome: 'succeeded', report: 'Nothing to tidy.' } });
+      }, TURN_WAIT);
+
+      const { threadId } = await handlers['thread.open']({ requestId: 'work', botId: 'writer', title: 'Work', provider: 'pi' });
+      await handlers['thread.send']({ actionId: 'work', botId: 'writer', threadId, text: 'Read my notes' });
+      expect(await instructionOf(2)).toContain(JSON.stringify([notes]));
+    } finally {
+      await host.close();
     }
   });
 
