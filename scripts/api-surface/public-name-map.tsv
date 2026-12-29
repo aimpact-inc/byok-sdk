@@ -268,8 +268,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/bot-collaboration/rules	canBeReplaced	function	bot-collaboration	byok_bot_collaboration::rules::messaging::Delivery::can_be_replaced	all	-	new shape	done	packages/bot-collaboration/src/rules/messaging.ts#canBeReplaced	-	A function of the row. The same answer.
 @byok-sdk/bot-collaboration/rules	cardDueAt	function	bot-collaboration	byok_bot_collaboration::rules::Thread::card_due_at	all	-	new shape	done	packages/bot-collaboration/src/rules/card.test.ts#cardDueAt	-	A function of the row. The same answer.
 @byok-sdk/bot-collaboration/rules	closesAt	function	bot-collaboration	byok_bot_collaboration::rules::Thread::closes_at	all	-	new shape	done	packages/bot-collaboration/src/rules/decide.test.ts#closesAt	-	A function of the row. The same answer.
-@byok-sdk/bot-collaboration/rules	connectionOf	function	bot-collaboration	byok_bot_collaboration::rules::Target::connection	all	-	new shape	done	packages/bot-collaboration/src/rules/rule.ts#connectionOf	-	A function of the value. The same answer.
-@byok-sdk/bot-collaboration/rules	contentsOf	function	bot-collaboration	byok_bot_collaboration::rules::messaging::contents	all	-	new shape	open	-	-	The same contents, except for a text of only U+FEFF or U+0085, which count as blank in one of the two.
+@byok-sdk/bot-collaboration/rules	connectionOf	function	bot-collaboration	byok_bot_collaboration::rules::Target::connection	all	-	new shape	done	packages/bot-collaboration/src/rules/walk-asks.test.ts#connectionOf	-	A function of the value. The same answer.
+@byok-sdk/bot-collaboration/rules	contentsOf	function	bot-collaboration	byok_bot_collaboration::rules::messaging::contents	all	-	new shape	open	-	-	The same contents, except for a text of only such characters: U+FEFF counts as blank here and not in Rust, U+0085 the other way round.
 @byok-sdk/bot-collaboration/rules	decide	function	bot-collaboration	byok_bot_collaboration::rules::decide	all	-	new shape	open	-	-	Throws Refused where Rust returns Refusal. Takes images, checks the routine when it closes a thread, and a night also gives way to an answer, a forward and a clear (ADR-0094 section 6). No work class (#3603), no working state (#3602).
 @byok-sdk/bot-collaboration/rules	decideOnce	function	bot-collaboration	byok_bot_collaboration::rules::decide_once	all	-	new shape	open	-	-	As decide. A repeated request gets its answer from the receipt, as in Rust.
 @byok-sdk/bot-collaboration/rules	defaultOf	function	bot-collaboration	byok_bot_collaboration::rules::Choices::default	all	-	new shape	done	packages/bot-collaboration/src/rules/ask.ts#defaultOf	-	A function of the question. The same answer.
@@ -291,20 +291,20 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/bot-collaboration/rules	freeSlot	function	bot-collaboration	byok_bot_collaboration::rules::Slots::free	all	-	new shape	done	packages/bot-collaboration/src/rules/slots.test.ts#freeSlot	-	A function of the row. The same answer.
 @byok-sdk/bot-collaboration/rules	fullFor	function	bot-collaboration	byok_bot_collaboration::rules::Room::full	all	-	new shape	done	packages/bot-collaboration/src/rules/slots.test.ts#fullFor	-	A function of the room. The same answer.
 @byok-sdk/bot-collaboration/rules	isActive	function	bot-collaboration	byok_bot_collaboration::rules::Thread::is_active	all	-	new shape	done	packages/bot-collaboration/src/rules/deed.test.ts#isActive	-	A function of the row. The same answer.
-@byok-sdk/bot-collaboration/rules	isAllowed	function	bot-collaboration	byok_bot_collaboration::rules::Rule::is_allowed	all	-	new shape	done	packages/bot-collaboration/src/rules/rule.ts#isAllowed	-	A function of the row. The same answer.
+@byok-sdk/bot-collaboration/rules	isAllowed	function	bot-collaboration	byok_bot_collaboration::rules::Rule::is_allowed	all	-	new shape	done	packages/bot-collaboration/src/rules/walk-asks.test.ts#isAllowed	-	A function of the row. The same answer.
 @byok-sdk/bot-collaboration/rules	isDream	function	bot-collaboration	byok_bot_collaboration::rules::Turn::is_dream	all	-	new shape	done	packages/bot-collaboration/src/rules/walk.test.ts#isDream	-	A function of the row. The same answer.
 @byok-sdk/bot-collaboration/rules	isDue	function	bot-collaboration	byok_bot_collaboration::rules::messaging::Delivery::is_due	all	-	new shape	done	packages/bot-collaboration/src/rules/messaging.ts#isDue	-	A function of the row. The same answer.
 @byok-sdk/bot-collaboration/rules	isExhausted	function	bot-collaboration	byok_bot_collaboration::rules::Root::exhausted	all	-	new shape	done	packages/bot-collaboration/src/rules/budget.test.ts#isExhausted	-	A function of the row. The same answer.
 @byok-sdk/bot-collaboration/rules	isMain	function	bot-collaboration	byok_bot_collaboration::rules::Thread::is_main	all	-	new shape	done	packages/bot-collaboration/src/rules/walk-deeds.test.ts#isMain	-	A function of the row. The same answer.
 @byok-sdk/bot-collaboration/rules	isOnRoute	function	bot-collaboration	byok_bot_collaboration::rules::messaging::Delivery::is_open	all	-	new shape	done	packages/bot-collaboration/src/rules/messaging.ts#isOnRoute	-	A function of the row. The same answer.
 @byok-sdk/bot-collaboration/rules	isOpen	function	bot-collaboration	byok_bot_collaboration::rules::Thread::is_open	all	-	new shape	done	packages/bot-collaboration/src/rules/decide.test.ts#isOpen	-	A function of the row. The same answer.
-@byok-sdk/bot-collaboration/rules	isPending	function	bot-collaboration	byok_bot_collaboration::rules::Ask::is_pending	all	-	new shape	done	packages/bot-collaboration/src/rules/ask.ts#isPending	-	A function of the ask. The same answer.
+@byok-sdk/bot-collaboration/rules	isPending	function	bot-collaboration	byok_bot_collaboration::rules::Ask::is_pending	all	-	new shape	done	packages/bot-collaboration/src/rules/walk-asks.test.ts#isPending	-	A function of the ask. The same answer.
 @byok-sdk/bot-collaboration/rules	isSettled	function	bot-collaboration	byok_bot_collaboration::rules::messaging::Delivery::is_settled	all	-	new shape	open	-	-	No superseded (#3602). The other answers are the same.
 @byok-sdk/bot-collaboration/rules	isUnread	function	bot-collaboration	byok_bot_collaboration::rules::Thread::unread	all	-	new shape	done	packages/bot-collaboration/src/views.test.ts#isUnread	-	A function of the row. The same answer.
-@byok-sdk/bot-collaboration/rules	joinableTurn	function	bot-collaboration	byok_bot_collaboration::rules::Thread::joinable	all	-	new shape	done	packages/bot-collaboration/src/rules/thread.ts#joinableTurn	-	A function of the row. The same answer.
+@byok-sdk/bot-collaboration/rules	joinableTurn	function	bot-collaboration	byok_bot_collaboration::rules::Thread::joinable	all	-	new shape	done	packages/bot-collaboration/src/rules/walk.test.ts#joinableTurn	-	A function of the row. The same answer.
 @byok-sdk/bot-collaboration/rules	mayCloseAt	function	bot-collaboration	byok_bot_collaboration::rules::Thread::may_close_at	all	-	new shape	done	packages/bot-collaboration/src/rules/decide.test.ts#mayCloseAt	-	A function of the row. The same answer.
-@byok-sdk/bot-collaboration/rules	messageAuthority	function	bot-collaboration	byok_bot_collaboration::rules::Message::authority	all	-	new shape	open	-	-	The same answer, except for a text of only U+FEFF or U+0085, which count as blank in one of the two.
-@byok-sdk/bot-collaboration/rules	movedAt	function	bot-collaboration	byok_bot_collaboration::rules::Thread::moved_at	all	-	new shape	done	packages/bot-collaboration/src/rules/thread.ts#movedAt	-	A function of the row. The same answer.
+@byok-sdk/bot-collaboration/rules	messageAuthority	function	bot-collaboration	byok_bot_collaboration::rules::Message::authority	all	-	new shape	open	-	-	The same answer, except for a text of only such characters: U+FEFF counts as blank here and not in Rust, U+0085 the other way round.
+@byok-sdk/bot-collaboration/rules	movedAt	function	bot-collaboration	byok_bot_collaboration::rules::Thread::moved_at	all	-	new shape	done	packages/bot-collaboration/src/rules/walk-asks.test.ts#movedAt	-	A function of the row. The same answer.
 @byok-sdk/bot-collaboration/rules	newDelivery	function	bot-collaboration	byok_bot_collaboration::rules::messaging::Delivery::new_for_turn	all	-	new shape	done	packages/bot-collaboration/src/rules/messaging.test.ts#newDelivery	-	Takes the parts in one object. The same new row.
 @byok-sdk/bot-collaboration/rules	newRoutine	function	bot-collaboration	byok_bot_collaboration::rules::Routine::new	all	-	new shape	open	-	-	No work class (#3603). The other parts come in one object.
 @byok-sdk/bot-collaboration/rules	newSlots	function	bot-collaboration	byok_bot_collaboration::rules::Slots::new	all	-	new shape	done	packages/bot-collaboration/src/rules/slots.test.ts#newSlots	-	A function. The same new row.
@@ -321,7 +321,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/bot-collaboration/rules	refusalText	function	bot-collaboration	-	-	-	TypeScript only	-	-	-	The words of a Refusal. Rust gives them through Display.
 @byok-sdk/bot-collaboration/rules	refusedOccurrence	function	bot-collaboration	-	-	-	internal	-	-	-	-
 @byok-sdk/bot-collaboration/rules	remembers	function	bot-collaboration	byok_bot_collaboration::rules::Thread::remembers	all	-	new shape	done	packages/bot-collaboration/src/rules/walk.test.ts#remembers	-	A function of the row. The same answer.
-@byok-sdk/bot-collaboration/rules	reviewOf	function	bot-collaboration	byok_bot_collaboration::rules::Thread::review	all	-	new shape	done	packages/bot-collaboration/src/rules/status.ts#reviewOf	aiphabee	A function of the row. The same answer.
+@byok-sdk/bot-collaboration/rules	reviewOf	function	bot-collaboration	byok_bot_collaboration::rules::Thread::review	all	-	new shape	done	packages/bot-collaboration/src/rules/decide.test.ts#reviewOf	aiphabee	A function of the row. The same answer.
 @byok-sdk/bot-collaboration/rules	routeClosed	function	bot-collaboration	byok_bot_collaboration::rules::messaging::Delivery::refused	all	-	new shape	done	packages/bot-collaboration/src/rules/messaging.test.ts#routeClosed	-	A function of the row. The same answer.
 @byok-sdk/bot-collaboration/rules	routineDue	function	bot-collaboration	byok_bot_collaboration::rules::Routine::come	all	-	new shape	done	packages/bot-collaboration/src/rules/routine.test.ts#routineDue	-	A function of the row. The same answer.
 @byok-sdk/bot-collaboration/rules	routinePassed	function	bot-collaboration	byok_bot_collaboration::rules::Routine::passed	all	-	new shape	done	packages/bot-collaboration/src/rules/routine.test.ts#routinePassed	-	A function of the row. The same answer.
@@ -335,12 +335,12 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/bot-collaboration/rules	takeSlot	function	bot-collaboration	byok_bot_collaboration::rules::Slots::take	all	-	new shape	done	packages/bot-collaboration/src/rules/slots.test.ts#takeSlot	-	A function of the row. The same answer.
 @byok-sdk/bot-collaboration/rules	takesNews	function	bot-collaboration	byok_bot_collaboration::rules::Root::takes_news	all	-	new shape	done	packages/bot-collaboration/src/rules/report.ts#takesNews	-	A function of the row. The same answer.
 @byok-sdk/bot-collaboration/rules	threadStatus	function	bot-collaboration	byok_bot_collaboration::rules::Thread::status	all	-	new shape	done	packages/bot-collaboration/src/rules/decide.test.ts#threadStatus	aiphabee	A function of the row. What is not known of Live can be left out.
-@byok-sdk/bot-collaboration/rules	titleOfPrompt	function	bot-collaboration	byok_bot_collaboration::rules::Prompt::title	all	-	new shape	done	packages/bot-collaboration/src/rules/routine.test.ts#titleOfPrompt	-	A function of the prompt. The same title.
+@byok-sdk/bot-collaboration/rules	titleOfPrompt	function	bot-collaboration	byok_bot_collaboration::rules::Prompt::title	all	-	new shape	open	-	-	The same title, except when the prompt begins with such a character: U+FEFF counts as blank here and not in Rust, U+0085 the other way round.
 @byok-sdk/bot-collaboration/rules	toAnswers	function	bot-collaboration	byok_bot_collaboration::rules::Choices::new	all	-	new shape	done	packages/bot-collaboration/src/rules/question.test.ts#toAnswers	-	Checks the same rules. Throws UnfitError where Rust gives ChoicesError. A question with a free answer passes.
 @byok-sdk/bot-collaboration/rules	toCoalesce	function	bot-collaboration	byok_bot_collaboration::rules::Coalesce::new	all	-	new shape	done	packages/bot-collaboration/src/rules/turn.test.ts#toCoalesce	-	Checks the same limits. Throws UnfitError where Rust gives CoalesceError.
 @byok-sdk/bot-collaboration/rules	toLimits	function	bot-collaboration	byok_bot_collaboration::rules::Limits	all	-	new shape	done	packages/bot-collaboration/src/rules/budget.test.ts#toLimits	-	Checks that a time is more than 0. In Rust the type NonZeroU64 does.
-@byok-sdk/bot-collaboration/rules	toPrompt	function	bot-collaboration	byok_bot_collaboration::rules::Prompt::new	all	-	new shape	open	-	-	The same limit. Throws UnfitError where Rust gives PromptError. A text of only U+FEFF or U+0085 counts as blank in one of the two.
-@byok-sdk/bot-collaboration/rules	toTitle	function	bot-collaboration	byok_bot_collaboration::rules::Title::new	all	-	new shape	open	-	-	The same limit. Throws UnfitError where Rust gives TitleError. A text of only U+FEFF or U+0085 counts as blank in one of the two.
+@byok-sdk/bot-collaboration/rules	toPrompt	function	bot-collaboration	byok_bot_collaboration::rules::Prompt::new	all	-	new shape	open	-	-	The same limit. Throws UnfitError where Rust gives PromptError. U+FEFF counts as blank here and not in Rust, U+0085 the other way round.
+@byok-sdk/bot-collaboration/rules	toTitle	function	bot-collaboration	byok_bot_collaboration::rules::Title::new	all	-	new shape	open	-	-	The same limit. Throws UnfitError where Rust gives TitleError. U+FEFF counts as blank here and not in Rust, U+0085 the other way round.
 @byok-sdk/bot-collaboration/rules	turnImages	function	bot-collaboration	-	-	-	TypeScript only	-	-	-	The images that a turn gives to its offer (ADR-0094 section 6). Rust reads them only inside of the crate.
 @byok-sdk/bot-collaboration/rules	unheardBecause	function	bot-collaboration	byok_bot_collaboration::rules::messaging::hear	all	-	new shape	done	packages/bot-collaboration/src/rules/messaging.ts#unheardBecause	-	The reason, or null when the sender is heard. Rust returns Result.
 @byok-sdk/bot-collaboration/rules	untoldRoots	function	bot-collaboration	byok_bot_collaboration::rules::Thread::untold_roots	all	-	new shape	done	packages/bot-collaboration/src/rules/report.test.ts#untoldRoots	-	A function of the row. A list without a repetition; Rust gives a set.
@@ -704,7 +704,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/host	readRequest	function	host	-	-	-	internal	-	-	-	-
 @byok-sdk/host/extensions	Action	interface	host	byok_host::extensions::Action	all	-	new shape	done	packages/host/src/extensions/actions.ts#Action	-	definition is a member, and check gives null or the reason. The other calls are the same.
 @byok-sdk/host/extensions	ActionDefinition	interface	host	byok_host::extensions::ActionDefinition	all	-	rename	-	-	-	proof: same 4 members
-@byok-sdk/host/extensions	Actions	class	host	byok_host::extensions::Actions	all	-	new shape	done	packages/conformance/src/rules/action-rules.ts#Actions	-	The same three calls. start also takes a signal, and the rows and checks can be left out.
+@byok-sdk/host/extensions	Actions	class	host	byok_host::extensions::Actions	all	-	new shape	done	packages/conformance/src/rules/action-rules.ts#Actions	-	The same three calls. start also takes a signal, and the rows and checks can be left out. An action gets another id than from a Rust Host.
 @byok-sdk/host/extensions	ActionsOptions	interface	host	byok_host::extensions::Actions	all	-	new shape	done	packages/host/src/extensions/actions.ts#ActionsOptions	-	The parts of Actions in one object, where Rust has public fields. Also a signal, and unclear for a log.
 @byok-sdk/host/extensions	Asker	interface	host	byok_host::extensions::Asker	all	-	rename	-	-	-	proof: the same one call, ended, with the same arguments and rows
 @byok-sdk/host/extensions	Call	interface	host	byok_host::extensions::Call	all	-	new shape	done	packages/host/src/extensions/actions.ts#Call	-	Also the key of the request and a signal. The other four members are the same.
@@ -812,7 +812,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/kernel	offer	function	kernel	byok_kernel::attempt::Attempt::offer	all	-	rename	-	-	-	proof: 1:1 attempt constructor matching Attempt::offer
 @byok-sdk/kernel	outcome	function	kernel	byok_kernel::attempt::Attempt::outcome	all	-	rename	-	-	-	proof: 1:1 outcome projection matching Attempt::outcome
 @byok-sdk/kernel	remember_settled	function	kernel	byok_kernel::approval::remember_settled	all	-	rename	-	-	-	proof: 1:1 bounded settled approval history helper matching remember_settled
-@byok-sdk/kernel	runConclusion	function	kernel	byok_kernel::run::Run::conclusion	all	-	behavior first	done	packages/host/src/__tests__/run-rules.test.ts#runConclusion	-	The same rule as Rust. The digest is a string.
+@byok-sdk/kernel	runConclusion	function	kernel	byok_kernel::run::Run::conclusion	all	-	behavior first	done	packages/host/src/__tests__/run-rules.test.ts#runConclusion	-	The same rule as Rust. The digest comes out as a plain string.
 @byok-sdk/kernel	runId	function	kernel	byok_kernel::RunId::new	all	-	new shape	done	packages/kernel/src/__tests__/ids.test.ts#runId	-	Checked constructor with the limit of Rust. Throws ByokCoreError id_invalid where Rust gives IdError.
 @byok-sdk/kernel	runQueueKey	function	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel	runWake	function	kernel	byok_kernel::run::Run::wake	all	-	behavior first	done	packages/host/src/__tests__/run-rules.test.ts#runWake	-	Same wake time per phase, checked against run.json. Both run stores use it for the stored wake.
@@ -840,7 +840,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/kernel/attempt	Attempt	interface	kernel	byok_kernel::attempt::Attempt	all	-	rename	-	-	-	proof: 1:1 sum-type Attempt matching byok_kernel::attempt::Attempt
 @byok-sdk/kernel/attempt	AttemptAdmission	type	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel/attempt	Closing	type	kernel	byok_kernel::attempt::Closing	all	-	rename	-	-	-	proof: 1:1 Closing union matching byok_kernel::attempt::Closing
-@byok-sdk/kernel/attempt	Command	type	kernel	byok_kernel::attempt::Command	all	-	behavior first	open	-	-	The IDs are those of Rust, but the result of a completed report is a plain string (Rust: Digest).
+@byok-sdk/kernel/attempt	Command	type	kernel	byok_kernel::attempt::Command	all	-	behavior first	open	-	-	The IDs are those of Rust, but a completed report takes any string as its result, also an empty one (Rust: Digest).
 @byok-sdk/kernel/attempt	Decision	type	kernel	byok_kernel::attempt::Decision	all	-	rename	-	-	-	proof: 1:1 Decision union matching byok_kernel::attempt::Decision
 @byok-sdk/kernel/attempt	MAX_COMMITS	const	kernel	byok_kernel::attempt::Attempt::MAX_COMMITS	all	-	rename	-	-	-	proof: both equal 4
 @byok-sdk/kernel/attempt	Message	type	kernel	byok_kernel::attempt::Message	all	-	rename	-	-	-	proof: 1:1 Message union matching byok_kernel::attempt::Message
@@ -880,7 +880,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/kernel/run	reportRun	function	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel/run	runAttemptId	function	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel/run	runAttemptIds	function	kernel	-	-	-	internal	-	-	-	-
-@byok-sdk/kernel/run	runConclusion	function	kernel	byok_kernel::run::Run::conclusion	all	-	behavior first	done	packages/host/src/__tests__/run-rules.test.ts#runConclusion	-	The same rule as Rust. The digest is a string.
+@byok-sdk/kernel/run	runConclusion	function	kernel	byok_kernel::run::Run::conclusion	all	-	behavior first	done	packages/host/src/__tests__/run-rules.test.ts#runConclusion	-	The same rule as Rust. The digest comes out as a plain string.
 @byok-sdk/kernel/run	runDeadline	function	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel/run	runQueueKey	function	kernel	-	-	-	internal	-	-	-	-
 @byok-sdk/kernel/run	runQueuedAt	function	kernel	-	-	-	internal	-	-	-	-
@@ -1533,7 +1533,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store	RowCheck	interface	store	byok_store::runs::RowCheck	all	-	new shape	done	packages/store/src/run-store.ts#RowCheck	-	The same three members. revision can be null, which asks that the row is absent.
 @byok-sdk/store	RowKey	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	RowMail	interface	store	byok_store::Mail::Row	all	-	new shape	done	packages/store/src/run-store.ts#RowMail	-	The members of a row, with a name. Also the attempt that it is about.
-@byok-sdk/store	RunChange	interface	store	byok_store::runs::RunChange	all	-	new shape	open	-	-	Plain members where Rust builds the change with checks.
+@byok-sdk/store	RunChange	interface	store	byok_store::runs::RunChange	all	-	new shape	done	packages/store/src/run-store.ts#RunChange	-	The same five members, as plain data. Only the module of Rust can build it.
 @byok-sdk/store	RunIdReusedError	class	store	byok_store::runs::RunError::IdReused	all	-	new shape	done	packages/host/src/__tests__/cloud/prepared-offer-enqueue.test.ts#RunIdReusedError	-	An error of its own for the variant.
 @byok-sdk/store	RunNotFoundError	class	store	byok_store::runs::RunError::NotFound	all	-	new shape	done	packages/host/src/__tests__/cloud/approval-control.test.ts#RunNotFoundError	-	An error of its own for the variant.
 @byok-sdk/store	RunRefusedError	class	store	byok_store::runs::RunError::Refused	all	-	new shape	done	packages/conformance/src/rules/run-store-rules.ts#RunRefusedError	-	An error of its own for the variant, with the refusal.
@@ -1541,7 +1541,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store	RunStoreError	class	store	byok_store::runs::RunError	all	-	behavior first	open	-	-	The base of the errors, with a code. Of the store it has conflict, not registered and NUL; Uncertain, Foreign, Format and Backend are missing.
 @byok-sdk/store	Scope	interface	store	byok_store::runs::Scope	all	-	rename	-	-	-	1:1 Scope struct matching byok_store::runs::Scope
 @byok-sdk/store	Step	type	store	byok_store::runs::Step	all	-	rename	-	-	-	1:1 Step enum matching byok_store::runs::Step
-@byok-sdk/store	StepOptions	interface	store	byok_store::runs::Joined	all	-	new shape	done	packages/store/src/run-store.ts#StepOptions	-	What is added to a step: a join, and rows that depend on all of its changes. Rust takes a Join only.
+@byok-sdk/store	StepOptions	interface	store	byok_store::runs::Join	all	-	new shape	done	packages/store/src/run-store.ts#StepOptions	-	join is the Join of Rust, as a function. rows also adds rows that depend on all changes of the step.
 @byok-sdk/store	StorageReservation	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	StoreCompatibility	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	StoreCompatibilityVerdict	type	store	-	-	-	TypeScript only	-	-	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
@@ -3003,9 +3003,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	function	store	byok_store::offer	all	-	Rust only	-	-	-	#3609
 -	-	constant	store	byok_store::runs::AGENT_MESSAGES	all	-	Rust only	-	-	-	Rust store area for retained messages. TS exposes no store area constant.
 -	-	struct	store	byok_store::runs::Alone	all	-	Rust only	-	-	-	language
--	-	trait	store	byok_store::runs::Join	all	-	Rust only	-	-	-	#3609
 -	-	enum	store	byok_store::runs::JoinError	all	-	Rust only	-	-	-	language
--	-	function	store	byok_store::runs::tell	all	-	Rust only	-	-	-	#3609
+-	-	function	store	byok_store::runs::tell	all	-	Rust only	-	-	-	tellExtensionRow is both, because its checks and other rows can be left out.
 -	-	struct	store	byok_store::testing::Meter	all	testing	Rust only	-	-	-	not in TypeScript
 -	-	struct	store	byok_store::testing::Work	all	testing	Rust only	-	-	-	not in TypeScript
 -	-	function	store	byok_store::testing::dump	all	testing	Rust only	-	-	-	not in TypeScript
