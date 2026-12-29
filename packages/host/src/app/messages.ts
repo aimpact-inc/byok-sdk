@@ -4,18 +4,28 @@
  * Every entry has its own outcome. A device sends a batch again when it lost the answer. The kernel
  * recognizes a repeated report or refuses it, and neither changes anything.
  */
-import { type AttemptId, type Executor, type TenantId, attemptId, executor, isCoreError } from '@byok-sdk/kernel';
-import { type Attempt, type Command, admits_calls, decide, forgottenReport } from '@byok-sdk/kernel/attempt';
+import { type AttemptId, type Executor, attemptId, executor, isCoreError, runConclusion } from '@byok-sdk/kernel';
+import type { Refusal as ApprovalRefusal } from '@byok-sdk/kernel/approval';
+import { type Attempt, type AttemptAdmission, type Command, admits_calls, admits_output, decide, forgottenReport } from '@byok-sdk/kernel/attempt';
 import { sha256Hex } from '@byok-sdk/kernel/internal';
 import type { Refusal } from '@byok-sdk/kernel/run';
 import {
   type ActivityBounds,
+  type Applied,
   type Clock,
+  type AgentMessageDraftStore,
+  type CoreStores,
   type DeviceDirectory,
   ObjectNotHereError,
   RunRefusedError,
+  isCloudError,
 } from '@byok-sdk/store';
+import { liveDedupFor, validateApprovalAwaitInput } from '@byok-sdk/store/internal';
 import {
+  AGENT_EGRESS_POLICY_CAPABILITY,
+  AGENT_EGRESS_RELIABLE_ACK_CAPABILITY,
+  AGENT_MESSAGE_EGRESS_CAPABILITY,
+  type AgentRef,
   type Envelope,
   MAX_BODY,
   MessagesSendRequestSchema,
@@ -29,6 +39,7 @@ import {
   harnessSupportsTarget,
   isSealedPayload,
   isSealedTaskPlainOutput,
+  steerRefusalEnvelopeId,
 } from '@byok-sdk/wire/internal';
 import { sameAgentRef } from '../agent-message-disposition.js';
 import { WIRE_REFUSAL_REASONS, frameRefusal } from '../handlers/messages.js';
@@ -38,11 +49,15 @@ import {
   type InboundRefusalReason,
   type InboundResult,
   SEALED_OUTPUT_TYPES,
+  contentReadCapability,
   offerAllowsExecutor,
   refusalReasonFor,
   validateProgressEnvelope,
 } from '../inbound.js';
+import { projectTerminalToReview } from '../board-projection.js';
 import type { CloudRouteHandler } from '../router/registry.js';
+import { AgentMessageRefusedError } from '../runs/agent-messages.js';
+import { ApprovalRefusedError } from '../runs/approvals.js';
 import type { Runs } from '../runs/runs.js';
 import { sealedCiphertextRef } from '../sealed-ciphertext.js';
 import { type DeviceTerminal, reportFromDeviceTerminal } from '../terminal-result.js';
@@ -52,6 +67,9 @@ import { offerId } from './render.js';
 export interface MessagesDeps extends AdmissionDeps {
   readonly runs: Runs;
   readonly devices: DeviceDirectory;
+  readonly drafts: AgentMessageDraftStore;
+  /** Has an item for a run under the id of the run, if the product put one there. */
+  readonly board?: CoreStores['board'];
   readonly clock: Clock;
   readonly activityBounds: ActivityBounds;
   readonly observer?: ByokCloudObserver;
@@ -138,6 +156,8 @@ function refusalOf(error: unknown, envelope: Envelope): InboundRefusalReason {
     return 'sealed_ciphertext_invalid';
   }
   if (error instanceof RunRefusedError) return reasonOf(error.refusal, envelope, error);
+  if (error instanceof ApprovalRefusedError) return approvalReason(error.refusal);
+  if (error instanceof AgentMessageRefusedError) return error.reason;
   throw error;
 }
 
@@ -147,6 +167,21 @@ function reasonOf(refusal: Refusal, envelope: Envelope, error: Error): InboundRe
   return refusalReasonFor(refusal, envelope.type);
 }
 
+function approvalReason(refusal: ApprovalRefusal): InboundRefusalReason {
+  switch (refusal) {
+    case 'AttemptClosed':
+    case 'Closed':
+      return 'attempt_already_settled';
+    case 'AttemptNotRunning':
+      return 'task_not_running';
+    case 'AttemptNotClosing':
+    case 'AlreadyWaiting':
+    case 'NotWaiting':
+    case 'Conflict':
+      return 'approval_state_conflict';
+  }
+}
+
 async function handle(deps: MessagesDeps, caller: Caller, envelope: Envelope): Promise<'accepted' | 'duplicate'> {
   const { tenant, installation } = caller;
   if (envelope.type === 'conn.hello') {
@@ -154,31 +189,86 @@ async function handle(deps: MessagesDeps, caller: Caller, envelope: Envelope): P
     return 'accepted';
   }
   if (!(DAEMON_TO_SERVER_TYPES as readonly string[]).includes(envelope.type)) throw new Refused('type_not_allowed');
+  const now = BigInt(deps.clock.now().getTime());
+  if (envelope.type === 'agent.egress.reliable') {
+    await assertAdvertises(deps, caller, [AGENT_EGRESS_POLICY_CAPABILITY, AGENT_EGRESS_RELIABLE_ACK_CAPABILITY]);
+    const recorded = await deps.runs.recordEgress(tenant, installation, envelope.payload, now);
+    if (recorded === 'conflict') throw new Refused('egress_conflict');
+    return outcomeOf(recorded);
+  }
+  if (envelope.type === 'agent.content.receipt') {
+    const { payload } = envelope;
+    if (payload.eventId !== payload.requestId) throw new Refused('content_receipt_event_request_mismatch');
+    await assertAdvertises(deps, caller, [contentReadCapability(payload.surface), AGENT_EGRESS_RELIABLE_ACK_CAPABILITY]);
+    const recorded = await deps.runs.completeContentRead(tenant, installation, payload, now);
+    if (recorded === 'unknown') throw new Refused('content_receipt_request_unknown');
+    if (recorded === 'mismatch') throw new Refused('content_receipt_request_mismatch');
+    if (recorded === 'conflict') throw new Refused('content_receipt_conflict');
+    return outcomeOf(recorded);
+  }
   if (envelope.task_id === undefined) throw new Refused('task_id_missing');
   const attempt = await deps.runs.attempt(tenant, attemptOf(envelope.task_id));
   if (attempt?.installation !== installation) throw new Refused('task_not_found_for_device');
   switch (envelope.type) {
     case 'task.claim':
-      return report(deps, tenant, attempt, await claimed(deps, caller, attempt, envelope), envelope);
+      return report(deps, caller, attempt, await claimed(deps, caller, attempt, envelope), envelope);
     case 'task.started':
-      return report(deps, tenant, attempt, { type: 'start', by: installation }, envelope);
+      return report(deps, caller, attempt, { type: 'start', by: installation }, envelope);
     case 'task.complete':
     case 'task.fail':
     case 'task.decline':
     case 'task.cancelled':
-      return report(deps, tenant, attempt, await settled(deps, caller, attempt, envelope), envelope);
+      return report(deps, caller, attempt, await settled(deps, caller, attempt, envelope), envelope);
     case 'task.progress': {
-      const admission = admits_calls(attempt, installation);
-      if (!admission.admitted) throw new Refused(refusalReasonFor(admission.refusal, envelope.type));
-      const offer = await deps.runs.offer(tenant, attempt.id);
-      if (offer === null) throw new Refused('attempt_already_settled');
-      checkSealing(offer, envelope);
-      // Progress is not stored, so nothing would hold its blob.
-      if (sealedCiphertextRef(envelope.payload) !== undefined) throw new Refused('sealed_payload_unsupported');
+      assertAdmitted(admits_calls(attempt, installation), envelope);
+      const { agentRef } = await checkOutput(deps, caller, attempt, envelope);
       const invalid = validateProgressEnvelope(envelope, deps.activityBounds);
       if (invalid !== undefined) throw new Refused(invalid.reason);
-      return 'accepted';
+      return live(deps, caller, agentRef, envelope);
     }
+    case 'task.artifact': {
+      const { payload } = envelope;
+      if (payload.sealed === undefined) assertAdmitted(admits_calls(attempt, installation), envelope);
+      // The device can repeat it after its last report, and then there is nothing more to keep.
+      else if (isEndedByDevice(attempt)) return 'duplicate';
+      else assertAdmitted(admits_output(attempt, installation), envelope);
+      const { agentRef } = await checkOutput(deps, caller, attempt, envelope);
+      const blob = sealedCiphertextRef(payload);
+      if (blob !== undefined) await deps.runs.hold(tenant, attempt.id, blob);
+      return live(deps, caller, agentRef, envelope);
+    }
+    case 'task.await_approval': {
+      const admission = admits_output(attempt, installation);
+      if (!admission.admitted && admission.refusal === 'NotClaimed') assertAdmitted(admission, envelope);
+      await checkOutput(deps, caller, attempt, envelope);
+      const { payload } = envelope;
+      try {
+        validateApprovalAwaitInput({ taskId: attempt.id, sourceEnvelopeId: envelope.id, ...payload });
+      } catch (error) {
+        throw isCloudError(error, 'coordination_input_invalid') ? new Refused('approval_event_invalid') : error;
+      }
+      return outcomeOf(await deps.runs.awaitApproval(tenant, attempt.id, payload, now));
+    }
+    case 'task.approval_resolved': {
+      const { approvalId, decision } = envelope.payload;
+      return outcomeOf(await deps.runs.resolveApproval(tenant, attempt.id, approvalId, { decision }));
+    }
+    case 'task.steer_refused': {
+      const { steerMessageId, reason } = envelope.payload;
+      if (envelope.id !== await steerRefusalEnvelopeId(steerMessageId)) throw new Refused('steer_refusal_id_mismatch');
+      const refused = await deps.runs.refuseSteer(tenant, attempt.id, steerMessageId, reason, now);
+      if (refused === 'unknown') throw new Refused('steer_refusal_unknown_steer');
+      return outcomeOf(refused);
+    }
+    case 'agent.message.publish': {
+      await assertAdvertises(deps, caller, [AGENT_MESSAGE_EGRESS_CAPABILITY]);
+      const { applied, outcome } = await deps.runs.publish(tenant, attempt, envelope.payload, now);
+      // An accepted text stays for the view of the user until the work ends.
+      if (outcome === 'refused') await deps.drafts.delete(tenant, attempt.id);
+      return outcomeOf(applied);
+    }
+    case 'agent.message.draft':
+      return draft(deps, caller, attempt, envelope, now);
     default:
       throw new Refused('type_not_allowed');
   }
@@ -215,9 +305,84 @@ async function greet(
   if (kept === undefined) throw new Refused('hello_capabilities_not_recorded');
 }
 
-async function report(deps: MessagesDeps, tenant: TenantId, attempt: Attempt, command: Command, said: Envelope): Promise<'accepted' | 'duplicate'> {
-  const applied = await deps.runs.report(tenant, attempt.id, command, BigInt(deps.clock.now().getTime()), said);
+function outcomeOf(applied: Applied): 'accepted' | 'duplicate' {
   return applied === 'replayed' ? 'duplicate' : 'accepted';
+}
+
+async function assertAdvertises({ devices }: MessagesDeps, { tenant, installation }: Caller, required: readonly string[]): Promise<void> {
+  const capabilities = (await devices.get(tenant, installation))?.capabilities;
+  if (!required.every((capability) => capabilities?.includes(capability))) throw new Refused('device_not_eligible');
+}
+
+function assertAdmitted(admission: AttemptAdmission, { type }: Envelope): void {
+  if (!admission.admitted) throw new Refused(refusalReasonFor(admission.refusal, type));
+}
+
+function isEndedByDevice({ phase }: Attempt): boolean {
+  if (phase.phase !== 'settled') return false;
+  const { settlement } = phase;
+  return settlement.by === 'installation' || (settlement.by === 'host' && 'report' in settlement.closed_by);
+}
+
+/** Checks output that is not a report. Only an artifact or a report can name a blob, because no run would hold another one. */
+async function checkOutput({ runs }: MessagesDeps, { tenant }: Caller, attempt: Attempt, envelope: Envelope): Promise<TaskOfferPayload> {
+  const offer = await runs.offer(tenant, attempt.id);
+  if (offer === null) throw new Refused('attempt_already_settled');
+  checkSealing(offer, envelope);
+  if (envelope.type !== 'task.artifact' && sealedCiphertextRef(envelope.payload) !== undefined) throw new Refused('sealed_payload_unsupported');
+  return offer;
+}
+
+/** Output that is not stored. Only this process knows that it was here before. */
+function live({ runs }: MessagesDeps, { tenant, installation }: Caller, agent: AgentRef, { id }: Envelope): 'accepted' | 'duplicate' {
+  const scope = JSON.stringify([tenant, installation, agent.agentId, agent.profileRevision]);
+  return liveDedupFor(runs).checkAndRecord(scope, id) ? 'duplicate' : 'accepted';
+}
+
+/** Text that the user sees while the agent still writes its message. It is plain, so sealed work has none. */
+async function draft(
+  deps: MessagesDeps,
+  caller: Caller,
+  attempt: Attempt,
+  envelope: Extract<Envelope, { type: 'agent.message.draft' }>,
+  now: bigint,
+): Promise<'accepted' | 'duplicate'> {
+  const { runs, drafts, clock } = deps;
+  const { tenant, installation } = caller;
+  const { payload } = envelope;
+  const isOver = async () =>
+    (await runs.attempt(tenant, attempt.id))?.phase.phase === 'settled' || await runs.agentMessage(tenant, attempt.id) !== null;
+  const offer = await runs.offer(tenant, attempt.id);
+  if (offer?.messageEgress === undefined || offer.sealing !== undefined || !sameAgentRef(offer.agentRef, payload.agentRef) || await isOver()) {
+    throw new Refused('agent_message_draft_invalid');
+  }
+  const applied = await drafts.apply(tenant, {
+    ...payload, taskId: attempt.id, deviceId: installation, maxBytes: offer.messageEgress.maxBytes, now: clock.now().toISOString(),
+  });
+  // The end of the work or the message can be committed between the check and the draft, and nothing would remove the draft.
+  if (await isOver()) await drafts.delete(tenant, attempt.id);
+  else if (applied === 'applied' && payload.text.length > 0 && attempt.phase.phase !== 'offered') await runs.firstOutput(tenant, attempt.id, now);
+  return live(deps, caller, offer.agentRef, envelope);
+}
+
+async function report(deps: MessagesDeps, { tenant }: Caller, attempt: Attempt, command: Command, said: Envelope): Promise<'accepted' | 'duplicate'> {
+  const applied = await deps.runs.report(tenant, attempt.id, command, BigInt(deps.clock.now().getTime()), said);
+  if (command.type === 'settle') {
+    // Also after a replay, because the process can stop between the two commits.
+    await deps.drafts.delete(tenant, attempt.id);
+    await showForReview(deps, tenant, attempt);
+  }
+  return outcomeOf(applied);
+}
+
+/** Moves the board item of a run to review when the run ended with an answer of its device. */
+async function showForReview({ runs, board }: MessagesDeps, tenant: Caller['tenant'], { run: id }: Attempt): Promise<void> {
+  if (board === undefined || id === undefined) return;
+  const run = await runs.get(tenant, id);
+  const kind = run === null ? undefined : runConclusion(run)?.kind;
+  if (kind === 'completed' || kind === 'failed' || kind === 'declined') {
+    await projectTerminalToReview({ get: (item) => board.get(tenant, item), updateStatus: (input) => board.updateStatus(tenant, input) }, id);
+  }
 }
 
 async function claimed(deps: MessagesDeps, caller: Caller, attempt: Attempt, { payload }: Claim): Promise<Command> {

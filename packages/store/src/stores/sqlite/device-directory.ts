@@ -6,6 +6,7 @@ import {
   type TenantReadinessDevice,
 } from '../../presence.js';
 import type { Clock } from '../../stores.js';
+import { DEVICE_PLACES, DEVICE_ROW_AREAS } from '../../run-store.js';
 import type { TerminalReceiptParser } from '../../attempt-report.js';
 import {
   type Revocation,
@@ -122,14 +123,17 @@ function currentMachineDevice(db: DatabaseSync, tenant: TenantId, productId: str
 }
 
 /**
- * Ends the access of a registered device. Its row stays with the cause while it has an open run, and
- * goes otherwise. No run can start after this transaction, because each one checks the row.
+ * Ends the access of a registered device. Its row stays with the cause while it has an open run or a
+ * row that hangs on it, and goes otherwise. Nothing can start after this transaction, because whatever
+ * adds one of them checks the row.
  */
 function endRegistration(db: DatabaseSync, tenant: TenantId, deviceId: string, cause: string): boolean {
   const open = db.prepare(
     `SELECT 1 FROM runs WHERE tenant_id = ?1 AND installation = ?2 AND queued_at IS NOT NULL
-     UNION ALL SELECT 1 FROM queues WHERE tenant_id = ?1 AND installation = ?2 AND holder IS NOT NULL LIMIT 1`,
-  ).get(tenant, deviceId) !== undefined;
+     UNION ALL SELECT 1 FROM queues WHERE tenant_id = ?1 AND installation = ?2 AND holder IS NOT NULL
+     UNION ALL SELECT 1 FROM extension_places
+       WHERE tenant_id = ?1 AND area IN (SELECT value FROM json_each(?3)) AND name = ?4 AND grp = ?2 LIMIT 1`,
+  ).get(tenant, deviceId, JSON.stringify(DEVICE_ROW_AREAS), DEVICE_PLACES) !== undefined;
   if (!open) return removeDevice(db, tenant, deviceId, 'revoked IS NULL');
   return Number(db.prepare(
     'UPDATE device_directory SET revoked = ? WHERE tenant_id = ? AND device_id = ? AND revoked IS NULL',

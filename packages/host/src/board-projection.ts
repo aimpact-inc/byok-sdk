@@ -8,7 +8,7 @@ import type { TenantBoundBoard } from '@byok-sdk/store';
  * vocabulary. It can only CAS an existing coordination row one step toward
  * review, and a concurrent board decision wins without retry or overwrite.
  */
-export async function projectTerminalToReview(board: TenantBoundBoard, taskId: string): Promise<void> {
+export async function projectTerminalToReview(board: Pick<TenantBoundBoard, 'get' | 'updateStatus'>, taskId: string): Promise<void> {
   const item = await board.get(taskId);
   if (item === undefined || item.status !== 'in_progress') return;
   try {

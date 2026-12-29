@@ -491,11 +491,16 @@ export function forgetRun(run: Run, content: string, keepMs: bigint, now: bigint
   if (keepMs < MIN_RUN_KEEP_MS) {
     throw new RangeError(`keepMs (${keepMs}) must be at least ${MIN_RUN_KEEP_MS} ms (7 days)`);
   }
-  if (run.ended === null || run.forgotten !== null) return null;
+  if (run.ended === null) return null;
   assertU64(run.ended, 'run.ended');
-  return saturatingAddU64(run.ended, keepMs) <= now
-    ? { ...run, phase: withoutReason(run.phase), forgotten: content }
-    : null;
+  return saturatingAddU64(run.ended, keepMs) <= now ? forgetEndedRun(run, content) : null;
+}
+
+/** Like {@link forgetRun}, but at any time after the end: a user asked for it. */
+export function forgetEndedRun(run: Run, content: string): Run | null {
+  return run.ended === null || run.forgotten !== null
+    ? null
+    : { ...run, phase: withoutReason(run.phase), forgotten: content };
 }
 
 /** Lossless JSON encoding of a {@link Run} preserving 64-bit `bigint` fields as strings. */

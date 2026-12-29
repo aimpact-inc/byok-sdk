@@ -116,5 +116,12 @@ export type {
 } from './types.js';
 export { Runs } from './runs/runs.js';
 export type { Added, Cleaned, Failure, Followed, Follower, Join, Step } from './runs/runs.js';
+export { AgentMessageRefusedError } from './runs/agent-messages.js';
+export type { AgentMessage } from './runs/agent-messages.js';
+export { ApprovalRefusedError } from './runs/approvals.js';
+export type { WaitingApproval } from './runs/approvals.js';
+export type { EgressRecord } from './runs/egress.js';
 export type { AttemptFacts } from './runs/facts.js';
+export { SteerNotTakenError, SteerReusedError } from './runs/steers.js';
+export type { SteerPayload, SteerRefusal } from './runs/steers.js';
 export type { Work } from './runs/work.js';

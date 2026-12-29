@@ -27,7 +27,7 @@ if (isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1') {
       clock,
       open: async () => {
         const { runs, core, cloud, close } = createSqliteEmbeddedStores({ path }, { clock, crypto: createWebCrypto() });
-        return { store: runs, objects: core.objects, cloud: { ...cloud, rateLimiter: new TokenBucketRateLimiter(RATE, clock) }, close };
+        return { store: runs, core, cloud: { ...cloud, rateLimiter: new TokenBucketRateLimiter(RATE, clock) }, close };
       },
       dump: async () => {
         const db = openSqliteDatabase(path);
@@ -59,7 +59,7 @@ if (SKIP_DATAPLANE) {
         const pool = scope.openRestartPool();
         return {
           store: new PostgresRunStore(pool, clock),
-          objects: createPostgresCoreStores({ pool, clock, objectStorage }).objects,
+          core: createPostgresCoreStores({ pool, clock, objectStorage }),
           cloud: await createPostgresCloudStores({ rateLimit: RATE, pool, clock, crypto: createWebCrypto(), objectStorage }),
           close: () => pool.end(),
         };

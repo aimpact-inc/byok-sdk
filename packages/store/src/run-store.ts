@@ -24,7 +24,7 @@ import type {
 } from '@byok-sdk/kernel';
 import type { Command as AttemptCommand } from '@byok-sdk/kernel/attempt';
 import type { Command, Refusal } from '@byok-sdk/kernel/run';
-import { forgetRun, runQueueKey, submitRun } from '@byok-sdk/kernel';
+import { forgetEndedRun, forgetRun, runQueueKey, submitRun } from '@byok-sdk/kernel';
 import { decideRun, reportRun, sameRunSubmission } from '@byok-sdk/kernel/internal';
 import type { TenantId } from '@byok-sdk/kernel';
 
@@ -311,6 +311,13 @@ export function validateRunCommit(commit: Commit): void {
     assertNoNulText(commit.mail.mail.version, 'mail.version');
   }
 }
+
+/**
+ * The areas whose rows hang on a device. While such a row has its place, in the index
+ * {@link DEVICE_PLACES} with the installation as the group, a revocation of the device is unfinished.
+ */
+export const DEVICE_ROW_AREAS = ['agent-homes', 'input-preparations'] as const;
+export const DEVICE_PLACES = 'device';
 
 /** Key identifying one row in `extension_rows`. */
 export interface RowKey {
@@ -628,12 +635,32 @@ export function reportRunStep(
  * Lets go of the content of a run that ended at least `keepMs` ago, with the changes of `rows`. They
  * are read again after a lost race. Returns whether something was written.
  */
-export async function forgetRunStep(
+export function forgetRunStep(
   store: RunStore,
   tenant: TenantId,
   runId: RunId,
   keepMs: bigint,
   now: bigint,
+  rows?: (run: Run) => Promise<readonly RowChange[]>,
+): Promise<boolean> {
+  return forgetStep(store, tenant, runId, (run, content) => forgetRun(run, content, keepMs, now), rows);
+}
+
+/** Like {@link forgetRunStep}, but at any time after the end of the run. */
+export function forgetEndedRunStep(
+  store: RunStore,
+  tenant: TenantId,
+  runId: RunId,
+  rows?: (run: Run) => Promise<readonly RowChange[]>,
+): Promise<boolean> {
+  return forgetStep(store, tenant, runId, forgetEndedRun, rows);
+}
+
+async function forgetStep(
+  store: RunStore,
+  tenant: TenantId,
+  runId: RunId,
+  forget: (run: Run, content: string) => Run | null,
   rows: (run: Run) => Promise<readonly RowChange[]> = async () => [],
 ): Promise<boolean> {
   for (let attempt = 0; attempt < RUN_STORE_MAX_CONFLICTS; attempt += 1) {
@@ -641,7 +668,7 @@ export async function forgetRunStep(
     if (stored === null) return false;
     const content = await store.loadRequest(tenant, runId);
     if (content === null) return false;
-    const next = forgetRun(stored, await requestDigest(content), keepMs, now);
+    const next = forget(stored, await requestDigest(content));
     if (next === null) return false;
     try {
       await store.forgetRun(tenant, next, await rows(stored));

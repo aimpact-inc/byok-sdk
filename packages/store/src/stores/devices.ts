@@ -30,6 +30,7 @@ import {
   freezePresenceRuntimeUnavailable,
 } from '../presence.js';
 import type { Clock } from '../stores.js';
+import { DEVICE_PLACES, DEVICE_ROW_AREAS } from '../run-store.js';
 import type { TerminalReceiptParser } from '../attempt-report.js';
 import { type Revocation, RevocationUnfinishedError } from './ports.js';
 import type {
@@ -347,8 +348,9 @@ function toRevocation(row: RevokedRow): Revocation {
 }
 
 /**
- * Ends the access of a registered device. Its row stays with the cause while it has an open run, and
- * goes otherwise. Every new run shares the lock of this row, so none can start after the read below.
+ * Ends the access of a registered device. Its row stays with the cause while it has an open run or a
+ * row that hangs on it, and goes otherwise. Whatever adds one of them shares the lock of this row, so
+ * nothing can start after the read below.
  */
 async function endRegistration(client: PoolClient, tenant: TenantId, deviceId: string, cause: string): Promise<boolean> {
   const locked = await client.query(
@@ -358,8 +360,9 @@ async function endRegistration(client: PoolClient, tenant: TenantId, deviceId: s
   if (locked.rows.length === 0) return false;
   const open = await client.query(
     `(SELECT 1 FROM runs WHERE tenant_id = $1 AND installation = $2 AND queued_at IS NOT NULL LIMIT 1)
-     UNION ALL (SELECT 1 FROM queues WHERE tenant_id = $1 AND installation = $2 AND holder IS NOT NULL LIMIT 1)`,
-    [tenant, deviceId],
+     UNION ALL (SELECT 1 FROM queues WHERE tenant_id = $1 AND installation = $2 AND holder IS NOT NULL LIMIT 1)
+     UNION ALL (SELECT 1 FROM extension_places WHERE tenant_id = $1 AND area = ANY($3::text[]) AND name = $4 AND grp = $2 LIMIT 1)`,
+    [tenant, deviceId, DEVICE_ROW_AREAS, DEVICE_PLACES],
   );
   if (open.rows.length === 0) {
     await removeDevice(client, tenant, deviceId, 'NOT revoked');

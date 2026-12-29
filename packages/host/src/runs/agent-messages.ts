@@ -1,0 +1,161 @@
+/**
+ * The one message that the agent of an attempt sends to the product.
+ *
+ * Its row pins the exact payload before the product sees it. The decision of the product and the
+ * message that tells the device about it are one commit.
+ */
+import type { TenantId } from '@byok-sdk/kernel';
+import { type Attempt, admits_calls } from '@byok-sdk/kernel/attempt';
+import { type Applied, type BlobHold, type RunStore, StoreConflictError, tellExtensionRow } from '@byok-sdk/store';
+import type { AgentMessageDispositionPayload, AgentMessagePublishPayload, AgentMessageServerContext, TaskOfferPayload } from '@byok-sdk/wire';
+import {
+  type AgentMessageConsumers,
+  type AgentMessageDecision,
+  agentMessageWithinLimit,
+  sameAgentRef,
+} from '../agent-message-disposition.js';
+import type { InboundRefusalReason } from '../inbound.js';
+import { changedFacts, loadFacts } from './facts.js';
+import { loadAttempt, readRow, untilWritten } from './rows.js';
+
+export const AGENT_MESSAGES = 'agent-messages';
+
+export interface AgentMessage {
+  /** What the device sent. Nothing in it says for whom it is: only the run does. */
+  readonly payload: AgentMessagePublishPayload;
+  /** Absent until the product decided. */
+  readonly disposition?: AgentMessageDispositionPayload;
+  readonly decidedAt?: string;
+}
+
+export class AgentMessageRefusedError extends Error {
+  constructor(readonly reason: InboundRefusalReason) {
+    super(`The agent message was refused: ${reason}`);
+    this.name = 'AgentMessageRefusedError';
+  }
+}
+
+export interface PublishedMessage {
+  readonly attempt: Attempt;
+  readonly offer: TaskOfferPayload;
+  readonly context: AgentMessageServerContext | undefined;
+  readonly payload: AgentMessagePublishPayload;
+  readonly holds: readonly BlobHold[];
+  readonly at: string;
+}
+
+export async function loadAgentMessage(store: RunStore, tenant: TenantId, attempt: Attempt['id']): Promise<AgentMessage | null> {
+  const row = await readRow<AgentMessage>(store, tenant, AGENT_MESSAGES, attempt);
+  return row === null || row.value === 'forgotten' ? null : row.value;
+}
+
+/** The offer froze which message the attempt may send. */
+function assertOffered({ offer, payload }: PublishedMessage): void {
+  const refuse = (reason: InboundRefusalReason): never => { throw new AgentMessageRefusedError(reason); };
+  const requirement = offer.messageEgress;
+  const isSealed = offer.sealing?.categories.includes('agent-message') === true;
+  if (payload.sealed !== undefined && !isSealed) refuse('sealed_payload_unsupported');
+  if (requirement === undefined) return refuse('agent_message_offer_binding_missing');
+  if (!sameAgentRef(offer.agentRef, payload.agentRef)) refuse('agent_message_attempt_mismatch');
+  if (requirement.contract !== payload.contract || requirement.contentType !== payload.contentType
+    || (offer.session.mode === 'resume' && offer.session.sessionRef !== payload.sessionRef)) {
+    refuse('agent_message_binding_mismatch');
+  }
+  if (payload.sealed === undefined && isSealed) refuse('sealed_output_required');
+  if (!agentMessageWithinLimit(payload, requirement.maxBytes)) refuse('agent_message_too_large');
+}
+
+/**
+ * Gives the message to the product, and stores what the product decided. The product can see the same
+ * message again after a failure, so it recognizes it by tenant, attempt and message id. When it throws,
+ * the message stays without a decision, and the device sends it again.
+ */
+export async function publishAgentMessage(
+  store: RunStore,
+  consumers: AgentMessageConsumers | undefined,
+  tenant: TenantId,
+  message: PublishedMessage,
+): Promise<{ readonly applied: Applied; readonly outcome: AgentMessageDispositionPayload['outcome'] }> {
+  assertOffered(message);
+  const { attempt, payload } = message;
+  const { revision, stored, isNew } = await reserve(store, tenant, message);
+  if (stored.disposition !== undefined) return { applied: 'replayed', outcome: stored.disposition.outcome };
+  const consume = consumer(consumers, tenant, message);
+  if (consume === undefined && !isNew) {
+    throw new Error('An agent message waits for a decision, and there is no consumer for it.');
+  }
+  const decision: AgentMessageDecision = await consume?.() ?? { outcome: 'held', reasonCode: 'consumer_unavailable' };
+  const disposition: AgentMessageDispositionPayload = {
+    agentRef: payload.agentRef,
+    sessionRef: payload.sessionRef,
+    contract: payload.contract,
+    messageId: payload.messageId,
+    cursor: payload.cursor,
+    ...(payload.sealed === undefined ? { contentHash: payload.contentHash } : { contentMac: payload.sealed.contentMac }),
+    outcome: decision.outcome,
+    receiptId: crypto.randomUUID(),
+    ...(decision.reasonCode === undefined ? {} : { reasonCode: decision.reasonCode }),
+  };
+  const decided: AgentMessage = { payload, disposition, decidedAt: message.at };
+  try {
+    await tellExtensionRow(
+      store,
+      tenant,
+      attempt.installation,
+      { area: AGENT_MESSAGES, key: attempt.id, expected: revision, body: JSON.stringify(decided) },
+      { version: disposition.receiptId, attempt: attempt.id },
+    );
+    return { applied: 'committed', outcome: disposition.outcome };
+  } catch (error) {
+    // Another request decided about the same message, or `clean` removed it.
+    const winner = error instanceof StoreConflictError ? await loadAgentMessage(store, tenant, attempt.id) : null;
+    if (winner?.disposition === undefined) throw error;
+    return { applied: 'replayed', outcome: winner.disposition.outcome };
+  }
+}
+
+/** The first message of an attempt wins. An exact repetition gets the row of the first, whatever became of the attempt. */
+async function reserve(
+  store: RunStore,
+  tenant: TenantId,
+  { attempt: { id, installation }, payload, holds, at }: PublishedMessage,
+): Promise<{ readonly revision: number; readonly stored: AgentMessage; readonly isNew: boolean }> {
+  const refused = new AgentMessageRefusedError('agent_message_reservation_conflict');
+  const pinned = JSON.stringify(payload);
+  return untilWritten(async () => {
+    const row = await readRow<AgentMessage>(store, tenant, AGENT_MESSAGES, id);
+    if (row !== null) {
+      if (row.value === 'forgotten' || JSON.stringify(row.value.payload) !== pinned) throw refused;
+      return { revision: row.revision, stored: row.value, isNew: false };
+    }
+    const { attempt, unchanged } = await loadAttempt(store, tenant, id);
+    if (!admits_calls(attempt, installation).admitted) throw refused;
+    const facts = await loadFacts(store, tenant, id);
+    const stored: AgentMessage = { payload };
+    await store.commit(tenant, {
+      runs: [],
+      checks: [unchanged],
+      rows: [
+        { area: AGENT_MESSAGES, key: id, expected: null, body: JSON.stringify(stored) },
+        ...(facts.value.firstOutputAt === undefined ? [changedFacts(id, facts, { firstOutputAt: at })] : []),
+      ],
+      holds,
+    });
+    return { revision: 1, stored, isNew: true };
+  });
+}
+
+function consumer(
+  consumers: AgentMessageConsumers | undefined,
+  tenant: TenantId,
+  { attempt, context, payload }: PublishedMessage,
+): (() => Promise<AgentMessageDecision>) | undefined {
+  if (context === undefined) throw new Error(`Attempt ${attempt.id} offers a message without a context`);
+  const input = { tenant, deviceId: attempt.installation, taskId: attempt.id, context };
+  if (payload.sealed === undefined) {
+    const consume = consumers?.consume;
+    return consume === undefined ? undefined : () => consume({ ...input, payload });
+  }
+  const consumeSealed = consumers?.consumeSealed;
+  return consumeSealed === undefined ? undefined : () => consumeSealed({ ...input, payload });
+}

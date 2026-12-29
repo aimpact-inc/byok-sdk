@@ -1,6 +1,7 @@
 import type { AttemptId, Change, TenantId } from '@byok-sdk/kernel';
-import type { RowChange, RunStore } from '@byok-sdk/store';
+import type { RowChange, RunStore, Versioned } from '@byok-sdk/store';
 import type { Envelope, RuntimeCapabilities } from '@byok-sdk/wire';
+import { readRow, untilWritten } from './rows.js';
 
 const AREA = 'attempt.facts';
 
@@ -8,14 +9,37 @@ const AREA = 'attempt.facts';
 export interface AttemptFacts {
   readonly offeredAt: string;
   readonly claimedAt?: string;
+  /** The first message or draft with text after the claim. `task.progress` is not output. */
+  readonly firstOutputAt?: string;
   readonly terminalAt?: string;
   /** What the claiming adapter said about itself. The steer gate reads it. */
   readonly capabilities?: RuntimeCapabilities;
+  /** How many steers the device refused. */
+  readonly steerRefusals?: number;
 }
 
 export async function readFacts(store: RunStore, tenant: TenantId, attempt: AttemptId): Promise<AttemptFacts | null> {
-  const row = await store.loadRow(tenant, AREA, attempt);
-  return row === null ? null : JSON.parse(row.value) as AttemptFacts;
+  return (await readRow<AttemptFacts>(store, tenant, AREA, attempt) as Versioned<AttemptFacts> | null)?.value ?? null;
+}
+
+/** Every attempt has facts from the commit that offers it. */
+export async function loadFacts(store: RunStore, tenant: TenantId, attempt: AttemptId): Promise<Versioned<AttemptFacts>> {
+  const row = await readRow<AttemptFacts>(store, tenant, AREA, attempt);
+  if (row === null || row.value === 'forgotten') throw new Error(`Attempt ${attempt} has no facts`);
+  return { revision: row.revision, value: row.value };
+}
+
+export function changedFacts(attempt: AttemptId, facts: Versioned<AttemptFacts>, news: Partial<AttemptFacts>): RowChange {
+  return { area: AREA, key: attempt, expected: facts.revision, body: JSON.stringify({ ...facts.value, ...news }) };
+}
+
+/** Remembers that the claimed work said something, if it is the first time. */
+export async function recordFirstOutput(store: RunStore, tenant: TenantId, attempt: AttemptId, at: string): Promise<void> {
+  await untilWritten(async () => {
+    const facts = await loadFacts(store, tenant, attempt);
+    if (facts.value.claimedAt === undefined || facts.value.firstOutputAt !== undefined || facts.value.terminalAt !== undefined) return;
+    await store.writeRows(tenant, { rows: [changedFacts(attempt, facts, { firstOutputAt: at })] });
+  });
 }
 
 /** The facts that follow from the changes of one commit. `said` is the message of the device that caused it. */
@@ -33,14 +57,10 @@ export async function factRows(
     }
     const phase = attempt?.phase.phase;
     if (attempt === null || (phase !== 'claimed' && phase !== 'settled')) continue;
-    const row = await store.loadRow(tenant, AREA, attempt.id);
-    if (row === null) throw new Error(`Attempt ${attempt.id} has no facts`);
-    const facts: AttemptFacts = {
-      ...JSON.parse(row.value) as AttemptFacts,
+    rows.push(changedFacts(attempt.id, await loadFacts(store, tenant, attempt.id), {
       ...(phase === 'settled' ? { terminalAt: at } : { claimedAt: at }),
       ...(said?.type === 'task.claim' && said.payload.capabilities !== undefined ? { capabilities: said.payload.capabilities } : {}),
-    };
-    rows.push({ area: AREA, key: attempt.id, expected: row.revision, body: JSON.stringify(facts) });
+    }));
   }
   return rows;
 }

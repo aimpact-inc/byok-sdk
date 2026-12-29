@@ -400,7 +400,7 @@ export async function readAgentMessageDisposition(
   return admission?.terminalBody === undefined ? undefined : parseAgentMessageDisposition(payload, admission.terminalBody);
 }
 
-function sameReliableEgress(
+export function sameReliableEgress(
   expected: AgentEgressReliablePayload,
   actual: AgentEgressReliablePayload,
 ): boolean {
@@ -416,7 +416,7 @@ function sameReliableEgress(
   );
 }
 
-function contentReadCapability(surface: AgentContentReceiptPayload['surface']): string {
+export function contentReadCapability(surface: AgentContentReceiptPayload['surface']): string {
   switch (surface) {
     case 'workspace':
       return AGENT_CONTENT_WORKSPACE_READ_CAPABILITY;
@@ -439,7 +439,7 @@ function contentReceiptKey(deviceId: string, agentRef: AgentRef, requestId: stri
   return agentReliabilityKey('agent-content-receipt', deviceId, agentRef, requestId);
 }
 
-function matchesContentReadReceipt(request: AgentContentReadPayload, receipt: AgentContentReceiptPayload): boolean {
+export function matchesContentReadReceipt(request: AgentContentReadPayload, receipt: AgentContentReceiptPayload): boolean {
   return (
     request.requestId === receipt.requestId &&
     request.surface === receipt.surface &&

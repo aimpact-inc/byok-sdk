@@ -23,6 +23,11 @@ export async function taskOfferMessageId(tenant: string, taskId: string, deviceI
   return uuidFromSha256(await sha256(new TextEncoder().encode(JSON.stringify({ domain: 'byok:task-offer', tenant, taskId, deviceId, agentRef }))));
 }
 
+/** The id of a message that says the same thing each time that it is sent. */
+export async function hashedId(identity: { readonly domain: string; readonly [member: string]: unknown }): Promise<string> {
+  return uuidFromSha256(await hashOfferBytes(new TextEncoder().encode(JSON.stringify(identity))));
+}
+
 export async function hashOfferBytes(bytes: Uint8Array): Promise<string> {
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(bytes)));
   return `sha256:${Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('')}`;

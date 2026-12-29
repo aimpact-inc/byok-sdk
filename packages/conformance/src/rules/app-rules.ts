@@ -1,8 +1,6 @@
 /** A Host from a request to its result, over a real database: `Runs` for the product, `App` for the device. */
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import {
-  type AttemptId,
-  type InstallationId,
   type Run,
   type TenantId,
   attemptId,
@@ -13,162 +11,38 @@ import {
   runId,
   tenantId,
 } from '@byok-sdk/kernel';
-import {
-  App,
-  type AppOptions,
-  type Follower,
-  Runs,
-  type Work,
-  createHmacTokenSigner,
-  createWebCrypto,
-} from '@byok-sdk/host';
-import {
-  type CloudStores,
-  type CoreStores,
-  JoinRefusedError,
-  RunIdReusedError,
-  type RunStore,
-  StoreNotRegisteredError,
-  type createMutableClock,
-} from '@byok-sdk/store';
-import {
-  type Envelope,
-  type HostOfferPlainPayload,
-  type MessageType,
-  type TaskOfferSealedPayload,
-  createEnvelope,
-} from '@byok-sdk/wire';
+import { App, Runs, type Work, createHmacTokenSigner, createWebCrypto } from '@byok-sdk/host';
+import { JoinRefusedError, RunIdReusedError, type RunStore, StoreNotRegisteredError } from '@byok-sdk/store';
+import { type Envelope, createEnvelope } from '@byok-sdk/wire';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  AGENT,
+  type AppDatabase,
+  CAPABILITIES,
+  DAY,
+  Device,
+  EXECUTOR,
+  type Host,
+  KEEP,
+  NO_RETRY,
+  OFFER,
+  type Opened,
+  PADDED,
+  PRODUCT,
+  type Poll,
+  SEALED_TASK,
+  type Stage,
+  about,
+  claim,
+  complete,
+  fail,
+  sealed,
+  sealedOffer,
+  started,
+} from './app-device.js';
+import { messageCases } from './app-message-rules.js';
 
-/** What one process of a Host opens. */
-export interface AppProcess {
-  readonly store: RunStore;
-  readonly cloud: CloudStores;
-  readonly objects: CoreStores['objects'];
-  close(): Promise<void>;
-}
-
-export interface AppDatabase {
-  readonly clock: ReturnType<typeof createMutableClock>;
-  open(): Promise<AppProcess>;
-  /** Everything in the database as text. No process has it open. */
-  dump(): Promise<string>;
-  dispose(): Promise<void>;
-}
-
-const PRODUCT = 'product';
-const AGENT = { agentId: 'agent', profileRevision: 'revision' };
-const DAY = 86_400_000;
-const KEEP = BigInt(7 * DAY);
-const NO_RETRY = { delays: [], failures: false };
-const HARNESS = { id: 'codex', capabilities: { selectionModes: ['device-default' as const], effort: false } };
 const COMMIT = 'agent-memory-commit-on-success';
-const CAPABILITIES = [
-  'agent-home-contract', 'agent-egress-policy', 'agent-egress-reliable-ack', 'agent-egress-fresh-session',
-  'agent-home-readers', 'sealed-content-v2', 'agent-memory-selection',
-];
-
-const OFFER: HostOfferPlainPayload = {
-  instruction: 'private instruction',
-  target: { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' } },
-  agentRef: AGENT,
-  session: { mode: 'fresh' },
-  egressPolicy: {
-    policyRevision: 'policy',
-    activity: { delivery: 'latest-value', maxCoalesceMs: 250, maxEventBytes: 262_144 },
-    reliable: { maxPendingEventsPerAgent: 10, maxPendingBytesPerAgent: 4_096, maxPendingBytesPerTenant: 8_192 },
-    transfers: { workspace: 'disabled', transcript: 'disabled', artifact: 'disabled' },
-  },
-};
-
-const base64Url = (bytes: number): string => Buffer.alloc(bytes).toString('base64url');
-
-const PADDED = 294_912;
-
-/** Sealed content above the inline limit travels as a blob. The Host opens neither. */
-function sealed<Category extends 'task-input' | 'task-output'>(category: Category, blobHash?: string) {
-  const paddedLength = blobHash === undefined ? 256 : PADDED;
-  return {
-    v: 2 as const,
-    suite: 'byok-sealed-v1.hkdf-sha256.aes-256-gcm' as const,
-    category,
-    scope: { id: 'scope', epoch: 1, keyId: base64Url(16) },
-    chainHead: { seq: 1, hash: `sha256:${'c'.repeat(64)}` },
-    sender: base64Url(32),
-    salt: base64Url(32),
-    nonce: base64Url(12),
-    paddedLength,
-    contentMac: `hmac-sha256:${'d'.repeat(64)}`,
-    sig: base64Url(64),
-    ...(blobHash === undefined
-      ? { ciphertext: base64Url(paddedLength + 16) }
-      : { ciphertextRef: { blobId: 'blob', contentHash: blobHash, size: paddedLength + 16, contentType: 'application/octet-stream' } }),
-  };
-}
-
-const SEALED_INPUT = { scopeId: 'scope', epoch: 1, categories: ['task-input' as const] };
-const SEALED_TASK = { scopeId: 'scope', epoch: 1, categories: ['task-input' as const, 'task-output' as const] };
-
-function sealedOffer(blobHash?: string, sealing: typeof SEALED_INPUT | typeof SEALED_TASK = SEALED_INPUT): TaskOfferSealedPayload {
-  const { instruction: _, ...terms } = OFFER;
-  return { ...terms, sealing, sealed: sealed('task-input', blobHash) } as TaskOfferSealedPayload;
-}
-
-interface Poll {
-  readonly status: number;
-  readonly body: { readonly events: readonly Envelope[]; readonly cursor: number; readonly error?: string };
-  readonly text: string;
-}
-
-interface Host extends AppProcess {
-  readonly app: App;
-  readonly runs: Runs;
-}
-
-class Device {
-  constructor(readonly tenant: TenantId, readonly id: InstallationId, readonly token: string) {}
-
-  request(host: Host, path: string, init: RequestInit = {}): Promise<Response> {
-    return Promise.resolve(host.app.fetch(new Request(`http://host.test${path}`, {
-      ...init, headers: { authorization: `Bearer ${this.token}`, 'content-type': 'application/json' },
-    })));
-  }
-
-  async poll(host: Host, query = '', signal?: AbortSignal): Promise<Poll> {
-    const response = await this.request(host, `/byok/events${query}`, signal === undefined ? {} : { signal });
-    const text = await response.text();
-    return { status: response.status, body: JSON.parse(text) as Poll['body'], text };
-  }
-
-  async say(host: Host, ...messages: readonly Envelope[]) {
-    const response = await this.request(host, '/byok/messages', { method: 'POST', body: JSON.stringify({ messages }) });
-    expect(response.status).toBe(200);
-    const body = await response.json() as { outcomes: { outcome: string; reason?: string }[] };
-    return body.outcomes.map(({ outcome, reason }) => (reason === undefined ? outcome : `${outcome}: ${reason}`));
-  }
-
-  greet(host: Host, capabilities: readonly string[] = CAPABILITIES) {
-    return this.say(host, createEnvelope('conn.hello', {
-      protocolVersions: [9], capabilities: [...capabilities], deviceId: this.id, productId: PRODUCT, harnesses: [HARNESS],
-    }));
-  }
-}
-
-function about<T extends MessageType>(type: T, attempt: AttemptId | string, payload: Parameters<typeof createEnvelope<T>>[1]): Envelope {
-  return createEnvelope(type, payload, { taskId: attempt } as never) as Envelope;
-}
-
-const EXECUTOR = { id: 'codex' };
-const claim = (device: Device, attempt: string) => about('task.claim', attempt, {
-  deviceId: device.id, executor: EXECUTOR, agentRef: AGENT, capabilities: { steer: true },
-});
-const started = (attempt: string) => about('task.started', attempt, {});
-const complete = (attempt: string, summary = 'private result') => about('task.complete', attempt, {
-  executor: EXECUTOR, summary, sessionRef: 'session', agentRef: AGENT,
-});
-const fail = (attempt: string, reason = 'private failure') => about('task.fail', attempt, {
-  executor: EXECUTOR, reason, retryable: true, agentRef: AGENT,
-});
 
 export function runAppConformance(name: string, create: () => Promise<AppDatabase>, options: { readonly sharesDatabase: boolean }): void {
   describe(`Host [${name}]`, () => {
@@ -176,35 +50,28 @@ export function runAppConformance(name: string, create: () => Promise<AppDatabas
     let host: Host;
     const secret = crypto.getRandomValues(new Uint8Array(32));
 
-    interface Opened extends Partial<AppOptions> {
-      readonly follower?: Follower;
-      /** Changes what this process sees of its store. */
-      readonly wrap?: (store: RunStore) => RunStore;
-    }
-
-    async function open({ follower, wrap = (store) => store, ...appOptions }: Opened = {}): Promise<Host> {
+    async function open({ follower, agentMessage, wrap = (store) => store, ...appOptions }: Opened = {}): Promise<Host> {
       const process = await database.open();
-      const runs = new Runs(wrap(process.store), { devices: process.cloud.devices, ...(follower === undefined ? {} : { follower }) });
+      const runs = new Runs(wrap(process.store), { devices: process.cloud.devices, ...(follower === undefined ? {} : { follower }), ...(agentMessage === undefined ? {} : { agentMessage }) });
       const app = new App({
-        runs, stores: process.cloud, crypto: createWebCrypto(), clock: database.clock,
+        runs, stores: process.cloud, board: process.core.board, crypto: createWebCrypto(), clock: database.clock,
         tokenSigner: createHmacTokenSigner(secret, database.clock), accessTokenTtlSeconds: 1_000 * 86_400, longPollHoldMs: 0, ...appOptions,
       });
       return { ...process, app, runs };
     }
 
-    /** A new process of the Host over the same database. Nothing of the old one is left. */
     async function restart(...more: Parameters<typeof open>): Promise<void> {
       await host.close();
       host = await open(...more);
     }
 
-    async function pair(tenant: TenantId): Promise<Device> {
+    async function pair(tenant: TenantId, machine: Parameters<Stage['pair']>[1] = undefined): Promise<Device> {
       const { code } = await host.app.createPairingCode(tenant, { productId: PRODUCT });
       const jwk = generateKeyPairSync('ed25519').publicKey.export({ format: 'jwk' });
       const response = await host.app.fetch(new Request('http://host.test/byok/pair', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ pairingCode: code, deviceName: 'Device', devicePublicKey: jwk.x, expectedDeviceDigest: null }),
+        body: JSON.stringify({ pairingCode: code, deviceName: 'Device', devicePublicKey: jwk.x, expectedDeviceDigest: null, ...machine }),
       }));
       expect(response.status).toBe(200);
       const { deviceId, accessToken } = await response.json() as { deviceId: string; accessToken: string };
@@ -227,13 +94,14 @@ export function runAppConformance(name: string, create: () => Promise<AppDatabas
       host = await open();
       return text;
     };
-    const privateRows = (text: string) => text.split('\n').filter((row) => row.includes('private '));
+    const privateRows = (text: string, tenant: TenantId) =>
+      text.split('\n').filter((row) => row.includes('private ') && row.includes(tenant));
     async function commitBlob(tenant: TenantId, digit: string) {
       const hash = contentHash(`sha256:${digit.repeat(64)}`);
       const byteSize = BigInt(PADDED + 16);
-      await host.objects.putManifest(tenant, { hash, byteSize });
-      await host.objects.commit(tenant, { hash, observedByteSize: byteSize });
-      return { hash, references: async () => (await host.objects.get(tenant, hash))?.refCount };
+      await host.core.objects.putManifest(tenant, { hash, byteSize });
+      await host.core.objects.commit(tenant, { hash, observedByteSize: byteSize });
+      return { hash, references: async () => (await host.core.objects.get(tenant, hash))?.refCount };
     }
     const offered = (poll: Poll) => poll.body.events.map(({ type, task_id }) => `${type} ${task_id}`);
 
@@ -316,7 +184,7 @@ export function runAppConformance(name: string, create: () => Promise<AppDatabas
       database.clock.advance(7 * DAY);
       expect((await host.runs.clean(KEEP, now())).failed).toEqual([]);
       const text = await dump();
-      expect(privateRows(text)).toEqual([]);
+      expect(privateRows(text, device.tenant)).toEqual([]);
       expect(text).toContain('open work');
       expect(offered(await device.poll(host))).toEqual(['task.offer clean-open.1']);
       expect(await device.say(host, fail('clean-failed.1'), fail('clean-failed.1', 'private other')))
@@ -344,7 +212,7 @@ export function runAppConformance(name: string, create: () => Promise<AppDatabas
       expect(await device.say(host, about('task.cancelled', 'late.1', { reason: 'private late', agentRef: AGENT })))
         .toEqual(['rejected: state_conflict']);
       expect(isArmed).toBe(false);
-      expect(privateRows(await dump())).toEqual([]);
+      expect(privateRows(await dump(), device.tenant)).toEqual([]);
     });
 
     it('ends a run whose time is over', async () => {
@@ -569,6 +437,12 @@ export function runAppConformance(name: string, create: () => Promise<AppDatabas
       expect((await new Device(device.tenant, device.id, 'forged').poll(host)).status).toBe(401);
       await host.cloud.devices.revoke(device.tenant, device.id);
       expect((await device.poll(host)).status).toBe(401);
+    });
+
+    messageCases({
+      get host() { return host; },
+      get clock() { return database.clock; },
+      now, at, restart, pair, submit, conclusion, offered, commitBlob, dump, privateRows,
     });
 
     it('holds a poll until there is a message', async () => {

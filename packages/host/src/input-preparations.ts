@@ -117,7 +117,7 @@ function parseCompletionBody(body: string): InputPreparationCompletionRequest {
   }
 }
 
-function terminalReadback(
+export function terminalReadback(
   tenant: TenantId,
   deviceId: string,
   request: AgentInputPreparationPayload,

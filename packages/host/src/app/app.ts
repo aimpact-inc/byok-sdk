@@ -1,14 +1,30 @@
 import type { TenantId } from '@byok-sdk/kernel';
-import { ByokCloudError, type ActivityBounds, type Clock, type CloudCrypto, type CloudStores, type PairingCodeInfo } from '@byok-sdk/store';
+import {
+  ByokCloudError,
+  type ActivityBounds,
+  type CoreStores,
+  type Clock,
+  type CloudCrypto,
+  type CloudStores,
+  type PairingCodeInfo,
+  type Revocation,
+} from '@byok-sdk/store';
 import { DEFAULT_ACTIVITY_BOUNDS } from '@byok-sdk/store/internal';
 import { BYOK_CHALLENGE_PATH, BYOK_PAIR_PATH, BYOK_TOKEN_PATH } from '@byok-sdk/wire';
-import { BYOK_EVENTS_PATH, BYOK_MESSAGES_PATH } from '@byok-sdk/wire/internal';
+import {
+  BYOK_AGENT_HOME_PROJECTION_COMPLETION_ROUTE,
+  BYOK_EVENTS_PATH,
+  BYOK_INPUT_PREPARATION_COMPLETION_ROUTE,
+  BYOK_INPUT_PREPARATION_STATUS_ROUTE,
+  BYOK_MESSAGES_PATH,
+} from '@byok-sdk/wire/internal';
 import { type AuthPlane, PAIRING_CODE_PRODUCT_ID_MAX_LENGTH, createAuthPlane } from '../auth/plane.js';
 import type { TokenSigner } from '../auth/tokens.js';
 import { challengeHandler, pairHandler, tokenHandler } from '../handlers/auth.js';
 import type { ByokCloudObserver } from '../inbound.js';
 import { CloudRouteRegistry, type RouteDescriptor } from '../router/registry.js';
 import type { Runs } from '../runs/runs.js';
+import { homeCompletionHandler, preparationCompletionHandler, preparationStatusHandler } from './controls.js';
 import { eventsHandler } from './events.js';
 import { messagesHandler } from './messages.js';
 
@@ -19,6 +35,8 @@ const PAGE = 50;
 export interface AppOptions {
   readonly runs: Runs;
   readonly stores: CloudStores;
+  /** An item with the id of a run goes to review when the device ended the run. */
+  readonly board?: CoreStores['board'];
   readonly crypto: CloudCrypto;
   readonly tokenSigner: TokenSigner;
   readonly clock: Clock;
@@ -38,6 +56,7 @@ export interface AppOptions {
 export class App {
   readonly fetch: (request: Request, ...rest: unknown[]) => Response | Promise<Response>;
   readonly #auth: AuthPlane;
+  readonly #options: Pick<AppOptions, 'runs' | 'stores' | 'clock'>;
   readonly #registry = new CloudRouteRegistry();
 
   constructor(options: AppOptions) {
@@ -50,6 +69,7 @@ export class App {
       ...(options.accessTokenTtlSeconds === undefined ? {} : { accessTokenTtlSeconds: options.accessTokenTtlSeconds }),
     });
     const activityBounds = options.activityBounds ?? DEFAULT_ACTIVITY_BOUNDS;
+    const observed = options.observer === undefined ? {} : { observer: options.observer };
     const admission = {
       bearer: {
         tokenSigner,
@@ -59,7 +79,14 @@ export class App {
       rateLimiter: stores.rateLimiter,
     };
     this.#auth = auth;
-    this.#registry.register({ method: 'POST', path: BYOK_PAIR_PATH, class: 'public' }, pairHandler({ auth }));
+    this.#options = { runs, stores, clock };
+    const pair = pairHandler({ auth });
+    this.#registry.register({ method: 'POST', path: BYOK_PAIR_PATH, class: 'public' }, async (c) => {
+      const response = await pair(c);
+      // The machine is paired, also when its former device cannot be closed now. The timer of the Host closes it then.
+      if (response.ok) await this.finishRevocations().catch(() => undefined);
+      return response;
+    });
     this.#registry.register({ method: 'POST', path: BYOK_CHALLENGE_PATH, class: 'public' }, challengeHandler({ auth }));
     this.#registry.register({ method: 'POST', path: BYOK_TOKEN_PATH, class: 'public' }, tokenHandler({ auth }));
     this.#registry.register({ method: 'GET', path: BYOK_EVENTS_PATH, class: 'device' }, eventsHandler({
@@ -74,10 +101,22 @@ export class App {
       ...admission,
       runs,
       devices: stores.devices,
+      drafts: stores.agentMessageDraft,
+      ...(options.board === undefined ? {} : { board: options.board }),
       clock,
       activityBounds,
-      ...(options.observer === undefined ? {} : { observer: options.observer }),
+      ...observed,
     }));
+    const controls = { ...admission, runs, clock, ...observed };
+    this.#registry.register(
+      { method: 'PUT', path: BYOK_AGENT_HOME_PROJECTION_COMPLETION_ROUTE, class: 'device' }, homeCompletionHandler(controls),
+    );
+    this.#registry.register(
+      { method: 'PUT', path: BYOK_INPUT_PREPARATION_COMPLETION_ROUTE, class: 'device' }, preparationCompletionHandler(controls),
+    );
+    this.#registry.register(
+      { method: 'GET', path: BYOK_INPUT_PREPARATION_STATUS_ROUTE, class: 'device' }, preparationStatusHandler(controls),
+    );
     this.fetch = this.#registry.fetch;
   }
 
@@ -92,5 +131,43 @@ export class App {
       throw new ByokCloudError('pairing_product_id_invalid', `productId must be at most ${PAIRING_CODE_PRODUCT_ID_MAX_LENGTH} characters`);
     }
     return this.#auth.createPairingCode(tenant, input);
+  }
+
+  /**
+   * Ends the access of a device, closes its open runs and removes the texts that it was given for its
+   * agents. After an error, the same call or {@link finishRevocations} finishes the work.
+   */
+  async revokeDevice(tenant: TenantId, device: string): Promise<void> {
+    const { devices } = this.#options.stores;
+    await devices.revoke(tenant, device);
+    for (const revocation of await devices.revocations()) {
+      if (revocation.tenant === tenant && revocation.installation === device) await this.#close(revocation);
+    }
+  }
+
+  /**
+   * Closes what a revocation left open: a pairing whose client went away, a crash or an error. A Host
+   * calls it when it starts and then on a timer, because nobody repeats such a request. One that fails
+   * stops no other one, and stays for the next call.
+   */
+  async finishRevocations(): Promise<readonly { readonly revocation: Revocation; readonly error: unknown }[]> {
+    const failed: { revocation: Revocation; error: unknown }[] = [];
+    for (const revocation of await this.#options.stores.devices.revocations()) {
+      try {
+        await this.#close(revocation);
+      } catch (error) {
+        failed.push({ revocation, error });
+      }
+    }
+    return failed;
+  }
+
+  /** Takes one commit for each run and each text, so the record of the revocation goes last. */
+  async #close(revocation: Revocation): Promise<void> {
+    const { runs, stores, clock } = this.#options;
+    const { tenant, installation, cause } = revocation;
+    await runs.retire(tenant, installation, cause, BigInt(clock.now().getTime()));
+    await runs.forgetDevice(tenant, installation);
+    await stores.devices.forget(revocation);
   }
 }

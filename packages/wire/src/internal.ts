@@ -149,6 +149,7 @@ export {
   readDeclineCode,
   readSteerRefusalReason,
   TASK_STEER_TEXT_MAX_BYTES,
+  TaskSteerPayloadSchema,
   TaskSteerSealedPayloadSchema,
 } from './messages-task-lifecycle.js';
 export {

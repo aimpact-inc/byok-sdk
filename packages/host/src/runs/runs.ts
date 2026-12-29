@@ -7,31 +7,66 @@ import {
   type RunId,
   type TenantId,
 } from '@byok-sdk/kernel';
-import { type Attempt, type Command as AttemptCommand, withoutReasons } from '@byok-sdk/kernel/attempt';
+import type { Verdict } from '@byok-sdk/kernel/approval';
+import { type Attempt, type Command as AttemptCommand, admits_output, withoutReasons } from '@byok-sdk/kernel/attempt';
 import { runAttemptIds } from '@byok-sdk/kernel/internal';
 import { type Command, MIN_RUN_KEEP_MS } from '@byok-sdk/kernel/run';
 import {
   type Applied,
   type BlobHold,
+  ByokCloudError,
   type DeviceDirectory,
   type Due,
   type Joined,
   RUN_ATTEMPT_EXTENSION_AREA,
   type RowChange,
   type RowCheck,
+  RunNotFoundError,
   RunRefusedError,
   type RunStore,
   type Step as StoredStep,
   applyRunStep,
+  forgetEndedRunStep,
   forgetRunStep,
 } from '@byok-sdk/store';
 import { requestDigest } from '@byok-sdk/store/internal';
-import type { BlobRef, Envelope, TaskOfferPayload } from '@byok-sdk/wire';
+import {
+  type AgentContentReceiptPayload,
+  type AgentEgressReliablePayload,
+  type AgentHomeProjectionCompletionRequest,
+  type AgentHomeProjectionPayload,
+  AgentHomeProjectionPayloadSchema,
+  type AgentHomeProjectionReadback,
+  type AgentInputPreparationPayload,
+  AgentInputPreparationPayloadSchema,
+  type AgentMessageDispositionPayload,
+  type AgentMessagePublishPayload,
+  type AgentRef,
+  type BlobRef,
+  type E2eeKeyPackageAvailablePayload,
+  type Envelope,
+  type InputPreparationCompletionRequest,
+  type InputPreparationReadback,
+  type TaskOfferPayload,
+  requiredReceiverCapabilities,
+} from '@byok-sdk/wire';
+import { AgentContentReadPayloadSchema, E2eeKeyPackageAvailablePayloadSchema, TaskSteerPayloadSchema } from '@byok-sdk/wire/internal';
+import type { AgentHomeProjectionReceiptInput } from '../agent-home-projections.js';
+import type { AgentMessageConsumers } from '../agent-message-disposition.js';
+import { hashedId } from '../offer-identity.js';
 import { sealedCiphertextRef } from '../sealed-ciphertext.js';
 import type { DeviceTerminal } from '../terminal-result.js';
-import { type AttemptFacts, factRows, readFacts } from './facts.js';
+import { AGENT_MESSAGES, type AgentMessage, AgentMessageRefusedError, loadAgentMessage, publishAgentMessage } from './agent-messages.js';
+import { type WaitingApproval, awaitApproval, closedApprovals, decideApproval, resolveApproval, waitingApproval } from './approvals.js';
+import { CONTENT_READS, type ContentRecord, type EgressRecord, completeContentRead, egress, loadReport, readContent, recordEgress } from './egress.js';
+import { type AttemptFacts, factRows, readFacts, recordFirstOutput } from './facts.js';
+import { completeHomeProjection, forgetDeviceRows, homeProjection, projectHome } from './homes.js';
+import { notifyKeyPackage } from './key-packages.js';
+import { completeInputPreparation, inputPreparation, prepareInput, prunePreparations } from './preparations.js';
+import { FORGOTTEN, type PayloadOf, agentKey, loadAttempt, untilWritten } from './rows.js';
+import { type SteerPayload, type SteerRefusal, forgottenSteers, refuseSteer, sendSteer, steerRefusals } from './steers.js';
 import { forgottenTerminalRow, isTerminal, readTerminal, terminalRow } from './terminal.js';
-import { type ReadyWork, type Work, assertDeviceTakes, hasConditionalTerms, offerBlobs, readRequest, readyWork } from './work.js';
+import { type ReadyWork, type Work, assertCapable, assertDeviceTakes, hasConditionalTerms, offerBlobs, readRequest, readyWork } from './work.js';
 
 const PAGE = 64;
 
@@ -95,14 +130,21 @@ export interface Failure {
 export class Runs {
   readonly #devices: Pick<DeviceDirectory, 'get'>;
   readonly #follower: Follower | undefined;
+  readonly #agentMessage: AgentMessageConsumers | undefined;
 
   constructor(
     /** The product reads its own rows here. It changes runs only with the methods of this class. */
     readonly store: RunStore,
-    options: { readonly devices: Pick<DeviceDirectory, 'get'>; readonly follower?: Follower },
+    options: {
+      readonly devices: Pick<DeviceDirectory, 'get'>;
+      readonly follower?: Follower;
+      /** Takes the message of the agent of a run, see {@link Work.messageContext}. */
+      readonly agentMessage?: AgentMessageConsumers;
+    },
   ) {
     this.#devices = options.devices;
     this.#follower = options.follower;
+    this.#agentMessage = options.agentMessage;
   }
 
   /**
@@ -169,6 +211,183 @@ export class Runs {
     return readTerminal(this.store, tenant, attempt);
   }
 
+  /** The tool approval that the attempt waits for. */
+  approval(tenant: TenantId, attempt: AttemptId): Promise<WaitingApproval | null> {
+    return waitingApproval(this.store, tenant, attempt);
+  }
+
+  /** The device asks the user. An attempt waits for one approval at a time. */
+  awaitApproval(tenant: TenantId, attempt: AttemptId, request: PayloadOf<'task.await_approval'>, now: bigint): Promise<Applied> {
+    return awaitApproval(this.store, tenant, attempt, request, iso(now));
+  }
+
+  /** The user decided on the device. */
+  resolveApproval(tenant: TenantId, attempt: AttemptId, approvalId: string, verdict: Verdict): Promise<Applied> {
+    return resolveApproval(this.store, tenant, attempt, approvalId, verdict);
+  }
+
+  /** The user decided here, and the device hears of it. Throws an {@link ApprovalRefusedError} when nothing waits under this id. */
+  decideApproval(tenant: TenantId, attempt: AttemptId, approvalId: string, verdict: Verdict, now: bigint): Promise<Applied> {
+    return decideApproval(this.store, tenant, attempt, approvalId, verdict, iso(now));
+  }
+
+  /**
+   * Sends text of the user to the turn that is under way, and returns the id of the message. Throws a
+   * {@link SteerNotTakenError} when the attempt takes none. Only a sealed steer has an id of its own, so
+   * only its repetition is recognized.
+   */
+  async steer(tenant: TenantId, attempt: AttemptId, steer: SteerPayload, now: bigint): Promise<string> {
+    const parsed = TaskSteerPayloadSchema.safeParse(steer);
+    if (!parsed.success) throw new ByokCloudError('coordination_input_invalid', 'Invalid steer.');
+    const payload = parsed.data;
+    const message = payload.sealed === undefined
+      ? crypto.randomUUID()
+      : await hashedId({ domain: 'byok:task-steer-sealed', tenant, taskId: attempt, steerId: payload.steerId });
+    await sendSteer(this.store, tenant, attempt, message, payload, {
+      at: iso(now),
+      holds: async ({ installation, run }) => {
+        assertCapable(installation, await this.#devices.get(tenant, installation), requiredReceiverCapabilities('task.steer', payload));
+        const sealed = sealedCiphertextRef(payload);
+        const blobs = [
+          ...(sealed === undefined ? [] : [sealed]),
+          ...(payload.sealed === undefined ? payload.images ?? [] : []).map(({ blob }) => blob),
+        ];
+        return run === undefined ? [] : blobs.map((blob) => hold(run, blob));
+      },
+    });
+    return message;
+  }
+
+  /** Records that the device could not give a steer to its turn. `unknown` when none was sent under this id. */
+  refuseSteer(tenant: TenantId, attempt: AttemptId, message: string, reason: string, now: bigint): Promise<Applied | 'unknown'> {
+    return refuseSteer(this.store, tenant, attempt, message, reason, iso(now));
+  }
+
+  /** The refused steers of an attempt after a revision, in order. */
+  steerRefusals(tenant: TenantId, attempt: AttemptId, after: number, limit: number): Promise<readonly SteerRefusal[]> {
+    return steerRefusals(this.store, tenant, attempt, after, limit);
+  }
+
+  /** Gives the message of the agent to its consumer, once decided for good, and tells the device about the decision. */
+  async publish(
+    tenant: TenantId,
+    attempt: Attempt,
+    payload: AgentMessagePublishPayload,
+    now: bigint,
+  ): Promise<{ readonly applied: Applied; readonly outcome: AgentMessageDispositionPayload['outcome'] }> {
+    const request = attempt.run === undefined ? null : await this.store.loadRequest(tenant, attempt.run);
+    if (attempt.run === undefined || request === null) throw new AgentMessageRefusedError('agent_message_binding_mismatch');
+    const { offer, messageContext: context } = readRequest(request);
+    const sealed = sealedCiphertextRef(payload);
+    const holds = sealed === undefined ? [] : [hold(attempt.run, sealed)];
+    return publishAgentMessage(this.store, this.#agentMessage, tenant, { attempt, offer, context, payload, holds, at: iso(now) });
+  }
+
+  /** The message of the agent, as the device sent it. {@link clean} removes it. */
+  agentMessage(tenant: TenantId, attempt: AttemptId): Promise<AgentMessage | null> {
+    return loadAgentMessage(this.store, tenant, attempt);
+  }
+
+  /** Keeps a committed blob that the attempt made for as long as the content of its run. */
+  async hold(tenant: TenantId, id: AttemptId, blob: BlobRef): Promise<void> {
+    await untilWritten(async () => {
+      const { attempt, unchanged } = await loadAttempt(this.store, tenant, id);
+      const admission = admits_output(attempt, attempt.installation);
+      if (!admission.admitted) throw new RunRefusedError(admission.refusal);
+      if (attempt.run === undefined) throw new Error(`Attempt ${id} has no run`);
+      await this.store.commit(tenant, { runs: [], checks: [unchanged], rows: [], holds: [hold(attempt.run, blob)] });
+    });
+  }
+
+  /** Records that the claimed work said something. */
+  firstOutput(tenant: TenantId, attempt: AttemptId, now: bigint): Promise<void> {
+    return recordFirstOutput(this.store, tenant, attempt, iso(now));
+  }
+
+  /** Asks the device to put a text before every run of an agent. A newer one replaces it. */
+  async projectHome(tenant: TenantId, installation: InstallationId, projection: AgentHomeProjectionPayload, now: bigint): Promise<AgentHomeProjectionReadback> {
+    const request = AgentHomeProjectionPayloadSchema.parse(projection);
+    await this.assertCapable(tenant, installation, requiredReceiverCapabilities('agent.home.projection', request));
+    return projectHome(this.store, tenant, installation, request, iso(now));
+  }
+
+  homeProjection(tenant: TenantId, installation: InstallationId, input: AgentHomeProjectionReceiptInput): Promise<AgentHomeProjectionReadback | undefined> {
+    return homeProjection(this.store, tenant, installation, input);
+  }
+
+  /** Records the answer of the device to {@link projectHome}. */
+  completeHomeProjection(tenant: TenantId, installation: InstallationId, receipt: AgentHomeProjectionCompletionRequest, now: bigint): Promise<AgentHomeProjectionReadback> {
+    return completeHomeProjection(this.store, tenant, installation, receipt, iso(now));
+  }
+
+  /** Asks the device to count and freeze an input before a run is offered. */
+  async prepareInput(tenant: TenantId, installation: InstallationId, preparation: AgentInputPreparationPayload, now: bigint): Promise<InputPreparationReadback> {
+    const request = AgentInputPreparationPayloadSchema.parse(preparation);
+    await this.assertCapable(tenant, installation, requiredReceiverCapabilities('agent.input.preparation', request));
+    return prepareInput(this.store, tenant, installation, request, iso(now));
+  }
+
+  inputPreparation(tenant: TenantId, installation: InstallationId, agent: AgentRef, requestId: string): Promise<InputPreparationReadback | undefined> {
+    return inputPreparation(this.store, tenant, installation, agent, requestId);
+  }
+
+  /**
+   * Records the answer of the device to {@link prepareInput}. A device that lost the capability can still
+   * answer what it was asked, because it takes no later message before.
+   */
+  completeInputPreparation(tenant: TenantId, installation: InstallationId, receipt: InputPreparationCompletionRequest, now: bigint): Promise<InputPreparationReadback> {
+    return completeInputPreparation(this.store, tenant, installation, receipt, iso(now));
+  }
+
+  /** Removes the content of the preparations that were asked or answered at least `keepMs` ago, in all tenants. */
+  prunePreparations(keepMs: bigint, now: bigint): Promise<void> {
+    return prunePreparations(this.store, now - keepMs);
+  }
+
+  /** Asks the device for one file, transcript or artifact of an agent. */
+  async readContent(tenant: TenantId, installation: InstallationId, read: PayloadOf<'agent.content.read'>, now: bigint): Promise<Applied> {
+    const request = AgentContentReadPayloadSchema.parse(read);
+    await this.assertCapable(tenant, installation, requiredReceiverCapabilities('agent.content.read', request));
+    return readContent(this.store, tenant, installation, request, await requestDigest(JSON.stringify(request)), iso(now));
+  }
+
+  /** Records the answer of the device to {@link readContent}, and tells the device so. */
+  completeContentRead(tenant: TenantId, installation: InstallationId, receipt: AgentContentReceiptPayload, now: bigint): ReturnType<typeof completeContentRead> {
+    return completeContentRead(this.store, tenant, installation, receipt, iso(now));
+  }
+
+  /** The answer of the device to {@link readContent}, once it is there. */
+  async contentReceipt(tenant: TenantId, installation: InstallationId, agent: AgentRef, requestId: string): Promise<AgentContentReceiptPayload | null> {
+    const record = await loadReport<ContentRecord>(this.store, tenant, CONTENT_READS, agentKey(installation, agent, requestId));
+    return record?.receipt ?? null;
+  }
+
+  /** Stores a reliable event of an agent, and tells the device so. Another event under its id is a `conflict`. */
+  recordEgress(tenant: TenantId, installation: InstallationId, event: AgentEgressReliablePayload, now: bigint): Promise<Applied | 'conflict'> {
+    return recordEgress(this.store, tenant, installation, event, iso(now));
+  }
+
+  egress(tenant: TenantId, installation: InstallationId, agent: AgentRef, eventId: string): Promise<EgressRecord | null> {
+    return egress(this.store, tenant, installation, agent, eventId);
+  }
+
+  /** Tells the device that it can fetch the key of a scope and epoch, once. */
+  async notifyKeyPackage(tenant: TenantId, installation: InstallationId, notice: E2eeKeyPackageAvailablePayload, now: bigint): Promise<Applied> {
+    const payload = E2eeKeyPackageAvailablePayloadSchema.parse(notice);
+    await this.assertCapable(tenant, installation, requiredReceiverCapabilities('e2ee.key_package.available', payload));
+    return notifyKeyPackage(this.store, tenant, installation, payload, iso(now));
+  }
+
+  /** Removes the texts that a revoked device was given for its agents. After an error, a repetition continues. */
+  forgetDevice(tenant: TenantId, installation: InstallationId): Promise<void> {
+    return forgetDeviceRows(this.store, tenant, installation);
+  }
+
+  /** The row of the device is the authority for what it can do, never its presence. */
+  async assertCapable(tenant: TenantId, installation: InstallationId, required: readonly string[]): Promise<void> {
+    assertCapable(installation, await this.#devices.get(tenant, installation), required);
+  }
+
   /** Does what the time asks for, in all tenants. A run that fails stops no other one. */
   async advance(now: bigint): Promise<readonly Failure[]> {
     const failed: Failure[] = [];
@@ -213,6 +432,17 @@ export class Runs {
     return { next: ended.length === limit ? ended.at(-1) ?? null : null, failed };
   }
 
+  /**
+   * Removes at once what {@link clean} removes later, because a user asked for it. Returns whether
+   * something was removed. A run that did not end keeps its content: cancel it first.
+   */
+  async redact(tenant: TenantId, id: RunId): Promise<boolean> {
+    const run = await this.get(tenant, id);
+    if (run === null) throw new RunNotFoundError(id);
+    if (run.ended === null) throw new ByokCloudError('coordination_input_invalid', `Run ${id} has not ended.`);
+    return forgetEndedRunStep(this.store, tenant, id, (stored) => this.#forgotten(tenant, stored));
+  }
+
   /** The rows of a run without their content. */
   async #forgotten(tenant: TenantId, run: Run): Promise<readonly RowChange[]> {
     const rows: RowChange[] = [];
@@ -225,6 +455,9 @@ export class Runs {
       }
       const terminal = await forgottenTerminalRow(this.store, tenant, id);
       if (terminal !== null) rows.push(terminal);
+      const message = await this.store.loadRow(tenant, AGENT_MESSAGES, id);
+      if (message !== null) rows.push({ area: AGENT_MESSAGES, key: id, expected: message.revision, body: FORGOTTEN });
+      rows.push(...await forgottenSteers(this.store, tenant, id));
     }
     return rows;
   }
@@ -253,7 +486,7 @@ export class Runs {
     now: bigint,
     { join, ready, said }: { readonly join?: Join | undefined; readonly ready?: ReadyWork; readonly said?: Envelope | undefined },
   ): Promise<Applied> {
-    const at = new Date(Number(now)).toISOString();
+    const at = iso(now);
     return applyRunStep(this.store, tenant, step, now, {
       join: async (change) => {
         const holds = ready === undefined ? [] : [...await this.#admit(tenant, ready)];
@@ -285,15 +518,29 @@ export class Runs {
         }
         return { checks, rows, holds, submissions };
       },
-      rows: (changes) => factRows(this.store, tenant, changes, said, at),
+      rows: async (changes) => {
+        const rows = [...await factRows(this.store, tenant, changes, said, at)];
+        for (const { attempt } of changes) {
+          const closed = attempt === null ? null : await closedApprovals(this.store, tenant, attempt);
+          if (closed !== null) rows.push(closed);
+        }
+        return rows;
+      },
     });
   }
 
   /** What a new run holds. Refuses work that its device cannot take. */
   async #admit(tenant: TenantId, { submission, offer }: ReadyWork): Promise<readonly BlobHold[]> {
+    if (offer.sealing?.categories.includes('agent-message') === true && this.#agentMessage?.consumeSealed === undefined) {
+      throw new ByokCloudError('agent_message_sealed_consumer_missing', 'A task that seals its Agent message requires agentMessage.consumeSealed.');
+    }
     assertDeviceTakes(submission.installation, await this.#devices.get(tenant, submission.installation), offer);
     return offerBlobs(offer).map((blob) => hold(submission.id, blob));
   }
+}
+
+function iso(now: bigint): string {
+  return new Date(Number(now)).toISOString();
 }
 
 function hold(run: RunId, blob: BlobRef): BlobHold {

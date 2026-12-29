@@ -267,10 +267,10 @@ export class RevocationUnfinishedError extends Error {
 }
 
 /**
- * A device that is revoked or superseded while it has an open run keeps its row with the cause, in
- * the commit that ends its access. No reader finds such a row but {@link DeviceDirectory.revocations}.
- * The Host closes the runs and then calls {@link DeviceDirectory.forget}. Without an open run the row
- * goes at once.
+ * A device that is revoked or superseded while it has an open run, or a row of
+ * `DEVICE_ROW_AREAS`, keeps its row with the cause, in the commit that ends its access. No reader finds such a row but {@link DeviceDirectory.revocations}.
+ * The Host closes the runs, empties the rows and then calls {@link DeviceDirectory.forget}. Without any
+ * of them the row goes at once.
  */
 export interface DeviceDirectory {
   /**
