@@ -302,18 +302,19 @@ async function packageParties(kemEpoch: number) {
   const recipientKem = await p256Pair('kem');
   const recipientId = await deriveMemberId((await p256Pair('sign')).publicJwk);
   const keyBytes = crypto.getRandomValues(new Uint8Array(32));
-  const pkg = await scopeKeyFromBytes(keyBytes).wrap(
+  const wrap = (key: ScopeKey) => key.wrap(
     { tenantId: 'tenant-1', scopeId: 'scope-1', epoch: 1 },
     { memberId: recipientId, kemPublicJwk: recipientKem.publicJwk, kemEpoch },
     { signingPublicJwk: senderSigning.publicJwk, signingPrivateKey: senderSigning.privateKey },
   );
+  const pkg = await wrap(scopeKeyFromBytes(keyBytes));
   const open = (candidate: unknown, openerKemEpoch: number) => openScopeKeyPackage({
     package: candidate,
     expected: { tenantId: 'tenant-1', scopeId: 'scope-1', epoch: 1 },
     recipient: { memberId: recipientId, kemPublicJwk: recipientKem.publicJwk, kemPrivateKey: recipientKem.privateKey, kemEpoch: openerKemEpoch },
     senderSigningPublicJwk: senderSigning.publicJwk,
   });
-  return { senderSigning, recipientKem, recipientId, keyBytes, pkg, open };
+  return { senderSigning, recipientKem, recipientId, keyBytes, wrap, pkg, open };
 }
 
 /** A version 1 package as members sealed it before #654 E5b-2: v1 info, v1 AAD and the v1 signing prefix, and no KEM epoch. */
@@ -427,6 +428,44 @@ describe('scope key custody', () => {
     expect(() => key.copy()).toThrow(expect.objectContaining({ code: 'sealed_secret_invalid' }));
     // A wiped key must not seal: a key of zeros is known to everybody.
     await expectInvalid(sealContent(sealInput({ scopeKey: key })));
+    expect(await copy.id()).toBe(id);
+  });
+
+  it('refuses the result of a call that a wipe overtakes', async () => {
+    for (const call of [
+      (key: ScopeKey) => key.id(),
+      (key: ScopeKey) => deriveSealedContentKey(key, new Uint8Array(32)),
+      (key: ScopeKey) => sealContent(sealInput({ scopeKey: key })),
+    ]) {
+      const key = ScopeKey.generate();
+      const running = call(key);
+      key.wipe();
+      await expectInvalid(running);
+    }
+  });
+
+  it('never wraps a key of zeros, whenever the wipe comes', async () => {
+    const { wrap, open } = await packageParties(1);
+    const outcomes = await Promise.all(Array.from({ length: 60 }, async (_, turns) => {
+      const key = ScopeKey.generate();
+      const id = await key.id();
+      const running = wrap(key).then((pkg) => ({ pkg }), (error: unknown) => ({ error }));
+      for (let turn = 0; turn < turns; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+      key.wipe();
+      const outcome = await running;
+      if ('error' in outcome) return (outcome.error as ByokCoreError).code;
+      const opened = await open(outcome.pkg, 1);
+      return opened.ok && await opened.scopeKey.id() === id;
+    }));
+    expect(outcomes[0]).toBe('sealed_secret_invalid');
+    expect(outcomes.filter((outcome) => outcome !== true && outcome !== 'sealed_secret_invalid')).toEqual([]);
+  });
+
+  it('copies the bytes of a Node Buffer', async () => {
+    const key = scopeKeyFromBytes(Buffer.alloc(32, 7));
+    const id = await key.id();
+    const copy = key.copy();
+    key.wipe();
     expect(await copy.id()).toBe(id);
   });
 });

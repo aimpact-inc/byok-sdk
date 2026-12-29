@@ -91,9 +91,9 @@ function sealedExecution(taskId: string, deviceId: string, fields: Readonly<Reco
   };
 }
 
-/** One `task-input` member of `family` for `device`, sealed now. */
 const SCOPE_KEY = ScopeKey.generate();
 
+/** One `task-input` member of `family` for `device`, sealed now. */
 function sealFor(
   deviceId: string,
   family: 'task.offer' | 'task.steer',

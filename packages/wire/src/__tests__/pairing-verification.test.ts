@@ -131,4 +131,18 @@ describe('pairing verification secret', () => {
     await expect(verification.verifyDeviceMac({ tenantId: 'tenant-1', deviceId: 'device-1', member: device }, forged))
       .rejects.toMatchObject({ code: 'sealed_secret_invalid' });
   });
+
+  it('refuses the result of a call that a wipe overtakes', async () => {
+    const input = { tenantId: 'tenant-1', deviceId: 'device-1', member: device };
+    const text = PairingVerification.generate().secretText();
+    const mac = await PairingVerification.fromSecretText(text).deviceMac(input);
+    const overtaken = async (call: (verification: PairingVerification) => Promise<unknown>) => {
+      const verification = PairingVerification.fromSecretText(text);
+      const running = call(verification);
+      verification.wipe();
+      await expect(running).rejects.toMatchObject({ code: 'sealed_secret_invalid' });
+    };
+    await overtaken((verification) => verification.deviceMac(input));
+    await overtaken((verification) => verification.verifyDeviceMac(input, mac));
+  });
 });
