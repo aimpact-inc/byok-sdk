@@ -13,6 +13,7 @@ import { PiAdapter } from '@byok-sdk/worker/pi';
 import type { PiRpcHostConfig } from '../../../worker/src/bin/pi-rpc-host.js';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { adaptDaemonOfferOptions } from '../daemon/cloudflare-cli-offer';
+import type { DaemonConfig } from '../daemon/create-daemon';
 import { SkillRegistry } from '../daemon/skill-registry';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
@@ -98,13 +99,14 @@ describe('TaskRunner task-scoped skills', () => {
     const { entry } = await fileSkill();
     const launches: PiLaunch[] = [];
     const cloudflareCli = { binDir, skillId: SKILL_ID, skillDir: path.dirname(entry) };
-    const resolveOfferOptions = vi.fn(() => ready ? { cloudflareCli } : {});
+    const resolveOfferOptions = vi.fn<NonNullable<DaemonConfig['resolveOfferOptions']>>(() => ready ? { cloudflareCli } : {});
     const fixture = runnerFor([capturingPi(launches)], new SkillRegistry(), {
       resolveOfferOptions: adaptDaemonOfferOptions(resolveOfferOptions),
     });
     try {
       await fixture.offer(undefined, undefined, reader, false);
       expect(resolveOfferOptions).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ taskId: TASK_ID }));
+      expect(resolveOfferOptions.mock.calls[0]![0].homeAccess).toBe(reader ? 'memory-reader' : undefined);
       expect(fixture.claims()).toHaveLength(1);
       expect(launches).toHaveLength(1);
       const [launch] = launches;

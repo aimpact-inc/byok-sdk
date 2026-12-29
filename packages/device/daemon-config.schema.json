@@ -12,7 +12,7 @@
     "resolveOfferOptions": {
       "x-byok-surface": "embedded-only",
       "not": {},
-      "description": "Resolve local settings using the exact task and Agent identities."
+      "description": "Resolves the local settings of one offer."
     },
     "nativeSessions": {
       "type": "boolean",
