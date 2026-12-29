@@ -100,7 +100,10 @@ describe.skipIf(!RUN)('the Worker on local workerd', () => {
   });
 
   it('streams a row of the board that comes after the stream began: the connections stay as long as the body', async () => {
-    const { code } = await h.worker.admin<{ code: string }>('/host/pairing-code', { scope: h.home });
+    // A scope of its own: with a second device the Bot of the home would wait for a choice.
+    const scope = tenantId(`worker-board-${randomUUID()}`);
+    await h.substrate.provision(scope, configOf(botOf('main')));
+    const { code } = await h.worker.admin<{ code: string }>('/host/pairing-code', { scope });
     const { accessToken } = await (await createDeviceSimulator({ baseUrl: h.worker.base })).pair(code);
     const abort = new AbortController();
     const response = await fetch(`${h.worker.base}/byok/board/stream`, { headers: { authorization: `Bearer ${accessToken}` }, signal: abort.signal });
@@ -108,7 +111,7 @@ describe.skipIf(!RUN)('the Worker on local workerd', () => {
       expect([response.status, response.headers.get('content-type')]).toEqual([200, 'text/event-stream; charset=utf-8']);
       // The headers are here, so the call of the Worker has returned. Only now somebody writes a row.
       const itemId = `item-${randomUUID()}`;
-      await h.substrate.core.board.create(h.home, { itemId, channel: 'worker', title: 'After the headers' });
+      await h.substrate.core.board.create(scope, { itemId, channel: 'worker', title: 'After the headers' });
       const reader = response.body!.getReader(), decoder = new TextDecoder();
       let text = '';
       for (const deadline = Date.now() + 30_000; !text.includes(itemId);) {
