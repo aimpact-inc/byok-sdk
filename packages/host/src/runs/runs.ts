@@ -251,7 +251,8 @@ export class Runs {
 
   /**
    * Sends text of the user to the turn that is under way, and returns the id of the message. Throws a
-   * {@link SteerNotTakenError} when the attempt takes none. Only a sealed steer has an id of its own, so
+   * {@link SteerNotTakenError} when the attempt takes none. It is sealed when, and only when, the offer sealed
+   * its input; anything else is `coordination_input_invalid`, and nothing is stored. Only a sealed steer has an id of its own, so
    * only its repetition is recognized.
    */
   async steer(tenant: TenantId, attempt: AttemptId, steer: SteerPayload, now: bigint): Promise<string> {
@@ -264,6 +265,10 @@ export class Runs {
     await sendSteer(this.store, tenant, attempt, message, payload, {
       at: iso(now),
       holds: async ({ installation, run }) => {
+        const isInputSealed = (await this.offer(tenant, attempt))?.sealing?.categories.includes('task-input') === true;
+        if (isInputSealed !== (payload.sealed !== undefined)) {
+          throw new ByokCloudError('coordination_input_invalid', isInputSealed ? 'A steer of this task has to be sealed.' : 'This task takes no sealed steer.');
+        }
         assertCapable(installation, await this.#devices.get(tenant, installation), requiredReceiverCapabilities('task.steer', payload));
         const sealed = sealedCiphertextRef(payload);
         const blobs = [

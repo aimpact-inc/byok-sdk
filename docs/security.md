@@ -990,6 +990,7 @@ Each sealed task still shows the Host this plaintext:
   - `task.artifact` keeps the artifact `name`, `contentType` and `artifactId`.
   - `task.progress` and `task.await_approval` keep `seq` and `approvalId`.
   - The runtime chooses the artifact name and the memory file paths, so they can say what the task is about.
+- **The words that a user gives as the reason of a cancel or of a refused approval.** They have no sealed form.
 - **A sealed Agent message** keeps `agentRef`, `sessionRef`, `contract`, `messageId`, `cursor` and `contentType`, and its disposition keeps the outcome and reason code. Only the body is sealed.
 - **The closed plaintext codes** in `SEALED_TASK_PLAIN_CODES` (`packages/protocol/src/sealed-payload.ts:69-73`). A plaintext output of a sealed task can only be one of them.
 - **Each envelope's id, task id, sequence, time and type**, and the routing metadata in the table above.
