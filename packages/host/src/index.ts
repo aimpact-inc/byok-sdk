@@ -115,6 +115,7 @@ export type {
   TaskEventEntry,
   TaskSnapshot,
 } from './types.js';
+export type { Waking } from './alarm.js';
 export { Runs } from './runs/runs.js';
 export type { Added, Cleaned, Failure, Followed, Follower, Join, Step } from './runs/runs.js';
 export { AgentMessageRefusedError } from './runs/agent-messages.js';

@@ -29,7 +29,8 @@ it('creates a routine, runs one due time on the real daemon, reports its outcome
   expect((await client.listTools()).tools.map(tool => tool.name).sort())
     .toEqual(['byok_routine_cancel', 'byok_routine_create', 'byok_routine_list', 'byok_whoami']);
   // Only the clock is moved. The alarm of the Host looks every five seconds, so the test does not wait for it.
-  const now = Date.now(); vi.setSystemTime(now);
+  // The Host took the clock when it opened, so it still sees the real time.
+  const clock = Date.now; const now = clock(); vi.setSystemTime(now);
   const due = async (time: number) => { vi.setSystemTime(time); expect(await routines.advance(BigInt(time))).toEqual([]); };
   const firstAt = nextRoutineOccurrence(schedule, now - 1)!;
   const args = { localId: 'daily-report', schedule, task: { runtime: 'pi', instruction: 'Write the daily report.', resultSchema } };
@@ -44,7 +45,7 @@ it('creates a routine, runs one due time on the real daemon, reports its outcome
   expect(await routines.nextWake()).toBe(BigInt(firstAt));
   const listed = (await call(client, 'byok_routine_list')).value;
   const { createdAt } = listed.routines[0];
-  expect(Date.parse(createdAt)).toBeGreaterThanOrEqual(now); expect(Date.parse(createdAt)).toBeLessThanOrEqual(Date.now());
+  expect(Date.parse(createdAt)).toBeGreaterThanOrEqual(now); expect(Date.parse(createdAt)).toBeLessThanOrEqual(clock());
   expect(listed).toEqual({ routines: [{ routineId, lifecycle: 'active', nextAt: new Date(firstAt).toISOString(),
     localId: 'daily-report', createdAt, schedule, runtime: 'pi' }] });
 
