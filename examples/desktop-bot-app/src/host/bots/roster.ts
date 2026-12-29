@@ -95,16 +95,22 @@ export class BotRoster implements Roster {
     const { tenant, turns, command, retry, now } = host();
     const id = botId(bot.id);
     const known = await turns.bots.bot(tenant, id);
+    const profile = this.#profileOf(bot);
+    const create = () => turns.create(tenant, profile, mainThread(id), MAIN_TITLE, now());
     if (bot.archived) {
-      if (known !== null && known.standing !== 'archived') await command({ intent: { kind: 'set_standing', bot: id, standing: 'archived' } });
+      // The window still shows its chat and its reports, so the Host has to know it.
+      if (known === null) {
+        await this.#describe(profile);
+        await create();
+      }
+      if (known?.standing !== 'archived') await command({ intent: { kind: 'set_standing', bot: id, standing: 'archived' } });
       return;
     }
     const isReady = await product.isReady(bot.id);
     if (isReady) await product.stamp(bot.id);
-    const profile = this.#profileOf(bot);
     await this.#describe(profile);
     if (!isReady) {
-      if (known === null) await turns.create(tenant, profile, mainThread(id), MAIN_TITLE, now());
+      if (known === null) await create();
       await command({ intent: { kind: 'set_mode', bot: id, mode: 'observe' } });
       await product.stamp(bot.id);
     }
