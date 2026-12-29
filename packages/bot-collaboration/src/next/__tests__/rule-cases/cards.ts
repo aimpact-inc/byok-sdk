@@ -15,6 +15,7 @@ const CLAIM = claimId('claim');
 /** Where a recorded card stands. */
 export function cardWords(card: CardRow): string {
   const { error, result, run, runEnd } = card;
+  if (card.state === 'pending') return `pending until ${card.expiresAt}`;
   if (card.state !== 'confirmed') return card.state;
   if (runEnd !== undefined) return `unknown: ${runEnd === 'restart' ? 'host_restarted' : runEnd}`;
   if (error === 'Cancelled by the owner before the connector started') return 'not run: cancelled';
@@ -26,7 +27,7 @@ export function cardWords(card: CardRow): string {
 
 export function stepWords(step: Step): string {
   switch (step.kind) {
-    case 'pending': return 'pending';
+    case 'pending': return `pending until ${step.expiresAt}`;
     case 'approved': return `approved by ${step.approval.by.kind}`;
     case 'acting': return `acting until ${step.until}`;
   }
