@@ -1,6 +1,6 @@
 /**
- * Channel and topic views and params (ADR-0080). A channel is a board of topics with no members; the Bots working a topic are
- * the ones called into it. Each works it from its `main`, which opens threads for the work; statuses are K8's.
+ * What the window shows of channels and topics, and the params of their methods. A channel is a board of topics and has no
+ * members. The Bots of a topic are those that somebody called into it, and each works on it in a thread of its own.
  */
 import { BridgeError } from '../../bridge/protocol.ts';
 import { CHANNEL_ANNOUNCEMENT_MAX, CHANNEL_NAME_MAX, TOPIC_MENTIONS_MAX, TOPIC_TAGS_MAX } from '../../bridge/domains/channel.ts';
@@ -45,7 +45,7 @@ export interface TopicSummary {
   readonly status: ThreadStatus;
   /** Present when the topic itself needs the owner (e.g. spend reached 80 % of its budget). */
   readonly reason?: TopicReason;
-  /** Token budget and spend summed across the topic's roots, or null when no budget is set. */
+  /** The budget in tokens and what the topic has cost. Null without a budget. */
   readonly budget: TopicBudget | null;
   readonly replies: number;
   readonly unread: boolean;
@@ -77,26 +77,24 @@ export type TopicItem =
   | { readonly kind: 'synthesis'; readonly id: string; readonly targets: readonly string[]; readonly at: number }
   | { readonly kind: 'verify'; readonly id: string; readonly targets: readonly string[]; readonly at: number };
 
-/** One thread a called Bot opened for the topic. */
+/** The thread in which a Bot works on the topic. The owner opens it to answer a question or to decide a card. */
 export interface TopicThread {
   readonly threadId: string;
   readonly title: string;
   readonly status: ThreadStatus;
-  /** The thread's newest transcript row, else its creation time, epoch ms. */
+  /** When something was last said or done in it, epoch ms. */
   readonly lastAt: number;
 }
 
-/**
- * One Bot called into a topic. It works the topic from its `main`, which splits the work into threads; `status` is the
- * most pressing of its `main` (working while a Turn of the topic runs there) and those threads.
- */
+/** One Bot called into a topic. */
 export interface TopicWorker {
   readonly botId: string;
   /** Who called it in first: `user` for the owner (or the Main Bot default), `host` for Host-dispatched checks, else the calling Bot's id. */
   readonly calledBy: string;
   readonly status: ThreadStatus;
-  /** Newest row of the Bot's `main` under the topic roots (or its latest call/join time), epoch ms. */
+  /** When it was called or said something the last time, epoch ms. */
   readonly lastAt: number;
+  /** Its thread of this topic. Empty until the first post has reached the Bot. */
   readonly threads: readonly TopicThread[];
 }
 
@@ -104,7 +102,7 @@ export interface TopicView {
   readonly topic: TopicSummary & { readonly channelId: string; readonly channelName: string };
   readonly items: readonly TopicItem[];
   readonly workers: readonly TopicWorker[];
-  /** Answered questions, decision cards, confirmation cards and tool approvals under the topic's roots, oldest first. */
+  /** The questions, cards and tool approvals of the topic that somebody decided, the oldest first. */
   readonly decisions: readonly TopicDecision[];
   /** Time of the newest item the owner had seen before this open; null on the first open or when nothing new arrived since. */
   readonly lastSeenAt: number | null;
@@ -138,6 +136,8 @@ const text = (value: unknown, name: string): string => {
   return value;
 };
 const codePoints = (value: string): number => [...value].length;
+/** Together with the id of a Bot it has to fit into the id of a thread, which has at most 128 bytes. */
+const ACTION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
 /** The params of `channel.save`: a channel profile within its bounds. */
 export function channelProfile(params: unknown): ChannelProfile {
@@ -160,7 +160,9 @@ export function topicPost(params: unknown): { actionId: string; text: string; me
     || new Set(mentions).size !== mentions.length) {
     throw new BridgeError('invalid_params', `mentions must be at most ${TOPIC_MENTIONS_MAX} distinct Bot ids`);
   }
-  const base = { actionId: text(value.actionId, 'actionId'), text: text(value.text, 'text'), mentions: mentions as string[] };
+  const actionId = text(value.actionId, 'actionId');
+  if (!ACTION_ID.test(actionId)) throw new BridgeError('invalid_params', 'actionId is 1 to 64 letters, digits, dots, dashes or underscores');
+  const base = { actionId, text: text(value.text, 'text'), mentions: mentions as string[] };
   if ((value.channelId === undefined) === (value.topicId === undefined)) throw new BridgeError('invalid_params', 'channel.post needs exactly one of channelId and topicId');
   return value.channelId !== undefined ? { ...base, channelId: text(value.channelId, 'channelId') } : { ...base, topicId: text(value.topicId, 'topicId') };
 }

@@ -30,11 +30,12 @@ import type { ReportSurfaceRead } from '../genui/wire.ts';
 import { createGenUiRuntime, DEFAULT_GENUI_RUNTIME, TASK_OBSERVATION_SOURCE, type GenUiRuntime } from '../genui/config.ts';
 import { reportHeader, reportRead } from '../genui/project.ts';
 import { reportRefusal } from '../genui/errors.ts';
-import { refuseCall, reportNotFound, widgetTaskInactive, type HostStore } from '../store/store.ts';
-import type { AdmittedReport, ReportRecord, ReportWriteResult, WidgetCaller } from '../store/types.ts';
+import type { Caller } from '../bots/contract.ts';
+import { refuseCall, reportNotFound, type HostStore } from '../store/store.ts';
+import type { AdmittedReport, ReportRecord, ReportWriteResult } from '../store/types.ts';
 import { READ_REPORT_INPUT } from '../widgets/protocol.ts';
 import {
-  REPORT_SHARE_TARGETS, type ReportExtensions, type ReportScope, type ReportShareTarget, type ResolvedReportSource, type SourceRefRule,
+  REPORT_SHARE_TARGETS, type ReportComposeScope, type ReportExtensions, type ReportShareTarget, type ResolvedReportSource, type SourceRefRule,
 } from './extensions.ts';
 import { keptUpgradeMounts, upgradeMountsOf, withUpgradeMounts, type StoredUpgradeMount } from './upgrade.ts';
 
@@ -198,7 +199,7 @@ type Resolution =
  * Resolves every source in spec order; the first source that fails stops it. A source the stored report already holds
  * keeps what it pinned, even if its underlying widget or data changed since.
  */
-function resolveSources(spec: ReportLayoutSpec, scope: ReportScope, { registry }: ReportExtensions, stored?: StoredReport): Resolution {
+function resolveSources(spec: ReportLayoutSpec, scope: ReportComposeScope, { registry }: ReportExtensions, stored?: StoredReport): Resolution {
   const held = stored === undefined ? new Map<string, RetainedSource>() : retainedSources(stored.record, stored.mounts);
   const seenKeys = new Set(stored?.spec.sources.flatMap(source => {
     const key = held.has(source.sourceId) ? registry.sourceOf(source) : undefined;
@@ -266,7 +267,7 @@ function checkTableMounts(spec: ReportLayoutSpec, sources: ReadonlyMap<string, S
 const KIND_RULES: ReadonlySet<SourceRefRule> = new Set(['source_ref_unknown_kind', 'source_ref_model_filled', 'source_ref_kind_mismatch']);
 
 /** The structural check, then source resolution, then `table` column verification, before gen-ui admission. */
-function checkSpec(args: unknown, scope: ReportScope, extensions: ReportExtensions, stored?: StoredReport):
+function checkSpec(args: unknown, scope: ReportComposeScope, extensions: ReportExtensions, stored?: StoredReport):
   ReportToolOutcome<{ spec: ReportLayoutSpec; sources: ReadonlyMap<string, SourceDraw> }> {
   const validated = validateReportLayout(args);
   if (!validated.ok) return layoutFailure(validated.error);
@@ -349,10 +350,10 @@ function refusalContext(spec: ReportLayoutSpec, surface: ReturnType<typeof surfa
   };
 }
 
-export function composeReport(args: unknown, caller: WidgetCaller, extensions: ReportExtensions): ReportToolOutcome<ReportWriteResult> {
-  const turn = caller.activeTurn();
-  if (!turn) return widgetTaskInactive();
-  const checked = checkSpec(args, { botId: turn.botId, turnId: turn.id }, extensions);
+const composeScope = ({ bot, turn, clearedAt }: Caller): ReportComposeScope => ({ botId: bot, turnId: turn, clearedAt });
+
+export function composeReport(args: unknown, caller: Caller, extensions: ReportExtensions): ReportToolOutcome<ReportWriteResult> {
+  const checked = checkSpec(args, composeScope(caller), extensions);
   if (!checked.ok) return checked;
   const { spec, sources } = checked.value;
   const surface = surfaceOf(spec, sources);
@@ -366,12 +367,12 @@ export function composeReport(args: unknown, caller: WidgetCaller, extensions: R
   });
 }
 
-export function patchReport(args: unknown, caller: WidgetCaller, extensions: ReportExtensions): ReportToolOutcome<ReportWriteResult> {
+export function patchReport(args: unknown, caller: Caller, extensions: ReportExtensions): ReportToolOutcome<ReportWriteResult> {
   const parsed = parseReportPatch(args);
   if (!parsed.ok) return patchFailure(parsed.error);
   const { reportId, baseRev, ops } = parsed.value;
   const runtime = genUiRuntimeOf(extensions);
-  return extensions.outlet.patch(caller, reportId, (stored, turnId): ReportToolOutcome<AdmittedReport> => {
+  return extensions.outlet.patch(caller, reportId, (stored): ReportToolOutcome<AdmittedReport> => {
     if (baseRev !== stored.record.rev) {
       const result = refuseCall('REPORT_REV_CONFLICT', 'rev-conflict', '/baseRev', 'Read the current report and retry with its revision');
       return { ...result, failure: { ...result.failure, currentRev: stored.record.rev } };
@@ -379,7 +380,7 @@ export function patchReport(args: unknown, caller: WidgetCaller, extensions: Rep
     const applied = applyReportSpecPatch(stored.spec, ops);
     if (!applied.ok) return patchFailure(applied.error);
     const held: StoredReport = { ...stored, mounts: upgradeMountsOf(stored.record, stored.spec) };
-    const checked = checkSpec(applied.value, { botId: stored.botId, turnId }, extensions, held);
+    const checked = checkSpec(applied.value, composeScope(caller), extensions, held);
     if (!checked.ok) return checked;
     const { spec, sources } = checked.value;
     const surface = surfaceOf(spec, sources, held);
@@ -485,21 +486,19 @@ export type ReportToolRead = ReportToolDetail | { reports: ReturnType<typeof rep
 
 export function readReport(
   args: unknown,
-  caller: WidgetCaller,
+  caller: Caller,
   store: Pick<HostStore, 'visibleReport' | 'visibleReports'>,
   extensions?: Pick<ReportExtensions, 'genui'>,
 ): ReportToolOutcome<ReportToolRead> {
-  const turn = caller.activeTurn();
-  if (!turn) return widgetTaskInactive();
   const parsed = READ_REPORT_INPUT.safeParse(args);
   if (!parsed.success) return specInvalid('reportId', 'schema', 'Supply only a valid reportId or omit it to list visible reports');
   const { reportId } = parsed.data;
   const runtime = genUiRuntimeOf(extensions);
   if (reportId === undefined) {
-    const { reports, truncated } = store.visibleReports(turn);
+    const { reports, truncated } = store.visibleReports(caller);
     return { ok: true, value: { reports: reports.map(stored => reportToolSummary(stored, runtime)), truncated } };
   }
-  const stored = store.visibleReport(turn, reportId);
+  const stored = store.visibleReport(caller, reportId);
   if (!stored) return reportNotFound();
   const { id, spec, record } = stored;
   return {
@@ -566,7 +565,7 @@ export interface ReportShareOffer {
 }
 
 /**
- * `thread.report` and `thread.retryReportBlock`. A retry is the Host's own action: no model call, no K8 input, and no
+ * `thread.report` and `thread.retryReportBlock`. A retry is the Host's own action: no model call, no message to a Bot, and no
  * widget of the Turn's quota. One retry of a source runs at a time; a second request for it waits for the same result.
  * Retries of one report run sequentially so each restores the rev the one before wrote.
  */

@@ -1,360 +1,216 @@
 /**
- * Multi-Bot topic synthesis (item 1) and pinned-topic verification (item 5b) for #3049.
- * Both ride on the existing owner-forward path (`conversation.forward`, bot authority) and record
- * `author: 'host'` rows in `topic_posts` so they stay idempotent and never spend `BOT_CALLS_PER_POST`.
+ * What follows from the answers in a topic: the calls of other Bots, one summary when several Bots have worked for a post,
+ * and one check of the result of a pinned topic. Everything here is computed from what is written, and nothing waits.
  */
-import { type CollaborationState, stateOf } from '@byok-sdk/bot-collaboration';
-import { hash } from '@byok-sdk/kernel';
+import { type TurnId, type TurnView, turnId } from '@byok-sdk/bot-collaboration/next';
 import { splitReply } from '../conversation/next-prompt.ts';
-import type { Conversation } from '../k8/conversation.ts';
-import type { HostStore } from '../store/store.ts';
-import type { BotRow, TopicForwardKind, TopicPostRecord, TopicRow, TranscriptEntry } from '../store/types.ts';
-import type { ThreadStatus } from '../threads/project.ts';
-import type { TopicThread, TopicWorker } from './view.ts';
+import type { BotRow, ChannelProfile, TopicPostRecord, TopicRow } from '../store/types.ts';
 
-export type ReplyEntry = Extract<TranscriptEntry, { kind: 'reply' }>;
+/** How many Bots other Bots may call after one post of the owner. */
+export const BOT_CALLS_PER_POST = 2;
+/** The space for what others said, in one message to a Bot. */
+const SAID_MAX_BYTES = 32 * 1024;
+/** The space for one answer among them. */
+const ANSWER_MAX_BYTES = 8 * 1024;
 
-export interface WorkerDetail extends TopicWorker {
-  readonly own: ThreadStatus;
-  readonly roots: ReadonlySet<string>;
+/** One answer of a Bot in a topic. */
+export interface TopicReply {
+  readonly botId: string;
+  readonly turn: TurnId;
+  readonly at: number;
+  /** As the owner reads it. */
+  readonly text: string;
+  /** The post that it answers, also over a question to the owner. `null` when he wrote into the thread himself. */
+  readonly post: TopicPostRecord | null;
 }
 
-export interface TopicSynthesisContext {
-  readonly store: HostStore;
-  readonly conversation: Conversation;
+/** A topic as it stands now. */
+export interface TopicFacts {
   readonly topic: TopicRow;
+  readonly channel: Pick<ChannelProfile, 'name' | 'announcement'>;
+  /** In the order in which they were written. */
   readonly posts: readonly TopicPostRecord[];
-  readonly workers: readonly WorkerDetail[];
-  readonly replies: readonly ReplyEntry[];
-  readonly liveBots: readonly BotRow[];
-  readonly mainBotId: string | null;
-  readonly deliver: (post: TopicPostRecord) => Promise<void>;
+  /** The oldest first. */
+  readonly replies: readonly TopicReply[];
+  /** No Bot of the topic works, waits, or needs the owner. */
+  readonly isSettled: boolean;
+  /** Not archived, the oldest first, so the first one is the Main Bot. */
+  readonly bots: readonly Pick<BotRow, 'id' | 'name'>[];
 }
 
-const SYNTHESIS_PREFIX = 'synthesis-';
-const VERIFY_PREFIX = 'verify-';
-const ACTIVE_STATUSES: ReadonlySet<ThreadStatus> = new Set(['working', 'waiting', 'needs_you']);
-
-/** Whether a worker has no active work on `main` or any child thread. */
-export function isWorkerSettled(worker: Pick<WorkerDetail, 'own' | 'threads'>): boolean {
-  return !ACTIVE_STATUSES.has(worker.own) && worker.threads.every(thread => !ACTIVE_STATUSES.has(thread.status));
+/** A post that the Host itself writes. */
+export interface FollowUp {
+  readonly actionId: string;
+  readonly kind: 'synthesis' | 'verify';
+  readonly text: string;
+  readonly target: string;
+  /** The turn with the answer that it is about. */
+  readonly refTurn: string;
 }
 
-/**
- * Picks an independent verifier Bot for a pinned topic: the Main Bot if it did not work the topic,
- * else the oldest other live Bot; null when every live Bot worked the topic.
- */
-export function pickVerifier(
-  liveBots: readonly Pick<BotRow, 'id'>[],
-  mainBotId: string | null,
-  worked: ReadonlySet<string>,
-): string | null {
-  if (mainBotId !== null && !worked.has(mainBotId) && liveBots.some(bot => bot.id === mainBotId)) return mainBotId;
-  return liveBots.find(bot => bot.id !== mainBotId && !worked.has(bot.id))?.id ?? null;
-}
+/** The turn in which a Bot works on a post. Its id follows from the post, so a post that is sent again finds it. */
+export const turnOfPost = (actionId: string, bot: string): TurnId => turnId(`post/${actionId}/${bot}`);
 
-/**
- * Maps each forward root (and any `answer` continuations chained from it) in a topic to its forward kind and action id.
- * Used to keep synthesis and verification replies out of `@` call scanning and to prevent verification replies from
- * re-triggering synthesis.
- */
-export function topicForwardOriginMap(
-  store: HostStore,
-  conversation: Conversation,
-  topicId: string,
-): { readonly kindByRoot: ReadonlyMap<string, TopicForwardKind>; readonly actionByRoot: ReadonlyMap<string, string> } {
-  const kindByRoot = new Map<string, TopicForwardKind>();
-  const actionByRoot = new Map<string, string>();
-  for (const row of store.topicForwards(topicId)) {
-    kindByRoot.set(row.turnId, row.kind);
-    if (row.actionId !== undefined) actionByRoot.set(row.turnId, row.actionId);
-  }
-  const state = stateOf(conversation.bot.ledger.snapshot().application);
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const question of Object.values(state.questions)) {
-      if (question.answer === undefined) continue;
-      const originTurn = state.turns[question.turnId];
-      if (!originTurn) continue;
-      const answerRoot = hash(['answer', question.id]);
-      if (!kindByRoot.has(answerRoot) && kindByRoot.has(originTurn.root)) {
-        kindByRoot.set(answerRoot, kindByRoot.get(originTurn.root)!);
-        grew = true;
-      }
-      if (!actionByRoot.has(answerRoot) && actionByRoot.has(originTurn.root)) {
-        actionByRoot.set(answerRoot, actionByRoot.get(originTurn.root)!);
-        grew = true;
-      }
-    }
-  }
-  return { kindByRoot, actionByRoot };
-}
-
-/** Runs Item 1 (synthesis) then Item 5b (pinned-topic verification) for one topic; at most one new forward per pass. */
-export async function processTopicFollowUps(ctx: TopicSynthesisContext): Promise<void> {
-  if (await maybeSynthesize(ctx)) return;
-  await maybeVerify(ctx);
-}
-
-function turnRootMap(store: HostStore, botIds: readonly string[]): Map<string, Map<string, string>> {
-  return new Map(botIds.map(botId => [botId, new Map(store.turns(botId).map(turn => [turn.turnId, turn.root]))] as const));
-}
-
-function repliesUnderOwnerPost(
-  ctx: TopicSynthesisContext,
-  ownerPost: TopicPostRecord,
-  rootsByBot: ReadonlyMap<string, ReadonlyMap<string, string>>,
-  state: CollaborationState,
-): ReplyEntry[] {
-  const { store, conversation, topic, posts, replies } = ctx;
-  const inputSeqs: number[] = [];
-  for (const botId of ownerPost.targets) {
-    const actionId = `${ownerPost.actionId}:${botId}`;
-    const entry = store.transcript(conversation.mainThreadId(botId))
-      .find(row => row.kind === 'input' && row.actionId === actionId);
-    if (entry) inputSeqs.push(entry.seq);
-  }
-  if (!inputSeqs.length) return [];
-  const startSeq = Math.min(...inputSeqs);
-
-  const priorRoots = new Set<string>();
-  const forwards = store.topicForwards(topic.id);
-  for (const post of posts) {
-    if (post.seq >= ownerPost.seq) break;
-    if (post.kind === 'post') {
-      for (const botId of post.targets) {
-        const actionId = `${post.actionId}:${botId}`;
-        const entry = store.transcript(conversation.mainThreadId(botId))
-          .find(row => row.kind === 'input' && row.actionId === actionId);
-        if (entry?.kind === 'input' && entry.turnId !== undefined) {
-          priorRoots.add(rootsByBot.get(botId)?.get(entry.turnId) ?? entry.turnId);
-        }
-      }
-    } else {
-      for (const fwd of forwards) {
-        if (fwd.actionId === post.actionId) priorRoots.add(fwd.turnId);
-      }
-    }
-  }
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const question of Object.values(state.questions)) {
-      if (question.answer === undefined) continue;
-      const originTurn = state.turns[question.turnId];
-      if (!originTurn || !priorRoots.has(originTurn.root)) continue;
-      const answerRoot = hash(['answer', question.id]);
-      if (!priorRoots.has(answerRoot)) {
-        priorRoots.add(answerRoot);
-        grew = true;
-      }
-    }
-  }
-
-  return [...replies]
-    .sort((a, b) => a.seq - b.seq)
-    .filter(reply => {
-      if (reply.seq <= startSeq) return false;
-      const root = rootsByBot.get(reply.botId)?.get(reply.turnId);
-      return root === undefined || !priorRoots.has(root);
-    });
-}
-
-function alreadyForwardedTo(store: HostStore, conversation: Conversation, state: CollaborationState, reply: ReplyEntry, botId: string): boolean {
-  const main = conversation.mainThreadId(botId);
-  const matches = (turn: { readonly botId: string; readonly threadId?: string; readonly forwardedFrom?: { readonly turnId: string; readonly inputId?: string } }) =>
-    turn.botId === botId && turn.threadId === main && turn.forwardedFrom?.turnId === reply.turnId && turn.forwardedFrom.inputId === undefined;
-  return Object.values(state.turns).some(matches) || store.turns(botId).some(row => matches(row.projection));
-}
-
-function botNameOf(store: HostStore): (botId: string) => string {
-  const bots = new Map(store.bots().map(bot => [bot.id, bot.name] as const));
-  return botId => bots.get(botId) ?? botId;
-}
-
-async function maybeSynthesize(ctx: TopicSynthesisContext): Promise<boolean> {
-  const { store, conversation, topic, posts, workers, liveBots, deliver } = ctx;
-  const ownerPosts = posts.filter(post => post.kind === 'post');
-  const firstOwnerPost = ownerPosts[0];
-  const latestOwnerPost = ownerPosts.at(-1);
-  if (!firstOwnerPost || !latestOwnerPost || !latestOwnerPost.delivered) return false;
-
-  const leadBotId = firstOwnerPost.targets[0];
-  if (leadBotId === undefined || !liveBots.some(bot => bot.id === leadBotId)) return false;
-
-  const actionId = `${SYNTHESIS_PREFIX}${latestOwnerPost.actionId}`;
-  const existing = posts.find(post => post.actionId === actionId);
-  if (existing) {
-    if (!existing.delivered) {
-      await deliver(existing);
-      return true;
-    }
-    return false;
-  }
-
-  const liveSet = new Set(liveBots.map(bot => bot.id));
-  const liveWorkers = workers.filter(worker => liveSet.has(worker.botId));
-  if (!liveWorkers.length || !liveWorkers.every(isWorkerSettled)) return false;
-
-  const state = stateOf(conversation.bot.ledger.snapshot().application);
-  const rootsByBot = turnRootMap(store, workers.map(worker => worker.botId));
-  const { kindByRoot } = topicForwardOriginMap(store, conversation, topic.id);
-  const windowReplies = repliesUnderOwnerPost(ctx, latestOwnerPost, rootsByBot, state).filter(reply => {
-    const root = rootsByBot.get(reply.botId)?.get(reply.turnId);
-    const kind = root === undefined ? undefined : kindByRoot.get(root);
-    return kind !== 'verify' && kind !== 'synthesis';
+/** What a Bot answered in its thread of the topic, in the order of its turns. */
+export function repliesOf(botId: string, turns: readonly TurnView[], posts: readonly TopicPostRecord[]): TopicReply[] {
+  const given = new Map<string, TopicPostRecord>(posts.map(post => [turnOfPost(post.actionId, botId), post]));
+  const sources = new Map(turns.map(({ turn }) => [turn.id, turn.source]));
+  const askedBy = new Map(turns.flatMap(({ questions }) => questions.map(({ question }) => [question.id, question.about.root])));
+  const postOf = (root: TurnId): TopicPostRecord | null => {
+    const post = given.get(root);
+    if (post !== undefined) return post;
+    // The owner's answer to a question begins a request of its own.
+    const source = sources.get(root);
+    const before = source?.kind === 'answer' ? askedBy.get(source.question) : undefined;
+    return before === undefined ? null : postOf(before);
+  };
+  return turns.flatMap(({ turn, end, answer }): TopicReply[] => {
+    if (end?.ending.kind !== 'succeeded' || answer === null) return [];
+    const { text } = splitReply(answer.text);
+    return text.trim() === '' ? [] : [{ botId, turn: turn.id, at: end.at, text, post: postOf(turn.root) }];
   });
-  const otherReplies = windowReplies.filter(reply => reply.botId !== leadBotId);
-  if (!otherReplies.length) return false;
+}
 
-  // K8 keys owner-forwards by (quoted turn, target thread), so pick an unforwarded reply to avoid Forward identity conflict.
-  const pickQuote = (candidates: readonly ReplyEntry[]) => [...candidates].reverse()
-    .find(reply => Object.hasOwn(state.turns, reply.turnId) && !alreadyForwardedTo(store, conversation, state, reply, leadBotId));
-  const quoteReply = pickQuote(otherReplies) ?? pickQuote(windowReplies);
-  if (!quoteReply) return false;
+/** The Bots that `text` calls with `@name`, in the order in which it names them. Of two names that fit, the longer one counts. */
+export function calledIn(text: string, bots: readonly Pick<BotRow, 'id' | 'name'>[]): string[] {
+  let rest = text;
+  const called: { readonly id: string; readonly at: number }[] = [];
+  for (const bot of [...bots].sort((a, b) => b.name.length - a.name.length)) {
+    const mark = `@${bot.name}`;
+    const at = rest.indexOf(mark);
+    if (at === -1) continue;
+    called.push({ id: bot.id, at });
+    rest = rest.replaceAll(mark, ' '.repeat(mark.length));
+  }
+  return called.sort((a, b) => a.at - b.at).map(({ id }) => id);
+}
 
-  const channel = store.channel(topic.channelId);
-  const name = botNameOf(store);
-  const note = [
-    `[Channel topic] Channel "${channel.name}", topic "${topic.title}".`,
-    ...(channel.announcement ? [`Channel announcement: ${channel.announcement}`] : []),
-    'All other Bots have replied for the latest owner post. Write one concise summary reply for the owner that synthesizes everyone\'s findings.',
-    'Refer to other Bots by plain name (without @) so you do not call them again.',
-    '',
-    'Replies from other Bots since the owner post:',
-    ...otherReplies.map(reply => `- ${name(reply.botId)}: ${splitReply(reply.text).text}`),
-  ].join('\n');
+/** How many Bots can still be called after the last post of the owner. What the Host asks for itself does not count. */
+export function callsLeft(posts: readonly TopicPostRecord[]): number {
+  const since = posts.slice(posts.findLastIndex(post => post.kind === 'post') + 1);
+  const called = since.reduce((sum, post) => sum + (post.kind === 'call' ? post.targets.length : 0), 0);
+  return Math.max(0, BOT_CALLS_PER_POST - called);
+}
 
-  const record = store.recordTopicPost({
+/** The Bot that checks a result: the Main Bot, or else the oldest one. `null` when every Bot has worked on the topic. */
+export function pickVerifier(bots: readonly Pick<BotRow, 'id'>[], worked: ReadonlySet<string>): string | null {
+  return bots.find(bot => !worked.has(bot.id))?.id ?? null;
+}
+
+/** What the Host asks for next. `null` while Bots work, and when there is nothing to ask for. */
+export function nextFollowUp(facts: TopicFacts): FollowUp | null {
+  if (!facts.isSettled) return null;
+  return synthesis(facts) ?? verification(facts);
+}
+
+/** The answers to the last post of the owner and to what followed from it. */
+function repliesToLast({ posts, replies }: TopicFacts): readonly TopicReply[] {
+  const last = posts.findLast(post => post.kind === 'post');
+  return last === undefined ? [] : replies.filter(({ post }) => post !== null && post.seq >= last.seq);
+}
+
+const isWork = ({ post }: TopicReply): boolean => post?.kind === 'post' || post?.kind === 'call';
+
+/** The Bot that got the first post writes one summary for each post of the owner to which another Bot answered too. */
+function synthesis(facts: TopicFacts): FollowUp | null {
+  const { posts, bots } = facts;
+  const ownPosts = posts.filter(post => post.kind === 'post');
+  const lead = ownPosts[0]?.targets[0];
+  const last = ownPosts.at(-1);
+  if (lead === undefined || last === undefined || !bots.some(bot => bot.id === lead)) return null;
+  const actionId = `synthesis-${last.actionId}`;
+  if (posts.some(post => post.actionId === actionId)) return null;
+  const others = repliesToLast(facts).filter(reply => isWork(reply) && reply.botId !== lead);
+  const newest = others.at(-1);
+  if (newest === undefined) return null;
+  return {
     actionId,
-    author: 'host',
     kind: 'synthesis',
-    text: note,
-    mentions: [],
-    targets: [leadBotId],
-    tags: [],
-    refSeq: quoteReply.seq,
-    topicId: topic.id,
-  });
-  await deliver(record);
-  return true;
+    target: lead,
+    refTurn: newest.turn,
+    text: [
+      ...placeOf(facts),
+      'All other Bots have answered the last post of the owner. Write one short summary for the owner of what everyone found.',
+      'Name other Bots without @, so that you do not call them again.',
+      '',
+      `Last post of the owner: ${last.text}`,
+      '',
+      'Answers of the other Bots:',
+      ...fitting(others.map(reply => said(bots, reply))),
+    ].join('\n'),
+  };
 }
 
-async function maybeVerify(ctx: TopicSynthesisContext): Promise<boolean> {
-  const { store, conversation, topic, posts, workers, replies, liveBots, mainBotId, deliver } = ctx;
-  if (!topic.pinned) return false;
-
-  const ownerPosts = posts.filter(post => post.kind === 'post');
-  const firstOwnerPost = ownerPosts[0];
-  const latestOwnerPost = ownerPosts.at(-1);
-  if (!firstOwnerPost || !latestOwnerPost || !latestOwnerPost.delivered) return false;
-
-  const liveSet = new Set(liveBots.map(bot => bot.id));
-  const liveWorkers = workers.filter(worker => liveSet.has(worker.botId));
-  if (!liveWorkers.length || !liveWorkers.every(isWorkerSettled)) return false;
-
-  const state = stateOf(conversation.bot.ledger.snapshot().application);
-  const rootsByBot = turnRootMap(store, workers.map(worker => worker.botId));
-  const { kindByRoot, actionByRoot } = topicForwardOriginMap(store, conversation, topic.id);
-  const synthesisActionId = `${SYNTHESIS_PREFIX}${latestOwnerPost.actionId}`;
-  const synthesisPost = posts.find(post => post.actionId === synthesisActionId);
-
-  const worked = new Set<string>();
-  const forwardKindsByBot = new Map<string, Set<TopicForwardKind>>();
-  for (const row of store.topicForwards(topic.id)) {
-    const set = forwardKindsByBot.get(row.botId) ?? new Set<TopicForwardKind>();
-    set.add(row.kind);
-    forwardKindsByBot.set(row.botId, set);
-  }
-  for (const worker of workers) {
-    if (worker.calledBy !== 'host') {
-      worked.add(worker.botId);
-      continue;
-    }
-    const { inputs } = store.botTopicKeys(worker.botId);
-    if (inputs.some(entry => entry.topicId === topic.id)) {
-      worked.add(worker.botId);
-      continue;
-    }
-    const kinds = forwardKindsByBot.get(worker.botId);
-    if (kinds && [...kinds].some(kind => kind !== 'verify')) worked.add(worker.botId);
-  }
-
-  const windowReplies = repliesUnderOwnerPost(ctx, latestOwnerPost, rootsByBot, state);
-  let resultReply: ReplyEntry | undefined;
-  if (synthesisPost) {
-    if (!synthesisPost.delivered) return false;
-    resultReply = [...replies]
-      .sort((a, b) => a.seq - b.seq)
-      .filter(reply => {
-        const root = rootsByBot.get(reply.botId)?.get(reply.turnId);
-        return root !== undefined && actionByRoot.get(root) === synthesisActionId;
-      })
-      .at(-1);
-  } else {
-    const leadBotId = firstOwnerPost.targets[0];
-    const workReplies = windowReplies.filter(reply => {
-      const root = rootsByBot.get(reply.botId)?.get(reply.turnId);
-      const kind = root === undefined ? undefined : kindByRoot.get(root);
-      return kind !== 'verify' && kind !== 'synthesis';
-    });
-    if (workReplies.some(reply => reply.botId !== leadBotId)) return false;
-    const topicWorkers = liveWorkers.filter(worker => worked.has(worker.botId));
-    if (!topicWorkers.length || !topicWorkers.every(worker => worker.status === 'ready_for_review')) return false;
-    resultReply = workReplies.at(-1);
-  }
-  if (!resultReply) return false;
-
-  const actionId = `${VERIFY_PREFIX}${resultReply.seq}`;
-  const existing = posts.find(post => post.actionId === actionId);
-  if (existing) {
-    if (!existing.delivered) {
-      await deliver(existing);
-      return true;
-    }
-    return false;
-  }
-  if (!Object.hasOwn(state.turns, resultReply.turnId)) return false;
-
-  worked.add(resultReply.botId);
-
-  const verifierId = pickVerifier(liveBots, mainBotId, worked);
-  if (verifierId === null) return false;
-  if (alreadyForwardedTo(store, conversation, state, resultReply, verifierId)) return false;
-
-  const channel = store.channel(topic.channelId);
-  const name = botNameOf(store);
-  // A Bot never closes its thread (ADR-057 D7), so the evidence is the other replies under the owner post.
-  const evidenceLines: string[] = [];
-  for (const reply of windowReplies) {
-    if (reply.seq === resultReply.seq) continue;
-    const root = rootsByBot.get(reply.botId)?.get(reply.turnId);
-    if (root !== undefined && kindByRoot.get(root) === 'verify') continue;
-    evidenceLines.push(`- ${name(reply.botId)}: ${splitReply(reply.text).text}`);
-  }
-
-  const note = [
-    `[Channel topic verification] Channel "${channel.name}", topic "${topic.title}".`,
-    ...(channel.announcement ? [`Channel announcement: ${channel.announcement}`] : []),
-    `This topic is pinned. Check ${name(resultReply.botId)}'s forwarded result against the owner request and the evidence below.`,
-    'Reply with what passes and what does not. Refer to other Bots by plain name (without @).',
-    '',
-    `Owner post: ${latestOwnerPost.text}`,
-    ...(evidenceLines.length ? ['', 'Evidence and supporting replies:', ...evidenceLines] : []),
-  ].join('\n');
-
-  const record = store.recordTopicPost({
+/** A Bot that has not worked on a pinned topic checks its result: the summary, or the answer when only one Bot worked. */
+function verification(facts: TopicFacts): FollowUp | null {
+  const { topic, posts, bots } = facts;
+  const last = posts.findLast(post => post.kind === 'post');
+  if (!topic.pinned || last === undefined) return null;
+  const replies = repliesToLast(facts).filter(({ post }) => post?.kind !== 'verify');
+  const hasSummary = posts.some(post => post.actionId === `synthesis-${last.actionId}`);
+  const result = replies.findLast(({ post }) => !hasSummary || post?.kind === 'synthesis');
+  if (result === undefined) return null;
+  // Without the Bot that writes the summary there is no one result.
+  if (!hasSummary && replies.some(({ botId }) => botId !== result.botId)) return null;
+  const actionId = `verify-${result.turn}`;
+  if (posts.some(post => post.actionId === actionId)) return null;
+  const verifier = pickVerifier(bots, new Set(posts.flatMap(post => (post.kind === 'verify' ? [] : post.targets))));
+  if (verifier === null) return null;
+  const others = replies.filter(reply => reply !== result);
+  return {
     actionId,
-    author: 'host',
     kind: 'verify',
-    text: note,
-    mentions: [],
-    targets: [verifierId],
-    tags: [],
-    refSeq: resultReply.seq,
-    topicId: topic.id,
-  });
-  await deliver(record);
-  return true;
+    target: verifier,
+    refTurn: result.turn,
+    text: [
+      ...placeOf(facts),
+      'The owner pinned this topic. Check the result against his post and what the Bots said before.',
+      'Say what holds and what does not. Name other Bots without @.',
+      '',
+      `Post of the owner: ${last.text}`,
+      '',
+      'The result:',
+      ...fitting([said(bots, result)]),
+      ...(others.length === 0 ? [] : ['', 'What the Bots said before:', ...fitting(others.map(reply => said(bots, reply)))]),
+    ].join('\n'),
+  };
+}
+
+/** Where the Bot is, for the beginning of each message of a topic. */
+export function placeOf({ topic, channel }: Pick<TopicFacts, 'topic' | 'channel'>): string[] {
+  return [
+    `[Channel topic] Channel "${channel.name}", topic "${topic.title}".`,
+    ...(channel.announcement === '' ? [] : [`Channel announcement: ${channel.announcement}`]),
+  ];
+}
+
+export function said(bots: readonly Pick<BotRow, 'id' | 'name'>[], { botId, text }: Pick<TopicReply, 'botId' | 'text'>): string {
+  return `- ${bots.find(bot => bot.id === botId)?.name ?? botId}: ${text}`;
+}
+
+/** The newest texts for which there is space, the oldest first. */
+export function fitting(texts: readonly string[]): string[] {
+  const kept: string[] = [];
+  let space = SAID_MAX_BYTES;
+  for (const text of texts.toReversed()) {
+    const short = cutBytes(text, Math.min(space, ANSWER_MAX_BYTES));
+    if (short === '') break;
+    kept.unshift(short);
+    space -= Buffer.byteLength(short);
+  }
+  return kept;
+}
+
+/** The beginning of a text with at most this many bytes of UTF-8, and `…` when something is left out. */
+export function cutBytes(text: string, maxBytes: number): string {
+  if (Buffer.byteLength(text) <= maxBytes) return text;
+  let space = maxBytes - Buffer.byteLength('…');
+  if (space <= 0) return '';
+  let kept = '';
+  for (const char of text) {
+    space -= Buffer.byteLength(char);
+    if (space < 0) break;
+    kept += char;
+  }
+  return `${kept}…`;
 }
