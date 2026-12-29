@@ -880,20 +880,24 @@ path, so a local "have I seen this `jti`" table would be theatre. Its
 obligations are exactly three, and it meets all three: 128 bits of CSPRNG per
 `jti`, a short expiry, and no reuse.
 
-**Downstream obligations — the verifier MUST do all of these.**
-`verifyDeviceAssertion` resolves the device row through the caller's
-`lookupDevice` port, rejects a missing or revoked row, checks the time window
-(half-open `[issuedAt, expiresAt)`), the lifetime ceiling, and the signature
-against the row's key. It does not and cannot check the rest:
+**Downstream obligations — the verifier MUST do all of these.** An exchange
+calls `authenticateDeviceAssertion` of `@byok-sdk/host`, or
+`authenticateHostedDeviceAssertion` over the device directory of its stores. The
+call resolves the device row, rejects a missing or revoked row, checks the time
+window (half-open `[issuedAt, expiresAt)`), the lifetime ceiling and the
+signature against the row's key, compares `audience`, `issuer` and `productId`
+exactly, and consumes `jti`. The caller provides what the call cannot know:
 
-- Supply a `lookupDevice` port that resolves the row by `claims.deviceId` from
-  the verifier's OWN device directory, returning that row's public key and
-  current `revoked` state (never anything from the envelope). The verifier
-  calls the port; the caller only provides it.
-- Assert `claims.audience` equals the audience the verifier actually serves.
-- Assert `claims.issuer` and `claims.productId` match its own deployment.
-- **Burn `claims.jti`** so one assertion cannot be presented twice.
-- Terminate TLS. This envelope is a bearer credential in transit.
+- The verifier's OWN device directory. `authenticateDeviceAssertion` takes it as
+  a `lookupDevice` port that resolves the row by the `deviceId` it is given and
+  returns that row's tenant, product, device id, public key and current
+  `revoked` state (never anything from the envelope); the hosted call takes the
+  `devices` directory itself.
+- `expected`: the audience the verifier actually serves, and the issuer and
+  product of its own deployment.
+- A durable `replay` authority that every instance of the exchange shares, so one
+  assertion cannot be presented twice.
+- TLS. This envelope is a bearer credential in transit.
 
 **Audit boundary.** One `device-assertion` `DaemonEvent` kind covers both
 outcomes. The signature and the envelope bytes are not fields of that event
@@ -921,7 +925,7 @@ explicitly.
 | Same-UID process using the broker | Mint assertions for any **allowlisted** audience, at the configured TTL, while the daemon is paired, running, and not shutting down | *Over the broker:* mint for a non-allowlisted audience, choose the TTL, influence any claim other than `audience`, or read key material out of the result |
 | Same-UID process NOT using the broker | If authorized by the OS credential provider, read/use the device entry and forge an assertion with **arbitrary** claims — audience, issuer, TTL, all of it | Nothing the broker adds: this is within the selected OS credential-provider trust boundary. The broker neither enables nor prevents it; it simply does not widen it |
 | Other local user | — | Complete the control handshake without `control.token` (0600), and therefore reach this method at all |
-| Holder of a leaked assertion, **against a conforming exchange** (one that performs the downstream-MUST list above — compares `audience`/`issuer`/`productId` and burns `jti`) | Present it to the named audience until it expires (≤300s) or that exchange burns its `jti` | Use it against a different audience/issuer/product, extend it, or replay it once that exchange has burned the `jti` — *because the exchange enforces those comparisons.* `verifyDeviceAssertion` itself does NOT compare audience/issuer/product; it surfaces the claims for exactly that comparison. Against a NON-conforming exchange that skips the checks, none of these "Cannot"s hold — which is why the downstream-MUST list is mandatory, not advisory |
+| Holder of a leaked assertion, **against a conforming exchange** (one that meets the downstream-MUST list above) | Present it to the named audience until it expires (≤300s) or that exchange burns its `jti` | Use it against a different audience/issuer/product, extend it, or replay it once that exchange has burned the `jti` — *because the exchange enforces those comparisons.* Against a NON-conforming exchange that expects the wrong values or does not keep consumed `jti`s, none of these "Cannot"s hold — which is why the downstream-MUST list is mandatory, not advisory |
 
 ## Hosted surface threat model
 

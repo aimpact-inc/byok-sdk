@@ -245,22 +245,10 @@ the user to re-enter provider keys. Older shared-scope credentials remain in
 place. If cleanup is requested, the Host reports it as incomplete and the user
 can inspect the original backend for entries they can prove are retired.
 
-For a recognized namespaced store, the Host obtains user approval, retires all
-copies of the DB identity and passes the original base credential store to
-`removeRetiredProviderCredentials(path, originalBaseSecretStore)`. The helper
-checks a private immutable SQLite copy for the full recognized schema, the
-store identity and all profile and pending refs. It then deletes only names
-from those rows within the namespace it just read. Unknown layouts or invalid
-identity rows report `PROVIDER_STORE_SCHEMA_STALE`. A missing, damaged or
-changing file, or a file with a WAL, SHM or rollback-journal sidecar, reports
-`PROVIDER_STORE_UNAVAILABLE`. Both errors occur before the helper calls the
-credential backend. A backend failure stops cleanup. The Host can retry with
-the same offline database and original backend after resolving the failure.
-
-`listProviderProfileSecretNames(path)` returns sorted, unique names from the same
-check. It never queries the credential backend. An empty list means there are
-no names evidenced by the copy. For orphaned entries, the user can check the
-original backend and account for the exact `<base>.scope.<retired-id>.` prefix,
+The SDK has no public call that deletes or lists the credentials of a retired
+namespaced store. To remove them, the Host obtains user approval and retires all
+copies of the DB identity. The user then checks the original backend and
+accounts for the exact `<base>.scope.<retired-id>.` prefix,
 including the final dot. Linux inventory lookups use exact Secret Service
 attributes. The Host reports incomplete cleanup if the backend or ownership
 cannot be verified.
@@ -1595,7 +1583,8 @@ One lifecycle owner per store sets autostart: `<storeDir>/service/lifecycle-owne
 names it (`cli`, `app`, ...). `install` claims it, `uninstall` releases it, and
 another owner's `install`, `repair` or `uninstall` throws
 `lifecycle_owner_conflict`. A Host that sets autostart with its own mechanism
-claims it with `claimServiceLifecycleOwner`. Every change of the record — a
+cannot record it: the SDK has no public call that claims the record without
+installing the service. Every change of the record — a
 claim, a same-owner service rename, a release, and `install`, `repair` and
 `uninstall` for their whole run — holds the cross-process `service-lifecycle`
 mutation gate, so it acts on the record it read and never on a successor's.
@@ -1879,22 +1868,10 @@ sees. Codex also requires 0.48.0 for toolset selection and 0.107.0 for
 `version_unsupported` refusal; there is no `'available'` upgrade state when the
 installed version already meets the minimum.
 
-Hosts can check OAR's suggested minimums for recent model support with
-`checkSuggestedRuntimeVersion`. The check accepts and returns SDK runtime IDs,
-including `agy` for the OAR manifest's `antigravity` entry. It uses the bundled
-`suggestedRuntimeVersions` snapshot by default. A Host can refresh on its own
-schedule from
-`SUGGESTED_RUNTIME_VERSIONS_URL`, validate the decoded JSON with
-`parseSuggestedRuntimeVersions`, and pass the resulting manifest to the check.
-The SDK computes this advice offline. The suggestion is informational and
-carries no authority over admission or local upgrade state.
-
-The Host can call `upgradeRuntime` explicitly against the SDK install root.
-For managed runtimes (Claude, Codex, DSH, OpenCode v2), the operation stages
-the npm `latest` release, probes its version and liveness, refuses to publish
-unless the probed version is `>= minimumVersion`, and publishes the result
-atomically. The daemon checks this managed copy before consulting PATH. AGY and
-Grok provide vendor upgrade instructions. Pi is distributed with the SDK.
+The SDK has no public call that upgrades a runtime or checks a newer suggested
+version. The detection of a runtime below its minimum version carries `upgrade`
+advice with the installed and the minimum version; the user upgrades the runtime
+with its vendor's installer. Pi is distributed with the SDK.
 
 Minimum versions for Claude Code, Codex, Antigravity, DSH, Grok and OpenCode
 are `2.1.336`, `0.175.0`, `1.6.1`, `0.2.2-rc.1`, `1.0.112` and `1.19.5`,
@@ -2792,8 +2769,8 @@ Live progress and tool approvals follow two distinct authorities:
   entries and `64 KiB` for a run and `16 MiB` for all runs.
   The `observer` of `App` hears of each of them too. No timeline is stored.
 - **Durable head approval (ADR-0019)**: Tool approval coordination is governed
-  by the pure `HeadApproval` kernel (`decideHeadApproval` /
-  `decideHeadApprovalWithHistory` in `@byok-sdk/kernel/approval`), stored as one durable
+  by the pure `HeadApproval` kernel (`decide` /
+  `decide_with_history` in `@byok-sdk/kernel/approval`), stored as one durable
   row per attempt in `extension_rows` (`area = 'approvals'`, `key = taskId`)
   and read with `Runs.approval`.
 
@@ -2935,11 +2912,11 @@ not claim to revoke or delete an already established provider credential.
 
 ### Task-scoped tool authority (`byok-task-assertion-v1`)
 
-An embedded Host can use the task ID returned by `verifyHostMcpTaskAssertion`
-to read the [in-process task MCP observation index](#in-process-task-mcp-observation-index).
+An embedded Host can use the `taskId` returned by `App.verifyTaskAssertion` of
+`@byok-sdk/host` to read the [in-process task MCP observation index](#in-process-task-mcp-observation-index).
 For a Host-reserved toolset attached locally through
 `DaemonConfig.readerToolsetDefaults` (which does not appear in wire
-`requiredToolsets`), `verifyHostMcpTaskAssertion` accepts
+`requiredToolsets`), `App.verifyTaskAssertion` accepts
 `readerDefaultToolset: true` on `VerifyHostMcpTaskAssertionInput`: it requires
 the frozen offer to carry `homeAccess: 'memory-reader'` and fails closed on
 writer offers with `toolset_not_offered`; when `readerDefaultToolset` is
@@ -4600,14 +4577,9 @@ owner/stop boundary, clears
 the OS authority first, and leaves enrollment observable and fail-closed if
 that clearance cannot be confirmed.
 
-Before `clearDeviceEnrollment`, a Host can call `inspectDeviceEnrollmentClear`
-with the same options (#2398). The inspection observes published store owner
-and reclaim markers and checks whether the OS entry holds another store's
-enrollment or staged pairing attempt. It takes no lease and changes no files
-or credentials. `ok: true` can occur while the store path gate is held before
-an owner marker is published, even if the store mutex has already bound. Treat
-the inspection as a point-in-time hint. Clear still acquires the store lease
-and checks the binding again under the productId gate before deletion.
+There is no read-only precheck of a clear. `clearDeviceEnrollment` itself
+refuses with `store_owned` or `store_not_bound` before it deletes anything: it
+acquires the store lease and checks the binding under the productId gate.
 
 `clearDeviceEnrollment` ordinarily refuses to clear another store's OS entry.
 With explicit `replaceOtherStore: true` (#2917), it clears the productId's
@@ -6288,9 +6260,8 @@ and integrity-verified official Koffi addon; it never downloads in a runtime.
 files. `reservedHelperKinds` is exactly the set that
 `runSdkReservedHelperCommand` accepts. A product passes an absolute `nativeAssetRoot` to SDK-created adapters via
 `DaemonConfig`, or to each custom adapter constructor. The daemon's Windows
-credential store uses the same `DaemonConfig` value. `readDeviceEnrollmentStatus`,
-`readDeviceEnrollmentIdentity` and `createStoredDeviceProofSigner` run without a
-daemon, so they take it as an option. An explicit root is scoped
+credential store uses the same `DaemonConfig` value. `readDeviceEnrollmentStatus`
+runs without a daemon, so it takes it as an option. An explicit root is scoped
 to that adapter's owned process trees and that credential read, and fails closed on missing or modified
 bytes without searching installed dependencies. Omission keeps installed behavior.
 For Darwin the copier delegates to the existing memory-helper release copier.

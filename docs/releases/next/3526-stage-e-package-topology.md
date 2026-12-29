@@ -63,8 +63,8 @@ The CHANGELOG entries with `#3609` name each old call with its new one.
   `error.name`.
 - `resetDeviceCursor` is only the command `byok-agent doctor --repair reset-cursor --yes`.
 - For `releaseAgentHomeLeases`, call `releaseStoreLeases` of the result of `agentServiceInstallation`. For one store without a
-  service, `releaseAgentHomeLeaseMarkers(hostStorageRoot, stableAgentHomeOwnerId(storeDir, productId))` of
-  `@byok-sdk/device` removes the markers. It does not check that the daemon ended, so make sure of it first.
+  service, `releaseAgentHomeLeaseMarkers(hostStorageRoot, stableAgentHomeOwnerId(DeviceStore.resolveDir(productId, storeDir), productId))`
+  of `@byok-sdk/device` removes the markers. It does not check that the daemon ended, so make sure of it first.
 - `claimServiceLifecycleOwner`, `inspectDeviceEnrollmentClear`, `upgradeRuntime`, `checkSuggestedRuntimeVersion` and
   `checkProviderKey` have no replacement.
 - The SDK has no list of models and vendors: `MODEL_PROFILES`, `mergeModelProfile` and `MODEL_PROVIDER_VENDORS` are gone. The
