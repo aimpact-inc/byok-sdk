@@ -86,8 +86,8 @@ export interface BotMemory {
    * {@link MEMORY_PREVIEW_MAX_BYTES}. Absent when no note was asked for; a name `notes.files` does not list is refused.
    */
   readonly note?: { readonly name: string; readonly text: string | null };
-  /** When the Bot tidies its memory each night. `null` when the owner has not turned it on. */
-  readonly schedule: { readonly hour: number; readonly minute: number; readonly timeZone: string } | null;
+  /** When the Bot tidies its memory each night. While `on` is false, the time is the last one that the owner chose, or the usual one. */
+  readonly schedule: { readonly on: boolean; readonly hour: number; readonly minute: number; readonly tz: string };
   /**
    * What became of the last night. `null` before the first. `at` is ISO 8601. `report` is what the Bot said about it.
    * `reason` says why a night was left out.
