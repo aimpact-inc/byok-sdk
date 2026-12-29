@@ -69,7 +69,7 @@ export function runAppConformance(name: string, create: () => Promise<AppDatabas
       host = await open(...more);
     }
 
-    async function pair(tenant: TenantId, machine: Parameters<Stage['pair']>[1] = undefined): Promise<Device> {
+    async function pair(tenant: TenantId, machine: Parameters<Stage['pair']>[1] = undefined, isGreeting = true): Promise<Device> {
       const { code } = await host.app.createPairingCode(tenant, { productId: PRODUCT });
       const { publicKeyBase64Url } = await generateEd25519KeyPair();
       const response = await host.app.fetch(new Request('http://host.test/byok/pair', {
@@ -80,7 +80,7 @@ export function runAppConformance(name: string, create: () => Promise<AppDatabas
       expect(response.status).toBe(200);
       const { deviceId, accessToken } = await response.json() as { deviceId: string; accessToken: string };
       const device = new Device(tenant, installationId(deviceId), accessToken);
-      expect(await device.greet(host)).toEqual(['accepted']);
+      if (isGreeting) expect(await device.greet(host)).toEqual(['accepted']);
       return device;
     }
 

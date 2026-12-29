@@ -330,8 +330,11 @@ export class Runs {
    * device is too old.
    */
   giveHome(tenant: TenantId, installation: InstallationId, agent: AgentId, text: string, now: bigint): Promise<GivenHome> {
-    return giveHome(this.store, tenant, installation, agent, text, now, (request) =>
-      this.assertCapable(tenant, installation, requiredReceiverCapabilities('agent.home.projection', request)));
+    return giveHome(this.store, tenant, installation, agent, text, now, async (request) => {
+      // Before its first hello, nobody knows what the device can do.
+      if ((await this.#devices.get(tenant, installation))?.capabilities === undefined) return;
+      await this.assertCapable(tenant, installation, requiredReceiverCapabilities('agent.home.projection', request));
+    });
   }
 
   /** Records the answer of the device to {@link giveHome}. */
