@@ -44,6 +44,7 @@ export type { RateLimiterOptions } from './rate-limiter.js';
 export {
   JoinRefusedError,
   NEWEST_FIRST,
+  ObjectNotHereError,
   RunNotFoundError,
   RunRefusedError,
   RunStoreError,
@@ -60,6 +61,7 @@ export {
 } from './run-store.js';
 export type {
   Applied,
+  BlobHold,
   Commit,
   Delivery,
   Due,

@@ -19,6 +19,7 @@ import { createMutableClock } from '../clock.js';
 import { RUN_ATTEMPT_EXTENSION_AREA, runLaneKey } from '../run-store.js';
 import { describe, expect, it } from 'vitest';
 import { migrate } from '../migrate';
+import { PostgresObjectStore } from '../stores/core/objects';
 import { PostgresDeviceDirectory } from '../stores/devices';
 import { PostgresRunStore } from '../stores/runs';
 import {
@@ -37,7 +38,8 @@ if (POSTGRES_URL === undefined) {
   runRunStoreConformance('postgres', async () => {
     const scope = await createDataplaneScope();
     await migrate(scope.pool, DEPLOY_SQL);
-    const store = new PostgresRunStore(scope.pool);
+    const clock = createMutableClock();
+    const store = new PostgresRunStore(scope.pool, clock);
 
     const insertRun = async (tenant: TenantId, run: State['run'], requestBody?: string) => {
       const key = runQueueKey(run.submission);
@@ -69,7 +71,8 @@ if (POSTGRES_URL === undefined) {
 
     return {
       store,
-      devices: new PostgresDeviceDirectory(scope.pool, createMutableClock()),
+      devices: new PostgresDeviceDirectory(scope.pool, clock),
+      objects: new PostgresObjectStore(scope.pool, clock, { deleteObject: async () => { throw new Error('not used'); } }),
       async seedQueue(tenant: TenantId, key: QueueKey, queue: Queue) {
         const lane = runLaneKey(key.home);
         await scope.pool.query(
@@ -107,7 +110,7 @@ if (POSTGRES_URL === undefined) {
       const scope = await createDataplaneScope();
       try {
         await migrate(scope.pool, DEPLOY_SQL);
-        const store = new PostgresRunStore(scope.pool);
+        const store = new PostgresRunStore(scope.pool, createMutableClock());
         const tenant = tenantId('pg-fault-tenant');
         await new PostgresDeviceDirectory(scope.pool, createMutableClock()).register(tenant, {
           productId: 'fault',

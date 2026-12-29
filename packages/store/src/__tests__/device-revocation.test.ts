@@ -28,6 +28,7 @@ import { VERSION, createEnvelope, encodeEnvelope } from '@byok-sdk/wire';
 import { pairDeviceDigest } from '@byok-sdk/wire';
 import { migrate } from '../migrate';
 import { PostgresDeviceDirectory } from '../stores/devices';
+import { RevocationUnfinishedError } from '../stores/ports';
 import { PostgresTaskAttemptStore } from '../stores/task-attempts';
 import { PostgresTaskCancellationStore } from '../stores/task-cancellations';
 import { PostgresNonceStore } from '../stores/nonces';
@@ -247,6 +248,39 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres device revocation deletes the registra
         device_assertion_replay: 1,
       });
       await expect(plantedTask(scope.pool, TENANT_A, 'revoked-device')).resolves.toMatchObject({ status: 'offered' });
+    } finally {
+      await scope.dispose();
+    }
+  });
+
+  it('does not overwrite a revocation that begins while the same id registers again', async () => {
+    const scope = await createDataplaneScope(4);
+    try {
+      await migrate(scope.pool, DEPLOY_SQL);
+      const tenant = tenantId('tenant-revoke-race');
+      const devices = new PostgresDeviceDirectory(scope.pool, createMutableClock());
+      const registration = {
+        productId: 'p', deviceId: 'dev-race', deviceName: 'Race', devicePublicKey: 'k',
+        proofKeyId: 'proof-1', proofKeyEpoch: 1, expectedDeviceDigest: null,
+      };
+      await devices.register(tenant, registration);
+      const revoking = await scope.pool.connect();
+      try {
+        const { rows: [{ pid }] } = await revoking.query('SELECT pg_backend_pid() AS pid');
+        await revoking.query('BEGIN');
+        await revoking.query(
+          `UPDATE device SET revoked = true, revoked_cause = 'device_revoked' WHERE tenant_id = $1 AND device_id = $2`,
+          [tenant, registration.deviceId],
+        );
+        const again = devices.register(tenant, registration).catch((error: unknown) => error);
+        await expect.poll(async () => (await scope.pool.query(
+          'SELECT 1 FROM pg_stat_activity WHERE $1 = ANY (pg_blocking_pids(pid))', [pid],
+        )).rowCount).toBe(1);
+        await revoking.query('COMMIT');
+        expect(await again).toBeInstanceOf(RevocationUnfinishedError);
+      } finally {
+        revoking.release();
+      }
     } finally {
       await scope.dispose();
     }

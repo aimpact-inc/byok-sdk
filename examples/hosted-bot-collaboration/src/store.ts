@@ -1232,7 +1232,7 @@ export class HostedCollaborationStore {
     const metrics: PostgresExtensionRowMetrics = { rowsRead: 0, rowsWritten: 0, placesRead: 0, placesWritten: 0, checksRun: 0 };
     const scopedPool = createSchemaScopedPool(this.pool, this.schema);
     const rows = new PostgresExtensionRowStore(scopedPool, metrics);
-    const runs = new PostgresRunStore(scopedPool, { metrics });
+    const runs = new PostgresRunStore(scopedPool, { now: () => new Date() }, { metrics });
     const bot = new BotRowStore(rows, { runStore: runs, ...options });
     return { bot, rows, runs, metrics };
   }

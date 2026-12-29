@@ -596,6 +596,8 @@ CREATE TABLE object_reference (
   PRIMARY KEY (tenant_id, hash, ref_kind, ref_id)
 );
 
+CREATE INDEX object_reference_owner_idx ON object_reference (tenant_id, ref_kind, ref_id);
+
 CREATE TABLE storage_entitlement (
   tenant_id text NOT NULL PRIMARY KEY,
   version bigint NOT NULL,

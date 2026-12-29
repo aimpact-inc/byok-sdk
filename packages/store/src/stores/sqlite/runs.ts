@@ -23,7 +23,9 @@ import {
   type Due,
   type Mail,
   type News,
+  ObjectNotHereError,
   RUN_ATTEMPT_EXTENSION_AREA,
+  RUN_REFERENCE_KIND,
   type RowChange,
   type RunChange,
   type RunStore,
@@ -35,6 +37,7 @@ import {
   runLaneKey,
   validateRunCommit,
 } from '../../run-store.js';
+import type { Clock } from '../../stores.js';
 import { RunNews } from '../run-news.js';
 import type { DatabaseSync, SQLInputValue, StatementSync } from 'node:sqlite';
 import {
@@ -45,6 +48,7 @@ import {
   type ExtensionRowMetrics,
   type SqliteRowRunner,
 } from './extension-rows.js';
+import { pinValidatedReferenceInTransaction, releaseReferencesInTransaction } from './objects.js';
 
 function prepareBigInt(db: DatabaseSync, sql: string): StatementSync {
   const stmt = db.prepare(sql);
@@ -248,7 +252,7 @@ function readDueRunsFromDb(
 export class SqliteRunStore extends SqliteExtensionRowStore implements RunStore {
   readonly #news = new RunNews();
 
-  constructor(runner: SqliteRowRunner, options: { readonly metrics?: ExtensionRowMetrics } = {}) {
+  constructor(runner: SqliteRowRunner, private readonly clock: Clock, options: { readonly metrics?: ExtensionRowMetrics } = {}) {
     super(runner, options.metrics);
   }
 
@@ -326,6 +330,12 @@ export class SqliteRunStore extends SqliteExtensionRowStore implements RunStore 
       for (const row of commit.rows) {
         putRowInTx(db, tenant, row, this.metrics);
       }
+      const now = this.clock.now().toISOString();
+      for (const { run, ...object } of commit.holds ?? []) {
+        if (!pinValidatedReferenceInTransaction(db, tenant, { ...object, refKind: RUN_REFERENCE_KIND }, run, now)) {
+          throw new ObjectNotHereError(object.hash);
+        }
+      }
       if (commit.mail !== undefined) {
         deliverInTx(db, tenant, commit.mail.installation, { kind: 'row', ...commit.mail.mail });
       }
@@ -400,6 +410,7 @@ export class SqliteRunStore extends SqliteExtensionRowStore implements RunStore 
       db.prepare('DELETE FROM requests WHERE tenant_id = ? AND run = ?').run(tenant, id);
       const forgetMessages = db.prepare('DELETE FROM mailbox WHERE tenant_id = ? AND attempt = ?');
       for (const attempt of runAttemptIds(run)) forgetMessages.run(tenant, attempt);
+      releaseReferencesInTransaction(db, tenant, RUN_REFERENCE_KIND, id, this.clock.now().toISOString());
       for (const row of rows) {
         putRowInTx(db, tenant, row, this.metrics);
       }

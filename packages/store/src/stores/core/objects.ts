@@ -256,6 +256,28 @@ export async function pinValidatedReferenceInTransaction(
   return true;
 }
 
+/** Removes every reference of one owner inside the caller's transaction. */
+export async function releaseReferencesInTransaction(
+  client: PoolClient,
+  tenant: TenantId,
+  refKind: string,
+  refId: string,
+  now: string,
+): Promise<void> {
+  const held = await client.query<{ hash: ContentHash }>(
+    'SELECT hash FROM object_reference WHERE tenant_id = $1 AND ref_kind = $2 AND ref_id = $3 ORDER BY hash',
+    [tenant, refKind, refId],
+  );
+  for (const { hash } of held.rows) {
+    await lockManifestRow(client, tenant, hash);
+    await client.query(
+      'DELETE FROM object_reference WHERE tenant_id = $1 AND hash = $2 AND ref_kind = $3 AND ref_id = $4',
+      [tenant, hash, refKind, refId],
+    );
+    await recountReferences(client, tenant, hash, now);
+  }
+}
+
 export class PostgresObjectStore implements ObjectStore {
   readonly #pool: Pool;
   readonly #clock: Clock;

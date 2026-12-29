@@ -15,6 +15,7 @@ import {
   type State,
   type TenantId,
   attemptId,
+  contentHash,
   installationId,
   runId,
   runQueueKey,
@@ -22,9 +23,11 @@ import {
 } from '@byok-sdk/kernel';
 import { reportRun, runAttemptId } from '@byok-sdk/kernel/internal';
 import {
+  type CoreStores,
   type Delivery,
   type DeviceDirectory,
   JoinRefusedError,
+  ObjectNotHereError,
   RevocationUnfinishedError,
   RunNotFoundError,
   RunRefusedError,
@@ -47,6 +50,8 @@ export interface RunStoreConformanceHandle {
   readonly store: RunStore;
   /** The device directory of the same database. */
   readonly devices: DeviceDirectory;
+  /** The object manifest of the same database. */
+  readonly objects: CoreStores['objects'];
   /** Seeds one `run.json` state row (`queue`, `run`, optional `next`, optional `attempt`, request body) into `tenant`. */
   seedState(tenant: TenantId, state: State, requestBody?: string): Promise<void>;
   /** Seeds a non-empty `queue` for a `run.json` submission case in `tenant`. */
@@ -575,6 +580,40 @@ export function runRunStoreConformance(
       ).rejects.toBeInstanceOf(StoreNotRegisteredError);
       expect(await handle.store.loadRow(tenant, 'homes', 'h')).toBeNull();
       expect(await handle.store.lastSeq(tenant, installation)).toBe(0);
+    });
+
+    it('holds an object from the commit that names it until the run is forgotten', async () => {
+      const tenant = tenantId('run-holds');
+      const installation = installationId('installation-holds');
+      await register(tenant, installation);
+      const hash = contentHash(`sha256:${'a'.repeat(64)}`);
+      const submit = (id: string, byteSize = 3n) => {
+        const submission = { ...table.submission, installation, id: runId(id) };
+        return submitRunStep(handle.store, tenant, submission, 'request', 100n, {
+          join: () => ({ holds: [{ run: submission.id, hash, byteSize, contentType: 'text/plain' }] }),
+        });
+      };
+      const references = async () => (await handle.objects.get(tenant, hash))?.refCount;
+
+      await expect(submit('held-early')).rejects.toBeInstanceOf(ObjectNotHereError);
+      await handle.objects.putManifest(tenant, { hash, byteSize: 3n });
+      await expect(submit('held-early')).rejects.toBeInstanceOf(ObjectNotHereError);
+      await handle.objects.commit(tenant, { hash, observedByteSize: 3n });
+      await expect(submit('held-early', 4n)).rejects.toBeInstanceOf(ObjectNotHereError);
+      expect(await handle.store.loadRun(tenant, runId('held-early'))).toBeNull();
+      expect(await handle.store.lastSeq(tenant, installation)).toBe(0);
+
+      expect(await submit('held-1')).toBe('committed');
+      expect(await submit('held-2')).toBe('committed');
+      expect(await references()).toBe(2);
+      for (const id of ['held-2', 'held-1']) {
+        await executeRunStep(handle.store, tenant, runId(id), { type: 'retire', cause: 'device_revoked' }, 200n);
+      }
+      expect(await references()).toBe(2);
+      expect(await forgetRunStep(handle.store, tenant, runId('held-1'), 604_800_000n, 604_800_200n)).toBe(true);
+      expect(await references()).toBe(1);
+      expect(await forgetRunStep(handle.store, tenant, runId('held-2'), 604_800_000n, 604_800_200n)).toBe(true);
+      expect(await references()).toBe(0);
     });
 
     it('writes nothing when a join refuses the step', async () => {

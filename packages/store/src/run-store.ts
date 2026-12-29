@@ -11,6 +11,7 @@ import type {
   Attempt,
   AttemptId,
   Change,
+  ContentHash,
   Home,
   InstallationId,
   Message,
@@ -108,6 +109,17 @@ export interface RowMail {
   readonly attempt?: AttemptId;
 }
 
+/** A committed object that a run needs until {@link RunStore.forgetRun}, such as sealed content outside its request. */
+export interface BlobHold {
+  readonly run: RunId;
+  readonly hash: ContentHash;
+  readonly byteSize: bigint;
+  readonly contentType: string;
+}
+
+/** Who the references of {@link BlobHold} belong to in `object_reference`. */
+export const RUN_REFERENCE_KIND = 'run';
+
 /** A stored message. The sequence numbers of one installation start at 1 and grow by 1. */
 export interface Delivery {
   readonly seq: number;
@@ -129,12 +141,14 @@ export interface News {
 /**
  * Everything written in ONE durable transaction: run changes in order,
  * read-only row revision checks, row upserts + place index replacements,
- * and a message beside those of the runs.
+ * holds on objects, and a message beside those of the runs. It fails with
+ * {@link ObjectNotHereError} when an object to hold is not committed.
  */
 export interface Commit {
   readonly runs: readonly RunChange[];
   readonly checks: readonly RowCheck[];
   readonly rows: readonly RowChange[];
+  readonly holds?: readonly BlobHold[];
   readonly mail?: { readonly installation: InstallationId; readonly mail: RowMail };
 }
 
@@ -170,6 +184,7 @@ export type RunStoreErrorCode =
   | 'run_not_found'
   | 'run_id_reused'
   | 'run_refused'
+  | 'object_not_here'
   | 'join_refused';
 
 export class RunStoreError extends Error {
@@ -218,6 +233,14 @@ export class RunRefusedError extends RunStoreError {
   constructor(readonly refusal: Refusal) {
     super('run_refused', `Run step refused: ${refusal}`);
     this.name = 'RunRefusedError';
+  }
+}
+
+/** Another commit may have removed the object, or it was never committed with this size. */
+export class ObjectNotHereError extends RunStoreError {
+  constructor(hash: ContentHash) {
+    super('object_not_here', `Object ${hash} is not committed in this tenant with the given size`);
+    this.name = 'ObjectNotHereError';
   }
 }
 
@@ -276,6 +299,7 @@ export function validateRunCommit(commit: Commit): void {
       }
     }
   }
+  for (const hold of commit.holds ?? []) assertNoNulText(hold.contentType, 'hold.contentType');
   if (commit.mail !== undefined) {
     assertNoNulText(commit.mail.installation, 'mail.installation');
     assertNoNulText(commit.mail.mail.area, 'mail.area');
@@ -345,7 +369,7 @@ export interface RunStore extends ExtensionRowStore {
   commit(tenant: TenantId, commit: Commit): Promise<void>;
   due(now: bigint, options?: { readonly after?: Due; readonly limit?: number }): Promise<readonly Due[]>;
   ended(until: bigint, options?: { readonly after?: Due; readonly limit?: number }): Promise<readonly Due[]>;
-  /** Stores a run that has let go of its content, and removes its request and every message about its attempts. */
+  /** Stores a run that has let go of its content, and removes its request, its holds and every message about its attempts. */
   forgetRun(tenant: TenantId, run: Run, rows?: readonly RowChange[]): Promise<void>;
   nextWake(): Promise<bigint | null>;
   /** A run that has not ended. One that holds a queue comes last, so that ending them in this order starts nothing. */
@@ -371,10 +395,11 @@ export type Step =
   | { readonly kind: 'execute'; readonly runId: RunId; readonly command: Command }
   | { readonly kind: 'report'; readonly attemptId: AttemptId; readonly command: AttemptCommand };
 
-/** Additional extension rows, checks, and chained run submissions joined to a run step commit. */
+/** Additional extension rows, checks, holds, and chained run submissions joined to a run step commit. */
 export interface Joined {
   readonly checks?: readonly RowCheck[];
   readonly rows?: readonly RowChange[];
+  readonly holds?: readonly BlobHold[];
   readonly submissions?: readonly { readonly submission: Submission; readonly request: string }[];
 }
 
@@ -539,6 +564,7 @@ export async function applyRunStep(
       runs,
       checks: joined?.checks ?? [],
       rows: joined?.rows ?? [],
+      holds: joined?.holds ?? [],
     };
     try {
       await store.commit(tenant, commit);

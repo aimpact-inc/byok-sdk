@@ -24,9 +24,11 @@ import { describe, expect, it } from 'vitest';
 import { HostLedger } from '@byok-sdk/host/node';
 import { createSqliteEmbeddedStores, openSqliteCoordinatorForCheck, SqliteRunStore } from '../index';
 import { SqliteDeviceDirectory } from '../device-directory';
+import { SqliteObjectStore } from '../objects';
 import { ProcessLocalInboundDedupStore } from '../../process-local/dedup';
 import { ProcessLocalNonceStore } from '../../process-local/nonces';
 import { ProcessLocalPresenceStore } from '../../process-local/presence';
+import { ProcessLocalStorageLedger } from '../../process-local/storage-ledger';
 import { isSqliteAvailable } from '../../../sqlite-support';
 
 const describeSqlite = (isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1') ? describe : describe.skip;
@@ -65,7 +67,8 @@ describeSqlite('SQLite RunStore', () => {
       });
 
     return {
-      store: new SqliteRunStore(coordinator),
+      store: new SqliteRunStore(coordinator, clock),
+      objects: new SqliteObjectStore(coordinator, clock, new ProcessLocalStorageLedger(clock)),
       devices: new SqliteDeviceDirectory(coordinator, clock, {
         presence: new ProcessLocalPresenceStore(clock),
         nonces: new ProcessLocalNonceStore(clock, createWebCrypto()),
@@ -125,7 +128,7 @@ describeSqlite('SQLite RunStore', () => {
     });
     await stores.close();
     const coordinator = openSqliteCoordinatorForCheck(path);
-    const store = new SqliteRunStore(coordinator);
+    const store = new SqliteRunStore(coordinator, createMutableClock());
     const submission: Submission = {
       id: runId('run-atomic-1'),
       installation: installationId('dev-1'),
@@ -250,7 +253,7 @@ describeSqlite('SQLite RunStore', () => {
       await coordinator.close();
       const reopened = openSqliteCoordinatorForCheck(path);
       try {
-        expect(await new SqliteRunStore(reopened).deliveries(tenant, submission.installation, 0, 100)).toEqual([
+        expect(await new SqliteRunStore(reopened, createMutableClock()).deliveries(tenant, submission.installation, 0, 100)).toEqual([
           { seq: 1, mail: { kind: 'attempt', message: { type: 'offer', attempt: 'run-atomic-1.1', agent: 'agent-1' } } },
           { seq: 2, mail: { kind: 'row', area: 'bot.thread', key: 'th-1', version: 'v1' } },
         ]);

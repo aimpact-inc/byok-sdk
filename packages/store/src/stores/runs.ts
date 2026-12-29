@@ -29,7 +29,9 @@ import {
   type Due,
   type Mail,
   type News,
+  ObjectNotHereError,
   RUN_ATTEMPT_EXTENSION_AREA,
+  RUN_REFERENCE_KIND,
   type RowChange,
   type RunChange,
   type RunStore,
@@ -43,6 +45,8 @@ import {
 } from '../run-store.js';
 import type { PoolClient } from 'pg';
 import type { ByokPool } from '../pool.js';
+import type { Clock } from '../stores.js';
+import { pinValidatedReferenceInTransaction, releaseReferencesInTransaction } from './core/objects.js';
 import {
   loadExtensionRow,
   PostgresExtensionRowStore,
@@ -209,7 +213,7 @@ async function deliverInTx(
 export class PostgresRunStore extends PostgresExtensionRowStore implements RunStore {
   readonly #news = new RunNews();
 
-  constructor(pool: ByokPool, options: { readonly metrics?: PostgresExtensionRowMetrics } = {}) {
+  constructor(pool: ByokPool, private readonly clock: Clock, options: { readonly metrics?: PostgresExtensionRowMetrics } = {}) {
     super(pool, options.metrics);
   }
 
@@ -345,6 +349,15 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
         this.metrics,
       );
 
+      const now = this.clock.now().toISOString();
+      const holds = [...commit.holds ?? []].sort((a, b) => (a.hash < b.hash ? -1 : a.hash > b.hash ? 1 : 0));
+      for (const { run, ...object } of holds) {
+        const isHeld = await pinValidatedReferenceInTransaction(
+          client, tenant, { ...object, refKind: RUN_REFERENCE_KIND }, run, now,
+        );
+        if (!isHeld) throw new ObjectNotHereError(object.hash);
+      }
+
       // One installation after the other in the same order, because each takes the lock of a stream.
       const messages = commit.runs.flatMap((write) => write.change.messages.map((message) => ({
         installation: write.key.installation, mail: { kind: 'attempt', message } as Mail,
@@ -468,6 +481,7 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
         'DELETE FROM mailbox WHERE tenant_id = $1 AND attempt = ANY($2::text[])',
         [tenant, runAttemptIds(run)],
       );
+      await releaseReferencesInTransaction(client, tenant, RUN_REFERENCE_KIND, id, this.clock.now().toISOString());
       if (rows.length > 0) {
         await putExtensionRowsInTx(client, tenant, [], rows, this.metrics);
       }

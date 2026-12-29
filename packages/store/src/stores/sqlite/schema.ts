@@ -95,6 +95,7 @@ CREATE TABLE IF NOT EXISTS object_reference (
   PRIMARY KEY (tenant_id, hash, ref_kind, ref_id),
   FOREIGN KEY (tenant_id, hash) REFERENCES object_manifest(tenant_id, hash) ON DELETE CASCADE
 );
+CREATE INDEX IF NOT EXISTS object_reference_owner_idx ON object_reference (tenant_id, ref_kind, ref_id);
 `;
 
 /**

@@ -176,7 +176,7 @@ export function createSqliteEmbeddedStores(
       deleteAgentMessageDraft: (tenant, taskId) => deleteAgentMessageDraft(agentMessageDraft, tenant, taskId),
     }),
   };
-  const runs = new SqliteRunStore(coordinator);
+  const runs = new SqliteRunStore(coordinator, dependencies.clock);
   return {
     core,
     cloud,

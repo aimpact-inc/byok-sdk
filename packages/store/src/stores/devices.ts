@@ -294,7 +294,8 @@ export async function registerDeviceOnClient(
   // When registering with a machine fence and we did not lock `input.deviceId`
   // as the authorized current incumbent, refuse to overwrite an unobserved
   // active row on the same `(product_id, machine_id)` via `ON CONFLICT DO UPDATE`;
-  // returning 0 rows triggers a clean rollback + fence retry.
+  // returning 0 rows triggers a clean rollback + fence retry. The same holds for a row whose
+  // revocation began after the read above; the retry then reports it.
   const guardSameMachineActive = input.machineId !== undefined && lockedCurrentId !== input.deviceId;
   const result = await client.query<DeviceRow>(
     `INSERT INTO device (
@@ -311,8 +312,8 @@ export async function registerDeviceOnClient(
            revoked = false,
            machine_id = EXCLUDED.machine_id,
            capabilities = NULL, harnesses = NULL
-     ${guardSameMachineActive
-       ? 'WHERE device.product_id IS DISTINCT FROM EXCLUDED.product_id OR device.machine_id IS DISTINCT FROM EXCLUDED.machine_id'
+     WHERE NOT device.revoked${guardSameMachineActive
+       ? ' AND (device.product_id IS DISTINCT FROM EXCLUDED.product_id OR device.machine_id IS DISTINCT FROM EXCLUDED.machine_id)'
        : ''}
      RETURNING ${SELECT_COLUMNS}`,
     [
