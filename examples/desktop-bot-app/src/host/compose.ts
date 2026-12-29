@@ -99,7 +99,7 @@ import { localTool, remoteSecrets, ToolConnections } from './tools/connections.t
 import { catalogRuntimePath, catalogToolsRoot } from './tools/dependency-plan.ts';
 import { lateTaskFileSink, observeAdapterFiles } from './channels/touched-files.ts';
 import { HostStore, hostStoreRefusal, StoreFormatError } from './store/store.ts';
-import { lateWatchRoute, WATCH_LIST_TOOL, WATCH_TOOLSET_AUDIENCE, WATCH_TOOLSET_ID, watchToolset, type WatchServerCommand } from './watch/protocol.ts';
+import { lateWatchRoute, WATCH_LIST_TOOL, WATCH_TOOLSET_AUDIENCE, WATCH_TOOLSET_ID, watchToolset, type WatchServerCommand } from './bots/watch-tool.ts';
 
 /** How many runs this computer takes at once. */
 const DEVICE_LIMIT = 16;

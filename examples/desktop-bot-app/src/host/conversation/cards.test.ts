@@ -251,9 +251,9 @@ describe('create_bot', () => {
   it('says why no Bot was made, and calls it unclear when the Bot is saved but the rest failed', async () => {
     const draft = { ...RESEARCHER, tools: ['product-read'], skills: [] };
     const refusing = creator([], {
-      toolsets: { exclusive: async run => run(), botToolsetIds: () => [], checkBotToolsets: () => ({ ok: false, code: 'mcp_toolset_not_found', message: 'product-read is gone' }) as never },
+      toolsets: { exclusive: async run => run(), botToolsetIds: () => [], checkBotToolsets: () => ({ ok: false, code: 'mcp_toolset_server_name_collision', message: 'two tools have one name' }) },
     });
-    expect(await refusing.run('call-1', draft)).toEqual({ kind: 'not_done', why: 'mcp_toolset_not_found: product-read is gone' });
+    expect(await refusing.run('call-1', draft)).toEqual({ kind: 'not_done', why: 'mcp_toolset_server_name_collision: two tools have one name' });
 
     const bots: { readonly id: string }[] = [];
     const half = creator(bots, { roster: { save: async profile => { bots.push(profile); }, setMode: async () => { throw new Error('the Host is busy'); } } });

@@ -587,7 +587,7 @@ describe('PluginsService', () => {
     // Person unticks `docs` on bot-drop.
     await f.live.saveBot({ profile: { id: 'bot-drop', name: 'Drop', role: 'H', persona: 'Hi', model: 'full' }, toolsets: ['api'] });
 
-    // Update with new URLs: old grant and key are gone, both stored Bot lists stay unchanged, K8 filter hides moved servers.
+    // Update with new URLs: old grant and key are gone, both stored Bot lists stay unchanged, and a turn does not get the moved servers.
     const v2 = await writePluginFolder(f.root, 'v2', {
       name: 'acme', version: '2.0.0', servers: { docs: { url: NEW_OAUTH }, api: { url: NEW_TOKEN } },
     });
@@ -618,7 +618,7 @@ describe('PluginsService', () => {
       id: 'mine', config: { mcpServers: { mine: { command: path.join(f.root, 'my-tool-2') } } }, expectedRevision: own.registry.revision,
     })).ok).toBe(true);
 
-    // Reconnect `docs`: syncBots pushes K8 roster; only bot-keep gets `docs` in store and in K8's filter.
+    // Reconnect `docs`: syncBots tells the Bots; only bot-keep gets `docs`, in the store and in its turns.
     const d2 = ((await f.live.pluginHandlers['plugins.prepareServer']({ name: 'acme', server: 'docs' })) as { ok: true; connection: { key: string; revision: string } }).connection;
     expect(await f.live.toolHandlers['tools.connect']({ key: d2.key, revision: d2.revision })).toEqual({ ok: true, id: 'docs' });
     expect(f.store.bots().find(b => b.id === 'bot-keep')?.toolsets).toEqual(['api', 'docs']);

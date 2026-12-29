@@ -249,7 +249,7 @@ export interface WatchPlugin {
   bind(port: WatchPort): Promise<void>;
   /** For the registry. The deps are only those that every group has. */
   readonly actions: ActionGroupFactory<object>;
-  /** Answers the tool that lists the watches of a Bot. `lateWatchRoute()` of `watch/protocol.ts` binds it. */
+  /** Answers the tool that lists the watches of a Bot. `lateWatchRoute()` of `bots/watch-tool.ts` binds it. */
   listHandler(callers: TaskCallers): (request: Request) => Promise<Response>;
   connected(): boolean;
   /** A watch started this turn. */

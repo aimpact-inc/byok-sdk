@@ -57,7 +57,7 @@ import { WATCH_SOURCE_SECRETS } from '../watch/sources.ts';
 import { embeddedWatchTemplate } from '../watch/template-embed.ts';
 import { runWatchMcpServer } from './watch/mcp-server.ts';
 import { createWatchPlugin } from './watch/plugin.ts';
-import { WATCH_MCP_COMMAND } from './watch/protocol.ts';
+import { WATCH_MCP_COMMAND } from './bots/watch-tool.ts';
 
 /**
  * Composes the Host after main's hello and pushes its state on every change,

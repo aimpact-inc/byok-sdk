@@ -1,9 +1,10 @@
 /** What the owner sees and does, over real files. The test plays the window and the device. */
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { type ThreadId, botId, threadId } from '@byok-sdk/bot-collaboration/next';
 import { asksOf } from '@byok-sdk/bot-collaboration/next/rules';
+import { MOST_RESIDENT_BYTES } from '@byok-sdk/wire';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BotsStage, greeting } from '../../test/bots-stage.test-support.ts';
 import { testCaller } from '../../test/report-store.test-support.ts';
@@ -39,13 +40,13 @@ afterEach(async () => {
   await rm(homes, { recursive: true, force: true });
 });
 
-function open(): void {
+function open(more: Partial<ConstructorParameters<typeof ConversationService>[0]> = {}): void {
   const { host, store, bots: { roster, product, actions } } = stage;
   service = new ConversationService({
     host, store, roster, product, board: stage.board(), groups: actions.groups, genui: DEFAULT_GENUI_RUNTIME, isWatchHit: () => false, onDraft: () => {}, changed: () => {},
     brand: { roles: [] }, providers: () => [], agentHomes: homes, checkToolsets: () => undefined, newBotDefaults: () => ({ toolsets: [], skills: [] }),
     models: () => [{ id: 'claude', label: 'Claude Code', runtime: 'claude', keyProfile: false, mcpToolsets: true, skills: true, resources: true }],
-    hasResources: () => false, archived: async () => {}, deviceName: 'mac', topicNeedsYou: async () => [],
+    hasResources: () => false, archived: async () => {}, deviceName: 'mac', topicNeedsYou: async () => [], ...more,
   });
 }
 
@@ -95,6 +96,12 @@ describe('a chat', () => {
     const other = await send('Again');
     expect(await service.cancel({ turnId: other.turnId })).toEqual({ turnId: other.turnId, result: 'cancelled' });
     expect((await rows()).at(-1)).toMatchObject({ kind: 'ended', end: { conclusion: 'cancelled' } });
+
+    const hidden = await send('Work behind the scenes');
+    const reason = 'pi_background_unavailable: Pi cannot do this here';
+    await stage.running(MAIN);
+    await stage.fail(MAIN, { class: 'process_failed' }, reason);
+    expect((await rows()).at(-1)).toMatchObject({ kind: 'ended', end: { turnId: hidden.turnId, conclusion: 'failed', reason, backgroundUnavailable: true } });
   });
 
   it('shows a question with its answer, of the owner or of the time', async () => {
@@ -214,6 +221,69 @@ describe('a thread', () => {
 });
 
 describe('a new Bot', () => {
+  const WRITER = { id: BOT, name: 'Writer', role: 'Writes', persona: 'Be short.', model: 'claude' };
+  const save = (more: object, checkSkills: Parameters<ConversationService['saveBot']>[1] = () => undefined) => service.saveBot({ ...WRITER, ...more }, checkSkills);
+
+  it('is saved only when all of it has the right form', async () => {
+    open({ brand: { roles: [{ id: 'editor' }] } });
+    const before = stage.store.bots();
+    const seventeen = Array.from({ length: 17 }, (_, index) => `tool-${index}`);
+    for (const wrong of [
+      { id: 'new' }, { id: 'new', autonomy: 'manual' }, { persona: 5 }, { toolsets: seventeen, toolsetsRevision: '1' }, { toolsets: ['a'] },
+      { skills: ['review', 'review'], skillsRevision: '1' }, { skills: [] }, { preset: '' }, { preset: 'nobody' }, { preset: 42 }, { preset: 'editor\uD800' },
+    ]) await expect(save(wrong), JSON.stringify(wrong)).rejects.toMatchObject({ code: 'invalid_params' });
+    await expect(save({ model: 'gone' })).rejects.toThrow('Unavailable model: gone');
+    await expect(save({ id: 'new', autonomy: 'auto', model: 'gone' })).rejects.toThrow('Unavailable model: gone');
+    expect(stage.store.bots()).toEqual(before);
+
+    expect(await save({ id: 'new', persona: '', autonomy: 'observe', toolsets: seventeen.slice(1), toolsetsRevision: '1' })).toBeNull();
+    expect(stage.store.bot('new')).toMatchObject({ persona: '', toolsets: seventeen.slice(1).sort() });
+  });
+
+  it('keeps the role that it was made from when the owner edits it, also when the app does not offer that role any more', async () => {
+    open({ brand: { roles: [{ id: 'editor' }] } });
+    await save({ id: 'new', autonomy: 'observe', preset: 'editor' });
+    open({ brand: { roles: [] } });
+    expect(await save({ id: 'new', name: 'Lead' })).toBeNull();
+    expect(await railOf('new')).toMatchObject({ name: 'Lead', preset: 'editor' });
+    expect((await railOf())?.preset).toBeUndefined();
+  });
+
+  it('can be edited while its model is gone', async () => {
+    open({ models: () => [] });
+    expect(await save({ name: 'Lead' })).toBeNull();
+    expect(await railOf()).toMatchObject({ name: 'Lead' });
+  });
+
+  it('gets only a model that can use its tools, its skills and its folders', async () => {
+    const plain = { id: 'claude', label: 'Claude Code', runtime: 'claude', keyProfile: false, mcpToolsets: false, skills: false, resources: false };
+    open({ models: () => [plain], hasResources: () => true });
+    expect(await save({ toolsets: ['docs'], toolsetsRevision: '1' })).toMatchObject({ ok: false, code: 'mcp_toolset_model_unsupported' });
+    expect(await save({ skills: ['review'], skillsRevision: '1' })).toMatchObject({ ok: false, code: 'skill_model_unsupported' });
+    expect(await save({})).toMatchObject({ ok: false, code: 'resource_model_unsupported' });
+    open();
+    const unknown = { ok: false, code: 'skill_not_verified', ids: ['review'], message: 'review is not verified' } as const;
+    expect(await save({ skills: ['review'], skillsRevision: '1' }, () => unknown)).toEqual(unknown);
+  });
+
+  it('shows the files of its memory, and no other file', async () => {
+    await expect(service.memory({ botId: 'nobody' })).rejects.toThrow('Unknown Bot nobody');
+    expect(await service.memory({ botId: BOT })).toMatchObject({ resident: null, notes: null, lastDream: null });
+    await expect(service.memoryFile({ botId: BOT })).rejects.toMatchObject({ code: 'method_failed' });
+    const home = path.join(homes, BOT);
+    await mkdir(path.join(home, 'notes', 'people'), { recursive: true });
+    await writeFile(path.join(home, 'MEMORY.md'), 'm'.repeat(100));
+    await writeFile(path.join(home, 'notes', 'people', 'ada.md'), 'a'.repeat(20));
+    expect(await service.memory({ botId: BOT })).toMatchObject({
+      resident: { byteCount: 100, overLimit: false, text: 'm'.repeat(100) }, notes: { count: 1, bytes: 20, files: [{ name: 'people/ada.md', bytes: 20 }] },
+    });
+    expect((await service.memory({ botId: BOT, note: 'people/ada.md' })).note).toEqual({ name: 'people/ada.md', text: 'a'.repeat(20) });
+    for (const note of ['../MEMORY.md', 'missing.md']) await expect(service.memory({ botId: BOT, note })).rejects.toMatchObject({ code: 'invalid_params' });
+    expect(await service.memoryFile({ botId: BOT })).toEqual({ path: path.join(home, 'MEMORY.md') });
+    await writeFile(path.join(home, 'MEMORY.md'), 'm'.repeat(MOST_RESIDENT_BYTES + 1));
+    expect((await service.memory({ botId: BOT })).resident).toMatchObject({ byteCount: MOST_RESIDENT_BYTES + 1, overLimit: true });
+  });
+
   it('can have its nights as soon as it is saved, and keeps their time while they are off', async () => {
     const save = { id: 'new', name: 'New', role: 'Reads', persona: '', model: 'claude', autonomy: 'observe' };
     await service.saveBot(save, () => undefined);

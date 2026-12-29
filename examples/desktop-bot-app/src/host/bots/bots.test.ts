@@ -5,6 +5,7 @@ import { attemptId } from '@byok-sdk/kernel';
 import { type ThreadId, botId, threadId, turnId } from '@byok-sdk/bot-collaboration/next';
 import { DEFAULT_LIMITS, asksOf } from '@byok-sdk/bot-collaboration/next/rules';
 import { BotsStage, greeting } from '../../test/bots-stage.test-support.ts';
+import { modelCatalog } from '../conversation/catalog.ts';
 import type { ProviderConfiguration } from '../settings/types.ts';
 import { DesktopActions, checkExtension } from './action-registry.ts';
 import { type EndedTurn, OWNER, mainThread, topicThread } from './contract.ts';
@@ -316,6 +317,15 @@ describe('the model of another thread', () => {
 });
 
 describe('the settings of the models', () => {
+  it('offer the usual model of each runtime in the order of the brand, and then what the brand does not name', () => {
+    const [claude, codex, agy] = stage.settings.models;
+    const keyOnly = { descriptor: { ...claude!.descriptor, id: 'key-only', selectionModes: ['byok-profile' as const] } };
+    const labels = { codex: { label: 'Codex' }, claude: { label: 'Claude Code' } };
+    const { choices } = modelCatalog(labels, [agy!, keyOnly, claude!, codex!], []);
+    expect(choices.map(({ id, label }) => [id, label])).toEqual([['codex', 'Codex'], ['claude', 'Claude Code'], ['agy', 'agy']]);
+    expect(() => modelCatalog(labels, [keyOnly], [])).toThrow('No runtime of this app can run its usual model');
+  });
+
   beforeEach(() => stage.bot());
 
   it('refuse a model that is gone, that cannot lead or that somebody else pays for', async () => {
@@ -421,6 +431,11 @@ describe('an action that a Bot can propose', () => {
     for (const [id, name] of [['acme', 'other/greet'], ['acme', 'acme/Greet'], ['acme', 'acme'], ['rule', 'rule/greet'], ['host-tools', 'host-tools/greet']] as const) {
       expect(() => checkExtension(id, groupOf([name]))).toThrow();
     }
+    // The owner decides about an action of a product each time.
+    const { actions: [greet] } = groupOf(['acme/greet']);
+    if (greet === undefined) throw new Error('The group has no action');
+    const always = { ...greet, definition: { ...greet.definition, repeatable: true } };
+    expect(() => checkExtension('acme', { actions: [always] })).toThrow('repeatable');
   });
 });
 

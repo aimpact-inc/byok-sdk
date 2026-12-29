@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { promisify } from 'node:util';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
 import { botId, cardId, personId, threadId, turnId } from '@byok-sdk/bot-collaboration/next';
 import { type Card, DIRECT_OWNER } from '@byok-sdk/bot-collaboration/next/rules';
@@ -32,7 +32,7 @@ import { mainThread, type TaskCallers, type WatchPort } from '../bots/contract.t
 import { watchBindingFile, watchBindingStore, type ConnectedBinding } from './binding.ts';
 import type { AskCustody } from './custody-process.ts';
 import { createWatchDomain } from './domain.ts';
-import { lateWatchRoute, WATCH_LIST_ROUTE } from './protocol.ts';
+import { lateWatchRoute, WATCH_LIST_ROUTE } from '../bots/watch-tool.ts';
 import { CLOUDFLARE_PUT_SECRET, WatchService, WORKER_READY_POLL_MS, WORKER_READY_TIMEOUT_MS, WRITE_ARRIVES_MS } from './service.ts';
 import type { CloudflareLoginEvent } from './types.ts';
 
@@ -3249,3 +3249,19 @@ describe.runIf(process.env.CI === 'true')('real pinned cf deploy --prebuilt --dr
     }
   });
 });
+
+it('can be left out: the rest of the Host needs nothing of the watches, types included', async () => {
+  const app = path.resolve(import.meta.dirname, '../../..');
+  const modules = path.resolve(app, '../../node_modules');
+  const root = await mkdtemp(path.join(os.tmpdir(), 'desktop-no-watch-'));
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
+  const project = path.join(root, 'tsconfig.json');
+  await writeFile(project, JSON.stringify({
+    extends: path.join(app, 'tsconfig.json'), compilerOptions: { typeRoots: [path.join(modules, '@types')] },
+    include: [], files: [path.join(app, 'src/host/compose.ts')],
+  }));
+  const { stdout } = await promisify(execFile)(process.execPath, [path.join(modules, 'typescript/bin/tsc'), '-p', project, '--listFilesOnly'], { maxBuffer: 16 * 1024 * 1024 });
+  const files = stdout.trim().split(/\r?\n/u);
+  expect(files.some(file => file.endsWith('src/host/compose.ts'))).toBe(true);
+  expect(files.filter(file => /src\/(?:host\/)?watch\/|watch-worker/u.test(file))).toEqual([]);
+}, 60_000);

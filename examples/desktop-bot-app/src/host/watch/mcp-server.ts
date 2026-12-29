@@ -1,6 +1,6 @@
 import { requestTaskAssertion } from '@byok-sdk/device';
 import { type McpServerToolCall, McpServerToolError, serveMcpOverStdio } from '@byok-sdk/device/mcp-server';
-import { WATCH_LIST_ROUTE, WATCH_LIST_TOOL, WATCH_TOOLSET_AUDIENCE, WATCH_TOOLSET_ID, type WatchListOutcome } from './protocol.ts';
+import { WATCH_LIST_ROUTE, WATCH_LIST_TOOL, WATCH_TOOLSET_AUDIENCE, WATCH_TOOLSET_ID, type WatchListOutcome } from '../bots/watch-tool.ts';
 
 // The model reads these texts, so they never hold an assertion, a path or an argument.
 const unauthorized = () => new McpServerToolError(-32001, 'This task is not authorized to list watches');

@@ -4,13 +4,13 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BridgeError } from '../../bridge/protocol.ts';
 import { HostStore, StoreConflictError } from '../store/store.ts';
-import { TOPIC_BUDGET_UNIT, budgetParams, rootTokenLimit, topicBudgetExhausted, topicBudgetNeedsYou, topicBudgetView } from './budget.ts';
+import { TOPIC_BUDGET_UNIT, budgetParams, topicBudgetExhausted, topicBudgetNeedsYou, topicBudgetView } from './budget.ts';
 import { channelProfile } from './view.ts';
 
 const WRITER = { id: 'writer', name: 'Writer', role: 'Writes drafts', persona: 'Short answers.', model: 'default' };
 
 describe('the budget of a topic', () => {
-  it('validates topic.setBudget params and computes 80% / 100% thresholds and per-root caps', () => {
+  it('validates topic.setBudget params and computes 80% / 100% thresholds', () => {
     expect(budgetParams({ topicId: 'topic-1', budget: 1000 })).toEqual({ topicId: 'topic-1', budget: 1000 });
     expect(budgetParams({ topicId: 'topic-1', budget: null })).toEqual({ topicId: 'topic-1', budget: null });
     for (const bad of [
@@ -36,11 +36,6 @@ describe('the budget of a topic', () => {
     expect(topicBudgetExhausted(999, 1000)).toBe(false);
     expect(topicBudgetExhausted(1000, 1000)).toBe(true);
     expect(topicBudgetExhausted(1200, 1000)).toBe(true);
-
-    expect(rootTokenLimit(null, 800, 500)).toBeNull();
-    expect(rootTokenLimit(1000, 800, 500)).toBe(700);
-    expect(rootTokenLimit(1000, 1050, 500)).toBe(450);
-    expect(rootTokenLimit(1000, 1600, 500)).toBe(0);
 
     expect(topicBudgetView({ budget: null }, 500)).toBeNull();
     expect(topicBudgetView({ budget: 1000 }, 500)).toEqual({ limit: 1000, spent: 500, unit: TOPIC_BUDGET_UNIT });
