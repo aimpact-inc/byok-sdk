@@ -51,6 +51,7 @@ interface Request {
   readonly messageContext?: AgentMessageServerContext;
 }
 
+/** Reads what `RunStore.loadRequest` gives: the offer of every attempt of the run. A follower can do so within its step. */
 export function readRequest(request: string): Request {
   const { offer, ...rest } = JSON.parse(request) as Request;
   return { ...rest, offer: TaskOfferPayloadSchema.parse(offer) };

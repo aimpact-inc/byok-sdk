@@ -32,13 +32,15 @@ const SEND: Partial<Record<MessageType, Send>> = {
     return harness.runs.steer(TENANT_A, attemptId(task), steer, now(harness));
   },
   'agent.content.read': (harness, { deviceId }, read) => harness.runs.readContent(TENANT_A, installationId(deviceId), read, now(harness)),
-  'agent.home.projection': (harness, { deviceId }, home) => harness.runs.projectHome(TENANT_A, installationId(deviceId), home, now(harness)),
   'agent.input.preparation': (harness, { deviceId }, input) => harness.runs.prepareInput(TENANT_A, installationId(deviceId), input, now(harness)),
   'e2ee.key_package.available': (harness, { deviceId }, notice) => harness.runs.notifyKeyPackage(TENANT_A, installationId(deviceId), notice, now(harness)),
 };
 
-/** The Host sends the first one itself, after a message that only gated work can have. It never sends the others. */
-const NOT_SENT: readonly MessageType[] = ['agent.message.disposition', 'provider.provisioning.available', 'agent.memory.intent.available'];
+/**
+ * The Host writes the first two itself: the answer to a message that only gated work can have, and the text of a
+ * home, whose refusal the conformance suite checks. It never sends the others.
+ */
+const NOT_SENT: readonly MessageType[] = ['agent.message.disposition', 'agent.home.projection', 'provider.provisioning.available', 'agent.memory.intent.available'];
 
 const lines = readFileSync(new URL('../../../../wire/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
   .trimEnd()

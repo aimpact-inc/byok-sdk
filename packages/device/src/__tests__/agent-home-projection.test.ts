@@ -3,7 +3,8 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { installationId } from '@byok-sdk/kernel';
+import { agentId, installationId } from '@byok-sdk/kernel';
+import { Home } from '@byok-sdk/host';
 import {
   AGENT_HOME_PROJECTION_STATE_FILE,
   AgentHomeBusyError,
@@ -48,10 +49,14 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true })));
 });
 
-const projectHome = ({ host }: RealServerHandle, deviceId: string, projection: ReturnType<typeof desired>) =>
-  host.runs.projectHome(host.tenant, installationId(deviceId), projection, now());
-const readProjection = ({ host }: RealServerHandle, deviceId: string, projection: ReturnType<typeof desired>) =>
-  host.runs.homeProjection(host.tenant, installationId(deviceId), projection);
+const AGENT = agentId('agent-one');
+/** Gives the device a text for its agent, and returns the agent that an offer names from then on. */
+const giveHome = async ({ host }: RealServerHandle, deviceId: string, text: string) => {
+  const { home } = await host.runs.giveHome(host.tenant, installationId(deviceId), AGENT, text, now());
+  return { agentId: AGENT, profileRevision: String(home.revision) };
+};
+const readHome = async ({ host }: RealServerHandle, deviceId: string) =>
+  (await Home.load(host.runs.store, host.tenant, installationId(deviceId), AGENT))!.home;
 
 /** The projection is the only message that the device ever had, and no run is open. */
 async function expectOnlyMessage({ host }: RealServerHandle, deviceId: string): Promise<void> {
@@ -221,7 +226,7 @@ describe('task-free Agent-home projection', () => {
     });
     const canonicalHome = vi.spyOn(AgentHomeLayout.prototype, 'canonicalHomePath');
     const project = vi.spyOn(AgentHomeManager.prototype, 'project');
-    const finishingProjection = desired('2');
+    let finishing: Awaited<ReturnType<typeof giveHome>>;
     try {
       const { run, attempt } = await submitAgentRun(real.host, { deviceId, instruction: 'Finish', agentRef: desired('1').agentRef });
       await waitForPhase(real.host, attempt, 'running');
@@ -229,30 +234,29 @@ describe('task-free Agent-home projection', () => {
       expect(await waitForConclusion(real.host, run)).toMatchObject({ kind: 'completed' });
       await vi.waitFor(() => expect(releaseEntered).toHaveBeenCalled());
 
-      await projectHome(real, deviceId, finishingProjection);
+      finishing = await giveHome(real, deviceId, 'finishing');
       // Observe admission while the base lease is still held. Include the acquire
       // path so a missing wait is observed as an early projection attempt.
       await vi.waitFor(() => expect(canonicalHome.mock.calls.some(([ref], index) =>
-        ref.profileRevision === '2' && canonicalHome.mock.settledResults[index]?.type === 'fulfilled')
+        ref.profileRevision === finishing.profileRevision && canonicalHome.mock.settledResults[index]?.type === 'fulfilled')
         || project.mock.calls.length > 0).toBe(true));
       expect(project).not.toHaveBeenCalled();
     } finally {
       releaseHome();
     }
-    await vi.waitFor(async () => expect((await readProjection(real, deviceId, finishingProjection))?.status).toBe('applied'));
+    await vi.waitFor(async () => expect((await readHome(real, deviceId)).isThere).toBe(true));
     expect(apply).toHaveBeenCalledTimes(1);
 
-    const live = await submitAgentRun(real.host, { deviceId, instruction: 'Stay live', agentRef: finishingProjection.agentRef });
+    const live = await submitAgentRun(real.host, { deviceId, instruction: 'Stay live', agentRef: finishing });
     await waitForPhase(real.host, live.attempt, 'running');
-    const liveProjection = desired('3', HASH_B, '00000000-0000-4000-8000-000000000003');
-    await projectHome(real, deviceId, liveProjection);
+    const { profileRevision } = await giveHome(real, deviceId, 'live');
     const attemptIndex = await vi.waitFor(() => {
-      const index = project.mock.calls.findIndex(([payload]) => payload.requestId === liveProjection.requestId);
+      const index = project.mock.calls.findIndex(([payload]) => payload.agentRef.profileRevision === profileRevision);
       expect(index).toBeGreaterThanOrEqual(0);
       return index;
     });
     await expect(project.mock.results[attemptIndex]!.value).rejects.toBeInstanceOf(AgentHomeBusyError);
-    expect((await readProjection(real, deviceId, liveProjection))?.status).toBe('pending');
+    expect((await readHome(real, deviceId)).waitsSince).not.toBeNull();
     expect(apply).toHaveBeenCalledTimes(1);
   });
 
@@ -288,7 +292,7 @@ describe('task-free Agent-home projection', () => {
     let blockedPollAborted = false;
     const interceptedFetch: typeof fetch = async (input, init) => {
       const url = input instanceof Request ? input.url : String(input);
-      if (url.includes(`/byok/agent-home-projections/${desired('1').requestId}/completion`)) {
+      if (url.includes('/byok/agent-home-projections/')) {
         rejectedCompletions += 1;
         return new Response(JSON.stringify({ error: 'injected completion failure' }), {
           status: 503,
@@ -325,14 +329,13 @@ describe('task-free Agent-home projection', () => {
     // Ask only after the first real poll, and as soon as the Host knows what the device can do.
     await waitForConnected(real, record.deviceId);
 
-    const pending = await vi.waitFor(() => projectHome(real, record.deviceId, desired('1')), { timeout: 5_000, interval: 20 });
-    expect(pending.status).toBe('pending');
+    await vi.waitFor(() => giveHome(real, record.deviceId, 'who you are'), { timeout: 5_000, interval: 20 });
     await vi.waitFor(() => {
       expect(rejectedCompletions).toBe(1);
       expect(pollBlocked).toBe(true);
     });
     expect(hookCwds).toHaveLength(1);
-    expect((await readProjection(real, record.deviceId, desired('1')))?.status).toBe('pending');
+    expect((await readHome(real, record.deviceId)).waitsSince).not.toBeNull();
     await expect(new CursorStore(storeDir).load(real.url, record.deviceId)).resolves.toBe(0);
     expect(adapterA.sessions).toHaveLength(0);
     await expectOnlyMessage(real, record.deviceId);
@@ -356,7 +359,7 @@ describe('task-free Agent-home projection', () => {
     await daemonB.start();
 
     await vi.waitFor(async () => {
-      expect((await readProjection(real, record.deviceId, desired('1')))?.status).toBe('idempotent');
+      expect((await readHome(real, record.deviceId)).isThere).toBe(true);
     }, { timeout: 10_000 });
     await vi.waitFor(async () => {
       // This task-free projection is the kernel mailbox's first and only row;
