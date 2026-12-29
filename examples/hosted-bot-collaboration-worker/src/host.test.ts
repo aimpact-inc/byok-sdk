@@ -4,6 +4,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { type TenantId, tenantId } from '@byok-sdk/kernel';
+import type { RunStore } from '@byok-sdk/store';
 import { type AgentHomeProjectionPayload, type Envelope, type MessageType, type TaskOfferPayload, createEnvelope } from '@byok-sdk/wire';
 import { type TurnView, turnId } from '@byok-sdk/bot-collaboration/next';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -46,8 +47,8 @@ class Deployment {
     return new HostClock({ storage }, this.env, this.seams);
   }
 
-  readonly fetch = (request: Request): Promise<Response> =>
-    worker.fetch(request, this.env, { waitUntil: promise => { this.#waiting.push(promise); } }, this.seams);
+  readonly fetch = (request: Request, seams: Seams = this.seams): Promise<Response> =>
+    worker.fetch(request, this.env, { waitUntil: promise => { this.#waiting.push(promise); } }, seams);
 
   /** Everything after the responses so far. */
   async settled(): Promise<void> {
@@ -149,11 +150,25 @@ class PlayedDevice {
     expect(status).toBe(200);
   }
 
-  /** What is there now. The Host holds a poll without news, so the device hangs up. */
+  /** What is there now. The Host holds a poll without news, so the device hangs up when the Host has read and found nothing. */
   async #poll(): Promise<readonly Envelope[]> {
+    const abort = new AbortController();
+    const store = (inner: RunStore) => new Proxy(inner, {
+      get(target, name) {
+        if (name === 'deliveries') {
+          return async (...args: Parameters<RunStore['deliveries']>) => {
+            const page = await target.deliveries(...args);
+            if (page.length === 0) abort.abort();
+            return page;
+          };
+        }
+        const value: unknown = Reflect.get(target, name, target);
+        return typeof value === 'function' ? value.bind(target) as unknown : value;
+      },
+    });
     const response = await this.deployment.fetch(new Request(`${BASE}/byok/events?cursor=${this.#cursor}`, {
-      headers: { authorization: `Bearer ${this.simulator.session!.accessToken}` }, signal: AbortSignal.timeout(500),
-    }));
+      headers: { authorization: `Bearer ${this.simulator.session!.accessToken}` }, signal: abort.signal,
+    }), { ...this.deployment.seams, store });
     const { events, cursor } = await response.json() as { events: readonly Envelope[]; cursor: number };
     this.#cursor = cursor;
     return events;

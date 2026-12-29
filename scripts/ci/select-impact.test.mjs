@@ -1118,10 +1118,10 @@ test('gate packaging fixtures select only their reviewed packaging owner (#1149)
   assert.throws(() => selectImpact(['examples/packaging/gate-unknown.ts']), /reviewed CI mapping required/i);
 });
 
-test('#793 O5: a direct hosted example path selects that example, its Worker composition (#794 D3) and the dataplane/packed-examples families', () => {
+test('#793 O5: a direct hosted example path selects only that example and the dataplane family', () => {
   for (const path of ['examples/hosted-bot-collaboration/src/k8-entry.test.ts', 'examples/hosted-bot-collaboration/vitest.config.ts']) {
-    assert.deepEqual(selectImpact([path]), { dirs: ['examples/hosted-bot-collaboration', 'examples/hosted-bot-collaboration-worker'], files: [path],
-      families: ['dataplane', 'packed-examples'], reason: 'impacted' });
+    assert.deepEqual(selectImpact([path]), { dirs: ['examples/hosted-bot-collaboration'], files: [path],
+      families: ['dataplane'], reason: 'impacted' });
   }
 });
 

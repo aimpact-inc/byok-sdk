@@ -3,7 +3,7 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  "description": "The hosted (H) Bot collaboration Host composed as a Cloudflare Worker, run on local workerd",
+  "description": "A hosted Bot collaboration Host as a Cloudflare Worker over Postgres, with a device to try it",
   "engines": {
     "node": ">=24.22.3"
   },
@@ -14,10 +14,7 @@
   },
   "dependencies": {
     "@byok-sdk/bot-collaboration": "workspace:*",
-    "@byok-sdk/cli": "workspace:*",
     "@byok-sdk/device": "workspace:*",
-    "@byok-sdk/example-host-execution-core": "workspace:*",
-    "@byok-sdk/example-hosted-bot-collaboration": "workspace:*",
     "@byok-sdk/host": "workspace:*",
     "@byok-sdk/kernel": "workspace:*",
     "@byok-sdk/platform": "workspace:*",
