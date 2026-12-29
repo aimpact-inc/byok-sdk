@@ -3,7 +3,7 @@ import { isAbsolute } from 'node:path';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
 import type { RuntimeEnvironmentPolicy } from '@byok-sdk/runtime';
 import type { SdkHelperHostConfig } from '@byok-sdk/platform';
-import { foldNameAliases } from '@byok-sdk/platform';
+import { foldNameAliases } from '@byok-sdk/platform/internal';
 import {
   type CodexSandboxSetting,
   DEFAULT_RUNTIME_IDS,

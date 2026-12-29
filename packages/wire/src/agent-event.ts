@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { BlobRefSchema } from './blob.js';
-import { HARNESS_SERVICE_TIER_MAX_LENGTH, HARNESS_SERVICE_TIER_TOKEN, TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH } from './constants.js';
+import { HARNESS_SERVICE_TIER_MAX_LENGTH, HARNESS_SERVICE_TIER_TOKEN, TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH } from './protocol-values.js';
 
 /**
  * The harness todo tools whose calls carry the agent's whole plan (#2751): Pi's bundled `todo`, Claude Code's

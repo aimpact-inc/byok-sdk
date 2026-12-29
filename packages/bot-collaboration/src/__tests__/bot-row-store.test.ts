@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { tenantId, agentId, installationId } from '@byok-sdk/kernel';
-import { extensionRowMapKey } from '@byok-sdk/store';
+import { extensionRowMapKey } from '@byok-sdk/store/internal';
 import { HostLedger } from '@byok-sdk/host/node';
 import type { ExtensionRowMetrics } from '@byok-sdk/store/sqlite';
 import { afterEach, describe, expect, it } from 'vitest';

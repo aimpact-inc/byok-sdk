@@ -1,9 +1,7 @@
 import path from 'node:path';
 import type { StoreCompatibilityVerdict } from '@byok-sdk/store';
-import {
-  type CreateServiceOptions,
-  createManagedService,
-} from '@byok-sdk/platform';
+import { type CreateServiceOptions } from '@byok-sdk/platform';
+import { createManagedService } from '@byok-sdk/platform/internal';
 import type { ManagedService } from '@byok-sdk/platform';
 import { type ServicePayloadManifest } from '../service-payload-manifest.js';
 import type {

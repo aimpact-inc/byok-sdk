@@ -5,7 +5,7 @@ import { AgentHomeManager } from '../agent-home';
 import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store';
 import { createRetentionRegistry } from '../daemon/retention/producers';
 import { resolveStorageConfig } from '../daemon/retention/config';
-import { ScratchRoot } from '@byok-sdk/platform';
+import { ScratchRoot } from '@byok-sdk/platform/internal';
 import { runtimeReclaimedBytes, type RetentionLimits } from '../daemon/retention/runtime-accounting';
 import type { ExpiringClassId, SweepBudget } from '../daemon/retention/registry';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';

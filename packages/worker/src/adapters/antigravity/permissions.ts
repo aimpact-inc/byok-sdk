@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { AcpPermissionRequest } from '../acp-types.js';
-import { comparablePath } from '@byok-sdk/platform';
+import { comparablePath } from '@byok-sdk/platform/internal';
 
 /** A memory reader's Agent home and its own run directory, the only place below the home it may write. */
 export interface AgyReaderScope {

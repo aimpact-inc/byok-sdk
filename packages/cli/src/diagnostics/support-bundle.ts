@@ -6,14 +6,15 @@ import type { DaemonConfig } from '@byok-sdk/device';
 import type { DaemonHaltReason, DaemonLifecycle } from '@byok-sdk/device';
 import { auditLogPath } from '@byok-sdk/device';
 import { type DaemonRecordKind, isDaemonRecordKind } from '@byok-sdk/device';
-import { atomicWriteFile } from '@byok-sdk/platform';
-import { type EnsureSecureDirOptions, ensureSecureDir, ensureSecureFile } from '@byok-sdk/platform';
+import { atomicWriteFile } from '@byok-sdk/platform/internal';
+import { type EnsureSecureDirOptions, ensureSecureDir } from '@byok-sdk/platform';
+import { ensureSecureFile } from '@byok-sdk/platform/internal';
 import {
   collectDiagnostics,
   type CollectDiagnosticsOptions,
   type DiagnosticsSnapshot,
 } from './diagnostics.js';
-import { sameContent } from '@byok-sdk/platform';
+import { sameContent } from '@byok-sdk/platform/internal';
 
 export const MAX_SUPPORT_AUDIT_TAIL_BYTES = 256 * 1024;
 export const MAX_SUPPORT_AUDIT_FACTS = 200;

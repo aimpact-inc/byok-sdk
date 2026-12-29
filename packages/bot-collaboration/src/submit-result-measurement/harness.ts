@@ -20,13 +20,8 @@ import type {
   Session,
 } from '@byok-sdk/runtime';
 import type { AgentEgressPolicy } from '@byok-sdk/wire';
-import {
-  type AgentEvent,
-  BYOK_EVENTS_PATH,
-  BYOK_MESSAGES_PATH,
-  type ExecutionTarget,
-  type OfferAdmissionTimings,
-} from '@byok-sdk/wire';
+import { type AgentEvent, type ExecutionTarget, type OfferAdmissionTimings } from '@byok-sdk/wire';
+import { BYOK_EVENTS_PATH, BYOK_MESSAGES_PATH } from '@byok-sdk/wire/internal';
 import { type ByokServer, createByokServer } from '@byok-sdk/host/node';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { CORPUS, CORPUS_REVISION, corpusCase, corpusContract, preflightCorpus } from './corpus.js';

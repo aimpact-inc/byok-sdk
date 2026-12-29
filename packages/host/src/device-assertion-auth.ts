@@ -8,15 +8,17 @@
  * principal minting — a host concern.
  */
 import {
-  DEVICE_ASSERTION_AUDIENCE_MAX_BYTES,
   DEVICE_ASSERTION_SCHEMA_ID,
   type DeviceAssertionDeviceRow,
   type DeviceAssertionVerifier,
   TASK_ASSERTION_SCHEMA_ID,
   type TaskAssertionAgentRef,
+} from '@byok-sdk/wire';
+import {
+  DEVICE_ASSERTION_AUDIENCE_MAX_BYTES,
   verifyDeviceAssertion,
   verifyTaskAssertion,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import type { DeviceAssertionReplayAuthority } from '@byok-sdk/store';
 import type { DevicePrincipal } from '@byok-sdk/kernel';
 import { type TenantId, isTenantId } from '@byok-sdk/kernel';

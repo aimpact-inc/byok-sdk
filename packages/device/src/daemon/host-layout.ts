@@ -1,7 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { AGENT_HOME_DIRECTORY } from '../agent-home.js';
-import { scratchRootSocketBudget } from '@byok-sdk/platform';
+import { scratchRootSocketBudget } from '@byok-sdk/platform/internal';
 
 /**
  * `resolveHostLayout` got an input it cannot build a layout from: a product

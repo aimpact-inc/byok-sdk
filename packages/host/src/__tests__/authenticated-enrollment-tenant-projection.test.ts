@@ -1,4 +1,4 @@
-import { PairResponseSchema } from '@byok-sdk/wire';
+import { PairResponseSchema } from '@byok-sdk/wire/internal';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Server as HttpServer } from 'node:http';
 import { createByokServer, type ByokServer } from '../server';

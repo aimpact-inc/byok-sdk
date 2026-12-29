@@ -3,13 +3,12 @@ import { testScratchOwner } from "../../../platform/src/__tests__/fixtures/execu
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { type AgentEvent, type BlobRef, type Envelope, createEnvelope } from '@byok-sdk/wire';
-import * as wire from '@byok-sdk/wire';
+import { DEFAULT_MAX_INLINE_EVENT_BYTES } from '@byok-sdk/wire';
 import {
-  DEFAULT_MAX_INLINE_EVENT_BYTES,
   MCP_OBSERVATION_INDEX_MAX_BYTES,
   MCP_OBSERVATION_INDEX_MAX_ENTRIES,
   MCP_OBSERVATION_MAX_STRUCTURED_BYTES,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import { ApprovalRegistry } from '../daemon/approvals';
 import type { BlobResolver } from '../daemon/blob-client';
 import { TaskRunner } from '../daemon/task-runner';
@@ -95,7 +94,7 @@ function progressEvents(sent: Envelope[], taskId: string): AgentEvent[] {
 
 const OUTPUT_300_KIB = { stdout: 'S'.repeat(300 * 1024), exitCode: 0 };
 
-it('exports the inline and observation limits through the public SDK entry points', () => {
+it('exports the inline limit from the root and the observation limits from ./internal', () => {
   const limits = {
     DEFAULT_MAX_INLINE_EVENT_BYTES: 64 * 1024,
     MCP_OBSERVATION_MAX_STRUCTURED_BYTES: 512 * 1024,
@@ -108,7 +107,6 @@ it('exports the inline and observation limits through the public SDK entry point
     MCP_OBSERVATION_INDEX_MAX_ENTRIES,
     MCP_OBSERVATION_INDEX_MAX_BYTES,
   }).toEqual(limits);
-  expect(wire).toMatchObject(limits);
 });
 
 describe('TaskRunner: MCP observation limits', () => {

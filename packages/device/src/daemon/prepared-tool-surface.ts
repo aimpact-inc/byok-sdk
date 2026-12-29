@@ -1,6 +1,6 @@
 import { RuntimeEnvironmentUnavailableError } from '@byok-sdk/platform';
 import { preparedResultProjection } from '@byok-sdk/runtime';
-import type { PreparedAgentMemoryMode } from '@byok-sdk/wire';
+import type { PreparedAgentMemoryMode } from '@byok-sdk/wire/internal';
 import { collidingMcpToolsetServerName } from '@byok-sdk/wire';
 import {
   type PreparedAgentMemoryHelper,

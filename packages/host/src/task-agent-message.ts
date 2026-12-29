@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import {
   type AgentMessageDispositionPayload,
-  AgentMessageEgressRequirementSchema,
   type AgentMessagePublishPayload,
   AgentMessagePublishPayloadSchema,
   type AgentMessageServerContext,
@@ -9,9 +8,10 @@ import {
   type AgentRef,
   AgentRefSchema,
 } from '@byok-sdk/wire';
+import { AgentMessageEgressRequirementSchema } from '@byok-sdk/wire/internal';
 import type { TenantStores } from '@byok-sdk/store';
 import { agentMessageWithinLimit, parseAgentMessageDisposition, sameAgentRef } from './agent-message-disposition.js';
-import { assertTaskContentPresent } from '@byok-sdk/store';
+import { assertTaskContentPresent } from '@byok-sdk/store/internal';
 
 /**
  * SDK transmission evidence; payload remains untrusted and never authors a Host

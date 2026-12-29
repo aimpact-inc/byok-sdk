@@ -12,8 +12,8 @@ import {
 } from '@byok-sdk/wire';
 import type { AgentRef } from '../agent-home.js';
 import { sameAgentRef } from './agent-ref-equality.js';
-import { atomicWriteFile } from '@byok-sdk/platform';
-import { DurableJsonlFile } from '@byok-sdk/platform';
+import { atomicWriteFile } from '@byok-sdk/platform/internal';
+import { DurableJsonlFile } from '@byok-sdk/platform/internal';
 import { ensureSecureDir } from '@byok-sdk/platform';
 
 export const AGENT_MESSAGE_DIRECTORY = path.join('.byok', 'messages');

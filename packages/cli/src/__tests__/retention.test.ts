@@ -7,7 +7,11 @@ import { testScratchOwner } from '../../../platform/src/__tests__/fixtures/execu
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from '../../../device/src/__tests__/fixtures/activity-ingress';
 import { FRESH_OFFER } from '../../../device/src/__tests__/fixtures/fresh-offer';
 import { advertiseEveryDeviceFlag } from '../../../device/src/__tests__/support/advertised-capabilities';
-import { acquireAgySessionRetention, acquirePiSessionRetention, acquirePiSessionWriter } from '@byok-sdk/platform';
+import {
+  acquireAgySessionRetention,
+  acquirePiSessionRetention,
+  acquirePiSessionWriter,
+} from '@byok-sdk/platform/internal';
 import type { RetentionLimits } from '@byok-sdk/device';
 import {
   RETENTION_LIMITS,
@@ -31,12 +35,8 @@ import {
 } from '../../../device/src/daemon/journal/journal.js';
 import { acquireReplicaLock } from '../../../worker/src/adapters/pi-durable/replica.js';
 import { sqliteFileProbe } from '@byok-sdk/store/sqlite';
-import {
-  ScratchRoot,
-  ScratchRootPathError,
-  defaultScratchRoot,
-  validateScratchRoot,
-} from '@byok-sdk/platform';
+import { ScratchRootPathError } from '@byok-sdk/platform';
+import { ScratchRoot, defaultScratchRoot, validateScratchRoot } from '@byok-sdk/platform/internal';
 import { createRetentionRegistry } from '../../../device/src/daemon/retention/producers.js';
 import { RetentionSweeper } from '../../../device/src/daemon/retention/sweeper.js';
 import { StoragePressure } from '../../../device/src/daemon/retention/pressure.js';

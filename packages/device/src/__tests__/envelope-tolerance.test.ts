@@ -1,13 +1,8 @@
 import { testAgentHomeDeps } from './fixtures/test-agent';
 import { testScratchOwner } from "../../../platform/src/__tests__/fixtures/execution-scratch";
 import { describe, expect, it } from 'vitest';
-import {
-  type Envelope,
-  createEnvelope,
-  decodeEnvelope,
-  encodeEnvelope,
-  partitionAgentEvents,
-} from '@byok-sdk/wire';
+import { type Envelope, createEnvelope, decodeEnvelope, encodeEnvelope } from '@byok-sdk/wire';
+import { partitionAgentEvents } from '@byok-sdk/wire/internal';
 import { isKnownAgentEvent } from '../../../wire/src/agent-event.js';
 import { ApprovalRegistry } from '../daemon/approvals';
 import type { BlobResolver } from '../daemon/blob-client';

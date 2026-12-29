@@ -1,4 +1,4 @@
-import { CapabilityDeclarationSchema } from '@byok-sdk/wire';
+import { CapabilityDeclarationSchema } from '@byok-sdk/wire/internal';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   CapabilityDiscoveryError,

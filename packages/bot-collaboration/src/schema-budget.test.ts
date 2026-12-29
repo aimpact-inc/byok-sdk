@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import * as protocol from '@byok-sdk/wire';
+import * as wireInternal from '@byok-sdk/wire/internal';
 import { RESULT_DOCUMENT_MAX_BYTES } from '../../wire/src/messages-task-terminal.js';
 import { RESULT_SCHEMA_MAX_BYTES, resultOutcomeMaxBytes } from '../../wire/src/result-schema.js';
 import { stateOf } from './model';
@@ -13,7 +14,7 @@ afterEach(() => vi.restoreAllMocks());
 
 it.each(['not-subset', 'schema-over-budget', 'over-budget'] as const)('propagates %s without a second composition', code => {
   const error = new protocol.BotTurnOutcomeSchemaError(code, 'injected Host defect');
-  const compose = vi.spyOn(protocol, 'composeBotTurnOutcomeSchema').mockImplementationOnce(() => { throw error; });
+  const compose = vi.spyOn(wireInternal, 'composeBotTurnOutcomeSchema').mockImplementationOnce(() => { throw error; });
   expect(() => outcomeSchema('main', stateOf({}))).toThrow(error);
   expect(compose).toHaveBeenCalledTimes(1);
 });

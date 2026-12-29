@@ -9,13 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { ClaudeAdapter } from '../adapters/claude/claude-adapter';
 import { CodexAdapter } from '../adapters/codex/codex-adapter';
-import { isRuntimeDisposalFailure } from '@byok-sdk/platform';
+import { isRuntimeDisposalFailure } from '@byok-sdk/platform/internal';
 import { taskRuntimeTarget } from '@byok-sdk/runtime';
-import {
-  adoptOwnedProcessTree,
-  disposeOwnedProcessTree,
-  withOwnedProcessTree,
-} from '@byok-sdk/platform';
+import { adoptOwnedProcessTree, disposeOwnedProcessTree, withOwnedProcessTree } from '@byok-sdk/platform/internal';
 import {
   OWNED_TREE_OBSERVE_MS,
   readOwnedProcessTable,

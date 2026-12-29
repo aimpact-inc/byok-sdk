@@ -11,7 +11,7 @@ import {
   AGENT_MEMORY_MAX_FILE_BYTES,
   AGENT_MEMORY_MAX_SNAPSHOT_BYTES,
   AGENT_MEMORY_MAX_SNAPSHOT_FILES,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import { AGENT_HOME_DIRECTORY, AgentHomeManager } from '../agent-home';
 import { AGENT_MEMORY_RECOVERY } from '../daemon/agent-memory-start-record';
 import { createDaemonWithAdapters } from '../daemon/create-daemon';

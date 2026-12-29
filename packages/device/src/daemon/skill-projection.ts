@@ -10,9 +10,9 @@ import {
   parseLocalSkillEntry,
 } from '../local-skill.js';
 import type { ProjectedSkill } from '@byok-sdk/runtime';
-import { atomicWriteFile } from '@byok-sdk/platform';
+import { atomicWriteFile } from '@byok-sdk/platform/internal';
 import { compareCodeUnits } from '@byok-sdk/runtime';
-import { sameContent } from '@byok-sdk/platform';
+import { sameContent } from '@byok-sdk/platform/internal';
 import type { PinnedSkillFile, ResolvedSkillSnapshot } from './skill-registry.js';
 
 const DIR_MODE = 0o700;

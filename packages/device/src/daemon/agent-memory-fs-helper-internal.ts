@@ -3,8 +3,8 @@ import path from 'node:path';
 
 import type { AgentHomeLease } from '../agent-home.js';
 import type { AgentMemoryHelperIdentity } from './agent-memory-fs-helper.js';
-import { AGENT_MEMORY_HELPER_RELEASE } from '@byok-sdk/platform';
-import { verifyAgentMemoryFilesystemHelper } from '@byok-sdk/platform';
+import { AGENT_MEMORY_HELPER_RELEASE } from '@byok-sdk/platform/internal';
+import { verifyAgentMemoryFilesystemHelper } from '@byok-sdk/platform/internal';
 import { agentMemoryHelperTimeout, agentMemoryHelperCancellation, agentMemoryHelperExit, HELPER_PROBE_TIMEOUT_MS } from './agent-memory-helper-probe.js';
 import { AgentMemoryIoError, AgentMemoryRevisionConflictError } from './agent-memory.js';
 import type { AgentMemoryFileObservation, AgentMemoryFilesystem, AgentMemoryFilesystemFileState, AgentMemoryRestoreCleanup, AgentMemoryRestoreRecord, AgentMemoryWalk, AgentMemoryWalkEntry } from './agent-memory-filesystem.js';

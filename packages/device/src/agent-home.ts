@@ -9,13 +9,14 @@ import {
   type TerminalAgentHomeProjection,
 } from '@byok-sdk/wire';
 import { type AgentHomeLeaseWriterBlock } from './agent-home-writer.js';
-import { ConfiguredPathLinkError, foldNameAliases } from '@byok-sdk/platform';
+import { ConfiguredPathLinkError } from '@byok-sdk/platform';
+import { foldNameAliases } from '@byok-sdk/platform/internal';
 import {
   AGENT_HOME_READER_RUNS_DIRECTORY,
   isReaderRunName,
   type AgentHomeAccessMode,
 } from './agent-home-readers.js';
-import { releaseAfterFailure, withRelease } from '@byok-sdk/platform';
+import { releaseAfterFailure, withRelease } from '@byok-sdk/platform/internal';
 import {
   type PathMutationGate,
   PathMutationGateBusyError,

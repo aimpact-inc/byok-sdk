@@ -1,4 +1,4 @@
-import { PROVIDER_ENUM_MAX } from '@byok-sdk/wire';
+import { PROVIDER_ENUM_MAX } from '@byok-sdk/wire/internal';
 import { type HandoffPackBudgets, buildHandoffPack } from './handoff-pack.js';
 import { type Intent, type LedgerState, time } from '@byok-sdk/host';
 import {

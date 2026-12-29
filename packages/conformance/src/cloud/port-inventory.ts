@@ -12,7 +12,7 @@
  * satisfied without a table.
  */
 import { describe, expect, it } from 'vitest';
-import { CLOUD_PORT_METHODS } from '@byok-sdk/store';
+import { CLOUD_PORT_METHODS } from '@byok-sdk/store/internal';
 import {
   CLOUD_CONFORMANCE_PORTS,
   withCloudComposition,

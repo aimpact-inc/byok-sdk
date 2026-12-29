@@ -15,7 +15,7 @@
  * signature, base64url.
  */
 import { isCoreError } from '@byok-sdk/kernel';
-import { nonceSigningBytes } from '@byok-sdk/wire';
+import { nonceSigningBytes } from '@byok-sdk/wire/internal';
 import { generateEd25519KeyPair, signEd25519 } from '@byok-sdk/wire/crypto';
 
 /** Length of a base64url-encoded raw 32-byte Ed25519 public key, unpadded. */

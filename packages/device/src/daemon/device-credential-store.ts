@@ -3,19 +3,21 @@ import {
   PAIR_REQUEST_DEVICE_NAME_MAX_LENGTH,
   PAIR_RESPONSE_DEVICE_ID_MAX_LENGTH,
   isPairingText,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import {
-  DEVICE_ENROLLMENT_ENTRY_ACCOUNT,
   type DeviceCredentialBackend,
   DeviceCredentialStoreError,
   DeviceCredentialUnknownEntryError,
   type DeviceCredentials,
   type DeviceRecord,
-  OS_CREDENTIAL_ENTRY_MAX_BYTES,
-  OsCredentialEntry,
   type OsCredentialEntryOptions,
   type PairingAttempt,
 } from '@byok-sdk/platform';
+import {
+  DEVICE_ENROLLMENT_ENTRY_ACCOUNT,
+  OS_CREDENTIAL_ENTRY_MAX_BYTES,
+  OsCredentialEntry,
+} from '@byok-sdk/platform/internal';
 import { formatPkcs8Pem, parsePkcs8Pem, publicKeyOfPrivateKeyPem } from './device-keys.js';
 
 export {
@@ -23,17 +25,16 @@ export {
   DeviceCredentialCommandAbortedError,
   type DeviceCredentialConfig,
   DeviceCredentialInteractionRequiredError,
+  type DeviceCredentials,
   DeviceCredentialStoreError,
   DeviceCredentialStoreUnavailableError,
   DeviceCredentialUnknownEntryError,
-  type DeviceCredentials,
   type DeviceMetadata,
   type DeviceRecord,
-  OS_CREDENTIAL_ENTRY_MAX_BYTES,
-  OsCredentialEntry,
   type OsCredentialEntryOptions,
   type PairingAttempt,
 } from '@byok-sdk/platform';
+export { OS_CREDENTIAL_ENTRY_MAX_BYTES, OsCredentialEntry } from '@byok-sdk/platform/internal';
 
 interface EnrollmentWithAttempt {
   readonly kind: 'enrollment-with-attempt-v2';

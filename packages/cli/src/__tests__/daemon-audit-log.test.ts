@@ -17,7 +17,7 @@ import {
   formatDaemonRecordLine,
 } from '../../../device/src/daemon/audit-log.js';
 import { appendAuditRecord } from '../../../device/src/__tests__/fixtures/audit-records';
-import { atomicWriteFile } from '@byok-sdk/platform';
+import { atomicWriteFile } from '@byok-sdk/platform/internal';
 import { deriveTasksFromRecords } from '../diagnostics/tasks-view';
 
 async function tmpDir(prefix: string): Promise<string> {

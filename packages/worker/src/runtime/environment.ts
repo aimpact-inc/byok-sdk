@@ -1,10 +1,5 @@
-import {
-  type LoginShellSnapshot,
-  RuntimeEnvironmentUnavailableError,
-  loginShellSnapshot,
-  pinLiveHome,
-  windowsLogonRegistry,
-} from '@byok-sdk/platform';
+import { type LoginShellSnapshot, RuntimeEnvironmentUnavailableError } from '@byok-sdk/platform';
+import { loginShellSnapshot, pinLiveHome, windowsLogonRegistry } from '@byok-sdk/platform/internal';
 import { isChildEnvironmentName, isCursorAuthEnvironmentName } from '../adapters/provider-credential-environment.js';
 import { PI_PROVIDER_ENV_KEY_NAMES } from '../adapters/pi/pi-provider-env.generated.js';
 import type { WindowsLogonRegistry, WindowsRegistryString } from '@byok-sdk/platform';

@@ -1,4 +1,4 @@
-import { PairResponseSchema } from '@byok-sdk/wire';
+import { PairResponseSchema } from '@byok-sdk/wire/internal';
 import { describe, expect, it } from 'vitest';
 import {
   PRODUCT_ID,

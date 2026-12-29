@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { assertNoNulSpawnInput, spawnStartError } from '@byok-sdk/platform';
+import { assertNoNulSpawnInput, spawnStartError } from '@byok-sdk/platform/internal';
 import { createWriteStream, promises as fs } from 'node:fs';
 import { once } from 'node:events';
 import { finished } from 'node:stream/promises';
@@ -7,7 +7,7 @@ import { StringDecoder } from 'node:string_decoder';
 import type { Context } from '@earendil-works/chord/context';
 import { ExecutionError, ok, err, type ShellExecOptions, type ShellExecResult, type Result } from '@earendil-works/pi-durable/env';
 import type { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node';
-import { disposeOwnedProcessTree } from '@byok-sdk/platform';
+import { disposeOwnedProcessTree } from '@byok-sdk/platform/internal';
 
 // Only defer a suffix that can still become a valid UTF-8 character.
 function utf8Boundary(chunk: Buffer): number {

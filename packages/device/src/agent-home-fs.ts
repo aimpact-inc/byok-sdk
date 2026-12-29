@@ -9,8 +9,8 @@ import {
   syncDirectoryParent,
   syncDirectoryParents,
   syncExistingDirectoryChain,
-} from '@byok-sdk/platform';
-import { type ExistingAncestor, resolveExistingAncestor } from '@byok-sdk/platform';
+} from '@byok-sdk/platform/internal';
+import { type ExistingAncestor, resolveExistingAncestor } from '@byok-sdk/platform/internal';
 
 export { isWithinPath as isWithin, syncDirectoryParent, syncDirectoryParents, syncExistingDirectoryChain };
 

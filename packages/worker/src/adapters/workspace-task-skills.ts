@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { ensureDirectoryNoSymlink } from '@byok-sdk/platform';
+import { ensureDirectoryNoSymlink } from '@byok-sdk/platform/internal';
 import type { RuntimeOperationStartInput } from '@byok-sdk/runtime';
 
 /** Stage the verified offer projection for runtimes that discover workspace skills. */

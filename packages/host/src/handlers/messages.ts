@@ -30,17 +30,16 @@
  */
 import type { Context } from 'hono';
 import { isCoreError } from '@byok-sdk/kernel';
-import { STORAGE_ERROR_HTTP_STATUS } from '@byok-sdk/store';
+import { STORAGE_ERROR_HTTP_STATUS } from '@byok-sdk/store/internal';
 import {
   type AgentContentReceiptPayload,
   type AgentMessageDispositionPayload,
-  EnvelopeSchema,
   MAX_BODY,
-  MESSAGE_TYPES,
   MessagesSendRequestSchema,
   type MessagesSendResponse,
   VERSION,
 } from '@byok-sdk/wire';
+import { EnvelopeSchema, MESSAGE_TYPES } from '@byok-sdk/wire/internal';
 import type { AgentMessageConsumers } from '../agent-message-disposition.js';
 import {
   handleInboundEnvelope,

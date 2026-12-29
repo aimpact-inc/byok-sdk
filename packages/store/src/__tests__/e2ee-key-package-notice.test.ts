@@ -4,9 +4,11 @@
  */
 import { createHash } from 'node:crypto';
 import type { TenantId } from '@byok-sdk/kernel';
-import { type JsonValue, canonicalizeJson } from '@byok-sdk/wire';
+import { type JsonValue } from '@byok-sdk/wire';
+import { canonicalizeJson } from '@byok-sdk/wire/internal';
 import { generateScopeKey } from '@byok-sdk/wire/sealed-payload';
-import { SEALED_CONTENT_CAPABILITY, decodeEnvelope, uuidFromSha256 } from '@byok-sdk/wire';
+import { decodeEnvelope } from '@byok-sdk/wire';
+import { SEALED_CONTENT_CAPABILITY, uuidFromSha256 } from '@byok-sdk/wire/internal';
 import { describe, expect, it } from 'vitest';
 import { SKIP_DATAPLANE } from './support/dataplane';
 import { TENANT_A, TENANT_B, createE2eeComposition } from './support/e2ee-cloud';

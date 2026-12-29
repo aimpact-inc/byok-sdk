@@ -1,11 +1,11 @@
 // `TaskRunner.handleOffer`: one offer from redelivery guard to active task.
+import { type Envelope } from '@byok-sdk/wire';
 import {
-  type Envelope,
   type PreparedAgentMemoryMode,
   offerSelectionViolation,
   unknownSdkResultContract,
-} from '@byok-sdk/wire';
-import { INPUT_IMAGES_CAPABILITY } from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
+import { INPUT_IMAGES_CAPABILITY } from '@byok-sdk/wire/internal';
 import type { AgentHomeExecutionBinding, AgentRef } from '../../agent-home.js';
 import type { AgentHomeAccessMode } from '../../agent-home-readers.js';
 import { outboundErrorMessage } from '../outbound-error.js';

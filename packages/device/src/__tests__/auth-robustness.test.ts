@@ -9,7 +9,7 @@ import {
   DeviceCredentialCommandAbortedError,
   DeviceCredentialStore,
 } from '../daemon/device-credential-store';
-import { runDeviceCommand } from '@byok-sdk/platform';
+import { runDeviceCommand } from '@byok-sdk/platform/internal';
 import type {
   DeviceCommandResult,
   DeviceCommandRunner,

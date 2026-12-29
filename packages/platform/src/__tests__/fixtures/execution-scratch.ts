@@ -2,7 +2,8 @@ import { existsSync, mkdtempSync, promises as fs, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll } from 'vitest';
-import { createExecutionScratch, ScratchRoot, type ExecutionScratch } from '@byok-sdk/platform';
+import { createExecutionScratch, type ExecutionScratch } from '@byok-sdk/platform';
+import { ScratchRoot } from '@byok-sdk/platform/internal';
 import type { McpServerConfig } from '@byok-sdk/runtime';
 
 type ServerWithArgs = McpServerConfig | { readonly args?: readonly string[] } | undefined;

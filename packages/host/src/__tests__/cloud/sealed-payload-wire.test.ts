@@ -26,17 +26,14 @@ import {
   SEALED_CONTENT_SUITE,
   SEALED_CONTENT_VERSION,
 } from '../../../../wire/src/sealed-payload/sealed-content.js';
+import { type Envelope, type MessageType, createEnvelope, requiredReceiverCapabilities } from '@byok-sdk/wire';
 import {
-  type Envelope,
-  type MessageType,
   SEALED_SPLIT_TABLE,
-  createEnvelope,
   isSealableMessageType,
   isSealedPayload,
   isServerToDaemonType,
-  requiredReceiverCapabilities,
   sealedPayloadPaddedLength,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import { TaskOfferSealedPayloadSchema } from '../../../../wire/src/messages-task-offer.js';
 import {
   SEALED_DECLINE_CODES,

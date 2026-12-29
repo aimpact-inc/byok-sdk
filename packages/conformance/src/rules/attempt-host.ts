@@ -20,15 +20,8 @@ import {
 } from '@byok-sdk/store';
 import { type TenantId, agentId, executor as asExecutor } from '@byok-sdk/kernel';
 import { generateEd25519KeyPair } from '@byok-sdk/wire/crypto';
-import {
-  BYOK_MESSAGES_PATH,
-  BYOK_PAIR_PATH,
-  type Envelope,
-  MessagesSendResponseSchema,
-  PairResponseSchema,
-  VERSION,
-  decodeEnvelope,
-} from '@byok-sdk/wire';
+import { type Envelope, VERSION, decodeEnvelope, BYOK_PAIR_PATH } from '@byok-sdk/wire';
+import { BYOK_MESSAGES_PATH, MessagesSendResponseSchema, PairResponseSchema } from '@byok-sdk/wire/internal';
 import { TENANT_A } from '../cloud/fixtures';
 import type { AttemptState, AttemptTable, Command, Message, Outcome, Phase, Report } from './attempt-table';
 

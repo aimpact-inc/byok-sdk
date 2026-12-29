@@ -5,7 +5,7 @@ import type {
   RuntimeVersionChange,
   RuntimeVersionChangeDirection,
 } from '@byok-sdk/runtime';
-import { atomicWriteFile } from '@byok-sdk/platform';
+import { atomicWriteFile } from '@byok-sdk/platform/internal';
 
 /**
  * The restart-only runtime version baseline (#1103 §2.6).

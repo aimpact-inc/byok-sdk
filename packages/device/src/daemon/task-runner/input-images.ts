@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { type InputImageBlobRef, MOST_IMAGE_BYTES } from '@byok-sdk/wire';
+import { type InputImageBlobRef } from '@byok-sdk/wire';
+import { MOST_IMAGE_BYTES } from '@byok-sdk/wire/internal';
 import type { RuntimeInputImage } from '@byok-sdk/runtime';
 import { BlobIntegrityError, type BlobClient } from '../blob-client.js';
 import type { ExecutionScratch } from '@byok-sdk/platform';

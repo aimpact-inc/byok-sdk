@@ -6,17 +6,12 @@
  * package's own schemas rather than by eye.
  */
 import { createMutableClock } from '@byok-sdk/store';
-import {
-  type CreateBlobResponse,
-  type Envelope,
-  MAX_MESSAGES,
-  MessagesSendResponseSchema,
-  createEnvelope,
-} from '@byok-sdk/wire';
+import { type CreateBlobResponse, type Envelope, MAX_MESSAGES, createEnvelope } from '@byok-sdk/wire';
+import { MessagesSendResponseSchema } from '@byok-sdk/wire/internal';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { fullCapabilityDeclaration } from '../../capabilities';
-import { BLOB_URL_TTL_MS } from '@byok-sdk/store';
+import { BLOB_URL_TTL_MS } from '@byok-sdk/store/internal';
 import type { InboundRateLimiter } from '../../../../store/src/stores/ports.js';
 import { terminalReceiptKey } from '../../inbound';
 import { TENANT_A, TENANT_B, TEST_AGENT_REF, createHarness, grantAgentHome, offerPayload } from './support/harness';

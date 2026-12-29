@@ -1,14 +1,10 @@
 import type { ByokCloud, ByokCloudOptions, EnqueuedAgentControl } from '../cloud.js';
 import type { TenantId } from '@byok-sdk/kernel';
-import {
-  type E2eeKeyPackageAvailablePayload,
-  E2eeKeyPackageAvailablePayloadSchema,
-  createEnvelope,
-  requiredReceiverCapabilities,
-} from '@byok-sdk/wire';
+import { type E2eeKeyPackageAvailablePayload, createEnvelope, requiredReceiverCapabilities } from '@byok-sdk/wire';
+import { E2eeKeyPackageAvailablePayloadSchema } from '@byok-sdk/wire/internal';
 import * as e2eeMember from './e2ee-member-ops.js';
 import { ByokCloudError } from '@byok-sdk/store';
-import { uuidFromSha256 } from '@byok-sdk/wire';
+import { uuidFromSha256 } from '@byok-sdk/wire/internal';
 import type { EnqueuePaths } from './enqueue.js';
 
 interface Dependencies {

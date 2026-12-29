@@ -10,8 +10,8 @@ import {
   type RunStore,
   StoreConflictError,
   type Versioned,
-  extensionRowMapKey,
 } from '@byok-sdk/store';
+import { extensionRowMapKey } from '@byok-sdk/store/internal';
 import { hash } from '@byok-sdk/kernel';
 import {
   BOT_AREAS,

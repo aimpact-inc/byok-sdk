@@ -7,7 +7,7 @@ import { resolveStorageConfig } from '../daemon/retention/config';
 import { createRetentionRegistry } from '../daemon/retention/producers';
 import type { SweepBudget } from '../daemon/retention/registry';
 import { RETENTION_LIMITS } from '../daemon/retention/runtime-accounting';
-import { ScratchRoot } from '@byok-sdk/platform';
+import { ScratchRoot } from '@byok-sdk/platform/internal';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 
 const disposers: (() => Promise<void>)[] = [];

@@ -2,13 +2,13 @@ import {
   type AgentMemorySelection,
   type AgentRef,
   BotTurnOutcomeSchemaError,
-  CONTRACT,
   type HostOfferPlainPayload,
   type ResultSchema,
   type SessionSelection,
   type TaskOfferSealedPayload,
   type TaskSealing,
 } from '@byok-sdk/wire';
+import { CONTRACT } from '@byok-sdk/wire/internal';
 import { hash } from '@byok-sdk/kernel';
 import { isOwnerAnswer, json, stampTurnEnded, turnIntentKey, type Budget, type IntentRows, type Json, type Publish, type SealedRoutineRef, type Turn, type TurnFailure } from './turn.js';
 import { releaseRootBudget, reserveRootBudget, rootBudgetExhausted, settleRootBudget, type RootBudgetPolicy } from './budget.js';

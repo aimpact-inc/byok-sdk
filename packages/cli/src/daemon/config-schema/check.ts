@@ -15,7 +15,7 @@ import { type DaemonEffectiveConfig, describeEffectiveDaemonConfig } from '@byok
 import { toolAuthorizationIssues } from '@byok-sdk/device';
 import { type DaemonConfigSource, validateDaemonConfig } from '@byok-sdk/device';
 import { versionPolicyConfigIssues } from '@byok-sdk/device';
-import { PAIR_REQUEST_DEVICE_NAME_MAX_LENGTH, isPairingText } from '@byok-sdk/wire';
+import { PAIR_REQUEST_DEVICE_NAME_MAX_LENGTH, isPairingText } from '@byok-sdk/wire/internal';
 
 export interface DaemonConfigCheckOptions {
   readonly source: DaemonConfigSource;

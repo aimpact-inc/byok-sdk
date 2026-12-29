@@ -1,16 +1,12 @@
 // `TaskRunner` members for shutdown, teardown, limits, cancel and steer.
-import {
-  type InputImageBlobRef,
-  type SteerRefusalReason,
-  createEnvelope,
-  steerRefusalEnvelopeId,
-} from '@byok-sdk/wire';
-import { INPUT_IMAGES_CAPABILITY } from '@byok-sdk/wire';
+import { type InputImageBlobRef, type SteerRefusalReason, createEnvelope } from '@byok-sdk/wire';
+import { steerRefusalEnvelopeId } from '@byok-sdk/wire/internal';
+import { INPUT_IMAGES_CAPABILITY } from '@byok-sdk/wire/internal';
 import { RuntimeDisposalFailure } from '@byok-sdk/platform';
 import { isRuntimeExecutionFailure } from '@byok-sdk/runtime';
 import { isSteerNotDeliveredError } from '@byok-sdk/runtime';
 import { SteerUnsupportedError } from '@byok-sdk/runtime';
-import { MAX_TIMER_DELAY_MS } from '@byok-sdk/platform';
+import { MAX_TIMER_DELAY_MS } from '@byok-sdk/platform/internal';
 import { BlobIntegrityError } from '../blob-client.js';
 import { DAEMON_TASK_FAILURE } from '../task-failure.js';
 import { MAX_DURATION_EXCEEDED_REASON_PREFIX } from '@byok-sdk/kernel/internal';

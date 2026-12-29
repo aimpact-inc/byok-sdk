@@ -5,7 +5,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { verifyDeviceAssertion, verifyTaskAssertion } from '@byok-sdk/wire';
+import { verifyDeviceAssertion, verifyTaskAssertion } from '@byok-sdk/wire/internal';
 import { createPublicKey, verify as edVerify } from 'node:crypto';
 import * as publicApi from '../index';
 import { createEnvelope } from '@byok-sdk/wire';

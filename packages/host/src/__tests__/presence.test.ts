@@ -1,6 +1,7 @@
 import type { Server as HttpServer } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY, VERSION, createEnvelope } from '@byok-sdk/wire';
+import { VERSION, createEnvelope } from '@byok-sdk/wire';
+import { AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY } from '@byok-sdk/wire/internal';
 import { createWebCrypto } from '../auth/web-crypto.js';
 import { composeFacadeStores, serverTenantId } from '@byok-sdk/store/sqlite';
 import { ProcessLocalPresenceStore } from '../../../store/src/stores/process-local/presence.js';

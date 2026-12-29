@@ -1,4 +1,4 @@
-import type { CapabilityFlag, HarnessInfo } from '@byok-sdk/wire';
+import type { CapabilityFlag, HarnessInfo, BYOK_CAPABILITIES_PATH } from '@byok-sdk/wire';
 import type { TaskState } from '@byok-sdk/kernel';
 import type {
   AgentContentReadPayload,
@@ -13,7 +13,6 @@ import type {
   AgentMessagePublishPlainPayload,
   AgentMessageServerContext,
   AgentRef,
-  BYOK_CAPABILITIES_PATH,
   BlobRef,
   ClaimedExecutor,
   ExecutionTarget,

@@ -6,7 +6,7 @@ import {
   descendantsOf,
   observeProcessTable,
   signalEntries,
-} from '@byok-sdk/platform';
+} from '@byok-sdk/platform/internal';
 
 interface ProcessTableReading {
   readonly table: ProcessTable;

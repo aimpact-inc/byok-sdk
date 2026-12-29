@@ -11,7 +11,7 @@ import {
   disposeOwnedProcessTree,
   requestOwnedProcessTreeTermination,
   withOwnedProcessTree,
-} from '@byok-sdk/platform';
+} from '@byok-sdk/platform/internal';
 import { connectControlClient } from '@byok-sdk/device/internal/cli-control';
 import { runSdkReservedHelperCommand } from '../../lifecycle/sdk-reserved-helper-command';
 import type { AgentEvent } from '@byok-sdk/wire';

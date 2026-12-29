@@ -1,12 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  type ClaimedExecutor,
-  HarnessIdSchema,
-  type HarnessInfo,
-  type HarnessSelection,
-  VERSION,
-  createEnvelope,
-} from '@byok-sdk/wire';
+import { type ClaimedExecutor, type HarnessInfo, type HarnessSelection, VERSION, createEnvelope } from '@byok-sdk/wire';
+import { HarnessIdSchema } from '@byok-sdk/wire/internal';
 import { HarnessInventorySchema } from '../../../../wire/src/messages-conn.js';
 import { projectTerminalResult } from '../../terminal-result';
 import { handleInboundEnvelope } from '../../inbound';

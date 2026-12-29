@@ -9,9 +9,8 @@ import {
   StoreConflictError,
   type Versioned,
   type WakingRow,
-  assertNoNulText,
-  validateRunCommit,
 } from '@byok-sdk/store';
+import { assertNoNulText, validateRunCommit } from '@byok-sdk/store/internal';
 import {
   SqliteReadOnlyOpenError,
   SqliteSnapshotError,

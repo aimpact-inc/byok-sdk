@@ -44,10 +44,10 @@ import {
   type AgentMessagePublishPayload,
   type AgentRef,
   type Envelope,
-  EventsPollResponseSchema,
   VERSION,
   createEnvelope,
 } from '@byok-sdk/wire';
+import { EventsPollResponseSchema } from '@byok-sdk/wire/internal';
 import { createDeviceSimulator, type DeviceSimulator } from '../../../testkit/src/index';
 import { migrate } from '../migrate';
 import {

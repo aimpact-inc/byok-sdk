@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { boundFailureReason } from './constants.js';
+import { boundFailureReason } from './protocol-values.js';
 import { BlobRefSchema } from './blob.js';
 import {
   SEALED_DECLINE_CODES,

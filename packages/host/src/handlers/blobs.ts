@@ -18,18 +18,11 @@
  */
 import type { Context } from 'hono';
 import { z } from 'zod';
-import {
-  type BlobDownloadUrlResponse,
-  CreateBlobRequestSchema,
-  type CreateBlobResponse,
-} from '@byok-sdk/wire';
+import { type BlobDownloadUrlResponse, type CreateBlobResponse } from '@byok-sdk/wire';
+import { CreateBlobRequestSchema } from '@byok-sdk/wire/internal';
 import { contentHash, isCoreError } from '@byok-sdk/kernel';
-import {
-  STORAGE_ERROR_CODES,
-  STORAGE_ERROR_HTTP_STATUS,
-  type StorageErrorCode,
-} from '@byok-sdk/store';
-import { BLOB_URL_TTL_MS } from '@byok-sdk/store';
+import { STORAGE_ERROR_CODES, STORAGE_ERROR_HTTP_STATUS, type StorageErrorCode } from '@byok-sdk/store/internal';
+import { BLOB_URL_TTL_MS } from '@byok-sdk/store/internal';
 import type { BlobContentProxy, BlobReadErrorCode } from '@byok-sdk/store';
 import { admitDeviceRequest, cancelBody, readBoundedJsonBody, type DeviceRouteDeps } from './shared.js';
 

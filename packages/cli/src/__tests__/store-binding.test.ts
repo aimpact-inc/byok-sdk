@@ -43,7 +43,7 @@ import { TestServer } from '../../../device/src/__tests__/fixtures/test-server';
 
 vi.mock('../../../device/src/daemon/control-client', () => ({ connectControlClient: vi.fn() }));
 vi.mock('../../../platform/src/util/path-mutation-gate', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@byok-sdk/platform')>();
+  const actual = await importOriginal<typeof import('../../../platform/src/util/path-mutation-gate')>();
   return { ...actual, acquirePathMutationGate: vi.fn(actual.acquirePathMutationGate) };
 });
 vi.mock('../../../device/src/daemon/enrollment-gate', async (importOriginal) => {

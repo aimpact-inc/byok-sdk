@@ -1,4 +1,5 @@
-import { type AgentRef, type ClaimedExecutor, ClaimedExecutorSchema } from '@byok-sdk/wire';
+import { type AgentRef, type ClaimedExecutor } from '@byok-sdk/wire';
+import { ClaimedExecutorSchema } from '@byok-sdk/wire/internal';
 
 /** The executor named by the adapter this device picked. */
 export function claimedExecutorFor(descriptorId: string): ClaimedExecutor {

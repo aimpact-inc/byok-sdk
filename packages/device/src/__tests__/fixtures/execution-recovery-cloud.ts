@@ -26,11 +26,8 @@ import { createSqliteEmbeddedStores } from '../../../../store/src/stores/sqlite/
 import type { TenantId } from '@byok-sdk/kernel';
 import type { PresenceStore, TenantReadiness } from '@byok-sdk/store';
 import { PRESENCE_LEVELS } from '../../../../store/src/presence.js';
-import {
-  AGENT_EGRESS_FRESH_SESSION_CAPABILITY,
-  type AgentRef,
-  pairDeviceDigest,
-} from '@byok-sdk/wire';
+import { AGENT_EGRESS_FRESH_SESSION_CAPABILITY, type AgentRef } from '@byok-sdk/wire';
+import { pairDeviceDigest } from '@byok-sdk/wire';
 
 interface Config {
   readonly dbPath: string;

@@ -16,12 +16,8 @@ import { runCloudRetentionConformance } from './retention';
  * predicate rather than reaching for the database's `now()`.
  */
 import { describe } from 'vitest';
-import type {
-  BlobDeclaration,
-  BlobObservation,
-  CloudStores,
-  E2eeMemberStore,
-} from '@byok-sdk/store';
+import type { BlobObservation, CloudStores, E2eeMemberStore } from '@byok-sdk/store';
+import type { BlobDeclaration } from '@byok-sdk/store/internal';
 import { type TenantId, contentHash } from '@byok-sdk/kernel';
 import type {
   CoreStores,

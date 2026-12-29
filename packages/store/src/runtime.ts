@@ -31,29 +31,19 @@ export type { ByokPool, ByokPoolOptions } from './pool.js';
 
 // The cloud-local port implementations, and the composition that bundles them
 export {
+  createPostgresCloudStores,
+  createPostgresSaasHostStore,
+  PostgresDeviceAssertionReplayAuthority,
   PostgresDeviceDirectory,
-  PostgresInboundDedupStore,
-  PostgresNonceStore,
+  PostgresExtensionRowStore,
   PostgresPairingCodeStore,
   PostgresProofReceiptRetentionAuthority,
-  PostgresProofRequestReceiptStore,
-  PostgresRequestReceiptStore,
-  PostgresTaskAttemptStore,
-  PostgresTaskSteerRefusalStore,
-  PostgresTaskCancellationStore,
-  PostgresTaskApprovalStore,
-  PostgresExtensionRowStore,
   PostgresRunStore,
-  PostgresAgentMessageDraftStore,
-  PostgresDeviceAssertionReplayAuthority,
-  PostgresTaskRedactionStore,
-  PostgresE2eeMemberStore,
-  DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES,
   PostgresSaasHostStore,
-  createPostgresSaasHostStore,
-  createPostgresCloudStores,
-  POSTGRES_STORE_EPOCH_UNSUPPORTED,
-  PostgresStoreEpochUnsupportedError,
+  POSTGRES_STORE_EPOCH_UNSUPPORTED, PostgresStoreEpochUnsupportedError,
+  PostgresTaskApprovalStore,
+  PostgresTaskAttemptStore,
+  PostgresTaskRedactionStore,
 } from './stores/index.js';
 export type {
   PostgresCloudStoreOptions,
@@ -70,13 +60,7 @@ export type {
 // `BlobContentProxy`, because a device uploading straight to R2 is exactly what
 // having no byte-proxy path means.
 export {
-  DEFAULT_MAX_ATTEMPTS,
-  DEFAULT_PRESIGN_TTL_SECONDS,
-  DEFAULT_RETRY_DELAY_MS,
-  MAX_PRESIGN_TTL_SECONDS,
-  MIN_PRESIGN_TTL_SECONDS,
   ObjectStoreRequestError,
-  R2_BLOB_ERROR_CODES,
   R2BlobStoreError,
   R2CloudBlobStore,
   R2ObjectMaintenanceStore,
@@ -93,19 +77,11 @@ export type {
 // The core port implementations, and the composition that bundles them. All
 // seven ship together because `runCoreConformance` certifies a composition as
 // a whole — a partial `CoreStores` is not something the suite can run.
-export {
-  PostgresBoardStore,
-  PostgresMailboxStore,
-  PostgresObjectStore,
-  PostgresPresenceStore,
-  PostgresQuotaStore,
-  PostgresTruthStore,
-  createPostgresCoreStores,
-} from './stores/core/index.js';
+export { createPostgresCoreStores, PostgresObjectStore, PostgresQuotaStore } from './stores/core/index.js';
 export type { PostgresCoreStoreOptions } from './stores/core/index.js';
 
 export { PostgresTruthCommitter } from './truth-committer.js';
 export type { PostgresTruthCommitterOptions } from './truth-committer.js';
 
-export { CLOUD_CLEANUP_ERROR_CODES, CloudCleanupError } from './maintenance-errors.js';
+export { CloudCleanupError } from './maintenance-errors.js';
 export type { CloudCleanupErrorCode } from './maintenance-errors.js';

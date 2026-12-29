@@ -1,7 +1,7 @@
 import type { ByokCloud } from '../cloud.js';
 import type { ControlPlanePrincipal, TenantId } from '@byok-sdk/kernel';
 import { ByokCloudError } from '@byok-sdk/store';
-import { TASK_ABANDON_CAUSES, isTaskAbandonCause } from '@byok-sdk/store';
+import { TASK_ABANDON_CAUSES, isTaskAbandonCause } from '@byok-sdk/store/internal';
 import { type CloudRootStores, tenantStoresFor } from '@byok-sdk/store';
 import { parseCanonicalTerminalReceipt } from '../terminal-result.js';
 

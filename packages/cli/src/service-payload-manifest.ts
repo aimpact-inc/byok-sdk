@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { constants as fsConstants, promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { JsonObject } from '@byok-sdk/wire';
-import { VERSION_ID } from '@byok-sdk/platform';
+import { VERSION_ID } from '@byok-sdk/platform/internal';
 
 export { VERSION_ID };
 

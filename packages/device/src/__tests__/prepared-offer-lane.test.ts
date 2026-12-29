@@ -13,10 +13,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   type Envelope,
   type InputPreparationOfferBinding,
-  type PreparedOfferDeclineCode,
   type TaskOfferPlainPayload,
   createEnvelope,
 } from '@byok-sdk/wire';
+import { type PreparedOfferDeclineCode } from '@byok-sdk/wire/internal';
 import { TaskOfferPlainPayloadSchema } from '../../../wire/src/messages-task-offer.js';
 import { AgentHomeManager } from '../agent-home';
 import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store';

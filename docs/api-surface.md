@@ -48,14 +48,15 @@ Third-party dependencies and code-generation evidence follow static dependency e
 | `@byok-sdk/market-data` | Device-local market data tools and validated finance snapshots | `@aimpact-inc/fin-ui-spec`, `stock-sdk`, `zod` | allowed | 32768 B |
 | `@byok-sdk/market-data/package.json` | Package version metadata | — | forbidden | 2048 B |
 | `@byok-sdk/platform` | OS-level primitives: process trees, path mutation gate, file durability, service lifecycle, and key stores | — | forbidden | 239259 B |
-| `@byok-sdk/platform/internal` | Names that only the other SDK packages use | — | forbidden | 23344 B |
+| `@byok-sdk/platform/internal` | Names that only the other SDK packages use | — | forbidden | 213706 B |
 | `@byok-sdk/platform/package.json` | Package metadata | — | forbidden | 1904 B |
 | `@byok-sdk/platform/testing` | In-memory device credential backend for tests | — | forbidden | 829 B |
 | `@byok-sdk/runtime` | Runtime adapter contract, capability descriptors, MCP client bridge, and conformance types | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 179562 B |
 | `@byok-sdk/runtime/package.json` | Package metadata | — | forbidden | 2271 B |
 | `@byok-sdk/runtime/provider-profile` | Workers- and QuickJS-portable provider profile schemas, Pi model config, URL normalization, and secret rules | `zod` | allowed | 13720 B |
 | `@byok-sdk/runtime/testing` | Stub runtime descriptor helper for tests | — | forbidden | 422 B |
-| `@byok-sdk/store` | Workers-portable store ports, contracts, truth types, and process-local stores | `zod` | allowed | 145140 B |
+| `@byok-sdk/store` | Workers-portable store ports, contracts, truth types, and process-local stores | — | allowed | 145140 B |
+| `@byok-sdk/store/internal` | Names that only the other SDK packages use | `zod` | allowed | 98962 B |
 | `@byok-sdk/store/package.json` | Package metadata | — | forbidden | 2260 B |
 | `@byok-sdk/store/postgres` | Cloudflare Workers online Postgres (Hyperdrive/pg) and R2 object/blob stores | `@nodable/entities`, `anynum`, `aws4fetch`, `fast-xml-builder`, `fast-xml-parser`, `is-unsafe`, `path-expression-matcher`, `pg`, `pg-connection-string`, `pg-int8`, `pg-native`, `pg-pool`, `pg-protocol`, `pg-types`, `postgres-array`, `postgres-bytea`, `postgres-date`, `postgres-interval`, `strnum`, `xml-naming`, `xtend`, `zod` | allowed | 373933 B |
 | `@byok-sdk/store/postgres/migrate` | Node-only Postgres schema migration runner, cleanup, and tenant erasure | — | forbidden | 88589 B |
@@ -71,6 +72,7 @@ Third-party dependencies and code-generation evidence follow static dependency e
 | `@byok-sdk/wire/constants` | Portable wire version and capability constants (zero Zod) | — | forbidden | 10519 B |
 | `@byok-sdk/wire/crypto` | Portable WebCrypto Ed25519/HPKE/SHA-256 primitives (zero Zod) | — | forbidden | 61834 B |
 | `@byok-sdk/wire/direct-channel` | Portable direct-channel E2EE handshake and transport framing (zero Zod) | — | forbidden | 149805 B |
+| `@byok-sdk/wire/internal` | Names that only the other SDK packages use | `@cfworker/json-schema`, `zod` | allowed | 188248 B |
 | `@byok-sdk/wire/package.json` | Package metadata | — | forbidden | 2270 B |
 | `@byok-sdk/wire/sealed-payload` | Portable sealed task-payload schemas and encryption helpers | `zod` | allowed | 115201 B |
 | `@byok-sdk/worker` | Coding-agent worker adapters composition, runtime environment builder, and native asset helpers | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 1212272 B |

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { BYOK_BLOBS_PATH, byokBlobFinalizePath, byokBlobUrlPath } from '@byok-sdk/wire';
+import { BYOK_BLOBS_PATH, byokBlobFinalizePath, byokBlobUrlPath } from '@byok-sdk/wire/internal';
 import type { BlobRef } from '@byok-sdk/wire';
 import type { AuthManager } from './auth-manager.js';
 import { isDeviceNotRegistered } from './auth-manager.js';

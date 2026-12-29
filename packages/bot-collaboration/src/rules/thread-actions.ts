@@ -1,4 +1,5 @@
-import { BOT_TURN_OUTCOME_LIMITS, type BotTurnOutcome } from '@byok-sdk/wire';
+import { type BotTurnOutcome } from '@byok-sdk/wire';
+import { BOT_TURN_OUTCOME_LIMITS } from '@byok-sdk/wire/internal';
 import { hash } from '@byok-sdk/kernel';
 import { cancelCardRun, cardCallDue, cardRunning } from './cards.js';
 import { addTurn, isOwnerAnswer, json, newBudget, stampTurnEnded, type AcceptedReply, type Card, type IntentFact, type MessageRef, type PendingCard, type Publish, type Question, type Turn, type TurnsState } from './turn.js';

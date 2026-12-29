@@ -22,10 +22,6 @@ import type {
 import {
   APPEND_OPERATION,
   CHAIN_PATH,
-  DeviceNotRegisteredResponseSchema,
-  E2EE_MEMBER_CHAIN_READ_MAX_ENTRIES,
-  E2EE_SCOPE_ID_MAX_LENGTH,
-  E2EE_SCOPE_KEY_PACKAGE_PAGE_MAX,
   KEY_PACKAGES_PATH,
   MAX_CHAIN_ENTRY_BYTES,
   MEMBER_KEY_PATH,
@@ -33,6 +29,12 @@ import {
   PUT_OPERATION,
   REGISTER_OPERATION,
 } from '@byok-sdk/wire';
+import {
+  DeviceNotRegisteredResponseSchema,
+  E2EE_MEMBER_CHAIN_READ_MAX_ENTRIES,
+  E2EE_SCOPE_ID_MAX_LENGTH,
+  E2EE_SCOPE_KEY_PACKAGE_PAGE_MAX,
+} from '@byok-sdk/wire/internal';
 import type { AuthManager } from './auth-manager.js';
 import type { DeviceProofSigner } from './device-proof-signer.js';
 import { authedFetch, isFinalRefusal } from './http-client.js';

@@ -23,8 +23,8 @@
  * Every read that fails, on either side, decides toward "may be running".
  */
 import { promises as fs } from 'node:fs';
-import { runDeviceCommand } from '@byok-sdk/platform';
-import { resolveMachineId } from '@byok-sdk/platform';
+import { runDeviceCommand } from '@byok-sdk/platform/internal';
+import { resolveMachineId } from '@byok-sdk/platform/internal';
 
 export interface AgentHomeLeaseWriter {
   readonly pid: number;

@@ -1,12 +1,12 @@
 import {
   CONFIGURED_TOOLSETS_MAX_ITEMS,
-  EXTENDED_TOOLSET_SELECTION_CAPABILITY,
   type Envelope,
   RequiredToolsetsSchema,
   type TaskOfferPlainPayload,
   createEnvelope,
   requiredReceiverCapabilities,
 } from '@byok-sdk/wire';
+import { EXTENDED_TOOLSET_SELECTION_CAPABILITY } from '@byok-sdk/wire/internal';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';

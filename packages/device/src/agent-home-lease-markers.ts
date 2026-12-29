@@ -26,13 +26,9 @@ import {
   parseAgentHomeLeaseWriter,
   type AgentHomeLeaseWriter,
 } from './agent-home-writer.js';
-import {
-  type PathMutationGate,
-  PathMutationGateBusyError,
-  acquirePathMutationGate,
-  withGateReleaseFailures,
-} from '@byok-sdk/platform';
-import { releaseAfterFailure } from '@byok-sdk/platform';
+import { type PathMutationGate, PathMutationGateBusyError, acquirePathMutationGate } from '@byok-sdk/platform';
+import { withGateReleaseFailures } from '@byok-sdk/platform/internal';
+import { releaseAfterFailure } from '@byok-sdk/platform/internal';
 
 export const LEASE_TEMP = /^agent-home\.lease\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.tmp$/u;
 export const LEASE_TEMP_MAX_BYTES = 64 * 1024;

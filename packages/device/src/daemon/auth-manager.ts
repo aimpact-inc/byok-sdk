@@ -1,21 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import os from 'node:os';
-import {
-  BYOK_CHALLENGE_PATH,
-  BYOK_PAIR_PATH,
-  BYOK_TOKEN_PATH,
-  ChallengeResponseSchema,
-  DeviceNotRegisteredResponseSchema,
-  PAIR_REQUEST_DEVICE_NAME_MAX_LENGTH,
-  type PairRequest,
-  type PairResponse,
-  PairResponseSchema,
-  PairSupersededResponseSchema,
-  PairingCodeInvalidResponseSchema,
-  TokenResponseSchema,
-  isPairingText,
-  pairDeviceDigest,
-} from '@byok-sdk/wire';
+import { type PairRequest, type PairResponse, BYOK_CHALLENGE_PATH, BYOK_PAIR_PATH, BYOK_TOKEN_PATH, pairDeviceDigest } from '@byok-sdk/wire';
+import { ChallengeResponseSchema, DeviceNotRegisteredResponseSchema, PAIR_REQUEST_DEVICE_NAME_MAX_LENGTH, PairResponseSchema, PairSupersededResponseSchema, PairingCodeInvalidResponseSchema, TokenResponseSchema, isPairingText } from '@byok-sdk/wire/internal';
 import {
   assertStoreBound,
   DeviceRecordRePairRequiredError,
@@ -36,7 +22,7 @@ import {
 import { generateDeviceKeyPair, exportPrivateKeyPem, importPrivateKeyPem, publicKeyOfPrivateKeyPem, signNonce } from './device-keys.js';
 import { backoffCeilingMs } from './deterministic-jitter.js';
 import { toHttpBase } from './url.js';
-import { MAX_TIMER_DELAY_MS } from '@byok-sdk/platform';
+import { MAX_TIMER_DELAY_MS } from '@byok-sdk/platform/internal';
 
 /**
  * Thrown when the server has revoked this device (protocol §6.3): a

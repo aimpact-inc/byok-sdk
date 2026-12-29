@@ -36,7 +36,7 @@ function stripComments(source: string): string {
 describe('runtime clients share one process-tree disposal authority', () => {
   it.each(RUNTIME_CLIENTS)('$runtime imports every process-tree entry point from ../process-tree', ({ file }) => {
     const source = readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8');
-    const imported = [...source.matchAll(/import\s*\{([^}]*)\}\s*from\s*'(?:[^']*process-tree\.js|@byok-sdk\/platform)';/g)]
+    const imported = [...source.matchAll(/import\s*\{([^}]*)\}\s*from\s*'(?:[^']*process-tree\.js|@byok-sdk\/platform\/internal)';/g)]
       .flatMap((m) => (m[1] ?? '').split(',').map((name) => name.trim()).filter(Boolean));
     expect(imported.length).toBeGreaterThan(0);
     for (const required of REQUIRED_IMPORTS.filter(name => file.includes('owned-line-process') ? name !== 'requestOwnedProcessTreeTermination' : true)) expect(imported).toContain(required);

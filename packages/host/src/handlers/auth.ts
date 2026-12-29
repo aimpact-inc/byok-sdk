@@ -13,20 +13,22 @@
  */
 import type { Context } from 'hono';
 import {
-  ChallengeRequestSchema,
   type ChallengeResponse,
-  DEVICE_NOT_REGISTERED_CODE,
   type DeviceNotRegisteredResponse,
+  type PairResponse,
+  type PairSupersededResponse,
+  type PairingCodeInvalidResponse,
+  type TokenResponse,
+} from '@byok-sdk/wire';
+import {
+  ChallengeRequestSchema,
+  DEVICE_NOT_REGISTERED_CODE,
   PAIRING_CODE_INVALID_CODE,
   PAIRING_SUPERSEDED_CODE,
   PairRequestSchema,
-  type PairResponse,
   PairResponseSchema,
-  type PairSupersededResponse,
-  type PairingCodeInvalidResponse,
   TokenRequestSchema,
-  type TokenResponse,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import type { AuthPlane } from '../auth/plane.js';
 import { readBoundedJsonBody } from './shared.js';
 

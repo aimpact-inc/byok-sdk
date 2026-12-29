@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { constants as fsConstants, promises as fs } from 'node:fs';
 import path from 'node:path';
-import { atomicWriteFile } from '@byok-sdk/platform';
-import { ensureSecureStoreRoot } from '@byok-sdk/platform';
-import { sameContent } from '@byok-sdk/platform';
+import { atomicWriteFile } from '@byok-sdk/platform/internal';
+import { ensureSecureStoreRoot } from '@byok-sdk/platform/internal';
+import { sameContent } from '@byok-sdk/platform/internal';
 
 export type OperationalHealthState = 'healthy' | 'degraded' | 'recovering';
 export type OperationalFailureSource = 'reconnect' | 'upload' | 'maintenance' | 'lifecycle';

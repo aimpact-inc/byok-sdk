@@ -1,5 +1,6 @@
 import type { Envelope, TaskSealing } from '@byok-sdk/wire';
-import { createEnvelope, decodeEnvelope, encodeEnvelope, isSealedPayload } from '@byok-sdk/wire';
+import { createEnvelope, decodeEnvelope, encodeEnvelope } from '@byok-sdk/wire';
+import { isSealedPayload } from '@byok-sdk/wire/internal';
 import { terminalKindOf } from './support.js';
 import { journalHash, JournalRecordTooLargeError, type ReceivedEnvelopeRecord } from '../journal/journal.js';
 import type { AgentRef } from '../../agent-home.js';

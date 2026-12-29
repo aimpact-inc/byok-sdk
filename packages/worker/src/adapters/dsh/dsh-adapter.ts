@@ -35,7 +35,7 @@ import {
   runtimeVersionDetectionFields,
   runtimeVersionFloorRefusal,
 } from '@byok-sdk/runtime';
-import { comparablePath } from '@byok-sdk/platform';
+import { comparablePath } from '@byok-sdk/platform/internal';
 import { classifyDetectError, probeRuntimeVersion, runDetectCommand } from '../detect-outcome.js';
 import { bindVerifiedDetection, takeVerifiedDetection } from '@byok-sdk/runtime';
 import { resolveRuntimeCommand, runtimeExecutableFields } from '../runtime-executable.js';

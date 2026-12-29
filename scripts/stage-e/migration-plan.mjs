@@ -722,6 +722,7 @@ export const packageTemplates = Object.freeze({
     stripInternal: true,
     exports: Object.freeze({
       '.': { types: './dist/index.d.ts', import: './dist/index.js' },
+      './internal': { types: './dist/internal.d.ts', import: './dist/internal.js' },
       './constants': { types: './dist/constants.d.ts', import: './dist/constants.js' },
       './agent-memory': { types: './dist/agent-memory.d.ts', import: './dist/agent-memory.js' },
       './crypto': { types: './dist/crypto.d.ts', import: './dist/crypto.js' },
@@ -741,11 +742,19 @@ export const packageTemplates = Object.freeze({
     }),
     tsup: Object.freeze({
       builds: Object.freeze([
+        // The root and `./internal` share their code, so that each error class exists one time.
         Object.freeze({
           platform: 'neutral',
+          clean: false,
+          splitting: true,
+          chunkSideEffectTreeshake: true,
+          entry: Object.freeze(['src/index.ts', 'src/internal.ts']),
+        }),
+        Object.freeze({
+          platform: 'neutral',
+          clean: false,
           sdkTreeshake: true,
           entry: Object.freeze([
-            'src/index.ts',
             'src/constants.ts',
             'src/agent-memory.ts',
             'src/crypto.ts',
@@ -855,6 +864,7 @@ export const packageTemplates = Object.freeze({
     description: 'BYOK SDK store ports and backends: portable store contracts, Cloudflare Workers Postgres+R2 runtime, and Node SQLite/migration stores',
     exports: Object.freeze({
       '.': { types: './dist/index.d.ts', import: './dist/index.js' },
+      './internal': { types: './dist/internal.d.ts', import: './dist/internal.js' },
       './postgres': { types: './dist/runtime.d.ts', import: './dist/runtime.js' },
       './postgres/migrate': { types: './dist/postgres-migrate.d.ts', import: './dist/postgres-migrate.js' },
       './sqlite': { types: './dist/sqlite.d.ts', default: './dist/sqlite.js' },
@@ -905,6 +915,7 @@ export const packageTemplates = Object.freeze({
           chunkSideEffectTreeshake: true,
           entry: Object.freeze([
             'src/index.ts',
+            'src/internal.ts',
             'src/runtime.ts',
             'src/errors.ts',
             'src/head-approval.ts',
@@ -947,6 +958,7 @@ export const packageTemplates = Object.freeze({
       setupFiles: Object.freeze(['./src/__tests__/support/disable-fetch-keepalive.ts']),
       selfAlias: Object.freeze([
         Object.freeze({ specifier: '@byok-sdk/store', entry: './src/index.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/store/internal', entry: './src/internal.ts' }),
         Object.freeze({ specifier: '@byok-sdk/store/sqlite', entry: './src/sqlite.ts' }),
       ]),
     }),
@@ -1284,6 +1296,7 @@ export const packageTemplates = Object.freeze({
         Object.freeze({ specifier: '@byok-sdk/host', entry: './src/index.ts' }),
         Object.freeze({ specifier: '@byok-sdk/host/node', entry: './src/node.ts' }),
         Object.freeze({ specifier: '@byok-sdk/store', entry: '../store/src/index.ts' }),
+        Object.freeze({ specifier: '@byok-sdk/store/internal', entry: '../store/src/internal.ts' }),
         Object.freeze({ specifier: '@byok-sdk/store/sqlite', entry: '../store/src/sqlite.ts' }),
       ]),
     }),

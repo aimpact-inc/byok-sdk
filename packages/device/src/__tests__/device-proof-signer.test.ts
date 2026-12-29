@@ -3,7 +3,7 @@ import { generateKeyPairSync, verify } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { deviceProofSigningInput, parseDeviceProofEnvelope } from '@byok-sdk/wire';
+import { deviceProofSigningInput, parseDeviceProofEnvelope } from '@byok-sdk/wire/internal';
 import { afterEach, describe, expect, it } from 'vitest';
 import { StoredDeviceProofSigner } from '../daemon/device-proof-signer';
 import { AuthManager } from '../daemon/auth-manager';

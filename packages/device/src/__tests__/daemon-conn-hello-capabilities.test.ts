@@ -18,7 +18,7 @@ import {
   AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY,
   EXTENDED_TOOLSET_SELECTION_CAPABILITY,
   HARNESS_SERVICE_TIER_CAPABILITY,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import { isAgentMemorySecureFilesystemAvailable } from '../daemon/agent-memory';
 import * as memoryRuntime from '../daemon/agent-memory';
 import * as helperClient from '../daemon/agent-memory-fs-helper-internal';

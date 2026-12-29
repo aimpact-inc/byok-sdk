@@ -1,12 +1,11 @@
 import { createHash } from 'node:crypto';
 import { isTenantId, tenantId } from '@byok-sdk/kernel';
+import { type DeviceProofEnvelopeV1, type DeviceProofProtectedClaims } from '@byok-sdk/wire';
 import {
   DEVICE_PROOF_SCHEMA_ID,
-  type DeviceProofEnvelopeV1,
-  type DeviceProofProtectedClaims,
   DeviceProofProtectedClaimsSchema,
   deviceProofSigningInput,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import { signEd25519 } from '@byok-sdk/wire/crypto';
 import { snapshotPlainData } from '@byok-sdk/runtime';
 import { importPrivateKeyPem } from './device-keys.js';

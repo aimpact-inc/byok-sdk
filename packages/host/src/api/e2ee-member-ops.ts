@@ -6,40 +6,33 @@
  * {@link E2eeMemberStore}.
  */
 import type { TenantId } from '@byok-sdk/kernel';
-import { type JsonValue, canonicalizeJson } from '@byok-sdk/wire';
+import { type JsonValue, E2eeScopeKeyPackageSchema } from '@byok-sdk/wire';
+import { canonicalizeJson } from '@byok-sdk/wire/internal';
 import {
-  E2EE_MEMBER_CHAIN_READ_MAX_ENTRIES,
-  E2EE_SCOPE_ID_MAX_LENGTH,
-  E2EE_SCOPE_KEY_PACKAGE_PAGE_MAX,
-  E2EE_SCOPE_KEY_PACKAGE_PUT_MAX,
   type E2eeClientPairingMac,
-  E2eeClientPairingMacSchema,
   type E2eeKeyPackageAvailablePayload,
   type E2eeMemberChainEntry,
-  E2eeMemberChainEntrySchema,
   type E2eeMemberKeyBundle,
-  E2eeMemberKeyBundleSchema,
-  E2eeMemberKeyRegisterRequestSchema,
   type E2eeScopeKeyPackage,
-  E2eeScopeKeyPackageSchema,
   MAX_APPENDED_ENTRIES,
   MAX_CHAIN_ENTRY_BYTES,
   requiredReceiverCapabilities,
 } from '@byok-sdk/wire';
+import { E2EE_MEMBER_CHAIN_READ_MAX_ENTRIES, E2EE_SCOPE_ID_MAX_LENGTH, E2EE_SCOPE_KEY_PACKAGE_PAGE_MAX, E2EE_SCOPE_KEY_PACKAGE_PUT_MAX, E2eeClientPairingMacSchema, E2eeMemberChainEntrySchema, E2eeMemberKeyBundleSchema, E2eeMemberKeyRegisterRequestSchema } from '@byok-sdk/wire/internal';
 import { z } from 'zod';
 import { PAIRING_CODE_TTL_MS } from '../auth/plane.js';
 import {
-  E2EE_SCOPE_SHRED_RECEIPT_PREFIX,
   type E2eeMemberStore,
-  type E2eeMemberWriter,
   type E2eeProvenWrite,
   type E2eeScopeKeyPackageRow,
   type E2eeScopeShred,
 } from '@byok-sdk/store';
+import { E2EE_SCOPE_SHRED_RECEIPT_PREFIX, type E2eeMemberWriter } from '@byok-sdk/store/internal';
 import { ByokCloudError, DeviceRetiredError } from '@byok-sdk/store';
 import type { DeviceDirectory } from '@byok-sdk/store';
 
-export type { E2eeMemberWriter, E2eeProvenWrite } from '@byok-sdk/store';
+export type { E2eeProvenWrite } from '@byok-sdk/store';
+export type { E2eeMemberWriter } from '@byok-sdk/store/internal';
 
 function invalid(message: string): ByokCloudError {
   return new ByokCloudError('coordination_input_invalid', message);

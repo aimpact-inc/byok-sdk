@@ -1,4 +1,5 @@
-import { type AgentRef, PROVIDER_ENUM_MAX, type UpdateRoutineAction } from '@byok-sdk/wire';
+import { type AgentRef, type UpdateRoutineAction } from '@byok-sdk/wire';
+import { PROVIDER_ENUM_MAX } from '@byok-sdk/wire/internal';
 import { type LedgerState, type Routine, project, setLifecycle } from '@byok-sdk/host';
 import type { ApplicationRows, HostExecutionCore, HostLedger } from '@byok-sdk/host/node';
 import { canonical, hash } from '@byok-sdk/kernel';

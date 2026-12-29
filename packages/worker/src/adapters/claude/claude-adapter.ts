@@ -49,7 +49,8 @@ import {
   isRuntimeExecutionFailure,
   isRuntimeStartupDisposalFailure,
 } from '@byok-sdk/runtime';
-import { RuntimeDisposalFailure, isRuntimeDisposalFailure } from '@byok-sdk/platform';
+import { RuntimeDisposalFailure } from '@byok-sdk/platform';
+import { isRuntimeDisposalFailure } from '@byok-sdk/platform/internal';
 import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEnvironmentConflictRule, type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import { resolveClaudeBin, type ResolvedBin } from './resolve-bin.js';
 import { resolveRuntimeInvocation, runtimeInvocationHost, type RuntimeInvocation } from '../runtime-invocation.js';

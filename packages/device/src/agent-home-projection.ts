@@ -1,12 +1,12 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import {
-  AgentHomeProjectionHostRevisionSchema,
   type AgentHomeProjectionOutcome,
   type AgentHomeProjectionPayload,
   AgentHomeProjectionPayloadSchema,
   type AgentRef,
 } from '@byok-sdk/wire';
+import { AgentHomeProjectionHostRevisionSchema } from '@byok-sdk/wire/internal';
 import type {
   AgentHomeBinding,
   AgentHomeCollisionError,
@@ -19,8 +19,8 @@ import type {
 } from './agent-home.js';
 import { initializeAgentHome } from './agent-home-fs.js';
 import { withHomeReleaseFailures } from './agent-home-lease-markers.js';
-import { atomicWriteFile } from '@byok-sdk/platform';
-import { withRelease } from '@byok-sdk/platform';
+import { atomicWriteFile } from '@byok-sdk/platform/internal';
+import { withRelease } from '@byok-sdk/platform/internal';
 
 export interface StoredAgentHomeProjectionState {
   readonly version: 1;

@@ -1,6 +1,6 @@
 import { EXPIRING_CLASS_IDS, type ExpiringClassId } from './registry.js';
-import { defaultScratchRoot, validateScratchRoot } from '@byok-sdk/platform';
-import { foldNameAliases } from '@byok-sdk/platform';
+import { defaultScratchRoot, validateScratchRoot } from '@byok-sdk/platform/internal';
+import { foldNameAliases } from '@byok-sdk/platform/internal';
 
 export class LocalStorageConfigError extends Error {
   constructor(field: string, reason?: string) { super(`DaemonConfig.storage.${field} ${reason ?? 'is invalid'}`); this.name = 'LocalStorageConfigError'; }

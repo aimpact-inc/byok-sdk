@@ -42,53 +42,56 @@ import { taskOfferMessageId, hashOfferBytes } from './offer-identity.js';
  *    change it, and it is not the admission hook.
  */
 import {
-  AGENT_CONTENT_ARTIFACT_READ_CAPABILITY,
-  AGENT_CONTENT_TRANSCRIPT_READ_CAPABILITY,
-  AGENT_CONTENT_WORKSPACE_READ_CAPABILITY,
   AGENT_EGRESS_POLICY_CAPABILITY,
   AGENT_EGRESS_RELIABLE_ACK_CAPABILITY,
   AGENT_MESSAGE_EGRESS_CAPABILITY,
   type AgentContentReadPayload,
-  AgentContentReadPayloadSchema,
   type AgentContentReceiptPayload,
   type AgentEgressReliablePayload,
   type AgentEventOrUnknown,
   type AgentMessageDispositionPayload,
-  AgentMessageDraftPayloadSchema,
   type AgentMessagePublishPayload,
   type AgentMessageServerContext,
   type AgentRef,
   type ClaimedExecutor,
-  DAEMON_TO_SERVER_TYPES,
   type Envelope,
   type ExecutionTarget,
   type MessageType,
-  SEALED_SPLIT_TABLE,
-  type SealedSplitEntry,
   type TaskSealing,
   VERSION,
   encodeEnvelope,
+} from '@byok-sdk/wire';
+import {
+  AGENT_CONTENT_ARTIFACT_READ_CAPABILITY,
+  AGENT_CONTENT_TRANSCRIPT_READ_CAPABILITY,
+  AGENT_CONTENT_WORKSPACE_READ_CAPABILITY,
+  AgentContentReadPayloadSchema,
+  AgentMessageDraftPayloadSchema,
+  DAEMON_TO_SERVER_TYPES,
+  SEALED_SPLIT_TABLE,
+  type SealedSplitEntry,
   harnessSupportsTarget,
   isSealableMessageType,
   isSealedPayload,
   isSealedTaskPlainOutput,
   steerRefusalEnvelopeId,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import type { ContentHash, TenantId } from '@byok-sdk/kernel';
 import type { Refusal } from '@byok-sdk/kernel/approval';
 import type { Refusal as AttemptRefusal } from '@byok-sdk/kernel/attempt';
-import { type ActivityBounds, DEFAULT_ACTIVITY_BOUNDS } from '@byok-sdk/store';
-import { liveDedupFor } from '@byok-sdk/store';
-import { validateApprovalAwaitInput } from '@byok-sdk/store';
+import { type ActivityBounds } from '@byok-sdk/store';
+import { DEFAULT_ACTIVITY_BOUNDS } from '@byok-sdk/store/internal';
+import { liveDedupFor } from '@byok-sdk/store/internal';
+import { validateApprovalAwaitInput } from '@byok-sdk/store/internal';
 import { ByokCloudError, isCloudError } from '@byok-sdk/store';
 import { projectTerminalToReview } from './board-projection.js';
 import { agentReliabilityKey } from './offer-identity.js';
 import type { TenantStores } from '@byok-sdk/store';
 import type { TaskAttempt } from '@byok-sdk/store';
-import { canonicalReportJson, terminalReceiptKey } from '@byok-sdk/store';
+import { canonicalReportJson, terminalReceiptKey } from '@byok-sdk/store/internal';
 export { terminalReceiptKey };
 import { parseCanonicalTerminalReceipt } from './terminal-result.js';
-import { isTaskRedactionTombstone, sameTaskBody, taskRedactionReceiptKey } from '@byok-sdk/store';
+import { isTaskRedactionTombstone, sameTaskBody, taskRedactionReceiptKey } from '@byok-sdk/store/internal';
 import {
   SEALED_TASK_REFERENCE_KIND,
   releaseSealedCiphertext,

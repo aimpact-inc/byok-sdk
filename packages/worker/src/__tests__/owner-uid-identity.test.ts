@@ -4,8 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { resolvePiRuntimeLaunch } from '../adapters/pi/runtime-launch';
-import { foldNameAliases } from '@byok-sdk/platform';
-import { isModeNot0700 } from '@byok-sdk/platform';
+import { foldNameAliases } from '@byok-sdk/platform/internal';
+import { isModeNot0700 } from '@byok-sdk/platform/internal';
 
 let root: string | undefined;
 afterEach(async () => { vi.restoreAllMocks(); if (root !== undefined) await fs.rm(root, { recursive: true, force: true }); root = undefined; });

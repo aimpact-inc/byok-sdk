@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { HostOfferPlainPayloadSchema } from '@byok-sdk/wire';
+import { HostOfferPlainPayloadSchema } from '@byok-sdk/wire/internal';
 import type { AgentExecutionInput } from '@byok-sdk/host';
 import {
   type ExecutionTemplate,

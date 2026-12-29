@@ -10,7 +10,8 @@ import type { TenantId } from '@byok-sdk/kernel';
 import { createEnvelope } from '@byok-sdk/wire';
 import { describe, expect, it } from 'vitest';
 import { isCloudError } from '@byok-sdk/store';
-import { StaleApprovalError, validateApprovalAwaitInput } from '@byok-sdk/store';
+import { StaleApprovalError } from '@byok-sdk/store';
+import { validateApprovalAwaitInput } from '@byok-sdk/store/internal';
 
 const APPROVAL_SUMMARY_MAX_BYTES = 16 * 1024;
 import { handleInboundEnvelope } from '../../inbound';

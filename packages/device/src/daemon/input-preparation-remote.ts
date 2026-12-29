@@ -6,10 +6,9 @@ import {
   type InputPreparationContextDocument,
   InputPreparationContextDocumentSchema,
   type InputPreparationMessage,
-  type InputPreparationReadinessReason,
-  type InputPreparationReceiptSummary,
   type InputPreparationRejectionReason,
 } from '@byok-sdk/wire';
+import { type InputPreparationReadinessReason, type InputPreparationReceiptSummary } from '@byok-sdk/wire/internal';
 import {
   INPUT_PREPARATION_REQUEST_FORMAT,
   INPUT_PREPARATION_VERSION,
@@ -25,7 +24,7 @@ import {
   type InputPreparationService,
 } from './input-preparation-service.js';
 import type { InputPreparationCompletionClient } from './input-preparation-completion-client.js';
-import { MAX_TIMER_DELAY_MS } from '@byok-sdk/platform';
+import { MAX_TIMER_DELAY_MS } from '@byok-sdk/platform/internal';
 
 /**
  * C07 G4-remote, device half: turn one `agent.input.preparation` envelope into

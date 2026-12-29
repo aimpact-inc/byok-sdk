@@ -1,6 +1,6 @@
-import { inspectServiceLogs } from '@byok-sdk/platform';
+import { inspectServiceLogs } from '@byok-sdk/platform/internal';
 import { serviceLogDir } from '@byok-sdk/device';
-import { createDaemonScratch } from '@byok-sdk/platform';
+import { createDaemonScratch } from '@byok-sdk/platform/internal';
 import {
   AgentHomeResolutionError,
   ensureDirectoryNoSymlink,
@@ -67,8 +67,9 @@ import {
   openOperationalHealthFile,
 } from '@byok-sdk/device';
 import { acquireDaemonOwner } from '@byok-sdk/device/internal/cli-control';
-import { ensureSecureDir, isModeNot0700 } from '@byok-sdk/platform';
-import { sameContent, sameFile } from '@byok-sdk/platform';
+import { ensureSecureDir } from '@byok-sdk/platform';
+import { isModeNot0700 } from '@byok-sdk/platform/internal';
+import { sameContent, sameFile } from '@byok-sdk/platform/internal';
 
 /**
  * The server rejects a device proof whose `issuedAt` is further than its skew

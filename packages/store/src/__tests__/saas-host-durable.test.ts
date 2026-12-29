@@ -50,18 +50,14 @@ import type {
   SaasHostAccountLookup,
   SaasHostAccountPort,
 } from '../stores/saas-host-port.js';
+import { type AgentRef, type BlobRef, type Envelope, VERSION, createEnvelope } from '@byok-sdk/wire';
 import {
-  type AgentRef,
   BYOK_BLOBS_PATH,
   BYOK_EVENTS_PATH,
   BYOK_MESSAGES_PATH,
-  type BlobRef,
-  type Envelope,
   EventsPollResponseSchema,
-  VERSION,
   byokBlobFinalizePath,
-  createEnvelope,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import { declareReadToolset } from '@byok-sdk/host';
 import { createDeviceSimulator, type DeviceSimulator } from '../../../testkit/src/index';
 import { migrate } from '../migrate';

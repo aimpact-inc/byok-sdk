@@ -6,12 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as stores from '@byok-sdk/store/sqlite';
 import { isSqliteAvailable } from '@byok-sdk/store/sqlite';
-import {
-  type ExecutionTarget,
-  INPUT_IMAGES_CAPABILITY,
-  type InputImageBlobRef,
-  MOST_IMAGE_BYTES,
-} from '@byok-sdk/wire';
+import { type ExecutionTarget, type InputImageBlobRef } from '@byok-sdk/wire';
+import { INPUT_IMAGES_CAPABILITY, MOST_IMAGE_BYTES } from '@byok-sdk/wire/internal';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createByokServer, type ByokServer, type ByokServerStorage, type UploadInputImage } from '../server';
 import { claimAndStart, connectFakeDaemonLongPoll, nextEnvelope, startServer, stopServer,

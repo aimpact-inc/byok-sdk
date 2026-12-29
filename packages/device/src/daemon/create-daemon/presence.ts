@@ -1,10 +1,10 @@
 import { declares, E2EE_MEMBER_CAPABILITY, E2EE_MEMBER_KEM_EPOCH_CAPABILITY, fetchCapabilityDeclaration, PRESENCE_HINTS_CAPABILITY } from '../capabilities-client.js';
+import { VERSION } from '@byok-sdk/wire';
 import {
   SEALED_CONTENT_CAPABILITY,
   SEALED_PAYLOAD_V2_CAPABILITY,
   TASK_CONTEXT_CAPABILITY,
-  VERSION,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import type { CapabilityDeclaration } from '@byok-sdk/wire';
 import { CapabilityDiscoveryError } from '../capabilities-client.js';
 import type { CapabilityFlag } from '@byok-sdk/wire';

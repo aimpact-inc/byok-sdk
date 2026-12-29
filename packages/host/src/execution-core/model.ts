@@ -2,13 +2,8 @@ import { canonical, hash } from '@byok-sdk/kernel';
 import type { AgentExecutionInput } from '../agent-execution.js';
 import type { DeviceTerminal } from '../terminal-result.js';
 import type { TaskAttempt, WakeScheduleInput } from '@byok-sdk/store';
-import {
-  type AgentMessageServerContext,
-  ExecutionTargetSchema,
-  type HostOfferSealedPayload,
-  HostOfferSealedPayloadSchema,
-  SessionSelectionSchema,
-} from '@byok-sdk/wire';
+import { type AgentMessageServerContext, ExecutionTargetSchema, type HostOfferSealedPayload } from '@byok-sdk/wire';
+import { HostOfferSealedPayloadSchema, SessionSelectionSchema } from '@byok-sdk/wire/internal';
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 export type ExecutionTemplate = Omit<AgentExecutionInput, 'taskId'>;

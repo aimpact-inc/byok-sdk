@@ -1,10 +1,10 @@
 import type { AgentEvent } from '@byok-sdk/wire';
+import { DEFAULT_MAX_INLINE_EVENT_BYTES } from '@byok-sdk/wire';
 import {
-  DEFAULT_MAX_INLINE_EVENT_BYTES,
   MCP_OBSERVATION_INDEX_MAX_BYTES,
   MCP_OBSERVATION_INDEX_MAX_ENTRIES,
   MCP_OBSERVATION_MAX_STRUCTURED_BYTES,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import { safeStringify } from './event-spill.js';
 import type { ResolvedMcpServers } from './task-runner/mcp-contexts.js';
 

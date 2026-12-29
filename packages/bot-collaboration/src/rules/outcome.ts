@@ -1,10 +1,5 @@
-import {
-  type AskUserAction,
-  type BotTurnOutcome,
-  CONTRACT,
-  type ResultSchema,
-  validateResultOutcome,
-} from '@byok-sdk/wire';
+import { type AskUserAction, type BotTurnOutcome, type ResultSchema, validateResultOutcome } from '@byok-sdk/wire';
+import { CONTRACT } from '@byok-sdk/wire/internal';
 import { hash } from '@byok-sdk/kernel';
 import { json, THREAD_OPEN_ASKS_LIMIT, THREAD_QUEUE_LIMIT, threadQueueLoad, type Card, type Json, type PendingCard, type Publish, type Question, type Rejection, type Turn } from './turn.js';
 import type { RootBudgetPolicy } from './budget.js';

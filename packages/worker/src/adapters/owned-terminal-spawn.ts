@@ -1,4 +1,4 @@
-import { createOwnedTerminalProcessSpawn } from '@byok-sdk/platform';
+import { createOwnedTerminalProcessSpawn } from '@byok-sdk/platform/internal';
 import type { OwnedSpawnDependencies } from '@byok-sdk/platform';
 import { withoutProviderCredentials } from './provider-credential-environment.js';
 

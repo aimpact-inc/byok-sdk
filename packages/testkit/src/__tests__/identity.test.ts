@@ -9,7 +9,7 @@
  * signature is made over core's bytes rather than a local re-spelling of the
  * domain.
  */
-import { NONCE_SIGNING_DOMAIN, nonceSigningBytes } from '@byok-sdk/wire';
+import { NONCE_SIGNING_DOMAIN, nonceSigningBytes } from '@byok-sdk/wire/internal';
 import { describe, expect, it } from 'vitest';
 import { DEVICE_PUBLIC_KEY_LENGTH, createDeviceIdentity } from '../identity';
 

@@ -20,11 +20,8 @@ import {
   type ExecutionTarget as WireExecutionTarget,
   type HarnessSelection as WireHarnessSelection,
   type InputPreparationOfferBinding,
-  type PreparedAgentMemoryMode,
   type RuntimeId,
   RuntimeIdSchema,
-  TERMINAL_INFERENCE_USAGE_MAX_STEPS,
-  TERMINAL_INFERENCE_USAGE_MAX_TOKENS,
   type TaskDeclineCode,
   type TaskDeclinePayload,
   type TerminalAgentHomeMemoryChange,
@@ -34,6 +31,11 @@ import {
   type TerminalResidentMemoryOverLimit,
   createEnvelope,
 } from '@byok-sdk/wire';
+import {
+  type PreparedAgentMemoryMode,
+  TERMINAL_INFERENCE_USAGE_MAX_STEPS,
+  TERMINAL_INFERENCE_USAGE_MAX_TOKENS,
+} from '@byok-sdk/wire/internal';
 import type { ExecutionTarget, HarnessSelection } from '@byok-sdk/runtime';
 import type {
   RuntimeAdapter,

@@ -2,12 +2,8 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  AGENT_MESSAGE_DRAFT_FRAME_MAX_BYTES,
-  type AgentEvent,
-  type Envelope,
-  createEnvelope,
-} from '@byok-sdk/wire';
+import { type AgentEvent, type Envelope, createEnvelope } from '@byok-sdk/wire';
+import { AGENT_MESSAGE_DRAFT_FRAME_MAX_BYTES } from '@byok-sdk/wire/internal';
 import { AgentMessageDraftPublisher } from '../daemon/agent-message-draft';
 import { toRuntimeInfoCapabilities } from '../daemon/runtime-capabilities';
 import { PiAdapter } from '@byok-sdk/worker/pi';

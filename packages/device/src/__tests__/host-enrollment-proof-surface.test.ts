@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { inspect } from 'node:util';
 import { serve } from '@hono/node-server';
-import { deviceProofSigningInput, parseDeviceProofEnvelope } from '@byok-sdk/wire';
+import { deviceProofSigningInput, parseDeviceProofEnvelope } from '@byok-sdk/wire/internal';
 import { afterEach, describe, expect, it } from 'vitest';
 // Sibling source by relative path, test-only (see fixtures/real-cloud.ts): the
 // client package gains no dependency on the hosted surface.

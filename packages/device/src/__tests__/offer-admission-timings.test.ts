@@ -4,12 +4,8 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  type Envelope,
-  OFFER_ADMISSION_MAX_DURATION_MS,
-  type OfferAdmissionTimings,
-  createEnvelope,
-} from '@byok-sdk/wire';
+import { type Envelope, type OfferAdmissionTimings, createEnvelope } from '@byok-sdk/wire';
+import { OFFER_ADMISSION_MAX_DURATION_MS } from '@byok-sdk/wire/internal';
 import { AgentHomeManager } from '../agent-home';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { AgentEgressController } from '../daemon/agent-egress-controller';

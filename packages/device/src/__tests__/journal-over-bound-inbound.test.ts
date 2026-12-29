@@ -11,14 +11,8 @@ import { promises as fs, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
-import {
-  type Envelope,
-  EnvelopeSchema,
-  type MessageType,
-  VERSION,
-  createEnvelope,
-  encodeEnvelope,
-} from '@byok-sdk/wire';
+import { type Envelope, type MessageType, VERSION, createEnvelope, encodeEnvelope } from '@byok-sdk/wire';
+import { EnvelopeSchema } from '@byok-sdk/wire/internal';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
 import { CursorStore } from '../daemon/cursor-store';

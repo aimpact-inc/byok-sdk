@@ -19,12 +19,8 @@
  * The route is public by design (a client has to be able to read it before it
  * holds a credential), so no bearer token is attached here.
  */
-import {
-  type CapabilityDeclaration,
-  CapabilityDeclarationSchema,
-  hasCapability,
-} from '@byok-sdk/wire';
-import { BYOK_CAPABILITIES_PATH } from '@byok-sdk/wire';
+import { type CapabilityDeclaration, BYOK_CAPABILITIES_PATH } from '@byok-sdk/wire';
+import { CapabilityDeclarationSchema, hasCapability } from '@byok-sdk/wire/internal';
 import { isFinalRefusal } from './http-client.js';
 import { toHttpBase } from './url.js';
 

@@ -1,10 +1,5 @@
-import type {
-  AgentRef,
-  InputPreparationOfferBinding,
-  PreparedAgentMemoryMode,
-  PreparedOfferDeclineCode,
-  TerminalProjectionSelection,
-} from '@byok-sdk/wire';
+import type { AgentRef, InputPreparationOfferBinding, TerminalProjectionSelection } from '@byok-sdk/wire';
+import type { PreparedAgentMemoryMode, PreparedOfferDeclineCode } from '@byok-sdk/wire/internal';
 import {
   type InputPreparationRuntimeIdentityV1,
   inputPreparationDigest,

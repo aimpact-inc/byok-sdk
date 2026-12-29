@@ -10,7 +10,6 @@ import {
   HARNESS_TODO_TOOLS as WIRE_HARNESS_TODO_TOOLS,
   type HarnessSelection as WireHarnessSelection,
   type HarnessTodoTool as WireHarnessTodoTool,
-  type PreparedAgentMemoryMode as WirePreparedAgentMemoryMode,
   type ProviderProfileBinding as WireProviderProfileBinding,
   type RuntimeFailureClass as WireRuntimeFailureClass,
   type RuntimeId as WireRuntimeId,
@@ -23,6 +22,7 @@ import {
   type TerminalProjectionSelection as WireTerminalProjectionSelection,
   TerminalProjectionSelectionSchema,
 } from '@byok-sdk/wire';
+import { type PreparedAgentMemoryMode as WirePreparedAgentMemoryMode } from '@byok-sdk/wire/internal';
 import { DECLINE_CODES as WIRE_DECLINE_CODES } from '../../../wire/src/messages-task-lifecycle.js';
 import {
   PROVIDER_MODEL_CAPABILITIES as WIRE_PROVIDER_MODEL_CAPABILITIES,
@@ -42,7 +42,7 @@ import {
 import {
   RUNTIME_UNAVAILABLE_CAUSES as WIRE_RUNTIME_UNAVAILABLE_CAUSES,
   TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH as WIRE_TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH,
-} from '../../../wire/src/constants.js';
+} from '../../../wire/src/protocol-values.js';
 import { boundFailureReason } from '../../../wire/src/failure-reason.js';
 import { runtimeTaskInput } from '../daemon/task-runner/support';
 import type { AcceptedOfferPayload } from '../daemon/task-runner/deps';

@@ -1,15 +1,13 @@
 import type { StoredWake, WakeStore } from '@byok-sdk/store';
 import {
-  WAKE_WAIT_MS,
   WakeClosedError,
   type WakeConsumer,
   WakeHookMissingError,
   type WakeRecord,
   type WakeScheduleInput,
   type WakeScheduleResult,
-  validateWakeInput,
-  validateWakeKey,
 } from '@byok-sdk/store';
+import { WAKE_WAIT_MS, validateWakeInput, validateWakeKey } from '@byok-sdk/store/internal';
 
 interface Delivery { row: StoredWake; controller: AbortController; deliveredAt: number }
 const utf8Encoder = new TextEncoder();

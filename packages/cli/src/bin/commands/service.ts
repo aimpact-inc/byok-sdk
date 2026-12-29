@@ -7,7 +7,7 @@ import {
 } from '@byok-sdk/platform';
 import { agentHomeLeaseRelease, agentServiceDefinition, agentServiceInstallation } from '../../lifecycle/agent-service.js';
 import { createServiceInstallation, releaseStoreLeasesForUninstall, ServiceInstallationError, type ServiceInstallation } from '../../lifecycle/service-installation.js';
-import { readServiceInstallationRecord } from '@byok-sdk/platform';
+import { readServiceInstallationRecord } from '@byok-sdk/platform/internal';
 import type { ManagedService } from '@byok-sdk/platform';
 import { readLastLifecycleRecord } from '@byok-sdk/device';
 import { argValue, hasFlag, resolveStoreDir } from '../config.js';

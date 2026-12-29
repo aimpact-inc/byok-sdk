@@ -3,7 +3,7 @@ import type { ControlPlanePrincipal, TenantId } from '@byok-sdk/kernel';
 import { createEnvelope, decodeEnvelope, encodeEnvelope } from '@byok-sdk/wire';
 import { materializeEnvelope } from './enqueue.js';
 import { ByokCloudError } from '@byok-sdk/store';
-import { isTaskRedactionTombstone } from '@byok-sdk/store';
+import { isTaskRedactionTombstone } from '@byok-sdk/store/internal';
 import { type CloudRootStores, tenantStoresFor } from '@byok-sdk/store';
 import { parseCanonicalTerminalReceipt } from '../terminal-result.js';
 
