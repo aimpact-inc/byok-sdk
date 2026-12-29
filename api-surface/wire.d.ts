@@ -5586,8 +5586,8 @@ export declare const TaskSealingSchema: z.ZodObject<{
 }, z.core.$strict>;
 export type TaskSealing = z.infer<typeof TaskSealingSchema>;
 // ==== @byok-sdk/wire dist/sealed-payload/index.d.ts ====
-export { Opener, PendingUpload, SealedContentHeaderV2Schema, Sealer, Verified } from './sealed-content.js';
-export type { OpenerParts, SealedBinding, SealedCategory, SealedContent, SealedContentHeaderV2, SealedContentOpenFailure, SealerParts, } from './sealed-content.js';
+export { Opener, SealedContentHeaderV2Schema, Sealer } from './sealed-content.js';
+export type { OpenerParts, PendingUpload, SealedBinding, SealedCategory, SealedContent, SealedContentHeaderV2, SealedContentOpenFailure, SealerParts, Verified, } from './sealed-content.js';
 export { ScopeKey, openScopeKeyPackage } from './scope-key.js';
 export type { KemRecipient, MemberSigner, ScopeEpoch, ScopeKeyPackage, ScopeKeyPackageOpenResult, } from './scope-key.js';
 export { deriveMemberId } from './member-chain.js';
