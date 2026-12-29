@@ -60,8 +60,17 @@ export interface Settings {
   mainTools: boolean;
   outcome: OutcomeOffer | null;
   message: AgentMessageServerContext | null;
-  /** Happens once, while the product looks for a place. */
-  meanwhile: (() => Promise<unknown>) | null;
+  /** Happens once, at this moment. */
+  readonly meanwhile: Partial<Record<Moment, () => Promise<unknown>>>;
+}
+
+/** The product looks for a place, or for the shape of the result after that, or for the account of an action. */
+type Moment = 'place' | 'outcome' | 'account';
+
+async function reach({ meanwhile }: Settings, moment: Moment): Promise<void> {
+  const act = meanwhile[moment];
+  delete meanwhile[moment];
+  await act?.();
 }
 
 class TestProduct implements Product {
@@ -69,9 +78,7 @@ class TestProduct implements Product {
 
   async place(): Promise<Placed> {
     const { settings } = this;
-    const { meanwhile } = settings;
-    settings.meanwhile = null;
-    await meanwhile?.();
+    await reach(settings, 'place');
     if (settings.isDown) throw new Error('no settings');
     if (settings.nowhere !== null) return { kind: 'nowhere', reason: settings.nowhere, basis: [] };
     const place: Place = {
@@ -100,6 +107,7 @@ class TestProduct implements Product {
   }
 
   async outcomeOffer() {
+    await reach(this.settings, 'outcome');
     return this.settings.outcome;
   }
 
@@ -214,8 +222,8 @@ export class Stage {
   readonly clock: ReturnType<typeof createMutableClock> = createMutableClock(new Date());
   readonly mails = new Mails();
   readonly settings: Settings = {
-    nowhere: null, isDown: false, deviceLimit: 16, models: [{ id: 'fast', note: null }], withheld: [], replaces: null, account: 'a', skills: null, toolsVersion: '1',
-    actions: [SEND], mainTools: false, outcome: null, message: null, meanwhile: null,
+    nowhere: null, isDown: false, deviceLimit: 16, models: [{ id: 'fast', note: null }], withheld: [], replaces: null, account: 'a', skills: null,
+    toolsVersion: '1', actions: [SEND], mainTools: false, outcome: null, message: null, meanwhile: {},
   };
   /** What the device does with an introduction. `null` when it never answers. */
   takes: AgentHomeProjectionCompletionRequest['outcome'] | null = 'applied';
@@ -268,7 +276,10 @@ export class Stage {
     });
     const registry = new Registry();
     registry.addConnector('mail', {
-      credential: async (_, connection) => connection === settings.account ? new Credential({ token: 'secret' }) : null,
+      credential: async (_, connection) => {
+        await reach(settings, 'account');
+        return connection === settings.account ? new Credential({ token: 'secret' }) : null;
+      },
     });
     registry.addAction(this.mails);
     const ear = new Ear({ product: new TestProduct(settings, this.#device?.id ?? installationId('none')), registry });
@@ -375,7 +386,7 @@ export class Stage {
   /** The one offer that comes now. */
   async offer(): Promise<Offered> {
     const [offer, ...others] = await this.offers();
-    if (!offer || others.length > 0) throw new Error(`There are ${offer ? others.length + 1 : 0} offers and not one`);
+    if (!offer || others.length > 0) throw new Error(offer ? 'More than one offer came' : 'No offer came');
     return offer;
   }
 

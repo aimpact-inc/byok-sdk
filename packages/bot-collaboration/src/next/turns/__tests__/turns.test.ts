@@ -103,7 +103,7 @@ describe('a conversation', () => {
       intent: { kind: 'trigger', thread: MAIN, new: turnId('planned'), request: 'the plan', authority: 'owner', audience: DIRECT_OWNER },
     }, stage.now);
     const turn = await stage.says('two');
-    stage.settings.meanwhile = async () => expect(await stage.says('three')).toBe(turn);
+    stage.settings.meanwhile.place = async () => expect(await stage.says('three')).toBe(turn);
     await stage.completes(first, 'answer one');
     expect((await stage.offer()).text.endsWith('(1) two\n\n(2) three')).toBe(true);
   });
@@ -119,7 +119,7 @@ describe('a conversation', () => {
     await stage.says('two');
     const second = await stage.offer();
     expect(second.session).toBeNull();
-    expect(second.text).toContain('answer one');
+    for (const part of ['answer one', '# State of the Host']) expect(second.text).toContain(part);
     expect(second.offer.requiredSkills).toEqual(stage.settings.skills ?? undefined);
   });
 
@@ -209,10 +209,11 @@ describe('a message', () => {
     await expect(stage.says('text', { by: OTHER })).rejects.toMatchObject(NOT_FOUND);
     expect(await stage.turns.bots.turn(TENANT, turnId('m1'))).toBeNull();
     await expect(stage.turns.answers(TENANT, OTHER, MAIN, 9)).rejects.toMatchObject(NOT_FOUND);
-    const report = { kind: 'report', root: turnId('m1'), new: turnId('x'), limits: DEFAULT_LIMITS } as const;
-    await expect(stage.commands(report)).rejects.toMatchObject(refusedWith('not_the_owner'));
-    const named = { kind: 'allow', by: OTHER, scope: { kind: 'all' }, action: { name: 'a', contract: 'c', repeatable: true }, target: { kind: 'no_account' } } as const;
-    await expect(stage.commands(named)).rejects.toMatchObject(refusedWith('not_the_owner'));
+    const forbidden = refusedWith('not_the_owner');
+    await expect(stage.commands({ kind: 'report', root: turnId('m1'), new: turnId('x'), limits: DEFAULT_LIMITS })).rejects.toMatchObject(forbidden);
+    const action = { name: 'a', contract: 'c', repeatable: true };
+    await expect(stage.commands({ kind: 'allow', by: OTHER, scope: { kind: 'all' }, action, target: { kind: 'no_account' } }))
+      .rejects.toMatchObject(forbidden);
   });
 
   it('that passes on a reply has the words that the Host stored', async () => {

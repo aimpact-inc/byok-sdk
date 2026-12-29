@@ -152,10 +152,13 @@ describe('an action', () => {
     const { card, approved: found } = await approved();
     stage.settings.account = null;
     await expect(stage.turns.act(found)).rejects.toBeInstanceOf(ExtensionError);
+    // It is no use to ask for the account each minute.
+    stage.clock.advance(2 * MINUTE_MS);
+    expect(await stage.advance()).toEqual([]);
     // The owner does not wait for the account.
     await stage.says('and?', { thread: card.about.thread });
     await stage.advance();
-    const [next] = (await stage.reads()).offers;
+    const next = (await stage.reads()).offers.find(({ isCoordinator }) => !isCoordinator);
     if (!next) throw new Error('The message waits');
     expect(next.text.endsWith('and?')).toBe(true);
     await stage.completes(next, 'I wait', { session: 's2' });
@@ -165,6 +168,19 @@ describe('an action', () => {
     if (!again) throw new Error('The card is lost');
     await stage.turns.act(again);
     expect(stage.mails.sent).toHaveLength(1);
+  });
+
+  it('that the owner stops before it started never happens', async () => {
+    const { card, approved: found } = await approved();
+    stage.settings.meanwhile.account = async () => {
+      await stage.commands({ kind: 'cancel_action', card: card.id, new: turnId('stopped'), by: OWNER });
+      expect((await stage.turns.advance(stage.now)).failed).toEqual([]);
+      // Whoever has the account does not answer any more.
+      return new Promise(() => {});
+    };
+    await stage.turns.act(found);
+    expect(stage.mails.sent).toEqual([]);
+    expect(asksOf(await stage.thread(card.about.thread))).toEqual([]);
   });
 
   it('that nobody starts in time never happens, and the Bot hears of it', async () => {
@@ -239,7 +255,9 @@ describe('a proposal', () => {
       ...definition,
       about: {
         ...definition.about,
-        inputSchema: JSON.stringify({ type: 'object', additionalProperties: false, required: ['text'], properties: { text: { type: 'string', enum: ['x'] } } }),
+        inputSchema: JSON.stringify({
+          type: 'object', additionalProperties: false, required: ['text'], properties: { text: { type: 'string', enum: ['x'] } },
+        }),
       },
     };
     await stage.restart();
@@ -263,7 +281,8 @@ it('answers a question by itself when the owner is silent for so long as the Bot
   await stage.completes(await stage.offer(), 'which one?', {
     document: {
       ask_user: {
-        question: 'Which one?', answerKind: 'single_choice', recommended: 'a', undoable: true, expires: { default: 'b', minutes: DEFAULT_ANSWER_MIN_MS / MINUTE_MS },
+        question: 'Which one?', answerKind: 'single_choice', recommended: 'a', undoable: true,
+        expires: { default: 'b', minutes: DEFAULT_ANSWER_MIN_MS / MINUTE_MS },
         options: [{ id: 'a', label: 'This' }, { id: 'b', label: 'That' }],
       },
     },

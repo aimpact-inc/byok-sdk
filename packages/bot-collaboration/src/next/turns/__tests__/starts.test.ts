@@ -192,7 +192,7 @@ describe('the introduction of a Bot', () => {
     const first = await stage.offer();
     await stage.completes(first, 'answer one', { session: 's1' });
 
-    stage.settings.meanwhile = () => stage.turns.describe(TENANT, OWNER, { ...PROFILE, instructions: 'Be long.' });
+    stage.settings.meanwhile.outcome = () => stage.turns.describe(TENANT, OWNER, { ...PROFILE, instructions: 'Be long.' });
     stage.takes = 'stale';
     await stage.says('two');
     expect(await stage.offers()).toEqual([]);
@@ -295,7 +295,9 @@ describe('a crash', () => {
 });
 
 describe('a night', () => {
-  const sleeps = () => stage.turns.bots.execute(TENANT, { intent: { kind: 'dream', thread: MAIN, new: turnId('night'), request: 'Remember the day.' } }, stage.now);
+  const sleeps = () => stage.turns.bots.execute(TENANT, {
+    intent: { kind: 'dream', thread: MAIN, new: turnId('night'), request: 'Remember the day.' },
+  }, stage.now);
 
   it('runs in a home that it can write, without the tools of the memory, and leaves no answer that a later turn reads', async () => {
     stage = await Stage.open();
