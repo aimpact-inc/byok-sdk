@@ -328,6 +328,11 @@ describe.skipIf(!RUN)('the runtime subpath on a real workerd', () => {
     });
   });
 
+  it('makes a Bot and reads it as its owner sees it', async () => {
+    const result = await fetchProbe(base, '/probe/bots');
+    expect(result).toEqual({ ok: true, probe: { bots: [{ name: 'Ada', main: 'main', status: 'idle' }] } });
+  });
+
   it('commits terminal truth and reads the record back', async () => {
     const result = await fetchProbe(base, '/probe/truth');
     expect(result).toMatchObject({

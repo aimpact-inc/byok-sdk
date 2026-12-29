@@ -2,7 +2,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { filePortStore } from '../../../examples/desktop-bot-app/src/host/personal-host';
+import { filePortStore } from '../personal-host-device.js';
 
 const fault = vi.hoisted(() => ({ link: null as NodeJS.ErrnoException | null }));
 vi.mock('node:fs/promises', async importOriginal => {
@@ -60,5 +60,13 @@ describe('filePortStore (#3335)', () => {
     await writeFile(file, '');
     await expect(filePortStore(file).read()).rejects.toThrow('is damaged');
     await expect(filePortStore(file).claim(45_678)).rejects.toThrow('is damaged');
+  });
+
+  it('refuses a damaged port file with the error of the product', async () => {
+    await writeFile(file, 'not-a-port');
+    class ProductError extends Error {}
+    const store = filePortStore(file, message => new ProductError(message));
+    await expect(store.read()).rejects.toThrow(ProductError);
+    await expect(store.claim(45_678)).rejects.toThrow(ProductError);
   });
 });

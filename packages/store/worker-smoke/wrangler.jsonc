@@ -1,5 +1,5 @@
 // The Workers packaging probe for `@byok-sdk/store/postgres`, `@byok-sdk/host`,
-// and `@byok-sdk/bot-collaboration` (root).
+// and `@byok-sdk/bot-collaboration`.
 //
 // This is a build/probe fixture, not a product surface and not a conformance
 // suite: it exists so CI can prove the runtime subpath actually bundles and
