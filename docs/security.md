@@ -1133,12 +1133,11 @@ The run seals nothing, so the table lists where each category lands in plaintext
 <!-- hosted-plaintext-inventory:start -->
 | Location | Category | Holds |
 | --- | --- | --- |
-| `agent_message_admission.payload_body` | C2 | The publish payload with the message body |
-| `agent_message_admission.terminal_body` | C2 | The publish payload again, with its disposition |
 | `device.device_name` | Routing metadata | The device name from pairing |
-| `device_request_receipts.body` | C1, C3, routing metadata | `task-offer:` (the full offer payload), `task:<id>:terminal` (the first terminal envelope), `pairing-completion:v1:` (the device name) |
-| `outbox.body` | C1 | Each envelope for the device, the offer included |
+| `device_request_receipts.body` | Routing metadata | `pairing-completion:v1:` (the device name) |
+| `extension_rows.body` | C2, C3 | The Agent message with its decision, and the last message of the device with the result |
 | `r2:tenants/<tenant>/objects/sha256/<hex>` | C3 | The artifact bytes |
+| `requests.body` | C1 | The offer and the message context of a run |
 <!-- hosted-plaintext-inventory:end -->
 
 ### Measured sealed run

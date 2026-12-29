@@ -1,17 +1,15 @@
 /**
- * Scoped row-delete on Workers (#654 E5a): `redactTasks` runs inside local
- * workerd over Hyperdrive and the `./runtime` stores. Node writes the tasks
- * and scans the result, as in `task-redaction.test.ts`.
+ * `Runs.redact` inside local workerd over Hyperdrive and the `./runtime`
+ * stores. Node writes the runs and scans the result, as in
+ * `task-redaction.test.ts`.
  *
  * The gate is the live Worker gate of this package: `BYOK_TEST_WORKER_DATAPLANE=1`
  * opts in, and `BYOK_REQUIRE_WORKER_DATAPLANE=1` (set by the CI dataplane job)
  * makes a skip a hard failure. The Worker deletes an object, so the S3 half of
  * the substrate is required as well.
  */
-import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
 import { tenantId } from '@byok-sdk/kernel';
 import { migrate } from '../migrate';
@@ -23,8 +21,8 @@ import {
   createDataplaneScope,
   createObjectStorageScope,
 } from './support/dataplane';
-import { readObjects, readTenantRows, scanObjects, scanPostgres, type Hits } from './support/plaintext-scan';
-import { composeRedactionHost, createCanary, pairDevice, runTask } from './support/redaction-flow';
+import { createCanary, finishRun, openContentHost, pairContentDevice, startRun } from './support/content-flow';
+import { readObjects, rowsMarkedBy, scanObjects, scanPostgres, type Hits } from './support/plaintext-scan';
 import { PACKAGE_DIR, startWranglerDev } from './support/wrangler';
 
 const OPT_IN_ENV = 'BYOK_TEST_WORKER_DATAPLANE';
@@ -43,16 +41,8 @@ const DEPLOY_SQL = fileURLToPath(new URL('../../../../deploy/sql', import.meta.u
 const WORKER_DIR = path.join(PACKAGE_DIR, 'src', '__tests__', 'fixtures', 'redaction-worker');
 const TENANT = tenantId('tenant-redaction-worker');
 
-async function rowsMarkedBy(pool: Pool, marks: readonly string[]): Promise<string[]> {
-  const { rows } = await readTenantRows(pool);
-  return rows
-    .map((row) => `${row.table}:${JSON.stringify(row.values.map((value) => (Buffer.isBuffer(value) ? value.toString('hex') : value)))}`)
-    .filter((text) => marks.some((mark) => text.includes(mark)))
-    .sort();
-}
-
-describe.skipIf(!RUN)(`task redaction on workerd — ${SKIP_REASON}`, () => {
-  it('redacts through ./runtime and Hyperdrive with zero canary hits and no change to another task', async () => {
+describe.skipIf(!RUN)(`run redaction on workerd — ${SKIP_REASON}`, () => {
+  it('redacts through ./runtime and Hyperdrive with zero canary hits and no change to a row of another run', async () => {
     const scope = await createDataplaneScope(2);
     const storage = await createObjectStorageScope();
     await migrate(scope.pool, DEPLOY_SQL);
@@ -70,41 +60,32 @@ describe.skipIf(!RUN)(`task redaction on workerd — ${SKIP_REASON}`, () => {
       { CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_BYOK_PG: scope.connectionString },
     );
     try {
-      const host = await composeRedactionHost(scope.pool, storage);
-      const device = await pairDevice(host, TENANT);
+      const host = await openContentHost(scope.pool, storage);
+      const device = await pairContentDevice(host, TENANT);
       const canaryA = createCanary('wa');
       const canaryB = createCanary('wb');
-      const runA = await runTask(host, device, `task-a-${randomUUID()}`, canaryA);
-      const runB = await runTask(host, device, `task-b-${randomUUID()}`, canaryB);
-      const offerB = await host.cloud.readTaskOffer(TENANT, runB.taskId);
-      const marksB = [canaryB.core, runB.taskId, offerB!.messageId, runB.artifactHex, runB.messageId];
+      await finishRun(host, device, 'run-a', canaryA, await startRun(host, device, 'run-a', canaryA));
+      const { messageId, artifact } = await finishRun(host, device, 'run-b', canaryB, await startRun(host, device, 'run-b', canaryB));
+      const marksB = [canaryB.core, 'run-b', messageId];
       const rowsB = await rowsMarkedBy(scope.pool, marksB);
-      const objectsBefore = await readObjects(storage);
+      expect((await readObjects(storage)).size).toBe(2);
 
       const response = await fetch(`${worker.base}/redact`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ tenant: TENANT, taskIds: [runA.taskId] }),
+        body: JSON.stringify({ tenant: TENANT, run: 'run-a' }),
       });
       expect(response.status, worker.output()).toBe(200);
-      expect(await response.json()).toEqual({
-        tasks: [{
-          taskId: runA.taskId,
-          outcome: 'redacted',
-          counts: { receiptsRedacted: 3, admissionsRedacted: 1, outboxRedacted: 2, ephemeralRowsDeleted: 0, objectsDeleted: 1 },
-        }],
-      });
+      // The clock of the Worker is far ahead of the test's, so the grace of both artifacts is over. The other run
+      // still names its own.
+      expect(await response.json()).toEqual({ redacted: true, removedObjects: 1 });
 
       const hits: Hits = new Map();
       await scanPostgres(scope.pool, canaryA.needles, hits);
       await scanObjects(storage, TENANT, canaryA.needles, hits);
       expect(Object.fromEntries(hits)).toEqual({});
       expect(await rowsMarkedBy(scope.pool, marksB)).toEqual(rowsB);
-      const objectsAfter = await readObjects(storage);
-      expect([...objectsBefore.keys()].filter((key) => !objectsAfter.has(key)))
-        .toEqual([`tenants/${TENANT}/objects/sha256/${runA.artifactHex}`]);
-      expect(objectsAfter.get(`tenants/${TENANT}/objects/sha256/${runB.artifactHex}`)
-        ?.equals(objectsBefore.get(`tenants/${TENANT}/objects/sha256/${runB.artifactHex}`)!)).toBe(true);
+      expect([...(await readObjects(storage)).keys()]).toEqual([`tenants/${TENANT}/objects/sha256/${artifact.contentHash.slice('sha256:'.length)}`]);
     } finally {
       // workerd's connections close with it, before the scope drops its role.
       await worker.stop();

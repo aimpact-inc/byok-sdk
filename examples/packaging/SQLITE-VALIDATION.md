@@ -28,7 +28,7 @@ node examples/packaging/sqlite-smoke.mjs --sea
 The fixture uses public package entries and only private temporary directories. It verifies:
 
 - A direct built-in SQLite control opens successfully.
-- The embedded server persists a scheduled wake across close/reopen.
+- The embedded Host keeps a paired device across close/reopen.
 - A real daemon with hosted journal initializes its owned SQLite schema under its store lease
   before reporting its deliberately unpaired state. An in-memory test credential store prevents
   OS credential access; there is no pairing, remote request, model call or runtime execution.

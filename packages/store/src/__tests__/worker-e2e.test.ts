@@ -5,9 +5,9 @@
  * This is the composition the runtime subpath exists for, run for real: the
  * database is migrated from Node (`migrate` + `deploy/sql` — the root entry's
  * job), and the Worker serves over Hyperdrive's local connection string using
- * only `@byok-sdk/cloud-dataplane/runtime`. Each probe asserts a full SQL
- * round trip, not a status code: pairing mints AND consumes, the mailbox
- * enqueues AND acks, truth commits AND reads back. The blob probe additionally
+ * only `@byok-sdk/store/postgres`. Each probe asserts a full SQL
+ * round trip, not a status code: pairing mints AND consumes, a run is offered
+ * AND done, truth commits AND reads back. The blob probe additionally
  * runs the aws4fetch signing and S3 HTTP path inside workerd — presign and
  * verify on the Worker side, the device-side PUT from this process, exactly
  * the split the real topology has — with SeaweedFS as the independent SigV4
@@ -178,7 +178,7 @@ describe.skipIf(!RUN)('the runtime subpath on a real workerd', () => {
       // schema and none of those table names may exist in public.
       const isolatedTables = await schemaTables(WORKER_E2E_POSTGRES_URL, WORKER_E2E_SCHEMA);
       expect(isolatedTables).toEqual(
-        expect.arrayContaining(['attested_record', 'byok_schema_migration', 'outbox', 'pairing_code']),
+        expect.arrayContaining(['attested_record', 'byok_schema_migration', 'pairing_code', 'runs']),
       );
       const publicCounterparts = await schemaTables(POSTGRES_URL!, 'public');
       expect(publicCounterparts.filter((table) => isolatedTables.includes(table))).toEqual([]);
@@ -320,11 +320,11 @@ describe.skipIf(!RUN)('the runtime subpath on a real workerd', () => {
     }
   });
 
-  it('delivers a mailbox message: enqueue, ack, then drained read', async () => {
-    const result = await fetchProbe(base, '/probe/mailbox');
-    expect(result).toMatchObject({
+  it('runs one offer: a device polls it, acknowledges it and reports the result', async () => {
+    const result = await fetchProbe(base, '/probe/run');
+    expect(result).toEqual({
       ok: true,
-      probe: { enqueued: true, acked: true, emptyAfterAck: true, message: 'worker-smoke-mailbox' },
+      probe: { offered: ['task.offer run.1'], outcomes: ['accepted', 'accepted'], afterAcknowledgement: [], conclusion: 'completed' },
     });
   });
 

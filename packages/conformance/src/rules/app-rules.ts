@@ -54,7 +54,7 @@ export function runAppConformance(name: string, create: () => Promise<AppDatabas
     async function open({ follower, agentMessage, wrap = (store) => store, ...appOptions }: Opened = {}): Promise<Host> {
       const process = await database.open();
       const runs = new Runs(wrap(process.store), {
-        devices: process.cloud.devices, drafts: process.cloud.agentMessageDraft, ...(follower === undefined ? {} : { follower }), ...(agentMessage === undefined ? {} : { agentMessage }),
+        devices: process.cloud.devices, drafts: process.cloud.agentMessageDraft, board: process.core.board, ...(follower === undefined ? {} : { follower }), ...(agentMessage === undefined ? {} : { agentMessage }),
       });
       const app = new App({
         runs, stores: process.cloud, core: process.core, proofReceiptRetention: { authority: process.proofReceiptAuthority }, crypto: createWebCrypto(), clock: database.clock,
@@ -206,7 +206,7 @@ export function runAppConformance(name: string, create: () => Promise<AppDatabas
             const request = await store.loadRequest(...args);
             if (isArmed) {
               isArmed = false;
-              expect((await new Runs(store, { devices: host.cloud.devices, drafts: host.cloud.agentMessageDraft }).clean(KEEP, now())).failed).toEqual([]);
+              expect((await new Runs(store, { devices: host.cloud.devices, drafts: host.cloud.agentMessageDraft, board: host.core.board }).clean(KEEP, now())).failed).toEqual([]);
             }
             return request;
           },
@@ -350,6 +350,32 @@ export function runAppConformance(name: string, create: () => Promise<AppDatabas
       database.clock.advance(7 * DAY);
       await host.runs.clean(KEEP, now());
       expect(await references()).toBe(0);
+    });
+
+    it('keeps the files that a result names for as long as its text, and takes the board item away with them', async () => {
+      const device = await pair(tenantId('app-artifacts'));
+      const { tenant } = device;
+      const { references } = await commitBlob(tenant, 'c');
+      const blob = (digit: string) => ({ blobId: digit, contentHash: `sha256:${digit.repeat(64)}`, size: PADDED + 16, contentType: 'text/plain' });
+      const { board } = host.core;
+      for (const run of ['kept', 'asked']) {
+        await board.create(tenant, { itemId: run, channel: 'channel', title: 'private title', status: 'in_progress' });
+        await submit(device, run);
+        const done = complete(`${run}.1`);
+        // The device never uploaded the second one, and its work counts all the same.
+        const named = { ...done, payload: { ...done.payload, artifactRefs: [blob('c'), blob('d')] } } as Envelope;
+        expect(await device.say(host, claim(device, `${run}.1`), named)).toEqual(['accepted', 'accepted']);
+        expect(await conclusion(device, run)).toMatchObject({ kind: 'completed' });
+      }
+      expect(await references()).toBe(2);
+      expect(await host.runs.redact(tenant, runId('asked'))).toBe(true);
+      expect(await references()).toBe(1);
+      expect(await board.get(tenant, 'asked')).toBeUndefined();
+      expect((await board.get(tenant, 'kept'))?.status).toBe('in_review');
+      database.clock.advance(7 * DAY);
+      expect((await host.runs.clean(KEEP, now())).failed).toEqual([]);
+      expect(await references()).toBe(0);
+      expect(await board.get(tenant, 'kept')).toBeUndefined();
     });
 
     it('refuses an offer that hides that it is sealed', async () => {

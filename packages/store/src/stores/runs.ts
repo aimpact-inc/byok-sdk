@@ -361,11 +361,11 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
 
       const now = this.clock.now().toISOString();
       const holds = [...commit.holds ?? []].sort((a, b) => (a.hash < b.hash ? -1 : a.hash > b.hash ? 1 : 0));
-      for (const { run, ...object } of holds) {
+      for (const { run, ifHere, ...object } of holds) {
         const isHeld = await pinValidatedReferenceInTransaction(
           client, tenant, { ...object, refKind: RUN_REFERENCE_KIND }, run, now,
         );
-        if (!isHeld) throw new ObjectNotHereError(object.hash);
+        if (!isHeld && ifHere !== true) throw new ObjectNotHereError(object.hash);
       }
 
       // One installation after the other in the same order, because each takes the lock of a stream.

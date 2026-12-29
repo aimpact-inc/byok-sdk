@@ -3,13 +3,7 @@ import { REQUEST_RECEIPT_PREFIXES } from '@byok-sdk/store/internal';
 import { TENANT_A, TENANT_B, registration } from './fixtures';
 import { withCloudComposition, type CloudCompositionFactory } from './harness';
 
-const IDENTITY_KEYS = [
-  'task-offer:1', 'task-offer-delivered:1', 'task:1:terminal', 'agent-message-offer:1',
-  'agent-content-request:1', 'agent-content-receipt:1', 'agent-home-projection-request:1',
-  'agent-home-projection-completion:1', 'agent-input-preparation-request:1',
-  'agent-input-preparation-completion:1', 'pairing-completion:v1:1', 'host-unregistered:1',
-  'e2ee-scope-shred:scope-1',
-];
+const IDENTITY_KEYS = ['pairing-completion:v1:1', 'e2ee-scope-shred:scope-1'];
 export function runCloudRetentionConformance(name: string, factory: CloudCompositionFactory, options: { readonly requestPrefixMock?: string } = {}): void {
   describe(`cloud retention [${name}]`, () => {
     it('uses only the kernel request projection and preserves every identity family', async () => {

@@ -126,6 +126,7 @@ export async function openEmbeddedHost(options: EmbeddedHostOptions): Promise<Em
     runs = new Runs(composition.runs, {
       devices: stores.devices,
       drafts: stores.agentMessageDraft,
+      board: core.board,
       ...(follower === undefined ? {} : { follower }),
       ...(agentMessage === undefined ? {} : { agentMessage }),
     });

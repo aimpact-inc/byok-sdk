@@ -98,7 +98,8 @@ describe('the worker-smoke fixture bundles on wrangler', () => {
     expect(bundle).toContain('createPostgresCoreStores');
     expect(bundle).toContain('PostgresPairingCodeStore');
     expect(bundle).toContain('PostgresTruthCommitter');
-    expect(bundle).toContain('createByokCloud');
+    expect(bundle).toContain('PostgresRunStore');
+    expect(bundle).toContain('finishRevocations');
     expect(bundle).toContain('BotRowStore');
     expect(bundle).toContain('teamSnapshot');
   });

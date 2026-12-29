@@ -43,7 +43,7 @@ export async function createE2eeComposition(clock = createMutableClock()) {
   });
   const store = e2eeMember as PostgresE2eeMemberStore;
   const stores = { ...storesWithoutMember, e2eeMember: store };
-  const runs = new Runs(new PostgresRunStore(scope.pool, clock), { devices: stores.devices, drafts: stores.agentMessageDraft });
+  const runs = new Runs(new PostgresRunStore(scope.pool, clock), { devices: stores.devices, drafts: stores.agentMessageDraft, board: core.board });
   const tokenSigner = createHmacTokenSigner(new Uint8Array(32).fill(7), clock);
   /** An access token of a device that never paired through the route. */
   const tokenFor = (tenant: TenantId, deviceId: string): Promise<string> =>

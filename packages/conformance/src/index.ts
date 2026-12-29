@@ -17,8 +17,6 @@ export { runCoreConformance, withComposition } from './core/index';
 export type { CoreCompositionFactory, CoreCompositionHandle } from './core/index';
 
 export {
-  ackAndCollectMailbox,
-  conformanceMailbox,
   CLOUD_CONFORMANCE_PORTS,
   runCloudConformance,
   withCloudComposition,
@@ -26,11 +24,9 @@ export {
 export type {
   CloudCompositionFactory,
   CloudCompositionHandle,
-  CloudConformanceMailbox,
   CloudConformancePortName,
   CloudConformanceStores,
 } from './cloud/index';
-export { runHeadApprovalConformance } from './cloud/head-approval';
 export { runDeviceAssertionReplayConformance } from './device-assertion-replay';
 export type {
   DeviceAssertionReplayCompositionFactory,
@@ -50,7 +46,6 @@ export { runCoreRetentionConformance } from './core/retention';
 
 export { runCloudRetentionConformance } from './cloud/retention';
 
-export type { ConformanceHostOptions } from './cloud/host';
 export { runAgentMessageDraftConformance } from './cloud/agent-message-draft';
 export type { AgentMessageDraftCompositionHandle, AgentMessageDraftCompositionFactory } from './cloud/agent-message-draft';
 

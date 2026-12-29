@@ -89,7 +89,7 @@ describe.skipIf(SKIP_DATAPLANE)(`store wire-epoch fence [postgres] — ${SKIP_RE
     try {
       await migrate(scope.pool, DEPLOY_SQL);
       expect((await scope.pool.query('SELECT epoch FROM byok_wire_epoch')).rows).toEqual([{ epoch: VERSION }]);
-      expect((await compose(scope.pool)).steerRefusals).toBeDefined();
+      expect((await compose(scope.pool)).devices).toBeDefined();
     } finally {
       await scope.dispose();
     }

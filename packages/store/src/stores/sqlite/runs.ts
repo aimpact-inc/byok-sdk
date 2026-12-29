@@ -333,9 +333,10 @@ export class SqliteRunStore extends SqliteExtensionRowStore implements RunStore 
       }
       const now = this.clock.now().toISOString();
       const request = db.prepare('SELECT 1 FROM requests WHERE tenant_id = ? AND run = ?');
-      for (const { run, ...object } of commit.holds ?? []) {
+      for (const { run, ifHere, ...object } of commit.holds ?? []) {
         if (request.get(tenant, run) === undefined) throw new StoreConflictError(HELD_BY_NO_RUN);
-        if (!pinValidatedReferenceInTransaction(db, tenant, { ...object, refKind: RUN_REFERENCE_KIND }, run, now)) {
+        const isHeld = pinValidatedReferenceInTransaction(db, tenant, { ...object, refKind: RUN_REFERENCE_KIND }, run, now);
+        if (!isHeld && ifHere !== true) {
           throw new ObjectNotHereError(object.hash);
         }
       }

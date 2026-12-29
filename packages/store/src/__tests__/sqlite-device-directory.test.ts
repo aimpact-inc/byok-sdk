@@ -61,15 +61,13 @@ describe('SQLite durable device authority', () => {
     } finally { await stores.close(); }
   });
 
-  it('revokes a device whose stored IDs are outside the limits of the ID types', async () => {
+  it('revokes a device whose stored ID is outside the limits of the ID type', async () => {
     const stores = open(database());
-    const deviceId = 'd'.repeat(65), taskId = 'task\0stored';
+    const deviceId = 'd'.repeat(65);
     try {
       await stores.cloud.devices.register(tenant, registration(deviceId));
-      await stores.cloud.tasks.reserveAgentOffer(tenant, { taskId, deviceId, agentRef: { agentId: 'agent', profileRevision: '1' } });
       await stores.cloud.devices.revoke(tenant, deviceId);
       await expect(stores.cloud.devices.resolveByDeviceId(deviceId)).resolves.toBeUndefined();
-      await expect(stores.cloud.tasks.get(tenant, taskId)).resolves.toMatchObject({ status: 'cancelled' });
     } finally { await stores.close(); }
   });
 

@@ -1,10 +1,8 @@
-import type { Server as HttpServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createByokServer } from '@byok-sdk/host/node';
-import { pairFakeDaemon, startServer, stopServer, testPairingClaims } from '../../../host/src/__tests__/test-support';
-
-const PRODUCT_ID = 'acme';
+import { type EmbeddedHost, type EmbeddedHostOptions, openEmbeddedHost } from '@byok-sdk/host/node';
+import { pairDevice } from '../../../conformance/src/cloud/host';
+import { KEEP, PRODUCT } from '../../../conformance/src/rules/app-device';
 
 /** Canonical `contentHash` form (finding F9): `sha256:<64 lowercase hex>` — the only form the schema now accepts. */
 function sha256Hex(data: Buffer): string {
@@ -12,24 +10,29 @@ function sha256Hex(data: Buffer): string {
 }
 
 describe('blob flows (§7)', () => {
-  let server: HttpServer | undefined;
+  let host: EmbeddedHost | undefined;
 
   afterEach(async () => {
-    if (server) await stopServer(server);
-    server = undefined;
+    await host?.close();
+    host = undefined;
   });
 
+  async function open(options: Pick<EmbeddedHostOptions, 'maxBlobSizeBytes'> = {}) {
+    const opened = host = await openEmbeddedHost({ productId: PRODUCT, path: ':memory:', keepMs: KEEP, ...options });
+    return {
+      call: (path: string, init?: RequestInit) => opened.fetch(new Request(`http://host.test${path}`, init)),
+      pair: async () => ({ accessToken: (await pairDevice(opened, opened.tenant)).token }),
+    };
+  }
+
   it('round-trips content: declare -> upload -> fetch download url -> download', async () => {
-    const byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID });
-    const started = await startServer(byok);
-    server = started.server;
-    const { code } = await byok.pairing.createPairingCode(testPairingClaims(PRODUCT_ID));
-    const { accessToken } = await pairFakeDaemon(started.baseUrl, code);
+    const { call, pair } = await open();
+    const { accessToken } = await pair();
 
     const content = Buffer.from('hello blob world');
     const contentHash = sha256Hex(content);
 
-    const createRes = await fetch(`${started.baseUrl}/byok/blobs`, {
+    const createRes = await call('/byok/blobs', {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${accessToken}`, 'idempotency-key': 'roundtrip' },
       body: JSON.stringify({ size: content.length, contentType: 'text/plain', contentHash }),
@@ -38,7 +41,7 @@ describe('blob flows (§7)', () => {
     const { blobId, uploadUrl } = (await createRes.json()) as { blobId: string; uploadUrl: string };
     expect(blobId).toBeTruthy();
 
-    const replayCreate = await fetch(`${started.baseUrl}/byok/blobs`, {
+    const replayCreate = await call('/byok/blobs', {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${accessToken}`, 'idempotency-key': 'roundtrip' },
       body: JSON.stringify({ size: content.length, contentType: 'text/plain', contentHash }),
@@ -47,7 +50,7 @@ describe('blob flows (§7)', () => {
     expect(((await replayCreate.json()) as { blobId: string }).blobId).toBe(blobId);
 
     // The upload URL is pre-signed — no bearer auth needed to use it.
-    const putRes = await fetch(`${started.baseUrl}${uploadUrl}`, { method: 'PUT', body: content });
+    const putRes = await call(uploadUrl, { method: 'PUT', body: content });
     expect(putRes.status).toBe(204);
 
     // A finalize under an idempotency key bound to a DIFFERENT reservation is
@@ -57,38 +60,38 @@ describe('blob flows (§7)', () => {
     // refusal about a different thing, so this declares a real second blob (of
     // a deliberately different shape) and finalizes the FIRST one with its key.
     const otherContent = Buffer.from('an entirely different blob');
-    const otherRes = await fetch(`${started.baseUrl}/byok/blobs`, {
+    const otherRes = await call('/byok/blobs', {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${accessToken}`, 'idempotency-key': 'different-key' },
       body: JSON.stringify({ size: otherContent.length, contentType: 'text/plain', contentHash: sha256Hex(otherContent) }),
     });
     expect(otherRes.status).toBe(200);
 
-    const wrongBinding = await fetch(`${started.baseUrl}/byok/blobs/${blobId}/finalize`, {
+    const wrongBinding = await call(`/byok/blobs/${blobId}/finalize`, {
       method: 'POST',
       headers: { authorization: `Bearer ${accessToken}`, 'idempotency-key': 'different-key' },
     });
     expect(wrongBinding.status).toBe(422);
 
-    const finalizeRes = await fetch(`${started.baseUrl}/byok/blobs/${blobId}/finalize`, {
+    const finalizeRes = await call(`/byok/blobs/${blobId}/finalize`, {
       method: 'POST',
       headers: { authorization: `Bearer ${accessToken}`, 'idempotency-key': 'roundtrip' },
     });
     expect(finalizeRes.status).toBe(204);
 
-    const finalizeReplay = await fetch(`${started.baseUrl}/byok/blobs/${blobId}/finalize`, {
+    const finalizeReplay = await call(`/byok/blobs/${blobId}/finalize`, {
       method: 'POST',
       headers: { authorization: `Bearer ${accessToken}`, 'idempotency-key': 'roundtrip' },
     });
     expect(finalizeReplay.status).toBe(204);
 
-    const urlRes = await fetch(`${started.baseUrl}/byok/blobs/${blobId}/url`, {
+    const urlRes = await call(`/byok/blobs/${blobId}/url`, {
       headers: { authorization: `Bearer ${accessToken}` },
     });
     expect(urlRes.status).toBe(200);
     const { downloadUrl } = (await urlRes.json()) as { downloadUrl: string };
 
-    const getRes = await fetch(`${started.baseUrl}${downloadUrl}`);
+    const getRes = await call(downloadUrl);
     expect(getRes.status).toBe(200);
     // T42: content_type lives on object_reference rather than content-addressed object_manifest.
     expect(getRes.headers.get('content-type')).toBe('application/octet-stream');
@@ -106,11 +109,8 @@ describe('blob flows (§7)', () => {
    * latitude is gone.
    */
   it('rejects a declare request whose contentHash is not the canonical "sha256:<64 lowercase hex>" form', async () => {
-    const byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID });
-    const started = await startServer(byok);
-    server = started.server;
-    const { code } = await byok.pairing.createPairingCode(testPairingClaims(PRODUCT_ID));
-    const { accessToken } = await pairFakeDaemon(started.baseUrl, code);
+    const { call, pair } = await open();
+    const { accessToken } = await pair();
 
     const content = Buffer.from('some content');
     const bareHex = createHash('sha256').update(content).digest('hex'); // no "sha256:" prefix — no longer accepted
@@ -124,7 +124,7 @@ describe('blob flows (§7)', () => {
     ];
 
     for (const contentHash of cases) {
-      const createRes = await fetch(`${started.baseUrl}/byok/blobs`, {
+      const createRes = await call('/byok/blobs', {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${accessToken}`, 'idempotency-key': 'invalid-hash' },
         body: JSON.stringify({ size: content.length, contentType: 'text/plain', contentHash }),
@@ -134,80 +134,68 @@ describe('blob flows (§7)', () => {
   });
 
   it('GET .../url 404s before anything has been uploaded', async () => {
-    const byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID });
-    const started = await startServer(byok);
-    server = started.server;
-    const { code } = await byok.pairing.createPairingCode(testPairingClaims(PRODUCT_ID));
-    const { accessToken } = await pairFakeDaemon(started.baseUrl, code);
+    const { call, pair } = await open();
+    const { accessToken } = await pair();
 
     const content = Buffer.from('never uploaded');
-    const createRes = await fetch(`${started.baseUrl}/byok/blobs`, {
+    const createRes = await call('/byok/blobs', {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${accessToken}`, 'idempotency-key': 'never-uploaded' },
       body: JSON.stringify({ size: content.length, contentType: 'text/plain', contentHash: sha256Hex(content) }),
     });
     const { blobId } = (await createRes.json()) as { blobId: string };
 
-    const urlRes = await fetch(`${started.baseUrl}/byok/blobs/${blobId}/url`, {
+    const urlRes = await call(`/byok/blobs/${blobId}/url`, {
       headers: { authorization: `Bearer ${accessToken}` },
     });
     expect(urlRes.status).toBe(404);
   });
 
   it('rejects an upload whose bytes do not match the declared contentHash', async () => {
-    const byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID });
-    const started = await startServer(byok);
-    server = started.server;
-    const { code } = await byok.pairing.createPairingCode(testPairingClaims(PRODUCT_ID));
-    const { accessToken } = await pairFakeDaemon(started.baseUrl, code);
+    const { call, pair } = await open();
+    const { accessToken } = await pair();
 
     const declared = Buffer.from('expected-content'); // 16 bytes
     const tampered = Buffer.from('not-the-expected'); // same length, different bytes -> isolates the hash check from the size check
 
-    const createRes = await fetch(`${started.baseUrl}/byok/blobs`, {
+    const createRes = await call('/byok/blobs', {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${accessToken}`, 'idempotency-key': 'hash-mismatch' },
       body: JSON.stringify({ size: declared.length, contentType: 'text/plain', contentHash: sha256Hex(declared) }),
     });
     const { blobId, uploadUrl } = (await createRes.json()) as { blobId: string; uploadUrl: string };
 
-    const putRes = await fetch(`${started.baseUrl}${uploadUrl}`, { method: 'PUT', body: tampered });
+    const putRes = await call(uploadUrl, { method: 'PUT', body: tampered });
     expect(putRes.status).toBe(422);
 
     // Never successfully uploaded, so it still doesn't "exist".
-    const urlRes = await fetch(`${started.baseUrl}/byok/blobs/${blobId}/url`, {
+    const urlRes = await call(`/byok/blobs/${blobId}/url`, {
       headers: { authorization: `Bearer ${accessToken}` },
     });
     expect(urlRes.status).toBe(404);
   });
 
   it('rejects an upload whose byte length does not match the declared size', async () => {
-    const byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID });
-    const started = await startServer(byok);
-    server = started.server;
-    const { code } = await byok.pairing.createPairingCode(testPairingClaims(PRODUCT_ID));
-    const { accessToken } = await pairFakeDaemon(started.baseUrl, code);
+    const { call, pair } = await open();
+    const { accessToken } = await pair();
 
     const declared = Buffer.from('expected-content');
-    const createRes = await fetch(`${started.baseUrl}/byok/blobs`, {
+    const createRes = await call('/byok/blobs', {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${accessToken}`, 'idempotency-key': 'size-mismatch' },
       body: JSON.stringify({ size: declared.length, contentType: 'text/plain', contentHash: sha256Hex(declared) }),
     });
     const { uploadUrl } = (await createRes.json()) as { uploadUrl: string };
 
-    const putRes = await fetch(`${started.baseUrl}${uploadUrl}`, { method: 'PUT', body: Buffer.from('short') });
+    const putRes = await call(uploadUrl, { method: 'PUT', body: Buffer.from('short') });
     expect(putRes.status).toBe(422);
   });
 
   it('rejects a blob declaration exceeding the per-product size cap', async () => {
-    const byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, maxBlobSizeBytes: 1024 });
-    const started = await startServer(byok);
-    server = started.server;
-    const { code } = await byok.pairing.createPairingCode(testPairingClaims(PRODUCT_ID));
-    const { accessToken } = await pairFakeDaemon(started.baseUrl, code);
+    const { call, pair } = await open({ maxBlobSizeBytes: 1024 });
+    const { accessToken } = await pair();
 
-    const createRes = await fetch(`${started.baseUrl}/byok/blobs`, {
+    const createRes = await call('/byok/blobs', {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${accessToken}`, 'idempotency-key': 'over-cap' },
       body: JSON.stringify({
@@ -220,21 +208,18 @@ describe('blob flows (§7)', () => {
   });
 
   it('defaults the per-product cap to 100MB when not configured', async () => {
-    const byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID });
-    const started = await startServer(byok);
-    server = started.server;
-    const { code } = await byok.pairing.createPairingCode(testPairingClaims(PRODUCT_ID));
-    const { accessToken } = await pairFakeDaemon(started.baseUrl, code);
+    const { call, pair } = await open();
+    const { accessToken } = await pair();
     const validHash = sha256Hex(Buffer.from('cap-probe'));
 
-    const overCap = await fetch(`${started.baseUrl}/byok/blobs`, {
+    const overCap = await call('/byok/blobs', {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${accessToken}`, 'idempotency-key': 'over-cap-2' },
       body: JSON.stringify({ size: 100 * 1024 * 1024 + 1, contentType: 'application/octet-stream', contentHash: validHash }),
     });
     expect(overCap.status).toBe(413);
 
-    const underCap = await fetch(`${started.baseUrl}/byok/blobs`, {
+    const underCap = await call('/byok/blobs', {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${accessToken}`, 'idempotency-key': 'under-cap' },
       body: JSON.stringify({ size: 1024, contentType: 'application/octet-stream', contentHash: validHash }),
@@ -243,11 +228,9 @@ describe('blob flows (§7)', () => {
   });
 
   it('rejects blob POST/GET-url routes without a bearer token', async () => {
-    const byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID });
-    const started = await startServer(byok);
-    server = started.server;
+    const { call } = await open();
 
-    const createRes = await fetch(`${started.baseUrl}/byok/blobs`, {
+    const createRes = await call('/byok/blobs', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ size: 10, contentType: 'text/plain', contentHash: sha256Hex(Buffer.from('x')) }),
@@ -256,17 +239,15 @@ describe('blob flows (§7)', () => {
   });
 
   it('rejects the content routes when the signature is invalid or expired', async () => {
-    const byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID });
-    const started = await startServer(byok);
-    server = started.server;
+    const { call } = await open();
 
-    const badSig = await fetch(
-      `${started.baseUrl}/byok/blobs/blob_nonexistent/content?sig=not-real&exp=${Date.now() + 60_000}`,
+    const badSig = await call(
+      `/byok/blobs/blob_nonexistent/content?sig=not-real&exp=${Date.now() + 60_000}`,
       { method: 'PUT', body: Buffer.from('x') },
     );
     expect(badSig.status).toBe(401);
 
-    const expired = await fetch(`${started.baseUrl}/byok/blobs/blob_nonexistent/content?sig=not-real&exp=${Date.now() - 1}`, {
+    const expired = await call(`/byok/blobs/blob_nonexistent/content?sig=not-real&exp=${Date.now() - 1}`, {
       method: 'PUT',
       body: Buffer.from('x'),
     });

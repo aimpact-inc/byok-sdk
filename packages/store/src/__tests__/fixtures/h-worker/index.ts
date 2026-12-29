@@ -2,20 +2,20 @@
  * The Topology H probe Worker: one hosted Host, serving real paired devices
  * under local workerd.
  *
- * Topology H moves the Host off the device. `createByokCloud` runs in a Worker
- * over the `@byok-sdk/cloud-dataplane/runtime` stores, and the daemon stays on
+ * Topology H moves the Host off the device. `App` and `Runs` run in a Worker
+ * over the `@byok-sdk/store/postgres` stores, and the daemon stays on
  * the device. `worker-smoke/` proves the data path; this fixture proves the
  * device surface end to end: pairing, `GET /byok/events`, `POST /byok/messages`,
  * the `agentMessage.consume` admission hook and the post-commit observer.
  *
  * Every invocation composes the Host the way the package README documents for
- * Workers (Deployment compositions, Mailbox wake):
+ * Workers:
  *
  * - a new `Pool` over the Hyperdrive binding, never held in module scope;
- * - both store compositions over that pool;
- * - a new `createInProcessMailboxWake({ fallbackMs: 1_000 })`. A write from any
- *   other invocation therefore reaches a held poll only through the fallback
- *   read. That is the cross-isolate path, whichever isolate the writer ran in;
+ * - all stores over that pool;
+ * - `rereadMs: 1_000`. A write from any other invocation reaches a held poll
+ *   only when the poll reads again. That is the cross-isolate path, whichever
+ *   isolate the writer ran in;
  * - the default `longPollHoldMs`.
  *
  * Product state lives in one Durable Object per tenant (`ProductLedger`): the
@@ -27,33 +27,14 @@
  * request: `consume-throw-after-commit` makes the consumer commit its effect
  * and then throw; `observer-throw` makes the observer throw on a terminal.
  *
- * Every `/byok/*` response carries per-invocation counts: `x-h-read-after`
- * (`mailbox.readAfter` calls), `x-h-sql` (SQL statements sent on this
+ * Every `/byok/*` response carries per-invocation counts: `x-h-reads`
+ * (reads of the messages to a device), `x-h-sql` (SQL statements sent on this
  * invocation's pool) and `x-h-observer-throws` (injected observer failures).
  */
-import {
-  type AgentExecutionInput,
-  type ByokCloud,
-  type ByokCloudOptions,
-  CLOUD_CAPABILITIES,
-  createByokCloud,
-  createHmacTokenSigner,
-  createWebCrypto,
-  fullCapabilityDeclaration,
-} from '@byok-sdk/host';
-import { tenantId } from '@byok-sdk/kernel';
-import { createInProcessMailboxWake } from '../../../stores/in-process-wake.js';
-import { createByokPool } from '../../../pool.js';
-import { createPostgresCoreStores } from '../../../stores/core/index.js';
-import { createPostgresCloudStores } from '../../../stores/index.js';
-import { PostgresProofReceiptRetentionAuthority } from '../../../stores/proof-receipts.js';
-import type { Clock, CoreStores } from '../../../stores.js';
-import type {
-  AgentMessagePublishPayload,
-  AgentMessageServerContext,
-  AgentRef,
-} from '@byok-sdk/wire';
-import type { Pool } from 'pg';
+import { attemptId, installationId, runId, tenantId } from '@byok-sdk/kernel';
+import type { Runs, Work } from '@byok-sdk/host';
+import type { AgentMessageServerContext, AgentRef, Envelope } from '@byok-sdk/wire';
+import { type HostEnv, type HostHooks, now, openPool, openWorkerHost } from '../worker-host.js';
 
 // The Workers runtime surface this fixture touches, written out because the
 // package typechecks against Node types only (no `cloudflare:workers` import).
@@ -74,69 +55,31 @@ interface ExecutionContext {
   waitUntil(promise: Promise<unknown>): void;
 }
 
-interface Env {
-  readonly BYOK_PG: { readonly connectionString: string };
+interface Env extends HostEnv {
   readonly PRODUCT_LEDGER: DurableObjectNamespace;
   /** Lowercase hex HMAC key, fixed for the run: a bearer minted at pairing must verify in every later invocation. */
   readonly BYOK_TOKEN_SECRET: string;
-  readonly BYOK_S3_ENDPOINT?: string;
-  readonly BYOK_S3_BUCKET?: string;
-  readonly BYOK_S3_ACCESS_KEY_ID?: string;
-  readonly BYOK_S3_SECRET_ACCESS_KEY?: string;
-  readonly BYOK_S3_REGION?: string;
 }
 
-/** The fallback the README prescribes for Workers Hosts. */
-const WAKE_FALLBACK_MS = 1_000;
+/** How often a held poll reads again, because no news crosses invocations. */
+const REREAD_MS = 1_000;
 const FAULT_HEADER = 'x-h-fault';
 
-/** Wall time: this fixture asserts delivery and durability, not TTL edges. */
-const clock: Clock = { now: () => new Date() };
-const crypto = createWebCrypto();
 
 function hexBytes(hex: string): Uint8Array {
   if (!/^(?:[0-9a-f]{2})+$/u.test(hex)) throw new Error('BYOK_TOKEN_SECRET must be lowercase hex');
   return Uint8Array.from(hex.match(/../gu) ?? [], (byte) => Number.parseInt(byte, 16));
 }
 
-/**
- * The object-storage half both compositions require. No probe here touches
- * an object, so the test passes an endpoint that refuses connections: any
- * object access on the H path fails loudly instead of passing unseen.
- */
-function objectStorage(env: Env) {
-  const { BYOK_S3_ENDPOINT, BYOK_S3_BUCKET, BYOK_S3_ACCESS_KEY_ID, BYOK_S3_SECRET_ACCESS_KEY, BYOK_S3_REGION } = env;
-  if (!BYOK_S3_ENDPOINT || !BYOK_S3_BUCKET || !BYOK_S3_ACCESS_KEY_ID || !BYOK_S3_SECRET_ACCESS_KEY || !BYOK_S3_REGION) {
-    throw new Error('the h-worker fixture needs the BYOK_S3_* wrangler vars; the test passes them');
-  }
-  return {
-    endpoint: BYOK_S3_ENDPOINT,
-    bucket: BYOK_S3_BUCKET,
-    accessKeyId: BYOK_S3_ACCESS_KEY_ID,
-    secretAccessKey: BYOK_S3_SECRET_ACCESS_KEY,
-    region: BYOK_S3_REGION,
-    signingClock: clock,
-  };
-}
-
 interface Counts {
-  readAfter: number;
+  reads: number;
   sql: number;
 }
 
-interface Host {
-  readonly cloud: ByokCloud;
-  readonly core: CoreStores;
-  readonly pool: Pool;
-  readonly counts: Counts;
-}
-
-type ProductHooks = Pick<ByokCloudOptions, 'agentMessage' | 'observer'>;
-
-/** One invocation's Host. The caller ends `pool` when the invocation is done with it. */
-async function composeHost(env: Env, hooks: ProductHooks): Promise<Host> {
-  const counts: Counts = { readAfter: 0, sql: 0 };
-  const pool = createByokPool({ connectionString: env.BYOK_PG.connectionString });
+/** One invocation's Host, with what it asks of Postgres. The caller ends `pool`. */
+async function openHost(env: Env, hooks: HostHooks) {
+  const pool = openPool(env);
+  const counts: Counts = { reads: 0, sql: 0 };
   // `Pool.query` also runs on a pooled client, so counting at the client
   // covers plain queries and transactions alike.
   pool.on('connect', (client) => {
@@ -148,31 +91,13 @@ async function composeHost(env: Env, hooks: ProductHooks): Promise<Host> {
       },
     });
   });
-  const storage = objectStorage(env);
-  const core = createPostgresCoreStores({ pool, clock, objectStorage: storage });
-  const readAfter = core.mailbox.readAfter.bind(core.mailbox);
-  core.mailbox.readAfter = (tenant, query) => {
-    counts.readAfter += 1;
-    return readAfter(tenant, query);
+  const host = await openWorkerHost(env, pool, hexBytes(env.BYOK_TOKEN_SECRET), { rereadMs: REREAD_MS, ...hooks });
+  const deliveries = host.store.deliveries.bind(host.store);
+  host.store.deliveries = (...args) => {
+    counts.reads += 1;
+    return deliveries(...args);
   };
-  const stores = await createPostgresCloudStores({ rateLimit: { tokensPerSecond: 1_000, burst: 1_000 }, pool, clock, crypto, objectStorage: storage });
-  const full = fullCapabilityDeclaration();
-  const cloud = createByokCloud({
-    proofReceiptRetention: { authority: new PostgresProofReceiptRetentionAuthority(pool) },
-    mailboxWake: createInProcessMailboxWake({ fallbackMs: WAKE_FALLBACK_MS }),
-    core,
-    cloud: stores,
-    crypto,
-    tokenSigner: createHmacTokenSigner(hexBytes(env.BYOK_TOKEN_SECRET), clock),
-    clock,
-    // No byte proxy: an object-storage composition hands out presigned URLs.
-    capabilities: {
-      ...full,
-      capabilities: full.capabilities.filter((capability) => capability !== CLOUD_CAPABILITIES.blobsContentProxy),
-    },
-    ...hooks,
-  });
-  return { cloud, core, pool, counts };
+  return { ...host, pool, counts };
 }
 
 /** The product's Durable Object for one tenant, addressed by op name. */
@@ -194,23 +119,30 @@ interface InjectedFaults {
   observerThrows: number;
 }
 
-function terminalState(type: string): TerminalState | undefined {
-  if (type === 'task.complete') return 'complete';
-  if (type === 'task.fail' || type === 'task.decline') return 'failed';
-  if (type === 'task.cancelled') return 'cancelled';
-  return undefined;
+type DeviceTerminal = NonNullable<Awaited<ReturnType<Runs['terminal']>>>['envelope'];
+
+function isTerminal(envelope: Envelope): envelope is DeviceTerminal {
+  return ['task.complete', 'task.fail', 'task.decline', 'task.cancelled'].includes(envelope.type);
+}
+
+function settled(envelope: DeviceTerminal): Intent['terminal'] {
+  return {
+    state: envelope.type === 'task.complete' ? 'complete' : envelope.type === 'task.cancelled' ? 'cancelled' : 'failed',
+    ...(envelope.type === 'task.complete' && envelope.payload.sealed === undefined ? { summary: envelope.payload.summary } : {}),
+    deviceTerminalType: envelope.type,
+  };
 }
 
 /**
- * The product hooks one invocation hands `createByokCloud`.
+ * The product hooks one invocation hands its Host.
  *
  * `consume` commits the product effect in the Durable Object first, so an
- * injected throw lands in the window `inbound.ts` names: the product
+ * injected throw lands in the window that `consume` names: the product
  * committed, then its transport failed. The observer is synchronous by
  * contract, so its relay to the ledger rides `waitUntil`, and its injected
  * failure is a throw before any relay starts.
  */
-function productHooks(env: Env, ctx: ExecutionContext, fault: string | null, injected: InjectedFaults): ProductHooks {
+function productHooks(env: Env, ctx: ExecutionContext, fault: string | null, injected: InjectedFaults): HostHooks {
   return {
     agentMessage: {
       async consume(input) {
@@ -230,8 +162,7 @@ function productHooks(env: Env, ctx: ExecutionContext, fault: string | null, inj
     },
     observer: {
       onInboundCommitted({ tenantId: tenant, envelope }) {
-        const state = terminalState(envelope.type);
-        if (state === undefined || envelope.task_id === undefined) return;
+        if (!isTerminal(envelope)) return;
         if (fault === 'observer-throw') {
           injected.observerThrows += 1;
           throw new Error('injected: the observer relay failed');
@@ -240,11 +171,7 @@ function productHooks(env: Env, ctx: ExecutionContext, fault: string | null, inj
           ledger(env, tenant)('settle', {
             taskId: envelope.task_id,
             by: 'observer',
-            terminal: {
-              state,
-              ...(envelope.type === 'task.complete' && envelope.payload.sealed === undefined ? { summary: envelope.payload.summary } : {}),
-              deviceTerminalType: envelope.type,
-            },
+            terminal: settled(envelope),
           }),
         );
       },
@@ -255,11 +182,11 @@ function productHooks(env: Env, ctx: ExecutionContext, fault: string | null, inj
 /** The device surface, with this invocation's counts on the response. */
 async function serveDevice(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const injected: InjectedFaults = { observerThrows: 0 };
-  const host = await composeHost(env, productHooks(env, ctx, request.headers.get(FAULT_HEADER), injected));
+  const host = await openHost(env, productHooks(env, ctx, request.headers.get(FAULT_HEADER), injected));
   try {
-    const response = await host.cloud.fetch(request);
+    const response = await host.app.fetch(request);
     const headers = new Headers(response.headers);
-    headers.set('x-h-read-after', String(host.counts.readAfter));
+    headers.set('x-h-reads', String(host.counts.reads));
     headers.set('x-h-sql', String(host.counts.sql));
     headers.set('x-h-observer-throws', String(injected.observerThrows));
     return new Response(response.body, { status: response.status, headers });
@@ -271,10 +198,8 @@ async function serveDevice(request: Request, env: Env, ctx: ExecutionContext): P
 interface ProbeBody {
   readonly tenant: string;
   readonly productId?: string;
-  readonly input?: AgentExecutionInput;
+  readonly work?: Pick<Work, 'run' | 'installation' | 'offer' | 'messageContext'>;
   readonly taskId?: string;
-  readonly deviceId?: string;
-  readonly payload?: AgentMessagePublishPayload;
 }
 
 function required<T>(value: T | undefined, name: string): T {
@@ -290,10 +215,9 @@ async function serveProbe(route: string, body: ProbeBody, env: Env, ctx: Executi
   const tenant = tenantId(body.tenant);
   if (route === '/probe/ledger') return Response.json(await ledger(env, tenant)('state'));
   if (route === '/probe/rescan') return Response.json(await ledger(env, tenant)('rescan'));
-  const host = await composeHost(env, productHooks(env, ctx, null, { observerThrows: 0 }));
+  const host = await openHost(env, productHooks(env, ctx, null, { observerThrows: 0 }));
   try {
     if (route === '/probe/tenant') {
-      // A limited mailbox append is admitted against the tenant entitlement.
       await host.core.quota.writeEntitlement(tenant, {
         version: 1n,
         hardLimitBytes: 1_000_000_000n,
@@ -305,28 +229,24 @@ async function serveProbe(route: string, body: ProbeBody, env: Env, ctx: Executi
       return Response.json({ ok: true });
     }
     if (route === '/probe/pairing-code') {
-      return Response.json(await host.cloud.createPairingCode(tenant, { productId: required(body.productId, 'productId') }));
+      return Response.json(await host.app.createPairingCode(tenant, { productId: required(body.productId, 'productId') }));
     }
     if (route === '/probe/submit') {
-      const input = required(body.input, 'input');
+      const work = required(body.work, 'work');
       // The Host persists its intent before dispatch; the ledger is its own.
-      await ledger(env, tenant)('intent', { taskId: input.taskId, deviceId: input.deviceId });
-      const offered = await host.cloud.submitAgentExecution(tenant, input);
-      return Response.json({ taskId: offered.taskId, seq: offered.seq, type: offered.envelope.type });
+      await ledger(env, tenant)('intent', { taskId: `${work.run}.1`, deviceId: work.installation });
+      const answer = await host.runs.submit(tenant, {
+        ...work, run: runId(work.run), installation: installationId(work.installation),
+        home: { access: 'writer' }, wait: 86_400_000n, retry: { delays: [], failures: false },
+      }, now());
+      return Response.json({ answer });
     }
     if (route === '/probe/read') {
-      const taskId = required(body.taskId, 'taskId');
-      const attempt = await host.cloud.readTaskAttempt(tenant, taskId);
-      const disposition = body.payload === undefined
-        ? undefined
-        : await host.cloud.readAgentMessageDisposition(tenant, required(body.deviceId, 'deviceId'), taskId, body.payload);
+      const attempt = attemptId(required(body.taskId, 'taskId'));
       return Response.json({
-        attempt: attempt === undefined
-          ? null
-          : { status: attempt.status, deviceId: attempt.deviceId, ownerDeviceId: attempt.ownerDeviceId ?? null },
-        result: (await host.cloud.readTaskResult(tenant, taskId)) ?? null,
-        deviceTerminal: (await host.cloud.readDeviceTerminal(tenant, taskId)) ?? null,
-        disposition: disposition ?? null,
+        attempt: await host.runs.attempt(tenant, attempt),
+        terminal: await host.runs.terminal(tenant, attempt),
+        message: await host.runs.agentMessage(tenant, attempt),
       });
     }
     return new Response(`no probe route ${route}\n`, { status: 404 });
@@ -433,9 +353,9 @@ export class ProductLedger {
   }
 
   /**
-   * The rescan. Observer errors are swallowed by the SDK, so the product
-   * reads again: every still-pending intent is settled from `readTaskResult`,
-   * the durable read model the observer only relayed.
+   * The rescan. The SDK swallows what an observer throws, so the product reads
+   * again: every still-pending intent is settled from the stored terminal,
+   * which the observer only relayed.
    */
   async alarm(): Promise<void> {
     const storage = this.#state.storage;
@@ -446,17 +366,12 @@ export class ProductLedger {
       (intent) => intent.state === 'pending',
     );
     if (pending.length === 0) return;
-    const host = await composeHost(this.#env, {});
+    const host = await openHost(this.#env, {});
     try {
       for (const intent of pending) {
-        const result = await host.cloud.readTaskResult(tenantId(tenant), intent.taskId);
-        if (result === undefined) continue;
-        const device = await host.cloud.readDeviceTerminal(tenantId(tenant), intent.taskId);
-        await this.#settle(intent.taskId, 'alarm', {
-          state: result.state,
-          ...(result.summary === undefined ? {} : { summary: result.summary }),
-          ...(device === undefined ? {} : { deviceTerminalType: device.envelope.type }),
-        });
+        const envelope = (await host.runs.terminal(tenantId(tenant), attemptId(intent.taskId)))?.envelope;
+        if (envelope === undefined) continue;
+        await this.#settle(intent.taskId, 'alarm', settled(envelope));
       }
     } finally {
       await host.pool.end();

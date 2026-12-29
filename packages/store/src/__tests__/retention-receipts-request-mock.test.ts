@@ -5,13 +5,12 @@ const { requestPrefix } = vi.hoisted(() => ({ requestPrefix: 'test-request:' }))
 vi.mock('@byok-sdk/store/internal', async original => ({ ...await original<typeof import('@byok-sdk/store/internal')>(), REQUEST_RECEIPT_PREFIXES: Object.freeze([requestPrefix]) }));
 vi.mock('../receipt-retention.js', async original => ({ ...await original<typeof import('../receipt-retention.js')>(), REQUEST_RECEIPT_PREFIXES: Object.freeze([requestPrefix]) }));
 import { createMutableClock } from '../clock.js';
-import { conformanceMailbox, runCloudRetentionConformance, type CloudCompositionFactory } from '@byok-sdk/conformance';
+import { runCloudRetentionConformance, type CloudCompositionFactory } from '@byok-sdk/conformance';
 
 import { describe } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { createWebCrypto } from '@byok-sdk/host';
 import { createDataplaneScope, createObjectStorageScope, SKIP_DATAPLANE } from './support/dataplane';
-import { postgresHost } from './support/host';
 import { migrate } from '../migrate';
 import { createPostgresCloudStores } from '../stores/index';
 import { createPostgresCoreStores } from '../stores/core/index';
@@ -29,12 +28,9 @@ const factory: CloudCompositionFactory = {
       return {
         presence: core.presence,
         replay: new PostgresDeviceAssertionReplayAuthority(scope.pool),
-        stores, host: () => postgresHost(scope.pool, clock), now: () => clock.now().toISOString(), advanceTime: ms => clock.advance(ms),
+        stores, now: () => clock.now().toISOString(), advanceTime: ms => clock.advance(ms),
         landBlobBytes: async ({ grant, bytes, reservation }) => { const response = await fetch(grant.uploadUrl, { method: 'PUT', headers: { 'content-type': reservation.contentType, 'content-length': String(bytes.byteLength) }, body: bytes as unknown as BodyInit }); if (!response.ok) throw new Error('PUT refused'); },
         commitBlob: async () => { throw new Error('Receipt/TTL retention does not commit blobs.'); },
-        retireCancellationDelivery: async () => { throw new Error('Receipt/TTL retention does not retire cancellations.'); },
-        mailbox: conformanceMailbox(core),
-        holdMailboxExpiry: async () => { throw new Error('Receipt/TTL retention does not retire devices.'); },
         dispose: scope.dispose,
       };
     } catch (cause) { await scope.dispose(); throw cause; }

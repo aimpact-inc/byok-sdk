@@ -267,7 +267,7 @@ function cloudWith(options: { readonly capabilities: CapabilityDeclaration; read
   const crypto = createWebCrypto();
   const composition = createSqliteStores(clock, crypto);
   return new App({
-    runs: new Runs(composition.runs, { devices: composition.cloud.devices, drafts: composition.cloud.agentMessageDraft }),
+    runs: new Runs(composition.runs, { devices: composition.cloud.devices, drafts: composition.cloud.agentMessageDraft, board: composition.core.board }),
     core: composition.core,
     proofReceiptRetention: { authority: composition.proofReceiptAuthority },
     stores: composition.cloud,

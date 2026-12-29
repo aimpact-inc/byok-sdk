@@ -1,8 +1,8 @@
 /**
  * Request receipt conformance: the FIRST fact is the fact.
  *
- * The wire is at-least-once, so a retried terminal arrives again with the same
- * key. It must not overwrite what was recorded the first time (§12.6.4:
+ * A device repeats a request whose answer was lost, so it arrives again with the
+ * same key. It must not overwrite what was recorded the first time (§12.6.4:
  * 不覆写第一份事实), and the caller learns it was a replay from `created:
  * false` rather than from comparing bodies. A durable composition expresses
  * this as `INSERT ... ON CONFLICT DO NOTHING` — an upsert that updates would
@@ -18,14 +18,14 @@ export function runReceiptConformance(factory: CloudCompositionFactory): void {
       await withCloudComposition(factory, async (handle) => {
         const { stores } = handle;
         const { receipt, created } = await stores.receipts.record(TENANT_A, {
-          key: 'terminal:task-1',
+          key: 'pairing-completion:v1:code-1',
           body: 'first',
         });
         expect(created).toBe(true);
-        expect(receipt).toMatchObject({ tenantId: TENANT_A, key: 'terminal:task-1', body: 'first' });
+        expect(receipt).toMatchObject({ tenantId: TENANT_A, key: 'pairing-completion:v1:code-1', body: 'first' });
         expect(receipt.recordedAt).toBe(handle.now());
 
-        expect(await stores.receipts.get(TENANT_A, 'terminal:task-1')).toEqual(receipt);
+        expect(await stores.receipts.get(TENANT_A, 'pairing-completion:v1:code-1')).toEqual(receipt);
       });
     });
 
@@ -33,27 +33,27 @@ export function runReceiptConformance(factory: CloudCompositionFactory): void {
       await withCloudComposition(factory, async (handle) => {
         const { stores } = handle;
         const first = await stores.receipts.record(TENANT_A, {
-          key: 'terminal:task-1',
+          key: 'pairing-completion:v1:code-1',
           body: 'first',
         });
 
         await handle.advanceTime(60_000);
 
         const replay = await stores.receipts.record(TENANT_A, {
-          key: 'terminal:task-1',
+          key: 'pairing-completion:v1:code-1',
           body: 'second',
         });
         expect(replay.created).toBe(false);
         expect(replay.receipt).toEqual(first.receipt);
         // Including the instant: a replay does not restamp the fact.
         expect(replay.receipt.recordedAt).toBe(first.receipt.recordedAt);
-        expect((await stores.receipts.get(TENANT_A, 'terminal:task-1'))?.body).toBe('first');
+        expect((await stores.receipts.get(TENANT_A, 'pairing-completion:v1:code-1'))?.body).toBe('first');
       });
     });
 
     it('answers undefined for a key that was never recorded', async () => {
       await withCloudComposition(factory, async ({ stores }) => {
-        expect(await stores.receipts.get(TENANT_A, 'terminal:never')).toBeUndefined();
+        expect(await stores.receipts.get(TENANT_A, 'pairing-completion:v1:never')).toBeUndefined();
       });
     });
 
@@ -61,12 +61,12 @@ export function runReceiptConformance(factory: CloudCompositionFactory): void {
       await withCloudComposition(factory, async ({ stores }) => {
         const results = await Promise.all(
           ['a', 'b', 'c', 'd'].map((body) =>
-            stores.receipts.record(TENANT_A, { key: 'terminal:task-1', body }),
+            stores.receipts.record(TENANT_A, { key: 'pairing-completion:v1:code-1', body }),
           ),
         );
         expect(results.filter((result) => result.created)).toHaveLength(1);
 
-        const stored = await stores.receipts.get(TENANT_A, 'terminal:task-1');
+        const stored = await stores.receipts.get(TENANT_A, 'pairing-completion:v1:code-1');
         const winner = results.find((result) => result.created)!;
         expect(stored).toEqual(winner.receipt);
         // Every replay was handed the winner's body, not its own.

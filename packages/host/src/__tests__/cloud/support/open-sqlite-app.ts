@@ -39,6 +39,7 @@ export function openSqliteApp(path: string, options: SqliteAppOptions = {}): Sql
   const runs = new Runs(store, {
     devices: stores.devices,
     drafts: stores.agentMessageDraft,
+    board: core.board,
     ...(follower === undefined ? {} : { follower }),
     ...(agentMessage === undefined ? {} : { agentMessage }),
   });

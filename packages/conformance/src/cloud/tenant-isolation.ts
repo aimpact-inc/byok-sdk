@@ -27,29 +27,11 @@
  * in this file becomes conditional on it not having been called.
  */
 import { describe, expect, it } from 'vitest';
-import { deviceDigest, registration, TENANT_A, TENANT_B, PI_EXECUTOR } from './fixtures';
+import { deviceDigest, registration, TENANT_A, TENANT_B } from './fixtures';
 import { withCloudComposition, type CloudCompositionFactory } from './harness';
-
-const AGENT_REF = { agentId: 'agent-1', profileRevision: 'rev-1' } as const;
 
 export function runCloudTenantIsolationConformance(factory: CloudCompositionFactory): void {
   describe('tenant isolation', () => {
-    it('does not leak head approval records', async () => {
-      await withCloudComposition(factory, async ({ stores }) => {
-        await stores.tasks.reserveAgentOffer(TENANT_A, { taskId: 'task-1', deviceId: 'device-1', agentRef: AGENT_REF });
-        await stores.tasks.claim(TENANT_A, { taskId: 'task-1', deviceId: 'device-1', executor: PI_EXECUTOR });
-        await stores.tasks.applyCommand(TENANT_A, { taskId: 'task-1', type: 'start', by: 'device-1' });
-        await stores.approvals.awaitApproval(TENANT_A, {
-          taskId: 'task-1',
-          sourceEnvelopeId: 'envelope-1',
-          approvalId: 'apr-1',
-          summary: 'Approve?',
-        });
-        expect(await stores.approvals.read(TENANT_A, 'task-1')).toBeDefined();
-        expect(await stores.approvals.read(TENANT_B, 'task-1')).toBeUndefined();
-      });
-    });
-
     it('does not leak device rows or listings', async () => {
       await withCloudComposition(factory, async ({ stores }) => {
         await stores.devices.register(TENANT_A, registration('device-1'));
@@ -189,58 +171,19 @@ export function runCloudTenantIsolationConformance(factory: CloudCompositionFact
       });
     });
 
-    it('keeps dedup rings separate per tenant', async () => {
-      await withCloudComposition(factory, async ({ stores }) => {
-        expect(await stores.dedup.checkAndRecord(TENANT_A, 'device-1', 'env-1')).toBe(false);
-        expect(await stores.dedup.checkAndRecord(TENANT_B, 'device-1', 'env-1')).toBe(false);
-        expect(await stores.dedup.checkAndRecord(TENANT_A, 'device-1', 'env-1')).toBe(true);
-      });
-    });
-
-    it('keeps Agent-bound dedup rings separate per tenant', async () => {
-      await withCloudComposition(factory, async ({ stores }) => {
-        const agentRef = { agentId: 'agent-1', profileRevision: 'profile-1' } as const;
-        expect(await stores.dedup.checkAndRecordAgent(TENANT_A, 'device-1', agentRef, 'env-1')).toBe(false);
-        expect(await stores.dedup.checkAndRecordAgent(TENANT_B, 'device-1', agentRef, 'env-1')).toBe(false);
-        expect(await stores.dedup.checkAndRecordAgent(TENANT_A, 'device-1', agentRef, 'env-1')).toBe(true);
-      });
-    });
-
-    it('does not leak task attempts or let a guess touch another tenant row', async () => {
-      await withCloudComposition(factory, async ({ stores }) => {
-        await stores.tasks.reserveAgentOffer(TENANT_A, { taskId: 'task-1', deviceId: 'device-1', agentRef: AGENT_REF });
-
-        expect(await stores.tasks.get(TENANT_B, 'task-1')).toBeUndefined();
-        expect(
-          await stores.tasks.claim(TENANT_B, { taskId: 'task-1', deviceId: 'device-9', executor: PI_EXECUTOR }),
-        ).toBeUndefined();
-        expect(
-          await stores.tasks.recordStatus(TENANT_B, { taskId: 'task-1', status: 'failed', agentRef: AGENT_REF }),
-        ).toBeUndefined();
-
-        // Tenant A's row is untouched, and tenant B conjured nothing.
-        expect(await stores.tasks.get(TENANT_A, 'task-1')).toMatchObject({
-          status: 'offered',
-          deviceId: 'device-1',
-        });
-        expect(await stores.tasks.get(TENANT_A, 'task-1')).not.toHaveProperty('claimedExecutor');
-        expect(await stores.tasks.get(TENANT_B, 'task-1')).toBeUndefined();
-      });
-    });
-
     it('does not share receipts across tenants', async () => {
       await withCloudComposition(factory, async ({ stores }) => {
-        await stores.receipts.record(TENANT_A, { key: 'terminal:task-1', body: 'a' });
+        await stores.receipts.record(TENANT_A, { key: 'pairing-completion:v1:code-1', body: 'a' });
 
-        expect(await stores.receipts.get(TENANT_B, 'terminal:task-1')).toBeUndefined();
+        expect(await stores.receipts.get(TENANT_B, 'pairing-completion:v1:code-1')).toBeUndefined();
         // The same key in another tenant is a different fact, not a replay.
         const foreign = await stores.receipts.record(TENANT_B, {
-          key: 'terminal:task-1',
+          key: 'pairing-completion:v1:code-1',
           body: 'b',
         });
         expect(foreign.created).toBe(true);
         expect(foreign.receipt.body).toBe('b');
-        expect((await stores.receipts.get(TENANT_A, 'terminal:task-1'))?.body).toBe('a');
+        expect((await stores.receipts.get(TENANT_A, 'pairing-completion:v1:code-1'))?.body).toBe('a');
       });
     });
 

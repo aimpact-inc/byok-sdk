@@ -115,6 +115,8 @@ export interface BlobHold {
   readonly hash: ContentHash;
   readonly byteSize: bigint;
   readonly contentType: string;
+  /** Without such an object, the commit goes on and holds nothing for it. Otherwise it fails with {@link ObjectNotHereError}. */
+  readonly ifHere?: true;
 }
 
 /** Who the references of {@link BlobHold} belong to in `object_reference`. */

@@ -15,6 +15,7 @@ import {
   type AgentMessageDraftStore,
   type Applied,
   type BlobHold,
+  type CoreStores,
   ByokCloudError,
   type DeviceDirectory,
   type Due,
@@ -133,6 +134,7 @@ export class Runs {
   readonly #follower: Follower | undefined;
   readonly #agentMessage: AgentMessageConsumers | undefined;
   readonly #drafts: Pick<AgentMessageDraftStore, 'delete'>;
+  readonly #board: Pick<CoreStores['board'], 'remove'>;
 
   constructor(
     /** The product reads its own rows here. It changes runs only with the methods of this class. */
@@ -140,6 +142,8 @@ export class Runs {
     options: {
       readonly devices: Pick<DeviceDirectory, 'get'>;
       readonly drafts: Pick<AgentMessageDraftStore, 'delete'>;
+      /** An item with the id of a run leaves the board together with the content of the run. */
+      readonly board: Pick<CoreStores['board'], 'remove'>;
       readonly follower?: Follower;
       /** Takes the message of the agent of a run, see {@link Work.messageContext}. */
       readonly agentMessage?: AgentMessageConsumers;
@@ -147,6 +151,7 @@ export class Runs {
   ) {
     this.#devices = options.devices;
     this.#drafts = options.drafts;
+    this.#board = options.board;
     this.#follower = options.follower;
     this.#agentMessage = options.agentMessage;
   }
@@ -432,6 +437,8 @@ export class Runs {
     const failed: Failure[] = [];
     for (const due of ended) {
       try {
+        // Before the run, because nothing finds the item after it.
+        await this.#board.remove(due.tenantId, due.runId);
         await forgetRunStep(this.store, due.tenantId, due.runId, keepMs, now, (run) => this.#forgotten(due.tenantId, run));
       } catch (error) {
         failed.push({ due, error });
@@ -449,6 +456,7 @@ export class Runs {
     if (run === null) throw new RunNotFoundError(id);
     if (run.ended === null) throw new ByokCloudError('coordination_input_invalid', `Run ${id} has not ended.`);
     await this.#deleteDrafts(tenant, run);
+    await this.#board.remove(tenant, id);
     return forgetEndedRunStep(this.store, tenant, id, (stored) => this.#forgotten(tenant, stored));
   }
 
@@ -512,7 +520,11 @@ export class Runs {
           }
           rows.push(terminalRow(attempt.id, { envelope: said, recordedAt: at }));
           const sealed = sealedCiphertextRef(said.payload);
-          if (sealed !== undefined && attempt.run !== undefined) holds.push(hold(attempt.run, sealed));
+          if (attempt.run !== undefined) {
+            if (sealed !== undefined) holds.push(hold(attempt.run, sealed));
+            // A file that the device did not upload was never its result, and the work counts without it.
+            else for (const blob of artifactRefs(said)) holds.push({ ...hold(attempt.run, blob), ifHere: true });
+          }
         }
         const added = await join?.(change) ?? {};
         const followed = await this.#follower?.follow({
@@ -554,6 +566,11 @@ export class Runs {
 
 function iso(now: bigint): string {
   return new Date(Number(now)).toISOString();
+}
+
+/** The files that a plain result names. */
+function artifactRefs({ type, payload }: Envelope): readonly BlobRef[] {
+  return type === 'task.complete' && 'artifactRefs' in payload ? payload.artifactRefs ?? [] : [];
 }
 
 function hold(run: RunId, blob: BlobRef): BlobHold {
