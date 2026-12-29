@@ -107,9 +107,9 @@ export class Host {
   /**
    * Does everything that is due in all scopes, and says when there is something to do again.
    *
-   * @param withActions Whether to carry out the actions of approved cards too. That can take minutes, so only the alarm of
-   * the clock does it: Cloudflare ends the work after a request 30 seconds after its response, and an alarm after 15
-   * minutes.
+   * @param withActions Whether to carry out the actions of approved cards too, and to try again what is blocked. That can
+   * take minutes, so only the alarm of the clock does it: Cloudflare ends the work after a request 30 seconds after its
+   * response, and an alarm after 15 minutes.
    */
   async work({ withActions }: { readonly withActions: boolean }): Promise<{ readonly failures: number; readonly next: number | null }> {
     const { runs, turns } = this;
@@ -134,6 +134,7 @@ export class Host {
       ...(withActions ? [['the end of an action', turns.actions] as const] : []),
     ];
 
+    if (withActions) await this.#retryBlocked(error => failed('a blocked turn', error));
     // What failed stays due, so its source rests until the next alarm.
     const resting = new Set<Waking>();
     for (let round = 0, isQuiet = false; !isQuiet && round < ROUNDS_MAX; round += 1) {
@@ -156,6 +157,21 @@ export class Host {
 
     const wakes = await Promise.all([...sources.map(([, source]) => source), turns.actions].map(source => source.nextWake()));
     return { failures, next: wakes.reduce<number | null>((first, at) => at === null ? first : Math.min(first ?? Infinity, Number(at)), null) };
+  }
+
+  /**
+   * Starts what could not start before, for example without a device. {@link setUp} does it as soon as a device connects,
+   * but that comes after the answer to the device and can be lost, and no row says that it was.
+   */
+  async #retryBlocked(failed: (error: unknown) => void): Promise<void> {
+    const attempt = (act: () => Promise<void>) => act().catch(failed);
+    await attempt(async () => {
+      for (const tenant of await this.scopes.tenants()) {
+        await attempt(async () => {
+          for (const { id } of (await this.scopes.get(tenant))?.config.bots ?? []) await this.turns.retry(tenant, botId(id), now());
+        });
+      }
+    });
   }
 
   /** Removes what is too old, in all scopes. Once an hour is enough. */
