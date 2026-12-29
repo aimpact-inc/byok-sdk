@@ -17,7 +17,8 @@ import { freshTestAgentRef } from './test-agent';
 /** The runs of one tenant of a real Host. */
 export interface TenantRuns {
   readonly tenant: TenantId;
-  readonly runs: Pick<Runs, keyof Runs>;
+  /** Without what names a `Home`: a Host of this fixture can come from the source, and its class is another one. */
+  readonly runs: Omit<Runs, 'follower' | 'giveHome'>;
 }
 
 export interface AgentRunInput {

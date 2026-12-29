@@ -46,6 +46,7 @@ function prepareBigInt(db: DatabaseSync, sql: string): StatementSync {
 }
 
 function validateChecksAndRows(checks: readonly RowCheck[], rows: readonly RowChange[]): void {
+  if (rows.some(({ holds }) => holds !== undefined)) throw new TypeError('Only a RunStore can hold objects');
   validateRunCommit({ runs: [], checks, rows });
 }
 

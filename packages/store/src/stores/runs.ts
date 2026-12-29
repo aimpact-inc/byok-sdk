@@ -24,6 +24,7 @@ import {
   serializeRun,
 } from '@byok-sdk/kernel/internal';
 import {
+  type BlobHold,
   type Commit,
   type Delivery,
   type Due,
@@ -32,6 +33,7 @@ import {
   ObjectNotHereError,
   RUN_ATTEMPT_EXTENSION_AREA,
   HELD_BY_NO_RUN,
+  ROW_REFERENCE_KIND,
   RUN_REFERENCE_KIND,
   type RowChange,
   type RunChange,
@@ -41,6 +43,7 @@ import {
   StoreNotRegisteredError,
   type Versioned,
   mailAttempt,
+  rowReferenceId,
   runLaneKey,
   validateRunCommit,
 } from '../run-store.js';
@@ -52,7 +55,6 @@ import {
   loadExtensionRow,
   PostgresExtensionRowStore,
   putExtensionRowsInTx,
-  putRowInTx,
   type PostgresExtensionRowMetrics,
 } from './extension-rows.js';
 import { RunNews } from './run-news.js';
@@ -208,11 +210,45 @@ async function deliverInTx(
 }
 
 /**
+ * Writes what the rows and the runs of a commit hold. It takes the locks of the objects in the order of
+ * their hashes, so that two commits never wait for each other.
+ */
+async function putHoldsInTx(
+  client: PoolClient,
+  tenant: TenantId,
+  rows: readonly RowChange[],
+  runs: readonly BlobHold[],
+  now: string,
+): Promise<void> {
+  const holds = [
+    ...rows.flatMap((row) => (row.holds ?? []).map((object) => (
+      { object, refKind: ROW_REFERENCE_KIND, refId: rowReferenceId(row), ifHere: false }
+    ))),
+    ...runs.map(({ run, ifHere = false, ...object }) => ({ object, refKind: RUN_REFERENCE_KIND, refId: run as string, ifHere })),
+  ].sort((a, b) => (a.object.hash < b.object.hash ? -1 : a.object.hash > b.object.hash ? 1 : 0));
+  // A new row holds nothing yet.
+  const replaced = rows.filter((row) => row.holds !== undefined && row.expected !== null).map(rowReferenceId);
+  if (replaced.length > 0) {
+    await client.query(
+      `SELECT 1 FROM object_manifest WHERE tenant_id = $1 AND (hash = ANY($2::text[]) OR hash IN (
+         SELECT hash FROM object_reference WHERE tenant_id = $1 AND ref_kind = $3 AND ref_id = ANY($4::text[])
+       )) ORDER BY hash FOR UPDATE`,
+      [tenant, holds.map(({ object }) => object.hash), ROW_REFERENCE_KIND, replaced],
+    );
+    for (const id of replaced) await releaseReferencesInTransaction(client, tenant, ROW_REFERENCE_KIND, id, now);
+  }
+  for (const { object, refKind, refId, ifHere } of holds) {
+    const isHeld = await pinValidatedReferenceInTransaction(client, tenant, { ...object, refKind }, refId, now);
+    if (!isHeld && !ifHere) throw new ObjectNotHereError(object.hash);
+  }
+}
+
+/**
  * Unified Postgres {@link RunStore} & {@link ExtensionRowStore} over the co-frozen
  * Step 4 tables in `deploy/sql/0001_schema.sql`.
  */
 export class PostgresRunStore extends PostgresExtensionRowStore implements RunStore {
-  readonly #news = new RunNews();
+  private readonly news = new RunNews();
 
   constructor(pool: ByokPool, private readonly clock: Clock, options: { readonly metrics?: PostgresExtensionRowMetrics } = {}) {
     super(pool, options.metrics);
@@ -359,14 +395,7 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
         this.metrics,
       );
 
-      const now = this.clock.now().toISOString();
-      const holds = [...commit.holds ?? []].sort((a, b) => (a.hash < b.hash ? -1 : a.hash > b.hash ? 1 : 0));
-      for (const { run, ifHere, ...object } of holds) {
-        const isHeld = await pinValidatedReferenceInTransaction(
-          client, tenant, { ...object, refKind: RUN_REFERENCE_KIND }, run, now,
-        );
-        if (!isHeld && ifHere !== true) throw new ObjectNotHereError(object.hash);
-      }
+      await putHoldsInTx(client, tenant, commit.rows, commit.holds ?? [], this.clock.now().toISOString());
 
       // One installation after the other in the same order, because each takes the lock of a stream.
       const messages = commit.runs.flatMap((write) => write.change.messages.map((message) => ({
@@ -385,17 +414,15 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
     } finally {
       client.release();
     }
-    this.#news.tellTenant(tenant);
+    this.news.tellTenant(tenant);
     for (const write of commit.runs) {
-      if (write.change.messages.length > 0) this.#news.tell(tenant, write.key.installation);
+      if (write.change.messages.length > 0) this.news.tell(tenant, write.key.installation);
     }
-    if (commit.mail !== undefined) this.#news.tell(tenant, commit.mail.installation);
+    if (commit.mail !== undefined) this.news.tell(tenant, commit.mail.installation);
   }
 
-  /** Rows that are written beside a run are news of the tenant too. */
-  override async writeRows(...input: Parameters<PostgresExtensionRowStore['writeRows']>): Promise<void> {
-    await super.writeRows(...input);
-    this.#news.tellTenant(input[0]);
+  override writeRows(...[tenant, { checks = [], rows }]: Parameters<RunStore['writeRows']>): Promise<void> {
+    return this.commit(tenant, { runs: [], checks, rows });
   }
 
   async deliveries(
@@ -429,11 +456,11 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
 
   /** Tells only what this process wrote. */
   async listen(tenant: TenantId, installation: InstallationId): Promise<News> {
-    return this.#news.listen(tenant, installation);
+    return this.news.listen(tenant, installation);
   }
 
   async listenTenant(tenant: TenantId): Promise<News> {
-    return this.#news.listenTenant(tenant);
+    return this.news.listenTenant(tenant);
   }
 
   async #readDue(
@@ -495,7 +522,9 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
       if (rows.length > 0) {
         await putExtensionRowsInTx(client, tenant, [], rows, this.metrics);
       }
-      await releaseReferencesInTransaction(client, tenant, RUN_REFERENCE_KIND, id, this.clock.now().toISOString());
+      const now = this.clock.now().toISOString();
+      await releaseReferencesInTransaction(client, tenant, RUN_REFERENCE_KIND, id, now);
+      await putHoldsInTx(client, tenant, rows, [], now);
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
@@ -503,7 +532,7 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
     } finally {
       client.release();
     }
-    this.#news.tellTenant(tenant);
+    this.news.tellTenant(tenant);
   }
 
   async nextWake(): Promise<bigint | null> {

@@ -175,6 +175,50 @@ export function actionCases(stage: Stage): void {
     expect(await card.shown()).toEqual({ kind: 'done', receipt: mailer.sent[0] });
   });
 
+  it('stops one action when its caller wants it, and finds out later what became of it', async () => {
+    const tenant = tenantId('action-stopped');
+    const registry = new Registry();
+    const { definition } = new Mailer(stage.clock).registry().action('crm/send');
+    const ran: { readonly input: string; readonly signal: AbortSignal }[] = [];
+    let answer = (_: Outcome): void => undefined;
+    const answered = new Promise<Outcome>((resolve) => { answer = resolve; });
+    let looks = 0;
+    registry.addAction({
+      definition, check: () => null,
+      run: ({ input, signal }) => {
+        ran.push({ input, signal });
+        return input === '"stopped"' ? new Promise<never>(() => {}) : answered;
+      },
+      find: async () => {
+        looks += 1;
+        return { kind: 'done', receipt: 'found' };
+      },
+    });
+    const actions = new Actions({ registry, store: stage.host.store, clock: stage.clock });
+    const [stopped, other] = ['stopped', 'other'].map((key) => requestOf(registry, { key, input: JSON.stringify(key) })) as [Request, Request];
+    const stop = new AbortController();
+    const first = actions.start(tenant, stopped, { signal: stop.signal });
+    const second = actions.start(tenant, other, { signal: new AbortController().signal });
+    await vi.waitFor(() => expect(ran).toHaveLength(2));
+    stop.abort();
+    expect(await first).toEqual({ kind: 'open' });
+    expect(ran.map(({ input, signal }) => [input, signal.aborted]).sort()).toEqual([['"other"', false], ['"stopped"', true]]);
+    answer({ kind: 'done', receipt: 'sent' });
+    expect(await second).toEqual({ kind: 'ended', ending: { kind: 'done', receipt: 'sent' } });
+
+    expect(await actions.start(tenant, stopped)).toEqual({ kind: 'open' });
+    expect(looks).toBe(0);
+    stage.clock.set(new Date(Number(await actions.nextWake())));
+    expect(await actions.advance()).toEqual([]);
+    expect(await actions.start(tenant, stopped)).toEqual({ kind: 'ended', ending: { kind: 'done', receipt: 'found' } });
+    expect([ran.length, looks]).toEqual([2, 1]);
+
+    // Nothing of it starts after its caller stopped it.
+    await expect(actions.start(tenant, requestOf(registry, { key: 'never' }), { signal: stop.signal })).rejects.toMatchObject({ code: 'unavailable' });
+    expect(await stage.host.store.loadRow(tenant, 'actions', 'never')).toBeNull();
+    expect(ran).toHaveLength(2);
+  });
+
   it('ends an action whose error nobody can log, and stores no text of the error', async () => {
     const { tenant, mailer, card } = setUp('action-broken-log');
     const registry = new Registry();

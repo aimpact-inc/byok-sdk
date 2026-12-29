@@ -2,7 +2,8 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { installationId, runConclusion, runId } from '@byok-sdk/kernel';
+import { contentHash, installationId, runConclusion, runId } from '@byok-sdk/kernel';
+import type { RunStore } from '@byok-sdk/store';
 import { type MessagesSendResponse, type PairResponse, createEnvelope } from '@byok-sdk/wire';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Alarm } from '../alarm';
@@ -146,6 +147,46 @@ describe('openEmbeddedHost', () => {
     expect(new Uint8Array(await (await request(pathname + search)).arrayBuffer())).toEqual(PNG);
     expect(await host.app.blobUrl('other' as never, image.blob.blobId)).toBeNull();
     await expect(host.uploadInputImage({ bytes: Uint8Array.from([1]), contentType: 'image/png' })).rejects.toMatchObject({ code: 'storage_integrity_mismatch' });
+  });
+
+  it('keeps an image for as long as a row holds it', async () => {
+    await open();
+    const { blob } = await host.uploadInputImage({ bytes: PNG, contentType: 'image/png' });
+    const image = { hash: contentHash(blob.contentHash), byteSize: BigInt(blob.size), contentType: blob.contentType };
+    const write = (expected: number | null, holds: readonly typeof image[]) =>
+      host.runs.store.writeRows(host.tenant, { rows: [{ area: 'turns', key: 'waits', expected, body: '{}', holds }] });
+    await write(null, [image]);
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 3 * DAY });
+    await host.maintain();
+    expect(await host.app.blobUrl(host.tenant, blob.blobId)).not.toBeNull();
+    await write(1, []);
+    vi.setSystemTime(Date.now() + 2 * DAY);
+    await host.maintain();
+    expect(await host.app.blobUrl(host.tenant, blob.blobId)).toBeNull();
+    expect(errors).toEqual([]);
+  });
+
+  it('commits through the store that the product put around its own', async () => {
+    let isFenced = false;
+    await open({
+      longPollHoldMs: 20,
+      store: (store) => Object.assign(Object.create(store) as RunStore, {
+        commit: async (...input: Parameters<RunStore['commit']>) => {
+          if (isFenced) throw new Error('fenced');
+          return store.commit(...input);
+        },
+      }),
+    });
+    const device = await pair();
+    await submit(device, 'before');
+    isFenced = true;
+    await expect(submit(device, 'after')).rejects.toThrow('fenced');
+    await expect(host.runs.store.writeRows(host.tenant, { rows: [{ area: 'product', key: 'row', expected: null, body: '{}' }] })).rejects.toThrow('fenced');
+    expect(await host.runs.get(host.tenant, runId('after'))).toBeNull();
+    // Everything else is the own store, also a held poll.
+    const { cursor } = await (await request('/byok/events', { headers: device.headers })).json() as { cursor: number };
+    expect((await request(`/byok/events?cursor=${cursor}`, { headers: device.headers })).status).toBe(200);
+    isFenced = false;
   });
 
   it('ends watches and held polls when it closes', async () => {
