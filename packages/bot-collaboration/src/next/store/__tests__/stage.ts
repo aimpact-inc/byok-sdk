@@ -124,29 +124,32 @@ interface Between {
   after: (() => Promise<unknown>) | null;
 }
 
-function watched(store: RunStore, between: Between): RunStore {
+/** What a process asks of the database. */
+interface Cost {
+  calls: number;
+  /** Those that a list gives. */
+  rows: number;
+}
+
+function watched(store: RunStore, between: Between, cost: Cost): RunStore {
+  const now = async (moment: keyof Between) => {
+    const happens = between[moment];
+    between[moment] = null;
+    await happens?.();
+  };
   return new Proxy(store, {
     get(target, name) {
       const member: unknown = Reflect.get(target, name);
       if (typeof member !== 'function') return member;
-      if (name === 'loadQueue') {
-        return async (...args: readonly unknown[]) => {
-          const queue: unknown = await member.apply(target, args);
-          const { queueRead } = between;
-          between.queueRead = null;
-          await queueRead?.();
-          return queue;
-        };
-      }
-      if (name !== 'commit' && name !== 'writeRows') return member.bind(target);
+      const isWrite = name === 'commit' || name === 'writeRows';
       return async (...args: readonly unknown[]) => {
-        const { before } = between;
-        between.before = null;
-        await before?.();
-        await member.apply(target, args);
-        const { after } = between;
-        between.after = null;
-        await after?.();
+        if (isWrite) await now('before');
+        const result: unknown = await member.apply(target, args);
+        cost.calls += 1;
+        if (Array.isArray(result)) cost.rows += result.length;
+        if (isWrite) await now('after');
+        if (name === 'loadQueue') await now('queueRead');
+        return result;
       };
     },
   });
@@ -155,6 +158,7 @@ function watched(store: RunStore, between: Between): RunStore {
 /** One process of the Host. */
 export class Host implements Listener {
   readonly between: Between = { queueRead: null, before: null, after: null };
+  readonly #cost: Cost = { calls: 0, rows: 0 };
   readonly store: RunStore;
   readonly objects: StoreProcess['objects'];
   readonly devices: DeviceDirectory;
@@ -171,7 +175,7 @@ export class Host implements Listener {
   adds: readonly RowChange[] = [];
 
   constructor(process: StoreProcess, readonly tenant: TenantId) {
-    this.store = watched(process.store, this.between);
+    this.store = watched(process.store, this.between, this.#cost);
     this.objects = process.objects;
     this.devices = process.devices;
     this.device = installationId(`device-${tenant}`);
@@ -304,6 +308,12 @@ export class Host implements Listener {
     const rows = await endOfAction(this.store, this.tenant, { card: cardId(card), new: turnId(next), report }, BigInt(now));
     if (rows.length > 0) await this.store.writeRows(this.tenant, { rows });
     return rows.length;
+  }
+
+  async costOf(act: () => Promise<unknown>): Promise<Cost> {
+    const { calls, rows } = this.#cost;
+    await act();
+    return { calls: this.#cost.calls - calls, rows: this.#cost.rows - rows };
   }
 
   async keeps(...digits: readonly string[]): Promise<void> {

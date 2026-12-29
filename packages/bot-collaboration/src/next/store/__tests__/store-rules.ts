@@ -10,7 +10,7 @@ import { NEWEST_FIRST, type RowChange } from '@byok-sdk/store';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { botId, cardId, personId, questionId, threadId, turnId } from '../../ids.js';
 import {
-  ACTIVE_THREADS_MAX, CARD_MS, DEFAULT_ANSWER_MIN_MS, DEFAULT_LIMITS, REPORT_MS, REVIEW_AFTER_MS, WORKERS_PER_BOT,
+  ACTIVE_THREADS_MAX, CARD_MS, DEFAULT_ANSWER_MIN_MS, DEFAULT_LIMITS, DIRECT_OWNER, REPORT_MS, REVIEW_AFTER_MS, WORKERS_PER_BOT,
   threadStatus, toPrompt, toTitle,
 } from '../../rules/index.js';
 import type { Intent } from '../index.js';
@@ -528,6 +528,29 @@ export function runBotStoreRules(name: string, open: () => Promise<StoreDatabase
         expect(await host.found({ kind: 'unseen', bot })).toEqual([]);
       });
 
+      it('asks the database for no more after ten times the past', async () => {
+        const costs = async (past: number) => {
+          const [host] = await begin(`past-${past}`, opens('old'), opens('new'));
+          for (let index = 0; index < past; index += 1) {
+            await host.call(opens(`w${index}`));
+            await host.asks(`r${index}`, send('old', `o${index}`));
+            await host.call(cancels('old', `o${index}`));
+          }
+          const says = answered({ asks: [action('c')], deeds: [goesOn('n2')] });
+          return [
+            await host.costOf(() => host.asks('r', send('new', 'n1'))),
+            await host.costOf(() => host.start('new', 'n1')),
+            await host.costOf(() => host.claimed('n1')),
+            await host.costOf(() => host.ended('n1', says)),
+            await host.costOf(() => host.call(decides('c', 'a', 'approve_always'))),
+            await host.costOf(() => host.acts(acts('c', 'a', 'claim'))),
+            await host.costOf(() => host.actionEnded('c', 'a', { kind: 'done', result: null })),
+            await host.costOf(() => host.call({ kind: 'withdraw', thread: threadId('new') })),
+          ];
+        };
+        expect(await costs(10)).toEqual(await costs(1));
+      });
+
       it('finds the turns of a thread, what a turn asked for and what a person allows', async () => {
         const [host] = await working('lists');
         await host.works('work', 't1', { asks: [action('c1'), question('q1')] });
@@ -560,6 +583,17 @@ export function runBotStoreRules(name: string, open: () => Promise<StoreDatabase
         expect(refused).toEqual(['no_thread', 'main_thread']);
         expect(await queueIn(host, 'late')).toEqual(['b2', 'b3']);
         expect((await host.thread('idle'))?.title).toBe('Later');
+      });
+
+      it('lists what a Bot that only observes wanted to do', async () => {
+        const [host] = await begin('observes', { kind: 'set_mode', bot: BOT, mode: 'observe' });
+        const event = { request: 'new mail', authority: 'bot', audience: DIRECT_OWNER } as const;
+        await host.call({ kind: 'trigger', thread: threadId('main'), new: turnId('m1'), ...event }, 5);
+        await host.works('main', 'm1', { deeds: [handsOut('side', 'b1')] }, 5);
+        expect((await host.turnEnd('m1'))?.refused).toMatchObject([{ why: 'only_observes' }]);
+        expect(await host.directs('m2', [], 6)).toEqual([]);
+        expect(await host.thread('side')).toBeNull();
+        expect(await host.store.places(host.tenant, 'bot.turn_end', 'observed', BOT)).toEqual([{ at: NEWEST_FIRST - 5n, key: 'm1' }]);
       });
 
       it('passes words on, and reacts to messages', async () => {
@@ -681,8 +715,13 @@ export function runBotStoreRules(name: string, open: () => Promise<StoreDatabase
         expect(await host.directs('m1', [tells('theirs', 'b1'), rename, reacts('o1', '1')])).toEqual(['no_thread', 'no_thread', 'no_message']);
         expect((await host.thread('theirs'))?.title).toBe('Work');
         expect(await host.bots.reactions(host.tenant, turnId('o1'))).toBeNull();
-        const rule = await host.bots.rule(host.tenant, personId('somebody'), { kind: 'all' }, MAIL.name, null);
-        expect(rule).toBeNull();
+        expect(await host.bots.rule(host.tenant, personId('somebody'), { kind: 'all' }, MAIL.name, null)).toBeNull();
+
+        // The owner can tell one Bot what another one said. It weighs no more than the word of a Bot.
+        await host.works('theirs', 'o1');
+        await host.call(passesOn('mine', 'f1', { kind: 'reply', turn: turnId('o1'), text: 'Done' }), 2);
+        const quote = { turn: 'o1', authority: 'bot', said: { kind: 'reply', bot: 'other', text: 'Done' } };
+        expect(await host.turn('f1')).toMatchObject({ thread: 'mine', authority: 'bot', source: { quote } });
       });
     });
 
