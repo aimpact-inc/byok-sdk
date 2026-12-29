@@ -88,8 +88,7 @@ bridge and composes the Host after the shell's hello (`src/host/compose.ts`):
 - Pairing is `daemon.pairEmbedded` before every start: a fresh store pairs
   against an empty Host, a paired store whose device the Host lists goes on, and any
   other state stops the Host with the refusal reason, as does a halt at start.
-- The Bots wake only after every other domain is open. Until the Host is open, its port answers 503,
-  and the daemon tries again.
+- The Bots wake only after every other domain is open. Until the Host is open, its port answers 503.
 - The model catalog is one entry per runtime adapter the Host composed whose descriptor
   takes a `device-default` selection (id = adapter id, in `brand.config.ts` `models` order,
   unlisted ones last), then one Pi entry `pi:<profile_ref>` per keys profile that has

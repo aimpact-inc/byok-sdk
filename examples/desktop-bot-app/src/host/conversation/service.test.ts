@@ -225,6 +225,7 @@ describe('a new Bot', () => {
   const save = (more: object, checkSkills: Parameters<ConversationService['saveBot']>[1] = () => undefined) => service.saveBot({ ...WRITER, ...more }, checkSkills);
 
   it('is saved only when all of it has the right form', async () => {
+    service.close();
     open({ brand: { roles: [{ id: 'editor' }] } });
     const before = stage.store.bots();
     const seventeen = Array.from({ length: 17 }, (_, index) => `tool-${index}`);
@@ -241,15 +242,29 @@ describe('a new Bot', () => {
   });
 
   it('keeps the role that it was made from when the owner edits it, also when the app does not offer that role any more', async () => {
+    service.close();
     open({ brand: { roles: [{ id: 'editor' }] } });
     await save({ id: 'new', autonomy: 'observe', preset: 'editor' });
+    service.close();
     open({ brand: { roles: [] } });
     expect(await save({ id: 'new', name: 'Lead' })).toBeNull();
     expect(await railOf('new')).toMatchObject({ name: 'Lead', preset: 'editor' });
     expect((await railOf())?.preset).toBeUndefined();
   });
 
+  it('that was archived before the Host knew it can still be looked at, and does not work', async () => {
+    stage.store.saveBot({ ...WRITER, id: 'old' });
+    stage.store.archiveBot('old');
+    await stage.restart();
+    service.close();
+    open();
+    expect((await service.view({ botId: 'old', threadId: null })).thread).toMatchObject({ botId: 'old', items: [] });
+    await expect(service.send({ actionId: 'a', botId: 'old', threadId: mainThread(botId('old')), text: 'Hello' })).rejects.toMatchObject({ code: 'invalid_params' });
+    expect(stage.errors).toEqual([]);
+  });
+
   it('can be edited while its model is gone', async () => {
+    service.close();
     open({ models: () => [] });
     expect(await save({ name: 'Lead' })).toBeNull();
     expect(await railOf()).toMatchObject({ name: 'Lead' });
@@ -257,10 +272,12 @@ describe('a new Bot', () => {
 
   it('gets only a model that can use its tools, its skills and its folders', async () => {
     const plain = { id: 'claude', label: 'Claude Code', runtime: 'claude', keyProfile: false, mcpToolsets: false, skills: false, resources: false };
+    service.close();
     open({ models: () => [plain], hasResources: () => true });
     expect(await save({ toolsets: ['docs'], toolsetsRevision: '1' })).toMatchObject({ ok: false, code: 'mcp_toolset_model_unsupported' });
     expect(await save({ skills: ['review'], skillsRevision: '1' })).toMatchObject({ ok: false, code: 'skill_model_unsupported' });
     expect(await save({})).toMatchObject({ ok: false, code: 'resource_model_unsupported' });
+    service.close();
     open();
     const unknown = { ok: false, code: 'skill_not_verified', ids: ['review'], message: 'review is not verified' } as const;
     expect(await save({ skills: ['review'], skillsRevision: '1' }, () => unknown)).toEqual(unknown);
