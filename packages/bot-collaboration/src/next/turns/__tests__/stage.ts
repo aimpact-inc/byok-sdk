@@ -56,6 +56,7 @@ export interface Settings {
   account: string | null;
   skills: readonly string[] | null;
   toolsVersion: string;
+  actions: readonly string[];
   mainTools: boolean;
   outcome: OutcomeOffer | null;
   message: AgentMessageServerContext | null;
@@ -84,7 +85,7 @@ class TestProduct implements Product {
       toolsets: [],
       skills: settings.skills,
       toolsVersion: settings.toolsVersion,
-      actions: [SEND],
+      actions: settings.actions,
       egress: EGRESS,
       limits: DEFAULT_LIMITS,
       waitMs: WAIT_MS,
@@ -120,7 +121,7 @@ export class Mails implements Action {
   /** Happens once, right after a mail went out. */
   afterwards: (() => void) | null = null;
 
-  readonly definition = {
+  definition = {
     about: { name: SEND, description: 'Sends a mail', inputSchema: '{"type":"object"}' }, connector: 'mail', repeatable: true, limitMs: 1_000,
   };
 
@@ -181,6 +182,19 @@ export interface Result {
   readonly usage?: TerminalInferenceUsage;
 }
 
+/** Changes a store so that its commits, or all of its writes, fail while `isBroken` says so, as if the process died before. */
+export const breaking = (isBroken: () => boolean, writes: readonly (string | symbol)[] = ['commit', 'writeRows']) => (store: RunStore): RunStore =>
+  new Proxy(store, {
+    get(target, name) {
+      const value: unknown = Reflect.get(target, name, target);
+      if (typeof value !== 'function') return value;
+      return (...args: unknown[]): unknown => {
+        if (writes.includes(name) && isBroken()) return Promise.reject(new Error('the store is gone'));
+        return Reflect.apply(value, target, args);
+      };
+    },
+  });
+
 const about = <T extends MessageType>(type: T, attempt: string, payload: Parameters<typeof createEnvelope<T>>[1]): Envelope =>
   createEnvelope(type, payload, { taskId: attempt } as never) as Envelope;
 
@@ -201,7 +215,7 @@ export class Stage {
   readonly mails = new Mails();
   readonly settings: Settings = {
     nowhere: null, isDown: false, deviceLimit: 16, models: [{ id: 'fast', note: null }], withheld: [], replaces: null, account: 'a', skills: null, toolsVersion: '1',
-    mainTools: false, outcome: null, message: null, meanwhile: null,
+    actions: [SEND], mainTools: false, outcome: null, message: null, meanwhile: null,
   };
   /** What the device does with an introduction. `null` when it never answers. */
   takes: AgentHomeProjectionCompletionRequest['outcome'] | null = 'applied';
@@ -217,9 +231,11 @@ export class Stage {
   /** The last delivery that the device read. */
   #cursor = 0;
 
-  static async open(): Promise<Stage> {
+  /** The device cannot do what `without` names. */
+  static async open({ without = [] }: { readonly without?: readonly string[] } = {}): Promise<Stage> {
     const stage = new Stage();
     await stage.#pair();
+    await stage.connects({ without });
     await stage.restart();
     // A repetition changes nothing.
     for (let times = 0; times < 2; times += 1) await stage.turns.create(TENANT, PROFILE, MAIN, 'Main', stage.now);
@@ -276,10 +292,6 @@ export class Stage {
     });
     const { deviceId, accessToken } = await response.json() as { deviceId: string; accessToken: string };
     this.#device = { id: installationId(deviceId), token: accessToken };
-    const harness = { id: 'codex', capabilities: { selectionModes: ['device-default' as const], effort: false } };
-    await this.tells(createEnvelope('conn.hello', {
-      protocolVersions: [9], capabilities: [...CAPABILITIES], deviceId, productId: PRODUCT, harnesses: [harness],
-    }));
   }
 
   get host(): Host {
@@ -301,6 +313,14 @@ export class Stage {
   }
 
   // --- the device ---
+
+  /** The device says what it can do. */
+  connects({ without = [] }: { readonly without?: readonly string[] } = {}): Promise<void> {
+    return this.tells(createEnvelope('conn.hello', {
+      protocolVersions: [9], capabilities: CAPABILITIES.filter(name => !without.includes(name)), deviceId: this.device, productId: PRODUCT,
+      harnesses: [{ id: 'codex', capabilities: { selectionModes: ['device-default'], effort: false } }],
+    }));
+  }
 
   async request(method: string, path: string, body?: unknown): Promise<Response> {
     const response = await this.host.app.fetch(new Request(`http://host.test${path}`, {
@@ -359,6 +379,13 @@ export class Stage {
     return offer;
   }
 
+  /** The one offer for a thread beside the main one, which can have news at the same time. */
+  async workerOffer(): Promise<Offered> {
+    const [offer, ...others] = (await this.offers()).filter(({ isCoordinator }) => !isCoordinator);
+    if (!offer || others.length > 0) throw new Error('Not one worker starts');
+    return offer;
+  }
+
   introduction(agent: string = BOT): AgentHomeProjectionPayload & { readonly text: string } {
     const payload = this.#introductions.get(agent);
     if (!payload) throw new Error(`The device has no introduction of ${agent}`);
@@ -376,8 +403,13 @@ export class Stage {
   }
 
   /** The device claims the run and completes it with this answer. */
-  async completes(of: Offered, text: string, { session = 'session', document, usage: used }: Result = {}): Promise<void> {
+  async completes(of: Offered, text: string, result?: Result): Promise<void> {
     await this.claims(of);
+    await this.reports(of, text, result);
+  }
+
+  /** The device completes a run that it has claimed. */
+  async reports(of: Offered, text: string, { session = 'session', document, usage: used }: Result = {}): Promise<void> {
     const { attempt, offer: { agentRef } } = of;
     const { agentRef: { profileRevision }, projectionHash } = this.introduction(agentRef.agentId);
     await this.tells(about('task.complete', attempt, {
