@@ -148,6 +148,15 @@ describe('an action', () => {
     expect((await stage.offer()).text).toContain('mail 1');
   });
 
+  it('that waits for the owner is known to a new session of its thread', async () => {
+    const card = await proposed();
+    stage.settings.toolsVersion = '2';
+    await stage.says('and?', { thread: card.about.thread });
+    const next = await stage.workerOffer();
+    expect(next.session).toBeNull();
+    expect(next.text).toMatch(/"openRequests":\[\{[^\]]*"Greet"/);
+  });
+
   it('without its account waits, holds up nobody, and starts when the account is back', async () => {
     const { card, approved: found } = await approved();
     stage.settings.account = null;
@@ -218,6 +227,20 @@ describe('an action', () => {
 });
 
 describe('a rule of the owner', () => {
+  it('that the Bot proposed and he approved lets the next action start without a card', async () => {
+    stage = await Stage.open();
+    const rule = { propose_rule: { action: SEND, account: 'a', reason: 'You always agree' } };
+    await stage.completes(await stage.worker(), 'may I?', { session: 's2', document: rule });
+    const card = await stage.card();
+    expect(card.proposal).toMatchObject({ kind: 'rule', reason: 'You always agree', target: { kind: 'connection', id: 'a', label: 'Ada\'s mail' } });
+    await stage.decides(card);
+    await stage.completes(await stage.offer(), 'please', { session: 's2', document: proposes('a', DRAFT) });
+    const [found] = await stage.advance();
+    if (!found) throw new Error('The rule does not hold');
+    await stage.turns.act(found);
+    expect(stage.mails.sent).toEqual([DRAFT]);
+  });
+
   it('stands for his word until he takes it back', async () => {
     stage = await Stage.open();
     const work = await stage.worker();
@@ -259,6 +282,19 @@ describe('a proposal', () => {
     expect(asksOf(thread)).toEqual([]);
     await stage.says('and?', { thread: thread.id });
     expect((await stage.offer()).text).toContain(why);
+  });
+
+  it('of an action that the Host lost in the meantime is no card, and the Bot hears why', async () => {
+    stage = await Stage.open();
+    const work = await stage.worker();
+    await stage.restartWithoutAction();
+    await stage.completes(work, 'please', { session: 's2', document: proposes('a', DRAFT) });
+    stage.settings.actions = [];
+    const [thread] = (await stage.open()).filter(({ id }) => id !== MAIN);
+    if (!thread) throw new Error('The thread is closed');
+    expect(asksOf(thread)).toEqual([]);
+    await stage.says('and?', { thread: thread.id });
+    expect((await stage.workerOffer()).text).toContain('the Host does not offer this action any more');
   });
 
   it('is checked against what the agent was offered, not against what the product offers now', async () => {

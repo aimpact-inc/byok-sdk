@@ -46,6 +46,21 @@ describe('a place', () => {
     expect(await blockOf()).toMatchObject({ kind: 'no_offer', reason: expect.stringContaining('ghost') });
   });
 
+  it('with actions that make too large a contract for the wire blocks the turn, and says that this is why', async () => {
+    stage = await Stage.open();
+    const { definition } = stage.mails;
+    const properties = Object.fromEntries(Array.from({ length: 1_000 }, (_, index) => [`a rather long name of a field ${index}`, { type: 'boolean' }]));
+    stage.mails.definition = {
+      ...definition, about: { ...definition.about, inputSchema: JSON.stringify({ type: 'object', additionalProperties: false, properties }) },
+    };
+    await stage.restart();
+    await stage.says('do it');
+    await stage.completes(await stage.offer(), 'ok', { document: opens('Work') });
+    expect(await stage.offers()).toEqual([]);
+    const [work] = (await stage.open()).filter(({ id }) => id !== MAIN);
+    expect(await blockOf(work?.id)).toMatchObject({ kind: 'no_offer', reason: expect.stringContaining('the cap is 32768') });
+  });
+
   it('on a device that cannot do what the turn needs blocks it until the device can', async () => {
     stage = await Stage.open({ without: ['skill-selection'] });
     stage.settings.skills = ['alpha'];
@@ -307,6 +322,10 @@ describe('a night', () => {
     const night = await stage.offer();
     expect(night.session).toBeNull();
     expect([night.offer.homeAccess, night.offer.agentMemory]).toEqual([undefined, 'none']);
+    // It ends in 15 minutes, and knows that. The state of the Host is for who can act on it.
+    expect(night.offer.limits).toEqual({ maxDurationMs: 15 * 60_000 });
+    expect(night.text).toContain('Time limit: 900000 ms');
+    expect(night.text).not.toContain('# State of the Host');
     await stage.completes(night, 'I dreamt', { session: 'night' });
     expect(await stage.ending('night')).toEqual({ kind: 'succeeded', note: null });
     // The conversation goes on where it was.

@@ -256,6 +256,12 @@ export class Stage {
     this.#start(wrap);
   }
 
+  /** The next process has a version of the product without the action. */
+  async restartWithoutAction(): Promise<void> {
+    await this.#close();
+    this.#start(store => store, []);
+  }
+
   async dispose(): Promise<void> {
     await this.#close();
     rmSync(this.#directory, { recursive: true, force: true });
@@ -267,7 +273,7 @@ export class Stage {
     this.#host = null;
   }
 
-  #start(wrap: (store: RunStore) => RunStore): void {
+  #start(wrap: (store: RunStore) => RunStore, offered: readonly Action[] = [this.mails]): void {
     const crypto = createWebCrypto();
     const { clock, settings } = this;
     const stores = composeFacadeStores({
@@ -281,7 +287,7 @@ export class Stage {
         return connection === settings.account ? new Credential({ token: 'secret' }) : null;
       },
     });
-    registry.addAction(this.mails);
+    for (const action of offered) registry.addAction(action);
     const ear = new Ear({ product: new TestProduct(settings, this.#device?.id ?? installationId('none')), registry });
     const runs = new Runs(wrap(stores.runs), {
       devices: stores.cloud.devices, drafts: stores.cloud.agentMessageDraft, board: stores.core.board, follower: ear,

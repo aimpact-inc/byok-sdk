@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { botId, threadId, turnId } from '../../index.js';
 import { DEFAULT_LIMITS, DIRECT_OWNER, REPORT_MS, asksOf, queueOf, spentBy, toTitle } from '../../rules/index.js';
 import { refusedWith } from '../../store/__tests__/stage.js';
-import { BOT, MAIN, OTHER, OWNER, PROFILE, Stage, TENANT, WAIT_MS, opens, usage } from './stage.js';
+import { BOT, MAIN, OTHER, OWNER, PROFILE, Stage, TENANT, WAIT_MS, breaking, opens, usage } from './stage.js';
 
 let stage: Stage;
 afterEach(() => stage.dispose());
@@ -331,14 +331,26 @@ describe('the end of a turn', () => {
     const offer = await stage.offer();
     await stage.claims(offer);
     await expect(stage.cancels(turn, OTHER)).rejects.toMatchObject(NOT_FOUND);
+    let isBroken = false;
+    await stage.restart(breaking(() => isBroken));
     expect(await stage.cancels(turn)).toEqual({ turnId: turn, result: 'cancelled' });
-    expect(await stage.cancels(turn)).toEqual({ turnId: turn, result: 'cancel_pending' });
+    /** A repetition writes nothing, so it needs no store that can write. */
+    const repeats = async (result: object) => {
+      isBroken = true;
+      expect(await stage.cancels(turn)).toEqual({ turnId: turn, ...result });
+      isBroken = false;
+    };
+    await repeats({ result: 'cancel_pending' });
     expect(await stage.advance()).toEqual([]);
+    await repeats({ result: 'cancel_pending' });
+    // The device is told once, and nothing else starts.
+    expect((await stage.polls()).map(event => [event.type, 'task_id' in event && event.task_id])).toEqual([['task.cancel', offer.attempt]]);
     expect(await stage.ending(turn)).toBeNull();
     const step = { scope: 'root', inputTokens: 10, cachedInputTokens: 4, cacheWriteInputTokens: 2, outputTokens: 1 } as const;
     await stage.stops(offer, usage({ runtime, promptTokens: 10, completionTokens: 1, steps: [step, step] }));
     expect(await stage.ending(turn)).toEqual({ kind: 'cancelled' });
-    expect(await stage.cancels(turn)).toEqual({ turnId: turn, result: 'already_settled', conclusion: 'cancelled' });
+    await repeats({ result: 'already_settled', conclusion: 'cancelled' });
+    expect(await stage.offers()).toEqual([]);
     expect(await spent(turn)).toMatchObject({ tokens });
   });
 });
