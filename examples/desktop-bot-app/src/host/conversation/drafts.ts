@@ -1,96 +1,38 @@
-import type { ByokServer } from '@byok-sdk/host/node';
-import type { ExecutionTemplate } from '@byok-sdk/host';
+import type { AttemptId } from '@byok-sdk/kernel';
+import type { BotsHost } from '../bots/contract.ts';
 import { draftWithoutNextPrompt } from './next-prompt.ts';
-import type { Draft, DraftUpdate } from './view.ts';
+import type { Draft } from './view.ts';
 
-export interface DraftTarget {
-  readonly botId: string;
-  readonly threadId: string;
-  readonly turnId: string;
-  readonly taskId: string;
-  readonly deviceId: string;
-  readonly agentRef: ExecutionTemplate['payload']['agentRef'];
+/** A draft at a moment. The Bot can begin its text again, and then the `revision` is another one. */
+export interface DraftNews {
+  readonly draft: Draft;
+  /** `null` for a draft that failed before it had a text. */
+  readonly revision: number | null;
 }
 
 /**
- * Follows `tasks.messageDraft` for running Turns. A draft is display only, read without the next-message marker it may be
- * writing (`draftWithoutNextPrompt`): it lives in memory, a new revision replaces
- * it, and it disappears when the stream ends or the Turn is no longer followed. A stream that throws keeps its error as
- * the draft's state, so the renderer shows it instead of a silent stop.
+ * Follows what an attempt writes until the message is there, and returns how to stop. `emit` gets the whole text each
+ * time, without the line of next messages that the Bot may be writing, and `null` when there is no draft any more. It
+ * hears nothing after the stop. A draft that cannot be read stays as `failed`, so the window shows it.
  */
-export class DraftFollowers {
-  readonly #server: Pick<ByokServer, 'tasks'>;
-  readonly #changed: () => void;
-  readonly #onDraft?: (draft: DraftUpdate) => void;
-  readonly #drafts = new Map<string, Draft & { revision?: number }>();
-  readonly #running = new Map<string, AbortController>();
-  /** The running Turns each shown conversation follows, by thread id: the centre's `main` and a right-panel thread. */
-  readonly #followed = new Map<string, ReadonlySet<string>>();
-
-  constructor(server: Pick<ByokServer, 'tasks'>, changed: () => void, onDraft?: (draft: DraftUpdate) => void) {
-    this.#server = server;
-    this.#changed = changed;
-    this.#onDraft = onDraft;
-  }
-
-  /**
-   * Thread `threadId` was read with `targets` as its running Turns: follows them, stops what that thread followed before
-   * and no longer runs, and keeps what other threads follow. The desktop shows two conversations at once (the Bot's
-   * `main` and a thread in the right panel), each read on its own, so one read never stops the other's drafts. A
-   * thread's streams end with its Turns, so a thread no longer shown follows nothing once its work ends.
-   */
-  follow(threadId: string, targets: readonly DraftTarget[]): void {
-    if (targets.length === 0) this.#followed.delete(threadId);
-    else this.#followed.set(threadId, new Set(targets.map(target => target.turnId)));
-    const wanted = new Set([...this.#followed.values()].flatMap(turns => [...turns]));
-    for (const [turnId, abort] of this.#running) {
-      if (wanted.has(turnId)) continue;
-      abort.abort();
-      this.#running.delete(turnId);
-      this.#drafts.delete(turnId);
+export function watchDraft(host: Pick<BotsHost, 'tenant' | 'app'>, attempt: AttemptId, emit: (news: DraftNews | null) => void): () => void {
+  const stop = new AbortController();
+  let text = '';
+  let revision: number | null = null;
+  const tell = (state: Draft['state'], error?: string): void => {
+    if (stop.signal.aborted) return;
+    emit({ revision, draft: { text: draftWithoutNextPrompt(text), state, ...(error === undefined ? {} : { error }) } });
+  };
+  const follow = async (): Promise<void> => {
+    for await (const event of host.app.messageDraft(host.tenant, attempt, { signal: stop.signal })) {
+      if (event.kind === 'ended' || event.kind === 'discarded') break;
+      const before = event.revision === revision ? text : '';
+      revision = event.revision;
+      text = event.kind === 'append' ? before + event.text : before;
+      tell(event.kind === 'append' ? 'open' : event.kind);
     }
-    for (const target of targets) if (!this.#running.has(target.turnId)) this.#start(target);
-  }
-
-  drafts(): ReadonlyMap<string, Draft> {
-    return new Map([...this.#drafts].map(([turnId, { text, state, error }]) => [turnId, {
-      text: draftWithoutNextPrompt(text), state, ...(error === undefined ? {} : { error }),
-    }]));
-  }
-
-  close(): void {
-    for (const abort of this.#running.values()) abort.abort();
-    this.#running.clear();
-    this.#followed.clear();
-    this.#drafts.clear();
-  }
-
-  #start(target: DraftTarget): void {
-    const abort = new AbortController();
-    this.#running.set(target.turnId, abort);
-    const set = (draft: Draft | undefined, revision?: number) => {
-      if (abort.signal.aborted) return;
-      if (draft) this.#drafts.set(target.turnId, { ...draft, revision });
-      else this.#drafts.delete(target.turnId);
-      this.#changed();
-      if (draft && revision !== undefined) this.#onDraft?.({ botId: target.botId, threadId: target.threadId,
-        turnId: target.turnId, revision, draft: { ...draft, text: draftWithoutNextPrompt(draft.text) } });
-    };
-    void (async () => {
-      try {
-        for await (const event of this.#server.tasks.messageDraft(target.taskId, target.deviceId, target.agentRef, { signal: abort.signal })) {
-          const prior = this.#drafts.get(target.turnId);
-          if (event.kind === 'append') {
-            set({ state: 'open', text: prior?.revision === event.revision ? prior.text + event.text : event.text }, event.revision);
-          } else if (event.kind === 'overflow' || event.kind === 'gap') {
-            set({ state: event.kind, text: prior?.revision === event.revision ? prior.text : '' }, event.revision);
-          } else {
-            set(undefined);
-          }
-        }
-      } catch (error) {
-        set({ state: 'failed', text: this.#drafts.get(target.turnId)?.text ?? '', error: error instanceof Error ? error.message : String(error) });
-      }
-    })();
-  }
+    if (!stop.signal.aborted) emit(null);
+  };
+  follow().catch((error: unknown) => tell('failed', error instanceof Error ? error.message : String(error)));
+  return () => stop.abort();
 }
