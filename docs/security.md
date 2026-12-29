@@ -24,8 +24,8 @@ implementation and platform acceptance remain subject to that issue's gates.
 The device reads only SDK-recorded Pi sessions for the task's Agent: handoff
 ledgers with `runtimeId: 'pi'` under `.byok/runtime-sessions/` and their matching
 `sessionRef` files under `piByokLauncher.sessionDir`. Header id and cwd must
-match the ledger under the same rules as `openPiRpcSession`. The existing K8
-dream window selects the input; the device stores no additional cursor.
+match the ledger under the same rules as `openPiRpcSession`. The offer of the
+Host says the time window; the device stores no cursor of its own.
 Only tool names, argument summaries and `ok`/`error`/`none` outcomes derived
 from `toolResult.isError` are selected. Bash splits its first line on whitespace
 and contributes the command word and at most two subcommand words. Each word
@@ -80,9 +80,9 @@ SIGKILL and no write remains after acknowledgement. The lane emits no `task.prog
 **The device switch `DaemonConfig.nativeSessions` is off by default. Turning
 it on is consent to send argument summaries to the dream model provider.**
 The model is the user's device-configured BYOK template; memory-only refers
-to the tool boundary, not local-only inference. K8's
-`DreamingOptions.nativeSessions` defaults to `true` but omits the field when
-the device has not advertised support, so it does not enable device consent.
+to the tool boundary, not local-only inference. The nights of
+`@byok-sdk/bot-collaboration` do not ask for this input, so a Host that wants it
+builds such an offer itself.
 Only opted-in macOS/Linux devices with a configured session directory and
 an adapter declaring the lane advertise `native-sessions`. Unsupported
 offers are rejected before claim with non-retryable
@@ -950,7 +950,7 @@ The categories are the ones that the #654 design uses (§6.1).
 
 | Category | Host operator | Postgres | R2 | Logs | Backups | Deleted by |
 | --- | --- | --- | --- | --- | --- | --- |
-| C1 Task input: `instruction` with any ContextPack, `agent.input.preparation` context, `task.steer` text | All | `device_request_receipts.body` (`task-offer:`, `agent-input-preparation-request:`); `outbox.body` | An instruction blob; large preparation context | None from the SDK | A copy | Task receipts, outbox bodies and R2: `redactTasks`. Other receipts: tenant erasure only. Outbox rows: maintenance, `discardDeadLetter` or tenant erasure. R2: also maintenance or tenant erasure. |
+| C1 Task input: `instruction` with the context that the Host adds, `agent.input.preparation` context, `task.steer` text | All | `device_request_receipts.body` (`task-offer:`, `agent-input-preparation-request:`); `outbox.body` | An instruction blob; large preparation context | None from the SDK | A copy | Task receipts, outbox bodies and R2: `redactTasks`. Other receipts: tenant erasure only. Outbox rows: maintenance, `discardDeadLetter` or tenant erasure. R2: also maintenance or tenant erasure. |
 | C1 sealed: `instruction` and `task.steer` text of a task whose `sealing` names `task-input` | Ciphertext and the metadata in [Sealed tasks](#sealed-tasks) | `device_request_receipts.body` (`task-offer:`) and `outbox.body` hold the sealed member | A ciphertext blob, if the member names `ciphertextRef` | None from the SDK | A copy of the ciphertext | As unsealed C1. A [scope shred](#scope-shred) also leaves the live ciphertext unopenable. |
 | C2 Agent message: `agent.message.publish` body | All | `agent_message_admission.payload_body` and `terminal_body` | — | None from the SDK | A copy | `redactTasks`. |
 | C2 sealed: the `agent.message.publish` body of a task whose `sealing` names `agent-message` | Ciphertext and the metadata in [Sealed tasks](#sealed-tasks) | `agent_message_admission.payload_body` and `terminal_body` hold the sealed member, with no `contentHash` or `byteCount` | A ciphertext blob, if the member names `ciphertextRef` | None from the SDK | A copy of the ciphertext | As unsealed C2. A [scope shred](#scope-shred) also leaves the live ciphertext unopenable. |
@@ -1143,31 +1143,29 @@ The run seals nothing, so the table lists where each category lands in plaintext
 
 ### Measured sealed run
 
-`examples/hosted-bot-collaboration/src/sealed-zero-hit.test.ts` runs a sealed task on real Postgres and S3.
-The device is a real daemon, paired with `pv` and kept in the OS credential custody.
-A web client member creates one scope of task input and task output with the device.
-The sealed task goes through the offer, a steer, progress, an approval request, an artifact and the result return.
-Its closing reply is large enough that the device uploads the terminal's ciphertext as an object.
-Its texts carry one canary.
-A plaintext twin of the same shape carries a second canary, and so does the device name.
-The test runs the scan of [Measured inventory](#measured-inventory) on every table, every object, the console output and what the product's observer receives.
+`packages/store/src/__tests__/hosted-sealed-inventory.test.ts` runs sealed tasks on real Postgres and S3.
+A member seals every text of four runs with the real sealing code: offers, a steer, progress, an approval request, an Agent message, artifacts and all four ends of a task.
+Some contents are large enough that they travel as an object.
+Its texts carry one canary. The same runs then go through without sealing and with a second canary.
+The device also sends the plain form of what it has to seal, and the product a plain steer, and the Host refuses them.
+The test runs the scan of [Measured inventory](#measured-inventory) on every table, every object, the console output and every call of the product.
 
 - **Zero hits.** The sealed canary is in no location, in none of the encodings that the scan looks for.
-- **Scanner coverage.** Every location that holds the sealed task's ciphertext also holds the twin's canary. So the scan did read the column that the sealed content went to.
-- **The table below.** The locations that hold the sealed task's ciphertext must equal it.
-- **Liveness.** The member opens the sealed progress and approval request that the Host read interfaces return, and the sealed terminal, and gets the canary back. The runtime receives the sealed instruction and steer in plaintext. `ByokCloud` has no method that returns object bytes, so the test reads the terminal's ciphertext object from the bucket itself.
+- **Scanner coverage.** Every location that holds ciphertext also holds the second canary. So the scan did read the column that the sealed content went to. A second test plants a canary in a new column of every table, in a new table and in a new object, and the scan finds each of them.
+- **The table below** has the locations that hold ciphertext.
+- **Liveness.** The member opens what the Host gives back and gets the canary.
 
 <!-- hosted-sealed-inventory:start -->
 | Location | Holds |
 | --- | --- |
-| `device_request_receipts.body` | `task-offer:` (the offer with its sealed `instruction`), `task:<id>:terminal` (the sealed terminal envelope) |
-| `outbox.body` | The sealed offer and the sealed `task.steer` |
-| `r2:tenants/<tenant>/objects/sha256/<hex>` | The ciphertext of a sealed terminal above the inline frame, which the terminal names as `ciphertextRef` |
+| `requests.body` | The sealed offer of a run |
+| `extension_rows.body` | A sealed steer, approval request, Agent message, and end of a task |
+| `r2:tenants/<tenant>/objects/sha256/<hex>` | The ciphertext of content that does not fit into its message, which names it as `ciphertextRef` |
 <!-- hosted-sealed-inventory:end -->
 
-The sealed `task.artifact` is in no store: the Host passes it to the observer only.
-The run sends no sealed input by reference.
-This run seals no Agent message. That category is measured at the store: `packages/host/src/__tests__/cloud/sealed-output-host.test.ts` admits a sealed message and reads it back without a body. [Measured inventory](#measured-inventory) covers where its plaintext form lands.
+Sealed progress and a small sealed artifact are in no store: the Host passes them on only.
+The reason of a cancellation or of a rejected approval has no sealed form.
+The device of this test is a member with keys in memory. The pairing with `pv` and the OS credential custody of a real device are tested on their own.
 
 ### Plaintext that the canary run does not reach
 
