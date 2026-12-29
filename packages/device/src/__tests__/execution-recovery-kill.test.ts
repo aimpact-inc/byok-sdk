@@ -589,7 +589,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     expect(starts()).toHaveLength(1);
   }, 30_000);
 
-  it('does not bypass cloud cancellation for a never-admitted recovered message', async () => {
+  it('ends a cancelled run whose message never reached the Host', async () => {
     const cloud = await startCloud();
     const { daemon, deviceId } = await pair(cloud, { agentHome: true });
     await fs.writeFile(`${current!.cloudDb}.message-outage`, '503');
@@ -599,11 +599,10 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     await daemon.exited();
     await cloud.rpc('cancelRun', { taskId: offer.taskId, reason: 'cancel before message admission' });
     await fs.unlink(`${current!.cloudDb}.message-outage`);
-    const restarted = await startDaemon({ agentHome: true });
-    await restarted.waitFor((event) => event.event?.kind === 'outbound-rejected', 5000);
+    await startDaemon({ agentHome: true });
+    await waitForState(cloud, offer.taskId, 'cancelled');
+    await waitForJournalTruth('confirmed');
     expect(await cloud.rpc('readMessages')).toEqual([]);
-    expect(await readAttempt(cloud, offer.taskId)).toMatchObject({ phase: { phase: 'cancelling', reason: 'cancel before message admission' }, conclusion: null });
-    expect(journalRows('SELECT truth_state FROM journal_terminal')).toEqual([{ truth_state: 'pending' }]);
     expect(starts()).toHaveLength(1);
   }, 30_000);
 
