@@ -8,8 +8,7 @@ import type { HostScope, HostScopes } from './host-scopes';
 export async function provisionEntitlement(quota: CoreStores['quota'], tenant: TenantId): Promise<void> {
   if (await quota.readEntitlement(tenant)) return;
   await quota.writeEntitlement(tenant, {
-    version: 1n, hardLimitBytes: 1_000_000_000n, maxObjectBytes: 100_000_000n, maxInlineBytes: 1_000_000n, mailboxLimitBytes: 100_000_000n,
-    retentionPolicyId: 'default',
+    version: 1n, hardLimitBytes: 1_000_000_000n, maxObjectBytes: 100_000_000n, maxInlineBytes: 1_000_000n,
   });
 }
 

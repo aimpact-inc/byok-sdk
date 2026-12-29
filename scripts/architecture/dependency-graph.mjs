@@ -183,11 +183,10 @@ export function packageDirection(from, to) {
 export function directoryLayer(pkg, file) {
   const dir = file.split('/')[0];
   if (pkg === 'host') {
-    if (dir === 'composition' || file === 'server.ts' || file === 'loopback.ts' || file === 'node.ts' || file === 'embedded.ts') return 5;
-    if (file === 'cloud.ts' || dir === 'app') return 4;
-    if (['api', 'handlers', 'router', 'runs', 'extensions'].includes(dir)) return 3;
-    if (['stores', 'execution-core', 'wakes'].includes(dir)) return 2;
-    if (!file.includes('/') || ['auth', 'timeline-fold'].includes(dir)) return 1;
+    if (['loopback.ts', 'node.ts', 'embedded.ts'].includes(file)) return 5;
+    if (dir === 'app') return 4;
+    if (['handlers', 'router', 'runs', 'extensions'].includes(dir)) return 3;
+    if (!file.includes('/') || dir === 'auth') return 1;
     return 0;
   }
   if (pkg === 'device') {
@@ -378,7 +377,7 @@ const PORTABLE_EXAMPLE_ROOTS = [
   { root: 'packages/store/src/index.ts' },
   { root: 'packages/store/src/runtime.ts' },
   { root: 'packages/host/src/index.ts' },
-  { root: 'packages/host/src/experimental/saas-host.ts' },
+  { root: 'packages/host/src/extensions/index.ts' },
   { root: 'packages/bot-collaboration/src/index.ts' },
   { root: 'packages/bot-collaboration/src/rules' },
   { root: 'packages/bot-collaboration/src/testing.ts' },

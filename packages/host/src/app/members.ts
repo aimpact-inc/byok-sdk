@@ -9,7 +9,7 @@ import {
   readMemberKeyRegistration,
   readScopeKeyPackages,
   relayClientPairingMac,
-} from './member-ops.js';
+} from '../member-ops.js';
 import type { Runs } from '../runs/runs.js';
 
 type After<F> = F extends (context: E2eeMemberContext, ...rest: infer R) => unknown ? R : never;

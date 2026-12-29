@@ -53,7 +53,7 @@ import {
 import { presencePublishHandler } from '../handlers/presence.js';
 import { DEFAULT_MAX_TRUTH_REQUEST_BYTES, truthGetHandler, truthManifestHandler, truthPutHandler } from '../handlers/truth.js';
 import type { CloudRouteHandler, CloudRouteRegistry, RouteClass, RouteMethod } from '../router/registry.js';
-import type { E2eeMemberContext } from './member-ops.js';
+import type { E2eeMemberContext } from '../member-ops.js';
 
 export const DEFAULT_MAX_BLOB_BYTES = 100 * 1024 * 1024;
 
