@@ -336,6 +336,7 @@ describe('the turns of a thread', () => {
       [{ before: 1 }, 2, [], null],
       [{ before: Number.MAX_SAFE_INTEGER }, undefined, [1, 2, 3, 4, 5], null],
       [{ after: 0 }, 2, [1, 2], { after: 2 }],
+      [{ after: -3 }, 2, [1, 2], { after: 2 }],
       [{ after: 3 }, 2, [4, 5], null],
       [{ after: Number.MAX_SAFE_INTEGER }, 2, [], null],
     ] as const) expect(await read(which, limit)).toEqual([ordinals, next]);

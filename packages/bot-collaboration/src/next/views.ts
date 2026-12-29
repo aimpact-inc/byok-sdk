@@ -364,7 +364,7 @@ function sizeOf(limit: number): number {
 function rangeOf(which: Which, count: number, turns: number): { readonly first: number; readonly until: number; readonly next: Which | null } {
   const end = turns + 1;
   if (which !== 'newest' && 'after' in which) {
-    const first = Math.min(which.after, turns) + 1;
+    const first = Math.min(Math.max(which.after, 0), turns) + 1;
     const until = Math.min(first + count, end);
     return { first, until, next: until < end ? { after: until - 1 } : null };
   }
