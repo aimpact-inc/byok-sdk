@@ -1,7 +1,7 @@
 /** Permissions of routines over the real Bots and files. The test plays the device and asks for each tool call. */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { type ThreadId, type TurnView, botId, threadId, turnId } from '@byok-sdk/bot-collaboration/next';
-import { asksOf } from '@byok-sdk/bot-collaboration/next/rules';
+import { type ThreadId, type TurnView, botId, threadId, turnId } from '@byok-sdk/bot-collaboration';
+import { asksOf } from '@byok-sdk/bot-collaboration/rules';
 import { Schedule } from '@byok-sdk/host';
 import type { AgentRef } from '@byok-sdk/wire';
 import starterExtension from '../../../extensions/starter.ts';

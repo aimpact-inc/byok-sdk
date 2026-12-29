@@ -1,4 +1,4 @@
-import type { Routine, Thread } from '@byok-sdk/bot-collaboration/next/rules';
+import type { Routine, Thread } from '@byok-sdk/bot-collaboration/rules';
 import type { RoutineScheduleFields } from '@byok-sdk/wire';
 import { BridgeError } from '../../bridge/protocol.ts';
 
@@ -19,7 +19,7 @@ export interface RoutineView {
   readonly lastError?: { readonly at: number };
 }
 
-/** What this file reads of the `RoutineView` of the package. The window imports the file, so it takes types only from `next/rules`. */
+/** What this file reads of the `RoutineView` of the package. The window imports the file, so it takes types only from its entry `./rules`. */
 type RoutineRow = { readonly routine: Routine; readonly thread: { readonly thread: Pick<Thread, 'title'> } };
 
 /** The routines that have not ended, the oldest first. `rows` is what `Views.routines` gives, the newest first. */

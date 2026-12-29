@@ -5,8 +5,8 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import pg from 'pg';
-import { Views, personId } from '@byok-sdk/bot-collaboration/next';
-import { DEFAULT_LIMITS } from '@byok-sdk/bot-collaboration/next/rules';
+import { Views, personId } from '@byok-sdk/bot-collaboration';
+import { DEFAULT_LIMITS } from '@byok-sdk/bot-collaboration/rules';
 import type { TenantId } from '@byok-sdk/kernel';
 import type { CoreStores } from '@byok-sdk/store';
 import { type ByokPool, PostgresRunStore, createByokPool, createPostgresCoreStores } from '@byok-sdk/store/postgres';

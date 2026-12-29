@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { type TenantId, tenantId } from '@byok-sdk/kernel';
 import type { RunStore } from '@byok-sdk/store';
 import { type AgentHomeProjectionPayload, type Envelope, type MessageType, type TaskOfferPayload, createEnvelope } from '@byok-sdk/wire';
-import { type TurnView, turnId } from '@byok-sdk/bot-collaboration/next';
+import { type TurnView, turnId } from '@byok-sdk/bot-collaboration';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type DeviceSimulator, createDeviceSimulator } from '../../../packages/testkit/src/index';
 import { HostClock, type Seams } from './clock';

@@ -31,7 +31,7 @@ import { type ContentHash, type TenantId, installationId, runConclusion, runId }
 import { App, Runs, createHmacTokenSigner, createWebCrypto } from '@byok-sdk/host';
 import { Registry } from '@byok-sdk/host/extensions';
 import { type Envelope, createEnvelope } from '@byok-sdk/wire';
-import { Ear, Turns, Views, botId, personId, threadId } from '../../bot-collaboration/dist/next/index.js';
+import { Ear, Turns, Views, botId, personId, threadId } from '../../bot-collaboration/dist/index.js';
 
 interface Env {
   BYOK_PG: { connectionString: string };

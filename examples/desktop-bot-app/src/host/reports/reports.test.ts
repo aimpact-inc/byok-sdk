@@ -1,5 +1,5 @@
 import { HostSurfaceItem, type HostItemRecord, type RerunResult } from '@aimpact-inc/gen-ui-host';
-import { botId } from '@byok-sdk/bot-collaboration/next';
+import { botId } from '@byok-sdk/bot-collaboration';
 import { translateReportSpec } from '../../reports/layout/report-layout-surface.ts';
 import {
   REPORT_LIMITS,

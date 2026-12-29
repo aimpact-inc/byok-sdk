@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type AttemptId, type TenantId, tenantId } from '@byok-sdk/kernel';
-import { type TurnId, type TurnView, turnId } from '@byok-sdk/bot-collaboration/next';
+import { type TurnId, type TurnView, turnId } from '@byok-sdk/bot-collaboration';
 import type { ChildMessage, ParentMessage } from './device.child';
 import { mainThread } from './host-scopes';
 import {

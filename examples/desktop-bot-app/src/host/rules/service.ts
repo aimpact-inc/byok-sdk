@@ -1,6 +1,6 @@
 /** What the owner allows for good, as Settings shows it. The rules themselves are rows of the Host. */
-import { type Cursor, BotError, Ear, botId } from '@byok-sdk/bot-collaboration/next';
-import { type Rule, connectionOf } from '@byok-sdk/bot-collaboration/next/rules';
+import { type Cursor, BotError, Ear, botId } from '@byok-sdk/bot-collaboration';
+import { type Rule, connectionOf } from '@byok-sdk/bot-collaboration/rules';
 import { ExtensionError, type Offered } from '@byok-sdk/host/extensions';
 import { z } from 'zod';
 import type { MethodHandlers } from '../../bridge/domain.ts';

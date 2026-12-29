@@ -4,7 +4,7 @@
  * Postgres is the only memory. Each invocation of the Worker opens a Host, uses it and closes it, so an invocation that is
  * cut off at any point loses nothing that another one needs.
  */
-import { Dreaming, Ear, Routines, Turns, Views, botId } from '@byok-sdk/bot-collaboration/next';
+import { Dreaming, Ear, Routines, Turns, Views, botId } from '@byok-sdk/bot-collaboration';
 import { App, type ByokCloudObserver, Runs, type Waking, createHmacTokenSigner, createWebCrypto } from '@byok-sdk/host';
 import { Registry } from '@byok-sdk/host/extensions';
 import type { TenantId } from '@byok-sdk/kernel';

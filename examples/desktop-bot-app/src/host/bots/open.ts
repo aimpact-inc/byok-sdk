@@ -1,5 +1,5 @@
 /** Puts the Bots of the desktop together. Nothing here opens the Host: `compose.ts` does it between the two steps. */
-import { Dreaming, Ear, Routines, Turns, Views } from '@byok-sdk/bot-collaboration/next';
+import { Dreaming, Ear, Routines, Turns, Views } from '@byok-sdk/bot-collaboration';
 import type { App, Runs } from '@byok-sdk/host';
 import type { TenantId } from '@byok-sdk/kernel';
 import type { Clock } from '@byok-sdk/store';

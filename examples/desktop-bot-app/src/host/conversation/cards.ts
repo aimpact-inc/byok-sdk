@@ -2,8 +2,8 @@
  * The cards of a thread as the owner sees them. The feature that has the action reads the draft. What an extension shows is
  * checked here again: a card that hides a part of its draft cannot be confirmed.
  */
-import type { BotId, CardView } from '@byok-sdk/bot-collaboration/next';
-import { type CardEnd, type Lost, type NotRun, type Step, stepEndsAt } from '@byok-sdk/bot-collaboration/next/rules';
+import type { BotId, CardView } from '@byok-sdk/bot-collaboration';
+import { type CardEnd, type Lost, type NotRun, type Step, stepEndsAt } from '@byok-sdk/bot-collaboration/rules';
 import { logicalId } from '@byok-sdk/host';
 import type { ActionGroup, CardFace } from '../bots/contract.ts';
 import { ruleId } from '../rules/service.ts';

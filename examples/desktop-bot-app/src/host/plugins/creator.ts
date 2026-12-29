@@ -1,8 +1,8 @@
 import { promises as fsp } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { BotId } from '@byok-sdk/bot-collaboration/next';
-import type { Card, CardEnd } from '@byok-sdk/bot-collaboration/next/rules';
+import type { BotId } from '@byok-sdk/bot-collaboration';
+import type { Card, CardEnd } from '@byok-sdk/bot-collaboration/rules';
 import { HostMcpTaskAssertionError } from '@byok-sdk/host';
 import type { Call, Outcome } from '@byok-sdk/host/extensions';
 import { notDone } from '../bots/action-registry.ts';

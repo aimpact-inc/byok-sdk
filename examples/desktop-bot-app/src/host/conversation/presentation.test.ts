@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { type TurnView, botId, threadId, turnId } from '@byok-sdk/bot-collaboration/next';
-import { DIRECT_OWNER, type Thread, type TurnEnd } from '@byok-sdk/bot-collaboration/next/rules';
+import { type TurnView, botId, threadId, turnId } from '@byok-sdk/bot-collaboration';
+import { DIRECT_OWNER, type Thread, type TurnEnd } from '@byok-sdk/bot-collaboration/rules';
 import { OWNER, mainThread } from '../bots/contract.ts';
 import { FIGURES_MAX, present } from './presentation.ts';
 import { figureChipHeadline, kpiHeadline } from '../genui/finance-assembly.ts';

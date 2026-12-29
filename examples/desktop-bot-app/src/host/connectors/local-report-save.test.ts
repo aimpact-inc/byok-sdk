@@ -2,8 +2,8 @@ import { mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from 'node
 import os from 'node:os';
 import path from 'node:path';
 import type { HostItemRecord } from '@aimpact-inc/gen-ui-host';
-import { asksOf } from '@byok-sdk/bot-collaboration/next/rules';
-import type { CardId, ThreadId, TurnView } from '@byok-sdk/bot-collaboration/next';
+import { asksOf } from '@byok-sdk/bot-collaboration/rules';
+import type { CardId, ThreadId, TurnView } from '@byok-sdk/bot-collaboration';
 import type { Outcome } from '@byok-sdk/host/extensions';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ReportLayoutSpec } from '../../reports/layout/report-layout.ts';

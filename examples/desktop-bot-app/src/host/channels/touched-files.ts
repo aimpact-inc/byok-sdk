@@ -2,7 +2,7 @@
  * Which files the Bots of a topic work on, for the check for conflicts between topics. The session of the runtime tells
  * each use of a tool here, because the progress that the device sends to the Host leaves out short ones.
  */
-import { BotError } from '@byok-sdk/bot-collaboration/next';
+import { BotError } from '@byok-sdk/bot-collaboration';
 import { attemptId } from '@byok-sdk/kernel';
 import type { RuntimeAdapter, Session } from '@byok-sdk/runtime';
 import { delegateAdmissionDetection } from '@byok-sdk/runtime';

@@ -2,7 +2,7 @@
  * How a test of the app or of a fork drives the routines of a composed Host. No bridge, relay or phone reaches it, so the
  * product has no way to start a routine now.
  */
-import { threadId, turnId } from '@byok-sdk/bot-collaboration/next';
+import { threadId, turnId } from '@byok-sdk/bot-collaboration';
 import { Schedule } from '@byok-sdk/host';
 import type { RoutineScheduleFields } from '@byok-sdk/wire';
 import { type BotsHost, OWNER } from '../bots/contract.ts';

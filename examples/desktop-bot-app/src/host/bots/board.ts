@@ -6,11 +6,11 @@
  */
 import {
   BotError, type BotId, type BotView, type PageOf, type ThreadId, type ThreadView, type TurnId, botId, cardId, questionId,
-} from '@byok-sdk/bot-collaboration/next';
+} from '@byok-sdk/bot-collaboration';
 import {
   type Ask, type Card, type Failure, type Full, type Live, type Need, type Question, type Quota, type QuotaNow, type Status, type Thread, WORKERS_PER_BOT, SLOTS_FOR_MAIN,
   asksOf, isMain, isUnread, movedAt, queueOf, reviewOf, threadStatus,
-} from '@byok-sdk/bot-collaboration/next/rules';
+} from '@byok-sdk/bot-collaboration/rules';
 import type { AttemptId } from '@byok-sdk/kernel';
 import type { CardActivity, Undoability } from '../conversation/card-types.ts';
 import type { ProviderExhaustionView } from '../settings/types.ts';

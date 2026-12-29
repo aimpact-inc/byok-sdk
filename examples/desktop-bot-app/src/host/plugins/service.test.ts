@@ -21,7 +21,7 @@ import {
 import { BRAVE, remoteSecrets, ToolConnections } from '../tools/connections.ts';
 import { toolsDomain } from '../tools/domain.ts';
 import { pluginsDomain } from './domain.ts';
-import { botId, turnId } from '@byok-sdk/bot-collaboration/next';
+import { botId, turnId } from '@byok-sdk/bot-collaboration';
 import { tenantId } from '@byok-sdk/kernel';
 import { mainThread } from '../bots/contract.ts';
 import { testCaller } from '../../test/report-store.test-support.ts';

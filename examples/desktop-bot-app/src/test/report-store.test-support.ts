@@ -1,5 +1,5 @@
 import { FINANCE_GENUI_RUNTIME, FINANCE_WIDGET_ASSEMBLY, financeReportExtensions } from '../host/genui/finance-assembly.ts';
-import { botId, threadId, turnId } from '@byok-sdk/bot-collaboration/next';
+import { botId, threadId, turnId } from '@byok-sdk/bot-collaboration';
 import { type Caller, mainThread } from '../host/bots/contract.ts';
 import { composeReport } from '../host/reports/service.ts';
 import type { HostStore } from '../host/store/store.ts';

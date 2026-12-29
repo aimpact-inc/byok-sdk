@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { botId } from '@byok-sdk/bot-collaboration/next';
+import { botId } from '@byok-sdk/bot-collaboration';
 import type { RuntimeOperationStartInput } from '@byok-sdk/runtime';
 import type { RoutineScheduleFields } from '@byok-sdk/wire';
 import { mainThread } from '../host/bots/contract.ts';

@@ -7,8 +7,8 @@
  */
 import type { AttemptId } from '@byok-sdk/kernel';
 import type { Runs } from '@byok-sdk/host';
-import type { TurnView } from '@byok-sdk/bot-collaboration/next';
-import type { Replaced, SignIn } from '@byok-sdk/bot-collaboration/next/rules';
+import type { TurnView } from '@byok-sdk/bot-collaboration';
+import type { Replaced, SignIn } from '@byok-sdk/bot-collaboration/rules';
 import type { RuntimeAdapter, RuntimeModelEntry } from '@byok-sdk/runtime';
 import type { TaskOfferPayload } from '@byok-sdk/wire';
 import { BridgeError } from '../../bridge/protocol.ts';

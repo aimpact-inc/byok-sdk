@@ -1,7 +1,7 @@
 /** The threads as the window shows them, over real files. The test plays the device. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type ThreadId, botId, turnId } from '@byok-sdk/bot-collaboration/next';
-import { asksOf } from '@byok-sdk/bot-collaboration/next/rules';
+import { type ThreadId, botId, turnId } from '@byok-sdk/bot-collaboration';
+import { asksOf } from '@byok-sdk/bot-collaboration/rules';
 import { BotsStage, greeting } from '../../test/bots-stage.test-support.ts';
 import { groupThreads } from '../threads/project.ts';
 import { OWNER, type RunningTurn, checkThread, mainThread } from './contract.ts';

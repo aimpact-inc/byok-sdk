@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { botId } from '@byok-sdk/bot-collaboration/next';
+import { botId } from '@byok-sdk/bot-collaboration';
 import { inspectProviderProfileStore } from '@byok-sdk/device';
 import { inspectSqliteStore, openSqliteDatabase } from '@byok-sdk/store/sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

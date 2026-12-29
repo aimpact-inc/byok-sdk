@@ -3,7 +3,7 @@
  * and nobody calls `/host/passes`. Each test has its own scope, device and instance, and sets the clock going once with the
  * cron. A restart keeps the storage of the instance, so the clock keeps its alarm.
  */
-import { botId } from '@byok-sdk/bot-collaboration/next';
+import { botId } from '@byok-sdk/bot-collaboration';
 import { afterEach, describe, expect, it } from 'vitest';
 import { OWNER, until } from './substrate.test-support';
 import { type Home, RUN, openHome } from './worker.test-support';

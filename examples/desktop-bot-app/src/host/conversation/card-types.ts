@@ -2,7 +2,7 @@
  * What the window shows of a card and of a tool that asks for permission. Only types, because the window imports this
  * file; `cards.ts` makes them from the rows of a card.
  */
-import type { NotRun } from '@byok-sdk/bot-collaboration/next/rules';
+import type { NotRun } from '@byok-sdk/bot-collaboration/rules';
 import type { MobileRemoteProvider, RemoteSetupOperation } from '../connect/remote-onboarding-guidance.ts';
 import type { MobileRemoteErrorCode } from '../connect/view-types.ts';
 

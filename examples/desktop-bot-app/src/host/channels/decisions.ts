@@ -1,5 +1,5 @@
 /** What the owner, a rule or the time decided in a topic, as `store.sqlite` keeps it and the topic shows it. */
-import type { CardView, QuestionView, TurnView } from '@byok-sdk/bot-collaboration/next';
+import type { CardView, QuestionView, TurnView } from '@byok-sdk/bot-collaboration';
 import type { DecidedApproval } from '../bots/contract.ts';
 import type { TopicDecision, TopicDecisionBy, TopicDecisionKind, TopicDecisionRecord } from '../store/types.ts';
 

@@ -3,8 +3,8 @@ import type { Action, Call, Outcome } from '@byok-sdk/host/extensions';
 import { type TenantId, installationId } from '@byok-sdk/kernel';
 import type { CoreStores, DeviceDirectory, DeviceRecord } from '@byok-sdk/store';
 import type { AgentEgressPolicy } from '@byok-sdk/wire';
-import type { BotId, Choice, Placed, Product } from '@byok-sdk/bot-collaboration/next';
-import type { Thread } from '@byok-sdk/bot-collaboration/next/rules';
+import type { BotId, Choice, Placed, Product } from '@byok-sdk/bot-collaboration';
+import type { Thread } from '@byok-sdk/bot-collaboration/rules';
 import type { HostScopes } from './host-scopes';
 
 /** A device pairs with this product and no other one. */
