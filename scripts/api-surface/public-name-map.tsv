@@ -2673,7 +2673,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	SEALED_PAYLOAD_MAX_CONTENT_LENGTH	const	wire	-	-	-	TypeScript only	-	-	-	The max_bytes that byok_device gives to Sealer::seal and Verified::open. A client member needs the same limit.
 @byok-sdk/wire	SKILL_SELECTION_CAPABILITY	const	device	byok_device::skills::SKILL_SELECTION_CAPABILITY	all	-	rename	-	-	-	proof: both equal "skill-selection"
 @byok-sdk/wire	SealedPayloadCategory	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	SealingPublicJwkSchema	const	wire	byok_wire::provider_secret::SealingKeyClaim	all	-	new shape	open	-	-	only the public JWK; Rust SealingKeyClaim has epoch, key, a key_id check and canonical JSON (SealingKeyClaimV1 is nearer)
 @byok-sdk/wire	SelectionMode	type	wire	byok_wire::v9::conn::SelectionMode	all	-	rename	-	-	-	proof: same 5 wire selection modes
 @byok-sdk/wire	SessionSelection	type	wire	byok_wire::v9::offer::SessionSelection	all	-	rename	-	-	-	proof: same 2 wire variants (fresh/resume)
 @byok-sdk/wire	SkillId	type	wire	byok_wire::v9::common::SkillId	all	-	rename	-	-	-	proof: same wire skill identifier newtype
@@ -3895,15 +3894,16 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	enum	wire	byok_wire::proof::HeaderError	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::proof::Valid	all	-	Rust only	-	-	-	language
 -	-	function	wire	byok_wire::proof::is_audience	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::provider_secret::ExpectedProfile	all	-	Rust only	-	-	-	#3609
--	-	constant	wire	byok_wire::provider_secret::MAX_SECRET_BYTES	all	-	Rust only	-	-	-	#3609
+-	-	struct	wire	byok_wire::provider_secret::ExpectedProfile	all	-	Rust only	-	-	-	TypeScript seals and opens a provider key in wire, and exports it when a product asks for it (#3504).
+-	-	constant	wire	byok_wire::provider_secret::MAX_SECRET_BYTES	all	-	Rust only	-	-	-	TypeScript seals and opens a provider key in wire, and exports it when a product asks for it (#3504).
 -	-	struct	wire	byok_wire::provider_secret::ModelConfig	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::provider_secret::ProviderScope	all	-	Rust only	-	-	-	language
 -	-	struct	wire	byok_wire::provider_secret::ProviderSecret	all	-	Rust only	-	-	-	language
--	-	enum	wire	byok_wire::provider_secret::ProvisioningConfig	all	-	Rust only	-	-	-	#3609
+-	-	enum	wire	byok_wire::provider_secret::ProvisioningConfig	all	-	Rust only	-	-	-	TypeScript seals and opens a provider key in wire, and exports it when a product asks for it (#3504).
 -	-	enum	wire	byok_wire::provider_secret::ProvisioningError	all	-	Rust only	-	-	-	language
--	-	struct	wire	byok_wire::provider_secret::ProvisioningHeader	all	-	Rust only	-	-	-	#3609
--	-	struct	wire	byok_wire::provider_secret::ProvisioningRequest	all	-	Rust only	-	-	-	#3609
+-	-	struct	wire	byok_wire::provider_secret::ProvisioningHeader	all	-	Rust only	-	-	-	TypeScript seals and opens a provider key in wire, and exports it when a product asks for it (#3504).
+-	-	struct	wire	byok_wire::provider_secret::ProvisioningRequest	all	-	Rust only	-	-	-	TypeScript seals and opens a provider key in wire, and exports it when a product asks for it (#3504).
+-	-	struct	wire	byok_wire::provider_secret::SealingKeyClaim	all	-	Rust only	-	-	-	TypeScript seals and opens a provider key in wire, and exports it when a product asks for it (#3504).
 -	-	struct	wire	byok_wire::sealed::BlobSeal	all	-	Rust only	-	-	-	No TypeScript caller seals a blob inside a content, so sealed-blob.ts is internal.
 -	-	enum	wire	byok_wire::sealed::IdentityValue	all	-	Rust only	-	-	-	language
 -	-	enum	wire	byok_wire::sealed::OpenError	all	-	Rust only	-	-	-	language

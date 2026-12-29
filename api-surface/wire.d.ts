@@ -177,7 +177,6 @@
 //   SEALED_PAYLOAD_MAX_CONTENT_LENGTH -> dist/sealed-payload.d.ts
 //   SKILL_SELECTION_CAPABILITY -> dist/capability-constants.d.ts
 //   SealedPayloadCategory -> dist/sealed-payload.d.ts
-//   SealingPublicJwkSchema -> dist/sealed-provider-secret.d.ts
 //   SelectionMode -> dist/messages-conn.d.ts
 //   SessionSelection -> dist/messages-task-offer.d.ts
 //   SkillId -> dist/messages-common.d.ts
@@ -2164,7 +2163,6 @@ export { checkRoutineSchedule, nextRoutineOccurrence } from './routine-schedule.
 export type { RoutineSchedule } from './routine-schedule.js';
 export { SEALED_PAYLOAD_MAX_CONTENT_LENGTH, sealedAgentMessageMaxContentLength } from './sealed-payload.js';
 export type { SealedPayloadCategory, TaskSealing } from './sealed-payload.js';
-export { SealingPublicJwkSchema } from './sealed-provider-secret.js';
 export { TerminalProjectionSelectionSchema } from './terminal-projection.js';
 export type { TerminalProjectionSelection } from './terminal-projection.js';
 export { MAX_AHEAD, VERSION } from './version.js';
@@ -6015,6 +6013,7 @@ export declare class Verified {
 }
 // ==== @byok-sdk/wire dist/sealed-provider-secret.d.ts ====
 import { z } from 'zod';
+// support
 export declare const SealingPublicJwkSchema: z.ZodObject<{
     kty: z.ZodLiteral<"EC">;
     crv: z.ZodLiteral<"P-256">;

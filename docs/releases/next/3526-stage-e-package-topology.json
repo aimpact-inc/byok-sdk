@@ -4592,7 +4592,6 @@
       "export:@byok-sdk/wire#SEALED_PAYLOAD_MAX_CONTENT_LENGTH",
       "export:@byok-sdk/wire#SKILL_SELECTION_CAPABILITY",
       "export:@byok-sdk/wire#SealedPayloadCategory",
-      "export:@byok-sdk/wire#SealingPublicJwkSchema",
       "export:@byok-sdk/wire#SelectionMode",
       "export:@byok-sdk/wire#SessionSelection",
       "export:@byok-sdk/wire#SkillId",
