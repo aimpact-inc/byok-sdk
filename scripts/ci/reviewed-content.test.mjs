@@ -777,6 +777,20 @@ test('the Host may add exactly the ./extensions entry, and an entry that exists 
   assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
 });
 
+test('the Host may drop exactly its experimental entry, and no other one', t => {
+  const f = fixture(t);
+  const path = 'packages/host/package.json';
+  const kept = { '.': { types: './dist/index.d.ts', import: './dist/index.js' }, './node': { types: './dist/node.d.ts', import: './dist/node.js' } };
+  const manifest = exports => ({ name: '@byok-sdk/host', version: '0.57.1', exports });
+  f.write(path, manifest({ ...kept, './experimental/saas-host': { types: './dist/experimental/saas-host.d.ts', import: './dist/experimental/saas-host.js' } }));
+  rebase(f, 'with the experimental entry');
+
+  f.write(path, manifest(kept));
+  assert.ok(selectImpact([path], f).dirs.includes('packages/host'));
+  f.write(path, manifest({ '.': kept['.'] }));
+  assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
+});
+
 test('an SDK package may add exactly one ./internal entry, and no other manifest change comes with it', t => {
   const f = fixture(t);
   const path = 'packages/store/package.json';

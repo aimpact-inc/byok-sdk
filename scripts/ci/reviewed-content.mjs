@@ -781,6 +781,13 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
       delete after.exports['./extensions'];
       qualify.push('packages/host');
     }
+    // #3611: admit exactly the removal of the experimental entry of the old Host until the comparison base has it.
+    const experimentalHost = { types: './dist/experimental/saas-host.d.ts', import: './dist/experimental/saas-host.js' };
+    if (path === 'packages/host/package.json' && !Object.hasOwn(after.exports ?? {}, './experimental/saas-host')
+      && isDeepStrictEqual(before.exports?.['./experimental/saas-host'], experimentalHost)) {
+      delete before.exports['./experimental/saas-host'];
+      qualify.push('packages/host');
+    }
   }
   // Names that only SDK packages share live in one `./internal` entry. Admit its first addition, never a change of it.
   if (publicManifests.includes(path) && !Object.hasOwn(before.exports ?? {}, './internal')
