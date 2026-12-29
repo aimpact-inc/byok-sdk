@@ -80,7 +80,8 @@ describe('openEmbeddedHost', () => {
     expect(report.steps.every(({ status }) => status === 'ok' || status === 'not-configured')).toBe(true);
     expect(await host.runs.offer(host.tenant, attempt)).toBeNull();
     expect(errors).toEqual([]);
-  });
+    // The timer looks for new work every five seconds.
+  }, 15_000);
 
   it('goes on after a restart with what a crash left open', async () => {
     await open();
@@ -118,6 +119,18 @@ describe('openEmbeddedHost', () => {
     expect((await request('/healthz')).status).toBe(404);
   });
 
+  it('goes on with the clean-up when a part of it fails, and tells the reports', async () => {
+    const reports: unknown[] = [];
+    await open({ observer: { onInboundCommitted: () => undefined, onMaintenance: (report) => { reports.push(report); throw new Error('observer'); } } });
+    await host.maintain();
+    reports.length = 0;
+    host.runs.prunePreparations = async () => { throw new Error('unreadable'); };
+    const report = await host.maintain();
+    expect(report.steps).toContainEqual(expect.objectContaining({ step: 'objects', status: 'ok' }));
+    expect(reports).toEqual([report]);
+    expect(errors).toEqual([new Error('unreadable')]);
+  });
+
   it('stores an image that an instruction can name', async () => {
     await open();
     const image = await host.uploadInputImage({ bytes: PNG, contentType: 'image/png' });
@@ -147,6 +160,7 @@ describe('openEmbeddedHost', () => {
     await expect(open({ keepMs: BigInt(7 * DAY) - 1n })).rejects.toThrow(RangeError);
     await expect(open({ longPollHoldMs: 100, presenceTtlMs: 100 })).rejects.toThrow(RangeError);
     await expect(open({ capabilities: { schema: 'byok-capabilities-v1', version: 1, capabilities: [] } })).rejects.toThrow(expect.objectContaining({ code: 'capability_port_undeclared' }));
+    await expect(open({ rateLimit: { burst: 0 } })).rejects.toThrow();
     // A refused one leaves the file free.
     await open();
   });
@@ -156,7 +170,10 @@ describe('Alarm', () => {
   it('asks a source that failed again after a pause, and lets the others go on', async () => {
     vi.useFakeTimers();
     const told: unknown[] = [];
-    const alarm = new Alarm({ now: () => new Date() }, (error) => told.push(error));
+    const alarm = new Alarm({ now: () => new Date() }, (error) => {
+      told.push(error);
+      throw new Error('nobody hears it');
+    });
     const begun = Date.now();
     const calls: number[] = [];
     alarm.add({ nextWake: async () => 0n, advance: async () => (calls.push(Date.now() - begun), [{ error: 'broken' }]) });

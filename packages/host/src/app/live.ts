@@ -10,6 +10,7 @@ import { runAttemptId, runAttemptIds, serializeRun } from '@byok-sdk/kernel/inte
 import type { AgentMessageDraftCursor, AgentMessageDraftStore, News } from '@byok-sdk/store';
 import { agentMessageDraftSuffix } from '@byok-sdk/store/internal';
 import type { Envelope } from '@byok-sdk/wire';
+import type { WaitingApproval } from '../runs/approvals.js';
 import type { Runs } from '../runs/runs.js';
 import type { AgentMessageDraftEvent } from '../types.js';
 
@@ -32,6 +33,8 @@ export type Seen =
    */
   | { readonly kind: 'run'; readonly run: Run }
   | { readonly kind: 'output'; readonly output: LiveOutput }
+  /** The tool approval that the agent waits for: when there is one, and `null` when it waits no more. */
+  | { readonly kind: 'approval'; readonly approval: WaitingApproval | null }
   /** So many older outputs were dropped, because the reader is slow or came late. */
   | { readonly kind: 'missed'; readonly count: number };
 
@@ -54,7 +57,7 @@ class Waiting {
   #size = 0;
   #missed = 0;
   #wake: (() => void) | undefined;
-  /** The run can have another state than the one that was read last. */
+  /** The run or its approval can have another state than the one that was read last. */
   isStale = false;
 
   constructor(kept: Kept | undefined) {
@@ -163,7 +166,7 @@ export class Live {
       kept.size -= kept.outputs.shift()!.size;
       kept.dropped += 1;
     }
-    if (kept.outputs.length === 0) return;
+    // Also without an output, because a later reader has to know that it missed one.
     this.#kept.set(key, kept);
     this.#size += kept.size;
     for (const [oldest, other] of this.#kept) {
@@ -188,7 +191,7 @@ export interface LiveDeps {
 }
 
 /** See `App.watch`. */
-export function watchRun(deps: LiveDeps, tenant: TenantId, run: Run, signal: AbortSignal | undefined): AsyncIterableIterator<Seen> {
+export function watchRun(deps: LiveDeps, tenant: TenantId, run: RunId, signal: AbortSignal | undefined): AsyncIterableIterator<Seen> {
   return stoppable((stop) => seen(deps, tenant, run, stop), deps.signal, signal);
 }
 
@@ -203,11 +206,15 @@ export function watchDraft(
   return stoppable((stop) => drafted(deps, tenant, attempt, after, stop), deps.signal, signal);
 }
 
-async function* seen({ live, runs, rereadMs }: LiveDeps, tenant: TenantId, first: Run, stop: AbortSignal): AsyncGenerator<Seen> {
-  const { waiting, close } = live.watch(tenant, first);
+async function* seen({ live, runs, rereadMs }: LiveDeps, tenant: TenantId, id: RunId, stop: AbortSignal): AsyncGenerator<Seen> {
+  // Another attempt can be active since the reader got its iterator.
+  const current = await runs.store.loadRun(tenant, id);
+  if (current === null) return;
+  let run = current;
+  const { waiting, close } = live.watch(tenant, run);
   const stale = (): void => waiting.stale();
   stop.addEventListener('abort', stale);
-  let run = first;
+  let asked: string | undefined;
   try {
     if (stop.aborted) return;
     yield { kind: 'run', run };
@@ -219,7 +226,7 @@ async function* seen({ live, runs, rereadMs }: LiveDeps, tenant: TenantId, first
       const news: News = await runs.store.listen(tenant, run.submission.installation);
       try {
         void news.arrived.then(stale);
-        const next = await runs.store.loadRun(tenant, run.submission.id);
+        const next = await runs.store.loadRun(tenant, id);
         if (next === null) return;
         if (serializeRun(next) !== serializeRun(run)) {
           run = next;
@@ -231,6 +238,16 @@ async function* seen({ live, runs, rereadMs }: LiveDeps, tenant: TenantId, first
           }
           yield { kind: 'run', run };
           continue;
+        }
+        const attempt = runAttemptId(run);
+        const approval = attempt === null ? null : await runs.approval(tenant, attempt);
+        if (approval?.request.approvalId !== asked) {
+          asked = approval?.request.approvalId;
+          for (const one of waiting.take()) {
+            yield one;
+            if (stop.aborted) return;
+          }
+          yield { kind: 'approval', approval };
         }
         timer = setTimeout(stale, rereadMs);
         while (!waiting.isStale) {
@@ -306,7 +323,17 @@ async function* drafted(
 /** An iterator that ends at once when its reader leaves. `return` of a generator would wait for the next news. */
 function stoppable<T>(start: (stop: AbortSignal) => AsyncGenerator<T>, ...signals: readonly (AbortSignal | undefined)[]): AsyncIterableIterator<T> {
   const left = new AbortController();
-  const values = start(AbortSignal.any([left.signal, ...signals.filter((signal) => signal !== undefined)]));
+  const stop = AbortSignal.any([left.signal, ...signals.filter((signal) => signal !== undefined)]);
+  // A reader that went away may never ask for the next value, and then nothing else ends the generator.
+  const end = (): void => { void values.return(undefined); };
+  const values = (async function* () {
+    stop.addEventListener('abort', end, { once: true });
+    try {
+      yield* start(stop);
+    } finally {
+      stop.removeEventListener('abort', end);
+    }
+  })();
   return {
     next: () => values.next(),
     return: () => {

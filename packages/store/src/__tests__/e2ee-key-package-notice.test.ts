@@ -50,17 +50,18 @@ async function setup() {
   async function notices(tenant: TenantId, deviceId: string) {
     const token = await base.tokenFor(tenant, deviceId);
     const response = await app.fetch(new Request('http://host.test/byok/events?cursor=0', { headers: { authorization: `Bearer ${token}` } }));
-    // A revoked device gets nothing any more.
-    if (response.status === 401) return [];
     const { events } = EventsPollResponseSchema.parse(await response.json());
     return events.map(event => parseMessage(event));
   }
+
+  /** What waits for a device that can no longer ask for it. */
+  const stored = (deviceId: string) => base.runs.store.deliveries(TENANT_A, installationId(deviceId), 0, 10);
 
   /** Tells a device of tenant A about a key. */
   const notify = (deviceId: string, notice: E2eeKeyPackageAvailablePayload) =>
     base.runs.notifyKeyPackage(TENANT_A, installationId(deviceId), notice, BigInt(clock.now().getTime()));
 
-  return { app, base, device, notices, notify };
+  return { app, base, device, notices, notify, stored };
 }
 
 describe.skipIf(SKIP_DATAPLANE)('e2ee.key_package.available after a key package put', () => {
@@ -105,7 +106,7 @@ describe.skipIf(SKIP_DATAPLANE)('e2ee.key_package.available after a key package 
     const packages = [await keyPackage(TENANT_A, sender, browser, 1, key), await keyPackage(TENANT_A, sender, revoked, 1, key)];
 
     expect(await env.app.members.putScopeKeyPackages(TENANT_A, { packages })).toEqual({ stored: 2, skippedDeviceIds: [] });
-    expect(await env.notices(TENANT_A, 'device-revoked')).toEqual([]);
+    expect(await env.stored('device-revoked')).toEqual([]);
   });
 
   it('skips a recipient retired after the device list was read and still notifies the others (#1160)', async () => {
@@ -126,7 +127,7 @@ describe.skipIf(SKIP_DATAPLANE)('e2ee.key_package.available after a key package 
 
     expect(await env.app.members.putScopeKeyPackages(TENANT_A, { packages })).toEqual({ stored: 2, skippedDeviceIds: [] });
     expect(store.commit).toBe(commit);
-    expect(await env.notices(TENANT_A, 'device-retiring')).toEqual([]);
+    expect(await env.stored('device-retiring')).toEqual([]);
     expect((await env.notices(TENANT_A, 'device-kept')).map(row => row.payload)).toEqual([{ scopeId: 'scope-1', epoch: 1 }]);
   });
 

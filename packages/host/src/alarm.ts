@@ -18,6 +18,7 @@ export class Alarm {
   readonly #stops = new Set<() => Promise<void>>();
   #isClosed = false;
 
+  /** The alarm goes on when `onError` throws. */
   constructor(private readonly clock: Clock, private readonly onError: (error: unknown) => void) {}
 
   add(source: Waking): void {
@@ -52,11 +53,19 @@ export class Alarm {
       if (next === null) return PAUSE_MS;
       if (next > now) return Math.min(PAUSE_MS, Number(next - now));
       const failed = await source.advance(now);
-      for (const { error } of failed) this.onError(error);
+      for (const { error } of failed) this.#tell(error);
       return failed.length > 0 ? PAUSE_MS : AT_ONCE_MS;
     } catch (error) {
-      this.onError(error);
+      this.#tell(error);
       return PAUSE_MS;
+    }
+  }
+
+  #tell(error: unknown): void {
+    try {
+      this.onError(error);
+    } catch {
+      // Nobody else can hear of it.
     }
   }
 }

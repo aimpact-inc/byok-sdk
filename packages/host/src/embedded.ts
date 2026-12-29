@@ -157,17 +157,21 @@ export async function openEmbeddedHost(options: EmbeddedHostOptions): Promise<Em
     throw error;
   }
 
-  const maintenance = new MaintenanceScheduler(async () => {
-    const now = clock.now();
-    for (const { error } of await app.finishRevocations()) onError(error);
+  const cleanRuns = async (now: bigint): Promise<void> => {
     let after: Parameters<Runs['clean']>[2] = {};
     for (;;) {
-      const { next, failed } = await runs.clean(keepMs, BigInt(now.getTime()), after);
+      const { next, failed } = await runs.clean(keepMs, now, after);
       for (const { error } of failed) onError(error);
-      if (next === null) break;
+      if (next === null) return;
       after = { after: next };
     }
-    await runs.prunePreparations(keepMs, BigInt(now.getTime()));
+  };
+  const maintenance = new MaintenanceScheduler(async () => {
+    const now = clock.now();
+    // One that fails stops no other one.
+    await app.finishRevocations().then((failed) => failed.forEach(({ error }) => onError(error)), onError);
+    await cleanRuns(BigInt(now.getTime())).catch(onError);
+    await runs.prunePreparations(keepMs, BigInt(now.getTime())).catch(onError);
     const report = await app.runMaintenance({ tenant, now: now.toISOString() });
     for (const step of report.steps) {
       if (step.status === 'failed') onError(new Error(`The clean-up of ${step.step} failed: ${step.errorCode}`));

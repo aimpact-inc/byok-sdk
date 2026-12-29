@@ -492,6 +492,19 @@ export function messageCases(stage: Stage): void {
     expect(stage.offered(await next.poll(stage.host))).toEqual(['task.offer next.1']);
   });
 
+  it('does not show a run for review that the Host ended while it waited for the next attempt', async () => {
+    const device = await pair(tenantId('app-ended-waiting'));
+    const { tenant } = device;
+    const { board } = stage.host.core;
+    await board.create(tenant, { itemId: 'waiting', channel: 'channel', title: 'title', status: 'in_progress' });
+    const attempt = await running(device, 'waiting', { retry: { delays: [1_000n], failures: true } });
+    const failed = about('task.fail', attempt, { reason: 'no', retryable: true, agentRef: AGENT, executor: EXECUTOR });
+    expect(await device.say(stage.host, failed)).toEqual(['accepted']);
+    await stage.host.runs.cancel(tenant, runId('waiting'), 'not needed', now());
+    expect(await device.say(stage.host, failed)).toEqual(['duplicate']);
+    expect((await board.get(tenant, 'waiting'))?.status).toBe('in_progress');
+  });
+
   it('shows a run for review when its device answered, and removes its content when a user asks', async () => {
     const device = await pair(tenantId('app-review'));
     const { tenant } = device;

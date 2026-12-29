@@ -112,6 +112,8 @@ export interface FacadeStoreOptions {
 export function composeFacadeStores(options: FacadeStoreOptions): FacadeStoreComposition {
   const clock = systemClock();
   const { crypto } = options;
+  // It can refuse its options, so it comes before the file is open.
+  const limiter = new RateLimiter(options.rateLimit);
   const sqlite = createSqliteEmbeddedStores(
     options.storage,
     {
@@ -127,7 +129,7 @@ export function composeFacadeStores(options: FacadeStoreOptions): FacadeStoreCom
   const { core, cloud: stores, embeddedBlobs, blobContentProxy } = sqlite;
 
   const rateLimiter = createCountingInboundRateLimiter(
-    new RateLimiter(options.rateLimit),
+    limiter,
     options.onRateLimited,
   );
   const presence = serialPresence(core.presence, options.presenceTtlMs);

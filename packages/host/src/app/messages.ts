@@ -255,13 +255,17 @@ async function handle(deps: MessagesDeps, caller: Caller, envelope: Envelope): P
       } catch (error) {
         throw isCloudError(error, 'coordination_input_invalid') ? new Refused('approval_event_invalid') : error;
       }
-      return outcomeOf(await deps.runs.awaitApproval(tenant, attempt.id, payload, now));
+      const asked = await deps.runs.awaitApproval(tenant, attempt.id, payload, now);
+      deps.live.reported(tenant, attempt, false);
+      return outcomeOf(asked);
     }
     case 'task.approval_resolved': {
       const admission = admits_output(attempt, installation);
       if (!admission.admitted && admission.refusal === 'NotClaimed') assertAdmitted(admission, envelope);
       const { approvalId, decision } = envelope.payload;
-      return outcomeOf(await deps.runs.resolveApproval(tenant, attempt.id, approvalId, { decision }));
+      const resolved = await deps.runs.resolveApproval(tenant, attempt.id, approvalId, { decision });
+      deps.live.reported(tenant, attempt, false);
+      return outcomeOf(resolved);
     }
     case 'task.steer_refused': {
       const { steerMessageId, reason } = envelope.payload;

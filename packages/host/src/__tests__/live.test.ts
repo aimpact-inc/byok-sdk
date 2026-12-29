@@ -1,8 +1,8 @@
 /** What a product sees that watches a run. */
-import { type RunId, installationId, runConclusion, runId } from '@byok-sdk/kernel';
+import { type RunId, attemptId, installationId, runConclusion, runId } from '@byok-sdk/kernel';
 import { createMutableClock } from '@byok-sdk/store';
 import { createEnvelope } from '@byok-sdk/wire';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Seen } from '../app/live.js';
 import type { Work } from '../runs/work.js';
 import {
@@ -19,6 +19,8 @@ function short(seen: Seen): string {
   switch (seen.kind) {
     case 'run':
       return runConclusion(seen.run)?.kind ?? `${seen.run.phase.phase} ${seen.run.attempts}`;
+    case 'approval':
+      return `asks ${seen.approval?.request.approvalId ?? 'nothing'}`;
     case 'missed':
       return `missed ${seen.count}`;
     case 'output':
@@ -75,6 +77,34 @@ describe('App.watch', () => {
       .toEqual(['accepted', 'duplicate', 'accepted', 'accepted', 'accepted']);
     expect(await take(5)).toEqual(['step 1', 'task.artifact', 'step 2', 'completed', null]);
     expect(await (await watch(harness, 'task')).take(2)).toEqual(['completed', null]);
+  });
+
+  it('shows an approval while the agent waits for it', async () => {
+    const { harness, device, clock } = await setUp();
+    const task = await working(harness, device, 'asking');
+    const ask = (approvalId: string) => createEnvelope('task.await_approval', { approvalId, summary: 'list the files' }, { taskId: task });
+    expect(await say(harness, device, createEnvelope('task.started', {}, { taskId: task }))).toEqual(['accepted']);
+    const early = await watch(harness, 'asking');
+    await early.next();
+    const asked = early.next();
+    expect(await say(harness, device, progress(task, 1), ask('first'))).toEqual(['accepted', 'accepted']);
+    expect(await asked).toBe('step 1');
+    expect(await early.next()).toBe('asks first');
+    expect(await (await watch(harness, 'asking')).take(3)).toEqual(['working 1', 'step 1', 'asks first']);
+
+    // The user decides here, and then on the device.
+    const decided = early.next();
+    await harness.runs.decideApproval(TENANT_A, attemptId(task), 'first', { decision: 'approve' }, BigInt(clock.now().getTime()));
+    expect(await decided).toBe('asks nothing');
+    const again = early.next();
+    expect(await say(harness, device, ask('second'))).toEqual(['accepted']);
+    expect(await again).toBe('asks second');
+    const resolved = early.next();
+    const answer = createEnvelope('task.approval_resolved', {
+      approvalId: 'second', decision: 'reject', resolvedBy: 'local', at: clock.now().toISOString(),
+    }, { taskId: task });
+    expect(await say(harness, device, answer)).toEqual(['accepted']);
+    expect(await resolved).toBe('asks nothing');
   });
 
   it('knows runs by their tenant', async () => {
@@ -165,6 +195,47 @@ describe('App.watch', () => {
     const signal = AbortSignal.timeout(20);
     const stopped = await watch(harness, 'stop', { signal });
     expect(await stopped.take(2)).toEqual(['stopping 1', null]);
+  });
+
+  it('counts an output that is too large to keep', async () => {
+    const { harness, device } = await setUp();
+    const task = await working(harness, device, 'large');
+    const inline = '\n'.repeat(40_000);
+    expect(await say(harness, device, createEnvelope('task.artifact', { name: 'a', contentType: 'text/plain', inline } as never, { taskId: task }))).toEqual(['accepted']);
+    expect(await (await watch(harness, 'large')).take(2)).toEqual(['working 1', 'missed 1']);
+  });
+
+  it('starts with the attempt that is active when the reader starts', async () => {
+    const { harness, device, clock } = await setUp();
+    const task = await working(harness, device, 'renewed', { retry: { delays: [1_000n], failures: true } });
+    const { take } = await watch(harness, 'renewed');
+    const failed = createEnvelope('task.fail', { reason: 'no', retryable: true, agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId: task });
+    expect(await say(harness, device, failed)).toEqual(['accepted']);
+    clock.advance(1_000);
+    await harness.runs.advance(BigInt(clock.now().getTime()));
+    expect(await say(harness, device, claimOf(device, 'renewed.2'), progress('renewed.2', 1))).toEqual(['accepted', 'accepted']);
+    expect(await take(2)).toEqual(['working 2', 'step 1']);
+  });
+
+  it('forgets a reader that went away and never asks again', async () => {
+    const { harness, device } = await setUp();
+    await working(harness, device, 'gone');
+    const abort = new AbortController();
+    const { next } = await watch(harness, 'gone', { signal: abort.signal });
+    let open = 0;
+    const listen = harness.runs.store.listen.bind(harness.runs.store);
+    harness.runs.store.listen = async (...args) => {
+      const news = await listen(...args);
+      open += 1;
+      return { ...news, close: () => { open -= 1; news.close(); } };
+    };
+    await next();
+    const pending = next();
+    await say(harness, device, progress('gone.1', 1));
+    expect(await pending).toBe('step 1');
+    expect(open).toBe(1);
+    abort.abort();
+    await vi.waitFor(() => expect(open).toBe(0));
   });
 
   it('finds what another process wrote', async () => {

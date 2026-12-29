@@ -262,8 +262,7 @@ export class App {
    * goes on from there.
    */
   async watch(tenant: TenantId, run: RunId, options: { readonly signal?: AbortSignal } = {}): Promise<AsyncIterableIterator<Seen> | null> {
-    const found = await this.#options.runs.get(tenant, run);
-    return found === null ? null : watchRun(this.#live, tenant, found, options.signal);
+    return await this.#options.runs.get(tenant, run) === null ? null : watchRun(this.#live, tenant, run, options.signal);
   }
 
   /**
@@ -324,19 +323,25 @@ export class App {
    * calls it on a timer together with `Runs.clean` and `Runs.prunePreparations`. One kind that fails
    * stops no other one.
    */
-  runMaintenance(input: {
+  async runMaintenance(input: {
     readonly tenant: TenantId;
     readonly now: string;
     readonly limit?: number;
     /** How long bytes stay that nothing names, a day by default. An upload needs some time to be named. */
     readonly objectOrphanGraceMs?: bigint;
   }): Promise<MaintenanceReport> {
-    const { core, stores, clock, crypto, deviceAssertionReplay } = this.#options;
+    const { core, stores, clock, crypto, deviceAssertionReplay, observer } = this.#options;
     const { objectOrphanGraceMs = DEFAULT_RETENTION_POLICY.objectOrphanGraceMs, ...rest } = input;
-    return runMaintenanceSteps({
+    const report = await runMaintenanceSteps({
       core, cloud: stores, clock, crypto, proofReceiptRetention: this.#proofReceiptRetention,
       ...(deviceAssertionReplay === undefined ? {} : { deviceAssertionReplay }),
     }, { ...rest, policy: { ...DEFAULT_RETENTION_POLICY, objectOrphanGraceMs } }, UPKEEP);
+    try {
+      observer?.onMaintenance?.(report);
+    } catch {
+      // It is done, whatever an observer does.
+    }
+    return report;
   }
 
   /** Takes one commit for each run and each text, so the record of the revocation goes last. */

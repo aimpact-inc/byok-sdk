@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { type AttemptId, attemptId, runId } from '@byok-sdk/kernel';
+import { type AttemptId, attemptId, installationId, runId } from '@byok-sdk/kernel';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type AgentMessagePublishPlainPayload, type Envelope, createEnvelope } from '@byok-sdk/wire';
 import { ProcessLocalAgentMessageDraftStore } from '../../../store/src/stores/process-local/agent-message-draft.js';
@@ -47,11 +47,14 @@ beforeEach(async () => {
 });
 afterEach(() => {
   abort.abort();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
 describe('App.messageDraft', () => {
   it('wakes readers and emits ordered byte appends, then ended', async () => {
+    // Without the timer that reads again, only the wake-up is left.
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
     const iterator = stream();
     const first = iterator.next();
     await send(frame('你好'));
@@ -156,6 +159,17 @@ describe('App.messageDraft', () => {
     const iterator = stream();
     expect((await iterator.next()).value).toEqual({ kind: 'discarded' });
     expect((await iterator.next()).done).toBe(true);
+  });
+  it('leaves no draft when the process stops while it retires a device', async () => {
+    await send(frame('private'));
+    const { runs } = harness;
+    const apply = runs.apply.bind(runs);
+    runs.apply = async (...args) => {
+      await apply(...args);
+      throw new Error('crash');
+    };
+    await expect(runs.retire(TENANT_A, installationId(device.deviceId), 'gone', BigInt(Date.now()))).rejects.toThrow('crash');
+    expect(await harness.stores.agentMessageDraft.read(TENANT_A, taskId)).toBeUndefined();
   });
   it('does not reveal data to a wrong attempt or tenant', async () => {
     await send(frame('secret'));
