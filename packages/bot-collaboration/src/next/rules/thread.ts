@@ -5,24 +5,21 @@
  * The row holds the open work of the thread and nothing of its history, so every command and the status need
  * this one row, however long the conversation is.
  */
-import type { InstallationId, RunId } from '@byok-sdk/kernel';
+import { type InstallationId, type RunId, canonical } from '@byok-sdk/kernel';
 import type { BotId, CardId, QuestionId, ThreadId, TurnId } from '../ids.js';
-import type { Ask } from './ask.js';
-import type { Effect, Full, Row } from './decision.js';
+import { ASKS_MAX, type Ask } from './ask.js';
+import { newRoot } from './budget.js';
+import { type Step, stepEndsAt } from './card.js';
+import { type Decision, type Effect, Refused, type Row, UnfitError, commit } from './decision.js';
 import type { Audience } from './messaging.js';
 import type { Untold } from './report.js';
-import type { Authority, Ending, Failure, Quota, Source } from './turn.js';
+import type { Authority, Ending, Source, Turn } from './turn.js';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 /**
  * Turns that can wait in one thread, together with the open asks: the end of an ask becomes a turn. It bounds
  * the rows of every command.
  */
 export const QUEUE_MAX = 64;
-/** An idle thread that nobody shelved closes after this time. */
-export const AUTO_CLOSE_MS = 7 * DAY_MS;
-/** The owner is asked what to do with a result that stayed unread this long. */
-export const REVIEW_AFTER_MS = 3 * DAY_MS;
 /** The characters (code points) of a {@link Title}. */
 export const TITLE_MAX_CHARS = 80;
 
@@ -230,59 +227,6 @@ export type Shelf =
   /** It holds for this result only. */
   | { readonly kind: 'later'; readonly result: TurnId; readonly until: number };
 
-/** Facts of this moment that no row holds. */
-export interface Live {
-  /** The id of the question of the running turn whether it may use a tool. */
-  readonly approval: string | null;
-  readonly quota: QuotaNow;
-  /** The next turn waits for a slot. */
-  readonly full: Full | null;
-  /** When the routine of the thread runs next. */
-  readonly nextRunAt: number | null;
-}
-
-/** The quota of the thread's provider now. `unread`: nobody knows. */
-export type QuotaNow =
-  | { readonly kind: 'unread' }
-  | { readonly kind: 'available' }
-  | { readonly kind: 'exhausted'; readonly quota: Quota };
-
-/** {@link Live} when nobody knows more than the row. */
-export const NOTHING_LIVE: Live = Object.freeze({ approval: null, quota: Object.freeze({ kind: 'unread' }), full: null, nextRunAt: null });
-
-/** What a thread shows. The first that holds in this order wins, and no row stores it. */
-export type Status =
-  | { readonly kind: 'resolved'; readonly closedAt: number }
-  | { readonly kind: 'needs_you'; readonly need: Need }
-  | { readonly kind: 'working'; readonly turn: TurnId }
-  /** The action of an approved card has not ended. */
-  | { readonly kind: 'acting'; readonly card: CardId }
-  | { readonly kind: 'waiting'; readonly turn: TurnId; readonly full: Full | null }
-  /** A result that the owner has not seen. The main thread never shows it: ask `isUnread` there. */
-  | { readonly kind: 'ready_for_review'; readonly turn: TurnId }
-  | { readonly kind: 'idle'; readonly idle: Idle };
-
-/** What the owner has to do. */
-export type Need =
-  | { readonly kind: 'question'; readonly question: QuestionId }
-  | { readonly kind: 'card'; readonly card: CardId }
-  | { readonly kind: 'approval'; readonly approval: string }
-  | { readonly kind: 'blocked'; readonly turn: TurnId; readonly block: Block }
-  | { readonly kind: 'quota'; readonly quota: Quota }
-  | { readonly kind: 'failed'; readonly turn: TurnId; readonly failure: Failure };
-
-export type Idle =
-  | { readonly kind: 'scheduled'; readonly nextRunAt: number }
-  | { readonly kind: 'note'; readonly note: string }
-  | { readonly kind: 'quiet' };
-
-/** A result that the owner can close, park or put off. */
-export interface Review {
-  readonly result: TurnId;
-  /** `null` for a parked thread. */
-  readonly due: number | null;
-}
-
 /** A turn that is not in the thread yet. */
 export interface NewTurn {
   readonly id: TurnId;
@@ -302,6 +246,35 @@ export interface ThreadChange {
   readonly effects: readonly Effect[];
 }
 
+/**
+ * The title, when it is one.
+ *
+ * @throws {UnfitError}
+ */
+export function toTitle(value: string): Title {
+  if (value.trim() === '' || [...value].length > TITLE_MAX_CHARS) throw new UnfitError('a title has 1 to 80 characters and is not blank');
+  return value as Title;
+}
+
+export function newThread(
+  of: { readonly id: ThreadId; readonly bot: BotId; readonly origin: Origin; readonly title: Title; readonly provider: string | null }, now: number,
+): Thread {
+  return {
+    ...of,
+    createdAt: now,
+    turns: 0,
+    providerReason: null,
+    replaces: null,
+    account: null,
+    state: { kind: 'open', queue: [], asks: [], session: { kind: 'none', reset: null }, shelf: null },
+    running: null,
+    last: null,
+    quietSince: null,
+    cleared: null,
+    untold: [],
+  };
+}
+
 export function isMain(thread: Thread): boolean {
   return thread.origin.kind === 'main';
 }
@@ -318,4 +291,288 @@ export function queueOf(thread: Thread): readonly Queued[] {
 /** What the thread asked and what has not ended. */
 export function asksOf(thread: Thread): readonly Ask[] {
   return thread.state.kind === 'open' ? thread.state.asks : [];
+}
+
+/** @throws {Refused} when it is the thread of another Bot. */
+export function checkBot(thread: Thread, bot: BotId): void {
+  if (thread.bot !== bot) throw new Refused('wrong_row');
+}
+
+/** When a turn last came, began or ended here, or the thread closed. */
+export function movedAt(thread: Thread): number {
+  const times = queueOf(thread).map(queued => queued.since);
+  if (thread.state.kind === 'closed') times.push(thread.state.at);
+  if (thread.running) times.push(thread.running.since);
+  if (thread.last) times.push(thread.last.at);
+  return Math.max(thread.createdAt, ...times);
+}
+
+/**
+ * The roots with results that the main thread has not heard of, each once. A command that can end their work
+ * needs their rows.
+ */
+export function untoldRoots(thread: Thread): readonly TurnId[] {
+  return [...new Set(thread.untold.map(({ root }) => root))];
+}
+
+/**
+ * When the first open question takes its default answer. While the Bot is stopped it does not, however late it
+ * is.
+ */
+export function questionDueAt(thread: Thread): number | null {
+  return earliest(asksOf(thread).flatMap(ask => ask.kind === 'question' && ask.expiresAt !== null ? [ask.expiresAt] : []));
+}
+
+/** When the first step of an open card is over. */
+export function cardDueAt(thread: Thread): number | null {
+  return earliest(asksOf(thread).flatMap(ask => ask.kind === 'card' ? [stepEndsAt(ask.step)] : []));
+}
+
+/** Whether the Bot can be told about this turn of the thread, which has this `ordinal`. */
+export function remembers(thread: Thread, turn: TurnId, ordinal: number): boolean {
+  const { cleared } = thread;
+  return cleared === null || ordinal > cleared.after || cleared.waiting.includes(turn);
+}
+
+// The queue
+
+/**
+ * The turn that starts next, or `null` while one runs. A store that has room for one more run takes the thread
+ * whose next turn is in the foreground, and of these the one that waits longest.
+ */
+export function nextTurn(thread: Thread): Queued | null {
+  return thread.running ? null : queueOf(thread)[0] ?? null;
+}
+
+/** The turn that the owner's next message can join. */
+export function joinableTurn(thread: Thread, now: number): TurnId | null {
+  return queueOf(thread).find(({ joinsUntil }) => joinsUntil !== null && now < joinsUntil)?.turn ?? null;
+}
+
+/** Whether a new message has to wait for something. Blocked work does not count: it waits for the owner. */
+export function isBusy(thread: Thread): boolean {
+  return thread.running !== null || queueOf(thread).some(queued => queued.block === null);
+}
+
+/**
+ * The turn that goes on with the work of `turn`, while it runs or waits here. Else `turn`.
+ *
+ * The owner can stop a turn at the moment when it ends and another one takes over. A turn that was cancelled in
+ * the queue stays in `last.next`, so that name alone does not say that the work goes on.
+ */
+export function cancelTarget(thread: Thread, turn: TurnId): TurnId {
+  const next = thread.last?.turn === turn ? thread.last.next : null;
+  const goesOn = next !== null && (thread.running?.turn === next || queueOf(thread).some(queued => queued.turn === next));
+  return goesOn ? next : turn;
+}
+
+/**
+ * Queues a new turn in its place.
+ *
+ * @throws {Refused} `thread_closed`, `queue_full`.
+ */
+export function addTurn(thread: Thread, turn: NewTurn, now: number): { readonly thread: Thread; readonly turn: Turn } {
+  const { queue, asks } = openState(thread);
+  if (!hasRoom(queue, asks)) throw new Refused('queue_full');
+  const { id, root, lane, authority, audience, source, joinsUntil } = turn;
+  const queued: Queued = { turn: id, root, since: now, lane, joinsUntil, block: null, tries: 0, isDream: source.kind === 'dream' };
+  // Messages join the newest turn only, so that the conversation keeps its order.
+  const waiting = queue.map(other => ({ ...other, joinsUntil: null }));
+  // When the owner asks for something, what went last before goes ahead of background work again.
+  const others = lane === 'foreground' && root === id ? [...inLane(waiting, 'foreground'), ...inLane(waiting, 'background')] : waiting;
+  // An answer of the owner is a root of its own.
+  const isDefaultAnswer = source.kind === 'answer' && root !== id;
+  const isLast = lane === 'background' || (isDefaultAnswer && isMain(thread));
+  const place = isLast ? others.length : others.map(other => other.lane).lastIndexOf('foreground') + 1;
+  const ordinal = thread.turns + 1;
+  return {
+    thread: withOpen({ ...thread, turns: ordinal }, { queue: [...others.slice(0, place), queued, ...others.slice(place)] }),
+    turn: { id, thread: thread.id, root, ordinal, authority, audience, source },
+  };
+}
+
+/**
+ * Queues a turn that starts a root of its own. `change` is what the same command did to the thread before.
+ *
+ * @throws {Refused} `thread_closed`, `queue_full`.
+ */
+export function startRoot(change: ThreadChange, turn: NewTurn, now: number): Decision {
+  const added = addTurn(change.thread, turn, now);
+  const root = newRoot(turn.id, isMain(change.thread), turn.audience);
+  const rows: readonly Row[] = [
+    ...change.rows, { kind: 'thread', row: added.thread }, { kind: 'turn', row: added.turn }, { kind: 'root', row: root },
+  ];
+  return commit(rows, { kind: 'turn', turn: turn.id }, change.effects);
+}
+
+/**
+ * Drops the occurrence of a routine that still waits. A newer one takes its place. Work that another turn handed
+ * over stays: it is charged to the root of that turn, and an occurrence is its own root. A thread without a
+ * routine stays as it is.
+ *
+ * @throws {Refused} `thread_closed`.
+ */
+export function supersedeOccurrence(thread: Thread, now: number): ThreadChange {
+  if (thread.origin.kind !== 'routine') return { thread, rows: [], effects: [] };
+  const { queue } = openState(thread);
+  const [old, kept] = split(queue, queued => isOccurrence(thread, queued));
+  return { thread: withOpen(thread, { queue: kept }), rows: old.map(({ turn }) => endOfWaiting(turn, { kind: 'superseded' }, now)), effects: [] };
+}
+
+/** Whether the turn is a start of the routine that the thread belongs to. */
+export function isOccurrence(thread: Thread, { lane, root, turn }: Pick<Queued, 'lane' | 'root' | 'turn'>): boolean {
+  return thread.origin.kind === 'routine' && lane === 'background' && root === turn;
+}
+
+/**
+ * Drops a dream that still waits, so that a device that is off for days does not get one for each night.
+ *
+ * @throws {Refused} `thread_closed`.
+ */
+export function supersedeDream(thread: Thread, now: number): ThreadChange {
+  openState(thread);
+  return { ...endWaiting(thread, queued => queued.isDream, { kind: 'superseded' }, now), effects: [] };
+}
+
+/**
+ * Ends one turn that waits, and leaves the last result as it is: what never started has none. `rows` is empty when
+ * the turn does not wait here.
+ */
+export function cancelQueued(thread: Thread, turn: TurnId, now: number): { readonly thread: Thread; readonly rows: readonly Row[] } {
+  return cancelWaiting(thread, queued => queued.turn === turn, now);
+}
+
+/** Ends the turns that wait and that `ends` names. */
+export function cancelWaiting(
+  thread: Thread, ends: (queued: Queued) => boolean, now: number,
+): { readonly thread: Thread; readonly rows: readonly Row[] } {
+  const ended = endWaiting(thread, ends, { kind: 'cancelled' }, now);
+  return ended.rows.length === 0 ? ended : { ...ended, thread: rest(ended.thread, now) };
+}
+
+/**
+ * Notes why the next turn cannot start. `null` when it has this block already.
+ *
+ * @throws {Refused} `thread_closed`, `nothing_to_start`.
+ */
+export function blockNext(thread: Thread, block: Block): Thread | null {
+  const [next, ...others] = openState(thread).queue;
+  if (!next) throw new Refused('nothing_to_start');
+  if (canonical(next.block) === canonical(block)) return null;
+  // A blocked turn takes no more messages: a larger request does not fit better.
+  return stopJoiningWhenIdle(withOpen(thread, { queue: [{ ...next, block, joinsUntil: null }, ...others] }));
+}
+
+/**
+ * Takes the block from the next turn, so that it is tried again. A turn that got the first place back needs this
+ * too: what blocked it can be over since another one went ahead of it.
+ */
+export function unblockNext(thread: Thread): Thread {
+  return withOpen(thread, { queue: queueOf(thread).map((queued, place) => place === 0 ? { ...queued, block: null } : queued) });
+}
+
+/** Messages join a turn only while it waits for other work. Without any, it starts at once. */
+export function stopJoiningWhenIdle(thread: Thread): Thread {
+  const queue = queueOf(thread);
+  if (thread.running || queue.some(({ block, joinsUntil }) => block === null && joinsUntil === null)) return thread;
+  return withOpen(thread, { queue: queue.map(queued => ({ ...queued, joinsUntil: null })) });
+}
+
+/** Lets another model do the work from the next turn on. What waited for the old one can start again. */
+export function retarget(thread: Thread, provider: string, reason: string): Thread {
+  // A turn of the owner can wait in front of the blocked one.
+  const queue = queueOf(thread).map(queued => ({ ...queued, block: null }));
+  return withOpen({ ...thread, provider, providerReason: reason, replaces: null }, { queue });
+}
+
+// What was asked
+
+type AskOf<Kind extends Ask['kind']> = Extract<Ask, { readonly kind: Kind }>;
+
+/** The question, if it is open here. */
+export function questionIn(thread: Thread, id: QuestionId): AskOf<'question'> | null {
+  return asksOf(thread).find((ask): ask is AskOf<'question'> => ask.kind === 'question' && ask.question === id) ?? null;
+}
+
+/** The card, if it is open here. */
+export function cardIn(thread: Thread, id: CardId): AskOf<'card'> | null {
+  return asksOf(thread).find((ask): ask is AskOf<'card'> => ask.kind === 'card' && ask.card === id) ?? null;
+}
+
+/** Whether the thread has room for one more ask and for the turn that follows from it. */
+export function canAsk(thread: Thread): boolean {
+  return thread.state.kind === 'open' && thread.state.asks.length < ASKS_MAX && hasRoom(thread.state.queue, thread.state.asks);
+}
+
+/** The caller has asked {@link canAsk}. */
+export function withAsk(thread: Thread, ask: Ask): Thread {
+  return withOpen(thread, { asks: [...asksOf(thread), ask] });
+}
+
+export function setCard(thread: Thread, id: CardId, step: Step): Thread {
+  return withOpen(thread, { asks: asksOf(thread).map(ask => ask.kind === 'card' && ask.card === id ? { ...ask, step } : ask) });
+}
+
+export function settleCard(thread: Thread, id: CardId): Thread {
+  return withOpen(thread, { asks: asksOf(thread).filter(ask => ask.kind !== 'card' || ask.card !== id) });
+}
+
+export function settleQuestion(thread: Thread, id: QuestionId): Thread {
+  return withOpen(thread, { asks: asksOf(thread).filter(ask => ask.kind !== 'question' || ask.question !== id) });
+}
+
+/** The question stays open until the owner answers. */
+export function dropDefault(thread: Thread, id: QuestionId): Thread {
+  return withOpen(thread, { asks: asksOf(thread).map(ask => ask.kind === 'question' && ask.question === id ? { ...ask, expiresAt: null } : ask) });
+}
+
+// For the other files about threads
+
+/** @throws {Refused} `thread_closed`. */
+export function openState(thread: Thread): OpenState {
+  if (thread.state.kind === 'closed') throw new Refused('thread_closed');
+  return thread.state;
+}
+
+/** The thread with other open work. A closed one has none and stays as it is. */
+export function withOpen(thread: Thread, change: Partial<Omit<OpenState, 'kind'>>): Thread {
+  return thread.state.kind === 'open' ? { ...thread, state: { ...thread.state, ...change } } : thread;
+}
+
+/** Starts the time to the automatic close again. */
+export function rest(thread: Thread, now: number): Thread {
+  return { ...thread, quietSince: Math.max(thread.quietSince ?? now, now) };
+}
+
+function endWaiting(
+  thread: Thread, ends: (queued: Queued) => boolean, ending: Ending, now: number,
+): { readonly thread: Thread; readonly rows: readonly Row[] } {
+  const queue = queueOf(thread);
+  const [ended, kept] = split(queue, ends);
+  if (ended.length === 0) return { thread, rows: [] };
+  const left = withOpen(thread, { queue: kept });
+  return {
+    thread: stopJoiningWhenIdle(kept[0] === queue[0] ? left : unblockNext(left)),
+    rows: ended.map(({ turn }) => endOfWaiting(turn, ending, now)),
+  };
+}
+
+function endOfWaiting(turn: TurnId, ending: Ending, at: number): Row {
+  return { kind: 'turn_end', row: { turn, at, ending, claimed: false, refused: [] } };
+}
+
+function hasRoom(queue: readonly Queued[], asks: readonly Ask[]): boolean {
+  return queue.length + asks.length < QUEUE_MAX;
+}
+
+function inLane(queue: readonly Queued[], lane: Lane): readonly Queued[] {
+  return queue.filter(queued => queued.lane === lane);
+}
+
+function split(queue: readonly Queued[], isFirst: (queued: Queued) => boolean): readonly [readonly Queued[], readonly Queued[]] {
+  return [queue.filter(isFirst), queue.filter(queued => !isFirst(queued))];
+}
+
+function earliest(times: readonly number[]): number | null {
+  return times.length === 0 ? null : Math.min(...times);
 }

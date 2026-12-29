@@ -21,7 +21,8 @@ import type { Receipt } from './retention.js';
 import type { Routine } from './routine.js';
 import type { ActionKind, Rule, Scope, Target } from './rule.js';
 import type { Room, Slots } from './slots.js';
-import type { Live, Replaced, Setup, Thread, Title } from './thread.js';
+import type { Live } from './status.js';
+import type { Replaced, Setup, Thread, Title } from './thread.js';
 import type { Authority, Coalesce, Failure, Message, Turn, TurnEnd } from './turn.js';
 
 export type { Decision, Effect, Full, Refusal, Reply, Row, RowTypes, TurnCancelResult, TurnConclusion } from './decision.js';
@@ -55,7 +56,7 @@ export type { Forwarded, Quote, QuotedWords } from './quote.js';
 export type { Reports, Untold } from './report.js';
 export { REPORT_MS } from './report.js';
 export type { Receipt, ReceiptAnswer } from './retention.js';
-export { RECEIPT_KEEP_MS } from './retention.js';
+export { RECEIPT_KEEP_MS, forgetReceipt, receiptTurn } from './retention.js';
 export type {
   BecameOfStart, Lifecycle, OpenRoutines, PassedStart, PlannedStart, Prompt, Routine, RoutineDue, RoutineEdit,
 } from './routine.js';
@@ -63,11 +64,15 @@ export { OPEN_ROUTINES_MAX, PROMPT_MAX_CHARS } from './routine.js';
 export type { ActionKind, Rule, Scope, Target } from './rule.js';
 export type { Holder, Room, Slots, SlotsOf } from './slots.js';
 export { SLOTS_FOR_MAIN, WORKERS_PER_BOT, freeSlot, fullFor, newSlots, slotsKey, takeSlot } from './slots.js';
+export type { Idle, Live, Need, QuotaNow, Review, Status } from './status.js';
+export { AUTO_CLOSE_MS, NOTHING_LIVE, REVIEW_AFTER_MS, closesAt, isActive, isUnread, mayCloseAt, reviewOf, threadStatus } from './status.js';
 export type {
-  Block, Cleared, Idle, Lane, Last, Live, Need, OpenState, Origin, Plan, Queued, QuotaNow, Replaced, Reset, Review, Running, SessionSlot, Setup,
-  Shelf, SignIn, Status, Thread, ThreadState, Title, WhyReplaced,
+  Block, Cleared, Lane, Last, OpenState, Origin, Plan, Queued, Replaced, Reset, Running, SessionSlot, Setup, Shelf, SignIn, Thread, ThreadState,
+  Title, WhyReplaced,
 } from './thread.js';
-export { AUTO_CLOSE_MS, NOTHING_LIVE, QUEUE_MAX, REVIEW_AFTER_MS, TITLE_MAX_CHARS, asksOf, isMain, isOpen, queueOf } from './thread.js';
+export {
+  QUEUE_MAX, TITLE_MAX_CHARS, asksOf, cardDueAt, isMain, isOpen, joinableTurn, movedAt, nextTurn, questionDueAt, queueOf, remembers, toTitle, untoldRoots,
+} from './thread.js';
 export type { Authority, Coalesce, Ending, Failure, Message, Quota, Source, Turn, TurnEnd } from './turn.js';
 export { DEFAULT_COALESCE, IMAGES_PER_TURN, isDream, messageAuthority, toCoalesce, turnImages } from './turn.js';
 
