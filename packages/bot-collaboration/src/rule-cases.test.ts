@@ -459,7 +459,7 @@ const RULE_FILES: Record<string, string> = {
   'standing-rules.ts': '4795c0f30a59f0b1bdc02564f834e27b88dcff2c52430d325933a9898a655c52',
   'sync.ts': '7495152f119244f28cb55ebb0cbc541d32b271fa421970a757cb364ed5e8784a',
   'team.ts': '212610ac797afaf1e72396422b2bad3a09eac036e1a0f3dab06c609842bc6556',
-  'terminal-facts.ts': '80c7076bb48dc2ead8f640509d332f609bec84cb4046a08b96b7be383a50153e',
+  'terminal-facts.ts': 'c6a0928afb482ccfcc9888cae20ac7ebb41505415e5126d8c65fe8f67bdeeabb',
   'thread-actions.ts': '98ef4552b8662eead2e92cfd59d12de6ba331f89509befb3beca2565024f1bed',
   'threads.ts': 'dc79fb6c412da23cc28baa941b83258dfed09483fb5006c171590d6c0a4c9a5d',
   'turn.ts': 'f31c1067cb6b417013ca4175b629686f0bec4dc67d0f7a08b25637e7a07f5b0a',
