@@ -1,40 +1,26 @@
 /**
- * The local substrate of the Worker Host suites: Postgres and the S3 endpoint of `docker-compose.test.yml`, `wrangler dev`
- * (local workerd) serving `src/worker.ts`, and device processes.
- *
- * Node migrates and provisions; the Worker serves. Each run gets its own Postgres role, whose `search_path` is the run's SDK
- * schema, plus the H schema and the `host_scope` schema, all owned by that role. The Worker reaches Postgres through the
- * Hyperdrive binding's local connection string, as that role.
+ * The Worker on local workerd (`wrangler dev`), and devices that are processes of their own. Postgres and the S3 endpoint
+ * come from {@link openSubstrate}.
  */
-import { fork, spawn, type ChildProcess } from 'node:child_process';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { type ChildProcess, fork, spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import pg from 'pg';
-import { createByokPool, createPostgresCoreStores } from '@byok-sdk/store/postgres';
-import { migrate, migrationsDir } from '@byok-sdk/store/postgres/migrate';
-import { HostedCollaborationStore, type HostConfig } from '@byok-sdk/example-hosted-bot-collaboration/src/index';
-import type { Principal } from '@byok-sdk/bot-collaboration';
-import type { Turn } from '@byok-sdk/bot-collaboration/host-kit';
-import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
-import { seedCollaboration, template } from '@byok-sdk/bot-collaboration/testing';
-import { taskId } from '@byok-sdk/host';
-import { storedKey } from '@byok-sdk/example-hosted-bot-collaboration/src/layout';
-import { hostProjectionDdl, hostScopeDdl } from './host-scopes';
-import { provisionScope } from './operator-provision';
+import { type AttemptId, type TenantId, tenantId } from '@byok-sdk/kernel';
+import { type TurnId, type TurnView, turnId } from '@byok-sdk/bot-collaboration/next';
 import type { ChildMessage, ParentMessage } from './device.child';
-import type { PassReport } from '@byok-sdk/example-hosted-bot-collaboration/src/index';
-import { openWorkerEndpoint, verifyWorkerIdentity, type WorkerEndpoint } from './worker.test-endpoint';
+import { mainThread } from './host-scopes';
+import {
+  ADMIN_TOKEN, OWNER, POSTGRES_URL, REQUIRE_ENV, S3_ENDPOINT, type Substrate, botOf, configOf, openSubstrate, until, varsOf,
+} from './substrate.test-support';
 import { proxyDiagnostics } from './worker.test-diagnostics';
+import { type WorkerEndpoint, openWorkerEndpoint, verifyWorkerIdentity } from './worker.test-endpoint';
 
 const OPT_IN_ENV = 'BYOK_TEST_WORKER_DATAPLANE';
-const REQUIRE_ENV = 'BYOK_REQUIRE_WORKER_DATAPLANE';
-export const POSTGRES_URL = process.env.BYOK_TEST_POSTGRES_URL || undefined;
-export const S3_ENDPOINT = process.env.BYOK_TEST_S3_ENDPOINT || undefined;
-/** The suites run only when opted in with the substrate up. CI's dataplane job sets the REQUIRE flag, so a skip fails there. */
+/** The suites run only when somebody asks for them and the services are up. */
 export const RUN = process.env[OPT_IN_ENV] === '1' && POSTGRES_URL !== undefined && S3_ENDPOINT !== undefined;
 if (process.env[REQUIRE_ENV] === '1' && !RUN) {
   throw new Error(`${REQUIRE_ENV}=1 but the Worker Host gate is unmet. To run it:\n`
@@ -44,94 +30,6 @@ if (process.env[REQUIRE_ENV] === '1' && !RUN) {
 
 const EXAMPLE_DIR = fileURLToPath(new URL('..', import.meta.url));
 const WRANGLER_CONFIG = fileURLToPath(new URL('./wrangler.json', import.meta.url));
-const quote = (name: string) => `"${name.replaceAll('"', '""')}"`;
-
-/** The run's database objects: one role and three schemas. `pool` is the role's own pool, for Node-side reads and writes. */
-export interface Substrate {
-  readonly connectionString: string;
-  readonly pool: pg.Pool;
-  readonly sdkSchema: string;
-  readonly hSchema: string;
-  readonly hostSchema: string;
-  readonly store: HostedCollaborationStore;
-  /** Scope rows, as the Host config reader sees them. */
-  readonly configs: Map<string, HostConfig>;
-  provision(scope: string, owner: Principal, config: HostConfig): Promise<string>;
-  /** Creates the run's bucket. The returned function reads the scope's object of a content hash from S3 itself, not through the SDK. */
-  openObjects(): Promise<(scope: string, sha256: string) => Promise<Buffer>>;
-  dispose(): Promise<void>;
-}
-
-export async function openSubstrate(): Promise<Substrate> {
-  const nonce = randomUUID().replaceAll('-', '').slice(0, 20);
-  const role = `hw_role_${nonce}`, sdkSchema = `hw_sdk_${nonce}`, hSchema = `hw_h_${nonce}`, hostSchema = `hw_host_${nonce}`;
-  const admin = new pg.Pool({ connectionString: POSTGRES_URL, max: 1 });
-  const url = new URL(POSTGRES_URL!);
-  const database = url.pathname.slice(1);
-  await admin.query(`CREATE ROLE ${quote(role)} LOGIN PASSWORD '${role}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT`);
-  for (const schema of [sdkSchema, hSchema, hostSchema]) await admin.query(`CREATE SCHEMA ${quote(schema)} AUTHORIZATION ${quote(role)}`);
-  await admin.query(`ALTER ROLE ${quote(role)} IN DATABASE ${quote(database)} SET search_path TO ${quote(sdkSchema)}, public`);
-  // H's migrate runs `CREATE SCHEMA IF NOT EXISTS`, which needs the database CREATE privilege even when the schema exists.
-  await admin.query(`GRANT CREATE ON DATABASE ${quote(database)} TO ${quote(role)}`);
-  url.username = role; url.password = role;
-  const connectionString = url.toString();
-  const sdkPool = createByokPool({ connectionString, max: 2 });
-  const pool = new pg.Pool({ connectionString, max: 4 });
-  const configs = new Map<string, HostConfig>();
-  const store = new HostedCollaborationStore(pool, hSchema, { host: async scope => configs.get(scope)! });
-  try {
-    await migrate(sdkPool, migrationsDir());
-    await store.migrate();
-    await pool.query(hostScopeDdl(hostSchema));
-    await pool.query(hostProjectionDdl(hostSchema));
-  } catch (error) {
-    await dispose();
-    throw error;
-  }
-  async function dispose() {
-    await sdkPool.end().catch(() => {});
-    await pool.end().catch(() => {});
-    for (const schema of [sdkSchema, hSchema, hostSchema]) await admin.query(`DROP SCHEMA IF EXISTS ${quote(schema)} CASCADE`);
-    await admin.query(`REVOKE CREATE ON DATABASE ${quote(database)} FROM ${quote(role)}`);
-    await admin.query(`ALTER ROLE ${quote(role)} IN DATABASE ${quote(database)} RESET ALL`);
-    await admin.query(`DROP ROLE IF EXISTS ${quote(role)}`);
-    await admin.end();
-  }
-  return {
-    connectionString, pool, sdkSchema, hSchema, hostSchema, store, configs, dispose,
-    /**
-     * Host provisioning, from Node: the scope's storage entitlement (once) and its product row. Returns a new owner session
-     * token; the row keeps only its hash, so each call replaces the earlier token.
-     */
-    async provision(scope, owner, config) {
-      const core = createPostgresCoreStores({ pool: sdkPool, clock: { now: () => new Date() }, objectStorage: s3(sdkSchema) });
-      const token = await provisionScope(core, pool, hostSchema, scope, owner, config);
-      configs.set(scope, config);
-      return token;
-    },
-    async openObjects() {
-      const { endpoint, bucket, accessKeyId, secretAccessKey, region } = s3(sdkSchema);
-      // The signer that the store package itself depends on, so the example needs no dependency of its own.
-      const storePackage = createRequire(import.meta.url).resolve('@byok-sdk/store/package.json');
-      const { AwsClient } = createRequire(storePackage)('aws4fetch') as {
-        AwsClient: new (options: Record<string, unknown>) => { fetch(url: string, init?: RequestInit): Promise<Response> } };
-      const client = new AwsClient({ accessKeyId, secretAccessKey, region, service: 's3', retries: 0 });
-      const send = async (route: string, init?: RequestInit) => {
-        const response = await client.fetch(`${endpoint}/${bucket}${route}`, init);
-        if (!response.ok) throw new Error(`S3 ${route || bucket}: HTTP ${response.status} ${await response.text()}`);
-        return Buffer.from(await response.arrayBuffer());
-      };
-      await send('', { method: 'PUT' });
-      return (scope, sha256) => send(`/tenants/${scope}/objects/sha256/${sha256}`);
-    },
-  };
-}
-
-/** The S3 half of the substrate: the compose SeaweedFS, standing in for R2's S3 endpoint (README, R2). */
-function s3(bucketSeed: string) {
-  return { endpoint: S3_ENDPOINT!, bucket: `hw-${createHash('sha256').update(bucketSeed).digest('hex').slice(0, 20)}`, accessKeyId: 'byokminio',
-    secretAccessKey: 'byokminio', region: 'us-east-1', signingClock: { now: () => new Date() } };
-}
 
 function wranglerEntry(): string {
   const require = createRequire(import.meta.url);
@@ -156,7 +54,7 @@ export interface WorkerInstance {
   /** Ends the session, including its retained device listener. */
   dispose(): Promise<void>;
   restart(options?: Omit<WorkerOptions, 'persist'>): Promise<WorkerInstance>;
-  passes(): Promise<PassReport>;
+  passes(): Promise<{ readonly failures: number }>;
   /** Fires the cron trigger through wrangler's `--test-scheduled` route: it arms the clock and runs no pass. */
   armClock(): Promise<void>;
   admin<T>(route: string, body: unknown): Promise<T>;
@@ -183,15 +81,8 @@ export async function startWorker(substrate: Substrate, options: WorkerOptions =
 async function startWorkerGeneration(substrate: Substrate, options: WorkerOptions, endpoint: WorkerEndpoint): Promise<WorkerInstance> {
   const base = endpoint.base;
   const identity = randomUUID();
-  const adminToken = ADMIN_TOKEN;
   const persist = options.persist ?? mkdtempSync(path.join(tmpdir(), 'hw-persist-'));
-  const storage = s3(substrate.sdkSchema);
-  const vars: Record<string, string> = { H_SCHEMA: substrate.hSchema, HOST_SCHEMA: substrate.hostSchema, BYOK_TOKEN_SECRET: TOKEN_SECRET,
-    HOST_ADMIN_TOKEN: adminToken, BYOK_S3_ENDPOINT: storage.endpoint, BYOK_S3_BUCKET: storage.bucket, BYOK_S3_ACCESS_KEY_ID: storage.accessKeyId,
-    BYOK_S3_SECRET_ACCESS_KEY: storage.secretAccessKey, BYOK_S3_REGION: storage.region,
-    // Every pass reads the tried rows again: the suites drive the passes themselves and wait for the result.
-    H_RECONCILE_POLL_MS: '0', ...(options.fault ? { H_FAULT: options.fault } : {}),
-    ...options.vars, H_TEST_INSTANCE: identity };
+  const vars: Record<string, string> = { ...varsOf(substrate), ...(options.fault ? { H_FAULT: options.fault } : {}), ...options.vars, H_TEST_INSTANCE: identity };
   let output = '';
   const child = spawn(process.execPath, [wranglerEntry(), 'dev', fileURLToPath(new URL('./worker.test-entry.ts', import.meta.url)), '--config', WRANGLER_CONFIG, '--port', '0', '--ip', '127.0.0.1', '--persist-to', persist,
     '--test-scheduled', '--show-interactive-dev-session=false', ...Object.entries(vars).flatMap(([name, value]) => ['--var', `${name}:${value}`])],
@@ -248,15 +139,15 @@ async function startWorkerGeneration(substrate: Substrate, options: WorkerOption
       check();
     }),
     async admin<T>(route: string, body: unknown): Promise<T> {
-      const response = await fetch(`${base}${route}`, authorized(body, adminToken));
+      const response = await fetch(`${base}${route}`, authorized(body, ADMIN_TOKEN));
       if (!response.ok) throw new Error(`${route}: HTTP ${response.status} ${await response.text()}`);
       return await response.json() as T;
     },
-    passes: () => instance.admin<PassReport>('/host/passes', {}),
+    passes: () => instance.admin('/host/passes', {}),
     async armClock() {
       const response = await fetch(`${base}/__scheduled?cron=*+*+*+*+*`);
       if (!response.ok) throw new Error(`/__scheduled: HTTP ${response.status} ${await response.text()}\n${output}`);
-      await instance.waitForOutput('[h-clock] cron');
+      await instance.waitForOutput('[clock] cron');
     },
     input: (token, threadId, key, request) => fetch(`${base}/host/input`, authorized({ threadId, key, request }, token)),
     cancel: (token, turnId) => fetch(`${base}/host/cancel`, authorized({ turnId }, token)),
@@ -285,19 +176,6 @@ async function startWorkerGeneration(substrate: Substrate, options: WorkerOption
   }
   return instance;
 }
-/** Fixed for the run: a device bearer minted by one instance must verify in the next one. */
-const TOKEN_SECRET = randomBytes(32).toString('hex');
-const ADMIN_TOKEN = randomBytes(24).toString('hex');
-
-const ALARM_PASS = '[h-clock] alarm pass ';
-/** The reports of the instance's alarm passes, in the order they ended. A failed pass prints no report. */
-export function alarmReports(worker: WorkerInstance): PassReport[] {
-  return worker.lines(ALARM_PASS).flatMap(line => {
-    const start = line.indexOf('{', line.indexOf(ALARM_PASS));
-    return start < 0 ? [] : [JSON.parse(line.slice(start)) as PassReport];
-  });
-}
-
 /** One device process (`device.child.ts`), driven over IPC. */
 export interface DeviceProcess {
   readonly deviceId: string;
@@ -357,110 +235,77 @@ export async function startDevice(serverUrl: string, code: string): Promise<Devi
   };
 }
 
-/** Polls `check` until it returns a value that is not `undefined`, or throws its last error at the deadline. */
-export async function until<T>(check: () => Promise<T | undefined>, timeoutMs = 60_000, intervalMs = 250): Promise<T> {
-  let last: unknown;
-  for (const deadline = Date.now() + timeoutMs; ;) {
-    try {
-      const value = await check();
-      if (value !== undefined) return value;
-    } catch (error) { last = error; }
-    if (Date.now() > deadline) throw last instanceof Error ? last : new Error('until: timed out');
-    await new Promise(resolve => setTimeout(resolve, intervalMs));
-  }
+/** The attempts of a turn, the oldest first. The device names an attempt as its task. */
+export const attemptsOf = ({ views }: Substrate, tenant: TenantId, turn: TurnId): Promise<readonly AttemptId[]> => views.attempts(tenant, OWNER, turn);
+
+/** The first attempt of a turn, as soon as the Host has made it. */
+export const firstAttempt = (substrate: Substrate, tenant: TenantId, turn: TurnId, timeoutMs?: number): Promise<AttemptId> =>
+  until(async () => (await attemptsOf(substrate, tenant, turn))[0], timeoutMs);
+
+/** The turn as an interface shows it. */
+export async function viewOf({ views }: Substrate, tenant: TenantId, turn: TurnId): Promise<TurnView> {
+  const { thread } = await views.locate(tenant, OWNER, { turn });
+  const found = (await views.turns(tenant, OWNER, thread, 'newest')).items.find(view => view.turn.id === turn);
+  if (!found) throw new Error(`The turn ${turn} is not one of the newest of its thread`);
+  return found;
 }
 
+/** Waits until the turn has ended, and returns it. */
+export const ended = (substrate: Substrate, tenant: TenantId, turn: TurnId): Promise<TurnView> => until(async () => {
+  const view = await viewOf(substrate, tenant, turn);
+  return view.end ? view : undefined;
+});
+
 /**
- * One substrate, one paired device process, and its scope (`home`: the SDK tenant that owns the enrollment), with a Worker
- * instance that a test may kill and restart on the same port and storage dir, so the device reconnects to the new instance
- * and the clock keeps its alarm.
+ * One scope with the Bot `main`, one device process and a Worker that a test can kill and start again. The new instance has
+ * the same port, so the device finds it, and the same storage, so the clock keeps its alarm.
  */
-// Dreaming is off unless a test asks for it: the daily dream slot follows the wall clock, so a default-on home would
-// receive a dream task whenever a run crossed 03:00 in its zone.
-export async function openHome(options: Omit<WorkerOptions, 'persist'> = {}, dreaming: HostConfig['dreaming'] = false) {
+export async function openHome(options: Omit<WorkerOptions, 'persist'> = {}) {
   const substrate = await openSubstrate();
-  const home = `worker-tenant-${randomUUID()}`;
+  const home = tenantId(`worker-tenant-${randomUUID()}`);
   const persist = mkdtempSync(path.join(tmpdir(), 'hw-persist-'));
-  let worker: WorkerInstance | undefined, device: DeviceProcess | undefined;
+  let worker: WorkerInstance | undefined, device: DeviceProcess | undefined, token: string;
   try {
-    await substrate.provision(home, OWNER, { models: { default: template('pending', 'main') }, dreaming });
+    token = await substrate.provision(home, configOf(botOf('main')));
     worker = await startWorker(substrate, { ...options, persist });
     const { code } = await worker.admin<{ code: string }>('/host/pairing-code', { scope: home });
     device = await startDevice(worker.base, code);
+    await worker.admin('/host/bots', { scope: home });
   } catch (error) {
-    await device?.stop(); await worker?.dispose(); await substrate.dispose();
+    await device?.stop();
+    await worker?.dispose();
+    await substrate.dispose();
     rmSync(persist, { recursive: true, force: true });
     throw error;
   }
-  const h = substrate.hSchema;
   return {
-    substrate, home, device,
+    substrate, home, device, token,
     get worker() { return worker!; },
-    /** Destroys the running instance and starts a new one on the same port, with these options (no fault by default). */
+    /** Kills the instance and starts another one, with these options and no others. */
     async restart(next: Omit<WorkerOptions, 'persist'> = {}) {
       worker = await worker!.restart(next);
       return worker;
     },
-    /**
-     * The Main Bot `main` on the device, bound to H. Its Agent id is its Bot id, as the H sync re-projects it (#1358).
-     * Returns a new owner session token.
-     */
-    async bot() {
-      const agentId = 'main', execution = template(device!.deviceId, agentId);
-      // A classified model profile (ADR-064 D4), so routine and other executor threads have a provider.
-      const token = await substrate.provision(home, OWNER, { models: { default: { ...execution, logicalModelId: 'glm-5.4',
-        modelProfile: { family: 'zhipu', quotaAccount: 'api_key', tier: 'fast', capabilities: ['coding', 'reasoning', 'tool_reliability'],
-          relativeSpeed: 'fast', relativeCost: 'low' } } }, dreaming });
-      await substrate.store.seed(home, state => {
-        seedCollaboration(state);
-        Object.assign(state.turns.t1!, { status: 'succeeded', conclusion: 'succeeded', reported: true });
-        state.team.bots.main!.execution = execution;
-      });
-      await substrate.store.bindDevice(home, device!.deviceId);
-      return { token, agentId };
-    },
-    /** The owner's input through the Worker's command entry. Returns the Turn id and its task id. */
-    async input(token: string, request = 'Hello from the Worker') {
-      const response = await worker!.input(token, mainThreadId('main'), `k-${randomUUID()}`, request);
+    /** A message of the owner to the main thread. */
+    async input(request = 'Hello from the Worker'): Promise<TurnId> {
+      const response = await worker!.input(token, mainThread('main'), `k-${randomUUID()}`, request);
       if (response.status !== 200) throw new Error(`input: HTTP ${response.status} ${await response.text()}`);
-      const { turnId } = await response.json() as { turnId: string };
-      return { turnId, task: taskId(turnId, 0) };
+      return turnId((await response.json() as { turnId: string }).turnId);
     },
-    intent: async (turnId: string) => (await substrate.pool.query<{ tries: number; submission: string; conclusion: string | null }>(
-      `SELECT tries, submission, conclusion FROM "${h}".intent WHERE scope = $1 AND key = $2`, [storedKey(home), storedKey(turnId)])).rows[0],
-    /** The command record ids of the scope. A terminal's outcome commits under its task id. */
-    commands: async () => (await substrate.pool.query<{ key: string }>(
-      `SELECT key FROM "${h}".command WHERE scope = $1 ORDER BY key`, [storedKey(home)])).rows.map(row => JSON.parse(row.key) as string),
-    /**
-     * The SDK mailbox rows that name `task`: each envelope type, and for an offer its session mode and whether it
-     * carries an egress policy. One offer is one row, however many submits resolved.
-     */
-    mailbox: async (task: string) => (await substrate.pool.query<{ type: string; session: string | null; egress: boolean }>(
-      `SELECT body::jsonb->>'type' AS type, body::jsonb->'payload'->'session'->>'mode' AS session,
-        (body::jsonb->'payload'->'egressPolicy') IS NOT NULL AS egress
-       FROM "${substrate.sdkSchema}".outbox WHERE tenant_id = $1 AND position($2 in body) > 0 ORDER BY seq`,
-      [home, task])).rows.map(row => row.type === 'task.offer' ? { type: row.type, session: row.session, egress: row.egress } : { type: row.type }),
-    /** The SDK attempt status of `task`, the durable fact that a device terminal committed. */
-    taskStatus: async (task: string) => (await substrate.pool.query<{ status: string }>(
-      `SELECT status FROM "${substrate.sdkSchema}".task WHERE tenant_id = $1 AND task_id = $2`, [home, task])).rows[0]?.status,
-    turn: async (turnId: string): Promise<Turn | undefined> => (await substrate.store.read(home)).turns[turnId],
-    /** The scope's routine rows: each one's next slot. */
-    routines: async () => (await substrate.pool.query<{ next_at: string | null }>(
-      `SELECT next_at::text FROM "${h}".routine WHERE scope = $1 ORDER BY ordinal`, [storedKey(home)])).rows
-      .map(row => ({ nextAt: row.next_at === null ? null : Number(row.next_at) })),
-    /** The scope's routine occurrences, each with its trigger and the slot and record times. */
-    occurrences: async () => (await substrate.pool.query<{ key: string; trigger_kind: string; planned_at: string; recorded_at: string }>(
-      `SELECT key, trigger_kind, planned_at::text, recorded_at::text FROM "${h}".occurrence WHERE scope = $1 ORDER BY ordinal`, [storedKey(home)])).rows
-      .map(row => ({ key: JSON.parse(row.key) as string, trigger: row.trigger_kind, plannedAt: Number(row.planned_at), recordedAt: Number(row.recorded_at) })),
-    /** The frozen intents of the scope's routine Turns. */
-    routineIntents: async () => (await substrate.pool.query<{ task: string; tries: number; submission: string; conclusion: string | null }>(
-      `SELECT task_id AS task, tries, submission, conclusion FROM "${h}".intent WHERE scope = $1 AND source = 'routine' ORDER BY ordinal`,
-      [storedKey(home)])).rows,
+    attempts: (turn: TurnId) => attemptsOf(substrate, home, turn),
+    task: (turn: TurnId, timeoutMs?: number) => firstAttempt(substrate, home, turn, timeoutMs),
+    turn: (turn: TurnId) => viewOf(substrate, home, turn),
+    ended: (turn: TurnId) => ended(substrate, home, turn),
+    /** The newest turns of the main thread, the oldest first. */
+    async turns(): Promise<readonly TurnView[]> {
+      return (await substrate.views.turns(home, OWNER, mainThread('main'), 'newest')).items;
+    },
     async close() {
-      await device?.stop(); await worker?.dispose(); await substrate.dispose();
+      await device?.stop();
+      await worker?.dispose();
+      await substrate.dispose();
       rmSync(persist, { recursive: true, force: true });
     },
   };
 }
 export type Home = Awaited<ReturnType<typeof openHome>>;
-const OWNER = { id: 'owner', kind: 'human' } as const;
