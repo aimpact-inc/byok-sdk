@@ -19,7 +19,7 @@ import { createObjectStorageScope } from './support/dataplane';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { contentHash, tenantId } from '@byok-sdk/kernel';
+import { agentId, contentHash, installationId, runId, tenantId } from '@byok-sdk/kernel';
 import { DEVICE_ASSERTION_SCHEMA_ID } from '@byok-sdk/wire';
 import { createMutableClock } from '../clock.js';
 import { createWebCrypto, parseCanonicalTerminalReceipt } from '@byok-sdk/host';
@@ -27,7 +27,9 @@ import { terminalReceiptKey } from '../attempt-report.js';
 import { VERSION, createEnvelope, encodeEnvelope } from '@byok-sdk/wire';
 import { pairDeviceDigest } from '@byok-sdk/wire';
 import { migrate } from '../migrate';
+import { submitRunStep } from '../run-store.js';
 import { PostgresDeviceDirectory } from '../stores/devices';
+import { PostgresRunStore } from '../stores/runs';
 import { RevocationUnfinishedError } from '../stores/ports';
 import { PostgresTaskAttemptStore } from '../stores/task-attempts';
 import { PostgresTaskCancellationStore } from '../stores/task-cancellations';
@@ -280,6 +282,48 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres device revocation deletes the registra
         expect(await again).toBeInstanceOf(RevocationUnfinishedError);
       } finally {
         revoking.release();
+      }
+    } finally {
+      await scope.dispose();
+    }
+  });
+
+  it('sees the run of a submission that began before the revocation', async () => {
+    const scope = await createDataplaneScope(6);
+    try {
+      await migrate(scope.pool, DEPLOY_SQL);
+      const tenant = tenantId('tenant-submit-race');
+      const devices = new PostgresDeviceDirectory(scope.pool, createMutableClock());
+      const store = new PostgresRunStore(scope.pool, createMutableClock());
+      const installation = installationId('dev-submit');
+      await devices.register(tenant, {
+        productId: 'p', deviceId: installation, deviceName: 'Race', devicePublicKey: 'k',
+        proofKeyId: 'proof-1', proofKeyEpoch: 1, expectedDeviceDigest: null,
+      });
+      const blocked = async () => (await scope.pool.query(
+        'SELECT 1 FROM pg_stat_activity WHERE application_name = $1 AND cardinality(pg_blocking_pids(pid)) > 0', [scope.applicationName],
+      )).rowCount;
+      const blocker = await scope.pool.connect();
+      try {
+        // The submission writes its run, and then waits for this row.
+        await blocker.query('BEGIN');
+        await blocker.query(
+          "INSERT INTO extension_rows (tenant_id, area, key, revision, body) VALUES ($1, 'product', 'row', 1, '{}')", [tenant],
+        );
+        const submitted = submitRunStep(store, tenant, {
+          id: runId('racing'), installation, agent: agentId('agent'), home: { access: 'writer' }, wait: 60_000n,
+          retry: { delays: [], failures: false },
+        }, 'request', 1_000n, { join: () => ({ rows: [{ area: 'product', key: 'row', expected: null, body: '{}' }] }) });
+        await expect.poll(blocked).toBe(1);
+        const revoked = devices.revoke(tenant, installation);
+        await expect.poll(blocked).toBe(2);
+        await blocker.query('ROLLBACK');
+        expect(await submitted).toBe('committed');
+        await revoked;
+        expect(await devices.revocations()).toEqual([{ tenant, installation, cause: 'device_revoked' }]);
+        expect(await store.openRun(tenant, installation)).toBe('racing');
+      } finally {
+        blocker.release();
       }
     } finally {
       await scope.dispose();

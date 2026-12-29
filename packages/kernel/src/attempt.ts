@@ -191,6 +191,28 @@ export function admits_calls(attempt: Attempt, by: InstallationId): AttemptAdmis
   return { admitted: true };
 }
 
+function reportWithoutReason(report: Report): Report {
+  return report.kind === 'failed' || report.kind === 'declined' ? { ...report, reason: '' } : report;
+}
+
+/** A settled attempt without the reasons, which are text of a user or a device and go with the content of its run. */
+export function withoutReasons(attempt: Attempt): Attempt {
+  if (attempt.phase.phase !== 'settled') return attempt;
+  const { settlement } = attempt.phase;
+  switch (settlement.by) {
+    case 'installation':
+      return withPhase(attempt, { phase: 'settled', settlement: { ...settlement, report: reportWithoutReason(settlement.report) } });
+    case 'host': {
+      const closed_by = 'report' in settlement.closed_by
+        ? { report: reportWithoutReason(settlement.closed_by.report) }
+        : settlement.closed_by;
+      return withPhase(attempt, { phase: 'settled', settlement: { ...settlement, reason: '', closed_by } });
+    }
+    case 'retired':
+      return attempt;
+  }
+}
+
 /** Decides one command. This is the only transition function for attempts. */
 export function decide(attempt: Attempt, command: Command): Decision {
   switch (command.type) {

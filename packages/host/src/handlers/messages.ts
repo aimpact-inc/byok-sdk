@@ -55,7 +55,7 @@ import { authenticateDevice, rateLimited, readBoundedJsonBody, type DeviceRouteD
 
 
 /** Coarse wire vocabulary deliberately hides task existence and identity bindings. */
-const WIRE_REFUSAL_REASONS = {
+export const WIRE_REFUSAL_REASONS = {
   task_id_missing: 'payload_invalid',
   content_receipt_event_request_mismatch: 'payload_invalid',
   recovery_report_invalid: 'payload_invalid',
@@ -115,7 +115,7 @@ const WIRE_REFUSAL_REASONS = {
  * the daemon does not retry; a known type in the wrong direction is still
  * refused by the inbound gate. Both answers are frozen in shape from v7 on.
  */
-function frameRefusal(entry: { readonly v: number; readonly [key: string]: unknown }): 'protocol_version_unsupported' | 'type_unsupported' | undefined {
+export function frameRefusal(entry: { readonly v: number; readonly [key: string]: unknown }): 'protocol_version_unsupported' | 'type_unsupported' | undefined {
   if (entry.v !== VERSION) return 'protocol_version_unsupported';
   return typeof entry.type === 'string' && !(MESSAGE_TYPES as readonly string[]).includes(entry.type) ? 'type_unsupported' : undefined;
 }

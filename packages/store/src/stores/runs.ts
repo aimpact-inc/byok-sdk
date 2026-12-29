@@ -31,6 +31,7 @@ import {
   type News,
   ObjectNotHereError,
   RUN_ATTEMPT_EXTENSION_AREA,
+  HELD_BY_NO_RUN,
   RUN_REFERENCE_KIND,
   type RowChange,
   type RunChange,
@@ -340,6 +341,15 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
         }
       }
 
+      const held = [...new Set((commit.holds ?? []).map(({ run }) => run))].sort();
+      if (held.length > 0) {
+        const kept = await client.query(
+          'SELECT 1 FROM requests WHERE tenant_id = $1 AND run = ANY($2::text[]) ORDER BY run FOR KEY SHARE',
+          [tenant, held],
+        );
+        if (kept.rows.length !== held.length) throw new StoreConflictError(HELD_BY_NO_RUN);
+      }
+
       // Apply all checked rows, attempt rows, and extension rows in one sorted lock order.
       await putExtensionRowsInTx(
         client,
@@ -481,10 +491,11 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
         'DELETE FROM mailbox WHERE tenant_id = $1 AND attempt = ANY($2::text[])',
         [tenant, runAttemptIds(run)],
       );
-      await releaseReferencesInTransaction(client, tenant, RUN_REFERENCE_KIND, id, this.clock.now().toISOString());
+      // Rows before objects, as in `commit`.
       if (rows.length > 0) {
         await putExtensionRowsInTx(client, tenant, [], rows, this.metrics);
       }
+      await releaseReferencesInTransaction(client, tenant, RUN_REFERENCE_KIND, id, this.clock.now().toISOString());
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);

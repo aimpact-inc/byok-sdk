@@ -471,7 +471,7 @@ async function readContentRequest(
   }
 }
 
-function inboundAgentRef(envelope: Envelope): AgentRef | undefined {
+export function inboundAgentRef(envelope: Envelope): AgentRef | undefined {
   switch (envelope.type) {
     case 'task.claim':
     case 'task.decline':
@@ -493,7 +493,7 @@ const ATTEMPT_COMMAND_TYPES: readonly MessageType[] = [
   'task.cancelled',
 ];
 
-function refusalReasonFor(refusal: AttemptRefusal, type: Envelope['type']): InboundRefusalReason {
+export function refusalReasonFor(refusal: AttemptRefusal, type: Envelope['type']): InboundRefusalReason {
   switch (refusal) {
     case 'WrongInstallation':
       return 'task_not_found_for_device';
@@ -510,13 +510,13 @@ function refusalReasonFor(refusal: AttemptRefusal, type: Envelope['type']): Inbo
   }
 }
 
-function agentRefEchoRequired(envelope: Envelope): boolean {
+export function agentRefEchoRequired(envelope: Envelope): boolean {
   return envelope.type === 'task.claim' || TERMINAL_TYPES.includes(envelope.type);
 }
 
 const TERMINAL_TYPES: readonly MessageType[] = ['task.decline', 'task.complete', 'task.fail', 'task.cancelled'];
 /** The types with a `task-output` sealed branch. */
-const SEALED_OUTPUT_TYPES: readonly MessageType[] = (Object.keys(SEALED_SPLIT_TABLE) as (keyof typeof SEALED_SPLIT_TABLE)[])
+export const SEALED_OUTPUT_TYPES: readonly MessageType[] = (Object.keys(SEALED_SPLIT_TABLE) as (keyof typeof SEALED_SPLIT_TABLE)[])
   .filter((type) => SEALED_SPLIT_TABLE[type].category === 'task-output');
 
 /**
@@ -1035,7 +1035,7 @@ function namesSteerOf(body: string, taskId: string): boolean {
 
 const activityEncoder = new TextEncoder();
 
-function validateProgressEnvelope(
+export function validateProgressEnvelope(
   envelope: Extract<Envelope, { type: 'task.progress' }>,
   bounds: ActivityBounds,
 ): Refused | undefined {
@@ -1186,7 +1186,7 @@ async function checkOfferBinding(
 }
 
 /** A claim or unclaimed interruption must match the original offer's target. */
-function offerAllowsExecutor(target: ExecutionTarget, executor: ClaimedExecutor): boolean {
+export function offerAllowsExecutor(target: ExecutionTarget, executor: ClaimedExecutor): boolean {
   return target.lane === 'auto' || target.harnessId === executor.id;
 }
 

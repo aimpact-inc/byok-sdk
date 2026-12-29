@@ -45,6 +45,8 @@ export {
   JoinRefusedError,
   NEWEST_FIRST,
   ObjectNotHereError,
+  RUN_ATTEMPT_EXTENSION_AREA,
+  RunIdReusedError,
   RunNotFoundError,
   RunRefusedError,
   RunStoreError,
@@ -78,6 +80,7 @@ export type {
   RunStore,
   Scope,
   Step,
+  StepOptions,
   Versioned,
   WakingRow,
 } from './run-store.js';

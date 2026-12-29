@@ -42,6 +42,7 @@ import {
   tellExtensionRow,
   writeExtensionRows,
 } from '@byok-sdk/store';
+import { pairDeviceDigest } from '@byok-sdk/wire';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Message } from './attempt-table';
 import { readRunTable, type RunRecord, type RunTableDecision, type RunWritten } from './run-table';
@@ -99,7 +100,11 @@ export function runRunStoreConformance(
       await handle?.dispose();
     }, 30_000);
 
-    const register = (tenant: TenantId, installation: InstallationId) =>
+    const register = (
+      tenant: TenantId,
+      installation: InstallationId,
+      machine: { readonly machineId?: string; readonly expectedDeviceDigest: string | null } = { expectedDeviceDigest: null },
+    ) =>
       handle.devices.register(tenant, {
         productId: 'conformance',
         deviceId: installation,
@@ -107,7 +112,7 @@ export function runRunStoreConformance(
         devicePublicKey: 'public-key',
         proofKeyId: 'proof-1',
         proofKeyEpoch: 1,
-        expectedDeviceDigest: null,
+        ...machine,
       });
 
     const unfinished = async (tenant: TenantId) =>
@@ -667,6 +672,25 @@ export function runRunStoreConformance(
       // Without an open run there is nothing to finish.
       await handle.devices.revoke(tenant, installation);
       expect(await unfinished(tenant)).toEqual([]);
+    });
+
+    it('keeps a device that its own machine replaced until its runs are closed', async () => {
+      const tenant = tenantId('run-supersede');
+      const [old, next] = [installationId('installation-old'), installationId('installation-next')];
+      const machineId = 'a'.repeat(64);
+      await register(tenant, old, { machineId, expectedDeviceDigest: null });
+      const run = { ...table.submission, installation: old, id: runId('old-run') };
+      await submitRunStep(handle.store, tenant, run, 'request', 100n);
+      const expectedDeviceDigest = await pairDeviceDigest({ tenantId: tenant, productId: 'conformance', deviceId: old });
+      expect(await register(tenant, next, { machineId, expectedDeviceDigest })).toMatchObject({ outcome: 'registered' });
+
+      const revocation = { tenant, installation: old, cause: 'device_superseded' };
+      expect(await unfinished(tenant)).toEqual([revocation]);
+      expect((await handle.devices.list(tenant)).map(({ deviceId }) => deviceId)).toEqual([next]);
+      await executeRunStep(handle.store, tenant, run.id, { type: 'retire', cause: revocation.cause }, 101n);
+      await handle.devices.forget(revocation);
+      expect(await unfinished(tenant)).toEqual([]);
+      expect(await handle.devices.get(tenant, next)).toBeDefined();
     });
 
     it('tells the listeners of an installation and of a tenant about a commit', async () => {

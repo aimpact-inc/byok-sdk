@@ -2,6 +2,8 @@
 export { AgentExecutionInputSchema } from './agent-execution.js';
 export type { AgentExecutionInput, SealedAgentExecutionInput } from './agent-execution.js';
 export type { AgentMessageConsumers } from './agent-message-disposition.js';
+export { App } from './app/app.js';
+export type { AppOptions } from './app/app.js';
 export { authenticateHostedDeviceAssertion, authenticateHostedTaskAssertion } from './auth/device-assertion.js';
 export type { HostedTaskAssertionAuthDeps } from './auth/device-assertion.js';
 export { createHmacTokenSigner } from './auth/tokens.js';
@@ -112,3 +114,7 @@ export type {
   TaskEventEntry,
   TaskSnapshot,
 } from './types.js';
+export { Runs } from './runs/runs.js';
+export type { Added, Cleaned, Failure, Followed, Follower, Join, Step } from './runs/runs.js';
+export type { AttemptFacts } from './runs/facts.js';
+export type { Work } from './runs/work.js';

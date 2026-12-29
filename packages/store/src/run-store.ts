@@ -138,11 +138,15 @@ export interface News {
   close(): void;
 }
 
+/** A hold of a run without content would never be released. */
+export const HELD_BY_NO_RUN = 'The run of a hold was forgotten';
+
 /**
  * Everything written in ONE durable transaction: run changes in order,
  * read-only row revision checks, row upserts + place index replacements,
  * holds on objects, and a message beside those of the runs. It fails with
- * {@link ObjectNotHereError} when an object to hold is not committed.
+ * {@link ObjectNotHereError} when an object to hold is not committed, and with
+ * {@link StoreConflictError} when the run that holds it was forgotten.
  */
 export interface Commit {
   readonly runs: readonly RunChange[];
@@ -405,6 +409,13 @@ export interface Joined {
 
 export type RunJoinFn = (change: Change) => Joined | Promise<Joined>;
 
+/** What goes into the commit of a step beside its run. Both are asked again after a lost race, and neither for a replay. */
+export interface StepOptions {
+  readonly join?: RunJoinFn;
+  /** Rows that follow from every change of the commit, so also from the runs that `join` adds. */
+  readonly rows?: (changes: readonly Change[]) => Promise<readonly RowChange[]>;
+}
+
 function sameQueueKey(a: QueueKey, b: QueueKey): boolean {
   if (a.installation !== b.installation || a.agent !== b.agent || a.home.access !== b.home.access) {
     return false;
@@ -539,7 +550,7 @@ export async function applyRunStep(
   tenant: TenantId,
   step: Step,
   now: bigint,
-  options?: { readonly join?: RunJoinFn },
+  options?: StepOptions,
 ): Promise<Applied> {
   let lastError: Error = new StoreConflictError();
   for (let attempt = 0; attempt < RUN_STORE_MAX_CONFLICTS; attempt += 1) {
@@ -563,7 +574,7 @@ export async function applyRunStep(
     const commit: Commit = {
       runs,
       checks: joined?.checks ?? [],
-      rows: joined?.rows ?? [],
+      rows: [...joined?.rows ?? [], ...await options?.rows?.(runs.map((run) => run.change)) ?? []],
       holds: joined?.holds ?? [],
     };
     try {
@@ -586,7 +597,7 @@ export function submitRunStep(
   submission: Submission,
   request: string,
   now: bigint,
-  options?: { readonly join?: RunJoinFn },
+  options?: StepOptions,
 ): Promise<Applied> {
   return applyRunStep(store, tenant, { kind: 'submit', submission, request }, now, options);
 }
@@ -597,7 +608,7 @@ export function executeRunStep(
   runId: RunId,
   command: Command,
   now: bigint,
-  options?: { readonly join?: RunJoinFn },
+  options?: StepOptions,
 ): Promise<Applied> {
   return applyRunStep(store, tenant, { kind: 'execute', runId, command }, now, options);
 }
@@ -608,7 +619,7 @@ export function reportRunStep(
   attemptId: AttemptId,
   command: AttemptCommand,
   now: bigint,
-  options?: { readonly join?: RunJoinFn },
+  options?: StepOptions,
 ): Promise<Applied> {
   return applyRunStep(store, tenant, { kind: 'report', attemptId, command }, now, options);
 }

@@ -1,0 +1,127 @@
+import { type AgentId, type Home, type InstallationId, type Retry, type RunId, type Submission, agentId } from '@byok-sdk/kernel';
+import type { DeviceRecord } from '@byok-sdk/store';
+import { ByokCloudError, StoreNotRegisteredError } from '@byok-sdk/store';
+import {
+  type BlobRef,
+  type HostOfferPlainPayload,
+  type HostOfferSealedPayload,
+  type TaskOfferPayload,
+  requiredReceiverCapabilities,
+} from '@byok-sdk/wire';
+import {
+  AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY,
+  HostOfferPlainPayloadSchema,
+  HostOfferSealedPayloadSchema,
+  NATIVE_SESSIONS_CAPABILITY,
+  TaskOfferPayloadSchema,
+  harnessSelectionNeedsModel,
+  harnessSupportsTarget,
+} from '@byok-sdk/wire/internal';
+import { assertProviderProfileModelOverride } from '../api/enqueue.js';
+import { sealedCiphertextRef } from '../sealed-ciphertext.js';
+
+/** A request of a user for a device. */
+export interface Work {
+  readonly run: RunId;
+  readonly installation: InstallationId;
+  /** Every attempt of the run offers this. Its Agent is the one whose home the run uses. */
+  readonly offer: HostOfferPlainPayload | HostOfferSealedPayload;
+  /** The `homeAccess` of the offer follows from it. */
+  readonly home: Home;
+  /** How long the run may take, from its submission, in ms. */
+  readonly wait: bigint;
+  readonly retry: Retry;
+}
+
+/** A new run, ready for the store. */
+export interface ReadyWork {
+  readonly submission: Submission;
+  readonly request: string;
+  /** What `request` says. */
+  readonly offer: TaskOfferPayload;
+}
+
+/** The content of a run. */
+interface Request {
+  readonly offer: TaskOfferPayload;
+}
+
+export function readRequest(request: string): Request {
+  const { offer } = JSON.parse(request) as { readonly offer: unknown };
+  return { offer: TaskOfferPayloadSchema.parse(offer) };
+}
+
+/** Whether the offer says that its terms depend on what the device advertises. */
+export function hasConditionalTerms({ offer }: Work): boolean {
+  return offer.agentMemoryCommit === 'on-success-if-advertised' || offer.nativeSessions?.ifAdvertised === true;
+}
+
+/** `advertises` answers for the conditional terms of the offer only. */
+export function readyWork(work: Work, advertises: (capability: string) => boolean): ReadyWork {
+  const { home } = work;
+  if (work.offer.homeAccess === 'memory-reader' && home.access === 'writer') {
+    throw new ByokCloudError('coordination_input_invalid', 'An offer with homeAccess memory-reader needs the home of a reader.');
+  }
+  assertProviderProfileModelOverride(work.offer);
+  const asked = { ...work.offer, ...(home.access === 'reader' ? { homeAccess: 'memory-reader' as const } : {}) };
+  const { agentMemoryCommit, nativeSessions, ...rest } = 'sealing' in asked && asked.sealing !== undefined
+    ? HostOfferSealedPayloadSchema.parse(asked)
+    : HostOfferPlainPayloadSchema.parse(asked);
+  const commit = agentMemoryCommit === 'on-success-if-advertised'
+    ? (advertises(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY) ? 'on-success' as const : undefined)
+    : agentMemoryCommit;
+  const sessions = nativeSessions?.ifAdvertised === true && !advertises(NATIVE_SESSIONS_CAPABILITY)
+    ? undefined
+    : nativeSessions;
+  const offer = TaskOfferPayloadSchema.parse({
+    ...rest,
+    ...(commit === undefined ? {} : { agentMemoryCommit: commit }),
+    ...(sessions === undefined ? {} : { nativeSessions: { fromMs: sessions.fromMs, toMs: sessions.toMs } }),
+  });
+  if (isSealedForOneAttempt(offer) && (work.retry.delays.length > 0 || work.retry.failures)) {
+    throw new ByokCloudError(
+      'coordination_input_invalid',
+      'Sealed task input is bound to the first attempt of its run, so the run cannot have a retry. Submit a new run with newly sealed content.',
+    );
+  }
+  const agent: AgentId = agentId(offer.agentRef.agentId);
+  return {
+    submission: { id: work.run, installation: work.installation, agent, home, wait: work.wait, retry: work.retry },
+    request: JSON.stringify({ offer } satisfies Request),
+    offer,
+  };
+}
+
+/** Sealed input names its task and its device. A routine template names its routine instead, so any attempt can use it. */
+function isSealedForOneAttempt(offer: TaskOfferPayload): boolean {
+  return offer.sealing !== undefined && offer.sealed !== undefined && offer.routineRef === undefined;
+}
+
+/** Refuses an offer that this device cannot take. The device row is the durable authority, never presence. */
+export function assertDeviceTakes(installation: InstallationId, device: DeviceRecord | undefined, offer: TaskOfferPayload): void {
+  if (device === undefined) throw new StoreNotRegisteredError(installation);
+  const missing = requiredReceiverCapabilities('task.offer', offer).filter((capability) => !device.capabilities?.includes(capability));
+  if (missing.length > 0) {
+    throw new ByokCloudError('agent_capability_missing', `Device ${installation} lacks durable Agent capabilities (${missing.join(', ')}).`);
+  }
+  const { target } = offer;
+  if (target.lane !== 'harness') return;
+  const harness = device.harnesses?.find(({ id }) => id === target.harnessId);
+  if (harness !== undefined && harnessSelectionNeedsModel(target.selection, harness.capabilities.defaultModelModes)) {
+    throw new ByokCloudError('invalid_request', 'the requested harness selection requires a model ID');
+  }
+  if (harness === undefined || !harnessSupportsTarget(harness, target)) {
+    const options = target.serviceTier === undefined ? 'effort' : 'effort and service tier options';
+    throw new ByokCloudError('agent_capability_missing', `the device does not advertise the requested harness, selection mode and ${options}`);
+  }
+}
+
+/** The blobs that the device reads for this offer. */
+export function offerBlobs(offer: TaskOfferPayload): readonly BlobRef[] {
+  const sealed = sealedCiphertextRef(offer);
+  return [
+    ...(sealed === undefined ? [] : [sealed]),
+    ...(typeof offer.instruction === 'object' ? [offer.instruction.blobRef] : []),
+    ...(offer.images ?? []).map(({ blob }) => blob),
+  ];
+}

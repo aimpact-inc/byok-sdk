@@ -61,6 +61,8 @@ export { runAttemptRulesConformance } from './rules/attempt-rules';
 export type { AttemptRulesComposition, AttemptRulesFactory } from './rules/attempt-host';
 
 export { runRunRulesConformance } from './rules/run-rules';
+export { runAppConformance } from './rules/app-rules';
+export type { AppDatabase, AppProcess } from './rules/app-rules';
 export { runRunStoreConformance } from './rules/run-store-rules';
 export type {
   RunStoreConformanceFactory,

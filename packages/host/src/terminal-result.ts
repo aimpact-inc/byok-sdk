@@ -55,7 +55,7 @@ function terminalCauseOfDeviceTerminal(
   return envelope.type === 'task.decline' ? envelope.payload.code : undefined;
 }
 
-function reportFromDeviceTerminal(envelope: DeviceTerminal['envelope']): Report {
+export function reportFromDeviceTerminal(envelope: DeviceTerminal['envelope']): Report {
   switch (envelope.type) {
     case 'task.complete': {
       if (envelope.payload.sealed !== undefined) {
