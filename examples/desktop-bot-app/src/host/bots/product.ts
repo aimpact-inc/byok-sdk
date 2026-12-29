@@ -28,8 +28,8 @@ const MESSAGE: MessageEgress = {
 
 /** The tools and skills of this computer, as they are switched now. It only reads memory. */
 export interface ToolSwitches {
-  /** Toolsets that every Bot has. */
-  readonly always: readonly string[];
+  /** The toolsets that this Bot has beside the ones that the owner picked for it. */
+  givenTo(bot: string): readonly string[];
   isToolsetOff(id: string): boolean;
   isSkillOff(id: string): boolean;
   /** Changes when the definition of one of these toolsets changes. */
@@ -191,7 +191,7 @@ export class DesktopProduct implements Product {
     const bot = store.bot(id);
     if (bot === undefined) return null;
     const catalog = this.options.catalog();
-    const toolsets = [...new Set([...tools.always, ...bot.toolsets ?? []])].filter(toolset => !tools.isToolsetOff(toolset));
+    const toolsets = [...new Set([...tools.givenTo(id), ...bot.toolsets ?? []])].filter(toolset => !tools.isToolsetOff(toolset));
     const skills = (bot.skills ?? []).filter(skill => !tools.isSkillOff(skill));
     const toolsVersion = tools.versionOf(toolsets);
     const targets = [...catalog.models.values()].map(model => [model.id, model.target]);

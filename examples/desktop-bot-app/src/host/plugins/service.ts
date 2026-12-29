@@ -231,7 +231,7 @@ export class PluginsService {
         const prevServerNames = new Set([...ownedToolsets, ...(existing?.servers.map(s => s.name) ?? [])]);
         const leftToolsetIds = [...prevServerNames].filter(id => !nextServerNames.has(id));
         const removeFromLibraryIds = ownedToolsets.filter(id => !keptServerNames.has(id));
-        const busy = [...this.options.mcpToolsets.openTurnUsersOfLocked(removeFromLibraryIds), ...this.options.skills.openTurnUsersOfLocked(leftSkillIds)];
+        const busy = [...await this.options.mcpToolsets.runningUsersOfLocked(removeFromLibraryIds), ...await this.options.skills.runningUsersOfLocked(leftSkillIds)];
         if (busy.length > 0) {
           await dropCopy();
           return {
@@ -375,9 +375,9 @@ export class PluginsService {
         const ownedToolsets = this.options.mcpToolsets.ownedByPlugin(name).map(entry => entry.id);
         const allServerIds = [...new Set([...ownedToolsets, ...record.servers.map(s => s.name)])];
         const skillIds = this.options.skills.ownedByPlugin(name);
-        const busyToolsets = this.options.mcpToolsets.openTurnUsersOfLocked(ownedToolsets);
+        const busyToolsets = await this.options.mcpToolsets.runningUsersOfLocked(ownedToolsets);
         if (busyToolsets.length > 0) return { ok: false as const, code: 'mcp_toolset_in_use' as const, message: `Plugin ${JSON.stringify(name)} has MCP tools in use by an active Turn`, bots: busyToolsets };
-        const busySkills = this.options.skills.openTurnUsersOfLocked(skillIds);
+        const busySkills = await this.options.skills.runningUsersOfLocked(skillIds);
         if (busySkills.length > 0) return { ok: false as const, code: 'skill_in_use' as const, message: `Plugin ${JSON.stringify(name)} has Skills in use by an active Turn`, bots: busySkills };
 
         // First: a crash may leave a plugin that asks again, but never the decisions of a plugin that is gone.

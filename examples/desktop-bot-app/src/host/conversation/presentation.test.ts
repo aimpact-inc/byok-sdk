@@ -138,7 +138,7 @@ describe('one answer, one object (ADR-0090)', () => {
       const message = { id: 'm', text: 'ask', quoted: [], images: [], receivedAt: ordinal * 10 };
       return {
         turn: {
-          id, thread: MAIN, root: id, ordinal, authority: 'owner', audience: DIRECT_OWNER, joinsUntil: null,
+          id, thread: MAIN, root: id, ordinal, authority: 'owner', audience: DIRECT_OWNER,
           source: { kind: 'owner', sender: OWNER, messages: [message] },
         },
         end: { turn: id, at: ordinal * 10 + 9, ending: { kind: 'succeeded', note: null }, refused: [] } as unknown as TurnEnd,

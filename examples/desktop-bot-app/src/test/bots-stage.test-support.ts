@@ -396,7 +396,7 @@ export class BotsStage {
       tenant: TENANT, store, device: () => this.device, deviceLimit: 16, runtime: createDaemonRuntimeAccess(daemon, RUNTIMES as unknown as readonly RuntimeAdapter[]),
       adapters: [], catalog: () => modelCatalog({ claude: { label: 'Claude' } }, settings.models, []),
       tools: {
-        always: [], isToolsetOff: id => settings.off.includes(id), isSkillOff: id => settings.off.includes(id), versionOf: () => settings.toolsVersion,
+        givenTo: () => [], isToolsetOff: id => settings.off.includes(id), isSkillOff: id => settings.off.includes(id), versionOf: () => settings.toolsVersion,
       },
       runsWithoutAsking: () => settings.runsWithoutAsking,
       nightModels: () => settings.nightModels,

@@ -172,8 +172,8 @@ async function setup(
     });
     const mcpToolsets = new McpToolsetsController(mcpDaemon, tStore, initialToolsets, changed, pStore, [], [], [], [], connections, permissions);
     const skills = new SkillsController(skillsDaemon, sStore, initialLibrary, changed, pStore.isDisabled);
-    mcpToolsets.bindPolicy({ bots: () => currentStore.bots(), active: () => openToolsets, openTurns: () => openToolsets });
-    skills.bindPolicy({ bots: () => currentStore.bots(), active: () => openSkills, openTurns: () => openSkills });
+    mcpToolsets.bindPolicy({ bots: () => currentStore.bots(), running: async () => openToolsets });
+    skills.bindPolicy({ bots: () => currentStore.bots(), running: async () => openSkills });
 
     const eligibility: BotEntryEligibility = {
       supports: (kind, modelId) => MODELS.some(m => m.id === modelId && (kind === 'skills' ? m.skills : m.mcpToolsets)),

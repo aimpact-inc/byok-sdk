@@ -30,13 +30,10 @@ import {
 import { delegateAdmissionDetection } from '@byok-sdk/runtime';
 import { createRuntimeAdapters } from '@byok-sdk/worker';
 import { createBotPersonaProjection } from '@byok-sdk/device';
-import {
-  daemonRuntimeAccess,
-  filePortStore,
-  lateServerConsumers,
-  personalHostLedgerTenant,
-} from './personal-host.ts';
-import { createByokServer, listenLoopback } from '@byok-sdk/host/node';
+import { daemonRuntimeAccess, filePortStore } from './personal-host.ts';
+import { type EmbeddedHost, listenLoopback, openEmbeddedHost } from '@byok-sdk/host/node';
+import type { ConfirmableExtension, WatchPluginFactory } from './bots/contract.ts';
+import { KEEP_MS } from './bots/open.ts';
 import type { HostBridgeEvent, HostState } from '../bridge/protocol.ts';
 import { AGENT_EGRESS_POLICY } from './conversation/catalog.ts';
 import { openNotionUrl } from './notion/browser.ts';
@@ -46,11 +43,12 @@ import { createPermissionsController, permissionsFile, PermissionsDamagedError, 
 import { productToolsetPolicy } from './permissions/product-toolsets.ts';
 import { openRunWithoutAsking } from './permissions/run-without-asking.ts';
 import { connectedToolRules, productToolRules, toolDecisionStore } from './permissions/tool-rules.ts';
+import { guardPhoneCommits } from './connect/commit-fence.ts';
 import type { ConnectOptions } from './connect/domain.ts';
 import { guardRemoteHandlers } from './connect/mobile-remote.ts';
 import type { RemoteOnboardingService } from './connect/remote-onboarding.ts';
 import { createRemoteBridge, scopeRemoteBridgeHost, type RemoteBridgeHost } from './connect/remote-bridge.ts';
-import { composeDomains, type ComposedDomains, type HostCloudflareCliProvisioning, type HostWatchPluginFactory } from './domains.ts';
+import { composeDomains, type ComposedDomains, type HostCloudflareCliProvisioning, type HostContext } from './domains.ts';
 import { EFFECTS_READER_TOOLSET_IDS, EFFECTS_TOOLSET_AUDIENCE } from '../effects/protocol.ts';
 import { effectsMcpToolRules, effectsReservedToolsets } from './effects/mcp-endpoint.ts';
 import type { RunnerCommand } from './effects/runner-process.ts';
@@ -66,10 +64,9 @@ import { MicrosoftConnection } from './microsoft/service.ts';
 import { OneDriveArtifacts } from './onedrive/service.ts';
 import { ciMacosKeychainPath, platformSecretStore } from './keys/secret-store.ts';
 import { EffectsTools } from './effects/tools.ts';
-import { validateConfirmableExtensions, type ConfirmableExtension } from './k8/conversation.ts';
 import { validateProductMethods, type ProductMethodsExtension } from './product/types.ts';
 import { keysDbPath, piByokLauncher } from './keys/launcher.ts';
-import { precheckHostStores } from './precheck.ts';
+import { HostStoreRefusedError, precheckHostStores } from './precheck.ts';
 import { registerHeadlessRoutineHost, unregisterHeadlessRoutineHost, type HeadlessRoutineHostHandle } from './routines/headless-registry.ts';
 import type { ReadOperationRuntimeEvidence } from './routines/types.ts';
 import { defaultReportExtensions } from './reports/defaults.ts';
@@ -101,6 +98,11 @@ import { lateWidgetRoute } from './widgets/service.ts';
 import { localTool, remoteSecrets, ToolConnections } from './tools/connections.ts';
 import { catalogRuntimePath, catalogToolsRoot } from './tools/dependency-plan.ts';
 import { lateTaskFileSink, observeAdapterFiles } from './channels/touched-files.ts';
+import { HostStore, hostStoreRefusal, StoreFormatError } from './store/store.ts';
+import { lateWatchRoute, WATCH_LIST_TOOL, WATCH_TOOLSET_AUDIENCE, WATCH_TOOLSET_ID, watchToolset, type WatchServerCommand } from './watch/protocol.ts';
+
+/** How many runs this computer takes at once. */
+const DEVICE_LIMIT = 16;
 
 export interface HostCompositionOptions extends SdkHostCompositionExtensions {
   /** `HostIdentity.storageProductId`: the device enrollment and local stores. */
@@ -140,6 +142,8 @@ export interface HostCompositionOptions extends SdkHostCompositionExtensions {
    */
   readonly outlookServer?: OutlookServerCommand;
   readonly pluginCheckServer?: PluginCheckServerCommand;
+  /** How to start the MCP server with which a Bot looks at its watches. Without {@link watchPlugin} it is not used. */
+  readonly watchServer?: WatchServerCommand;
   /** Optional runtime account/source/binding evidence resolver for read-only operation dry-run and grant digests. */
   readonly resolveReadOperationEvidence?: (op: HostReadOperationDeclaration) => ReadOperationRuntimeEvidence | undefined;
   /** How to start the external-operations runner (ADR-058 D5): this Host's executable under `byok-effects-runner`. */
@@ -150,10 +154,10 @@ export interface HostCompositionOptions extends SdkHostCompositionExtensions {
    */
   readonly effectsToolsFetch: typeof fetch;
   /**
-   * Optional composable watch plugin factory (ADR-059 D5, `#3525`). Omitted, K8 gets no watch section, branch, or
-   * `@byok-sdk/watch-worker` dependency, and Settings › Connectors omits Cloudflare.
+   * Optional composable watch plugin factory (ADR-059 D5, `#3525`). Omitted, no Bot can propose a watch, nothing needs
+   * `@byok-sdk/watch-worker`, and Settings › Connectors omits Cloudflare.
    */
-  readonly watchPlugin?: HostWatchPluginFactory;
+  readonly watchPlugin?: WatchPluginFactory;
   readonly google?: { readonly clients: GoogleOAuthClients; readonly externalOrigins: readonly string[] };
   readonly microsoft?: { readonly clientId: string; readonly externalOrigins: readonly string[] };
   /** Brand-owned DingTalk enterprise robot device registration source (`#3223`). Omitted hides DingTalk robot push. */
@@ -167,7 +171,7 @@ export interface HostCompositionOptions extends SdkHostCompositionExtensions {
    * comparator, and optional Markdown block renderer. Omitted, the public app's defaults (`reports/defaults.ts`).
    */
   readonly reportExtensions?: ReportExtensionsFactory;
-  /** Optional product-supplied K8 `confirmable_action` branches, guidance, draft choices, and card connectors. */
+  /** Optional actions of a product that its Bots can propose. */
   readonly confirmableExtensions?: readonly ConfirmableExtension[];
   /** Optional fork methods `product.call` serves to the fork's own sidebar pages (#3290, ADR-0091 D2). */
   readonly productMethods?: readonly ProductMethodsExtension[];
@@ -176,7 +180,7 @@ export interface HostCompositionOptions extends SdkHostCompositionExtensions {
    * standalone ESM forks without `vi.spyOn`). Still wrapped with catalog tools and task file observation.
    */
   readonly adapters?: readonly RuntimeAdapter[];
-  /** Optional clock injected into K8 and conversation domain checks for deterministic headless tests. */
+  /** Optional clock of the Bots, for deterministic tests without a window. */
   readonly now?: () => number;
   /** Enrollment custody; omitted, the daemon uses this product's OS credential store. */
   readonly deviceCredentials?: DeviceCredentialBackend;
@@ -202,7 +206,7 @@ export interface ComposedHost {
    * people add tools by address in Settings, or import them from their own Claude or Codex.
    */
   readonly toolsets: Pick<McpToolsetsController, 'saveToolset'>;
-  /** Closes the domains, then stops the daemon, the loopback listener and the server. */
+  /** Closes the domains, then the daemon, the loopback listener, the Host and its stores. */
   close(): Promise<void>;
 }
 
@@ -262,50 +266,14 @@ function withCatalogTools(adapter: RuntimeAdapter, toolsRoot: string): RuntimeAd
   return runtime;
 }
 
-type OfferOptionsResolver = NonNullable<DaemonConfig['resolveOfferOptions']>;
-type OfferMcpToolRules = NonNullable<NonNullable<ReturnType<OfferOptionsResolver>>['mcpToolRules']>;
-
-/**
- * Single `DaemonConfig.resolveOfferOptions` hook merging K8's reader resource folders with the Host's
- * widget and effects `mcpToolRules` (ADR-057 D2, ADR-058 D1).
- */
-export function lateOfferOptions(
-  mcpToolRules: () => OfferMcpToolRules,
-  authorizeMcpToolCall?: (offer: Parameters<OfferOptionsResolver>[0]) => HostMcpToolAuthorizer | undefined,
-): {
-  readonly resolve: OfferOptionsResolver;
-  bind(resolver: OfferOptionsResolver): void;
-} {
-  let k8Resolver: OfferOptionsResolver | undefined;
-  return {
-    resolve: offer => {
-      if (k8Resolver === undefined) throw new Error('Offer options resolver is not bound yet');
-      const k8 = k8Resolver(offer);
-      // Read per offer so the owner's per-tool decisions apply to the next Turn without a restart.
-      const rules = mcpToolRules();
-      const hostAuthorizer = authorizeMcpToolCall?.(offer);
-      const k8Authorizer = k8?.authorizeMcpToolCall;
-      const combinedAuthorizer: HostMcpToolAuthorizer | undefined =
-        hostAuthorizer === undefined ? k8Authorizer
-        : k8Authorizer === undefined ? hostAuthorizer
-        : async call => {
-            const hostVerdict = await hostAuthorizer(call);
-            if (hostVerdict !== undefined && (typeof hostVerdict !== 'object' || hostVerdict === null || hostVerdict.decision !== 'allow')) {
-              return hostVerdict;
-            }
-            return await k8Authorizer(call);
-          };
-      return {
-        ...(k8 ?? {}),
-        mcpToolRules: rules,
-        ...(combinedAuthorizer === undefined ? {} : { authorizeMcpToolCall: combinedAuthorizer }),
-      };
-    },
-    bind: resolver => {
-      if (k8Resolver !== undefined) throw new Error('Offer options resolver is already bound');
-      k8Resolver = resolver;
-    },
-  };
+/** @throws {HostStoreRefusedError} for a file that this app cannot read. It stays as it is. */
+function openHostStore(file: string, now?: () => number): HostStore {
+  try {
+    return HostStore.open(file, now);
+  } catch (error) {
+    if (error instanceof StoreFormatError) throw new HostStoreRefusedError(hostStoreRefusal(path.resolve(file), error));
+    throw error;
+  }
 }
 
 /** A missing SDK asset cannot heal by restarting: the Host stops with the missing paths. */
@@ -341,7 +309,7 @@ function hostDaemonConfig(
     deviceName: options.productName,
     serverUrl,
     storeDir: options.storeDir,
-    // K8 projects each Bot's persona into its Agent home (`AGENTS.md`, plus `CLAUDE.md` for Claude Code); without it no Bot becomes ready.
+    // The instructions of a Bot go into its Agent home (`AGENTS.md`, plus `CLAUDE.md` for Claude Code); without them no Bot becomes ready.
     agentHome: {
       hostStorageRoot: options.hostStorageRoot,
       projection: createBotPersonaProjection({
@@ -349,6 +317,7 @@ function hostDaemonConfig(
       }),
     },
     agentEgress: { policy: AGENT_EGRESS_POLICY },
+    maxConcurrentTasks: DEVICE_LIMIT,
     // Per-MCP-tool authorization is enforced through `resolveOfferOptions().mcpToolRules` across all runtimes (ADR-058 D1).
     // The Host's own widget/pages/outlook toolsets and Pi's built-in `todo` tracker (session-only `pi.appendEntry`,
     // projected by `todoProgress`) are explicitly allowed so file-scoped turns do not stall on progress updates.
@@ -360,11 +329,12 @@ function hostDaemonConfig(
           { id: 'desktop-pages', match: { mcpServer: PAGE_TOOLSET_ID } },
           { id: 'desktop-outlook', match: { mcpServer: OUTLOOK_TOOLSET_ID } },
           { id: 'desktop-plugins', match: { mcpServer: PLUGIN_CHECK_TOOLSET_ID } },
+          { id: 'desktop-watches', match: { mcpServer: WATCH_TOOLSET_ID } },
           { id: 'pi-todo', match: { toolName: 'todo' } },
         ],
       },
     },
-    deviceAssertion: { audiences: [WIDGET_TOOLSET_AUDIENCE, PAGE_TOOLSET_AUDIENCE, OUTLOOK_TOOLSET_AUDIENCE, PLUGIN_CHECK_TOOLSET_AUDIENCE, EFFECTS_TOOLSET_AUDIENCE] },
+    deviceAssertion: { audiences: [WIDGET_TOOLSET_AUDIENCE, PAGE_TOOLSET_AUDIENCE, OUTLOOK_TOOLSET_AUDIENCE, PLUGIN_CHECK_TOOLSET_AUDIENCE, WATCH_TOOLSET_AUDIENCE, EFFECTS_TOOLSET_AUDIENCE] },
     localAgentRelease: { version: options.releaseVersion },
     ...hosting?.daemon,
     ...deviceCredentials,
@@ -387,9 +357,12 @@ export async function stoppedDaemonConfig(options: Omit<HostCompositionOptions, 
 }
 
 /**
- * Resolves the SDK assets, prechecks the stores, then composes the embedded server on loopback and the daemon paired
- * to it (#1499 s1.4). Pairing is the daemon's own reconciliation with this server (`pairEmbedded`): a fresh store pairs
- * against an empty server, a paired store whose device the server lists goes on, and every other state stops the Host.
+ * Resolves the SDK assets, prechecks the stores, then composes the embedded Host on loopback and the daemon paired
+ * to it. Pairing is the daemon's own reconciliation with this Host (`pairEmbedded`): a fresh store pairs
+ * against an empty Host, a paired store whose device the Host lists goes on, and every other state stops the Host.
+ *
+ * The Host needs what its Bots can do, and that needs the daemon. So the listener and the daemon come first, the daemon
+ * without a connection, and until the Host is open the listener answers 503.
  */
 export async function composeHost(options: HostCompositionOptions): Promise<ComposedHost> {
   let remote: ReturnType<typeof createRemoteBridge> | undefined;
@@ -397,31 +370,27 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
     options.onChanged();
     remote?.changed();
   };
-  // Fail closed before opening stores or listeners if any SDK extension declarations or custom confirmable actions are invalid.
+  // Fail closed before opening stores or listeners if any SDK extension declarations are invalid.
   validateHostCompositionExtensions(options);
-  validateConfirmableExtensions(options.confirmableExtensions);
   validateProductMethods(options.productMethods);
   const hosting = hostingOf(options.sdkHosting);
   const macosKeychainPath = options.macosKeychainPath ?? ciMacosKeychainPath();
   const hostDir = path.join(options.hostStorageRoot, 'host');
-  const serverDb = path.join(hostDir, 'server.sqlite');
+  const hostDb = path.join(hostDir, 'host.sqlite');
   const hostStoreDb = path.join(hostDir, 'store.sqlite');
-  const k8LedgerDb = path.join(hostDir, 'k8.sqlite');
   await precheckHostStores({
     storeDir: options.storeDir,
-    serverDb,
+    hostDb,
     keysDb: keysDbPath(options.hostStorageRoot),
     hostStoreDb,
-    k8LedgerDb,
-    k8LedgerTenant: personalHostLedgerTenant(options.productId),
   });
   const toolsetStore = mcpToolsetsStore(mcpToolsetsFile(options.hostStorageRoot));
   const toolsets = await toolsetStore.read().catch((error: unknown) => {
     if (error instanceof McpToolsetsDamagedError) throw new HostStoppedError(error.message, { cause: error });
     throw error;
   });
-  // Product toolsets may not take the id or server name of the Host's own widget, pages, outlook, and external-operations toolsets.
-  const productToolsets = productToolsetPolicy(options.productToolsets ?? [], [WIDGET_TOOLSET_ID, PAGE_TOOLSET_ID, OUTLOOK_TOOLSET_ID, PLUGIN_CHECK_TOOLSET_ID, ...EFFECTS_READER_TOOLSET_IDS]);
+  // Product toolsets may not take the id or server name of the Host's own widget, pages, outlook, watch, and external-operations toolsets.
+  const productToolsets = productToolsetPolicy(options.productToolsets ?? [], [WIDGET_TOOLSET_ID, PAGE_TOOLSET_ID, OUTLOOK_TOOLSET_ID, PLUGIN_CHECK_TOOLSET_ID, WATCH_TOOLSET_ID, ...EFFECTS_READER_TOOLSET_IDS]);
   const conflict = reservedToolsetConflict(toolsets, productToolsets.names);
   if (conflict !== undefined) {
     throw new HostStoppedError(`MCP toolset ${JSON.stringify(conflict)} in ${toolsetStore.file} uses an id or a server name that this app reserves`);
@@ -482,50 +451,46 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
   const pages = options.pageServer && latePageRoute();
   const outlookTools = options.outlookServer && lateOutlookRoute();
   const pluginCheck = options.pluginCheckServer && latePluginCheckRoute();
-  const late = lateServerConsumers();
-  const server = createByokServer({
-    productId: options.productId, storage: { kind: 'sqlite', path: serverDb },
-    wake: late.wake, agentMessage: late.agentMessage,
-    hostMcpTaskContext: { enabled: true },
-  });
-  const listener = await listenLoopback({
-    portStore: filePortStore(path.join(hostDir, 'loopback-port'), message => new HostStoppedError(message)),
-    createHandler: () => request =>
-      widgets?.matches(request) ? widgets.handle(request)
-        : pages?.matches(request) ? pages.handle(request)
-          : outlookTools?.matches(request) ? outlookTools.handle(request)
-            : pluginCheck?.matches(request) ? pluginCheck.handle(request)
-              : effects.matchesRoute(request) ? effects.handleRoute(request)
-                : server.hono.fetch(request),
-  }).catch(async (error: unknown) => {
-    await server.close();
-    throw error;
-  });
+  const watchTool = watches && options.watchServer && lateWatchRoute();
+  let store: HostStore | undefined;
+  let listener: Awaited<ReturnType<typeof listenLoopback>> | undefined;
   let daemon: Daemon | undefined;
+  let host: EmbeddedHost | undefined;
+  let areDomainsOpening = false;
   let domains: ComposedDomains | undefined;
   let relay: Promise<void> | undefined;
+  /** Each part only uses what is closed after it. It goes on after an error and throws the first one. */
   const close = async () => {
     shutdown.abort();
     options.shutdownSignal?.removeEventListener('abort', forwardShutdown);
-    late.refuse(new Error('The Host closed before the conversation opened'));
-    try {
-      await relay;
-      await remote?.drain();
-      if (domains) await domains.close();
-      else await effects.close();
-    } finally {
-      await stopDaemon();
-    }
-  };
-  const stopDaemon = async () => {
-    try {
-      await daemon?.stop();
-    } finally {
-      await listener.close();
-      await server.close();
-    }
+    const errors: unknown[] = [];
+    for (const part of [
+      async () => relay,
+      async () => remote?.drain(),
+      async () => domains?.close(),
+      // The domains close these two, also when they do not open.
+      async () => { if (!areDomainsOpening) await watches?.close(); },
+      async () => { if (!areDomainsOpening) await effects.close(); },
+      async () => daemon?.stop(),
+      async () => listener?.close(),
+      async () => host?.close(),
+      async () => store?.close(),
+    ]) await part().catch((error: unknown) => errors.push(error));
+    if (errors.length > 0) throw errors[0];
   };
   try {
+    const hostStore = store = openHostStore(hostStoreDb, options.now);
+    const listening = listener = await listenLoopback({
+      portStore: filePortStore(path.join(hostDir, 'loopback-port'), message => new HostStoppedError(message)),
+      createHandler: () => request =>
+        widgets?.matches(request) ? widgets.handle(request)
+          : pages?.matches(request) ? pages.handle(request)
+            : outlookTools?.matches(request) ? outlookTools.handle(request)
+              : pluginCheck?.matches(request) ? pluginCheck.handle(request)
+                : watchTool?.matches(request) ? watchTool.handle(request)
+                  : effects.matchesRoute(request) ? effects.handleRoute(request)
+                    : host?.fetch(request) ?? Response.json({ error: 'unavailable' }, { status: 503 }),
+    });
     const launcher = launcherOf(hosting, options.hostStorageRoot, options.secretServicePrefix, macosKeychainPath);
     const toolsRoot = catalogToolsRoot(options.hostStorageRoot);
     const touchedFiles = lateTaskFileSink();
@@ -571,10 +536,12 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
     const pluginCheckRules = options.pluginCheckServer
       ? [{ server: PLUGIN_CHECK_TOOLSET_ID, tool: CHECK_PLUGIN_FOLDER_TOOL, access: 'read' as const, decision: 'allow' as const }]
       : [];
+    const watchRules = watchTool ? [{ server: WATCH_TOOLSET_ID, tool: WATCH_LIST_TOOL, access: 'read' as const, decision: 'allow' as const }] : [];
+    // Read for each offer, so the owner's decision about a tool holds for the next turn without a restart.
     const offerMcpToolRules = () => {
       const overrides = toolDecisions.current();
       return Object.freeze([
-        ...widgetRules, ...pageRules, ...outlookRules, ...pluginCheckRules, ...effectsMcpToolRules(overrides),
+        ...widgetRules, ...pageRules, ...outlookRules, ...pluginCheckRules, ...watchRules, ...effectsMcpToolRules(overrides),
         ...productToolRules(productToolsets.mcpToolRules, overrides), ...connectedToolRules(mcpToolsets.connectedServers(), overrides), ...(options.mcpToolRules ?? []),
       ]);
     };
@@ -585,29 +552,32 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
         boundMcpToolAuthorizer = authorizer;
       },
     };
-    const offerOptions = lateOfferOptions(offerMcpToolRules, () => call => {
-      if (boundMcpToolAuthorizer === undefined) {
-        return { decision: 'deny', code: 'tool_authorization_unavailable', reason: 'Host MCP tool authorizer is not bound yet' };
-      }
-      return boundMcpToolAuthorizer(call);
-    });
-    const baseConfig = hostDaemonConfig(options, hosting, listener.serverUrl, {
+    let resourceFolders: Parameters<HostContext['bindResourceFolders']>[0] | undefined;
+    const authorizeMcpToolCall: HostMcpToolAuthorizer = async call => boundMcpToolAuthorizer === undefined
+      ? { decision: 'deny', code: 'tool_authorization_unavailable', reason: 'Host MCP tool authorizer is not bound yet' }
+      : boundMcpToolAuthorizer(call);
+    const baseConfig = hostDaemonConfig(options, hosting, listening.serverUrl, {
       mcpToolsets: daemonToolsets(toolsets, pluginStore.isDisabled),
       skills: library.verified,
       hostReservedToolsets: {
         ...productToolsets.configs,
-        ...(options.widgetServer ? { [WIDGET_TOOLSET_ID]: widgetToolset(options.widgetServer, listener.serverUrl) } : {}),
-        ...(options.pageServer ? { [PAGE_TOOLSET_ID]: pageToolset(options.pageServer, listener.serverUrl) } : {}),
-        ...(options.outlookServer ? { [OUTLOOK_TOOLSET_ID]: outlookToolset(options.outlookServer, listener.serverUrl) } : {}),
-        ...(options.pluginCheckServer ? { [PLUGIN_CHECK_TOOLSET_ID]: pluginCheckToolset(options.pluginCheckServer, listener.serverUrl) } : {}),
-        ...effectsReservedToolsets(options.effectsRunner, listener.serverUrl),
+        ...(options.widgetServer ? { [WIDGET_TOOLSET_ID]: widgetToolset(options.widgetServer, listening.serverUrl) } : {}),
+        ...(options.pageServer ? { [PAGE_TOOLSET_ID]: pageToolset(options.pageServer, listening.serverUrl) } : {}),
+        ...(options.outlookServer ? { [OUTLOOK_TOOLSET_ID]: outlookToolset(options.outlookServer, listening.serverUrl) } : {}),
+        ...(options.pluginCheckServer ? { [PLUGIN_CHECK_TOOLSET_ID]: pluginCheckToolset(options.pluginCheckServer, listening.serverUrl) } : {}),
+        ...(watchTool && options.watchServer ? { [WATCH_TOOLSET_ID]: watchToolset(options.watchServer, listening.serverUrl) } : {}),
+        ...effectsReservedToolsets(options.effectsRunner, listening.serverUrl),
       },
       // The daemon asks for each offer, so the owner's change holds for the next task without a restart.
       runWithoutAsking: () => runWithoutAsking.current() === 'on',
       readerToolsetDefaults: [...EFFECTS_READER_TOOLSET_IDS, ...(options.pluginCheckServer ? [PLUGIN_CHECK_TOOLSET_ID] : [])],
       resolveOfferOptions: offer => {
-        // Claude publishes pages with its own tool and the Host keeps the HTML (ADR-0070 D8).
-        const resolved = { ...offerOptions.resolve(offer), ...(pages ? { nativeArtifacts: pages.nativeArtifacts(offer) } : {}) };
+        if (resourceFolders === undefined) throw new Error('The folders of the Bots are not known yet');
+        const resolved = {
+          resourceFolders: resourceFolders(offer.agentRef.agentId), mcpToolRules: offerMcpToolRules(), authorizeMcpToolCall,
+          // Claude publishes pages with its own tool and the Host keeps the HTML (ADR-0070 D8).
+          ...(pages ? { nativeArtifacts: pages.nativeArtifacts(offer) } : {}),
+        };
         const cf = options.cloudflareCli?.state;
         if (cf?.status !== 'ready') return resolved;
         const { binDir, skillId, skillDir } = cf.installation;
@@ -659,6 +629,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
         ...(options.pageServer ? [PAGE_TOOLSET_ID] : []),
         ...(options.outlookServer ? [OUTLOOK_TOOLSET_ID] : []),
         ...(options.pluginCheckServer ? [PLUGIN_CHECK_TOOLSET_ID] : []),
+        ...(watchTool ? [WATCH_TOOLSET_ID] : []),
         ...EFFECTS_READER_TOOLSET_IDS,
         ...productToolsets.requiredIds,
       ],
@@ -675,8 +646,6 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       changed,
     });
     const runtime = daemonRuntimeAccess(started, adapters, shutdown.signal);
-    await started.pairEmbedded(server);
-    await started.start();
     const { google: googleConfig, microsoft: microsoftConfig } = options;
     const productHash = createHash('sha256').update(options.productId).digest('hex');
     const secrets = platformSecretStore<string>({
@@ -684,21 +653,64 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       nativeAssetRoot: hosting?.daemon.nativeAssetRoot,
       ...(macosKeychainPath === undefined ? {} : { macosKeychainPath }),
     });
+    const connectorsOf = (store: HostStore) => {
+      if (!googleConfig && !microsoftConfig) return {};
+      const renderPdf = (html: string) => renderDrivePdf(effectsTools, html);
+      const common = { secrets, store, shutdownSignal: shutdown.signal, changed };
+      const google = googleConfig && new GoogleConnection({
+        ...common, oauth: new GoogleOAuth(googleConfig),
+        credentialName: `google-oauth-${productHash}`, externalOrigins: googleConfig.externalOrigins,
+        onAuthEvent: auth => options.onEvent?.({ event: 'google.auth', auth }),
+      });
+      const drive = google && googleConfig && new DriveArtifacts({
+        google, store, productName: options.productName, externalOrigins: googleConfig.externalOrigins, renderPdf,
+      });
+      const microsoft = microsoftConfig && new MicrosoftConnection({
+        ...common, oauth: new MicrosoftOAuth(microsoftConfig),
+        credentialName: `microsoft-oauth-${productHash}`, externalOrigins: microsoftConfig.externalOrigins,
+        onAuthEvent: auth => options.onEvent?.({ event: 'microsoft.auth', auth }),
+      });
+      const onedrive = microsoft && microsoftConfig && new OneDriveArtifacts({
+        microsoft, store, externalOrigins: microsoftConfig.externalOrigins, renderPdf, shutdownSignal: shutdown.signal,
+      });
+      const outlook = microsoft && new Outlook(microsoft);
+      return { google, drive, microsoft, onedrive, outlook };
+    };
     let startMobileRemote: ((bridge: RemoteBridgeHost) => Promise<void>) | undefined;
     let remoteOnboardingService: RemoteOnboardingService | undefined;
     let headlessRoutineHost: HeadlessRoutineHostHandle | undefined;
     let composedHost: ComposedHost | undefined;
+    areDomainsOpening = true;
     domains = await composeDomains({
-      daemon: started, daemonConfig, adapters, runtime, offerOptions: { bind: offerOptions.bind },
+      store: hostStore, deviceLimit: DEVICE_LIMIT,
+      openHost: async ({ rows, ear }) => host = await openEmbeddedHost({
+        productId: options.productId,
+        path: hostDb,
+        keepMs: KEEP_MS,
+        store: own => rows.over(guardPhoneCommits(own)),
+        follower: ear,
+        // The answer of a turn is in the result of its run. A message beside it only lets the owner follow the text.
+        agentMessage: { consume: async () => ({ outcome: 'accepted' }) },
+        hostMcpTaskContext: { enabled: true },
+        onError: error => console.error('Work of the Host in the background failed, it is tried again:', error),
+      }),
+      connectDevice: async opened => {
+        await started.pairEmbedded({
+          pairing: { createPairingCode: () => opened.createPairingCode() },
+          machines: { list: () => opened.app.listMachines(opened.tenant) },
+        });
+        await started.start();
+        await started.whenOpen({ signal: shutdown.signal });
+      },
+      daemon: started, daemonConfig, adapters, runtime, bindResourceFolders: folders => { resourceFolders = folders; },
       touchedFiles: { bind: touchedFiles.bind },
-      shutdownSignal: shutdown.signal, server, storeDir: options.storeDir, hostStorageRoot: options.hostStorageRoot,
+      shutdownSignal: shutdown.signal, storeDir: options.storeDir, hostStorageRoot: options.hostStorageRoot,
       ...(options.reportsDir === undefined ? {} : { reportsDir: options.reportsDir }),
-      consumers: { bind: late.bind },
       secrets,
       bindMobileRemoteStarter: starter => { startMobileRemote = starter; },
       remoteOnboarding: () => remoteOnboardingService,
       bindRemoteOnboarding: service => { remoteOnboardingService = service; },
-      loopbackPort: () => Number(new URL(listener.serverUrl).port),
+      loopbackPort: () => Number(new URL(listening.serverUrl).port),
       connect: options.connect, usage: options.usage, productToolsets,
       productToolsetSpecs: options.productToolsets ?? [],
       ...(options.mcpToolRules === undefined ? {} : { extraMcpToolRules: options.mcpToolRules }),
@@ -711,6 +723,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       ...(pages ? { pages } : {}),
       ...(outlookTools ? { outlookTools } : {}),
       ...(pluginCheck ? { pluginCheck } : {}),
+      ...(watchTool ? { watchTool } : {}),
       reportExtensions: options.reportExtensions ?? defaultReportExtensions,
       ...(options.readOperations === undefined ? {} : { readOperations: options.readOperations }),
       ...(options.reportDeclarations === undefined ? {} : { reportDeclarations: options.reportDeclarations }),
@@ -745,29 +758,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       credentialName: `wecom-robot-${productHash}`,
       ...(options.wecomRobot?.source === undefined ? {} : { qrSource: options.wecomRobot.source }),
       onAuth: auth => options.onEvent?.({ event: 'wecomRobot.auth', auth }),
-    }, store => {
-      if (!googleConfig && !microsoftConfig) return {};
-      const renderPdf = (html: string) => renderDrivePdf(effectsTools, html);
-      const common = { secrets, store, shutdownSignal: shutdown.signal, changed };
-      const google = googleConfig && new GoogleConnection({
-        ...common, oauth: new GoogleOAuth(googleConfig),
-        credentialName: `google-oauth-${productHash}`, externalOrigins: googleConfig.externalOrigins,
-        onAuthEvent: auth => options.onEvent?.({ event: 'google.auth', auth }),
-      });
-      const drive = google && googleConfig && new DriveArtifacts({
-        google, store, productName: options.productName, externalOrigins: googleConfig.externalOrigins, renderPdf,
-      });
-      const microsoft = microsoftConfig && new MicrosoftConnection({
-        ...common, oauth: new MicrosoftOAuth(microsoftConfig),
-        credentialName: `microsoft-oauth-${productHash}`, externalOrigins: microsoftConfig.externalOrigins,
-        onAuthEvent: auth => options.onEvent?.({ event: 'microsoft.auth', auth }),
-      });
-      const onedrive = microsoft && microsoftConfig && new OneDriveArtifacts({
-        microsoft, store, externalOrigins: microsoftConfig.externalOrigins, renderPdf, shutdownSignal: shutdown.signal,
-      });
-      const outlook = microsoft && new Outlook(microsoft);
-      return { google, drive, microsoft, onedrive, outlook };
-    });
+    }, connectorsOf(hostStore));
     const status = () => runningHostState(started);
     const bridge = createRemoteBridge({ ...guardRemoteHandlers(domains.handlers), status }, status, shutdown.signal);
     remote = bridge;

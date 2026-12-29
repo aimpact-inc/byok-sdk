@@ -17,7 +17,7 @@ import {
   verifyPairingConfirmation,
 } from '@byok-sdk/wire/direct-channel';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
-import { cardId, personId, threadId, turnId, type CardView } from '@byok-sdk/bot-collaboration/next';
+import { botId, cardId, personId, threadId, turnId, type CardView } from '@byok-sdk/bot-collaboration/next';
 import { DIRECT_OWNER } from '@byok-sdk/bot-collaboration/next/rules';
 import type { Outcome } from '@byok-sdk/host/extensions';
 import { tenantId } from '@byok-sdk/kernel';
@@ -857,10 +857,10 @@ describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
       },
       end: null,
     };
-    expect(cardItem(card, { kind: 'pending', expiresAt: 1000 }, [group], 'b1')).toMatchObject({
+    expect(cardItem(card, { kind: 'pending', expiresAt: 1000 }, [group], botId('b1'))).toMatchObject({
       subject: { kind: 'remote_setup', operation: 'enable', provider: 'tailscale', hostname: 'secret.example.com' }, undoability: 'undoable',
     });
-    expect(cardActivity(card, { kind: 'pending', expiresAt: 1000 }, [group])).toEqual({ subject: 'remote_setup', target: 'tailscale' });
+    expect(cardActivity(card, [group], botId('b1'))).toEqual({ subject: 'remote_setup', target: 'tailscale' });
 
     const sanitized = sanitizePhoneCallResult('board.view', {
       ok: true,

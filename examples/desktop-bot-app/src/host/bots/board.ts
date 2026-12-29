@@ -56,11 +56,11 @@ export interface SeenThread {
 export interface FullPicture extends BoardPicture {
   /** Also the threads that the window does not show. */
   readonly seen: ReadonlyMap<string, SeenThread>;
+  readonly running: ReadonlyMap<AttemptId, RunningTurn>;
 }
 
 /** A picture with what only the board needs of it. */
 interface Look extends FullPicture {
-  readonly running: ReadonlyMap<AttemptId, RunningTurn>;
   /** Everything of it that can change, to find out whether it did. */
   readonly print: string;
 }
