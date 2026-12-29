@@ -75,6 +75,11 @@ export interface Start {
   readonly basis: readonly RowCheck[];
   /** Rows of the caller that are written when the run starts. */
   readonly beside: readonly RowChange[];
+  /**
+   * More rows for the commit that blocks the turn because its budget is used up. `thread` is as it was before. After a
+   * lost race it is asked again, so it reads its rows inside of the call.
+   */
+  readonly exhausted: (thread: Thread) => Promise<readonly RowChange[]>;
 }
 
 /** The content of a run. */
@@ -298,6 +303,7 @@ export class Bots extends Reader {
     if (decision.kind === 'unchanged') return { kind: 'nothing' };
     const starts = rows.decided(decision, at);
     if (!starts) {
+      if (isExhaustedIn(decision, turn)) rows.add(await start.exhausted(thread));
       await this.store.writeRows(tenant, rows.finish(basis));
       return { kind: 'nothing' };
     }
@@ -493,6 +499,14 @@ function ruled(decision: () => Decision): Decision {
 
 function isOf(start: Start, work: TurnRun): boolean {
   return work.thread === start.thread && work.turn === start.turn;
+}
+
+/** The decision about a start blocks this turn instead. It can also stop work, or put the turn back to wait for a slot. */
+function isExhaustedIn({ rows }: Extract<Decision, { readonly kind: 'commit' }>, turn: TurnId): boolean {
+  return rows.some(({ kind, row }) => {
+    const next = kind === 'thread' ? nextTurn(row) : null;
+    return next?.turn === turn && next.block?.kind === 'budget_exhausted';
+  });
 }
 
 function roomOf(full: Full, workers: Slots, device: Slots, { installation, agent }: Submission): string {

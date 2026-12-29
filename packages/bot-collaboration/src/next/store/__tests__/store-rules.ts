@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { botId, cardId, personId, questionId, threadId, turnId } from '../../ids.js';
 import {
   ACTIVE_THREADS_MAX, CARD_MS, DEFAULT_ANSWER_MIN_MS, DEFAULT_LIMITS, DIRECT_OWNER, REPORT_MS, REVIEW_AFTER_MS, WORKERS_PER_BOT,
-  threadStatus, toPrompt, toTitle,
+  type Thread, nextTurn, threadStatus, toPrompt, toTitle,
 } from '../../rules/index.js';
 import type { Intent } from '../index.js';
 import { CARDS, QUESTIONS, ROUTINES, RULES, TURNS } from '../rows.js';
@@ -158,6 +158,36 @@ export function runBotStoreRules(name: string, open: () => Promise<StoreDatabase
         expect(await host.run('n1')).toBeNull();
         expect((await host.turn('n1'))?.source).toEqual({ kind: 'reports', of: ['a1', 'b1'] });
         expect(await host.start('main', 'n1', 9_000)).toEqual({ kind: 'run' });
+      });
+
+      it('writes what a caller has for a turn without a budget with the block of that turn, once, and nothing else', async () => {
+        const [host, other] = await working('exhausted');
+        const row = (key: string, expected: number | null = null): RowChange => ({ area: 'product', key, expected, body: '{}' });
+        const seen: unknown[] = [];
+        const exhausted = async (thread: Thread) => {
+          seen.push(nextTurn(thread)?.block);
+          return [row('blocked', (await host.store.loadRow(host.tenant, 'product', 'blocked'))?.revision ?? null)];
+        };
+        const more = { limits: { ms: 0, tokens: null }, beside: [row('started')], exhausted };
+        const written = [['product', 'started'], ['product', 'blocked'], ['bot.run', 't1']] as const;
+        // It has no slot, and is not blocked.
+        expect(await host.start('work', 't1', 1, { ...more, deviceLimit: 0 })).toMatchObject({ kind: 'waits' });
+        expect((await host.versions(...written)).slice(0, 3)).toEqual([null, null, null]);
+        // Somebody else changes the thread before the commit.
+        host.between.before = () => other.call({ kind: 'rename_thread', thread: threadId('work'), title: toTitle('Other') });
+        expect(await host.start('work', 't1', 2, more)).toEqual({ kind: 'nothing' });
+        expect(nextTurn((await host.thread('work'))!)?.block).toEqual({ kind: 'budget_exhausted' });
+        expect(seen).toEqual([null, null]);
+        expect(await host.start('work', 't1', 3, more)).toEqual({ kind: 'nothing' });
+        expect((await host.versions(...written)).slice(0, 3)).toEqual([null, 1, null]);
+
+        // The owner raises the budget, and there is no slot now. Then the turn waits again.
+        expect(await host.start('work', 't1', 4, { ...more, limits: DEFAULT_LIMITS, deviceLimit: 0 })).toEqual({ kind: 'nothing' });
+        expect(nextTurn((await host.thread('work'))!)?.block).toBeNull();
+        await host.call(stands('suspended'), 5);
+        expect(await host.start('work', 't1', 6, more)).toEqual({ kind: 'nothing' });
+        expect(await queueIn(host, 'work')).toEqual([]);
+        expect((await host.versions(...written)).slice(0, 3)).toEqual([null, 1, null]);
       });
 
       it('never lets the run of a main thread wait for another one', async () => {

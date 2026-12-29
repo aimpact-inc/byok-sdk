@@ -156,6 +156,7 @@ export class Starts {
       wait: BigInt(place.waitMs),
       basis,
       beside: [...message.beside, ...night?.started ?? []],
+      exhausted: async () => [],
     }, plan => ({
       offer: makeOffer(frozen, { plan, earlier: context.earlier, message: message.text(request, plan.kind === 'fresh'), images: turnImages(turn) }, envelope),
       ...(egress ? { messageContext: egress.context } : {}),

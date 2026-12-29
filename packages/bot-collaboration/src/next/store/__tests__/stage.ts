@@ -227,7 +227,7 @@ export class Host implements Listener {
   async start(of: string, turn: string, now = 1, more: Partial<Start> = {}, sees: (plan: Plan) => void = () => {}): Promise<Started> {
     const start: Start = {
       thread: threadId(of), turn: turnId(turn), turnRevision: await this.turnRevision(turn), run: runId(turn), owner: OWNER, setup: SETUP, replaces: null,
-      device: this.device, deviceLimit: 16, limits: DEFAULT_LIMITS, wait: 1_000n, basis: [], beside: [], ...more,
+      device: this.device, deviceLimit: 16, limits: DEFAULT_LIMITS, wait: 1_000n, basis: [], beside: [], exhausted: async () => [], ...more,
     };
     return this.bots.start(this.tenant, start, plan => {
       sees(plan);
