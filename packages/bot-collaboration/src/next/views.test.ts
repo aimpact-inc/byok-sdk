@@ -1,11 +1,11 @@
 /** What an interface reads: the right rows, in their order, only for the owner, and at the same cost after a long past. */
 import { Schedule } from '@byok-sdk/host';
 import { attemptId, tenantId } from '@byok-sdk/kernel';
-import { NEWEST_FIRST, type RunStore } from '@byok-sdk/store';
+import type { RunStore } from '@byok-sdk/store';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type BotId, type Cursor, type Listed, type Page, Routines, UNCLEAR_MS, Views, type Which, botId, threadId, turnId } from './index.js';
+import { DELIVERIES } from './messaging/rows.js';
 import { type ActionKind, type Card, DIRECT_OWNER, type Delivery, type DeliveryState, asksOf, isUnread, toTitle } from './rules/index.js';
-import { canBeReplacedFrom } from './rules/messaging.js';
 import { PROFILES } from './store/index.js';
 import { change } from './store/table.js';
 import { BOT, DRAFT, MAIN, OTHER, OWNER, PROFILE, Stage, TENANT, opens, proposes } from './turns/__tests__/stage.js';
@@ -93,9 +93,7 @@ async function deliver(id: string, createdAt: bigint, state: DeliveryState): Pro
     id, bot: BOT, turn: turnId('t'), createdAt: Number(createdAt), platform: 'chat', content: { kind: 'answer', text: 'hi' }, again: null,
     route: { kind: 'push', id: 'p' }, state, attempts: 1, isReplaced: false,
   };
-  const from = canBeReplacedFrom(delivery);
-  const places = from === null ? [] : [{ index: 'undelivered', group: BOT, at: NEWEST_FIRST - BigInt(from) }];
-  await stage.host.runs.store.writeRows(TENANT, { rows: [{ area: 'bot.delivery', key: id, expected: null, body: JSON.stringify(delivery), places }] });
+  await stage.host.runs.store.writeRows(TENANT, { rows: [change(DELIVERIES, delivery, null)] });
 }
 
 describe('the Bots of a person', () => {
@@ -397,8 +395,9 @@ it('Nobody but the owner sees anything', async () => {
     const { now } = stage;
     const all = views();
     return [
-      () => all.thread(tenant, person, main), () => all.turns(tenant, person, main, 'newest'), () => all.attempt(tenant, person, main), () => all.threads(tenant, person, bot, 'all'),
-      () => all.unclear(tenant, person, bot, now), () => all.undelivered(tenant, person, bot, now), () => all.routines(tenant, person, bot), () => all.observed(tenant, person, bot),
+      () => all.thread(tenant, person, main), () => all.turns(tenant, person, main, 'newest'), () => all.attempt(tenant, person, main),
+      () => all.threads(tenant, person, bot, 'all'), () => all.unclear(tenant, person, bot, now), () => all.undelivered(tenant, person, bot, now),
+      () => all.routines(tenant, person, bot), () => all.observed(tenant, person, bot),
       () => all.locate(tenant, person, { turn }), () => all.locate(tenant, person, { attempt }),
     ];
   };

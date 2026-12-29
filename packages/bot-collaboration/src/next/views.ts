@@ -15,6 +15,7 @@ import type { AttemptId, TenantId } from '@byok-sdk/kernel';
 import { runAttemptId } from '@byok-sdk/kernel/run';
 import { NEWEST_FIRST, type RunStore } from '@byok-sdk/store';
 import type { BotId, PersonId, ThreadId, TurnId } from './ids.js';
+import { DELIVERIES, UNDELIVERED } from './messaging/rows.js';
 import {
   type Bot, type Card, type CardEnd, type Delivery, type Question, type QuestionEnd, type Reactions, type Routine, type Rule, type Status, type Thread,
   type Turn, type TurnEnd, threadStatus,
@@ -126,10 +127,6 @@ export interface Located {
   readonly thread: ThreadId;
   readonly turn: TurnId;
 }
-
-/** Those that the owner can send again, by the time from which he can, the newest first. */
-const UNDELIVERED = 'undelivered';
-const DELIVERIES: Table<Delivery> = { area: 'bot.delivery', key: delivery => delivery.id };
 
 /**
  * Reads what one person can see. `person` is whom the Host has verified, and `now` is in milliseconds since 1970. What
