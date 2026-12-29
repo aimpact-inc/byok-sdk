@@ -17,13 +17,12 @@ import {
   verifyPairingConfirmation,
 } from '@byok-sdk/wire/direct-channel';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
-import { botId, cardId, personId, threadId, turnId, type CardView } from '@byok-sdk/bot-collaboration/next';
+import { cardId, personId, threadId, turnId, type CardView } from '@byok-sdk/bot-collaboration/next';
 import { DIRECT_OWNER } from '@byok-sdk/bot-collaboration/next/rules';
 import type { Outcome } from '@byok-sdk/host/extensions';
 import { tenantId } from '@byok-sdk/kernel';
 import { composeHost, type HostCompositionOptions } from '../compose.ts';
 import { cardActivity, cardItem } from '../conversation/cards.ts';
-import { executionCatalog } from '../conversation/catalog.ts';
 import { offlineFetch } from '../effects/fake-tools.ts';
 import { MOBILE_REMOTE_PAIR_PATH, MOBILE_REMOTE_WS_PATH } from './mobile-listener.ts';
 import { remoteOnboardingFile, remoteTunnelSecretName } from './mobile-custody.ts';
@@ -858,7 +857,7 @@ describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
       },
       end: null,
     };
-    expect(cardItem(card, [group], { bot: botId('b1'), step: { kind: 'pending', expiresAt: 1000 } })).toMatchObject({
+    expect(cardItem(card, { kind: 'pending', expiresAt: 1000 }, [group], 'b1')).toMatchObject({
       subject: { kind: 'remote_setup', operation: 'enable', provider: 'tailscale', hostname: 'secret.example.com' }, undoability: 'undoable',
     });
     expect(cardActivity(card, [group])).toEqual({ subject: 'remote_setup', target: 'tailscale' });
@@ -914,11 +913,7 @@ describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
       }
     }
 
-    // executionCatalog omits REMOTE_SETUP_GUIDANCE unless remoteSetup is opted in.
-    const defaultCat = executionCatalog({ instruction: 'base', models: {} }, 'dev-1', [fakeRuntimeAdapter('claude')], [], []);
-    expect(defaultCat.execution.payload.instruction).not.toContain(REMOTE_SETUP_GUIDANCE);
-    const enabledCat = executionCatalog({ instruction: 'base', models: {} }, 'dev-1', [fakeRuntimeAdapter('claude')], [], [], { remoteSetup: true });
-    expect(enabledCat.execution.payload.instruction).toContain(REMOTE_SETUP_GUIDANCE);
+    expect(group.guidance).toBe(REMOTE_SETUP_GUIDANCE);
 
     // Desktop capabilities.expected.json must keep network permanently denied.
     const capsPath = path.resolve(import.meta.dirname, '../../../nsh-app/capabilities.expected.json');

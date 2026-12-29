@@ -13,16 +13,11 @@ import {
   EXTENSION_CARD_MAX_TARGET, EXTENSION_CARD_MAX_TITLE, EXTENSION_CARD_RISKS, redactLocalFilesystemPaths, REPORT_ID_PATTERN, sanitizeCardDisplayText,
 } from './card-sanitize.ts';
 
-/** What the rows of a card do not say. */
-export interface CardPlace {
-  /** The Bot of the thread. */
-  readonly bot: string;
-  /** Where the open card stands, as `asksOf(thread)` says. `null` for one that ended. */
-  readonly step: Step | null;
-}
-
-/** One card as its thread shows it. The view folds it with its turn. */
-export function cardItem(view: CardView, groups: readonly ActionGroup[], { bot, step }: CardPlace): Omit<CardItem, 'folded'> {
+/**
+ * One card as its thread shows it. The view folds it with its turn. `step` is where the open card stands, as `asksOf(thread)`
+ * says, and `null` for one that ended. `bot` is the Bot of the thread.
+ */
+export function cardItem(view: CardView, step: Step | null, groups: readonly ActionGroup[], bot: string): Omit<CardItem, 'folded'> {
   const { card: { id, proposal }, end } = view;
   const { subject, undoability } = faceOf(view, groups, bot);
   return {

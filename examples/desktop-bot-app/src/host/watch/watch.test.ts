@@ -26,6 +26,7 @@ import {
 } from '../../watch/custody/protocol.ts';
 import { parseCloudflareCustodyRequest, runCloudflareCustody, runCloudflareCustodyCommand } from '../../watch/custody/role.ts';
 import { WATCH_CATALOG } from '../../watch/sources.ts';
+import { BotsStage } from '../../test/bots-stage.test-support.ts';
 import { testCaller } from '../../test/report-store.test-support.ts';
 import { mainThread, type TaskCallers, type WatchPort } from '../bots/contract.ts';
 import { watchBindingFile, watchBindingStore, type ConnectedBinding } from './binding.ts';
@@ -1374,6 +1375,23 @@ describe('WatchService', () => {
     expect(await ask('b', { all: true })).toMatchObject({ body: { ok: false, failure: { error: 'invalid_arguments' } } });
     expect(await ask('forged')).toEqual({ status: 401, body: { error: 'unauthorized' } });
     await watches.close();
+  });
+
+  it('gives a Bot actions that a turn can use', async () => {
+    const { watches } = await connected(fakeK8(), [{ id: WATCH_ID, botId: 'writer', version: 1, config: CONFIG, state: 'active', createdAt: 1 }], { enabledBots: ['writer'] });
+    await scoped().write(credentialEntry(`source:${DATA_SECRET}`), DATA_KEY);
+    await watches.credentialsChanged();
+    const stage = await BotsStage.open(deps => [watches.actions(deps)]);
+    try {
+      const bot = await stage.bot('writer');
+      const work = await stage.thread('work', null, bot);
+      await stage.say(work, 'Tell me when the euro rises');
+      const offer = JSON.stringify((await stage.running(work)).offer);
+      for (const name of [...watches.standingRuleActions(), CLOUDFLARE_PUT_SECRET, WATCH_ID, DATA_SECRET]) expect(offer).toContain(name);
+    } finally {
+      await stage.dispose();
+      await watches.close();
+    }
   });
 
   it('reads the source once for an open card, shows the value, and makes no watch when the source says nothing', async () => {

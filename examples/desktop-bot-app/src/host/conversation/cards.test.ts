@@ -2,17 +2,19 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { botId, cardId, claimId, personId, threadId, turnId, type CardView } from '@byok-sdk/bot-collaboration/next';
-import { type ActionOutcome, type Approval, type CardEnding, DIRECT_OWNER, type Step } from '@byok-sdk/bot-collaboration/next/rules';
+import { type ActionOutcome, type Approval, asksOf, type CardEnding, DIRECT_OWNER, type Step } from '@byok-sdk/bot-collaboration/next/rules';
 import { MCP_SCHEMA_1_1_0, PLUGIN_SCHEMA_1_1_0 } from '@byok-sdk/device';
 import type { Outcome } from '@byok-sdk/host/extensions';
 import { tenantId } from '@byok-sdk/kernel';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import type { ActionGroup, CardFace } from '../bots/contract.ts';
+import { BotsStage } from '../../test/bots-stage.test-support.ts';
+import { type ActionGroup, type CardFace, OWNER } from '../bots/contract.ts';
+import { remoteSetupActions } from '../connect/remote-onboarding.ts';
 import { installPluginActions } from '../plugins/creator.ts';
 import { containsLocalFilesystemPath } from './card-sanitize.ts';
 import type { ExtensionCardSubject, WatchSubject } from './card-types.ts';
 import { cardActivity, cardItem } from './cards.ts';
-import { createBotActions, type CreateBotDeps } from './create-bot.ts';
+import { createBotActions } from './create-bot.ts';
 
 const BOT = botId('writer');
 const THREAD = threadId('thread-1');
@@ -47,7 +49,7 @@ function group(names: readonly string[], face: (draft: never) => CardFace): Acti
 const SECRET = group(['cloudflare_put_secret'], ({ name }: { readonly name: string }) => ({ subject: { kind: 'secret', name }, undoability: 'not-undoable' }));
 
 /** Bots can be made here, and `bots` has the saved ones. */
-function creator(bots: { readonly id: string }[] = [], deps: Partial<CreateBotDeps> = {}) {
+function creator(bots: { readonly id: string }[] = [], deps: Partial<Parameters<typeof createBotActions>[0]> = {}) {
   const group = createBotActions({
     roster: { save: async profile => { bots.push(profile); }, setMode: async () => {} },
     store: { bots: () => bots as never },
@@ -76,8 +78,8 @@ const RESEARCHER = {
 describe('cards', () => {
   it('shows where an open card stands and how a card ended', () => {
     const secret = { name: 'DATA_API_KEY' };
-    const open = (step: Step) => cardItem(view('cloudflare_put_secret', secret), [SECRET], { bot: BOT, step });
-    const ended = (ending: CardEnding) => cardItem(view('cloudflare_put_secret', secret, ending), [SECRET], { bot: BOT, step: null });
+    const open = (step: Step) => cardItem(view('cloudflare_put_secret', secret), step, [SECRET], BOT);
+    const ended = (ending: CardEnding) => cardItem(view('cloudflare_put_secret', secret, ending), null, [SECRET], BOT);
     const lost = { kind: 'unknown', why: 'host_restarted', later: { kind: 'open' } } as const;
 
     expect(open(PENDING)).toMatchObject({ key: 'kc1', id: 'c1', phase: 'pending', expiresAt: 9 });
@@ -109,14 +111,13 @@ describe('cards', () => {
     };
     const watch: CardFace = { subject: { kind: 'watch', action: 'watch_pause', watchId: 'w1', config }, undoability: 'undoable' };
     const groups = [SECRET, group(['watch_pause'], () => watch)];
-    const place = { bot: BOT, step: PENDING };
-    expect(cardItem(view('watch_pause', {}), groups, place)).toMatchObject(watch);
+    expect(cardItem(view('watch_pause', {}), PENDING, groups, BOT)).toMatchObject(watch);
     expect(cardActivity(view('watch_pause', {}), groups)).toEqual({ subject: 'watch', target: 'EUR above 1.2' });
-    expect(cardItem(view('cloudflare_put_secret', { name: 'FX_KEY' }), groups, place)).toMatchObject({ subject: { kind: 'secret', name: 'FX_KEY' }, undoability: 'not-undoable' });
+    expect(cardItem(view('cloudflare_put_secret', { name: 'FX_KEY' }), PENDING, groups, BOT)).toMatchObject({ subject: { kind: 'secret', name: 'FX_KEY' }, undoability: 'not-undoable' });
     expect(cardActivity(view('cloudflare_put_secret', { name: 'FX_KEY' }), groups)).toEqual({ subject: 'secret', target: 'FX_KEY' });
 
     // The watches are not in this build.
-    const unknown = cardItem(view('watch_pause', { text: 'secret draft body' }), [SECRET], place);
+    const unknown = cardItem(view('watch_pause', { text: 'secret draft body' }), PENDING, [SECRET], BOT);
     expect(unknown).toMatchObject({ subject: { kind: 'unknown', action: 'watch_pause' }, undoability: 'unknown' });
     expect(JSON.stringify(unknown)).not.toContain('secret draft body');
     expect(cardActivity(view('watch_pause', {}), [SECRET])).toEqual({ subject: 'unknown', target: 'watch_pause' });
@@ -124,7 +125,7 @@ describe('cards', () => {
 
   it('shows a new Bot with the names of its model, tools and skills', () => {
     const { group } = creator();
-    expect(cardItem(view('create_bot', RESEARCHER), [group], { bot: BOT, step: PENDING })).toMatchObject({
+    expect(cardItem(view('create_bot', RESEARCHER), PENDING, [group], BOT)).toMatchObject({
       phase: 'pending', undoability: 'undoable',
       subject: {
         kind: 'bot', name: 'Researcher', role: 'Reads papers', persona: 'Concise with citations.', autonomy: 'observe',
@@ -142,13 +143,13 @@ describe('cards', () => {
       card: { ...view('create_bot', {}).card, proposal: { kind: 'rule', action: action('create_bot'), target: { kind: 'no_account' }, reason: 'Confirmed create_bot twice' } },
       end: null,
     };
-    expect(cardItem(proposal, [creator().group], { bot: BOT, step: PENDING })).toMatchObject({
+    expect(cardItem(proposal, PENDING, [creator().group], BOT)).toMatchObject({
       phase: 'pending', undoability: 'undoable', subject: { kind: 'rule_proposal', botId: 'writer', action: 'create_bot', reason: 'Confirmed create_bot twice' },
     });
     expect(cardActivity(proposal, [])).toEqual({ subject: 'rule_proposal', target: 'create_bot' });
 
     const byRule = approved({ kind: 'done', result: null }, { by: { kind: 'rule', scope: { kind: 'bot', bot: BOT } }, at: 4 });
-    expect(cardItem(view('cloudflare_put_secret', { name: 'FX_KEY' }, byRule), [SECRET], { bot: BOT, step: null })).toMatchObject({
+    expect(cardItem(view('cloudflare_put_secret', { name: 'FX_KEY' }, byRule), null, [SECRET], BOT)).toMatchObject({
       phase: 'succeeded', confirmedBy: 'rule', confirmedRuleId: '["writer","cloudflare_put_secret",null]',
     });
   });
@@ -162,7 +163,7 @@ describe('cards', () => {
       risk: 'medium', resultSummary: 'Saved r1 rev 2 (r1-rev2-0123456789abcdef.md)',
     };
     const shown = (subject: CardFace['subject'], of: CardView = view(name, draft)) =>
-      cardItem(of, [group([name], () => ({ subject, undoability: 'not-undoable' }))], { bot: BOT, step: of.end === null ? PENDING : null });
+      cardItem(of, of.end === null ? PENDING : null, [group([name], () => ({ subject, undoability: 'not-undoable' }))], BOT);
     expect(shown(good)).toMatchObject({ subject: good, undoability: 'not-undoable' });
 
     const unknown = { subject: { kind: 'unknown', action: name }, undoability: 'unknown' };
@@ -180,7 +181,7 @@ describe('cards', () => {
       { ...good, resultSummary: 'Saved to C:\\Users\\alice\\r1.md' },
     ]) expect(shown(leaky)).toMatchObject(unknown);
     const throwing = group([name], () => { throw new Error('broken'); });
-    expect(cardItem(view(name, draft), [throwing], { bot: BOT, step: PENDING })).toMatchObject(unknown);
+    expect(cardItem(view(name, draft), PENDING, [throwing], BOT)).toMatchObject(unknown);
 
     const failed = shown(good, view(name, draft, approved({ kind: 'failed', error: 'local_save_failed: EACCES opening /Users/alice/private/r1.md' }), 'Save into /Users/alice/private/r1.md'));
     expect(failed).toMatchObject({ summary: 'Save renewal report locally', error: 'local_save_failed: EACCES opening <local-path>' });
@@ -211,7 +212,7 @@ describe('cards', () => {
       agentHomes, changed, askedBy: async () => null,
     });
     const of = (ending?: CardEnding) =>
-      cardItem(view('install_plugin', { folder, digest: 'sha256:a' }, ending), [group], { bot: BOT, step: ending === undefined ? PENDING : null });
+      cardItem(view('install_plugin', { folder, digest: 'sha256:a' }, ending), ending === undefined ? PENDING : null, [group], BOT);
     const facts = { name: 'Demo Tools', version: '0.2.0', skills: ['alpha'], servers: [{ name: 'docs', host: 'mcp.example.com' }] };
 
     of();
@@ -258,5 +259,34 @@ describe('create_bot', () => {
     const half = creator(bots, { roster: { save: async profile => { bots.push(profile); }, setMode: async () => { throw new Error('the Host is busy'); } } });
     await expect(half.run('call-1', draft)).rejects.toThrow();
     expect(await half.find('call-1', draft)).toMatchObject({ kind: 'done' });
+  });
+
+  it('is offered with the other actions of the app, and the Bot that the owner confirmed can work', async () => {
+    const stage: BotsStage = await BotsStage.open(({ roster, askedBy }) => [
+      creator([], { roster, askedBy, store: { bots: () => stage.store.bots() } }).group,
+      installPluginActions({ plugins: {} as never, store: { resources: () => [], loggedTurns: () => [] }, agentHomes: '/agents', changed: () => {}, askedBy }),
+      remoteSetupActions({ onboarding: () => ({}) as never, askedBy }),
+    ]);
+    onTestFinished(() => stage.dispose());
+    await stage.bot('writer');
+    const work = await stage.thread('work');
+    await stage.say(work, 'Make a Bot that reads papers');
+    const offer = JSON.stringify((await stage.running(work)).offer);
+    for (const name of ['create_bot', 'install_plugin', 'remote_setup']) expect(offer).toContain(name);
+
+    const draft = { ...RESEARCHER, tools: ['product-read'], skills: ['deep-research'] };
+    await stage.finish(work, { result: { confirmable_action: [{ action: 'create_bot', summary: 'A Bot for papers', draft }] } });
+    const [ask] = asksOf(await stage.state(work));
+    if (ask?.kind !== 'card') throw new Error('The Bot proposed nothing');
+    const { tenant, turns, views } = stage.host;
+    const card = await turns.bots.card(tenant, ask.card);
+    await stage.host.command({ intent: { kind: 'decide_card', card: ask.card, new: turnId('after'), by: OWNER, shown: card!.digest, verdict: 'approve' } });
+    await stage.advance();
+
+    const made = stage.store.bots().find(bot => bot.name === 'Researcher');
+    expect(made).toMatchObject({ role: 'Reads papers', toolsets: ['product-read'], skills: ['deep-research'] });
+    const { items } = await views.bots(tenant, OWNER, BigInt(stage.now));
+    expect(items.find(({ bot }) => bot.id === made!.id)?.bot).toMatchObject({ mode: 'observe', standing: 'active' });
+    expect(stage.errors).toEqual([]);
   });
 });
