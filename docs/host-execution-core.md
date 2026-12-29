@@ -234,7 +234,7 @@ The Host adds no memory to an instruction: the device carries `MEMORY.md` into a
 
 ## 9. Content
 
-`Runs.clean` removes the request, the result, the texts of messages, steers and approvals, and the hold on blobs of a run that
+`Runs.clean` removes the request, the result, the texts of messages, steers and reasons, and the hold on blobs of a run that
 ended before `keepMs`. `Runs.redact` does the same at once for one run that ended, because a user asked for it. What stays is
 the run with its conclusion without texts and the SHA-256 of the request, so that no late report or repeated submission starts something again.
 

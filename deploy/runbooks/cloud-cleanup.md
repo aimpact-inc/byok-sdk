@@ -11,7 +11,7 @@ The SDK has no timer for a hosted Host. `openEmbeddedHost` has one, every five m
 
 | Call | How often | What it does |
 | --- | --- | --- |
-| `runs.advance(now)` | at `runs.nextWake()` | Ends runs whose time is over and starts the next attempt, in all tenants |
+| `runs.advance(now)` | at `runs.nextWake()` | Ends runs that no device took in time and starts the next attempt, in all tenants |
 | `runs.clean(keepMs, now, { after })` | once a day, until `next` is `null` | Removes the content of the runs that ended at least `keepMs` ago, in all tenants |
 | `runs.prunePreparations(keepMs, now)` | once a day | Removes prepared inputs after their time |
 | `app.finishRevocations()` | at a start and every few minutes | Closes the runs of a revoked device when the revocation stopped half way |

@@ -115,7 +115,7 @@ the first number is 74 calls in total; `App.listPresence` then has nothing to sh
 ## 6. Data retention
 
 - `keepMs` of `Runs.clean` is a choice of the product, at least seven days. After it, the request, the result, and the texts of
-  messages, steers, approvals and reasons are gone, and blobs of the run are let go. The run, its conclusion without texts and
+  messages, steers and reasons are gone, and blobs of the run are let go. The run, its conclusion without texts and
   the SHA-256 of its request stay, so that a late report or a repeated submission starts nothing.
 - `Runs.redact(tenant, run)` does that at once for one run that ended. It refuses a run that is open: cancel it first.
 - The messages for a device are in the table `mailbox` and go with the run, or when the device has them.
