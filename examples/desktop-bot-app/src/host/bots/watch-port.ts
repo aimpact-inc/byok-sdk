@@ -7,7 +7,7 @@ import type { FullPicture } from './board.ts';
 import { type BotsHost, mainThread, type Roster, type TurnLog, type WatchPort } from './contract.ts';
 
 export function watchPort({ host, roster, turnLog, picture }: {
-  readonly host: Pick<BotsHost, 'command'>;
+  readonly host: Pick<BotsHost, 'tenant' | 'turns' | 'now'>;
   readonly roster: Pick<Roster, 'changed'>;
   readonly turnLog: TurnLog;
   /** The newest picture of the board. */
@@ -20,10 +20,11 @@ export function watchPort({ host, roster, turnLog, picture }: {
     async startBotTurn({ botId: bot, key, request }) {
       const thread = mainThread(botId(bot));
       const digest = hash([thread, request]);
-      const reply = await host.command({
+      // No person asks for it, so it is no command of the owner.
+      const reply = await host.turns.bots.execute(host.tenant, {
         request: { key: `watch/${key}`, digest },
         intent: { kind: 'trigger', thread, new: turnId(randomUUID()), request, authority: 'outside', audience: DIRECT_OWNER },
-      });
+      }, host.now());
       if (reply.kind !== 'turn') throw new Error(`A hit of a watch was answered with ${reply.kind}`);
       open.add(reply.turn);
       return reply.turn;
