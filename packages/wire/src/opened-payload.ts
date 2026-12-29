@@ -7,7 +7,7 @@ import { InputImagesSchema, type InputImageBlobRef } from './messages-common.js'
 import { type TaskOfferPlainPayload, TaskOfferPlainPayloadSchema, type TaskOfferSealedPayload } from './messages-task-offer.js';
 import { SEALED_SPLIT_TABLE } from './sealed-split-table.js';
 
-/** The object that a sealed content holds, from `UnopenedContent.open`. */
+/** The object that a sealed content holds, from `Verified.open`. */
 type Opened = { readonly [field: string]: unknown };
 
 export type PlainOfferResult =
