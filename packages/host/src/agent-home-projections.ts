@@ -65,7 +65,7 @@ export function receiptMatchesAgentHomeProjection(
   );
 }
 
-export function statusInputMatchesAgentHomeProjection(
+function statusInputMatchesAgentHomeProjection(
   request: AgentHomeProjectionPayload,
   input: AgentHomeProjectionReceiptInput,
 ): boolean {

@@ -38,8 +38,8 @@ export interface EmbeddedHostOptions extends Omit<AppOptions, Composed> {
   readonly keepMs: bigint;
   /**
    * Puts something around the store of the runs, for example to refuse a commit. The result has to do
-   * everything else as the given one does. Three methods write: `commit`, `writeRows`, which is a
-   * `commit` without runs, and `forgetRun`.
+   * everything else as the given one does. `writeRows` is a `commit` without runs. `forgetRun` and
+   * `dropAcknowledged` write too, and neither of them goes through `commit`.
    */
   readonly store?: (store: RunStore) => RunStore;
   /** Without it, a restart ends every access token, and the devices get new ones. */
