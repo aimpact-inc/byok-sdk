@@ -1,25 +1,23 @@
 import { promises as fsp } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { CardStart } from '@byok-sdk/bot-collaboration';
-import type { Card } from '@byok-sdk/bot-collaboration/host-kit';
-import type { Json } from '@byok-sdk/host';
-import { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion } from '@byok-sdk/host';
-import type { ByokServer } from '@byok-sdk/host/node';
-import { sanitizeCardDisplayText } from '../conversation/card-sanitize.ts';
-import type { CardPhase, PluginInstallSubject } from '../conversation/card-types.ts';
-import { runCardAction } from '../conversation/create-bot.ts';
-import type { CardPort } from '../k8/conversation.ts';
+import type { Card, CardEnd } from '@byok-sdk/bot-collaboration/next/rules';
+import { HostMcpTaskAssertionError } from '@byok-sdk/host';
+import type { Call, Outcome } from '@byok-sdk/host/extensions';
+import type { ActionGroupFactory, TaskCallers } from '../bots/contract.ts';
+import { redactLocalFilesystemPaths, sanitizeCardDisplayText } from '../conversation/card-sanitize.ts';
+import type { PluginInstallSubject } from '../conversation/card-types.ts';
+import { botOfThread, receiptOf } from '../conversation/cards.ts';
 import type { HostStore } from '../store/store.ts';
 import type { BotResource } from '../store/types.ts';
 import { BRAVE } from '../tools/connections.ts';
 import { withinRoot } from '@byok-sdk/device';
 import {
-  checkPluginFolderInputSchema, INSTALL_PLUGIN_ACTION, PLUGIN_CHECK_ROUTE, PLUGIN_CHECK_TOOLSET_AUDIENCE,
+  checkPluginFolderInputSchema, INSTALL_PLUGIN, INSTALL_PLUGIN_ACTION, INSTALL_PLUGIN_GUIDANCE, PLUGIN_CHECK_ROUTE, PLUGIN_CHECK_TOOLSET_AUDIENCE,
   PLUGIN_CHECK_TOOLSET_ID, type InstallPluginDraft, type InstallPluginResult, type PluginCheckOutcome, type PluginCheckValue,
 } from './creator-protocol.ts';
 import { readPluginPackage } from '@byok-sdk/device';
-import type { PluginsService } from './service.ts';
+import type { InstalledPackage, PluginsService } from './service.ts';
 import { stagePluginPackage } from '@byok-sdk/device';
 
 export type PluginCheckHandler = (request: Request) => Promise<Response>;
@@ -61,6 +59,12 @@ export async function resolveBotPluginFolder(rawFolder: string, scope: PluginFol
   return { ok: false, code: 'folder_out_of_scope', message: 'Plugin folder must be inside this Bot run directory or a folder linked to this Bot' };
 }
 
+/** The manifest does not bound these two; the phone drops a card whose text is too long or holds a local path. */
+function namesOf(manifest: { readonly name: string; readonly displayName?: string | undefined; readonly version?: string | undefined }): { readonly name: string; readonly version?: string } {
+  const version = sanitizeCardDisplayText(manifest.version, 64);
+  return { name: sanitizeCardDisplayText(manifest.displayName, 128) ?? manifest.name, ...(version === undefined ? {} : { version }) };
+}
+
 /** Reads a plugin folder at view time for an `install_plugin` card; returns `{ gone: true }` when missing, out of scope, or unreadable. */
 export async function inspectPluginInstallCard(folder: string, scope: PluginFolderScope): Promise<PluginInstallSubject> {
   const scoped = await resolveBotPluginFolder(folder, scope);
@@ -68,23 +72,10 @@ export async function inspectPluginInstallCard(folder: string, scope: PluginFold
   const read = await readPluginPackage(scoped.path);
   if (!read.ok) return { kind: 'plugin_install', gone: true };
   const { manifest, skills, mcpServers } = read.plugin;
-  // The manifest does not bound these two; the phone drops a card whose text is too long or holds a local path.
-  const name = sanitizeCardDisplayText(manifest.displayName, 128) ?? manifest.name;
-  const version = sanitizeCardDisplayText(manifest.version, 64);
   return {
-    kind: 'plugin_install', name, ...(version === undefined ? {} : { version }),
+    kind: 'plugin_install', ...namesOf(manifest),
     skills: skills.map(s => s.id), servers: mcpServers.map(s => ({ name: s.name, host: new URL(s.url).hostname })),
   };
-}
-
-/** An ended card reads no folder: an installed one shows what its run recorded, any other one shows no facts. */
-export async function pluginInstallSubject(card: Card, phase: CardPhase, scope: PluginFolderScope): Promise<PluginInstallSubject> {
-  if (phase === 'succeeded') {
-    const { name, version, skills, servers } = card.result as unknown as InstallPluginResult;
-    return { kind: 'plugin_install', name, ...(version === undefined ? {} : { version }), skills, servers };
-  }
-  if (phase !== 'pending' && phase !== 'starting' && phase !== 'running') return { kind: 'plugin_install', gone: true };
-  return inspectPluginInstallCard((card.action.draft as unknown as InstallPluginDraft).folder, scope);
 }
 
 export function latePluginCheckRoute() {
@@ -98,9 +89,8 @@ export function latePluginCheckRoute() {
 
 /** Handles authenticated `check_plugin_folder` calls by staging into a temp directory and always deleting it. */
 export function createPluginCheckService(options: {
-  readonly server: ByokServer; readonly serverUrl: string; readonly agentHomes: string;
+  readonly callers: Pick<TaskCallers, 'verify'>; readonly agentHomes: string;
   readonly store: Pick<HostStore, 'resources'>; readonly shutdownSignal?: AbortSignal | undefined;
-  readonly callerOf: (taskId: string, agentRef: { readonly agentId: string; readonly profileRevision: string }) => { activeTurn(): { readonly botId: string; readonly source?: string } | undefined };
 }): { readonly check: PluginCheckHandler; close(): Promise<void> } {
   const calls = new Set<Promise<Response>>();
   let closing = false;
@@ -111,20 +101,19 @@ export function createPluginCheckService(options: {
     const envelope = body as { readonly assertion: unknown; readonly arguments: unknown };
     let verified;
     try {
-      verified = await verifyHostMcpTaskAssertion(options.server, {
-        assertion: envelope.assertion, issuer: new URL(options.serverUrl).origin,
-        audience: PLUGIN_CHECK_TOOLSET_AUDIENCE, toolset: PLUGIN_CHECK_TOOLSET_ID, readerDefaultToolset: true,
+      verified = await options.callers.verify({
+        assertion: envelope.assertion, audience: PLUGIN_CHECK_TOOLSET_AUDIENCE, toolset: PLUGIN_CHECK_TOOLSET_ID, readerDefaultToolset: true,
       });
     } catch (error) {
       if (!(error instanceof HostMcpTaskAssertionError)) throw error;
       return error.code === 'task_inactive' || error.code === 'toolset_not_offered' ? inactive() : refused(401, 'unauthorized');
     }
-    const attempt = await options.server.tasks.attempt(verified.taskId);
-    const turn = options.callerOf(verified.taskId, verified.agentRef).activeTurn();
-    if (!attempt || attempt.cancellation !== undefined || (attempt.status !== 'claimed' && attempt.status !== 'running') || !turn || turn.source === 'routine') return inactive();
+    const { caller } = verified;
+    // Nobody asked for the work of a routine, so nobody waits for its plugin.
+    if (caller === null || caller.source === 'event') return inactive();
     const parsed = checkPluginFolderInputSchema.safeParse(envelope.arguments);
     if (!parsed.success) return fail('invalid_arguments', 'check_plugin_folder needs { folder }');
-    const scoped = await resolveBotPluginFolder(parsed.data.folder, { botId: turn.botId, agentHomes: options.agentHomes, resources: options.store.resources(turn.botId) });
+    const scoped = await resolveBotPluginFolder(parsed.data.folder, { botId: caller.bot, agentHomes: options.agentHomes, resources: options.store.resources(caller.bot) });
     if (!scoped.ok) return fail(scoped.code, scoped.message);
     let copyDir: string | undefined;
     try {
@@ -152,27 +141,88 @@ export function createPluginCheckService(options: {
   };
 }
 
-/** Card connector for `install_plugin`: enforces folder scope, verifies digest via `PluginsService.install`, and settles. */
-export function installPluginConnector(
-  deps: { readonly plugins: Pick<PluginsService, 'install'>; readonly store: Pick<HostStore, 'resources'>; readonly agentHomes: string; readonly changed: () => void; readonly closed: () => boolean },
-  port: CardPort,
-): (card: CardStart, signal: AbortSignal) => boolean {
-  return (card, signal) => card.action === INSTALL_PLUGIN_ACTION && runCardAction(port, card, signal, deps, 'Plugin install', async () => {
-    const owner = port.owner(card.id);
-    if (!owner) return { error: 'bot_archived: Bot is archived' };
-    const { folder, digest } = card.draft as unknown as InstallPluginDraft;
-    const scope = { botId: owner.botId, agentHomes: deps.agentHomes, resources: deps.store.resources(owner.botId) };
-    const scoped = await resolveBotPluginFolder(folder, scope);
-    if (!scoped.ok) return { error: `${scoped.code}: ${scoped.message}` };
-    const shown = await inspectPluginInstallCard(scoped.path, scope);
-    if (shown.gone) return { error: 'plugin_gone: Plugin folder cannot be read' };
-    const res = await deps.plugins.install(scoped.path, digest);
-    if (!res.ok) return { error: `${res.code}: ${res.message}` };
-    // The folder may offer more than the install accepted; the card keeps only what is installed.
-    const installed = { skills: new Set(res.plugin.skills.map(s => s.id)), servers: new Set(res.plugin.servers.map(s => s.name)) };
-    const { kind: _kind, gone: _gone, ...shownFacts } = shown;
-    const facts = { ...shownFacts, skills: shown.skills.filter(id => installed.skills.has(id)), servers: shown.servers.filter(s => installed.servers.has(s.name)) };
-    const problems = res.plugin.problems.map(({ component, id, code }) => ({ component, id, code }));
-    return { result: { ...facts, updated: res.updated, problems } satisfies InstallPluginResult as unknown as Json };
-  }, error => `install_plugin_failed: ${(error instanceof Error ? error.message : String(error)).slice(0, 200)}`);
+export interface InstallPluginDeps {
+  readonly plugins: Pick<PluginsService, 'install' | 'installedFrom'>;
+  readonly store: Pick<HostStore, 'resources' | 'loggedTurns'>;
+  readonly agentHomes: string;
+  readonly changed: () => void;
+}
+
+/** A Bot proposes to install the plugin that it built. The digest of the check is what the owner confirms. */
+export const installPluginActions: ActionGroupFactory<InstallPluginDeps> = ({ plugins, store, agentHomes, changed, askedBy }) => {
+  const scopeOf = (botId: string): PluginFolderScope => ({ botId, agentHomes, resources: store.resources(botId) });
+  const notDone = (code: string, message: string): Outcome => ({ kind: 'not_done', why: `${code}: ${redactLocalFilesystemPaths(message)}` });
+  const botOf = botOfThread(store);
+  /** What the folder of an open card had when it was read the last time. */
+  const shown = new Map<string, { readonly subject: PluginInstallSubject; readonly reading: boolean }>();
+
+  /** No install is on its way while this looks, so what is not there does not come any more. */
+  const look = async (digest: string, otherwise: Outcome): Promise<Outcome> => {
+    const installed = await plugins.installedFrom(digest);
+    return installed === undefined ? otherwise : { kind: 'done', receipt: JSON.stringify(resultOf(installed)) };
+  };
+
+  const run = async (call: Call): Promise<Outcome> => {
+    const { folder, digest } = JSON.parse(call.input) as InstallPluginDraft;
+    const asker = await askedBy(call);
+    if (asker === null) return notDone('card_gone', 'The card is not there any more');
+    const scoped = await resolveBotPluginFolder(folder, scopeOf(asker.bot));
+    if (!scoped.ok) return notDone(scoped.code, scoped.message);
+    try {
+      const installed = await plugins.install(scoped.path, digest, call.signal);
+      if (!installed.ok) return notDone(installed.code === 'invalid_package' ? 'plugin_gone' : installed.code, installed.message);
+    } catch (error) {
+      return look(digest, notDone('install_plugin_failed', error instanceof Error ? error.message : String(error)));
+    }
+    return look(digest, notDone('install_plugin_failed', 'The plugin was removed at once'));
+  };
+
+  /** Reads the folder of an open card again in the background, because the Bot or the owner can change it. */
+  const readAgain = ({ id, about }: Card, folder: string): PluginInstallSubject => {
+    const last = shown.get(id) ?? { subject: { kind: 'plugin_install', gone: true }, reading: false };
+    const bot = botOf(about.thread);
+    if (last.reading || bot === null) return last.subject;
+    shown.set(id, { ...last, reading: true });
+    void inspectPluginInstallCard(folder, scopeOf(bot)).catch((): PluginInstallSubject => ({ kind: 'plugin_install', gone: true })).then(subject => {
+      // The card can end meanwhile.
+      if (!shown.has(id)) return;
+      shown.set(id, { subject, reading: false });
+      if (JSON.stringify(subject) !== JSON.stringify(last.subject)) changed();
+    });
+    return last.subject;
+  };
+
+  const subjectOf = (card: Card, draft: string, end: CardEnd | null): PluginInstallSubject => {
+    if (end === null) return readAgain(card, (JSON.parse(draft) as InstallPluginDraft).folder);
+    shown.delete(card.id);
+    const receipt = receiptOf(end);
+    if (receipt === null) return { kind: 'plugin_install', gone: true };
+    const { name, version, skills, servers } = JSON.parse(receipt) as InstallPluginResult;
+    return { kind: 'plugin_install', name, ...(version === undefined ? {} : { version }), skills, servers };
+  };
+
+  return {
+    actions: [{
+      definition: INSTALL_PLUGIN,
+      // Which folders are allowed depends on the Bot, so the run looks at the folder.
+      check: () => null,
+      run,
+      find: ({ input }) => look((JSON.parse(input) as InstallPluginDraft).digest, notDone('install_plugin_failed', 'The plugin was not installed')),
+    }],
+    offer: () => ({ names: [INSTALL_PLUGIN_ACTION], draftChoices: {} }),
+    face: (card, end) => {
+      const { proposal } = card;
+      if (proposal.kind !== 'action' || proposal.action.name !== INSTALL_PLUGIN_ACTION) return null;
+      return { subject: subjectOf(card, proposal.draft, end), undoability: 'not-undoable' };
+    },
+    guidance: INSTALL_PLUGIN_GUIDANCE,
+  };
+};
+
+function resultOf({ name, record, skills }: InstalledPackage): InstallPluginResult {
+  return {
+    ...namesOf({ name, displayName: record.displayName, version: record.version }), skills,
+    servers: record.servers.map(server => ({ name: server.name, host: new URL(server.url).hostname })),
+    problems: record.problems.map(({ component, id, code }) => ({ component, id, code })),
+  };
 }

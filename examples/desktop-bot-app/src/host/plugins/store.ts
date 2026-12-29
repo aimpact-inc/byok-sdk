@@ -24,6 +24,8 @@ const InstalledPluginRecordSchema = z.strictObject({
   description: z.string().optional(),
   directory: z.string().refine(value => path.isAbsolute(value), 'directory must be an absolute path'),
   enabled: z.boolean(),
+  /** Of the installed package. It is missing until the whole install is done. */
+  digest: z.string().min(1).optional(),
   servers: z.array(PluginServerSchema),
   problems: z.array(PluginProblemSchema),
 });
