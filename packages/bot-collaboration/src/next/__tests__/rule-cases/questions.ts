@@ -2,10 +2,8 @@
 import { cardId, questionId, turnId } from '../../ids.js';
 import {
   type ActionKind, type Answers, type Ask, type Decision, type NewAsk, type OnQuestion, type Question, type QuestionEnd, Refused, type Rule,
-  UnfitError, asksOf,
+  UnfitError, asksOf, questionDueAt, toAnswers,
 } from '../../rules/index.js';
-import { toAnswers } from '../../rules/question.js';
-import { questionDueAt } from '../../rules/thread.js';
 import { ask, endOfRun, endedWith, mustAsk, success, theOne, written } from '../support/asked.js';
 import {
   type AskedRow, type Compare, type Comparison, type QuestionRow, type Recorded, type State, type Table, rowOf, rowsOf, words,

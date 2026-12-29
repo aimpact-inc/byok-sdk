@@ -1,10 +1,9 @@
 /** Which turn a message of the owner gets, and until when more messages join it. */
 import { personId, turnId } from '../../ids.js';
 import {
-  type Bot, type Coalesce, DEFAULT_COALESCE, DIRECT_OWNER, type Decision, type Receipt, Refused, type Thread, UnfitError, decideOnce, toCoalesce,
-  turnImages,
+  type Bot, type Coalesce, DEFAULT_COALESCE, DIRECT_OWNER, type Decision, type Receipt, Refused, type Thread, UnfitError, decideOnce,
+  joinableTurn, toCoalesce, turnImages,
 } from '../../rules/index.js';
-import { joinableTurn } from '../../rules/thread.js';
 import { mustAsk, orRefused, refusalWords, theOne, threadWhile, written } from '../support/asked.js';
 import {
   type BatchRow, type Compare, type Comparison, type InputRow, type NotPorted, type Recorded, type State, type Table, type TurnRow, rowOf, rowsOf,
@@ -146,9 +145,10 @@ function sealDue({ args: { now, bots, policy: limits }, before, after }: Recorde
       return SEALED[reason] ?? reason;
     })),
     here: () => words(openBatches(before).map(batch => {
-      const facts = bots[batch.id];
-      const thread = threadWhile(facts?.busy === true, before, batch.threadId);
-      const bot = newBot(facts?.archived ? 'archived' : 'active');
+      // A Bot without facts is gone.
+      const { busy, archived } = bots[batch.id] ?? { busy: true, archived: true };
+      const thread = threadWhile(busy, before, batch.threadId);
+      const bot = newBot(archived ? 'archived' : 'active');
       return joining({ state: before, thread, bot, coalesce: coalesceOf(limits) }, batch, now);
     })),
   };

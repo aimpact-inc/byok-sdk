@@ -129,10 +129,10 @@ const cases = recordedCases().map(recorded => {
   return { line: recorded.line, rule: recorded.rule, compared: compare(recorded) };
 });
 
-/** An error counts as an answer, so that one case does not hide the others. */
-function answerOf(side: () => string): string {
+/** An error of a rule counts as an answer, so that one case does not hide the others. */
+function answerOf(here: () => string): string {
   try {
-    return side();
+    return here();
   } catch (error) {
     return `error: ${error instanceof Error ? error.message : String(error)}`;
   }
@@ -152,7 +152,7 @@ it('has no rule for the cases of the first list, and for no others', () => {
 it.each(Object.keys(COMPARE))('%s answers as recorded, except where the second list says so', rule => {
   const found = cases.flatMap(({ line, rule: other, compared }): Difference[] => {
     if (other !== rule || 'notPorted' in compared) return [];
-    const [recorded, here] = [answerOf(compared.recorded), answerOf(compared.here)];
+    const [recorded, here] = [compared.recorded(), answerOf(compared.here)];
     return recorded === here ? [] : [{ line, recorded, here }];
   });
   expect(found).toEqual(DIFFERENCES[rule]?.cases ?? []);

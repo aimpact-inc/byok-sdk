@@ -220,7 +220,7 @@ export function rowOf<Row>(table: Table<Row> | undefined, id: string): Row {
   return row;
 }
 
-/** Joins the parts of one side. Everything but a string stands as JSON, so `null` and `"null"` differ. */
+/** Joins the parts of one side. A string stands as it is, everything else as JSON, and what is missing as `null`. */
 export function words(...parts: readonly unknown[]): string {
   return parts.map(part => typeof part === 'string' ? part : JSON.stringify(part) ?? 'null').join(' ');
 }

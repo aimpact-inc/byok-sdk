@@ -1,20 +1,19 @@
 /** The place of a new turn, which turn goes first, and how a turn that runs ends. */
 import { runId } from '@byok-sdk/kernel';
-import { cardId, personId, questionId, turnId } from '../../ids.js';
+import { cardId, claimId, questionId, turnId } from '../../ids.js';
 import {
   type CommandOf, DEFAULT_LIMITS, DIRECT_OWNER, type Decision, type Deed, type Outcome, REPORT_MS, Refused, type Thread, type Turn, fullFor,
   queueOf, turnImages,
 } from '../../rules/index.js';
 import { NOTHING_IN_REACH, ask, endOfRun, endedWith, mustAsk, refusalWords, success, theOne, written } from '../support/asked.js';
 import {
-  type Compare, type Comparison, type NotPorted, type Recorded, type State, type Table, type TurnRow, type FailureRow, rowOf, rowsOf, words,
+  type Compare, type Comparison, type FailureRow, type NotPorted, type Recorded, type State, type Table, type TurnRow, rowOf, words,
 } from '../support/recorded.js';
 import {
-  SETUP, askingTurn, cardAsk, deviceSlots, endingOf, messageOf, newBot, plainThread, questionAsk, rootOf, runningTurn, threadOf, withAsks,
+  OWNER, SETUP, askingTurn, cardAsk, deviceSlots, endingOf, messageOf, newBot, plainThread, questionAsk, rootOf, runningTurn, threadOf, withAsks,
   workerSlots,
 } from '../support/rows.js';
 import { aboutOf } from './cards.js';
-import { claimId } from '../../ids.js';
 
 /** Work that somebody outside of the Bot gives: a message, or a schedule. */
 function fromOutside(thread: Thread, id: string, { text, isBackground, images = [] }: {
@@ -23,7 +22,7 @@ function fromOutside(thread: Thread, id: string, { text, isBackground, images = 
   const to = { bot: newBot(), thread, new: turnId(id), audience: DIRECT_OWNER };
   return isBackground
     ? { kind: 'trigger', ...to, request: text, authority: 'owner' }
-    : { kind: 'send', ...to, joinable: null, sender: personId('owner'), message: messageOf({ key: id, request: text, images }, 0), coalesce: null };
+    : { kind: 'send', ...to, joinable: null, sender: OWNER, message: messageOf({ key: id, request: text, images }, 0), coalesce: null };
 }
 
 /** The recording adds every turn by hand. Here a command makes it, another one for each source. */
@@ -96,7 +95,7 @@ function answering(turn: TurnRow, thread: Thread): CommandOf<'question'> {
       },
     },
     new: turnId(turn.id),
-    step: isDefault ? { kind: 'expire' } : { kind: 'answer', by: personId('owner'), answer: 'yes', end: null },
+    step: isDefault ? { kind: 'expire' } : { kind: 'answer', by: OWNER, answer: 'yes', end: null },
   };
 }
 
@@ -128,7 +127,7 @@ function handOn(turn: TurnRow, thread: Thread): Decision {
   const by: Turn = {
     ...askingTurn('by', turn.root),
     ...turn.source === 'forward'
-      ? { source: { kind: 'owner', sender: personId('owner'), messages: [messageOf({ key: 'by', request }, 0)] } } as const
+      ? { source: { kind: 'owner', sender: OWNER, messages: [messageOf({ key: 'by', request }, 0)] } } as const
       : {},
   };
   const next = { thread: to.id, turn: turnId(turn.id) };

@@ -1,16 +1,14 @@
 /** What a turn does by itself: it opens, directs, renames and goes on with threads, forwards and reacts. */
 import { isDeepStrictEqual } from 'node:util';
 import { canonical } from '@byok-sdk/kernel';
-import { botId, threadId, turnId } from '../../ids.js';
+import { botId, questionId, threadId, turnId } from '../../ids.js';
 import {
   type Bot, DEFAULT_LIMITS, DIRECT_OWNER, type Decision, type Deed, type Quote, type Reactions, type Source, type Thread, type Title, type Turn,
-  UnfitError, isOpen,
+  UnfitError, isOpen, toTitle,
 } from '../../rules/index.js';
-import { toTitle } from '../../rules/thread.js';
 import { endOfRun, endedWith, mustAsk, success, theOne, written } from '../support/asked.js';
 import {
-  type Compare, type Comparison, type NotPorted, type PolicyRow, type Recorded, type SaidRow, type State, type Table, type TurnRow, rowOf, rowsOf,
-  words,
+  type Compare, type Comparison, type NotPorted, type PolicyRow, type Recorded, type SaidRow, type State, type Table, type TurnRow, rowsOf, words,
 } from '../support/recorded.js';
 import { OWNER, messageOf, newBot, rootOf, rootWords, runningTurn, threadOf } from '../support/rows.js';
 import { limitsOf } from './budgets.js';
@@ -58,9 +56,10 @@ function deeds(recorded: Recorded<DeedArgs>): Comparison | NotPorted {
     };
   }
   const nameOf = (id: string) => before.threads?.[id] === undefined ? 'new' : id;
-  const shown = (thread: Thread) => words(
-    'thread', nameOf(thread.id), [thread.title], thread.provider, thread.providerReason, thread.replaces, thread.origin.kind === 'bot', isOpen(thread),
-  );
+  const shown = (thread: Thread) => {
+    const { id, title, provider, providerReason, replaces, origin } = thread;
+    return words('thread', nameOf(id), [title], provider, providerReason, replaces, origin.kind === 'bot', isOpen(thread));
+  };
   return {
     recorded: () => {
       // The commit always writes the thread of the turn, and other threads only when they change.
@@ -69,8 +68,8 @@ function deeds(recorded: Recorded<DeedArgs>): Comparison | NotPorted {
         .filter(([id, row]) => nameOf(id) === 'new' || isWritten(id) || !isDeepStrictEqual(before.threads?.[id], row));
       return words(
         notes.map(note => NOT_DONE[note] ?? note),
-        newTurns.map(turn => words(
-          'turn', nameOf(turn.threadId), turn.ordinal, turn.root, turn.authority, args.said ? framedWords(turn, args.said, args.items) : [turn.request],
+        newTurns.map(turn => turnWords(
+          nameOf(turn.threadId), turn, args.said ? framedWords(turn, args.said, args.items) : words([turn.request]),
         )).sort(),
         threads.map(([id]) => shown(threadOf(after, id))).sort(),
         rootWords(rootOf(args.turn.root, after.budget)),
@@ -86,7 +85,7 @@ function deeds(recorded: Recorded<DeedArgs>): Comparison | NotPorted {
       });
       return words(
         became,
-        written(decision, 'turn').map(turn => words('turn', nameOf(turn.thread), turn.ordinal, turn.root, turn.authority, requestWords(turn.source))).sort(),
+        written(decision, 'turn').map(turn => turnWords(nameOf(turn.thread), turn, requestWords(turn.source))).sort(),
         written(decision, 'thread').map(shown).sort(),
         // The cases of `recordThreadTurnReport` are about the news.
         rootWords({ ...theOne(decision, 'root'), reports: null }),
@@ -94,6 +93,10 @@ function deeds(recorded: Recorded<DeedArgs>): Comparison | NotPorted {
       );
     },
   };
+}
+
+function turnWords(thread: string, { ordinal, root, authority }: Pick<TurnRow, 'ordinal' | 'root' | 'authority'> | Turn, request: string): string {
+  return words('turn', thread, ordinal, root, authority, request);
 }
 
 function once<Value>(make: () => Value): () => Value {
@@ -145,7 +148,7 @@ function decideDeeds({ args, before, after }: Recorded<DeedArgs>, given: readonl
 function sourceWithout(source: string): Source {
   switch (source) {
     case 'user': return { kind: 'owner', sender: OWNER, messages: [] };
-    case 'answer': return { kind: 'answer', question: 'q' as Extract<Source, { kind: 'answer' }>['question'] };
+    case 'answer': return { kind: 'answer', question: questionId('q') };
     default: return { kind: 'bot', thread: threadId('t'), turn: turnId('t'), request: '' };
   }
 }
@@ -161,7 +164,8 @@ export function sourceOf({ source, forwardedFrom, messages }: SaidRow): Source {
 
 /** `null` for a deed that is not valid. */
 function deedOf(rule: string, place: number, item: Item, said: readonly SaidRow[]): Deed | null {
-  const { threadId: id = '', title = '', provider = '', reason = '', request = '', text = '', messageRef: message = '', note = null, emoji = '' } = item;
+  const { threadId: id = '', title = '', provider = '', reason = '', request = '', text = '', emoji = '' } = item;
+  const { messageRef: message = '', note = null } = item;
   const turn = turnId(`new ${place}`);
   switch (rule) {
     case 'applyOpenThread': return ifTitle(title, valid => (

@@ -1,6 +1,6 @@
 /** What a thread shows, and what closes, opens, renames and ends it. */
 import { isDeepStrictEqual } from 'node:util';
-import { threadId, turnId } from '../../ids.js';
+import { turnId } from '../../ids.js';
 import {
   type Last, type Live, NOTHING_LIVE, type Need, type Replaced, Refused, type Status, type Thread, UnfitError, closesAt, isOpen, isUnread,
   queueOf, threadStatus, toTitle,
@@ -142,16 +142,17 @@ export function lastWords(last: Last | null, cancelled: readonly string[]): stri
 
 const closedAt = (thread: Thread) => thread.state.kind === 'closed' ? thread.state.at : null;
 
-function close(
-  { args, before, after, result, error }: Recorded<{ thread: string; now: number; routineOpen: boolean; facts: Facts }, { cancel: readonly string[] }>,
-): Comparison {
+interface CloseArgs { readonly thread: string; readonly now: number; readonly routineOpen: boolean; readonly facts: Facts }
+
+function close({ args, before, after, result, error }: Recorded<CloseArgs, { readonly cancel: readonly string[] }>): Comparison {
   const thread = threadOf(before, args.thread, args.facts);
   return {
     recorded: () => {
       if (error !== undefined) return error;
       const isHere = (row: { readonly turnId: string }) => after.turns?.[row.turnId]?.threadId === args.thread;
       const turns = new Set([
-        ...rowsOf(after.turns).filter(turn => turn.conclusion === 'cancelled' && before.turns?.[turn.id]?.conclusion === undefined).map(turn => turn.id),
+        ...rowsOf(after.turns)
+          .filter(({ id, conclusion }) => conclusion === 'cancelled' && before.turns?.[id]?.conclusion === undefined).map(({ id }) => id),
         // An offer that is not on its way yet ends in a later step of the Host.
         ...result.cancel,
         // An open batch has no turn yet and never gets one.
@@ -173,7 +174,7 @@ function close(
       }, args.now);
       if (answer instanceof Refused) return refusalWords(answer.refusal);
       return closeWords(
-        theOne(answer, 'thread'),
+        written(answer, 'thread')[0] ?? thread,
         written(answer, 'turn_end').map(end => end.turn),
         releasedBy(answer),
         written(answer, 'card_end').map(end => words(end.card, endingWords(end.ending))),
@@ -245,7 +246,9 @@ function closeDue({ before, result }: Recorded<unknown, readonly number[]>): Com
   };
 }
 
-function closeIdle({ args, before, result }: Recorded<{ readonly now: number; readonly facts: Facts }, { readonly closed: readonly string[] }>): Comparison {
+function closeIdle(
+  { args, before, result }: Recorded<{ readonly now: number; readonly facts: Facts }, { readonly closed: readonly string[] }>,
+): Comparison {
   return {
     recorded: () => words([...result.closed].sort()),
     here: () => {

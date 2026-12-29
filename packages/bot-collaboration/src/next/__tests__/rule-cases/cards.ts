@@ -184,7 +184,8 @@ function oneCard(stepOf: CardStep): Compare {
         if (answer instanceof Refused && answer.refusal === 'card_not_ready') return cardWords(card);
         const decision = accepted(answer);
         // Only this reply allows the caller to act.
-        if ((step.kind === 'start' && step.offer !== null) !== (decision.reply.kind === 'act')) throw new Error(`the reply is ${decision.reply.kind}`);
+        const mayAct = step.kind === 'start' && step.offer !== null;
+        if (mayAct !== (decision.reply.kind === 'act')) throw new Error(`the reply is ${decision.reply.kind}`);
         return standsAt(asked, decision) ?? cardWords(card);
       },
     };
