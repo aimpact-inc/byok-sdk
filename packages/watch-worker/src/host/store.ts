@@ -512,14 +512,14 @@ export class WatchPluginStore {
   /**
    * Retires pending config writes bound to a disconnected/abandoned Worker binding (or all pending writes when
    * `bindingId` is omitted, e.g. recovering via disconnect from a damaged binding record) and reclassifies any
-   * `'awaiting_write'` hits for those watches (`GK-003`).
+   * `'awaiting_write'` hits for those watches (`GK-003`). The checks of their cards become `cancelled`.
    */
   retirePendingWritesForBinding(bindingId: string | undefined, input: RecordInboxPageInput): number {
     return this.#tx(() => {
       const rows = (bindingId === undefined
-        ? this.#db.prepare('SELECT watch_id FROM watch_pending_writes').all()
-        : this.#db.prepare('SELECT watch_id FROM watch_pending_writes WHERE binding_id = ? OR binding_id IS NULL').all(bindingId)
-      ) as unknown as { watch_id: string }[];
+        ? this.#db.prepare('SELECT watch_id, card_id FROM watch_pending_writes').all()
+        : this.#db.prepare('SELECT watch_id, card_id FROM watch_pending_writes WHERE binding_id = ? OR binding_id IS NULL').all(bindingId)
+      ) as unknown as { watch_id: string; card_id: string | null }[];
       if (rows.length === 0) return 0;
       if (bindingId === undefined) {
         this.#db.prepare('DELETE FROM watch_pending_writes').run();
@@ -527,6 +527,7 @@ export class WatchPluginStore {
         this.#db.prepare('DELETE FROM watch_pending_writes WHERE binding_id = ? OR binding_id IS NULL').run(bindingId);
       }
       for (const row of rows) {
+        if (row.card_id !== null) this.#endCheck(row.card_id, 'cancelled', input.now);
         this.#reclassifyAwaitingHits(row.watch_id, input);
       }
       return rows.length;
@@ -535,7 +536,8 @@ export class WatchPluginStore {
 
   /**
    * Atomically commits a confirmed pending write into `watch_settings`, clears `watch_pending_writes`,
-   * and re-classifies any `'awaiting_write'` hits for `watchId` against the newly committed watch row.
+   * marks the check of its card as `applied`, and re-classifies any `'awaiting_write'` hits for `watchId` against the
+   * newly committed watch row.
    */
   completePendingWrite(watchId: string, input: RecordInboxPageInput): Watch | undefined {
     return this.#tx(() => {
@@ -548,6 +550,7 @@ export class WatchPluginStore {
         state: pw.targetState,
       }, input.now);
       this.#db.prepare('DELETE FROM watch_pending_writes WHERE watch_id = ?').run(watchId);
+      if (pw.cardId !== undefined) this.#endCheck(pw.cardId, 'applied', input.now);
       this.#reclassifyAwaitingHits(watchId, input);
       return watch;
     });
@@ -562,6 +565,10 @@ export class WatchPluginStore {
       this.#db.prepare('DELETE FROM watch_pending_writes WHERE watch_id = ?').run(watchId);
       return this.#reclassifyAwaitingHits(watchId, input);
     });
+  }
+
+  #endCheck(cardId: string, status: Extract<WatchCheckStatus, 'applied' | 'cancelled'>, now: number): void {
+    this.#db.prepare('UPDATE watch_checks SET status = ?, updated_at = ? WHERE card_id = ?').run(status, now, cardId);
   }
 
   #applyWatchWriteRaw(botId: string, write: Pick<WatchCardWrite, 'watchId' | 'version' | 'config' | 'state'>, now: number): Watch | undefined {
