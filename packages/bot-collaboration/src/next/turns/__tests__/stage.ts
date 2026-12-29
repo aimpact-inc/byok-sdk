@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { App, Runs, createHmacTokenSigner, createWebCrypto } from '@byok-sdk/host';
 import { type Action, type Call as ActionCall, Credential, type Outcome, Registry } from '@byok-sdk/host/extensions';
 import { type InstallationId, contentHash, installationId } from '@byok-sdk/kernel';
-import { type RunStore, createMutableClock } from '@byok-sdk/store';
+import { type RowCheck, type RunStore, createMutableClock } from '@byok-sdk/store';
 import { composeFacadeStores, serverTenantId } from '@byok-sdk/store/sqlite';
 import {
   type AgentHomeProjectionCompletionRequest, type AgentHomeProjectionPayload, type AgentMessageServerContext, type Envelope, type InputImageBlobRef,
@@ -62,12 +62,17 @@ export interface Settings {
   message: AgentMessageServerContext | null;
   /** What the product says about a night, by the last turn that an earlier one covered. `null`: it has no opinion. */
   night: ((after: TurnId | null) => Omit<DreamPlacement, 'placed'>) | null;
+  /** Rows that the product reads for a place or a choice, and that have to stay as they are. */
+  readonly basis: Partial<Record<'place' | 'choice', () => Promise<readonly RowCheck[]>>>;
   /** Happens once, at this moment. */
   readonly meanwhile: Partial<Record<Moment, () => Promise<unknown>>>;
 }
 
-/** The product looks for a place, or for the shape of the result after that, or for the account of an action. */
-type Moment = 'place' | 'outcome' | 'account';
+/**
+ * The product looks for a place, for the models of a Bot, or for the shape of the result after that, or for the account of
+ * an action. It has read its {@link Settings.basis} then.
+ */
+type Moment = 'place' | 'choice' | 'outcome' | 'account';
 
 async function reach({ meanwhile }: Settings, moment: Moment): Promise<void> {
   const act = meanwhile[moment];
@@ -80,6 +85,7 @@ class TestProduct implements Product {
 
   async place(): Promise<Placed> {
     const { settings } = this;
+    const basis = await settings.basis.place?.() ?? [];
     await reach(settings, 'place');
     if (settings.isDown) throw new Error('no settings');
     if (settings.nowhere !== null) return { kind: 'nowhere', reason: settings.nowhere, basis: [] };
@@ -98,14 +104,16 @@ class TestProduct implements Product {
       egress: EGRESS,
       limits: DEFAULT_LIMITS,
       waitMs: WAIT_MS,
-      basis: [],
+      basis,
     };
     return { kind: 'at', place };
   }
 
   async choice(): Promise<Choice> {
+    const basis = await this.settings.basis.choice?.() ?? [];
+    await reach(this.settings, 'choice');
     const { models, withheld, replaces } = this.settings;
-    return { models, withheld, replaces, accounts: [{ action: SEND, id: 'a', label: 'Ada\'s mail' }], limits: null, basis: [] };
+    return { models, withheld, replaces, accounts: [{ action: SEND, id: 'a', label: 'Ada\'s mail' }], limits: null, basis };
   }
 
   async outcomeOffer() {
@@ -231,7 +239,7 @@ export class Stage {
   readonly settings: Settings = {
     nowhere: null, isDown: false, deviceLimit: 16, models: [{ id: 'fast', note: null }], withheld: [], replaces: null, account: 'a', skills: null,
     toolsVersion: '1', actions: [SEND], mainTools: false, outcome: null, message: null, night: null,
-    meanwhile: {},
+    basis: {}, meanwhile: {},
   };
   /** What the device does with an introduction. `null` when it never answers. */
   takes: AgentHomeProjectionCompletionRequest['outcome'] | null = 'applied';

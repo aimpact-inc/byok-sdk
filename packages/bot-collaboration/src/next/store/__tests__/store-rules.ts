@@ -343,6 +343,18 @@ export function runBotStoreRules(name: string, open: () => Promise<StoreDatabase
         expect(await start()).toEqual({ kind: 'run' });
       });
 
+      it('misses no home that comes free with a run that was never offered', async () => {
+        const [host, other] = await begin('home-of-a-run-that-expired', send('main', 't1'));
+        await host.submits('first');
+        await host.submits('second');
+        // The next one is late already when it gets the home.
+        const late = 2_000;
+        await host.cancelsRun('first', late);
+        host.between.queueRead = () => other.runs.advance(BigInt(late));
+        expect(await host.start('main', 't1', late)).toEqual({ kind: 'run' });
+        expect((await host.run('second'))?.attempts).toBe(0);
+      });
+
       it('lets main threads use the last slot of a device, and a Bot have a number of workers', async () => {
         const [host, other] = await begin('rooms', send('main', 'm1'));
         const device = installationId('second-device');
@@ -376,12 +388,19 @@ export function runBotStoreRules(name: string, open: () => Promise<StoreDatabase
         await host.call(decides('c1', 'a1', 'approve'), 2);
         expect(await host.start('work', 't2', 10, { deviceLimit: 1 })).toEqual({ kind: 'waits', full: 'device' });
         expect(await host.due()).toEqual([['work', 10 + 60_000]]);
+        // Whoever looks at the card has no say about the place of the turn that waits.
+        await host.bots.postpone(host.tenant, threadId('work'), 10n, 99_000_000n);
+        expect(await host.due()).toEqual([['work', 10 + 60_000]]);
+        const [, room] = host.deviceSlots;
+        expect(await host.store.places(host.tenant, 'bot.thread', 'waits', room, { limit: 9 })).toMatchObject([{ key: 'work' }]);
       });
 
       it('wakes a thread when the device has the introduction of its Bot, or when it took too long', async () => {
         const [host] = await working('introduction');
         const agent = agentId(BOT);
         const given = await host.runs.giveHome(host.tenant, host.device, agent, 'who the Bot is', 1n);
+        // The turn is tried again after something blocked it.
+        await host.call({ kind: 'block', thread: threadId('work'), turn: turnId('t1'), reason: 'no model' });
         await host.bots.waitFor(host.tenant, threadId('work'), given, 100n, 1n);
         expect(await host.due()).toEqual([['work', 100]]);
         expect(await host.found({ kind: 'ready', bot: BOT, lane: 'foreground' })).toEqual(['work']);
@@ -479,7 +498,7 @@ export function runBotStoreRules(name: string, open: () => Promise<StoreDatabase
         expect(await host.call(answer, now + 1)).toEqual({ kind: 'turn', turn: 'a1' });
         expect(await host.bots.questionEnd(host.tenant, questionId('q1'))).toMatchObject({ ending: { kind: 'answered', answer: 'no', by: 'owner' } });
         // The same answer again is no second one.
-        expect(await host.call({ ...answer, new: turnId('a2') }, now + 2)).toMatchObject({ kind: expect.stringMatching(/turn|done/) });
+        expect(await host.call({ ...answer, new: turnId('a2') }, now + 2)).toEqual({ kind: 'done' });
         expect(await host.turn('a2')).toBeNull();
       });
 

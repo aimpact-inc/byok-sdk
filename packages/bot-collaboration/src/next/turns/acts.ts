@@ -67,13 +67,12 @@ export class Acts {
       if (proposal.kind !== 'action' || (await this.#step(tenant, id))?.kind !== 'approved' || isStopped()) return;
       const offered = offeredAction(registry, proposal.action.name);
       const offer = offered && { action: kindOf(offered), runMs: offered.definition.limitMs };
-      const claim = claimId(crypto.randomUUID());
       const now = BigInt(clock.now().getTime());
       const request: Request = {
         key: id, action: proposal.action.name, contract: proposal.action.contract, input: proposal.draft, connection: connectionOf(proposal.target),
       };
       try {
-        const claimed = await bots.claim(tenant, { card: id, new: turnAfter(id), claim, offer }, now);
+        const claimed = await bots.claim(tenant, { card: id, new: turnAfter(id), claim: claimId(crypto.randomUUID()), offer }, now);
         // Without a claim its card has ended.
         if (claimed) await actions.start(tenant, request, { ...claimed, signal: stop });
         return;
@@ -82,10 +81,8 @@ export class Acts {
         // Somebody else was faster.
         if (error instanceof BotError && error.refusal === 'card_not_ready') return;
         if (error instanceof ExtensionError) await bots.postpone(tenant, thread, now, now + PAUSE_MS);
+        // Perhaps it did start, and the store said so too late. The next round sees that.
         if (!(error instanceof StoreConflictError)) throw error;
-        const step = await this.#step(tenant, id);
-        // It did start, and the store said so too late.
-        if (step?.kind === 'acting' && step.claim === claim) return;
       }
     }
     throw new StoreConflictError();

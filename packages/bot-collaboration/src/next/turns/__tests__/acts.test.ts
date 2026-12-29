@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_OUTCOME_OFFER, Turns, turnId } from '../../index.js';
 import { APPROVAL_MS, type Card, DEFAULT_ANSWER_MIN_MS, REPORT_MS, asksOf } from '../../rules/index.js';
 import { refusedWith } from '../../store/__tests__/stage.js';
-import { BOT, DAY_MS, DRAFT, MAIN, OTHER, OWNER, SEND, Stage, TENANT, breaking, proposes } from './stage.js';
+import { BOT, DAY_MS, DRAFT, MAIN, OTHER, OWNER, SEND, Stage, TENANT, breaking, opens, proposes } from './stage.js';
 
 let stage: Stage;
 afterEach(() => stage.dispose());
@@ -177,6 +177,27 @@ describe('an action', () => {
     if (!again) throw new Error('The card is lost');
     await stage.turns.act(again);
     expect(stage.mails.sent).toHaveLength(1);
+  });
+
+  it('without its account takes no place from a message that waits for a full device', async () => {
+    stage = await Stage.open();
+    stage.settings.deviceLimit = 2;
+    await stage.says('go');
+    await stage.completes(await stage.offer(), 'ok', { session: 's1', document: opens('a', 'b') });
+    await stage.completes(await stage.offer(), 'please', { session: 's2', document: proposes('a', DRAFT) });
+    const other = await stage.workerOffer();
+    const card = await stage.card();
+    await stage.decides(card);
+    await stage.says('more', { thread: card.about.thread });
+    const [found] = await stage.advance();
+    if (!found) throw new Error('No card is approved');
+    stage.settings.account = null;
+    await expect(stage.turns.act(found)).rejects.toBeInstanceOf(ExtensionError);
+    expect(await stage.offers()).toEqual([]);
+    await stage.completes(other, 'done', { session: 's3' });
+    await stage.advance();
+    const next = (await stage.reads()).offers.find(({ isCoordinator }) => !isCoordinator);
+    expect(next?.text).toContain('more');
   });
 
   it('that the owner stops before it started never happens', async () => {

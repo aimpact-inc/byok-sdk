@@ -1,5 +1,5 @@
 /** What a turn needs before it runs: a place, the introduction of its Bot, a session and a free slot. */
-import { runId } from '@byok-sdk/kernel';
+import { agentId, runId } from '@byok-sdk/kernel';
 import { afterEach, describe, expect, it } from 'vitest';
 import { botId, threadId, turnId } from '../../index.js';
 import { REPORT_MS, nextTurn, queueOf, toTitle } from '../../rules/index.js';
@@ -73,6 +73,49 @@ describe('a place', () => {
   });
 });
 
+describe('what the product read for its answer', () => {
+  const SETTINGS = { area: 'product', key: 'settings' };
+  const read = async () => (await stage.host.stores.runs.loadRow(TENANT, SETTINGS.area, SETTINGS.key))?.revision ?? null;
+  const saves = async () => stage.host.stores.runs.writeRows(TENANT, { rows: [{ ...SETTINGS, expected: await read(), body: '{}' }] });
+  const opensWork = (provider: string | null) => stage.commands({
+    kind: 'open_thread', bot: BOT, id: threadId('work'), forRoutine: false, title: toTitle('Work'), provider, availability: 'available',
+  });
+
+  /** The product changes its settings once, right after it read them. It gives how often a place was looked for since then. */
+  async function changes(asked: 'place' | 'choice'): Promise<() => number> {
+    stage = await Stage.open();
+    // The device has the introduction then, so nothing else makes the Host ask twice.
+    await stage.says('one');
+    await stage.completes(await stage.offer(), 'answer one');
+    await saves();
+    let tries = 0;
+    const settings = async () => [{ ...SETTINGS, revision: await read() ?? 0 }];
+    stage.settings.basis.choice = settings;
+    stage.settings.basis.place = async () => {
+      tries += 1;
+      return asked === 'place' ? settings() : [];
+    };
+    stage.settings.meanwhile[asked] = saves;
+    return () => tries;
+  }
+
+  it.each(['place', 'choice'] as const)('for a %s is asked for again when it changed before the start', async asked => {
+    const tries = await changes(asked);
+    // Only a thread without a model needs a choice.
+    await opensWork(null);
+    await stage.says('do it', { thread: 'work' });
+    expect((await stage.offer()).text).toContain('do it');
+    expect(tries()).toBe(2);
+  });
+
+  it('about the model of a new thread is asked for again by the next call of the owner', async () => {
+    await changes('choice');
+    await expect(opensWork('fast')).rejects.toMatchObject({ name: 'BotError', code: 'outdated' });
+    expect(await stage.turns.bots.thread(TENANT, threadId('work'))).toBeNull();
+    expect(await opensWork('fast')).toEqual({ kind: 'thread', thread: 'work' });
+  });
+});
+
 describe('a free slot', () => {
   it('wakes the thread that waits for it, also after the product failed', async () => {
     stage = await Stage.open();
@@ -92,6 +135,17 @@ describe('a free slot', () => {
     await stage.completes(await stage.offer(), 'done', { session: 's2' });
     await stage.completes(second, 'done', { session: 's3' });
     expect(await stage.offers()).toEqual([]);
+  });
+
+  it('that only the product knows of is used after `retry`', async () => {
+    stage = await Stage.open();
+    stage.settings.deviceLimit = 2;
+    await stage.says('one');
+    await stage.completes(await stage.offer(), 'ok', { document: opens('a', 'b') });
+    expect(await stage.offers()).toHaveLength(1);
+    stage.settings.deviceLimit = 16;
+    await retry();
+    expect(await stage.offers()).toHaveLength(1);
   });
 
   it('is for a main thread first, and one slot is only for them', async () => {
@@ -163,6 +217,25 @@ describe('a session', () => {
     expect((await stage.offer()).text).toContain('# State of the Host');
   });
 
+  it.each(['place', 'outcome'] as const)('knows nothing from before a context that the owner clears while the product looks for its %s', async moment => {
+    stage = await Stage.open();
+    await stage.says('one');
+    await stage.completes(await stage.offer(), 'answer one', { session: 's1' });
+    await stage.says('two');
+    stage.settings.meanwhile[moment] = () => stage.commands({ kind: 'clear_context', thread: MAIN });
+    const next = await stage.offer();
+    expect(next.session).toBeNull();
+    expect(next.text).not.toContain('answer one');
+  });
+
+  it('that is new and that a device refuses is not lost, so the turn ends', async () => {
+    stage = await Stage.open();
+    const turn = await stage.says('one');
+    await stage.declines(await stage.offer());
+    expect(await stage.offers()).toEqual([]);
+    expect(await stage.ending(turn)).toMatchObject({ kind: 'failed', failure: { kind: 'declined' } });
+  });
+
   it('does not go on after a failure that nobody can explain', async () => {
     stage = await Stage.open();
     await stage.says('one');
@@ -223,6 +296,33 @@ describe('the introduction of a Bot', () => {
     // The old session read the old instructions.
     expect(second.session).toBeNull();
     expect(second.text).toContain('answer one');
+  });
+
+  it('has to be the one of the Bot when the run starts', async () => {
+    stage = await Stage.open();
+    stage.settings.meanwhile.outcome = () => stage.host.runs.giveHome(TENANT, stage.device, agentId(BOT), 'words of somebody else', stage.now);
+    await stage.says('one');
+    const offer = await stage.offer();
+    expect(stage.introduction().text).toContain('Be short.');
+    expect(offer.revision).toBe(stage.introduction().agentRef.profileRevision);
+  });
+
+  it('that a device refuses twice blocks the turn again, and the owner sees why', async () => {
+    stage = await Stage.open();
+    stage.takes = 'stale';
+    await stage.says('one');
+    expect(await stage.offers()).toEqual([]);
+    const refusal = await blockOf();
+    expect(refusal).toMatchObject({ kind: 'no_offer' });
+    await stage.turns.describe(TENANT, OWNER, { ...PROFILE, instructions: 'Be long.' });
+    stage.takes = null;
+    await retry();
+    // It is tried again, so nothing blocks it now.
+    expect(await blockOf()).toBeNull();
+    await stage.offers();
+    await stage.answers('stale');
+    expect(await stage.offers()).toEqual([]);
+    expect(await blockOf()).toEqual(refusal);
   });
 
   it('comes again when the device lost it, but not after every turn', async () => {

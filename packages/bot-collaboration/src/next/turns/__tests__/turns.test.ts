@@ -232,6 +232,19 @@ describe('a message', () => {
   });
 });
 
+it('nobody passes on what the Bot of somebody else heard or said, also not to his own Bot', async () => {
+  stage = await Stage.open();
+  const turn = await stage.says('private');
+  await stage.completes(await stage.offer(), 'secret');
+  const main = threadId('main-2');
+  await stage.turns.create(TENANT, { bot: botId('other'), owner: OTHER, name: 'Bob', instructions: '' }, main, 'Main', stage.now);
+  for (const what of [{ kind: 'reply', turn, text: 'x' }, { kind: 'quote', turn }, { kind: 'message', turn, id: 'm1' }] as const) {
+    const forward = { kind: 'forward', thread: main, new: turnId('forward'), audience: DIRECT_OWNER, note: null, what } as const;
+    await expect(stage.commands(forward, OTHER)).rejects.toMatchObject(NOT_FOUND);
+  }
+  expect(await stage.offers()).toEqual([]);
+});
+
 describe('the profile of a Bot', () => {
   it('keeps its owner, and takes only instructions that a device can have', async () => {
     stage = await Stage.open();

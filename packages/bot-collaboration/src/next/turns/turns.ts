@@ -197,9 +197,12 @@ export class Turns {
     return answersOf(this.runs.store, tenant, thread, limit);
   }
 
-  /** Tries the blocked turns of a Bot again, after its owner changed something for them. */
+  /**
+   * Tries the turns of a Bot again that are blocked or wait, after something changed for them that no row here tells: its
+   * owner allowed something, or the product has another place or more room for them.
+   */
   retry(tenant: TenantId, bot: BotId, now: bigint): Promise<void> {
-    return this.#startAll(tenant, { kind: 'blocked', bot }, now);
+    return this.#startAll(tenant, { kind: 'with_work', bot }, now);
   }
 
   /** The first time at which {@link advance} has something to do. It can lie in the past. */
@@ -343,7 +346,7 @@ export class Turns {
     let after: WakingRow | null = null;
     do {
       const page: Cleaned = await this.bots.clean(this.#keepMs, now, after);
-      for (const { row, error } of page.failed) failed.push({ tenant: row.tenantId, what: `answer to the request ${row.key}`, error });
+      for (const { row, error } of page.failed) failed.push({ tenant: row.tenantId, what: 'an old answer to a request', error });
       after = page.next;
     } while (after !== null);
     this.#cleanAt = now + BigInt(DAY_MS);
@@ -432,7 +435,7 @@ export class Turns {
       const isTaken = room.full === 'device' && await this.#fill(room, 'main', now, failed);
       if (!isTaken) await this.#fill(room, 'all', now, failed);
       const { unblocks } = room;
-      if (unblocks) await attempt(failed, tenant, `blocked turns of ${unblocks}`, () => this.retry(tenant, unblocks, now));
+      if (unblocks) await attempt(failed, tenant, `blocked turns of ${unblocks}`, () => this.#startAll(tenant, { kind: 'blocked', bot: unblocks }, now));
       // A thread that waits has nothing else that wakes it, so the room stays after an error.
       if (failed.length === before) await this.bots.used(room);
     }
@@ -475,9 +478,8 @@ export class Turns {
     const live = { ...NOTHING_LIVE, quota: { kind: 'available' } } as const;
     const close = closesAt(thread, live);
     if (close !== null && close <= at && !await this.#tryTell(tenant, { kind: 'close_idle_thread', thread: id, live }, now)) again.push(at + LATER_MS);
-    const waits = nextTurn(thread)?.block === null ? await this.#starts.start(tenant, id, now) : 'nothing';
-    // A thread that waits is due again by itself, and would lose its place.
-    if (again.length > 0 && waits === 'nothing') await this.bots.postpone(tenant, id, now, BigInt(Math.min(...again)));
+    if (nextTurn(thread)?.block === null) await this.#starts.start(tenant, id, now);
+    if (again.length > 0) await this.bots.postpone(tenant, id, now, BigInt(Math.min(...again)));
   }
 }
 

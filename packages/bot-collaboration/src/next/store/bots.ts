@@ -3,7 +3,8 @@ import { type InstallationId, type RunId, type Submission, type TenantId, runQue
 import { DEFAULT_RUN_RETRY } from '@byok-sdk/kernel/run';
 import type { Added, GivenHome, Join, Runs, Work } from '@byok-sdk/host';
 import {
-  JoinRefusedError, NEWEST_FIRST, type RowChange, type RowCheck, RunIdReusedError, type RunStore, StoreConflictError, type WakingRow,
+  JoinRefusedError, NEWEST_FIRST, type RowChange, type RowCheck, RunIdReusedError, type RunStore, StoreConflictError, type Versioned,
+  type WakingRow,
 } from '@byok-sdk/store';
 import { type BotId, type CardId, type PersonId, type QuestionId, type ThreadId, type TurnId, threadId } from '../ids.js';
 import {
@@ -11,6 +12,7 @@ import {
   type QuestionEnd, type Reactions, Refused, type Replaced, type Reply, type Root, type Rule, type Scope, type Setup, type Slots, type Thread,
   type Turn, type TurnEnd, decide, decideOnce, isMain, nextTurn, slotsKey,
 } from '../rules/index.js';
+import { unblockNext } from '../rules/thread.js';
 import { BotError, toBotError } from './error.js';
 import { type Act, type Intent, claimOf, commandOf } from './intent.js';
 import { untoldNews } from './news.js';
@@ -336,17 +338,20 @@ export class Bots extends Reader {
 
   /**
    * Looks at a thread again at `until`, because what is due cannot happen now: its Bot is stopped and takes no answer,
-   * or the facts of this moment keep it open. Times after `now` stay as they are, and so does a turn that can start. The
-   * next change of the thread makes all of them count again.
+   * or the facts of this moment keep it open. Times after `now` stay as they are. The next change of the thread makes
+   * all of them count again.
+   *
+   * Nothing changes while a turn can start or waits for room. The thread is due for that by itself, and here it would lose
+   * its place among those that wait.
    *
    * @throws {BotError} `not_found`.
    * @internal
    */
-  postpone(tenant: TenantId, thread: ThreadId, now: bigint, until: bigint): Promise<void> {
-    return this.#wakeLater(tenant, THREADS, thread, it => {
-      const later = deadlines(it).map(at => at <= Number(now) ? Number(until) : at);
-      return earliest([...later, ...readySince(it)]);
-    });
+  async postpone(tenant: TenantId, id: ThreadId, now: bigint, until: bigint): Promise<void> {
+    const thread = await load(this.store, tenant, THREADS, id);
+    if (!thread) throw new BotError('not_found');
+    if (readySince(thread.value).length > 0) return;
+    await this.#wakeAt(tenant, THREADS, thread, earliest(deadlines(thread.value).map(at => at <= Number(now) ? Number(until) : at)));
   }
 
   /**
@@ -366,8 +371,10 @@ export class Bots extends Reader {
    * @throws {BotError} `not_found`.
    * @internal
    */
-  postponeReports(tenant: TenantId, root: TurnId, until: bigint): Promise<void> {
-    return this.#wakeLater(tenant, ROOTS, root, ({ reports }) => reports ? Number(until) : null);
+  async postponeReports(tenant: TenantId, id: TurnId, until: bigint): Promise<void> {
+    const root = await load(this.store, tenant, ROOTS, id);
+    if (!root) throw new BotError('not_found');
+    await this.#wakeAt(tenant, ROOTS, root, root.value.reports ? Number(until) : null);
   }
 
   /**
@@ -430,7 +437,7 @@ export class Bots extends Reader {
 
   /**
    * Notes that a {@link start} of the waiting threads was tried, up to one that still waits for this. What came free
-   * since then is not forgotten.
+   * since then is not forgotten. Never call it after a start that threw: nothing else wakes that thread.
    *
    * @internal
    */
@@ -439,7 +446,8 @@ export class Bots extends Reader {
   }
 
   /**
-   * Lets the next turn of a thread wait until a device has the introduction of its Bot, and at most until `until`.
+   * Lets the next turn of a thread wait until a device has the introduction of its Bot, and at most until `until`. What
+   * blocked the turn is over, because it is tried again.
    *
    * @throws {BotError} `outdated` when the device answered in the meantime.
    * @internal
@@ -451,7 +459,7 @@ export class Bots extends Reader {
       const next = nextTurn(thread);
       if (!next) throw new BotError({ refusal: 'nothing_to_start' });
       if (!await isUnchanged(this.store, tenant, [check])) throw new BotError('outdated');
-      rows.wait(thread, roomOfIntroduction(home.installation, home.agent), next.since, Number(until), Number(now));
+      rows.wait(unblockNext(thread), roomOfIntroduction(home.installation, home.agent), next.since, Number(until), Number(now));
       await this.store.writeRows(tenant, rows.finish([check]));
     });
   }
@@ -471,12 +479,9 @@ export class Bots extends Reader {
     return this.store.wakingRows(area, until, { limit, ...(after ? { after } : {}) });
   }
 
-  async #wakeLater<T>(tenant: TenantId, table: Table<T>, key: string, wake: (row: T) => number | null): Promise<void> {
-    const row = await load(this.store, tenant, table, key);
-    if (!row) throw new BotError('not_found');
-    const at = wake(row.value);
+  async #wakeAt<T>(tenant: TenantId, table: Table<T>, { value, revision }: Versioned<T>, at: number | null): Promise<void> {
     // After a lost race the row changed, which decides anew when it is due.
-    await write(this.store, tenant, { rows: [{ ...change(table, row.value, row.revision), wake: at === null ? null : BigInt(at) }] });
+    await write(this.store, tenant, { rows: [{ ...change(table, value, revision), wake: at === null ? null : BigInt(at) }] });
   }
 }
 

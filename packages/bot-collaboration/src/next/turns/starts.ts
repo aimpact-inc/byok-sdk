@@ -10,7 +10,7 @@ import type { ThreadId } from '../ids.js';
 import { SEND, blockedMessage } from '../messaging/out.js';
 import { type Full, type Queued, type Thread, type Turn, isDream, isMain, nextTurn, turnImages } from '../rules/index.js';
 import { BotError, type Bots, type Profile } from '../store/index.js';
-import { TURNS } from '../store/rows.js';
+import { THREADS, TURNS } from '../store/rows.js';
 import { change, load } from '../store/table.js';
 import { type Context, contextOf, requestIn, stateOf } from './context.js';
 import { offeredAction } from './ear.js';
@@ -65,23 +65,27 @@ export class Starts {
       try {
         return await this.#tryStart(tenant, id, now);
       } catch (error) {
-        if (!(error instanceof BotError)) throw error;
-        // Somebody else changed the thread. What is left to do is still due.
-        if (error.refusal === 'thread_busy' || error.refusal === 'nothing_to_start') return 'nothing';
-        if (error.code !== 'outdated' || tries === MAX_OUTDATED) throw error;
+        // Somebody else changed something, and the next try sees that. When it goes on, a run that is no turn has the lane
+        // of the thread, and then the caller has to hear of it.
+        const isOutdated = error instanceof BotError
+          && (error.code === 'outdated' || error.refusal === 'thread_busy' || error.refusal === 'nothing_to_start');
+        if (!isOutdated || tries === MAX_OUTDATED) throw error;
       }
     }
   }
 
   async #tryStart(tenant: TenantId, id: ThreadId, now: bigint): Promise<Waits> {
     const { store } = this.#bots;
-    const thread = await this.#bots.thread(tenant, id);
-    if (!thread) throw new BotError('not_found');
+    const found = await load(store, tenant, THREADS, id);
+    if (!found) throw new BotError('not_found');
+    const thread = found.value;
     const queued = nextTurn(thread);
     if (!queued) return 'nothing';
     const turn = await load(store, tenant, TURNS, queued.turn);
     if (!turn) throw new BotError('not_found');
-    const next: Next = { tenant, thread, queued, turn: turn.value, turnRevision: turn.revision, now, basis: [] };
+    // The owner can clear the context while the product looks for a place, and then nothing from before it may be told.
+    const basis = [{ area: THREADS.area, key: id, revision: found.revision }];
+    const next: Next = { tenant, thread, queued, turn: turn.value, turnRevision: turn.revision, now, basis };
     let night: Night | null = null;
     try {
       const request = await requestIn(store, tenant, next.turn);

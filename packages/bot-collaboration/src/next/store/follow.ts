@@ -175,8 +175,8 @@ function carriedOut(rows: Rows, command: CommandOf<'end'>, now: number): Decisio
  * decides when it submits one.
  */
 async function holdSlot(rows: Rows, run: Run): Promise<void> {
-  // It was never offered, so it held nothing.
-  if (run.attempts === 0) return;
+  // It has no room yet. One that ends without an offer can still have had the home, so its end is told like any other.
+  if (run.attempts === 0 && !conclusionOf(run)) return;
   const { id, installation } = run.submission;
   // The end of a turn can have changed the same row.
   const slots = await rows.slots({ kind: 'device', device: installation });
