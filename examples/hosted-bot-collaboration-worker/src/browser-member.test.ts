@@ -85,7 +85,8 @@ async function fixture() {
       sender: device.keys.signer, category: 'task-output',
       binding: { tenantId: tenant, family: 'task.complete', direction: 'daemon-to-server', identity: { taskId: task }, deviceId,
         agentRef: { agentId: 'agent-browser', profileRevision: 'revision-browser' }, categories: ['task-input', 'task-output'], notAfter: null },
-      plaintext: { summary: JSON.stringify({ text }), document: { text } }, maxContentLength: 2 * 1024 * 1024 });
+      // Only a content over 256 KiB travels by reference.
+      plaintext: { summary: ref ? 'x'.repeat(256 * 1024) : JSON.stringify({ text }), document: { text } }, maxContentLength: 2 * 1024 * 1024 });
     key.scopeKey.wipe();
     const blobId = `blob-${task}`;
     objects.set(taskKey(tenant, blobId), sealed.ciphertext);

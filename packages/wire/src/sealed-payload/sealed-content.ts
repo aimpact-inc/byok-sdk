@@ -432,37 +432,37 @@ export type SealedContent =
   | { readonly kind: 'inline'; readonly fields: SealedPayload & { readonly ciphertext: string } }
   | { readonly kind: 'blob'; readonly upload: PendingUpload };
 
-let pendingUpload: (header: SealedContentHeaderV2, ciphertext: Uint8Array, contentHash: string) => PendingUpload;
+let pendingUpload: (header: SealedContentHeaderV2, ciphertext: Uint8Array, reference: { readonly contentHash: string; readonly size: number }) => PendingUpload;
 
 /** A sealed content whose ciphertext has no blob yet. Only {@link Sealer.seal} makes one. */
 export class PendingUpload {
   /** The bytes to upload: the padded frame followed by the 16-byte tag. */
   readonly ciphertext: Uint8Array;
   readonly #header: SealedContentHeaderV2;
-  readonly #contentHash: string;
+  /** Taken at the seal: an upload can detach the buffer of the ciphertext. */
+  readonly #reference: { readonly contentHash: string; readonly size: number };
 
-  private constructor(header: SealedContentHeaderV2, ciphertext: Uint8Array, contentHash: string) {
+  private constructor(header: SealedContentHeaderV2, ciphertext: Uint8Array, reference: { readonly contentHash: string; readonly size: number }) {
     this.ciphertext = ciphertext;
     this.#header = header;
-    this.#contentHash = contentHash;
+    this.#reference = reference;
   }
 
   static {
-    pendingUpload = (header, ciphertext, contentHash) => new PendingUpload(header, ciphertext, contentHash);
+    pendingUpload = (header, ciphertext, reference) => new PendingUpload(header, ciphertext, reference);
   }
 
   /** Names the blob that holds {@link PendingUpload.ciphertext}. The hash and the size are the ones of the sealed bytes. */
   finish(blob: { readonly blobId: string; readonly contentType: string }): SealedPayload & { readonly ciphertextRef: object } {
     return {
       ...this.#header,
-      ciphertextRef: {
-        blobId: blob.blobId,
-        contentHash: this.#contentHash,
-        size: this.ciphertext.byteLength,
-        contentType: blob.contentType,
-      },
+      ciphertextRef: { ...this.#reference, blobId: blob.blobId, contentType: blob.contentType },
     };
   }
+}
+
+async function contentHashOf(bytes: Uint8Array): Promise<string> {
+  return `sha256:${hex(await sha256(bytes))}`;
 }
 
 /** Seals and signs the contents of one category of one write. */
@@ -487,7 +487,7 @@ export class Sealer {
     if (header.paddedLength <= SEALED_INLINE_MAX_PADDED_LENGTH) {
       return { kind: 'inline', fields: { ...header, ciphertext: encodeBase64Url(ciphertext) } };
     }
-    return { kind: 'blob', upload: pendingUpload(header, ciphertext, `sha256:${hex(await sha256(ciphertext))}`) };
+    return { kind: 'blob', upload: pendingUpload(header, ciphertext, { contentHash: await contentHashOf(ciphertext), size: ciphertext.byteLength }) };
   }
 }
 
@@ -573,8 +573,9 @@ export function failure(reason: SealedContentOpenFailure): { readonly ok: false;
 }
 
 /** Whether the member with this signing key is the header's sender and signed the content. Never throws. */
-async function isSignedBy(signingPublicJwk: P256PublicJwk, header: SealedContentHeaderV2, aad: Uint8Array, ciphertext: Uint8Array): Promise<boolean> {
+async function isSignedBy(sender: { readonly signingPublicJwk: P256PublicJwk }, header: SealedContentHeaderV2, aad: Uint8Array, ciphertext: Uint8Array): Promise<boolean> {
   try {
+    const { signingPublicJwk } = sender;
     return (await deriveMemberId(signingPublicJwk)) === header.sender
       && await ecdsaVerify(signingPublicJwk, header.sig, await signingInput(header, aad, ciphertext));
   } catch {
@@ -610,7 +611,8 @@ export class Opener {
    * In order: the parts of this opener (`sealing_policy_mismatch`); the shape
    * of the fields (`sealed_open_failed`); a category that the task seals, and
    * the scope of the task at its epoch or later (`sealing_policy_mismatch`);
-   * the ciphertext and the signature (`sealed_open_failed`).
+   * the ciphertext, whose hash and size a reference must name, and the
+   * signature (`sealed_open_failed`).
    */
   async verify(fields: unknown, sender: { readonly signingPublicJwk: P256PublicJwk }, downloaded?: Uint8Array): Promise<SealedContentVerifyResult> {
     const parts = safeParseTotal(OpenerPartsSchema, this.#parts);
@@ -622,21 +624,34 @@ export class Opener {
     if (!binding.categories.includes(header.category) || header.scope.id !== scopeId || header.scope.epoch < minEpoch) {
       return failure('sealing_policy_mismatch');
     }
-    const ciphertext = ciphertextOf(inline, ciphertextRef, downloaded);
+    const ciphertext = await ciphertextOf(header.paddedLength, inline, ciphertextRef, downloaded);
     const aad = aadBytes(header, binding);
-    if (ciphertext === undefined || !(await isSignedBy(sender.signingPublicJwk, header, aad, ciphertext))) {
+    if (ciphertext === undefined || !(await isSignedBy(sender, header, aad, ciphertext))) {
       return failure('sealed_open_failed');
     }
+    // The caller reads the header of a verified content, so it stays the one that was signed.
+    Object.freeze(header.scope);
+    Object.freeze(header.chainHead);
+    Object.freeze(header);
     return { ok: true, verified: verifiedContent({ header, binding, aad, ciphertext }) };
   }
 }
 
-/** The ciphertext when it is in exactly the place that the fields name. */
-function ciphertextOf(inline: string | undefined, reference: object | undefined, downloaded: Uint8Array | undefined): Uint8Array | undefined {
-  if (inline === undefined) return reference === undefined ? undefined : downloaded;
-  if (reference !== undefined || downloaded !== undefined) return undefined;
+/** The ciphertext when it is in the one place that its length allows, as a copy that the caller cannot change. */
+async function ciphertextOf(
+  paddedLength: number,
+  inline: string | undefined,
+  reference: Readonly<Record<string, unknown>> | undefined,
+  downloaded: Uint8Array | undefined,
+): Promise<Uint8Array | undefined> {
   try {
-    return decodeBase64Url(inline, 'ciphertext');
+    if (paddedLength <= SEALED_INLINE_MAX_PADDED_LENGTH) {
+      return inline === undefined || reference !== undefined || downloaded !== undefined ? undefined : decodeBase64Url(inline, 'ciphertext');
+    }
+    if (inline !== undefined || reference === undefined || downloaded === undefined) return undefined;
+    // `from` copies a byte array and gives nothing for a raw buffer, where the constructor would share it.
+    const ciphertext = Uint8Array.from(downloaded);
+    return ciphertext.byteLength === reference.size && (await contentHashOf(ciphertext)) === reference.contentHash ? ciphertext : undefined;
   } catch {
     return undefined;
   }
