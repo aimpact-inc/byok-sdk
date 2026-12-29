@@ -14,8 +14,8 @@ import {
 import { generateEd25519KeyPair } from '@byok-sdk/wire/crypto';
 import { expect } from 'vitest';
 import {
-  type Answer, type Approved, type Call, type Choice, type DreamPlacement, Ear, type Intent, type Model, type OutcomeOffer, type Place, type Placed, type Product, type Profile,
-  type TurnId, Turns, botId, personId, threadId, turnId,
+  type Answer, type Approved, type Call, type Choice, type DreamPlacement, Ear, type Intent, type Model, type OutcomeOffer, type Place,
+  type Placed, type Product, type Profile, type TurnId, Turns, botId, personId, threadId, turnId,
 } from '../../index.js';
 import { type Card, DEFAULT_LIMITS, type Replaced, type Reply, type Thread, asksOf } from '../../rules/index.js';
 
@@ -226,7 +226,7 @@ export const proposes = (account: string, draft: string) => ({
 });
 
 export class Stage {
-  readonly clock: ReturnType<typeof createMutableClock>;
+  readonly clock: ReturnType<typeof createMutableClock> = createMutableClock(new Date());
   readonly mails = new Mails();
   readonly settings: Settings = {
     nowhere: null, isDown: false, deviceLimit: 16, models: [{ id: 'fast', note: null }], withheld: [], replaces: null, account: 'a', skills: null,
@@ -247,14 +247,12 @@ export class Stage {
   /** The last delivery that the device read. */
   #cursor = 0;
 
-  private constructor(start: Date) {
-    this.clock = createMutableClock(start);
-  }
-
   /** The device cannot do what `without` names. It is `at` now. */
-  static async open({ without = [], at = new Date() }: { readonly without?: readonly string[]; readonly at?: Date } = {}): Promise<Stage> {
-    const stage = new Stage(at);
+  static async open({ without = [], at }: { readonly without?: readonly string[]; readonly at?: Date } = {}): Promise<Stage> {
+    const stage = new Stage();
     await stage.#pair();
+    // The store of the pairing codes has the time of the machine.
+    if (at) stage.clock.set(at);
     await stage.connects({ without });
     await stage.restart();
     // A repetition changes nothing.
