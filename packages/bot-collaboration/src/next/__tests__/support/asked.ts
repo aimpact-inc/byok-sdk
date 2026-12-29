@@ -11,12 +11,12 @@ export function ask(command: Command, now: number): Decision | Refused {
   return orRefused(() => decide(command, now));
 }
 
-/** Every other error is a mistake of a rule or of the comparison, so it stays one. */
+/** Every other error is a mistake of a rule or of the comparison, so it stays one. So does `wrong_row`: a case has rows that fit. */
 export function orRefused<Answer>(answer: () => Answer): Answer | Refused {
   try {
     return answer();
   } catch (error) {
-    if (error instanceof Refused) return error;
+    if (error instanceof Refused && error.refusal !== 'wrong_row') return error;
     throw error;
   }
 }

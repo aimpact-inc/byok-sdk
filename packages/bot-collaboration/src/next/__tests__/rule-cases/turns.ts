@@ -1,4 +1,5 @@
 /** The place of a new turn, which turn goes first, and how a turn that runs ends. */
+import { isDeepStrictEqual } from 'node:util';
 import { runId } from '@byok-sdk/kernel';
 import { cardId, claimId, questionId, turnId } from '../../ids.js';
 import {
@@ -176,7 +177,10 @@ function sync({ args: { turn: id, active, now, facts }, before, after }: Recorde
         ), now)
         : mustAsk(startOf(threadOf(before, turn.threadId), id, active, root), now);
       const end = written(decision, 'turn_end').find(each => each.turn === id);
-      return end ? words(end.ending, end.at) : 'the turn goes on';
+      if (!end) return 'the turn goes on';
+      // The status of the thread comes from this one, so it has to say the same.
+      if (isOver && !isDeepStrictEqual(theOne(decision, 'thread').last?.ending, end.ending)) throw new Error('the thread has another ending');
+      return words(end.ending, end.at);
     },
   };
 }
