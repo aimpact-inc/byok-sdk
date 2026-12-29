@@ -16,3 +16,7 @@ export type {
 export { Ear, Turns } from './turns/index.js';
 export type { FailedRoutine, NewRoutine, RoutineChange } from './routine.js';
 export { Routines } from './routine.js';
+export type {
+  BotView, CardView, Cursor, Known, Listed, Located, Page, PageOf, QuestionView, RoutineView, ThreadView, TurnView, Which,
+} from './views.js';
+export { PAGE_MAX, UNCLEAR_MS, Views, WORDS_MAX } from './views.js';
