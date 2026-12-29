@@ -140,7 +140,15 @@ describe('a night', () => {
     await stage.completes(second, 'text', { document: { unknown: true } });
     expect(await record()).toMatchObject({ at: FIRST + DAY_MS, outcome: 'failed', report: null });
     await sleepsAt(FIRST + 2 * DAY_MS);
-    expect(readBy(await stage.offer())).toEqual(['one', 'two']);
+    const good = await stage.offer();
+    expect(readBy(good)).toEqual(['one', 'two']);
+    await stage.completes(good, 'ok');
+    // One that fails after a good one does not start the history again.
+    await works('three');
+    await sleepsAt(FIRST + 3 * DAY_MS);
+    await stage.fails(await stage.offer(), 'out of memory', { class: 'runtime_exited' });
+    await sleepsAt(FIRST + 4 * DAY_MS);
+    expect(readBy(await stage.offer())).toEqual(['three']);
   });
 
   it('runs where and as long as the product says, which hears what is covered', async () => {
@@ -224,9 +232,10 @@ describe('a message of the owner', () => {
     await sleepsAt(FIRST);
     const night = await stage.offer();
     await stage.says('wake up', { id: 'two' });
-    await stage.stops(night);
+    // It does not wait for the device, which answers later like this for a run that it never took.
     const morning = await stage.offer();
     expect(morning.text).toContain('wake up');
+    await stage.declines(night);
     expect(await record()).toMatchObject({ outcome: 'cancelled', reason: null, template: 'fast', report: null });
     await stage.completes(morning, 'good morning');
     // Not again on this date.
