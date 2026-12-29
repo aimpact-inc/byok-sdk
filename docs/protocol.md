@@ -1679,9 +1679,8 @@ offer must seal `task-input`.
 - A template sealed before the scope's `scope-policy` raised its categories
   names fewer categories than the policy. The device refuses it until the
   member renews it.
-- The Host comparison projection keeps `routineRef` and the template's
-  `contentMac`. So another `routineRef` or another template under the same
-  task id fails with `coordination_input_invalid`.
+- Another `routineRef` or another template under the same run id is another
+  submission, and the Host refuses it with `RunIdReusedError`.
 - Release rule: the first release whose daemon advertises
   `sealed-content-v2` must include `routineRef` and the daemon template check
   (#654 E3d-3). A daemon without the check would open a template under the
@@ -1724,16 +1723,17 @@ its content. `Runs.clean` and `Runs.redact` let go of it, and orphan GC deletes 
 unless another run holds it. A repeated report holds nothing new, and neither does a message
 that arrives after the end of its attempt.
 
-**Host comparison of a sealed retry.** The Host compares two sealed
-submissions of one identity by their comparison projection: the plaintext
+**Host comparison of a sealed retry.** A sender seals once and retries
+with the same bytes. For an offer the Host takes nothing else: the identity is the run id, and a
+submission that is not the same as the stored one, also the same content sealed again, is
+refused with `RunIdReusedError`. A submission that failed stored nothing, so its content can be sealed again.
+A sealed `task.steer` has the attempt and the `steerId` as its identity, and the Host compares two of them
+by their comparison projection: the plaintext
 fields, plus `v`, `suite`, `category`, `scope`, `paddedLength` and
 `contentMac` of `sealed`. The salt, the nonce, the signature, the ciphertext, the
 `ciphertextRef`, `chainHead` and `sender` do not count. An equal projection
 is a duplicate, and the first ciphertext stays. A different projection
-is refused: an offer with `RunIdReusedError`, a steer with `SteerReusedError`. For an offer, the
-identity is the run id. For a sealed `task.steer`, it is the attempt and the `steerId`, and the row of
-the steer stays with the run. A sender still seals once and retries
-with the same bytes. The projection keeps a retry safe when it did not.
+is refused with `SteerReusedError`. The row of the steer stays with the run.
 The device also keeps the `steerId`s it has opened for each active
 task, and drops a steer whose `steerId` it has seen (decision 12a).
 

@@ -191,9 +191,10 @@ export const failOf = (taskId: string, more: Partial<PayloadOf<'task.fail'>> = {
 /** The time of a harness, as the methods of `Runs` take it. */
 export const nowOf = ({ clock }: Pick<AppHarness, 'clock'>): bigint => BigInt(clock.now().getTime());
 
-/** Like {@link submitRun}, and the device has started the work. */
+/** Like {@link submitRun}, and the device got the work and has started it. */
 export async function runningRun(harness: AppHarness, device: PairedDevice, run: string, work: Partial<Work> = {}): Promise<AttemptId> {
   const task = attemptId(await submitRun(harness, device, run, work));
+  await polled(harness, device);
   const claim = claimOf(device, task);
   const agentRef = work.offer?.agentRef ?? TEST_AGENT_REF;
   const outcomes = await say(harness, device, { ...claim, payload: { ...claim.payload, agentRef } } as Envelope, startedOf(task));

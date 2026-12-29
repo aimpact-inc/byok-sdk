@@ -75,6 +75,7 @@ export function messageCases(stage: Stage): void {
 
   async function running(device: Device, run: string, more?: Parameters<Stage['submit']>[2]) {
     await submit(device, run, more);
+    await device.poll(stage.host);
     const attempt = attemptId(`${run}.1`);
     expect(await device.say(stage.host, claim(device, attempt), started(attempt))).toEqual(['accepted', 'accepted']);
     return attempt;
@@ -84,6 +85,7 @@ export function messageCases(stage: Stage): void {
     const device = await pair(tenantId('app-approval'));
     const { tenant } = device;
     await submit(device, 'ask');
+    await device.poll(stage.host);
     const attempt = attemptId('ask.1');
     expect(await device.say(stage.host, question(attempt, 'first'), resolved(attempt, 'first', 'approve', at())))
       .toEqual(['rejected: not_permitted', 'rejected: not_permitted']);
@@ -129,6 +131,7 @@ export function messageCases(stage: Stage): void {
     expect(await code(stage.host.runs.steer(tenant, attempt, text, now()))).toBe('task_not_running');
     await device.say(stage.host, claim(device, attempt), started(attempt));
     await submit(device, 'steer-none', { home: { access: 'reader', lane: lane('none') } });
+    await device.poll(stage.host);
     const incapable = claim(device, 'steer-none.1') as Extract<Envelope, { type: 'task.claim' }>;
     await device.say(stage.host, { ...incapable, payload: { ...incapable.payload, capabilities: { steer: false } } }, started('steer-none.1'));
     expect(await code(stage.host.runs.steer(tenant, attemptId('steer-none.1'), text, now()))).toBe('steer_unsupported_runtime');

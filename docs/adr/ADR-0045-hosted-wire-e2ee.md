@@ -534,6 +534,8 @@ MAC 只依赖 scope、epoch、类别、消息族、身份和明文，与 salt �
 
 ### 9.2 比较规则
 
+> **修订**（[#3611](https://github.com/aimpact-inc/byok-sdk/issues/3611)）：只有 steer 还用比较投影。offer 与 byok-rust 一致，比较整个请求：同一 run id 下，重新封装的相同内容也返回 `RunIdReusedError`，所以发送方只封装一次，重试时发送同一份字节。§13.2 里幂等的那一条同样以此为准。
+
 - Host 比较「比较投影」：payload 的明文字段，加上 `sealed` 的 `v`、`suite`、`category`、`scope`、`paddedLength` 和 `contentMac`。salt、nonce、`sig`、密文、`ciphertextRef` 和 `sender` 不参与比较。
 - 投影相同时按重复处理，保留第一份密文。Host 用 receipt 里的第一份密文物化 mailbox 行，所以 `readTaskOffer` 和设备收到同一份字节。
 - 投影不同时，同一 taskId 返回 `coordination_input_invalid`，错误代码不变。其他位置沿用各自现有的冲突代码。

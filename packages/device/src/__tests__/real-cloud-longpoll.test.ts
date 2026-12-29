@@ -57,7 +57,6 @@ describe('a full task lifecycle over long-poll only, against a real Host of many
     const { run, attempt } = await submitAgentRun(cloud, { deviceId: record.deviceId, instruction: 'do it over long-poll' });
     expect((await cloud.runs.offer(cloud.tenant, attempt))?.session).toEqual({ mode: 'fresh' });
     expect((await cloud.runs.get(cloud.tenant, run))?.submission.installation).toBe(record.deviceId);
-    expect(await cloud.runs.store.lastSeq(cloud.tenant, installationId(record.deviceId))).toBe(1);
 
     // Claim: proves the offer was received over GET /byok/events and the
     // daemon's reply reached cloud over POST /byok/messages — there is no

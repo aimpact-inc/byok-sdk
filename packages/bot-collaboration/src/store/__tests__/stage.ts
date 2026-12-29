@@ -354,7 +354,7 @@ export class Host implements Listener {
   /** The versions of these rows, and the last message to the device. */
   async versions(...rows: readonly (readonly [area: string, key: string])[]): Promise<readonly (number | null)[]> {
     const all = await this.store.loadRows(this.tenant, rows.map(([area, key]) => ({ area, key })));
-    return [...rows.map(([area, key]) => all.get(`${area}\0${key}`)?.revision ?? null), await this.store.lastSeq(this.tenant, this.device)];
+    return [...rows.map(([area, key]) => all.get(`${area}\0${key}`)?.revision ?? null), (await this.store.deliveries(this.tenant, this.device, 0, 1_000)).at(-1)?.seq ?? 0];
   }
 
   /** The database has the rows of all tests. */

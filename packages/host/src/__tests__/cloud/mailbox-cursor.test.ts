@@ -1,4 +1,4 @@
-import { runId } from '@byok-sdk/kernel';
+import { agentId, installationId, runId } from '@byok-sdk/kernel';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   type AppHarness, type PairedDevice, TENANT_A, createAppHarness, decodeEventsPage, grant, nowOf, offerPayload, submitRun,
@@ -35,6 +35,7 @@ describe('GET /byok/events', () => {
   });
 
   it('reads ahead without an acknowledgement', async () => {
+    expect(await seqs()).toEqual({ cursor: 2, seqs: [1, 2] });
     expect(await seqs('?cursor=0&afterSeq=2')).toEqual({ cursor: 4, seqs: [3, 4] });
     expect(await seqs('?cursor=0&afterSeq=4')).toEqual({ cursor: 4, seqs: [] });
     expect(await seqs('?cursor=0')).toEqual({ cursor: 2, seqs: [1, 2] });
@@ -48,6 +49,19 @@ describe('GET /byok/events', () => {
     expect(await poll(`?cursor=${Number.MAX_SAFE_INTEGER}`)).toEqual({ status: 409, body: { error: 'cursor exceeds delivered watermark' } });
     expect(await seqs('?cursor=')).toEqual({ cursor: 2, seqs: [1, 2] });
   });
+
+  it('loses no message to a cursor above what the device got, although the message is there', async () => {
+    const other = await harness.pairDevice(TENANT_A);
+    await grant(harness, other, 'agent-home-projection');
+    await harness.runs.giveHome(TENANT_A, installationId(other.deviceId), agentId('agent-one'), 'the first text', nowOf(harness));
+    const ask = (query: string) => harness.json(`/byok/events${query}`, { headers: other.authorization });
+    expect(await ask('?cursor=1')).toEqual({ status: 409, body: { error: 'cursor exceeds delivered watermark' } });
+    expect(await ask('?cursor=0&afterSeq=1')).toEqual({ status: 409, body: { error: 'read offset exceeds delivered watermark' } });
+    const page = await ask('?cursor=0');
+    expect(page.body).toMatchObject({ cursor: 1, events: [{ type: 'agent.home.projection', payload: { projection: expect.anything() } }] });
+    expect(await ask('?cursor=0')).toEqual(page);
+    expect(await ask('?cursor=1')).toMatchObject({ status: 200, body: { cursor: 1, events: [] } });
+  });
 });
 
 describe('a held poll', () => {
@@ -60,6 +74,7 @@ describe('a held poll', () => {
 
   it('ends with a cancellation', async () => {
     await setup({ longPollHoldMs: 5_000, rereadMs: 5_000 }, 1);
+    await poll();
     const from = performance.now();
     const held = poll('?cursor=1');
     await harness.runs.cancel(TENANT_A, runId('work-0'), 'stop', nowOf(harness));

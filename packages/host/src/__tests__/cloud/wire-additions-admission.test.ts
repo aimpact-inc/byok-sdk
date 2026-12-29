@@ -8,7 +8,7 @@ import { ExecutionTargetSchema, type HarnessInfo, type MessageType, type TaskOff
 import { isServerToDaemonType } from '@byok-sdk/wire/internal';
 import { describe, expect, it, vi } from 'vitest';
 import { WIRE_ADDITIONS } from '../../../../wire/src/wire-additions.js';
-import { type AppHarness, type PairedDevice, TENANT_A, TEST_AGENT_REF, claimOf, createAppHarness, grantAgentHome, offerPayload, say, submitRun } from './support/harness';
+import { type AppHarness, type PairedDevice, TENANT_A, TEST_AGENT_REF, claimOf, createAppHarness, grantAgentHome, offerPayload, polled, say, submitRun } from './support/harness';
 import { SEALING } from './support/sealed';
 
 type Payload = Record<string, unknown>;
@@ -37,6 +37,7 @@ const SEND: Partial<Record<MessageType, Send>> = {
     await has([...tested, ...requiredReceiverCapabilities('task.offer', offer)]);
     await commitBlobs(harness, offer);
     const task = await submitRun(harness, device, 'steer-target', { offer });
+    await polled(harness, device);
     const claim = claimOf(device, task);
     expect(await say(
       harness, device,

@@ -1160,7 +1160,8 @@ export interface RunStore extends ExtensionRowStore {
     nextWake(): Promise<bigint | null>;
     openRun(tenant: TenantId, installation: InstallationId): Promise<RunId | null>;
     deliveries(tenant: TenantId, installation: InstallationId, after: number, limit: number): Promise<readonly Delivery[]>;
-    lastSeq(tenant: TenantId, installation: InstallationId): Promise<number>;
+    delivered(tenant: TenantId, installation: InstallationId): Promise<number>;
+    markDelivered(tenant: TenantId, installation: InstallationId, upTo: number): Promise<void>;
     dropAcknowledged(tenant: TenantId, installation: InstallationId, upTo: number): Promise<void>;
     listen(tenant: TenantId, installation: InstallationId): Promise<News>;
     listenTenant(tenant: TenantId): Promise<News>;
@@ -1880,7 +1881,8 @@ export declare class PostgresRunStore extends PostgresExtensionRowStore implemen
     commit(tenant: TenantId, commit: Commit): Promise<void>;
     writeRows(...[tenant, { checks, rows }]: Parameters<RunStore['writeRows']>): Promise<void>;
     deliveries(tenant: TenantId, installation: InstallationId, after: number, limit: number): Promise<readonly Delivery[]>;
-    lastSeq(tenant: TenantId, installation: InstallationId): Promise<number>;
+    delivered(tenant: TenantId, installation: InstallationId): Promise<number>;
+    markDelivered(tenant: TenantId, installation: InstallationId, upTo: number): Promise<void>;
     dropAcknowledged(tenant: TenantId, installation: InstallationId, upTo: number): Promise<void>;
     listen(tenant: TenantId, installation: InstallationId): Promise<News>;
     listenTenant(tenant: TenantId): Promise<News>;
@@ -1965,7 +1967,8 @@ export declare class SqliteRunStore extends SqliteExtensionRowStore implements R
     commit(tenant: TenantId, commit: Commit): Promise<void>;
     writeRows(...[tenant, { checks, rows }]: Parameters<RunStore['writeRows']>): Promise<void>;
     deliveries(tenant: TenantId, installation: InstallationId, after: number, limit: number): Promise<readonly Delivery[]>;
-    lastSeq(tenant: TenantId, installation: InstallationId): Promise<number>;
+    delivered(tenant: TenantId, installation: InstallationId): Promise<number>;
+    markDelivered(tenant: TenantId, installation: InstallationId, upTo: number): Promise<void>;
     dropAcknowledged(tenant: TenantId, installation: InstallationId, upTo: number): Promise<void>;
     listen(tenant: TenantId, installation: InstallationId): Promise<News>;
     listenTenant(tenant: TenantId): Promise<News>;
@@ -1987,7 +1990,12 @@ export declare class PostgresStoreEpochUnsupportedError extends Error {
     readonly code: "POSTGRES_STORE_EPOCH_UNSUPPORTED";
     readonly requiredEpoch: number;
     readonly foundEpoch?: number;
-    constructor(foundEpoch: number | undefined);
+    readonly requiredGeneration: number;
+    readonly foundGeneration?: number;
+    constructor(found: {
+        readonly epoch?: number;
+        readonly generation?: number;
+    });
 }
 // ==== @byok-sdk/store dist/tenant-erasure.d.ts ====
 import { type TenantId } from '@byok-sdk/kernel';

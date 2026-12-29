@@ -37,9 +37,9 @@ export interface EmbeddedHostOptions extends Omit<
   /** How long the content of an ended run stays, at least seven days. After that, only the outcome is left. */
   readonly keepMs: bigint;
   /**
-   * Puts something around the store of the runs, for example to refuse writes. Four methods write: `commit`,
-   * `writeRows`, `forgetRun` and `dropAcknowledged`. Each has to refuse for itself, because the given store
-   * calls its own methods. Drafts and board items are not in this store.
+   * Puts something around the store of the runs, for example to refuse writes. Five methods write: `commit`,
+   * `writeRows`, `forgetRun`, `markDelivered` and `dropAcknowledged`. Each has to refuse for itself, because the
+   * given store calls its own methods. Drafts and board items are not in this store.
    */
   readonly store?: (store: RunStore) => RunStore;
   /** Without it, a restart ends every access token, and the devices get new ones. */

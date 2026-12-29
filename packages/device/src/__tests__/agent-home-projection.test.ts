@@ -60,7 +60,8 @@ const readHome = async ({ host }: RealServerHandle, deviceId: string) =>
 
 /** The projection is the only message that the device ever had, and no run is open. */
 async function expectOnlyMessage({ host }: RealServerHandle, deviceId: string): Promise<void> {
-  expect(await host.runs.store.lastSeq(host.tenant, installationId(deviceId))).toBe(1);
+  expect(await host.runs.store.delivered(host.tenant, installationId(deviceId))).toBe(1);
+  expect(await host.runs.store.deliveries(host.tenant, installationId(deviceId), 1, 1)).toEqual([]);
   expect(await host.runs.store.openRun(host.tenant, installationId(deviceId))).toBeNull();
 }
 

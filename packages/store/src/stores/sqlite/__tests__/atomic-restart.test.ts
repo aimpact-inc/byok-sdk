@@ -107,7 +107,7 @@ describeSqlite('SQLite embedded atomicity and restart', () => {
     try {
       expect(await recovered.runs.loadRun(TENANT, run)).toBeNull();
       expect(await recovered.runs.loadRequest(TENANT, run)).toBeNull();
-      expect(await recovered.runs.lastSeq(TENANT, device)).toBe(0);
+      expect(await recovered.runs.deliveries(TENANT, device, 0, 10)).toEqual([]);
       expect((await recovered.core.objects.get(TENANT, hash))?.refCount).toBe(0);
       expect(await submit(recovered)).toBe('committed');
       expect((await recovered.core.objects.get(TENANT, hash))?.refCount).toBe(1);

@@ -175,8 +175,8 @@ try {
       `  assert.deepEqual([...second.alreadyApplied], expected, 'second run must recognise every migration');\n` +
       `  const verified = await verifyMigrations(emptyPool, directory);\n` +
       `  assert.deepEqual(verified.map((row) => row.version), expected, 'verifyMigrations must accept the migrated schema');\n` +
-      `  const epoch = await emptyPool.query('SELECT epoch FROM byok_wire_epoch WHERE singleton');\n` +
-      `  assert.deepEqual(epoch.rows, [{ epoch: 9 }], 'empty installs must start on wire v9');\n` +
+      `  const epoch = await emptyPool.query('SELECT epoch, generation FROM byok_wire_epoch WHERE singleton');\n` +
+      `  assert.deepEqual(epoch.rows, [{ epoch: 9, generation: 1 }], 'empty installs must start on wire v9 with this schema');\n` +
       `  const runTables = await emptyPool.query("SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_name IN ('runs', 'requests', 'queues', 'mailbox', 'streams', 'extension_rows', 'extension_places') ORDER BY table_name");\n` +
       `  assert.deepEqual(runTables.rows.map((r) => r.table_name), ['extension_places', 'extension_rows', 'mailbox', 'queues', 'requests', 'runs', 'streams'], 'the tables of the runs and of the extensions must exist');\n` +
       `  const replay = new PostgresDeviceAssertionReplayAuthority(emptyPool);\n` +

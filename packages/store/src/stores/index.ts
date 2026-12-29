@@ -94,9 +94,9 @@ export interface PostgresCloudStoreOptions {
 /**
  * Composes the stores over one pool.
  *
- * Async because it first checks the store's wire epoch: unless the database
- * was created for this build's `PROTOCOL_VERSION` (`byok_wire_epoch`, written
- * by the migration that opens the epoch) it rejects with
+ * Async because it first checks for which build the database was created: unless
+ * `byok_wire_epoch`, written by the migration, has this build's
+ * `PROTOCOL_VERSION` and its generation of the schema, it rejects with
  * {@link PostgresStoreEpochUnsupportedError} and returns no stores. The check
  * is read-only, and there is no synchronous variant that skips it.
  */

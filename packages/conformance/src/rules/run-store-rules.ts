@@ -500,7 +500,9 @@ export function runRunStoreConformance(
       expect(await told(tenant, installation)).toEqual([
         { type: 'offer', attempt: 'atomic-run-1.1', agent: submission.agent },
       ]);
-      expect(await handle.store.lastSeq(tenant, installation)).toBe(1);
+      // It used up no number either.
+      await tellExtensionRow(handle.store, tenant, installation, { area: 'homes', key: 'next', expected: null, body: '{}' }, { version: 'v1' });
+      expect((await handle.store.deliveries(tenant, installation, 0, 100)).map(({ seq }) => seq)).toEqual([1, 2]);
 
       // 4. Absence RowCheck (`revision: null`) fails closed once a row exists.
       await writeExtensionRows(handle.store, tenant, [], [
@@ -549,7 +551,6 @@ export function runRunStoreConformance(
       const row = (key: string) => ({ area: 'homes', key, expected: null, body: '{}' });
       const all = async () => (await handle.store.deliveries(tenant, installation, 0, 100));
 
-      expect(await handle.store.lastSeq(tenant, installation)).toBe(0);
       await tellExtensionRow(handle.store, tenant, installation, row('first'), { version: 'v1' });
       await submitRunStep(handle.store, tenant, submission, 'request', 100n);
       await tellExtensionRow(handle.store, tenant, installation, row('of-run'), { version: 'v2', attempt });
@@ -572,7 +573,30 @@ export function runRunStoreConformance(
       await reportRunStep(handle.store, tenant, attempt, { type: 'settle', by: installation, executor: null, report: { kind: 'cancelled' } }, 300n);
       expect(await forgetRunStep(handle.store, tenant, submission.id, 604_800_000n, 604_800_300n)).toBe(true);
       expect(await all()).toEqual(messages.slice(3));
-      expect(await handle.store.lastSeq(tenant, installation)).toBe(5);
+      await handle.store.dropAcknowledged(tenant, installation, 5);
+      expect(await all()).toEqual([]);
+      await tellExtensionRow(handle.store, tenant, installation, row('new'), { version: 'v4' });
+      expect(await all()).toEqual([{ seq: 6, mail: { kind: 'row', area: 'homes', key: 'new', version: 'v4' } }]);
+    });
+
+    it('knows up to which message an installation was given its messages, and never goes back', async () => {
+      const tenant = tenantId('run-delivered');
+      const installation = installationId('installation-delivered');
+      const delivered = (store = handle.store) => store.delivered(tenant, installation);
+      await register(tenant, installation);
+      expect(await delivered()).toBe(0);
+      for (const key of ['one', 'two', 'three']) {
+        await tellExtensionRow(handle.store, tenant, installation, { area: 'homes', key, expected: null, body: '{}' }, { version: 'v1' });
+      }
+      // That there is a message says nothing about who got it.
+      expect(await delivered()).toBe(0);
+      await Promise.all([2, 1].map((upTo) => handle.store.markDelivered(tenant, installation, upTo)));
+      expect(await delivered()).toBe(2);
+      await handle.store.markDelivered(tenant, installation, 1);
+      expect(await delivered()).toBe(2);
+      expect(await handle.store.delivered(tenant, installationId('installation-other'))).toBe(0);
+      await tellExtensionRow(handle.store, tenant, installation, { area: 'homes', key: 'four', expected: null, body: '{}' }, { version: 'v1' });
+      expect(await delivered()).toBe(2);
     });
 
     it('refuses new work for an installation that is not registered', async () => {
@@ -586,7 +610,7 @@ export function runRunStoreConformance(
         tellExtensionRow(handle.store, tenant, installation, { area: 'homes', key: 'h', expected: null, body: '{}' }, { version: 'v1' }),
       ).rejects.toBeInstanceOf(StoreNotRegisteredError);
       expect(await handle.store.loadRow(tenant, 'homes', 'h')).toBeNull();
-      expect(await handle.store.lastSeq(tenant, installation)).toBe(0);
+      expect(await handle.store.deliveries(tenant, installation, 0, 100)).toEqual([]);
     });
 
     it('holds an object from the commit that names it until the run is forgotten', async () => {
@@ -608,7 +632,7 @@ export function runRunStoreConformance(
       await handle.objects.commit(tenant, { hash, observedByteSize: 3n });
       await expect(submit('held-early', 4n)).rejects.toBeInstanceOf(ObjectNotHereError);
       expect(await handle.store.loadRun(tenant, runId('held-early'))).toBeNull();
-      expect(await handle.store.lastSeq(tenant, installation)).toBe(0);
+      expect(await handle.store.deliveries(tenant, installation, 0, 100)).toEqual([]);
 
       expect(await submit('held-1')).toBe('committed');
       expect(await submit('held-2')).toBe('committed');
@@ -675,7 +699,7 @@ export function runRunStoreConformance(
       expect(refused).toBeInstanceOf(JoinRefusedError);
       expect((refused as JoinRefusedError).refusal).toBe('not_ready');
       expect(await handle.store.loadRun(tenant, submission.id)).toBeNull();
-      expect(await handle.store.lastSeq(tenant, installation)).toBe(0);
+      expect(await handle.store.deliveries(tenant, installation, 0, 100)).toEqual([]);
     });
 
     it('keeps a revoked device until its runs are closed', async () => {
