@@ -241,8 +241,9 @@ async function* seen({ live, runs, rereadMs }: LiveDeps, tenant: TenantId, id: R
         }
         const attempt = runAttemptId(run);
         const approval = attempt === null ? null : await runs.approval(tenant, attempt);
-        if (approval?.request.approvalId !== asked) {
-          asked = approval?.request.approvalId;
+        const asks = approval === null ? undefined : JSON.stringify([approval.attempt, approval.request.approvalId]);
+        if (asks !== asked) {
+          asked = asks;
           for (const one of waiting.take()) {
             yield one;
             if (stop.aborted) return;

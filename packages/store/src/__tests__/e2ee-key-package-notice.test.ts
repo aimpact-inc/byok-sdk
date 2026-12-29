@@ -113,10 +113,10 @@ describe.skipIf(SKIP_DATAPLANE)('e2ee.key_package.available after a key package 
     const env = await setup();
     const sender = await newMember();
     const retiring = await env.device(TENANT_A, 'device-retiring', [SEALED_CONTENT_CAPABILITY]);
-    const kept = await env.device(TENANT_A, 'device-kept', [SEALED_CONTENT_CAPABILITY]);
+    const kept = await env.device(TENANT_A, 'device-z-kept', [SEALED_CONTENT_CAPABILITY]);
     const key = ScopeKey.generate();
     const packages = [await keyPackage(TENANT_A, sender, retiring, 1, key), await keyPackage(TENANT_A, sender, kept, 1, key)];
-    // The revoke lands after the notice's capability check, as the first notice is written.
+    // Notices go by device id. The revoke lands after the notice's capability check, as the first notice is written.
     const { store } = env.base.runs;
     const commit = store.commit.bind(store);
     store.commit = async (...args) => {
@@ -128,7 +128,7 @@ describe.skipIf(SKIP_DATAPLANE)('e2ee.key_package.available after a key package 
     expect(await env.app.members.putScopeKeyPackages(TENANT_A, { packages })).toEqual({ stored: 2, skippedDeviceIds: [] });
     expect(store.commit).toBe(commit);
     expect(await env.stored('device-retiring')).toEqual([]);
-    expect((await env.notices(TENANT_A, 'device-kept')).map(row => row.payload)).toEqual([{ scopeId: 'scope-1', epoch: 1 }]);
+    expect((await env.notices(TENANT_A, 'device-z-kept')).map(row => row.payload)).toEqual([{ scopeId: 'scope-1', epoch: 1 }]);
   });
 
   it('enqueues again on a replayed put and gets the same mailbox row back', async () => {

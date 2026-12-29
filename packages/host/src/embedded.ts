@@ -144,8 +144,9 @@ export async function openEmbeddedHost(options: EmbeddedHostOptions): Promise<Em
       onContact: composition.renewPresence,
       signal: stop.signal,
       observer: {
-        ...rest.observer,
         onInboundCommitted: (input) => rest.observer?.onInboundCommitted(input),
+        onAgentHomeProjectionCompleted: (input) => rest.observer?.onAgentHomeProjectionCompleted?.(input),
+        onMaintenance: (report) => rest.observer?.onMaintenance?.(report),
         onInboundRefused: (input) => {
           refused[input.reason] += 1;
           rest.observer?.onInboundRefused?.(input);

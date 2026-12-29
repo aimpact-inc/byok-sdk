@@ -231,8 +231,9 @@ export class App {
   }
 
   /**
-   * An address where anybody can read the bytes of a blob for a short time. `null` when the tenant has
-   * no such blob. The caller decides who may ask for it.
+   * An address where anybody can read the bytes of a blob for a short time. It is a path of this Host
+   * when the Host keeps the bytes itself. `null` when the tenant has no such blob. The caller decides
+   * who may ask for it.
    */
   async blobUrl(tenant: TenantId, blobId: string): Promise<string | null> {
     return await this.#options.stores.blobs.getDownloadUrl(tenant, blobId) ?? null;

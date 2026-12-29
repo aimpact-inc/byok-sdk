@@ -121,7 +121,14 @@ describe('openEmbeddedHost', () => {
 
   it('goes on with the clean-up when a part of it fails, and tells the reports', async () => {
     const reports: unknown[] = [];
-    await open({ observer: { onInboundCommitted: () => undefined, onMaintenance: (report) => { reports.push(report); throw new Error('observer'); } } });
+    class Observer {
+      onInboundCommitted() {}
+      onMaintenance(report: unknown) {
+        reports.push(report);
+        throw new Error('observer');
+      }
+    }
+    await open({ observer: new Observer() });
     await host.maintain();
     reports.length = 0;
     host.runs.prunePreparations = async () => { throw new Error('unreadable'); };
