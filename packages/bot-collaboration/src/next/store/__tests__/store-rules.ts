@@ -5,17 +5,20 @@
  * Postgres, because its tests have one: see `bots.test.ts` there.
  */
 import { Home } from '@byok-sdk/host';
-import { agentId, runConclusion } from '@byok-sdk/kernel';
+import { agentId, installationId } from '@byok-sdk/kernel';
 import { NEWEST_FIRST, type RowChange } from '@byok-sdk/store';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { botId, cardId, claimId, personId, questionId, threadId, turnId } from '../../ids.js';
-import { ACTIVE_THREADS_MAX, CARD_MS, DEFAULT_ANSWER_MIN_MS, DEFAULT_LIMITS, DIRECT_OWNER, REPORT_MS, threadStatus, toPrompt, toTitle } from '../../rules/index.js';
-import type { Intent } from '../index.js';
-import { ROUTINES } from '../rows.js';
-import { allDue, newest } from '../table.js';
+import { botId, cardId, personId, questionId, threadId, turnId } from '../../ids.js';
 import {
-  BOT, type Host, IMPOSSIBLE, MAIL, MAILBOX, OFFERED, OWNER, type StoreDatabase, action, acts, answered, cancels, creates, decides, forwards, goesOn,
-  handsOut, imageOf, opens, question, reacts, refusedWith, send, stage, stands, tells, tellsMain,
+  ACTIVE_THREADS_MAX, CARD_MS, DEFAULT_ANSWER_MIN_MS, DEFAULT_LIMITS, REPORT_MS, REVIEW_AFTER_MS, WORKERS_PER_BOT,
+  threadStatus, toPrompt, toTitle,
+} from '../../rules/index.js';
+import type { Intent } from '../index.js';
+import { CARDS, QUESTIONS, ROUTINES, RULES, TURNS } from '../rows.js';
+import { type Table, allDue, newest } from '../table.js';
+import {
+  BOT, type Host, IMPOSSIBLE, MAIL, OFFERED, OWNER, type StoreDatabase, action, acts, answered, cancels, creates, decides, forwards, goesOn,
+  handsOut, imageOf, opens, passesOn, question, reacts, refusedWith, send, stage, stands, tells, tellsMain,
 } from './stage.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -54,7 +57,8 @@ export function runBotStoreRules(name: string, open: () => Promise<StoreDatabase
         expect(await host.start('work', 't1', 1, { beside: [product] })).toEqual({ kind: 'run' });
         // Among them the message to the device. The limits of the root count from the claim.
         expect(await host.versions(...rows, ['product', 'told'])).toEqual([3, 1, 1, 1, 1, 1, 1]);
-        expect((await host.run('t1'))?.submission).toMatchObject({ agent: 'bot', home: { access: 'reader', lane: 'work' }, retry: { delays: [], failures: false } });
+        const submission = { agent: 'bot', home: { access: 'reader', lane: 'work' }, retry: { delays: [], failures: false } };
+        expect((await host.run('t1'))?.submission).toMatchObject(submission);
         expect((await host.thread('work'))?.running).toMatchObject({ turn: 't1', run: 't1', device: host.device, claimedAt: null });
         expect(await host.body(...host.deviceSlots)).toMatchObject({ holders: [{ kind: 'thread', thread: 'work' }] });
 
@@ -68,7 +72,8 @@ export function runBotStoreRules(name: string, open: () => Promise<StoreDatabase
         await host.start('work', 't1');
         await host.claimed('t1');
         const rows = [
-          ['bot.thread', 'work'], ['bot.turn_end', 't1'], ['bot.root', 't1'], ['bot.turn', 't2'], ['bot.card', 'c1'], ['bot.slots', 'bot/bot'], host.deviceSlots,
+          ['bot.thread', 'work'], ['bot.turn_end', 't1'], ['bot.root', 't1'], ['bot.turn', 't2'], ['bot.card', 'c1'],
+          ['bot.slots', 'bot/bot'], host.deviceSlots,
         ] as const;
         const before = await host.versions(...rows);
         expect(before).toEqual([4, null, 2, null, null, 1, 1, 1]);
@@ -156,11 +161,13 @@ export function runBotStoreRules(name: string, open: () => Promise<StoreDatabase
       });
 
       it('never lets the run of a main thread wait for another one', async () => {
-        const [host, other] = await begin('outrun', send('main', 't1'));
-        host.between.before = () => other.submits('other');
-        expect(await host.start('main', 't1')).toEqual({ kind: 'waits', full: 'home' });
-        expect(await host.run('t1')).toBeNull();
-        expect((await host.thread('main'))?.state).toMatchObject({ queue: [{ turn: 't1' }] });
+        for (const moment of ['queueRead', 'before'] as const) {
+          const [host, other] = await begin(`outrun-${moment}`, send('main', 't1'));
+          host.between[moment] = () => other.submits('other');
+          expect(await host.start('main', 't1')).toEqual({ kind: 'waits', full: 'home' });
+          expect(await host.run('t1')).toBeNull();
+          expect(await queueIn(host, 'main')).toEqual(['t1']);
+        }
       });
 
       it('gives the run of one start to both Hosts, also after a lost answer', async () => {
@@ -181,6 +188,9 @@ export function runBotStoreRules(name: string, open: () => Promise<StoreDatabase
         const [host] = await working('run-id');
         await host.submits('product');
         await expect(host.start('work', 't1', 1, { run: 'product' as never })).rejects.toMatchObject({ code: 'id_taken' });
+        // Nobody but the thread has its lane.
+        await host.submits('in-lane', 1, { access: 'reader', lane: threadId('work') });
+        await expect(host.start('work', 't1')).rejects.toMatchObject(refusedWith('thread_busy'));
         expect((await host.thread('work'))?.running).toBeNull();
       });
 
@@ -207,7 +217,7 @@ export function runBotStoreRules(name: string, open: () => Promise<StoreDatabase
         const [host, other] = await begin('requests');
         // Every repetition brings a new id.
         const replies = await Promise.all(Array.from({ length: 8 }, (_, index) => (index % 2 ? host : other).asks('m', send('main', `t${index}`))));
-        const [queued, ...more] = (await host.thread('main'))?.state.kind === 'open' ? await queueIn(host, 'main') : [];
+        const [queued, ...more] = await queueIn(host, 'main');
         expect(more).toEqual([]);
         expect(replies).toEqual(replies.map(() => ({ kind: 'turn', turn: queued })));
 
@@ -270,11 +280,12 @@ export function runBotStoreRules(name: string, open: () => Promise<StoreDatabase
       });
 
       it('counts a run of the product until it ends', async () => {
-        const [host, other] = await working('product-run');
+        const [host] = await working('product-run');
         await host.all([send('main', 'm1')], 1);
         await host.submits('first');
         // This one waits behind the first and needs no room yet.
         await host.submits('second');
+        expect(await host.body(...host.deviceSlots)).toMatchObject({ holders: [{ kind: 'run', run: 'first' }] });
         for (const ends of ['first', 'second']) {
           expect(await host.start('work', 't1', 2, { deviceLimit: 2 })).toEqual({ kind: 'waits', full: 'device' });
           expect(await host.start('main', 'm1', 2, { deviceLimit: 1 })).toMatchObject({ kind: 'waits' });
@@ -282,10 +293,59 @@ export function runBotStoreRules(name: string, open: () => Promise<StoreDatabase
         }
         const room = (await host.rooms()).find(({ full }) => full === 'device');
         expect((await host.bots.waiting(room!, 'all')).map(({ thread }) => thread)).toEqual(['work']);
-        // A slot that comes free while a thread begins to wait is not missed.
+        // It takes the slot in the commit in which the run of the main thread ends.
+        await host.start('main', 'm1', 4);
+        await host.claimed('m1', 4);
         await host.submits('third', 4);
-        host.between.before = () => other.cancelsRun('third', 4);
-        expect(await host.start('work', 't1', 4, { deviceLimit: 2 })).toEqual({ kind: 'run' });
+        await host.ended('m1', answered(), 4);
+        expect(await host.body(...host.deviceSlots)).toMatchObject({ holders: [{ kind: 'run', run: 'third' }] });
+      });
+
+      it('misses no slot that comes free while a thread begins to wait, whoever is faster', async () => {
+        const [host, other] = await working('begins-to-wait');
+        const start = () => host.start('work', 't1', 2, { deviceLimit: 2 });
+        await host.submits('first');
+        other.between.before = async () => expect(await start()).toEqual({ kind: 'waits', full: 'device' });
+        await other.cancelsRun('first', 2);
+        expect((await host.rooms()).map(({ full }) => full)).toEqual(['device']);
+        await host.submits('second', 3);
+        host.between.before = () => other.cancelsRun('second', 3);
+        expect(await start()).toEqual({ kind: 'run' });
+      });
+
+      it('lets main threads use the last slot of a device, and a Bot have a number of workers', async () => {
+        const [host, other] = await begin('rooms', send('main', 'm1'));
+        const device = installationId('second-device');
+        await host.pairs(device);
+        const ids = Array.from({ length: WORKERS_PER_BOT + 1 }, (_, index) => `w${index}`);
+        for (const id of ids) await host.all([opens(id), send(id, id)]);
+        const last = ids.pop()!;
+        for (const id of ids) expect(await host.start(id, id, 1, id === 'w0' ? { device } : {})).toEqual({ kind: 'run' });
+        // The worker that ends had its slot on another device.
+        other.between.before = async () => expect(await host.start(last, last)).toEqual({ kind: 'waits', full: 'bot' });
+        await other.cancelsRun('w0', 2);
+        const [bot] = await host.rooms();
+        expect(bot).toMatchObject({ row: { key: 'bot/bot' }, full: 'bot' });
+        expect((await host.bots.waiting(bot!, 'all')).map(({ thread }) => thread)).toEqual([last]);
+
+        const deviceLimit = ids.length - 1;
+        expect(await host.start('main', 'm1', 3, { deviceLimit })).toEqual({ kind: 'waits', full: 'device' });
+        expect(await host.start(last, last, 3, { deviceLimit })).toEqual({ kind: 'waits', full: 'device' });
+        await host.cancelsRun('w1', 4);
+        const room = (await host.rooms()).find(({ full }) => full === 'device');
+        expect((await host.bots.waiting(room!, 'all')).map(({ thread }) => thread).sort()).toEqual(['main', last]);
+        expect((await host.bots.waiting(room!, 'main')).map(({ thread }) => thread)).toEqual(['main']);
+        expect(await host.start(last, last, 5, { deviceLimit })).toEqual({ kind: 'waits', full: 'device' });
+        expect(await host.start('main', 'm1', 5, { deviceLimit })).toEqual({ kind: 'run' });
+      });
+
+      it('does not look at a waiting thread all the time because of something else that is due', async () => {
+        const [host] = await working('pause');
+        await host.works('work', 't1', { asks: [action('c1')] });
+        await host.call(send('work', 't2'), 2);
+        await host.call(decides('c1', 'a1', 'approve'), 2);
+        expect(await host.start('work', 't2', 10, { deviceLimit: 1 })).toEqual({ kind: 'waits', full: 'device' });
+        expect(await host.due()).toEqual([['work', 10 + 60_000]]);
       });
 
       it('wakes a thread when the device has the introduction of its Bot, or when it took too long', async () => {
@@ -317,7 +377,8 @@ export function runBotStoreRules(name: string, open: () => Promise<StoreDatabase
         await host.call(decides('c1', 'a1', 'approve_always'), 2);
         expect(await host.bots.find(host.tenant, { kind: 'approved' })).toEqual([{ at: 2n, thread: 'work' }]);
 
-        const calls = await Promise.allSettled(Array.from({ length: 8 }, (_, index) => (index % 2 ? host : other).acts(acts('c1', 'a1', `claim-${index}`), 3)));
+        const claims = Array.from({ length: 8 }, (_, index) => acts('c1', 'a1', `claim-${index}`));
+        const calls = await Promise.allSettled(claims.map((claim, index) => (index % 2 ? host : other).acts(claim, 3)));
         expect(calls.filter(call => call.status === 'fulfilled')).toEqual([{ status: 'fulfilled', value: true }]);
         for (const call of calls) if (call.status === 'rejected') expect(call.reason).toMatchObject(refusedWith('card_not_ready'));
         expect(await host.bots.find(host.tenant, { kind: 'acting' })).toEqual([{ at: 60_003n, thread: 'work' }]);
@@ -352,6 +413,19 @@ export function runBotStoreRules(name: string, open: () => Promise<StoreDatabase
         expect(await unclear(BOT)).toEqual([]);
         expect(await host.thread('work')).toEqual(thread);
         expect(await host.body('bot.news', 'work')).toEqual({ thread: 'work', items: [{ kind: 'card', card: 'c1' }] });
+      });
+
+      it('keeps for the next message what ended without a word to the Bot', async () => {
+        const [host] = await working('news');
+        await host.works('work', 't1', { asks: [action('c1'), action('c2')] });
+        await host.call(decides('c1', 'a1', 'approve'), 2);
+        await host.all([stands('suspended'), stands('active')], 3);
+        expect(await host.acts(acts('c1', 'a1', 'claim'), 4)).toBe(false);
+        expect((await host.cardEnd('c1'))?.ending).toMatchObject({ outcome: { kind: 'not_run', why: 'bot_stopped' } });
+        await host.call({ kind: 'expire_card', card: cardId('c2'), new: turnId('a2') }, 1 + CARD_MS);
+        expect((await host.cardEnd('c2'))?.ending).toEqual({ kind: 'expired' });
+        expect([await host.turn('a1'), await host.turn('a2')]).toEqual([null, null]);
+        expect(await host.body('bot.news', 'work')).toEqual({ thread: 'work', items: [{ kind: 'card', card: 'c1' }, { kind: 'card', card: 'c2' }] });
       });
 
       it('puts a question off without a delay for anything else, and keeps it after a stop', async () => {
@@ -408,13 +482,65 @@ export function runBotStoreRules(name: string, open: () => Promise<StoreDatabase
         await expect(host.start('main', 't1', 1, { basis })).rejects.toMatchObject({ code: 'outdated' });
         expect((await host.thread('main'))?.state).toMatchObject({ queue: [{ block: null }] });
 
+        const now = [{ area: 'settings', key: 'bot', revision: 2 }];
+        host.between.before = () => host.store.writeRows(host.tenant, { rows: [settings(2)] });
+        await expect(host.call(block, 1, { basis: now })).rejects.toMatchObject({ code: 'outdated' });
+
         // The end of a run depends on such rows only when the Bot does something by itself.
         await host.start('main', 't1');
         await host.claimed('t1');
         const offered = { ...OFFERED, basis };
         await expect(host.ended('t1', answered({ deeds: [handsOut('side', 'b1')], offered }), 2)).rejects.toMatchObject({ code: 'store_conflict' });
+        host.between.before = () => host.store.writeRows(host.tenant, { rows: [settings(3)] });
+        const current = { ...OFFERED, basis: [{ area: 'settings', key: 'bot', revision: 3 }] };
+        await expect(host.ended('t1', answered({ deeds: [handsOut('side', 'b1')], offered: current }), 2)).rejects.toMatchObject({ code: 'store_conflict' });
         expect(await host.turnEnd('t1')).toBeNull();
         expect(await host.ended('t1', answered({ offered }), 2)).toBe('committed');
+      });
+    });
+
+    describe('indexes', () => {
+      it('finds threads by what they need', async () => {
+        const [host] = await begin('find', opens('old'), opens('blocked'), send('blocked', 't1'), opens('closed'));
+        const bot = BOT;
+        await host.call({ kind: 'block', thread: threadId('blocked'), turn: turnId('t1'), reason: 'no model' }, 1);
+        await host.call({ kind: 'close_thread', thread: threadId('closed') }, 2);
+        await host.call(send('old', 't2'), 3);
+        expect(await host.found({ kind: 'ready_main', bot })).toEqual([]);
+        expect(await host.found({ kind: 'ready', bot, lane: 'foreground' })).toEqual(['old']);
+        expect(await host.found({ kind: 'ready', bot, lane: 'background' })).toEqual([]);
+        for (const kind of ['blocked', 'with_work', 'active'] as const) {
+          expect([kind, [...await host.found({ kind, bot })].sort()]).toEqual([kind, kind === 'blocked' ? ['blocked'] : ['blocked', 'old']]);
+        }
+        expect(await host.found({ kind: 'blocked_by', root: turnId('t1') })).toEqual(['blocked']);
+        expect(await host.found({ kind: 'blocked_by', root: turnId('t2') })).toEqual([]);
+
+        await host.works('old', 't2', {}, 4);
+        expect(await host.found({ kind: 'open', bot })).toEqual(['old', 'blocked']);
+        expect([...await host.found({ kind: 'all', bot })].sort()).toEqual(['blocked', 'closed', 'old']);
+        expect((await host.found({ kind: 'all', bot }))[0]).toBe('old');
+        expect(await host.found({ kind: 'unseen', bot })).toEqual(['old']);
+        expect(await host.bots.find(host.tenant, { kind: 'review' })).toEqual([{ at: BigInt(4 + REVIEW_AFTER_MS), thread: 'old' }]);
+        // The page after the first one.
+        const [first] = await host.bots.find(host.tenant, { kind: 'open', bot }, null, 1);
+        expect(await host.bots.find(host.tenant, { kind: 'open', bot }, first, 1)).toMatchObject([{ thread: 'blocked' }]);
+        await host.call({ kind: 'view_thread', thread: threadId('old'), result: turnId('t2') }, 5);
+        expect(await host.found({ kind: 'unseen', bot })).toEqual([]);
+      });
+
+      it('finds the turns of a thread, what a turn asked for and what a person allows', async () => {
+        const [host] = await working('lists');
+        await host.works('work', 't1', { asks: [action('c1'), question('q1')] });
+        await host.call(decides('c1', 'a1', 'approve_always'), 2);
+        await host.call(send('work', 't2'), 3);
+        const first = async <T extends object>(table: Table<T>, index: string, group: string) =>
+          (await newest(host.store, host.tenant, table, index, group, 9)).map(row => table.key(row));
+        expect(await first(TURNS, 'thread', 'work')).toEqual(['t1', 't2']);
+        expect(await first(CARDS, 'turn', 't1')).toEqual(['c1']);
+        expect(await first(QUESTIONS, 'turn', 't1')).toEqual(['q1']);
+        expect(await first(RULES, 'owner', OWNER)).toHaveLength(1);
+        await host.call({ kind: 'revoke', by: OWNER, scope: { kind: 'bot', bot: BOT }, action: MAIL.name, connection: 'mailbox' }, 4);
+        expect(await first(RULES, 'owner', OWNER)).toEqual([]);
       });
     });
 
@@ -443,14 +569,11 @@ export function runBotStoreRules(name: string, open: () => Promise<StoreDatabase
         expect(await host.directs('m2', [reacts('m1', '2'), reacts('m2', '1')])).toEqual([]);
         expect((await host.bots.reactions(host.tenant, turnId('m1')))?.to).toEqual([{ message: 'm1', emojis: ['1', '2'] }]);
 
-        const passOn = (said: string, next: string): Intent => ({
-          kind: 'forward', thread: threadId('main'), new: turnId(next), audience: DIRECT_OWNER, what: { kind: 'reply', turn: turnId(said), text: 'Done' }, note: null,
-        });
-        await host.call(passOn('m1', 'f1'));
+        await host.call(passesOn('main', 'f1', { kind: 'reply', turn: turnId('m1'), text: 'Done' }));
         expect(await host.turn('b1')).toMatchObject({ root: 'm1' });
         expect(await host.turn('f1')).toMatchObject({ root: 'f1', authority: 'bot' });
         // It has not ended.
-        await expect(host.call(passOn('f1', 'f2'))).rejects.toMatchObject({ code: 'not_found' });
+        await expect(host.call(passesOn('main', 'f2', { kind: 'reply', turn: turnId('f1'), text: 'Done' }))).rejects.toMatchObject({ code: 'not_found' });
       });
 
       it('tells the main thread with one turn about threads that end together', async () => {
@@ -503,6 +626,20 @@ export function runBotStoreRules(name: string, open: () => Promise<StoreDatabase
         expect(await host.body('bot.effect', key)).toEqual({ key, waiting: null });
       });
 
+      it('gives every effect of one decision a row', async () => {
+        const [host] = await begin('two-effects', send('main', 't1'));
+        await host.works('main', 't1');
+        await host.call(send('main', 't2'), 2);
+        await host.start('main', 't2', 2);
+        await host.claimed('t2', 2);
+        await host.call({ kind: 'clear_context', thread: threadId('main') }, 2);
+        // Nobody goes on with the session that the turn had, and with the one that it left.
+        await host.ended('t2', answered({ session: 'later' }), 3);
+        const effects = (await host.effects()).map(one => one.kind === 'effect' && one.effect);
+        expect(effects).toHaveLength(2);
+        for (const session of ['session', 'later']) expect(effects).toContainEqual({ kind: 'release', device: host.device, session });
+      });
+
       it('does not hide the others behind one that nobody can read', async () => {
         const [host] = await begin('unreadable');
         await host.store.writeRows(host.tenant, { rows: [{ area: 'bot.effect', key: 'broken', expected: null, body: '?', wake: 0n }] });
@@ -520,10 +657,11 @@ export function runBotStoreRules(name: string, open: () => Promise<StoreDatabase
         await host.works('work', 't1', { asks: [action('c1'), question('q1')] });
         const [stranger] = await begin('tenant-b');
         const intents: readonly Intent[] = [
-          send('work', 'x1'), cancels('work', 't1'), decides('c1', 'x1', 'approve'), { kind: 'rename_thread', thread: threadId('work'), title: toTitle('Mine') },
+          send('work', 'x1'), cancels('work', 't1'), decides('c1', 'x1', 'approve'),
+          { kind: 'rename_thread', thread: threadId('work'), title: toTitle('Mine') },
           { kind: 'answer', question: questionId('q1'), new: turnId('x1'), by: OWNER, answer: 'yes' }, tellsMain('t1', 'x1'),
           { kind: 'set_limits', root: turnId('t1'), limits: DEFAULT_LIMITS },
-          { kind: 'forward', thread: threadId('main'), new: turnId('x1'), audience: DIRECT_OWNER, what: { kind: 'message', turn: turnId('t1'), id: 't1' }, note: null },
+          passesOn('main', 'x1', { kind: 'message', turn: turnId('t1'), id: 't1' }),
         ];
         for (const intent of intents) await expect(stranger.call(intent)).rejects.toMatchObject({ code: 'not_found' });
         await expect(stranger.acts(acts('c1', 'x1', 'claim'))).rejects.toMatchObject({ code: 'not_found' });
@@ -566,10 +704,7 @@ export function runBotStoreRules(name: string, open: () => Promise<StoreDatabase
         await host.claimed('t1');
         await host.ended('t1', answered({ deeds: [handsOut('side', 's1'), forwards('side', 's2', 't1')] }), 3);
         expect(await holders()).toEqual([3, 1]);
-        const forward: Intent = {
-          kind: 'forward', thread: threadId('side'), new: turnId('f1'), audience: DIRECT_OWNER, what: { kind: 'message', turn: turnId('t2'), id: 't3' }, note: null,
-        };
-        await host.call(forward, 3);
+        await host.call(passesOn('side', 'f1', { kind: 'message', turn: turnId('t2'), id: 't3' }), 3);
         expect(await holders()).toEqual([3, 2]);
         // The owner can still read them after the turn ended.
         await host.call(cancels('main', 't2'), 4);

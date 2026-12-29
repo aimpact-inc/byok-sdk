@@ -1,5 +1,5 @@
 /** One tenant with a device and a Bot, and two processes of a Host that work on it at the same time. Test data only. */
-import { Runs } from '@byok-sdk/host';
+import { Runs, type Work } from '@byok-sdk/host';
 import { type ContentHash, type InstallationId, type TenantId, attemptId, contentHash, executor, installationId, runId, tenantId } from '@byok-sdk/kernel';
 import type { Command as AttemptCommand, Report } from '@byok-sdk/kernel/attempt';
 import {
@@ -8,12 +8,12 @@ import {
 import type { HostOfferPlainPayload, InputImageBlobRef } from '@byok-sdk/wire';
 import { botId, cardId, claimId, personId, questionId, threadId, turnId } from '../../ids.js';
 import {
-  type ActionKind, type ActionReport, DEFAULT_ANSWER_MIN_MS, DEFAULT_LIMITS, DIRECT_OWNER, type Deed, type NewAsk, type Outcome, type Plan, type Refusal, type Reply,
-  type Setup, type Standing, type Target, type Verdict, toTitle,
+  type ActionKind, type ActionReport, DEFAULT_ANSWER_MIN_MS, DEFAULT_LIMITS, DIRECT_OWNER, type Deed, type NewAsk, type Outcome, type Plan, type Refusal,
+  type Reply, type Setup, type Standing, type Target, type Verdict, toTitle,
 } from '../../rules/index.js';
 import {
-  type Act, Bots, type Call, type Find, type Freed, type Heard, type Intent, type Listener, type Offered, type Pending, type Start, type Started, endOfAction,
-  follow, introduced,
+  type Act, Bots, type Call, type Find, type Freed, type Heard, type Intent, type Listener, type Offered, type PassOn, type Pending, type Start, type Started,
+  endOfAction, follow, introduced,
 } from '../index.js';
 
 /** What one process of a Host opens. */
@@ -74,6 +74,8 @@ export function send(to: string, id: string, images: readonly InputImageBlobRef[
   };
 }
 
+export const passesOn = (to: string, id: string, what: PassOn): Intent =>
+  ({ kind: 'forward', thread: threadId(to), new: turnId(id), audience: DIRECT_OWNER, what, note: null });
 export const creates = (bot = BOT, main = 'main'): Intent => ({ kind: 'create_bot', bot, main: threadId(main), title: toTitle('Main') });
 export const stands = (standing: Standing): Intent => ({ kind: 'set_standing', bot: BOT, standing });
 export const cancels = (of: string, id: string): Intent => ({ kind: 'cancel_turn', thread: threadId(of), turn: turnId(id) });
@@ -90,7 +92,8 @@ export const action = (id: string): NewAsk =>
 export function question(id: string): NewAsk {
   const options = ['yes', 'no'].map(option => ({ id: option, label: option, consequence: null }));
   const byDefault = { option: 'yes', afterMs: DEFAULT_ANSWER_MIN_MS };
-  return { kind: 'question', id: questionId(id), text: 'Go on?', answers: { kind: 'choice', options, recommended: 'yes', undoable: false, default: byDefault } };
+  const answers = { kind: 'choice', options, recommended: 'yes', undoable: false, default: byDefault } as const;
+  return { kind: 'question', id: questionId(id), text: 'Go on?', answers };
 }
 
 export const handsOut = (to: string, id: string): Deed =>
@@ -105,15 +108,18 @@ export interface Result {
   readonly asks?: readonly NewAsk[];
   readonly deeds?: readonly Deed[];
   readonly offered?: Offered;
+  readonly session?: string;
 }
 
 /** What a device says about a run that worked. */
-export const answered = ({ asks = [], deeds = [], offered = OFFERED }: Result = {}, outcome: Outcome = { kind: 'succeeded', note: null, asks, deeds }): Heard => ({
-  kind: 'ended', outcome, session: 'session', used: null, memoryChanged: [], text: 'answer', unfit: [], offered,
-});
+export function answered({ asks = [], deeds = [], offered = OFFERED, session = 'session' }: Result = {}, outcome?: Outcome): Heard {
+  const succeeded: Outcome = { kind: 'succeeded', note: null, asks, deeds };
+  return { kind: 'ended', outcome: outcome ?? succeeded, session, used: null, memoryChanged: [], text: 'answer', unfit: [], offered };
+}
 
-/** What happens to the database just before and just after the next write of a process. */
+/** What happens to the database at the next step of a process: after it read a queue, and before and after it writes. */
 interface Between {
+  queueRead: (() => Promise<unknown>) | null;
   before: (() => Promise<unknown>) | null;
   after: (() => Promise<unknown>) | null;
 }
@@ -123,6 +129,15 @@ function watched(store: RunStore, between: Between): RunStore {
     get(target, name) {
       const member: unknown = Reflect.get(target, name);
       if (typeof member !== 'function') return member;
+      if (name === 'loadQueue') {
+        return async (...args: readonly unknown[]) => {
+          const queue: unknown = await member.apply(target, args);
+          const { queueRead } = between;
+          between.queueRead = null;
+          await queueRead?.();
+          return queue;
+        };
+      }
       if (name !== 'commit' && name !== 'writeRows') return member.bind(target);
       return async (...args: readonly unknown[]) => {
         const { before } = between;
@@ -139,9 +154,10 @@ function watched(store: RunStore, between: Between): RunStore {
 
 /** One process of the Host. */
 export class Host implements Listener {
-  readonly between: Between = { before: null, after: null };
+  readonly between: Between = { queueRead: null, before: null, after: null };
   readonly store: RunStore;
   readonly objects: StoreProcess['objects'];
+  readonly devices: DeviceDirectory;
   readonly runs: Runs;
   readonly bots: Bots;
   /** Its id is in use only once, whatever the tenant is. */
@@ -157,6 +173,7 @@ export class Host implements Listener {
   constructor(process: StoreProcess, readonly tenant: TenantId) {
     this.store = watched(process.store, this.between);
     this.objects = process.objects;
+    this.devices = process.devices;
     this.device = installationId(`device-${tenant}`);
     this.deviceSlots = ['bot.slots', `device/${this.device}`];
     this.runs = new Runs(this.store, {
@@ -166,6 +183,14 @@ export class Host implements Listener {
       follower: { follow: step => follow(step, this), home: introduced },
     });
     this.bots = new Bots(this.runs);
+  }
+
+  async pairs(deviceId: InstallationId): Promise<void> {
+    await this.devices.register(this.tenant, {
+      productId: this.tenant, deviceId, deviceName: 'Device', devicePublicKey: 'key', proofKeyId: 'key', proofKeyEpoch: 1, expectedDeviceDigest: null,
+    });
+    const harness = { id: 'codex', capabilities: { selectionModes: ['device-default' as const], effort: false } };
+    await this.devices.recordCapabilities(this.tenant, { deviceId, harnesses: [harness], capabilities: CAPABILITIES });
   }
 
   async heard(): Promise<Heard | null> {
@@ -229,10 +254,10 @@ export class Host implements Listener {
     return (await this.bots.turnEnd(this.tenant, turnId(turn)))?.refused.map(({ why }) => why) ?? [];
   }
 
-  /** A run that the product starts beside the Bots. It writes in the home of the Bot. */
-  submits(run: string, now = 1) {
+  /** A run that the product starts beside the Bots. It writes in the home of the Bot, when `home` does not say another way. */
+  submits(run: string, now = 1, home: Work['home'] = { access: 'writer' }) {
     return this.runs.submit(this.tenant, {
-      run: runId(run), installation: this.device, offer: OFFER, home: { access: 'writer' }, wait: 1_000n, retry: { delays: [], failures: false },
+      run: runId(run), installation: this.device, offer: OFFER, home, wait: 1_000n, retry: { delays: [], failures: false },
     }, BigInt(now));
   }
 
@@ -344,12 +369,7 @@ export async function stage(database: StoreDatabase, name: string): Promise<read
   const [first, second] = database.processes;
   const tenant = tenantId(name);
   const hosts = [new Host(first, tenant), new Host(second, tenant)] as const;
-  const { device: deviceId } = hosts[0];
-  await first.devices.register(tenant, {
-    productId: tenant, deviceId, deviceName: 'Device', devicePublicKey: 'key', proofKeyId: 'key', proofKeyEpoch: 1, expectedDeviceDigest: null,
-  });
-  const harness = { id: 'codex', capabilities: { selectionModes: ['device-default' as const], effort: false } };
-  await first.devices.recordCapabilities(tenant, { deviceId, harnesses: [harness], capabilities: CAPABILITIES });
+  await hosts[0].pairs(hosts[0].device);
   await hosts[0].asks('create', creates(), 0);
   return hosts;
 }
