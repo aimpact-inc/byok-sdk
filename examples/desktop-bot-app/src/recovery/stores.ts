@@ -157,8 +157,9 @@ export async function snapshotStores(
     }
     throw error;
   }
-  for (const entry of keepsOthers ? [] : await readdir(snapshots)) {
-    if (entry !== version) await rm(path.join(snapshots, entry), { recursive: true, force: true, maxRetries: 5 });
+  for (const entry of await readdir(snapshots)) {
+    // What a killed copy of this version has left starts with its name.
+    if (entry !== version && (!keepsOthers || entry.startsWith(`.${version}.`))) await rm(path.join(snapshots, entry), { recursive: true, force: true, maxRetries: 5 });
   }
   return target;
 }

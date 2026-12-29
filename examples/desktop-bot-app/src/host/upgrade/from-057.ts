@@ -555,7 +555,7 @@ async function move(from: string, to: string): Promise<void> {
 
 async function syncFile(file: string): Promise<void> {
   // Windows flushes only a file that is open for writing.
-  const handle = await open(file, 'r+');
+  const handle = await open(file, process.platform === 'win32' ? 'r+' : 'r');
   try {
     await handle.sync();
   } finally {
@@ -567,7 +567,12 @@ async function syncTree(folder: string): Promise<void> {
   for (const entry of await readdir(folder, { withFileTypes: true })) {
     const item = path.join(folder, entry.name);
     if (entry.isDirectory()) await syncTree(item);
-    else if (entry.isFile()) await syncFile(item);
+    else if (entry.isFile()) {
+      await syncFile(item).catch((error: unknown) => {
+        // Windows cannot flush a file that is read-only, such as one that an imported skill brought.
+        if (process.platform !== 'win32' || !isCode(error, 'EPERM', 'EACCES')) throw error;
+      });
+    }
   }
   await syncFolder(folder);
 }

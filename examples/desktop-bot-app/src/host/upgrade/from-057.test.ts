@@ -294,6 +294,7 @@ describe('an update that stops', () => {
 
 describe('a user whom the updater did not bring here', () => {
   it('gets the snapshot of every version that he can go back to', async () => {
+    writeFileSync(path.join(root, 'host/read-only'), 'of a skill', { mode: 0o444 });
     const before = files();
     await upgrade(root, undefined, ['0.1.0', '0.2.0']);
     expect(await inspectHostStore(path.join(root, 'host/store.sqlite'))).toMatchObject({ verdict: 'accepted' });
@@ -305,12 +306,15 @@ describe('a user whom the updater did not bring here', () => {
     }
   });
 
-  it('gets the ones that a first start had not made yet, and keeps the one of an older version', async () => {
+  it('gets a new snapshot for one with older data, and keeps the one of another version', async () => {
     await snapshotStores(layoutOf(), '0.0.9');
-    change(`UPDATE bots SET name = 'Later' WHERE id = 'writer'`);
     await snapshotStores(layoutOf(), '0.1.0', undefined, { keepsOthers: true });
+    change(`UPDATE bots SET name = 'Later' WHERE id = 'writer'`);
     const { 'host/snapshots/0.0.9/host/store.sqlite': older } = files();
+    // A copy that was killed.
+    cpSync(FIXTURE, path.join(root, 'host/snapshots/.0.2.0.staging-killed'), { recursive: true });
     await upgrade(root, undefined, ['0.1.0', '0.2.0']);
+    expect(readdirSync(path.join(root, 'host/snapshots')).sort()).toEqual(['0.0.9', '0.1.0', '0.2.0']);
     const after = files();
     expect(after['host/snapshots/0.2.0/host/store.sqlite']).toBe(after['host/snapshots/0.1.0/host/store.sqlite']);
     expect(after['host/snapshots/0.0.9/host/store.sqlite']).toBe(older);
