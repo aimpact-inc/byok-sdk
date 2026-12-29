@@ -141,7 +141,7 @@ export function canonicalizePlainJson(value: unknown, maxBytes: number, maxDepth
   try {
     json = JSON.stringify(value);
   } catch {
-    return { ok: false, reason: 'not-serializable' };
+    // A cycle, a bigint or a throwing getter: refused below.
   }
   if (json === undefined) return { ok: false, reason: 'not-serializable' };
 
@@ -150,7 +150,13 @@ export function canonicalizePlainJson(value: unknown, maxBytes: number, maxDepth
 
   const canonical: unknown = JSON.parse(json);
   if (maxDepth !== undefined && jsonDepthExceeds(canonical, maxDepth)) return { ok: false, reason: 'too-deep', bytes };
-  if (!isSameJsonData(value, canonical)) return { ok: false, reason: 'not-plain-json' };
+  let same: boolean | undefined;
+  try {
+    same = isSameJsonData(value, canonical);
+  } catch {
+    // The comparison reads the original again, and a getter can throw this time.
+  }
+  if (!same) return { ok: false, reason: 'not-plain-json' };
 
   return { ok: true, bytes, canonical };
 }

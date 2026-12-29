@@ -118,9 +118,21 @@ describe('result schema subset: allowed keywords accept and validate', () => {
   });
 
   it('keeps the schema and the contract that it was made with', () => {
-    const contract = new ResultContract('example.v1', new ResultSchema(root({ properties: { value: {} }, required: ['value'] })));
+    const schema = new ResultSchema(root({ properties: { value: {} }, required: ['value'] }));
+    const contract = new ResultContract('example.v1', schema);
+    expect(() => { Object.defineProperty(schema, 'json', { value: { type: 'object' } }); }).toThrow(TypeError);
     expect(() => { Object.assign(contract, { schema: new ResultSchema({ type: 'object' }) }); }).toThrow(TypeError);
     expect(contract.admit({})).toMatchObject({ ok: false, reason: 'schema-mismatch' });
+    // JavaScript can pass something that only looks like a schema, which nobody checked.
+    for (const unchecked of [outcomeSchema, { json: { type: 'object' } }]) {
+      expect(() => new ResultContract('example.v1', unchecked as never)).toThrow(TypeError);
+    }
+  });
+
+  it('refuses a result that throws when it is read again', () => {
+    let reads = 0;
+    const result = { get value() { reads += 1; if (reads > 1) throw new Error('second read'); return 1; } };
+    expect(admitResult({ contract: 'example.v1', schema: outcomeSchema }, result)).toMatchObject({ ok: false, reason: 'not-plain-json' });
   });
 
   it('returns the canonical snapshot and its byte count', () => {

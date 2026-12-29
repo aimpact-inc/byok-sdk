@@ -2634,7 +2634,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	PairResponse	type	wire	byok_wire::v9::http::PairResponse	all	-	rename	-	-	-	proof: same 5 wire HTTP pair response fields
 @byok-sdk/wire	PairSupersededResponse	type	wire	byok_wire::v9::http::PairSupersededResponse	all	-	rename	-	-	-	proof: same 3 wire HTTP fields
 @byok-sdk/wire	PairingCodeInvalidResponse	type	wire	byok_wire::v9::http::PairingCodeInvalidResponse	all	-	rename	-	-	-	proof: same 2 wire HTTP fields
-@byok-sdk/wire	PayloadError	class	wire	byok_wire::v9::PayloadError	all	-	new shape	done	packages/wire/src/__tests__/result-schema.test.ts#ResultContract	-	Only ResultSchema throws it. The other payloads are read with zod schemas
+@byok-sdk/wire	PayloadError	class	wire	byok_wire::v9::PayloadError	all	-	new shape	done	packages/wire/src/__tests__/result-schema.test.ts#ResultContract	-	Only ResultSchema throws it, with the place and the rule in the message; Rust has path and rule. The other payloads are read with zod schemas
 @byok-sdk/wire	PlainOfferResult	type	wire	-	-	-	TypeScript only	-	-	-	the result of plainOffer
 @byok-sdk/wire	PlainSteerResult	type	wire	-	-	-	TypeScript only	-	-	-	the result of plainSteer
 @byok-sdk/wire	ProofEnvelope	interface	wire	byok_wire::proof::Envelope	all	-	new shape	done	packages/wire/src/proof.ts#ProofEnvelope	-	plain data that only decode or sign makes; the methods of Rust Envelope are on the kind, which the caller names
@@ -2655,8 +2655,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	ReasoningEffort	type	wire	byok_wire::v9::common::ReasoningEffort	all	-	rename	-	-	-	proof: same wire reasoning effort token
 @byok-sdk/wire	RequiredSkillsSchema	const	wire	-	-	-	TypeScript only	-	-	aiphabee	TS Zod runtime validator (Rust uses serde derives)
 @byok-sdk/wire	RequiredToolsetsSchema	const	wire	-	-	-	TypeScript only	-	-	aiphabee	TS Zod runtime validator (Rust uses serde derives)
-@byok-sdk/wire	ResultAdmission	type	wire	-	-	-	TypeScript only	-	-	-	What ResultContract.admit gives: the document and its bytes, or reason, mismatches and truncated. Rust gives a Result, without reason and truncated
-@byok-sdk/wire	ResultContract	class	wire	byok_wire::v9::ResultContract	all	-	new shape	done	packages/wire/src/__tests__/result-schema.test.ts#ResultContract	-	new and admit. contract is readable too, because the staged record of the device names it
+@byok-sdk/wire	ResultAdmission	type	wire	-	-	-	TypeScript only	-	-	-	What ResultContract.admit gives: the document as plain JSON and its bytes, or reason, mismatches and truncated. Rust gives a ResultDocument or the mismatches, and goes on after the first one at a level
+@byok-sdk/wire	ResultContract	class	wire	byok_wire::v9::ResultContract	all	-	new shape	done	packages/wire/src/__tests__/result-schema.test.ts#ResultContract	-	new and admit. The contract is a string, which the offer schema checked; Rust takes a TerminalContract. contract is readable too, because the staged record of the device names it
 @byok-sdk/wire	ResultSchema	class	wire	byok_wire::v9::ResultSchema	all	-	new shape	done	packages/wire/src/__tests__/result-schema.test.ts#ResultContract	-	new and json. The constructor throws PayloadError
 @byok-sdk/wire	ResultSchemaJson	interface	wire	-	-	-	TypeScript only	-	-	-	The type of a schema literal, and what an offer carries. Rust builds the schema from Json
 @byok-sdk/wire	RoutineSchedule	interface	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol

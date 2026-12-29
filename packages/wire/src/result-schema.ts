@@ -361,6 +361,7 @@ export class ResultSchema {
     const check = checkResultSchema(json);
     if (!check.ok) throw new PayloadError(schemaRefusal(check.reason, check.mismatches[0]!));
     this.#json = frozen(check.canonical);
+    Object.freeze(this);
   }
 
   get json(): ResultSchemaJson {
@@ -392,7 +393,8 @@ export class ResultContract {
     readonly schema: ResultSchema,
   ) {
     if (contract.startsWith(BOT_TURN_OUTCOME_CONTRACT_PREFIX) && contract !== CONTRACT) throw new UnknownContract(contract);
-    // Without types a caller could replace the schema after this check.
+    // Without types a caller could pass JSON that nobody checked, or replace the schema later.
+    if (!(schema instanceof ResultSchema)) throw new TypeError('not a ResultSchema');
     Object.freeze(this);
   }
 
@@ -408,13 +410,13 @@ export class ResultContract {
 
     // Short-circuit: each level stops at its first failure, so the error list
     // follows one failing path instead of growing with every failing pair.
-    const validator = new Validator(withoutPrototypes(this.schema.json) as Record<string, unknown>, '2020-12', true);
-    const validation = validator.validate(withoutPrototypes(document.canonical));
+    const validation = new Validator(withoutPrototypes(this.schema.json) as Record<string, unknown>, '2020-12', true)
+      .validate(withoutPrototypes(document.canonical));
     const found = new Found();
     if (!validation.valid) {
       for (const unit of validation.errors as readonly OutputUnit[]) found.add(fragmentToPointer(unit.instanceLocation), unit.keyword, unit.error);
     } else if (this.contract === CONTRACT) {
-      for (const { pointer, keyword, problem } of botTurnOutcomeMismatches(document.canonical)) found.add(pointer, keyword, problem);
+      for (const rule of botTurnOutcomeMismatches(document.canonical)) found.add(rule.pointer, rule.keyword, rule.problem);
     }
     if (!validation.valid || !found.empty) {
       return {
