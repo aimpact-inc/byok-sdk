@@ -232,6 +232,35 @@ describe('a Host that ends while it sends', () => {
     expect(await talk.shown()).toEqual(['unknown']);
   });
 
+  it('sends nothing more when it stops just before the platform gets the message, and sends it after its next start', async () => {
+    const platform = new FakePlatform(taken('p1'));
+    platform.finds = 'not_there';
+    talk = await Talk.open(platform);
+    let step: 'before' | 'sends' | 'begun' = 'before';
+    await talk.restart(store => new Proxy(store, {
+      get(target, name) {
+        const value: unknown = Reflect.get(target, name, target);
+        if (typeof value !== 'function') return value;
+        return async (...args: unknown[]): Promise<unknown> => {
+          // The attempt reads its rows after the commit that begins it.
+          if (step === 'begun' && name === 'loadRow') talk.stage.host.stop.abort();
+          const result: unknown = await Reflect.apply(value, target, args);
+          if (step === 'sends' && (name === 'commit' || name === 'writeRows')) step = 'begun';
+          return result;
+        };
+      },
+    }));
+    await talk.answered();
+    const next = await due();
+    step = 'sends';
+    await talk.messaging.send(next);
+    expect(talk.stage.host.stop.signal.aborted).toBe(true);
+    expect(platform.calls).toHaveLength(0);
+    await talk.restart();
+    expect(await callsAfter(platform, 15_000, 1_000)).toEqual([0, 1]);
+    expect(await talk.shown()).toEqual(['arrived p1']);
+  });
+
   it('sends after its next start what it had not begun', async () => {
     const platform = new FakePlatform(taken('p1'));
     talk = await Talk.open(platform);

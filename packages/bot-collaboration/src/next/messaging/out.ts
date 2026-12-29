@@ -192,6 +192,8 @@ export class SendAction implements Action {
     // Whether there is still time was checked when the attempt began.
     const way = await wayNow(this.store, tenant, delivery, 0);
     if (typeof way === 'string') return notSent({ kind: 'no_route', why: way });
+    // Somebody can have looked for the message while the rows were read, and there can be another attempt already.
+    if (signal.aborted) return { kind: 'unknown', why: 'its time was over before it was sent' };
     const { to } = way;
     // An adapter can quote its request, and all of this is stored.
     const secret = new Credential(to.kind === 'reply' ? { token: to.token } : {});
