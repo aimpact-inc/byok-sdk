@@ -1,6 +1,6 @@
 // `TaskRunner` members that drain a runtime session's events into progress,
 // approvals, artifacts and the terminal.
-import { type AgentEvent, type BlobRef, createEnvelope, validateResultOutcome } from '@byok-sdk/wire';
+import { type AgentEvent, type BlobRef, createEnvelope } from '@byok-sdk/wire';
 import { SEALED_SPLIT_TABLE } from '@byok-sdk/wire/internal';
 import { projectRuntimeBoundaryFailure } from '@byok-sdk/runtime';
 import { AGENT_RESULT_TOOL_NAME } from '@byok-sdk/runtime';
@@ -369,18 +369,16 @@ async function resolveStagedResult(
   ctx: TaskRunnerContext,
   active: ActiveTask,
 ): Promise<{ deliver: true; document?: unknown; failure?: ResultReplyFailure } | { deliver: false }> {
-  const selection = active.terminalProjection;
-  if (selection?.mode !== 'result-document') return { deliver: true };
+  const { resultContract } = active;
+  if (resultContract === undefined) return { deliver: true };
   const context = ctx.resultContextByTask.get(active.taskId);
   const submitAttempted = context?.submitAttempted === true;
   const record = context?.staged;
-  const resultContract = active.resultContract ?? context?.resultContract
-    ?? Object.freeze({ contract: selection.contract, schema: selection.schema });
   revokeAgentResultContext(ctx, active.taskId);
   if (ctx.tasks.get(active.taskId) !== active || taskTearingDown(ctx, active.taskId)) return { deliver: false };
   if (record === undefined) {
-    const empty = submitAttempted ? undefined : validateResultOutcome(resultContract, {});
-    if (empty?.ok === true) return { deliver: true, document: empty.canonical };
+    const empty = submitAttempted ? undefined : resultContract.admit({});
+    if (empty?.ok === true) return { deliver: true, document: empty.document };
     if (active.messageRequirement !== undefined) return { deliver: true, failure: 'required-reply-result-missing' };
     await commitOrRetrySemanticTerminal(
       ctx,

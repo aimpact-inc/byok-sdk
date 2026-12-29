@@ -21,13 +21,13 @@ export interface OfferWorkspaceInput extends Pick<OfferRequest, 'agentRef' | 're
   readonly disableNativeWriteTools: OfferRuntime['disableNativeWriteTools'];
   readonly withoutAsking: OfferRuntime['withoutAsking'];
   readonly messageRequirement: ActiveTask['messageRequirement'];
-  readonly terminalProjection: ActiveTask['terminalProjection'];
+  readonly resultContract: ActiveTask['resultContract'];
 }
 
 /** Binds the Agent home for an admitted offer. */
 export async function bindOfferWorkspace(ctx: TaskRunnerContext, phase: OfferPhaseContext, held: OfferHeld, input: OfferWorkspaceInput) {
   const { taskId, decline, releaseReservation } = phase;
-  const { agentRef, readerAttempt, sessionRef, homeAccess, homeBusyCode, pick, messageRequirement, terminalProjection } = input;
+  const { agentRef, readerAttempt, sessionRef, homeAccess, homeBusyCode, pick, messageRequirement, resultContract } = input;
   // A resumed reader runs again in the run directory whose validated run name
   // its session handoff recorded. `AgentHomeManager` derives the path from that
   // run name rather than taking a raw filesystem path override.
@@ -210,7 +210,7 @@ export async function bindOfferWorkspace(ctx: TaskRunnerContext, phase: OfferPha
       return;
     }
   }
-  if (terminalProjection?.mode === 'result-document') {
+  if (resultContract !== undefined) {
     const context = ctx.resultContextByTask.get(taskId);
     if (context === undefined) {
       await agentBinding.lease.release().catch(() => {});

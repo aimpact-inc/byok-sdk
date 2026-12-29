@@ -77,6 +77,7 @@ export type { Envelope } from './envelope.js';
 export {
   EnvelopeParseError,
   EnvelopeValidationError,
+  PayloadError,
   ProtocolError,
   ProtocolNegotiationError,
   UnknownMessageTypeError,
@@ -227,8 +228,8 @@ export type { RuntimeUnavailableCause } from './protocol-values.js';
 export { ProviderProfileBindingSchema } from './provider-profile-binding.js';
 export type { ProviderModelCapability, ProviderProfileBinding, ProviderProfileRef } from './provider-profile-binding.js';
 export type { ProviderProvisioningAvailablePayload } from './provider-provisioning.js';
-export { checkResultSchema, validateResultOutcome } from './result-schema.js';
-export type { ResultIssue, ResultSchema } from './result-schema.js';
+export { ResultContract, ResultSchema, UnknownContract } from './result-schema.js';
+export type { Mismatch, ResultAdmission, ResultSchemaJson } from './result-schema.js';
 export { checkRoutineSchedule, nextRoutineOccurrence } from './routine-schedule.js';
 export type { RoutineSchedule } from './routine-schedule.js';
 export { SEALED_PAYLOAD_MAX_CONTENT_LENGTH, sealedAgentMessageMaxContentLength } from './sealed-payload.js';

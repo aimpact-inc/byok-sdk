@@ -1,7 +1,6 @@
 // Trial evidence and classification for docs/submit-result-measurement.md
 // "Classify every trial". Pure functions: no I/O, no clock.
-import { validateResultOutcome } from '@byok-sdk/wire';
-import { corpusContract, type CorpusCase } from './corpus.js';
+import { corpusResultContract, type CorpusCase } from './corpus.js';
 import { resultDigest } from './digest.js';
 
 export const CATEGORIES = ['infrastructure_abort', 'timeout', 'unobservable', 'valid', 'invalid', 'missing', 'terminal_failure'] as const;
@@ -213,7 +212,7 @@ export function classifyTrial(observation: TrialObservation, options: ClassifyOp
   if (terminal.status === 'task.complete') {
     if (document === undefined) return done('unobservable', 'complete_without_document');
     if (staged && staged.contentHash !== outcomeDigest) return done('unobservable', 'staged_record_differs_from_terminal');
-    if (!validateResultOutcome({ contract: corpusContract(options.corpusCase.id), schema: options.corpusCase.schema }, document).ok) return done('unobservable', 'terminal_document_fails_schema');
+    if (!corpusResultContract(options.corpusCase).admit(document).ok) return done('unobservable', 'terminal_document_fails_schema');
     return done('valid');
   }
   if (submissions.some(submission => submission.validation === 'rejected') && staged === null) return done('invalid');

@@ -1,11 +1,13 @@
 import { expect, it } from 'vitest';
 import { addTurn, type Turn } from './turn';
-import { BotTurnOutcomeSchemaError, type ResultSchema, validateResultOutcome } from '@byok-sdk/wire';
+import { BotTurnOutcomeSchemaError, ResultContract, ResultSchema, type ResultSchemaJson } from '@byok-sdk/wire';
 import { CONTRACT, PROVIDER_ENUM_MAX } from '@byok-sdk/wire/internal';
 import { applyDraftChoices, COORDINATOR_SYSTEM_PROMPT, DEFAULT_CONFIRMABLE, DRAFT_CHOICE_MAX_LENGTH, DRAFT_CHOICE_VALUES_MAX, EXECUTOR_SYSTEM_PROMPT,
   outcomeOffer, outcomeSchema, runDeadlineOf, SYSTEM_PROMPT, SYSTEM_PROMPT_MAX, systemPrompt, type ContextState, type DraftChoices } from './schema';
 import { PROPOSE_RULE_ACTION } from './standing-rules';
 import { addMainThread, addThread, mainThreadId, ownerThreadId, routineThreadId, THREAD_OVERVIEW_MAX, type ThreadOverviewMeta } from './threads';
+
+const admit = (contract: string, schema: unknown, result: unknown) => new ResultContract(contract, new ResultSchema(schema)).admit(result);
 
 
 it('ADR-057 D2 / #881: splits coordinator and executor prompts, narrows per role, and keeps SYSTEM_PROMPT_MAX bounding both', () => {
@@ -68,7 +70,7 @@ it('#953: never offers update_routine for a sealed routine, and still offers can
 });
 
 /** ADR-058 D2: a browser draft whose `basedOn` the Host narrows per Bot, and a field that it never names. */
-const BROWSER_DRAFT: ResultSchema = { type: 'object', additionalProperties: false, required: ['basedOn', 'mode', 'url'], properties: {
+const BROWSER_DRAFT: ResultSchemaJson = { type: 'object', additionalProperties: false, required: ['basedOn', 'mode', 'url'], properties: {
   basedOn: { enum: ['fresh'] }, mode: { enum: ['read', 'write'] }, url: { type: 'string', minLength: 1, maxLength: 200 } } };
 const BROWSER_OFFER = outcomeOffer({ confirmable: [{ action: 'browser_run', draft: BROWSER_DRAFT, runDeadlineMs: 60_000 },
   { action: 'send_message', draft: DEFAULT_CONFIRMABLE[0].draft, runDeadlineMs: 30_000 }] });
@@ -88,7 +90,7 @@ it('ADR-058 D2: replaces only the named draft enums with the choices, and leaves
 });
 
 it('replaces items.enum on top-level string-enum array properties and narrows optional-empty arrays to maxItems: 0', () => {
-  const multiDraft: ResultSchema = {
+  const multiDraft: ResultSchemaJson = {
     type: 'object',
     additionalProperties: false,
     required: ['model', 'tools', 'requiredTags', 'notes', 'numbers'],
@@ -120,10 +122,10 @@ it('replaces items.enum on top-level string-enum array properties and narrows op
   const turn: Turn = { id: 't1', root: 't1', botId: 'main', threadId: work, ordinal: 1, source: 'user', request: 'Make a Bot', status: 'queued', authority: 'owner' };
   const schema = outcomeSchema('main', state, turn, ['default'], [], multiOffer, { create_bot: { model: ['pi'], tools: [] } });
   const baseDraft = { model: 'pi', requiredTags: ['a'], notes: [], numbers: [] };
-  expect(validateResultOutcome({ contract: CONTRACT, schema }, {
+  expect(admit(CONTRACT, schema, {
     confirmable_action: [{ action: 'create_bot', summary: 'Create', draft: { ...baseDraft, tools: [] } }],
   }).ok).toBe(true);
-  expect(validateResultOutcome({ contract: CONTRACT, schema }, {
+  expect(admit(CONTRACT, schema, {
     confirmable_action: [{ action: 'create_bot', summary: 'Create', draft: { ...baseDraft, tools: ['default'] } }],
   }).ok).toBe(false);
 

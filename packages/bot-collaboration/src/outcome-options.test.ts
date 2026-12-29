@@ -25,7 +25,8 @@ import { promptActions } from './rules/schema';
 import { mainThreadId, addMainThread } from './rules/threads';
 
 /** #881: the Host's outcome offer narrows the frozen schema of new Turns. */
-type Schema = protocol.ResultSchema;
+type Schema = protocol.ResultSchemaJson;
+const admit = (contract: string, schema: Schema, result: unknown) => new protocol.ResultContract(contract, new protocol.ResultSchema(schema)).admit(result);
 const keys = (schema: Schema) => Object.keys(schema.properties ?? {});
 const schedule = (schema: Schema, action: string) => schema.properties![action]!.items!.properties!.schedule!;
 const zones = (schema: Schema, action: string) => schedule(schema, action).properties!.tz!.enum;
@@ -60,13 +61,13 @@ it('offers only the allowed actions of each Turn kind, and the frozen schema ref
   expect(keys(owner)).toEqual(['ask_user', 'status_note', 'team_note']);
   // A Bot Turn without owner authority gets only the `turn` list.
   expect(keys(outcomeSchema('main', state, { ...turn, authority: 'bot' }, ['default'], [], offer))).toEqual(['ask_user', 'status_note']);
-  expect(protocol.validateResultOutcome({ contract: CONTRACT, schema: owner }, { ask_user: { question: 'Why?', answerKind: 'text' } }).ok).toBe(true);
-  expect(protocol.validateResultOutcome({ contract: CONTRACT, schema: owner }, { continue_thread: { request: 'Loop' } }).ok).toBe(false);
+  expect(admit(CONTRACT, owner, { ask_user: { question: 'Why?', answerKind: 'text' } }).ok).toBe(true);
+  expect(admit(CONTRACT, owner, { continue_thread: { request: 'Loop' } }).ok).toBe(false);
   // An executor thread Turn offers continue_thread and omits Main Bot team actions.
   const executor = outcomeSchema('main', state, exec, ['default'], [], offer);
   expect(keys(executor)).toEqual(['continue_thread', 'ask_user', 'status_note']);
-  expect(protocol.validateResultOutcome({ contract: CONTRACT, schema: executor }, { continue_thread: { request: 'Continue' } }).ok).toBe(true);
-  expect(protocol.validateResultOutcome({ contract: CONTRACT, schema: executor }, { team_note: { text: 'No' } }).ok).toBe(false);
+  expect(admit(CONTRACT, executor, { continue_thread: { request: 'Continue' } }).ok).toBe(true);
+  expect(admit(CONTRACT, executor, { team_note: { text: 'No' } }).ok).toBe(false);
   // An empty list removes every action of that kind.
   expect(keys(outcomeSchema('main', state, turn, ['default'], [], outcomeOffer({ actions: { turn: [], main: [] } })))).toEqual(['status_note']);
 });
@@ -82,16 +83,16 @@ it('offers the Host time zones in create_routine and update_routine', () => {
   const schema = outcomeSchema('main', stateOf({}), undefined, ['default'], routineViews('main', 1, 'report'), offer);
   for (const action of ['create_routine', 'update_routine']) expect(zones(schema, action), action).toEqual(['Asia/Shanghai', 'Asia/Hong_Kong']);
   const routine = (tz: string) => ({ create_routine: [{ localId: 'new_routine_1', schedule: { minute: 0, hour: 9, tz }, prompt: 'Brief' }] });
-  expect(protocol.validateResultOutcome({ contract: CONTRACT, schema }, routine('Asia/Shanghai')).ok).toBe(true);
-  expect(protocol.validateResultOutcome({ contract: CONTRACT, schema }, routine('UTC')).ok).toBe(false);
+  expect(admit(CONTRACT, schema, routine('Asia/Shanghai')).ok).toBe(true);
+  expect(admit(CONTRACT, schema, routine('UTC')).ok).toBe(false);
 });
 
 it('offers the Host confirmable actions on executor threads, so the connector gets only those', () => {
   const { state, exec } = ownerState();
   const schema = outcomeSchema('main', state, exec, ['default'], [], outcomeOffer({ confirmable: [{ action: 'place_order', draft: DRAFT, runDeadlineMs: 60_000 }] }));
   const action = (name: string) => ({ confirmable_action: [{ action: name, summary: 'Buy', draft: { symbol: 'ACME' } }] });
-  expect(protocol.validateResultOutcome({ contract: CONTRACT, schema }, action('place_order')).ok).toBe(true);
-  expect(protocol.validateResultOutcome({ contract: CONTRACT, schema }, action('send_message')).ok).toBe(false);  // The run deadline is Host policy: it never enters the frozen schema.
+  expect(admit(CONTRACT, schema, action('place_order')).ok).toBe(true);
+  expect(admit(CONTRACT, schema, action('send_message')).ok).toBe(false);  // The run deadline is Host policy: it never enters the frozen schema.
   expect(JSON.stringify(schema)).not.toContain('runDeadlineMs');
 });
 

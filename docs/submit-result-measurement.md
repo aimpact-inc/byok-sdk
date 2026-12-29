@@ -41,11 +41,11 @@ elapsed time without capturing keys or private prompts. If those observations
 are unavailable, report that gap rather than infer them from a model answer.
 
 Freeze the SDK's admitted schema and outcome limits from
-[`result-schema.ts`](../packages/protocol/src/result-schema.ts).
+[`result-schema.ts`](../packages/wire/src/result-schema.ts).
 Run the corpus preflight before the first trial.
-It checks every schema with `checkResultSchema`.
-It checks every target with `validateResultOutcome`.
-Both functions come from the pinned protocol package.
+It checks every schema with `new ResultSchema`.
+It checks every target with `ResultContract.admit`.
+Both classes come from the pinned `@byok-sdk/wire`.
 A corpus preflight failure means the corpus or the pinned package is wrong.
 It voids the run. No trial starts. It is not a runtime failure.
 The corpus preflight does not test what a model or runtime can accept.

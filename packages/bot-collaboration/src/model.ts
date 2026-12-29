@@ -1,4 +1,4 @@
-import type { ResultSchema } from '@byok-sdk/wire';
+import type { ResultSchemaJson } from '@byok-sdk/wire';
 import { emptyTeam, type TeamState } from './team-model.js';
 import type { Json, LedgerState } from '@byok-sdk/host';
 import { hash } from '@byok-sdk/kernel';
@@ -61,7 +61,7 @@ export interface CollaborationState extends AutonomyState, ThreadsState, Standin
   providers?: ProviderLedger;
   team: TeamState; turns: Record<string, Turn>; budgets: Record<string, Budget>;
   replies: Record<string, AcceptedReply>;
-  schemas: Record<string, ResultSchema>; questions: Record<string, Question>; cards: Record<string, Card>;
+  schemas: Record<string, ResultSchemaJson>; questions: Record<string, Question>; cards: Record<string, Card>;
   rejected: Rejection[]; audit: string[]; sequence: number;
   /** Input coalescing. Both appear at the first coalesced input. */
   inputs?: Record<string, UserInput>; inputBatches?: Record<string, InputBatch>;

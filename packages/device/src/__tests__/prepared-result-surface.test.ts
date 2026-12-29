@@ -1,7 +1,7 @@
 import {
+  ResultContract,
+  ResultSchema,
   type TerminalProjectionSelection,
-  checkResultSchema,
-  validateResultOutcome,
 } from '@byok-sdk/wire';
 import { describe, expect, it } from 'vitest';
 import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '@byok-sdk/worker';
@@ -61,10 +61,10 @@ describe('a prepared SummaryJob is a one-tool submit_result record', () => {
       required: ['kind', field], additionalProperties: false,
     });
     const schema = { type: 'object', oneOf: [branch('question', 'question'), branch('done', 'summary')] };
-    expect(checkResultSchema(schema).ok).toBe(true);
-    expect(validateResultOutcome({ contract: 'test.union.v1', schema }, { kind: 'question', question: 'Continue?' }).ok).toBe(true);
-    expect(validateResultOutcome({ contract: 'test.union.v1', schema }, { kind: 'done', summary: 'Done.' }).ok).toBe(true);
-    expect(validateResultOutcome({ contract: 'test.union.v1', schema }, { kind: 'question', summary: 'wrong branch' }).ok).toBe(false);
+    const contract = new ResultContract('test.union.v1', new ResultSchema(schema));
+    expect(contract.admit({ kind: 'question', question: 'Continue?' }).ok).toBe(true);
+    expect(contract.admit({ kind: 'done', summary: 'Done.' }).ok).toBe(true);
+    expect(contract.admit({ kind: 'question', summary: 'wrong branch' }).ok).toBe(false);
     const selected = { mode: 'result-document', contract: 'test.union.v1', schema } as TerminalProjectionSelection;
     const { surface, compiled } = await surfaceFor(selected);
     expect(surface.tools[0]!.parameters).toEqual(schema);

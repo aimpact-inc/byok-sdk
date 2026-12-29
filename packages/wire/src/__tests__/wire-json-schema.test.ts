@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { E2eeMemberChainEntrySchema } from '../e2ee-member.js';
 import { MESSAGE_PAYLOAD_SCHEMAS, MESSAGE_TYPES } from '../messages.js';
-import type { ResultSchema } from '../result-schema.js';
+import type { ResultSchemaJson } from '../result-schema.js';
 import { ResultDocumentSchemaSchema } from '../terminal-projection.js';
 import { VERSION } from '../version.js';
 import {
@@ -72,7 +72,7 @@ describe(`wire v${VERSION} JSON Schema`, () => {
   });
 
   it('preserves input identity and object-only guards on the rewritten z.custom() schemas', () => {
-    const doc: ResultSchema = {
+    const doc: ResultSchemaJson = {
       type: 'object',
       properties: { answer: { type: 'string' } },
       required: ['answer'],

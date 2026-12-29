@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { checkResultSchema, type ResultSchema } from './result-schema.js';
+import { checkResultSchema, type ResultSchemaJson, schemaRefusal } from './result-schema.js';
 
 export const TerminalProjectionContractSchema = z
   .string()
@@ -11,30 +11,30 @@ export const TerminalProjectionContractSchema = z
  * The frozen outcome schema of a result-document offer (wire v3). The value
  * is kept exactly as sent; {@link checkResultSchema} decides admission, so
  * every decode (Host submit, server/cloud parse, daemon admission) applies
- * the one subset guard and reports its capped issues.
+ * the one subset guard and reports its capped list.
  *
  * Uses `z.unknown().superRefine(...)` rather than `z.record()`/`z.looseObject()`
  * so Zod does not shallow-clone the input before `checkResultSchema` checks
  * prototypes, getters, and `toJSON`, while staying representable under
  * `z.toJSONSchema(..., { io: 'input', unrepresentable: 'throw' })`.
  */
-export const ResultDocumentSchemaSchema: z.ZodType<ResultSchema, ResultSchema> = z
+export const ResultDocumentSchemaSchema: z.ZodType<ResultSchemaJson, ResultSchemaJson> = z
   .unknown()
   .superRefine((value, ctx) => {
     const check = checkResultSchema(value);
     if (check.ok) return;
-    for (const issue of check.issues) {
+    for (const mismatch of check.mismatches) {
       ctx.addIssue({
         code: 'custom',
-        message: `result schema ${check.reason} at '${issue.pointer}' (${issue.keyword}): ${issue.message}`,
-        params: { reason: check.reason, pointer: issue.pointer, keyword: issue.keyword },
+        message: schemaRefusal(check.reason, mismatch),
+        params: { reason: check.reason, pointer: mismatch.pointer, keyword: mismatch.keyword },
       });
     }
     if (check.truncated) {
       ctx.addIssue({ code: 'custom', message: 'result schema issues truncated', params: { reason: check.reason, truncated: true } });
     }
   })
-  .meta({ type: 'object' }) as unknown as z.ZodType<ResultSchema, ResultSchema>;
+  .meta({ type: 'object' }) as unknown as z.ZodType<ResultSchemaJson, ResultSchemaJson>;
 
 /** Offer-scoped authority: explicit bypass or one required structured result with its frozen schema. */
 export const TerminalProjectionSelectionSchema = z.discriminatedUnion('mode', [

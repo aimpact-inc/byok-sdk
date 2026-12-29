@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { SKILL_SELECTION_CAPABILITY, checkResultSchema } from '@byok-sdk/wire';
+import { PayloadError, ResultSchema, SKILL_SELECTION_CAPABILITY } from '@byok-sdk/wire';
 import { HARNESS_SERVICE_TIER_CAPABILITY } from '@byok-sdk/wire/internal';
 import { RESULT_SCHEMA_MAX_BYTES } from '../../../../wire/src/result-schema.js';
 import { AgentExecutionInputSchema } from '../../agent-execution';
@@ -112,7 +112,7 @@ describe('Agent execution submission', () => {
     const device = await harness.pairDevice(TENANT_A);
     await harness.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, harnesses: TEST_HARNESSES, capabilities: RESULT_CAPABILITIES });
     const record = vi.spyOn(harness.stores.receipts, 'record');
-    expect(checkResultSchema(schema).ok).toBe(false);
+    expect(() => new ResultSchema(schema)).toThrow(PayloadError);
     const { messageEgress: _messageEgress, ...payload } = input.payload;
     const candidate = { taskId: input.taskId, deviceId: device.deviceId,
       payload: { ...payload, terminalProjection: { mode: 'result-document', contract: 'test.result.v1', schema } } };

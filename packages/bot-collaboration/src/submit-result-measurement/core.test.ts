@@ -38,7 +38,7 @@ it('keeps the frozen corpus bytes of the method doc and passes the pinned prefli
   expect(corpusCase('C06-large').bytes.target).toBe(64_011);
   expect(preflightCorpus()).toEqual({ ok: true, failures: [] });
   expect(preflightCorpus([{ ...corpusCase('C01-small'), target: { text: 'x'.repeat(65) } }]))
-    .toEqual({ ok: false, failures: [expect.objectContaining({ caseId: 'C01-small', step: 'validateResultOutcome' })] });
+    .toEqual({ ok: false, failures: [expect.objectContaining({ caseId: 'C01-small', step: 'result' })] });
 });
 
 it('compares documents by the key-sorted digest, not by JSON.stringify', () => {

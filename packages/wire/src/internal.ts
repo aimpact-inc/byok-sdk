@@ -13,7 +13,7 @@ export {
   deviceProofSigningInput,
   parseDeviceProofEnvelope,
 } from './attestation.js';
-export { CONTRACT, unknownSdkResultContract } from './bot-turn-outcome-contract.js';
+export { CONTRACT } from './bot-turn-outcome-contract.js';
 export {
   BOT_TURN_OUTCOME_LIMITS,
   botTurnOutcomeFragments,

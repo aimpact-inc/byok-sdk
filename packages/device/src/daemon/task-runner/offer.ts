@@ -1,9 +1,8 @@
 // `TaskRunner.handleOffer`: one offer from redelivery guard to active task.
-import { type Envelope } from '@byok-sdk/wire';
+import { type Envelope, ResultContract, ResultSchema, UnknownContract } from '@byok-sdk/wire';
 import {
   type PreparedAgentMemoryMode,
   offerSelectionViolation,
-  unknownSdkResultContract,
 } from '@byok-sdk/wire/internal';
 import { INPUT_IMAGES_CAPABILITY } from '@byok-sdk/wire/internal';
 import type { AgentHomeExecutionBinding, AgentRef } from '../../agent-home.js';
@@ -178,8 +177,13 @@ async function executeOffer(
       decline({ reason: 'required Agent message egress is unavailable on this daemon', retryable: false });
       return;
     }
+    let resultContract: ResultContract | undefined;
     if (terminalProjection?.mode === 'result-document') {
-      if (unknownSdkResultContract(terminalProjection.contract)) {
+      const schema = new ResultSchema(terminalProjection.schema);
+      try {
+        resultContract = new ResultContract(terminalProjection.contract, schema);
+      } catch (error) {
+        if (!(error instanceof UnknownContract)) throw error;
         decline({ reason: `offer requires result contract ${terminalProjection.contract}, which this daemon does not implement`,
           retryable: false, code: 'result_contract_unknown' });
         return;
@@ -263,7 +267,7 @@ async function executeOffer(
         executionScratch = scratch;
         return scratch;
       },
-      payload, agentRef, preparation, preparedMemorySelected, ordinaryMemoryMode, ordinaryMemoryMcp, messageRequirement, terminalProjection,
+      payload, agentRef, preparation, preparedMemorySelected, ordinaryMemoryMode, ordinaryMemoryMcp, messageRequirement, resultContract,
       readerAttempt, requiredToolsets, resolvedMcp, resolvedSkills, localOptions, blobAbort,
     });
     if (runtime === undefined) return;
@@ -272,7 +276,7 @@ async function executeOffer(
 
     stage('workspace');
     const workspace = await bindOfferWorkspace(ctx, phase, held, {
-      agentRef, readerAttempt, sessionRef, homeAccess, homeBusyCode, pick, prepared, resourceFolders: runtime.resourceFolders, messageRequirement, terminalProjection,
+      agentRef, readerAttempt, sessionRef, homeAccess, homeBusyCode, pick, prepared, resourceFolders: runtime.resourceFolders, messageRequirement, resultContract,
       disableNativeWriteTools: runtime.disableNativeWriteTools, withoutAsking: runtime.withoutAsking,
     });
     if (workspace === undefined) return;
@@ -307,7 +311,7 @@ async function executeOffer(
       projectedSkills: sealed.projectedSkills, projectedSkillsRoot: sealed.projectedSkillsRoot, scopedReader: sealed.scopedReader,
     }, {
       agentBinding, readerAttempt, pick, scratch, appliedAgentHomeProjection, readerMemoryBaseline, preparedObservation, toolAuthorization,
-      workspaceDir, runtimeCwd: workspace.runtimeCwd, handoffWithoutAsking: workspace.handoffWithoutAsking, blobAbort, payload, messageRequirement, terminalProjection, resolvedMcp,
+      workspaceDir, runtimeCwd: workspace.runtimeCwd, handoffWithoutAsking: workspace.handoffWithoutAsking, blobAbort, payload, messageRequirement, terminalProjection, resultContract, resolvedMcp,
     });
   } finally {
     clearTimeout(startupTimer);

@@ -1,11 +1,11 @@
 import {
-  RESULT_OUTCOME_MAX_BYTES, RESULT_SCHEMA_MAX_BYTES, checkResultSchema, type ResultSchema,
+  RESULT_OUTCOME_MAX_BYTES, RESULT_SCHEMA_MAX_BYTES, checkResultSchema, type ResultSchemaJson,
   resultOutcomeMaxBytes,
 } from './result-schema.js';
-import { CONTRACT, unknownSdkResultContract } from './bot-turn-outcome-contract.js';
+import { CONTRACT } from './bot-turn-outcome-contract.js';
 import { ROUTINE_DAYS_OF_WEEK, type RoutineDayOfWeek } from './routine-schedule.js';
 
-export { CONTRACT, unknownSdkResultContract };
+export { CONTRACT };
 
 /** Maximum Host-offered available provider entries in a Turn outcome enum (ADR-064 D4, D7.6). */
 export const PROVIDER_ENUM_MAX = 16;
@@ -73,15 +73,15 @@ export const BOT_TURN_OUTCOME_LIMITS = Object.freeze({
 const L = BOT_TURN_OUTCOME_LIMITS;
 
 export type NonEmptyIds = readonly [string, ...string[]];
-const text = (maxLength: number): ResultSchema =>
+const text = (maxLength: number): ResultSchemaJson =>
   ({ type: 'string', minLength: 1, maxLength });
-const oneOfIds = (ids: NonEmptyIds): ResultSchema => ({ enum: [...ids] });
-const closed = (properties: Record<string, ResultSchema>, required: string[]): ResultSchema =>
+const oneOfIds = (ids: NonEmptyIds): ResultSchemaJson => ({ enum: [...ids] });
+const closed = (properties: Record<string, ResultSchemaJson>, required: string[]): ResultSchemaJson =>
   ({ type: 'object', additionalProperties: false, required, properties });
-const list = (items: ResultSchema, maxItems: number): ResultSchema =>
+const list = (items: ResultSchemaJson, maxItems: number): ResultSchemaJson =>
   ({ type: 'array', minItems: 1, maxItems, items });
 
-const integer = (minimum: number, maximum: number): ResultSchema => ({ type: 'integer', minimum, maximum });
+const integer = (minimum: number, maximum: number): ResultSchemaJson => ({ type: 'integer', minimum, maximum });
 
 export type BotTurnOutcomeSchemaErrorCode = 'not-subset' | 'schema-over-budget' | 'over-budget' | 'draft-over-budget';
 
@@ -97,7 +97,7 @@ export class BotTurnOutcomeSchemaError extends Error {
  * dates a month never has are bot-turn-outcome.v4 contract rules
  * (checkRoutineSchedule).
  */
-function schedule(timeZones: NonEmptyIds): ResultSchema {
+function schedule(timeZones: NonEmptyIds): ResultSchemaJson {
   return {
     description: 'Local time in tz. No day field: every day. daysOfWeek: those days only. dayOfMonth: that day of each month, or of month only.',
     ...closed({
@@ -125,11 +125,11 @@ function checkProviderTargets(providers: NonEmptyIds): void {
  */
 export const botTurnOutcomeFragments = {
   /** Executor thread only. Continues this Turn's own thread with a new Turn on the same root. */
-  continueThread(): ResultSchema {
+  continueThread(): ResultSchemaJson {
     return closed({ request: text(L.continueThreadRequestMaxLength) }, ['request']);
   },
   /** New worker threads of this Bot. `localIds` are Host slots; `providers` are at most PROVIDER_ENUM_MAX. The contract refuses a repeated localId. */
-  openThread(o: { localIds: NonEmptyIds; providers: NonEmptyIds }): ResultSchema {
+  openThread(o: { localIds: NonEmptyIds; providers: NonEmptyIds }): ResultSchemaJson {
     checkProviderTargets(o.providers);
     return list(closed({
       localId: oneOfIds(o.localIds),
@@ -140,7 +140,7 @@ export const botTurnOutcomeFragments = {
     }, ['localId', 'title', 'request', 'provider', 'reason']), L.openThreadMaxItems);
   },
   /** Coordinator-only. Sends a message to open threads (`threadIds` at most threadTargetsMaxItems). The contract refuses a repeated threadId. */
-  messageThread(o: { threadIds: NonEmptyIds }): ResultSchema {
+  messageThread(o: { threadIds: NonEmptyIds }): ResultSchemaJson {
     checkThreadTargets(o.threadIds);
     return list(closed({ threadId: oneOfIds(o.threadIds), text: text(L.messageThreadTextMaxLength) },
       ['threadId', 'text']), L.messageThreadMaxItems);
@@ -149,13 +149,13 @@ export const botTurnOutcomeFragments = {
    * Coordinator owner-input Turns only. `messageRefs` are the input ids of this Turn; `threadIds` are at most threadTargetsMaxItems
    * open threads of this Bot. The contract refuses a repeated (messageRef, threadId) pair.
    */
-  forwardToThread(o: { messageRefs: NonEmptyIds; threadIds: NonEmptyIds }): ResultSchema {
+  forwardToThread(o: { messageRefs: NonEmptyIds; threadIds: NonEmptyIds }): ResultSchemaJson {
     checkThreadTargets(o.threadIds);
     return list(closed({ messageRef: oneOfIds(o.messageRefs), threadId: oneOfIds(o.threadIds), note: text(L.forwardNoteMaxLength) },
       ['messageRef', 'threadId']), L.forwardToThreadMaxItems);
   },
   /** Closes eligible non-main, non-routine threads (`threadIds` at most threadTargetsMaxItems) with required completion evidence. The contract refuses a repeated threadId. */
-  resolveThread(o: { threadIds: NonEmptyIds }): ResultSchema {
+  resolveThread(o: { threadIds: NonEmptyIds }): ResultSchemaJson {
     checkThreadTargets(o.threadIds);
     const evidenceItem = closed({
       kind: { enum: [...RESOLVE_EVIDENCE_KINDS], description: 'Evidence type: link, diff, test, or file.' },
@@ -171,13 +171,13 @@ export const botTurnOutcomeFragments = {
     }, ['threadId', 'evidence']), L.resolveThreadMaxItems);
   },
   /** Coordinator-only. Renames open non-main threads (`threadIds` at most threadTargetsMaxItems). The contract refuses a repeated threadId. */
-  retitleThread(o: { threadIds: NonEmptyIds }): ResultSchema {
+  retitleThread(o: { threadIds: NonEmptyIds }): ResultSchemaJson {
     checkThreadTargets(o.threadIds);
     return list(closed({ threadId: oneOfIds(o.threadIds), title: text(L.threadTitleMaxLength) },
       ['threadId', 'title']), L.retitleThreadMaxItems);
   },
   /** Coordinator-only. Changes the provider of open non-main threads (`threadIds` at most threadTargetsMaxItems, `providers` at most PROVIDER_ENUM_MAX). The contract refuses a repeated threadId. */
-  retargetThread(o: { threadIds: NonEmptyIds; providers: NonEmptyIds }): ResultSchema {
+  retargetThread(o: { threadIds: NonEmptyIds; providers: NonEmptyIds }): ResultSchemaJson {
     checkThreadTargets(o.threadIds);
     checkProviderTargets(o.providers);
     return list(closed({
@@ -191,7 +191,7 @@ export const botTurnOutcomeFragments = {
    * the Host. The contract refuses a non-RGI emoji (`invalid-emoji`) and a repeated (messageRef, emoji) pair
    * (`duplicate-reaction`).
    */
-  react(o: { messageRefs: NonEmptyIds }): ResultSchema {
+  react(o: { messageRefs: NonEmptyIds }): ResultSchemaJson {
     if (o.messageRefs.length > L.reactTargetsMaxItems) {
       throw new BotTurnOutcomeSchemaError('not-subset', `react targets are at most ${L.reactTargetsMaxItems}`);
     }
@@ -199,10 +199,10 @@ export const botTurnOutcomeFragments = {
       ['messageRef', 'emoji']), L.reactMaxItems);
   },
   /** A short note the Host shows on the thread when it has no structural status reason. It never sets the status. */
-  statusNote(): ResultSchema {
+  statusNote(): ResultSchemaJson {
     return text(L.statusNoteMaxLength);
   },
-  askUser(): ResultSchema {
+  askUser(): ResultSchemaJson {
     const question = text(L.askUserQuestionMaxLength);
     const option = closed({
       id: text(L.askUserOptionIdMaxLength),
@@ -237,7 +237,7 @@ export const botTurnOutcomeFragments = {
     ] };
   },
   /** One branch per Host action; each draft needs a finite bound of at most confirmableDraftMaxBytes. */
-  confirmableAction(o: { actions: readonly [{ action: string; draft: ResultSchema }, ...{ action: string; draft: ResultSchema }[]] }): ResultSchema {
+  confirmableAction(o: { actions: readonly [{ action: string; draft: ResultSchemaJson }, ...{ action: string; draft: ResultSchemaJson }[]] }): ResultSchemaJson {
     for (const { action, draft } of o.actions) {
       const bound = resultOutcomeMaxBytes(draft);
       if (bound === null || bound > L.confirmableDraftMaxBytes) {
@@ -249,29 +249,29 @@ export const botTurnOutcomeFragments = {
     return list(branches.length === 1 ? branches[0]! : { oneOf: branches }, L.confirmableActionMaxItems);
   },
   /** Bot proposal for a standing auto-confirm rule on a Host confirmable action; only the owner can add it. */
-  proposeRule(o: { actions: NonEmptyIds }): ResultSchema {
+  proposeRule(o: { actions: NonEmptyIds }): ResultSchemaJson {
     return {
       description: 'Propose a standing rule so future instances of this confirmable action auto-confirm without asking. Propose only after the owner confirmed the same action at least twice.',
       ...closed({ action: oneOfIds(o.actions), reason: text(L.proposeRuleReasonMaxLength) }, ['action', 'reason']),
     };
   },
   /** `targets` only for a Main Bot: the Bot itself first, then team Bots. Omitted means the Bot itself. */
-  createRoutine(o: { localIds: NonEmptyIds; timeZones: NonEmptyIds; targets?: NonEmptyIds }): ResultSchema {
+  createRoutine(o: { localIds: NonEmptyIds; timeZones: NonEmptyIds; targets?: NonEmptyIds }): ResultSchemaJson {
     return list(closed({
       localId: oneOfIds(o.localIds), schedule: schedule(o.timeZones), prompt: text(L.routinePromptMaxLength),
       ...(o.targets ? { target: oneOfIds(o.targets) } : {}),
     }, ['localId', 'schedule', 'prompt']), L.createRoutineMaxItems);
   },
   /** The contract refuses an item with neither schedule nor prompt. */
-  updateRoutine(o: { routineIds: NonEmptyIds; timeZones: NonEmptyIds }): ResultSchema {
+  updateRoutine(o: { routineIds: NonEmptyIds; timeZones: NonEmptyIds }): ResultSchemaJson {
     return list(closed({ routineId: oneOfIds(o.routineIds), schedule: schedule(o.timeZones), prompt: text(L.routinePromptMaxLength) },
       ['routineId']), L.updateRoutineMaxItems);
   },
   /** The contract refuses a repeated routineId. */
-  cancelRoutine(o: { routineIds: NonEmptyIds }): ResultSchema {
+  cancelRoutine(o: { routineIds: NonEmptyIds }): ResultSchemaJson {
     return list(closed({ routineId: oneOfIds(o.routineIds) }, ['routineId']), L.cancelRoutineMaxItems);
   },
-  teamNote(): ResultSchema {
+  teamNote(): ResultSchemaJson {
     return closed({ text: text(L.teamNoteMaxLength) }, ['text']);
   },
 };
@@ -295,8 +295,8 @@ export type BotTurnOutcomeKind =
 export function composeBotTurnOutcomeSchema(
   fragments: BotTurnOutcomeFragments,
   required: readonly BotTurnOutcomeKind[] = [],
-): ResultSchema {
-  const schema: ResultSchema = {
+): ResultSchemaJson {
+  const schema: ResultSchemaJson = {
     type: 'object', additionalProperties: false,
     description: `${CONTRACT}: actions for the Host. Omit a field for no action of that kind; {} means no actions.`,
     ...(required.length ? { required: [...required] } : {}),
@@ -306,7 +306,7 @@ export function composeBotTurnOutcomeSchema(
   if (!admitted.ok && admitted.reason === 'over-cap') {
     throw new BotTurnOutcomeSchemaError('schema-over-budget', `schema is ${admitted.bytes} bytes; cap ${RESULT_SCHEMA_MAX_BYTES}`);
   }
-  if (!admitted.ok) throw new BotTurnOutcomeSchemaError('not-subset', JSON.stringify(admitted.issues));
+  if (!admitted.ok) throw new BotTurnOutcomeSchemaError('not-subset', JSON.stringify(admitted.mismatches));
   const bound = resultOutcomeMaxBytes(admitted.canonical);
   if (bound === null || bound > RESULT_OUTCOME_MAX_BYTES) {
     throw new BotTurnOutcomeSchemaError('over-budget', `largest outcome is ${bound ?? 'unbounded'} bytes; cap ${RESULT_OUTCOME_MAX_BYTES}`);
@@ -314,7 +314,7 @@ export function composeBotTurnOutcomeSchema(
   return admitted.canonical;
 }
 
-export type BotTurnOutcomeFragments = Partial<Readonly<Record<BotTurnOutcomeKind, ResultSchema>>>;
+export type BotTurnOutcomeFragments = Partial<Readonly<Record<BotTurnOutcomeKind, ResultSchemaJson>>>;
 
 export interface ContinueThreadAction { readonly request: string }
 export interface OpenThreadAction { readonly localId: string; readonly title: string; readonly request: string; readonly provider: string; readonly reason: string }
@@ -336,7 +336,7 @@ export interface ProposeRuleAction { readonly action: string; readonly reason: s
 /**
  * No day field: every day. daysOfWeek and dayOfMonth never appear together;
  * month needs dayOfMonth. The bot-turn-outcome.v4 contract enforces this, so
- * an outcome that passed validateResultOutcome has this type.
+ * an outcome that ResultContract.admit took has this type.
  */
 export type RoutineScheduleFields =
   | { readonly minute: number; readonly hour: number; readonly tz: string }

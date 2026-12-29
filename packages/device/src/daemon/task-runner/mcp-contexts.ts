@@ -1,7 +1,7 @@
 // `TaskRunner` members that add the SDK-owned MCP servers and their context tokens to a task.
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import type { AgentMessageEgressRequirement, TerminalProjectionSelection } from '@byok-sdk/wire';
+import type { AgentMessageEgressRequirement, ResultContract } from '@byok-sdk/wire';
 import { collidingMcpToolsetServerName } from '@byok-sdk/wire';
 import type { AgentRef } from '../../agent-home.js';
 import type { AgentMemoryMcpContext, SdkReservedMcpContext } from '../../sdk-reserved-helper-context.js';
@@ -68,17 +68,16 @@ export async function withAgentResultMcp(
   ctx: TaskRunnerContext,
   existing: Readonly<Record<string, McpServerConfig>> | undefined,
   taskId: string,
-  selection: Readonly<TerminalProjectionSelection> | undefined,
+  resultContract: ResultContract | undefined,
   scratch: ExecutionScratch,
 ): Promise<Readonly<Record<string, McpServerConfig>> | undefined> {
-  if (selection?.mode !== 'result-document') return existing;
+  if (resultContract === undefined) return existing;
   const bin = ctx.deps.agentResultMcpBin!;
   const contextToken = `${randomUUID()}.${randomUUID()}`;
   const contextFile = await writeMcpContextFile(mcpContextFile(scratch, AGENT_RESULT_MCP_SERVER_NAME), {
     storeDir: ctx.deps.storeDir, productId: ctx.deps.productId, contextToken,
   });
   revokeAgentResultContext(ctx, taskId);
-  const resultContract = Object.freeze({ contract: selection.contract, schema: selection.schema });
   const context: AgentResultContext = { taskId, token: contextToken, resultContract };
   ctx.resultContextByToken.set(contextToken, context);
   ctx.resultContextByTask.set(taskId, context);

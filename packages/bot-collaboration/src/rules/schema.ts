@@ -1,4 +1,4 @@
-import { type ResultSchema, checkRoutineSchedule } from '@byok-sdk/wire';
+import { type ResultSchemaJson, checkRoutineSchedule } from '@byok-sdk/wire';
 import {
   type BotTurnOutcomeFragments,
   type NonEmptyIds,
@@ -91,7 +91,7 @@ export const CONFIRMABLE_MAX = 16;
  */
 export interface ConfirmableSpec {
   readonly action: string;
-  readonly draft: ResultSchema;
+  readonly draft: ResultSchemaJson;
   readonly runDeadlineMs: number;
   /** Optional explicit contract digest for standing-rule & claim verification (Settled #8). Defaults to a canonical hash of `(action, draft)`. */
   readonly actionDigest?: string;
@@ -103,7 +103,7 @@ export const DEFAULT_CONFIRMABLE: readonly [ConfirmableSpec] = [{ action: 'send_
 }, runDeadlineMs: 30_000 }];
 /** The protocol fragment of the offered branches. The run deadline is Host policy and never enters the schema. */
 const confirmableFragment = (specs: readonly ConfirmableSpec[]) =>
-  f.confirmableAction({ actions: specs.map(({ action, draft }) => ({ action, draft })) as [{ action: string; draft: ResultSchema }, ...{ action: string; draft: ResultSchema }[]] });
+  f.confirmableAction({ actions: specs.map(({ action, draft }) => ({ action, draft })) as [{ action: string; draft: ResultSchemaJson }, ...{ action: string; draft: ResultSchemaJson }[]] });
 /**
  * The `ConfirmableSpec` of `action` in a checked offer, or undefined when the offer has no such branch.
  */
@@ -200,7 +200,7 @@ export const DRAFT_CHOICE_MAX_LENGTH = 64;
 export type DraftChoices = Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
 const plain = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === 'object' && value !== null
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
-const isStringEnum = (schema: ResultSchema | undefined): boolean =>
+const isStringEnum = (schema: ResultSchemaJson | undefined): boolean =>
   Array.isArray(schema?.enum) && schema.enum.length > 0 && schema.enum.every(value => typeof value === 'string');
 /**
  * The offered branches with a Bot's draft choices in place of their static enums. Each action that `choices` names is an
@@ -314,7 +314,7 @@ export const SYSTEM_PROMPT_MAX = SYSTEM_PROMPT;
  * The actions that a Bot Turn prompt names (#881). When the offer narrows the Turn actions, the prompt names only the
  * actions of the Turn's frozen schema, in both team modes. Otherwise it uses the full role prompt.
  */
-export function promptActions(schema: ResultSchema, offer?: CheckedOffer): readonly string[] | undefined {
+export function promptActions(schema: ResultSchemaJson, offer?: CheckedOffer): readonly string[] | undefined {
   return offer?.actions?.turn ? Object.keys(schema.properties ?? {}) : undefined;
 }
 

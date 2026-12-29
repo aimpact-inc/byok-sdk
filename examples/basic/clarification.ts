@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AgentExecutionInput } from '@byok-sdk/host';
 import type { ByokServer } from '@byok-sdk/host/node';
-import { ExecutionTargetSchema, type ResultSchema } from '@byok-sdk/wire';
+import { ExecutionTargetSchema, type ResultSchemaJson } from '@byok-sdk/wire';
 import { HostRevisionConflict, type HostSnapshot } from './goal-btw-store';
 import type { BotTarget } from './goal-btw';
 import { SqliteClarificationStore } from './clarification-store';
@@ -31,7 +31,7 @@ export const CLARIFICATION_SCHEMA = {
         items: { type: 'object', additionalProperties: false, required: ['id', 'label'],
           properties: { id: { type: 'string', minLength: 1, maxLength: 100 }, label: { type: 'string', minLength: 1, maxLength: 500 } } } } } },
   ],
-} as const satisfies ResultSchema;
+} as const satisfies ResultSchemaJson;
 export type ClarificationResult =
   | { contract: typeof CLARIFICATION_CONTRACT; outcome: 'complete' }
   | { contract: typeof CLARIFICATION_CONTRACT; outcome: 'blocked'; reason: string }
