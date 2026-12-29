@@ -3,7 +3,7 @@ import { type RunId, installationId, runId } from '@byok-sdk/kernel';
 import { type TurnId, botId, personId, threadId, turnId } from '../../ids.js';
 import {
   type Bot, type Coalesce, type Command, type CommandOf, DEFAULT_LIMITS, DIRECT_OWNER, type Decision, type Effect, type Message, NOTHING_LIVE,
-  type Outcome, type Reach, Refused, type ReviewChoice, type Root, type Row, type RowTypes, type RunReport, type Setup, type Slots, type Standing,
+  type NewAsk, type Outcome, type Reach, Refused, type ReviewChoice, type Root, type Row, type RowTypes, type RunReport, type Setup, type Slots, type Standing,
   type Thread, type Turn, type TurnEnd, type Usage, decide, joinableTurn, newSlots, nextTurn, toTitle,
 } from '../../rules/index.js';
 
@@ -14,7 +14,7 @@ export const COALESCE: Coalesce = { windowMs: 10_000, maxMessages: 2, maxBytes: 
 export const NO_REACH: Reach = {
   threads: [], reacted: [], routines: [], openRoutines: null, active: 0, providers: [], replaces: null, limits: DEFAULT_LIMITS,
 };
-export const SUCCEEDED: Outcome = { kind: 'succeeded', note: null, asks: [], deeds: [] };
+export const SUCCEEDED = succeededWith([]);
 
 export interface World {
   readonly bot: Bot;
@@ -207,6 +207,11 @@ export function endOf(world: World, report: RunReport): CommandOf<'end'> {
     reach: NO_REACH,
     report,
   };
+}
+
+/** What a turn leaves that asks this. */
+export function succeededWith(asks: readonly NewAsk[]): Outcome {
+  return { kind: 'succeeded', note: null, asks, deeds: [] };
 }
 
 export function ended(
