@@ -234,7 +234,7 @@ function clearProviderExhaustionParams(params: unknown): ClearProviderExhaustion
 
 type PolicyBot = ToolsetBot & { readonly archived: boolean; readonly toolsets?: readonly string[] };
 
-interface ToolsetUsePolicy {
+export interface ToolsetUsePolicy {
   bots(): readonly PolicyBot[];
   /** The turns that run now, each with the toolsets that it started with. */
   running(): Promise<readonly { readonly botId: string; readonly toolsets: readonly string[] }[]>;

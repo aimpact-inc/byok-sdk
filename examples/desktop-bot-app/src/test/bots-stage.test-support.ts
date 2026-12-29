@@ -11,6 +11,7 @@ import { type Block, type Mode, type Thread, nextTurn, toTitle } from '@byok-sdk
 import { createDaemonRuntimeAccess } from '@byok-sdk/cli';
 import { App, Runs, createHmacTokenSigner, createWebCrypto } from '@byok-sdk/host';
 import type { Action, Call } from '@byok-sdk/host/extensions';
+import type { EmbeddedHost } from '@byok-sdk/host/node';
 import { hash, installationId } from '@byok-sdk/kernel';
 import { type RunStore, createMutableClock } from '@byok-sdk/store';
 import { composeFacadeStores, serverTenantId } from '@byok-sdk/store/sqlite';
@@ -28,9 +29,9 @@ import { modelCatalog } from '../host/conversation/catalog.ts';
 import { HostStore } from '../host/store/store.ts';
 import type { BotProfile } from '../host/store/types.ts';
 
-const PRODUCT = 'desktop-test';
+export const PRODUCT = 'desktop-test';
 const TENANT = serverTenantId(PRODUCT);
-const URL_OF_HOST = 'http://127.0.0.1:1';
+export const URL_OF_HOST = 'http://127.0.0.1:1';
 
 const CAPABILITIES = [
   'agent-home-contract', 'agent-egress-policy', 'agent-egress-reliable-ack', 'agent-egress-fresh-session', 'agent-home-readers', 'agent-memory-selection',
@@ -107,6 +108,8 @@ export class BotsStage {
   readonly errors: unknown[] = [];
   /** How often something said that the board has to look again. */
   nudged = 0;
+  /** `false` when a board of the test tells the turns that ended. */
+  tellsEnds = true;
   store!: HostStore;
   bots!: PreparedBots;
   readonly #folder = mkdtempSync(path.join(tmpdir(), 'byok-desktop-bots-'));
@@ -149,6 +152,12 @@ export class BotsStage {
   /** The Host with the Bots, as the parts of the app get it. */
   get host(): OpenBots['host'] {
     return this.#opened.host;
+  }
+
+  /** The Host itself, for a part of the app that puts the Bots together by itself. */
+  get embedded(): Pick<EmbeddedHost, 'tenant' | 'runs' | 'app'> {
+    const { runs, app } = this.#opened;
+    return { tenant: TENANT, runs, app };
   }
 
   get callers(): OpenBots['callers'] {
@@ -218,7 +227,7 @@ export class BotsStage {
       await this.#settled();
       const next = [await runs.nextWake(), await turns.nextWake(), await routines.nextWake(), await dreaming.nextWake()];
       if (!hasNews && next.every(at => at === null || at > now)) {
-        await this.turnLog.read(await this.threads(), this.#liveTurns);
+        if (this.tellsEnds) await this.turnLog.read(await this.threads(), this.#liveTurns);
         return;
       }
       this.clock.advance(1);
