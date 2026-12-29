@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { DeviceTerminal, TaskOfferReadback } from '@byok-sdk/host';
+import { type DeviceTerminal, type TaskOfferReadback, createByokCloud, createHmacTokenSigner } from '@byok-sdk/host';
 import { tenantId } from '@byok-sdk/kernel';
-import { createMutableClock } from '@byok-sdk/store';
+import { createInProcessMailboxWake, createMutableClock } from '@byok-sdk/store';
 import {
   MemberChain,
   MemberKeys,
@@ -16,6 +16,8 @@ import {
   openSealedContent,
   sealContent,
 } from '@byok-sdk/wire/sealed-payload';
+import { capabilityDeclarationForPorts } from '../../../packages/host/src/capabilities';
+import { PostgresProofReceiptRetentionAuthority } from '../../../packages/store/src/stores/proof-receipts';
 import { SKIP_DATAPLANE } from '../../../packages/store/src/__tests__/support/dataplane';
 import { createE2eeComposition } from '../../../packages/store/src/__tests__/support/e2ee-cloud';
 import { template } from '../../host-execution-core/src/test-support';
@@ -32,7 +34,13 @@ afterEach(() => vi.restoreAllMocks());
 async function fixture() {
   const base = await createE2eeComposition(createMutableClock(new Date()));
   const { store } = base;
-  const cloud = base.compose();
+  const cloud = createByokCloud({
+    core: base.core, cloud: base.stores, crypto: base.crypto, clock: base.clock,
+    tokenSigner: createHmacTokenSigner(new Uint8Array(32).fill(7), base.clock),
+    mailboxWake: createInProcessMailboxWake(),
+    capabilities: capabilityDeclarationForPorts({ cloud: base.stores }),
+    proofReceiptRetention: { authority: new PostgresProofReceiptRetentionAuthority(base.pool) },
+  });
   const terminals = new Map<string, DeviceTerminal>(), offers = new Map<string, TaskOfferReadback>(), objects = new Map<string, Uint8Array>();
   const taskKey = (t: string, task: string) => `${t}/${task}`;
   const reads = {
