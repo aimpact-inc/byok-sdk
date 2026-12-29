@@ -14,7 +14,7 @@ import { answerTo, freeze, numberOf, walk } from '../__tests__/support/walk.js';
 import { NOW, found, newTurnIn, rowsIn } from '../__tests__/support/world.js';
 import { type TurnId, threadId } from '../ids.js';
 import {
-  type Authority, type Command, type CommandOf, DEFAULT_LIMITS, type Decision, type Deed, REPORT_MS, Refused, type Root, type Thread, type Turn, isActive,
+  type Authority, type Command, DEFAULT_LIMITS, type Decision, type Deed, REPORT_MS, Refused, type Root, type Thread, type Turn, isActive,
   isMain, isOpen, movedAt, nextTurn, queueOf,
 } from './index.js';
 

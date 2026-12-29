@@ -1,9 +1,9 @@
 /** A Bot with its main thread and the threads that it opens, and what the turns of these do by themselves. */
 import { runId } from '@byok-sdk/kernel';
-import { type ThreadId, type TurnId, botId, threadId } from '../../ids.js';
+import { type ThreadId, botId, threadId } from '../../ids.js';
 import {
-  type Authority, type Bot, type Command, type CommandOf, DEFAULT_LIMITS, type Decision, type Deed, type Limits, type Outcome, type Routine, type Root,
-  type Thread, type Turn, type TurnEnd, type Usage, decide, isActive, isMain, newRoutine, newSlots, nextTurn, toPrompt, toTitle, untoldRoots,
+  type Authority, type Bot, type Command, type CommandOf, DEFAULT_LIMITS, type Decision, type Deed, type Limits, type Outcome, type Root,
+  type Routine, type Thread, type Turn, type TurnEnd, type Usage, decide, isActive, isMain, newRoutine, newSlots, nextTurn, toPrompt, toTitle,
 } from '../../rules/index.js';
 import { DEVICES, NOW, NO_REACH, type Step, type World, commandOf, endOf, ended, found, message, newTurnIn, newWorld, sendTo, startOf } from './world.js';
 

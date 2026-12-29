@@ -95,8 +95,9 @@ it.each<[string, Step, number]>([
   ['is approved', approved, NOW + APPROVAL_MS],
   ['is carried out', acting, UNTIL],
 ])('has a time of its own beside a question while it %s', (_, step, due) => {
-  const asked = withAsk(withAsk(thread, { kind: 'question', question: questionId('q'), root: card.about.root, expiresAt: 5 }), {
-    kind: 'card', card: card.id, root: card.about.root, step,
-  });
-  expect([questionDueAt(asked), cardDueAt(asked)]).toEqual([5, due]);
+  const { id, about: { root } } = card;
+  for (const expiresAt of [due - 5, due + 5]) {
+    const asked = withAsk(withAsk(thread, { kind: 'question', question: questionId('q'), root, expiresAt }), { kind: 'card', card: id, root, step });
+    expect([questionDueAt(asked), cardDueAt(asked)]).toEqual([expiresAt, due]);
+  }
 });

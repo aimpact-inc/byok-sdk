@@ -8,7 +8,7 @@ import { expect, it } from 'vitest';
 import { CLAIM, SEND, account, action, question, ruleProposal, starts } from '../__tests__/support/asks.js';
 import { answerTo, freeze, numberOf, walk } from '../__tests__/support/walk.js';
 import {
-  NOW, OWNER, type World, after, commandOf, endOf, ended, found, newWorld, onCard, onQuestion, played, rowsIn, ruleFor, startOf, succeededWith,
+  NOW, OWNER, type World, after, commandOf, endOf, ended, found, onCard, onQuestion, played, rowsIn, ruleFor, startOf, succeededWith,
 } from '../__tests__/support/world.js';
 import { type CardId, type QuestionId, type TurnId, claimId, personId } from '../ids.js';
 import {
