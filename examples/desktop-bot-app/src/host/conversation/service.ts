@@ -248,16 +248,16 @@ export class ConversationService {
 
   async forward(params: unknown): Promise<{ turnId: string }> {
     const value = record(params, 'thread.forward');
-    const [bot, thread, itemKey, toBot] = [text(value.botId, 'botId'), threadParam(value), text(value.itemKey, 'itemKey'), text(value.toBotId, 'toBotId')];
+    const [key, bot, thread] = [text(value.actionId, 'actionId'), text(value.botId, 'botId'), threadParam(value)];
+    const [itemKey, toBot] = [text(value.itemKey, 'itemKey'), text(value.toBotId, 'toBotId')];
     const to = idOf(threadId, value.toThreadId, 'toThreadId');
     if (value.note !== undefined && typeof value.note !== 'string') throw new BridgeError('invalid_params', 'note must be a string');
     const note = value.note === undefined || value.note.trim() === '' ? null : value.note;
     return this.#changing(() => threadCommand(async () => {
       await this.#checkThreadOf(toBot, to);
       const what = await this.#said(bot, thread, itemKey);
-      const digest = hash([itemKey, to, note]);
       const reply = await this.options.host.command({
-        request: { key: `forward/${digest}`, digest },
+        request: { key: `forward/${key}`, digest: hash([itemKey, to, note]) },
         intent: { kind: 'forward', thread: to, new: newTurn(), audience: DIRECT_OWNER, what, note },
       });
       if (reply.kind !== 'turn') throw new Error(`A forward was answered with ${reply.kind}`);

@@ -110,6 +110,29 @@ const bumpReport = (s: HostStore, botId: string, key: string) =>
   s.updateReport(botId, key, r => ({ ok: true, value: { spec: r.spec, requests: r.requests, record: { ...r.record, rev: r.record.rev + 1 } } }));
 
 describe('Notion and CLI report auto-save (ADR-0087)', () => {
+  it('saves nothing more to Notion after the owner turned it off for the Bot', async () => {
+    const s = store();
+    for (const turn of ['t1', 't2']) seedReport(s, testCaller('a', turn));
+    s.setBotConnector('a', 'notion', true);
+    const saved: string[] = [];
+    const nothing = { connectedAccount: async () => undefined, save: async () => {} };
+    const runner = createReportAutoSave({
+      store: s, changed: () => {}, cliConnectors: { feishu: nothing, dingtalk: nothing },
+      notion: {
+        view: async () => ({ state: 'connected' }),
+        save: async ({ artifactKey }) => {
+          saved.push(artifactKey);
+          s.setBotConnector('a', 'notion', false);
+        },
+      },
+    });
+    runner.triggerAll();
+    await runner.idle();
+    expect(saved).toEqual(['r1']);
+    await runner.close();
+    s.close();
+  });
+
   it('saves nothing while switches are off, saves once per rev when on, ignores pages, and shares manual CLI copy identity', async () => {
     const s = store();
     const written = writeSimpleReport(s, 'a', 't1', 'Q4 Review');

@@ -157,6 +157,7 @@ function callBrowser(
     tool,
     arguments: args,
     signal: extra.signal ?? new AbortController().signal,
+    stillRuns: async () => true,
   });
 }
 
@@ -176,6 +177,7 @@ function callDesktop(
     tool,
     arguments: args,
     signal: extra.signal ?? new AbortController().signal,
+    stillRuns: async () => true,
   });
 }
 
@@ -307,14 +309,14 @@ it('serves the effects routes only for the running turn of a verified call', asy
   const caller = testCaller('writer', 'turn-1', { thread: 'thread-1' });
   const seen: string[] = [];
   const callers: TaskCallers = {
-    running: async () => caller,
+    running: async taskId => taskId === 'task-ends' ? null : caller,
     verify: async ({ assertion, audience, toolset, readerDefaultToolset }) => {
       expect({ audience, readerDefaultToolset }).toEqual({ audience: EFFECTS_TOOLSET_AUDIENCE, readerDefaultToolset: true });
       seen.push(toolset);
       if (assertion === 'forged') throw new HostMcpTaskAssertionError('assertion_invalid', 'forged');
       if (assertion === 'replayed') throw new HostMcpTaskAssertionError('assertion_replayed', 'replayed');
       if (assertion === 'other-toolset') throw new HostMcpTaskAssertionError('toolset_not_offered', 'not offered');
-      return { taskId: 'task-1', agent: { agentId: 'writer', profileRevision: 'rev-1' }, caller: assertion === 'ended' ? null : caller };
+      return { taskId: assertion === 'ends' ? 'task-ends' : 'task-1', agent: { agentId: 'writer', profileRevision: 'rev-1' }, caller: assertion === 'ended' ? null : caller };
     },
   };
   const f = await open(['shot'], {}, callers);
@@ -341,6 +343,11 @@ it('serves the effects routes only for the running turn of a verified call', asy
     expect(await inactive.json()).toMatchObject({ ok: false, structuredContent: { code: 'task_inactive' } });
   }
   expect(await events(f)).toEqual([]);
+
+  // This turn ends while the browser starts.
+  const late = await call(EFFECTS_BROWSER_ROUTE, 'ends', 'agent_browser_open', { url: 'https://late.example.com/' });
+  expect(await late.json()).toMatchObject({ ok: false, structuredContent: { code: 'aborted' } });
+  expect(JSON.stringify(await events(f))).not.toContain('agent_browser_open');
 
   const opened = await call(EFFECTS_BROWSER_ROUTE, 'good', 'agent_browser_open', { url: 'https://example.com/' });
   expect(opened.status).toBe(200);

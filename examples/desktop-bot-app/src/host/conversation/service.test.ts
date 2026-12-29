@@ -202,21 +202,24 @@ describe('a thread', () => {
     await expect(service.clear({ actionId: 'clear', botId: BOT, threadId: thread })).rejects.toMatchObject(refused('not_main_thread'));
   });
 
-  it('gets the words of the owner and of a Bot along with his note, once for each thread', async () => {
+  it('gets the words of the owner and of a Bot along with his note, once for each press', async () => {
     await stage.bot(OTHER);
     const { turnId } = await send('Look at this');
     await stage.finish(MAIN, { text: 'BYD leads.\n<!-- next: More -->' });
-    const forward = (itemKey: string, note?: string) =>
-      service.forward({ botId: BOT, threadId: MAIN, itemKey, toBotId: OTHER, toThreadId: mainThread(OTHER), ...(note === undefined ? {} : { note }) });
-    const sent = await forward(`a${turnId}`, 'Check it');
-    expect(await forward(`a${turnId}`, 'Check it')).toEqual(sent);
-    await forward(`i${turnId}/0`);
+    const forward = (actionId: string, itemKey: string, note?: string) =>
+      service.forward({ actionId, botId: BOT, threadId: MAIN, itemKey, toBotId: OTHER, toThreadId: mainThread(OTHER), ...(note === undefined ? {} : { note }) });
+    const sent = await forward('first', `a${turnId}`, 'Check it');
+    expect(await forward('first', `a${turnId}`, 'Check it')).toEqual(sent);
+    const again = await forward('again', `a${turnId}`, 'Check it');
+    expect(again).not.toEqual(sent);
+    await forward('other', `i${turnId}/0`);
     const from = { botId: BOT, threadId: MAIN, title: null };
     expect((await rows(mainThread(OTHER), OTHER)).filter(({ kind }) => kind === 'prompt')).toMatchObject([
       { key: `p${sent.turnId}`, origin: 'forward', text: 'BYD leads.', forward: { author: 'bot', from, note: 'Check it' } },
+      { key: `p${again.turnId}`, origin: 'forward', text: 'BYD leads.', forward: { author: 'bot', from, note: 'Check it' } },
       { origin: 'forward', text: 'Look at this', forward: { author: 'owner', from } },
     ]);
-    for (const itemKey of [`i${turnId}/1`, 'inothing/0', 'w1', '']) await expect(forward(itemKey)).rejects.toMatchObject({ code: 'invalid_params' });
+    for (const itemKey of [`i${turnId}/1`, 'inothing/0', 'w1', '']) await expect(forward(`no ${itemKey}`, itemKey)).rejects.toMatchObject({ code: 'invalid_params' });
     expect((await chat()).forwardTargets).toEqual([{ botId: OTHER, threadId: mainThread(OTHER), title: null }]);
   });
 

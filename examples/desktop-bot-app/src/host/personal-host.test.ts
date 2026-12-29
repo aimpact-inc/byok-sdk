@@ -224,6 +224,30 @@ describe('the headless Personal Host', () => {
     expect(steps).toEqual(['read main while the device is running', 'closed']);
   }, 60_000);
 
+  it('closes when who hears of an end asks for it, after he is done', async () => {
+    const goesOn = Promise.withResolvers<void>();
+    const steps: string[] = [];
+    const root = await newRoot();
+    const started: Started = await Started.open(root, {
+      deviceCredentials: new InMemoryDeviceCredentialBackend(),
+      onEnded: async () => {
+        await goesOn.promise;
+        const { own } = started;
+        await own.close();
+        const { thread } = await own.views.thread(own.host.tenant, OWNER, MAIN);
+        steps.push(`read ${thread.id} while the device is ${own.daemon.status().lifecycle.phase}`);
+      },
+    });
+    await started.createBot();
+    await started.turn(MAIN, 'hello', 'Hello!');
+    goesOn.resolve();
+    await vi.waitFor(() => expect(steps).toHaveLength(1), SLOW);
+    await started.close();
+    expect(steps).toEqual(['read main while the device is running']);
+    await vi.waitFor(async () => { await expect(fetch(started.own.serverUrl)).rejects.toThrow(); }, SLOW);
+    expect(started.errors).toEqual([]);
+  }, 60_000);
+
   it('serves the routes of the product before those of the Host, until it is closed', async () => {
     const { own } = await Started.open(await newRoot(), {
       deviceCredentials: new InMemoryDeviceCredentialBackend(),

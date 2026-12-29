@@ -3,6 +3,7 @@
 // (`@byok-sdk/bot-collaboration`). Windows, product accounts, vendor connectors and remote entry stay with the product,
 // which passes them through the options below. It listens on loopback only and grants no tool by default: a product that
 // wants auto-allowed tools says so in `daemon.toolAuthorization`.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
   type BotId, type Cursor, Dreaming, Ear, type Page, type PageOf, type PersonId, type Product, Routines, type ThreadId, type TurnView, Turns, Views,
@@ -80,6 +81,9 @@ export interface PersonalHost {
   /**
    * Starts no action any more, waits for `onEnded`, and closes the daemon (with the runtime sessions it owns), the
    * listener and the Host. The product closes its own stores after it. Idempotent.
+   *
+   * `onEnded` can call it too. There it only begins the close and returns at once, because the Host waits for `onEnded`.
+   * An error of the close then goes to `onError`, and everybody else who calls it still waits for the end.
    */
   close(): Promise<void>;
 }
@@ -102,6 +106,8 @@ export function daemonRuntimeAccess(
 export async function openPersonalHost(options: PersonalHostOptions): Promise<PersonalHost> {
   const { owner, product, actions = [], connectors = {}, onEnded, keepMs, onError, host: tuned, ...device } = options;
   let paired: PairedDevice | undefined;
+  /** The call of `onEnded` that the current code belongs to. */
+  const hearing = new AsyncLocalStorage<{ isRunning: boolean }>();
   const registry = new Registry();
   for (const [name, connector] of Object.entries(connectors)) registry.addConnector(name, connector);
   for (const action of actions) registry.addAction(action);
@@ -128,7 +134,15 @@ export async function openPersonalHost(options: PersonalHostOptions): Promise<Pe
     const turns = new Turns({ runs: host.runs, clock: { now: () => new Date() }, keepMs, signal: shutdownSignal });
     const views = new Views(host.runs.store);
     if (onEnded) {
-      const telling = tellEnded({ host, views, owner, onEnded, onError, signal: shutdownSignal });
+      const hears = async (ended: EndedTurn): Promise<void> => {
+        const call = { isRunning: true };
+        try {
+          await hearing.run(call, async () => onEnded(ended));
+        } finally {
+          call.isRunning = false;
+        }
+      };
+      const telling = tellEnded({ host, views, owner, onEnded: hears, onError, signal: shutdownSignal });
       registerCloseBeforeDevice(() => telling);
     }
     return { turns, views, routines: new Routines(turns.bots), dreaming: new Dreaming(turns.bots) };
@@ -136,7 +150,12 @@ export async function openPersonalHost(options: PersonalHostOptions): Promise<Pe
   // Only now the Host knows what the device can do. A turn that started earlier would be blocked until the owner acts.
   const { host, turns, routines, dreaming } = opened;
   for (const source of [turns.waking(onError), turns.actions, routines, dreaming]) host.wake(source);
-  return opened;
+  const close = async (): Promise<void> => {
+    const closed = opened.close();
+    if (hearing.getStore()?.isRunning !== true) return closed;
+    void closed.catch(onError);
+  };
+  return { ...opened, close };
 }
 
 /** So long the turns that end together are read together. */
