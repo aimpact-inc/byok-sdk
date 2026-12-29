@@ -1,6 +1,6 @@
 /** Saving a Bot, for the editor and for the card on which a Bot proposes a new one. */
 import { type BotId, botId, DRAFT_CHOICE_VALUES_MAX, type DraftChoices } from '@byok-sdk/bot-collaboration/next';
-import type { Card, Mode } from '@byok-sdk/bot-collaboration/next/rules';
+import { type Card, type Mode, UnfitError } from '@byok-sdk/bot-collaboration/next/rules';
 import type { ActionDefinition, Call, Outcome } from '@byok-sdk/host/extensions';
 import { RequiredSkillsSchema } from '@byok-sdk/wire';
 import type { BotResourceModelRefusal, BotSkillRefusal, BotToolsetRefusal } from '../../bridge/domains/bot.ts';
@@ -10,7 +10,7 @@ import type { McpToolsetsController } from '../settings/domain.ts';
 import type { CheckBotSkills, SkillsController } from '../settings/skills-controller.ts';
 import { StoreConflictError, USER_BOT_TOOLSETS_MAX, UserBotToolsetsSchema, type HostStore, type NewBotDefaults } from '../store/store.ts';
 import type { BotProfile } from '../store/types.ts';
-import { redactLocalFilesystemPaths } from './card-sanitize.ts';
+import { failureText } from './cards.ts';
 import type { CardLabelledId } from './card-types.ts';
 import type { ModelChoice } from './catalog.ts';
 import { CREATE_BOT_ACTION, CREATE_BOT_GUIDANCE } from './create-bot-guidance.ts';
@@ -197,9 +197,9 @@ export const createBotActions: ActionGroupFactory<CreateBotDeps> = deps => {
       });
       return refusal === null ? done(bot) : { kind: 'not_done', why: `${refusal.code}: ${refusal.message}` };
     } catch (error) {
-      // The Bot is saved, and something after that failed: the look that follows finds it.
-      if (has(bot)) throw error;
-      return { kind: 'not_done', why: codedCreateBotError(error) };
+      const why = codedCreateBotError(error);
+      // When the Bot is saved, something after that failed, and the look that follows finds it.
+      return has(bot) ? { kind: 'unknown', why } : { kind: 'not_done', why };
     }
   });
 
@@ -211,7 +211,7 @@ export const createBotActions: ActionGroupFactory<CreateBotDeps> = deps => {
         return [name, role, persona].some(text => text.trim() === '') ? 'The name, the role and the persona of a Bot must not be blank.' : null;
       },
       run: create,
-      find: ({ id }) => exclusive(() => has(botId(id)) ? done(botId(id)) : { kind: 'not_done', why: 'The Bot was not made.' }),
+      find: ({ id }) => exclusive(() => has(botId(id)) ? done(botId(id)) : { kind: 'not_done', why: 'create_bot_failed: The Bot was not made' }),
     }],
     offer: () => {
       const choices = models().map(choice => choice.id);
@@ -249,8 +249,8 @@ function faceOf({ proposal }: Card, labels: Readonly<Record<'models' | 'tools' |
 }
 
 function codedCreateBotError(error: unknown): string {
-  const message = redactLocalFilesystemPaths(error instanceof Error ? error.message : String(error));
-  if (error instanceof BridgeError) return `${error.code}: ${message}`;
-  if (error instanceof StoreConflictError) return `store_conflict: ${message}`;
-  return `create_bot_failed: ${message}`;
+  if (error instanceof BridgeError) return `${error.code}: ${error.message}`;
+  if (error instanceof StoreConflictError) return `store_conflict: ${error.message}`;
+  if (error instanceof UnfitError) return `invalid_params: ${error.message}`;
+  return `create_bot_failed: ${failureText('The Bot could not be made', error)}`;
 }

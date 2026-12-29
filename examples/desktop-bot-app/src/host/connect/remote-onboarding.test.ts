@@ -860,7 +860,7 @@ describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
     expect(cardItem(card, { kind: 'pending', expiresAt: 1000 }, [group], 'b1')).toMatchObject({
       subject: { kind: 'remote_setup', operation: 'enable', provider: 'tailscale', hostname: 'secret.example.com' }, undoability: 'undoable',
     });
-    expect(cardActivity(card, [group])).toEqual({ subject: 'remote_setup', target: 'tailscale' });
+    expect(cardActivity(card, { kind: 'pending', expiresAt: 1000 }, [group])).toEqual({ subject: 'remote_setup', target: 'tailscale' });
 
     const sanitized = sanitizePhoneCallResult('board.view', {
       ok: true,
@@ -1051,7 +1051,7 @@ describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
     const turn = (on: boolean) => { Object.assign(mobile, on ? { enabled: true, listening: true, port: 24_555 } : { enabled: false, listening: false, port: null, activePairing: null }); };
     let isReachable = false;
     let duringProbe = async () => {};
-    const open = () => {
+    const open = (tailscaleCommand: RemoteCliCommand = ts.command) => {
       const service = new RemoteOnboardingService({
         productId: 'byok-desktop-onboarding-test',
         hostStorageRoot: path.join(root, 'home'),
@@ -1064,22 +1064,44 @@ describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
         secrets: new InMemoryKeyStore<string>(),
         changed: () => {},
         options: {
-          tailscaleCommand: ts.command,
+          tailscaleCommand,
           reachabilityProbe: async () => { await duringProbe(); return isReachable ? { ok: true, status: 426 } : { ok: false, reason: 'probe_timeout' }; },
         },
       });
       onTestFinished(() => service.close());
-      return remoteSetupOf(service);
+      return { ...remoteSetupOf(service), service };
     };
     const enable = { operation: 'enable', provider: 'tailscale' } as const;
     const setup = open();
     expect(setup.check({ operation: 'disable' })).toBe('Remote access is off.');
-    expect(await setup.run({ operation: 'probe' })).toEqual({ kind: 'not_done', why: 'Remote access is off.' });
+    expect(await setup.run({ operation: 'probe' })).toEqual({ kind: 'not_done', why: 'remote_disabled: Remote access is off.' });
     expect(setup.check(enable)).toBeNull();
     expect(await setup.run(enable, AbortSignal.abort())).toMatchObject({ kind: 'not_done' });
     expect(mobile.enabled).toBe(false);
 
-    expect(await setup.run(enable)).toEqual({ kind: 'not_done', why: expect.stringMatching(/^reachability_failed:/) });
+    // What can never work changes nothing.
+    for (const [code, draft] of [
+      ['provider_unavailable', { operation: 'enable', provider: 'cloudflare', hostname: 'home.example.com' }],
+      ['hostname_invalid', { operation: 'enable', provider: 'cloudflare', hostname: 'localhost' }],
+      ['hostname_invalid', { ...enable, hostname: 'home.example.com' }],
+      ['provider_required', { operation: 'continue' }],
+    ] as const) {
+      expect(await setup.run(draft)).toEqual({ kind: 'not_done', why: expect.stringContaining(`${code}: `) });
+      expect(setup.check(draft)).toEqual(expect.any(String));
+    }
+    expect(mobile.enabled).toBe(false);
+
+    // Without the program the owner has to do something, and the look afterwards does not hide what.
+    const bare = open({ command: path.join(root, 'no-tailscale') });
+    expect(await bare.run(enable)).toEqual({ kind: 'unknown', why: expect.stringMatching(/^cli_missing:/) });
+    expect(await bare.find(enable)).toMatchObject({ kind: 'unknown' });
+    expect(bare.service.view().lastError).toMatchObject({ code: 'cli_missing' });
+    turn(false);
+    expect(await bare.find(enable)).toMatchObject({ kind: 'unknown' });
+
+    // It is on and has its route, so the phone can get through a minute later.
+    expect(await setup.run(enable)).toEqual({ kind: 'unknown', why: expect.stringMatching(/^reachability_failed:/) });
+    expect(mobile.enabled).toBe(true);
     expect(setup.check(enable)).toMatch(/on already/);
     expect(await setup.find(enable)).toMatchObject({ kind: 'unknown' });
     // The app starts again, and by now the phone gets through.

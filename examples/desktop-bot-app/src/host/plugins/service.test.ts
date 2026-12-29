@@ -469,8 +469,18 @@ describe('PluginsService', () => {
     const persisted = JSON.parse(await readFile(pluginsFile(f.root), 'utf8')) as { plugins: Record<string, { directory: string }> };
     expect(persisted.plugins.acme).toBeDefined();
     const firstCopy = persisted.plugins.acme!.directory;
-    // Half of an install is not an install.
-    expect(persisted.plugins.acme).not.toHaveProperty('digest');
+    // Half of an install is no install, and it is not nothing either: also after the app starts again.
+    const tmpStage = path.join(f.root, 'stage-crash');
+    const staged = await stagePluginPackage(pkg, () => tmpStage, { reservedServerNames: new Set([BRAVE]) });
+    if (!staged.ok) throw new Error('expected staged');
+    const look = (service: PluginsService) => {
+      const [action] = installPluginActions({ plugins: service, store: f.store, agentHomes: f.root, changed: vi.fn(), askedBy: async () => null }).actions;
+      return action!.find({
+        tenant: tenantId('desktop'), id: 'call', key: 'card', input: JSON.stringify({ folder: pkg, digest: staged.digest }), credential: null, signal: new AbortController().signal,
+      });
+    };
+    expect(await look(f.live.service)).toMatchObject({ kind: 'unknown' });
+    expect(await look((await f.restart()).service)).toMatchObject({ kind: 'unknown' });
 
     // Second install repairs the Skill library and prunes the leftover first copy dir.
     expect(await f.live.pluginHandlers['plugins.addFolder']({ path: pkg })).toMatchObject({
@@ -478,6 +488,7 @@ describe('PluginsService', () => {
     });
     await expect(access(firstCopy)).rejects.toThrow();
     expect(f.live.daemonSkills()).toEqual(['greet']);
+    expect(await look(f.live.service)).toMatchObject({ kind: 'done' });
   });
 
   it('does not re-add an entry removed by a person after a restart', async () => {

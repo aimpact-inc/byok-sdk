@@ -22,7 +22,7 @@ import type { KeyStore } from '@byok-sdk/platform';
 import { z } from 'zod';
 import { parseHostExternalUrl } from '../external-url.ts';
 import type { ActionGroupFactory } from '../bots/contract.ts';
-import { redactLocalFilesystemPaths } from '../conversation/card-sanitize.ts';
+import { failureText } from '../conversation/cards.ts';
 import { inboundMcpPortFile } from './endpoint.ts';
 import { remoteOnboardingFile, remoteTunnelSecretName } from './mobile-custody.ts';
 import { MOBILE_REMOTE_WS_PATH } from './mobile-listener.ts';
@@ -669,13 +669,13 @@ export interface RemoteSetupDeps {
 export const remoteSetupActions: ActionGroupFactory<RemoteSetupDeps> = ({ onboarding }) => {
   const check = (input: string): string | null => {
     const service = onboarding();
-    return service === undefined ? 'Remote access is not ready on this computer yet. Try again later.' : refusalOf(JSON.parse(input) as RemoteSetupDraft, service.view());
+    return service === undefined ? 'Remote access is not ready on this computer yet. Try again later.' : service.refusalOf(JSON.parse(input) as RemoteSetupDraft)?.message ?? null;
   };
   const guarded = async (work: () => Promise<Outcome>): Promise<Outcome> => {
     try {
       return await work();
     } catch (error) {
-      return { kind: 'unknown', why: safeText(error instanceof Error ? error.message : String(error)) };
+      return { kind: 'unknown', why: failureText('the setup of the remote access failed', error) };
     }
   };
   return {
@@ -683,10 +683,8 @@ export const remoteSetupActions: ActionGroupFactory<RemoteSetupDeps> = ({ onboar
       definition: REMOTE_SETUP,
       check,
       run: ({ input, signal }: Call) => guarded(async () => {
-        // The state can have changed while the card was open.
-        const problem = check(input);
         const service = onboarding();
-        if (service === undefined || problem !== null) return { kind: 'not_done', why: problem ?? 'It was stopped before it began.' };
+        if (service === undefined) return { kind: 'not_done', why: 'remote_not_ready: Remote access is not ready on this computer yet.' };
         return service.runAgentOperation(JSON.parse(input) as RemoteSetupDraft, signal);
       }),
       find: ({ input, signal }: Call) => guarded(async () => {
@@ -709,19 +707,13 @@ export const remoteSetupActions: ActionGroupFactory<RemoteSetupDeps> = ({ onboar
   };
 };
 
-/** Why this step makes no sense now, in words for the Bot. */
-function refusalOf({ operation, provider }: RemoteSetupDraft, view: MobileRemoteSetupView): string | null {
-  switch (operation) {
-    case 'disable':
-    case 'probe': return view.enabled ? null : 'Remote access is off.';
-    case 'enable': return view.enabled && view.provider !== null && (provider === undefined || provider === view.provider)
-      ? 'Remote access is on already. The operation "continue" finishes the setup.'
-      : null;
-    case 'continue': return view.nextStep === 'done' ? 'Remote access is set up already.' : null;
-  }
+interface Refused {
+  readonly code: string;
+  readonly message: string;
 }
-
-const safeText = (text: string): string => redactLocalFilesystemPaths(scrubOnboardingSecrets(text), 300);
+/** What a Bot and the owner read about a refusal. The words of the listener can name a file. */
+const wordsOf = ({ code, message }: Refused): string =>
+  `${code}: ${code.startsWith('mobile_') ? 'Remote access does not work on this computer now' : message}`;
 
 export class RemoteOnboardingService {
   readonly #deps: RemoteOnboardingServiceDeps;
@@ -1075,13 +1067,53 @@ export class RemoteOnboardingService {
     }, callerSignal);
   }
 
-  /** Carries out what the owner confirmed on a `remote_setup` card. */
+  /** Why a step makes no sense now. */
+  refusalOf({ operation, provider, hostname }: RemoteSetupDraft): Refused | null {
+    const view = this.view();
+    switch (operation) {
+      case 'disable':
+      case 'probe': return view.enabled ? null : { code: 'remote_disabled', message: 'Remote access is off.' };
+      case 'enable':
+        if (view.enabled && view.provider !== null && (provider === undefined || provider === view.provider)) {
+          return { code: 'remote_enabled', message: 'Remote access is on already. The operation "continue" finishes the setup.' };
+        }
+        break;
+      case 'continue':
+        if (view.nextStep === 'done') return { code: 'remote_ready', message: 'Remote access is set up already.' };
+        // Before the first load nobody knows what was chosen.
+        if (provider === undefined && view.provider === null && this.#loaded) {
+          return { code: 'provider_required', message: 'Name a provider, tailscale or cloudflare.' };
+        }
+        break;
+    }
+    if (hostname !== undefined && provider !== 'cloudflare') return { code: 'hostname_invalid', message: 'Only the provider cloudflare takes a hostname.' };
+    if (hostname !== undefined && normalizeTunnelHostname(hostname) === null) return { code: 'hostname_invalid', message: 'This is no public hostname.' };
+    const next = provider ?? (operation === 'continue' ? view.provider : null);
+    if (next !== null && !view.providers[next].available) {
+      return { code: 'provider_unavailable', message: `The provider ${next} is not available on this computer.` };
+    }
+    const hasName = hostname !== undefined || (view.provider === next && view.hostname !== null);
+    return next === 'cloudflare' && !hasName && this.#loaded
+      ? { code: 'hostname_required', message: 'The provider cloudflare needs a hostname.' }
+      : null;
+  }
+
+  /**
+   * Carries out what the owner confirmed on a `remote_setup` card. Once something is on, chosen or signed in, a step that
+   * fails leaves it so, and the phone can still get through later. So only what fails before that did not happen.
+   */
   async runAgentOperation(draft: RemoteSetupDraft, signal: AbortSignal): Promise<Outcome> {
     if (signal.aborted) return { kind: 'not_done', why: 'sign_in_cancelled: Remote setup was cancelled' };
-    const outcome = await this.#agentOperation(draft, signal);
-    // A sign-in or a route that was under way can still come through, so somebody has to look.
+    if (this.#busy) return { kind: 'not_done', why: 'setup_busy: Remote access setup is already running' };
+    const loaded = this.#queue.then(() => this.#loadPersisted());
+    this.#queue = loaded;
+    await loaded;
+    // The state can have changed while the card was open.
+    const refusal = this.refusalOf(draft);
+    if (refusal !== null) return { kind: 'not_done', why: wordsOf(refusal) };
+    const { change, hasBegun } = await this.#agentOperation(draft, signal);
     if (signal.aborted) return { kind: 'unknown', why: 'remote setup was stopped on its way' };
-    return this.#outcomeOf(outcome);
+    return isRefusal(change) && hasBegun ? { kind: 'unknown', why: wordsOf(change) } : this.#outcomeOf(change);
   }
 
   /**
@@ -1097,43 +1129,50 @@ export class RemoteOnboardingService {
       const wanted = operation === 'enable';
       return view.enabled === wanted
         ? { kind: 'done', receipt: JSON.stringify(toAgentRemoteSetupView(view)) }
-        : { kind: 'not_done', why: wanted ? 'Remote access is still off.' : 'Remote access is still on.' };
+        : { kind: 'not_done', why: wanted ? 'remote_disabled: Remote access is still off.' : 'remote_enabled: Remote access is still on.' };
     }
+    if (operation !== 'probe' && !this.view().enabled) return { kind: 'unknown', why: 'remote access is off now' };
+    const before = this.#lastError;
     const probed = await this.probeReachability(signal);
+    if (operation !== 'probe' && isRefusal(probed) && before !== null) {
+      // Settings goes on to show why the setup stopped, and not what this look ran into.
+      this.#lastError = before;
+      this.#deps.changed();
+    }
     if (signal.aborted) return { kind: 'unknown', why: 'the look took too long' };
     // To ask again is all that a probe does.
     if (operation === 'probe') return isRefusal(probed) && probed.code === 'setup_busy' ? { kind: 'unknown', why: 'remote access is busy' } : this.#outcomeOf(probed);
     if (isRefusal(probed)) return { kind: 'unknown', why: `the phone cannot reach this computer yet: ${probed.code}` };
     const isWanted = (provider === undefined || provider === probed.provider)
-      && (provider !== 'cloudflare' || hostname === undefined || normalizeTunnelHostname(hostname) === probed.hostname);
+      && (hostname === undefined || normalizeTunnelHostname(hostname) === probed.hostname);
     return isWanted ? this.#outcomeOf(probed) : { kind: 'unknown', why: 'remote access is on with another provider or name' };
   }
 
   #outcomeOf(change: ConnectChange<MobileRemoteSetupView>): Outcome {
     return isRefusal(change)
-      ? { kind: 'not_done', why: `${change.code}: ${safeText(change.message)}` }
+      ? { kind: 'not_done', why: wordsOf(change) }
       : { kind: 'done', receipt: JSON.stringify(toAgentRemoteSetupView(change)) };
   }
 
-  async #agentOperation({ operation, provider, hostname }: RemoteSetupDraft, signal: AbortSignal): Promise<ConnectChange<MobileRemoteSetupView>> {
-    switch (operation) {
-      case 'disable': return this.setEnabled(false, signal);
-      case 'probe': return this.probeReachability(signal);
-      case 'enable': {
-        const enabled = await this.setEnabled(true, signal);
-        if (isRefusal(enabled) || provider === undefined) return enabled;
-        break;
-      }
-      case 'continue': {
-        if (provider === undefined) return this.continueSetup({ signal });
-        const enabled = this.#deps.mobile.view().enabled ? this.view() : await this.setEnabled(true, signal);
-        if (isRefusal(enabled)) return enabled;
-        break;
-      }
+  /** `hasBegun`: something of it can have taken effect, or can still do so. */
+  async #agentOperation(
+    { operation, provider, hostname }: RemoteSetupDraft,
+    signal: AbortSignal,
+  ): Promise<{ readonly change: ConnectChange<MobileRemoteSetupView>; readonly hasBegun: boolean }> {
+    // The tunnel goes first, and the look afterwards can tell if the rest is off too.
+    if (operation === 'disable') return { change: await this.setEnabled(false, signal), hasBegun: true };
+    if (operation === 'probe') return { change: await this.probeReachability(signal), hasBegun: false };
+    const wasOn = this.#deps.mobile.view().enabled;
+    if (operation === 'enable' || !wasOn) {
+      const enabled = await this.setEnabled(true, signal);
+      if (isRefusal(enabled) || (operation === 'enable' && provider === undefined)) return { change: enabled, hasBegun: false };
     }
     // Each of these does nothing when the signal is aborted.
-    const selected = await this.selectProvider(provider, hostname, signal);
-    return isRefusal(selected) ? selected : this.continueSetup({ signal });
+    if (provider !== undefined) {
+      const selected = await this.selectProvider(provider, hostname, signal);
+      if (isRefusal(selected)) return { change: selected, hasBegun: true };
+    }
+    return { change: await this.continueSetup({ signal }), hasBegun: true };
   }
 
   async #runExclusive(
@@ -1178,7 +1217,6 @@ export class RemoteOnboardingService {
 
   async #loadPersisted(): Promise<void> {
     if (this.#loaded) return;
-    this.#loaded = true;
     const file = remoteOnboardingFile(this.#deps.hostStorageRoot);
     try {
       const raw = await readFile(file, 'utf8');
@@ -1187,6 +1225,7 @@ export class RemoteOnboardingService {
     } catch {
       this.#persisted = EMPTY_PERSISTED;
     }
+    this.#loaded = true;
   }
 
   async #savePersisted(): Promise<void> {

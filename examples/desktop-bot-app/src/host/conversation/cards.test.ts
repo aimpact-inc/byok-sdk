@@ -112,15 +112,15 @@ describe('cards', () => {
     const watch: CardFace = { subject: { kind: 'watch', action: 'watch_pause', watchId: 'w1', config }, undoability: 'undoable' };
     const groups = [SECRET, group(['watch_pause'], () => watch)];
     expect(cardItem(view('watch_pause', {}), PENDING, groups, BOT)).toMatchObject(watch);
-    expect(cardActivity(view('watch_pause', {}), groups)).toEqual({ subject: 'watch', target: 'EUR above 1.2' });
+    expect(cardActivity(view('watch_pause', {}), PENDING, groups)).toEqual({ subject: 'watch', target: 'EUR above 1.2' });
     expect(cardItem(view('cloudflare_put_secret', { name: 'FX_KEY' }), PENDING, groups, BOT)).toMatchObject({ subject: { kind: 'secret', name: 'FX_KEY' }, undoability: 'not-undoable' });
-    expect(cardActivity(view('cloudflare_put_secret', { name: 'FX_KEY' }), groups)).toEqual({ subject: 'secret', target: 'FX_KEY' });
+    expect(cardActivity(view('cloudflare_put_secret', { name: 'FX_KEY' }), PENDING, groups)).toEqual({ subject: 'secret', target: 'FX_KEY' });
 
     // The watches are not in this build.
     const unknown = cardItem(view('watch_pause', { text: 'secret draft body' }), PENDING, [SECRET], BOT);
     expect(unknown).toMatchObject({ subject: { kind: 'unknown', action: 'watch_pause' }, undoability: 'unknown' });
     expect(JSON.stringify(unknown)).not.toContain('secret draft body');
-    expect(cardActivity(view('watch_pause', {}), [SECRET])).toEqual({ subject: 'unknown', target: 'watch_pause' });
+    expect(cardActivity(view('watch_pause', {}), PENDING, [SECRET])).toEqual({ subject: 'unknown', target: 'watch_pause' });
   });
 
   it('shows a new Bot with the names of its model, tools and skills', () => {
@@ -135,7 +135,7 @@ describe('cards', () => {
         skills: [{ id: 'deep-research', label: 'Deep Research' }, { id: 'unknown-skill', label: 'unknown-skill' }],
       },
     });
-    expect(cardActivity(view('create_bot', RESEARCHER), [group])).toEqual({ subject: 'bot', target: 'Researcher' });
+    expect(cardActivity(view('create_bot', RESEARCHER), PENDING, [group])).toEqual({ subject: 'bot', target: 'Researcher' });
   });
 
   it('shows the proposal of a rule, and which rule allowed an action', () => {
@@ -146,7 +146,7 @@ describe('cards', () => {
     expect(cardItem(proposal, PENDING, [creator().group], BOT)).toMatchObject({
       phase: 'pending', undoability: 'undoable', subject: { kind: 'rule_proposal', botId: 'writer', action: 'create_bot', reason: 'Confirmed create_bot twice' },
     });
-    expect(cardActivity(proposal, [])).toEqual({ subject: 'rule_proposal', target: 'create_bot' });
+    expect(cardActivity(proposal, PENDING, [])).toEqual({ subject: 'rule_proposal', target: 'create_bot' });
 
     const byRule = approved({ kind: 'done', result: null }, { by: { kind: 'rule', scope: { kind: 'bot', bot: BOT } }, at: 4 });
     expect(cardItem(view('cloudflare_put_secret', { name: 'FX_KEY' }, byRule), null, [SECRET], BOT)).toMatchObject({
@@ -221,7 +221,7 @@ describe('cards', () => {
     expect(item).toMatchObject({ subject: { kind: 'plugin_install', ...facts }, undoability: 'not-undoable' });
     expect(JSON.stringify(item)).not.toContain(folder);
     expect(JSON.stringify(item)).not.toContain('/v1/sse');
-    expect(cardActivity(view('install_plugin', { folder, digest: 'sha256:a' }), [group])).toEqual({ subject: 'plugin_install', target: 'Demo Tools' });
+    expect(cardActivity(view('install_plugin', { folder, digest: 'sha256:a' }), PENDING, [group])).toEqual({ subject: 'plugin_install', target: 'Demo Tools' });
 
     await rm(folder, { recursive: true, force: true });
     await vi.waitFor(() => expect(of().subject).toEqual({ kind: 'plugin_install', gone: true }));
@@ -257,7 +257,7 @@ describe('create_bot', () => {
 
     const bots: { readonly id: string }[] = [];
     const half = creator(bots, { roster: { save: async profile => { bots.push(profile); }, setMode: async () => { throw new Error('the Host is busy'); } } });
-    await expect(half.run('call-1', draft)).rejects.toThrow();
+    expect(await half.run('call-1', draft)).toMatchObject({ kind: 'unknown' });
     expect(await half.find('call-1', draft)).toMatchObject({ kind: 'done' });
   });
 

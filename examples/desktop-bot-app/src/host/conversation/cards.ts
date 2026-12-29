@@ -27,9 +27,18 @@ export function cardItem(view: CardView, step: Step | null, groups: readonly Act
   };
 }
 
-export function cardActivity(view: CardView, groups: readonly ActionGroup[]): CardActivity {
+export function cardActivity(view: CardView, _step: Step | null, groups: readonly ActionGroup[]): CardActivity {
   const { subject } = faceOf(view, groups, '');
   return { subject: subject.kind, target: targetOf(subject) };
+}
+
+/**
+ * What the owner and a model may read about an error that nobody expected: never its own text, which can name a folder or
+ * a person.
+ */
+export function failureText(what: string, error: unknown): string {
+  const code = error instanceof Error && 'code' in error ? error.code : undefined;
+  return typeof code === 'string' && /^[A-Z][A-Z0-9_]{1,40}$/u.test(code) ? `${what} (${code})` : what;
 }
 
 /** What came of an action that happened, also when somebody learned it later. `null` when it did not, or nobody knows. */

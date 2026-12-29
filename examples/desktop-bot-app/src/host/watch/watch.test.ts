@@ -1427,7 +1427,7 @@ describe('WatchService', () => {
     expect(cards.face('read-fails', 'watch_create', draft)).not.toHaveProperty('subject.preview');
     expect(reads).toBe(2);
     const puts = world.events.filter(event => event.startsWith('PUT')).length;
-    expect(await cards.run('read-fails', 'watch_create', draft)).toMatchObject({ kind: 'not_done', why: expect.stringContaining('source_http_error') });
+    expect(await cards.run('read-fails', 'watch_create', draft)).toMatchObject({ kind: 'not_done', why: 'watch_test_failed: The test read of the data source did not work (source_http_error).' });
     expect(world.events.filter(event => event.startsWith('PUT'))).toHaveLength(puts);
     await watches.close();
   });
@@ -1465,7 +1465,7 @@ describe('WatchService', () => {
 
     await vi.waitFor(() => expect(settled.size).toBe(2));
     expect(settled.get('card-8')).toMatchObject({ kind: 'done', receipt: expect.stringContaining(newWatchId('card-8')) });
-    expect(settled.get('card-9')).toEqual({ kind: 'not_done', why: 'This Bot has 8 watches already. Remove one first.' });
+    expect(settled.get('card-9')).toEqual({ kind: 'not_done', why: 'watch_limit: This Bot has 8 watches already. Remove one first.' });
     expect(watches.liveWatches('b')).toHaveLength(8);
     expect(world.watches.size).toBe(8);
     await watches.close();
@@ -1838,7 +1838,7 @@ describe('WatchService', () => {
     failStatus = false;
     world.watches.delete(w8); // The Worker does not show it yet, and it can still arrive.
     start('pending-slot-9', 'watch_create', { config: { ...CONFIG, title: 'Watch 9' } });
-    await vi.waitFor(() => expect(settled.get('pending-slot-9')).toEqual({ kind: 'not_done', why: 'This Bot has 8 watches already. Remove one first.' }));
+    await vi.waitFor(() => expect(settled.get('pending-slot-9')).toEqual({ kind: 'not_done', why: 'watch_limit: This Bot has 8 watches already. Remove one first.' }));
     expect(watches.watchStore.pendingWrite(w8)).toBeDefined();
     world.watches.set(w8, { version: 1, state: 'active' });
 
@@ -2937,7 +2937,7 @@ describe('WatchService', () => {
     offline = true;
     expect(await cards.find('nowhere', 'watch_pause')).toMatchObject({ kind: 'unknown' });
     offline = false;
-    expect(await cards.find('nowhere', 'watch_pause')).toEqual({ kind: 'not_done', why: 'The watch was not changed.' });
+    expect(await cards.find('nowhere', 'watch_pause')).toEqual({ kind: 'not_done', why: 'watch_unchanged: The watch was not changed.' });
     expect(watches.watchStore.watch(WATCH_ID)?.state).toBe('active');
     await watches.close();
   });

@@ -176,7 +176,7 @@ function writeReport(store: HostStore, bot: string, thread: ThreadId): void {
 
 /** The action alone, as the Host calls it. `crash` loses the receipt of the next save. */
 async function saver(options: Partial<LocalReportSaveExtensionOptions> = {}) {
-  const outputDir = path.join(await tempDir('local-save-'), 'exports');
+  const outputDir = options.outputDir ?? path.join(await tempDir('local-save-'), 'exports');
   const stage = await BotsStage.open();
   const bot = await stage.bot('crm-bot');
   const main = mainThread(bot);
@@ -274,7 +274,7 @@ describe('the action that saves a report', () => {
       expect(await run('rev', { ...DRAFT, rev: 2 })).toEqual({ kind: 'not_done', why: expect.stringMatching(/^report_revision_changed:/) });
       expect(await run('missing', { ...DRAFT, reportId: 'r9' })).toEqual({ kind: 'not_done', why: expect.stringMatching(/^report_not_found:/) });
       expect(await listOutputFiles(outputDir)).toEqual([]);
-      expect(await find('rev')).toEqual({ kind: 'not_done', why: 'The report was not saved.' });
+      expect(await find('rev')).toEqual({ kind: 'not_done', why: 'local_save_failed: The report was not saved' });
     } finally {
       await stage.dispose();
     }
@@ -311,6 +311,20 @@ describe('the action that saves a report', () => {
       expect(await running).toMatchObject({ kind: 'not_done' });
       expect(await looking).toMatchObject({ kind: 'not_done' });
       expect(await listOutputFiles(outputDir)).toEqual([]);
+    } finally {
+      await stage.dispose();
+    }
+  });
+
+  it('tells the kind of an error but no part of a folder name', async () => {
+    const folder = path.join(await tempDir('local-save-'), 'My Clients', 'Acme Deal');
+    const { stage, outputDir, run } = await saver({
+      outputDir: folder,
+      hooks: { beforeCommit: () => { throw Object.assign(new Error(`EACCES: permission denied, open '${folder}/x.tmp'`), { code: 'EACCES' }); } },
+    });
+    try {
+      expect(outputDir).toBe(folder);
+      expect(await run('denied')).toEqual({ kind: 'not_done', why: 'local_save_failed: The report could not be saved (EACCES)' });
     } finally {
       await stage.dispose();
     }

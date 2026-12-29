@@ -7,7 +7,7 @@ import type { Call, Outcome } from '@byok-sdk/host/extensions';
 import type { ActionGroupFactory, TaskCallers } from '../bots/contract.ts';
 import { redactLocalFilesystemPaths, sanitizeCardDisplayText } from '../conversation/card-sanitize.ts';
 import type { PluginInstallSubject } from '../conversation/card-types.ts';
-import { botOfThread, receiptOf } from '../conversation/cards.ts';
+import { botOfThread, failureText, receiptOf } from '../conversation/cards.ts';
 import type { HostStore } from '../store/store.ts';
 import type { BotResource } from '../store/types.ts';
 import { BRAVE } from '../tools/connections.ts';
@@ -159,7 +159,10 @@ export const installPluginActions: ActionGroupFactory<InstallPluginDeps> = ({ pl
   /** No install is on its way while this looks, so what is not there does not come any more. */
   const look = async (digest: string, otherwise: Outcome): Promise<Outcome> => {
     const installed = await plugins.installedFrom(digest);
-    return installed === undefined ? otherwise : { kind: 'done', receipt: JSON.stringify(resultOf(installed)) };
+    if (installed === undefined) return otherwise;
+    return installed === 'unfinished'
+      ? { kind: 'unknown', why: 'the install stopped in the middle' }
+      : { kind: 'done', receipt: JSON.stringify(resultOf(installed)) };
   };
 
   const run = async (call: Call): Promise<Outcome> => {
@@ -172,7 +175,7 @@ export const installPluginActions: ActionGroupFactory<InstallPluginDeps> = ({ pl
       const installed = await plugins.install(scoped.path, digest, call.signal);
       if (!installed.ok) return notDone(installed.code === 'invalid_package' ? 'plugin_gone' : installed.code, installed.message);
     } catch (error) {
-      return look(digest, notDone('install_plugin_failed', error instanceof Error ? error.message : String(error)));
+      return look(digest, notDone('install_plugin_failed', failureText('The plugin could not be installed', error)));
     }
     return look(digest, notDone('install_plugin_failed', 'The plugin was removed at once'));
   };

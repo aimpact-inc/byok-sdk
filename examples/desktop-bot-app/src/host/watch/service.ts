@@ -75,7 +75,10 @@ const DEFINITE_SECRET_REFUSALS: ReadonlySet<string> = new Set([
 ]);
 
 const CLOUDFLARE_NOT_READY = 'Cloudflare is not ready on this computer yet. Try again later.';
-/** What the owner and the Bot read when an action did not happen. An error of the role can hold more than they should see. */
+/**
+ * What the owner and the Bot read when an action did not happen, by the code that stands in front of it. An error of the role
+ * can hold more than they should see, so a code that is not here becomes `watch_failed`.
+ */
 const NOT_DONE: Readonly<Record<string, string>> = {
   watch_not_connected: 'Cloudflare is not connected. The owner can connect it in Settings, Connectors.',
   watch_not_enabled: 'This Bot may not use Cloudflare. The owner can allow it in the settings of the Bot.',
@@ -92,6 +95,7 @@ const NOT_DONE: Readonly<Record<string, string>> = {
   watch_every_invalid: 'This data source cannot be read that often.',
   watch_window_invalid: 'The times of the watch do not fit this data source.',
   watch_unchanged: 'The watch was not changed.',
+  card_gone: 'The card is not there any more.',
   watch_cancelled: 'It was stopped before it began.',
   cloudflare_unauthorized: 'The owner has to sign in to Cloudflare first, in Settings, Connectors.',
   cloudflare_cli_missing: CLOUDFLARE_NOT_READY,
@@ -99,6 +103,7 @@ const NOT_DONE: Readonly<Record<string, string>> = {
   cloudflare_cli_unavailable: CLOUDFLARE_NOT_READY,
 };
 const notDoneText = (code: string): string => NOT_DONE[code] ?? 'It did not happen.';
+const notDone = (code: string): Outcome => ({ kind: 'not_done', why: `${Object.hasOwn(NOT_DONE, code) ? code : 'watch_failed'}: ${notDoneText(code)}` });
 
 /** What a card of the watches says it wants. The schema of the action was checked before. */
 interface WatchDraft {
@@ -185,7 +190,6 @@ const errorCode = (error: unknown): string =>
   error instanceof WatchError ? error.code : (error as { code?: unknown } | null)?.code as string ?? 'watch_failed';
 const isWatchActionWithConfig = (action: WatchAction): boolean => action === 'watch_create' || action === 'watch_update';
 const done = (receipt: object): Outcome => ({ kind: 'done', receipt: JSON.stringify(receipt) });
-const notDone = (code: string): Outcome => ({ kind: 'not_done', why: notDoneText(code) });
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error)).slice(0, 500);
 
 export class WatchService {
@@ -321,7 +325,7 @@ export class WatchService {
           check: input => this.#refusal(() => { this.#validate(action, JSON.parse(input) as WatchDraft); }),
           run: async call => {
             const asker = await askedBy(call);
-            return asker === null ? { kind: 'not_done', why: 'The card is not there any more.' } : this.#exclusive(() => this.#runWatch(action, call, asker.bot));
+            return asker === null ? notDone('card_gone') : this.#exclusive(() => this.#runWatch(action, call, asker.bot));
           },
           find: call => this.#exclusive(() => this.#findWatch(call.key)),
         })),
@@ -484,7 +488,7 @@ export class WatchService {
       write = validated;
       if (isWatchActionWithConfig(action) && validated.source.channel.mode === 'do_alarm_pull') {
         const read = this.#watchStore.watchCheckByCard(key)?.preview ?? await this.#testRead(watchId, write.config);
-        if ('code' in read) return { kind: 'not_done', why: `The test read of the data source did not work (${read.code}).` };
+        if ('code' in read) return { kind: 'not_done', why: `watch_test_failed: The test read of the data source did not work (${read.code}).` };
         write = { ...write, preview: read };
       }
     } catch (error) {

@@ -133,12 +133,16 @@ export class PluginsService {
     };
   }
 
-  /** What was installed completely from the package with this digest, or `undefined`. It waits for an install that still runs. */
-  installedFrom(digest: string): Promise<InstalledPackage | undefined> {
+  /**
+   * What was installed from the package with this digest. `unfinished` when the install stopped in the middle: a part of the
+   * plugin can be in use. It waits for an install that still runs.
+   */
+  installedFrom(digest: string): Promise<InstalledPackage | 'unfinished' | undefined> {
     return this.exclusive(() => {
       const found = Object.entries(this.options.store.current.plugins).find(([, record]) => record.digest === digest);
       if (found === undefined) return undefined;
       const [name, record] = found;
+      if (record.unfinished) return 'unfinished';
       return { name, record, skills: this.options.skills.ownedByPlugin(name) };
     });
   }
@@ -249,7 +253,7 @@ export class PluginsService {
           ...(displayName === undefined ? {} : { displayName }),
           ...(version === undefined ? {} : { version }),
           ...(description === undefined ? {} : { description }),
-          directory: copyDir, enabled, servers, problems,
+          directory: copyDir, enabled, servers, problems, digest, unfinished: true,
         });
         // Bots first: a crash may leave an unused library entry, but never a Bot that names a missing one.
         if (leftSkillIds.length > 0 || leftToolsetIds.length > 0) {
@@ -277,7 +281,8 @@ export class PluginsService {
         await this.connectServers(pluginName);
         await this.hooks().syncBots();
       }
-      await this.savePlugin(pluginName, { ...this.options.store.current.plugins[pluginName]!, digest });
+      const { unfinished: _, ...finished } = this.options.store.current.plugins[pluginName]!;
+      await this.savePlugin(pluginName, finished);
       await prunePluginCopies(this.options.copyRoot, pluginName, copyDir);
       this.options.changed();
       if (disconnectError !== undefined) throw disconnectError;

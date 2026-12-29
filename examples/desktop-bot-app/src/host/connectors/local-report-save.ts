@@ -13,8 +13,8 @@ import { hash } from '@byok-sdk/kernel';
 import { reportMarkdown, type ReportBlockMarkdownRenderer } from '../../widgets/report-markdown.ts';
 import type { ConfirmableExtension } from '../bots/contract.ts';
 import type { ExtensionCardRisk, ExtensionCardSubject } from '../conversation/card-types.ts';
-import { redactLocalFilesystemPaths, REPORT_ID_PATTERN, sanitizeCardDisplayText } from '../conversation/card-sanitize.ts';
-import { botOfThread, receiptOf } from '../conversation/cards.ts';
+import { REPORT_ID_PATTERN, sanitizeCardDisplayText } from '../conversation/card-sanitize.ts';
+import { botOfThread, failureText, receiptOf } from '../conversation/cards.ts';
 import type { ReportRecord } from '../store/types.ts';
 
 export const LOCAL_REPORT_SAVE_FORMAT = 'markdown' as const;
@@ -93,8 +93,10 @@ export interface LocalReportSaveExtensionOptions {
 const TRAILER_PATTERN = /^<!-- byok-save-correlation: v1 key=([0-9a-f]{64}) reportId=(r[1-9]\d*) rev=([1-9]\d*) -->$/;
 const FALLBACK_LINK_ERRNOS = new Set(['EXDEV', 'ENOTSUP', 'ENOSYS', 'EPERM']);
 
+/** Its text is made here and names no folder. */
+class SaveFailed extends Error {}
 /** Why this save wrote nothing. After any other error a file can be there. */
-class SaveRefused extends Error {}
+class SaveRefused extends SaveFailed {}
 
 const errnoOf = (error: unknown): string | undefined =>
   typeof error === 'object' && error !== null && 'code' in error && typeof (error as { code?: unknown }).code === 'string'
@@ -105,7 +107,7 @@ const errnoOf = (error: unknown): string | undefined =>
 export function localReportSaveCorrelationKey(input: LocalReportSaveCorrelationInput): string {
   assertValidReportRef(input.reportId, input.rev, input.format);
   if (typeof input.botId !== 'string' || input.botId.trim() === '') {
-    throw new Error('local_save_invalid_input: botId must be a non-empty string');
+    throw new SaveFailed('local_save_invalid_input: botId must be a non-empty string');
   }
   return hash({
     kind: 'local_report_save',
@@ -120,7 +122,7 @@ export function localReportSaveCorrelationKey(input: LocalReportSaveCorrelationI
 export function localReportSaveFilename(reportId: string, rev: number, correlationKey: string): string {
   assertValidReportRef(reportId, rev, LOCAL_REPORT_SAVE_FORMAT);
   if (!/^[0-9a-f]{64}$/.test(correlationKey)) {
-    throw new Error('local_save_invalid_input: correlationKey must be 64 lowercase hex characters');
+    throw new SaveFailed('local_save_invalid_input: correlationKey must be 64 lowercase hex characters');
   }
   return `${reportId}-rev${rev}-${correlationKey.slice(0, 16)}.md`;
 }
@@ -129,7 +131,7 @@ export function localReportSaveFilename(reportId: string, rev: number, correlati
 export function formatCorrelationTrailer(correlationKey: string, reportId: string, rev: number): string {
   assertValidReportRef(reportId, rev, LOCAL_REPORT_SAVE_FORMAT);
   if (!/^[0-9a-f]{64}$/.test(correlationKey)) {
-    throw new Error('local_save_invalid_input: correlationKey must be 64 lowercase hex characters');
+    throw new SaveFailed('local_save_invalid_input: correlationKey must be 64 lowercase hex characters');
   }
   return `<!-- byok-save-correlation: v1 key=${correlationKey} reportId=${reportId} rev=${rev} -->`;
 }
@@ -148,22 +150,22 @@ export function parseCorrelationTrailer(content: string): ParsedCorrelationTrail
 
 function assertValidReportRef(reportId: string, rev: number, format: string): void {
   if (typeof reportId !== 'string' || !REPORT_ID_PATTERN.test(reportId)) {
-    throw new Error(`local_save_invalid_input: reportId must match ${REPORT_ID_PATTERN.source}`);
+    throw new SaveFailed(`local_save_invalid_input: reportId must match ${REPORT_ID_PATTERN.source}`);
   }
   if (typeof rev !== 'number' || !Number.isSafeInteger(rev) || rev < 1) {
-    throw new Error('local_save_invalid_input: rev must be a safe positive integer');
+    throw new SaveFailed('local_save_invalid_input: rev must be a safe positive integer');
   }
   if (format !== LOCAL_REPORT_SAVE_FORMAT) {
-    throw new Error(`local_save_invalid_input: unsupported format ${format}`);
+    throw new SaveFailed(`local_save_invalid_input: unsupported format ${format}`);
   }
 }
 
 function assertNoTraversal(outputDir: string): void {
   if (!path.isAbsolute(outputDir)) {
-    throw new Error('invalid_output_dir: Controlled output directory must be an absolute path');
+    throw new SaveFailed('invalid_output_dir: Controlled output directory must be an absolute path');
   }
   if (/(?:^|[\\/])\.\.(?:[\\/]|$)/u.test(outputDir)) {
-    throw new Error('invalid_output_dir: Controlled output directory must not contain path traversal segments');
+    throw new SaveFailed('invalid_output_dir: Controlled output directory must not contain path traversal segments');
   }
 }
 
@@ -237,7 +239,7 @@ async function readAndReconcileTarget(
     throw error;
   }
   if (stats.isSymbolicLink() || !stats.isFile()) {
-    throw new Error(`correlation_mismatch: Existing target ${expected.fileName} is not a regular file`);
+    throw new SaveFailed(`correlation_mismatch: Existing target ${expected.fileName} is not a regular file`);
   }
   const content = await readFile(targetPath, 'utf8');
   const parsed = parseCorrelationTrailer(content);
@@ -247,7 +249,7 @@ async function readAndReconcileTarget(
     || parsed.reportId !== expected.reportId
     || parsed.rev !== expected.rev
   ) {
-    throw new Error(`correlation_mismatch: Existing file ${expected.fileName} does not match expected correlation key`);
+    throw new SaveFailed(`correlation_mismatch: Existing file ${expected.fileName} does not match expected correlation key`);
   }
   return {
     status: 'already_saved',
@@ -310,7 +312,8 @@ export async function writeLocalReportAtomic(options: WriteLocalReportAtomicOpti
   const fileName = localReportSaveFilename(reportId, rev, correlationKey);
   const trailer = formatCorrelationTrailer(correlationKey, reportId, rev);
 
-  const canonicalDir = await ensureControlledOutputDir(outputDir);
+  const canonicalDir = await ensureControlledOutputDir(outputDir)
+    .catch((error: unknown) => { throw new SaveRefused(codedSaveError(error)); });
   const targetPath = path.join(canonicalDir, fileName);
   if (path.dirname(targetPath) !== canonicalDir || path.basename(targetPath) !== fileName) {
     throw new SaveRefused('invalid_output_dir: Target filename escaped controlled output directory');
@@ -368,7 +371,7 @@ export async function writeLocalReportAtomic(options: WriteLocalReportAtomicOpti
           // Never overwrite via rename(): reconcile existing artifact via EOF trailer read-back.
           const raced = await readAndReconcileTarget(targetPath, { correlationKey, reportId, rev, fileName });
           if (raced !== undefined) return raced;
-          throw new Error(`correlation_mismatch: Existing file ${fileName} disappeared during reconciliation`);
+          throw new SaveFailed(`correlation_mismatch: Existing file ${fileName} disappeared during reconciliation`);
         }
         if (code !== undefined && FALLBACK_LINK_ERRNOS.has(code)) {
           // Non-overwriting fallback only when link() is unsupported on the filesystem.
@@ -397,7 +400,7 @@ export async function writeLocalReportAtomic(options: WriteLocalReportAtomicOpti
         await unlink(tmpPath).catch(() => {});
         const verified = await readAndReconcileTarget(targetPath, { correlationKey, reportId, rev, fileName });
         if (verified === undefined) {
-          throw new Error(`correlation_mismatch: Committed file ${fileName} could not be verified on read-back`);
+          throw new SaveFailed(`correlation_mismatch: Committed file ${fileName} could not be verified on read-back`);
         }
       }
       return {
@@ -421,11 +424,7 @@ export async function writeLocalReportAtomic(options: WriteLocalReportAtomicOpti
 }
 
 function codedSaveError(error: unknown): string {
-  const raw = error instanceof Error ? error.message : String(error);
-  const codeMatch = /^([a-z_]+):/.exec(raw);
-  const code = codeMatch ? codeMatch[1]! : 'local_save_failed';
-  const sanitized = redactLocalFilesystemPaths(raw, 500);
-  return `${codeMatch ? sanitized : `${code}: ${sanitized}`}`.slice(0, 500);
+  return error instanceof SaveFailed ? error.message : `local_save_failed: ${failureText('The report could not be saved', error)}`;
 }
 
 /**
@@ -523,7 +522,7 @@ export function createLocalReportSaveExtension(options: LocalReportSaveExtension
             const asker = await askedBy(call);
             return asker === null
               ? { kind: 'unknown', why: 'nobody knows which Bot asked' }
-              : look(asker.bot, JSON.parse(call.input) as LocalReportSaveDraft, 'The report was not saved.');
+              : look(asker.bot, JSON.parse(call.input) as LocalReportSaveDraft, 'local_save_failed: The report was not saved');
           },
         }],
         offer: () => ({ names: [action], draftChoices: {} }),
