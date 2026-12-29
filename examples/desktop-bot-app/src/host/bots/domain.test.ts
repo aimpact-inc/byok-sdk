@@ -2,7 +2,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { type ThreadId, botId } from '@byok-sdk/bot-collaboration/next';
+import { type ThreadId, botId } from '@byok-sdk/bot-collaboration';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BotsStage, PRODUCT, URL_OF_HOST } from '../../test/bots-stage.test-support.ts';
 import type { BotsContext } from '../domains.ts';

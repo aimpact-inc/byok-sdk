@@ -5,5 +5,5 @@
   "source": "module.sdk.bot-collaboration",
   "target": "module.sdk.wire",
   "synchrony": "synchronous",
-  "intent": "Reference wire message and attachment types in collaboration prompts and records."
+  "intent": "Carry the instruction, answers, cards and files of a turn in the types of the wire."
 }

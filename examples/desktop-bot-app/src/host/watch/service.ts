@@ -4,8 +4,8 @@
  * `byok-cloudflare-custody` role; the Host holds only its inbox key (D6).
  */
 import { randomBytes } from 'node:crypto';
-import type { BotId } from '@byok-sdk/bot-collaboration/next';
-import type { Card, CardEnd } from '@byok-sdk/bot-collaboration/next/rules';
+import type { BotId } from '@byok-sdk/bot-collaboration';
+import type { Card, CardEnd } from '@byok-sdk/bot-collaboration/rules';
 import { HostMcpTaskAssertionError } from '@byok-sdk/host';
 import type { Action, Call, Outcome } from '@byok-sdk/host/extensions';
 import {

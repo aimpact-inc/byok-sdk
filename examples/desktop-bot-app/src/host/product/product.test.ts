@@ -5,7 +5,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import * as runtimeAdapters from '@byok-sdk/worker';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import { fakeRuntimeAdapter } from '@byok-sdk/worker/testing';
-import { botId } from '@byok-sdk/bot-collaboration/next';
+import { botId } from '@byok-sdk/bot-collaboration';
 import type { HostBridgeEvent } from '../../bridge/protocol.ts';
 import { mainThread } from '../bots/contract.ts';
 import { composeHost, type HostCompositionOptions } from '../compose.ts';

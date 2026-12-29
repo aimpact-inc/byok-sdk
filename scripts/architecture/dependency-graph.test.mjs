@@ -296,12 +296,12 @@ test('K8 rules importing the K4 Node-only entry reach node:sqlite and fail the c
   const root = repositorySubset(t);
   assert.deepEqual(inspectExamplePortability(root), []);
   appendFileSync(
-    path.join(root, 'packages/bot-collaboration/src/rules/outcome.ts'),
+    path.join(root, 'packages/bot-collaboration/src/rules/turn.ts'),
     "\nimport { HostLedger } from '@byok-sdk/host/node';\nvoid HostLedger;\n",
   );
   const violations = inspectExamplePortability(root);
-  assert.ok(violations.includes('portability: packages/bot-collaboration/src/rules/outcome.ts -> node:sqlite'), violations.join('\n'));
-  assert.ok(violations.includes('portability: packages/bot-collaboration/src/rules/outcome.ts -> node:async_hooks'), violations.join('\n'));
+  assert.ok(violations.includes('portability: packages/bot-collaboration/src/rules/turn.ts -> node:sqlite'), violations.join('\n'));
+  assert.ok(violations.includes('portability: packages/bot-collaboration/src/rules/turn.ts -> node:async_hooks'), violations.join('\n'));
   const baselineFile = path.join(root, 'scripts/architecture/dependency-baseline.json');
   mkdirSync(path.dirname(baselineFile), { recursive: true });
   writeFileSync(baselineFile, JSON.stringify(inspectRepository(root)));

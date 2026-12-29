@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { personId } from '@byok-sdk/bot-collaboration/next';
+import { personId } from '@byok-sdk/bot-collaboration';
 import { isTenantId, tenantId } from '@byok-sdk/kernel';
 import { type ByokPool, PostgresQuotaStore, createByokPool } from '@byok-sdk/store/postgres';
 import { HostScopes, type ScopeConfig, hostScopeDdl, toScopeConfig } from './host-scopes';

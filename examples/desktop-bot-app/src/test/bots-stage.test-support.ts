@@ -6,8 +6,8 @@
 import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { type BotId, type ThreadId, type TurnId, type TurnView, botId, threadId, turnId } from '@byok-sdk/bot-collaboration/next';
-import { type Block, type Mode, type Thread, nextTurn, toTitle } from '@byok-sdk/bot-collaboration/next/rules';
+import { type BotId, type ThreadId, type TurnId, type TurnView, botId, threadId, turnId } from '@byok-sdk/bot-collaboration';
+import { type Block, type Mode, type Thread, nextTurn, toTitle } from '@byok-sdk/bot-collaboration/rules';
 import { createDaemonRuntimeAccess } from '@byok-sdk/cli';
 import { App, Runs, createHmacTokenSigner, createWebCrypto } from '@byok-sdk/host';
 import type { Action, Call } from '@byok-sdk/host/extensions';

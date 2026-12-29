@@ -1,7 +1,7 @@
 /** Topics of channels over the real Bots and files. The test plays the device, so nothing is started. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type ThreadId, type TurnView, botId, threadId } from '@byok-sdk/bot-collaboration/next';
-import { asksOf } from '@byok-sdk/bot-collaboration/next/rules';
+import { type ThreadId, type TurnView, botId, threadId } from '@byok-sdk/bot-collaboration';
+import { asksOf } from '@byok-sdk/bot-collaboration/rules';
 import { type Answer, BotsStage } from '../../test/bots-stage.test-support.ts';
 import { type Board, type BotsHost, type DecidedApproval, type EndedTurn, OWNER, checkThread, mainThread, topicThread } from '../bots/contract.ts';
 import type { ThreadSummary } from '../threads/project.ts';

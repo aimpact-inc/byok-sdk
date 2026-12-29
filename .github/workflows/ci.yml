@@ -985,8 +985,7 @@ jobs:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
 
-      # #738: every K8 suite runs, with the real persona fixture suites. The
-      # persona consumer writes AGENTS.md with the SDK writeHomeFile.
+      # Every K8 suite runs, over the SQLite store of the Host.
       - name: K8 Windows portable Bot qualification
         if: matrix.os == 'windows-latest'
         run: node scripts/ci/run-windows-bot-tests.mjs
@@ -1106,19 +1105,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends dbus-x11 gnome-keyring libsecret-tools
 
-      # #793 D2: the hosted (H) Bot collaboration example suites. This is the
-      # only job with a real Postgres, so the example's Postgres suites run
-      # here. The selector maps the example to this family, and
-      # examples/hosted-bot-collaboration/src/ci.test.ts pins this step.
-      # #654 E6: the sealed zero-hit run pairs a real daemon with E2EE, which
-      # keeps its keys in the OS credential custody, so the step runs inside a
-      # private Secret Service session.
-      - name: Hosted Bot collaboration example suites
-        run: bash scripts/ci/with-secret-service.sh bun run --filter @byok-sdk/example-hosted-bot-collaboration test
-
-      # #794 D3: the H Host composed as a Worker, served by wrangler dev (local
-      # workerd) over this job's Postgres and S3 endpoint, with its fault suites
-      # and two device processes. The job-level BYOK_REQUIRE_WORKER_DATAPLANE
+      # A Host with Bots as a Worker, served by wrangler dev (local workerd)
+      # over this job's Postgres and S3 endpoint, with its fault suites and two
+      # device processes. This is the only job with a real Postgres. The job-level BYOK_REQUIRE_WORKER_DATAPLANE
       # flag turns an unmet gate into a failure.
       # examples/hosted-bot-collaboration-worker/src/ci.test.ts pins this step.
       - name: Hosted Bot collaboration Worker suites
@@ -1232,8 +1221,9 @@ jobs:
 
       # #738: writeHomeFile on NTFS. A child process is killed at five points
       # of a three-file projection apply; each file must keep its old or new bytes.
-      - name: Run Agent-home file write crash tests on Windows
-        run: bun run --filter @byok-sdk/device test -- src/__tests__/agent-home-write-file.test.ts
+      # The persona consumer writes AGENTS.md through the same function.
+      - name: Run Agent-home file write and persona tests on Windows
+        run: bun run --filter @byok-sdk/device test -- src/__tests__/agent-home-write-file.test.ts src/__tests__/persona.test.ts
 
       # #1423: the file-scope guard, policy, launch, discovery and real Pi scoped tools on
       # NTFS (8.3 names on C:, a second volume on D:, junctions, mountvol).

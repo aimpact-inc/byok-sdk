@@ -1,6 +1,6 @@
 /** Reads the chat that the owner has open: its turns, its widgets, reports and pages, and what the Bot writes now. */
-import { type BotId, type ThreadId, type TurnView, type Views, turnId } from '@byok-sdk/bot-collaboration/next';
-import { isMain } from '@byok-sdk/bot-collaboration/next/rules';
+import { type BotId, type ThreadId, type TurnView, type Views, turnId } from '@byok-sdk/bot-collaboration';
+import { isMain } from '@byok-sdk/bot-collaboration/rules';
 import type { AttemptId } from '@byok-sdk/kernel';
 import type { FullPicture, SeenThread } from '../bots/board.ts';
 import { type ActionGroup, type BotsHost, OWNER } from '../bots/contract.ts';

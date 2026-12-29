@@ -6,7 +6,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import {
   type BotId, type Cursor, Dreaming, Ear, type Page, type PageOf, type PersonId, type Product, Routines, type ThreadId, type TurnView, Turns, Views,
-} from '@byok-sdk/bot-collaboration/next';
+} from '@byok-sdk/bot-collaboration';
 import {
   PersonalHostPairingError,
   type PersonalHostPaths,

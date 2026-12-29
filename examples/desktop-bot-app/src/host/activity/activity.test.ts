@@ -1,4 +1,4 @@
-import { BotError, botId, threadId, turnId } from '@byok-sdk/bot-collaboration/next';
+import { BotError, botId, threadId, turnId } from '@byok-sdk/bot-collaboration';
 import { ApprovalRefusedError, type LiveOutput, type Seen } from '@byok-sdk/host';
 import { type AttemptId, attemptId, runId, tenantId } from '@byok-sdk/kernel';
 import { type AgentEventOrUnknown, createEnvelope } from '@byok-sdk/wire';

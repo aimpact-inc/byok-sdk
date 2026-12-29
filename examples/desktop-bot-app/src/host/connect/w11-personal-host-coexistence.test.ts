@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { botId } from '@byok-sdk/bot-collaboration/next';
+import { botId } from '@byok-sdk/bot-collaboration';
 import { type RuntimeOperationStartInput, freezeRuntimeAdapterDescriptor } from '@byok-sdk/runtime';
 import * as runtimeAdapters from '@byok-sdk/worker';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';

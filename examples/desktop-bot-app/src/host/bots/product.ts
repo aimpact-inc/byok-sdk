@@ -2,8 +2,8 @@
 import {
   type BotId, type Choice, type DreamPlacement, type MessageEgress, type Model, type OutcomeOffer, type Place, type Placed, type Product, Reader,
   type ThreadId, Views, botId,
-} from '@byok-sdk/bot-collaboration/next';
-import { DEFAULT_LIMITS, type Limits, type Root, type Spent, type Thread, isMain, nextTurn, spentBy } from '@byok-sdk/bot-collaboration/next/rules';
+} from '@byok-sdk/bot-collaboration';
+import { DEFAULT_LIMITS, type Limits, type Root, type Spent, type Thread, isMain, nextTurn, spentBy } from '@byok-sdk/bot-collaboration/rules';
 import { type TenantId, hash, installationId } from '@byok-sdk/kernel';
 import type { RowCheck } from '@byok-sdk/store';
 import { AGENT_EGRESS_POLICY, type ModelCatalog } from '../conversation/catalog.ts';

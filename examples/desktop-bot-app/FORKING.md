@@ -20,8 +20,8 @@ For an **offline full desktop fork** installed from local `.tgz` release tarball
 
 Upgrade `@byok-sdk/bot-collaboration` with the other SDK packages. The app imports it through two public entries only:
 
-- `@byok-sdk/bot-collaboration/next`: `Turns`, `Routines`, `Dreaming`, `Views` and `Ear`, which run the Bots over the Host.
-- `@byok-sdk/bot-collaboration/next/rules`: the types of threads, turns, cards and rules, and the pure functions over them.
+- `@byok-sdk/bot-collaboration`: `Turns`, `Routines`, `Dreaming`, `Views` and `Ear`, which run the Bots over the Host.
+- `@byok-sdk/bot-collaboration/rules`: the types of threads, turns, cards and rules, and the pure functions over them.
 
 ### Product extensions and packaged assets
 

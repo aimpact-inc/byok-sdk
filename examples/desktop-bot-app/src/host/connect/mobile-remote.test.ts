@@ -15,7 +15,7 @@ import {
   type RevocationNoticeMessage,
 } from '@byok-sdk/wire/direct-channel';
 import { InMemoryKeyStore } from '@byok-sdk/platform';
-import { botId, Turns } from '@byok-sdk/bot-collaboration/next';
+import { botId, Turns } from '@byok-sdk/bot-collaboration';
 import { mainThread } from '../bots/contract.ts';
 import { composeHost, type HostCompositionOptions } from '../compose.ts';
 import { offlineFetch } from '../effects/fake-tools.ts';

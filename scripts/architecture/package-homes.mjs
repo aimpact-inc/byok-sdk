@@ -30,7 +30,6 @@ export const homes = {
   },
   'bot-collaboration': {
     'bot-collaboration': [''],
-    checks: ['channel-contract.test-support.ts', 'channel-contract.ts', 'l-test-host.test-support.ts', 'submit-result-measurement/', 'testing-host.ts'],
   },
   cli: {
     cli: [''],

@@ -4,8 +4,8 @@
  * Bot. The owner hears of it when the Bot asks him.
  */
 import { randomUUID } from 'node:crypto';
-import { type ThreadId, type TurnView, botId, turnId } from '@byok-sdk/bot-collaboration/next';
-import { DIRECT_OWNER, toTitle } from '@byok-sdk/bot-collaboration/next/rules';
+import { type ThreadId, type TurnView, botId, turnId } from '@byok-sdk/bot-collaboration';
+import { DIRECT_OWNER, toTitle } from '@byok-sdk/bot-collaboration/rules';
 import { type Board, type BotsHost, checkThread, topicThread } from '../bots/contract.ts';
 import type { HostStore } from '../store/store.ts';
 import type { TopicDecision } from '../store/types.ts';

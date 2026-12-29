@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, expectTypeOf, it, onTestFinished, vi } from 'vitest';
-import { botId } from '@byok-sdk/bot-collaboration/next';
+import { botId } from '@byok-sdk/bot-collaboration';
 import * as runtimeAdapters from '@byok-sdk/worker';
 import { requestDeviceAssertion, requestTaskAssertion } from '@byok-sdk/device';
 import * as client from '@byok-sdk/device';

@@ -2,8 +2,7 @@
 
 This is the WO-10b measurement method for [issue #610](https://github.com/aimpact-inc/byok-sdk/issues/610).
 It defines a reproducible baseline, not measured success rates or a release gate.
-The [K8 validation rows](../packages/bot-collaboration/VALIDATION.md#open-acceptance-rows)
-remain OPEN until separately authorized real-runtime evidence is recorded.
+It is not measured until separately authorized real-runtime evidence is recorded.
 Synthetic adapters and fake model endpoints validate plumbing; they do not measure
 model behavior. No paid run is authorized by this document.
 
@@ -490,81 +489,24 @@ is not proof of zero failure risk.
 
 ## Runner
 
-[`packages/bot-collaboration/src/submit-result-measurement/`](../packages/bot-collaboration/src/submit-result-measurement/)
-runs this method for one cell.
-It starts an embedded Host, one paired daemon and one runtime adapter.
-The runtime uses the real SDK `submit_result` helper.
+This repository has no runner for this method any more. The last one is in the tag `v0.57.1`, in
+`packages/bot-collaboration/src/submit-result-measurement/`. It has run against a fake runtime only.
 
-```bash
-bun run build
-bun packages/bot-collaboration/src/submit-result-measurement/cli.ts --runtime codex --model <model-id>
-```
+These facts shaped it, and a new one needs them too.
 
-The default is a dry run.
-It prints the plan and the runtime task count.
-It starts no daemon, no runtime and no provider call.
-A real run needs `--execute`, `--authorization <ref>`, `--deadline-ms <ms>`,
-`--max-spend <label>` and `--out <dir>`.
-The runner never reads a credential.
-The runtime uses its own login or environment.
-
-The runner writes `manifest.json`, `trials.jsonl`, `not-started.jsonl`,
-`calibration.json`, `summary.json`, `summary.md` and `events/<trial>.json`.
-It replaces home and run-root paths with placeholders.
-Review the files before you share them.
-
-These facts apply to the runner on this SDK revision.
-
-- One uncounted calibration trial runs first.
-  It always uses C01, also when `--cases` excludes or reorders C01.
-  It confirms the call label from a helper body (Source 2).
-  The label is fixed before the first counted trial.
-  If the calibration confirms no label, the cell records no `missing`.
-- The runner reads Source 1 at the adapter boundary.
-  It wraps the adapter with a pass-through view of the public `RuntimeAdapter` contract.
-  For an Agent-bound task, the daemon sends `task.progress` on the latest-value lane.
-  That lane keeps only the last event of each batch.
-  The Host therefore does not receive every `tool_use` and `tool_result`.
-  The manifest records `eventSource: adapter-boundary`.
-- The Host capture gives the claim, the runtime start and the terminal.
-- `missing` also needs a `turn_end` event.
-  A runtime that fails before `turn_end` with no call is `terminal_failure`.
-- The runner records `infrastructure_abort` only for a failure that it sees itself:
-  an operator cancel (SIGINT) or a halted, crashed or stopped daemon.
-  A provider or auth error inside the runtime arrives as a `task.fail` reason.
-  The runner keeps it as `terminal_failure` with the raw reason.
-- A counted trial that does not start goes to the `not_started` table.
-  The batch is then `incomplete`.
-- The cell records `sdkBuild`: the checkout commit, a `dirty` flag, and each SDK
-  package that the runner loads at runtime (`client`, `server`, `protocol`, `core`
-  and `cloud`), with its version and a SHA-256 over its whole built `dist`.
-- The runner sets the generated cell facts itself.
-  A `--cell` fact with a reserved key, for example `model` or `platform`, is refused.
-  `--cases` must not repeat a case.
+- One uncounted calibration trial with C01 confirms the call label from a helper body (Source 2) before the first counted trial. Without a confirmed label the cell records no `missing`.
+- For an Agent-bound task the daemon sends `task.progress` on the latest-value lane, so the Host does not receive every `tool_use` and `tool_result`. Source 1 is read at the adapter boundary, with a pass-through view of the public `RuntimeAdapter` contract.
+- `missing` also needs a `turn_end` event. A runtime that fails before it with no call is `terminal_failure`, and so is a provider or auth error, which arrives as a `task.fail` reason.
+- `infrastructure_abort` is only a failure that the runner sees itself: an operator cancel, or a halted, crashed or stopped daemon.
 - The deadline starts at the offer.
-  At the deadline the runner cancels the task and records `timeout`.
-- Model selection: Claude and Codex receive the model as the subscription
-  dispatch selection. Grok receives it as the adapter `model` option.
-  Pi uses the model of its own configuration, because a Pi BYOK selection needs
-  a credential-custody launcher. The cell records the operator label.
-- The runner supports the baseline cells only, without `messageEgress`.
-- The tests run the runner against a fake runtime only.
-  A synthetic run is marked `synthetic` and measures no model behavior.
+- A real run needs an explicit authorization, a deadline and a spending limit, and the default is a dry run. The runner reads no credential.
 
-## Updating acceptance
+## Recording a run
 
-Add one OPEN row per runtime/model/platform cell to the K8 validation record when
-planning a run. Change a row to measured only after attaching genuine data and
-limitations; measurement does not automatically grant product acceptance.
+Report results through a pull request that adds a dated file in `docs/researches/`, with one row per
+runtime/model/platform cell, the sanitized manifest and the trial records. Write `Refs #610` in the pull request.
+Do not use an issue comment as the record. A comment can point to the pull request.
 Keep unsupported cells NOT RUN and incomplete batches explicitly incomplete.
-The owner decides product thresholds and platform eligibility using the evidence.
-Until at least one authorized real-runtime dataset is recorded, #610's measured
+A measurement does not automatically grant product acceptance. The owner decides product thresholds and platform
+eligibility using the evidence. Until at least one authorized real-runtime dataset is recorded, #610's measured
 data acceptance criterion remains unmet. This document alone does not close it.
-
-Report results through a pull request that edits the matching row in the K8
-validation record.
-Link the sanitized manifest and trial records from that row.
-Write `Refs #610` in the pull request.
-Do not use an issue comment as the record.
-A comment can point to the pull request.
-The row stays OPEN until the data and its limitations are attached.

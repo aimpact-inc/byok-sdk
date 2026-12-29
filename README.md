@@ -87,7 +87,7 @@ All twelve public packages in this release use **0.57.1**.
 | [`@byok-sdk/device`](packages/device/README.md) | Device daemon, Agent homes, SQLite journal/profile stores, Agent memory, assertion client, and MCP core |
 | [`@byok-sdk/host`](packages/host/README.md) | Worker-safe coordination kernel (`createByokCloud`), Host execution core, and Node loopback server (`./node`) |
 | [`@byok-sdk/cli`](packages/cli/README.md) | `byok-agent` operator CLI, SDK helper bins, diagnostics, service management, and `./packaging` |
-| [`@byok-sdk/bot-collaboration`](packages/bot-collaboration/README.md) | Multi-Bot collaboration (K8) threads, follow-ups, routines, and watch coordination |
+| [`@byok-sdk/bot-collaboration`](packages/bot-collaboration/README.md) | Bots with threads, routines, nights and confirmation cards, on a local or a hosted Host |
 | [`@byok-sdk/market-data`](packages/market-data/README.md) | Device-local read-only market data tools and finance snapshots |
 | [`@byok-sdk/watch-worker`](packages/watch-worker/README.md) | Scheduled numeric watches and a hit inbox in the user's Cloudflare account |
 
@@ -99,7 +99,7 @@ See the retirement notes for [`byok-sdk`](docs/releases/v0.21.0.md#packages-no-l
 | --- | --- |
 | Local or embedded desktop (Topology L) | Embed `@byok-sdk/host/node` and `@byok-sdk/device`/`@byok-sdk/worker`, with `@byok-sdk/cli` installed for its helper scripts (or run `@byok-sdk/cli` on the device). Use `@byok-sdk/store/sqlite` for durable state and authenticated HTTP long polling for device traffic. [Desktop reference app](examples/desktop-bot-app/README.md) |
 | Hosted multi-tenant (Topology H) | On a Node.js VPS, pair `@byok-sdk/host` with `@byok-sdk/store/postgres` and `@byok-sdk/store/postgres/migrate` for Postgres and R2. On Cloudflare Workers, bundle `@byok-sdk/host`, `@byok-sdk/store/postgres`, and `@byok-sdk/bot-collaboration` with Hyperdrive and query caching disabled. The Host owns authentication and operations. [Hosted Host contract](docs/hosted-host-contract.md) |
-| Multi-Bot collaboration (K8) | An executor can use `continue_thread` within its thread. Use explicit forwarding or topic boards to collaborate across Bots. A local desktop (Topology L) Host can also receive watch hits from the user's Cloudflare Worker. [Bot collaboration](packages/bot-collaboration/README.md) |
+| Bots that work together | Add `Turns` and the parts you need to a Host with SQLite or Postgres. The owner forwards an answer from one Bot to another; Bots do not call each other. A local desktop (Topology L) Host can also receive watch hits from the user's Cloudflare Worker. [Bot collaboration](packages/bot-collaboration/README.md) |
 | Device-local credential custody | Use `@byok-sdk/runtime/provider-profile` for validation, `@byok-sdk/device` for SQLite provider profile custody, and `@byok-sdk/cli` (`byok-pi-provider-launcher`) to project credentials to Pi. [Device guide](packages/device/README.md) |
 
 ## Supported runtimes
@@ -134,8 +134,7 @@ To embed your own runtime, implement the `RuntimeAdapter` interface and pass the
 | [Basic](examples/basic/README.md) | Pair a device, dispatch a task, and watch the result in a browser |
 | [Desktop Bot app](examples/desktop-bot-app/README.md) | Embed a local BYOK Host in a desktop shell |
 | [Host execution core](examples/host-execution-core/README.md) | Compose the Host execution core with SQLite and a real daemon |
-| [Hosted Bot collaboration](examples/hosted-bot-collaboration/README.md) | Run the hosted multi-Bot collaboration (K8) reference on Node.js and Postgres |
-| [Hosted Bot collaboration on Workers](examples/hosted-bot-collaboration-worker/README.md) | Run the Worker composition locally with Wrangler |
+| [Hosted Bot collaboration on Workers](examples/hosted-bot-collaboration-worker/README.md) | Run a Host with Bots as a Cloudflare Worker over Postgres, locally with Wrangler |
 | [External Bot MCP](examples/byok-mcp-server/README.md) | Compose Host-side authorization and task, routine, and memory tools |
 | [Codex interaction Host](examples/codex-interaction-host/README.md) | Exercise native interactions with an offline app-server fixture |
 | [Packaging](examples/packaging/README.md) | Bundle a daemon and verify the external Pi sidecar boundary |

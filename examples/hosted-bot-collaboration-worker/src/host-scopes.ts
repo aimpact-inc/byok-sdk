@@ -5,8 +5,8 @@
  * Worker only reads it.
  */
 import { type TenantId, tenantId } from '@byok-sdk/kernel';
-import { type PersonId, type ThreadId, botId, personId, threadId } from '@byok-sdk/bot-collaboration/next';
-import { type Limits, toLimits } from '@byok-sdk/bot-collaboration/next/rules';
+import { type PersonId, type ThreadId, botId, personId, threadId } from '@byok-sdk/bot-collaboration';
+import { type Limits, toLimits } from '@byok-sdk/bot-collaboration/rules';
 
 /** A pool of `pg`, or of `createByokPool`. */
 export interface Queryable {

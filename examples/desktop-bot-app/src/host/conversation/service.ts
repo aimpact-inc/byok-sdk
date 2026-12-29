@@ -3,10 +3,10 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import {
   type BotId, type Call, type ThreadId, type TurnView, type Views, BotError, botId, cardId, questionId, threadId, turnId,
-} from '@byok-sdk/bot-collaboration/next';
+} from '@byok-sdk/bot-collaboration';
 import {
   type Reply, type Verdict, DEFAULT_COALESCE, DIRECT_OWNER, DREAM_HOUR, DREAM_MINUTE, asksOf, nextDreamAt, queueOf, reviewOf, toTitle,
-} from '@byok-sdk/bot-collaboration/next/rules';
+} from '@byok-sdk/bot-collaboration/rules';
 import { ScheduleUnfitError } from '@byok-sdk/host';
 import { ByokCoreError, hash } from '@byok-sdk/kernel';
 import type { ThreadMethods, TurnCancelResult } from '../../bridge/domains/thread.ts';

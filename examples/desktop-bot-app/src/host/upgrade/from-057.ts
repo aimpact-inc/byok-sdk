@@ -14,7 +14,7 @@ import { copyFile, mkdir, open, readFile, readdir, rename, rm, stat, writeFile }
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { botId } from '@byok-sdk/bot-collaboration/next';
+import { botId } from '@byok-sdk/bot-collaboration';
 import { createWebCrypto } from '@byok-sdk/host';
 import { composeFacadeStores, copySqliteStoreFiles, inspectSqliteStore, readSqliteFileUnchanged, serverTenantId, sqliteOpenPath } from '@byok-sdk/store/sqlite';
 import { z } from 'zod';

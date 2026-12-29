@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type BotId, botId } from '@byok-sdk/bot-collaboration/next';
+import { type BotId, botId } from '@byok-sdk/bot-collaboration';
 import { mcpToolApprovalSummary } from '@byok-sdk/device';
 import type { Action } from '@byok-sdk/host/extensions';
 import { BotsStage } from '../../test/bots-stage.test-support.ts';

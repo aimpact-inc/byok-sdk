@@ -1,8 +1,8 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { botId, cardId, claimId, personId, threadId, turnId, type CardView } from '@byok-sdk/bot-collaboration/next';
-import { type ActionOutcome, type Approval, asksOf, type CardEnding, DIRECT_OWNER, type Step } from '@byok-sdk/bot-collaboration/next/rules';
+import { botId, cardId, claimId, personId, threadId, turnId, type CardView } from '@byok-sdk/bot-collaboration';
+import { type ActionOutcome, type Approval, asksOf, type CardEnding, DIRECT_OWNER, type Step } from '@byok-sdk/bot-collaboration/rules';
 import { MCP_SCHEMA_1_1_0, PLUGIN_SCHEMA_1_1_0 } from '@byok-sdk/device';
 import type { Outcome } from '@byok-sdk/host/extensions';
 import { tenantId } from '@byok-sdk/kernel';

@@ -1,7 +1,7 @@
 /** What the watches need of the Bots: see `WatchPort`. */
 import { randomUUID } from 'node:crypto';
-import { BotError, botId, turnId } from '@byok-sdk/bot-collaboration/next';
-import { DIRECT_OWNER, queueOf } from '@byok-sdk/bot-collaboration/next/rules';
+import { BotError, botId, turnId } from '@byok-sdk/bot-collaboration';
+import { DIRECT_OWNER, queueOf } from '@byok-sdk/bot-collaboration/rules';
 import { hash } from '@byok-sdk/kernel';
 import type { FullPicture } from './board.ts';
 import { type BotsHost, mainThread, type Roster, type TurnLog, type WatchPort } from './contract.ts';

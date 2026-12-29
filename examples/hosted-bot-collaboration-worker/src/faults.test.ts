@@ -5,7 +5,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { type AttemptId, tenantId } from '@byok-sdk/kernel';
-import type { TurnId } from '@byok-sdk/bot-collaboration/next';
+import type { TurnId } from '@byok-sdk/bot-collaboration';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mainThread } from './host-scopes';
 import { botOf, configOf, until } from './substrate.test-support';

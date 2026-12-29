@@ -113,7 +113,7 @@ test('CI policy and runbook changes take the contract-only lane', () => {
 test('a migration PR plans the targeted cloud-dataplane suite, the dataplane job and the packed migrate job (#654)', () => {
   const plan = planCi({ event: 'pull_request', sha, paths: ['deploy/sql/0027_e2ee_member.sql', 'tests/sql/control_plane_invariants.sql'] });
   assert.equal(plan.mode, 'targeted');
-  // The hosted example (#793 D2b-1) and its Worker composition (#794 D3) depend on cloud-dataplane, so the graph also selects them.
+  // The Worker example depends on the store, so the graph also selects it.
   assert.deepEqual(plan.dirs, Object.keys(workspaceGraph).filter(dir => dir !== 'packages/market-data').sort());
   assert.deepEqual(plan.families, ['dataplane', 'packed-examples', 'release-pack-migrate']);
   assert.ok(needsBuild(plan));
