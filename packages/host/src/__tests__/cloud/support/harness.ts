@@ -24,7 +24,8 @@ import {
   type PairResponse,
   parseMessage,
 } from '@byok-sdk/wire';
-import { EventsPollResponseSchema, pairDeviceDigest } from '@byok-sdk/wire/internal';
+import { pairDeviceDigest } from '@byok-sdk/wire';
+import { EventsPollResponseSchema } from '@byok-sdk/wire/internal';
 import { createInProcessMailboxWake } from '@byok-sdk/store';
 import { AGENT_HOME_CONTRACT_CAPABILITY } from '../../../cloud.js';
 import { NONCE_SIGNING_DOMAIN } from '../../../auth/verify';

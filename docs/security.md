@@ -835,8 +835,8 @@ the signature — there is no check-then-await-then-sign gap). They do **not**
 recall an assertion already in a caller's hands. Nothing in this SDK provides
 synchronous invalidation on its own, and no documentation, release note, or
 sales claim may say otherwise. The other half is the host's own recheck at
-exchange time. `verifyDeviceAssertion` structures that recheck so it cannot be
-skipped: instead of accepting a pre-fetched revocation boolean (which a caller
+exchange time. `authenticateDeviceAssertion` of `@byok-sdk/host` verifies through
+`verifyDeviceAssertion`, which structures that recheck so it cannot be skipped: instead of accepting a pre-fetched revocation boolean (which a caller
 could satisfy with a literal `false` and never look the row up), it takes a
 **lookup port** — `lookupDevice(deviceId) => { publicKeyJwkX, revoked } |
 undefined`. The verifier reads `deviceId` from the claims, calls the port

@@ -216,6 +216,7 @@ export type {
   TerminalResidentMemoryOverLimit,
 } from './messages-task-terminal.js';
 export type { MessageType } from './messages.js';
+export { pairDeviceDigest } from './pair-device-digest.js';
 export {
   DEFAULT_MAX_INLINE_EVENT_BYTES,
   MOST_RESIDENT_BYTES,

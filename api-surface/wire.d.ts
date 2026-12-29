@@ -212,6 +212,7 @@
 //   deviceAssertionSigningInput -> dist/device-assertion.d.ts
 //   encodeEnvelope -> dist/codec.d.ts
 //   nextRoutineOccurrence -> dist/routine-schedule.d.ts
+//   pairDeviceDigest -> dist/pair-device-digest.d.ts
 //   parseMessage -> dist/codec.d.ts
 //   redactSecrets -> dist/failure-reason.d.ts
 //   requiredReceiverCapabilities -> dist/wire-additions.d.ts
@@ -2401,6 +2402,7 @@ export { ExecutionTargetSchema, RequiredSkillsSchema, RequiredToolsetsSchema } f
 export type { AgentHomeAccess, AgentMemoryCommit, AgentMemorySelection, ExecutionTarget, HarnessSelection, ReasoningEffort, SessionSelection, TaskOfferPayload, TaskOfferPlainPayload, TaskOfferSealedPayload, } from './messages-task-offer.js';
 export type { RuntimeFailureClass, RuntimeQuotaScope, TaskFailPayload, TaskFailure, TaskFailureReading, TerminalAgentHomeMemoryChange, TerminalAgentHomeProjection, TerminalInferenceUsage, TerminalInferenceUsageStep, TerminalPreparedObservation, TerminalResidentMemoryOverLimit, } from './messages-task-terminal.js';
 export type { MessageType } from './messages.js';
+export { pairDeviceDigest } from './pair-device-digest.js';
 export { DEFAULT_MAX_INLINE_EVENT_BYTES, MOST_RESIDENT_BYTES, RUNTIME_IDS, collidingMcpToolsetServerName, } from './protocol-values.js';
 export type { RuntimeUnavailableCause } from './protocol-values.js';
 export { ProviderProfileBindingSchema } from './provider-profile-binding.js';
@@ -5517,6 +5519,14 @@ export declare const MESSAGE_PAYLOAD_SCHEMAS: {
     readonly 'agent.content.receipt': typeof AgentContentReceiptPayloadSchema;
 };
 export type MessageType = keyof typeof MESSAGE_PAYLOAD_SCHEMAS;
+// ==== @byok-sdk/wire dist/pair-device-digest.d.ts ====
+// support
+export interface PairDeviceDigestInput {
+    readonly tenantId: string;
+    readonly productId: string;
+    readonly deviceId: string;
+}
+export declare function pairDeviceDigest(input: PairDeviceDigestInput): Promise<string>;
 // ==== @byok-sdk/wire dist/protocol-values.d.ts ====
 export * from './version.js';
 export * from './capability-constants.js';

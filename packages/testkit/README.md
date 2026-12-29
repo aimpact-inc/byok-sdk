@@ -115,7 +115,7 @@ write by hand before this package existed.
 | Hand-written detail | Replaced by | Verified by |
 |---|---|---|
 | `crypto.subtle.generateKey({name:'Ed25519'})` + JWK `x` export, base64url, 43 chars | `createDeviceIdentity()`, `simulator.identity.publicKeyBase64Url`, `DEVICE_PUBLIC_KEY_LENGTH` | `packages/testkit/src/__tests__/identity.test.ts` |
-| `byok-nonce-v1\n` + nonce domain-separated signing bytes | `simulator.identity.signNonce(nonce)` — bytes come from `@byok-sdk/wire`'s `nonceSigningBytes`, the single authority; this package defines no domain literal | `packages/core/src/__tests__/pairing.test.ts` |
+| `byok-nonce-v1\n` + nonce domain-separated signing bytes | `simulator.identity.signNonce(nonce)` — bytes come from `nonceSigningBytes` in the source of `@byok-sdk/wire`, the single authority; this package defines no domain literal | `packages/core/src/__tests__/pairing.test.ts` |
 | `pair(pairingCode, deviceName, devicePublicKey) → {deviceId, accessToken}` | `simulator.pair(pairingCode, deviceName)` | conformance `pairing simulator › five primitives` |
 | `challenge → {nonce}` | `simulator.challenge(deviceId?)` | same |
 | `token(deviceId, nonce, signature)` | `simulator.token({deviceId, nonce, signature})`, or `renewAccessToken()` | same |

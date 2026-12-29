@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '../clock.js';
-import { pairDeviceDigest } from '@byok-sdk/wire/internal';
+import { pairDeviceDigest } from '@byok-sdk/wire';
 import { migrate } from '../migrate';
 import type { ByokPool } from '../pool';
 import { PostgresDeviceDirectory } from '../stores/devices';

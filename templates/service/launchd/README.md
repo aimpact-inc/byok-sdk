@@ -91,9 +91,9 @@ A plist along these lines (see `packages/platform/src/lifecycle/launchd.ts`'s
 - **`KeepAlive.SuccessfulExit: false`** is the exit-code contract: launchd
   restarts the job after any exit but 0. This is delegated entirely to launchd
   — the SDK never runs its own in-process supervisor.
-- **`--service`** (added by `byok-agent install`, or by
-  `nodeAgentProgram({ service: true })`; the lifecycle itself never changes
-  a program's arguments) makes `byok-agent
+- **`--service`** (added by `byok-agent install`; a product that calls `createService` itself
+  puts it in `program.args`, because the lifecycle never changes a program's
+  arguments) makes `byok-agent
   start` capture your login shell's environment once (passwd shell, `-ilc`,
   10 s / 1 MiB caps) before it loads its config, so `claude`/`codex` and rc
   settings on your PATH reach the service. If the capture fails (the rc hangs, prints

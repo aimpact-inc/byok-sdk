@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { pairDeviceDigest } from '@byok-sdk/wire/internal';
+import { pairDeviceDigest } from '@byok-sdk/wire';
 import { AuthManager, AuthResponseInvalidError } from '../daemon/auth-manager';
 import { PairingBusyError, PairingCodeRejectedError, PairingInputInvalidError, PairingSupersededError } from '../daemon/daemon-errors';
 import { DeviceCredentialStore } from '../daemon/device-credential-store';

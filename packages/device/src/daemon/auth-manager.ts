@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import os from 'node:os';
-import { type PairRequest, type PairResponse, BYOK_CHALLENGE_PATH, BYOK_PAIR_PATH, BYOK_TOKEN_PATH } from '@byok-sdk/wire';
-import { ChallengeResponseSchema, DeviceNotRegisteredResponseSchema, PAIR_REQUEST_DEVICE_NAME_MAX_LENGTH, PairResponseSchema, PairSupersededResponseSchema, PairingCodeInvalidResponseSchema, TokenResponseSchema, isPairingText, pairDeviceDigest } from '@byok-sdk/wire/internal';
+import { type PairRequest, type PairResponse, BYOK_CHALLENGE_PATH, BYOK_PAIR_PATH, BYOK_TOKEN_PATH, pairDeviceDigest } from '@byok-sdk/wire';
+import { ChallengeResponseSchema, DeviceNotRegisteredResponseSchema, PAIR_REQUEST_DEVICE_NAME_MAX_LENGTH, PairResponseSchema, PairSupersededResponseSchema, PairingCodeInvalidResponseSchema, TokenResponseSchema, isPairingText } from '@byok-sdk/wire/internal';
 import {
   assertStoreBound,
   DeviceRecordRePairRequiredError,
