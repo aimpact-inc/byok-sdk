@@ -66,6 +66,7 @@
 //   decide_with_history -> dist/approval.d.ts
 //   executionReport -> dist/daemon/task-runner/device-machine.d.ts
 //   executor -> dist/ids.d.ts
+//   forgetEndedRun -> dist/run.d.ts
 //   forgetRun -> dist/run.d.ts
 //   hash -> dist/execution-core/canonical.d.ts
 //   installationId -> dist/ids.d.ts
@@ -120,8 +121,10 @@
 //   admits_calls -> dist/attempt.d.ts
 //   admits_output -> dist/attempt.d.ts
 //   decide -> dist/attempt.d.ts
+//   forgottenReport -> dist/attempt.d.ts
 //   offer -> dist/attempt.d.ts
 //   outcome -> dist/attempt.d.ts
+//   withoutReasons -> dist/attempt.d.ts
 // entry @byok-sdk/kernel/run
 //   Change -> dist/run.d.ts
 //   Command -> dist/run.d.ts
@@ -142,6 +145,7 @@
 //   Submission -> dist/run.d.ts
 //   decideRun -> dist/run.d.ts
 //   deserializeRun -> dist/run.d.ts
+//   forgetEndedRun -> dist/run.d.ts
 //   forgetRun -> dist/run.d.ts
 //   reportRun -> dist/run.d.ts
 //   runAttemptId -> dist/run.d.ts
@@ -339,6 +343,8 @@ export declare function offer(id: AttemptId, installation: InstallationId, agent
 export declare function outcome(attempt: Attempt): Outcome | null;
 export declare function admits_output(attempt: Attempt, by: InstallationId): AttemptAdmission;
 export declare function admits_calls(attempt: Attempt, by: InstallationId): AttemptAdmission;
+export declare function forgottenReport(report: Report): Report;
+export declare function withoutReasons(attempt: Attempt): Attempt;
 export declare function decide(attempt: Attempt, command: Command): Decision;
 // ==== @byok-sdk/kernel dist/daemon/task-runner/device-machine.d.ts ====
 export declare const DEVICE_MAX_WAITING_APPROVALS = 16;
@@ -652,7 +658,7 @@ export type { AgentId, AttemptId, Executor, InstallationId, Lane, RunId, } from 
 export type { ControlPlanePrincipal, DevicePrincipal, Principal } from './principals.js';
 export { CollectExpiredFailure, assertCollectExpiredInput } from './retention.js';
 export type { CollectExpiredCounts, CollectExpiredInput, CollectExpiredResult } from './retention.js';
-export { forgetRun, runConclusion, runQueueKey, runWake, submitRun, } from './run.js';
+export { forgetEndedRun, forgetRun, runConclusion, runQueueKey, runWake, submitRun, } from './run.js';
 export type { Change, Home, Queue, QueueKey, Retry, Run, State, Submission, } from './run.js';
 export { TASK_STATES, TASK_TRANSITIONS } from './task-state.js';
 export type { TaskState } from './task-state.js';
@@ -816,6 +822,7 @@ export declare function submitRun(submission: Submission, queue: Queue, now: big
 export declare function reportRun(state: State, command: AttemptCommand, now: bigint): Decision;
 export declare function decideRun(state: State, command: Command, now: bigint): Decision;
 export declare function forgetRun(run: Run, content: string, keepMs: bigint, now: bigint): Run | null;
+export declare function forgetEndedRun(run: Run, content: string): Run | null;
 export declare function serializeRun(run: Run): string;
 export declare function deserializeRun(body: string): Run;
 // ==== @byok-sdk/kernel dist/task-state.d.ts ====
