@@ -110,8 +110,6 @@
       "export:@byok-sdk/cloud-dataplane#PostgresApprovalTimelineStore",
       "export:@byok-sdk/cloud-dataplane/runtime#PostgresActivityStore",
       "export:@byok-sdk/cloud-dataplane/runtime#PostgresApprovalTimelineStore",
-      "export:@byok-sdk/cloud/experimental/saas-host#ExperimentalSaasHost",
-      "export:@byok-sdk/cloud/experimental/saas-host#SaasHostTaskState",
       "export:@byok-sdk/server#ActivityCursor",
       "export:@byok-sdk/server#ApprovalCorrelationState",
       "export:@byok-sdk/server#ApprovalDecisionState",

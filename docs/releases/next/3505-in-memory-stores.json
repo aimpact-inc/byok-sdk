@@ -44,8 +44,7 @@
       "export:@byok-sdk/core#InMemoryTruthStore",
       "export:@byok-sdk/core#createInMemoryCoreCompositionWithClock",
       "export:@byok-sdk/core#createInMemoryCoreStores",
-      "export:@byok-sdk/server#ByokServerStorage",
-      "export:@byok-sdk/server#CreateByokServerOptions"
+      "export:@byok-sdk/server#ByokServerStorage"
     ]
   }
 ]
