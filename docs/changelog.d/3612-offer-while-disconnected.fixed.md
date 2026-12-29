@@ -1,0 +1,1 @@
+- **Fixed (device, #3612).** A device takes an offer also when the connection to the Host is lost while it prepares the task. Before, it declined the offer because it compared the runtime with an empty list, and the Host tried again only 5 minutes later.

@@ -3208,7 +3208,7 @@ repository the daemon makes one detached worktree inside the run directory at
 `<runDir>/.byok-resource-worktrees/<sha256(source)>` with `core.hooksPath` off,
 keeps it across resumes and removes it with
 `reclaimReleasedReaderWorktrees`. A reader has no `memory_save`. When it still
-changed the memory, the turn does not fail: `Thread.last.memoryChanged` names the
+changed the memory, the turn does not fail: `TurnEnd.memoryChanged` names the
 files, and the main thread hears of it.
 
 ## Runtime accounts (ADR-066)
@@ -3941,8 +3941,8 @@ session ledgers themselves expire under the `session-ledger` class above, and
 `-task-` terminal evidence under `terminal-evidence` (also 30 days by last
 append). Each reader terminal carries `agentHomeMemoryChange` (`unchanged`,
 `reader-attributed`, `unattributed` when a writer overlapped, or `unmeasured`)
-with the changed paths; a Host with Bots keeps them on the thread
-(`Thread.last.memoryChanged`), tells the main thread and does not fail the turn. A task-free projection still needs the base lease,
+with the changed paths; a Host with Bots keeps them with the end of the turn
+(`TurnEnd.memoryChanged`), tells the main thread and does not fail the turn. A task-free projection still needs the base lease,
 so it waits while any reader or writer runs: a Host with Bots starts no turn of
 a Bot whose device has not taken its new introduction, so running readers
 drain without starving it, the daemon waits for finalizing
