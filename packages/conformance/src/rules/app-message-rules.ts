@@ -172,13 +172,18 @@ export function messageCases(stage: Stage): void {
     const attempt = await running(device, 'sealed-steer', { offer: sealedOffer(undefined, SEALED_TASK) });
     const { hash, references } = await stage.commitBlob(tenant, '1');
     const steer = { steerId: randomUUID(), sealed: sealed('task-input', hash) };
+    // The Host keeps no plain text of a sealed task, and a device cannot open a sealed text of a plain one.
+    await expect(stage.host.runs.steer(tenant, attempt, { text: 'private steer' }, now())).rejects.toMatchObject({ code: 'coordination_input_invalid' });
+    expect(privateRows(await dump(), tenant)).toEqual([]);
+    const plain = await running(device, 'plain-steer', { home: { access: 'reader', lane: lane('plain') } });
+    await expect(stage.host.runs.steer(tenant, plain, steer, now())).rejects.toMatchObject({ code: 'coordination_input_invalid' });
     const id = await stage.host.runs.steer(tenant, attempt, steer, now());
     // The same text sealed again has another ciphertext, and the first one stays.
     const again = { ...steer, sealed: { ...steer.sealed, salt: Buffer.alloc(32, 1).toString('base64url') } };
     expect(await stage.host.runs.steer(tenant, attempt, again, now())).toBe(id);
     const other = { ...steer, sealed: { ...steer.sealed, contentMac: `hmac-sha256:${'e'.repeat(64)}` } };
     await expect(stage.host.runs.steer(tenant, attempt, other, now())).rejects.toBeInstanceOf(SteerReusedError);
-    expect((await device.poll(stage.host, '?cursor=1')).body.events).toMatchObject([{ type: 'task.steer', id, payload: steer }]);
+    expect((await device.poll(stage.host, '?cursor=2')).body.events).toMatchObject([{ type: 'task.steer', id, payload: steer }]);
     expect(await references()).toBe(1);
     expect(await device.say(stage.host, about('task.fail', attempt, { executor: EXECUTOR, reason: 'daemon_interrupted', retryable: false, agentRef: AGENT })))
       .toEqual(['accepted']);
