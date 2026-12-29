@@ -27,6 +27,8 @@ export function watchPort({ host, roster, turnLog, picture }: {
       }, host.now());
       if (reply.kind !== 'turn') throw new Error(`A hit of a watch was answered with ${reply.kind}`);
       open.add(reply.turn);
+      // The same key gives the same turn, and that one can have ended long ago. Nobody hears of its end again.
+      if (await host.turns.bots.turnEnd(host.tenant, reply.turn) !== null) open.delete(reply.turn);
       return reply.turn;
     },
     isBotActive: bot => picture().bots.get(bot)?.view.bot.standing === 'active',
