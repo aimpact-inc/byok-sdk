@@ -1465,7 +1465,7 @@ compaction hook。本节只陈述 `codex/agent-memory-phase2` 的 source 与本�
 
 ### 12.7 数据与存储架构（云端面为目标设计；本机 journal 面已实现）
 
-> 云端部分写在 [#3611](https://github.com/aimpact-inc/byok-sdk/issues/3611) 之前。mailbox 正文、receipts、`mailboxLimitBytes`、retention policy 表、`ByokCloud.runMaintenance` 和 `PostgresCloudCleanup` 已删除；内容按 `Runs.clean` 的期限删除，见 [hosted Host contract 第 6 节](../hosted-host-contract.md#6-data-retention) 和 [`cloud-cleanup.md`](../../deploy/runbooks/cloud-cleanup.md)。对象存储、reservation 和本机 journal 的设计没有变。
+> 云端部分写在 [#3611](https://github.com/aimpact-inc/byok-sdk/issues/3611) 之前。mailbox 正文、receipts、`mailboxLimitBytes`、retention policy 表和 `ByokCloud` 已删除，对象和额度的维护由 `App.runMaintenance` 调用；内容按 `Runs.clean` 的期限删除，见 [hosted Host contract 第 6 节](../hosted-host-contract.md#6-data-retention) 和 [`cloud-cleanup.md`](../../deploy/runbooks/cloud-cleanup.md)。对象存储、reservation 和本机 journal 的设计没有变。
 
 主生产 composition 固定为 **Postgres + R2**：Postgres 持有租户、mailbox、board、truth metadata、quota、usage、reservation 与 object manifest；R2 持有按 daemon 声明的 canonical hash 命名、且由 cloud 观测 size/content-type 的对象 bytes。Node API 与 R2 可以跨供应商组合——R2 只需要 S3-compatible 的 signing/client adapter，不要求 `@byok-sdk/cloud` 运行在 Workers。Postgres 是 quota reservation、usage 与 object manifest 的 transaction authority。D1 只保留为可选 contract adapter，不再影响主线的容量、计费或 GC 语义。ADR-038 决策 3 把 VPS（Node + Postgres + S3 兼容对象存储）定为优化与主测试目标，Workers（Hyperdrive + R2）继续支持。
 
