@@ -90,7 +90,7 @@ bridge and composes the Host after the shell's hello (`src/host/compose.ts`):
   other state stops the Host with the refusal reason, as does a halt at start.
 - Wakes and Agent messages the server delivers before the conversation opens wait for
   it; one still waiting when the Host closes is refused and retried on the next run.
-- K8's model catalog is one entry per runtime adapter the Host composed whose descriptor
+- The model catalog is one entry per runtime adapter the Host composed whose descriptor
   takes a `device-default` selection (id = adapter id, in `brand.config.ts` `models` order,
   unlisted ones last), then one Pi entry `pi:<profile_ref>` per keys profile that has
   `pi_model`, pinned to that profile (`catalogEntryFor`, lane
@@ -141,8 +141,8 @@ this app; macOS uses the `Template` images.
 
 The Settings page (`nsh-app/src/features/`) shows the device, runtimes, clock skew
 and the SDK doctor as the Host projects them, and runs the doctor on open and on
-Refresh only. It edits the dreaming switch and model order (applied when the Host next
-starts), the login item, and exports the diagnostics bundle to a file the Host names.
+Refresh only. It edits which AI tidies the memory of the Bots (each Bot's own
+settings say whether and when), the login item, and exports the diagnostics bundle to a file the Host names.
 
 ## Security baseline
 

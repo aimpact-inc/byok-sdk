@@ -7,9 +7,9 @@ import type { BotView } from "../../../../src/host/conversation/view.ts";
 import { t } from "../../i18n.ts";
 import { bridgeErrorText, errorText } from "../../statusCopy.ts";
 import {
-  archiveBot, botSettingsSection, closeBotSettings, hostReady, openMcpSettings, openSettings, readBotAutonomy,
-  readBotConnectors, readDevice, readPlugins, readSkills, readToolsets, saveBot, setBotAutonomy, setBotConnector, setBotSettingsSection,
-  type BotSettingsSection,
+  archiveBot, botMemory, botSettingsSection, closeBotSettings, hostReady, openMcpSettings, openSettings, readBotAutonomy,
+  readBotConnectors, readDevice, readPlugins, readSkills, readToolsets, saveBot, setBotAutonomy, setBotConnector, setBotDreaming,
+  setBotSettingsSection, type BotSettingsSection, type TidyNight,
 } from "../../store.ts";
 import { toBridgeCallError } from "../../bridge.ts";
 import { ArchiveBotDialog } from "./ArchiveBotDialog.tsx";
@@ -37,7 +37,6 @@ interface Saved {
   readonly model: string;
   readonly toolsets: readonly string[];
   readonly skills: readonly string[];
-  readonly dreaming: boolean;
 }
 
 const fromBot = (bot: BotView): Saved => ({
@@ -47,7 +46,6 @@ const fromBot = (bot: BotView): Saved => ({
   model: bot.model,
   toolsets: bot.toolsets ?? [],
   skills: bot.skills ?? [],
-  dreaming: bot.dreaming !== false,
 });
 
 type SaveState = { readonly kind: "idle" | "saving" | "saved" } | { readonly kind: "failed"; readonly message: string };
@@ -116,7 +114,6 @@ export function BotSettingsPane(props: { bot: BotView; models: readonly ModelCho
         model: next.model,
         ...(selection.toolsets === undefined ? {} : { toolsets: next.toolsets, toolsetsRevision: selection.toolsets }),
         ...(selection.skills === undefined ? {} : { skills: next.skills, skillsRevision: selection.skills }),
-        ...(next.dreaming === last.dreaming ? {} : { dreaming: next.dreaming }),
       });
     } catch (error) {
       onFailed?.();
@@ -247,9 +244,23 @@ export function BotSettingsPane(props: { bot: BotView; models: readonly ModelCho
     });
   };
 
-  const toggleDreaming = (checked: boolean) => {
-    draft.update((current) => ({ ...current, dreaming: checked }));
-    void saveProfile({ dreaming: checked });
+  // When the Bot tidies its memory. The picked value shows until the Host has answered. Turning it off sends the time
+  // too, and the Host keeps it.
+  const pickedNight = signal<{ readonly night: TidyNight | null } | null>(null);
+  const night = (): TidyNight | null | undefined => {
+    const picked = pickedNight();
+    if (picked !== null) return picked.night;
+    const read = botMemory();
+    return read?.botId === botId ? read.memory.schedule : undefined;
+  };
+  const changeNight = (next: TidyNight | null) => {
+    const time = next ?? untracked(night);
+    if (!time) return;
+    const picked = { night: next };
+    pickedNight.set(picked);
+    void enqueue(() => setBotDreaming(botId, next !== null, time)).then(() => {
+      if (untracked(pickedNight) === picked) pickedNight.set(null);
+    });
   };
 
   // A switch that failed shows the saved value again, so the screen never claims a change the Host refused.
@@ -257,7 +268,7 @@ export function BotSettingsPane(props: { bot: BotView; models: readonly ModelCho
     if (state().kind !== "failed") return;
     untracked(() => {
       const last = saved();
-      draft.update((current) => ({ ...current, model: last.model, toolsets: last.toolsets, skills: last.skills, dreaming: last.dreaming }));
+      draft.update((current) => ({ ...current, model: last.model, toolsets: last.toolsets, skills: last.skills }));
       autonomy.refetch();
       if (connectors() !== undefined) connectors.refetch();
     });
@@ -488,9 +499,9 @@ export function BotSettingsPane(props: { bot: BotView; models: readonly ModelCho
           <BotMemoryPanel
             botId={botId}
             creating={false}
-            dreaming={draft().dreaming}
+            night={night()}
             disabled={state().kind === "saving"}
-            onDreamingChange={toggleDreaming}
+            onNightChange={changeNight}
             onDreamingSettings={() => openSettings("general")}
           />
         </If>

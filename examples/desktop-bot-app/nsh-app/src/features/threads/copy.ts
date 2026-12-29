@@ -28,12 +28,11 @@ export const threadName = (thread: Pick<ThreadSummary, "title">): string => thre
 /** A Bot's name for a reason or a card; a Bot the rail no longer lists reads as its id. */
 const nameOf = (botId: string): string => botName(botId) ?? botId;
 
-/** What a queued thread waits behind: another thread of the Bot, the Bot's dream, or nothing K8 names. */
-function queueText(reason: Extract<ThreadReason, { kind: "queued" }>): string {
-  const ahead = formatNumber(reason.ahead);
-  if (reason.after === null) return t("threads.reason.queued", { ahead });
-  if (reason.after.kind === "dream") return t("threads.reason.queuedDream", { ahead });
-  return t("threads.reason.queuedAfter", { title: threadName(reason.after), ahead });
+/** What keeps the next turn from starting. A code that has no words says only that it cannot start. */
+function blockedText(code: string): string {
+  if (code === "budget_exhausted") return t("threads.reason.blockedLimit");
+  const why = failureText(code);
+  return why === undefined ? t("threads.reason.blockedOther") : t("threads.reason.blocked", { code: why });
 }
 
 /** An AI that hit its usage limit: which one, and when it comes back when the AI said so. */
@@ -45,7 +44,7 @@ function providerExhaustedText(reason: Extract<ThreadReason, { kind: "provider_e
     : t("threads.reason.provider_exhaustedUntil", { ai, at: formatDate(at) });
 }
 
-/** The words of a status reason (the Host's structured reason, from K8; the UI never derives one). */
+/** The words of a status reason (the Host gives it; the UI never derives one). */
 export function reasonText(reason: ThreadReason): string {
   switch (reason.kind) {
     case "question":
@@ -55,15 +54,13 @@ export function reasonText(reason: ThreadReason): string {
     case "action":
       return actionReasonText(reason);
     case "blocked":
-      return t("threads.reason.blocked", { code: failureText(reason.code) ?? reason.code });
+      return blockedText(reason.code);
     case "queued":
-      return queueText(reason);
-    case "batch":
-      return t("threads.reason.batch");
+      return t("threads.reason.queued");
     case "scheduled":
       return t("threads.reason.scheduled", { at: formatDate(reason.nextRunAt) });
     case "failed":
-      return t("threads.reason.failed");
+      return t(reason.conclusion === "declined" ? "conversation.end.declined" : "threads.reason.failed");
     case "tool_approval":
       return t("threads.reason.tool_approval");
     case "provider_exhausted":
@@ -73,7 +70,7 @@ export function reasonText(reason: ThreadReason): string {
   }
 }
 
-/** The reason's words, else the model's status note: K8 gives a note only when no structural reason applies. */
+/** The reason's words, else the model's status note: the Host gives a note only when there is no reason. */
 export function detailText(thread: Pick<ThreadSummary, "reason" | "note">): string | undefined {
   return thread.reason === undefined ? thread.note : reasonText(thread.reason);
 }
@@ -90,7 +87,7 @@ export function statusLine(thread: Pick<ThreadSummary, "status" | "reason" | "no
   return parts.join(" · ");
 }
 
-/** The leading code of K8's thread refusal (`thread_closed: ...`), which the Host answers as `invalid_params`. */
+/** The leading code of a thread refusal (`thread_closed: ...`), which the Host answers as `invalid_params`. */
 const REFUSAL_KEYS: Readonly<Record<ThreadRefusalCode, string>> = {
   thread_not_found: "threads.refusal.thread_not_found",
   thread_closed: "threads.refusal.thread_closed",
@@ -118,15 +115,10 @@ const REFUSAL_KEYS: Readonly<Record<ThreadRefusalCode, string>> = {
   queue_full: "threads.refusal.queue_full",
 };
 
-/** K8's refusal of a thread command or input in words; a code this renderer does not know reads as a failed command. */
-export function refusalText(code: string): string {
-  return Object.hasOwn(REFUSAL_KEYS, code) ? t(REFUSAL_KEYS[code as ThreadRefusalCode]) : errorText("method_failed");
-}
-
-/** A thread command's failure in words: K8's refusal when the Host answered one, else the bridge error's text. */
+/** A thread command's failure in words: the refusal when the Host answered one, else the bridge error's text. */
 export function threadErrorText(error: { readonly code: string; readonly message: string }): string {
   const code = error.code === "invalid_params" ? /^([a-z_]+): /.exec(error.message)?.[1] : undefined;
-  return code !== undefined && Object.hasOwn(REFUSAL_KEYS, code) ? refusalText(code) : errorText(error.code);
+  return code !== undefined && Object.hasOwn(REFUSAL_KEYS, code) ? t(REFUSAL_KEYS[code as ThreadRefusalCode]) : errorText(error.code);
 }
 
 /** Why a thread started over instead of continuing its earlier conversation with the AI (ADR-057 D4). */

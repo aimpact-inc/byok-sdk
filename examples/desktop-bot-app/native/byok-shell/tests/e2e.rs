@@ -706,7 +706,7 @@ fn real_host_old_store_stops_once_with_store_refused_while_transient_exit_restar
         assert_eq!(
             entries,
             vec!["store.sqlite".to_owned()],
-            "refusal must not create server.sqlite, WAL, SHM, or other files beside store.sqlite"
+            "refusal must not create host.sqlite, WAL, SHM, or other files beside store.sqlite"
         );
     }
 

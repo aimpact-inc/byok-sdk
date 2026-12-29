@@ -7,7 +7,7 @@ import type { BotProfile } from "../../../../src/host/store/types.ts";
 import { bridgeErrorText, errorText } from "../../statusCopy.ts";
 import {
   hostReady, openMcpSettings, readBotConnectors, readDevice, readSkills, readToolsets, saveBot,
-  openSettings, setBotConnector,
+  openSettings, setBotConnector, setBotDreaming, type TidyNight,
 } from "../../store.ts";
 import type { BotConnectorView } from "../../../../src/bridge/domains/bot.ts";
 import { agentPickerItems, choiceAvailability } from "./availability.ts";
@@ -35,7 +35,7 @@ const CUSTOM = "(custom)";
  * The New Bot sheet: creates a Bot in a modal sheet with Profile, Memory and Tools tabs over one fixed footer, so
  * Create Bot stays visible on every tab. The id comes with `initial` and stays, so a retried save is the same command
  * to the Host. A new Bot starts from Custom or a brand role preset, which fills its role and persona; it has no home
- * yet, so its Memory tab only holds the dreaming switch. An existing Bot is edited in its settings tab in the right
+ * yet, so its Memory tab only holds when it tidies up. An existing Bot is edited in its settings tab in the right
  * panel (`BotSettingsPane.tsx`, owner 2026-12-07), never here.
  *
  * Profile also holds Act on its own (#1229), sent in `bot.save`. Tools holds the
@@ -103,13 +103,11 @@ export function ProfileEditor(props: ProfileEditorProps) {
     connectorDraft.set(new Map());
     connectorReads.update(count => count + 1);
   };
-  // Act on its own (#1229, #3019): a new Bot starts on, as K8's default (ADR-057 D10); `bot.save` sends what the form shows.
+  // Act on its own (#1229, #3019): a new Bot starts on, as the package's default (ADR-057 D10); `bot.save` sends what the form shows.
   const autonomy = signal<"observe" | "auto">("auto");
   const toggleAutonomy = (checked: boolean) => autonomy.set(checked ? "auto" : "observe");
-  const savedDreaming = props.initial.dreaming !== false;
-  const dreamingDraft = signal<boolean | null>(null);
-  const dreaming = () => dreamingDraft() ?? savedDreaming;
-  const toggleDreaming = (checked: boolean) => dreamingDraft.set(checked === savedDreaming ? null : checked);
+  // When the Bot tidies its memory: off at first, and sent after `bot.save`, as the connectors are.
+  const night = signal<TidyNight | null>(null);
   // The Host refuses a connector switched on while the device is not connected (another window disconnected meanwhile).
   const command = createCommand((error) =>
     error.message.startsWith("connector_not_connected") ? t("connectors.notConnectedError") : errorText(error.code));
@@ -208,23 +206,23 @@ export function ProfileEditor(props: ProfileEditorProps) {
     go();
   };
   const save = async () => {
-    const { toolsets: _toolsets, skills: _skills, dreaming: _dreaming, preset: _preset, ...current } = profile();
+    const { toolsets: _toolsets, skills: _skills, preset: _preset, ...current } = profile();
     const preset = startFrom() === CUSTOM ? undefined : startFrom();
     const selection = toolsetDraft();
     const skillSelection = skillDraft();
-    const dreamingSelection = dreamingDraft();
+    const tidyNight = night();
     const params = {
       ...current,
       ...(preset === undefined ? {} : { preset }),
       ...(selection ? { toolsets: selection.ids, toolsetsRevision: selection.revision } : {}),
       ...(skillSelection ? { skills: skillSelection.ids, skillsRevision: skillSelection.revision } : {}),
-      ...(dreamingSelection === null ? {} : { dreaming: dreamingSelection }),
       autonomy: autonomy(),
     };
     const switches = [...connectorDraft()];
     if (await command.run(async () => {
       await saveBot(params);
       for (const [connector, enabled] of switches) await setBotConnector(current.id, connector, enabled);
+      if (tidyNight !== null) await setBotDreaming(current.id, true, tidyNight);
     })) {
       props.onDone(current.id);
     }
@@ -400,9 +398,9 @@ export function ProfileEditor(props: ProfileEditorProps) {
           <BotMemoryPanel
             botId={props.initial.id}
             creating
-            dreaming={dreaming()}
+            night={night()}
             disabled={command.busy()}
-            onDreamingChange={toggleDreaming}
+            onNightChange={(next) => night.set(next)}
             onDreamingSettings={() => leave(() => openSettings("general"))}
           />
         </If>

@@ -29,7 +29,7 @@ const DONE: ThreadSummary = {
   approvals: [], at: 1,
 };
 const WRITER_MAIN = mainSummary("w", {
-  status: "waiting", reason: { kind: "batch" }, at: 5,
+  status: "waiting", reason: { kind: "queued" }, at: 5,
 });
 const RESEARCHER_MAIN = mainSummary("r");
 
@@ -750,14 +750,32 @@ describe("Owner threads (#2712, ADR-057 D4a, D7)", () => {
     });
   });
 
-  test("a queued thread names the thread it waits behind and how many are ahead", async () => {
+  test("a queued thread says only that it waits for its turn", async () => {
     const calls: Call[] = [];
     const app = await openWriter(calls, {
-      main: { status: "waiting", reason: { kind: "queued", after: { kind: "thread", threadId: "owner:x", title: "Report" }, ahead: 2 } },
+      main: { status: "waiting", reason: { kind: "queued" } },
     });
     await app.keyboard.press("mod+alt+1");
     await app.waitFor(`id:thread-row-${mainId("w")}`);
-    expect(app.accessibility(`id:thread-row-${mainId("w")}`)?.label).toBe("Main, Waiting · After “Report”, 2 ahead");
+    expect(app.accessibility(`id:thread-row-${mainId("w")}`)?.label).toBe("Main, Waiting · Waiting for its turn");
+  });
+
+  test("a failed Turn of the main chat asks for the owner: in the inbox of the overview and in the thread row", async () => {
+    const failed = mainSummary("w", { status: "needs_you", reason: { kind: "failed", turnId: "t1", conclusion: "failed" }, at: 9 });
+    const modules = shell([]);
+    const answer = modules["byok-nsh-adapter"]["ByokShell.call"];
+    modules["byok-nsh-adapter"]["ByokShell.call"] = (method: string, params: any) =>
+      method === "board.view" && params?.botId == null
+        ? { ...view(params), groups: [{ status: "needs_you", threads: [failed], total: 1 }], needsYou: 1 }
+        : answer(method, params);
+    const app = await open("../../../App.tsx", { platform: "macos", width: 1280, height: 900, modules });
+    await app.waitFor(`id:inbox-item-t${mainId("w")}:9`);
+    expect(app.shows(`id:inbox-item-t${mainId("w")}:9 >> text:This didn't finish`)).toBe(true);
+
+    const own = await openWriter([], { main: { status: "needs_you", reason: { kind: "failed", turnId: "t1", conclusion: "failed" } } });
+    await own.keyboard.press("mod+alt+1");
+    await own.waitFor(`id:thread-row-${mainId("w")}`);
+    expect(own.accessibility(`id:thread-row-${mainId("w")}`)?.label).toBe("Main, Needs you · This didn't finish");
   });
 
   test("Forward sends a reply to another thread and opens it; a forwarded request shows quoted with its note", async () => {

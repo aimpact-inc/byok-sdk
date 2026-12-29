@@ -83,7 +83,8 @@ const MEMORY: BotMemory = {
       { name: "ideas.md", bytes: 10, modifiedAt: "2026-12-06T09:00:00.000Z" },
     ],
   },
-  lastDream: { outcome: "succeeded", template: "cheap", fallback: false, at: "2026-11-27T19:00:00.000Z" },
+  schedule: null,
+  lastDream: { outcome: "succeeded", reason: null, template: "cheap", fallback: false, report: null, at: "2026-11-27T19:00:00.000Z" },
   nextDream: null,
 };
 
@@ -1538,7 +1539,7 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
       (params) => snapshot([bot("a", { toolsets: ["docs"] })], params.botId === null ? undefined : { botId: "a", items: [] }),
       (method) => {
         if (method === "settings.toolsets") return { revision: "host-revision", toolsets };
-        if (method === "settings.get") return { dreaming: { enabled: true, models: [] }, nextPrompt: { enabled: true } };
+        if (method === "settings.get") return { dreaming: { models: [] }, nextPrompt: { enabled: true } };
         if (method === "settings.loginItem") return { supported: true, enabled: false };
         return null;
       },
@@ -1845,15 +1846,28 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
     expect(app.shows(`text:${en["memory.notesUnavailable"]}`)).toBe(true);
   });
 
-  test("Memory: a new Bot's Memory tab reads nothing", async () => {
+  test("Memory: a new Bot's Memory tab reads nothing, and tidying is off until it is turned on", async () => {
     const calls: Call[] = [];
     const app = await openConversation(conversationShell(calls, () => snapshot([])));
     await app.press("id:conv-new-bot");
     await app.press("id:conv-profile-tab-memory");
     await app.waitFor("id:conv-memory-dreaming");
+    expect(app.accessibility("id:conv-memory-dreaming")?.checked).toBe("false");
     expect(app.shows("id:conv-memory-new")).toBe(false);
     expect(app.shows("id:conv-memory-resident")).toBe(false);
     expect(memories(calls)).toEqual([]);
+
+    // Turned on here, it is sent once the Bot exists.
+    await app.press("id:conv-memory-dreaming");
+    await app.press("id:conv-profile-tab-profile");
+    await app.waitFor("text:Pi › Default model · ? not checked");
+    await app.type("id:conv-profile-name", "Helper");
+    await app.type("id:conv-profile-role", "Helps out");
+    await app.press("id:conv-profile-save");
+    await app.waitFor("id:conv-profile", { state: "gone" });
+    const saves = calls.filter(({ method }) => method === "bot.save" || method === "bot.setDreaming");
+    expect(saves.map(({ method }) => method)).toEqual(["bot.save", "bot.setDreaming"]);
+    expect(saves[1]!.params).toEqual({ botId: saves[0]!.params.id, on: true, hour: 3, minute: 0, timeZone: "UTC" });
   });
 
   test("Bot settings: sections switch in place, an emptied name is not saved, and a typed name saves when the tab closes", async () => {
@@ -1886,34 +1900,97 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
     ]);
   });
 
-  test("Memory: the dreaming switch saves at once with the profile", async () => {
+  /** The hour as the picker lists it. */
+  const wallTime = (hour: number, minute: number) =>
+    new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit", timeZone: "UTC" }).format(new Date(Date.UTC(2024, 0, 1, hour, minute)));
+
+  test("Memory: a Bot tidies up at night only when it is turned on, at its own hour and in the zone of this computer", async () => {
     const calls: Call[] = [];
-    const app = await openConversation(
-      conversationShell(calls, (params) =>
-        snapshot([bot("a"), bot("b", { dreaming: false })], params.botId === null ? undefined : { botId: params.botId, items: [] }),
-      ),
-    );
-    const saves = () => calls.filter(({ method }) => method === "bot.save").map(({ params }) => params);
-    const toggle = async (id: string, from: string, to: string) => {
-      await app.press(`id:conv-bot-${id}`);
-      await app.press("id:conv-more");
-      await app.press("id:conv-edit-profile");
-      await app.press("id:bot-settings-tab-memory");
-      await app.waitFor("id:conv-memory-dreaming");
-      expect(app.accessibility("id:conv-memory-dreaming")?.checked).toBe(from);
-      const before = saves().length;
-      await app.press("id:conv-memory-dreaming");
-      expect(app.accessibility("id:conv-memory-dreaming")?.checked).toBe(to);
-      await app.waitUntil(() => saves().length === before + 1);
+    let refuse = false;
+    // Bot b was set up in another zone.
+    const schedules = new Map<string, BotMemory["schedule"]>([["a", null], ["b", { hour: 22, minute: 30, timeZone: "Asia/Shanghai" }]]);
+    const app = await openConversation(conversationShell(
+      calls,
+      (params) => snapshot([bot("a"), bot("b")], params.botId === null ? undefined : { botId: params.botId, items: [] }),
+      (method, params) => {
+        if (method !== "bot.setDreaming") return null;
+        if (refuse) throw Object.assign(new Error("refused"), { code: "method_failed" });
+        const { botId, on, ...time } = params;
+        schedules.set(botId, on ? time : null);
+        return { ...MEMORY, schedule: schedules.get(botId) };
+      },
+      (params) => ({ ...MEMORY, schedule: schedules.get(params.botId) }),
+    ));
+    const sent = () => calls.filter(({ method }) => method === "bot.setDreaming").map(({ params }) => params);
+    const checked = () => app.accessibility("id:conv-memory-dreaming")?.checked;
+    await app.press("id:conv-bot-a");
+    await app.press("id:conv-more");
+    await app.press("id:conv-edit-profile");
+    await app.press("id:bot-settings-tab-memory");
+    await app.waitUntil(() => app.enabled("id:conv-memory-dreaming"));
+    expect(checked()).toBe("false");
+    expect(app.shows("text:Uses some of your AI quota each night")).toBe(true);
+    expect(app.shows("id:conv-memory-dreaming-hour")).toBe(false);
+
+    await app.press("id:conv-memory-dreaming");
+    await app.waitFor(`id:conv-memory-dreaming-hour >> text:${wallTime(3, 0)}`);
+    await app.waitUntil(() => app.enabled("id:conv-memory-dreaming-hour"));
+    expect(app.shows("id:conv-memory-dreaming-zone >> text:UTC")).toBe(true);
+    await app.press("id:conv-memory-dreaming-hour");
+    await app.press(`role:option[${wallTime(1, 0)}]`);
+    await app.waitUntil(() => sent().length === 2 && app.enabled("id:conv-memory-dreaming"));
+
+    // A refused change shows the saved value again.
+    refuse = true;
+    await app.press("id:conv-memory-dreaming");
+    await app.waitUntil(() => sent().length === 3 && checked() === "true");
+    refuse = false;
+    await app.waitUntil(() => app.enabled("id:conv-memory-dreaming"));
+    await app.press("id:conv-memory-dreaming");
+    await app.waitFor("id:conv-memory-dreaming-hour", { state: "gone" });
+    await app.waitUntil(() => sent().length === 4);
+    const a = { botId: "a", minute: 0, timeZone: "UTC" };
+    expect(sent()).toEqual([{ ...a, on: true, hour: 3 }, { ...a, on: true, hour: 1 }, { ...a, on: false, hour: 1 }, { ...a, on: false, hour: 1 }]);
+
+    // It keeps its zone and its minute until the owner picks this computer's.
+    await app.press("id:conv-bot-b");
+    await app.press("id:conv-more");
+    await app.press("id:conv-edit-profile");
+    await app.press("id:bot-settings-tab-memory");
+    await app.waitFor(`id:conv-memory-dreaming-hour >> text:${wallTime(22, 30)}`);
+    await app.press("id:conv-memory-dreaming-zone");
+    await app.press("role:option[UTC (this computer)]");
+    await app.waitUntil(() => sent().length === 5);
+    expect(sent()[4]).toEqual({ botId: "b", on: true, hour: 22, minute: 30, timeZone: "UTC" });
+    expect(calls.some(({ method }) => method === "bot.save")).toBe(false);
+  });
+
+  test("Memory: the last night shows what the Bot tidied, or why it was left out", async () => {
+    const at = "2026-11-27T19:00:00.000Z";
+    const dreams: Readonly<Record<string, BotMemory["lastDream"]>> = {
+      a: { outcome: "succeeded", reason: null, template: "cheap", fallback: false, report: "Merged two notes about Tokyo.", at },
+      b: { outcome: "skipped", reason: "no_place", template: null, fallback: null, report: null, at },
     };
-    await app.waitFor("id:conv-bot-a");
-    await toggle("a", "true", "false");
-    await toggle("b", "false", "true");
-    const b = { id: "b", name: "Bot b", role: "Writes", persona: "Short.", model: "zai-chat" };
-    expect(saves()).toEqual([
-      { ...b, id: "a", name: "Bot a", dreaming: false },
-      { ...b, dreaming: true },
-    ]);
+    const app = await openConversation(conversationShell(
+      [],
+      (params) => snapshot([bot("a"), bot("b")], params.botId === null ? undefined : { botId: params.botId, items: [] }),
+      () => null,
+      (params) => ({ ...MEMORY, lastDream: dreams[params.botId] }),
+    ));
+    await app.press("id:conv-bot-a");
+    await app.press("id:conv-more");
+    await app.press("id:conv-edit-profile");
+    await app.press("id:bot-settings-tab-memory");
+    await app.waitFor("id:conv-memory-report");
+    expect(app.shows("text:Merged two notes about Tokyo.")).toBe(true);
+
+    await app.press("id:conv-bot-b");
+    await app.press("id:conv-more");
+    await app.press("id:conv-edit-profile");
+    await app.press("id:bot-settings-tab-memory");
+    const date = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(at));
+    await app.waitFor(`id:conv-memory-last-dream >> text:Didn’t tidy on ${date} (no AI was free)`);
+    expect(app.shows("id:conv-memory-report")).toBe(false);
   });
 
   test("Memory: loading shows in the tab, and a failed read shows there and offers Retry", async () => {
@@ -1984,7 +2061,7 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
         calls,
         (params) => snapshot([bot("a")], params.botId === null ? undefined : { botId: params.botId, items: [] }),
         () => null,
-        () => ({ resident: null, notes: null, lastDream: null, nextDream: null }),
+        () => ({ resident: null, notes: null, schedule: null, lastDream: null, nextDream: null }),
       ),
     );
     await app.press("id:conv-bot-a");
@@ -2240,7 +2317,7 @@ describe("Conversation pane (#2697)", () => {
 
   function working(
     taskId: string,
-    approvals: readonly import("../../../../src/host/conversation/view.ts").InlineApproval[] = [],
+    approvals: readonly import("../../../../src/host/conversation/view.ts").ToolApprovalView[] = [],
     startedAt?: number,
   ): ConversationItem {
     return { kind: "working", key: "tt1", turnId: "t1", taskId, deviceId: "dev-1", approvals, ...(startedAt === undefined ? {} : { startedAt }) };
@@ -2435,7 +2512,8 @@ describe("Conversation pane (#2697)", () => {
                   { kind: "input", key: "e2", text: "Hello", at, folded: false, forwardable: true, reactions: [] },
                   { kind: "reply", key: "e3", text: "Hi **there**", at, folded: false, forwardable: true },
                   { kind: "ended", key: "tt9", folded: false, end: { turnId: "t9", conclusion: "failed" } },
-                  { kind: "ended", key: "tt10", folded: false, end: { turnId: "t10", conclusion: "declined", reason: "tool_authorization_unsupported" } },
+                  { kind: "ended", key: "tt8", folded: false, end: { turnId: "t8", conclusion: "declined" } },
+                  { kind: "ended", key: "tt10", folded: false, end: { turnId: "t10", conclusion: "failed", reason: "tool_authorization_unsupported" } },
                 ],
               },
         ),
@@ -2446,7 +2524,8 @@ describe("Conversation pane (#2697)", () => {
     const date = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(at));
     expect(app.shows(`text:Context cleared · ${date}`)).toBe(true);
     expect(app.accessibility("id:conv-row-e1")?.label).toBe(`Context cleared ${date}`);
-    expect(app.shows("text:✕ Didn’t finish")).toBe(true);
+    expect(app.shows("id:conv-row-tt9 >> text:✕ Didn’t finish")).toBe(true);
+    expect(app.shows("id:conv-row-tt8 >> text:○ This computer did not take the task")).toBe(true);
     expect(app.viewStyle("id:conv-row-e2")?.backgroundColor).not.toBe(undefined);
     expect(app.viewStyle("id:conv-row-e3")?.backgroundColor).toBe(undefined);
 
