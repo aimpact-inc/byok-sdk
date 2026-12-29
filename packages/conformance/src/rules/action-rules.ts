@@ -2,7 +2,7 @@
 import { type TenantId, tenantId } from '@byok-sdk/kernel';
 import { type Action, Actions, type Asker, Credential, type Ending, GIVE_UP_MS, type Outcome, Registry, type Request } from '@byok-sdk/host/extensions';
 import { type RowChange, type RunStore, StoreConflictError } from '@byok-sdk/store';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { Stage } from './app-device.js';
 
 const CARDS = 'test.cards';
@@ -130,6 +130,25 @@ export function actionCases(stage: Stage): void {
     expect(mailer.signal?.aborted).toBe(true);
     expect(mailer.sent).toHaveLength(1);
     expect(await card.shown()).toMatchObject({ kind: 'done' });
+  });
+
+  it('waits for nothing when the Host stops, and finds out after the next start', async () => {
+    const { tenant, mailer, card, actionsOf, advance } = setUp('action-stopping');
+    mailer.isHanging = true;
+    const registry = mailer.registry();
+    const stop = new AbortController();
+    const actions = new Actions({ registry, store: stage.host.store, clock: stage.clock, asker: card, signal: stop.signal });
+    const underWay = actions.start(tenant, requestOf(registry), { rows: [card.acting] });
+    await vi.waitFor(() => expect(mailer.sent).toHaveLength(1));
+    stop.abort();
+    expect(await underWay).toEqual({ kind: 'open' });
+    expect(mailer.signal?.aborted).toBe(true);
+    await expect(actions.start(tenant, requestOf(registry, { key: 'other' }))).rejects.toMatchObject({ code: 'unavailable' });
+    expect(await card.shown()).toBe('acting');
+
+    expect(await advance(actionsOf(registry))).toBe(true);
+    expect(await card.shown()).toEqual({ kind: 'done', receipt: mailer.sent[0] });
+    expect(mailer.sent).toHaveLength(1);
   });
 
   it('ends an action whose error nobody can log, and stores no text of the error', async () => {

@@ -228,6 +228,11 @@ export interface ActionsOptions {
   readonly store: RunStore;
   readonly clock: Clock;
   readonly asker?: Asker;
+  /**
+   * The Host stops: nothing new starts, and nobody waits any longer for a call. An action that was
+   * under way stays open, and {@link Actions.advance} finds out after the next start.
+   */
+  readonly signal?: AbortSignal;
   /** It hears why nobody knows yet how an action ended. */
   readonly unclear?: (action: string, why: string) => void;
 }
@@ -371,7 +376,7 @@ export class Actions {
     } catch (error) {
       return { kind: 'unknown', why: FAILED, error: hide(reasonOf(error)) };
     }
-    if (outcome === LATE) return { kind: 'unknown', why: 'it ran out of time' };
+    if (outcome === LATE) return { kind: 'unknown', why: this.#options.signal?.aborted === true ? 'the Host stopped' : 'it ran out of time' };
     return outcome.kind === 'done' ? { kind: 'done', receipt: hide(outcome.receipt) } : { kind: outcome.kind, why: hide(outcome.why) };
   }
 
@@ -431,11 +436,13 @@ export class Actions {
     return row === null ? null : { revision: row.revision, value: JSON.parse(row.value) as ActionRecord };
   }
 
-  /** Waits for the work until its time is over. */
+  /** Waits for the work until its time is over or the Host stops. */
   async #within<T>(until: number, work: (signal: AbortSignal) => Promise<T>): Promise<T | typeof LATE> {
     const isLate = () => this.#now() >= until;
-    if (isLate()) return LATE;
+    const { signal: stopping } = this.#options;
+    if (isLate() || stopping?.aborted === true) return LATE;
     const stop = new AbortController();
+    let halt = (): void => undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<typeof LATE>((resolve) => {
       const wait = (): void => {
@@ -443,13 +450,16 @@ export class Actions {
         else timer = setTimeout(wait, until - this.#now());
       };
       wait();
+      halt = () => resolve(LATE);
     });
+    stopping?.addEventListener('abort', halt);
     try {
       const done = await Promise.race([work(stop.signal), late]);
       // A computer that slept can wake up after the time is over, and somebody may have looked for the work already.
       return isLate() ? LATE : done;
     } finally {
       clearTimeout(timer);
+      stopping?.removeEventListener('abort', halt);
       stop.abort();
     }
   }

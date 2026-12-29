@@ -68,10 +68,13 @@ export function readyWork(work: Work, advertises: (capability: string) => boolea
     throw new ByokCloudError('coordination_input_invalid', 'An offer with homeAccess memory-reader needs the home of a reader.');
   }
   assertProviderProfileModelOverride(work.offer);
-  const asked = { ...work.offer, ...(home.access === 'reader' ? { homeAccess: 'memory-reader' as const } : {}) };
-  const { agentMemoryCommit, nativeSessions, ...rest } = 'sealing' in asked && asked.sealing !== undefined
-    ? HostOfferSealedPayloadSchema.parse(asked)
-    : HostOfferPlainPayloadSchema.parse(asked);
+  // Asked of the object of the caller, because a copy loses keys that are inherited or not enumerable,
+  // and then text that has to be sealed would go out as it is.
+  const given: { readonly sealing?: unknown; readonly sealed?: unknown } = work.offer;
+  const isSealed = given.sealing !== undefined || given.sealed !== undefined;
+  const { agentMemoryCommit, nativeSessions, ...rest } = isSealed
+    ? HostOfferSealedPayloadSchema.parse(work.offer)
+    : HostOfferPlainPayloadSchema.parse(work.offer);
   const commit = agentMemoryCommit === 'on-success-if-advertised'
     ? (advertises(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY) ? 'on-success' as const : undefined)
     : agentMemoryCommit;
@@ -80,6 +83,7 @@ export function readyWork(work: Work, advertises: (capability: string) => boolea
     : nativeSessions;
   const offer = TaskOfferPayloadSchema.parse({
     ...rest,
+    ...(home.access === 'reader' ? { homeAccess: 'memory-reader' as const } : {}),
     ...(commit === undefined ? {} : { agentMemoryCommit: commit }),
     ...(range === undefined ? {} : { nativeSessions: { fromMs: range.fromMs, toMs: range.toMs } }),
   });

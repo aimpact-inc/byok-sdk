@@ -352,6 +352,17 @@ export function runAppConformance(name: string, create: () => Promise<AppDatabas
       expect(await references()).toBe(0);
     });
 
+    it('refuses an offer that hides that it is sealed', async () => {
+      const device = await pair(tenantId('app-sealed-hidden'));
+      const { sealing, sealed } = sealedOffer();
+      for (const hidden of [{ sealing }, { sealed }, { sealing, sealed }]) {
+        const inherited = Object.assign(Object.create(hidden) as object, work(device, 'hidden').offer);
+        const covered = Object.defineProperties({ ...work(device, 'hidden').offer }, Object.fromEntries(Object.entries(hidden).map(([key, value]) => [key, { value }])));
+        for (const offer of [inherited, covered]) await expect(submit(device, 'hidden', { offer: offer as Work['offer'] })).rejects.toThrow();
+      }
+      expect((await device.poll(host)).body.events).toEqual([]);
+    });
+
     it('takes a sealed result for sealed work only, and holds its blob', async () => {
       const device = await pair(tenantId('app-sealed-result'));
       await submit(device, 'plain-work');

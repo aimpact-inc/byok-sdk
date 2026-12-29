@@ -65,7 +65,10 @@ export interface EmbeddedHost {
   readonly runs: Runs;
   /** Every route of {@link app}, and `/healthz`. */
   readonly fetch: (request: Request) => Promise<Response>;
-  /** Wakes `source` together with the runs, for example the `Actions` of the product. */
+  /**
+   * Wakes `source` together with the runs, for example the `Actions` of the product. {@link close}
+   * waits for its `advance`, so abort `ActionsOptions.signal` before.
+   */
   wake(source: Waking): void;
   /** A code with which one device can pair, once. */
   createPairingCode(input?: { readonly ttlMs?: number }): Promise<PairingCodeInfo>;
