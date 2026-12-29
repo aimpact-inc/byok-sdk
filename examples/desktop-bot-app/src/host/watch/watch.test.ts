@@ -1500,6 +1500,28 @@ describe('WatchService', () => {
     expect(reads).not.toHaveBeenCalled();
   });
 
+  it('finishes a change that is on its way when it closes, and begins nothing after it', async () => {
+    const entered = Promise.withResolvers<void>();
+    const arrives = Promise.withResolvers<void>();
+    const { watches } = await connected();
+    const realFetch = world.fetch;
+    (world as { fetch: typeof fetch }).fetch = (async (input, init) => {
+      if (init?.method === 'PUT') {
+        entered.resolve();
+        await arrives.promise;
+      }
+      return realFetch(input, init);
+    }) as typeof fetch;
+    const ran = cardsOf(watches).run('late', 'watch_create', { config: CONFIG });
+    await entered.promise;
+    const closed = watches.close();
+    const refresh = vi.spyOn(watches, 'refresh');
+    arrives.resolve();
+    expect(await ran).toMatchObject({ kind: 'done' });
+    await closed;
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
   it('serializes concurrent watch_create cards so BOT_WATCH_MAX = 8 cannot be bypassed', async () => {
     const existing: Watch[] = Array.from({ length: 7 }, (_, i) => ({
       id: String(i + 1).repeat(64).slice(0, 64),

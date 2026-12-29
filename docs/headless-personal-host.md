@@ -129,7 +129,8 @@ What you have to know about it:
   `host.close()`. Close your own stores after it. `listener.close()` returns `503`
   for undispatched requests and waits for every already-dispatched handler to
   settle with no timeout, so custom route handlers must not wait on resources
-  closed after `listener.close()`.
+  closed after `listener.close()`. A hook must not wait for `close()` itself. In the desktop template a call of
+  `close()` inside `onEnded` only begins the close, so end the process and close your stores elsewhere.
 - **Adapter options.** Pass `runtimeAllowlist`, `runtimes`,
   `runtimeInstallRoot`, `codexSandbox`, `runtimeEnvironment`, `nativeAssetRoot`,
   `sdkHelperHost`, and `piByokLauncher` to `createRuntimeAdapters`, not to

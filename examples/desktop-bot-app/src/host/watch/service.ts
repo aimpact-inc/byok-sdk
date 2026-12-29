@@ -529,9 +529,11 @@ export class WatchService {
       this.#failed(error);
       return isDefiniteWriteRefusal(error) ? refuse(errorCode(error)) : { kind: 'unknown', why: `the Worker gave no answer: ${errorCode(error)}` };
     }
-    this.drainPendingHits();
-    void this.#port?.offerChanged().catch(error => this.#failed(error));
-    void this.refresh().catch(error => this.#failed(error));
+    if (!this.#closed) {
+      this.drainPendingHits();
+      void this.#port?.offerChanged().catch(error => this.#failed(error));
+      void this.refresh().catch(error => this.#failed(error));
+    }
     return done({ watchId, version: write.version, state: write.state });
   }
 
