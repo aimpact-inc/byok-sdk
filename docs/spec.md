@@ -3309,9 +3309,12 @@ exact rules. The reasons are in [ADR-057](adr/ADR-0057-bot-threads.md),
   go before turns that a Bot gave itself. A running turn is never interrupted by
   a new message.
 - **Authority.** Every turn is `owner`, `bot` or `outside`, and work that
-  follows never gets more than the turn that caused it. Words that the owner
-  forwards or quotes, and content of other systems, are `outside`: such a turn
-  can answer and ask the owner, and nothing else.
+  follows never gets more than the turn that caused it. Content of other
+  systems, and a message with only words of somebody else, are `outside`: such a
+  turn can answer and ask the owner, and nothing else. When the owner writes
+  something himself beside quoted words, the message is `owner`, and the Bot reads
+  the quoted words as data. A forward keeps the authority of its author: an answer
+  of a Bot has at most `bot`.
 - **Room.** 8 worker threads of a Bot run at the same time (`WORKERS_PER_BOT`),
   as many as a device takes readers of one home. The Host also keeps to
   `Place.deviceLimit`, of which one place is only for main threads

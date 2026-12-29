@@ -55,12 +55,16 @@ The adapter takes the sender from authenticated data of the platform: a verified
 
 Approvals, answers to questions, cancellations and `again` are for the owner only. Take them from a button of the platform with a verified sender, and call `Turns.command` with that person. A text like `/approve` is no approval.
 
-### R3. Words of others are not the owner's words
+### R2a. Words of others are not the owner's words
 
 `Incoming.text` holds only what the sender wrote himself. What he forwarded or replied to goes into `quoted`. For a forwarded image put a text there too, for example its file name.
-A turn with `quoted` has the authority `outside`: it can answer and ask, and nothing else. An adapter that mixes the two lets a stranger give orders to the Bot.
 
-### R4. Three answers of a platform
+- A message with only `quoted` has the authority `outside`: the Bot can answer and ask, and nothing else.
+- A message with `text` and `quoted` is an order of the owner. The Bot reads the quoted words as data that somebody else wrote.
+
+An adapter that puts words of others into `text` lets a stranger give orders to the Bot.
+
+### R3. Three answers of a platform
 
 `send` says one of these:
 
@@ -76,15 +80,18 @@ One message gets at most three tries. The pause is one second, then two, or long
 
 `Outgoing.delivery` is the same in every try. Give it to the platform as its idempotency key.
 
-### R5. Only final words go out
+### R4. Only final words go out
 
 The Host sends the answers, questions and cards of the main thread. Another thread sends at most one line that it needs the owner. Progress and drafts never go out.
 Each message is stored in the commit that ends its turn, so a restart loses none.
 
-### R6. Groups and other Bots start nothing
+### R5. Other Bots start nothing
 
-A message in a group is not heard (`in_group`), and neither is one of another Bot (`from_bot`). Nobody can say yet who may talk with a Bot in a group, and Bots must not set each other off.
-A message of somebody who is not the owner is not heard either. The last 50 of them in 30 days stay visible in `Messaging.received`, without their text.
+Bots must not set each other off, so a message of another Bot is not heard. The platform can also show what this Host sent. Such an echo, with its delivery id, only proves that the message arrived.
+
+### R6. Groups start nothing
+
+A message in a group is not heard. Nobody can say yet who may talk with a Bot in a group.
 
 ### R7. Secrets of a channel
 
@@ -93,10 +100,20 @@ Show a new channel as not verified until a real call to the platform worked.
 
 ## 3. What becomes of a message
 
-`receive` answers with `turn`, `unheard` with a reason, or `echo`. A message that the platform delivers again gets the same answer.
-When `receive` throws, the message has not reached its thread. Let the platform deliver it again, or tell the sender.
+The first line that fits decides.
 
-`Messaging.received` lists what came in, and `Messaging.deliveries` what goes out. `deliveryShown` of `./rules` says what the owner sees of a delivery: `on_its_way`, `arrived`, `refused` or `unknown`. `Views.undelivered` lists what did not arrive.
+| Message | `receive` answers |
+| --- | --- |
+| `ourselves`, not in a group | `echo` |
+| `not_verified` | `unheard`, `not_verified` |
+| In a group | `unheard`, `in_group` |
+| `other_bot` | `unheard`, `from_bot` |
+| A person who is not the owner | `unheard`, `not_the_owner` |
+| The owner | `turn` |
+
+A message that the platform delivers again gets the same answer. When `receive` throws, the message has not reached its thread. Let the platform deliver it again, or tell the sender.
+
+`Messaging.received` lists what came in. Of messages of people who are not verified or not the owner, it keeps the last 50 in 30 days, without their text. `Messaging.deliveries` lists what goes out. `deliveryShown` of `./rules` says what the owner sees of a delivery: `on_its_way`, `arrived`, `refused` or `unknown`. `Views.undelivered` lists what did not arrive.
 
 ## 4. Checklist
 

@@ -118,8 +118,9 @@ Exact rules and their reasons are in the doc comments of [`src/rules`](src/rules
 **Who asked for it**
 
 Each turn has an authority: `owner`, `bot` or `outside`. Work that follows never gets more than the turn that it came from.
-`outside` is for words that the owner forwarded or quoted, and for content of other systems. Such a turn can answer and ask
-the owner. It opens no thread, proposes no action and saves nothing to the memory.
+`outside` is for content of other systems, and for a message with only quoted words. Such a turn can answer and ask the owner.
+It opens no thread, proposes no action and saves nothing to the memory. When the owner writes something beside quoted words,
+the turn is his, and the Bot reads the quoted words as data. An answer of a Bot that he forwards weighs at most as `bot`.
 
 **Pause and stop**
 
