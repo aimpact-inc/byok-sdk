@@ -252,7 +252,10 @@ export type Command =
     readonly kind: 'close_thread';
     readonly thread: Thread;
     readonly roots: readonly Root[];
-    /** The routine that the thread belongs to. The thread closes only after it ended. */
+    /**
+     * The routine that the thread belongs to, as it is stored. The thread closes only after it ended. `null`: the
+     * thread has none, or none is stored.
+     */
     readonly routine: Routine | null;
   }
   /** Closes a thread that was idle for `AUTO_CLOSE_MS`. */

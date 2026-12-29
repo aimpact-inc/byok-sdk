@@ -41,6 +41,10 @@ it('gives a quote without a word no authority, and an image that of the owner', 
   expect(messageAuthority({ ...message, text: '', images: [image] })).toBe('owner');
 });
 
+it('gives the message of another person a turn of its own', () => {
+  expect(joinTurn(turn, personId('somebody'), DIRECT_OWNER, message, limits)).toBeNull();
+});
+
 it('takes no more messages than the limit', () => {
   const both = joinTurn(turn, owner, DIRECT_OWNER, message, limits);
   if (!both) throw new Error('it did not join');
