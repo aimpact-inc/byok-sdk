@@ -1,5 +1,6 @@
 /** What the owner allowed for good. */
 import type { BotId, PersonId } from '../ids.js';
+import { Refused } from './decision.js';
 
 /** One kind of action that the Host offers, as its registry describes it now. */
 export interface ActionKind {
@@ -46,3 +47,64 @@ export type Scope =
   | { readonly kind: 'bot'; readonly bot: BotId }
   /** Every Bot of the owner. Only the owner's settings make such a rule, never the proposal of a Bot. */
   | { readonly kind: 'all' };
+
+/** The id of the account, or `null` for an action without a connector. */
+export function connectionOf(target: Target): string | null {
+  return target.kind === 'connection' ? target.id : null;
+}
+
+/** Whether the owner still allows the action. */
+export function isAllowed(rule: Rule): boolean {
+  return rule.allowed !== null;
+}
+
+export function isSameScope(one: Scope, other: Scope): boolean {
+  return one.kind === 'bot' ? other.kind === 'bot' && one.bot === other.bot : other.kind === 'all';
+}
+
+/** Whether this owner allowed exactly this kind of action on this account for the Bot. */
+export function ruleCovers(
+  rule: Rule, wanted: { readonly owner: PersonId; readonly bot: BotId; readonly action: ActionKind; readonly target: Target },
+): boolean {
+  const { owner, bot, action, target } = wanted;
+  return (rule.scope.kind === 'all' || rule.scope.bot === bot)
+    && rule.owner === owner
+    && action.repeatable
+    && rule.action === action.name
+    && connectionOf(rule.target) === connectionOf(target)
+    && rule.allowed === action.contract;
+}
+
+/**
+ * The row after the owner allowed the action, or `null` when it says so already. `rule` is the stored row for
+ * the same owner, scope, action and connection.
+ *
+ * @throws {Refused} `always_ask` for an action that must be asked every time, and `wrong_row`.
+ */
+export function allowAction(
+  rule: Rule | null,
+  wanted: { readonly owner: PersonId; readonly scope: Scope; readonly action: ActionKind; readonly target: Target },
+  now: number,
+): Rule | null {
+  const { owner, scope, action, target } = wanted;
+  if (!action.repeatable) throw new Refused('always_ask');
+  if (rule) {
+    const isSame = rule.owner === owner
+      && isSameScope(rule.scope, scope)
+      && rule.action === action.name
+      && connectionOf(rule.target) === connectionOf(target);
+    if (!isSame) throw new Refused('wrong_row');
+    if (rule.allowed === action.contract) return null;
+  }
+  return { owner, scope, action: action.name, target, allowed: action.contract, changedAt: now };
+}
+
+/**
+ * The row after the owner took the answer back, or `null` when nothing is allowed.
+ *
+ * @throws {Refused} `not_the_owner`.
+ */
+export function revokeRule(rule: Rule, by: PersonId, now: number): Rule | null {
+  if (rule.owner !== by) throw new Refused('not_the_owner');
+  return isAllowed(rule) ? { ...rule, allowed: null, changedAt: now } : null;
+}

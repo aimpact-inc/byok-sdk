@@ -1,12 +1,15 @@
 /** What a Bot asks of the owner with the result of a turn, and the turn that brings the answer back to the Bot. */
 import type { CardId, PersonId, QuestionId, ThreadId, TurnId } from '../ids.js';
-import type { Bot } from './bot.js';
-import type { Proposal, Step } from './card.js';
+import { type Bot, hasStoppedSince } from './bot.js';
+import type { Root } from './budget.js';
+import { type Card, type Proposal, type Step, newStep } from './card.js';
+import { Refused, type Row } from './decision.js';
 import type { Deed, Reach } from './deed.js';
 import type { Audience } from './messaging.js';
-import type { Answers } from './question.js';
-import type { Rule } from './rule.js';
-import type { Authority, Turn } from './turn.js';
+import { type Answers, type Question, defaultOf } from './question.js';
+import { type Rule, ruleCovers } from './rule.js';
+import { type Thread, addTurn, canAsk, isMain, isOpen, withAsk } from './thread.js';
+import { type Authority, type Source, type Turn, isDream } from './turn.js';
 
 /** Questions and cards of one thread that can be open at the same time. It bounds the thread row. */
 export const ASKS_MAX = 16;
@@ -124,4 +127,117 @@ export interface Asking {
    */
   readonly rules: readonly Rule[];
   readonly reach: Reach;
+}
+
+/** The owner has to say something. */
+export function isPending(ask: Ask): boolean {
+  return ask.kind === 'question' || ask.step.kind === 'pending';
+}
+
+/** @throws {Refused} `wrong_row` when another thread asked. */
+export function checkThread(about: About, thread: Thread): void {
+  if (about.thread !== thread.id) throw new Refused('wrong_row');
+}
+
+/** @throws {Refused} `not_the_owner` when somebody else is asked. */
+export function checkOwner(about: About, person: PersonId): void {
+  if (about.owner !== person) throw new Refused('not_the_owner');
+}
+
+/** Why the owner does not want more work to follow from the running turn. `null` when he does, or when nothing runs. */
+export function whyStopped(asking: Asking, thread: Thread): Extract<WhyNot, 'bot_stopped' | 'turn_stopped'> | null {
+  const { running } = thread;
+  if (!running) return null;
+  if (hasStoppedSince(asking.bot, running.since)) return 'bot_stopped';
+  return running.cancelling ? 'turn_stopped' : null;
+}
+
+/**
+ * Opens what can be asked. A refusal of one leaves the others and the result of the turn. The turn still runs in
+ * `thread`: when the owner stopped it, no rule approves what it asks for.
+ */
+export function openAsks(
+  asking: Asking, thread: Thread, root: Root, asks: readonly NewAsk[], now: number,
+): { thread: Thread; rows: readonly Row[]; refused: readonly Denied[] } {
+  const rows: Row[] = [];
+  const refused: Denied[] = [];
+  let next = thread;
+  for (const ask of asks) {
+    const why = whyNotAsk(asking, next, ask);
+    if (why) {
+      refused.push({ wanted: wantedBy(ask), why });
+      continue;
+    }
+    const opened = openAsk(asking, next, root, ask, now);
+    next = withAsk(next, opened.ask);
+    rows.push(opened.row);
+  }
+  return { thread: next, rows, refused };
+}
+
+/**
+ * Queues the turn that tells the Bot how something it asked for ended, and returns the rows of the turn and of the
+ * thread. An open ask keeps a place in the queue, so the turn always fits once the ask is out of `thread`.
+ *
+ * @throws {Refused} `thread_closed`, `queue_full`.
+ */
+export function followUp(thread: Thread, about: About, turn: TurnId, source: Source, now: number): readonly Row[] {
+  const { root, authority, audience } = about;
+  const added = addTurn(thread, { id: turn, root, lane: 'foreground', authority, audience, source, joinsUntil: null }, now);
+  return [{ kind: 'turn', row: added.turn }, { kind: 'thread', row: added.thread }];
+}
+
+function whyNotAsk({ bot, turn }: Asking, thread: Thread, ask: NewAsk): WhyNot | null {
+  if (bot.standing !== 'active') return 'bot_stopped';
+  if (isDream(turn)) return 'dream_turn';
+  if (!isOpen(thread)) return 'thread_closed';
+  if (ask.kind === 'card') {
+    if (isMain(thread)) return 'main_thread';
+    if (turn.authority === 'outside') return 'from_outside';
+    if (ask.proposal.kind === 'rule' && !ask.proposal.action.repeatable) return 'always_ask';
+  }
+  return canAsk(thread) ? null : 'too_many';
+}
+
+function wantedBy(ask: NewAsk): Wanted {
+  if (ask.kind === 'question') return { kind: 'question', text: ask.text };
+  const { proposal } = ask;
+  switch (proposal.kind) {
+    case 'action': return { kind: 'action', action: proposal.action.name, summary: proposal.summary };
+    case 'rule': return { kind: 'rule', action: proposal.action.name, reason: proposal.reason };
+  }
+}
+
+function openAsk(asking: Asking, thread: Thread, root: Root, ask: NewAsk, now: number): { ask: Ask; row: Row } {
+  const { turn, owner } = asking;
+  const about: About = {
+    thread: thread.id,
+    turn: turn.id,
+    root: root.id,
+    ofMain: root.ofMain,
+    authority: turn.authority,
+    audience: turn.audience,
+    owner,
+  };
+  switch (ask.kind) {
+    case 'question': {
+      const question: Question = { id: ask.id, about, text: ask.text, answers: ask.answers };
+      const byDefault = defaultOf(question);
+      const expiresAt = byDefault && now + byDefault.afterMs;
+      return { ask: { kind: 'question', question: ask.id, root: root.id, expiresAt }, row: { kind: 'question', row: question } };
+    }
+    case 'card': {
+      const card: Card = { id: ask.id, about, digest: ask.digest, proposal: ask.proposal };
+      const step = newStep(approvingRule(asking, thread, ask.proposal), now);
+      return { ask: { kind: 'card', card: ask.id, root: root.id, step }, row: { kind: 'card', row: card } };
+    }
+  }
+}
+
+/** The rule of the owner that approves the card at once. Only the owner himself allows something for good. */
+function approvingRule(asking: Asking, thread: Thread, proposal: Proposal): Rule | null {
+  // An owner who stopped the turn wants to see what it still asks for.
+  if (proposal.kind === 'rule' || whyStopped(asking, thread)) return null;
+  const { action, target } = proposal;
+  return asking.rules.find(rule => ruleCovers(rule, { owner: asking.owner, bot: asking.bot.id, action, target })) ?? null;
 }
