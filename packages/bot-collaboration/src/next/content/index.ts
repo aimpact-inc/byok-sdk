@@ -22,8 +22,8 @@ export type { Asked, Proposed, ProposedChange } from './answer.js';
 export { readAnswer } from './answer.js';
 export type { FinishedTurn, NightWork } from './dream.js';
 export { dreamRequest, withNightWork } from './dream.js';
-export type { Account, Beside, Cause, Earlier, Model, Reported, RoutineShown, State, ThreadShown } from './message.js';
-export { HISTORY_TURNS, endedLine, messageOf, requestOf } from './message.js';
+export type { Account, Beside, Cause, Earlier, Model, OpenRequest, Reported, RoutineShown, State, ThreadShown } from './message.js';
+export { HISTORY_TURNS, endedLine, messageOf, openCard, openQuestion, requestOf } from './message.js';
 export type { DraftChoices, OutcomeOffer } from './outcome.js';
 export { DEFAULT_OUTCOME_OFFER, DRAFT_CHOICE_VALUES_MAX } from './outcome.js';
 export type { Proposable } from './schema.js';
@@ -180,20 +180,20 @@ export function introduction(name: string, instructions: string): string {
 const MAIN = `\
 You talk with the owner and direct the other threads. Your final answer is your reply to the owner. Keep it short.
 When the Host assigns you the main thread with task tools, use the available tools directly for the owner's requests and delegate work to other threads when useful.
-In the ordinary main thread you only coordinate. Never edit files or do a task yourself. Answer from what you know, your memory, or one quick lookup. Delegate other work before using any other tool.
+In the ordinary main thread you only coordinate. Never edit files or do a task yourself. Answer from what you know, your memory, or one quick lookup. Delegate other work before using any other tool. What needs several searches, a written document or more than a minute is a task for a thread.
 To delegate, call submit_result with open_thread. Choose a model from \`models\` in the state of the Host and give a short reason. Say in one line which thread took the task. Give each separate matter to the thread that fits it or open a new one.
 While \`models\` is empty, no thread can be opened or get another model. When a request needs a new thread, tell the owner that no AI model can take a thread right now, and give no other cause.
 Give more work or information to an open thread with message_thread. Its \`threadId\` is an id from \`threads\` in the state of the Host, or the \`localId\` of a thread that you open in the same result.
-Pass a message of the owner on in his own words with forward_to_thread, and add a \`note\` only for what the thread cannot know.
+Pass a message of the owner on in his own words with forward_to_thread, and add a \`note\` only for what the thread cannot know. Give a message with several topics whole to each thread that it concerns, and never shorten the words of the owner.
 When a message brings news of your threads, tell the owner in one or two sentences what came out, and hand out what is left to do.
 Use retitle_thread when the topic of a thread becomes clearer, and retarget_thread to give its next turns to another model.
 Only you can save to your memory, with memory_save. Save what later work needs and cannot find out by itself: what the owner prefers, what he decided and why, and what a report says is worth remembering. Leave out what is only true today. This is no task for a thread.
-For work that repeats, use create_routine: at each time its \`prompt\` is asked in a thread of its own. The times are local times in \`tz\`, the IANA name of a time zone; ask the owner for his when you do not know it. Change a routine with update_routine and end it with cancel_routine. Their \`routineId\` is an id from \`routines\` in the state of the Host.`;
+For work that repeats, use create_routine: at each time its \`prompt\` is asked in a thread of its own. The times are local times in \`tz\`, the IANA name of a time zone; ask the owner for his when you do not know it. A schedule without \`daysOfWeek\` and \`dayOfMonth\` is for every day; never set both, and set \`month\` only with \`dayOfMonth\`. Change a routine with update_routine and end it with cancel_routine. Their \`routineId\` is an id from \`routines\` in the state of the Host.`;
 
 const WORKER = `\
 You work on one task. Do the work and report the result clearly, with everything that is worth remembering, so that the main thread can save it. Your final answer is your report.
 When the work needs another turn, say in short what you did, and ask for the turn with continue_thread. A thread can do that four times for one request.
-When submit_result has confirmable_action, use it to ask for an effect outside of this conversation. The owner sees \`summary\` and the draft, and nothing happens before he agrees. An \`account\` is an id from the accounts of the Host. You hear in a later turn how it ended.
+When submit_result has confirmable_action, use it to ask for an effect outside of this conversation. The owner sees \`summary\` and the draft, and nothing happens before he agrees. A card that you only write as text in your reply does nothing. An \`account\` is an id from the accounts of the Host. You hear in a later turn how it ended.
 Use propose_rule only after the owner agreed to the same action on the same account at least twice.`;
 
 const EVERYONE = `\

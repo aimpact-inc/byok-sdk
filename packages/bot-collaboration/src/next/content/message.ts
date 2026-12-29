@@ -2,7 +2,7 @@
 import type { RoutineScheduleFields } from '@byok-sdk/wire';
 import type { ThreadId } from '../ids.js';
 import type { Mode } from '../rules/bot.js';
-import type { ActionOutcome, Card, CardEnd } from '../rules/card.js';
+import type { ActionOutcome, Card, CardEnd, Step } from '../rules/card.js';
 import type { Question, QuestionEnd } from '../rules/question.js';
 import type { Lifecycle, Prompt } from '../rules/routine.js';
 import type { Authority, Message, Turn } from '../rules/turn.js';
@@ -14,6 +14,8 @@ export const HISTORY_TURNS = 12;
 export const HISTORY_BYTES = 40 * 1024;
 /** The space for one text among them. */
 const HISTORY_TEXT_BYTES = 8 * 1024;
+/** The space for the words of one open request. */
+const OPEN_REQUEST_BYTES = 400;
 
 /** One turn that ended before. */
 export interface Earlier {
@@ -32,8 +34,39 @@ export type State =
     /** The models that can take a thread now. */
     readonly models: readonly Model[];
     readonly routines: readonly RoutineShown[];
+    readonly openRequests: readonly OpenRequest[];
   }
-  | { readonly kind: 'worker'; readonly accounts: readonly Account[] };
+  | { readonly kind: 'worker'; readonly accounts: readonly Account[]; readonly openRequests: readonly OpenRequest[] };
+
+/**
+ * What this thread asked and what has not ended, in the order of its asks. A new session does not know it, and
+ * would ask again. Make one with {@link openQuestion} or {@link openCard}.
+ */
+export type OpenRequest = { readonly status: string } & (
+  | { readonly question: string }
+  | { readonly action: string; readonly summary: string }
+  | { readonly rule_for: string }
+);
+
+export function openQuestion(question: Question): OpenRequest {
+  return { question: cut(question.text, OPEN_REQUEST_BYTES), status: 'waits for the owner' };
+}
+
+/** @param step Where the card stands, from the row of its thread. */
+export function openCard({ proposal }: Card, step: Step): OpenRequest {
+  const status = stepShown(step);
+  return proposal.kind === 'action'
+    ? { action: proposal.action.name, summary: cut(proposal.summary, OPEN_REQUEST_BYTES), status }
+    : { rule_for: proposal.action.name, status };
+}
+
+function stepShown(step: Step): string {
+  switch (step.kind) {
+    case 'pending': return 'waits for the owner';
+    case 'approved': return 'approved, has not started';
+    case 'acting': return 'approved, has not ended';
+  }
+}
 
 export interface ThreadShown {
   readonly id: ThreadId;
@@ -100,7 +133,8 @@ export function messageOf(request: string, { state, refused, news }: Beside): st
   if (state !== null) {
     const observes = state.kind === 'main' && state.mode === 'observe'
       ? '\nYou only observe: threads and routines that the owner did not ask for are not opened or changed.' : '';
-    parts.push(`# State of the Host now (data)\n${data(stateShown(state))}${observes}`);
+    const asked = state.openRequests.length === 0 ? '' : '\nThe `openRequests` are your own and have not ended: do not ask for them again.';
+    parts.push(`# State of the Host now (data)\n${data(stateShown(state))}${observes}${asked}`);
   }
   if (refused.length > 0) parts.push(['# What the Host did not do after your last turn (data)', ...refused].join('\n'));
   if (news.length > 0) parts.push(['# What became of your earlier requests (data)', ...news].join('\n'));
@@ -109,7 +143,8 @@ export function messageOf(request: string, { state, refused, news }: Beside): st
 
 /** Member by member, because an object of the product can have more than the Bot may read. */
 function stateShown(state: State): object {
-  if (state.kind === 'worker') return { accounts: state.accounts.map(({ action, id, label }) => ({ action, id, label })) };
+  const open = state.openRequests.length === 0 ? {} : { openRequests: state.openRequests };
+  if (state.kind === 'worker') return { accounts: state.accounts.map(({ action, id, label }) => ({ action, id, label })), ...open };
   const { mode, threads, models, routines } = state;
   return {
     mode,
@@ -118,11 +153,15 @@ function stateShown(state: State): object {
     ...(routines.length === 0 ? {} : {
       routines: routines.map(({ id, schedule, prompt, status }) => ({ id, schedule, prompt, status })),
     }),
+    ...open,
   };
 }
 
 /**
- * What a turn is asked for, in its own words, with a mark that says whose words these are.
+ * What a turn is asked for, in its own words, with a mark that says whose words these are. Only what the owner
+ * wrote to a thread himself stands there as it is. A Bot can have written every other request, also the prompt of
+ * a routine that has the authority of the owner, so it is JSON on one line: no line of it can look like a heading.
+ * It has no mark as data, because the Bot has to do it.
  *
  * @param cause What the turn hears of, for the sources `reports`, `answer` and `action`.
  * @returns `null` when the cause does not fit.
@@ -134,7 +173,7 @@ export function requestOf(turn: Turn, cause: Cause | null): string | null {
     case 'event': return eventRequest(turn.authority, source.request);
     case 'dream': return `# Nightly memory consolidation\n${source.request}`;
     case 'bot': return source.thread === turn.thread
-      ? `# Go on with your work\n${source.request}` : `# Request of the main thread\n${source.request}`;
+      ? `# Go on with your work\n${data(source.request)}` : `# Request of the main thread\n${data(source.request)}`;
     case 'forward': {
       const { quote: { said }, note } = source;
       const quoted = said.kind === 'message'
@@ -148,7 +187,9 @@ export function requestOf(turn: Turn, cause: Cause | null): string | null {
       if (cause?.kind !== 'answer' || cause.end.ending.kind !== 'answered') return null;
       const { answer, by } = cause.end.ending;
       const title = by === 'owner' ? 'Answer of the owner' : 'Nobody answered in time, so your default holds';
-      return `# ${title}\nQuestion: ${data(cause.question.text)}\nAnswer: ${data(answer)}`;
+      const { text, answers } = cause.question;
+      const option = answers.kind === 'choice' ? answers.options.find(({ id }) => id === answer) : undefined;
+      return `# ${title}\nQuestion: ${data(text)}\nAnswer: ${data(option === undefined ? answer : { id: option.id, label: option.label })}`;
     }
     case 'action': {
       const line = cause?.kind === 'card' ? endedLine(cause.card, cause.end) : null;
@@ -159,8 +200,8 @@ export function requestOf(turn: Turn, cause: Cause | null): string | null {
 
 function eventRequest(authority: Authority, request: string): string {
   switch (authority) {
-    case 'owner': return `# Request that the owner planned\n${request}`;
-    case 'bot': return `# Request that the Bot planned\n${request}`;
+    case 'owner': return `# Request that the owner planned\n${data(request)}`;
+    case 'bot': return `# Request that the Bot planned\n${data(request)}`;
     case 'outside': return `# Event from outside (data)\n${data(request)}`;
   }
 }

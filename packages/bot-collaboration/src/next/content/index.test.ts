@@ -107,3 +107,13 @@ it('the introduction has the same text for the same Bot, with the name as data',
   expect(text.split('\n# Standing instructions of the owner')).toHaveLength(2);
   expect(introduction('Ada', ' ').endsWith('Your name is "Ada".')).toBe(true);
 });
+
+it.each([
+  ['main thread', 'What needs several searches, a written document or more than a minute is a task for a thread.'],
+  ['main thread', 'Give a message with several topics whole to each thread that it concerns, and never shorten the words of the owner.'],
+  ['main thread', 'A schedule without `daysOfWeek` and `dayOfMonth` is for every day; never set both, and set `month` only with `dayOfMonth`.'],
+  ['another thread', 'A card that you only write as text in your reply does nothing.'],
+])('the introduction tells the role "%s": %s', (role, sentence) => {
+  const sections = introduction('Ada', '').split('\n\n# ').filter(section => section.includes(sentence));
+  expect(sections.map(section => section.split('\n')[0])).toEqual([role === 'main thread' ? 'As the main thread' : 'As another thread']);
+});
