@@ -1,5 +1,5 @@
 /**
- * One start of the app, in a process of its own: `node phase.mjs <first|updated|back> <folder>`.
+ * One start of the app, in a process of its own: `node phase.mjs <first|first by hand|updated|back> <folder>`.
  *
  * `run.mjs` builds this file once with the code of 0.57.1 and once with the code of this version, so it uses only what
  * both have: `composeHost`, the methods of the bridge, and the snapshot. It starts a Host and a daemon, so it runs in CI.
@@ -16,7 +16,7 @@ const OLD_VERSION = '0.57.1';
 const BOT = { id: 'writer', name: 'Writer', role: 'Writes', persona: 'Be short.', model: 'codex' } as const;
 
 const [phase, root] = process.argv.slice(2);
-assert(phase !== undefined && root !== undefined, 'usage: phase.mjs <first|updated|back> <folder>');
+assert(phase !== undefined && root !== undefined, 'usage: phase.mjs <first|first by hand|updated|back> <folder>');
 const layout = { storeDir: path.join(root, 'sdk'), hostStorageRoot: path.join(root, 'home'), scratchRoot: { path: path.join(root, 'sdk/tmp') } };
 
 type Credentials = NonNullable<HostCompositionOptions['deviceCredentials']>;
@@ -53,7 +53,7 @@ async function start() {
   const host = await composeHost({
     productId: 'byok-way-back', productName: 'Way back', releaseVersion: '0.0.1', storeDir: layout.storeDir, hostStorageRoot: layout.hostStorageRoot,
     deviceCredentials, adapters: [runtime], effectsRunner: { command: process.execPath, args: ['-e', '0'] },
-    effectsToolsFetch: () => Promise.reject(new Error('This test has no network')), onChanged: () => {},
+    versionsOn057: [OLD_VERSION], effectsToolsFetch: () => Promise.reject(new Error('This test has no network')), onChanged: () => {},
   });
   await host.daemon.whenOpen({ signal: AbortSignal.timeout(30_000) });
   const { handlers } = host.domains;
@@ -86,8 +86,9 @@ async function start() {
 const said = (...texts: readonly string[]) => texts.flatMap(text => [text, `Answer to ${text}`]);
 
 switch (phase) {
-  // 0.57.1: a user works with it, and its updater makes the snapshot after the Host has stopped.
-  case 'first': {
+  // 0.57.1: a user works with it, and its updater makes the snapshot after the Host has stopped. An installation by hand makes none.
+  case 'first':
+  case 'first by hand': {
     const app = await start();
     await app.handlers['settings.setProviders']({
       configuration: { coordinator: BOT.model, overlays: { [BOT.model]: { classification: { tier: 'fast', capabilities: ['coding'] } } } },
@@ -95,7 +96,7 @@ switch (phase) {
     assert.equal(await app.handlers['bot.save']({ ...BOT, autonomy: 'auto' }), null);
     await app.turn('First');
     await app.close();
-    await snapshotStores(layout, OLD_VERSION);
+    if (phase === 'first') await snapshotStores(layout, OLD_VERSION);
     break;
   }
   // This version takes the data over, works, and changes the Bot.

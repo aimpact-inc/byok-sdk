@@ -118,20 +118,29 @@ export async function moveBack(done: readonly Move[], cause: unknown): Promise<n
  * `<version>`, so a failed retry keeps any existing complete snapshot of the
  * same version intact; superseded entries in `snapshots/` are removed only
  * after `<version>` is in place. Returns the snapshot directory.
+ *
+ * `check` sees the finished copy before it takes any place. `keepsOthers` leaves the snapshots of other versions there.
+ * `without` is a folder that does not belong to the stores.
  */
-export async function snapshotStores(layout: StoreLayout, version: string, now: () => Date = () => new Date()): Promise<string> {
+export async function snapshotStores(
+  layout: StoreLayout, version: string, now: () => Date = () => new Date(),
+  { check, keepsOthers = false, without }: { readonly check?: (copy: string) => Promise<void>; readonly keepsOthers?: boolean; readonly without?: string } = {},
+): Promise<string> {
   const hostDir = hostStoresDir(layout);
   const snapshots = snapshotsDir(layout);
   const target = path.join(snapshots, version);
   await mkdir(snapshots, { recursive: true, mode: 0o700 });
   const staging = await mkdtemp(path.join(snapshots, `.${version}.staging-`));
   try {
-    await cp(layout.storeDir, path.join(staging, 'store'), { recursive: true, filter: source => source !== layout.scratchRoot.path });
+    // A killed process leaves its sockets behind. They hold no data, and no copy of one is possible.
+    const filter = async (source: string) => source !== layout.scratchRoot.path && source !== without && !(await lstat(source)).isSocket();
+    await cp(layout.storeDir, path.join(staging, 'store'), { recursive: true, filter });
     // The snapshot directory is inside the directory it copies, so its entries are copied one by one, never `snapshots` itself.
     await mkdir(path.join(staging, 'host'), { mode: 0o700 });
     for (const entry of await readdir(hostDir)) {
-      if (entry !== 'snapshots') await cp(path.join(hostDir, entry), path.join(staging, 'host', entry), { recursive: true });
+      if (entry !== 'snapshots') await cp(path.join(hostDir, entry), path.join(staging, 'host', entry), { recursive: true, filter });
     }
+    await check?.(staging);
     await markSnapshotComplete(staging, version, now());
     const previous = path.join(snapshots, `.${version}.previous-${randomUUID()}`);
     const done = await moveAll([{ from: target, to: previous }]);
@@ -148,7 +157,7 @@ export async function snapshotStores(layout: StoreLayout, version: string, now: 
     }
     throw error;
   }
-  for (const entry of await readdir(snapshots)) {
+  for (const entry of keepsOthers ? [] : await readdir(snapshots)) {
     if (entry !== version) await rm(path.join(snapshots, entry), { recursive: true, force: true, maxRetries: 5 });
   }
   return target;

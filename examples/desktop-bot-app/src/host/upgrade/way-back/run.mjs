@@ -39,13 +39,16 @@ mkdirSync(path.dirname(path.join(old, APP, PHASE)), { recursive: true });
 copyFileSync(path.join(HERE, 'phase.ts'), path.join(old, APP, PHASE));
 
 const before = await bundle(old), after = await bundle(CHECKOUT);
-// Short, because the socket of the daemon is in it.
-const user = mkdtempSync(path.join(process.platform === 'win32' ? tmpdir() : '/tmp', 'byok-back-'));
 try {
-  run(path.dirname(before), process.execPath, before, 'first', user);
-  run(path.dirname(after), process.execPath, after, 'updated', user);
-  run(path.dirname(before), process.execPath, before, 'back', user);
+  for (const first of ['first', 'first by hand']) {
+    // Short, because the socket of the daemon is in it.
+    const user = mkdtempSync(path.join(process.platform === 'win32' ? tmpdir() : '/tmp', 'byok-back-'));
+    try {
+      for (const [bundled, phase] of [[before, first], [after, 'updated'], [before, 'back']]) run(path.dirname(bundled), process.execPath, bundled, phase, user);
+    } finally {
+      rmSync(user, { recursive: true, force: true, maxRetries: 5 });
+    }
+  }
 } finally {
   rmSync(after, { force: true });
-  rmSync(user, { recursive: true, force: true, maxRetries: 5 });
 }

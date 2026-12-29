@@ -1,12 +1,15 @@
 /** Data of 0.57.1, made by its own code (`fixtures/README.md`), taken over by this version. Files and SQLite only. */
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { once } from 'node:events';
+import { chmodSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { botId } from '@byok-sdk/bot-collaboration/next';
-import { inspectSqliteStore } from '@byok-sdk/store/sqlite';
+import { inspectSqliteStore, openSqliteDatabase } from '@byok-sdk/store/sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { restoreSnapshot, snapshotStores, stampOf } from '../../recovery/stores.ts';
 import { BotsStage, PRODUCT } from '../../test/bots-stage.test-support.ts';
@@ -38,8 +41,9 @@ afterEach(() => {
 
 const layoutOf = (at = root) => ({ storeDir: path.join(at, 'sdk'), hostStorageRoot: at, scratchRoot: { path: path.join(at, 'sdk/tmp') } });
 const takeSnapshot = () => snapshotStores(layoutOf(), OLD_VERSION);
-const upgrade = (at = root, reached?: (point: Point) => void) => upgradeFrom057({
-  productId: PRODUCT, storeDir: layoutOf(at).storeDir, hostStorageRoot: at, stopped: (message, cause) => new Stopped(message, { cause }),
+const goBack = (at = root, version = OLD_VERSION) => restoreSnapshot(layoutOf(at), version, stampOf(new Date()));
+const upgrade = (at = root, reached?: (point: Point) => void, versions: readonly string[] = [OLD_VERSION]) => upgradeFrom057({
+  productId: PRODUCT, versions, storeDir: layoutOf(at).storeDir, hostStorageRoot: at, stopped: (message, cause) => new Stopped(message, { cause }),
   ...(reached === undefined ? {} : { reached }),
 });
 
@@ -58,17 +62,21 @@ const newRows = (sql: string, at = root) => rowsOf(path.join(at, 'host/store.sql
 const oldRows = (sql: string, file = 'store') => rowsOf(path.join(folder, `was/host/${file}.sqlite`), sql);
 const devices = (at = root) => rowsOf(path.join(at, 'host/host.sqlite'), 'SELECT device_id, device_public_key, machine_id FROM device_directory');
 
-/** Every file with its content. The stamp in the names is the time of the update. */
+/**
+ * Every file with its content. The stamp in the names is the time of the update. An empty file says nothing, and SQLite
+ * makes the `-shm` of a store anew.
+ */
 function files(at = root): Record<string, string> {
   const found: Record<string, string> = {};
   for (const name of readdirSync(at, { recursive: true, encoding: 'utf8' }).sort()) {
     const file = path.join(at, name);
-    if (statSync(file).isFile()) found[name.replaceAll(path.sep, '/').replace(/aside-[\dTZ.-]+Z/u, 'aside')] = createHash('sha256').update(readFileSync(file)).digest('hex');
+    const { size } = statSync(file);
+    if (size > 0 && statSync(file).isFile() && !name.endsWith('-shm')) found[name.replaceAll(path.sep, '/').replace(/aside-[\dTZ.-]+Z/u, 'aside')] = createHash('sha256').update(readFileSync(file)).digest('hex');
   }
   return found;
 }
 /** Without the snapshots, what a way back has set aside, and the lock. */
-const kept = (at = root) => Object.fromEntries(Object.entries(files(at)).filter(([name]) => !/^((host|sdk)\.aside\/|host\/snapshots\/|host\/from-057\.lock(-journal)?$)/u.test(name)));
+const kept = (at = root) => Object.fromEntries(Object.entries(files(at)).filter(([name]) => !/^((host|sdk)\.aside\/|host\/snapshots\/|from-057\.lock)/u.test(name)));
 
 /** Leaves the last changes in the log of SQLite, as a process does that was killed. */
 function killedWhile(sql: string): void {
@@ -159,7 +167,7 @@ describe('the data of 0.57', () => {
 
     await upgrade();
     expect(files()).toEqual(after);
-    await restoreSnapshot(layoutOf(), OLD_VERSION, stampOf(new Date()));
+    await goBack();
     expect(kept()).toEqual(before);
   });
 
@@ -250,7 +258,7 @@ describe('an update that stops', () => {
 
     const old = path.join(folder, 'old');
     cpSync(after, old, { recursive: true });
-    await restoreSnapshot(layoutOf(old), OLD_VERSION, stampOf(new Date()));
+    await goBack(old);
     expect(kept(old)).toEqual(before);
 
     await upgrade(after);
@@ -264,12 +272,9 @@ describe('an update that stops', () => {
     const before = files();
 
     await upgrade();
-    expect(files()['host/store.sqlite']).toBe(before['host/store.sqlite']);
-    expect(existsSync(path.join(root, 'host/host.sqlite'))).toBe(false);
-
-    await takeSnapshot();
-    await upgrade();
     expect(newRows(`SELECT name FROM bots WHERE id = 'writer'`)).toEqual([{ name: 'Later' }]);
+    await goBack();
+    expect(files()['host/store.sqlite']).toBe(before['host/store.sqlite']);
   });
 
   it('for a reason that can pass says so, and the next start goes on', async () => {
@@ -287,10 +292,95 @@ describe('an update that stops', () => {
   });
 });
 
+describe('a user whom the updater did not bring here', () => {
+  it('gets the snapshot of every version that he can go back to', async () => {
+    const before = files();
+    await upgrade(root, undefined, ['0.1.0', '0.2.0']);
+    expect(await inspectHostStore(path.join(root, 'host/store.sqlite'))).toMatchObject({ verdict: 'accepted' });
+    for (const version of ['0.1.0', '0.2.0']) {
+      const old = path.join(folder, version);
+      cpSync(root, old, { recursive: true });
+      await goBack(old, version);
+      expect(kept(old), version).toEqual(before);
+    }
+  });
+
+  it('gets the ones that a first start had not made yet, and keeps the one of an older version', async () => {
+    await snapshotStores(layoutOf(), '0.0.9');
+    change(`UPDATE bots SET name = 'Later' WHERE id = 'writer'`);
+    await snapshotStores(layoutOf(), '0.1.0', undefined, { keepsOthers: true });
+    const { 'host/snapshots/0.0.9/host/store.sqlite': older } = files();
+    await upgrade(root, undefined, ['0.1.0', '0.2.0']);
+    const after = files();
+    expect(after['host/snapshots/0.2.0/host/store.sqlite']).toBe(after['host/snapshots/0.1.0/host/store.sqlite']);
+    expect(after['host/snapshots/0.0.9/host/store.sqlite']).toBe(older);
+  });
+
+  it('keeps what he did after he went back', async () => {
+    await takeSnapshot();
+    await upgrade();
+    await goBack();
+    change(`UPDATE bots SET name = 'Later' WHERE id = 'writer'`);
+    const before = kept();
+    await upgrade();
+    expect(newRows(`SELECT name FROM bots WHERE id = 'writer'`)).toEqual([{ name: 'Later' }]);
+    await goBack();
+    expect(kept()).toEqual(before);
+  });
+
+  it.skipIf(process.platform === 'win32')('is asked to try again when the copy fails, and nothing has changed', async () => {
+    const file = path.join(root, 'sdk/secret');
+    writeFileSync(file, 'unreadable');
+    const before = files();
+    chmodSync(file, 0o000);
+    await expect(upgrade()).rejects.toThrow(Stopped);
+    chmodSync(file, 0o600);
+    expect(kept()).toEqual(before);
+    await upgrade();
+    expect(newRows(`SELECT value FROM meta WHERE key = 'schema'`)).toEqual([{ value: 21 }]);
+  });
+
+  it.skipIf(process.platform === 'win32')('can have the socket of a process that was killed', async () => {
+    const server = createServer().listen(path.join(root, 'sdk/mutex.sock'));
+    try {
+      await once(server, 'listening');
+      await upgrade();
+      expect(newRows(`SELECT value FROM meta WHERE key = 'schema'`)).toEqual([{ value: 21 }]);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('is asked to try again while 0.57 runs', async () => {
+    const before = files();
+    const running = openSqliteDatabase(path.join(root, 'host/server.sqlite'));
+    running.exec('BEGIN IMMEDIATE; COMMIT');
+    try {
+      await expect(upgrade()).rejects.toThrow(Stopped);
+    } finally {
+      running.close();
+    }
+    expect(files()).toEqual(before);
+  });
+
+  it('cannot start 0.57 while the files change', async () => {
+    const answers: string[] = [];
+    await upgrade(root, point => {
+      if (POINTS.indexOf(point) < POINTS.indexOf('intent written')) return;
+      // As 0.57 opens the store of its Host, and in another process, because a lock on Unix does not count in its own.
+      const open = `const db = new (require('node:sqlite').DatabaseSync)(process.argv[1], { timeout: 0 });
+        db.exec('PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; BEGIN IMMEDIATE; COMMIT');`;
+      const { status, stderr } = spawnSync(process.execPath, ['-e', open, path.join(root, 'host/server.sqlite')], { encoding: 'utf8' });
+      answers.push(status !== 0 && stderr.includes('database is locked') ? 'locked' : `${point}: ${stderr}`);
+    });
+    expect(answers).toEqual(POINTS.slice(POINTS.indexOf('intent written')).map(() => 'locked'));
+  });
+});
+
 describe('data that do not fit', () => {
   const missing = async () => { await takeSnapshot(); rmSync(path.join(root, 'host/snapshots', OLD_VERSION, 'complete.json')); };
   it.each<[string, () => unknown]>([
-    ['no snapshot', () => {}],
+    ['no snapshot, and no version to go back to', () => {}],
     ['a snapshot that is not complete', missing],
     ['a snapshot with an unreadable mark', async () => { await takeSnapshot(); writeFileSync(path.join(root, 'host/snapshots', OLD_VERSION, 'complete.json'), '{'); }],
     ['a snapshot from before the last change of the store', async () => { await takeSnapshot(); change(`UPDATE bots SET name = 'Later'`); }],
@@ -312,9 +402,8 @@ describe('data that do not fit', () => {
   ])('stay as they are: %s', async (_name, prepare) => {
     await prepare();
     const before = files();
-    await upgrade();
-    const { 'host/from-057.lock': _lock, ...after } = files();
-    expect(after).toEqual(before);
+    await upgrade(root, undefined, []);
+    expect(files()).toEqual(before);
   });
 
   it('are not looked for in an empty folder or in one of this version', async () => {

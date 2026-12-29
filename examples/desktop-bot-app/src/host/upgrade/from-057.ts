@@ -10,7 +10,7 @@
  */
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { copyFile, mkdir, open, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, open, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -18,8 +18,9 @@ import { botId } from '@byok-sdk/bot-collaboration/next';
 import { createWebCrypto } from '@byok-sdk/host';
 import { composeFacadeStores, copySqliteStoreFiles, inspectSqliteStore, readSqliteFileUnchanged, serverTenantId, sqliteOpenPath } from '@byok-sdk/store/sqlite';
 import { z } from 'zod';
-import { completeSnapshot, hostStoresDir, snapshotsDir, stampOf } from '../../recovery/stores.ts';
+import { completeSnapshot, hostStoresDir, snapshotStores, snapshotsDir, stampOf } from '../../recovery/stores.ts';
 import { mainThread } from '../bots/contract.ts';
+import { withKeysConfigurationIdle } from '../recovery.ts';
 import { HostStore } from '../store/store.ts';
 
 const OLD_SCHEMA = 20;
@@ -30,6 +31,8 @@ export interface UpgradeOptions {
   readonly productId: string;
   readonly storeDir: string;
   readonly hostStorageRoot: string;
+  /** The versions of this app (`nsh.json`) that had 0.57. A user can go back to each of them. */
+  readonly versions: readonly string[];
   /** Makes the error that stops the Host with the button to try again. */
   readonly stopped: (message: string, cause: unknown) => Error;
   /** Tests stop the step here. */
@@ -38,7 +41,7 @@ export interface UpgradeOptions {
 
 /** The points between two changes on the disk, in their order. */
 export const POINTS = [
-  'read', 'store made', 'host made', 'intent written', 'host in place', 'old store kept', 'old log kept', 'store in place', 'device files aside',
+  'read', 'store made', 'host made', 'snapshots there', 'intent written', 'host in place', 'old store kept', 'old log kept', 'store in place', 'device files aside',
   'intent gone', 'folder gone',
 ] as const;
 export type Point = typeof POINTS[number];
@@ -85,7 +88,7 @@ const CHANGED = [
     SELECT o.id, o.bot_id, main_thread(o.bot_id), o.turn_id, ${madeAt(FIRST_VERSION)}, o.title, o.current_version FROM old.pages o`,
 ];
 
-/** The data are not what 0.57 leaves behind after an update. Nothing has changed, and nothing will. */
+/** The data are not what 0.57 leaves behind. Nothing has changed, and nothing will. */
 class DoesNotFitError extends Error {}
 
 const Print = z.strictObject({ main: z.string(), log: z.string().nullable() });
@@ -98,9 +101,10 @@ type Intent = z.infer<typeof Intent>;
  * Call it before anything looks at the stores. It returns at once when there is nothing of 0.57, and also when the data
  * do not fit: then the check of the stores refuses the old store as it is.
  *
- * It needs the snapshot that the updater of 0.57 makes, because a user could not go back without it.
+ * A user can go back afterwards: without the snapshot of the updater, as after an installation by hand, it makes one.
  *
- * @throws what `stopped` makes when it could not finish, for example on a full disk. The next start goes on.
+ * @throws what `stopped` makes when it could not finish, for example on a full disk or while 0.57 still runs. The next
+ * start goes on.
  */
 export async function upgradeFrom057(options: UpgradeOptions): Promise<void> {
   const upgrade = new Upgrade(options);
@@ -119,6 +123,8 @@ class Upgrade {
   readonly #intent: string;
   readonly #store: string;
   readonly #hostDb: string;
+  readonly #oldHostDb: string;
+  #letOldAppIn = (): void => {};
 
   constructor(private readonly options: UpgradeOptions) {
     this.#host = hostStoresDir(this.#layout);
@@ -126,6 +132,7 @@ class Upgrade {
     this.#intent = path.join(this.#work, 'intent.json');
     this.#store = path.join(this.#host, 'store.sqlite');
     this.#hostDb = path.join(this.#host, 'host.sqlite');
+    this.#oldHostDb = path.join(this.#host, 'server.sqlite');
   }
 
   get #layout() {
@@ -151,12 +158,17 @@ class Upgrade {
   }
 
   async run(): Promise<void> {
-    const release = await lock(path.join(this.#host, 'from-057.lock'));
+    // Beside the folder of the stores, because the snapshot copies everything in it.
+    const release = await lock(path.join(this.options.hostStorageRoot, 'from-057.lock'));
     try {
       let intent = await this.#readIntent();
-      if (intent !== null && !await this.#isStillTrue(intent)) {
-        await this.#forget(intent);
-        intent = null;
+      if (intent !== null) {
+        this.#keepOldAppOut();
+        if (!await this.#isStillTrue(intent)) {
+          await this.#forget(intent);
+          intent = null;
+          this.#letOldAppIn();
+        }
       }
       // Another start can have done it in the meantime.
       if (intent === null && !this.#isOld()) return;
@@ -165,8 +177,31 @@ class Upgrade {
         throw error;
       }));
     } finally {
+      this.#letOldAppIn();
       release();
     }
+  }
+
+  /**
+   * 0.57 opens the store of its Host for itself alone, and before every other store. Whoever reads there keeps it out.
+   *
+   * On Unix the lock is gone when this process reads the file in another way, so nothing does that until the end.
+   *
+   * @throws when 0.57 runs.
+   */
+  #keepOldAppOut(): void {
+    const db = new DatabaseSync(sqliteOpenPath(this.#oldHostDb), { readOnly: true, timeout: 5_000 });
+    try {
+      db.exec('BEGIN');
+      db.prepare('SELECT count(*) FROM sqlite_master').get();
+    } catch (error) {
+      db.close();
+      throw error;
+    }
+    this.#letOldAppIn = () => {
+      this.#letOldAppIn = () => {};
+      db.close();
+    };
   }
 
   async #readIntent(): Promise<Intent | null> {
@@ -199,19 +234,21 @@ class Upgrade {
     const { options: { productId, storeDir } } = this;
     const reading = path.join(this.#work, 'read');
     await rm(this.#work, { recursive: true, force: true, maxRetries: 5 });
-    await mkdir(reading, { recursive: true, mode: 0o700 });
-    const serverDb = path.join(this.#host, 'server.sqlite');
 
     if (await digest(this.#hostDb) !== null) throw new DoesNotFitError('there is a store of the new version already');
     // SQLite would write it into the new store. 0.57 never leaves one, because it writes a log.
     if (await digest(`${this.#store}-journal`) !== null) throw new DoesNotFitError('the store of 0.57 has a journal');
     const { deviceId } = await fitting('device.json cannot be read', async () =>
       z.object({ deviceId: z.string().min(1) }).parse(JSON.parse(await readFile(path.join(storeDir, 'device.json'), 'utf8'))));
-    const before = await this.#printOfAll();
-    if (!await this.#hasSnapshot(before)) throw new DoesNotFitError('no complete snapshot has the same data');
+    if (await digest(this.#oldHostDb) === null) throw new DoesNotFitError('there is no Host of 0.57');
+    await fitting('the Host of 0.57 is damaged', () => { this.#keepOldAppOut(); });
+    this.#letOldAppIn();
+    const seen = await this.#stateOfOldHost();
+    const before = await printsIn(this.#host, storeDir);
 
+    await mkdir(reading, { recursive: true, mode: 0o700 });
     const made = { store: path.join(this.#work, 'store.sqlite'), host: path.join(this.#work, 'host.sqlite'), old: path.join(this.#work, 'old.sqlite') };
-    const oldStore = copySqliteStoreFiles(this.#store, reading), oldServer = copySqliteStoreFiles(serverDb, reading);
+    const oldStore = copySqliteStoreFiles(this.#store, reading), oldServer = copySqliteStoreFiles(this.#oldHostDb, reading);
     this.#reached('read');
     await fitting('the store of 0.57 is damaged', () => {
       fill(made.store, oldStore);
@@ -222,8 +259,14 @@ class Upgrade {
     await makeHost(made.host, productId, device);
     await copyFile(this.#store, made.old);
     this.#reached('host made');
+    // Last, so that data that do not fit leave no trace.
+    await this.#makeSnapshots(before);
+    this.#reached('snapshots there');
 
-    if (JSON.stringify(await this.#printOfAll()) !== JSON.stringify(before)) throw new Error('The data of the previous version changed in the meantime');
+    if (JSON.stringify(await printsIn(this.#host, storeDir)) !== JSON.stringify(before)) throw new Error(DATA_CHANGED);
+    this.#keepOldAppOut();
+    // From `seen` until now 0.57 can have run and ended.
+    if (await this.#stateOfOldHost() !== seen) throw new Error(DATA_CHANGED);
     await rm(reading, { recursive: true, force: true, maxRetries: 5 });
     for (const file of Object.values(made)) await syncFile(file);
     const old = Print.parse(before['host/store.sqlite']);
@@ -275,33 +318,71 @@ class Upgrade {
     return `${this.#store}.aside-${stamp}${suffix}`;
   }
 
-  /** The stores that belong together, by their place in a snapshot. */
-  #printOfAll() {
-    return printsIn(this.#host, this.options.storeDir);
+  /** It changes with everything that 0.57 writes, and to look at it does not open the file. */
+  async #stateOfOldHost(): Promise<string> {
+    const states = await Promise.all(['', '-wal'].map(async suffix => {
+      const state = await stat(this.#oldHostDb + suffix, { bigint: true }).catch((error: unknown) => {
+        if (isCode(error, 'ENOENT')) return undefined;
+        throw error;
+      });
+      return state === undefined || state.size === 0n ? '' : `${state.ino} ${state.size} ${state.mtimeNs}`;
+    }));
+    return states.join('/');
   }
 
   /**
-   * Whether a user can go back to these data: the updater of 0.57 made its snapshot after the Host had stopped, and
-   * nothing was written since. The snapshot of another update, or one of long ago, has other data.
+   * 0.57 offers only the snapshot of its own version, and no file says which one wrote the stores. So every version gets
+   * one, unless it has one with the same data. Without a version to name, the one that the updater has made must do.
    */
-  async #hasSnapshot(now: Awaited<ReturnType<typeof printsIn>>): Promise<boolean> {
+  async #makeSnapshots(now: Prints): Promise<void> {
+    const { versions, hostStorageRoot } = this.options;
+    const there = await this.#snapshotsOf(now);
+    const missing = [...new Set(versions)].filter(version => !there.includes(version));
+    if (there.length + missing.length === 0) throw new DoesNotFitError('no snapshot has these data, and no version of 0.57 is known');
+    if (missing.length > 0) {
+      await withKeysConfigurationIdle(hostStorageRoot, async () => {
+        for (const version of missing) {
+          await snapshotStores(this.#layout, version, undefined, {
+            keepsOthers: true, without: this.#work,
+            check: async copy => {
+              if (JSON.stringify(await printsIn(path.join(copy, 'host'), path.join(copy, 'store'))) !== JSON.stringify(now)) throw new Error(DATA_CHANGED);
+            },
+          });
+        }
+      });
+    }
+    const folder = snapshotsDir(this.#layout);
+    for (const version of [...there, ...missing]) await syncTree(path.join(folder, version));
+    await syncFolder(folder);
+  }
+
+  /** The versions with a complete snapshot of these data. The one of an earlier update has other data. */
+  async #snapshotsOf(now: Prints): Promise<readonly string[]> {
     const entries = await readdir(snapshotsDir(this.#layout), { withFileTypes: true }).catch((error: unknown) => {
       if (isCode(error, 'ENOENT')) return [];
       throw error;
     });
+    const found: string[] = [];
     for (const { name } of entries.filter(entry => entry.isDirectory())) {
       const snapshot = await completeSnapshot(this.#layout, name).catch((error: unknown) => {
         if (error instanceof SyntaxError) return undefined;
         throw error;
       });
       if (snapshot === undefined) continue;
-      const kept = await printsIn(path.join(snapshot.directory, 'host'), path.join(snapshot.directory, 'store'));
-      if (JSON.stringify(kept) === JSON.stringify(now)) return true;
+      const kept = await printsIn(path.join(snapshot.directory, 'host'), path.join(snapshot.directory, 'store')).catch((error: unknown) => {
+        if (isCode(error, 'ENOENT')) return undefined;
+        throw error;
+      });
+      if (JSON.stringify(kept) === JSON.stringify(now)) found.push(name);
     }
-    return false;
+    return found;
   }
 }
 
+const DATA_CHANGED = 'The data of the previous version changed in the meantime';
+
+type Prints = Awaited<ReturnType<typeof printsIn>>;
+/** The stores that belong together, by their place in a snapshot. */
 async function printsIn(host: string, sdk: string) {
   const cursors = (await readdir(sdk)).filter(file => CURSOR.test(file)).sort();
   return {
@@ -480,6 +561,15 @@ async function syncFile(file: string): Promise<void> {
   } finally {
     await handle.close();
   }
+}
+
+async function syncTree(folder: string): Promise<void> {
+  for (const entry of await readdir(folder, { withFileTypes: true })) {
+    const item = path.join(folder, entry.name);
+    if (entry.isDirectory()) await syncTree(item);
+    else if (entry.isFile()) await syncFile(item);
+  }
+  await syncFolder(folder);
 }
 
 /** The order of two renames holds on the disk too. Windows has no such call for a folder. */
