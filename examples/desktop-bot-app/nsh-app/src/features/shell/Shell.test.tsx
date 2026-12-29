@@ -117,7 +117,7 @@ function botShell(
     if (method === "bot.library") return { botId: params?.botId, threads: [] };
     if (method === "routine.list") return [];
     if (method === "bot.memory") {
-      return { resident: { byteCount: 100, limitBytes: 8192, overLimit: false, modifiedAt: "2026-12-07T10:00:00.000Z", text: "" }, notes: null, schedule: null, lastDream: null, nextDream: null };
+      return { resident: { byteCount: 100, limitBytes: 8192, overLimit: false, modifiedAt: "2026-12-07T10:00:00.000Z", text: "" }, notes: null, schedule: { on: false, hour: 3, minute: 0, tz: "UTC" }, lastDream: null, nextDream: null };
     }
     if (method === "activity.cards") return [];
     if (method === "settings.loginItem") return { supported: true, enabled: false };
@@ -471,7 +471,7 @@ describe("BYOK NSH shell: Bot list, conversation, inspector, settings mode (#269
         }
         if (method === "bot.library") return { botId: params?.botId, threads: [] };
         if (method === "routine.list") return [];
-        if (method === "bot.memory") return { resident: null, notes: null, schedule: null, lastDream: null, nextDream: null };
+        if (method === "bot.memory") return { resident: null, notes: null, schedule: { on: false, hour: 3, minute: 0, tz: "UTC" }, lastDream: null, nextDream: null };
         if (method === "activity.cards") return [];
         return null;
       }),

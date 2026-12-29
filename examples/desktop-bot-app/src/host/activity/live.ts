@@ -1,6 +1,5 @@
 /** What the running attempts do right now. Nothing of it is stored. */
 import type { WaitingApproval } from '@byok-sdk/host';
-import type { ThreadId, TurnId } from '@byok-sdk/bot-collaboration/next';
 import type { AttemptId } from '@byok-sdk/kernel';
 import { type BotsHost, type DecidedApproval, type LiveTurns, OWNER, type RunningTurn } from '../bots/contract.ts';
 import type { ToolApprovalView } from '../conversation/card-types.ts';
@@ -26,8 +25,6 @@ interface Watched {
   isFollowed: boolean;
   /** The oldest first. Only the last one can wait. */
   asked: readonly AskedTool[];
-  /** The position of the turn, once somebody asked. */
-  ordinal: number | undefined;
 }
 
 /** Watches the attempts that the board follows, and keeps what they did for their cards. */
@@ -87,15 +84,13 @@ export class AttemptWatch implements LiveTurns {
   async card(attempt: AttemptId): Promise<ActivityCard> {
     const { tenant, runs } = this.#host;
     const watched = this.#watched.get(attempt);
-    const { bot, thread, turn } = watched?.of ?? await this.#host.views.locate(tenant, OWNER, { attempt });
-    const ordinal = watched?.ordinal ?? await this.#ordinal(thread, turn);
-    if (watched) watched.ordinal = ordinal;
+    const { bot, turn } = watched?.of ?? await this.#host.views.locate(tenant, OWNER, { attempt });
     const facts = await runs.facts(tenant, attempt);
     return activityCard({
       taskId: attempt,
       botId: bot,
       turnId: turn,
-      ...(ordinal === undefined ? {} : { turnOrdinal: ordinal }),
+      ...(watched === undefined ? {} : { turnOrdinal: watched.of.ordinal }),
       ...(facts === null ? {} : { startedAt: Date.parse(facts.offeredAt) }),
       ...(facts?.terminalAt === undefined ? {} : { endedAt: Date.parse(facts.terminalAt) }),
       timeline: watched?.steps.snapshot(),
@@ -147,7 +142,7 @@ export class AttemptWatch implements LiveTurns {
 
   #start(attempt: AttemptId, of: RunningTurn): void {
     const watched: Watched = {
-      of, steps: new LiveTimelineFold(attempt), stop: new AbortController(), isFollowed: true, asked: [], ordinal: undefined,
+      of, steps: new LiveTimelineFold(attempt), stop: new AbortController(), isFollowed: true, asked: [],
     };
     // An attempt that runs again after it was let go is the newest one.
     this.#watched.delete(attempt);
@@ -189,12 +184,6 @@ export class AttemptWatch implements LiveTurns {
     if (answered.length === watched.asked.length && (approval === null || isAnswered)) return;
     watched.asked = approval === null || isAnswered ? answered : [...answered, askedTool(approval)];
     this.#changed();
-  }
-
-  /** `undefined` when the owner has queued a whole page of turns behind this one. */
-  async #ordinal(thread: ThreadId, turn: TurnId): Promise<number | undefined> {
-    const { items } = await this.#host.views.turns(this.#host.tenant, OWNER, thread, 'newest');
-    return items.find(view => view.turn.id === turn)?.turn.ordinal;
   }
 
   #changed(): void {

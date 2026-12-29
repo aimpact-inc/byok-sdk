@@ -380,6 +380,7 @@ export {
   setBotDreaming,
   setPluginEnabled,
   setThreadModel,
+  startBotDreaming,
   threadModel,
   type TidyNight,
   updateLoginItem,

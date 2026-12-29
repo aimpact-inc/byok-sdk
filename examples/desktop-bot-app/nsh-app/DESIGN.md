@@ -291,7 +291,7 @@ Written before the Bot sheet implementation. Since 2026-12-07 the sheet only cre
 | Start from (`conv-profile-start`) and Agent (`conv-profile-model`) pickers | `Select` popup with `motion.popup` + `popupStarting` / `popupEnding` (`duration-150` fade/scale); the Agent list has two muted section headers (`groupClass`): "Uses your existing sign-in" then "Uses your API keys"; each item reads `label · glyph status` from `runtimeStatus.ts`; signed-out, blocked, can't-run and unchecked-by-the-last-read items are disabled (`disabled:opacity-40`), not-installed ones are left out. A preset fills Role and Persona at once | `motion-reduce:transition-none`: the popup opens and closes immediately; status stays explicit in text and glyph |
 | Agent check (`conv-profile-check-again`) and notices (`conv-profile-model-status`, `conv-profile-model-signin`, `conv-profile-no-agent`) | `Button loading` while `settings.device` reads; status `Badge` (tone + glyph + label) and guidance swap in via instant `<If>` | Spinner stops under `motion-reduce:`; text and glyph stay |
 | Memory read states (`conv-memory`: loading, `conv-memory-error`, ready, `conv-memory-new` for a new Bot) | Instant `<If>` swaps: `Spinner` (`accessibilityState={{ busy: true }}`), `role="alert"` error with Retry, or the grouped sections: `MEMORY.md` `Progress` (`conv-memory-resident`, value in words) with `role="alert"` `conv-memory-over-limit`, Open MEMORY.md (`conv-memory-open`) and Show in Finder / File Explorer (`conv-memory-reveal`) with a `role="alert"` failure line, notes, last / next dream (the slot, or Not scheduled, with its condition) | Spinner stops under `motion-reduce:`; the bar takes its width at once; loading, error and over-limit text appear at once |
-| Nightly tidying (`conv-memory-dreaming`, `conv-memory-dreaming-hour`, `conv-memory-dreaming-zone`) | `Switch` track color (`motion.color`) and thumb (`motion.thumb`: `duration-200 ease-in-out`), off for a new Bot; while it is on, the hour `Select` and the zone show under it via instant `<If>`. Create Bot sends it after the Bot (`bot.setDreaming`) | `motion-reduce:transition-none`: the thumb jumps to the end state; the popup opens and closes at once |
+| Nightly tidying (`conv-memory-dreaming`, `conv-memory-dreaming-hour`, `conv-memory-dreaming-zone`) | `Switch` track color (`motion.color`) and thumb (`motion.thumb`: `duration-200 ease-in-out`), off for a new Bot; in the Bot's settings the hour `Select` and the zone show under it via instant `<If>` while it is on. The sheet has only the switch: Create Bot turns it on after the Bot exists, at the time the Host gives (`bot.setDreaming`) | `motion-reduce:transition-none`: the thumb jumps to the end state; the popup opens and closes at once |
 | Toolsets and Skills checklists (`conv-toolset-<id>`, `conv-skill-<id>`) | `Checkbox` tick wash; a toolset's lifecycle shows as muted text, or as a tinted `Badge` with a glyph only when it needs the user; collision and broken-skill alerts and the skills-unsupported callout swap in via instant `<If>` | `motion-reduce:transition-none`; ticks, glyphs and alerts stay explicit |
 | Leaving for Settings (`conv-tools-settings` "Manage MCP", `conv-skills-library`, `conv-memory-dreaming-settings`, `conv-profile-setup-pi`) | `Button variant="link"` (`hover:opacity-80`); the sheet closes without saving, then Settings mode opens on its page (`openSettings`: MCP, Skills, General for dreaming, Agents › Pi for Set up Pi) | Instant |
 | Save and archive | `Button loading` on Create Bot / Done; Archive Bot… opens `Dialog role="alertdialog"` (`animation={dialogAnimation()}`) over the sheet, focus on Keep Bot and back to Archive Bot… on close | `dialogAnimation()` resolves to `"none"`; spinner stops under `motion-reduce:` |
@@ -510,7 +510,8 @@ filled `primary` Send); every other state is grey text (`text-muted-foreground`)
   one clipboard write stays `copyText` (ADR-055 D3). Delete asks once (`conv-delete-dialog`) and hides the message
   from this app's view of the thread (kept in app storage, `messageActions.ts`): the Bot has read it and keeps it, and
   the dialog says so. The owner's bubble text is not selectable, because a selection takes the right click.
-- **Work card** (the `working` item): "Working on it · <elapsed>" from the item's `startedAt` (a store clock that ticks
+- **Work card** (the `working` item): what keeps the Turn from starting ("Waiting: reason", or "This work has reached its
+  limit" once its budget is used up), else "Working on it · <elapsed>" from the item's `startedAt` (a store clock that ticks
   once a second while a card shows; `Intl.NumberFormat` units) and, at the trailing end in `text-xs` muted, "Turn N":
   `activity.card(taskId).turnOrdinal`, the Turn's absolute 1-based position in its thread from K8 (#2847); then the latest steps of `activity.card(taskId)`'s
   timeline as short phrases ("Ran a command", "Edited a file"; consecutive equal steps fold into one line with `×N`),
@@ -975,7 +976,7 @@ forward a message (§24) or post to a channel's topic board (BBS, §38). Each ca
     connectors, toolsets and skills, read when it first shows; a colliding toolset selection is flagged and not saved.
     记忆 is the memory panel: what the Bot remembers, then **Tidy up memory**: a switch, off until the owner turns it on,
     with one line that it uses AI quota; while it is on, the hour and the time zone. The zone is this computer's; a Bot
-    set up in another zone keeps that one, and only then there is a choice. Each change saves at once
+    set up in another zone keeps that one, and only then there is a choice. Off and on again keeps the hour. Each change saves at once
     (`bot.setDreaming`). Below: when it last tidied and what the Bot said it did, or why the night was left out, then the
     next time. 文件 is **Folders and files**:
     - **Folders and files** (`BotResourcesPanel.tsx`, `SheetSection`): applied at once (the native
@@ -1018,7 +1019,7 @@ report with its thread. The renderer treats thread IDs as opaque.
   same root and budget (ADR-0083). The task keeps its row and transcript. The continuation request has no separate
   prompt row. The coordinator and watch hits cannot request a continuation.
 - **Status and reason (ADR-0057 D9).** `src/features/threads/copy.ts` displays the reason that the Host gives. Examples include
-  “Waiting for its turn” (no places are counted), “This didn't finish”, “This computer did not take the task”, “Waiting for
+  “Waiting for its turn” (no places are counted), “This didn't finish”, “This computer did not take the task”, “The answer got lost”, “Waiting for
   you to allow a tool” and “Waiting: this computer is busy with other work”. A failed Turn in `main` shows this way too. A
   block without words of its own reads “Can't run right now”; a code never shows. A routine can show its next run and a watch its last or next
   check. Without a structured reason the model's status note shows. The pending approval count is a separate fact.

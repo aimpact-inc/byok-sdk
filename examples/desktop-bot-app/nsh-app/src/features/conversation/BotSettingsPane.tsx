@@ -244,23 +244,21 @@ export function BotSettingsPane(props: { bot: BotView; models: readonly ModelCho
     });
   };
 
-  // When the Bot tidies its memory. The picked value shows until the Host has answered. Turning it off sends the time
-  // too, and the Host keeps it.
-  const pickedNight = signal<{ readonly night: TidyNight | null } | null>(null);
-  const night = (): TidyNight | null | undefined => {
-    const picked = pickedNight();
-    if (picked !== null) return picked.night;
+  // Whether and when the Bot tidies its memory. The picked value shows until the Host has answered.
+  const pickedNight = signal<TidyNight | null>(null);
+  const night = (): TidyNight | undefined => {
     const read = botMemory();
-    return read?.botId === botId ? read.memory.schedule : undefined;
+    return pickedNight() ?? (read?.botId === botId ? read.memory.schedule : undefined);
   };
-  const changeNight = (next: TidyNight | null) => {
-    const time = next ?? untracked(night);
-    if (!time) return;
-    const picked = { night: next };
-    pickedNight.set(picked);
-    void enqueue(() => setBotDreaming(botId, next !== null, time)).then(() => {
-      if (untracked(pickedNight) === picked) pickedNight.set(null);
+  const changeNight = (next: TidyNight) => {
+    pickedNight.set(next);
+    void enqueue(() => setBotDreaming(botId, next)).then(() => {
+      if (untracked(pickedNight) === next) pickedNight.set(null);
     });
+  };
+  const toggleTidying = (on: boolean) => {
+    const current = untracked(night);
+    if (current !== undefined) changeNight({ ...current, on });
   };
 
   // A switch that failed shows the saved value again, so the screen never claims a change the Host refused.
@@ -499,8 +497,10 @@ export function BotSettingsPane(props: { bot: BotView; models: readonly ModelCho
           <BotMemoryPanel
             botId={botId}
             creating={false}
+            tidies={night()?.on ?? false}
             night={night()}
             disabled={state().kind === "saving"}
+            onTidiesChange={toggleTidying}
             onNightChange={changeNight}
             onDreamingSettings={() => openSettings("general")}
           />

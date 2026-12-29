@@ -13,7 +13,7 @@ const CALENDAR = { server: 'calendar', tool: 'create_event' };
 
 const turnOf = (attempt: AttemptId): RunningTurn => {
   const run = attempt.split('.')[0]!;
-  return { bot: botId('writer'), thread: threadId('main/writer'), turn: turnId(`turn-${run}`), run: runId(run) };
+  return { bot: botId('writer'), thread: threadId('main/writer'), turn: turnId(`turn-${run}`), ordinal: run === 'one' ? 21 : 22, run: runId(run) };
 };
 const running = (...attempts: readonly AttemptId[]) => new Map(attempts.map(attempt => [attempt, turnOf(attempt)]));
 const did = (attempt: AttemptId, ...events: readonly AgentEventOrUnknown[]): Seen => ({
@@ -64,10 +64,7 @@ class FakeHost {
           ? { offeredAt: '2026-11-12T00:00:00.000Z', terminalAt: '2026-11-12T00:02:30.000Z' }
           : { offeredAt: '2026-11-12T00:00:00.000Z' },
       },
-      views: {
-        locate,
-        turns: async () => ({ items: [{ turn: { id: 'turn-one', ordinal: 21 } }, { turn: { id: 'turn-two', ordinal: 22 } }], next: null }),
-      },
+      views: { locate },
     };
     return {
       host: host as unknown as AttemptWatchDeps['host'],

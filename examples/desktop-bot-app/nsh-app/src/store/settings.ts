@@ -120,16 +120,22 @@ export async function saveDreaming(setting: DreamingSetting): Promise<HostSettin
   }
 }
 
-/** When a Bot tidies its memory: each night at this time in this zone. */
-export type TidyNight = NonNullable<BotMemory["schedule"]>;
+/** Whether a Bot tidies its memory each night, and when. */
+export type TidyNight = BotMemory["schedule"];
 
 /**
  * Turns the nightly tidying of a Bot's memory on or off, or changes its time (`bot.setDreaming`). The answer is the
  * Bot's memory with the new time, so the settings show it without another read.
  */
-export async function setBotDreaming(botId: string, on: boolean, night: TidyNight): Promise<void> {
-  const memory = await bridge.call("bot.setDreaming", { botId, on, ...night });
+export async function setBotDreaming(botId: string, { on, hour, minute, tz }: TidyNight): Promise<void> {
+  const memory = await bridge.call("bot.setDreaming", { botId, on, hour, minute, timeZone: tz });
   if (botMemory()?.botId === botId) botMemory.mutate({ botId, memory });
+}
+
+/** Turns the nightly tidying on for a Bot that was just created, at the usual time, which the Host knows. */
+export async function startBotDreaming(botId: string): Promise<void> {
+  const { schedule } = await bridge.call("bot.memory", { botId });
+  await setBotDreaming(botId, { ...schedule, on: true });
 }
 
 /** Saves the next-message switch; the Host applies it from the next Turn on (`settings.setNextPrompt`). */

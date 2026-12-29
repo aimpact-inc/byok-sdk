@@ -83,7 +83,7 @@ const MEMORY: BotMemory = {
       { name: "ideas.md", bytes: 10, modifiedAt: "2026-12-06T09:00:00.000Z" },
     ],
   },
-  schedule: null,
+  schedule: { on: false, hour: 3, minute: 0, tz: "UTC" },
   lastDream: { outcome: "succeeded", reason: null, template: "cheap", fallback: false, report: null, at: "2026-11-27T19:00:00.000Z" },
   nextDream: null,
 };
@@ -1857,7 +1857,8 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
     expect(app.shows("id:conv-memory-resident")).toBe(false);
     expect(memories(calls)).toEqual([]);
 
-    // Turned on here, it is sent once the Bot exists.
+    // Turned on here, it is sent once the Bot exists, with the time that the Host gives it.
+    expect(app.shows("id:conv-memory-dreaming-hour")).toBe(false);
     await app.press("id:conv-memory-dreaming");
     await app.press("id:conv-profile-tab-profile");
     await app.waitFor("text:Pi › Default model · ? not checked");
@@ -1908,15 +1909,18 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
     const calls: Call[] = [];
     let refuse = false;
     // Bot b was set up in another zone.
-    const schedules = new Map<string, BotMemory["schedule"]>([["a", null], ["b", { hour: 22, minute: 30, timeZone: "Asia/Shanghai" }]]);
+    const schedules = new Map<string, BotMemory["schedule"]>([
+      ["a", { on: false, hour: 4, minute: 0, tz: "UTC" }],
+      ["b", { on: true, hour: 22, minute: 30, tz: "Asia/Shanghai" }],
+    ]);
     const app = await openConversation(conversationShell(
       calls,
       (params) => snapshot([bot("a"), bot("b")], params.botId === null ? undefined : { botId: params.botId, items: [] }),
       (method, params) => {
         if (method !== "bot.setDreaming") return null;
         if (refuse) throw Object.assign(new Error("refused"), { code: "method_failed" });
-        const { botId, on, ...time } = params;
-        schedules.set(botId, on ? time : null);
+        const { botId, timeZone, ...time } = params;
+        schedules.set(botId, { ...time, tz: timeZone });
         return { ...MEMORY, schedule: schedules.get(botId) };
       },
       (params) => ({ ...MEMORY, schedule: schedules.get(params.botId) }),
@@ -1933,7 +1937,7 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
     expect(app.shows("id:conv-memory-dreaming-hour")).toBe(false);
 
     await app.press("id:conv-memory-dreaming");
-    await app.waitFor(`id:conv-memory-dreaming-hour >> text:${wallTime(3, 0)}`);
+    await app.waitFor(`id:conv-memory-dreaming-hour >> text:${wallTime(4, 0)}`);
     await app.waitUntil(() => app.enabled("id:conv-memory-dreaming-hour"));
     expect(app.shows("id:conv-memory-dreaming-zone >> text:UTC")).toBe(true);
     await app.press("id:conv-memory-dreaming-hour");
@@ -1949,8 +1953,18 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
     await app.press("id:conv-memory-dreaming");
     await app.waitFor("id:conv-memory-dreaming-hour", { state: "gone" });
     await app.waitUntil(() => sent().length === 4);
+
+    // The hour stays while it is off, also after the section was left.
+    await app.press("id:bot-settings-tab-profile");
+    await app.press("id:bot-settings-tab-memory");
+    await app.waitUntil(() => app.enabled("id:conv-memory-dreaming"));
+    await app.press("id:conv-memory-dreaming");
+    await app.waitFor(`id:conv-memory-dreaming-hour >> text:${wallTime(1, 0)}`);
+    await app.waitUntil(() => sent().length === 5);
     const a = { botId: "a", minute: 0, timeZone: "UTC" };
-    expect(sent()).toEqual([{ ...a, on: true, hour: 3 }, { ...a, on: true, hour: 1 }, { ...a, on: false, hour: 1 }, { ...a, on: false, hour: 1 }]);
+    expect(sent()).toEqual([
+      { ...a, on: true, hour: 4 }, { ...a, on: true, hour: 1 }, { ...a, on: false, hour: 1 }, { ...a, on: false, hour: 1 }, { ...a, on: true, hour: 1 },
+    ]);
 
     // It keeps its zone and its minute until the owner picks this computer's.
     await app.press("id:conv-bot-b");
@@ -1960,8 +1974,8 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
     await app.waitFor(`id:conv-memory-dreaming-hour >> text:${wallTime(22, 30)}`);
     await app.press("id:conv-memory-dreaming-zone");
     await app.press("role:option[UTC (this computer)]");
-    await app.waitUntil(() => sent().length === 5);
-    expect(sent()[4]).toEqual({ botId: "b", on: true, hour: 22, minute: 30, timeZone: "UTC" });
+    await app.waitUntil(() => sent().length === 6);
+    expect(sent()[5]).toEqual({ botId: "b", on: true, hour: 22, minute: 30, timeZone: "UTC" });
     expect(calls.some(({ method }) => method === "bot.save")).toBe(false);
   });
 
@@ -2061,7 +2075,7 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
         calls,
         (params) => snapshot([bot("a")], params.botId === null ? undefined : { botId: params.botId, items: [] }),
         () => null,
-        () => ({ resident: null, notes: null, schedule: null, lastDream: null, nextDream: null }),
+        () => ({ resident: null, notes: null, schedule: { on: false, hour: 3, minute: 0, tz: "UTC" }, lastDream: null, nextDream: null }),
       ),
     );
     await app.press("id:conv-bot-a");
