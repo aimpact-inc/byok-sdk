@@ -8,6 +8,7 @@ import type { InstallationId, RunId } from '@byok-sdk/kernel';
 import type { BotId, ThreadId } from '../ids.js';
 import { type Full, Refused } from './decision.js';
 import { type Thread, isMain } from './thread.js';
+import { type Turn, isFromOutside } from './turn.js';
 
 /** Workers of one Bot that run at the same time. A device takes as many readers of one home. */
 export const WORKERS_PER_BOT = 8;
@@ -41,10 +42,7 @@ export interface Room {
   /** The slots of the device that takes the run. */
   readonly device: Slots;
   readonly deviceLimit: number;
-  /**
-   * Another run writes in the home of the Bot. Only the main thread writes there too, so only that one waits
-   * for it.
-   */
+  /** Another run writes in the home of the Bot, and this one has to write there too. See `writesHome`. */
   readonly homeTaken: boolean;
 }
 
@@ -73,9 +71,17 @@ export function withoutThread(slots: Slots, thread: ThreadId): Slots {
   return { ...slots, holders: slots.holders.filter(holder => holder.kind === 'run' || holder.thread !== thread) };
 }
 
+/**
+ * Whether the run of this turn takes the home of the Bot for itself. The other threads read the home, side by side. A
+ * device can only take the tools away from a run that has the home, so a turn from outside takes it in every thread.
+ */
+export function writesHome(thread: Thread, turn: Turn): boolean {
+  return isMain(thread) || isFromOutside(turn);
+}
+
 /** What a thread waits for before it can start, or `null` when it can. `main`: it is the main thread. */
 export function fullFor(room: Room, main: boolean): Full | null {
-  if (main && room.homeTaken) return 'home';
+  if (room.homeTaken) return 'home';
   if (!main && room.workers.holders.length >= WORKERS_PER_BOT) return 'bot';
   return hasRoom(room.device, main, room.deviceLimit) ? null : 'device';
 }

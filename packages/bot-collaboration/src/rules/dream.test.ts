@@ -90,7 +90,7 @@ it.each<[string, Ending, string | null]>([
   ['failed', { kind: 'failed', failure: { kind: 'no_result' } }, null],
   ['failed', { kind: 'failed', failure: { kind: 'run', class: 'unknown', reason: null } }, null],
 ])('records a dream as %s after %j, and only success moves the history', (outcome, ending, reason) => {
-  const end = { turn: occurrence.turn, at: NIGHT + 1, ending, claimed: false, refused: [] };
+  const end = { turn: occurrence.turn, at: NIGHT + 1, ending, claimed: false, refused: [], memoryChanged: [] };
   expect(dreamRecord(occurrence, end)).toEqual({
     occurrenceKey: 'night', at: NIGHT, outcome, reason, template: 'default', fallback: true, deferredTurns: 2, report: null,
   });

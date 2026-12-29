@@ -157,7 +157,8 @@ Everything that waits is a row with a time. `Host.work` does what is due, in all
 - **A request that brought something new**, for example a message or the report of a device. It happens after the response, in
   `ctx.waitUntil`, so nobody waits for it.
 - **The clock.** `HostClock` is one Durable Object with one alarm. The alarm comes every `H_CLOCK_MS`, and earlier when
-  something is due earlier. It is what starts routines, and it makes up for a pass after a request that got lost.
+  something is due earlier. It is what starts routines, and it makes up for a pass after a request that got lost: it also
+  tries again each turn that could not start, for example for want of a device.
 
 The limits of Cloudflare that this is made for, from its documentation in December 2026:
 

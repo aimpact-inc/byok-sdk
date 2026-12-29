@@ -20,9 +20,13 @@ describe('an offer', () => {
     expect(offerOf({})).not.toHaveProperty('images');
   });
 
-  it('makes the main thread a coordinator, unless it works itself', () => {
-    expect(offerOf({ role: 'main' }).coordinator).toBe(true);
-    const working = offerOf({ role: 'main', hasTaskTools: true });
+  it('makes a thread a coordinator, unless it works itself', () => {
+    expect(offerOf({ role: 'main', hasTaskTools: false }).coordinator).toBe(true);
+    const restricted = offerOf({ hasTaskTools: false });
+    expect(restricted.coordinator).toBe(true);
+    expect(restricted.instruction).not.toBe(offerOf({}).instruction);
+    expect(offerOf({})).not.toHaveProperty('coordinator');
+    const working = offerOf({ role: 'main' });
     expect(working).not.toHaveProperty('coordinator');
     expect(working.instruction).toBe('You are the main thread with task tools.\n\n');
   });
@@ -85,7 +89,7 @@ describe('the digest of an opening', () => {
 
   it.each<[string, Partial<Opening>, Envelope?]>([
     ['the role', { role: 'main' }],
-    ['task tools', { role: 'main', hasTaskTools: true }],
+    ['task tools', { hasTaskTools: false }],
     ['the introduction', {}, { ...envelope, profileRevision: '2' }],
     ['the model', { target: { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' } } }],
     ['a toolset', { toolsets: ['notes'] }],

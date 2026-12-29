@@ -3108,7 +3108,8 @@ exact rules. The reasons are in [ADR-057](adr/ADR-0057-bot-threads.md),
   memory (`MEMORY.md`, `notes/`). Its **main** thread talks with the owner,
   directs the other threads and is the only one that saves to the memory. The
   other threads work side by side as `homeAccess: 'memory-reader'`, each in its
-  own run directory.
+  own run directory. A turn on content from outside is the exception, see
+  Authority.
 - **The main thread coordinates.** Its offers carry `coordinator: true`. For
   them, `'tools-off'` adapters (Claude Code, ordinary Pi, Codex, and `agy` on
   macOS) switch native write tools off and put MCP servers behind a read-only
@@ -3131,7 +3132,12 @@ exact rules. The reasons are in [ADR-057](adr/ADR-0057-bot-threads.md),
 - **Authority.** Every turn is `owner`, `bot` or `outside`, and work that
   follows never gets more than the turn that caused it. Content of other
   systems, and a message with only words of somebody else, are `outside`: such a
-  turn can answer and ask the owner, and nothing else. When the owner writes
+  turn can answer and ask the owner, and nothing else. In every thread, its offer
+  carries `coordinator: true`, so the device takes the tools away as for the main
+  thread. Such a run has the home of the Bot for itself: outside of the main
+  thread it waits while another run writes there, and the main thread waits for
+  it. It never continues a session that had these tools, and no turn with tools
+  continues its session. When the owner writes
   something himself beside quoted words, the message is `owner`, and the Bot reads
   the quoted words as data. A forward keeps the authority of its author: an answer
   of a Bot has at most `bot`.
@@ -3202,7 +3208,7 @@ repository the daemon makes one detached worktree inside the run directory at
 `<runDir>/.byok-resource-worktrees/<sha256(source)>` with `core.hooksPath` off,
 keeps it across resumes and removes it with
 `reclaimReleasedReaderWorktrees`. A reader has no `memory_save`. When it still
-changed the memory, the turn does not fail: `Thread.last.memoryChanged` names the
+changed the memory, the turn does not fail: `TurnEnd.memoryChanged` names the
 files, and the main thread hears of it.
 
 ## Runtime accounts (ADR-066)
@@ -3884,8 +3890,8 @@ session. An Agent offer without `homeAccess` is the writer and runs in the
 canonical home, which is why the writer limit is fixed at one: a second writer
 would co-write `MEMORY.md`, `notes/` and `.git`. A Bot keeps one home,
 one persona, one memory and one writer (`main`, dreaming and its
-introduction), while the turns of its other threads run concurrently as
-`homeAccess: 'memory-reader'` and may select different runtimes and models per
+introduction, or a turn on content from outside in any thread), while the other
+turns of its other threads run concurrently as `homeAccess: 'memory-reader'` and may select different runtimes and models per
 thread (ADR-046 D2, ADR-057 D3). An offer with
 `homeAccess: 'memory-reader'` runs in its own run directory,
 `<home>/.byok/runs/<taskId>/`, so reader cwds never overlap; the home stays an
@@ -3935,8 +3941,8 @@ session ledgers themselves expire under the `session-ledger` class above, and
 `-task-` terminal evidence under `terminal-evidence` (also 30 days by last
 append). Each reader terminal carries `agentHomeMemoryChange` (`unchanged`,
 `reader-attributed`, `unattributed` when a writer overlapped, or `unmeasured`)
-with the changed paths; a Host with Bots keeps them on the thread
-(`Thread.last.memoryChanged`), tells the main thread and does not fail the turn. A task-free projection still needs the base lease,
+with the changed paths; a Host with Bots keeps them with the end of the turn
+(`TurnEnd.memoryChanged`), tells the main thread and does not fail the turn. A task-free projection still needs the base lease,
 so it waits while any reader or writer runs: a Host with Bots starts no turn of
 a Bot whose device has not taken its new introduction, so running readers
 drain without starving it, the daemon waits for finalizing

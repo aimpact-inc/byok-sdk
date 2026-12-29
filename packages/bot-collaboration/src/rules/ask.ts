@@ -10,7 +10,7 @@ import type { Answers, DefaultAnswer, Question } from './question.js';
 import { type Rule, ruleCovers } from './rule.js';
 import { type Step, newStep } from './step.js';
 import { type Thread, addTurn, canAsk, isMain, isOpen, withAsk } from './thread.js';
-import { type Authority, type Source, type Turn, isDream } from './turn.js';
+import { type Authority, type Source, type Turn, isDream, isFromOutside } from './turn.js';
 
 /**
  * Something that the owner has not answered, or an action that has not ended. The thread row holds where it
@@ -157,7 +157,7 @@ export function whyStopped(asking: Asking, thread: Thread): Extract<WhyNot, 'bot
 
 /**
  * Opens what can be asked. A refusal of one leaves the others and the result of the turn. The turn still runs in
- * `thread`: when the owner stopped it, no rule approves what it asks for.
+ * `thread`: when the owner stopped it, no rule approves what it asks for, and no default answers it.
  */
 export function openAsks(
   asking: Asking, thread: Thread, root: Root, asks: readonly NewAsk[], now: number,
@@ -196,7 +196,7 @@ function whyNotAsk({ bot, turn }: Asking, thread: Thread, ask: NewAsk): WhyNot |
   if (!isOpen(thread)) return 'thread_closed';
   if (ask.kind === 'card') {
     if (isMain(thread)) return 'main_thread';
-    if (turn.authority === 'outside') return 'from_outside';
+    if (isFromOutside(turn)) return 'from_outside';
     if (ask.proposal.kind === 'rule' && !ask.proposal.action.repeatable) return 'always_ask';
   }
   return canAsk(thread) ? null : 'too_many';
@@ -225,7 +225,8 @@ function openAsk(asking: Asking, thread: Thread, root: Root, ask: NewAsk, now: n
   switch (ask.kind) {
     case 'question': {
       const question: Question = { id: ask.id, about, text: ask.text, answers: ask.answers };
-      const byDefault = defaultOf(question);
+      // Nothing more starts by itself for a turn that the owner stopped, so only he can answer.
+      const byDefault = whyStopped(asking, thread) === null ? defaultOf(question) : null;
       const expiresAt = byDefault && now + byDefault.afterMs;
       return { ask: { kind: 'question', question: ask.id, root: root.id, expiresAt }, row: { kind: 'question', row: question } };
     }

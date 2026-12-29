@@ -80,6 +80,8 @@ export interface TurnEnd {
   readonly claimed: boolean;
   /** What the turn asked for and did not get. */
   readonly refused: readonly Denied[];
+  /** Files of the memory that it changed although it may only read them. */
+  readonly memoryChanged: readonly string[];
 }
 
 export type Ending =
@@ -148,6 +150,11 @@ export function lowerAuthority(one: Authority, other: Authority): Authority {
 /** Who sends on the words of somebody else, and says nothing himself, has asked for nothing. */
 export function messageAuthority(message: Message): Authority {
   return message.text.trim() === '' && message.quoted.length > 0 ? 'outside' : 'owner';
+}
+
+/** The turn works on words that nobody here wrote. It can answer and ask the owner, and it changes nothing. */
+export function isFromOutside({ authority }: Pick<Turn, 'authority'>): boolean {
+  return authority === 'outside';
 }
 
 export function isDream(turn: Turn): boolean {

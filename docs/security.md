@@ -152,6 +152,18 @@ validation errors include Base URLs or credential values.
   `.grok/config.toml` of a folder that the user trusts in Grok; the SDK grants no
   trust. Both run only with the setting below on. dsh reads only text and skills
   from the folder.
+- **Words of others cannot make a Bot act.** A turn of `@byok-sdk/bot-collaboration`
+  with the authority `outside` (a hit of a watch, a message with only quoted
+  words, a forwarded reply to one of them) can answer and ask the owner. The
+  rules refuse every request beside a question, and in every thread the offer
+  carries `coordinator: true`. The agent keeps the toolsets and skills of the
+  thread, but a `'tools-off'` runtime (Claude Code, Codex, ordinary Pi, agy on
+  macOS) has no tools that write files or run commands there, and the MCP
+  gateway shows it only tools with `access: 'read'`. A device declines the offer
+  for a runtime without `RuntimeAdapterDescriptor.coordinator` (Grok, OpenCode,
+  dsh, durable Pi). Limit: agy on Linux and Windows is `'prompt-only'`. It takes
+  the offer and only the text of the role holds it back, in the main thread and
+  in the others. An offer does not say whether a coordinator needs `'tools-off'`.
 - **Only the user of the device lets agents run without asking.**
   `DaemonConfig.runWithoutAsking` is off by default. With it on, Claude starts
   with `--dangerously-skip-permissions`, Codex with `approvalPolicy: never` and

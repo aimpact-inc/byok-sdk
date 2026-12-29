@@ -3,8 +3,8 @@ import { type AgentId, type InstallationId, type RunId, type TenantId, contentHa
 import { type ExtensionRowStore, type HeldObject, NEWEST_FIRST, type Place, type RowChange, type RowCheck } from '@byok-sdk/store';
 import type { BotId, PersonId, ThreadId, TurnId } from '../ids.js';
 import {
-  ACTIVE_THREADS_MAX, type About, type Bot, type Card, type CardEnd, type Decision, type Effect, type Full, type Lane, type OpenRoutines, type Question,
-  type QuestionEnd, type Reactions, type Receipt, type Root, type Routine, type Row, type RowTypes, type Rule, type Scope, type Slots, type SlotsOf,
+  ACTIVE_THREADS_MAX, type About, type Bot, type Card, type CardEnd, type Command, type Decision, type Effect, type Full, type Lane, type OpenRoutines,
+  type Question, type QuestionEnd, type Reactions, type Receipt, type Root, type Routine, type Row, type RowTypes, type Rule, type Scope, type Slots, type SlotsOf,
   type Thread, type Turn, type TurnEnd, NOTHING_LIVE, asksOf, cardDueAt, connectionOf, isActive, isAllowed, isMain, isOpen, mayCloseAt, movedAt, newSlots,
   nextTurn, queueOf, questionDueAt, reviewOf, threadStatus, turnImages,
 } from '../rules/index.js';
@@ -249,7 +249,7 @@ function heldBy(turn: Turn): readonly HeldObject[] {
   return turnImages(turn).map(({ blob }) => ({ hash: contentHash(blob.contentHash), byteSize: BigInt(blob.size), contentType: blob.contentType }));
 }
 
-/** The end of a turn or of a card does not name its Bot, so only the decision that writes it can put it in an index of the Bot. */
+/** The end of a turn or of a card does not name its Bot, so only the command that writes it can put it in an index of the Bot. */
 function placeForBot(row: Row, bot: BotId): Place | null {
   switch (row.kind) {
     case 'turn_end': {
@@ -258,8 +258,10 @@ function placeForBot(row: Row, bot: BotId): Place | null {
     }
     case 'card_end': {
       const { ending } = row.row;
-      const isUnclear = ending.kind === 'approved' && ending.outcome.kind === 'unknown' && ending.outcome.later.kind === 'open';
-      return isUnclear ? { index: 'unclear', group: bot, at: newestFirst(row.row.at) } : null;
+      if (ending.kind !== 'approved' || ending.outcome.kind !== 'unknown') return null;
+      const { later } = ending.outcome;
+      // That nobody can find it out any more makes nothing clear.
+      return later.kind === 'open' || later.report.kind === 'not_found_out' ? { index: 'unclear', group: bot, at: newestFirst(row.row.at) } : null;
     }
     default: return null;
   }
@@ -391,13 +393,13 @@ export class Rows {
   }
 
   /**
-   * Takes a decision. The run that it starts is for the caller, and all other effects are rows.
+   * Takes the decision about a command. The run that it starts is for the caller, and all other effects are rows.
    *
    * @throws {BotError} `id_taken`.
    */
-  decided({ rows, effects }: Commit, now: number): StartRun | null {
-    // A decision is about one Bot, and it writes the thread in which something ends.
-    const bot = rows.find(row => row.kind === 'thread')?.row.bot;
+  decided({ rows, effects }: Commit, command: Command, now: number): StartRun | null {
+    // Whatever ends does so in the thread that the command names.
+    const bot = 'thread' in command ? command.thread.bot : undefined;
     const written = rows.map(row => {
       const change = this.#putRow(row);
       const place = bot === undefined ? null : placeForBot(row, bot);

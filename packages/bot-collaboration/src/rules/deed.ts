@@ -16,7 +16,7 @@ import {
 } from './routine.js';
 import { isActive } from './status.js';
 import { type NewTurn, type Replaced, type Thread, type Title, addTurn, isMain, isOpen, newThread, retarget } from './thread.js';
-import { type Turn, isDream, lowerAuthority } from './turn.js';
+import { type Turn, isDream, isFromOutside, lowerAuthority } from './turn.js';
 
 /** Threads that all work of one root opens. */
 export const OPENED_PER_ROOT = 4;
@@ -177,7 +177,7 @@ function whyNever(asking: Asking, own: Thread, deed: Deed): WhyNot | null {
   if (stopped) return stopped;
   if (isDream(asking.turn)) return 'dream_turn';
   // Only the owner gives work. This stands before every deed, so a new one is refused too.
-  if (asking.turn.authority === 'outside') return 'from_outside';
+  if (isFromOutside(asking.turn)) return 'from_outside';
   if (!isOpen(own)) return 'thread_closed';
   switch (deed.kind) {
     case 'react': return null;

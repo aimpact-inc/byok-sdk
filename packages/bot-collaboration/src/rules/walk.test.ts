@@ -256,7 +256,7 @@ function checkEnd(before: World, step: Step, { thread, ends }: World): void {
     assert.deepEqual([thread.last, thread.quietSince], [last, quietSince]);
   } else {
     const reset = running.session.kind === 'fresh' ? running.session.reset : null;
-    assert.deepEqual(thread.last, { turn: running.turn, at: end.at, ending: end.ending, next: null, seen: false, reset, memoryChanged: [] });
+    assert.deepEqual(thread.last, { turn: running.turn, at: end.at, ending: end.ending, next: null, seen: false, reset, memoryChanged: end.memoryChanged });
   }
 }
 

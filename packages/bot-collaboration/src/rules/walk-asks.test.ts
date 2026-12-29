@@ -40,7 +40,7 @@ interface State {
   readonly acted: readonly CardId[];
   /** These cards were approved before a stop of the Bot. */
   readonly outdated: readonly CardId[];
-  /** The Bot asked these before a stop. */
+  /** The Bot asked these before a stop, or at the end of a turn that the owner stopped. No default answers them. */
   readonly oldQuestions: readonly QuestionId[];
   /** Results that the main thread has to hear of, and has not. */
   readonly owed: readonly TurnId[];
@@ -185,7 +185,7 @@ function stepsFrom({ world, oldQuestions }: State, bounds: Bounds): readonly Ste
       { command: onQuestion(world, id, { kind: 'expire' }), now },
       { command: onQuestion(world, id, { kind: 'expire' }), now: late },
     );
-    // One from before a stop waits for the owner, however long it takes.
+    // One from before a stop or from a stopped turn waits for the owner, however long it takes.
     if (!oldQuestions.includes(id)) steps.push({ command: answers('go'), now: late, isWrong: 'time' });
   }
   return steps;
@@ -218,6 +218,7 @@ function afterStep(state: State, step: Step, decision: Decision): State {
       ...(command.kind === 'card' && said !== null && said !== 'reject' ? { [command.card.id]: { kind: 'owner' } } : {}),
       ...coveredBy(before, rowsIn(decision, 'card')),
     },
+    oldQuestions: [...state.oldQuestions, ...(isWanted(before) ? [] : rowsIn(decision, 'question').map(({ id }) => id))],
     ...(isStop ? stoppedNow(state) : {}),
   };
   for (const row of decision.rows) checkRow(state, step, row);
@@ -227,11 +228,15 @@ function afterStep(state: State, step: Step, decision: Decision): State {
   return { ...next, acted, owed: checkedNews(next, before, world) };
 }
 
-/** The rule approves at once what it covers, unless the owner stopped the turn, or the Bot since the turn started. */
+/** Whether the owner stopped neither the turn that runs, nor the Bot since that turn started. */
+function isWanted({ bot, thread: { running } }: World): boolean {
+  return running !== null && !running.cancelling && running.since > (bot.stoppedAt ?? 0);
+}
+
+/** The rule approves at once what it covers, for a turn that is wanted. */
 function coveredBy(world: World, cards: readonly RowTypes['card'][]): Readonly<Record<string, Approver>> {
-  const { bot, thread: { running } } = world;
-  const isWanted = running !== null && !running.cancelling && running.since > (bot.stoppedAt ?? 0);
-  const covered = cards.filter(({ proposal }) => isWanted && proposal.kind === 'action' && allows(world, proposal));
+  const { bot } = world;
+  const covered = cards.filter(({ proposal }) => isWanted(world) && proposal.kind === 'action' && allows(world, proposal));
   return Object.fromEntries(covered.map(({ id }) => [id, { kind: 'rule', scope: { kind: 'bot', bot: bot.id } }]));
 }
 
@@ -299,7 +304,7 @@ function checkFollowUp({ world, outdated, oldQuestions }: State, { command }: St
   assert.ok(source.kind === 'action' || source.kind === 'answer');
   const isAnswer = command.kind === 'question' && command.step.kind === 'answer';
   if (source.kind === 'action') assert.ok(!outdated.includes(source.card), 'work from before a stop goes on');
-  else assert.ok(isAnswer || !oldQuestions.includes(source.question), 'a question from before a stop took its default');
+  else assert.ok(isAnswer || !oldQuestions.includes(source.question), 'a question from before a stop or from a stopped turn took its default');
   const { about } = source.kind === 'action' ? found(world.cards, source.card) : found(world.questions, source.question);
   // Nobody but the owner can raise the authority, and else the same budget pays.
   assert.deepEqual([turn.authority, turn.root], isAnswer ? ['owner', turn.id] : [about.authority, about.root]);

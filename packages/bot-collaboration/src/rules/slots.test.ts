@@ -37,9 +37,9 @@ it('says what a thread waits for', () => {
   const room = { workers, device, deviceLimit: 16, homeTaken: false };
   const fullBot = { ...room, workers: filled(workers, WORKERS_PER_BOT) };
   expect([fullFor(fullBot, false), fullFor(fullBot, true)]).toEqual(['bot', null]);
-  // Only the main thread writes in the home, so only it waits for another run there.
+  // Whoever has to write in the home waits for another run there, a turn from outside in every thread.
   const homeTaken = { ...room, homeTaken: true };
-  expect([fullFor(homeTaken, false), fullFor(homeTaken, true)]).toEqual([null, 'home']);
+  expect([fullFor(homeTaken, false), fullFor(homeTaken, true)]).toEqual(['home', 'home']);
 });
 
 it('gives a run of a product a slot of the device like any other, and takes it back', () => {

@@ -1,5 +1,5 @@
 /** What a turn needs before it runs: a place, the introduction of its Bot, a session and a free slot. */
-import { agentId, runId } from '@byok-sdk/kernel';
+import { agentId, installationId, runId } from '@byok-sdk/kernel';
 import { afterEach, describe, expect, it } from 'vitest';
 import { botId, threadId, turnId } from '../../index.js';
 import { REPORT_MS, nextTurn, queueOf, toTitle } from '../../rules/index.js';
@@ -88,6 +88,29 @@ it('a run of the product in the lane of a thread is told as the reason why its t
   stage.clock.advance(1_000);
   await stage.host.runs.advance(stage.now);
   expect((await stage.workerOffer()).text).toContain('more');
+});
+
+it.each(['revoked', 'unknown'] as const)('a device that is %s blocks the turn, and the owner sees why', async state => {
+  stage = await Stage.open();
+  if (state === 'revoked') {
+    await stage.says('one');
+    await stage.completes(await stage.offer(), 'answer one');
+    await stage.host.app.revokeDevice(TENANT, stage.device);
+  } else stage.settings.device = installationId('never-paired');
+  await stage.says('two');
+  expect(await stage.advance()).toEqual([]);
+  const block = { kind: 'no_offer', reason: 'the device of this Bot is not paired with the Host any more' };
+  expect(await blockOf()).toEqual(block);
+  expect(await stage.turns.nextWake()).toBeGreaterThan(stage.now);
+
+  if (state === 'revoked') {
+    await retry();
+    expect(await blockOf()).toEqual(block);
+  } else {
+    stage.settings.device = null;
+    await retry();
+    expect((await stage.offer()).text).toContain('two');
+  }
 });
 
 describe('what the product read for its answer', () => {

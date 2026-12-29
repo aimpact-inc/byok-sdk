@@ -2,9 +2,9 @@
 import { Home, type Runs } from '@byok-sdk/host';
 import { ExtensionError, type Registry } from '@byok-sdk/host/extensions';
 import { type InstallationId, type TenantId, runId } from '@byok-sdk/kernel';
-import { ByokCloudError, type CloudErrorCode, type RowCheck } from '@byok-sdk/store';
+import { ByokCloudError, type CloudErrorCode, type RowCheck, StoreNotRegisteredError } from '@byok-sdk/store';
 import {
-  type Opening, OfferError, type Proposable, digestOf, freezeOpening, introduction, makeOffer, memoryOf, messageOf, name, openingDigest,
+  type Opening, OfferError, type Proposable, digestOf, freezeOpening, hasTaskTools, introduction, makeOffer, memoryOf, messageOf, name, openingDigest,
 } from '../content/index.js';
 import type { ThreadId } from '../ids.js';
 import { SEND, blockedMessage } from '../messaging/out.js';
@@ -128,7 +128,7 @@ export class Starts {
       bot: thread.bot,
       role,
       memory: memoryOf(role, turn.authority),
-      hasTaskTools: role === 'main' && turn.authority !== 'outside' && product.mainUsesTaskTools?.(place) === true,
+      hasTaskTools: hasTaskTools(role, turn, product.mainUsesTaskTools?.(place) === true),
       target: place.target,
       toolsets: listOf(place.toolsets),
       skills: listOf(place.skills),
@@ -244,6 +244,8 @@ const PERMANENT: ReadonlySet<CloudErrorCode> = new Set<CloudErrorCode>(['agent_c
 /** Why trying again would not help, for the owner. `null` for an error that can pass. */
 function whyNever(error: unknown): string | null {
   if (error instanceof OfferError) return error.message;
+  // Only the owner or the product can pair it again or name another one.
+  if (error instanceof StoreNotRegisteredError) return 'the device of this Bot is not paired with the Host any more';
   return error instanceof ByokCloudError && PERMANENT.has(error.code) ? error.message : null;
 }
 

@@ -12,7 +12,7 @@ import {
   type QuestionEnd, type Reactions, Refused, type Replaced, type Reply, type Root, type Rule, type Scope, type Setup, type Slots, type Thread,
   type Turn, type TurnEnd, decide, decideOnce, isMain, nextTurn,
 } from '../rules/index.js';
-import { slotsKey } from '../rules/slots.js';
+import { slotsKey, writesHome } from '../rules/slots.js';
 import { unblockNext } from '../rules/thread.js';
 import { BotError, toBotError } from './error.js';
 import { type ActionToClaim, type Intent, claimOf, commandOf } from './intent.js';
@@ -214,7 +214,7 @@ export class Bots extends Reader {
       if (!receipt && !await isUnchanged(this.store, tenant, basis)) throw new BotError('outdated');
       const decision = ruled(() => request ? decideOnce({ ...request, receipt }, command, at) : decide(command, at));
       if (decision.kind === 'commit') {
-        rows.decided(decision, at);
+        rows.decided(decision, command, at);
         rows.add(await untoldNews(this.store, tenant, command, decision.rows));
         rows.add(beside);
         await this.store.writeRows(tenant, rows.finish(basis));
@@ -237,7 +237,7 @@ export class Bots extends Reader {
       const command = await claimOf(rows, act);
       const decision = ruled(() => decide(command, at));
       if (decision.kind === 'unchanged') return null;
-      rows.decided(decision, at);
+      rows.decided(decision, command, at);
       rows.add(await untoldNews(this.store, tenant, command, decision.rows));
       const claim = rows.finish();
       if (decision.reply.kind === 'act') return claim;
@@ -270,21 +270,23 @@ export class Bots extends Reader {
     // The run is read after its thread: see the receipt in `execute`.
     if (await rows.read(TURN_RUNS, start.run)) throw new BotError('id_taken');
     const basis = [...start.basis, { area: TURNS.area, key: start.turn, revision: start.turnRevision }];
-    if (!await isUnchanged(this.store, tenant, basis)) throw new BotError('outdated');
+    const asked = await load(this.store, tenant, TURNS, start.turn);
+    if (asked?.revision !== start.turnRevision || !await isUnchanged(this.store, tenant, start.basis)) throw new BotError('outdated');
     const next = nextTurn(thread);
     if (!next) throw new BotError({ refusal: thread.running ? 'thread_busy' : 'nothing_to_start' });
     const bot = await rows.need(BOTS, thread.bot);
     const root = await rows.need(ROOTS, next.root);
     const workers = await rows.workers(thread);
     const device = await rows.slots({ kind: 'device', device: start.device });
-    const submission = submissionOf(thread, start);
-    const homeTaken = ((await this.store.loadQueue(tenant, runQueueKey(submission)))?.value.holder ?? null) !== null;
+    const writes = writesHome(thread, asked.value);
+    const submission = submissionOf(thread, start, writes);
+    const isTaken = ((await this.store.loadQueue(tenant, runQueueKey(submission)))?.value.holder ?? null) !== null;
     // Somebody else submitted a run for this thread.
-    if (homeTaken && !isMain(thread)) throw new BotError({ refusal: 'thread_busy' });
+    if (isTaken && !writes) throw new BotError({ refusal: 'thread_busy' });
 
     const { turn, run, setup, replaces, deviceLimit, limits } = start;
     const command: CommandOf<'start'> = {
-      kind: 'start', bot, thread, root, turn, run, setup, replaces, room: { workers, device, deviceLimit, homeTaken }, limits,
+      kind: 'start', bot, thread, root, turn, run, setup, replaces, room: { workers, device, deviceLimit, homeTaken: isTaken }, limits,
     };
     let decision: Decision;
     try {
@@ -300,7 +302,7 @@ export class Bots extends Reader {
       return { kind: 'waits', full };
     }
     if (decision.kind === 'unchanged') return { kind: 'nothing' };
-    const starts = rows.decided(decision, at);
+    const starts = rows.decided(decision, command, at);
     if (!starts) {
       if (isExhaustedIn(decision, turn)) rows.add(await start.exhausted(thread));
       await this.store.writeRows(tenant, rows.finish(basis));
@@ -499,12 +501,11 @@ function roomOf(full: Full, workers: Slots, device: Slots, { installation, agent
 }
 
 /**
- * The main thread writes in the home of its Bot. The others only read it, each in a lane of its own, and the queue does
- * not repeat them: a device that has no room for a reader means that the slots were counted wrong, and that does not
- * pass by waiting.
+ * Whoever only reads the home of the Bot does so in a lane of the thread, and the queue does not repeat it: a device that
+ * has no room for a reader means that the slots were counted wrong, and that does not pass by waiting.
  */
-function submissionOf(thread: Thread, { run: id, device: installation, wait }: RunStart): Submission {
-  const access = isMain(thread)
+function submissionOf(thread: Thread, { run: id, device: installation, wait }: RunStart, writes: boolean): Submission {
+  const access = writes
     ? { home: { access: 'writer' }, retry: DEFAULT_RUN_RETRY } as const
     : { home: { access: 'reader', lane: thread.id }, retry: { delays: [], failures: false } } as const;
   return { id, installation, agent: thread.bot, wait, ...access };

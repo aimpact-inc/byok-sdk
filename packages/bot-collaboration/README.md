@@ -119,8 +119,10 @@ Exact rules and their reasons are in the doc comments of [`src/rules`](src/rules
 
 Each turn has an authority: `owner`, `bot` or `outside`. Work that follows never gets more than the turn that it came from.
 `outside` is for content of other systems, and for a message with only quoted words. Such a turn can answer and ask the owner.
-It opens no thread, proposes no action and saves nothing to the memory. When the owner writes something beside quoted words,
-the turn is his, and the Bot reads the quoted words as data. An answer of a Bot that he forwards weighs at most as `bot`.
+It opens no thread, proposes no action and saves nothing to the memory. In every thread it runs like the main thread: without
+tools that change something, in a session of its own, and with the home of the Bot for itself, so the two wait for each other.
+A runtime that cannot work like that declines it. On Linux and Windows agy keeps its tools, and only its instruction holds it
+back. When the owner writes something beside quoted words, the turn is his, and the Bot reads the quoted words as data. An answer of a Bot that he forwards weighs at most as `bot`.
 
 **Pause and stop**
 

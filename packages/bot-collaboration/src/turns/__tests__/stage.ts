@@ -47,6 +47,8 @@ const EGRESS = {
 /** What the product of the test decides. A test changes it between two steps. */
 export interface Settings {
   nowhere: string | null;
+  /** The device of the place. `null`: the one that is paired. */
+  device: InstallationId | null;
   /** The product cannot read its settings. */
   isDown: boolean;
   deviceLimit: number;
@@ -91,7 +93,7 @@ class TestProduct implements Product {
     if (settings.isDown) throw new Error('no settings');
     if (settings.nowhere !== null) return { kind: 'nowhere', reason: settings.nowhere, basis: [] };
     const place: Place = {
-      device: this.device,
+      device: settings.device ?? this.device,
       deviceLimit: settings.deviceLimit,
       provider: 'fast',
       runtime: 'codex',
@@ -204,6 +206,8 @@ export interface Result {
   readonly session?: string;
   readonly document?: unknown;
   readonly usage?: TerminalInferenceUsage;
+  /** Files of the memory that it changed although it may only read them. */
+  readonly memoryChanged?: readonly string[];
 }
 
 /** Changes a store so that its commits, or all of its writes, fail while `isBroken` says so, as if the process died before. */
@@ -238,7 +242,7 @@ export class Stage {
   readonly clock: ReturnType<typeof createMutableClock> = createMutableClock(new Date());
   readonly mails = new Mails();
   readonly settings: Settings = {
-    nowhere: null, isDown: false, deviceLimit: 16, models: [{ id: 'fast', note: null }], withheld: [], replaces: null, account: 'a', skills: null,
+    nowhere: null, device: null, isDown: false, deviceLimit: 16, models: [{ id: 'fast', note: null }], withheld: [], replaces: null, account: 'a', skills: null,
     toolsVersion: '1', actions: [SEND], mainTools: false, outcome: null, message: null, night: null,
     basis: {}, meanwhile: {},
   };
@@ -445,7 +449,7 @@ export class Stage {
   }
 
   /** The device completes a run that it has claimed. */
-  async reports(of: Offered, text: string, { session = 'session', document, usage: used }: Result = {}): Promise<void> {
+  async reports(of: Offered, text: string, { session = 'session', document, usage: used, memoryChanged }: Result = {}): Promise<void> {
     const { attempt, offer: { agentRef } } = of;
     const { agentRef: { profileRevision }, projectionHash } = this.introduction(agentRef.agentId);
     await this.tells(about('task.complete', attempt, {
@@ -456,6 +460,7 @@ export class Stage {
       agentRef,
       usage: used ?? usage({ runtime: 'codex', promptTokens: 5, completionTokens: 2, durationMs: 9 }),
       ...(document === undefined ? {} : { document }),
+      ...(memoryChanged === undefined ? {} : { agentHomeMemoryChange: { outcome: 'reader-attributed', paths: [...memoryChanged] } }),
       ...(this.hasLost ? {} : { agentHomeProjection: { profileRevision, projectionHash } }),
     }));
   }
@@ -505,15 +510,16 @@ export class Stage {
   // --- the owner ---
 
   /** The owner writes to a thread. The message has the id of its turn. */
-  says(text: string, { thread = 'main', images = [], id, by = OWNER }: {
-    readonly thread?: string; readonly images?: readonly InputImageBlobRef[]; readonly id?: string; readonly by?: typeof OWNER;
+  says(text: string, { thread = 'main', images = [], quoted = [], id, by = OWNER }: {
+    readonly thread?: string; readonly images?: readonly InputImageBlobRef[]; readonly quoted?: readonly string[]; readonly id?: string;
+    readonly by?: typeof OWNER;
   } = {}) {
     this.#messages += 1;
     const own = id ?? `m${this.#messages}`;
     return this.turns.say(TENANT, by, {
       thread: threadId(thread),
       new: turnId(own),
-      message: { id: own, text, quoted: [], images, receivedAt: Number(this.now) },
+      message: { id: own, text, quoted, images, receivedAt: Number(this.now) },
       request: { key: own, digest: own },
       coalesce: { windowMs: 10_000, maxMessages: 8, maxBytes: 1024 },
     }, this.now);

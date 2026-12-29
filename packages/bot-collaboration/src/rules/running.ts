@@ -91,7 +91,7 @@ export function takeBack(thread: Thread, sessionLost: boolean, now: number): Thr
   });
   return {
     thread: stopJoiningWhenIdle(unblockNext(next)),
-    rows: isReplaced ? [endOf(running, { kind: 'superseded' }, [], now)] : [],
+    rows: isReplaced ? [endOf(running, { kind: 'superseded' }, [], [], now)] : [],
     effects: released,
   };
 }
@@ -123,7 +123,7 @@ export function endRunning(
   if (!running) return { thread, rows: [], effects: [] };
   const { ending, memoryChanged } = end;
   const { device, setup, turn } = running;
-  const rows = [endOf(running, ending, end.refused, now)];
+  const rows = [endOf(running, ending, end.refused, memoryChanged, now)];
   const idle: Thread = { ...thread, running: null };
   if (running.isDream) {
     return { thread: stopJoiningWhenIdle(unblockNext(idle)), rows, effects: end.session === null ? [] : [release(device, end.session)] };
@@ -201,6 +201,6 @@ function release(device: InstallationId, session: string): Effect {
   return { kind: 'release', device, session };
 }
 
-function endOf({ turn, claimedAt }: Running, ending: Ending, refused: readonly Denied[], at: number): Row {
-  return { kind: 'turn_end', row: { turn, at, ending, claimed: claimedAt !== null, refused } };
+function endOf({ turn, claimedAt }: Running, ending: Ending, refused: readonly Denied[], memoryChanged: readonly string[], at: number): Row {
+  return { kind: 'turn_end', row: { turn, at, ending, claimed: claimedAt !== null, refused, memoryChanged } };
 }

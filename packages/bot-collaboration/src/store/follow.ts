@@ -97,9 +97,10 @@ async function followOnce(step: Followed, listener: Listener, unusable: string |
   }
   if (ofThread) await followTurn(rows, step, listener, ofThread.run, ofThread.work, unusable);
   for (const run of others) await holdSlot(rows, run);
-  if (runs.some(run => conclusionOf(run))) {
-    const homes = others.filter(run => conclusionOf(run)).map(({ submission }) => roomOfHome(submission.installation, submission.agent));
-    await rows.tellWaiting(homes, Number(step.now));
+  const ended = runs.filter(run => conclusionOf(run)).map(run => run.submission);
+  if (ended.length > 0) {
+    const homes = ended.filter(({ home }) => home.access === 'writer').map(({ installation, agent }) => roomOfHome(installation, agent));
+    await rows.tellWaiting([...new Set(homes)], Number(step.now));
   }
   return rows.finish();
 }
@@ -117,8 +118,9 @@ async function followTurn(rows: Rows, step: Followed, listener: Listener, run: R
   const root = await rows.need(ROOTS, running.root);
   const conclusion = conclusionOf(run);
   if (!conclusion) {
-    const decision = decide({ kind: 'claimed', thread, root, run: work.run }, now);
-    if (decision.kind === 'commit') rows.decided(decision, now);
+    const command = { kind: 'claimed', thread, root, run: work.run } as const;
+    const decision = decide(command, now);
+    if (decision.kind === 'commit') rows.decided(decision, command, now);
     return;
   }
   const bot = await rows.need(BOTS, thread.bot);
@@ -161,7 +163,7 @@ const NOTHING_OFFERED: Offered = { providers: [], replaces: null, limits: DEFAUL
 function carriedOut(rows: Rows, command: CommandOf<'end'>, now: number): Decision {
   try {
     const decision = decide(command, now);
-    if (decision.kind === 'commit') rows.decided(decision, now);
+    if (decision.kind === 'commit') rows.decided(decision, command, now);
     return decision;
   } catch (error) {
     const { asks, deeds } = wantedIn(command.report);
@@ -323,7 +325,7 @@ export async function endOfAction(
     throw error;
   }
   if (decision.kind === 'unchanged') return [];
-  rows.decided(decision, Number(now));
+  rows.decided(decision, command, Number(now));
   rows.add(await untoldNews(store, tenant, command, decision.rows));
   return rows.finish().rows;
 }

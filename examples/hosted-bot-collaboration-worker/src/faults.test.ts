@@ -6,18 +6,29 @@
 import { randomUUID } from 'node:crypto';
 import { type AttemptId, tenantId } from '@byok-sdk/kernel';
 import type { TurnId } from '@byok-sdk/bot-collaboration';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mainThread } from './host-scopes';
 import { botOf, configOf, until } from './substrate.test-support';
 import { type Home, RUN, openHome } from './worker.test-support';
 
 describe.skipIf(!RUN)('the faults of the Worker on local workerd', () => {
-  let h: Home;
-  beforeAll(async () => {
+  // A turn that does not end would keep the Bot busy for the next test, so each one has a home of its own. The device has
+  // done one turn, so it knows the Bot.
+  let h!: Home;
+  let close: (() => Promise<void>) | undefined;
+  beforeEach(async () => {
     h = await openHome();
+    close = () => h.close();
     await h.worker.armClock();
+    const turn = await h.input();
+    const task = await runs(turn);
+    await h.device.finish(task, {});
+    await endedOnce(turn, task);
   });
-  afterAll(async () => { await h?.close(); });
+  afterEach(async () => {
+    await close?.();
+    close = undefined;
+  });
 
   async function runs(turn: TurnId): Promise<AttemptId> {
     const task = await h.task(turn);

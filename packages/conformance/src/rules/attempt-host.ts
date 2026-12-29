@@ -5,7 +5,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { InboundRefusalReason } from '@byok-sdk/host';
-import { type AttemptId, attemptId, lane, runId } from '@byok-sdk/kernel';
+import { type AttemptId, agentId, attemptId, lane, runId } from '@byok-sdk/kernel';
 import { type Attempt, outcome } from '@byok-sdk/kernel/attempt';
 import { type Clock, RunRefusedError } from '@byok-sdk/store';
 import { type Envelope, VERSION, createEnvelope } from '@byok-sdk/wire';
@@ -181,7 +181,7 @@ export class AttemptHost {
   #message(envelope: Envelope): Message {
     switch (envelope.type) {
       case 'task.offer':
-        return { type: 'offer', attempt: this.names.id, agent: this.names.agent };
+        return { type: 'offer', attempt: this.names.id, agent: agentId(envelope.payload.agentRef.agentId) };
       case 'task.cancel':
         return { type: 'cancel', attempt: this.names.id, reason: envelope.payload.reason! };
       default:

@@ -58,9 +58,12 @@ export function toScopeConfig(value: unknown): ScopeConfig {
 }
 
 function toBot(value: unknown): ScopeBot {
-  const { id, name, instructions, device = null } = object(value);
+  const { id: given, name, instructions, device = null } = object(value);
   if (typeof instructions !== 'string') throw unfit();
-  return { id: botId(text(id)), name: text(name), instructions, device: device === null ? null : text(device) };
+  const id = botId(text(given));
+  // The id of its main thread is longer, and has a limit too.
+  mainThread(id);
+  return { id, name: text(name), instructions, device: device === null ? null : text(device) };
 }
 
 const unfit = () => new Error('The configuration of the scope does not fit.');

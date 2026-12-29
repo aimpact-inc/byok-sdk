@@ -240,7 +240,10 @@ describe.skipIf(POSTGRES_URL === undefined)('the Host over Postgres', () => {
     expect((await device.offer()).offer.instruction).toContain('The total is 7');
   }, 60_000);
 
-  it('starts a turn that waited for a device as soon as one connects', async () => {
+  it.each([
+    ['as soon as one connects', false],
+    ['at the next alarm when the work after its connection is lost', true],
+  ])('starts a turn that waited for a device %s', async (_, isLost) => {
     const scope = tenantId(`scope-${randomUUID()}`);
     const owner = await substrate.provision(scope, configOf(botOf('main')));
     await deployment.ok('/host/bots', ADMIN_TOKEN, { scope });
@@ -249,7 +252,16 @@ describe.skipIf(POSTGRES_URL === undefined)('the Host over Postgres', () => {
     const { bots } = await deployment.ok<{ bots: readonly unknown[] }>('/host/threads', owner, {});
     expect(bots).toMatchObject([{ main: { status: { kind: 'needs_you', need: { kind: 'blocked', block: { reason: 'Pair a device first.' } } } } }]);
     const device = await PlayedDevice.pair(deployment, scope);
-    await device.connect();
+    if (isLost) deployment.seams = { pass: async (cause, pass) => { if (cause === 'alarm') await pass(); } };
+    try {
+      await device.connect();
+      if (isLost) {
+        expect(await device.offers()).toEqual([]);
+        await deployment.ring();
+      }
+    } finally {
+      deployment.seams = {};
+    }
     await device.offer();
   });
 

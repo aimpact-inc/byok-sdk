@@ -10,7 +10,7 @@ export const opening: Opening = {
   bot: botId('bot'),
   role: 'worker',
   memory: 'read',
-  hasTaskTools: false,
+  hasTaskTools: true,
   target: { lane: 'auto' },
   toolsets: null,
   skills: null,
