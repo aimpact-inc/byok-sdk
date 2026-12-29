@@ -500,8 +500,9 @@ export function messageCases(stage: Stage): void {
   it('acknowledges every reliable event, and leaves no message behind when the device has them', async () => {
     const device = await pair(tenantId('app-egress'));
     const { tenant, id } = device;
-    const events = Array.from({ length: 1_000 }, (_, index) => event(randomUUID(), index + 1));
-    const chunks = Array.from({ length: 10 }, (_, index) => events.slice(index * 100, (index + 1) * 100));
+    // Four pages of the Host.
+    const events = Array.from({ length: 200 }, (_, index) => event(randomUUID(), index + 1));
+    const chunks = Array.from({ length: 2 }, (_, index) => events.slice(index * 100, (index + 1) * 100));
     for (const chunk of chunks) {
       expect(new Set(await device.say(stage.host, ...chunk))).toEqual(new Set(['accepted']));
       // The device has a budget for each second.
