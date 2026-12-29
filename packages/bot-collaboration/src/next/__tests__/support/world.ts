@@ -1,10 +1,11 @@
 /** One thread of a Bot with all rows around it, and the steps that people, devices and the Host can take with it. */
 import { type RunId, installationId, runId } from '@byok-sdk/kernel';
-import { type TurnId, botId, personId, threadId, turnId } from '../../ids.js';
+import { type CardId, type QuestionId, type TurnId, botId, personId, threadId, turnId } from '../../ids.js';
 import {
-  type Bot, type Coalesce, type Command, type CommandOf, DEFAULT_LIMITS, DIRECT_OWNER, type Decision, type Effect, type Message, NOTHING_LIVE,
-  type NewAsk, type Outcome, type Reach, Refused, type ReviewChoice, type Root, type Row, type RowTypes, type RunReport, type Setup, type Slots, type Standing,
-  type Thread, type Turn, type TurnEnd, type Usage, decide, joinableTurn, newSlots, nextTurn, toTitle,
+  type Bot, type Card, type CardEnd, type Coalesce, type Command, type CommandOf, DEFAULT_LIMITS, DIRECT_OWNER, type Decision, type Effect, type Message,
+  NOTHING_LIVE, type NewAsk, type OnCard, type OnQuestion, type Outcome, type Question, type QuestionEnd, type Reach, Refused, type ReviewChoice, type Root,
+  type Row, type RowTypes, type Rule, type RunReport, type Setup, type Slots, type Standing, type Target, type Thread, type Turn, type TurnEnd, type Usage,
+  connectionOf, decide, joinableTurn, newSlots, nextTurn, toTitle, untoldRoots,
 } from '../../rules/index.js';
 
 export const NOW = 1_000_000;
@@ -27,6 +28,12 @@ export interface World {
   readonly devices: readonly [Slots, Slots];
   /** The runs that ever started. */
   readonly runs: number;
+  readonly cards: Readonly<Record<string, Card>>;
+  readonly cardEnds: Readonly<Record<string, CardEnd>>;
+  readonly questions: Readonly<Record<string, Question>>;
+  readonly questionEnds: Readonly<Record<string, QuestionEnd>>;
+  /** One for each account: see {@link ruleFor}. */
+  readonly rules: Readonly<Record<string, Rule>>;
 }
 
 export type Step =
@@ -90,6 +97,11 @@ export function newWorld(kind: 'main' | 'owner' | 'routine' = 'owner'): World {
     workers: newSlots({ kind: 'bot', bot: bot.id }),
     devices: [newSlots({ kind: 'device', device: DEVICES[0] }), newSlots({ kind: 'device', device: DEVICES[1] })],
     runs: 0,
+    cards: {},
+    cardEnds: {},
+    questions: {},
+    questionEnds: {},
+    rules: {},
   };
 }
 
@@ -117,14 +129,28 @@ function withRow(world: World, row: Row): World {
       if (of.kind === 'bot') return { ...world, workers: row.row };
       return { ...world, devices: of.device === DEVICES[0] ? [row.row, world.devices[1]] : [world.devices[0], row.row] };
     }
+    case 'card': return { ...world, cards: { ...world.cards, [row.row.id]: row.row } };
+    case 'card_end': return { ...world, cardEnds: { ...world.cardEnds, [row.row.card]: row.row } };
+    case 'question': return { ...world, questions: { ...world.questions, [row.row.id]: row.row } };
+    case 'question_end': return { ...world, questionEnds: { ...world.questionEnds, [row.row.question]: row.row } };
+    case 'rule': return withRule(world, row.row);
     default: throw new Error(`a row of the kind ${row.kind}`);
   }
+}
+
+export function withRule(world: World, rule: Rule): World {
+  return { ...world, rules: { ...world.rules, [connectionOf(rule.target) ?? '']: rule } };
+}
+
+/** The rule for the account that a card is about. */
+export function ruleFor({ rules }: World, target: Target): Rule | null {
+  return rules[connectionOf(target) ?? ''] ?? null;
 }
 
 /** @throws {Refused} `nothing_to_start` when the step is about the next turn and none waits. */
 export function commandOf(world: World, step: Step, now: number): Command {
   const { bot, thread } = world;
-  const id = turnId(`t${Object.keys(world.turns).length}`);
+  const id = newTurnIn(world);
   switch (step.kind) {
     case 'standing': return { kind: 'set_standing', bot, standing: step.standing };
     case 'withdraw': return { kind: 'withdraw', bot, thread };
@@ -136,15 +162,15 @@ export function commandOf(world: World, step: Step, now: number): Command {
     case 'block': {
       const next = nextTurn(thread);
       if (!next) throw new Refused('nothing_to_start');
-      return { kind: 'block', thread, roots: [], turn: next.turn, reason: 'no model' };
+      return { kind: 'block', thread, roots: rootsOf(world), turn: next.turn, reason: 'no model' };
     }
     case 'declined': return endOf(world, { kind: 'not_started', sessionLost: step.lost });
     case 'succeed': return endOf(world, ended(SUCCEEDED, { session: step.session ? `s${world.runs}` : null }));
     case 'fail': return endOf(world, ended({ kind: 'failed', failure: { kind: 'expired' } }, { session: `s${world.runs}` }));
     case 'stopped': return endOf(world, ended({ kind: 'cancelled' }));
-    case 'cancel': return { kind: 'cancel_turn', thread, roots: [], turn: step.turn, end: world.ends[step.turn] ?? null };
+    case 'cancel': return { kind: 'cancel_turn', thread, roots: rootsOf(world), turn: step.turn, end: world.ends[step.turn] ?? null };
     case 'clear': return { kind: 'clear_context', thread };
-    case 'close': return { kind: 'close_thread', thread, roots: [], routine: null };
+    case 'close': return { kind: 'close_thread', thread, roots: rootsOf(world), routine: null };
     case 'close_idle': return { kind: 'close_idle_thread', thread, live: NOTHING_LIVE };
     case 'reopen': return { kind: 'reopen_thread', thread };
     case 'view': return { kind: 'view_thread', thread, result: step.turn };
@@ -203,10 +229,19 @@ export function endOf(world: World, report: RunReport): CommandOf<'end'> {
     run,
     turn: found(turns, turn),
     owner: OWNER,
-    rules: [],
+    rules: Object.values(world.rules),
     reach: NO_REACH,
     report,
   };
+}
+
+/** Something happens to a card. The turn `new` tells the Bot. */
+export function onCard(world: World, card: CardId, step: OnCard): CommandOf<'card'> {
+  return { kind: 'card', bot: world.bot, thread: world.thread, card: found(world.cards, card), new: newTurnIn(world), step };
+}
+
+export function onQuestion(world: World, question: QuestionId, step: OnQuestion): CommandOf<'question'> {
+  return { kind: 'question', bot: world.bot, thread: world.thread, question: found(world.questions, question), new: newTurnIn(world), step };
 }
 
 /** What a turn leaves that asks this. */
@@ -218,6 +253,15 @@ export function ended(
   outcome: Outcome, rest: { readonly session?: string | null; readonly used?: Usage | null; readonly memoryChanged?: readonly string[] } = {},
 ): RunReport {
   return { kind: 'ended', outcome, session: null, used: null, memoryChanged: [], ...rest };
+}
+
+function newTurnIn({ turns }: World): TurnId {
+  return turnId(`t${Object.keys(turns).length}`);
+}
+
+/** Of the results that the main thread has not heard of. */
+function rootsOf({ thread, roots }: World): readonly Root[] {
+  return untoldRoots(thread).map(id => found(roots, id));
 }
 
 function runningIn({ thread }: World): { readonly run: RunId; readonly turn: TurnId; readonly root: TurnId; readonly device: string } {

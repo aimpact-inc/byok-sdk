@@ -1,6 +1,8 @@
 /** Goes through all states that some steps can reach, in every order of the steps. */
 import assert from 'node:assert/strict';
 import { canonical } from '@byok-sdk/kernel';
+import type { Command, Decision, Refused } from '../../rules/index.js';
+import { ask } from './asked.js';
 
 /**
  * Visits each state once, and returns how many there are. `after` checks a state and gives those that one step from it
@@ -35,6 +37,18 @@ export function numberOf(row: object): number {
   numbers.set(text, number);
   known.set(row, number);
   return number;
+}
+
+/** The answer of the rules, which cannot change the command. */
+export function answerTo(command: Command, now: number): Decision | Refused {
+  const { stackTraceLimit } = Error;
+  // Most steps are refused, and to write down where costs more time than all rules.
+  Error.stackTraceLimit = 0;
+  try {
+    return freeze(ask(freeze(command), now));
+  } finally {
+    Error.stackTraceLimit = stackTraceLimit;
+  }
 }
 
 /** The value, which nobody can change any more. */
