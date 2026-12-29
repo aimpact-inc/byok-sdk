@@ -1,6 +1,6 @@
 /** Questions of a Bot to the owner. */
 import type { PersonId, QuestionId } from '../ids.js';
-import { type About, checkOwner, checkThread, followUp } from './ask.js';
+import { type About, checkOwner, checkThread, defaultOf, followUp } from './ask.js';
 import { type Bot, checkTakesWork, hasStoppedSince } from './bot.js';
 import { newRoot } from './budget.js';
 import { type Decision, Refused, type Row, UnfitError, commit, unchanged } from './decision.js';
@@ -96,11 +96,6 @@ export function toAnswers(answers: Answers): Answers {
     if (!ids.has(option) || !isInTime) throw new UnfitError('default is not valid');
   }
   return answers;
-}
-
-/** What holds when the owner does not answer in time. */
-export function defaultOf(question: Question): DefaultAnswer | null {
-  return question.answers.kind === 'choice' ? question.answers.default : null;
 }
 
 /** Answers the command `question`. */

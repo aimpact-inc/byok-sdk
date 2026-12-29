@@ -2,17 +2,15 @@
 import type { CardId, PersonId, QuestionId, ThreadId, TurnId } from '../ids.js';
 import { type Bot, hasStoppedSince } from './bot.js';
 import type { Root } from './budget.js';
-import { type Card, type Proposal, type Step, newStep } from './card.js';
+import type { Card, Proposal } from './card.js';
 import { Refused, type Row } from './decision.js';
 import type { Deed, Reach } from './deed.js';
 import type { Audience } from './messaging.js';
-import { type Answers, type Question, defaultOf } from './question.js';
+import type { Answers, DefaultAnswer, Question } from './question.js';
 import { type Rule, ruleCovers } from './rule.js';
+import { type Step, newStep } from './step.js';
 import { type Thread, addTurn, canAsk, isMain, isOpen, withAsk } from './thread.js';
 import { type Authority, type Source, type Turn, isDream } from './turn.js';
-
-/** Questions and cards of one thread that can be open at the same time. It bounds the thread row. */
-export const ASKS_MAX = 16;
 
 /**
  * Something that the owner has not answered, or an action that has not ended. The thread row holds where it
@@ -132,6 +130,11 @@ export interface Asking {
 /** The owner has to say something. */
 export function isPending(ask: Ask): boolean {
   return ask.kind === 'question' || ask.step.kind === 'pending';
+}
+
+/** What holds when the owner does not answer in time. */
+export function defaultOf(question: Question): DefaultAnswer | null {
+  return question.answers.kind === 'choice' ? question.answers.default : null;
 }
 
 /** @throws {Refused} `wrong_row` when another thread asked. */

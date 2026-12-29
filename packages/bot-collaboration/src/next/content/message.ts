@@ -2,9 +2,10 @@
 import type { RoutineScheduleFields } from '@byok-sdk/wire';
 import type { ThreadId } from '../ids.js';
 import type { Mode } from '../rules/bot.js';
-import type { ActionOutcome, Card, CardEnd, Step } from '../rules/card.js';
+import type { ActionOutcome, Card, CardEnd } from '../rules/card.js';
 import type { Question, QuestionEnd } from '../rules/question.js';
 import type { Lifecycle, Prompt } from '../rules/routine.js';
+import type { Step } from '../rules/step.js';
 import type { Authority, Message, Turn } from '../rules/turn.js';
 import { byteLength, cut, data } from './text.js';
 

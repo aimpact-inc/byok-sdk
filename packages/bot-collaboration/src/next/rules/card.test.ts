@@ -2,11 +2,12 @@ import { expect, it } from 'vitest';
 import { botId, cardId, claimId, personId, questionId, threadId, turnId } from '../ids.js';
 import type { Bot } from './bot.js';
 import {
-  APPROVAL_MS, type Approval, CARD_MS, type Card, type CardEnding, ERROR_MAX_CHARS, type OnCard, type Step, decideCard,
+  type Card, type CardEnding, ERROR_MAX_CHARS, type OnCard, decideCard,
 } from './card.js';
 import type { Decision, Effect } from './decision.js';
 import { DIRECT_OWNER } from './messaging.js';
 import type { Rule } from './rule.js';
+import { APPROVAL_MS, type Approval, CARD_MS, type Step } from './step.js';
 import { cardDueAt, newThread, questionDueAt, toTitle, withAsk } from './thread.js';
 
 const NOW = 1_000;
