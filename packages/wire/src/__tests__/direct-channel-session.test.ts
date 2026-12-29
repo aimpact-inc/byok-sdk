@@ -107,6 +107,27 @@ describe('direct-channel sessions and negative controls', () => {
     expect(late.client.state).toBe('closed');
   });
 
+  it('never activates a session that gets two confirms at the same time', async () => {
+    const { host, clientConfirm } = await setupAwaitingConfirm();
+    const confirms = await Promise.allSettled([host.receiveConfirm(clientConfirm), host.receiveConfirm(clientConfirm)]);
+    for (const confirm of confirms) expect(confirm).toMatchObject({ status: 'rejected', reason: { reason: 'handshake_rejected' } });
+    await expectDirectChannelError('activate after two confirms', () => host.activate({ status: 'registered' }), 'handshake_rejected');
+    expect(host.isActive).toBe(false);
+  });
+
+  it('activates only for a registered session, and closes for every other result', async () => {
+    for (const result of [
+      { status: 'refused' }, { status: 'registering' }, { status: 'revoked', revokedAtMs: -1 }, {}, null, undefined,
+      Promise.resolve({ status: 'refused' }), Promise.resolve({ status: 'registered' }),
+    ]) {
+      const { host, clientConfirm } = await setupAwaitingConfirm();
+      await host.receiveConfirm(clientConfirm);
+      await expectDirectChannelError('not registered', () => host.activate(result as dc.FenceResult), 'handshake_rejected');
+      expect(host.isActive).toBe(false);
+      await expectDirectChannelError('stays closed', () => host.activate({ status: 'registered' }), 'handshake_rejected');
+    }
+  });
+
   it('keeps a Host session closed when it closes during the phone lookup', async () => {
     const { hostKeys, phoneKeys, pairedHost } = await setupActivePair();
     const host = new dc.HostSession(hostKeys, 1000);
