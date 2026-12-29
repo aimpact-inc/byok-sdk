@@ -17,7 +17,7 @@ import type { ToolAuthorizationRules } from '../../../runtime/src/tool-authoriza
 import { readToolAuthorizationGateEnv, requestToolAuthorization, startToolAuthorizationIpc, TOOL_AUTHORIZATION_GATE_ENV } from '../tool-authorization-ipc';
 import { createPiToolAuthorizationHook } from '../adapters/pi/tool-authorization-hook';
 import { createPiUnattendedGate } from '../adapters/pi/unattended-gate';
-import { folderEntries, folderListing } from '@byok-sdk/platform';
+import { folderEntries, folderListing } from '@byok-sdk/platform/internal';
 import { classifyToolCall } from '@byok-sdk/runtime';
 import { bindFileScopeGate } from '../file-scope-gate-binding';
 import { resolveFileScopeGrant, type FileScopeGrant } from '../file-scope-guard';

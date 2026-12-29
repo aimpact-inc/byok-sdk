@@ -23,7 +23,7 @@ import {
 } from '../server';
 import { resolveHostMcpTaskContext } from '../task-assertion';
 import { isSqliteAvailable } from '@byok-sdk/store/sqlite';
-import { ProcessLocalDeviceAssertionReplayAuthority } from '@byok-sdk/store';
+import { ProcessLocalDeviceAssertionReplayAuthority } from '@byok-sdk/store/internal';
 import {
   connectFakeDaemonLongPoll,
   generateFakeDeviceIdentity,

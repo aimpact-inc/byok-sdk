@@ -18,7 +18,7 @@ import {
   randomNonceHex,
   timingSafeEqualHex,
 } from './control-protocol.js';
-import { sameContent } from '@byok-sdk/platform';
+import { sameContent } from '@byok-sdk/platform/internal';
 import { RUNTIME_READ_TIMEOUT_MS } from '@byok-sdk/runtime';
 import type { RuntimeAccountUsage, RuntimeModelCatalog } from '@byok-sdk/runtime';
 

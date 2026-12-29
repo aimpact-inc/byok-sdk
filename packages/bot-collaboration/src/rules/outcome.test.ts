@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { botTurnOutcomeFragments as f, composeBotTurnOutcomeSchema } from '@byok-sdk/wire';
+import { botTurnOutcomeFragments as f, composeBotTurnOutcomeSchema } from '@byok-sdk/wire/internal';
 import { hash } from '@byok-sdk/kernel';
 import { addTurn, type Turn } from './turn';
 import { DEFAULT_ROOT_BUDGET, DEFAULT_ROOT_MAX_DURATION_MS, releaseRootBudget, reserveRootBudget, ROOT_CONTINUATION_LIMIT, rootBudgetExhausted, rootBudgetPolicy, rootBudgetSpent, settleRootBudget, THREAD_CONTINUATION_LIMIT } from './budget';

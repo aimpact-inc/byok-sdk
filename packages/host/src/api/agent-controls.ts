@@ -2,13 +2,13 @@ import type { ByokCloud, ByokCloudOptions, EnqueuedAgentControl } from '../cloud
 import { requiredReceiverCapabilities } from '@byok-sdk/wire';
 import type { ControlPlanePrincipal, TenantId } from '@byok-sdk/kernel';
 import {
-  AgentContentReadPayloadSchema,
   AgentHomeProjectionPayloadSchema,
   AgentInputPreparationPayloadSchema,
   type AgentRef,
   type Envelope,
   createEnvelope,
 } from '@byok-sdk/wire';
+import { AgentContentReadPayloadSchema } from '@byok-sdk/wire/internal';
 import { ByokCloudError } from '@byok-sdk/store';
 import { agentHomeProjectionRequestKey, sameAgentHomeProjectionRequest } from '../agent-home-projections.js';
 import { inputPreparationRequestKey, sameInputPreparationRequest } from '../input-preparations.js';

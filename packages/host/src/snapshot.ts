@@ -7,7 +7,8 @@ import type {
 import type { TaskOfferReadback } from './cloud.js';
 import type { TerminalResult } from './terminal-result.js';
 import type { TaskState } from '@byok-sdk/kernel';
-import { CAPABILITY_FLAGS, type CapabilityFlag } from '@byok-sdk/wire';
+import { type CapabilityFlag } from '@byok-sdk/wire';
+import { CAPABILITY_FLAGS } from '@byok-sdk/wire/internal';
 import type { TenantReadinessPresence } from '@byok-sdk/store';
 import type { MachineInfo, TaskResult, TaskSnapshot } from './types.js';
 

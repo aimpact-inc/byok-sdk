@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { atomicWriteFile } from '@byok-sdk/platform';
+import { atomicWriteFile } from '@byok-sdk/platform/internal';
 
 /** Who an account signed in as, read from the runtime's own files (ADR-066 D1). Private to the device and its Host. */
 export interface RuntimeAccountIdentity {

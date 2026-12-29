@@ -1,4 +1,5 @@
-import { checkRoutineSchedule, targetsPi } from '@byok-sdk/wire';
+import { checkRoutineSchedule } from '@byok-sdk/wire';
+import { targetsPi } from '@byok-sdk/wire/internal';
 import { buildDreamInstruction } from './dream-wire.js';
 import { buildHandoffPack } from './handoff-pack.js';
 import {

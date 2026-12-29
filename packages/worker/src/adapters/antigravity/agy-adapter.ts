@@ -45,7 +45,7 @@ import {
 } from '@byok-sdk/runtime';
 import { AcpBaseSession, startSessionWithCleanup, verifyAdapterDetection } from '../acp-dialect.js';
 import { objectRecord, toOarMcpServers } from '../shared-rules.js';
-import { comparablePath } from '@byok-sdk/platform';
+import { comparablePath } from '@byok-sdk/platform/internal';
 import { agentPersona } from '../agent-persona.js';
 import { agyEndpointOf } from './agy-endpoint.js';
 import { startAgyGeminiProxy, type AgyGeminiProxy } from './agy-gemini-proxy.js';

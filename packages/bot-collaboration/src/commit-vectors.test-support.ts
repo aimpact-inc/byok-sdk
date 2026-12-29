@@ -9,7 +9,7 @@ import type { Command } from './rules/commands.js';
 import { CARD_CANCELLED_BEFORE_START, CONNECTOR_OUTCOME_UNKNOWN, type CardSettle, type CardSettleResult } from './rules/cards.js';
 import type { CardStart } from './commit.js';
 import { TeamModeError, type TeamSnapshotBot } from './rules/team.js';
-import { CONTRACT } from '@byok-sdk/wire';
+import { CONTRACT } from '@byok-sdk/wire/internal';
 import { OFFER_WAIT_MS, syncTurn, type SyncFacts, type SyncOptions, type SyncStep } from './rules/sync.js';
 import { addTurn, type Conclusion, type Json } from './rules/turn.js';
 import { wouldDoRows } from './rules/autonomy.js';

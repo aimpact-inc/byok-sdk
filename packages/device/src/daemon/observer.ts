@@ -1,13 +1,8 @@
 import type { RetentionClassId, RetentionTrigger, SweepReport } from './retention/registry.js';
 import type { ToolAuthorizationDecision, ToolFileAccess, ToolReminder } from '@byok-sdk/runtime';
 import { TASK_TRANSITIONS, type TaskState } from '@byok-sdk/kernel';
-import {
-  type AgentEvent,
-  type BlobRef,
-  type Envelope,
-  type OfferAdmissionTimings,
-  partitionAgentEvents,
-} from '@byok-sdk/wire';
+import { type AgentEvent, type BlobRef, type Envelope, type OfferAdmissionTimings } from '@byok-sdk/wire';
+import { partitionAgentEvents } from '@byok-sdk/wire/internal';
 import type { DaemonLifecycle } from './daemon-lifecycle.js';
 import type { ExecutionRecord } from './execution-record.js';
 import type { RuntimeObservation } from '@byok-sdk/runtime';

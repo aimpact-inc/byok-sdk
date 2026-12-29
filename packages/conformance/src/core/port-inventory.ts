@@ -15,7 +15,7 @@
  * grows by contract, not by whichever composition needed something.
  */
 import { describe, expect, it } from 'vitest';
-import { CORE_PORT_METHODS, CORE_STORE_NAMES } from '@byok-sdk/store';
+import { CORE_PORT_METHODS, CORE_STORE_NAMES } from '@byok-sdk/store/internal';
 import { withComposition, type CoreCompositionFactory } from './harness';
 
 function methodNames(store: object): string[] {

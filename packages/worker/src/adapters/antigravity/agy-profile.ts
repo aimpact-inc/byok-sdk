@@ -1,8 +1,8 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { ensureDirectoryNoSymlink } from '@byok-sdk/platform';
+import { ensureDirectoryNoSymlink } from '@byok-sdk/platform/internal';
 import { AGY_COORDINATOR_STORE } from '../../util/agy-session-retention.js';
-import { atomicWriteFile } from '@byok-sdk/platform';
+import { atomicWriteFile } from '@byok-sdk/platform/internal';
 import { isCursorAuthEnvironmentName, withoutProviderCredentials } from '../provider-credential-environment.js';
 import type { AgyGeminiProxy } from './agy-gemini-proxy.js';
 

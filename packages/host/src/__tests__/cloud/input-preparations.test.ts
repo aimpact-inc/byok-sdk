@@ -1,12 +1,14 @@
 import {
   AGENT_INPUT_PREPARATION_CAPABILITY,
   type AgentRef,
-  type InputPreparationReceiptSummary,
   type InputPreparationRejectionReason,
-  byokInputPreparationCompletionPath,
-  byokInputPreparationStatusPath,
   decodeEnvelope,
 } from '@byok-sdk/wire';
+import {
+  type InputPreparationReceiptSummary,
+  byokInputPreparationCompletionPath,
+  byokInputPreparationStatusPath,
+} from '@byok-sdk/wire/internal';
 import type { InputPreparationSelection } from '../../../../wire/src/input-preparation.js';
 import { describe, expect, it } from 'vitest';
 import { inputPreparationCompletionKey, inputPreparationRequestKey } from '../../input-preparations';

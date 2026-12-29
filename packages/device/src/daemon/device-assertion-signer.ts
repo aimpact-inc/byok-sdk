@@ -3,16 +3,15 @@ import {
   DEVICE_ASSERTION_MAX_TTL_MS,
   DEVICE_ASSERTION_SCHEMA_ID,
   type DeviceAssertionClaims,
-  DeviceAssertionClaimsSchema,
   type DeviceAssertionEnvelopeV1,
   TASK_ASSERTION_SCHEMA_ID,
   type TaskAssertionAgentRef,
   type TaskAssertionClaims,
-  TaskAssertionClaimsSchema,
   type TaskAssertionEnvelopeV1,
   deviceAssertionSigningInput,
   taskAssertionSigningInput,
 } from '@byok-sdk/wire';
+import { DeviceAssertionClaimsSchema, TaskAssertionClaimsSchema } from '@byok-sdk/wire/internal';
 import { signEd25519 } from '@byok-sdk/wire/crypto';
 import { importPrivateKeyPem } from './device-keys.js';
 import type { DeviceRecord } from './store.js';

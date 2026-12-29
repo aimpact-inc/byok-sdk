@@ -9,10 +9,10 @@ import { INPUT_PREPARATION_PREPARE_METHOD, parseInputPreparationRequestParams, I
 import { McpToolsetRevisionConflictError } from '../toolset-registry.js';
 import { SkillRegistryError, SkillRevisionConflictError } from '../skill-registry.js';
 import { ApprovalNotFoundError, ApprovalRequiresHostError } from '../approvals.js';
-import { DEVICE_ASSERTION_AUDIENCE_MAX_BYTES } from '@byok-sdk/wire';
+import { DEVICE_ASSERTION_AUDIENCE_MAX_BYTES } from '@byok-sdk/wire/internal';
 import { mintDeviceAssertion, mintTaskAssertion } from '../device-assertion-signer.js';
 import { toHttpBase } from '../url.js';
-import { TASK_CONTEXT_CAPABILITY } from '@byok-sdk/wire';
+import { TASK_CONTEXT_CAPABILITY } from '@byok-sdk/wire/internal';
 import type { DaemonScope } from './scope.js';
 import { RUNTIMES_ENVIRONMENT_METHOD, type ControlRuntimeEnvironment, type ControlRuntimesEnvironmentResult } from '../control-protocol.js';
 import { RUNTIMES_MODELS_METHOD, RUNTIMES_USAGE_METHOD, parseRuntimeReadParams } from '../control-protocol.js';

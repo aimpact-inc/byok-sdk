@@ -1,4 +1,5 @@
-import { decodeEnvelope, encodeEnvelope, EnvelopeSchema, isServerToDaemonType } from '@byok-sdk/wire';
+import { decodeEnvelope, encodeEnvelope } from '@byok-sdk/wire';
+import { EnvelopeSchema, isServerToDaemonType } from '@byok-sdk/wire/internal';
 
 /**
  * Moves a stored server-to-daemon envelope to `seq` and returns its canonical

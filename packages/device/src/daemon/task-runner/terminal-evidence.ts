@@ -4,13 +4,13 @@ import path from 'node:path';
 import {
   type ClaimedExecutor,
   MOST_RESIDENT_BYTES,
-  TERMINAL_INFERENCE_USAGE_MAX_DURATION_MS,
   type TerminalAgentHomeMemoryChange,
   type TerminalAgentHomeProjection,
   type TerminalInferenceUsage,
   type TerminalPreparedObservation,
   type TerminalResidentMemoryOverLimit,
 } from '@byok-sdk/wire';
+import { TERMINAL_INFERENCE_USAGE_MAX_DURATION_MS } from '@byok-sdk/wire/internal';
 import type { AgentRef } from '../../agent-home.js';
 import { compareAgentHomeMemory, digestAgentHomeMemory } from '../../agent-home-readers.js';
 import type { AgentTerminalCause } from '../agent-session-handoff-store.js';

@@ -1,5 +1,6 @@
 import type { ControlPlanePrincipal, TenantId, Verdict } from '@byok-sdk/kernel';
-import { createEnvelope, decodeEnvelope, encodeEnvelope, uuidFromSha256 } from '@byok-sdk/wire';
+import { createEnvelope, decodeEnvelope, encodeEnvelope } from '@byok-sdk/wire';
+import { uuidFromSha256 } from '@byok-sdk/wire/internal';
 import type { ByokCloud, ByokCloudOptions, EnqueuedAgentControl, RejectTaskOptions } from '../cloud.js';
 import { ByokCloudError } from '@byok-sdk/store';
 import { type PendingApproval, StaleApprovalError } from '@byok-sdk/store';

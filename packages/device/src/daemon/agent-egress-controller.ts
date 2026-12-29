@@ -1,10 +1,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import {
-  AgentEgressReliablePayloadSchema,
-  type AgentEvent,
-  HARNESS_TODO_TOOLS,
-} from '@byok-sdk/wire';
+import { type AgentEvent, HARNESS_TODO_TOOLS } from '@byok-sdk/wire';
+import { AgentEgressReliablePayloadSchema } from '@byok-sdk/wire/internal';
 import type { AgentRef } from '../agent-home.js';
 import { sameAgentRef } from './agent-ref-equality.js';
 import {

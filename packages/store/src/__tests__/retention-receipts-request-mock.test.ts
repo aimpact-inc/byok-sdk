@@ -2,7 +2,7 @@ import type { BodyInit } from 'undici';
 import { vi } from 'vitest';
 const { requestPrefix } = vi.hoisted(() => ({ requestPrefix: 'test-request:' }));
 // Conformance reads the public entry while the Postgres driver imports its source directly.
-vi.mock('@byok-sdk/store', async original => ({ ...await original<typeof import('@byok-sdk/store')>(), REQUEST_RECEIPT_PREFIXES: Object.freeze([requestPrefix]) }));
+vi.mock('@byok-sdk/store/internal', async original => ({ ...await original<typeof import('@byok-sdk/store/internal')>(), REQUEST_RECEIPT_PREFIXES: Object.freeze([requestPrefix]) }));
 vi.mock('../receipt-retention.js', async original => ({ ...await original<typeof import('../receipt-retention.js')>(), REQUEST_RECEIPT_PREFIXES: Object.freeze([requestPrefix]) }));
 import { createMutableClock } from '../clock.js';
 import { conformanceMailbox, runCloudRetentionConformance, type CloudCompositionFactory } from '@byok-sdk/conformance';

@@ -7,7 +7,7 @@ import * as gates from '../../../platform/src/util/path-mutation-gate';
 import * as pi from '../../../platform/src/platform/pi-session-retention';
 import { resolveStorageConfig } from '../daemon/retention/config';
 import { createRetentionRegistry } from '../daemon/retention/producers';
-import { ScratchRoot } from '@byok-sdk/platform';
+import { ScratchRoot } from '@byok-sdk/platform/internal';
 import { testScratchRoot } from '../../../platform/src/__tests__/fixtures/execution-scratch';
 
 afterEach(() => vi.restoreAllMocks());

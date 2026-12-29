@@ -4,7 +4,7 @@ import {
   DEFAULT_BOARD_CHANNEL_MAX_BYTES,
   DEFAULT_BOARD_TITLE_MAX_BYTES,
   assertBoardLabels,
-} from '@byok-sdk/store';
+} from '@byok-sdk/store/internal';
 import { type CloudRootStores, tenantStoresFor } from '@byok-sdk/store';
 import { parseCanonicalTerminalReceipt } from '../terminal-result.js';
 

@@ -1,9 +1,9 @@
+import { MOST_RESIDENT_BYTES } from '@byok-sdk/wire';
 import {
   AGENT_MEMORY_MAX_FILE_BYTES,
   AGENT_MEMORY_MAX_SNAPSHOT_BYTES,
   AGENT_MEMORY_MAX_SNAPSHOT_FILES,
-  MOST_RESIDENT_BYTES,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 
 /**
  * Every guidance that reads memory carries this line. Memory can hold text from

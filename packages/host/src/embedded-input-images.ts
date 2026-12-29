@@ -2,7 +2,8 @@ import type { EmbeddedBlobAccess } from '@byok-sdk/store';
 import { ByokCloudError } from '@byok-sdk/store';
 import { INPUT_IMAGE_REF_ERROR } from './input-image-ref-error.js';
 import { ByokCoreError, type TenantId, isCoreError } from '@byok-sdk/kernel';
-import { type InputImageBlobRef, InputImageBlobRefSchema, MOST_IMAGE_BYTES } from '@byok-sdk/wire';
+import { type InputImageBlobRef } from '@byok-sdk/wire';
+import { InputImageBlobRefSchema, MOST_IMAGE_BYTES } from '@byok-sdk/wire/internal';
 import type { FacadeStoreComposition } from '@byok-sdk/store/sqlite';
 import type { UploadInputImage } from './types.js';
 

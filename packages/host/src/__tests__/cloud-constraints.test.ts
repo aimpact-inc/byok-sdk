@@ -19,7 +19,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { tenantStoresFor } from '@byok-sdk/store';
 import { CLOUD_STORE_NAMES } from '../../../store/src/stores/ports.js';
-import { NONCE_SIGNING_DOMAIN } from '@byok-sdk/wire';
+import { NONCE_SIGNING_DOMAIN } from '@byok-sdk/wire/internal';
 import type {
   AgentEgressReliablePayload,
   AgentRef,
@@ -135,8 +135,10 @@ describe('dependency boundaries', () => {
       '@byok-sdk/kernel/internal',
       '@byok-sdk/kernel/run',
       '@byok-sdk/store',
+      '@byok-sdk/store/internal',
       '@byok-sdk/store/sqlite',
       '@byok-sdk/wire',
+      '@byok-sdk/wire/internal',
       '@byok-sdk/wire/crypto',
       '@byok-sdk/wire/constants',
       '@byok-sdk/wire/sealed-payload',

@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { atomicWriteFile } from '@byok-sdk/platform';
+import { atomicWriteFile } from '@byok-sdk/platform/internal';
 import { formatToml, parseToml, TomlSyntaxError, type TomlTable, type TomlValue } from './toml.js';
 
 /**

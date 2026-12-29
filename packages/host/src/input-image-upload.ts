@@ -1,4 +1,4 @@
-import { BLOB_URL_TTL_MS } from '@byok-sdk/store';
+import { BLOB_URL_TTL_MS } from '@byok-sdk/store/internal';
 import {
   ByokCoreError,
   type ContentHash,

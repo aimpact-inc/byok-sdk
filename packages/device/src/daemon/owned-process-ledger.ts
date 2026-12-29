@@ -5,9 +5,9 @@ import {
   type OwnedProcessGroupLedger,
   type OwnedProcessGroupReap,
   type OwnedProcessGroupRecord,
-  reapOwnedProcessGroups,
 } from '@byok-sdk/platform';
-import { atomicWriteFile } from '@byok-sdk/platform';
+import { reapOwnedProcessGroups } from '@byok-sdk/platform/internal';
+import { atomicWriteFile } from '@byok-sdk/platform/internal';
 import { ensureSecureDir } from '@byok-sdk/platform';
 
 /**

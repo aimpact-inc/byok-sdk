@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { type TerminalAgentHomeMemoryChange } from '@byok-sdk/wire';
 import {
   AGENT_HOME_MEMORY_DIGEST_MAX_BYTES,
   AGENT_HOME_MEMORY_DIGEST_MAX_FILES,
   AGENT_HOME_MEMORY_PATH_MAX_LENGTH,
-  type TerminalAgentHomeMemoryChange,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import { DIGEST_OPEN_FLAGS } from './resident-memory.js';
 
 /**

@@ -3,7 +3,8 @@ import { type Service, createService } from '@byok-sdk/platform';
 import { createDaemon } from '../lifecycle/create-daemon.js';
 import { argValue, ConfigError, hasFlag, loadConfig, positionalArgs, resolveStoreDir } from './config.js';
 import { formatHaltRemedy } from '../diagnostics/format.js';
-import { SERVICE_FLAG, applyLoginShellEnvironment } from '@byok-sdk/platform';
+import { applyLoginShellEnvironment } from '@byok-sdk/platform';
+import { SERVICE_FLAG } from '@byok-sdk/platform/internal';
 import { runApprovalsCommand } from './commands/approvals.js';
 import { runApproveCommand, runRejectCommand } from './commands/approve-reject.js';
 import { readPairInput, runPairCommand } from './commands/pair.js';
@@ -21,7 +22,7 @@ import {
 } from './commands/service.js';
 import { formatStartErrorReason, runStartCommand, type StartOutcome } from './commands/start.js';
 import { daemonExitCode, EXIT_FAILURE } from '../lifecycle/exit-codes.js';
-import { boundServiceRedirectLogs, routeProcessOutputToDaemonLog } from '@byok-sdk/platform';
+import { boundServiceRedirectLogs, routeProcessOutputToDaemonLog } from '@byok-sdk/platform/internal';
 import { serviceLogDir } from '@byok-sdk/device';
 import { runStatusCommand } from './commands/status.js';
 import { runSupportBundleCommand } from './commands/support-bundle.js';

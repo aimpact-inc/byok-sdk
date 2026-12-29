@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { resolveExistingAncestor } from '@byok-sdk/platform';
+import { resolveExistingAncestor } from '@byok-sdk/platform/internal';
 
 /**
  * The store path rules of a service installation (#2011, #2102, #2106), in

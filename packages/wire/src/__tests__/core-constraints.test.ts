@@ -19,7 +19,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as publicApi from '../index';
 import { CONTENT_HASH_PATTERN } from '../../../kernel/src/digest.js';
-import { CORE_PORT_METHODS } from '@byok-sdk/store';
+import { CORE_PORT_METHODS } from '@byok-sdk/store/internal';
 import type { CoreStoreName } from '../../../store/src/stores.js';
 import { isCanonicalTimestamp } from '../../../kernel/src/time.js';
 import { WIRE_CONTENT_HASH_PATTERN, isWireCanonicalTimestamp } from '../wire-scalars';

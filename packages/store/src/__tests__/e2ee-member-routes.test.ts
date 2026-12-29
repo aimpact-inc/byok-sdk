@@ -11,22 +11,12 @@ import {
 import { capabilityDeclarationForPorts } from '../../../host/src/capabilities.js';
 import { TRUTH_REQUEST_ID_MAX_LENGTH } from '../truth/contract.js';
 import type { TenantId } from '@byok-sdk/kernel';
-import {
-  DEVICE_PROOF_SCHEMA_ID,
-  type DeviceProofProtectedClaims,
-  type JsonValue,
-  deviceProofSigningInput,
-} from '@byok-sdk/wire';
+import { type DeviceProofProtectedClaims, type JsonValue } from '@byok-sdk/wire';
+import { DEVICE_PROOF_SCHEMA_ID, deviceProofSigningInput } from '@byok-sdk/wire/internal';
 import { createMutableClock } from '../clock.js';
 import { generateScopeKey } from '@byok-sdk/wire/sealed-payload';
-import {
-  APPEND_OPERATION,
-  PUT_OPERATION,
-  type PairResponse,
-  REGISTER_OPERATION,
-  SEALED_CONTENT_CAPABILITY,
-  decodeEnvelope,
-} from '@byok-sdk/wire';
+import { APPEND_OPERATION, PUT_OPERATION, type PairResponse, REGISTER_OPERATION, decodeEnvelope } from '@byok-sdk/wire';
+import { SEALED_CONTENT_CAPABILITY } from '@byok-sdk/wire/internal';
 import { describe, expect, it } from 'vitest';
 import { SKIP_DATAPLANE } from './support/dataplane';
 import { TENANT_A, TENANT_B, createE2eeComposition } from './support/e2ee-cloud';

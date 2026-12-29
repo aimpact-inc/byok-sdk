@@ -12,7 +12,8 @@ import {
 } from '@byok-sdk/device';
 import type { DeviceCredentialBackend } from '@byok-sdk/platform';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
-import { type AgentRef, harnessSupportsTarget } from '@byok-sdk/wire';
+import { type AgentRef } from '@byok-sdk/wire';
+import { harnessSupportsTarget } from '@byok-sdk/wire/internal';
 import type { CreateByokServerOptions } from '@byok-sdk/host';
 import {
   type ByokServer,

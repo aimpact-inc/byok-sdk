@@ -1,7 +1,8 @@
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DirectoryNoSymlinkError, ensureDirectoryNoSymlink } from '@byok-sdk/platform';
+import { DirectoryNoSymlinkError } from '@byok-sdk/platform';
+import { ensureDirectoryNoSymlink } from '@byok-sdk/platform/internal';
 import { RuntimeExecutionFailure } from '@byok-sdk/runtime';
 import { AGENT_USER_CONTEXT_WINDOWS_REMEDY } from '@byok-sdk/runtime';
 

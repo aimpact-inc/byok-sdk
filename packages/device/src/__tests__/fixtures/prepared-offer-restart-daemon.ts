@@ -1,4 +1,4 @@
-import { ScratchRoot } from '@byok-sdk/platform';
+import { ScratchRoot } from '@byok-sdk/platform/internal';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../daemon/agent-egress-policy';
 import { promises as fs } from 'node:fs';
 import { createInterface } from 'node:readline';

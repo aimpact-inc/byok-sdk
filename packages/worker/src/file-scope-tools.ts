@@ -17,7 +17,7 @@ import {
   isScopedFileToolName,
 } from '@byok-sdk/runtime';
 import type { ToolFileAccess } from '@byok-sdk/runtime';
-import { folderEntries, folderListing } from '@byok-sdk/platform';
+import { folderEntries, folderListing } from '@byok-sdk/platform/internal';
 
 export {
   SCOPED_FILE_TOOL_NAMES,

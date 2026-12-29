@@ -43,7 +43,8 @@ import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { MessageChannel, receiveMessageOnPort, Worker, type MessagePort } from 'node:worker_threads';
-import { SEALED_INLINE_MAX_PADDED_LENGTH, isSealedPayload } from '@byok-sdk/wire';
+import { SEALED_INLINE_MAX_PADDED_LENGTH } from '@byok-sdk/wire';
+import { isSealedPayload } from '@byok-sdk/wire/internal';
 import {
   assertTaskCancellationBinding,
   JournalClosedError,

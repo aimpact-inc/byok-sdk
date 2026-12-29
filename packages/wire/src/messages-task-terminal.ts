@@ -6,7 +6,7 @@ import {
   TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH,
   boundFailureReason,
   type AgentMemoryStartRefusal,
-} from './constants.js';
+} from './protocol-values.js';
 import { BlobRefSchema } from './blob.js';
 import { SealedTaskOutputSchema } from './sealed-payload.js';
 import {

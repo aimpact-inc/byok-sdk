@@ -9,10 +9,11 @@ import {
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { isTenantId } from '@byok-sdk/kernel';
-import { atomicWriteFile } from '@byok-sdk/platform';
+import { atomicWriteFile } from '@byok-sdk/platform/internal';
 import { pickPlainDataProperties } from '@byok-sdk/runtime';
-import { sameContent, sameFile } from '@byok-sdk/platform';
-import { type EnsureSecureDirOptions, ensureSecureStoreRoot } from '@byok-sdk/platform';
+import { sameContent, sameFile } from '@byok-sdk/platform/internal';
+import { type EnsureSecureDirOptions } from '@byok-sdk/platform';
+import { ensureSecureStoreRoot } from '@byok-sdk/platform/internal';
 import {
   DeviceCredentialUnknownEntryError,
   type DeviceCredentialBackend,
@@ -22,7 +23,7 @@ import {
 } from './device-credential-store.js';
 import { createDeviceCredentialStore, readDeviceCredentialConfig } from './device-credential-provider.js';
 import { DeviceStoreBindingMismatchError } from './daemon-errors.js';
-import { foldNameAliases } from '@byok-sdk/platform';
+import { foldNameAliases } from '@byok-sdk/platform/internal';
 import { defaultStoreDir } from './host-layout.js';
 
 export type { DeviceMetadata, DeviceRecord } from './device-credential-store.js';

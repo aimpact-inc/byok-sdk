@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { type AgentContentReceiptPayload, AgentContentReceiptPayloadSchema } from '@byok-sdk/wire';
+import { type AgentContentReceiptPayload } from '@byok-sdk/wire';
+import { AgentContentReceiptPayloadSchema } from '@byok-sdk/wire/internal';
 import type { AgentRef } from '../agent-home.js';
 import { sameAgentRef } from './agent-ref-equality.js';
-import { DurableJsonlFile } from '@byok-sdk/platform';
+import { DurableJsonlFile } from '@byok-sdk/platform/internal';
 import { ensureSecureDir } from '@byok-sdk/platform';
 import { type AgentEgressPolicy, type AgentEgressDropReason, eventBytes } from './agent-egress-policy.js';
 

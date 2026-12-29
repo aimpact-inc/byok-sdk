@@ -11,10 +11,7 @@
 //   AgentMessageDraftReadback -> dist/agent-message-draft.d.ts
 //   AgentMessageDraftStore -> dist/agent-message-draft.d.ts
 //   Applied -> dist/run-store.d.ts
-//   BLOB_URL_TTL_MS -> dist/blob-url-ttl.d.ts
-//   BOARD_STATUSES -> dist/board.d.ts
 //   BlobContentProxy -> dist/stores/ports.d.ts
-//   BlobDeclaration -> dist/stores/ports.d.ts
 //   BlobObservation -> dist/stores/ports.d.ts
 //   BlobReadErrorCode -> dist/stores/ports.d.ts
 //   BoardItem -> dist/board.d.ts
@@ -22,9 +19,6 @@
 //   BoardListQuery -> dist/board.d.ts
 //   ByokCloudError -> dist/errors.d.ts
 //   ByokServerStorage -> dist/store-compatibility.d.ts
-//   CLOUD_PORT_METHODS -> dist/stores/ports-contract.d.ts
-//   CORE_PORT_METHODS -> dist/ports-contract.d.ts
-//   CORE_STORE_NAMES -> dist/stores.d.ts
 //   CapabilityActor -> dist/stores/saas-host-port.d.ts
 //   Clock -> dist/stores.d.ts
 //   CloudBlobStore -> dist/stores/ports.d.ts
@@ -34,15 +28,6 @@
 //   CloudStores -> dist/stores/ports.d.ts
 //   Commit -> dist/run-store.d.ts
 //   CoreStores -> dist/stores.d.ts
-//   DEDUP_RING_CAPACITY -> dist/stores/ports.d.ts
-//   DEFAULT_ACTIVITY_BOUNDS -> dist/coordination.d.ts
-//   DEFAULT_BOARD_CHANNEL_MAX_BYTES -> dist/coordination.d.ts
-//   DEFAULT_BOARD_TITLE_MAX_BYTES -> dist/coordination.d.ts
-//   DEFAULT_MAINTENANCE_LIMIT -> dist/maintenance.d.ts
-//   DEFAULT_PRESENCE_DETAIL_MAX_BYTES -> dist/coordination.d.ts
-//   DEFAULT_PRESENCE_MINIMUM_INTERVAL_MS -> dist/coordination.d.ts
-//   DEFAULT_PRESENCE_TTL_MS -> dist/coordination.d.ts
-//   DEFAULT_RETENTION_POLICY -> dist/maintenance.d.ts
 //   DesensitizedTenantAccount -> dist/stores/saas-host-port.d.ts
 //   DeviceAssertionReplayAuthority -> dist/device-assertion-replay.d.ts
 //   DeviceDirectory -> dist/stores/ports.d.ts
@@ -51,17 +36,13 @@
 //   DeviceRetiredError -> dist/errors.d.ts
 //   Due -> dist/run-store.d.ts
 //   DueWake -> dist/wakes/types.d.ts
-//   E2EE_SCOPE_SHRED_RECEIPT_PREFIX -> dist/e2ee-member.d.ts
 //   E2eeMemberStore -> dist/e2ee-member.d.ts
-//   E2eeMemberWriter -> dist/e2ee-member.d.ts
 //   E2eeProvenWrite -> dist/e2ee-member.d.ts
 //   E2eeScopeKeyPackageRow -> dist/e2ee-member.d.ts
 //   E2eeScopeShred -> dist/e2ee-member.d.ts
 //   EmbeddedBlobAccess -> dist/embedded-blob-access.d.ts
 //   ExtensionRowStore -> dist/run-store.d.ts
 //   Joined -> dist/run-store.d.ts
-//   MAINTENANCE_STEPS -> dist/maintenance.d.ts
-//   MAX_DEVICE_PROOF_CLOCK_SKEW_MS -> dist/crypto/device-proof-bounds.d.ts
 //   Mail -> dist/run-store.d.ts
 //   MailboxCursorState -> dist/mailbox.d.ts
 //   MailboxMessage -> dist/mailbox.d.ts
@@ -72,7 +53,6 @@
 //   MaintenanceStep -> dist/maintenance.d.ts
 //   MaintenanceStepReport -> dist/maintenance.d.ts
 //   NEWEST_FIRST -> dist/run-store.d.ts
-//   NONCE_TTL_MS -> dist/stores/ports.d.ts
 //   PairingCodeInfo -> dist/stores/ports.d.ts
 //   PairingEnrollmentInput -> dist/stores/ports.d.ts
 //   PairingEnrollmentResult -> dist/stores/ports.d.ts
@@ -83,14 +63,11 @@
 //   PresenceHint -> dist/presence.d.ts
 //   PresenceLevel -> dist/presence.d.ts
 //   PresenceStore -> dist/presence.d.ts
-//   ProcessLocalDeviceAssertionReplayAuthority -> dist/stores/process-local/device-assertion-replay.d.ts
 //   ProcessLocalSaasHostStore -> dist/stores/process-local-saas-host.d.ts
 //   ProofReceiptRetentionOptions -> dist/maintenance.d.ts
-//   REQUEST_RECEIPT_PREFIXES -> dist/receipt-retention.d.ts
 //   RateLimiterOptions -> dist/rate-limiter.d.ts
 //   RequestReceipt -> dist/stores/ports.d.ts
 //   RequestReceiptStore -> dist/stores/ports.d.ts
-//   ResolvedProofReceiptRetention -> dist/maintenance.d.ts
 //   RetentionPolicy -> dist/maintenance.d.ts
 //   RowChange -> dist/run-store.d.ts
 //   RowCheck -> dist/run-store.d.ts
@@ -101,8 +78,6 @@
 //   RunRefusedError -> dist/run-store.d.ts
 //   RunStore -> dist/run-store.d.ts
 //   RunStoreError -> dist/run-store.d.ts
-//   STORAGE_ERROR_CODES -> dist/quota.d.ts
-//   STORAGE_ERROR_HTTP_STATUS -> dist/quota.d.ts
 //   SaasHostAccountLookup -> dist/stores/saas-host-port.d.ts
 //   SaasHostAccountPort -> dist/stores/saas-host-port.d.ts
 //   SaasHostGrantRevocation -> dist/stores/saas-host-port.d.ts
@@ -116,19 +91,12 @@
 //   StaleApprovalError -> dist/head-approval.d.ts
 //   SteerRefusalRecord -> dist/stores/ports.d.ts
 //   Step -> dist/run-store.d.ts
-//   StorageErrorCode -> dist/quota.d.ts
 //   StorageReservation -> dist/quota.d.ts
 //   StoreCompatibility -> dist/store-compatibility.d.ts
 //   StoreCompatibilityVerdict -> dist/store-compatibility.d.ts
 //   StoreConflictError -> dist/run-store.d.ts
 //   StoreNulByteError -> dist/run-store.d.ts
 //   StoredWake -> dist/wakes/store.d.ts
-//   TASK_ABANDON_CAUSES -> dist/stores/ports.d.ts
-//   TASK_ATTEMPT_ACTIVE_STATUSES -> dist/stores/ports.d.ts
-//   TASK_ATTEMPT_STATUSES -> dist/stores/ports.d.ts
-//   TRUTH_MANIFEST_MAX_LIMIT -> dist/truth/contract.d.ts
-//   TRUTH_RECORD_KINDS -> dist/truth.d.ts
-//   TRUTH_REQUEST_ID_MAX_LENGTH -> dist/truth/contract.d.ts
 //   TaskAbandonCause -> dist/stores/ports.d.ts
 //   TaskApprovalDecideInput -> dist/head-approval.d.ts
 //   TaskApprovalRecord -> dist/head-approval.d.ts
@@ -157,19 +125,15 @@
 //   TenantReadinessPresence -> dist/presence.d.ts
 //   TenantStorageEntitlement -> dist/quota.d.ts
 //   TenantStores -> dist/tenant-stores.d.ts
-//   TruthBodyInput -> dist/truth/contract.d.ts
 //   TruthCommitInput -> dist/truth/contract.d.ts
 //   TruthCommitter -> dist/truth/contract.d.ts
 //   TruthManifestQuery -> dist/truth.d.ts
 //   TruthObjectDownloads -> dist/truth/contract.d.ts
 //   TruthRecord -> dist/truth.d.ts
-//   TruthRecordKeySchema -> dist/truth/contract.d.ts
 //   TruthRecordKind -> dist/truth.d.ts
 //   TruthRecordMetadata -> dist/truth/contract.d.ts
-//   TruthWriteRequestSchema -> dist/truth/contract.d.ts
 //   Versioned -> dist/run-store.d.ts
 //   WAKE_MAX_FUTURE_MS -> dist/wakes/types.d.ts
-//   WAKE_WAIT_MS -> dist/wakes/types.d.ts
 //   WakeClosedError -> dist/wakes/types.d.ts
 //   WakeConflictError -> dist/wakes/types.d.ts
 //   WakeConsumer -> dist/wakes/types.d.ts
@@ -181,81 +145,39 @@
 //   WakeScheduleResult -> dist/wakes/types.d.ts
 //   WakeStore -> dist/wakes/store.d.ts
 //   WakingRow -> dist/run-store.d.ts
-//   agentMessageDraftSuffix -> dist/agent-message-draft.d.ts
 //   applyRunStep -> dist/run-store.d.ts
-//   assertBoardLabels -> dist/coordination.d.ts
-//   assertNoNulText -> dist/run-store.d.ts
-//   assertTaskContentPresent -> dist/task-redaction.d.ts
-//   canonicalReportJson -> dist/attempt-report.d.ts
 //   createInProcessMailboxWake -> dist/stores/in-process-wake.d.ts
 //   createMutableClock -> dist/clock.d.ts
 //   createProcessLocalSaasHostStore -> dist/stores/process-local-saas-host.d.ts
 //   executeRunStep -> dist/run-store.d.ts
-//   extensionRowMapKey -> dist/run-store.d.ts
 //   forgetRunStep -> dist/run-store.d.ts
 //   isCloudError -> dist/errors.d.ts
-//   isTaskAbandonCause -> dist/stores/ports.d.ts
-//   isTaskRedactionTombstone -> dist/task-redaction.d.ts
-//   isTruthCommitError -> dist/truth/errors.d.ts
-//   liveDedupFor -> dist/live-dedup/in-process.d.ts
-//   parseTaskRedactionInput -> dist/task-redaction.d.ts
-//   pendingApproval -> dist/head-approval.d.ts
 //   reportRunStep -> dist/run-store.d.ts
-//   resolveProofReceiptRetention -> dist/maintenance.d.ts
-//   resolveRetentionPolicy -> dist/maintenance.d.ts
-//   sameSealedProjection -> dist/sealed-comparison.d.ts
-//   sameTaskBody -> dist/task-redaction.d.ts
-//   stableJson -> dist/attempt-report.d.ts
 //   submitRunStep -> dist/run-store.d.ts
-//   taskRedactionCodec -> dist/task-redaction.d.ts
-//   taskRedactionReceiptKey -> dist/task-redaction.d.ts
 //   tellExtensionRow -> dist/run-store.d.ts
 //   tenantStoresFor -> dist/tenant-stores.d.ts
-//   terminalReceiptKey -> dist/attempt-report.d.ts
-//   truthManifestMetadata -> dist/truth/contract.d.ts
-//   truthRecordMetadata -> dist/truth/contract.d.ts
-//   validateApprovalAwaitInput -> dist/head-approval.d.ts
-//   validateRunCommit -> dist/run-store.d.ts
-//   validateWakeInput -> dist/wakes/types.d.ts
-//   validateWakeKey -> dist/wakes/types.d.ts
 //   writeExtensionRows -> dist/run-store.d.ts
 // entry @byok-sdk/store/postgres
 //   ByokPool -> dist/pool.d.ts
 //   ByokPoolOptions -> dist/pool.d.ts
-//   CLOUD_CLEANUP_ERROR_CODES -> dist/maintenance-errors.d.ts
 //   CloudCleanupError -> dist/maintenance-errors.d.ts
 //   CloudCleanupErrorCode -> dist/maintenance-errors.d.ts
-//   DEFAULT_MAX_ATTEMPTS -> dist/stores/r2-blobs.d.ts
-//   DEFAULT_PRESIGN_TTL_SECONDS -> dist/stores/r2-blobs.d.ts
-//   DEFAULT_RETRY_DELAY_MS -> dist/stores/r2-blobs.d.ts
-//   DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES -> dist/stores/saas-host.d.ts
-//   MAX_PRESIGN_TTL_SECONDS -> dist/stores/r2-blobs.d.ts
-//   MIN_PRESIGN_TTL_SECONDS -> dist/stores/r2-blobs.d.ts
 //   ObjectStoreFetch -> dist/stores/r2-blobs.d.ts
 //   ObjectStoreRequestError -> dist/stores/r2-blobs.d.ts
 //   POSTGRES_STORE_EPOCH_UNSUPPORTED -> dist/stores/store-epoch.d.ts
-//   PostgresAgentMessageDraftStore -> dist/stores/agent-message-draft.d.ts
-//   PostgresBoardStore -> dist/stores/core/board.d.ts
 //   PostgresCloudStoreOptions -> dist/stores/index.d.ts
 //   PostgresCloudStores -> dist/stores/index.d.ts
 //   PostgresCoreStoreOptions -> dist/stores/core/index.d.ts
 //   PostgresDeviceAssertionReplayAuthority -> dist/stores/device-assertion-replay.d.ts
 //   PostgresDeviceDirectory -> dist/stores/devices.d.ts
-//   PostgresE2eeMemberStore -> dist/stores/e2ee-member.d.ts
 //   PostgresExtensionRowMetrics -> dist/stores/extension-rows.d.ts
 //   PostgresExtensionRowStore -> dist/stores/extension-rows.d.ts
-//   PostgresInboundDedupStore -> dist/stores/dedup.d.ts
-//   PostgresMailboxStore -> dist/stores/core/mailbox.d.ts
-//   PostgresNonceStore -> dist/stores/nonces.d.ts
 //   PostgresObjectStorageOptions -> dist/stores/index.d.ts
 //   PostgresObjectStore -> dist/stores/core/objects.d.ts
 //   PostgresPairingCodeStore -> dist/stores/pairing-codes.d.ts
-//   PostgresPresenceStore -> dist/stores/core/presence.d.ts
 //   PostgresProofReceiptRetentionAuthority -> dist/stores/proof-receipts.d.ts
-//   PostgresProofRequestReceiptStore -> dist/stores/proof-receipts.d.ts
 //   PostgresQuotaStore -> dist/stores/core/quota.d.ts
 //   PostgresRateLimitOptions -> dist/stores/rate-limiter.d.ts
-//   PostgresRequestReceiptStore -> dist/stores/receipts.d.ts
 //   PostgresRunStore -> dist/stores/runs.d.ts
 //   PostgresRunStoreOptions -> dist/stores/runs.d.ts
 //   PostgresSaasHostStore -> dist/stores/saas-host.d.ts
@@ -263,13 +185,10 @@
 //   PostgresStoreEpochUnsupportedError -> dist/stores/store-epoch.d.ts
 //   PostgresTaskApprovalStore -> dist/stores/approvals.d.ts
 //   PostgresTaskAttemptStore -> dist/stores/task-attempts.d.ts
-//   PostgresTaskCancellationStore -> dist/stores/task-cancellations.d.ts
 //   PostgresTaskRedactionStore -> dist/stores/task-redaction.d.ts
 //   PostgresTaskRedactionStoreOptions -> dist/stores/task-redaction.d.ts
-//   PostgresTaskSteerRefusalStore -> dist/stores/steer-refusals.d.ts
 //   PostgresTruthCommitter -> dist/truth-committer.d.ts
 //   PostgresTruthCommitterOptions -> dist/truth-committer.d.ts
-//   PostgresTruthStore -> dist/stores/core/truth.d.ts
 //   R2BlobErrorCode -> dist/stores/r2-blobs.d.ts
 //   R2BlobStoreError -> dist/stores/r2-blobs.d.ts
 //   R2BlobStoreOptions -> dist/stores/r2-blobs.d.ts
@@ -280,7 +199,6 @@
 //   R2ObjectMaintenanceOptions -> dist/stores/r2-blobs.d.ts
 //   R2ObjectMaintenanceStore -> dist/stores/r2-blobs.d.ts
 //   R2ObjectPage -> dist/stores/r2-blobs.d.ts
-//   R2_BLOB_ERROR_CODES -> dist/stores/r2-blobs.d.ts
 //   createByokPool -> dist/pool.d.ts
 //   createPostgresCloudStores -> dist/stores/index.d.ts
 //   createPostgresCoreStores -> dist/stores/core/index.d.ts
@@ -382,10 +300,6 @@ export interface AgentMessageDraftReadback extends AgentMessageDraftCursor {
     readonly byteCount: number;
     readonly state: AgentMessageDraftRow['state'] | 'ended' | 'discarded';
 }
-export declare function agentMessageDraftSuffix(text: string, cursor: AgentMessageDraftCursor | undefined, revision: number): {
-    offset: number;
-    text: string;
-};
 // ==== @byok-sdk/store dist/attempt-report.d.ts ====
 import type { Report } from '@byok-sdk/kernel';
 export interface ParsedTerminalReceipt {
@@ -395,11 +309,6 @@ export interface ParsedTerminalReceipt {
 }
 // support
 export type TerminalReceiptParser = (taskId: string, body: string) => ParsedTerminalReceipt | undefined;
-export declare function terminalReceiptKey(taskId: string): string;
-export declare function stableJson(value: unknown): string;
-export declare function canonicalReportJson(report: Report): string;
-// ==== @byok-sdk/store dist/blob-url-ttl.d.ts ====
-export declare const BLOB_URL_TTL_MS: number;
 // ==== @byok-sdk/store dist/blob.d.ts ====
 import type { CollectExpiredInput, CollectExpiredResult } from '@byok-sdk/kernel';
 import type { ContentHash } from '@byok-sdk/kernel';
@@ -460,6 +369,7 @@ export interface ObjectCollectExpiredInput extends CollectExpiredInput {
 }
 // ==== @byok-sdk/store dist/board.d.ts ====
 import type { TenantId } from '@byok-sdk/kernel';
+// support
 export declare const BOARD_STATUSES: readonly ['todo', 'in_progress', 'in_review', 'done', 'closed'];
 // support
 export type BoardStatus = (typeof BOARD_STATUSES)[number];
@@ -589,22 +499,10 @@ export declare class PostgresCloudCleanup {
 import type { MutableClock } from './stores.js';
 export declare function createMutableClock(start?: Date): MutableClock;
 // ==== @byok-sdk/store dist/coordination.d.ts ====
-export declare const DEFAULT_BOARD_CHANNEL_MAX_BYTES = 128;
-export declare const DEFAULT_BOARD_TITLE_MAX_BYTES = 512;
-export declare const DEFAULT_PRESENCE_TTL_MS = 90000;
-export declare const DEFAULT_PRESENCE_MINIMUM_INTERVAL_MS = 5000;
-export declare const DEFAULT_PRESENCE_DETAIL_MAX_BYTES = 512;
 export interface ActivityBounds {
     readonly maxEvents: number;
     readonly maxBytes: number;
 }
-export declare const DEFAULT_ACTIVITY_BOUNDS: ActivityBounds;
-export declare function assertBoardLabels(channel: string, title: string, limits: {
-    readonly channelMaxBytes: number;
-    readonly titleMaxBytes: number;
-}): void;
-// ==== @byok-sdk/store dist/crypto/device-proof-bounds.d.ts ====
-export declare const MAX_DEVICE_PROOF_CLOCK_SKEW_MS: number;
 // ==== @byok-sdk/store dist/crypto/port.d.ts ====
 export interface CloudCrypto {
     randomUuid(): string;
@@ -654,7 +552,6 @@ export interface E2eeProvenWrite {
     readonly deviceId: string;
     readonly request: E2eeProofRequest;
 }
-export declare const E2EE_SCOPE_SHRED_RECEIPT_PREFIX = "e2ee-scope-shred:";
 export interface E2eeScopeShred {
     readonly seq: number;
     readonly scopeId: string;
@@ -674,12 +571,6 @@ export interface E2eeMemberChainAppendInput {
     }[];
     readonly proof?: E2eeProvenWrite;
 }
-export type E2eeMemberWriter = {
-    readonly kind: 'host';
-} | {
-    readonly kind: 'device';
-    readonly proof: E2eeProvenWrite;
-};
 // support
 export type E2eeMemberChainAppendResult = {
     readonly outcome: 'appended';
@@ -925,7 +816,6 @@ export declare class StaleApprovalError extends Error {
     readonly currentApprovalId: string | undefined;
     constructor(taskId: string, requestedApprovalId: string, currentApprovalId: string | undefined);
 }
-export declare function pendingApproval(record: TaskApprovalRecord | undefined): PendingApproval | undefined;
 // support
 export interface TaskApprovalAwaitInput {
     readonly taskId: string;
@@ -989,72 +879,44 @@ export interface TaskApprovalStore {
     decide(tenant: TenantId, input: TaskApprovalDecideInput): Promise<TaskApprovalDecideResult>;
     read(tenant: TenantId, taskId: string): Promise<TaskApprovalRecord | undefined>;
 }
-export declare function validateApprovalAwaitInput(input: TaskApprovalAwaitInput): void;
 // ==== @byok-sdk/store dist/index.d.ts ====
-export { agentMessageDraftSuffix } from './agent-message-draft.js';
 export type { AgentMessageDraftApplyInput, AgentMessageDraftCursor, AgentMessageDraftReadback, AgentMessageDraftStore, } from './agent-message-draft.js';
-export { canonicalReportJson, stableJson, terminalReceiptKey } from './attempt-report.js';
 export type { ParsedTerminalReceipt } from './attempt-report.js';
-export { BLOB_URL_TTL_MS } from './blob-url-ttl.js';
-export { BOARD_STATUSES } from './board.js';
 export type { BoardItem, BoardItemInput, BoardListQuery } from './board.js';
 export { createMutableClock } from './clock.js';
-export { DEFAULT_ACTIVITY_BOUNDS, DEFAULT_BOARD_CHANNEL_MAX_BYTES, DEFAULT_BOARD_TITLE_MAX_BYTES, DEFAULT_PRESENCE_DETAIL_MAX_BYTES, DEFAULT_PRESENCE_MINIMUM_INTERVAL_MS, DEFAULT_PRESENCE_TTL_MS, assertBoardLabels, } from './coordination.js';
 export type { ActivityBounds } from './coordination.js';
-export { MAX_DEVICE_PROOF_CLOCK_SKEW_MS } from './crypto/device-proof-bounds.js';
 export type { CloudCrypto } from './crypto/port.js';
 export type { DeviceAssertionReplayAuthority } from './device-assertion-replay.js';
-export { E2EE_SCOPE_SHRED_RECEIPT_PREFIX } from './e2ee-member.js';
-export type { E2eeMemberStore, E2eeMemberWriter, E2eeProvenWrite, E2eeScopeKeyPackageRow, E2eeScopeShred, } from './e2ee-member.js';
+export type { E2eeMemberStore, E2eeProvenWrite, E2eeScopeKeyPackageRow, E2eeScopeShred } from './e2ee-member.js';
 export type { EmbeddedBlobAccess } from './embedded-blob-access.js';
 export { ByokCloudError, DeviceRetiredError, TaskOfferAppendRefusedError, isCloudError, } from './errors.js';
 export type { CloudErrorCode } from './errors.js';
-export { StaleApprovalError, pendingApproval, validateApprovalAwaitInput } from './head-approval.js';
+export { StaleApprovalError } from './head-approval.js';
 export type { PendingApproval, TaskApprovalDecideInput, TaskApprovalRecord } from './head-approval.js';
-export { liveDedupFor } from './live-dedup/in-process.js';
 export type { MailboxWake } from './mailbox-wake.js';
 export type { MailboxCursorState, MailboxMessage, MailboxStore } from './mailbox.js';
-export { DEFAULT_MAINTENANCE_LIMIT, DEFAULT_RETENTION_POLICY, MAINTENANCE_STEPS, resolveProofReceiptRetention, resolveRetentionPolicy, } from './maintenance.js';
-export type { MaintenanceInput, MaintenanceReport, MaintenanceStep, MaintenanceStepReport, ProofReceiptRetentionOptions, ResolvedProofReceiptRetention, RetentionPolicy, } from './maintenance.js';
-export { CORE_PORT_METHODS } from './ports-contract.js';
+export type { MaintenanceInput, MaintenanceReport, MaintenanceStep, MaintenanceStepReport, ProofReceiptRetentionOptions, RetentionPolicy, } from './maintenance.js';
 export type { PresenceHint, PresenceLevel, PresenceStore, TenantReadiness, TenantReadinessPresence, } from './presence.js';
-export { STORAGE_ERROR_CODES, STORAGE_ERROR_HTTP_STATUS } from './quota.js';
-export type { StorageErrorCode, StorageReservation, TenantStorageEntitlement } from './quota.js';
+export type { StorageReservation, TenantStorageEntitlement } from './quota.js';
 export type { RateLimiterOptions } from './rate-limiter.js';
-export { REQUEST_RECEIPT_PREFIXES } from './receipt-retention.js';
-export { NEWEST_FIRST, RunNotFoundError, RunRefusedError, RunStoreError, StoreConflictError, StoreNulByteError, applyRunStep, assertNoNulText, executeRunStep, extensionRowMapKey, forgetRunStep, reportRunStep, submitRunStep, tellExtensionRow, validateRunCommit, writeExtensionRows, } from './run-store.js';
+export { NEWEST_FIRST, RunNotFoundError, RunRefusedError, RunStoreError, StoreConflictError, StoreNulByteError, applyRunStep, executeRunStep, forgetRunStep, reportRunStep, submitRunStep, tellExtensionRow, writeExtensionRows, } from './run-store.js';
 export type { Applied, Commit, Due, ExtensionRowStore, Joined, Mail, Place, RowChange, RowCheck, RowKey, RunChange, RunMailboxEncoder, RunStore, Scope, Step, Versioned, WakingRow, } from './run-store.js';
-export { sameSealedProjection } from './sealed-comparison.js';
 export type { ByokServerStorage, StoreCompatibility, StoreCompatibilityVerdict } from './store-compatibility.js';
-export { CORE_STORE_NAMES } from './stores.js';
 export type { Clock, CoreStores } from './stores.js';
 export { createInProcessMailboxWake } from './stores/in-process-wake.js';
-export { CLOUD_PORT_METHODS } from './stores/ports-contract.js';
-export { DEDUP_RING_CAPACITY, NONCE_TTL_MS, TASK_ABANDON_CAUSES, TASK_ATTEMPT_ACTIVE_STATUSES, TASK_ATTEMPT_STATUSES, isTaskAbandonCause, } from './stores/ports.js';
-export type { AgentEgressRecord, BlobContentProxy, BlobDeclaration, BlobObservation, BlobReadErrorCode, CloudBlobStore, CloudStores, DeviceDirectory, DeviceRecord, DeviceRegistration, PairingCodeInfo, PairingEnrollmentInput, PairingEnrollmentResult, RequestReceipt, RequestReceiptStore, SteerRefusalRecord, TaskAbandonCause, TaskAttempt, TaskAttemptCounts, TaskAttemptListQuery, TaskAttemptPage, TaskAttemptStatus, TaskAttemptStore, } from './stores/ports.js';
+export type { AgentEgressRecord, BlobContentProxy, BlobObservation, BlobReadErrorCode, CloudBlobStore, CloudStores, DeviceDirectory, DeviceRecord, DeviceRegistration, PairingCodeInfo, PairingEnrollmentInput, PairingEnrollmentResult, RequestReceipt, RequestReceiptStore, SteerRefusalRecord, TaskAbandonCause, TaskAttempt, TaskAttemptCounts, TaskAttemptListQuery, TaskAttemptPage, TaskAttemptStatus, TaskAttemptStore, } from './stores/ports.js';
 export { ProcessLocalSaasHostStore, createProcessLocalSaasHostStore } from './stores/process-local-saas-host.js';
-export { ProcessLocalDeviceAssertionReplayAuthority } from './stores/process-local/device-assertion-replay.js';
 export type { CapabilityActor, DesensitizedTenantAccount, SaasHostAccountLookup, SaasHostAccountPort, SaasHostGrantRevocation, SaasHostReceiptSettleResult, SaasHostStore, SaasHostTaskIntent, SaasHostTaskOwnership, SaasHostTaskOwnershipClaim, SaasHostTaskOwnershipClaimInput, TenantAccountStatus, TenantCapabilityGrant, TenantExecutionReceipt, } from './stores/saas-host-port.js';
 export type { TaskArchiveListInput, TaskArchiveStepCounts, TaskArchiveStoreInput } from './task-archive.js';
 export type { TaskEventsWake } from './task-events-wake.js';
-export { assertTaskContentPresent, isTaskRedactionTombstone, parseTaskRedactionInput, sameTaskBody, taskRedactionCodec, taskRedactionReceiptKey, } from './task-redaction.js';
 export type { TaskRedactionCodec, TaskRedactionResult, TaskRedactionStore, TaskRedactionTaskResult, } from './task-redaction.js';
 export { tenantStoresFor } from './tenant-stores.js';
 export type { CloudRootStores, TenantBoundBoard, TenantBoundObjects, TenantBoundReceipts, TenantStores, } from './tenant-stores.js';
-export { TRUTH_RECORD_KINDS } from './truth.js';
 export type { TruthManifestQuery, TruthRecord, TruthRecordKind } from './truth.js';
-export { TRUTH_MANIFEST_MAX_LIMIT, TRUTH_REQUEST_ID_MAX_LENGTH, TruthRecordKeySchema, TruthWriteRequestSchema, truthManifestMetadata, truthRecordMetadata, } from './truth/contract.js';
-export type { PreparedTruthWrite, TruthBodyInput, TruthCommitInput, TruthCommitter, TruthObjectDownloads, TruthRecordMetadata, } from './truth/contract.js';
-export { isTruthCommitError } from './truth/errors.js';
+export type { PreparedTruthWrite, TruthCommitInput, TruthCommitter, TruthObjectDownloads, TruthRecordMetadata, } from './truth/contract.js';
 export type { StoredWake, WakeStore } from './wakes/store.js';
-export { WAKE_MAX_FUTURE_MS, WAKE_WAIT_MS, WakeClosedError, WakeConflictError, WakeHookMissingError, WakeInputError, validateWakeInput, validateWakeKey, } from './wakes/types.js';
+export { WAKE_MAX_FUTURE_MS, WakeClosedError, WakeConflictError, WakeHookMissingError, WakeInputError, } from './wakes/types.js';
 export type { DueWake, WakeConsumer, WakeInputErrorCode, WakeRecord, WakeScheduleInput, WakeScheduleResult, } from './wakes/types.js';
-// ==== @byok-sdk/store dist/live-dedup/in-process.d.ts ====
-// support
-export interface LiveEnvelopeDedup {
-    checkAndRecord(scopeKey: string, envelopeId: string): boolean;
-}
-export declare function liveDedupFor(bound: object): LiveEnvelopeDedup;
 // ==== @byok-sdk/store dist/mailbox-wake.d.ts ====
 import type { TenantId } from '@byok-sdk/kernel';
 export interface MailboxWake {
@@ -1179,6 +1041,7 @@ export interface MailboxStore {
     reopenStream(tenant: TenantId, input: MailboxReopenStreamInput): Promise<void>;
 }
 // ==== @byok-sdk/store dist/maintenance-errors.d.ts ====
+// support
 export declare const CLOUD_CLEANUP_ERROR_CODES: {
     readonly cleanup_invalid_input: 'cleanup_invalid_input';
     readonly cleanup_policy_missing: 'cleanup_policy_missing';
@@ -1202,8 +1065,7 @@ export interface RetentionPolicy {
     readonly objectOrphanGraceMs: bigint;
     readonly terminalTaskArchiveMs: bigint;
 }
-export declare const DEFAULT_RETENTION_POLICY: RetentionPolicy;
-export declare const DEFAULT_MAINTENANCE_LIMIT = 500;
+// support
 export declare const MAINTENANCE_STEPS: readonly ["mailbox", "tasks", "receipts", "nonces", "pairingCodes", "presence", "agentMessageDraft", "deviceAssertionReplay", "quota", "objects", "proofReceipts"];
 // support
 export interface ProofReceiptCollectExpiredInput extends CollectExpiredInput {
@@ -1217,11 +1079,6 @@ export interface ProofReceiptRetentionOptions {
     readonly authority: ProofReceiptRetentionAuthority;
     readonly proofReceiptRetentionMs?: bigint;
 }
-export interface ResolvedProofReceiptRetention {
-    readonly authority: ProofReceiptRetentionAuthority;
-    readonly proofReceiptRetentionMs: bigint;
-}
-export declare function resolveProofReceiptRetention(input: ProofReceiptRetentionOptions): ResolvedProofReceiptRetention;
 export type MaintenanceStep = typeof MAINTENANCE_STEPS[number];
 export type MaintenanceStepReport = ({
     readonly step: MaintenanceStep;
@@ -1256,7 +1113,6 @@ export interface MaintenanceInput {
     readonly policy: RetentionPolicy;
     readonly limit?: number;
 }
-export declare function resolveRetentionPolicy(input?: Partial<RetentionPolicy>): RetentionPolicy;
 // ==== @byok-sdk/store dist/migrate.d.ts ====
 import type { Pool } from 'pg';
 // support
@@ -1328,9 +1184,6 @@ export type ByokPool = Pool & {
     readonly [byokPoolBrand]: true;
 };
 export declare function createByokPool(options: ByokPoolOptions): ByokPool;
-// ==== @byok-sdk/store dist/ports-contract.d.ts ====
-import type { CoreStoreName } from './stores.js';
-export declare const CORE_PORT_METHODS: Readonly<Record<CoreStoreName, readonly string[]>>;
 // ==== @byok-sdk/store dist/postgres-migrate.d.ts ====
 export { PostgresCloudCleanup } from './cleanup.js';
 export type { PostgresCloudCleanupOptions } from './cleanup.js';
@@ -1535,15 +1388,6 @@ export interface StorageStatus {
     readonly availableBytes: bigint;
     readonly graceActive: boolean;
 }
-export declare const STORAGE_ERROR_CODES: readonly ["storage_object_too_large", "storage_quota_exceeded", "storage_reservation_expired", "storage_integrity_mismatch", "storage_write_suspended"];
-export type StorageErrorCode = (typeof STORAGE_ERROR_CODES)[number];
-export declare const STORAGE_ERROR_HTTP_STATUS: {
-    readonly storage_object_too_large: 413;
-    readonly storage_quota_exceeded: 507;
-    readonly storage_reservation_expired: 409;
-    readonly storage_integrity_mismatch: 422;
-    readonly storage_write_suspended: 423;
-};
 // support
 export interface QuotaStore {
     collectExpired(tenant: TenantId, input: QuotaCollectExpiredInput): Promise<CollectExpiredResult>;
@@ -1566,8 +1410,6 @@ export interface RateLimiterOptions {
     burst?: number;
     maxTrackedDevices?: number;
 }
-// ==== @byok-sdk/store dist/receipt-retention.d.ts ====
-export declare const REQUEST_RECEIPT_PREFIXES: readonly string[];
 // ==== @byok-sdk/store dist/run-store.d.ts ====
 import type { Attempt, AttemptId, Change, InstallationId, Message, Queue, QueueKey, Run, RunId, Submission } from '@byok-sdk/kernel';
 import type { Command as AttemptCommand } from '@byok-sdk/kernel/attempt';
@@ -1692,13 +1534,10 @@ export declare class RunRefusedError extends RunStoreError {
     readonly refusal: Refusal;
     constructor(refusal: Refusal);
 }
-export declare function assertNoNulText(value: string, label?: string): void;
-export declare function validateRunCommit(commit: Commit): void;
 export interface RowKey {
     readonly area: string;
     readonly key: string;
 }
-export declare function extensionRowMapKey(area: string, key: string): string;
 export interface ExtensionRowStore {
     loadRow(tenant: TenantId, area: string, key: string): Promise<Versioned<string> | null>;
     loadRows(tenant: TenantId, keys: readonly RowKey[]): Promise<ReadonlyMap<string, Versioned<string>>>;
@@ -1790,19 +1629,17 @@ export declare function tellExtensionRow(store: RunStore, tenant: TenantId, mail
 // ==== @byok-sdk/store dist/runtime.d.ts ====
 export { createByokPool } from './pool.js';
 export type { ByokPool, ByokPoolOptions } from './pool.js';
-export { PostgresDeviceDirectory, PostgresInboundDedupStore, PostgresNonceStore, PostgresPairingCodeStore, PostgresProofReceiptRetentionAuthority, PostgresProofRequestReceiptStore, PostgresRequestReceiptStore, PostgresTaskAttemptStore, PostgresTaskSteerRefusalStore, PostgresTaskCancellationStore, PostgresTaskApprovalStore, PostgresExtensionRowStore, PostgresRunStore, PostgresAgentMessageDraftStore, PostgresDeviceAssertionReplayAuthority, PostgresTaskRedactionStore, PostgresE2eeMemberStore, DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES, PostgresSaasHostStore, createPostgresSaasHostStore, createPostgresCloudStores, POSTGRES_STORE_EPOCH_UNSUPPORTED, PostgresStoreEpochUnsupportedError, } from './stores/index.js';
+export { createPostgresCloudStores, createPostgresSaasHostStore, PostgresDeviceAssertionReplayAuthority, PostgresDeviceDirectory, PostgresExtensionRowStore, PostgresPairingCodeStore, PostgresProofReceiptRetentionAuthority, PostgresRunStore, PostgresSaasHostStore, POSTGRES_STORE_EPOCH_UNSUPPORTED, PostgresStoreEpochUnsupportedError, PostgresTaskApprovalStore, PostgresTaskAttemptStore, PostgresTaskRedactionStore, } from './stores/index.js';
 export type { PostgresCloudStoreOptions, PostgresCloudStores, PostgresExtensionRowMetrics, PostgresObjectStorageOptions, PostgresRateLimitOptions, PostgresRunStoreOptions, PostgresTaskRedactionStoreOptions, PostgresSaasHostStoreOptions, } from './stores/index.js';
-export { DEFAULT_MAX_ATTEMPTS, DEFAULT_PRESIGN_TTL_SECONDS, DEFAULT_RETRY_DELAY_MS, MAX_PRESIGN_TTL_SECONDS, MIN_PRESIGN_TTL_SECONDS, ObjectStoreRequestError, R2_BLOB_ERROR_CODES, R2BlobStoreError, R2CloudBlobStore, R2ObjectMaintenanceStore, } from './stores/index.js';
+export { ObjectStoreRequestError, R2BlobStoreError, R2CloudBlobStore, R2ObjectMaintenanceStore, } from './stores/index.js';
 export type { ObjectStoreFetch, R2BlobErrorCode, R2BlobStoreOptions } from './stores/index.js';
 export type { R2DeleteResult, R2ListedObject, R2ObjectMaintenance, R2ObjectMaintenanceOptions, R2ObjectPage, } from './stores/index.js';
-export { PostgresBoardStore, PostgresMailboxStore, PostgresObjectStore, PostgresPresenceStore, PostgresQuotaStore, PostgresTruthStore, createPostgresCoreStores, } from './stores/core/index.js';
+export { createPostgresCoreStores, PostgresObjectStore, PostgresQuotaStore } from './stores/core/index.js';
 export type { PostgresCoreStoreOptions } from './stores/core/index.js';
 export { PostgresTruthCommitter } from './truth-committer.js';
 export type { PostgresTruthCommitterOptions } from './truth-committer.js';
-export { CLOUD_CLEANUP_ERROR_CODES, CloudCleanupError } from './maintenance-errors.js';
+export { CloudCleanupError } from './maintenance-errors.js';
 export type { CloudCleanupErrorCode } from './maintenance-errors.js';
-// ==== @byok-sdk/store dist/sealed-comparison.d.ts ====
-export declare function sameSealedProjection(first: object, proposed: object): boolean;
 // ==== @byok-sdk/store dist/sqlite-node.d.ts ====
 import type { DatabaseSync } from 'node:sqlite';
 export declare const SQLITE_USER_OBJECT = "substr(name, 1, 7) <> 'sqlite_'";
@@ -1981,23 +1818,6 @@ export interface CoreStores {
     readonly objects: ObjectStore;
     readonly quota: QuotaStore;
 }
-export declare const CORE_STORE_NAMES: readonly ['mailbox', 'board', 'truth', 'presence', 'objects', 'quota'];
-// support
-export type CoreStoreName = (typeof CORE_STORE_NAMES)[number];
-// ==== @byok-sdk/store dist/stores/agent-message-draft.d.ts ====
-import type { TenantId } from '@byok-sdk/kernel';
-import type { Clock } from '../stores.js';
-import type { AgentMessageDraftApplyInput, AgentMessageDraftApplyResult, AgentMessageDraftRow, AgentMessageDraftStore } from '../agent-message-draft.js';
-import type { ByokPool } from '../pool.js';
-export declare class PostgresAgentMessageDraftStore implements AgentMessageDraftStore {
-    private readonly pool;
-    private readonly clock;
-    constructor(pool: ByokPool, clock: Clock);
-    apply(tenant: TenantId, input: AgentMessageDraftApplyInput): Promise<AgentMessageDraftApplyResult>;
-    read(tenant: TenantId, taskId: string): Promise<AgentMessageDraftRow | undefined>;
-    delete(tenant: TenantId, taskId: string): Promise<void>;
-    sweepExpired(now: string): Promise<void>;
-}
 // ==== @byok-sdk/store dist/stores/approvals.d.ts ====
 import { type TerminalReceiptParser } from '../attempt-report.js';
 import { type TaskApprovalAwaitInput, type TaskApprovalDecideInput, type TaskApprovalDecideResult, type TaskApprovalInboundResult, type TaskApprovalRecord, type TaskApprovalResolveLocalInput, type TaskApprovalStore } from '../head-approval.js';
@@ -2012,30 +1832,10 @@ export declare class PostgresTaskApprovalStore implements TaskApprovalStore {
     decide(tenant: TenantId, input: TaskApprovalDecideInput): Promise<TaskApprovalDecideResult>;
     read(tenant: TenantId, taskId: string): Promise<TaskApprovalRecord | undefined>;
 }
-// ==== @byok-sdk/store dist/stores/core/board.d.ts ====
-import { type TenantId } from '@byok-sdk/kernel';
-import { type BoardClaimInput, type BoardItem, type BoardItemInput, type BoardListQuery, type BoardPage, type BoardStatusUpdateInput, type BoardStore, type BoardUnclaimInput } from '../../board.js';
-import type { Clock } from '../../stores.js';
-import type { ByokPool } from '../../pool.js';
-export declare class PostgresBoardStore implements BoardStore {
-    #private;
-    constructor(pool: ByokPool, clock: Clock);
-    create(tenant: TenantId, input: BoardItemInput): Promise<BoardItem>;
-    get(tenant: TenantId, itemId: string): Promise<BoardItem | undefined>;
-    list(tenant: TenantId, query: BoardListQuery): Promise<BoardPage>;
-    claim(tenant: TenantId, input: BoardClaimInput): Promise<BoardItem>;
-    unclaim(tenant: TenantId, input: BoardUnclaimInput): Promise<BoardItem>;
-    remove(tenant: TenantId, itemId: string): Promise<void>;
-    updateStatus(tenant: TenantId, input: BoardStatusUpdateInput): Promise<BoardItem>;
-}
 // ==== @byok-sdk/store dist/stores/core/index.d.ts ====
 import { type R2ObjectMaintenanceOptions } from '../r2-blobs.js';
 import type { Clock, CoreStores } from '../../stores.js';
 import type { ByokPool } from '../../pool.js';
-export { PostgresMailboxStore } from './mailbox.js';
-export { PostgresBoardStore } from './board.js';
-export { PostgresTruthStore } from './truth.js';
-export { PostgresPresenceStore } from './presence.js';
 export { PostgresObjectStore } from './objects.js';
 export { PostgresQuotaStore } from './quota.js';
 export interface PostgresCoreStoreOptions {
@@ -2044,33 +1844,6 @@ export interface PostgresCoreStoreOptions {
     readonly clock: Clock;
 }
 export declare function createPostgresCoreStores(options: PostgresCoreStoreOptions): CoreStores;
-// ==== @byok-sdk/store dist/stores/core/mailbox.d.ts ====
-import { type CollectExpiredResult, type TenantId } from '@byok-sdk/kernel';
-import { type MailboxAdvanceCursorInput, type MailboxAppendInput, type MailboxCloseStreamInput, type MailboxCollectExpiredInput, type MailboxCursorState, type MailboxExpirePendingInput, type MailboxMessage, type MailboxPage, type MailboxReadQuery, type MailboxRecordDeliveryInput, type MailboxReopenStreamInput, type MailboxStore, type MailboxUsage } from '../../mailbox.js';
-import type { Clock } from '../../stores.js';
-import type { ByokPool } from '../../pool.js';
-export declare class PostgresMailboxStore implements MailboxStore {
-    #private;
-    constructor(pool: ByokPool, clock: Clock);
-    append(tenant: TenantId, input: MailboxAppendInput): Promise<MailboxMessage>;
-    readUsage(tenant: TenantId): Promise<MailboxUsage>;
-    readAfter(tenant: TenantId, query: MailboxReadQuery): Promise<MailboxPage>;
-    readMessage(tenant: TenantId, input: {
-        readonly deviceId: string;
-        readonly messageId: string;
-    }): Promise<MailboxMessage | undefined>;
-    advanceCursor(tenant: TenantId, input: MailboxAdvanceCursorInput): Promise<MailboxCursorState>;
-    recordDelivery(tenant: TenantId, input: MailboxRecordDeliveryInput): Promise<MailboxCursorState>;
-    readCursor(tenant: TenantId, deviceId: string): Promise<MailboxCursorState>;
-    expirePending(tenant: TenantId, input: MailboxExpirePendingInput): Promise<{
-        readonly expired: number;
-    }>;
-    closeStream(tenant: TenantId, input: MailboxCloseStreamInput): Promise<{
-        readonly expired: number;
-    }>;
-    reopenStream(tenant: TenantId, input: MailboxReopenStreamInput): Promise<void>;
-    collectExpired(tenant: TenantId, input: MailboxCollectExpiredInput): Promise<CollectExpiredResult>;
-}
 // ==== @byok-sdk/store dist/stores/core/objects.d.ts ====
 import { type CollectExpiredResult } from '@byok-sdk/kernel';
 import type { ObjectCollectExpiredInput } from '../../blob.js';
@@ -2093,21 +1866,6 @@ export declare class PostgresObjectStore implements ObjectStore {
     markDeletePending(tenant: TenantId, hash: ContentHash): Promise<ObjectManifestEntry>;
     markDeleted(tenant: TenantId, hash: ContentHash): Promise<ObjectManifestEntry>;
 }
-// ==== @byok-sdk/store dist/stores/core/presence.d.ts ====
-import { type CollectExpiredInput, type CollectExpiredResult } from '@byok-sdk/kernel';
-import { type TenantId } from '@byok-sdk/kernel';
-import { type PresenceHint, type PresenceHintInput, type PresenceStore } from '../../presence.js';
-import type { Clock } from '../../stores.js';
-import type { ByokPool } from '../../pool.js';
-export declare class PostgresPresenceStore implements PresenceStore {
-    #private;
-    constructor(pool: ByokPool, clock: Clock);
-    collectExpired(tenant: TenantId, input: CollectExpiredInput): Promise<CollectExpiredResult>;
-    deleteDevice(tenant: TenantId, deviceId: string): Promise<void>;
-    publish(tenant: TenantId, input: PresenceHintInput): Promise<PresenceHint>;
-    read(tenant: TenantId, deviceId: string): Promise<PresenceHint | undefined>;
-    list(tenant: TenantId): Promise<readonly PresenceHint[]>;
-}
 // ==== @byok-sdk/store dist/stores/core/quota.d.ts ====
 import { type CollectExpiredResult } from '@byok-sdk/kernel';
 import type { QuotaCollectExpiredInput } from '../../quota.js';
@@ -2127,32 +1885,6 @@ export declare class PostgresQuotaStore implements QuotaStore {
     finalizeReservation(tenant: TenantId, input: StorageFinalizeInput): Promise<StorageFinalizeResult>;
     abortReservation(tenant: TenantId, reservationId: string): Promise<StorageReservation>;
     collectExpired(tenant: TenantId, input: QuotaCollectExpiredInput): Promise<CollectExpiredResult>;
-}
-// ==== @byok-sdk/store dist/stores/core/truth.d.ts ====
-import { type TenantId } from '@byok-sdk/kernel';
-import type { Clock } from '../../stores.js';
-import type { SnapshotWriteInput, TerminalWriteInput, TruthManifestEntry, TruthManifestQuery, TruthRecord, TruthRecordSelector, TruthStore } from '../../truth.js';
-import type { ByokPool } from '../../pool.js';
-export declare class PostgresTruthStore implements TruthStore {
-    #private;
-    constructor(pool: ByokPool, clock: Clock);
-    writeTerminal(tenant: TenantId, input: TerminalWriteInput): Promise<TruthRecord>;
-    writeSnapshot(tenant: TenantId, input: SnapshotWriteInput): Promise<TruthRecord>;
-    getRecord(tenant: TenantId, selector: TruthRecordSelector): Promise<TruthRecord | undefined>;
-    listManifest(tenant: TenantId, query: TruthManifestQuery): Promise<readonly TruthManifestEntry[]>;
-}
-// ==== @byok-sdk/store dist/stores/dedup.d.ts ====
-import { type InboundDedupStore } from './ports.js';
-import type { TenantId } from '@byok-sdk/kernel';
-import type { ByokPool } from '../pool.js';
-// support
-type StoreAgentRef = Parameters<InboundDedupStore['checkAndRecordAgent']>[2];
-export declare class PostgresInboundDedupStore implements InboundDedupStore {
-    #private;
-    constructor(pool: ByokPool, capacity?: number);
-    checkAndRecord(tenant: TenantId, deviceId: string, envelopeId: string): Promise<boolean>;
-    checkAndRecordAgent(tenant: TenantId, deviceId: string, agentRef: StoreAgentRef, envelopeId: string): Promise<boolean>;
-    deleteDevice(tenant: TenantId, deviceId: string): Promise<void>;
 }
 // ==== @byok-sdk/store dist/stores/device-assertion-replay.d.ts ====
 import { type CollectExpiredInput, type CollectExpiredResult, type TenantId } from '@byok-sdk/kernel';
@@ -2189,52 +1921,6 @@ export declare class PostgresDeviceDirectory implements DeviceDirectory {
     list(tenant: TenantId): Promise<readonly DeviceRecord[]>;
     readiness(tenant: TenantId, _presence: PresenceStore): Promise<TenantReadiness>;
     resolveByDeviceId(deviceId: string): Promise<DeviceRecord | undefined>;
-}
-// ==== @byok-sdk/store dist/stores/e2ee-member.d.ts ====
-import type { TenantId } from '@byok-sdk/kernel';
-import type { Clock } from '../stores.js';
-import type { E2eeMemberChainAppendInput, E2eeMemberChainAppendResult, E2eeMemberChainRow, E2eeMemberRegisterResult, E2eeMemberRegistrationInput, E2eeMemberRegistrationRow, E2eeMemberStore, E2eeScopeKeyPackagePutInput, E2eeScopeKeyPackagePutResult, E2eeScopeKeyPackageRow } from '../e2ee-member.js';
-import type { ByokPool } from '../pool.js';
-export declare class PostgresE2eeMemberStore implements E2eeMemberStore {
-    #private;
-    private readonly pool;
-    private readonly clock;
-    constructor(pool: ByokPool, clock: Clock);
-    appendChainEntries(tenant: TenantId, input: E2eeMemberChainAppendInput): Promise<E2eeMemberChainAppendResult>;
-    readChainEntries(tenant: TenantId, input: {
-        readonly afterSeq: number;
-        readonly limit: number;
-    }): Promise<readonly E2eeMemberChainRow[]>;
-    putScopeKeyPackages(tenant: TenantId, { rows, proof }: E2eeScopeKeyPackagePutInput): Promise<E2eeScopeKeyPackagePutResult>;
-    readOwnScopeKeyPackages(tenant: TenantId, input: {
-        readonly scopeId: string;
-        readonly recipient: string;
-        readonly afterEpoch: number;
-        readonly limit: number;
-    }): Promise<{
-        readonly rows: readonly E2eeScopeKeyPackageRow[];
-        readonly scopeHeadEpoch: number | undefined;
-    }>;
-    readScopeKeyPackages(tenant: TenantId, input: {
-        readonly scopeId: string;
-        readonly epoch?: number;
-        readonly recipient?: string;
-    }): Promise<readonly E2eeScopeKeyPackageRow[]>;
-    registerMember(tenant: TenantId, input: E2eeMemberRegistrationInput): Promise<E2eeMemberRegisterResult>;
-    readMemberRegistration(tenant: TenantId, input: {
-        readonly deviceId: string;
-        readonly now: string;
-    }): Promise<E2eeMemberRegistrationRow | undefined>;
-    putClientPairingMac(tenant: TenantId, input: {
-        readonly deviceId: string;
-        readonly body: string;
-        readonly expiresAt: string;
-    }): Promise<'stored' | 'not_registered'>;
-    readClientPairingMac(tenant: TenantId, input: {
-        readonly deviceId: string;
-        readonly now: string;
-    }): Promise<string | undefined>;
-    deleteDevice(tenant: TenantId, deviceId: string): Promise<void>;
 }
 // ==== @byok-sdk/store dist/stores/extension-rows.d.ts ====
 import type { TenantId } from '@byok-sdk/kernel';
@@ -2287,7 +1973,6 @@ export interface InProcessMailboxWakeOptions {
 }
 export declare function createInProcessMailboxWake(options?: InProcessMailboxWakeOptions): MailboxWake;
 // ==== @byok-sdk/store dist/stores/index.d.ts ====
-export { PostgresAgentMessageDraftStore } from './agent-message-draft.js';
 import type { TerminalReceiptParser } from '../attempt-report.js';
 import type { CloudCrypto } from '../crypto/port.js';
 import type { CloudStores } from './ports.js';
@@ -2296,28 +1981,22 @@ import type { ByokPool } from '../pool.js';
 import { type R2BlobStoreOptions } from './r2-blobs.js';
 import { type PostgresRateLimitOptions } from './rate-limiter.js';
 export { PostgresDeviceDirectory } from './devices.js';
-export { PostgresInboundDedupStore } from './dedup.js';
-export { PostgresNonceStore } from './nonces.js';
 export { PostgresPairingCodeStore } from './pairing-codes.js';
-export { PostgresRequestReceiptStore } from './receipts.js';
-export { PostgresProofReceiptRetentionAuthority, PostgresProofRequestReceiptStore } from './proof-receipts.js';
+export { PostgresProofReceiptRetentionAuthority } from './proof-receipts.js';
 export { PostgresTaskAttemptStore } from './task-attempts.js';
-export { PostgresTaskCancellationStore } from './task-cancellations.js';
 export { PostgresTaskApprovalStore } from './approvals.js';
 export type { PostgresRateLimitOptions } from './rate-limiter.js';
 export { POSTGRES_STORE_EPOCH_UNSUPPORTED, PostgresStoreEpochUnsupportedError, } from './store-epoch.js';
-export { PostgresTaskSteerRefusalStore } from './steer-refusals.js';
 export { PostgresExtensionRowStore } from './extension-rows.js';
 export type { PostgresExtensionRowMetrics } from './extension-rows.js';
 export { PostgresRunStore } from './runs.js';
 export type { PostgresRunStoreOptions } from './runs.js';
 export { PostgresTaskRedactionStore } from './task-redaction.js';
-export { PostgresE2eeMemberStore } from './e2ee-member.js';
 export type { PostgresTaskRedactionStoreOptions } from './task-redaction.js';
 export { PostgresDeviceAssertionReplayAuthority } from './device-assertion-replay.js';
-export { DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES, PostgresSaasHostStore, createPostgresSaasHostStore, } from './saas-host.js';
+export { PostgresSaasHostStore, createPostgresSaasHostStore } from './saas-host.js';
 export type { PostgresSaasHostStoreOptions } from './saas-host.js';
-export { DEFAULT_MAX_ATTEMPTS, DEFAULT_PRESIGN_TTL_SECONDS, DEFAULT_RETRY_DELAY_MS, MAX_PRESIGN_TTL_SECONDS, MIN_PRESIGN_TTL_SECONDS, ObjectStoreRequestError, R2_BLOB_ERROR_CODES, R2BlobStoreError, R2CloudBlobStore, R2ObjectMaintenanceStore, } from './r2-blobs.js';
+export { ObjectStoreRequestError, R2BlobStoreError, R2CloudBlobStore, R2ObjectMaintenanceStore } from './r2-blobs.js';
 export type { ObjectStoreFetch, R2BlobErrorCode, R2BlobStoreOptions } from './r2-blobs.js';
 export type { R2DeleteResult, R2ListedObject, R2ObjectMaintenance, R2ObjectMaintenanceOptions, R2ObjectPage, } from './r2-blobs.js';
 export type PostgresCloudStores = CloudStores;
@@ -2332,21 +2011,6 @@ export interface PostgresCloudStoreOptions {
     readonly parseTerminalReceipt?: TerminalReceiptParser;
 }
 export declare function createPostgresCloudStores(options: PostgresCloudStoreOptions): Promise<PostgresCloudStores>;
-// ==== @byok-sdk/store dist/stores/nonces.d.ts ====
-import { type CollectExpiredInput, type CollectExpiredResult } from '@byok-sdk/kernel';
-import { type NonceStore } from './ports.js';
-import type { TenantId } from '@byok-sdk/kernel';
-import type { Clock } from '../stores.js';
-import type { CloudCrypto } from '../crypto/port.js';
-import type { ByokPool } from '../pool.js';
-export declare class PostgresNonceStore implements NonceStore {
-    #private;
-    constructor(pool: ByokPool, clock: Clock, crypto: CloudCrypto, ttlMs?: number);
-    collectExpired(tenant: TenantId, input: CollectExpiredInput): Promise<CollectExpiredResult>;
-    issue(tenant: TenantId, deviceId: string): Promise<string>;
-    consumeIfValid(tenant: TenantId, deviceId: string, nonce: string): Promise<boolean>;
-    deleteDevice(tenant: TenantId, deviceId: string): Promise<void>;
-}
 // ==== @byok-sdk/store dist/stores/pairing-codes.d.ts ====
 import { type CollectExpiredInput, type CollectExpiredResult } from '@byok-sdk/kernel';
 import type { TenantId } from '@byok-sdk/kernel';
@@ -2361,9 +2025,6 @@ export declare class PostgresPairingCodeStore implements PairingCodeStore {
     issue(tenant: TenantId, input: PairingCodeIssueInput): Promise<PairingCodeInfo>;
     redeemAndRegister(input: PairingEnrollmentInput): Promise<PairingEnrollmentResult>;
 }
-// ==== @byok-sdk/store dist/stores/ports-contract.d.ts ====
-import type { CloudStoreName } from './ports.js';
-export declare const CLOUD_PORT_METHODS: Readonly<Record<CloudStoreName, readonly string[]>>;
 // ==== @byok-sdk/store dist/stores/ports.d.ts ====
 import type { AgentMessageDraftStore } from '../agent-message-draft.js';
 import type { TaskArchiveStore } from '../task-archive.js';
@@ -2531,7 +2192,6 @@ export type PairingEnrollmentResult = {
 export interface PairingEnrollment {
     redeemAndRegister(input: PairingEnrollmentInput): Promise<PairingEnrollmentResult>;
 }
-export declare const NONCE_TTL_MS: number;
 // support
 export interface NonceStore {
     collectExpired(tenant: TenantId, input: CollectExpiredInput): Promise<CollectExpiredResult>;
@@ -2539,19 +2199,18 @@ export interface NonceStore {
     consumeIfValid(tenant: TenantId, deviceId: string, nonce: string): Promise<boolean>;
     deleteDevice(tenant: TenantId, deviceId: string): Promise<void>;
 }
-export declare const DEDUP_RING_CAPACITY = 1024;
 // support
 export interface InboundDedupStore {
     checkAndRecord(tenant: TenantId, deviceId: string, envelopeId: string): Promise<boolean>;
     checkAndRecordAgent(tenant: TenantId, deviceId: string, agentRef: StoreAgentRef, envelopeId: string): Promise<boolean>;
     deleteDevice(tenant: TenantId, deviceId: string): Promise<void>;
 }
+// support
 export declare const TASK_ATTEMPT_STATUSES: readonly ['offered', 'claimed', 'running', 'cancel_requested', 'complete', 'failed', 'cancelled'];
 export type TaskAttemptStatus = (typeof TASK_ATTEMPT_STATUSES)[number];
-export declare const TASK_ATTEMPT_ACTIVE_STATUSES: readonly ["offered", "claimed", "running"];
+// support
 export declare const TASK_ABANDON_CAUSES: readonly ["operator", "device_revoked", "device_superseded"];
 export type TaskAbandonCause = (typeof TASK_ABANDON_CAUSES)[number];
-export declare function isTaskAbandonCause(value: unknown): value is TaskAbandonCause;
 export interface TaskAttemptCounts {
     readonly byStatus: Readonly<Record<TaskAttemptStatus, number>>;
     readonly cancellationRequested: number;
@@ -2848,11 +2507,6 @@ export interface ProofRequestReceiptStore {
     }>;
     get(tenant: TenantId, deviceId: string, requestId: string): Promise<ProofRequestReceipt | undefined>;
 }
-export interface BlobDeclaration {
-    readonly size: number;
-    readonly contentType: string;
-    readonly contentHash: string;
-}
 export interface BlobObservation {
     readonly observedByteSize: bigint;
     readonly observedContentType?: string;
@@ -2928,10 +2582,6 @@ export interface CloudStores {
     readonly e2eeMember?: E2eeMemberStore;
 }
 // support
-export declare const CLOUD_STORE_NAMES: readonly ['approvals', 'agentMessageDraft', 'devices', 'pairingCodes', 'pairing', 'nonces', 'dedup', 'tasks', 'cancellations', 'receipts', 'steerRefusals', 'egress', 'proofReceipts', 'blobs', 'rateLimiter', 'taskArchive'];
-// support
-export type CloudStoreName = (typeof CLOUD_STORE_NAMES)[number];
-// support
 export interface ReceiptCollectExpiredInput extends CollectExpiredInput {
     readonly requestBefore: string;
 }
@@ -2958,29 +2608,10 @@ export declare class ProcessLocalSaasHostStore implements SaasHostStore {
     listReceipts(tenant: TenantId): Promise<readonly TenantExecutionReceipt[]>;
 }
 export declare function createProcessLocalSaasHostStore(): ProcessLocalSaasHostStore;
-// ==== @byok-sdk/store dist/stores/process-local/device-assertion-replay.d.ts ====
-import { type CollectExpiredInput, type CollectExpiredResult, type TenantId } from '@byok-sdk/kernel';
-import type { DeviceAssertionReplayAuthority, DeviceAssertionReplayConsumeInput } from '../../device-assertion-replay.js';
-export declare class ProcessLocalDeviceAssertionReplayAuthority implements DeviceAssertionReplayAuthority {
-    #private;
-    consume(input: DeviceAssertionReplayConsumeInput): Promise<boolean>;
-    collectExpired(tenant: TenantId, input: CollectExpiredInput): Promise<CollectExpiredResult>;
-}
 // ==== @byok-sdk/store dist/stores/proof-receipts.d.ts ====
 import type { ProofReceiptCollectExpiredInput, ProofReceiptRetentionAuthority } from '../maintenance.js';
-import type { ProofRequestReceipt, ProofRequestReceiptInput, ProofRequestReceiptStore } from './ports.js';
 import { type CollectExpiredResult, type TenantId } from '@byok-sdk/kernel';
-import type { Clock } from '../stores.js';
 import type { ByokPool } from '../pool.js';
-export declare class PostgresProofRequestReceiptStore implements ProofRequestReceiptStore {
-    #private;
-    constructor(pool: ByokPool, clock: Clock);
-    record(tenant: TenantId, input: ProofRequestReceiptInput): Promise<{
-        readonly receipt: ProofRequestReceipt;
-        readonly created: boolean;
-    }>;
-    get(tenant: TenantId, deviceId: string, requestId: string): Promise<ProofRequestReceipt | undefined>;
-}
 export declare class PostgresProofReceiptRetentionAuthority implements ProofReceiptRetentionAuthority {
     #private;
     constructor(pool: ByokPool);
@@ -2992,17 +2623,13 @@ import { type ObjectStore } from '../blob.js';
 import type { StorageReservation } from '../quota.js';
 import type { Clock } from '../stores.js';
 import type { BlobObservation, CloudBlobStore } from './ports.js';
-export declare const DEFAULT_PRESIGN_TTL_SECONDS: number;
-export declare const MIN_PRESIGN_TTL_SECONDS = 1;
-export declare const MAX_PRESIGN_TTL_SECONDS = 604800;
-export declare const DEFAULT_MAX_ATTEMPTS = 3;
-export declare const DEFAULT_RETRY_DELAY_MS = 100;
 export type ObjectStoreFetch = (request: Request) => Promise<Response>;
 export declare class ObjectStoreRequestError extends Error {
     readonly status: number | undefined;
     readonly attempts: number;
     constructor(message: string, attempts: number, status?: number, options?: ErrorOptions);
 }
+// support
 export declare const R2_BLOB_ERROR_CODES: {
     readonly storage_tenant_key_unsafe: 'storage_tenant_key_unsafe';
     readonly storage_presign_ttl_invalid: 'storage_presign_ttl_invalid';
@@ -3068,26 +2695,6 @@ export interface PostgresRateLimitOptions {
     readonly tokensPerSecond: number;
     readonly burst: number;
     readonly maxTrackedDevices?: number;
-}
-// ==== @byok-sdk/store dist/stores/receipts.d.ts ====
-import type { ReceiptCollectExpiredInput } from './ports.js';
-import { type CollectExpiredResult } from '@byok-sdk/kernel';
-import type { RequestReceipt, RequestReceiptStore } from './ports.js';
-import type { TenantId } from '@byok-sdk/kernel';
-import type { Clock } from '../stores.js';
-import type { ByokPool } from '../pool.js';
-export declare class PostgresRequestReceiptStore implements RequestReceiptStore {
-    #private;
-    constructor(pool: ByokPool, clock: Clock);
-    collectExpired(tenant: TenantId, input: ReceiptCollectExpiredInput): Promise<CollectExpiredResult>;
-    record(tenant: TenantId, input: {
-        readonly key: string;
-        readonly body: string;
-    }): Promise<{
-        readonly receipt: RequestReceipt;
-        readonly created: boolean;
-    }>;
-    get(tenant: TenantId, key: string): Promise<RequestReceipt | undefined>;
 }
 // ==== @byok-sdk/store dist/stores/runs.d.ts ====
 import { type Attempt, type AttemptId, type InstallationId, type Queue, type QueueKey, type Run, type RunId, type TenantId } from '@byok-sdk/kernel';
@@ -3236,7 +2843,6 @@ import type { Clock } from '../stores.js';
 import type { SaasHostGrantRevocation, SaasHostReceiptSettleResult, SaasHostStore, SaasHostTaskIntent, SaasHostTaskOwnership, SaasHostTaskOwnershipClaim, SaasHostTaskOwnershipClaimInput, TenantCapabilityGrant, TenantExecutionReceipt } from './saas-host-port.js';
 import type { ByokPool } from '../pool.js';
 import type { PostgresObjectStorageOptions } from './index.js';
-export declare const DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES: number;
 export interface PostgresSaasHostStoreOptions {
     readonly pool: ByokPool;
     readonly clock: Clock;
@@ -3380,30 +2986,6 @@ export declare class SqliteRunStore extends SqliteExtensionRowStore implements R
 }
 // ==== @byok-sdk/store dist/stores/sqlite/schema.d.ts ====
 export declare const STEP4_TABLES_SCHEMA = "\nCREATE TABLE IF NOT EXISTS runs (\n  tenant_id TEXT NOT NULL,\n  id TEXT NOT NULL,\n  installation TEXT NOT NULL,\n  agent TEXT NOT NULL,\n  lane TEXT NOT NULL,\n  queued_at INTEGER,\n  wake INTEGER,\n  ended INTEGER,\n  body TEXT NOT NULL,\n  PRIMARY KEY (tenant_id, id)\n);\nCREATE UNIQUE INDEX queued_runs ON runs (tenant_id, installation, agent, lane, queued_at) WHERE queued_at IS NOT NULL;\nCREATE INDEX waking_runs ON runs (wake, tenant_id, id) WHERE wake IS NOT NULL;\nCREATE INDEX ended_runs ON runs (ended, tenant_id, id) WHERE ended IS NOT NULL;\nCREATE TABLE IF NOT EXISTS requests (\n  tenant_id TEXT NOT NULL,\n  run TEXT NOT NULL,\n  body TEXT NOT NULL,\n  PRIMARY KEY (tenant_id, run)\n);\nCREATE TABLE IF NOT EXISTS queues (\n  tenant_id TEXT NOT NULL,\n  installation TEXT NOT NULL,\n  agent TEXT NOT NULL,\n  lane TEXT NOT NULL,\n  revision INTEGER NOT NULL,\n  last INTEGER NOT NULL,\n  holder TEXT,\n  PRIMARY KEY (tenant_id, installation, agent, lane)\n);\nCREATE INDEX held_queues ON queues (tenant_id, installation) WHERE holder IS NOT NULL;\nCREATE TABLE IF NOT EXISTS extension_rows (\n  tenant_id TEXT NOT NULL,\n  area TEXT NOT NULL,\n  key TEXT NOT NULL,\n  revision INTEGER NOT NULL,\n  wake INTEGER,\n  body TEXT NOT NULL,\n  PRIMARY KEY (tenant_id, area, key)\n);\nCREATE INDEX waking_rows ON extension_rows (area, wake, tenant_id, key) WHERE wake IS NOT NULL;\nCREATE TABLE IF NOT EXISTS extension_places (\n  tenant_id TEXT NOT NULL,\n  area TEXT NOT NULL,\n  name TEXT NOT NULL,\n  grp TEXT NOT NULL,\n  at INTEGER NOT NULL,\n  key TEXT NOT NULL,\n  PRIMARY KEY (tenant_id, area, name, grp, at, key)\n);\nCREATE INDEX places_of_rows ON extension_places (tenant_id, area, key);\nCREATE TABLE IF NOT EXISTS actions (\n  tenant_id TEXT NOT NULL,\n  key TEXT NOT NULL,\n  revision INTEGER NOT NULL,\n  wake INTEGER,\n  body TEXT NOT NULL,\n  PRIMARY KEY (tenant_id, key)\n);\nCREATE INDEX waking_actions ON actions (wake, tenant_id, key) WHERE wake IS NOT NULL;\n";
-// ==== @byok-sdk/store dist/stores/steer-refusals.d.ts ====
-import type { SteerRefusalRecord, TaskSteerRefusalStore } from './ports.js';
-import type { TenantId } from '@byok-sdk/kernel';
-import type { Clock } from '../stores.js';
-import type { ByokPool } from '../pool.js';
-export declare class PostgresTaskSteerRefusalStore implements TaskSteerRefusalStore {
-    #private;
-    constructor(pool: ByokPool, clock: Clock);
-    record(tenant: TenantId, input: {
-        readonly taskId: string;
-        readonly steerMessageId: string;
-        readonly reason: string;
-        readonly deviceId: string;
-    }): Promise<{
-        readonly refusal: SteerRefusalRecord;
-        readonly created: boolean;
-    }>;
-    get(tenant: TenantId, taskId: string, steerMessageId: string): Promise<SteerRefusalRecord | undefined>;
-    list(tenant: TenantId, query: {
-        readonly taskId: string;
-        readonly afterRevision: number;
-        readonly limit: number;
-    }): Promise<readonly SteerRefusalRecord[]>;
-}
 // ==== @byok-sdk/store dist/stores/store-epoch.d.ts ====
 export declare const POSTGRES_STORE_EPOCH_UNSUPPORTED: 'POSTGRES_STORE_EPOCH_UNSUPPORTED';
 export declare class PostgresStoreEpochUnsupportedError extends Error {
@@ -3482,18 +3064,6 @@ export declare class PostgresTaskAttemptStore implements TaskAttemptStore {
         readonly terminalCause?: string;
         readonly parseTerminalReceipt?: TerminalReceiptParser;
     }): Promise<TaskAttempt | undefined>;
-}
-// ==== @byok-sdk/store dist/stores/task-cancellations.d.ts ====
-import { type TerminalReceiptParser } from '../attempt-report.js';
-import type { TaskAbandonRequest, TaskAttempt, TaskCancellationMutation, TaskCancellationRequest, TaskCancellationStore } from './ports.js';
-import type { TenantId } from '@byok-sdk/kernel';
-import type { Clock } from '../stores.js';
-import type { ByokPool } from '../pool.js';
-export declare class PostgresTaskCancellationStore implements TaskCancellationStore {
-    #private;
-    constructor(pool: ByokPool, clock: Clock, parseTerminalReceipt?: TerminalReceiptParser);
-    request(tenant: TenantId, input: TaskCancellationRequest): Promise<TaskCancellationMutation | undefined>;
-    abandon(tenant: TenantId, input: TaskAbandonRequest): Promise<TaskAttempt | undefined>;
 }
 // ==== @byok-sdk/store dist/stores/task-redaction.d.ts ====
 import type { Clock } from '../stores.js';
@@ -3582,8 +3152,6 @@ export interface TaskEventsWakeSubscription {
 }
 // ==== @byok-sdk/store dist/task-redaction.d.ts ====
 import { type ContentHash, type TenantId } from '@byok-sdk/kernel';
-import { type TerminalReceiptParser } from './attempt-report.js';
-import type { CloudCrypto } from './crypto/port.js';
 // support
 export interface TaskRedactionCounts {
     readonly receiptsRedacted: number;
@@ -3636,14 +3204,6 @@ export interface TaskRedactionStoreInput {
 export interface TaskRedactionStore {
     redactTask(input: TaskRedactionStoreInput): Promise<TaskRedactionTaskResult>;
 }
-export declare function taskRedactionReceiptKey(taskId: string): string;
-export declare function isTaskRedactionTombstone(body: string): boolean;
-export declare function assertTaskContentPresent(taskId: string, body: string): void;
-export declare function sameTaskBody(stored: string, proposed: string, crypto: Pick<CloudCrypto, 'sha256'>, parseTerminalReceipt?: TerminalReceiptParser): Promise<boolean>;
-export declare function parseTaskRedactionInput(input: {
-    readonly taskIds: readonly string[];
-}): readonly string[];
-export declare function taskRedactionCodec(crypto: Pick<CloudCrypto, 'sha256'>, parseTerminalReceipt?: TerminalReceiptParser): TaskRedactionCodec;
 // ==== @byok-sdk/store dist/tenant-erasure.d.ts ====
 import { type TenantId } from '@byok-sdk/kernel';
 import type { Clock } from './stores.js';
@@ -3933,6 +3493,7 @@ export declare class PostgresTruthCommitter implements TruthCommitter {
 // ==== @byok-sdk/store dist/truth.d.ts ====
 import type { ContentHash } from '@byok-sdk/kernel';
 import type { TenantId } from '@byok-sdk/kernel';
+// support
 export declare const TRUTH_RECORD_KINDS: readonly ['task.terminal', 'profile', 'memory'];
 export type TruthRecordKind = (typeof TRUTH_RECORD_KINDS)[number];
 // support
@@ -4005,52 +3566,6 @@ export interface TruthStore {
 // ==== @byok-sdk/store dist/truth/contract.d.ts ====
 import type { ContentHash, TenantId } from '@byok-sdk/kernel';
 import type { TruthBodyRef, TruthManifestEntry, TruthManifestQuery, TruthRecord, TruthRecordKind, TruthRecordSelector } from '../truth.js';
-import { z } from 'zod';
-export declare const TRUTH_REQUEST_ID_MAX_LENGTH = 120;
-export declare const TRUTH_MANIFEST_MAX_LIMIT = 100;
-export declare const TruthRecordKeySchema: z.ZodString;
-// support
-export declare const TruthBodyInputSchema: z.ZodDiscriminatedUnion<[z.ZodObject<{
-    kind: z.ZodLiteral<"inline">;
-    content: z.ZodString;
-    contentHash: z.ZodString;
-}, z.core.$strict>, z.ZodObject<{
-    kind: z.ZodLiteral<"object">;
-    contentHash: z.ZodString;
-    byteSize: z.ZodNumber;
-}, z.core.$strict>], "kind">;
-export declare const TruthWriteRequestSchema: z.ZodObject<{
-    expectedRev: z.ZodOptional<z.ZodNumber>;
-    body: z.ZodDiscriminatedUnion<[z.ZodObject<{
-        kind: z.ZodLiteral<"inline">;
-        content: z.ZodString;
-        contentHash: z.ZodString;
-    }, z.core.$strict>, z.ZodObject<{
-        kind: z.ZodLiteral<"object">;
-        contentHash: z.ZodString;
-        byteSize: z.ZodNumber;
-    }, z.core.$strict>], "kind">;
-    label: z.ZodOptional<z.ZodString>;
-    snapshots: z.ZodOptional<z.ZodArray<z.ZodObject<{
-        kind: z.ZodEnum<{
-            memory: "memory";
-            profile: "profile";
-        }>;
-        recordKey: z.ZodString;
-        expectedRev: z.ZodNumber;
-        body: z.ZodDiscriminatedUnion<[z.ZodObject<{
-            kind: z.ZodLiteral<"inline">;
-            content: z.ZodString;
-            contentHash: z.ZodString;
-        }, z.core.$strict>, z.ZodObject<{
-            kind: z.ZodLiteral<"object">;
-            contentHash: z.ZodString;
-            byteSize: z.ZodNumber;
-        }, z.core.$strict>], "kind">;
-        label: z.ZodOptional<z.ZodString>;
-    }, z.core.$strict>>>;
-}, z.core.$strict>;
-export type TruthBodyInput = z.infer<typeof TruthBodyInputSchema>;
 export type PreparedTruthWrite = {
     readonly kind: 'task.terminal';
     readonly recordKey: string;
@@ -4103,20 +3618,6 @@ export interface TruthCommitter {
 export interface TruthObjectDownloads {
     getDownloadUrl(tenant: TenantId, hash: ContentHash): Promise<string | undefined>;
 }
-export declare function truthRecordMetadata(record: TruthRecord): TruthRecordMetadata;
-export declare function truthManifestMetadata(entry: TruthManifestEntry): TruthRecordMetadata;
-// ==== @byok-sdk/store dist/truth/errors.d.ts ====
-// support
-export declare const TRUTH_COMMIT_ERROR_CODES: readonly ['proof_request_conflict', 'truth_object_not_committed'];
-// support
-export type TruthCommitErrorCode = (typeof TRUTH_COMMIT_ERROR_CODES)[number];
-// support
-export declare class TruthCommitError extends Error {
-    readonly code: TruthCommitErrorCode;
-    readonly current?: unknown;
-    constructor(code: TruthCommitErrorCode, message: string, current?: unknown);
-}
-export declare function isTruthCommitError(value: unknown): value is TruthCommitError;
 // ==== @byok-sdk/store dist/util/sqlite-support.d.ts ====
 import type { DatabaseSync } from 'node:sqlite';
 // support
@@ -4195,7 +3696,4 @@ export declare class WakeInputError extends Error {
 export declare class WakeClosedError extends Error {
     constructor();
 }
-export declare const WAKE_WAIT_MS = 60000;
 export declare const WAKE_MAX_FUTURE_MS: number;
-export declare function validateWakeKey(key: unknown): asserts key is string;
-export declare function validateWakeInput(input: WakeScheduleInput, now: number): WakeScheduleInput;

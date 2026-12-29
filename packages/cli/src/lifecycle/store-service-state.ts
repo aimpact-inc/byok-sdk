@@ -1,20 +1,15 @@
 import { isDeepStrictEqual } from 'node:util';
 import { inspectDaemonStoreLock } from '@byok-sdk/device/internal/cli-control';
-import { resolvePathWithoutCreate } from '@byok-sdk/platform';
-import { type LaunchdDeps, queryLaunchdService } from '@byok-sdk/platform';
-import { type ServiceManagerQuery, sanitizeServiceName } from '@byok-sdk/platform';
-import {
-  type ServiceRegistration,
-  inspectServiceOwnerRecord,
-  serviceLauncherPath,
-} from '@byok-sdk/platform';
-import { type SystemdDeps, querySystemdService, systemdLocalUserUid } from '@byok-sdk/platform';
-import {
-  type WindowsSidResolver,
-  queryWindowsUserService,
-  resolveWindowsUserSid,
-} from '@byok-sdk/platform';
-import { type WinswDeps, queryWinswService } from '@byok-sdk/platform';
+import { resolvePathWithoutCreate } from '@byok-sdk/platform/internal';
+import { type LaunchdDeps } from '@byok-sdk/platform';
+import { queryLaunchdService } from '@byok-sdk/platform/internal';
+import { type ServiceManagerQuery, sanitizeServiceName } from '@byok-sdk/platform/internal';
+import { type ServiceRegistration, inspectServiceOwnerRecord, serviceLauncherPath } from '@byok-sdk/platform/internal';
+import { type SystemdDeps } from '@byok-sdk/platform';
+import { querySystemdService, systemdLocalUserUid } from '@byok-sdk/platform/internal';
+import { type WindowsSidResolver, queryWindowsUserService, resolveWindowsUserSid } from '@byok-sdk/platform/internal';
+import { type WinswDeps } from '@byok-sdk/platform';
+import { queryWinswService } from '@byok-sdk/platform/internal';
 
 export interface StoreServiceState {
   readonly state: 'stopped' | 'running' | 'unknown';

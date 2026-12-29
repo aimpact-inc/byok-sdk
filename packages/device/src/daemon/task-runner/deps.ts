@@ -32,7 +32,7 @@ import type { McpToolsProbeOptions } from '../mcp-tools-probe.js';
 import type { ProgressBatcherOptions } from '../progress-batcher.js';
 import type { ResolvedAgentMemoryMcpBin } from '../resolve-agent-memory-mcp-bin.js';
 import type { ResultReplyFailure } from '../result-reply-failure.js';
-import type { ScratchRoot } from '@byok-sdk/platform';
+import type { ScratchRoot } from '@byok-sdk/platform/internal';
 import type { SealedTasks } from '../sealed-task.js';
 import type { SkillRegistrySnapshot } from '../skill-registry.js';
 import type { TaskRuntimeOwnership } from '../task-settlement.js';

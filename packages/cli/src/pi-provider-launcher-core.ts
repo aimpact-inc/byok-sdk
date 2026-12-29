@@ -4,8 +4,9 @@ import { promises as fs, type Dirent } from 'node:fs';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { isProviderProfileModelId } from '@byok-sdk/kernel/internal';
 import { PI_PROVIDER_MODEL_UNAVAILABLE_EXIT } from '@byok-sdk/runtime';
-import { assertNoNulSpawnInput, spawnStartError } from '@byok-sdk/platform';
-import { type CommandRunner, runCommand } from '@byok-sdk/platform';
+import { assertNoNulSpawnInput, spawnStartError } from '@byok-sdk/platform/internal';
+import { runCommand } from '@byok-sdk/platform';
+import { type CommandRunner } from '@byok-sdk/platform/internal';
 import { configurationPendingError, withConfigurationLock } from '@byok-sdk/device';
 import { ByokKeysError } from '@byok-sdk/platform';
 import { PI_PREPARED_COMPAT_KEYS } from '@byok-sdk/runtime';
@@ -34,7 +35,7 @@ import {
   exactProviderProfileBinding,
 } from '@byok-sdk/runtime';
 import type { KeyStore } from '@byok-sdk/platform';
-import { secretStoreCall } from '@byok-sdk/platform';
+import { secretStoreCall } from '@byok-sdk/platform/internal';
 
 export interface PiProviderLauncherOptions {
   piBin: string;

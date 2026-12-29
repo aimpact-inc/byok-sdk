@@ -1,11 +1,7 @@
 /** Device-authenticated completion and readback for remote input preparations. */
 import type { Context } from 'hono';
-import {
-  type InputPreparationCompletionRequest,
-  InputPreparationCompletionRequestSchema,
-  type InputPreparationReadback,
-  InputPreparationStatusQuerySchema,
-} from '@byok-sdk/wire';
+import { type InputPreparationCompletionRequest, type InputPreparationReadback } from '@byok-sdk/wire';
+import { InputPreparationCompletionRequestSchema, InputPreparationStatusQuerySchema } from '@byok-sdk/wire/internal';
 import { isCloudError } from '@byok-sdk/store';
 import { admitDeviceRequest, readBoundedJsonBody, type DeviceRouteDeps } from './shared.js';
 import type { TenantStores } from '@byok-sdk/store';

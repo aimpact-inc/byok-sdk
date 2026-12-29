@@ -15,7 +15,7 @@ import {
   type McpToolsetConnection,
   isMcpHttpServerConfig,
 } from '@byok-sdk/runtime';
-import { atomicWriteFile } from '@byok-sdk/platform';
+import { atomicWriteFile } from '@byok-sdk/platform/internal';
 import type { ExecutionScratch } from '@byok-sdk/platform';
 import { lookupMcpConnection } from '../toolset-registry.js';
 import { revokeAgentMemoryContext } from './agent-memory.js';

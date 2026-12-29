@@ -1,10 +1,12 @@
 import {
   type AgentHomeProjectionCompletionRequest,
-  AgentHomeProjectionCompletionRequestSchema,
   type AgentHomeProjectionReadback,
   AgentHomeProjectionReadbackSchema,
-  byokAgentHomeProjectionCompletionPath,
 } from '@byok-sdk/wire';
+import {
+  AgentHomeProjectionCompletionRequestSchema,
+  byokAgentHomeProjectionCompletionPath,
+} from '@byok-sdk/wire/internal';
 import { sameAgentRef } from './agent-ref-equality.js';
 import type { AuthManager } from './auth-manager.js';
 import { authedFetch } from './http-client.js';

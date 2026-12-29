@@ -621,9 +621,9 @@ import { type TaskAgentMessage } from './task-agent-message.js';
 import { type AgentExecutionInput, type SealedAgentExecutionInput } from './agent-execution.js';
 import { type TenantId } from '@byok-sdk/kernel';
 import type { BoardItem, BoardItemInput, Clock, CoreStores, PresenceHint, TenantReadiness } from '@byok-sdk/store';
-import { type CapabilityDeclaration } from '@byok-sdk/wire';
+import { type CapabilityDeclaration, BYOK_CHALLENGE_PATH, BYOK_PAIR_PATH, BYOK_TOKEN_PATH, type E2eeScopeKeyPackageSchema } from '@byok-sdk/wire';
 import type { TaskApprovalRecord } from '@byok-sdk/store';
-import { type AgentContentReadPayload, type AgentEgressPolicy, type AgentHomeProjectionPayload, type AgentHomeProjectionReadback, type AgentInputPreparationPayload, type AgentMessageDispositionPayload, type AgentMessagePublishPayload, type AgentMessageServerContext, type AgentRef, BYOK_CHALLENGE_PATH, BYOK_PAIR_PATH, BYOK_TOKEN_PATH, type E2eeClientPairingMac, type E2eeKeyPackageAvailablePayload, type E2eeMemberChainEntry, type E2eeMemberKeyBundle, type E2eeScopeKeyPackage, type E2eeScopeKeyPackageSchema, type Envelope, type InputPreparationOfferBinding, type InputPreparationReadback, type SessionSelection, type TaskOfferPayload, type TaskSteerSealedPayload } from '@byok-sdk/wire';
+import { type AgentContentReadPayload, type AgentEgressPolicy, type AgentHomeProjectionPayload, type AgentHomeProjectionReadback, type AgentInputPreparationPayload, type AgentMessageDispositionPayload, type AgentMessagePublishPayload, type AgentMessageServerContext, type AgentRef, type E2eeClientPairingMac, type E2eeKeyPackageAvailablePayload, type E2eeMemberChainEntry, type E2eeMemberKeyBundle, type E2eeScopeKeyPackage, type Envelope, type InputPreparationOfferBinding, type InputPreparationReadback, type SessionSelection, type TaskOfferPayload, type TaskSteerSealedPayload } from '@byok-sdk/wire';
 import type { TokenSigner } from './auth/tokens.js';
 import type { CloudCrypto } from '@byok-sdk/store';
 import { type RouteDescriptor } from './router/registry.js';
@@ -2156,9 +2156,9 @@ export interface TerminalResult {
     readonly recordedAt: string;
 }
 // ==== @byok-sdk/host dist/types.d.ts ====
-import type { CapabilityFlag, HarnessInfo } from '@byok-sdk/wire';
+import type { CapabilityFlag, HarnessInfo, BYOK_CAPABILITIES_PATH } from '@byok-sdk/wire';
 import type { TaskState } from '@byok-sdk/kernel';
-import type { AgentContentReadPayload, AgentEgressPolicy, AgentEgressReliablePayload, AgentEventOrUnknown, AgentHomeAccess, AgentHomeProjectionPayload, AgentHomeProjectionReadback, AgentMemorySelection, AgentMessageEgressRequirement, AgentMessagePublishPlainPayload, AgentMessageServerContext, AgentRef, BYOK_CAPABILITIES_PATH, BlobRef, ClaimedExecutor, ExecutionTarget, InputImageBlobRef, RuntimeCapabilities, SkillId, SteerRefusalReasonReading, TaskApprovalResolvedPayload, TaskArtifactPayload, TaskDeclineCodeReading, TaskFailureReading, TerminalAgentHomeMemoryChange, TerminalProjectionSelection, ToolsetId } from '@byok-sdk/wire';
+import type { AgentContentReadPayload, AgentEgressPolicy, AgentEgressReliablePayload, AgentEventOrUnknown, AgentHomeAccess, AgentHomeProjectionPayload, AgentHomeProjectionReadback, AgentMemorySelection, AgentMessageEgressRequirement, AgentMessagePublishPlainPayload, AgentMessageServerContext, AgentRef, BlobRef, ClaimedExecutor, ExecutionTarget, InputImageBlobRef, RuntimeCapabilities, SkillId, SteerRefusalReasonReading, TaskApprovalResolvedPayload, TaskArtifactPayload, TaskDeclineCodeReading, TaskFailureReading, TerminalAgentHomeMemoryChange, TerminalProjectionSelection, ToolsetId } from '@byok-sdk/wire';
 import type { TenantId } from '@byok-sdk/kernel';
 import type { MaintenanceReport, RetentionPolicy, TaskAbandonCause } from '@byok-sdk/store';
 import type { TokenSigner } from './auth/tokens.js';

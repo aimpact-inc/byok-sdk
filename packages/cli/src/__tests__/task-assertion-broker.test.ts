@@ -4,15 +4,15 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TASK_CONTEXT_CAPABILITY, createEnvelope } from '@byok-sdk/wire';
+import { createEnvelope } from '@byok-sdk/wire';
+import { TASK_CONTEXT_CAPABILITY } from '@byok-sdk/wire/internal';
 import {
   DEVICE_ASSERTION_SCHEMA_ID,
   type DeviceAssertionDeviceRow,
   type DeviceAssertionVerifier,
   TASK_ASSERTION_SCHEMA_ID,
-  parseTaskAssertionEnvelope,
-  verifyTaskAssertion,
 } from '@byok-sdk/wire';
+import { parseTaskAssertionEnvelope, verifyTaskAssertion } from '@byok-sdk/wire/internal';
 import { type Daemon, type DaemonConfig, buildDaemonWithAdapters } from '../../../device/src/daemon/create-daemon';
 import * as agentMemory from '../../../device/src/daemon/agent-memory';
 import * as deviceAssertionSigner from '../../../device/src/daemon/device-assertion-signer';

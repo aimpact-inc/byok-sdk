@@ -1,4 +1,5 @@
-import { type AgentRef, PROVIDER_ENUM_MAX, type UpdateRoutineAction } from '@byok-sdk/wire';
+import { type AgentRef, type UpdateRoutineAction } from '@byok-sdk/wire';
+import { PROVIDER_ENUM_MAX } from '@byok-sdk/wire/internal';
 import type { HandoffPackBudgets } from './handoff-pack.js';
 import { utf8ByteLength } from './rules/utf8.js';
 import type { CreateByokServerOptions } from '@byok-sdk/host';

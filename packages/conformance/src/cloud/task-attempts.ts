@@ -20,7 +20,8 @@ import {
   handleInboundEnvelope,
   parseCanonicalTerminalReceipt,
 } from '@byok-sdk/host';
-import { TASK_ATTEMPT_STATUSES, tenantStoresFor, terminalReceiptKey } from '@byok-sdk/store';
+import { tenantStoresFor } from '@byok-sdk/store';
+import { TASK_ATTEMPT_STATUSES, terminalReceiptKey } from '@byok-sdk/store/internal';
 import { AGENT_MESSAGE_EGRESS_CAPABILITY, createEnvelope, encodeEnvelope } from '@byok-sdk/wire';
 import { PI_EXECUTOR, registration, TENANT_A, TENANT_B } from './fixtures';
 import { createConformanceHost } from './host';

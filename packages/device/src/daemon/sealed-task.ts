@@ -25,21 +25,23 @@ import {
   type BlobRef,
   type Envelope,
   type InputImageBlobRef,
-  InputImagesSchema,
   type MessageType,
   type OutboundRefusalReason,
+  type TaskSealing,
+  createEnvelope,
   SEALED_INLINE_MAX_PADDED_LENGTH,
   SEALED_PAYLOAD_MAX_CONTENT_LENGTH,
+  sealedAgentMessageMaxContentLength,
+} from '@byok-sdk/wire';
+import {
+  InputImagesSchema,
   SEALED_SPLIT_TABLE,
   type SealableMessageType,
   type SealedSplitEntry,
-  type TaskSealing,
-  createEnvelope,
   isSealedPayload,
   isSealedTaskPlainOutput,
-  sealedAgentMessageMaxContentLength,
   sealedMovedFields,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import { BlobHttpError } from './blob-http-error.js';
 import { isFinalRefusal } from './http-client.js';
 import { routineTemplateBinding, routineTemplateExpired, type RoutineRef } from './sealed-routine-template.js';

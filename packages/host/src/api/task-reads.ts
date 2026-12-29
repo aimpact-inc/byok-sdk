@@ -1,24 +1,17 @@
 import type { ByokCloud, ByokCloudOptions } from '../cloud.js';
-import {
-  type AgentMessageDraftCursor,
-  type AgentMessageDraftReadback,
-  agentMessageDraftSuffix,
-} from '@byok-sdk/store';
+import { type AgentMessageDraftCursor, type AgentMessageDraftReadback } from '@byok-sdk/store';
+import { agentMessageDraftSuffix } from '@byok-sdk/store/internal';
 import { readTaskAgentMessage, readTaskAgentMessageBinding } from '../task-agent-message.js';
 import { taskOfferMessageId } from '../offer-identity.js';
 import type { ControlPlanePrincipal, TenantId } from '@byok-sdk/kernel';
-import {
-  AgentMessagePublishPayloadSchema,
-  type AgentRef,
-  AgentRefSchema,
-  TaskOfferPayloadSchema,
-} from '@byok-sdk/wire';
+import { AgentMessagePublishPayloadSchema, type AgentRef, AgentRefSchema } from '@byok-sdk/wire';
+import { TaskOfferPayloadSchema } from '@byok-sdk/wire/internal';
 import { sameAgentRef } from '../agent-message-disposition.js';
 import { ByokCloudError } from '@byok-sdk/store';
 import { readAgentMessageDisposition, terminalReceiptKey } from '../inbound.js';
 import { projectTerminalResult, readDeviceTerminalReceipt } from '../terminal-result.js';
-import { assertTaskContentPresent } from '@byok-sdk/store';
-import { isTaskAbandonCause } from '@byok-sdk/store';
+import { assertTaskContentPresent } from '@byok-sdk/store/internal';
+import { isTaskAbandonCause } from '@byok-sdk/store/internal';
 import { type CloudRootStores, type TenantStores, tenantStoresFor } from '@byok-sdk/store';
 
 async function readTaskAgentMessageDraft(

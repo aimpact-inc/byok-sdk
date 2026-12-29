@@ -15,13 +15,13 @@ import { createMutableClock } from '@byok-sdk/store';
 import { type Envelope, createEnvelope, encodeEnvelope } from '@byok-sdk/wire';
 import { describe, expect, it } from 'vitest';
 import { createSqliteByokCloud } from './support/sqlite-cloud';
+import { type TaskRedactionStore } from '@byok-sdk/store';
 import {
-  type TaskRedactionStore,
   isTaskRedactionTombstone,
   parseTaskRedactionInput,
   sameTaskBody,
   taskRedactionCodec,
-} from '@byok-sdk/store';
+} from '@byok-sdk/store/internal';
 import type { TaskRedactionStoreInput } from '../../../../store/src/task-redaction.js';
 import { createWebCrypto } from '../../auth/web-crypto';
 import { parseCanonicalTerminalReceipt } from '../../terminal-result';

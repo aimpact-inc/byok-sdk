@@ -1,4 +1,5 @@
-import { OFFER_ADMISSION_MAX_DURATION_MS, type OfferAdmissionTimings } from '@byok-sdk/wire';
+import { type OfferAdmissionTimings } from '@byok-sdk/wire';
+import { OFFER_ADMISSION_MAX_DURATION_MS } from '@byok-sdk/wire/internal';
 
 type OfferAdmissionPhase = Exclude<keyof OfferAdmissionTimings, 'totalMs'>;
 

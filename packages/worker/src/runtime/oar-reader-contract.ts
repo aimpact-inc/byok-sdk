@@ -1,4 +1,4 @@
-import type { spawnOwnedLineProcess } from '@byok-sdk/platform';
+import type { spawnOwnedLineProcess } from '@byok-sdk/platform/internal';
 import type { RuntimeUnsupportedVersion } from '@byok-sdk/runtime';
 
 export interface ReaderCommandOptions {

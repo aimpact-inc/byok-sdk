@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { RUNTIME_IDS, RUNTIME_UNAVAILABLE_CAUSES } from './constants.js';
+import { RUNTIME_IDS, RUNTIME_UNAVAILABLE_CAUSES } from './protocol-values.js';
 import { BlobRefSchema } from './blob.js';
 import { AgentHomeProjectionProfileRevisionSchema } from './agent-home-projection.js';
 import { unrecognizedToken } from './open-vocabulary.js';

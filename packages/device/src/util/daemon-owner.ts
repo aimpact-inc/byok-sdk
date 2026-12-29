@@ -2,23 +2,18 @@ import { createHash, randomUUID } from 'node:crypto';
 import { constants as fsConstants, promises as fs } from 'node:fs';
 import { createServer, type Server, type Socket } from 'node:net';
 import path from 'node:path';
-import { sameContent } from '@byok-sdk/platform';
-import { ensureSecureStoreRoot } from '@byok-sdk/platform';
+import { sameContent } from '@byok-sdk/platform/internal';
+import { ensureSecureStoreRoot } from '@byok-sdk/platform/internal';
+import { PrivateSocketInUseError } from '@byok-sdk/platform';
 import {
-  PrivateSocketInUseError,
   listenPrivateUnixSocket,
   privateSocketEndpoint,
   probeSocketListener,
   reclaimPrivateSocketFallbackDirectory,
-} from '@byok-sdk/platform';
-import { withRelease } from '@byok-sdk/platform';
-import {
-  type PathMutationGate,
-  PathMutationGateBusyError,
-  acquirePathMutationGate,
-  resolvePathWithoutCreate,
-  withGateReleaseFailures,
-} from '@byok-sdk/platform';
+} from '@byok-sdk/platform/internal';
+import { withRelease } from '@byok-sdk/platform/internal';
+import { type PathMutationGate, PathMutationGateBusyError, acquirePathMutationGate } from '@byok-sdk/platform';
+import { resolvePathWithoutCreate, withGateReleaseFailures } from '@byok-sdk/platform/internal';
 
 export const DAEMON_OWNER_FILENAME = 'daemon-owner.json';
 const RECLAIM_FILENAME = `${DAEMON_OWNER_FILENAME}.reclaim`;

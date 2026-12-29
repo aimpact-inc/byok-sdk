@@ -8,12 +8,8 @@ import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {
-  type Envelope,
-  SEALED_CONTENT_CAPABILITY,
-  TASK_CONTEXT_CAPABILITY,
-  createEnvelope,
-} from '@byok-sdk/wire';
+import { type Envelope, createEnvelope } from '@byok-sdk/wire';
+import { SEALED_CONTENT_CAPABILITY, TASK_CONTEXT_CAPABILITY } from '@byok-sdk/wire/internal';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { E2EE_MEMBER_CAPABILITY, E2EE_MEMBER_KEM_EPOCH_CAPABILITY } from '../daemon/capabilities-client';
 import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';

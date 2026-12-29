@@ -18,9 +18,9 @@ import {
   type AgentInputPreparationPayload,
   AgentInputPreparationPayloadSchema,
   type InputPreparationCompletionRequest,
-  InputPreparationCompletionRequestSchema,
   type InputPreparationReadback,
 } from '@byok-sdk/wire';
+import { InputPreparationCompletionRequestSchema } from '@byok-sdk/wire/internal';
 import type { TenantId } from '@byok-sdk/kernel';
 import { sameAgentRef } from './agent-message-disposition.js';
 import { agentReliabilityKey } from './offer-identity.js';

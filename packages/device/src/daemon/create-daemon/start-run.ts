@@ -1,7 +1,7 @@
 import { realpathSync } from 'node:fs';
-import { attachOwnedProcessGroupLedger } from '@byok-sdk/platform';
+import { attachOwnedProcessGroupLedger } from '@byok-sdk/platform/internal';
 import { acquireDaemonOwner, DaemonOwnerActiveError } from '../../util/daemon-owner.js';
-import { privateDirectory } from '@byok-sdk/platform';
+import { privateDirectory } from '@byok-sdk/platform/internal';
 import { InputPreparationUnsupportedRecordVersionError } from '../input-preparation-store.js';
 import type { DeviceRecord } from '../store.js';
 import { DaemonHaltError } from '../daemon-lifecycle.js';
@@ -18,8 +18,8 @@ import {
   createEnvelope,
   decodeEnvelope,
   encodeEnvelope,
-  isSealedTaskPlainOutput,
 } from '@byok-sdk/wire';
+import { isSealedTaskPlainOutput } from '@byok-sdk/wire/internal';
 import {
   DEVICE_SEALED_KEY_UNAVAILABLE,
   type DeviceExecution,
@@ -39,7 +39,7 @@ import { hasTaskCancellation } from '../task-settlement.js';
 import { terminalIdentity } from '../terminal-identity.js';
 import { assertJournalEnvelopeProtocol } from '../daemon-errors.js';
 import { resultReplyFailureFromState } from '../result-reply-failure.js';
-import { loginShellSnapshot, serviceEnvironmentStatus } from '@byok-sdk/platform';
+import { loginShellSnapshot, serviceEnvironmentStatus } from '@byok-sdk/platform/internal';
 import { detectRuntimes, presentRunWithoutAsking } from './support.js';
 import { agentMemoryBackendProof, initializeAgentMemoryBackend } from './services.js';
 import { recordRuntimeVersionChanges } from '../runtime-versions-store.js';

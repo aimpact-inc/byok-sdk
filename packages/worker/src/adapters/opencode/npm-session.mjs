@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises';
 import { userInfo } from 'node:os';
 import path from 'node:path';
-import { resolveExistingAncestor } from '@byok-sdk/platform';
+import { resolveExistingAncestor } from '@byok-sdk/platform/internal';
 import { indexOpenCodeRecords, openCodeRecord } from './npm-records.mjs';
 
 const queueTimeoutMs = 60_000;

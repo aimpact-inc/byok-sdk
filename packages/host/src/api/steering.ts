@@ -1,18 +1,12 @@
 import type { ByokCloud, ByokCloudOptions, EnqueuedAgentControl } from '../cloud.js';
 import type { ControlPlanePrincipal, TenantId } from '@byok-sdk/kernel';
-import {
-  InputImagesSchema,
-  TASK_STEER_TEXT_MAX_BYTES,
-  type TaskSteerSealedPayload,
-  TaskSteerSealedPayloadSchema,
-  createEnvelope,
-  requiredReceiverCapabilities,
-} from '@byok-sdk/wire';
+import { type TaskSteerSealedPayload, createEnvelope, requiredReceiverCapabilities } from '@byok-sdk/wire';
+import { InputImagesSchema, TASK_STEER_TEXT_MAX_BYTES, TaskSteerSealedPayloadSchema } from '@byok-sdk/wire/internal';
 import { ByokCloudError } from '@byok-sdk/store';
 import { assertCommittedInputImages } from '../input-images.js';
-import { uuidFromSha256 } from '@byok-sdk/wire';
+import { uuidFromSha256 } from '@byok-sdk/wire/internal';
 import { releaseSealedCiphertext, sealedCiphertextRef } from '../sealed-ciphertext.js';
-import { sameSealedProjection } from '@byok-sdk/store';
+import { sameSealedProjection } from '@byok-sdk/store/internal';
 import { SteerRejectedError } from '../steer-control.js';
 import type { SteerRefusalRecord } from '@byok-sdk/store';
 import { type CloudRootStores, tenantStoresFor } from '@byok-sdk/store';

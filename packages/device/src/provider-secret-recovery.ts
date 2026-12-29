@@ -8,7 +8,7 @@ import { readCredentialNamespaceId } from './credential-namespace.js';
 import { ByokKeysError } from '@byok-sdk/platform';
 import { bindProviderCredentialStore, type ModelProviderSecretName } from './provider-credential-store.js';
 import type { KeyStore } from '@byok-sdk/platform';
-import { secretStoreCall } from '@byok-sdk/platform';
+import { secretStoreCall } from '@byok-sdk/platform/internal';
 
 // Frozen signature of the first namespaced layout. Normal store opens use
 // their own format check. Earlier layouts share credential addresses.

@@ -1,9 +1,9 @@
+import { type BotTurnOutcome } from '@byok-sdk/wire';
 import {
   BOT_TURN_OUTCOME_LIMITS,
-  type BotTurnOutcome,
   botTurnOutcomeFragments as f,
   composeBotTurnOutcomeSchema,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import { hash } from '@byok-sdk/kernel';
 import type { VectorTestApi } from './vector-test-api.js';
 import { admitUserInput as admitRuleInput, COALESCE_DEFAULTS, sealAtBoundary, sealDueBatches, type CoalescePolicy } from './rules/coalesce.js';

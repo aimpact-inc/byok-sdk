@@ -1,13 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import net from 'node:net';
-import { atomicWriteFile } from '@byok-sdk/platform';
-import { ensureSecureStoreRoot } from '@byok-sdk/platform';
-import {
-  PrivateSocketInUseError,
-  listenPrivateUnixSocket,
-  reclaimPrivateSocketFallbackDirectory,
-} from '@byok-sdk/platform';
+import { atomicWriteFile } from '@byok-sdk/platform/internal';
+import { ensureSecureStoreRoot } from '@byok-sdk/platform/internal';
+import { PrivateSocketInUseError } from '@byok-sdk/platform';
+import { listenPrivateUnixSocket, reclaimPrivateSocketFallbackDirectory } from '@byok-sdk/platform/internal';
 import {
   computeClientAuth,
   computeServerProof,

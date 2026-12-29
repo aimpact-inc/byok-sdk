@@ -1,7 +1,8 @@
-import { PreparedAgentMemoryModeSchema, TerminalProjectionSelectionSchema } from '@byok-sdk/wire';
+import { TerminalProjectionSelectionSchema } from '@byok-sdk/wire';
+import { PreparedAgentMemoryModeSchema } from '@byok-sdk/wire/internal';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import path from 'node:path';
-import { privateSocketEndpoint } from '@byok-sdk/platform';
+import { privateSocketEndpoint } from '@byok-sdk/platform/internal';
 import type { TaskState } from '@byok-sdk/kernel';
 import type { ApprovalDecision, PendingApproval } from './approvals.js';
 import type { ClockSkewObservation } from './auth-manager.js';

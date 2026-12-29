@@ -5,7 +5,7 @@ import {
   isRuntimeExecutionFailure,
   runtimeFailureClassOf,
 } from '@byok-sdk/runtime';
-import { isRuntimeDisposalFailure } from '@byok-sdk/platform';
+import { isRuntimeDisposalFailure } from '@byok-sdk/platform/internal';
 import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import type { RuntimeInputOptions } from '@byok-sdk/runtime';
 import { SteerUnsupportedError } from '@byok-sdk/runtime';

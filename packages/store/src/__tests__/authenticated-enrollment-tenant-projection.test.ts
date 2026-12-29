@@ -9,7 +9,7 @@ import {
 } from '@byok-sdk/host';
 import { tenantId } from '@byok-sdk/kernel';
 import { createMutableClock } from '../clock.js';
-import { PairResponseSchema } from '@byok-sdk/wire';
+import { PairResponseSchema } from '@byok-sdk/wire/internal';
 import { describe, expect, it } from 'vitest';
 import { migrate } from '../migrate';
 import { createPostgresCoreStores } from '../stores/core/index';

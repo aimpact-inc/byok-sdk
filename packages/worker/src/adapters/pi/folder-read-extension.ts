@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import { createReadToolDefinition, type ExtensionFactory, type ExtensionToolContext } from '@earendil-works/pi-coding-agent';
-import { folderEntries, folderListing } from '@byok-sdk/platform';
+import { folderEntries, folderListing } from '@byok-sdk/platform/internal';
 
 const LONG_LINE_BASH_HINT = /^(\[Line \d+ is [^,\]]+, exceeds [^,\]]+ limit)\. Use bash: sed -n '\d+p' [\s\S]* \| head -c \d+(\])$/u;
 

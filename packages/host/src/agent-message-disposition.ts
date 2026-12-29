@@ -8,8 +8,8 @@ import {
   type AgentMessageServerContext,
   type AgentRef,
   sealedAgentMessageMaxContentLength,
-  sealedPayloadPaddedLength,
 } from '@byok-sdk/wire';
+import { sealedPayloadPaddedLength } from '@byok-sdk/wire/internal';
 import type { TenantId } from '@byok-sdk/kernel';
 
 /** A product consumer's terminal decision on one Agent message. */

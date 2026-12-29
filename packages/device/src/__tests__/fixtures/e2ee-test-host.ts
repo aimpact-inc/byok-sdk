@@ -9,23 +9,19 @@
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createHash, createPublicKey, verify as edVerify } from 'node:crypto';
-import {
-  DEVICE_PROOF_HEADER,
-  type DeviceProofProtectedClaims,
-  deviceProofSigningInput,
-} from '@byok-sdk/wire';
+import { DEVICE_PROOF_HEADER, type DeviceProofProtectedClaims } from '@byok-sdk/wire';
+import { deviceProofSigningInput } from '@byok-sdk/wire/internal';
 import type { ScopeKeyPackage } from '@byok-sdk/wire/sealed-payload';
 import {
   APPEND_OPERATION,
   CHAIN_PATH,
-  E2EE_MEMBER_CHAIN_READ_MAX_ENTRIES,
-  E2EE_SCOPE_KEY_PACKAGE_PAGE_MAX,
   KEY_PACKAGES_PATH,
   MEMBER_KEY_PATH,
   PAIRING_MAC_PATH,
   PUT_OPERATION,
   REGISTER_OPERATION,
 } from '@byok-sdk/wire';
+import { E2EE_MEMBER_CHAIN_READ_MAX_ENTRIES, E2EE_SCOPE_KEY_PACKAGE_PAGE_MAX } from '@byok-sdk/wire/internal';
 
 export interface E2eeTestDevice {
   readonly deviceId: string;

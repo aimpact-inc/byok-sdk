@@ -1,4 +1,5 @@
-import { PAIR_REQUEST_DEVICE_NAME_MAX_LENGTH, VERSION } from '@byok-sdk/wire';
+import { VERSION } from '@byok-sdk/wire';
+import { PAIR_REQUEST_DEVICE_NAME_MAX_LENGTH } from '@byok-sdk/wire/internal';
 import type { DeviceMetadata } from './device-credential-store.js';
 
 export type DaemonJournalProtocolRecord = 'recovery-offer' | 'pending-terminal';

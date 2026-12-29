@@ -6,7 +6,6 @@ import {
   type AgentRef,
   type ClaimedExecutor,
   type Envelope,
-  EventsPollResponseSchema,
   type HarnessInfo,
   type RuntimeCapabilities,
   type ToolsetId,
@@ -14,6 +13,7 @@ import {
   createEnvelope,
   parseMessage,
 } from '@byok-sdk/wire';
+import { EventsPollResponseSchema } from '@byok-sdk/wire/internal';
 import { type TenantId, tenantId as brandTenantId } from '@byok-sdk/kernel';
 import { NONCE_SIGNING_DOMAIN } from '../auth/verify.js';
 import { expect, vi } from 'vitest';

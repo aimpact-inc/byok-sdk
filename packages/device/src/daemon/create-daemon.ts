@@ -1,11 +1,12 @@
 import path from 'node:path';
-import { agySessionStoreOf } from '@byok-sdk/platform';
+import { agySessionStoreOf } from '@byok-sdk/platform/internal';
 import { RuntimeAccounts } from '../accounts/runtime-accounts.js';
 import type { OutboundStatus } from './outbound-settlement.js';
 import { TaskSettlementRegistry, type DaemonTaskSettlement } from './task-settlement.js';
 import { TerminalCommitQueue } from './terminal-commit-queue.js';
 import type { RuntimeObservation } from '@byok-sdk/runtime';
-import { type ServiceEnvironmentStatus, serviceEnvironmentStatus } from '@byok-sdk/platform';
+import { type ServiceEnvironmentStatus } from '@byok-sdk/platform';
+import { serviceEnvironmentStatus } from '@byok-sdk/platform/internal';
 import type { AgentEgressPolicy, Envelope, RuntimeId } from '@byok-sdk/wire';
 import type {
   HostReservedToolsetConfig,
@@ -37,7 +38,7 @@ import type { InputPreparationCompiler } from '@byok-sdk/runtime';
 import type { RuntimeEnvironmentPolicy } from '@byok-sdk/runtime';
 import { ApprovalRegistry, type LocalToolApprovalPolicy } from './approvals.js';
 import { AuthManager } from './auth-manager.js';
-import { resolveMachineId } from '@byok-sdk/platform';
+import { resolveMachineId } from '@byok-sdk/platform/internal';
 import type { DaemonCapabilitiesSettlement, DaemonLifecycle } from './daemon-lifecycle.js';
 import {
   type ControlStorageStatus,

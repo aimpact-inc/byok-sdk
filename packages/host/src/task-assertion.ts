@@ -1,17 +1,17 @@
 import type { TenantId } from '@byok-sdk/kernel';
 import type { Clock, DeviceAssertionReplayAuthority } from '@byok-sdk/store';
+import { type TaskAssertionEnvelopeV1 } from '@byok-sdk/wire';
 import {
   DEVICE_ASSERTION_AUDIENCE_MAX_BYTES,
-  type TaskAssertionEnvelopeV1,
   parseTaskAssertionEnvelope,
   verifyTaskAssertion,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import type { AuthenticatedTaskAssertion } from './device-assertion-auth.js';
 import { ByokCloudError, type CloudCrypto, type DeviceDirectory } from '@byok-sdk/store';
 import { authenticateHostedTaskAssertion } from './auth/device-assertion.js';
 import type { ByokCloud } from './cloud.js';
 import { type AgentRef, type ToolsetId, ToolsetIdSchema } from '@byok-sdk/wire';
-import { ProcessLocalDeviceAssertionReplayAuthority } from '@byok-sdk/store';
+import { ProcessLocalDeviceAssertionReplayAuthority } from '@byok-sdk/store/internal';
 
 /**
  * Opt-in configuration for the task-scoped host MCP tool-authority lane

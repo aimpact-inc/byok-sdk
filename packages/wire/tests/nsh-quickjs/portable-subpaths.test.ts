@@ -44,7 +44,7 @@ describe('Portable SDK entries under hardened QuickJS', () => {
   test('canonicalizes and hashes JSON deterministically under Policy::harden', () => {
     const canonical = kernel.canonical({ b: 2, a: 1 });
     expect(canonical).toBe('{"a":1,"b":2}');
-    expect(constants.DEFAULT_MAX_INLINE_EVENT_BYTES).toBeGreaterThan(0);
+    expect(constants.VERSION).toBe(9);
     expect(typeof memory.validateAgentMemoryPath).toBe('function');
   });
 });

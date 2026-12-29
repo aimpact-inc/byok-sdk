@@ -10,15 +10,8 @@
  */
 import { readFileSync } from 'node:fs';
 import { type TenantId, tenantId } from '@byok-sdk/kernel';
-import {
-  DAEMON_TO_SERVER_TYPES,
-  type Envelope,
-  UnknownMessageTypeError,
-  createEnvelope,
-  encodeEnvelope,
-  isSealedPayload,
-  parseMessage,
-} from '@byok-sdk/wire';
+import { type Envelope, UnknownMessageTypeError, createEnvelope, encodeEnvelope, parseMessage } from '@byok-sdk/wire';
+import { DAEMON_TO_SERVER_TYPES, isSealedPayload } from '@byok-sdk/wire/internal';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { handleInboundEnvelope, terminalReceiptKey } from '../../inbound';
 import { decideStoredAttempt } from '../../../../store/src/attempt-transition.js';

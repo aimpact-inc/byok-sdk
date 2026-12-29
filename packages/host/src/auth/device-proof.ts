@@ -1,11 +1,8 @@
 import { type DevicePrincipal, isTenantId, tenantId } from '@byok-sdk/kernel';
 import type { Clock } from '@byok-sdk/store';
-import {
-  type DeviceProofEnvelopeV1,
-  deviceProofSigningInput,
-  parseDeviceProofEnvelope,
-} from '@byok-sdk/wire';
-import { MAX_DEVICE_PROOF_CLOCK_SKEW_MS } from '@byok-sdk/store';
+import { type DeviceProofEnvelopeV1 } from '@byok-sdk/wire';
+import { deviceProofSigningInput, parseDeviceProofEnvelope } from '@byok-sdk/wire/internal';
+import { MAX_DEVICE_PROOF_CLOCK_SKEW_MS } from '@byok-sdk/store/internal';
 import type { CloudCrypto } from '@byok-sdk/store';
 import type { DeviceDirectory } from '@byok-sdk/store';
 

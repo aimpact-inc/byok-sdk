@@ -12,11 +12,8 @@
  * `MEMORY.md` over its limit. Its writes are never rolled back, so the text
  * orders every step to leave usable memory if the task stops there.
  */
-import {
-  AGENT_MEMORY_MAX_SNAPSHOT_BYTES,
-  AGENT_MEMORY_MAX_SNAPSHOT_FILES,
-  MOST_RESIDENT_BYTES,
-} from '@byok-sdk/wire';
+import { MOST_RESIDENT_BYTES } from '@byok-sdk/wire';
+import { AGENT_MEMORY_MAX_SNAPSHOT_BYTES, AGENT_MEMORY_MAX_SNAPSHOT_FILES } from '@byok-sdk/wire/internal';
 import type { HandoffPack } from './handoff-pack.js';
 
 // A dream stops at three quarters of each snapshot limit, so the tasks after it have room.

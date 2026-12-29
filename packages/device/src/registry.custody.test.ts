@@ -12,7 +12,7 @@ import {
 } from '../../cli/src/pi-provider-launcher-core.js';
 import { InMemoryProviderProfileStore } from './profile-store';
 import { ProviderRegistry, type ProviderConfiguration } from './registry';
-import type { CommandRunner } from '@byok-sdk/platform';
+import type { CommandRunner } from '@byok-sdk/platform/internal';
 import { LinuxSecretServiceSecretStore } from '@byok-sdk/platform/internal';
 import { MacOsKeychainSecretStore } from '@byok-sdk/platform/internal';
 import { observeProviderCredentials } from './fixtures/observe-provider-credentials';

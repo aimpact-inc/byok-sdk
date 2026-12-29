@@ -15,12 +15,8 @@ import { createSteeringApi } from './api/steering.js';
 import { createTaskRedactionsApi } from './api/task-redactions.js';
 import { z } from 'zod';
 import type { AgentMessageDraftCursor, AgentMessageDraftReadback } from '@byok-sdk/store';
-import {
-  type MaintenanceInput,
-  type MaintenanceReport,
-  type ProofReceiptRetentionOptions,
-  resolveProofReceiptRetention,
-} from '@byok-sdk/store';
+import { type MaintenanceInput, type MaintenanceReport, type ProofReceiptRetentionOptions } from '@byok-sdk/store';
+import { resolveProofReceiptRetention } from '@byok-sdk/store/internal';
 import type { DeviceAssertionReplayAuthority } from '@byok-sdk/store';
 import { readTaskAgentMessage, type TaskAgentMessage } from './task-agent-message.js';
 import {
@@ -53,7 +49,8 @@ import type {
   PresenceHint,
   TenantReadiness,
 } from '@byok-sdk/store';
-import { type CapabilityDeclaration, parseCapabilityDeclaration } from '@byok-sdk/wire';
+import { type CapabilityDeclaration, BYOK_CAPABILITIES_PATH, BYOK_CHALLENGE_PATH, BYOK_PAIR_PATH, BYOK_TOKEN_PATH, type E2eeScopeKeyPackageSchema } from '@byok-sdk/wire';
+import { parseCapabilityDeclaration } from '@byok-sdk/wire/internal';
 import type { StaleApprovalError, TaskApprovalRecord } from '@byok-sdk/store';
 import {
   type AgentContentReadPayload,
@@ -65,34 +62,12 @@ import {
   type AgentMessagePublishPayload,
   type AgentMessageServerContext,
   type AgentRef,
-  BYOK_AGENT_HOME_PROJECTION_COMPLETION_ROUTE,
-  BYOK_BLOBS_PATH,
-  BYOK_BLOB_CONTENT_ROUTE,
-  BYOK_BLOB_FINALIZE_ROUTE,
-  BYOK_BLOB_URL_ROUTE,
-  BYOK_BOARD_CLAIM_ROUTE,
-  BYOK_BOARD_PATH,
-  BYOK_BOARD_STATUS_ROUTE,
-  BYOK_BOARD_STREAM_PATH,
-  BYOK_BOARD_UNCLAIM_ROUTE,
-  BYOK_CAPABILITIES_PATH,
-  BYOK_CHALLENGE_PATH,
-  BYOK_EVENTS_PATH,
-  BYOK_INPUT_PREPARATION_COMPLETION_ROUTE,
-  BYOK_INPUT_PREPARATION_STATUS_ROUTE,
-  BYOK_MESSAGES_PATH,
-  BYOK_PAIR_PATH,
-  BYOK_PRESENCE_PATH,
-  BYOK_RECORDS_PATH,
-  BYOK_RECORD_ROUTE,
-  BYOK_TOKEN_PATH,
   CHAIN_PATH,
   type E2eeClientPairingMac,
   type E2eeKeyPackageAvailablePayload,
   type E2eeMemberChainEntry,
   type E2eeMemberKeyBundle,
   type E2eeScopeKeyPackage,
-  type E2eeScopeKeyPackageSchema,
   type Envelope,
   type InputPreparationCompletionRequest,
   type InputPreparationOfferBinding,
@@ -104,17 +79,18 @@ import {
   type TaskOfferPayload,
   type TaskSteerSealedPayload,
 } from '@byok-sdk/wire';
+import { BYOK_AGENT_HOME_PROJECTION_COMPLETION_ROUTE, BYOK_BLOBS_PATH, BYOK_BLOB_CONTENT_ROUTE, BYOK_BLOB_FINALIZE_ROUTE, BYOK_BLOB_URL_ROUTE, BYOK_BOARD_CLAIM_ROUTE, BYOK_BOARD_PATH, BYOK_BOARD_STATUS_ROUTE, BYOK_BOARD_STREAM_PATH, BYOK_BOARD_UNCLAIM_ROUTE, BYOK_EVENTS_PATH, BYOK_INPUT_PREPARATION_COMPLETION_ROUTE, BYOK_INPUT_PREPARATION_STATUS_ROUTE, BYOK_MESSAGES_PATH, BYOK_PRESENCE_PATH, BYOK_RECORDS_PATH, BYOK_RECORD_ROUTE } from '@byok-sdk/wire/internal';
 import type { SteerRejectedError } from './steer-control.js';
 import { createAuthPlane, PAIRING_CODE_PRODUCT_ID_MAX_LENGTH, type AuthPlane } from './auth/plane.js';
 import type { TokenSigner } from './auth/tokens.js';
 import { CAPABILITY_PORTS, CLOUD_CAPABILITIES, capabilityPort, declares, type CapabilityPortName, type CapabilityPorts, type CloudCapability } from './capabilities.js';
+import { type ActivityBounds } from '@byok-sdk/store';
 import {
-  type ActivityBounds,
   DEFAULT_ACTIVITY_BOUNDS,
   DEFAULT_PRESENCE_DETAIL_MAX_BYTES,
   DEFAULT_PRESENCE_MINIMUM_INTERVAL_MS,
   DEFAULT_PRESENCE_TTL_MS,
-} from '@byok-sdk/store';
+} from '@byok-sdk/store/internal';
 import type { CloudCrypto } from '@byok-sdk/store';
 import { ByokCloudError } from '@byok-sdk/store';
 import {

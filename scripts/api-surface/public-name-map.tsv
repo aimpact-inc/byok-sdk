@@ -1494,18 +1494,12 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/market-data	projectPriceTrend	function	product	-	-	-	TypeScript only	-	-	-	ts-only product package (market-data, no Rust crate)
 @byok-sdk/market-data	projectQuoteStrip	function	product	-	-	-	TypeScript only	-	-	-	ts-only product package (market-data, no Rust crate)
 @byok-sdk/market-data	projectRelativeTrend	function	product	-	-	-	TypeScript only	-	-	-	ts-only product package (market-data, no Rust crate)
-@byok-sdk/platform	AGENT_MEMORY_HELPER_RELEASE	const	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	AGY_COORDINATOR_STORE	const	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	BYOK_KEYS_ERROR_CODES	const	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	BYOK_SDK_HELPER_SUBCOMMAND	const	platform	-	-	-	TypeScript only	-	-	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/platform	ByokKeysError	class	platform	byok_platform::key_store::KeyStoreError	all	-	new shape	open	-	aiphabee	code string and httpStatus; Rust KeyStoreError has 7 causes: Length, Name, NeedsUser, Refused, System, TimedOut, Unavailable
-@byok-sdk/platform	ByokKeysErrorCode	type	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	CommandRunner	type	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	ConfiguredPathLinkError	class	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	CopyAgentMemoryHelperAssetsOptions	interface	platform	-	-	-	TypeScript only	-	-	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/platform	CreateServiceOptions	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	DEFAULT_SECRET_SERVICE_PREFIX	const	platform	-	-	-	TypeScript only	-	-	aiphabee	TS wire/runtime constant used by downstream
-@byok-sdk/platform	DEVICE_ENROLLMENT_ENTRY_ACCOUNT	const	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	DeviceCredentialBackend	interface	device	byok_device::identity::Secrets	all	-	new shape	open	-	aiphabee	Typed to DeviceRecord and PairingAttempt with signals; Rust Secrets is read/write/delete of bytes by name, and file()
 @byok-sdk/platform	DeviceCredentialCommandAbortedError	class	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	DeviceCredentialConfig	interface	platform	-	-	-	internal	-	-	-	-
@@ -1517,31 +1511,17 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/platform	DeviceMetadata	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	DeviceRecord	type	store	byok_store::devices::Device	all	-	new shape	open	-	salesko	deviceId is a plain string (Rust: InstallationId). platform adds credentials; store adds proof key, revoked, capabilities.
 @byok-sdk/platform	DirectoryNoSymlinkError	class	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	DurableJsonlFile	class	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	EXECUTION_SCRATCH_TOKEN	const	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	EnsureSecureDirOptions	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	ExecutionScratch	interface	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	ExistingAncestor	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	FileScopeGuardError	class	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	FileScopeIo	interface	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	FileScopeOpenFile	interface	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	FileScopeStat	interface	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	GROK_HOME_DIRECTORY	const	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	HELD_LOGIN_RESOLUTION	const	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	HeldService	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	InMemoryKeyStore	class	platform	-	-	-	TypeScript only	-	-	aiphabee,salesko	TS-only test double imported by downstream
-@byok-sdk/platform	InstallPointer	type	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	JsonRecord	type	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	KOFFI	const	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	KeyStore	interface	platform	byok_platform::key_store::KeyStore	all	-	new shape	done	packages/platform/src/key-store.test.ts#openKeyStore	aiphabee,salesko	read, write and delete as in Rust, with text and promises. An interface: a Host may give its own store. scope() stays: a name has no dot, so it cannot hold a namespace. No key file on Linux.
 @byok-sdk/platform	KeyStoreOptions	interface	platform	-	-	-	TypeScript only	-	-	-	the address of the entries (prefix, account, marker), the keychain file and the koffi module
 @byok-sdk/platform	LaunchdDeps	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	LoginShellSnapshot	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	MAX_SECRET_BYTES	const	platform	byok_platform::key_store::MAX_SECRET_BYTES	all	-	rename	-	-	-	proof: both equal 2560
-@byok-sdk/platform	MAX_TIMER_DELAY_MS	const	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	ManagedService	interface	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	OS_CREDENTIAL_ENTRY_MAX_BYTES	const	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	OsCredentialEntry	class	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	OsCredentialEntryOptions	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	OwnedProcessGroupLedger	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	OwnedProcessGroupReap	interface	platform	-	-	-	internal	-	-	-	-
@@ -1551,23 +1531,15 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/platform	PairingAttempt	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	PathMutationGate	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	PathMutationGateBusyError	class	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	PiSessionRetentionLease	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	PrivateDirectoryRefusedError	class	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	PrivateSocketInUseError	class	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	PrivateSocketModeError	class	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	PrivateSocketPathError	class	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	ProcessEntry	interface	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	ProcessTable	type	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	ProcessTableObservation	type	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	ProcessTableSource	type	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	ResolveFileScopeGrantInput	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	ResolvedSdkReservedHelperBin	interface	platform	-	-	-	TypeScript only	-	-	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/platform	RuntimeDisposalFailure	class	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	RuntimeDisposalFailureInput	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	RuntimeDisposalStage	type	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	RuntimeEnvironmentUnavailableError	class	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	SERVICE_FLAG	const	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	ScratchRoot	class	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	ScratchRootPathError	class	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	SdkHelperHostConfig	interface	platform	-	-	-	TypeScript only	-	-	aiphabee	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/platform	SdkReservedHelperKind	type	platform	-	-	-	TypeScript only	-	-	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
@@ -1576,144 +1548,32 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/platform	ServiceEnvironmentRecord	interface	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	ServiceEnvironmentStatus	type	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	ServiceInstallOptions	interface	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	ServiceInstallationRecord	interface	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	ServiceManagerQuery	type	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	ServiceProgram	interface	platform	byok_platform::service::Definition	all	-	new shape	done	packages/platform/src/__tests__/lifecycle-create-service.test.ts#createService	salesko	command, args and cwd are program, arguments and directory. cwd may be absent: then the home directory.
-@byok-sdk/platform	ServiceRegistration	type	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	ServiceStatusResult	interface	platform	byok_platform::service::State	all	-	new shape	done	packages/platform/src/__tests__/lifecycle-create-service.test.ts#createService	salesko	installed and running are the states of Rust; Waiting is not running. determinate is false where Rust gives an error. The unit and the logs come with it.
+@byok-sdk/platform	ServiceProgram	interface	platform	byok_platform::service::Definition	all	-	new shape	done	packages/platform/src/__tests__/lifecycle-create-service.test.ts#createService	salesko	command, args and cwd are program, arguments and directory. cwd may be absent: then the home directory on macOS and Linux, and the install directory of WinSW.
+@byok-sdk/platform	ServiceStatusResult	interface	platform	byok_platform::service::State	all	-	new shape	done	packages/platform/src/__tests__/lifecycle-launchd.test.ts#determinate	salesko	installed and running are the states of Rust; Waiting is not running. determinate is false when the answer of the manager names no known state: Rust gives an error, or Waiting for some of them. A query that times out rejects. The unit and the logs come with it.
 @byok-sdk/platform	ServiceUnitError	class	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	ServiceWindowsOptions	type	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	SystemdDeps	interface	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	VERSION_ID	const	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	Win32JobObjectFailure	class	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	WindowsLogonRegistry	type	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	WindowsRegistryString	interface	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	WindowsSidResolver	type	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	WinswDeps	interface	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	abortableSleep	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	acquireAgySessionRetention	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	acquirePathMutationGate	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	acquirePathMutationGates	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	acquirePiSessionDiscovery	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	acquirePiSessionRebinding	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	acquirePiSessionRetention	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	acquirePiSessionWriter	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	adoptOwnedProcessTree	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	agySessionPaths	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	agySessionStoreOf	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	applyLoginShellEnvironment	function	platform	byok_platform::login_shell::environment	linux,macos	-	new shape	open	-	-	changes the process environment and returns a status; Rust returns the variables within a time limit, or a LoginShellError
-@byok-sdk/platform	asRecord	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	assertNoNulSpawnInput	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	assertSecretName	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	assertSupportedFileScopePlatform	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	assignOwnedProcessToJob	function	platform	byok_platform::process_tree::OwnedTree	all	-	new shape	open	-	aiphabee	puts a running pid into a Windows job; Rust OwnedTree owns the tree from its start on every system
-@byok-sdk/platform	atomicWriteFile	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	attachOwnedProcessGroupLedger	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	boundServiceRedirectLogs	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	brandAgySessionStore	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	bundledSdkHelperHost	function	platform	-	-	-	TypeScript only	-	-	aiphabee	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
-@byok-sdk/platform	comparablePath	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	copyAgentMemoryHelperAssets	function	platform	-	-	-	TypeScript only	-	-	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
-@byok-sdk/platform	createDaemonScratch	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	createDirectoryNoSymlinkWith	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	createExecutionScratch	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	createJsonlLineDecoder	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	createManagedService	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	createOwnedLineProcessSpawn	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	createOwnedTerminalProcessSpawn	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	createPrivateTempDir	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	createService	function	platform	byok_platform::service::Service	all	-	new shape	done	packages/platform/src/__tests__/lifecycle-create-service.test.ts#createService	salesko	Takes the definition at once, where Rust names the service first and gives install the definition: uninstall and stop need the store of the definition too. Windows has a service here, and none in Rust.
-@byok-sdk/platform	defaultScratchRoot	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	descendantsOf	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	disposeOwnedProcessTree	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	ensureDirectoryNoSymlink	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	ensureDirectoryNoSymlinkWith	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	ensureOwnedPrivateDirectory	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	ensurePiProjectionDir	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	ensureSecureDir	function	platform	-	-	-	TypeScript only	-	-	aiphabee,salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
-@byok-sdk/platform	ensureSecureFile	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	ensureSecureStoreRoot	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	foldNameAliases	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	folderEntries	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	folderListing	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	heldLogin	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	heldLogins	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	inspectServiceLogs	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	inspectServiceOwnerRecord	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	installationHoldsStart	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	isAgyConversationFileName	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	isFsErrno	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	isLiveProcessState	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	isModeNot0700	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	isPortableSecretValue	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	isRuntimeDisposalFailure	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	isWithinPath	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	killProcessGroupsUntilGone	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	listenPrivateUnixSocket	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	loadSdkKoffiAsset	function	platform	-	-	-	TypeScript only	-	-	aiphabee	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
-@byok-sdk/platform	loginShellSnapshot	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	nodeAgentProgram	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	nodeFileScopeIo	const	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	observeProcessTable	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	openKeyStore	function	platform	byok_platform::key_store::KeyStore::open	all	-	new shape	done	packages/platform/src/key-store.test.ts#openKeyStore	aiphabee,salesko	Picks the store of the system. keychainPath is KeyStore::open_keychain. Reads nothing: the first call reports a store that cannot be used.
-@byok-sdk/platform	openPrivatePipe	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	ownedProcessGroupRuns	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	pinLiveHome	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	privateDirectory	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	privateSocketEndpoint	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	probeSocketListener	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	processSignalState	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	queryLaunchdService	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	querySystemdService	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	queryWindowsUserService	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	queryWinswService	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	readInstallPointer	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	readJsonlLines	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	readProcessGroupRows	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	readServiceInstallationRecord	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	reapOwnedProcessGroups	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	reclaimPrivateSocketFallbackDirectory	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	releaseAfterFailure	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	requestOwnedProcessTreeTermination	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	resolveAgentMemoryFilesystemHelper	function	platform	-	-	-	TypeScript only	-	-	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
-@byok-sdk/platform	resolveExistingAncestor	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	resolveFileScopeGrant	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	resolveMachineId	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	resolvePathWithoutCreate	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	resolveSdkReservedHelperBin	function	platform	-	-	-	TypeScript only	-	-	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/platform	resolveSystemTool	function	platform	-	-	-	TypeScript only	-	-	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
-@byok-sdk/platform	resolveWindowsUserSid	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	routeProcessOutputToDaemonLog	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	runCommand	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	runDeviceCommand	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	sameContent	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	sameFile	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	sanitizeSecretStoreError	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	sanitizeServiceName	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	scratchRootSocketBudget	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	sdkReservedHelperKinds	const	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	secretStoreCall	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	serviceEnvironmentStatus	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	serviceInstallationRecordPath	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	serviceLauncherPath	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	setLoginShellSnapshotSource	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform	setWindowsLogonRegistrySource	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	signalEntries	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	spawnOwnedLineProcess	const	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	spawnStartError	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	syncDirectoryParent	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	syncDirectoryParents	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	syncExistingDirectoryChain	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	systemdLocalUserUid	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	throwPublicCommandTimeout	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	validateScratchRoot	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	verifyAgentMemoryFilesystemHelper	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	verifyRegularFileNoFollow	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	win32FileScopePath	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	windowsLogonRegistry	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	withGateReleaseFailures	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	withOwnedProcessTree	function	platform	-	-	-	internal	-	-	-	-
-@byok-sdk/platform	withRelease	function	platform	-	-	-	internal	-	-	-	-
 @byok-sdk/platform/testing	InMemoryDeviceCredentialBackend	class	platform	-	-	-	TypeScript only	-	-	aiphabee	TS-only helper/type/test-double imported by downstream
 @byok-sdk/runtime	AGENT_MEMORY_MCP_SERVER_INFO	const	runtime	-	-	-	internal	-	-	-	-
 @byok-sdk/runtime	AGENT_MEMORY_MCP_SERVER_NAME	const	runtime	-	-	-	internal	-	-	-	-
@@ -2211,10 +2071,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store	AgentMessageDraftReadback	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	AgentMessageDraftStore	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	Applied	type	store	byok_store::Applied	all	-	rename	-	-	-	1:1 Applied enum matching byok_store::Applied
-@byok-sdk/store	BLOB_URL_TTL_MS	const	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	BOARD_STATUSES	const	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	BlobContentProxy	interface	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	BlobDeclaration	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	BlobObservation	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	BlobReadErrorCode	type	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	BoardItem	interface	store	-	-	-	internal	-	-	-	-
@@ -2222,9 +2079,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store	BoardListQuery	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	ByokCloudError	class	store	byok_store::StoreError	all	-	new shape	open	-	-	Many product codes. Rust StoreError has Conflict, NotRegistered, Foreign, Format, Nul, Uncertain, Backend.
 @byok-sdk/store	ByokServerStorage	interface	host	-	-	-	internal	-	-	-	-
-@byok-sdk/store	CLOUD_PORT_METHODS	const	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	CORE_PORT_METHODS	const	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	CORE_STORE_NAMES	const	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	CapabilityActor	type	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	Clock	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	CloudBlobStore	interface	store	-	-	-	internal	-	-	-	-
@@ -2234,15 +2088,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store	CloudStores	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	Commit	interface	store	byok_store::runs::Commit	all	-	rename	-	-	-	1:1 Commit struct matching byok_store::runs::Commit
 @byok-sdk/store	CoreStores	interface	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	DEDUP_RING_CAPACITY	const	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	DEFAULT_ACTIVITY_BOUNDS	const	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	DEFAULT_BOARD_CHANNEL_MAX_BYTES	const	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	DEFAULT_BOARD_TITLE_MAX_BYTES	const	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	DEFAULT_MAINTENANCE_LIMIT	const	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	DEFAULT_PRESENCE_DETAIL_MAX_BYTES	const	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	DEFAULT_PRESENCE_MINIMUM_INTERVAL_MS	const	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	DEFAULT_PRESENCE_TTL_MS	const	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	DEFAULT_RETENTION_POLICY	const	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	DesensitizedTenantAccount	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	DeviceAssertionReplayAuthority	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	DeviceDirectory	interface	store	byok_store::devices::DeviceStore	all	-	new shape	open	-	-	register, list, readiness, capabilities. Missing: enroll, issue_code, nonces, token_holder, use_once, revocations, forget.
@@ -2251,17 +2096,13 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store	DeviceRetiredError	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	Due	interface	store	byok_store::runs::Due	all	-	behavior first	done	packages/store/src/run-store.ts#Due	aiphabee	at, tenantId and a RunId, as in Rust.
 @byok-sdk/store	DueWake	interface	store	byok_store::runs::Due	all	-	behavior first	open	-	aiphabee	A scheduled wake with dedupKey and delivery counters. Rust Due is at, tenant and run.
-@byok-sdk/store	E2EE_SCOPE_SHRED_RECEIPT_PREFIX	const	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	E2eeMemberStore	interface	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	E2eeMemberWriter	type	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	E2eeProvenWrite	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	E2eeScopeKeyPackageRow	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	E2eeScopeShred	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	EmbeddedBlobAccess	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	ExtensionRowStore	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	Joined	interface	store	byok_store::runs::Joined	all	-	rename	-	-	-	1:1 Joined struct matching byok_store::runs::Joined
-@byok-sdk/store	MAINTENANCE_STEPS	const	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	MAX_DEVICE_PROOF_CLOCK_SKEW_MS	const	host	-	-	-	internal	-	-	-	-
 @byok-sdk/store	Mail	interface	store	byok_store::Mail	all	-	rename	-	-	-	1:1 Mail enum matching byok_store::Mail
 @byok-sdk/store	MailboxCursorState	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	MailboxMessage	interface	store	-	-	-	internal	-	-	-	-
@@ -2272,7 +2113,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store	MaintenanceStep	type	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	MaintenanceStepReport	type	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	NEWEST_FIRST	const	bot-collaboration	byok_bot_collaboration::store::NEWEST_FIRST	all	-	rename	-	-	-	proof: both equal 9999999999999 (reverse timestamp index)
-@byok-sdk/store	NONCE_TTL_MS	const	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	PairingCodeInfo	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	PairingEnrollmentInput	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	PairingEnrollmentResult	type	store	-	-	-	internal	-	-	-	-
@@ -2283,14 +2123,11 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store	PresenceHint	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	PresenceLevel	type	wire	byok_wire::v9::http::PresenceLevel	all	-	rename	-	-	-	proof: same 5 variants (online/working/thinking/offline/error)
 @byok-sdk/store	PresenceStore	interface	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	ProcessLocalDeviceAssertionReplayAuthority	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	ProcessLocalSaasHostStore	class	store	-	-	-	internal	-	-	-	experimental process-local SaaS host store (#3555)
 @byok-sdk/store	ProofReceiptRetentionOptions	interface	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	REQUEST_RECEIPT_PREFIXES	const	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	RateLimiterOptions	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	RequestReceipt	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	RequestReceiptStore	interface	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	ResolvedProofReceiptRetention	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	RetentionPolicy	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	RowChange	interface	store	byok_store::runs::RowChange	all	-	rename	-	-	-	1:1 RowChange struct matching byok_store::runs::RowChange
 @byok-sdk/store	RowCheck	interface	store	byok_store::runs::RowCheck	all	-	rename	-	-	-	1:1 RowCheck struct matching byok_store::runs::RowCheck
@@ -2301,8 +2138,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store	RunRefusedError	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	RunStore	interface	store	byok_store::runs::RunStore	all	-	behavior first	open	-	-	No listen, listen_tenant, AttemptStore (commit, deliveries, last_seq) or DeviceStore. No product path writes.
 @byok-sdk/store	RunStoreError	class	store	byok_store::runs::RunError	all	-	behavior first	open	-	-	No JoinRefused. The store part has only conflict, not registered and NUL; Uncertain, Foreign, Format, Backend are missing.
-@byok-sdk/store	STORAGE_ERROR_CODES	const	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	STORAGE_ERROR_HTTP_STATUS	const	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	SaasHostAccountLookup	type	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	SaasHostAccountPort	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	SaasHostGrantRevocation	interface	store	-	-	-	internal	-	-	-	-
@@ -2316,19 +2151,12 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store	StaleApprovalError	class	host	byok_host::runs::ApprovalError	all	-	new shape	open	-	-	One case with taskId. Rust ApprovalError has InvalidId, NotFound, Refused, Store.
 @byok-sdk/store	SteerRefusalRecord	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	Step	type	store	byok_store::runs::Step	all	-	rename	-	-	-	1:1 Step enum matching byok_store::runs::Step
-@byok-sdk/store	StorageErrorCode	type	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	StorageReservation	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	StoreCompatibility	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	StoreCompatibilityVerdict	type	store	-	-	-	TypeScript only	-	-	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/store	StoreConflictError	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	StoreNulByteError	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	StoredWake	interface	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	TASK_ABANDON_CAUSES	const	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	TASK_ATTEMPT_ACTIVE_STATUSES	const	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	TASK_ATTEMPT_STATUSES	const	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	TRUTH_MANIFEST_MAX_LIMIT	const	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	TRUTH_RECORD_KINDS	const	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	TRUTH_REQUEST_ID_MAX_LENGTH	const	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	TaskAbandonCause	type	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	TaskApprovalDecideInput	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	TaskApprovalRecord	interface	store	-	-	-	internal	-	-	-	-
@@ -2357,19 +2185,15 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store	TenantReadinessPresence	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	TenantStorageEntitlement	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	TenantStores	interface	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	TruthBodyInput	type	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	TruthCommitInput	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	TruthCommitter	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	TruthManifestQuery	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	TruthObjectDownloads	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	TruthRecord	interface	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	TruthRecordKeySchema	const	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	TruthRecordKind	type	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	TruthRecordMetadata	interface	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	TruthWriteRequestSchema	const	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	Versioned	interface	store	byok_store::Versioned	all	-	rename	-	-	-	1:1 Versioned struct matching byok_store::Versioned
 @byok-sdk/store	WAKE_MAX_FUTURE_MS	const	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	WAKE_WAIT_MS	const	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	WakeClosedError	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	WakeConflictError	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	WakeConsumer	interface	store	-	-	-	internal	-	-	-	-
@@ -2381,80 +2205,38 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store	WakeScheduleResult	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	WakeStore	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	WakingRow	interface	store	byok_store::runs::WakingRow	all	-	rename	-	-	-	1:1 WakingRow struct matching byok_store::runs::WakingRow
-@byok-sdk/store	agentMessageDraftSuffix	function	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	applyRunStep	function	store	byok_store::runs::apply	all	-	behavior first	open	-	-	A join cannot refuse with its own type. Without the optional digest, a repeated forgotten run is an error. Only tests use it.
-@byok-sdk/store	assertBoardLabels	function	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	assertNoNulText	function	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	assertTaskContentPresent	function	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	canonicalReportJson	function	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	createInProcessMailboxWake	function	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	createMutableClock	function	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	createProcessLocalSaasHostStore	function	store	-	-	-	internal	-	-	-	experimental process-local SaaS host store (#3555)
 @byok-sdk/store	executeRunStep	function	store	byok_store::runs::execute	all	-	behavior first	done	packages/conformance/src/rules/run-store-rules.ts#executeRunStep	-	Behaves like Rust, with a RunId.
-@byok-sdk/store	extensionRowMapKey	function	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	forgetRunStep	function	store	byok_store::runs::forget	all	-	behavior first	open	-	-	The caller gives digest and rows. Rust releases blobs and agent messages itself. Only tests call it.
 @byok-sdk/store	isCloudError	function	store	byok_store::StoreError	all	-	new shape	open	-	salesko	Tests ByokCloudError and its product codes. Rust StoreError has seven variants, such as Conflict and Uncertain.
-@byok-sdk/store	isTaskAbandonCause	function	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	isTaskRedactionTombstone	function	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	isTruthCommitError	function	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	liveDedupFor	function	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	parseTaskRedactionInput	function	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	pendingApproval	function	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	reportRunStep	function	store	byok_store::runs::report	all	-	behavior first	done	packages/conformance/src/rules/run-store-rules.ts#reportRunStep	-	Behaves like Rust, with an AttemptId.
-@byok-sdk/store	resolveProofReceiptRetention	function	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	resolveRetentionPolicy	function	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	sameSealedProjection	function	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	sameTaskBody	function	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	stableJson	function	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	submitRunStep	function	store	byok_store::runs::submit	all	-	behavior first	open	-	-	digest is optional; without it a repeated forgotten run is run_id_reused, where Rust replays. Only tests call it.
-@byok-sdk/store	taskRedactionCodec	function	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	taskRedactionReceiptKey	function	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	tellExtensionRow	function	store	byok_store::runs::tell_with	all	-	behavior first	open	-	-	Takes a ready Mail (kind, body, messageId). Rust takes installation, row and version and builds Mail::Row. No caller.
 @byok-sdk/store	tenantStoresFor	function	store	-	-	-	TypeScript only	-	-	salesko	TS-only helper/type/test-double imported by downstream
-@byok-sdk/store	terminalReceiptKey	function	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	truthManifestMetadata	function	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	truthRecordMetadata	function	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	validateApprovalAwaitInput	function	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	validateRunCommit	function	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	validateWakeInput	function	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store	validateWakeKey	function	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store	writeExtensionRows	function	store	byok_store::runs::write_rows	all	-	behavior first	open	-	-	Checks and rows in one commit, as in Rust. A check can also ask that a row is absent, which Rust cannot. Only tests call it.
 @byok-sdk/store/postgres	ByokPool	type	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	ByokPoolOptions	interface	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store/postgres	CLOUD_CLEANUP_ERROR_CODES	const	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	CloudCleanupError	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	CloudCleanupErrorCode	type	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store/postgres	DEFAULT_MAX_ATTEMPTS	const	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store/postgres	DEFAULT_PRESIGN_TTL_SECONDS	const	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store/postgres	DEFAULT_RETRY_DELAY_MS	const	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store/postgres	DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES	const	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store/postgres	MAX_PRESIGN_TTL_SECONDS	const	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store/postgres	MIN_PRESIGN_TTL_SECONDS	const	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	ObjectStoreFetch	type	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	ObjectStoreRequestError	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	POSTGRES_STORE_EPOCH_UNSUPPORTED	const	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store/postgres	PostgresAgentMessageDraftStore	class	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store/postgres	PostgresBoardStore	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresCloudStoreOptions	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresCloudStores	type	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresCoreStoreOptions	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresDeviceAssertionReplayAuthority	class	store	-	-	-	TypeScript only	-	-	salesko	TS-only helper/type/test-double imported by downstream
 @byok-sdk/store/postgres	PostgresDeviceDirectory	class	store	byok_store::PostgresStore	all	postgres	behavior first	open	-	-	One class per store. Rust has one PostgresStore with connect that implements every store trait.
-@byok-sdk/store/postgres	PostgresE2eeMemberStore	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresExtensionRowMetrics	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresExtensionRowStore	class	store	byok_store::PostgresStore	all	postgres	behavior first	open	-	-	Only the extension rows, over a pool. Rust has one PostgresStore with connect that implements every store trait.
-@byok-sdk/store/postgres	PostgresInboundDedupStore	class	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store/postgres	PostgresMailboxStore	class	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store/postgres	PostgresNonceStore	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresObjectStorageOptions	type	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresObjectStore	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresPairingCodeStore	class	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store/postgres	PostgresPresenceStore	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresProofReceiptRetentionAuthority	class	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store/postgres	PostgresProofRequestReceiptStore	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresQuotaStore	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresRateLimitOptions	interface	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store/postgres	PostgresRequestReceiptStore	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresRunStore	class	store	byok_store::PostgresStore	all	postgres	behavior first	open	-	-	Only runs and rows. Rust has one PostgresStore, also for attempts, devices and actions.
 @byok-sdk/store/postgres	PostgresRunStoreOptions	interface	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresSaasHostStore	class	store	-	-	-	internal	-	-	-	-
@@ -2462,13 +2244,10 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store/postgres	PostgresStoreEpochUnsupportedError	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresTaskApprovalStore	class	store	byok_store::PostgresStore	all	postgres	behavior first	open	-	-	A store class for approvals. Rust has one PostgresStore and keeps approvals in extension rows.
 @byok-sdk/store/postgres	PostgresTaskAttemptStore	class	store	byok_store::PostgresStore	all	postgres	behavior first	open	-	-	Implements the 15 methods of TaskAttemptStore. Rust has one PostgresStore with AttemptStore.
-@byok-sdk/store/postgres	PostgresTaskCancellationStore	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresTaskRedactionStore	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresTaskRedactionStoreOptions	interface	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store/postgres	PostgresTaskSteerRefusalStore	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	PostgresTruthCommitter	class	store	-	-	-	TypeScript only	-	-	salesko	TS-only helper/type/test-double imported by downstream
 @byok-sdk/store/postgres	PostgresTruthCommitterOptions	interface	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store/postgres	PostgresTruthStore	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	R2BlobErrorCode	type	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	R2BlobStoreError	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	R2BlobStoreOptions	interface	store	-	-	-	internal	-	-	-	-
@@ -2479,7 +2258,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/store/postgres	R2ObjectMaintenanceOptions	type	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	R2ObjectMaintenanceStore	class	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	R2ObjectPage	interface	store	-	-	-	internal	-	-	-	-
-@byok-sdk/store/postgres	R2_BLOB_ERROR_CODES	const	store	-	-	-	internal	-	-	-	-
 @byok-sdk/store/postgres	createByokPool	function	store	-	-	-	TypeScript only	-	-	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/store/postgres	createPostgresCloudStores	function	store	byok_store::PostgresStore::connect	all	postgres	behavior first	open	-	salesko	Returns an object of many stores. Rust connect gives one PostgresStore.
 @byok-sdk/store/postgres	createPostgresCoreStores	function	store	byok_store::PostgresStore::connect	all	postgres	behavior first	open	-	salesko	Returns an object of core stores. Rust connect gives one PostgresStore.
@@ -2724,54 +2502,28 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/watch-worker/inbox	createWatchInboxReader	function	product	-	-	-	TypeScript only	-	-	aiphabee	ts-only product package (watch-worker, no Rust crate)
 @byok-sdk/watch-worker/inbox	generateWatchInboxKey	function	product	-	-	-	TypeScript only	-	-	aiphabee	ts-only product package (watch-worker, no Rust crate)
 @byok-sdk/watch-worker/inbox	watchInboxKeyHash	function	product	-	-	-	TypeScript only	-	-	aiphabee	ts-only product package (watch-worker, no Rust crate)
-@byok-sdk/wire	AGENT_CONTENT_ARTIFACT_READ_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	AGENT_CONTENT_TRANSCRIPT_READ_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	AGENT_CONTENT_WORKSPACE_READ_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	AGENT_EGRESS_FRESH_SESSION_CAPABILITY	const	wire	-	-	-	TypeScript only	-	-	salesko	TS wire/runtime constant used by downstream
 @byok-sdk/wire	AGENT_EGRESS_POLICY_CAPABILITY	const	wire	-	-	-	TypeScript only	-	-	salesko	TS wire/runtime constant used by downstream
 @byok-sdk/wire	AGENT_EGRESS_RELIABLE_ACK_CAPABILITY	const	wire	-	-	-	TypeScript only	-	-	salesko	TS wire/runtime constant used by downstream
-@byok-sdk/wire	AGENT_HOME_MEMORY_DIGEST_MAX_BYTES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	AGENT_HOME_MEMORY_DIGEST_MAX_FILES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	AGENT_HOME_MEMORY_PATH_MAX_LENGTH	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	AGENT_HOME_PROJECTION_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	AGENT_HOME_PROJECTION_HOST_REVISION_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	AGENT_HOME_READERS_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	AGENT_INPUT_PREPARATION_CAPABILITY	const	wire	-	-	-	TypeScript only	-	-	salesko	TS wire/runtime constant used by downstream
-@byok-sdk/wire	AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	AGENT_MEMORY_MAX_FILE_BYTES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	AGENT_MEMORY_MAX_SNAPSHOT_BYTES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	AGENT_MEMORY_MAX_SNAPSHOT_ENTRIES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	AGENT_MEMORY_MAX_SNAPSHOT_FILES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	AGENT_MEMORY_READ_IF_ADMITTED_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	AGENT_MEMORY_READ_WRITE_IF_ADMITTED_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	AGENT_MEMORY_SELECTION_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	AGENT_MESSAGE_DRAFT_FRAME_MAX_BYTES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	AGENT_MESSAGE_EGRESS_CAPABILITY	const	wire	-	-	-	TypeScript only	-	-	salesko	TS wire/runtime constant used by downstream
 @byok-sdk/wire	APPEND_OPERATION	const	wire	byok_wire::member::http::APPEND_OPERATION	all	-	rename	-	-	-	proof: both equal "e2ee-member-chain.append"
 @byok-sdk/wire	ActivityIngress	type	wire	byok_wire::v9::http::ActivityIngress	all	-	rename	-	-	-	proof: same 2 wire HTTP fields (activity_max_bytes, activity_max_events)
 @byok-sdk/wire	AgentContentReadPayload	type	wire	byok_wire::v9::agent::ContentReadRequest	all	-	new shape	done	packages/wire/src/messages-agent.ts#AgentContentReadPayload	-	the same members, limits and Agent binding; plain string for Uuid, SessionRef
-@byok-sdk/wire	AgentContentReadPayloadSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	AgentContentReceiptPayload	type	wire	byok_wire::v9::agent::ContentReceipt	all	-	new shape	done	packages/wire/src/messages-agent.ts#AgentContentReceiptPayload	-	allowed and denied variants, the same blobRef relations and an open denial reason; plain string for Uuid, SessionRef
-@byok-sdk/wire	AgentContentReceiptPayloadSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	AgentEgressAckPayload	type	wire	byok_wire::v9::agent::EgressAck	all	-	new shape	done	packages/wire/src/messages-agent.ts#AgentEgressAckPayload	-	the same members and acknowledgement range as EgressAck; plain string for Uuid, SessionRef, PolicyRevision
-@byok-sdk/wire	AgentEgressAckPayloadSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	AgentEgressDropReason	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	AgentEgressPolicy	type	wire	byok_wire::v9::offer::EgressPolicy	all	-	new shape	done	packages/wire/src/agent-egress.ts#AgentEgressPolicy	salesko	the same policy members and values; plain string for PolicyRevision
 @byok-sdk/wire	AgentEgressPolicySchema	const	wire	-	-	-	TypeScript only	-	-	salesko	TS Zod runtime validator (Rust uses serde derives)
 @byok-sdk/wire	AgentEgressReliablePayload	type	wire	byok_wire::v9::agent::EgressReliable	all	-	new shape	done	packages/wire/src/messages-agent.ts#AgentEgressReliablePayload	-	the same members and limits as the reliable egress record; plain string for Uuid, ContentHash, SessionRef, PolicyRevision
-@byok-sdk/wire	AgentEgressReliablePayloadSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	AgentEvent	type	wire	byok_wire::v9::event::AgentEvent	all	-	rename	-	-	-	proof: same 10 wire v9 agent event variants
 @byok-sdk/wire	AgentEventOrUnknown	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	AgentEventSpill	type	wire	byok_wire::v9::event::Spill	all	-	new shape	done	packages/wire/src/agent-event.ts#AgentEventSpill	aiphabee	the same members, with exactly one of blob and unstoredReason; plain string for ContentHash, UnstoredReason
 @byok-sdk/wire	AgentHomeAccess	type	wire	byok_wire::v9::offer::HomeAccess	all	-	new shape	done	packages/wire/src/messages-task-offer.ts#AgentHomeAccess	-	one value, memory-reader; absent means writer
-@byok-sdk/wire	AgentHomeProjectionAgentRefSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	AgentHomeProjectionCompletionRequest	type	wire	byok_wire::v9::http::HomeProjectionCompletion	all	-	new shape	done	packages/wire/src/http-api.ts#AgentHomeProjectionCompletionRequest	-	the same body; the path is a function and the 16 KiB limit is a constant in the host; plain string for Uuid, ContentHash
-@byok-sdk/wire	AgentHomeProjectionCompletionRequestSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	AgentHomeProjectionHostRevisionSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	AgentHomeProjectionOutcome	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	AgentHomeProjectionPayload	type	wire	byok_wire::v9::agent::HomeProjectionPush	all	-	new shape	done	packages/wire/src/messages-agent.ts#AgentHomeProjectionPayload	-	the same members, optional hostRevision, projection up to 64 KiB; plain string for Uuid, ContentHash
 @byok-sdk/wire	AgentHomeProjectionPayloadSchema	const	wire	-	-	-	TypeScript only	-	-	salesko	TS Zod runtime validator (Rust uses serde derives)
-@byok-sdk/wire	AgentHomeProjectionProfileRevisionSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	AgentHomeProjectionReadback	type	wire	byok_wire::v9::http::HomeProjectionReadback	all	-	new shape	done	packages/wire/src/http-api.ts#AgentHomeProjectionReadback	salesko	the same 7 members and 5 statuses; plain string for Uuid, ContentHash, Timestamp
 @byok-sdk/wire	AgentHomeProjectionReadbackSchema	const	wire	-	-	-	TypeScript only	-	-	salesko	TS Zod runtime validator (Rust uses serde derives)
 @byok-sdk/wire	AgentHomeProjectionValueSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
@@ -2784,9 +2536,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	AgentMessageContentType	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	AgentMessageDispositionPayload	type	wire	byok_wire::v9::agent::MessageDisposition	all	-	new shape	done	packages/wire/src/messages-agent.ts#AgentMessageDispositionPayload	-	the same members, with exactly one of contentHash and contentMac; plain string for Uuid, ContentHash, ContentMac, ReasonCode
 @byok-sdk/wire	AgentMessageDispositionPayloadSchema	const	wire	-	-	-	TypeScript only	-	-	salesko	TS Zod runtime validator (Rust uses serde derives)
-@byok-sdk/wire	AgentMessageDraftPayloadSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	AgentMessageEgressRequirement	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	AgentMessageEgressRequirementSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	AgentMessagePublishPayload	type	wire	byok_wire::v9::agent::MessagePublish	all	-	new shape	done	packages/wire/src/messages-agent.ts#AgentMessagePublishPayload	salesko	a union of the plain and the sealed message, as the Rust enum; plain string for Uuid, ContentHash, SessionRef
 @byok-sdk/wire	AgentMessagePublishPayloadSchema	const	wire	-	-	-	TypeScript only	-	-	salesko	TS Zod runtime validator (Rust uses serde derives)
 @byok-sdk/wire	AgentMessagePublishPlainPayload	type	wire	byok_wire::v9::agent::PlainMessage	all	-	new shape	done	packages/wire/src/messages-agent.ts#AgentMessagePublishPlainPayload	-	the same members; byteCount must equal the bytes of the body; plain string for Uuid, ContentHash, MessageBody
@@ -2796,116 +2546,62 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	AgentRef	type	wire	byok_wire::v9::common::AgentRef	all	-	rename	-	-	salesko	proof: same 2 wire fields (agent_id, profile_revision)
 @byok-sdk/wire	AgentRefSchema	const	wire	-	-	-	TypeScript only	-	-	salesko	TS Zod runtime validator (Rust uses serde derives)
 @byok-sdk/wire	AskUserAction	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	BOT_TURN_OUTCOME_LIMITS	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	BYOK_AGENT_HOME_PROJECTION_COMPLETION_ROUTE	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	BYOK_BLOBS_PATH	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	BYOK_BLOB_CONTENT_ROUTE	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	BYOK_BLOB_FINALIZE_ROUTE	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	BYOK_BLOB_URL_ROUTE	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	BYOK_BOARD_CLAIM_ROUTE	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	BYOK_BOARD_PATH	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	BYOK_BOARD_STATUS_ROUTE	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	BYOK_BOARD_STREAM_PATH	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	BYOK_BOARD_UNCLAIM_ROUTE	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	BYOK_CAPABILITIES_PATH	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	BYOK_CHALLENGE_PATH	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	BYOK_EVENTS_PATH	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	BYOK_INPUT_PREPARATION_COMPLETION_ROUTE	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	BYOK_INPUT_PREPARATION_STATUS_ROUTE	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	BYOK_MESSAGES_PATH	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	BYOK_PAIR_PATH	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	BYOK_PRESENCE_PATH	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	BYOK_RECORDS_PATH	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	BYOK_RECORD_ROUTE	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	BYOK_TOKEN_PATH	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	BlobDownloadUrlResponse	type	wire	byok_wire::v9::http::BlobDownloadUrlResponse	all	-	rename	-	-	-	proof: same wire HTTP field (download_url)
 @byok-sdk/wire	BlobRef	type	wire	byok_wire::v9::common::BlobRef	all	-	rename	-	-	-	proof: same 5 wire fields (blob_id, content_hash, content_type, size, url)
 @byok-sdk/wire	BotTurnOutcome	interface	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	BotTurnOutcomeFragments	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	BotTurnOutcomeSchemaError	class	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	CAPABILITY_FLAGS	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	CHAIN_PATH	const	wire	byok_wire::member::http::CHAIN_PATH	all	-	rename	-	-	-	proof: both equal "/byok/e2ee/chain"
 @byok-sdk/wire	CONFIGURED_SKILLS_MAX_ITEMS	const	wire	-	-	-	TypeScript only	-	-	aiphabee	TS wire/runtime constant used by downstream
 @byok-sdk/wire	CONFIGURED_TOOLSETS_MAX_ITEMS	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	CONTRACT	const	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire	CapabilityDeclaration	type	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire	CapabilityDeclarationSchema	const	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire	CapabilityFlag	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	ChallengeRequest	type	wire	byok_wire::v9::http::ChallengeRequest	all	-	rename	-	-	-	proof: same wire HTTP field (device_id)
-@byok-sdk/wire	ChallengeRequestSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	ChallengeResponse	type	wire	byok_wire::v9::http::ChallengeResponse	all	-	rename	-	-	-	proof: same wire HTTP field (nonce)
-@byok-sdk/wire	ChallengeResponseSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	ClaimedExecutor	type	wire	byok_wire::v9::common::ClaimedExecutor	all	-	rename	-	-	-	proof: same wire field (id)
-@byok-sdk/wire	ClaimedExecutorSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	ConfirmableAction	interface	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	ConnHelloPayload	type	wire	byok_wire::v9::conn::Hello	all	-	new shape	open	-	-	the 9 members match; runtimeUnavailable holds RuntimeUnavailableEntry, whose cause has the extra known token needs_user_consent
 @byok-sdk/wire	ContentReadPolicy	type	wire	byok_wire::v9::common::ContentReadPolicy	all	-	rename	-	-	-	proof: same 2 wire fields (allowed_mime_types, max_bytes)
-@byok-sdk/wire	CreateBlobRequestSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	CreateBlobResponse	type	wire	byok_wire::v9::http::CreateBlobResponse	all	-	rename	-	-	-	proof: same 2 wire HTTP fields (blob_id, upload_url)
 @byok-sdk/wire	CreateRoutineAction	interface	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	DAEMON_TO_SERVER_TYPES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	DEFAULT_MAX_INLINE_EVENT_BYTES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	DEVICE_ASSERTION_AUDIENCE_MAX_BYTES	const	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire	DEVICE_ASSERTION_DEFAULT_TTL_MS	const	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire	DEVICE_ASSERTION_MAX_TTL_MS	const	wire	byok_wire::proof::DEVICE_ASSERTION_MAX_TTL_MS	all	-	rename	-	-	-	proof: both equal 300000
 @byok-sdk/wire	DEVICE_ASSERTION_SCHEMA_ID	const	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire	DEVICE_NOT_REGISTERED_CODE	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	DEVICE_PROOF_HEADER	const	wire	byok_wire::proof::DEVICE_PROOF_HEADER	all	-	rename	-	-	-	proof: both equal "x-byok-device-proof"
-@byok-sdk/wire	DEVICE_PROOF_SCHEMA_ID	const	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire	DefaultModelSelectionMode	type	wire	byok_wire::v9::conn::DefaultModelMode	all	-	new shape	done	packages/wire/src/messages-conn.ts#DefaultModelSelectionMode	-	the same 3 values: byok, adapter-model, byok-profile
 @byok-sdk/wire	DeviceAssertionClaims	type	wire	byok_wire::proof::DeviceAssertionClaims	all	-	rename	-	-	-	proof: same 8 wire assertion claim fields
-@byok-sdk/wire	DeviceAssertionClaimsSchema	const	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire	DeviceAssertionDeviceRow	interface	wire	byok_wire::proof::DeviceKeyRow	all	-	new shape	open	-	-	only publicKeyJwkX and revoked; missing tenant, product, device, proof key id and epoch
 @byok-sdk/wire	DeviceAssertionEnvelopeV1	type	wire	byok_wire::proof::Envelope	all	-	new shape	open	-	-	plain data (schema, algorithm, protected, signature); Rust has one generic Envelope with sign, encode, decode and verify against binding and row
 @byok-sdk/wire	DeviceAssertionVerifier	interface	wire	byok_wire::proof::Envelope::verify	all	-	new shape	open	-	-	port for the raw signature check only; Rust verify also checks binding, row, time and limits
 @byok-sdk/wire	DeviceNotRegisteredResponse	type	wire	byok_wire::v9::http::DeviceNotRegisteredResponse	all	-	rename	-	-	-	proof: same 2 wire HTTP fields (code, error)
-@byok-sdk/wire	DeviceNotRegisteredResponseSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	DeviceProofEnvelopeV1	type	wire	byok_wire::proof::Envelope	all	-	new shape	open	-	-	plain data (schema, algorithm, protected, signature); Rust has one generic Envelope with sign, verify, encode_header and decode_header
 @byok-sdk/wire	DeviceProofProtectedClaims	type	wire	byok_wire::proof::DeviceProofClaims	all	-	new shape	done	packages/wire/src/attestation.ts#DeviceProofProtectedClaims	-	the same 17 claims and one request binding
-@byok-sdk/wire	DeviceProofProtectedClaimsSchema	const	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire	DeviceProofVerifier	interface	wire	byok_wire::proof::Envelope::verify	all	-	new shape	open	-	-	port for the raw signature check only; Rust verify also checks binding, row, time and limits
-@byok-sdk/wire	E2EE_MEMBER_CHAIN_READ_MAX_ENTRIES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	E2EE_SCOPE_ID_MAX_LENGTH	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	E2EE_SCOPE_KEY_PACKAGE_PAGE_MAX	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	E2EE_SCOPE_KEY_PACKAGE_PUT_MAX	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	E2eeClientPairingMac	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	E2eeClientPairingMacSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	E2eeKeyPackageAvailablePayload	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	E2eeKeyPackageAvailablePayloadSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	E2eeMemberChainEntry	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	E2eeMemberChainEntrySchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	E2eeMemberKeyBundle	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	E2eeMemberKeyBundleSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	E2eeMemberKeyRegisterRequestSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	E2eeScopeKeyPackage	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	E2eeScopeKeyPackageSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	EXTENDED_TOOLSET_SELECTION_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	Envelope	type	wire	byok_wire::v9::Envelope	all	-	rename	-	-	-	proof: same wire v9 envelope JSON format
 @byok-sdk/wire	EnvelopeParseError	class	wire	byok_wire::v9::DecodeError	all	-	new shape	open	-	-	message only; Rust DecodeError names the cause (Id, Json, SeqMissing, SeqRange, TaskId, Timestamp, Version, ...)
-@byok-sdk/wire	EnvelopeSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	EnvelopeValidationError	class	wire	byok_wire::v9::PayloadError	all	-	new shape	open	-	-	holds a ZodError with all issues; Rust PayloadError has one path and one typed Rule
 @byok-sdk/wire	EventsPollResponse	type	wire	byok_wire::v9::http::EventsPollResponse	all	-	rename	-	-	-	proof: same 3 wire HTTP fields (cursor, events, ingress)
-@byok-sdk/wire	EventsPollResponseSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	ExecutionTarget	type	wire	byok_wire::v9::offer::ExecutionTarget	all	-	rename	-	-	-	proof: same 2 wire variants (auto/harness)
 @byok-sdk/wire	ExecutionTargetSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	HARNESS_SERVICE_TIER_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	HARNESS_TODO_TOOLS	const	wire	byok_wire::v9::event::HARNESS_TODO_TOOLS	all	-	rename	-	-	-	proof: both equal ["todo","TodoWrite","update_plan"]
-@byok-sdk/wire	HarnessIdSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	HarnessInfo	type	wire	byok_wire::v9::conn::HarnessInfo	all	-	rename	-	-	-	proof: same 6 wire conn.hello harness fields
 @byok-sdk/wire	HarnessSelection	type	wire	byok_wire::v9::offer::HarnessSelection	all	-	rename	-	-	-	proof: same 5 wire variants
 @byok-sdk/wire	HarnessTodoTool	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	HostOfferPlainPayload	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	HostOfferPlainPayloadSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	HostOfferSealedPayload	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	HostOfferSealedPayloadSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	INPUT_IMAGES_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	INPUT_PREPARATION_WIRE_VERSION	const	wire	-	-	-	TypeScript only	-	-	salesko	TS wire/runtime constant used by downstream
 @byok-sdk/wire	InputImageBlobRef	type	wire	byok_wire::v9::common::InputImage	all	-	new shape	done	packages/wire/src/messages-common.ts#InputImageBlobRef	-	blob and mediaType, the same 4 image types; plain string for ContentHash
-@byok-sdk/wire	InputImageBlobRefSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	InputImagesSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	InputPreparationBindingSchema	const	wire	-	-	-	TypeScript only	-	-	salesko	TS Zod runtime validator (Rust uses serde derives)
 @byok-sdk/wire	InputPreparationCompletionRequest	type	wire	byok_wire::v9::http::InputPreparationCompletionRequest	all	-	rename	-	-	-	proof: same 2 wire HTTP variants (prepared/rejected)
-@byok-sdk/wire	InputPreparationCompletionRequestSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	InputPreparationContextDocument	type	wire	byok_wire::v9::input_preparation::ContextDocument	all	-	new shape	open	-	salesko	the decoded document (prompt, messages); Rust ContextDocument tells where it is, Inline or Blob
 @byok-sdk/wire	InputPreparationContextDocumentSchema	const	wire	-	-	-	TypeScript only	-	-	salesko	TS Zod runtime validator (Rust uses serde derives)
 @byok-sdk/wire	InputPreparationMessage	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
@@ -2914,12 +2610,9 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	InputPreparationOfferBindingSchema	const	wire	-	-	-	TypeScript only	-	-	salesko	TS Zod runtime validator (Rust uses serde derives)
 @byok-sdk/wire	InputPreparationReadback	type	wire	byok_wire::v9::http::InputPreparationReadback	all	-	rename	-	-	salesko	proof: same 7 wire HTTP readback fields
 @byok-sdk/wire	InputPreparationReadbackSchema	const	wire	-	-	-	TypeScript only	-	-	salesko	TS Zod runtime validator (Rust uses serde derives)
-@byok-sdk/wire	InputPreparationReadinessReason	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	InputPreparationReceiptSummary	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	InputPreparationRejectionReason	type	wire	byok_wire::v9::input_preparation::PreparationRejectionReason	all	-	new shape	done	packages/wire/src/input-preparation.ts#InputPreparationRejectionReason	salesko	the same 21 reasons
 @byok-sdk/wire	InputPreparationRejectionReasonSchema	const	wire	-	-	-	TypeScript only	-	-	salesko	TS Zod runtime validator (Rust uses serde derives)
 @byok-sdk/wire	InputPreparationSelectionSchema	const	wire	-	-	-	TypeScript only	-	-	salesko	TS Zod runtime validator (Rust uses serde derives)
-@byok-sdk/wire	InputPreparationStatusQuerySchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	JsonObject	type	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire	JsonValue	type	wire	-	-	-	TypeScript only	-	-	aiphabee	TS-only helper/type/test-double imported by downstream
 @byok-sdk/wire	KEY_PACKAGES_PATH	const	wire	byok_wire::member::http::KEY_PACKAGES_PATH	all	-	rename	-	-	-	proof: both equal "/byok/e2ee/key-packages"
@@ -2928,43 +2621,19 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	MAX_BODY	const	wire	byok_wire::v9::http::MessagesSendRequest::MAX_BODY	all	-	rename	-	-	-	proof: both equal 2097152 (2 MiB)
 @byok-sdk/wire	MAX_CHAIN_ENTRY_BYTES	const	wire	byok_wire::member::MAX_CHAIN_ENTRY_BYTES	all	-	rename	-	-	-	proof: both equal 65536
 @byok-sdk/wire	MAX_MESSAGES	const	wire	byok_wire::v9::http::MessagesSendRequest::MAX_MESSAGES	all	-	rename	-	-	-	proof: both equal 256
-@byok-sdk/wire	MCP_OBSERVATION_INDEX_MAX_BYTES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	MCP_OBSERVATION_INDEX_MAX_ENTRIES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	MCP_OBSERVATION_MAX_STRUCTURED_BYTES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	MEMBER_KEY_PATH	const	wire	byok_wire::member::http::MEMBER_KEY_PATH	all	-	rename	-	-	-	proof: both equal "/byok/e2ee/member-key"
-@byok-sdk/wire	MESSAGE_TYPES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	MOST_IMAGE_BYTES	const	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire	MOST_RESIDENT_BYTES	const	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire	MessageType	type	wire	byok_wire::v9::MessageType	all	-	rename	-	-	-	proof: same 29 wire v9 message type tags
 @byok-sdk/wire	MessagesSendRequestSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	MessagesSendResponse	type	wire	byok_wire::v9::http::MessagesSendResponse	all	-	rename	-	-	-	proof: same 4 wire HTTP fields (accepted, ingress, outcomes, rejected)
-@byok-sdk/wire	MessagesSendResponseSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	NATIVE_SESSIONS_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	NONCE_SIGNING_DOMAIN	const	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire	NonEmptyIds	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	OFFER_ADMISSION_MAX_DURATION_MS	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	OUTBOUND_REFUSAL_REASONS	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	OfferAdmissionTimings	type	wire	byok_wire::v9::lifecycle::AdmissionTimings	all	-	new shape	done	packages/wire/src/messages-task-lifecycle.ts#OfferAdmissionTimings	-	the same 6 members and the 7-day limit
 @byok-sdk/wire	OutboundRefusalReason	type	wire	byok_wire::v9::http::RefusalReason	all	-	new shape	done	packages/wire/src/http-api.ts#OutboundRefusalReason	-	the same 7 reasons and unknown
-@byok-sdk/wire	PAIRING_CODE_INVALID_CODE	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	PAIRING_MAC_PATH	const	wire	byok_wire::member::http::PAIRING_MAC_PATH	all	-	rename	-	-	-	proof: both equal "/byok/e2ee/pairing-mac"
-@byok-sdk/wire	PAIRING_SUPERSEDED_CODE	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	PAIR_REQUEST_DEVICE_NAME_MAX_LENGTH	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	PAIR_RESPONSE_DEVICE_ID_MAX_LENGTH	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	PROVIDER_ENUM_MAX	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	PUT_OPERATION	const	wire	byok_wire::member::http::PUT_OPERATION	all	-	rename	-	-	-	proof: both equal "e2ee-scope-key-package.put"
 @byok-sdk/wire	PairRequest	type	wire	byok_wire::v9::http::PairRequest	all	-	rename	-	-	-	proof: same 5 wire HTTP pair request fields
-@byok-sdk/wire	PairRequestSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	PairResponse	type	wire	byok_wire::v9::http::PairResponse	all	-	rename	-	-	-	proof: same 5 wire HTTP pair response fields
-@byok-sdk/wire	PairResponseSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	PairSupersededResponse	type	wire	byok_wire::v9::http::PairSupersededResponse	all	-	rename	-	-	-	proof: same 3 wire HTTP fields
-@byok-sdk/wire	PairSupersededResponseSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	PairingCodeInvalidResponse	type	wire	byok_wire::v9::http::PairingCodeInvalidResponse	all	-	rename	-	-	-	proof: same 2 wire HTTP fields
-@byok-sdk/wire	PairingCodeInvalidResponseSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	PreparedAgentMemoryMode	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	PreparedAgentMemoryModeSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	PreparedOfferDeclineCode	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	PresencePublishRequestSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	ProtocolError	class	wire	byok_wire::v9::DecodeError	all	-	new shape	open	-	-	base class with a message; no typed cause as in Rust DecodeError
 @byok-sdk/wire	ProtocolNegotiationError	class	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	ProviderModelCapability	type	wire	byok_wire::v9::common::ProviderModelCapability	all	-	rename	-	-	-	proof: same wire capability enum (image_input)
@@ -2972,9 +2641,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	ProviderProfileBindingSchema	const	wire	-	-	-	TypeScript only	-	-	salesko	TS Zod runtime validator (Rust uses serde derives)
 @byok-sdk/wire	ProviderProfileRef	type	wire	byok_wire::v9::common::ProviderProfileRef	all	-	rename	-	-	-	proof: same wire profile reference string
 @byok-sdk/wire	ProviderProvisioningAvailablePayload	type	wire	byok_wire::v9::notice::ProvisioningAvailable	all	-	new shape	done	packages/wire/src/provider-provisioning.ts#ProviderProvisioningAvailablePayload	-	requestId only; plain string for Uuid
-@byok-sdk/wire	REACTION_EMOJI_MAX_BYTES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	REGISTER_OPERATION	const	wire	byok_wire::member::http::REGISTER_OPERATION	all	-	rename	-	-	-	proof: both equal "e2ee-member-key.register"
-@byok-sdk/wire	RUNTIME_ACCOUNTS_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	RUNTIME_IDS	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	ReasoningEffort	type	wire	byok_wire::v9::common::ReasoningEffort	all	-	rename	-	-	-	proof: same wire reasoning effort token
 @byok-sdk/wire	RequiredSkillsSchema	const	wire	-	-	-	TypeScript only	-	-	aiphabee	TS Zod runtime validator (Rust uses serde derives)
@@ -2991,35 +2658,22 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	RuntimeUnavailableCause	type	wire	byok_wire::v9::common::RuntimeUnavailableCause	all	-	new shape	open	-	-	extra needs_user_consent; no Unrecognized variant, a separate RuntimeUnavailableCauseReading holds the raw token
 @byok-sdk/wire	RuntimeUnavailableEntry	type	wire	byok_wire::v9::conn::UnavailableHarness	all	-	new shape	open	-	-	id, cause and retryable match, but cause has the extra known token needs_user_consent, which Rust reads as Unrecognized
 @byok-sdk/wire	RuntimeVersionPolicyProjection	type	wire	byok_wire::v9::conn::VersionPolicy	all	-	new shape	done	packages/wire/src/messages-conn.ts#RuntimeVersionPolicyProjection	-	state allow or block, and minimumVersion; plain string for MinimumVersion
-@byok-sdk/wire	SEALED_CONTENT_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	SEALED_INLINE_MAX_PADDED_LENGTH	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	SEALED_PAYLOAD_MAX_CONTENT_LENGTH	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	SEALED_PAYLOAD_V2_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	SEALED_SPLIT_TABLE	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
+@byok-sdk/wire	SEALED_INLINE_MAX_PADDED_LENGTH	const	wire	-	-	-	TypeScript only	-	-	-	Sealer::seal picks the inline or the blob form in Rust. A caller of sealContent does that here.
+@byok-sdk/wire	SEALED_PAYLOAD_MAX_CONTENT_LENGTH	const	wire	-	-	-	TypeScript only	-	-	-	Sealer::seal and Opener know this limit in Rust. A caller of sealContent and openSealedContent passes it here.
 @byok-sdk/wire	SKILL_SELECTION_CAPABILITY	const	device	byok_device::skills::SKILL_SELECTION_CAPABILITY	all	-	rename	-	-	-	proof: both equal "skill-selection"
-@byok-sdk/wire	SealableMessageType	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	SealedDeclineCode	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	SealedPayloadCategory	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	SealedSplitEntry	interface	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	SealingPublicJwkSchema	const	wire	byok_wire::provider_secret::SealingKeyClaim	all	-	new shape	open	-	-	only the public JWK; Rust SealingKeyClaim has epoch, key, a key_id check and canonical JSON (SealingKeyClaimV1 is nearer)
 @byok-sdk/wire	SelectionMode	type	wire	byok_wire::v9::conn::SelectionMode	all	-	rename	-	-	-	proof: same 5 wire selection modes
 @byok-sdk/wire	SessionSelection	type	wire	byok_wire::v9::offer::SessionSelection	all	-	rename	-	-	-	proof: same 2 wire variants (fresh/resume)
-@byok-sdk/wire	SessionSelectionSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	SkillId	type	wire	byok_wire::v9::common::SkillId	all	-	rename	-	-	-	proof: same wire skill identifier newtype
 @byok-sdk/wire	SkillIdSchema	const	wire	-	-	-	TypeScript only	-	-	aiphabee	TS Zod runtime validator (Rust uses serde derives)
 @byok-sdk/wire	SteerRefusalReason	type	wire	byok_wire::v9::lifecycle::SteerRefusalReason	all	-	new shape	open	-	-	3 known reasons; the Unrecognized token is in a separate SteerRefusalReasonReading
 @byok-sdk/wire	SteerRefusalReasonReading	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	TASK_ASSERTION_SCHEMA_ID	const	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire	TASK_CONTEXT_CAPABILITY	const	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire	TASK_STEER_TEXT_MAX_BYTES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	TERMINAL_INFERENCE_USAGE_MAX_DURATION_MS	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	TERMINAL_INFERENCE_USAGE_MAX_STEPS	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	TERMINAL_INFERENCE_USAGE_MAX_TOKENS	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	TaskApprovalResolvedPayload	type	wire	byok_wire::v9::lifecycle::ApprovalResolved	all	-	new shape	done	packages/wire/src/messages-task-lifecycle.ts#TaskApprovalResolvedPayload	-	approvalId, decision, resolvedBy local and at; plain string for Timestamp
 @byok-sdk/wire	TaskArtifactPayload	type	wire	byok_wire::v9::lifecycle::Artifact	all	-	new shape	done	packages/wire/src/messages-task-lifecycle.ts#TaskArtifactPayload	-	Same members: plain name, contentType, inline, blobRef; sealed name, contentType, artifactId, sealed
 @byok-sdk/wire	TaskAssertionAgentRef	type	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire	TaskAssertionClaims	type	wire	byok_wire::proof::TaskAssertionClaims	all	-	rename	-	-	-	proof: same 11 wire task assertion claim fields
-@byok-sdk/wire	TaskAssertionClaimsSchema	const	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire	TaskAssertionEnvelopeV1	type	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire	TaskClaimPayload	type	wire	byok_wire::v9::lifecycle::Claim	all	-	new shape	done	packages/wire/src/messages-task-lifecycle.ts#TaskClaimPayload	-	Same members: deviceId (plain string in Rust too), agentRef, executor, capabilities, admission
 @byok-sdk/wire	TaskDeclineCode	type	wire	byok_wire::v9::lifecycle::DeclineCode	all	-	new shape	open	-	-	Known codes match, but the type has no Unrecognized case; that is split off into TaskDeclineCodeReading and readDeclineCode
@@ -3029,13 +2683,11 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	TaskFailure	type	wire	byok_wire::v9::terminal::TaskFailure	all	-	new shape	done	packages/wire/src/messages-task-terminal.ts#TaskFailure	-	Same cases: quota with resetsAt and scope, the other runtime classes, 7 memory start refusals, an unrecognized class with its object
 @byok-sdk/wire	TaskFailureReading	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	TaskOfferPayload	type	wire	byok_wire::v9::offer::Offer	all	-	new shape	done	packages/wire/src/messages-task-offer.ts#TaskOfferPayload	-	Plain or sealed form; the shared terms are on both arms, so Rust terms() is direct field access; same rules
-@byok-sdk/wire	TaskOfferPayloadSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	TaskOfferPlainPayload	type	wire	byok_wire::v9::offer::PlainOffer	all	-	new shape	done	packages/wire/src/messages-task-offer.ts#TaskOfferPlainPayload	-	Same members: instruction, coordinator and all terms, with the same rules
 @byok-sdk/wire	TaskOfferSealedPayload	type	wire	byok_wire::v9::offer::SealedOffer	all	-	new shape	open	-	-	Members match, but plain(opened) -> Offer is missing in wire; device sealed-task.ts merges the opened fields itself
 @byok-sdk/wire	TaskSealing	type	wire	byok_wire::v9::sealed::TaskSealing	all	-	rename	-	-	-	proof: same 3 wire fields (categories, epoch, scope_id)
 @byok-sdk/wire	TaskSteerRefusedPayload	type	wire	byok_wire::v9::lifecycle::SteerRefused	all	-	new shape	done	packages/wire/src/messages-task-lifecycle.ts#TaskSteerRefusedPayload	-	Same members: steerMessageId, reason with unrecognized token; envelope_id is the exported steerRefusalEnvelopeId
 @byok-sdk/wire	TaskSteerSealedPayload	type	wire	byok_wire::v9::lifecycle::SealedSteer	all	-	new shape	open	-	-	steerId and sealed match, but plain(opened) -> OpenedSteer {text, images} is missing in wire; device parses it itself
-@byok-sdk/wire	TaskSteerSealedPayloadSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	TerminalAgentHomeMemoryChange	type	wire	byok_wire::v9::terminal::MemoryChange	all	-	new shape	done	packages/wire/src/messages-task-terminal.ts#TerminalAgentHomeMemoryChange	-	Same tagged outcomes and members; the outcome field is Rust tag()
 @byok-sdk/wire	TerminalAgentHomeProjection	type	wire	byok_wire::v9::terminal::HomeProjection	all	-	new shape	done	packages/wire/src/messages-task-terminal.ts#TerminalAgentHomeProjection	-	Same members and checks
 @byok-sdk/wire	TerminalInferenceUsage	type	wire	byok_wire::v9::terminal::InferenceUsage	all	-	new shape	open	-	aiphabee	The 13 members match, but tokens() is missing in wire; bot-collaboration has it as tokensOfTerminalUsage
@@ -3044,132 +2696,47 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 @byok-sdk/wire	TerminalProjectionSelection	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	TerminalProjectionSelectionSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	TerminalResidentMemoryOverLimit	type	wire	byok_wire::v9::terminal::ResidentMemoryOverLimit	all	-	new shape	done	packages/wire/src/messages-task-terminal.ts#TerminalResidentMemoryOverLimit	-	Same member: byteCount
-@byok-sdk/wire	TokenRequestSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	TokenResponse	type	wire	byok_wire::v9::http::TokenResponse	all	-	rename	-	-	-	proof: same 2 wire HTTP fields (access_token, expires_in)
-@byok-sdk/wire	TokenResponseSchema	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	ToolsetId	type	wire	byok_wire::v9::common::ToolsetId	all	-	rename	-	-	-	proof: same wire toolset identifier newtype
 @byok-sdk/wire	ToolsetIdSchema	const	wire	-	-	-	TypeScript only	-	-	aiphabee	TS Zod runtime validator (Rust uses serde derives)
 @byok-sdk/wire	UnknownMessageTypeError	class	wire	byok_wire::v9::UnrecognizedToken	all	-	new shape	open	-	-	Error class with type: unknown for an envelope type; Rust is a well-formed token of an open vocabulary with as_str()
 @byok-sdk/wire	UpdateRoutineAction	interface	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	VERSION	const	wire	byok_wire::v9::VERSION	all	-	rename	-	-	-	proof: both equal 9
-@byok-sdk/wire	botTurnOutcomeFragments	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	byokAgentHomeProjectionCompletionPath	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	byokBlobContentPath	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	byokBlobFinalizePath	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	byokBlobUrlPath	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	byokInputPreparationCompletionPath	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	byokInputPreparationStatusPath	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	canonicalizeJson	function	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire	checkResultSchema	function	wire	byok_wire::v9::ResultSchema::new	all	-	new shape	open	-	-	The same guard, but the result is a report with issues and canonical bytes; Rust gives a checked ResultSchema or a PayloadError.
 @byok-sdk/wire	checkRoutineSchedule	function	host	byok_host::schedule::Schedule	all	-	new shape	open	-	-	Checks a schedule, as Rust Schedule::try_from does. There is no Schedule with next and local.
 @byok-sdk/wire	collidingMcpToolsetServerName	function	wire	-	-	-	TypeScript only	-	-	aiphabee	TS-only helper/type/test-double imported by downstream
-@byok-sdk/wire	composeBotTurnOutcomeSchema	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	createEnvelope	function	wire	byok_wire::v9::Envelope::new	all	-	new shape	open	-	salesko	Fills id and ts from random and clock and takes the type as its own argument; Rust takes a Header and a Payload, which gives the type
 @byok-sdk/wire	decodeEnvelope	function	wire	byok_wire::v9::Envelope::decode	all	-	new shape	open	-	salesko	Decodes frame and payload at once; Rust decodes the frame, version first, and keeps the payload as the received bytes
 @byok-sdk/wire	deviceAssertionSigningInput	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire	deviceProofSigningInput	function	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire	encodeEnvelope	function	wire	byok_wire::v9::Envelope::encode	all	-	new shape	open	-	salesko	Serializes the payload again and adds a newline; Rust returns the frame with the received payload bytes and no newline
-@byok-sdk/wire	harnessSelectionNeedsModel	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	harnessSupportsTarget	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	hasCapability	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire	isPairingText	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	isReactionEmoji	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	isSealableMessageType	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	isSealedPayload	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	isSealedTaskPlainOutput	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	isServerToDaemonType	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	nextRoutineOccurrence	function	host	byok_host::schedule::Schedule::next	all	-	new shape	open	-	-	Same times in the shared cases, but takes unchecked fields and throws for now outside 2000-2200. No checked Schedule type.
-@byok-sdk/wire	nonceSigningBytes	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire	offerSelectionViolation	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	pairDeviceDigest	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	parseCapabilityDeclaration	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire	parseDeviceAssertionEnvelope	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire	parseDeviceProofEnvelope	function	wire	-	-	-	internal	-	-	-	-
+@byok-sdk/wire	pairDeviceDigest	function	wire	-	-	-	TypeScript only	-	-	-	A custom DeviceDirectory computes the registration fence with it; docs/hosted-host-contract.md
 @byok-sdk/wire	parseMessage	function	wire	byok_wire::v9::Envelope::typed	all	-	new shape	open	-	-	Validates a whole unknown envelope; Rust typed() reads the Payload of an envelope that is already decoded
-@byok-sdk/wire	parseTaskAssertionEnvelope	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire	partitionAgentEvents	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	readDeclineCode	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	readSteerRefusalReason	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	readTaskFailure	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	redactSecrets	function	wire	byok_wire::v9::FailureReason::new	all	-	new shape	open	-	aiphabee	Only redacts; FailureReason::new also cuts to 2048 bytes (TS boundFailureReason), and there is no FailureReason type
 @byok-sdk/wire	requiredReceiverCapabilities	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	sealedAgentMessageMaxContentLength	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	sealedMovedFields	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	sealedPayloadPaddedLength	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	steerRefusalEnvelopeId	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	targetsPi	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
+@byok-sdk/wire	sealedAgentMessageMaxContentLength	function	wire	-	-	-	TypeScript only	-	-	-	Sealer::seal and Opener know this limit in Rust. A caller of sealContent and openSealedContent passes it here.
 @byok-sdk/wire	taskAssertionSigningInput	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire	truncateUtf8	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	unknownSdkResultContract	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire	uuidFromSha256	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire	validateResultOutcome	function	wire	byok_wire::v9::ResultContract::admit	all	-	new shape	open	-	-	A function on contract, schema and outcome; Rust admits a document on a ResultContract and returns the mismatches.
-@byok-sdk/wire	verifyDeviceAssertion	function	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire	verifyTaskAssertion	function	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire/agent-memory	AgentMemoryError	class	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire/agent-memory	AgentMemoryExport	interface	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire/agent-memory	AgentMemoryFile	interface	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire/agent-memory	AgentMemorySnapshot	interface	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire/agent-memory	AgentMemoryValidationError	class	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire/agent-memory	validateAgentMemoryPath	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	AGENT_CONTENT_ARTIFACT_READ_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	AGENT_CONTENT_TRANSCRIPT_READ_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	AGENT_CONTENT_WORKSPACE_READ_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire/constants	AGENT_EGRESS_FRESH_SESSION_CAPABILITY	const	wire	-	-	-	TypeScript only	-	-	salesko	TS wire/runtime constant used by downstream
 @byok-sdk/wire/constants	AGENT_EGRESS_POLICY_CAPABILITY	const	wire	-	-	-	TypeScript only	-	-	salesko	TS wire/runtime constant used by downstream
 @byok-sdk/wire/constants	AGENT_EGRESS_RELIABLE_ACK_CAPABILITY	const	wire	-	-	-	TypeScript only	-	-	salesko	TS wire/runtime constant used by downstream
-@byok-sdk/wire/constants	AGENT_HOME_PROJECTION_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	AGENT_HOME_PROJECTION_HOST_REVISION_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	AGENT_HOME_READERS_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire/constants	AGENT_INPUT_PREPARATION_CAPABILITY	const	wire	-	-	-	TypeScript only	-	-	salesko	TS wire/runtime constant used by downstream
-@byok-sdk/wire/constants	AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	AGENT_MEMORY_INTENT_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	AGENT_MEMORY_MAX_FILE_BYTES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	AGENT_MEMORY_MAX_SNAPSHOT_BYTES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	AGENT_MEMORY_MAX_SNAPSHOT_ENTRIES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	AGENT_MEMORY_MAX_SNAPSHOT_FILES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	AGENT_MEMORY_READ_IF_ADMITTED_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	AGENT_MEMORY_READ_WRITE_IF_ADMITTED_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	AGENT_MEMORY_SELECTION_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	AGENT_MEMORY_START_REFUSALS	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire/constants	AGENT_MESSAGE_EGRESS_CAPABILITY	const	wire	-	-	-	TypeScript only	-	-	salesko	TS wire/runtime constant used by downstream
 @byok-sdk/wire/constants	AgentMemoryStartRefusal	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	CAPABILITY_FLAGS	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire/constants	CapabilityFlag	type	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	DEFAULT_MAX_INLINE_EVENT_BYTES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	EXTENDED_TOOLSET_SELECTION_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	HARNESS_SERVICE_TIER_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	HARNESS_SERVICE_TIER_MAX_LENGTH	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	HARNESS_SERVICE_TIER_TOKEN	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	INPUT_IMAGES_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire/constants	INPUT_PREPARATION_WIRE_VERSION	const	wire	-	-	-	TypeScript only	-	-	salesko	TS wire/runtime constant used by downstream
 @byok-sdk/wire/constants	MAX_AHEAD	const	wire	byok_wire::v9::http::EventsPollQuery::MAX_AHEAD	all	-	rename	-	-	-	proof: both equal 4096
-@byok-sdk/wire/constants	MCP_OBSERVATION_INDEX_MAX_BYTES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	MCP_OBSERVATION_INDEX_MAX_ENTRIES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	MCP_OBSERVATION_MAX_STRUCTURED_BYTES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	MOST_RESIDENT_BYTES	const	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/constants	NATIVE_SESSIONS_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	PREPARED_AGENT_MEMORY_MODES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	PROVIDER_PROVISIONING_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	RUNTIME_ACCOUNTS_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	RUNTIME_FAILURE_CLASSES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	RUNTIME_IDS	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	RUNTIME_QUOTA_SCOPES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	RUNTIME_UNAVAILABLE_CAUSES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire/constants	RuntimeUnavailableCause	type	wire	byok_wire::v9::common::RuntimeUnavailableCause	all	-	new shape	open	-	-	No Unrecognized case in the type, and an extra cause needs_user_consent that Rust does not know
-@byok-sdk/wire/constants	SEALED_CONTENT_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	SEALED_PAYLOAD_V2_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire/constants	SKILL_SELECTION_CAPABILITY	const	device	byok_device::skills::SKILL_SELECTION_CAPABILITY	all	-	rename	-	-	-	proof: both equal "skill-selection"
-@byok-sdk/wire/constants	TASK_CONTEXT_CAPABILITY	const	wire	-	-	-	internal	-	-	-	-
-@byok-sdk/wire/constants	TASK_EXECUTION_OPTIONS_CAPABILITY	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	TASK_FAIL_REASON_MAX_BYTES	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH	const	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
-@byok-sdk/wire/constants	TruncateOptions	interface	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire/constants	VERSION	const	wire	byok_wire::v9::VERSION	all	-	rename	-	-	-	proof: both equal 9
-@byok-sdk/wire/constants	boundFailureReason	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire/constants	collidingMcpToolsetServerName	function	wire	-	-	-	TypeScript only	-	-	aiphabee	TS-only helper/type/test-double imported by downstream
-@byok-sdk/wire/constants	isPreparedAgentMemoryMode	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire/constants	redactSecrets	function	wire	byok_wire::v9::FailureReason::new	all	-	new shape	open	-	aiphabee	Only redacts; FailureReason::new also cuts to 2048 bytes (TS boundFailureReason), and there is no FailureReason type
-@byok-sdk/wire/constants	truncateUtf8	function	wire	-	-	-	internal	-	-	-	upgrade-notes: protocol
 @byok-sdk/wire/crypto	Ed25519KeyPair	interface	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire/crypto	HPKE_AEAD_TAG_BYTES	const	wire	-	-	-	internal	-	-	-	-
 @byok-sdk/wire/crypto	P256KeyPair	interface	wire	-	-	-	internal	-	-	-	-

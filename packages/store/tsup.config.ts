@@ -3,7 +3,7 @@ import { defineConfig } from 'tsup';
 
 export default defineConfig([
   {
-    entry: ["src/index.ts","src/runtime.ts","src/errors.ts","src/head-approval.ts","src/mailbox.ts","src/run-store.ts","src/wakes/types.ts","src/truth/errors.ts","src/maintenance-errors.ts","src/stores/process-local/presence.ts","src/stores/process-local/pairing-codes.ts","src/stores/process-local/agent-message-draft.ts"],
+    entry: ["src/index.ts","src/internal.ts","src/runtime.ts","src/errors.ts","src/head-approval.ts","src/mailbox.ts","src/run-store.ts","src/wakes/types.ts","src/truth/errors.ts","src/maintenance-errors.ts","src/stores/process-local/presence.ts","src/stores/process-local/pairing-codes.ts","src/stores/process-local/agent-message-draft.ts"],
     format: ['esm'],
     target: 'es2022',
     platform: 'neutral',

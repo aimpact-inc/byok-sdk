@@ -4,7 +4,8 @@
 // oracle. This file only adds the seam the oracle cannot see: the per-runner
 // host recorded the same decline/claim boundary the wire saw.
 import { describe, expect, it } from 'vitest';
-import { type Envelope, createEnvelope, isSealedTaskPlainOutput } from '@byok-sdk/wire';
+import { type Envelope, createEnvelope } from '@byok-sdk/wire';
+import { isSealedTaskPlainOutput } from '@byok-sdk/wire/internal';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { ApprovalRegistry } from '../daemon/approvals';

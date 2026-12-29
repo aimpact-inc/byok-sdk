@@ -9,7 +9,6 @@ import {
   type TaskFailPayload,
   type TaskFailureReading,
   type TaskOfferPayload,
-  TaskOfferPayloadSchema,
   type TerminalAgentHomeMemoryChange,
   type TerminalAgentHomeProjection,
   type TerminalInferenceUsage,
@@ -18,13 +17,13 @@ import {
   createEnvelope,
   decodeEnvelope,
   encodeEnvelope,
-  readDeclineCode,
-  readTaskFailure,
 } from '@byok-sdk/wire';
-import { type ParsedTerminalReceipt, stableJson } from '@byok-sdk/store';
+import { TaskOfferPayloadSchema, readDeclineCode, readTaskFailure } from '@byok-sdk/wire/internal';
+import { type ParsedTerminalReceipt } from '@byok-sdk/store';
+import { stableJson } from '@byok-sdk/store/internal';
 import { ByokCloudError } from '@byok-sdk/store';
 import { hashOfferBytes, taskOfferMessageId } from './offer-identity.js';
-import { assertTaskContentPresent } from '@byok-sdk/store';
+import { assertTaskContentPresent } from '@byok-sdk/store/internal';
 import type { RequestReceipt } from '@byok-sdk/store';
 
 const DEVICE_TERMINAL_TYPES = [

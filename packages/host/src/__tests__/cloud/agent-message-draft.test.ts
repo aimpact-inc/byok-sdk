@@ -1,5 +1,6 @@
 import { createMutableClock } from '@byok-sdk/store';
-import { AGENT_MESSAGE_DRAFT_FRAME_MAX_BYTES, createEnvelope } from '@byok-sdk/wire';
+import { createEnvelope } from '@byok-sdk/wire';
+import { AGENT_MESSAGE_DRAFT_FRAME_MAX_BYTES } from '@byok-sdk/wire/internal';
 import { describe, expect, it, vi } from 'vitest';
 import { handleInboundEnvelope } from '../../inbound';
 import { tenantStoresFor } from '@byok-sdk/store';

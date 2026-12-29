@@ -5,27 +5,30 @@ import type {
   Envelope,
   RuntimeUnavailableEntry,
 } from '@byok-sdk/wire';
-import { EXTENDED_TOOLSET_SELECTION_CAPABILITY } from '@byok-sdk/wire';
+import { EXTENDED_TOOLSET_SELECTION_CAPABILITY } from '@byok-sdk/wire/internal';
 import { type JournalIdentity, type ReceivedEnvelopeRecord, journalHash } from '../journal/journal.js';
 import {
   AGENT_EGRESS_FRESH_SESSION_CAPABILITY,
   AGENT_EGRESS_POLICY_CAPABILITY,
   AGENT_EGRESS_RELIABLE_ACK_CAPABILITY,
-  AGENT_HOME_PROJECTION_CAPABILITY,
-  AGENT_HOME_PROJECTION_HOST_REVISION_CAPABILITY,
-  AGENT_HOME_READERS_CAPABILITY,
   AGENT_INPUT_PREPARATION_CAPABILITY,
-  AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY,
-  AGENT_MEMORY_READ_IF_ADMITTED_CAPABILITY,
-  AGENT_MEMORY_READ_WRITE_IF_ADMITTED_CAPABILITY,
-  AGENT_MEMORY_SELECTION_CAPABILITY,
   AGENT_MESSAGE_EGRESS_CAPABILITY,
   SKILL_SELECTION_CAPABILITY,
   encodeEnvelope,
 } from '@byok-sdk/wire';
+import {
+  AGENT_HOME_PROJECTION_CAPABILITY,
+  AGENT_HOME_PROJECTION_HOST_REVISION_CAPABILITY,
+  AGENT_HOME_READERS_CAPABILITY,
+  AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY,
+  AGENT_MEMORY_READ_IF_ADMITTED_CAPABILITY,
+  AGENT_MEMORY_READ_WRITE_IF_ADMITTED_CAPABILITY,
+  AGENT_MEMORY_SELECTION_CAPABILITY,
+} from '@byok-sdk/wire/internal';
 import type { RuntimeAdapter } from '@byok-sdk/runtime';
 import type { DaemonConfigIssue } from '../config-schema/validate.js';
-import { HarnessIdSchema, type HarnessInfo } from '@byok-sdk/wire';
+import { type HarnessInfo } from '@byok-sdk/wire';
+import { HarnessIdSchema } from '@byok-sdk/wire/internal';
 import {
   type RuntimeObservation,
   detectedRuntimeCapabilities,
@@ -36,11 +39,8 @@ import { runtimeUnavailableForDetection, runtimeUnavailableRetryable } from '@by
 import { runtimeVersionPolicyProjection } from '@byok-sdk/runtime';
 import { toRuntimeInfoCapabilities } from '../runtime-capabilities.js';
 import { type AgentContentReadSurface, type AgentContentReadPolicySelection, AGENT_CONTENT_READ_CAPABILITIES, createAgentContentReadPolicy, type AgentContentReadPolicy } from '../agent-content-read.js';
-import {
-  DEVICE_ASSERTION_AUDIENCE_MAX_BYTES,
-  DEVICE_ASSERTION_DEFAULT_TTL_MS,
-  DEVICE_ASSERTION_MAX_TTL_MS,
-} from '@byok-sdk/wire';
+import { DEVICE_ASSERTION_MAX_TTL_MS } from '@byok-sdk/wire';
+import { DEVICE_ASSERTION_AUDIENCE_MAX_BYTES, DEVICE_ASSERTION_DEFAULT_TTL_MS } from '@byok-sdk/wire/internal';
 import type { AgentContentReadConfig, DaemonConfig, DeviceAssertionConfig } from '../create-daemon.js';
 
 /**

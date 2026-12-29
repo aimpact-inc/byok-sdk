@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { ownedProcessGroupRuns } from '@byok-sdk/platform';
+import { ownedProcessGroupRuns } from '@byok-sdk/platform/internal';
 import {
   type PathMutationGate,
   PathMutationGateBusyError,
@@ -12,7 +12,7 @@ import {
   type ServiceInstallationRecord,
   readInstallPointer,
   serviceInstallationRecordPath,
-} from '@byok-sdk/platform';
+} from '@byok-sdk/platform/internal';
 import type { HeldService, ManagedService } from '@byok-sdk/platform';
 import type {
   ServiceInstallation,

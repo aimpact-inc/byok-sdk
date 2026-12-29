@@ -3,13 +3,8 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  CONTRACT,
-  type Envelope,
-  botTurnOutcomeFragments,
-  composeBotTurnOutcomeSchema,
-  createEnvelope,
-} from '@byok-sdk/wire';
+import { type Envelope, createEnvelope } from '@byok-sdk/wire';
+import { CONTRACT, botTurnOutcomeFragments, composeBotTurnOutcomeSchema } from '@byok-sdk/wire/internal';
 import { RESULT_ISSUES_MAX_COUNT } from '../../../wire/src/result-schema.js';
 import { AgentHomeManager } from '../agent-home';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';

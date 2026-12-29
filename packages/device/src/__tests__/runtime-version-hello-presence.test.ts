@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { INPUT_IMAGES_CAPABILITY } from '@byok-sdk/wire';
+import { INPUT_IMAGES_CAPABILITY } from '@byok-sdk/wire/internal';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
 import { detectRuntimes } from '../daemon/create-daemon/support';

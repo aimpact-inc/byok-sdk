@@ -1,4 +1,4 @@
-import { nonceSigningBytes } from '@byok-sdk/wire';
+import { nonceSigningBytes } from '@byok-sdk/wire/internal';
 import { type WebCryptoKey, deriveEd25519PublicKeyFromPkcs8, exportEd25519PrivateKeyPkcs8, generateEd25519KeyPair, importEd25519PrivateKeyPkcs8, signEd25519 } from '@byok-sdk/wire/crypto';
 
 /**
@@ -74,7 +74,7 @@ export async function publicKeyOfPrivateKeyPem(pem: string): Promise<string> {
  * daemon, the hosted surface, and the reference server all depend on.
  * Re-exported here so this module's surface is unchanged.
  */
-export { NONCE_SIGNING_DOMAIN } from '@byok-sdk/wire';
+export { NONCE_SIGNING_DOMAIN } from '@byok-sdk/wire/internal';
 
 /**
  * Sign a challenge nonce with the device private key: the signed message is

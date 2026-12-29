@@ -1,5 +1,6 @@
 import type { AbortedStart } from './runtime-start.js';
-import { RuntimeDisposalFailure, isRuntimeDisposalFailure } from '@byok-sdk/platform';
+import { RuntimeDisposalFailure } from '@byok-sdk/platform';
+import { isRuntimeDisposalFailure } from '@byok-sdk/platform/internal';
 
 /** One startup ownership entry retained after a failed disposal attempt (T36). */
 export interface StuckStartupRecord {

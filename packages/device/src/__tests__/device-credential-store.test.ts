@@ -1,9 +1,6 @@
 import { spawn as nodeSpawn } from 'node:child_process';
 import { createPrivateKey, generateKeyPairSync } from 'node:crypto';
-import {
-  PAIR_REQUEST_DEVICE_NAME_MAX_LENGTH,
-  PAIR_RESPONSE_DEVICE_ID_MAX_LENGTH,
-} from '@byok-sdk/wire';
+import { PAIR_REQUEST_DEVICE_NAME_MAX_LENGTH, PAIR_RESPONSE_DEVICE_ID_MAX_LENGTH } from '@byok-sdk/wire/internal';
 import {
   PAIR_RESPONSE_TENANT_ID_MAX_LENGTH,
   PairResponseTenantIdSchema,
@@ -33,7 +30,7 @@ import {
   OsCredentialEntry,
   type PairingAttempt,
 } from '../daemon/device-credential-store';
-import { runDeviceCommand } from '@byok-sdk/platform';
+import { runDeviceCommand } from '@byok-sdk/platform/internal';
 import type { DeviceCommandRunner } from '../../../platform/src/util/system-command.js';
 import type {
   Win32CredentialBindings,

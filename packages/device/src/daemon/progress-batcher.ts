@@ -1,4 +1,5 @@
-import { type ActivityIngress, type AgentEvent, redactSecrets, truncateUtf8 } from '@byok-sdk/wire';
+import { type ActivityIngress, type AgentEvent, redactSecrets } from '@byok-sdk/wire';
+import { truncateUtf8 } from '@byok-sdk/wire/internal';
 
 export type ProgressEmitter = (seq: number, events: AgentEvent[]) => void;
 

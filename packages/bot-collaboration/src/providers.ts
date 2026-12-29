@@ -1,9 +1,5 @@
-import {
-  type AgentRef,
-  PROVIDER_ENUM_MAX,
-  type RuntimeCapabilities,
-  type TaskDeclineCode,
-} from '@byok-sdk/wire';
+import { type AgentRef, type RuntimeCapabilities, type TaskDeclineCode } from '@byok-sdk/wire';
+import { PROVIDER_ENUM_MAX } from '@byok-sdk/wire/internal';
 import {
   type EffectiveModelProfile,
   type ModelProfileBase,

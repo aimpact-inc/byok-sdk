@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
-import { sdkReservedHelperKinds, type SdkReservedHelperKind } from './sdk-reserved-helper-host.js';
+import { sdkReservedHelperKinds } from '@byok-sdk/platform/internal';
+import type { SdkReservedHelperKind } from './sdk-reserved-helper-host.js';
 import distributionBins from './sdk-distribution-bins.json';
 import { byok, engines } from '../package.json';
 import { createHash } from 'node:crypto';
@@ -9,7 +10,7 @@ import { gunzipSync } from 'node:zlib';
 import { copyAgentMemoryHelperAssets } from '@byok-sdk/platform';
 
 // Official npm archive integrity, also locked in bun.lock. Never fetched at runtime.
-import { KOFFI } from '@byok-sdk/platform';
+import { KOFFI } from '@byok-sdk/platform/internal';
 
 /** The Agent memory helper directory inside the native asset root. */
 const agentMemoryHelperDir = 'agent-memory-fs';

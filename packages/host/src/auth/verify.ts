@@ -20,10 +20,10 @@
  * asserted by behavior tests, and this package still has no `@byok-sdk/server`
  * edge. Re-exported so this module's public surface is unchanged.
  */
-import { NONCE_SIGNING_DOMAIN } from '@byok-sdk/wire';
+import { NONCE_SIGNING_DOMAIN } from '@byok-sdk/wire/internal';
 import type { CloudCrypto } from '@byok-sdk/store';
 
-export { NONCE_SIGNING_DOMAIN } from '@byok-sdk/wire';
+export { NONCE_SIGNING_DOMAIN } from '@byok-sdk/wire/internal';
 
 export function verifyNonceSignature(
   crypto: CloudCrypto,

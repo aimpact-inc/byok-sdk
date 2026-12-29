@@ -1,11 +1,10 @@
+import { type ResultSchema, checkRoutineSchedule } from '@byok-sdk/wire';
 import {
   type BotTurnOutcomeFragments,
   type NonEmptyIds,
-  type ResultSchema,
   botTurnOutcomeFragments as f,
-  checkRoutineSchedule,
   composeBotTurnOutcomeSchema,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import type { Turn } from './turn.js';
 import type { Autonomy } from './autonomy.js';
 import { RUN_MAX_MS, RUN_MIN_MS } from './cards.js';

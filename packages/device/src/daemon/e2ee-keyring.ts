@@ -70,7 +70,7 @@ import {
 } from '@byok-sdk/wire/sealed-payload';
 import type { DeviceMemberRecords, MemberChainPoint } from './device-member-custody.js';
 import { MEMBER_REQUEST_TIMEOUT_MS, entryHashes, type DeviceMemberLog, type DeviceMemberSession } from './device-member.js';
-import { E2EE_SCOPE_KEY_PACKAGE_PAGE_MAX, E2EE_SCOPE_KEY_PACKAGE_PUT_MAX } from '@byok-sdk/wire';
+import { E2EE_SCOPE_KEY_PACKAGE_PAGE_MAX, E2EE_SCOPE_KEY_PACKAGE_PUT_MAX } from '@byok-sdk/wire/internal';
 import { E2eeMemberClientError, type E2eeMemberClient } from './e2ee-member-client.js';
 import type { SealedScopeKeyring, SealingKey } from './sealed-task.js';
 

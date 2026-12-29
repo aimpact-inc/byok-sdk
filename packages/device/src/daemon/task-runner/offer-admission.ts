@@ -1,12 +1,7 @@
 // `TaskRunner` members for offer admission before any runtime work, and for sealed offers.
 import path from 'node:path';
-import {
-  type Envelope,
-  type SealedDeclineCode,
-  type TaskDeclineCode,
-  offerSelectionViolation,
-  requiredReceiverCapabilities,
-} from '@byok-sdk/wire';
+import { type Envelope, type TaskDeclineCode, requiredReceiverCapabilities } from '@byok-sdk/wire';
+import { type SealedDeclineCode, offerSelectionViolation } from '@byok-sdk/wire/internal';
 import { AgentHomeBusyError, AgentHomeResolutionError, type AgentHomeExecutionLeaseManager, type AgentHomeLayout, type AgentRef } from '../../agent-home.js';
 import { isReaderRunName, type AgentHomeAccessMode } from '../../agent-home-readers.js';
 import { outboundErrorMessage } from '../outbound-error.js';

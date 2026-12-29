@@ -15,14 +15,7 @@ import {
   generateScopeKey,
   openSealedContent,
 } from '@byok-sdk/wire/sealed-payload';
-import {
-  type Envelope,
-  type TaskSealing,
-  createEnvelope,
-  decodeEnvelope,
-  encodeEnvelope,
-  sealedAgentMessageMaxContentLength,
-} from '@byok-sdk/wire';
+import { type Envelope, type TaskSealing, createEnvelope, decodeEnvelope, encodeEnvelope, sealedAgentMessageMaxContentLength } from '@byok-sdk/wire';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AgentHomeManager } from '../agent-home';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';

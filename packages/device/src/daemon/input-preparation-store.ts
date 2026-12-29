@@ -1,9 +1,9 @@
-import { PreparedAgentMemoryModeSchema } from '@byok-sdk/wire';
+import { PreparedAgentMemoryModeSchema } from '@byok-sdk/wire/internal';
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { atomicWriteFile } from '@byok-sdk/platform';
-import { DurableJsonlFile } from '@byok-sdk/platform';
+import { atomicWriteFile } from '@byok-sdk/platform/internal';
+import { DurableJsonlFile } from '@byok-sdk/platform/internal';
 import {
   INPUT_PREPARATION_ARTIFACT_FORMAT,
   INPUT_PREPARATION_RECORD_FORMAT,

@@ -2,9 +2,9 @@ import { spawn as nodeSpawn } from 'node:child_process';
 import { inspect } from 'node:util';
 import { PassThrough } from 'node:stream';
 import { EventEmitter } from 'node:events';
-import { disposeOwnedProcessTree } from '@byok-sdk/platform';
+import { disposeOwnedProcessTree } from '@byok-sdk/platform/internal';
 vi.mock('../../../platform/src/platform/process-tree', async importOriginal => {
-  const actual = await importOriginal<typeof import('@byok-sdk/platform')>();
+  const actual = await importOriginal<typeof import('../../../platform/src/platform/process-tree')>();
   return { ...actual, disposeOwnedProcessTree: vi.fn(actual.disposeOwnedProcessTree) };
 });
 vi.mock('node:child_process', async importOriginal => {

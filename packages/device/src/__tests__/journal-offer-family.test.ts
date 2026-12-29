@@ -4,13 +4,8 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import {
-  type Envelope,
-  EnvelopeSchema,
-  MESSAGE_TYPES,
-  VERSION,
-  encodeEnvelope,
-} from '@byok-sdk/wire';
+import { type Envelope, VERSION, encodeEnvelope } from '@byok-sdk/wire';
+import { EnvelopeSchema, MESSAGE_TYPES } from '@byok-sdk/wire/internal';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AgentHomeManager } from '../agent-home';
 import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store';

@@ -1,14 +1,16 @@
 import type { ByokCloud, ByokCloudOptions, AgentHomeProjectionStatusInput, InputPreparationStatusInput } from '../cloud.js';
 import type { ControlPlanePrincipal, TenantId } from '@byok-sdk/kernel';
 import {
-  AGENT_HOME_PROJECTION_CAPABILITY,
   type AgentHomeProjectionCompletionRequest,
-  AgentHomeProjectionCompletionRequestSchema,
   type AgentHomeProjectionReadback,
   type InputPreparationCompletionRequest,
-  InputPreparationCompletionRequestSchema,
   type InputPreparationReadback,
 } from '@byok-sdk/wire';
+import {
+  AGENT_HOME_PROJECTION_CAPABILITY,
+  AgentHomeProjectionCompletionRequestSchema,
+  InputPreparationCompletionRequestSchema,
+} from '@byok-sdk/wire/internal';
 import { readAgentHomeProjectionStatus, recordAgentHomeProjectionCompletion } from '../agent-home-projections.js';
 import { readInputPreparationStatus, recordInputPreparationCompletion } from '../input-preparations.js';
 import { type CloudRootStores, type TenantStores, tenantStoresFor } from '@byok-sdk/store';

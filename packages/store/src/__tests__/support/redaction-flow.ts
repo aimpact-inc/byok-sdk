@@ -21,18 +21,14 @@ import {
 } from '@byok-sdk/host';
 import { createInProcessMailboxWake } from '../../stores/in-process-wake.js';
 import type { TaskRedactionStore } from '../../task-redaction.js';
+import { type AgentEgressPolicy, type AgentRef, type Envelope, VERSION, createEnvelope } from '@byok-sdk/wire';
 import {
-  type AgentEgressPolicy,
-  type AgentRef,
   BYOK_BLOBS_PATH,
   BYOK_EVENTS_PATH,
   BYOK_MESSAGES_PATH,
-  type Envelope,
   EventsPollResponseSchema,
-  VERSION,
   byokBlobFinalizePath,
-  createEnvelope,
-} from '@byok-sdk/wire';
+} from '@byok-sdk/wire/internal';
 import { createDeviceSimulator } from '../../../../testkit/src/index';
 import { createPostgresCloudStores, PostgresTaskRedactionStore, PostgresProofReceiptRetentionAuthority } from '../../stores/index';
 import { createPostgresCoreStores } from '../../stores/core/index';

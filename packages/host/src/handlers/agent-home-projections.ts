@@ -1,10 +1,7 @@
 /** Device-authenticated exact completion readback for task-free Agent-home projections. */
 import type { Context } from 'hono';
-import {
-  type AgentHomeProjectionCompletionRequest,
-  AgentHomeProjectionCompletionRequestSchema,
-  type AgentHomeProjectionReadback,
-} from '@byok-sdk/wire';
+import { type AgentHomeProjectionCompletionRequest, type AgentHomeProjectionReadback } from '@byok-sdk/wire';
+import { AgentHomeProjectionCompletionRequestSchema } from '@byok-sdk/wire/internal';
 import { isCloudError } from '@byok-sdk/store';
 import { admitDeviceRequest, readBoundedJsonBody, type DeviceRouteDeps } from './shared.js';
 import type { TenantStores } from '@byok-sdk/store';

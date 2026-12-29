@@ -2,7 +2,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import * as protocol from '@byok-sdk/wire';
+import { BotTurnOutcomeSchemaError } from '@byok-sdk/wire';
+import * as wireInternal from '@byok-sdk/wire/internal';
 import { createByokServer } from '@byok-sdk/host/node';
 import { HostLedger } from '@byok-sdk/host/node';
 import { hash } from '@byok-sdk/kernel';
@@ -71,8 +72,8 @@ it('blocks an oversized UTF-8 ContextPack with a readable reason and no retry sp
 
 it('blocks a schema above its cap without dropping authorized ids', async () => {
   await setup();
-  const compose = vi.spyOn(protocol, 'composeBotTurnOutcomeSchema').mockImplementation(() => {
-    throw new protocol.BotTurnOutcomeSchemaError('schema-over-budget', 'still too large');
+  const compose = vi.spyOn(wireInternal, 'composeBotTurnOutcomeSchema').mockImplementation(() => {
+    throw new BotTurnOutcomeSchemaError('schema-over-budget', 'still too large');
   });
   const id = await bot!.input('schema-cap', 'request', { threadId: bot!.mainThreadId() });
   expect(compose).toHaveBeenCalled();

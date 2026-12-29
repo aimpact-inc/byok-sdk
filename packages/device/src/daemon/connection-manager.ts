@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { abortableSleep } from '@byok-sdk/platform';
+import { abortableSleep } from '@byok-sdk/platform/internal';
 import type { HarnessInfo } from '@byok-sdk/wire';
 import {
   type ActivityIngress,
@@ -13,8 +13,8 @@ import {
   type ToolsetId,
   VERSION,
   createEnvelope,
-  isServerToDaemonType,
 } from '@byok-sdk/wire';
+import { isServerToDaemonType } from '@byok-sdk/wire/internal';
 import { AuthManager } from './auth-manager.js';
 import type { CursorStore } from './cursor-store.js';
 import type { DaemonHalt, DaemonHaltReason } from './daemon-lifecycle.js';

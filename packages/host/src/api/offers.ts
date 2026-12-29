@@ -1,12 +1,8 @@
-import { HostOfferPlainPayloadSchema } from '@byok-sdk/wire';
+import { HostOfferPlainPayloadSchema } from '@byok-sdk/wire/internal';
 import type { ByokCloud } from '../cloud.js';
 import { z } from 'zod';
-import {
-  AgentEgressPolicySchema,
-  InputPreparationOfferBindingSchema,
-  SessionSelectionSchema,
-  createEnvelope,
-} from '@byok-sdk/wire';
+import { AgentEgressPolicySchema, InputPreparationOfferBindingSchema, createEnvelope } from '@byok-sdk/wire';
+import { SessionSelectionSchema } from '@byok-sdk/wire/internal';
 import { ByokCloudError } from '@byok-sdk/store';
 import { assertProviderProfileModelOverride, refuseSealedFields, type EnqueuePaths } from './enqueue.js';
 

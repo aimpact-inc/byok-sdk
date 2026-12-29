@@ -17,7 +17,7 @@ import type {
   TaskArchiveStepCounts,
   TaskArchiveStoreInput,
 } from '@byok-sdk/store';
-import { taskRedactionCodec } from '@byok-sdk/store';
+import { taskRedactionCodec } from '@byok-sdk/store/internal';
 import { parseCanonicalTerminalReceipt } from '../terminal-result.js';
 
 /**

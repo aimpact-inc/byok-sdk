@@ -7,7 +7,6 @@ import {
   truncateUtf8,
 } from '../failure-reason';
 import { VERSION } from '../version';
-import { boundFailureReason as constantsEntryBound } from '../constants';
 
 const TASK_ID = '7c5b6b0e-7d0b-4d5f-9b0a-2b9f8b4f0c11';
 const bytes = (text: string) => new TextEncoder().encode(text).length;
@@ -25,8 +24,7 @@ const FAKE = {
 };
 
 describe('boundFailureReason (#1124)', () => {
-  it('is the same function on the schema-free and full protocol entries', () => {
-    expect(constantsEntryBound).toBe(boundFailureReason);
+  it('keeps a reason within 2048 bytes', () => {
     expect(TASK_FAIL_REASON_MAX_BYTES).toBe(2048);
   });
 

@@ -4,11 +4,13 @@ import { promises as nodeFs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createManagedService, createService } from '@byok-sdk/platform';
+import { createService } from '@byok-sdk/platform';
+import { createManagedService } from '@byok-sdk/platform/internal';
 import { inspectStoreServiceState, inspectStoreServiceStateWith } from '../lifecycle/store-service-state';
 import type { Runner } from '../../../platform/src/util/exec-runner.js';
 import type { ServiceDefinition, Service } from '@byok-sdk/platform';
-import { type ServiceRegistration, ServiceUnitError } from '@byok-sdk/platform';
+import { ServiceUnitError } from '@byok-sdk/platform';
+import { type ServiceRegistration } from '@byok-sdk/platform/internal';
 import {
   SERVICE_UNIT_MARKER,
   type ServiceOwnerFs,

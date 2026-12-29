@@ -18,15 +18,15 @@ import {
   type ClaimedExecutor,
   type Envelope,
   type MessageType,
-  type SealableMessageType,
   createEnvelope,
   requiredReceiverCapabilities,
 } from '@byok-sdk/wire';
+import { type SealableMessageType } from '@byok-sdk/wire/internal';
 import { describe, expect, it } from 'vitest';
 import type { AgentMessageConsumers } from '../../agent-message-disposition';
 import { handleInboundEnvelope, terminalReceiptKey } from '../../inbound';
 import { hashOfferBytes, taskOfferMessageId } from '../../offer-identity';
-import { taskRedactionReceiptKey } from '@byok-sdk/store';
+import { taskRedactionReceiptKey } from '@byok-sdk/store/internal';
 import { tenantStoresFor } from '@byok-sdk/store';
 import { TEST_HARNESSES, corpusOfferInventory, PRODUCT_ID, TENANT_A, TEST_AGENT_REF, createHarness, offerPayload, type CloudHarness, type PairedDevice } from './support/harness';
 import {
