@@ -8,6 +8,7 @@ import type { BotId, TurnId } from '../ids.js';
 import { checkTakesWork } from './bot.js';
 import { type Decision, Refused } from './decision.js';
 import type { CommandOf } from './index.js';
+import { yieldDream } from './running.js';
 import { type Thread, checkBot, startRoot } from './thread.js';
 import { type Authority, type Message, type Turn, type TurnEnd, checkTurn, lowerAuthority } from './turn.js';
 
@@ -54,7 +55,7 @@ export function decideForward({ bot, thread, new: id, audience, what, note }: Co
   checkTakesWork(bot);
   const quote = quoteOf(what);
   if (!quote) throw new Refused('no_message');
-  return startRoot({ thread, rows: [], effects: [] }, {
+  return startRoot(yieldDream(thread), {
     id,
     root: id,
     lane: 'foreground',

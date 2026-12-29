@@ -55,8 +55,9 @@ export function cancelRunning(thread: Thread, turn: TurnId): { readonly thread: 
 }
 
 /**
- * Stops a dream that no device has taken, because the owner writes. Else a device that is off at night would let the
- * first message of the morning wait behind the dream. A dream that a device has taken goes on.
+ * Stops a dream that no device has taken, because the owner brings work into the thread: he writes, passes something on
+ * or answers a question. Else a device that is off at night would let the first message of the morning wait behind the
+ * dream. A dream that a device has taken goes on.
  */
 export function yieldDream(thread: Thread): ThreadChange {
   const { running } = thread;

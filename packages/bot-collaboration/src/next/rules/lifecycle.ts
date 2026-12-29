@@ -22,8 +22,8 @@ export function withdrawWork(thread: Thread, bot: Bot, now: number): ThreadChang
 }
 
 /**
- * Forgets everything up to now. A running turn goes on, and nobody continues its session. `null` when there is nothing
- * to forget.
+ * Forgets everything up to now. A running turn goes on, and nobody continues its session. Only a dream is stopped, also
+ * when a device has taken it: it writes what it read into the memory. `null` when there is nothing to forget.
  *
  * @throws {Refused} `thread_closed`.
  */
@@ -31,10 +31,13 @@ export function clearContext(thread: Thread, now: number): { readonly thread: Th
   const { session } = openState(thread);
   const cleared: Cleared = { at: now, after: thread.turns, waiting: queueOf(thread).map(queued => queued.turn) };
   if (cleared.after === 0 || (session.kind === 'none' && isSameMark(thread.cleared, cleared))) return null;
+  const { running } = thread;
+  const stopped = running?.isDream ? cancelRunning(thread, running.turn) : { thread, effects: [] };
+  // The end of a running turn finds that nobody takes its session back.
+  const released: readonly Effect[] = session.kind === 'idle' ? [{ kind: 'release', device: session.device, session: session.session }] : [];
   return {
-    thread: { ...withOpen(thread, { session: { kind: 'none', reset: 'cleared' } }), cleared },
-    // The end of a running turn finds that nobody takes its session back.
-    effects: session.kind === 'idle' ? [{ kind: 'release', device: session.device, session: session.session }] : [],
+    thread: { ...withOpen(stopped.thread, { session: { kind: 'none', reset: 'cleared' } }), cleared },
+    effects: [...stopped.effects, ...released],
   };
 }
 

@@ -46,12 +46,18 @@ export class Dreaming implements Waking {
     this.#bots = bots;
   }
 
-  /** Whether and when a Bot dreams, and what became of its latest night. A Bot that never had it on has it off. */
+  /**
+   * Whether and when a Bot dreams, and what became of its latest night. A Bot that never had it on has it off. Whoever
+   * asks for a person checks first that he is the owner of the Bot.
+   */
   async get(tenant: TenantId, bot: BotId): Promise<Dream> {
     return (await load(this.#bots.store, tenant, DREAMS, bot))?.value ?? noDream(bot);
   }
 
-  /** How the latest night of a Bot ended. A night that waits or runs is not in it, and the one before stays. */
+  /**
+   * How the latest night of a Bot ended. A night that waits or runs is not in it, and the one before stays. The report can
+   * quote the memory, so whoever asks for a person checks first that he is the owner of the Bot.
+   */
   async lastRecord(tenant: TenantId, bot: BotId): Promise<DreamRecord | null> {
     const { store } = this.#bots;
     // A main thread has at most one night that runs and one that waits, so the third one has ended.

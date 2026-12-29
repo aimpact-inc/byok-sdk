@@ -7,8 +7,8 @@ import {
 } from '../__tests__/support/world.js';
 import { botId, cardId, claimId, questionId, threadId, turnId } from '../ids.js';
 import {
-  ASKS_MAX, AUTO_CLOSE_MS, type Command, type CommandOf, DEFAULT_ANSWER_MIN_MS, type Effect, LATER_MS, type Limits, type Live, NOTHING_LIVE, type Plan, QUEUE_MAX,
-  REVIEW_AFTER_MS, type Refusal, Refused, type Reset, type Routine, type Setup, type Usage, WORKERS_PER_BOT, asksOf, closesAt, decide, decideOnce,
+  ASKS_MAX, AUTO_CLOSE_MS, type Command, type CommandOf, DEFAULT_ANSWER_MIN_MS, DIRECT_OWNER, type Effect, LATER_MS, type Limits, type Live, NOTHING_LIVE, type Plan, QUEUE_MAX,
+  REVIEW_AFTER_MS, type Refusal, Refused, type Reset, type Routine, type Setup, type Turn, type Usage, WORKERS_PER_BOT, asksOf, closesAt, decide, decideOnce,
   isOpen, mayCloseAt, newRoutine, nextTurn, queueOf, reviewOf, threadStatus, toPrompt, toTitle,
 } from './index.js';
 
@@ -232,6 +232,45 @@ describe('a dream', () => {
     expect(again.reply).toEqual({ kind: 'turn', turn: 'new' });
     expect(effectsOf(again)).toEqual([]);
   });
+
+  const stops: readonly Effect[] = [{ kind: 'cancel_run', run: runId('r0') }];
+  const passedOn = (world: World): Command => {
+    const turn: Turn = { ...found(world.turns, t0), source: { kind: 'owner', sender: OWNER, messages: [message('said')] } };
+    const { bot, thread } = world;
+    return { kind: 'forward', bot, thread, new: turnId('new'), audience: DIRECT_OWNER, what: { kind: 'message', turn, id: 'said' }, note: null };
+  };
+  /** The main thread asked something before it fell asleep. */
+  const asking = (steps: readonly Step[]): World => {
+    const working = played([send, start], newWorld('main'));
+    const asked = after(working, decide(endOf(working, ended(succeededWith([question('q')]))), NOW));
+    return played([{ kind: 'dream' }, start, ...steps], asked);
+  };
+  const answers = (world: World) => onQuestion(world, questionId('q'), { kind: 'answer', by: OWNER, answer: 'go', end: null });
+
+  it('yields to what the owner passes on and to his answer in the same way', () => {
+    expect(effectsOf(decide(passedOn(asleep), NOW))).toEqual(stops);
+    expect(effectsOf(decide(passedOn(played([{ kind: 'claimed' }], asleep)), NOW))).toEqual([]);
+
+    const decision = decide(answers(asking([])), NOW);
+    expect(effectsOf(decision)).toEqual([{ kind: 'cancel_run', run: runId('r1') }]);
+    expect(only(rowsIn(decision, 'thread'))).toMatchObject({ running: { cancelling: true }, state: { queue: [{ lane: 'foreground' }], asks: [] } });
+    expect(effectsOf(decide(answers(asking([{ kind: 'claimed' }])), NOW))).toEqual([]);
+    // Nobody waits for a default answer.
+    const { expiresAt } = only(asksOf(asking([]).thread)) as { readonly expiresAt: number };
+    expect(effectsOf(decide(onQuestion(asking([]), questionId('q'), { kind: 'expire' }), expiresAt))).toEqual([]);
+  });
+
+  it.each<[string, readonly Step[]]>([['no device has', []], ['a device has', [{ kind: 'claimed' }]]])(
+    'ends when the owner clears the context, also when %s taken it', (_, steps) => {
+      const world = played(steps, asleep);
+      const decision = decide(commandOf(world, { kind: 'clear' }, NOW), NOW);
+      expect(effectsOf(decision)).toEqual(stops);
+      expect(after(world, decision).thread).toMatchObject({ running: { cancelling: true }, cleared: { after: 1 } });
+      // Any other turn goes on.
+      const working = played([send, start, ...steps], newWorld('main'));
+      expect(effectsOf(decide(commandOf(working, { kind: 'clear' }, NOW), NOW))).toEqual([]);
+    },
+  );
 
   it('goes on once a device has taken it, and other work never stops it', () => {
     const awake = played([{ kind: 'claimed' }], asleep);

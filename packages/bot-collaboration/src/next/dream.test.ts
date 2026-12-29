@@ -3,7 +3,7 @@ import { serverTenantId } from '@byok-sdk/store/sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { digestOf } from './content/index.js';
 import { Dreaming, botId, threadId, turnId } from './index.js';
-import { type DreamRecord, type Nightly, REPORT_MS, dreamKey } from './rules/index.js';
+import { DIRECT_OWNER, type DreamRecord, type Nightly, REPORT_MS, asksOf, dreamKey } from './rules/index.js';
 import { BOT, DAY_MS, MAIN, OTHER, OWNER, type Offered, PROFILE, Stage, TENANT, breaking, opens } from './turns/__tests__/stage.js';
 
 const HOUR = 60 * 60 * 1000;
@@ -245,6 +245,29 @@ describe('a message of the owner', () => {
     expect(readBy(await stage.offer())).toEqual(['one', 'two']);
   });
 
+  it('that answers a question or passes something on stops it in the same way', async () => {
+    await begin();
+    await stage.says('one', { id: 'one' });
+    const question = { ask_user: { answerKind: 'text', question: 'Which one?' } };
+    await stage.completes(await stage.offer(), 'ok', { document: question });
+    await sleepsAt(FIRST);
+    const [ask] = asksOf(await stage.thread());
+    if (ask?.kind !== 'question') throw new Error('there is no question');
+    await stage.offer();
+    await stage.commands({ kind: 'answer', question: ask.question, new: turnId('answered'), by: OWNER, answer: 'the blue one' });
+    const answered = await stage.offer();
+    expect(answered.text).toContain('the blue one');
+    expect(await record()).toMatchObject({ outcome: 'cancelled' });
+    await stage.completes(answered, 'ok');
+
+    await sleepsAt(FIRST + DAY_MS);
+    await stage.offer();
+    const what = { kind: 'message', turn: turnId('one'), id: 'one' } as const;
+    await stage.commands({ kind: 'forward', thread: MAIN, new: turnId('passed'), audience: DIRECT_OWNER, what, note: null });
+    expect((await stage.offer()).text).toContain('passed on to you');
+    expect(await record()).toMatchObject({ at: FIRST + DAY_MS, outcome: 'cancelled' });
+  });
+
   it('waits behind a night that a device has taken', async () => {
     await begin();
     await works('one');
@@ -307,6 +330,33 @@ describe('the history', () => {
     await works('four');
     await sleepsAt(FIRST + DAY_MS);
     expect(readBy(await stage.offer())).toEqual(['four']);
+  });
+
+  it.each([['no device has', false], ['a device has', true]])('that the owner clears ends the night, also when %s taken it', async (_, isTaken) => {
+    await begin();
+    await works('one');
+    await sleepsAt(FIRST);
+    const night = await stage.offer();
+    expect(readBy(night)).toEqual(['one']);
+    if (isTaken) await stage.claims(night);
+    await stage.polls();
+    await stage.commands({ kind: 'clear_context', thread: MAIN });
+    expect(await stage.advance()).toEqual([]);
+    expect((await stage.polls()).map(({ type }) => type)).toEqual(['task.cancel']);
+    await (isTaken ? stage.stops(night) : stage.declines(night));
+    expect(await record()).toMatchObject({ outcome: 'cancelled', report: null });
+    await works('two');
+    await sleepsAt(FIRST + DAY_MS);
+    expect(readBy(await stage.offer())).toEqual(['two']);
+  });
+
+  it('that the owner clears before a night has its device is not in it', async () => {
+    await begin();
+    await works('one');
+    await sleepsAt(FIRST);
+    await stage.commands({ kind: 'clear_context', thread: MAIN });
+    expect(await stage.offers()).toEqual([]);
+    expect(await record()).toMatchObject({ outcome: 'skipped', reason: 'no_new_turns' });
   });
 
   it('that is too long goes on in the next night with whole turns', async () => {

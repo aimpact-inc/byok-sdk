@@ -5,7 +5,8 @@ import { type Bot, checkTakesWork, hasStoppedSince } from './bot.js';
 import { newRoot } from './budget.js';
 import { type Decision, Refused, type Row, UnfitError, commit, unchanged } from './decision.js';
 import type { CommandOf } from './index.js';
-import { checkBot, dropDefault, questionIn, settleQuestion } from './thread.js';
+import { yieldDream } from './running.js';
+import { type ThreadChange, checkBot, dropDefault, questionIn, settleQuestion } from './thread.js';
 
 /** The shortest and the longest time that the owner has before a {@link DefaultAnswer} holds. */
 export const DEFAULT_ANSWER_MIN_MS = 5 * 60 * 1000;
@@ -126,7 +127,7 @@ function answerQuestion(command: CommandOf<'question'>, step: Extract<OnQuestion
   // The owner speaks, so the answer starts a root like any other message.
   const about: About = { ...question.about, root: command.new, authority: 'owner' };
   const root = newRoot(command.new, about.ofMain, about.audience);
-  return endQuestion(command, about, { kind: 'answered', answer, by: 'owner' }, [{ kind: 'root', row: root }], now);
+  return endQuestion(command, yieldDream(thread), about, { kind: 'answered', answer, by: 'owner' }, [{ kind: 'root', row: root }], now);
 }
 
 function expireQuestion(command: CommandOf<'question'>, now: number): Decision {
@@ -139,7 +140,7 @@ function expireQuestion(command: CommandOf<'question'>, now: number): Decision {
   checkTakesWork(bot);
   // The Bot chose the default itself. So the answer carries no more than the turn that asked: the same authority
   // and the same budget.
-  return endQuestion(command, question.about, { kind: 'answered', answer: byDefault.option, by: 'default' }, [], now);
+  return endQuestion(command, { thread, effects: [] }, question.about, { kind: 'answered', answer: byDefault.option, by: 'default' }, [], now);
 }
 
 /** The answer to a question that has ended. */
@@ -150,14 +151,15 @@ function repeatedAnswer(question: Question, answer: string, end: QuestionEnd | n
   return unchanged();
 }
 
-/** `rows` go before the others. */
+/** `change` is what the command did to the thread before. `rows` go before the others. */
 function endQuestion(
-  { thread, question, new: turn }: CommandOf<'question'>, about: About, ending: QuestionEnding, rows: readonly Row[], now: number,
+  { question, new: turn }: CommandOf<'question'>, { thread, effects }: Pick<ThreadChange, 'thread' | 'effects'>, about: About,
+  ending: QuestionEnding, rows: readonly Row[], now: number,
 ): Decision {
   const end: QuestionEnd = { question: question.id, at: now, ending };
   const next = settleQuestion(thread, question.id);
   const follows = followUp(next, about, turn, { kind: 'answer', question: question.id }, now);
-  return commit([...rows, { kind: 'question_end', row: end }, ...follows], { kind: 'turn', turn });
+  return commit([...rows, { kind: 'question_end', row: end }, ...follows], { kind: 'turn', turn }, effects);
 }
 
 /**
