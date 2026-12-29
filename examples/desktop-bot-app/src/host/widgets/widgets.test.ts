@@ -10,7 +10,6 @@ import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FIN_UI_LIMITS } from '@aimpact-inc/fin-ui-spec';
-import { BotCollaboration } from '@byok-sdk/bot-collaboration/node';
 import * as sdkClient from '@byok-sdk/device';
 import * as runtimeAdapters from '@byok-sdk/worker';
 import { requestTaskAssertion } from '@byok-sdk/device';
@@ -18,6 +17,8 @@ import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
 import * as sdkHost from '@byok-sdk/host';
 import * as sdkServer from '@byok-sdk/host/node';
 import { DEFAULT_MAX_INLINE_EVENT_BYTES } from '@byok-sdk/wire';
+import { botId } from '@byok-sdk/bot-collaboration/next';
+import { testCaller } from '../../test/report-store.test-support.ts';
 import { DesktopResultRuntime } from '../../test/result-runtime.test-support.ts';
 import { widgetTestLaunch, widgetTestServer } from '../../test/widget-server.test-support.ts';
 import { CHANGE_LIST_BYTE_ARGS, changeListSnapshotOfSize, GOLDEN, HOST_REFUSED, LIVE_UPDATES, type HostSituation } from '../../widgets/fixtures.ts';
@@ -25,8 +26,8 @@ import { WIDGET_LIMITS } from '../../widgets/limits.ts';
 import type { BaseModelArgs, ModelArgs, SnapshotRef, WidgetItemId } from '../../widgets/spec.ts';
 import type { WidgetErrorCode } from '../../widgets/types.ts';
 import { composeHost, type ComposedHost, type HostCompositionOptions } from '../compose.ts';
-import { Conversation } from '../k8/conversation.ts';
-import { waitForTurnEnd } from '../../test/host-turn.test-support.ts';
+import { type Caller, type TaskCallers, mainThread } from '../bots/contract.ts';
+import { BotRoster } from '../bots/roster.ts';
 import { TASK_OBSERVATION_SOURCE } from '../genui/config.ts';
 import {
   FINANCE_CATALOG_ID, FINANCE_GENUI_RUNTIME, FINANCE_WIDGET_ASSEMBLY, financeReportExtensions, FULL_WIDGET_CATALOG,
@@ -35,11 +36,10 @@ import {
 import { widgetView } from '../genui/project.ts';
 import type { ReportExtensions } from '../reports/extensions.ts';
 import { HostStore } from '../store/store.ts';
-import type { WidgetCaller, WidgetRecord } from '../store/types.ts';
+import type { WidgetRecord } from '../store/types.ts';
 import { encodeJson, PATCH_REPORT_INPUT_SCHEMA, READ_REPORT_INPUT_SCHEMA, REPORT_INPUT_SCHEMA, REPORT_PATCH_ROUTE, REPORT_READ_ROUTE, REPORT_ROUTE, WIDGET_CATALOG, WIDGET_ROUTE, WIDGET_TOOLSET_AUDIENCE, WIDGET_TOOLSET_ID, widgetToolset } from './protocol.ts';
 import { lateWidgetRoute, WidgetService, writeRenderedWidget } from './service.ts';
 import { resolveSnapshot } from './snapshot.ts';
-import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
 import { offlineFetch } from '../effects/fake-tools.ts';
 
 const OTHER_AUDIENCE = 'other-audience';
@@ -103,13 +103,11 @@ const failureOf = ({ result }: Reply) => {
   return JSON.parse(result!.content![0]!.text) as { error: string };
 };
 
-/** A real Host: server, listener, daemon, K8 and store. Only the runtime that would run the model is a stub. */
+/** A real Host: server, listener, daemon, Bots and store. Only the runtime that would run the model is a stub. */
 async function openHost(options: Pick<HostCompositionOptions, 'reportExtensions'> = {}) {
   const adapter = new DesktopResultRuntime();
   vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([adapter]);
-  const createServerSpy = vi.spyOn(sdkServer, 'createByokServer');
   const openStore = vi.spyOn(HostStore, 'open');
-  const openConversation = vi.spyOn(Conversation, 'open');
   // A second audience lets a test mint a real assertion that the widget route must refuse.
   const createDaemon = sdkClient.createDaemonWithAdapters;
   vi.spyOn(sdkClient, 'createDaemonWithAdapters').mockImplementation((config, ...rest) =>
@@ -127,38 +125,37 @@ async function openHost(options: Pick<HostCompositionOptions, 'reportExtensions'
   cleanups.push(close);
   await host.daemon.whenOpen({ signal: AbortSignal.timeout(5000) });
   const { handlers } = host.domains;
-  const server = createServerSpy.mock.results[0]!.value as sdkServer.ByokServer;
   const store = openStore.mock.results.at(-1)!.value as HostStore;
-  const conversation = await (openConversation.mock.results[0]!.value as Promise<Conversation>);
   await handlers['settings.setProviders']({ configuration: {
     coordinator: 'pi', overlays: { pi: { classification: { tier: 'fast', capabilities: ['coding'] } } },
   } });
   await handlers['bot.save']({ ...WRITER, autonomy: 'auto' });
   const { threadId } = await handlers['thread.open']({ requestId: 'widgets', botId: WRITER.id, title: THREAD_TITLE, provider: 'pi' });
 
-  // K8 reads task attempts too (`HostExecutionCore.reconcile`), so the hook takes only the widget service's read.
-  const attempt = server.tasks.attempt;
-  let duringRead: (() => unknown) | undefined;
-  vi.spyOn(server.tasks, 'attempt').mockImplementation(async taskId => {
-    const act = new Error().stack?.includes('WidgetService') ? duringRead : undefined;
-    if (act) duringRead = undefined;
-    const read = await attempt(taskId);
+  // Only a call of a toolset asks the Host for this.
+  const { verifyTaskAssertion } = sdkHost.App.prototype;
+  let duringCheck: (() => unknown) | undefined;
+  vi.spyOn(sdkHost.App.prototype, 'verifyTaskAssertion').mockImplementation(async function (this: sdkHost.App, input) {
+    const act = duringCheck;
+    duringCheck = undefined;
+    const verified = await verifyTaskAssertion.call(this, input);
     await act?.();
-    return read;
+    return verified;
   });
-  /** Runs `act` once, after the next call's last read and before its write. */
-  const beforeNextWrite = (act: () => unknown) => { duringRead = act; };
+  /** Runs `act` once, after the assertion of the next call is checked and before its turn is read. */
+  const duringNextCall = (act: () => unknown) => { duringCheck = act; };
 
-  const started = async (turnId: string) => {
-    const { start, taskId } = await vi.waitFor(() => {
-      const taskId = conversation.bot.core.intent(turnId)?.taskId;
-      const start = adapter.starts.find(input => input.manifest.taskId === taskId);
-      if (taskId === undefined || !start) {
-        const turn = conversation.bot.snapshot().turns[turnId];
-        throw new Error(`Turn ${turnId} is not running (${turn?.conclusion ?? turn?.status ?? 'unrecorded'})`);
-      }
-      return { start, taskId };
+  const ended = (turnId: string) =>
+    vi.waitFor(() => expect(store.loggedTurns(threadId, 0).map(({ turn }) => turn)).toContain(turnId), { timeout: 15_000 });
+  const send = async (actionId: string) => {
+    const before = adapter.starts.length;
+    const { turnId } = await handlers['thread.send']({ actionId, botId: WRITER.id, threadId, text: actionId });
+    const start = await vi.waitFor(() => {
+      const found = adapter.starts[before];
+      if (!found) throw new Error(`Turn ${turnId} is not running`);
+      return found;
     }, { timeout: 15_000 });
+    const { taskId } = start.manifest;
     const server = (name: string) => widgetTestLaunch(start, name, { finance: true });
     const launch = await server(WIDGET_TOOLSET_ID);
     const mint = async (from = launch, audience: string = WIDGET_TOOLSET_AUDIENCE) => {
@@ -168,13 +165,12 @@ async function openHost(options: Pick<HostCompositionOptions, 'reportExtensions'
     };
     return { turnId, taskId, launch, server, mint, agentRef: start.manifest.agentRef!, session: adapter.sessions.get(taskId)! };
   };
-  const send = async (actionId: string) => started((await handlers['thread.send']({ actionId, botId: WRITER.id, threadId, text: actionId })).turnId);
   const first = await send('a1');
   const serverUrl = first.launch.args!.at(-2)!;
   const post = (body: string) => fetch(new URL(WIDGET_ROUTE, serverUrl), { method: 'POST', body });
   const render = async (assertion: unknown, args: unknown) =>
     await (await post(JSON.stringify({ assertion, arguments: args }))).json() as { ok: boolean; value?: unknown; failure?: { error: string } };
-  return { host, close, handlers, store, conversation, changed, first, threadId, serverUrl, post, render, send, started, beforeNextWrite };
+  return { host, close, handlers, store, changed, first, threadId, serverUrl, post, render, send, ended, duringNextCall };
 }
 
 describe('render_widget through the real Host and child', { timeout: 60_000 }, () => {
@@ -222,9 +218,9 @@ describe('render_widget through the real Host and child', { timeout: 60_000 }, (
     expect((await task.call(JSON.stringify(progress(50, 'w1')))).result).toMatchObject({ structuredContent: { id: 'w1', rev: 2 } });
     expect(failureOf(await task.call('{"component":"price_chart","props":{},"snapshotRef":{"server":"s","tool":"t","input":{}}}')).error).toBe('SNAPSHOT_REF_UNRESOLVED');
     expect(failureOf(await mcpClient(first.launch).call('{"component":"progress","props":{"label":"","value":1e999}}')).error).toBe('WIDGET_INVALID');
-    expect(store.widgets(WRITER.id).map(({ anchor, id, component, record }) => ({
-      anchor, id, component, rev: record.rev, bar: record.components.find(drawn => drawn.component === 'Progress'),
-    }))).toEqual([{ anchor: 1, id: 'w1', component: 'progress', rev: 2, bar: expect.objectContaining({ label: 'Backfill', fraction: 0.5 }) }]);
+    expect(store.widgets(WRITER.id).map(({ id, component, record }) => ({
+      id, component, rev: record.rev, bar: record.components.find(drawn => drawn.component === 'Progress'),
+    }))).toEqual([{ id: 'w1', component: 'progress', rev: 2, bar: expect.objectContaining({ label: 'Backfill', fraction: 0.5 }) }]);
     expect((await handlers['board.view']({ botId: WRITER.id, threadId })).thread!.items.filter(item => item.kind === 'widget'))
       .toMatchObject([{ key: 'w1', rev: 2, folded: false }]);
 
@@ -282,8 +278,8 @@ describe('render_widget through the real Host and child', { timeout: 60_000 }, (
     expect(task.stderr()).toBe('');
   });
 
-  it('refuses every other assertion, task and toolset with its own error and writes nothing', async ({ signal }) => {
-    const { host, handlers, store, conversation, first, render, post, send } = await openHost();
+  it('refuses every other assertion, task and toolset with its own error and writes nothing', async () => {
+    const { host, handlers, store, first, render, post, send, ended } = await openHost();
     const writeWidget = vi.spyOn(store, 'writeWidget');
     const status = async (assertion: unknown) => (await post(JSON.stringify({ assertion, arguments: progress(1) }))).status;
     expect(await status(await first.mint(first.launch, OTHER_AUDIENCE))).toBe(401);
@@ -291,10 +287,6 @@ describe('render_widget through the real Host and child', { timeout: 60_000 }, (
     const spent = await first.mint();
     expect(await render(spent, { component: 'nope' })).toMatchObject({ failure: { error: 'WIDGET_UNKNOWN_COMPONENT' } });
     expect(await status(spent)).toBe(401);
-    const caller = (taskId: string, agentRef = first.agentRef) => conversation.widgetCaller(taskId, agentRef).activeTurn()?.id;
-    expect([caller(first.taskId), caller('another-task'), caller(first.taskId, { ...first.agentRef, agentId: 'critic' }),
-      caller(first.taskId, { ...first.agentRef, profileRevision: '99' })]).toEqual([first.turnId, undefined, undefined, undefined]);
-
     // A user toolset that also takes assertions for this audience still names itself in them.
     const inactive = { ok: false, failure: { error: 'WIDGET_TASK_INACTIVE' } };
     const { revision } = await handlers['settings.toolsets'](undefined);
@@ -304,8 +296,7 @@ describe('render_widget through the real Host and child', { timeout: 60_000 }, (
     if (!saved.ok) throw new Error(saved.message);
     const late = await first.mint();
     await first.session.finish({}, true, 'Done');
-    await waitForTurnEnd(conversation.bot, first.turnId, signal);
-    expect(conversation.bot.snapshot().turns[first.turnId]?.conclusion).toBe('succeeded');
+    await ended(first.turnId);
     expect(await render(late, progress(1))).toMatchObject(inactive);
 
     expect(await handlers['bot.save']({ ...WRITER, toolsets: ['own'], toolsetsRevision: saved.registry.revision })).toBeNull();
@@ -346,14 +337,13 @@ describe('render_widget through the real Host and child', { timeout: 60_000 }, (
     expect(store.widgets(WRITER.id)).toHaveLength(1);
   });
 
-  it('rechecks K8 and the target in the write, after any wait', async () => {
-    const { handlers, store, conversation, first, threadId, render, beforeNextWrite } = await openHost();
-    const { ledger } = conversation.bot;
+  it('reads the turn and the target again after any wait', async () => {
+    const { handlers, store, first, threadId, render, duringNextCall } = await openHost();
     const inactive = { ok: false, failure: { error: 'WIDGET_TASK_INACTIVE' } };
-    /** The call's last read still says that the task is active, and `act` lands after it. */
+    /** The assertion is good, and `act` lands before the call goes on. */
     const duringWait = async (act: () => unknown, args: BaseModelArgs) => {
       const acted = vi.fn(act);
-      beforeNextWrite(acted);
+      duringNextCall(acted);
       const outcome = await render(await first.mint(), args);
       expect(acted).toHaveBeenCalledOnce();
       return outcome;
@@ -362,7 +352,7 @@ describe('render_widget through the real Host and child', { timeout: 60_000 }, (
     expect(await render(await first.mint(), progress(2))).toMatchObject({ ok: true, value: { id: 'w2' } });
 
     // Both updates see rev 99, but only one writes rev 100.
-    const caller = conversation.widgetCaller(first.taskId, first.agentRef);
+    const caller = testCaller(WRITER.id, first.turnId, { thread: threadId });
     for (let rev = 2; rev <= 99; rev++) writeRenderedWidget(store, caller, progress(rev, 'w1'));
     const updates = await Promise.all([render(await first.mint(), progress(1, 'w1')), render(await first.mint(), progress(2, 'w1'))]);
     expect(updates.filter(({ ok }) => ok)).toEqual([{ ok: true, value: { id: 'w1', rev: 100 } }]);
@@ -378,66 +368,39 @@ describe('render_widget through the real Host and child', { timeout: 60_000 }, (
       .toEqual([true, true, true]);
     expect(await render(await first.mint(), progress(4, 'w3'))).toMatchObject({ failure: { error: 'WIDGET_NOT_FOUND' } });
 
-    // Settled #14: archiving a Bot interrupts even a started Turn, so a write-time recheck after archive fails closed.
-    await vi.waitFor(() => expect(ledger.snapshot().executions[first.taskId]?.started).toBe(true), { timeout: 10_000 });
+    // Archiving a Bot also stops a turn that runs.
     expect(await duringWait(() => handlers['bot.archive']({ id: WRITER.id }), progress(5))).toMatchObject(inactive);
     expect(store.widgets(WRITER.id)).toHaveLength(3);
   });
 
-  it('anchors a widget at the input that its Turn answers, before that input is bound', async () => {
-    const { handlers, store, conversation, first, threadId, render, started } = await openHost();
-    await first.session.finish({}, true, 'Done');
-    await vi.waitFor(() => expect(store.transcript(threadId)).toHaveLength(2), { timeout: 10_000 });
-    let bind!: () => void;
-    const gate = new Promise<void>(resolve => { bind = resolve; });
-    const input = conversation.bot.input.bind(conversation.bot);
-    let turnId: string | undefined;
-    vi.spyOn(conversation.bot, 'input').mockImplementationOnce(async (...args) => {
-      turnId = await input(...args);
-      await gate;
-      return turnId;
-    });
-    const sending = handlers['thread.send']({ actionId: 'a2', botId: WRITER.id, threadId, text: 'Second' });
-    await vi.waitFor(() => expect(turnId).toBeDefined(), { timeout: 10_000 });
-    const second = await started(turnId!);
-    store.recordInput('a3', WRITER.id, threadId, 'Third');
-    const [unbound, later] = store.unboundInputs();
-    expect([unbound?.actionId, later?.actionId]).toEqual(['a2', 'a3']);
-    expect(await render(await second.mint(), progress(1))).toMatchObject({ ok: true });
-    expect(store.widgets(WRITER.id).map(({ anchor }) => anchor)).toEqual([unbound!.seq]);
-    bind();
-    await sending;
-  });
-
-  it('answers 503 until the conversation opens, and a failed start closes the listener', async () => {
+  it('answers 503 until the Bots are there, and a failed start closes the listener', async () => {
     vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([new DesktopResultRuntime()]);
     const listen = vi.spyOn(sdkServer, 'listenLoopback');
     let url: URL | undefined;
-    vi.spyOn(Conversation, 'open').mockImplementationOnce(async () => {
+    vi.spyOn(BotRoster.prototype, 'repair').mockImplementationOnce(async () => {
       url = new URL(WIDGET_ROUTE, (await (listen.mock.results[0]!.value as Promise<{ serverUrl: string }>)).serverUrl);
       expect((await fetch(url, { method: 'POST', body: '{}', signal: AbortSignal.timeout(2000) })).status).toBe(503);
-      throw new Error('K8 did not open');
+      throw new Error('The Bots did not open');
     });
     await expect(composeHost({
       productId: 'byok-widget-test', productName: 'BYOK Widget Test', releaseVersion: '0.0.1', storeDir: path.join(root, 'store'),
       hostStorageRoot: path.join(root, 'home'), deviceCredentials: new InMemoryDeviceCredentialBackend(), widgetServer, effectsRunner: { command: process.execPath, args: ['-e', '0'] }, effectsToolsFetch: offlineFetch, onChanged: () => {},
-    })).rejects.toThrow('K8 did not open');
+    })).rejects.toThrow('The Bots did not open');
     await expect(fetch(url!, { method: 'POST', body: '{}' })).rejects.toThrow();
   });
 
-  it('finishes an admitted call before the conversation and the store close, and refuses new ones', async () => {
-    const { close, store, conversation, first, render, post, beforeNextWrite } = await openHost();
+  it('finishes an admitted call before the store closes, and refuses new ones', async () => {
+    const { close, store, first, render, post, duringNextCall } = await openHost();
     const order: string[] = [];
     let release!: () => void;
     const held = new Promise<void>(resolve => { release = resolve; });
     const waiting = new Promise<void>(reached => {
-      beforeNextWrite(async () => {
+      duringNextCall(async () => {
         reached();
         await held;
       });
     });
-    const [closeConversation, closeStore] = [conversation.close.bind(conversation), store.close.bind(store)];
-    vi.spyOn(conversation, 'close').mockImplementation(() => { order.push('conversation'); return closeConversation(); });
+    const closeStore = store.close.bind(store);
     vi.spyOn(store, 'close').mockImplementation(() => { order.push('store'); closeStore(); });
     cleanups.push(() => { release(); });
     const admitted = render(await first.mint(), progress(1)).then(outcome => { order.push('answer'); return outcome; });
@@ -453,7 +416,7 @@ describe('render_widget through the real Host and child', { timeout: 60_000 }, (
     expect(await admitted).toEqual({ ok: true, value: { id: 'w1', rev: 1 } });
     await closing;
     expect(write).toHaveBeenCalledOnce();
-    expect(order.filter(step => step !== 'answer')).toEqual(['write', 'conversation', 'store']);
+    expect(order.filter(step => step !== 'answer')).toEqual(['write', 'store']);
   });
 });
 
@@ -465,7 +428,7 @@ describe('render_widget through the real Host and child', { timeout: 60_000 }, (
  */
 function progressReports(store: HostStore): ReportExtensions {
   const holdersOf = (botId: string, widgetId: string | undefined) => {
-    const source = widgetId === undefined ? undefined : store.widgetSource(botId, widgetId);
+    const source = widgetId === undefined ? undefined : store.widgetSource(botId, widgetId, null);
     const bar = source?.component === 'progress' ? source.record.components.find(({ component }) => component === 'Progress') : undefined;
     if (bar === undefined) return undefined;
     const value = Math.round((bar.fraction as number) * 100);
@@ -509,7 +472,7 @@ const progressReport = (done: string, waiting: string, markdown = 'The first bac
 describe('compose_report through the real Host and child', { timeout: 60_000 }, () => {
   const settle = <T>(answer: () => T | Promise<T>) => Promise.resolve().then(answer);
 
-  it('composes, places, reads and retries a report through the child and the k8 handlers', async () => {
+  it('composes, places, reads and retries a report through the child and the handlers of the window', async () => {
     const { handlers, first, threadId, changed, store } = await openHost({ reportExtensions: progressReports });
     const task = mcpClient(first.launch);
     expect((await task.call(JSON.stringify(progress(80)))).result).toMatchObject({ structuredContent: { id: 'w1', rev: 1 } });
@@ -528,7 +491,7 @@ describe('compose_report through the real Host and child', { timeout: 60_000 }, 
       kind: 'report', key: 'r1', rev: 1, folded: false, title: 'Backfill', layout: 'report', subjects: ['BKFL'],
       envelope: { itemId: 'r1', presentation: 'report', rev: 1, blockCount: 2, readyBlockCount: 1, degradedBlockCount: 1 },
     });
-    // #2733: the thread's carousel and the Bot's Library list the same artifacts, newest first, the report with its envelope.
+    // The thread's carousel and the Bot's Library list the same artifacts, newest first, the report with its envelope.
     expect((await handlers['board.view']({ botId: WRITER.id, threadId })).thread!.artifacts).toEqual(['r1', 'w2', 'w1']);
     const library = await handlers['bot.library']({ botId: WRITER.id });
     expect(library.threads.map(({ threadId, title, artifacts }) => [threadId, title, artifacts.map(item => item.key)]))
@@ -597,7 +560,7 @@ describe('compose_report through the real Host and child', { timeout: 60_000 }, 
     const before = await items();
 
     // A record that gen-ui would refuse, written past it: a damaged store, or one that a stricter gen-ui reads.
-    const damaged: WidgetCaller = { activeTurn: () => ({ id: 'damaged', botId: WRITER.id, source: 'answer', threadId }), inputRoot: () => undefined };
+    const damaged = testCaller(WRITER.id, 'damaged', { thread: threadId });
     const { spec, record, requests } = store.report(WRITER.id, 'r1')!;
     const written = store.writeReport(damaged, id => ({ ok: true, value: { spec, requests, record: {
       ...record, itemId: id, components: record.components.map(component => component.component === 'Narrative' ? { ...component, text: 'The first backfill is at 99%.' } : component),
@@ -613,8 +576,8 @@ describe('compose_report through the real Host and child', { timeout: 60_000 }, 
     expect(logged).toHaveBeenCalledWith(expect.stringContaining('Report r2 of Bot writer'));
   });
 
-  it('refuses a base widget as a block with the public registry, and answers an ended task as inactive', async ({ signal }) => {
-    const { first, store, serverUrl, conversation } = await openHost();
+  it('refuses a base widget as a block with the public registry, and answers an ended task as inactive', async () => {
+    const { first, store, serverUrl, ended } = await openHost();
     const task = mcpClient(first.launch);
     expect((await task.call(JSON.stringify(progress(80)))).result).toMatchObject({ structuredContent: { id: 'w1' } });
     expect(failureOf(await task.call(progressReport('w1', 'w2'), 'compose_report')))
@@ -623,8 +586,7 @@ describe('compose_report through the real Host and child', { timeout: 60_000 }, 
 
     const late = await first.mint();
     await first.session.finish({}, true, 'Done');
-    await waitForTurnEnd(conversation.bot, first.turnId, signal);
-    expect(conversation.bot.snapshot().turns[first.turnId]?.conclusion).toBe('succeeded');
+    await ended(first.turnId);
     const answer = await fetch(new URL(REPORT_ROUTE, serverUrl), { method: 'POST', body: JSON.stringify({ assertion: late, arguments: JSON.parse(progressReport('w1', 'w1')) }) });
     expect(await answer.json()).toMatchObject({ ok: false, failure: { error: 'WIDGET_TASK_INACTIVE' } });
     expect(store.reports(WRITER.id)).toEqual([]);
@@ -732,10 +694,10 @@ describe('finance observation resolution', () => {
   });
 });
 
-function shownCard({ anchor, threadId, component, record, request }: WidgetRecord) {
+function shownCard({ threadId, component, record, request }: WidgetRecord) {
   const [componentId, bound] = Object.entries(record.hostBoundByComponentId)[0]!;
   const { id: _id, component: drawn, '@catalogId': _catalog, snapshot: _path, ...props } = record.components.find(({ id }) => id === componentId)!;
-  return { anchor, threadId, component, rev: record.rev, drawn, props, snapshot: record.bindings[bound.bindingName]!.snapshotRoot, request };
+  return { threadId, component, rev: record.rev, drawn, props, snapshot: record.bindings[bound.bindingName]!.snapshotRoot, request };
 }
 
 function openSnapshotService(index = observations([priceUse, priceResult])) {
@@ -745,22 +707,20 @@ function openSnapshotService(index = observations([priceUse, priceResult])) {
   const wait = vi.fn<WaitForObservations>().mockImplementation((_task, _revision, signal) => new Promise<void>((_resolve, reject) => {
     signal.addEventListener('abort', () => reject(signal.reason), { once: true });
   }));
-  const attempt = vi.fn(async (_task: string): Promise<{ status: string } | undefined> => ({ status: 'running' }));
-  vi.spyOn(sdkHost, 'verifyHostMcpTaskAssertion').mockResolvedValue({
-    taskId, agentRef: { agentId: WRITER.id, profileRevision: '1' },
-  } as Awaited<ReturnType<typeof sdkHost.verifyHostMcpTaskAssertion>>);
+  const agent = { agentId: WRITER.id, profileRevision: '1' };
+  const caller = testCaller(WRITER.id, 'current-turn');
+  const running = vi.fn<TaskCallers['running']>(async () => caller);
   const store = HostStore.open(':memory:');
   cleanups.push(() => { store.close(); });
-  store.saveBot(WRITER, () => {});
-  const activeTurn = vi.fn<WidgetCaller['activeTurn']>(() => ({ id: 'current-turn', botId: WRITER.id, source: 'answer', threadId: mainThreadId(WRITER.id) }));
+  store.saveBot(WRITER);
   const shutdown = new AbortController();
   const service = new WidgetService({
     snapshotSources,
     genui: FINANCE_GENUI_RUNTIME,
     widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY],
-    server: { tasks: { attempt } } as unknown as sdkServer.ByokServer,
-    serverUrl: 'http://127.0.0.1:1', daemon: { readTaskMcpObservations: read, waitForTaskMcpObservations: wait },
-    conversation: { widgetCaller: () => ({ activeTurn, inputRoot: () => undefined }) }, store, changed: vi.fn(), shutdownSignal: shutdown.signal,
+    callers: { running, verify: async () => ({ taskId, agent, caller }) },
+    daemon: { readTaskMcpObservations: read, waitForTaskMcpObservations: wait },
+    store, changed: vi.fn(), shutdownSignal: shutdown.signal,
     composeReport: () => { throw new Error('render_widget never composes a report'); },
     patchReport: () => { throw new Error('render_widget never patches a report'); },
     readReport: () => { throw new Error('render_widget never reads a report'); },
@@ -769,13 +729,13 @@ function openSnapshotService(index = observations([priceUse, priceResult])) {
     const request = { json: async () => ({ assertion: 'fake', arguments: args }) } as Request;
     return (await service.handle(request)).json();
   };
-  return { taskId, indexes, read, wait, attempt, store, activeTurn, shutdown, render };
+  return { taskId, agent, caller, indexes, read, wait, running, store, shutdown, render };
 }
 
 describe('render_widget with task observations', () => {
   afterEach(() => { vi.useRealTimers(); });
 
-  it('admits an exact bound-series period count and refuses unbound hyphenated IDs and mismatches (#3148, #3216)', async () => {
+  it('admits an exact bound-series period count and refuses unbound hyphenated IDs and mismatches', async () => {
     const { render } = openSnapshotService();
     // w05 (`price`) binds 180 daily bars and has no bound identifier column.
     expect(await render({ ...price.args, props: { title: 'HBLH daily close, last 180 sessions' } }))
@@ -790,7 +750,7 @@ describe('render_widget with task observations', () => {
     }
   });
 
-  it('keeps identical observations distinct and skips an unfinished repeat in the retry choices (#3147)', async () => {
+  it('keeps identical observations distinct and skips an unfinished repeat in the retry choices', async () => {
     const entries = [priceUse, priceResult, toolUse(priceRef, 'pending'), toolUse(priceRef, 'repeat'),
       { ...priceResult, toolCallId: 'repeat' }];
     const { render, store, wait } = openSnapshotService(observations(entries));
@@ -857,7 +817,7 @@ describe('render_widget with task observations', () => {
     expect(await render(price.args)).toEqual({ ok: true, value: created });
     expect(wait).toHaveBeenCalledExactlyOnceWith(taskId, 1, expect.any(AbortSignal));
     expect(read.mock.calls).toEqual([[taskId], [taskId]]);
-    const card = { anchor: 0, threadId: mainThreadId(WRITER.id), component: 'price_chart', drawn: 'PriceChart' };
+    const card = { threadId: mainThread(botId(WRITER.id)), component: 'price_chart', drawn: 'PriceChart' };
     expect(store.widgets(WRITER.id).map(shownCard)).toEqual([{
       ...card, rev: 1, props: price.item.props, snapshot: price.item.snapshot, request: financeArgs(price.args).snapshotRef,
     }]);
@@ -889,26 +849,26 @@ describe('render_widget with task observations', () => {
     expect(store.widgets(WRITER.id)).toEqual([]);
   });
 
-  it.each(['cancel', 'End'] as const)('refuses %s committed while waiting even if the index closed', async transition => {
+  it('refuses a turn that ended while waiting, even if the index closed', async () => {
     const fixture = hostFixture('task cancelled or ended');
-    const { taskId, indexes, wait, attempt, activeTurn, store, render } = openSnapshotService(observations([priceUse]));
+    const { taskId, agent, indexes, wait, running, store, render } = openSnapshotService(observations([priceUse]));
     wait.mockImplementationOnce(async () => {
-      if (transition === 'cancel') activeTurn.mockReturnValue(undefined);
-      else attempt.mockResolvedValue({ status: 'complete' });
+      running.mockResolvedValue(null);
       indexes.set(taskId, { status: 'unavailable' });
     });
     expect(await render(fixture.args)).toMatchObject({ ok: false, failure: { error: fixture.error } });
     expect(wait).toHaveBeenCalledOnce();
+    expect(running).toHaveBeenCalledExactlyOnceWith(taskId, agent);
     expect(store.widgets(WRITER.id)).toEqual([]);
   });
 
-  it('rechecks uniqueness after awaiting the attempt read and before writing', async () => {
-    const { taskId, indexes, wait, attempt, store, render } = openSnapshotService(observations([priceUse]));
+  it('checks again that a reference is unique after it has read the turn', async () => {
+    const { taskId, caller, indexes, wait, running, store, render } = openSnapshotService(observations([priceUse]));
     wait.mockImplementationOnce(async () => {
       indexes.set(taskId, observations([priceUse, priceResult]));
-      attempt.mockImplementationOnce(async () => {
+      running.mockImplementationOnce(async () => {
         indexes.set(taskId, observations([priceUse, priceResult, toolUse(priceRef, 'another-call')]));
-        return { status: 'running' };
+        return caller;
       });
     });
     expect(await render(duplicate.args)).toMatchObject({ ok: false, failure: { error: duplicate.error } });
@@ -936,10 +896,10 @@ describe('render_widget with task observations', () => {
     expect(store.widgets(WRITER.id)).toEqual([]);
   });
 
-  it('resolves an oversized tool result from the daemon index and enforces the assembled item limit', { timeout: 60_000 }, async ({ signal }) => {
+  it('resolves an oversized tool result from the daemon index and enforces the assembled item limit', { timeout: 60_000 }, async () => {
     const args = CHANGE_LIST_BYTE_ARGS;
     const { snapshotRef } = args;
-    const { host, handlers, store, conversation, first, send, render } = await openHost();
+    const { host, handlers, store, first, send, ended, render } = await openHost();
     const { revision } = await handlers['settings.toolsets'](undefined);
     const saved = await host.toolsets.saveToolset({
       id: 'findata', expectedRevision: revision,
@@ -947,7 +907,7 @@ describe('render_widget with task observations', () => {
     });
     if (!saved.ok) throw new Error(saved.message);
     await first.session.finish({}, true, 'Done');
-    await waitForTurnEnd(conversation.bot, first.turnId, signal);
+    await ended(first.turnId);
     expect(await handlers['bot.save']({ ...WRITER, toolsets: ['findata'], toolsetsRevision: saved.registry.revision })).toBeNull();
     const task = await send('finance snapshot');
 
@@ -986,11 +946,10 @@ describe('render_widget with task observations', () => {
 });
 
 describe('the widget store', () => {
-  const turn = (id: string, botId = WRITER.id): WidgetCaller => ({
-    activeTurn: () => ({ id, botId, source: 'answer', threadId: mainThreadId(botId) }), inputRoot: () => { throw new Error('Only a user Turn looks up its input'); },
-  });
+  const turn = (id: string, bot = WRITER.id, clearedAt: number | null = null): Caller => testCaller(bot, id, { clearedAt });
+  let now = 1_000;
   const open = () => {
-    const store = HostStore.open(path.join(root, 'store.sqlite'));
+    const store = HostStore.open(path.join(root, 'store.sqlite'), () => now);
     cleanups.push(() => { store.close(); });
     return store;
   };
@@ -998,11 +957,11 @@ describe('the widget store', () => {
 
   it('limits widgets and revs, refuses a target it cannot replace, and a refusal uses no id', () => {
     const store = open();
-    store.saveBot(WRITER, () => {});
+    store.saveBot(WRITER);
     const t1 = turn('t1');
     const situations = new Map(HOST_REFUSED.map(({ situation, error: expected }) => [situation, expected]));
     expect(writeRenderedWidget(store, t1, progress(0))).toEqual({ ok: true, value: { id: 'w1', rev: 1 } });
-    expect(store.widgets(WRITER.id)[0]?.anchor).toBe(0);
+    expect(store.widgets(WRITER.id)[0]?.at).toBe(1_000);
     for (let rev = 2; rev <= WIDGET_LIMITS.revsPerWidget; rev++) expect(writeRenderedWidget(store, t1, progress(1, 'w1'))).toEqual({ ok: true, value: { id: 'w1', rev } });
     expect(error(writeRenderedWidget(store, t1, progress(1, 'w1')))).toBe(situations.get('target at rev 100'));
     expect(error(writeRenderedWidget(store, t1, { component: 'text', props: { markdown: '' }, replaces: 'w1' }))).toBe('WIDGET_INVALID');
@@ -1016,19 +975,18 @@ describe('the widget store', () => {
     expect(ids).toEqual(['w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8']);
     expect(error(writeRenderedWidget(store, t1, progress(1)))).toBe(situations.get('eight widgets in this turn'));
 
-    // Anchors of a Turn without an input: the Bot's latest entry, which a later entry does not move.
-    store.recordInput('a1', WRITER.id, mainThreadId(WRITER.id), 'one');
+    // A widget keeps the time at which it was made. One from before the clear cannot be replaced.
+    now = 2_000;
     for (const id of ['w9', 'w10']) expect(writeRenderedWidget(store, turn('t3'), progress(1))).toMatchObject({ value: { id } });
-    store.recordInput('a2', WRITER.id, mainThreadId(WRITER.id), 'two');
-    expect(writeRenderedWidget(store, turn('t4'), progress(2, 'w9'))).toEqual({ ok: true, value: { id: 'w9', rev: 2 } });
-    expect(store.widgets(WRITER.id).slice(-2).map(({ anchor, id, record }) => [anchor, id, record.rev])).toEqual([[1, 'w9', 2], [1, 'w10', 1]]);
-    store.recordClear('c1', WRITER.id, mainThreadId(WRITER.id));
-    expect(error(writeRenderedWidget(store, turn('t4'), progress(1, 'w9')))).toBe('WIDGET_NOT_FOUND');
+    now = 3_000;
+    expect(writeRenderedWidget(store, turn('t4', WRITER.id, 2_000), progress(2, 'w9'))).toEqual({ ok: true, value: { id: 'w9', rev: 2 } });
+    expect(store.widgets(WRITER.id).slice(-2).map(({ at, id, record }) => [at, id, record.rev])).toEqual([[2_000, 'w9', 2], [2_000, 'w10', 1]]);
+    expect(error(writeRenderedWidget(store, turn('t4', WRITER.id, 2_001), progress(1, 'w9')))).toBe('WIDGET_NOT_FOUND');
   });
 
   it('leaves a widget, its rev and its revision quota unchanged when gen-ui refuses a replacement', () => {
     const store = open();
-    store.saveBot(WRITER, () => {});
+    store.saveBot(WRITER);
     const t1 = turn('t1');
     const compare = GOLDEN.find(({ name }) => name === 'w01')!;
     const replace = (title: string) => ({ ...compare.args, props: { ...compare.args.props, title }, replaces: 'w1' }) as ModelArgs;
@@ -1043,7 +1001,7 @@ describe('the widget store', () => {
 
   it('refuses a malformed stored record or action table on a read and on a replace, and keeps its row', () => {
     const store = open();
-    store.saveBot(WRITER, () => {});
+    store.saveBot(WRITER);
     expect(error(writeRenderedWidget(store, turn('t1'), progress(1)))).toBe('ok');
     const db = new DatabaseSync(path.join(root, 'store.sqlite'));
     cleanups.push(() => { db.close(); });
@@ -1081,7 +1039,7 @@ describe('the widget store', () => {
     ['after the insert and before the commit', 'INSERT INTO widgets ', { inTransaction: true, counter: 1, widgets: 1 }],
     ['after the commit', '', undefined],
   ] as const)('keeps a process stop %s consistent', (_when, write, expected) => {
-    open().saveBot(WRITER, () => {});
+    open().saveBot(WRITER);
     // Before the commit, the child stops right after the real write that starts with `write`. It reports what it saw,
     // so the test cannot pass without reaching that point.
     const script = `const { writeSync } = await import('node:fs');
@@ -1102,11 +1060,11 @@ describe('the widget store', () => {
         } };
       };
       const store = HostStore.open(process.argv[2]);
-      const activeTurn = () => ({ id: 't1', botId: 'writer', source: 'user', threadId: process.argv[4] });
-      writeRenderedWidget(store, { activeTurn, inputRoot: () => undefined }, { component: 'progress', props: { label: 'Backfill', value: 1 } });
+      const caller = { bot: 'writer', thread: process.argv[4], turn: 't1', ordinal: 1, source: 'owner', authority: 'owner', clearedAt: null };
+      writeRenderedWidget(store, caller, { component: 'progress', props: { label: 'Backfill', value: 1 } });
       process.exit(write ? 1 : 0);`;
     const seen = execFileSync(process.execPath, ['--no-warnings', '--input-type=module', '-e', script,
-      pathToFileURL(path.resolve('src/host/store/store.ts')).href, path.join(root, 'store.sqlite'), write, mainThreadId(WRITER.id),
+      pathToFileURL(path.resolve('src/host/store/store.ts')).href, path.join(root, 'store.sqlite'), write, mainThread(botId(WRITER.id)),
       pathToFileURL(path.resolve('src/host/widgets/service.ts')).href], { encoding: 'utf8' });
     expect(seen).toBe(expected ? JSON.stringify(expected) : '');
     // A stop before the commit keeps neither write.
@@ -1119,8 +1077,8 @@ describe('the widget store', () => {
 it('treats any parse error as a bad envelope, and the late route answers at once', async () => {
   const unused = () => { throw new Error('A bad envelope goes no further'); };
   const service = new WidgetService({
-    server: {} as never, serverUrl: 'http://127.0.0.1:1', daemon: { readTaskMcpObservations: unused, waitForTaskMcpObservations: unused },
-    conversation: { widgetCaller: unused }, store: { writeWidget: unused }, changed: unused, composeReport: unused, patchReport: unused, readReport: unused,
+    callers: { running: unused, verify: unused }, daemon: { readTaskMcpObservations: unused, waitForTaskMcpObservations: unused },
+    store: { writeWidget: unused }, changed: unused, composeReport: unused, patchReport: unused, readReport: unused,
   });
   const request = { json: async () => { throw new RangeError('canary'); } } as unknown as Request;
   for (const handle of [service.handle, service.compose, service.patch, service.read]) {

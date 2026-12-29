@@ -98,6 +98,14 @@ it('gives a pinned topic to a third Bot when two have worked, after their summar
   const asked = await instruction(id, botId('dora'));
   expect(asked).toContain('- Writer: Green and ready.');
   expect(asked).toContain('- Reader: Docs are ready.');
+
+  // Nobody is left who could look at it with fresh eyes.
+  const all = await post('Everybody', { mentions: [WRITER, READER, 'dora'] });
+  await pin(all);
+  for (const bot of [READER, botId('dora'), WRITER]) await answers(all, bot);
+  await answers(all, WRITER, { text: 'All of us agree.' });
+  expect(kinds(await topic(all)).at(-1)).toBe('reply');
+  expect(kinds(await topic(all))).not.toContain('verify');
 });
 
 describe('a topic', () => {
