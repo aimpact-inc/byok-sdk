@@ -565,6 +565,13 @@ export function runAppConformance(name: string, create: () => Promise<AppDatabas
     it('checks the position of a poll', async () => {
       const device = await pair(tenantId('app-position'));
       await submit(device, 'position');
+      // The message is there, but no page gave it to the device.
+      expect((await device.poll(host, '?cursor=1')).status).toBe(409);
+      await restart();
+      expect((await device.poll(host, '?cursor=0&afterSeq=1')).status).toBe(409);
+      expect(offered(await device.poll(host))).toEqual(['task.offer position.1']);
+      await restart();
+      expect(await device.poll(host, '?cursor=1')).toMatchObject({ status: 200, body: { cursor: 1, events: [] } });
       const answers = [];
       for (const query of ['?cursor=x', '?cursor=-1', '?cursor=1&afterSeq=0', '?cursor=0&afterSeq=4097', '?cursor=2', '?cursor=1&afterSeq=2']) {
         const { status, body } = await device.poll(host, query);
@@ -611,6 +618,8 @@ export function runAppConformance(name: string, create: () => Promise<AppDatabas
       const other = await open();
       await other.runs.submit(device.tenant, work(device, 'elsewhere'), now());
       expect(offered(await held)).toEqual(['task.offer elsewhere.1']);
+      expect((await device.poll(other, '?cursor=1')).status).toBe(200);
+      expect((await device.poll(other, '?cursor=2')).status).toBe(409);
       const revoked = device.poll(host, '?cursor=1');
       await other.cloud.devices.revoke(device.tenant, device.id);
       expect((await revoked).status).toBe(401);

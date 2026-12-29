@@ -31,10 +31,10 @@ export function eventsHandler(deps: EventsDeps): CloudRouteHandler {
     const { cursor, afterSeq } = position;
     const { tenant, installation } = caller;
     const { store } = deps.runs;
-    // From such a position the device would miss new messages without a sign, because their numbers are below it.
-    const last = await store.lastSeq(tenant, installation);
-    if (cursor > last) return c.json({ error: 'cursor exceeds delivered watermark' }, 409);
-    if (afterSeq > last) return c.json({ error: 'read offset exceeds delivered watermark' }, 409);
+    // From such a position the device would miss messages without a sign, because it never got the ones below it.
+    const delivered = await store.delivered(tenant, installation);
+    if (cursor > delivered) return c.json({ error: 'cursor exceeds delivered watermark' }, 409);
+    if (afterSeq > delivered) return c.json({ error: 'read offset exceeds delivered watermark' }, 409);
     // `afterSeq` only reads ahead. `cursor` says what the device keeps.
     if (cursor > 0) await store.dropAcknowledged(tenant, installation, cursor);
 
@@ -56,7 +56,10 @@ export function eventsHandler(deps: EventsDeps): CloudRouteHandler {
           if (page.length === 0) break;
           after = page.at(-1)!.seq;
           const events = (await Promise.all(page.map((delivery) => render(deps.runs, caller, delivery)))).filter((event) => event !== null);
-          if (events.length > 0) return answer(events, after);
+          if (events.length === 0) continue;
+          // Before the answer, because the next poll can name this position, also at another process.
+          if (after > delivered) await store.markDelivered(tenant, installation, after);
+          return answer(events, after);
         }
         const remaining = until - performance.now();
         if (remaining <= 0 || signal.aborted) return answer([], afterSeq);

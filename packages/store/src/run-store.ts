@@ -408,8 +408,10 @@ export interface RunStore extends ExtensionRowStore {
   openRun(tenant: TenantId, installation: InstallationId): Promise<RunId | null>;
   /** Messages with a sequence number above `after`, in order. */
   deliveries(tenant: TenantId, installation: InstallationId, after: number, limit: number): Promise<readonly Delivery[]>;
-  /** The highest sequence number that a message of this installation ever had, or 0. */
-  lastSeq(tenant: TenantId, installation: InstallationId): Promise<number>;
+  /** The position up to which the installation was given its messages, or 0. */
+  delivered(tenant: TenantId, installation: InstallationId): Promise<number>;
+  /** Raises {@link delivered}. It never goes back. */
+  markDelivered(tenant: TenantId, installation: InstallationId, upTo: number): Promise<void>;
   /** Removes the messages up to `upTo` that are about no attempt. It writes only when there is one. */
   dropAcknowledged(tenant: TenantId, installation: InstallationId, upTo: number): Promise<void>;
   /**

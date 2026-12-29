@@ -437,12 +437,19 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
     return rows.map((row) => ({ seq: Number(row.seq), mail: JSON.parse(row.body) as Mail }));
   }
 
-  async lastSeq(tenant: TenantId, installation: InstallationId): Promise<number> {
-    const { rows } = await this.pool.query<{ readonly last_seq: bigint | string }>(
-      'SELECT last_seq FROM streams WHERE tenant_id = $1 AND installation = $2',
+  async delivered(tenant: TenantId, installation: InstallationId): Promise<number> {
+    const { rows } = await this.pool.query<{ readonly delivered_seq: bigint | string }>(
+      'SELECT delivered_seq FROM streams WHERE tenant_id = $1 AND installation = $2',
       [tenant, installation],
     );
-    return Number(rows[0]?.last_seq ?? 0);
+    return Number(rows[0]?.delivered_seq ?? 0);
+  }
+
+  async markDelivered(tenant: TenantId, installation: InstallationId, upTo: number): Promise<void> {
+    await this.pool.query(
+      'UPDATE streams SET delivered_seq = $3::bigint WHERE tenant_id = $1 AND installation = $2 AND delivered_seq < $3::bigint',
+      [tenant, installation, String(upTo)],
+    );
   }
 
   async dropAcknowledged(tenant: TenantId, installation: InstallationId, upTo: number): Promise<void> {

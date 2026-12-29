@@ -381,11 +381,18 @@ export class SqliteRunStore extends SqliteExtensionRowStore implements RunStore 
     });
   }
 
-  lastSeq(tenant: TenantId, installation: InstallationId): Promise<number> {
+  delivered(tenant: TenantId, installation: InstallationId): Promise<number> {
     return this.runner.run((db) => {
-      const row = db.prepare('SELECT last_seq FROM streams WHERE tenant_id = ? AND installation = ?')
-        .get(tenant, installation) as { last_seq: number } | undefined;
-      return row?.last_seq ?? 0;
+      const row = db.prepare('SELECT delivered_seq FROM streams WHERE tenant_id = ? AND installation = ?')
+        .get(tenant, installation) as { delivered_seq: number } | undefined;
+      return row?.delivered_seq ?? 0;
+    });
+  }
+
+  async markDelivered(tenant: TenantId, installation: InstallationId, upTo: number): Promise<void> {
+    await this.runner.transaction((db) => {
+      db.prepare('UPDATE streams SET delivered_seq = ? WHERE tenant_id = ? AND installation = ? AND delivered_seq < ?')
+        .run(upTo, tenant, installation, upTo);
     });
   }
 

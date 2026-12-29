@@ -89,7 +89,7 @@ CREATE TABLE IF NOT EXISTS extension_places (
 CREATE INDEX places_of_rows ON extension_places (tenant_id, area, key);
 `;
 
-/** What each installation still has to be told, as references, and the last sequence number that it got. */
+/** What each installation still has to be told, as references, the last sequence number of its messages, and the last one that a page gave it. */
 const DELIVERY_TABLES_SCHEMA = `
 CREATE TABLE mailbox (
   tenant_id TEXT NOT NULL,
@@ -105,6 +105,7 @@ CREATE TABLE streams (
   tenant_id TEXT NOT NULL,
   installation TEXT NOT NULL,
   last_seq INTEGER NOT NULL,
+  delivered_seq INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (tenant_id, installation)
 );
 `;

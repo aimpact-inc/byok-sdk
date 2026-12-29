@@ -74,7 +74,8 @@ So `rereadMs` is the longest delay of a message on a Worker, and it sets the num
 `longPollHoldMs / rereadMs` reads for each poll. A shorter time costs reads, not requests.
 
 A poll gives the messages after its cursor. The same message has the same id and the same bytes each time. The cursor of a
-device that got its messages lets go of the ones without a run. No message expires, so no cursor is too old.
+device that got its messages lets go of the ones without a run. No message expires, so no cursor is too old. The database
+keeps the position that a page gave last, and every process answers a cursor above it with 409 and drops nothing.
 
 ## 4. The message of an Agent
 

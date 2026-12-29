@@ -2983,7 +2983,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	state	ev
 -	-	struct	runtime	byok_runtime::testing::Prompts	all	testing	Rust only	-	-	-	#3610
 -	-	struct	runtime	byok_runtime::testing::ScriptedRuntime	all	testing	Rust only	-	-	-	#3610
 -	-	function	runtime	byok_runtime::testing::check_runtime	all	testing	Rust only	-	-	-	#3610
--	-	trait	store	byok_store::AttemptStore	all	-	Rust only	-	-	-	RunStore has loadAttempt, deliveries and lastSeq. An attempt changes only with its run.
+-	-	trait	store	byok_store::AttemptStore	all	-	Rust only	-	-	-	RunStore has loadAttempt, deliveries and delivered. An attempt changes only with its run.
 -	-	struct	store	byok_store::Change	all	-	Rust only	-	-	-	#3609
 -	-	struct	store	byok_store::Entry	all	-	Rust only	-	-	-	#3609
 -	-	enum	store	byok_store::ExecuteError	all	-	Rust only	-	-	-	language

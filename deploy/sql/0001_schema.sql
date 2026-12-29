@@ -488,9 +488,10 @@ CREATE INDEX messages_without_attempt
   ON mailbox (tenant_id, installation, seq) WHERE (attempt IS NULL);
 
 CREATE TABLE streams (
-  tenant_id    text COLLATE "C" NOT NULL,
-  installation text COLLATE "C" NOT NULL,
-  last_seq     bigint NOT NULL,
+  tenant_id     text COLLATE "C" NOT NULL,
+  installation  text COLLATE "C" NOT NULL,
+  last_seq      bigint NOT NULL,
+  delivered_seq bigint DEFAULT 0 NOT NULL,
   PRIMARY KEY (tenant_id, installation)
 );
 
