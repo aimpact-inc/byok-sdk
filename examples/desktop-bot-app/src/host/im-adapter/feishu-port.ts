@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { ChannelPort } from '@byok-sdk/bot-collaboration';
+import type { ChannelPort } from './port.ts';
 import type { CliResult } from '../cli-connectors/cli.ts';
 
 /**
@@ -141,9 +141,6 @@ export function createFeishuPushPort(
 ): ChannelPort {
   return {
     async send(input, signal) {
-      if (input.route.kind !== 'push') {
-        return { result: 'rejected', code: 'reply_route_unsupported', retryable: false };
-      }
       const userId = input.route.target.trim();
       if (!userId) {
         return { result: 'rejected', code: 'invalid_target', retryable: false };

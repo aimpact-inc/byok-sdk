@@ -1,22 +1,20 @@
 /**
- * Controlled local-save K8 `ConfirmableExtension` + `CardConnector` (#3214 §2.1, #3217).
- * Preserves `productToolsets` as read-only: local report writes happen exclusively after desktop-owner card approval,
- * using a deterministic single-file path, temp-file `O_CREAT|O_EXCL` + `fsync` + fail-if-exists `link`/`unlink` commit,
- * and embedded EOF correlation-key read-back reconciliation (zero sidecars, zero Schema 19 DDL changes).
+ * An extension that saves one version of a report into a folder of the owner, after he confirmed it. The name of the file and
+ * the mark in its last line come from the Bot, the report and the version, so a file that is there already can be told from a
+ * strange one, and nothing is ever written over.
  */
 import { randomBytes } from 'node:crypto';
 import { constants as fsConstants } from 'node:fs';
 import { link, lstat, mkdir, open, readFile, realpath, unlink } from 'node:fs/promises';
 import path from 'node:path';
-import type { ConfirmableSpec } from '@byok-sdk/bot-collaboration/host-kit';
 import { logicalId } from '@byok-sdk/host';
-import type { Json } from '@byok-sdk/host';
+import type { ActionDefinition, Call, Outcome } from '@byok-sdk/host/extensions';
 import { hash } from '@byok-sdk/kernel';
 import { reportMarkdown, type ReportBlockMarkdownRenderer } from '../../widgets/report-markdown.ts';
-import type { ExtensionCardRisk } from '../conversation/card-types.ts';
-import { redactLocalFilesystemPaths, REPORT_ID_PATTERN, sanitizeCardDisplayText } from '../conversation/card-sanitize.ts';
-import type { ExtensionCardPreview } from '../conversation/cards.ts';
-import type { ConfirmableExtension } from '../k8/conversation.ts';
+import type { ConfirmableExtension } from '../bots/contract.ts';
+import type { ExtensionCardRisk, ExtensionCardSubject } from '../conversation/card-types.ts';
+import { REPORT_ID_PATTERN, sanitizeCardDisplayText } from '../conversation/card-sanitize.ts';
+import { botOfThread, failureText, receiptOf } from '../conversation/cards.ts';
 import type { ReportRecord } from '../store/types.ts';
 
 export const LOCAL_REPORT_SAVE_FORMAT = 'markdown' as const;
@@ -60,7 +58,7 @@ export interface LocalReportSaveHooks {
     readonly correlationKey: string;
     readonly signal: AbortSignal;
   }) => Promise<void> | void;
-  /** Optional test hook invoked after atomic commit and before K8 `port.settle()` (e.g. lost-receipt simulation). */
+  /** Optional test hook invoked after atomic commit and before the receipt is given, for example to lose it. */
   readonly afterCommit?: (info: {
     readonly cardId: string;
     readonly targetPath: string;
@@ -82,7 +80,7 @@ export interface LocalReportSaveExtensionOptions {
   readonly title?: string;
   /** Card risk level (defaults to `'medium'`). */
   readonly risk?: ExtensionCardRisk;
-  /** K8 card run deadline in ms (defaults to `30_000`). */
+  /** How long a save may take, in ms (defaults to `30_000`). */
   readonly runDeadlineMs?: number;
   /** Optional guidance appended to Bot executor instructions. */
   readonly guidance?: string;
@@ -95,19 +93,21 @@ export interface LocalReportSaveExtensionOptions {
 const TRAILER_PATTERN = /^<!-- byok-save-correlation: v1 key=([0-9a-f]{64}) reportId=(r[1-9]\d*) rev=([1-9]\d*) -->$/;
 const FALLBACK_LINK_ERRNOS = new Set(['EXDEV', 'ENOTSUP', 'ENOSYS', 'EPERM']);
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+/** Its text is made here and names no folder. */
+class SaveFailed extends Error {}
+/** Why this save wrote nothing. After any other error a file can be there. */
+class SaveRefused extends SaveFailed {}
 
 const errnoOf = (error: unknown): string | undefined =>
   typeof error === 'object' && error !== null && 'code' in error && typeof (error as { code?: unknown }).code === 'string'
     ? (error as { code: string }).code
     : undefined;
 
-/** Computes the 64-char lowercase hex SHA-256 correlation key per `#3214 §2.1`. */
+/** The mark of a save: 64 lowercase hex characters. */
 export function localReportSaveCorrelationKey(input: LocalReportSaveCorrelationInput): string {
   assertValidReportRef(input.reportId, input.rev, input.format);
   if (typeof input.botId !== 'string' || input.botId.trim() === '') {
-    throw new Error('local_save_invalid_input: botId must be a non-empty string');
+    throw new SaveFailed('local_save_invalid_input: botId must be a non-empty string');
   }
   return hash({
     kind: 'local_report_save',
@@ -122,7 +122,7 @@ export function localReportSaveCorrelationKey(input: LocalReportSaveCorrelationI
 export function localReportSaveFilename(reportId: string, rev: number, correlationKey: string): string {
   assertValidReportRef(reportId, rev, LOCAL_REPORT_SAVE_FORMAT);
   if (!/^[0-9a-f]{64}$/.test(correlationKey)) {
-    throw new Error('local_save_invalid_input: correlationKey must be 64 lowercase hex characters');
+    throw new SaveFailed('local_save_invalid_input: correlationKey must be 64 lowercase hex characters');
   }
   return `${reportId}-rev${rev}-${correlationKey.slice(0, 16)}.md`;
 }
@@ -131,7 +131,7 @@ export function localReportSaveFilename(reportId: string, rev: number, correlati
 export function formatCorrelationTrailer(correlationKey: string, reportId: string, rev: number): string {
   assertValidReportRef(reportId, rev, LOCAL_REPORT_SAVE_FORMAT);
   if (!/^[0-9a-f]{64}$/.test(correlationKey)) {
-    throw new Error('local_save_invalid_input: correlationKey must be 64 lowercase hex characters');
+    throw new SaveFailed('local_save_invalid_input: correlationKey must be 64 lowercase hex characters');
   }
   return `<!-- byok-save-correlation: v1 key=${correlationKey} reportId=${reportId} rev=${rev} -->`;
 }
@@ -150,51 +150,22 @@ export function parseCorrelationTrailer(content: string): ParsedCorrelationTrail
 
 function assertValidReportRef(reportId: string, rev: number, format: string): void {
   if (typeof reportId !== 'string' || !REPORT_ID_PATTERN.test(reportId)) {
-    throw new Error(`local_save_invalid_input: reportId must match ${REPORT_ID_PATTERN.source}`);
+    throw new SaveFailed(`local_save_invalid_input: reportId must match ${REPORT_ID_PATTERN.source}`);
   }
   if (typeof rev !== 'number' || !Number.isSafeInteger(rev) || rev < 1) {
-    throw new Error('local_save_invalid_input: rev must be a safe positive integer');
+    throw new SaveFailed('local_save_invalid_input: rev must be a safe positive integer');
   }
   if (format !== LOCAL_REPORT_SAVE_FORMAT) {
-    throw new Error(`local_save_invalid_input: unsupported format ${format}`);
+    throw new SaveFailed(`local_save_invalid_input: unsupported format ${format}`);
   }
-}
-
-function parseDraft(raw: unknown): LocalReportSaveDraft | undefined {
-  if (!isRecord(raw)) return undefined;
-  const keys = Object.keys(raw);
-  if (keys.length !== 3) return undefined;
-  const { reportId, rev, format } = raw;
-  if (typeof reportId !== 'string' || !REPORT_ID_PATTERN.test(reportId)) return undefined;
-  if (typeof rev !== 'number' || !Number.isSafeInteger(rev) || rev < 1 || rev > 1_000_000) return undefined;
-  if (format !== LOCAL_REPORT_SAVE_FORMAT) return undefined;
-  return { reportId, rev, format };
-}
-
-function parseSaveResult(raw: unknown): LocalReportSaveResult | undefined {
-  if (!isRecord(raw)) return undefined;
-  if (raw.status !== 'saved' && raw.status !== 'already_saved') return undefined;
-  if (typeof raw.correlationKey !== 'string' || !/^[0-9a-f]{64}$/.test(raw.correlationKey)) return undefined;
-  if (typeof raw.fileName !== 'string' || raw.fileName.includes('/') || raw.fileName.includes('\\')) return undefined;
-  if (typeof raw.reportId !== 'string' || !REPORT_ID_PATTERN.test(raw.reportId)) return undefined;
-  if (typeof raw.rev !== 'number' || !Number.isSafeInteger(raw.rev) || raw.rev < 1) return undefined;
-  if (typeof raw.reconciled !== 'boolean') return undefined;
-  return {
-    status: raw.status,
-    correlationKey: raw.correlationKey,
-    fileName: raw.fileName,
-    reportId: raw.reportId,
-    rev: raw.rev,
-    reconciled: raw.reconciled,
-  };
 }
 
 function assertNoTraversal(outputDir: string): void {
   if (!path.isAbsolute(outputDir)) {
-    throw new Error('invalid_output_dir: Controlled output directory must be an absolute path');
+    throw new SaveFailed('invalid_output_dir: Controlled output directory must be an absolute path');
   }
   if (/(?:^|[\\/])\.\.(?:[\\/]|$)/u.test(outputDir)) {
-    throw new Error('invalid_output_dir: Controlled output directory must not contain path traversal segments');
+    throw new SaveFailed('invalid_output_dir: Controlled output directory must not contain path traversal segments');
   }
 }
 
@@ -208,7 +179,7 @@ async function ensureControlledOutputDir(outputDir: string): Promise<string> {
   try {
     const stats = await lstat(normalized);
     if (stats.isSymbolicLink() || !stats.isDirectory()) {
-      throw new Error('invalid_output_dir: Controlled output directory must be a real directory (symlinks refused)');
+      throw new SaveRefused('invalid_output_dir: Controlled output directory must be a real directory (symlinks refused)');
     }
     return await realpath(normalized);
   } catch (error) {
@@ -221,13 +192,13 @@ async function ensureControlledOutputDir(outputDir: string): Promise<string> {
     try {
       const stats = await lstat(cursor);
       if (stats.isSymbolicLink() || !stats.isDirectory()) {
-        throw new Error('invalid_output_dir: Controlled output directory ancestor is not a real directory');
+        throw new SaveRefused('invalid_output_dir: Controlled output directory ancestor is not a real directory');
       }
       break;
     } catch (error) {
       if (errnoOf(error) !== 'ENOENT') throw error;
       const parent = path.dirname(cursor);
-      if (parent === cursor) throw new Error('invalid_output_dir: Controlled output directory root does not exist');
+      if (parent === cursor) throw new SaveRefused('invalid_output_dir: Controlled output directory root does not exist');
       missing.push(path.basename(cursor));
       cursor = parent;
     }
@@ -236,7 +207,7 @@ async function ensureControlledOutputDir(outputDir: string): Promise<string> {
   for (let i = missing.length - 1; i >= 0; i--) {
     const segment = missing[i]!;
     if (segment === '' || segment === '.' || segment === '..') {
-      throw new Error('invalid_output_dir: Controlled output directory contains invalid path segment');
+      throw new SaveRefused('invalid_output_dir: Controlled output directory contains invalid path segment');
     }
     current = path.join(current, segment);
     try {
@@ -246,7 +217,7 @@ async function ensureControlledOutputDir(outputDir: string): Promise<string> {
     }
     const stats = await lstat(current);
     if (stats.isSymbolicLink() || !stats.isDirectory()) {
-      throw new Error('invalid_output_dir: Controlled output directory must be a real directory (symlinks refused)');
+      throw new SaveRefused('invalid_output_dir: Controlled output directory must be a real directory (symlinks refused)');
     }
   }
   return await realpath(current);
@@ -268,7 +239,7 @@ async function readAndReconcileTarget(
     throw error;
   }
   if (stats.isSymbolicLink() || !stats.isFile()) {
-    throw new Error(`correlation_mismatch: Existing target ${expected.fileName} is not a regular file`);
+    throw new SaveFailed(`correlation_mismatch: Existing target ${expected.fileName} is not a regular file`);
   }
   const content = await readFile(targetPath, 'utf8');
   const parsed = parseCorrelationTrailer(content);
@@ -278,7 +249,7 @@ async function readAndReconcileTarget(
     || parsed.reportId !== expected.reportId
     || parsed.rev !== expected.rev
   ) {
-    throw new Error(`correlation_mismatch: Existing file ${expected.fileName} does not match expected correlation key`);
+    throw new SaveFailed(`correlation_mismatch: Existing file ${expected.fileName} does not match expected correlation key`);
   }
   return {
     status: 'already_saved',
@@ -318,9 +289,8 @@ export interface WriteLocalReportAtomicOptions {
   readonly readReport: () => ReportRecord | undefined;
   readonly renderBlock?: ReportBlockMarkdownRenderer;
   readonly signal: AbortSignal;
-  readonly closed: () => boolean;
   readonly hooks?: LocalReportSaveHooks;
-  /** Optional per-connector lock table; defaults to an isolated call-local table. */
+  /** Optional lock table of the extension; defaults to an isolated call-local table. */
   readonly pathLocks?: PathLockTable;
 }
 
@@ -333,35 +303,37 @@ export interface WriteLocalReportAtomicOptions {
  *    cleans up temp in `finally`, and reads back the committed trailer.
  */
 export async function writeLocalReportAtomic(options: WriteLocalReportAtomicOptions): Promise<LocalReportSaveResult> {
-  const { outputDir, botId, reportId, rev, format, cardId, readReport, renderBlock, signal, closed, hooks } = options;
+  const { outputDir, botId, reportId, rev, format, cardId, readReport, renderBlock, signal, hooks } = options;
   assertValidReportRef(reportId, rev, format);
-  if (signal.aborted || closed()) {
-    throw new Error('cancelled: Card was cancelled before local save started');
+  if (signal.aborted) {
+    throw new SaveRefused('cancelled: It was stopped before local save started');
   }
   const correlationKey = localReportSaveCorrelationKey({ botId, reportId, rev, format });
   const fileName = localReportSaveFilename(reportId, rev, correlationKey);
   const trailer = formatCorrelationTrailer(correlationKey, reportId, rev);
 
-  const canonicalDir = await ensureControlledOutputDir(outputDir);
+  const canonicalDir = await ensureControlledOutputDir(outputDir)
+    .catch((error: unknown) => { throw new SaveRefused(codedSaveError(error)); });
   const targetPath = path.join(canonicalDir, fileName);
   if (path.dirname(targetPath) !== canonicalDir || path.basename(targetPath) !== fileName) {
-    throw new Error('invalid_output_dir: Target filename escaped controlled output directory');
+    throw new SaveRefused('invalid_output_dir: Target filename escaped controlled output directory');
   }
 
   const locks = options.pathLocks ?? new Map<string, Promise<unknown>>();
   const committedResult = await withPathLock(locks, `${canonicalDir}\0${fileName}`, async () => {
-    if (signal.aborted || closed()) {
-      throw new Error('cancelled: Card was cancelled before local save started');
+    if (signal.aborted) {
+      throw new SaveRefused('cancelled: It was stopped before local save started');
     }
-    const existing = await readAndReconcileTarget(targetPath, { correlationKey, reportId, rev, fileName });
+    const existing = await readAndReconcileTarget(targetPath, { correlationKey, reportId, rev, fileName })
+      .catch((error: unknown) => { throw new SaveRefused(codedSaveError(error)); });
     if (existing !== undefined) return existing;
 
     const report = readReport();
     if (!report) {
-      throw new Error(`report_not_found: Report ${reportId} not found`);
+      throw new SaveRefused(`report_not_found: Report ${reportId} not found`);
     }
     if (report.record.rev !== rev) {
-      throw new Error(`report_revision_changed: Report ${reportId} is at rev ${report.record.rev}, expected rev ${rev}`);
+      throw new SaveRefused(`report_revision_changed: Report ${reportId} is at rev ${report.record.rev}, expected rev ${rev}`);
     }
 
     const rendered = reportMarkdown(report, renderBlock === undefined ? undefined : { renderBlock });
@@ -371,8 +343,8 @@ export async function writeLocalReportAtomic(options: WriteLocalReportAtomicOpti
       ? `# ${heading}\n\n${trailer}\n`
       : `# ${heading}\n\n${body}\n\n${trailer}\n`;
 
-    if (signal.aborted || closed()) {
-      throw new Error('cancelled: Card was cancelled before local save write');
+    if (signal.aborted) {
+      throw new SaveRefused('cancelled: It was stopped before local save write');
     }
 
     const tmpPath = path.join(canonicalDir, `.${fileName}.${randomBytes(8).toString('hex')}.tmp`);
@@ -385,8 +357,8 @@ export async function writeLocalReportAtomic(options: WriteLocalReportAtomicOpti
       fh = undefined;
 
       await hooks?.beforeCommit?.({ cardId, tmpPath, targetPath, correlationKey, signal });
-      if (signal.aborted || closed()) {
-        throw new Error('cancelled: Card was cancelled before local save commit');
+      if (signal.aborted) {
+        throw new SaveRefused('cancelled: It was stopped before local save commit');
       }
 
       let committed = false;
@@ -399,7 +371,7 @@ export async function writeLocalReportAtomic(options: WriteLocalReportAtomicOpti
           // Never overwrite via rename(): reconcile existing artifact via EOF trailer read-back.
           const raced = await readAndReconcileTarget(targetPath, { correlationKey, reportId, rev, fileName });
           if (raced !== undefined) return raced;
-          throw new Error(`correlation_mismatch: Existing file ${fileName} disappeared during reconciliation`);
+          throw new SaveFailed(`correlation_mismatch: Existing file ${fileName} disappeared during reconciliation`);
         }
         if (code !== undefined && FALLBACK_LINK_ERRNOS.has(code)) {
           // Non-overwriting fallback only when link() is unsupported on the filesystem.
@@ -428,7 +400,7 @@ export async function writeLocalReportAtomic(options: WriteLocalReportAtomicOpti
         await unlink(tmpPath).catch(() => {});
         const verified = await readAndReconcileTarget(targetPath, { correlationKey, reportId, rev, fileName });
         if (verified === undefined) {
-          throw new Error(`correlation_mismatch: Committed file ${fileName} could not be verified on read-back`);
+          throw new SaveFailed(`correlation_mismatch: Committed file ${fileName} could not be verified on read-back`);
         }
       }
       return {
@@ -452,143 +424,136 @@ export async function writeLocalReportAtomic(options: WriteLocalReportAtomicOpti
 }
 
 function codedSaveError(error: unknown): string {
-  const raw = error instanceof Error ? error.message : String(error);
-  const codeMatch = /^([a-z_]+):/.exec(raw);
-  const code = codeMatch ? codeMatch[1]! : 'local_save_failed';
-  const sanitized = redactLocalFilesystemPaths(raw, 500);
-  return `${codeMatch ? sanitized : `${code}: ${sanitized}`}`.slice(0, 500);
+  return error instanceof SaveFailed ? error.message : `local_save_failed: ${failureText('The report could not be saved', error)}`;
 }
 
 /**
- * Builds a K8 `ConfirmableExtension` for saving a pinned report revision once to a controlled local output directory.
- * Keeps `productToolsets` strictly read-only; no NSH or Rust edits are needed to register or render it.
+ * What the folder says about a save: the saved file, `absent`, or `unclear` when the folder is not there or holds something
+ * else under this name. It waits for a save that still writes, and it creates nothing.
  */
+async function lookForSave(outputDir: string, botId: string, draft: LocalReportSaveDraft, pathLocks: PathLockTable): Promise<LocalReportSaveResult | 'absent' | 'unclear'> {
+  const { reportId, rev } = draft;
+  const correlationKey = localReportSaveCorrelationKey({ botId, ...draft });
+  const fileName = localReportSaveFilename(reportId, rev, correlationKey);
+  try {
+    const folder = path.resolve(outputDir);
+    if (!(await lstat(folder)).isDirectory()) return 'unclear';
+    const canonicalDir = await realpath(folder);
+    return await withPathLock(pathLocks, `${canonicalDir}\0${fileName}`, async () =>
+      await readAndReconcileTarget(path.join(canonicalDir, fileName), { correlationKey, reportId, rev, fileName }) ?? 'absent');
+  } catch {
+    return 'unclear';
+  }
+}
+
+/** Saves one version of a report into one folder, at most once. */
 export function createLocalReportSaveExtension(options: LocalReportSaveExtensionOptions): ConfirmableExtension {
-  const extensionId = options.extensionId;
+  const { extensionId, outputDir } = options;
   const actionId = options.actionId ?? 'save_local_report';
   if (!logicalId(extensionId) || !logicalId(actionId)) {
     throw new Error('Local report save extensionId and actionId must be valid logical ids');
   }
-  assertNoTraversal(options.outputDir);
+  assertNoTraversal(outputDir);
   const title = sanitizeCardDisplayText(options.title ?? 'Save report locally', 120);
   const targetLabel = sanitizeCardDisplayText(options.targetLabel ?? 'Local exports', 120);
   if (title === undefined || targetLabel === undefined) {
     throw new Error('Local report save title and targetLabel must be sanitized display text without local paths');
   }
   const action = `${extensionId}/${actionId}`;
-  const risk: ExtensionCardRisk = options.risk ?? 'medium';
-  const runDeadlineMs = options.runDeadlineMs ?? LOCAL_REPORT_SAVE_RUN_DEADLINE_MS;
-
-  const branch: ConfirmableSpec = {
-    action,
-    runDeadlineMs,
-    draft: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['reportId', 'rev', 'format'],
-      properties: {
-        reportId: { type: 'string', minLength: 2, maxLength: 32 },
-        rev: { type: 'integer', minimum: 1, maximum: 1_000_000 },
-        format: { type: 'string', enum: [LOCAL_REPORT_SAVE_FORMAT] },
-      },
+  const definition: ActionDefinition = {
+    about: {
+      name: action,
+      description: 'Saves one version of a report as a Markdown file on the computer of the owner.',
+      inputSchema: JSON.stringify({
+        type: 'object',
+        additionalProperties: false,
+        required: ['reportId', 'rev', 'format'],
+        properties: {
+          reportId: { type: 'string', minLength: 2, maxLength: 32 },
+          rev: { type: 'integer', minimum: 1, maximum: 1_000_000 },
+          format: { type: 'string', enum: [LOCAL_REPORT_SAVE_FORMAT] },
+        },
+      }),
     },
+    connector: null,
+    repeatable: false,
+    limitMs: options.runDeadlineMs ?? LOCAL_REPORT_SAVE_RUN_DEADLINE_MS,
   };
 
   return {
     extensionId,
-    branches: [branch],
-    guidance: options.guidance
-      ?? `When the owner should approve saving a verified report revision locally, propose confirmable_action ${action} with { reportId, rev, format: "markdown" }.`,
-    preview: ({ card, botId, store }): ExtensionCardPreview | undefined => {
-      const draft = parseDraft(card.action.draft);
-      if (draft === undefined) return undefined;
-      const correlationKey = localReportSaveCorrelationKey({
-        botId,
-        reportId: draft.reportId,
-        rev: draft.rev,
-        format: draft.format,
-      });
-      const fileName = localReportSaveFilename(draft.reportId, draft.rev, correlationKey);
-      const report = store.report(botId, draft.reportId);
-      const rootNode = report?.spec.elements.find(el => el.id === report.spec.root);
-      const rawTitle = rootNode && rootNode.type === 'report_root' ? rootNode.props.title : undefined;
-      const reportTitle = sanitizeCardDisplayText(rawTitle, 100) ?? draft.reportId;
+    actions: ({ store, changed, askedBy }) => {
+      const pathLocks: PathLockTable = new Map();
+      const botOf = botOfThread(store);
 
-      let resultSummary: string | undefined;
-      if (card.conclusion === 'succeeded') {
-        const parsedResult = parseSaveResult(card.result);
-        if (parsedResult !== undefined) {
-          resultSummary = parsedResult.reconciled
-            ? `Already saved ${parsedResult.reportId} rev ${parsedResult.rev} (${parsedResult.fileName})`
-            : `Saved ${parsedResult.reportId} rev ${parsedResult.rev} (${parsedResult.fileName})`;
+      const look = async (botId: string, draft: LocalReportSaveDraft, absent: string): Promise<Outcome> => {
+        const found = await lookForSave(outputDir, botId, draft, pathLocks);
+        if (found === 'absent') return { kind: 'not_done', why: absent };
+        if (found === 'unclear') return { kind: 'unknown', why: 'the folder does not say if the report was saved' };
+        return { kind: 'done', receipt: JSON.stringify(found) };
+      };
+
+      const run = async (call: Call): Promise<Outcome> => {
+        const asker = await askedBy(call);
+        if (asker === null) return { kind: 'not_done', why: 'card_gone: The card is not there any more' };
+        const draft = JSON.parse(call.input) as LocalReportSaveDraft;
+        try {
+          const saved = await writeLocalReportAtomic({
+            outputDir, botId: asker.bot, ...draft, cardId: call.key, signal: call.signal, pathLocks,
+            readReport: () => store.report(asker.bot, draft.reportId),
+            ...(options.renderBlock === undefined ? {} : { renderBlock: options.renderBlock }),
+            ...(options.hooks === undefined ? {} : { hooks: options.hooks }),
+          });
+          changed();
+          return { kind: 'done', receipt: JSON.stringify(saved) };
+        } catch (error) {
+          return error instanceof SaveRefused ? { kind: 'not_done', why: error.message } : look(asker.bot, draft, codedSaveError(error));
         }
-      }
+      };
 
       return {
-        title,
-        target: fileName,
-        report: { reportId: draft.reportId, rev: draft.rev },
-        fields: [
-          { label: 'Report', value: `${reportTitle} (${draft.reportId}, rev ${draft.rev})` },
-          { label: 'Format', value: draft.format },
-          { label: 'Destination', value: targetLabel },
-          { label: 'File', value: fileName },
-        ],
-        risk,
-        undoability: 'not-undoable',
-        ...(resultSummary === undefined ? {} : { resultSummary }),
-      };
-    },
-    validateDraft: (_action, draft) => {
-      if (parseDraft(draft) === undefined) {
-        return 'card_invalid_draft: Local report save requires { reportId (r<n>), rev (>= 1), format: "markdown" }';
-      }
-      return undefined;
-    },
-    connector: ctx => {
-      const pathLocks: PathLockTable = new Map();
-      return (card, signal) => {
-        if (card.action !== action) return false;
-        const run = async (): Promise<{ result: Json } | { error: string }> => {
-          if (ctx.closed() || signal.aborted) {
-            return { error: 'cancelled: Card was cancelled before local save started' };
-          }
-          const owner = ctx.port.owner(card.id);
-          if (!owner) {
-            return { error: 'bot_archived: Cannot save report for an archived or unknown Bot' };
-          }
-          const draft = parseDraft(card.draft);
-          if (!draft) {
-            return { error: 'card_invalid_draft: Local report save draft is invalid' };
-          }
-          const saved = await writeLocalReportAtomic({
-            outputDir: options.outputDir,
-            botId: owner.botId,
-            reportId: draft.reportId,
-            rev: draft.rev,
-            format: draft.format,
-            cardId: card.id,
-            readReport: () => ctx.store.report(owner.botId, draft.reportId),
-            ...(options.renderBlock === undefined ? {} : { renderBlock: options.renderBlock }),
-            signal,
-            closed: ctx.closed,
-            ...(options.hooks === undefined ? {} : { hooks: options.hooks }),
-            pathLocks,
-          });
-          return { result: saved as unknown as Json };
-        };
-        void run()
-          .catch((error: unknown): { error: string } => ({ error: codedSaveError(error) }))
-          .then(async outcome => {
-            if (ctx.closed() || signal.aborted) return;
-            await ctx.port.settle(card.id, outcome);
-            ctx.changed();
-          })
-          .catch((error: unknown) => {
-            console.error(`Local report save card ${card.id} could not settle:`, error);
-          });
-        return true;
+        actions: [{
+          definition,
+          check: input => REPORT_ID_PATTERN.test((JSON.parse(input) as LocalReportSaveDraft).reportId)
+            ? null
+            : 'This is no id of a report. It is an r with a number, for example r1.',
+          run,
+          find: async call => {
+            const asker = await askedBy(call);
+            return asker === null
+              ? { kind: 'unknown', why: 'nobody knows which Bot asked' }
+              : look(asker.bot, JSON.parse(call.input) as LocalReportSaveDraft, 'local_save_failed: The report was not saved');
+          },
+        }],
+        offer: () => ({ names: [action], draftChoices: {} }),
+        face: ({ about, proposal }, end) => {
+          const botId = botOf(about.thread);
+          if (proposal.kind !== 'action' || proposal.action.name !== action || botId === null) return null;
+          const { reportId, rev, format } = JSON.parse(proposal.draft) as LocalReportSaveDraft;
+          const fileName = localReportSaveFilename(reportId, rev, localReportSaveCorrelationKey({ botId, reportId, rev, format }));
+          const spec = store.report(botId, reportId)?.spec;
+          const root = spec?.elements.find(element => element.id === spec.root);
+          const reportTitle = sanitizeCardDisplayText(root?.type === 'report_root' ? root.props.title : undefined, 100) ?? reportId;
+          const receipt = end === null ? null : receiptOf(end);
+          const subject: ExtensionCardSubject = {
+            kind: 'extension', extensionId, action, title, target: fileName, report: { reportId, rev },
+            fields: [
+              { label: 'Report', value: `${reportTitle} (${reportId}, rev ${rev})` },
+              { label: 'Format', value: format },
+              { label: 'Destination', value: targetLabel },
+              { label: 'File', value: fileName },
+            ],
+            risk: options.risk ?? 'medium',
+            ...(receipt === null ? {} : { resultSummary: summaryOf(JSON.parse(receipt) as LocalReportSaveResult) }),
+          };
+          return { subject, undoability: 'not-undoable' };
+        },
+        guidance: options.guidance
+          ?? `When the owner should approve saving a verified report revision locally, propose confirmable_action ${action} with { reportId, rev, format: "markdown" }.`,
       };
     },
   };
 }
+
+const summaryOf = ({ reconciled, reportId, rev, fileName }: LocalReportSaveResult): string =>
+  `${reconciled ? 'Already saved' : 'Saved'} ${reportId} rev ${rev} (${fileName})`;

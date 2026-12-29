@@ -8,7 +8,7 @@
  *    plugin SQLite transaction. Worker is NOT acked yet.
  * 2. Deliver every uncommitted group (`disposition = 'pending' AND turn_committed = 0`)
  *    through the injected narrow `WatchHostTurnPort.startBotTurn(...)` using the
- *    persisted `(turn_key, turn_request)` with `authority: 'bot'`.
+ *    persisted `(turn_key, turn_request)` with `authority: 'outside'`.
  * 3. Mark `disposition = 'turn', turn_id, turn_committed = 1` in plugin SQLite.
  * 4. Only now resolve `ingestPage(...)`, allowing `WatchInboxReader` to send
  *    `POST /v1/inbox/ack { through }`.
@@ -24,15 +24,15 @@ import type { WatchPluginStore } from './store.js';
 /** Narrow Host port injected into the watch plugin (zero coupling to `@byok-sdk/bot-collaboration`). */
 export interface WatchHostTurnPort {
   /**
-   * Starts an independent durable turn on the Bot's `main` thread with `authority: 'bot'` (bypassing input coalescing,
-   * e.g. `BotCollaboration.input(key, request, { threadId: mainThreadId(botId), authority: 'bot', coalesce: false })`).
+   * Starts a durable turn of its own on the Bot's `main` thread, never joined with other input. What a watch saw comes
+   * from outside, so the turn has the authority `outside`: it can tell the owner and ask, and nothing else.
    * Must be idempotent on `(botId, key)` for identical `request` text and return the same `turnId` on replay.
    */
   startBotTurn(input: {
     readonly botId: string;
     readonly key: string;
     readonly request: string;
-    readonly authority: 'bot';
+    readonly authority: 'outside';
   }): Promise<string>;
   /** Whether `botId` is active (exists, not archived, not suspended). */
   isBotActive(botId: string): boolean;
@@ -133,7 +133,7 @@ export function createWatchHitController(options: WatchHitControllerOptions): Wa
           botId: group.botId,
           key: group.turnKey,
           request: group.turnRequest,
-          authority: 'bot',
+          authority: 'outside',
         });
       } catch (error) {
         const terminal = host.classifyPermanentRefusal?.(error);

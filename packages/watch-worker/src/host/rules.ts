@@ -5,8 +5,8 @@
  * carries zero watch state, rules, or types, and the Worker root entry never
  * pulls in Host/Node code.
  *
- * Hits are delivered to the Bot's `main` thread with `authority: 'bot'`, which
- * decides whether to reply, ask the owner, or open an analysis thread (D7).
+ * Hits are delivered to the Bot's `main` thread with `authority: 'outside'`: the
+ * Bot can tell the owner and ask, and work starts only after the owner's answer (D7).
  */
 import { createHash } from 'node:crypto';
 import {
@@ -98,6 +98,10 @@ export interface WatchHit extends Omit<WatchInboxHit, 'previous'> {
   readonly createdAt: number;
 }
 
+/**
+ * - `applied`: the write of the card is in `watch_settings`. It is set in the same transaction.
+ * - `cancelled`: the connection went away while nobody knew whether the write had arrived. Nobody can find out any more.
+ */
 export type WatchCheckStatus = 'checking' | 'ready' | 'failed' | 'applied' | 'cancelled';
 
 /** Dry-run proposal or confirmation-card write payload stored in `watch_checks`. */
@@ -158,7 +162,7 @@ export interface WatchContext extends WatchFacts {
   readonly hostBranches: readonly string[];
 }
 
-/** Confirmable action branch spec compatible with `@byok-sdk/bot-collaboration`'s `ConfirmableSpec`. */
+/** One action that a Bot can propose: the form of its draft, and how long it may run. */
 export interface WatchConfirmableSpec {
   readonly action: WatchAction;
   readonly draft: WatchResultSchema;
@@ -192,8 +196,10 @@ export class WatchError extends Error {
 
 /** Code a Topology H Host refuses with (ADR-059 D6). */
 export const WATCH_TOPOLOGY_UNSUPPORTED = 'watch_topology_unsupported';
-/** ADR-058 D4: run deadline of every `watch_*` branch, one Worker admin write through custody. */
+/** ADR-058 D4: how long a `watch_*` action may run: one Worker admin write through custody. */
 export const WATCH_RUN_DEADLINE_MS = 60_000;
+/** A new configuration may need a dry run before the write. */
+const WATCH_CONFIG_RUN_DEADLINE_MS = 90_000;
 
 /** A Host-made watch id: 64 hex characters, inside the contract's id bound. */
 export function newWatchId(seed: string): string {
@@ -226,11 +232,14 @@ const samePushTarget = (a: Pick<WatchConfig, 'source'>, b: Pick<WatchConfig, 'so
   && Object.entries(a.source.params).every(([name, value]) => b.source.params[name] === value);
 
 /**
- * Confirmable branches offered by the watch plugin while connected (ADR-059 D9).
- * `watchIds` are the non-removed watch ids to enumerate on update/pause/resume/remove.
+ * The actions of the watch plugin (ADR-059 D9). `watchIds` are the ids that update, pause, resume and remove can name;
+ * with none there is only `watch_create`.
  */
 export function watchBranches(catalog: WatchCatalog, watchIds: readonly string[]): WatchConfirmableSpec[] {
-  return watchDraftSchemas(catalog, watchIds).map(branch => ({ ...branch, runDeadlineMs: WATCH_RUN_DEADLINE_MS }));
+  return watchDraftSchemas(catalog, watchIds).map(branch => ({
+    ...branch,
+    runDeadlineMs: branch.action === 'watch_create' || branch.action === 'watch_update' ? WATCH_CONFIG_RUN_DEADLINE_MS : WATCH_RUN_DEADLINE_MS,
+  }));
 }
 
 /** Usage estimate of the whole Worker with `config` as the version of `watchId` (ADR-059 D10). */
@@ -371,7 +380,7 @@ export function watchRequest(
     'Hits, oldest first:',
     ...lines,
     `Data as of ${watchTime(last.asOf, tz)}. State this data time in your reply.`,
-    'Decide whether to reply, ask the owner with ask_user, or open an analysis thread with open_thread.',
+    'Tell the owner what happened, or ask what to do. More work starts only after an answer of the owner.',
   ].join('\n');
 }
 
@@ -431,29 +440,25 @@ export function watchContextPack(watches: readonly Watch[], botId: string, conte
   };
 }
 
-const WATCH_GUIDANCE: Readonly<Record<'any' | 'connected' | 'other', readonly string[]>> = {
-  any: [
+/**
+ * When a Bot should propose a watch, for the instructions of every Bot. The text never changes, so it says nothing about
+ * the connection of now. `listTool` is the tool with which the Bot reads {@link watchContextPack}.
+ */
+export function watchPromptGuidance(listTool: string): string {
+  return [
     'Watches: when the owner wants to hear when a number reaches a condition, prefer a watch to a scheduled routine.',
     "A watch runs on the owner's own Cloudflare Worker, also while this computer is off, and costs no model tokens until it hits.",
     'Never ask for, accept or repeat a Cloudflare token or an API key. If one is pasted, do not use it and point to Settings.',
-  ],
-  connected: [
-    'Propose watch_create, watch_update, watch_pause, watch_resume or watch_remove. Use only the configured data sources and their params.',
+    `The tool ${listTool} tells the connection, the data sources with their params, and your watches with their ids. Where you do not have this tool, open a thread that looks it up.`,
+    'With connection connected, propose watch_create, watch_update, watch_pause, watch_resume or watch_remove. Use only the configured data sources and their params.',
     'Pull sources (do_alarm_pull) take every (never below cadence; daily uses release) and window; push sources (signed_vendor_push) omit both.',
     'Use sustain 2 or more for noisy pull prices (1 when one reading or push alert suffices), and always a cooldown.',
     'Ask one question when the level, the instrument or the scope is unclear. Never guess a level.',
     'A source secret that is not in_worker blocks the watch: ask the owner to add it in Settings when missing, or propose cloudflare_put_secret when in_custody.',
     "Usage figures are estimates from Cloudflare's published free tier, not measurements. Do not suggest a paid plan unless the owner asks.",
-  ],
-  other: [
     'With connection none, say in one sentence what connecting gives and point the owner to the Cloudflare card in Settings.',
     'If the owner does not connect, offer a scheduled routine instead, and say that each run is a model call that costs tokens.',
     'With connection upgrade_needed, watches cannot change until the owner upgrades the Worker in Settings.',
     'With connection unsupported, this Host cannot run watches: offer a scheduled routine.',
-  ],
-};
-
-/** Prompt guidance lines a Host appends to Bot instructions when the watch plugin is composed (ADR-059 D9). */
-export function watchPromptGuidance(connection: WatchConnection): string {
-  return [...WATCH_GUIDANCE.any, ...(connection === 'connected' ? WATCH_GUIDANCE.connected : WATCH_GUIDANCE.other)].join('\n');
+  ].join('\n');
 }

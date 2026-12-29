@@ -1,6 +1,6 @@
 # Forking the desktop Bot app
 
-This app is a template for a SaaS team's own desktop client. It has a native NSH Mixed shell, a supervised Host child, and K8 Bots on the device. This guide covers five things: what to copy, what to rebrand, where your SaaS takes over the roster and history, how to follow SDK upgrades, and how to ship updates. [README.md](README.md) describes the architecture, and #1499 records the design.
+This app is a template for a SaaS team's own desktop client. It has a native NSH Mixed shell, a supervised Host child, and Bots on the device. This guide covers five things: what to copy, what to rebrand, where your SaaS takes over the roster and history, how to follow SDK upgrades, and how to ship updates. [README.md](README.md) describes the architecture, and #1499 records the design.
 
 ## 1. Copy
 
@@ -10,7 +10,7 @@ Then replace the workspace dependencies:
 
 | In this repository | In your fork |
 | --- | --- |
-| All `@byok-sdk/*` dependencies marked `workspace:*` in [package.json](package.json) | The npm packages at the version of the tag you copied. The SDK packages are released together under one version, K8 (`@byok-sdk/bot-collaboration`) included, so pin all of them to exactly that version. |
+| All `@byok-sdk/*` dependencies marked `workspace:*` in [package.json](package.json) | The npm packages at the version of the tag you copied. The SDK packages are released together under one version, `@byok-sdk/bot-collaboration` included, so pin all of them to exactly that version. |
 
 For an **offline full desktop fork** installed from local `.tgz` release tarballs instead of npm:
 
@@ -18,45 +18,10 @@ For an **offline full desktop fork** installed from local `.tgz` release tarball
 - Use `bun install` rather than `npm install` when `overrides` points at local `file:./packages/*.tgz` archives (`npm install` can stall resolving transitive local tarball overrides).
 - Ensure `byok-sdk-platform-<version>.tgz` is a **release-complete** tarball containing `dist/native/agent-memory-fs/*` (published npm tarballs and `bun run build:release` include these helpers; a plain monorepo `bun run build && bun pm pack` omits them, which makes `bun run build:host` fail on missing native helper assets).
 
-Upgrade K8 with the other SDK packages. The app imports K8 through its public entries only.
+Upgrade `@byok-sdk/bot-collaboration` with the other SDK packages. The app imports it through two public entries only:
 
-- `@byok-sdk/bot-collaboration`: `teamSnapshot` and `TeamModeError`, `botLedgerOptions`, and the message types (`BotCollaboration` comes from `./node`).
-- `./host-kit`: Host adapter types and `historyRowFromTurn`, `RetentionRefused`.
-- `./testing/host`: tests only. The synthetic `ResultStubAdapter`. Import `InMemoryDeviceCredentialBackend` from `@byok-sdk/platform/testing` and inject it as `deviceCredentials` into the daemon. A test using `openLTestHost` must also pass `deviceCredentials: new InMemoryDeviceCredentialBackend()`; that fixture supplies no default.
-- `./rules`: the app does not import it.
-
-Import only from these entries: a deep import into the package's files is not part of its contract.
-
-Keep the Host turn helper, portable headless routine helper, and recorded market responses in `src/test/` (`src/test/host-turn.test-support.ts`, `src/test/routine-headless.test-support.ts`, `src/test/result-runtime.test-support.ts`, `src/test/mcp-gateway.test-support.ts`, and `src/test/market-data/`). The Notion disconnect tests (`src/host/notion/disconnect.test.ts`) also run locally. Only the SDK checkout runs `scripts/testing/desktop/notion.test.ts`, which exercises the real OAuth client with private fixtures. For a standalone fork, copy the SDK root `tsconfig.json` as `tsconfig.base.json` and `scripts/vitest/tmp-root.mjs` from the matching tag, update `extends` and `globalSetup` to those local paths, and remove `../../scripts/testing/desktop/notion.test.ts` from `tsconfig.json` and `vitest.config.ts`. Keep private SDK paths out of production imports.
-
-`scripts/ci/*` and `.github/workflows/ci.yml` are this repository's gates. Take the `desktop` job of `ci.yml` as the model for your own pipeline, because the package smoke there is the only check that runs the packaged Host on all three platforms.
-
-## 2. Rebrand
-
-| Where | What | Rule |
-| --- | --- | --- |
-| `brand.config.ts` `productName` | Window title, OS application name, tray tooltip | Free to change. |
-| `brand.config.ts` `productId` | The SDK product id. It names the local stores (`resolveHostLayout`), the OS credential entries and the Linux executable. | The Host and Rust shell both read this value. It may differ from the final segment of the bundle id. Choose it once. A changed id is a new product with empty stores: no migration reads the old ones. |
-| `brand.config.ts` `externalOrigins` | The https origins a link may open in the system browser | Everything else stays refused. |
-| `brand.config.ts` `releasePageUrl` | The https page where users download a new version by hand: Settings › Updates links it for an update the app cannot install, and the startup screen while the app cannot start | A link only when its origin is in `externalOrigins`. Without one, Settings › Updates says to get the installer where the app came from, and the startup screen shows nothing. |
-| `brand.config.ts` `instruction`, `roles` | The base instruction of every Turn, and the "New by role" presets | Free to change. |
-| `brand.config.ts` `firstRun` | Which role presets first run seeds: `{ bots: 'first' }` (default), `'all'`, or a list of preset ids in brand order | Every listed id must name a role preset (an unknown id throws at startup). Resume after restart is out of scope: once one Bot is saved, the roster is not empty and first run does not show again; create any remaining presets from "New by role". |
-| `brand.config.ts` `models` | Agent picker order and labels, keyed by runtime adapter id. The first composed one is the default execution. It does not decide which runtimes exist: the Host's composed adapters do, and unlisted ones follow under their adapter id. | A Bot stores the catalog id (the adapter id, or `pi:<profile_ref>` for a keys profile), so reordering or relabelling is safe. A label for a runtime the Host did not compose is unused. |
-| `nsh-app/brand/ui.ts` `fonts` + `nsh-app/brand/assets/fonts/` | Brand-owned font files (`sans`, `serif: ... \| null`) | Importing a font file registers it before the first frame; unimported files stay out of the bundle. Set `serif: null` and drop serif imports for a sans-only app. Family names stay in `nsh-app/nsh.json` (`theme.cssVars.theme["font-sans"]`, `tailwind.fontFamily.serif`, `ui-hans`, `ui-hant`; the two `ui-*` lists start with the sans family, so change them with `font-sans`). |
-| `nsh-app/brand/ui.ts` `mark` + `nsh-app/brand/assets/` | Optional `{ light, dark? }` brand mark drawn with `productName` at the start of the sidebar's top row | Leave `undefined` to keep the default row. Dark appearance uses `dark`, or `light` when `dark` is omitted. |
-| `nsh-app/brand/ui.ts` `avatars` + `nsh-app/brand/assets/` | Optional `Readonly<Record<string, ImageAsset>>` Bot avatars keyed by role preset id from `brand.config.ts` | Leave `undefined` to keep initials on every Bot surface. Every key must name a role preset id (an unknown key throws at startup). Bots created from a preset persist `preset` across rename and restart; Bots without one (or without a brand avatar for their preset) fall back to initials. |
-| `nsh-app/brand/ui.ts` `pages` | Optional fork pages `{ id, label, icon, render }`: sidebar rows under All, each opening its page in the centre column under its title ([ADR-0091](../../docs/adr/ADR-0091-fork-pages-and-prepared-conversations.md) D2) | `id` is lowercase letters, digits and `-`, unique; `label` is a key in `nsh-app/brand/locales`. A page reads and changes product data with `callProduct` and gets a message ready for a Bot with `prepareConversation` (`nsh-app/src/store/product.ts`). Leave `undefined` for no pages. |
-| `nsh-app/brand/locales/{en,zh-Hans,zh-Hant}.json` | Brand wording overlay merged over `nsh-app/locales/` at startup | Brand values win. Override `language.name` to rename a locale in the language picker (e.g. `繁體中文（香港）`). Brand-only keys must exist in `en.json` and keep matching interpolation arguments and `.one`/`.other` pairs (`i18n.test.ts` checks them). |
-| `nsh-app/assets/brand/app-icon.png` (`nsh-app/nsh.json` `icon`) | The app icon in the Dock, Finder, the Windows taskbar and the Linux launcher | One square 1024 × 1024 px PNG; packaging refuses another size. Replace the file, or point `icon` at your own. |
-| `nsh-app/assets/tray/` | Tray icons: `trayTemplate.svg` on macOS (a template image, drawn in the menu bar's text color), `tray.png` elsewhere | Separate from the app icon. Keep the file names, or change the imports in `nsh-app/src/desktop.ts`. |
-| `nsh-app/nsh.json` `name`, `id`, `version`, `theme.cssVars`, `tailwind.fontFamily` | The packaged app name, its reverse-DNS id, its version, semantic theme tokens (`primary`, `link`, `progress`, …), and font families (`serif`, `ui-hans`, `ui-hant`) | Set your own `id` before the first release. It is the macOS bundle id and the Windows app id, which installed updates must keep; the updater reads it from this file when it is built and refuses a manifest for another id. Override `link` (gated at 4.5:1 on `background`/`card`/`popover`) and `progress` separately when `primary` is a light accent. |
-
-The UI reads only semantic theme tokens from `theme.cssVars` in `nsh-app/nsh.json`, verified in light and dark by `nsh-app/src/ui/theme.test.tsx`. `nsh-app/DESIGN.md` describes the design.
-
-The shared controls and icons come from [NSH Design](https://github.com/aimpact-inc/nsh-design).
-Import through `nsh-app/src/ui/index.ts` so all screens use your brand typography and control defaults.
-To adopt a new shared release, pin its reviewed revision in `nsh-app/nsh.json`, run `nsh check` and `nsh test`
-from `nsh-app/`, and commit the resulting `nsh.lock` with the manifest.
+- `@byok-sdk/bot-collaboration/next`: `Turns`, `Routines`, `Dreaming`, `Views` and `Ear`, which run the Bots over the Host.
+- `@byok-sdk/bot-collaboration/next/rules`: the types of threads, turns, cards and rules, and the pure functions over them.
 
 ### Product extensions and packaged assets
 
@@ -68,9 +33,17 @@ Beyond `productToolsets`, `snapshotSources`, and `mcpToolRules`, a desktop fork 
 
 - **Pure-data SDK declarations (`readOperations`, `reportDeclarations`, `confirmableActions`)**: declared on `@byok-sdk/device`'s `HostCompositionExtensions` and validated fail-closed at startup (`validateDesktopHostExtensions` / `validateHostCompositionExtensions`) without carrying accounts, credentials, executors, or approvals.
 - **`reportExtensions`**: replace or extend the report block registry, outlet, custom domain `genui` catalogs/adapters (`ReportExtensions.genui`), and Markdown block formatting (`ReportExtensions.renderBlockMarkdown`). Non-finance extensions can target the built-in Host-bound `aimpact-inc/byok/data/v1` `DataTable` catalog without loading optional `fin-ui` assembly modules (`src/host/genui/finance-assembly.ts` / `nsh-app/src/features/conversation/genui/finance-assembly.tsx`). Optional dev-ui cards (`CodeSample`, `MetricCards`, `StructuredDetails`) register the same way via `withDevAssembly` in `extensions/host.ts` and `registerDevUiPlugin()` in `nsh-app/App.tsx`; no built-in tool creates a dev-ui card yet. Drop both calls to omit dev-ui completely. Until dev-ui 0.8.0 is on crates.io, `nsh-app/nsh.json` and `nsh-app/nsh.lock` pin the commit in `src/host/genui/dev-ui.catalog.pin.json`.
-- **`confirmableExtensions`**: register custom K8 `confirmable_action` extensions (`extensionId`, namespaced `${extensionId}/${actionId}` `branches` with closed object draft schemas, mandatory structured sanitized `preview`, optional `validateDraft` / `checkBeforeConfirm` / `guidance` / scoped `draftChoices`, and an action-isolated `connector(ctx)` — or reuse `createLocalReportSaveExtension` from `src/host/connectors/local-report-save.ts` for atomic single-file local report saves with EOF correlation-trailer reconciliation). Actions cannot claim reserved prefixes (`byok`, `host`, `system`, `watch`, `k8`, `rule`, `bot`, `remote`) or built-in Host/K8 actions (`create_bot`, `remote_setup`, `propose_rule`, `cloudflare_put_secret`, `watch_*`), render generically as structured `ExtensionCardSubject` cards without editing NSH or Rust, require desktop-owner per-decision approval (never auto-confirmed by standing rules in 0.54; remote phone and Web relay calls are rejected with `remote_method_forbidden`), and project unknown/unregistered actions as non-confirmable `{ kind: 'unknown', action }` with zero raw `draft`.
+- **`confirmableExtensions`**: actions that a Bot can propose and the owner confirms on a card. An extension is `{ extensionId, actions }` (`ConfirmableExtension` in `src/host/bots/contract.ts`). `actions(deps)` gives an `ActionGroup`:
+  - `actions`: each one is an `Action` of `@byok-sdk/host/extensions`. Its name is `<extensionId>/<action>`, and its input schema is closed and bounded (`additionalProperties: false`, `maxLength`, `maxItems`). `repeatable` is always `false`: the owner confirms every one, and no rule does it for him.
+  - `run` is called at most once for a card. It gives `done` with a receipt, or `not_done` with a reason when nothing happened and nothing can happen later. Look at `call.signal` directly before the step that cannot be taken back. Make every id from `call.id`, never from a random number.
+  - `find` is called when nobody knows how `run` ended, for example after a crash. It looks at what `run` left and changes nothing. Without proof it answers `unknown`, because after `not_done` a Bot can propose the action again.
+  - `offer(bot)`: what this Bot can propose now, and the values that its drafts can have. An action that needs a login is not in it without one.
+  - `face(card, end)`: the title, the target and the fields of the card. Every value of the draft has to stand in it, and no local path. Otherwise the card shows as an unknown action, and the owner cannot confirm it.
+  - `guidance`: when a Bot should propose the actions.
+
+  The texts of `not_done` and the receipt reach the owner and the model, so they hold no secret. `createLocalReportSaveExtension` in `src/host/connectors/local-report-save.ts` is a complete example: it saves one version of a report as one file and finds it again by a mark in its last line. An `extensionId` cannot begin with `byok`, `host`, `system`, `watch`, `k8`, `rule`, `bot` or `remote`. The window shows every extension in the same way, so no NSH or Rust code changes. Only the desktop window confirms such a card, never a phone or the Web relay.
 - **`productMethods`**: Host methods your `brand/ui.ts` `pages` call through `product.call` ([ADR-0091](../../docs/adr/ADR-0091-fork-pages-and-prepared-conversations.md) D2): `[{ extensionId, methods: { name: { handler(params, context), remote? } } }]`. `extensionId` follows the `confirmableExtensions` rules; method names are `[a-z][A-Za-z0-9]*`. A handler validates its own `params`, answers JSON, keeps credentials in the Host, and gets `context.caller` (`desktop` or `web`), `context.signal` and `context.prepareConversation(input)` (`thread.prepare`: brings the window forward on a Bot's thread with a message in its composer, or sends it with `send: true`). Only methods declared `remote: true` answer the Web relay (for example the product site's "Run on computer"); phones never reach `product.call`.
-- **Headless testing (`composeHost`)**: pass `adapters` and `now` directly on `HostCompositionOptions` (plus `effectsToolsFetch: offlineFetch` from `src/host/effects/fake-tools.ts` for offline runs) in standalone fork tests instead of spying on `createRuntimeAdapters` (which throws `TypeError: Cannot redefine property` on native ESM `.tgz` modules). `now` is threaded through both `HostStore.open` and K8 `Conversation.open`. Use `createHeadlessClock` and `createRoutineHeadlessHelper` from `src/test/routine-headless.test-support.ts` to drive real K8 `routine.create` / `routine.runNow` / `routine.update` scheduling without fixed sleeps; initialize `createHeadlessClock()` at `initialMs >= Date.now()` so the embedded server wake clock does not auto-fire scheduled wakes prematurely. When driving headless `render_widget(data_table)` against `DesktopResultRuntime`, emit matching `tool_use` / `tool_result` session events so the Host's task observation store records the `snapshotRef`. Changing an extension's `approveTools` list or runtime evidence (`source` / `toolVersion`) rotates `bindingDigest` and marks existing routine grants `stale` until re-approved, whereas compatible data/column additions preserve `effective: true`.
+- **Headless testing (`composeHost`)**: pass `adapters` and `now` directly on `HostCompositionOptions` (plus `effectsToolsFetch: offlineFetch` from `src/host/effects/fake-tools.ts` for offline runs) in standalone fork tests instead of spying on `createRuntimeAdapters` (which throws `TypeError: Cannot redefine property` on native ESM `.tgz` modules). Both `HostStore.open` and the Bots take their time from `now`. Use `createHeadlessClock` and `createRoutineHeadlessHelper` from `src/test/routine-headless.test-support.ts` to drive real `routine.create` / `routine.runNow` / `routine.update` scheduling without fixed sleeps; initialize `createHeadlessClock()` at `initialMs >= Date.now()` so the embedded server wake clock does not auto-fire scheduled wakes prematurely. When driving headless `render_widget(data_table)` against `DesktopResultRuntime`, emit matching `tool_use` / `tool_result` session events so the Host's task observation store records the `snapshotRef`. Changing an extension's `approveTools` list or runtime evidence (`source` / `toolVersion`) rotates `bindingDigest` and marks existing routine grants `stale` until re-approved, whereas compatible data/column additions preserve `effective: true`.
 
 A product that supplies spreadsheet tools can set `excludedCatalogSkills: ['xlsx']` in `brand.config.ts`. This removes the skill from the catalog and its install commands. It leaves previously installed skills, user imports and tool approvals alone.
 
@@ -99,23 +72,20 @@ Give the test build its own local data profile with `BYOK_PROFILE=<name>`. Start
 
 ## 3. Your SaaS as the roster and history authority
 
-K8 runs in `team: 'external'` mode with an external history. In this app, the authority for both is the local Host store (`src/host/store/store.ts`, SQLite under `<hostStorageRoot>/host/`). `src/host/k8/conversation.ts` is the only code that talks to both sides.
+Two SQLite files under `<hostStorageRoot>/host/` hold everything:
 
-The seam is synchronous today. `HostStore` runs on `node:sqlite` `DatabaseSync`, and `Conversation` calls every store method without `await`: `recordInput` and `bindInput`, `recordClear` inside the synchronous `clear()`, `saveBot` with its `admit` check running inside the store transaction, `roster`, `raiseRevision`, `history`, `retainableRoots` and `markRetained`. A Promise-returning replacement would typecheck, and its rejections would go unhandled, which breaks store-first and fail-closed. So a remote authority changes `Conversation` too:
+- `store.sqlite` (`src/host/store/store.ts`) has what the owner sets and makes: the Bots with their role, model, tools and skills, and the reports, widgets, pages, channels and files.
+- The file of the Host has the threads, turns, answers, questions, cards, rules and routines, as rows of `@byok-sdk/bot-collaboration`. The app reads them through `Views` and changes them through `BotsHost.command` (`src/host/bots/contract.ts`).
 
-- Every store call is awaited, and `clear()` becomes async, along with `ConversationService.clear` behind `thread.clear`.
-- `saveBot`'s `admit` check (K8's `teamSnapshot` and the catalog check) runs on the candidate roster before the authority commits it, because the commit is no longer a local transaction that the check can abort.
-- The keyed-command semantics below move into your API: the same action id returns the first result, other arguments conflict.
+To make your SaaS the authority for the Bots, replace the calls behind `Roster` (`src/host/bots/roster.ts`). It is the one way to change a Bot, and it keeps these rules:
 
-The invariants `Conversation` relies on:
+- **Your roster first, then the Host.** A change is written to the roster, and then the Host hears of it. `repair()` runs at every start and does the second part again after a crash.
+- **A start names what it was based on.** The Host keeps a digest of each Bot (`desktop.stamp` in `src/host/bots/rows.ts`), and a turn does not start when the Bot has changed since its place was chosen. So call `Roster.changed` after every change that a start depends on.
+- **A new Bot only suggests work** until its mode is set, also when the app closes in between.
 
-- **Store first, then K8.** Every user command is written to the authority before K8 sees it, keyed by the UI's action id. A retry with the same id returns the first result, and the same id with other arguments is a conflict (`StoreConflictError`). At the next open, `unboundInputs()` and K8 `inputRoot` finish a send that the authority holds but K8 may not.
-- **Roster revision.** `roster()` returns the Bots with a revision that only grows. On K8 `stale_team`, `raiseRevision(above)` moves the authority above K8's revision, and the roster is sent again. A candidate roster passes K8's own snapshot check (`teamSnapshot`) before the authority commits it.
-- **History.** `history(botId, turnId)` returns the Bot's ended Turns after its clear epoch, each with the reply the user saw. `recordClear` writes only an epoch marker and deletes nothing.
-- **Reply visibility (R1).** `Conversation` hands `recordTurn` a reply only after the Turn's intent concluded `succeeded` with that reply's task id, and after the body read back through `tasks.agentMessage` matches its `contentHash`. See ["Reply visibility"](../../packages/bot-collaboration/README.md#reply-visibility) in K8's README. Your API must not show a reply from any earlier point.
-- **Retention.** `retainableRoots()` lists the roots whose Turns all ended in the authority; only those are offered to K8 `retain`, and `markRetained(root)` records it.
+`HostStore` is synchronous (`DatabaseSync` of `node:sqlite`). A remote roster needs a local copy that your sync writes, because the start of a turn and every look at the board read it without waiting. When the sync fails, show the error and keep the last copy. Do not let a user edit that copy as if it were the roster.
 
-When the authority cannot be reached, the command fails and the UI shows the error. Do not keep a local copy as a second authority. K8's README sections "External team authority" and "External history authority" ([`packages/bot-collaboration/README.md`](../../packages/bot-collaboration/README.md)) define the K8 side of this contract.
+To show the history in your SaaS, listen to `TurnLog.onEnded` (`src/host/bots/contract.ts`). It tells each turn once it has ended, with the answer that the owner sees. It can tell a turn again after a restart, so write by the id of the turn. Do not show an answer from any earlier point.
 
 ### Optional product tools
 
@@ -228,7 +198,7 @@ Each SDK release has a Host upgrade guide in `docs/releases/host-upgrade-<versio
 
 1. Bump every `@byok-sdk/*` dependency to the same exact version, `@byok-sdk/bot-collaboration` included.
 2. For each section of the guide, decide whether it touches this app. Sections that always touch it: store compatibility (the Host prechecks `inspectDaemonStores`, `inspectSqliteStore` and `inspectProviderProfileStore` at start and migrates a keys store only on `migration-required`), Pi and packaging (`resolveSdkHosting`, the SEA helper re-entry), runtime environment policy, and anything under "Bot collaboration". Record your decision for each section in your upgrade PR.
-3. Re-check reply visibility against K8's README if the guide changes K8 or `tasks.agentMessage`.
+3. If the guide changes `@byok-sdk/bot-collaboration`, check `src/host/bots/` and your own `confirmableExtensions` against it.
 4. If you change the bridge, raise `BRIDGE_VERSION` in `src/bridge/protocol.ts`. A shell and a Host of different versions refuse each other on purpose.
 5. Run the app's typecheck and tests, then the package smoke on macOS, Windows and Linux before you release.
 

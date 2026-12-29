@@ -1,49 +1,50 @@
-import type { CardStart } from '@byok-sdk/bot-collaboration';
-import {
-  type Autonomy,
-  type ConfirmableSpec,
-  DRAFT_CHOICE_VALUES_MAX,
-  type DraftChoices,
-} from '@byok-sdk/bot-collaboration/host-kit';
+/** Saving a Bot, for the editor and for the card on which a Bot proposes a new one. */
+import { type BotId, botId, DRAFT_CHOICE_VALUES_MAX, type DraftChoices } from '@byok-sdk/bot-collaboration/next';
+import { type Card, type Mode, UnfitError } from '@byok-sdk/bot-collaboration/next/rules';
+import type { ActionDefinition, Call, Outcome } from '@byok-sdk/host/extensions';
 import { RequiredSkillsSchema } from '@byok-sdk/wire';
-import type { Json } from '@byok-sdk/host';
 import type { BotResourceModelRefusal, BotSkillRefusal, BotToolsetRefusal } from '../../bridge/domains/bot.ts';
 import { BridgeError } from '../../bridge/protocol.ts';
-import type { CardPort, Conversation } from '../k8/conversation.ts';
+import type { ActionGroupFactory, CardFace, Roster } from '../bots/contract.ts';
 import type { McpToolsetsController } from '../settings/domain.ts';
 import type { CheckBotSkills, SkillsController } from '../settings/skills-controller.ts';
 import { StoreConflictError, USER_BOT_TOOLSETS_MAX, UserBotToolsetsSchema, type HostStore, type NewBotDefaults } from '../store/store.ts';
 import type { BotProfile } from '../store/types.ts';
+import { failureText } from './cards.ts';
+import type { CardLabelledId } from './card-types.ts';
 import type { ModelChoice } from './catalog.ts';
-import { CREATE_BOT_ACTION } from './create-bot-guidance.ts';
+import { CREATE_BOT_ACTION, CREATE_BOT_GUIDANCE } from './create-bot-guidance.ts';
 
-/** Local store commit + K8 applyTeam + setBotAutonomy; small deadline. */
-export const CREATE_BOT_RUN_DEADLINE_MS = 15_000;
 export const CREATE_BOT_NAME_MAX = 40;
 export const CREATE_BOT_ROLE_MAX = 80;
 export const CREATE_BOT_PERSONA_MAX = 300;
+/** The package refuses a longer choice, and with it every turn of the Bot. */
+const CHOICE_MAX_LENGTH = 64;
+/** Stands in a schema where {@link createBotDraftChoices} puts the values of this computer. */
+const NO_CHOICE = '_';
 
-/**
- * Closed draft schema for `create_bot`. The static `model`, `tools`, and `skills` enums are placeholders replaced on
- * every Turn freeze by {@link createBotDraftChoices} from the live catalog.
- */
-export const CREATE_BOT_BRANCH: ConfirmableSpec = {
-  action: CREATE_BOT_ACTION,
-  runDeadlineMs: CREATE_BOT_RUN_DEADLINE_MS,
-  draft: {
-    type: 'object',
-    additionalProperties: false,
-    required: ['name', 'role', 'persona', 'model', 'tools', 'skills', 'autonomy'],
-    properties: {
-      name: { type: 'string', minLength: 1, maxLength: CREATE_BOT_NAME_MAX },
-      role: { type: 'string', minLength: 1, maxLength: CREATE_BOT_ROLE_MAX },
-      persona: { type: 'string', minLength: 1, maxLength: CREATE_BOT_PERSONA_MAX },
-      model: { type: 'string', enum: ['default'] },
-      tools: { type: 'array', maxItems: USER_BOT_TOOLSETS_MAX, items: { type: 'string', enum: ['_'] } },
-      skills: { type: 'array', maxItems: DRAFT_CHOICE_VALUES_MAX, items: { type: 'string', enum: ['_'] } },
-      autonomy: { type: 'string', enum: ['auto', 'observe'] },
-    },
+export const CREATE_BOT: ActionDefinition = {
+  about: {
+    name: CREATE_BOT_ACTION,
+    description: 'Creates a new Bot with a name, a role, a persona, a model, tools and skills. "auto" lets it start work by itself, "observe" lets it only suggest work.',
+    inputSchema: JSON.stringify({
+      type: 'object',
+      additionalProperties: false,
+      required: ['name', 'role', 'persona', 'model', 'tools', 'skills', 'autonomy'],
+      properties: {
+        name: { type: 'string', minLength: 1, maxLength: CREATE_BOT_NAME_MAX },
+        role: { type: 'string', minLength: 1, maxLength: CREATE_BOT_ROLE_MAX },
+        persona: { type: 'string', minLength: 1, maxLength: CREATE_BOT_PERSONA_MAX },
+        model: { type: 'string', enum: [NO_CHOICE] },
+        tools: { type: 'array', maxItems: USER_BOT_TOOLSETS_MAX, items: { type: 'string', enum: [NO_CHOICE] } },
+        skills: { type: 'array', maxItems: DRAFT_CHOICE_VALUES_MAX, items: { type: 'string', enum: [NO_CHOICE] } },
+        autonomy: { type: 'string', enum: ['auto', 'observe'] },
+      },
+    }),
   },
+  connector: null,
+  repeatable: true,
+  limitMs: 15_000,
 };
 
 export interface CreateBotDraft {
@@ -53,13 +54,14 @@ export interface CreateBotDraft {
   readonly model: string;
   readonly tools: readonly string[];
   readonly skills: readonly string[];
-  readonly autonomy: Autonomy;
+  readonly autonomy: Mode;
 }
 
-// Real model profiles, saved MCP toolsets (up to 64) and verified skills (up to 64) can exceed DRAFT_CHOICE_VALUES_MAX.
-const boundChoices = (ids: readonly string[]): string[] => [...new Set(ids)].slice(0, DRAFT_CHOICE_VALUES_MAX);
+/** A computer can have more models, tools and skills than a draft can choose from. */
+const boundChoices = (ids: readonly string[]): string[] =>
+  [...new Set(ids)].filter(id => id.length <= CHOICE_MAX_LENGTH).slice(0, DRAFT_CHOICE_VALUES_MAX);
 
-/** Live per-Turn draft choices for `create_bot` from the Host's current model, toolset, and skill catalogs. */
+/** What a draft of `create_bot` can choose from on this computer now. */
 export function createBotDraftChoices(catalog: {
   readonly models: readonly string[];
   readonly tools: readonly string[];
@@ -91,8 +93,8 @@ export function selectedSkills(input: unknown): readonly string[] {
 export type BotSaveRefusal = BotToolsetRefusal | BotSkillRefusal | BotResourceModelRefusal;
 
 export interface BotSaveDeps {
-  readonly conversation: Pick<Conversation, 'saveBot' | 'setBotAutonomy'>;
-  readonly store: HostStore;
+  readonly roster: Pick<Roster, 'save' | 'setMode'>;
+  readonly store: Pick<HostStore, 'bots'>;
   readonly models: () => readonly ModelChoice[];
   readonly checkToolsets: (ids: readonly string[], revision?: string) => BotToolsetRefusal | undefined;
   readonly checkSkills: CheckBotSkills;
@@ -108,14 +110,14 @@ export interface BotSaveInput {
   readonly toolsetsRevision?: string;
   readonly skills?: readonly string[];
   readonly skillsRevision?: string;
-  readonly dreaming?: boolean;
-  /** Required when creating a new Bot; applied in the same command via K8 `setBotAutonomy`. */
-  readonly autonomy?: Autonomy;
+  /** A new Bot needs it. */
+  readonly autonomy?: Mode;
 }
 
 /**
- * Shared Bot roster write path for both `bot.save` and approved `create_bot` cards. Caller must hold the toolsets
- * lock before the skills lock.
+ * Makes or edits a Bot, for `bot.save` and for a confirmed `create_bot`. The caller holds the lock of the toolsets and
+ * then the one of the skills. The Bot is there before its mode is set, so an app that closes between the two leaves a new
+ * Bot that only suggests work.
  */
 export async function saveBotRecord(deps: BotSaveDeps, input: BotSaveInput): Promise<null | BotSaveRefusal> {
   const { profile } = input;
@@ -147,100 +149,108 @@ export async function saveBotRecord(deps: BotSaveDeps, input: BotSaveInput): Pro
   if (prior && model?.resources !== true && deps.hasResources(profile.id)) {
     return { ok: false, code: 'resource_model_unsupported', message: `Model ${profile.model} cannot use this Bot's folders and files` };
   }
-  const dreaming = input.dreaming ?? prior?.dreaming;
-  await deps.conversation.saveBot({
+  await deps.roster.save({
     ...profile,
     ...(selected === undefined ? {} : { toolsets: selected }),
     ...(selectedSkillList === undefined ? {} : { skills: selectedSkillList }),
-    ...(dreaming === false ? { dreaming: false as const } : {}),
   });
-  if (input.autonomy !== undefined) {
-    await deps.conversation.setBotAutonomy(profile.id, input.autonomy);
-  }
+  if (input.autonomy !== undefined) await deps.roster.setMode(botId(profile.id), input.autonomy);
   deps.changed();
   return null;
 }
 
-export interface CreateBotConnectorDeps {
-  readonly store: HostStore;
+export interface CreateBotDeps {
+  readonly roster: Pick<Roster, 'save' | 'setMode'>;
+  readonly store: Pick<HostStore, 'bots'>;
   readonly models: () => readonly ModelChoice[];
-  readonly toolsets: Pick<McpToolsetsController, 'exclusive' | 'checkBotToolsets'>;
+  readonly toolsets: Pick<McpToolsetsController, 'exclusive' | 'checkBotToolsets' | 'botToolsetIds'>;
+  readonly skills: Pick<SkillsController, 'exclusive' | 'verifiedSkills'>;
   readonly newBotDefaults?: NewBotDefaults;
-  readonly skills: Pick<SkillsController, 'exclusive'>;
-  readonly hasResources: (botId: string) => boolean;
+  /** What the owner reads for a toolset. One without a label shows its id. */
+  readonly toolLabels: () => ReadonlyMap<string, string>;
   readonly changed: () => void;
-  readonly closed: () => boolean;
-  readonly newBotId: () => string;
+}
+
+/** A Bot proposes another Bot. The id of the new Bot comes from the call, so the call finds its own Bot again. */
+export const createBotActions: ActionGroupFactory<CreateBotDeps> = deps => {
+  const { store, models, toolsets, skills } = deps;
+  const has = (id: BotId) => store.bots().some(bot => bot.id === id);
+
+  /** Nothing else saves a Bot meanwhile, and a call that waits here has not begun. */
+  const exclusive = (work: (checkSkills: CheckBotSkills) => Promise<Outcome> | Outcome) => toolsets.exclusive(() => skills.exclusive(work));
+
+  const create = ({ id, input, signal }: Call) => exclusive(async checkSkills => {
+    if (signal.aborted) return { kind: 'not_done', why: 'cancelled: It was stopped before it began' };
+    const draft = JSON.parse(input) as CreateBotDraft;
+    const bot = botId(id);
+    try {
+      const picked = { toolsets: selectedToolsets(draft.tools), skills: selectedSkills(draft.skills) };
+      const refusal = await saveBotRecord({
+        roster: deps.roster, store, models, checkSkills, changed: deps.changed,
+        checkToolsets: (ids, revision) => toolsets.checkBotToolsets(ids, revision),
+        // A new Bot has no folders and files.
+        hasResources: () => false,
+      }, {
+        profile: { id: bot, name: draft.name, role: draft.role, persona: draft.persona, model: draft.model },
+        ...(deps.newBotDefaults?.(draft.model, picked) ?? picked),
+        autonomy: draft.autonomy,
+      });
+      return refusal === null ? done(bot) : { kind: 'not_done', why: `${refusal.code}: ${refusal.message}` };
+    } catch (error) {
+      const why = codedCreateBotError(error);
+      // When the Bot is saved, something after that failed, and the look that follows finds it.
+      return has(bot) ? { kind: 'unknown', why } : { kind: 'not_done', why };
+    }
+  });
+
+  return {
+    actions: [{
+      definition: CREATE_BOT,
+      check: input => {
+        const { name, role, persona } = JSON.parse(input) as CreateBotDraft;
+        return [name, role, persona].some(text => text.trim() === '') ? 'The name, the role and the persona of a Bot must not be blank.' : null;
+      },
+      run: create,
+      find: ({ id }) => exclusive(() => has(botId(id)) ? done(botId(id)) : { kind: 'not_done', why: 'create_bot_failed: The Bot was not made' }),
+    }],
+    offer: () => {
+      const choices = models().map(choice => choice.id);
+      // A draft has to choose a model.
+      if (choices.length === 0) return { names: [], draftChoices: {} };
+      return {
+        names: [CREATE_BOT_ACTION],
+        draftChoices: createBotDraftChoices({ models: choices, tools: toolsets.botToolsetIds(), skills: skills.verifiedSkills().map(skill => skill.id) }),
+      };
+    },
+    face: card => faceOf(card, {
+      models: new Map(models().map(choice => [choice.id, choice.label])),
+      tools: deps.toolLabels(),
+      skills: new Map(skills.verifiedSkills().map(skill => [skill.id, skill.label])),
+    }),
+    guidance: CREATE_BOT_GUIDANCE,
+  };
+};
+
+const done = (bot: BotId): Outcome => ({ kind: 'done', receipt: JSON.stringify({ botId: bot }) });
+
+function faceOf({ proposal }: Card, labels: Readonly<Record<'models' | 'tools' | 'skills', ReadonlyMap<string, string>>>): CardFace | null {
+  if (proposal.kind !== 'action' || proposal.action.name !== CREATE_BOT_ACTION) return null;
+  const { name, role, persona, model, tools, skills, autonomy } = JSON.parse(proposal.draft) as CreateBotDraft;
+  // The model, the tool or the skill of an old card can be gone.
+  const labelOf = (from: ReadonlyMap<string, string>) => (id: string): CardLabelledId => ({ id, label: from.get(id) ?? id });
+  return {
+    subject: {
+      kind: 'bot', name, role, persona, autonomy,
+      model: labelOf(labels.models)(model), tools: tools.map(labelOf(labels.tools)), skills: skills.map(labelOf(labels.skills)),
+    },
+    // The owner can archive the Bot.
+    undoability: 'undoable',
+  };
 }
 
 function codedCreateBotError(error: unknown): string {
-  const message = (error instanceof Error ? error.message : String(error)).slice(0, 500);
-  if (error instanceof BridgeError) return `${error.code}: ${message}`;
-  if (error instanceof StoreConflictError) return `store_conflict: ${message}`;
-  const explicitCode = (error as { code?: unknown } | null)?.code;
-  if (typeof explicitCode === 'string' && explicitCode.length > 0) return `${explicitCode}: ${message}`;
-  return `create_bot_failed: ${message}`;
-}
-
-/** Runs one built-in confirmation card and settles it unless the Host closed or the card was aborted. */
-export function runCardAction(
-  port: CardPort,
-  card: CardStart,
-  signal: AbortSignal,
-  hooks: { readonly changed: () => void; readonly closed: () => boolean },
-  label: string,
-  run: () => Promise<{ result: Json } | { error: string }>,
-  formatError: (error: unknown) => string,
-): true {
-  void run()
-    .catch((error: unknown): { error: string } => ({ error: formatError(error) }))
-    .then(async outcome => {
-      if (hooks.closed() || signal.aborted) return;
-      await port.settle(card.id, outcome);
-      hooks.changed();
-    })
-    .catch((error: unknown) => { console.error(`${label} card ${card.id} could not settle:`, error); });
-  return true;
-}
-
-/**
- * Bot-roster card connector for `create_bot` cards. Runs under the same toolset/skill locks and shared write path as
- * `bot.save`, mints a fresh Bot id, applies autonomy, and settles with `{ botId }` or a coded error.
- */
-export function createBotConnector(
-  deps: CreateBotConnectorDeps,
-  port: CardPort,
-  conversation: () => Pick<Conversation, 'saveBot' | 'setBotAutonomy'>,
-): (card: CardStart, signal: AbortSignal) => boolean {
-  return (card, signal) => {
-    if (card.action !== CREATE_BOT_ACTION) return false;
-    const run = async (): Promise<{ result: Json } | { error: string }> => {
-      // K8 already validated card.draft against CREATE_BOT_BRANCH's frozen schema; check only blank-after-trim here.
-      const draft = card.draft as unknown as CreateBotDraft;
-      if (draft.name.trim() === '' || draft.role.trim() === '' || draft.persona.trim() === '') {
-        return { error: 'invalid_bot_draft: name, role and persona must not be blank' };
-      }
-      const picked = { toolsets: selectedToolsets(draft.tools), skills: selectedSkills(draft.skills) };
-      return deps.toolsets.exclusive(() => deps.skills.exclusive(async checkSkills => {
-        if (deps.closed() || signal.aborted) return { error: 'cancelled: Card was cancelled before Bot creation' };
-        const botId = deps.newBotId();
-        const refusal = await saveBotRecord({
-          conversation: conversation(),
-          store: deps.store,
-          models: deps.models,
-          checkToolsets: (ids, revision) => deps.toolsets.checkBotToolsets(ids, revision),
-          checkSkills,
-          hasResources: deps.hasResources,
-          changed: deps.changed,
-        }, {
-          profile: { id: botId, name: draft.name, role: draft.role, persona: draft.persona, model: draft.model },
-          ...(deps.newBotDefaults?.(draft.model, picked) ?? picked),
-          autonomy: draft.autonomy,
-        });
-        if (refusal) return { error: `${refusal.code}: ${refusal.message}` };
-        return { result: { botId } };
-      }));
-    };
-    return runCardAction(port, card, signal, deps, 'Bot creation', run, codedCreateBotError);
-  };
+  if (error instanceof BridgeError) return `${error.code}: ${error.message}`;
+  if (error instanceof StoreConflictError) return `store_conflict: ${error.message}`;
+  if (error instanceof UnfitError) return `invalid_params: ${error.message}`;
+  return `create_bot_failed: ${failureText('The Bot could not be made', error)}`;
 }
