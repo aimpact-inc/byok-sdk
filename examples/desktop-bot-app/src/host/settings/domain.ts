@@ -216,11 +216,15 @@ function parseProviderSettings(value: unknown, label: string, allowBots: boolean
   };
 }
 
+/** @throws {BridgeError} */
+export const providerConfiguration = (value: unknown): ProviderConfiguration =>
+  parseProviderSettings(value, 'configuration', true) as ProviderConfiguration;
+
 function setProvidersParams(params: unknown): SetProvidersParams {
   if (!isRecord(params) || Object.keys(params).length !== 1 || !Object.hasOwn(params, 'configuration')) {
     throw new BridgeError('invalid_params', 'settings.setProviders needs { configuration: ProviderConfiguration }');
   }
-  return { configuration: parseProviderSettings(params.configuration, 'configuration', true) as ProviderConfiguration };
+  return { configuration: providerConfiguration(params.configuration) };
 }
 
 function clearProviderExhaustionParams(params: unknown): ClearProviderExhaustionParams {

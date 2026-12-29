@@ -10,6 +10,7 @@ import type { WatchPlugin, WatchPluginFactory } from '../bots/contract.ts';
 import { WatchBindingDamagedError, watchBindingFile, watchBindingStore } from './binding.ts';
 import { custodyProcess, type CustodyCommand } from './custody-process.ts';
 import { createWatchDomain } from './domain.ts';
+import { from057 } from './from-057.ts';
 import { WatchService } from './service.ts';
 
 export interface CreateWatchPluginOptions {
@@ -23,7 +24,7 @@ export interface CreateWatchPluginOptions {
  * A damaged binding record does not stop the Host: Settings › Connectors shows it and disconnect clears it.
  */
 export function createWatchPlugin(pluginOptions: CreateWatchPluginOptions): WatchPluginFactory {
-  return async ({ hostStorageRoot, changed, onEvent, cloudflareCli }) => {
+  const open = async ({ hostStorageRoot, changed, onEvent, cloudflareCli }: Parameters<WatchPluginFactory>[0]): Promise<WatchPlugin> => {
     const cli = (cloudflareCli as CloudflareCliProvisioning | undefined) ?? pluginOptions.cloudflareCli;
     const store = watchBindingStore(watchBindingFile(hostStorageRoot));
     let binding = null;
@@ -47,7 +48,7 @@ export function createWatchPlugin(pluginOptions: CreateWatchPluginOptions): Watc
       changed,
       ...(damaged ? { damaged: damaged.message } : {}),
     });
-    const plugin: WatchPlugin = {
+    return {
       prepare: input => service.prepare(input),
       bind: port => service.bind(port),
       actions: deps => service.actions(deps),
@@ -63,6 +64,6 @@ export function createWatchPlugin(pluginOptions: CreateWatchPluginOptions): Watc
       createDomain: () => createWatchDomain(service),
       close: () => service.close(),
     };
-    return plugin;
   };
+  return Object.assign(open, { from057 });
 }

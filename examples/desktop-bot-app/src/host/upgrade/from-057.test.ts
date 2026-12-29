@@ -8,18 +8,25 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { botId } from '@byok-sdk/bot-collaboration';
+import { type ThreadId, botId } from '@byok-sdk/bot-collaboration';
 import { inspectProviderProfileStore } from '@byok-sdk/device';
 import { inspectSqliteStore, openSqliteDatabase } from '@byok-sdk/store/sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { restoreSnapshot, snapshotStores, stampOf } from '../../recovery/stores.ts';
 import { BotsStage, PRODUCT } from '../../test/bots-stage.test-support.ts';
 import { mainThread } from '../bots/contract.ts';
+import { watchPort } from '../bots/watch-port.ts';
 import { ConversationService } from '../conversation/service.ts';
+import { effectsSettingsFile, effectsSettingsStore } from '../effects/settings.ts';
 import { FINANCE_GENUI_RUNTIME } from '../genui/finance-assembly.ts';
+import { readPermissions, permissionsFile } from '../permissions/domain.ts';
 import { withKeysConfigurationIdle } from '../recovery.ts';
+import { settingsFile, settingsStore } from '../settings/store.ts';
 import { inspectHostStore } from '../store/store.ts';
-import { POINTS, type Point, upgradeFrom057 } from './from-057.ts';
+import { from057 as makeWatches } from '../watch/from-057.ts';
+import { createWatchPlugin } from '../watch/plugin.ts';
+import { POINTS, type Point, type UpgradeOptions, upgradeFrom057 } from './from-057.ts';
+import { FakeWorker, WATCH_PARTS, type WorkerBinding } from './way-back/worker.ts';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/0.57.1/', import.meta.url));
 const OLD_VERSION = '0.1.0';
@@ -44,9 +51,9 @@ afterEach(() => {
 const layoutOf = (at = root) => ({ storeDir: path.join(at, 'sdk'), hostStorageRoot: at, scratchRoot: { path: path.join(at, 'sdk/tmp') } });
 const takeSnapshot = () => snapshotStores(layoutOf(), OLD_VERSION);
 const goBack = (at = root, version = OLD_VERSION) => restoreSnapshot(layoutOf(at), version, stampOf(new Date()));
-const upgrade = (at = root, reached?: (point: Point) => void, versions: readonly string[] = [OLD_VERSION]) => upgradeFrom057({
-  productId: PRODUCT, versions, storeDir: layoutOf(at).storeDir, hostStorageRoot: at, stopped: (message, cause) => new Stopped(message, { cause }),
-  ...(reached === undefined ? {} : { reached }),
+const upgrade = (at = root, reached?: (point: Point) => void, versions: readonly string[] = [OLD_VERSION], more: Partial<UpgradeOptions> = {}) => upgradeFrom057({
+  productId: PRODUCT, versions, storeDir: layoutOf(at).storeDir, hostStorageRoot: at, makeWatches, stopped: (message, cause) => new Stopped(message, { cause }),
+  ...(reached === undefined ? {} : { reached }), ...more,
 });
 
 function reading<T>(file: string, read: (db: DatabaseSync) => T, readOnly = true): T {
@@ -62,6 +69,20 @@ const rowsOf = (file: string, sql: string): Row[] => reading(file, db => db.prep
 const newRows = (sql: string, at = root) => rowsOf(path.join(at, 'host/store.sqlite'), sql);
 /** SQLite writes beside a file that it reads, so nothing reads the fixture itself. */
 const oldRows = (sql: string, file = 'store') => rowsOf(path.join(folder, `was/host/${file}.sqlite`), sql);
+const watches = (at = root) => rowsOf(path.join(at, 'host/watch.sqlite'), 'SELECT watch_id, bot_id, version, config_json, state, created_at FROM watch_settings ORDER BY watch_id');
+interface OldWatch { readonly id: string; readonly botId: string; readonly version: number; readonly config: object; readonly state: string; readonly createdAt: number }
+/** What 0.57 kept in its ledger: chats, settings of the AI services, and watches. */
+interface OldState {
+  providers?: { configuration?: object };
+  watches?: { readonly rows: Record<string, OldWatch> };
+}
+interface Ledger { readonly application: { collaboration?: OldState } }
+const oldState = () => (JSON.parse(String(oldRows('SELECT body FROM host_ledger', 'k8')[0]?.body)) as Ledger).application.collaboration!;
+const changeLedger = (edit: (state: OldState, application: Ledger['application']) => void) => reading(path.join(root, 'host/k8.sqlite'), db => {
+  const ledger = JSON.parse(String(db.prepare('SELECT body FROM host_ledger').get()?.body)) as Ledger;
+  edit(ledger.application.collaboration!, ledger.application);
+  db.prepare('UPDATE host_ledger SET body = ?').run(JSON.stringify(ledger));
+}, false);
 const devices = (at = root) => rowsOf(path.join(at, 'host/host.sqlite'), 'SELECT device_id, device_public_key, machine_id FROM device_directory');
 
 /**
@@ -180,6 +201,35 @@ describe('the data of 0.57', () => {
     expect(await inspectSqliteStore(file)).toMatchObject({ verdict: 'accepted' });
     expect(devices()).toEqual(oldRows('SELECT device_id, device_public_key, machine_id FROM device_directory', 'server'));
   });
+
+  it('have every watch that is not removed, as it was', async () => {
+    await takeSnapshot();
+    await upgrade();
+    const kept057 = Object.values(oldState().watches!.rows).filter(({ state }) => state !== 'removed');
+    expect(kept057.map(({ state }) => state)).toEqual(['active', 'paused', 'active', 'active']);
+    expect(watches().map(({ config_json: config, ...row }) => ({ ...row, config: JSON.parse(String(config)) as object }))).toEqual(kept057
+      .map(({ id, botId: bot, version, config, state, createdAt }) => ({ watch_id: id, bot_id: bot, version, config, state, created_at: createdAt })));
+  });
+
+  it.each<[string, Parameters<typeof changeLedger>[0], Partial<UpgradeOptions>]>([
+    ['the user never made one', state => { delete state.watches; state.providers = {}; }, {}],
+    ['the user never used a Bot', (_state, application) => { delete application.collaboration; }, {}],
+    ['this version is built without them', () => {}, { makeWatches: undefined }],
+  ])('have no store for the watches when %s', async (_name, edit, more) => {
+    changeLedger(edit);
+    await takeSnapshot();
+    await upgrade(root, undefined, undefined, more);
+    expect(newRows(`SELECT value FROM meta WHERE key = 'schema'`)).toEqual([{ value: 21 }]);
+    expect(existsSync(path.join(root, 'host/watch.sqlite'))).toBe(false);
+  });
+
+  it('still forbid what the owner has forbidden or switched off', async () => {
+    await takeSnapshot();
+    await upgrade();
+    expect((await readPermissions(permissionsFile(root))).tools).toEqual({ 'byok-desktop-browser/agent_browser_click': 'deny', 'byok-desktop-computer/click': 'ask' });
+    expect((await effectsSettingsStore(effectsSettingsFile(root)).read()).desktop).toBe(false);
+    expect((await settingsStore(settingsFile(root)).read()).nextPrompt).toEqual({ enabled: false });
+  });
 });
 
 describe('the Bots of 0.57', () => {
@@ -216,6 +266,52 @@ describe('the Bots of 0.57', () => {
     expect(await stage.finish(thread, { text: 'Hi!' })).toMatchObject({ answer: { text: 'Hi!' } });
   });
 
+  it('have the settings of the AI services: what is off, who leads, and which model a new thread has', async () => {
+    const { configuration } = oldState().providers!;
+    expect(configuration).toMatchObject({ overlays: { 'claude:opus': { enabled: false } }, bots: { writer: { overlays: { 'codex:sol': { enabled: false } } } } });
+    expect((await stage.bots.providers.view()).configuration).toEqual(configuration);
+
+    await stage.changed();
+    // The app has `claude`, and this Bot has its own.
+    const targetOf = async (thread: ThreadId) => { await stage.say(thread, 'Hello'); return (await stage.running(thread)).offer.target; };
+    expect(await targetOf(mainThread(botId('main')))).toMatchObject({ harnessId: 'claude' });
+    expect(await targetOf(mainThread(botId('writer')))).toMatchObject({ harnessId: 'codex' });
+    expect(await targetOf(await stage.thread('work', null, botId('writer')))).toMatchObject({ harnessId: 'codex', effort: 'high' });
+  });
+
+  it('hear what their watches found: once more what no turn has finished, and then what the Worker has', async () => {
+    const binding = JSON.parse(readFileSync(path.join(root, 'host/watch-binding.json'), 'utf8')) as WorkerBinding;
+    const { id, version } = Object.values(oldState().watches!.rows)[0]!;
+    const worker = new FakeWorker(path.join(folder, 'worker.json'), binding);
+    // 0.57 had the first, but could not say so any more.
+    worker.hit(9, 'c'.repeat(64), 1, 1.25);
+    worker.hit(10, id, version, 1.26);
+    const stopListening = worker.listen();
+    const plugin = await createWatchPlugin(WATCH_PARTS)({ hostStorageRoot: root, changed: () => {} });
+    try {
+      await stage.changed();
+      const picture = await stage.board().current();
+      await plugin.prepare({ enabledBots: () => ['main'] });
+      await plugin.bind(watchPort({ host: stage.host, roster: stage.bots.roster, turnLog: stage.turnLog, picture: () => picture }));
+
+      const thread = mainThread(botId('main'));
+      const first = (await stage.running(thread)).offer.instruction;
+      expect(first).toMatch(/Euro above 1\.2[^]*1\.22[^]*1\.23/u);
+      expect(first).not.toMatch(/1\.21|1\.24|1\.25/u);
+      await stage.finish(thread);
+      plugin.drainPendingHits();
+      const second = await vi.waitFor(async () => (await stage.running(thread)).offer.instruction);
+      expect(second).toContain('1.26');
+      await stage.finish(thread);
+      await vi.waitFor(() => { expect(worker.acked).toBe(10); });
+      // The paused one has said nothing, and is still paused.
+      expect(plugin.liveWatches('writer')).toMatchObject([{ state: 'paused' }, { state: 'active' }]);
+    } finally {
+      stopListening();
+      await plugin.close();
+    }
+  });
+
   it.each(['main', 'writer'])('show everything that %s made', async bot => {
     const { threads } = await service.library({ botId: bot });
     const items = threads.flatMap(({ artifacts }) => artifacts);
@@ -241,8 +337,9 @@ describe('an update that stops', () => {
     return copy;
   }
   const facts = (at: string) => {
-    const { 'host/store.sqlite': store, 'host/host.sqlite': host, ...others } = kept(at);
-    return { others, hasStores: store !== undefined && host !== undefined, bots: newRows('SELECT * FROM bots', at), widgets: newRows('SELECT * FROM widgets', at), devices: devices(at) };
+    // These have the time of the update in them.
+    const { 'host/store.sqlite': store, 'host/host.sqlite': host, 'host/watch.sqlite': _, ...others } = kept(at);
+    return { others, hasStores: store !== undefined && host !== undefined, watches: watches(at), bots: newRows('SELECT * FROM bots', at), widgets: newRows('SELECT * FROM widgets', at), devices: devices(at) };
   };
 
   it.each(POINTS)('at "%s" has the old or the whole new store, is finished by the next start, and can go back', async point => {
@@ -267,7 +364,7 @@ describe('an update that stops', () => {
     expect(facts(after)).toEqual(facts(root));
   });
 
-  it.each(['intent written', 'host in place', 'old store kept'] as const)('at "%s" begins again when 0.57 worked in between', async point => {
+  it.each(['intent written', 'host in place', 'watches in place', 'old store kept'] as const)('at "%s" begins again when 0.57 worked in between', async point => {
     await takeSnapshot();
     root = await lostPowerAt(point);
     change(`UPDATE bots SET name = 'Later' WHERE id = 'writer'`);
@@ -277,6 +374,14 @@ describe('an update that stops', () => {
     expect(newRows(`SELECT name FROM bots WHERE id = 'writer'`)).toEqual([{ name: 'Later' }]);
     await goBack();
     expect(files()['host/store.sqlite']).toBe(before['host/store.sqlite']);
+  });
+
+  it('begins again when 0.57 changed only a watch in between', async () => {
+    await takeSnapshot();
+    root = await lostPowerAt('watches in place');
+    changeLedger(({ watches: { rows } = { rows: {} } }) => { for (const [id, row] of Object.entries(rows)) rows[id] = { ...row, state: 'removed' }; });
+    await upgrade();
+    expect(watches()).toEqual([]);
   });
 
   it('for a reason that can pass says so, and the next start goes on', async () => {
@@ -422,6 +527,12 @@ describe('data that do not fit', () => {
     }],
     ['a computer that the Host does not know', async () => { change('DELETE FROM device_directory', 'host/server.sqlite'); await takeSnapshot(); }],
     ['a computer that is not paired', async () => { rmSync(path.join(root, 'sdk/device.json')); await takeSnapshot(); }],
+    ['a setting of an AI service that this version does not know', async () => {
+      changeLedger(state => { state.providers = { configuration: { overlays: { claude: { enabled: 'no' } } } }; });
+      await takeSnapshot();
+    }],
+    ['a damaged watch', async () => { changeLedger(state => { Object.assign(state.watches!, { cursors: 7 }); }); await takeSnapshot(); }],
+    ['a ledger of another app', async () => { change(`UPDATE host_ledger SET tenant = 'product:other'`, 'host/k8.sqlite'); await takeSnapshot(); }],
     ['a store of the new version', async () => { await takeSnapshot(); writeFileSync(path.join(root, 'host/host.sqlite'), 'something'); }],
   ])('stay as they are: %s', async (_name, prepare) => {
     await prepare();

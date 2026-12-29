@@ -1,8 +1,8 @@
 /**
  * Takes over the data of a user of 0.57, once, at the first start of a newer version.
  *
- * Delete this folder and the call in `compose.ts` with the first release that no longer updates from 0.57. A user who
- * still has 0.57 then gets the panel of a store that is too old.
+ * Delete this folder, `watch/from-057.ts` and the call in `compose.ts` with the first release that no longer updates from
+ * 0.57. A user who still has 0.57 then gets the panel of a store that is too old.
  *
  * Everything new is made in `host/from-057` first. The file `intent.json` in it is the one point of no return: without
  * it nothing has changed and the next start begins again, and with it only renames are left, which the next start
@@ -14,13 +14,18 @@ import { copyFile, mkdir, open, readFile, readdir, rename, rm, stat, writeFile }
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { isDeepStrictEqual } from 'node:util';
 import { botId } from '@byok-sdk/bot-collaboration';
 import { createWebCrypto } from '@byok-sdk/host';
 import { composeFacadeStores, copySqliteStoreFiles, inspectSqliteStore, readSqliteFileUnchanged, serverTenantId, sqliteOpenPath } from '@byok-sdk/store/sqlite';
 import { z } from 'zod';
+import { BridgeError } from '../../bridge/protocol.ts';
 import { completeSnapshot, hostStoresDir, snapshotStores, snapshotsDir, stampOf } from '../../recovery/stores.ts';
-import { mainThread } from '../bots/contract.ts';
+import { mainThread, type WatchPluginFactory } from '../bots/contract.ts';
+import { HostRows, PROVIDERS, SETTINGS_KEY } from '../bots/rows.ts';
 import { withKeysConfigurationIdle } from '../recovery.ts';
+import { providerConfiguration } from '../settings/domain.ts';
+import type { ProviderConfiguration } from '../settings/types.ts';
 import { HostStore } from '../store/store.ts';
 
 const OLD_SCHEMA = 20;
@@ -33,6 +38,8 @@ export interface UpgradeOptions {
   readonly hostStorageRoot: string;
   /** The versions of this app (`nsh.json`) that had 0.57. A user can go back to each of them. */
   readonly versions: readonly string[];
+  /** Makes the store of the watches. A build without watches has none, and the watches stay behind. */
+  readonly makeWatches: WatchPluginFactory['from057'] | undefined;
   /** Makes the error that stops the Host with the button to try again. */
   readonly stopped: (message: string, cause: unknown) => Error;
   /** Tests stop the step here. */
@@ -41,8 +48,8 @@ export interface UpgradeOptions {
 
 /** The points between two changes on the disk, in their order. */
 export const POINTS = [
-  'read', 'store made', 'host made', 'snapshots there', 'intent written', 'host in place', 'old store kept', 'old log kept', 'store in place', 'device files aside',
-  'intent gone', 'folder gone',
+  'read', 'store made', 'host made', 'watches made', 'snapshots there', 'intent written', 'host in place', 'watches in place', 'old store kept', 'old log kept',
+  'store in place', 'device files aside', 'intent gone', 'folder gone',
 ] as const;
 export type Point = typeof POINTS[number];
 
@@ -92,9 +99,8 @@ const CHANGED = [
 class DoesNotFitError extends Error {}
 
 const Print = z.strictObject({ main: z.string(), log: z.string().nullable() });
-type Print = z.infer<typeof Print>;
-/** What was read and what was made, as SHA-256 of the files. */
-const Intent = z.strictObject({ stamp: z.string(), old: Print, store: z.string(), host: z.string() });
+/** What was read and what was made, as SHA-256 of the files. `watches` is `null` when there are none to take over. */
+const Intent = z.strictObject({ stamp: z.string(), old: Print, ledger: Print, store: z.string(), host: z.string(), watches: z.string().nullable() });
 type Intent = z.infer<typeof Intent>;
 
 /**
@@ -123,7 +129,9 @@ class Upgrade {
   readonly #intent: string;
   readonly #store: string;
   readonly #hostDb: string;
+  readonly #watchDb: string;
   readonly #oldHostDb: string;
+  readonly #ledger: string;
   #letOldAppIn = (): void => {};
 
   constructor(private readonly options: UpgradeOptions) {
@@ -132,7 +140,9 @@ class Upgrade {
     this.#intent = path.join(this.#work, 'intent.json');
     this.#store = path.join(this.#host, 'store.sqlite');
     this.#hostDb = path.join(this.#host, 'host.sqlite');
+    this.#watchDb = path.join(this.#host, 'watch.sqlite');
     this.#oldHostDb = path.join(this.#host, 'server.sqlite');
+    this.#ledger = path.join(this.#host, 'k8.sqlite');
   }
 
   get #layout() {
@@ -212,12 +222,13 @@ class Upgrade {
   async #isStillTrue(intent: Intent): Promise<boolean> {
     const { main, log } = await print(this.#store);
     if (main === intent.store) return true;
-    if (main !== intent.old.main) return false;
+    if (main !== intent.old.main || !isDeepStrictEqual(await print(this.#ledger), intent.ledger)) return false;
     return log === intent.old.log || (log === null && await digest(this.#aside(intent, '-wal')) === intent.old.log);
   }
 
-  async #forget({ host }: Intent): Promise<void> {
+  async #forget({ host, watches }: Intent): Promise<void> {
     if (await digest(this.#hostDb) === host) await rm(this.#hostDb);
+    if (watches !== null && await digest(this.#watchDb) === watches) await rm(this.#watchDb);
     await syncFolder(this.#host);
     await rm(this.#intent);
     await syncFolder(this.#work);
@@ -231,24 +242,29 @@ class Upgrade {
   }
 
   async #prepare(): Promise<Intent> {
-    const { options: { productId, storeDir } } = this;
+    const { options: { productId, storeDir, makeWatches } } = this;
     const reading = path.join(this.#work, 'read');
     await rm(this.#work, { recursive: true, force: true, maxRetries: 5 });
 
-    if (await digest(this.#hostDb) !== null) throw new DoesNotFitError('there is a store of the new version already');
+    if (await digest(this.#hostDb) !== null || await digest(this.#watchDb) !== null) throw new DoesNotFitError('there is a store of the new version already');
     // SQLite would write it into the new store. 0.57 never leaves one, because it writes a log.
     if (await digest(`${this.#store}-journal`) !== null) throw new DoesNotFitError('the store of 0.57 has a journal');
     const { deviceId } = await fitting('device.json cannot be read', async () =>
       z.object({ deviceId: z.string().min(1) }).parse(JSON.parse(await readFile(path.join(storeDir, 'device.json'), 'utf8'))));
     if (await digest(this.#oldHostDb) === null) throw new DoesNotFitError('there is no Host of 0.57');
+    if (await digest(this.#ledger) === null) throw new DoesNotFitError('there is no ledger of 0.57');
     await fitting('the Host of 0.57 is damaged', () => { this.#keepOldAppOut(); });
     this.#letOldAppIn();
     const seen = await this.#stateOfOldHost();
     const before = await printsIn(this.#host, storeDir);
 
     await mkdir(reading, { recursive: true, mode: 0o700 });
-    const made = { store: path.join(this.#work, 'store.sqlite'), host: path.join(this.#work, 'host.sqlite'), old: path.join(this.#work, 'old.sqlite') };
-    const oldStore = copySqliteStoreFiles(this.#store, reading), oldServer = copySqliteStoreFiles(this.#oldHostDb, reading);
+    const made = {
+      store: path.join(this.#work, 'store.sqlite'), host: path.join(this.#work, 'host.sqlite'), watches: path.join(this.#work, 'watch.sqlite'),
+      old: path.join(this.#work, 'old.sqlite'),
+    };
+    const copyOf = (file: string) => copySqliteStoreFiles(file, reading);
+    const oldStore = copyOf(this.#store), oldServer = copyOf(this.#oldHostDb), oldLedger = copyOf(this.#ledger);
     this.#reached('read');
     await fitting('the store of 0.57 is damaged', () => {
       fill(made.store, oldStore);
@@ -256,9 +272,14 @@ class Upgrade {
     });
     this.#reached('store made');
     const device = await fitting('the Host of 0.57 does not know this computer', () => deviceIn(oldServer, serverTenantId(productId), deviceId));
-    await makeHost(made.host, productId, device);
+    const state = await fitting('the ledger of 0.57 is damaged', () => stateIn(oldLedger, `product:${productId}`));
+    const saved = state.providers?.configuration;
+    const providers = await fitting('the settings of the AI services cannot be read', () => saved === undefined ? undefined : providerConfiguration(saved));
+    await makeHost(made.host, productId, device, providers);
     await copyFile(this.#store, made.old);
     this.#reached('host made');
+    if (state.watches !== undefined) await fitting('the watches of 0.57 are damaged', () => makeWatches?.(state, made.watches));
+    this.#reached('watches made');
     // Last, so that data that do not fit leave no trace.
     await this.#makeSnapshots(before);
     this.#reached('snapshots there');
@@ -268,13 +289,13 @@ class Upgrade {
     // From `seen` until now 0.57 can have run and ended.
     if (await this.#stateOfOldHost() !== seen) throw new Error(DATA_CHANGED);
     await rm(reading, { recursive: true, force: true, maxRetries: 5 });
-    for (const file of Object.values(made)) await syncFile(file);
-    const old = Print.parse(before['host/store.sqlite']);
-    const [store, host] = [await print(made.store), await print(made.host)];
-    if (store.main === null || store.log !== null || host.main === null || host.log !== null || await digest(made.old) !== old.main) {
+    const old = Print.parse(before['host/store.sqlite']), ledger = Print.parse(before['host/k8.sqlite']);
+    const [store, host, watches] = [await print(made.store), await print(made.host), await print(made.watches)];
+    if (store.main === null || host.main === null || [store, host, watches].some(({ log }) => log !== null) || await digest(made.old) !== old.main) {
       throw new Error('What was written is not complete');
     }
-    const intent: Intent = { stamp: stampOf(new Date()), old, store: store.main, host: host.main };
+    for (const file of [made.store, made.host, made.old, ...watches.main === null ? [] : [made.watches]]) await syncFile(file);
+    const intent: Intent = { stamp: stampOf(new Date()), old, ledger, store: store.main, host: host.main, watches: watches.main };
     const draft = `${this.#intent}.new`;
     await writeFile(draft, JSON.stringify(intent), { mode: 0o600 });
     await syncFile(draft);
@@ -291,6 +312,9 @@ class Upgrade {
     await move(path.join(this.#work, 'host.sqlite'), this.#hostDb);
     if (await digest(this.#hostDb) !== intent.host) throw new Error('The new store of the Host is gone');
     this.#reached('host in place');
+    await move(path.join(this.#work, 'watch.sqlite'), this.#watchDb);
+    if (await digest(this.#watchDb) !== intent.watches) throw new Error('The new store of the watches is gone');
+    this.#reached('watches in place');
     await move(path.join(this.#work, 'old.sqlite'), this.#aside(intent));
     this.#reached('old store kept');
     // SQLite would write the old log into the new store. When the new store is in place there is no log yet.
@@ -445,6 +469,27 @@ function readBack(file: string): void {
   }
 }
 
+/** What this version takes from the ledger. The rest is chats, routines and what the owner was asked. */
+const Ledger = z.object({
+  application: z.object({
+    // Until the first use of a Bot there is none.
+    collaboration: z.looseObject({ providers: z.object({ configuration: z.unknown().optional() }).optional(), watches: z.unknown().optional() }).default({}),
+  }),
+});
+
+function stateIn(ledger: string, tenant: string) {
+  const db = new DatabaseSync(sqliteOpenPath(ledger));
+  try {
+    const formats = db.prepare('SELECT owner, version FROM host_store_format ORDER BY owner').all().map(({ owner, version }) => `${String(owner)} ${String(version)}`);
+    if (formats.join() !== 'k4 1,k8 11') throw new DoesNotFitError('the ledger is not one of 0.57');
+    const row = db.prepare('SELECT body FROM host_ledger WHERE tenant = ?').get(tenant);
+    if (row === undefined) throw new DoesNotFitError('the ledger of 0.57 is one of another app');
+    return Ledger.parse(JSON.parse(String(row.body))).application.collaboration;
+  } finally {
+    db.close();
+  }
+}
+
 const Device = z.object({
   device_id: z.string(), product_id: z.string(), machine_id: z.string().nullable(), device_name: z.string(), device_public_key: z.string(),
   proof_key_id: z.string(), proof_key_epoch: z.number(),
@@ -461,8 +506,8 @@ function deviceIn(server: string, tenant: string, deviceId: string): z.infer<typ
   }
 }
 
-/** The Host needs only this computer. `BotRoster.repair` makes the Bots in it, with their old ids. */
-async function makeHost(file: string, productId: string, device: z.infer<typeof Device>): Promise<void> {
+/** This computer, and what the owner set for the AI services. `BotRoster.repair` makes the Bots, with their old ids. */
+async function makeHost(file: string, productId: string, device: z.infer<typeof Device>, providers: ProviderConfiguration | undefined): Promise<void> {
   const tenant = serverTenantId(productId);
   const stores = composeFacadeStores({
     tenant, storage: { kind: 'sqlite', path: file }, crypto: createWebCrypto(), maxBlobSizeBytes: 1, presenceTtlMs: 1, onRateLimited: () => {},
@@ -474,6 +519,11 @@ async function makeHost(file: string, productId: string, device: z.infer<typeof 
       ...(device.machine_id === null ? {} : { machineId: device.machine_id }),
     });
     if (outcome !== 'registered') throw new Error('The new Host did not take this computer');
+    if (providers !== undefined) {
+      const rows = new HostRows(tenant);
+      rows.over(stores.runs);
+      await rows.edit(PROVIDERS, SETTINGS_KEY, () => providers);
+    }
   } finally {
     await stores.close();
   }
@@ -486,7 +536,8 @@ async function fitting<T>(message: string, work: () => T | Promise<T>): Promise<
   try {
     return await work();
   } catch (error) {
-    const data = error instanceof SyntaxError || error instanceof z.ZodError || isCode(error, 'ENOENT') || isAboutData(error);
+    if (error instanceof DoesNotFitError) throw error;
+    const data = error instanceof BridgeError || error instanceof SyntaxError || error instanceof z.ZodError || isCode(error, 'ENOENT') || isAboutData(error);
     throw data ? new DoesNotFitError(message, { cause: error }) : error;
   }
 }

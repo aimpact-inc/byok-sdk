@@ -383,6 +383,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
   const hostStoreDb = path.join(hostDir, 'store.sqlite');
   await upgradeFrom057({
     productId: options.productId, storeDir: options.storeDir, hostStorageRoot: options.hostStorageRoot, versions: options.versionsOn057 ?? [],
+    makeWatches: options.watchPlugin?.from057,
     stopped: (message, cause) => new HostStoppedError(message, { cause }),
   });
   await precheckHostStores({

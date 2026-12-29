@@ -268,12 +268,16 @@ export interface WatchPlugin {
 }
 
 /** `createWatchPlugin` of `watch/plugin.ts` makes one for `HostCompositionOptions.watchPlugin`. */
-export type WatchPluginFactory = (input: {
-  readonly hostStorageRoot: string;
-  readonly changed: () => void;
-  readonly onEvent?: (event: HostBridgeEvent) => void;
-  readonly cloudflareCli?: HostCloudflareCliProvisioning;
-}) => Promise<WatchPlugin>;
+export interface WatchPluginFactory {
+  (input: {
+    readonly hostStorageRoot: string;
+    readonly changed: () => void;
+    readonly onEvent?: (event: HostBridgeEvent) => void;
+    readonly cloudflareCli?: HostCloudflareCliProvisioning;
+  }): Promise<WatchPlugin>;
+  /** Makes the store of the watches in `file` from the state of the Bots of 0.57. It goes together with `upgrade/`. */
+  readonly from057: (state: unknown, file: string) => void;
+}
 
 /** What the watches need of the Bots. `bots/open.ts` gives it. */
 export interface WatchPort {
