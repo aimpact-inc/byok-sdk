@@ -83,7 +83,7 @@ npm exec --no -- byok-agent start --config device.json
 | [`@byok-sdk/device`](packages/device/README.md) | 设备守护进程、Agent 主目录、SQLite 日志/配置存储、Agent 记忆、断言客户端与 MCP 核心 |
 | [`@byok-sdk/host`](packages/host/README.md) | Worker-safe 协调内核（`createByokCloud`）、Host 执行核心与 Node 环回服务端（`./node`） |
 | [`@byok-sdk/cli`](packages/cli/README.md) | `byok-agent` 运维 CLI、SDK 辅助可执行程序、诊断、后台服务管理与 `./packaging` |
-| [`@byok-sdk/bot-collaboration`](packages/bot-collaboration/README.md) | 多 Bot 协作（K8）线程、连续追问、例行任务和监控协调 |
+| [`@byok-sdk/bot-collaboration`](packages/bot-collaboration/README.md) | 带线程、例行任务、做梦和确认卡的 Bot，可接本地或托管的 Host |
 | [`@byok-sdk/market-data`](packages/market-data/README.md) | 设备本地只读行情数据工具与金融快照 |
 | [`@byok-sdk/watch-worker`](packages/watch-worker/README.md) | 在用户的 Cloudflare 账户中定时检查数值，并记录触发结果 |
 
@@ -95,7 +95,7 @@ npm exec --no -- byok-agent start --config device.json
 | --- | --- |
 | 本地或嵌入式桌面（Topology L） | 在应用中嵌入 `@byok-sdk/host/node` 和 `@byok-sdk/device`/`@byok-sdk/worker`（或在设备侧运行 `@byok-sdk/cli`）。使用 `@byok-sdk/store/sqlite` 持久化状态，并通过经认证的 HTTP 长轮询通信。[桌面参考应用](examples/desktop-bot-app/README.md) |
 | 多租户托管（Topology H） | 在 Node.js VPS 上搭配 `@byok-sdk/host` 与 `@byok-sdk/store/postgres`、`@byok-sdk/store/postgres/migrate` 接入 Postgres 和 R2。在 Cloudflare Workers 上，打包 `@byok-sdk/host`、`@byok-sdk/store/postgres` 和 `@byok-sdk/bot-collaboration`，通过 Hyperdrive 接入并关闭查询缓存。Host 负责身份验证和运维。[托管 Host 契约](docs/hosted-host-contract.md) |
-| 多 Bot 协作（K8） | 执行 Bot 用 `continue_thread` 继续当前线程。跨 Bot 协作使用显式转发或话题板。本地桌面（Topology L）Host 还可接收用户 Cloudflare Worker 发来的监控触发结果。[Bot 协作](packages/bot-collaboration/README.md) |
+| 多 Bot 协作 | 在用 SQLite 或 Postgres 的 Host 上接入 `Turns` 和需要的部件。Bot 之间不互相调用，由主人把一个 Bot 的回答转发给另一个。本地桌面（Topology L）Host 还可接收用户 Cloudflare Worker 发来的监控触发结果。[Bot 协作](packages/bot-collaboration/README.md) |
 | 设备本地凭证托管 | 使用 `@byok-sdk/runtime/provider-profile` 做配置校验、`@byok-sdk/device` 管理本地 SQLite 模型服务商配置与密钥，并通过 `@byok-sdk/cli`（`byok-pi-provider-launcher`）将凭证投影给 Pi。[Device 指南](packages/device/README.md) |
 
 ## 支持的运行时
