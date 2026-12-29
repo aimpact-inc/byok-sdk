@@ -81,15 +81,30 @@ function draft(action: Proposable, choices: Readonly<Record<string, readonly str
     if (chosen === null) throw invalid(`invalid draft choices for ${action.name}.${name}`);
     properties[name] = chosen;
   }
-  const narrowed = admitted(schema.properties === undefined ? schema : { ...schema, properties });
+  return JSON.stringify(bounded(action.name, schema.properties === undefined ? schema : { ...schema, properties }));
+}
+
+/**
+ * Whether a turn can offer this action. With one that it cannot offer, no turn of the Bot starts, so check the actions of
+ * others before the Host opens.
+ *
+ * @param inputSchema As in the definition of the action.
+ * @throws {OfferError} for a schema that the wire does not take, and for a draft that could be too long.
+ */
+export function checkDraft(action: string, inputSchema: string): void {
+  bounded(action, JSON.parse(inputSchema));
+}
+
+function bounded(action: string, schema: unknown): ResultSchema {
+  const known = admitted(schema);
   try {
     // The wire owns the rule for how long a draft can be.
-    botTurnOutcomeFragments.confirmableAction({ actions: [{ action: action.name, draft: narrowed }] });
+    botTurnOutcomeFragments.confirmableAction({ actions: [{ action, draft: known }] });
   } catch (error) {
     if (error instanceof BotTurnOutcomeSchemaError) throw invalid(error.message);
     throw error;
   }
-  return JSON.stringify(narrowed);
+  return known;
 }
 
 /** The field with these values in an order that does not depend on the caller, or `null` when it does not take them. */

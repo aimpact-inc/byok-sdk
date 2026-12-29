@@ -7,7 +7,7 @@
 export type { BotId, CardId, ClaimId, PersonId, QuestionId, ThreadId, TurnId } from './ids.js';
 export { botId, cardId, claimId, personId, questionId, threadId, turnId } from './ids.js';
 export type { Account, DraftChoices, Model, OutcomeOffer } from './content/index.js';
-export { DEFAULT_OUTCOME_OFFER, DRAFT_CHOICE_VALUES_MAX } from './content/index.js';
+export { DEFAULT_OUTCOME_OFFER, DRAFT_CHOICE_VALUES_MAX, OfferError, checkDraft } from './content/index.js';
 export type { At, BotErrorCode, Call, Find, Intent, PassOn, Profile, Request } from './store/index.js';
 export { BotError, Bots, Reader } from './store/index.js';
 export type {

@@ -1,5 +1,5 @@
 /** Everything that the Bots of this app can propose. */
-import { type BotId, type DraftChoices, Reader, cardId } from '@byok-sdk/bot-collaboration/next';
+import { type BotId, type DraftChoices, OfferError, Reader, cardId, checkDraft } from '@byok-sdk/bot-collaboration/next';
 import { type Call, type Outcome, Registry } from '@byok-sdk/host/extensions';
 import type { CardFailureCode } from '../conversation/card-types.ts';
 import type { ActionGroup, Asker } from './contract.ts';
@@ -47,19 +47,26 @@ export const notDone = (code: CardFailureCode, words: string): Outcome => ({ kin
 /**
  * Checks the actions of a product extension. Every name is `<extensionId>/<action>`.
  *
- * @throws {Error} for an id or a name that does not fit, and for an action that the owner could allow for good.
+ * @throws {Error} for an id or a name that does not fit, for an action that the owner could allow for good, and for an input
+ * schema that no turn can offer.
  */
 export function checkExtension(extensionId: string, { actions }: Pick<ActionGroup, 'actions'>): void {
   const [head = ''] = extensionId.split(/[._-]/u);
   if (!LOGICAL_ID.test(extensionId)) throw new Error(`The id of an extension is no logical id: ${JSON.stringify(extensionId)}`);
   if (RESERVED.has(extensionId) || RESERVED.has(head)) throw new Error(`The id of an extension is reserved: ${JSON.stringify(extensionId)}`);
   if (actions.length === 0) throw new Error(`The extension ${extensionId} has no action`);
-  for (const { definition: { about: { name }, repeatable } } of actions) {
+  for (const { definition: { about: { name, inputSchema }, repeatable } } of actions) {
     const [space, action = '', ...more] = name.split('/');
     if (space !== extensionId || !LOGICAL_ID.test(action) || more.length > 0 || name.length > NAME_MAX_CHARS) {
       throw new Error(`The action ${JSON.stringify(name)} has to be named ${extensionId}/<action>`);
     }
     if (repeatable) throw new Error(`The owner decides about ${name} each time, so it cannot be repeatable`);
+    try {
+      checkDraft(name, inputSchema);
+    } catch (error) {
+      if (!(error instanceof OfferError)) throw error;
+      throw new Error(`The input schema of ${name} has to be closed and bounded: \`additionalProperties: false\` for each object, \`maxLength\` for each text and \`maxItems\` for each list. ${error.message}`, { cause: error });
+    }
   }
 }
 
